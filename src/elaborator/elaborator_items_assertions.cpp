@@ -86,103 +86,111 @@ void AppendClockOnce(std::vector<EventExpr>& clock, const EventExpr& ev) {
   clock.push_back(ev);
 }
 
-void CollectBodyClocks(const SeqLinearBody& body,
-                       const PropertyRegistry& registry,
-                       std::vector<EventExpr>& out, int depth);
+struct ClockCollection {
+  const PropertyRegistry& registry;
+  Arena& arena;
+  std::vector<EventExpr>& out;
+};
 
-void AppendInstanceClockEvents(EventExpr ev, const ActualsByFormal& actuals,
-                               std::vector<EventExpr>& out);
+void AppendBoundClocks(const std::vector<EventExpr>& clock,
+                       const ActualsByFormal& actuals,
+                       const ClockCollection& at) {
+  if (actuals.empty()) {
+    for (const EventExpr& ev : clock) AppendClockOnce(at.out, ev);
+    return;
+  }
+  for (const EventExpr& ev : SubstituteClockEvents(clock, actuals, at.arena)) {
+    AppendClockOnce(at.out, ev);
+  }
+}
+
+ActualsByFormal ComposedActuals(const ModuleItem* decl, const Expr* instance,
+                                const ActualsByFormal& outer, Arena& arena) {
+  ActualsByFormal actuals = BindActualsWithDefaults(
+      decl->prop_formals, decl->prop_formal_defaults, instance);
+  if (outer.empty()) return actuals;
+  const ActualsByFormal kWritten = BindActuals(decl->prop_formals, instance);
+  for (auto& [formal, actual] : actuals) {
+    auto written = kWritten.find(formal);
+    if (written != kWritten.end() && written->second == actual) {
+      actual = SubstituteFormals(actual, outer, arena);
+    }
+  }
+  return actuals;
+}
+
+void CollectBodyClocks(const SeqLinearBody& body,
+                       const ActualsByFormal& actuals,
+                       const ClockCollection& at, int depth);
 
 void CollectInstanceSequenceClocks(const Expr* operand,
-                                   const PropertyRegistry& registry,
-                                   std::vector<EventExpr>& out, int depth) {
+                                   const ActualsByFormal& outer,
+                                   const ClockCollection& at, int depth) {
   const ModuleItem* decl =
-      InstantiatedDecl(operand, ModuleItemKind::kSequenceDecl, registry);
+      InstantiatedDecl(operand, ModuleItemKind::kSequenceDecl, at.registry);
   if (decl == nullptr) return;
-  ActualsByFormal actuals = BindActualsWithDefaults(
-      decl->prop_formals, decl->prop_formal_defaults, operand);
-  for (const EventExpr& ev : decl->seq_clock) {
-    AppendInstanceClockEvents(ev, actuals, out);
-  }
-  CollectBodyClocks(decl->seq_linear, registry, out, depth + 1);
+  const ActualsByFormal kActuals =
+      ComposedActuals(decl, operand, outer, at.arena);
+  AppendBoundClocks(decl->seq_clock, kActuals, at);
+  CollectBodyClocks(decl->seq_linear, kActuals, at, depth + 1);
 }
 
 void CollectBodiesClocks(const std::vector<SeqLinearBody>& bodies,
-                         const PropertyRegistry& registry,
-                         std::vector<EventExpr>& out, int depth) {
+                         const ActualsByFormal& actuals,
+                         const ClockCollection& at, int depth) {
   for (const SeqLinearBody& inner : bodies) {
-    CollectBodyClocks(inner, registry, out, depth);
+    CollectBodyClocks(inner, actuals, at, depth);
   }
 }
 
 void CollectBodyClocks(const SeqLinearBody& body,
-                       const PropertyRegistry& registry,
-                       std::vector<EventExpr>& out, int depth) {
-  for (const auto& clock : body.clocks) {
-    for (const EventExpr& ev : clock) AppendClockOnce(out, ev);
-  }
+                       const ActualsByFormal& actuals,
+                       const ClockCollection& at, int depth) {
+  for (const auto& clock : body.clocks) AppendBoundClocks(clock, actuals, at);
   if (depth < 4) {
     for (const Expr* operand : body.operands) {
-      CollectInstanceSequenceClocks(operand, registry, out, depth);
+      CollectInstanceSequenceClocks(operand, actuals, at, depth);
     }
   }
-  CollectBodiesClocks(body.intersects, registry, out, depth);
-  CollectBodiesClocks(body.conjuncts, registry, out, depth);
-  CollectBodiesClocks(body.alternatives, registry, out, depth);
+  CollectBodiesClocks(body.intersects, actuals, at, depth);
+  CollectBodiesClocks(body.conjuncts, actuals, at, depth);
+  CollectBodiesClocks(body.alternatives, actuals, at, depth);
 }
 
 void CollectTreeClocks(const PropertyExprNode* node,
-                       const PropertyRegistry& registry,
-                       std::vector<EventExpr>& out, int depth);
+                       const ActualsByFormal& actuals,
+                       const ClockCollection& at, int depth);
 
-void AppendInstanceClockEvents(EventExpr ev, const ActualsByFormal& actuals,
-                               std::vector<EventExpr>& out) {
-  if (ev.signal != nullptr && ev.signal->kind == ExprKind::kIdentifier) {
-    auto it = actuals.find(ev.signal->text);
-    if (it != actuals.end() && IsEventActual(it->second)) {
-      for (const EventExpr& event : EventsOfActual(it->second)) {
-        AppendClockOnce(out, event);
-      }
-      return;
-    }
-    if (it != actuals.end() && it->second != nullptr) ev.signal = it->second;
-  }
-  AppendClockOnce(out, ev);
-}
-
-void CollectInstanceClocks(const Expr* instance,
-                           const PropertyRegistry& registry,
-                           std::vector<EventExpr>& out, int depth) {
+void CollectInstanceClocks(const Expr* instance, const ActualsByFormal& outer,
+                           const ClockCollection& at, int depth) {
   if (instance == nullptr || depth >= 4) return;
   const ModuleItem* decl =
-      InstantiatedDecl(instance, ModuleItemKind::kPropertyDecl, registry);
+      InstantiatedDecl(instance, ModuleItemKind::kPropertyDecl, at.registry);
   if (decl != nullptr) {
-    ActualsByFormal actuals = BindActualsWithDefaults(
-        decl->prop_formals, decl->prop_formal_defaults, instance);
-    for (const EventExpr& ev : decl->prop_clock) {
-      AppendInstanceClockEvents(ev, actuals, out);
-    }
-    CollectTreeClocks(decl->prop_body_tree, registry, out, depth + 1);
+    const ActualsByFormal kActuals =
+        ComposedActuals(decl, instance, outer, at.arena);
+    AppendBoundClocks(decl->prop_clock, kActuals, at);
+    CollectTreeClocks(decl->prop_body_tree, kActuals, at, depth + 1);
   }
   if (instance->kind != ExprKind::kCall) return;
   for (const Expr* arg : instance->args) {
     if (arg != nullptr) {
-      CollectTreeClocks(arg->property_actual, registry, out, depth);
+      CollectTreeClocks(arg->property_actual, outer, at, depth);
     }
   }
 }
 
 void CollectTreeClocks(const PropertyExprNode* node,
-                       const PropertyRegistry& registry,
-                       std::vector<EventExpr>& out, int depth) {
+                       const ActualsByFormal& actuals,
+                       const ClockCollection& at, int depth) {
   if (node == nullptr) return;
-  for (const EventExpr& ev : node->clock) AppendClockOnce(out, ev);
+  AppendBoundClocks(node->clock, actuals, at);
   if (node->sequence != nullptr) {
-    CollectBodyClocks(node->sequence->seq_linear, registry, out, depth);
+    CollectBodyClocks(node->sequence->seq_linear, actuals, at, depth);
   }
-  CollectInstanceClocks(node->boolean, registry, out, depth);
+  CollectInstanceClocks(node->boolean, actuals, at, depth);
   for (const PropertyExprNode* operand : node->operands) {
-    CollectTreeClocks(operand, registry, out, depth);
+    CollectTreeClocks(operand, actuals, at, depth);
   }
 }
 
@@ -589,8 +597,8 @@ void Elaborator::ElaborateAssertPropertyItem(ModuleItem* item,
       item->body->assert_clock = item->sensitivity;
     }
     std::vector<EventExpr> named;
-    CollectTreeClocks(item->body->assert_property, property_registry_, named,
-                      0);
+    const ClockCollection kNamed{property_registry_, arena_, named};
+    CollectTreeClocks(item->body->assert_property, {}, kNamed, 0);
     for (const EventExpr& ev : named) AppendClockOnce(item->sensitivity, ev);
     ValidateMulticlockSequences(item->body->assert_property,
                                 item->body->assert_clock, item->loc,

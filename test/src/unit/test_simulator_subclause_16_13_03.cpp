@@ -406,7 +406,7 @@ void ExpectEveryUndeclaredRowIn(const Places& places) {
                                                          kJuxtaposedClocks[1]});
 }
 
-TEST(ClockFlowRun, DISABLED_AClockFlowsInAPackageProperty) {
+TEST(ClockFlowRun, AClockFlowsInAPackageProperty) {
   ExpectEveryUndeclaredRowIn(
       std::initializer_list<const char*>{"package property"});
 }

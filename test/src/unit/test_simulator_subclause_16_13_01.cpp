@@ -56,8 +56,7 @@ TEST(MulticlockSequenceRun,
                 kJoinsToAnotherClock);
 }
 
-TEST(MulticlockSequenceRun,
-     DISABLED_AJoinMovesToTheSecondClocksTickInAPackageProperty) {
+TEST(MulticlockSequenceRun, AJoinMovesToTheSecondClocksTickInAPackageProperty) {
   ExpectJoinsIn(std::initializer_list<const char*>{"package property"},
                 kJoinsToAnotherClock);
 }

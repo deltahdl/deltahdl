@@ -334,8 +334,7 @@ TEST(MulticlockedPropertyRun,
       std::initializer_list<const char*>{"clocked procedural"});
 }
 
-TEST(MulticlockedPropertyRun,
-     DISABLED_AMulticlockedPropertyCountsInAPackageProperty) {
+TEST(MulticlockedPropertyRun, AMulticlockedPropertyCountsInAPackageProperty) {
   ExpectEveryAcceptedRowIn(
       std::initializer_list<const char*>{"package property"});
 }
