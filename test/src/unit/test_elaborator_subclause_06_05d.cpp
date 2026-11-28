@@ -216,36 +216,49 @@ std::string InTypedefPlace(std::string_view place, const std::string& body) {
 struct TypedefPlace {
   std::string_view place;
   uint32_t line;
+  std::string_view name;
 };
 
-constexpr TypedefPlace kTypedefPlaces[] = {
-    {"module", 2},  {"interface", 2}, {"program", 2}, {"checker", 2},
-    {"package", 2}, {"class", 2},     {"unit", 1},    {"generate", 3},
-    {"task", 3},    {"function", 3},  {"block", 3}};
+class TypedefsNamingVariables : public ::testing::TestWithParam<TypedefPlace> {
+};
 
-TEST(DeclaredBeforeUse,
-     TypedefsWhoseTypeOperatorsNameEachOthersLaterVariablesAreReported) {
-  for (const TypedefPlace& at : kTypedefPlaces) {
-    const std::string kSource = InTypedefPlace(
-        at.place,
-        "  typedef type(w) tv;\n  tv v;\n  typedef type(v) tw;\n  tw w;\n");
-    SCOPED_TRACE(kSource);
-    ElabFixture f;
-    ElaborateSrc(kSource, f);
-    EXPECT_TRUE(UsedBeforeDeclared(f, "w", at.line));
-  }
+TEST_P(TypedefsNamingVariables, EachOthersLaterVariablesAreReported) {
+  const std::string kSource = InTypedefPlace(
+      GetParam().place,
+      "  typedef type(w) tv;\n  tv v;\n  typedef type(v) tw;\n  tw w;\n");
+  SCOPED_TRACE(kSource);
+  ElabFixture f;
+  ElaborateSrc(kSource, f);
+  EXPECT_TRUE(UsedBeforeDeclared(f, "w", GetParam().line));
 }
 
-TEST(DeclaredBeforeUse,
-     TypedefsWhoseTypeOperatorsNameEarlierVariablesAreAccepted) {
-  for (const TypedefPlace& at : kTypedefPlaces) {
-    const std::string kSource =
-        InTypedefPlace(at.place,
-                       "  int w;\n  typedef type(w) tv;\n  tv v;\n"
-                       "  typedef type(v) tw;\n  tw x;\n");
-    SCOPED_TRACE(kSource);
-    EXPECT_TRUE(ElabOk(kSource));
-  }
+TEST_P(TypedefsNamingVariables, EarlierVariablesAreAccepted) {
+  const std::string kSource =
+      InTypedefPlace(GetParam().place,
+                     "  int w;\n  typedef type(w) tv;\n  tv v;\n"
+                     "  typedef type(v) tw;\n  tw x;\n");
+  SCOPED_TRACE(kSource);
+  EXPECT_TRUE(ElabOk(kSource));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    EveryPlaceATypedefStands, TypedefsNamingVariables,
+    ::testing::Values(TypedefPlace{"module", 2, "Module"},
+                      TypedefPlace{"interface", 2, "Interface"},
+                      TypedefPlace{"program", 2, "Program"},
+                      TypedefPlace{"checker", 2, "Checker"},
+                      TypedefPlace{"package", 2, "Package"},
+                      TypedefPlace{"class", 2, "Class"},
+                      TypedefPlace{"unit", 1, "CompilationUnit"},
+                      TypedefPlace{"generate", 3, "GenerateBlock"},
+                      TypedefPlace{"task", 3, "Task"},
+                      TypedefPlace{"function", 3, "Function"},
+                      TypedefPlace{"block", 3, "ProceduralBlock"}),
+    [](const ::testing::TestParamInfo<TypedefPlace>& info) {
+      return std::string(info.param.name);
+    });
+
+TEST(DeclaredBeforeUse, ATypeOperatorOnAnEarlierVariableTakesItsType) {
   ElabFixture f;
   const auto* design = ElaborateSrc(
       "module t;\n  int w;\n  typedef type(w) tv;\n  tv v;\nendmodule\n", f);
