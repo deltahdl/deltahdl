@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 
 #include "fixture_simulator.h"
@@ -265,22 +266,21 @@ TEST(NameAboveItsOwnDeclarationSim, AWriteAboveTheDeclarationChangesTheUnits) {
 
 TEST(NameAboveItsOwnDeclarationSim,
      AnInterfaceOrProgramReadsTheUnitsDeclaration) {
-  for (const std::string kUnit : {"interface", "program"}) {
-    EXPECT_EQ(RunWithUnitV(kUnit +
-                           " w;\n"
-                           "  int y, z;\n"
-                           "  initial y = v;\n"
-                           "  assign z = v;\n"
-                           "  int v = 6;\n"
-                           "  initial #1 $display(\"%0d %0d %0d\", y, z, v);\n"
-                           "end" +
-                           kUnit +
-                           "\n"
-                           "module top;\n"
-                           "  w u();\n"
-                           "endmodule\n"),
+  for (const char* unit : {"interface", "program"}) {
+    EXPECT_EQ(RunWithUnitV(std::format(
+                  "{0} w;\n"
+                  "  int y, z;\n"
+                  "  initial y = v;\n"
+                  "  assign z = v;\n"
+                  "  int v = 6;\n"
+                  "  initial #1 $display(\"%0d %0d %0d\", y, z, v);\n"
+                  "end{0}\n"
+                  "module top;\n"
+                  "  w u();\n"
+                  "endmodule\n",
+                  unit)),
               "4 4 6\n")
-        << kUnit;
+        << unit;
   }
 }
 
@@ -308,12 +308,12 @@ TEST(NameAboveItsOwnDeclarationSim, AGenerateBlockReadsTheUnitsDeclaration) {
       "    int v = 6;\n"
       "    initial #1 $display(\"%0d\", v);\n"
       "  end\n";
-  for (const std::string kGenerate :
+  for (const std::string& generate :
        {"  if (1) " + kBlock, "  case (1)\n  1: " + kBlock + "  endcase\n",
         "  for (genvar i = 0; i < 1; i++) " + kBlock}) {
-    EXPECT_EQ(RunWithUnitV("module top;\n" + kGenerate + "endmodule\n"),
+    EXPECT_EQ(RunWithUnitV("module top;\n" + generate + "endmodule\n"),
               "4\n6\n")
-        << kGenerate;
+        << generate;
   }
   EXPECT_EQ(RunWithUnitV("module top;\n"
                          "  if (1) begin : g\n"
