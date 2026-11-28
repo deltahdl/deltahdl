@@ -35,6 +35,7 @@ struct TypeRefScope {
   SourceLoc reference;
   Arena& arena;
   const ModuleDecl* decl;
+  SourceLoc written_at;
 };
 
 void SetTypeRefPackedDims(DataType& dt, uint32_t width, Arena& arena);
