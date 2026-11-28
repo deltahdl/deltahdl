@@ -4,6 +4,7 @@
 #include <format>
 #include <string_view>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -161,6 +162,78 @@ void CheckUnitScopedName(const Expr* ref, const CompilationUnit* unit,
              Subclause("3.12.1"));
 }
 
+void CollectUnitScopedInParamPorts(
+    const std::vector<std::pair<std::string_view, Expr*>>& params,
+    const std::vector<DataType>& types, std::vector<const Expr*>& out) {
+  for (const auto& param : params) CollectUnitScopedInExpr(param.second, out);
+  for (const DataType& type : types) {
+    CollectUnitScopedInExpr(type.written_type_ref != nullptr
+                                ? type.written_type_ref
+                                : type.type_ref_expr,
+                            out);
+  }
+}
+
+void CollectUnitScopedInClass(const ClassDecl& cls,
+                              std::vector<const Expr*>& out);
+
+void CollectUnitScopedInItem(const ModuleItem& item,
+                             std::vector<const Expr*>& out) {
+  CollectUnitScopedInStmt(item.body, out);
+  for (const auto* s : item.func_body_stmts) CollectUnitScopedInStmt(s, out);
+  CollectUnitScopedInExpr(item.assign_lhs, out);
+  CollectUnitScopedInExpr(item.assign_rhs, out);
+  CollectUnitScopedInExpr(item.init_expr, out);
+  CollectUnitScopedInExpr(item.gen_cond, out);
+  CollectUnitScopedInStmt(item.gen_init, out);
+  CollectUnitScopedInStmt(item.gen_step, out);
+  for (const GenerateCaseItem& case_item : item.gen_case_items) {
+    for (const Expr* pattern : case_item.patterns) {
+      CollectUnitScopedInExpr(pattern, out);
+    }
+  }
+  CollectUnitScopedInItemTypes(item, out);
+  for (const FunctionArg& arg : item.func_args) {
+    CollectUnitScopedInExpr(arg.default_value, out);
+  }
+  if (item.class_decl != nullptr) {
+    CollectUnitScopedInClass(*item.class_decl, out);
+  }
+}
+
+void CollectUnitScopedInClass(const ClassDecl& cls,
+                              std::vector<const Expr*>& out) {
+  CollectUnitScopedInParamPorts(cls.params, cls.param_types, out);
+  for (const Expr* arg : cls.extends_args) CollectUnitScopedInExpr(arg, out);
+  for (const ClassMember* member : cls.members) {
+    CollectUnitScopedInExpr(member->init_expr, out);
+    CollectUnitScopedInType(member->data_type, out);
+    if (member->method != nullptr) {
+      CollectUnitScopedInItem(*member->method, out);
+    }
+    if (member->typedef_item != nullptr) {
+      CollectUnitScopedInItem(*member->typedef_item, out);
+    }
+    if (member->nested_class != nullptr) {
+      CollectUnitScopedInClass(*member->nested_class, out);
+    }
+  }
+}
+
+void CollectUnitScopedInItems(const std::vector<ModuleItem*>& items,
+                              std::vector<const Expr*>& out) {
+  for (const ModuleItem* item : items) {
+    ForEachItemAndGenerateDescendant(item, [&](const ModuleItem* nested) {
+      CollectUnitScopedInItem(*nested, out);
+    });
+  }
+}
+
+void CheckUnitScopedNames(const std::vector<const Expr*>& refs,
+                          const CompilationUnit* unit, DiagEngine& diag) {
+  for (const auto* ref : refs) CheckUnitScopedName(ref, unit, diag);
+}
+
 }  // namespace
 
 static bool DeclaresUnitConstant(const ModuleItem* item,
@@ -201,20 +274,25 @@ bool ModuleDeclaresName(const ModuleDecl* decl, std::string_view name) {
          });
 }
 
-void ReportUnitScopedReferences(const std::vector<ModuleItem*>& items,
+void ReportUnitScopedReferences(const ModuleDecl& decl,
                                 const CompilationUnit* unit, DiagEngine& diag) {
   std::vector<const Expr*> refs;
-  for (const auto* item : items) {
-    CollectUnitScopedInStmt(item->body, refs);
-    for (const auto* s : item->func_body_stmts) {
-      CollectUnitScopedInStmt(s, refs);
-    }
-    CollectUnitScopedInExpr(item->assign_lhs, refs);
-    CollectUnitScopedInExpr(item->assign_rhs, refs);
-    CollectUnitScopedInExpr(item->init_expr, refs);
-    CollectUnitScopedInItemTypes(*item, refs);
+  CollectUnitScopedInParamPorts(decl.params, decl.param_types, refs);
+  for (const PortDecl& port : decl.ports) {
+    CollectUnitScopedInType(port.data_type, refs);
+    CollectUnitScopedInExpr(port.default_value, refs);
   }
-  for (const auto* ref : refs) CheckUnitScopedName(ref, unit, diag);
+  CollectUnitScopedInItems(decl.items, refs);
+  CheckUnitScopedNames(refs, unit, diag);
+}
+
+void ReportUnitScopedReferences(const CompilationUnit* unit, DiagEngine& diag) {
+  std::vector<const Expr*> refs;
+  CollectUnitScopedInItems(unit->cu_items, refs);
+  for (const ClassDecl* cls : unit->classes) {
+    CollectUnitScopedInClass(*cls, refs);
+  }
+  CheckUnitScopedNames(refs, unit, diag);
 }
 
 void ReportReferencesBeforePackages(const CompilationUnit* unit,

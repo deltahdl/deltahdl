@@ -629,7 +629,7 @@ void Elaborator::ValidateUnresolvedReferences(const ModuleDecl* decl,
            AnyPackageProvidesName(unit_, pkg_provided_names_, wildcard_packages,
                                   n);
   };
-  ReportUnitScopedReferences(decl->items, unit_, diag_);
+  ReportUnitScopedReferences(*decl, unit_, diag_);
   ReportDataUsedAboveItsDeclaration(
       *decl, *mod, *unit_,
       [this](std::string_view n) { return IsNameInEnclosingScope(n); }, diag_);
@@ -739,7 +739,7 @@ void ReportUnresolvedInUnitSubroutines(const CompilationUnit* unit,
     ReportSubroutineUnresolved(std::vector<ModuleItem*>{sub}, declared_before,
                                unit, provided_cache, diag);
   }
-  ReportUnitScopedReferences(unit->cu_items, unit, diag);
+  ReportUnitScopedReferences(unit, diag);
 }
 
 void ReportUnresolvedInPackageSubroutines(const CompilationUnit* unit,

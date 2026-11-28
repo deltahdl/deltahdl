@@ -34,8 +34,10 @@ bool ModuleDeclaresName(const ModuleDecl* decl, std::string_view name);
 std::vector<ModuleItem*> UnitItemsBefore(const CompilationUnit* unit,
                                          SourceLoc reference);
 
-void ReportUnitScopedReferences(const std::vector<ModuleItem*>& items,
+void ReportUnitScopedReferences(const ModuleDecl& decl,
                                 const CompilationUnit* unit, DiagEngine& diag);
+
+void ReportUnitScopedReferences(const CompilationUnit* unit, DiagEngine& diag);
 
 void ReportReferencesBeforePackages(const CompilationUnit* unit,
                                     DiagEngine& diag);
