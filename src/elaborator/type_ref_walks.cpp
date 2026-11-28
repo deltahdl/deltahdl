@@ -20,6 +20,7 @@
 #include "elaborator/let_construct.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_ref_dynamic_element.h"
+#include "elaborator/unit_scope_order.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
 #include "parser/ast_covergroup.h"
@@ -774,8 +775,14 @@ class ClassTypeRefs {
   }
 
   void ResolveDeclaration(ClassMember& m, const TypeRefResolver& in_class) {
+    const TypeRefResolver kInOrder =
+        [&](DataType& dt, SourceLoc loc,
+            std::span<const ProceduralLocal> locals) -> std::vector<Expr*> {
+      if (NamesALaterOwnProperty(dt)) return {};
+      return in_class(dt, loc, locals);
+    };
     if (m.kind == ClassMemberKind::kTypedef) {
-      ResolveTypedefTypeRef(*m.typedef_item, {}, in_class, arena_);
+      ResolveTypedefTypeRef(*m.typedef_item, {}, kInOrder, arena_);
       return;
     }
     if (m.kind == ClassMemberKind::kConstraint) {
@@ -787,12 +794,21 @@ class ClassTypeRefs {
       return;
     }
     if (m.kind != ClassMemberKind::kProperty) return;
-    ResolveLocalTypeRef(m.data_type, m.unpacked_dims, m.loc, {}, in_class);
+    ResolveLocalTypeRef(m.data_type, m.unpacked_dims, m.loc, {}, kInOrder);
     ResolveLocalIndexTypeRefs(m.unpacked_dims, m.loc, {}, in_class, arena_);
     ResolvePrefixTypeRefs(m.init_expr, m.loc, {}, in_class, arena_);
   }
 
  private:
+  bool NamesALaterOwnProperty(const DataType& dt) const {
+    const Expr* operand = TypeRefOperand(dt.type_ref_expr);
+    if (operand == nullptr) return false;
+    const ClassMember* property = PropertyNamed(cls_, *operand, unit_);
+    return property != nullptr &&
+           std::ranges::find(cls_.members, property) != cls_.members.end() &&
+           !PrecedesInText(property->loc, operand->range.start);
+  }
+
   ClassDecl& cls_;
   const TypeRefResolver& resolve_outer_;
   const CompilationUnit* unit_;
@@ -870,7 +886,7 @@ void ResolveUnitScopeTypeRefs(CompilationUnit* unit, Arena& arena,
       [&](DataType& dt, SourceLoc loc,
           std::span<const ProceduralLocal> locals) -> std::vector<Expr*> {
     if (dt.type_ref_expr != nullptr) record(dt.type_ref_expr, loc, locals);
-    return ResolveScopeTypeRef(dt, *items, loc, arena);
+    return ResolveScopeTypeRef(dt, *items, arena);
   };
   const ProceduralStmtVisitor kVisit =
       [&](Stmt* s, std::span<const ProceduralLocal> locals) {

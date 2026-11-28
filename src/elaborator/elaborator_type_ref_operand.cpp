@@ -31,6 +31,7 @@
 #include "elaborator/type_ref_walks.h"
 #include "elaborator/type_spelled_by.h"
 #include "elaborator/unit_param_values.h"
+#include "elaborator/unit_scope_order.h"
 #include "elaborator/unpacked_array_type.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
@@ -727,10 +728,31 @@ static std::optional<DataType> SpecializationTypedefNamedBy(
   return spelled;
 }
 
+static bool NamesALaterScopeItem(const Expr& ref,
+                                 std::span<const ProceduralLocal> locals,
+                                 const std::vector<ModuleItem*>& items) {
+  if (ref.kind != ExprKind::kIdentifier || !ref.scope_prefix.empty()) {
+    return false;
+  }
+  if (std::ranges::any_of(locals, [&](const ProceduralLocal& local) {
+        return local.name == ref.text;
+      })) {
+    return false;
+  }
+  const ModuleItem* item = ItemNamed(items, ref.text);
+  return item != nullptr && !PrecedesInText(item->loc, ref.range.start);
+}
+
 std::vector<Expr*> ElaboratorOperationRules::ResolveUnitScopeTypeRef(
     DataType& dt, std::span<const ProceduralLocal> locals) {
   std::vector<Expr*> taken;
   const Expr* ref = dt.type_ref_expr;
+  if (NamesALaterScopeItem(*ref, locals,
+                           type_ref_package_ != nullptr
+                               ? type_ref_package_->items
+                               : unit_->cu_items)) {
+    return taken;
+  }
   if (NamesPackageType(*ref, unit_)) {
     AdoptReferencedType(dt, TypeSpelledBy(ref));
     return taken;
