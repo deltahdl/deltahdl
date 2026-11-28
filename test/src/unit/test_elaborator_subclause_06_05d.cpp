@@ -80,6 +80,31 @@ TEST(DeclaredBeforeUse,
   }
 }
 
+constexpr const char* kDefaultedLaterClockDeclarations[] = {
+    "  logic k;\n"
+    "  sequence S(z, ck = k); @(negedge ck) z; endsequence\n"
+    "  property Q(ck, x, y); @(posedge ck) x ##1 S(y); endproperty\n",
+    "  logic k;\n"
+    "  sequence S(ck = k, z); @(negedge ck) z; endsequence\n"
+    "  property Q(ck, x, y); @(posedge ck) x ##1 S(, y); endproperty\n",
+    "  logic k;\n"
+    "  property R(z, ck = k); @(negedge ck) z; endproperty\n"
+    "  property Q(ck, x, y); @(posedge ck) x |=> R(y); endproperty\n",
+    "  logic k;\n"
+    "  property R(ck = k, z); @(negedge ck) z; endproperty\n"
+    "  property Q(ck, x, y); @(posedge ck) x |=> R(, y); endproperty\n"};
+
+TEST(DeclaredBeforeUse,
+     ANestedInstancesDefaultInALaterClockIsNoUseOfItsFormal) {
+  for (const char* place : kDeclarationPlaces) {
+    for (const char* declaration : kDefaultedLaterClockDeclarations) {
+      const std::string kSource = InstancedSource(place, declaration, "ck");
+      SCOPED_TRACE(kSource);
+      EXPECT_TRUE(ElabOk(kSource));
+    }
+  }
+}
+
 TEST(DeclaredBeforeUse, AnActualInALaterClockAboveItsDeclarationIsReported) {
   for (const char* keyword : {"property", "sequence"}) {
     const std::string kDeclaration = std::format(
