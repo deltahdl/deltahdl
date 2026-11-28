@@ -82,8 +82,29 @@ void CollectUnitScopedInExpr(const Expr* e, std::vector<const Expr*>& out) {
                    [&](const Expr* sub) { CollectUnitScopedInExpr(sub, out); });
 }
 
+void CollectUnitScopedInType(const DataType& type,
+                             std::vector<const Expr*>& out) {
+  CollectUnitScopedInExpr(type.written_type_ref, out);
+}
+
+void CollectUnitScopedInItemTypes(const ModuleItem& item,
+                                  std::vector<const Expr*>& out) {
+  CollectUnitScopedInType(item.data_type, out);
+  CollectUnitScopedInType(item.typedef_type, out);
+  CollectUnitScopedInType(item.return_type, out);
+  for (const FunctionArg& arg : item.func_args) {
+    CollectUnitScopedInType(arg.data_type, out);
+  }
+}
+
 void CollectUnitScopedInStmt(const Stmt* s, std::vector<const Expr*>& out) {
   if (s == nullptr) return;
+  if (s->kind == StmtKind::kVarDecl) {
+    CollectUnitScopedInType(s->var_decl_type, out);
+  }
+  if (s->kind == StmtKind::kBlockItemDecl) {
+    CollectUnitScopedInItemTypes(*s->decl_item, out);
+  }
   ForEachChildExpr(s, [&](const Expr* e) { CollectUnitScopedInExpr(e, out); });
   ForEachChildStmt(
       s, [&](Stmt* const& sub) { CollectUnitScopedInStmt(sub, out); });
@@ -191,6 +212,7 @@ void ReportUnitScopedReferences(const std::vector<ModuleItem*>& items,
     CollectUnitScopedInExpr(item->assign_lhs, refs);
     CollectUnitScopedInExpr(item->assign_rhs, refs);
     CollectUnitScopedInExpr(item->init_expr, refs);
+    CollectUnitScopedInItemTypes(*item, refs);
   }
   for (const auto* ref : refs) CheckUnitScopedName(ref, unit, diag);
 }
