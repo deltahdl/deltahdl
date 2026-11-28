@@ -8,6 +8,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/dollar_contexts.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_items_internal.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/specparam_values.h"
@@ -46,13 +47,7 @@ ScopeMap Elaborator::BuildConstantScope(RtlirModule* mod) const {
 }
 
 ScopeMap Elaborator::UnitParamScope() const {
-  ScopeMap scope = cu_param_scope_;
-  for (const auto& [name, val] : cu_param_scope_) {
-    if (name.find('.') != std::string_view::npos) continue;
-    auto* key = arena_.Create<std::string>("$unit::" + std::string(name));
-    scope[*key] = val;
-  }
-  return scope;
+  return WithUnitScopedNames(cu_param_scope_, arena_);
 }
 
 void Elaborator::BindModuleConstants(

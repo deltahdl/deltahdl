@@ -240,7 +240,7 @@ INSTANTIATE_TEST_SUITE_P(
         UnitNamePlace{"ModulePortType",
                       "module t(input var type($unit::w) p);\nendmodule\n"},
         UnitNamePlace{"ModulePortDefault",
-                      "module t(input int p = $unit::w);\nendmodule\n",
+                      "module t(input var int p = $unit::w);\nendmodule\n",
                       "localparam int w = 1;\n"},
         UnitNamePlace{
             "InterfaceParameterPort",

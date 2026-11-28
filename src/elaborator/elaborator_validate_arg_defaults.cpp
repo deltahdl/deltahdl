@@ -17,7 +17,10 @@ void CollectIdentLeaves(const Expr* e, std::vector<const Expr*>& out) {
   if (!e) return;
   switch (e->kind) {
     case ExprKind::kIdentifier:
-      if (!e->text.empty() && e->text.front() != '$') out.push_back(e);
+      if (!e->text.empty() && e->text.front() != '$' &&
+          e->scope_prefix.empty()) {
+        out.push_back(e);
+      }
       return;
     case ExprKind::kCall:
     case ExprKind::kSystemCall:

@@ -27,6 +27,8 @@ void PromoteSequenceInstancesInProperties(const ModuleDecl* decl,
 
 void SubstituteBooleanSpec(ModuleItem* item, Arena& arena);
 
+ScopeMap WithUnitScopedNames(ScopeMap scope, Arena& arena);
+
 void RegisterClassParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
                          Arena& arena, DiagEngine& diag);
 

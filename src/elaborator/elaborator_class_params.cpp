@@ -158,6 +158,16 @@ static void RegisterClassTreeParams(ClassParamRegistration& reg) {
   }
 }
 
+ScopeMap WithUnitScopedNames(ScopeMap scope, Arena& arena) {
+  const ScopeMap kUnit = scope;
+  for (const auto& [name, val] : kUnit) {
+    if (name.find('.') != std::string_view::npos) continue;
+    auto* key = arena.Create<std::string>("$unit::" + std::string(name));
+    scope[*key] = val;
+  }
+  return scope;
+}
+
 void RegisterClassParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
                          Arena& arena, DiagEngine& diag) {
   for (auto* cls : unit->classes) {
@@ -165,7 +175,7 @@ void RegisterClassParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
                                ClassParamNames(cls),
                                cls->name,
                                cls->name,
-                               cu_param_scope,
+                               WithUnitScopedNames(cu_param_scope, arena),
                                cu_param_scope,
                                arena,
                                diag};
