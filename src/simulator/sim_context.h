@@ -75,6 +75,8 @@ class SimContext : public DeclaredNameTables,
   Variable* FindInGenerateBlock(const std::string& inst_prefix,
                                 std::string_view name);
   std::string EnclosingScopeKey(std::string_view& name) const;
+  Variable* FindInEnclosingScope(std::string_view& name);
+  Variable* FindRootedVariable(std::string_view name);
   void SetLoweringGenPrefixes(const std::vector<std::string>* prefixes) {
     lowering_gen_prefixes_ = prefixes;
   }

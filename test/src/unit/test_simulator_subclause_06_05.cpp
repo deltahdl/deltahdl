@@ -422,9 +422,9 @@ TEST(NameAboveItsOwnDeclarationSim,
 TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
      AGenerateBlockReadsTheModulesDeclaration) {
   for (const std::string& generate : GenerateBlocksReadingAboveTheirOwnV()) {
-    EXPECT_EQ(RunClean("module top;\n  int v = 4;\n" + generate +
-                       "endmodule\n"),
-              "4\n6\n")
+    EXPECT_EQ(
+        RunClean("module top;\n  int v = 4;\n" + generate + "endmodule\n"),
+        "4\n6\n")
         << generate;
   }
 }

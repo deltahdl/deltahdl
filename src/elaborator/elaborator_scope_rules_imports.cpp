@@ -218,8 +218,7 @@ void NoteOuterBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
   }
 }
 
-void NoteEnclosingBinding(ImportRuleCtx& from, ImportRuleCtx& binder,
-                          Expr* e) {
+void NoteEnclosingBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
   if (binder.is_frame || !e->scope_prefix.empty()) return;
   for (ImportRuleCtx* scope = &from; scope != &binder; scope = scope->outer) {
     scope->outer_bound[e->text].push_back({e, {}, binder.generate_depth});

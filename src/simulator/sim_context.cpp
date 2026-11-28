@@ -192,10 +192,10 @@ Variable* SimContext::FindInGenerateBlock(const std::string& inst_prefix,
 std::string SimContext::EnclosingScopeKey(std::string_view& name) const {
   if (!name.starts_with(kEnclosingScopeMarker)) return {};
   std::string_view marked = name.substr(kEnclosingScopeMarker.size());
-  size_t dot = marked.find('.');
+  std::string_view digits = marked.substr(0, marked.find('.'));
   size_t depth = 0;
-  std::from_chars(marked.data(), marked.data() + dot, depth);
-  name = marked.substr(dot + 1);
+  std::from_chars(digits.data(), digits.data() + digits.size(), depth);
+  name = marked.substr(digits.size() + 1);
   std::string key = ActiveInstancePrefix();
   const std::vector<std::string>* prefixes =
       current_process_ != nullptr ? &current_process_->gen_prefixes
@@ -293,18 +293,23 @@ bool SimContext::NameIsRealHere(std::string_view name) {
   return keyed == variables_.end() || FindVariable(name) == keyed->second;
 }
 
-Variable* SimContext::FindVariable(std::string_view name) {
+Variable* SimContext::FindInEnclosingScope(std::string_view& name) {
   std::string enclosing = EnclosingScopeKey(name);
-  if (!enclosing.empty()) {
-    auto it = variables_.find(enclosing);
-    if (it != variables_.end()) return it->second;
-  }
+  if (enclosing.empty()) return nullptr;
+  auto it = variables_.find(enclosing);
+  return it != variables_.end() ? it->second : nullptr;
+}
+
+Variable* SimContext::FindRootedVariable(std::string_view name) {
   constexpr std::string_view kRootPrefix = "$root.";
-  if (name.substr(0, kRootPrefix.size()) == kRootPrefix) {
-    auto it =
-        variables_.find(RootedStorageKey(name.substr(kRootPrefix.size())));
-    if (it != variables_.end()) return it->second;
-  }
+  if (name.substr(0, kRootPrefix.size()) != kRootPrefix) return nullptr;
+  auto it = variables_.find(RootedStorageKey(name.substr(kRootPrefix.size())));
+  return it != variables_.end() ? it->second : nullptr;
+}
+
+Variable* SimContext::FindVariable(std::string_view name) {
+  if (Variable* marked = FindInEnclosingScope(name)) return marked;
+  if (Variable* rooted = FindRootedVariable(name)) return rooted;
 
   auto* local = FindLocalVariable(name);
   if (local) return local;
