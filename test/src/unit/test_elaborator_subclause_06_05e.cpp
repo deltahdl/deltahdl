@@ -1,17 +1,17 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 
-#include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
 namespace {
 
-enum class Reach { kEveryPlace, kNotAProgram, kNotAChecker };
+enum class Reach : std::uint8_t { kEveryPlace, kNotAProgram, kNotAChecker };
 
 struct AssertionForm {
   std::string_view name;

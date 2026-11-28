@@ -255,7 +255,9 @@ class UseBeforeDeclaration {
     CollectBodyUses(kStatements, {}, uses);
     if (kIsSubroutine) CollectSubroutineUses(item, uses);
     for (const Expr* use : uses) Use(*use);
-    for (const AssertionRead& read : item.assertion_reads) Use(read);
+    if (IsAssertionItem(item.kind)) {
+      for (const AssertionRead& read : item.assertion_reads) Use(read);
+    }
     for (const AssertionRead& read : AssertionReadsOf(kStatements)) Use(read);
     for (const Stmt* s : kStatements) Procedure(s, {});
     if (kIsSubroutine) Subroutine(item);

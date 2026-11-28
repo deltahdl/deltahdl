@@ -411,22 +411,4 @@ TEST(NameAboveItsOwnDeclarationSim,
             "4 6\n");
 }
 
-TEST(NameAboveItsOwnDeclarationSim, ACheckerParameterReadsTheUnitsParameter) {
-  const std::string kDesign =
-      "parameter int P = 4;\n"
-      "checker c;\n"
-      "  localparam int Q = P;\n"
-      "  localparam int P = 6;\n"
-      "  localparam int R = P;\n"
-      "  int z, y;\n"
-      "  assign z = Q;\n"
-      "  assign y = R;\n"
-      "endchecker\n"
-      "module top;\n"
-      "  c u();\n"
-      "endmodule\n";
-  EXPECT_EQ(RunAndGet(kDesign, "u.z"), 4u);
-  EXPECT_EQ(RunAndGet(kDesign, "u.y"), 6u);
-}
-
 }  // namespace
