@@ -1,6 +1,7 @@
 #include "simulator/sim_context.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -188,6 +189,24 @@ Variable* SimContext::FindInGenerateBlock(const std::string& inst_prefix,
   return nullptr;
 }
 
+std::string SimContext::EnclosingScopeKey(std::string_view& name) const {
+  if (!name.starts_with(kEnclosingScopeMarker)) return {};
+  std::string_view marked = name.substr(kEnclosingScopeMarker.size());
+  size_t dot = marked.find('.');
+  size_t depth = 0;
+  std::from_chars(marked.data(), marked.data() + dot, depth);
+  name = marked.substr(dot + 1);
+  std::string key = ActiveInstancePrefix();
+  const std::vector<std::string>* prefixes =
+      current_process_ != nullptr ? &current_process_->gen_prefixes
+                                  : lowering_gen_prefixes_;
+  if (depth > 0 && prefixes != nullptr && prefixes->size() >= depth) {
+    key += (*prefixes)[depth - 1];
+  }
+  key += name;
+  return key;
+}
+
 void SimContext::SetDeferredArgSnapshot(const Expr* arg, const Logic4Vec& val) {
   deferred_arg_snapshots_[arg] = val;
 }
@@ -275,6 +294,11 @@ bool SimContext::NameIsRealHere(std::string_view name) {
 }
 
 Variable* SimContext::FindVariable(std::string_view name) {
+  std::string enclosing = EnclosingScopeKey(name);
+  if (!enclosing.empty()) {
+    auto it = variables_.find(enclosing);
+    if (it != variables_.end()) return it->second;
+  }
   constexpr std::string_view kRootPrefix = "$root.";
   if (name.substr(0, kRootPrefix.size()) == kRootPrefix) {
     auto it =

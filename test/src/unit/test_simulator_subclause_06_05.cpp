@@ -3,6 +3,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
@@ -227,12 +228,50 @@ TEST(NetsAndVariablesSim, EachSpecializationsStaticTakesItsOwnDriver) {
   EXPECT_EQ(out, "4 9 5 7 6 8\n");
 }
 
-std::string RunWithUnitV(const std::string& design) {
+std::string RunClean(const std::string& design) {
   SimFixture f;
-  std::string out = RunCapture("int v = 4;\n" + design, f);
+  std::string out = RunCapture(design, f);
   EXPECT_FALSE(f.has_errors) << design;
   return out;
 }
+
+std::string RunWithUnitV(const std::string& design) {
+  return RunClean("int v = 4;\n" + design);
+}
+
+std::vector<std::string> GenerateBlocksReadingAboveTheirOwnV() {
+  const std::string kBlock =
+      "begin : g\n"
+      "    initial $display(\"%0d\", v);\n"
+      "    int v = 6;\n"
+      "    initial #1 $display(\"%0d\", v);\n"
+      "  end\n";
+  return {"  if (1) " + kBlock, "  case (1)\n  1: " + kBlock + "  endcase\n",
+          "  for (genvar i = 0; i < 1; i++) " + kBlock};
+}
+
+constexpr std::string_view kInitializersReadingAboveTheirOwnV =
+    "  function automatic int f();\n"
+    "    int a = v;\n"
+    "    int v = 6;\n"
+    "    return a * 10 + v;\n"
+    "  endfunction\n"
+    "  task automatic t(output int r);\n"
+    "    int a = v;\n"
+    "    int v = 6;\n"
+    "    r = a * 10 + v;\n"
+    "  endtask\n"
+    "  int y;\n"
+    "  initial begin\n"
+    "    t(y);\n"
+    "    $display(\"%0d %0d\", f(), y);\n"
+    "  end\n"
+    "  initial begin\n"
+    "    automatic int a = v;\n"
+    "    automatic int v = 6;\n"
+    "    #1 $display(\"%0d\", a * 10 + v);\n"
+    "  end\n"
+    "endmodule\n";
 
 TEST(NameAboveItsOwnDeclarationSim, AModuleProcedureReadsTheUnitsDeclaration) {
   EXPECT_EQ(RunWithUnitV("module top;\n"
@@ -303,15 +342,7 @@ TEST(NameAboveItsOwnDeclarationSim, ACheckerReadsTheUnitsDeclaration) {
 }
 
 TEST(NameAboveItsOwnDeclarationSim, AGenerateBlockReadsTheUnitsDeclaration) {
-  const std::string kBlock =
-      "begin : g\n"
-      "    initial $display(\"%0d\", v);\n"
-      "    int v = 6;\n"
-      "    initial #1 $display(\"%0d\", v);\n"
-      "  end\n";
-  for (const std::string& generate :
-       {"  if (1) " + kBlock, "  case (1)\n  1: " + kBlock + "  endcase\n",
-        "  for (genvar i = 0; i < 1; i++) " + kBlock}) {
+  for (const std::string& generate : GenerateBlocksReadingAboveTheirOwnV()) {
     EXPECT_EQ(RunWithUnitV("module top;\n" + generate + "endmodule\n"),
               "4\n6\n")
         << generate;
@@ -328,28 +359,8 @@ TEST(NameAboveItsOwnDeclarationSim, AGenerateBlockReadsTheUnitsDeclaration) {
 
 TEST(NameAboveItsOwnDeclarationSim,
      ASubroutineOrBlockInitializerReadsTheUnitsDeclaration) {
-  EXPECT_EQ(RunWithUnitV("module top;\n"
-                         "  function automatic int f();\n"
-                         "    int a = v;\n"
-                         "    int v = 6;\n"
-                         "    return a * 10 + v;\n"
-                         "  endfunction\n"
-                         "  task automatic t(output int r);\n"
-                         "    int a = v;\n"
-                         "    int v = 6;\n"
-                         "    r = a * 10 + v;\n"
-                         "  endtask\n"
-                         "  int y;\n"
-                         "  initial begin\n"
-                         "    t(y);\n"
-                         "    $display(\"%0d %0d\", f(), y);\n"
-                         "  end\n"
-                         "  initial begin\n"
-                         "    automatic int a = v;\n"
-                         "    automatic int v = 6;\n"
-                         "    #1 $display(\"%0d\", a * 10 + v);\n"
-                         "  end\n"
-                         "endmodule\n"),
+  EXPECT_EQ(RunWithUnitV("module top;\n" +
+                         std::string(kInitializersReadingAboveTheirOwnV)),
             "46 46\n46\n");
 }
 
@@ -369,10 +380,7 @@ TEST(NameAboveItsOwnDeclarationSim,
 }
 
 std::string RunWithUnitP(const std::string& design) {
-  SimFixture f;
-  std::string out = RunCapture("parameter int P = 4;\n" + design, f);
-  EXPECT_FALSE(f.has_errors) << design;
-  return out;
+  return RunClean("parameter int P = 4;\n" + design);
 }
 
 constexpr std::string_view kParametersAroundTheirOwnP =
@@ -409,6 +417,175 @@ TEST(NameAboveItsOwnDeclarationSim,
                          "  end\n"
                          "endmodule\n"),
             "4 6\n");
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AGenerateBlockReadsTheModulesDeclaration) {
+  for (const std::string& generate : GenerateBlocksReadingAboveTheirOwnV()) {
+    EXPECT_EQ(RunClean("module top;\n  int v = 4;\n" + generate +
+                       "endmodule\n"),
+              "4\n6\n")
+        << generate;
+  }
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     ANestedGenerateBlockReadsTheDeclarationAboveIt) {
+  EXPECT_EQ(RunClean("module top;\n"
+                     "  int v = 2;\n"
+                     "  if (1) begin : g\n"
+                     "    int v = 4;\n"
+                     "    if (1) begin : h\n"
+                     "      initial $display(\"%0d\", v);\n"
+                     "      int v = 6;\n"
+                     "      initial #1 $display(\"%0d\", v);\n"
+                     "    end\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "4\n6\n");
+  EXPECT_EQ(RunClean("module top;\n"
+                     "  int v = 4;\n"
+                     "  if (1) begin : g\n"
+                     "    if (1) begin : h\n"
+                     "      initial $display(\"%0d\", v);\n"
+                     "    end\n"
+                     "    int v = 6;\n"
+                     "    initial #1 $display(\"%0d\", v);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "4\n6\n");
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AContinuousAssignmentFollowsTheModulesDeclaration) {
+  EXPECT_EQ(RunClean("module top;\n"
+                     "  int v = 4;\n"
+                     "  if (1) begin : g\n"
+                     "    int w;\n"
+                     "    assign w = v;\n"
+                     "    int v = 6;\n"
+                     "  end\n"
+                     "  initial begin\n"
+                     "    #1 $display(\"%0d\", g.w);\n"
+                     "    v = 7;\n"
+                     "    #1 $display(\"%0d %0d\", g.w, g.v);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "4\n7 6\n");
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AContinuousAssignmentReadsTheModulesNet) {
+  EXPECT_EQ(RunClean("module top;\n"
+                     "  wire [7:0] v = 4;\n"
+                     "  if (1) begin : g\n"
+                     "    wire [7:0] w;\n"
+                     "    assign w = v;\n"
+                     "    wire [7:0] v = 6;\n"
+                     "  end\n"
+                     "  initial #1 $display(\"%0d %0d\", g.w, g.v);\n"
+                     "endmodule\n"),
+            "4 6\n");
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AWriteAboveTheDeclarationChangesTheModules) {
+  EXPECT_EQ(RunClean("module top;\n"
+                     "  int v = 4;\n"
+                     "  if (1) begin : g\n"
+                     "    initial v = 5;\n"
+                     "    int v = 6;\n"
+                     "  end\n"
+                     "  initial #1 $display(\"%0d %0d\", v, g.v);\n"
+                     "endmodule\n"),
+            "5 6\n");
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AnInterfaceOrProgramGenerateBlockReadsItsDeclaration) {
+  for (const char* unit : {"interface", "program"}) {
+    EXPECT_EQ(RunClean(std::format(
+                  "{0} w;\n"
+                  "  int v = 4;\n"
+                  "  if (1) begin : g\n"
+                  "    int y, z;\n"
+                  "    initial y = v;\n"
+                  "    assign z = v;\n"
+                  "    int v = 6;\n"
+                  "    initial #1 $display(\"%0d %0d %0d\", y, z, v);\n"
+                  "  end\n"
+                  "end{0}\n"
+                  "module top;\n"
+                  "  w u();\n"
+                  "endmodule\n",
+                  unit)),
+              "4 4 6\n")
+        << unit;
+  }
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     ACheckerGenerateBlockReadsItsDeclaration) {
+  const std::string kDesign =
+      "checker c;\n"
+      "  int v = 4;\n"
+      "  if (1) begin : g\n"
+      "    int z;\n"
+      "    assign z = v;\n"
+      "    int v = 6;\n"
+      "  end\n"
+      "endchecker\n"
+      "module top;\n"
+      "  c u();\n"
+      "endmodule\n";
+  EXPECT_EQ(RunAndGet(kDesign, "u.g.z"), 4u);
+  EXPECT_EQ(RunAndGet(kDesign, "u.g.v"), 6u);
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     ASubroutineOrBlockInitializerReadsTheModulesDeclaration) {
+  EXPECT_EQ(RunClean("module top;\n  int v = 4;\n" +
+                     std::string(kInitializersReadingAboveTheirOwnV)),
+            "46 46\n46\n");
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AnInnerBlockInitializerReadsTheSubroutinesOrBlocksDeclaration) {
+  EXPECT_EQ(RunClean("module top;\n"
+                     "  function automatic int f();\n"
+                     "    int v = 4;\n"
+                     "    begin\n"
+                     "      automatic int a = v;\n"
+                     "      automatic int v = 6;\n"
+                     "      return a * 10 + v;\n"
+                     "    end\n"
+                     "  endfunction\n"
+                     "  initial begin\n"
+                     "    automatic int v = 4;\n"
+                     "    begin\n"
+                     "      automatic int a = v;\n"
+                     "      automatic int v = 6;\n"
+                     "      $display(\"%0d %0d\", f(), a * 10 + v);\n"
+                     "    end\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "46 46\n");
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     ATaskEnabledAboveTheBlocksOwnTaskCallsThatTask) {
+  EXPECT_EQ(RunClean("module top;\n"
+                     "  task t;\n"
+                     "    $display(\"module\");\n"
+                     "  endtask\n"
+                     "  if (1) begin : g\n"
+                     "    initial t;\n"
+                     "    task t;\n"
+                     "      $display(\"block\");\n"
+                     "    endtask\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "block\n");
 }
 
 }  // namespace

@@ -19,6 +19,13 @@
 
 namespace delta {
 
+static std::string IdentifierReadName(const Expr& id) {
+  std::string name;
+  if (id.enclosing_scope_depth >= 0) AppendIdentifierScope(id, name);
+  name += id.text;
+  return name;
+}
+
 static void CollectSelectReads(const Expr* expr,
                                std::unordered_set<std::string>& out) {
   out.insert(LongestStaticStorageName(expr));
@@ -31,7 +38,7 @@ static void CollectSelectReads(const Expr* expr,
     cur = cur->base;
   }
   if (cur && cur->kind == ExprKind::kIdentifier) {
-    if (!cur->text.empty()) out.insert(std::string(cur->text));
+    if (!cur->text.empty()) out.insert(IdentifierReadName(*cur));
     return;
   }
   CollectExprReads(cur, out);
@@ -55,7 +62,7 @@ bool DottedNamePath(const Expr* expr, std::string& out) {
 void CollectExprReads(const Expr* expr, std::unordered_set<std::string>& out) {
   if (!expr) return;
   if (expr->kind == ExprKind::kIdentifier) {
-    out.insert(std::string(expr->text));
+    out.insert(IdentifierReadName(*expr));
     return;
   }
   if (expr->kind == ExprKind::kMemberAccess) {

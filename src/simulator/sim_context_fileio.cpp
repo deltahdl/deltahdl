@@ -191,6 +191,11 @@ static Net* FindNetInGenerateBlock(
 }
 
 Net* SimContext::FindNet(std::string_view name) {
+  std::string enclosing = EnclosingScopeKey(name);
+  if (!enclosing.empty()) {
+    auto it = nets_.find(enclosing);
+    if (it != nets_.end()) return it->second;
+  }
   constexpr std::string_view kRootPrefix = "$root.";
   if (name.starts_with(kRootPrefix)) {
     auto it = nets_.find(RootedStorageKey(name.substr(kRootPrefix.size())));

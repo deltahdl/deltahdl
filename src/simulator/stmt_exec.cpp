@@ -59,10 +59,7 @@ struct NbEventTrigger {
 bool BuildEventTargetName(const Expr* expr, std::string& out) {
   if (!expr) return false;
   if (expr->kind == ExprKind::kIdentifier) {
-    if (!expr->scope_prefix.empty()) {
-      out += expr->scope_prefix;
-      out += '.';
-    }
+    AppendIdentifierScope(*expr, out);
     out += expr->text;
     return true;
   }

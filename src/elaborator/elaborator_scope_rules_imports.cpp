@@ -73,9 +73,14 @@ void WalkStmtCaseIdents(const Stmt* s, std::vector<Expr*>& out) {
   for (const auto& rc : s->randcase_items) WalkExprIdents(rc.first, out);
 }
 
+struct OuterBoundRef {
+  Expr* ref;
+  std::string_view origin;
+  int enclosing_scope_depth = -1;
+};
+
 using OuterBoundRefs =
-    std::unordered_map<std::string_view,
-                       std::vector<std::pair<Expr*, std::string_view>>>;
+    std::unordered_map<std::string_view, std::vector<OuterBoundRef>>;
 
 struct LateImportCheck {
   const std::vector<std::string_view>& wildcards;
@@ -96,6 +101,8 @@ struct ImportRuleCtx {
   OuterBoundRefs& outer_bound;
   ImportRuleCtx* outer;
   const LateImportCheck* late = nullptr;
+  int generate_depth = 0;
+  bool is_frame = false;
 };
 
 struct NestedImportRuleScope {
@@ -110,7 +117,9 @@ struct NestedImportRuleScope {
   explicit NestedImportRuleScope(ImportRuleCtx& outer)
       : ctx{outer.diag,       outer.unit,        outer.pkg_provided_names,
             explicit_imports, wildcard_packages, wildcard_claimed,
-            seen_decls,       outer_bound,       &outer} {}
+            seen_decls,       outer_bound,       &outer} {
+    ctx.generate_depth = outer.generate_depth;
+  }
 };
 
 void TrackImportRuleDecl(ImportRuleCtx& ctx, std::string_view name,
@@ -127,8 +136,25 @@ void TrackImportRuleDecl(ImportRuleCtx& ctx, std::string_view name,
   ctx.seen_decls.insert(name);
   auto bound = ctx.outer_bound.find(name);
   if (bound == ctx.outer_bound.end()) return;
-  for (auto& [ref, origin] : bound->second) ref->scope_prefix = origin;
+  for (const OuterBoundRef& b : bound->second) {
+    if (b.enclosing_scope_depth >= 0) {
+      b.ref->enclosing_scope_depth = b.enclosing_scope_depth;
+    } else {
+      b.ref->scope_prefix = b.origin;
+    }
+  }
   ctx.outer_bound.erase(bound);
+}
+
+void TrackImportRuleSubroutineDecl(ImportRuleCtx& ctx, std::string_view name,
+                                   SourceLoc loc) {
+  auto bound = ctx.outer_bound.find(name);
+  if (bound != ctx.outer_bound.end()) {
+    std::erase_if(bound->second, [](const OuterBoundRef& b) {
+      return b.enclosing_scope_depth >= 0;
+    });
+  }
+  TrackImportRuleDecl(ctx, name, loc);
 }
 
 bool ClaimWildcardCandidate(ImportRuleCtx& ctx, const Expr* e) {
@@ -192,6 +218,14 @@ void NoteOuterBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
   }
 }
 
+void NoteEnclosingBinding(ImportRuleCtx& from, ImportRuleCtx& binder,
+                          Expr* e) {
+  if (binder.is_frame || !e->scope_prefix.empty()) return;
+  for (ImportRuleCtx* scope = &from; scope != &binder; scope = scope->outer) {
+    scope->outer_bound[e->text].push_back({e, {}, binder.generate_depth});
+  }
+}
+
 void NoteUnitBinding(ImportRuleCtx& from, Expr* e) {
   for (ImportRuleCtx* scope = &from; scope != nullptr; scope = scope->outer) {
     scope->outer_bound[e->text].push_back({e, "$unit"});
@@ -228,7 +262,11 @@ void ProcessImportRuleRef(ImportRuleCtx& ctx, Expr* e) {
   for (ImportRuleCtx* scope = &ctx; scope != nullptr; scope = scope->outer) {
     module = scope;
     if (scope->seen_decls.count(name)) {
-      if (scope->wildcard_claimed.count(name)) NoteOuterBinding(ctx, *scope, e);
+      if (scope->wildcard_claimed.count(name)) {
+        NoteOuterBinding(ctx, *scope, e);
+      } else {
+        NoteEnclosingBinding(ctx, *scope, e);
+      }
       return;
     }
     if (ClaimWildcardCandidate(*scope, e)) {
@@ -388,6 +426,7 @@ bool OpensImportRuleScope(const Stmt* s) {
 
 void HandleScopeStmtImportRules(ImportRuleCtx& outer, const Stmt* s) {
   NestedImportRuleScope scope(outer);
+  scope.ctx.is_frame = true;
   scope.seen_decls.insert(s->foreach_vars.begin(), s->foreach_vars.end());
   HandleForInitImportRules(scope.ctx, s);
   ProcessStmtOwnRefs(scope.ctx, s);
@@ -420,13 +459,15 @@ void HandleGenerateBlockImportRules(ImportRuleCtx& outer,
                                     const std::vector<ModuleItem*>& items,
                                     std::string_view genvar) {
   NestedImportRuleScope scope(outer);
+  scope.ctx.generate_depth = outer.generate_depth + 1;
   if (!genvar.empty()) scope.seen_decls.insert(genvar);
   for (const auto* item : items) HandleImportRuleItem(scope.ctx, item);
 }
 
 void HandleSubroutineImportRules(ImportRuleCtx& outer, const ModuleItem* item) {
-  TrackImportRuleDecl(outer, item->name, item->loc);
+  TrackImportRuleSubroutineDecl(outer, item->name, item->loc);
   NestedImportRuleScope scope(outer);
+  scope.ctx.is_frame = true;
   scope.seen_decls.insert(item->name);
   for (const FunctionArg& arg : item->func_args) {
     scope.seen_decls.insert(arg.name);

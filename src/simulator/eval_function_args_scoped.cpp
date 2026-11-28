@@ -7,9 +7,8 @@
 namespace delta {
 
 std::string IdentifierLookupKey(const Expr* expr) {
-  if (expr->scope_prefix.empty()) return std::string(expr->text);
-  std::string key(expr->scope_prefix);
-  key += '.';
+  std::string key;
+  AppendIdentifierScope(*expr, key);
   key += expr->text;
   return key;
 }

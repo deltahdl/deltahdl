@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -110,7 +111,22 @@ struct Expr {
   std::vector<Attribute> attrs;
   Expr* stream_range = nullptr;
   bool asks_for_object_member = false;
+  int enclosing_scope_depth = -1;
 };
+
+inline constexpr std::string_view kEnclosingScopeMarker = "$enclosing";
+
+inline void AppendIdentifierScope(const Expr& e, std::string& out) {
+  if (e.enclosing_scope_depth >= 0) {
+    out += kEnclosingScopeMarker;
+    out += std::to_string(e.enclosing_scope_depth);
+    out += '.';
+    return;
+  }
+  if (e.scope_prefix.empty()) return;
+  out += e.scope_prefix;
+  out += '.';
+}
 
 inline bool IsSimpleOperand(const Expr* e) {
   if (e == nullptr) return false;
