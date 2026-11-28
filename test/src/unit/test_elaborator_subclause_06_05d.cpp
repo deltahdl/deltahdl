@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <format>
 #include <string>
@@ -29,15 +30,23 @@ constexpr const char* kLaterClockDeclarations[] = {
     "  property Q(ck, x, y); @(posedge ck) x ##1 S(ck, y); endproperty\n"};
 
 constexpr const char* kDeclarationPlaces[] = {
-    "package", "import", "unit", "module above", "interface above"};
+    "package",         "import",        "unit",           "module above",
+    "interface above", "program above", "generate above", "checker above"};
+
+struct Instancing {
+  std::string_view variables;
+  std::string_view actuals;
+  std::string_view below = "";
+};
 
 std::string InstancedSource(std::string_view place,
                             const std::string& declaration,
-                            std::string_view clock) {
-  const std::string kVariables = std::format("  logic {}, a, b;\n", clock);
+                            const Instancing& use) {
+  const std::string kVariables =
+      std::format("  logic {}, a, b;\n", use.variables);
   const std::string kAssertion =
-      std::format("  assert property ({}Q({}, a, b));\n",
-                  place == "package" ? "pk::" : "", clock);
+      std::format("  assert property ({}Q({}, a, b));\n{}",
+                  place == "package" ? "pk::" : "", use.actuals, use.below);
   if (place == "package" || place == "import") {
     return "package pk;\n" + declaration + "endpackage\nmodule m;\n" +
            (place == "import" ? "  import pk::*;\n" : "") + kVariables +
@@ -51,14 +60,20 @@ std::string InstancedSource(std::string_view place,
     return "module m;\n" + declaration + kVariables + kAssertion +
            "endmodule\n";
   }
-  return "interface w;\n" + declaration + kVariables + kAssertion +
-         "endinterface\nmodule m;\n  w u();\nendmodule\n";
+  if (place == "generate above") {
+    return "module m;\n  if (1) begin : g\n" + declaration + kVariables +
+           kAssertion + "  end\nendmodule\n";
+  }
+  const std::string kUnit(place.substr(0, place.find(' ')));
+  return kUnit + " w;\n" + declaration + kVariables + kAssertion + "end" +
+         kUnit + "\nmodule m;\n  w u();\nendmodule\n";
 }
 
 TEST(DeclaredBeforeUse, AFormalInALaterClockIsNoUseOfTheSameNamedActual) {
   for (const char* place : kDeclarationPlaces) {
     for (const char* declaration : kLaterClockDeclarations) {
-      const std::string kSource = InstancedSource(place, declaration, "ck");
+      const std::string kSource =
+          InstancedSource(place, declaration, {"ck", "ck"});
       SCOPED_TRACE(kSource);
       EXPECT_TRUE(ElabOk(kSource));
     }
@@ -69,12 +84,14 @@ TEST(DeclaredBeforeUse,
      AFormalBoundToAnotherNameOrOnlyInTheLeadingClockIsNoUse) {
   for (const char* place : kDeclarationPlaces) {
     for (const char* declaration : kLaterClockDeclarations) {
-      const std::string kSource = InstancedSource(place, declaration, "clk");
+      const std::string kSource =
+          InstancedSource(place, declaration, {"clk", "clk"});
       SCOPED_TRACE(kSource);
       EXPECT_TRUE(ElabOk(kSource));
     }
     const std::string kLeading = InstancedSource(
-        place, "  property Q(ck, x, y); @(negedge ck) x; endproperty\n", "ck");
+        place, "  property Q(ck, x, y); @(negedge ck) x; endproperty\n",
+        {"ck", "ck"});
     SCOPED_TRACE(kLeading);
     EXPECT_TRUE(ElabOk(kLeading));
   }
@@ -98,35 +115,35 @@ TEST(DeclaredBeforeUse,
      ANestedInstancesDefaultInALaterClockIsNoUseOfItsFormal) {
   for (const char* place : kDeclarationPlaces) {
     for (const char* declaration : kDefaultedLaterClockDeclarations) {
-      const std::string kSource = InstancedSource(place, declaration, "ck");
+      const std::string kSource =
+          InstancedSource(place, declaration, {"ck", "ck"});
       SCOPED_TRACE(kSource);
       EXPECT_TRUE(ElabOk(kSource));
     }
   }
 }
 
+uint32_t AssertionLine(const std::string& source) {
+  const auto kAbove = source.substr(0, source.find("assert property"));
+  return 1 + static_cast<uint32_t>(std::ranges::count(kAbove, '\n'));
+}
+
 TEST(DeclaredBeforeUse, AnActualInALaterClockAboveItsDeclarationIsReported) {
-  for (const char* keyword : {"property", "sequence"}) {
-    const std::string kDeclaration = std::format(
-        "package pk;\n  {0} Q(ck, k, x, y); @(posedge ck) x ##1 "
-        "@(negedge k) y; end{0}\nendpackage\n",
-        keyword);
-    SCOPED_TRACE(keyword);
-    ElabFixture f;
-    ElaborateSrc(kDeclaration +
-                     "module m;\n"
-                     "  logic ck, a, b;\n"
-                     "  assert property (pk::Q(ck, late, a, b));\n"
-                     "  logic late;\n"
-                     "endmodule\n",
-                 f);
-    EXPECT_TRUE(UsedBeforeDeclared(f, "late", 6));
-    EXPECT_TRUE(ElabOk(kDeclaration +
-                       "module m;\n"
-                       "  logic ck, a, b;\n"
-                       "  logic late;\n"
-                       "  assert property (pk::Q(ck, late, a, b));\n"
-                       "endmodule\n"));
+  for (const char* place : kDeclarationPlaces) {
+    for (const char* keyword : {"property", "sequence"}) {
+      const std::string kDeclaration = std::format(
+          "  {0} Q(ck, k, x, y); @(posedge ck) x ##1 @(negedge k) y; "
+          "end{0}\n",
+          keyword);
+      const std::string kReported = InstancedSource(
+          place, kDeclaration, {"ck", "ck, late", "  logic late;\n"});
+      SCOPED_TRACE(kReported);
+      ElabFixture f;
+      ElaborateSrc(kReported, f);
+      EXPECT_TRUE(UsedBeforeDeclared(f, "late", AssertionLine(kReported)));
+      EXPECT_TRUE(ElabOk(
+          InstancedSource(place, kDeclaration, {"ck, late", "ck, late"})));
+    }
   }
   ElabFixture f;
   ElaborateSrc(
