@@ -128,6 +128,13 @@ inline void AppendIdentifierScope(const Expr& e, std::string& out) {
   out += '.';
 }
 
+inline std::string EnclosingScopedName(const Expr& id) {
+  std::string name;
+  if (id.enclosing_scope_depth >= 0) AppendIdentifierScope(id, name);
+  name += id.text;
+  return name;
+}
+
 inline bool IsSimpleOperand(const Expr* e) {
   if (e == nullptr) return false;
   if (e->is_parenthesized) return false;

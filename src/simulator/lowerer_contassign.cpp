@@ -195,7 +195,7 @@ static void ApplyContAssignToVariable(const ContAssignParams& params,
       return;
     }
   }
-  auto* var = ctx.FindVariable(params.lhs->text);
+  auto* var = ctx.FindVariable(EnclosingScopedName(*params.lhs));
   if (var == nullptr) return;
   if (!var->cont_assign_reevaluate) {
     var->cont_assign_reevaluate = [params = params, &ctx, &arena]() {
@@ -227,7 +227,7 @@ static Logic4Vec CurrentContAssignOldValue(const ContAssignParams& params,
   }
   Logic4Vec old_val = MakeLogic4VecVal(arena, 1, 0);
   auto* var = params.lhs->kind == ExprKind::kIdentifier
-                  ? ctx.FindVariable(params.lhs->text)
+                  ? ctx.FindVariable(EnclosingScopedName(*params.lhs))
                   : nullptr;
   if (var) {
     old_val = var->value;
@@ -303,7 +303,9 @@ static void CommitContAssignValue(const ContAssignParams& params,
 }
 
 static Net* NetNamedBy(const Expr* e, SimContext& ctx) {
-  if (e->kind == ExprKind::kIdentifier) return ctx.FindNet(e->text);
+  if (e->kind == ExprKind::kIdentifier) {
+    return ctx.FindNet(EnclosingScopedName(*e));
+  }
   if (e->kind != ExprKind::kMemberAccess) return nullptr;
   return FindHierarchicalNet(e, ctx);
 }

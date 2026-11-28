@@ -489,6 +489,32 @@ TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
 }
 
 TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AContinuousAssignmentDrivesTheModulesNet) {
+  EXPECT_EQ(RunClean("module top;\n"
+                     "  wire [7:0] v;\n"
+                     "  if (1) begin : g\n"
+                     "    assign v = 5;\n"
+                     "    wire [7:0] v = 6;\n"
+                     "  end\n"
+                     "  initial #1 $display(\"%0d %0d\", v, g.v);\n"
+                     "endmodule\n"),
+            "5 6\n");
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AContinuousAssignmentWritesTheModulesVariable) {
+  EXPECT_EQ(RunClean("module top;\n"
+                     "  int v;\n"
+                     "  if (1) begin : g\n"
+                     "    assign v = 5;\n"
+                     "    int v;\n"
+                     "  end\n"
+                     "  initial #1 $display(\"%0d %0d\", v, g.v);\n"
+                     "endmodule\n"),
+            "5 0\n");
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
      AWriteAboveTheDeclarationChangesTheModules) {
   EXPECT_EQ(RunClean("module top;\n"
                      "  int v = 4;\n"
