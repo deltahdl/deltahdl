@@ -230,6 +230,25 @@ struct BlockEnumWalk {
     }
   }
 
+  void WalkMethods(const ClassDecl* cls) {
+    for (const ClassMember* m : cls->members) {
+      if (m->kind == ClassMemberKind::kMethod && m->method != nullptr)
+        WalkList(m->method->func_body_stmts, BlockTypeNames{});
+    }
+  }
+
+  void WalkPackage(const PackageDecl& pkg) {
+    for (const ModuleItem* item : pkg.items) {
+      if (item->kind == ModuleItemKind::kClassDecl &&
+          item->class_decl != nullptr) {
+        WalkMethods(item->class_decl);
+      } else if (item->kind == ModuleItemKind::kFunctionDecl ||
+                 item->kind == ModuleItemKind::kTaskDecl) {
+        WalkList(item->func_body_stmts, BlockTypeNames{});
+      }
+    }
+  }
+
   void Walk(const Stmt* s, const BlockTypeNames& aliases) {
     if (s == nullptr) return;
     RecordTypeNameOperands(s, aliases);
@@ -267,15 +286,13 @@ void RegisterBlockEnumTypes(const RtlirModule* mod, const RtlirDesign* design,
   for (const ModuleItem* func : mod->function_decls) {
     walk.WalkList(func->func_body_stmts, {});
   }
-  auto walk_methods = [&](const ClassDecl* cls) {
-    for (const ClassMember* m : cls->members) {
-      if (m->kind == ClassMemberKind::kMethod && m->method != nullptr)
-        walk.WalkList(m->method->func_body_stmts, {});
-    }
-  };
-  for (const ClassDecl* cls : mod->class_decls) walk_methods(cls);
+  for (const ClassDecl* cls : mod->class_decls) walk.WalkMethods(cls);
   if (design == nullptr) return;
-  for (const ClassDecl* cls : design->cu_class_decls) walk_methods(cls);
+  for (const ClassDecl* cls : design->cu_class_decls) walk.WalkMethods(cls);
+  for (const ModuleItem* func : design->cu_function_decls) {
+    walk.WalkList(func->func_body_stmts, {});
+  }
+  for (const PackageDecl* pkg : design->packages) walk.WalkPackage(*pkg);
 }
 
 void ForEachBlockEnumMember(

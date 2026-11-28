@@ -500,6 +500,95 @@ TEST(TypedefSim, LocalEnumTypedefVariableBitsInEveryLocalScope) {
             SevenLinesOf("16"));
 }
 
+std::string SubroutinesDeclaringALocalTypedef(std::string_view scope,
+                                              std::string_view typedef_line,
+                                              std::string_view operand) {
+  const std::string kScope(scope);
+  const std::string kDecls =
+      "    " + std::string(typedef_line) + "\n    t_t v;\n";
+  const std::string kBits = "$bits(" + std::string(operand) + ")";
+  const std::string kReturn = kDecls + "    return " + kBits + ";\n";
+  return "  class " + kScope + "c;\n    function int f();\n" + kReturn +
+         "    endfunction\n  endclass\n  function automatic int " + kScope +
+         "fa();\n" + kReturn + "  endfunction\n  function int " + kScope +
+         "fs();\n" + kReturn + "  endfunction\n  task " + kScope +
+         "tk(output int r);\n" + kDecls + "    r = " + kBits +
+         ";\n  endtask\n  function automatic int " + kScope +
+         "fb();\n    begin\n" + kReturn + "    end\n  endfunction\n";
+}
+
+std::string BitsInEverySubroutineOutsideAModule(std::string_view typedef_line,
+                                                std::string_view operand) {
+  return "typedef logic [3:0] m_t;\n" +
+         SubroutinesDeclaringALocalTypedef("u", typedef_line, operand) +
+         "package p;\n"
+         "  typedef logic [3:0] m_t;\n" +
+         SubroutinesDeclaringALocalTypedef("p", typedef_line, operand) +
+         "endpackage\n"
+         "module t;\n"
+         "  initial begin\n"
+         "    uc u;\n"
+         "    p::pc q;\n"
+         "    int r;\n"
+         "    u = new;\n"
+         "    q = new;\n"
+         "    $display(\"%0d\", u.f());\n"
+         "    $display(\"%0d\", ufa());\n"
+         "    $display(\"%0d\", ufs());\n"
+         "    utk(r);\n"
+         "    $display(\"%0d\", r);\n"
+         "    $display(\"%0d\", ufb());\n"
+         "    $display(\"%0d\", q.f());\n"
+         "    $display(\"%0d\", p::pfa());\n"
+         "    $display(\"%0d\", p::pfs());\n"
+         "    p::ptk(r);\n"
+         "    $display(\"%0d\", r);\n"
+         "    $display(\"%0d\", p::pfb());\n"
+         "  end\n"
+         "endmodule\n";
+}
+
+struct LocalTypedefShape {
+  std::string_view name;
+  std::string_view typedef_line;
+  std::string_view operand;
+  std::string_view bits;
+};
+
+class LocalTypedefOutsideAModule
+    : public ::testing::TestWithParam<LocalTypedefShape> {};
+
+TEST_P(LocalTypedefOutsideAModule, BitsInEveryUnitAndPackageSubroutine) {
+  SimFixture f;
+  std::string expected;
+  for (int i = 0; i < 10; ++i) expected += std::string(GetParam().bits) + "\n";
+  EXPECT_EQ(RunCapture(BitsInEverySubroutineOutsideAModule(
+                           GetParam().typedef_line, GetParam().operand),
+                       f),
+            expected);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    EveryKindOfType, LocalTypedefOutsideAModule,
+    ::testing::Values(
+        LocalTypedefShape{"StructName", kLocalStruct, "t_t", "12"},
+        LocalTypedefShape{"StructVariable", kLocalStruct, "v", "12"},
+        LocalTypedefShape{"SoftUnionName", kLocalSoftUnion, "t_t", "8"},
+        LocalTypedefShape{"SoftUnionVariable", kLocalSoftUnion, "v", "8"},
+        LocalTypedefShape{"VectorName", kLocalVector, "t_t", "6"},
+        LocalTypedefShape{"VectorVariable", kLocalVector, "v", "6"},
+        LocalTypedefShape{"PackedArrayName", kLocalPackedArray, "t_t", "12"},
+        LocalTypedefShape{"PackedArrayVariable", kLocalPackedArray, "v", "12"},
+        LocalTypedefShape{"UnpackedArrayName", kLocalUnpackedArray, "t_t",
+                          "96"},
+        LocalTypedefShape{"UnpackedArrayVariable", kLocalUnpackedArray, "v",
+                          "96"},
+        LocalTypedefShape{"EnumName", kLocalEnum, "t_t", "16"},
+        LocalTypedefShape{"EnumVariable", kLocalEnum, "v", "16"}),
+    [](const ::testing::TestParamInfo<LocalTypedefShape>& info) {
+      return std::string(info.param.name);
+    });
+
 TEST(TypedefSim, LocalTypedefHidesTheModuleTypedefOfItsName) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
