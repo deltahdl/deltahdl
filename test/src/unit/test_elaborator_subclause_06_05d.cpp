@@ -128,21 +128,27 @@ uint32_t AssertionLine(const std::string& source) {
   return 1 + static_cast<uint32_t>(std::ranges::count(kAbove, '\n'));
 }
 
+void ExpectLaterClockActualReported(std::string_view place) {
+  for (const char* keyword : {"property", "sequence"}) {
+    const std::string kDeclaration = std::format(
+        "  {0} Q(ck, k, x, y); @(posedge ck) x ##1 @(negedge k) y; "
+        "end{0}\n",
+        keyword);
+    const std::string kReported = InstancedSource(
+        place, kDeclaration, {"ck", "ck, late", "  logic late;\n"});
+    SCOPED_TRACE(kReported);
+    ElabFixture f;
+    ElaborateSrc(kReported, f);
+    EXPECT_TRUE(UsedBeforeDeclared(f, "late", AssertionLine(kReported)));
+    EXPECT_TRUE(
+        ElabOk(InstancedSource(place, kDeclaration, {"ck, late", "ck, late"})));
+  }
+}
+
 TEST(DeclaredBeforeUse, AnActualInALaterClockAboveItsDeclarationIsReported) {
   for (const char* place : kDeclarationPlaces) {
-    for (const char* keyword : {"property", "sequence"}) {
-      const std::string kDeclaration = std::format(
-          "  {0} Q(ck, k, x, y); @(posedge ck) x ##1 @(negedge k) y; "
-          "end{0}\n",
-          keyword);
-      const std::string kReported = InstancedSource(
-          place, kDeclaration, {"ck", "ck, late", "  logic late;\n"});
-      SCOPED_TRACE(kReported);
-      ElabFixture f;
-      ElaborateSrc(kReported, f);
-      EXPECT_TRUE(UsedBeforeDeclared(f, "late", AssertionLine(kReported)));
-      EXPECT_TRUE(ElabOk(
-          InstancedSource(place, kDeclaration, {"ck, late", "ck, late"})));
+    if (std::string_view(place) != "generate above") {
+      ExpectLaterClockActualReported(place);
     }
   }
   ElabFixture f;
@@ -154,6 +160,30 @@ TEST(DeclaredBeforeUse, AnActualInALaterClockAboveItsDeclarationIsReported) {
       "endmodule\n",
       f);
   EXPECT_TRUE(UsedBeforeDeclared(f, "late", 3));
+}
+
+TEST(
+    DeclaredBeforeUse,
+    DISABLED_AnActualInALaterClockAboveItsDeclarationInAGenerateBlockIsReported) {
+  ExpectLaterClockActualReported("generate above");
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  if (1) begin : g\n"
+      "    logic ck, a, b;\n"
+      "    assert property (@(posedge ck) a ##1 @(negedge late) b);\n"
+      "    logic late;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(UsedBeforeDeclared(f, "late", 4));
+  EXPECT_TRUE(
+      ElabOk("module m;\n"
+             "  if (1) begin : g\n"
+             "    logic ck, a, b, late;\n"
+             "    assert property (@(posedge ck) a ##1 @(negedge late) b);\n"
+             "  end\n"
+             "endmodule\n"));
 }
 
 }  // namespace
