@@ -294,4 +294,16 @@ TEST(UnitScopedTypeOperand, AnEarlierUnitVariableGivesItsType) {
   EXPECT_EQ(v->width, 8u);
 }
 
+TEST(UnitScopedTypeOperand, ALocalOfTheSameNameDoesNotHideALaterUnitVariable) {
+  ElabFixture f;
+  ElaborateSrc(
+      "task tk;\n  int w;\n  var type($unit::w) v;\nendtask\n"
+      "module t;\nendmodule\nbyte w;\n",
+      f);
+  EXPECT_TRUE(PrecedesItsDeclaration(f, "w", 3));
+  EXPECT_TRUE(
+      ElabOk("byte w;\ntask tk;\n  int w;\n  var type($unit::w) v;\n"
+             "endtask\nmodule t;\nendmodule\n"));
+}
+
 }  // namespace

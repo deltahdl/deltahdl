@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
@@ -406,6 +407,32 @@ TEST(CompilationUnitSearchOrderSim, AModulesOwnNetKeepsItsDriverFromTheUnits) {
                       "endmodule\n",
                       "y"),
             1u);
+}
+
+uint64_t WidthOfALocalTyped(std::string_view operand, bool in_task) {
+  const std::string kDecls =
+      "  int w;\n  var type(" + std::string(operand) + ") v;\n";
+  const std::string kSubroutine =
+      in_task ? "task automatic tk(output int n);\n" + kDecls +
+                    "  n = $bits(v);\nendtask\n"
+              : "function automatic int f();\n" + kDecls +
+                    "  return $bits(v);\nendfunction\n";
+  return RunAndGet(
+      "byte w;\n" + kSubroutine + "module top;\n  int observed;\n  initial " +
+          (in_task ? "tk(observed)" : "observed = f()") + ";\nendmodule\n",
+      "observed");
+}
+
+TEST(CompilationUnitSearchOrderSim,
+     AUnitScopedTypeOperandInAUnitSubroutineTakesTheUnitsVariable) {
+  EXPECT_EQ(WidthOfALocalTyped("$unit::w", false), 8u);
+  EXPECT_EQ(WidthOfALocalTyped("$unit::w", true), 8u);
+}
+
+TEST(CompilationUnitSearchOrderSim,
+     ABareTypeOperandInAUnitSubroutineTakesItsOwnLocal) {
+  EXPECT_EQ(WidthOfALocalTyped("w", false), 32u);
+  EXPECT_EQ(WidthOfALocalTyped("w", true), 32u);
 }
 
 }  // namespace
