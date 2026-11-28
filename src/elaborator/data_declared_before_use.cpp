@@ -240,6 +240,13 @@ class UseBeforeDeclaration {
     scopes_.pop_back();
   }
 
+  void Classes(const std::vector<ModuleItem*>& around,
+               const std::vector<ClassDecl*>& classes) {
+    scopes_.push_back(DataDeclarationsOf(around));
+    for (const ClassDecl* cls : classes) ClassBody(*cls);
+    scopes_.pop_back();
+  }
+
   void ClassBody(const ClassDecl& cls) {
     Declarations properties;
     std::vector<const Expr*> uses;
@@ -449,8 +456,8 @@ void ReportDataUsedAboveItsDeclaration(const CompilationUnit& unit,
            UnitNamesAbove(unit, n, use);
   };
   ReportDataUsedAboveItsDeclaration(unit.cu_items, unit, kUnitScope, diag);
-  UseBeforeDeclaration classes(unit, kUnitScope, diag);
-  for (const ClassDecl* cls : unit.classes) classes.ClassBody(*cls);
+  UseBeforeDeclaration(unit, kUnitScope, diag)
+      .Classes(unit.cu_items, unit.classes);
 }
 
 }  // namespace delta

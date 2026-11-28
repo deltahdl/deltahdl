@@ -248,6 +248,35 @@ TEST(DeclaredBeforeUse, CompilationUnitUsesAboveTheirDeclarations) {
              "endmodule\n"));
 }
 
+TEST(DeclaredBeforeUse, UnitClassUsesAboveTheirUnitDeclarations) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C;\n"
+      "  int p = late;\n"
+      "  function int f();\n"
+      "    return later;\n"
+      "  endfunction\n"
+      "endclass\n"
+      "int late;\n"
+      "int later;\n"
+      "module t;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(UsedBeforeDeclared(f, "late", 2));
+  EXPECT_TRUE(UsedBeforeDeclared(f, "later", 4));
+  EXPECT_TRUE(
+      ElabOk("int late;\n"
+             "int later;\n"
+             "class C;\n"
+             "  int p = late;\n"
+             "  function int f();\n"
+             "    return later;\n"
+             "  endfunction\n"
+             "endclass\n"
+             "module t;\n"
+             "endmodule\n"));
+}
+
 TEST(DeclaredBeforeUse, UnitDeclarationAboveTheUseIsTheOneUsed) {
   ElabFixture f;
   ElaborateSrc(
