@@ -186,6 +186,8 @@ class UseBeforeDeclaration {
         CollectBareIdents(member->init_expr, uses);
         CollectBareIdents(member->data_type.written_type_ref, uses);
       }
+      if (member->kind == ClassMemberKind::kTypedef)
+        CollectItemReads(*member->typedef_item, uses);
       if (member->kind == ClassMemberKind::kMethod) {
         CollectSubroutineUses(*member->method, uses);
         methods.push_back(member->method);
