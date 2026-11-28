@@ -477,7 +477,29 @@ INSTANTIATE_TEST_SUITE_P(
                     "new;\n    observed = o.f();\n  end\nendmodule\n"},
         HidingPlace{"ModuleVariable",
                     "module top;\n  int observed;\n  int w;\n  var type(OP) "
-                    "v;\n  initial observed = $bits(v);\nendmodule\n"}),
+                    "v;\n  initial observed = $bits(v);\nendmodule\n"},
+        HidingPlace{"InterfaceFunction",
+                    "interface ifc;\n  function automatic int f();\n    int "
+                    "w;\n    var type(OP) v;\n    return $bits(v);\n  "
+                    "endfunction\nendinterface\nmodule top;\n  int observed;\n "
+                    " ifc i();\n  initial observed = i.f();\nendmodule\n"},
+        HidingPlace{
+            "ProceduralTypedef",
+            "function automatic int f();\n  int w;\n  typedef type(OP) tw;\n  "
+            "tw v;\n  return $bits(v);\nendfunction\nmodule top;\n  int "
+            "observed;\n  initial observed = f();\nendmodule\n"},
+        HidingPlace{"EarlierArgument",
+                    "function automatic int f(int w);\n  var type(OP) v;\n  "
+                    "return $bits(v);\nendfunction\nmodule top;\n  int "
+                    "observed;\n  initial observed = f(0);\nendmodule\n"},
+        HidingPlace{"ArgumentType",
+                    "function automatic int f(input int w, input var type(OP) "
+                    "v);\n  return $bits(v);\nendfunction\nmodule top;\n  int "
+                    "observed;\n  initial observed = f(0, 0);\nendmodule\n"},
+        HidingPlace{"ForLoopVariable",
+                    "module top;\n  int observed;\n  initial for (int w = 0; w "
+                    "< 1; w++) begin\n    var type(OP) v;\n    observed = "
+                    "$bits(v);\n  end\nendmodule\n"}),
     [](const ::testing::TestParamInfo<HidingPlace>& info) {
       return std::string(info.param.name);
     });

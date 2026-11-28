@@ -305,7 +305,39 @@ INSTANTIATE_TEST_SUITE_P(
         UnitNamePlace{
             "ModuleVariable",
             "module t;\n  int w;\n  var type($unit::w) v;\nendmodule\n",
-            "byte w;\n"}),
+            "byte w;\n"},
+        UnitNamePlace{
+            "InterfaceTask",
+            "interface w0;\n  task tk;\n    int w;\n    var type($unit::w) "
+            "v;\n  endtask\nendinterface\nmodule t;\n  w0 u();\nendmodule\n",
+            "byte w;\n"},
+        UnitNamePlace{
+            "ProgramInitialBlock",
+            "program w0;\n  initial begin\n    int w;\n    var type($unit::w) "
+            "v;\n  end\nendprogram\nmodule t;\n  w0 u();\nendmodule\n",
+            "byte w;\n"},
+        UnitNamePlace{
+            "CheckerFunction",
+            "checker w0;\n  function automatic int f();\n    int w;\n    var "
+            "type($unit::w) v;\n    return 0;\n  "
+            "endfunction\nendchecker\nmodule t;\n  w0 u();\nendmodule\n",
+            "byte w;\n"},
+        UnitNamePlace{"ProceduralTypedef",
+                      "function void f();\n  int w;\n  typedef type($unit::w) "
+                      "tw;\n  tw v;\nendfunction\nmodule t;\nendmodule\n",
+                      "byte w;\n"},
+        UnitNamePlace{"EarlierArgument",
+                      "function void f(int w);\n  var type($unit::w) "
+                      "v;\nendfunction\nmodule t;\nendmodule\n",
+                      "byte w;\n"},
+        UnitNamePlace{"ArgumentType",
+                      "function void f(input int w, input var type($unit::w) "
+                      "v);\nendfunction\nmodule t;\nendmodule\n",
+                      "byte w;\n"},
+        UnitNamePlace{"ForLoopVariable",
+                      "module t;\n  initial for (int w = 0; w < 1; w++) "
+                      "begin\n    var type($unit::w) v;\n  end\nendmodule\n",
+                      "byte w;\n"}),
     PlaceName);
 
 TEST(UnitScopedTypeOperandPair, NamingEachOthersLaterVariablesIsReported) {
