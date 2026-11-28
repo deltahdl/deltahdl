@@ -60,7 +60,7 @@ void ResolveLocalTypeRef(DataType& dt, std::vector<Expr*>& unpacked_dims,
   auto local = std::find_if(
       locals.rbegin(), locals.rend(), [&](const ProceduralLocal& l) {
         return operand != nullptr && operand->kind == ExprKind::kIdentifier &&
-               l.name == operand->text;
+               operand->scope_prefix.empty() && l.name == operand->text;
       });
   const std::vector<Expr*> kTaken = local == locals.rend()
                                         ? resolve_outer(dt, loc, locals)

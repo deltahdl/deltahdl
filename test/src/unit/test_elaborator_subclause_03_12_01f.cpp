@@ -260,6 +260,54 @@ INSTANTIATE_TEST_SUITE_P(
                       "return a;\n  endfunction\nendmodule\n"}),
     PlaceName);
 
+INSTANTIATE_TEST_SUITE_P(
+    PastALocalOfTheSameName, UnitScopedNames,
+    ::testing::Values(
+        UnitNamePlace{"UnitTask",
+                      "task tk;\n  int w;\n  var type($unit::w) "
+                      "v;\nendtask\nmodule t;\nendmodule\n",
+                      "byte w;\n"},
+        UnitNamePlace{"UnitFunction",
+                      "function void f();\n  int w;\n  var type($unit::w) "
+                      "v;\nendfunction\nmodule t;\nendmodule\n",
+                      "byte w;\n"},
+        UnitNamePlace{"ModuleTask",
+                      "module t;\n  task tk;\n    int w;\n    var "
+                      "type($unit::w) v;\n  endtask\nendmodule\n",
+                      "byte w;\n"},
+        UnitNamePlace{"ModuleFunction",
+                      "module t;\n  function void f();\n    int w;\n    var "
+                      "type($unit::w) v;\n  endfunction\nendmodule\n",
+                      "byte w;\n"},
+        UnitNamePlace{"InitialBlock",
+                      "module t;\n  initial begin\n    int w;\n    var "
+                      "type($unit::w) v;\n  end\nendmodule\n",
+                      "byte w;\n"},
+        UnitNamePlace{"NestedBlock",
+                      "module t;\n  initial begin\n    int w;\n    begin\n     "
+                      " var type($unit::w) v;\n    end\n  end\nendmodule\n",
+                      "byte w;\n"},
+        UnitNamePlace{
+            "GenerateBlock",
+            "module t;\n  if (1) begin : g\n    initial begin\n      int w;\n  "
+            "    var type($unit::w) v;\n    end\n  end\nendmodule\n",
+            "byte w;\n"},
+        UnitNamePlace{"ClassMethodLocal",
+                      "class c;\n  function void f();\n    int w;\n    var "
+                      "type($unit::w) v;\n  endfunction\nendclass\nmodule "
+                      "t;\nendmodule\n",
+                      "byte w;\n"},
+        UnitNamePlace{
+            "ClassProperty",
+            "class c;\n  int w;\n  function void f();\n    var type($unit::w) "
+            "v;\n  endfunction\nendclass\nmodule t;\nendmodule\n",
+            "byte w;\n"},
+        UnitNamePlace{
+            "ModuleVariable",
+            "module t;\n  int w;\n  var type($unit::w) v;\nendmodule\n",
+            "byte w;\n"}),
+    PlaceName);
+
 TEST(UnitScopedTypeOperandPair, NamingEachOthersLaterVariablesIsReported) {
   ElabFixture f;
   ElaborateSrc(
@@ -292,18 +340,6 @@ TEST(UnitScopedTypeOperand, AnEarlierUnitVariableGivesItsType) {
   const RtlirVariable* v = FindVar(design, "t", "v");
   ASSERT_NE(v, nullptr);
   EXPECT_EQ(v->width, 8u);
-}
-
-TEST(UnitScopedTypeOperand, ALocalOfTheSameNameDoesNotHideALaterUnitVariable) {
-  ElabFixture f;
-  ElaborateSrc(
-      "task tk;\n  int w;\n  var type($unit::w) v;\nendtask\n"
-      "module t;\nendmodule\nbyte w;\n",
-      f);
-  EXPECT_TRUE(PrecedesItsDeclaration(f, "w", 3));
-  EXPECT_TRUE(
-      ElabOk("byte w;\ntask tk;\n  int w;\n  var type($unit::w) v;\n"
-             "endtask\nmodule t;\nendmodule\n"));
 }
 
 }  // namespace

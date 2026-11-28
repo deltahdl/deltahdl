@@ -409,30 +409,77 @@ TEST(CompilationUnitSearchOrderSim, AModulesOwnNetKeepsItsDriverFromTheUnits) {
             1u);
 }
 
-uint64_t WidthOfALocalTyped(std::string_view operand, bool in_task) {
-  const std::string kDecls =
-      "  int w;\n  var type(" + std::string(operand) + ") v;\n";
-  const std::string kSubroutine =
-      in_task ? "task automatic tk(output int n);\n" + kDecls +
-                    "  n = $bits(v);\nendtask\n"
-              : "function automatic int f();\n" + kDecls +
-                    "  return $bits(v);\nendfunction\n";
-  return RunAndGet(
-      "byte w;\n" + kSubroutine + "module top;\n  int observed;\n  initial " +
-          (in_task ? "tk(observed)" : "observed = f()") + ";\nendmodule\n",
-      "observed");
+struct HidingPlace {
+  std::string_view name;
+  std::string_view source;
+};
+
+class UnitVariableHiddenByAnInt : public ::testing::TestWithParam<HidingPlace> {
+ protected:
+  static uint64_t WidthTypedBy(std::string_view operand) {
+    std::string source = "byte w;\n" + std::string(GetParam().source);
+    source.replace(source.find("OP"), 2, operand);
+    SCOPED_TRACE(source);
+    return RunAndGet(source, "observed");
+  }
+};
+
+TEST_P(UnitVariableHiddenByAnInt, AUnitScopedTypeOperandTakesTheUnitsByte) {
+  EXPECT_EQ(WidthTypedBy("$unit::w"), 8u);
 }
 
-TEST(CompilationUnitSearchOrderSim,
-     AUnitScopedTypeOperandInAUnitSubroutineTakesTheUnitsVariable) {
-  EXPECT_EQ(WidthOfALocalTyped("$unit::w", false), 8u);
-  EXPECT_EQ(WidthOfALocalTyped("$unit::w", true), 8u);
+TEST_P(UnitVariableHiddenByAnInt, ABareTypeOperandTakesTheHidingInt) {
+  EXPECT_EQ(WidthTypedBy("w"), 32u);
 }
 
-TEST(CompilationUnitSearchOrderSim,
-     ABareTypeOperandInAUnitSubroutineTakesItsOwnLocal) {
-  EXPECT_EQ(WidthOfALocalTyped("w", false), 32u);
-  EXPECT_EQ(WidthOfALocalTyped("w", true), 32u);
-}
+INSTANTIATE_TEST_SUITE_P(
+    EveryPlaceANameHidesTheUnits, UnitVariableHiddenByAnInt,
+    ::testing::Values(
+        HidingPlace{"UnitFunction",
+                    "function automatic int f();\n  int w;\n  var type(OP) "
+                    "v;\n  return $bits(v);\nendfunction\nmodule top;\n  int "
+                    "observed;\n  initial observed = f();\nendmodule\n"},
+        HidingPlace{"UnitTask",
+                    "task automatic tk(output int n);\n  int w;\n  var "
+                    "type(OP) v;\n  n = $bits(v);\nendtask\nmodule top;\n  int "
+                    "observed;\n  initial tk(observed);\nendmodule\n"},
+        HidingPlace{
+            "ModuleFunction",
+            "module top;\n  int observed;\n  function automatic int f();\n    "
+            "int w;\n    var type(OP) v;\n    return $bits(v);\n  "
+            "endfunction\n  initial observed = f();\nendmodule\n"},
+        HidingPlace{"ModuleTask",
+                    "module top;\n  int observed;\n  task automatic tk();\n    "
+                    "int w;\n    var type(OP) v;\n    observed = $bits(v);\n  "
+                    "endtask\n  initial tk();\nendmodule\n"},
+        HidingPlace{
+            "InitialBlock",
+            "module top;\n  int observed;\n  initial begin\n    int w;\n    "
+            "var type(OP) v;\n    observed = $bits(v);\n  end\nendmodule\n"},
+        HidingPlace{"NestedBlock",
+                    "module top;\n  int observed;\n  initial begin\n    int "
+                    "w;\n    begin\n      var type(OP) v;\n      observed = "
+                    "$bits(v);\n    end\n  end\nendmodule\n"},
+        HidingPlace{"GenerateBlock",
+                    "module top;\n  int observed;\n  if (1) begin : g\n    "
+                    "initial begin\n      int w;\n      var type(OP) v;\n      "
+                    "observed = $bits(v);\n    end\n  end\nendmodule\n"},
+        HidingPlace{
+            "ClassMethodLocal",
+            "class c;\n  function int f();\n    int w;\n    var type(OP) v;\n  "
+            "  return $bits(v);\n  endfunction\nendclass\nmodule top;\n  int "
+            "observed;\n  initial begin\n    c o;\n    o = new;\n    observed "
+            "= o.f();\n  end\nendmodule\n"},
+        HidingPlace{"ClassProperty",
+                    "class c;\n  int w;\n  function int f();\n    var type(OP) "
+                    "v;\n    return $bits(v);\n  endfunction\nendclass\nmodule "
+                    "top;\n  int observed;\n  initial begin\n    c o;\n    o = "
+                    "new;\n    observed = o.f();\n  end\nendmodule\n"},
+        HidingPlace{"ModuleVariable",
+                    "module top;\n  int observed;\n  int w;\n  var type(OP) "
+                    "v;\n  initial observed = $bits(v);\nendmodule\n"}),
+    [](const ::testing::TestParamInfo<HidingPlace>& info) {
+      return std::string(info.param.name);
+    });
 
 }  // namespace
