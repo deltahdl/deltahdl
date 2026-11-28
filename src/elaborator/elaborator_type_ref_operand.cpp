@@ -731,9 +731,7 @@ static std::optional<DataType> SpecializationTypedefNamedBy(
 static bool NamesALaterScopeItem(const Expr& ref,
                                  std::span<const ProceduralLocal> locals,
                                  const std::vector<ModuleItem*>& items) {
-  if (ref.kind != ExprKind::kIdentifier || !ref.scope_prefix.empty()) {
-    return false;
-  }
+  if (ref.kind != ExprKind::kIdentifier) return false;
   if (std::ranges::any_of(locals, [&](const ProceduralLocal& local) {
         return local.name == ref.text;
       })) {
