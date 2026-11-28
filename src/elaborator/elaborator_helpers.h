@@ -175,7 +175,7 @@ const DataType* ClassTypedefNamedBy(const Expr& ref,
 
 std::vector<Expr*> ResolveScopeTypeRef(DataType& dt,
                                        const std::vector<ModuleItem*>& items,
-                                       Arena& arena);
+                                       SourceLoc loc, Arena& arena);
 
 void AdoptExpressionType(DataType& dt, const std::optional<DataType>& type,
                          Arena& arena);

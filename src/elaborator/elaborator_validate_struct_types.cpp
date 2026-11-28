@@ -25,6 +25,7 @@
 #include "elaborator/type_param_scope_prefix.h"
 #include "elaborator/type_site_lookup.h"
 #include "elaborator/type_spelled_by.h"
+#include "elaborator/unit_scope_order.h"
 #include "elaborator/unpacked_array_type.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -83,7 +84,9 @@ static std::optional<DataType> ModuleValueType(std::string_view name,
   auto port = std::ranges::find(ports, name, &PortDecl::name);
   if (port != ports.end()) return port->data_type;
   const ModuleItem* item = ItemNamed(scope.decl->items, name);
-  if (item == nullptr) return std::nullopt;
+  if (item == nullptr || !PrecedesInText(item->loc, scope.reference)) {
+    return std::nullopt;
+  }
   return DeclaredValueType(*item, ShapesIn(scope.mod), scope.arena);
 }
 
@@ -319,7 +322,7 @@ std::string_view Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
 
 std::vector<Expr*> ResolveScopeTypeRef(DataType& dt,
                                        const std::vector<ModuleItem*>& items,
-                                       Arena& arena) {
+                                       SourceLoc loc, Arena& arena) {
   const Expr* ref = dt.type_ref_expr;
   if (ref == nullptr || ref->kind != ExprKind::kIdentifier) return {};
   DataType spelled = TypeNameToDataType(ref->text);
@@ -329,7 +332,7 @@ std::vector<Expr*> ResolveScopeTypeRef(DataType& dt,
     AdoptReferencedType(dt, spelled);
     return {};
   }
-  if (item == nullptr) return {};
+  if (item == nullptr || !PrecedesInText(item->loc, loc)) return {};
   AdoptReferencedType(dt, ScopeValueType(*item, items, arena));
   return item->unpacked_dims;
 }

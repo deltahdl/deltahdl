@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 
+#include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -184,6 +185,72 @@ TEST(
              "    assert property (@(posedge ck) a ##1 @(negedge late) b);\n"
              "  end\n"
              "endmodule\n"));
+}
+
+std::string InTypedefPlace(std::string_view place, const std::string& body) {
+  if (place == "unit") return body + "module t;\nendmodule\n";
+  if (place == "generate") {
+    return "module t;\n  if (1) begin : g\n" + body + "  end\nendmodule\n";
+  }
+  if (place == "task" || place == "function" || place == "block") {
+    const std::string kOpen = place == "task"       ? "  task tk;\n"
+                              : place == "function" ? "  function void f();\n"
+                                                    : "  initial begin\n";
+    const std::string kClose = place == "task"       ? "  endtask\n"
+                               : place == "function" ? "  endfunction\n"
+                                                     : "  end\n";
+    return "module t;\n" + kOpen + body + kClose + "endmodule\n";
+  }
+  const std::string kKeyword(place);
+  const std::string kUse =
+      place == "interface" || place == "program" ? "  w0 u();\n" : "";
+  return kKeyword + " w0;\n" + body + "end" + kKeyword + "\nmodule t;\n" +
+         kUse + "endmodule\n";
+}
+
+struct TypedefPlace {
+  std::string_view place;
+  uint32_t line;
+};
+
+constexpr TypedefPlace kTypedefPlaces[] = {
+    {"module", 2},   {"interface", 2}, {"program", 2},  {"package", 2},
+    {"class", 2},    {"unit", 1},      {"generate", 3}, {"task", 3},
+    {"function", 3}, {"block", 3}};
+
+TEST(DeclaredBeforeUse,
+     TypedefsWhoseTypeOperatorsNameEachOthersLaterVariablesAreReported) {
+  for (const TypedefPlace& at : kTypedefPlaces) {
+    const std::string kSource = InTypedefPlace(
+        at.place,
+        "  typedef type(w) tv;\n  tv v;\n  typedef type(v) tw;\n  tw w;\n");
+    SCOPED_TRACE(kSource);
+    ElabFixture f;
+    ElaborateSrc(kSource, f);
+    EXPECT_TRUE(UsedBeforeDeclared(f, "w", at.line));
+  }
+}
+
+TEST(DeclaredBeforeUse,
+     TypedefsWhoseTypeOperatorsNameEarlierVariablesAreAccepted) {
+  for (const TypedefPlace& at : kTypedefPlaces) {
+    const std::string kSource =
+        InTypedefPlace(at.place,
+                       "  int w;\n  typedef type(w) tv;\n  tv v;\n"
+                       "  typedef type(v) tw;\n  tw x;\n");
+    SCOPED_TRACE(kSource);
+    EXPECT_TRUE(ElabOk(kSource));
+  }
+  ElabFixture f;
+  const auto* design = ElaborateSrc(
+      InTypedefPlace("module", "  int w;\n  typedef type(w) tv;\n  tv v;\n"),
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  const auto& variables = design->top_modules[0]->variables;
+  const auto kV = std::ranges::find(variables, "v", &RtlirVariable::name);
+  ASSERT_NE(kV, variables.end());
+  EXPECT_EQ(kV->width, 32u);
 }
 
 }  // namespace
