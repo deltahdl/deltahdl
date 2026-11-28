@@ -68,7 +68,7 @@ INSTANTIATE_TEST_SUITE_P(
                          "function type($unit::w) f();\n  return 0;\n"
                          "endfunction\nmodule t;\nendmodule\n"},
         TypeOperandPlace{"UnitTaskArgument",
-                         "task tk(input type($unit::w) a);\nendtask\n"
+                         "task tk(input var type($unit::w) a);\nendtask\n"
                          "module t;\nendmodule\n"},
         TypeOperandPlace{"UnitTaskLocal",
                          "task tk;\n  var type($unit::w) v;\nendtask\n"
@@ -91,7 +91,7 @@ INSTANTIATE_TEST_SUITE_P(
                          "module t;\n  function type($unit::w) f();\n"
                          "    return 0;\n  endfunction\nendmodule\n"},
         TypeOperandPlace{"ModuleTaskArgument",
-                         "module t;\n  task tk(input type($unit::w) a);\n"
+                         "module t;\n  task tk(input var type($unit::w) a);\n"
                          "  endtask\nendmodule\n"},
         TypeOperandPlace{"ModuleTaskLocal",
                          "module t;\n  task tk;\n    var type($unit::w) v;\n"
