@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstddef>
 #include <format>
 #include <functional>
 #include <string_view>
@@ -11,6 +12,7 @@
 #include "common/source_loc.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/std_package.h"
@@ -71,13 +73,6 @@ void WalkStmtCaseIdents(const Stmt* s, std::vector<Expr*>& out) {
   for (const auto& rc : s->randcase_items) WalkExprIdents(rc.first, out);
 }
 
-void WalkStmtIdents(const Stmt* s, std::vector<Expr*>& out) {
-  if (!s) return;
-  WalkStmtScalarIdents(s, out);
-  WalkStmtCaseIdents(s, out);
-  ForEachChildStmt(s, [&](Stmt* const& sub) { WalkStmtIdents(sub, out); });
-}
-
 using OuterBoundRefs =
     std::unordered_map<std::string_view,
                        std::vector<std::pair<Expr*, std::string_view>>>;
@@ -101,6 +96,21 @@ struct ImportRuleCtx {
   OuterBoundRefs& outer_bound;
   ImportRuleCtx* outer;
   const LateImportCheck* late = nullptr;
+};
+
+struct NestedImportRuleScope {
+  std::unordered_map<std::string_view, std::pair<std::string_view, SourceLoc>>
+      explicit_imports;
+  std::vector<std::string_view> wildcard_packages;
+  std::unordered_map<std::string_view, SourceLoc> wildcard_claimed;
+  std::unordered_set<std::string_view> seen_decls;
+  OuterBoundRefs outer_bound;
+  ImportRuleCtx ctx;
+
+  explicit NestedImportRuleScope(ImportRuleCtx& outer)
+      : ctx{outer.diag,       outer.unit,        outer.pkg_provided_names,
+            explicit_imports, wildcard_packages, wildcard_claimed,
+            seen_decls,       outer_bound,       &outer} {}
 };
 
 void TrackImportRuleDecl(ImportRuleCtx& ctx, std::string_view name,
@@ -182,11 +192,23 @@ void NoteOuterBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
   }
 }
 
-void SettleReferenceBeforeImport(ImportRuleCtx& module, Expr* e) {
+void NoteUnitBinding(ImportRuleCtx& from, Expr* e) {
+  for (ImportRuleCtx* scope = &from; scope != nullptr; scope = scope->outer) {
+    scope->outer_bound[e->text].push_back({e, "$unit"});
+  }
+}
+
+void SettleReferenceBeforeImport(ImportRuleCtx& from, ImportRuleCtx& module,
+                                 Expr* e) {
   const LateImportCheck& late = *module.late;
   std::string_view name = e->text;
   std::string_view later = WildcardOriginAmong(module, late.wildcards, name);
-  if (later.empty() || late.module_declares(name)) return;
+  if (later.empty() || late.module_declares(name)) {
+    if (e->scope_prefix.empty() && late.unit_data(name)) {
+      NoteUnitBinding(from, e);
+    }
+    return;
+  }
   if (late.unit_data(name)) {
     e->scope_prefix = "$unit";
     return;
@@ -214,7 +236,7 @@ void ProcessImportRuleRef(ImportRuleCtx& ctx, Expr* e) {
       return;
     }
   }
-  SettleReferenceBeforeImport(*module, e);
+  SettleReferenceBeforeImport(ctx, *module, e);
 }
 
 bool CheckAgainstEarlierExplicitImport(ImportRuleCtx& ctx,
@@ -336,47 +358,81 @@ void ProcessImportRuleRefs(ImportRuleCtx& ctx, const std::vector<Expr*>& refs) {
 
 void HandleImportRuleItem(ImportRuleCtx& ctx, const ModuleItem* item);
 
+void HandleStmtImportRules(ImportRuleCtx& ctx, const Stmt* s);
+
+void ProcessStmtOwnRefs(ImportRuleCtx& ctx, const Stmt* s) {
+  std::vector<Expr*> refs;
+  WalkStmtScalarIdents(s, refs);
+  WalkStmtCaseIdents(s, refs);
+  ProcessImportRuleRefs(ctx, refs);
+}
+
+void HandleForInitImportRules(ImportRuleCtx& ctx, const Stmt* loop) {
+  for (size_t i = 0; i < loop->for_inits.size(); ++i) {
+    const Stmt* init = loop->for_inits[i];
+    if (loop->for_init_types[i].kind == DataTypeKind::kImplicit) {
+      HandleStmtImportRules(ctx, init);
+      continue;
+    }
+    std::vector<Expr*> refs;
+    WalkExprIdents(init->rhs, refs);
+    ProcessImportRuleRefs(ctx, refs);
+    TrackImportRuleDecl(ctx, ExprIdent(init->lhs), init->range.start);
+  }
+}
+
+bool OpensImportRuleScope(const Stmt* s) {
+  return s->kind == StmtKind::kBlock || s->kind == StmtKind::kFork ||
+         s->kind == StmtKind::kFor || s->kind == StmtKind::kForeach;
+}
+
+void HandleScopeStmtImportRules(ImportRuleCtx& outer, const Stmt* s) {
+  NestedImportRuleScope scope(outer);
+  scope.seen_decls.insert(s->foreach_vars.begin(), s->foreach_vars.end());
+  HandleForInitImportRules(scope.ctx, s);
+  ProcessStmtOwnRefs(scope.ctx, s);
+  ForEachChildStmt(s, [&](Stmt* const& sub) {
+    if (std::ranges::find(s->for_inits, sub) == s->for_inits.end()) {
+      HandleStmtImportRules(scope.ctx, sub);
+    }
+  });
+}
+
+void HandleStmtImportRules(ImportRuleCtx& ctx, const Stmt* s) {
+  if (s == nullptr) return;
+  if (s->kind == StmtKind::kBlockItemDecl) {
+    HandleImportRuleItem(ctx, s->decl_item);
+    return;
+  }
+  if (OpensImportRuleScope(s)) {
+    HandleScopeStmtImportRules(ctx, s);
+    return;
+  }
+  ProcessStmtOwnRefs(ctx, s);
+  ForEachChildStmt(s,
+                   [&](Stmt* const& sub) { HandleStmtImportRules(ctx, sub); });
+  if (s->kind == StmtKind::kVarDecl) {
+    TrackImportRuleDecl(ctx, s->var_name, s->range.start);
+  }
+}
+
 void HandleGenerateBlockImportRules(ImportRuleCtx& outer,
                                     const std::vector<ModuleItem*>& items,
                                     std::string_view genvar) {
-  std::unordered_map<std::string_view, std::pair<std::string_view, SourceLoc>>
-      explicit_imports;
-  std::vector<std::string_view> wildcard_packages;
-  std::unordered_map<std::string_view, SourceLoc> wildcard_claimed;
-  std::unordered_set<std::string_view> seen_decls;
-  OuterBoundRefs outer_bound;
-  if (!genvar.empty()) seen_decls.insert(genvar);
-  ImportRuleCtx ctx{
-      outer.diag,       outer.unit,        outer.pkg_provided_names,
-      explicit_imports, wildcard_packages, wildcard_claimed,
-      seen_decls,       outer_bound,       &outer};
-  for (const auto* item : items) HandleImportRuleItem(ctx, item);
+  NestedImportRuleScope scope(outer);
+  if (!genvar.empty()) scope.seen_decls.insert(genvar);
+  for (const auto* item : items) HandleImportRuleItem(scope.ctx, item);
 }
 
 void HandleSubroutineImportRules(ImportRuleCtx& outer, const ModuleItem* item) {
   TrackImportRuleDecl(outer, item->name, item->loc);
-  std::unordered_map<std::string_view, std::pair<std::string_view, SourceLoc>>
-      explicit_imports;
-  std::vector<std::string_view> wildcard_packages;
-  std::unordered_map<std::string_view, SourceLoc> wildcard_claimed;
-  std::unordered_set<std::string_view> seen_decls{item->name};
-  OuterBoundRefs outer_bound;
-  for (const FunctionArg& arg : item->func_args) seen_decls.insert(arg.name);
-  ImportRuleCtx ctx{
-      outer.diag,       outer.unit,        outer.pkg_provided_names,
-      explicit_imports, wildcard_packages, wildcard_claimed,
-      seen_decls,       outer_bound,       &outer};
+  NestedImportRuleScope scope(outer);
+  scope.seen_decls.insert(item->name);
+  for (const FunctionArg& arg : item->func_args) {
+    scope.seen_decls.insert(arg.name);
+  }
   for (const Stmt* s : item->func_body_stmts) {
-    if (s->kind == StmtKind::kBlockItemDecl) {
-      HandleImportRuleItem(ctx, s->decl_item);
-      continue;
-    }
-    std::vector<Expr*> refs;
-    WalkStmtIdents(s, refs);
-    ProcessImportRuleRefs(ctx, refs);
-    if (s->kind == StmtKind::kVarDecl) {
-      TrackImportRuleDecl(ctx, s->var_name, s->range.start);
-    }
+    HandleStmtImportRules(scope.ctx, s);
   }
 }
 
@@ -415,12 +471,9 @@ void HandleImportRuleItem(ImportRuleCtx& ctx, const ModuleItem* item) {
     case ModuleItemKind::kAlwaysBlock:
     case ModuleItemKind::kAlwaysCombBlock:
     case ModuleItemKind::kAlwaysFFBlock:
-    case ModuleItemKind::kAlwaysLatchBlock: {
-      std::vector<Expr*> refs;
-      WalkStmtIdents(item->body, refs);
-      ProcessImportRuleRefs(ctx, refs);
+    case ModuleItemKind::kAlwaysLatchBlock:
+      HandleStmtImportRules(ctx, item->body);
       break;
-    }
     case ModuleItemKind::kContAssign: {
       std::vector<Expr*> refs;
       WalkExprIdents(item->assign_lhs, refs);

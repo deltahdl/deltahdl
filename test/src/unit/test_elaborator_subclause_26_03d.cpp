@@ -122,6 +122,24 @@ std::string InScope(const char* scope, const std::string& items) {
   return kName + " s; " + items + " end" + kName + "\n" + kTop;
 }
 
+TEST(DeclarationAfterWildcardClaim, ANameABlockOrLoopDeclaresClaimsNothing) {
+  for (const char* scope : {"module", "interface", "program", "generate"}) {
+    for (const char* body :
+         {"initial begin automatic int c = 2; $display(\"%0d\", c); end",
+          "initial fork automatic int c = 2; $display(\"%0d\", c); join",
+          "int d; initial for (int c = 0; c < 2; c++) d = c;",
+          "int a[2]; int d; initial foreach (a[c]) d = c;",
+          "function automatic int f(); begin automatic int c = 2; return c; "
+          "end endfunction",
+          "task automatic t(output int r); begin automatic int c = 2; r = c; "
+          "end endtask"}) {
+      ExpectAccepted(
+          std::string(kClaimingPackage) +
+          InScope(scope, std::string("import q::*; ") + body + " int c;"));
+    }
+  }
+}
+
 constexpr const char* kCollides =
     "explicit import of 'p::v' collides with existing declaration of 'v'";
 constexpr const char* kConflicts =

@@ -4,6 +4,7 @@
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
+#include "helpers_scheduler.h"
 
 using namespace delta;
 
@@ -222,6 +223,148 @@ TEST(NetsAndVariablesSim, EachSpecializationsStaticTakesItsOwnDriver) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "4 9 5 7 6 8\n");
+}
+
+std::string RunWithUnitV(const std::string& design) {
+  SimFixture f;
+  std::string out = RunCapture("int v = 4;\n" + design, f);
+  EXPECT_FALSE(f.has_errors) << design;
+  return out;
+}
+
+TEST(NameAboveItsOwnDeclarationSim, AModuleProcedureReadsTheUnitsDeclaration) {
+  EXPECT_EQ(RunWithUnitV("module top;\n"
+                         "  initial $display(\"%0d\", v);\n"
+                         "  int v = 6;\n"
+                         "  initial #1 $display(\"%0d\", v);\n"
+                         "endmodule\n"),
+            "4\n6\n");
+}
+
+TEST(NameAboveItsOwnDeclarationSim,
+     AModuleContinuousAssignmentReadsTheUnitsDeclaration) {
+  EXPECT_EQ(RunWithUnitV("module top;\n"
+                         "  int w;\n"
+                         "  assign w = v;\n"
+                         "  int v = 6;\n"
+                         "  int z;\n"
+                         "  assign z = v;\n"
+                         "  initial #1 $display(\"%0d %0d\", w, z);\n"
+                         "endmodule\n"),
+            "4 6\n");
+}
+
+TEST(NameAboveItsOwnDeclarationSim, AWriteAboveTheDeclarationChangesTheUnits) {
+  EXPECT_EQ(RunWithUnitV("module top;\n"
+                         "  initial v = 5;\n"
+                         "  int v = 6;\n"
+                         "  initial #1 $display(\"%0d %0d\", $unit::v, v);\n"
+                         "endmodule\n"),
+            "5 6\n");
+}
+
+TEST(NameAboveItsOwnDeclarationSim,
+     AnInterfaceOrProgramReadsTheUnitsDeclaration) {
+  for (const std::string kUnit : {"interface", "program"}) {
+    EXPECT_EQ(RunWithUnitV(kUnit +
+                           " w;\n"
+                           "  int y, z;\n"
+                           "  initial y = v;\n"
+                           "  assign z = v;\n"
+                           "  int v = 6;\n"
+                           "  initial #1 $display(\"%0d %0d %0d\", y, z, v);\n"
+                           "end" +
+                           kUnit +
+                           "\n"
+                           "module top;\n"
+                           "  w u();\n"
+                           "endmodule\n"),
+              "4 4 6\n")
+        << kUnit;
+  }
+}
+
+TEST(NameAboveItsOwnDeclarationSim, ACheckerReadsTheUnitsDeclaration) {
+  const std::string kDesign =
+      "int v = 4;\n"
+      "checker c;\n"
+      "  int z;\n"
+      "  assign z = v;\n"
+      "  int v = 6;\n"
+      "  int y;\n"
+      "  assign y = v;\n"
+      "endchecker\n"
+      "module top;\n"
+      "  c u();\n"
+      "endmodule\n";
+  EXPECT_EQ(RunAndGet(kDesign, "u.z"), 4u);
+  EXPECT_EQ(RunAndGet(kDesign, "u.y"), 6u);
+}
+
+TEST(NameAboveItsOwnDeclarationSim, AGenerateBlockReadsTheUnitsDeclaration) {
+  const std::string kBlock =
+      "begin : g\n"
+      "    initial $display(\"%0d\", v);\n"
+      "    int v = 6;\n"
+      "    initial #1 $display(\"%0d\", v);\n"
+      "  end\n";
+  for (const std::string kGenerate :
+       {"  if (1) " + kBlock, "  case (1)\n  1: " + kBlock + "  endcase\n",
+        "  for (genvar i = 0; i < 1; i++) " + kBlock}) {
+    EXPECT_EQ(RunWithUnitV("module top;\n" + kGenerate + "endmodule\n"),
+              "4\n6\n")
+        << kGenerate;
+  }
+  EXPECT_EQ(RunWithUnitV("module top;\n"
+                         "  if (1) begin : g\n"
+                         "    initial $display(\"%0d\", v);\n"
+                         "  end\n"
+                         "  int v = 6;\n"
+                         "  initial #1 $display(\"%0d\", v);\n"
+                         "endmodule\n"),
+            "4\n6\n");
+}
+
+TEST(NameAboveItsOwnDeclarationSim,
+     ASubroutineOrBlockInitializerReadsTheUnitsDeclaration) {
+  EXPECT_EQ(RunWithUnitV("module top;\n"
+                         "  function automatic int f();\n"
+                         "    int a = v;\n"
+                         "    int v = 6;\n"
+                         "    return a * 10 + v;\n"
+                         "  endfunction\n"
+                         "  task automatic t(output int r);\n"
+                         "    int a = v;\n"
+                         "    int v = 6;\n"
+                         "    r = a * 10 + v;\n"
+                         "  endtask\n"
+                         "  int y;\n"
+                         "  initial begin\n"
+                         "    t(y);\n"
+                         "    $display(\"%0d %0d\", f(), y);\n"
+                         "  end\n"
+                         "  initial begin\n"
+                         "    automatic int a = v;\n"
+                         "    automatic int v = 6;\n"
+                         "    #1 $display(\"%0d\", a * 10 + v);\n"
+                         "  end\n"
+                         "endmodule\n"),
+            "46 46\n46\n");
+}
+
+TEST(NameAboveItsOwnDeclarationSim,
+     ABlocksOwnDeclarationIsReadAboveTheModulesLaterOne) {
+  EXPECT_EQ(RunWithUnitV("module top;\n"
+                         "  initial begin\n"
+                         "    automatic int v = 5;\n"
+                         "    $display(\"%0d\", v);\n"
+                         "  end\n"
+                         "  int d;\n"
+                         "  initial for (int v = 2; v < 3; v++) d = v;\n"
+                         "  int v = 6;\n"
+                         "  initial #1 $display(\"%0d %0d\", d, v);\n"
+                         "endmodule\n"),
+            "5\n2 6\n");
 }
 
 }  // namespace
