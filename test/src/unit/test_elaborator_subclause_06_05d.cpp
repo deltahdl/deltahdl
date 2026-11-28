@@ -164,9 +164,8 @@ TEST(DeclaredBeforeUse, AnActualInALaterClockAboveItsDeclarationIsReported) {
   EXPECT_TRUE(UsedBeforeDeclared(f, "late", 3));
 }
 
-TEST(
-    DeclaredBeforeUse,
-    DISABLED_AnActualInALaterClockAboveItsDeclarationInAGenerateBlockIsReported) {
+TEST(DeclaredBeforeUse,
+     AnActualInALaterClockAboveItsDeclarationInAGenerateBlockIsReported) {
   ExpectLaterClockActualReported("generate above");
   ElabFixture f;
   ElaborateSrc(

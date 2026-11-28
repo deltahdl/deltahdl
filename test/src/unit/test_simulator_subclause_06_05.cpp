@@ -2,6 +2,7 @@
 
 #include <format>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
@@ -365,6 +366,67 @@ TEST(NameAboveItsOwnDeclarationSim,
                          "  initial #1 $display(\"%0d %0d\", d, v);\n"
                          "endmodule\n"),
             "5\n2 6\n");
+}
+
+std::string RunWithUnitP(const std::string& design) {
+  SimFixture f;
+  std::string out = RunCapture("parameter int P = 4;\n" + design, f);
+  EXPECT_FALSE(f.has_errors) << design;
+  return out;
+}
+
+constexpr std::string_view kParametersAroundTheirOwnP =
+    "  localparam int Q = P;\n"
+    "  localparam int P = 6;\n"
+    "  localparam int R = P;\n"
+    "  initial $display(\"%0d %0d\", Q, R);\n";
+
+TEST(NameAboveItsOwnDeclarationSim, AModuleParameterReadsTheUnitsParameter) {
+  EXPECT_EQ(
+      RunWithUnitP("module top;\n" + std::string(kParametersAroundTheirOwnP) +
+                   "endmodule\n"),
+      "4 6\n");
+}
+
+TEST(NameAboveItsOwnDeclarationSim,
+     AnInterfaceOrProgramParameterReadsTheUnitsParameter) {
+  for (const char* unit : {"interface", "program"}) {
+    EXPECT_EQ(RunWithUnitP(std::format("{0} w;\n{1}end{0}\n"
+                                       "module top;\n"
+                                       "  w u();\n"
+                                       "endmodule\n",
+                                       unit, kParametersAroundTheirOwnP)),
+              "4 6\n")
+        << unit;
+  }
+}
+
+TEST(NameAboveItsOwnDeclarationSim,
+     AGenerateBlockParameterReadsTheUnitsParameter) {
+  EXPECT_EQ(RunWithUnitP("module top;\n"
+                         "  if (1) begin : g\n" +
+                         std::string(kParametersAroundTheirOwnP) +
+                         "  end\n"
+                         "endmodule\n"),
+            "4 6\n");
+}
+
+TEST(NameAboveItsOwnDeclarationSim, ACheckerParameterReadsTheUnitsParameter) {
+  const std::string kDesign =
+      "parameter int P = 4;\n"
+      "checker c;\n"
+      "  localparam int Q = P;\n"
+      "  localparam int P = 6;\n"
+      "  localparam int R = P;\n"
+      "  int z, y;\n"
+      "  assign z = Q;\n"
+      "  assign y = R;\n"
+      "endchecker\n"
+      "module top;\n"
+      "  c u();\n"
+      "endmodule\n";
+  EXPECT_EQ(RunAndGet(kDesign, "u.z"), 4u);
+  EXPECT_EQ(RunAndGet(kDesign, "u.y"), 6u);
 }
 
 }  // namespace

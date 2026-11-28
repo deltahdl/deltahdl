@@ -148,6 +148,8 @@ Stmt* Parser::ParseProceduralPropertySpec(StmtKind kind, SourceLoc loc,
   auto* spec = arena_.Create<ModuleItem>();
   spec->loc = loc;
   Expect(TokenKind::kLParen, subclause);
+  ParserPropertySpecHelpers::RecordAssertionReads(*this, spec,
+                                                  TokenKind::kRParen);
   bool admitted =
       !sequence || ParserPropertyGrammar::CheckPropertySpec(*this, true);
   Stmt* stmt = nullptr;
@@ -171,6 +173,7 @@ Stmt* Parser::ParseProceduralPropertySpec(StmtKind kind, SourceLoc loc,
     SkipBalancedPropertySpec(lexer_);
   }
   stmt->is_procedural_concurrent = true;
+  stmt->assertion_reads = std::move(spec->assertion_reads);
   Expect(TokenKind::kRParen, subclause);
   return stmt;
 }

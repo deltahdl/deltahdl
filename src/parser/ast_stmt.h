@@ -7,6 +7,7 @@
 
 #include "common/source_loc.h"
 #include "lexer/token.h"
+#include "parser/ast_assertion_text.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 
@@ -253,6 +254,7 @@ struct Stmt {
 
   ModuleItem* decl_item = nullptr;
   bool assert_clock_from_actual = false;
+  std::vector<AssertionRead> assertion_reads;
 };
 
 inline const Expr* SubroutineCallOfStmt(const Stmt* stmt) {

@@ -19,6 +19,7 @@
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/std_package.h"
 #include "elaborator/unit_scope_order.h"
+#include "parser/ast_assertion_text.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -157,6 +158,47 @@ void CollectBodyUses(const std::vector<Stmt*>& body,
   }
 }
 
+bool IsAssertionItem(ModuleItemKind kind) {
+  switch (kind) {
+    case ModuleItemKind::kAssertProperty:
+    case ModuleItemKind::kAssumeProperty:
+    case ModuleItemKind::kCoverProperty:
+    case ModuleItemKind::kCoverSequence:
+    case ModuleItemKind::kRestrictProperty:
+      return true;
+    default:
+      return false;
+  }
+}
+
+void CollectAssertionReads(const Stmt* s, std::vector<AssertionRead>& out) {
+  if (s == nullptr) return;
+  std::vector<const Expr*> reads;
+  CollectBareIdents(s->assert_expr, reads);
+  CollectBareIdents(s->assert_disable_iff, reads);
+  for (const EventExpr& ev : s->assert_clock) {
+    CollectBareIdents(ev.signal, reads);
+    CollectBareIdents(ev.iff_condition, reads);
+  }
+  for (const Expr* read : reads) out.push_back({read->text, read->range.start});
+  out.insert(out.end(), s->assertion_reads.begin(), s->assertion_reads.end());
+  ForEachChildStmt(s,
+                   [&](Stmt* const& sub) { CollectAssertionReads(sub, out); });
+}
+
+std::vector<AssertionRead> AssertionReadsOf(const std::vector<Stmt*>& body) {
+  std::unordered_set<std::string_view> locals;
+  std::vector<AssertionRead> reads;
+  for (const Stmt* s : body) {
+    CollectProcLocalNames(s, locals);
+    CollectAssertionReads(s, reads);
+  }
+  std::erase_if(reads, [&](const AssertionRead& read) {
+    return locals.contains(read.name);
+  });
+  return reads;
+}
+
 void CollectSubroutineUses(const ModuleItem& subroutine,
                            std::vector<const Expr*>& out) {
   std::unordered_set<std::string_view> locals;
@@ -209,15 +251,24 @@ class UseBeforeDeclaration {
     CollectItemReads(item, uses);
     const bool kIsSubroutine = item.kind == ModuleItemKind::kTaskDecl ||
                                item.kind == ModuleItemKind::kFunctionDecl;
-    if (IsProceduralItemKind(item.kind)) CollectBodyUses({item.body}, {}, uses);
+    const std::vector<Stmt*> kStatements = StatementsOf(item);
+    CollectBodyUses(kStatements, {}, uses);
     if (kIsSubroutine) CollectSubroutineUses(item, uses);
     for (const Expr* use : uses) Use(*use);
-    if (IsProceduralItemKind(item.kind)) Procedure(item.body, {});
+    for (const AssertionRead& read : item.assertion_reads) Use(read);
+    for (const AssertionRead& read : AssertionReadsOf(kStatements)) Use(read);
+    for (const Stmt* s : kStatements) Procedure(s, {});
     if (kIsSubroutine) Subroutine(item);
     if (item.kind == ModuleItemKind::kClassDecl) ClassBody(*item.class_decl);
     Scope(item.gen_body);
     if (item.gen_else != nullptr) Item(*item.gen_else);
     for (const auto& case_item : item.gen_case_items) Scope(case_item.body);
+  }
+
+  static std::vector<Stmt*> StatementsOf(const ModuleItem& item) {
+    if (IsProceduralItemKind(item.kind)) return {item.body};
+    if (!IsAssertionItem(item.kind)) return {};
+    return {item.body, item.assert_pass_stmt, item.assert_fail_stmt};
   }
 
   void Subroutine(const ModuleItem& subroutine) {
@@ -272,19 +323,20 @@ class UseBeforeDeclaration {
     return false;
   }
 
-  void Use(const Expr& use) {
-    if (class_ != nullptr && MayInherit(*class_, use.text)) return;
+  void Use(const Expr& use) { Use({use.text, use.range.start}); }
+
+  void Use(const AssertionRead& use) {
+    if (class_ != nullptr && MayInherit(*class_, use.name)) return;
     bool declared = false;
     for (const Declarations& scope : scopes_) {
-      auto it = scope.find(use.text);
+      auto it = scope.find(use.name);
       if (it == scope.end()) continue;
-      if (!PrecedesInText(use.range.start, it->second)) return;
+      if (!PrecedesInText(use.loc, it->second)) return;
       declared = true;
     }
-    if (!declared || outer_(use.text, use.range.start)) return;
+    if (!declared || outer_(use.name, use.loc)) return;
     diag_.ErrorOnce(
-        use.range.start,
-        std::format("'{}' is used before its declaration", use.text),
+        use.loc, std::format("'{}' is used before its declaration", use.name),
         Subclause("6.5"));
   }
 
