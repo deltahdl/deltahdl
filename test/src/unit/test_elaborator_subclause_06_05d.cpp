@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <format>
+#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -203,7 +204,7 @@ constexpr TypedefWrapper kTypedefWrappers[] = {
 std::string InTypedefPlace(std::string_view place, const std::string& body) {
   const auto* wrapper =
       std::ranges::find(kTypedefWrappers, place, &TypedefWrapper::place);
-  if (wrapper != std::ranges::end(kTypedefWrappers)) {
+  if (wrapper != std::end(kTypedefWrappers)) {
     return std::format("{}{}{}endmodule\n", wrapper->open, body,
                        wrapper->close);
   }
