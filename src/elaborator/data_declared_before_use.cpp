@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <format>
 #include <functional>
+#include <iterator>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
@@ -186,8 +187,9 @@ void CollectAssertionReads(const Stmt* s, std::vector<AssertionRead>& out) {
                    [&](Stmt* const& sub) { CollectAssertionReads(sub, out); });
 }
 
-std::vector<AssertionRead> AssertionReadsOf(const std::vector<Stmt*>& body) {
-  std::unordered_set<std::string_view> locals;
+std::vector<AssertionRead> AssertionReadsOf(
+    const std::vector<Stmt*>& body,
+    std::unordered_set<std::string_view> locals = {}) {
   std::vector<AssertionRead> reads;
   for (const Stmt* s : body) {
     CollectProcLocalNames(s, locals);
@@ -196,6 +198,26 @@ std::vector<AssertionRead> AssertionReadsOf(const std::vector<Stmt*>& body) {
   std::erase_if(reads, [&](const AssertionRead& read) {
     return locals.contains(read.name);
   });
+  return reads;
+}
+
+std::vector<AssertionRead> SubroutineAssertionReads(
+    const ModuleItem& subroutine) {
+  std::unordered_set<std::string_view> locals;
+  CollectSubroutineLocalNames(&subroutine, locals);
+  return AssertionReadsOf(subroutine.func_body_stmts, std::move(locals));
+}
+
+std::vector<AssertionRead> AssertionReadsOfItem(
+    const ModuleItem& item, const std::vector<Stmt*>& statements) {
+  std::vector<AssertionRead> reads;
+  if (IsAssertionItem(item.kind)) reads = item.assertion_reads;
+  if (item.kind == ModuleItemKind::kTaskDecl ||
+      item.kind == ModuleItemKind::kFunctionDecl) {
+    std::ranges::move(SubroutineAssertionReads(item),
+                      std::back_inserter(reads));
+  }
+  std::ranges::move(AssertionReadsOf(statements), std::back_inserter(reads));
   return reads;
 }
 
@@ -222,6 +244,7 @@ class UseBeforeDeclaration {
     Declarations properties;
     std::vector<const Expr*> uses;
     std::vector<const ModuleItem*> methods;
+    std::vector<AssertionRead> reads;
     for (const ClassMember* member : cls.members) {
       if (member->kind == ClassMemberKind::kProperty) {
         properties.emplace(member->name, member->loc);
@@ -232,6 +255,8 @@ class UseBeforeDeclaration {
         CollectItemReads(*member->typedef_item, uses);
       if (member->kind == ClassMemberKind::kMethod) {
         CollectSubroutineUses(*member->method, uses);
+        std::ranges::move(SubroutineAssertionReads(*member->method),
+                          std::back_inserter(reads));
         methods.push_back(member->method);
       }
       if (member->kind == ClassMemberKind::kClassDecl)
@@ -240,6 +265,7 @@ class UseBeforeDeclaration {
     const ClassDecl* outer = std::exchange(class_, &cls);
     scopes_.push_back(std::move(properties));
     for (const Expr* use : uses) Use(*use);
+    for (const AssertionRead& read : reads) Use(read);
     for (const ModuleItem* method : methods) Subroutine(*method);
     scopes_.pop_back();
     class_ = outer;
@@ -255,10 +281,8 @@ class UseBeforeDeclaration {
     CollectBodyUses(kStatements, {}, uses);
     if (kIsSubroutine) CollectSubroutineUses(item, uses);
     for (const Expr* use : uses) Use(*use);
-    if (IsAssertionItem(item.kind)) {
-      for (const AssertionRead& read : item.assertion_reads) Use(read);
-    }
-    for (const AssertionRead& read : AssertionReadsOf(kStatements)) Use(read);
+    for (const AssertionRead& read : AssertionReadsOfItem(item, kStatements))
+      Use(read);
     for (const Stmt* s : kStatements) Procedure(s, {});
     if (kIsSubroutine) Subroutine(item);
     if (item.kind == ModuleItemKind::kClassDecl) ClassBody(*item.class_decl);

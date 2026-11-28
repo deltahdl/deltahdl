@@ -151,4 +151,123 @@ INSTANTIATE_TEST_SUITE_P(
       return std::string(info.param.name);
     });
 
+struct SubroutineAssertion {
+  std::string_view name;
+  std::string_view statement;
+  bool task_only = false;
+};
+
+struct SubroutineShape {
+  std::string_view open;
+  std::string_view close;
+  bool is_task;
+  bool in_a_class;
+};
+
+constexpr SubroutineShape kSubroutines[] = {
+    {"  task t;\n", "  endtask\n", true, false},
+    {"  function void f;\n", "  endfunction\n", false, false},
+    {"  class k;\n  task t;\n", "  endtask\n  endclass\n", true, true},
+    {"  class k;\n  function void f;\n", "  endfunction\n  endclass\n", false,
+     true},
+};
+
+constexpr std::string_view kSubroutinePlaces[] = {
+    "module", "interface", "program", "checker", "package", "unit"};
+
+std::string PlacedAnywhere(std::string_view place, const std::string& body) {
+  if (place == "package") {
+    return "package p;\n" + body + "endpackage\nmodule m;\nendmodule\n";
+  }
+  if (place == "unit") return body + "module m;\nendmodule\n";
+  return Placed(place, body);
+}
+
+bool HoldsSubroutine(std::string_view place, const SubroutineShape& shape) {
+  return place != "checker" || (!shape.is_task && !shape.in_a_class);
+}
+
+class AssertionInASubroutine
+    : public ::testing::TestWithParam<SubroutineAssertion> {
+ protected:
+  bool Reaches(std::string_view place, const SubroutineShape& shape) const {
+    return HoldsSubroutine(place, shape) &&
+           (shape.is_task || !GetParam().task_only);
+  }
+
+  std::string Subroutine(const SubroutineShape& shape) const {
+    return std::string(shape.open) + "    " +
+           std::string(GetParam().statement) + "\n" + std::string(shape.close);
+  }
+};
+
+TEST_P(AssertionInASubroutine, ReadingAVariableDeclaredBelowIsReported) {
+  for (std::string_view place : kSubroutinePlaces) {
+    for (const SubroutineShape& shape : kSubroutines) {
+      if (!Reaches(place, shape)) continue;
+      const std::string kSource = PlacedAnywhere(
+          place, "  logic ck;\n" + Subroutine(shape) + "  logic late;\n");
+      SCOPED_TRACE(kSource);
+      ElabFixture f;
+      ElaborateSrc(kSource, f);
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                                "'late' is used before its declaration",
+                                LineOfFirstLate(kSource), "6.5"));
+    }
+  }
+}
+
+TEST_P(AssertionInASubroutine, AVariableDeclaredAboveIsAccepted) {
+  for (std::string_view place : kSubroutinePlaces) {
+    for (const SubroutineShape& shape : kSubroutines) {
+      if (!Reaches(place, shape)) continue;
+      const std::string kSource = PlacedAnywhere(
+          place, "  logic ck;\n  logic late;\n" + Subroutine(shape));
+      SCOPED_TRACE(kSource);
+      EXPECT_TRUE(ElabOk(kSource));
+    }
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    EveryAssertionASubroutineHolds, AssertionInASubroutine,
+    ::testing::Values(
+        SubroutineAssertion{"ImmediateAssert", "assert (late);"},
+        SubroutineAssertion{"ImmediateAssume", "assume (late);"},
+        SubroutineAssertion{"ImmediateCover", "cover (late);"},
+        SubroutineAssertion{"ImmediateActionBlock",
+                            "assert (ck) else $error(\"%0d\", late);"},
+        SubroutineAssertion{"DeferredZero", "assert #0 (late);"},
+        SubroutineAssertion{"DeferredFinal", "assert final (late);"},
+        SubroutineAssertion{"ExpectStatement",
+                            "expect (@(posedge ck) ck ##1 late);", true}),
+    [](const ::testing::TestParamInfo<SubroutineAssertion>& info) {
+      return std::string(info.param.name);
+    });
+
+constexpr std::string_view kOwnNamesOfTheVariable[] = {
+    "  function void f(input logic late);\n    assert (late);\n"
+    "  endfunction\n",
+    "  function void f;\n    logic late;\n    assert (late);\n"
+    "  endfunction\n",
+    "  task t;\n    begin\n      logic late;\n      assert #0 (late);\n"
+    "    end\n  endtask\n",
+    "  class k;\n  function void f(input logic late);\n    assert (late);\n"
+    "  endfunction\n  endclass\n",
+};
+
+TEST(AssertionInASubroutineNames, ItsOwnFormalOrLocalIsNoUseOfTheVariable) {
+  for (std::string_view place : kSubroutinePlaces) {
+    for (std::string_view subroutine : kOwnNamesOfTheVariable) {
+      const bool kTaskOrClass =
+          subroutine.starts_with("  task") || subroutine.starts_with("  class");
+      if (place == "checker" && kTaskOrClass) continue;
+      const std::string kSource =
+          PlacedAnywhere(place, std::string(subroutine) + "  logic late;\n");
+      SCOPED_TRACE(kSource);
+      EXPECT_TRUE(ElabOk(kSource));
+    }
+  }
+}
+
 }  // namespace
