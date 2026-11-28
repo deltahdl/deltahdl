@@ -1,6 +1,6 @@
 ---
 name: fixing-a-problem-in-full
-description: "Every case of an issue's rule (each allowed and forbidden form, in every place it can be written, with every operand or type it names) is listed before the fix, held by the issue in hand or by the issue of another problem under the rule; the fix reaches every case its issue lists, a test per case, in one push, never only the example the issue gives."
+description: "Every case of an issue's rule (each allowed and forbidden form, in every place it can be written, with every operand or type it names, in each way its construct and type can be written) is listed before the fix, held by the issue in hand or by the issue of another problem under the rule; the fix reaches every case its issue lists, a test per case, in one push, never only the example the issue gives."
 metadata:
   node_type: memory
   type: feedback
@@ -14,7 +14,8 @@ A fix reaches every case its issue lists, not only the example the issue gives, 
 
 - each form the rule allows and each form it forbids;
 - each written in every place the standard lets that form appear: a module, interface, program, checker, package, class, generate block, task or function, or the compilation unit, as applies;
-- each with every kind of operand or type the rule names.
+- each with every kind of operand or type the rule names;
+- each way the construct and its type can be written, where their handling could differ: a type given by a keyword, through a typedef, written in place without a name, by a parameter or by a type reference, and a name reached directly, hierarchically, through a package or through a class handle.
 
 See that each case is on the open issue of its problem or is already shown by a passing test. Then write a test for each case the issue in hand lists and make deltahdl pass all of them in the same push.
 

@@ -10,11 +10,11 @@ session and the files are recalled by relevance — see [recording-what-a-sessio
 - [Staging explicit paths](git-add-explicit-paths.md) — never `git add -A` or `git add .`; name every path.
 - [git add stages nothing when one pathspec misses](git-add-all-or-nothing-pathspecs.md) — never name to `git add` a path neither on disk nor in the index; it then stages none.
 - [Reading the index back](reading-the-index-before-committing.md) — `git status --porcelain` between staging and committing, every time.
-- [A push closes at least one issue](a-push-closes-an-issue.md) — and as many more as it finishes; its commits may be steps that close nothing; only a red-run fix, writing `Refs #N` for each issue whose tests it changes, or a change the user asks for may close none.
+- [A push closes at least one issue](a-push-closes-an-issue.md) — it finishes one and as many more as its work completes; its commits may be steps that finish nothing; only a red-run fix or a change the user asks for may finish none.
 - [A commit body is left unwrapped](commit-body-left-unwrapped.md) — each body paragraph on one line, never broken at a column; read it back with `git log -1` before pushing.
-- [Closing keywords](closing-keywords.md) — nine words close an issue from anywhere in a message; `Closes #N` on its own line per finished issue, `Refs #N` or `See #N` to mention.
-- [Confirming a push closed its issues](confirming-a-push-closed-its-issues.md) — once the runs are clean, check each issue closed; close by hand where it did not.
-- [A revert does not reopen](a-revert-does-not-reopen.md) — reopen by hand with `gh issue reopen` after reverting the commit that closed it.
+- [Closing keywords](closing-keywords.md) — nine words close an issue from anywhere in a message; no commit writes one, each issue it works on is `Refs #N` on its own line.
+- [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand only after the push's runs are clean and its tests run undisabled; a red run leaves it open.
+- [A revert does not reopen](a-revert-does-not-reopen.md) — reopen by hand with `gh issue reopen` after reverting the commit that fixed it.
 - [No CI-skip directives](no-ci-skip-in-commit-messages.md) — never suppress a run from a commit message; the `on:` triggers already decide.
 - [Sharing code a change mirrors](sharing-code-a-change-mirrors.md) — share two bodies or tests a change makes equal before pushing; CPD refuses 100 identical tokens.
 - [No comments in any file](no-comments-in-any-file.md) — only clang-format's namespace end comments, the six annex headers and inputs whose comment is tested; the why goes in the commit.
@@ -51,7 +51,7 @@ session and the files are recalled by relevance — see [recording-what-a-sessio
 - [A deleted test leaves its cases shown](a-deleted-test-leaves-its-cases-shown.md) — establish what it asserts, what the standard requires and what still shows each correct case; the commit says so.
 - [Test-driven development](test-driven-development.md) — tests first, each traced to fail for its issue's reason before the fix, CI showing it pass; a test lands in the same commit as its code, and no src line lands uncovered.
 - [lrm-tests issues are tests only](lrm-tests-issues-are-tests-only.md) — an `lrm-tests` issue lands its tests alone, nothing under src/, failing ones under `DISABLED_`; every other issue lands fix and tests together.
-- [Fixing a problem in full](fixing-a-problem-in-full.md) — list every case of the rule, each on the issue of its problem, then test and fix every case the issue in hand lists in one push.
+- [Fixing a problem in full](fixing-a-problem-in-full.md) — list every case of the rule, each way its construct and type are written included, each on the issue of its problem, then test and fix every case the issue in hand lists in one push.
 - [Inputs that discriminate](discriminating-test-inputs.md) — choose values where incorrect code gives a different answer from correct code.
 - [Naming the report in a rejection test](naming-the-report-in-a-rejection-test.md) — use `ReportedError` with message, line and exact `Subclause("…")`.
 - [Rename rather than delete a duplicate](renaming-rather-than-deleting-a-duplicate-test.md) — keep both files covering one rule and qualify the names.

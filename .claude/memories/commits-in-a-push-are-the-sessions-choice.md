@@ -16,7 +16,7 @@ A push carries one commit or several, as the session judges best for the work, a
 
 **How to apply:**
 
-- Each commit carries its own tests with its code ([test-driven-development](test-driven-development.md)). A commit may close an issue or only move one forward; the push as a whole closes at least one ([a-push-closes-an-issue](a-push-closes-an-issue.md)).
+- Each commit carries its own tests with its code ([test-driven-development](test-driven-development.md)). A commit may finish an issue or only move one forward; the push as a whole finishes at least one ([a-push-closes-an-issue](a-push-closes-an-issue.md)), closed once its runs are clean ([closing-an-issue-once-its-run-is-clean](closing-an-issue-once-its-run-is-clean.md)).
 - A push waits for no run to be in progress ([reading-a-ci-run](reading-a-ci-run.md)), and a red-run fix goes in a push of its own ([fixing-a-red-run](fixing-a-red-run.md)).
 - A red run is read against the push as a whole; the log names the failing check, and the commit that touched it is found from the push's list.
 - A new workflow gets the `summarize-commits` job, the action in its `paths` filter and in its `assert-no-comments` trees ([workflow-paths-name-the-programs-its-jobs-run](workflow-paths-name-the-programs-its-jobs-run.md)).
