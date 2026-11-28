@@ -289,7 +289,7 @@ std::string_view Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
   auto* ref = dt.type_ref_expr;
   CheckTypeRefArgInner(ref, loc, mod);
   const ModuleDecl* decl = module_decl_path_.back();
-  const TypeRefScope kScope{mod, typedefs_, unit_, loc, arena_, decl};
+  const TypeRefScope kScope{mod, typedefs_, unit_, ref->loc, arena_, decl};
   ReportTypeRefPrefixNotAClass(
       ref, loc, {mod->params, typedefs_, class_names_, unit_}, diag_);
   if (ResolveScopedTypeRef(dt, ref, kScope)) return {};
@@ -322,7 +322,7 @@ std::string_view Elaborator::ResolveTypeRef(DataType& dt, SourceLoc loc,
 
 std::vector<Expr*> ResolveScopeTypeRef(DataType& dt,
                                        const std::vector<ModuleItem*>& items,
-                                       SourceLoc loc, Arena& arena) {
+                                       Arena& arena) {
   const Expr* ref = dt.type_ref_expr;
   if (ref == nullptr || ref->kind != ExprKind::kIdentifier) return {};
   DataType spelled = TypeNameToDataType(ref->text);
@@ -332,7 +332,7 @@ std::vector<Expr*> ResolveScopeTypeRef(DataType& dt,
     AdoptReferencedType(dt, spelled);
     return {};
   }
-  if (item == nullptr || !PrecedesInText(item->loc, loc)) return {};
+  if (item == nullptr || !PrecedesInText(item->loc, ref->loc)) return {};
   AdoptReferencedType(dt, ScopeValueType(*item, items, arena));
   return item->unpacked_dims;
 }

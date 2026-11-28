@@ -870,7 +870,7 @@ void ResolveUnitScopeTypeRefs(CompilationUnit* unit, Arena& arena,
       [&](DataType& dt, SourceLoc loc,
           std::span<const ProceduralLocal> locals) -> std::vector<Expr*> {
     if (dt.type_ref_expr != nullptr) record(dt.type_ref_expr, loc, locals);
-    return ResolveScopeTypeRef(dt, *items, loc, arena);
+    return ResolveScopeTypeRef(dt, *items, arena);
   };
   const ProceduralStmtVisitor kVisit =
       [&](Stmt* s, std::span<const ProceduralLocal> locals) {

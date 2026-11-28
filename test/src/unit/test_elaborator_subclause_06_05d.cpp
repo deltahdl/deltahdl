@@ -187,25 +187,29 @@ TEST(
              "endmodule\n"));
 }
 
+struct TypedefWrapper {
+  std::string_view place;
+  std::string_view open;
+  std::string_view close;
+};
+
+constexpr TypedefWrapper kTypedefWrappers[] = {
+    {"unit", "", "module t;\n"},
+    {"generate", "module t;\n  if (1) begin : g\n", "  end\n"},
+    {"task", "module t;\n  task tk;\n", "  endtask\n"},
+    {"function", "module t;\n  function void f();\n", "  endfunction\n"},
+    {"block", "module t;\n  initial begin\n", "  end\n"}};
+
 std::string InTypedefPlace(std::string_view place, const std::string& body) {
-  if (place == "unit") return body + "module t;\nendmodule\n";
-  if (place == "generate") {
-    return "module t;\n  if (1) begin : g\n" + body + "  end\nendmodule\n";
+  const auto* wrapper =
+      std::ranges::find(kTypedefWrappers, place, &TypedefWrapper::place);
+  if (wrapper != std::ranges::end(kTypedefWrappers)) {
+    return std::format("{}{}{}endmodule\n", wrapper->open, body,
+                       wrapper->close);
   }
-  if (place == "task" || place == "function" || place == "block") {
-    const std::string kOpen = place == "task"       ? "  task tk;\n"
-                              : place == "function" ? "  function void f();\n"
-                                                    : "  initial begin\n";
-    const std::string kClose = place == "task"       ? "  endtask\n"
-                               : place == "function" ? "  endfunction\n"
-                                                     : "  end\n";
-    return "module t;\n" + kOpen + body + kClose + "endmodule\n";
-  }
-  const std::string kKeyword(place);
-  const std::string kUse =
-      place == "interface" || place == "program" ? "  w0 u();\n" : "";
-  return kKeyword + " w0;\n" + body + "end" + kKeyword + "\nmodule t;\n" +
-         kUse + "endmodule\n";
+  const bool kInstanced = place != "package" && place != "class";
+  return std::format("{0} w0;\n{1}end{0}\nmodule t;\n{2}endmodule\n", place,
+                     body, kInstanced ? "  w0 u();\n" : "");
 }
 
 struct TypedefPlace {
@@ -214,9 +218,9 @@ struct TypedefPlace {
 };
 
 constexpr TypedefPlace kTypedefPlaces[] = {
-    {"module", 2},   {"interface", 2}, {"program", 2},  {"package", 2},
-    {"class", 2},    {"unit", 1},      {"generate", 3}, {"task", 3},
-    {"function", 3}, {"block", 3}};
+    {"module", 2},  {"interface", 2}, {"program", 2}, {"checker", 2},
+    {"package", 2}, {"class", 2},     {"unit", 1},    {"generate", 3},
+    {"task", 3},    {"function", 3},  {"block", 3}};
 
 TEST(DeclaredBeforeUse,
      TypedefsWhoseTypeOperatorsNameEachOthersLaterVariablesAreReported) {
@@ -243,8 +247,7 @@ TEST(DeclaredBeforeUse,
   }
   ElabFixture f;
   const auto* design = ElaborateSrc(
-      InTypedefPlace("module", "  int w;\n  typedef type(w) tv;\n  tv v;\n"),
-      f);
+      "module t;\n  int w;\n  typedef type(w) tv;\n  tv v;\nendmodule\n", f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
   const auto& variables = design->top_modules[0]->variables;
