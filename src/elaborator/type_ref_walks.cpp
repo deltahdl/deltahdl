@@ -359,7 +359,10 @@ const Expr* PropertyName(const Expr& ref) {
       ref.lhs->text == "this") {
     name = ref.rhs;
   }
-  if (name == nullptr || name->kind != ExprKind::kIdentifier) return nullptr;
+  if (name == nullptr || name->kind != ExprKind::kIdentifier ||
+      !name->scope_prefix.empty()) {
+    return nullptr;
+  }
   return name;
 }
 
