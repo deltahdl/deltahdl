@@ -37,9 +37,8 @@ jobs:
       - name: Download integration profdata
         uses: actions/download-artifact@v8
         with:
-          merge-multiple: true
+          name: profdata-integration
           path: profdata/integration/
-          pattern: profdata-integration-shard-*
       - name: Download supplemental e2e profraw
         uses: actions/download-artifact@v8
         with:
@@ -164,9 +163,8 @@ jobs:
       - name: Download the integration profdata
         uses: actions/download-artifact@v8
         with:
-          merge-multiple: true
+          name: profdata-integration
           path: profdata/
-          pattern: profdata-integration-shard-*
       - name: Download the bodies that reach outside the process
         uses: actions/download-artifact@v8
         with:
@@ -2231,7 +2229,6 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: ${{ !cancelled() && needs.build-coverage-integration-tests.result == 'success' }}
-    name: integration-test-coverage-shard-${{ matrix.shard }}
     needs: [assert-integration-tests-are-integration-tests, build-coverage-integration-tests]
     runs-on: ubuntu-latest
     steps:
@@ -2251,58 +2248,38 @@ jobs:
           mkdir -p build
           tar -C build --zstd -xf build.tar.zst
           rm build.tar.zst
-      - id: shard
-        name: Choose the shard's integration tests and their cases
+      - id: programs
+        name: List the integration test programs
         run: |
           grep -oP 'add_integration_test\(\K[^)]+' \
             test/src/integration/CMakeLists.txt \
-            | sed 's/^/integration_/' \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/programs"
-          wc -l < "$RUNNER_TEMP/programs"
-          images=$(sed 's|^|build/test/|' "$RUNNER_TEMP/programs" | tr '\n' ' ')
-          echo "images=${images}" >> "$GITHUB_OUTPUT"
-          ctest --test-dir build/test/src/integration --show-only=json-v1 \
-            | jq -r --rawfile programs "$RUNNER_TEMP/programs" '
-              ($programs | split("\n") | map(select(. != ""))
-                | map({key: ., value: true}) | from_entries) as $chosen
-              | .tests[]
-              | select($chosen[(.command[0] // "") | split("/") | last])
-              | .name' > "$RUNNER_TEMP/cases"
-          wc -l < "$RUNNER_TEMP/cases"
-          if [ ! -s "$RUNNER_TEMP/cases" ]; then
-            echo "::error::CTest lists no case of the programs shard" \
-              "${{ matrix.shard }} runs"
-            exit 1
-          fi
+            | sed 's|^|build/test/integration_|' > "$RUNNER_TEMP/images"
+          wc -l < "$RUNNER_TEMP/images"
+          echo "images=$(tr '\n' ' ' < "$RUNNER_TEMP/images")" >> "$GITHUB_OUTPUT"
       - name: Report free space before tests
         run: df -h /
       - name: Seed profile pools
         uses: ./.github/actions/seed-profile-pools
         with:
-          images: ${{ steps.shard.outputs.images }}
+          images: ${{ steps.programs.outputs.images }}
       - name: Integration tests
         run: >-
           ctest --test-dir build/test/src/integration --verbose --timeout 60
-          --tests-from-file "$RUNNER_TEMP/cases"
+          --exclude-regex '_NOT_BUILT' --no-tests=error
       - if: always()
         name: Report free space after tests
         run: df -h /
       - name: Merge profraw
         uses: ./.github/actions/merge-profiles
         with:
-          output: integration-shard-${{ matrix.shard }}.profdata
+          output: integration.profdata
           paths: profraw/*.profraw
       - name: Upload profdata
         uses: actions/upload-artifact@v7
         with:
-          name: profdata-integration-shard-${{ matrix.shard }}
-          path: integration-shard-${{ matrix.shard }}.profdata
+          name: profdata-integration
+          path: integration.profdata
           retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ['00', '01', '02']
   integration-test-macos-26-arm64-clang:
     if: ${{ !cancelled() && !failure() }}
     needs: build-macos-26-arm64-clang
