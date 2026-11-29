@@ -122,7 +122,5 @@ TEST_F(VpiMcdOpenSim, AnFdFromFopenIsNotADescriptorThisRoutineHandsBack) {
   EXPECT_EQ(vpi_mcd_open(name), mcd);
 }
 
-PLI_UINT32 fresh = 0;
-
 }  // namespace
 }  // namespace delta

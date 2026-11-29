@@ -2,7 +2,6 @@
 
 #include "fixture_resetall_placement.h"
 #include "helpers_include_test_dir.h"
-#include "helpers_reported_error.h"
 
 using namespace delta;
 

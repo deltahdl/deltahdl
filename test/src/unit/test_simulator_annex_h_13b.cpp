@@ -3,7 +3,6 @@
 #include <type_traits>
 
 #include "simulator/svdpi.h"
-#include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {

@@ -2,8 +2,6 @@
 
 #include "helpers_c_compiler.h"
 
-using namespace delta;
-
 namespace {
 
 TEST(VpiUserHeaderProvided, ASecondInclusionAddsNothing) {

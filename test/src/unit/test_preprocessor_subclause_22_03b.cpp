@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include "fixture_resetall_placement.h"
-#include "helpers_reported_error.h"
 
 using namespace delta;
 

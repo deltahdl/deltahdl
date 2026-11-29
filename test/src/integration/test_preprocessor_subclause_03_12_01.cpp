@@ -25,7 +25,6 @@
 #include "parser/ast_module.h"
 #include "parser/parser.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 

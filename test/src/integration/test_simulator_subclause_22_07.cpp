@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_simulator.h"
 #include "helpers_include_test_dir.h"
 #include "helpers_preprocess_and_get.h"

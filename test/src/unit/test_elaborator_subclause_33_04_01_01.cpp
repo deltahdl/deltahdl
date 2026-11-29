@@ -1,7 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <filesystem>
-
 #include "fixture_config_unit.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"

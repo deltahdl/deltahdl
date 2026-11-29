@@ -2,8 +2,6 @@
 
 #include "simulator/svdpi.h"
 
-using namespace delta;
-
 struct MyType {
   int i;
 };

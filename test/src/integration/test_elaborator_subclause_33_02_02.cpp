@@ -8,7 +8,6 @@
 #include "fixture_config_unit.h"
 #include "fixture_library_design.h"
 #include "fixture_scratch_dir.h"
-#include "parser/ast_specify.h"
 
 using namespace delta;
 

@@ -7,7 +7,6 @@
 #include "fixture_simulator.h"
 #include "simulator/lowerer.h"
 #include "simulator/sdf_parser.h"
-#include "simulator/specify_sdf.h"
 #include "simulator/variable.h"
 
 using namespace delta;

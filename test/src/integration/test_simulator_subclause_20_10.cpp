@@ -4,7 +4,6 @@
 #include <sstream>
 #include <string>
 
-#include "common/types.h"
 #include "driver/cli_options.h"
 #include "driver/protect_license_libraries.h"
 #include "driver/source_units.h"

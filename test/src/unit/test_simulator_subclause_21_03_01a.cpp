@@ -1,7 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstdio>
-
 #include "fixture_simulator.h"
 #include "simulator/sim_context.h"
 

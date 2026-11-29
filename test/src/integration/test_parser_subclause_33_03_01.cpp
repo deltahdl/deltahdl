@@ -11,6 +11,7 @@
 #include <system_error>
 #include <vector>
 
+#include "parser/ast_specify.h"
 #include "parser/library_map.h"
 
 using namespace delta;

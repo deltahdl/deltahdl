@@ -13,7 +13,6 @@
 #include "helpers_separate_units.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
-#include "simulator/vpi_user.h"
 
 using namespace delta;
 
