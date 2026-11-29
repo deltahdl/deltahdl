@@ -51,6 +51,7 @@ function(add_tier_test target source)
     if(DELTAHDL_COVERAGE)
         set_target_properties(${target} PROPERTIES
             BUILD_RPATH "$ORIGIN/../src")
+        target_link_options(${target} PRIVATE -Wl,--strip-all)
     endif()
     gtest_discover_tests(${target}
         WORKING_DIRECTORY ${tier_test_program_dir})
