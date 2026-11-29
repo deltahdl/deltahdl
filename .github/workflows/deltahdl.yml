@@ -312,7 +312,6 @@ jobs:
       && needs.build-coverage-integration-tests.result == 'success'
       && (needs.test-assert-tests-are-in-their-tier.result == 'success'
       || needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier == 'passed')
-    name: assert-integration-tests-are-integration-tests-shard-${{ matrix.shard }}
     needs: [build-coverage-integration-tests, determine-testing-tier-of-source-code, determine-which-script-tests-to-run, test-assert-tests-are-in-their-tier]
     runs-on: ubuntu-latest
     steps:
@@ -331,12 +330,10 @@ jobs:
           mkdir -p build
           tar -C build --zstd -xf build.tar.zst
           rm build.tar.zst
-      - name: Choose the shard's integration tests
+      - name: List the integration tests
         run: |
           grep -oP 'add_integration_test\(\K[^)]+' \
-            test/src/integration/CMakeLists.txt \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/tests"
+            test/src/integration/CMakeLists.txt > "$RUNNER_TEMP/tests"
           wc -l < "$RUNNER_TEMP/tests"
       - name: Prove the trace sees a file, a program, a library and a socket
         run: |
@@ -348,7 +345,7 @@ jobs:
           PYTHONPATH=.:scripts python3 -m assert_tests_are_in_their_tier \
             proof lib/cpp/test_case_markers/outside_use_proof.cpp \
             < "$RUNNER_TEMP/proof.trace"
-      - name: Trace every case of the shard's integration tests
+      - name: Trace every case of the integration tests
         run: |
           filter=$(PYTHONPATH=.:scripts \
             python3 -m assert_tests_are_in_their_tier filter)
@@ -365,10 +362,6 @@ jobs:
               integration "test/src/integration/$name.cpp" < "$trace" || failed=1
           done < "$RUNNER_TEMP/tests"
           exit "$failed"
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ['00', '01', '02']
   assert-lrm-mandated-files:
     runs-on: ubuntu-latest
     steps:
