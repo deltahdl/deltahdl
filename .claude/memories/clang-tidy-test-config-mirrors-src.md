@@ -1,6 +1,6 @@
 ---
 name: clang-tidy-test-config-mirrors-src
-description: etc/clang_tidy/test_src_unit.yml is a full copy of etc/clang_tidy/src.yml and differs from it in five settings only; a change to one is made to both.
+description: etc/clang_tidy/test_src.yml is a full copy of etc/clang_tidy/src.yml and differs from it in five settings only; a change to one is made to both.
 metadata:
   node_type: memory
   type: project
@@ -10,7 +10,7 @@ metadata:
 
 # The test clang-tidy configuration mirrors the source one
 
-`etc/clang_tidy/test_src_unit.yml` governs `test/` and `lib/cpp/`, and `etc/clang_tidy/src.yml` governs `src/`. The workflow passes each by `-config-file=`, so each one is complete on its own and neither inherits from the other.
+`etc/clang_tidy/test_src.yml` governs `test/` and `lib/cpp/`, and `etc/clang_tidy/src.yml` governs `src/`. The workflow passes each by `-config-file=`, so each one is complete on its own and neither inherits from the other.
 
 **Why:** A check or naming rule changed in one file and not the other holds the two tiers to different rules by accident. Only five differences are intended:
 

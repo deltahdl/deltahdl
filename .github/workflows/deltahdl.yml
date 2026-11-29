@@ -13,6 +13,7 @@ jobs:
   assert-coverage:
     needs:
       - e2e-test-coverage
+      - integration-test-coverage
       - sv-tests-coverage
       - unit-test-coverage
     permissions:
@@ -32,6 +33,12 @@ jobs:
           merge-multiple: true
           path: profdata/unit/
           pattern: profdata-unit-shard-*
+      - name: Download integration profdata
+        uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: profdata/integration/
+          pattern: profdata-integration-shard-*
       - name: Download e2e profraw
         uses: actions/download-artifact@v8
         with:
@@ -50,6 +57,7 @@ jobs:
           output: merged.profdata
           paths: >-
             profdata/unit/*.profdata
+            profdata/integration/*.profdata
             profraw/e2e/*.profraw
             profraw/sv-tests/*.profraw
       - name: Generate coverage report
@@ -94,30 +102,121 @@ jobs:
       - name: Check every test file is registered and every entry has a file
         run: |
           export LC_ALL=C
-          registered=$(mktemp)
-          sed -nE 's/^add_unit_test\(([A-Za-z0-9_]+)\).*/\1/p' \
-            test/CMakeLists.txt | sort -u > "$registered"
-          present=$(mktemp)
-          for f in test/src/unit/*.cpp
-          do
-            f=${f##*/}
-            echo "${f%.cpp}"
-          done | sort -u > "$present"
           fail=0
-          for name in $(comm -23 "$registered" "$present")
+          for tier in unit integration
           do
-            echo "::error file=test/CMakeLists.txt::registers $name, but" \
-              "test/src/unit/$name.cpp does not exist"
-            fail=1
-          done
-          for name in $(comm -13 "$registered" "$present")
-          do
-            echo "::error file=test/src/unit/$name.cpp::test/src/unit/$name.cpp" \
-              "is never built; add add_unit_test($name) to" \
-              "test/CMakeLists.txt, or delete the file"
-            fail=1
+            registered=$(mktemp)
+            sed -nE "s/^add_${tier}_test\(([A-Za-z0-9_]+)\).*/\1/p" \
+              test/CMakeLists.txt | sort -u > "$registered"
+            present=$(mktemp)
+            for f in test/src/$tier/*.cpp
+            do
+              f=${f##*/}
+              echo "${f%.cpp}"
+            done | sort -u > "$present"
+            for name in $(comm -23 "$registered" "$present")
+            do
+              echo "::error file=test/CMakeLists.txt::registers $name, but" \
+                "test/src/$tier/$name.cpp does not exist"
+              fail=1
+            done
+            for name in $(comm -13 "$registered" "$present")
+            do
+              echo "::error file=test/src/$tier/$name.cpp::test/src/$tier/$name.cpp" \
+                "is never built; add add_${tier}_test($name) to" \
+                "test/CMakeLists.txt, or delete the file"
+              fail=1
+            done
           done
           exit $fail
+  assert-integration-tests-leave-the-process:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+      LLVM_PROFILE_FILE: ${{ runner.temp }}/profraw/%m.profraw
+    if: ${{ !cancelled() && needs.integration-test-coverage.result == 'success' }}
+    name: assert-integration-tests-leave-the-process-shard-${{ matrix.shard }}
+    needs: [build-coverage-lib, integration-test-coverage]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
+          packages: >-
+            clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
+      - name: Install ccache, Ninja and strace
+        run: sudo apt-get install -y ccache ninja-build strace
+      - name: Download prebuilt library
+        uses: actions/download-artifact@v8
+        with:
+          name: build-coverage-lib
+          path: .
+      - name: Unpack the build tree
+        run: |
+          mkdir -p build
+          tar -C build -xf build.tar
+          rm build.tar
+      - name: Stamp the sources as older than the prebuilt tree
+        run: |
+          find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
+            -prune -o -print0 |
+            xargs -0 touch -d '2001-01-01T00:00:00Z'
+      - name: Restore the ccache that integration-test-coverage saved
+        uses: actions/cache/restore@v5
+        with:
+          key: >-
+            ccache-build-integration-coverage-shard-${{
+            matrix.shard }}-${{
+            hashFiles('**/CMakeLists.txt') }}-${{
+            github.sha }}
+          path: .ccache
+          restore-keys: |
+            ccache-build-integration-coverage-shard-${{
+              matrix.shard }}-
+      - name: Build the proof and the shard's integration tests
+        run: |
+          targets=$(grep -oP 'add_integration_test\(\K[^)]+' \
+            test/CMakeLists.txt \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE")
+          cmake --build build --parallel 4 \
+            --target outside_use_proof $(printf 'integration_%s ' $targets)
+          printf '%s\n' $targets > "$RUNNER_TEMP/tests"
+          wc -l < "$RUNNER_TEMP/tests"
+      - name: Prove the trace sees a file, a program, a library and a socket
+        run: |
+          filter=$(PYTHONPATH=.:scripts \
+            python3 -m assert_tests_are_in_their_tier filter)
+          strace -f -qq --seccomp-bpf -s 65536 -e signal=none \
+            -e trace="$filter" -o "$RUNNER_TEMP/proof.trace" \
+            build/test/outside_use_proof
+          PYTHONPATH=.:scripts python3 -m assert_tests_are_in_their_tier \
+            proof lib/cpp/test_case_markers/outside_use_proof.cpp \
+            < "$RUNNER_TEMP/proof.trace"
+      - name: Trace every case of the shard's integration tests
+        run: |
+          filter=$(PYTHONPATH=.:scripts \
+            python3 -m assert_tests_are_in_their_tier filter)
+          failed=0
+          while read -r name; do
+            trace="$RUNNER_TEMP/$name.trace"
+            if ! (cd build/test && strace -f -qq --seccomp-bpf -s 65536 \
+              -e signal=none -e trace="$filter" -o "$trace" \
+              "./integration_$name"); then
+              echo "::error file=test/src/integration/$name.cpp::integration_$name failed under the trace"
+              failed=1
+            fi
+            PYTHONPATH=.:scripts python3 -m assert_tests_are_in_their_tier \
+              integration "test/src/integration/$name.cpp" < "$trace" || failed=1
+          done < "$RUNNER_TEMP/tests"
+          exit "$failed"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['00', '01']
   assert-lrm-mandated-files:
     runs-on: ubuntu-latest
     steps:
@@ -169,6 +268,7 @@ jobs:
           ${{ github.workspace }}/lib/cpp/
           ${{ github.workspace }}/lib/python/run_tests_common/
           ${{ github.workspace }}/scripts/assert_subclause_citations/
+          ${{ github.workspace }}/scripts/assert_tests_are_in_their_tier/
           ${{ github.workspace }}/scripts/run_sim_tests/
           ${{ github.workspace }}/scripts/run_sv_tests/
           ${{ github.workspace }}/src/
@@ -178,10 +278,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Check no unit test name is declared twice
+      - name: Check no test name is declared twice
         run: |
           names=$(mktemp)
-          for f in test/src/unit/*.cpp
+          for f in test/src/unit/*.cpp test/src/integration/*.cpp
           do
             tr '\n' ' ' < "$f" \
               | grep -oE '(TYPED_)?TEST(_[FP])?\( *[A-Za-z0-9_]+ *, *[A-Za-z0-9_]+ *\)' \
@@ -189,7 +289,7 @@ jobs:
               | sed "s|\$| $f|"
           done | sort > "$names"
           fail=0
-          opened=$(cat test/src/unit/*.cpp \
+          opened=$(cat test/src/unit/*.cpp test/src/integration/*.cpp \
             | grep -cE '^(TYPED_)?TEST(_[FP])?\(')
           read_back=$(wc -l < "$names")
           if [ "$opened" -ne "$read_back" ]
@@ -227,7 +327,8 @@ jobs:
           do
             if ! grep -qE '^(TYPED_)?TEST(_[FP])?\(' "$f"; then
               echo "::error file=$f::$f has no TEST(...) blocks; delete the" \
-                "file and its add_unit_test(...) entry"
+                "file and its add_unit_test(...) or add_integration_test(...)" \
+                "entry"
               fail=1
             fi
           done
@@ -502,7 +603,7 @@ jobs:
       - name: Check every rejection test names the report it rests on
         run: |
           fail=0
-          for f in test/src/unit/*.cpp
+          for f in test/src/unit/*.cpp test/src/integration/*.cpp
           do
             found=$(sed 's|//.*||' "$f" | tr '\n' ' ' | awk -v f="$f" '
               BEGIN {
@@ -643,6 +744,95 @@ jobs:
             fi
           done
           exit $fail
+  assert-unit-tests-stay-in-process:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+      LLVM_PROFILE_FILE: ${{ runner.temp }}/profraw/%m.profraw
+    if: ${{ !cancelled() && needs.unit-test-coverage.result == 'success' }}
+    name: assert-unit-tests-stay-in-process-shard-${{ matrix.shard }}
+    needs: [build-coverage-lib, unit-test-coverage]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
+          packages: >-
+            clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
+      - name: Install ccache, Ninja and strace
+        run: sudo apt-get install -y ccache ninja-build strace
+      - name: Download prebuilt library
+        uses: actions/download-artifact@v8
+        with:
+          name: build-coverage-lib
+          path: .
+      - name: Unpack the build tree
+        run: |
+          mkdir -p build
+          tar -C build -xf build.tar
+          rm build.tar
+      - name: Stamp the sources as older than the prebuilt tree
+        run: |
+          find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
+            -prune -o -print0 |
+            xargs -0 touch -d '2001-01-01T00:00:00Z'
+      - name: Restore the ccache that unit-test-coverage saved
+        uses: actions/cache/restore@v5
+        with:
+          key: >-
+            ccache-build-coverage-shard-${{
+            matrix.shard }}-${{
+            hashFiles('**/CMakeLists.txt') }}-${{
+            github.sha }}
+          path: .ccache
+          restore-keys: |
+            ccache-build-coverage-shard-${{
+              matrix.shard }}-
+      - name: Build the proof and the shard's unit tests
+        run: |
+          targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
+            test/CMakeLists.txt \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE")
+          cmake --build build --parallel 4 \
+            --target outside_use_proof $(printf '%s ' $targets)
+          printf '%s\n' $targets > "$RUNNER_TEMP/tests"
+          wc -l < "$RUNNER_TEMP/tests"
+      - name: Prove the trace sees a file, a program, a library and a socket
+        run: |
+          filter=$(PYTHONPATH=.:scripts \
+            python3 -m assert_tests_are_in_their_tier filter)
+          strace -f -qq --seccomp-bpf -s 65536 -e signal=none \
+            -e trace="$filter" -o "$RUNNER_TEMP/proof.trace" \
+            build/test/outside_use_proof
+          PYTHONPATH=.:scripts python3 -m assert_tests_are_in_their_tier \
+            proof lib/cpp/test_case_markers/outside_use_proof.cpp \
+            < "$RUNNER_TEMP/proof.trace"
+      - name: Trace every case of the shard's unit tests
+        run: |
+          filter=$(PYTHONPATH=.:scripts \
+            python3 -m assert_tests_are_in_their_tier filter)
+          failed=0
+          while read -r name; do
+            trace="$RUNNER_TEMP/$name.trace"
+            if ! (cd build/test && strace -f -qq --seccomp-bpf -s 65536 \
+              -e signal=none -e trace="$filter" -o "$trace" \
+              "./$name"); then
+              echo "::error file=test/src/unit/$name.cpp::$name failed under the trace"
+              failed=1
+            fi
+            PYTHONPATH=.:scripts python3 -m assert_tests_are_in_their_tier \
+              unit "test/src/unit/$name.cpp" < "$trace" || failed=1
+          done < "$RUNNER_TEMP/tests"
+          exit "$failed"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
+                '10', '11', '12', '13', '14', '15', '16']
   assert-vpi-user-compiles-as-c:
     runs-on: ubuntu-latest
     steps:
@@ -747,10 +937,12 @@ jobs:
             -DCMAKE_C_FLAGS_DEBUG=-gline-tables-only \
             -DDELTAHDL_SANITIZERS=ON
           cmake --build build --parallel 4 --target deltahdl
-          targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
-            test/CMakeLists.txt \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
+          targets=$( {
+            grep -oP 'add_unit_test\(\K[^)]+' test/CMakeLists.txt
+            grep -oP 'add_integration_test\(\K[^)]+' test/CMakeLists.txt \
+              | sed 's/^/integration_/'
+          } | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+            "$SHARD_SLICE")
           cmake --build build --parallel 4 --target $targets
       - name: Evict what the build did not use
         run: |
@@ -951,10 +1143,12 @@ jobs:
             -DCMAKE_C_FLAGS_DEBUG=-gline-tables-only \
             -DDELTAHDL_TSAN=ON
           cmake --build build --parallel 4 --target deltahdl
-          targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
-            test/CMakeLists.txt \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
+          targets=$( {
+            grep -oP 'add_unit_test\(\K[^)]+' test/CMakeLists.txt
+            grep -oP 'add_integration_test\(\K[^)]+' test/CMakeLists.txt \
+              | sed 's/^/integration_/'
+          } | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+            "$SHARD_SLICE")
           cmake --build build --parallel 4 --target $targets
       - name: Evict what the build did not use
         run: |
@@ -1019,10 +1213,12 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 4 --target deltahdl
-          targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
-            test/CMakeLists.txt \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
+          targets=$( {
+            grep -oP 'add_unit_test\(\K[^)]+' test/CMakeLists.txt
+            grep -oP 'add_integration_test\(\K[^)]+' test/CMakeLists.txt \
+              | sed 's/^/integration_/'
+          } | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+            "$SHARD_SLICE")
           cmake --build build --parallel 4 --target $targets
       - name: Evict what the build did not use
         run: |
@@ -1087,10 +1283,12 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 4 --target deltahdl
-          targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
-            test/CMakeLists.txt \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
+          targets=$( {
+            grep -oP 'add_unit_test\(\K[^)]+' test/CMakeLists.txt
+            grep -oP 'add_integration_test\(\K[^)]+' test/CMakeLists.txt \
+              | sed 's/^/integration_/'
+          } | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+            "$SHARD_SLICE")
           cmake --build build --parallel 4 --target $targets
       - name: Evict what the build did not use
         run: |
@@ -1229,7 +1427,7 @@ jobs:
         run: |
           mkdir -p build/headers
           jq '
-            (map(select(.file | test("/test/src/unit/.*\\.cpp$")))[0]) as $tu
+            (map(select(.file | test("/test/src/(unit|integration)/.*\\.cpp$")))[0]) as $tu
             | [ $ARGS.positional[]
                 | { directory: $tu.directory,
                     file: .,
@@ -1346,7 +1544,7 @@ jobs:
         with:
           key: >-
             ctcache-test-${{ matrix.shard }}-${{
-            hashFiles('etc/clang_tidy/test_src_unit.yml') }}-${{
+            hashFiles('etc/clang_tidy/test_src.yml') }}-${{
             github.sha }}
           path: .ctcache
           restore-keys: |
@@ -1366,7 +1564,7 @@ jobs:
           strategy.job-total }})
         run: |
           regex=$(jq -r '.[].file' build/compile_commands.json \
-            | grep '/test/src/unit/.*\.cpp$' \
+            | grep -E '/(test/src/(unit|integration)|lib/cpp/test_case_markers)/.*\.cpp$' \
             | sort \
             | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
               "$SHARD_SLICE" \
@@ -1380,7 +1578,7 @@ jobs:
           run-clang-tidy -p build \
             -j "$(nproc)" \
             -clang-tidy-binary /usr/local/bin/clang-tidy-cached \
-            -config-file=etc/clang_tidy/test_src_unit.yml \
+            -config-file=etc/clang_tidy/test_src.yml \
             -extra-arg=-ferror-limit=0 \
             -extra-arg=-w \
             -warnings-as-errors='*' \
@@ -1605,6 +1803,239 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: E2E tests
         run: PYTHONPATH=.:scripts python3 -m run_sim_tests
+  integration-test-asan-ubsan:
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    name: integration-test-asan-ubsan-shard-${{ matrix.shard }}
+    needs: build-asan-ubsan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-asan-ubsan-shard-${{ matrix.shard }}
+          path: build/
+      - name: Fix permissions
+        run: >-
+          find build/test -maxdepth 1 -type f -name 'integration_test_*'
+          -exec chmod +x {} +
+      - name: Integration tests
+        run: >-
+          ctest --test-dir build --verbose
+          --label-regex '^integration$' --timeout 60
+          --exclude-regex '_NOT_BUILT'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+  integration-test-coverage:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
+    name: integration-test-coverage-shard-${{ matrix.shard }}
+    needs: [build-coverage-lib, clang-tidy-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
+          packages: >-
+            clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
+      - name: Install ccache and Ninja
+        run: sudo apt-get install -y ccache ninja-build
+      - name: Download prebuilt library
+        uses: actions/download-artifact@v8
+        with:
+          name: build-coverage-lib
+          path: .
+      - name: Unpack the build tree
+        run: |
+          mkdir -p build
+          tar -C build -xf build.tar
+          rm build.tar
+      - name: Stamp the sources as older than the prebuilt tree
+        run: |
+          find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
+            -prune -o -print0 |
+            xargs -0 touch -d '2001-01-01T00:00:00Z'
+      - id: ccache
+        name: Restore ccache
+        uses: actions/cache/restore@v5
+        with:
+          key: >-
+            ccache-build-integration-coverage-shard-${{
+            matrix.shard }}-${{
+            hashFiles('**/CMakeLists.txt') }}-${{
+            github.sha }}
+          path: .ccache
+          restore-keys: |
+            ccache-build-integration-coverage-shard-${{
+              matrix.shard }}-
+            ccache-build-integration-coverage-
+      - name: Reset ccache statistics
+        run: |
+          ccache --zero-stats
+          date +%s > "$RUNNER_TEMP/ccache-epoch"
+      - name: Build
+        run: |
+          targets=$(grep -oP 'add_integration_test\(\K[^)]+' \
+            test/CMakeLists.txt \
+            | sed 's/^/integration_/' \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE")
+          cmake --build build --parallel 4 --target $targets
+      - name: Report free space after the build
+        run: df -h /
+      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Report the ccache size the build left
+        run: du -sk "$CCACHE_DIR"
+      - if: ${{ success() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Evict what the build did not use
+        run: |
+          age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
+          echo "Evicting entries unused for the last ${age} seconds"
+          ccache --evict-older-than "${age}s"
+      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Report ccache statistics
+        run: |
+          ccache -s
+          du -sk "$CCACHE_DIR"
+      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Save ccache
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+          path: .ccache
+      - name: Slim build output
+        run: find build -name '*.o' -delete
+      - name: Report free space before tests
+        run: df -h /
+      - name: Seed profile pools
+        uses: ./.github/actions/seed-profile-pools
+        with:
+          images: build/test/integration_test_*
+      - name: Integration tests
+        run: >-
+          ctest --test-dir build --verbose
+          --label-regex '^integration$' --timeout 60
+          --exclude-regex '_NOT_BUILT'
+      - if: always()
+        name: Report free space after tests
+        run: df -h /
+      - name: Merge profraw
+        uses: ./.github/actions/merge-profiles
+        with:
+          output: integration-shard-${{ matrix.shard }}.profdata
+          paths: profraw/*.profraw
+      - name: Upload profdata
+        uses: actions/upload-artifact@v7
+        with:
+          name: profdata-integration-shard-${{ matrix.shard }}
+          path: integration-shard-${{ matrix.shard }}.profdata
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['00', '01']
+  integration-test-macos-26-arm64-clang:
+    needs: build-macos-26-arm64-clang
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-macos-26-arm64-clang
+          path: build/
+      - name: Fix permissions
+        run: >-
+          find build/test -maxdepth 1 -type f -name 'integration_test_*'
+          -exec chmod +x {} +
+      - name: Integration tests
+        run: >-
+          ctest --test-dir build --verbose
+          --label-regex '^integration$' --timeout 60
+  integration-test-tsan:
+    env:
+      TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
+    name: integration-test-tsan-shard-${{ matrix.shard }}
+    needs: build-tsan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-tsan-shard-${{ matrix.shard }}
+          path: build/
+      - name: Fix permissions
+        run: >-
+          find build/test -maxdepth 1 -type f -name 'integration_test_*'
+          -exec chmod +x {} +
+      - name: Integration tests
+        run: >-
+          ctest --test-dir build --verbose
+          --label-regex '^integration$' --timeout 60
+          --exclude-regex '_NOT_BUILT'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+  integration-test-ubuntu-24-04-x86-64-clang:
+    name: integration-test-ubuntu-24-04-x86-64-clang-shard-${{ matrix.shard }}
+    needs: build-ubuntu-24-04-x86-64-clang
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-ubuntu-24-04-x86-64-clang-shard-${{ matrix.shard }}
+          path: build/
+      - name: Fix permissions
+        run: >-
+          find build/test -maxdepth 1 -type f -name 'integration_test_*'
+          -exec chmod +x {} +
+      - name: Integration tests
+        run: >-
+          ctest --test-dir build --verbose
+          --label-regex '^integration$' --timeout 60
+          --exclude-regex '_NOT_BUILT'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+  integration-test-ubuntu-24-04-x86-64-gcc:
+    name: integration-test-ubuntu-24-04-x86-64-gcc-shard-${{ matrix.shard }}
+    needs: build-ubuntu-24-04-x86-64-gcc
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-ubuntu-24-04-x86-64-gcc-shard-${{ matrix.shard }}
+          path: build/
+      - name: Fix permissions
+        run: >-
+          find build/test -maxdepth 1 -type f -name 'integration_test_*'
+          -exec chmod +x {} +
+      - name: Integration tests
+        run: >-
+          ctest --test-dir build --verbose
+          --label-regex '^integration$' --timeout 60
+          --exclude-regex '_NOT_BUILT'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
   prune-ccache:
     if: >-
       !cancelled()
@@ -1645,6 +2076,7 @@ jobs:
       && github.event_name == 'push'
     needs:
       - assert-file-and-registration-sets-agree
+      - assert-integration-tests-leave-the-process
       - assert-lrm-mandated-files
       - assert-no-comments
       - assert-no-duplicate-test-names
@@ -1659,6 +2091,7 @@ jobs:
       - assert-no-unlocated-diagnostics
       - assert-no-unnamed-rejections
       - assert-subclause-citations
+      - assert-unit-tests-stay-in-process
       - assert-svdpi-compiles-as-c
       - assert-svdpi-naming
       - assert-vpi-user-compiles-as-c
@@ -1725,8 +2158,12 @@ jobs:
     if: >-
       !cancelled()
       && needs.cache-sv-tests.result == 'success'
+      && needs.integration-test-asan-ubsan.result == 'success'
       && needs.unit-test-asan-ubsan.result == 'success'
-    needs: [cache-sv-tests, unit-test-asan-ubsan]
+    needs:
+      - cache-sv-tests
+      - integration-test-asan-ubsan
+      - unit-test-asan-ubsan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1749,8 +2186,12 @@ jobs:
     if: >-
       !cancelled()
       && needs.cache-sv-tests.result == 'success'
+      && needs.integration-test-macos-26-arm64-clang.result == 'success'
       && needs.unit-test-macos-26-arm64-clang.result == 'success'
-    needs: [cache-sv-tests, unit-test-macos-26-arm64-clang]
+    needs:
+      - cache-sv-tests
+      - integration-test-macos-26-arm64-clang
+      - unit-test-macos-26-arm64-clang
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
@@ -1775,8 +2216,12 @@ jobs:
     if: >-
       !cancelled()
       && needs.cache-sv-tests.result == 'success'
+      && needs.integration-test-tsan.result == 'success'
       && needs.unit-test-tsan.result == 'success'
-    needs: [cache-sv-tests, unit-test-tsan]
+    needs:
+      - cache-sv-tests
+      - integration-test-tsan
+      - unit-test-tsan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1799,8 +2244,12 @@ jobs:
     if: >-
       !cancelled()
       && needs.cache-sv-tests.result == 'success'
+      && needs.integration-test-ubuntu-24-04-x86-64-clang.result == 'success'
       && needs.unit-test-ubuntu-24-04-x86-64-clang.result == 'success'
-    needs: [cache-sv-tests, unit-test-ubuntu-24-04-x86-64-clang]
+    needs:
+      - cache-sv-tests
+      - integration-test-ubuntu-24-04-x86-64-clang
+      - unit-test-ubuntu-24-04-x86-64-clang
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -1823,8 +2272,12 @@ jobs:
     if: >-
       !cancelled()
       && needs.cache-sv-tests.result == 'success'
+      && needs.integration-test-ubuntu-24-04-x86-64-gcc.result == 'success'
       && needs.unit-test-ubuntu-24-04-x86-64-gcc.result == 'success'
-    needs: [cache-sv-tests, unit-test-ubuntu-24-04-x86-64-gcc]
+    needs:
+      - cache-sv-tests
+      - integration-test-ubuntu-24-04-x86-64-gcc
+      - unit-test-ubuntu-24-04-x86-64-gcc
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -1910,7 +2363,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build --verbose
-          --label-exclude e2e --timeout 60
+          --label-regex '^unit$' --timeout 60
           --exclude-regex '_NOT_BUILT'
     strategy:
       fail-fast: false
@@ -2009,7 +2462,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build --verbose
-          --label-exclude e2e --timeout 60
+          --label-regex '^unit$' --timeout 60
           --exclude-regex '_NOT_BUILT'
       - if: always()
         name: Report free space after tests
@@ -2045,7 +2498,9 @@ jobs:
           find build/test -maxdepth 1 -type f -name 'test_*'
           -exec chmod +x {} +
       - name: Unit tests
-        run: ctest --test-dir build --verbose --label-exclude e2e --timeout 60
+        run: >-
+          ctest --test-dir build --verbose
+          --label-regex '^unit$' --timeout 60
   unit-test-tsan:
     env:
       TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
@@ -2066,7 +2521,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build --verbose
-          --label-exclude e2e --timeout 60
+          --label-regex '^unit$' --timeout 60
           --exclude-regex '_NOT_BUILT'
     strategy:
       fail-fast: false
@@ -2090,7 +2545,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build --verbose
-          --label-exclude e2e --timeout 60
+          --label-regex '^unit$' --timeout 60
           --exclude-regex '_NOT_BUILT'
     strategy:
       fail-fast: false
@@ -2114,7 +2569,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build --verbose
-          --label-exclude e2e --timeout 60
+          --label-regex '^unit$' --timeout 60
           --exclude-regex '_NOT_BUILT'
     strategy:
       fail-fast: false
@@ -2161,6 +2616,7 @@ on:
       - lib/cpp/**
       - lib/python/run_tests_common/**
       - scripts/assert_subclause_citations/**
+      - scripts/assert_tests_are_in_their_tier/**
       - scripts/run_sim_tests/**
       - scripts/run_sv_tests/**
       - src/**

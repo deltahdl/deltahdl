@@ -1,0 +1,63 @@
+import runpy
+import sys
+from collections.abc import Callable
+
+import pytest
+
+from .strace_lines import OPEN_A_FILE, case_lines, ran
+
+Runner = Callable[[list[str], list[str]], int]
+
+
+def test_filter_prints_the_calls_to_trace(
+    run_main: Runner, capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_main(["filter"], [])
+    assert capsys.readouterr().out.startswith("write,open,openat,")
+
+
+def test_an_unknown_tier_answers_two(run_main: Runner) -> None:
+    assert run_main(["e2e", "t.cpp"], []) == 2
+
+
+def test_a_unit_binary_in_process_answers_zero(run_main: Runner) -> None:
+    assert run_main(["unit", "t.cpp"], case_lines("S.A")) == 0
+
+
+def test_a_unit_binary_calling_outside_answers_one(run_main: Runner) -> None:
+    assert run_main(["unit", "t.cpp"], case_lines("S.A", OPEN_A_FILE)) == 1
+
+
+def test_a_finding_is_annotated_on_the_test_source(
+    run_main: Runner, capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_main(["integration", "t.cpp"], case_lines("S.A"))
+    assert "::error file=t.cpp::S.A uses nothing outside its process" in (
+        capsys.readouterr().out
+    )
+
+
+def test_a_case_run_without_a_marker_is_annotated(
+    run_main: Runner, capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_main(["unit", "t.cpp"], [ran("S.B")])
+    assert "::error file=t.cpp::S.B ran without a case marker" in (
+        capsys.readouterr().out
+    )
+
+
+def test_the_summary_counts_cases_calls_and_findings(
+    run_main: Runner, capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_main(["integration", "t.cpp"], case_lines("S.A", OPEN_A_FILE))
+    assert capsys.readouterr().out == (
+        "t.cpp: 1 cases traced, 1 calls outside the process, 0 findings\n"
+    )
+
+
+def test_running_the_package_exits_with_the_status_main_returned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["prog", "e2e"])
+    with pytest.raises(SystemExit, match="^2$"):
+        runpy.run_module("assert_tests_are_in_their_tier", run_name="__main__")
