@@ -959,8 +959,14 @@ jobs:
   assert-supplemental-e2e-tests-are-e2e-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: ${{ !cancelled() && !failure() }}
-    needs: [build-coverage-lib, test-assert-tests-are-in-their-tier, test-run-supplemental-e2e-tests]
+    if: >-
+      !cancelled()
+      && needs.build-coverage-lib.result == 'success'
+      && (needs.test-assert-tests-are-in-their-tier.result == 'success'
+      || needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier == 'passed')
+      && (needs.test-run-supplemental-e2e-tests.result == 'success'
+      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
+    needs: [build-coverage-lib, determine-testing-tier-of-source-code, determine-which-script-tests-to-run, test-assert-tests-are-in-their-tier, test-run-supplemental-e2e-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
