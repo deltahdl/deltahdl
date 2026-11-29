@@ -12,8 +12,8 @@ env:
 jobs:
   assert-coverage:
     needs:
-      - e2e-test-coverage
       - integration-test-coverage
+      - supplemental-e2e-test-coverage
       - sv-tests-coverage
       - unit-test-coverage
     permissions:
@@ -39,11 +39,11 @@ jobs:
           merge-multiple: true
           path: profdata/integration/
           pattern: profdata-integration-shard-*
-      - name: Download e2e profraw
+      - name: Download supplemental e2e profraw
         uses: actions/download-artifact@v8
         with:
-          name: profraw-e2e
-          path: profraw/e2e/
+          name: profraw-supplemental-e2e
+          path: profraw/supplemental-e2e/
       - name: Download sv-tests profraw
         uses: actions/download-artifact@v8
         with:
@@ -58,7 +58,7 @@ jobs:
           paths: >-
             profdata/unit/*.profdata
             profdata/integration/*.profdata
-            profraw/e2e/*.profraw
+            profraw/supplemental-e2e/*.profraw
             profraw/sv-tests/*.profraw
       - name: Generate coverage report
         run: |
@@ -1743,122 +1743,6 @@ jobs:
           --language cpp
           --dir test/src/
           --dir lib/cpp/
-  e2e-test-asan-ubsan:
-    env:
-      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
-      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-    if: ${{ !cancelled() && needs.run-sv-tests-asan-ubsan.result == 'success' }}
-    needs: run-sv-tests-asan-ubsan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Download build
-        uses: actions/download-artifact@v8
-        with:
-          name: build-asan-ubsan-shard-0
-          path: build/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
-  e2e-test-coverage:
-    env:
-      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
-    needs: [build-coverage-lib, clang-tidy-test]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Download simulator
-        uses: actions/download-artifact@v8
-        with:
-          name: coverage-simulator
-          path: build/src/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: Seed profile pools
-        uses: ./.github/actions/seed-profile-pools
-        with:
-          images: build/src/deltahdl
-      - name: E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
-      - name: E2E test with no room for the simulation thread's stack
-        run: |
-          expected=$(cat test/src/e2e/hello.expected)
-          actual=$(ulimit -v 786432 && build/src/deltahdl test/src/e2e/hello.sv 2>&1)
-          printf "%s\n" "$actual"
-          if [ "$actual" != "$expected" ]; then
-            printf 'expected:\n%s\ngot:\n%s\n' "$expected" "$actual"
-            exit 1
-          fi
-      - name: Upload profraw
-        uses: actions/upload-artifact@v7
-        with:
-          name: profraw-e2e
-          path: profraw/
-          retention-days: 1
-  e2e-test-macos-26-arm64-clang:
-    if: ${{ !cancelled() && needs.run-sv-tests-macos-26-arm64-clang.result == 'success' }}
-    needs: run-sv-tests-macos-26-arm64-clang
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v5
-      - name: Download build
-        uses: actions/download-artifact@v8
-        with:
-          name: build-macos-26-arm64-clang
-          path: build/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
-  e2e-test-tsan:
-    env:
-      TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
-    if: ${{ !cancelled() && needs.run-sv-tests-tsan.result == 'success' }}
-    needs: run-sv-tests-tsan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Download build
-        uses: actions/download-artifact@v8
-        with:
-          name: build-tsan-shard-0
-          path: build/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
-  e2e-test-ubuntu-24-04-x86-64-clang:
-    if: ${{ !cancelled() && needs.run-sv-tests-ubuntu-24-04-x86-64-clang.result == 'success' }}
-    needs: run-sv-tests-ubuntu-24-04-x86-64-clang
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - name: Download build
-        uses: actions/download-artifact@v8
-        with:
-          name: build-ubuntu-24-04-x86-64-clang-shard-0
-          path: build/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
-  e2e-test-ubuntu-24-04-x86-64-gcc:
-    if: ${{ !cancelled() && needs.run-sv-tests-ubuntu-24-04-x86-64-gcc.result == 'success' }}
-    needs: run-sv-tests-ubuntu-24-04-x86-64-gcc
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - name: Download build
-        uses: actions/download-artifact@v8
-        with:
-          name: build-ubuntu-24-04-x86-64-gcc-shard-0
-          path: build/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
   integration-test-asan-ubsan:
     env:
       ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
@@ -2155,11 +2039,11 @@ jobs:
       - copy-paste-src
       - copy-paste-test
       - yamllint
-      - e2e-test-macos-26-arm64-clang
-      - e2e-test-asan-ubsan
-      - e2e-test-tsan
-      - e2e-test-ubuntu-24-04-x86-64-clang
-      - e2e-test-ubuntu-24-04-x86-64-gcc
+      - supplemental-e2e-test-macos-26-arm64-clang
+      - supplemental-e2e-test-asan-ubsan
+      - supplemental-e2e-test-tsan
+      - supplemental-e2e-test-ubuntu-24-04-x86-64-clang
+      - supplemental-e2e-test-ubuntu-24-04-x86-64-gcc
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -2415,6 +2299,122 @@ jobs:
           sparse-checkout: .github/actions/summarize-commits
       - name: Summarize pushed commits
         uses: ./.github/actions/summarize-commits
+  supplemental-e2e-test-asan-ubsan:
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    if: ${{ !cancelled() && needs.run-sv-tests-asan-ubsan.result == 'success' }}
+    needs: run-sv-tests-asan-ubsan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-asan-ubsan-shard-0
+          path: build/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Supplemental E2E tests
+        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
+  supplemental-e2e-test-coverage:
+    env:
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
+    needs: [build-coverage-lib, clang-tidy-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download simulator
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage-simulator
+          path: build/src/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Seed profile pools
+        uses: ./.github/actions/seed-profile-pools
+        with:
+          images: build/src/deltahdl
+      - name: Supplemental E2E tests
+        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
+      - name: Supplemental E2E test with no room for the simulation thread's stack
+        run: |
+          expected=$(cat test/src/e2e/hello.expected)
+          actual=$(ulimit -v 786432 && build/src/deltahdl test/src/e2e/hello.sv 2>&1)
+          printf "%s\n" "$actual"
+          if [ "$actual" != "$expected" ]; then
+            printf 'expected:\n%s\ngot:\n%s\n' "$expected" "$actual"
+            exit 1
+          fi
+      - name: Upload profraw
+        uses: actions/upload-artifact@v7
+        with:
+          name: profraw-supplemental-e2e
+          path: profraw/
+          retention-days: 1
+  supplemental-e2e-test-macos-26-arm64-clang:
+    if: ${{ !cancelled() && needs.run-sv-tests-macos-26-arm64-clang.result == 'success' }}
+    needs: run-sv-tests-macos-26-arm64-clang
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-macos-26-arm64-clang
+          path: build/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Supplemental E2E tests
+        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
+  supplemental-e2e-test-tsan:
+    env:
+      TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
+    if: ${{ !cancelled() && needs.run-sv-tests-tsan.result == 'success' }}
+    needs: run-sv-tests-tsan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-tsan-shard-0
+          path: build/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Supplemental E2E tests
+        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
+  supplemental-e2e-test-ubuntu-24-04-x86-64-clang:
+    if: ${{ !cancelled() && needs.run-sv-tests-ubuntu-24-04-x86-64-clang.result == 'success' }}
+    needs: run-sv-tests-ubuntu-24-04-x86-64-clang
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-ubuntu-24-04-x86-64-clang-shard-0
+          path: build/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Supplemental E2E tests
+        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
+  supplemental-e2e-test-ubuntu-24-04-x86-64-gcc:
+    if: ${{ !cancelled() && needs.run-sv-tests-ubuntu-24-04-x86-64-gcc.result == 'success' }}
+    needs: run-sv-tests-ubuntu-24-04-x86-64-gcc
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-ubuntu-24-04-x86-64-gcc-shard-0
+          path: build/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Supplemental E2E tests
+        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
   sv-tests-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw

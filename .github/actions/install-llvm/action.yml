@@ -20,9 +20,9 @@ inputs:
       clang-format and clang-tidy judge the whole tree rather than a diff, so
       a release published between two pushes re-judges code no commit touched:
       LLVM 23 reported 930 clang-tidy diagnostics and one clang-format
-      violation against a tree LLVM 22 passed, and every build, e2e and
-      sv-tests job behind those gates was skipped. Raising it is its own
-      commit, carrying whatever the tree owes the new release.
+      violation against a tree LLVM 22 passed, and every build, supplemental
+      e2e and sv-tests job behind those gates was skipped. Raising it is its
+      own commit, carrying whatever the tree owes the new release.
     required: false
   packages:
     default: >-
