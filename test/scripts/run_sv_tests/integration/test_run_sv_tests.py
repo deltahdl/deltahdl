@@ -37,12 +37,13 @@ def test_write_junit_xml_carries_the_failure_text(rst: ModuleType, tmp_path: Pat
 
 
 def test_writes_junit_xml(
-    run_main_over_one_passing_file: Callable[[list[str]], None],
+    rst: ModuleType,
+    run_main_over_one_passing_file: Callable[[ModuleType, list[str]], None],
     tmp_path: Path,
     get_exit_code: Callable[[Callable[[], object]], int | str | None],
 ) -> None:
     xml_path = tmp_path / "report.xml"
     get_exit_code(
-        lambda: run_main_over_one_passing_file(["--junit-xml", str(xml_path)]),
+        lambda: run_main_over_one_passing_file(rst, ["--junit-xml", str(xml_path)]),
     )
     assert xml_path.exists()

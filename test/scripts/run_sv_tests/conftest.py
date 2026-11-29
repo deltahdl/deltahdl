@@ -29,18 +29,18 @@ def capture_run_cmd() -> Callable[[ModuleType, Callable[[], Any]], list[str]]:
 
 
 @pytest.fixture()
-def run_main_over_one_passing_file(rst: ModuleType) -> Callable[[list[str]], None]:
-    def run(options: list[str]) -> None:
+def run_main_over_one_passing_file() -> Callable[[ModuleType, list[str]], None]:
+    def run(module: ModuleType, options: list[str]) -> None:
         with patch("sys.argv", ["run_sv_tests.py", *options]), \
-             patch.object(rst, "check_binary"), \
-             patch.object(rst.glob, "glob", return_value=["/tests/chapter-5/a.sv"]), \
+             patch.object(module, "check_binary"), \
+             patch.object(module.glob, "glob", return_value=["/tests/chapter-5/a.sv"]), \
              patch.object(
-                 rst.subprocess, "run",
+                 module.subprocess, "run",
                  return_value=MagicMock(returncode=0, stderr=""),
              ), \
-             patch.object(rst, "load_libraries", return_value={}), \
-             patch.object(rst, "parse_metadata", return_value={}):
-            rst.main()
+             patch.object(module, "load_libraries", return_value={}), \
+             patch.object(module, "parse_metadata", return_value={}):
+            module.main()
 
     return run
 

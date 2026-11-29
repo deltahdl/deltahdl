@@ -189,18 +189,20 @@ def test_prints_each_result_before_the_next_file_is_built(rst: ModuleType) -> No
 
 
 def test_all_pass_exits_zero(
-    run_main_over_one_passing_file: Callable[[list[str]], None],
+    rst: ModuleType,
+    run_main_over_one_passing_file: Callable[[ModuleType, list[str]], None],
     get_exit_code: Callable[[Callable[[], object]], int | str | None],
 ) -> None:
-    assert get_exit_code(lambda: run_main_over_one_passing_file([])) == 0
+    assert get_exit_code(lambda: run_main_over_one_passing_file(rst, [])) == 0
 
 
 def test_all_pass_summary_gives_the_percentage(
-    run_main_over_one_passing_file: Callable[[list[str]], None],
+    rst: ModuleType,
+    run_main_over_one_passing_file: Callable[[ModuleType, list[str]], None],
     capsys: pytest.CaptureFixture[str],
     get_exit_code: Callable[[Callable[[], object]], int | str | None],
 ) -> None:
-    get_exit_code(lambda: run_main_over_one_passing_file([]))
+    get_exit_code(lambda: run_main_over_one_passing_file(rst, []))
     assert "100.0%" in capsys.readouterr().out
 
 
