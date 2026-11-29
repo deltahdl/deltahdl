@@ -186,60 +186,33 @@ jobs:
           exit $fail
   assert-integration-tests-are-integration-tests:
     env:
-      CCACHE_COMPRESSLEVEL: '10'
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: ${{ !cancelled() && needs.integration-test-coverage.result == 'success' }}
+    if: ${{ !cancelled() && needs.build-coverage-integration-tests.result == 'success' }}
     name: assert-integration-tests-are-integration-tests-shard-${{ matrix.shard }}
-    needs: [build-coverage-lib, integration-test-coverage]
+    needs: [build-coverage-integration-tests, determine-testing-tier-of-source-code]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Install LLVM
-        uses: ./.github/actions/install-llvm
-        with:
-          major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
-          packages: >-
-            clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
-      - name: Install ccache, Ninja and strace
-        run: sudo apt-get install -y ccache ninja-build strace
-      - name: Download prebuilt library
+      - name: Install strace
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y strace
+      - name: Download the integration tests
         uses: actions/download-artifact@v8
         with:
-          name: build-coverage-lib
+          name: build-coverage-integration-tests
           path: .
       - name: Unpack the build tree
         run: |
           mkdir -p build
           tar -C build -xf build.tar
           rm build.tar
-      - name: Stamp the sources as older than the prebuilt tree
+      - name: Choose the shard's integration tests
         run: |
-          find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
-            -prune -o -print0 |
-            xargs -0 touch -d '2001-01-01T00:00:00Z'
-      - name: Restore the ccache that integration-test-coverage saved
-        uses: actions/cache/restore@v5
-        with:
-          key: >-
-            ccache-build-integration-coverage-shard-${{
-            matrix.shard }}-${{
-            hashFiles('**/CMakeLists.txt') }}-${{
-            github.sha }}
-          path: .ccache
-          restore-keys: |
-            ccache-build-integration-coverage-shard-${{
-              matrix.shard }}-
-      - name: Build the proof and the shard's integration tests
-        run: |
-          targets=$(grep -oP 'add_integration_test\(\K[^)]+' \
+          grep -oP 'add_integration_test\(\K[^)]+' \
             test/src/integration/CMakeLists.txt \
             | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
-          cmake --build build --parallel 4 \
-            --target outside_use_proof $(printf 'integration_%s ' $targets)
-          printf '%s\n' $targets > "$RUNNER_TEMP/tests"
+              "$SHARD_SLICE" > "$RUNNER_TEMP/tests"
           wc -l < "$RUNNER_TEMP/tests"
       - name: Prove the trace sees a file, a program, a library and a socket
         run: |
@@ -802,60 +775,33 @@ jobs:
           exit $fail
   assert-unit-tests-are-unit-tests:
     env:
-      CCACHE_COMPRESSLEVEL: '10'
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: ${{ !cancelled() && needs.unit-test-coverage.result == 'success' }}
+    if: ${{ !cancelled() && needs.build-coverage-unit-tests.result == 'success' }}
     name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
-    needs: [build-coverage-lib, unit-test-coverage]
+    needs: [build-coverage-unit-tests, determine-testing-tier-of-source-code]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Install LLVM
-        uses: ./.github/actions/install-llvm
-        with:
-          major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
-          packages: >-
-            clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
-      - name: Install ccache, Ninja and strace
-        run: sudo apt-get install -y ccache ninja-build strace
-      - name: Download prebuilt library
+      - name: Install strace
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y strace
+      - name: Download the unit tests
         uses: actions/download-artifact@v8
         with:
-          name: build-coverage-lib
+          name: build-coverage-unit-tests
           path: .
       - name: Unpack the build tree
         run: |
           mkdir -p build
           tar -C build -xf build.tar
           rm build.tar
-      - name: Stamp the sources as older than the prebuilt tree
+      - name: Choose the shard's unit tests
         run: |
-          find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
-            -prune -o -print0 |
-            xargs -0 touch -d '2001-01-01T00:00:00Z'
-      - name: Restore the ccache that unit-test-coverage saved
-        uses: actions/cache/restore@v5
-        with:
-          key: >-
-            ccache-build-coverage-shard-${{
-            matrix.shard }}-${{
-            hashFiles('**/CMakeLists.txt') }}-${{
-            github.sha }}
-          path: .ccache
-          restore-keys: |
-            ccache-build-coverage-shard-${{
-              matrix.shard }}-
-      - name: Build the proof and the shard's unit tests
-        run: |
-          targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
+          grep -oP 'add_unit_test\(\K[^)]+' \
             test/src/unit/CMakeLists.txt \
             | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
-          cmake --build build --parallel 4 \
-            --target outside_use_proof $(printf '%s ' $targets)
-          printf '%s\n' $targets > "$RUNNER_TEMP/tests"
+              "$SHARD_SLICE" > "$RUNNER_TEMP/tests"
           wc -l < "$RUNNER_TEMP/tests"
       - name: Prove the trace sees a file, a program, a library and a socket
         run: |
@@ -1020,6 +966,96 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+  build-coverage-integration-tests:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    needs: build-coverage-lib
+    outputs:
+      llvm-major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
+          packages: >-
+            clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
+      - name: Install ccache and Ninja
+        run: sudo apt-get install -y ccache ninja-build
+      - name: Download prebuilt library
+        uses: actions/download-artifact@v8
+        with:
+          name: build-coverage-lib
+          path: .
+      - name: Unpack the build tree
+        run: |
+          mkdir -p build
+          tar -C build -xf build.tar
+          rm build.tar
+      - name: Stamp the sources as older than the prebuilt tree
+        run: |
+          find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
+            -prune -o -print0 |
+            xargs -0 touch -d '2001-01-01T00:00:00Z'
+      - id: ccache
+        name: Restore ccache
+        uses: actions/cache/restore@v5
+        with:
+          key: >-
+            ccache-build-coverage-integration-tests-${{
+            hashFiles('**/CMakeLists.txt') }}-${{
+            github.sha }}
+          path: .ccache
+          restore-keys: |
+            ccache-build-coverage-integration-tests-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-integration-tests-
+      - name: Reset ccache statistics
+        run: |
+          ccache --zero-stats
+          date +%s > "$RUNNER_TEMP/ccache-epoch"
+      - name: Build every integration test
+        run: |
+          targets=$(grep -oP 'add_integration_test\(\K[^)]+' \
+            test/src/integration/CMakeLists.txt \
+            | sed 's/^/integration_/')
+          printf '%s\n' $targets | wc -l
+          cmake --build build --parallel 4 --target $targets
+      - name: Report free space after the build
+        run: df -h /
+      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Report the ccache size the build left
+        run: du -sk "$CCACHE_DIR"
+      - if: ${{ success() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Evict what the build did not use
+        run: |
+          age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
+          echo "Evicting entries unused for the last ${age} seconds"
+          ccache --evict-older-than "${age}s"
+      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Report ccache statistics
+        run: |
+          ccache -s
+          du -sk "$CCACHE_DIR"
+      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Save ccache
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+          path: .ccache
+      - name: Slim build output
+        run: find build -name '*.o' -delete
+      - name: Pack the build tree
+        run: tar -C build -cf build.tar .
+      - name: Upload build
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-coverage-integration-tests
+          path: build.tar
+          retention-days: 1
   build-coverage-lib:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -1069,7 +1105,7 @@ jobs:
             -DCMAKE_CXX_FLAGS_DEBUG=-g0 \
             -DCMAKE_C_FLAGS_DEBUG=-g0 \
             -DDELTAHDL_COVERAGE=ON
-          cmake --build build --parallel 4 --target deltahdl
+          cmake --build build --parallel 4 --target deltahdl outside_use_proof
       - name: Report free space after the build
         run: df -h /
       - name: Report the ccache size the build left
@@ -1098,6 +1134,95 @@ jobs:
           path: |
             build/src/deltahdl
             build/src/libdeltahdl.so
+          retention-days: 1
+  build-coverage-unit-tests:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    needs: build-coverage-lib
+    outputs:
+      llvm-major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
+          packages: >-
+            clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
+      - name: Install ccache and Ninja
+        run: sudo apt-get install -y ccache ninja-build
+      - name: Download prebuilt library
+        uses: actions/download-artifact@v8
+        with:
+          name: build-coverage-lib
+          path: .
+      - name: Unpack the build tree
+        run: |
+          mkdir -p build
+          tar -C build -xf build.tar
+          rm build.tar
+      - name: Stamp the sources as older than the prebuilt tree
+        run: |
+          find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
+            -prune -o -print0 |
+            xargs -0 touch -d '2001-01-01T00:00:00Z'
+      - id: ccache
+        name: Restore ccache
+        uses: actions/cache/restore@v5
+        with:
+          key: >-
+            ccache-build-coverage-unit-tests-${{
+            hashFiles('**/CMakeLists.txt') }}-${{
+            github.sha }}
+          path: .ccache
+          restore-keys: |
+            ccache-build-coverage-unit-tests-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-unit-tests-
+      - name: Reset ccache statistics
+        run: |
+          ccache --zero-stats
+          date +%s > "$RUNNER_TEMP/ccache-epoch"
+      - name: Build every unit test
+        run: |
+          targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
+            test/src/unit/CMakeLists.txt)
+          printf '%s\n' $targets | wc -l
+          cmake --build build --parallel 4 --target $targets
+      - name: Report free space after the build
+        run: df -h /
+      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Report the ccache size the build left
+        run: du -sk "$CCACHE_DIR"
+      - if: ${{ success() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Evict what the build did not use
+        run: |
+          age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
+          echo "Evicting entries unused for the last ${age} seconds"
+          ccache --evict-older-than "${age}s"
+      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Report ccache statistics
+        run: |
+          ccache -s
+          du -sk "$CCACHE_DIR"
+      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Save ccache
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+          path: .ccache
+      - name: Slim build output
+        run: find build -name '*.o' -delete
+      - name: Pack the build tree
+        run: tar -C build -cf build.tar .
+      - name: Upload build
+        uses: actions/upload-artifact@v7
+        with:
+          name: build-coverage-unit-tests
+          path: build.tar
           retention-days: 1
   build-macos-26-arm64-clang:
     env:
@@ -1406,7 +1531,7 @@ jobs:
             >>"$GITHUB_OUTPUT"
   cache-sv-tests:
     if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
-    needs: [build-coverage-lib, determine-testing-tier-of-source-code]
+    needs: [assert-integration-tests-are-integration-tests, assert-unit-tests-are-unit-tests, build-coverage-lib]
     outputs:
       sv-tests-sha: ${{ steps.sv-tests-ref.outputs.sha }}
     runs-on: ubuntu-latest
@@ -1830,99 +1955,62 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
   integration-test-coverage:
     env:
-      CCACHE_COMPRESSLEVEL: '10'
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
+    if: ${{ !cancelled() && needs.build-coverage-integration-tests.result == 'success' }}
     name: integration-test-coverage-shard-${{ matrix.shard }}
-    needs: [build-coverage-lib, determine-testing-tier-of-source-code]
+    needs: [assert-integration-tests-are-integration-tests, build-coverage-integration-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
-          packages: >-
-            clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
-      - name: Install ccache and Ninja
-        run: sudo apt-get install -y ccache ninja-build
-      - name: Download prebuilt library
+          major: ${{ needs.build-coverage-integration-tests.outputs.llvm-major }}
+          packages: llvm-@MAJOR@
+      - name: Download the integration tests
         uses: actions/download-artifact@v8
         with:
-          name: build-coverage-lib
+          name: build-coverage-integration-tests
           path: .
       - name: Unpack the build tree
         run: |
           mkdir -p build
           tar -C build -xf build.tar
           rm build.tar
-      - name: Stamp the sources as older than the prebuilt tree
+      - id: shard
+        name: Choose the shard's integration tests and their cases
         run: |
-          find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
-            -prune -o -print0 |
-            xargs -0 touch -d '2001-01-01T00:00:00Z'
-      - id: ccache
-        name: Restore ccache
-        uses: actions/cache/restore@v5
-        with:
-          key: >-
-            ccache-build-integration-coverage-shard-${{
-            matrix.shard }}-${{
-            hashFiles('**/CMakeLists.txt') }}-${{
-            github.sha }}
-          path: .ccache
-          restore-keys: |
-            ccache-build-integration-coverage-shard-${{
-              matrix.shard }}-
-            ccache-build-integration-coverage-
-      - name: Reset ccache statistics
-        run: |
-          ccache --zero-stats
-          date +%s > "$RUNNER_TEMP/ccache-epoch"
-      - name: Build
-        run: |
-          targets=$(grep -oP 'add_integration_test\(\K[^)]+' \
+          grep -oP 'add_integration_test\(\K[^)]+' \
             test/src/integration/CMakeLists.txt \
             | sed 's/^/integration_/' \
             | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
-          cmake --build build --parallel 4 --target $targets
-      - name: Report free space after the build
-        run: df -h /
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Report the ccache size the build left
-        run: du -sk "$CCACHE_DIR"
-      - if: ${{ success() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Evict what the build did not use
-        run: |
-          age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
-          echo "Evicting entries unused for the last ${age} seconds"
-          ccache --evict-older-than "${age}s"
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Report ccache statistics
-        run: |
-          ccache -s
-          du -sk "$CCACHE_DIR"
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Save ccache
-        uses: actions/cache/save@v5
-        with:
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
-          path: .ccache
-      - name: Slim build output
-        run: find build -name '*.o' -delete
+              "$SHARD_SLICE" > "$RUNNER_TEMP/programs"
+          wc -l < "$RUNNER_TEMP/programs"
+          images=$(sed 's|^|build/test/|' "$RUNNER_TEMP/programs" | tr '\n' ' ')
+          echo "images=${images}" >> "$GITHUB_OUTPUT"
+          ctest --test-dir build/test/src/integration --show-only=json-v1 \
+            | jq -r --rawfile programs "$RUNNER_TEMP/programs" '
+              ($programs | split("\n") | map(select(. != ""))
+                | map({key: ., value: true}) | from_entries) as $chosen
+              | .tests[]
+              | select($chosen[(.command[0] // "") | split("/") | last])
+              | .name' > "$RUNNER_TEMP/cases"
+          wc -l < "$RUNNER_TEMP/cases"
+          if [ ! -s "$RUNNER_TEMP/cases" ]; then
+            echo "::error::CTest lists no case of the programs shard" \
+              "${{ matrix.shard }} runs"
+            exit 1
+          fi
       - name: Report free space before tests
         run: df -h /
       - name: Seed profile pools
         uses: ./.github/actions/seed-profile-pools
         with:
-          images: build/test/integration_test_*
+          images: ${{ steps.shard.outputs.images }}
       - name: Integration tests
         run: >-
           ctest --test-dir build/test/src/integration --verbose --timeout 60
-          --exclude-regex '_NOT_BUILT'
+          --tests-from-file "$RUNNER_TEMP/cases"
       - if: always()
         name: Report free space after tests
         run: df -h /
@@ -2322,7 +2410,7 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
-    needs: [build-coverage-lib, determine-testing-tier-of-source-code]
+    needs: [assert-integration-tests-are-integration-tests, assert-unit-tests-are-unit-tests, build-coverage-lib]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2479,98 +2567,61 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
   unit-test-coverage:
     env:
-      CCACHE_COMPRESSLEVEL: '10'
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
+    if: ${{ !cancelled() && needs.build-coverage-unit-tests.result == 'success' }}
     name: unit-test-coverage-shard-${{ matrix.shard }}
-    needs: [build-coverage-lib, determine-testing-tier-of-source-code]
+    needs: [assert-unit-tests-are-unit-tests, build-coverage-unit-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
-          packages: >-
-            clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
-      - name: Install ccache and Ninja
-        run: sudo apt-get install -y ccache ninja-build
-      - name: Download prebuilt library
+          major: ${{ needs.build-coverage-unit-tests.outputs.llvm-major }}
+          packages: llvm-@MAJOR@
+      - name: Download the unit tests
         uses: actions/download-artifact@v8
         with:
-          name: build-coverage-lib
+          name: build-coverage-unit-tests
           path: .
       - name: Unpack the build tree
         run: |
           mkdir -p build
           tar -C build -xf build.tar
           rm build.tar
-      - name: Stamp the sources as older than the prebuilt tree
+      - id: shard
+        name: Choose the shard's unit tests and their cases
         run: |
-          find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
-            -prune -o -print0 |
-            xargs -0 touch -d '2001-01-01T00:00:00Z'
-      - id: ccache
-        name: Restore ccache
-        uses: actions/cache/restore@v5
-        with:
-          key: >-
-            ccache-build-coverage-shard-${{
-            matrix.shard }}-${{
-            hashFiles('**/CMakeLists.txt') }}-${{
-            github.sha }}
-          path: .ccache
-          restore-keys: |
-            ccache-build-coverage-shard-${{
-              matrix.shard }}-
-            ccache-build-coverage-
-      - name: Reset ccache statistics
-        run: |
-          ccache --zero-stats
-          date +%s > "$RUNNER_TEMP/ccache-epoch"
-      - name: Build
-        run: |
-          targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
+          grep -oP 'add_unit_test\(\K[^)]+' \
             test/src/unit/CMakeLists.txt \
             | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
-          cmake --build build --parallel 4 --target $targets
-      - name: Report free space after the build
-        run: df -h /
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Report the ccache size the build left
-        run: du -sk "$CCACHE_DIR"
-      - if: ${{ success() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Evict what the build did not use
-        run: |
-          age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
-          echo "Evicting entries unused for the last ${age} seconds"
-          ccache --evict-older-than "${age}s"
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Report ccache statistics
-        run: |
-          ccache -s
-          du -sk "$CCACHE_DIR"
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Save ccache
-        uses: actions/cache/save@v5
-        with:
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
-          path: .ccache
-      - name: Slim build output
-        run: find build -name '*.o' -delete
+              "$SHARD_SLICE" > "$RUNNER_TEMP/programs"
+          wc -l < "$RUNNER_TEMP/programs"
+          images=$(sed 's|^|build/test/|' "$RUNNER_TEMP/programs" | tr '\n' ' ')
+          echo "images=${images}" >> "$GITHUB_OUTPUT"
+          ctest --test-dir build/test/src/unit --show-only=json-v1 \
+            | jq -r --rawfile programs "$RUNNER_TEMP/programs" '
+              ($programs | split("\n") | map(select(. != ""))
+                | map({key: ., value: true}) | from_entries) as $chosen
+              | .tests[]
+              | select($chosen[(.command[0] // "") | split("/") | last])
+              | .name' > "$RUNNER_TEMP/cases"
+          wc -l < "$RUNNER_TEMP/cases"
+          if [ ! -s "$RUNNER_TEMP/cases" ]; then
+            echo "::error::CTest lists no case of the programs shard" \
+              "${{ matrix.shard }} runs"
+            exit 1
+          fi
       - name: Report free space before tests
         run: df -h /
       - name: Seed profile pools
         uses: ./.github/actions/seed-profile-pools
         with:
-          images: build/test/test_*
+          images: ${{ steps.shard.outputs.images }}
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
-          --exclude-regex '_NOT_BUILT'
+          --tests-from-file "$RUNNER_TEMP/cases"
       - if: always()
         name: Report free space after tests
         run: df -h /
