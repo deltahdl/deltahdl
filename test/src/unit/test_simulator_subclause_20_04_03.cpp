@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstdio>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -10,7 +9,6 @@
 #include "fixture_simulator.h"
 #include "helpers_preprocess_and_get.h"
 #include "helpers_reported_error.h"
-#include "helpers_temp_file.h"
 #include "lexer/lexer.h"
 #include "parser/parser.h"
 #include "preprocessor/preprocessor.h"
@@ -185,27 +183,6 @@ TEST(TimeformatSysTask, DISABLED_ABareCallRestoresTheDefaults) {
                                  "endmodule\n",
                                  f),
             "[3.00ns]\n[" + std::string(16, ' ') + "3000]\n");
-}
-
-TEST(TimeformatSysTask, FileOutputTaskAppliesFormat) {
-  SimFixture f;
-  const std::string kPath = "/tmp/deltahdl_tf_20_04_03_file.txt";
-  std::remove(kPath.c_str());
-  RunCapture(
-      "module t;\n"
-      "  integer fd;\n"
-      "  initial begin\n"
-      "    $timeformat(-9, 2, \" ns\", 0);\n"
-      "    fd = $fopen(\"" +
-          kPath +
-          "\", \"w\");\n"
-          "    $fdisplay(fd, \"%t\", 5);\n"
-          "    $fclose(fd);\n"
-          "  end\n"
-          "endmodule\n",
-      f);
-  EXPECT_EQ(SlurpFile(kPath), "5.00 ns\n");
-  std::remove(kPath.c_str());
 }
 
 TEST(TimeformatSysTask, FormattedStringFunctionAppliesFormat) {
@@ -418,30 +395,6 @@ TEST(TimeformatSysTask, WriteStrobeMonitorAndStringTasksApplyTheFormat) {
                                  "endmodule\n",
                                  f),
             "w[  2.0n]\nf[  4.0n]\nr[  5.0n]\ns[  3.0n]\nm[  1.0n]\n");
-}
-
-TEST(TimeformatSysTask, FileWriteStrobeAndMonitorApplyTheFormat) {
-  SimFixture f;
-  const std::string kPath = "/tmp/deltahdl_tf_20_04_03_tasks.txt";
-  std::remove(kPath.c_str());
-  PreprocessAndCapture(
-      "`timescale 1ns / 1ps\n"
-      "module t;\n"
-      "  integer fd;\n"
-      "  initial begin\n"
-      "    $timeformat(-9, 1, \"n\", 6);\n"
-      "    fd = $fopen(\"" +
-          kPath +
-          "\", \"w\");\n"
-          "    $fwrite(fd, \"w[%t]\\n\", 6ns);\n"
-          "    $fstrobe(fd, \"s[%t]\", 7ns);\n"
-          "    #1 $fmonitor(fd, \"m[%t]\", $realtime);\n"
-          "    #1 $fclose(fd);\n"
-          "  end\n"
-          "endmodule\n",
-      f);
-  EXPECT_EQ(SlurpFile(kPath), "w[  6.0n]\ns[  7.0n]\nm[  1.0n]\n");
-  std::remove(kPath.c_str());
 }
 
 }  // namespace

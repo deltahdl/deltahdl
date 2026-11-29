@@ -103,10 +103,6 @@ TEST(Preprocessor, DelayModeUnit_RecordedForAMacromodule) {
   ExpectRecordedForAMacromodule(kUnitDirective);
 }
 
-TEST(Preprocessor, DelayModeUnit_ReadFromAnIncludedHeader) {
-  ExpectReadFromAnIncludedHeader(kUnitDirective);
-}
-
 TEST(Preprocessor, DelayModeUnit_CarriedIntoALaterFile) {
   ExpectCarriedIntoALaterFile(kUnitDirective);
 }

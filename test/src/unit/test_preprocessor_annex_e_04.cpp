@@ -89,10 +89,6 @@ TEST(Preprocessor, DelayModeDistributed_RecordedForAMacromodule) {
   ExpectRecordedForAMacromodule(kDistributedDirective);
 }
 
-TEST(Preprocessor, DelayModeDistributed_ReadFromAnIncludedHeader) {
-  ExpectReadFromAnIncludedHeader(kDistributedDirective);
-}
-
 TEST(Preprocessor, DelayModeDistributed_CarriedIntoALaterFile) {
   ExpectCarriedIntoALaterFile(kDistributedDirective);
 }

@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include "fixture_simulator.h"
-#include "helpers_include_test_dir.h"
 #include "helpers_preprocess_and_get.h"
 
 TEST(TimescaleSimulation, TimescaleModuleSimulatesCorrectly) {
@@ -296,14 +295,4 @@ TEST(TimescaleSimulation, DISABLED_ACheckerAfterTheDirectiveTakesIt) {
       "module t;\n  ck cc();\n  initial $printtimescale(t.cc);\nendmodule\n");
   EXPECT_NE(out.find("Time scale of (t.cc) is 1us / 1ns"), std::string::npos)
       << out;
-}
-
-TEST(TimescaleSimulation, ADirectiveInAnIncludedFileGovernsTheNextElement) {
-  IncludeTestDir tmp;
-  auto inc = tmp.WriteFile("ts.svh", "`timescale 1us / 1ns\n");
-  auto out =
-      RunTimescaled("`include \"" + inc.string() +
-                    "\"\n"
-                    "module t;\n  initial $printtimescale;\nendmodule\n");
-  EXPECT_EQ(out, "Time scale of (t) is 1us / 1ns\n");
 }

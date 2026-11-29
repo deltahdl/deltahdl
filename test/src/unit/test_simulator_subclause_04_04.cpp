@@ -161,21 +161,3 @@ TEST(StratifiedEventSchedulerSim,
       Region::kPrePostponed, Region::kPostponed};
   EXPECT_EQ(fired, expected);
 }
-
-TEST(StratifiedEventSchedulerSimDeathTest,
-     SchedulingAtPastTimeAbortsToPreventBackwardsInTime) {
-  EXPECT_DEATH(
-      {
-        Arena arena;
-        Scheduler sched(arena);
-        auto* future = sched.GetEventPool().Acquire();
-        future->callback = [&]() {
-          auto* past = sched.GetEventPool().Acquire();
-          past->callback = []() {};
-          sched.ScheduleEvent({50}, Region::kActive, past);
-        };
-        sched.ScheduleEvent({100}, Region::kActive, future);
-        sched.Run();
-      },
-      "backwards-in-time");
-}

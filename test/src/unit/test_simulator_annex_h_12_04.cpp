@@ -2,10 +2,7 @@
 
 #include <cstddef>
 #include <type_traits>
-#include <vector>
 
-#include "fixture_simulator.h"
-#include "helpers_dpi_c_binding.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_c_type.h"
 #include "simulator/svdpi.h"
@@ -247,23 +244,6 @@ TEST(ActualRepresentation, AnIndexOutsideAnyOfThreeDimensionsGivesNull) {
   EXPECT_EQ(svGetArrElemPtr(h, 2, 5, -3), nullptr);
 }
 
-void SeeWhatLiesOutside(svOpenArrayHandle h) {
-  SeeInC({static_cast<long long>(svGetArrElemPtr2(h, 11, 1) != nullptr),
-          static_cast<long long>(svGetArrElemPtr2(h, 99, 0) != nullptr),
-          static_cast<long long>(svGetArrElemPtr2(h, 11, 99) != nullptr),
-          static_cast<long long>(svGetArrElemPtr(h, 11, 99) != nullptr)});
-}
-
-TEST(ActualRepresentation, ADesignsElementOutsideItsRangesHasNoAddress) {
-  SimFixture f;
-  RunModuleWithC(
-      "  import \"DPI-C\" function void see(input int a [][]);\n"
-      "  int m [11:12][0:1];\n"
-      "  initial see(m);\n",
-      f, {{"see", CAddress(&SeeWhatLiesOutside)}}, "annex_h_12_04_outside");
-  EXPECT_EQ(SeenInC(), (std::vector<long long>{1, 0, 0, 0}));
-}
-
 TEST(ActualRepresentation, DISABLED_AnArrayInCLayoutHasAnAddressAndASize) {
   const SvOpenArrayDimRange kRanges[] = {{31, 0}, {1, 3}, {0, 1}};
   int data[6] = {};
@@ -271,28 +251,6 @@ TEST(ActualRepresentation, DISABLED_AnArrayInCLayoutHasAnAddressAndASize) {
   svOpenArrayHandle h = MakeHandle(data, kRanges, 3, sizeof(int), &desc);
   EXPECT_EQ(svGetArrayPtr(h), static_cast<void*>(data));
   EXPECT_EQ(svSizeOfArray(h), 24);
-}
-
-void SeeTheWholeArrayOfInts(svOpenArrayHandle h) {
-  const auto* whole = static_cast<const int*>(svGetArrayPtr(h));
-  if (whole == nullptr) {
-    SeeInC({0, svSizeOfArray(h)});
-    return;
-  }
-  SeeInC({whole[0], whole[2], svSizeOfArray(h)});
-}
-
-TEST(ActualRepresentation, DISABLED_ADesignsArrayOfIntsHasAnAddress) {
-  SimFixture f;
-  RunModuleWithC(
-      "  import \"DPI-C\" function void see(input int a []);\n"
-      "  int x [3:1];\n"
-      "  initial begin\n"
-      "    x[3] = 30; x[2] = 20; x[1] = 10;\n"
-      "    see(x);\n"
-      "  end\n",
-      f, {{"see", CAddress(&SeeTheWholeArrayOfInts)}}, "annex_h_12_04_whole");
-  EXPECT_EQ(SeenInC(), (std::vector<long long>{10, 30, 12}));
 }
 
 TEST(ActualRepresentation, TheAddressFunctionsHaveTheirPrototypes) {

@@ -1,14 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <fstream>
-#include <ios>
-#include <string>
-#include <vector>
 
-#include "driver/cli_options.h"
 #include "fixture_simulator.h"
-#include "helpers_command_line.h"
+#include "helpers_annotated_pulse_run.h"
 #include "helpers_sdf_delay_mapping.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
@@ -181,89 +176,15 @@ TEST(SdfPulseLimitPrecedence, SdfOnAnotherPathLeavesThisPathsSpecparam) {
   ExpectAyLimits(mgr, 2, 9);
 }
 
-std::string WriteSdf(const std::string& stem, const std::string& entry) {
-  const std::string kPath = "/tmp/delta_c30_07_03_" + stem + ".sdf";
-  std::ofstream out(kPath, std::ios::trunc);
-  out << "(DELAYFILE (CELL (CELLTYPE \"drive\") (INSTANCE top/c) "
-         "(DELAY (ABSOLUTE " +
-             entry + "))))\n";
-  out.close();
-  return kPath;
-}
-
-std::string RunAnnotatedPulse(const std::vector<std::string>& args,
-                              const std::string& specify_extra,
-                              const std::string& sdf_path) {
-  SimFixture f;
-  CliOptions opts;
-  EXPECT_TRUE(ParseCommandLine(args, opts));
-  ApplyPulseControlOptions(opts, f.ctx.AcquireSpecifyManager());
-  const std::string kAnnotate =
-      sdf_path.empty() ? "" : "    $sdf_annotate(\"" + sdf_path + "\");\n";
-  return RunCapture(
-      "module drive(input a, output y);\n"
-      "  assign y = a;\n"
-      "  specify\n"
-      "    (a => y) = 7;\n" +
-          specify_extra +
-          "  endspecify\n"
-          "endmodule\n"
-          "module top;\n"
-          "  logic in;\n"
-          "  wire out;\n"
-          "  drive c(.a(in), .y(out));\n"
-          "  always @(out) if ($time > 0) $display(\"t=%0t y=%b\", $time, "
-          "out);\n"
-          "  initial begin\n" +
-          kAnnotate +
-          "    in = 1;\n"
-          "    #10 in = 0;\n"
-          "    #4 in = 1;\n"
-          "  end\n"
-          "endmodule\n",
-      f);
-}
-
-std::vector<std::string> HalfPercent() {
-  return {"--pulse-reject-limit", "50", "--pulse-error-limit", "50"};
-}
-
 TEST(SdfPulseLimitRun, SpecparamRejectsThePulseWithoutAnnotation) {
   EXPECT_EQ(RunAnnotatedPulse(HalfPercent(),
                               "    specparam PATHPULSE$a$y = (5);\n", ""),
             "t=7 y=1\n");
 }
 
-TEST(SdfPulseLimitRun, SdfLimitsLetThePulseThroughDespiteSpecparam) {
-  EXPECT_EQ(
-      RunAnnotatedPulse(HalfPercent(), "    specparam PATHPULSE$a$y = (5);\n",
-                        WriteSdf("loose", "(PATHPULSE a y (3))")),
-      "t=7 y=1\nt=17 y=0\nt=21 y=1\n");
-}
-
-TEST(SdfPulseLimitRun, SdfLimitsRejectThePulseTheOptionsWouldPass) {
-  EXPECT_EQ(RunAnnotatedPulse(HalfPercent(), "",
-                              WriteSdf("tight", "(PATHPULSE a y (5))")),
-            "t=7 y=1\n");
-}
-
-TEST(SdfPulseLimitRun, SdfPercentLimitsRejectThePulseTheOptionsWouldPass) {
-  EXPECT_EQ(
-      RunAnnotatedPulse(HalfPercent(), "",
-                        WriteSdf("percent", "(PATHPULSEPERCENT a y (75))")),
-      "t=7 y=1\n");
-}
-
 TEST(SdfPulseLimitRun, OptionsAloneLetThePulseThrough) {
   EXPECT_EQ(RunAnnotatedPulse(HalfPercent(), "", ""),
             "t=7 y=1\nt=17 y=0\nt=21 y=1\n");
-}
-
-TEST(SdfPulseLimitRun, SdfErrorLimitFiltersThePulseToX) {
-  EXPECT_EQ(
-      RunAnnotatedPulse(HalfPercent(), "    specparam PATHPULSE$a$y = (5);\n",
-                        WriteSdf("split", "(PATHPULSE a y (2) (6))")),
-      "t=7 y=1\nt=17 y=x\nt=21 y=1\n");
 }
 
 }  // namespace

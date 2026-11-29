@@ -1,40 +1,13 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
-#include <fstream>
-#include <ios>
 #include <string>
 #include <vector>
 
-#include "fixture_vpi_run.h"
+#include "fixture_drivers_and_loads_of_every_net.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {
-
-class DriversAndLoadsOfEveryNet : public VpiDesignRun {
- protected:
-  static bool Holds(const std::vector<int>& kinds, int kind) {
-    return std::ranges::find(kinds, kind) != kinds.end();
-  }
-
-  static std::vector<int> LinesOf(int relation, vpiHandle net, int kind) {
-    std::vector<int> lines;
-    for (vpiHandle obj : ObjectsOf(relation, net)) {
-      if (vpi_get(vpiType, obj) == kind) {
-        lines.push_back(vpi_get(vpiLineNo, obj));
-      }
-    }
-    return lines;
-  }
-
-  static vpiHandle FirstOfKind(int relation, vpiHandle net, int kind) {
-    for (vpiHandle obj : ObjectsOf(relation, net)) {
-      if (vpi_get(vpiType, obj) == kind) return obj;
-    }
-    return nullptr;
-  }
-};
 
 TEST_F(DriversAndLoadsOfEveryNet,
        DISABLED_AVectorAssignmentsBitDrivesTheNetBitItWrites) {
@@ -123,23 +96,6 @@ TEST_F(DriversAndLoadsOfEveryNet,
       "  rcv r(ic[0]);\n"
       "endmodule\n");
   EXPECT_TRUE(Holds(KindsOf(vpiDriver, By("top.ic")), vpiPort));
-}
-
-TEST_F(DriversAndLoadsOfEveryNet, AnInterconnectArraysLoadIsADelayTermOnIt) {
-  const std::string kSdf = "/tmp/delta_c37_46_interconnect_array.sdf";
-  std::ofstream(kSdf, std::ios::trunc)
-      << "(DELAYFILE (CELL (CELLTYPE \"top\") (INSTANCE top) (DELAY "
-         "(ABSOLUTE (PORT r/i (3))))))";
-  Run("module drv(output logic o); assign o = 1'b1; endmodule\n"
-      "module rcv(input logic i); endmodule\n"
-      "module top; interconnect ic [2];\n"
-      "  drv d(ic[0]);\n"
-      "  rcv r(ic[0]);\n"
-      "  initial $sdf_annotate(\"" +
-      kSdf +
-      "\");\n"
-      "endmodule\n");
-  EXPECT_TRUE(Holds(KindsOf(vpiLoad, By("top.ic")), vpiDelayTerm));
 }
 
 TEST_F(DriversAndLoadsOfEveryNet, AnInterfacesNetsReportTheAssignmentsInIt) {

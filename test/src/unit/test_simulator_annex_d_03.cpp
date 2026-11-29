@@ -2,7 +2,6 @@
 
 #include <string>
 
-#include "fixture_scratch_dir.h"
 #include "fixture_simulator.h"
 
 using namespace delta;
@@ -55,26 +54,6 @@ TEST(GetpatternSim, TheLeftmostNetTakesTheLeftmostBitOfTheWord) {
                                        "    m[2] = 3'b011;\n"),
                        f),
             "100\n011\n");
-}
-
-TEST(GetpatternSim, PatternsLoadedByReadmembAreDriven) {
-  ScratchDir tmp;
-  auto path = tmp.Write("patt.mem", "011\n100\n");
-  SimFixture f;
-  EXPECT_EQ(
-      RunCapture(
-          SteppedPatterns("    $readmemb(\"" + path.string() + "\", m);\n"), f),
-      "011\n100\n");
-}
-
-TEST(GetpatternSim, PatternsLoadedByReadmemhAreDriven) {
-  ScratchDir tmp;
-  auto path = tmp.Write("patt.mem", "3\n4\n");
-  SimFixture f;
-  EXPECT_EQ(
-      RunCapture(
-          SteppedPatterns("    $readmemh(\"" + path.string() + "\", m);\n"), f),
-      "011\n100\n");
 }
 
 TEST(GetpatternSim, DISABLED_RewritingTheWordAtAFixedIndexDrivesItAgain) {

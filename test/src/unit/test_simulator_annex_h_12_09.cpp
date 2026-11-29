@@ -3,8 +3,7 @@
 #include <cstddef>
 #include <vector>
 
-#include "fixture_simulator.h"
-#include "helpers_dpi_c_binding.h"
+#include "helpers_dpi_open_array_copy.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_c_type.h"
@@ -14,31 +13,6 @@
 using namespace delta;
 
 namespace {
-
-struct MyType {
-  int i;
-};
-
-bool g_copied_by_pointer_arithmetic = false;
-
-void F1(svOpenArrayHandle hin, svOpenArrayHandle hout) {
-  int count = svSize(hin, 1);
-  auto* s = static_cast<MyType*>(svGetArrayPtr(hin));
-  auto* d = static_cast<MyType*>(svGetArrayPtr(hout));
-
-  if (s != nullptr && d != nullptr) {
-    g_copied_by_pointer_arithmetic = true;
-    while (count-- != 0) *d++ = *s++;
-  } else {
-    g_copied_by_pointer_arithmetic = false;
-    int i = svLow(hin, 1);
-    int j = svLow(hout, 1);
-    while (i <= svHigh(hin, 1)) {
-      *static_cast<MyType*>(svGetArrElemPtr1(hout, j++)) =
-          *static_cast<MyType*>(svGetArrElemPtr1(hin, i++));
-    }
-  }
-}
 
 struct TenOfMyType {
   std::vector<MyType> data = std::vector<MyType>(10);
@@ -97,45 +71,6 @@ TEST(DpiOpenArrayExample, DISABLED_ThePointerBranchRunsForArraysInCLayout) {
 
 TEST(DpiOpenArrayExample, AnArrayOutsideCLayoutIsNotAccessibleAsAWhole) {
   EXPECT_FALSE(DpiWholeArrayIsAccessible(false));
-}
-
-TEST(DpiOpenArrayExample, DISABLED_ADesignsArraysAreCopiedByThePointerBranch) {
-  SimFixture f;
-  g_copied_by_pointer_arithmetic = false;
-  RunModuleWithC(
-      "  typedef struct { int i; } MyType;\n"
-      "  import \"DPI-C\" function void f1(input MyType i [],\n"
-      "                                  output MyType o []);\n"
-      "  MyType source [11:20];\n"
-      "  MyType target [11:20];\n"
-      "  int first, last;\n"
-      "  initial begin\n"
-      "    foreach (source[k]) source[k].i = k * 3;\n"
-      "    f1(source, target);\n"
-      "    first = target[11].i; last = target[20].i;\n"
-      "  end\n",
-      f, {{"f1", CAddress(&F1)}}, "annex_h_12_09_pointer");
-  EXPECT_TRUE(g_copied_by_pointer_arithmetic);
-  EXPECT_EQ(DesignValue(f, "first"), 33U);
-  EXPECT_EQ(DesignValue(f, "last"), 60U);
-}
-
-TEST(DpiOpenArrayExample, ADesignsSourceIsCopiedIntoItsTarget) {
-  SimFixture f;
-  RunModuleWithC(
-      "  typedef struct { int i; } MyType;\n"
-      "  import \"DPI-C\" function void f1(input MyType i [],\n"
-      "                                  output MyType o []);\n"
-      "  MyType source [11:20];\n"
-      "  MyType target [20:11];\n"
-      "  int sum;\n"
-      "  initial begin\n"
-      "    foreach (source[k]) source[k].i = k * 3;\n"
-      "    f1(source, target);\n"
-      "    foreach (target[k]) sum += target[k].i;\n"
-      "  end\n",
-      f, {{"f1", CAddress(&F1)}}, "annex_h_12_09_copy");
-  EXPECT_EQ(DesignValue(f, "sum"), 465U);
 }
 
 }  // namespace

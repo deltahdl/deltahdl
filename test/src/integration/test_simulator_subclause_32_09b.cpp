@@ -6,40 +6,17 @@
 #include <ios>
 #include <sstream>
 #include <string>
-#include <string_view>
 #include <utility>
 
 #include "fixture_sdf_design.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
+#include "helpers_sdf_one_cell_design.h"
 #include "simulator/sdf_parser.h"
-#include "simulator/specify.h"
-#include "simulator/specify_path_delay.h"
 
 using namespace delta;
 
 namespace {
-
-constexpr uint64_t kDeclaredDelay = 7;
-
-constexpr uint64_t kNoPath = UINT64_MAX;
-
-bool BuildAndRun(SdfDesign& d, const std::string& src) {
-  if (!d.Lower(src)) return false;
-  d.f.scheduler.Run();
-  return true;
-}
-
-uint64_t DelayIn(SdfDesign& d, std::string_view prefix) {
-  SpecifyManager* mgr = d.f.ctx.GetSpecifyManager();
-  if (mgr == nullptr) return kNoPath;
-  for (const auto& pd : mgr->GetPathDelays()) {
-    if (pd.inst_prefix == prefix && pd.src_port == "A" && pd.dst_port == "Z") {
-      return pd.delays[0];
-    }
-  }
-  return kNoPath;
-}
 
 std::size_t LogEntryCount(const std::string& path) {
   std::ifstream in(path);
@@ -59,17 +36,6 @@ std::string WriteTempFile(const std::string& name, const std::string& text) {
   return kPath;
 }
 
-std::string CellDecl(const std::string& name) {
-  return "module " + name +
-         "(input A, output Z);\n"
-         "  specify\n"
-         "    (A => Z) = " +
-         std::to_string(kDeclaredDelay) +
-         ";\n"
-         "  endspecify\n"
-         "endmodule\n";
-}
-
 std::string CellRecord(const std::string& instance, const std::string& delay) {
   return " (CELL (CELLTYPE \"timed_cell\") (INSTANCE " + instance +
          ") (DELAY (ABSOLUTE (IOPATH A Z (" + delay + ")))))";
@@ -80,19 +46,6 @@ std::string DelayFile(const std::string& cells) {
 }
 
 std::string TripleSdf() { return DelayFile(CellRecord("top/a", "1:2:3")); }
-
-std::string OneCellSource(const std::string& decls, const std::string& body) {
-  return CellDecl("timed_cell") +
-         "module top;\n"
-         "  wire src;\n"
-         "  wire dst;\n"
-         "  timed_cell a(src, dst);\n" +
-         decls + "  initial " + body + "\n" + "endmodule\n";
-}
-
-std::string OneCellDesign(const std::string& call_args) {
-  return OneCellSource("", "$sdf_annotate(" + call_args + ");");
-}
 
 std::string TwoCellDesign(const std::string& call_args) {
   return CellDecl("timed_cell") +
@@ -166,26 +119,6 @@ TEST(SdfAnnotateTask, SdfFileOperandIsReadWhereTheCallRuns) {
                        "begin\n    fname = \"" + kSdf +
                            "\";\n    $sdf_annotate(fname);\n  end")));
   EXPECT_EQ(DelayIn(d, "a."), 23u);
-}
-
-TEST(SdfAnnotateTask, CallWithNoSdfFileOperandIsReportedAndAnnotatesNothing) {
-  const std::string kSrc = OneCellDesign("");
-  SdfDesign d;
-  ASSERT_TRUE(BuildAndRun(d, kSrc));
-  EXPECT_TRUE(ReportedError(d.f.diag.Diagnostics(),
-                            "$sdf_annotate requires an SDF file name",
-                            LineHolding(kSrc, "$sdf_annotate"), "32.9"));
-  EXPECT_EQ(DelayIn(d, "a."), kDeclaredDelay);
-}
-
-TEST(SdfAnnotateTask, CallWithAnEmptySdfFileSlotIsReportedAndAnnotatesNothing) {
-  const std::string kSrc = OneCellDesign(", top.a");
-  SdfDesign d;
-  ASSERT_TRUE(BuildAndRun(d, kSrc));
-  EXPECT_TRUE(ReportedError(d.f.diag.Diagnostics(),
-                            "$sdf_annotate requires an SDF file name",
-                            LineHolding(kSrc, "$sdf_annotate"), "32.9"));
-  EXPECT_EQ(DelayIn(d, "a."), kDeclaredDelay);
 }
 
 TEST(SdfAnnotateTask, UnreadableSdfFileIsReportedAndLeavesTheDesignAlone) {
@@ -658,14 +591,6 @@ TEST(SdfAnnotateTask, ConfigFileKeywordsTolerateQuotesEqualsAndComments) {
   EXPECT_EQ(config.mtm_spec, "MINIMUM");
   EXPECT_EQ(config.scale_factors, "1.5:2.5:3.5");
   EXPECT_EQ(config.scale_type, "FROM_TYPICAL");
-}
-
-TEST(SdfAnnotateTask, MissingSdfFileNames32_9) {
-  const std::string kSrc = OneCellDesign("\"\"");
-  SdfDesign d;
-  ASSERT_TRUE(BuildAndRun(d, kSrc));
-  EXPECT_TRUE(ReportedError(d.f.diag.Diagnostics(), "requires an SDF file name",
-                            LineHolding(kSrc, "$sdf_annotate"), "32.9"));
 }
 
 TEST(SdfAnnotateTask, UnknownScaleTypeNames32_9) {

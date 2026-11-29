@@ -3,17 +3,12 @@
 #include <algorithm>
 #include <cstddef>
 #include <string>
-#include <string_view>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/types.h"
 #include "elaborator/rtlir.h"
-#include "elaborator/separate_compilation_bind.h"
-#include "fixture_scratch_dir.h"
 #include "fixture_simulator.h"
 #include "fixture_vpi_run.h"
-#include "helpers_bound_from_library.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
 #include "simulator/sv_vpi_user.h"
@@ -389,17 +384,6 @@ TEST_F(InstanceObjectsOfARun, AnInstancesSpecparamsAreSpecParams) {
   EXPECT_STREQ(vpi_get_str(vpiFullName, Named(vpiSpecParam, top, "tpd")),
                "top.tpd");
   EXPECT_EQ(NamesOf(vpiVariables, top), (std::vector<std::string>{"v"}));
-}
-
-TEST_F(InstanceObjectsOfARun, AnEscapedNameInALibraryCellIsOneObject) {
-  ScratchDir tmp;
-  SeparateCompilationBinder binder(f_.mgr, f_.arena, f_.diag);
-  RtlirDesign* design = BoundFromALibrary(
-      tmp, {"module t; logic \\a.b ; endmodule\n"}, "", binder);
-  ASSERT_NE(design, nullptr);
-  ASSERT_FALSE(f_.diag.HasErrors());
-  LowerAndRun(design, f_);
-  EXPECT_EQ(NamesOf(vpiVariables, By("t")), (std::vector<std::string>{"a.b"}));
 }
 
 TEST_F(InstanceObjectsOfARun, AnInstanceNamedWithAPeriodBesideItsPrefix) {

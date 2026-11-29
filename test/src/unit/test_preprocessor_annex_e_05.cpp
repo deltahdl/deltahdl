@@ -103,10 +103,6 @@ TEST(Preprocessor, DelayModePath_RecordedForAMacromodule) {
   ExpectRecordedForAMacromodule(kPathDirective);
 }
 
-TEST(Preprocessor, DelayModePath_ReadFromAnIncludedHeader) {
-  ExpectReadFromAnIncludedHeader(kPathDirective);
-}
-
 TEST(Preprocessor, DelayModePath_CarriedIntoALaterFile) {
   ExpectCarriedIntoALaterFile(kPathDirective);
 }

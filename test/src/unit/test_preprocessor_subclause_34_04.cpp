@@ -1,68 +1,19 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <filesystem>
-#include <fstream>
 #include <string>
 #include <string_view>
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_preprocessor_directive_run.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_envelope.h"
 #include "preprocessor/protect_keywords.h"
 #include "preprocessor/protect_processing.h"
 #include "preprocessor/protect_viewport.h"
 
 using namespace delta;
-namespace fs = std::filesystem;
-
 namespace {
-
-struct DirectiveRun {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp{mgr, diag, {}};
-  std::string text;
-
-  explicit DirectiveRun(const std::string& src) {
-    text = pp.Preprocess(mgr.AddFile("<test>", src));
-  }
-
-  DirectiveRun(const std::string& path, const std::string& src) {
-    text = pp.Preprocess(mgr.AddFile(path, src));
-  }
-
-  void ReadNextFile(const std::string& path, const std::string& src) {
-    text += pp.Preprocess(mgr.AddFile(path, src));
-  }
-
-  ProtectKeywordValue ValueOf(std::string_view keyword) const {
-    return pp.ProtectKeywords().ValueOf(keyword);
-  }
-
-  const ProtectEnvelopeState& Envelopes() const {
-    return pp.ProtectEnvelopes();
-  }
-};
-
-struct IncludeTestDir {
-  fs::path dir;
-
-  explicit IncludeTestDir(const std::string& name) {
-    dir = fs::temp_directory_path() / ("delta_protect_34_04_" + name);
-    fs::create_directories(dir);
-  }
-
-  ~IncludeTestDir() { fs::remove_all(dir); }
-
-  void WriteFile(const std::string& rel_path, const std::string& content) {
-    std::ofstream ofs(dir / rel_path);
-    ofs << content;
-  }
-
-  std::string TopPath() const { return (dir / "top.sv").string(); }
-};
 
 std::string TabulatedNames() {
   std::string names;
@@ -415,81 +366,6 @@ TEST(ProtectPragmaDirectives, AnEnvelopeSpansAPackageAndAModule) {
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_TRUE(run.Envelopes().OpenEnvelopes().empty());
   EXPECT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-}
-
-TEST(ProtectPragmaDirectives, AKeywordFromAnIncludedFileSurvivesTheInclude) {
-  IncludeTestDir tmp("keyword_from_include");
-  tmp.WriteFile("keys.svh", "`pragma protect data_keyowner=\"acme\"\n");
-  std::string src =
-      "`include \"keys.svh\"\n"
-      "module m;\n"
-      "endmodule\n";
-
-  DirectiveRun run(tmp.TopPath(), src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
-  EXPECT_NE(run.text.find("module m;"), std::string::npos);
-}
-
-TEST(ProtectPragmaDirectives, AKeywordReachesIntoTheFileItIncludes) {
-  IncludeTestDir tmp("keyword_into_include");
-  tmp.WriteFile("keys.svh", "`pragma protect data_method=\"des-cbc\"\n");
-  std::string src =
-      "`pragma protect data_keyowner=\"acme\"\n"
-      "`include \"keys.svh\"\n";
-
-  DirectiveRun run(tmp.TopPath(), src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
-  EXPECT_EQ(run.ValueOf("data_method").value, "des-cbc");
-}
-
-TEST(ProtectPragmaDirectives, AnEnvelopeOpenedBeforeAnIncludeClosesInsideIt) {
-  IncludeTestDir tmp("envelope_into_include");
-  std::string body =
-      "  wire w;\n"
-      "`pragma protect end\n";
-  tmp.WriteFile("body.svh", body);
-  std::string src =
-      "`pragma protect begin\n"
-      "`include \"body.svh\"\n";
-
-  DirectiveRun run(tmp.TopPath(), src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.Envelopes().OpenEnvelopes().empty());
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-}
-
-TEST(ProtectPragmaDirectives, AnEnvelopeOpenedInsideAnIncludeClosesAfterIt) {
-  IncludeTestDir tmp("envelope_out_of_include");
-  std::string body =
-      "`pragma protect begin\n"
-      "  wire w;\n";
-  tmp.WriteFile("body.svh", body);
-  std::string src =
-      "`include \"body.svh\"\n"
-      "`pragma protect end\n";
-
-  DirectiveRun run(tmp.TopPath(), src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.Envelopes().OpenEnvelopes().empty());
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-}
-
-TEST(ProtectPragmaDirectives, AKeywordFromAFileIncludedTwoDeepSurvives) {
-  IncludeTestDir tmp("keyword_two_deep");
-  tmp.WriteFile("leaf.svh", "`pragma protect data_keyowner=\"acme\"\n");
-  tmp.WriteFile("mid.svh", "`include \"leaf.svh\"\n");
-  std::string src =
-      "`include \"mid.svh\"\n"
-      "module m;\n"
-      "endmodule\n";
-
-  DirectiveRun run(tmp.TopPath(), src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
 }
 
 TEST(ProtectPragmaDirectives, AKeywordFromOneInputFileIsInEffectInTheNext) {

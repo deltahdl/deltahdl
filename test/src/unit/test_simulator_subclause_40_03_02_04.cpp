@@ -1,12 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <filesystem>
 #include <string>
 #include <string_view>
 
 #include "builders_systask.h"
-#include "fixture_scratch_dir.h"
 #include "fixture_simulator.h"
 #include "helpers_coverage_syscall.h"
 #include "simulator/coverage_control.h"
@@ -118,52 +116,6 @@ TEST(CoverageMerge, AMergeThatIsNotPerformedLoadsNothing) {
   EXPECT_EQ(RunMerge(f, kToggle, kName), kError);
 
   EXPECT_EQ(Cov(f).CoverageGet("top.dut", kToggle), kNoCov);
-}
-
-void FindDatabasesIn(SimFixture& f, const ScratchDir& scratch,
-                     const std::string& definition) {
-  Cov(f).SetDatabaseDirectory(scratch.dir.string());
-  Cov(f).SetModuleDefinition("top", definition);
-}
-
-TEST(CoverageMerge, ADatabaseFileOfThisDesignIsMerged) {
-  ScratchDir scratch;
-  scratch.Write(std::string(kName),
-                "deltahdl-coverage-database 1\n"
-                "instance top top\n"
-                "type 23\n"
-                "covered top 23 4\n");
-  SimFixture f;
-  FindDatabasesIn(f, scratch, "top");
-
-  EXPECT_EQ(RunMerge(f, kAssertion, kName), kNoCov);
-  EXPECT_EQ(RunMerge(f, kToggle, kName), kOk);
-  EXPECT_EQ(Cov(f).CoverageGet("top", kToggle), 4);
-}
-
-TEST(CoverageMerge, ADatabaseFileOfAnotherDesignIsAnError) {
-  ScratchDir scratch;
-  scratch.Write(std::string(kName),
-                "deltahdl-coverage-database 1\n"
-                "instance top top\n"
-                "type 23\n");
-  SimFixture f;
-  FindDatabasesIn(f, scratch, "other");
-
-  EXPECT_EQ(RunMerge(f, kToggle, kName), kError);
-}
-
-TEST(CoverageMerge, AFileThatIsNoDatabaseIsAnError) {
-  ScratchDir scratch;
-  scratch.Write("text.cov", "a note\n");
-  scratch.Write("broken.cov", "deltahdl-coverage-database 1\ntype x\n");
-  scratch.Write("cut.cov", "deltahdl-coverage-database 1\ncovered top\n");
-  SimFixture f;
-  FindDatabasesIn(f, scratch, "top");
-
-  EXPECT_EQ(RunMerge(f, kToggle, "text.cov"), kError);
-  EXPECT_EQ(RunMerge(f, kToggle, "broken.cov"), kError);
-  EXPECT_EQ(RunMerge(f, kToggle, "cut.cov"), kError);
 }
 
 TEST(CoverageMerge, AMissingNameIsAnError) {

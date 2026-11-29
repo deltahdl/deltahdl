@@ -3,9 +3,7 @@
 #include <string>
 
 #include "fixture_preprocessor.h"
-#include "helpers_include_test_dir.h"
 #include "helpers_reported_error.h"
-#include "preprocessor/preprocessor.h"
 
 using namespace delta;
 
@@ -302,19 +300,6 @@ TEST(MacroStringLiteral, DISABLED_AQuoteThenAQuotedBacktickIsOneString) {
   auto out = Preprocess("`define Q \"`\"\nx = `Q;\n", f);
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_TRUE(Holds(out, "x = \"`\";")) << out;
-}
-
-TEST(MacroStringLiteral, AQuotedPathBuiltFromAnActualIsIncluded) {
-  IncludeTestDir tmp;
-  tmp.WriteFile("myfile", "int from_home = 3;\n");
-  PreprocFixture f;
-  auto fid = f.mgr.AddFile((tmp.dir / "top.sv").string(),
-                           "`define home(filename) `\"filename`\"\n"
-                           "`include `home(myfile)\n");
-  Preprocessor pp(f.mgr, f.diag, {});
-  auto out = pp.Preprocess(fid);
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(Holds(out, "int from_home = 3;")) << out;
 }
 
 }  // namespace

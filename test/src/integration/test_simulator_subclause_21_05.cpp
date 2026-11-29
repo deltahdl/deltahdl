@@ -603,28 +603,6 @@ TEST(WritememSim, UnopenablePathWarningNamesWritememb) {
   EXPECT_FALSE(std::ifstream(path).good());
 }
 
-TEST(WritememSim, ACallShortOfAMemoryNameIsReportedUnderEachTaskName) {
-  SimFixture f;
-  std::string out = RunCapture(
-      "module t;\n"
-      "  initial begin\n"
-      "    $writememh(\"/tmp/deltahdl_t2105_short_h.mem\");\n"
-      "    $writememb(\"/tmp/deltahdl_t2105_short_b.mem\");\n"
-      "    $display(\"alive\");\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  EXPECT_EQ(out, "alive\n");
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "$writememh takes a file name and a memory name, "
-                            "and this call has fewer",
-                            3, "21.5"));
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "$writememb takes a file name and a memory name, "
-                            "and this call has fewer",
-                            4, "21.5"));
-}
-
 TEST(WritememSim, PackageQualifiedArrayIsDumped) {
   SimFixture f;
   std::string path = "/tmp/deltahdl_t2105_pkg.mem";
@@ -666,28 +644,6 @@ TEST(WritememSim, PlainVariableMemoryNameIsReportedAndFileKept) {
                             "$writememb: memory_name is not an unpacked array",
                             4, "21.5"));
   std::remove(path.c_str());
-}
-
-TEST(WritememSim, ACallWithNoArgumentIsReportedUnderEachTaskName) {
-  SimFixture f;
-  std::string out = RunCapture(
-      "module t;\n"
-      "  initial begin\n"
-      "    $writememh();\n"
-      "    $writememb();\n"
-      "    $display(\"alive\");\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  EXPECT_EQ(out, "alive\n");
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "$writememh takes a file name and a memory name, "
-                            "and this call has fewer",
-                            3, "21.5"));
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "$writememb takes a file name and a memory name, "
-                            "and this call has fewer",
-                            4, "21.5"));
 }
 
 TEST(WritememSim, DISABLED_ACallPastTheFinishAddressIsReported) {

@@ -7,7 +7,6 @@
 #include "fixture_parser.h"
 #include "fixture_preprocessor.h"
 #include "fixture_preprocessor_timescale.h"
-#include "helpers_include_test_dir.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 
@@ -572,19 +571,6 @@ TEST(Preprocessor, Timescale_OperandsFromTextMacros) {
   ASSERT_TRUE(pp.HasTimescale());
   EXPECT_EQ(pp.CurrentTimescale().unit, TimeUnit::kUs);
   EXPECT_EQ(pp.CurrentTimescale().precision, TimeUnit::kNs);
-}
-
-TEST(Preprocessor, Timescale_ReachingAModuleThroughAnIncludeIsRejected) {
-  IncludeTestDir tmp;
-  tmp.WriteFile("ts.svh", "`timescale 1us / 1ns\n");
-  PreprocFixture f;
-  auto fid = f.mgr.AddFile((tmp.dir / "top.sv").string(),
-                           "module m;\n`include \"ts.svh\"\nendmodule\n");
-  Preprocessor pp(f.mgr, f.diag, {});
-  pp.Preprocess(fid);
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "`timescale illegal inside a design element", 1,
-                            "22.7"));
 }
 
 TEST(Preprocessor, Timescale_ReachingAModuleThroughAMacroIsRejected) {

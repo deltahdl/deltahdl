@@ -103,10 +103,6 @@ TEST(Preprocessor, DelayModeZero_RecordedForAMacromodule) {
   ExpectRecordedForAMacromodule(kZeroDirective);
 }
 
-TEST(Preprocessor, DelayModeZero_ReadFromAnIncludedHeader) {
-  ExpectReadFromAnIncludedHeader(kZeroDirective);
-}
-
 TEST(Preprocessor, DelayModeZero_CarriedIntoALaterFile) {
   ExpectCarriedIntoALaterFile(kZeroDirective);
 }

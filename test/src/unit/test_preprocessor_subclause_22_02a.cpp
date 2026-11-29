@@ -116,17 +116,6 @@ TEST(Preprocessor, MacroInStringLiteralNotExpanded) {
   EXPECT_NE(result.find("`FOO"), std::string::npos);
 }
 
-TEST(Preprocessor, MacroExpansionWithinIncludeDirective) {
-  PreprocFixture f;
-  PreprocConfig cfg;
-  cfg.defines = {{"MY_FILE", "\"nonexistent.svh\""}};
-  Preprocess("`include `MY_FILE\n", f, std::move(cfg));
-
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "cannot find include file 'nonexistent.svh'", 1,
-                            ""));
-}
-
 TEST(Preprocessor, DefineSupportsMultilineWithBackslash) {
   PreprocFixture f;
   auto result = Preprocess(
