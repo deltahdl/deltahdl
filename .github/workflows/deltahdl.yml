@@ -95,6 +95,60 @@ jobs:
           && github.event_name == 'push'
         name: Publish to GitHub Pages
         uses: actions/deploy-pages@v5
+  assert-coverage-of-each-tier:
+    name: assert-coverage-of-the-${{ matrix.tier }}-tier
+    needs:
+      - build-coverage-lib
+      - integration-test-coverage
+      - sort-library-functions-by-tier
+      - unit-test-coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download simulator
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage-simulator
+          path: build/src/
+      - name: Download the tier's profdata
+        uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: profdata/
+          pattern: profdata-${{ matrix.tier }}-shard-*
+      - name: Download the bodies that reach outside the process
+        uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: bodies/
+          pattern: bodies-reaching-outside-shard-*
+      - id: llvm
+        name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
+          packages: llvm-@MAJOR@
+      - name: Merge profiles
+        uses: ./.github/actions/merge-profiles
+        with:
+          output: ${{ matrix.tier }}.profdata
+          paths: profdata/*.profdata
+      - name: Enforce 100% coverage of the tier's functions
+        run: |
+          cat bodies/*.out > "$RUNNER_TEMP/bodies"
+          wc -l < "$RUNNER_TEMP/bodies"
+          llvm-cov export build/src/libdeltahdl_lib.so \
+            -instr-profile=${{ matrix.tier }}.profdata \
+            --ignore-filename-regex='test/|third_party/' \
+            --skip-expansions \
+            | PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier \
+              ${{ matrix.tier }} "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bodies" \
+            | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [integration, unit]
   assert-file-and-registration-sets-agree:
     runs-on: ubuntu-latest
     steps:
@@ -267,6 +321,7 @@ jobs:
           ${{ github.workspace }}/etc/
           ${{ github.workspace }}/lib/cpp/
           ${{ github.workspace }}/lib/python/run_tests_common/
+          ${{ github.workspace }}/scripts/assert_coverage_of_each_tier/
           ${{ github.workspace }}/scripts/assert_subclause_citations/
           ${{ github.workspace }}/scripts/assert_tests_are_in_their_tier/
           ${{ github.workspace }}/scripts/run_sim_tests/
@@ -2296,6 +2351,58 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: Run sv-tests
         run: PYTHONPATH=.:scripts python3 -m run_sv_tests
+  sort-library-functions-by-tier:
+    name: sort-library-functions-by-tier-shard-${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: llvm
+        name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          packages: clang-@MAJOR@ clang-tools-@MAJOR@
+      - name: Generate compile_commands.json
+        run: |
+          cmake -B build \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Write the query
+        run: |
+          PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier query \
+            > "$RUNNER_TEMP/query"
+          cat "$RUNNER_TEMP/query"
+      - name: >-
+          Find the bodies that reach outside the process (shard ${{
+          matrix.shard }}/${{ strategy.job-total }})
+        run: |
+          jq -r --arg src "$GITHUB_WORKSPACE/src/" \
+            '.[].file | select(startswith($src))' build/compile_commands.json \
+            | grep '\.cpp$' \
+            | sort \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" > "$RUNNER_TEMP/files"
+          wc -l < "$RUNNER_TEMP/files"
+          if [ ! -s "$RUNNER_TEMP/files" ]; then
+            echo "::error::shard ${{ matrix.shard }} has no source file"
+            exit 1
+          fi
+          mkdir -p bodies
+          xargs -a "$RUNNER_TEMP/files" -P "$(nproc)" -I '{}' sh -c \
+            'clang-query-"$1" -p build -f "$2" "$3" \
+              > "bodies/$(printf %s "$3" | tr / _).out"' \
+            sh "${{ steps.llvm.outputs.major }}" "$RUNNER_TEMP/query" '{}'
+          cat bodies/*.out
+      - name: Upload the bodies
+        uses: actions/upload-artifact@v7
+        with:
+          name: bodies-reaching-outside-shard-${{ matrix.shard }}
+          path: bodies/
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['0', '1', '2', '3', '4', '5', '6', '7']
   summarize-commits:
     if: github.event_name == 'push'
     permissions:
@@ -2615,6 +2722,7 @@ on:
       - etc/**
       - lib/cpp/**
       - lib/python/run_tests_common/**
+      - scripts/assert_coverage_of_each_tier/**
       - scripts/assert_subclause_citations/**
       - scripts/assert_tests_are_in_their_tier/**
       - scripts/run_sim_tests/**

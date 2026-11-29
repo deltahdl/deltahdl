@@ -332,6 +332,29 @@ jobs:
           sparse-checkout: .github/actions/summarize-commits
       - name: Summarize pushed commits
         uses: ./.github/actions/summarize-commits
+  test-assert-coverage-of-each-tier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-scripts-test-script-${{
+            hashFiles('.github/workflows/scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-scripts-test-script-
+      - name: Install tools
+        run: pip install pytest pytest-cov
+      - name: Run tests with 100% coverage gate
+        run: >-
+          PYTHONPATH=.:scripts python3 -m pytest
+          test/scripts/assert_coverage_of_each_tier/ -v
+          --cov=assert_coverage_of_each_tier
+          --cov-branch
+          --cov-report=term-missing
+          --cov-fail-under=100
   test-assert-no-duplicate-type-definitions:
     runs-on: ubuntu-latest
     steps:
