@@ -13,7 +13,7 @@ session and the files are recalled by relevance — see [recording-what-a-sessio
 - [A push closes at least one issue](a-push-closes-an-issue.md) — it finishes one and as many more as its work completes; its commits may be steps that finish nothing; only a red-run fix or a change the user asks for may finish none.
 - [A commit body is left unwrapped](commit-body-left-unwrapped.md) — each body paragraph on one line, never broken at a column; read it back with `git log -1` before pushing.
 - [Closing keywords](closing-keywords.md) — nine words close an issue from anywhere in a message; no commit writes one, each issue it works on is `Refs #N` on its own line.
-- [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand only after the push's runs are clean and its tests run undisabled; a red run leaves it open.
+- [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run, coverage gates aside, keeps it open, and another problem's work never does.
 - [A revert does not reopen](a-revert-does-not-reopen.md) — reopen by hand with `gh issue reopen` after reverting the commit that fixed it.
 - [No CI-skip directives](no-ci-skip-in-commit-messages.md) — never suppress a run from a commit message; the `on:` triggers already decide.
 - [Sharing code a change mirrors](sharing-code-a-change-mirrors.md) — share two bodies or tests a change makes equal before pushing; CPD refuses 100 identical tokens.
