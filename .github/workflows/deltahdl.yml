@@ -1406,7 +1406,7 @@ jobs:
             >>"$GITHUB_OUTPUT"
   cache-sv-tests:
     if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
-    needs: [build-coverage-lib, clang-tidy-test]
+    needs: [build-coverage-lib, determine-testing-tier-of-source-code]
     outputs:
       sv-tests-sha: ${{ steps.sv-tests-ref.outputs.sha }}
     runs-on: ubuntu-latest
@@ -1748,7 +1748,9 @@ jobs:
           --dir test/src/
           --dir lib/cpp/
   determine-testing-tier-of-source-code:
+    if: ${{ !cancelled() }}
     name: determine-testing-tier-of-source-code-shard-${{ matrix.shard }}
+    needs: clang-tidy-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1798,7 +1800,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['0', '1', '2', '3', '4', '5', '6', '7']
+        shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
+                '10', '11', '12', '13', '14', '15', '16']
   integration-test-asan-ubsan:
     env:
       ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
@@ -1833,7 +1836,7 @@ jobs:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
     name: integration-test-coverage-shard-${{ matrix.shard }}
-    needs: [build-coverage-lib, clang-tidy-test]
+    needs: [build-coverage-lib, determine-testing-tier-of-source-code]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2319,7 +2322,7 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
-    needs: [build-coverage-lib, clang-tidy-test]
+    needs: [build-coverage-lib, determine-testing-tier-of-source-code]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2482,7 +2485,7 @@ jobs:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
     name: unit-test-coverage-shard-${{ matrix.shard }}
-    needs: [build-coverage-lib, clang-tidy-test]
+    needs: [build-coverage-lib, determine-testing-tier-of-source-code]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
