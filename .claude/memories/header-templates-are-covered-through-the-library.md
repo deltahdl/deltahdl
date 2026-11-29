@@ -10,7 +10,7 @@ metadata:
 
 # Header templates are covered through the library
 
-`assert-coverage` runs `llvm-cov` over `libdeltahdl_lib.so` and the `deltahdl` executable only. A unit test that calls a template from a `src/` header with a lambda or type of its own instantiates that template in the test binary, which the report never reads, so the branches the test takes stay uncovered. An exported non-template function the test calls is the library's own copy and does count. The file summary also credits a template's branches from its single best-covered instantiation, never the union: two branches each taken by a different instantiation still leave one counted as missed.
+`assert-coverage` runs `llvm-cov` over `libdeltahdl.so` and the `deltahdl` executable only. A unit test that calls a template from a `src/` header with a lambda or type of its own instantiates that template in the test binary, which the report never reads, so the branches the test takes stay uncovered. An exported non-template function the test calls is the library's own copy and does count. The file summary also credits a template's branches from its single best-covered instantiation, never the union: two branches each taken by a different instantiation still leave one counted as missed.
 
 **Why:** the gate counts only what the library and the executable run, so a guard in a header template is covered only when one of their own instantiations takes it, and a branch is counted as taken only when a single instantiation takes it.
 

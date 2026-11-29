@@ -31,7 +31,7 @@ def run(
 ) -> int:
     matches = tmp_path / "matches.txt"
     matches.write_text(f'{ROOT}/src/a.cpp:10:20: note: "body" binds here\n')
-    library = tmp_path / "libdeltahdl_lib.so"
+    library = tmp_path / "libdeltahdl.so"
     library.write_bytes(elf_mapping(LOAD, PURE))
     monkeypatch.setattr(sys, "argv",
                         ["prog", tier, ROOT, str(matches), str(library)])

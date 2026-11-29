@@ -63,7 +63,7 @@ jobs:
       - name: Generate coverage report
         run: |
           llvm-cov show build/src/deltahdl \
-            -object build/src/libdeltahdl_lib.so \
+            -object build/src/libdeltahdl.so \
             -instr-profile=merged.profdata \
             --ignore-filename-regex='test/|third_party/' \
             --format=html \
@@ -71,11 +71,11 @@ jobs:
       - name: Enforce 100% coverage
         run: |
           llvm-cov report build/src/deltahdl \
-            -object build/src/libdeltahdl_lib.so \
+            -object build/src/libdeltahdl.so \
             -instr-profile=merged.profdata \
             --ignore-filename-regex='test/|third_party/'
           llvm-cov export build/src/deltahdl \
-            -object build/src/libdeltahdl_lib.so \
+            -object build/src/libdeltahdl.so \
             -instr-profile=merged.profdata \
             --ignore-filename-regex='test/|third_party/' \
             --summary-only \
@@ -137,13 +137,13 @@ jobs:
         run: |
           cat bodies/*.out > "$RUNNER_TEMP/bodies"
           wc -l < "$RUNNER_TEMP/bodies"
-          llvm-cov export build/src/libdeltahdl_lib.so \
+          llvm-cov export build/src/libdeltahdl.so \
             -instr-profile=${{ matrix.tier }}.profdata \
             --ignore-filename-regex='test/|third_party/' \
             --skip-expansions \
             | PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier \
               ${{ matrix.tier }} "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bodies" \
-              build/src/libdeltahdl_lib.so \
+              build/src/libdeltahdl.so \
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
     strategy:
@@ -1097,7 +1097,7 @@ jobs:
           name: coverage-simulator
           path: |
             build/src/deltahdl
-            build/src/libdeltahdl_lib.so
+            build/src/libdeltahdl.so
           retention-days: 1
   build-macos-26-arm64-clang:
     env:

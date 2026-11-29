@@ -953,6 +953,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
 )
 
 target_include_directories(deltahdl_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+set_target_properties(deltahdl_lib PROPERTIES OUTPUT_NAME deltahdl)
 
 add_executable(deltahdl main.cpp)
 if(DELTAHDL_LIB_LINKAGE STREQUAL "STATIC")
