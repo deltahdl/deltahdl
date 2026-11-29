@@ -1719,7 +1719,7 @@ jobs:
             >>"$GITHUB_OUTPUT"
   cache-sv-tests:
     if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
-    needs: [build-coverage-lib]
+    needs: [build-coverage-lib, determine-testing-tier-of-source-code]
     outputs:
       sv-tests-sha: ${{ steps.sv-tests-ref.outputs.sha }}
     runs-on: ubuntu-latest
