@@ -18,10 +18,9 @@ inputs:
   images:
     description: >-
       Whitespace-separated glob patterns naming the instrumented executables to
-      seed. Only the executable files a pattern matches are seeded, so that
-      build/test/test_* takes the test binaries and leaves the CMake scripts
-      gtest_discover_tests writes beside them for every test, built or not.
-      Each pattern has to match at least one executable file.
+      seed. Only the executable files a pattern matches are seeded, and any
+      other file it matches is passed over. Each pattern has to match at least
+      one executable file.
     required: true
 name: Seed profile pools
 runs:

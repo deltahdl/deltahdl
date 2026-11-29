@@ -162,7 +162,7 @@ jobs:
           do
             registered=$(mktemp)
             sed -nE "s/^add_${tier}_test\(([A-Za-z0-9_]+)\).*/\1/p" \
-              test/CMakeLists.txt | sort -u > "$registered"
+              "test/src/$tier/CMakeLists.txt" | sort -u > "$registered"
             present=$(mktemp)
             for f in test/src/$tier/*.cpp
             do
@@ -171,7 +171,7 @@ jobs:
             done | sort -u > "$present"
             for name in $(comm -23 "$registered" "$present")
             do
-              echo "::error file=test/CMakeLists.txt::registers $name, but" \
+              echo "::error file=test/src/$tier/CMakeLists.txt::registers $name, but" \
                 "test/src/$tier/$name.cpp does not exist"
               fail=1
             done
@@ -179,7 +179,7 @@ jobs:
             do
               echo "::error file=test/src/$tier/$name.cpp::test/src/$tier/$name.cpp" \
                 "is never built; add add_${tier}_test($name) to" \
-                "test/CMakeLists.txt, or delete the file"
+                "test/src/$tier/CMakeLists.txt, or delete the file"
               fail=1
             done
           done
@@ -234,7 +234,7 @@ jobs:
       - name: Build the proof and the shard's integration tests
         run: |
           targets=$(grep -oP 'add_integration_test\(\K[^)]+' \
-            test/CMakeLists.txt \
+            test/src/integration/CMakeLists.txt \
             | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
               "$SHARD_SLICE")
           cmake --build build --parallel 4 \
@@ -850,7 +850,7 @@ jobs:
       - name: Build the proof and the shard's unit tests
         run: |
           targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
-            test/CMakeLists.txt \
+            test/src/unit/CMakeLists.txt \
             | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
               "$SHARD_SLICE")
           cmake --build build --parallel 4 \
@@ -994,8 +994,9 @@ jobs:
             -DDELTAHDL_SANITIZERS=ON
           cmake --build build --parallel 4 --target deltahdl
           targets=$( {
-            grep -oP 'add_unit_test\(\K[^)]+' test/CMakeLists.txt
-            grep -oP 'add_integration_test\(\K[^)]+' test/CMakeLists.txt \
+            grep -oP 'add_unit_test\(\K[^)]+' test/src/unit/CMakeLists.txt
+            grep -oP 'add_integration_test\(\K[^)]+' \
+              test/src/integration/CMakeLists.txt \
               | sed 's/^/integration_/'
           } | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
             "$SHARD_SLICE")
@@ -1200,8 +1201,9 @@ jobs:
             -DDELTAHDL_TSAN=ON
           cmake --build build --parallel 4 --target deltahdl
           targets=$( {
-            grep -oP 'add_unit_test\(\K[^)]+' test/CMakeLists.txt
-            grep -oP 'add_integration_test\(\K[^)]+' test/CMakeLists.txt \
+            grep -oP 'add_unit_test\(\K[^)]+' test/src/unit/CMakeLists.txt
+            grep -oP 'add_integration_test\(\K[^)]+' \
+              test/src/integration/CMakeLists.txt \
               | sed 's/^/integration_/'
           } | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
             "$SHARD_SLICE")
@@ -1270,8 +1272,9 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 4 --target deltahdl
           targets=$( {
-            grep -oP 'add_unit_test\(\K[^)]+' test/CMakeLists.txt
-            grep -oP 'add_integration_test\(\K[^)]+' test/CMakeLists.txt \
+            grep -oP 'add_unit_test\(\K[^)]+' test/src/unit/CMakeLists.txt
+            grep -oP 'add_integration_test\(\K[^)]+' \
+              test/src/integration/CMakeLists.txt \
               | sed 's/^/integration_/'
           } | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
             "$SHARD_SLICE")
@@ -1340,8 +1343,9 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 4 --target deltahdl
           targets=$( {
-            grep -oP 'add_unit_test\(\K[^)]+' test/CMakeLists.txt
-            grep -oP 'add_integration_test\(\K[^)]+' test/CMakeLists.txt \
+            grep -oP 'add_unit_test\(\K[^)]+' test/src/unit/CMakeLists.txt
+            grep -oP 'add_integration_test\(\K[^)]+' \
+              test/src/integration/CMakeLists.txt \
               | sed 's/^/integration_/'
           } | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
             "$SHARD_SLICE")
@@ -1763,8 +1767,7 @@ jobs:
           -exec chmod +x {} +
       - name: Integration tests
         run: >-
-          ctest --test-dir build --verbose
-          --label-regex '^integration$' --timeout 60
+          ctest --test-dir build/test/src/integration --verbose --timeout 60
           --exclude-regex '_NOT_BUILT'
     strategy:
       fail-fast: false
@@ -1826,7 +1829,7 @@ jobs:
       - name: Build
         run: |
           targets=$(grep -oP 'add_integration_test\(\K[^)]+' \
-            test/CMakeLists.txt \
+            test/src/integration/CMakeLists.txt \
             | sed 's/^/integration_/' \
             | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
               "$SHARD_SLICE")
@@ -1863,8 +1866,7 @@ jobs:
           images: build/test/integration_test_*
       - name: Integration tests
         run: >-
-          ctest --test-dir build --verbose
-          --label-regex '^integration$' --timeout 60
+          ctest --test-dir build/test/src/integration --verbose --timeout 60
           --exclude-regex '_NOT_BUILT'
       - if: always()
         name: Report free space after tests
@@ -1900,8 +1902,7 @@ jobs:
           -exec chmod +x {} +
       - name: Integration tests
         run: >-
-          ctest --test-dir build --verbose
-          --label-regex '^integration$' --timeout 60
+          ctest --test-dir build/test/src/integration --verbose --timeout 60
   integration-test-tsan:
     env:
       TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
@@ -1921,8 +1922,7 @@ jobs:
           -exec chmod +x {} +
       - name: Integration tests
         run: >-
-          ctest --test-dir build --verbose
-          --label-regex '^integration$' --timeout 60
+          ctest --test-dir build/test/src/integration --verbose --timeout 60
           --exclude-regex '_NOT_BUILT'
     strategy:
       fail-fast: false
@@ -1945,8 +1945,7 @@ jobs:
           -exec chmod +x {} +
       - name: Integration tests
         run: >-
-          ctest --test-dir build --verbose
-          --label-regex '^integration$' --timeout 60
+          ctest --test-dir build/test/src/integration --verbose --timeout 60
           --exclude-regex '_NOT_BUILT'
     strategy:
       fail-fast: false
@@ -1969,8 +1968,7 @@ jobs:
           -exec chmod +x {} +
       - name: Integration tests
         run: >-
-          ctest --test-dir build --verbose
-          --label-regex '^integration$' --timeout 60
+          ctest --test-dir build/test/src/integration --verbose --timeout 60
           --exclude-regex '_NOT_BUILT'
     strategy:
       fail-fast: false
@@ -2470,8 +2468,7 @@ jobs:
           -exec chmod +x {} +
       - name: Unit tests
         run: >-
-          ctest --test-dir build --verbose
-          --label-regex '^unit$' --timeout 60
+          ctest --test-dir build/test/src/unit --verbose --timeout 60
           --exclude-regex '_NOT_BUILT'
     strategy:
       fail-fast: false
@@ -2533,7 +2530,7 @@ jobs:
       - name: Build
         run: |
           targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
-            test/CMakeLists.txt \
+            test/src/unit/CMakeLists.txt \
             | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
               "$SHARD_SLICE")
           cmake --build build --parallel 4 --target $targets
@@ -2569,8 +2566,7 @@ jobs:
           images: build/test/test_*
       - name: Unit tests
         run: >-
-          ctest --test-dir build --verbose
-          --label-regex '^unit$' --timeout 60
+          ctest --test-dir build/test/src/unit --verbose --timeout 60
           --exclude-regex '_NOT_BUILT'
       - if: always()
         name: Report free space after tests
@@ -2607,8 +2603,7 @@ jobs:
           -exec chmod +x {} +
       - name: Unit tests
         run: >-
-          ctest --test-dir build --verbose
-          --label-regex '^unit$' --timeout 60
+          ctest --test-dir build/test/src/unit --verbose --timeout 60
   unit-test-tsan:
     env:
       TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
@@ -2628,8 +2623,7 @@ jobs:
           -exec chmod +x {} +
       - name: Unit tests
         run: >-
-          ctest --test-dir build --verbose
-          --label-regex '^unit$' --timeout 60
+          ctest --test-dir build/test/src/unit --verbose --timeout 60
           --exclude-regex '_NOT_BUILT'
     strategy:
       fail-fast: false
@@ -2652,8 +2646,7 @@ jobs:
           -exec chmod +x {} +
       - name: Unit tests
         run: >-
-          ctest --test-dir build --verbose
-          --label-regex '^unit$' --timeout 60
+          ctest --test-dir build/test/src/unit --verbose --timeout 60
           --exclude-regex '_NOT_BUILT'
     strategy:
       fail-fast: false
@@ -2676,8 +2669,7 @@ jobs:
           -exec chmod +x {} +
       - name: Unit tests
         run: >-
-          ctest --test-dir build --verbose
-          --label-regex '^unit$' --timeout 60
+          ctest --test-dir build/test/src/unit --verbose --timeout 60
           --exclude-regex '_NOT_BUILT'
     strategy:
       fail-fast: false

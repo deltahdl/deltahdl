@@ -20,7 +20,7 @@ Nothing is compiled or run locally. That means no build in `build-check/` or any
   - trace the code each new test reaches, and the reason it fails without the fix;
   - format changed C++ with `clang-format`, which compiles nothing;
   - keep files at or under 1000 lines;
-  - register new test files in `test/CMakeLists.txt`;
+  - register each new test file in its tier's `test/src/unit/CMakeLists.txt` or `test/src/integration/CMakeLists.txt`;
   - keep the commit subject to 72 characters or fewer and each body paragraph on one line;
   - stay within the clang-tidy limits the touched code must meet.
 - **A src change of any size** is pushed once traced through the code, even though CI is the first place it compiles; a red run it causes, a compile error included, is fixed in a push of its own. The user chose this over a local compile-only check.
