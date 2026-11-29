@@ -40,18 +40,6 @@ stale() {
   [ ! -s "$1" ] || [ -n "$(find "$1" -mmin +2 2>/dev/null)" ]
 }
 
-fable_cache="${TMPDIR:-/tmp}/claude-statusline-fable-weekly"
-if stale "$fable_cache" && command -v security >/dev/null 2>&1; then
-  token=$(security find-generic-password -s 'Claude Code-credentials' -w 2>/dev/null | jq -r '.claudeAiOauth.accessToken // empty' 2>/dev/null)
-  if [ -n "$token" ]; then
-    pct=$(curl -s -m 5 https://api.anthropic.com/api/oauth/usage \
-      -H "Authorization: Bearer $token" -H 'anthropic-beta: oauth-2025-04-20' 2>/dev/null |
-      jq -r 'first(.limits[]? | select(.kind == "weekly_scoped" and .scope.model.display_name == "Fable") | .percent) // empty' 2>/dev/null)
-    [ -n "$pct" ] && printf '%s' "$pct" > "$fable_cache"
-  fi
-fi
-fable=$(cat "$fable_cache" 2>/dev/null)
-
 out=''
 if [ -n "$ctx" ]; then
   context=$(printf 'Context %.0fK' "$(echo "$ctx / 1000" | bc -l)")
@@ -59,7 +47,6 @@ if [ -n "$ctx" ]; then
   out="${out}${out:+  |  }${context}"
 fi
 [ -n "$wk" ] && out="${out}${out:+  |  }$(bar Weekly "$wk")"
-[ -n "$fable" ] && out="${out}${out:+  |  }$(bar Fable "$fable")"
 
 if [ -n "$cwd" ]; then
   cache="${TMPDIR:-/tmp}/claude-statusline-issues-$(printf '%s' "$cwd" | cksum | cut -d' ' -f1)"
