@@ -3,11 +3,9 @@ import stat
 import subprocess
 import sys
 import textwrap
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from typing import Any, cast
-from unittest.mock import patch
 
 import pytest
 
@@ -93,30 +91,6 @@ def run_runner_main() -> Callable[
         )
 
     return _run
-
-
-@pytest.fixture()
-def patch_binary(
-    request: pytest.FixtureRequest,
-) -> Iterator[Callable[..., Path]]:
-    make_stub = cast(
-        Callable[..., Path], request.getfixturevalue("stub_binary"),
-    )
-    patches: list[Any] = []
-
-    def _make(
-        exit_code: int = 0, stdout: str = "", stderr: str = "",
-    ) -> Path:
-        binary = make_stub(exit_code, stdout, stderr)
-        p = patch("lib.python.run_tests_common.BINARY", binary)
-        p.start()
-        patches.append(p)
-        return binary
-
-    yield _make
-
-    for p in patches:
-        p.stop()
 
 
 @pytest.fixture()
