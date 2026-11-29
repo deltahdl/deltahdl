@@ -16,7 +16,17 @@ FetchContent_Declare(
         -e "s/ImplicitCast_<char32_t>(c)/static_cast<char32_t>(c)/"
         googletest/include/gtest/gtest-printers.h
 )
+if(DELTAHDL_COVERAGE)
+    set(BUILD_SHARED_LIBS ON)
+endif()
 FetchContent_MakeAvailable(googletest)
+unset(BUILD_SHARED_LIBS)
+if(DELTAHDL_COVERAGE)
+    target_compile_options(gtest PRIVATE
+        -fno-profile-instr-generate -fno-coverage-mapping)
+    target_link_options(gtest PRIVATE
+        -fno-profile-instr-generate -fno-coverage-mapping)
+endif()
 
 include(GoogleTest)
 
@@ -50,7 +60,7 @@ function(add_tier_test target source)
         RUNTIME_OUTPUT_DIRECTORY ${tier_test_program_dir})
     if(DELTAHDL_COVERAGE)
         set_target_properties(${target} PROPERTIES
-            BUILD_RPATH "$ORIGIN/../src")
+            BUILD_RPATH "$ORIGIN/../src;$ORIGIN/../lib")
         target_link_options(${target} PRIVATE -Wl,--strip-all)
     endif()
     gtest_discover_tests(${target}
