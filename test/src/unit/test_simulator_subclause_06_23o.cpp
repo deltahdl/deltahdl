@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -203,9 +204,9 @@ TEST(ScopePrefixTypeRefArgumentSim, StandsInAFinalProcedure) {
     SCOPED_TRACE(kSource);
     SimFixture f;
     EXPECT_EQ(RunCapture(kSource, f), "");
-    testing::internal::CaptureStdout();
+    CaptureStdout();
     f.ctx.RunFinalBlocks();
-    EXPECT_EQ(testing::internal::GetCapturedStdout(), "7\n");
+    EXPECT_EQ(GetCapturedStdout(), "7\n");
   }
 }
 

@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <string>
 
+#include "helpers_captured_output.h"
 #include "helpers_run_files.h"
 #include "simulator/sim_context.h"
 #include "simulator/vpi_internal.h"
@@ -65,7 +66,7 @@ TEST_F(PrintInARun, ADesignMcdOredWithAVpiMcdWritesBothFiles) {
 
 TEST_F(PrintInARun, AnFdFromTheDesignIsWrittenNowhere) {
   RegisterTask("$print", &PrintToAnFd);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   Run("module top; integer fd;\n"
       "  initial begin\n"
       "    fd = $fopen(\"fd.txt\", \"w\");\n"
@@ -73,7 +74,7 @@ TEST_F(PrintInARun, AnFdFromTheDesignIsWrittenNowhere) {
       "    $fclose(fd);\n"
       "  end\n"
       "endmodule\n");
-  const std::string kOut = testing::internal::GetCapturedStdout();
+  const std::string kOut = GetCapturedStdout();
   EXPECT_EQ(FileText("fd.txt"), "");
   EXPECT_EQ(FileText("v.txt"), "");
   EXPECT_EQ(kOut.find("stray-fd"), std::string::npos);
@@ -86,13 +87,13 @@ TEST_F(PrintInARun, AnFdFromTheDesignIsWrittenNowhere) {
 TEST_F(PrintInARun, ChannelOneReachesTheCurrentLogFile) {
   RegisterTask("$print", &PrintOnChannelOne);
   vpi_.ConnectOutputChannel(&f_.ctx.Log().Out());
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   Run("module top; initial begin\n"
       "  $log(\"run.log\");\n"
       "  $display(\"before\"); $print; $display(\"after\");\n"
       "end endmodule\n");
   vpi_.ConnectOutputChannel(nullptr);
-  const std::string kOut = testing::internal::GetCapturedStdout();
+  const std::string kOut = GetCapturedStdout();
   EXPECT_EQ(print_result, 11);
   EXPECT_EQ(kOut, "before\nto the log\nafter\n");
   EXPECT_EQ(FileText("run.log"), "before\nto the log\nafter\n");

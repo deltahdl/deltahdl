@@ -11,6 +11,7 @@
 #include "fixture_config_run.h"
 #include "fixture_scratch_dir.h"
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
 #include "simulator/sim_context.h"
@@ -647,7 +648,7 @@ TEST(LibraryBindingDisplay, FunctionCalledFromAFileMonitorArgumentNamesItsOwn) {
 
 std::string SeverityReportFromAChild(const std::string& task) {
   SimFixture f;
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   auto out = RunCapture(
       "module leaf;\n"
       "  initial " +
@@ -658,7 +659,7 @@ std::string SeverityReportFromAChild(const std::string& task) {
           "  leaf u();\n"
           "endmodule\n",
       f);
-  return out + testing::internal::GetCapturedStderr();
+  return out + GetCapturedStderr();
 }
 
 TEST(LibraryBindingDisplay, WarningTaskInAChildNamesTheChild) {

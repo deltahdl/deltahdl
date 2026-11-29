@@ -4,6 +4,7 @@
 
 #include "fixture_simulator.h"
 #include "helpers_annex_d_call_forms.h"
+#include "helpers_captured_output.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -303,9 +304,9 @@ TEST(OptionalListSim, DISABLED_TheListingIsWrittenToTheOutput) {
       "  end\n"
       "endmodule\n",
       f);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  std::string out = testing::internal::GetCapturedStdout();
+  std::string out = GetCapturedStdout();
   auto top = out.find("listed_top");
   ASSERT_NE(top, std::string::npos) << out;
   EXPECT_NE(out.find("listed_top.inner_blk", top), std::string::npos) << out;

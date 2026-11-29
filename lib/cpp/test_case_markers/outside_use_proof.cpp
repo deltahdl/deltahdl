@@ -1,8 +1,6 @@
 #include <dlfcn.h>
 #include <gtest/gtest.h>
-#include <spawn.h>
 #include <sys/socket.h>
-#include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -17,13 +15,16 @@ TEST(OutsideUseProof, OpensAFileStartsAProgramLoadsALibraryAndOpensASocket) {
   EXPECT_EQ(std::fclose(file), 0);
   EXPECT_EQ(std::remove("outside_use_proof.txt"), 0);
 
-  pid_t child = 0;
   char program[] = "/bin/true";
   char* argv[] = {program, nullptr};
-  char* envp[] = {nullptr};
-  ASSERT_EQ(posix_spawn(&child, program, nullptr, nullptr, argv, envp), 0);
+  const auto kChild = fork();
+  ASSERT_GE(kChild, 0);
+  if (kChild == 0) {
+    execv(program, argv);
+    _exit(127);
+  }
   int status = 0;
-  ASSERT_EQ(waitpid(child, &status, 0), child);
+  ASSERT_EQ(waitpid(kChild, &status, 0), kChild);
   EXPECT_EQ(status, 0);
 
   void* library = dlopen(DELTAHDL_OUTSIDE_USE_PROOF_LIBRARY, RTLD_NOW);

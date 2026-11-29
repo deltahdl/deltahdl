@@ -5,6 +5,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "helpers_reported_error.h"
 #include "helpers_temp_file.h"
 
@@ -582,7 +583,7 @@ TEST(WritememSim, UnsizedDynamicArrayPropertyDumpsAnEmptyFile) {
 TEST(WritememSim, UnopenablePathWarningNamesWritememb) {
   SimFixture f;
   std::string path = "/tmp/deltahdl_t2105_no_such_dir/out_b.mem";
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   std::string out = RunCapture(
       "module t;\n"
       "  logic [7:0] m [0:0];\n"
@@ -595,7 +596,7 @@ TEST(WritememSim, UnopenablePathWarningNamesWritememb) {
           "  end\n"
           "endmodule\n",
       f);
-  std::string err = testing::internal::GetCapturedStderr();
+  std::string err = GetCapturedStderr();
   EXPECT_EQ(out, "alive\n");
   EXPECT_NE(err.find("$writememb: cannot open file: " + path),
             std::string::npos);

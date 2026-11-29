@@ -8,6 +8,7 @@
 
 #include "helpers_assertion_control_table.h"
 #include "helpers_assertion_run.h"
+#include "helpers_captured_output.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
@@ -177,7 +178,7 @@ TEST_P(AssertionKindRun, EachAssertionStatementIsControlledThroughItsHandle) {
                                vpi_handle_by_name(VpiText(kind.name), nullptr)),
                    1);
        }});
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   Run("interface bus(input logic clk);\n"
       "  logic a = 0;\n"
       "  ai: assert property (@(posedge clk) a);\n"
@@ -210,7 +211,7 @@ TEST_P(AssertionKindRun, EachAssertionStatementIsControlledThroughItsHandle) {
       "  end\n"
       "  initial begin $arm; #10 $arm; #20 $finish; end\n"
       "endmodule\n");
-  testing::internal::GetCapturedStderr();
+  GetCapturedStderr();
 
   std::vector<uint64_t> times;
   for (const AssertionCall& call : CallsOf(kind.reason)) {

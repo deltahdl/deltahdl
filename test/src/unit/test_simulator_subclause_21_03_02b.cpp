@@ -4,6 +4,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "helpers_placeholder_paths.h"
 #include "helpers_reported_error.h"
 #include "helpers_temp_file.h"
@@ -96,7 +97,7 @@ TEST(FileOutputTasks, FcloseOfAnMcdOrExpressionClosesBothFiles) {
 
 TEST(FileOutputTasks, McdExpressionSettingBitZeroAlsoWritesStandardOutput) {
   SimFixture f;
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   std::string out = RunWithPaths("bitZero",
                                  "module t;\n"
                                  "  integer a;\n"
@@ -108,7 +109,7 @@ TEST(FileOutputTasks, McdExpressionSettingBitZeroAlsoWritesStandardOutput) {
                                  "endmodule\n",
                                  f);
   std::fflush(stdout);
-  out += testing::internal::GetCapturedStdout();
+  out += GetCapturedStdout();
   EXPECT_EQ(out, "std=4\n");
   EXPECT_EQ(SlurpFile(FilePath("bitZero", 0)), "std=4\n");
   RemovePaths("bitZero");

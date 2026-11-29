@@ -4,6 +4,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "parser/ast_specify.h"
 #include "simulator/sim_context.h"
 #include "simulator/specify.h"
@@ -250,9 +251,9 @@ TEST_F(OverrideBuiltinSystf, ADesignCallOfAnOverriddenDisplayRunsTheApp) {
   task.user_data = reinterpret_cast<PLI_BYTE8*>(&calls);
   ASSERT_NE(vpi_register_systf(&task), nullptr);
   SimFixture f;
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   RunOverridden("  initial $display(\"built-in output\");\n", f);
-  const std::string kOut = testing::internal::GetCapturedStdout();
+  const std::string kOut = GetCapturedStdout();
   EXPECT_EQ(calls, 1);
   EXPECT_EQ(kOut.find("built-in output"), std::string::npos);
 }

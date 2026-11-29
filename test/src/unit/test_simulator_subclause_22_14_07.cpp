@@ -5,6 +5,7 @@
 
 #include "elaborator/elaborator.h"
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "helpers_preprocess_and_get.h"
 #include "lexer/lexer.h"
 #include "parser/parser.h"
@@ -47,9 +48,9 @@ std::string RunSystemVerilog2009Output(const std::string& body) {
   pp.ReportUnterminatedKeywordRegions();
   EXPECT_FALSE(f.diag.HasErrors());
 
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   f.scheduler.Run();
-  return testing::internal::GetCapturedStdout();
+  return GetCapturedStdout();
 }
 
 TEST(SystemVerilog2009KeywordSimulation, AddedLetSubstitutesValuesAtRuntime) {

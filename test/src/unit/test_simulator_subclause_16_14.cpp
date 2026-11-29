@@ -4,6 +4,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "simulator/cover_results.h"
 
 using namespace delta;
@@ -35,9 +36,9 @@ std::string RunAssertions(const std::string& items,
 std::string RunReports(const std::string& items,
                        const std::string& before = "") {
   SimFixture f;
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   std::string out = RunCapture(AssertionSource(items, before), f);
-  out += testing::internal::GetCapturedStderr();
+  out += GetCapturedStderr();
   f.ctx.RunFinalBlocks();
   std::ostringstream covers;
   ReportConcurrentCoverResults(f.ctx.ConcurrentCovers(), covers);

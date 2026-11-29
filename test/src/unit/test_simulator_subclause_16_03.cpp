@@ -4,6 +4,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "simulator/cover_results.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -604,7 +605,7 @@ TEST(ImmediateAssertSim,
 
 TEST(ImmediateAssertSim, TheDefaultErrorOfALabelledFailureNamesItsScope) {
   SimFixture f;
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   RunCapture(
       "module m;\n"
       "  initial begin\n"
@@ -617,7 +618,7 @@ TEST(ImmediateAssertSim, TheDefaultErrorOfALabelledFailureNamesItsScope) {
       "  end\n"
       "endmodule\n",
       f);
-  std::string err = testing::internal::GetCapturedStderr();
+  std::string err = GetCapturedStderr();
   EXPECT_NE(err.find("ERROR m.a4 ("), std::string::npos);
   EXPECT_NE(err.find("ERROR m.u4 ("), std::string::npos);
   EXPECT_NE(err.find("ERROR m ("), std::string::npos);

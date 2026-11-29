@@ -7,6 +7,7 @@
 
 #include "helpers_assertion_control_table.h"
 #include "helpers_assertion_run.h"
+#include "helpers_captured_output.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
@@ -203,14 +204,14 @@ TEST_F(AssertionRun, TheFailActionControlsWithholdTheDefaultReport) {
        [] {
          ASSERT_EQ(vpi_control(vpiAssertionSysEnableFailAction, nullptr), 1);
        }});
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   Run("module top;\n"
       "  logic clk = 0, v = 0;\n"
       "  always #5 clk = ~clk;\n"
       "  ad: assert property (@(posedge clk) v);\n"
       "  initial begin #10 $arm; #10 $arm; #20 $finish; end\n"
       "endmodule\n");
-  std::string err = testing::internal::GetCapturedStderr();
+  std::string err = GetCapturedStderr();
 
   int reports = 0;
   for (size_t at = err.find("ERROR top.ad ("); at != std::string::npos;

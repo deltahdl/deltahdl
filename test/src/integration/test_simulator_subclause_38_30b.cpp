@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "helpers_captured_output.h"
 #include "helpers_run_files.h"
 #include "simulator/sim_context.h"
 #include "simulator/vpi_internal.h"
@@ -21,13 +22,13 @@ class PrintfInARun : public RunFilesRun {
 TEST_F(PrintfInARun, TheTextReachesTheCurrentLogFileInOrder) {
   RegisterTask("$print", &PrintALine);
   vpi_.ConnectOutputChannel(&f_.ctx.Log().Out());
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   Run("module top; initial begin\n"
       "  $log(\"run.log\");\n"
       "  $display(\"before\"); $print; $display(\"after\");\n"
       "end endmodule\n");
   vpi_.ConnectOutputChannel(nullptr);
-  const std::string kOut = testing::internal::GetCapturedStdout();
+  const std::string kOut = GetCapturedStdout();
   EXPECT_EQ(kOut, "before\nprinted 5\nafter\n");
   EXPECT_EQ(FileText("run.log"), "before\nprinted 5\nafter\n");
 }

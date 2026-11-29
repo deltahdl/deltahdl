@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "fixture_sdf_design.h"
+#include "helpers_captured_output.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
 
@@ -230,9 +231,9 @@ std::string DelayCellRun(std::string_view stem, std::string_view body) {
   std::string cell = "module dcell;\n  specparam d = 10;\n";
   cell.append(body).append("endmodule\n");
   LabelledRun run;
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   bool started = run.Start(DesignOf(cell, "  dcell i_d();\n", kSdf));
-  std::string out = testing::internal::GetCapturedStdout();
+  std::string out = GetCapturedStdout();
   return started ? out : "";
 }
 

@@ -13,6 +13,7 @@
 #include "driver/source_units.h"
 #include "elaborator/elaborator.h"
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "helpers_include_test_dir.h"
 #include "simulator/lowerer.h"
 #include "simulator/scheduler.h"
@@ -155,9 +156,9 @@ TEST(SeveritySystemTaskSim, FatalFinishNumberTwoEmitsFullFinishDiagnostic) {
   ASSERT_NE(design, nullptr);
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   f.scheduler.Run();
-  std::string out = testing::internal::GetCapturedStdout();
+  std::string out = GetCapturedStdout();
   EXPECT_EQ(out,
             "$finish at time 0\n"
             "$finish: memory and CPU time statistics unavailable\n");
@@ -174,9 +175,9 @@ TEST(SeveritySystemTaskSim, FatalFinishNumberOneEmitsTimeBannerOnly) {
   ASSERT_NE(design, nullptr);
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   f.scheduler.Run();
-  std::string out = testing::internal::GetCapturedStdout();
+  std::string out = GetCapturedStdout();
   EXPECT_EQ(out, "$finish at time 3\n");
 }
 
@@ -190,9 +191,9 @@ TEST(SeveritySystemTaskSim, FatalFinishNumberZeroSuppressesDiagnostic) {
   ASSERT_NE(design, nullptr);
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   f.scheduler.Run();
-  std::string out = testing::internal::GetCapturedStdout();
+  std::string out = GetCapturedStdout();
   EXPECT_EQ(out, "");
   EXPECT_TRUE(f.ctx.StopRequested());
   EXPECT_EQ(f.ctx.LastSeverity(), "FATAL");
@@ -208,9 +209,9 @@ TEST(SeveritySystemTaskSim, FatalWithoutFinishNumberDefaultsToLevelOne) {
   ASSERT_NE(design, nullptr);
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   f.scheduler.Run();
-  std::string out = testing::internal::GetCapturedStdout();
+  std::string out = GetCapturedStdout();
   EXPECT_EQ(out, "$finish at time 0\n");
   EXPECT_TRUE(f.ctx.StopRequested());
   EXPECT_EQ(f.ctx.LastSeverity(), "FATAL");
@@ -227,9 +228,9 @@ TEST(SeveritySystemTaskSim, FatalFinishNumberFromParameterSelectsLevel) {
   ASSERT_NE(design, nullptr);
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   f.scheduler.Run();
-  std::string out = testing::internal::GetCapturedStdout();
+  std::string out = GetCapturedStdout();
   EXPECT_EQ(out,
             "$finish at time 0\n"
             "$finish: memory and CPU time statistics unavailable\n");

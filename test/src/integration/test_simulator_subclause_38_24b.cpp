@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "helpers_captured_output.h"
 #include "helpers_run_files.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
@@ -103,10 +104,10 @@ TEST_F(McdCloseInARun, OneCallClosesAVpiChannelAndADesignChannel) {
 
 TEST_F(McdCloseInARun, ChannelOneStaysOpenAndWorking) {
   RegisterTask("$close", &CloseWithChannelOne);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   Run("module top; initial begin $close; $display(\"display-after\"); end\n"
       "endmodule\n");
-  const std::string kOut = testing::internal::GetCapturedStdout();
+  const std::string kOut = GetCapturedStdout();
   EXPECT_EQ(results.first, 1u);
   EXPECT_EQ(results.second, 1u);
   EXPECT_EQ(FileText("v.txt"), "before\n");

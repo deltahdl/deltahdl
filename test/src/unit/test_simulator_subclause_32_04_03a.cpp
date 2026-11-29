@@ -6,6 +6,7 @@
 
 #include "fixture_sdf_design.h"
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "parser/ast_module.h"
 #include "parser/ast_specify.h"
 #include "simulator/sdf_parser.h"
@@ -384,15 +385,15 @@ TEST(SdfSpecparamReevaluation, ProceduralDelayExpressionUsesAnnotatedValue) {
   Design annotated;
   ASSERT_TRUE(annotated.Build(kClockSrc));
   annotated.Annotate(SdfLabel("(ABSOLUTE (dhigh 60) (dlow 40))"));
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   annotated.f.scheduler.Run();
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "done=100\n");
+  EXPECT_EQ(GetCapturedStdout(), "done=100\n");
 
   Design plain;
   ASSERT_TRUE(plain.Build(kClockSrc));
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   plain.f.scheduler.Run();
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "done=0\n");
+  EXPECT_EQ(GetCapturedStdout(), "done=0\n");
 }
 
 TEST(SdfSpecparamReevaluation, PathDelayExpressionFollowsEverySuccessiveValue) {

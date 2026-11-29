@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "helpers_reported_error.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -15,9 +16,9 @@ std::string RunSim(const std::string& src) {
   SimFixture f;
   auto* design = ElaborateSrc(src, f);
   EXPECT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  return testing::internal::GetCapturedStdout();
+  return GetCapturedStdout();
 }
 
 TEST(StringFormat, PrintsAsciiCodesAsCharacters) {
@@ -242,9 +243,9 @@ TEST(StringFormat, NonByteUnpackedArrayIsRejected) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  auto out = testing::internal::GetCapturedStdout();
+  auto out = GetCapturedStdout();
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "a string format specifier applied to an unpacked "
                             "array",
@@ -265,9 +266,9 @@ TEST(StringFormat, NonByteUnpackedArrayNames21_2_1_7) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  testing::internal::GetCapturedStdout();
+  GetCapturedStdout();
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "a string format specifier applied to an unpacked array", 6, "21.2.1.7"));

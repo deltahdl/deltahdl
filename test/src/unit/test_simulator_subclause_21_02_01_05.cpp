@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 
 using namespace delta;
 
@@ -16,9 +17,9 @@ TEST(HierarchicalNameFormat, TopLevelModuleName) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "chip\n");
+  EXPECT_EQ(GetCapturedStdout(), "chip\n");
 }
 
 TEST(HierarchicalNameFormat, PercentMConsumesNoArgument) {
@@ -33,9 +34,9 @@ TEST(HierarchicalNameFormat, PercentMConsumesNoArgument) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "chip=42\n");
+  EXPECT_EQ(GetCapturedStdout(), "chip=42\n");
 }
 
 TEST(HierarchicalNameFormat, NestedNamedBlocks) {
@@ -50,9 +51,9 @@ TEST(HierarchicalNameFormat, NestedNamedBlocks) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "chip.outer.inner\n");
+  EXPECT_EQ(GetCapturedStdout(), "chip.outer.inner\n");
 }
 
 TEST(HierarchicalNameFormat, SubroutineScopeInHierarchy) {
@@ -66,9 +67,9 @@ TEST(HierarchicalNameFormat, SubroutineScopeInHierarchy) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "chip.show\n");
+  EXPECT_EQ(GetCapturedStdout(), "chip.show\n");
 }
 
 TEST(HierarchicalNameFormat, ChildInstancePathReported) {
@@ -82,9 +83,9 @@ TEST(HierarchicalNameFormat, ChildInstancePathReported) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "chip.u1\n");
+  EXPECT_EQ(GetCapturedStdout(), "chip.u1\n");
 }
 
 TEST(HierarchicalNameFormat, FunctionScopeInHierarchy) {
@@ -100,9 +101,9 @@ TEST(HierarchicalNameFormat, FunctionScopeInHierarchy) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "chip.get\n");
+  EXPECT_EQ(GetCapturedStdout(), "chip.get\n");
 }
 
 TEST(HierarchicalNameFormat, FunctionNamedBlockInHierarchy) {
@@ -118,9 +119,9 @@ TEST(HierarchicalNameFormat, FunctionNamedBlockInHierarchy) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "chip.f.b\n");
+  EXPECT_EQ(GetCapturedStdout(), "chip.f.b\n");
 }
 
 TEST(HierarchicalNameFormat, LabeledStatementScope) {
@@ -131,9 +132,9 @@ TEST(HierarchicalNameFormat, LabeledStatementScope) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "chip.lbl\n");
+  EXPECT_EQ(GetCapturedStdout(), "chip.lbl\n");
 }
 
 TEST(HierarchicalNameFormat, LabeledLoopEnclosesCall) {
@@ -146,9 +147,9 @@ TEST(HierarchicalNameFormat, LabeledLoopEnclosesCall) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "chip.lp\n");
+  EXPECT_EQ(GetCapturedStdout(), "chip.lp\n");
 }
 
 TEST(HierarchicalNameFormat, UppercaseFormInWriteTask) {
@@ -159,9 +160,9 @@ TEST(HierarchicalNameFormat, UppercaseFormInWriteTask) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "chip\n");
+  EXPECT_EQ(GetCapturedStdout(), "chip\n");
 }
 
 TEST(HierarchicalNameFormat, BinaryRadixTaskPositionUnaffected) {
@@ -172,9 +173,9 @@ TEST(HierarchicalNameFormat, BinaryRadixTaskPositionUnaffected) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "chip\n");
+  EXPECT_EQ(GetCapturedStdout(), "chip\n");
 }
 
 TEST(HierarchicalNameFormat, StrobedTaskPosition) {
@@ -185,9 +186,9 @@ TEST(HierarchicalNameFormat, StrobedTaskPosition) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "chip\n");
+  EXPECT_EQ(GetCapturedStdout(), "chip\n");
 }
 
 TEST(HierarchicalNameFormat, SubroutineWithinInstanceComposesPath) {
@@ -204,9 +205,9 @@ TEST(HierarchicalNameFormat, SubroutineWithinInstanceComposesPath) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "chip.u1.show\n");
+  EXPECT_EQ(GetCapturedStdout(), "chip.u1.show\n");
 }
 
 TEST(HierarchicalNameFormat, InstanceInAGenerateBlockIsNamedThroughIt) {

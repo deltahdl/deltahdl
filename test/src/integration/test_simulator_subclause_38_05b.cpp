@@ -6,6 +6,7 @@
 #include <string>
 
 #include "fixture_vpi_run.h"
+#include "helpers_captured_output.h"
 #include "simulator/sim_context.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
@@ -41,7 +42,7 @@ class FlushOfARun : public VpiDesignRun {
     data.calltf = &PrintThenFlushCalltf;
     EXPECT_NE(vpi_register_systf(&data), nullptr);
     vpi_.ConnectOutputChannel(&f_.ctx.Log().Out());
-    testing::internal::CaptureStdout();
+    CaptureStdout();
     Run("module top; initial begin\n"
         "  $log(\"" +
         log_path +
@@ -49,7 +50,7 @@ class FlushOfARun : public VpiDesignRun {
         "  $display(\"before\"); $probe; $display(\"after\");\n"
         "end endmodule\n");
     vpi_.ConnectOutputChannel(nullptr);
-    return testing::internal::GetCapturedStdout();
+    return GetCapturedStdout();
   }
 };
 

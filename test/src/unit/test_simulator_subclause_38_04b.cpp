@@ -8,6 +8,7 @@
 #include "elaborator/rtlir.h"
 #include "fixture_simulator.h"
 #include "fixture_vpi_run.h"
+#include "helpers_captured_output.h"
 #include "simulator/sim_context.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_globals.h"
@@ -76,18 +77,18 @@ class ControlOfARun : public VpiDesignRun {
     control_level = level;
     RegisterProbe(&ControlThenWriteCalltf);
     vpi_.ConnectOutputChannel(&f_.ctx.Log().Out());
-    testing::internal::CaptureStdout();
+    CaptureStdout();
     Run(OneLineDesign("$probe"));
     vpi_.ConnectOutputChannel(nullptr);
-    return testing::internal::GetCapturedStdout();
+    return GetCapturedStdout();
   }
 
   static std::string OutputOfTask(const std::string& task) {
     SimFixture f;
-    testing::internal::CaptureStdout();
+    CaptureStdout();
     RtlirDesign* design = ElaborateSrc(OneLineDesign(task), f);
     if (design != nullptr) LowerAndRun(design, f);
-    return testing::internal::GetCapturedStdout();
+    return GetCapturedStdout();
   }
 
   void ExpectTheTasksOutput(int op, const std::string& task, int level) {
@@ -194,7 +195,7 @@ TEST_F(ControlOfARun, TheScopeChangesBeforeTheRoutineReturns) {
 TEST_F(ControlOfARun, ShowScopesAndShowVarsReportTheNewScope) {
   looked_at_run = &f_.ctx;
   RegisterProbe(&ScopeThenLookCalltf);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   Run("module sub; int v = 3; if (1) begin : g int w = 4; end endmodule\n"
       "module top; int x = 1; sub u();\n"
       "  initial begin\n"
@@ -203,7 +204,7 @@ TEST_F(ControlOfARun, ShowScopesAndShowVarsReportTheNewScope) {
       "    $scope(top.u); $showscopes; $showvars;\n"
       "  end\n"
       "endmodule\n");
-  const std::string kOut = testing::internal::GetCapturedStdout();
+  const std::string kOut = GetCapturedStdout();
   const std::size_t kFirst = kOut.find("--\n");
   ASSERT_NE(kFirst, std::string::npos);
   const std::size_t kSecond = kOut.find("--\n", kFirst + 3);

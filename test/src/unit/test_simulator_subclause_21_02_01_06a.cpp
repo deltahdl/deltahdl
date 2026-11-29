@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 
 using namespace delta;
 
@@ -12,9 +13,9 @@ std::string RunSim(const std::string& src) {
   SimFixture f;
   auto* design = ElaborateSrc(src, f);
   EXPECT_NE(design, nullptr);
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   LowerAndRun(design, f);
-  return testing::internal::GetCapturedStdout();
+  return GetCapturedStdout();
 }
 
 TEST(AssignmentPatternFormat, StructPrintsNamedMembers) {

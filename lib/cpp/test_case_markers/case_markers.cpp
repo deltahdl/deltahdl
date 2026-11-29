@@ -23,12 +23,10 @@ class CaseMarkers : public testing::EmptyTestEventListener {
   }
 };
 
-struct CaseMarkersRegistration {
-  CaseMarkersRegistration() {
-    testing::UnitTest::GetInstance()->listeners().Append(new CaseMarkers);
-  }
-};
-
-const CaseMarkersRegistration kCaseMarkersRegistration;
-
 }  // namespace
+
+int main(int argc, char** argv) {
+  testing::InitGoogleTest(&argc, argv);
+  testing::UnitTest::GetInstance()->listeners().Append(new CaseMarkers);
+  return RUN_ALL_TESTS();
+}

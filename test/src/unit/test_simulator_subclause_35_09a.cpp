@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
@@ -329,9 +330,9 @@ TEST(DpiDisableProtocol, ImportedTaskReturningZeroUnderADisableIsFatal) {
   rt.EnterNoncontextImportCall("imp_task", true);
   rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
 
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   bool ok = rt.VerifyImportReturnUnderDisable(0);
-  testing::internal::GetCapturedStderr();
+  GetCapturedStderr();
 
   EXPECT_FALSE(ok);
   EXPECT_TRUE(rt.DisableProtocolFatalErrorIssued());
@@ -359,9 +360,9 @@ TEST(DpiDisableProtocol, ImportedFunctionReturningUnacknowledgedIsFatal) {
   rt.EnterNoncontextImportCall("imp_func", false);
   rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
 
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   rt.LeaveImportCall();
-  testing::internal::GetCapturedStderr();
+  GetCapturedStderr();
 
   EXPECT_TRUE(rt.DisableProtocolFatalErrorIssued());
   EXPECT_NE(rt.DisableProtocolFatalError().find("35.9 item c)"),
@@ -398,10 +399,10 @@ TEST(DpiDisableProtocol, ExportCallFromADisabledImportIsFatal) {
   rt.EnterContextImportCall("ctx_import", sc, false);
   rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
 
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   DpiArgValue result;
   rt.CallExportFromImport("sv_export", {}, &result);
-  testing::internal::GetCapturedStderr();
+  GetCapturedStderr();
 
   EXPECT_TRUE(rt.DisableProtocolFatalErrorIssued());
   EXPECT_NE(rt.DisableProtocolFatalError().find("35.9 item d)"),
@@ -416,9 +417,9 @@ TEST(DpiDisableProtocol, TheDisableProtocolFatalErrorReachesTheErrorStream) {
   rt.EnterNoncontextImportCall("imp_task", true);
   rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
 
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   rt.VerifyImportReturnUnderDisable(0);
-  std::string err = testing::internal::GetCapturedStderr();
+  std::string err = GetCapturedStderr();
 
   EXPECT_NE(err.find("FATAL: 35.9 item b)"), std::string::npos);
   ResetDisableState();
@@ -442,9 +443,9 @@ TEST(DpiDisableProtocol, DISABLED_AReturnOfOneWithNoDisableInEffectIsFatal) {
 
   rt.EnterNoncontextImportCall("imp_task", true);
 
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   bool ok = rt.VerifyImportReturnUnderDisable(1);
-  testing::internal::GetCapturedStderr();
+  GetCapturedStderr();
 
   EXPECT_FALSE(ok);
   EXPECT_NE(rt.DisableProtocolFatalError().find("35.9 item b)"),
@@ -469,11 +470,11 @@ TEST(DpiDisableProtocol, TheFirstDisableProtocolViolationIsTheRecordedError) {
   rt.EnterContextImportCall("ctx_import", sc, true);
   rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
 
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   rt.VerifyImportReturnUnderDisable(0);
   DpiArgValue result;
   rt.CallExportFromImport("sv_export", {}, &result);
-  std::string err = testing::internal::GetCapturedStderr();
+  std::string err = GetCapturedStderr();
 
   EXPECT_NE(rt.DisableProtocolFatalError().find("35.9 item b)"),
             std::string::npos);

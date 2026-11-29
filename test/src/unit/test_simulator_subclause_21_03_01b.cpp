@@ -5,6 +5,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "helpers_placeholder_paths.h"
 #include "helpers_temp_file.h"
 
@@ -184,7 +185,7 @@ TEST(OpeningAndClosingFiles, NoOutputReachesAnyChannelOfAnOredCloseAfterward) {
 
 TEST(OpeningAndClosingFiles, DISABLED_NoOutputReachesStdoutAfterItIsClosed) {
   SimFixture f;
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   RunCapture(
       "module t;\n"
       "  initial begin\n"
@@ -194,13 +195,13 @@ TEST(OpeningAndClosingFiles, DISABLED_NoOutputReachesStdoutAfterItIsClosed) {
       "endmodule\n",
       f);
   std::fflush(stdout);
-  std::string written = testing::internal::GetCapturedStdout();
+  std::string written = GetCapturedStdout();
   EXPECT_EQ(written.find("after close"), std::string::npos) << written;
 }
 
 TEST(OpeningAndClosingFiles, DISABLED_NoOutputReachesStderrAfterItIsClosed) {
   SimFixture f;
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   RunCapture(
       "module t;\n"
       "  initial begin\n"
@@ -210,7 +211,7 @@ TEST(OpeningAndClosingFiles, DISABLED_NoOutputReachesStderrAfterItIsClosed) {
       "endmodule\n",
       f);
   std::fflush(stderr);
-  std::string written = testing::internal::GetCapturedStderr();
+  std::string written = GetCapturedStderr();
   EXPECT_EQ(written.find("after close"), std::string::npos) << written;
 }
 
@@ -232,8 +233,8 @@ TEST(OpeningAndClosingFiles, DISABLED_NoInputComesFromStdinAfterItIsClosed) {
 TEST(OpeningAndClosingFiles,
      OutputThroughTheStderrDescriptorReachesStandardError) {
   SimFixture f;
-  testing::internal::CaptureStderr();
-  testing::internal::CaptureStdout();
+  CaptureStderr();
+  CaptureStdout();
   RunCapture(
       "module t;\n"
       "  initial $fdisplay(32'h8000_0002, \"to standard error\");\n"
@@ -241,8 +242,8 @@ TEST(OpeningAndClosingFiles,
       f);
   std::fflush(stdout);
   std::fflush(stderr);
-  std::string to_out = testing::internal::GetCapturedStdout();
-  std::string to_err = testing::internal::GetCapturedStderr();
+  std::string to_out = GetCapturedStdout();
+  std::string to_err = GetCapturedStderr();
   EXPECT_NE(to_err.find("to standard error"), std::string::npos) << to_err;
   EXPECT_EQ(to_out.find("to standard error"), std::string::npos) << to_out;
 }
@@ -277,7 +278,7 @@ TEST(OpeningAndClosingFiles, AReadThroughTheStderrDescriptorIsRefused) {
 
 TEST(OpeningAndClosingFiles, AnMcdOredWithOneWritesTheFileAndStandardOutput) {
   SimFixture f;
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   std::string out = RunWithPaths("mcdor1",
                                  "module t;\n"
                                  "  integer m;\n"
@@ -289,7 +290,7 @@ TEST(OpeningAndClosingFiles, AnMcdOredWithOneWritesTheFileAndStandardOutput) {
                                  "endmodule\n",
                                  f);
   std::fflush(stdout);
-  std::string written = out + testing::internal::GetCapturedStdout();
+  std::string written = out + GetCapturedStdout();
   EXPECT_NE(written.find("fan out"), std::string::npos) << written;
   EXPECT_EQ(SlurpFile(FilePath("mcdor1", 0)), "fan out\n");
   RemovePaths("mcdor1");

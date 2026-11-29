@@ -4,6 +4,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "helpers_expect_runs.h"
 
 using namespace delta;
@@ -17,9 +18,9 @@ struct ErrorRun {
 
 ErrorRun RunCountingErrors(const std::string& src) {
   SimFixture f;
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   std::string out = RunCapture(src, f);
-  std::string err = testing::internal::GetCapturedStderr();
+  std::string err = GetCapturedStderr();
   int errors = 0;
   for (std::size_t at = err.find("ERROR"); at != std::string::npos;
        at = err.find("ERROR", at + 1)) {

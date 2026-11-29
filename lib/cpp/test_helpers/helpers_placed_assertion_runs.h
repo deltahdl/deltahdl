@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 
 using namespace delta;
 
@@ -126,9 +127,9 @@ struct PlacedRun {
 };
 
 inline PlacedRun RunPlaced(const std::string& src, SimFixture& f) {
-  testing::internal::CaptureStderr();
+  CaptureStderr();
   std::string out = RunCapture(src, f);
-  std::string err = testing::internal::GetCapturedStderr();
+  std::string err = GetCapturedStderr();
   std::vector<std::string> kept;
   for (const std::string& line : PlacedLines(out + err)) {
     if (line.starts_with("$finish")) continue;

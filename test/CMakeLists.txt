@@ -30,7 +30,7 @@ add_library(outside_use_proof_library SHARED EXCLUDE_FROM_ALL
 add_executable(outside_use_proof EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/lib/cpp/test_case_markers/outside_use_proof.cpp)
 target_link_libraries(outside_use_proof PRIVATE
-    test_case_markers GTest::gtest_main ${CMAKE_DL_LIBS})
+    test_case_markers ${CMAKE_DL_LIBS})
 target_compile_definitions(outside_use_proof PRIVATE
     DELTAHDL_OUTSIDE_USE_PROOF_LIBRARY="$<TARGET_FILE:outside_use_proof_library>")
 add_dependencies(outside_use_proof outside_use_proof_library)
@@ -38,7 +38,7 @@ add_dependencies(outside_use_proof outside_use_proof_library)
 function(add_tier_test target source label)
     add_executable(${target} ${source})
     target_link_libraries(${target} PRIVATE
-        deltahdl_lib GTest::gtest_main test_case_markers)
+        deltahdl_lib test_case_markers)
     target_include_directories(${target} PRIVATE
         ${CMAKE_SOURCE_DIR}/lib/cpp/test_builders
         ${CMAKE_SOURCE_DIR}/lib/cpp/test_fixtures
