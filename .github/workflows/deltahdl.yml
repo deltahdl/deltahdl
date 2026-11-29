@@ -134,7 +134,7 @@ jobs:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
-      LLVM_PROFILE_FILE: ${{ runner.temp }}/profraw/%m.profraw
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: ${{ !cancelled() && needs.integration-test-coverage.result == 'success' }}
     name: assert-integration-tests-leave-the-process-shard-${{ matrix.shard }}
     needs: [build-coverage-lib, integration-test-coverage]
@@ -749,7 +749,7 @@ jobs:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
-      LLVM_PROFILE_FILE: ${{ runner.temp }}/profraw/%m.profraw
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: ${{ !cancelled() && needs.unit-test-coverage.result == 'success' }}
     name: assert-unit-tests-stay-in-process-shard-${{ matrix.shard }}
     needs: [build-coverage-lib, unit-test-coverage]
