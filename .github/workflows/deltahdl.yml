@@ -216,7 +216,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['00', '01']
+        shard: ['00', '01', '02']
   assert-lrm-mandated-files:
     runs-on: ubuntu-latest
     steps:
@@ -832,7 +832,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16']
+                '10', '11', '12', '13']
   assert-vpi-user-compiles-as-c:
     runs-on: ubuntu-latest
     steps:
@@ -1943,7 +1943,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['00', '01']
+        shard: ['00', '01', '02']
   integration-test-macos-26-arm64-clang:
     needs: build-macos-26-arm64-clang
     runs-on: macos-26
@@ -2482,7 +2482,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16']
+                '10', '11', '12']
   unit-test-macos-26-arm64-clang:
     needs: build-macos-26-arm64-clang
     runs-on: macos-26
