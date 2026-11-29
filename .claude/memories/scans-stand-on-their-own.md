@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 71fdefb1-3397-48b8-838f-7c5e17be7223
-  modified: 2026-11-21T02:52:48.347Z
+  modified: 2026-11-29T17:20:28.560Z
 ---
 
 # Scans stand on their own
@@ -21,6 +21,6 @@ Each scanning job and step in the workflows reports its own result, whatever any
 
 The tests of the Python scripts are not scans: `determine-which-script-tests-to-run` decides which of them run, as [script-tests-run-only-on-untested-code](script-tests-run-only-on-untested-code.md) has it. The Python scans, `mypy-*`, `pylint-*`, the jscpd steps of `copy-paste-*` and the `assert-*` tools, run on every run.
 
-One exception to the first rule: a scan that runs a script, such as `assert-subclause-citations`, needs that script's `test-<name>` job. The user asked that no script run before its tests have passed. A skip of the test job for unchanged code still lets the scan run, so the scan is held back only when the script's own tests fail.
+One exception to the first rule: a scan that runs a script, such as `assert-subclause-citations`, needs that script's `test-<name>` job, either listed or above a job it lists, as [a-need-another-need-implies-is-left-out](a-need-another-need-implies-is-left-out.md) has it. The user asked that no script run before its tests have passed. A skip of the test job for unchanged code still lets the scan run, so the scan is held back only when the script's own tests fail.
 
 Related: [ci-shows-all-output](ci-shows-all-output.md), [failing-loudly-in-orchestrators](failing-loudly-in-orchestrators.md).

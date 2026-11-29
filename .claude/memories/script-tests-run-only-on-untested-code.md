@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 70d70959-46d0-4600-a39e-1a177cecb9d5
-  modified: 2026-11-29T14:46:39.943Z
+  modified: 2026-11-29T17:20:26.403Z
 ---
 
 # Script tests run only on untested code
@@ -21,7 +21,7 @@ The test jobs gate the work that relies on them. A job that runs a script needs 
 - `determine-which-script-tests-to-run` holds one row per test job: the name, the tree of the code it tests, then every other tree its code and tests read. It hashes the job's own text in the workflow and `git ls-files --stage` over those trees, the conftest and `__init__.py` files that tree of tests shares, and the action. It then asks `gh cache list` for `script-tests-passed-<name>-<hash>`. For each name it outputs `<name>` as `passed` or `untested`, and `<name>-key` for the job to record under.
 - A row reading the code of a library whose own tests this run tests is `untested` too. Library rows come first in the table so that rows after them can read their verdict.
 - A test job's condition is `!cancelled() && !failure()` and its output being `untested`. A failed or cancelled job records nothing, so it runs again next time.
-- A job that runs a script and carries `!cancelled() && !failure()` needs only the test job, since a failure above it stops it. A job whose own condition lets some failures above it through also needs `determine-which-script-tests-to-run`, and adds `(needs.test-<name>.result == 'success' || needs.determine-which-script-tests-to-run.outputs.<name> == 'passed')`. A skip alone could mean either a recorded pass or a failure above the test job.
+- A job that runs a script and carries `!cancelled() && !failure()` needs only the test job, since a failure above it stops it. The test job may be above it through another job it lists, and then it is not listed itself, as [a-need-another-need-implies-is-left-out](a-need-another-need-implies-is-left-out.md) has it. A job whose own condition lets some failures above it through also needs `determine-which-script-tests-to-run`, and adds `(needs.test-<name>.result == 'success' || needs.determine-which-script-tests-to-run.outputs.<name> == 'passed')`. A skip alone could mean either a recorded pass or a failure above the test job.
 - A new script or library module gets its job, its row and its two outputs in the commit that adds its tests. Every tree it reads goes in its row, and the test jobs of those libraries go in its job's `needs`. A tree it starts to read joins both in the same commit.
 - A `workflow_dispatch` run tests every script.
 - The Python scans stay ungated, as [scans-stand-on-their-own](scans-stand-on-their-own.md) has it.

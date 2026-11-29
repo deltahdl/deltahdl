@@ -87,6 +87,7 @@ session and the files are recalled by relevance — see [recording-what-a-sessio
 - [CI shows all output](ci-shows-all-output.md) — every step prints all its tools say: no quiet flags, no /dev/null.
 - [CI toolchain versions](ci-toolchain-versions.md) — LLVM's major is install-llvm's default, moved in its own commit; platform-named jobs pin their image; the rest floats; Actions tags stay at their major.
 - [What an allowlist entry rests on](allowlist-entries-rest-on-a-reading.md) — a name joins a list under `etc/` only for the reason it admits, given in the commit that adds the line.
+- [A need another need implies is left out](a-need-another-need-implies-is-left-out.md) — leave a job out of `needs` when another listed job already has it above, unless `needs.<job>.` is read; ordering and `failure()` follow the chain.
 - [Job names start with a verb](job-names-start-with-a-verb.md) — a new job's or composite action's name opens with the action its steps take, as in `summarize-commits`; a renamed job keeps its family's form.
 - [Never weakening a gate](never-weakening-a-gate.md) — fix a red gate in the code: no lowered threshold, disabled check, exempted name or `continue-on-error`.
 - [The test clang-tidy config mirrors the source one](clang-tidy-test-config-mirrors-src.md) — change `etc/clang_tidy/src.yml` and `test_src.yml` together.
