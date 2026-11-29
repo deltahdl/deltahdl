@@ -59,5 +59,5 @@ def test_totals_llvm_cov_disputes_are_findings() -> None:
 def test_an_empty_report_is_a_finding() -> None:
     assert judge(export([], []), ROOT, BODIES, KEPT, "unit") == [
         "::error::the coverage report lists no file",
-        "::error::no function of the library is in the unit tier",
+        "::error::no function the report lists is in the unit tier",
     ]

@@ -84,8 +84,21 @@ def test_the_integration_tier_judges_the_functions_that_reach_out() -> None:
     ]
 
 
+def test_the_e2e_tier_judges_every_function_the_report_lists() -> None:
+    assert tier_gaps(GROUPS, "e2e") == [
+        Gap("src/f.cpp", 2, 0, "line 2 of _Z1fv is reached by no e2e test"),
+        Gap("src/f.cpp", 2, 7, "the condition at 2:7 in _Z1fv is never false "
+            "under the e2e tests"),
+        Gap("src/f.cpp", 8, 0, "line 8 of _Z1fv is reached by no e2e test"),
+    ]
+
+
 def test_a_tier_counts_its_groups() -> None:
     assert tier_size(GROUPS, "integration") == 1
+
+
+def test_the_e2e_tier_counts_every_group() -> None:
+    assert tier_size(GROUPS, "e2e") == 2
 
 
 def test_a_line_gap_is_annotated_on_its_line() -> None:

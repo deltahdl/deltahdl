@@ -46,7 +46,7 @@ class _Reader:
 
 def section_contents(image: bytes, name: bytes) -> bytes:
     if image[:6] != ELF64_LITTLE_ENDIAN:
-        raise ValueError("the library is not a little-endian 64-bit ELF file")
+        raise ValueError("the binary is not a little-endian 64-bit ELF file")
     (table,) = struct.unpack_from("<Q", image, 0x28)
     entry_size, count, names = struct.unpack_from("<HHH", image, 0x3A)
     headers = [
@@ -60,7 +60,7 @@ def section_contents(image: bytes, name: bytes) -> bytes:
         if image[label_at:image.index(b"\0", label_at)] == name:
             found += image[start:start + size] + bytes(-size % 8)
     if not found:
-        raise LookupError(f"the library has no {name.decode()} section")
+        raise LookupError(f"the binary has no {name.decode()} section")
     return found
 
 
@@ -128,4 +128,4 @@ def mapping_of(kept: Mapping[int, bytes], name: str, first_file: str) -> bytes:
     for candidate in (name, f"{first_file}:{name}", f"{first_file};{name}"):
         if name_ref(candidate) in kept:
             return kept[name_ref(candidate)]
-    raise LookupError(f"the library maps no function named {name}")
+    raise LookupError(f"the binary maps no function named {name}")

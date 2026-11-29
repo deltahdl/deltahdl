@@ -20,7 +20,14 @@ def test_query_answers_zero(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_an_unknown_tier_answers_two(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "argv", ["prog", "e2e", "/w", "m.txt", "l.so"])
+    monkeypatch.setattr(sys, "argv", ["prog", "system", "/w", "m.txt", "l.so"])
+    assert main() == 2
+
+
+def test_the_e2e_tier_given_a_clang_query_output_answers_two(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["prog", "e2e", "/w", "m.txt", "deltahdl"])
     assert main() == 2
 
 

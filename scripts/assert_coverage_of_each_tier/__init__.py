@@ -16,7 +16,8 @@ from .outside_calls import Position, bodies_reaching_outside, clang_query, relat
 from .segments import CODE_REGION, Region, build_segments, line_counts
 
 EXPANSION_REGION = 1
-TIERS = ("unit", "integration")
+TIERS_THE_SORT_DIVIDES = ("unit", "integration")
+TIER_OF_EVERY_FUNCTION = "e2e"
 
 Location = tuple[int, int]
 
@@ -75,7 +76,7 @@ def _branches(
     exported = [(int(b[6]), _location(b, 0), _location(b, 2)) for b in raw["branches"]]
     if [(m.file_id, m.start, m.end) for m in mapped] != exported:
         raise ValueError(
-            f"the library maps the branches of {name} elsewhere than the "
+            f"the binary maps the branches of {name} elsewhere than the "
             f"export lists them, at {exported}"
         )
     return tuple(
@@ -224,14 +225,19 @@ def branch_gaps(group: Sequence[Function], tier: str) -> list[Gap]:
     ]
 
 
+def in_tier(function: Function, tier: str) -> bool:
+    if tier == TIER_OF_EVERY_FUNCTION:
+        return True
+    return function.reaches_outside == (tier == "integration")
+
+
 def tier_gaps(
     groups: Mapping[tuple[str, Location], Sequence[Function]], tier: str,
 ) -> list[Gap]:
-    outside = tier == "integration"
     return [
         gap
         for _, group in sorted(groups.items())
-        if group[0].reaches_outside == outside
+        if in_tier(group[0], tier)
         for gap in line_gaps(group, tier) + branch_gaps(group, tier)
     ]
 
@@ -244,8 +250,7 @@ def annotation(gap: Gap) -> str:
 def tier_size(
     groups: Mapping[tuple[str, Location], Sequence[Function]], tier: str,
 ) -> int:
-    outside = tier == "integration"
-    return sum(1 for g in groups.values() if g[0].reaches_outside == outside)
+    return sum(1 for g in groups.values() if in_tier(g[0], tier))
 
 
 def judge(
@@ -267,7 +272,7 @@ def judge(
     if not reported:
         findings.append("::error::the coverage report lists no file")
     if not size:
-        findings.append(f"::error::no function of the library is in the {tier} tier")
+        findings.append(f"::error::no function the report lists is in the {tier} tier")
     print(f"{tier} tier: {size} functions of {len(groups)} in "
           f"{len(reported)} files, {len(findings)} findings")
     return findings
@@ -278,15 +283,20 @@ def main() -> int:
     if argv == ["query"]:
         print(clang_query(), end="")
         return 0
-    if len(argv) != 4 or argv[0] not in TIERS:
+    bodies: frozenset[Position] = frozenset()
+    if len(argv) == 3 and argv[0] == TIER_OF_EVERY_FUNCTION:
+        tier, root, binary = argv
+    elif len(argv) == 4 and argv[0] in TIERS_THE_SORT_DIVIDES:
+        tier, root, matches, binary = argv
+        with open(matches, encoding="utf-8") as lines:
+            bodies = bodies_reaching_outside(root, lines)
+    else:
         print("usage: assert_coverage_of_each_tier query | "
               "(unit | integration) <root> <clang-query output> <library> "
-              "< <llvm-cov export>")
+              "< <llvm-cov export> | "
+              "e2e <root> <program> < <llvm-cov export>")
         return 2
-    tier, root, matches, library = argv
-    with open(matches, encoding="utf-8") as lines:
-        bodies = bodies_reaching_outside(root, lines)
-    kept = records(section_contents(Path(library).read_bytes(), COVFUN))
+    kept = records(section_contents(Path(binary).read_bytes(), COVFUN))
     findings = judge(json.load(sys.stdin), root, bodies, kept, tier)
     for finding in findings:
         print(finding)
