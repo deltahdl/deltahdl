@@ -52,6 +52,12 @@ class Totals:
 
 
 @dataclass(frozen=True)
+class Exports:
+    profiled: Mapping[str, Any]
+    mapped: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
 class Gap:
     path: str
     line: int
@@ -242,6 +248,37 @@ def tier_gaps(
     ]
 
 
+def _identity(raw: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:
+    return str(raw["name"]), tuple(str(p) for p in raw["filenames"])
+
+
+def functions_the_export_leaves_out(
+    exports: Exports, root: str, bodies: frozenset[Position],
+    kept: Mapping[int, bytes],
+) -> list[Function]:
+    data = exports.mapped["data"][0]
+    files = {relative_to(root, str(f["filename"])) for f in data["files"]}
+    listed = {_identity(f) for f in exports.profiled["data"][0]["functions"]}
+    functions = (
+        read_function(f, root, bodies, kept)
+        for f in data["functions"] if _identity(f) not in listed
+    )
+    return sorted(
+        (f for f in functions if f is not None and f.path in files),
+        key=lambda f: (f.path, f.first, f.name),
+    )
+
+
+def left_out_gap(function: Function, tier: str) -> Gap:
+    return Gap(
+        function.path, function.first[0], 0,
+        f"the {tier} export leaves out {bare_name(function.name)}, which the "
+        f"coverage mapping holds, so no {tier} test is shown to reach it; "
+        "llvm-cov leaves out a function the binary maps but never compiles "
+        "when the profile counts another binary's copy of it",
+    )
+
+
 def annotation(gap: Gap) -> str:
     column = f",col={gap.column}" if gap.column else ""
     return f"::error file={gap.path},line={gap.line}{column}::{gap.message}"
@@ -254,10 +291,10 @@ def tier_size(
 
 
 def judge(
-    export: Mapping[str, Any], root: str, bodies: frozenset[Position],
+    exports: Exports, root: str, bodies: frozenset[Position],
     kept: Mapping[int, bytes], tier: str,
 ) -> list[str]:
-    data = export["data"][0]
+    data = exports.profiled["data"][0]
     reported = {
         relative_to(root, str(f["filename"])): reported_totals(f)
         for f in data["files"]
@@ -268,13 +305,19 @@ def judge(
     )
     findings = disagreements(reported, file_totals(groups))
     findings += [annotation(gap) for gap in tier_gaps(groups, tier)]
+    left_out = [
+        f for f in functions_the_export_leaves_out(exports, root, bodies, kept)
+        if in_tier(f, tier)
+    ]
+    findings += [annotation(left_out_gap(f, tier)) for f in left_out]
     size = tier_size(groups, tier)
     if not reported:
         findings.append("::error::the coverage report lists no file")
     if not size:
         findings.append(f"::error::no function the report lists is in the {tier} tier")
     print(f"{tier} tier: {size} functions of {len(groups)} in "
-          f"{len(reported)} files, {len(findings)} findings")
+          f"{len(reported)} files, {len(left_out)} more the export leaves "
+          f"out, {len(findings)} findings")
     return findings
 
 
@@ -284,20 +327,23 @@ def main() -> int:
         print(clang_query(), end="")
         return 0
     bodies: frozenset[Position] = frozenset()
-    if len(argv) == 3 and argv[0] == TIER_OF_EVERY_FUNCTION:
-        tier, root, binary = argv
-    elif len(argv) == 4 and argv[0] in TIERS_THE_SORT_DIVIDES:
-        tier, root, matches, binary = argv
+    if len(argv) == 4 and argv[0] == TIER_OF_EVERY_FUNCTION:
+        tier, root, binary, mapping_export = argv
+    elif len(argv) == 5 and argv[0] in TIERS_THE_SORT_DIVIDES:
+        tier, root, matches, binary, mapping_export = argv
         with open(matches, encoding="utf-8") as lines:
             bodies = bodies_reaching_outside(root, lines)
     else:
         print("usage: assert_coverage_of_each_tier query | "
               "(unit | integration) <root> <clang-query output> <library> "
-              "< <llvm-cov export> | "
-              "e2e <root> <program> < <llvm-cov export>")
+              "<llvm-cov export --empty-profile> < <llvm-cov export> | "
+              "e2e <root> <program> <llvm-cov export --empty-profile> "
+              "< <llvm-cov export>")
         return 2
     kept = records(section_contents(Path(binary).read_bytes(), COVFUN))
-    findings = judge(json.load(sys.stdin), root, bodies, kept, tier)
+    with open(mapping_export, encoding="utf-8") as mapped:
+        exports = Exports(json.load(sys.stdin), json.load(mapped))
+    findings = judge(exports, root, bodies, kept, tier)
     for finding in findings:
         print(finding)
     return 1 if findings else 0

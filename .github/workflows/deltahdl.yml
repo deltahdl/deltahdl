@@ -132,6 +132,15 @@ jobs:
           paths: >-
             profraw/supplemental-e2e/*.profraw
             profraw/sv-tests/*.profraw
+      - name: Export every function the program's coverage mapping holds
+        run: |
+          llvm-cov export build/src/deltahdl \
+            --empty-profile \
+            --skip-expansions \
+            src/main.cpp \
+            > "$RUNNER_TEMP/mapped.json"
+          jq '.data[0].functions | length' "$RUNNER_TEMP/mapped.json"
+        shell: bash
       - name: Enforce 100% coverage of the program's own functions
         run: |
           llvm-cov export build/src/deltahdl \
@@ -140,6 +149,7 @@ jobs:
             src/main.cpp \
             | PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier \
               e2e "$GITHUB_WORKSPACE" build/src/deltahdl \
+              "$RUNNER_TEMP/mapped.json" \
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-coverage-integration-tests:
@@ -177,6 +187,15 @@ jobs:
         with:
           output: integration.profdata
           paths: profdata/*.profdata
+      - name: Export every function the library's coverage mapping holds
+        run: |
+          llvm-cov export build/src/libdeltahdl.so \
+            --empty-profile \
+            --ignore-filename-regex='test/|third_party/' \
+            --skip-expansions \
+            > "$RUNNER_TEMP/mapped.json"
+          jq '.data[0].functions | length' "$RUNNER_TEMP/mapped.json"
+        shell: bash
       - name: Enforce 100% coverage of the integration tier's functions
         run: |
           cat bodies/*.out > "$RUNNER_TEMP/bodies"
@@ -187,7 +206,7 @@ jobs:
             --skip-expansions \
             | PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier \
               integration "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bodies" \
-              build/src/libdeltahdl.so \
+              build/src/libdeltahdl.so "$RUNNER_TEMP/mapped.json" \
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-coverage-unit-tests:
@@ -226,6 +245,15 @@ jobs:
         with:
           output: unit.profdata
           paths: profdata/*.profdata
+      - name: Export every function the library's coverage mapping holds
+        run: |
+          llvm-cov export build/src/libdeltahdl.so \
+            --empty-profile \
+            --ignore-filename-regex='test/|third_party/' \
+            --skip-expansions \
+            > "$RUNNER_TEMP/mapped.json"
+          jq '.data[0].functions | length' "$RUNNER_TEMP/mapped.json"
+        shell: bash
       - name: Enforce 100% coverage of the unit tier's functions
         run: |
           cat bodies/*.out > "$RUNNER_TEMP/bodies"
@@ -236,7 +264,7 @@ jobs:
             --skip-expansions \
             | PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier \
               unit "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bodies" \
-              build/src/libdeltahdl.so \
+              build/src/libdeltahdl.so "$RUNNER_TEMP/mapped.json" \
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-every-dataclass-field-is-read:
