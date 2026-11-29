@@ -21,7 +21,7 @@ inputs:
       a release published between two pushes re-judges code no commit touched:
       LLVM 23 reported 930 clang-tidy diagnostics and one clang-format
       violation against a tree LLVM 22 passed, and every build, e2e and
-      integration job behind those gates was skipped. Raising it is its own
+      sv-tests job behind those gates was skipped. Raising it is its own
       commit, carrying whatever the tree owes the new release.
     required: false
   packages:

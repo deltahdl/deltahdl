@@ -13,7 +13,6 @@ jobs:
   assert-coverage:
     needs:
       - e2e-test-coverage
-      - supplemental-integration-test-coverage
       - sv-tests-coverage
       - unit-test-coverage
     permissions:
@@ -43,11 +42,6 @@ jobs:
         with:
           name: profraw-sv-tests
           path: profraw/sv-tests/
-      - name: Download supplemental integration profraw
-        uses: actions/download-artifact@v8
-        with:
-          name: profraw-supplemental-integration
-          path: profraw/supplemental-integration/
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
       - name: Merge profiles
@@ -58,7 +52,6 @@ jobs:
             profdata/unit/*.profdata
             profraw/e2e/*.profraw
             profraw/sv-tests/*.profraw
-            profraw/supplemental-integration/*.profraw
       - name: Generate coverage report
         run: |
           llvm-cov show build/src/deltahdl \
@@ -176,7 +169,6 @@ jobs:
           ${{ github.workspace }}/lib/cpp/
           ${{ github.workspace }}/lib/python/run_tests_common/
           ${{ github.workspace }}/scripts/assert_subclause_citations/
-          ${{ github.workspace }}/scripts/run_integration_tests/
           ${{ github.workspace }}/scripts/run_sim_tests/
           ${{ github.workspace }}/scripts/run_sv_tests/
           ${{ github.workspace }}/src/
@@ -1501,8 +1493,8 @@ jobs:
     env:
       ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-    if: ${{ !cancelled() && needs.integration-test-asan-ubsan.result == 'success' }}
-    needs: integration-test-asan-ubsan
+    if: ${{ !cancelled() && needs.run-sv-tests-asan-ubsan.result == 'success' }}
+    needs: run-sv-tests-asan-ubsan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1552,8 +1544,8 @@ jobs:
           path: profraw/
           retention-days: 1
   e2e-test-macos-26-arm64-clang:
-    if: ${{ !cancelled() && needs.integration-test-macos-26-arm64-clang.result == 'success' }}
-    needs: integration-test-macos-26-arm64-clang
+    if: ${{ !cancelled() && needs.run-sv-tests-macos-26-arm64-clang.result == 'success' }}
+    needs: run-sv-tests-macos-26-arm64-clang
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
@@ -1569,8 +1561,8 @@ jobs:
   e2e-test-tsan:
     env:
       TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
-    if: ${{ !cancelled() && needs.integration-test-tsan.result == 'success' }}
-    needs: integration-test-tsan
+    if: ${{ !cancelled() && needs.run-sv-tests-tsan.result == 'success' }}
+    needs: run-sv-tests-tsan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1584,8 +1576,8 @@ jobs:
       - name: E2E tests
         run: PYTHONPATH=.:scripts python3 -m run_sim_tests
   e2e-test-ubuntu-24-04-x86-64-clang:
-    if: ${{ !cancelled() && needs.integration-test-ubuntu-24-04-x86-64-clang.result == 'success' }}
-    needs: integration-test-ubuntu-24-04-x86-64-clang
+    if: ${{ !cancelled() && needs.run-sv-tests-ubuntu-24-04-x86-64-clang.result == 'success' }}
+    needs: run-sv-tests-ubuntu-24-04-x86-64-clang
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -1599,8 +1591,8 @@ jobs:
       - name: E2E tests
         run: PYTHONPATH=.:scripts python3 -m run_sim_tests
   e2e-test-ubuntu-24-04-x86-64-gcc:
-    if: ${{ !cancelled() && needs.integration-test-ubuntu-24-04-x86-64-gcc.result == 'success' }}
-    needs: integration-test-ubuntu-24-04-x86-64-gcc
+    if: ${{ !cancelled() && needs.run-sv-tests-ubuntu-24-04-x86-64-gcc.result == 'success' }}
+    needs: run-sv-tests-ubuntu-24-04-x86-64-gcc
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -1613,131 +1605,6 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: E2E tests
         run: PYTHONPATH=.:scripts python3 -m run_sim_tests
-  integration-test-asan-ubsan:
-    env:
-      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
-      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-    if: >-
-      !cancelled()
-      && needs.cache-sv-tests.result == 'success'
-      && needs.unit-test-asan-ubsan.result == 'success'
-    needs: [cache-sv-tests, unit-test-asan-ubsan]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Restore sv-tests cache
-        uses: actions/cache/restore@v5
-        with:
-          fail-on-cache-miss: true
-          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
-          path: third_party/sv-tests
-      - name: Download build
-        uses: actions/download-artifact@v8
-        with:
-          name: build-asan-ubsan-shard-0
-          path: build/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: Run sv-tests
-        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
-  integration-test-macos-26-arm64-clang:
-    if: >-
-      !cancelled()
-      && needs.cache-sv-tests.result == 'success'
-      && needs.unit-test-macos-26-arm64-clang.result == 'success'
-    needs: [cache-sv-tests, unit-test-macos-26-arm64-clang]
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v5
-      - name: Restore sv-tests cache
-        uses: actions/cache/restore@v5
-        with:
-          fail-on-cache-miss: true
-          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
-          path: third_party/sv-tests
-      - name: Download build
-        uses: actions/download-artifact@v8
-        with:
-          name: build-macos-26-arm64-clang
-          path: build/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: Run sv-tests
-        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
-  integration-test-tsan:
-    env:
-      TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
-    if: >-
-      !cancelled()
-      && needs.cache-sv-tests.result == 'success'
-      && needs.unit-test-tsan.result == 'success'
-    needs: [cache-sv-tests, unit-test-tsan]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Restore sv-tests cache
-        uses: actions/cache/restore@v5
-        with:
-          fail-on-cache-miss: true
-          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
-          path: third_party/sv-tests
-      - name: Download build
-        uses: actions/download-artifact@v8
-        with:
-          name: build-tsan-shard-0
-          path: build/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: Run sv-tests
-        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
-  integration-test-ubuntu-24-04-x86-64-clang:
-    if: >-
-      !cancelled()
-      && needs.cache-sv-tests.result == 'success'
-      && needs.unit-test-ubuntu-24-04-x86-64-clang.result == 'success'
-    needs: [cache-sv-tests, unit-test-ubuntu-24-04-x86-64-clang]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - name: Restore sv-tests cache
-        uses: actions/cache/restore@v5
-        with:
-          fail-on-cache-miss: true
-          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
-          path: third_party/sv-tests
-      - name: Download build
-        uses: actions/download-artifact@v8
-        with:
-          name: build-ubuntu-24-04-x86-64-clang-shard-0
-          path: build/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: Run sv-tests
-        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
-  integration-test-ubuntu-24-04-x86-64-gcc:
-    if: >-
-      !cancelled()
-      && needs.cache-sv-tests.result == 'success'
-      && needs.unit-test-ubuntu-24-04-x86-64-gcc.result == 'success'
-    needs: [cache-sv-tests, unit-test-ubuntu-24-04-x86-64-gcc]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - name: Restore sv-tests cache
-        uses: actions/cache/restore@v5
-        with:
-          fail-on-cache-miss: true
-          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
-          path: third_party/sv-tests
-      - name: Download build
-        uses: actions/download-artifact@v8
-        with:
-          name: build-ubuntu-24-04-x86-64-gcc-shard-0
-          path: build/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: Run sv-tests
-        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
   prune-ccache:
     if: >-
       !cancelled()
@@ -1851,6 +1718,131 @@ jobs:
         run: |
           git tag -f latest
           git push origin latest --force
+  run-sv-tests-asan-ubsan:
+    env:
+      ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    if: >-
+      !cancelled()
+      && needs.cache-sv-tests.result == 'success'
+      && needs.unit-test-asan-ubsan.result == 'success'
+    needs: [cache-sv-tests, unit-test-asan-ubsan]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore sv-tests cache
+        uses: actions/cache/restore@v5
+        with:
+          fail-on-cache-miss: true
+          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
+          path: third_party/sv-tests
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-asan-ubsan-shard-0
+          path: build/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Run sv-tests
+        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
+  run-sv-tests-macos-26-arm64-clang:
+    if: >-
+      !cancelled()
+      && needs.cache-sv-tests.result == 'success'
+      && needs.unit-test-macos-26-arm64-clang.result == 'success'
+    needs: [cache-sv-tests, unit-test-macos-26-arm64-clang]
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore sv-tests cache
+        uses: actions/cache/restore@v5
+        with:
+          fail-on-cache-miss: true
+          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
+          path: third_party/sv-tests
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-macos-26-arm64-clang
+          path: build/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Run sv-tests
+        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
+  run-sv-tests-tsan:
+    env:
+      TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
+    if: >-
+      !cancelled()
+      && needs.cache-sv-tests.result == 'success'
+      && needs.unit-test-tsan.result == 'success'
+    needs: [cache-sv-tests, unit-test-tsan]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore sv-tests cache
+        uses: actions/cache/restore@v5
+        with:
+          fail-on-cache-miss: true
+          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
+          path: third_party/sv-tests
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-tsan-shard-0
+          path: build/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Run sv-tests
+        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
+  run-sv-tests-ubuntu-24-04-x86-64-clang:
+    if: >-
+      !cancelled()
+      && needs.cache-sv-tests.result == 'success'
+      && needs.unit-test-ubuntu-24-04-x86-64-clang.result == 'success'
+    needs: [cache-sv-tests, unit-test-ubuntu-24-04-x86-64-clang]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore sv-tests cache
+        uses: actions/cache/restore@v5
+        with:
+          fail-on-cache-miss: true
+          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
+          path: third_party/sv-tests
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-ubuntu-24-04-x86-64-clang-shard-0
+          path: build/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Run sv-tests
+        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
+  run-sv-tests-ubuntu-24-04-x86-64-gcc:
+    if: >-
+      !cancelled()
+      && needs.cache-sv-tests.result == 'success'
+      && needs.unit-test-ubuntu-24-04-x86-64-gcc.result == 'success'
+    needs: [cache-sv-tests, unit-test-ubuntu-24-04-x86-64-gcc]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore sv-tests cache
+        uses: actions/cache/restore@v5
+        with:
+          fail-on-cache-miss: true
+          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
+          path: third_party/sv-tests
+      - name: Download build
+        uses: actions/download-artifact@v8
+        with:
+          name: build-ubuntu-24-04-x86-64-gcc-shard-0
+          path: build/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Run sv-tests
+        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
   summarize-commits:
     if: github.event_name == 'push'
     permissions:
@@ -1862,33 +1854,6 @@ jobs:
           sparse-checkout: .github/actions/summarize-commits
       - name: Summarize pushed commits
         uses: ./.github/actions/summarize-commits
-  supplemental-integration-test-coverage:
-    env:
-      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
-    needs: build-coverage-lib
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Download simulator
-        uses: actions/download-artifact@v8
-        with:
-          name: coverage-simulator
-          path: build/src/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: Seed profile pools
-        uses: ./.github/actions/seed-profile-pools
-        with:
-          images: build/src/deltahdl
-      - name: Integration tests
-        run: PYTHONPATH=.:scripts python3 -m run_integration_tests
-      - name: Upload profraw
-        uses: actions/upload-artifact@v7
-        with:
-          name: profraw-supplemental-integration
-          path: profraw/
-          retention-days: 1
   sv-tests-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
@@ -2196,7 +2161,6 @@ on:
       - lib/cpp/**
       - lib/python/run_tests_common/**
       - scripts/assert_subclause_citations/**
-      - scripts/run_integration_tests/**
       - scripts/run_sim_tests/**
       - scripts/run_sv_tests/**
       - src/**

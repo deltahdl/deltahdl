@@ -647,4 +647,43 @@ TEST(ClassSim, ValueParameterPropertyTakesItsSpecializationsWidth) {
   EXPECT_EQ(out, "65535 16 255 8\n");
 }
 
+TEST(ClassSim, StaticReadThroughAHandleCountsEveryMatchingSpecialization) {
+  SimFixture f;
+  auto out = RunCapture(
+      "typedef int word_t;\n"
+      "class S #(type T = int);\n"
+      "  static int n = 0;\n"
+      "  function new(); n++; endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  initial begin\n"
+      "    automatic S s = new;\n"
+      "    automatic S #(int) i = new;\n"
+      "    automatic S #(word_t) w = new;\n"
+      "    $display(\"%0d %0d %0d\", s.n, w.n, S#(int)::n);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "3 3 3\n");
+}
+
+TEST(ClassSim, StaticReadThroughAHandleIsItsOwnSpecializationsCount) {
+  SimFixture f;
+  auto out = RunCapture(
+      "class S #(type T = int);\n"
+      "  static int n = 0;\n"
+      "  function new(); n++; endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  initial begin\n"
+      "    automatic S s = new;\n"
+      "    automatic S #(byte) b1 = new;\n"
+      "    automatic S #(byte) b2 = new;\n"
+      "    $display(\"%0d %0d %0d\", s.n, b1.n, S#(shortint)::n);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "1 2 0\n");
+}
+
 }  // namespace

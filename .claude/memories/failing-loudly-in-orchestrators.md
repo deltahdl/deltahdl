@@ -10,7 +10,7 @@ metadata:
 
 # Failing loudly in the orchestrator scripts
 
-Crash the run when something goes wrong inside one of the orchestrators under `scripts/`, such as `run_sv_tests` or `run_integration_tests`, rather than skipping the failing item and carrying on.
+Crash the run when something goes wrong inside one of the orchestrators under `scripts/`, such as `run_sv_tests` or `run_sim_tests`, rather than skipping the failing item and carrying on.
 
 **Why:** A run that skips what failed and ends green disguises the failure and leaves it unclear whether the run finished at all. A run that ends red forces the question in the run graph.
 
