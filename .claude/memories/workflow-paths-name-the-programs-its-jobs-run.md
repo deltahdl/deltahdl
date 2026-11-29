@@ -10,7 +10,7 @@ metadata:
 
 # A workflow's paths name the programs its jobs run
 
-`.github/workflows/deltahdl.yml` watches the Python trees its jobs run as well as the C++ ones, all of `lib/`, `scripts/` and `test/`: its jobs run the programs there, such as `run_supplemental_e2e_tests` and `run_sv_tests` in the supplemental e2e and sv-tests jobs and `assert_subclause_citations` in `assert-subclause-citations`, and `test-scripts` runs their own tests.
+`.github/workflows/deltahdl.yml` watches the Python trees its jobs run as well as the C++ ones, all of `lib/`, `scripts/` and `test/`: its jobs run the programs there, such as `run_supplemental_e2e_tests` and `run_sv_tests` in the supplemental e2e and sv-tests jobs and `assert_subclause_citations` in `assert-subclause-citations`, and the `test-<name>` jobs run their own tests.
 
 **Why:** Without the entries, a change to one of those programs would never meet the job that runs it, nor its own tests.
 

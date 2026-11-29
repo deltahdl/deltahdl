@@ -90,8 +90,9 @@ session and the files are recalled by relevance — see [recording-what-a-sessio
 - [Job names start with a verb](job-names-start-with-a-verb.md) — a new job's or composite action's name opens with what it does, as in `summarize-commits`; a renamed job keeps its family's form.
 - [Never weakening a gate](never-weakening-a-gate.md) — fix a red gate in the code: no lowered threshold, disabled check, exempted name or `continue-on-error`.
 - [The test clang-tidy config mirrors the source one](clang-tidy-test-config-mirrors-src.md) — change `etc/clang_tidy/src.yml` and `test_src.yml` together.
-- [Scans stand on their own](scans-stand-on-their-own.md) — no scanning job needs another or a path detector; each step reporting findings carries `if: ${{ !cancelled() }}`.
-- [Script tests run only on untested code](script-tests-run-only-on-untested-code.md) — `test-scripts` runs a script's tests only when no run has passed them on its current code; a new script gets a row in `find-scripts-to-test`.
+- [Scans stand on their own](scans-stand-on-their-own.md) — no scanning job needs another or a path detector, except a scan needing its script's test job; each step reporting findings carries `if: ${{ !cancelled() }}`.
+- [Script tests run only on untested code](script-tests-run-only-on-untested-code.md) — each script has a `test-<name>` job, skipped when its code already passed, needed by every job that runs the script; a new script gets a job, a row and two outputs in `find-scripts-to-test`.
+- [A skipped job skips every default job below it](a-skipped-job-skips-every-default-job-below-it.md) — an `if:` without a status function is skipped by any skipped or failed ancestor; jobs below a test job carry `!cancelled() && !failure()`.
 - [A workflow's paths name the programs its jobs run](workflow-paths-name-the-programs-its-jobs-run.md) — a tree whose program a job runs goes in the `paths` filter and the `assert-no-comments` trees.
 - [The cache budget is two generations](cache-budget-is-two-generations.md) — twice what one run of every cached job stores has to fit in the 10 GB Actions cache.
 

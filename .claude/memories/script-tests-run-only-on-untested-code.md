@@ -1,23 +1,28 @@
 ---
 name: script-tests-run-only-on-untested-code
-description: "A Python script's or library module's tests run in deltahdl.yml only when no run has passed them on its current code; find-scripts-to-test decides, from a cache entry each passing leg of test-scripts saves."
+description: "Each Python script or library module has a standing test-<name> job in deltahdl.yml, skipped when find-scripts-to-test finds a recorded pass on its current code, and needed by every job that runs the script and every test job whose tests read it."
 metadata:
   node_type: memory
   type: feedback
   originSessionId: 70d70959-46d0-4600-a39e-1a177cecb9d5
-  modified: 2026-11-29T14:25:18.358Z
+  modified: 2026-11-29T14:46:39.943Z
 ---
 
 # Script tests run only on untested code
 
-In `.github/workflows/deltahdl.yml`, the `test-scripts` job runs one leg, `test-<name>`, for each Python script or library module whose current code no run has passed the tests of. A push that leaves a script's code alone does not run that script's tests.
+In `.github/workflows/deltahdl.yml`, each Python script under `scripts/` and each library module under `lib/python/` has a standing job of its own, `test-<name>`, such as `test-run-sv-tests` or `test-lib-run-tests-common`. Each one runs `.github/actions/test-python-package`: pytest over its tests under a 100% line and branch coverage gate, then a record of the pass saved to the Actions cache. A job is skipped when a run has already passed its tests on its current code.
 
-**Why:** The user asked that a push not run the tests of a script whose code it did not change. The check goes by the code, not by the push's diff, for two reasons. If a push cancels the run before it, the next push's diff would leave out the code the cancelled run never tested. And a script whose tests failed would look green on the next push that left it alone.
+The test jobs gate the work that relies on them. A job that runs a script needs that script's test job, as `run-sv-tests-<variant>` and `sv-tests-coverage` need `test-run-sv-tests`. A test job needs the test jobs of the libraries its tests read, as `test-run-sv-tests` needs `test-lib-run-tests-common` and `test-lib-test-utils`.
+
+**Why:** The user asked for one standing job per script rather than one matrix job. They also asked that a push not run the tests of code it left alone, and that a script whose tests have not passed never be run by a later job. The check goes by the code, not by the push's diff, for two reasons. A cancelled run's changes would otherwise never be tested. And a script whose tests failed would look green on the next push that left it alone.
 
 **How to apply:**
 
-- `find-scripts-to-test` holds one row per script: the name, the tests pytest runs, the `--cov` module and the trees its code and tests read. It hashes the row and `git ls-files --stage` over those trees and the conftest and `__init__.py` files that tree of tests shares. It then asks `gh cache list` for `script-tests-passed-<name>-<hash>`, and puts the script in the matrix only when that entry is missing.
-- A leg that passes saves that entry with `actions/cache/save`. A failed or cancelled leg saves nothing, so its script runs again next time.
-- A new script or library module gets a row in the commit that adds its tests, listing every tree it imports from, such as `lib/python/run_tests_common/` for the two suite runners. A tree a script starts to import joins its row in the same commit, or a change there would not rerun its tests.
+- `find-scripts-to-test` holds one row per test job: the name, the tree of the code it tests, then every other tree its code and tests read. It hashes the job's own text in the workflow and `git ls-files --stage` over those trees, the conftest and `__init__.py` files that tree of tests shares, and the action. It then asks `gh cache list` for `script-tests-passed-<name>-<hash>`. For each name it outputs `<name>` as `passed` or `untested`, and `<name>-key` for the job to record under.
+- A row reading the code of a library whose own tests this run tests is `untested` too. Library rows come first in the table so that rows after them can read their verdict.
+- A test job's condition is `!cancelled() && !failure()` and its output being `untested`. A failed or cancelled job records nothing, so it runs again next time.
+- A job that runs a script and carries `!cancelled() && !failure()` needs only the test job, since a failure above it stops it. A job whose own condition lets some failures above it through also needs `find-scripts-to-test`, and adds `(needs.test-<name>.result == 'success' || needs.find-scripts-to-test.outputs.<name> == 'passed')`. A skip alone could mean either a recorded pass or a failure above the test job.
+- A new script or library module gets its job, its row and its two outputs in the commit that adds its tests. Every tree it reads goes in its row, and the test jobs of those libraries go in its job's `needs`. A tree it starts to read joins both in the same commit.
 - A `workflow_dispatch` run tests every script.
 - The Python scans stay ungated, as [scans-stand-on-their-own](scans-stand-on-their-own.md) has it.
+- Every job below a test job needs a status function in its condition, as [a-skipped-job-skips-every-default-job-below-it](a-skipped-job-skips-every-default-job-below-it.md) explains.
