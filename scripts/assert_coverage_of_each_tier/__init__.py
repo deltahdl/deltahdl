@@ -2,8 +2,16 @@ import json
 import sys
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
+from .coverage_mapping import (
+    COVFUN,
+    mapped_branches,
+    mapping_of,
+    records,
+    section_contents,
+)
 from .outside_calls import Position, bodies_reaching_outside, clang_query, relative_to
 from .segments import CODE_REGION, Region, build_segments, line_counts
 
@@ -20,6 +28,8 @@ class Branch:
     end: Location
     true_count: int
     false_count: int
+    true_folded: bool
+    false_folded: bool
 
 
 @dataclass(frozen=True)
@@ -57,8 +67,27 @@ def _main_file(raw: Sequence[Sequence[Any]], files: int) -> int | None:
     return next((i for i in range(files) if i not in expanded), None)
 
 
+def _branches(
+    raw: Mapping[str, Any], kept: Mapping[int, bytes], paths: Sequence[str],
+) -> tuple[Branch, ...]:
+    name = str(raw["name"])
+    mapped = mapped_branches(mapping_of(kept, name, str(raw["filenames"][0])))
+    exported = [(int(b[6]), _location(b, 0), _location(b, 2)) for b in raw["branches"]]
+    if [(m.file_id, m.start, m.end) for m in mapped] != exported:
+        raise ValueError(
+            f"the library maps the branches of {name} elsewhere than the "
+            f"export lists them, at {exported}"
+        )
+    return tuple(
+        Branch(paths[m.file_id], m.start, m.end, int(b[4]), int(b[5]),
+               m.true_folded, m.false_folded)
+        for m, b in zip(mapped, raw["branches"])
+    )
+
+
 def read_function(
     raw: Mapping[str, Any], root: str, bodies: frozenset[Position],
+    kept: Mapping[int, bytes],
 ) -> Function | None:
     paths = [relative_to(root, str(p)) for p in raw["filenames"]]
     main_file = _main_file(raw["regions"], len(paths))
@@ -74,11 +103,7 @@ def read_function(
         path=path,
         first=own[0].start,
         lines=line_counts(build_segments(own)),
-        branches=tuple(
-            Branch(paths[int(b[6])], _location(b, 0), _location(b, 2),
-                   int(b[4]), int(b[5]))
-            for b in raw["branches"]
-        ),
+        branches=_branches(raw, kept, paths),
         reaches_outside=any(
             r.kind == CODE_REGION and (path, *r.start) in bodies for r in own
         ),
@@ -94,17 +119,28 @@ def group_instantiations(
     return groups
 
 
+def _sides(branch: Branch) -> list[int]:
+    return [
+        count
+        for count, folded in ((branch.true_count, branch.true_folded),
+                              (branch.false_count, branch.false_folded))
+        if not folded
+    ]
+
+
+def _counted_sides(function: Function) -> int:
+    return sum(len(_sides(b)) for b in function.branches)
+
+
 def _covered_sides(function: Function) -> int:
-    return sum(
-        (b.true_count > 0) + (b.false_count > 0) for b in function.branches
-    )
+    return sum(c > 0 for b in function.branches for c in _sides(b))
 
 
 def group_totals(group: Sequence[Function]) -> Totals:
     return Totals(
         lines=max(len(f.lines) for f in group),
         covered_lines=max(sum(1 for c in f.lines.values() if c) for f in group),
-        branches=max(2 * len(f.branches) for f in group),
+        branches=max(_counted_sides(f) for f in group),
         covered_branches=max(_covered_sides(f) for f in group),
     )
 
@@ -166,13 +202,17 @@ def line_gaps(group: Sequence[Function], tier: str) -> list[Gap]:
     ]
 
 
+def _seen(was: bool | None, count: int, folded: bool) -> bool | None:
+    return was if folded else bool(was) or count > 0
+
+
 def branch_gaps(group: Sequence[Function], tier: str) -> list[Gap]:
-    taken: dict[tuple[str, Location, Location], tuple[bool, bool]] = {}
+    taken: dict[tuple[str, Location, Location], tuple[bool | None, bool | None]] = {}
     for branch in (b for f in group for b in f.branches):
         key = (branch.path, branch.start, branch.end)
-        was_true, was_false = taken.get(key, (False, False))
-        taken[key] = (was_true or branch.true_count > 0,
-                      was_false or branch.false_count > 0)
+        was_true, was_false = taken.get(key, (None, None))
+        taken[key] = (_seen(was_true, branch.true_count, branch.true_folded),
+                      _seen(was_false, branch.false_count, branch.false_folded))
     name = bare_name(group[0].name)
     return [
         Gap(path, start[0], start[1],
@@ -180,7 +220,7 @@ def branch_gaps(group: Sequence[Function], tier: str) -> list[Gap]:
             f"{outcome} under the {tier} tests")
         for (path, start, _), sides in sorted(taken.items())
         for outcome, seen in zip(("true", "false"), sides)
-        if not seen
+        if seen is False
     ]
 
 
@@ -209,14 +249,15 @@ def tier_size(
 
 
 def judge(
-    export: Mapping[str, Any], root: str, bodies: frozenset[Position], tier: str,
+    export: Mapping[str, Any], root: str, bodies: frozenset[Position],
+    kept: Mapping[int, bytes], tier: str,
 ) -> list[str]:
     data = export["data"][0]
     reported = {
         relative_to(root, str(f["filename"])): reported_totals(f)
         for f in data["files"]
     }
-    functions = (read_function(f, root, bodies) for f in data["functions"])
+    functions = (read_function(f, root, bodies, kept) for f in data["functions"])
     groups = group_instantiations(
         f for f in functions if f is not None and f.path in reported
     )
@@ -237,15 +278,16 @@ def main() -> int:
     if argv == ["query"]:
         print(clang_query(), end="")
         return 0
-    if len(argv) != 3 or argv[0] not in TIERS:
+    if len(argv) != 4 or argv[0] not in TIERS:
         print("usage: assert_coverage_of_each_tier query | "
-              "(unit | integration) <root> <clang-query output> "
+              "(unit | integration) <root> <clang-query output> <library> "
               "< <llvm-cov export>")
         return 2
-    tier, root, matches = argv
+    tier, root, matches, library = argv
     with open(matches, encoding="utf-8") as lines:
         bodies = bodies_reaching_outside(root, lines)
-    findings = judge(json.load(sys.stdin), root, bodies, tier)
+    kept = records(section_contents(Path(library).read_bytes(), COVFUN))
+    findings = judge(json.load(sys.stdin), root, bodies, kept, tier)
     for finding in findings:
         print(finding)
     return 1 if findings else 0

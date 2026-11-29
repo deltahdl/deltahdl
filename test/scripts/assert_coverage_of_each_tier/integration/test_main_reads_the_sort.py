@@ -8,7 +8,17 @@ import pytest
 
 from assert_coverage_of_each_tier import main
 
-from ..unit.exports import LOAD, PURE, A_CPP, ROOT, export, file_entry, function, region
+from ..unit.exports import (
+    A_CPP,
+    LOAD,
+    PURE,
+    ROOT,
+    elf_mapping,
+    export,
+    file_entry,
+    function,
+    region,
+)
 
 REACHED_LOAD = function(
     "_ZN5delta4LoadEv", ["src/a.cpp"], [region((10, 20, 12, 2), 5)],
@@ -21,7 +31,10 @@ def run(
 ) -> int:
     matches = tmp_path / "matches.txt"
     matches.write_text(f'{ROOT}/src/a.cpp:10:20: note: "body" binds here\n')
-    monkeypatch.setattr(sys, "argv", ["prog", tier, ROOT, str(matches)])
+    library = tmp_path / "libdeltahdl_lib.so"
+    library.write_bytes(elf_mapping(LOAD, PURE))
+    monkeypatch.setattr(sys, "argv",
+                        ["prog", tier, ROOT, str(matches), str(library)])
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(report)))
     return main()
 

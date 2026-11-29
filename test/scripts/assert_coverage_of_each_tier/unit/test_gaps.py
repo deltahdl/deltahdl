@@ -21,9 +21,10 @@ def function(
     )
 
 
-TRUE_ONLY = Branch("src/f.cpp", (2, 7), (2, 8), 3, 0)
-FALSE_ONLY = Branch("src/f.cpp", (2, 7), (2, 8), 0, 3)
-NEVER = Branch("src/f.h", (5, 9), (5, 12), 0, 0)
+TRUE_ONLY = Branch("src/f.cpp", (2, 7), (2, 8), 3, 0, False, False)
+FALSE_ONLY = Branch("src/f.cpp", (2, 7), (2, 8), 0, 3, False, False)
+NEVER = Branch("src/f.h", (5, 9), (5, 12), 0, 0, False, False)
+ALWAYS_FALSE = Branch("src/f.h", (5, 9), (5, 12), 0, 2, True, False)
 INSIDE = function({1: 1, 2: 0}, (TRUE_ONLY,))
 OUTSIDE = function({8: 0}, reaches_outside=True)
 GROUPS = {("src/f.cpp", (1, 10)): [INSIDE], ("src/f.cpp", (8, 1)): [OUTSIDE]}
@@ -53,6 +54,18 @@ def test_a_side_no_instantiation_takes_is_a_gap() -> None:
             "under the integration tests"),
         Gap("src/f.h", 5, 9, "the condition at 5:9 in _Z1fv is never false "
             "under the integration tests"),
+    ]
+
+
+def test_a_folded_side_is_no_gap() -> None:
+    assert not branch_gaps([function({}, (ALWAYS_FALSE,))], "unit")
+
+
+def test_a_side_folded_only_in_some_instantiations_is_a_gap() -> None:
+    assert branch_gaps([function({}, (ALWAYS_FALSE,)),
+                        function({}, (NEVER,))], "unit") == [
+        Gap("src/f.h", 5, 9, "the condition at 5:9 in _Z1fv is never true "
+            "under the unit tests"),
     ]
 
 

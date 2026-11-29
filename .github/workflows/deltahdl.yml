@@ -143,6 +143,7 @@ jobs:
             --skip-expansions \
             | PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier \
               ${{ matrix.tier }} "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bodies" \
+              build/src/libdeltahdl_lib.so \
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
     strategy:

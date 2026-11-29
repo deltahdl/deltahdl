@@ -11,7 +11,8 @@ from assert_coverage_of_each_tier import (
 
 from .exports import A_CPP
 
-TAKEN_TRUE = Branch("src/t.h", (4, 7), (4, 8), 1, 0)
+TAKEN_TRUE = Branch("src/t.h", (4, 7), (4, 8), 1, 0, False, False)
+FALSE_FOLDED = Branch("src/t.h", (4, 7), (4, 8), 1, 0, False, True)
 
 
 def instantiation(
@@ -37,6 +38,12 @@ def test_instantiations_of_one_definition_share_a_group() -> None:
 
 def test_a_group_counts_what_its_best_instantiation_counts() -> None:
     assert group_totals([INT, CHAR]) == Totals(3, 1, 2, 1)
+
+
+def test_a_folded_side_is_not_counted() -> None:
+    assert group_totals([instantiation({3: 1}, (FALSE_FOLDED,))]) == (
+        Totals(1, 1, 1, 1)
+    )
 
 
 def test_a_files_totals_add_its_groups() -> None:

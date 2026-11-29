@@ -20,12 +20,12 @@ def test_query_answers_zero(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_an_unknown_tier_answers_two(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "argv", ["prog", "e2e", "/w", "m.txt"])
+    monkeypatch.setattr(sys, "argv", ["prog", "e2e", "/w", "m.txt", "l.so"])
     assert main() == 2
 
 
 def test_a_missing_argument_answers_two(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "argv", ["prog", "unit", "/w"])
+    monkeypatch.setattr(sys, "argv", ["prog", "unit", "/w", "m.txt"])
     assert main() == 2
 
 
