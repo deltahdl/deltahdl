@@ -2602,6 +2602,7 @@ jobs:
       && github.ref_name == 'main'
       && github.event_name == 'push'
     needs:
+      - assert-every-dataclass-field-is-read
       - assert-file-and-registration-sets-agree
       - assert-integration-tests-are-integration-tests
       - assert-lrm-mandated-files
@@ -2613,24 +2614,33 @@ jobs:
       - assert-no-inline-directives
       - assert-no-linter-config-files
       - assert-no-oversized-source-files
+      - assert-no-pytest-plugin-declarations
       - assert-no-repeated-subclause
       - assert-no-test-only-accessors
       - assert-no-unlocated-diagnostics
       - assert-no-unnamed-rejections
+      - assert-one-assert-per-pytest
+      - assert-pytest-class-holds-state
+      - assert-pytest-fixture-name-is-needed
+      - assert-python-definition-is-used
       - assert-subclause-citations
-      - assert-unit-tests-are-unit-tests
       - assert-svdpi-compiles-as-c
       - assert-svdpi-naming
+      - assert-unit-tests-are-unit-tests
       - assert-vpi-user-compiles-as-c
       - clang-format
       - copy-paste-src
       - copy-paste-test
-      - yamllint
-      - supplemental-e2e-test-macos-26-arm64-clang
+      - mypy-src
+      - mypy-test
+      - pylint-src
+      - pylint-test
       - supplemental-e2e-test-asan-ubsan
+      - supplemental-e2e-test-macos-26-arm64-clang
       - supplemental-e2e-test-tsan
       - supplemental-e2e-test-ubuntu-24-04-x86-64-clang
       - supplemental-e2e-test-ubuntu-24-04-x86-64-gcc
+      - yamllint
     permissions:
       contents: write
     runs-on: ubuntu-latest
