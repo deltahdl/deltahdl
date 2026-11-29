@@ -1345,8 +1345,8 @@ jobs:
           echo "sha256=$(sha256sum "${archive}" | cut -d" " -f1)" \
             >>"$GITHUB_OUTPUT"
   cache-sv-tests:
-    needs:
-      - build-coverage-lib
+    if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
+    needs: [build-coverage-lib, clang-tidy-test]
     outputs:
       sv-tests-sha: ${{ steps.sv-tests-ref.outputs.sha }}
     runs-on: ubuntu-latest
@@ -1709,7 +1709,7 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: ${{ !cancelled() && needs.build-coverage-lib.result == 'success' }}
-    needs: build-coverage-lib
+    needs: [build-coverage-lib, clang-tidy-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
