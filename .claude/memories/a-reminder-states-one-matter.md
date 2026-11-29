@@ -11,4 +11,4 @@ Each reminder in `.claude/skills/autopilot/SKILL.md` states one indivisible matt
 
 **Why:** A matter sharing a reminder with another is read past, or lost when the text around it is rewritten.
 
-**How to apply:** Reread every reminder when one is added or changed, and split any that two unrelated sessions could each follow half of. Reminders may share a minute, so they are told apart by their text. Steps of one action, such as listing issues and taking the first, are one matter. Phrase each per [positive-prompts](positive-prompts.md).
+**How to apply:** Reread every reminder when one is added or changed, and split any that two unrelated sessions could each follow half of. Reminders may share a minute, so they are told apart by their text. Steps of one action, such as listing issues and taking the first, are one matter.
