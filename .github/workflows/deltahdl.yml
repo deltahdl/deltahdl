@@ -99,8 +99,8 @@ jobs:
     name: assert-coverage-of-the-${{ matrix.tier }}-tier
     needs:
       - build-coverage-lib
+      - determine-testing-tier-of-source-code
       - integration-test-coverage
-      - sort-library-functions-by-tier
       - unit-test-coverage
     runs-on: ubuntu-latest
     steps:
@@ -184,14 +184,14 @@ jobs:
             done
           done
           exit $fail
-  assert-integration-tests-leave-the-process:
+  assert-integration-tests-are-integration-tests:
     env:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: ${{ !cancelled() && needs.integration-test-coverage.result == 'success' }}
-    name: assert-integration-tests-leave-the-process-shard-${{ matrix.shard }}
+    name: assert-integration-tests-are-integration-tests-shard-${{ matrix.shard }}
     needs: [build-coverage-lib, integration-test-coverage]
     runs-on: ubuntu-latest
     steps:
@@ -800,14 +800,14 @@ jobs:
             fi
           done
           exit $fail
-  assert-unit-tests-stay-in-process:
+  assert-unit-tests-are-unit-tests:
     env:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: ${{ !cancelled() && needs.unit-test-coverage.result == 'success' }}
-    name: assert-unit-tests-stay-in-process-shard-${{ matrix.shard }}
+    name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
     needs: [build-coverage-lib, unit-test-coverage]
     runs-on: ubuntu-latest
     steps:
@@ -1747,6 +1747,58 @@ jobs:
           --language cpp
           --dir test/src/
           --dir lib/cpp/
+  determine-testing-tier-of-source-code:
+    name: determine-testing-tier-of-source-code-shard-${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: llvm
+        name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          packages: clang-@MAJOR@ clang-tools-@MAJOR@
+      - name: Generate compile_commands.json
+        run: |
+          cmake -B build \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Write the query
+        run: |
+          PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier query \
+            > "$RUNNER_TEMP/query"
+          cat "$RUNNER_TEMP/query"
+      - name: >-
+          Find the bodies that reach outside the process (shard ${{
+          matrix.shard }}/${{ strategy.job-total }})
+        run: |
+          jq -r --arg src "$GITHUB_WORKSPACE/src/" \
+            '.[].file | select(startswith($src))' build/compile_commands.json \
+            | grep '\.cpp$' \
+            | sort \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" > "$RUNNER_TEMP/files"
+          wc -l < "$RUNNER_TEMP/files"
+          if [ ! -s "$RUNNER_TEMP/files" ]; then
+            echo "::error::shard ${{ matrix.shard }} has no source file"
+            exit 1
+          fi
+          mkdir -p bodies
+          xargs -a "$RUNNER_TEMP/files" -P "$(nproc)" -I '{}' sh -c \
+            'clang-query-"$1" -p build -f "$2" "$3" \
+              > "bodies/$(printf %s "$3" | tr / _).out"' \
+            sh "${{ steps.llvm.outputs.major }}" "$RUNNER_TEMP/query" '{}'
+          cat bodies/*.out
+      - name: Upload the bodies
+        uses: actions/upload-artifact@v7
+        with:
+          name: bodies-reaching-outside-shard-${{ matrix.shard }}
+          path: bodies/
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['0', '1', '2', '3', '4', '5', '6', '7']
   integration-test-asan-ubsan:
     env:
       ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
@@ -2014,7 +2066,7 @@ jobs:
       && github.event_name == 'push'
     needs:
       - assert-file-and-registration-sets-agree
-      - assert-integration-tests-leave-the-process
+      - assert-integration-tests-are-integration-tests
       - assert-lrm-mandated-files
       - assert-no-comments
       - assert-no-duplicate-test-names
@@ -2029,7 +2081,7 @@ jobs:
       - assert-no-unlocated-diagnostics
       - assert-no-unnamed-rejections
       - assert-subclause-citations
-      - assert-unit-tests-stay-in-process
+      - assert-unit-tests-are-unit-tests
       - assert-svdpi-compiles-as-c
       - assert-svdpi-naming
       - assert-vpi-user-compiles-as-c
@@ -2234,58 +2286,6 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: Run sv-tests
         run: PYTHONPATH=.:scripts python3 -m run_sv_tests
-  sort-library-functions-by-tier:
-    name: sort-library-functions-by-tier-shard-${{ matrix.shard }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - id: llvm
-        name: Install LLVM
-        uses: ./.github/actions/install-llvm
-        with:
-          packages: clang-@MAJOR@ clang-tools-@MAJOR@
-      - name: Generate compile_commands.json
-        run: |
-          cmake -B build \
-            -DBUILD_TESTING=OFF \
-            -DCMAKE_CXX_COMPILER=clang++ \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: Write the query
-        run: |
-          PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier query \
-            > "$RUNNER_TEMP/query"
-          cat "$RUNNER_TEMP/query"
-      - name: >-
-          Find the bodies that reach outside the process (shard ${{
-          matrix.shard }}/${{ strategy.job-total }})
-        run: |
-          jq -r --arg src "$GITHUB_WORKSPACE/src/" \
-            '.[].file | select(startswith($src))' build/compile_commands.json \
-            | grep '\.cpp$' \
-            | sort \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/files"
-          wc -l < "$RUNNER_TEMP/files"
-          if [ ! -s "$RUNNER_TEMP/files" ]; then
-            echo "::error::shard ${{ matrix.shard }} has no source file"
-            exit 1
-          fi
-          mkdir -p bodies
-          xargs -a "$RUNNER_TEMP/files" -P "$(nproc)" -I '{}' sh -c \
-            'clang-query-"$1" -p build -f "$2" "$3" \
-              > "bodies/$(printf %s "$3" | tr / _).out"' \
-            sh "${{ steps.llvm.outputs.major }}" "$RUNNER_TEMP/query" '{}'
-          cat bodies/*.out
-      - name: Upload the bodies
-        uses: actions/upload-artifact@v7
-        with:
-          name: bodies-reaching-outside-shard-${{ matrix.shard }}
-          path: bodies/
-          retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ['0', '1', '2', '3', '4', '5', '6', '7']
   summarize-commits:
     if: github.event_name == 'push'
     permissions:
