@@ -95,13 +95,11 @@ jobs:
           && github.event_name == 'push'
         name: Publish to GitHub Pages
         uses: actions/deploy-pages@v5
-  assert-coverage-of-each-tier:
-    name: assert-coverage-of-the-${{ matrix.tier }}-tier
+  assert-coverage-integration-tests:
     needs:
       - build-coverage-lib
       - determine-testing-tier-of-source-code
       - integration-test-coverage
-      - unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -110,12 +108,12 @@ jobs:
         with:
           name: coverage-simulator
           path: build/src/
-      - name: Download the tier's profdata
+      - name: Download the integration profdata
         uses: actions/download-artifact@v8
         with:
           merge-multiple: true
           path: profdata/
-          pattern: profdata-${{ matrix.tier }}-shard-*
+          pattern: profdata-integration-shard-*
       - name: Download the bodies that reach outside the process
         uses: actions/download-artifact@v8
         with:
@@ -131,25 +129,70 @@ jobs:
       - name: Merge profiles
         uses: ./.github/actions/merge-profiles
         with:
-          output: ${{ matrix.tier }}.profdata
+          output: integration.profdata
           paths: profdata/*.profdata
-      - name: Enforce 100% coverage of the tier's functions
+      - name: Enforce 100% coverage of the integration tier's functions
         run: |
           cat bodies/*.out > "$RUNNER_TEMP/bodies"
           wc -l < "$RUNNER_TEMP/bodies"
           llvm-cov export build/src/libdeltahdl.so \
-            -instr-profile=${{ matrix.tier }}.profdata \
+            -instr-profile=integration.profdata \
             --ignore-filename-regex='test/|third_party/' \
             --skip-expansions \
             | PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier \
-              ${{ matrix.tier }} "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bodies" \
+              integration "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bodies" \
               build/src/libdeltahdl.so \
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
-    strategy:
-      fail-fast: false
-      matrix:
-        tier: [integration, unit]
+  assert-coverage-unit-tests:
+    needs:
+      - build-coverage-lib
+      - determine-testing-tier-of-source-code
+      - unit-test-coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download simulator
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage-simulator
+          path: build/src/
+      - name: Download the unit profdata
+        uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: profdata/
+          pattern: profdata-unit-shard-*
+      - name: Download the bodies that reach outside the process
+        uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: bodies/
+          pattern: bodies-reaching-outside-shard-*
+      - id: llvm
+        name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
+          packages: llvm-@MAJOR@
+      - name: Merge profiles
+        uses: ./.github/actions/merge-profiles
+        with:
+          output: unit.profdata
+          paths: profdata/*.profdata
+      - name: Enforce 100% coverage of the unit tier's functions
+        run: |
+          cat bodies/*.out > "$RUNNER_TEMP/bodies"
+          wc -l < "$RUNNER_TEMP/bodies"
+          llvm-cov export build/src/libdeltahdl.so \
+            -instr-profile=unit.profdata \
+            --ignore-filename-regex='test/|third_party/' \
+            --skip-expansions \
+            | PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier \
+              unit "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bodies" \
+              build/src/libdeltahdl.so \
+            | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
+        shell: bash
   assert-file-and-registration-sets-agree:
     runs-on: ubuntu-latest
     steps:

@@ -16,7 +16,7 @@ When a gate reports a breach, the code changes and the gate stays as it is.
 
 **How to apply:** Each of these weakens a gate and is never done to make a run green:
 
-- lowering a threshold: the 100% line coverage that `assert-coverage` in `.github/workflows/deltahdl.yml` enforces, the 100% line and branch coverage that `assert-coverage-of-the-unit-tier` holds the unit tests to over the library functions that reach nothing outside the process and `assert-coverage-of-the-integration-tier` holds the integration tests to over the rest, or the set of functions each leg judges, the pass bar the sv-tests run holds deltahdl to, `pytest --cov-fail-under=100`, or a size, complexity or naming limit in `etc/clang_tidy/` (a raised limit, a removed prefix, a changed `Case`)
+- lowering a threshold: the 100% line coverage that `assert-coverage` in `.github/workflows/deltahdl.yml` enforces, the 100% line and branch coverage that `assert-coverage-unit-tests` holds the unit tests to over the library functions that reach nothing outside the process and `assert-coverage-integration-tests` holds the integration tests to over the rest, or the set of functions each of those jobs judges, the pass bar the sv-tests run holds deltahdl to, `pytest --cov-fail-under=100`, or a size, complexity or naming limit in `etc/clang_tidy/` (a raised limit, a removed prefix, a changed `Case`)
 - disabling a clang-tidy check, or a job, such as `assert-no-inline-directives` or `assert-no-linter-config-files`
 - adding a name to an `IgnoredRegexp` to get past a naming rule, where renaming the code is the fix
 - adding `continue-on-error` to a step
