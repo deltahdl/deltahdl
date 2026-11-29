@@ -2578,16 +2578,11 @@ jobs:
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     if: >-
       !cancelled()
-      && needs.cache-sv-tests.result == 'success'
       && needs.integration-test-asan-ubsan.result == 'success'
       && needs.unit-test-asan-ubsan.result == 'success'
-      && (needs.test-run-sv-tests.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'passed')
     needs:
       - cache-sv-tests
-      - determine-which-script-tests-to-run
       - integration-test-asan-ubsan
-      - test-run-sv-tests
       - unit-test-asan-ubsan
     runs-on: ubuntu-latest
     steps:
@@ -2610,16 +2605,11 @@ jobs:
   run-sv-tests-macos-26-arm64-clang:
     if: >-
       !cancelled()
-      && needs.cache-sv-tests.result == 'success'
       && needs.integration-test-macos-26-arm64-clang.result == 'success'
       && needs.unit-test-macos-26-arm64-clang.result == 'success'
-      && (needs.test-run-sv-tests.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'passed')
     needs:
       - cache-sv-tests
-      - determine-which-script-tests-to-run
       - integration-test-macos-26-arm64-clang
-      - test-run-sv-tests
       - unit-test-macos-26-arm64-clang
     runs-on: macos-26
     steps:
@@ -2644,16 +2634,11 @@ jobs:
       TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
     if: >-
       !cancelled()
-      && needs.cache-sv-tests.result == 'success'
       && needs.integration-test-tsan.result == 'success'
       && needs.unit-test-tsan.result == 'success'
-      && (needs.test-run-sv-tests.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'passed')
     needs:
       - cache-sv-tests
-      - determine-which-script-tests-to-run
       - integration-test-tsan
-      - test-run-sv-tests
       - unit-test-tsan
     runs-on: ubuntu-latest
     steps:
@@ -2676,16 +2661,11 @@ jobs:
   run-sv-tests-ubuntu-24-04-x86-64-clang:
     if: >-
       !cancelled()
-      && needs.cache-sv-tests.result == 'success'
       && needs.integration-test-ubuntu-24-04-x86-64-clang.result == 'success'
       && needs.unit-test-ubuntu-24-04-x86-64-clang.result == 'success'
-      && (needs.test-run-sv-tests.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'passed')
     needs:
       - cache-sv-tests
-      - determine-which-script-tests-to-run
       - integration-test-ubuntu-24-04-x86-64-clang
-      - test-run-sv-tests
       - unit-test-ubuntu-24-04-x86-64-clang
     runs-on: ubuntu-24.04
     steps:
@@ -2708,16 +2688,11 @@ jobs:
   run-sv-tests-ubuntu-24-04-x86-64-gcc:
     if: >-
       !cancelled()
-      && needs.cache-sv-tests.result == 'success'
       && needs.integration-test-ubuntu-24-04-x86-64-gcc.result == 'success'
       && needs.unit-test-ubuntu-24-04-x86-64-gcc.result == 'success'
-      && (needs.test-run-sv-tests.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'passed')
     needs:
       - cache-sv-tests
-      - determine-which-script-tests-to-run
       - integration-test-ubuntu-24-04-x86-64-gcc
-      - test-run-sv-tests
       - unit-test-ubuntu-24-04-x86-64-gcc
     runs-on: ubuntu-24.04
     steps:
@@ -2755,9 +2730,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.run-sv-tests-asan-ubsan.result == 'success'
-      && (needs.test-run-supplemental-e2e-tests.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [determine-which-script-tests-to-run, run-sv-tests-asan-ubsan, test-run-supplemental-e2e-tests]
+    needs: run-sv-tests-asan-ubsan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2814,9 +2787,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.run-sv-tests-macos-26-arm64-clang.result == 'success'
-      && (needs.test-run-supplemental-e2e-tests.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [determine-which-script-tests-to-run, run-sv-tests-macos-26-arm64-clang, test-run-supplemental-e2e-tests]
+    needs: run-sv-tests-macos-26-arm64-clang
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
@@ -2835,9 +2806,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.run-sv-tests-tsan.result == 'success'
-      && (needs.test-run-supplemental-e2e-tests.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [determine-which-script-tests-to-run, run-sv-tests-tsan, test-run-supplemental-e2e-tests]
+    needs: run-sv-tests-tsan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2854,9 +2823,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.run-sv-tests-ubuntu-24-04-x86-64-clang.result == 'success'
-      && (needs.test-run-supplemental-e2e-tests.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [determine-which-script-tests-to-run, run-sv-tests-ubuntu-24-04-x86-64-clang, test-run-supplemental-e2e-tests]
+    needs: run-sv-tests-ubuntu-24-04-x86-64-clang
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -2873,9 +2840,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.run-sv-tests-ubuntu-24-04-x86-64-gcc.result == 'success'
-      && (needs.test-run-supplemental-e2e-tests.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [determine-which-script-tests-to-run, run-sv-tests-ubuntu-24-04-x86-64-gcc, test-run-supplemental-e2e-tests]
+    needs: run-sv-tests-ubuntu-24-04-x86-64-gcc
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
