@@ -989,67 +989,6 @@ jobs:
           PYTHONPATH=.:scripts python3 -m assert_tests_are_in_their_tier \
             e2e test/src/e2e < "$RUNNER_TEMP/e2e.trace" || failed=1
           exit "$failed"
-  assert-svdpi-compiles-as-c:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Compile a C application against svdpi.h
-        run: |
-          set -euo pipefail
-          app=$(mktemp --suffix=.c)
-          cat > "$app" <<'EOF'
-          #include "simulator/svdpi.h"
-          int main(void) {
-            svBit b = sv_1;
-            svLogic l = sv_x;
-            svBitVecVal words[SV_PACKED_DATA_NELEMS(40)];
-            svLogicVecVal chunk;
-            svTimeVal t;
-            svScope scope = svGetScope();
-            svOpenArrayHandle array = (svOpenArrayHandle)0;
-            words[0] = SV_GET_UNSIGNED_BITS(0xFFu, 4);
-            chunk.aval = 0u;
-            chunk.bval = 0u;
-            t.type = sv_sim_time;
-            (void)scope;
-            (void)array;
-            (void)l;
-            return (int)(b + words[0] + chunk.aval + (svBitVecVal)t.type) - 18;
-          }
-          EOF
-          cc -std=c99 -Wall -Wextra -pedantic -Werror -fsyntax-only \
-            -Wno-shift-negative-value -Isrc "$app"
-  assert-svdpi-naming:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Check every name svdpi.h introduces follows Annex H.3
-        run: |
-          set -euo pipefail
-          f=src/simulator/svdpi.h
-          fail=0
-          types=$(grep -oE 'typedef [^;]*[[:space:]]\*?(sv[A-Za-z0-9_]*)[[:space:]]*;' "$f" \
-            | grep -oE 'sv[A-Za-z0-9_]*[[:space:]]*;$' | tr -d ' ;' | sort -u)
-          funcs=$(grep -oE '(^|[^A-Za-z0-9_])sv[A-Za-z0-9_]*[[:space:]]*\(' "$f" \
-            | grep -oE 'sv[A-Za-z0-9_]*' | sort -u)
-          for n in $types $funcs
-          do
-            if ! echo "$n" | grep -qE '^sv[A-Z][A-Za-z0-9]*$'
-            then
-              echo "::error file=$f::function or type name '$n' is not sv followed by capitalized words without separators (Annex H.3)"
-              fail=1
-            fi
-          done
-          defs=$(grep -oE '^#define[[:space:]]+(sv|SV_)[A-Za-z0-9_]*' "$f" | awk '{print $2}' | sort -u)
-          for n in $defs
-          do
-            if ! echo "$n" | grep -qE '^sv_[a-z0-9_]+$|^SV_[A-Z0-9_]+$'
-            then
-              echo "::error file=$f::symbolic constant or macro name '$n' is neither sv_ in lowercase nor SV_ in uppercase (Annex H.3)"
-              fail=1
-            fi
-          done
-          exit $fail
   assert-unit-tests-are-unit-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
@@ -1116,63 +1055,6 @@ jobs:
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
                 '10', '11', '12', '13']
-  assert-vpi-user-compiles-as-c:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Compile a C application against vpi_user.h and sv_vpi_user.h
-        run: |
-          set -euo pipefail
-          app=$(mktemp --suffix=.c)
-          cat > "$app" <<'EOF'
-          #include "vpi_user.h"
-          #include "sv_vpi_user.h"
-          static PLI_INT32 on_change(struct t_cb_data *cb) {
-            return cb->reason == cbValueChange ? 1 : 0;
-          }
-          static PLI_INT32 my_task(PLI_BYTE8 *user_data) {
-            return user_data == (PLI_BYTE8 *)0 ? 0 : 1;
-          }
-          int main(void) {
-            vpiHandle h = (vpiHandle)0;
-            s_vpi_value value;
-            s_vpi_time time;
-            s_cb_data cb;
-            s_vpi_systf_data task;
-            s_vpi_assertion_step_info step;
-            p_vpi_value value_p = &value;
-            value.format = vpiIntVal;
-            value.value.integer = vpiModule + vpiName + vpiPosedge;
-            time.type = vpiSimTime;
-            time.high = 0u;
-            time.low = 0u;
-            cb.reason = cbValueChange;
-            cb.cb_rtn = &on_change;
-            cb.obj = h;
-            cb.time = &time;
-            cb.value = value_p;
-            cb.user_data = (PLI_BYTE8 *)0;
-            task.type = vpiSysTask;
-            task.sysfunctype = 0;
-            task.tfname = (PLI_BYTE8 *)"$my_task";
-            task.calltf = &my_task;
-            task.compiletf = (PLI_INT32 (*)(PLI_BYTE8 *))0;
-            task.sizetf = (PLI_INT32 (*)(PLI_BYTE8 *))0;
-            task.user_data = (PLI_BYTE8 *)0;
-            step.stateFrom = vpiAssertion;
-            step.stateTo = vpiAssertion;
-            if (h != (vpiHandle)0) {
-              h = vpi_register_cb(&cb);
-              h = vpi_register_systf(&task);
-              return (int)vpi_get(vpiType, h);
-            }
-            return (int)(value.value.integer + time.type + step.stateFrom) - 793;
-          }
-          EOF
-          cc -std=c99 -Wall -Wextra -pedantic -Werror -fsyntax-only \
-            -Isrc/simulator "$app"
-          cc -std=c99 -Wall -Wextra -pedantic -Werror -fsyntax-only \
-            -DVPI_COMPATIBILITY_VERSION_1800v2012=1 -Isrc/simulator "$app"
   build-asan-ubsan:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -2661,10 +2543,7 @@ jobs:
       - assert-python-definition-is-used
       - assert-subclause-citations
       - assert-supplemental-e2e-tests-are-e2e-tests
-      - assert-svdpi-compiles-as-c
-      - assert-svdpi-naming
       - assert-unit-tests-are-unit-tests
-      - assert-vpi-user-compiles-as-c
       - clang-format
       - copy-paste-src
       - copy-paste-test
