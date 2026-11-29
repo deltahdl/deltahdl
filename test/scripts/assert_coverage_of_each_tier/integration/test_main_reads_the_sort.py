@@ -73,15 +73,23 @@ def run_e2e(
     return main()
 
 
-def test_the_e2e_tier_reports_the_gaps_of_every_function_of_the_program(
+def test_the_e2e_tier_reports_a_line_no_e2e_test_reaches(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     run_e2e(monkeypatch, tmp_path, export([A_CPP], [LOAD, PURE]))
-    printed = capsys.readouterr().out
-    assert "line 11 of _ZN5delta4LoadEv is reached by no e2e test" in printed
+    assert "line 11 of _ZN5delta4LoadEv is reached by no e2e test" in (
+        capsys.readouterr().out
+    )
+
+
+def test_the_e2e_tier_reports_a_branch_side_no_e2e_test_takes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_e2e(monkeypatch, tmp_path, export([A_CPP], [LOAD, PURE]))
     assert ("the condition at 2:7 in _ZN12_GLOBAL__N_14PureEv is never false "
-            "under the e2e tests") in printed
+            "under the e2e tests") in capsys.readouterr().out
 
 
 def test_an_e2e_tier_its_tests_reach_in_full_answers_zero(
