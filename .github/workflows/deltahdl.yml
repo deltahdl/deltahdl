@@ -329,8 +329,8 @@ jobs:
       - name: Unpack the build tree
         run: |
           mkdir -p build
-          tar -C build -xf build.tar
-          rm build.tar
+          tar -C build --zstd -xf build.tar.zst
+          rm build.tar.zst
       - name: Choose the shard's integration tests
         run: |
           grep -oP 'add_integration_test\(\K[^)]+' \
@@ -1014,8 +1014,8 @@ jobs:
       - name: Unpack the build tree
         run: |
           mkdir -p build
-          tar -C build -xf build.tar
-          rm build.tar
+          tar -C build --zstd -xf build.tar.zst
+          rm build.tar.zst
       - name: Choose the shard's unit tests
         run: |
           grep -oP 'add_unit_test\(\K[^)]+' \
@@ -1158,8 +1158,8 @@ jobs:
       - name: Unpack the build tree
         run: |
           mkdir -p build
-          tar -C build -xf build.tar
-          rm build.tar
+          tar -C build --zstd -xf build.tar.zst
+          rm build.tar.zst
       - name: Stamp the sources as older than the prebuilt tree
         run: |
           find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
@@ -1213,12 +1213,13 @@ jobs:
       - name: Slim build output
         run: find build -name '*.o' -delete
       - name: Pack the build tree
-        run: tar -C build -cf build.tar .
+        run: tar -C build -I 'zstd -T0' -cf build.tar.zst .
       - name: Upload build
         uses: actions/upload-artifact@v7
         with:
+          compression-level: 0
           name: build-coverage-integration-tests
-          path: build.tar
+          path: build.tar.zst
           retention-days: 1
   build-coverage-lib:
     env:
@@ -1284,12 +1285,13 @@ jobs:
           ccache -s
           du -sk "$CCACHE_DIR"
       - name: Pack the build tree
-        run: tar -C build -cf build.tar .
+        run: tar -C build -I 'zstd -T0' -cf build.tar.zst .
       - name: Upload build
         uses: actions/upload-artifact@v7
         with:
+          compression-level: 0
           name: build-coverage-lib
-          path: build.tar
+          path: build.tar.zst
           retention-days: 1
       - name: Upload simulator
         uses: actions/upload-artifact@v7
@@ -1327,8 +1329,8 @@ jobs:
       - name: Unpack the build tree
         run: |
           mkdir -p build
-          tar -C build -xf build.tar
-          rm build.tar
+          tar -C build --zstd -xf build.tar.zst
+          rm build.tar.zst
       - name: Stamp the sources as older than the prebuilt tree
         run: |
           find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
@@ -1381,12 +1383,13 @@ jobs:
       - name: Slim build output
         run: find build -name '*.o' -delete
       - name: Pack the build tree
-        run: tar -C build -cf build.tar .
+        run: tar -C build -I 'zstd -T0' -cf build.tar.zst .
       - name: Upload build
         uses: actions/upload-artifact@v7
         with:
+          compression-level: 0
           name: build-coverage-unit-tests
-          path: build.tar
+          path: build.tar.zst
           retention-days: 1
   build-macos-26-arm64-clang:
     env:
@@ -2247,8 +2250,8 @@ jobs:
       - name: Unpack the build tree
         run: |
           mkdir -p build
-          tar -C build -xf build.tar
-          rm build.tar
+          tar -C build --zstd -xf build.tar.zst
+          rm build.tar.zst
       - id: shard
         name: Choose the shard's integration tests and their cases
         run: |
@@ -3126,8 +3129,8 @@ jobs:
       - name: Unpack the build tree
         run: |
           mkdir -p build
-          tar -C build -xf build.tar
-          rm build.tar
+          tar -C build --zstd -xf build.tar.zst
+          rm build.tar.zst
       - id: shard
         name: Choose the shard's unit tests and their cases
         run: |
