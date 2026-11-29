@@ -1,6 +1,6 @@
 ---
 name: a-push-starts-a-run-per-workflow
-description: "A push can start a run of more than one workflow, `deltahdl` and `scripts` among them; `gh run list --commit <sha> --limit 1` returns only one, so watch every run the commit started or filter with `--workflow deltahdl`"
+description: "A push can start a run of more than one workflow, `deltahdl` and `markdownlint` among them; `gh run list --commit <sha> --limit 1` returns only one, so watch every run the commit started or filter with `--workflow deltahdl`"
 metadata:
   node_type: memory
   type: feedback
@@ -11,12 +11,12 @@ metadata:
 # A push starts a run per workflow
 
 A push to main starts a run of every workflow whose path filter it matches,
-so one commit can have a `deltahdl` run and a `scripts` run side by side.
+so one commit can have a `deltahdl` run and a `markdownlint` run side by side.
 Watch every run `gh run list --commit <sha>` lists, or name the one that
 holds the verdict with `--workflow deltahdl`.
 
 **Why:** `gh run list --commit <sha> --limit 1` returns only one of the
-commit's runs, and it may be the short `scripts` one. Read alone, its green
+commit's runs, and it may be the short `markdownlint` one. Read alone, its green
 conclusion passes for the push's verdict while the `deltahdl` run is still
 going.
 

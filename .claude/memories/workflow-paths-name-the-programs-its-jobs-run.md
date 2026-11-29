@@ -10,8 +10,8 @@ metadata:
 
 # A workflow's paths name the programs its jobs run
 
-`.github/workflows/deltahdl.yml` watches the Python trees its jobs run as well as the C++ ones: `lib/python/run_tests_common/`, `scripts/run_supplemental_e2e_tests/` and `scripts/run_sv_tests/` for the supplemental e2e and sv-tests jobs, and `scripts/assert_subclause_citations/` for `assert-subclause-citations`.
+`.github/workflows/deltahdl.yml` watches the Python trees its jobs run as well as the C++ ones, all of `lib/`, `scripts/` and `test/`: its jobs run the programs there, such as `run_supplemental_e2e_tests` and `run_sv_tests` in the supplemental e2e and sv-tests jobs and `assert_subclause_citations` in `assert-subclause-citations`, and `test-scripts` runs their own tests.
 
-**Why:** The unit tests of those programs run in `.github/workflows/scripts.yml`. Without the entries, a change to one of them would be exercised by its unit tests alone and never by the job that runs it.
+**Why:** Without the entries, a change to one of those programs would never meet the job that runs it, nor its own tests.
 
 **How to apply:** When a job in a workflow starts running a program from another tree, add that tree to the workflow's `paths` filter in the same commit, and add it to the tree list of the workflow's `assert-no-comments` job, which mirrors the filter.

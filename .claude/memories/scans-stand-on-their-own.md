@@ -19,4 +19,6 @@ Each scanning job and step in the workflows reports its own result, whatever any
 - No scanning job lists another scanning job, or a job that decides from the changed paths, in its `needs:`.
 - In a job that runs several scans in a row, every step that reports findings of its own carries `if: ${{ !cancelled() }}`, as the markdownlint and yamllint jobs do. The job still fails when any one of them fails, and one run names every breach.
 
+The tests of the Python scripts are not scans: `find-scripts-to-test` decides which of them run, as [script-tests-run-only-on-untested-code](script-tests-run-only-on-untested-code.md) has it. The Python scans, `mypy-*`, `pylint-*`, the jscpd steps of `copy-paste-*` and the `assert-*` tools, run on every run.
+
 Related: [ci-shows-all-output](ci-shows-all-output.md), [failing-loudly-in-orchestrators](failing-loudly-in-orchestrators.md).

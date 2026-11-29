@@ -239,6 +239,27 @@ jobs:
               build/src/libdeltahdl.so \
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
+  assert-every-dataclass-field-is-read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-every-dataclass-field-is-read
+        run: pip install assert-every-dataclass-field-is-read
+      - name: Assert every dataclass field is read
+        run: >-
+          assert-every-dataclass-field-is-read
+          --verbose
+          ${{ github.workspace }}/lib/python/
+          ${{ github.workspace }}/scripts/
   assert-file-and-registration-sets-agree:
     runs-on: ubuntu-latest
     steps:
@@ -382,16 +403,10 @@ jobs:
           ${{ github.workspace }}/.github/workflows/deltahdl.yml
           ${{ github.workspace }}/CMakeLists.txt
           ${{ github.workspace }}/etc/
-          ${{ github.workspace }}/lib/cpp/
-          ${{ github.workspace }}/lib/python/run_tests_common/
-          ${{ github.workspace }}/scripts/assert_coverage_of_each_tier/
-          ${{ github.workspace }}/scripts/assert_subclause_citations/
-          ${{ github.workspace }}/scripts/assert_tests_are_in_their_tier/
-          ${{ github.workspace }}/scripts/run_supplemental_e2e_tests/
-          ${{ github.workspace }}/scripts/run_sv_tests/
+          ${{ github.workspace }}/lib/
+          ${{ github.workspace }}/scripts/
           ${{ github.workspace }}/src/
-          ${{ github.workspace }}/test/CMakeLists.txt
-          ${{ github.workspace }}/test/src/
+          ${{ github.workspace }}/test/
   assert-no-duplicate-test-names:
     runs-on: ubuntu-latest
     steps:
@@ -561,7 +576,8 @@ jobs:
       - name: Assert no inline directives
         run: >-
           assert-no-inline-directives
-          --tools clang-tidy,clang-format,clang-diagnostic
+          --tools clang-tidy,clang-format,clang-diagnostic,pylint,mypy,yamllint
+          --verbose
           ${{ github.workspace }}
   assert-no-linter-config-files:
     runs-on: ubuntu-latest
@@ -601,6 +617,28 @@ jobs:
             fi
           done
           exit $fail
+  assert-no-pytest-plugin-declarations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-no-pytest-plugin-declarations
+        run: pip install assert-no-pytest-plugin-declarations
+      - name: Assert no pytest plugin declarations
+        run: >-
+          assert-no-pytest-plugin-declarations
+          --verbose
+          ${{ github.workspace }}/lib/python/
+          ${{ github.workspace }}/test/lib/python/
+          ${{ github.workspace }}/test/scripts/
   assert-no-repeated-subclause:
     runs-on: ubuntu-latest
     steps:
@@ -795,6 +833,105 @@ jobs:
             fi
           done
           exit $fail
+  assert-one-assert-per-pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-one-assert-per-pytest
+        run: pip install assert-one-assert-per-pytest
+      - name: Assert one assert per pytest
+        run: >-
+          assert-one-assert-per-pytest
+          --verbose
+          ${{ github.workspace }}/test/lib/python/
+          ${{ github.workspace }}/test/scripts/
+  assert-pytest-class-holds-state:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-pytest-class-holds-state
+        run: pip install assert-pytest-class-holds-state
+      - name: Assert every pytest class holds state
+        run: >-
+          assert-pytest-class-holds-state
+          --verbose
+          ${{ github.workspace }}/test/lib/python/
+          ${{ github.workspace }}/test/scripts/
+  assert-pytest-fixture-name-is-needed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-pytest-fixture-name-is-needed
+        run: pip install assert-pytest-fixture-name-is-needed
+      - name: Assert every pytest fixture name is needed
+        run: >-
+          assert-pytest-fixture-name-is-needed
+          --verbose
+          ${{ github.workspace }}/lib/python/
+          ${{ github.workspace }}/test/lib/python/
+          ${{ github.workspace }}/test/scripts/
+  assert-python-definition-is-used:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-python-definition-is-used
+        run: pip install assert-python-definition-is-used
+      - name: Assert every lib/python definition is used outside its own tests
+        run: >-
+          assert-python-definition-is-used
+          --verbose
+          --dont-search-in '${{ github.workspace }}/test/lib/python/{package}'
+          --search-in ${{ github.workspace }}/lib/python/
+          --search-in ${{ github.workspace }}/scripts/
+          --search-in ${{ github.workspace }}/test/lib/python/
+          --search-in ${{ github.workspace }}/test/scripts/
+          ${{ github.workspace }}/lib/python/
+      - name: Assert every scripts definition is used outside its own tests
+        run: >-
+          assert-python-definition-is-used
+          --verbose
+          --dont-search-in '${{ github.workspace }}/test/scripts/{package}'
+          --search-in ${{ github.workspace }}/lib/python/
+          --search-in ${{ github.workspace }}/scripts/
+          --search-in ${{ github.workspace }}/test/lib/python/
+          --search-in ${{ github.workspace }}/test/scripts/
+          ${{ github.workspace }}/scripts/
   assert-subclause-citations:
     runs-on: ubuntu-latest
     steps:
@@ -1905,12 +2042,20 @@ jobs:
             unzip "$PMD"
           fi
           echo "$PWD/pmd-bin-$PMD_VER/bin" >> "$GITHUB_PATH"
-      - name: Detect copy-paste in source (C++)
+      - name: Install jscpd
+        run: npm install -g jscpd
+      - if: ${{ !cancelled() }}
+        name: Detect copy-paste in source (C++)
         run: >-
           pmd cpd
           --minimum-tokens 100
           --language cpp
           --dir src/
+      - if: ${{ !cancelled() }}
+        name: Detect copy-paste in source (Python)
+        run: >-
+          jscpd --pattern "**/*.py" --threshold 0
+          --reporters console lib/python/ scripts/
   copy-paste-test:
     runs-on: ubuntu-latest
     steps:
@@ -1954,13 +2099,21 @@ jobs:
             unzip "$PMD"
           fi
           echo "$PWD/pmd-bin-$PMD_VER/bin" >> "$GITHUB_PATH"
-      - name: Detect copy-paste in tests (C++)
+      - name: Install jscpd
+        run: npm install -g jscpd
+      - if: ${{ !cancelled() }}
+        name: Detect copy-paste in tests (C++)
         run: >-
           pmd cpd
           --minimum-tokens 100
           --language cpp
           --dir test/src/
           --dir lib/cpp/
+      - if: ${{ !cancelled() }}
+        name: Detect copy-paste in tests (Python)
+        run: >-
+          jscpd --pattern "**/*.py" --threshold 0
+          --reporters console lib/python/ test/scripts/ test/lib/python/
   determine-testing-tier-of-source-code:
     if: ${{ !cancelled() }}
     name: determine-testing-tier-of-source-code-shard-${{ matrix.shard }}
@@ -2016,6 +2169,57 @@ jobs:
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
                 '10', '11', '12', '13', '14', '15', '16']
+  find-scripts-to-test:
+    outputs:
+      untested: ${{ steps.find.outputs.untested }}
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        id: find
+        name: Find the scripts whose tests have not passed on their current code
+        run: |
+          set -euo pipefail
+          shared_by_lib_tests='lib/__init__.py lib/python/__init__.py test/lib/python/conftest.py'
+          shared_by_script_tests='lib/__init__.py lib/python/__init__.py lib/python/test_utils/ test/scripts/__init__.py test/scripts/conftest.py'
+          untested='[]'
+          while read -r name tests module own; do
+            case "$tests" in
+              test/lib/python/*) shared=$shared_by_lib_tests ;;
+              test/scripts/*) shared=$shared_by_script_tests ;;
+              *) echo "::error::$name: $tests is under neither test/lib/python/ nor test/scripts/"; exit 1 ;;
+            esac
+            echo "$name: pytest $tests --cov=$module, over this code:"
+            files=$(git ls-files --error-unmatch --stage -- $own $shared)
+            echo "$files"
+            hash=$(printf '%s %s\n%s\n' "$tests" "$module" "$files" | sha256sum | cut -d' ' -f1)
+            key="script-tests-passed-$name-$hash"
+            found=$(gh cache list --key "$key" --json key --jq '.[].key')
+            echo "$found"
+            if [ "$GITHUB_EVENT_NAME" = push ] && grep -qFx -- "$key" <<< "$found"; then
+              echo "$name: not tested again, since a run passed its tests on this code and recorded $key"
+            else
+              echo "$name: test-$name runs, and records $key when its tests pass"
+              untested=$(jq -c --arg name "$name" --arg tests "$tests" \
+                --arg module "$module" --arg key "$key" \
+                '. + [{$name, $tests, $module, $key}]' <<< "$untested")
+            fi
+          done <<'SCRIPTS'
+          assert-coverage-of-each-tier test/scripts/assert_coverage_of_each_tier/ assert_coverage_of_each_tier scripts/assert_coverage_of_each_tier/ test/scripts/assert_coverage_of_each_tier/
+          assert-no-duplicate-type-definitions test/scripts/assert_no_duplicate_type_definitions/unit/ assert_no_duplicate_type_definitions scripts/assert_no_duplicate_type_definitions/ test/scripts/assert_no_duplicate_type_definitions/
+          assert-subclause-citations test/scripts/assert_subclause_citations/unit/ assert_subclause_citations scripts/assert_subclause_citations/ test/scripts/assert_subclause_citations/
+          assert-tests-are-in-their-tier test/scripts/assert_tests_are_in_their_tier/unit/ assert_tests_are_in_their_tier scripts/assert_tests_are_in_their_tier/ test/scripts/assert_tests_are_in_their_tier/
+          lib-run-tests-common test/lib/python/run_tests_common/ lib.python.run_tests_common lib/python/run_tests_common/ test/lib/python/run_tests_common/
+          lib-test-utils test/lib/python/test_utils/unit/ lib.python.test_utils lib/python/test_utils/ test/lib/python/test_utils/
+          run-supplemental-e2e-tests test/scripts/run_supplemental_e2e_tests/ run_supplemental_e2e_tests lib/python/run_tests_common/ scripts/run_supplemental_e2e_tests/ test/scripts/run_supplemental_e2e_tests/
+          run-sv-tests test/scripts/run_sv_tests/ run_sv_tests lib/python/run_tests_common/ scripts/run_sv_tests/ test/scripts/run_sv_tests/
+          SCRIPTS
+          echo "untested=$untested" | tee -a "$GITHUB_OUTPUT"
   integration-test-asan-ubsan:
     env:
       ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
@@ -2206,6 +2410,45 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+  mypy-src:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: pip install mypy pytest pyyaml types-PyYAML
+      - name: Run mypy on source
+        run: >-
+          PYTHONPATH=.:scripts python3 -m mypy --strict
+          lib/python/ scripts/
+  mypy-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: pip install mypy pytest pyyaml types-PyYAML
+      - name: Run mypy on tests
+        run: >-
+          MYPYPATH=.:scripts
+          python3 -m mypy --strict --explicit-package-bases
+          lib/python/ test/scripts/ test/lib/python/
   prune-ccache:
     if: >-
       !cancelled()
@@ -2240,6 +2483,53 @@ jobs:
             echo "Deleting superseded cache entry: ${key}"
             gh cache delete "${key}" || echo "::warning::could not delete ${key}"
           done
+  pylint-src:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: pip install pylint pytest pyyaml types-PyYAML
+      - name: Run pylint on source
+        run: >-
+          PYTHONPATH=.:scripts python3 -m pylint
+          lib/python/ scripts/
+          --disable=missing-class-docstring
+          --disable=missing-function-docstring
+          --disable=missing-module-docstring
+          --fail-on=C,R,W --fail-under=10.0
+  pylint-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: pip install pylint pytest pyyaml types-PyYAML
+      - name: Run pylint on tests
+        run: >-
+          PYTHONPATH=.:scripts
+          python3 -m pylint --recursive=y
+          lib/python/ test/scripts/ test/lib/python/
+          --disable=missing-class-docstring
+          --disable=missing-function-docstring
+          --disable=missing-module-docstring
+          --fail-on=C,R,W --fail-under=10.0
   release:
     if: >-
       github.ref_name == 'main'
@@ -2628,6 +2918,43 @@ jobs:
           name: profraw-sv-tests
           path: profraw/
           retention-days: 1
+  test-scripts:
+    if: needs.find-scripts-to-test.outputs.untested != '[]'
+    name: test-${{ matrix.name }}
+    needs: find-scripts-to-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: pip install pytest pytest-cov
+      - name: Run tests with 100% coverage gate
+        run: >-
+          PYTHONPATH=.:scripts python3 -m pytest
+          ${{ matrix.tests }} -v
+          --cov=${{ matrix.module }}
+          --cov-branch
+          --cov-report=term-missing
+          --cov-fail-under=100
+      - name: Write the record that the tests passed on this code
+        run: echo "$GITHUB_SHA" | tee "$RUNNER_TEMP/script-tests-passed"
+      - name: Save the record
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ matrix.key }}
+          path: ${{ runner.temp }}/script-tests-passed
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.find-scripts-to-test.outputs.untested) }}
   unit-test-asan-ubsan:
     env:
       ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
@@ -2856,14 +3183,8 @@ on:
       - .github/workflows/deltahdl.yml
       - CMakeLists.txt
       - etc/**
-      - lib/cpp/**
-      - lib/python/run_tests_common/**
-      - scripts/assert_coverage_of_each_tier/**
-      - scripts/assert_subclause_citations/**
-      - scripts/assert_tests_are_in_their_tier/**
-      - scripts/run_supplemental_e2e_tests/**
-      - scripts/run_sv_tests/**
+      - lib/**
+      - scripts/**
       - src/**
-      - test/CMakeLists.txt
-      - test/src/**
+      - test/**
   workflow_dispatch:
