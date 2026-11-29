@@ -953,6 +953,39 @@ jobs:
       - uses: actions/checkout@v5
       - name: Assert every citation names a clause and every message one rule
         run: PYTHONPATH=.:scripts python3 -m assert_subclause_citations
+  assert-supplemental-e2e-tests-are-e2e-tests:
+    env:
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    if: ${{ !cancelled() && !failure() }}
+    needs: [build-coverage-lib, test-assert-tests-are-in-their-tier, test-run-supplemental-e2e-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install strace
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y strace
+      - name: Download simulator
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage-simulator
+          path: build/src/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Trace every case of the supplemental e2e suite
+        run: |
+          filter=$(PYTHONPATH=.:scripts \
+            python3 -m assert_tests_are_in_their_tier filter)
+          failed=0
+          if ! PYTHONPATH=.:scripts strace -f -qq -v --seccomp-bpf -s 65536 \
+            -e signal=none -e trace="$filter" -o "$RUNNER_TEMP/e2e.trace" \
+            python3 -m run_supplemental_e2e_tests; then
+            echo "::error::the supplemental e2e suite failed under the trace"
+            failed=1
+          fi
+          PYTHONPATH=.:scripts python3 -m assert_tests_are_in_their_tier \
+            e2e test/src/e2e < "$RUNNER_TEMP/e2e.trace" || failed=1
+          exit "$failed"
   assert-svdpi-compiles-as-c:
     runs-on: ubuntu-latest
     steps:
@@ -2276,7 +2309,7 @@ jobs:
           assert-coverage-of-each-tier scripts/assert_coverage_of_each_tier/ test/scripts/assert_coverage_of_each_tier/
           assert-no-duplicate-type-definitions scripts/assert_no_duplicate_type_definitions/ test/scripts/assert_no_duplicate_type_definitions/
           assert-subclause-citations scripts/assert_subclause_citations/ test/scripts/assert_subclause_citations/
-          assert-tests-are-in-their-tier scripts/assert_tests_are_in_their_tier/ test/scripts/assert_tests_are_in_their_tier/
+          assert-tests-are-in-their-tier scripts/assert_tests_are_in_their_tier/ lib/python/run_tests_common/ test/scripts/assert_tests_are_in_their_tier/
           run-supplemental-e2e-tests scripts/run_supplemental_e2e_tests/ lib/python/run_tests_common/ test/scripts/run_supplemental_e2e_tests/
           run-sv-tests scripts/run_sv_tests/ lib/python/run_tests_common/ test/scripts/run_sv_tests/
           SCRIPTS
@@ -2624,6 +2657,7 @@ jobs:
       - assert-pytest-fixture-name-is-needed
       - assert-python-definition-is-used
       - assert-subclause-citations
+      - assert-supplemental-e2e-tests-are-e2e-tests
       - assert-svdpi-compiles-as-c
       - assert-svdpi-naming
       - assert-unit-tests-are-unit-tests
@@ -2894,7 +2928,7 @@ jobs:
       && needs.build-coverage-lib.result == 'success'
       && (needs.test-run-supplemental-e2e-tests.result == 'success'
       || needs.find-scripts-to-test.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [assert-integration-tests-are-integration-tests, assert-unit-tests-are-unit-tests, build-coverage-lib, find-scripts-to-test, test-run-supplemental-e2e-tests]
+    needs: [assert-integration-tests-are-integration-tests, assert-supplemental-e2e-tests-are-e2e-tests, assert-unit-tests-are-unit-tests, build-coverage-lib, find-scripts-to-test, test-run-supplemental-e2e-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3091,7 +3125,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.find-scripts-to-test.outputs.assert-tests-are-in-their-tier == 'untested'
-    needs: [find-scripts-to-test, test-lib-test-utils]
+    needs: [find-scripts-to-test, test-lib-run-tests-common, test-lib-test-utils]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

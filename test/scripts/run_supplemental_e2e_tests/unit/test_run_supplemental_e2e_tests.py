@@ -509,6 +509,16 @@ def test_a_case_without_an_artifact_file_judges_the_text_alone(
     assert outcome == (True, "")
 
 
+def test_a_case_marker_is_written_to_no_descriptor(rst: ModuleType) -> None:
+    with patch.object(rst.os, "write") as write:
+        rst.write_case_marker("start", "alu")
+    assert write.call_args.args == (-1, b"deltahdl-case-start alu\n")
+
+
+def test_a_case_marker_nothing_receives_raises_nothing(rst: ModuleType) -> None:
+    assert rst.write_case_marker("end", "alu") is None
+
+
 def test_running_the_package_as_a_module_calls_main(
     rst: ModuleType,
     calls_made_by_running_as_a_module: Callable[[ModuleType], list[str]],

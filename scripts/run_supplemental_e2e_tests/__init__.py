@@ -28,6 +28,13 @@ ARTIFACT_RECORD_SUFFIX = ".artifact.expected"
 
 VCD_DATE_SECTION = re.compile(r"\$date\b.*?\$end\b", re.DOTALL)
 
+CASE_MARKER_DESCRIPTOR = -1
+
+
+def write_case_marker(event: str, name: str) -> None:
+    with contextlib.suppress(OSError):
+        os.write(CASE_MARKER_DESCRIPTOR, f"deltahdl-case-{event} {name}\n".encode())
+
 
 def visible_output(result: subprocess.CompletedProcess[str]) -> str:
     combined = f"{result.stdout}{result.stderr}"
@@ -239,7 +246,9 @@ def main() -> None:
     failed = 0
     for sv_path, expected_path in tests:
         name = sv_path.stem
+        write_case_marker("start", name)
         ok, detail = run_test(sv_path, expected_path)
+        write_case_marker("end", name)
         print_result(ok, name)
         passed += ok
         failed += not ok

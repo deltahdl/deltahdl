@@ -3,6 +3,8 @@ import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from lib.python.run_tests_common import BINARY, REPO_ROOT
+
 FILE_SYSTEM_CALLS = (
     "open", "openat", "openat2", "creat", "mkdir", "mkdirat", "unlink",
     "unlinkat", "rmdir", "rename", "renameat", "renameat2", "link", "linkat",
@@ -21,6 +23,8 @@ _RUN_RE = re.compile(r"\[ RUN      \] (?P<case>[^\\\" ]+)\\n")
 _PATH_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _DESCRIPTOR_STAT_RE = re.compile(r'^\d+, "", ')
 _LIBRARY_RE = re.compile(r"\.so(\.[0-9]+)*$")
+_PRELOAD_ENTRY = '"LD_PRELOAD='
+PROGRAM = BINARY.relative_to(REPO_ROOT)
 
 
 @dataclass(frozen=True)
@@ -97,6 +101,27 @@ def integration_findings(trace: Trace) -> list[str]:
     ]
 
 
+def starts_the_program(call: OutsideCall) -> bool:
+    return call.call in PROGRAM_CALLS and first_path(call.args) == str(BINARY)
+
+
+def e2e_findings(trace: Trace) -> list[str]:
+    starts = [call for call in trace.calls if starts_the_program(call)]
+    started = {call.case for call in starts}
+    findings = [
+        f"{case} starts no {PROGRAM}"
+        for case in trace.cases
+        if case not in started
+    ] + [
+        f"{call.case} starts {PROGRAM} with LD_PRELOAD set"
+        for call in starts
+        if _PRELOAD_ENTRY in call.args
+    ]
+    if not trace.cases:
+        findings.append("the trace shows no case")
+    return findings
+
+
 def proof_findings(trace: Trace) -> list[str]:
     names = {call.call for call in trace.calls}
     wanted: dict[str, bool] = {
@@ -117,6 +142,7 @@ def proof_findings(trace: Trace) -> list[str]:
 TIER_FINDINGS = {
     "unit": unit_findings,
     "integration": integration_findings,
+    "e2e": e2e_findings,
     "proof": proof_findings,
 }
 
@@ -128,7 +154,7 @@ def main() -> int:
         return 0
     if len(argv) != 2 or argv[0] not in TIER_FINDINGS:
         print("usage: assert_tests_are_in_their_tier filter | "
-              "(unit | integration | proof) <test source> < <strace output>")
+              "(unit | integration | e2e | proof) <test source> < <strace output>")
         return 2
     tier, source = argv
     trace = read_trace(sys.stdin)

@@ -135,3 +135,29 @@ def test_a_malformed_exit_file_does_not_stop_the_later_cases(
 
     get_exit_code(run)
     assert "supplemental-e2e-tests summary: 1/2 passed, 1 failed" in capsys.readouterr().out
+
+
+def test_each_case_runs_between_its_start_and_end_markers(
+    rst: ModuleType,
+    e2e_test_tree: Path,
+    get_exit_code: Callable[[Callable[[], object]], int | str | None],
+) -> None:
+    events: list[tuple[str, str]] = []
+
+    def fake_run(cmd: list[str], **_: Any) -> MagicMock:
+        events.append(("run", Path(cmd[1]).stem))
+        mock = MagicMock()
+        mock.stdout = ""
+        mock.stderr = ""
+        return mock
+
+    def run() -> None:
+        with patch.object(rst, "write_case_marker",
+                          side_effect=lambda event, name: events.append((event, name))):
+            _run_main_with_fake(rst, e2e_test_tree, fake_run)
+
+    get_exit_code(run)
+    assert events == [
+        ("start", "fail"), ("run", "fail"), ("end", "fail"),
+        ("start", "hello"), ("run", "hello"), ("end", "hello"),
+    ]

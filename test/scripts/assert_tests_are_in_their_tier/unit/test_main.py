@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 import pytest
 
-from .strace_lines import OPEN_A_FILE, case_lines, ran
+from .strace_lines import OPEN_A_FILE, START_DELTAHDL, case_lines, ran
 
 Runner = Callable[[list[str], list[str]], int]
 
@@ -17,7 +17,7 @@ def test_filter_prints_the_calls_to_trace(
 
 
 def test_an_unknown_tier_answers_two(run_main: Runner) -> None:
-    assert run_main(["e2e", "t.cpp"], []) == 2
+    assert run_main(["system", "t.cpp"], []) == 2
 
 
 def test_a_unit_binary_in_process_answers_zero(run_main: Runner) -> None:
@@ -26,6 +26,15 @@ def test_a_unit_binary_in_process_answers_zero(run_main: Runner) -> None:
 
 def test_a_unit_binary_calling_outside_answers_one(run_main: Runner) -> None:
     assert run_main(["unit", "t.cpp"], case_lines("S.A", OPEN_A_FILE)) == 1
+
+
+def test_an_e2e_suite_starting_deltahdl_answers_zero(run_main: Runner) -> None:
+    lines = case_lines("alu", START_DELTAHDL)
+    assert run_main(["e2e", "test/src/e2e"], lines) == 0
+
+
+def test_an_e2e_suite_starting_no_deltahdl_answers_one(run_main: Runner) -> None:
+    assert run_main(["e2e", "test/src/e2e"], case_lines("alu")) == 1
 
 
 def test_a_finding_is_annotated_on_the_test_source(
@@ -58,6 +67,6 @@ def test_the_summary_counts_cases_calls_and_findings(
 def test_running_the_package_exits_with_the_status_main_returned(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(sys, "argv", ["prog", "e2e"])
+    monkeypatch.setattr(sys, "argv", ["prog", "system"])
     with pytest.raises(SystemExit, match="^2$"):
         runpy.run_module("assert_tests_are_in_their_tier", run_name="__main__")

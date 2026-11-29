@@ -1,3 +1,6 @@
+from lib.python.run_tests_common import BINARY
+
+
 def marker(event: str, case: str) -> str:
     return (
         f'100 write(-1, "deltahdl-case-{event} {case}\\n", 40)'
@@ -18,3 +21,12 @@ def case_lines(case: str, *inside: str) -> list[str]:
 
 
 OPEN_A_FILE = outside("openat", 'AT_FDCWD, "data.txt", O_RDONLY')
+
+
+def start_deltahdl(environment: str) -> str:
+    return outside(
+        "execve", f'"{BINARY}", ["{BINARY}", "a.sv"], [{environment}]',
+    )
+
+
+START_DELTAHDL = start_deltahdl('"HOME=/h"')
