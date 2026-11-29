@@ -70,6 +70,7 @@ session and the files are recalled by relevance — see [recording-what-a-sessio
 - [Verifying through CI](verifying-through-ci.md) — nothing is built or run locally, no build, unit test or probe; push and read CI's run.
 - [A rule conforms only when tests show it](a-rule-conforms-only-when-tests-show-it.md) — only a test asserting the standard's outcome shows a case conforms; an untested case is filed.
 - [Reading a CI run](reading-a-ci-run.md) — no push while a run is in progress or queued; `gh run view --log-failed` after.
+- [Fetching a large job log](fetching-a-large-job-log.md) — when `gh` returns nothing for a job log, curl `actions/jobs/<id>/logs` with `gh auth token` and read it with `grep -a`.
 - [gh run list --commit takes a full SHA](gh-run-list-commit-takes-a-full-sha.md) — pass `$(git rev-parse HEAD)`; a short SHA lists no run.
 - [A push starts a run per workflow](a-push-starts-a-run-per-workflow.md) — one commit can start several runs and `--limit 1` picks one; watch every run the commit lists.
 - [Watching a CI run](watching-a-ci-run.md) — `gh run watch <id> --interval 60 --exit-status` in the background; the default poll trips the secondary rate limit.
