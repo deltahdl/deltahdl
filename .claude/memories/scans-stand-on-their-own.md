@@ -19,7 +19,7 @@ Each scanning job and step in the workflows reports its own result, whatever any
 - No scanning job lists another scanning job, or a job that decides from the changed paths, in its `needs:`.
 - In a job that runs several scans in a row, every step that reports findings of its own carries `if: ${{ !cancelled() }}`, as the markdownlint and yamllint jobs do. The job still fails when any one of them fails, and one run names every breach.
 
-The tests of the Python scripts are not scans: `find-scripts-to-test` decides which of them run, as [script-tests-run-only-on-untested-code](script-tests-run-only-on-untested-code.md) has it. The Python scans, `mypy-*`, `pylint-*`, the jscpd steps of `copy-paste-*` and the `assert-*` tools, run on every run.
+The tests of the Python scripts are not scans: `determine-which-script-tests-to-run` decides which of them run, as [script-tests-run-only-on-untested-code](script-tests-run-only-on-untested-code.md) has it. The Python scans, `mypy-*`, `pylint-*`, the jscpd steps of `copy-paste-*` and the `assert-*` tools, run on every run.
 
 One exception to the first rule: a scan that runs a script, such as `assert-subclause-citations`, needs that script's `test-<name>` job. The user asked that no script run before its tests have passed. A skip of the test job for unchanged code still lets the scan run, so the scan is held back only when the script's own tests fail.
 

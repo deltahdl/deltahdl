@@ -308,9 +308,9 @@ jobs:
       !cancelled()
       && needs.build-coverage-integration-tests.result == 'success'
       && (needs.test-assert-tests-are-in-their-tier.result == 'success'
-      || needs.find-scripts-to-test.outputs.assert-tests-are-in-their-tier == 'passed')
+      || needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier == 'passed')
     name: assert-integration-tests-are-integration-tests-shard-${{ matrix.shard }}
-    needs: [build-coverage-integration-tests, determine-testing-tier-of-source-code, find-scripts-to-test, test-assert-tests-are-in-their-tier]
+    needs: [build-coverage-integration-tests, determine-testing-tier-of-source-code, determine-which-script-tests-to-run, test-assert-tests-are-in-their-tier]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1054,9 +1054,9 @@ jobs:
       !cancelled()
       && needs.build-coverage-unit-tests.result == 'success'
       && (needs.test-assert-tests-are-in-their-tier.result == 'success'
-      || needs.find-scripts-to-test.outputs.assert-tests-are-in-their-tier == 'passed')
+      || needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier == 'passed')
     name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
-    needs: [build-coverage-unit-tests, determine-testing-tier-of-source-code, find-scripts-to-test, test-assert-tests-are-in-their-tier]
+    needs: [build-coverage-unit-tests, determine-testing-tier-of-source-code, determine-which-script-tests-to-run, test-assert-tests-are-in-their-tier]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2175,9 +2175,9 @@ jobs:
     if: >-
       !cancelled()
       && (needs.test-assert-coverage-of-each-tier.result == 'success'
-      || needs.find-scripts-to-test.outputs.assert-coverage-of-each-tier == 'passed')
+      || needs.determine-which-script-tests-to-run.outputs.assert-coverage-of-each-tier == 'passed')
     name: determine-testing-tier-of-source-code-shard-${{ matrix.shard }}
-    needs: [clang-tidy-test, find-scripts-to-test, test-assert-coverage-of-each-tier]
+    needs: [clang-tidy-test, determine-which-script-tests-to-run, test-assert-coverage-of-each-tier]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2229,7 +2229,7 @@ jobs:
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
                 '10', '11', '12', '13', '14', '15', '16']
-  find-scripts-to-test:
+  determine-which-script-tests-to-run:
     outputs:
       assert-coverage-of-each-tier: ${{ steps.find.outputs.assert-coverage-of-each-tier }}
       assert-coverage-of-each-tier-key: ${{ steps.find.outputs.assert-coverage-of-each-tier-key }}
@@ -2732,10 +2732,10 @@ jobs:
       && needs.integration-test-asan-ubsan.result == 'success'
       && needs.unit-test-asan-ubsan.result == 'success'
       && (needs.test-run-sv-tests.result == 'success'
-      || needs.find-scripts-to-test.outputs.run-sv-tests == 'passed')
+      || needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'passed')
     needs:
       - cache-sv-tests
-      - find-scripts-to-test
+      - determine-which-script-tests-to-run
       - integration-test-asan-ubsan
       - test-run-sv-tests
       - unit-test-asan-ubsan
@@ -2764,10 +2764,10 @@ jobs:
       && needs.integration-test-macos-26-arm64-clang.result == 'success'
       && needs.unit-test-macos-26-arm64-clang.result == 'success'
       && (needs.test-run-sv-tests.result == 'success'
-      || needs.find-scripts-to-test.outputs.run-sv-tests == 'passed')
+      || needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'passed')
     needs:
       - cache-sv-tests
-      - find-scripts-to-test
+      - determine-which-script-tests-to-run
       - integration-test-macos-26-arm64-clang
       - test-run-sv-tests
       - unit-test-macos-26-arm64-clang
@@ -2798,10 +2798,10 @@ jobs:
       && needs.integration-test-tsan.result == 'success'
       && needs.unit-test-tsan.result == 'success'
       && (needs.test-run-sv-tests.result == 'success'
-      || needs.find-scripts-to-test.outputs.run-sv-tests == 'passed')
+      || needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'passed')
     needs:
       - cache-sv-tests
-      - find-scripts-to-test
+      - determine-which-script-tests-to-run
       - integration-test-tsan
       - test-run-sv-tests
       - unit-test-tsan
@@ -2830,10 +2830,10 @@ jobs:
       && needs.integration-test-ubuntu-24-04-x86-64-clang.result == 'success'
       && needs.unit-test-ubuntu-24-04-x86-64-clang.result == 'success'
       && (needs.test-run-sv-tests.result == 'success'
-      || needs.find-scripts-to-test.outputs.run-sv-tests == 'passed')
+      || needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'passed')
     needs:
       - cache-sv-tests
-      - find-scripts-to-test
+      - determine-which-script-tests-to-run
       - integration-test-ubuntu-24-04-x86-64-clang
       - test-run-sv-tests
       - unit-test-ubuntu-24-04-x86-64-clang
@@ -2862,10 +2862,10 @@ jobs:
       && needs.integration-test-ubuntu-24-04-x86-64-gcc.result == 'success'
       && needs.unit-test-ubuntu-24-04-x86-64-gcc.result == 'success'
       && (needs.test-run-sv-tests.result == 'success'
-      || needs.find-scripts-to-test.outputs.run-sv-tests == 'passed')
+      || needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'passed')
     needs:
       - cache-sv-tests
-      - find-scripts-to-test
+      - determine-which-script-tests-to-run
       - integration-test-ubuntu-24-04-x86-64-gcc
       - test-run-sv-tests
       - unit-test-ubuntu-24-04-x86-64-gcc
@@ -2906,8 +2906,8 @@ jobs:
       !cancelled()
       && needs.run-sv-tests-asan-ubsan.result == 'success'
       && (needs.test-run-supplemental-e2e-tests.result == 'success'
-      || needs.find-scripts-to-test.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [find-scripts-to-test, run-sv-tests-asan-ubsan, test-run-supplemental-e2e-tests]
+      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
+    needs: [determine-which-script-tests-to-run, run-sv-tests-asan-ubsan, test-run-supplemental-e2e-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2927,8 +2927,8 @@ jobs:
       !cancelled()
       && needs.build-coverage-lib.result == 'success'
       && (needs.test-run-supplemental-e2e-tests.result == 'success'
-      || needs.find-scripts-to-test.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [assert-integration-tests-are-integration-tests, assert-supplemental-e2e-tests-are-e2e-tests, assert-unit-tests-are-unit-tests, build-coverage-lib, find-scripts-to-test, test-run-supplemental-e2e-tests]
+      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
+    needs: [assert-integration-tests-are-integration-tests, assert-supplemental-e2e-tests-are-e2e-tests, assert-unit-tests-are-unit-tests, build-coverage-lib, determine-which-script-tests-to-run, test-run-supplemental-e2e-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2965,8 +2965,8 @@ jobs:
       !cancelled()
       && needs.run-sv-tests-macos-26-arm64-clang.result == 'success'
       && (needs.test-run-supplemental-e2e-tests.result == 'success'
-      || needs.find-scripts-to-test.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [find-scripts-to-test, run-sv-tests-macos-26-arm64-clang, test-run-supplemental-e2e-tests]
+      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
+    needs: [determine-which-script-tests-to-run, run-sv-tests-macos-26-arm64-clang, test-run-supplemental-e2e-tests]
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
@@ -2986,8 +2986,8 @@ jobs:
       !cancelled()
       && needs.run-sv-tests-tsan.result == 'success'
       && (needs.test-run-supplemental-e2e-tests.result == 'success'
-      || needs.find-scripts-to-test.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [find-scripts-to-test, run-sv-tests-tsan, test-run-supplemental-e2e-tests]
+      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
+    needs: [determine-which-script-tests-to-run, run-sv-tests-tsan, test-run-supplemental-e2e-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3005,8 +3005,8 @@ jobs:
       !cancelled()
       && needs.run-sv-tests-ubuntu-24-04-x86-64-clang.result == 'success'
       && (needs.test-run-supplemental-e2e-tests.result == 'success'
-      || needs.find-scripts-to-test.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [find-scripts-to-test, run-sv-tests-ubuntu-24-04-x86-64-clang, test-run-supplemental-e2e-tests]
+      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
+    needs: [determine-which-script-tests-to-run, run-sv-tests-ubuntu-24-04-x86-64-clang, test-run-supplemental-e2e-tests]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -3024,8 +3024,8 @@ jobs:
       !cancelled()
       && needs.run-sv-tests-ubuntu-24-04-x86-64-gcc.result == 'success'
       && (needs.test-run-supplemental-e2e-tests.result == 'success'
-      || needs.find-scripts-to-test.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [find-scripts-to-test, run-sv-tests-ubuntu-24-04-x86-64-gcc, test-run-supplemental-e2e-tests]
+      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
+    needs: [determine-which-script-tests-to-run, run-sv-tests-ubuntu-24-04-x86-64-gcc, test-run-supplemental-e2e-tests]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -3045,8 +3045,8 @@ jobs:
       !cancelled()
       && needs.cache-sv-tests.result == 'success'
       && (needs.test-run-sv-tests.result == 'success'
-      || needs.find-scripts-to-test.outputs.run-sv-tests == 'passed')
-    needs: [cache-sv-tests, find-scripts-to-test, test-run-sv-tests]
+      || needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'passed')
+    needs: [cache-sv-tests, determine-which-script-tests-to-run, test-run-sv-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3079,8 +3079,8 @@ jobs:
     if: >-
       !cancelled()
       && !failure()
-      && needs.find-scripts-to-test.outputs.assert-coverage-of-each-tier == 'untested'
-    needs: [find-scripts-to-test, test-lib-test-utils]
+      && needs.determine-which-script-tests-to-run.outputs.assert-coverage-of-each-tier == 'untested'
+    needs: [determine-which-script-tests-to-run, test-lib-test-utils]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3088,14 +3088,14 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: assert_coverage_of_each_tier
-          record-key: ${{ needs.find-scripts-to-test.outputs.assert-coverage-of-each-tier-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-coverage-of-each-tier-key }}
           tests: test/scripts/assert_coverage_of_each_tier/
   test-assert-no-duplicate-type-definitions:
     if: >-
       !cancelled()
       && !failure()
-      && needs.find-scripts-to-test.outputs.assert-no-duplicate-type-definitions == 'untested'
-    needs: [find-scripts-to-test, test-lib-test-utils]
+      && needs.determine-which-script-tests-to-run.outputs.assert-no-duplicate-type-definitions == 'untested'
+    needs: [determine-which-script-tests-to-run, test-lib-test-utils]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3103,14 +3103,14 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: assert_no_duplicate_type_definitions
-          record-key: ${{ needs.find-scripts-to-test.outputs.assert-no-duplicate-type-definitions-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-no-duplicate-type-definitions-key }}
           tests: test/scripts/assert_no_duplicate_type_definitions/unit/
   test-assert-subclause-citations:
     if: >-
       !cancelled()
       && !failure()
-      && needs.find-scripts-to-test.outputs.assert-subclause-citations == 'untested'
-    needs: [find-scripts-to-test, test-lib-test-utils]
+      && needs.determine-which-script-tests-to-run.outputs.assert-subclause-citations == 'untested'
+    needs: [determine-which-script-tests-to-run, test-lib-test-utils]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3118,14 +3118,14 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: assert_subclause_citations
-          record-key: ${{ needs.find-scripts-to-test.outputs.assert-subclause-citations-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-subclause-citations-key }}
           tests: test/scripts/assert_subclause_citations/unit/
   test-assert-tests-are-in-their-tier:
     if: >-
       !cancelled()
       && !failure()
-      && needs.find-scripts-to-test.outputs.assert-tests-are-in-their-tier == 'untested'
-    needs: [find-scripts-to-test, test-lib-run-tests-common, test-lib-test-utils]
+      && needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier == 'untested'
+    needs: [determine-which-script-tests-to-run, test-lib-run-tests-common, test-lib-test-utils]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3133,14 +3133,14 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: assert_tests_are_in_their_tier
-          record-key: ${{ needs.find-scripts-to-test.outputs.assert-tests-are-in-their-tier-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier-key }}
           tests: test/scripts/assert_tests_are_in_their_tier/unit/
   test-lib-run-tests-common:
     if: >-
       !cancelled()
       && !failure()
-      && needs.find-scripts-to-test.outputs.lib-run-tests-common == 'untested'
-    needs: [find-scripts-to-test]
+      && needs.determine-which-script-tests-to-run.outputs.lib-run-tests-common == 'untested'
+    needs: [determine-which-script-tests-to-run]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3148,14 +3148,14 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: lib.python.run_tests_common
-          record-key: ${{ needs.find-scripts-to-test.outputs.lib-run-tests-common-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.lib-run-tests-common-key }}
           tests: test/lib/python/run_tests_common/
   test-lib-test-utils:
     if: >-
       !cancelled()
       && !failure()
-      && needs.find-scripts-to-test.outputs.lib-test-utils == 'untested'
-    needs: [find-scripts-to-test]
+      && needs.determine-which-script-tests-to-run.outputs.lib-test-utils == 'untested'
+    needs: [determine-which-script-tests-to-run]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3163,14 +3163,14 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: lib.python.test_utils
-          record-key: ${{ needs.find-scripts-to-test.outputs.lib-test-utils-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.lib-test-utils-key }}
           tests: test/lib/python/test_utils/unit/
   test-run-supplemental-e2e-tests:
     if: >-
       !cancelled()
       && !failure()
-      && needs.find-scripts-to-test.outputs.run-supplemental-e2e-tests == 'untested'
-    needs: [find-scripts-to-test, test-lib-run-tests-common, test-lib-test-utils]
+      && needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'untested'
+    needs: [determine-which-script-tests-to-run, test-lib-run-tests-common, test-lib-test-utils]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3178,14 +3178,14 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: run_supplemental_e2e_tests
-          record-key: ${{ needs.find-scripts-to-test.outputs.run-supplemental-e2e-tests-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests-key }}
           tests: test/scripts/run_supplemental_e2e_tests/
   test-run-sv-tests:
     if: >-
       !cancelled()
       && !failure()
-      && needs.find-scripts-to-test.outputs.run-sv-tests == 'untested'
-    needs: [find-scripts-to-test, test-lib-run-tests-common, test-lib-test-utils]
+      && needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'untested'
+    needs: [determine-which-script-tests-to-run, test-lib-run-tests-common, test-lib-test-utils]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3193,7 +3193,7 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: run_sv_tests
-          record-key: ${{ needs.find-scripts-to-test.outputs.run-sv-tests-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.run-sv-tests-key }}
           tests: test/scripts/run_sv_tests/
   unit-test-asan-ubsan:
     env:

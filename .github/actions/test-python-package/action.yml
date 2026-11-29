@@ -2,9 +2,9 @@
 description: >-
   Run the tests of one Python package of the repository under a gate of 100%
   line and branch coverage, then record the pass in the Actions cache under
-  the key given, so that a later run whose find-scripts-to-test finds the
-  record on the same code leaves the tests alone. A failed run records
-  nothing. Expects the repository checked out.
+  the key given, so that a later run whose determine-which-script-tests-to-run
+  job finds the record on the same code leaves the tests alone. A failed run
+  records nothing. Expects the repository checked out.
 inputs:
   package:
     description: >-
