@@ -96,9 +96,9 @@ session and the files are recalled by relevance — see [recording-what-a-sessio
 
 ## Issues
 
-- [A finding joins the push or is filed](a-finding-joins-the-push-or-is-filed.md) — a finding related to the issues the push is solving goes in that push; every other finding is filed.
+- [A finding joins the push or is filed](a-finding-joins-the-push-or-is-filed.md) — a finding under the push's subclause or through code it changes goes in that push, as its own issue when another problem; every other finding is filed.
 - [Searching for an existing report before filing](searching-for-an-existing-report-before-filing.md) — grep all of src/ and test/ for the rule's own words before filing "not reported".
-- [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, every case listed; a rule can hold several; split two, merge repeats.
+- [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, every case listed; a rule can hold several; split two, merge repeats; issues of one subclause or code path share a push.
 - [Research lives in issues](research-lives-in-issues.md) — file a plan that outlives the session, and each finding, as it arises.
 - [Issues carry a standard label and a clause label](issues-carry-a-standard-and-a-clause-label.md) — a standard's issue carries its standard's label and its `§N` or `Annex X`, as does a defect whose fix rewrites a rule's tests; a coverage or harness issue neither.
 - [Issue sections take headings](issue-sections-take-headings.md) — open each section of an issue body with `## Heading`, never a bolded first sentence.
