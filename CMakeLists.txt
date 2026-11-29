@@ -39,11 +39,11 @@ include(CTest)
 if(BUILD_TESTING)
     add_subdirectory(test)
     add_test(
-        NAME sim_tests
+        NAME supplemental_e2e_tests
         COMMAND ${CMAKE_COMMAND} -E env
             PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}:${CMAKE_CURRENT_SOURCE_DIR}/scripts
-            python3 -m run_sim_tests
+            python3 -m run_supplemental_e2e_tests
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
-    set_tests_properties(sim_tests PROPERTIES LABELS "e2e")
+    set_tests_properties(supplemental_e2e_tests PROPERTIES LABELS "e2e")
 endif()

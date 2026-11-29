@@ -6,17 +6,17 @@ import pytest
 
 _RST_INIT = (
     Path(__file__).resolve().parents[3]
-    / "scripts" / "run_sim_tests" / "__init__.py"
+    / "scripts" / "run_supplemental_e2e_tests" / "__init__.py"
 )
 
 
 @pytest.fixture()
 def rst(module_loader: Callable[[str, Path], ModuleType]) -> ModuleType:
-    return module_loader("run_sim_tests", _RST_INIT)
+    return module_loader("run_supplemental_e2e_tests", _RST_INIT)
 
 
 @pytest.fixture()
-def sim_test_tree(tmp_path: Path) -> Path:
+def e2e_test_tree(tmp_path: Path) -> Path:
     (tmp_path / "hello.sv").write_text("module hello; endmodule\n")
     (tmp_path / "hello.expected").write_text("Hello, World!\n")
 

@@ -16,7 +16,7 @@ def test_exit_zero_when_all_pass(
     (test_dir / "hello.expected").write_text("Hello, World!\n")
 
     binary = stub_binary(exit_code=0, stdout="Hello, World!\n")
-    result = run_runner_main("run_sim_tests", test_dir, binary)
+    result = run_runner_main("run_supplemental_e2e_tests", test_dir, binary)
 
     assert result.returncode == 0
 
@@ -31,7 +31,7 @@ def _run_mismatching_case(
     (test_dir / "bad.sv").write_text("module bad; endmodule\n")
     (test_dir / "bad.expected").write_text("expected output\n")
     binary = stub_binary(exit_code=0, stdout="wrong output\n")
-    return run_runner_main("run_sim_tests", test_dir, binary)
+    return run_runner_main("run_supplemental_e2e_tests", test_dir, binary)
 
 
 def _run_over_a_directory_holding_no_pair(
@@ -42,7 +42,7 @@ def _run_over_a_directory_holding_no_pair(
     test_dir = tmp_path / "tests"
     test_dir.mkdir()
     binary = stub_binary(exit_code=0, stdout="")
-    return run_runner_main("run_sim_tests", test_dir, binary)
+    return run_runner_main("run_supplemental_e2e_tests", test_dir, binary)
 
 
 def test_exit_one_on_mismatch(

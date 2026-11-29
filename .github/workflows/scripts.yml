@@ -468,7 +468,7 @@ jobs:
           --cov-branch
           --cov-report=term-missing
           --cov-fail-under=100
-  test-run-sim-tests:
+  test-run-supplemental-e2e-tests:
     needs: test-lib-run-tests-common
     runs-on: ubuntu-latest
     steps:
@@ -487,8 +487,8 @@ jobs:
       - name: Run tests with 100% coverage gate
         run: >-
           PYTHONPATH=.:scripts python3 -m pytest
-          test/scripts/run_sim_tests/ -v
-          --cov=run_sim_tests
+          test/scripts/run_supplemental_e2e_tests/ -v
+          --cov=run_supplemental_e2e_tests
           --cov-branch
           --cov-report=term-missing
           --cov-fail-under=100

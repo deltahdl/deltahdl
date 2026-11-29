@@ -248,5 +248,5 @@ def main() -> None:
                 print(f"    {line}")
 
     total = passed + failed
-    print(f"\nsim-tests summary: {passed}/{total} passed, {failed} failed")
+    print(f"\nsupplemental-e2e-tests summary: {passed}/{total} passed, {failed} failed")
     sys.exit(min(failed, 1))

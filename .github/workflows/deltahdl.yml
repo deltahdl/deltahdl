@@ -387,7 +387,7 @@ jobs:
           ${{ github.workspace }}/scripts/assert_coverage_of_each_tier/
           ${{ github.workspace }}/scripts/assert_subclause_citations/
           ${{ github.workspace }}/scripts/assert_tests_are_in_their_tier/
-          ${{ github.workspace }}/scripts/run_sim_tests/
+          ${{ github.workspace }}/scripts/run_supplemental_e2e_tests/
           ${{ github.workspace }}/scripts/run_sv_tests/
           ${{ github.workspace }}/src/
           ${{ github.workspace }}/test/CMakeLists.txt
@@ -2494,7 +2494,7 @@ jobs:
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
+        run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
   supplemental-e2e-test-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
@@ -2515,7 +2515,7 @@ jobs:
         with:
           images: build/src/deltahdl
       - name: Supplemental E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
+        run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
       - name: Supplemental E2E test with no room for the simulation thread's stack
         run: |
           expected=$(cat test/src/e2e/hello.expected)
@@ -2545,7 +2545,7 @@ jobs:
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
+        run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
   supplemental-e2e-test-tsan:
     env:
       TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
@@ -2562,7 +2562,7 @@ jobs:
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
+        run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
   supplemental-e2e-test-ubuntu-24-04-x86-64-clang:
     if: ${{ !cancelled() && needs.run-sv-tests-ubuntu-24-04-x86-64-clang.result == 'success' }}
     needs: run-sv-tests-ubuntu-24-04-x86-64-clang
@@ -2577,7 +2577,7 @@ jobs:
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
+        run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
   supplemental-e2e-test-ubuntu-24-04-x86-64-gcc:
     if: ${{ !cancelled() && needs.run-sv-tests-ubuntu-24-04-x86-64-gcc.result == 'success' }}
     needs: run-sv-tests-ubuntu-24-04-x86-64-gcc
@@ -2592,7 +2592,7 @@ jobs:
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_sim_tests
+        run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
   sv-tests-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
@@ -2861,7 +2861,7 @@ on:
       - scripts/assert_coverage_of_each_tier/**
       - scripts/assert_subclause_citations/**
       - scripts/assert_tests_are_in_their_tier/**
-      - scripts/run_sim_tests/**
+      - scripts/run_supplemental_e2e_tests/**
       - scripts/run_sv_tests/**
       - src/**
       - test/CMakeLists.txt

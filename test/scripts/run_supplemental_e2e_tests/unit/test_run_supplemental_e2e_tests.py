@@ -46,15 +46,15 @@ def _run_over_case(
     return seen, outcome
 
 
-def test_finds_sv_expected_pairs(rst: ModuleType, sim_test_tree: Path) -> None:
-    with patch.object(rst, "TEST_DIR", sim_test_tree):
+def test_finds_sv_expected_pairs(rst: ModuleType, e2e_test_tree: Path) -> None:
+    with patch.object(rst, "TEST_DIR", e2e_test_tree):
         pairs = rst.collect_tests()
     names = [sv.stem for sv, _ in pairs]
     assert {"hello", "fail"} <= set(names)
 
 
-def test_ignores_sv_without_expected(rst: ModuleType, sim_test_tree: Path) -> None:
-    with patch.object(rst, "TEST_DIR", sim_test_tree):
+def test_ignores_sv_without_expected(rst: ModuleType, e2e_test_tree: Path) -> None:
+    with patch.object(rst, "TEST_DIR", e2e_test_tree):
         pairs = rst.collect_tests()
     names = [sv.stem for sv, _ in pairs]
     assert "orphan" not in names
