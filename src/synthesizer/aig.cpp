@@ -83,8 +83,6 @@ uint32_t AigGraph::AddLatch(uint32_t next_state) {
   return state_lit;
 }
 
-size_t AigGraph::NodeCount() const { return nodes.size(); }
-
 size_t AigGraph::ReachableNodeCount() const {
   std::vector<bool> reached(nodes.size(), false);
   reached[0] = true;

@@ -7,8 +7,6 @@
 
 namespace delta {
 
-bool TryParseTimeUnit(std::string_view text, TimeUnit& out);
-
 bool TryParseTimeMagnitudeAndUnit(std::string_view text, int& magnitude,
                                   TimeUnit& out);
 

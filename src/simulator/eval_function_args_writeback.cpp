@@ -128,7 +128,8 @@ static void CollectElementWritebacks(const FunctionArg& formal,
       continue;
     }
     out.elements.push_back(
-        {std::string(actual->text) + ArrayElementSuffixAt(target, k), value});
+        {.target = std::string(actual->text) + ArrayElementSuffixAt(target, k),
+         .value = value});
   }
   if (by_position) out.aggregates.push_back(std::move(to_queue));
 }
@@ -219,7 +220,8 @@ static void CollectTagWriteback(const FunctionArg& formal, const Expr* actual,
   }
   const StructTypeInfo* layout = ctx.GetVariableStructType(formal.name);
   if (layout == nullptr || !layout->is_union) return;
-  out.push_back({actual->text, std::string(ctx.GetVariableTag(formal.name))});
+  out.push_back({.actual = actual->text,
+                 .tag = std::string(ctx.GetVariableTag(formal.name))});
 }
 
 static void AssignInCallerScope(const CallerWrites& writes, SimContext& ctx,

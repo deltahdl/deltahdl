@@ -136,18 +136,6 @@ std::unordered_set<std::string_view> DeclaredSpecparamNames(
   return names;
 }
 
-void PopulateParamTypeInfo(RtlirParamDecl& pd, const DataType& dtype) {
-  pd.has_decl_range = dtype.packed_dim_left != nullptr;
-  pd.decl_is_real = IsRealType(dtype.kind);
-  pd.decl_is_shortreal = dtype.kind == DataTypeKind::kShortreal;
-  pd.has_decl_type = dtype.kind != DataTypeKind::kImplicit || dtype.is_signed;
-  pd.decl_is_signed = dtype.is_signed;
-  pd.decl_type_implicit = dtype.kind == DataTypeKind::kImplicit;
-  if (pd.has_decl_range || pd.has_decl_type) {
-    pd.decl_width = EvalTypeWidth(dtype);
-  }
-}
-
 void PopulateParamTypeInfo(RtlirParamDecl& pd, const DataType& dtype,
                            const TypedefMap& typedefs, const ScopeMap& scope) {
   pd.has_decl_range = dtype.packed_dim_left != nullptr;

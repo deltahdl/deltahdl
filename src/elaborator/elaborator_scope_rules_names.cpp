@@ -57,13 +57,18 @@ bool ProductionDeclaresReturnValue(const RsProduction& production) {
          production.return_type.kind != DataTypeKind::kVoid;
 }
 
+std::string_view PersistentName(std::string name) {
+  static std::unordered_set<std::string> pool;
+  return *pool.insert(std::move(name)).first;
+}
+
 void AddEnumMemberNames(const DataType& type, std::string_view origin,
                         ProvidedNames& names) {
   const ScopeMap kNoScope;
   for (const auto& em : type.enum_members) {
     if (em.name.empty()) continue;
-    for (const std::string& name : EnumMemberDeclaredNames(em, kNoScope)) {
-      names.emplace(name, origin);
+    for (std::string& name : EnumMemberDeclaredNames(em, kNoScope)) {
+      names.emplace(PersistentName(std::move(name)), origin);
     }
   }
   for (const auto& sm : type.struct_members) {
@@ -276,11 +281,6 @@ static void CollectCaseMatchesBindings(
     const Stmt* s, std::unordered_set<std::string_view>& names) {
   if (!s->case_matches) return;
   for (const auto& ci : s->case_items) CollectCaseItemBindings(ci, names);
-}
-
-static std::string_view PersistentName(std::string name) {
-  static std::unordered_set<std::string> pool;
-  return *pool.insert(std::move(name)).first;
 }
 
 static void CollectBlockEnumMemberNames(

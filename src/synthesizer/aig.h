@@ -45,8 +45,6 @@ class AigGraph {
 
   uint32_t AddLatch(uint32_t next_state);
 
-  size_t NodeCount() const;
-
   size_t ReachableNodeCount() const;
 
   std::vector<AigNode> nodes;

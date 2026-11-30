@@ -10,14 +10,6 @@
 
 namespace delta {
 
-bool TryParseTimeUnit(std::string_view text, TimeUnit& out) {
-  size_t i = 0;
-  while (i < text.size() &&
-         (std::isdigit(static_cast<unsigned char>(text[i])) || text[i] == '.'))
-    ++i;
-  return ParseTimeUnitStr(text.substr(i), out);
-}
-
 bool TryParseTimeMagnitudeAndUnit(std::string_view text, int& magnitude,
                                   TimeUnit& out) {
   size_t i = 0;

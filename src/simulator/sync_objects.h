@@ -115,7 +115,6 @@ struct MailboxMessageType {
 struct MailboxObject {
   bool shared = false;
   int32_t bound = 0;
-  MailboxMessageType param_type;
   std::deque<Logic4Snapshot> messages;
   std::deque<MailboxMessageType> message_types;
   std::vector<std::function<void()>> get_waiters;
@@ -128,10 +127,6 @@ struct MailboxObject {
     bound = b < 0 ? 0 : b;
     messages.clear();
     message_types.clear();
-  }
-
-  bool AcceptsType(const MailboxMessageType& type) const {
-    return param_type.EquivalentTo(type);
   }
 
   int32_t Num() const { return static_cast<int32_t>(messages.size()); }
@@ -225,10 +220,6 @@ struct MailboxObject {
       resume();
     }
   }
-};
-
-struct EventTriggeredState {
-  uint64_t trigger_time_ticks = UINT64_MAX;
 };
 
 }  // namespace delta

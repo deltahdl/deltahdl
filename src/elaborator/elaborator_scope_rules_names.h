@@ -1,8 +1,6 @@
 #pragma once
 
-#include <cstddef>
 #include <functional>
-#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -21,15 +19,7 @@ namespace delta {
 
 void CollectBareIdents(const Expr* e, std::vector<const Expr*>& out);
 
-struct ProvidedNameHash {
-  using is_transparent = void;
-  size_t operator()(std::string_view name) const noexcept {
-    return std::hash<std::string_view>{}(name);
-  }
-};
-
-using ProvidedNames = std::unordered_map<std::string, std::string_view,
-                                         ProvidedNameHash, std::equal_to<>>;
+using ProvidedNames = std::unordered_map<std::string_view, std::string_view>;
 
 void PopulatePackageProvidedNames(const CompilationUnit* unit,
                                   std::string_view pkg_name,

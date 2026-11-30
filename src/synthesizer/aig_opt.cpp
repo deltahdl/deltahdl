@@ -105,11 +105,4 @@ void Balance(AigGraph& g) {
 
 void Rewrite(AigGraph& g) { ConstProp(g); }
 
-void Refactor(AigGraph& g) {
-  Balance(g);
-  ConstProp(g);
-}
-
-void RemoveRedundancy(AigGraph& g) { ConstProp(g); }
-
 }  // namespace delta

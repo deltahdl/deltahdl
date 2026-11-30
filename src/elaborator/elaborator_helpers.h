@@ -122,8 +122,6 @@ void ValidatePrimitiveDrivenTerminals(
     const ModuleItem* item, const RtlirModule* mod, const ScopeMap& scope,
     const std::vector<std::string_view>& gen_scopes, DiagEngine& diag);
 
-void PopulateParamTypeInfo(RtlirParamDecl& pd, const DataType& dtype);
-
 void PopulateParamTypeInfo(RtlirParamDecl& pd, const DataType& dtype,
                            const TypedefMap& typedefs, const ScopeMap& scope);
 

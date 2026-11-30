@@ -42,10 +42,10 @@ TEST(AigOpt, ConstPropPreservesNonTrivial) {
   auto c = g.AddAnd(a, b);
   g.AddOutput(c);
 
-  size_t before = g.NodeCount();
+  size_t before = g.nodes.size();
   ConstProp(g);
 
-  EXPECT_EQ(g.NodeCount(), before);
+  EXPECT_EQ(g.nodes.size(), before);
   EXPECT_EQ(g.outputs[0], c);
 }
 
@@ -78,7 +78,7 @@ TEST(AigOpt, BalanceLeavesTheReplacedChainUnreached) {
 
   Balance(g);
 
-  EXPECT_EQ(g.NodeCount(), 10);
+  EXPECT_EQ(g.nodes.size(), 10);
   EXPECT_EQ(g.ReachableNodeCount(), 8);
 }
 
@@ -102,10 +102,10 @@ TEST(AigOpt, RewriteSimplifies) {
   auto c = g.AddOr(a, b);
   g.AddOutput(c);
 
-  size_t before = g.NodeCount();
+  size_t before = g.nodes.size();
   Rewrite(g);
 
-  EXPECT_LE(g.NodeCount(), before);
+  EXPECT_LE(g.nodes.size(), before);
 }
 
 TEST(AigOpt, RewritePreservesConstants) {
@@ -113,33 +113,6 @@ TEST(AigOpt, RewritePreservesConstants) {
   g.AddOutput(AigGraph::kConstTrue);
   Rewrite(g);
   EXPECT_EQ(g.outputs[0], AigGraph::kConstTrue);
-}
-
-TEST(AigOpt, RefactorDoesNotCorrupt) {
-  AigGraph g;
-  auto a = g.AddInput();
-  auto b = g.AddInput();
-  auto c = g.AddAnd(a, b);
-  auto d = g.AddOr(a, b);
-  g.AddOutput(c);
-  g.AddOutput(d);
-
-  Refactor(g);
-
-  EXPECT_EQ(g.outputs.size(), 2);
-}
-
-TEST(AigOpt, RedundancyRemovalNoChange) {
-  AigGraph g;
-  auto a = g.AddInput();
-  auto b = g.AddInput();
-  auto c = g.AddAnd(a, b);
-  g.AddOutput(c);
-
-  size_t before = g.NodeCount();
-  RemoveRedundancy(g);
-
-  EXPECT_EQ(g.NodeCount(), before);
 }
 
 TEST(AdvSynth, RetimeForwardMovesLatch) {

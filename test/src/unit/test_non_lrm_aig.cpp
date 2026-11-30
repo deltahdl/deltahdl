@@ -70,7 +70,7 @@ TEST(Aig, AddAnd) {
   auto a = graph.AddInput();
   auto b = graph.AddInput();
   auto c = graph.AddAnd(a, b);
-  EXPECT_GT(graph.NodeCount(), 2);
+  EXPECT_GT(graph.nodes.size(), 2);
   EXPECT_FALSE(AigIsCompl(c));
 }
 
@@ -97,7 +97,7 @@ TEST(Aig, ReachableNodeCountLeavesOutAnUnreachedAnd) {
   auto c = graph.AddInput();
   graph.AddOutput(graph.AddAnd(a, b));
   graph.AddAnd(a, c);
-  EXPECT_EQ(graph.NodeCount(), 6);
+  EXPECT_EQ(graph.nodes.size(), 6);
   EXPECT_EQ(graph.ReachableNodeCount(), 5);
 }
 
@@ -107,7 +107,7 @@ TEST(Aig, ReachableNodeCountFollowsALatchNextState) {
   auto b = graph.AddInput();
   auto state = graph.AddLatch(graph.AddAnd(a, b));
   graph.AddAnd(a, state);
-  EXPECT_EQ(graph.NodeCount(), 6);
+  EXPECT_EQ(graph.nodes.size(), 6);
   EXPECT_EQ(graph.ReachableNodeCount(), 5);
 }
 
@@ -161,7 +161,7 @@ TEST(SynthLower, AssignAndGate) {
   ASSERT_NE(aig, nullptr);
   EXPECT_NE(aig->outputs[0], AigGraph::kConstFalse);
   EXPECT_NE(aig->outputs[0], AigGraph::kConstTrue);
-  EXPECT_GT(aig->NodeCount(), 3);
+  EXPECT_GT(aig->nodes.size(), 3);
 }
 
 TEST(SynthLower, AssignOrGate) {

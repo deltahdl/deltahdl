@@ -8,7 +8,6 @@
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_scheduler_event.h"
-#include "simulator/checker_scheduling_semantics.h"
 #include "simulator/scheduler.h"
 #include "simulator/sva_engine_queues.h"
 #include "simulator/variable.h"
@@ -161,14 +160,6 @@ TEST(ReactiveRegionSim, ProgramBlockBlockingAssignRunsInReactiveRegion) {
 
   EXPECT_EQ(seen->value.ToUint64(), 42u);
   EXPECT_EQ(shared->value.ToUint64(), 99u);
-}
-
-TEST(ReactiveRegionSim, CheckerBlockingAssignmentHomeIsReactive) {
-  EXPECT_EQ(HomeRegionForCheckerStatement(CheckerStatementKind::kBlocking),
-            Region::kReactive);
-  EXPECT_NE(HomeRegionForCheckerStatement(
-                CheckerStatementKind::kCheckerVariableNonblocking),
-            Region::kReactive);
 }
 
 TEST(ReactiveRegionSim, ConcurrentAssertionActionBlockHomeIsReactive) {

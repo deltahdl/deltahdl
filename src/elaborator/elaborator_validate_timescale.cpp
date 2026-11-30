@@ -180,37 +180,25 @@ void Elaborator::ValidateModuleConstraints(const ModuleDecl* decl,
 
 namespace {
 
-struct DeclaredTime {
-  bool declared;
-  TimeUnit unit;
-  int magnitude;
-};
-
 struct DeclaredTimescale {
-  DeclaredTime unit;
-  DeclaredTime precision;
+  bool unit;
+  bool precision;
 };
 
 DeclaredTimescale DeclaredBy(const ModuleDecl* decl) {
-  return {
-      {decl->has_timeunit, decl->time_unit, decl->time_unit_magnitude},
-      {decl->has_timeprecision, decl->time_prec, decl->time_prec_magnitude}};
+  return {.unit = decl->has_timeunit, .precision = decl->has_timeprecision};
 }
 
 DeclaredTimescale DeclaredBy(const PackageDecl* pkg) {
-  return {{pkg->has_timeunit, pkg->time_unit, pkg->time_unit_magnitude},
-          {pkg->has_timeprecision, pkg->time_prec, pkg->time_prec_magnitude}};
+  return {.unit = pkg->has_timeunit, .precision = pkg->has_timeprecision};
 }
 
 DeclaredTimescale DeclaredBy(const CompilationUnit* cu) {
-  return {
-      {cu->has_cu_timeunit, cu->cu_time_unit, cu->cu_time_unit_magnitude},
-      {cu->has_cu_timeprecision, cu->cu_time_prec, cu->cu_time_prec_magnitude}};
+  return {.unit = cu->has_cu_timeunit, .precision = cu->has_cu_timeprecision};
 }
 
-DeclaredTimescale DeclaredBy(bool has_timescale, const TimeScale& ts) {
-  return {{has_timescale, ts.unit, ts.magnitude},
-          {has_timescale, ts.precision, ts.prec_magnitude}};
+DeclaredTimescale DirectiveTimescale(bool has_timescale) {
+  return {.unit = has_timescale, .precision = has_timescale};
 }
 
 struct TimescaleScan {
@@ -223,10 +211,8 @@ void ClassifyTimescaleElement(const DeclaredTimescale& own,
                               const DeclaredTimescale& directive,
                               const DeclaredTimescale& cu, SourceLoc loc,
                               TimescaleScan& scan) {
-  bool has_unit =
-      own.unit.declared || directive.unit.declared || cu.unit.declared;
-  bool has_prec = own.precision.declared || directive.precision.declared ||
-                  cu.precision.declared;
+  bool has_unit = own.unit || directive.unit || cu.unit;
+  bool has_prec = own.precision || directive.precision || cu.precision;
   if (has_unit && has_prec) {
     scan.any_specified = true;
   } else {
@@ -270,16 +256,14 @@ static void ScanTimescaleElements(const CompilationUnit* unit,
     for (const auto* decl : *list) {
       if (decl->is_extern) continue;
       ClassifyTimescaleElement(
-          DeclaredBy(decl),
-          DeclaredBy(decl->has_directive_timescale, decl->directive_timescale),
+          DeclaredBy(decl), DirectiveTimescale(decl->has_directive_timescale),
           cu, decl->range.start, scan);
     }
   }
   for (const auto* pkg : unit->packages) {
-    ClassifyTimescaleElement(
-        DeclaredBy(pkg),
-        DeclaredBy(pkg->has_directive_timescale, pkg->directive_timescale), cu,
-        pkg->range.start, scan);
+    ClassifyTimescaleElement(DeclaredBy(pkg),
+                             DirectiveTimescale(pkg->has_directive_timescale),
+                             cu, pkg->range.start, scan);
   }
 }
 

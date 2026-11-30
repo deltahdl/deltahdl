@@ -1,72 +1,38 @@
 #include <gtest/gtest.h>
 
-#include "common/types.h"
+#include <string>
+
 #include "fixture_simulator.h"
-#include "helpers_scheduler_event.h"
-#include "simulator/checker_scheduling_semantics.h"
-#include "simulator/scheduler.h"
 
 using namespace delta;
 
 namespace {
 
-TEST(CheckerSchedulingSemantics, ChangeSensitiveConstructsAreReactive) {
-  EXPECT_EQ(
-      HomeRegionForCheckerStatement(CheckerStatementKind::kChangeSensitive),
-      Region::kReactive);
-}
-
-TEST(CheckerSchedulingSemantics, BlockingStatementsAreReactive) {
-  EXPECT_EQ(HomeRegionForCheckerStatement(CheckerStatementKind::kBlocking),
-            Region::kReactive);
-}
-
-TEST(CheckerSchedulingSemantics, CheckerVariableNonblockingUpdatesAreReNBA) {
-  EXPECT_EQ(HomeRegionForCheckerStatement(
-                CheckerStatementKind::kCheckerVariableNonblocking),
-            Region::kReNBA);
-}
-
-TEST(CheckerSchedulingSemantics, ReNBAIsProcessedAfterReactiveAndReInactive) {
-  const Region kReNba = HomeRegionForCheckerStatement(
-      CheckerStatementKind::kCheckerVariableNonblocking);
-  VerifyThreeRegionOrder({Region::kReactive, "reactive"},
-                         {Region::kReInactive, "reinactive"},
-                         {kReNba, "renba"});
-}
-
-TEST(CheckerSchedulingSemantics, SequenceEndPointCaptureSpansReactiveToReNBA) {
-  const Region kRhsEval =
-      HomeRegionForCheckerStatement(CheckerStatementKind::kBlocking);
-  const Region kVarUpdate = HomeRegionForCheckerStatement(
-      CheckerStatementKind::kCheckerVariableNonblocking);
-  EXPECT_EQ(kRhsEval, Region::kReactive);
-  EXPECT_EQ(kVarUpdate, Region::kReNBA);
-  EXPECT_NE(kRhsEval, kVarUpdate);
-}
-
 TEST(CheckerSchedulingSemantics,
-     ConcurrentAssertionSchedulingInvariantAcrossAllRegions) {
-  for (int i = 0; i < static_cast<int>(Region::kCOUNT); ++i) {
-    const auto kR = static_cast<Region>(i);
-    EXPECT_EQ(ConcurrentAssertionRegionInChecker(kR), kR);
-  }
-}
-
-TEST(CheckerSchedulingSemantics,
-     BlockingPlacementReusesProgramReactiveMapping) {
-  EXPECT_EQ(HomeRegionForCheckerStatement(CheckerStatementKind::kBlocking),
-            Scheduler::HomeRegionForReactiveBlockingAssign());
-  EXPECT_EQ(
-      HomeRegionForCheckerStatement(CheckerStatementKind::kChangeSensitive),
-      Scheduler::HomeRegionForReactiveBlockingAssign());
-}
-
-TEST(CheckerSchedulingSemantics,
-     CheckerVariableNonblockingReusesReactiveNBADual) {
-  EXPECT_EQ(HomeRegionForCheckerStatement(
-                CheckerStatementKind::kCheckerVariableNonblocking),
-            Scheduler::ReactiveSetDualOf(Region::kNBA));
+     ANonblockingUpdateOfACheckerVariableLandsInReNba) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "checker chk(logic clk, logic p);\n"
+      "  bit v = 0;\n"
+      "  always_ff @(posedge clk) v <= 1'b1;\n"
+      "  initial @(posedge p) a1: assert (v == 1'b1) $display(\"after\");\n"
+      "    else $display(\"before\");\n"
+      "endchecker\n"
+      "module top;\n"
+      "  logic clk = 0, p1 = 0, p = 0;\n"
+      "  chk c(clk, p);\n"
+      "  program pr;\n"
+      "    initial begin\n"
+      "      @(posedge clk) p1 <= 1'b1;\n"
+      "      @(p1) p <= 1'b1;\n"
+      "      #5;\n"
+      "    end\n"
+      "  endprogram\n"
+      "  initial #10 clk = 1;\n"
+      "endmodule\n",
+      f);
+  EXPECT_NE(out.find("after\n"), std::string::npos) << out;
+  EXPECT_EQ(out.find("before\n"), std::string::npos) << out;
 }
 
 TEST(CheckerSchedulingSemantics, AlwaysFfReadsTheCheckersSequenceEndPoint) {
