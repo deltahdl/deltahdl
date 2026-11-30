@@ -93,6 +93,15 @@ TEST(RecordedRunRead, AMovedPreprocessedTimescaleRaisesItOnce) {
   EXPECT_NONFATAL_FAILURE(MoveAnUnreadPreprocessedTimescale(), kUnreadReport);
 }
 
+void AssignAnUnreadPreprocessedTimescale() {
+  PreprocTimescaleResult r;
+  r = PreprocessTimescale(kRejectedTimescaleSrc);
+}
+
+TEST(RecordedRunRead, AnAssignmentCarriesTheObligationAndRaisesItOnce) {
+  EXPECT_NONFATAL_FAILURE(AssignAnUnreadPreprocessedTimescale(), kUnreadReport);
+}
+
 void ParseThenRead(void (*read)(const ParseResult&)) {
   auto r = Parse(kRejectedSrc);
   read(r);
@@ -160,14 +169,8 @@ void MoveAnUnreadResult() {
   ParseResult second(std::move(first));
 }
 
-void AssignAnUnreadResult() {
-  ParseResult r;
-  r = Parse(kRejectedSrc);
-}
-
 TEST(ParseResultRead, AMoveCarriesTheObligationAndRaisesItOnce) {
   EXPECT_NONFATAL_FAILURE(MoveAnUnreadResult(), kUnreadReport);
-  EXPECT_NONFATAL_FAILURE(AssignAnUnreadResult(), kUnreadReport);
 }
 
 TEST(ParseResultRead, AReadBeforeAMoveTravelsWithIt) {

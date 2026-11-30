@@ -219,8 +219,8 @@ struct BidirStrengthResult {
 
 BidirStrengthResult ResolveAcrossBidir(BidirSwitchKind kind, Logic4Word control,
                                        Strength source) {
-  BidirStrengthResult r;
-  r.nets = MakeStrengthDrivenNetPair(source);
+  BidirStrengthResult r{.nets = MakeStrengthDrivenNetPair(source),
+                        .b_strength = {}};
 
   std::vector<BidirSwitchInst> sw;
   sw.push_back({&r.nets.a, &r.nets.b, kind, control, false});

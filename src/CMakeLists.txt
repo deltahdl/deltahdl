@@ -324,7 +324,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/operator_classes.cpp
     elaborator/sensitivity.cpp
     elaborator/design_scopes.cpp
-    simulator/driver_update.cpp
     simulator/event_trigger.cpp
     simulator/net.cpp
     simulator/net_trireg.cpp

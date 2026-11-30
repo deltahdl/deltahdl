@@ -360,8 +360,8 @@ TEST(GenerateItemSetParsing, AnExternPrototypeOrGateInACheckerGenerate) {
                       "interface",
                       3, "A.1.6"))
         << form;
-    r = Parse(InCheckerGenerate(form, "and g(a, b, x);"));
-    EXPECT_TRUE(ReportedError(r.diags,
+    auto gate = Parse(InCheckerGenerate(form, "and g(a, b, x);"));
+    EXPECT_TRUE(ReportedError(gate.diags,
                               "a gate instantiation is not an item of a "
                               "checker",
                               3, "A.1.8"))

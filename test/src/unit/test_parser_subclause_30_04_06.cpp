@@ -25,8 +25,8 @@ TEST(MultiplePathDeclarationParsing, MultipleSourceDestPorts) {
   VerifyFullPathPorts(si, {"a", "b", "c"}, {"x", "y"});
 }
 
-SpecifyItem* ParseListPath(SpecifyParseResult& sp, const std::string& item) {
-  sp = ParseSpecifySingle(
+SpecifyParseResult ParseListPath(const std::string& item) {
+  auto sp = ParseSpecifySingle(
       "module m(input a, b, clk, en, input [3:0] v, output x, y, q, r,\n"
       "         output [3:0] w);\n"
       "  specify\n"
@@ -35,28 +35,27 @@ SpecifyItem* ParseListPath(SpecifyParseResult& sp, const std::string& item) {
       "\n"
       "  endspecify\n"
       "endmodule\n");
-  if (sp.pr.cu == nullptr) return nullptr;
-  EXPECT_FALSE(sp.pr.has_errors);
-  return sp.sole_item;
+  if (sp.pr.cu != nullptr) EXPECT_FALSE(sp.pr.has_errors);
+  return sp;
 }
 
 TEST(MultiplePathDeclarationParsing, SeveralSourcesToOneDestination) {
-  SpecifyParseResult sp;
-  auto* si = ParseListPath(sp, "(a, b, en *> x) = 4;");
+  auto sp = ParseListPath("(a, b, en *> x) = 4;");
+  auto* si = sp.sole_item;
   ASSERT_NE(si, nullptr);
   VerifyFullPathPorts(si, {"a", "b", "en"}, {"x"});
 }
 
 TEST(MultiplePathDeclarationParsing, OneSourceToSeveralDestinations) {
-  SpecifyParseResult sp;
-  auto* si = ParseListPath(sp, "(a *> x, y, w) = 4;");
+  auto sp = ParseListPath("(a *> x, y, w) = 4;");
+  auto* si = sp.sole_item;
   ASSERT_NE(si, nullptr);
   VerifyFullPathPorts(si, {"a"}, {"x", "y", "w"});
 }
 
 TEST(MultiplePathDeclarationParsing, ListsMixSelectsWithWholePorts) {
-  SpecifyParseResult sp;
-  auto* si = ParseListPath(sp, "(a, v[2], v[1:0] *> w[3], x, w[2:0]) = 4;");
+  auto sp = ParseListPath("(a, v[2], v[1:0] *> w[3], x, w[2:0]) = 4;");
+  auto* si = sp.sole_item;
   ASSERT_NE(si, nullptr);
   VerifyFullPathPorts(si, {"a", "v", "v"}, {"w", "x", "w"});
   EXPECT_EQ(si->path.src_ports[0].range_kind, SpecifyRangeKind::kNone);
@@ -67,16 +66,16 @@ TEST(MultiplePathDeclarationParsing, ListsMixSelectsWithWholePorts) {
 }
 
 TEST(MultiplePathDeclarationParsing, IfGuardWrapsAPathList) {
-  SpecifyParseResult sp;
-  auto* si = ParseListPath(sp, "if (en) (a, b *> x, y) = 4;");
+  auto sp = ParseListPath("if (en) (a, b *> x, y) = 4;");
+  auto* si = sp.sole_item;
   ASSERT_NE(si, nullptr);
   VerifyFullPathPorts(si, {"a", "b"}, {"x", "y"});
   EXPECT_NE(si->path.condition, nullptr);
 }
 
 TEST(MultiplePathDeclarationParsing, EdgePathTakesDestinationList) {
-  SpecifyParseResult sp;
-  auto* si = ParseListPath(sp, "(posedge clk, en *> (q, r : a)) = 4;");
+  auto sp = ParseListPath("(posedge clk, en *> (q, r : a)) = 4;");
+  auto* si = sp.sole_item;
   ASSERT_NE(si, nullptr);
   VerifyFullPathPorts(si, {"clk", "en"}, {"q", "r"});
   EXPECT_EQ(si->path.edge, SpecifyEdge::kPosedge);

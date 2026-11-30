@@ -31,24 +31,7 @@ class Arena {
   Arena& operator=(const Arena&) = delete;
   Arena(Arena&&) = default;
 
-  Arena& operator=(Arena&& other) noexcept {
-    if (this != &other) {
-      DestroyAll();
-      for (auto* block : blocks_) {
-        std::free(block);
-      }
-      block_size_ = other.block_size_;
-      ptr_ = other.ptr_;
-      remaining_ = other.remaining_;
-      total_allocated_ = other.total_allocated_;
-      blocks_ = std::move(other.blocks_);
-      dtors_ = std::move(other.dtors_);
-      other.ptr_ = nullptr;
-      other.remaining_ = 0;
-      other.total_allocated_ = 0;
-    }
-    return *this;
-  }
+  Arena& operator=(Arena&&) = delete;
 
   void* Allocate(size_t size, size_t align) {
     void* ptr = ptr_;
@@ -59,7 +42,6 @@ class Arena {
     }
     ptr_ = static_cast<char*>(ptr) + size;
     remaining_ = space - size;
-    total_allocated_ += size;
     return ptr;
   }
 
@@ -87,21 +69,6 @@ class Arena {
     return mem;
   }
 
-  size_t TotalAllocated() const { return total_allocated_; }
-
-  void Reset() {
-    DestroyAll();
-    for (size_t i = 1; i < blocks_.size(); ++i) {
-      std::free(blocks_[i]);
-    }
-    if (!blocks_.empty()) {
-      blocks_.resize(1);
-      ptr_ = static_cast<char*>(blocks_[0]);
-      remaining_ = block_size_;
-    }
-    total_allocated_ = 0;
-  }
-
  private:
   struct DtorEntry {
     void (*fn)(void*);
@@ -126,7 +93,6 @@ class Arena {
   size_t block_size_;
   char* ptr_ = nullptr;
   size_t remaining_ = 0;
-  size_t total_allocated_ = 0;
   std::vector<void*> blocks_;
   std::vector<DtorEntry> dtors_;
 };

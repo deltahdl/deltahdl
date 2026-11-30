@@ -320,8 +320,7 @@ struct SpecifyParseResult {
 };
 
 inline SpecifyParseResult ParseSpecifySingle(const std::string& src) {
-  SpecifyParseResult result;
-  result.pr = Parse(src);
+  SpecifyParseResult result{.pr = Parse(src)};
   if (result.pr.cu == nullptr) return result;
   result.spec_block = FindSpecifyBlock(result.pr.cu->modules[0]->items);
   if (result.spec_block != nullptr) {

@@ -222,8 +222,8 @@ struct ResistiveBidirResult {
 ResistiveBidirResult ReduceAcrossResistiveBidir(BidirSwitchKind kind,
                                                 Logic4Word control,
                                                 Strength source) {
-  ResistiveBidirResult r;
-  r.nets = MakeStrengthDrivenNetPair(source);
+  ResistiveBidirResult r{.nets = MakeStrengthDrivenNetPair(source),
+                         .b_strength = {}};
 
   std::vector<SwitchInst> sw;
   sw.push_back({&r.nets.a, &r.nets.b, kind, control, false, {}});
