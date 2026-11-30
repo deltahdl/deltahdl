@@ -3,6 +3,7 @@
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 #include "helpers_stmt_exec.h"
+#include "parser/ast_stmt.h"
 #include "simulator/stmt_exec.h"
 #include "simulator/stmt_result.h"
 

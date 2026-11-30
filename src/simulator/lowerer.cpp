@@ -22,6 +22,7 @@
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
+#include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 #include "simulator/assertion_read_names.h"
 #include "simulator/awaiters.h"

@@ -7,6 +7,7 @@
 #include "helpers_lower_run.h"
 #include "helpers_stmt_exec.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_stmt.h"
 #include "simulator/lowerer.h"
 #include "simulator/process.h"
 #include "simulator/stmt_exec.h"

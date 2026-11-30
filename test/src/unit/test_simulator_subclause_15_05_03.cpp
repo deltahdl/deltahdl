@@ -5,6 +5,7 @@
 #include "fixture_simulator.h"
 #include "helpers_stmt_exec.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_stmt.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
 #include "simulator/stmt_exec.h"
