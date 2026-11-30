@@ -298,7 +298,7 @@ jobs:
           assert-cpp-definition-is-used
           --verbose
           --build-dir build
-          --libclang /usr/lib/llvm-${{ steps.llvm.outputs.major }}/lib/libclang.so.1
+          --libclang /usr/lib/llvm-${{ steps.llvm.outputs.major }}/lib/libclang-${{ steps.llvm.outputs.major }}.so.1
           --roots-declared-in src/simulator/vpi_user.h
           --roots-declared-in src/simulator/sv_vpi_user.h
           --roots-declared-in src/simulator/svdpi.h
