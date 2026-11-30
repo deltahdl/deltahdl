@@ -12,7 +12,6 @@ session and the files are recalled by relevance.
 ## Formatting and prose
 
 - [Annex files are not edited](annex-files-are-not-edited.md) — `vpi_user.h` is Annex K.2's text byte for byte; a platform shim goes in the build, never in the file.
-- [Accuracy over fitting a column](prose-length-over-column-fitting.md) — never buy a shorter line with a less accurate word; move the text instead.
 - [The user's words are restated, never copied](user-words-are-never-recorded-verbatim.md) — everything written carries the user's point in fresh words, never their sentences.
 
 ## The LRM
@@ -21,14 +20,7 @@ session and the files are recalled by relevance.
 - [The LRM is the source of truth](lrm-source-of-truth.md) — check every non-cosmetic change, and every statement of what a clause requires, against the clause; the standard beats the linter.
 - [A shall outranks an example and a can](shall-outranks-examples-and-can.md) — §1.5 and §1.10 settle a clash inside the standard; only two equal requirements go to a person.
 - [One edition only](single-edition-1800-2023.md) — IEEE 1800-2023 alone; another edition's numbering is translated to 2023 and never carried into deltahdl.
-- [No local paths in code or workflows](no-local-paths-in-code-or-workflows.md) — outside `.claude/`, write `IEEE 1800-2023`, never the path `~/IEEE 1800-2023.pdf`.
-- [A library is not a standard](a-library-is-not-a-standard.md) — a construct UVM or sv-tests writes against 1800-2023 is reported, never held for a person.
 - [The standard's wording belongs to IEEE](lrm-text-is-copyrighted.md) — cite the clause number and paraphrase; never quote the standard's sentences verbatim.
-- [One LRM page per call](reading-the-lrm-one-page-per-call.md) — one `Read` page per tool call, waiting for each; batching blocks every result in the turn.
-- [Never convert the LRM to text](not-converting-the-lrm-to-text.md) — `extract_text()` spends the same budget, and `pdftotext` loses the structure.
-- [Standard names listed explicitly](standard-names-listed-explicitly.md) — list and match each mandated name exactly; never a pattern for a closed set, never a decision for the user.
-- [Locating a clause](locating-a-clause.md) — the Read tool alone, never `pypdf`; the contents pages at physical 11 to 27, then printed page plus one.
-- [Oversized tool output](oversized-tool-output.md) — read large files in bounded windows; one huge result truncates everything after it.
 
 ## Tests
 
