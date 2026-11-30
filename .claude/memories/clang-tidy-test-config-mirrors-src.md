@@ -8,7 +8,7 @@ metadata:
   modified: 2026-11-08T02:13:32.067Z
 ---
 
-# The test clang-tidy configuration mirrors the source one
+# The test clang-tidy config mirrors the source one
 
 `etc/clang_tidy/test_src.yml` governs `test/` and `lib/cpp/`, and `etc/clang_tidy/src.yml` governs `src/`. The workflow passes each by `-config-file=`, so each one is complete on its own and neither inherits from the other.
 

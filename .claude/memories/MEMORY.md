@@ -6,13 +6,8 @@ session and the files are recalled by relevance.
 ## Commits and pushes
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking.
-- [A push closes at least one issue](a-push-closes-an-issue.md) — it finishes one and as many more as its work completes; its commits may be steps that finish nothing; only a red-run fix or a change the user asks for may finish none.
+- [A push closes at least one issue](a-push-closes-at-least-one-issue.md) — it finishes one and as many more as its work completes; its commits may be steps that finish nothing; only a red-run fix or a change the user asks for may finish none.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run, coverage gates aside, keeps it open, and another problem's work never does.
-
-## Formatting and prose
-
-- [Annex files are not edited](annex-files-are-not-edited.md) — `vpi_user.h` is Annex K.2's text byte for byte; a platform shim goes in the build, never in the file.
-- [The user's words are restated, never copied](user-words-are-never-recorded-verbatim.md) — everything written carries the user's point in fresh words, never their sentences.
 
 ## The LRM
 
@@ -20,11 +15,17 @@ session and the files are recalled by relevance.
 - [The LRM is the source of truth](lrm-source-of-truth.md) — check every non-cosmetic change, and every statement of what a clause requires, against the clause; the standard beats the linter.
 - [A shall outranks an example and a can](shall-outranks-examples-and-can.md) — §1.5 and §1.10 settle a clash inside the standard; only two equal requirements go to a person.
 - [One edition only](single-edition-1800-2023.md) — IEEE 1800-2023 alone; another edition's numbering is translated to 2023 and never carried into deltahdl.
+- [Annex files are not edited](annex-files-are-not-edited.md) — `vpi_user.h` is Annex K.2's text byte for byte; a platform shim goes in the build, never in the file.
+
+## Prose
+
 - [The standard's wording belongs to IEEE](lrm-text-is-copyrighted.md) — cite the clause number and paraphrase; never quote the standard's sentences verbatim.
+- [The user's words are restated, never copied](user-words-are-never-recorded-verbatim.md) — everything written carries the user's point in fresh words, never their sentences.
 
 ## Tests
 
 - [Every LRM rule has been swept for tests](every-lrm-rule-has-been-swept.md) — each case of IEEE 1800-2023 already has a test, plain if it passes and `DISABLED_` if not; start from those.
+- [A rule conforms only when tests show it](a-rule-conforms-only-when-tests-show-it.md) — only a test asserting the standard's outcome shows a case conforms; an untested case is filed.
 - [Searching for a test before adding one](searching-for-a-test-before-adding-one.md) — search all of `test/`, open what is found and trace its code; add only what it would not catch.
 - [A deleted test leaves its cases shown](a-deleted-test-leaves-its-cases-shown.md) — establish what it asserts, what the standard requires and what still shows each correct case; the commit says so.
 - [The standard test pyramid defines the tiers](the-standard-test-pyramid-defines-the-tiers.md) — unit, integration and end-to-end mean what the published pyramid says; another repository's notes are never the reference.
@@ -32,33 +33,38 @@ session and the files are recalled by relevance.
 - [Fixing a problem in full](fixing-a-problem-in-full.md) — list every case of the rule, each way its construct and type are written included, each on the issue of its problem, then test and fix every case the issue in hand lists in one push.
 - [Inputs that discriminate](discriminating-test-inputs.md) — choose values where incorrect code gives a different answer from correct code.
 - [Naming the report in a rejection test](naming-the-report-in-a-rejection-test.md) — use `ReportedError` with message, line and exact `Subclause("…")`.
-- [Rename rather than delete a duplicate](renaming-rather-than-deleting-a-duplicate-test.md) — keep both files covering one rule and qualify the names.
+- [Renaming rather than deleting a duplicate test](renaming-rather-than-deleting-a-duplicate-test.md) — keep both files covering one rule and qualify the names.
 - [A test that constrains a fix](a-test-that-constrains-a-fix.md) — a case failing only on a wrong fix is not redundant; name the wrong fix it catches before deleting it.
 - [Letter suffixes on split test files](test-file-letter-suffixes.md) — every file in a split family ends with a letter; the bare name means one file.
-- [A VpiDesignRun SetUp calls the base first](vpi-design-run-setup.md) — an override skipping `VpiDesignRun::SetUp()` builds no VPI model, and its cases read leftovers.
+- [A VpiDesignRun SetUp calls the base first](vpi-design-run-setup-calls-the-base-first.md) — an override skipping `VpiDesignRun::SetUp()` builds no VPI model, and its cases read leftovers.
 - [The VPI error status is read alone](vpi-error-status-is-read-alone.md) — read `vpi_chk_error` into a local right after the call it checks, never beside another VPI call.
 - [Sweeping a citation change](sweeping-a-citation-change.md) — grep the whole tree for the message the diagnostic prints, not only the files named after the old subclause.
-- [A braced case's closing brace is a line](braced-case-closing-brace-is-a-line.md) — `case X: { …; break; }` leaves a `}` llvm-cov counts and nothing runs; move the work into a helper.
+
+## Coverage
+
+- [A braced case leaves an uncovered brace](a-braced-case-leaves-an-uncovered-brace.md) — `case X: { …; break; }` leaves a `}` llvm-cov counts and nothing runs; move the work into a helper.
 - [Header templates are covered through the library](header-templates-are-covered-through-the-library.md) — drive one library caller through every branch; a test's own instantiation earns none.
 - [A switch needs a reachable default](switch-needs-a-reachable-default.md) — make one real case the `default`, or llvm-cov counts the implicit one as missed.
 
 ## Verification
 
 - [Verifying through CI](verifying-through-ci.md) — nothing is built or run locally, no build, unit test or probe; push and read CI's run.
-- [A rule conforms only when tests show it](a-rule-conforms-only-when-tests-show-it.md) — only a test asserting the standard's outcome shows a case conforms; an untested case is filed.
-- [Fetching a large job log](fetching-a-large-job-log.md) — when `gh` returns nothing for a job log, curl `actions/jobs/<id>/logs` with `gh auth token` and read it with `grep -a`.
+- [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there; only a quick one whose output the next call needs stays in the foreground.
 - [gh run list --commit takes a full SHA](gh-run-list-commit-takes-a-full-sha.md) — pass `$(git rev-parse HEAD)`; a short SHA lists no run.
-- [Long-running commands in the background](long-running-commands-in-the-background.md) — every command that can go to the background goes there; only a quick one whose output the next call needs stays in the foreground.
+- [Fetching a large job log](fetching-a-large-job-log.md) — when `gh` returns nothing for a job log, curl `actions/jobs/<id>/logs` with `gh auth token` and read it with `grep -a`.
 
-## Scripts and CI mechanisms
+## Scripts and CI configuration
 
-- [Failing loudly](failing-loudly-in-orchestrators.md) — an orchestrator under `scripts/` raises or exits non-zero; it never skips and carries on.
-- [A reminder states one matter](a-reminder-states-one-matter.md) — each autopilot reminder holds one indivisible matter and fires every 15 minutes; two matters make two reminders.
-- [A reminder is the delivery that never misses](a-reminder-is-the-delivery-that-never-misses.md) — never cut one for repeating a memory, which is read only when recalled; judge it over every table its form schedules.
+- [Failing loudly in orchestrators](failing-loudly-in-orchestrators.md) — an orchestrator under `scripts/` raises or exits non-zero; it never skips and carries on.
 - [CI shows all output](ci-shows-all-output.md) — every step prints all its tools say: no quiet flags, no /dev/null.
 - [CI toolchain versions](ci-toolchain-versions.md) — LLVM's major is install-llvm's default, moved in its own commit; platform-named jobs pin their image; the rest floats; Actions tags stay at their major.
 - [Never weakening a gate](never-weakening-a-gate.md) — fix a red gate in the code: no lowered threshold, disabled check, exempted name or `continue-on-error`.
 - [The test clang-tidy config mirrors the source one](clang-tidy-test-config-mirrors-src.md) — change `etc/clang_tidy/src.yml` and `test_src.yml` together.
+
+## Autopilot reminders
+
+- [A reminder states one matter](a-reminder-states-one-matter.md) — each autopilot reminder holds one indivisible matter and fires every 15 minutes; two matters make two reminders.
+- [A reminder may repeat a memory](a-reminder-may-repeat-a-memory.md) — never cut one for repeating a memory, which is read only when recalled; judge it over every table its form schedules.
 
 ## Issues
 

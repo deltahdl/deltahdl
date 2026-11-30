@@ -1,5 +1,5 @@
 ---
-name: a-reminder-is-the-delivery-that-never-misses
+name: a-reminder-may-repeat-a-memory
 description: "A reminder repeating a memory is no reason to cut it: a memory is read only when recall finds it relevant, while a reminder reaches every session of its form every 15 minutes; judge a reminder over every form that schedules it, byissuefloor's loop set included."
 metadata:
   node_type: memory
@@ -8,7 +8,7 @@ metadata:
   modified: 2026-11-28T14:17:11.978Z
 ---
 
-# A reminder is the delivery that never misses
+# A reminder may repeat a memory
 
 A reminder that says what a memory already says is doing its job, not wasting a slot. It is never cut for that overlap.
 

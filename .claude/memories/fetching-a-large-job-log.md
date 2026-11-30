@@ -14,4 +14,4 @@ Download a coverage gate's job log with `curl -sSL -H "Authorization: Bearer $(g
 
 **Why:** the tier coverage gates print one annotation per gap, which makes logs of several megabytes. For them `gh run view --job <id> --log` stops with a stream error and prints nothing. `gh api …/jobs/<id>/logs` refuses because the log holds terminal escape sequences, and redirecting its output leaves an empty file. curl writes the whole log as it is.
 
-**How to apply:** use curl for any job log that `gh` fails to return, and read it with `grep -a`, since the escape sequences make grep treat the file as binary. The rest of reading a run is in [reading-a-ci-run](reading-a-ci-run.md).
+**How to apply:** use curl for any job log that `gh` fails to return, and read it with `grep -a`, since the escape sequences make grep treat the file as binary.

@@ -14,7 +14,7 @@ A finding related to the issues the push is solving goes in that push, and every
 
 - **Related** is a finding that falls under a subclause one of the push's issues is solving, or whose fix goes through code the push changes or extends, whether under a rule of a standard or in deltahdl itself.
   - When it is a case of the problem one of the push's issues holds ([one-indivisible-problem-per-issue](one-indivisible-problem-per-issue.md)), it goes on that issue: the fix reaches it, its test joins the push, and the commit that fixes it says so ([fixing-a-problem-in-full](fixing-a-problem-in-full.md)).
-  - When it is another problem, it is filed as an issue of its own, or added to the open issue already holding that problem, and that issue joins the push whole, finished by it like any other issue the push closes ([a-push-closes-an-issue](a-push-closes-an-issue.md)).
+  - When it is another problem, it is filed as an issue of its own, or added to the open issue already holding that problem, and that issue joins the push whole, finished by it like any other issue the push closes ([a-push-closes-at-least-one-issue](a-push-closes-at-least-one-issue.md)).
 - **Anything else** is filed. A case of a problem an open issue already holds is added to that issue's list of cases; the rest becomes an issue of its own. Its issue may join the push whole, but never as one case fixed in passing.
 
 **Why:** A second issue over one problem gives one piece of work two entries, and closing either leaves the other claiming there is something left. A finding fixed in passing lands with no issue, so the tracker never shows it was found, and for a rule of a standard the rule's other cases stay as broken as before with nothing on record to say so.

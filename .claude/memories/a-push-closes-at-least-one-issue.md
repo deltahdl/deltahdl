@@ -1,5 +1,5 @@
 ---
-name: a-push-closes-an-issue
+name: a-push-closes-at-least-one-issue
 description: "Every push finishes at least one issue, and as many more as its work finishes, each closed once the push's runs are clean; the commits inside it may be steps that finish nothing; an issue holding more than one problem is split first; only a red-run fix or a change the user asks for may finish none."
 metadata:
   node_type: memory
@@ -12,13 +12,13 @@ metadata:
 
 Every push finishes at least one issue, closed by hand once the push's runs are clean ([closing-an-issue-once-its-run-is-clean](closing-an-issue-once-its-run-is-clean.md)). It may finish as many as its work completes, with no upper limit: issues whose fixes go through the same code, or unrelated ones, in source, tests, scripts, workflows, documentation or the notes. Issues that are close to done join the push rather than waiting for a later one. An issue found holding more than one problem is split, before its work starts or partway through, whenever that is found ([one-indivisible-problem-per-issue](one-indivisible-problem-per-issue.md)).
 
-A push carries one commit or several, as the session chooses ([commits-in-a-push-are-the-sessions-choice](commits-in-a-push-are-the-sessions-choice.md)). A commit may finish an issue or only move one forward; it is the push, taken as a whole, that has to finish at least one. This says what a push holds, not when it goes: the session chooses when to push.
+A push carries one commit or several, as the session chooses. A commit may finish an issue or only move one forward; it is the push, taken as a whole, that has to finish at least one. This says what a push holds, not when it goes: the session chooses when to push.
 
 **Why:** CI checks a push at its head, so the push is what lands on `main` checked. A string of pushes that each work on an issue and none finishes it leaves an issue half fixed on `main`, its cases never tested together as [fixing-a-problem-in-full](fixing-a-problem-in-full.md) asks, and the open issue list stops saying what is still wrong. Inside one push that risk does not arise, since all its commits land and are checked together.
 
 Two kinds of push may finish nothing:
 
-- the fix for a red run of the session's own push, which goes in a push of its own per [fixing-a-red-run](fixing-a-red-run.md); it does finish every issue the red push meant to finish, and those close once its own runs are clean;
+- the fix for a red run of the session's own push, which goes in a push of its own; it does finish every issue the red push meant to finish, and those close once its own runs are clean;
 - a change the user asks for directly.
 
-**How to apply:** Before starting an issue's work, check that it holds one problem, and split it when it holds more. Every commit of the push names each issue it works on with `Refs #N` on its own line, the one that finishes it included ([closing-keywords](closing-keywords.md)), and the commit message says which issues the push finishes. A finding related to the push's issues rides in that push, and any other is filed ([a-finding-joins-the-push-or-is-filed](a-finding-joins-the-push-or-is-filed.md)). After the runs, close each finished issue per [closing-an-issue-once-its-run-is-clean](closing-an-issue-once-its-run-is-clean.md).
+**How to apply:** Before starting an issue's work, check that it holds one problem, and split it when it holds more. Every commit of the push names each issue it works on with `Refs #N` on its own line, the one that finishes it included, and the commit message says which issues the push finishes. A finding related to the push's issues rides in that push, and any other is filed ([a-finding-joins-the-push-or-is-filed](a-finding-joins-the-push-or-is-filed.md)). After the runs, close each finished issue per [closing-an-issue-once-its-run-is-clean](closing-an-issue-once-its-run-is-clean.md).

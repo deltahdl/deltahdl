@@ -21,4 +21,4 @@ When a gate reports a breach, the code changes and the gate stays as it is.
 - adding a name to an `IgnoredRegexp` to get past a naming rule, where renaming the code is the fix
 - adding `continue-on-error` to a step
 
-A check is disabled, or a name exempted, only where a standard mandates exactly what the check forbids. The C++ standard's own names and the names IEEE 1800-2023 prints are examples, listed per [standard-names-listed-explicitly](standard-names-listed-explicitly.md), and the commit that does it names the clause. When a rule looks wrong, read the Google C++ Style Guide before touching the configuration. Related: [fixing-a-red-run](fixing-a-red-run.md).
+A check is disabled, or a name exempted, only where a standard mandates exactly what the check forbids. The C++ standard's own names and the names IEEE 1800-2023 prints are examples, and the commit that does it names the clause. When a rule looks wrong, read the Google C++ Style Guide before touching the configuration.

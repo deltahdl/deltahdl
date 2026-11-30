@@ -1,5 +1,5 @@
 ---
-name: long-running-commands-in-the-background
+name: commands-run-in-the-background
 description: Send every command that can go to the background there, with run_in_background or Monitor, its output in a scratchpad file, and never follow it with a foreground wait.
 metadata:
   node_type: memory
@@ -8,7 +8,7 @@ metadata:
   modified: 2026-11-30T07:57:13.412Z
 ---
 
-# Long-running commands in the background
+# Commands run in the background
 
 Run as many commands as possible in the background: use a `Bash` call with `run_in_background: true`, or use `Monitor` when the events along the way matter more than the result. Keep a command in the foreground only when it is quick and the very next call needs its output, such as a `git status` or a file read. Installs, builds, sweeps of `gh` calls, long `grep` or `find` runs and every watch of a CI run go in the background.
 

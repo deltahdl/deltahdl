@@ -1,5 +1,5 @@
 ---
-name: braced-case-closing-brace-is-a-line
+name: a-braced-case-leaves-an-uncovered-brace
 description: "A switch case written as `case X: { ...; break; }` leaves its closing brace a line llvm-cov counts and nothing runs; write the case without the block"
 metadata:
   node_type: memory
@@ -8,7 +8,7 @@ metadata:
   modified: 2026-11-21T02:52:33.657Z
 ---
 
-# A braced case's closing brace is an uncovered line
+# A braced case leaves an uncovered brace
 
 In `case X: { const int64_t kRounded = …; …; break; }`, the closing `}` comes after the `break`, so no execution ever reaches it, and llvm-cov counts it as an uncovered line of the case even when every region and branch of the file is covered.
 

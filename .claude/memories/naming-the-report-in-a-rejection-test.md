@@ -8,7 +8,7 @@ metadata:
   modified: 2026-11-21T02:54:08.858Z
 ---
 
-# Naming the report in a test that expects a rejection
+# Naming the report in a rejection test
 
 A test that expects a source rejected names the report with `ReportedError` in `lib/cpp/test_helpers/helpers_reported_error.h`: a substring of the message, the line of the test's own source the report stands at, and the exact `Subclause("…")` text the emission site passes. Use `ReportedWarning` where the rule is enforced with a warning.
 

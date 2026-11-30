@@ -23,7 +23,7 @@ This holds when filing and when reading:
 - Open issues found holding one problem are merged into the lowest-numbered of them, and the others are closed as duplicates of it.
 - The tracker that counts them (#3640 and its like) is adjusted to match.
 
-An issue holds one problem, but a push holds as many as it chooses ([a-push-closes-an-issue](a-push-closes-an-issue.md)). An issue split off from the work in hand, or filed during it, stays in that push when it falls under a subclause the push is solving or its fix goes through code the push changes or extends ([a-finding-joins-the-push-or-is-filed](a-finding-joins-the-push-or-is-filed.md)). Splitting divides the tracker's records, never the work.
+An issue holds one problem, but a push holds as many as it chooses ([a-push-closes-at-least-one-issue](a-push-closes-at-least-one-issue.md)). An issue split off from the work in hand, or filed during it, stays in that push when it falls under a subclause the push is solving or its fix goes through code the push changes or extends ([a-finding-joins-the-push-or-is-filed](a-finding-joins-the-push-or-is-filed.md)). Splitting divides the tracker's records, never the work.
 
 **Why:** An issue holding two problems never closes cleanly: it sits open while one is fixed, its title says less than its body, and nothing in the tracker says which is left. An issue holding one case of a problem closes too soon: its fix reaches that case, and the other cases the same fix should reach, on record nowhere, surface later as a chain of issues. Measuring an issue by the rule mixes the two: a rule holding several problems becomes an issue that never closes cleanly, and cutting it down to what fits in a push divides it by size rather than by what is wrong.
 

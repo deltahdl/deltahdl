@@ -21,6 +21,6 @@ polls until its timeout while the run it was meant to watch has long passed.
 `git rev-parse`, not from memory or from text already on screen. Write the
 command so it calls `git rev-parse` itself, as
 `sha=$(git rev-parse HEAD) && until … --commit "$sha" …`, never with a SHA
-typed out, so that no copied SHA can be wrong. The watcher
-itself is described in [watching-a-ci-run](watching-a-ci-run.md) and the reading
-of its result in [reading-a-ci-run](reading-a-ci-run.md).
+typed out, so that no copied SHA can be wrong. The watch
+itself runs in the background, per
+[commands-run-in-the-background](commands-run-in-the-background.md).

@@ -8,7 +8,7 @@ metadata:
   modified: 2026-11-21T02:54:33.982Z
 ---
 
-# Failing loudly in the orchestrator scripts
+# Failing loudly in orchestrators
 
 Crash the run when something goes wrong inside one of the orchestrators under `scripts/`, such as `run_sv_tests` or `run_supplemental_e2e_tests`, rather than skipping the failing item and carrying on.
 

@@ -5,7 +5,7 @@ metadata:
   type: feedback
 ---
 
-# Choosing an input that discriminates
+# Inputs that discriminate
 
 Choose every input so that incorrect code would give a different answer from correct code.
 

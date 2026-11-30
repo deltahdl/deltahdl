@@ -8,7 +8,7 @@ metadata:
   modified: 2026-11-21T02:51:26.617Z
 ---
 
-# Which CI tool versions are pinned
+# CI toolchain versions
 
 **LLVM.** `.github/actions/install-llvm/action.yml` installs the major its `major` input defaults to, a number written in that file. clang-format and clang-tidy judge the whole tree rather than a diff, so a new release re-judges code no commit touched; raising the default is therefore a commit of its own, carrying whatever the tree owes the new release. Passed empty, the input discovers the newest stable major through the GitHub releases API and installs it from that major's stable apt.llvm.org repository. The unversioned apt.llvm.org repository is trunk, whose output drifts nightly and cannot be reproduced off the runner, so it is never used. A job that consumes another job's compiled objects passes that job's `major` output, so both compile with the same release. The local `clang-format` comes from Homebrew's `llvm@<major>` of that same major; the plain `llvm` formula is the newest release and can be ahead of CI.
 

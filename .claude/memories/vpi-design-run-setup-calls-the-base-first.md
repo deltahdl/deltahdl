@@ -1,5 +1,5 @@
 ---
-name: vpi-design-run-setup
+name: vpi-design-run-setup-calls-the-base-first
 description: "A test fixture deriving from VpiDesignRun that overrides SetUp must call VpiDesignRun::SetUp first, or no VPI model is built"
 metadata:
   node_type: memory

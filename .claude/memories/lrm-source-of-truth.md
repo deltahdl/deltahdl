@@ -14,6 +14,6 @@ Check any change beyond pure cosmetics against `~/IEEE 1800-2023.pdf`, and do no
 
 **Why:** Mechanical lint fixes — enum base types, value initialisation, `auto`, boolean simplification — are behaviour-preserving and carry no risk. Deeper fixes do: resolving compile errors, collapsing a duplicate `CoverageControl` enum, renaming VPI or DPI functions. The standard mandates the VPI names (`vpi_printf`, `vpi_mcd_*`) and the §40.3 coverage-control constants, so satisfying a linter by renaming them breaks the conformance the project exists to achieve.
 
-**How to apply:** Read the relevant clause before making a non-cosmetic change — [reading-the-lrm-one-page-per-call](reading-the-lrm-one-page-per-call.md) and [locating-a-clause](locating-a-clause.md) carry how. When a linter and the standard disagree, say so rather than quietly breaking conformance.
+**How to apply:** Read the relevant clause before making a non-cosmetic change. When a linter and the standard disagree, say so rather than quietly breaking conformance.
 
 Read the clause as well before stating what it allows, forbids or leaves open, whether in an answer, an analysis or an issue. A statement made from recollection can rest on another edition's text, or on what other tools accept, and then steers the advice built on it the wrong way.
