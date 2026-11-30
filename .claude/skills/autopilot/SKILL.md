@@ -83,6 +83,7 @@ And these:
 | `10,25,40,55 * * * *` | `REMINDER: Continue autonomously, unless you need human feedback about ANYTHING, not just about what to take next.` |
 | `11,26,41,56 * * * *` | `REMINDER: When an issue needs human feedback, rewrite its title if necessary and its body, label it 'needs decision', and move on to the next issue.` |
 | `12,27,42,57 * * * *` | `REMINDER: Before working on an issue, check that it is up to date, and correct its title, body and labels where it is not.` |
+| `13,28,43,58 * * * *` | `REMINDER: When the loop's command lists no issue and no push of this loop still awaits its CI runs or the closing of an issue it finished, end autopilot as the autopilot skill's Stop section says: call CronList, then CronDelete every job it returns.` |
 | `14,29,44,59 * * * *` | `REMINDER: Before labeling an issue with 'needs decision', assess the issue against the sources of truth to determine whether it truly needs a decision.` |
 
 ## Start
@@ -91,7 +92,7 @@ And these:
 
 Any form but `reminders-only` may be followed by `--skip-label <label>`, once per label, quoted when it holds a space. Each puts `map(select(all(.labels[]; .name != "<label>"))) |` and a space at the very start of the loop command's `--jq` program, adding `labels` to its `--json` fields where they are missing (the `bysubclause` form), and appends to that reminder, after a space, `An issue labelled '<label>' is left to a person, whatever else it carries.` Two labels give `map(select(all(.labels[]; .name != "needs decision"))) | map(select(all(.labels[]; .name != "blocked"))) |` and a space before the program. The label is never left out through a `--search` term: GitHub's search returns at most 1000 issues, so a search listing drops every open issue older than the newest 1000, where `--limit 10000` without one pages through them all.
 
-For any form but `reminders-only`, run the loop's `gh issue list` command once; if it names no issue, create the standing reminders only.
+For any form but `reminders-only`, run the loop's `gh issue list` command once; if it names no issue, the loop has no work, so do what Stop says, schedule nothing and report that autopilot ended.
 
 Call `CronList`. A job whose prompt begins `REMINDER:` is stale when no form on this page gives that prompt on that cron, and so is a loop command other than the form's own when the form has one: `CronDelete` it. Then `CronCreate` with `recurring: true` each reminder of the form whose prompt is not already scheduled, substituting the number for `{X}` or the label for `{L}`. Then begin solving the command's first issue.
 
@@ -99,7 +100,7 @@ Call `CronList`. A job whose prompt begins `REMINDER:` is stale when no form on 
 
 `restart` takes the forms `start` takes, with the same shorthands and the same `--skip-label` flags, and leaves scheduled exactly the reminders of the form it names, whatever was scheduled before.
 
-For any form but `reminders-only`, run the loop's `gh issue list` command once; if it names no issue, the form's reminders are the standing reminders only.
+For any form but `reminders-only`, run the loop's `gh issue list` command once; if it names no issue, the loop has no work, so do what Stop says, schedule nothing and report that autopilot ended.
 
 Call `CronList`. `CronDelete` every job that is not one of the form's reminders: a job whose prompt is not one of them, one on another cron than its reminder's, and every job but one of those that hold the same prompt. Then `CronCreate` with `recurring: true` each reminder of the form whose prompt is not scheduled after those deletions, substituting the number for `{X}` or the label for `{L}`. Then, for any form but `reminders-only`, begin solving the command's first issue.
 
@@ -124,3 +125,5 @@ A Reconcile issue is never solved alongside other issues. Each other issue is fi
 ## Stop
 
 Call `CronList`, then `CronDelete` for every job it returns.
+
+Every form but `reminders-only` also stops itself: once its loop command lists no issue and none of its pushes still awaits its CI runs or the closing of an issue it finished, the session does what this section says, as the loop reminder on `13,28,43,58 * * * *` tells it.
