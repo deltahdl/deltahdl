@@ -2088,7 +2088,7 @@ jobs:
       && (needs.test-assert-coverage-of-each-tier.result == 'success'
       || needs.determine-which-script-tests-to-run.outputs.assert-coverage-of-each-tier == 'passed')
     name: determine-testing-tier-of-source-code-shard-${{ matrix.shard }}
-    needs: [clang-tidy-test, determine-which-script-tests-to-run, test-assert-coverage-of-each-tier]
+    needs: [build-coverage-unit-tests, determine-which-script-tests-to-run, test-assert-coverage-of-each-tier]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
