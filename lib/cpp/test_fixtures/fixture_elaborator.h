@@ -22,7 +22,7 @@ using namespace delta;
 struct ElabFixture {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed has_errors{diag};
 
   std::function<void(Elaborator&)> configure;

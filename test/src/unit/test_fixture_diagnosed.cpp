@@ -21,7 +21,7 @@ constexpr const char* kSource =
 struct Engine {
   SourceManager mgr;
   uint32_t file_id = mgr.AddFile("<test>", kSource);
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
 
   void ReportError() {
     diag.Error(SourceLoc{file_id, 3, 1}, "expected ';'", Subclause::None());
@@ -70,11 +70,12 @@ TEST(Diagnosed, AnyQueryOfTheEngineAfterTheHandoverDischargesIt) {
   HandOverThenQuery(
       [](const DiagEngine& d) { static_cast<void>(d.ErrorCount()); });
   HandOverThenQuery(
-      [](const DiagEngine& d) { static_cast<void>(d.WarningCount()); });
-  HandOverThenQuery(
       [](const DiagEngine& d) { static_cast<void>(d.Diagnostics()); });
   HandOverThenQuery(
       [](const DiagEngine& d) { static_cast<void>(d.SuppressedErrorCount()); });
+  HandOverThenQuery([](const DiagEngine& d) {
+    static_cast<void>(d.LastSuppressedErrorLoc());
+  });
 }
 
 void QueryThenHandOver() {
@@ -163,6 +164,83 @@ void AssignAnAnswerNobodyReads() {
 
 TEST(Diagnosed, AnAssignedAnswerIsAHandoverOfItsOwn) {
   EXPECT_NONFATAL_FAILURE(AssignAnAnswerNobodyReads(), kUnreadReport);
+}
+
+
+TEST(ReadTrackedDiagEngine, EveryQueryThroughThePlainEngineCountsAsARead) {
+  Engine e;
+  const DiagEngine& plain = e.diag;
+  static_cast<void>(plain.HasErrors());
+  static_cast<void>(plain.ErrorCount());
+  static_cast<void>(plain.Diagnostics());
+  static_cast<void>(plain.SuppressedErrorCount());
+  static_cast<void>(plain.LastSuppressedErrorLoc());
+
+  EXPECT_EQ(e.diag.ReadCount(), 5u);
+}
+
+TEST(ReadTrackedDiagEngine, AnErrorIsUnreadUntilTheRecordIsQueried) {
+  Engine e;
+  e.ReportError();
+  EXPECT_TRUE(e.diag.HasUnreadError());
+
+  static_cast<void>(e.diag.Diagnostics());
+
+  EXPECT_FALSE(e.diag.HasUnreadError());
+}
+
+TEST(ReadTrackedDiagEngine, AQueryBeforeAnErrorDoesNotReadIt) {
+  Engine e;
+  static_cast<void>(e.diag.Diagnostics());
+  e.ReportError();
+
+  EXPECT_TRUE(e.diag.HasUnreadError());
+}
+
+TEST(ReadTrackedDiagEngine, AnErrorAfterTheLastQueryIsUnreadAgain) {
+  Engine e;
+  e.ReportError();
+  static_cast<void>(e.diag.Diagnostics());
+  e.diag.Error(SourceLoc{e.file_id, 2, 3}, "unexpected token in module body",
+               Subclause::None());
+
+  EXPECT_TRUE(e.diag.HasUnreadError());
+}
+
+TEST(ReadTrackedDiagEngine, AWarningLeavesNoErrorUnread) {
+  Engine e;
+  e.diag.Warning(SourceLoc{e.file_id, 1, 1}, "module has no ports",
+                 Subclause::None());
+
+  EXPECT_FALSE(e.diag.HasUnreadError());
+}
+
+TEST(ReadTrackedDiagEngine, AWarningPromotedToAnErrorIsUnread) {
+  Engine e;
+  e.diag.SetWarningsAsErrors(true);
+  e.diag.Warning(SourceLoc{e.file_id, 1, 1}, "module has no ports",
+                 Subclause::None());
+
+  EXPECT_TRUE(e.diag.HasUnreadError());
+}
+
+TEST(ReadTrackedDiagEngine, ASuppressedErrorLeavesNoErrorUnread) {
+  Engine e;
+  e.diag.PushSuppress();
+  e.ReportError();
+  e.diag.PopSuppress();
+
+  EXPECT_FALSE(e.diag.HasUnreadError());
+}
+
+TEST(ReadTrackedDiagEngine, AskingWhetherTheRecordWasReadIsNotItselfARead) {
+  Engine e;
+  e.ReportError();
+  uint32_t reads_before = e.diag.ReadCount();
+
+  EXPECT_TRUE(e.diag.HasUnreadError());
+  EXPECT_TRUE(e.diag.HasUnreadError());
+  EXPECT_EQ(e.diag.ReadCount(), reads_before);
 }
 
 }  // namespace

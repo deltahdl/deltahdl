@@ -134,7 +134,7 @@ TEST(Diagnostics, SuppressedWarningIsNotCountedAsASuppressedError) {
   f.diag.PopSuppress();
 
   EXPECT_EQ(f.diag.SuppressedErrorCount(), 1u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
@@ -244,87 +244,6 @@ TEST(Diagnostics, EveryReportedLocationIsValid) {
   for (const auto& d : f.diag.Diagnostics()) {
     EXPECT_TRUE(d.loc.IsValid()) << d.message;
   }
-}
-
-TEST(Diagnostics, EveryQueryOfTheRecordCountsAsARead) {
-  EngineFixture f;
-  static_cast<void>(f.diag.HasErrors());
-  static_cast<void>(f.diag.ErrorCount());
-  static_cast<void>(f.diag.WarningCount());
-  static_cast<void>(f.diag.Diagnostics());
-  static_cast<void>(f.diag.SuppressedErrorCount());
-  static_cast<void>(f.diag.LastSuppressedErrorLoc());
-
-  EXPECT_EQ(f.diag.ReadCount(), 6u);
-}
-
-TEST(Diagnostics, AnErrorIsUnreadUntilTheRecordIsQueried) {
-  EngineFixture f;
-  f.diag.Error(f.Loc(2, 4), "two libraries claim this description",
-               Subclause::None());
-  EXPECT_TRUE(f.diag.HasUnreadError());
-
-  static_cast<void>(f.diag.Diagnostics());
-
-  EXPECT_FALSE(f.diag.HasUnreadError());
-}
-
-TEST(Diagnostics, AQueryBeforeAnErrorDoesNotReadIt) {
-  EngineFixture f;
-  static_cast<void>(f.diag.Diagnostics());
-  f.diag.Error(f.Loc(2, 4), "unexpected token in module body",
-               Subclause::None());
-
-  EXPECT_TRUE(f.diag.HasUnreadError());
-}
-
-TEST(Diagnostics, AnErrorAfterTheLastQueryIsUnreadAgain) {
-  EngineFixture f;
-  f.diag.Error(f.Loc(1, 8), "cannot read source description: absent.v",
-               Subclause::None());
-  static_cast<void>(f.diag.Diagnostics());
-  f.diag.Error(f.Loc(2, 4), "unexpected token in module body",
-               Subclause::None());
-
-  EXPECT_TRUE(f.diag.HasUnreadError());
-}
-
-TEST(Diagnostics, AWarningLeavesNoErrorUnread) {
-  EngineFixture f;
-  f.diag.Warning(f.Loc(1, 8), "cell name collides with one already written",
-                 Subclause::None());
-
-  EXPECT_FALSE(f.diag.HasUnreadError());
-}
-
-TEST(Diagnostics, AWarningPromotedToAnErrorIsUnread) {
-  EngineFixture f;
-  f.diag.SetWarningsAsErrors(true);
-  f.diag.Warning(f.Loc(1, 8), "cell name collides with one already written",
-                 Subclause::None());
-
-  EXPECT_TRUE(f.diag.HasUnreadError());
-}
-
-TEST(Diagnostics, ASuppressedErrorLeavesNoErrorUnread) {
-  EngineFixture f;
-  f.diag.PushSuppress();
-  f.diag.Error(f.Loc(2, 4), "unexpected token in module body",
-               Subclause::None());
-  f.diag.PopSuppress();
-
-  EXPECT_FALSE(f.diag.HasUnreadError());
-}
-
-TEST(Diagnostics, AskingWhetherTheRecordWasReadIsNotItselfARead) {
-  EngineFixture f;
-  f.diag.Error(f.Loc(2, 4), "two libraries claim this description",
-               Subclause::None());
-  uint32_t reads_before = f.diag.ReadCount();
-
-  EXPECT_TRUE(f.diag.HasUnreadError());
-  EXPECT_TRUE(f.diag.HasUnreadError());
-  EXPECT_EQ(f.diag.ReadCount(), reads_before);
 }
 
 }  // namespace

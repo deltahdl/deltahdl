@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 #include "simulator/lowerer.h"
 
@@ -158,7 +159,7 @@ TEST(AssocLiteral, DefaultReadIntKeyIssuesNoWarning) {
   auto* var = f.ctx.FindVariable("result");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 77u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(AssocLiteral, DefaultReadStringKeyIssuesNoWarning) {
@@ -178,7 +179,7 @@ TEST(AssocLiteral, DefaultReadStringKeyIssuesNoWarning) {
   auto* var = f.ctx.FindVariable("result");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 55u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(AssocLiteral, MissingReadNoDefaultIntKeyReturnsZero) {

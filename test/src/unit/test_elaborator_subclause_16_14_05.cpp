@@ -5,6 +5,7 @@
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
 #include "helpers_nested_assertions.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -33,7 +34,7 @@ TEST(AssertionStatementElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(AssertionStatementElaboration, AssertPropertyElaboratesInInterface) {

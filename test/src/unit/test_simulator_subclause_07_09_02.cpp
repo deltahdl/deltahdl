@@ -4,6 +4,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 #include "simulator/lowerer.h"
 
@@ -20,7 +21,7 @@ uint32_t RunAndCountWarnings(const std::string& src) {
   lowerer.Lower(design);
   f.scheduler.Run();
   f.ctx.RunFinalBlocks();
-  return f.diag.WarningCount();
+  return WarningCount(f.diag);
 }
 
 TEST(AssocArrayDeleteMethod, IntKeyByIndexRemovesOneEntry) {

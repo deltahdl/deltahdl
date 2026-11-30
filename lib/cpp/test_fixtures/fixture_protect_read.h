@@ -5,7 +5,6 @@
 #include <string_view>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
 #include "preprocessor/preprocessor.h"
@@ -23,7 +22,7 @@ inline std::string EncryptedByTheAuthor(const std::string& src) {
 
 struct EncryptionRun {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
   std::string text;
 
@@ -34,7 +33,7 @@ struct EncryptionRun {
 
 struct KeylessEncryptionRun {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
   std::string text;
 
@@ -57,7 +56,7 @@ struct ReadSource {
   }
 
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
   Preprocessor pp;
   std::string text;

@@ -72,7 +72,7 @@ TEST(LibraryCellRewrite, TwoInterfacesOfOneNameNeitherErrNorWarn) {
              "interface ifc; endinterface\n"
              "module m; endmodule\n",
              f));
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(LibraryCellRewrite, TwoProgramsOfOneNameNeitherErrNorWarn) {
@@ -82,7 +82,7 @@ TEST(LibraryCellRewrite, TwoProgramsOfOneNameNeitherErrNorWarn) {
              "program pr; endprogram\n"
              "module m; endmodule\n",
              f));
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(LibraryCellRewrite, TwoPrimitivesOfOneNameNeitherErrNorWarn) {
@@ -96,7 +96,7 @@ TEST(LibraryCellRewrite, TwoPrimitivesOfOneNameNeitherErrNorWarn) {
              "endprimitive\n"
              "module m; endmodule\n",
              f));
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(LibraryCellRewrite, AnInterfaceAfterAModuleOfItsNameReplacesIt) {
@@ -107,7 +107,7 @@ TEST(LibraryCellRewrite, AnInterfaceAfterAModuleOfItsNameReplacesIt) {
       "module top; foo u(); endmodule\n",
       f);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   ASSERT_NE(design, nullptr);
   ASSERT_EQ(design->top_modules.size(), 1u);
   EXPECT_EQ(design->top_modules[0]->name, "top");
@@ -134,7 +134,7 @@ TEST(LibraryCellRewrite, APrimitiveAfterAModuleOfItsNameNeitherErrsNorWarns) {
              "endprimitive\n"
              "module m; endmodule\n",
              f));
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 const RtlirModule* SoleChildBoundAcrossUnits(
@@ -162,7 +162,7 @@ TEST(LibraryCellRewrite, TheCheckerEncounteredLastAcrossUnitsIsBound) {
                                     "  chk c(v);\n"
                                     "endmodule\n"});
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   ASSERT_NE(bound, nullptr);
   EXPECT_TRUE(bound->is_checker);
   EXPECT_EQ(bound->loc.line, 2u);
@@ -196,7 +196,7 @@ TEST(LibraryCellRewrite, DISABLED_ThePackageInTheLaterPerFileUnitIsTheOneKept) {
                       f.mgr, f.arena, f.diag));
   auto* design = elab.Elaborate("m");
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   ASSERT_NE(design, nullptr);
   EXPECT_EQ(ParamValue(design, "R"), 2);
 }

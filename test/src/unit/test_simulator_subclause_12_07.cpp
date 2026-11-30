@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_statement_in_every_procedure.h"
 
 using namespace delta;
@@ -24,7 +25,7 @@ TEST(LoopStatementSim, EveryKindOfLoopRunsInEveryKindOfProcedure) {
     EXPECT_EQ(RunCapture(StatementInEveryProcedure(loop), f),
               "6 6 6 6 6\nG 6\nI 6\nP 6\n")
         << loop;
-    EXPECT_EQ(f.diag.WarningCount(), 0u) << loop;
+    EXPECT_EQ(WarningCount(f.diag), 0u) << loop;
   }
 }
 

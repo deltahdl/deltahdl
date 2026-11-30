@@ -6,7 +6,6 @@
 #include <string>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
 #include "lexer/lexer.h"
@@ -26,7 +25,7 @@ struct ProgramTestParse : ::testing::Test {
 
   SourceManager mgr_;
   Arena arena_;
-  DiagEngine diag_{mgr_};
+  ReadTrackedDiagEngine diag_{mgr_};
   Diagnosed diagnosed_{diag_};
   std::string source_;
   std::unique_ptr<Lexer> lexer_;
@@ -47,6 +46,6 @@ using SpecifyParseTest = ProgramTestParse;
 struct ProgramElabFixture {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
 };

@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -244,7 +245,7 @@ TEST(TaskSim, BodyDeclarationTypesADirectionOnlyFormal) {
 std::string BlockingTaskRun(const std::string& src) {
   SimFixture f;
   std::string out = RunCaptureAllTops(src, f);
-  EXPECT_EQ(f.diag.WarningCount(), 0u) << src;
+  EXPECT_EQ(WarningCount(f.diag), 0u) << src;
   return out;
 }
 

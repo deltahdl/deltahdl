@@ -4,7 +4,6 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
 #include "preprocessor/preprocessor.h"
@@ -111,7 +110,7 @@ struct ReadWithTheKeys {
   }
 
   SourceManager sources;
-  DiagEngine diags{sources};
+  ReadTrackedDiagEngine diags{sources};
   Diagnosed diagnosed{diags};
   Preprocessor reader;
   std::string produced;

@@ -116,7 +116,7 @@ TEST(CheckerProceduralConcurrentClock,
   ElabFixture f;
   ElaborateSrc(kSrc, f, "top");
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 }  // namespace

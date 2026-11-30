@@ -33,7 +33,7 @@ unsigned WarnCount(const std::string& body) {
           "  end\n"
           "endmodule\n",
       f);
-  return f.diag.WarningCount();
+  return WarningCount(f.diag);
 }
 
 TEST(DistributionFunctions, EachFormReturnsInteger) {
@@ -263,7 +263,7 @@ TEST(DistributionFunctions, NegativeMeanIsReported) {
       "  end\n"
       "endmodule\n",
       f);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(DistributionFunctions, NonPositiveArgumentWarningNames20_14_2) {
@@ -409,7 +409,7 @@ TEST(DistributionFunctions, AStartAboveTheEndIsAcceptedAndReturnsTheStart) {
                  "endmodule\n",
                  f),
       "5\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 

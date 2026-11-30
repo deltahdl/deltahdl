@@ -5,6 +5,7 @@
 #include "fixture_simulator.h"
 #include "helpers_lower_run.h"
 #include "helpers_matches_short_circuit.h"
+#include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 
@@ -549,7 +550,7 @@ TEST(IfMatchesSim, LaterUniqueConditionReadsTheOuterName) {
       f, "y");
   ASSERT_NE(v, nullptr);
   EXPECT_EQ(v->value.ToUint64(), 7u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(IfMatchesSim, LaterUniqueConditionReadsTheOuterNameInAFunction) {
@@ -570,7 +571,7 @@ TEST(IfMatchesSim, LaterUniqueConditionReadsTheOuterNameInAFunction) {
       f, "y");
   ASSERT_NE(v, nullptr);
   EXPECT_EQ(v->value.ToUint64(), 7u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 std::string RunJumpExample(const char* if_statement) {
@@ -700,7 +701,7 @@ TEST(IfMatchesSim, EveryFormOfIfMatchesDecidesInEveryKindOfProcedure) {
           "endmodule\n",
           f),
       "4 -1 -1 104 8 7\nT invalid\nT 4\nG 9\nI 5\nP else\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 }  // namespace

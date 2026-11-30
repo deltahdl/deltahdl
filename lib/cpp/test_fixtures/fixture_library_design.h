@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
@@ -28,7 +27,7 @@ void AppendAll(std::vector<T>& into, const std::vector<T>& from) {
 struct LibraryDesign {
   SourceManager sources;
   Arena arena;
-  DiagEngine diag{sources};
+  ReadTrackedDiagEngine diag{sources};
   Diagnosed diagnosed{diag};
   LibraryMap map;
   CompilationUnit* unit = nullptr;

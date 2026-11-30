@@ -29,7 +29,7 @@ inline void PlaceConfigsWithTheirTops(delta::CompilationUnit* cu) {
 struct ConfigElaboration {
   delta::SourceManager mgr;
   delta::Arena arena;
-  delta::DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
   delta::RtlirDesign* design = nullptr;
 };

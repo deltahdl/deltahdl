@@ -330,7 +330,7 @@ TEST(IntegerLiteralParsing, SizedNoOverflow) {
       "module t;\n"
       "  initial x = 4'hF;\n"
       "endmodule\n");
-  EXPECT_EQ(r.diag->WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(*r.diag), 0u);
   delete r.diag;
 }
 
@@ -339,7 +339,7 @@ TEST(IntegerLiteralParsing, SizedOverflowWarning) {
       "module t;\n"
       "  initial x = 4'hFF;\n"
       "endmodule\n");
-  EXPECT_GE(r.diag->WarningCount(), 1u);
+  EXPECT_GE(WarningCount(*r.diag), 1u);
   delete r.diag;
 }
 
@@ -348,7 +348,7 @@ TEST(IntegerLiteralParsing, SizedExactFit) {
       "module t;\n"
       "  initial x = 8'hFF;\n"
       "endmodule\n");
-  EXPECT_EQ(r.diag->WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(*r.diag), 0u);
   delete r.diag;
 }
 
@@ -357,7 +357,7 @@ TEST(IntegerLiteralParsing, SizedOneBitOverflow) {
       "module t;\n"
       "  initial x = 3'b1111;\n"
       "endmodule\n");
-  EXPECT_GE(r.diag->WarningCount(), 1u);
+  EXPECT_GE(WarningCount(*r.diag), 1u);
   delete r.diag;
 }
 

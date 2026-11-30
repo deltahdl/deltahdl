@@ -8,7 +8,6 @@
 #include <string_view>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
 #include "lexer/lexer.h"
@@ -26,7 +25,7 @@ inline std::string ReadFileText(const std::filesystem::path& path) {
 
 struct TaggedFile {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
   Arena arena;
   CompilationUnit* unit = nullptr;

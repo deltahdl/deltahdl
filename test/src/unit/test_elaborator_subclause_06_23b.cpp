@@ -25,7 +25,7 @@ void ExpectBranchesTaken(const GenerateElab& r, std::string_view taken,
                          std::string_view skipped) {
   ASSERT_NE(r.design, nullptr);
   EXPECT_FALSE(r.f.has_errors);
-  EXPECT_EQ(r.f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(r.f.diag), 0u);
   ASSERT_EQ(r.design->top_modules.size(), 1u);
   for (char c : taken) {
     EXPECT_EQ(CountVarsEndingWith(r.design->top_modules[0], c), 1) << c;

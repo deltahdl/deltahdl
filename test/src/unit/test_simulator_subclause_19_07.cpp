@@ -323,7 +323,7 @@ TEST(CoverageOptionSim, DetectOverlapWarnsOfOverlappingRangeLists) {
                               "bins 'lo' and 'hi' of coverpoint 'c' overlap "
                               "in their range lists",
                               9, "19.7"));
-  EXPECT_EQ(f.diag.WarningCount(), 3u);
+  EXPECT_EQ(WarningCount(f.diag), 3u);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
@@ -345,7 +345,7 @@ TEST(CoverageOptionSim, DetectOverlapWarnsOfOverlappingTransitionLists) {
                               "bins 't1' and 't2' of coverpoint 'a' overlap "
                               "in their transition lists",
                               5, "19.7"));
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
@@ -676,7 +676,7 @@ TEST(CoverageOptionSim, AnInstanceWithoutPerInstanceStillFeedsItsType) {
                        f),
             "37.50\n");
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CoverageOptionSim, GetInstCoverageWithMergedInstancesKeepsEachOwn) {

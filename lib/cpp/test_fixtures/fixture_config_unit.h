@@ -7,7 +7,6 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
@@ -22,7 +21,7 @@ using namespace delta;
 struct ConfigUnit {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
   CompilationUnit* cu = nullptr;
 

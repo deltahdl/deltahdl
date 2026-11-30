@@ -6,6 +6,7 @@
 
 #include "fixture_simulator.h"
 #include "helpers_final_output.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -174,7 +175,7 @@ TEST(CheckerCovergroupReferences, DISABLED_AMultiBitFormalIsBinnedAtFullWidth) {
                            "  chk c(clk, n, w, t);\n"),
                    f),
       (Lines{"wide 100 100 100"}));
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CheckerCovergroupReferences,

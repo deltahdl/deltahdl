@@ -304,7 +304,7 @@ TEST(UndefPreprocessing, UndefOfNeverDefinedMacroWarns) {
   PreprocFixture f;
   Preprocess("`undef NEVER_DEFINED\n", f);
 
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
@@ -315,7 +315,7 @@ TEST(UndefPreprocessing, UndefOfDefinedMacroDoesNotWarn) {
       "`undef FOO\n",
       f);
 
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
@@ -327,7 +327,7 @@ TEST(UndefPreprocessing, SecondUndefOfSameNameWarns) {
       "`undef FOO\n",
       f);
 
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
@@ -339,7 +339,7 @@ TEST(UndefPreprocessing, UndefInInactiveBranchDoesNotWarn) {
       "`endif\n",
       f);
 
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

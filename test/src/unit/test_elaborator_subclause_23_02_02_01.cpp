@@ -353,7 +353,7 @@ TEST(NonAnsiStylePortDeclarations,
       f, "top");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u)
+  EXPECT_EQ(WarningCount(f.diag), 0u)
       << "a simple-identifier implicit port carries its name and is nameable";
 }
 
@@ -419,7 +419,7 @@ TEST(NonAnsiStylePortDeclarations, SelectPortFixKeepsSimplePortNameable) {
       f, "top");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u)
+  EXPECT_EQ(WarningCount(f.diag), 0u)
       << "a simple-identifier implicit port keeps its name after the fix";
 }
 

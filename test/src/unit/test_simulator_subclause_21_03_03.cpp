@@ -181,7 +181,7 @@ TEST(StringFormatTaskSim, SformatArgCountMismatchWarnsAndContinues) {
       "  end\n"
       "endmodule\n",
       f);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
   EXPECT_NE(out.find("done "), std::string::npos);
 }
 
@@ -286,7 +286,7 @@ TEST(StringFormatTaskSim, SformatTooManyArgsWarnsAndContinues) {
       "  end\n"
       "endmodule\n",
       f);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
   EXPECT_NE(out.find("done only=1"), std::string::npos);
 }
 

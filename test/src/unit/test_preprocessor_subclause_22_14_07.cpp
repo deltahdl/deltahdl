@@ -3,7 +3,6 @@
 #include <iterator>
 #include <string>
 
-#include "common/diagnostic.h"
 #include "fixture_preprocessor.h"
 #include "helpers_keyword_version.h"
 #include "lexer/keywords.h"

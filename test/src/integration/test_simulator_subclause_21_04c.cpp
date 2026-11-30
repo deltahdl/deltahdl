@@ -411,7 +411,7 @@ TEST(ReadmemWordCount, AFileWithAddressesDrawsNoCountWarning) {
   LoadWith(f, "count_at", "@1 1\n",
            ModuleCall("  reg [7:0] mem [0:7];", "$readmemh(\"<F>\", mem, 1, 4)",
                       "\"done\""));
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 }  // namespace

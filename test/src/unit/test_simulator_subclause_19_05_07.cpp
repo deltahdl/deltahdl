@@ -217,7 +217,7 @@ TEST(CovergroupInstanceSim, BinValuesTheTypeCannotExpressDrawAWarning) {
            {7u, "a bin value holding x or z bits takes no part in its bin"}}) {
     EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(), message, line, "19.5.7"));
   }
-  EXPECT_EQ(f.diag.WarningCount(), 8u);
+  EXPECT_EQ(WarningCount(f.diag), 8u);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
@@ -238,7 +238,7 @@ TEST(CovergroupInstanceSim, UnsignedBinValuesOnASignedTypeTakeTheirCastValue) {
                  "endmodule\n",
                  f),
       "100.00\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
@@ -267,7 +267,7 @@ TEST(CovergroupInstanceSim, SetExpressionElementsTheTypeCannotExpressLeave) {
                               "bin value 9 does not fit the coverpoint's type "
                               "and takes no part in its bin",
                               5, "19.5.7"));
-  EXPECT_EQ(f.diag.WarningCount(), 2u);
+  EXPECT_EQ(WarningCount(f.diag), 2u);
 }
 
 TEST(CovergroupInstanceSim, ReversedBinRangeHoldsNoValue) {
@@ -288,7 +288,7 @@ TEST(CovergroupInstanceSim, ReversedBinRangeHoldsNoValue) {
           "endmodule\n",
           f),
       "100.00\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CovergroupInstanceSim, SixtyFourBitCoverpointKeepsEveryBinValue) {
@@ -307,7 +307,7 @@ TEST(CovergroupInstanceSim, SixtyFourBitCoverpointKeepsEveryBinValue) {
                        "endmodule\n",
                        f),
             "50.00\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(ValueResolutionSim, AnEnumCoverpointResolvesBinValuesInItsBaseType) {
@@ -335,7 +335,7 @@ TEST(ValueResolutionSim, AnEnumCoverpointResolvesBinValuesInItsBaseType) {
                               "bin value -1 is negative while the coverpoint's "
                               "type is unsigned, and takes no part in its bin",
                               5, "19.5.7"));
-  EXPECT_EQ(f.diag.WarningCount(), 2u);
+  EXPECT_EQ(WarningCount(f.diag), 2u);
 }
 
 TEST(ValueResolutionSim, AnIntegralBinValueOnARealCoverpointIsCastToReal) {
@@ -359,7 +359,7 @@ TEST(ValueResolutionSim, AnIntegralBinValueOnARealCoverpointIsCastToReal) {
                        f),
             "0.00\n100.00 100.00\n");
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(ValueResolutionSim, ADeclaredCoverpointTypeIsTheEffectiveType) {
@@ -383,7 +383,7 @@ TEST(ValueResolutionSim, ADeclaredCoverpointTypeIsTheEffectiveType) {
                               "bin value 15 does not fit the coverpoint's type "
                               "and takes no part in its bin",
                               4, "19.5.7"));
-  EXPECT_EQ(f.diag.WarningCount(), 2u);
+  EXPECT_EQ(WarningCount(f.diag), 2u);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 

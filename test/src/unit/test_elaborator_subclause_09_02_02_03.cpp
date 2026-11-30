@@ -50,7 +50,7 @@ TEST(AlwaysLatchElaboration, IncompleteIfNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(AlwaysLatchElaboration, CompleteIfElseWarnsNotLatched) {
@@ -65,7 +65,7 @@ TEST(AlwaysLatchElaboration, CompleteIfElseWarnsNotLatched) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(AlwaysLatchElaboration, CaseWithoutDefaultNoWarning) {
@@ -83,7 +83,7 @@ TEST(AlwaysLatchElaboration, CaseWithoutDefaultNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(AlwaysLatchElaboration, CaseWithDefaultWarnsNotLatched) {
@@ -102,7 +102,7 @@ TEST(AlwaysLatchElaboration, CaseWithDefaultWarnsNotLatched) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(AlwaysLatchElaboration, AlwaysLatchElaboratesToCorrectKind) {
@@ -175,7 +175,7 @@ TEST(AlwaysLatchElaboration, UnconditionalAssignWarnsNotLatched) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(AlwaysLatchElaboration, IfElseIfElseChainWarnsNotLatched) {
@@ -191,7 +191,7 @@ TEST(AlwaysLatchElaboration, IfElseIfElseChainWarnsNotLatched) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(AlwaysLatchElaboration, TwoAlwaysLatchDifferentSignalsNoError) {
@@ -290,7 +290,7 @@ TEST(AlwaysLatchElaboration, BlockWrappingIncompleteIfNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(AlwaysLatchElaboration, MultiDriverAlwaysLatchAndAlwaysCombErrors) {
@@ -349,7 +349,7 @@ TEST(AlwaysLatchElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(AlwaysLatchElaboration, CompleteIfElseLeavingOneOutputHeldNoWarning) {
@@ -368,7 +368,7 @@ TEST(AlwaysLatchElaboration, CompleteIfElseLeavingOneOutputHeldNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(AlwaysLatchElaboration, IndependentArrayElementsParamIndexNoError) {

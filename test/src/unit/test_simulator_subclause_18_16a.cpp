@@ -107,7 +107,7 @@ TEST(RandcaseWeightedCase, AllZeroWeightsTakesNoBranchAndWarns) {
   lowerer.Lower(design);
   f.scheduler.Run();
   EXPECT_EQ(f.ctx.FindVariable("x")->value.ToUint64(), 99u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(RandcaseWeightedCase, WeightsCanBeArbitraryExpressions) {
@@ -159,7 +159,7 @@ TEST(RandcaseWeightedCase, NegativeSignedWeightCountsAsUnsigned) {
   lowerer.Lower(design);
   f.scheduler.Run();
   EXPECT_EQ(f.ctx.FindVariable("x")->value.ToUint64(), 7u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(RandcaseWeightedCase, BranchFrequenciesTrackWeightProbabilities) {
@@ -244,7 +244,7 @@ TEST(RandcaseWeightedCase, WeightPrecisionIsSelfDetermined) {
   f.scheduler.Run();
   EXPECT_EQ(f.ctx.FindVariable("narrow_hits")->value.ToUint64(), 0u);
   EXPECT_EQ(f.ctx.FindVariable("wide_hits")->value.ToUint64(), 500u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(RandcaseWeightedCase, ParameterValuedWeightIsUsed) {
@@ -267,7 +267,7 @@ TEST(RandcaseWeightedCase, ParameterValuedWeightIsUsed) {
   lowerer.Lower(design);
   f.scheduler.Run();
   EXPECT_EQ(f.ctx.FindVariable("x")->value.ToUint64(), 1u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(RandcaseWeightedCase, LocalparamValuedWeightIsUsed) {
@@ -290,7 +290,7 @@ TEST(RandcaseWeightedCase, LocalparamValuedWeightIsUsed) {
   lowerer.Lower(design);
   f.scheduler.Run();
   EXPECT_EQ(f.ctx.FindVariable("x")->value.ToUint64(), 1u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(RandcaseWeightedCase, SelectionDrawsFromSeedableUrandomStream) {

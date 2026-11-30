@@ -4,7 +4,6 @@
 #include <string_view>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
@@ -17,7 +16,7 @@ using namespace delta;
 struct CheckerElabFixture {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
 };
 

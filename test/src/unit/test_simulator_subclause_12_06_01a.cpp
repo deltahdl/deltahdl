@@ -4,6 +4,7 @@
 
 #include "fixture_simulator.h"
 #include "helpers_lower_run.h"
+#include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 
@@ -155,7 +156,7 @@ TEST(CaseMatchesItemSim, PriorityCaseMatchesNoMatchViolation) {
                  "    endcase\n"
                  "  end\n"
                  "endmodule\n");
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseMatchesItemSim, PriorityCaseMatchesNoMatchWithDefaultNoViolation) {
@@ -174,7 +175,7 @@ TEST(CaseMatchesItemSim, PriorityCaseMatchesNoMatchWithDefaultNoViolation) {
                       "endmodule\n",
                       "x"),
             55u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseMatchesItemSim, UniqueCaseMatchesOverlapViolation) {
@@ -192,7 +193,7 @@ TEST(CaseMatchesItemSim, UniqueCaseMatchesOverlapViolation) {
                       "endmodule\n",
                       "x"),
             10u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseMatchesItemSim, CaseMatchesNoMatchNoDefault) {
@@ -365,7 +366,7 @@ TEST(CaseMatchesItemSim, UniqueCaseMatchesNoMatchViolation) {
                  "    endcase\n"
                  "  end\n"
                  "endmodule\n");
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseMatchesItemSim, UniqueCaseMatchesNoMatchWithDefaultNoViolation) {
@@ -384,7 +385,7 @@ TEST(CaseMatchesItemSim, UniqueCaseMatchesNoMatchWithDefaultNoViolation) {
                       "endmodule\n",
                       "x"),
             77u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseMatchesItemSim, CaseMatchesGuardUnknownNotSelected) {

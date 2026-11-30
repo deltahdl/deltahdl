@@ -20,7 +20,7 @@ TEST(SingleSourceNetsElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration,
@@ -37,7 +37,7 @@ TEST(SingleSourceNetsElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration,
@@ -53,7 +53,7 @@ TEST(SingleSourceNetsElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration,
@@ -71,7 +71,7 @@ TEST(SingleSourceNetsElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration, UwireInputPortConnectedToExpressionWarns) {
@@ -86,7 +86,7 @@ TEST(SingleSourceNetsElaboration, UwireInputPortConnectedToExpressionWarns) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration, UwireInputPortConnectedToLiteralWarns) {
@@ -100,7 +100,7 @@ TEST(SingleSourceNetsElaboration, UwireInputPortConnectedToLiteralWarns) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration,
@@ -116,7 +116,7 @@ TEST(SingleSourceNetsElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration,
@@ -132,7 +132,7 @@ TEST(SingleSourceNetsElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration,
@@ -148,7 +148,7 @@ TEST(SingleSourceNetsElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration,
@@ -165,7 +165,7 @@ TEST(SingleSourceNetsElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration,
@@ -181,7 +181,7 @@ TEST(SingleSourceNetsElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration, UwirePortLeftUnconnectedNoWarning) {
@@ -196,7 +196,7 @@ TEST(SingleSourceNetsElaboration, UwirePortLeftUnconnectedNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration, UwireInoutPortConnectedToWireNoWarning) {
@@ -211,7 +211,7 @@ TEST(SingleSourceNetsElaboration, UwireInoutPortConnectedToWireNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration, UwirePortConnectedToTriNetNoWarning) {
@@ -226,7 +226,7 @@ TEST(SingleSourceNetsElaboration, UwirePortConnectedToTriNetNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration,
@@ -242,7 +242,7 @@ TEST(SingleSourceNetsElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration, UwireInoutKeptApartForSdfAnnotateWarns) {
@@ -262,7 +262,7 @@ TEST(SingleSourceNetsElaboration, UwireInoutKeptApartForSdfAnnotateWarns) {
       f.diag.Diagnostics(),
       "uwire net on port 'p' of instance 'c' is not merged into a single net",
       5, "23.3.3.6"));
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 TEST(SingleSourceNetsElaboration,
@@ -296,7 +296,7 @@ TEST(SingleSourceNetsElaboration, UwireInoutMergedWithoutSdfAnnotateNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration, ACallElaboratedLaterStillDrawsTheWarning) {
@@ -336,7 +336,7 @@ TEST(SingleSourceNetsElaboration, UwireInputInADesignThatAnnotatesNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SingleSourceNetsElaboration, ACoercedUwireInputKeptApartWarns) {

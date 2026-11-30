@@ -199,7 +199,7 @@ TEST(UnpackedArrayConcatSim, BoundedQueueOverflowFromSourceTruncatesAndWarns) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  auto warnings_before = f.diag.WarningCount();
+  auto warnings_before = WarningCount(f.diag);
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
@@ -208,7 +208,7 @@ TEST(UnpackedArrayConcatSim, BoundedQueueOverflowFromSourceTruncatesAndWarns) {
   ASSERT_EQ(q->elements.size(), 2u);
   EXPECT_EQ(q->elements[0].ToUint64(), 10u);
   EXPECT_EQ(q->elements[1].ToUint64(), 20u);
-  EXPECT_GT(f.diag.WarningCount(), warnings_before);
+  EXPECT_GT(WarningCount(f.diag), warnings_before);
 }
 
 TEST(UnpackedArrayConcatSim, BlockingSizeMismatchNames10_10) {

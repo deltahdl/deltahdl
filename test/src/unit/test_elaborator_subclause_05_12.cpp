@@ -116,7 +116,7 @@ TEST(LexicalConventionElaboration, DuplicateAttrWarning) {
       "  (* depth = 4, depth = 8 *) logic [7:0] mem;\n"
       "endmodule\n",
       f);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(LexicalConventionElaboration, DuplicateAttrAcrossInstances) {
@@ -139,7 +139,7 @@ TEST(LexicalConventionElaboration, DuplicateAttrAcrossInstances) {
     }
   }
   EXPECT_EQ(depth_count, 1);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(LexicalConventionElaboration, SameNameDifferentElementsIndependent) {
@@ -166,7 +166,7 @@ TEST(LexicalConventionElaboration, SameNameDifferentElementsIndependent) {
   ASSERT_NE(vb->attrs[0].resolved_value, std::nullopt);
   EXPECT_EQ(va->attrs[0].resolved_value.value_or(INT64_MIN), 4);
   EXPECT_EQ(vb->attrs[0].resolved_value.value_or(INT64_MIN), 9);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(LexicalConventionElaboration, AttrOnNetDecl) {

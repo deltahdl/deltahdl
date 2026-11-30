@@ -5,6 +5,7 @@
 #include "builders_ast.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_stmt_exec.h"
 #include "parser/ast_stmt.h"
 #include "simulator/lowerer.h"
@@ -56,7 +57,7 @@ TEST(StmtExec, PriorityCaseNoMatchNoDefaultWarning) {
 
   RunStmt(stmt, f.ctx, f.arena);
   EXPECT_EQ(result_var->value.ToUint64(), 0u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseStatementSim, UniqueCaseQualifier) {
@@ -114,7 +115,7 @@ TEST(CaseStatementSim, UniqueCaseOverlapViolation) {
 
   EXPECT_EQ(var->value.ToUint64(), 10u);
 
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseStatementSim, Unique0CaseOverlapViolation) {
@@ -133,7 +134,7 @@ TEST(CaseStatementSim, Unique0CaseOverlapViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 10u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseStatementSim, UniqueCaseNoMatchNoDefaultViolation) {
@@ -155,7 +156,7 @@ TEST(CaseStatementSim, UniqueCaseNoMatchNoDefaultViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseStatementSim, Unique0CaseNoMatchNoDefaultNoViolation) {
@@ -177,7 +178,7 @@ TEST(CaseStatementSim, Unique0CaseNoMatchNoDefaultNoViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseStatementSim, PriorityCaseNoMatchNoDefaultViolation) {
@@ -199,7 +200,7 @@ TEST(CaseStatementSim, PriorityCaseNoMatchNoDefaultViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseStatementSim, UniqueCaseSingleMatchNoViolation) {
@@ -219,7 +220,7 @@ TEST(CaseStatementSim, UniqueCaseSingleMatchNoViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 20u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseStatementSim, UniqueCaseNoMatchWithDefaultNoViolation) {
@@ -239,7 +240,7 @@ TEST(CaseStatementSim, UniqueCaseNoMatchWithDefaultNoViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 99u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseStatementSim, UniqueCaseInsideOverlapViolation) {
@@ -260,7 +261,7 @@ TEST(CaseStatementSim, UniqueCaseInsideOverlapViolation) {
 
   EXPECT_EQ(var->value.ToUint64(), 10u);
 
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseStatementSim, PriorityCaseInsideNoMatchViolation) {
@@ -282,7 +283,7 @@ TEST(CaseStatementSim, PriorityCaseInsideNoMatchViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseStatementSim, CaseInsideLRMExample) {
@@ -325,7 +326,7 @@ TEST(CaseStatementSim, Unique0CasezNoMatchSilent) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseStatementSim, Unique0CasexOverlapViolation) {
@@ -347,7 +348,7 @@ TEST(CaseStatementSim, Unique0CasexOverlapViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 }  // namespace

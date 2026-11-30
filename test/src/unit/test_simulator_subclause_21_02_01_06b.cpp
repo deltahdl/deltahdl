@@ -6,6 +6,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -320,7 +321,7 @@ TEST(AssignmentPatternFormat,
                        "endmodule\n",
                    f);
     bool whole = out.find("1000399") != std::string::npos;
-    bool truncated = out.size() >= 1024 && f.diag.WarningCount() > 0;
+    bool truncated = out.size() >= 1024 && WarningCount(f.diag) > 0;
     EXPECT_TRUE(whole || truncated) << spec << " " << out.size();
     EXPECT_GT(out.size(), 1024u) << spec;
   }

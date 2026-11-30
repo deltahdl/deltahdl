@@ -24,7 +24,7 @@ TEST(AlwaysCombLatchWarning, IncompleteIfWarnsLatch) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(AlwaysCombLatchWarning, CompleteIfElseNoWarning) {
@@ -39,7 +39,7 @@ TEST(AlwaysCombLatchWarning, CompleteIfElseNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(AlwaysCombLatchWarning, CaseWithoutDefaultWarnsLatch) {
@@ -56,7 +56,7 @@ TEST(AlwaysCombLatchWarning, CaseWithoutDefaultWarnsLatch) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(AlwaysCombLatchWarning, CaseWithDefaultNoWarning) {
@@ -75,7 +75,7 @@ TEST(AlwaysCombLatchWarning, CaseWithDefaultNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(AlwaysCombMultiDriver, MultiDriverTwoAlwaysCombErrors) {
@@ -637,7 +637,7 @@ TEST(AlwaysCombLatchWarning, NestedIncompleteIfWarnsLatch) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(AlwaysCombLatchWarning, UnconditionalAssignBeforeIncompleteCaseIsComb) {
@@ -657,7 +657,7 @@ TEST(AlwaysCombLatchWarning, UnconditionalAssignBeforeIncompleteCaseIsComb) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(AlwaysCombLatchWarning, UnconditionalAssignBeforeIncompleteIfIsComb) {
@@ -673,7 +673,7 @@ TEST(AlwaysCombLatchWarning, UnconditionalAssignBeforeIncompleteIfIsComb) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(AlwaysCombLatchWarning, CompleteIfElseAssigningDifferentOutputsWarns) {
@@ -692,7 +692,7 @@ TEST(AlwaysCombLatchWarning, CompleteIfElseAssigningDifferentOutputsWarns) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 }  // namespace

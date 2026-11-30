@@ -4,6 +4,7 @@
 
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 
 namespace {
@@ -291,7 +292,7 @@ TEST(WaitOrderSim, StatementsAfterTheWaitRunAsTheWaiter) {
       f, "y");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 1u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(IpcSync, PlainNamedOperandsSucceedInOrderAndFailOutOfOrder) {

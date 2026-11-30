@@ -62,7 +62,7 @@ TEST(InterfacePorts, PortListNameConnectsWithoutWarning) {
       f, "top");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(InterfacePorts, InternalNetNotConnectableExternally) {
@@ -96,7 +96,7 @@ TEST(InterfacePorts, AllPortDirectionsConnectedExternally) {
       f, "top");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   auto* top = design->top_modules[0];
   ASSERT_GE(top->children.size(), 1u);
   const auto& inst = top->children[0];
@@ -122,7 +122,7 @@ TEST(InterfacePorts, NonAnsiInterfacePortsConnectExternally) {
       f, "top");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   auto* top = design->top_modules[0];
   ASSERT_GE(top->children.size(), 1u);
   const auto& inst = top->children[0];

@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 #include "simulator/stmt_exec.h"
 #include "simulator/variable.h"
@@ -859,7 +860,7 @@ TEST(CaseStatementSim, EveryKindOfCaseDecidesInEveryKindOfProcedure) {
                        "endmodule\n",
                        f),
             "1 2 3 0\nT low\nG hit\nI z1\nP two\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 }  // namespace

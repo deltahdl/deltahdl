@@ -82,11 +82,11 @@ TEST(QueueOps, IndexedWriteUpdatesElement) {
 TEST(QueueOps, IndexedWriteOutOfBoundsIgnored) {
   SimFixture f;
   auto* q = MakeQueue(f, "q", {10, 20});
-  auto before = f.diag.WarningCount();
+  auto before = WarningCount(f.diag);
   auto* lhs = MakeSelect(f.arena, "q", 5);
   auto rhs_val = MakeLogic4VecVal(f.arena, 32, 99);
   TryQueueIndexedWrite(lhs, rhs_val, f.ctx, f.arena);
-  EXPECT_GT(f.diag.WarningCount(), before);
+  EXPECT_GT(WarningCount(f.diag), before);
   EXPECT_EQ(q->elements.size(), 2u);
   EXPECT_EQ(q->elements[0].ToUint64(), 10u);
   EXPECT_EQ(q->elements[1].ToUint64(), 20u);
@@ -277,12 +277,12 @@ TEST(QueueOps, IndexedWriteDollarPlusOneGrowsQueue) {
 TEST(QueueOps, IndexedWriteXZIndexIgnored) {
   SimFixture f;
   auto* q = MakeQueue(f, "q", {10, 20});
-  auto before = f.diag.WarningCount();
+  auto before = WarningCount(f.diag);
   auto* lhs =
       MakeSelectExpr(f.arena, MakeId(f.arena, "q"), MakeXLiteral(f.arena));
   auto rhs_val = MakeLogic4VecVal(f.arena, 32, 99);
   TryQueueIndexedWrite(lhs, rhs_val, f.ctx, f.arena);
-  EXPECT_GT(f.diag.WarningCount(), before);
+  EXPECT_GT(WarningCount(f.diag), before);
   ASSERT_EQ(q->elements.size(), 2u);
   EXPECT_EQ(q->elements[0].ToUint64(), 10u);
   EXPECT_EQ(q->elements[1].ToUint64(), 20u);
@@ -291,14 +291,14 @@ TEST(QueueOps, IndexedWriteXZIndexIgnored) {
 TEST(QueueOps, NegativeIndexWriteIgnored) {
   SimFixture f;
   auto* q = MakeQueue(f, "q", {10, 20});
-  auto before = f.diag.WarningCount();
+  auto before = WarningCount(f.diag);
   auto* lhs = f.arena.Create<Expr>();
   lhs->kind = ExprKind::kSelect;
   lhs->base = MakeId(f.arena, "q");
   lhs->index = MakeUnary(f.arena, TokenKind::kMinus, MakeInt(f.arena, 1));
   auto rhs_val = MakeLogic4VecVal(f.arena, 32, 99);
   TryQueueIndexedWrite(lhs, rhs_val, f.ctx, f.arena);
-  EXPECT_GT(f.diag.WarningCount(), before);
+  EXPECT_GT(WarningCount(f.diag), before);
   ASSERT_EQ(q->elements.size(), 2u);
   EXPECT_EQ(q->elements[0].ToUint64(), 10u);
   EXPECT_EQ(q->elements[1].ToUint64(), 20u);

@@ -3,6 +3,7 @@
 #include "builders_ast.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_stmt_exec.h"
 #include "parser/ast_stmt.h"
 #include "simulator/lowerer.h"
@@ -28,7 +29,7 @@ TEST(PriorityIfViolationSim, PriorityIfSingleConditionNoMatchWarning) {
 
   EXPECT_EQ(result_var->value.ToUint64(), 0u);
 
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(PriorityIfViolationSim, PriorityIfChainWithElseAllFalseNoWarning) {
@@ -45,7 +46,7 @@ TEST(PriorityIfViolationSim, PriorityIfChainWithElseAllFalseNoWarning) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 99u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(PriorityIfViolationSim, PriorityIfChainNoMatchNoElseWarning) {
@@ -62,7 +63,7 @@ TEST(PriorityIfViolationSim, PriorityIfChainNoMatchNoElseWarning) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 0u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(PriorityIfViolationSim, PriorityIfFirstConditionMatchNoWarning) {
@@ -78,7 +79,7 @@ TEST(PriorityIfViolationSim, PriorityIfFirstConditionMatchNoWarning) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 42u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(PriorityIfViolationSim, PriorityIfMultipleTrueNoOverlapWarning) {
@@ -94,7 +95,7 @@ TEST(PriorityIfViolationSim, PriorityIfMultipleTrueNoOverlapWarning) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 10u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(PriorityIfViolationSim, PriorityIfChainMiddleBranchMatchNoWarning) {
@@ -112,7 +113,7 @@ TEST(PriorityIfViolationSim, PriorityIfChainMiddleBranchMatchNoWarning) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 20u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(IfViolationMultiProcessSim, FunctionUniqueIfSingleMatchNoViolation) {
@@ -131,7 +132,7 @@ TEST(IfViolationMultiProcessSim, FunctionUniqueIfSingleMatchNoViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(IfViolationMultiProcessSim, FunctionUniqueIfNoMatchNoElseReports) {
@@ -150,7 +151,7 @@ TEST(IfViolationMultiProcessSim, FunctionUniqueIfNoMatchNoElseReports) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(IfViolationMultiProcessSim, FunctionPriorityIfNoMatchReports) {
@@ -169,7 +170,7 @@ TEST(IfViolationMultiProcessSim, FunctionPriorityIfNoMatchReports) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(IfViolationMultiProcessSim, TwoProcessesCallSharedFunctionReportTwice) {
@@ -189,7 +190,7 @@ TEST(IfViolationMultiProcessSim, TwoProcessesCallSharedFunctionReportTwice) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 2u);
+  EXPECT_GE(WarningCount(f.diag), 2u);
 }
 
 TEST(IfViolationMultiProcessSim, SharedFunctionOneCallerViolatesOtherPasses) {
@@ -209,7 +210,7 @@ TEST(IfViolationMultiProcessSim, SharedFunctionOneCallerViolatesOtherPasses) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 TEST(IfViolationMultiProcessSim, AlwaysCombRetriggerFlushesFunctionViolation) {
@@ -234,7 +235,7 @@ TEST(IfViolationMultiProcessSim, AlwaysCombRetriggerFlushesFunctionViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(IfViolationMultiProcessSim, TaskUniqueIfSingleMatchNoViolation) {
@@ -253,7 +254,7 @@ TEST(IfViolationMultiProcessSim, TaskUniqueIfSingleMatchNoViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(IfViolationMultiProcessSim,
@@ -274,7 +275,7 @@ TEST(IfViolationMultiProcessSim,
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 2u);
+  EXPECT_GE(WarningCount(f.diag), 2u);
 }
 
 TEST(IfViolationMultiProcessSim,
@@ -295,7 +296,7 @@ TEST(IfViolationMultiProcessSim,
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 2u);
+  EXPECT_GE(WarningCount(f.diag), 2u);
 }
 
 TEST(IfViolationMultiProcessSim, TwoProcessesCallSharedTaskReportTwice) {
@@ -315,7 +316,7 @@ TEST(IfViolationMultiProcessSim, TwoProcessesCallSharedTaskReportTwice) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 2u);
+  EXPECT_GE(WarningCount(f.diag), 2u);
 }
 
 }  // namespace

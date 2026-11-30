@@ -3,7 +3,6 @@
 #include <initializer_list>
 #include <string>
 
-#include "common/diagnostic.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 

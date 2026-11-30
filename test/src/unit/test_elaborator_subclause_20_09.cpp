@@ -4,7 +4,6 @@
 #include <optional>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"

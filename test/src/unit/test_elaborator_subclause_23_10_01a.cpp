@@ -354,7 +354,7 @@ TEST(DefparamElaboration, IsNotAppliedFromAnUnselectedAlternative) {
   auto* u = design->top_modules[0]->children[0].resolved;
   ASSERT_NE(u, nullptr);
   EXPECT_EQ(u->params[0].resolved_value, 5);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DefparamElaboration, TargetMissingInsideAGenerateBlockWarns) {

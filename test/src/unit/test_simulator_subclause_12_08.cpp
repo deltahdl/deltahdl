@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 #include "helpers_statement_in_every_procedure.h"
 #include "simulator/lowerer.h"
@@ -660,7 +661,7 @@ TEST(JumpStatementSim, BreakAndContinueWorkInEveryLoopOfEveryProcedure) {
     EXPECT_EQ(RunCapture(StatementInEveryProcedure(loop), f),
               "4 4 4 4 4\nG 4\nI 4\nP 4\n")
         << loop;
-    EXPECT_EQ(f.diag.WarningCount(), 0u) << loop;
+    EXPECT_EQ(WarningCount(f.diag), 0u) << loop;
   }
 }
 
@@ -728,7 +729,7 @@ TEST(JumpStatementSim, ReturnLeavesEveryKindOfSubroutine) {
                        "endmodule\n",
                        f),
             "6 -1 101 -2\n7 8\n1 2 2 3 2\nP 1\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 }  // namespace

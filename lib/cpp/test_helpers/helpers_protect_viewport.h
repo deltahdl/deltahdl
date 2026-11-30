@@ -5,7 +5,6 @@
 #include <string_view>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
 #include "preprocessor/preprocessor.h"
@@ -29,7 +28,7 @@ inline std::string ViewportOf(std::string_view object,
 
 struct ReadingViewports {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
   Preprocessor pp{mgr, diag, PreprocConfig{}};
   std::string text;

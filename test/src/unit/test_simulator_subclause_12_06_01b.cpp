@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -231,7 +232,7 @@ TEST(CaseMatchesItemSim, EveryFormOfCaseMatchesDecidesInEveryKindOfProcedure) {
                        "endmodule\n",
                        f),
             "4 -1 -1 104 8 7\nT invalid\nT 4\nG 9\nI 5\nP default\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 }  // namespace

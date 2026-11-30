@@ -13,7 +13,6 @@
 #include <utility>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "elaborator/rtlir.h"
 #include "fixture_diagnosed.h"
@@ -131,7 +130,7 @@ inline DpiRtFunction CImport(std::string_view name, DataTypeKind result,
 
 struct DpiCBinding {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
   DpiRuntime dpi;
 

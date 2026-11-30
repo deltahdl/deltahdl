@@ -6,7 +6,6 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
 #include "preprocessor/preprocessor.h"
@@ -30,7 +29,7 @@ inline std::string ThroughEndProtected(const std::string& envelope) {
 
 struct ReadKeywordScope {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
   Preprocessor pp{mgr, diag, PreprocConfig{}};
   std::string text;

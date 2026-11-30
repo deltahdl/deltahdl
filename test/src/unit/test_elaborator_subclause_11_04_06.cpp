@@ -221,7 +221,7 @@ TEST(WildcardEqualityElaboration, CaseEqualityInGenerateConditionSelects) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 }  // namespace

@@ -20,7 +20,7 @@ TEST(PortCoercionElaboration, InputDrivenInsideModuleWarns) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(PortCoercionElaboration, OutputWithExternalDriverWarns) {
@@ -37,7 +37,7 @@ TEST(PortCoercionElaboration, OutputWithExternalDriverWarns) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(PortCoercionElaboration, CorrectDirectionsNoWarning) {
@@ -53,7 +53,7 @@ TEST(PortCoercionElaboration, CorrectDirectionsNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(PortCoercionElaboration, InoutPortNeedsNoCoercion) {
@@ -70,7 +70,7 @@ TEST(PortCoercionElaboration, InoutPortNeedsNoCoercion) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(PortCoercionElaboration, VectorInputDrivenInsideModuleWarns) {
@@ -86,7 +86,7 @@ TEST(PortCoercionElaboration, VectorInputDrivenInsideModuleWarns) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(PortCoercionElaboration, PositionalConnectionOutputWarns) {
@@ -103,7 +103,7 @@ TEST(PortCoercionElaboration, PositionalConnectionOutputWarns) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(PortCoercionElaboration, NonAnsiInputPortDrivenWarns) {
@@ -120,7 +120,7 @@ TEST(PortCoercionElaboration, NonAnsiInputPortDrivenWarns) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(PortCoercionElaboration,

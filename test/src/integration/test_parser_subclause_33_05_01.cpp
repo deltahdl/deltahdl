@@ -338,7 +338,7 @@ TEST(SinglePassPrecompile, RecompilingAcrossCommandLinesIsNotADuplicateCell) {
   CompileHarness h;
   ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
   ASSERT_TRUE(h.compiler.CompileCommandLine({src}, h.unit));
-  ASSERT_EQ(h.diag.WarningCount(), 0u);
+  ASSERT_EQ(WarningCount(h.diag), 0u);
 
   tmp.Write("src/cell.v",
             "module one_cell;\n"
@@ -346,7 +346,7 @@ TEST(SinglePassPrecompile, RecompilingAcrossCommandLinesIsNotADuplicateCell) {
             "endmodule\n");
   CompilationUnit second;
   ASSERT_TRUE(h.compiler.CompileCommandLine({src}, second));
-  EXPECT_EQ(h.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(h.diag), 0u);
 }
 
 TEST(SinglePassPrecompile, MultiCellDescriptionIsSkippedWhileAllCellsHold) {

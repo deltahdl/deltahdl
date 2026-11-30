@@ -108,7 +108,7 @@ TEST(AlwaysFFElaboration, NoEdgeWarnsNotSequential) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(AlwaysFFElaboration, PosedgeClockNoWarning) {
@@ -121,7 +121,7 @@ TEST(AlwaysFFElaboration, PosedgeClockNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(AlwaysFFElaboration, NegedgeClockNoWarning) {
@@ -134,7 +134,7 @@ TEST(AlwaysFFElaboration, NegedgeClockNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(AlwaysFFElaboration, MultiDriverTwoAlwaysFFErrors) {
@@ -272,7 +272,7 @@ TEST(AlwaysFFElaboration, EdgeIffOrEventControlAccepted) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   ASSERT_FALSE(design->top_modules.empty());
   bool found = false;
   for (auto& p : design->top_modules[0]->processes) {

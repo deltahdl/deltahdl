@@ -5,6 +5,7 @@
 #include "fixture_simulator.h"
 #include "helpers_lower_run.h"
 #include "helpers_matches_short_circuit.h"
+#include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 
@@ -404,7 +405,7 @@ TEST(TernaryMatchesSim, TheConditionalOperatorMatchesInEveryKindOfProcedure) {
           "endmodule\n",
           f),
       "4 -1 -1 104 8 7\nT -5\nT 4\nG 9\nI 5\nP 0\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 }  // namespace

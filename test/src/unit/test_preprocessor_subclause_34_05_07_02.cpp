@@ -5,7 +5,6 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "helpers_protect_region.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"

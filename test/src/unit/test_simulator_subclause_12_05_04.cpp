@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 
@@ -521,7 +522,7 @@ TEST(CaseInsideExampleSim, ThePriorityCaseInsideExampleMatchesWithWildcards) {
           f),
       "task1 001\ntask1 011\ntask2 000\ntask2 010\ntask2 0x0\ntask2 0z0\ntask2 "
       "100\ntask2 111\n");
-  EXPECT_EQ(f.diag.WarningCount(), 3u);
+  EXPECT_EQ(WarningCount(f.diag), 3u);
 }
 
 TEST(CaseInsideStatementSim, TheItemsAreEvaluatedInOrderUntilTheFirstMatch) {

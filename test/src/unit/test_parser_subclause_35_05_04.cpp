@@ -413,7 +413,7 @@ TEST(FunctionDeclParsing, DpiCanonicalStringEmitsNoWarning) {
   Parser parser(lexer, arena, diag);
   parser.Parse();
   EXPECT_FALSE(diag.HasErrors());
-  EXPECT_EQ(diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(diag), 0u);
 }
 
 TEST(FunctionDeclParsing, DpiImportRefArgumentIsError) {

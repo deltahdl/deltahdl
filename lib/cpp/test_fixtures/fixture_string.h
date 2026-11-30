@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_diagnosed.h"
@@ -24,7 +23,7 @@ struct StringFixture {
   SourceManager mgr;
   Arena arena;
   Scheduler scheduler{arena};
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
   SimContext ctx{scheduler, arena, diag};
 

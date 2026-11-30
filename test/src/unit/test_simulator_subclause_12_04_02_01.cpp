@@ -26,7 +26,7 @@ TEST(UniqueIfViolationSim, MatureReportsImmediately) {
   f.ctx.MaturePendingViolations();
 
   EXPECT_TRUE(proc.pending_violations.empty());
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 
   f.ctx.SetCurrentProcess(nullptr);
 }
@@ -45,7 +45,7 @@ TEST(UniqueIfViolationSim, MultipleViolationsMature) {
   ASSERT_EQ(proc.pending_violations.size(), 2u);
 
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 2u);
+  EXPECT_EQ(WarningCount(f.diag), 2u);
 
   f.ctx.SetCurrentProcess(nullptr);
 }
@@ -66,7 +66,7 @@ TEST(UniqueIfViolationSim, FlushAfterPartialAccumulation) {
 
   f.scheduler.Run();
 
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 
   f.ctx.SetCurrentProcess(nullptr);
 }
@@ -86,7 +86,7 @@ TEST(UniqueIfViolationSim, UniqueIfNoMatchNoElseWarning) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 0u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(UniqueIfViolationSim, UniqueIfNoMatchWithElseNoWarning) {
@@ -104,7 +104,7 @@ TEST(UniqueIfViolationSim, UniqueIfNoMatchWithElseNoWarning) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 99u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, Unique0IfNoMatchNoElseNoWarning) {
@@ -122,7 +122,7 @@ TEST(UniqueIfViolationSim, Unique0IfNoMatchNoElseNoWarning) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 0u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, UniqueIfOverlapWarning) {
@@ -141,7 +141,7 @@ TEST(UniqueIfViolationSim, UniqueIfOverlapWarning) {
 
   EXPECT_EQ(var->value.ToUint64(), 10u);
 
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(UniqueIfViolationSim, Unique0IfOverlapWarning) {
@@ -157,7 +157,7 @@ TEST(UniqueIfViolationSim, Unique0IfOverlapWarning) {
                       "x"),
             10u);
 
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(UniqueIfViolationSim, Unique0IfMatchTakesBranch) {
@@ -173,7 +173,7 @@ TEST(UniqueIfViolationSim, Unique0IfMatchTakesBranch) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 42u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, TwoProcessesBothViolateReportedTwice) {
@@ -196,7 +196,7 @@ TEST(UniqueIfViolationSim, TwoProcessesBothViolateReportedTwice) {
   lowerer.Lower(design);
   f.scheduler.Run();
 
-  EXPECT_GE(f.diag.WarningCount(), 2u);
+  EXPECT_GE(WarningCount(f.diag), 2u);
 }
 
 TEST(UniqueIfViolationSim, OneProcessViolatesOtherDoesNot) {
@@ -219,7 +219,7 @@ TEST(UniqueIfViolationSim, OneProcessViolatesOtherDoesNot) {
   lowerer.Lower(design);
   f.scheduler.Run();
 
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 TEST(UniqueIfViolationSim, FlushIsPerProcess) {
@@ -246,7 +246,7 @@ TEST(UniqueIfViolationSim, FlushIsPerProcess) {
 
   f.scheduler.Run();
 
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 
   f.ctx.SetCurrentProcess(nullptr);
 }
@@ -273,7 +273,7 @@ TEST(UniqueIfViolationSim, TwoProcessesNoMatchBothReport) {
   lowerer.Lower(design);
   f.scheduler.Run();
 
-  EXPECT_GE(f.diag.WarningCount(), 2u);
+  EXPECT_GE(WarningCount(f.diag), 2u);
 }
 
 TEST(UniqueIfViolationSim, UniqueIfThreeBranchesOneMatchNoWarning) {
@@ -292,7 +292,7 @@ TEST(UniqueIfViolationSim, UniqueIfThreeBranchesOneMatchNoWarning) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 20u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, AlwaysCombRetriggerFlushesPendingViolation) {
@@ -317,7 +317,7 @@ TEST(UniqueIfViolationSim, AlwaysCombRetriggerFlushesPendingViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, AlwaysLatchRetriggerFlushesPendingViolation) {
@@ -341,7 +341,7 @@ TEST(UniqueIfViolationSim, AlwaysLatchRetriggerFlushesPendingViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, LoopIterationsEachQueueViolationAllMature) {
@@ -358,7 +358,7 @@ TEST(UniqueIfViolationSim, LoopIterationsEachQueueViolationAllMature) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 1u);
-  EXPECT_EQ(f.diag.WarningCount(), 3u);
+  EXPECT_EQ(WarningCount(f.diag), 3u);
 }
 
 TEST(UniqueIfViolationSim, LoopViolationsAllFlushedOnReschedule) {
@@ -384,7 +384,7 @@ TEST(UniqueIfViolationSim, LoopViolationsAllFlushedOnReschedule) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, EventControlFlushesPendingViolation) {
@@ -406,7 +406,7 @@ TEST(UniqueIfViolationSim, EventControlFlushesPendingViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 3u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, WaitStatementFlushesPendingViolation) {
@@ -429,7 +429,7 @@ TEST(UniqueIfViolationSim, WaitStatementFlushesPendingViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 3u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, PriorityIfNoMatchDeferredWarning) {
@@ -447,7 +447,7 @@ TEST(UniqueIfViolationSim, PriorityIfNoMatchDeferredWarning) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 0u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(UniqueIfViolationSim, WaitAlreadyTrueDoesNotFlushPendingViolation) {
@@ -465,7 +465,7 @@ TEST(UniqueIfViolationSim, WaitAlreadyTrueDoesNotFlushPendingViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 3u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(UniqueIfViolationSim, MaturedViolationSurvivesLaterEventControlResume) {
@@ -487,7 +487,7 @@ TEST(UniqueIfViolationSim, MaturedViolationSurvivesLaterEventControlResume) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 3u);
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 TEST(UniqueIfViolationSim, OverlapReportNames12_4_2_1) {
@@ -527,7 +527,7 @@ TEST(UniqueIfViolationSim, IntraAssignmentEventFlushesPendingViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 3u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, IntraAssignmentRepeatEventFlushesPendingViolation) {
@@ -549,7 +549,7 @@ TEST(UniqueIfViolationSim, IntraAssignmentRepeatEventFlushesPendingViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 3u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, WaitForkFlushesPendingViolation) {
@@ -570,7 +570,7 @@ TEST(UniqueIfViolationSim, WaitForkFlushesPendingViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 3u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, WaitOrderFlushesPendingViolation) {
@@ -593,7 +593,7 @@ TEST(UniqueIfViolationSim, WaitOrderFlushesPendingViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 3u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, AssertControlOffStopsUniqueViolationReports) {
@@ -610,7 +610,7 @@ TEST(UniqueIfViolationSim, AssertControlOffStopsUniqueViolationReports) {
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 TEST(UniqueIfViolationSim, AssertControlKillFlushesQueuedViolationReport) {
@@ -625,7 +625,7 @@ TEST(UniqueIfViolationSim, AssertControlKillFlushesQueuedViolationReport) {
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UniqueIfViolationSim, AssertOffLeavesViolationReports) {
@@ -640,7 +640,7 @@ TEST(UniqueIfViolationSim, AssertOffLeavesViolationReports) {
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 TEST(UniqueIfViolationSim, AssertControlOffForUniqueLeavesUnique0Reports) {
@@ -656,7 +656,7 @@ TEST(UniqueIfViolationSim, AssertControlOffForUniqueLeavesUnique0Reports) {
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 }  // namespace

@@ -6,6 +6,7 @@
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_eval_op.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
@@ -498,7 +499,7 @@ TEST(ConditionalOperatorSim, UnchosenBranchIsNotEvaluated) {
                        "endmodule\n",
                        f),
             "-1 2.0 ff\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 

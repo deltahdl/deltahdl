@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "simulator/coverage.h"
 #include "simulator/coverage_types.h"
 
@@ -322,7 +323,7 @@ std::string SimOk(const std::string& src) {
   SimFixture f;
   const std::string kOut = RunCapture(src, f);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   return kOut;
 }
 

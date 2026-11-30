@@ -5,7 +5,6 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "fixture_scratch_dir.h"
 #include "fixture_tagged_file.h"
 #include "parser/library_map.h"

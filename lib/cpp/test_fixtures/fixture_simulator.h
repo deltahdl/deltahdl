@@ -28,7 +28,7 @@ struct SimFixture {
   SourceManager mgr;
   Arena arena;
   Scheduler scheduler{arena};
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   SimContext ctx{scheduler, arena, diag};
   Diagnosed has_errors{diag};
 };
@@ -37,7 +37,7 @@ struct SimFixtureSeeded {
   SourceManager mgr;
   Arena arena;
   Scheduler scheduler{arena};
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   SimContext ctx{scheduler, arena, diag, 42};
   Diagnosed has_errors{diag};
 };

@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "elaborator/rtlir.h"
 #include "fixture_synthesizer.h"

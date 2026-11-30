@@ -3,7 +3,6 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "helpers_protect_viewport.h"
 #include "helpers_reported_error.h"
 

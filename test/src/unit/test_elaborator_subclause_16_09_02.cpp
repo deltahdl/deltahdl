@@ -4,7 +4,6 @@
 #include <initializer_list>
 #include <string>
 
-#include "common/diagnostic.h"
 #include "elaborator/sequence_repetition.h"
 #include "fixture_elaborator.h"
 #include "helpers_bracketed_operand_places.h"

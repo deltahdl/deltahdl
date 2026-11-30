@@ -3,7 +3,6 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "elaborator/annex_f_grammar.h"
 #include "elaborator/annex_f_notation.h"
 #include "fixture_elaborator.h"

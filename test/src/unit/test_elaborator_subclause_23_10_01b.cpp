@@ -482,7 +482,7 @@ TEST(DefparamElaboration, AnUnresolvedInstanceLeavesAnElementsDefparam) {
       f, "top");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "unknown module 'nope'", 6,
                             "23.3.2"));
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   ASSERT_NE(design, nullptr);
 }
 

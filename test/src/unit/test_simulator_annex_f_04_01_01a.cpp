@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -111,7 +112,7 @@ TEST(OmittedPropertyActual, ARestrictionTakesTheDefault) {
   SimFixture f;
   RunCapture(Source("", Defaulted("b") + "  restrict property (q(a));\n"), f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(f.diag.WarningCount(), 0U);
+  EXPECT_EQ(WarningCount(f.diag), 0U);
 }
 
 TEST(OmittedPropertyActual, AnAlwaysProceduresAssertionTakesTheDefault) {

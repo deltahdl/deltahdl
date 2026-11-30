@@ -3,6 +3,7 @@
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_lower_run.h"
+#include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 
@@ -43,7 +44,7 @@ TEST(QualifiedIfSimulation, UniqueIfNoMatchNoElseEmitsViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(QualifiedIfSimulation, PriorityIfNoMatchNoElseEmitsViolation) {
@@ -62,7 +63,7 @@ TEST(QualifiedIfSimulation, PriorityIfNoMatchNoElseEmitsViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(QualifiedIfSimulation, UniqueIfWithExplicitElseSuppressesViolation) {
@@ -80,7 +81,7 @@ TEST(QualifiedIfSimulation, UniqueIfWithExplicitElseSuppressesViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 99u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(QualifiedIfSimulation, Unique0IfNoMatchEmitsNoViolation) {
@@ -99,7 +100,7 @@ TEST(QualifiedIfSimulation, Unique0IfNoMatchEmitsNoViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(QualifiedIfSimulation, UniqueIfOverlapEmitsViolationAndTakesFirst) {
@@ -116,7 +117,7 @@ TEST(QualifiedIfSimulation, UniqueIfOverlapEmitsViolationAndTakesFirst) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 10u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(QualifiedIfSimulation, Unique0IfOverlapEmitsViolation) {
@@ -131,7 +132,7 @@ TEST(QualifiedIfSimulation, Unique0IfOverlapEmitsViolation) {
                       "endmodule\n",
                       "x"),
             10u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(QualifiedIfSimulation, PriorityIfWithExplicitElseSuppressesViolation) {
@@ -149,7 +150,7 @@ TEST(QualifiedIfSimulation, PriorityIfWithExplicitElseSuppressesViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 99u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(QualifiedIfSimulation, UniqueIfChainSingleMatchEmitsNoViolation) {
@@ -167,7 +168,7 @@ TEST(QualifiedIfSimulation, UniqueIfChainSingleMatchEmitsNoViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 20u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(QualifiedIfSimulation, PriorityIfOverlapDoesNotEmitViolation) {
@@ -184,7 +185,7 @@ TEST(QualifiedIfSimulation, PriorityIfOverlapDoesNotEmitViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 10u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(QualifiedIfSimulation, UniqueIfOverlapWithElseStillEmitsViolation) {
@@ -201,7 +202,7 @@ TEST(QualifiedIfSimulation, UniqueIfOverlapWithElseStillEmitsViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 10u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(QualifiedIfSimulation,
@@ -219,7 +220,7 @@ TEST(QualifiedIfSimulation,
                                  "x", "i");
   EXPECT_EQ(x, 10u);
   EXPECT_EQ(i, 1u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(QualifiedIfSimulation, QualifiedIfFallsToElse) {
@@ -254,7 +255,7 @@ TEST(QualifiedIfSimulation, TheUniqueExampleReportsValuesNoConditionMatches) {
                  "endmodule\n",
                  f),
       "0 or 1\n0 or 1\n2\n4\n");
-  EXPECT_EQ(f.diag.WarningCount(), 4u);
+  EXPECT_EQ(WarningCount(f.diag), 4u);
 }
 
 TEST(QualifiedIfSimulation, ThePriorityExampleWithAnElseReportsNoValue) {
@@ -272,7 +273,7 @@ TEST(QualifiedIfSimulation, ThePriorityExampleWithAnElseReportsNoValue) {
                        "endmodule\n",
                        f),
             "0 or 1\n0 or 1\n2 or 3\n2 or 3\n4 to 7\n4 to 7\n4 to 7\n4 to 7\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(QualifiedIfSimulation, TheUnique0ExampleReportsNoValue) {
@@ -291,7 +292,7 @@ TEST(QualifiedIfSimulation, TheUnique0ExampleReportsNoValue) {
                  "endmodule\n",
                  f),
       "0 or 1\n0 or 1\n2\n4\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(QualifiedIfSimulation,
@@ -314,7 +315,7 @@ TEST(QualifiedIfSimulation,
                        "endmodule\n",
                        f),
             "u first\nu0 first\n2\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(QualifiedIfSimulation,
@@ -336,7 +337,7 @@ TEST(QualifiedIfSimulation,
                        "endmodule\n",
                        f),
             "first\nsecond\n1\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 }  // namespace

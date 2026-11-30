@@ -215,7 +215,7 @@ TEST(ReadmemFileLoadSim, StartGreaterThanFinishLoadsDownward) {
           "endmodule\n",
       f);
   EXPECT_EQ(out, "11 22 33 44\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   std::remove(path.c_str());
 }
 
@@ -290,7 +290,7 @@ TEST(ReadmemFileLoadSim, WordCountMismatchWarnsAndLeavesGapUnmodified) {
           "  end\n"
           "endmodule\n",
       f);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
   EXPECT_EQ(out, "aa bb xx xx\n");
   std::remove(path.c_str());
 }
@@ -309,7 +309,7 @@ TEST(ReadmemFileLoadSim, MatchingWordCountDrawsNoWarning) {
           "  end\n"
           "endmodule\n",
       f);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   EXPECT_EQ(out, "aa dd\n");
   std::remove(path.c_str());
 }
@@ -562,7 +562,7 @@ TEST(ReadmemFileLoadSim, MissingFileWarnsAndLeavesMemoryUntouched) {
       "  end\n"
       "endmodule\n",
       f);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
   EXPECT_EQ(out, "xx\n");
 }
 

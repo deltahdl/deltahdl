@@ -82,3 +82,11 @@ inline ::testing::AssertionResult ReportedWarning(
     uint32_t line, std::string_view subclause) {
   return ReportedAt(diags, DiagSeverity::kWarning, message, line, subclause);
 }
+
+inline uint32_t WarningCount(const DiagEngine& diag) {
+  uint32_t count = 0;
+  for (const auto& d : diag.Diagnostics()) {
+    if (d.severity == DiagSeverity::kWarning) ++count;
+  }
+  return count;
+}

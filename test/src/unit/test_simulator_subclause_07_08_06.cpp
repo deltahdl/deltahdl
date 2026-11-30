@@ -32,7 +32,7 @@ RunResult RunObserving(const std::string& src, const char* var_name) {
   r.ok = true;
   r.value = var->value.ToUint64();
   r.unknown = HasUnknownBits(var->value);
-  r.warnings = f.diag.WarningCount();
+  r.warnings = WarningCount(f.diag);
   return r;
 }
 
@@ -405,7 +405,7 @@ TEST(AssocInvalidIndex, QueueMethodStatementOnAMissingElementDoesNotWarn) {
       "  end\n"
       "endmodule\n",
       f);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   auto* n = f.ctx.FindVariable("n");
   ASSERT_NE(n, nullptr);
   EXPECT_EQ(n->value.ToUint64(), 3u);

@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -75,7 +76,7 @@ TEST(ClassSim, WeakRefE2eNewNullNoWarning) {
   ASSERT_NE(design, nullptr);
   LowerAndRun(design, f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(ClassSim, WeakRefE2eNewNullReferentDeclInit) {
@@ -94,7 +95,7 @@ TEST(ClassSim, WeakRefE2eNewNullReferentDeclInit) {
       f);
   LowerRunAndCheck(f, design, {{"result", 1u}});
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(ClassSim, WeakRefE2eInstancesUniqueButSameReferent) {

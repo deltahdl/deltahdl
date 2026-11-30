@@ -274,7 +274,7 @@ TEST(WildcardConnectionRules,
       "  c u(.*);\nendmodule\n",
       f, "t");
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(WildcardConnectionRules, DISABLED_APortWithNoDefaultAndNoSignalIsAnError) {

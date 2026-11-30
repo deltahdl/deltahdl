@@ -324,7 +324,7 @@ TEST(IoDisplayWriteSim, ConversionsTakingNoArgumentAreNotCounted) {
       "  initial $display(\"%0d %m %l %%\", a);\n"
       "endmodule\n",
       f);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(IoDisplayWriteSim, DisplaybWithoutParenthesesPrintsANewline) {

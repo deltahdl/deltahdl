@@ -4,6 +4,7 @@
 
 #include "fixture_simulator.h"
 #include "fixture_vpi_run.h"
+#include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 #include "simulator/net.h"
 #include "simulator/variable.h"
@@ -371,7 +372,7 @@ TEST(GenerateSimulation, BitsOfATypeParameterGatesAGenerateIf) {
                        "endmodule\n",
                        f),
             "bits wide\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(GenerateSimulation, BindTargetsAnInstanceInsideAGenerateBlock) {

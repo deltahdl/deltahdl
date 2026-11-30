@@ -16,7 +16,7 @@ using namespace delta;
 
 struct SynthFixture {
   SourceManager src_mgr;
-  DiagEngine diag{src_mgr};
+  ReadTrackedDiagEngine diag{src_mgr};
   Diagnosed diagnosed{diag};
   Arena arena;
 };

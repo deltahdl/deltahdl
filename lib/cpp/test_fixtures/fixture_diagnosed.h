@@ -9,8 +9,51 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "common/source_loc.h"
+#include "common/source_mgr.h"
 
 using namespace delta;
+
+class ReadTrackedDiagEngine final : public DiagEngine {
+ public:
+  explicit ReadTrackedDiagEngine(const SourceManager& src_mgr)
+      : DiagEngine(src_mgr) {}
+
+  bool HasErrors() const override {
+    NoteRead();
+    return DiagEngine::HasErrors();
+  }
+  uint32_t ErrorCount() const override {
+    NoteRead();
+    return DiagEngine::ErrorCount();
+  }
+  const std::vector<Diagnostic>& Diagnostics() const override {
+    NoteRead();
+    return DiagEngine::Diagnostics();
+  }
+  uint32_t SuppressedErrorCount() const override {
+    NoteRead();
+    return DiagEngine::SuppressedErrorCount();
+  }
+  SourceLoc LastSuppressedErrorLoc() const override {
+    NoteRead();
+    return DiagEngine::LastSuppressedErrorLoc();
+  }
+
+  uint32_t ReadCount() const { return read_count_; }
+  bool HasUnreadError() const {
+    return DiagEngine::ErrorCount() > errors_at_last_read_;
+  }
+
+ private:
+  void NoteRead() const {
+    ++read_count_;
+    errors_at_last_read_ = DiagEngine::ErrorCount();
+  }
+
+  mutable uint32_t read_count_ = 0;
+  mutable uint32_t errors_at_last_read_ = 0;
+};
 
 inline void ReportUnreadErrors(const std::vector<Diagnostic>& diags,
                                std::string_view remedy,
@@ -29,7 +72,7 @@ inline void ReportUnreadErrors(const std::vector<Diagnostic>& diags,
 
 class Diagnosed {
  public:
-  explicit Diagnosed(const DiagEngine& diag) : diag_(&diag) {}
+  explicit Diagnosed(const ReadTrackedDiagEngine& diag) : diag_(&diag) {}
 
   Diagnosed(Diagnosed&& other) noexcept
       : diag_(other.diag_),
@@ -78,7 +121,7 @@ class Diagnosed {
   }
 
  private:
-  const DiagEngine* diag_;
+  const ReadTrackedDiagEngine* diag_;
   bool errors_ = false;
   uint32_t reads_at_handover_ = 0;
   mutable bool asked_ = false;

@@ -6,6 +6,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "helpers_fsm_pragma_lexing.h"
+#include "helpers_reported_error.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 
@@ -173,7 +174,7 @@ TEST(FsmStatePragmaLexing, CommentReadAgainAfterARewindIsRecordedOnce) {
   EXPECT_EQ(lexer.FsmStatePragmas().size(), 1u);
   EXPECT_EQ(lexer.FsmPartSelectPragmas().size(), 1u);
   EXPECT_EQ(lexer.FsmConcatPragmas().size(), 1u);
-  EXPECT_EQ(diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(diag), 1u);
 }
 
 }  // namespace

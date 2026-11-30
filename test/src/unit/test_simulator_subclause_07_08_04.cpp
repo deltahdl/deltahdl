@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -173,7 +174,7 @@ TEST(IntegralIndexAssocArraySimulation, XZIndexInvalidWrite) {
   auto* aa = f.ctx.FindAssocArray("aa");
   ASSERT_NE(aa, nullptr);
   EXPECT_TRUE(aa->int_data.empty());
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(IntegralIndexAssocArraySimulation, XZIndexInvalidRead) {
@@ -190,7 +191,7 @@ TEST(IntegralIndexAssocArraySimulation, XZIndexInvalidRead) {
       f, "result");
   ASSERT_NE(result, nullptr);
   EXPECT_EQ(result->value.ToUint64(), 0u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(IntegralIndexAssocArraySimulation, ExplicitRealCastIndexEndToEnd) {
@@ -252,7 +253,7 @@ TEST(IntegralIndexAssocArraySimulation, IntegerVariableXZIndexInvalid) {
   auto* aa = f.ctx.FindAssocArray("aa");
   ASSERT_NE(aa, nullptr);
   EXPECT_TRUE(aa->int_data.empty());
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(IntegralIndexAssocArraySimulation, FunctionBodyWriteKeyMatchesModuleRead) {

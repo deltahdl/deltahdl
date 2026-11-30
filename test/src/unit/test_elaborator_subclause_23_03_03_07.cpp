@@ -6,6 +6,7 @@
 #include "common/types.h"
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -23,7 +24,7 @@ TEST(DissimilarNetTypePortConnectionElaboration, WireToWireNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration, WandToWandNoWarning) {
@@ -38,7 +39,7 @@ TEST(DissimilarNetTypePortConnectionElaboration, WandToWandNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration, WorToWorNoWarning) {
@@ -53,7 +54,7 @@ TEST(DissimilarNetTypePortConnectionElaboration, WorToWorNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration, TriregToTriregNoWarning) {
@@ -68,7 +69,7 @@ TEST(DissimilarNetTypePortConnectionElaboration, TriregToTriregNoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration, Tri0ToTri0NoWarning) {
@@ -83,7 +84,7 @@ TEST(DissimilarNetTypePortConnectionElaboration, Tri0ToTri0NoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration, Tri1ToTri1NoWarning) {
@@ -98,7 +99,7 @@ TEST(DissimilarNetTypePortConnectionElaboration, Tri1ToTri1NoWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -114,7 +115,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -130,7 +131,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -146,7 +147,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -162,7 +163,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -178,7 +179,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -194,7 +195,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -210,7 +211,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -226,7 +227,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -242,7 +243,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -258,7 +259,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -274,7 +275,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -290,7 +291,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -306,7 +307,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration, InternalWandExternalWorWarns) {
@@ -321,7 +322,7 @@ TEST(DissimilarNetTypePortConnectionElaboration, InternalWandExternalWorWarns) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration, InternalWorExternalWandWarns) {
@@ -336,7 +337,7 @@ TEST(DissimilarNetTypePortConnectionElaboration, InternalWorExternalWandWarns) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -352,7 +353,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -368,7 +369,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -384,7 +385,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -400,7 +401,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -416,7 +417,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -432,7 +433,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -448,7 +449,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -464,7 +465,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -480,7 +481,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -496,7 +497,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -512,7 +513,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -528,7 +529,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -544,7 +545,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -560,7 +561,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -576,7 +577,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -592,7 +593,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -608,7 +609,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -625,7 +626,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -641,7 +642,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -657,7 +658,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -673,7 +674,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -689,7 +690,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -705,7 +706,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(DissimilarNetTypePortConnectionElaboration,
@@ -721,7 +722,7 @@ TEST(DissimilarNetTypePortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 static NetType ElaboratedNetType(RtlirDesign* design, std::string_view module,

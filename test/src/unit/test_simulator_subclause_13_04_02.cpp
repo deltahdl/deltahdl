@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -358,7 +359,7 @@ TEST(FunctionLifetimeSim,
                            "endmodule\n",
                        f),
             "1 2 1 1 1 2\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(FunctionLifetimeSim, AProgramFunctionIsStaticUnlessTheProgramIsAutomatic) {
@@ -381,7 +382,7 @@ TEST(FunctionLifetimeSim, AProgramFunctionIsStaticUnlessTheProgramIsAutomatic) {
                            "endprogram\n",
                        f),
             "1 2\n1 1 1 2\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(FunctionLifetimeSim, TheFactorialExampleDisplaysItsResults) {

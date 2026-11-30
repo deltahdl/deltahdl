@@ -126,7 +126,7 @@ TEST(SdfAnnotateTask, UnreadableSdfFileIsReportedAndLeavesTheDesignAlone) {
   ASSERT_TRUE(BuildAndRun(
       d, OneCellDesign("\"/tmp/delta_c32_09_absent_dir/none.sdf\"")));
   EXPECT_EQ(DelayIn(d, "a."), kDeclaredDelay);
-  EXPECT_GT(d.f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(d.f.diag), 0u);
 }
 
 TEST(SdfAnnotateTask, ModuleInstanceOperandSelectsTheHierarchyLevelAnnotated) {
@@ -356,7 +356,7 @@ TEST(SdfAnnotateTask, UnknownMtmSpecKeywordIsReported) {
   SdfDesign d;
   ASSERT_TRUE(
       BuildAndRun(d, OneCellDesign("\"" + kSdf + "\", , , , \"MOSTLY\"")));
-  EXPECT_GT(d.f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(d.f.diag), 0u);
 }
 
 TEST(SdfAnnotateTask, DefaultScaleFactorsLeaveTheAnnotatedValuesAsWritten) {
@@ -419,7 +419,7 @@ TEST(SdfAnnotateTask, UnknownScaleTypeKeywordIsReported) {
       BuildAndRun(d, OneCellDesign("\"" + kSdf +
                                    "\", , , , \"MAXIMUM\", \"1.0:1.0:1.0\", "
                                    "\"FROM_NOWHERE\"")));
-  EXPECT_GT(d.f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(d.f.diag), 0u);
 }
 
 TEST(SdfAnnotateTask, ConfigFileKeywordsControlTheAnnotation) {
@@ -474,7 +474,7 @@ TEST(SdfAnnotateTask, UnreadableConfigFileIsReported) {
   ASSERT_TRUE(BuildAndRun(
       d, OneCellDesign("\"" + kSdf +
                        "\", , \"/tmp/delta_c32_09_absent_dir/cfg.txt\"")));
-  EXPECT_GT(d.f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(d.f.diag), 0u);
   EXPECT_EQ(DelayIn(d, "a."), 2u);
 }
 
@@ -496,7 +496,7 @@ TEST(SdfAnnotateTask, UnwritableLogFileIsReported) {
       d, OneCellDesign("\"" + kSdf +
                        "\", , , \"/tmp/delta_c32_09_absent_dir/run.log\"")));
   EXPECT_EQ(DelayIn(d, "a."), 28u);
-  EXPECT_GT(d.f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(d.f.diag), 0u);
 }
 
 TEST(SdfAnnotateTask, LogFileOperandRecordsAnEntryPerIndividualAnnotation) {

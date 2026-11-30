@@ -30,7 +30,7 @@ TEST(CaseViolationDeferralSim, DeferredUniqueCaseOverlapReported) {
   lowerer.Lower(design);
   f.scheduler.Run();
 
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseViolationDeferralSim, DeferredPriorityCaseNoMatchReported) {
@@ -52,7 +52,7 @@ TEST(CaseViolationDeferralSim, DeferredPriorityCaseNoMatchReported) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseViolationDeferralSim, DeferredUniqueCaseNoMatchReported) {
@@ -74,7 +74,7 @@ TEST(CaseViolationDeferralSim, DeferredUniqueCaseNoMatchReported) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseViolationDeferralSim, Unique0CaseNoMatchNoDeferredViolation) {
@@ -96,7 +96,7 @@ TEST(CaseViolationDeferralSim, Unique0CaseNoMatchNoDeferredViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseViolationDeferralSim, Unique0CaseOverlapDeferredViolation) {
@@ -116,7 +116,7 @@ TEST(CaseViolationDeferralSim, Unique0CaseOverlapDeferredViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseViolationDeferralSim, DeferredUniqueCasezOverlapReported) {
@@ -137,7 +137,7 @@ TEST(CaseViolationDeferralSim, DeferredUniqueCasezOverlapReported) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseViolationDeferralSim, AlwaysCombRetriggerFlushesCaseViolation) {
@@ -164,7 +164,7 @@ TEST(CaseViolationDeferralSim, AlwaysCombRetriggerFlushesCaseViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseViolationDeferralSim, AlwaysCombRetriggerFlushesNoMatchViolation) {
@@ -189,9 +189,9 @@ TEST(CaseViolationDeferralSim, AlwaysCombRetriggerFlushesNoMatchViolation) {
   ASSERT_NE(design, nullptr);
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
-  const uint32_t kBeforeRun = f.diag.WarningCount();
+  const uint32_t kBeforeRun = WarningCount(f.diag);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), kBeforeRun);
+  EXPECT_EQ(WarningCount(f.diag), kBeforeRun);
 }
 
 TEST(CaseViolationDeferralSim, AlwaysLatchRetriggerFlushesCaseViolation) {
@@ -217,7 +217,7 @@ TEST(CaseViolationDeferralSim, AlwaysLatchRetriggerFlushesCaseViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseViolationDeferralSim, DeferredPriorityCasexNoMatchReported) {
@@ -239,7 +239,7 @@ TEST(CaseViolationDeferralSim, DeferredPriorityCasexNoMatchReported) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseViolationDeferralSim, EventControlFlushesCaseViolation) {
@@ -263,7 +263,7 @@ TEST(CaseViolationDeferralSim, EventControlFlushesCaseViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 3u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseViolationDeferralSim, WaitStatementFlushesCaseViolation) {
@@ -288,7 +288,7 @@ TEST(CaseViolationDeferralSim, WaitStatementFlushesCaseViolation) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 3u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseViolationDeferralSim, MaturedCaseViolationSurvivesLaterResume) {
@@ -312,7 +312,7 @@ TEST(CaseViolationDeferralSim, MaturedCaseViolationSurvivesLaterResume) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 3u);
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseViolationDeferralSim, UniqueCaseOverlapNames12_5_3_1) {
@@ -362,7 +362,7 @@ TEST(CaseViolationDeferralSim,
                        "endmodule\n",
                        f),
             "2\n");
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 }  // namespace

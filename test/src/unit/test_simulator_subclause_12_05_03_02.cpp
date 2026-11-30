@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 
 using namespace delta;
@@ -33,7 +34,7 @@ TEST(CaseViolationMultiProcessSim, TwoProcessesBothOverlapReportedTwice) {
   lowerer.Lower(design);
   f.scheduler.Run();
 
-  EXPECT_GE(f.diag.WarningCount(), 2u);
+  EXPECT_GE(WarningCount(f.diag), 2u);
 }
 
 TEST(CaseViolationMultiProcessSim, OneProcessViolatesOtherDoesNot) {
@@ -60,7 +61,7 @@ TEST(CaseViolationMultiProcessSim, OneProcessViolatesOtherDoesNot) {
   lowerer.Lower(design);
   f.scheduler.Run();
 
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseViolationMultiProcessSim, TwoProcessesNoMatchBothReport) {
@@ -89,7 +90,7 @@ TEST(CaseViolationMultiProcessSim, TwoProcessesNoMatchBothReport) {
   lowerer.Lower(design);
   f.scheduler.Run();
 
-  EXPECT_GE(f.diag.WarningCount(), 2u);
+  EXPECT_GE(WarningCount(f.diag), 2u);
 }
 
 TEST(CaseViolationMultiProcessSim, Unique0OverlapReportsNoMatchSilent) {
@@ -116,7 +117,7 @@ TEST(CaseViolationMultiProcessSim, Unique0OverlapReportsNoMatchSilent) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseViolationMultiProcessSim, TaskUniqueCaseOverlapReportsViolation) {
@@ -137,7 +138,7 @@ TEST(CaseViolationMultiProcessSim, TaskUniqueCaseOverlapReportsViolation) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseViolationMultiProcessSim, TwoProcessesCallSharedTaskCaseReportTwice) {
@@ -159,7 +160,7 @@ TEST(CaseViolationMultiProcessSim, TwoProcessesCallSharedTaskCaseReportTwice) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_GE(f.diag.WarningCount(), 2u);
+  EXPECT_GE(WarningCount(f.diag), 2u);
 }
 
 TEST(CaseViolationMultiProcessSim, SharedTaskCaseOneCallerViolatesOtherPasses) {
@@ -182,7 +183,7 @@ TEST(CaseViolationMultiProcessSim, SharedTaskCaseOneCallerViolatesOtherPasses) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseViolationMultiProcessSim, RetriggerFlushInOneProcessSparesOther) {
@@ -215,7 +216,7 @@ TEST(CaseViolationMultiProcessSim, RetriggerFlushInOneProcessSparesOther) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 }  // namespace

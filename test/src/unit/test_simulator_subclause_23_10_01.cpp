@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -155,7 +156,7 @@ TEST(DefparamSimulation, AnInstanceSelectReachesThatElementAlone) {
                        f),
             "1 5 7 1\n");
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DefparamSimulation, ANamedBlocksParameterTakesTheDefparamInItsInstance) {
@@ -174,7 +175,7 @@ TEST(DefparamSimulation, ANamedBlocksParameterTakesTheDefparamInItsInstance) {
                        f),
             "top.u.blk 6\ntop.v.blk 3\n");
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DefparamSimulation, SubroutineAndNestedBlockParametersTakeDefparams) {
@@ -212,7 +213,7 @@ TEST(DefparamSimulation, SubroutineAndNestedBlockParametersTakeDefparams) {
                        f),
             "ab 8\nt 6\nf 7\n");
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DefparamSimulation, BlockParameterDefparamsFoldReplaceAndReachTasks) {
@@ -287,7 +288,7 @@ TEST(DefparamSimulation, RealStringAndForkBlockParametersTakeDefparams) {
                        f),
             "1 9 2.25 hello\n");
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(DefparamSimulation, ADefparamPicksTheGenerateBlockItNames) {

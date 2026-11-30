@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "simulator/coverage.h"
 #include "simulator/coverage_types.h"
 
@@ -264,7 +265,7 @@ std::string CleanRun(const std::string& design) {
   SimFixture f;
   std::string out = RunCapture(design, f);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   return out;
 }
 

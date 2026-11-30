@@ -6,6 +6,7 @@
 #include "driver/cli_options.h"
 #include "fixture_simulator.h"
 #include "helpers_command_line.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -170,7 +171,7 @@ TEST(ValuePlusargsSim, NoMatchLeavesVariableAndIssuesNoWarning) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "+TEST= not found, still 42\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(ValuePlusargsSim, FirstMatchingPlusargSuppliesTheValue) {

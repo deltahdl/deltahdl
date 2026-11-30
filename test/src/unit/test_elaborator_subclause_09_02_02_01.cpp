@@ -17,7 +17,7 @@ TEST(GeneralPurposeAlwaysElaboration, AlwaysWithTimingNoWarning) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(GeneralPurposeAlwaysElaboration, AlwaysWithSensitivityNoWarning) {
@@ -29,7 +29,7 @@ TEST(GeneralPurposeAlwaysElaboration, AlwaysWithSensitivityNoWarning) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(GeneralPurposeAlwaysElaboration, AlwaysWithStarSensitivityNoWarning) {
@@ -41,7 +41,7 @@ TEST(GeneralPurposeAlwaysElaboration, AlwaysWithStarSensitivityNoWarning) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(GeneralPurposeAlwaysElaboration, AlwaysWithoutTimingWarns) {
@@ -53,7 +53,7 @@ TEST(GeneralPurposeAlwaysElaboration, AlwaysWithoutTimingWarns) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(GeneralPurposeAlwaysElaboration, AlwaysWithDelayInsideBlockNoWarning) {
@@ -68,7 +68,7 @@ TEST(GeneralPurposeAlwaysElaboration, AlwaysWithDelayInsideBlockNoWarning) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(GeneralPurposeAlwaysElaboration, AlwaysElaboratesToKAlways) {
@@ -99,7 +99,7 @@ TEST(GeneralPurposeAlwaysElaboration, AlwaysWithEventControlInBodyNoWarning) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(GeneralPurposeAlwaysElaboration, AlwaysWithCycleDelayInBodyNoWarning) {
@@ -117,7 +117,7 @@ TEST(GeneralPurposeAlwaysElaboration, AlwaysWithCycleDelayInBodyNoWarning) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(GeneralPurposeAlwaysElaboration, AlwaysWithWaitInBodyNoWarning) {
@@ -131,7 +131,7 @@ TEST(GeneralPurposeAlwaysElaboration, AlwaysWithWaitInBodyNoWarning) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(GeneralPurposeAlwaysElaboration, AlwaysEnablingATaskNoWarning) {
@@ -146,7 +146,7 @@ TEST(GeneralPurposeAlwaysElaboration, AlwaysEnablingATaskNoWarning) {
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(GeneralPurposeAlwaysElaboration, AlwaysCallingOnlyAFunctionWarns) {

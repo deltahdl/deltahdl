@@ -3,7 +3,6 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/separate_compilation_bind.h"
 #include "fixture_scratch_dir.h"

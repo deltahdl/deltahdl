@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -213,7 +214,7 @@ TEST(PacketClass, TheWholeClassElaboratesAndConstructsWithItsValues) {
                      std::string(32, 'x') + " " + std::string(32, 'x') + " " +
                      std::string(32, 'x') + " 41\n");
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(PacketClass, ItsMethodsRunOnAConstructedObject) {

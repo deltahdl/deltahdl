@@ -9,6 +9,7 @@
 
 #include "common/diagnostic.h"
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -30,7 +31,7 @@ inline ControlRun RunControlled(const std::string& src) {
   run.out = RunCapture(src, f);
   std::cerr.rdbuf(old);
   run.err = err.str();
-  run.warnings = f.diag.WarningCount();
+  run.warnings = WarningCount(f.diag);
   run.fails = f.ctx.AssertionFailCount();
   run.cover_succeeded = f.ctx.ImmediateCovers().Succeeded();
   run.cover_evaluated = f.ctx.ImmediateCovers().Evaluated();

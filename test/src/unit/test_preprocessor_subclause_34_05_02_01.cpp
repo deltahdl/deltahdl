@@ -4,7 +4,6 @@
 #include <string_view>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_protect_read.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"

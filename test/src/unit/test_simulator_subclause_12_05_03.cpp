@@ -4,6 +4,7 @@
 
 #include "fixture_simulator.h"
 #include "helpers_lower_run.h"
+#include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 
 using namespace delta;
@@ -97,7 +98,7 @@ TEST(CaseQualifierSim, Unique0OverlapRunsOnlyFirstMatch) {
                       "endmodule\n",
                       "x"),
             11u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseQualifierSim, UniqueOverlapRunsOnlyFirstMatch) {
@@ -115,7 +116,7 @@ TEST(CaseQualifierSim, UniqueOverlapRunsOnlyFirstMatch) {
                       "endmodule\n",
                       "x"),
             11u);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseQualifierSim, PriorityFirstMatchRunsExactlyOneBody) {
@@ -133,7 +134,7 @@ TEST(CaseQualifierSim, PriorityFirstMatchRunsExactlyOneBody) {
                       "endmodule\n",
                       "x"),
             11u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseQualifierSim, UniqueSingleItemMultiplePatternsIsNotViolation) {
@@ -151,7 +152,7 @@ TEST(CaseQualifierSim, UniqueSingleItemMultiplePatternsIsNotViolation) {
                       "endmodule\n",
                       "x"),
             77u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseQualifierSim, Unique0SingleItemMultiplePatternsIsNotViolation) {
@@ -169,7 +170,7 @@ TEST(CaseQualifierSim, Unique0SingleItemMultiplePatternsIsNotViolation) {
                       "endmodule\n",
                       "x"),
             77u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseQualifierSim, Unique0NoMatchProducesNoViolation) {
@@ -187,7 +188,7 @@ TEST(CaseQualifierSim, Unique0NoMatchProducesNoViolation) {
                       "endmodule\n",
                       "x"),
             42u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseQualifierSim, PriorityNoMatchIssuesViolation) {
@@ -203,7 +204,7 @@ TEST(CaseQualifierSim, PriorityNoMatchIssuesViolation) {
                  "    endcase\n"
                  "  end\n"
                  "endmodule\n");
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseQualifierSim, UniqueNoMatchIssuesViolation) {
@@ -219,7 +220,7 @@ TEST(CaseQualifierSim, UniqueNoMatchIssuesViolation) {
                  "    endcase\n"
                  "  end\n"
                  "endmodule\n");
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseQualifierSim, UniqueVariableSelectorNoMatchIssuesViolation) {
@@ -238,7 +239,7 @@ TEST(CaseQualifierSim, UniqueVariableSelectorNoMatchIssuesViolation) {
                  "    endcase\n"
                  "  end\n"
                  "endmodule\n");
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(CaseQualifierSim, UniqueVariableSelectorMatchesMultiExprItem) {
@@ -259,7 +260,7 @@ TEST(CaseQualifierSim, UniqueVariableSelectorMatchesMultiExprItem) {
                       "endmodule\n",
                       "x"),
             11u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseQualifierSim, UniqueNoMatchWithDefaultSilent) {
@@ -278,7 +279,7 @@ TEST(CaseQualifierSim, UniqueNoMatchWithDefaultSilent) {
                       "endmodule\n",
                       "x"),
             55u);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(QualifiedCaseExampleSim, TheUniqueExampleReportsValuesNoItemMatches) {
@@ -296,7 +297,7 @@ TEST(QualifiedCaseExampleSim, TheUniqueExampleReportsValuesNoItemMatches) {
                        "endmodule\n",
                        f),
             "0 or 1\n0 or 1\n2\n4\n");
-  EXPECT_EQ(f.diag.WarningCount(), 4u);
+  EXPECT_EQ(WarningCount(f.diag), 4u);
 }
 
 TEST(QualifiedCaseExampleSim,
@@ -314,7 +315,7 @@ TEST(QualifiedCaseExampleSim,
                        "endmodule\n",
                        f),
             "0 or 1\n0 or 1\n2 or 3\n2 or 3\n");
-  EXPECT_EQ(f.diag.WarningCount(), 4u);
+  EXPECT_EQ(WarningCount(f.diag), 4u);
 }
 
 TEST(QualifiedCaseExampleSim, TheUnique0ExampleReportsNoValue) {
@@ -332,7 +333,7 @@ TEST(QualifiedCaseExampleSim, TheUnique0ExampleReportsNoValue) {
                        "endmodule\n",
                        f),
             "0 or 1\n0 or 1\n2\n4\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseQualifierSim, UniqueAndUnique0EvaluateTheItemsAfterTheMatch) {
@@ -362,7 +363,7 @@ TEST(CaseQualifierSim, UniqueAndUnique0EvaluateTheItemsAfterTheMatch) {
                        "endmodule\n",
                        f),
             "u first\n3\nu0 first\n3\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(CaseQualifierSim, APriorityCaseStopsEvaluatingAtTheFirstMatch) {
@@ -385,7 +386,7 @@ TEST(CaseQualifierSim, APriorityCaseStopsEvaluatingAtTheFirstMatch) {
                        "endmodule\n",
                        f),
             "first\n1\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 }  // namespace

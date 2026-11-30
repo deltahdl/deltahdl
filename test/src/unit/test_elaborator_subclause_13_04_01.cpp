@@ -226,7 +226,7 @@ TEST(FunctionReturnElaboration, NonvoidCallAsStatementWarns) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GE(f.diag.WarningCount(), 1u);
+  EXPECT_GE(WarningCount(f.diag), 1u);
 }
 
 TEST(FunctionReturnElaboration, VoidCastSuppressesDiscardWarning) {
@@ -241,7 +241,7 @@ TEST(FunctionReturnElaboration, VoidCastSuppressesDiscardWarning) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(FunctionReturnElaboration, VoidCallAsStatementDoesNotWarn) {
@@ -256,7 +256,7 @@ TEST(FunctionReturnElaboration, VoidCallAsStatementDoesNotWarn) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(FunctionReturnElaboration, NonvoidCallAsRhsDoesNotWarn) {
@@ -270,7 +270,7 @@ TEST(FunctionReturnElaboration, NonvoidCallAsRhsDoesNotWarn) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(FunctionReturnElaboration,
@@ -397,7 +397,7 @@ TEST(FunctionReturnElaboration, NonvoidFunctionAttachedToASequenceWarns) {
   EXPECT_TRUE(ReportedWarning(
       f.diag.Diagnostics(),
       "return value of nonvoid function 'next' is discarded", 7, "13.4.1"));
-  EXPECT_EQ(f.diag.WarningCount(), 1u);
+  EXPECT_EQ(WarningCount(f.diag), 1u);
 }
 
 TEST(FunctionReturnElaboration, SystemFunctionAttachedToASequenceWarns) {
@@ -419,7 +419,7 @@ TEST(FunctionReturnElaboration, SystemFunctionAttachedToASequenceWarns) {
   EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
                               "nonvoid function '$urandom_range' is discarded",
                               5, "13.4.1"));
-  EXPECT_EQ(f.diag.WarningCount(), 2u);
+  EXPECT_EQ(WarningCount(f.diag), 2u);
 }
 
 TEST(FunctionReturnElaboration, SystemFunctionCallAsStatementWarns) {
@@ -443,7 +443,7 @@ TEST(FunctionReturnElaboration, SystemFunctionCallAsStatementWarns) {
   EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
                               "nonvoid function '$fopen' is discarded", 5,
                               "13.4.1"));
-  EXPECT_EQ(f.diag.WarningCount(), 2u);
+  EXPECT_EQ(WarningCount(f.diag), 2u);
 }
 
 struct MarkedReport {

@@ -3,7 +3,6 @@
 #include <string>
 #include <utility>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
 #include "preprocessor/preprocessor.h"
@@ -12,7 +11,7 @@ using namespace delta;
 
 struct PreprocFixture {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
 };
 

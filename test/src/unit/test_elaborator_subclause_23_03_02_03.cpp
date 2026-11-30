@@ -181,7 +181,7 @@ TEST(ImplicitNamedPortConnectionElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_GT(f.diag.WarningCount(), 0u);
+  EXPECT_GT(WarningCount(f.diag), 0u);
 }
 
 TEST(ImplicitNamedPortConnectionElaboration,
@@ -305,7 +305,7 @@ TEST(ImplicitNamedConnectionRules, ADissimilarPairThatDoesNotWarnIsAccepted) {
       "  c u(.w);\nendmodule\n",
       f, "t");
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(ImplicitNamedConnectionRules,

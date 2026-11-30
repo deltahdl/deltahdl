@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -89,7 +90,7 @@ TEST(UserDefinedIndexAssocArraySimulation, UnknownBitInAnyElementIsInvalid) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "0 0 7\n0 0 0 0\n1 5\n");
-  EXPECT_GE(f.diag.WarningCount(), 8u);
+  EXPECT_GE(WarningCount(f.diag), 8u);
 }
 
 TEST(UserDefinedIndexAssocArraySimulation,
@@ -114,7 +115,7 @@ TEST(UserDefinedIndexAssocArraySimulation,
       "endmodule\n",
       f);
   EXPECT_EQ(out, "2 2 1 1 1 3\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UserDefinedIndexAssocArraySimulation,
@@ -149,7 +150,7 @@ TEST(UserDefinedIndexAssocArraySimulation,
       "endmodule\n",
       f);
   EXPECT_EQ(out, "2 1\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(UserDefinedIndexAssocArraySimulation,
@@ -204,7 +205,7 @@ TEST(UserDefinedIndexAssocArraySimulation,
       "endmodule\n",
       f);
   EXPECT_EQ(out, "7 0\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 }  // namespace

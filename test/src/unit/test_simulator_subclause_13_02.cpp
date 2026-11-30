@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -25,7 +26,7 @@ TEST(SubroutineOverviewSim,
                        "endmodule\n",
                        f),
             "12ab ab12\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SubroutineOverviewSim, TheSwitchBytesFunctionReturnsTheReversedBytes) {
@@ -44,7 +45,7 @@ TEST(SubroutineOverviewSim, TheSwitchBytesFunctionReturnsTheReversedBytes) {
                        "endmodule\n",
                        f),
             "12ab ab12\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SubroutineOverviewSim, AFunctionTakesNoTimeWhileATaskMayTakeTime) {
@@ -68,7 +69,7 @@ TEST(SubroutineOverviewSim, AFunctionTakesNoTimeWhileATaskMayTakeTime) {
                        "endmodule\n",
                        f),
             "1 5 6 10\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 TEST(SubroutineOverviewSim, ATaskEnablesATaskAndCallsAFunction) {
@@ -93,7 +94,7 @@ TEST(SubroutineOverviewSim, ATaskEnablesATaskAndCallsAFunction) {
                        "endmodule\n",
                        f),
             "15 2\n");
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
 }  // namespace

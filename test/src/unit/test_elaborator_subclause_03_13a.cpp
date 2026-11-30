@@ -54,7 +54,7 @@ TEST(NameSpaceElaboration, DISABLED_TwoPackagesOfOneNameKeepTheLast) {
       "module m; localparam int R = p::K; endmodule\n",
       f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(f.diag.WarningCount(), 0u);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   ASSERT_NE(design, nullptr);
   EXPECT_EQ(ParamValue(design, "R"), 2);
 }
