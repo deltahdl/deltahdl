@@ -21,16 +21,3 @@ def test_import_succeeds_in_subprocess() -> None:
         check=False,
     )
     assert result.returncode == 0, f"Import failed: {result.stderr}"
-
-
-def test_public_names_are_accessible() -> None:
-    expected = [
-        "REPO_ROOT",
-        "BINARY",
-        "GREEN",
-        "RED",
-        "RESET",
-        "check_binary",
-        "print_result",
-    ]
-    assert all(hasattr(run_tests_common, n) for n in expected)

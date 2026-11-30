@@ -87,3 +87,16 @@ def test_colors_all_nonempty_when_tty(reload_with_colors: ModuleType) -> None:
 
 def test_binary_is_under_repo_root() -> None:
     assert str(run_tests_common.BINARY).startswith(str(run_tests_common.REPO_ROOT))
+
+
+def test_public_names_are_accessible() -> None:
+    expected = [
+        "REPO_ROOT",
+        "BINARY",
+        "GREEN",
+        "RED",
+        "RESET",
+        "check_binary",
+        "print_result",
+    ]
+    assert all(hasattr(run_tests_common, n) for n in expected)
