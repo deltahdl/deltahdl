@@ -14,7 +14,6 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "parser/ast_expr.h"
 #include "simulator/class_object.h"
 #include "simulator/net.h"
 #include "simulator/process.h"
@@ -572,19 +571,6 @@ std::string_view SimContext::GetVariableClassType(std::string_view var) const {
   if (prefix.empty()) return {};
   auto found = var_class_types_.find(prefix + std::string(var));
   return (found != var_class_types_.end()) ? found->second : std::string_view{};
-}
-
-void SimContext::SetVariableClassParamExprs(std::string_view var,
-                                            std::vector<Expr*> exprs) {
-  var_class_param_exprs_[var] = std::move(exprs);
-}
-
-static const std::vector<Expr*> kEmptyExprVec;
-
-const std::vector<Expr*>& SimContext::GetVariableClassParamExprs(
-    std::string_view var) const {
-  auto it = var_class_param_exprs_.find(var);
-  return (it != var_class_param_exprs_.end()) ? it->second : kEmptyExprVec;
 }
 
 }  // namespace delta

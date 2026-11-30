@@ -63,7 +63,8 @@ class FrameGuard {
   explicit FrameGuard(const ValueFrame& frame)
       : module_(frame.module),
         gen_(frame.gen_prefixes),
-        prefix_(frame.unit_prefix) {}
+        prefix_(frame.unit_prefix),
+        names_() {}
 
  private:
   ParamRangeRegistryGuard module_;

@@ -4,7 +4,6 @@
 #include <iostream>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -493,7 +492,6 @@ static Logic4Vec EvalAnnexDShowVars(const Expr* expr, SimContext& ctx,
   for (const std::string& name : vars) {
     ShowVariableStatus(name, prefix + name, ctx);
   }
-  ctx.RecordShowVars(scope, std::move(vars));
   return MakeLogic4VecVal(arena, 1, 0);
 }
 

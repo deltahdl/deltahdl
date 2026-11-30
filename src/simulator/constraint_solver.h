@@ -275,8 +275,6 @@ class ConstraintSolver {
 
   bool UniqueMembersNotEquivalentType() const;
 
-  bool ApplyConstraint(const ConstraintExpr& expr);
-
   bool CheckAllConstraints(const std::vector<ConstraintExpr>& extra,
                            bool include_soft);
 

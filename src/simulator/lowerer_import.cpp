@@ -170,7 +170,6 @@ namespace {
 struct ReExportWalk {
   PackageDecl* pkg;
   const std::unordered_set<std::string_view>& referenced;
-  const std::unordered_set<const PackageDecl*>& visited;
   std::function<PackageDecl*(std::string_view)> find_pkg;
   std::function<void(PackageDecl*, std::string_view)> lower_named;
 };
@@ -241,7 +240,7 @@ void Lowerer::LowerAllImported(
 
   const std::unordered_set<std::string_view> kReferenced =
       PackageReferencedNames(pkg);
-  ReExportWalk walk{pkg, kReferenced, visited,
+  ReExportWalk walk{pkg, kReferenced,
                     [this](std::string_view name) { return FindPackage(name); },
                     [this, &visited](PackageDecl* src, std::string_view name) {
                       auto sub = visited;

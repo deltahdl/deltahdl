@@ -91,7 +91,7 @@ SimCoroutine DeferredControlCallback(std::string key, int reason,
                                      const std::vector<EventExpr>& gclk_event,
                                      SimContext& ctx) {
   do {
-    co_await EventAwaiter{ctx, gclk_event, ctx.GetArena()};
+    co_await EventAwaiter{ctx, gclk_event};
   } while (ctx.CurrentTime().ticks <= event_time);
   GetGlobalAssertionApi().DeliverAssertionEvent(key, reason, event_time, {});
 }

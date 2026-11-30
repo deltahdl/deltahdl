@@ -173,7 +173,6 @@ inline const ClassTypeInfo* ResolveStaticPropertyClass(
 struct EventAwaiter {
   SimContext& ctx;
   const std::vector<EventExpr>& events;
-  Arena& arena;
 
   bool await_ready() const noexcept { return false; }
 

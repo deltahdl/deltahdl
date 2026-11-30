@@ -93,14 +93,6 @@ bool ConstraintSolver::EvalConstraint(const ConstraintExpr& expr) const {
   return true;
 }
 
-bool ConstraintSolver::ApplyConstraint(const ConstraintExpr& expr) {
-  if (expr.kind == ConstraintKind::kDist) {
-    SeedDist(expr, {});
-    return true;
-  }
-  return EvalConstraint(expr);
-}
-
 void CollectConstraints(const std::vector<ConstraintBlock>& blocks,
                         const std::vector<ConstraintExpr>& extra,
                         std::vector<const ConstraintExpr*>& hard,

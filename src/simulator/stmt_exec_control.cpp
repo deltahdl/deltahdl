@@ -592,8 +592,4 @@ bool ProcessGoesOn(const SimContext& ctx) {
   return !ctx.StopRequested() && !CurrentProcessEnded(ctx);
 }
 
-bool IsTimeControlStatement(StmtKind kind) {
-  return kind == StmtKind::kDelay || kind == StmtKind::kEventControl;
-}
-
 }  // namespace delta

@@ -108,6 +108,7 @@ class ElaboratorData {
           path_(std::move(e.gen_block_path_)),
           consts_(std::move(e.gen_loop_consts_)),
           const_scope_(std::move(e.gen_const_scope_)),
+          genvar_names_(),
           owners_(std::move(e.gen_body_owners_)) {
       e.gen_prefix_.clear();
       e.gen_prefix_scopes_.clear();

@@ -25,7 +25,7 @@ bool IsValueChangeFunction(std::string_view name) {
 SimCoroutine MakeSampledClockMonitor(const Expr* site, SimContext& ctx,
                                      Arena& arena) {
   while (!ctx.StopRequested()) {
-    co_await EventAwaiter{ctx, *site->sampled_clock, arena};
+    co_await EventAwaiter{ctx, *site->sampled_clock};
     Logic4Vec value = EvalSampledArg(site->args[0], ctx, arena);
     ctx.AssertionSamples().RecordTick(
         SampleSite{site, 0, ctx.CurrentTime().ticks}, value, 1, arena);

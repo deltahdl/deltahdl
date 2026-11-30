@@ -44,7 +44,6 @@ struct NamePathStep {
   VpiHandle current;
   VpiHandle scope;
   std::string_view part;
-  bool is_last;
 };
 
 VpiHandle ResolveNamePathComponent(
@@ -90,8 +89,7 @@ VpiHandle VpiContext::HandleByName(const char* name, VpiHandle scope) {
   std::vector<VpiHandle> path;
   VpiHandle current = nullptr;
   for (size_t i = 0; i < parts.size(); ++i) {
-    bool is_last = (i + 1 == parts.size());
-    NamePathStep step{current, scope, parts[i], is_last};
+    NamePathStep step{current, scope, parts[i]};
     current = ResolveNamePathComponent(step, object_map_);
     if (current == nullptr) break;
     if (current->type == vpiClassVar) {

@@ -158,7 +158,7 @@ SimCoroutine MakeAssumeClockCoroutine(AssumeSet& set, size_t i, size_t k,
                                       SimContext& ctx, Arena& arena) {
   AssumeSetMember& m = set.members[i];
   while (!ctx.StopRequested()) {
-    co_await EventAwaiter{ctx, m.clocks->clocks[k], arena};
+    co_await EventAwaiter{ctx, m.clocks->clocks[k]};
     m.ticked_at[k] = ctx.CurrentTime();
     m.fired = true;
     RequestSolutionAttempt(set, ctx, arena);

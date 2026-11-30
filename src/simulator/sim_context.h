@@ -122,9 +122,6 @@ class SimContext : public DeclaredNameTables,
 
   void RegisterScopeVariables(std::string_view scope, ScopeVariableSet set);
   const ScopeVariableSet* ScopeVariables(std::string_view scope) const;
-  void RecordShowVars(std::string_view scope, std::vector<std::string> vars);
-  const std::string& LastShowVarsScope() const { return last_showvars_scope_; }
-  const std::vector<std::string>& ShowVarsVariables() const;
 
   std::ostream& Out() { return log_.Out(); }
   OutputLog& Log() { return log_; }
@@ -374,10 +371,6 @@ class SimContext : public DeclaredNameTables,
   std::vector<ClassTypeInfo*> RegisteredClassTypes(bool all = false) const;
   void SetVariableClassType(std::string_view var, std::string_view type);
   std::string_view GetVariableClassType(std::string_view var) const;
-  void SetVariableClassParamExprs(std::string_view var,
-                                  std::vector<Expr*> exprs);
-  const std::vector<Expr*>& GetVariableClassParamExprs(
-      std::string_view var) const;
 
   uint64_t AllocateClassObject(ClassObject* obj);
   ClassObject* GetClassObject(uint64_t handle) const;
@@ -502,8 +495,6 @@ class SimContext : public DeclaredNameTables,
   std::string last_shown_scope_;
   bool show_scopes_recursive_ = false;
   std::unordered_map<std::string, ScopeVariableSet> scope_variables_;
-  std::string last_showvars_scope_;
-  std::vector<std::string> showvars_variables_;
   OutputLog log_;
   CoverageControlState coverage_control_;
 
@@ -551,8 +542,6 @@ class SimContext : public DeclaredNameTables,
   std::string class_scope_;
   bool instance_classes_ = false;
   std::unordered_map<std::string_view, std::string_view> var_class_types_;
-  std::unordered_map<std::string_view, std::vector<Expr*>>
-      var_class_param_exprs_;
   std::unordered_map<uint64_t, ClassObject*> class_objects_;
   uint64_t next_handle_id_ = 1;
   std::unordered_set<WeakReference*> weak_references_;

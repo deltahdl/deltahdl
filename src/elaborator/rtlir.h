@@ -92,7 +92,6 @@ struct RtlirNet {
   std::vector<RtlirUnpackedDim> unpacked_dims;
 
   bool is_signed = false;
-  std::vector<uint32_t> driver_indices;
   DataTypeKind data_kind = DataTypeKind::kImplicit;
   bool has_declared_packed_dim = false;
   const DataType* written_type = nullptr;

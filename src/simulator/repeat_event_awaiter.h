@@ -5,7 +5,6 @@
 #include <memory>
 #include <vector>
 
-#include "common/arena.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
@@ -20,7 +19,6 @@ namespace delta {
 struct RepeatEventAwaiter {
   SimContext& ctx;
   const std::vector<EventExpr>& events;
-  Arena& arena;
   uint64_t count;
 
   bool await_ready() const noexcept { return count == 0; }

@@ -48,7 +48,7 @@ void TickInstances(ProceduralAssertionState* state,
 SimCoroutine MonitorCoroutine(const Stmt* stmt, ProceduralAssertionState* state,
                               SimContext& ctx, Arena& arena) {
   for (;;) {
-    co_await EventAwaiter{ctx, stmt->assert_clock, arena};
+    co_await EventAwaiter{ctx, stmt->assert_clock};
     co_await RegionAwaiter{ctx, Region::kObserved};
     state->ticked_at = ctx.CurrentTime().ticks;
     if (!state->reached) continue;

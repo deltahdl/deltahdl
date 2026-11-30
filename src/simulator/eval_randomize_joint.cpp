@@ -463,9 +463,8 @@ bool RandomizeEachObject(const std::vector<JointObject>& objects,
     ObjectSolve& part = parts.emplace_back();
     part.obj = jo.obj;
     InlineRandomizeCall own =
-        parts.size() == 1
-            ? call
-            : InlineRandomizeCall{call.expr, nullptr, nullptr, false};
+        parts.size() == 1 ? call
+                          : InlineRandomizeCall{call.expr, nullptr, nullptr};
     if (!SolveObject(part, own, ctx, arena)) return false;
   }
   CommitParts(parts, nullptr, call.expr, ctx, arena);

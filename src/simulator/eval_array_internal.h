@@ -30,7 +30,6 @@ bool IsStringArray(std::string_view var_name, const ArrayInfo& info,
 
 struct IterNames {
   std::string_view iter_name;
-  std::string_view index_name;
   std::string idx_var_name;
 };
 

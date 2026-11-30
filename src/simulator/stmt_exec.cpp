@@ -123,7 +123,7 @@ static void SpawnNbaEventProcess(SimCoroutine coro, SimContext& ctx,
                                  Arena& arena);
 static SimCoroutine NbEventTriggerEventCoroutine(const Stmt* stmt,
                                                  NbEventTrigger trigger,
-                                                 SimContext& ctx, Arena& arena);
+                                                 SimContext& ctx);
 
 static StmtResult ExecNbEventTriggerImpl(const Stmt* stmt, SimContext& ctx,
                                          Arena& arena) {
@@ -143,10 +143,9 @@ static StmtResult ExecNbEventTriggerImpl(const Stmt* stmt, SimContext& ctx,
         return StmtResult::kDone;
       }
     }
-    SpawnNbaEventProcess(
-        NbEventTriggerEventCoroutine(stmt, {var, event_name, count, reactive},
-                                     ctx, arena),
-        ctx, arena);
+    SpawnNbaEventProcess(NbEventTriggerEventCoroutine(
+                             stmt, {var, event_name, count, reactive}, ctx),
+                         ctx, arena);
     return StmtResult::kDone;
   }
 
@@ -513,7 +512,7 @@ static ExecTask ExecBlockingAssignTimed(const Stmt* stmt, SimContext& ctx,
 static ExecTask ExecBlockingAssignEvent(const Stmt* stmt, SimContext& ctx,
                                         Arena& arena) {
   auto [rhs_val, pin] = PinValue(ctx, EvalExpr(stmt->rhs, ctx, arena));
-  co_await EventAwaiter{ctx, stmt->events, arena};
+  co_await EventAwaiter{ctx, stmt->events};
   ctx.FlushPendingViolations();
   PerformBlockingAssign(stmt->lhs, rhs_val, ctx, arena);
   co_return StmtResult::kDone;
@@ -529,7 +528,7 @@ static ExecTask ExecBlockingAssignRepeatEvent(const Stmt* stmt, SimContext& ctx,
   auto [rhs_val, pin] = PinValue(ctx, EvalExpr(stmt->rhs, ctx, arena));
   uint64_t count = EvalRepeatCount(stmt->repeat_event_count, ctx, arena);
   if (count > 0) {
-    co_await RepeatEventAwaiter{ctx, stmt->events, arena, count};
+    co_await RepeatEventAwaiter{ctx, stmt->events, count};
     ctx.FlushPendingViolations();
   }
   PerformBlockingAssign(stmt->lhs, rhs_val, ctx, arena);
@@ -538,15 +537,15 @@ static ExecTask ExecBlockingAssignRepeatEvent(const Stmt* stmt, SimContext& ctx,
 
 static SimCoroutine NbaEventCoroutine(const Stmt* stmt,
                                       const Scheduler::NbaCapture* updates,
-                                      SimContext& ctx, Arena& arena) {
-  co_await EventAwaiter{ctx, stmt->events, arena};
+                                      SimContext& ctx) {
+  co_await EventAwaiter{ctx, stmt->events};
   ReleaseNbaUpdates(*updates, ctx);
 }
 
 static SimCoroutine NbaRepeatEventCoroutine(
     const Stmt* stmt, const Scheduler::NbaCapture* updates, uint64_t count,
-    SimContext& ctx, Arena& arena) {
-  co_await RepeatEventAwaiter{ctx, stmt->events, arena, count};
+    SimContext& ctx) {
+  co_await RepeatEventAwaiter{ctx, stmt->events, count};
   ReleaseNbaUpdates(*updates, ctx);
 }
 
@@ -578,21 +577,19 @@ static StmtResult ExecNbaWithEvent(const Stmt* stmt, SimContext& ctx,
       ReleaseNbaUpdates(*updates, ctx);
       return StmtResult::kDone;
     }
-    SpawnNbaEventProcess(
-        NbaRepeatEventCoroutine(stmt, updates, count, ctx, arena), ctx, arena);
+    SpawnNbaEventProcess(NbaRepeatEventCoroutine(stmt, updates, count, ctx),
+                         ctx, arena);
   } else {
-    SpawnNbaEventProcess(NbaEventCoroutine(stmt, updates, ctx, arena), ctx,
-                         arena);
+    SpawnNbaEventProcess(NbaEventCoroutine(stmt, updates, ctx), ctx, arena);
   }
   return StmtResult::kDone;
 }
 
 static SimCoroutine NbEventTriggerEventCoroutine(const Stmt* stmt,
                                                  NbEventTrigger trigger,
-                                                 SimContext& ctx,
-                                                 Arena& arena) {
+                                                 SimContext& ctx) {
   for (uint64_t i = 0; i < trigger.count; ++i) {
-    co_await EventAwaiter{ctx, stmt->events, arena};
+    co_await EventAwaiter{ctx, stmt->events};
   }
   ScheduleNbEventTrigger(trigger.var, trigger.event_name, ctx.CurrentTime(),
                          trigger.reactive, ctx);

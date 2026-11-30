@@ -243,8 +243,7 @@ static bool RandomizeCall(const Expr* expr, ClassObject* obj,
   const std::unordered_set<std::string>* active_set =
       (args.null_checker || args.has_list) ? &args.names : nullptr;
   return RandomizeEachObject(
-      objects, {expr, expr->inline_constraint, active_set, args.null_checker},
-      ctx, arena);
+      objects, {expr, expr->inline_constraint, active_set}, ctx, arena);
 }
 
 namespace {

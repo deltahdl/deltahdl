@@ -114,7 +114,7 @@ static SimCoroutine MakeAlwaysSensCoroutine(const Stmt* body,
                                             Arena& arena) {
   std::vector<const Expr*> past_sites = CollectPastDirectedSites(body);
   while (!ctx.StopRequested()) {
-    co_await EventAwaiter{ctx, sens, arena};
+    co_await EventAwaiter{ctx, sens};
     for (const Expr* site : past_sites) EvalExpr(site, ctx, arena);
 
     ctx.FlushPendingViolations();

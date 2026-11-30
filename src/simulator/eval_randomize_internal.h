@@ -238,7 +238,6 @@ struct InlineRandomizeCall {
   const Expr* expr;
   const ClassMember* inline_block;
   const std::unordered_set<std::string>* inline_random;
-  bool null_checker;
 };
 
 struct ObjectSolve {

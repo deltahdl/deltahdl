@@ -21,7 +21,7 @@ ExecTask ExecExpect(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   proc->expect_decided = false;
   bool begun = false;
   while (!proc->expect_decided) {
-    co_await EventAwaiter{ctx, stmt->assert_clock, arena};
+    co_await EventAwaiter{ctx, stmt->assert_clock};
     co_await RegionAwaiter{ctx, Region::kObserved};
     ExecConcurrentAssertionTick(
         stmt, begun ? AttemptInstances{} : AttemptInstances{nullptr}, ctx,

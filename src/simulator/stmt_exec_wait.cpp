@@ -356,7 +356,7 @@ ExecTask ExecEventControl(const Stmt* stmt, SimContext& ctx, Arena& arena) {
         (!named_event.empty() || class_event != nullptr)) {
       co_await NamedEventAwaiter{ctx, named_event, class_event};
     } else {
-      co_await EventAwaiter{ctx, stmt->events, arena};
+      co_await EventAwaiter{ctx, stmt->events};
     }
     ctx.FlushPendingViolations();
     ctx.FlushPendingDeferredReports();
@@ -364,7 +364,7 @@ ExecTask ExecEventControl(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     std::vector<EventExpr> implicit_events =
         InferSensitivity(stmt->body, arena, nullptr, false);
     if (!implicit_events.empty()) {
-      co_await EventAwaiter{ctx, implicit_events, arena};
+      co_await EventAwaiter{ctx, implicit_events};
       ctx.FlushPendingViolations();
       ctx.FlushPendingDeferredReports();
     }

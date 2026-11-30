@@ -163,7 +163,7 @@ std::shared_ptr<void> PinClassHandles(SimContext& ctx, const Logic4Vec& value) {
 }
 
 PinnedValue PinValue(SimContext& ctx, const Logic4Vec& value) {
-  return {value, PinClassHandles(ctx, value)};
+  return {.value = value, .pin = PinClassHandles(ctx, value)};
 }
 
 void PinEventHandles(Event& event, SimContext& ctx,

@@ -504,7 +504,7 @@ struct FutureGclkAttempt {
 static SimCoroutine FutureGclkAttemptCoroutine(
     FutureGclkAttempt attempt, const std::vector<EventExpr>& gclk_event,
     SimContext& ctx, Arena& arena) {
-  co_await EventAwaiter{ctx, gclk_event, arena};
+  co_await EventAwaiter{ctx, gclk_event};
   co_await RegionAwaiter{ctx, Region::kObserved};
   attempt.scope.proc = ctx.CurrentProcess();
   PendingReportScope saved;

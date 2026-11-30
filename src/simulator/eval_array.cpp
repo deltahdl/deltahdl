@@ -152,7 +152,7 @@ IterNames ExtractIterNames(const Expr* expr) {
   }
   std::string idx_var_name =
       std::string(iter_name) + "." + std::string(index_name);
-  return IterNames{iter_name, index_name, std::move(idx_var_name)};
+  return IterNames{iter_name, std::move(idx_var_name)};
 }
 
 IteratorLayout::IteratorLayout(std::string_view iter_name,

@@ -67,16 +67,6 @@ const ScopeVariableSet* SimContext::ScopeVariables(
   return it == scope_variables_.end() ? nullptr : &it->second;
 }
 
-void SimContext::RecordShowVars(std::string_view scope,
-                                std::vector<std::string> vars) {
-  last_showvars_scope_ = std::string(scope);
-  showvars_variables_ = std::move(vars);
-}
-
-const std::vector<std::string>& SimContext::ShowVarsVariables() const {
-  return showvars_variables_;
-}
-
 void SimContext::SetTimeFormat(const TimeFormatSpec& spec) {
   time_format_ = spec;
   time_format_explicit_ = true;

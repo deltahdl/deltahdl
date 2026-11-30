@@ -78,7 +78,7 @@ void StoreRealField(Variable* var, Arena& arena, double d) {
   var->NotifyWatchers();
 }
 
-enum class ScanFieldResult : std::uint8_t { kStop, kMatched, kSkipped };
+enum class ScanFieldResult : std::uint8_t { kStop, kMatched };
 
 namespace {
 struct ScanCursor {

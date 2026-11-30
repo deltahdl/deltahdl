@@ -213,15 +213,6 @@ static bool TryExecWeakRefVarDecl(const Stmt* stmt, SimContext& ctx,
   if (stmt->var_decl_type.type_name != "weak_reference") return false;
   KeepStaticLocal(stmt, ctx.CreateVariable(stmt->var_name, 64), ctx);
   ctx.SetVariableClassType(stmt->var_name, "weak_reference");
-  const auto& type_params = stmt->var_decl_type.type_params;
-  if (!type_params.empty()) {
-    std::vector<Expr*> exprs;
-    exprs.reserve(type_params.size());
-    for (const auto& tp : type_params) {
-      exprs.push_back(tp.type_ref_expr);
-    }
-    ctx.SetVariableClassParamExprs(stmt->var_name, std::move(exprs));
-  }
   if (!stmt->var_init || stmt->var_init->kind != ExprKind::kCall ||
       stmt->var_init->text != "new")
     return true;
@@ -241,12 +232,6 @@ void RecordClassParamActuals(std::string_view var_name,
                              const std::vector<DataType>& type_params,
                              SimContext& ctx) {
   if (type_params.empty()) return;
-  std::vector<Expr*> exprs;
-  exprs.reserve(type_params.size());
-  for (const auto& tp : type_params) {
-    exprs.push_back(tp.type_ref_expr);
-  }
-  ctx.SetVariableClassParamExprs(var_name, std::move(exprs));
   ctx.RegisterVariableClassTypeParams(var_name, &type_params);
   ClassTypeInfo* generic = ctx.FindClassType(class_name);
   if (generic == nullptr) return;

@@ -590,7 +590,7 @@ SimCoroutine MakeSequenceMonitorCoroutine(LinearSequence body,
   CollectPastDirectedSites(body, past_sites);
   bool keeps_locals = KeepsMatchLocals(body);
   while (!ctx.StopRequested()) {
-    co_await EventAwaiter{ctx, clock, arena};
+    co_await EventAwaiter{ctx, clock};
     co_await RegionAwaiter{ctx, Region::kObserved};
     auto& samples = ctx.AssertionSamples();
     bool outer_evaluating_property = samples.EvaluatingProperty();
