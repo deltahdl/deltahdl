@@ -5,15 +5,10 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
 #include "common/types.h"
 #include "helpers_scheduler_event.h"
-#include "simulator/assertion.h"
 #include "simulator/scheduler.h"
-#include "simulator/sim_context.h"
 #include "simulator/sva_engine_queues.h"
-#include "simulator/variable.h"
 
 using namespace delta;
 
@@ -183,39 +178,6 @@ TEST(ObservedRegionSim, ObservedEventsAcrossMultipleTimeSlots) {
   EXPECT_EQ(times[0], 0u);
   EXPECT_EQ(times[1], 1u);
   EXPECT_EQ(times[2], 2u);
-}
-
-TEST(ObservedRegionSim, TriggeredPropertyEvaluationRunsInObservedRegion) {
-  SourceManager mgr;
-  Arena arena;
-  Scheduler sched(arena);
-  DiagEngine diag(mgr);
-  SimContext ctx(sched, arena, diag);
-
-  Variable* sig = ctx.CreateVariable("sig", 8);
-  ASSERT_NE(sig, nullptr);
-
-  Region eval_region = Region::kCOUNT;
-  AssertionMonitor monitor;
-  SvaProperty prop;
-  prop.name = "p_observed";
-  prop.kind = SvaPropertyKind::kCustom;
-  prop.signal_name = "sig";
-  prop.custom_check = [&](uint64_t, uint64_t) {
-    eval_region = sched.CurrentRegion();
-    return true;
-  };
-  monitor.AddProperty(prop);
-  monitor.Attach(ctx, sched);
-
-  sig->NotifyWatchers();
-  sched.Run();
-  EXPECT_EQ(eval_region, Region::kCOUNT);
-
-  sig->NotifyWatchers();
-  sched.Run();
-  EXPECT_EQ(eval_region, Region::kObserved);
-  EXPECT_EQ(monitor.PassCount(), 1u);
 }
 
 struct ActionSlot {

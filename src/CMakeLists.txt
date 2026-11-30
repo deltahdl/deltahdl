@@ -503,7 +503,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/checker_scheduling_semantics.cpp
     simulator/checker_variable_randomization.cpp
     simulator/assert_control_log.cpp
-    simulator/assertion.cpp
     simulator/assertion_attempt_events.cpp
     simulator/sva_engine.cpp
     simulator/coverage.cpp
