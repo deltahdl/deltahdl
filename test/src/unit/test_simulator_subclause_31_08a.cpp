@@ -136,7 +136,8 @@ TEST(VectorSignalsInTimingChecks, AllPerBitViolationsToggleSharedNotifier) {
   for (uint32_t i = 0; i < six; ++i) {
     notifier = ToggleNotifierOnViolation(notifier);
   }
-  EXPECT_TRUE(notifier.IsZero());
+  EXPECT_EQ(notifier.aval, 0u);
+  EXPECT_EQ(notifier.bval, 0u);
 
   uint32_t three = VectorTransitionViolationCount(0b000, 0b111, 3);
   ASSERT_EQ(three, 3u);
@@ -144,7 +145,8 @@ TEST(VectorSignalsInTimingChecks, AllPerBitViolationsToggleSharedNotifier) {
   for (uint32_t i = 0; i < three; ++i) {
     odd = ToggleNotifierOnViolation(odd);
   }
-  EXPECT_TRUE(odd.IsOne());
+  EXPECT_EQ(odd.aval, 1u);
+  EXPECT_EQ(odd.bval, 0u);
 }
 
 }  // namespace

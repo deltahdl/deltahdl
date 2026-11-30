@@ -127,8 +127,6 @@ TEST(ReactiveRegionSim, ReactiveIsReactiveSetDualOfActive) {
   EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kNBA), Region::kReNBA);
   EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kReactive), Region::kCOUNT);
 
-  EXPECT_TRUE(IsActiveRegionSet(Region::kActive));
-  EXPECT_TRUE(IsReactiveRegionSet(Region::kReactive));
   EXPECT_TRUE(Scheduler::IsAnyOrderRegion(Region::kActive));
   EXPECT_TRUE(Scheduler::IsAnyOrderRegion(Region::kReactive));
 }

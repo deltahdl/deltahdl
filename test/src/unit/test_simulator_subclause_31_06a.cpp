@@ -14,20 +14,22 @@ namespace {
 TEST(NotifierUpdate, ZeroTogglesToOne) {
   Logic4Word before{0, 0};
   auto after = ToggleNotifierOnViolation(before);
-  EXPECT_TRUE(after.IsOne());
+  EXPECT_EQ(after.aval, 1u);
+  EXPECT_EQ(after.bval, 0u);
 }
 
 TEST(NotifierUpdate, OneTogglesToZero) {
   Logic4Word before{1, 0};
   auto after = ToggleNotifierOnViolation(before);
-  EXPECT_TRUE(after.IsZero());
+  EXPECT_EQ(after.aval, 0u);
+  EXPECT_EQ(after.bval, 0u);
 }
 
 TEST(NotifierUpdate, XResolvesToKnownScalar) {
   Logic4Word before{1, 1};
   auto after = ToggleNotifierOnViolation(before);
-  EXPECT_TRUE(after.IsKnown());
-  EXPECT_TRUE(after.IsZero() || after.IsOne());
+  EXPECT_EQ(after.bval, 0u);
+  EXPECT_LE(after.aval, 1u);
 }
 
 TEST(NotifierUpdate, ZRemainsZ) {
@@ -53,7 +55,8 @@ TEST(NotifierUpdate, SetupViolationTogglesNotifier) {
   ASSERT_TRUE(violated);
   Logic4Word notifier{1, 0};
   if (violated) notifier = ToggleNotifierOnViolation(notifier);
-  EXPECT_TRUE(notifier.IsZero());
+  EXPECT_EQ(notifier.aval, 0u);
+  EXPECT_EQ(notifier.bval, 0u);
 }
 
 TEST(NotifierUpdate, NoSetupViolationLeavesNotifierUnchanged) {
@@ -63,7 +66,8 @@ TEST(NotifierUpdate, NoSetupViolationLeavesNotifierUnchanged) {
   ASSERT_FALSE(violated);
   Logic4Word notifier{1, 0};
   if (violated) notifier = ToggleNotifierOnViolation(notifier);
-  EXPECT_TRUE(notifier.IsOne());
+  EXPECT_EQ(notifier.aval, 1u);
+  EXPECT_EQ(notifier.bval, 0u);
 }
 
 }  // namespace

@@ -111,10 +111,6 @@ TEST(PliPostReNbaSim, PostReNBAEventsAcrossMultipleTimeSlots) {
   EXPECT_EQ(times[2], 2u);
 }
 
-TEST(PliPostReNbaSim, PostReNBAIsClassifiedAsPliRegion) {
-  EXPECT_TRUE(IsPliRegion(Region::kPostReNBA));
-}
-
 TEST(PliPostReNbaSim, PostReNBAReadsValueFromRealNonblockingAssign) {
   SimFixture f;
   ExpectRegionCallbackReads(f,

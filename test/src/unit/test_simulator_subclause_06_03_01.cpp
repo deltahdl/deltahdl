@@ -12,19 +12,6 @@ using namespace delta;
 
 namespace {
 
-TEST(LogicValuesSim, FourBasicValuesEncodeDistinctly) {
-  Logic4Word v0{0, 0};
-  Logic4Word v1{1, 0};
-  Logic4Word vx{1, 1};
-  Logic4Word vz{0, 1};
-  EXPECT_TRUE(v0.IsZero());
-  EXPECT_TRUE(v1.IsOne());
-  EXPECT_TRUE(v0.IsKnown());
-  EXPECT_TRUE(v1.IsKnown());
-  EXPECT_FALSE(vx.IsKnown());
-  EXPECT_FALSE(vz.IsKnown());
-}
-
 TEST(LogicValuesSim, KnownOneIsTrueConditionAndKnownZeroIsFalseCondition) {
   Arena arena;
   auto one = MakeLogic4VecVal(arena, 1, 1);

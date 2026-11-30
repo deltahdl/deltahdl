@@ -199,55 +199,6 @@ Strength ReduceResistive(Strength input) {
   }
 }
 
-bool IsDrivingStrength(Strength input) {
-  switch (input) {
-    case Strength::kSupply:
-    case Strength::kStrong:
-    case Strength::kPull:
-    case Strength::kWeak:
-      return true;
-    default:
-      return false;
-  }
-}
-
-bool IsChargeStorageStrength(Strength input) {
-  switch (input) {
-    case Strength::kLarge:
-    case Strength::kMedium:
-    case Strength::kSmall:
-      return true;
-    default:
-      return false;
-  }
-}
-
-bool IsActiveRegionSet(Region r) {
-  switch (r) {
-    case Region::kActive:
-    case Region::kInactive:
-    case Region::kPreNBA:
-    case Region::kNBA:
-    case Region::kPostNBA:
-      return true;
-    default:
-      return false;
-  }
-}
-
-bool IsReactiveRegionSet(Region r) {
-  switch (r) {
-    case Region::kReactive:
-    case Region::kReInactive:
-    case Region::kPreReNBA:
-    case Region::kReNBA:
-    case Region::kPostReNBA:
-      return true;
-    default:
-      return false;
-  }
-}
-
 bool IsIterativeRegion(Region r) {
   switch (r) {
     case Region::kActive:
@@ -264,41 +215,6 @@ bool IsIterativeRegion(Region r) {
     case Region::kReNBA:
     case Region::kPostReNBA:
     case Region::kPrePostponed:
-      return true;
-    default:
-      return false;
-  }
-}
-
-bool IsSimulationRegion(Region r) {
-  switch (r) {
-    case Region::kPreponed:
-    case Region::kActive:
-    case Region::kInactive:
-    case Region::kNBA:
-    case Region::kObserved:
-    case Region::kReactive:
-    case Region::kReInactive:
-    case Region::kReNBA:
-    case Region::kPostponed:
-      return true;
-    default:
-      return false;
-  }
-}
-
-bool IsPliRegion(Region r) {
-  switch (r) {
-    case Region::kPreponed:
-    case Region::kPreActive:
-    case Region::kPreNBA:
-    case Region::kPostNBA:
-    case Region::kPreObserved:
-    case Region::kPostObserved:
-    case Region::kPreReNBA:
-    case Region::kPostReNBA:
-    case Region::kPrePostponed:
-    case Region::kPostponed:
       return true;
     default:
       return false;

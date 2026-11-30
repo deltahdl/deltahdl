@@ -41,7 +41,8 @@ TEST(NegativeTimingCheckNotifierToggle, TogglesOnDelayedViolationNotRawInput) {
   if (NegativeTimingCheckNotifierShouldToggle(kDelayed, kUndelayed)) {
     notifier = ToggleNotifierOnViolation(notifier);
   }
-  EXPECT_TRUE(notifier.IsOne());
+  EXPECT_EQ(notifier.aval, 1u);
+  EXPECT_EQ(notifier.bval, 0u);
 }
 
 TEST(NegativeTimingCheckNotifierToggle, DoesNotToggleWhenOnlyRawInputViolates) {
@@ -60,7 +61,8 @@ TEST(NegativeTimingCheckNotifierToggle, DoesNotToggleWhenOnlyRawInputViolates) {
   if (NegativeTimingCheckNotifierShouldToggle(kDelayed, kUndelayed)) {
     notifier = ToggleNotifierOnViolation(notifier);
   }
-  EXPECT_TRUE(notifier.IsZero());
+  EXPECT_EQ(notifier.aval, 0u);
+  EXPECT_EQ(notifier.bval, 0u);
 }
 
 TEST(NegativeTimingCheckNotifierToggle, TogglesWhenBothViolate) {
@@ -77,7 +79,8 @@ TEST(NegativeTimingCheckNotifierToggle, TogglesWhenBothViolate) {
 
   Logic4Word notifier{0, 0};
   notifier = ToggleNotifierOnViolation(notifier);
-  EXPECT_TRUE(notifier.IsOne());
+  EXPECT_EQ(notifier.aval, 1u);
+  EXPECT_EQ(notifier.bval, 0u);
 }
 
 TimingCheckEntry MakeNegativeRecrem() {
@@ -107,7 +110,8 @@ TEST(NegativeTimingCheckNotifierToggle, RecremTogglesOnDelayedViolation) {
   if (NegativeTimingCheckNotifierShouldToggle(kDelayed, kUndelayed)) {
     notifier = ToggleNotifierOnViolation(notifier);
   }
-  EXPECT_TRUE(notifier.IsOne());
+  EXPECT_EQ(notifier.aval, 1u);
+  EXPECT_EQ(notifier.bval, 0u);
 }
 
 TEST(NegativeTimingCheckNotifierToggle, RecremDoesNotToggleOnRawInputOnly) {
@@ -126,7 +130,8 @@ TEST(NegativeTimingCheckNotifierToggle, RecremDoesNotToggleOnRawInputOnly) {
   if (NegativeTimingCheckNotifierShouldToggle(kDelayed, kUndelayed)) {
     notifier = ToggleNotifierOnViolation(notifier);
   }
-  EXPECT_TRUE(notifier.IsZero());
+  EXPECT_EQ(notifier.aval, 0u);
+  EXPECT_EQ(notifier.bval, 0u);
 }
 
 std::string NotifierRun(const std::string& checks,

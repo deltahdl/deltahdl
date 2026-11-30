@@ -108,9 +108,6 @@ TEST(ReInactiveRegionSim, ReInactiveIsReactiveSetDualOfInactive) {
   EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kInactive),
             Region::kReInactive);
   EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kReInactive), Region::kCOUNT);
-
-  EXPECT_TRUE(IsActiveRegionSet(Region::kInactive));
-  EXPECT_TRUE(IsReactiveRegionSet(Region::kReInactive));
 }
 
 TEST(ReInactiveRegionSim,

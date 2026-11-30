@@ -13,10 +13,6 @@ namespace delta {
 struct Logic4Word {
   uint64_t aval = 0;
   uint64_t bval = 0;
-
-  bool IsKnown() const { return bval == 0; }
-  bool IsZero() const { return aval == 0 && bval == 0; }
-  bool IsOne() const { return aval == 1 && bval == 0; }
 };
 
 Logic4Word Logic4And(Logic4Word a, Logic4Word b);
@@ -84,27 +80,15 @@ enum class Strength : uint8_t {
   kSupply = 7,
 };
 
-struct StrengthVal {
-  uint8_t s0 : 4;
-  uint8_t s1 : 4;
-  uint8_t val : 2;
-};
-
 Strength ReduceNonresistive(Strength input);
 
 Strength ReduceResistive(Strength input);
-
-bool IsDrivingStrength(Strength input);
-
-bool IsChargeStorageStrength(Strength input);
 
 struct SimTime {
   uint64_t ticks = 0;
 
   bool operator==(const SimTime& o) const { return ticks == o.ticks; }
   bool operator<(const SimTime& o) const { return ticks < o.ticks; }
-  bool operator<=(const SimTime& o) const { return ticks <= o.ticks; }
-  bool operator>(const SimTime& o) const { return ticks > o.ticks; }
 
   SimTime operator+(const SimTime& o) const { return {ticks + o.ticks}; }
 };
@@ -164,15 +148,7 @@ enum class Region : uint8_t {
 
 static constexpr size_t kRegionCount = static_cast<size_t>(Region::kCOUNT);
 
-bool IsActiveRegionSet(Region r);
-
-bool IsReactiveRegionSet(Region r);
-
 bool IsIterativeRegion(Region r);
-
-bool IsSimulationRegion(Region r);
-
-bool IsPliRegion(Region r);
 
 enum class DelayModeDirective : uint8_t {
   kNone,

@@ -230,9 +230,6 @@ TEST(DesignBuildingBlockParsing, SimTimeOperations) {
   EXPECT_EQ(t0.ticks, 0u);
   EXPECT_EQ(t1.ticks, 1000u);
   EXPECT_TRUE(t0 < t1);
-  EXPECT_TRUE(t0 <= t1);
-  EXPECT_FALSE(t0 > t1);
-  EXPECT_TRUE(t1 > t0);
   EXPECT_TRUE(t1 == t2);
   SimTime t3 = t0 + t1;
   EXPECT_EQ(t3.ticks, 1000u);

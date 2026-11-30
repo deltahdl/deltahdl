@@ -23,10 +23,6 @@ TEST(PliPostObservedSim, PostObservedExecutesAfterObservedBeforeReactive) {
                          {Region::kReactive, "reactive"});
 }
 
-TEST(PliPostObservedSim, PostObservedIsClassifiedAsPliRegion) {
-  EXPECT_TRUE(IsPliRegion(Region::kPostObserved));
-}
-
 TEST(PliPostObservedSim, PostObservedRegionHoldsMultiplePLICallbacks) {
   Arena arena;
   Scheduler sched(arena);

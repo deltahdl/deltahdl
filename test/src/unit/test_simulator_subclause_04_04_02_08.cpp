@@ -158,7 +158,4 @@ TEST(ReNbaRegionSim,
 TEST(ReNbaRegionSim, ReNBAIsReactiveSetDualOfNBA) {
   EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kNBA), Region::kReNBA);
   EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kReNBA), Region::kCOUNT);
-
-  EXPECT_TRUE(IsActiveRegionSet(Region::kNBA));
-  EXPECT_TRUE(IsReactiveRegionSet(Region::kReNBA));
 }
