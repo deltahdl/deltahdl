@@ -5,6 +5,7 @@
 #include <fstream>
 #include <string>
 
+#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
 #include "helpers_preprocessed_token_kinds.h"

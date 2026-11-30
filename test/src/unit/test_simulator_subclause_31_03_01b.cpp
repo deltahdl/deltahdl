@@ -7,7 +7,6 @@
 #include "helpers_reported_error.h"
 #include "helpers_timing_check_one_time_step.h"
 #include "simulator/lowerer.h"
-#include "simulator/sim_context.h"
 #include "simulator/variable.h"
 
 using namespace delta;

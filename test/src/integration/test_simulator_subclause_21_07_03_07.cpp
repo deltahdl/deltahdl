@@ -6,7 +6,6 @@
 #include "fixture_simulator.h"
 #include "fixture_vcd_dump_run.h"
 #include "helpers_reported_error.h"
-#include "simulator/lowerer.h"
 
 namespace delta {
 namespace {

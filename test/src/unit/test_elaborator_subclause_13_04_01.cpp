@@ -2,7 +2,6 @@
 
 #include <string_view>
 
-#include "elaborator/elaborator.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 

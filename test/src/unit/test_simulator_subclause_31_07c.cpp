@@ -7,7 +7,6 @@
 
 #include "common/diagnostic.h"
 #include "fixture_simulator.h"
-#include "simulator/lowerer.h"
 
 using namespace delta;
 

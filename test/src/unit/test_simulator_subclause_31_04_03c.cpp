@@ -6,7 +6,6 @@
 #include "common/diagnostic.h"
 #include "fixture_simulator.h"
 #include "helpers_timing_check_one_time_step.h"
-#include "simulator/lowerer.h"
 
 using namespace delta;
 

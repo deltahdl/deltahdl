@@ -5,8 +5,6 @@
 #include "fixture_simulator.h"
 #include "helpers_captured_output.h"
 #include "helpers_reported_error.h"
-#include "simulator/evaluation.h"
-#include "simulator/sim_context.h"
 
 using namespace delta;
 

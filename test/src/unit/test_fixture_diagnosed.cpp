@@ -166,7 +166,6 @@ TEST(Diagnosed, AnAssignedAnswerIsAHandoverOfItsOwn) {
   EXPECT_NONFATAL_FAILURE(AssignAnAnswerNobodyReads(), kUnreadReport);
 }
 
-
 TEST(ReadTrackedDiagEngine, EveryQueryThroughThePlainEngineCountsAsARead) {
   Engine e;
   const DiagEngine& plain = e.diag;

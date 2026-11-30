@@ -3,7 +3,6 @@
 #include <string>
 #include <string_view>
 
-#include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
 #include "fixture_config_unit.h"
 #include "fixture_elaborator.h"
