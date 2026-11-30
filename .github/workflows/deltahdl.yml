@@ -1008,16 +1008,19 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y strace
-      - name: Download the unit tests
+      - name: Download every shard's unit tests
         uses: actions/download-artifact@v8
         with:
-          name: build-coverage-unit-tests
-          path: .
-      - name: Unpack the build tree
+          path: unit-test-builds
+          pattern: build-coverage-unit-tests-shard-*
+      - name: Unpack the build trees
         run: |
           mkdir -p build
-          tar -C build --zstd -xf build.tar.zst
-          rm build.tar.zst
+          ls unit-test-builds | wc -l
+          for archive in unit-test-builds/*/build.tar.zst; do
+            tar -C build --zstd -xf "$archive"
+            rm "$archive"
+          done
       - name: Choose the shard's unit tests
         run: |
           grep -oP 'add_unit_test\(\K[^)]+' \
@@ -1309,7 +1312,12 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    needs: build-coverage-lib
+    if: >-
+      !cancelled()
+      && needs.build-coverage-lib.result == 'success'
+      && needs.clang-tidy-test.result == 'success'
+    name: build-coverage-unit-tests-shard-${{ matrix.shard }}
+    needs: [build-coverage-lib, clang-tidy-test]
     outputs:
       llvm-major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
     runs-on: ubuntu-latest
@@ -1343,21 +1351,29 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           key: >-
-            ccache-build-coverage-unit-tests-${{
+            ccache-build-coverage-unit-tests-shard-${{
+            matrix.shard }}-${{
             hashFiles('**/CMakeLists.txt') }}-${{
             github.sha }}
           path: .ccache
           restore-keys: |
-            ccache-build-coverage-unit-tests-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-unit-tests-shard-${{
+              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-unit-tests-shard-${{
+              matrix.shard }}-
             ccache-build-coverage-unit-tests-
       - name: Reset ccache statistics
         run: |
           ccache --zero-stats
           date +%s > "$RUNNER_TEMP/ccache-epoch"
-      - name: Build every unit test
+      - name: >-
+          Build the shard's unit tests (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
         run: |
           targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
-            test/src/unit/CMakeLists.txt)
+            test/src/unit/CMakeLists.txt \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE")
           printf '%s\n' $targets | wc -l
           cmake --build build --parallel 4 --target $targets
       - name: Report free space after the build
@@ -1390,9 +1406,14 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           compression-level: 0
-          name: build-coverage-unit-tests
+          name: build-coverage-unit-tests-shard-${{ matrix.shard }}
           path: build.tar.zst
           retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
+                '10', '11', '12', '13', '14', '15', '16']
   build-macos-26-arm64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -3064,16 +3085,19 @@ jobs:
         with:
           major: ${{ needs.build-coverage-unit-tests.outputs.llvm-major }}
           packages: llvm-@MAJOR@
-      - name: Download the unit tests
+      - name: Download every shard's unit tests
         uses: actions/download-artifact@v8
         with:
-          name: build-coverage-unit-tests
-          path: .
-      - name: Unpack the build tree
+          path: unit-test-builds
+          pattern: build-coverage-unit-tests-shard-*
+      - name: Unpack the build trees
         run: |
           mkdir -p build
-          tar -C build --zstd -xf build.tar.zst
-          rm build.tar.zst
+          ls unit-test-builds | wc -l
+          for archive in unit-test-builds/*/build.tar.zst; do
+            tar -C build --zstd -xf "$archive"
+            rm "$archive"
+          done
       - id: shard
         name: Choose the shard's unit tests and their cases
         run: |
