@@ -331,16 +331,17 @@ std::optional<TokenKind> LookupKeyword(std::string_view text,
   if (it == keyword_map.end()) {
     return std::nullopt;
   }
-  auto [kind, min_ver] = it->second;
-  if (min_ver > version) {
+  const KeywordEntry& entry = it->second;
+  if (entry.min_version > version) {
     return std::nullopt;
   }
 
-  if (version == V::kVer13642001Noconfig && min_ver == V::kVer13642001 &&
+  if (version == V::kVer13642001Noconfig &&
+      entry.min_version == V::kVer13642001 &&
       NoconfigExcluded().contains(text)) {
     return std::nullopt;
   }
-  return kind;
+  return entry.kind;
 }
 
 static std::string_view CompoundAssignmentOperatorName(TokenKind kind) {

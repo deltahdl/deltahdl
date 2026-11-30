@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_lex_all.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
 
@@ -24,7 +25,7 @@ std::vector<ConcatPragmaInfo> CollectConcatPragmas(const std::string& src) {
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  lexer.LexAll();
+  LexAll(lexer);
   std::vector<ConcatPragmaInfo> out;
   for (const auto& p : lexer.FsmConcatPragmas()) {
     ConcatPragmaInfo info;
@@ -94,7 +95,7 @@ TEST(FsmConcatPragmaLexing, ConcatIsSeparateFromOtherFsmPragmas) {
   const std::string kSrc = "/* tool state_vector {hi, lo} my_fsm enum e */";
   auto fid = mgr.AddFile("<test>", kSrc);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  lexer.LexAll();
+  LexAll(lexer);
   EXPECT_EQ(lexer.FsmConcatPragmas().size(), 1u);
   EXPECT_TRUE(lexer.FsmStatePragmas().empty());
   EXPECT_TRUE(lexer.FsmPartSelectPragmas().empty());
@@ -128,7 +129,7 @@ void ExpectSelectReported(const std::string& member, bool one_line) {
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", kSrc);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  lexer.LexAll();
+  LexAll(lexer);
 
   EXPECT_TRUE(lexer.FsmConcatPragmas().empty());
   EXPECT_TRUE(ReportedWarning(
@@ -154,7 +155,7 @@ TEST(FsmConcatPragmaLexing, NothingIsReportedWhereNoSelectWasWritten) {
                          "/* tool state_vector {hi lo} my_fsm enum e */\n"
                          "/* an ordinary comment */\n");
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  lexer.LexAll();
+  LexAll(lexer);
 
   EXPECT_TRUE(lexer.FsmConcatPragmas().empty());
   EXPECT_TRUE(diag.Diagnostics().empty());

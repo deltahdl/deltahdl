@@ -6,6 +6,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "helpers_fsm_pragma_lexing.h"
+#include "helpers_lex_all.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
@@ -28,7 +29,7 @@ std::vector<FsmPartSelectInfo> CollectPartSelectPragmas(
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  lexer.LexAll();
+  LexAll(lexer);
   std::vector<FsmPartSelectInfo> out;
   for (const auto& p : lexer.FsmPartSelectPragmas()) {
     out.push_back({std::string(p.signal_name), p.msb, p.lsb,
@@ -48,7 +49,7 @@ std::vector<FsmConcatInfo> CollectConcatPragmas(const std::string& src) {
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  lexer.LexAll();
+  LexAll(lexer);
   std::vector<FsmConcatInfo> out;
   for (const auto& p : lexer.FsmConcatPragmas()) {
     FsmConcatInfo info;
@@ -190,7 +191,7 @@ TEST(FsmOneLineCommentPragmaLexing,
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", kSrc);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  lexer.LexAll();
+  LexAll(lexer);
 
   EXPECT_TRUE(lexer.FsmConcatPragmas().empty());
   EXPECT_TRUE(ReportedWarning(

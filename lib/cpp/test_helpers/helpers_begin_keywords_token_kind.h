@@ -7,6 +7,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_lex_all.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 
@@ -25,7 +26,7 @@ inline void ExpectBeginKeywordsTokenKind(const std::string& version,
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", out);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
-  auto tokens = lexer.LexAll();
+  auto tokens = LexAll(lexer);
 
   bool found = false;
   for (const auto& tok : tokens) {

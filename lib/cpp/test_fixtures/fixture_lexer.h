@@ -5,6 +5,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_lex_all.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 
@@ -35,7 +36,7 @@ inline std::vector<Token> Lex(const std::string& src,
   auto fid = mgr.AddFile("<test>", src);
   DiagEngine diag(mgr);
   Lexer lexer(mgr.FileContent(fid), fid, diag, origin);
-  return lexer.LexAll();
+  return LexAll(lexer);
 }
 
 inline std::vector<Diagnostic> LexDiagnostics(const std::string& src) {
@@ -43,7 +44,7 @@ inline std::vector<Diagnostic> LexDiagnostics(const std::string& src) {
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  lexer.LexAll();
+  LexAll(lexer);
   return diag.Diagnostics();
 }
 
@@ -52,6 +53,6 @@ inline LexAllResult LexWithDiag(const std::string& src) {
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  auto tokens = lexer.LexAll();
+  auto tokens = LexAll(lexer);
   return {tokens, diag.HasErrors()};
 }

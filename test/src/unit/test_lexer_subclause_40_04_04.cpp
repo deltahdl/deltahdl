@@ -6,6 +6,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "helpers_fsm_pragma_lexing.h"
+#include "helpers_lex_all.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 
@@ -37,7 +38,7 @@ TEST(FsmNextStatePragmaLexing, NextStateSignalSpecifiedByEnumPragma) {
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", kSrc);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  auto tokens = lexer.LexAll();
+  auto tokens = LexAll(lexer);
   bool found_nxt = false;
   for (const auto& t : tokens) {
     if (t.kind == TokenKind::kIdentifier && t.text == "nxt_state") {

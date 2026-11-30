@@ -7,6 +7,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_lex_all.h"
 #include "helpers_reported_error.h"
 #include "lexer/keywords.h"
 #include "lexer/lexer.h"
@@ -147,7 +148,7 @@ TokenKind KindOfWordIn(const std::string& src, const std::string& word) {
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<preprocessed>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
-  for (const auto& tok : lexer.LexAll()) {
+  for (const auto& tok : LexAll(lexer)) {
     if (tok.text == word) return tok.kind;
   }
   return TokenKind::kError;

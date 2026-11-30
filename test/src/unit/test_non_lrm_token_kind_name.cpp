@@ -9,10 +9,12 @@
 namespace delta {
 namespace {
 
+constexpr TokenKind kLastKind = TokenKind::kKwXor;
+
 TEST(TokenKindName, EveryKindHasASpellingOfItsOwn) {
   std::map<std::string_view, unsigned> first_kind_named;
   for (auto raw = static_cast<unsigned>(TokenKind::kEof);
-       raw <= static_cast<unsigned>(TokenKind::kLastTokenKind); ++raw) {
+       raw <= static_cast<unsigned>(kLastKind); ++raw) {
     auto kind = static_cast<TokenKind>(static_cast<uint16_t>(raw));
     std::string_view name = TokenKindName(kind);
     EXPECT_FALSE(name.empty()) << "TokenKind " << raw << " answers nothing";

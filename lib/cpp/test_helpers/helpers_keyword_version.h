@@ -9,6 +9,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_lex_all.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 
@@ -63,7 +64,7 @@ inline TokenKind KindInRegion(const std::string& version,
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", out);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
-  for (const auto& tok : lexer.LexAll()) {
+  for (const auto& tok : LexAll(lexer)) {
     if (tok.text == word) return tok.kind;
   }
   ADD_FAILURE() << word << " never reached the token stream";
@@ -81,7 +82,7 @@ inline TokenKind KindAfterSpecifier(const std::string& spec,
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", out);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
-  for (const auto& tok : lexer.LexAll()) {
+  for (const auto& tok : LexAll(lexer)) {
     if (tok.text == word) return tok.kind;
   }
   ADD_FAILURE() << word << " never reached the token stream";

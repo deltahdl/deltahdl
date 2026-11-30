@@ -7,6 +7,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_lexer.h"
+#include "helpers_lex_all.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
@@ -243,7 +244,7 @@ TEST(LexicalConventionLexing, RecordsTheEscapedIdentifiersHoldingAPeriod) {
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", "\\a.b \\cd x.y \\e.f.g ");
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  lexer.LexAll();
+  LexAll(lexer);
   const std::unordered_set<std::string_view>& names =
       lexer.DottedEscapedNames();
   EXPECT_EQ(names, (std::unordered_set<std::string_view>{"a.b", "e.f.g"}));

@@ -8,6 +8,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_lex_all.h"
 #include "helpers_preprocessed_token_kinds.h"
 #include "helpers_reported_error.h"
 #include "lexer/keywords.h"
@@ -160,7 +161,7 @@ TEST(KeywordVersionPreprocessing, ResetallDoesNotAffectKeywordVersion) {
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", out);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
-  auto tokens = lexer.LexAll();
+  auto tokens = LexAll(lexer);
 
   bool found_logic = false;
   for (const auto& tok : tokens) {
@@ -199,7 +200,7 @@ TEST(KeywordVersionPreprocessing, LexerSeesKeywordAfterEndKeywords) {
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", out);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
-  auto tokens = lexer.LexAll();
+  auto tokens = LexAll(lexer);
 
   std::vector<TokenKind> logic_kinds;
   for (const auto& tok : tokens) {
@@ -621,7 +622,7 @@ TEST(KeywordVersionPreprocessing, VersionDoesNotChangeOtherTokens) {
     Lexer lexer(mgr.FileContent(fid), fid, diag,
                 TextOrigin::kPreprocessorOutput);
     std::vector<std::pair<TokenKind, std::string>> out;
-    for (const auto& tok : lexer.LexAll()) {
+    for (const auto& tok : LexAll(lexer)) {
       out.emplace_back(tok.kind, std::string(tok.text));
     }
     return out;

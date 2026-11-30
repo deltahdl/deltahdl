@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_lex_all.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 
@@ -18,7 +19,7 @@ inline std::vector<TokenKind> KindsOf(const std::string& preprocessed,
   auto fid = mgr.AddFile("<test>", preprocessed);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
   std::vector<TokenKind> kinds;
-  for (const auto& tok : lexer.LexAll()) {
+  for (const auto& tok : LexAll(lexer)) {
     if (tok.text == text) kinds.push_back(tok.kind);
   }
   return kinds;

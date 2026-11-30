@@ -8,6 +8,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_lex_all.h"
 #include "helpers_preprocessed_token_kinds.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
@@ -56,7 +57,7 @@ TEST(KeywordVersionPreprocessing, EffectCrossesIncludeBoundary) {
   auto out_fid = mgr.AddFile("<test>", out);
   Lexer lexer(mgr.FileContent(out_fid), out_fid, diag,
               TextOrigin::kPreprocessorOutput);
-  auto tokens = lexer.LexAll();
+  auto tokens = LexAll(lexer);
 
   bool found_logic = false;
   for (const auto& tok : tokens) {

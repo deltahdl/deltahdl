@@ -354,8 +354,6 @@ enum class TokenKind : uint16_t {
   kKwWithin,
   kKwXnor,
   kKwXor,
-
-  kLastTokenKind = kKwXor,
 };
 
 struct Token {
@@ -363,8 +361,6 @@ struct Token {
   SourceLoc loc;
   std::string_view text;
 
-  uint32_t bit_width = 0;
-  bool has_size = false;
   bool is_signed = false;
   uint8_t base = 10;
 

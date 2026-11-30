@@ -5,6 +5,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_lex_all.h"
 #include "lexer/lexer.h"
 
 using namespace delta;
@@ -25,7 +26,7 @@ std::vector<PartSelectPragmaInfo> CollectPartSelectPragmas(
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  lexer.LexAll();
+  LexAll(lexer);
   std::vector<PartSelectPragmaInfo> out;
   for (const auto& p : lexer.FsmPartSelectPragmas()) {
     out.push_back({std::string(p.signal_name), p.msb, p.lsb,
@@ -103,7 +104,7 @@ TEST(FsmPartSelectPragmaLexing, PartSelectIsSeparateFromSimpleSignalPragma) {
       "/* tool state_vector cur_state[3:0] my_fsm enum e */";
   auto fid = mgr.AddFile("<test>", kSrc);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  lexer.LexAll();
+  LexAll(lexer);
   EXPECT_EQ(lexer.FsmPartSelectPragmas().size(), 1u);
   EXPECT_TRUE(lexer.FsmStatePragmas().empty());
 
@@ -112,7 +113,7 @@ TEST(FsmPartSelectPragmaLexing, PartSelectIsSeparateFromSimpleSignalPragma) {
   const std::string kSimple = "/* tool state_vector cur_state enum e */";
   auto fid2 = mgr2.AddFile("<test>", kSimple);
   Lexer lexer2(mgr2.FileContent(fid2), fid2, diag2);
-  lexer2.LexAll();
+  LexAll(lexer2);
   EXPECT_TRUE(lexer2.FsmPartSelectPragmas().empty());
   EXPECT_EQ(lexer2.FsmStatePragmas().size(), 1u);
 }

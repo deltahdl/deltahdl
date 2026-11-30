@@ -665,18 +665,6 @@ Token Lexer::LexEscapedIdentifier() {
   return tok;
 }
 
-std::vector<Token> Lexer::LexAll() {
-  std::vector<Token> tokens;
-  while (true) {
-    auto tok = Next();
-    tokens.push_back(tok);
-    if (tok.IsEof()) {
-      break;
-    }
-  }
-  return tokens;
-}
-
 Lexer::SavedPos Lexer::SavePos() const {
   return {pos_,          line_,   column_,          has_peeked_,
           in_attribute_, peeked_, keyword_version_, fsm_pragmas_claimed_};

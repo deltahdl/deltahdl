@@ -6,6 +6,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "helpers_fsm_pragma_lexing.h"
+#include "helpers_lex_all.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
@@ -69,7 +70,7 @@ TEST(FsmStatePragmaLexing, SeparatePragmaInDeclarationIsInvisibleToTokens) {
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", kSrc);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  auto tokens = lexer.LexAll();
+  auto tokens = LexAll(lexer);
 
   ASSERT_GE(tokens.size(), 7u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kKwLogic);
@@ -167,9 +168,9 @@ TEST(FsmStatePragmaLexing, CommentReadAgainAfterARewindIsRecordedOnce) {
                   "x\n");
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   auto start = lexer.SavePos();
-  lexer.LexAll();
+  LexAll(lexer);
   lexer.RestorePos(start);
-  lexer.LexAll();
+  LexAll(lexer);
 
   EXPECT_EQ(lexer.FsmStatePragmas().size(), 1u);
   EXPECT_EQ(lexer.FsmPartSelectPragmas().size(), 1u);

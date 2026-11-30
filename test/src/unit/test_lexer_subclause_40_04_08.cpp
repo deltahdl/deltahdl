@@ -6,6 +6,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "helpers_fsm_pragma_lexing.h"
+#include "helpers_lex_all.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 
@@ -77,7 +78,7 @@ TEST(FsmPragmaExampleLexing, TheClosingCommentIsNoPragmaAndNothingIsReported) {
   DiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", TheFigure());
   Lexer lexer(mgr.FileContent(fid), fid, diag);
-  lexer.LexAll();
+  LexAll(lexer);
 
   EXPECT_EQ(lexer.FsmStatePragmas().size(), 3u);
   EXPECT_TRUE(lexer.FsmPartSelectPragmas().empty());

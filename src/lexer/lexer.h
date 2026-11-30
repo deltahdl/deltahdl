@@ -27,8 +27,6 @@ class Lexer {
 
   Token NextFilePathSpec();
 
-  std::vector<Token> LexAll();
-
   const std::unordered_set<std::string_view>& DottedEscapedNames() const {
     return dotted_escaped_names_;
   }

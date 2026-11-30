@@ -8,6 +8,7 @@
 #include "common/source_mgr.h"
 #include "fixture_lexer.h"
 #include "fixture_preprocessor.h"
+#include "helpers_lex_all.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
@@ -181,7 +182,7 @@ TEST(CommentLexing,
     auto fid = mgr.AddFile("<preprocessed>", out);
     Lexer lexer(mgr.FileContent(fid), fid, diag,
                 TextOrigin::kPreprocessorOutput);
-    std::vector<Token> tokens = lexer.LexAll();
+    std::vector<Token> tokens = LexAll(lexer);
     EXPECT_FALSE(diag.HasErrors()) << src;
     ASSERT_EQ(tokens.size(), 3u) << src;
     EXPECT_EQ(tokens[0].text, "a");
