@@ -267,6 +267,43 @@ jobs:
               build/src/libdeltahdl.so "$RUNNER_TEMP/mapped.json" \
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
+  assert-cpp-definition-is-used:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: llvm
+        name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          packages: clang-@MAJOR@ libclang1-@MAJOR@
+      - name: Generate compile_commands.json
+        run: |
+          cmake -B build \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - name: Assert every src definition is reached from main or the C interface
+        run: >-
+          assert-cpp-definition-is-used
+          --verbose
+          --build-dir build
+          --libclang /usr/lib/llvm-${{ steps.llvm.outputs.major }}/lib/libclang.so.1
+          --roots-declared-in src/simulator/vpi_user.h
+          --roots-declared-in src/simulator/sv_vpi_user.h
+          --roots-declared-in src/simulator/svdpi.h
+          --roots-declared-in src/simulator/svdpi_sv31a.h
+          src
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -703,58 +740,6 @@ jobs:
               fail=1
             done
           done
-          exit $fail
-  assert-no-test-only-accessors:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Check no container accessor is called only from tests
-        run: |
-          list=etc/test_only_accessor_allowlist.txt
-          fail=0
-          while IFS=: read -r n text
-          do
-            echo "::error file=$list,line=$n::line $n of $list, '$text', is"\
-              " not an entry; each line is an accessor's name, one space and"\
-              " the header under src/ that declares it, and nothing else"
-            fail=1
-          done < <(grep -nvE '^[A-Za-z_][A-Za-z0-9_]* src/[^[:space:]]+\.h$' \
-            "$list")
-          found=$(mktemp)
-          for f in $(find src -name '*.h')
-          do
-            sed -nE 's#^ *(const )?std::(vector|map|set|unordered_map|unordered_set|deque)<.*>& *([A-Za-z_][A-Za-z0-9_]*)\(\).*#\3#p' "$f" \
-              | sed "s|\$| $f|"
-          done | sort -u > "$found"
-          listed=$(mktemp)
-          sort -u "$list" > "$listed"
-          reported=$(mktemp)
-          while read -r name hdr
-          do
-            hits=$(grep -rn "\b$name\b" src --include='*.cpp' --include='*.h' \
-              | grep -vc "^$hdr:" || true)
-            if [ "$hits" = "0" ]; then echo "$name $hdr" >> "$reported"; fi
-          done < "$found"
-          sort -u -o "$reported" "$reported"
-          while read -r name hdr
-          do
-            if ! grep -qxF "$name $hdr" "$listed"; then
-              echo "::error file=$hdr::$name is called only from tests; give it"\
-                " a caller under src/, or, when production reads the member"\
-                " itself or an open issue says what becomes of the data, add"\
-                " \"$name $hdr\" to $list and give that reading in the commit"\
-                " message"
-              fail=1
-            fi
-          done < "$reported"
-          while read -r name hdr
-          do
-            if ! grep -qxF "$name $hdr" "$reported"; then
-              echo "::error file=$list::$name in $hdr is no longer reported;"\
-                " remove its line"
-              fail=1
-            fi
-          done < "$listed"
           exit $fail
   assert-no-unlocated-diagnostics:
     runs-on: ubuntu-latest
@@ -2519,6 +2504,7 @@ jobs:
       && github.ref_name == 'main'
       && github.event_name == 'push'
     needs:
+      - assert-cpp-definition-is-used
       - assert-every-dataclass-field-is-read
       - assert-file-and-registration-sets-agree
       - assert-lrm-mandated-files
@@ -2532,7 +2518,6 @@ jobs:
       - assert-no-oversized-source-files
       - assert-no-pytest-plugin-declarations
       - assert-no-repeated-subclause
-      - assert-no-test-only-accessors
       - assert-no-unlocated-diagnostics
       - assert-no-unnamed-rejections
       - assert-one-assert-per-pytest
