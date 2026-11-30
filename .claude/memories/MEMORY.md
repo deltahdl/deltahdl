@@ -1,27 +1,13 @@
 # Memories
 
 One fact per file. Each line states its rule, because this index loads every
-session and the files are recalled by relevance — see [recording-what-a-session-learns](recording-what-a-session-learns.md).
+session and the files are recalled by relevance.
 
 ## Commits and pushes
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking.
-- [Commits in a push are the session's choice](commits-in-a-push-are-the-sessions-choice.md) — one commit or several, pushed when you choose; each run page lists them through `summarize-commits`.
-- [Staging explicit paths](git-add-explicit-paths.md) — never `git add -A` or `git add .`; name every path.
-- [git add stages nothing when one pathspec misses](git-add-all-or-nothing-pathspecs.md) — never name to `git add` a path neither on disk nor in the index; it then stages none.
-- [Reading the index back](reading-the-index-before-committing.md) — `git status --porcelain` between staging and committing, every time.
 - [A push closes at least one issue](a-push-closes-an-issue.md) — it finishes one and as many more as its work completes; its commits may be steps that finish nothing; only a red-run fix or a change the user asks for may finish none.
-- [A commit body is left unwrapped](commit-body-left-unwrapped.md) — each body paragraph on one line, never broken at a column; read it back with `git log -1` before pushing.
-- [Closing keywords](closing-keywords.md) — nine words close an issue from anywhere in a message; no commit writes one, each issue it works on is `Refs #N` on its own line.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run, coverage gates aside, keeps it open, and another problem's work never does.
-- [A revert does not reopen](a-revert-does-not-reopen.md) — reopen by hand with `gh issue reopen` after reverting the commit that fixed it.
-- [No CI-skip directives](no-ci-skip-in-commit-messages.md) — never suppress a run from a commit message; the `on:` triggers already decide.
-- [Sharing code a change mirrors](sharing-code-a-change-mirrors.md) — share two bodies or tests a change makes equal before pushing; CPD refuses 100 identical tokens.
-- [No comments in any file](no-comments-in-any-file.md) — only clang-format's namespace end comments, the six annex headers and inputs whose comment is tested; the why goes in the commit.
-- [The module's own terms](module-terms-in-descriptions.md) — write about module M so a reader who has never heard of its callers understands it.
-- [New struct members go last](new-struct-members-go-last.md) — tests brace-initialize AST structs by position, so a member inserted earlier shifts them and breaks the build.
-- [Per-module elaboration tables are listed twice](per-module-elaboration-tables-are-listed-twice.md) — a new `Elaborator` table goes in `ResetItemElaborationState` and `ItemElaborationStateSaver`.
-- [Names say what a thing does](names-say-what-a-thing-does.md) — never a clause, table, figure or annex number or a bare serial.
 
 ## Formatting and prose
 
@@ -116,7 +102,3 @@ session and the files are recalled by relevance — see [recording-what-a-sessio
 
 - [What the user instructs is done](what-the-user-instructs-is-done.md) — in full and at once; no memory, reminder, background command or CI run holds it back.
 - [One point per message](one-point-per-message.md) — one point or one decision per message, in plain words; say what each named thing is and whether it exists or is proposed.
-
-## The notes themselves
-
-- [Recording what a session learns](recording-what-a-session-learns.md) — `.claude/memories/`, one flat directory, one indivisible fact per file, front matter, a line here, Markdown links `[name](name.md)` between files and never `[[name]]`, and no history: the reason, never when or after what.
