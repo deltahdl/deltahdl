@@ -330,6 +330,7 @@ jobs:
           - '01'
           - '02'
           - '03'
+          - '04'
   assert-cpp-definition-is-used-report:
     if: >-
       !cancelled()
@@ -1141,6 +1142,7 @@ jobs:
           - '00'
           - '01'
           - '02'
+          - '03'
   build-asan-ubsan:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -2126,6 +2128,7 @@ jobs:
           - '00'
           - '01'
           - '02'
+          - '03'
   clang-tidy-src:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
@@ -2196,6 +2199,7 @@ jobs:
           - '00'
           - '01'
           - '02'
+          - '03'
   clang-tidy-test:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
