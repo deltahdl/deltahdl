@@ -418,7 +418,7 @@ jobs:
   assert-integration-tests-are-integration-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    needs: build-coverage-integration-tests
+    needs: [build-coverage-integration-tests, prune-ccache]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1020,7 +1020,7 @@ jobs:
   assert-supplemental-e2e-tests-are-e2e-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    needs: link-coverage-lib
+    needs: [link-coverage-lib, prune-ccache]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1053,7 +1053,7 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
-    needs: build-coverage-unit-tests
+    needs: [build-coverage-unit-tests, prune-ccache]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2602,7 +2602,6 @@ jobs:
     if: >-
       !cancelled()
       && github.ref_name == 'main'
-      && github.event_name == 'push'
     needs:
       - build-asan-ubsan
       - build-macos-26-arm64-clang
@@ -2686,7 +2685,6 @@ jobs:
       !cancelled()
       && !failure()
       && github.ref_name == 'main'
-      && github.event_name == 'push'
     needs:
       - assert-cpp-definition-is-used-report
       - assert-every-dataclass-field-is-read
@@ -3310,7 +3308,11 @@ jobs:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
                 '10', '11', '12', '13', '14', '15', '16', '17', '18', '19',
                 '20', '21', '22', '23', '24', '25', '26', '27', '28', '29',
-                '30', '31', '32', '33', '34', '35', '36', '37', '38', '39']
+                '30', '31', '32', '33', '34', '35', '36', '37', '38', '39',
+                '40', '41', '42', '43', '44', '45', '46', '47', '48', '49',
+                '50', '51', '52', '53', '54', '55', '56', '57', '58', '59',
+                '60', '61', '62', '63', '64', '65', '66', '67', '68', '69',
+                '70', '71', '72', '73', '74', '75', '76', '77', '78', '79']
   unit-test-macos-26-arm64-clang:
     if: ${{ !cancelled() && !failure() }}
     needs: build-macos-26-arm64-clang
