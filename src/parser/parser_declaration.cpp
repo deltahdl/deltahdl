@@ -641,6 +641,7 @@ ModuleItem* Parser::ParseFunctionDecl(bool prototype_only) {
   Expect(TokenKind::kSemicolon, Subclause("13.4"));
 
   if (!prototype_only) ParseFuncBody(item);
+  item->end = lexer_.TakenEnd();
   return item;
 }
 
@@ -694,6 +695,7 @@ ModuleItem* Parser::ParseTaskDecl(bool prototype_only) {
   ParseSubroutineBody(item, TokenKind::kKwEndtask, Subclause("13.3"));
   Expect(TokenKind::kKwEndtask, Subclause("13.3"));
   MatchEndLabel(item->name);
+  item->end = lexer_.TakenEnd();
   return item;
 }
 

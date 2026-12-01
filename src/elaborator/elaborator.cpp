@@ -14,6 +14,7 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/annex_d_list_calls.h"
 #include "elaborator/chandle_events.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/data_declared_before_use.h"
@@ -497,6 +498,7 @@ RtlirDesign* Elaborator::ElaborateTops(
   ReportUnitHierNamesFromRoot(*unit_, *design, pkg_provided_names_, diag_);
   ReportHierNamesReachingTheUnit(*unit_, *design, diag_);
   WarnUwireNetsKeptApart(*design, diag_);
+  ReportMalformedListCalls(*design, *unit_, diag_);
   interconnect_merges_.Resolve(diag_);
 
   {

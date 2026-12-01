@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "common/types.h"
+#include "elaborator/design_scope_record.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/variable.h"
@@ -20,24 +21,28 @@ void SimContext::SetInteractiveScope(std::string_view name) {
   interactive_scope_ = std::string(name);
 }
 
-void SimContext::RegisterHierarchicalScope(std::string_view name) {
-  hierarchical_scopes_.insert(std::string(name));
+void SimContext::RegisterDesignScope(DesignScope scope) {
+  std::string name = scope.name;
+  design_scopes_.emplace(std::move(name), std::move(scope));
+}
+
+const DesignScope* SimContext::FindDesignScope(std::string_view name) const {
+  auto it = design_scopes_.find(std::string(name));
+  return it == design_scopes_.end() ? nullptr : &it->second;
 }
 
 bool SimContext::IsHierarchicalScope(std::string_view name) const {
-  return hierarchical_scopes_.count(std::string(name)) != 0;
-}
-
-void SimContext::RecordListing(std::string_view name) {
-  last_listed_scope_ = std::string(name);
+  const DesignScope* scope = FindDesignScope(name);
+  return scope != nullptr && IsModuleTaskFunctionOrNamedBlock(scope->kind);
 }
 
 std::vector<std::string> SimContext::HierarchicalScopesUnder(
     std::string_view scope, bool recursive) const {
   std::string prefix = std::string(scope) + ".";
   std::vector<std::string> out;
-  for (const std::string& name : hierarchical_scopes_) {
-    if (name.size() <= prefix.size() ||
+  for (const auto& [name, found] : design_scopes_) {
+    if (!IsModuleTaskFunctionOrNamedBlock(found.kind) ||
+        name.size() <= prefix.size() ||
         name.compare(0, prefix.size(), prefix) != 0) {
       continue;
     }

@@ -1,12 +1,18 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <string_view>
 #include <vector>
 
+#include "elaborator/elaborator.h"
+#include "elaborator/rtlir.h"
 #include "fixture_simulator.h"
 #include "helpers_annex_d_call_forms.h"
 #include "helpers_event_callbacks.h"
 #include "helpers_reported_error.h"
+#include "lexer/lexer.h"
+#include "parser/ast_design.h"
+#include "parser/parser.h"
 #include "simulator/vpi_user.h"
 
 using namespace delta;
@@ -326,7 +332,10 @@ void ExpectScopeOfNoAllowedKindRejected(const std::string& decls,
   src += arg;
   src += ");\n  end\nendmodule\n";
   SimFixture f;
-  EXPECT_EQ(ScopeAfterRun(src, f), "t.s1") << src;
+  auto* design = ElaborateSrcAllTops(src, f);
+  ASSERT_NE(design, nullptr) << src;
+  LowerAndRun(design, f);
+  EXPECT_EQ(f.ctx.InteractiveScope(), "t.s1") << src;
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), NoneOfTheKinds(arg),
                             LineHolding(src, "$scope(" + arg + ")"), "D.11"))
       << src;
@@ -335,7 +344,7 @@ void ExpectScopeOfNoAllowedKindRejected(const std::string& decls,
       << src;
 }
 
-TEST(OptionalScopeSim, DISABLED_AnInterfaceInstanceIsRejected) {
+TEST(OptionalScopeSim, AnInterfaceInstanceIsRejected) {
   ExpectScopeOfNoAllowedKindRejected(
       "interface ifc;\n  int iv;\nendinterface\n", "  ifc u();\n", "t.u");
 }
@@ -345,9 +354,93 @@ TEST(OptionalScopeSim, AProgramIsRejected) {
       "program p;\n  initial begin end\nendprogram\n", "", "p");
 }
 
-TEST(OptionalScopeSim, DISABLED_ACheckerInstanceIsRejected) {
+TEST(OptionalScopeSim, ACheckerInstanceIsRejected) {
   ExpectScopeOfNoAllowedKindRejected("checker chk;\nendchecker\n",
                                      "  chk c1();\n", "t.c1");
+}
+
+std::string ScopeSetWithoutAReport(const std::string& arg) {
+  std::string src =
+      "module leaf;\n"
+      "endmodule\n"
+      "module t;\n"
+      "  leaf u[0:1]();\n"
+      "  if (1) begin : g\n"
+      "    task gt; endtask\n"
+      "    initial begin : gb\n"
+      "    end\n"
+      "  end\n"
+      "  task tt;\n"
+      "    begin : tb\n"
+      "    end\n"
+      "  endtask\n"
+      "  initial begin : blk\n"
+      "    $scope(";
+  src += arg;
+  src += ");\n  end\nendmodule\n";
+  SimFixture f;
+  std::string scope = ScopeAfterRun(src, f);
+  EXPECT_FALSE(f.has_errors) << src;
+  return scope;
+}
+
+TEST(OptionalScopeSim, AnInstanceArrayElementAndARootedNameAreAccepted) {
+  EXPECT_EQ(ScopeSetWithoutAReport("t.u[1]"), "t.u[1]");
+  EXPECT_EQ(ScopeSetWithoutAReport("$root.t.blk"), "t.blk");
+}
+
+TEST(OptionalScopeSim, BlocksAndTasksInsideOthersAreAcceptedByTheirPath) {
+  EXPECT_EQ(ScopeSetWithoutAReport("t.g.gb"), "t.g.gb");
+  EXPECT_EQ(ScopeSetWithoutAReport("t.g.gt"), "t.g.gt");
+  EXPECT_EQ(ScopeSetWithoutAReport("t.tt.tb"), "t.tt.tb");
+}
+
+constexpr const char* kProgramBeforeTheModule =
+    "program p;\n"
+    "  initial begin end\n"
+    "endprogram\n"
+    "module t;\n"
+    "  initial begin end\n"
+    "endmodule\n";
+
+CompilationUnit* ParseDesign(const std::string& src, SimFixture& f) {
+  auto fid = f.mgr.AddFile("<test>", src);
+  Lexer lexer(f.mgr.FileContent(fid), fid, f.diag);
+  Parser parser(lexer, f.arena, f.diag);
+  return parser.Parse();
+}
+
+TEST(OptionalScopeSim, AProgramWrittenFirstIsNotTheStart) {
+  SimFixture f;
+  auto* design = ElaborateSrcAllTops(kProgramBeforeTheModule, f);
+  ASSERT_NE(design, nullptr);
+  ASSERT_EQ(design->top_modules.size(), 2u);
+  LowerAndRun(design, f);
+  EXPECT_EQ(f.ctx.InteractiveScope(), "t");
+}
+
+TEST(OptionalScopeSim, AProgramNamedFirstAsATopIsNotTheStart) {
+  SimFixture f;
+  Elaborator elab(f.arena, f.diag, ParseDesign(kProgramBeforeTheModule, f));
+  auto* design = elab.Elaborate(std::vector<std::string_view>{"p", "t"});
+  ASSERT_NE(design, nullptr);
+  ASSERT_EQ(design->top_modules.front()->name, "p");
+  LowerAndRun(design, f);
+  EXPECT_EQ(f.ctx.InteractiveScope(), "t");
+}
+
+TEST(OptionalScopeSim, AProgramNamedFirstByAConfigIsNotTheStart) {
+  SimFixture f;
+  std::string src = kProgramBeforeTheModule;
+  src += "config cfg;\n  design p t;\nendconfig\n";
+  CompilationUnit* cu = ParseDesign(src, f);
+  ASSERT_EQ(cu->configs.size(), 1u);
+  Elaborator elab(f.arena, f.diag, cu);
+  auto* design = elab.Elaborate(cu->configs.front());
+  ASSERT_NE(design, nullptr);
+  ASSERT_EQ(design->top_modules.front()->name, "p");
+  LowerAndRun(design, f);
+  EXPECT_EQ(f.ctx.InteractiveScope(), "t");
 }
 
 constexpr const char* kScopeForm =

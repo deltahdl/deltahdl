@@ -117,7 +117,7 @@ Stmt* Parser::ParseBlockStmt(std::string_view prefix_label) {
   Expect(TokenKind::kKwEnd, Subclause("9.3.1"));
 
   MatchEndBlockLabel(stmt->label, prefix_label);
-  stmt->range.end = CurrentLoc();
+  stmt->range.end = lexer_.TakenEnd();
   return stmt;
 }
 

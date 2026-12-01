@@ -1,45 +1,111 @@
 #include "elaborator/design_scopes.h"
 
+#include <cstdint>
+#include <format>
+#include <set>
 #include <string>
+#include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
+#include "common/source_loc.h"
+#include "elaborator/design_scope_record.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
+#include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 
 namespace delta {
 
 namespace {
 
+using LocKey = std::tuple<uint32_t, uint32_t, uint32_t>;
+
+LocKey KeyOf(SourceLoc loc) { return {loc.file_id, loc.line, loc.column}; }
+
+void AppendLevel(std::string& path, std::string_view level) {
+  path += '.';
+  path += level;
+}
+
+std::string GenerateBlockPath(std::string path, const HierPath& steps) {
+  for (const HierStep& step : steps) {
+    AppendLevel(path, step.name.empty() ? step.external_name : step.name);
+    if (step.has_index) path += std::format("[{}]", step.index);
+  }
+  return path;
+}
+
 void CollectBlockScopes(const Stmt* s, const std::string& path,
                         bool label_is_statement_label,
-                        std::vector<std::string>& out) {
+                        std::vector<DesignScope>& out) {
   if (s == nullptr) return;
   std::string here = path;
   if (label_is_statement_label && !s->label.empty()) {
-    here = path + "." + std::string(s->label);
-    out.push_back(here);
+    AppendLevel(here, s->label);
+    out.push_back({here, DesignScopeKind::kNamedBlock, {}, s->range});
   }
   ForEachChildStmt(
       s, [&](const Stmt* sub) { CollectBlockScopes(sub, here, true, out); });
 }
 
-void CollectModuleScopes(const RtlirModule* mod, const std::string& path,
-                         std::vector<std::string>& out) {
-  out.push_back(path);
-  for (const auto* item : mod->function_decls) {
-    out.push_back(path + "." + std::string(item->name));
+void CollectRoutineScopes(const ModuleItem* routine, std::string path,
+                          std::vector<DesignScope>& out) {
+  AppendLevel(path, routine->name);
+  const DesignScopeKind kKind = routine->kind == ModuleItemKind::kTaskDecl
+                                    ? DesignScopeKind::kTask
+                                    : DesignScopeKind::kFunction;
+  out.push_back({path, kKind, {}, {routine->loc, routine->end}});
+  for (const Stmt* s : routine->func_body_stmts) {
+    CollectBlockScopes(s, path, true, out);
   }
+}
+
+std::string ChildInstancePath(const std::string& path,
+                              const RtlirModuleInst& child) {
+  std::string out = GenerateBlockPath(path, child.gen_block_path);
+  AppendLevel(out, child.simple_inst_name);
+  for (int64_t index : child.array.indices) out += std::format("[{}]", index);
+  return out;
+}
+
+void CollectSubroutineScopes(const RtlirModule* mod, const std::string& path,
+                             std::vector<DesignScope>& out) {
+  std::set<LocKey> generated;
+  for (const RtlirGenBlockSubroutine& sub : mod->gen_block_subroutines) {
+    generated.insert(KeyOf(sub.decl->loc));
+    CollectRoutineScopes(sub.decl, GenerateBlockPath(path, sub.gen_block_path),
+                         out);
+  }
+  for (const ModuleItem* routine : mod->function_decls) {
+    if (routine->method_class.empty() &&
+        generated.count(KeyOf(routine->loc)) == 0) {
+      CollectRoutineScopes(routine, path, out);
+    }
+  }
+}
+
+void CollectModuleScopes(const RtlirModule* mod, const std::string& path,
+                         std::vector<DesignScope>& out) {
+  out.push_back({path, DefinitionKind(*mod), mod->name, mod->decl->range});
+  for (const HierPath& block : mod->gen_block_instances) {
+    out.push_back({GenerateBlockPath(path, block),
+                   DesignScopeKind::kGenerateBlock,
+                   {},
+                   {}});
+  }
+  CollectSubroutineScopes(mod, path, out);
   for (const auto& proc : mod->processes) {
     const bool kWrittenProcedure =
         !proc.is_static_assertion && !proc.is_concurrent_clocked;
-    CollectBlockScopes(proc.body, path, kWrittenProcedure, out);
+    CollectBlockScopes(proc.body, GenerateBlockPath(path, proc.gen_block_path),
+                       kWrittenProcedure, out);
   }
   for (const auto& child : mod->children) {
     if (child.resolved == nullptr) continue;
-    CollectModuleScopes(child.resolved,
-                        path + "." + std::string(child.inst_name), out);
+    CollectModuleScopes(child.resolved, ChildInstancePath(path, child), out);
   }
 }
 
@@ -65,9 +131,21 @@ void CollectInstanceVariables(const RtlirModule* mod, const std::string& path,
 
 }  // namespace
 
-std::vector<std::string> CompleteHierarchicalScopeNames(
-    const RtlirDesign* design) {
-  std::vector<std::string> out;
+DesignScopeKind DefinitionKind(const RtlirModule& mod) {
+  if (mod.is_interface) return DesignScopeKind::kInterface;
+  if (mod.is_program) return DesignScopeKind::kProgram;
+  if (mod.is_checker) return DesignScopeKind::kChecker;
+  return DesignScopeKind::kModule;
+}
+
+bool IsModuleTaskFunctionOrNamedBlock(DesignScopeKind kind) {
+  return kind == DesignScopeKind::kModule || kind == DesignScopeKind::kTask ||
+         kind == DesignScopeKind::kFunction ||
+         kind == DesignScopeKind::kNamedBlock;
+}
+
+std::vector<DesignScope> DesignScopes(const RtlirDesign* design) {
+  std::vector<DesignScope> out;
   for (const auto* top : design->top_modules) {
     CollectModuleScopes(top, std::string(top->name), out);
   }

@@ -17,6 +17,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/types.h"
+#include "elaborator/design_scope_record.h"
 #include "parser/ast_stmt.h"
 #include "simulator/assert_control_log.h"
 #include "simulator/class_object.h"
@@ -108,11 +109,9 @@ class SimContext : public DeclaredNameTables,
 
   void SetInteractiveScope(std::string_view name);
   const std::string& InteractiveScope() const { return interactive_scope_; }
-  void RegisterHierarchicalScope(std::string_view name);
+  void RegisterDesignScope(DesignScope scope);
+  const DesignScope* FindDesignScope(std::string_view name) const;
   bool IsHierarchicalScope(std::string_view name) const;
-
-  void RecordListing(std::string_view name);
-  const std::string& LastListedScope() const { return last_listed_scope_; }
 
   std::vector<std::string> HierarchicalScopesUnder(std::string_view scope,
                                                    bool recursive) const;
@@ -468,8 +467,7 @@ class SimContext : public DeclaredNameTables,
   bool finish_requested_ = false;
   uint32_t runtime_error_count_ = 0;
   std::string interactive_scope_;
-  std::unordered_set<std::string> hierarchical_scopes_;
-  std::string last_listed_scope_;
+  std::unordered_map<std::string, DesignScope> design_scopes_;
   std::unordered_map<std::string, ScopeVariableSet> scope_variables_;
   OutputLog log_;
   CoverageControlState coverage_control_;

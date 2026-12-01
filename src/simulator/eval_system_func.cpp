@@ -14,6 +14,7 @@
 #include "parser/assertion_control_task.h"
 #include "parser/ast_expr.h"
 #include "simulator/coverage.h"
+#include "simulator/eval_annex_d_scopes.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_systask_internal.h"
 #include "simulator/evaluation.h"
@@ -409,7 +410,7 @@ static Logic4Vec EvalGetpattern(const Expr* expr, SimContext& ctx,
 static Logic4Vec EvalAnnexDScope(const Expr* expr, SimContext& ctx,
                                  Arena& arena) {
   if (!expr->args.empty() && expr->args[0]) {
-    std::string name = HierarchicalScopeName(expr->args[0]);
+    std::string name = ScopeArgumentOf(expr->args[0], ctx, arena).name;
     if (ctx.IsHierarchicalScope(name)) {
       ctx.SetInteractiveScope(name);
       VpiContext& vpi = GetGlobalVpiContext();
@@ -424,26 +425,6 @@ static Logic4Vec EvalAnnexDScope(const Expr* expr, SimContext& ctx,
               name + "' is none",
           Subclause("D.11"));
     }
-  }
-  return MakeLogic4VecVal(arena, 1, 0);
-}
-
-static Logic4Vec EvalAnnexDList(const Expr* expr, SimContext& ctx,
-                                Arena& arena) {
-  if (expr->args.empty() || !expr->args[0]) {
-    ctx.RecordListing(ctx.InteractiveScope());
-    return MakeLogic4VecVal(arena, 1, 0);
-  }
-  std::string name = HierarchicalScopeName(expr->args[0]);
-  if (ctx.IsHierarchicalScope(name)) {
-    ctx.RecordListing(name);
-  } else {
-    ctx.GetDiag().Error(
-        expr->args[0]->range.start,
-        "$list takes the complete hierarchical name of a module, task, "
-        "function, or named block, and '" +
-            name + "' is none",
-        Subclause("D.6"));
   }
   return MakeLogic4VecVal(arena, 1, 0);
 }

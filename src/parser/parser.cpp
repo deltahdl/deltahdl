@@ -747,7 +747,7 @@ ModuleDecl* Parser::ParseModuleDecl() {
   ParseModuleBody(*mod);
   Expect(TokenKind::kKwEndmodule, Subclause("23.2"));
   MatchEndLabel(mod->name);
-  mod->range.end = CurrentLoc();
+  mod->range.end = lexer_.TakenEnd();
   return mod;
 }
 

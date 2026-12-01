@@ -12,6 +12,7 @@ TEST(OptionalListParserParsing, NoArgument) {
       "  initial $list;\n"
       "endmodule\n");
   ASSERT_NE(r.cu, nullptr);
+  EXPECT_TRUE(r.diags.empty());
 }
 
 TEST(OptionalListParserParsing, HierarchicalArgument) {
@@ -20,6 +21,7 @@ TEST(OptionalListParserParsing, HierarchicalArgument) {
       "  initial $list(m.blk);\n"
       "endmodule\n");
   ASSERT_NE(r.cu, nullptr);
+  EXPECT_TRUE(r.diags.empty());
 }
 
 TEST(OptionalListParserParsing, MultiLevelHierarchicalArgument) {

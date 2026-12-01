@@ -11,6 +11,7 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/types.h"
+#include "elaborator/design_scope_record.h"
 #include "elaborator/design_scopes.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/global_clocking_sampled_value.h"
@@ -527,11 +528,14 @@ void Lowerer::RegisterDesignTiming() {
 }
 
 static void RegisterDesignScopes(const RtlirDesign* design, SimContext& ctx) {
-  if (!design->top_modules.empty()) {
-    ctx.SetInteractiveScope(design->top_modules.front()->name);
+  for (auto top = design->top_modules.rbegin();
+       top != design->top_modules.rend(); ++top) {
+    if (DefinitionKind(**top) == DesignScopeKind::kModule) {
+      ctx.SetInteractiveScope((*top)->name);
+    }
   }
-  for (const std::string& name : CompleteHierarchicalScopeNames(design)) {
-    ctx.RegisterHierarchicalScope(name);
+  for (DesignScope& scope : DesignScopes(design)) {
+    ctx.RegisterDesignScope(std::move(scope));
   }
   for (ScopeDeclaredVariables& vars : ModuleInstanceVariables(design)) {
     ctx.RegisterScopeVariables(

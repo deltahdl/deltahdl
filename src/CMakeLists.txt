@@ -323,6 +323,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/operator_classes.cpp
     elaborator/sensitivity.cpp
     elaborator/design_scopes.cpp
+    elaborator/annex_d_list_calls.cpp
     simulator/event_trigger.cpp
     simulator/net.cpp
     simulator/net_trireg.cpp
@@ -778,6 +779,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/eval_systask_writemem.cpp
     simulator/eval_systask_verif.cpp
     simulator/eval_system_func.cpp
+    simulator/eval_annex_d_scopes.cpp
     simulator/eval_systask_time.cpp
     simulator/deferred_caller.cpp
     simulator/eval_format_p.cpp

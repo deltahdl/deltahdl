@@ -50,7 +50,7 @@ struct ParserClassHelpers {
                         Subclause subclause) {
     p.Expect(end_keyword, subclause);
     p.MatchEndLabel(decl->name);
-    decl->range.end = p.CurrentLoc();
+    decl->range.end = p.lexer_.TakenEnd();
   }
 
   static bool ConsumeQualifier(Parser& p, ClassMember* m, bool& proto) {

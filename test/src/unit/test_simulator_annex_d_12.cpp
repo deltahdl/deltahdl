@@ -204,6 +204,62 @@ TEST(OptionalShowScopesSim, AVariableArgumentDecidesByItsValue) {
             "t.blk\nt.c1\nt.tt\n");
 }
 
+std::string KindsDesignWith(const std::string& call) {
+  std::string src =
+      "interface ifc;\n"
+      "  task it; endtask\n"
+      "  initial begin : ib\n"
+      "  end\n"
+      "endinterface\n"
+      "checker chk;\n"
+      "endchecker\n"
+      "module leaf;\n"
+      "endmodule\n"
+      "module t;\n"
+      "  leaf m1();\n"
+      "  ifc u();\n"
+      "  chk c1();\n"
+      "  if (1) begin : g\n"
+      "    task gt; endtask\n"
+      "    function int gf; return 0; endfunction\n"
+      "    initial begin : gb\n"
+      "    end\n"
+      "  end\n"
+      "  task tt;\n"
+      "    begin : tb\n"
+      "    end\n"
+      "  endtask\n"
+      "  initial ";
+  src += call;
+  src += "\nendmodule\n";
+  return src;
+}
+
+TEST(OptionalShowScopesSim, InstancesOfNoModuleAndGenerateBlocksAreNotListed) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(KindsDesignWith("$showscopes;"), f), "t.m1\nt.tt\n");
+}
+
+TEST(OptionalShowScopesSim, ScopesInsideOthersAreListedByTheirFullPath) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(KindsDesignWith("$showscopes(1);"), f),
+            "t.g.gb\nt.g.gf\nt.g.gt\nt.m1\nt.tt\nt.tt.tb\nt.u.ib\nt.u.it\n");
+}
+
+TEST(OptionalShowScopesSim, AMethodDefinedOutsideItsClassIsNotListed) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    extern function void m();\n"
+                       "  endclass\n"
+                       "  function void C::m(); endfunction\n"
+                       "  task tt; endtask\n"
+                       "  initial $showscopes;\n"
+                       "endmodule\n",
+                       f),
+            "t.tt\n");
+}
+
 constexpr const char* kShowScopesForm =
     "$showscopes is written as a task statement with no argument list or with "
     "one integer argument, and this call is not";
