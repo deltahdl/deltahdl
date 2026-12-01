@@ -553,6 +553,92 @@ TEST(HierarchicalNameFormat, StaticInitializerNamesItsInstance) {
 }
 
 TEST(HierarchicalNameFormat,
+     AVariableInAGenerateBlockIsNamedThroughItInItsInitializer) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module leaf;\n"
+                       "  if (1) begin : g\n"
+                       "    string s = $sformatf(\"%m\");\n"
+                       "    initial #6 $display(\"%s\", s);\n"
+                       "  end\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  if (1) begin : g\n"
+                       "    string s = $sformatf(\"%m\");\n"
+                       "    initial #1 $display(\"%s\", s);\n"
+                       "    if (1) begin : h\n"
+                       "      string s = $sformatf(\"%m\");\n"
+                       "      initial #2 $display(\"%s\", s);\n"
+                       "    end\n"
+                       "  end\n"
+                       "  for (genvar i = 0; i < 2; i++) begin : l\n"
+                       "    string s = $sformatf(\"%m\");\n"
+                       "    initial #(3 + i) $display(\"%s\", s);\n"
+                       "  end\n"
+                       "  case (1)\n"
+                       "    1: begin : c\n"
+                       "      string s = $sformatf(\"%m\");\n"
+                       "      initial #5 $display(\"%s\", s);\n"
+                       "    end\n"
+                       "  endcase\n"
+                       "  leaf u();\n"
+                       "endmodule\n",
+                       f),
+            "t.g\nt.g.h\nt.l[0]\nt.l[1]\nt.c\nt.u.g\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AVariableInAnUnnamedGenerateBlockIsNamedByTheBlocksExternalName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  if (1) begin\n"
+                       "    string s = $sformatf(\"%m\");\n"
+                       "    initial #1 $display(\"%s\", s);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "t.genblk1\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AVariableInAGenerateBlockOfAnInterfaceOrProgramIsNamedThroughIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface ifc;\n"
+                       "  if (1) begin : g\n"
+                       "    string s = $sformatf(\"%m\");\n"
+                       "    initial #1 $display(\"%s\", s);\n"
+                       "  end\n"
+                       "endinterface\n"
+                       "program p;\n"
+                       "  if (1) begin : g\n"
+                       "    string s = $sformatf(\"%m\");\n"
+                       "    initial #2 $display(\"%s\", s);\n"
+                       "  end\n"
+                       "endprogram\n"
+                       "module t;\n"
+                       "  ifc i();\n"
+                       "  p q();\n"
+                       "endmodule\n",
+                       f),
+            "t.i.g\nt.q.g\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AnInitializerWaitingForTheDesignInAGenerateBlockIsNamedThroughIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  function string tail();\n"
+                       "    return \"!\";\n"
+                       "  endfunction\n"
+                       "  if (1) begin : g\n"
+                       "    string s = {$sformatf(\"%m\"), tail()};\n"
+                       "    initial #1 $display(\"%s\", s);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "t.g!\n");
+}
+
+TEST(HierarchicalNameFormat,
      DISABLED_AnUnnamedForkInsideANamedBlockNamesTheBlock) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module chip;\n"

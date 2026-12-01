@@ -40,6 +40,12 @@ std::string InstanceHierName(std::string_view inst_prefix,
   return name;
 }
 
+std::string LoweringHierName(const SimContext& ctx) {
+  std::string name = InstanceHierName(ctx.ActiveInstancePrefix(), ctx);
+  AppendLevel(name, ctx.LoweringGenBlockName());
+  return name;
+}
+
 std::string CurrentProcessHierName(const Process& proc, const SimContext& ctx) {
   if (proc.caller_inst_prefixes.empty()) return ProcessHierName(proc, ctx);
   std::string name = InstanceHierName(ctx.ActiveInstancePrefix(), ctx);
@@ -57,9 +63,8 @@ std::string ProcessHierName(const Process& proc, const SimContext& ctx) {
 
 std::string ScopeHierName(const SimContext& ctx) {
   Process* proc = ctx.CurrentProcess();
-  std::string name = proc != nullptr
-                         ? CurrentProcessHierName(*proc, ctx)
-                         : InstanceHierName(ctx.ActiveInstancePrefix(), ctx);
+  std::string name = proc != nullptr ? CurrentProcessHierName(*proc, ctx)
+                                     : LoweringHierName(ctx);
   const std::vector<std::string_view>& scopes = ctx.ActiveNamedScopes();
   for (size_t i = ctx.SubroutineNamedScopeBase(); i < scopes.size(); ++i) {
     AppendLevel(name, scopes[i]);

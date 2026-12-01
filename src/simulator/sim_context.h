@@ -11,6 +11,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -215,6 +216,12 @@ class SimContext : public DeclaredNameTables,
   bool IsReactiveContext() const;
 
   void SetLoweringInstancePrefix(std::string_view prefix);
+  void SetLoweringGenBlockName(std::string name) {
+    lowering_gen_block_name_ = std::move(name);
+  }
+  std::string_view LoweringGenBlockName() const {
+    return lowering_gen_block_name_;
+  }
 
   std::string ActiveInstancePrefix() const;
   std::string_view ActiveGenBlockPrefix() const;
@@ -461,6 +468,7 @@ class SimContext : public DeclaredNameTables,
   Process* current_process_ = nullptr;
   const std::vector<std::string>* lowering_gen_prefixes_ = nullptr;
   std::string lowering_inst_prefix_;
+  std::string lowering_gen_block_name_;
   UnitScopes units_;
   InstancePrefixOverrideState prefix_override_;
   bool stop_requested_ = false;

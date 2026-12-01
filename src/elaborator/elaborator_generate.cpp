@@ -172,7 +172,8 @@ void Elaborator::ElaborateGenerateBlockItem(ModuleItem* item,
   StampGenBlockInstance(mod->children, first_child, gen_loop_consts_,
                         gen_prefix_scopes_);
   StampGenBlockPrefixes(mod->aliases, first_alias, gen_prefix_scopes_);
-  StampGenBlockPrefixes(mod->variables, first_var, gen_prefix_scopes_);
+  StampGenBlockScope(mod->variables, first_var, gen_block_path_,
+                     gen_prefix_scopes_);
 }
 
 struct EnclosingTypedefs {

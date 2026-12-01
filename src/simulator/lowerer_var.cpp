@@ -389,7 +389,9 @@ void Lowerer::LowerBlockScopedVarInit(std::string_view name,
   if (!var_inits_ran_ && InitWaitsForDesign(var)) {
     DeferVarInit(name, var, v, width);
   } else {
+    ctx_.SetLoweringGenBlockName(GenBlockName(var.gen_block_path));
     LowerVarInit(name, var, v, width);
+    ctx_.SetLoweringGenBlockName({});
   }
   ctx_.SetLoweringGenPrefixes(nullptr);
 }
@@ -444,6 +446,7 @@ void Lowerer::DeferVarInit(std::string_view name, const RtlirVariable& var,
         stand_in.inst_prefix = prefix;
         stand_in.gen_prefixes.assign(var.gen_block_prefixes.begin(),
                                      var.gen_block_prefixes.end());
+        stand_in.gen_block_name = GenBlockName(var.gen_block_path);
         CallerStandIn in_owner(&stand_in, ctx_);
         GenBlockConstFrame loop_consts(var.gen_block_consts, ctx_, arena_);
         const std::vector<std::string> kBlockPrefixes(

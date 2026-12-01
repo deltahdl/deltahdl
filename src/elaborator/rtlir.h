@@ -173,6 +173,7 @@ struct RtlirVariable {
   SourceLoc loc;
   std::string_view gen_block_prefix;
   GenBlockPrefixes gen_block_prefixes;
+  HierPath gen_block_path;
   bool takes_value_range = false;
 };
 
