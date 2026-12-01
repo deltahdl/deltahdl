@@ -50,12 +50,10 @@ using ExprFixture = SimFixture;
 using SyncFixture = SimFixtureSeeded;
 
 using SampledLetFixture = SimFixture;
-using CompiledSimFixture = SimFixture;
 using DpiSimFixture = SimFixture;
 using AssertionSimFixture = SimFixture;
 using StmtFixture = SimFixtureSeeded;
 using ClockingSimFixture = SimFixtureSeeded;
-using MtSimFixture = SimFixture;
 
 inline std::string_view TopNameOf(const CompilationUnit* cu) {
   return cu->modules.empty() ? std::string_view() : cu->modules.back()->name;

@@ -5,7 +5,6 @@
 #include "fixture_simulator.h"
 #include "helpers_string_var.h"
 #include "lexer/token.h"
-#include "simulator/adv_sim.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
 
@@ -13,27 +12,23 @@ using namespace delta;
 
 namespace {
 
-TEST(StringDataType, DefaultEmptyString) {
-  SvString s;
-  EXPECT_EQ(s.Len(), 0u);
-  EXPECT_EQ(s.Get(), "");
-}
-
-TEST(StringDataType, StringSetAndGet) {
-  SvString s;
-  s.Set("hello");
-  EXPECT_EQ(s.Get(), "hello");
-  EXPECT_EQ(s.Len(), 5u);
-}
-
-TEST(StringDataType, StringEqualityComparison) {
-  SvString a;
-  SvString b;
-  a.Set("abc");
-  b.Set("abc");
-  EXPECT_TRUE(a == b);
-  b.Set("xyz");
-  EXPECT_FALSE(a == b);
+TEST(StringDataType, EqualityOfTwoStringVariablesIsOneOnlyWhenTheyMatch) {
+  SimFixture f;
+  auto* n = RunAndFindVar(
+      "module m;\n"
+      "  string a, b;\n"
+      "  int n;\n"
+      "  initial begin\n"
+      "    a = \"abc\";\n"
+      "    b = \"abc\";\n"
+      "    n = (a == b);\n"
+      "    b = \"abd\";\n"
+      "    n = n + 2 * (a == b);\n"
+      "  end\n"
+      "endmodule\n",
+      f, "n");
+  ASSERT_NE(n, nullptr);
+  EXPECT_EQ(n->value.ToUint64(), 1u);
 }
 
 TEST(StringDataType, IdentifierStringPropagation) {

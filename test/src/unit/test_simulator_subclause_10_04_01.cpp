@@ -6,9 +6,6 @@
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
-#include "parser/ast_expr.h"
-#include "parser/ast_stmt.h"
-#include "simulator/compiled_sim.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 
@@ -27,32 +24,6 @@ TEST(BlockingAssignSim, BlockingOverwriteInOrder) {
       "endmodule\n",
       "x");
   EXPECT_EQ(result, 200u);
-}
-
-TEST(BlockingAssignCompiledSim, ExecuteBlockingAssign) {
-  CompiledSimFixture f;
-  auto* x_var = f.ctx.CreateVariable("x", 32);
-  x_var->value = MakeLogic4VecVal(f.arena, 32, 0);
-
-  auto* lhs = f.arena.Create<Expr>();
-  lhs->kind = ExprKind::kIdentifier;
-  lhs->text = "x";
-  auto* rhs = f.arena.Create<Expr>();
-  rhs->kind = ExprKind::kIntegerLiteral;
-  rhs->int_val = 42;
-  auto* assign = f.arena.Create<Stmt>();
-  assign->kind = StmtKind::kBlockingAssign;
-  assign->lhs = lhs;
-  assign->rhs = rhs;
-
-  auto* block = f.arena.Create<Stmt>();
-  block->kind = StmtKind::kBlock;
-  block->stmts.push_back(assign);
-
-  auto compiled = ProcessCompiler::Compile(1, block);
-  EXPECT_TRUE(compiled.IsValid());
-  compiled.Execute(f.ctx);
-  EXPECT_EQ(x_var->value.ToUint64(), 42u);
 }
 
 TEST(BlockingAssignSim, EightBitAssignPreservesWidth) {

@@ -10,8 +10,6 @@
 #include "helpers_scheduler.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
-#include "parser/ast_stmt.h"
-#include "simulator/compiled_sim.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
 
@@ -259,43 +257,6 @@ TEST(OperatorSim, BinaryPower) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 32u);
-}
-
-TEST(CompiledSim, ExecuteExpressionEval) {
-  CompiledSimFixture f;
-  auto* a_var = f.ctx.CreateVariable("a", 32);
-  a_var->value = MakeLogic4VecVal(f.arena, 32, 10);
-  auto* b_var = f.ctx.CreateVariable("b", 32);
-  b_var->value = MakeLogic4VecVal(f.arena, 32, 20);
-  auto* c_var = f.ctx.CreateVariable("c", 32);
-  c_var->value = MakeLogic4VecVal(f.arena, 32, 0);
-
-  auto* lhs = f.arena.Create<Expr>();
-  lhs->kind = ExprKind::kIdentifier;
-  lhs->text = "c";
-  auto* a_ref = f.arena.Create<Expr>();
-  a_ref->kind = ExprKind::kIdentifier;
-  a_ref->text = "a";
-  auto* b_ref = f.arena.Create<Expr>();
-  b_ref->kind = ExprKind::kIdentifier;
-  b_ref->text = "b";
-  auto* add = f.arena.Create<Expr>();
-  add->kind = ExprKind::kBinary;
-  add->op = TokenKind::kPlus;
-  add->lhs = a_ref;
-  add->rhs = b_ref;
-  auto* assign = f.arena.Create<Stmt>();
-  assign->kind = StmtKind::kBlockingAssign;
-  assign->lhs = lhs;
-  assign->rhs = add;
-
-  auto* block = f.arena.Create<Stmt>();
-  block->kind = StmtKind::kBlock;
-  block->stmts.push_back(assign);
-
-  auto compiled = ProcessCompiler::Compile(1, block);
-  compiled.Execute(f.ctx);
-  EXPECT_EQ(c_var->value.ToUint64(), 30u);
 }
 
 TEST(EvalOp, PowerBasic) {

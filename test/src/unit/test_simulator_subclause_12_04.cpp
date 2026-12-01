@@ -1,73 +1,13 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
-
 #include "common/types.h"
 #include "fixture_simulator.h"
-#include "parser/ast_expr.h"
-#include "parser/ast_stmt.h"
-#include "simulator/compiled_sim.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-Expr* MakeIdentExpr(Arena& arena, const char* name) {
-  auto* expr = arena.Create<Expr>();
-  expr->kind = ExprKind::kIdentifier;
-  expr->text = name;
-  return expr;
-}
-
-Stmt* MakeAssignStmt(Arena& arena, const char* lhs_name, uint64_t rhs_value) {
-  auto* lhs = MakeIdentExpr(arena, lhs_name);
-  auto* rhs = arena.Create<Expr>();
-  rhs->kind = ExprKind::kIntegerLiteral;
-  rhs->int_val = rhs_value;
-  auto* stmt = arena.Create<Stmt>();
-  stmt->kind = StmtKind::kBlockingAssign;
-  stmt->lhs = lhs;
-  stmt->rhs = rhs;
-  return stmt;
-}
-
-CompiledProcess CompileIfElseAssignOut(CompiledSimFixture& f, uint64_t then_val,
-                                       uint64_t else_val) {
-  auto* cond = MakeIdentExpr(f.arena, "sel");
-  auto* then_stmt = MakeAssignStmt(f.arena, "out", then_val);
-  auto* else_stmt = MakeAssignStmt(f.arena, "out", else_val);
-
-  auto* if_stmt = f.arena.Create<Stmt>();
-  if_stmt->kind = StmtKind::kIf;
-  if_stmt->condition = cond;
-  if_stmt->then_branch = then_stmt;
-  if_stmt->else_branch = else_stmt;
-
-  auto* block = f.arena.Create<Stmt>();
-  block->kind = StmtKind::kBlock;
-  block->stmts.push_back(if_stmt);
-
-  auto compiled = ProcessCompiler::Compile(1, block);
-  compiled.Execute(f.ctx);
-  return compiled;
-}
-
-TEST(ConditionalStatementSim, ExecuteIfElse) {
-  CompiledSimFixture f;
-  auto* sel = f.ctx.CreateVariable("sel", 1);
-  sel->value = MakeLogic4VecVal(f.arena, 1, 1);
-  auto* out = f.ctx.CreateVariable("out", 32);
-  out->value = MakeLogic4VecVal(f.arena, 32, 0);
-
-  auto compiled = CompileIfElseAssignOut(f, 1, 0);
-  EXPECT_EQ(out->value.ToUint64(), 1u);
-
-  sel->value = MakeLogic4VecVal(f.arena, 1, 0);
-  compiled.Execute(f.ctx);
-  EXPECT_EQ(out->value.ToUint64(), 0u);
-}
 
 TEST(ConditionalStatementSim, IfTrueTakesThenBranch) {
   SimFixture f;
@@ -434,32 +374,6 @@ TEST(ConditionalStatementSim, MatchesPredicateFalseTakesElseBranch) {
   EXPECT_EQ(var->value.ToUint64(), 99u);
 }
 
-TEST(ConditionalStatementSim, CompiledIfXSkipsThenBranch) {
-  CompiledSimFixture f;
-  auto* sel = f.ctx.CreateVariable("sel", 1);
-  sel->value = MakeLogic4Vec(f.arena, 1);
-  sel->value.words[0].aval = 1;
-  sel->value.words[0].bval = 1;
-  auto* out = f.ctx.CreateVariable("out", 32);
-  out->value = MakeLogic4VecVal(f.arena, 32, 99);
-
-  auto* cond = MakeIdentExpr(f.arena, "sel");
-  auto* then_stmt = MakeAssignStmt(f.arena, "out", 42);
-
-  auto* if_stmt = f.arena.Create<Stmt>();
-  if_stmt->kind = StmtKind::kIf;
-  if_stmt->condition = cond;
-  if_stmt->then_branch = then_stmt;
-
-  auto* block = f.arena.Create<Stmt>();
-  block->kind = StmtKind::kBlock;
-  block->stmts.push_back(if_stmt);
-
-  auto compiled = ProcessCompiler::Compile(1, block);
-  compiled.Execute(f.ctx);
-  EXPECT_EQ(out->value.ToUint64(), 99u);
-}
-
 TEST(ConditionalStatementSim, DanglingElseBindsInnerIfAtRuntime) {
   SimFixture f;
   auto* var = RunAndFindVar(
@@ -513,19 +427,6 @@ TEST(ConditionalStatementSim, BeginEndForcesElseOntoOuterIfAtRuntime) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 2u);
-}
-
-TEST(ConditionalStatementSim, CompiledIfZRunsElseBranch) {
-  CompiledSimFixture f;
-  auto* sel = f.ctx.CreateVariable("sel", 1);
-  sel->value = MakeLogic4Vec(f.arena, 1);
-  sel->value.words[0].aval = 0;
-  sel->value.words[0].bval = 1;
-  auto* out = f.ctx.CreateVariable("out", 32);
-  out->value = MakeLogic4VecVal(f.arena, 32, 7);
-
-  CompileIfElseAssignOut(f, 42, 11);
-  EXPECT_EQ(out->value.ToUint64(), 11u);
 }
 
 TEST(ConditionalStatementSim, WideConditionInAFunctionReadsEveryWord) {

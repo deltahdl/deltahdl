@@ -496,7 +496,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/lowerer_package_class_vars.cpp
     simulator/vcd_writer.cpp
     simulator/vcd_writer_port.cpp
-    simulator/adv_sim.cpp
     simulator/vpi.cpp
     simulator/clocking.cpp
     simulator/checker_instance_scheduling.cpp
@@ -526,8 +525,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/dpi_task_call.cpp
     simulator/dpi_time.cpp
     simulator/dpi_runtime.cpp
-    simulator/compiled_sim.cpp
-    simulator/mt_sim.cpp
     simulator/constraint_solver.cpp
     simulator/module_path_delay.cpp
     simulator/module_path_drive.cpp
