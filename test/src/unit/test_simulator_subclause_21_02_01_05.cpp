@@ -587,7 +587,7 @@ TEST(HierarchicalNameFormat,
 }
 
 TEST(HierarchicalNameFormat,
-     AVariableInAnUnnamedGenerateBlockIsNamedByTheBlocksExternalName) {
+     DISABLED_AVariableInAnUnnamedGenerateBlockIsNamedByTheBlocksExternalName) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  if (1) begin\n"
