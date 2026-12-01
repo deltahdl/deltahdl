@@ -589,7 +589,7 @@ TEST(EventControlSim, ClockingBlockInputResolvesThroughClockingManager) {
   auto* data = f.ctx.CreateVariable("data", 8);
   data->value = MakeLogic4VecVal(f.arena, 8, 0x00);
 
-  ClockingManager cmgr;
+  ClockingManager& cmgr = f.ctx.AcquireClockingManager();
   ClockingBlock block;
   block.name = "cb";
   block.clock_signal = "clk";
@@ -599,7 +599,6 @@ TEST(EventControlSim, ClockingBlockInputResolvesThroughClockingManager) {
   sig.direction = ClockingDir::kInput;
   block.signals.push_back(sig);
   cmgr.Register(block);
-  f.ctx.SetClockingManager(&cmgr);
 
   auto* member = f.arena.Create<Expr>();
   member->kind = ExprKind::kMemberAccess;

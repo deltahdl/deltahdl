@@ -365,8 +365,8 @@ TEST(DpiDisableProtocol, TheFirstDisableProtocolViolationIsTheRecordedError) {
 }
 
 struct AnImportDisabledInADesign {
-  DpiRuntime rt;
   SimFixture f;
+  DpiRuntime& rt = f.ctx.AcquireDpiRuntime();
   std::string err;
 
   explicit AnImportDisabledInADesign(bool acknowledge) {
@@ -382,7 +382,6 @@ struct AnImportDisabledInADesign {
       return DpiArgValue::FromInt(0);
     };
     rt.RegisterImport(std::move(func));
-    f.ctx.SetDpiRuntime(&rt);
     CaptureStderr();
     EvalFunctionCall(ParseExprFrom("wander(1)", f), f.ctx, f.arena);
     err = GetCapturedStderr();

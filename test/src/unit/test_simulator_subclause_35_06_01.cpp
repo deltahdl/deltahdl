@@ -154,8 +154,8 @@ TEST(DpiArgumentPassing, OutputRealRoundedToIntegerActualOnCopyOut) {
 }
 
 struct FourStateActual {
-  DpiRuntime dpi;
   SimFixture f;
+  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   SvLogicVecVal seen = {};
 
   FourStateActual(Direction direction, SvLogicVecVal actual,
@@ -173,7 +173,6 @@ struct FourStateActual {
       return DpiArgValue::FromInt(0);
     };
     dpi.RegisterImport(std::move(func));
-    f.ctx.SetDpiRuntime(&dpi);
     auto* var = f.ctx.CreateVariable("a", 4);
     var->value = MakeLogic4Vec(f.arena, 4);
     var->value.words[0] = Logic4Word{actual.aval, actual.bval};
@@ -190,8 +189,8 @@ struct PackedFormal {
 };
 
 struct WideActual {
-  DpiRuntime dpi;
   SimFixture f;
+  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   std::vector<SvLogicVecVal> seen;
 
   WideActual(PackedFormal decl, Logic4Word lo, Logic4Word hi,
@@ -218,7 +217,6 @@ struct WideActual {
       return DpiArgValue::FromInt(0);
     };
     dpi.RegisterImport(std::move(func));
-    f.ctx.SetDpiRuntime(&dpi);
     auto* var = f.ctx.CreateVariable("k", decl.width);
     var->value = MakeLogic4Vec(f.arena, decl.width);
     var->value.words[0] = lo;
@@ -319,8 +317,8 @@ TEST(DpiArgumentPassingInADesign, AnOutputFormalsUnknownBitReachesTheActual) {
 }
 
 struct TwoStateFormal {
-  DpiRuntime dpi;
   SimFixture f;
+  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   DpiArgValue seen;
 
   TwoStateFormal(DataTypeKind formal, SvLogicVecVal actual) {
@@ -335,7 +333,6 @@ struct TwoStateFormal {
       return DpiArgValue::FromInt(0);
     };
     dpi.RegisterImport(std::move(func));
-    f.ctx.SetDpiRuntime(&dpi);
     auto* var = f.ctx.CreateVariable("a", 4);
     var->value = MakeLogic4Vec(f.arena, 4);
     var->value.words[0] = Logic4Word{actual.aval, actual.bval};

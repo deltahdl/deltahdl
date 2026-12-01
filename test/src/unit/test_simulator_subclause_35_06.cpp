@@ -34,9 +34,8 @@ static void RegisterProbe(DpiRuntime& dpi, SimFixture& f) {
 
 TEST(DpiCallArgumentBinding, PositionalCallBindsInOrder) {
   SimFixture f;
-  DpiRuntime dpi;
+  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   RegisterProbe(dpi, f);
-  f.ctx.SetDpiRuntime(&dpi);
 
   auto* call = ParseExprFrom("sv_probe(2, 8)", f);
   auto result = EvalFunctionCall(call, f.ctx, f.arena).ToUint64();
@@ -45,9 +44,8 @@ TEST(DpiCallArgumentBinding, PositionalCallBindsInOrder) {
 
 TEST(DpiCallArgumentBinding, NamedArgumentsBindToMatchingFormals) {
   SimFixture f;
-  DpiRuntime dpi;
+  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   RegisterProbe(dpi, f);
-  f.ctx.SetDpiRuntime(&dpi);
 
   auto* call = ParseExprFrom("sv_probe(.b(7), .a(3))", f);
   auto result = EvalFunctionCall(call, f.ctx, f.arena).ToUint64();
@@ -56,9 +54,8 @@ TEST(DpiCallArgumentBinding, NamedArgumentsBindToMatchingFormals) {
 
 TEST(DpiCallArgumentBinding, OmittedArgumentUsesDefault) {
   SimFixture f;
-  DpiRuntime dpi;
+  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   RegisterProbe(dpi, f);
-  f.ctx.SetDpiRuntime(&dpi);
 
   auto* call = ParseExprFrom("sv_probe(5)", f);
   auto result = EvalFunctionCall(call, f.ctx, f.arena).ToUint64();
@@ -67,9 +64,8 @@ TEST(DpiCallArgumentBinding, OmittedArgumentUsesDefault) {
 
 TEST(DpiCallArgumentBinding, MixedPositionalAndNamedBinding) {
   SimFixture f;
-  DpiRuntime dpi;
+  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   RegisterProbe(dpi, f);
-  f.ctx.SetDpiRuntime(&dpi);
 
   auto* call = ParseExprFrom("sv_probe(4, .b(6))", f);
   auto result = EvalFunctionCall(call, f.ctx, f.arena).ToUint64();
@@ -78,9 +74,8 @@ TEST(DpiCallArgumentBinding, MixedPositionalAndNamedBinding) {
 
 TEST(DpiCallArgumentBinding, NamedBindingOmittingDefaultedFormal) {
   SimFixture f;
-  DpiRuntime dpi;
+  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   RegisterProbe(dpi, f);
-  f.ctx.SetDpiRuntime(&dpi);
 
   auto* call = ParseExprFrom("sv_probe(.a(3))", f);
   auto result = EvalFunctionCall(call, f.ctx, f.arena).ToUint64();

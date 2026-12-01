@@ -20,7 +20,7 @@ TEST(CycleDelaySim, EdgeCallbackCountsThreeEdges) {
   auto* clk = f.ctx.CreateVariable("clk", 1);
   clk->value = MakeLogic4VecVal(f.arena, 1, 0);
 
-  ClockingManager cmgr;
+  ClockingManager& cmgr = f.ctx.AcquireClockingManager();
   ClockingBlock block;
   block.name = "cb";
   block.clock_signal = "clk";
@@ -31,8 +31,6 @@ TEST(CycleDelaySim, EdgeCallbackCountsThreeEdges) {
 
   cmgr.SetDefaultClocking("cb");
   EXPECT_EQ(cmgr.GetDefaultClocking(), "cb");
-
-  f.ctx.SetClockingManager(&cmgr);
 
   SchedulePosedge(f, clk, 10);
   ScheduleNegedge(f, clk, 15);
@@ -102,7 +100,7 @@ TEST(CycleDelaySim, ZeroDelayEventTimeRecordedFromClockWatcher) {
   auto* clk = f.ctx.CreateVariable("clk", 1);
   clk->value = MakeLogic4VecVal(f.arena, 1, 0);
 
-  ClockingManager cmgr;
+  ClockingManager& cmgr = f.ctx.AcquireClockingManager();
   ClockingBlock block;
   block.name = "cb";
   block.clock_signal = "clk";
@@ -111,7 +109,6 @@ TEST(CycleDelaySim, ZeroDelayEventTimeRecordedFromClockWatcher) {
   block.default_output_skew = SimTime{0};
   cmgr.Register(block);
   cmgr.SetDefaultClocking("cb");
-  f.ctx.SetClockingManager(&cmgr);
 
   SchedulePosedge(f, clk, 10);
   cmgr.Attach(f.ctx, f.scheduler);

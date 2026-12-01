@@ -17,8 +17,8 @@ using namespace delta;
 namespace {
 
 struct ImportResultOfType {
-  DpiRuntime dpi;
   SimFixture f;
+  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   Logic4Vec result;
 
   ImportResultOfType(DataTypeKind kind, const DpiArgValue& value) {
@@ -30,7 +30,6 @@ struct ImportResultOfType {
       return value;
     };
     dpi.RegisterImport(std::move(func));
-    f.ctx.SetDpiRuntime(&dpi);
     result = EvalFunctionCall(ParseExprFrom("sv_result()", f), f.ctx, f.arena);
   }
 };

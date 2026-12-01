@@ -44,7 +44,6 @@ void SampleThenDropSignal(SimFixture& f, ClockingManager& cmgr,
 
   SetupClockingBlock(
       f, cmgr, {"cb", Edge::kPosedge, {0}, {0}, "a", ClockingDir::kInput});
-  f.ctx.SetClockingManager(&cmgr);
 
   SchedulePosedge(f, clk, 10);
 
@@ -59,7 +58,7 @@ void SampleThenDropSignal(SimFixture& f, ClockingManager& cmgr,
 
 TEST(ClockingConcurrentAssertion, ClockingVariableInAssertionReadsBlockSample) {
   SimFixture f;
-  ClockingManager cmgr;
+  ClockingManager& cmgr = f.ctx.AcquireClockingManager();
   SampleThenDropSignal(f, cmgr, 1);
 
   auto* a = f.ctx.FindVariable("a");
@@ -79,10 +78,9 @@ TEST(ClockingConcurrentAssertion,
   auto* data = f.ctx.CreateVariable("data", 8);
   data->value = MakeLogic4VecVal(f.arena, 8, 0xA5);
 
-  ClockingManager cmgr;
+  ClockingManager& cmgr = f.ctx.AcquireClockingManager();
   SetupClockingBlock(
       f, cmgr, {"cb", Edge::kPosedge, {0}, {0}, "data", ClockingDir::kInput});
-  f.ctx.SetClockingManager(&cmgr);
 
   SchedulePosedge(f, clk, 10);
 
@@ -109,10 +107,9 @@ TEST(ClockingConcurrentAssertion, PlainVariableInAssertionIsNotRedirected) {
   auto* b = f.ctx.CreateVariable("b", 1);
   b->value = MakeLogic4VecVal(f.arena, 1, 1);
 
-  ClockingManager cmgr;
+  ClockingManager& cmgr = f.ctx.AcquireClockingManager();
   SetupClockingBlock(
       f, cmgr, {"cb", Edge::kPosedge, {0}, {0}, "a", ClockingDir::kInput});
-  f.ctx.SetClockingManager(&cmgr);
 
   SchedulePosedge(f, clk, 10);
 
@@ -133,7 +130,7 @@ TEST(ClockingConcurrentAssertion, PlainVariableInAssertionIsNotRedirected) {
 
 TEST(ClockingConcurrentAssertion, AllNamingsObserveTheSameBlockSample) {
   SimFixture f;
-  ClockingManager cmgr;
+  ClockingManager& cmgr = f.ctx.AcquireClockingManager();
   SampleThenDropSignal(f, cmgr, 1);
 
   auto* mgr = f.ctx.GetClockingManager();
@@ -149,7 +146,7 @@ TEST(ClockingConcurrentAssertion, AllNamingsObserveTheSameBlockSample) {
 
 TEST(ClockingConcurrentAssertion, ZeroBlockSampleInAssertionOverridesLive) {
   SimFixture f;
-  ClockingManager cmgr;
+  ClockingManager& cmgr = f.ctx.AcquireClockingManager();
   SampleThenDropSignal(f, cmgr, 0);
 
   auto* a = f.ctx.FindVariable("a");

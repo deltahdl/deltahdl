@@ -212,13 +212,12 @@ TEST(DpiArgumentDirections, LegacyInputOnlyCallbackLeavesActualUnchanged) {
 }
 
 struct TouchingAnActual {
-  DpiRuntime dpi;
   SimFixture f;
+  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   uint64_t seen = 0;
 
   TouchingAnActual(Direction direction, uint64_t wrote, uint64_t actual) {
     RegisterTouchImport(dpi, direction, wrote, &seen);
-    f.ctx.SetDpiRuntime(&dpi);
     auto* var = f.ctx.CreateVariable("a", 32);
     var->value = MakeLogic4VecVal(f.arena, 32, actual);
     EvalFunctionCall(ParseExprFrom("touch(a)", f), f.ctx, f.arena);
@@ -258,8 +257,8 @@ TEST(DpiArgumentDirectionsInADesign, AnInoutActualTakesWhatTheImportWrote) {
 }
 
 TEST(DpiArgumentDirectionsInADesign, ANamedActualTakesItsOwnFormalsValue) {
-  DpiRuntime dpi;
   SimFixture f;
+  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   DpiRtFunction func;
   func.c_name = "c_pair";
   func.sv_name = "pair";
@@ -272,7 +271,6 @@ TEST(DpiArgumentDirectionsInADesign, ANamedActualTakesItsOwnFormalsValue) {
     return DpiArgValue::FromInt(0);
   };
   dpi.RegisterImport(std::move(func));
-  f.ctx.SetDpiRuntime(&dpi);
   f.ctx.CreateVariable("one", 32)->value = MakeLogic4VecVal(f.arena, 32, 0);
   f.ctx.CreateVariable("two", 32)->value = MakeLogic4VecVal(f.arena, 32, 0);
 
@@ -283,8 +281,8 @@ TEST(DpiArgumentDirectionsInADesign, ANamedActualTakesItsOwnFormalsValue) {
 }
 
 TEST(DpiArgumentDirectionsInADesign, AnImportWritingNothingYieldsItsResult) {
-  DpiRuntime dpi;
   SimFixture f;
+  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   DpiRtFunction func;
   func.c_name = "c_double";
   func.sv_name = "twice";
@@ -294,7 +292,6 @@ TEST(DpiArgumentDirectionsInADesign, AnImportWritingNothingYieldsItsResult) {
     return DpiArgValue::FromInt(args[0].AsInt() * 2);
   };
   dpi.RegisterImport(std::move(func));
-  f.ctx.SetDpiRuntime(&dpi);
   f.ctx.CreateVariable("a", 32)->value = MakeLogic4VecVal(f.arena, 32, 6);
 
   auto result =

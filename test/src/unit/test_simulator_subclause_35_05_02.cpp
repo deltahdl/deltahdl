@@ -108,8 +108,8 @@ TEST(PureDpiCallRemoval, AnOrdinaryCallIsMadeAfterAReusableOneWasAnswered) {
 }
 
 struct CallingASquaringImportTwice {
-  DpiRuntime rt;
   SimFixture f;
+  DpiRuntime& rt = f.ctx.AcquireDpiRuntime();
   int entries = 0;
   uint64_t first = 0;
   uint64_t second = 0;
@@ -127,7 +127,6 @@ struct CallingASquaringImportTwice {
       return DpiArgValue::FromInt(a[0].AsInt() * a[0].AsInt());
     };
     rt.RegisterImport(std::move(func));
-    f.ctx.SetDpiRuntime(&rt);
     const Expr* call =
         ParseExprFrom("square(" + std::to_string(actual) + ")", f);
     first = EvalFunctionCall(call, f.ctx, f.arena).ToUint64();

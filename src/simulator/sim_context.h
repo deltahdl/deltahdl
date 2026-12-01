@@ -194,7 +194,6 @@ class SimContext : public DeclaredNameTables,
   std::vector<AssocRefBinding> PopAssocRefFrame();
 
   VcdDumpState& Vcd() { return vcd_; }
-  const VcdDumpState& Vcd() const { return vcd_; }
 
   VcdWriter* OpenVcdDump(std::string_view top_scope, bool wait_for_dumpvars,
                          VcdFileType type);
@@ -202,7 +201,6 @@ class SimContext : public DeclaredNameTables,
   void CloseVcdDump();
   void CloseDumpportsDump();
 
-  void SetSpecifyManager(SpecifyManager* mgr) { specify_manager_ = mgr; }
   SpecifyManager* GetSpecifyManager() { return specify_manager_; }
   SpecifyManager& AcquireSpecifyManager();
 
@@ -212,7 +210,6 @@ class SimContext : public DeclaredNameTables,
   bool IsVcdPackageVariable(std::string_view name) const;
   bool IsUndumpableVcdName(std::string_view name) const;
 
-  void SetDpiRuntime(DpiRuntime* dpi);
   DpiRuntime* GetDpiRuntime() { return dpi_runtime_; }
 
   DpiRuntime& AcquireDpiRuntime();
@@ -420,12 +417,9 @@ class SimContext : public DeclaredNameTables,
   std::string_view LastSeverityScope() const { return last_severity_scope_; }
   uint32_t LastSeverityLine() const { return last_severity_line_; }
 
-  void SetClockingManager(class ClockingManager* mgr) { clocking_mgr_ = mgr; }
   class ClockingManager* GetClockingManager() { return clocking_mgr_; }
   ClockingManager& AcquireClockingManager();
 
-  void SetCoverageDB(class CoverageDB* db) { coverage_db_ = db; }
-  class CoverageDB* GetCoverageDB() { return coverage_db_; }
   class CoverageDB& CoverageData();
   CovergroupTable& Covergroups();
 
@@ -570,7 +564,6 @@ class SimContext : public DeclaredNameTables,
 
   class ClockingManager* clocking_mgr_ = nullptr;
   std::unique_ptr<ClockingManager> owned_clocking_manager_;
-  class CoverageDB* coverage_db_ = nullptr;
   std::unique_ptr<class CoverageDB> owned_coverage_db_;
   std::unique_ptr<CovergroupTable> covergroups_;
   std::string_view disable_target_;

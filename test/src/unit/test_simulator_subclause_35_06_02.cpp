@@ -237,8 +237,8 @@ struct AnOutputActual {
 };
 
 struct AnOutputActualInADesign {
-  DpiRuntime rt;
   SimFixture f;
+  DpiRuntime& rt = f.ctx.AcquireDpiRuntime();
   int events = 0;
 
   AnOutputActualInADesign(AnOutputActual decl, int32_t actual, int32_t wrote) {
@@ -252,7 +252,6 @@ struct AnOutputActualInADesign {
       return DpiArgValue::FromInt(0);
     };
     rt.RegisterImport(std::move(func));
-    f.ctx.SetDpiRuntime(&rt);
     auto* var = f.ctx.CreateVariable("a", decl.width);
     var->is_4state = decl.is_4state;
     var->value =

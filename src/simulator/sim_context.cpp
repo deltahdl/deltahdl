@@ -41,7 +41,6 @@ SimContext::~SimContext() {
 }
 
 CoverageDB& SimContext::CoverageData() {
-  if (coverage_db_ != nullptr) return *coverage_db_;
   if (!owned_coverage_db_) owned_coverage_db_ = std::make_unique<CoverageDB>();
   return *owned_coverage_db_;
 }
@@ -52,7 +51,6 @@ CovergroupTable& SimContext::Covergroups() {
 }
 
 ClockingManager& SimContext::AcquireClockingManager() {
-  if (clocking_mgr_ != nullptr) return *clocking_mgr_;
   if (owned_clocking_manager_ == nullptr) {
     owned_clocking_manager_ = std::make_unique<ClockingManager>();
   }
@@ -69,10 +67,6 @@ SpecifyManager& SimContext::AcquireSpecifyManager() {
 }
 
 DpiRuntime& SimContext::AcquireDpiRuntime() {
-  if (dpi_runtime_ != nullptr) {
-    DpiSetForeignRuntime(dpi_runtime_);
-    return *dpi_runtime_;
-  }
   if (owned_dpi_runtime_ == nullptr) {
     owned_dpi_runtime_ = std::make_unique<DpiRuntime>();
   }
@@ -472,11 +466,6 @@ void SimContext::CopyCarriedStacksTo(Process& child) const {
 
 void SimContext::ExitFunction() {
   if (function_depth_ > 0) --function_depth_;
-}
-
-void SimContext::SetDpiRuntime(DpiRuntime* dpi) {
-  dpi_runtime_ = dpi;
-  DpiSetForeignRuntime(dpi);
 }
 
 void SimContext::PushQueueRefFrame() { queue_ref_stack_.emplace_back(); }

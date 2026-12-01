@@ -108,10 +108,9 @@ TEST(InputSamplingSim, ClockvarReadStaysFrozenBetweenEdges) {
   SimFixture f;
   auto [clk, data] = CreateClockAndSignal(f, 0, "data", 8, 0xA5);
 
-  ClockingManager cmgr;
+  ClockingManager& cmgr = f.ctx.AcquireClockingManager();
   SetupClockingBlock(
       f, cmgr, {"cb", Edge::kPosedge, {0}, {0}, "data", ClockingDir::kInput});
-  f.ctx.SetClockingManager(&cmgr);
 
   SchedulePosedge(f, clk, 10);
 
@@ -211,10 +210,9 @@ TEST(InputSamplingSim, InoutClockvarReadYieldsSampledValue) {
   SimFixture f;
   auto [clk, data] = CreateClockAndSignal(f, 0, "data", 8, 0x5A);
 
-  ClockingManager cmgr;
+  ClockingManager& cmgr = f.ctx.AcquireClockingManager();
   SetupClockingBlock(
       f, cmgr, {"cb", Edge::kPosedge, {0}, {0}, "data", ClockingDir::kInout});
-  f.ctx.SetClockingManager(&cmgr);
 
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
