@@ -359,7 +359,7 @@ jobs:
           src
           --merge scans/scan-*.json
   assert-every-dataclass-field-is-read:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -381,7 +381,7 @@ jobs:
           ${{ github.workspace }}/lib/python/
           ${{ github.workspace }}/scripts/
   assert-file-and-registration-sets-agree:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -469,7 +469,7 @@ jobs:
           done < "$RUNNER_TEMP/tests"
           exit "$failed"
   assert-lrm-mandated-files:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -493,7 +493,7 @@ jobs:
           PINS
           exit $fail
   assert-no-comments:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -523,7 +523,7 @@ jobs:
           ${{ github.workspace }}/src/
           ${{ github.workspace }}/test/
   assert-no-duplicate-test-names:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -559,7 +559,7 @@ jobs:
           done
           exit $fail
   assert-no-duplicate-type-definitions:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -567,7 +567,7 @@ jobs:
         run: >-
           PYTHONPATH=.:scripts python3 -m assert_no_duplicate_type_definitions
   assert-no-empty-test-files:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -641,7 +641,7 @@ jobs:
           done
           exit $fail
   assert-no-hand-written-stmt-link-lists:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -678,7 +678,7 @@ jobs:
           done
           exit $fail
   assert-no-inline-directives:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -700,7 +700,7 @@ jobs:
           --verbose
           ${{ github.workspace }}
   assert-no-linter-config-files:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -722,7 +722,7 @@ jobs:
           --verbose
           ${{ github.workspace }}
   assert-no-oversized-source-files:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -740,7 +740,7 @@ jobs:
           done
           exit $fail
   assert-no-pytest-plugin-declarations:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -763,7 +763,7 @@ jobs:
           ${{ github.workspace }}/test/lib/python/
           ${{ github.workspace }}/test/scripts/
   assert-no-repeated-subclause:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -802,7 +802,7 @@ jobs:
           done
           exit $fail
   assert-no-unlocated-diagnostics:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -826,7 +826,7 @@ jobs:
           done
           exit $fail
   assert-no-unnamed-rejections:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -908,7 +908,7 @@ jobs:
           done
           exit $fail
   assert-one-assert-per-pytest:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -930,7 +930,7 @@ jobs:
           ${{ github.workspace }}/test/lib/python/
           ${{ github.workspace }}/test/scripts/
   assert-pytest-class-holds-state:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -952,7 +952,7 @@ jobs:
           ${{ github.workspace }}/test/lib/python/
           ${{ github.workspace }}/test/scripts/
   assert-pytest-fixture-name-is-needed:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -975,7 +975,7 @@ jobs:
           ${{ github.workspace }}/test/lib/python/
           ${{ github.workspace }}/test/scripts/
   assert-python-definition-is-used:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1011,7 +1011,7 @@ jobs:
           --search-in ${{ github.workspace }}/test/scripts/
           ${{ github.workspace }}/scripts/
   assert-subclause-citations:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1796,7 +1796,7 @@ jobs:
           echo "sha256=$(sha256sum "${archive}" | cut -d" " -f1)" \
             >>"$GITHUB_OUTPUT"
   cache-sv-tests:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     outputs:
       sv-tests-sha: ${{ steps.sv-tests-ref.outputs.sha }}
     runs-on: ubuntu-latest
@@ -1834,7 +1834,7 @@ jobs:
           key: sv-tests-with-libraries-${{ steps.sv-tests-ref.outputs.sha }}
           path: third_party/sv-tests
   clang-format:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2039,7 +2039,7 @@ jobs:
                 '20', '21', '22', '23', '24', '25', '26', '27', '28', '29',
                 '30', '31', '32', '33', '34', '35', '36', '37', '38', '39']
   copy-paste-src:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2097,7 +2097,7 @@ jobs:
           jscpd --pattern "**/*.py" --threshold 0
           --reporters console lib/python/ scripts/
   copy-paste-test:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2157,7 +2157,7 @@ jobs:
           --reporters console lib/python/ test/scripts/ test/lib/python/
   determine-testing-tier-of-source-code:
     name: determine-testing-tier-of-source-code-shard-${{ matrix.shard }}
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2557,7 +2557,7 @@ jobs:
             build/src/libdeltahdl.so
           retention-days: 1
   mypy-src:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2577,7 +2577,7 @@ jobs:
           PYTHONPATH=.:scripts python3 -m mypy --strict
           lib/python/ scripts/
   mypy-test:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2632,7 +2632,7 @@ jobs:
             gh cache delete "${key}" || echo "::warning::could not delete ${key}"
           done
   pylint-src:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2656,7 +2656,7 @@ jobs:
           --disable=missing-module-docstring
           --fail-on=C,R,W --fail-under=10.0
   pylint-test:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3412,7 +3412,7 @@ jobs:
                 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
                 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   yamllint:
-    needs: build-coverage-lib
+    needs: unit-test-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
