@@ -9,18 +9,20 @@ using namespace delta;
 
 namespace {
 
-TEST(OptionalLogSim, ABareLogWithNoFileOpenIsAccepted) {
+TEST(OptionalLogSim, NologAndBareLogWithNoFileOpenLeaveStandardOutputAlone) {
   SimFixture f;
   std::string out = RunCapture(
       "module t;\n"
       "  initial begin\n"
+      "    $nolog;\n"
+      "    $display(\"after nolog\");\n"
       "    $log;\n"
-      "    $display(\"still printed\");\n"
+      "    $display(\"after log\");\n"
       "  end\n"
       "endmodule\n",
       f);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(out, "still printed\n");
+  EXPECT_EQ(out, "after nolog\nafter log\n");
 }
 
 constexpr const char* kLogForm =
