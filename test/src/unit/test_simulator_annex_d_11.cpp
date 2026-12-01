@@ -207,12 +207,16 @@ std::string NoneOfTheKinds(const std::string& arg) {
   return message;
 }
 
-TEST(OptionalScopeSim, DISABLED_ManyTopsStartAtTheFirstTop) {
+TEST(OptionalScopeSim, ManyTopsStartAtTheFirstTop) {
   SimFixture f;
-  EXPECT_EQ(ScopeAfterRun("module b;\n  initial begin end\nendmodule\n"
-                          "module a;\n  initial begin end\nendmodule\n",
-                          f),
-            "b");
+  auto* design = ElaborateSrcAllTops(
+      "module b;\n  initial begin end\nendmodule\n"
+      "module a;\n  initial begin end\nendmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  ASSERT_EQ(design->top_modules.size(), 2u);
+  LowerAndRun(design, f);
+  EXPECT_EQ(f.ctx.InteractiveScope(), "b");
 }
 
 TEST(OptionalScopeSim, AModuleDeclaredBeforeTheTopIsNotTheStart) {
