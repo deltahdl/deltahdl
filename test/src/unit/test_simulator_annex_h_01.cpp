@@ -66,6 +66,16 @@ TEST(DpiForeignSide, EachSideKnowsASubroutineByItsOwnName) {
   rt.RegisterImport(unnamed);
   EXPECT_EQ(DpiNameOnSide(unnamed, DpiSide::kForeign), "same_on_both");
   EXPECT_NE(rt.FindImport("same_on_both"), nullptr);
+
+  DpiRtExport unnamed_export;
+  unnamed_export.sv_name = "exported_on_both";
+  unnamed_export.impl = [](const std::vector<DpiArgValue>&) {
+    return DpiArgValue::FromInt(4);
+  };
+  rt.RegisterExport(unnamed_export);
+  EXPECT_EQ(DpiNameOnSide(unnamed_export, DpiSide::kForeign),
+            "exported_on_both");
+  EXPECT_NE(rt.FindExport("exported_on_both"), nullptr);
 }
 
 }  // namespace
