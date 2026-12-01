@@ -155,6 +155,7 @@ jobs:
   assert-coverage-integration-tests:
     if: ${{ !cancelled() && !failure() }}
     needs:
+      - determine-testing-tier-of-source-code
       - integration-test-coverage
       - link-coverage-lib
     runs-on: ubuntu-latest
@@ -212,6 +213,7 @@ jobs:
   assert-coverage-unit-tests:
     if: ${{ !cancelled() && !failure() }}
     needs:
+      - determine-testing-tier-of-source-code
       - link-coverage-lib
       - unit-test-coverage
     runs-on: ubuntu-latest
@@ -362,12 +364,7 @@ jobs:
   assert-integration-tests-are-integration-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: >-
-      !cancelled()
-      && needs.build-coverage-integration-tests.result == 'success'
-      && (needs.test-assert-tests-are-in-their-tier.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier == 'passed')
-    needs: [build-coverage-integration-tests, determine-testing-tier-of-source-code, determine-which-script-tests-to-run, test-assert-tests-are-in-their-tier]
+    needs: build-coverage-integration-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -505,8 +502,6 @@ jobs:
           done
           exit $fail
   assert-no-duplicate-type-definitions:
-    if: ${{ !cancelled() && !failure() }}
-    needs: test-assert-no-duplicate-type-definitions
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -945,8 +940,6 @@ jobs:
           --search-in ${{ github.workspace }}/test/scripts/
           ${{ github.workspace }}/scripts/
   assert-subclause-citations:
-    if: ${{ !cancelled() && !failure() }}
-    needs: test-assert-subclause-citations
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -955,14 +948,7 @@ jobs:
   assert-supplemental-e2e-tests-are-e2e-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: >-
-      !cancelled()
-      && needs.link-coverage-lib.result == 'success'
-      && (needs.test-assert-tests-are-in-their-tier.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier == 'passed')
-      && (needs.test-run-supplemental-e2e-tests.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [determine-testing-tier-of-source-code, determine-which-script-tests-to-run, link-coverage-lib, test-assert-tests-are-in-their-tier, test-run-supplemental-e2e-tests]
+    needs: link-coverage-lib
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -994,13 +980,8 @@ jobs:
   assert-unit-tests-are-unit-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: >-
-      !cancelled()
-      && needs.build-coverage-unit-tests.result == 'success'
-      && (needs.test-assert-tests-are-in-their-tier.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier == 'passed')
     name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
-    needs: [build-coverage-unit-tests, determine-testing-tier-of-source-code, determine-which-script-tests-to-run, test-assert-tests-are-in-their-tier]
+    needs: build-coverage-unit-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1059,7 +1040,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13']
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
   build-asan-ubsan:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -1231,9 +1212,7 @@ jobs:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
-    if: ${{ !cancelled() && needs.clang-tidy-test.result == 'success' }}
     name: build-coverage-lib-shard-${{ matrix.shard }}
-    needs: [clang-tidy-test]
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -1313,16 +1292,15 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16']
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
   build-coverage-unit-tests:
     env:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: ${{ !cancelled() && needs.link-coverage-lib.result == 'success' }}
     name: build-coverage-unit-tests-shard-${{ matrix.shard }}
-    needs: [link-coverage-lib]
+    needs: link-coverage-lib
     outputs:
       llvm-major: ${{ needs.link-coverage-lib.outputs.llvm-major }}
     runs-on: ubuntu-latest
@@ -1418,7 +1396,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16']
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
   build-macos-26-arm64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -1729,8 +1707,6 @@ jobs:
           echo "sha256=$(sha256sum "${archive}" | cut -d" " -f1)" \
             >>"$GITHUB_OUTPUT"
   cache-sv-tests:
-    if: ${{ !cancelled() && needs.link-coverage-lib.result == 'success' }}
-    needs: [determine-testing-tier-of-source-code, link-coverage-lib]
     outputs:
       sv-tests-sha: ${{ steps.sv-tests-ref.outputs.sha }}
     runs-on: ubuntu-latest
@@ -1780,7 +1756,7 @@ jobs:
             --dry-run --Werror --style=google
   clang-include-cleaner-headers:
     name: clang-include-cleaner-headers-shard-${{ matrix.shard }}
-    needs: [cache-googletest]
+    needs: cache-googletest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1836,13 +1812,11 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16']
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
   clang-tidy-src:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    if: ${{ !cancelled() }}
     name: clang-tidy-src-shard-${{ matrix.shard }}
-    needs: clang-include-cleaner-headers
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1902,13 +1876,12 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16']
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
   clang-tidy-test:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    if: ${{ !cancelled() && needs.cache-googletest.result == 'success' }}
     name: clang-tidy-test-shard-${{ matrix.shard }}
-    needs: [cache-googletest, clang-tidy-src]
+    needs: cache-googletest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1971,7 +1944,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16']
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
@@ -2088,12 +2061,7 @@ jobs:
           jscpd --pattern "**/*.py" --threshold 0
           --reporters console lib/python/ test/scripts/ test/lib/python/
   determine-testing-tier-of-source-code:
-    if: >-
-      !cancelled()
-      && (needs.test-assert-coverage-of-each-tier.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.assert-coverage-of-each-tier == 'passed')
     name: determine-testing-tier-of-source-code-shard-${{ matrix.shard }}
-    needs: [build-coverage-unit-tests, determine-which-script-tests-to-run, test-assert-coverage-of-each-tier]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2144,7 +2112,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16']
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
   determine-which-script-tests-to-run:
     outputs:
       assert-coverage-of-each-tier: ${{ steps.find.outputs.assert-coverage-of-each-tier }}
@@ -2259,8 +2227,7 @@ jobs:
   integration-test-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: ${{ !cancelled() && needs.build-coverage-integration-tests.result == 'success' }}
-    needs: [assert-integration-tests-are-integration-tests, build-coverage-integration-tests]
+    needs: build-coverage-integration-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2860,12 +2827,7 @@ jobs:
   supplemental-e2e-test-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: >-
-      !cancelled()
-      && needs.link-coverage-lib.result == 'success'
-      && (needs.test-run-supplemental-e2e-tests.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'passed')
-    needs: [assert-integration-tests-are-integration-tests, assert-supplemental-e2e-tests-are-e2e-tests, assert-unit-tests-are-unit-tests, determine-which-script-tests-to-run, link-coverage-lib, test-run-supplemental-e2e-tests]
+    needs: link-coverage-lib
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2970,12 +2932,7 @@ jobs:
   sv-tests-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: >-
-      !cancelled()
-      && needs.cache-sv-tests.result == 'success'
-      && (needs.test-run-sv-tests.result == 'success'
-      || needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'passed')
-    needs: [cache-sv-tests, determine-which-script-tests-to-run, test-run-sv-tests]
+    needs: [cache-sv-tests, link-coverage-lib]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3009,7 +2966,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.assert-coverage-of-each-tier == 'untested'
-    needs: [determine-which-script-tests-to-run, test-lib-test-utils]
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3024,7 +2981,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.assert-no-duplicate-type-definitions == 'untested'
-    needs: [determine-which-script-tests-to-run, test-lib-test-utils]
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3039,7 +2996,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.assert-subclause-citations == 'untested'
-    needs: [determine-which-script-tests-to-run, test-lib-test-utils]
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3054,7 +3011,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier == 'untested'
-    needs: [determine-which-script-tests-to-run, test-lib-run-tests-common, test-lib-test-utils]
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3069,7 +3026,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.lib-run-tests-common == 'untested'
-    needs: [determine-which-script-tests-to-run]
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3084,7 +3041,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.lib-test-utils == 'untested'
-    needs: [determine-which-script-tests-to-run]
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3099,7 +3056,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'untested'
-    needs: [determine-which-script-tests-to-run, test-lib-run-tests-common, test-lib-test-utils]
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3114,7 +3071,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'untested'
-    needs: [determine-which-script-tests-to-run, test-lib-run-tests-common, test-lib-test-utils]
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3154,9 +3111,8 @@ jobs:
   unit-test-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    if: ${{ !cancelled() && needs.build-coverage-unit-tests.result == 'success' }}
     name: unit-test-coverage-shard-${{ matrix.shard }}
-    needs: [assert-unit-tests-are-unit-tests, build-coverage-unit-tests]
+    needs: build-coverage-unit-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3229,7 +3185,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13']
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
   unit-test-macos-26-arm64-clang:
     if: ${{ !cancelled() && !failure() }}
     needs: build-macos-26-arm64-clang
