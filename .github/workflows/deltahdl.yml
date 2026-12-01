@@ -1040,7 +1040,9 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19',
+                '20', '21', '22', '23', '24', '25', '26', '27', '28', '29',
+                '30', '31', '32', '33', '34', '35', '36', '37', '38', '39']
   build-asan-ubsan:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -1115,7 +1117,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+                30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   build-coverage-integration-tests:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -1292,7 +1297,9 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19',
+                '20', '21', '22', '23', '24', '25', '26', '27', '28', '29',
+                '30', '31', '32', '33', '34', '35', '36', '37', '38', '39']
   build-coverage-unit-tests:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -1396,7 +1403,9 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19',
+                '20', '21', '22', '23', '24', '25', '26', '27', '28', '29',
+                '30', '31', '32', '33', '34', '35', '36', '37', '38', '39']
   build-macos-26-arm64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -1526,7 +1535,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+                30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   build-ubuntu-24-04-x86-64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -1598,7 +1610,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+                30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   build-ubuntu-24-04-x86-64-gcc:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -1670,7 +1685,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+                30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   cache-googletest:
     outputs:
       archive-sha256: ${{ steps.archive.outputs.sha256 }}
@@ -1755,7 +1773,6 @@ jobs:
             xargs clang-format \
             --dry-run --Werror --style=google
   clang-include-cleaner-headers:
-    name: clang-include-cleaner-headers-shard-${{ matrix.shard }}
     needs: cache-googletest
     runs-on: ubuntu-latest
     steps:
@@ -1774,16 +1791,12 @@ jobs:
           cmake -B build \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: >-
-          List this shard's headers (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: List every header
         run: |
           find src lib/cpp -name '*.h' -not -path src/simulator/vpi_user.h |
-            sort |
-            awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/headers"
+            sort > "$RUNNER_TEMP/headers"
           wc -l < "$RUNNER_TEMP/headers"
-      - name: Write a compile command for every header of the shard
+      - name: Write a compile command for every header
         run: |
           mkdir -p build/headers
           jq '
@@ -1797,7 +1810,7 @@ jobs:
             --args $(sed "s#^#$PWD/#" "$RUNNER_TEMP/headers") \
             > build/headers/compile_commands.json
           jq length build/headers/compile_commands.json
-      - name: Check every header of the shard includes what it uses and only that
+      - name: Check every header includes what it uses and only that
         run: |
           xargs -r -P "$(nproc)" -n 1 sh -c '
             out=$(clang-include-cleaner -p build/headers --print=changes "$0" 2>&1)
@@ -1808,15 +1821,9 @@ jobs:
               exit 1
             fi
             echo "$0: includes match uses"' < "$RUNNER_TEMP/headers"
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
   clang-tidy-src:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: clang-tidy-src-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1835,35 +1842,23 @@ jobs:
         uses: actions/cache@v5
         with:
           key: >-
-            ctcache-src-${{ matrix.shard }}-${{
+            ctcache-src-${{
             hashFiles('etc/clang_tidy/src.yml') }}-${{
             github.sha }}
           path: .ctcache
           restore-keys: |
-            ctcache-src-${{ matrix.shard }}-
+            ctcache-src-
       - name: Generate compile_commands.json
         run: |
           cmake -B build \
             -DBUILD_TESTING=OFF \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: >-
-          Run clang-tidy (src, shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      # run-clang-tidy searches its positional argument, a Python regular
+      # expression, in each absolute path of compile_commands.json, so one
+      # pattern names every .cpp outside the test tree.
+      - name: Run clang-tidy (src)
         run: |
-          regex=$(jq -r '.[].file' build/compile_commands.json \
-            | grep -v '/test/' \
-            | grep '\.cpp$' \
-            | sort \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" \
-            | sed 's/\./\\./g' \
-            | sed 's/$/$/' \
-            | paste -sd'|')
-          if [ -z "$regex" ]; then
-            echo "Shard ${{ matrix.shard }} has no source files to lint."
-            exit 0
-          fi
           run-clang-tidy -p build \
             -j "$(nproc)" \
             -clang-tidy-binary /usr/local/bin/clang-tidy-cached \
@@ -1871,16 +1866,10 @@ jobs:
             -extra-arg=-ferror-limit=0 \
             -extra-arg=-w \
             -warnings-as-errors='*' \
-            "($regex)"
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
+            '^(?!.*/test/).*\.cpp$'
   clang-tidy-test:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: clang-tidy-test-shard-${{ matrix.shard }}
     needs: cache-googletest
     runs-on: ubuntu-latest
     steps:
@@ -1900,12 +1889,12 @@ jobs:
         uses: actions/cache@v5
         with:
           key: >-
-            ctcache-test-${{ matrix.shard }}-${{
+            ctcache-test-${{
             hashFiles('etc/clang_tidy/test_src.yml') }}-${{
             github.sha }}
           path: .ctcache
           restore-keys: |
-            ctcache-test-${{ matrix.shard }}-
+            ctcache-test-
       - name: Fetch googletest
         uses: ./.github/actions/fetch-googletest
         with:
@@ -1916,22 +1905,10 @@ jobs:
           cmake -B build \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: >-
-          Run clang-tidy (test, shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      # The pattern names the unit and integration test trees and the test case
+      # markers, the .cpp files this configuration lints.
+      - name: Run clang-tidy (test)
         run: |
-          regex=$(jq -r '.[].file' build/compile_commands.json \
-            | grep -E '/(test/src/(unit|integration)|lib/cpp/test_case_markers)/.*\.cpp$' \
-            | sort \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" \
-            | sed 's/\./\\./g' \
-            | sed 's/$/$/' \
-            | paste -sd'|')
-          if [ -z "$regex" ]; then
-            echo "Shard ${{ matrix.shard }} has no unit test files to lint."
-            exit 0
-          fi
           run-clang-tidy -p build \
             -j "$(nproc)" \
             -clang-tidy-binary /usr/local/bin/clang-tidy-cached \
@@ -1939,12 +1916,7 @@ jobs:
             -extra-arg=-ferror-limit=0 \
             -extra-arg=-w \
             -warnings-as-errors='*' \
-            "($regex)"
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
+            '/(test/src/(unit|integration)|lib/cpp/test_case_markers)/.*\.cpp$'
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
@@ -2112,7 +2084,9 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19',
+                '20', '21', '22', '23', '24', '25', '26', '27', '28', '29',
+                '30', '31', '32', '33', '34', '35', '36', '37', '38', '39']
   determine-which-script-tests-to-run:
     outputs:
       assert-coverage-of-each-tier: ${{ steps.find.outputs.assert-coverage-of-each-tier }}
@@ -2223,7 +2197,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+                30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   integration-test-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
@@ -2321,7 +2298,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+                30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   integration-test-ubuntu-24-04-x86-64-clang:
     if: ${{ !cancelled() && !failure() }}
     name: integration-test-ubuntu-24-04-x86-64-clang-shard-${{ matrix.shard }}
@@ -2345,7 +2325,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+                30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   integration-test-ubuntu-24-04-x86-64-gcc:
     if: ${{ !cancelled() && !failure() }}
     name: integration-test-ubuntu-24-04-x86-64-gcc-shard-${{ matrix.shard }}
@@ -2369,7 +2352,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+                30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   link-coverage-lib:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -3107,7 +3093,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+                30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   unit-test-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
@@ -3185,7 +3174,9 @@ jobs:
       fail-fast: false
       matrix:
         shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19']
+                '10', '11', '12', '13', '14', '15', '16', '17', '18', '19',
+                '20', '21', '22', '23', '24', '25', '26', '27', '28', '29',
+                '30', '31', '32', '33', '34', '35', '36', '37', '38', '39']
   unit-test-macos-26-arm64-clang:
     if: ${{ !cancelled() && !failure() }}
     needs: build-macos-26-arm64-clang
@@ -3229,7 +3220,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+                30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   unit-test-ubuntu-24-04-x86-64-clang:
     if: ${{ !cancelled() && !failure() }}
     name: unit-test-ubuntu-24-04-x86-64-clang-shard-${{ matrix.shard }}
@@ -3253,7 +3247,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+                30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   unit-test-ubuntu-24-04-x86-64-gcc:
     if: ${{ !cancelled() && !failure() }}
     name: unit-test-ubuntu-24-04-x86-64-gcc-shard-${{ matrix.shard }}
@@ -3277,7 +3274,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+                10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+                20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+                30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
   yamllint:
     runs-on: ubuntu-latest
     steps:
