@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -18,7 +19,8 @@ struct Variable;
 class ScopeStack {
  public:
   void PushScope(std::string_view package = {});
-  void EnterSubroutineScope(std::string_view package);
+  void EnterSubroutineScope(std::string_view package,
+                            size_t named_scope_base = 0);
   void PopScope();
   Scope DetachScope();
   void RestoreScope(Scope&& frame);
@@ -30,6 +32,7 @@ class ScopeStack {
   ModuleItem* FindLocalLet(std::string_view name) const;
   bool InnermostScopeDeclares(std::string_view name) const;
   const Scope* PackageFrame() const;
+  size_t SubroutineNamedScopeBase() const;
   void BindLocalVariable(std::string_view name, Variable* var);
   void AliasLocalVariable(std::string_view name, Variable* var);
   void BindScopeTypeActual(std::string_view name, const DataType* actual);

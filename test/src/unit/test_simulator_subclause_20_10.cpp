@@ -220,6 +220,23 @@ TEST(SeveritySystemTaskSim, MessageReportsHierarchicalScope) {
   EXPECT_EQ(run.reports[0].scope, "t.blk");
 }
 
+TEST(SeveritySystemTaskSim, MessageInATaskCalledFromANamedBlockNamesTheTask) {
+  SimFixture f;
+  ReportedRun run = RunReported(
+      "module t;\n"
+      "  task tk;\n"
+      "    $error(\"x\");\n"
+      "  endtask\n"
+      "  initial begin : blk\n"
+      "    tk;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_EQ(run.reports.size(), 1u);
+  EXPECT_EQ(run.reports[0].severity, "ERROR");
+  EXPECT_EQ(run.reports[0].scope, "t.tk");
+}
+
 TEST(SeveritySystemTaskSim, MessageReportsSourceLine) {
   SimFixture f;
   ReportedRun run = RunReported(

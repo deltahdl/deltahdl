@@ -481,6 +481,23 @@ TEST(AssertControlSim, AScopeListSelectsTheAssertionsOfItsScopes) {
             "0");
 }
 
+TEST(AssertControlSim,
+     ARelativeScopeInATaskCalledFromANamedBlockIsResolvedFromTheTask) {
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  task tk(input bit off);\n"
+                                 "    if (off) $assertoff(0, tb);\n"
+                                 "    else begin : tb\n"
+                                 "      assert(0);\n"
+                                 "    end\n"
+                                 "  endtask\n"
+                                 "  initial begin : blk\n"
+                                 "    tk(1);\n"
+                                 "  end\n"
+                                 "  initial #1 tk(0);\n"
+                                 "endmodule\n"),
+            "");
+}
+
 TEST(AssertControlSim, ControlTypeFromLocalparam) {
   EXPECT_EQ(ReportedFailureTimes("module t;\n"
                                  "  localparam int OFF = 4;\n"

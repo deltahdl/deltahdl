@@ -24,6 +24,7 @@ struct Scope {
   std::unordered_map<std::string_view, std::string_view> class_types;
   std::unordered_map<std::string_view, ModuleItem*> lets;
   std::string_view stmt_frame;
+  size_t named_scope_base = 0;
 };
 
 struct FrameOwnerEntry {

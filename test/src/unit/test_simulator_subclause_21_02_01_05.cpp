@@ -72,6 +72,89 @@ TEST(HierarchicalNameFormat, SubroutineScopeInHierarchy) {
   EXPECT_EQ(GetCapturedStdout(), "chip.show\n");
 }
 
+TEST(HierarchicalNameFormat, ATaskCalledFromANamedBlockIsNamedUnderItsModule) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module chip;\n"
+                       "  task show;\n"
+                       "    $display(\"%m\");\n"
+                       "  endtask\n"
+                       "  initial begin : blk\n"
+                       "    show;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "chip.show\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AFunctionCalledFromANamedBlockIsNamedUnderItsModule) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module chip;\n"
+                       "  function void show();\n"
+                       "    $display(\"%m\");\n"
+                       "  endfunction\n"
+                       "  initial begin : blk\n"
+                       "    show();\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "chip.show\n");
+}
+
+TEST(HierarchicalNameFormat,
+     ABlockInATaskCalledFromANamedBlockIsNamedUnderTheTask) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module chip;\n"
+                       "  task tk;\n"
+                       "    begin : tb\n"
+                       "      $display(\"%m\");\n"
+                       "    end\n"
+                       "  endtask\n"
+                       "  initial begin : blk\n"
+                       "    tk;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "chip.tk.tb\n");
+}
+
+TEST(HierarchicalNameFormat, ASubroutineCalledFromATaskIsNamedUnderItsModule) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module chip;\n"
+                       "  task inner;\n"
+                       "    $display(\"%m\");\n"
+                       "  endtask\n"
+                       "  function void fn();\n"
+                       "    $display(\"%m\");\n"
+                       "  endfunction\n"
+                       "  task outer;\n"
+                       "    inner;\n"
+                       "    fn();\n"
+                       "  endtask\n"
+                       "  initial outer;\n"
+                       "endmodule\n",
+                       f),
+            "chip.inner\nchip.fn\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AChildTaskCalledByNameFromANamedBlockIsNamedUnderTheChild) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module leaf;\n"
+                       "  task show;\n"
+                       "    $display(\"%m\");\n"
+                       "  endtask\n"
+                       "endmodule\n"
+                       "module chip;\n"
+                       "  leaf u();\n"
+                       "  initial begin : blk\n"
+                       "    u.show;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "chip.u.show\n");
+}
+
 TEST(HierarchicalNameFormat, ChildInstancePathReported) {
   SimFixture f;
   auto* design = ElaborateSrc(

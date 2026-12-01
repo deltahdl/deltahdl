@@ -24,17 +24,22 @@
 namespace delta {
 
 void ScopeStack::PushScope(std::string_view package) {
-  scope_stack_.push_back(Scope{{}, {}, {}, {}, package, {}, false, {}, {}, {}});
+  scope_stack_.push_back(
+      Scope{{}, {}, {}, {}, package, {}, false, {}, {}, {}, 0});
 }
 
-void ScopeStack::EnterSubroutineScope(std::string_view package) {
+void ScopeStack::EnterSubroutineScope(std::string_view package,
+                                      size_t named_scope_base) {
   if (scope_stack_.empty()) return;
   scope_stack_.back().is_subroutine = true;
+  scope_stack_.back().named_scope_base = named_scope_base;
   if (!package.empty()) scope_stack_.back().package = package;
 }
 
 const ModuleItem* SimContext::EnterSubroutinePackage(const ModuleItem* func) {
-  if (func != nullptr) EnterSubroutineScope(SubroutinePackage(func));
+  if (func != nullptr) {
+    EnterSubroutineScope(SubroutinePackage(func), active_scope_stack_.size());
+  }
   return func;
 }
 
@@ -83,6 +88,13 @@ const Scope* ScopeStack::PackageFrame() const {
     if (it->is_subroutine) return nullptr;
   }
   return nullptr;
+}
+
+size_t ScopeStack::SubroutineNamedScopeBase() const {
+  for (auto it = scope_stack_.rbegin(); it != scope_stack_.rend(); ++it) {
+    if (it->is_subroutine) return it->named_scope_base;
+  }
+  return 0;
 }
 
 void ScopeStack::PopScope() {
@@ -184,7 +196,8 @@ void SimContext::PushStaticScope(std::string_view func_name) {
                                {},
                                stmt_frame_names_.contains(func_name.data())
                                    ? func_name
-                                   : std::string_view{}});
+                                   : std::string_view{},
+                               0});
 }
 
 void SimContext::PopStaticScope(std::string_view func_name) {

@@ -372,6 +372,22 @@ TEST(OptionalListSim, RelativeNamesListTheObjectTheyResolveTo) {
                 Listing("named block t.u.b", kDown, 2, 3));
 }
 
+TEST(OptionalListSim, ANameInATaskCalledFromANamedBlockIsSearchedFromTheTask) {
+  const std::string kSrc =
+      "module t;\n"
+      "  task tk;\n"
+      "    begin : tb\n"
+      "    end\n"
+      "    $list(tb);\n"
+      "  endtask\n"
+      "  initial begin : blk\n"
+      "    tk;\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(ListingWithoutAReport(kSrc),
+            Listing("named block t.tk.tb", kSrc, 3, 4));
+}
+
 TEST(OptionalListSim, ANameIsSearchedUpwardAndThroughItsModuleName) {
   const std::string kSrc =
       "module leaf;\n"
