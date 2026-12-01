@@ -2707,9 +2707,13 @@ jobs:
       && !failure()
       && github.ref_name == 'main'
     needs:
+      - assert-coverage-e2e-tests
+      - assert-coverage-integration-tests
+      - assert-coverage-unit-tests
       - assert-cpp-definition-is-used-report
       - assert-every-dataclass-field-is-read
       - assert-file-and-registration-sets-agree
+      - assert-integration-tests-are-integration-tests
       - assert-lrm-mandated-files
       - assert-no-comments
       - assert-no-duplicate-test-names
@@ -2728,6 +2732,8 @@ jobs:
       - assert-pytest-fixture-name-is-needed
       - assert-python-definition-is-used
       - assert-subclause-citations
+      - assert-supplemental-e2e-tests-are-e2e-tests
+      - assert-unit-tests-are-unit-tests
       - clang-format
       - clang-include-cleaner-headers
       - clang-tidy-src
@@ -2743,6 +2749,14 @@ jobs:
       - supplemental-e2e-test-tsan
       - supplemental-e2e-test-ubuntu-24-04-x86-64-clang
       - supplemental-e2e-test-ubuntu-24-04-x86-64-gcc
+      - test-assert-coverage-of-each-tier
+      - test-assert-no-duplicate-type-definitions
+      - test-assert-subclause-citations
+      - test-assert-tests-are-in-their-tier
+      - test-lib-run-tests-common
+      - test-lib-test-utils
+      - test-run-supplemental-e2e-tests
+      - test-run-sv-tests
       - yamllint
     permissions:
       contents: write
