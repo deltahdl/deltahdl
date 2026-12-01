@@ -270,6 +270,9 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-cpp-definition-is-used:
+    if: >-
+      !cancelled()
+      && needs.prune-ccache.result == 'success'
     name: assert-cpp-definition-is-used-shard-${{ matrix.shard }}
     needs: prune-ccache
     outputs:
@@ -326,6 +329,9 @@ jobs:
         shard: ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10',
                 '11', '12', '13', '14', '15', '16', '17', '18', '19', '20']
   assert-cpp-definition-is-used-report:
+    if: >-
+      !cancelled()
+      && needs.assert-cpp-definition-is-used.result == 'success'
     needs: assert-cpp-definition-is-used
     runs-on: ubuntu-latest
     steps:
@@ -418,6 +424,10 @@ jobs:
   assert-integration-tests-are-integration-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    if: >-
+      !cancelled()
+      && needs.build-coverage-integration-tests.result == 'success'
+      && needs.prune-ccache.result == 'success'
     needs: [build-coverage-integration-tests, prune-ccache]
     runs-on: ubuntu-latest
     steps:
@@ -1020,6 +1030,10 @@ jobs:
   assert-supplemental-e2e-tests-are-e2e-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    if: >-
+      !cancelled()
+      && needs.link-coverage-lib.result == 'success'
+      && needs.prune-ccache.result == 'success'
     needs: [link-coverage-lib, prune-ccache]
     runs-on: ubuntu-latest
     steps:
@@ -1052,6 +1066,10 @@ jobs:
   assert-unit-tests-are-unit-tests:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    if: >-
+      !cancelled()
+      && needs.build-coverage-unit-tests.result == 'success'
+      && needs.prune-ccache.result == 'success'
     name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
     needs: [build-coverage-unit-tests, prune-ccache]
     runs-on: ubuntu-latest
@@ -1844,6 +1862,10 @@ jobs:
             xargs clang-format \
             --dry-run --Werror --style=google
   clang-include-cleaner-headers:
+    if: >-
+      !cancelled()
+      && needs.cache-googletest.result == 'success'
+      && needs.prune-ccache.result == 'success'
     name: clang-include-cleaner-headers-shard-${{ matrix.shard }}
     needs: [cache-googletest, prune-ccache]
     runs-on: ubuntu-latest
@@ -1905,6 +1927,9 @@ jobs:
   clang-tidy-src:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
+    if: >-
+      !cancelled()
+      && needs.prune-ccache.result == 'success'
     name: clang-tidy-src-shard-${{ matrix.shard }}
     needs: prune-ccache
     runs-on: ubuntu-latest
@@ -1970,6 +1995,10 @@ jobs:
   clang-tidy-test:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
+    if: >-
+      !cancelled()
+      && needs.cache-googletest.result == 'success'
+      && needs.prune-ccache.result == 'success'
     name: clang-tidy-test-shard-${{ matrix.shard }}
     needs: [cache-googletest, prune-ccache]
     runs-on: ubuntu-latest
