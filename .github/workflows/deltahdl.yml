@@ -2580,6 +2580,9 @@ jobs:
       - assert-python-definition-is-used
       - assert-subclause-citations
       - clang-format
+      - clang-include-cleaner-headers
+      - clang-tidy-src
+      - clang-tidy-test
       - copy-paste-src
       - copy-paste-test
       - mypy-src
