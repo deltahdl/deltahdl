@@ -160,15 +160,6 @@ void ApplyConcreteConstraint(const ConstraintExpr& c,
 
 bool ConstraintSolver::Solve() { return SolveWith({}); }
 
-bool ConstraintSolver::Check(const std::vector<ConstraintExpr>& constraints) {
-  guard_error_ = false;
-  RefreshStaticBlockState();
-  for (const auto& [name, var] : variables_) {
-    values_[name] = var.value;
-  }
-  return CheckAllConstraints(constraints, true);
-}
-
 void ConstraintSolver::ApplyDirectConstraints(
     const std::vector<ConstraintExpr>& extra, bool include_soft) {
   auto seed = [&](const ConstraintExpr& c) {
@@ -191,16 +182,12 @@ void ConstraintSolver::ApplyDirectConstraints(
 
 bool ConstraintSolver::SolveWith(
     const std::vector<ConstraintExpr>& inline_constraints) {
-  RefreshStaticBlockState();
-
   if (DistLacksRandVariable()) return false;
 
   if (HasRandcInUnique()) return false;
   if (UniqueMembersNotEquivalentType()) return false;
 
   if (HasFunctionArgPriorityCycle()) return false;
-
-  if (pre_randomize_) pre_randomize_();
 
   if (HasEmptyDomain()) return false;
 
@@ -228,7 +215,6 @@ bool ConstraintSolver::SolveWith(
     real_values_ = kPrevRealValues;
   }
 
-  if (solved && post_randomize_) post_randomize_();
   return solved;
 }
 

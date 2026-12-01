@@ -384,7 +384,7 @@ bool SolveObject(ObjectSolve& part, const InlineRandomizeCall& call,
   if (call.inline_block != nullptr)
     AddInlineConstraintBlock(call, rands, rc, solver);
   PrepareRandVariables(obj, rands, call.inline_random, solver, arena);
-  return solver.SolveWith({});
+  return solver.Solve();
 }
 
 void SetObjectConstraintActive(ClassObject* obj, std::string_view name,

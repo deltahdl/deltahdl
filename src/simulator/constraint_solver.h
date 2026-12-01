@@ -138,9 +138,6 @@ struct ConstraintBlock {
   std::string name;
   bool enabled = true;
   std::vector<ConstraintExpr> constraints;
-
-  bool is_static = false;
-  std::shared_ptr<bool> shared_enabled;
 };
 
 struct RandVariable {
@@ -193,8 +190,6 @@ struct RandVariable {
   bool is_array_size = false;
 };
 
-using RandomizeCallback = std::function<void()>;
-
 class ConstraintSolver {
  public:
   explicit ConstraintSolver(uint32_t seed = 0);
@@ -217,28 +212,9 @@ class ConstraintSolver {
 
   bool SolveWith(const std::vector<ConstraintExpr>& inline_constraints);
 
-  bool Check(const std::vector<ConstraintExpr>& constraints = {});
-
   int64_t GetValue(std::string_view name) const;
 
   double GetRealValue(std::string_view name) const;
-
-  void SetRandMode(std::string_view name, bool enabled);
-  bool GetRandMode(std::string_view name) const;
-
-  void SetAllRandMode(bool enabled);
-
-  void ApplyInlineRandomList(const std::vector<std::string>& names);
-
-  void SetValue(std::string_view name, int64_t value);
-
-  void SetConstraintMode(std::string_view block_name, bool enabled);
-  bool GetConstraintMode(std::string_view block_name) const;
-
-  void SetPreRandomize(RandomizeCallback cb);
-  void SetPostRandomize(RandomizeCallback cb);
-
-  const std::unordered_map<std::string, int64_t>& GetValues() const;
 
  private:
   int64_t GenerateRandValue(RandVariable& var);
@@ -298,8 +274,6 @@ class ConstraintSolver {
   bool EvalArrayReduction(const ConstraintExpr& expr) const;
 
   bool EvalUnique(const ConstraintExpr& expr) const;
-
-  void RefreshStaticBlockState();
 
   void ApplyDistConstraints(const std::vector<ConstraintExpr>& extra);
 
@@ -410,8 +384,6 @@ class ConstraintSolver {
   std::vector<ConstraintBlock> blocks_;
   std::unordered_map<std::string, int64_t> values_;
   std::unordered_map<std::string, double> real_values_;
-  RandomizeCallback pre_randomize_;
-  RandomizeCallback post_randomize_;
 
   std::vector<std::pair<std::string, std::string>> solve_before_edges_;
 

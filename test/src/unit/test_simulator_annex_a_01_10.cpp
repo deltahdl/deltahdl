@@ -251,29 +251,6 @@ TEST(ConstraintSolving, MultipleNamedConstraintBlocks) {
   EXPECT_LE(val, 200);
 }
 
-TEST(ConstraintSolving, DisabledConstraintBlockIgnored) {
-  ConstraintSolver solver(42);
-  RandVariable v;
-  v.name = "x";
-  v.min_val = 0;
-  v.max_val = 100;
-  solver.AddVariable(v);
-
-  ConstraintBlock block;
-  block.name = "tight";
-  ConstraintExpr c;
-  c.kind = ConstraintKind::kEqual;
-  c.var_name = "x";
-  c.lo = 42;
-  block.constraints.push_back(c);
-  solver.AddConstraintBlock(block);
-
-  solver.SetConstraintMode("tight", false);
-  ASSERT_TRUE(solver.Solve());
-
-  EXPECT_GE(solver.GetValue("x"), 0);
-}
-
 TEST(ConstraintSolving, MultipleExpressionsInOneBlock) {
   ConstraintSolver solver(42);
   RandVariable vx;

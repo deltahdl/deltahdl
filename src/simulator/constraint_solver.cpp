@@ -7,7 +7,6 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
-#include <utility>
 #include <vector>
 
 #include "simulator/constraint_solver_internal.h"
@@ -94,72 +93,9 @@ const RandVariable* ConstraintSolver::FindVariable(
   return it == variables_.end() ? nullptr : &it->second;
 }
 
-void ConstraintSolver::SetRandMode(std::string_view name, bool enabled) {
-  auto it = variables_.find(std::string(name));
-  if (it != variables_.end()) it->second.enabled = enabled;
-}
-
-bool ConstraintSolver::GetRandMode(std::string_view name) const {
-  auto it = variables_.find(std::string(name));
-  return (it != variables_.end()) ? it->second.enabled : false;
-}
-
 bool ConstraintSolver::HoldsStateValue(std::string_view name) const {
   auto it = variables_.find(std::string(name));
   return it != variables_.end() && !it->second.enabled;
-}
-
-void ConstraintSolver::SetAllRandMode(bool enabled) {
-  for (auto& [name, var] : variables_) var.enabled = enabled;
-}
-
-void ConstraintSolver::ApplyInlineRandomList(
-    const std::vector<std::string>& names) {
-  std::unordered_set<std::string> active(names.begin(), names.end());
-  for (auto& [name, var] : variables_) {
-    var.enabled = active.find(name) != active.end();
-  }
-}
-
-void ConstraintSolver::SetValue(std::string_view name, int64_t value) {
-  auto it = variables_.find(std::string(name));
-  if (it != variables_.end()) it->second.value = value;
-}
-
-void ConstraintSolver::SetConstraintMode(std::string_view block_name,
-                                         bool enabled) {
-  for (auto& block : blocks_) {
-    if (block.name != block_name) continue;
-    block.enabled = enabled;
-    if (block.shared_enabled) *block.shared_enabled = enabled;
-  }
-}
-
-bool ConstraintSolver::GetConstraintMode(std::string_view block_name) const {
-  for (const auto& block : blocks_) {
-    if (block.name != block_name) continue;
-    return block.shared_enabled ? *block.shared_enabled : block.enabled;
-  }
-  return false;
-}
-
-void ConstraintSolver::RefreshStaticBlockState() {
-  for (auto& block : blocks_) {
-    if (block.shared_enabled) block.enabled = *block.shared_enabled;
-  }
-}
-
-void ConstraintSolver::SetPreRandomize(RandomizeCallback cb) {
-  pre_randomize_ = std::move(cb);
-}
-
-void ConstraintSolver::SetPostRandomize(RandomizeCallback cb) {
-  post_randomize_ = std::move(cb);
-}
-
-const std::unordered_map<std::string, int64_t>& ConstraintSolver::GetValues()
-    const {
-  return values_;
 }
 
 namespace {

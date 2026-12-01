@@ -449,7 +449,7 @@ bool RandomizeObjectTree(SimContext& ctx, Arena& arena, const Expr* expr,
     PrepareRandVariables(part.obj, part.rands, nullptr, solver, part.rc->arena);
   }
   solver.SetNameScope("");
-  if (!solver.SolveWith({})) return false;
+  if (!solver.Solve()) return false;
   CommitParts(parts, &solver, expr, ctx, arena);
   return true;
 }

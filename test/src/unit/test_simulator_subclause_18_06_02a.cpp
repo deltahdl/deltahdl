@@ -1,49 +1,10 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
-#include <string>
-#include <vector>
-
 #include "helpers_scheduler.h"
-#include "simulator/constraint_solver.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(PrePostRandomize, DefaultBuiltinsAreNoOpsWhenNotOverridden) {
-  ConstraintSolver solver(42);
-  RandVariable v;
-  v.name = "x";
-  v.min_val = 0;
-  v.max_val = 100;
-  solver.AddVariable(v);
-
-  ASSERT_TRUE(solver.Solve());
-
-  ASSERT_EQ(solver.GetValues().size(), 1u);
-  const int64_t kX = solver.GetValues().at("x");
-  EXPECT_GE(kX, 0);
-  EXPECT_LE(kX, 100);
-}
-
-TEST(PrePostRandomize, PreThenPostInvokedExactlyOnceInOrder) {
-  ConstraintSolver solver(42);
-  RandVariable v;
-  v.name = "x";
-  v.min_val = 0;
-  v.max_val = 100;
-  solver.AddVariable(v);
-
-  std::vector<std::string> events;
-  solver.SetPreRandomize([&]() { events.push_back("pre"); });
-  solver.SetPostRandomize([&]() { events.push_back("post"); });
-
-  ASSERT_TRUE(solver.Solve());
-
-  const std::vector<std::string> kExpected = {"pre", "post"};
-  EXPECT_EQ(events, kExpected);
-}
 
 TEST(PrePostRandomizeFromSource, PreObservesDefaultPostObservesAssignedValue) {
   const char* src =
