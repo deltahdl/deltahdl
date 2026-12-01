@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_assert_control_runs.h"
 
 using namespace delta;
 
@@ -45,23 +46,21 @@ TEST(AssertStatementRun,
 }
 
 TEST(AssertStatementRun, WithoutAnElseClauseTheToolReportsTheFailure) {
-  SimFixture f;
-  std::string out = RunCapture(
+  ControlRun run = RunControlled(
       AssertSource("  env_prop: assert property (abc(rst, in1, in2))\n"
-                   "    ;\n"),
-      f);
-  EXPECT_EQ(out, "$finish at time 80\n");
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 1);
+                   "    ;\n"));
+  EXPECT_EQ(run.out, "$finish at time 80\n");
+  EXPECT_EQ(ErrorTimes(run.err), "25");
 }
 
 TEST(AssertStatementRun, ANullFailStatementLeavesTheFailureUnreported) {
   SimFixture f;
-  std::string out = RunCapture(
+  ControlRun run = RunControlled(
       AssertSource("  env_prop: assert property (abc(rst, in1, in2))\n"
                    "    passes++; else ;\n"),
       f);
-  EXPECT_EQ(out, "$finish at time 80\n");
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 0);
+  EXPECT_EQ(run.out, "$finish at time 80\n");
+  EXPECT_EQ(ErrorTimes(run.err), "");
   EXPECT_EQ(f.ctx.FindVariable("passes")->value.ToUint64(), 5u);
 }
 

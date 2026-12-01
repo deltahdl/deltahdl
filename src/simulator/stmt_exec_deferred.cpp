@@ -255,7 +255,6 @@ AssertionStatus AssertionControlStatus(const Stmt* stmt, SimContext& ctx) {
 }
 
 static void ReportDefaultAssertionFailure(const Stmt* stmt, SimContext& ctx) {
-  ctx.IncrementAssertionFailCount();
   if (!AssertionControlStatus(stmt, ctx).fail_action) return;
   SourceLoc loc = stmt->range.start;
   if (stmt->is_deferred) {

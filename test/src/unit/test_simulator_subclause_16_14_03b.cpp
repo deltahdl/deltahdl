@@ -4,6 +4,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_assert_control_runs.h"
 #include "simulator/cover_results.h"
 #include "simulator/cover_statement.h"
 
@@ -172,14 +173,14 @@ TEST(CoverStatementRun, AMatchCompletingAfterTheDisableConditionIsNotCounted) {
 
 TEST(CoverStatementRun, ACoverOfANamedPropertyInstanceReportsNoFailure) {
   SimFixture f;
-  std::string out =
-      RunCapture(CoverSource("  property p;\n"
-                             "    @(posedge clk) req |=> ack;\n"
-                             "  endproperty\n"
-                             "  named: cover property (p) hits++;\n"),
-                 f);
-  EXPECT_EQ(out, "$finish at time 90\n");
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 0);
+  ControlRun run =
+      RunControlled(CoverSource("  property p;\n"
+                                "    @(posedge clk) req |=> ack;\n"
+                                "  endproperty\n"
+                                "  named: cover property (p) hits++;\n"),
+                    f);
+  EXPECT_EQ(run.out, "$finish at time 90\n");
+  EXPECT_EQ(ErrorTimes(run.err), "");
   auto* hits = f.ctx.FindVariable("hits");
   ASSERT_NE(hits, nullptr);
   EXPECT_EQ(hits->value.ToUint64(), 8u);

@@ -17,22 +17,19 @@ struct ControlRun {
   std::string out;
   std::string err;
   uint32_t warnings = 0;
-  int fails = 0;
   uint64_t cover_succeeded = 0;
   uint64_t cover_evaluated = 0;
   std::string warning_lines;
 };
 
-inline ControlRun RunControlled(const std::string& src) {
+inline ControlRun RunControlled(const std::string& src, SimFixture& f) {
   std::ostringstream err;
   std::streambuf* old = std::cerr.rdbuf(err.rdbuf());
-  SimFixture f;
   ControlRun run;
   run.out = RunCapture(src, f);
   std::cerr.rdbuf(old);
   run.err = err.str();
   run.warnings = WarningCount(f.diag);
-  run.fails = f.ctx.AssertionFailCount();
   run.cover_succeeded = f.ctx.ImmediateCovers().Succeeded();
   run.cover_evaluated = f.ctx.ImmediateCovers().Evaluated();
   for (const auto& d : f.diag.Diagnostics()) {
@@ -44,6 +41,11 @@ inline ControlRun RunControlled(const std::string& src) {
     run.cover_succeeded += r.succeeded;
   }
   return run;
+}
+
+inline ControlRun RunControlled(const std::string& src) {
+  SimFixture f;
+  return RunControlled(src, f);
 }
 
 inline std::string ErrorTimes(const std::string& err) {

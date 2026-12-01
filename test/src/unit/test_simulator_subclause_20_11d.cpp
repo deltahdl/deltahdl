@@ -86,7 +86,7 @@ TEST(AssertStatusControlSim,
       "  end\n"
       "endmodule\n");
   EXPECT_EQ(r.warning_lines, "");
-  EXPECT_EQ(r.fails, 1);
+  EXPECT_EQ(ErrorTimes(r.err), "0");
 }
 
 TEST(AssertStatusControlSim, AnOnWithTheExpectBitLeavesAnExpectAsItWas) {

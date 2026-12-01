@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_assert_control_runs.h"
 #include "helpers_placed_assertion_runs.h"
 
 using namespace delta;
@@ -35,10 +36,10 @@ std::string AluSource(const std::string& statements) {
 
 TEST(RestrictStatementRun, ARestrictWhosePropertyFailsReportsNoFailure) {
   SimFixture f;
-  std::string out = RunCapture(
+  ControlRun run = RunControlled(
       AluSource("  restrict property (@(posedge clk) ctr == '0);\n"), f);
-  EXPECT_EQ(out, "$finish at time 50\n");
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 0);
+  EXPECT_EQ(run.out, "$finish at time 50\n");
+  EXPECT_EQ(ErrorTimes(run.err), "");
   EXPECT_TRUE(f.diag.Diagnostics().empty());
   auto* subs = f.ctx.FindVariable("subs");
   ASSERT_NE(subs, nullptr);
@@ -49,23 +50,22 @@ TEST(RestrictStatementRun, ARestrictWhosePropertyFailsReportsNoFailure) {
 }
 
 TEST(RestrictStatementRun, TheAssumeOfTheSamePropertyIsVerified) {
-  SimFixture f;
-  RunAndFindVar(AluSource("  restrict property (@(posedge clk) ctr == '0);\n"
-                          "  assumed: assume property (@(posedge clk) ctr == "
-                          "'0);\n"),
-                f, "subs");
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 2);
+  ControlRun run = RunControlled(
+      AluSource("  restrict property (@(posedge clk) ctr == '0);\n"
+                "  assumed: assume property (@(posedge clk) ctr "
+                "== '0);\n"));
+  EXPECT_EQ(ErrorTimes(run.err), "25 35");
 }
 
 TEST(RestrictStatementRun, ANamedInstanceAndATemporalRestrictReportNothing) {
   SimFixture f;
-  std::string out = RunCapture(
+  ControlRun run = RunControlled(
       AluSource("  named_restriction: restrict property (addition);\n"
                 "  temporal_restriction: restrict property\n"
                 "    (@(posedge clk) ctr |=> !ctr);\n"),
       f);
-  EXPECT_EQ(out, "$finish at time 50\n");
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 0);
+  EXPECT_EQ(run.out, "$finish at time 50\n");
+  EXPECT_EQ(ErrorTimes(run.err), "");
   EXPECT_TRUE(f.diag.Diagnostics().empty());
 }
 
@@ -100,7 +100,6 @@ TEST(RestrictStatementRun,
                                          "a1: assume property (ctr == '0);\n"),
                             f);
   EXPECT_EQ(run.lines, PlacedExpected(kAssumeFailures, "t"));
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 4);
 }
 
 TEST(RestrictStatementRun, ARestrictInEachGenerateLoopIterationIsNotVerified) {
@@ -116,7 +115,6 @@ TEST(RestrictStatementRun, ARestrictInEachGenerateLoopIterationIsNotVerified) {
   std::string each_iteration = PlacedExpected(kAssumeFailures, "t.gl[0]") +
                                PlacedExpected(kAssumeFailures, "t.gl[1]");
   EXPECT_EQ(run.lines, PlacedSorted(PlacedLines(each_iteration)));
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 8);
 }
 
 TEST(RestrictStatementRun,

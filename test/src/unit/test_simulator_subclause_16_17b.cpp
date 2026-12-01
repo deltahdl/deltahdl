@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_assert_control_runs.h"
 #include "helpers_expect_runs.h"
 
 using namespace delta;
@@ -44,14 +45,12 @@ TEST(ExpectStatementRun, OnlyItsOwnProcessWaitsAndAnOpenPropertyKeepsIt) {
 }
 
 TEST(ExpectStatementRun, AFailureWithoutAnElseClauseReportsAnError) {
-  SimFixture f;
-  std::string out =
-      RunCapture(ExpectDesign("    expect (@(posedge clk) a ##1 b ##1 c) ;\n"
-                              "    expect (@(posedge clk) a);\n"
-                              "    $display(\"after at %0d\", $time);\n"),
-                 f);
-  EXPECT_EQ(out, "after at 55\n$finish at time 210\n");
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 1);
+  ControlRun run =
+      RunControlled(ExpectDesign("    expect (@(posedge clk) a ##1 b ##1 c) ;\n"
+                                 "    expect (@(posedge clk) a);\n"
+                                 "    $display(\"after at %0d\", $time);\n"));
+  EXPECT_EQ(run.out, "after at 55\n$finish at time 210\n");
+  EXPECT_EQ(ErrorTimes(run.err), "55");
 }
 
 TEST(ExpectStatementRun, ThePropertyReadsAnAutomaticArgument) {

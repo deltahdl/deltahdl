@@ -4,6 +4,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_assert_control_runs.h"
 #include "helpers_captured_output.h"
 #include "simulator/cover_results.h"
 #include "simulator/lowerer.h"
@@ -150,25 +151,19 @@ TEST(ImmediateAssertSim, AssertConditionFromVariable) {
   EXPECT_EQ(var->value.ToUint64(), 1u);
 }
 
-TEST(ImmediateAssertSim, AssertTrueNoElseDoesNotIncrementFailCount) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
+TEST(ImmediateAssertSim, AssertTrueWithoutElseReportsNoError) {
+  ControlRun run = RunControlled(
       "module t;\n"
       "  initial begin\n"
       "    assert(1);\n"
       "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 0);
+      "endmodule\n");
+  EXPECT_EQ(run.err, "");
 }
 
 TEST(ImmediateAssertSim, AssertFalseWithElseNoDefaultError) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ControlRun run = RunControlled(
       "module t;\n"
       "  logic [7:0] x;\n"
       "  initial begin\n"
@@ -177,12 +172,8 @@ TEST(ImmediateAssertSim, AssertFalseWithElseNoDefaultError) {
       "  end\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
 
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 0);
+  EXPECT_EQ(run.err, "");
   auto* var = f.ctx.FindVariable("x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 1u);
@@ -249,20 +240,13 @@ TEST(ImmediateAssertSim, CoverFalseSkipsPassAction) {
 }
 
 TEST(ImmediateAssertSim, CoverFalseNoDefaultError) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
+  ControlRun run = RunControlled(
       "module t;\n"
       "  initial begin\n"
       "    cover(0);\n"
       "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 0);
+      "endmodule\n");
+  EXPECT_EQ(run.err, "");
 }
 
 TEST(ImmediateAssertSim, CoverTrueWithNoActionsCompletes) {
@@ -333,36 +317,22 @@ TEST(ImmediateAssertSim, CoverEvaluationAndSuccessCountsTracked) {
   EXPECT_EQ(f.ctx.ImmediateCovers().Succeeded(), 2u);
 }
 
-TEST(ImmediateAssertSim, DefaultErrorRecordsSeverityViaSharedHelper) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
+TEST(ImmediateAssertSim, TheDefaultErrorIsPrintedAsAnErrorSeverityReport) {
+  ControlRun run = RunControlled(
       "module t;\n"
       "  initial assert(0);\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 1);
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
+      "endmodule\n");
+  EXPECT_EQ(run.err, "[0] ERROR t (<test>:2): Assertion failed.\n");
 }
 
 TEST(ImmediateAssertSim, AssumeFailureDrivesSameMachineryAsAssert) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
+  ControlRun run = RunControlled(
       "module t;\n"
       "  initial begin\n"
       "    assume(0);\n"
       "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 1);
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
+      "endmodule\n");
+  EXPECT_EQ(run.err, "[0] ERROR t (<test>:3): Assertion failed.\n");
 }
 
 TEST(ImmediateAssertSim, SeverityTaskSameMessageInPassAction) {

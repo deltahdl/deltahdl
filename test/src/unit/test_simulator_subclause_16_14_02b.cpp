@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_assert_control_runs.h"
 
 using namespace delta;
 
@@ -50,11 +51,10 @@ TEST(AssumeStatementRun,
 }
 
 TEST(AssumeStatementRun, WithoutAnElseClauseTheToolReportsTheFailedAssumption) {
-  SimFixture f;
-  std::string out = RunCapture(
-      AssumeSource("  null_stmt: assume property (@(posedge clk) x) ;\n"), f);
-  EXPECT_EQ(out, "$finish at time 90\n");
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 1);
+  ControlRun run = RunControlled(
+      AssumeSource("  null_stmt: assume property (@(posedge clk) x) ;\n"));
+  EXPECT_EQ(run.out, "$finish at time 90\n");
+  EXPECT_EQ(ErrorTimes(run.err), "65");
 }
 
 TEST(AssumeStatementRun, AnAssumedDistHoldsForTheDistributionsValues) {

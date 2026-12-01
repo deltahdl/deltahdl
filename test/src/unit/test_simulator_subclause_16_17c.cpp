@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_assert_control_runs.h"
 #include "helpers_expect_runs.h"
 
 using namespace delta;
@@ -91,13 +92,10 @@ TEST(ExpectResumeRun, AFailureWithAnElseClauseOnlyReadsTheNbaValue) {
 }
 
 TEST(ExpectResumeRun, AFailureWithANullActionBlockReadsTheNbaValue) {
-  SimFixture f;
-  std::string out =
-      RunCapture(ExpectDesign("    expect (@(posedge clk) c);\n    " +
-                              Shown("after") + ";\n"),
-                 f);
-  EXPECT_EQ(out, "after at 25 data=3\n$finish at time 210\n");
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 1);
+  ControlRun run = RunControlled(ExpectDesign(
+      "    expect (@(posedge clk) c);\n    " + Shown("after") + ";\n"));
+  EXPECT_EQ(run.out, "after at 25 data=3\n$finish at time 210\n");
+  EXPECT_EQ(ErrorTimes(run.err), "25");
 }
 
 TEST(ExpectResumeRun, AFirstTickAndALaterTickCompletionReadTheNbaValue) {
@@ -140,10 +138,10 @@ std::string PassElseAfter(const std::string& spec) {
          "    $display(\"after at %0d\", $time);\n";
 }
 
-int FailuresOf(const std::string& body, std::string& out) {
-  SimFixture f;
-  out = RunCapture(ExpectDesign(body), f);
-  return f.ctx.AssertionFailCount();
+std::string FailureTimesOf(const std::string& body, std::string& out) {
+  ControlRun run = RunControlled(ExpectDesign(body));
+  out = run.out;
+  return ErrorTimes(run.err);
 }
 
 TEST(ExpectOneEvaluationRun, ASequenceWithSeveralMatchesPassesOnce) {
@@ -165,10 +163,11 @@ TEST(ExpectOneEvaluationRun, AnOrSucceededByOneOperandRunsNoLaterElse) {
 
 TEST(ExpectOneEvaluationRun, AnOrSucceededByOneOperandReportsNoLaterError) {
   std::string out;
-  EXPECT_EQ(FailuresOf("    expect (@(posedge clk) (a ##1 b) or (a ##4 c));\n"
-                       "    $display(\"after at %0d\", $time);\n",
-                       out),
-            0);
+  EXPECT_EQ(
+      FailureTimesOf("    expect (@(posedge clk) (a ##1 b) or (a ##4 c));\n"
+                     "    $display(\"after at %0d\", $time);\n",
+                     out),
+      "");
   EXPECT_EQ(out, "after at 35\n$finish at time 210\n");
 }
 
@@ -180,11 +179,12 @@ TEST(ExpectOneEvaluationRun, AnAndFailedByOneOperandRunsNothingLater) {
 
 TEST(ExpectOneEvaluationRun, AnAndFailedWithAPassStatementOnlyReportsOnce) {
   std::string out;
-  EXPECT_EQ(FailuresOf("    expect (@(posedge clk) (a ##1 !b) and (a ##2 c))\n"
-                       "      $display(\"pass at %0d\", $time);\n"
-                       "    $display(\"after at %0d\", $time);\n",
-                       out),
-            1);
+  EXPECT_EQ(
+      FailureTimesOf("    expect (@(posedge clk) (a ##1 !b) and (a ##2 c))\n"
+                     "      $display(\"pass at %0d\", $time);\n"
+                     "    $display(\"after at %0d\", $time);\n",
+                     out),
+      "35");
   EXPECT_EQ(out, "after at 35\n$finish at time 210\n");
 }
 

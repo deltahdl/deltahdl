@@ -1,11 +1,17 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <iostream>
+#include <sstream>
+#include <streambuf>
 #include <string>
 #include <utility>
 
+#include "fixture_vpi_run.h"
 #include "helpers_assert_control_runs.h"
+#include "simulator/sv_vpi_user.h"
 #include "simulator/sva_engine_queues.h"
+#include "simulator/vpi_user.h"
 
 using namespace delta;
 
@@ -343,16 +349,29 @@ TEST(AssertActionControlSim,
   }
 }
 
-constexpr const char* kFailOffThenOn[] = {
-    "    $assertfailoff;\n    assert (0);\n    $assertfailon;\n",
-    "    $assertcontrol(9);\n    assert (0);\n    $assertcontrol(8);\n"};
+using AssertActionControlTallies = VpiDesignRun;
 
-TEST(AssertActionControlSim, FailOnLeavesTheFailureCountAsItWas) {
-  for (const char* controls : kFailOffThenOn) {
-    std::string src = "module t;\n  initial begin\n";
-    src += controls;
-    src += "    assert (0);\n  end\nendmodule\n";
-    EXPECT_EQ(RunControlled(src).fails, 2) << controls;
+TEST_F(AssertActionControlTallies, FailOffAndFailOnLeaveEveryFailureCounted) {
+  std::ostringstream err;
+  std::streambuf* old = std::cerr.rdbuf(err.rdbuf());
+  Run("module top;\n"
+      "  initial begin\n"
+      "    $assertfailoff;\n"
+      "    t1: assert (0);\n"
+      "    $assertfailon;\n"
+      "    t2: assert (0);\n"
+      "    $assertcontrol(9);\n"
+      "    n1: assert (0);\n"
+      "    $assertcontrol(8);\n"
+      "    n2: assert (0);\n"
+      "  end\n"
+      "endmodule\n");
+  std::cerr.rdbuf(old);
+  EXPECT_EQ(ErrorTimes(err.str()), "0 0");
+  for (const char* name : {"t1", "t2", "n1", "n2"}) {
+    vpiHandle assertion = Named(vpiAssertion, By("top"), name);
+    ASSERT_NE(assertion, nullptr) << name;
+    EXPECT_EQ(vpi_get(vpiAssertFailureCovered, assertion), 1) << name;
   }
 }
 

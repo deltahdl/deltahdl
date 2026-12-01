@@ -401,9 +401,6 @@ class SimContext : public DeclaredNameTables,
   void PopMethodClass();
   const ClassTypeInfo* CurrentMethodClass() const;
 
-  void IncrementAssertionFailCount() { ++assertion_fail_count_; }
-  int AssertionFailCount() const { return assertion_fail_count_; }
-
   ImmediateCoverResults& ImmediateCovers() { return immediate_covers_; }
   ConcurrentCoverResults& ConcurrentCovers() { return concurrent_covers_; }
 
@@ -550,7 +547,6 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<std::string, std::string> instance_bindings_;
   std::optional<std::string> deferred_binding_scope_;
 
-  int assertion_fail_count_ = 0;
   ImmediateCoverResults immediate_covers_;
   ConcurrentCoverResults concurrent_covers_;
 

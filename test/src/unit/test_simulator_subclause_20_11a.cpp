@@ -7,6 +7,7 @@
 #include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_assert_control_runs.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
 #include "simulator/scheduler.h"
@@ -371,193 +372,156 @@ TEST(SvaEngine, DefaultDirectiveTypeAffectsAllDirectives) {
                                           DirectiveTypeBit::kAssume));
 }
 
-int RunAndGetAssertionFailCount(const char* src) {
-  SimFixture f;
-  auto* design = ElaborateSrc(src, f);
-  EXPECT_NE(design, nullptr);
-  if (!design) return -1;
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  return f.ctx.AssertionFailCount();
+std::string ReportedFailureTimes(const char* src) {
+  return ErrorTimes(RunControlled(src).err);
 }
 
 TEST(AssertControlSim, AssertOffStopsImmediateAssertionChecking) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    $assertoff;\n"
-      "    assert(0);\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 0);
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  initial begin\n"
+                                 "    $assertoff;\n"
+                                 "    assert(0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "");
 }
 
 TEST(AssertControlSim, AssertOnReenablesImmediateAssertionChecking) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    $assertoff;\n"
-      "    assert(0);\n"
-      "    $asserton;\n"
-      "    assert(0);\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 1);
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  initial begin\n"
+                                 "    $assertoff;\n"
+                                 "    assert(0);\n"
+                                 "    $asserton;\n"
+                                 "    assert(0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "0");
 }
 
 TEST(AssertControlSim, AssertControlOffThenOnByControlType) {
-  EXPECT_EQ(RunAndGetAssertionFailCount("module t;\n"
-                                        "  initial begin\n"
-                                        "    $assertcontrol(4);\n"
-                                        "    assert(0);\n"
-                                        "    $assertcontrol(3);\n"
-                                        "    assert(0);\n"
-                                        "  end\n"
-                                        "endmodule\n"),
-            1);
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  initial begin\n"
+                                 "    $assertcontrol(4);\n"
+                                 "    assert(0);\n"
+                                 "    $assertcontrol(3);\n"
+                                 "    assert(0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "0");
 }
 
 TEST(AssertControlSim, AssertionTypeMaskExcludesSimpleImmediate) {
-  EXPECT_EQ(RunAndGetAssertionFailCount("module t;\n"
-                                        "  initial begin\n"
-                                        "    $assertcontrol(4, 1, 7);\n"
-                                        "    assert(0);\n"
-                                        "  end\n"
-                                        "endmodule\n"),
-            1);
-  EXPECT_EQ(RunAndGetAssertionFailCount("module t;\n"
-                                        "  initial begin\n"
-                                        "    $assertcontrol(4, 255, 7);\n"
-                                        "    assert(0);\n"
-                                        "  end\n"
-                                        "endmodule\n"),
-            0);
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  initial begin\n"
+                                 "    $assertcontrol(4, 1, 7);\n"
+                                 "    assert(0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "0");
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  initial begin\n"
+                                 "    $assertcontrol(4, 255, 7);\n"
+                                 "    assert(0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "");
 }
 
 TEST(AssertControlSim, DirectiveTypeMaskExcludesAssertDirective) {
-  EXPECT_EQ(RunAndGetAssertionFailCount("module t;\n"
-                                        "  initial begin\n"
-                                        "    $assertcontrol(4, 255, 2);\n"
-                                        "    assert(0);\n"
-                                        "  end\n"
-                                        "endmodule\n"),
-            1);
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  initial begin\n"
+                                 "    $assertcontrol(4, 255, 2);\n"
+                                 "    assert(0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "0");
 }
 
 TEST(AssertControlSim, AssertKillStopsImmediateAssertionChecking) {
-  EXPECT_EQ(RunAndGetAssertionFailCount("module t;\n"
-                                        "  initial begin\n"
-                                        "    $assertkill;\n"
-                                        "    assert(0);\n"
-                                        "  end\n"
-                                        "endmodule\n"),
-            0);
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  initial begin\n"
+                                 "    $assertkill;\n"
+                                 "    assert(0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "");
 }
 
-TEST(AssertControlSim, FailOffSuppressesDefaultErrorButStillCounts) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    $assertfailoff;\n"
-      "    assert(0);\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 1);
-  EXPECT_NE(f.ctx.LastSeverity(), "ERROR");
-
-  SimFixture g;
-  auto* design2 = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    $assertfailoff;\n"
-      "    $assertfailon;\n"
-      "    assert(0);\n"
-      "  end\n"
-      "endmodule\n",
-      g);
-  ASSERT_NE(design2, nullptr);
-  Lowerer lowerer2(g.ctx, g.arena, g.diag);
-  lowerer2.Lower(design2);
-  g.scheduler.Run();
-  EXPECT_EQ(g.ctx.AssertionFailCount(), 1);
-  EXPECT_EQ(g.ctx.LastSeverity(), "ERROR");
+TEST(AssertControlSim,
+     FailOffStopsTheDefaultErrorOfAnImmediateAssertUntilFailOn) {
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  initial begin\n"
+                                 "    $assertfailoff;\n"
+                                 "    assert(0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "");
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  initial begin\n"
+                                 "    $assertfailoff;\n"
+                                 "    $assertfailon;\n"
+                                 "    assert(0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "0");
 }
 
 TEST(AssertControlSim, AScopeListSelectsTheAssertionsOfItsScopes) {
-  EXPECT_EQ(RunAndGetAssertionFailCount("module m;\n"
-                                        "endmodule\n"
-                                        "module t;\n"
-                                        "  m u();\n"
-                                        "  initial begin\n"
-                                        "    $assertoff(0, t.u);\n"
-                                        "    assert(0);\n"
-                                        "    $assertoff(0, t);\n"
-                                        "    assert(0);\n"
-                                        "  end\n"
-                                        "endmodule\n"),
-            1);
+  EXPECT_EQ(ReportedFailureTimes("module m;\n"
+                                 "endmodule\n"
+                                 "module t;\n"
+                                 "  m u();\n"
+                                 "  initial begin\n"
+                                 "    $assertoff(0, t.u);\n"
+                                 "    assert(0);\n"
+                                 "    $assertoff(0, t);\n"
+                                 "    assert(0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "0");
 }
 
 TEST(AssertControlSim, ControlTypeFromLocalparam) {
-  EXPECT_EQ(RunAndGetAssertionFailCount("module t;\n"
-                                        "  localparam int OFF = 4;\n"
-                                        "  initial begin\n"
-                                        "    $assertcontrol(OFF);\n"
-                                        "    assert(0);\n"
-                                        "  end\n"
-                                        "endmodule\n"),
-            0);
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  localparam int OFF = 4;\n"
+                                 "  initial begin\n"
+                                 "    $assertcontrol(OFF);\n"
+                                 "    assert(0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "");
 }
 
 TEST(AssertControlSim, ControlAndAssertionTypeFromParameters) {
-  EXPECT_EQ(RunAndGetAssertionFailCount("module t;\n"
-                                        "  parameter int OFF = 4;\n"
-                                        "  parameter int ALL = 255;\n"
-                                        "  initial begin\n"
-                                        "    $assertcontrol(OFF, ALL, 7);\n"
-                                        "    assert(0);\n"
-                                        "  end\n"
-                                        "endmodule\n"),
-            0);
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  parameter int OFF = 4;\n"
+                                 "  parameter int ALL = 255;\n"
+                                 "  initial begin\n"
+                                 "    $assertcontrol(OFF, ALL, 7);\n"
+                                 "    assert(0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "");
 }
 
 TEST(AssertControlSim, AssertOffStopsImmediateAssume) {
-  EXPECT_EQ(RunAndGetAssertionFailCount("module t;\n"
-                                        "  initial begin\n"
-                                        "    $assertoff;\n"
-                                        "    assume(0);\n"
-                                        "  end\n"
-                                        "endmodule\n"),
-            0);
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  initial begin\n"
+                                 "    $assertoff;\n"
+                                 "    assume(0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "");
 }
 
 TEST(AssertControlSim, AssertOffStopsDeferredObservedAssertion) {
-  EXPECT_EQ(RunAndGetAssertionFailCount("module t;\n"
-                                        "  initial begin\n"
-                                        "    $assertoff;\n"
-                                        "    assert #0 (0);\n"
-                                        "  end\n"
-                                        "endmodule\n"),
-            0);
+  EXPECT_EQ(ReportedFailureTimes("module t;\n"
+                                 "  initial begin\n"
+                                 "    $assertoff;\n"
+                                 "    assert #0 (0);\n"
+                                 "  end\n"
+                                 "endmodule\n"),
+            "");
 }
 
 TEST(AssertControlSim, DirectiveMaskStopsCoverImmediate) {

@@ -4,6 +4,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_simulator.h"
+#include "helpers_assert_control_runs.h"
 #include "simulator/lowerer.h"
 #include "simulator/process.h"
 #include "simulator/scheduler.h"
@@ -230,7 +231,7 @@ TEST(ProgramSchedulingSim, ModuleTaskCalledFromDesignRunsBlockingInActive) {
 
 TEST(ProgramSchedulingSim, ConcurrentAssertionInProgramRunsWithoutCrash) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ControlRun run = RunControlled(
       "module top;\n"
       "  logic clk;\n"
       "  logic [7:0] x;\n"
@@ -247,15 +248,12 @@ TEST(ProgramSchedulingSim, ConcurrentAssertionInProgramRunsWithoutCrash) {
       "  endprogram\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
   EXPECT_TRUE(f.ctx.StopRequested());
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 0);
+  EXPECT_EQ(ErrorTimes(run.err), "");
 }
 
 TEST(ProgramSchedulingSim, ConcurrentAssertionInProgramStillEvaluatesAndFails) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
+  ControlRun run = RunControlled(
       "module top;\n"
       "  logic clk;\n"
       "  logic [7:0] x;\n"
@@ -270,11 +268,8 @@ TEST(ProgramSchedulingSim, ConcurrentAssertionInProgramStillEvaluatesAndFails) {
       "    end\n"
       "    assert property (@(posedge clk) x == 8'd2);\n"
       "  endprogram\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.AssertionFailCount(), 1);
+      "endmodule\n");
+  EXPECT_EQ(ErrorTimes(run.err), "1");
 }
 
 }  // namespace
