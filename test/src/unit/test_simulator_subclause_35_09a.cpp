@@ -19,6 +19,20 @@ namespace {
 
 void ResetDisableState() { DpiSetCurrentDisabledState(false); }
 
+void EnterADisabledImportBesideAnExport(DpiRuntime& rt) {
+  DpiRtExport exp;
+  exp.c_name = "c_export";
+  exp.sv_name = "sv_export";
+  exp.impl = [](const std::vector<DpiArgValue>&) {
+    return DpiArgValue::FromInt(0);
+  };
+  rt.RegisterExport(exp);
+  DpiScope sc;
+  sc.name = "top";
+  rt.EnterContextImportCall("ctx_import", sc, false);
+  DpiSetCurrentDisabledState(true);
+}
+
 TEST(DpiDisableProtocol, SvIsDisabledStateReflectsCurrentState) {
   ResetDisableState();
 
@@ -323,18 +337,7 @@ TEST(DpiDisableProtocol, ImportedFunctionThatAcknowledgedIsNotFatal) {
 TEST(DpiDisableProtocol, ExportCallFromADisabledImportIsFatal) {
   ResetDisableState();
   DpiRuntime rt;
-  DpiRtExport exp;
-  exp.c_name = "c_export";
-  exp.sv_name = "sv_export";
-  exp.impl = [](const std::vector<DpiArgValue>&) {
-    return DpiArgValue::FromInt(0);
-  };
-  rt.RegisterExport(exp);
-
-  DpiScope sc;
-  sc.name = "top";
-  rt.EnterContextImportCall("ctx_import", sc, false);
-  DpiSetCurrentDisabledState(true);
+  EnterADisabledImportBesideAnExport(rt);
 
   CaptureStderr();
   DpiArgValue result;
@@ -348,18 +351,7 @@ TEST(DpiDisableProtocol, ExportCallFromADisabledImportIsFatal) {
 TEST(DpiDisableProtocol, TheFirstDisableProtocolViolationIsTheRecordedError) {
   ResetDisableState();
   DpiRuntime rt;
-  DpiRtExport exp;
-  exp.c_name = "c_export";
-  exp.sv_name = "sv_export";
-  exp.impl = [](const std::vector<DpiArgValue>&) {
-    return DpiArgValue::FromInt(0);
-  };
-  rt.RegisterExport(exp);
-
-  DpiScope sc;
-  sc.name = "top";
-  rt.EnterContextImportCall("ctx_import", sc, false);
-  DpiSetCurrentDisabledState(true);
+  EnterADisabledImportBesideAnExport(rt);
 
   CaptureStderr();
   DpiArgValue result;

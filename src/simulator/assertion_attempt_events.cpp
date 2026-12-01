@@ -17,6 +17,7 @@
 #include "simulator/code_coverage.h"
 #include "simulator/cover_results.h"
 #include "simulator/cover_statement.h"
+#include "simulator/coverage_control.h"
 #include "simulator/process.h"
 #include "simulator/property_attempts.h"
 #include "simulator/scheduler.h"

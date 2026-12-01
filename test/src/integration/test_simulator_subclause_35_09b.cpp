@@ -100,9 +100,9 @@ std::string FatalOf() {
 }
 
 void RunLong(const std::string& src, SimFixture& f, const char* dir) {
-  RunCapturing(
-      src, f, {{"c_disabled", reinterpret_cast<void*>(&CallTheLongExport)}},
-      dir);
+  RunCapturing(src, f,
+               {{"c_disabled", reinterpret_cast<void*>(&CallTheLongExport)}},
+               dir);
 }
 
 constexpr const char* kLongExport =
@@ -433,21 +433,21 @@ TEST(DpiDisableFromADesign, DISABLED_AnItemDFatalErrorEndsTheRun) {
 TEST(DpiDisableFromADesign, OutputsOfADisabledImportedTaskRaiseNoError) {
   ResetC(1, false);
   SimFixture f;
-  RunCapturing(
-      std::string("module top;\n") +
-          "  export \"DPI-C\" task sv_long;\n"
-          "  import \"DPI-C\" context task c_out(output int o);\n"
-          "  task sv_long(); #100; endtask\n"
-          "  int v = 5;\n"
-          "  int t;\n"
-          "  initial begin\n"
-          "    fork begin : blk c_out(v); end join_none\n"
-          "    #5 disable blk;\n"
-          "    t = $time;\n"
-          "  end\n"
-          "endmodule\n",
-      f, {{"c_out", reinterpret_cast<void*>(&WriteThenWaitInTheExport)}},
-      "subclause_35_09_disabled_outputs");
+  RunCapturing(std::string("module top;\n") +
+                   "  export \"DPI-C\" task sv_long;\n"
+                   "  import \"DPI-C\" context task c_out(output int o);\n"
+                   "  task sv_long(); #100; endtask\n"
+                   "  int v = 5;\n"
+                   "  int t;\n"
+                   "  initial begin\n"
+                   "    fork begin : blk c_out(v); end join_none\n"
+                   "    #5 disable blk;\n"
+                   "    t = $time;\n"
+                   "  end\n"
+                   "endmodule\n",
+               f,
+               {{"c_out", reinterpret_cast<void*>(&WriteThenWaitInTheExport)}},
+               "subclause_35_09_disabled_outputs");
   EXPECT_EQ(g_return, 1);
   EXPECT_TRUE(f.diag.Diagnostics().empty());
   EXPECT_EQ(FatalOf(), "");
@@ -457,24 +457,23 @@ TEST(DpiDisableFromADesign, OutputsOfADisabledImportedTaskRaiseNoError) {
 TEST(DpiDisableFromADesign, ACallAfterTheDisabledChainWritesItsOutput) {
   ResetC(1, false);
   SimFixture f;
-  RunCapturing(
-      std::string("module top;\n") +
-          "  export \"DPI-C\" task sv_long;\n"
-          "  import \"DPI-C\" context task c_out(output int o);\n"
-          "  import \"DPI-C\" task c_nine(output int o);\n"
-          "  task sv_long(); #100; endtask\n"
-          "  int v = 5;\n"
-          "  int w = 5;\n"
-          "  initial begin\n"
-          "    fork begin : blk c_out(v); end join_none\n"
-          "    #5 disable blk;\n"
-          "    #1 c_nine(w);\n"
-          "  end\n"
-          "endmodule\n",
-      f,
-      {{"c_out", reinterpret_cast<void*>(&WriteThenWaitInTheExport)},
-       {"c_nine", reinterpret_cast<void*>(&WriteNine)}},
-      "subclause_35_09_output_after_unwind");
+  RunCapturing(std::string("module top;\n") +
+                   "  export \"DPI-C\" task sv_long;\n"
+                   "  import \"DPI-C\" context task c_out(output int o);\n"
+                   "  import \"DPI-C\" task c_nine(output int o);\n"
+                   "  task sv_long(); #100; endtask\n"
+                   "  int v = 5;\n"
+                   "  int w = 5;\n"
+                   "  initial begin\n"
+                   "    fork begin : blk c_out(v); end join_none\n"
+                   "    #5 disable blk;\n"
+                   "    #1 c_nine(w);\n"
+                   "  end\n"
+                   "endmodule\n",
+               f,
+               {{"c_out", reinterpret_cast<void*>(&WriteThenWaitInTheExport)},
+                {"c_nine", reinterpret_cast<void*>(&WriteNine)}},
+               "subclause_35_09_output_after_unwind");
   EXPECT_EQ(g_state, 1);
   EXPECT_EQ(ValueOf(f, "w"), 9U);
   EXPECT_EQ(FatalOf(), "");
