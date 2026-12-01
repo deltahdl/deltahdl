@@ -95,7 +95,8 @@ struct MappedConfigUnit : ConfigUnit {
     if (cu == nullptr || diag.HasErrors()) return false;
     std::string file = path.string();
     return lib_map.TagCompilationUnit(
-        *cu, [&file](SourceLoc) -> std::string_view { return file; }, diag);
+        *cu, [&file](SourceLoc) -> std::string_view { return file; },
+        CanonicalSourcePath, diag);
   }
 
   std::string_view ConfigLibrary() const { return cu->configs[0]->library; }

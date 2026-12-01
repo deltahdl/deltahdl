@@ -149,7 +149,10 @@ bool Assemble(ScratchDir& tmp, LibraryDesign& d, const std::string& map_text,
     if (cu == nullptr || d.diag.HasErrors()) return false;
     std::string file = paths[i].string();
     auto file_holding = [&file](SourceLoc) -> std::string_view { return file; };
-    if (!d.map.TagCompilationUnit(*cu, file_holding, d.diag)) return false;
+    if (!d.map.TagCompilationUnit(*cu, file_holding, CanonicalSourcePath,
+                                  d.diag)) {
+      return false;
+    }
     MergeUnit(d, cu);
   }
   return d.unit != nullptr;

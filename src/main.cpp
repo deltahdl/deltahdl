@@ -198,7 +198,7 @@ bool TagDesignElementLibraries(delta::CompilationUnit& cu,
       [&](delta::SourceLoc loc) {
         return delta::SourceFileHoldingLine(pp, loc.line);
       },
-      diag);
+      delta::CanonicalSourcePath, diag);
 }
 
 void AddMapConfigs(delta::CompilationUnit& cu,

@@ -49,7 +49,10 @@ inline bool LibraryDesign::AddFile(const std::filesystem::path& path,
   auto* parsed = parser.Parse();
   if (parsed == nullptr || diag.HasErrors()) return false;
   auto file_holding = [&file](SourceLoc) -> std::string_view { return file; };
-  if (!map.TagCompilationUnit(*parsed, file_holding, diag)) return false;
+  if (!map.TagCompilationUnit(*parsed, file_holding, CanonicalSourcePath,
+                              diag)) {
+    return false;
+  }
   if (unit == nullptr) {
     unit = parsed;
     return true;

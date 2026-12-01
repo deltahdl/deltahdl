@@ -43,7 +43,10 @@ struct LibraryCommandLine {
     auto file_holding = [&pp](SourceLoc loc) {
       return SourceFileHoldingLine(pp, loc.line);
     };
-    if (!libs.TagCompilationUnit(*unit, file_holding, diag)) return false;
+    if (!libs.TagCompilationUnit(*unit, file_holding, CanonicalSourcePath,
+                                 diag)) {
+      return false;
+    }
     for (auto* cfg : libs.DeclaredConfigs()) unit->configs.push_back(cfg);
     return true;
   }

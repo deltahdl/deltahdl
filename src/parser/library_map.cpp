@@ -373,22 +373,20 @@ std::vector<std::string> LibraryMap::ResolveSearchOrder(
 bool LibraryMap::TagCompilationUnit(
     CompilationUnit& cu,
     const std::function<std::string_view(SourceLoc)>& file_holding,
+    const std::function<std::string(std::string_view)>& canonical,
     DiagEngine& diag) const {
   bool ok = true;
   auto library_of = [&](SourceLoc loc) -> std::string_view {
     std::string_view file = file_holding(loc);
-    std::error_code ec;
-    auto path = std::filesystem::weakly_canonical(
-        std::filesystem::absolute(std::filesystem::path(file), ec), ec);
-    std::string canonical = path.string();
-    std::string_view library = LibraryForFile(canonical);
+    std::string path = canonical(file);
+    std::string_view library = LibraryForFile(path);
     if (!library.empty()) return library;
     std::string claimants;
-    for (auto name : LibrariesForFile(canonical)) {
+    for (auto name : LibrariesForFile(path)) {
       if (!claimants.empty()) claimants += ", ";
       claimants += name;
     }
-    diag.Error(FirstDeclarationClaiming(canonical),
+    diag.Error(FirstDeclarationClaiming(path),
                "source description claimed by more than one library (" +
                    claimants + "): " + std::string(file),
                Subclause("33.3.1.1"));
@@ -408,6 +406,13 @@ bool LibraryMap::TagCompilationUnit(
   tag(cu.packages);
   tag(cu.configs);
   return ok;
+}
+
+std::string CanonicalSourcePath(std::string_view file) {
+  std::error_code ec;
+  auto path = std::filesystem::weakly_canonical(
+      std::filesystem::absolute(std::filesystem::path(file), ec), ec);
+  return path.string();
 }
 
 bool LibraryMap::LoadMapFile(const std::filesystem::path& map_file,

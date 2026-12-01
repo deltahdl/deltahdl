@@ -43,6 +43,7 @@ class LibraryMap {
   bool TagCompilationUnit(
       CompilationUnit& cu,
       const std::function<std::string_view(SourceLoc)>& file_holding,
+      const std::function<std::string(std::string_view)>& canonical,
       DiagEngine& diag) const;
 
   std::vector<std::string_view> LibraryDeclarationOrder() const;
@@ -79,5 +80,7 @@ class LibraryMap {
                                std::vector<std::filesystem::path>& stack,
                                std::vector<std::string>* errors);
 };
+
+std::string CanonicalSourcePath(std::string_view file);
 
 }  // namespace delta

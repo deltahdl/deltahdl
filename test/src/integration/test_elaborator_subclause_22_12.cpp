@@ -54,7 +54,10 @@ bool AssembleMapped(ScratchDir& tmp, MappedDesign& d,
     auto* cu = parser.Parse();
     if (cu == nullptr || d.diag.HasErrors()) return false;
     auto file_holding = [&path](SourceLoc) -> std::string_view { return path; };
-    if (!d.map.TagCompilationUnit(*cu, file_holding, d.diag)) return false;
+    if (!d.map.TagCompilationUnit(*cu, file_holding, CanonicalSourcePath,
+                                  d.diag)) {
+      return false;
+    }
     if (d.unit == nullptr) {
       d.unit = cu;
       continue;

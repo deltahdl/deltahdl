@@ -39,7 +39,8 @@ struct TaggedFile {
     if (unit != nullptr && !diag.HasErrors()) {
       std::string file = path.string();
       map.TagCompilationUnit(
-          *unit, [&file](SourceLoc) -> std::string_view { return file; }, diag);
+          *unit, [&file](SourceLoc) -> std::string_view { return file; },
+          CanonicalSourcePath, diag);
     }
     diagnosed.Record(path.string());
   }
