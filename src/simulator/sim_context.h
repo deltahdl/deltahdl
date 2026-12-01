@@ -125,8 +125,6 @@ class SimContext : public DeclaredNameTables,
 
   std::ostream& Out() { return log_.Out(); }
   OutputLog& Log() { return log_; }
-  bool LoggingEnabled() const { return log_.Enabled(); }
-  const std::string& LogFile() const { return log_.Name(); }
 
   CoverageControlState& GetCoverageControlState() { return coverage_control_; }
 

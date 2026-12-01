@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_simulator.h"
 #include "helpers_annex_d_call_forms.h"
 
@@ -7,52 +9,18 @@ using namespace delta;
 
 namespace {
 
-TEST(OptionalLogSim, LoggingEnabledByDefault) {
+TEST(OptionalLogSim, ABareLogWithNoFileOpenIsAccepted) {
   SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin end\n"
-      "endmodule\n",
-      f);
-  LowerAndRun(design, f);
-  EXPECT_TRUE(f.ctx.LoggingEnabled());
-}
-
-TEST(OptionalLogSim, NologDisablesOutput) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial $nolog;\n"
-      "endmodule\n",
-      f);
-  LowerAndRun(design, f);
-  EXPECT_FALSE(f.ctx.LoggingEnabled());
-}
-
-TEST(OptionalLogSim, LogReenablesOutput) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
+  std::string out = RunCapture(
       "module t;\n"
       "  initial begin\n"
-      "    $nolog;\n"
       "    $log;\n"
+      "    $display(\"still printed\");\n"
       "  end\n"
       "endmodule\n",
       f);
-  LowerAndRun(design, f);
-  EXPECT_TRUE(f.ctx.LoggingEnabled());
-}
-
-TEST(OptionalLogSim, BareLogLeavesNoFilenameByDefault) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial $log;\n"
-      "endmodule\n",
-      f);
-  LowerAndRun(design, f);
-  EXPECT_TRUE(f.ctx.LoggingEnabled());
-  EXPECT_EQ(f.ctx.LogFile(), "");
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(out, "still printed\n");
 }
 
 constexpr const char* kLogForm =

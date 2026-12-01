@@ -36,93 +36,7 @@ TEST(OptionalLogSim, LogFilenameOpensNewFile) {
           "endmodule\n",
       f);
   LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LogFile(), path);
-  EXPECT_TRUE(f.ctx.LoggingEnabled());
   EXPECT_TRUE(std::filesystem::exists(path));
-  std::error_code ec;
-  std::filesystem::remove(path, ec);
-}
-
-TEST(OptionalLogSim, LogFilenameReenablesOutput) {
-  std::string path = FreshLogPath("reenables.log");
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    $nolog;\n"
-      "    $log(\"" +
-          path +
-          "\");\n"
-          "  end\n"
-          "endmodule\n",
-      f);
-  LowerAndRun(design, f);
-  EXPECT_TRUE(f.ctx.LoggingEnabled());
-  EXPECT_EQ(f.ctx.LogFile(), path);
-  std::error_code ec;
-  std::filesystem::remove(path, ec);
-}
-
-TEST(OptionalLogSim, MostRecentLogFileWins) {
-  std::string first = FreshLogPath("wins_first.log");
-  std::string second = FreshLogPath("wins_second.log");
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    $log(\"" +
-          first +
-          "\");\n"
-          "    $log(\"" +
-          second +
-          "\");\n"
-          "  end\n"
-          "endmodule\n",
-      f);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LogFile(), second);
-  std::error_code ec;
-  std::filesystem::remove(first, ec);
-  std::filesystem::remove(second, ec);
-}
-
-TEST(OptionalLogSim, NologPreservesLogFile) {
-  std::string path = FreshLogPath("preserved.log");
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    $log(\"" +
-          path +
-          "\");\n"
-          "    $nolog;\n"
-          "  end\n"
-          "endmodule\n",
-      f);
-  LowerAndRun(design, f);
-  EXPECT_FALSE(f.ctx.LoggingEnabled());
-  EXPECT_EQ(f.ctx.LogFile(), path);
-  std::error_code ec;
-  std::filesystem::remove(path, ec);
-}
-
-TEST(OptionalLogSim, BareLogPreservesLogFile) {
-  std::string path = FreshLogPath("kept.log");
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    $log(\"" +
-          path +
-          "\");\n"
-          "    $nolog;\n"
-          "    $log;\n"
-          "  end\n"
-          "endmodule\n",
-      f);
-  LowerAndRun(design, f);
-  EXPECT_TRUE(f.ctx.LoggingEnabled());
-  EXPECT_EQ(f.ctx.LogFile(), path);
   std::error_code ec;
   std::filesystem::remove(path, ec);
 }
@@ -249,6 +163,20 @@ LoggedRun RunLogged(const std::string& stem, const std::string& src,
   std::error_code ec;
   std::filesystem::remove(path, ec);
   return run;
+}
+
+TEST(OptionalLogSim, LogFilenameReenablesOutput) {
+  SimFixture f;
+  LoggedRun run = RunLogged("reenables.log",
+                            "module t;\n"
+                            "  initial begin\n"
+                            "    $nolog;\n"
+                            "    $log(\"<P>\");\n"
+                            "    $display(\"after\");\n"
+                            "  end\n"
+                            "endmodule\n",
+                            f);
+  EXPECT_EQ(run.log, "after\n");
 }
 
 TEST(OptionalLogSim, LogAndNologWorkWhereverTheyRun) {

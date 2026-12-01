@@ -4,7 +4,6 @@
 #include <ios>
 #include <ostream>
 #include <streambuf>
-#include <string>
 #include <string_view>
 
 namespace delta {
@@ -19,9 +18,6 @@ class OutputLog {
 
   void Enable() { enabled_ = true; }
   void Disable() { enabled_ = false; }
-  bool Enabled() const { return enabled_; }
-
-  const std::string& Name() const { return name_; }
 
   void Copy(std::string_view text);
 
@@ -42,7 +38,6 @@ class OutputLog {
   TeeBuf buf_;
   std::ostream out_;
   std::ofstream file_;
-  std::string name_;
   bool enabled_ = true;
 };
 

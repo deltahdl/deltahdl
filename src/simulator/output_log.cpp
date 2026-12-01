@@ -13,7 +13,6 @@ OutputLog::OutputLog() : buf_(*this), out_(&buf_) {}
 void OutputLog::Open(std::string_view name) {
   file_.close();
   file_.open(std::string(name), std::ios::binary);
-  name_ = std::string(name);
   enabled_ = true;
 }
 
