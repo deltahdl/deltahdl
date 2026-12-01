@@ -197,7 +197,7 @@ TEST(IoStrobeSim, StrobeReadsTheScopeOfItsCall) {
       "  sub u();\n"
       "endmodule\n",
       f);
-  EXPECT_EQ(out, "t.u.blk\nt.u.blk.tk 3 9\nt.u.g[0]\nt.u.g[1]\n");
+  EXPECT_EQ(out, "t.u.blk\nt.u.tk 3 9\nt.u.g[0]\nt.u.g[1]\n");
 }
 
 TEST(StrobeSim, EscapesInAStrobeLiteralPrintAsTheirCharacters) {
