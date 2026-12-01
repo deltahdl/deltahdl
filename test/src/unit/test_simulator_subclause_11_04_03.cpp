@@ -9,7 +9,6 @@
 #include "helpers_eval_op.h"
 #include "helpers_scheduler.h"
 #include "lexer/token.h"
-#include "parser/ast_expr.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
 
