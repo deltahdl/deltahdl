@@ -1,6 +1,6 @@
 ---
 name: autopilot
-description: Start, restart or stop the standing reminders, with or without the loop that works through open issues. Use when the user says "start autopilot", "go autonomous on the subclauses", "go autonomous on issues above N", "go autonomous on the §5 issues", "go autonomous clause by clause", "reminders on", "reminders only", "stop autopilot", "reminders off", or asks to clear the reminders or to switch from one form to another ("restart autopilot", "switch to reminders only"). Takes "start bysubclause", "start byclause", "start byissuefloor <issue-number>", "start bylabel <label>", "start reminders-only", the same five forms after "restart", or "stop"; every "start" or "restart" form but "reminders-only" also takes `--skip-label <label>`, repeatable.
+description: Start, restart or stop the standing reminders and the loop that works through open issues. Use when the user says "start autopilot", "go autonomous on the subclauses", "go autonomous on issues above N", "go autonomous on the §5 issues", "go autonomous clause by clause", "stop autopilot", "reminders off", or asks to clear the reminders, to switch from one form to another ("restart autopilot") or to have autopilot finish the work it holds and take no more ("no loop", "finish this group and stop"). Takes "start bysubclause", "start byclause", "start byissuefloor <issue-number>", "start bylabel <label>", the same four forms after "restart", or "stop"; every "start" or "restart" form also takes `--skip-label <label>`, repeatable, and `--no-loop`.
 ---
 
 # Autopilot
@@ -45,7 +45,7 @@ Every `start` form creates these.
 
 ## The loop reminders
 
-Every `start` form but `reminders-only` adds these.
+Every `start` form adds these too, `--no-loop` changing two of them as the Start section says.
 
 The loop command is on `5,20,35,50 * * * *`, by form:
 
@@ -91,19 +91,21 @@ And these:
 
 `start` alone is `bysubclause`, `start <issue-number>` is `byissuefloor`, and `start §5` is `bylabel`.
 
-Any form but `reminders-only` may be followed by `--skip-label <label>`, once per label, quoted when it holds a space. Each puts `map(select(all(.labels[]; .name != "<label>"))) |` and a space at the very start of the loop command's `--jq` program, adding `labels` to its `--json` fields where they are missing (the `bysubclause` form), and appends to that reminder, after a space, `An issue labelled '<label>' is left to a person, whatever else it carries.` Two labels give `map(select(all(.labels[]; .name != "needs decision"))) | map(select(all(.labels[]; .name != "blocked"))) |` and a space before the program. The label is never left out through a `--search` term: GitHub's search returns at most 1000 issues, so a search listing drops every open issue older than the newest 1000, where `--limit 10000` without one pages through them all.
+Any form may be followed by `--skip-label <label>`, once per label, quoted when it holds a space. Each puts `map(select(all(.labels[]; .name != "<label>"))) |` and a space at the very start of the loop command's `--jq` program, adding `labels` to its `--json` fields where they are missing (the `bysubclause` form), and appends to that reminder, after a space, `An issue labelled '<label>' is left to a person, whatever else it carries.` Two labels give `map(select(all(.labels[]; .name != "needs decision"))) | map(select(all(.labels[]; .name != "blocked"))) |` and a space before the program. The label is never left out through a `--search` term: GitHub's search returns at most 1000 issues, so a search listing drops every open issue older than the newest 1000, where `--limit 10000` without one pages through them all.
 
-For any form but `reminders-only`, run the loop's `gh issue list` command once; if it names no issue, the loop has no work, so do what Stop says, schedule nothing and report that autopilot ended.
+Any form may also take `--no-loop`, which has the session finish the work in hand and then take no other issue. The work in hand is the group the session is already working, every issue that joined it included, or, when it is working none, as at a fresh `start`, the first group the loop's command names, sorted as the loop reminders say. The flag appends to the loop command's reminder, after a space and after any `--skip-label` sentence, `Autopilot has dropped its loop: once the group in hand and every issue that joined it are closed, take no other issue this command lists.` It also gives the loop reminder on `13,28,43,58 * * * *` that ends autopilot this prompt in place of its own: `REMINDER: When the loop's command lists no issue, or the group in hand when autopilot dropped its loop is closed with every issue that joined it, and no push of this loop still awaits its CI runs or the closing of an issue it finished, end autopilot as the autopilot skill's Stop section says: call CronList, then CronDelete every job it returns.`
 
-Call `CronList`. A job whose prompt begins `REMINDER:` is stale when no form on this page gives that prompt on that cron, and so is a loop command other than the form's own when the form has one: `CronDelete` it. Then `CronCreate` with `recurring: true` each reminder of the form whose prompt is not already scheduled, substituting the number for `{X}` or the label for `{L}`. Then begin solving the command's first issue.
+Run the loop's `gh issue list` command once; if it names no issue, the loop has no work, so do what Stop says, schedule nothing and report that autopilot ended.
+
+Call `CronList`. A job whose prompt begins `REMINDER:` is stale when no form on this page gives that prompt on that cron, and so is a loop command, or a reminder on `13,28,43,58 * * * *` that ends autopilot, other than the one the form gives under its flags: `CronDelete` it. Then `CronCreate` with `recurring: true` each reminder of the form, as its flags shape it, whose prompt is not already scheduled, substituting the number for `{X}` or the label for `{L}`. Then begin solving the command's first issue, or, under `--no-loop`, the work in hand.
 
 ## Restart
 
-`restart` takes the forms `start` takes, with the same shorthands and the same `--skip-label` flags, and leaves scheduled exactly the reminders of the form it names, whatever was scheduled before.
+`restart` takes the forms `start` takes, with the same shorthands and the same `--skip-label` and `--no-loop` flags, and leaves scheduled exactly the reminders of the form it names, as its flags shape them, whatever was scheduled before.
 
-For any form but `reminders-only`, run the loop's `gh issue list` command once; if it names no issue, the loop has no work, so do what Stop says, schedule nothing and report that autopilot ended.
+Run the loop's `gh issue list` command once; if it names no issue, the loop has no work, so do what Stop says, schedule nothing and report that autopilot ended.
 
-Call `CronList`. `CronDelete` every job that is not one of the form's reminders: a job whose prompt is not one of them, one on another cron than its reminder's, and every job but one of those that hold the same prompt. Then `CronCreate` with `recurring: true` each reminder of the form whose prompt is not scheduled after those deletions, substituting the number for `{X}` or the label for `{L}`. Then, for any form but `reminders-only`, begin solving the command's first issue.
+Call `CronList`. `CronDelete` every job that is not one of the form's reminders: a job whose prompt is not one of them, one on another cron than its reminder's, and every job but one of those that hold the same prompt. Then `CronCreate` with `recurring: true` each reminder of the form whose prompt is not scheduled after those deletions, substituting the number for `{X}` or the label for `{L}`. Then begin solving the command's first issue, or, under `--no-loop`, the work in hand.
 
 ## Reconcile issues
 
@@ -127,4 +129,4 @@ A Reconcile issue is never solved alongside other issues. Each other issue is fi
 
 Call `CronList`, then `CronDelete` for every job it returns.
 
-Every form but `reminders-only` also stops itself: once its loop command lists no issue and none of its pushes still awaits its CI runs or the closing of an issue it finished, the session does what this section says, as the loop reminder on `13,28,43,58 * * * *` tells it.
+Every form also stops itself: once its loop command lists no issue, or, under `--no-loop`, once the work in hand is closed, and none of its pushes still awaits its CI runs or the closing of an issue it finished, the session does what this section says, as the loop reminder on `13,28,43,58 * * * *` tells it.

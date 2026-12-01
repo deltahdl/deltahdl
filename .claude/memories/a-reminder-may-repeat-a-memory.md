@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 7185dab7-66d2-4db8-afc7-88db6a3bea7a
-  modified: 2026-11-28T14:17:11.978Z
+  modified: 2026-12-01T06:45:49.190Z
 ---
 
 # A reminder may repeat a memory
@@ -17,5 +17,5 @@ A reminder that says what a memory already says is doing its job, not wasting a 
 **How to apply:**
 
 - Judge a reminder by what reaching the session every 15 minutes does: whether it states a rule the work keeps needing, whether its wording is still right, and whether it conflicts with another reminder or a memory. Never by whether a memory covers it.
-- Weigh the reminders of the form actually in use. `reminders-only` schedules the standing table alone; every loop form, `byissuefloor` included, adds the loop command and its own table on top, so a change is checked against both tables together.
+- Weigh the reminders of the form actually in use. Every form, `byissuefloor` included, schedules the standing table, its loop command and the loop table together, and `--no-loop` rewrites the loop command and the reminder that ends autopilot, so a change is checked against all of them as the flags in use shape them.
 - A reminder that has gone wrong is rewritten, and two that state the same matter are merged into one, per [a-reminder-states-one-matter](a-reminder-states-one-matter.md).
