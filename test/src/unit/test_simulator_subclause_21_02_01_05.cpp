@@ -155,6 +155,109 @@ TEST(HierarchicalNameFormat,
             "chip.u.show\n");
 }
 
+TEST(HierarchicalNameFormat, ATaskOfAGenerateBlockCalledInItIsNamedThroughIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  if (1) begin : g\n"
+                       "    task tk;\n"
+                       "      $display(\"%m\");\n"
+                       "    endtask\n"
+                       "    initial tk;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "t.g.tk\n");
+}
+
+TEST(HierarchicalNameFormat,
+     ASubroutineCalledFromAGenerateBlockIsNamedWhereItIsDeclared) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module leaf;\n"
+                       "  task show;\n"
+                       "    $display(\"%m\");\n"
+                       "  endtask\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  task tk;\n"
+                       "    $display(\"%m\");\n"
+                       "  endtask\n"
+                       "  function void fn();\n"
+                       "    $display(\"%m\");\n"
+                       "  endfunction\n"
+                       "  leaf u();\n"
+                       "  if (1) begin : g\n"
+                       "    initial begin\n"
+                       "      tk;\n"
+                       "      fn();\n"
+                       "      u.show;\n"
+                       "    end\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "t.tk\nt.fn\nt.u.show\n");
+}
+
+TEST(HierarchicalNameFormat,
+     ASubroutineOfAGenerateBlockCalledThroughItIsNamedThroughIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  if (1) begin : g\n"
+                       "    task tk;\n"
+                       "      $display(\"%m\");\n"
+                       "    endtask\n"
+                       "    function void gf();\n"
+                       "      $display(\"%m\");\n"
+                       "    endfunction\n"
+                       "  end\n"
+                       "  for (genvar i = 0; i < 2; i++) begin : l\n"
+                       "    task lt;\n"
+                       "      $display(\"%m %0d\", i);\n"
+                       "    endtask\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    g.tk();\n"
+                       "    g.gf();\n"
+                       "    l[1].lt();\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "t.g.tk\nt.g.gf\nt.l[1].lt 1\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AnArgumentOfATaskCalledThroughAGenerateBlockIsNamedByItsCaller) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  if (1) begin : g\n"
+                       "    task tk(input string s);\n"
+                       "      $display(\"%s %m\", s);\n"
+                       "    endtask\n"
+                       "  end\n"
+                       "  initial begin : blk\n"
+                       "    g.tk($sformatf(\"%m\"));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "t.blk t.g.tk\n");
+}
+
+TEST(HierarchicalNameFormat,
+     ATaskOfAGenerateBlockCalledFromANestedBlockIsNamedThroughItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  if (1) begin : g\n"
+                       "    task tk;\n"
+                       "      $display(\"%m\");\n"
+                       "    endtask\n"
+                       "    if (1) begin : h\n"
+                       "      initial tk;\n"
+                       "    end\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "t.g.tk\n");
+}
+
 TEST(HierarchicalNameFormat, ChildInstancePathReported) {
   SimFixture f;
   auto* design = ElaborateSrc(

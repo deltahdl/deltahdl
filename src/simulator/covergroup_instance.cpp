@@ -291,7 +291,8 @@ void SampleInstance(CovergroupInstance& inst, const Expr* call, SimContext& ctx,
                     Arena& arena) {
   if (!inst.group->collecting) return;
   CovergroupFrame frame(inst, ctx, arena, {{inst.sample_function, call}});
-  GenBlockSubroutineScope scope{inst.inst_prefix, inst.gen_prefixes, {}};
+  GenBlockSubroutineScope scope{
+      inst.inst_prefix, inst.gen_prefixes, {}, inst.gen_block_name};
   EnterCalleeInstance(ctx, {nullptr, inst.inst_prefix,
                             inst.built_by_process ? &scope : nullptr});
   SetGuards(inst, ctx, arena);
@@ -705,6 +706,7 @@ CovergroupInstance* BuildCovergroupInstance(const CovergroupSite& site,
   inst->inst_prefix = ctx.ActiveInstancePrefix();
   if (const Process* building = ctx.CurrentProcess()) {
     inst->gen_prefixes = building->gen_prefixes;
+    inst->gen_block_name = building->gen_block_name;
     inst->built_by_process = true;
   }
   inst->group = ctx.CoverageData().CreateGroup(site.key);

@@ -385,12 +385,13 @@ void RegisterGenBlockSubroutines(const RtlirModule* mod,
     for (const HierStep& step : sub.gen_block_path)
       unnamed |= step.name.empty();
     if (unnamed) continue;
-    auto* key = arena.Create<std::string>(key_prefix +
-                                          GenBlockName(sub.gen_block_path) +
-                                          "." + std::string(sub.decl->name));
+    std::string gen_block_name = GenBlockName(sub.gen_block_path);
+    auto* key = arena.Create<std::string>(key_prefix + gen_block_name + "." +
+                                          std::string(sub.decl->name));
     ctx.RegisterFunction(*key, sub.decl);
     GenBlockSubroutineScope scope;
     scope.inst_prefix = inst_prefix;
+    scope.gen_block_name = std::move(gen_block_name);
     scope.gen_prefixes.assign(sub.gen_block_prefixes.begin(),
                               sub.gen_block_prefixes.end());
     scope.consts = sub.gen_block_consts;

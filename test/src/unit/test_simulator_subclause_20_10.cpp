@@ -628,6 +628,19 @@ TEST(SeveritySystemTaskSim, AMessageNamesTheTaskOrFunctionItIsCalledIn) {
             "t.fn");
 }
 
+TEST(SeveritySystemTaskSim,
+     AMessageInAModuleTaskCalledFromAGenerateBlockNamesTheTask) {
+  EXPECT_EQ(ScopeOf("module t;\n"
+                    "  task tk();\n"
+                    "    $info(\"i\");\n"
+                    "  endtask\n"
+                    "  if (1) begin : g\n"
+                    "    initial tk();\n"
+                    "  end\n"
+                    "endmodule\n"),
+            "t.tk");
+}
+
 TEST(SeveritySystemTaskSim, DISABLED_AMessageFromAClassMethodNamesTheMethod) {
   std::string scope = ScopeOf(
       "class C;\n"

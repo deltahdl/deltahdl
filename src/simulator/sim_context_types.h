@@ -43,6 +43,7 @@ struct GenBlockSubroutineScope {
   std::string inst_prefix;
   std::vector<std::string> gen_prefixes;
   std::vector<std::pair<std::string_view, int64_t>> consts;
+  std::string gen_block_name;
 };
 
 inline std::string ClassInlineEnumKey(std::string_view cls,

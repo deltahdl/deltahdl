@@ -68,6 +68,7 @@ struct CovergroupInstance {
   const ModuleItem* sample_function = nullptr;
   std::string inst_prefix;
   std::vector<std::string> gen_prefixes;
+  std::string gen_block_name;
   bool built_by_process = false;
   const GenBlockConsts* gen_consts = nullptr;
   std::vector<SampledCoverpoint> points;

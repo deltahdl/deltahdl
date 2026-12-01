@@ -1,5 +1,6 @@
 #include "simulator/eval_function_hier.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -135,9 +136,13 @@ class CallerGenBlockScope {
     }
     callee_prefixes_ = std::move(proc_->gen_prefixes);
     proc_->gen_prefixes = proc_->caller_gen_prefixes.back();
+    callee_block_name_ = std::exchange(proc_->gen_block_name,
+                                       proc_->caller_gen_block_names.back());
   }
   ~CallerGenBlockScope() {
-    if (proc_ != nullptr) proc_->gen_prefixes = std::move(callee_prefixes_);
+    if (proc_ == nullptr) return;
+    proc_->gen_prefixes = std::move(callee_prefixes_);
+    proc_->gen_block_name = std::move(callee_block_name_);
   }
   CallerGenBlockScope(const CallerGenBlockScope&) = delete;
   CallerGenBlockScope& operator=(const CallerGenBlockScope&) = delete;
@@ -145,6 +150,7 @@ class CallerGenBlockScope {
  private:
   Process* proc_;
   std::vector<std::string> callee_prefixes_;
+  std::string callee_block_name_;
 };
 
 ModuleItem* ScopedOrPackageFunction(const std::string& name, SimContext& ctx) {
@@ -405,6 +411,17 @@ StaticLocalFrameScope::~StaticLocalFrameScope() {
   if (entered_) LeaveStaticFrameOwner(ctx_);
 }
 
+static std::string CalleeGenBlockName(const SubroutineTarget& target,
+                                      size_t gen_depth,
+                                      std::string_view caller) {
+  if (target.gen_block != nullptr) return target.gen_block->gen_block_name;
+  size_t end = 0;
+  for (size_t level = 0; level < gen_depth; ++level) {
+    end = std::min(caller.find('.', end + 1), caller.size());
+  }
+  return std::string(caller.substr(0, end));
+}
+
 void EnterCalleeInstance(SimContext& ctx, const SubroutineTarget& target) {
   size_t gen_depth = target.gen_block != nullptr
                          ? target.gen_block->gen_prefixes.size()
@@ -417,6 +434,10 @@ void EnterCalleeInstance(SimContext& ctx, const SubroutineTarget& target) {
   if (proc == nullptr) return;
   proc->caller_inst_prefixes.push_back(std::move(proc->inst_prefix));
   proc->inst_prefix = target.inst_prefix;
+  std::string callee_block =
+      CalleeGenBlockName(target, gen_depth, proc->gen_block_name);
+  proc->caller_gen_block_names.push_back(
+      std::exchange(proc->gen_block_name, std::move(callee_block)));
   proc->caller_gen_prefixes.push_back(proc->gen_prefixes);
   if (target.gen_block != nullptr) {
     proc->gen_prefixes = target.gen_block->gen_prefixes;
@@ -429,6 +450,8 @@ void LeaveCalleeInstance(SimContext& ctx) {
   if (proc == nullptr || proc->caller_inst_prefixes.empty()) return;
   proc->inst_prefix = std::move(proc->caller_inst_prefixes.back());
   proc->caller_inst_prefixes.pop_back();
+  proc->gen_block_name = std::move(proc->caller_gen_block_names.back());
+  proc->caller_gen_block_names.pop_back();
   if (proc->caller_gen_prefixes.empty()) return;
   proc->gen_prefixes = std::move(proc->caller_gen_prefixes.back());
   proc->caller_gen_prefixes.pop_back();

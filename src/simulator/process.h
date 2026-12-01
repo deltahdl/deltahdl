@@ -192,6 +192,7 @@ struct Process {
   std::vector<ClassObject*> saved_this_stack;
   std::vector<const ClassTypeInfo*> saved_method_class_stack;
   std::vector<std::string> caller_inst_prefixes;
+  std::vector<std::string> caller_gen_block_names;
   std::vector<std::vector<std::string>> caller_gen_prefixes;
   std::vector<FrameOwnerEntry> frame_owners;
   bool stand_in = false;
