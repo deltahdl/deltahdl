@@ -656,6 +656,133 @@ TEST(HierarchicalNameFormat,
 }
 
 TEST(HierarchicalNameFormat,
+     AnAutomaticVariableOfATaskIsNamedByTheTaskInItsInitializer) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  task tk;\n"
+                       "    automatic string s = $sformatf(\"%m\");\n"
+                       "    $display(\"%s\", s);\n"
+                       "  endtask\n"
+                       "  initial tk();\n"
+                       "endmodule\n",
+                       f),
+            "t.tk\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AStaticVariableOfASubroutineIsNamedByItInItsInitializer) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  task tk;\n"
+                       "    static string s = $sformatf(\"%m\");\n"
+                       "    $display(\"%s\", s);\n"
+                       "  endtask\n"
+                       "  task automatic ta;\n"
+                       "    static string s = $sformatf(\"%m\");\n"
+                       "    $display(\"%s\", s);\n"
+                       "  endtask\n"
+                       "  function string fn();\n"
+                       "    static string s = $sformatf(\"%m\");\n"
+                       "    return s;\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    tk();\n"
+                       "    ta();\n"
+                       "    $display(\"%s\", fn());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "t.tk\nt.ta\nt.fn\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AStaticVariableOfASubroutineInEachScopeIsNamedThroughItsScope) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module leaf;\n"
+                       "  task tk;\n"
+                       "    static string s = $sformatf(\"%m\");\n"
+                       "    $display(\"%s\", s);\n"
+                       "  endtask\n"
+                       "  initial #1 tk();\n"
+                       "endmodule\n"
+                       "program p;\n"
+                       "  task tk;\n"
+                       "    static string s = $sformatf(\"%m\");\n"
+                       "    $display(\"%s\", s);\n"
+                       "  endtask\n"
+                       "  initial #2 tk();\n"
+                       "endprogram\n"
+                       "interface ifc;\n"
+                       "  task tk;\n"
+                       "    static string s = $sformatf(\"%m\");\n"
+                       "    $display(\"%s\", s);\n"
+                       "  endtask\n"
+                       "endinterface\n"
+                       "module t;\n"
+                       "  if (1) begin : g\n"
+                       "    task tk;\n"
+                       "      static string s = $sformatf(\"%m\");\n"
+                       "      $display(\"%s\", s);\n"
+                       "    endtask\n"
+                       "    initial #3 tk();\n"
+                       "  end\n"
+                       "  leaf u();\n"
+                       "  p q();\n"
+                       "  ifc i();\n"
+                       "  initial #4 i.tk();\n"
+                       "endmodule\n",
+                       f),
+            "t.u.tk\nt.q.tk\nt.g.tk\nt.i.tk\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AStaticVariableOfAProceduresBlockIsNamedThroughItInItsInitializer) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  initial begin : b\n"
+                       "    static string s = $sformatf(\"%m\");\n"
+                       "    $display(\"%s\", s);\n"
+                       "    begin : c\n"
+                       "      static string s = $sformatf(\"%m\");\n"
+                       "      $display(\"%s\", s);\n"
+                       "    end\n"
+                       "  end\n"
+                       "  initial #1 begin\n"
+                       "    l: if (1) begin\n"
+                       "      static string s = $sformatf(\"%m\");\n"
+                       "      $display(\"%s\", s);\n"
+                       "    end\n"
+                       "  end\n"
+                       "  initial #2 fork : fk\n"
+                       "    static string s = $sformatf(\"%m\");\n"
+                       "    $display(\"%s\", s);\n"
+                       "  join\n"
+                       "endmodule\n",
+                       f),
+            "t.b\nt.b.c\nt.l\nt.fk\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AStaticVariableOfABlockInATaskIsNamedThroughBothInItsInitializer) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  task tk;\n"
+                       "    begin : b\n"
+                       "      static string s = $sformatf(\"%m\");\n"
+                       "      $display(\"%s\", s);\n"
+                       "    end\n"
+                       "    begin\n"
+                       "      static string s = $sformatf(\"%m\");\n"
+                       "      $display(\"%s\", s);\n"
+                       "    end\n"
+                       "  endtask\n"
+                       "  initial tk();\n"
+                       "endmodule\n",
+                       f),
+            "t.tk.b\nt.tk\n");
+}
+
+TEST(HierarchicalNameFormat,
      DISABLED_AnUnnamedForkInsideANamedBlockNamesTheBlock) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module chip;\n"

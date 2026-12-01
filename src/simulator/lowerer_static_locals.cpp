@@ -22,6 +22,7 @@
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/lowerer.h"
+#include "simulator/lowerer_register.h"
 #include "simulator/process.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -35,19 +36,29 @@ namespace delta {
 
 namespace {
 
-void CollectStaticInits(const Stmt* s, std::vector<const Stmt*>& out) {
+template <typename Visit>
+void WalkStaticInits(const Stmt* s, SimContext* ctx, const Visit& visit) {
   if (s == nullptr) return;
   if (s->kind == StmtKind::kVarDecl) {
-    if (s->var_is_static && s->var_init != nullptr) out.push_back(s);
+    if (s->var_is_static && s->var_init != nullptr) visit(s);
     return;
   }
-  for (const Stmt* sub : s->stmts) CollectStaticInits(sub, out);
-  for (const Stmt* sub : s->fork_stmts) CollectStaticInits(sub, out);
-  CollectStaticInits(s->then_branch, out);
-  CollectStaticInits(s->else_branch, out);
-  CollectStaticInits(s->body, out);
-  CollectStaticInits(s->for_body, out);
-  for (const CaseItem& item : s->case_items) CollectStaticInits(item.body, out);
+  bool labeled = ctx != nullptr && !s->label.empty();
+  if (labeled) ctx->PushActiveNamedScope(s->label);
+  for (const Stmt* sub : s->stmts) WalkStaticInits(sub, ctx, visit);
+  for (const Stmt* sub : s->fork_stmts) WalkStaticInits(sub, ctx, visit);
+  WalkStaticInits(s->then_branch, ctx, visit);
+  WalkStaticInits(s->else_branch, ctx, visit);
+  WalkStaticInits(s->body, ctx, visit);
+  WalkStaticInits(s->for_body, ctx, visit);
+  for (const CaseItem& item : s->case_items) {
+    WalkStaticInits(item.body, ctx, visit);
+  }
+  if (labeled) ctx->PopActiveNamedScope();
+}
+
+void CollectStaticInits(const Stmt* s, std::vector<const Stmt*>& out) {
+  WalkStaticInits(s, nullptr, [&](const Stmt* decl) { out.push_back(decl); });
 }
 
 std::vector<const Stmt*> StaticInitsOf(const ModuleItem* func) {
@@ -81,10 +92,15 @@ void InitSubroutineStatics(const StaticLocalOwner& owner, SimContext& ctx,
   const ModuleItem* func = owner.subroutine;
   ctx.PushStaticScope(func->name);
   ctx.EnterSubroutinePackage(func);
+  ctx.PushActiveNamedScope(func->name);
   BindOwnerGenBlockConsts(owner.gen_block, ctx, arena);
-  for (const Stmt* decl : StaticInitsOf(func)) {
-    ExecFuncVarDecl(decl, StaticLocalsFrame(func->name, func), ctx, arena);
+  StaticFrame frame = StaticLocalsFrame(func->name, func);
+  for (const Stmt* s : func->func_body_stmts) {
+    WalkStaticInits(s, &ctx, [&](const Stmt* decl) {
+      ExecFuncVarDecl(decl, frame, ctx, arena);
+    });
   }
+  ctx.PopActiveNamedScope();
   ctx.PopStaticScope(func->name);
 }
 
@@ -177,6 +193,7 @@ void StandInFor(const StaticLocalOwner& owner, Process& stand_in) {
   if (owner.gen_block != nullptr) {
     stand_in.gen_prefixes.assign(owner.gen_block->gen_block_prefixes.begin(),
                                  owner.gen_block->gen_block_prefixes.end());
+    stand_in.gen_block_name = GenBlockName(owner.gen_block->gen_block_path);
   }
   if (owner.process != nullptr) {
     stand_in.gen_prefixes = owner.process->gen_prefixes;
@@ -388,8 +405,9 @@ void Lowerer::InitializeStaticLocals() {
       continue;
     }
     ctx_.PushScope();
-    for (const Stmt* decl : StaticInitsOf(owner.body))
+    WalkStaticInits(owner.body, &ctx_, [&](const Stmt* decl) {
       ExecVarDeclImpl(decl, ctx_, arena_);
+    });
     ctx_.PopScope();
   }
   for (const StaticLocalOwner& owner : specializing_code_) {
