@@ -105,7 +105,7 @@ struct ModuleInstantiatedTwice {
 
 TEST(DpiAndVpiContext, TheRuntimeHasOneExportInstancePerInstantiatedScope) {
   ModuleInstantiatedTwice m;
-  EXPECT_EQ(m.rt.ExportCount(),
+  EXPECT_EQ(m.rt.Exports().size(),
             DpiExportInstanceCount({"top.i1_m", "top.i2_m"}));
   EXPECT_EQ(m.InstanceReachedFrom("top.i2_m", std::nullopt), 2);
   EXPECT_EQ(m.InstanceReachedFrom("top.i1_m", std::nullopt), 1);

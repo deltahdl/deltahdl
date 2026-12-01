@@ -2,10 +2,12 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_captured_output.h"
 #include "helpers_dpi_c_binding.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/svdpi.h"
@@ -22,6 +24,7 @@ int g_state = -1;
 int g_second = -1;
 int g_gives = 1;
 bool g_ack = false;
+std::string g_err;
 
 void ResetC(int gives, bool ack) {
   g_return = -1;
@@ -29,6 +32,7 @@ void ResetC(int gives, bool ack) {
   g_second = -1;
   g_gives = gives;
   g_ack = ack;
+  g_err.clear();
   DpiSetCurrentDisabledState(false);
 }
 
@@ -82,14 +86,21 @@ uint64_t ValueOf(SimFixture& f, std::string_view name) {
   return var == nullptr ? ~uint64_t{0} : var->value.ToUint64();
 }
 
-std::string FatalOf(SimFixture& f) {
-  DpiRuntime* rt = f.ctx.GetDpiRuntime();
-  if (rt == nullptr || !rt->DisableProtocolFatalErrorIssued()) return "";
-  return rt->DisableProtocolFatalError();
+void RunCapturing(const std::string& src, SimFixture& f,
+                  const std::map<std::string, void*>& functions,
+                  const char* dir) {
+  CaptureStderr();
+  RunWithImportsBound(src, f, functions, dir);
+  g_err = GetCapturedStderr();
+}
+
+std::string FatalOf() {
+  const auto kAt = g_err.find("FATAL: ");
+  return kAt == std::string::npos ? "" : g_err.substr(kAt);
 }
 
 void RunLong(const std::string& src, SimFixture& f, const char* dir) {
-  RunWithImportsBound(
+  RunCapturing(
       src, f, {{"c_disabled", reinterpret_cast<void*>(&CallTheLongExport)}},
       dir);
 }
@@ -114,7 +125,7 @@ TEST(DpiDisableFromADesign, DISABLED_ADisableNamingTheImportedTaskDisablesIt) {
   EXPECT_EQ(g_return, 1);
   EXPECT_EQ(g_state, 1);
   EXPECT_EQ(ValueOf(f, "t"), 5U);
-  EXPECT_EQ(FatalOf(f), "");
+  EXPECT_EQ(FatalOf(), "");
 }
 
 TEST(DpiDisableFromADesign, ADisableNamingATaskThatCallsTheImportDisablesIt) {
@@ -133,7 +144,7 @@ TEST(DpiDisableFromADesign, ADisableNamingATaskThatCallsTheImportDisablesIt) {
   EXPECT_EQ(g_return, 1);
   EXPECT_EQ(g_state, 1);
   EXPECT_EQ(ValueOf(f, "t"), 5U);
-  EXPECT_EQ(FatalOf(f), "");
+  EXPECT_EQ(FatalOf(), "");
 }
 
 TEST(DpiDisableFromADesign, ADisableOutsideTheCallChainLeavesTheImportAlone) {
@@ -153,7 +164,7 @@ TEST(DpiDisableFromADesign, ADisableOutsideTheCallChainLeavesTheImportAlone) {
   EXPECT_EQ(g_return, 0);
   EXPECT_EQ(g_state, 0);
   EXPECT_EQ(ValueOf(f, "t"), 100U);
-  EXPECT_EQ(FatalOf(f), "");
+  EXPECT_EQ(FatalOf(), "");
 }
 
 TEST(DpiDisableFromADesign, ADisabledChainInAProgramDisablesTheImport) {
@@ -172,7 +183,7 @@ TEST(DpiDisableFromADesign, ADisabledChainInAProgramDisablesTheImport) {
   EXPECT_EQ(g_return, 1);
   EXPECT_EQ(g_state, 1);
   EXPECT_EQ(ValueOf(f, "t"), 5U);
-  EXPECT_EQ(FatalOf(f), "");
+  EXPECT_EQ(FatalOf(), "");
 }
 
 TEST(DpiDisableFromADesign, ADisabledChainInAClassMethodDisablesTheImport) {
@@ -194,7 +205,7 @@ TEST(DpiDisableFromADesign, ADisabledChainInAClassMethodDisablesTheImport) {
   EXPECT_EQ(g_return, 1);
   EXPECT_EQ(g_state, 1);
   EXPECT_EQ(ValueOf(f, "t"), 5U);
-  EXPECT_EQ(FatalOf(f), "");
+  EXPECT_EQ(FatalOf(), "");
 }
 
 TEST(DpiDisableFromADesign,
@@ -216,7 +227,7 @@ TEST(DpiDisableFromADesign,
   EXPECT_EQ(g_return, 1);
   EXPECT_EQ(g_state, 1);
   EXPECT_EQ(ValueOf(f, "t"), 5U);
-  EXPECT_EQ(FatalOf(f), "");
+  EXPECT_EQ(FatalOf(), "");
 }
 
 constexpr const char* kKillExport =
@@ -232,7 +243,7 @@ constexpr const char* kKillExport =
     "endmodule\n";
 
 void RunKill(SimFixture& f, const char* dir) {
-  RunWithImportsBound(
+  RunCapturing(
       kKillExport, f,
       {{"c_kill", reinterpret_cast<void*>(&KillThroughAnExportedFunction)}},
       dir);
@@ -246,7 +257,7 @@ TEST(DpiDisableFromADesign,
   EXPECT_EQ(g_state, 1);
   EXPECT_EQ(ValueOf(f, "after"), 0U);
   EXPECT_EQ(ValueOf(f, "later"), 1U);
-  EXPECT_EQ(FatalOf(f), "");
+  EXPECT_EQ(FatalOf(), "");
 }
 
 TEST(DpiDisableFromADesign,
@@ -255,21 +266,21 @@ TEST(DpiDisableFromADesign,
   SimFixture f;
   RunKill(f, "subclause_35_09_function_unacknowledged");
   EXPECT_EQ(g_state, 1);
-  EXPECT_NE(FatalOf(f).find("35.9 item c)"), std::string::npos);
+  EXPECT_NE(FatalOf().find("35.9 item c)"), std::string::npos);
 }
 
 TEST(DpiDisableFromADesign, DISABLED_AnItemCFatalErrorEndsTheRun) {
   ResetC(0, false);
   SimFixture f;
   RunKill(f, "subclause_35_09_function_fatal_ends");
-  EXPECT_NE(FatalOf(f).find("35.9 item c)"), std::string::npos);
+  EXPECT_NE(FatalOf().find("35.9 item c)"), std::string::npos);
   EXPECT_EQ(ValueOf(f, "later"), 0U);
 }
 
 TEST(DpiDisableFromADesign, AnImportCallingNoExportNeverEntersTheState) {
   ResetC(0, false);
   SimFixture f;
-  RunWithImportsBound(
+  RunCapturing(
       "module top;\n"
       "  import \"DPI-C\" context task c_probe();\n"
       "  int x = 0;\n"
@@ -282,13 +293,13 @@ TEST(DpiDisableFromADesign, AnImportCallingNoExportNeverEntersTheState) {
       "subclause_35_09_no_export_call");
   EXPECT_EQ(g_state, 0);
   EXPECT_EQ(ValueOf(f, "x"), 0U);
-  EXPECT_EQ(FatalOf(f), "");
+  EXPECT_EQ(FatalOf(), "");
 }
 
 TEST(DpiDisableFromADesign, AnExportThatCompletesLeavesTheStateAtZero) {
   ResetC(0, false);
   SimFixture f;
-  RunWithImportsBound(
+  RunCapturing(
       "module top;\n"
       "  export \"DPI-C\" task sv_long;\n"
       "  import \"DPI-C\" context task c_disabled();\n"
@@ -301,7 +312,7 @@ TEST(DpiDisableFromADesign, AnExportThatCompletesLeavesTheStateAtZero) {
   EXPECT_EQ(g_return, 0);
   EXPECT_EQ(g_state, 0);
   EXPECT_EQ(ValueOf(f, "t"), 2U);
-  EXPECT_EQ(FatalOf(f), "");
+  EXPECT_EQ(FatalOf(), "");
 }
 
 TEST(DpiDisableFromADesign, ADisableOfTheExportedTaskLeavesItsImportAlone) {
@@ -321,7 +332,7 @@ TEST(DpiDisableFromADesign, ADisableOfTheExportedTaskLeavesItsImportAlone) {
   EXPECT_EQ(g_state, 0);
   EXPECT_EQ(ValueOf(f, "after"), 1U);
   EXPECT_EQ(ValueOf(f, "at"), 5U);
-  EXPECT_EQ(FatalOf(f), "");
+  EXPECT_EQ(FatalOf(), "");
 }
 
 constexpr const char* kDisabledBlock =
@@ -339,7 +350,7 @@ TEST(DpiDisableFromADesign, AnImportedTaskGivingOneUnderADisableIsNotFatal) {
   RunLong(std::string("module top;\n") + kLongExport + kDisabledBlock, f,
           "subclause_35_09_task_gives_one");
   EXPECT_EQ(g_return, 1);
-  EXPECT_EQ(FatalOf(f), "");
+  EXPECT_EQ(FatalOf(), "");
   EXPECT_EQ(ValueOf(f, "later"), 1U);
 }
 
@@ -350,7 +361,7 @@ TEST(DpiDisableFromADesign,
   RunLong(std::string("module top;\n") + kLongExport + kDisabledBlock, f,
           "subclause_35_09_task_gives_zero");
   EXPECT_EQ(g_return, 1);
-  EXPECT_NE(FatalOf(f).find("35.9 item b)"), std::string::npos);
+  EXPECT_NE(FatalOf().find("35.9 item b)"), std::string::npos);
 }
 
 TEST(DpiDisableFromADesign, DISABLED_AnItemBFatalErrorEndsTheRun) {
@@ -358,7 +369,7 @@ TEST(DpiDisableFromADesign, DISABLED_AnItemBFatalErrorEndsTheRun) {
   SimFixture f;
   RunLong(std::string("module top;\n") + kLongExport + kDisabledBlock, f,
           "subclause_35_09_task_fatal_ends");
-  EXPECT_NE(FatalOf(f).find("35.9 item b)"), std::string::npos);
+  EXPECT_NE(FatalOf().find("35.9 item b)"), std::string::npos);
   EXPECT_EQ(ValueOf(f, "later"), 0U);
 }
 
@@ -366,7 +377,7 @@ TEST(DpiDisableFromADesign,
      DISABLED_AnImportedTaskGivingOneWithNoDisableIsFatal) {
   ResetC(1, false);
   SimFixture f;
-  RunWithImportsBound(
+  RunCapturing(
       "module top;\n"
       "  export \"DPI-C\" task sv_long;\n"
       "  import \"DPI-C\" context task c_disabled();\n"
@@ -376,7 +387,7 @@ TEST(DpiDisableFromADesign,
       f, {{"c_disabled", reinterpret_cast<void*>(&CallTheLongExport)}},
       "subclause_35_09_task_gives_one_undisabled");
   EXPECT_EQ(g_return, 0);
-  EXPECT_NE(FatalOf(f).find("35.9 item b)"), std::string::npos);
+  EXPECT_NE(FatalOf().find("35.9 item b)"), std::string::npos);
 }
 
 constexpr const char* kSecondExport =
@@ -396,7 +407,7 @@ constexpr const char* kSecondExport =
     "endmodule\n";
 
 void RunTwice(SimFixture& f, const char* dir) {
-  RunWithImportsBound(
+  RunCapturing(
       kSecondExport, f,
       {{"c_twice", reinterpret_cast<void*>(&CallASecondExportAfterTheDisable)}},
       dir);
@@ -408,21 +419,21 @@ TEST(DpiDisableFromADesign, AnExportCallAfterTheDisableIsRefusedAsFatal) {
   RunTwice(f, "subclause_35_09_second_export");
   EXPECT_EQ(g_return, 1);
   EXPECT_EQ(ValueOf(f, "n"), 0U);
-  EXPECT_NE(FatalOf(f).find("35.9 item d)"), std::string::npos);
+  EXPECT_NE(FatalOf().find("35.9 item d)"), std::string::npos);
 }
 
 TEST(DpiDisableFromADesign, DISABLED_AnItemDFatalErrorEndsTheRun) {
   ResetC(1, false);
   SimFixture f;
   RunTwice(f, "subclause_35_09_second_export_ends");
-  EXPECT_NE(FatalOf(f).find("35.9 item d)"), std::string::npos);
+  EXPECT_NE(FatalOf().find("35.9 item d)"), std::string::npos);
   EXPECT_EQ(ValueOf(f, "later"), 0U);
 }
 
 TEST(DpiDisableFromADesign, OutputsOfADisabledImportedTaskRaiseNoError) {
   ResetC(1, false);
   SimFixture f;
-  RunWithImportsBound(
+  RunCapturing(
       std::string("module top;\n") +
           "  export \"DPI-C\" task sv_long;\n"
           "  import \"DPI-C\" context task c_out(output int o);\n"
@@ -439,14 +450,14 @@ TEST(DpiDisableFromADesign, OutputsOfADisabledImportedTaskRaiseNoError) {
       "subclause_35_09_disabled_outputs");
   EXPECT_EQ(g_return, 1);
   EXPECT_TRUE(f.diag.Diagnostics().empty());
-  EXPECT_EQ(FatalOf(f), "");
+  EXPECT_EQ(FatalOf(), "");
   EXPECT_EQ(ValueOf(f, "t"), 5U);
 }
 
 TEST(DpiDisableFromADesign, ACallAfterTheDisabledChainWritesItsOutput) {
   ResetC(1, false);
   SimFixture f;
-  RunWithImportsBound(
+  RunCapturing(
       std::string("module top;\n") +
           "  export \"DPI-C\" task sv_long;\n"
           "  import \"DPI-C\" context task c_out(output int o);\n"
@@ -466,7 +477,7 @@ TEST(DpiDisableFromADesign, ACallAfterTheDisabledChainWritesItsOutput) {
       "subclause_35_09_output_after_unwind");
   EXPECT_EQ(g_state, 1);
   EXPECT_EQ(ValueOf(f, "w"), 9U);
-  EXPECT_EQ(FatalOf(f), "");
+  EXPECT_EQ(FatalOf(), "");
 }
 
 }  // namespace

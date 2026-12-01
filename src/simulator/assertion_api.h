@@ -5,7 +5,6 @@
 #include <map>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -251,26 +250,5 @@ class AssertionApi {
 
 AssertionApi& GetGlobalAssertionApi();
 void SetGlobalAssertionApi(AssertionApi* api);
-
-class CoverageApi {
- public:
-  void SetControl(CoverageControl ctrl);
-  CoverageControl GetControl() const;
-
-  void SetMaxBins(uint32_t max_bins);
-  uint32_t GetMaxBins() const;
-
-  void SetActive(bool active);
-  bool IsActive() const;
-
-  void StoreValue(std::string_view key, double value);
-  double GetValue(std::string_view key) const;
-
- private:
-  CoverageControl control_ = CoverageControl::kStart;
-  uint32_t max_bins_ = 64;
-  bool active_ = true;
-  std::unordered_map<std::string, double> values_;
-};
 
 }  // namespace delta

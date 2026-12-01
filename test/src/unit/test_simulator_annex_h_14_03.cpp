@@ -3,27 +3,13 @@
 #include <cstddef>
 #include <type_traits>
 
-#include "simulator/dpi_runtime.h"
 #include "simulator/svdpi.h"
 #include "simulator/svdpi_src.h"
 #include "simulator/svdpi_sv31a.h"
 
-using namespace delta;
-
 namespace {
 
-TEST(SvdpiSrcIncludeFile, TwoSymbolsDecideBinaryOrSourceCompatibility) {
-  EXPECT_EQ(DpiSvdpiSrcSymbolCount(), 2u);
-  EXPECT_EQ(DpiCompatibilityOfApplication(false),
-            DpiApplicationCompatibility::kBinary);
-  EXPECT_EQ(DpiCompatibilityOfApplication(true),
-            DpiApplicationCompatibility::kSource);
-  EXPECT_FALSE(DpiApplicationIsRecompiledPerSimulator(false));
-  EXPECT_TRUE(DpiApplicationIsRecompiledPerSimulator(true));
-}
-
 TEST(SvdpiSrcIncludeFile, TheMacrosDeclareNoArrayType) {
-  EXPECT_FALSE(DpiPackedArrayMacroMayDefineAnArrayType());
   SV_BIT_PACKED_ARRAY(40, bits);
   SV_LOGIC_PACKED_ARRAY(64, logic);
   EXPECT_FALSE(std::is_array<decltype(bits)>::value);

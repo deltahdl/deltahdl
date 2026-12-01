@@ -24,7 +24,7 @@ TEST(DpiRuntime, RegisterImportAndCall) {
   };
   rt.RegisterImport(func);
 
-  EXPECT_EQ(rt.ImportCount(), 1u);
+  EXPECT_EQ(rt.Imports().size(), 1u);
   EXPECT_TRUE(rt.HasImport("sv_add"));
   EXPECT_FALSE(rt.HasImport("missing"));
 
@@ -185,7 +185,7 @@ TEST(DpiImportLowering, AnImportDeclaredInAChildModuleIsRegistered) {
   auto* dpi = f.ctx.GetDpiRuntime();
   ASSERT_NE(dpi, nullptr);
   EXPECT_TRUE(dpi->HasImport("m_get"));
-  EXPECT_EQ(dpi->ImportCount(), 1u);
+  EXPECT_EQ(dpi->Imports().size(), 1u);
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "imported subroutine 'm_get' is bound to no foreign implementation", 4,

@@ -11,8 +11,6 @@
 #include <vector>
 
 #include "parser/ast_type.h"
-#include "simulator/assertion_api.h"
-#include "simulator/coverage_control.h"
 #include "simulator/dpi_arg_value.h"
 
 namespace delta {
@@ -33,44 +31,10 @@ void DpiAckCurrentDisable() { g_disable_acked = true; }
 
 bool DpiCurrentDisableAcknowledged() { return g_disable_acked; }
 
-DpiCompatibilityLevel DpiCompatibilityLevelOf(std::string_view sv_dpi_version) {
-  return sv_dpi_version == "SV3.1a" ? DpiCompatibilityLevel::kSv31a
-                                    : DpiCompatibilityLevel::kIeee1800;
-}
-
-bool DpiOpaqueHandlesAreRequiredForAllPackedArguments(
-    DpiCompatibilityLevel level) {
-  return level == DpiCompatibilityLevel::kSv31a;
-}
-
 DpiPackedArgPassing DpiPassingSemanticsOfSpecString(
     std::string_view dpi_spec_string) {
   return dpi_spec_string == "DPI" ? DpiPackedArgPassing::kSv31aReference
                                   : DpiPackedArgPassing::kCanonical;
-}
-
-bool DpiSv31aDefinitionsAreObligatoryInSvdpiH() { return false; }
-
-bool DpiCCodeMayFailToBind(bool implementation_supports_sv31a_functionality) {
-  return !implementation_supports_sv31a_functionality;
-}
-
-DpiApplicationCompatibility DpiCompatibilityOfApplication(bool uses_svdpi_src) {
-  return uses_svdpi_src ? DpiApplicationCompatibility::kSource
-                        : DpiApplicationCompatibility::kBinary;
-}
-
-bool DpiApplicationIsRecompiledPerSimulator(bool uses_svdpi_src) {
-  return uses_svdpi_src;
-}
-
-uint32_t DpiSvdpiSrcSymbolCount() { return 2; }
-
-bool DpiPackedArrayMacroMayDefineAnArrayType() { return false; }
-
-bool DpiSvdpiSrcIsNeededForExportCall(
-    bool allocates_representation_dynamically) {
-  return !allocates_representation_dynamically;
 }
 
 namespace {
@@ -215,7 +179,6 @@ DpiArgValue CoerceArgValue(const DpiArgValue& v, DataTypeKind target) {
 }
 
 void DpiRuntime::RegisterImport(DpiRtFunction func) {
-  import_global_index_.emplace(DpiGlobalName(func), imports_.size());
   import_index_[func.sv_name] = imports_.size();
   imports_.push_back(std::move(func));
 }
@@ -240,10 +203,6 @@ bool DpiRuntime::HasImport(std::string_view sv_name) const {
   return import_index_.count(sv_name) != 0;
 }
 
-uint32_t DpiRuntime::ImportCount() const {
-  return static_cast<uint32_t>(imports_.size());
-}
-
 namespace {
 std::string ExportInstanceKey(std::string_view sv_name,
                               std::string_view scope_name) {
@@ -260,7 +219,6 @@ void DpiRuntime::RegisterExport(DpiRtExport exp) {
     export_scope_index_[ExportInstanceKey(exp.sv_name, exp.scope_name)] =
         exports_.size();
   }
-  export_global_index_.emplace(DpiGlobalName(exp), exports_.size());
   export_index_[exp.sv_name] = exports_.size();
   exports_.push_back(std::move(exp));
 }
@@ -276,14 +234,6 @@ const DpiRtExport* DpiRuntime::FindExportInScope(
   auto it = export_scope_index_.find(ExportInstanceKey(sv_name, scope_name));
   if (it == export_scope_index_.end()) return nullptr;
   return &exports_[it->second];
-}
-
-bool DpiRuntime::HasExport(std::string_view sv_name) const {
-  return export_index_.count(sv_name) != 0;
-}
-
-uint32_t DpiRuntime::ExportCount() const {
-  return static_cast<uint32_t>(exports_.size());
 }
 
 DpiArgValue DpiRuntime::CallImport(std::string_view sv_name,
@@ -357,12 +307,6 @@ std::string PureCallArgKey(std::string_view sv_name,
 }
 
 }  // namespace
-
-bool DpiRuntime::ImportCallIsRemovable(std::string_view sv_name) const {
-  const auto* func = FindImport(sv_name);
-  if (func == nullptr) return false;
-  return func->is_pure;
-}
 
 DpiArgValue DpiRuntime::CallImportReusingPureResult(
     std::string_view sv_name, const std::vector<DpiArgValue>& args) {
@@ -513,65 +457,6 @@ void DpiRuntime::LeaveImportCall() {
   current_scope_ = entry_scope;
 }
 
-uint32_t DpiRuntime::ImportCallDepth() const {
-  return static_cast<uint32_t>(call_chain_.size());
-}
-
-bool DpiRuntime::ChainRootIsContext() const {
-  if (call_chain_.empty()) return false;
-  return call_chain_.front().is_context;
-}
-
-bool DpiRuntime::InCallChain() const {
-  const size_t kStart = chain_starts_.empty() ? 0 : chain_starts_.back();
-  return call_chain_.size() > kStart;
-}
-
-uint32_t DpiRuntime::OpenCallChainCount() const {
-  if (call_chain_.empty()) return 0;
-  uint32_t open = 1;
-  for (size_t start : chain_starts_) {
-    if (call_chain_.size() > start) ++open;
-  }
-  return open;
-}
-
-bool DpiRuntime::InContextCallChain() const {
-  return InCallChain() && call_chain_.back().is_context;
-}
-
-bool DpiRuntime::IsImportCallOptimizationBarrier(
-    std::string_view sv_name) const {
-  const auto* func = FindImport(sv_name);
-  if (func == nullptr) return false;
-  return func->is_context;
-}
-
-int DpiRuntime::ReturnFromExportUnderDisable(DpiDisableTarget target) {
-  switch (target) {
-    case DpiDisableTarget::kAncestor:
-      DpiSetCurrentDisabledState(true);
-      return 1;
-    case DpiDisableTarget::kExportItself:
-    case DpiDisableTarget::kNone:
-    default:
-      DpiSetCurrentDisabledState(false);
-      return 0;
-  }
-}
-
-void* DpiRuntime::PackedArgRef(std::string_view sv_name,
-                               void* actual_data) const {
-  const auto* func = FindImport(sv_name);
-  if (func == nullptr ||
-      func->packed_arg_passing != DpiPackedArgPassing::kSv31aReference) {
-    return nullptr;
-  }
-  return actual_data;
-}
-
-bool DpiRuntime::IsDisabledState() const { return DpiCurrentDisabledState(); }
-
 bool DpiRuntime::CheckImportedSubroutineDisableReturn(
     bool is_task, int task_return_value) const {
   if (!DpiCurrentDisabledState()) return true;
@@ -581,72 +466,19 @@ bool DpiRuntime::CheckImportedSubroutineDisableReturn(
   return DpiCurrentDisableAcknowledged();
 }
 
-bool DpiRuntime::VerifyImportTaskReturnUnderDisable(std::string_view sv_name,
-                                                    int task_return_value) {
-  if (CheckImportedSubroutineDisableReturn(true, task_return_value)) {
-    return true;
-  }
-  IssueDisableProtocolFatalError(
-      "35.9 item b): imported task '" + std::string(sv_name) + "' returned " +
-      std::to_string(task_return_value) +
-      " while a disable was in effect; under a disable, 1 is the only value an "
-      "imported task may give back");
-  return false;
-}
-
-bool DpiRuntime::VerifyImportFunctionReturnUnderDisable(
+void DpiRuntime::VerifyImportFunctionReturnUnderDisable(
     std::string_view sv_name) {
-  if (CheckImportedSubroutineDisableReturn(false, 0)) {
-    return true;
-  }
+  if (CheckImportedSubroutineDisableReturn(false, 0)) return;
   IssueDisableProtocolFatalError(
       "35.9 item c): imported function '" + std::string(sv_name) +
       "' returned while a disable was in effect without having called "
       "svAckDisabledState()");
-  return false;
-}
-
-bool DpiRuntime::VerifyImportReturnUnderDisable(int task_return_value) {
-  if (call_chain_.empty()) return true;
-  std::string_view sv_name = call_chain_.back().sv_name;
-  if (call_chain_.back().is_task) {
-    return VerifyImportTaskReturnUnderDisable(sv_name, task_return_value);
-  }
-  return VerifyImportFunctionReturnUnderDisable(sv_name);
 }
 
 void DpiRuntime::IssueDisableProtocolFatalError(const std::string& message) {
   if (disable_protocol_fatal_) return;
   disable_protocol_fatal_ = true;
-  disable_protocol_fatal_message_ = message;
   std::cerr << "FATAL: " << message << "\n";
-}
-
-bool DpiRuntime::DisableProtocolFatalErrorIssued() const {
-  return disable_protocol_fatal_;
-}
-
-const std::string& DpiRuntime::DisableProtocolFatalError() const {
-  return disable_protocol_fatal_message_;
-}
-
-void CoverageApi::SetControl(CoverageControl ctrl) { control_ = ctrl; }
-CoverageControl CoverageApi::GetControl() const { return control_; }
-
-void CoverageApi::SetMaxBins(uint32_t max_bins) { max_bins_ = max_bins; }
-uint32_t CoverageApi::GetMaxBins() const { return max_bins_; }
-
-void CoverageApi::SetActive(bool active) { active_ = active; }
-bool CoverageApi::IsActive() const { return active_; }
-
-void CoverageApi::StoreValue(std::string_view key, double value) {
-  values_[std::string(key)] = value;
-}
-
-double CoverageApi::GetValue(std::string_view key) const {
-  auto it = values_.find(std::string(key));
-  if (it == values_.end()) return 0.0;
-  return it->second;
 }
 
 }  // namespace delta

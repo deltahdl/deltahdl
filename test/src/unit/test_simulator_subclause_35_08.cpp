@@ -156,8 +156,8 @@ TEST(DpiExportedTask, AnExportedTaskYieldsOneWhenADisableIsActiveOnReturn) {
   task_export.c_name = "c_task";
   task_export.sv_name = "sv_task";
   task_export.is_task = true;
-  task_export.impl = [&rt](const std::vector<DpiArgValue>&) -> DpiArgValue {
-    rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
+  task_export.impl = [](const std::vector<DpiArgValue>&) -> DpiArgValue {
+    DpiSetCurrentDisabledState(true);
     return DpiArgValue::FromInt(77);
   };
   rt.RegisterExport(task_export);

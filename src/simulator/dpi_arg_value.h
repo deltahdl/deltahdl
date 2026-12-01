@@ -55,14 +55,6 @@ struct DpiArrayRange {
   int32_t right = 0;
 };
 
-struct SvOpenArrayHandle {
-  void* data = nullptr;
-  uint32_t size = 0;
-  uint32_t elem_width = 0;
-  int32_t low = 0;
-  int32_t high = 0;
-};
-
 struct DpiArg {
   std::string_view name;
   DataTypeKind type = DataTypeKind::kInt;

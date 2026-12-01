@@ -2,23 +2,13 @@
 
 #include <cstdlib>
 
-#include "simulator/dpi_runtime.h"
 #include "simulator/svdpi_sv31a.h"
-
-using namespace delta;
 
 namespace {
 
 void MyFunc(svLogicPackedArrRef r) {
   const svLogicVec32 kValue = {0xC0FFEE42u, 0x0000000Fu};
   svPutLogicVec32(r, &kValue, 32);
-}
-
-TEST(DpiBinaryCompatibleExportCall, DynamicAllocationNeedsNoSvdpiSrc) {
-  EXPECT_FALSE(DpiSvdpiSrcIsNeededForExportCall(true));
-  EXPECT_TRUE(DpiSvdpiSrcIsNeededForExportCall(false));
-  EXPECT_EQ(DpiCompatibilityOfApplication(false),
-            DpiApplicationCompatibility::kBinary);
 }
 
 TEST(DpiBinaryCompatibleExportCall, TheExportWritesTheAllocatedRepresentation) {

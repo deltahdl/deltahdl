@@ -8,89 +8,10 @@
 #include "helpers_dpi_c_binding.h"
 #include "helpers_reported_error.h"
 #include "simulator/dpi_binding.h"
-#include "simulator/dpi_runtime.h"
 
 using namespace delta;
 
 namespace {
-
-DpiRtFunction MakeImport(const char* c_name, const char* sv_name) {
-  DpiRtFunction func;
-  func.c_name = c_name;
-  func.sv_name = sv_name;
-  return func;
-}
-
-DpiRtExport MakeExport(const char* c_name, const char* sv_name) {
-  DpiRtExport exp;
-  exp.c_name = c_name;
-  exp.sv_name = sv_name;
-  return exp;
-}
-
-TEST(DpiGlobalNameSpace, AnImportResolvesToTheSymbolItsLinkageNameNames) {
-  DpiRuntime rt;
-  rt.RegisterImport(MakeImport("c_add", "sv_add"));
-  const auto* found = rt.FindImportByGlobalName("c_add");
-  ASSERT_NE(found, nullptr);
-  EXPECT_EQ(found->sv_name, "sv_add");
-}
-
-TEST(DpiGlobalNameSpace, AnImportWithNoLinkageNameResolvesUnderItsSvName) {
-  DpiRuntime rt;
-  rt.RegisterImport(MakeImport("", "sv_plain"));
-  EXPECT_NE(rt.FindImportByGlobalName("sv_plain"), nullptr);
-}
-
-TEST(DpiGlobalNameSpace, TheSystemVerilogNameIsNotAGlobalName) {
-  DpiRuntime rt;
-  rt.RegisterImport(MakeImport("c_add", "sv_add"));
-  EXPECT_EQ(rt.FindImportByGlobalName("sv_add"), nullptr);
-  EXPECT_NE(rt.FindImport("sv_add"), nullptr);
-  EXPECT_EQ(rt.FindImport("c_add"), nullptr);
-}
-
-TEST(DpiGlobalNameSpace, TwoImportsNamingOneSubroutineResolveToOneSymbol) {
-  DpiRuntime rt;
-  rt.RegisterImport(MakeImport("c_add", "sv_add"));
-  rt.RegisterImport(MakeImport("c_add", "sv_plus"));
-  EXPECT_EQ(rt.ImportCount(), 2U);
-  EXPECT_EQ(rt.GlobalNameCount(), 1U);
-}
-
-TEST(DpiGlobalNameSpace, TheFirstDeclarationOfASymbolIsTheOneItResolvesTo) {
-  DpiRuntime rt;
-  rt.RegisterImport(MakeImport("c_add", "sv_add"));
-  rt.RegisterImport(MakeImport("c_add", "sv_plus"));
-  const auto* found = rt.FindImportByGlobalName("c_add");
-  ASSERT_NE(found, nullptr);
-  EXPECT_EQ(found->sv_name, "sv_add");
-}
-
-TEST(DpiGlobalNameSpace, AnExportDefinesTheSymbolItsLinkageNameNames) {
-  DpiRuntime rt;
-  rt.RegisterExport(MakeExport("c_ready", "sv_ready"));
-  const auto* found = rt.FindExportByGlobalName("c_ready");
-  ASSERT_NE(found, nullptr);
-  EXPECT_EQ(found->sv_name, "sv_ready");
-  EXPECT_EQ(rt.FindExportByGlobalName("sv_ready"), nullptr);
-}
-
-TEST(DpiGlobalNameSpace, ImportsAndExportsResolveIntoOneNameSpace) {
-  DpiRuntime rt;
-  rt.RegisterImport(MakeImport("c_add", "sv_add"));
-  rt.RegisterExport(MakeExport("c_ready", "sv_ready"));
-  EXPECT_TRUE(rt.HasGlobalName("c_add"));
-  EXPECT_TRUE(rt.HasGlobalName("c_ready"));
-  EXPECT_EQ(rt.GlobalNameCount(), 2U);
-}
-
-TEST(DpiGlobalNameSpace, ANameNoDeclarationResolvedToIsNotInTheNameSpace) {
-  DpiRuntime rt;
-  rt.RegisterImport(MakeImport("c_add", "sv_add"));
-  EXPECT_FALSE(rt.HasGlobalName("c_absent"));
-  EXPECT_FALSE(rt.HasGlobalName("sv_add"));
-}
 
 int AddSeven(int a) { return a + 7; }
 
@@ -112,6 +33,22 @@ TEST(DpiImportBinding, AnImportWithNoSymbolIsLeftForItsCallToReport) {
                              return d.message.find("could not be built") !=
                                     std::string::npos;
                            }));
+}
+
+TEST(DpiImportBinding, AnImportWithALinkageNameIsNotBoundUnderItsSvName) {
+  SimFixture f;
+  RunWithImportsBound(
+      "module t;\n"
+      "  import \"DPI-C\" add_seven = function int add7(input int a);\n"
+      "  int r;\n"
+      "  initial r = add7(35);\n"
+      "endmodule\n",
+      f, {{"add7", reinterpret_cast<void*>(&AddSeven)}},
+      "subclause_35_04_sv_name", "deltahdl-no-such-compiler");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "imported subroutine 'add7' is bound to no foreign implementation", 4,
+      "35.5.4"));
 }
 
 TEST(DpiImportBinding, AFormalWithNoCLayoutHereIsNamedAtTheCall) {

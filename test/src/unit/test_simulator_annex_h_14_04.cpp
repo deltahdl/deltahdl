@@ -1,10 +1,7 @@
 #include <gtest/gtest.h>
 
-#include "simulator/dpi_runtime.h"
 #include "simulator/svdpi.h"
 #include "simulator/svdpi_sv31a.h"
-
-using namespace delta;
 
 namespace {
 
@@ -45,23 +42,6 @@ TEST(DpiBinaryCompatibleExample,
   EXPECT_EQ(actual[1].aval, 9u);
   EXPECT_EQ(actual[1].bval, 0u);
   EXPECT_EQ(g_exported_sv_func_i, 3);
-}
-
-TEST(DpiBinaryCompatibleExample, TheReferenceIsTheActualUnderTheDpiAnnotation) {
-  DpiRuntime rt;
-  DpiRtFunction f1;
-  f1.sv_name = "f1";
-  f1.c_name = "f1";
-  f1.packed_arg_passing = DpiPassingSemanticsOfSpecString("DPI");
-  rt.RegisterImport(f1);
-
-  const Pair kPair = {7, 9};
-  svLogicVecVal actual[2] = {{0, 0}, {0, 0}};
-  void* o3 = rt.PackedArgRef("f1", actual);
-  ASSERT_EQ(o3, static_cast<void*>(actual));
-  F1(3, &kPair, o3);
-  EXPECT_EQ(actual[0].aval, 7u);
-  EXPECT_EQ(actual[1].aval, 9u);
 }
 
 }  // namespace

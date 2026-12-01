@@ -67,21 +67,6 @@ struct CountingPureEntries {
   }
 };
 
-TEST(PureDpiCallRemoval, APureImportsCallIsRemovable) {
-  CountingPureEntries declared(true);
-  EXPECT_TRUE(declared.rt.ImportCallIsRemovable("square"));
-}
-
-TEST(PureDpiCallRemoval, AnImportWithoutThePropertyIsNotRemovable) {
-  CountingPureEntries declared(false);
-  EXPECT_FALSE(declared.rt.ImportCallIsRemovable("square"));
-}
-
-TEST(PureDpiCallRemoval, AnUndeclaredNamesCallIsNotRemovable) {
-  CountingPureEntries declared(true);
-  EXPECT_FALSE(declared.rt.ImportCallIsRemovable("cube"));
-}
-
 TEST(PureDpiCallRemoval, TheSecondPureCallOnOneValueIsNotComputed) {
   CountingPureEntries declared(true);
   declared.Squaring(7);

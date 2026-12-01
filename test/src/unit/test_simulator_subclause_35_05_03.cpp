@@ -86,28 +86,19 @@ TEST(DpiContextChain, ContextNotPromotedToNoncontextNestedCall) {
   EXPECT_EQ(status, DpiExportCallStatus::kNoncontextChain);
 }
 
-TEST(DpiContextChain, ImportCallDepthTracksNesting) {
+TEST(DpiContextChain, TheInnermostImportOfANestedChainIsTheCurrentOne) {
   DpiRuntime rt;
   DpiScope sc;
   sc.name = "s";
-  EXPECT_EQ(rt.ImportCallDepth(), 0u);
+  EXPECT_EQ(rt.CurrentImportName(), "");
   rt.EnterContextImportCall("a", sc);
-  EXPECT_EQ(rt.ImportCallDepth(), 1u);
+  EXPECT_EQ(rt.CurrentImportName(), "a");
   rt.EnterNoncontextImportCall("b");
-  EXPECT_EQ(rt.ImportCallDepth(), 2u);
+  EXPECT_EQ(rt.CurrentImportName(), "b");
   rt.LeaveImportCall();
-  EXPECT_EQ(rt.ImportCallDepth(), 1u);
+  EXPECT_EQ(rt.CurrentImportName(), "a");
   rt.LeaveImportCall();
-  EXPECT_EQ(rt.ImportCallDepth(), 0u);
-}
-
-TEST(DpiContextChain, ChainRootIsContextReflectsRoot) {
-  DpiRuntime rt;
-  DpiScope sc;
-  sc.name = "root";
-  rt.EnterContextImportCall("root_call", sc);
-  rt.EnterNoncontextImportCall("inner_call");
-  EXPECT_TRUE(rt.ChainRootIsContext());
+  EXPECT_EQ(rt.CurrentImportName(), "");
 }
 
 TEST(DpiContextChain, SvSetScopeUpdatesChainContext) {
@@ -149,15 +140,24 @@ TEST(DpiContextChain, ExportReturnRestoresChainContext) {
 
 TEST(DpiContextChain, SameImportInBothContextAndNoncontextChains) {
   DpiRuntime rt;
+  DpiRtExport exp;
+  exp.sv_name = "sv_export";
+  exp.impl = [](const std::vector<DpiArgValue>&) -> DpiArgValue {
+    return DpiArgValue::FromInt(4);
+  };
+  rt.RegisterExport(exp);
   DpiScope sc;
   sc.name = "scope";
+  DpiArgValue result;
 
   rt.EnterContextImportCall("shared_import", sc);
-  EXPECT_TRUE(rt.ChainRootIsContext());
+  EXPECT_EQ(rt.CallExportFromImport("sv_export", {}, &result),
+            DpiExportCallStatus::kOk);
   rt.LeaveImportCall();
 
   rt.EnterNoncontextImportCall("shared_import");
-  EXPECT_FALSE(rt.ChainRootIsContext());
+  EXPECT_EQ(rt.CallExportFromImport("sv_export", {}, &result),
+            DpiExportCallStatus::kNoncontextChain);
   rt.LeaveImportCall();
 }
 
@@ -178,7 +178,8 @@ TEST(DpiContextChain, CallExportFromImportWithEmptyChainIsRejected) {
 TEST(DpiContextChain, LeaveImportCallWithEmptyChainIsSafe) {
   DpiRuntime rt;
   rt.LeaveImportCall();
-  EXPECT_EQ(rt.ImportCallDepth(), 0u);
+  EXPECT_EQ(rt.CurrentImportName(), "");
+  EXPECT_EQ(rt.CurrentScope(), nullptr);
 }
 
 TEST(DpiContextChain, ContextScopePreservesHierarchicalName) {
@@ -249,24 +250,6 @@ TEST(DpiContextChain, SvSetScopeEnablesForeignScopeExportCall) {
   EXPECT_EQ(status, DpiExportCallStatus::kOk);
 }
 
-TEST(DpiContextChain, ContextImportCallIsOptimizationBarrier) {
-  DpiRuntime rt;
-  DpiRtFunction func;
-  func.sv_name = "ctx_import";
-  func.is_context = true;
-  rt.RegisterImport(func);
-  EXPECT_TRUE(rt.IsImportCallOptimizationBarrier("ctx_import"));
-}
-
-TEST(DpiContextChain, NoncontextImportCallIsNotOptimizationBarrier) {
-  DpiRuntime rt;
-  DpiRtFunction func;
-  func.sv_name = "plain_import";
-  func.is_context = false;
-  rt.RegisterImport(func);
-  EXPECT_FALSE(rt.IsImportCallOptimizationBarrier("plain_import"));
-}
-
 struct TwoScopesExportingOneName {
   DpiRuntime rt;
 
@@ -298,7 +281,7 @@ struct TwoScopesExportingOneName {
 
 TEST(DpiExportInstances, BothScopesInstancesAreRegistered) {
   TwoScopesExportingOneName both;
-  EXPECT_EQ(both.rt.ExportCount(), 2u);
+  EXPECT_EQ(both.rt.Exports().size(), 2u);
 }
 
 TEST(DpiExportInstances, AnInstanceIsFoundUnderTheScopeThatDeclaredIt) {

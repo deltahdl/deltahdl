@@ -43,11 +43,6 @@ TEST(DpiForeignSide, EachSideKnowsASubroutineByItsOwnName) {
   EXPECT_NE(rt.FindImport(DpiNameOnSide(import, DpiSide::kSystemVerilog)),
             nullptr);
   EXPECT_EQ(rt.FindImport(DpiNameOnSide(import, DpiSide::kForeign)), nullptr);
-  EXPECT_NE(rt.FindImportByGlobalName(DpiNameOnSide(import, DpiSide::kForeign)),
-            nullptr);
-  EXPECT_EQ(
-      rt.FindImportByGlobalName(DpiNameOnSide(import, DpiSide::kSystemVerilog)),
-      nullptr);
 
   DpiRtExport exported;
   exported.c_name = "c_exported";
@@ -61,12 +56,6 @@ TEST(DpiForeignSide, EachSideKnowsASubroutineByItsOwnName) {
   EXPECT_NE(rt.FindExport(DpiNameOnSide(exported, DpiSide::kSystemVerilog)),
             nullptr);
   EXPECT_EQ(rt.FindExport(DpiNameOnSide(exported, DpiSide::kForeign)), nullptr);
-  EXPECT_NE(
-      rt.FindExportByGlobalName(DpiNameOnSide(exported, DpiSide::kForeign)),
-      nullptr);
-  EXPECT_EQ(rt.FindExportByGlobalName(
-                DpiNameOnSide(exported, DpiSide::kSystemVerilog)),
-            nullptr);
 
   DpiRtFunction unnamed;
   unnamed.sv_name = "same_on_both";
@@ -76,7 +65,6 @@ TEST(DpiForeignSide, EachSideKnowsASubroutineByItsOwnName) {
   };
   rt.RegisterImport(unnamed);
   EXPECT_EQ(DpiNameOnSide(unnamed, DpiSide::kForeign), "same_on_both");
-  EXPECT_NE(rt.FindImportByGlobalName("same_on_both"), nullptr);
   EXPECT_NE(rt.FindImport("same_on_both"), nullptr);
 }
 

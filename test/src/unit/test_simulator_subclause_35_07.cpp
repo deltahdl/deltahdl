@@ -10,14 +10,14 @@ using namespace delta;
 
 namespace {
 
-TEST(DpiRuntime, HasExportIsFalseForAnUndeclaredName) {
+TEST(DpiRuntime, NoExportIsFoundForAnUndeclaredName) {
   DpiRuntime rt;
   DpiRtExport exp;
   exp.c_name = "c_callback";
   exp.sv_name = "sv_callback";
   rt.RegisterExport(exp);
 
-  EXPECT_FALSE(rt.HasExport("missing"));
+  EXPECT_EQ(rt.FindExport("missing"), nullptr);
 }
 
 TEST(DpiRuntime, RegisterExportAndCall) {
@@ -30,8 +30,8 @@ TEST(DpiRuntime, RegisterExportAndCall) {
   };
   rt.RegisterExport(exp);
 
-  EXPECT_EQ(rt.ExportCount(), 1u);
-  EXPECT_TRUE(rt.HasExport("sv_callback"));
+  EXPECT_EQ(rt.Exports().size(), 1u);
+  EXPECT_NE(rt.FindExport("sv_callback"), nullptr);
 
   auto result = rt.CallExport("sv_callback", {DpiArgValue::FromInt(21)});
   EXPECT_EQ(result.AsInt(), 42);

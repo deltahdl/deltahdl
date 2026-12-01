@@ -48,6 +48,10 @@ TEST(DpiOpenArrayInADesign,
             1505);
 }
 
+TEST(DpiOpenArrayInADesign, AnEmptyDynamicArrayGivesAnOpenFormalNoElements) {
+  EXPECT_EQ(OpenArraySum("  int d [];\n", "    r = 7;\n", "d"), 0);
+}
+
 TEST(DpiOpenArrayInADesign, AFixedArrayWithOffsetBoundsFillsAnOpenFormal) {
   EXPECT_EQ(OpenArraySum("  int s [2:4];\n", "    s = '{1, 2, 3};\n", "s"),
             603);

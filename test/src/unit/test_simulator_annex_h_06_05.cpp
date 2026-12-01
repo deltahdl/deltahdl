@@ -2,7 +2,6 @@
 
 #include <vector>
 
-#include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_c_type.h"
 #include "simulator/dpi_runtime.h"
@@ -10,15 +9,6 @@
 using namespace delta;
 
 namespace {
-
-DpiRtFunction Import(const char* name, bool is_context) {
-  DpiRtFunction func;
-  func.c_name = name;
-  func.sv_name = name;
-  func.return_type = DataTypeKind::kInt;
-  func.is_context = is_context;
-  return func;
-}
 
 TEST(DpiContextCalls, ANoncontextImportAccessesItsActualsAlone) {
   EXPECT_EQ(DpiAccessOfImport(false), DpiImportAccess::kActualArgumentsOnly);
@@ -52,12 +42,6 @@ TEST(DpiContextCalls, OnlyAContextImportMaySafelyCallOtherApis) {
 TEST(DpiContextCalls, ANoncontextCallIsNoBarrierToOptimizations) {
   EXPECT_FALSE(DpiImportCallIsOptimizationBarrier(false));
   EXPECT_TRUE(DpiImportCallIsOptimizationBarrier(true));
-
-  DpiRuntime rt;
-  rt.RegisterImport(Import("plain", false));
-  rt.RegisterImport(Import("ctx", true));
-  EXPECT_FALSE(rt.IsImportCallOptimizationBarrier("plain"));
-  EXPECT_TRUE(rt.IsImportCallOptimizationBarrier("ctx"));
 }
 
 TEST(DpiContextCalls, AnExportsContextIsTheImportsScopeUnlessSet) {

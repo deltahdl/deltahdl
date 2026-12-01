@@ -93,6 +93,39 @@ TEST(DpiFormalTypesInADesign, DISABLED_AnUnsizedPackedPartIsLinearized) {
 }
 
 TEST(DpiFormalTypesInADesign,
+     DISABLED_NegativeAndSingleElementPackedBoundsAreLinearized) {
+  SimFixture f;
+  RunFormalTypes(
+      "  import \"DPI-C\" function void packed_part(input bit [] a);\n"
+      "  bit [-2:1][7:0] x;\n"
+      "  bit [5:5] y;\n"
+      "  initial begin packed_part(x); packed_part(y); end\n",
+      f);
+  EXPECT_EQ(RecordedRanges(), (std::vector<int>{31, 0, 32, 0, 0, 1}));
+}
+
+TEST(DpiFormalTypesInADesign, DISABLED_ThreePackedDimensionsAreLinearized) {
+  SimFixture f;
+  RunFormalTypes(
+      "  import \"DPI-C\" function void packed_part(input bit [] a);\n"
+      "  bit [0:1][2:0][3:0] x;\n"
+      "  initial packed_part(x);\n",
+      f);
+  EXPECT_EQ(RecordedRanges(), (std::vector<int>{23, 0, 24}));
+}
+
+TEST(DpiFormalTypesInADesign, ActualsOfOneSizeGiveAnOpenArrayTheirOwnRanges) {
+  SimFixture f;
+  RunFormalTypes(
+      "  import \"DPI-C\" function void unpacked_part(input int a []);\n"
+      "  int u [5:2];\n"
+      "  int w [-8:-5];\n"
+      "  initial begin unpacked_part(u); unpacked_part(w); end\n",
+      f);
+  EXPECT_EQ(RecordedRanges(), (std::vector<int>{5, 2, 4, -8, -5, 4}));
+}
+
+TEST(DpiFormalTypesInADesign,
      DISABLED_AnUnsizedFourStatePackedPartIsLinearized) {
   SimFixture f;
   RunFormalTypes(

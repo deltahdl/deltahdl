@@ -202,18 +202,8 @@ TEST(DpiContextUtilities, GetScopeIsTheDeclarationSiteUntilSetScopeMovesIt) {
 }
 
 TEST(DpiContextUtilities, BehaviorIsDefinedForAMemberOfAContextChainAlone) {
-  DpiRuntime rt;
-  EXPECT_FALSE(DpiBehaviorIsDefinedForChainMember(rt.InContextCallChain()));
-
-  rt.EnterNoncontextImportCall("plain");
-  EXPECT_FALSE(DpiBehaviorIsDefinedForChainMember(rt.InContextCallChain()));
-  rt.LeaveImportCall();
-
-  DpiScope decl_scope;
-  decl_scope.name = "top.i1_m";
-  rt.EnterContextImportCall("ctx", decl_scope);
-  EXPECT_TRUE(DpiBehaviorIsDefinedForChainMember(rt.InContextCallChain()));
-  rt.LeaveImportCall();
+  EXPECT_FALSE(DpiBehaviorIsDefinedForChainMember(false));
+  EXPECT_TRUE(DpiBehaviorIsDefinedForChainMember(true));
 }
 
 TEST(DpiContextUtilities, TheUserKeyControlsSharedOrUniqueStorage) {

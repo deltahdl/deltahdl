@@ -10,13 +10,6 @@ namespace {
 
 TEST(DpiCompatibility, TheVersionStringTellsTheLevel) {
   EXPECT_STREQ(svDpiVersion(), "1800-2005");
-  EXPECT_EQ(DpiCompatibilityLevelOf(svDpiVersion()),
-            DpiCompatibilityLevel::kIeee1800);
-  EXPECT_EQ(DpiCompatibilityLevelOf("SV3.1a"), DpiCompatibilityLevel::kSv31a);
-  EXPECT_FALSE(DpiOpaqueHandlesAreRequiredForAllPackedArguments(
-      DpiCompatibilityLevel::kIeee1800));
-  EXPECT_TRUE(DpiOpaqueHandlesAreRequiredForAllPackedArguments(
-      DpiCompatibilityLevel::kSv31a));
 }
 
 TEST(DpiCompatibility, TheSpecStringSelectsThePassingSemantics) {
@@ -24,12 +17,6 @@ TEST(DpiCompatibility, TheSpecStringSelectsThePassingSemantics) {
             DpiPackedArgPassing::kSv31aReference);
   EXPECT_EQ(DpiPassingSemanticsOfSpecString("DPI-C"),
             DpiPackedArgPassing::kCanonical);
-}
-
-TEST(DpiCompatibility, TheSv31aDefinitionsAreOptionalAndBindingMayFail) {
-  EXPECT_FALSE(DpiSv31aDefinitionsAreObligatoryInSvdpiH());
-  EXPECT_TRUE(DpiCCodeMayFailToBind(false));
-  EXPECT_FALSE(DpiCCodeMayFailToBind(true));
 }
 
 TEST(DpiCompatibility, ADesignsDeclarationsSelectTheirSemanticsPerFunction) {

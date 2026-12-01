@@ -19,44 +19,11 @@ namespace {
 
 void ResetDisableState() { DpiSetCurrentDisabledState(false); }
 
-TEST(DpiDisableProtocol, ExportedTaskReturnsOneWhenDisableTargetsAncestor) {
-  ResetDisableState();
-  DpiRuntime rt;
-
-  int ret = rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
-
-  EXPECT_EQ(ret, 1);
-  EXPECT_TRUE(rt.IsDisabledState());
-}
-
-TEST(DpiDisableProtocol, ExportedTaskReturnsZeroWithoutDisable) {
-  ResetDisableState();
-  DpiRuntime rt;
-
-  int ret = rt.ReturnFromExportUnderDisable(DpiDisableTarget::kNone);
-
-  EXPECT_EQ(ret, 0);
-  EXPECT_FALSE(rt.IsDisabledState());
-}
-
-TEST(DpiDisableProtocol,
-     ExportedTaskTargetedItselfReturnsZeroAndParentNotDisabled) {
-  ResetDisableState();
-  DpiRuntime rt;
-
-  int ret = rt.ReturnFromExportUnderDisable(DpiDisableTarget::kExportItself);
-
-  EXPECT_EQ(ret, 0);
-  EXPECT_FALSE(rt.IsDisabledState());
-  EXPECT_EQ(svIsDisabledState(), 0);
-}
-
 TEST(DpiDisableProtocol, SvIsDisabledStateReflectsCurrentState) {
   ResetDisableState();
-  DpiRuntime rt;
 
   EXPECT_EQ(svIsDisabledState(), 0);
-  rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
+  DpiSetCurrentDisabledState(true);
   EXPECT_EQ(svIsDisabledState(), 1);
 
   DpiSetCurrentDisabledState(false);
@@ -277,8 +244,8 @@ TEST(DpiDisableProtocol, DisabledStateEndsWhenTheImportChainUnwinds) {
   DpiRuntime rt;
 
   rt.EnterNoncontextImportCall("outer", true);
-  rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
-  ASSERT_TRUE(rt.IsDisabledState());
+  DpiSetCurrentDisabledState(true);
+  ASSERT_EQ(svIsDisabledState(), 1);
   rt.LeaveImportCall();
 
   EXPECT_EQ(svIsDisabledState(), 0);
@@ -290,10 +257,10 @@ TEST(DpiDisableProtocol, DisabledStateSurvivesAnInnerFrameLeavingTheChain) {
 
   rt.EnterNoncontextImportCall("outer", true);
   rt.EnterNoncontextImportCall("inner", true);
-  rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
+  DpiSetCurrentDisabledState(true);
   rt.LeaveImportCall();
 
-  EXPECT_TRUE(rt.IsDisabledState());
+  EXPECT_EQ(svIsDisabledState(), 1);
   rt.LeaveImportCall();
   ResetDisableState();
 }
@@ -313,7 +280,7 @@ TEST(DpiDisableProtocol, ACallAfterADisabledChainPropagatesItsOutputArgument) {
   rt.RegisterImport(std::move(func));
 
   rt.EnterNoncontextImportCall("outer", true);
-  rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
+  DpiSetCurrentDisabledState(true);
   rt.LeaveImportCall();
 
   std::vector<DpiArgValue> actuals = {DpiArgValue::FromInt(10)};
@@ -323,50 +290,18 @@ TEST(DpiDisableProtocol, ACallAfterADisabledChainPropagatesItsOutputArgument) {
   EXPECT_EQ(result.AsInt(), 444);
 }
 
-TEST(DpiDisableProtocol, ImportedTaskReturningZeroUnderADisableIsFatal) {
-  ResetDisableState();
-  DpiRuntime rt;
-
-  rt.EnterNoncontextImportCall("imp_task", true);
-  rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
-
-  CaptureStderr();
-  bool ok = rt.VerifyImportReturnUnderDisable(0);
-  GetCapturedStderr();
-
-  EXPECT_FALSE(ok);
-  EXPECT_TRUE(rt.DisableProtocolFatalErrorIssued());
-  EXPECT_NE(rt.DisableProtocolFatalError().find("35.9 item b)"),
-            std::string::npos);
-  ResetDisableState();
-}
-
-TEST(DpiDisableProtocol, ImportedTaskReturningOneUnderADisableIsNotFatal) {
-  ResetDisableState();
-  DpiRuntime rt;
-
-  rt.EnterNoncontextImportCall("imp_task", true);
-  rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
-
-  EXPECT_TRUE(rt.VerifyImportReturnUnderDisable(1));
-  EXPECT_FALSE(rt.DisableProtocolFatalErrorIssued());
-  ResetDisableState();
-}
-
 TEST(DpiDisableProtocol, ImportedFunctionReturningUnacknowledgedIsFatal) {
   ResetDisableState();
   DpiRuntime rt;
 
   rt.EnterNoncontextImportCall("imp_func", false);
-  rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
+  DpiSetCurrentDisabledState(true);
 
   CaptureStderr();
   rt.LeaveImportCall();
-  GetCapturedStderr();
+  std::string err = GetCapturedStderr();
 
-  EXPECT_TRUE(rt.DisableProtocolFatalErrorIssued());
-  EXPECT_NE(rt.DisableProtocolFatalError().find("35.9 item c)"),
-            std::string::npos);
+  EXPECT_NE(err.find("FATAL: 35.9 item c)"), std::string::npos);
   ResetDisableState();
 }
 
@@ -375,11 +310,13 @@ TEST(DpiDisableProtocol, ImportedFunctionThatAcknowledgedIsNotFatal) {
   DpiRuntime rt;
 
   rt.EnterNoncontextImportCall("imp_func", false);
-  rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
+  DpiSetCurrentDisabledState(true);
   svAckDisabledState();
+  CaptureStderr();
   rt.LeaveImportCall();
+  std::string err = GetCapturedStderr();
 
-  EXPECT_FALSE(rt.DisableProtocolFatalErrorIssued());
+  EXPECT_EQ(err.find("FATAL"), std::string::npos);
   ResetDisableState();
 }
 
@@ -397,60 +334,14 @@ TEST(DpiDisableProtocol, ExportCallFromADisabledImportIsFatal) {
   DpiScope sc;
   sc.name = "top";
   rt.EnterContextImportCall("ctx_import", sc, false);
-  rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
+  DpiSetCurrentDisabledState(true);
 
   CaptureStderr();
   DpiArgValue result;
   rt.CallExportFromImport("sv_export", {}, &result);
-  GetCapturedStderr();
-
-  EXPECT_TRUE(rt.DisableProtocolFatalErrorIssued());
-  EXPECT_NE(rt.DisableProtocolFatalError().find("35.9 item d)"),
-            std::string::npos);
-  ResetDisableState();
-}
-
-TEST(DpiDisableProtocol, TheDisableProtocolFatalErrorReachesTheErrorStream) {
-  ResetDisableState();
-  DpiRuntime rt;
-
-  rt.EnterNoncontextImportCall("imp_task", true);
-  rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
-
-  CaptureStderr();
-  rt.VerifyImportReturnUnderDisable(0);
   std::string err = GetCapturedStderr();
 
-  EXPECT_NE(err.find("FATAL: 35.9 item b)"), std::string::npos);
-  ResetDisableState();
-}
-
-TEST(DpiDisableProtocol, AReturnWithNoDisableInEffectIsNotFatal) {
-  ResetDisableState();
-  DpiRuntime rt;
-
-  rt.EnterNoncontextImportCall("imp_task", true);
-
-  EXPECT_TRUE(rt.VerifyImportReturnUnderDisable(0));
-  EXPECT_FALSE(rt.DisableProtocolFatalErrorIssued());
-  rt.LeaveImportCall();
-  ResetDisableState();
-}
-
-TEST(DpiDisableProtocol, DISABLED_AReturnOfOneWithNoDisableInEffectIsFatal) {
-  ResetDisableState();
-  DpiRuntime rt;
-
-  rt.EnterNoncontextImportCall("imp_task", true);
-
-  CaptureStderr();
-  bool ok = rt.VerifyImportReturnUnderDisable(1);
-  GetCapturedStderr();
-
-  EXPECT_FALSE(ok);
-  EXPECT_NE(rt.DisableProtocolFatalError().find("35.9 item b)"),
-            std::string::npos);
-  rt.LeaveImportCall();
+  EXPECT_NE(err.find("FATAL: 35.9 item d)"), std::string::npos);
   ResetDisableState();
 }
 
@@ -467,24 +358,24 @@ TEST(DpiDisableProtocol, TheFirstDisableProtocolViolationIsTheRecordedError) {
 
   DpiScope sc;
   sc.name = "top";
-  rt.EnterContextImportCall("ctx_import", sc, true);
-  rt.ReturnFromExportUnderDisable(DpiDisableTarget::kAncestor);
+  rt.EnterContextImportCall("ctx_import", sc, false);
+  DpiSetCurrentDisabledState(true);
 
   CaptureStderr();
-  rt.VerifyImportReturnUnderDisable(0);
   DpiArgValue result;
   rt.CallExportFromImport("sv_export", {}, &result);
+  rt.LeaveImportCall();
   std::string err = GetCapturedStderr();
 
-  EXPECT_NE(rt.DisableProtocolFatalError().find("35.9 item b)"),
-            std::string::npos);
-  EXPECT_EQ(err.find("35.9 item d)"), std::string::npos);
+  EXPECT_NE(err.find("35.9 item d)"), std::string::npos);
+  EXPECT_EQ(err.find("35.9 item c)"), std::string::npos);
   ResetDisableState();
 }
 
 struct AnImportDisabledInADesign {
   DpiRuntime rt;
   SimFixture f;
+  std::string err;
 
   explicit AnImportDisabledInADesign(bool acknowledge) {
     ResetDisableState();
@@ -500,27 +391,27 @@ struct AnImportDisabledInADesign {
     };
     rt.RegisterImport(std::move(func));
     f.ctx.SetDpiRuntime(&rt);
+    CaptureStderr();
     EvalFunctionCall(ParseExprFrom("wander(1)", f), f.ctx, f.arena);
+    err = GetCapturedStderr();
   }
 };
 
 TEST(DpiDisableInADesign,
      AnImportReturningWithoutAcknowledgingADisableIsFatal) {
   AnImportDisabledInADesign run(false);
-  EXPECT_TRUE(run.rt.DisableProtocolFatalErrorIssued());
+  EXPECT_NE(run.err.find("FATAL: "), std::string::npos);
 }
 
 TEST(DpiDisableInADesign, TheFatalErrorNamesTheImportThatBreachedItemC) {
   AnImportDisabledInADesign run(false);
-  EXPECT_NE(run.rt.DisableProtocolFatalError().find("wander"),
-            std::string::npos);
-  EXPECT_NE(run.rt.DisableProtocolFatalError().find("35.9 item c)"),
-            std::string::npos);
+  EXPECT_NE(run.err.find("wander"), std::string::npos);
+  EXPECT_NE(run.err.find("35.9 item c)"), std::string::npos);
 }
 
 TEST(DpiDisableInADesign, AnImportThatAcknowledgedTheDisableIsNotFatal) {
   AnImportDisabledInADesign run(true);
-  EXPECT_FALSE(run.rt.DisableProtocolFatalErrorIssued());
+  EXPECT_EQ(run.err.find("FATAL"), std::string::npos);
 }
 
 }  // namespace
