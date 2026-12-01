@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_severity_reports.h"
 #include "simulator/cover_results.h"
 #include "simulator/sim_context.h"
 
@@ -110,12 +111,12 @@ TEST(DisableOutermostScopeLive, DISABLED_ASelfDisableFlushesEveryReportKind) {
         "c: cover #0 (1) say(\"p\");",
         "assert #0 (0) else say(\"p1\"); assert #0 (0) else say(\"p2\");"}) {
     SimFixture f;
-    EXPECT_EQ(RunCapture(Module(std::string("  initial begin : p\n    ") +
-                                assertion + "\n    disable p;\n  end\n"),
-                         f),
-              "")
-        << assertion;
-    EXPECT_EQ(f.ctx.LastSeverity(), "") << assertion;
+    ReportedRun run =
+        RunReported(Module(std::string("  initial begin : p\n    ") +
+                           assertion + "\n    disable p;\n  end\n"),
+                    f);
+    EXPECT_EQ(run.out, "") << assertion;
+    EXPECT_EQ(SeverityMessages(run.reports), "") << assertion;
     for (const auto& r : f.ctx.ImmediateCovers().Results()) {
       EXPECT_EQ(r.succeeded, 0u) << r.scope;
     }

@@ -85,16 +85,6 @@ const TimeScale* SimContext::FindScopeTimeScale(std::string_view name) const {
   return it == scope_timescales_.end() ? nullptr : &it->second;
 }
 
-void SimContext::SetLastSeverity(std::string_view sev, std::string_view msg,
-                                 SimTime t, std::string_view scope,
-                                 uint32_t line) {
-  last_severity_ = std::string(sev);
-  last_severity_msg_ = std::string(msg);
-  last_severity_time_ = t;
-  last_severity_scope_ = std::string(scope);
-  last_severity_line_ = line;
-}
-
 void SimContext::SetActiveMonitor(const Expr* call) {
   active_monitor_ = call;
   ++monitor_generation_;

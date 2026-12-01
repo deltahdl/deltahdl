@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_severity_reports.h"
 #include "simulator/variable.h"
 
 using namespace delta;
@@ -44,13 +45,8 @@ TEST(NeutralSatisfactionAtARun, AnAssumeIsJudgedAsTheAssertWithItsBody) {
 }
 
 TEST(NeutralSatisfactionAtARun, AnAssumeWithoutActionsReportsAsAnAssert) {
-  SimFixture f;
-  auto* design =
-      ElaborateSrc(Design("  assume property (@(posedge clk) a);\n"), f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "Assertion failed.");
+  EXPECT_EQ(ReportedMessages(Design("  assume property (@(posedge clk) a);\n")),
+            "ERROR: Assertion failed.\nERROR: Assertion failed.\n");
 }
 
 TEST(NeutralSatisfactionAtARun, ACoverPassesAtTheTicksItsBodyHolds) {
@@ -63,12 +59,8 @@ TEST(NeutralSatisfactionAtARun, ACoverPassesAtTheTicksItsBodyHolds) {
 }
 
 TEST(NeutralSatisfactionAtARun, ACoverReportsNothingWhereItsBodyDoesNotHold) {
-  SimFixture f;
-  auto* design =
-      ElaborateSrc(Design("  cover property (@(posedge clk) a);\n"), f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "");
+  EXPECT_EQ(ReportedMessages(Design("  cover property (@(posedge clk) a);\n")),
+            "");
 }
 
 TEST(NeutralSatisfactionAtARun, ACoverIsJudgedOnTheSampledWord) {

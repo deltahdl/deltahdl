@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_severity_reports.h"
 #include "simulator/sim_context.h"
 
 using namespace delta;
@@ -28,36 +29,28 @@ TEST(SampledValueSim, SampledReadsThePreponedValueOfItsArgument) {
 }
 
 TEST(SampledValueSim, RoseHoldsWhenTheLsbRisesBeforeTheEdge) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic clk = 0;\n"
-      "  logic req = 0;\n"
-      "  always @(posedge clk) assert property ($rose(req));\n"
-      "  initial begin\n"
-      "    #1 req = 1;\n"
-      "    #1 clk = 1;\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "");
+  EXPECT_EQ(
+      ReportedMessages("module t;\n"
+                       "  logic clk = 0;\n"
+                       "  logic req = 0;\n"
+                       "  always @(posedge clk) assert property ($rose(req));\n"
+                       "  initial begin\n"
+                       "    #1 req = 1;\n"
+                       "    #1 clk = 1;\n"
+                       "  end\n"
+                       "endmodule\n"),
+      "");
 }
 
 TEST(SampledValueSim, RoseFailsWhenTheLsbDoesNotRise) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic clk = 0;\n"
-      "  logic req = 0;\n"
-      "  always @(posedge clk) assert property ($rose(req));\n"
-      "  initial #1 clk = 1;\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "Assertion failed.");
+  EXPECT_EQ(
+      ReportedMessages("module t;\n"
+                       "  logic clk = 0;\n"
+                       "  logic req = 0;\n"
+                       "  always @(posedge clk) assert property ($rose(req));\n"
+                       "  initial #1 clk = 1;\n"
+                       "endmodule\n"),
+      "ERROR: Assertion failed.\n");
 }
 
 TEST(SampledValueSim, PastReturnsTheValueSampledAtThePreviousTick) {

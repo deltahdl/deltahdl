@@ -395,7 +395,6 @@ void EmitSeverityHeader(SimContext& ctx, std::string_view prefix,
   }
   if (!msg.empty()) os << ": " << msg;
   os << "\n";
-  ctx.SetLastSeverity(prefix, msg, ctx.CurrentTime(), scope, line);
   if (prefix == "ERROR" || prefix == "FATAL") ctx.NoteRuntimeError();
 }
 

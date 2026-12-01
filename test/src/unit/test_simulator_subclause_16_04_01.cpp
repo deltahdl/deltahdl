@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_severity_reports.h"
 #include "simulator/sim_context.h"
 
 using namespace delta;
@@ -26,66 +27,43 @@ TEST(AssertionStatementSim, DeferredAssertHash0) {
 }
 
 TEST(DeferredAssertionReporting, ObservedDefaultErrorReportIsDeferred) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    assert #0 (0);\n"
-      "    $error(\"later\");\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "Assertion failed.");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  initial begin\n"
+                             "    assert #0 (0);\n"
+                             "    $error(\"later\");\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "ERROR: later\nERROR: Assertion failed.\n");
 }
 
 TEST(DeferredAssertionReporting, FinalDefaultErrorReportIsDeferred) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    assert final (0);\n"
-      "    $error(\"later\");\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "Assertion failed.");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  initial begin\n"
+                             "    assert final (0);\n"
+                             "    $error(\"later\");\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "ERROR: later\nERROR: Assertion failed.\n");
 }
 
 TEST(DeferredAssertionReporting, DeferredAssumeDefaultErrorReportIsDeferred) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    assume #0 (0);\n"
-      "    $error(\"later\");\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "Assertion failed.");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  initial begin\n"
+                             "    assume #0 (0);\n"
+                             "    $error(\"later\");\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "ERROR: later\nERROR: Assertion failed.\n");
 }
 
 TEST(DeferredAssertionReporting, FinalReportRunsAfterObservedReport) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    assert final (0) else $error(\"final\");\n"
-      "    assert #0 (0) else $error(\"observed\");\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "final");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  initial begin\n"
+                             "    assert final (0) else $error(\"final\");\n"
+                             "    assert #0 (0) else $error(\"observed\");\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "ERROR: observed\nERROR: final\n");
 }
 
 TEST(DeferredAssertionReporting, DeferredCoverActionIsPendingReport) {
@@ -105,45 +83,30 @@ TEST(DeferredAssertionReporting, DeferredCoverActionIsPendingReport) {
 }
 
 TEST(DeferredAssertionReporting, FinalPassActionDeferredToPostponed) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    assert final (1) $info(\"final pass\");\n"
-      "    $error(\"inline\");\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "INFO");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  initial begin\n"
+                             "    assert final (1) $info(\"final pass\");\n"
+                             "    $error(\"inline\");\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "ERROR: inline\nINFO: final pass\n");
 }
 
 TEST(DeferredAssertionReporting, FinalCoverActionDeferredToPostponed) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    cover final (1) $warning(\"covered late\");\n"
-      "    $error(\"inline\");\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "WARNING");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  initial begin\n"
+                             "    cover final (1) $warning(\"covered late\");\n"
+                             "    $error(\"inline\");\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "ERROR: inline\nWARNING: covered late\n");
 }
 
 TEST(DeferredAssertionReporting, PassingDeferredAssertProducesNoReport) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial assert #0 (1);\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  initial assert #0 (1);\n"
+                             "endmodule\n"),
+            "");
 }
 
 TEST(DeferredAssertionReporting,
@@ -173,7 +136,7 @@ TEST(DeferredAssertionReporting,
 
 TEST(DeferredAssertionReporting, DeferredDefaultErrorNamesTheAssertionsScope) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ReportedRun run = RunReported(
       "module t;\n"
       "  initial begin : b1\n"
       "    a1: assert #0 (0);\n"
@@ -181,11 +144,10 @@ TEST(DeferredAssertionReporting, DeferredDefaultErrorNamesTheAssertionsScope) {
       "  end\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityScope(), "t.b1.a1");
-  EXPECT_EQ(f.ctx.LastSeverityLine(), 3u);
+  ASSERT_EQ(run.reports.size(), 1u);
+  EXPECT_EQ(run.reports[0].severity, "ERROR");
+  EXPECT_EQ(run.reports[0].scope, "t.b1.a1");
+  EXPECT_EQ(run.reports[0].line, 3u);
 }
 
 const char kShow[] =
@@ -202,50 +164,47 @@ std::string InInitial(const std::string& stmts) {
 TEST(DeferredAssertionReporting,
      AnAssumeFinalPassActionRunsInThePostponedRegion) {
   SimFixture f;
-  EXPECT_EQ(
-      RunCapture(InInitial("    v = 1;\n"
-                           "    assume final (v == 1) show(\"pass\", v);\n"
-                           "    v = 5;\n"
-                           "    $display(\"active done\");\n"),
-                 f),
-      "active done\npass v=1\n");
-  EXPECT_EQ(f.ctx.LastSeverity(), "");
+  ReportedRun run =
+      RunReported(InInitial("    v = 1;\n"
+                            "    assume final (v == 1) show(\"pass\", v);\n"
+                            "    v = 5;\n"
+                            "    $display(\"active done\");\n"),
+                  f);
+  EXPECT_EQ(run.out, "active done\npass v=1\n");
+  EXPECT_EQ(SeverityMessages(run.reports), "");
 }
 
 TEST(DeferredAssertionReporting, AnAssumeFailActionIsAPendingReport) {
   SimFixture f;
-  EXPECT_EQ(RunCapture(
-                InInitial("    v = 1;\n"
-                          "    assume final (v == 2) else show(\"final\", v);\n"
-                          "    assume #0 (v == 2) else show(\"observed\", v);\n"
-                          "    v = 5;\n"
-                          "    $display(\"active done\");\n"),
-                f),
-            "active done\nobserved v=1\nfinal v=1\n");
-  EXPECT_EQ(f.ctx.LastSeverity(), "");
+  ReportedRun run = RunReported(
+      InInitial("    v = 1;\n"
+                "    assume final (v == 2) else show(\"final\", v);\n"
+                "    assume #0 (v == 2) else show(\"observed\", v);\n"
+                "    v = 5;\n"
+                "    $display(\"active done\");\n"),
+      f);
+  EXPECT_EQ(run.out, "active done\nobserved v=1\nfinal v=1\n");
+  EXPECT_EQ(SeverityMessages(run.reports), "");
 }
 
 TEST(DeferredAssertionReporting, AnAssumeFinalDefaultErrorReportIsDeferred) {
-  SimFixture f;
-  RunCapture(InInitial("    assume final (0);\n"
-                       "    $warning(\"later\");\n"),
-             f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "Assertion failed.");
+  EXPECT_EQ(ReportedMessages(InInitial("    assume final (0);\n"
+                                       "    $warning(\"later\");\n")),
+            "WARNING: later\nERROR: Assertion failed.\n");
 }
 
 TEST(DeferredAssertionReporting, AFailWithOnlyAPassStatementQueuesTheError) {
   for (const char* form :
        {"assert #0", "assert final", "assume #0", "assume final"}) {
     SimFixture f;
-    EXPECT_EQ(RunCapture(InInitial(std::string("    ") + form +
-                                   " (0) note(\"pass ran\");\n"
-                                   "    $warning(\"later\");\n"),
-                         f),
-              "[0] WARNING t (<test>:9): later\n")
+    ReportedRun run = RunReported(InInitial(std::string("    ") + form +
+                                            " (0) note(\"pass ran\");\n"
+                                            "    $warning(\"later\");\n"),
+                                  f);
+    EXPECT_EQ(run.out, "[0] WARNING t (<test>:9): later\n") << form;
+    EXPECT_EQ(SeverityMessages(run.reports),
+              "WARNING: later\nERROR: Assertion failed.\n")
         << form;
-    EXPECT_EQ(f.ctx.LastSeverity(), "ERROR") << form;
-    EXPECT_EQ(f.ctx.LastSeverityMsg(), "Assertion failed.") << form;
   }
 }
 
@@ -253,9 +212,10 @@ TEST(DeferredAssertionReporting, APassWithNoStatementQueuesNothing) {
   for (const char* stmt :
        {"assert final (1);", "assume #0 (1);", "assume final (1);"}) {
     SimFixture f;
-    EXPECT_EQ(RunCapture(InInitial(std::string("    ") + stmt + "\n"), f), "")
-        << stmt;
-    EXPECT_EQ(f.ctx.LastSeverity(), "") << stmt;
+    ReportedRun run =
+        RunReported(InInitial(std::string("    ") + stmt + "\n"), f);
+    EXPECT_EQ(run.out, "") << stmt;
+    EXPECT_EQ(SeverityMessages(run.reports), "") << stmt;
   }
 }
 
@@ -276,12 +236,12 @@ TEST(DeferredAssertionReporting, ADeferredCoverWithNoStatementStillCounts) {
 TEST(DeferredAssertionReporting, APassOfAnElseOnlyAssertionQueuesNothing) {
   for (const char* form : {"assert final", "assume #0", "assume final"}) {
     SimFixture f;
-    EXPECT_EQ(RunCapture(InInitial(std::string("    ") + form +
-                                   " (c == 1) else note(\"fail ran\");\n"),
-                         f),
-              "")
-        << form;
-    EXPECT_EQ(f.ctx.LastSeverity(), "") << form;
+    ReportedRun run =
+        RunReported(InInitial(std::string("    ") + form +
+                              " (c == 1) else note(\"fail ran\");\n"),
+                    f);
+    EXPECT_EQ(run.out, "") << form;
+    EXPECT_EQ(SeverityMessages(run.reports), "") << form;
   }
 }
 

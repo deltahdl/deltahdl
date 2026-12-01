@@ -9,6 +9,7 @@
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
+#include "helpers_severity_reports.h"
 #include "simulator/lowerer.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
@@ -145,19 +146,15 @@ TEST(AssertionStatementSim, ObservedDeferredActionFiresAfterFollowingStmt) {
 }
 
 TEST(AssertionStatementSim, FinalDeferredActionFiresAfterFollowingStmt) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  task announce; $warning(\"postponed\"); endtask\n"
-      "  initial begin\n"
-      "    assert final (1) announce();\n"
-      "    $error(\"inline\");\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "postponed");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  task announce; $warning(\"postponed\"); "
+                             "endtask\n"
+                             "  initial begin\n"
+                             "    assert final (1) announce();\n"
+                             "    $error(\"inline\");\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "ERROR: inline\nWARNING: postponed\n");
 }
 
 TEST(AssertionStatementSim, ObservedDeferredFailActionDeferred) {

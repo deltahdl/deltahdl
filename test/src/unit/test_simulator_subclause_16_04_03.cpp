@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_severity_reports.h"
 #include "simulator/sim_context.h"
 
 using namespace delta;
@@ -79,19 +80,18 @@ TEST(StaticDeferredAssertionSim,
 
 TEST(StaticDeferredAssertionSim, ModuleLevelDeferredAssertNamesItsLabel) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ReportedRun run = RunReported(
       "module m;\n"
       "  logic a = 1'b0;\n"
       "  logic b = 1'b1;\n"
       "  a1: assert #0 (a == b);\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityScope(), "m.a1");
-  EXPECT_EQ(f.ctx.LastSeverityLine(), 4u);
+  ASSERT_FALSE(run.reports.empty());
+  EXPECT_EQ(run.reports.back().severity, "ERROR");
+  EXPECT_EQ(run.reports.back().scope, "m.a1");
+  EXPECT_EQ(run.reports.back().line, 4u);
 }
 
 const char kStimulus[] =

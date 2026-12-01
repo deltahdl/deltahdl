@@ -9,6 +9,7 @@
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_captured_output.h"
+#include "helpers_severity_reports.h"
 #include "simulator/lowerer.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
@@ -41,20 +42,17 @@ TEST(SeveritySystemTaskSim, FatalAllValidFinishNumbersStop) {
         std::to_string(fn) +
         ", \"x\");\n"
         "endmodule\n";
-    auto* design = ElaborateSrc(src, f);
-    ASSERT_NE(design, nullptr);
-    Lowerer lowerer(f.ctx, f.arena, f.diag);
-    lowerer.Lower(design);
-    f.scheduler.Run();
+    ReportedRun run = RunReported(src, f);
     EXPECT_TRUE(f.ctx.StopRequested())
         << "finish_number " << fn << " must trigger implicit $finish";
-    EXPECT_EQ(f.ctx.LastSeverity(), "FATAL") << "finish_number " << fn;
+    EXPECT_EQ(SeverityMessages(run.reports), "FATAL: x\n")
+        << "finish_number " << fn;
   }
 }
 
 TEST(SeveritySystemTaskSim, ErrorRecordsButContinues) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ReportedRun run = RunReported(
       "module t;\n"
       "  logic [7:0] x;\n"
       "  initial begin\n"
@@ -63,11 +61,7 @@ TEST(SeveritySystemTaskSim, ErrorRecordsButContinues) {
       "  end\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
+  EXPECT_EQ(SeverityMessages(run.reports), "ERROR: oops\n");
   EXPECT_FALSE(f.ctx.StopRequested());
   auto* var = f.ctx.FindVariable("x");
   ASSERT_NE(var, nullptr);
@@ -76,68 +70,49 @@ TEST(SeveritySystemTaskSim, ErrorRecordsButContinues) {
 
 TEST(SeveritySystemTaskSim, WarningRecordsAndContinues) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ReportedRun run = RunReported(
       "module t;\n"
       "  initial $warning(\"careful\");\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.LastSeverity(), "WARNING");
+  EXPECT_EQ(SeverityMessages(run.reports), "WARNING: careful\n");
   EXPECT_FALSE(f.ctx.StopRequested());
 }
 
 TEST(SeveritySystemTaskSim, InfoRecordsAndContinues) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ReportedRun run = RunReported(
       "module t;\n"
       "  initial $info(\"fyi\");\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.LastSeverity(), "INFO");
+  EXPECT_EQ(SeverityMessages(run.reports), "INFO: fyi\n");
   EXPECT_FALSE(f.ctx.StopRequested());
 }
 
 TEST(SeveritySystemTaskSim, SeverityCapturesSimulationTime) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ReportedRun run = RunReported(
       "module t;\n"
       "  initial begin\n"
       "    #5 $error(\"late\");\n"
       "  end\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityTime().ticks, 5u);
+  ASSERT_EQ(run.reports.size(), 1u);
+  EXPECT_EQ(run.reports[0].severity, "ERROR");
+  EXPECT_EQ(run.reports[0].time, 5u);
 }
 
 TEST(SeveritySystemTaskSim, ErrorWithFormatArgsRendersDisplaySyntax) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic [7:0] v;\n"
-      "  initial begin\n"
-      "    v = 8'd7;\n"
-      "    $error(\"v=%0d\", v);\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "v=7");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  logic [7:0] v;\n"
+                             "  initial begin\n"
+                             "    v = 8'd7;\n"
+                             "    $error(\"v=%0d\", v);\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "ERROR: v=7\n");
 }
 
 TEST(SeveritySystemTaskSim, FatalFinishNumberTwoEmitsFullFinishDiagnostic) {
@@ -177,38 +152,26 @@ TEST(SeveritySystemTaskSim, FatalFinishNumberOneEmitsTimeBannerOnly) {
 
 TEST(SeveritySystemTaskSim, FatalFinishNumberZeroSuppressesDiagnostic) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ReportedRun run = RunReported(
       "module t;\n"
       "  initial $fatal(0, \"boom\");\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  CaptureStdout();
-  f.scheduler.Run();
-  std::string out = GetCapturedStdout();
-  EXPECT_EQ(out, "");
+  EXPECT_EQ(run.out, "");
   EXPECT_TRUE(f.ctx.StopRequested());
-  EXPECT_EQ(f.ctx.LastSeverity(), "FATAL");
+  EXPECT_EQ(SeverityMessages(run.reports), "FATAL: boom\n");
 }
 
 TEST(SeveritySystemTaskSim, FatalWithoutFinishNumberDefaultsToLevelOne) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ReportedRun run = RunReported(
       "module t;\n"
       "  initial $fatal;\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  CaptureStdout();
-  f.scheduler.Run();
-  std::string out = GetCapturedStdout();
-  EXPECT_EQ(out, "$finish at time 0\n");
+  EXPECT_EQ(run.out, "$finish at time 0\n");
   EXPECT_TRUE(f.ctx.StopRequested());
-  EXPECT_EQ(f.ctx.LastSeverity(), "FATAL");
+  EXPECT_EQ(SeverityMessages(run.reports), "FATAL\n");
 }
 
 TEST(SeveritySystemTaskSim, FatalFinishNumberFromParameterSelectsLevel) {
@@ -232,87 +195,61 @@ TEST(SeveritySystemTaskSim, FatalFinishNumberFromParameterSelectsLevel) {
 }
 
 TEST(SeveritySystemTaskSim, WarningRendersMultipleFormatArguments) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic [7:0] a, b;\n"
-      "  initial begin\n"
-      "    a = 8'd5;\n"
-      "    b = 8'd7;\n"
-      "    $warning(\"a=%0d b=%0d\", a, b);\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.LastSeverity(), "WARNING");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "a=5 b=7");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  logic [7:0] a, b;\n"
+                             "  initial begin\n"
+                             "    a = 8'd5;\n"
+                             "    b = 8'd7;\n"
+                             "    $warning(\"a=%0d b=%0d\", a, b);\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "WARNING: a=5 b=7\n");
 }
 
 TEST(SeveritySystemTaskSim, MessageReportsHierarchicalScope) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ReportedRun run = RunReported(
       "module t;\n"
       "  initial begin : blk\n"
       "    $info(\"hi\");\n"
       "  end\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.LastSeverity(), "INFO");
-  EXPECT_EQ(f.ctx.LastSeverityScope(), "t.blk");
+  ASSERT_EQ(run.reports.size(), 1u);
+  EXPECT_EQ(run.reports[0].severity, "INFO");
+  EXPECT_EQ(run.reports[0].scope, "t.blk");
 }
 
 TEST(SeveritySystemTaskSim, MessageReportsSourceLine) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ReportedRun run = RunReported(
       "module t;\n"
       "  initial\n"
       "    $error(\"x\");\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityLine(), 3u);
+  ASSERT_EQ(run.reports.size(), 1u);
+  EXPECT_EQ(run.reports[0].severity, "ERROR");
+  EXPECT_EQ(run.reports[0].line, 3u);
 }
 
 TEST(SeveritySystemTaskSim, AssertionDefaultFailActionIsError) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ReportedRun run = RunReported(
       "module t;\n"
       "  initial assert (1'b0);\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
+  EXPECT_EQ(SeverityMessages(run.reports), "ERROR: Assertion failed.\n");
   EXPECT_FALSE(f.ctx.StopRequested());
   EXPECT_TRUE(f.ctx.HasRuntimeErrors());
 }
 
 TEST(SeveritySystemTaskSim, InfoIncludesUserDefinedMessage) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial $info(\"hello world\");\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.LastSeverity(), "INFO");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "hello world");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  initial $info(\"hello world\");\n"
+                             "endmodule\n"),
+            "INFO: hello world\n");
 }
 
 void RunSeveritySource(SimFixture& f, const std::string& src) {
@@ -324,24 +261,19 @@ void RunSeveritySource(SimFixture& f, const std::string& src) {
 }
 
 TEST(SeveritySystemTaskSim, ErrorRendersASformatfArgumentAsItsText) {
-  SimFixture f;
-  RunSeveritySource(f,
-                    "module t;\n"
-                    "  int v = 7;\n"
-                    "  initial $error($sformatf(\"v is %0d\", v));\n"
-                    "endmodule\n");
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "v is 7");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  int v = 7;\n"
+                             "  initial $error($sformatf(\"v is %0d\", v));\n"
+                             "endmodule\n"),
+            "ERROR: v is 7\n");
 }
 
 TEST(SeveritySystemTaskSim, InfoRendersABareArgumentInDecimal) {
-  SimFixture f;
-  RunSeveritySource(f,
-                    "module t;\n"
-                    "  int v = 5;\n"
-                    "  initial $info(\"plain\", v);\n"
-                    "endmodule\n");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "plain          5");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  int v = 5;\n"
+                             "  initial $info(\"plain\", v);\n"
+                             "endmodule\n"),
+            "INFO: plain          5\n");
 }
 
 TEST(SeveritySystemTaskSim, ErrorLeavesTheRunWithARuntimeError) {
@@ -382,8 +314,7 @@ TEST(SeveritySystemTaskSim, MessageNamesTheFileAndLineOfTheCall) {
 }
 
 struct ScopeRun {
-  std::string severity;
-  std::string scope;
+  std::string reports;
   bool runtime_errors;
   bool stopped;
   uint64_t after;
@@ -391,11 +322,9 @@ struct ScopeRun {
 
 ScopeRun RunAndRecord(const char* src, bool run_finals) {
   SimFixture f;
-  RunSeveritySource(f, src);
-  if (run_finals) f.scheduler.EndSimulation();
+  ReportedRun run = RunReported(src, f, run_finals);
   auto* after = f.ctx.FindVariable("after");
-  return {std::string(f.ctx.LastSeverity()),
-          std::string(f.ctx.LastSeverityScope()), f.ctx.HasRuntimeErrors(),
+  return {SeverityMessages(run.reports), f.ctx.HasRuntimeErrors(),
           f.ctx.StopRequested(),
           after != nullptr ? after->value.ToUint64() : 0};
 }
@@ -443,7 +372,7 @@ constexpr std::pair<const char*, const char*> kFatalPlaces[] = {
 TEST(SeveritySystemTaskSim, AFatalReachedFromEveryPlaceEndsTheRunWithAnError) {
   for (const auto& [where, src] : kFatalPlaces) {
     ScopeRun r = RunAndRecord(src, false);
-    EXPECT_EQ(r.severity, "FATAL") << where;
+    EXPECT_EQ(r.reports, "FATAL: f\n") << where;
     EXPECT_TRUE(r.runtime_errors) << where;
     EXPECT_EQ(r.after, 0u) << where;
   }
@@ -455,7 +384,7 @@ TEST(SeveritySystemTaskSim, AFatalInAFinalProcedureStopsTheRunWithAnError) {
       "  final $fatal(0, \"f\");\n"
       "endmodule\n",
       true);
-  EXPECT_EQ(r.severity, "FATAL");
+  EXPECT_EQ(r.reports, "FATAL: f\n");
   EXPECT_TRUE(r.stopped);
   EXPECT_TRUE(r.runtime_errors);
 }
@@ -519,7 +448,7 @@ TEST(SeveritySystemTaskSim,
      AWarningFromEveryPlaceLetsTheRunContinueWithoutAnError) {
   for (const auto& [where, src] : kWarningPlaces) {
     ScopeRun r = RunAndRecord(src, false);
-    EXPECT_EQ(r.severity, "WARNING") << where;
+    EXPECT_EQ(r.reports, "WARNING: w\n") << where;
     EXPECT_FALSE(r.runtime_errors) << where;
     EXPECT_EQ(r.after, 1u) << where;
   }
@@ -583,7 +512,7 @@ TEST(SeveritySystemTaskSim,
      AnErrorFromEveryPlaceRecordsAnErrorAndTheRunContinues) {
   for (const auto& [where, src] : kErrorPlaces) {
     ScopeRun r = RunAndRecord(src, true);
-    EXPECT_EQ(r.severity, "ERROR") << where;
+    EXPECT_EQ(r.reports, "ERROR: e\n") << where;
     EXPECT_TRUE(r.runtime_errors) << where;
     EXPECT_FALSE(r.stopped) << where;
     EXPECT_EQ(r.after, 1u) << where;
@@ -592,11 +521,12 @@ TEST(SeveritySystemTaskSim,
 
 TEST(SeveritySystemTaskSim, InfoLeavesTheRunWithNoRuntimeError) {
   SimFixture f;
-  RunSeveritySource(f,
-                    "module t;\n"
-                    "  initial $info(\"i\");\n"
-                    "endmodule\n");
-  EXPECT_EQ(f.ctx.LastSeverity(), "INFO");
+  ReportedRun run = RunReported(
+      "module t;\n"
+      "  initial $info(\"i\");\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(SeverityMessages(run.reports), "INFO: i\n");
   EXPECT_FALSE(f.ctx.HasRuntimeErrors());
   EXPECT_FALSE(f.ctx.StopRequested());
 }
@@ -615,14 +545,11 @@ TEST(SeveritySystemTaskSim, EveryPrintedMessageNamesItsSeverity) {
 }
 
 TEST(SeveritySystemTaskSim, AFatalMessageIsFormattedAsDisplayFormatsIt) {
-  SimFixture f;
-  RunSeveritySource(f,
-                    "module t;\n"
-                    "  int v = 7;\n"
-                    "  initial $fatal(1, \"v=%0d w=%h\", v, 8'hA5);\n"
-                    "endmodule\n");
-  EXPECT_EQ(f.ctx.LastSeverity(), "FATAL");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "v=7 w=a5");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  int v = 7;\n"
+                             "  initial $fatal(1, \"v=%0d w=%h\", v, 8'hA5);\n"
+                             "endmodule\n"),
+            "FATAL: v=7 w=a5\n");
 }
 
 TEST(SeveritySystemTaskSim, AMessageWithoutUserTextIsTheHeaderAlone) {
@@ -642,8 +569,8 @@ TEST(SeveritySystemTaskSim, AMessageWithoutUserTextIsTheHeaderAlone) {
 
 std::string ScopeOf(const std::string& src) {
   SimFixture f;
-  RunSeveritySource(f, src);
-  return std::string(f.ctx.LastSeverityScope());
+  ReportedRun run = RunReported(src, f);
+  return run.reports.empty() ? std::string() : run.reports.back().scope;
 }
 
 TEST(SeveritySystemTaskSim, AMessageNamesTheInstancePathOfANonTopInstance) {

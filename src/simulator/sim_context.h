@@ -406,14 +406,6 @@ class SimContext : public DeclaredNameTables,
 
   AssertControlLog& AssertControls() { return assert_controls_; }
 
-  void SetLastSeverity(std::string_view sev, std::string_view msg, SimTime t,
-                       std::string_view scope = {}, uint32_t line = 0);
-  std::string_view LastSeverity() const { return last_severity_; }
-  std::string_view LastSeverityMsg() const { return last_severity_msg_; }
-  SimTime LastSeverityTime() const { return last_severity_time_; }
-  std::string_view LastSeverityScope() const { return last_severity_scope_; }
-  uint32_t LastSeverityLine() const { return last_severity_line_; }
-
   class ClockingManager* GetClockingManager() { return clocking_mgr_; }
   ClockingManager& AcquireClockingManager();
 
@@ -551,12 +543,6 @@ class SimContext : public DeclaredNameTables,
   ConcurrentCoverResults concurrent_covers_;
 
   AssertControlLog assert_controls_;
-
-  std::string last_severity_;
-  std::string last_severity_msg_;
-  SimTime last_severity_time_{};
-  std::string last_severity_scope_;
-  uint32_t last_severity_line_ = 0;
 
   class ClockingManager* clocking_mgr_ = nullptr;
   std::unique_ptr<ClockingManager> owned_clocking_manager_;

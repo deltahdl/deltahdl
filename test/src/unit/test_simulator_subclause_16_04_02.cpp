@@ -8,6 +8,7 @@
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
+#include "helpers_severity_reports.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
 #include "simulator/sva_engine_queues.h"
@@ -260,51 +261,42 @@ TEST(DeferredFlushPointsLive, WaitOrderResumeFlushesDeferredReport) {
 }
 
 TEST(DeferredFlushPointsLive, AlwaysCombRetriggerFlushesDefaultErrorReport) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic a, b;\n"
-      "  logic [7:0] z;\n"
-      "  always_comb begin\n"
-      "    if (a) z = 8'd1;\n"
-      "    else if (b) z = 8'd2;\n"
-      "    else z = 8'd0;\n"
-      "    assert #0 (!(a && b));\n"
-      "  end\n"
-      "  initial begin\n"
-      "    a = 1'b1;\n"
-      "    b = 1'b1;\n"
-      "    b <= 1'b0;\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  logic a, b;\n"
+                             "  logic [7:0] z;\n"
+                             "  always_comb begin\n"
+                             "    if (a) z = 8'd1;\n"
+                             "    else if (b) z = 8'd2;\n"
+                             "    else z = 8'd0;\n"
+                             "    assert #0 (!(a && b));\n"
+                             "  end\n"
+                             "  initial begin\n"
+                             "    a = 1'b1;\n"
+                             "    b = 1'b1;\n"
+                             "    b <= 1'b0;\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "");
 }
 
 TEST(DeferredFlushPointsLive, AlwaysCombRetriggerFlushesFinalDeferredReport) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic a, b;\n"
-      "  logic [7:0] z;\n"
-      "  always_comb begin\n"
-      "    if (a) z = 8'd1;\n"
-      "    else if (b) z = 8'd2;\n"
-      "    else z = 8'd0;\n"
-      "    assert final (!(a && b)) else $error(\"final fail\");\n"
-      "  end\n"
-      "  initial begin\n"
-      "    a = 1'b1;\n"
-      "    b = 1'b1;\n"
-      "    b <= 1'b0;\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "");
+  EXPECT_EQ(ReportedMessages(
+                "module t;\n"
+                "  logic a, b;\n"
+                "  logic [7:0] z;\n"
+                "  always_comb begin\n"
+                "    if (a) z = 8'd1;\n"
+                "    else if (b) z = 8'd2;\n"
+                "    else z = 8'd0;\n"
+                "    assert final (!(a && b)) else $error(\"final fail\");\n"
+                "  end\n"
+                "  initial begin\n"
+                "    a = 1'b1;\n"
+                "    b = 1'b1;\n"
+                "    b <= 1'b0;\n"
+                "  end\n"
+                "endmodule\n"),
+            "");
 }
 
 TEST(DeferredFlushPointsLive, WaitAlreadyTrueDoesNotFlushDeferredReport) {

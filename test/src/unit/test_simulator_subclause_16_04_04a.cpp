@@ -7,6 +7,7 @@
 #include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_severity_reports.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
 #include "simulator/sva_engine_queues.h"
@@ -320,26 +321,22 @@ TEST(DisableNonOutermostScopeLive, TaskDisableDoesNotFlushDeferredReport) {
 }
 
 TEST(DisableOutermostScopeLive, DisableFlushesFinalDeferredReport) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic a = 0;\n"
-      "  logic clear = 0;\n"
-      "  always @(a) begin : b2\n"
-      "    assert final (0) else $error(\"b2 final report\");\n"
-      "  end\n"
-      "  always @(clear) begin : b3\n"
-      "    disable b2;\n"
-      "  end\n"
-      "  initial begin\n"
-      "    #1 a = 1'b1;\n"
-      "    #0 clear = 1'b1;\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "");
+  EXPECT_EQ(ReportedMessages(
+                "module t;\n"
+                "  logic a = 0;\n"
+                "  logic clear = 0;\n"
+                "  always @(a) begin : b2\n"
+                "    assert final (0) else $error(\"b2 final report\");\n"
+                "  end\n"
+                "  always @(clear) begin : b3\n"
+                "    disable b2;\n"
+                "  end\n"
+                "  initial begin\n"
+                "    #1 a = 1'b1;\n"
+                "    #0 clear = 1'b1;\n"
+                "  end\n"
+                "endmodule\n"),
+            "");
 }
 
 TEST(DisableOutermostScopeLive, FlushedProcedureStaysArmedForItsNextTrigger) {
@@ -372,31 +369,26 @@ TEST(DisableOutermostScopeLive, FlushedProcedureStaysArmedForItsNextTrigger) {
 }
 
 TEST(DisableOutermostScopeLive, DisableFlushesDefaultErrorReport) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic a = 0;\n"
-      "  logic clear = 0;\n"
-      "  always @(a) begin : b2\n"
-      "    assert #0 (0);\n"
-      "  end\n"
-      "  always @(clear) begin : b3\n"
-      "    disable b2;\n"
-      "  end\n"
-      "  initial begin\n"
-      "    #1 a = 1'b1;\n"
-      "    #0 clear = 1'b1;\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  logic a = 0;\n"
+                             "  logic clear = 0;\n"
+                             "  always @(a) begin : b2\n"
+                             "    assert #0 (0);\n"
+                             "  end\n"
+                             "  always @(clear) begin : b3\n"
+                             "    disable b2;\n"
+                             "  end\n"
+                             "  initial begin\n"
+                             "    #1 a = 1'b1;\n"
+                             "    #0 clear = 1'b1;\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "");
 }
 
 TEST(DisableNonOutermostScopeLive, InnerBlockDisableDoesNotFlushFinalReport) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ReportedRun run = RunReported(
       "module t;\n"
       "  logic [7:0] x = 0;\n"
       "  initial begin\n"
@@ -408,9 +400,7 @@ TEST(DisableNonOutermostScopeLive, InnerBlockDisableDoesNotFlushFinalReport) {
       "  end\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
+  EXPECT_EQ(SeverityMessages(run.reports), "ERROR: inner final report\n");
   auto* x = f.ctx.FindVariable("x");
   ASSERT_NE(x, nullptr);
   EXPECT_EQ(x->value.ToUint64(), 7u);

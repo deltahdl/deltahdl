@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_severity_reports.h"
 
 using namespace delta;
 
@@ -35,7 +36,7 @@ constexpr std::string_view kStimulus =
 
 TEST(ComplexChecker, ABooleanWindowCheckerRunsAsTheClauseDescribes) {
   SimFixture f;
-  std::string out = RunCapture(
+  ReportedRun run = RunReported(
       "typedef enum { lvl_none, lvl_all } cov_lvl_t;\n"
       "checker window_bool(logic cond, untyped open_ev, untyped close_ev,\n"
       "                    event ck = $inferred_clock,\n"
@@ -68,15 +69,16 @@ TEST(ComplexChecker, ABooleanWindowCheckerRunsAsTheClauseDescribes) {
           "endmodule\n",
       f);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(Occurrences(out, "opened"), 2u);
-  EXPECT_EQ(Occurrences(out, "spanned"), 2u);
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "window broken");
-  EXPECT_EQ(f.ctx.LastSeverityTime().ticks, 95u);
+  EXPECT_EQ(Occurrences(run.out, "opened"), 2u);
+  EXPECT_EQ(Occurrences(run.out, "spanned"), 2u);
+  ASSERT_FALSE(run.reports.empty());
+  EXPECT_EQ(run.reports.back().message, "window broken");
+  EXPECT_EQ(run.reports.back().time, 95u);
 }
 
 TEST(ComplexChecker, ASequenceWindowCheckerRunsAsTheClauseDescribes) {
   SimFixture f;
-  std::string out = RunCapture(
+  ReportedRun run = RunReported(
       "typedef enum { lvl_none, lvl_all } cov_lvl_t;\n"
       "checker window_seq(logic cond, sequence open_ev, sequence close_ev,\n"
       "                   event ck = $inferred_clock,\n"
@@ -113,10 +115,11 @@ TEST(ComplexChecker, ASequenceWindowCheckerRunsAsTheClauseDescribes) {
           "endmodule\n",
       f);
   EXPECT_FALSE(f.has_errors);
-  EXPECT_EQ(Occurrences(out, "opened"), 2u);
-  EXPECT_EQ(Occurrences(out, "spanned"), 2u);
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "window broken");
-  EXPECT_EQ(f.ctx.LastSeverityTime().ticks, 95u);
+  EXPECT_EQ(Occurrences(run.out, "opened"), 2u);
+  EXPECT_EQ(Occurrences(run.out, "spanned"), 2u);
+  ASSERT_FALSE(run.reports.empty());
+  EXPECT_EQ(run.reports.back().message, "window broken");
+  EXPECT_EQ(run.reports.back().time, 95u);
 }
 
 }  // namespace

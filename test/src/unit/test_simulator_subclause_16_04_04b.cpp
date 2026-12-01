@@ -3,7 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
-#include "simulator/sim_context.h"
+#include "helpers_severity_reports.h"
 
 using namespace delta;
 
@@ -47,13 +47,13 @@ TEST(DisableSpecificAssertionLive, EveryKindIsCancelledByItsLabel) {
 TEST(DisableSpecificAssertionLive, ADefaultErrorReportIsCancelledByItsLabel) {
   for (const char* assertion : {"assert #0 (0)", "assert final (0)"}) {
     SimFixture f;
-    EXPECT_EQ(RunCapture(InOwnProcedure(assertion, "    disable k;\n"), f),
-              "0 after\n")
+    ReportedRun cancelled =
+        RunReported(InOwnProcedure(assertion, "    disable k;\n"), f);
+    EXPECT_EQ(cancelled.out, "0 after\n") << assertion;
+    EXPECT_EQ(SeverityMessages(cancelled.reports), "") << assertion;
+    EXPECT_EQ(ReportedMessages(InOwnProcedure(assertion, "")),
+              "ERROR: Assertion failed.\n")
         << assertion;
-    EXPECT_EQ(f.ctx.LastSeverity(), "") << assertion;
-    SimFixture g;
-    RunCapture(InOwnProcedure(assertion, ""), g);
-    EXPECT_EQ(g.ctx.LastSeverity(), "ERROR") << assertion;
   }
 }
 

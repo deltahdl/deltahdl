@@ -6,6 +6,7 @@
 #include "fixture_simulator.h"
 #include "helpers_assert_control_runs.h"
 #include "helpers_captured_output.h"
+#include "helpers_severity_reports.h"
 #include "simulator/cover_results.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -336,33 +337,18 @@ TEST(ImmediateAssertSim, AssumeFailureDrivesSameMachineryAsAssert) {
 }
 
 TEST(ImmediateAssertSim, SeverityTaskSameMessageInPassAction) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial assert(1) $error(\"oops\");\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "oops");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  initial assert(1) $error(\"oops\");\n"
+                             "endmodule\n"),
+            "ERROR: oops\n");
 }
 
 TEST(ImmediateAssertSim, SeverityTaskSameMessageInFailAction) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial assert(0) $info(\"ok\"); else $error(\"oops\");\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "oops");
+  EXPECT_EQ(ReportedMessages(
+                "module t;\n"
+                "  initial assert(0) $info(\"ok\"); else $error(\"oops\");\n"
+                "endmodule\n"),
+            "ERROR: oops\n");
 }
 
 TEST(ImmediateAssertSim, FailureTimeRecordableInActionBlock) {
@@ -413,7 +399,7 @@ TEST(ImmediateAssertSim, ControlledByAssertionControlSystemTask) {
 
 TEST(ImmediateAssertSim, MultipleSeverityTasksInActionBlockBothRun) {
   SimFixture f;
-  auto* var = RunAndFindVar(
+  ReportedRun run = RunReported(
       "module t;\n"
       "  logic [7:0] x;\n"
       "  initial begin\n"
@@ -425,11 +411,11 @@ TEST(ImmediateAssertSim, MultipleSeverityTasksInActionBlockBothRun) {
       "    end\n"
       "  end\n"
       "endmodule\n",
-      f, "x");
+      f);
+  auto* var = f.ctx.FindVariable("x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 55u);
-  EXPECT_EQ(f.ctx.LastSeverity(), "WARNING");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "second");
+  EXPECT_EQ(SeverityMessages(run.reports), "ERROR: first\nWARNING: second\n");
 }
 
 TEST(ImmediateAssertSim, FailActionTriggersEventUnblockingProcess) {

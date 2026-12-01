@@ -3,7 +3,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
-#include "simulator/sim_context.h"
+#include "helpers_severity_reports.h"
 #include "simulator/sva_engine_queues.h"
 #include "simulator/sva_engine_sampling.h"
 
@@ -141,34 +141,23 @@ TEST(ProceduralConcurrentAssertion, ClockInferenceRequiresAllThreeConditions) {
 }
 
 TEST(ProceduralConcurrentAssertionSim, FalseBooleanPropertyFailsAtTheEdge) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic clk = 0;\n"
-      "  logic a = 0;\n"
-      "  always @(posedge clk) assert property (a);\n"
-      "  initial #1 clk = 1;\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "Assertion failed.");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  logic clk = 0;\n"
+                             "  logic a = 0;\n"
+                             "  always @(posedge clk) assert property (a);\n"
+                             "  initial #1 clk = 1;\n"
+                             "endmodule\n"),
+            "ERROR: Assertion failed.\n");
 }
 
 TEST(ProceduralConcurrentAssertionSim, TrueBooleanPropertyReportsNothing) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic clk = 0;\n"
-      "  logic a = 1;\n"
-      "  always @(posedge clk) assert property (a);\n"
-      "  initial #1 clk = 1;\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastSeverityMsg(), "");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  logic clk = 0;\n"
+                             "  logic a = 1;\n"
+                             "  always @(posedge clk) assert property (a);\n"
+                             "  initial #1 clk = 1;\n"
+                             "endmodule\n"),
+            "");
 }
 
 TEST(ProceduralConcurrentAssertionSim, PropertyIsEvaluatedInTheObservedRegion) {

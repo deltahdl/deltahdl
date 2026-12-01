@@ -4,7 +4,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
-#include "simulator/sim_context.h"
+#include "helpers_severity_reports.h"
 
 using namespace delta;
 
@@ -71,10 +71,7 @@ TEST(DeferredByValueActual, ASeverityTaskArgumentIsTakenWhenTheAssertionRuns) {
   for (const char* assertion : {"assert #0 (0) else $error(\"e %0d\", s);",
                                 "assert final (0) else $error(\"e %0d\", s);",
                                 "assume #0 (0) else $error(\"e %0d\", s);"}) {
-    SimFixture f;
-    RunCapture(Top(assertion), f);
-    EXPECT_EQ(f.ctx.LastSeverity(), "ERROR") << assertion;
-    EXPECT_EQ(f.ctx.LastSeverityMsg(), "e 1") << assertion;
+    EXPECT_EQ(ReportedMessages(Top(assertion)), "ERROR: e 1\n") << assertion;
   }
 }
 

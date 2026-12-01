@@ -5,7 +5,7 @@
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
-#include "simulator/lowerer.h"
+#include "helpers_severity_reports.h"
 
 namespace {
 
@@ -203,27 +203,18 @@ TEST(IpcSync, WaitOrderOnlyFirstEventUsesPersistentTrigger) {
 }
 
 TEST(IpcSync, WaitOrderDefaultFailureCallsError) {
-  LowerFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  event a, b;\n"
-      "  initial begin\n"
-      "    wait_order(a, b);\n"
-      "  end\n"
-      "  initial begin\n"
-      "    #1 -> b;\n"
-      "    #1 -> a;\n"
-      "    #1 $finish;\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-
-  EXPECT_EQ(f.ctx.LastSeverity(), "ERROR");
+  EXPECT_EQ(ReportedMessages("module t;\n"
+                             "  event a, b;\n"
+                             "  initial begin\n"
+                             "    wait_order(a, b);\n"
+                             "  end\n"
+                             "  initial begin\n"
+                             "    #1 -> b;\n"
+                             "    #1 -> a;\n"
+                             "    #1 $finish;\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "ERROR: wait_order events triggered out of order\n");
 }
 
 TEST(IpcSync, WaitOrderElseOnlyBranch) {
