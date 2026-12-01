@@ -15,35 +15,40 @@ using namespace delta;
 
 namespace {
 
-TEST(CycleDelaySim, EdgeCallbackCountsThreeEdges) {
+struct DefaultClockingOnClk {
   ClockingSimFixture f;
-  auto* clk = f.ctx.CreateVariable("clk", 1);
-  clk->value = MakeLogic4VecVal(f.arena, 1, 0);
-
+  Variable* clk = f.ctx.CreateVariable("clk", 1);
   ClockingManager& cmgr = f.ctx.AcquireClockingManager();
-  ClockingBlock block;
-  block.name = "cb";
-  block.clock_signal = "clk";
-  block.clock_edge = Edge::kPosedge;
-  block.default_input_skew = SimTime{0};
-  block.default_output_skew = SimTime{0};
-  cmgr.Register(block);
 
-  cmgr.SetDefaultClocking("cb");
-  EXPECT_EQ(cmgr.GetDefaultClocking(), "cb");
+  DefaultClockingOnClk() {
+    clk->value = MakeLogic4VecVal(f.arena, 1, 0);
+    ClockingBlock block;
+    block.name = "cb";
+    block.clock_signal = "clk";
+    block.clock_edge = Edge::kPosedge;
+    block.default_input_skew = SimTime{0};
+    block.default_output_skew = SimTime{0};
+    cmgr.Register(block);
+    cmgr.SetDefaultClocking("cb");
+  }
+};
 
-  SchedulePosedge(f, clk, 10);
-  ScheduleNegedge(f, clk, 15);
-  SchedulePosedge(f, clk, 20);
-  ScheduleNegedge(f, clk, 25);
-  SchedulePosedge(f, clk, 30);
+TEST(CycleDelaySim, EdgeCallbackCountsThreeEdges) {
+  DefaultClockingOnClk run;
+  EXPECT_EQ(run.cmgr.GetDefaultClocking(), "cb");
+
+  SchedulePosedge(run.f, run.clk, 10);
+  ScheduleNegedge(run.f, run.clk, 15);
+  SchedulePosedge(run.f, run.clk, 20);
+  ScheduleNegedge(run.f, run.clk, 25);
+  SchedulePosedge(run.f, run.clk, 30);
 
   uint32_t edge_count = 0;
-  cmgr.RegisterEdgeCallback("cb", f.ctx, f.scheduler,
-                            [&edge_count]() { edge_count++; });
+  run.cmgr.RegisterEdgeCallback("cb", run.f.ctx, run.f.scheduler,
+                                [&edge_count]() { edge_count++; });
 
-  cmgr.Attach(f.ctx, f.scheduler);
-  f.scheduler.Run();
+  run.cmgr.Attach(run.f.ctx, run.f.scheduler);
+  run.f.scheduler.Run();
   EXPECT_GE(edge_count, 3u);
 }
 
@@ -96,27 +101,15 @@ TEST(CycleDelaySim, ZeroDelayEventTimeTracksMostRecentStep) {
 }
 
 TEST(CycleDelaySim, ZeroDelayEventTimeRecordedFromClockWatcher) {
-  ClockingSimFixture f;
-  auto* clk = f.ctx.CreateVariable("clk", 1);
-  clk->value = MakeLogic4VecVal(f.arena, 1, 0);
+  DefaultClockingOnClk run;
 
-  ClockingManager& cmgr = f.ctx.AcquireClockingManager();
-  ClockingBlock block;
-  block.name = "cb";
-  block.clock_signal = "clk";
-  block.clock_edge = Edge::kPosedge;
-  block.default_input_skew = SimTime{0};
-  block.default_output_skew = SimTime{0};
-  cmgr.Register(block);
-  cmgr.SetDefaultClocking("cb");
+  SchedulePosedge(run.f, run.clk, 10);
+  run.cmgr.Attach(run.f.ctx, run.f.scheduler);
+  run.f.scheduler.Run();
 
-  SchedulePosedge(f, clk, 10);
-  cmgr.Attach(f.ctx, f.scheduler);
-  f.scheduler.Run();
-
-  EXPECT_TRUE(cmgr.DidBlockEventOccurAt("cb", SimTime{10}));
-  EXPECT_TRUE(cmgr.ZeroCycleDelayProceeds("cb", SimTime{10}));
-  EXPECT_FALSE(cmgr.ZeroCycleDelayProceeds("cb", SimTime{5}));
+  EXPECT_TRUE(run.cmgr.DidBlockEventOccurAt("cb", SimTime{10}));
+  EXPECT_TRUE(run.cmgr.ZeroCycleDelayProceeds("cb", SimTime{10}));
+  EXPECT_FALSE(run.cmgr.ZeroCycleDelayProceeds("cb", SimTime{5}));
 }
 
 TEST(CycleDelaySim, ClassTaskResumedFromACycleDelayWritesItsObject) {
