@@ -120,6 +120,7 @@ TEST(LibraryCellRewrite, AModuleAfterAProgramOfItsNameReplacesIt) {
       "module bar; endmodule\n",
       f);
   EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(WarningCount(f.diag), 0u);
   ASSERT_NE(design, nullptr);
   ASSERT_EQ(design->top_modules.size(), 1u);
   EXPECT_EQ(design->top_modules[0]->loc.line, 2u);

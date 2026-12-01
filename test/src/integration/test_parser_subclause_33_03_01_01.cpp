@@ -2,15 +2,20 @@
 
 #include <cstdint>
 #include <initializer_list>
+#include <string>
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "driver/cli_options.h"
+#include "driver/precompile_run.h"
+#include "fixture_library_command_line.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_design.h"
+#include "parser/ast_module.h"
 #include "parser/library_map.h"
-#include "parser/single_pass_compile.h"
+#include "parser/precompiled_library.h"
 
 using namespace delta;
 namespace {
@@ -156,17 +161,12 @@ void ExpectClaimByTwoLibrariesReported(ScratchDir& tmp,
   auto src = tmp.Write("sub/cell.v",
                        "module one_cell;\n"
                        "endmodule\n");
-  SourceManager mgr;
-  Arena arena;
-  DiagEngine diag{mgr};
-  LibraryMap libs;
-  CompilationUnit unit;
-  SinglePassCompiler compiler{libs, mgr, arena, diag};
+  LibraryCommandLine h;
   for (const char* map : maps) {
-    ASSERT_TRUE(libs.LoadMapFile(tmp.dir / map));
+    ASSERT_TRUE(h.LoadMap(tmp.dir / map));
   }
-  EXPECT_EQ(compiler.CompileSource(src, unit), CompileOutcome::kFailed);
-  EXPECT_TRUE(ReportedError(diag.Diagnostics(),
+  EXPECT_FALSE(h.Compile({src}));
+  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
                             "claimed by more than one library", line,
                             "33.3.1.1"));
 }
@@ -234,6 +234,44 @@ TEST(LibraryMapAmbiguityReport, FileNoDeclarationClaimsHasNoDeclarationToName) {
   EXPECT_FALSE(
       m.FirstDeclarationClaiming((tmp.dir / "other" / "cell.sv").string())
           .IsValid());
+}
+
+int PrecompileInItsOwnInvocation(const CliOptions& opts) {
+  SourceManager mgr;
+  DiagEngine diag(mgr);
+  int status = RunPrecompile(opts, mgr, diag);
+  if (!diag.Diagnostics().empty()) return -1;
+  return status;
+}
+
+TEST(PrecompileAcrossInvocations,
+     AModuleCompiledAgainInALaterInvocationReplacesItWithoutAWarning) {
+  ScratchDir tmp;
+  auto src = tmp.Write("adder.sv",
+                       "module adder;\n"
+                       "  wire q1;\n"
+                       "endmodule\n");
+  CliOptions opts;
+  opts.source_files = {src.string()};
+  opts.precompile_library = "rtlLib";
+  opts.precompile_output = (tmp.dir / "rtlLib.dpl").string();
+  ASSERT_EQ(PrecompileInItsOwnInvocation(opts), 0);
+  tmp.Write("adder.sv",
+            "module adder #(parameter W = 1);\n"
+            "  wire q1, q2;\n"
+            "endmodule\n");
+
+  SourceManager mgr;
+  DiagEngine diag(mgr);
+  ASSERT_EQ(RunPrecompile(opts, mgr, diag), 0);
+  EXPECT_TRUE(diag.Diagnostics().empty());
+  Arena arena;
+  CompilationUnit held;
+  ASSERT_TRUE(
+      PrecompiledLibrary::Load(opts.precompile_output, held, mgr, arena, diag));
+  ASSERT_EQ(held.modules.size(), 1u);
+  EXPECT_EQ(held.modules[0]->library, "rtlLib");
+  EXPECT_EQ(held.modules[0]->params.size(), 1u);
 }
 
 }  // namespace

@@ -6,6 +6,7 @@
 #include <iterator>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -125,6 +126,15 @@ void ApplyPreprocMetadata(CompilationUnit* cu, const PreprocResult& pp) {
   cu->has_preproc_global_precision = pp.has_global_precision;
   cu->preproc_global_precision = pp.global_precision;
   cu->preproc_global_precision_magnitude = pp.global_precision_magnitude;
+}
+
+std::string_view SourceFileHoldingLine(const PreprocResult& pp, uint32_t line) {
+  std::string_view path;
+  for (const auto& [first_line, file] : pp.file_first_lines) {
+    if (first_line > line) break;
+    path = file;
+  }
+  return path;
 }
 
 SeparateUnits ParseSeparateUnits(const CliOptions& opts, SourceManager& src_mgr,

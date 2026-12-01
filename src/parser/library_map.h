@@ -1,10 +1,10 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -18,14 +18,6 @@ struct ConfigDecl;
 struct LibraryDecl;
 class DiagEngine;
 class SourceManager;
-
-struct LibraryCell {
-  std::string library;
-  std::string name;
-  bool is_module = false;
-  SourceLoc loc;
-  bool from_current_invocation = true;
-};
 
 class LibraryMap {
  public:
@@ -48,8 +40,10 @@ class LibraryMap {
   bool LoadMapFile(const std::filesystem::path& map_file,
                    std::vector<std::string>* errors = nullptr);
 
-  void TagCompilationUnit(CompilationUnit& cu,
-                          std::string_view source_path) const;
+  bool TagCompilationUnit(
+      CompilationUnit& cu,
+      const std::function<std::string_view(SourceLoc)>& file_holding,
+      DiagEngine& diag) const;
 
   std::vector<std::string_view> LibraryDeclarationOrder() const;
 
@@ -61,14 +55,6 @@ class LibraryMap {
       const std::vector<std::string>& cli_override,
       std::vector<std::string>* errors = nullptr) const;
 
-  void WriteCell(std::string_view library, std::string_view name,
-                 bool is_module, SourceLoc loc, DiagEngine& diag);
-
-  const LibraryCell* CellInLibrary(std::string_view library,
-                                   std::string_view name) const;
-
-  void BeginNewInvocation();
-
  private:
   struct Entry {
     std::string library;
@@ -77,7 +63,6 @@ class LibraryMap {
     SourceLoc loc;
   };
   std::vector<Entry> entries_;
-  std::unordered_map<std::string, LibraryCell> cells_;
   SourceManager* mgr_ = nullptr;
   std::shared_ptr<SourceManager> own_mgr_;
   std::vector<std::shared_ptr<Arena>> arenas_;

@@ -1,0 +1,2 @@
+module encrypt_source_is_a_directory;
+endmodule

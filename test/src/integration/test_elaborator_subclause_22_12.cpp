@@ -2,10 +2,12 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
+#include "common/source_loc.h"
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
@@ -51,7 +53,8 @@ bool AssembleMapped(ScratchDir& tmp, MappedDesign& d,
     Parser parser(lexer, d.arena, d.diag);
     auto* cu = parser.Parse();
     if (cu == nullptr || d.diag.HasErrors()) return false;
-    d.map.TagCompilationUnit(*cu, path);
+    auto file_holding = [&path](SourceLoc) -> std::string_view { return path; };
+    if (!d.map.TagCompilationUnit(*cu, file_holding, d.diag)) return false;
     if (d.unit == nullptr) {
       d.unit = cu;
       continue;

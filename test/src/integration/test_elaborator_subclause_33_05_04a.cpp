@@ -13,33 +13,24 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/separate_compilation_bind.h"
+#include "fixture_library_command_line.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_reported_error.h"
-#include "parser/library_map.h"
 #include "parser/precompiled_library.h"
-#include "parser/single_pass_compile.h"
 
 using namespace delta;
 namespace fs = std::filesystem;
 
 namespace {
 
-struct CommandLineHarness {
-  SourceManager mgr;
-  Arena arena;
-  DiagEngine diag{mgr};
-  LibraryMap libs;
-  CompilationUnit unit;
-  SinglePassCompiler compiler{libs, mgr, arena, diag};
+struct CommandLineHarness : LibraryCommandLine {
   std::optional<Elaborator> elab;
 
   RtlirDesign* Run(const fs::path& dir, const std::vector<fs::path>& line,
                    std::string_view top = "", std::string_view config = "") {
-    if (!libs.LoadMapFile(dir / "lib.map")) return nullptr;
-    if (!compiler.CompileCommandLine(line, unit)) return nullptr;
-    if (diag.HasErrors()) return nullptr;
-    elab.emplace(arena, diag, &unit);
-    return ElaborateCommandLine(*elab, unit, top, config, diag);
+    if (!CompileUnderMap(dir / "lib.map", line)) return nullptr;
+    elab.emplace(arena, diag, unit);
+    return ElaborateCommandLine(*elab, *unit, top, config, diag);
   }
 };
 
@@ -204,21 +195,12 @@ TEST(CommandLineBinding, DesignStatementOfTheNamedConfigRootsTheDesignAlone) {
   EXPECT_FALSE(design->all_modules.contains("spare"));
 }
 
-TEST(CommandLineBinding, ConfigHeldInTheLibraryOffThisCommandLineIsNotInForce) {
+TEST(CommandLineBinding, ConfigOffThisCommandLineIsNotInForce) {
   ScratchDir tmp;
   auto s = WriteSources(tmp);
 
   CommandLineHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  CompilationUnit earlier;
-  ASSERT_TRUE(h.compiler.CompileCommandLine({s.cfg}, earlier));
-  ASSERT_NE(h.libs.CellInLibrary("rtlLib", "cfg"), nullptr);
-
-  std::vector<fs::path> line{s.child, s.top, s.spare};
-  ASSERT_TRUE(h.compiler.CompileCommandLine(line, h.unit));
-
-  Elaborator elab(h.arena, h.diag, &h.unit);
-  auto* design = ElaborateCommandLine(elab, h.unit, "", "", h.diag);
+  auto* design = h.Run(tmp.dir, {s.child, s.top, s.spare});
   ASSERT_FALSE(h.diag.HasErrors());
   ASSERT_NE(design, nullptr);
   ASSERT_EQ(design->top_modules.size(), 2u);
@@ -339,7 +321,7 @@ TEST(CommandLineBinding, QualifiedDesignCellAbsentFromThatLibraryIsReported) {
       tmp.dir, {s.rtl_child, s.gate_child, s.rtl_top, s.gate_top, only, cfg});
   EXPECT_EQ(design, nullptr);
   EXPECT_TRUE(ReportedError(
-      h.diag.Diagnostics(),
+      h.Reports(),
       "config 'cfg' design cell 'rtl_only' not found in library 'gateLib'", 2,
       "33.4.1.1"));
 }
@@ -372,7 +354,7 @@ TEST(CommandLineBinding, TwoConfigsNamingDesignsOfTheirOwnAreReported) {
   CommandLineHarness h;
   auto* design = h.Run(tmp.dir, {s.child, s.spare, s.top, s.cfg, other});
   EXPECT_EQ(design, nullptr);
-  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
+  EXPECT_TRUE(ReportedError(h.Reports(),
                             "command line puts 2 configurations in force; "
                             "'cfg' and 'cfg_spare' each name a design of their "
                             "own",
@@ -412,9 +394,8 @@ TEST(CommandLineBinding, TwoConfigsInForceAreStillReportedWithNoConfigNamed) {
   CommandLineHarness h;
   auto* design = h.Run(tmp.dir, TwoConfigCommandLine(s));
   EXPECT_EQ(design, nullptr);
-  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
-                            "command line puts 2 configurations in force", 0,
-                            "33.5.4"));
+  EXPECT_TRUE(ReportedError(
+      h.Reports(), "command line puts 2 configurations in force", 0, "33.5.4"));
 }
 
 TEST(CommandLineBinding, ConfigNameMatchingNothingInTheUnitIsReported) {
@@ -425,7 +406,7 @@ TEST(CommandLineBinding, ConfigNameMatchingNothingInTheUnitIsReported) {
   auto* design = h.Run(tmp.dir, TwoConfigCommandLine(s), "", "cfg_absent");
   EXPECT_EQ(design, nullptr);
   EXPECT_TRUE(ReportedError(
-      h.diag.Diagnostics(),
+      h.Reports(),
       "no configuration named 'cfg_absent' is in force; the command line put 2 "
       "in force",
       0, "33.5.4"));
@@ -444,7 +425,7 @@ TEST(CommandLineBinding, ConfigNamingNoDesignIsNotSelectableByName) {
       h.Run(tmp.dir, {s.child, s.top, s.spare, s.cfg, empty}, "", "cfg_empty");
   EXPECT_EQ(design, nullptr);
   EXPECT_TRUE(ReportedError(
-      h.diag.Diagnostics(),
+      h.Reports(),
       "no configuration named 'cfg_empty' is in force; the command line put 1 "
       "in force",
       0, "33.5.4"));

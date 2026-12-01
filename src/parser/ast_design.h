@@ -234,38 +234,4 @@ inline void AppendCellDeclarations(CompilationUnit& target,
   }
 }
 
-inline void AppendCompilationUnitDeclarations(CompilationUnit& target,
-                                              const CompilationUnit& src) {
-  target.cu_items.insert(target.cu_items.end(), src.cu_items.begin(),
-                         src.cu_items.end());
-  target.classes.insert(target.classes.end(), src.classes.begin(),
-                        src.classes.end());
-  target.bind_directives.insert(target.bind_directives.end(),
-                                src.bind_directives.begin(),
-                                src.bind_directives.end());
-  target.external_constraints.insert(target.external_constraints.end(),
-                                     src.external_constraints.begin(),
-                                     src.external_constraints.end());
-  target.scope_prefixes.insert(target.scope_prefixes.end(),
-                               src.scope_prefixes.begin(),
-                               src.scope_prefixes.end());
-  for (const TimeLiteralSite& site : src.time_literals) {
-    if (site.module == nullptr && site.package == nullptr) {
-      target.time_literals.push_back(site);
-    }
-  }
-  if (src.has_cu_timeunit && !target.has_cu_timeunit) {
-    target.cu_time_unit = src.cu_time_unit;
-    target.cu_time_unit_magnitude = src.cu_time_unit_magnitude;
-    target.has_cu_timeunit = true;
-    target.cu_timeunit_loc = src.cu_timeunit_loc;
-  }
-  if (src.has_cu_timeprecision && !target.has_cu_timeprecision) {
-    target.cu_time_prec = src.cu_time_prec;
-    target.cu_time_prec_magnitude = src.cu_time_prec_magnitude;
-    target.has_cu_timeprecision = true;
-    target.cu_timeprecision_loc = src.cu_timeprecision_loc;
-  }
-}
-
 }  // namespace delta

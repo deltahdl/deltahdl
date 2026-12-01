@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "common/arena.h"
+#include "common/source_loc.h"
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
 #include "lexer/lexer.h"
@@ -36,7 +37,9 @@ struct TaggedFile {
     Parser parser(lexer, arena, diag);
     unit = parser.Parse();
     if (unit != nullptr && !diag.HasErrors()) {
-      map.TagCompilationUnit(*unit, path.string());
+      std::string file = path.string();
+      map.TagCompilationUnit(
+          *unit, [&file](SourceLoc) -> std::string_view { return file; }, diag);
     }
     diagnosed.Record(path.string());
   }

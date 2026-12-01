@@ -5,14 +5,11 @@
 #include <string_view>
 #include <vector>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
+#include "fixture_library_command_line.h"
 #include "fixture_scratch_dir.h"
 #include "fixture_tagged_file.h"
 #include "helpers_reported_error.h"
 #include "parser/library_map.h"
-#include "parser/single_pass_compile.h"
 
 using namespace delta;
 namespace fs = std::filesystem;
@@ -64,14 +61,7 @@ fs::path SourcePath(const ScratchDir& tmp, std::string_view rel) {
   return tmp.dir / std::string(rel);
 }
 
-struct CompileHarness {
-  SourceManager mgr;
-  Arena arena;
-  DiagEngine diag{mgr};
-  LibraryMap libs;
-  CompilationUnit unit;
-  SinglePassCompiler compiler{libs, mgr, arena, diag};
-};
+using Libraries = std::vector<std::string_view>;
 
 TEST(ResolveMultiplePathSpecs, BareSpecNamesWhatTheQuotedSpellingNames) {
   ScratchDir tmp;
@@ -154,71 +144,55 @@ TEST(ResolveMultiplePathSpecsMapping, EveryNameIsWrittenIntoTheLibraryItMaps) {
   TaggedFile foo(m.map, tmp.dir / std::string(kFoo));
   TaggedFile bar(m.map, tmp.dir / std::string(kBar));
   TaggedFile barver(m.map, tmp.dir / std::string(kBarVer));
-  TaggedFile foover(m.map, tmp.dir / std::string(kFooVer));
   TaggedFile tb(m.map, tmp.dir / std::string(kTb));
   ASSERT_FALSE(foobar.diag.HasErrors());
   ASSERT_FALSE(foo.diag.HasErrors());
   ASSERT_FALSE(bar.diag.HasErrors());
   ASSERT_FALSE(barver.diag.HasErrors());
-  ASSERT_FALSE(foover.diag.HasErrors());
   ASSERT_FALSE(tb.diag.HasErrors());
 
   EXPECT_EQ(foobar.Library(), "lib1");
   EXPECT_EQ(foo.Library(), "lib2");
   EXPECT_EQ(bar.Library(), "lib3");
   EXPECT_EQ(barver.Library(), "lib4");
-  EXPECT_EQ(foover.Library(), "");
   EXPECT_EQ(tb.Library(), "work");
 }
 
 TEST(ResolveMultiplePathSpecsCompile, EachNameIsWrittenIntoItsRankedLibrary) {
   ScratchDir tmp;
   WriteSources(tmp);
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(WriteSubclauseMap(tmp, true)));
-  ASSERT_TRUE(h.compiler.CompileCommandLine(
-      {SourcePath(tmp, kFooBar), SourcePath(tmp, kFoo), SourcePath(tmp, kBar),
-       SourcePath(tmp, kBarVer)},
-      h.unit));
+  LibraryCommandLine h;
+  ASSERT_TRUE(
+      h.CompileUnderMap(WriteSubclauseMap(tmp, true),
+                        {SourcePath(tmp, kFooBar), SourcePath(tmp, kFoo),
+                         SourcePath(tmp, kBar), SourcePath(tmp, kBarVer)}));
 
-  EXPECT_NE(h.libs.CellInLibrary("lib1", "foobar"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("lib2", "foo"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("lib3", "bar"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("lib4", "barver"), nullptr);
-  EXPECT_EQ(h.libs.CellInLibrary("lib3", "foobar"), nullptr);
-  EXPECT_EQ(h.libs.CellInLibrary("lib1", "foo"), nullptr);
-  EXPECT_EQ(h.libs.CellInLibrary("lib3", "foo"), nullptr);
-  EXPECT_EQ(h.libs.CellInLibrary("lib3", "barver"), nullptr);
+  EXPECT_EQ(h.LibrariesOf("foobar"), Libraries{"lib1"});
+  EXPECT_EQ(h.LibrariesOf("foo"), Libraries{"lib2"});
+  EXPECT_EQ(h.LibrariesOf("bar"), Libraries{"lib3"});
+  EXPECT_EQ(h.LibrariesOf("barver"), Libraries{"lib4"});
 }
 
 TEST(ResolveMultiplePathSpecsCompile, ANameTwoLibrariesAreLevelOnIsRejected) {
   ScratchDir tmp;
   WriteSources(tmp);
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(WriteSubclauseMap(tmp, true)));
-
-  EXPECT_EQ(h.compiler.CompileSource(SourcePath(tmp, kFooVer), h.unit),
-            CompileOutcome::kFailed);
+  LibraryCommandLine h;
+  EXPECT_FALSE(h.CompileUnderMap(WriteSubclauseMap(tmp, true),
+                                 {SourcePath(tmp, kFooVer)}));
   EXPECT_TRUE(ReportedError(
       h.diag.Diagnostics(),
       "source description claimed by more than one library (lib1, lib4): ", 1,
       "33.3.1.1"));
-  EXPECT_EQ(h.libs.CellInLibrary("lib1", "foover"), nullptr);
-  EXPECT_EQ(h.libs.CellInLibrary("lib4", "foover"), nullptr);
-  EXPECT_TRUE(h.unit.modules.empty());
 }
 
 TEST(ResolveMultiplePathSpecsCompile, UnmatchedNameIsWrittenIntoTheDefault) {
   ScratchDir tmp;
   WriteSources(tmp);
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(WriteSubclauseMap(tmp, true)));
-
-  EXPECT_EQ(h.compiler.CompileSource(SourcePath(tmp, kTb), h.unit),
-            CompileOutcome::kCompiled);
+  LibraryCommandLine h;
+  ASSERT_TRUE(
+      h.CompileUnderMap(WriteSubclauseMap(tmp, true), {SourcePath(tmp, kTb)}));
   EXPECT_FALSE(h.diag.HasErrors());
-  EXPECT_NE(h.libs.CellInLibrary("work", "tb"), nullptr);
-  EXPECT_EQ(h.libs.CellInLibrary("lib3", "tb"), nullptr);
+  EXPECT_EQ(h.LibrariesOf("tb"), Libraries{"work"});
 }
 
 }  // namespace

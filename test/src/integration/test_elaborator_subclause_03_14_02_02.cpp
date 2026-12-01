@@ -4,38 +4,24 @@
 #include <string_view>
 #include <vector>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
 #include "common/types.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
+#include "fixture_library_command_line.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_reported_error.h"
-#include "parser/library_map.h"
-#include "parser/single_pass_compile.h"
 
 using namespace delta;
 namespace fs = std::filesystem;
 
-struct CommandLineHarness {
-  SourceManager mgr;
-  Arena arena;
-  DiagEngine diag{mgr};
-  LibraryMap libs;
-  CompilationUnit unit;
-  SinglePassCompiler compiler{libs, mgr, arena, diag};
-};
-
 constexpr const char* kLibMap = "library rtlLib src/*.sv;\n";
 
-RtlirDesign* CompileCommandLineAndElaborate(CommandLineHarness& h,
+RtlirDesign* CompileCommandLineAndElaborate(LibraryCommandLine& h,
                                             const ScratchDir& tmp,
                                             const std::vector<fs::path>& files,
                                             std::string_view top) {
-  if (!h.libs.LoadMapFile(tmp.dir / "lib.map")) return nullptr;
-  if (!h.compiler.CompileCommandLine(files, h.unit)) return nullptr;
-  Elaborator elab(h.arena, h.diag, &h.unit);
+  if (!h.CompileUnderMap(tmp.dir / "lib.map", files)) return nullptr;
+  Elaborator elab(h.arena, h.diag, h.unit);
   return elab.Elaborate(top);
 }
 
@@ -44,7 +30,7 @@ const RtlirModule* SoleTopModule(RtlirDesign* design) {
   return design->top_modules[0];
 }
 
-TEST(SinglePassCompileTimescale, ACompilationUnitTimeunitReachesTheDesign) {
+TEST(LibraryCommandLineTimescale, ACompilationUnitTimeunitReachesTheDesign) {
   ScratchDir tmp;
   tmp.Write("lib.map", kLibMap);
   auto src = tmp.Write("src/top.sv",
@@ -53,7 +39,7 @@ TEST(SinglePassCompileTimescale, ACompilationUnitTimeunitReachesTheDesign) {
                        "  timeprecision 1ps;\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   auto* design = CompileCommandLineAndElaborate(h, tmp, {src}, "");
   EXPECT_FALSE(h.diag.HasErrors());
   ASSERT_NE(design, nullptr);
@@ -61,7 +47,7 @@ TEST(SinglePassCompileTimescale, ACompilationUnitTimeunitReachesTheDesign) {
   EXPECT_EQ(design->cu_timescale.magnitude, 100);
 }
 
-TEST(SinglePassCompileTimescale,
+TEST(LibraryCommandLineTimescale,
      ACompilationUnitTimeprecisionReachesTheDesign) {
   ScratchDir tmp;
   tmp.Write("lib.map", kLibMap);
@@ -70,7 +56,7 @@ TEST(SinglePassCompileTimescale,
                        "module top;\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   auto* design = CompileCommandLineAndElaborate(h, tmp, {src}, "");
   EXPECT_FALSE(h.diag.HasErrors());
   ASSERT_NE(design, nullptr);
@@ -78,7 +64,7 @@ TEST(SinglePassCompileTimescale,
   EXPECT_EQ(design->cu_timescale.prec_magnitude, 10);
 }
 
-TEST(SinglePassCompileTimescale,
+TEST(LibraryCommandLineTimescale,
      ATimeunitInOneFileSetsTheFallbackForAModuleInAnother) {
   ScratchDir tmp;
   tmp.Write("lib.map", kLibMap);
@@ -88,7 +74,7 @@ TEST(SinglePassCompileTimescale,
                        "  timeprecision 1ps;\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   const auto* mod =
       SoleTopModule(CompileCommandLineAndElaborate(h, tmp, {cu, top}, ""));
   EXPECT_FALSE(h.diag.HasErrors());
@@ -97,7 +83,7 @@ TEST(SinglePassCompileTimescale,
   EXPECT_EQ(mod->timescale.magnitude, 100);
 }
 
-TEST(SinglePassCompileTimescale,
+TEST(LibraryCommandLineTimescale,
      ACompilationUnitPrecisionEntersTheGlobalPrecisionSearch) {
   ScratchDir tmp;
   tmp.Write("lib.map", kLibMap);
@@ -106,7 +92,7 @@ TEST(SinglePassCompileTimescale,
                        "module top;\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   auto* design = CompileCommandLineAndElaborate(h, tmp, {cu, top}, "");
   EXPECT_FALSE(h.diag.HasErrors());
   ASSERT_NE(design, nullptr);
@@ -122,13 +108,12 @@ std::vector<fs::path> TwoFileCommandLine(ScratchDir& tmp, const char* first,
   return {tmp.Write("src/first.sv", first), tmp.Write("src/second.sv", second)};
 }
 
-void CompileTwoFileCommandLine(CommandLineHarness& h, const ScratchDir& tmp,
+void CompileTwoFileCommandLine(LibraryCommandLine& h, const ScratchDir& tmp,
                                const std::vector<fs::path>& files) {
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  h.compiler.CompileCommandLine(files, h.unit);
+  EXPECT_FALSE(h.CompileUnderMap(tmp.dir / "lib.map", files));
 }
 
-TEST(SinglePassCompileTimescale,
+TEST(LibraryCommandLineTimescale,
      ConflictingCompilationUnitTimeunitsAcrossFilesAreReported) {
   ScratchDir tmp;
   constexpr const char* kSecondFile =
@@ -137,15 +122,15 @@ TEST(SinglePassCompileTimescale,
       "module top;\n"
       "endmodule\n";
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   CompileTwoFileCommandLine(
       h, tmp, TwoFileCommandLine(tmp, kFirstFileTimeunitPs, kSecondFile));
-  EXPECT_TRUE(ReportedError(
-      h.diag.Diagnostics(), "timeunit does not match prior declaration",
-      LineHolding(kSecondFile, "timeunit 1ns;"), "3.14.2.2"));
+  EXPECT_TRUE(
+      ReportedError(h.Reports(), "timeunit does not match prior declaration",
+                    LineHolding(kSecondFile, "timeunit 1ns;"), "3.14.2.2"));
 }
 
-TEST(SinglePassCompileTimescale,
+TEST(LibraryCommandLineTimescale,
      ConflictingCompilationUnitTimeprecisionsAcrossFilesAreReported) {
   ScratchDir tmp;
   constexpr const char* kSecondFile =
@@ -154,15 +139,15 @@ TEST(SinglePassCompileTimescale,
       "module top;\n"
       "endmodule\n";
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   CompileTwoFileCommandLine(
       h, tmp, TwoFileCommandLine(tmp, kFirstFileTimeprecisionPs, kSecondFile));
   EXPECT_TRUE(ReportedError(
-      h.diag.Diagnostics(), "timeprecision does not match prior declaration",
+      h.Reports(), "timeprecision does not match prior declaration",
       LineHolding(kSecondFile, "timeprecision 1ns;"), "3.14.2.2"));
 }
 
-TEST(SinglePassCompileTimescale,
+TEST(LibraryCommandLineTimescale,
      AMatchingCompilationUnitTimeunitInASecondFileIsAccepted) {
   ScratchDir tmp;
   constexpr const char* kSecondFile =
@@ -172,7 +157,7 @@ TEST(SinglePassCompileTimescale,
       "  timeprecision 1ps;\n"
       "endmodule\n";
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   auto* design = CompileCommandLineAndElaborate(
       h, tmp, TwoFileCommandLine(tmp, kFirstFileTimeunitPs, kSecondFile), "");
   EXPECT_TRUE(h.diag.Diagnostics().empty());
@@ -180,7 +165,7 @@ TEST(SinglePassCompileTimescale,
   EXPECT_EQ(design->cu_timescale.unit, TimeUnit::kPs);
 }
 
-TEST(SinglePassCompileTimescale, ConflictingMagnitudesInOneUnitAreReported) {
+TEST(LibraryCommandLineTimescale, ConflictingMagnitudesInOneUnitAreReported) {
   ScratchDir tmp;
   constexpr const char* kSecondFile =
       "// The declaration that differs in magnitude follows this line.\n"
@@ -188,10 +173,10 @@ TEST(SinglePassCompileTimescale, ConflictingMagnitudesInOneUnitAreReported) {
       "module top;\n"
       "endmodule\n";
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   CompileTwoFileCommandLine(
       h, tmp, TwoFileCommandLine(tmp, kFirstFileTimeunitPs, kSecondFile));
-  EXPECT_TRUE(ReportedError(
-      h.diag.Diagnostics(), "timeunit does not match prior declaration",
-      LineHolding(kSecondFile, "timeunit 10ps;"), "3.14.2.2"));
+  EXPECT_TRUE(
+      ReportedError(h.Reports(), "timeunit does not match prior declaration",
+                    LineHolding(kSecondFile, "timeunit 10ps;"), "3.14.2.2"));
 }

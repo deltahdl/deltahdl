@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -52,6 +53,8 @@ CompilationUnit* ParseSource(const PreprocResult& pp, SourceManager& src_mgr,
                              DiagEngine& diag, Arena& arena);
 
 void ApplyPreprocMetadata(CompilationUnit* cu, const PreprocResult& pp);
+
+std::string_view SourceFileHoldingLine(const PreprocResult& pp, uint32_t line);
 
 struct SeparateUnit {
   CompilationUnit* cu = nullptr;

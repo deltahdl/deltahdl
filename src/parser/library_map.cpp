@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -125,13 +126,6 @@ bool IsNameStart(char c) {
 
 bool IsNameBody(char c) {
   return IsNameStart(c) || (c >= '0' && c <= '9') || c == '$';
-}
-
-std::string CellKey(std::string_view library, std::string_view name) {
-  std::string key(library);
-  key.push_back('\0');
-  key.append(name);
-  return key;
 }
 
 bool GlobMatchSegments(const std::vector<std::string_view>& pat_segs, size_t pi,
@@ -335,38 +329,6 @@ std::string_view LibraryMap::LibraryForFile(std::string_view path) const {
   return claimants.front();
 }
 
-void LibraryMap::WriteCell(std::string_view library, std::string_view name,
-                           bool is_module, SourceLoc loc, DiagEngine& diag) {
-  std::string key = CellKey(library, name);
-  auto it = cells_.find(key);
-  if (it != cells_.end()) {
-    if (is_module && it->second.is_module &&
-        it->second.from_current_invocation) {
-      diag.Warning(loc,
-                   "module '" + std::string(name) +
-                       "' is written to library '" + std::string(library) +
-                       "' more than once in this invocation",
-                   Subclause("33.3.1.1"));
-    }
-    it->second = LibraryCell{std::string(library), std::string(name), is_module,
-                             loc, true};
-    return;
-  }
-  cells_.emplace(std::move(key),
-                 LibraryCell{std::string(library), std::string(name), is_module,
-                             loc, true});
-}
-
-const LibraryCell* LibraryMap::CellInLibrary(std::string_view library,
-                                             std::string_view name) const {
-  auto it = cells_.find(CellKey(library, name));
-  return it == cells_.end() ? nullptr : &it->second;
-}
-
-void LibraryMap::BeginNewInvocation() {
-  for (auto& [key, cell] : cells_) cell.from_current_invocation = false;
-}
-
 std::vector<std::string_view> LibraryMap::LibraryDeclarationOrder() const {
   std::vector<std::string_view> order;
   std::unordered_set<std::string_view> seen;
@@ -408,16 +370,44 @@ std::vector<std::string> LibraryMap::ResolveSearchOrder(
   return order;
 }
 
-void LibraryMap::TagCompilationUnit(CompilationUnit& cu,
-                                    std::string_view source_path) const {
-  std::string_view lib = LibraryForFile(source_path);
-  for (auto* m : cu.modules) m->library = lib;
-  for (auto* i : cu.interfaces) i->library = lib;
-  for (auto* p : cu.programs) p->library = lib;
-  for (auto* c : cu.checkers) c->library = lib;
-  for (auto* u : cu.udps) u->library = lib;
-  for (auto* p : cu.packages) p->library = lib;
-  for (auto* c : cu.configs) c->library = lib;
+bool LibraryMap::TagCompilationUnit(
+    CompilationUnit& cu,
+    const std::function<std::string_view(SourceLoc)>& file_holding,
+    DiagEngine& diag) const {
+  bool ok = true;
+  auto library_of = [&](SourceLoc loc) -> std::string_view {
+    std::string_view file = file_holding(loc);
+    std::error_code ec;
+    auto path = std::filesystem::weakly_canonical(
+        std::filesystem::absolute(std::filesystem::path(file), ec), ec);
+    std::string canonical = path.string();
+    std::string_view library = LibraryForFile(canonical);
+    if (!library.empty()) return library;
+    std::string claimants;
+    for (auto name : LibrariesForFile(canonical)) {
+      if (!claimants.empty()) claimants += ", ";
+      claimants += name;
+    }
+    diag.Error(FirstDeclarationClaiming(canonical),
+               "source description claimed by more than one library (" +
+                   claimants + "): " + std::string(file),
+               Subclause("33.3.1.1"));
+    ok = false;
+    return library;
+  };
+  auto tag = [&](const auto& elements) {
+    for (auto* element : elements) {
+      element->library = library_of(element->range.start);
+    }
+  };
+  tag(cu.modules);
+  tag(cu.interfaces);
+  tag(cu.programs);
+  tag(cu.checkers);
+  tag(cu.udps);
+  tag(cu.packages);
+  tag(cu.configs);
+  return ok;
 }
 
 bool LibraryMap::LoadMapFile(const std::filesystem::path& map_file,

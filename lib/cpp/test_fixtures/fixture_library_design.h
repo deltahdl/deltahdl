@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "common/source_loc.h"
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
@@ -47,7 +48,8 @@ inline bool LibraryDesign::AddFile(const std::filesystem::path& path,
   Parser parser(lexer, arena, diag);
   auto* parsed = parser.Parse();
   if (parsed == nullptr || diag.HasErrors()) return false;
-  map.TagCompilationUnit(*parsed, file);
+  auto file_holding = [&file](SourceLoc) -> std::string_view { return file; };
+  if (!map.TagCompilationUnit(*parsed, file_holding, diag)) return false;
   if (unit == nullptr) {
     unit = parsed;
     return true;

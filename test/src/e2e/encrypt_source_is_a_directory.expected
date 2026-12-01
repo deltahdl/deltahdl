@@ -1,0 +1,3 @@
+module encrypt_source_is_a_directory;
+endmodule
+error: 'sources' is a directory, not a source file

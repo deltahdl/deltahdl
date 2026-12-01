@@ -11,9 +11,6 @@
 #include "elaborator/rtlir.h"
 #include "fixture_scratch_dir.h"
 #include "fixture_simulator.h"
-#include "parser/ast_design.h"
-#include "parser/library_map.h"
-#include "parser/single_pass_compile.h"
 
 using namespace delta;
 
@@ -65,22 +62,6 @@ TEST(UdpDefinedInALaterFile, EveryInstanceFormRunsThroughTheDriver) {
   ASSERT_NE(cu, nullptr);
   ApplyPreprocMetadata(cu, pp);
   Elaborator elab(f.arena, f.diag, cu);
-  EXPECT_EQ(RunElaborated(elab.Elaborate("top"), f), kLaterFileOutput);
-  EXPECT_FALSE(f.has_errors);
-}
-
-TEST(UdpDefinedInALaterFile, EveryInstanceFormRunsThroughTheCommandLine) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", "library rtlLib src/*.sv;\n");
-  auto top = tmp.Write("src/top.sv", kLaterFileTop);
-  auto prim = tmp.Write("src/prim.sv", kLaterFilePrimitive);
-  SimFixture f;
-  LibraryMap libs;
-  ASSERT_TRUE(libs.LoadMapFile(tmp.dir / "lib.map"));
-  CompilationUnit unit;
-  SinglePassCompiler compiler(libs, f.mgr, f.arena, f.diag);
-  ASSERT_TRUE(compiler.CompileCommandLine({top, prim}, unit));
-  Elaborator elab(f.arena, f.diag, &unit);
   EXPECT_EQ(RunElaborated(elab.Elaborate("top"), f), kLaterFileOutput);
   EXPECT_FALSE(f.has_errors);
 }

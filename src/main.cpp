@@ -189,53 +189,16 @@ bool LoadLibraryMaps(const delta::CliOptions& opts,
   return true;
 }
 
-std::string_view SourceFileHoldingLine(const PreprocResult& pp, uint32_t line) {
-  std::string_view path;
-  for (const auto& [first_line, file] : pp.file_first_lines) {
-    if (first_line > line) break;
-    path = file;
-  }
-  return path;
-}
-
 bool TagDesignElementLibraries(delta::CompilationUnit& cu,
                                const PreprocResult& pp,
                                const delta::LibraryMap& lib_map,
                                delta::DiagEngine& diag) {
-  bool ok = true;
-  auto library_of = [&](delta::SourceLoc loc) -> std::string_view {
-    std::string_view file = SourceFileHoldingLine(pp, loc.line);
-    std::error_code ec;
-    auto path = std::filesystem::weakly_canonical(
-        std::filesystem::absolute(std::filesystem::path(file), ec), ec);
-    std::string canonical = path.string();
-    std::string_view library = lib_map.LibraryForFile(canonical);
-    if (!library.empty()) return library;
-    std::string claimants;
-    for (auto name : lib_map.LibrariesForFile(canonical)) {
-      if (!claimants.empty()) claimants += ", ";
-      claimants += name;
-    }
-    diag.Error(lib_map.FirstDeclarationClaiming(canonical),
-               "source description claimed by more than one library (" +
-                   claimants + "): " + std::string(file),
-               delta::Subclause("33.3.1.1"));
-    ok = false;
-    return library;
-  };
-  auto tag = [&](const auto& elements) {
-    for (auto* element : elements) {
-      element->library = library_of(element->range.start);
-    }
-  };
-  tag(cu.modules);
-  tag(cu.interfaces);
-  tag(cu.programs);
-  tag(cu.checkers);
-  tag(cu.udps);
-  tag(cu.packages);
-  tag(cu.configs);
-  return ok;
+  return lib_map.TagCompilationUnit(
+      cu,
+      [&](delta::SourceLoc loc) {
+        return delta::SourceFileHoldingLine(pp, loc.line);
+      },
+      diag);
 }
 
 void AddMapConfigs(delta::CompilationUnit& cu,

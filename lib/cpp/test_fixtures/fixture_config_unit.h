@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 
+#include "common/source_loc.h"
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
@@ -92,8 +93,9 @@ struct MappedConfigUnit : ConfigUnit {
     Parser parser(lexer, arena, diag);
     cu = parser.Parse();
     if (cu == nullptr || diag.HasErrors()) return false;
-    lib_map.TagCompilationUnit(*cu, path.string());
-    return true;
+    std::string file = path.string();
+    return lib_map.TagCompilationUnit(
+        *cu, [&file](SourceLoc) -> std::string_view { return file; }, diag);
   }
 
   std::string_view ConfigLibrary() const { return cu->configs[0]->library; }

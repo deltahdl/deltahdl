@@ -129,10 +129,6 @@ TEST(TimeLiteralParsing, LiteralsTravelWithTheirDeclarations) {
   ASSERT_EQ(cells.time_literals.size(), 2u);
   EXPECT_EQ(cells.time_literals[0].literal, &in_module);
   EXPECT_EQ(cells.time_literals[1].literal, &in_package);
-  CompilationUnit scope;
-  AppendCompilationUnitDeclarations(scope, src);
-  ASSERT_EQ(scope.time_literals.size(), 1u);
-  EXPECT_EQ(scope.time_literals[0].literal, &in_unit);
 }
 
 }  // namespace

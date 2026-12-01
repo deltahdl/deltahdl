@@ -4,48 +4,34 @@
 #include <string_view>
 #include <vector>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
-#include "common/types.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
+#include "fixture_library_command_line.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_class.h"
+#include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
-#include "parser/library_map.h"
-#include "parser/single_pass_compile.h"
 
 using namespace delta;
 namespace fs = std::filesystem;
 
 namespace {
 
-struct CommandLineHarness {
-  SourceManager mgr;
-  Arena arena;
-  DiagEngine diag{mgr};
-  LibraryMap libs;
-  CompilationUnit unit;
-  SinglePassCompiler compiler{libs, mgr, arena, diag};
-};
-
 constexpr const char* kLibMap = "library rtlLib src/*.sv;\n";
 
-bool CompileCommandLineOnly(CommandLineHarness& h, const ScratchDir& tmp,
+bool CompileCommandLineOnly(LibraryCommandLine& h, const ScratchDir& tmp,
                             const std::vector<fs::path>& files) {
-  if (!h.libs.LoadMapFile(tmp.dir / "lib.map")) return false;
-  return h.compiler.CompileCommandLine(files, h.unit);
+  return h.CompileUnderMap(tmp.dir / "lib.map", files);
 }
 
-RtlirDesign* CompileCommandLineAndElaborate(CommandLineHarness& h,
+RtlirDesign* CompileCommandLineAndElaborate(LibraryCommandLine& h,
                                             const ScratchDir& tmp,
                                             const std::vector<fs::path>& files,
                                             std::string_view top) {
   if (!CompileCommandLineOnly(h, tmp, files)) return nullptr;
-  Elaborator elab(h.arena, h.diag, &h.unit);
+  Elaborator elab(h.arena, h.diag, h.unit);
   return elab.Elaborate(top);
 }
 
@@ -100,7 +86,7 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                        "  byte_t b;\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   const auto* mod =
       SoleTopModule(CompileCommandLineAndElaborate(h, tmp, {pkg, top}, ""));
   EXPECT_FALSE(h.diag.HasErrors());
@@ -123,7 +109,7 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                        "  byte_t b;\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   const auto* mod =
       SoleTopModule(CompileCommandLineAndElaborate(h, tmp, {pkg, top}, ""));
   EXPECT_FALSE(h.diag.HasErrors());
@@ -145,7 +131,7 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                        "  p::byte_t b;\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   const auto* mod =
       SoleTopModule(CompileCommandLineAndElaborate(h, tmp, {pkg, top}, ""));
   EXPECT_FALSE(h.diag.HasErrors());
@@ -169,7 +155,7 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                            "module top;\n"
                            "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   const auto* mod = SoleTopModule(
       CompileCommandLineAndElaborate(h, tmp, {base, derived}, ""));
   EXPECT_FALSE(h.diag.HasErrors());
@@ -189,7 +175,7 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                        "  byte_t b;\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   const auto* mod =
       SoleTopModule(CompileCommandLineAndElaborate(h, tmp, {types, top}, ""));
   EXPECT_FALSE(h.diag.HasErrors());
@@ -209,7 +195,7 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                         "  byte_t b;\n"
                         "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   const auto* mod =
       SoleTopModule(CompileCommandLineAndElaborate(h, tmp, {only}, ""));
   EXPECT_FALSE(h.diag.HasErrors());
@@ -232,7 +218,7 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                        "  my_class obj;\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   const auto* mod =
       SoleTopModule(CompileCommandLineAndElaborate(h, tmp, {cls, top}, ""));
   EXPECT_FALSE(h.diag.HasErrors());
@@ -254,12 +240,12 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                          "module top;\n"
                          "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   ASSERT_NE(CompileCommandLineAndElaborate(h, tmp, {cls, block}, ""), nullptr);
   EXPECT_FALSE(h.diag.HasErrors());
-  ASSERT_EQ(h.unit.classes.size(), 1u);
+  ASSERT_EQ(h.unit->classes.size(), 1u);
   const ClassMember* proto = nullptr;
-  for (const auto* m : h.unit.classes[0]->members) {
+  for (const auto* m : h.unit->classes[0]->members) {
     if (m->kind == ClassMemberKind::kConstraint && m->name == "c1") proto = m;
   }
   ASSERT_NE(proto, nullptr);
@@ -281,7 +267,7 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                        "  cpu c1();\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   auto* design = CompileCommandLineAndElaborate(h, tmp, {probe, top}, "top");
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(h.diag.HasErrors());
@@ -308,10 +294,10 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                        "  myudp u (q, d, clk);\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   ASSERT_TRUE(CompileCommandLineOnly(h, tmp, {prim, top}));
   EXPECT_FALSE(h.diag.HasErrors());
-  const auto* inst = SoleUdpInstance(h.unit, "top");
+  const auto* inst = SoleUdpInstance(*h.unit, "top");
   ASSERT_NE(inst, nullptr);
   EXPECT_EQ(inst->inst_module, "myudp");
   EXPECT_EQ(inst->gate_inst_name, "u");
@@ -330,12 +316,12 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                        "  myudp (q, d, clk);\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   const auto* mod =
       SoleTopModule(CompileCommandLineAndElaborate(h, tmp, {prim, top}, ""));
   EXPECT_FALSE(h.diag.HasErrors());
   ASSERT_NE(mod, nullptr);
-  const auto* inst = SoleUdpInstance(h.unit, "top");
+  const auto* inst = SoleUdpInstance(*h.unit, "top");
   ASSERT_NE(inst, nullptr);
   EXPECT_TRUE(inst->gate_inst_name.empty());
   EXPECT_EQ(inst->gate_terminals.size(), 3u);
@@ -352,12 +338,12 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                        "  myudp #5 u (q, d, clk);\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   const auto* mod =
       SoleTopModule(CompileCommandLineAndElaborate(h, tmp, {prim, top}, ""));
   EXPECT_FALSE(h.diag.HasErrors());
   ASSERT_NE(mod, nullptr);
-  const auto* inst = SoleUdpInstance(h.unit, "top");
+  const auto* inst = SoleUdpInstance(*h.unit, "top");
   ASSERT_NE(inst, nullptr);
   EXPECT_TRUE(inst->inst_params.empty());
   ASSERT_NE(inst->gate_delay, nullptr);
@@ -376,77 +362,17 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                        "  myudp (strong1, weak0) u (q, d);\n"
                        "endmodule\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   const auto* mod =
       SoleTopModule(CompileCommandLineAndElaborate(h, tmp, {prim, top}, ""));
   EXPECT_FALSE(h.diag.HasErrors());
   ASSERT_NE(mod, nullptr);
-  const auto* inst = SoleUdpInstance(h.unit, "top");
+  const auto* inst = SoleUdpInstance(*h.unit, "top");
   ASSERT_NE(inst, nullptr);
   EXPECT_EQ(inst->gate_inst_name, "u");
   EXPECT_EQ(inst->gate_terminals.size(), 2u);
   EXPECT_EQ(inst->drive_strength1, 4);
   EXPECT_EQ(inst->drive_strength0, 2);
-}
-
-TEST(CompilationUnitScopeAcrossCommandLineFiles,
-     PrimitiveNameDoesNotReachTheNextCommandLine) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", kLibMap);
-  auto prim = tmp.Write("src/prim.sv", kAndPrimitive);
-  auto top = tmp.Write("src/top.sv",
-                       "module top;\n"
-                       "  wire q, d, clk;\n"
-                       "  myudp (q, d, clk);\n"
-                       "endmodule\n");
-
-  CommandLineHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_TRUE(h.compiler.CompileCommandLine({prim}, h.unit));
-  CompilationUnit second;
-  EXPECT_TRUE(h.compiler.CompileCommandLine({top}, second));
-  const auto* inst = SoleUdpInstance(second, "top");
-  ASSERT_NE(inst, nullptr);
-  EXPECT_TRUE(inst->udp_undeclared_at_parse);
-}
-
-TEST(CompilationUnitScopeAcrossCommandLineFiles,
-     ASkippedRecompileCarriesTheCompilationUnitTimeunit) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", kLibMap);
-  auto only = tmp.Write("src/only.sv",
-                        "timeunit 100ps / 10fs;\n"
-                        "module top;\n"
-                        "endmodule\n");
-
-  CommandLineHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_TRUE(h.compiler.CompileCommandLine({only}, h.unit));
-  Elaborator first_elab(h.arena, h.diag, &h.unit);
-  auto* first = first_elab.Elaborate("top");
-  ASSERT_NE(first, nullptr);
-  const LibraryCell* compiled = h.libs.CellInLibrary("rtlLib", "top");
-  ASSERT_NE(compiled, nullptr);
-  auto compiled_file_id = compiled->loc.file_id;
-
-  CompilationUnit second_unit;
-  ASSERT_TRUE(h.compiler.CompileCommandLine({only}, second_unit));
-  const LibraryCell* reused = h.libs.CellInLibrary("rtlLib", "top");
-  ASSERT_NE(reused, nullptr);
-  ASSERT_EQ(reused->loc.file_id, compiled_file_id);
-
-  Elaborator second_elab(h.arena, h.diag, &second_unit);
-  auto* second = second_elab.Elaborate("top");
-  ASSERT_NE(second, nullptr);
-  EXPECT_FALSE(h.diag.HasErrors());
-  EXPECT_EQ(first->cu_timescale.unit, TimeUnit::kPs);
-  EXPECT_EQ(first->cu_timescale.magnitude, 100);
-  EXPECT_EQ(first->cu_timescale.precision, TimeUnit::kFs);
-  EXPECT_EQ(first->cu_timescale.prec_magnitude, 10);
-  EXPECT_EQ(second->cu_timescale.unit, TimeUnit::kPs);
-  EXPECT_EQ(second->cu_timescale.magnitude, 100);
-  EXPECT_EQ(second->cu_timescale.precision, TimeUnit::kFs);
-  EXPECT_EQ(second->cu_timescale.prec_magnitude, 10);
 }
 
 TEST(CompilationUnitScopeAcrossCommandLineFiles,
@@ -460,7 +386,7 @@ TEST(CompilationUnitScopeAcrossCommandLineFiles,
                        "endmodule\n");
   auto unit = tmp.Write("src/unit.sv", "int g;\n");
 
-  CommandLineHarness h;
+  LibraryCommandLine h;
   CompileCommandLineAndElaborate(h, tmp, {top, unit}, "");
-  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(), "'g'", 3, "23.9"));
+  EXPECT_TRUE(ReportedError(h.Reports(), "'g'", 3, "23.9"));
 }

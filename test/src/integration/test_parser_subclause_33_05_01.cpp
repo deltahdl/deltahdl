@@ -1,32 +1,22 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
-#include <string>
+#include <string_view>
 #include <vector>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
+#include "fixture_library_command_line.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_design.h"
-#include "parser/library_map.h"
-#include "parser/single_pass_compile.h"
+#include "parser/ast_module.h"
 
 using namespace delta;
 
 namespace {
 
-struct CompileHarness {
-  SourceManager mgr;
-  Arena arena;
-  DiagEngine diag{mgr};
-  LibraryMap libs;
-  CompilationUnit unit;
-  SinglePassCompiler compiler{libs, mgr, arena, diag};
-};
+using Libraries = std::vector<std::string_view>;
 
-TEST(SinglePassPrecompile, CellNoInstanceNamesIsStillMappedIntoItsLibrary) {
+TEST(LibraryCommandLineCompile,
+     CellNoInstanceNamesIsStillMappedIntoItsLibrary) {
   ScratchDir tmp;
   tmp.Write("lib.map",
             "library rtlLib rtl/*.v;\n"
@@ -41,18 +31,15 @@ TEST(SinglePassPrecompile, CellNoInstanceNamesIsStillMappedIntoItsLibrary) {
                         "module spare_adder;\n"
                         "endmodule\n");
 
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_TRUE(h.compiler.CompileCommandLine({top, gate}, h.unit));
+  LibraryCommandLine h;
+  ASSERT_TRUE(h.CompileUnderMap(tmp.dir / "lib.map", {top, gate}));
 
-  EXPECT_NE(h.libs.CellInLibrary("gateLib", "spare_adder"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("gateLib", "adder"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("rtlLib", "top"), nullptr);
-  EXPECT_EQ(h.libs.CellInLibrary("rtlLib", "spare_adder"), nullptr);
-  EXPECT_EQ(h.libs.CellInLibrary("gateLib", "top"), nullptr);
+  EXPECT_EQ(h.LibrariesOf("spare_adder"), Libraries{"gateLib"});
+  EXPECT_EQ(h.LibrariesOf("adder"), Libraries{"gateLib"});
+  EXPECT_EQ(h.LibrariesOf("top"), Libraries{"rtlLib"});
 }
 
-TEST(SinglePassPrecompile, CompiledCellsAccumulateIntoOneCompilationUnit) {
+TEST(LibraryCommandLineCompile, CompiledCellsAccumulateIntoOneCompilationUnit) {
   ScratchDir tmp;
   tmp.Write("lib.map", "library rtlLib src/*.v;\n");
   auto one = tmp.Write("src/one.v",
@@ -62,17 +49,18 @@ TEST(SinglePassPrecompile, CompiledCellsAccumulateIntoOneCompilationUnit) {
                        "module two;\n"
                        "endmodule\n");
 
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_TRUE(h.compiler.CompileCommandLine({one, two}, h.unit));
+  LibraryCommandLine h;
+  ASSERT_TRUE(h.CompileUnderMap(tmp.dir / "lib.map", {one, two}));
 
-  ASSERT_EQ(h.unit.modules.size(), 2u);
-  EXPECT_EQ(h.unit.modules[0]->name, "one");
-  EXPECT_EQ(h.unit.modules[1]->name, "two");
-  EXPECT_EQ(h.unit.modules[0]->library, "rtlLib");
+  ASSERT_EQ(h.unit->modules.size(), 2u);
+  EXPECT_EQ(h.unit->modules[0]->name, "one");
+  EXPECT_EQ(h.unit->modules[1]->name, "two");
+  EXPECT_EQ(h.unit->modules[0]->library, "rtlLib");
+  EXPECT_EQ(h.unit->modules[1]->library, "rtlLib");
 }
 
-TEST(SinglePassPrecompile, NonModuleCellsKeepToTheirOwnDescriptionsLibrary) {
+TEST(LibraryCommandLineCompile,
+     NonModuleCellsKeepToTheirOwnDescriptionsLibrary) {
   ScratchDir tmp;
   tmp.Write("lib.map",
             "library alphaLib alpha/*.sv;\n"
@@ -114,40 +102,32 @@ TEST(SinglePassPrecompile, NonModuleCellsKeepToTheirOwnDescriptionsLibrary) {
                      "  design mb;\n"
                      "endconfig\n");
 
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_TRUE(h.compiler.CompileCommandLine({a, b}, h.unit));
+  LibraryCommandLine h;
+  ASSERT_TRUE(h.CompileUnderMap(tmp.dir / "lib.map", {a, b}));
 
-  EXPECT_NE(h.libs.CellInLibrary("alphaLib", "iface"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("alphaLib", "prog"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("alphaLib", "prim"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("alphaLib", "pkg"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("alphaLib", "cfg"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("betaLib", "iface"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("betaLib", "prog"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("betaLib", "prim"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("betaLib", "pkg"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("betaLib", "cfg"), nullptr);
+  const Libraries kBoth{"alphaLib", "betaLib"};
+  EXPECT_EQ(h.LibrariesOf("iface"), kBoth);
+  EXPECT_EQ(h.LibrariesOf("prog"), kBoth);
+  EXPECT_EQ(h.LibrariesOf("prim"), kBoth);
+  EXPECT_EQ(h.LibrariesOf("pkg"), kBoth);
+  EXPECT_EQ(h.LibrariesOf("cfg"), kBoth);
 }
 
-TEST(SinglePassPrecompile, DescriptionNoLibraryDeclarationClaimsStillCompiles) {
+TEST(LibraryCommandLineCompile,
+     DescriptionNoLibraryDeclarationClaimsStillCompiles) {
   ScratchDir tmp;
   tmp.Write("lib.map", "library rtlLib rtl/*.v;\n");
   auto loose = tmp.Write("other/loose.v",
                          "module loose;\n"
                          "endmodule\n");
 
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_EQ(h.compiler.CompileSource(loose, h.unit), CompileOutcome::kCompiled);
+  LibraryCommandLine h;
+  ASSERT_TRUE(h.CompileUnderMap(tmp.dir / "lib.map", {loose}));
 
-  EXPECT_NE(h.libs.CellInLibrary("work", "loose"), nullptr);
-  EXPECT_EQ(h.libs.CellInLibrary("rtlLib", "loose"), nullptr);
-  ASSERT_EQ(h.unit.modules.size(), 1u);
-  EXPECT_EQ(h.unit.modules[0]->name, "loose");
+  EXPECT_EQ(h.LibrariesOf("loose"), Libraries{"work"});
 }
 
-TEST(SinglePassPrecompile, DescriptionLeftOffTheCommandLineIsNotRead) {
+TEST(LibraryCommandLineCompile, DescriptionLeftOffTheCommandLineIsNotRead) {
   ScratchDir tmp;
   tmp.Write("lib.map", "library rtlLib src/*.v;\n");
   auto named = tmp.Write("src/named.v",
@@ -157,77 +137,28 @@ TEST(SinglePassPrecompile, DescriptionLeftOffTheCommandLineIsNotRead) {
             "module unnamed;\n"
             "endmodule\n");
 
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_TRUE(h.compiler.CompileCommandLine({named}, h.unit));
+  LibraryCommandLine h;
+  ASSERT_TRUE(h.CompileUnderMap(tmp.dir / "lib.map", {named}));
 
-  EXPECT_NE(h.libs.CellInLibrary("rtlLib", "named"), nullptr);
-  EXPECT_EQ(h.libs.CellInLibrary("rtlLib", "unnamed"), nullptr);
-  ASSERT_EQ(h.unit.modules.size(), 1u);
-  EXPECT_EQ(h.unit.modules[0]->name, "named");
+  EXPECT_EQ(h.LibrariesOf("named"), Libraries{"rtlLib"});
+  EXPECT_TRUE(h.LibrariesOf("unnamed").empty());
 }
 
-TEST(SinglePassPrecompile, UnreadableDescriptionFailsRatherThanBeingIgnored) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", "library rtlLib src/*.v;\n");
-  auto absent = tmp.dir / "src" / "absent.v";
-
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  EXPECT_EQ(h.compiler.CompileSource(absent, h.unit), CompileOutcome::kFailed);
-  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
-                            "cannot read source description: ", 0, ""));
-}
-
-TEST(SinglePassPrecompile, UnparseableDescriptionIsReportedAsASyntaxError) {
+TEST(LibraryCommandLineCompile,
+     UnparseableDescriptionIsReportedAsASyntaxError) {
   ScratchDir tmp;
   tmp.Write("lib.map", "library rtlLib src/*.v;\n");
   auto bad = tmp.Write("src/bad.v",
                        "module bad;\n"
                        "  this is not legal SystemVerilog\n");
 
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  EXPECT_EQ(h.compiler.CompileSource(bad, h.unit), CompileOutcome::kFailed);
-  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
-                            "unexpected token in module body", 2, "23.2.4"));
-  EXPECT_EQ(h.libs.CellInLibrary("rtlLib", "bad"), nullptr);
-  EXPECT_TRUE(h.unit.modules.empty());
+  LibraryCommandLine h;
+  EXPECT_FALSE(h.CompileUnderMap(tmp.dir / "lib.map", {bad}));
+  EXPECT_TRUE(ReportedError(h.Reports(), "unexpected token in module body", 2,
+                            "23.2.4"));
 }
 
-TEST(SinglePassPrecompile, DirectoryNamedInPlaceOfADescriptionIsRejected) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", "library rtlLib src/*.v;\n");
-  tmp.Write("src/real.v",
-            "module real_cell;\n"
-            "endmodule\n");
-  auto dir = tmp.dir / "src";
-
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  EXPECT_EQ(h.compiler.CompileSource(dir, h.unit), CompileOutcome::kFailed);
-  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
-                            "cannot read source description: ", 0, ""));
-  EXPECT_TRUE(h.unit.modules.empty());
-}
-
-TEST(SinglePassPrecompile, DescriptionNamedTwiceContributesItsCellsOnce) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", "library rtlLib src/*.v;\n");
-  auto src = tmp.Write("src/cell.v",
-                       "module one_cell;\n"
-                       "endmodule\n");
-
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_TRUE(h.compiler.CompileCommandLine({src, src}, h.unit));
-
-  ASSERT_EQ(h.unit.modules.size(), 1u);
-  EXPECT_EQ(h.unit.modules[0]->name, "one_cell");
-  EXPECT_NE(h.libs.CellInLibrary("rtlLib", "one_cell"), nullptr);
-}
-
-TEST(SinglePassPrecompile,
+TEST(LibraryCommandLineCompile,
      DescriptionClaimedByTwoLibrariesNamesBothInItsDiagnostic) {
   ScratchDir tmp;
   tmp.Write("lib.map",
@@ -237,173 +168,30 @@ TEST(SinglePassPrecompile,
                        "module one_cell;\n"
                        "endmodule\n");
 
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  EXPECT_EQ(h.compiler.CompileSource(src, h.unit), CompileOutcome::kFailed);
+  LibraryCommandLine h;
+  EXPECT_FALSE(h.CompileUnderMap(tmp.dir / "lib.map", {src}));
   ASSERT_EQ(h.diag.Diagnostics().size(), 1u);
   EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
                             "source description claimed by more than one "
                             "library (alphaLib, betaLib): " +
                                 src.string(),
                             1, "33.3.1.1"));
-  EXPECT_EQ(h.libs.CellInLibrary("alphaLib", "one_cell"), nullptr);
-  EXPECT_EQ(h.libs.CellInLibrary("betaLib", "one_cell"), nullptr);
 }
 
-TEST(SinglePassPrecompile, OneUnusableDescriptionDoesNotHideTheOthers) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", "library rtlLib src/*.v;\n");
-  auto absent = tmp.dir / "src" / "absent.v";
-  auto good = tmp.Write("src/good.v",
-                        "module good;\n"
-                        "endmodule\n");
-
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  EXPECT_FALSE(h.compiler.CompileCommandLine({absent, good}, h.unit));
-  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
-                            "cannot read source description: ", 0, ""));
-  EXPECT_NE(h.libs.CellInLibrary("rtlLib", "good"), nullptr);
-}
-
-TEST(SinglePassPrecompile, SkippedDescriptionStillSuppliesItsCells) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", "library rtlLib src/*.v;\n");
-  auto src = tmp.Write("src/cell.v",
-                       "module one_cell;\n"
-                       "endmodule\n");
-
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_EQ(h.compiler.CompileSource(src, h.unit), CompileOutcome::kCompiled);
-
-  CompilationUnit second;
-  ASSERT_EQ(h.compiler.CompileSource(src, second), CompileOutcome::kSkipped);
-  ASSERT_EQ(second.modules.size(), 1u);
-  EXPECT_EQ(second.modules[0]->name, "one_cell");
-  EXPECT_EQ(second.modules[0]->library, "rtlLib");
-}
-
-TEST(SinglePassPrecompile, ChangedDescriptionIsCompiledAgain) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", "library rtlLib src/*.v;\n");
-  auto src = tmp.Write("src/cell.v",
-                       "module one_cell;\n"
-                       "  wire earlier;\n"
-                       "endmodule\n");
-
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_EQ(h.compiler.CompileSource(src, h.unit), CompileOutcome::kCompiled);
-  const LibraryCell* held = h.libs.CellInLibrary("rtlLib", "one_cell");
-  ASSERT_NE(held, nullptr);
-  uint32_t first_compile = held->loc.file_id;
-
-  tmp.Write("src/cell.v",
-            "module one_cell;\n"
-            "  wire later;\n"
-            "endmodule\n");
-  CompilationUnit second;
-  EXPECT_EQ(h.compiler.CompileSource(src, second), CompileOutcome::kCompiled);
-
-  const LibraryCell* refreshed = h.libs.CellInLibrary("rtlLib", "one_cell");
-  ASSERT_NE(refreshed, nullptr);
-  EXPECT_NE(refreshed->loc.file_id, first_compile);
-}
-
-TEST(SinglePassPrecompile, UpToDateCheckCanBeTurnedOff) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", "library rtlLib src/*.v;\n");
-  auto src = tmp.Write("src/cell.v",
-                       "module one_cell;\n"
-                       "endmodule\n");
-
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  h.compiler.SetSkipUpToDate(false);
-  ASSERT_EQ(h.compiler.CompileSource(src, h.unit), CompileOutcome::kCompiled);
-
-  CompilationUnit second;
-  EXPECT_EQ(h.compiler.CompileSource(src, second), CompileOutcome::kCompiled);
-}
-
-TEST(SinglePassPrecompile, RecompilingAcrossCommandLinesIsNotADuplicateCell) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", "library rtlLib src/*.v;\n");
-  auto src = tmp.Write("src/cell.v",
-                       "module one_cell;\n"
-                       "  wire earlier;\n"
-                       "endmodule\n");
-
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_TRUE(h.compiler.CompileCommandLine({src}, h.unit));
-  ASSERT_EQ(WarningCount(h.diag), 0u);
-
-  tmp.Write("src/cell.v",
-            "module one_cell;\n"
-            "  wire later;\n"
-            "endmodule\n");
-  CompilationUnit second;
-  ASSERT_TRUE(h.compiler.CompileCommandLine({src}, second));
-  EXPECT_EQ(WarningCount(h.diag), 0u);
-}
-
-TEST(SinglePassPrecompile, MultiCellDescriptionIsSkippedWhileAllCellsHold) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", "library rtlLib src/*.v;\n");
-  auto pair = tmp.Write("src/pair.v",
-                        "module alpha;\n"
-                        "endmodule\n"
-                        "module beta;\n"
-                        "endmodule\n");
-
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_EQ(h.compiler.CompileSource(pair, h.unit), CompileOutcome::kCompiled);
-  ASSERT_EQ(h.unit.modules.size(), 2u);
-
-  CompilationUnit again;
-  EXPECT_EQ(h.compiler.CompileSource(pair, again), CompileOutcome::kSkipped);
-  EXPECT_EQ(again.modules.size(), 2u);
-}
-
-TEST(SinglePassPrecompile, MultiCellDescriptionRedoneWhenOneCellIsTaken) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", "library rtlLib src/*.v;\n");
-  auto pair = tmp.Write("src/pair.v",
-                        "module alpha;\n"
-                        "endmodule\n"
-                        "module beta;\n"
-                        "endmodule\n");
-  auto dup = tmp.Write("src/rival.v",
-                       "module beta;\n"
-                       "  wire from_rival;\n"
-                       "endmodule\n");
-
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_EQ(h.compiler.CompileSource(pair, h.unit), CompileOutcome::kCompiled);
-  ASSERT_EQ(h.compiler.CompileSource(dup, h.unit), CompileOutcome::kCompiled);
-
-  CompilationUnit again;
-  EXPECT_EQ(h.compiler.CompileSource(pair, again), CompileOutcome::kCompiled);
-}
-
-TEST(SinglePassPrecompile, CheckerIsWrittenIntoTheLibraryItsDescriptionMapsTo) {
+TEST(LibraryCommandLineCompile,
+     CheckerIsWrittenIntoTheLibraryItsDescriptionMapsTo) {
   ScratchDir tmp;
   tmp.Write("lib.map", "library chkLib checked/*.sv;\n");
   auto src = tmp.Write("checked/chk.sv",
                        "checker watchdog;\n"
                        "endchecker\n");
 
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_TRUE(h.compiler.CompileCommandLine({src}, h.unit));
-  EXPECT_NE(h.libs.CellInLibrary("chkLib", "watchdog"), nullptr);
+  LibraryCommandLine h;
+  ASSERT_TRUE(h.CompileUnderMap(tmp.dir / "lib.map", {src}));
+  EXPECT_EQ(h.LibrariesOf("watchdog"), Libraries{"chkLib"});
 }
 
-TEST(SinglePassPrecompile, EveryDesignElementKindIsWrittenIntoTheLibrary) {
+TEST(LibraryCommandLineCompile, EveryDesignElementKindIsWrittenIntoTheLibrary) {
   ScratchDir tmp;
   tmp.Write("lib.map", "library everyLib every/*.sv;\n");
   auto src = tmp.Write("every/all_kinds.sv",
@@ -427,37 +215,16 @@ TEST(SinglePassPrecompile, EveryDesignElementKindIsWrittenIntoTheLibrary) {
                        "  design top_cell;\n"
                        "endconfig\n");
 
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_TRUE(h.compiler.CompileCommandLine({src}, h.unit));
-  EXPECT_NE(h.libs.CellInLibrary("everyLib", "top_cell"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("everyLib", "test_prog"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("everyLib", "bus_if"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("everyLib", "watchdog"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("everyLib", "util_pkg"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("everyLib", "inv_prim"), nullptr);
-  EXPECT_NE(h.libs.CellInLibrary("everyLib", "cfg_all"), nullptr);
-}
-
-TEST(SinglePassPrecompile,
-     CheckerOnlyDescriptionIsRedoneWhenItsCheckerIsTaken) {
-  ScratchDir tmp;
-  tmp.Write("lib.map", "library chkLib checked/*.sv;\n");
-  auto first = tmp.Write("checked/first.sv",
-                         "checker watchdog;\n"
-                         "endchecker\n");
-  auto rival = tmp.Write("checked/rival.sv",
-                         "checker watchdog;\n"
-                         "  logic flag = 0;\n"
-                         "endchecker\n");
-
-  CompileHarness h;
-  ASSERT_TRUE(h.libs.LoadMapFile(tmp.dir / "lib.map"));
-  ASSERT_EQ(h.compiler.CompileSource(first, h.unit), CompileOutcome::kCompiled);
-  ASSERT_EQ(h.compiler.CompileSource(rival, h.unit), CompileOutcome::kCompiled);
-
-  CompilationUnit again;
-  EXPECT_EQ(h.compiler.CompileSource(first, again), CompileOutcome::kCompiled);
+  LibraryCommandLine h;
+  ASSERT_TRUE(h.CompileUnderMap(tmp.dir / "lib.map", {src}));
+  const Libraries kEvery{"everyLib"};
+  EXPECT_EQ(h.LibrariesOf("top_cell"), kEvery);
+  EXPECT_EQ(h.LibrariesOf("test_prog"), kEvery);
+  EXPECT_EQ(h.LibrariesOf("bus_if"), kEvery);
+  EXPECT_EQ(h.LibrariesOf("watchdog"), kEvery);
+  EXPECT_EQ(h.LibrariesOf("util_pkg"), kEvery);
+  EXPECT_EQ(h.LibrariesOf("inv_prim"), kEvery);
+  EXPECT_EQ(h.LibrariesOf("cfg_all"), kEvery);
 }
 
 }  // namespace
