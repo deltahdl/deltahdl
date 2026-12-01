@@ -326,8 +326,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10',
-                '11', '12', '13', '14', '15', '16', '17']
+        shard: ['01', '02', '03']
   assert-cpp-definition-is-used-report:
     if: >-
       !cancelled()
@@ -1129,8 +1128,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16']
+        shard: ['00', '01', '02']
   build-asan-ubsan:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -1920,8 +1918,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16']
+        shard: ['00', '01', '02']
   clang-tidy-src:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
@@ -1988,8 +1985,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16']
+        shard: ['00', '01', '02']
   clang-tidy-test:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
@@ -2060,8 +2056,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09',
-                '10', '11', '12', '13', '14', '15', '16']
+        shard: ['00', '01', '02']
   copy-paste-src:
     needs: unit-test-coverage
     runs-on: ubuntu-latest
