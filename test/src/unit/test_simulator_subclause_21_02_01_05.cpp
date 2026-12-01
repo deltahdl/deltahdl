@@ -623,6 +623,23 @@ TEST(HierarchicalNameFormat,
 }
 
 TEST(HierarchicalNameFormat,
+     AVariableInAGenerateBlockOfACheckerIsNamedThroughIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCaptureThroughFinals(ElaborateSrc,
+                                    "checker chk;\n"
+                                    "  if (1) begin : g\n"
+                                    "    string s = $sformatf(\"%m\");\n"
+                                    "    final $display(\"%s\", s);\n"
+                                    "  end\n"
+                                    "endchecker\n"
+                                    "module t;\n"
+                                    "  chk c();\n"
+                                    "endmodule\n",
+                                    f),
+            "t.c.g\n");
+}
+
+TEST(HierarchicalNameFormat,
      AnInitializerWaitingForTheDesignInAGenerateBlockIsNamedThroughIt) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
