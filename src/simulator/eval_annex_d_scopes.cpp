@@ -1,5 +1,6 @@
 #include "simulator/eval_annex_d_scopes.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <ostream>
@@ -57,9 +58,10 @@ const DesignScope* ScopeReachedFrom(const std::string& name,
   const std::string_view kRest = kName.substr(kFirst.size());
   for (std::string level = ScopeHierName(ctx); !level.empty();
        level = ParentLevel(level)) {
-    if (const DesignScope* found = ctx.FindDesignScope(level + "." + name)) {
-      return found;
-    }
+    std::string below = level;
+    below += '.';
+    below += name;
+    if (const DesignScope* found = ctx.FindDesignScope(below)) return found;
     const DesignScope* here = ctx.FindDesignScope(level);
     if (here == nullptr || here->definition != kFirst) continue;
     if (const DesignScope* found =

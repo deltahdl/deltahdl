@@ -502,10 +502,29 @@ TEST(OptionalListForm, AnEmptyArgumentListIsReported) {
 }
 
 TEST(OptionalListForm, AnArgumentThatIsNoNameIsReported) {
-  for (const char* malformed : {"$list(1 + 2)", "$list(\"t\")", "$list((t))",
-                                "$list(t.v[1:0])", "$list($unit::v)"}) {
+  for (const char* malformed :
+       {"$list(1 + 2)", "$list(\"t\")", "$list((t))", "$list(t.v[1:0])",
+        "$list($unit::v)", "$list($unit::v.x)", "$list($unit::v[0])"}) {
     ExpectOnlyTheMalformedCallReported("$list(t)", malformed, kListForm, "D.6");
   }
+}
+
+TEST(OptionalListForm, AFunctionNamedThroughItsPackageIsReported) {
+  const std::string kSrc =
+      "package pk;\n"
+      "  function void f;\n"
+      "  endfunction\n"
+      "endpackage\n"
+      "module t;\n"
+      "  initial begin : blk\n"
+      "    $list(t.blk);\n"
+      "    $list(pk::f);\n"
+      "  end\n"
+      "endmodule\n";
+  SimFixture f;
+  RunCapture(kSrc, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kListForm, 8, "D.6"));
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kListForm, 7, "D.6"));
 }
 
 TEST(OptionalListForm, UseAsAFunctionIsReported) {
