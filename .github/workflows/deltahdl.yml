@@ -1854,9 +1854,6 @@ jobs:
             -DBUILD_TESTING=OFF \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      # run-clang-tidy searches its positional argument, a Python regular
-      # expression, in each absolute path of compile_commands.json, so one
-      # pattern names every .cpp outside the test tree.
       - name: Run clang-tidy (src)
         run: |
           run-clang-tidy -p build \
@@ -1905,8 +1902,6 @@ jobs:
           cmake -B build \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      # The pattern names the unit and integration test trees and the test case
-      # markers, the .cpp files this configuration lints.
       - name: Run clang-tidy (test)
         run: |
           run-clang-tidy -p build \
