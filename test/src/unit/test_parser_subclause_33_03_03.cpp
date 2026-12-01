@@ -9,9 +9,6 @@ using namespace delta;
 
 namespace {
 
-// One unit holds a cell of every kind; a.v holds its first four lines and
-// b.vg the rest, so the cell on line 5 opens the second file. The map
-// matches neither name as written, only the path the run resolves each to.
 TEST(MapCellsByTheirSourceFile, EachCellTakesTheLibraryItsOwnFileMatches) {
   MappedUnit run(
       "library rtlLib rtl/*.v;\n"

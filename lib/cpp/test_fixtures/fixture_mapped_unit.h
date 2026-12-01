@@ -19,12 +19,6 @@
 
 using namespace delta;
 
-// A library map read from text, its paths relative to no directory, and one
-// compilation unit whose lines stand for the source files `Tag` names, each
-// from its first line on, as one unit preprocessed from several files on the
-// command line does. Each file name is matched against the map as the path
-// rtl/<name>, the form the run's canonical path takes, while a report names
-// the file as written.
 struct MappedUnit {
   SourceManager mgr;
   DiagEngine diag{mgr};
@@ -54,7 +48,6 @@ struct MappedUnit {
     return map.TagCompilationUnit(
         *unit,
         [this](SourceLoc loc) { return SourceFileHoldingLine(pp, loc.line); },
-        [](std::string_view file) { return "rtl/" + std::string(file); },
-        diag);
+        [](std::string_view file) { return "rtl/" + std::string(file); }, diag);
   }
 };
