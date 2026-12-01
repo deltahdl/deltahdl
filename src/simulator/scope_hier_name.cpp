@@ -28,37 +28,38 @@ void AppendInstanceLevels(std::string& name, std::string_view inst_prefix,
   AppendLevel(name, prefix);
 }
 
-void AppendProcessLevels(std::string& name, const Process& proc,
-                         const SimContext& ctx) {
-  AppendInstanceLevels(name, proc.inst_prefix, ctx);
-  AppendLevel(name, proc.gen_block_name);
-}
-
-}  // namespace
-
-static std::string TopLevelName(std::string_view prefix,
-                                const SimContext& ctx) {
+std::string TopLevelName(std::string_view prefix, const SimContext& ctx) {
   bool parallel = ctx.IsParallelTop(prefix.substr(0, prefix.find('.')));
   return std::string(parallel ? "" : ctx.FindInstanceType(""));
 }
 
-std::string ProcessHierName(const Process& proc, const SimContext& ctx) {
-  std::string name = TopLevelName(proc.inst_prefix, ctx);
-  AppendProcessLevels(name, proc, ctx);
+std::string InstanceHierName(std::string_view inst_prefix,
+                             const SimContext& ctx) {
+  std::string name = TopLevelName(inst_prefix, ctx);
+  AppendInstanceLevels(name, inst_prefix, ctx);
   return name;
 }
 
-static std::string LoweringHierName(const SimContext& ctx) {
-  std::string prefix = ctx.ActiveInstancePrefix();
-  std::string name = TopLevelName(prefix, ctx);
-  AppendInstanceLevels(name, prefix, ctx);
+std::string CurrentProcessHierName(const Process& proc, const SimContext& ctx) {
+  if (proc.caller_inst_prefixes.empty()) return ProcessHierName(proc, ctx);
+  std::string name = InstanceHierName(ctx.ActiveInstancePrefix(), ctx);
+  AppendLevel(name, proc.gen_block_name);
+  return name;
+}
+
+}  // namespace
+
+std::string ProcessHierName(const Process& proc, const SimContext& ctx) {
+  std::string name = InstanceHierName(proc.inst_prefix, ctx);
+  AppendLevel(name, proc.gen_block_name);
   return name;
 }
 
 std::string ScopeHierName(const SimContext& ctx) {
   Process* proc = ctx.CurrentProcess();
-  std::string name =
-      proc != nullptr ? ProcessHierName(*proc, ctx) : LoweringHierName(ctx);
+  std::string name = proc != nullptr
+                         ? CurrentProcessHierName(*proc, ctx)
+                         : InstanceHierName(ctx.ActiveInstancePrefix(), ctx);
   const std::vector<std::string_view>& scopes = ctx.ActiveNamedScopes();
   for (size_t i = ctx.SubroutineNamedScopeBase(); i < scopes.size(); ++i) {
     AppendLevel(name, scopes[i]);

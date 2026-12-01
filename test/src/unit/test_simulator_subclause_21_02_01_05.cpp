@@ -241,6 +241,101 @@ TEST(HierarchicalNameFormat,
             "t.blk t.g.tk\n");
 }
 
+TEST(HierarchicalNameFormat, AnArgumentIsNamedByTheScopeThatMakesTheCall) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    function void m(input string s);\n"
+                       "      $display(\"%s\", s);\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  task tk(input string s);\n"
+                       "    $display(\"%s %m\", s);\n"
+                       "  endtask\n"
+                       "  function string fn(input string s);\n"
+                       "    return s;\n"
+                       "  endfunction\n"
+                       "  task outer;\n"
+                       "    tk($sformatf(\"%m\"));\n"
+                       "  endtask\n"
+                       "  initial begin : blk\n"
+                       "    C c;\n"
+                       "    c = new;\n"
+                       "    tk($sformatf(\"%m\"));\n"
+                       "    $display(\"%s\", fn($sformatf(\"%m\")));\n"
+                       "    c.m($sformatf(\"%m\"));\n"
+                       "    outer;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "t.blk t.tk\nt.blk\nt.blk\nt.outer t.tk\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AnArgumentOfASubroutineInAnotherInstanceIsNamedByItsCaller) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module leaf;\n"
+                       "  task show(input string s);\n"
+                       "    $display(\"%s %m\", s);\n"
+                       "  endtask\n"
+                       "  function string f(input string s);\n"
+                       "    return s;\n"
+                       "  endfunction\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  leaf u();\n"
+                       "  initial begin\n"
+                       "    u.show($sformatf(\"%m\"));\n"
+                       "    $display(\"%s\", u.f($sformatf(\"%m\")));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "t t.u.show\nt\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AnArgumentOfAnUpwardOrPackageCallIsNamedByItsCaller) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pkg;\n"
+                       "  function string pf(input string s);\n"
+                       "    return s;\n"
+                       "  endfunction\n"
+                       "endpackage\n"
+                       "module leaf;\n"
+                       "  initial begin\n"
+                       "    t.tk($sformatf(\"%m\"));\n"
+                       "    $display(\"%s\", pkg::pf($sformatf(\"%m\")));\n"
+                       "  end\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  task tk(input string s);\n"
+                       "    $display(\"%s %m\", s);\n"
+                       "  endtask\n"
+                       "  leaf u();\n"
+                       "endmodule\n",
+                       f),
+            "t.u t.tk\nt.u\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AnArgumentOfAnInterfacePortsTaskIsNamedByItsCaller) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface ifc;\n"
+                       "  task tk(input string s);\n"
+                       "    $display(\"%s %m\", s);\n"
+                       "  endtask\n"
+                       "endinterface\n"
+                       "module m(ifc p);\n"
+                       "  initial p.tk($sformatf(\"%m\"));\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  ifc i();\n"
+                       "  m u(i);\n"
+                       "endmodule\n",
+                       f),
+            "t.u t.i.tk\n");
+}
+
 TEST(HierarchicalNameFormat,
      ATaskOfAGenerateBlockCalledFromANestedBlockIsNamedThroughItsOwn) {
   SimFixture f;
