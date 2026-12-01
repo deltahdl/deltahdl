@@ -113,7 +113,8 @@ jobs:
 name: markdownlint
 on:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
       - '**/*.md'
       - .github/actions/summarize-commits/**

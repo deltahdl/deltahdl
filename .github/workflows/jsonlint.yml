@@ -92,7 +92,8 @@ jobs:
 name: jsonlint
 on:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
       - '**/*.json'
       - .github/actions/summarize-commits/**
