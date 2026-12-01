@@ -31,6 +31,15 @@ void Precompile(const std::string& source, const std::string& library,
   ASSERT_TRUE(PrecompiledLibrary::Save(source, library, path));
 }
 
+bool ReportsACellNotPrecompiled(const DiagEngine& diag) {
+  for (const auto& report : diag.Diagnostics()) {
+    if (report.message.find("was not precompiled") != std::string::npos) {
+      return true;
+    }
+  }
+  return false;
+}
+
 constexpr const char* kLeaf =
     "module leaf;\n"
     "endmodule\n";
@@ -325,9 +334,10 @@ TEST(SeparateCompilationBinding, TwoCellsMissingUnderOneTopAreBothNamed) {
   BindHarness h;
   ASSERT_TRUE(h.binder.LoadLibrary(path));
   EXPECT_EQ(h.binder.Bind({"two_missing"}), nullptr);
-  ASSERT_EQ(h.binder.CellsNotPrecompiled().size(), 2u);
-  EXPECT_EQ(h.binder.CellsNotPrecompiled()[0].name, "gone_a");
-  EXPECT_EQ(h.binder.CellsNotPrecompiled()[1].name, "gone_b");
+  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
+                            "cell 'gone_a' was not precompiled", 2, "33.5.3"));
+  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
+                            "cell 'gone_b' was not precompiled", 3, "33.5.3"));
 }
 
 TEST(SeparateCompilationBinding, CellInAGenerateIsCheckedBeforeBinding) {
@@ -338,8 +348,8 @@ TEST(SeparateCompilationBinding, CellInAGenerateIsCheckedBeforeBinding) {
   BindHarness h;
   ASSERT_TRUE(h.binder.LoadLibrary(path));
   EXPECT_EQ(h.binder.Bind({"generate_top"}), nullptr);
-  ASSERT_EQ(h.binder.CellsNotPrecompiled().size(), 1u);
-  EXPECT_EQ(h.binder.CellsNotPrecompiled()[0].name, "leaf");
+  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
+                            "cell 'leaf' was not precompiled", 3, "33.5.3"));
 }
 
 TEST(SeparateCompilationBinding, CellDeclaredInsideItsParentNeedsNoLibrary) {
@@ -350,7 +360,7 @@ TEST(SeparateCompilationBinding, CellDeclaredInsideItsParentNeedsNoLibrary) {
   BindHarness h;
   ASSERT_TRUE(h.binder.LoadLibrary(path));
   h.binder.Bind({"declares_its_child"});
-  EXPECT_TRUE(h.binder.CellsNotPrecompiled().empty());
+  EXPECT_FALSE(ReportsACellNotPrecompiled(h.diag));
 }
 
 TEST(SeparateCompilationBinding, InterfaceHeldInALibraryCountsAsPrecompiled) {
@@ -362,7 +372,7 @@ TEST(SeparateCompilationBinding, InterfaceHeldInALibraryCountsAsPrecompiled) {
   BindHarness h;
   ASSERT_TRUE(h.binder.LoadLibrary(path));
   h.binder.Bind({"holds_interface"});
-  EXPECT_TRUE(h.binder.CellsNotPrecompiled().empty());
+  EXPECT_FALSE(ReportsACellNotPrecompiled(h.diag));
 }
 
 TEST(SeparateCompilationBinding, TopNamedButNeverCompiledIsReportedByName) {
@@ -373,8 +383,8 @@ TEST(SeparateCompilationBinding, TopNamedButNeverCompiledIsReportedByName) {
   BindHarness h;
   ASSERT_TRUE(h.binder.LoadLibrary(path));
   EXPECT_EQ(h.binder.Bind({"top"}), nullptr);
-  ASSERT_EQ(h.binder.CellsNotPrecompiled().size(), 1u);
-  EXPECT_EQ(h.binder.CellsNotPrecompiled()[0].name, "top");
+  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
+                            "cell 'top' was not precompiled", 0, "33.5.3"));
 }
 
 TEST(SeparateCompilationBinding, PrimitiveHeldInALibraryCountsAsPrecompiled) {
@@ -386,7 +396,7 @@ TEST(SeparateCompilationBinding, PrimitiveHeldInALibraryCountsAsPrecompiled) {
   BindHarness h;
   ASSERT_TRUE(h.binder.LoadLibrary(path));
   h.binder.Bind({"holds_primitive"});
-  EXPECT_TRUE(h.binder.CellsNotPrecompiled().empty());
+  EXPECT_FALSE(ReportsACellNotPrecompiled(h.diag));
 }
 
 TEST(SeparateCompilationBinding, OneCompiledFormServesBindAfterBind) {
@@ -507,7 +517,6 @@ bool BindsWithItsCellPrecompiled(const char* cell, const char* holder,
   EXPECT_TRUE(h.binder.LoadLibrary(path));
   auto* design = h.binder.Bind({top});
   if (design == nullptr || h.diag.HasErrors()) return false;
-  if (!h.binder.CellsNotPrecompiled().empty()) return false;
   return bound.empty() || design->all_modules.contains(bound);
 }
 

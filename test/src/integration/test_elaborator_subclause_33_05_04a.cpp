@@ -583,8 +583,8 @@ TEST(ConfigDrivenBinding, CellTheDesignStatementNamesMustBePrecompiledToo) {
   ASSERT_TRUE(h.binder.LoadLibrary(path));
   auto* design = h.binder.BindConfig("cfg");
   EXPECT_EQ(design, nullptr);
-  ASSERT_EQ(h.binder.CellsNotPrecompiled().size(), 1u);
-  EXPECT_EQ(h.binder.CellsNotPrecompiled()[0].name, "top");
+  EXPECT_TRUE(ReportedError(h.diag.Diagnostics(),
+                            "cell 'top' was not precompiled", 2, "33.5.3"));
 }
 
 TEST(ConfigDrivenBinding, DesignStatementLibraryPicksWhichPrecompiledCell) {

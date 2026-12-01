@@ -32,16 +32,12 @@ class SeparateCompilationBinder {
 
   RtlirDesign* BindConfig(std::string_view config_name);
 
+ private:
   struct MissingCell {
     std::string name;
     SourceLoc loc;
   };
 
-  const std::vector<MissingCell>& CellsNotPrecompiled() const {
-    return not_precompiled_;
-  }
-
- private:
   struct Descent {
     std::unordered_set<std::string_view> reached;
     std::vector<ModuleDecl*> pending;
