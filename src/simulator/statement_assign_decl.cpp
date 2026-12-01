@@ -2,7 +2,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -188,23 +187,10 @@ void CreateDeclAggregate(const Stmt* stmt, uint32_t elem_width, SimContext& ctx,
   }
 }
 
-static std::string_view StaticFrameOf(const Stmt* stmt,
-                                      std::string_view func_name,
-                                      SimContext& ctx) {
-  if (!func_name.empty()) {
-    std::string_view block = ctx.InnermostStmtFrame();
-    return block.empty() ? func_name : block;
-  }
-  auto* key = ctx.GetArena().Create<std::string>(
-      std::format("static@{}:{}:{}", stmt->range.start.file_id,
-                  stmt->range.start.line, stmt->range.start.column));
-  return *key;
-}
-
 static void KeepStaticLocal(const Stmt* stmt, Variable* var, SimContext& ctx) {
   std::string_view func_name = ctx.CurrentFuncName();
   if (IsEffectivelyStaticLocal(stmt, func_name, ctx))
-    ctx.SaveStaticFuncVar(StaticFrameOf(stmt, func_name, ctx), stmt->var_name,
+    ctx.SaveStaticFuncVar(StaticDeclFrame(stmt, func_name, ctx), stmt->var_name,
                           var);
 }
 
@@ -286,11 +272,8 @@ struct KeptLocal {
 static KeptLocal KeptStaticLocal(const Stmt* stmt, SimContext& ctx) {
   std::string_view func_name = ctx.CurrentFuncName();
   if (!IsEffectivelyStaticLocal(stmt, func_name, ctx)) return {};
-  std::string_view frame = StaticFrameOf(stmt, func_name, ctx);
-  if (Variable* var = ctx.FindStaticFuncVar(frame, stmt->var_name))
-    return {var, frame};
-  if (func_name.empty() || frame == func_name) return {};
-  return {ctx.FindStaticFuncVar(func_name, stmt->var_name), func_name};
+  std::string_view frame = StaticDeclFrame(stmt, func_name, ctx);
+  return {ctx.FindStaticFuncVar(frame, stmt->var_name), frame};
 }
 
 static void BindClassHandle(std::string_view name, std::string_view class_type,
@@ -433,7 +416,7 @@ static void InitializeDeclVariable(const Stmt* stmt, const DeclaredObject& obj,
   }
 
   if (IsEffectivelyStaticLocal(stmt, func_name, ctx)) {
-    std::string_view frame = StaticFrameOf(stmt, func_name, ctx);
+    std::string_view frame = StaticDeclFrame(stmt, func_name, ctx);
     ctx.SaveStaticFuncVar(frame, stmt->var_name, var);
     RetainStaticAggregate(frame, stmt->var_name, ctx, arena);
   }

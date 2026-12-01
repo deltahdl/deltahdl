@@ -4,7 +4,6 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include "simulator/scope.h"
@@ -44,7 +43,6 @@ class ScopeStack {
   void PopFuncName();
   std::string_view CurrentFuncName() const;
   std::string_view StmtFrameName(const Stmt* stmt);
-  std::string_view InnermostStmtFrame() const;
   const std::vector<std::string_view>& FuncNameStack() const {
     return func_name_stack_;
   }
@@ -60,7 +58,6 @@ class ScopeStack {
   std::vector<std::string_view> func_name_stack_;
   std::vector<FrameOwnerEntry> processless_frame_owners_;
   std::unordered_map<const Stmt*, std::string> stmt_frames_;
-  std::unordered_set<const char*> stmt_frame_names_;
 };
 
 }  // namespace delta

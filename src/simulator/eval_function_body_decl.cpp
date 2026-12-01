@@ -187,14 +187,8 @@ static void ExecFuncVarDeclAutomatic(const Stmt* stmt, SimContext& ctx,
 
 static void ExecFuncVarDeclStatic(const Stmt* stmt, std::string_view func_name,
                                   SimContext& ctx, Arena& arena) {
-  std::string_view block = ctx.InnermostStmtFrame();
-  std::string_view frame = block.empty() ? func_name : block;
-  auto* existing = ctx.FindStaticFuncVar(frame, stmt->var_name);
-  if (existing == nullptr && frame != func_name) {
-    existing = ctx.FindStaticFuncVar(func_name, stmt->var_name);
-    if (existing != nullptr) frame = func_name;
-  }
-  if (existing) {
+  std::string_view frame = StaticDeclFrame(stmt, func_name, ctx);
+  if (auto* existing = ctx.FindStaticFuncVar(frame, stmt->var_name)) {
     ctx.AliasLocalVariable(stmt->var_name, existing);
     RestoreStaticAggregate(frame, stmt->var_name, ctx);
     return;

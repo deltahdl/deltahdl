@@ -24,8 +24,7 @@
 namespace delta {
 
 void ScopeStack::PushScope(std::string_view package) {
-  scope_stack_.push_back(
-      Scope{{}, {}, {}, {}, package, {}, false, {}, {}, {}, 0});
+  scope_stack_.push_back(Scope{{}, {}, {}, {}, package, {}, false, {}, {}, 0});
 }
 
 void ScopeStack::EnterSubroutineScope(std::string_view package,
@@ -194,9 +193,6 @@ void SimContext::PushStaticScope(std::string_view func_name) {
                                false,
                                {},
                                {},
-                               stmt_frame_names_.contains(func_name.data())
-                                   ? func_name
-                                   : std::string_view{},
                                0});
 }
 
@@ -299,14 +295,8 @@ std::string_view ScopeStack::StmtFrameName(const Stmt* stmt) {
     std::string_view label = stmt->label.empty() ? "block" : stmt->label;
     it->second =
         std::format("{}@{}:{}:{}", label, at.file_id, at.line, at.column);
-    stmt_frame_names_.insert(it->second.data());
   }
   return it->second;
-}
-
-std::string_view ScopeStack::InnermostStmtFrame() const {
-  return scope_stack_.empty() ? std::string_view{}
-                              : scope_stack_.back().stmt_frame;
 }
 
 }  // namespace delta

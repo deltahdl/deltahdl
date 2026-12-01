@@ -1,5 +1,6 @@
 #include "simulator/static_aggregate.h"
 
+#include <format>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -114,6 +115,15 @@ bool IsEffectivelyStaticLocal(const Stmt* stmt, std::string_view func_name,
   if (stmt->var_is_automatic || func_name.empty()) return false;
   auto* f = ctx.FindFunction(func_name);
   return f && f->is_static && !f->is_automatic;
+}
+
+std::string_view StaticDeclFrame(const Stmt* stmt, std::string_view func_name,
+                                 SimContext& ctx) {
+  std::string_view owner =
+      func_name.empty() ? std::string_view{"static"} : func_name;
+  const auto& at = stmt->range.start;
+  return *ctx.GetArena().Create<std::string>(
+      std::format("{}@{}:{}:{}", owner, at.file_id, at.line, at.column));
 }
 
 bool IsAutomaticLocal(const Stmt& stmt, SimContext& ctx) {

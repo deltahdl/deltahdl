@@ -16,6 +16,9 @@ bool RestoreStaticAggregate(std::string_view frame, std::string_view name,
 bool IsEffectivelyStaticLocal(const Stmt* stmt, std::string_view func_name,
                               SimContext& ctx);
 
+std::string_view StaticDeclFrame(const Stmt* stmt, std::string_view func_name,
+                                 SimContext& ctx);
+
 bool IsAutomaticLocal(const Stmt& stmt, SimContext& ctx);
 
 void RetainBlockAggregates(const Stmt& block, std::string_view frame,
