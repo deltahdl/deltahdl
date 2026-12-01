@@ -116,9 +116,6 @@ class SimContext : public DeclaredNameTables,
 
   std::vector<std::string> HierarchicalScopesUnder(std::string_view scope,
                                                    bool recursive) const;
-  void RecordShowScopes(std::string_view scope, bool recursive);
-  const std::string& LastShownScope() const { return last_shown_scope_; }
-  bool ShowScopesRecursive() const { return show_scopes_recursive_; }
 
   void RegisterScopeVariables(std::string_view scope, ScopeVariableSet set);
   const ScopeVariableSet* ScopeVariables(std::string_view scope) const;
@@ -473,8 +470,6 @@ class SimContext : public DeclaredNameTables,
   std::string interactive_scope_;
   std::unordered_set<std::string> hierarchical_scopes_;
   std::string last_listed_scope_;
-  std::string last_shown_scope_;
-  bool show_scopes_recursive_ = false;
   std::unordered_map<std::string, ScopeVariableSet> scope_variables_;
   OutputLog log_;
   CoverageControlState coverage_control_;

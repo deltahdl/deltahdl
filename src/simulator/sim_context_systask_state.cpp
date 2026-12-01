@@ -50,11 +50,6 @@ std::vector<std::string> SimContext::HierarchicalScopesUnder(
   return out;
 }
 
-void SimContext::RecordShowScopes(std::string_view scope, bool recursive) {
-  last_shown_scope_ = std::string(scope);
-  show_scopes_recursive_ = recursive;
-}
-
 void SimContext::RegisterScopeVariables(std::string_view scope,
                                         ScopeVariableSet set) {
   scope_variables_[std::string(scope)] = std::move(set);

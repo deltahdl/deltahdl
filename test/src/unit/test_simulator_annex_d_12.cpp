@@ -9,72 +9,6 @@ using namespace delta;
 
 namespace {
 
-TEST(OptionalShowScopesSim, ShowsCurrentScope) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    $showscopes;\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastShownScope(), "t");
-}
-
-TEST(OptionalShowScopesSim, NoArgumentIsNotRecursive) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    $showscopes;\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  LowerAndRun(design, f);
-  EXPECT_FALSE(f.ctx.ShowScopesRecursive());
-}
-
-TEST(OptionalShowScopesSim, ZeroArgumentIsNotRecursive) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    $showscopes(0);\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  LowerAndRun(design, f);
-  EXPECT_FALSE(f.ctx.ShowScopesRecursive());
-}
-
-TEST(OptionalShowScopesSim, NonzeroArgumentIsRecursive) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin\n"
-      "    $showscopes(1);\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  LowerAndRun(design, f);
-  EXPECT_TRUE(f.ctx.ShowScopesRecursive());
-}
-
-TEST(OptionalShowScopesSim, FollowsInteractiveScope) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin : blk\n"
-      "    $scope(t.blk);\n"
-      "    $showscopes;\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  LowerAndRun(design, f);
-  EXPECT_EQ(f.ctx.LastShownScope(), "t.blk");
-}
-
 constexpr const char* kListedDesign =
     "module child;\n"
     "  task tk; endtask\n"
@@ -119,6 +53,13 @@ TEST(OptionalShowScopesSim, ListsTheLevelOfTheScopeSetByScope) {
   EXPECT_EQ(out, "t.c1.tk\n");
 }
 
+TEST(OptionalShowScopesSim, ListsTheLevelOfANamedBlockSetByScope) {
+  SimFixture f;
+  std::string out =
+      RunCapture(ListedDesignWith("$scope(t.blk); $showscopes;"), f);
+  EXPECT_EQ(out, "t.blk.inner\n");
+}
+
 TEST(OptionalShowScopesSim, AScopeDefiningNothingListsNothing) {
   SimFixture f;
   std::string out =
@@ -158,6 +99,91 @@ TEST(OptionalShowScopesSim, EveryNonzeroValueListsEveryScopeBelow) {
               "t.blk\nt.blk.inner\nt.c1\nt.c1.tk\nt.tt\n")
         << call;
   }
+}
+
+TEST(OptionalShowScopesSim, ANamedForkIsListedAndACallInsideItListsItsLevel) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  task tt; endtask\n"
+                       "  initial fork : fk\n"
+                       "    begin : inner end\n"
+                       "    $showscopes;\n"
+                       "  join\n"
+                       "endmodule\n",
+                       f),
+            "t.fk\nt.tt\n");
+}
+
+TEST(OptionalShowScopesSim, ACallInATaskListsTheInteractiveLevel) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  task tt;\n"
+                       "    begin : tb end\n"
+                       "    $showscopes;\n"
+                       "  endtask\n"
+                       "  initial tt();\n"
+                       "endmodule\n",
+                       f),
+            "t.tt\n");
+}
+
+TEST(OptionalShowScopesSim, ACallInAFunctionListsTheInteractiveLevel) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int r;\n"
+                       "  function int ft;\n"
+                       "    begin : fb end\n"
+                       "    $showscopes;\n"
+                       "    return 0;\n"
+                       "  endfunction\n"
+                       "  initial r = ft();\n"
+                       "endmodule\n",
+                       f),
+            "t.ft\n");
+}
+
+TEST(OptionalShowScopesSim, ACallInAProgramListsTheFirstTopModulesLevel) {
+  SimFixture f;
+  EXPECT_EQ(RunCaptureAllTops("module t;\n"
+                              "  task tt; endtask\n"
+                              "endmodule\n"
+                              "program p;\n"
+                              "  task tp; endtask\n"
+                              "  initial $showscopes;\n"
+                              "endprogram\n",
+                              f),
+            "t.tt\n");
+}
+
+TEST(OptionalShowScopesSim, ACallInAPackageFunctionListsTheInteractiveLevel) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  function void show;\n"
+                       "    $showscopes;\n"
+                       "  endfunction\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  task tt; endtask\n"
+                       "  initial pk::show();\n"
+                       "endmodule\n",
+                       f),
+            "t.tt\n");
+}
+
+TEST(OptionalShowScopesSim, ACallInAClassMethodListsTheInteractiveLevel) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  function void show;\n"
+                       "    $showscopes;\n"
+                       "  endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  C c = new;\n"
+                       "  task tt; endtask\n"
+                       "  initial c.show();\n"
+                       "endmodule\n",
+                       f),
+            "t.tt\n");
 }
 
 std::string ListedDesignWithVariable(const std::string& value) {

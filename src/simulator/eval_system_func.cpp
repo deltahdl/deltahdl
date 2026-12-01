@@ -459,7 +459,6 @@ static Logic4Vec EvalAnnexDShowScopes(const Expr* expr, SimContext& ctx,
        ctx.HierarchicalScopesUnder(scope, recursive)) {
     ctx.Out() << name << "\n";
   }
-  ctx.RecordShowScopes(scope, recursive);
   return MakeLogic4VecVal(arena, 1, 0);
 }
 
