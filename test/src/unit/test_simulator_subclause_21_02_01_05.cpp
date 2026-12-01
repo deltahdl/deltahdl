@@ -710,7 +710,7 @@ TEST(HierarchicalNameFormat,
                        "    static string s = $sformatf(\"%m\");\n"
                        "    $display(\"%s\", s);\n"
                        "  endtask\n"
-                       "  initial #2 tk();\n"
+                       "  initial #4 tk();\n"
                        "endprogram\n"
                        "interface ifc;\n"
                        "  task tk;\n"
@@ -724,15 +724,15 @@ TEST(HierarchicalNameFormat,
                        "      static string s = $sformatf(\"%m\");\n"
                        "      $display(\"%s\", s);\n"
                        "    endtask\n"
-                       "    initial #3 tk();\n"
+                       "    initial #2 tk();\n"
                        "  end\n"
                        "  leaf u();\n"
                        "  p q();\n"
                        "  ifc i();\n"
-                       "  initial #4 i.tk();\n"
+                       "  initial #3 i.tk();\n"
                        "endmodule\n",
                        f),
-            "t.u.tk\nt.q.tk\nt.g.tk\nt.i.tk\n");
+            "t.u.tk\nt.g.tk\nt.i.tk\nt.q.tk\n");
 }
 
 TEST(HierarchicalNameFormat,
@@ -775,11 +775,24 @@ TEST(HierarchicalNameFormat,
                        "      static string s = $sformatf(\"%m\");\n"
                        "      $display(\"%s\", s);\n"
                        "    end\n"
+                       "    fork : fk\n"
+                       "      static string s = $sformatf(\"%m\");\n"
+                       "      $display(\"%s\", s);\n"
+                       "    join\n"
                        "  endtask\n"
-                       "  initial tk();\n"
+                       "  task tl;\n"
+                       "    l: if (1) begin\n"
+                       "      static string s = $sformatf(\"%m\");\n"
+                       "      $display(\"%s\", s);\n"
+                       "    end\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    tk();\n"
+                       "    tl();\n"
+                       "  end\n"
                        "endmodule\n",
                        f),
-            "t.tk.b\nt.tk\n");
+            "t.tk.b\nt.tk\nt.tk.fk\nt.tl.l\n");
 }
 
 TEST(HierarchicalNameFormat,

@@ -36,29 +36,55 @@ namespace delta {
 
 namespace {
 
+struct StaticInitWalk {
+  SimContext* ctx = nullptr;
+  bool block_frames = false;
+};
+
+bool OpensBlockFrame(const Stmt* s, const StaticInitWalk& walk) {
+  return walk.block_frames &&
+         (s->kind == StmtKind::kBlock || s->kind == StmtKind::kFork);
+}
+
+void EnterStaticInitScope(const Stmt* s, const StaticInitWalk& walk) {
+  if (walk.ctx == nullptr || s->label.empty()) return;
+  if (OpensBlockFrame(s, walk)) {
+    walk.ctx->PushStaticScope(walk.ctx->StmtFrameName(s));
+  }
+  walk.ctx->PushActiveNamedScope(s->label);
+}
+
+void LeaveStaticInitScope(const Stmt* s, const StaticInitWalk& walk) {
+  if (walk.ctx == nullptr || s->label.empty()) return;
+  walk.ctx->PopActiveNamedScope();
+  if (OpensBlockFrame(s, walk)) {
+    walk.ctx->PopStaticScope(walk.ctx->StmtFrameName(s));
+  }
+}
+
 template <typename Visit>
-void WalkStaticInits(const Stmt* s, SimContext* ctx, const Visit& visit) {
+void WalkStaticInits(const Stmt* s, const StaticInitWalk& walk,
+                     const Visit& visit) {
   if (s == nullptr) return;
   if (s->kind == StmtKind::kVarDecl) {
     if (s->var_is_static && s->var_init != nullptr) visit(s);
     return;
   }
-  bool labeled = ctx != nullptr && !s->label.empty();
-  if (labeled) ctx->PushActiveNamedScope(s->label);
-  for (const Stmt* sub : s->stmts) WalkStaticInits(sub, ctx, visit);
-  for (const Stmt* sub : s->fork_stmts) WalkStaticInits(sub, ctx, visit);
-  WalkStaticInits(s->then_branch, ctx, visit);
-  WalkStaticInits(s->else_branch, ctx, visit);
-  WalkStaticInits(s->body, ctx, visit);
-  WalkStaticInits(s->for_body, ctx, visit);
+  EnterStaticInitScope(s, walk);
+  for (const Stmt* sub : s->stmts) WalkStaticInits(sub, walk, visit);
+  for (const Stmt* sub : s->fork_stmts) WalkStaticInits(sub, walk, visit);
+  WalkStaticInits(s->then_branch, walk, visit);
+  WalkStaticInits(s->else_branch, walk, visit);
+  WalkStaticInits(s->body, walk, visit);
+  WalkStaticInits(s->for_body, walk, visit);
   for (const CaseItem& item : s->case_items) {
-    WalkStaticInits(item.body, ctx, visit);
+    WalkStaticInits(item.body, walk, visit);
   }
-  if (labeled) ctx->PopActiveNamedScope();
+  LeaveStaticInitScope(s, walk);
 }
 
 void CollectStaticInits(const Stmt* s, std::vector<const Stmt*>& out) {
-  WalkStaticInits(s, nullptr, [&](const Stmt* decl) { out.push_back(decl); });
+  WalkStaticInits(s, {}, [&](const Stmt* decl) { out.push_back(decl); });
 }
 
 std::vector<const Stmt*> StaticInitsOf(const ModuleItem* func) {
@@ -96,7 +122,7 @@ void InitSubroutineStatics(const StaticLocalOwner& owner, SimContext& ctx,
   BindOwnerGenBlockConsts(owner.gen_block, ctx, arena);
   StaticFrame frame = StaticLocalsFrame(func->name, func);
   for (const Stmt* s : func->func_body_stmts) {
-    WalkStaticInits(s, &ctx, [&](const Stmt* decl) {
+    WalkStaticInits(s, {&ctx, true}, [&](const Stmt* decl) {
       ExecFuncVarDecl(decl, frame, ctx, arena);
     });
   }
@@ -405,7 +431,7 @@ void Lowerer::InitializeStaticLocals() {
       continue;
     }
     ctx_.PushScope();
-    WalkStaticInits(owner.body, &ctx_, [&](const Stmt* decl) {
+    WalkStaticInits(owner.body, {&ctx_, false}, [&](const Stmt* decl) {
       ExecVarDeclImpl(decl, ctx_, arena_);
     });
     ctx_.PopScope();

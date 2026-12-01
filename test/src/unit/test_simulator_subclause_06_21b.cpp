@@ -342,4 +342,32 @@ TEST(LifetimeSim, NamedBlocksStaticIsReachedBesideAnUnnamedBlocksTwin) {
             "2\n");
 }
 
+TEST(LifetimeSim, ASubroutinesNamedBlockStaticIsNotItsBodysTwin) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  task tk;\n"
+                       "    static int x = 1;\n"
+                       "    begin : b\n"
+                       "      static int x = 2;\n"
+                       "      $display(\"%0d\", x);\n"
+                       "    end\n"
+                       "    $display(\"%0d\", x);\n"
+                       "  endtask\n"
+                       "  function int fn();\n"
+                       "    static int y = 3;\n"
+                       "    begin : c\n"
+                       "      static int y = 4;\n"
+                       "      fn = y * 10;\n"
+                       "    end\n"
+                       "    fn = fn + y;\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    tk();\n"
+                       "    $display(\"%0d\", fn());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2\n1\n43\n");
+}
+
 }  // namespace
