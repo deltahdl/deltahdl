@@ -114,6 +114,16 @@ const ModuleItem* InstanceAmong(const Items& items, std::string_view name) {
   return nullptr;
 }
 
+// The type of the port of the given name, when the scope has ports.
+const DataType* PortType(const std::vector<PortDecl>* ports,
+                         std::string_view name) {
+  if (ports == nullptr) return nullptr;
+  for (const PortDecl& port : *ports) {
+    if (port.name == name) return &port.data_type;
+  }
+  return nullptr;
+}
+
 const ClassMember* OwnMember(const ClassDecl* cls, std::string_view name,
                              ClassMemberKind kind) {
   for (const ClassMember* member : cls->members) {
@@ -317,19 +327,17 @@ const ClassDecl* SubroutineNames::OwnClass() const {
   return scope_.classes.empty() ? nullptr : scope_.classes.front();
 }
 
+// The declared type of what a name before a dot refers to: a local or
+// formal, a property of an enclosing class or its bases, a port, or a
+// variable of an enclosing scope or the unit; nothing when the nearest
+// member of the name is a method.
 const DataType* SubroutineNames::HandleType(std::string_view handle) const {
   if (auto it = locals_.find(handle); it != locals_.end()) return it->second;
-  for (const ClassDecl* cls : scope_.classes) {
-    if (const ClassMember* member = MemberOf(cls, handle)) {
-      return member->kind == ClassMemberKind::kProperty ? &member->data_type
-                                                        : nullptr;
-    }
+  if (const ClassMember* member = EnclosingMember(handle)) {
+    return member->kind == ClassMemberKind::kProperty ? &member->data_type
+                                                      : nullptr;
   }
-  if (scope_.ports != nullptr) {
-    for (const PortDecl& port : *scope_.ports) {
-      if (port.name == handle) return &port.data_type;
-    }
-  }
+  if (const DataType* port = PortType(scope_.ports, handle)) return port;
   for (const Items* items : scope_.items) {
     const ModuleItem* var = ItemNamed(*items, handle, ModuleItemKind::kVarDecl);
     if (var != nullptr) return &var->data_type;
@@ -338,6 +346,16 @@ const DataType* SubroutineNames::HandleType(std::string_view handle) const {
   const ModuleItem* var =
       ItemNamed(unit_.cu_items, handle, ModuleItemKind::kVarDecl);
   return var == nullptr ? nullptr : &var->data_type;
+}
+
+// The member the nearest enclosing class declaring the name, or a base of
+// it, gives a name.
+const ClassMember* SubroutineNames::EnclosingMember(
+    std::string_view name) const {
+  for (const ClassDecl* cls : scope_.classes) {
+    if (const ClassMember* member = MemberOf(cls, name)) return member;
+  }
+  return nullptr;
 }
 
 // Follows a type written through a typedef to the type the typedef names.

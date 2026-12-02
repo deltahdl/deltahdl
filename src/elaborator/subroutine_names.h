@@ -25,11 +25,11 @@ struct SubroutineNameScope {
   const CompilationUnit* unit = nullptr;
   // The item lists enclosing the code, innermost first: generate block
   // bodies, then the design element's, the package's or the unit's items.
-  std::vector<const std::vector<ModuleItem*>*> items;
+  std::vector<const std::vector<ModuleItem*>*> items{};
   const std::vector<PortDecl>* ports = nullptr;
   // The classes enclosing the code, innermost first: the class of its method,
   // then each class that class is nested in.
-  std::vector<const ClassDecl*> classes;
+  std::vector<const ClassDecl*> classes{};
   // A package cannot refer to the compilation unit's items (§26.2).
   bool sees_unit = true;
 };
@@ -74,7 +74,7 @@ class SubroutineNames {
   // interface.
   struct Receiver {
     const ClassDecl* cls = nullptr;
-    std::optional<StdPackageMember> built_in;
+    std::optional<StdPackageMember> built_in{};
     const std::vector<ModuleItem*>* items = nullptr;
   };
 
@@ -92,6 +92,7 @@ class SubroutineNames {
   Receiver ReceiverOfType(const DataType& written) const;
   const ClassDecl* OwnClass() const;
   const DataType* HandleType(std::string_view handle) const;
+  const ClassMember* EnclosingMember(std::string_view name) const;
   const DataType* ResolvedType(const DataType& type) const;
   const ModuleItem* TypedefNamed(const DataType& type) const;
   const ClassDecl* ClassOfType(const DataType& type) const;
