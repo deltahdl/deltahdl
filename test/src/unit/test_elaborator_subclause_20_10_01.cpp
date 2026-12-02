@@ -168,12 +168,12 @@ TEST(ElabSeverityTask, MessageRecordsCallSiteFileAndLine) {
       "  $error(\"here\");\n"
       "endmodule\n",
       ef);
-  const std::vector<const Diagnostic*> reports =
+  const std::vector<const Diagnostic*> kReports =
       ElabSeverityReports(ef.diag.Diagnostics());
-  ASSERT_EQ(reports.size(), 1u);
-  EXPECT_EQ(ef.mgr.FilePath(reports[0]->loc.file_id), "<test>");
-  EXPECT_EQ(reports[0]->loc.line, 2u);
-  EXPECT_EQ(reports[0]->message, "elaboration ERROR in scope 'm': here");
+  ASSERT_EQ(kReports.size(), 1u);
+  EXPECT_EQ(ef.mgr.FilePath(kReports[0]->loc.file_id), "<test>");
+  EXPECT_EQ(kReports[0]->loc.line, 2u);
+  EXPECT_EQ(kReports[0]->message, "elaboration ERROR in scope 'm': here");
 }
 
 TEST(ElabSeverityTask, NoUserMessageLeavesBodyEmpty) {
@@ -183,11 +183,11 @@ TEST(ElabSeverityTask, NoUserMessageLeavesBodyEmpty) {
       "  $info;\n"
       "endmodule\n",
       ef);
-  const std::vector<const Diagnostic*> reports =
+  const std::vector<const Diagnostic*> kReports =
       ElabSeverityReports(ef.diag.Diagnostics());
-  ASSERT_EQ(reports.size(), 1u);
-  EXPECT_EQ(reports[0]->message, "elaboration INFO in scope 'm': ");
-  EXPECT_EQ(reports[0]->loc.line, 2u);
+  ASSERT_EQ(kReports.size(), 1u);
+  EXPECT_EQ(kReports[0]->message, "elaboration INFO in scope 'm': ");
+  EXPECT_EQ(kReports[0]->loc.line, 2u);
 }
 
 TEST(ElabSeverityTask, GenerateForZeroIterationsSkipsTask) {
