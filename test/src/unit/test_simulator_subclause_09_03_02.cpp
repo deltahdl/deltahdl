@@ -438,4 +438,35 @@ TEST(ParallelBlockSimulation,
             "123\n123\n123\n67\n123\n123\n");
 }
 
+TEST(ParallelBlockSimulation,
+     AFunctionsForkJoinNoneOfOnlyDeclarationsInitializesThemOnEachEntry) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int n = 0;\n"
+                       "  function int bump();\n"
+                       "    n++;\n"
+                       "    return n;\n"
+                       "  endfunction\n"
+                       "  function void fd();\n"
+                       "    fork\n"
+                       "      automatic int k = bump();\n"
+                       "    join_none\n"
+                       "  endfunction\n"
+                       "  task td();\n"
+                       "    fork\n"
+                       "      automatic int k = bump();\n"
+                       "    join_none\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    td();\n"
+                       "    $write(\"%0d\", n);\n"
+                       "    fd();\n"
+                       "    fd();\n"
+                       "    $display(\"%0d\", n);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "13\n");
+}
+
 }  // namespace

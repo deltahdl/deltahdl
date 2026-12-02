@@ -279,6 +279,7 @@ static ExecTask AwaitForkJoin(ForkJoinState* state) {
 }
 
 static void EnterForkScope(const Stmt* stmt, SimContext& ctx, Arena& arena) {
+  if (!BlockOpensScope(*stmt)) return;
   ctx.PushStaticScope(ctx.StmtFrameName(stmt));
   RestoreBlockAggregates(*stmt, ctx.StmtFrameName(stmt), ctx);
   if (stmt->label.empty()) return;
@@ -290,6 +291,7 @@ static void EnterForkScope(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 
 static void ExitForkScope(const Stmt* stmt, SimContext& ctx, Arena& arena,
                           bool ended) {
+  if (!BlockOpensScope(*stmt)) return;
   if (!stmt->label.empty()) {
     if (ended) SampleAtBlockEvent(stmt->label, false, ctx, arena);
     ctx.UnregisterNamedScope(stmt->label, ctx.CurrentProcess());
@@ -301,8 +303,7 @@ static void ExitForkScope(const Stmt* stmt, SimContext& ctx, Arena& arena,
 
 static ExecTask ExecFork(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   bool labeled = !stmt->label.empty();
-  bool scoped = BlockOpensScope(*stmt);
-  if (scoped) EnterForkScope(stmt, ctx, arena);
+  EnterForkScope(stmt, ctx, arena);
 
   uint32_t process_count = 0;
   for (auto* s : stmt->fork_stmts) {
@@ -333,11 +334,13 @@ static ExecTask ExecFork(const Stmt* stmt, SimContext& ctx, Arena& arena) {
       result = co_await AwaitForkJoin(state);
     }
   }
-  if (scoped) ExitForkScope(stmt, ctx, arena, result != StmtResult::kDisable);
-  if (labeled && result == StmtResult::kDisable &&
-      ctx.GetDisableTarget() == stmt->label) {
-    ctx.ClearDisableTarget();
-    result = StmtResult::kDone;
+  ExitForkScope(stmt, ctx, arena, result != StmtResult::kDisable);
+  if (labeled) {
+    if (result == StmtResult::kDisable &&
+        ctx.GetDisableTarget() == stmt->label) {
+      ctx.ClearDisableTarget();
+      result = StmtResult::kDone;
+    }
   }
   co_return result;
 }
