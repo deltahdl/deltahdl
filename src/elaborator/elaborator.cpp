@@ -272,10 +272,6 @@ void CollectConfigDelegationOverrides(
 
 struct DesignMetadata {
   bool simulation_blocked = false;
-  std::string last_severity;
-  std::string last_severity_msg;
-  std::string last_severity_scope;
-  SourceLoc last_severity_loc;
 };
 
 std::unordered_set<std::string_view> BuildTopModuleNameSet(
@@ -291,10 +287,6 @@ void CopyDesignMetadata(RtlirDesign* design, const CompilationUnit* unit,
   design->cu_class_decls.insert(design->cu_class_decls.end(),
                                 unit->classes.begin(), unit->classes.end());
   design->simulation_blocked = meta.simulation_blocked;
-  design->last_elab_severity = meta.last_severity;
-  design->last_elab_severity_msg = meta.last_severity_msg;
-  design->last_elab_severity_scope = meta.last_severity_scope;
-  design->last_elab_severity_loc = meta.last_severity_loc;
 
   design->cu_timescale = CompilationUnitTimescale(*unit);
   design->global_time_precision = ComputeGlobalTimePrecision(
@@ -517,9 +509,7 @@ RtlirDesign* Elaborator::ElaborateTops(
   FinalizeDesignTail(
       design, unit_,
       TypeNameSources{typedefs_, aggregate_typedef_names_, arena_},
-      DesignMetadata{elab_simulation_blocked_, elab_last_severity_,
-                     elab_last_severity_msg_, elab_last_severity_scope_,
-                     elab_last_severity_loc_});
+      DesignMetadata{elab_simulation_blocked_});
   RecordDesignAttributes(*design, diag_, cu_param_scope_);
   UnitScopeTables::PopulateUnitTypeFacts(*this, design);
   return design;

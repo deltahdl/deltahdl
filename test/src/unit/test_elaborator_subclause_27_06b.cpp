@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <set>
 #include <string>
+#include <string_view>
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
@@ -32,10 +34,18 @@ std::string SeverityBlock(const std::string& element, const std::string& body) {
   src += "\nmodule top;\n  e u();\nendmodule\n";
   SCOPED_TRACE(src);
   ElabFixture f;
-  auto* design = Elaborate(src, f);
-  if (design == nullptr) return "";
-  const std::string& scope = design->last_elab_severity_scope;
-  return scope.substr(scope.rfind('.') + 1);
+  Elaborate(src, f);
+  constexpr std::string_view kOpen = "in scope '";
+  for (const auto& diag : f.diag.Diagnostics()) {
+    if (diag.subclause != "20.10.1") continue;
+    size_t start = diag.message.find(kOpen);
+    if (start == std::string::npos) continue;
+    start += kOpen.size();
+    std::string scope =
+        diag.message.substr(start, diag.message.find('\'', start) - start);
+    return scope.substr(scope.rfind('.') + 1);
+  }
+  return "";
 }
 
 constexpr const char* kSecondBlock = "  if (1) begin logic b; end\n";

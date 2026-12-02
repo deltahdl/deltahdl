@@ -1,11 +1,23 @@
 #include <gtest/gtest.h>
 
+#include <vector>
+
+#include "common/diagnostic.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
 
 namespace {
+
+std::vector<const Diagnostic*> ElabSeverityReports(
+    const std::vector<Diagnostic>& diags) {
+  std::vector<const Diagnostic*> reports;
+  for (const auto& diag : diags) {
+    if (diag.subclause == "20.10.1") reports.push_back(&diag);
+  }
+  return reports;
+}
 
 TEST(ElabSeverityTask, FatalBlocksSimulation) {
   ElabFixture ef;
@@ -149,120 +161,33 @@ TEST(ElabSeverityTask, ErrorDoesNotAbortElaboration) {
                             "20.10.1"));
 }
 
-TEST(ElabSeverityTask, FatalMessageRecordsSeverityTag) {
-  ElabFixture ef;
-  auto* design = Elaborate(
-      "module m;\n"
-      "  $fatal(1, \"boom\");\n"
-      "endmodule\n",
-      ef);
-  ASSERT_NE(design, nullptr);
-  EXPECT_EQ(design->last_elab_severity, "FATAL");
-  EXPECT_TRUE(ReportedError(ef.diag.Diagnostics(),
-                            "elaboration FATAL in scope 'm': boom", 2,
-                            "20.10.1"));
-}
-
-TEST(ElabSeverityTask, ErrorMessageRecordsSeverityTag) {
-  ElabFixture ef;
-  auto* design = Elaborate(
-      "module m;\n"
-      "  $error(\"oops\");\n"
-      "endmodule\n",
-      ef);
-  ASSERT_NE(design, nullptr);
-  EXPECT_EQ(design->last_elab_severity, "ERROR");
-  EXPECT_TRUE(ReportedError(ef.diag.Diagnostics(),
-                            "elaboration ERROR in scope 'm': oops", 2,
-                            "20.10.1"));
-}
-
-TEST(ElabSeverityTask, WarningMessageRecordsSeverityTag) {
-  ElabFixture ef;
-  auto* design = Elaborate(
-      "module m;\n"
-      "  $warning(\"careful\");\n"
-      "endmodule\n",
-      ef);
-  ASSERT_NE(design, nullptr);
-  EXPECT_EQ(design->last_elab_severity, "WARNING");
-}
-
-TEST(ElabSeverityTask, InfoMessageRecordsSeverityTag) {
-  ElabFixture ef;
-  auto* design = Elaborate(
-      "module m;\n"
-      "  $info(\"fyi\");\n"
-      "endmodule\n",
-      ef);
-  ASSERT_NE(design, nullptr);
-  EXPECT_EQ(design->last_elab_severity, "INFO");
-}
-
 TEST(ElabSeverityTask, MessageRecordsCallSiteFileAndLine) {
   ElabFixture ef;
-  auto* design = Elaborate(
+  Elaborate(
       "module m;\n"
       "  $error(\"here\");\n"
       "endmodule\n",
       ef);
-  ASSERT_NE(design, nullptr);
-  EXPECT_NE(design->last_elab_severity_loc.file_id, 0u);
-  EXPECT_EQ(design->last_elab_severity_loc.line, 2u);
-  EXPECT_TRUE(ReportedError(ef.diag.Diagnostics(),
-                            "elaboration ERROR in scope 'm': here", 2,
-                            "20.10.1"));
-}
-
-TEST(ElabSeverityTask, MessageRecordsHierarchicalScope) {
-  ElabFixture ef;
-  auto* design = Elaborate(
-      "module top;\n"
-      "  $info(\"hi\");\n"
-      "endmodule\n",
-      ef);
-  ASSERT_NE(design, nullptr);
-  EXPECT_EQ(design->last_elab_severity_scope, "top");
-}
-
-TEST(ElabSeverityTask, MessageRecordsUserDefinedText) {
-  ElabFixture ef;
-  auto* design = Elaborate(
-      "module m;\n"
-      "  $error(\"parameter out of range\");\n"
-      "endmodule\n",
-      ef);
-  ASSERT_NE(design, nullptr);
-  EXPECT_EQ(design->last_elab_severity_msg, "parameter out of range");
-  EXPECT_TRUE(ReportedError(
-      ef.diag.Diagnostics(),
-      "elaboration ERROR in scope 'm': parameter out of range", 2, "20.10.1"));
+  const std::vector<const Diagnostic*> reports =
+      ElabSeverityReports(ef.diag.Diagnostics());
+  ASSERT_EQ(reports.size(), 1u);
+  EXPECT_EQ(ef.mgr.FilePath(reports[0]->loc.file_id), "<test>");
+  EXPECT_EQ(reports[0]->loc.line, 2u);
+  EXPECT_EQ(reports[0]->message, "elaboration ERROR in scope 'm': here");
 }
 
 TEST(ElabSeverityTask, NoUserMessageLeavesBodyEmpty) {
   ElabFixture ef;
-  auto* design = Elaborate(
+  Elaborate(
       "module m;\n"
       "  $info;\n"
       "endmodule\n",
       ef);
-  ASSERT_NE(design, nullptr);
-  EXPECT_EQ(design->last_elab_severity, "INFO");
-  EXPECT_TRUE(design->last_elab_severity_msg.empty());
-}
-
-TEST(ElabSeverityTask, FatalMessageRecordsUserDefinedText) {
-  ElabFixture ef;
-  auto* design = Elaborate(
-      "module m;\n"
-      "  $fatal(1, \"aborting now\");\n"
-      "endmodule\n",
-      ef);
-  ASSERT_NE(design, nullptr);
-  EXPECT_EQ(design->last_elab_severity_msg, "aborting now");
-  EXPECT_TRUE(ReportedError(ef.diag.Diagnostics(),
-                            "elaboration FATAL in scope 'm': aborting now", 2,
-                            "20.10.1"));
+  const std::vector<const Diagnostic*> reports =
+      ElabSeverityReports(ef.diag.Diagnostics());
+  ASSERT_EQ(reports.size(), 1u);
+  EXPECT_EQ(reports[0]->message, "elaboration INFO in scope 'm': ");
+  EXPECT_EQ(reports[0]->loc.line, 2u);
 }
 
 TEST(ElabSeverityTask, GenerateForZeroIterationsSkipsTask) {
@@ -342,19 +267,7 @@ TEST(ElabSeverityTask, FatalInsideProcedureDoesNotBlockSimulation) {
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(ef.has_errors);
   EXPECT_FALSE(design->simulation_blocked);
-  EXPECT_TRUE(design->last_elab_severity.empty());
-}
-
-TEST(ElabSeverityTask, LiteralArgumentAccepted) {
-  ElabFixture ef;
-  auto* design = Elaborate(
-      "module m;\n"
-      "  $info(\"v=%0d\", 42);\n"
-      "endmodule\n",
-      ef);
-  ASSERT_NE(design, nullptr);
-  EXPECT_FALSE(ef.has_errors);
-  EXPECT_EQ(design->last_elab_severity, "INFO");
+  EXPECT_TRUE(ElabSeverityReports(ef.diag.Diagnostics()).empty());
 }
 
 TEST(ElabSeverityTask, GenerateCaseSelectedBranchExecutesFatal) {
@@ -370,10 +283,10 @@ TEST(ElabSeverityTask, GenerateCaseSelectedBranchExecutesFatal) {
       ef);
   ASSERT_NE(design, nullptr);
   EXPECT_TRUE(design->simulation_blocked);
-  EXPECT_EQ(design->last_elab_severity, "FATAL");
   EXPECT_TRUE(ReportedError(ef.diag.Diagnostics(),
                             "elaboration FATAL in scope 'm.genblk1': one", 5,
                             "20.10.1"));
+  EXPECT_EQ(ElabSeverityReports(ef.diag.Diagnostics()).size(), 1u);
 }
 
 TEST(ElabSeverityTask, GenerateCaseUnselectedBranchSkipsTask) {
@@ -389,7 +302,9 @@ TEST(ElabSeverityTask, GenerateCaseUnselectedBranchSkipsTask) {
       ef);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(design->simulation_blocked);
-  EXPECT_EQ(design->last_elab_severity, "INFO");
+  EXPECT_TRUE(ReportedWarning(ef.diag.Diagnostics(), "': picked default", 5,
+                              "20.10.1"));
+  EXPECT_EQ(ElabSeverityReports(ef.diag.Diagnostics()).size(), 1u);
 }
 
 TEST(ElabSeverityTask, LocalparamArgumentAccepted) {
@@ -402,22 +317,9 @@ TEST(ElabSeverityTask, LocalparamArgumentAccepted) {
       ef);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(ef.has_errors);
-  EXPECT_EQ(design->last_elab_severity, "INFO");
-}
-
-TEST(ElabSeverityTask, GenvarArgumentAcceptedInGenerateFor) {
-  ElabFixture ef;
-  auto* design = Elaborate(
-      "module m;\n"
-      "  for (genvar i = 0; i < 2; i++) begin\n"
-      "    $info(\"branch %0d generated\", i);\n"
-      "  end\n"
-      "endmodule\n",
-      ef);
-  ASSERT_NE(design, nullptr);
-  EXPECT_FALSE(ef.has_errors);
-  EXPECT_EQ(design->last_elab_severity, "INFO");
-  EXPECT_FALSE(design->simulation_blocked);
+  EXPECT_TRUE(ReportedWarning(ef.diag.Diagnostics(),
+                              "elaboration INFO in scope 'm': lp=12", 3,
+                              "20.10.1"));
 }
 
 TEST(ElabSeverityTask, GenvarInCompoundArgAcceptedAndFatalExecutes) {

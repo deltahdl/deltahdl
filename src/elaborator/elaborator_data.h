@@ -344,11 +344,6 @@ class ElaboratorData {
 
   bool elab_simulation_blocked_ = false;
 
-  std::string elab_last_severity_;
-  std::string elab_last_severity_msg_;
-  std::string elab_last_severity_scope_;
-  SourceLoc elab_last_severity_loc_;
-
   std::vector<std::string> library_order_;
 
   bool library_order_strict_ = false;

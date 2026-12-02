@@ -144,10 +144,6 @@ void Elaborator::ValidateElabSystemTask(const ModuleItem* item,
   } else {
     diag_.Warning(item->loc, message, Subclause("20.10.1"));
   }
-  elab_last_severity_ = severity;
-  elab_last_severity_msg_ = user_msg;
-  elab_last_severity_scope_ = scope_name;
-  elab_last_severity_loc_ = item->loc;
   if (is_fatal || is_error) {
     elab_simulation_blocked_ = true;
   }

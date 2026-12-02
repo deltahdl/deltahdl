@@ -405,10 +405,6 @@ struct RtlirDesign : RtlirTypedefFacts {
 
   bool simulation_blocked = false;
 
-  std::string last_elab_severity;
-  std::string last_elab_severity_msg;
-  std::string last_elab_severity_scope;
-  SourceLoc last_elab_severity_loc;
   std::vector<TypeRefCompareResult> unit_type_ref_compares;
   std::vector<ModuleItem*> argument_typedefs;
 };
