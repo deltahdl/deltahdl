@@ -14,6 +14,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/restricted_function_calls.h"
+#include "elaborator/subroutine_names.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -679,7 +680,8 @@ void Elaborator::ValidateSubroutineCallArgs(const ModuleDecl* decl) {
   for (const auto* item : decl->items) {
     ValidateCallArgsInItem(item, ctx);
   }
-  ReportRestrictedCallsInElement(*decl, *unit_, InstancePath(), diag_);
+  const std::vector<InstanceScope> kPath = InstancePath();
+  ReportRestrictedCallsInElement(*decl, *unit_, kPath, diag_);
 }
 
 void ValidateUnitClassCallArgs(const CompilationUnit& unit, DiagEngine& diag) {
