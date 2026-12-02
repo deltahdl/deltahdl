@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace delta {
@@ -21,6 +22,7 @@ struct TypeSite {
   std::size_t end = 0;
   SiteKind kind = SiteKind::kModule;
   const TypeSite* outer = nullptr;
+  const std::unordered_map<std::string_view, DataType>* actuals = nullptr;
 };
 
 struct FoundItem {

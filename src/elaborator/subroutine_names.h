@@ -39,6 +39,7 @@ struct SubroutineNameScope {
   bool sees_unit = true;
   std::vector<InstanceScope> instance_path{};
   const TypeActuals* type_actuals = nullptr;
+  const ClassDecl* type_actuals_class = nullptr;
 };
 
 SubroutineNameScope InMethodClass(SubroutineNameScope where,
@@ -136,12 +137,10 @@ class SubroutineNames {
   Receiver NamedTypeReceiver(const DataType& type, const TypeSite& site) const;
   SitedType Resolved(const DataType& written, const TypeSite& site,
                      const TypeActuals* bound) const;
-  const DataType* ActualOf(const DataType& type, const ModuleItem* def,
-                           const TypeActuals* bound) const;
   const TypeActuals* BindingsOf(const ClassDecl& cls,
                                 const std::vector<DataType>& args,
-                                const TypeSite& site,
-                                const TypeActuals* bound) const;
+                                const TypeSite& site) const;
+  const TypeActuals* AttachedActuals(const ClassDecl* cls) const;
   Receiver BaseOf(const ClassDecl& cls, const TypeActuals* bindings) const;
   const DataType& Made(DataType type) const;
   const ClassDecl* OwnClass() const;
@@ -158,13 +157,15 @@ class SubroutineNames {
   const TypeSite* TypedefSites(const ClassDecl* cls,
                                const TypeSite* outer) const;
   std::vector<const TypeSite*> ChainOf(const std::vector<const Items*>& scopes,
-                                       SiteKind outermost) const;
+                                       SiteKind outermost,
+                                       const TypeActuals* actuals) const;
   const TypeSite* NewSite(const TypeSite& site) const;
 
   const SubroutineNameScope& scope_;
   const CompilationUnit& unit_;
   std::unordered_map<std::string_view, const DataType*> locals_;
   Items local_decls_;
+  Items no_items_;
   mutable std::deque<TypeSite> sites_;
   mutable std::deque<Items> typedef_lists_;
   mutable std::deque<DataType> made_types_;

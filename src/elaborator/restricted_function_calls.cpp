@@ -222,6 +222,7 @@ void ReportCallsInClassSpecializations(
     const TypeActuals kActuals = ClassTypeActuals(*found.cls, found.args);
     SubroutineNameScope where = ScopeDeclaring(*found.cls, unit);
     where.type_actuals = &kActuals;
+    where.type_actuals_class = found.cls;
     RestrictedCalls(where, diag).WalkClass(*found.cls);
     where.classes.insert(where.classes.begin(), found.cls);
     for (const ClassMember* member : found.cls->members) {

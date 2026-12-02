@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <deque>
-#include <initializer_list>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
@@ -266,6 +265,32 @@ ClassDeclaration DeclarationOf(const ClassDecl* cls,
   return found;
 }
 
+TypeActuals UnboundTypeParams(const ClassDecl& cls) {
+  DataType unknown;
+  unknown.kind = DataTypeKind::kVoid;
+  TypeActuals unbound;
+  for (const std::string_view kName : cls.type_param_names) {
+    unbound.emplace(kName, unknown);
+  }
+  return unbound;
+}
+
+const DataType* ActualOf(const SitedType& at, const FoundItem& def) {
+  const DataType& type = *at.type;
+  if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty()) {
+    return nullptr;
+  }
+  for (const TypeSite* site = &at.site;
+       site != nullptr && site->items != def.site.items; site = site->outer) {
+    if (site->actuals == nullptr) continue;
+    if (const auto kFound = site->actuals->find(type.type_name);
+        kFound != site->actuals->end()) {
+      return &kFound->second;
+    }
+  }
+  return nullptr;
+}
+
 }  // namespace
 
 SubroutineNameScope ScopeDeclaring(const ClassDecl& cls,
@@ -319,7 +344,9 @@ void SubroutineNames::OpenSites() {
   unit_site_ = NewSite({.items = &unit_.cu_items,
                         .end = unit_.cu_items.size(),
                         .kind = SiteKind::kUnit});
-  item_sites_ = ChainOf(scope_.items, OutermostSiteKind(scope_));
+  item_sites_ = ChainOf(
+      scope_.items, OutermostSiteKind(scope_),
+      scope_.type_actuals_class == nullptr ? scope_.type_actuals : nullptr);
   const TypeSite* outer = item_sites_.front();
   class_sites_.resize(scope_.classes.size());
   for (std::size_t i = scope_.classes.size(); i-- > 0;) {
@@ -526,7 +553,7 @@ SubroutineNames::Receiver SubroutineNames::UpwardScope(
     std::string_view name) const {
   for (const InstanceScope& level : scope_.instance_path) {
     const std::vector<const TypeSite*> kSites =
-        ChainOf(level.scopes, SiteKind::kModule);
+        ChainOf(level.scopes, SiteKind::kModule, nullptr);
     for (std::size_t i = 0; i < level.scopes.size(); ++i) {
       const Receiver kFound = ScopeAmong(*level.scopes[i], kSites[i], name);
       if (kFound.items != nullptr) return kFound;
@@ -661,8 +688,7 @@ SubroutineNames::Receiver SubroutineNames::ReceiverOfType(
 SubroutineNames::Receiver SubroutineNames::NamedTypeReceiver(
     const DataType& type, const TypeSite& site) const {
   if (const ClassDecl* cls = ClassOfType(type, site)) {
-    return {.cls = cls,
-            .bindings = BindingsOf(*cls, type.type_params, site, nullptr)};
+    return {.cls = cls, .bindings = BindingsOf(*cls, type.type_params, site)};
   }
   if (NamedItemOf(unit_, site, type, ModuleItemKind::kCovergroupDecl).item !=
       nullptr) {
@@ -679,11 +705,11 @@ SitedType SubroutineNames::Resolved(const DataType& written,
                                     const TypeSite& site,
                                     const TypeActuals* bound) const {
   SitedType at{.type = &written, .site = site};
+  if (bound != nullptr) at.site.actuals = bound;
   bool substituted = false;
-  for (FoundItem def = TypedefOf(unit_, site, written);;
+  for (FoundItem def = TypedefOf(unit_, at.site, written);;
        def = TypedefOf(unit_, at.site, *at.type)) {
-    const DataType* actual =
-        substituted ? nullptr : ActualOf(*at.type, def.item, bound);
+    const DataType* actual = substituted ? nullptr : ActualOf(at, def);
     if (actual != nullptr) {
       at.type = actual;
       substituted = true;
@@ -694,31 +720,14 @@ SitedType SubroutineNames::Resolved(const DataType& written,
   }
 }
 
-const DataType* SubroutineNames::ActualOf(const DataType& type,
-                                          const ModuleItem* def,
-                                          const TypeActuals* bound) const {
-  if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty() ||
-      (def != nullptr && !DeclaresTypeParam(*def))) {
-    return nullptr;
-  }
-  for (const TypeActuals* actuals : {bound, scope_.type_actuals}) {
-    if (actuals == nullptr) continue;
-    if (const auto kFound = actuals->find(type.type_name);
-        kFound != actuals->end()) {
-      return &kFound->second;
-    }
-  }
-  return nullptr;
-}
-
 const TypeActuals* SubroutineNames::BindingsOf(
     const ClassDecl& cls, const std::vector<DataType>& args,
-    const TypeSite& site, const TypeActuals* bound) const {
+    const TypeSite& site) const {
   if (cls.type_param_names.empty()) return nullptr;
   std::vector<DataType> written = args;
   for (DataType& arg : written) {
     const std::string_view kName = arg.param_arg_name;
-    arg = DataType(*Resolved(arg, site, bound).type);
+    arg = DataType(*Resolved(arg, site, nullptr).type);
     arg.param_arg_name = kName;
   }
   return &bindings_.emplace_back(ClassTypeActuals(cls, written));
@@ -728,9 +737,19 @@ SubroutineNames::Receiver SubroutineNames::BaseOf(
     const ClassDecl& cls, const TypeActuals* bindings) const {
   const ClassDecl* base = FindBaseClass(&cls, &unit_);
   if (base == nullptr) return {};
+  const TypeSite* header = NewSite(
+      {.items = &no_items_,
+       .outer = DeclaringSite(&cls),
+       .actuals = bindings != nullptr ? bindings : AttachedActuals(&cls)});
   return {.cls = base,
-          .bindings = BindingsOf(*base, cls.base_class_type_params,
-                                 *DeclaringSite(&cls), bindings)};
+          .bindings = BindingsOf(*base, cls.base_class_type_params, *header)};
+}
+
+const TypeActuals* SubroutineNames::AttachedActuals(
+    const ClassDecl* cls) const {
+  if (cls == scope_.type_actuals_class) return scope_.type_actuals;
+  if (cls->type_param_names.empty()) return nullptr;
+  return &bindings_.emplace_back(UnboundTypeParams(*cls));
 }
 
 const DataType& SubroutineNames::Made(DataType type) const {
@@ -836,14 +855,17 @@ const TypeSite* SubroutineNames::TypedefSites(const ClassDecl* cls,
   }
   for (auto it = lineage.rbegin(); it != lineage.rend(); ++it) {
     const Items& typedefs = typedef_lists_.emplace_back(ClassTypedefs(**it));
-    outer =
-        NewSite({.items = &typedefs, .end = typedefs.size(), .outer = outer});
+    outer = NewSite({.items = &typedefs,
+                     .end = typedefs.size(),
+                     .outer = outer,
+                     .actuals = AttachedActuals(*it)});
   }
   return outer;
 }
 
 std::vector<const TypeSite*> SubroutineNames::ChainOf(
-    const std::vector<const Items*>& scopes, SiteKind outermost) const {
+    const std::vector<const Items*>& scopes, SiteKind outermost,
+    const TypeActuals* actuals) const {
   std::vector<const TypeSite*> chain(scopes.size());
   const TypeSite* outer = nullptr;
   SiteKind kind = outermost;
@@ -851,7 +873,8 @@ std::vector<const TypeSite*> SubroutineNames::ChainOf(
     outer = NewSite({.items = scopes[i],
                      .end = scopes[i]->size(),
                      .kind = kind,
-                     .outer = outer});
+                     .outer = outer,
+                     .actuals = std::exchange(actuals, nullptr)});
     chain[i] = outer;
     kind = SiteKind::kModule;
   }

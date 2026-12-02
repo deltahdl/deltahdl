@@ -25,7 +25,8 @@ FoundItem ItemBefore(const TypeSite& site, ModuleItemKind kind,
     const ModuleItem& item = *(*site.items)[i];
     if (item.kind == kind && DeclaredName(item) == name &&
         item.forward_type_kind == DataTypeKind::kImplicit) {
-      found = {&item, {site.items, i, site.kind, site.outer}};
+      found = {.item = &item, .site = site};
+      found.site.end = i;
     }
   }
   return found;

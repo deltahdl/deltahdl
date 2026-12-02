@@ -534,6 +534,53 @@ TEST(FunctionTaskEnableElaboration,
   }
 }
 
+void ExpectNearestDeclarationNamesTheType(const std::string& src,
+                                          const std::string& enable) {
+  ExpectSpecializedEnableReported(
+      {Replaced(Replaced(src, "NEARER", "mailbox"), "FARTHER", "KP"),
+       enable,
+       {}});
+  ExpectAccepted(Replaced(Replaced(src, "NEARER", "KP"), "FARTHER", "mailbox"));
+}
+
+TEST(FunctionTaskEnableElaboration,
+     ATaskEnabledThroughATypeParameterIsCheckedAgainstItsNearestDeclaration) {
+  const std::string kMethod =
+      "  T mb;\n  function void f();\n    mb.put(1);\n  endfunction\n";
+  const std::string kBase =
+      "typedef FARTHER U;\nclass B #(type T = int);\n  T mb;\nendclass\n"
+      "class D #(type U = int) extends B #(U);\n";
+  const std::string kInstance = "endmodule\nmodule m;\n  c #(NEARER) u();\n";
+  const std::vector<std::pair<std::string, std::string>> kCases = {
+      {"module m #(parameter type T = FARTHER);\n  class C;\n"
+       "    parameter type T = NEARER;\n" +
+           kMethod + "  endclass\n",
+       "mb.put(1);"},
+      {"module m;\n  typedef FARTHER T;\n  class H #(type T = int);\n" +
+           kMethod + "  endclass\n  H #(NEARER) x;\n",
+       "mb.put(1);"},
+      {"typedef FARTHER T;\nclass H #(type T = int);\n" + kMethod +
+           "endclass\nmodule m;\n  H #(NEARER) x;\n",
+       "mb.put(1);"},
+      {"typedef FARTHER T;\nmodule c #(parameter type T = int);\n" + kMethod +
+           kInstance,
+       "mb.put(1);"},
+      {"package pk;\n  typedef FARTHER T;\nendpackage\n"
+       "module c import pk::*; #(parameter type T = int);\n" +
+           kMethod + kInstance,
+       "mb.put(1);"},
+      {kBase + "  function void f();\n    mb.put(1);\n  endfunction\n"
+               "endclass\nmodule m;\n  D #(NEARER) d;\n",
+       "mb.put(1);"},
+      {kBase + "endclass\nmodule m;\n  D #(NEARER) d;\n"
+               "  function void f();\n    d.mb.put(1);\n  endfunction\n",
+       "d.mb.put(1);"}};
+  for (const auto& [src, enable] : kCases) {
+    ExpectNearestDeclarationNamesTheType(ClassKP() + src + "endmodule\n",
+                                         enable);
+  }
+}
+
 TEST(
     FunctionRestrictedCallElaboration,
     AnOutputFunctionCalledThroughAVariableTypedByAModuleTypeParameterIsReported) {
