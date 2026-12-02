@@ -189,7 +189,7 @@ static bool TryScheduleConcurrentAssertAction(const Stmt* action,
   auto* p =
       CreateAssertionChildProcess(ctx, arena, ConcurrentAssertActionRegion());
   p->is_reactive = true;
-  p->coro = ConcurrentAssertActionCoroutine(action, ctx.ActiveNamedScopes(),
+  p->coro = ConcurrentAssertActionCoroutine(action, ctx.NamedScopePath(),
                                             ctx.AssertionSamples().Bindings(),
                                             ctx, arena)
                 .Release();

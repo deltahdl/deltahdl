@@ -37,7 +37,11 @@ void ScopeStack::EnterSubroutineScope(std::string_view package,
 
 const ModuleItem* SimContext::EnterSubroutinePackage(const ModuleItem* func) {
   if (func != nullptr) {
-    EnterSubroutineScope(SubroutinePackage(func), active_scope_stack_.size());
+    size_t inherited = current_process_ != nullptr
+                           ? current_process_->spawned_in_named_scopes.size()
+                           : 0;
+    EnterSubroutineScope(SubroutinePackage(func),
+                         inherited + active_scope_stack_.size());
   }
   return func;
 }
@@ -241,6 +245,18 @@ void SimContext::PushActiveNamedScope(std::string_view name) {
 
 const std::vector<std::string_view>& SimContext::ActiveNamedScopes() const {
   return active_scope_stack_;
+}
+
+std::vector<std::string_view> SimContext::NamedScopePath() const {
+  std::vector<std::string_view> path;
+  if (current_process_ != nullptr) {
+    path = current_process_->spawned_in_named_scopes;
+  }
+  path.insert(path.end(), active_scope_stack_.begin(),
+              active_scope_stack_.end());
+  size_t base = std::min(SubroutineNamedScopeBase(), path.size());
+  path.erase(path.begin(), path.begin() + static_cast<std::ptrdiff_t>(base));
+  return path;
 }
 
 Variable* SimContext::CreateLocalVariable(std::string_view name, uint32_t width,

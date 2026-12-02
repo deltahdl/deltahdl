@@ -267,8 +267,7 @@ TEST(HierarchicalNameFormat,
             "t.tk.b\nt.tk\nt.tk.fk\nt.tl.l\n");
 }
 
-TEST(HierarchicalNameFormat,
-     DISABLED_AnUnnamedForkInsideANamedBlockNamesTheBlock) {
+TEST(HierarchicalNameFormat, AnUnnamedForkInsideANamedBlockNamesTheBlock) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module chip;\n"
                        "  initial begin : b\n"
@@ -281,7 +280,7 @@ TEST(HierarchicalNameFormat,
             "chip.b\n");
 }
 
-TEST(HierarchicalNameFormat, DISABLED_ANamedForkWithJoinNamesTheFork) {
+TEST(HierarchicalNameFormat, ANamedForkWithJoinNamesTheFork) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module chip;\n"
                        "  initial begin\n"
@@ -295,7 +294,7 @@ TEST(HierarchicalNameFormat, DISABLED_ANamedForkWithJoinNamesTheFork) {
             "chip.f\n");
 }
 
-TEST(HierarchicalNameFormat, DISABLED_ANamedForkWithJoinAnyNamesTheFork) {
+TEST(HierarchicalNameFormat, ANamedForkWithJoinAnyNamesTheFork) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module chip;\n"
                        "  initial begin\n"
@@ -309,7 +308,7 @@ TEST(HierarchicalNameFormat, DISABLED_ANamedForkWithJoinAnyNamesTheFork) {
             "chip.f\n");
 }
 
-TEST(HierarchicalNameFormat, DISABLED_ANamedForkWithJoinNoneNamesTheFork) {
+TEST(HierarchicalNameFormat, ANamedForkWithJoinNoneNamesTheFork) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module chip;\n"
                        "  initial begin\n"
@@ -323,7 +322,7 @@ TEST(HierarchicalNameFormat, DISABLED_ANamedForkWithJoinNoneNamesTheFork) {
             "chip.f\n");
 }
 
-TEST(HierarchicalNameFormat, DISABLED_ANamedBlockInsideANamedForkNamesBoth) {
+TEST(HierarchicalNameFormat, ANamedBlockInsideANamedForkNamesBoth) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module chip;\n"
                        "  initial fork : f\n"
@@ -336,7 +335,7 @@ TEST(HierarchicalNameFormat, DISABLED_ANamedBlockInsideANamedForkNamesBoth) {
             "chip.f.b\n");
 }
 
-TEST(HierarchicalNameFormat, DISABLED_AnUnnamedForkInsideATaskNamesTheTask) {
+TEST(HierarchicalNameFormat, AnUnnamedForkInsideATaskNamesTheTask) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module chip;\n"
                        "  task tk;\n"
@@ -350,8 +349,7 @@ TEST(HierarchicalNameFormat, DISABLED_AnUnnamedForkInsideATaskNamesTheTask) {
             "chip.tk\n");
 }
 
-TEST(HierarchicalNameFormat,
-     DISABLED_AForkJoinNoneInsideAFunctionNamesTheFunction) {
+TEST(HierarchicalNameFormat, AForkJoinNoneInsideAFunctionNamesTheFunction) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module chip;\n"
                        "  function void fn();\n"
@@ -484,6 +482,191 @@ TEST(HierarchicalNameFormat, DISABLED_AClassMethodNamesTheClassAndTheMethod) {
       f);
   EXPECT_NE(out.find('C'), std::string::npos) << out;
   EXPECT_NE(out.find("cm"), std::string::npos) << out;
+}
+
+TEST(HierarchicalNameFormat,
+     AnUnnamedForkOfEachJoinInsideANamedBlockNamesTheBlock) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module chip;\n"
+                       "  initial begin : b\n"
+                       "    fork\n"
+                       "      $display(\"1 %m\");\n"
+                       "    join\n"
+                       "    fork\n"
+                       "      $display(\"2 %m\");\n"
+                       "    join_any\n"
+                       "    fork\n"
+                       "      #2 $display(\"3 %m\");\n"
+                       "    join_none\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 chip.b\n2 chip.b\n3 chip.b\n");
+}
+
+TEST(HierarchicalNameFormat, ANamedForkInEachPlaceNamesTheForkUnderThatPlace) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface ifc;\n"
+                       "  initial #1 fork : f\n"
+                       "    $display(\"%m\");\n"
+                       "  join\n"
+                       "endinterface\n"
+                       "program prg;\n"
+                       "  initial #3 fork : f\n"
+                       "    $display(\"%m\");\n"
+                       "  join\n"
+                       "endprogram\n"
+                       "module chip;\n"
+                       "  ifc u();\n"
+                       "  prg p();\n"
+                       "  if (1) begin : g\n"
+                       "    initial #2 fork : f\n"
+                       "      $display(\"%m\");\n"
+                       "    join\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "chip.u.f\nchip.g.f\nchip.p.f\n");
+}
+
+TEST(HierarchicalNameFormat, AForkNestedInANamedForkNamesEachEnclosingFork) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module chip;\n"
+                       "  initial fork : f1\n"
+                       "    fork : f2\n"
+                       "      $display(\"%m\");\n"
+                       "    join\n"
+                       "    fork\n"
+                       "      #1 $display(\"%m\");\n"
+                       "    join\n"
+                       "  join\n"
+                       "endmodule\n",
+                       f),
+            "chip.f1.f2\nchip.f1\n");
+}
+
+TEST(HierarchicalNameFormat, ASubroutineCalledInAForkIsNamedByItselfAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module chip;\n"
+                       "  task tk;\n"
+                       "    $display(\"%m\");\n"
+                       "  endtask\n"
+                       "  function void fn();\n"
+                       "    $display(\"%m\");\n"
+                       "  endfunction\n"
+                       "  initial begin : b\n"
+                       "    fork : f\n"
+                       "      tk();\n"
+                       "      #1 fn();\n"
+                       "    join\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "chip.tk\nchip.fn\n");
+}
+
+TEST(HierarchicalNameFormat,
+     AForkInATaskCalledFromANamedBlockOrAForkNamesTheTask) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module chip;\n"
+                       "  task tk;\n"
+                       "    fork\n"
+                       "      $display(\"1 %m\");\n"
+                       "    join\n"
+                       "    fork : g\n"
+                       "      $display(\"2 %m\");\n"
+                       "    join\n"
+                       "  endtask\n"
+                       "  initial begin : b\n"
+                       "    tk();\n"
+                       "    fork : f\n"
+                       "      tk();\n"
+                       "    join\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 chip.tk\n2 chip.tk.g\n1 chip.tk\n2 chip.tk.g\n");
+}
+
+TEST(HierarchicalNameFormat,
+     ANamedForkJoinNoneInAFunctionNamesTheFunctionAndTheFork) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module chip;\n"
+                       "  function void fn();\n"
+                       "    fork : g\n"
+                       "      automatic string s = $sformatf(\"%m\");\n"
+                       "      $display(\"%s %m\", s);\n"
+                       "    join_none\n"
+                       "  endfunction\n"
+                       "  initial begin : b\n"
+                       "    fn();\n"
+                       "    #1;\n"
+                       "    fork : f\n"
+                       "      fn();\n"
+                       "    join\n"
+                       "    #1;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "chip.fn.g chip.fn.g\nchip.fn.g chip.fn.g\n");
+}
+
+TEST(HierarchicalNameFormat, AStrobeOrMonitorInANamedForkNamesTheFork) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module chip;\n"
+                       "  int x = 5;\n"
+                       "  initial fork : f\n"
+                       "    $strobe(\"1 %m\");\n"
+                       "    #1 $monitor(\"2 %m %0d\", x);\n"
+                       "  join\n"
+                       "endmodule\n",
+                       f),
+            "1 chip.f\n2 chip.f 5\n");
+}
+
+TEST(HierarchicalNameFormat,
+     ALabelledImmediateOrDeferredAssertionInANamedForkNamesBoth) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module chip;\n"
+                       "  initial fork : f\n"
+                       "    a1: assert (1) $display(\"%m\");\n"
+                       "    a2: assert #0 (1) $display(\"%m\");\n"
+                       "    a3: assert final (1) $display(\"%m\");\n"
+                       "  join\n"
+                       "endmodule\n",
+                       f),
+            "chip.f.a1\nchip.f.a2\nchip.f.a3\n");
+}
+
+TEST(HierarchicalNameFormat,
+     ALabelledConcurrentAssertionInAForkNamesTheEnclosingNames) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module chip;\n"
+      "  logic clk = 0;\n"
+      "  logic a = 1;\n"
+      "  always #5 clk = ~clk;\n"
+      "  always @(posedge clk) begin : fb\n"
+      "    fork\n"
+      "      fa: assert property (@(posedge clk) a)\n"
+      "        else $display(\"%m %0d\", $time);\n"
+      "    join\n"
+      "  end\n"
+      "  always @(posedge clk) fork : fk\n"
+      "    ka: assert property (@(posedge clk) a)\n"
+      "      else $display(\"%m %0d\", $time);\n"
+      "  join\n"
+      "  initial begin\n"
+      "    #10 a = 0;\n"
+      "    #10 a = 1;\n"
+      "    #20 $finish;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_NE(out.find("chip.fb.fa 15\n"), std::string::npos) << out;
+  EXPECT_NE(out.find("chip.fk.ka 15\n"), std::string::npos) << out;
+  EXPECT_EQ(out.find("chip.fa "), std::string::npos) << out;
+  EXPECT_EQ(out.find("chip.ka "), std::string::npos) << out;
 }
 
 }  // namespace

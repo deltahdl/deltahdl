@@ -1,9 +1,7 @@
 #include "simulator/scope_hier_name.h"
 
-#include <cstddef>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "simulator/process.h"
 #include "simulator/sim_context.h"
@@ -65,10 +63,7 @@ std::string ScopeHierName(const SimContext& ctx) {
   Process* proc = ctx.CurrentProcess();
   std::string name = proc != nullptr ? CurrentProcessHierName(*proc, ctx)
                                      : LoweringHierName(ctx);
-  const std::vector<std::string_view>& scopes = ctx.ActiveNamedScopes();
-  for (size_t i = ctx.SubroutineNamedScopeBase(); i < scopes.size(); ++i) {
-    AppendLevel(name, scopes[i]);
-  }
+  for (std::string_view scope : ctx.NamedScopePath()) AppendLevel(name, scope);
   return name;
 }
 

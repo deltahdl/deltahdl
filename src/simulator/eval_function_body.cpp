@@ -139,6 +139,7 @@ static FuncFlow ExecFuncBlock(const Stmt* stmt, const FuncExecCtx& exec) {
 static FuncFlow ExecFuncFork(const Stmt* stmt, const FuncExecCtx& exec) {
   bool scoped = BlockOpensScope(*stmt);
   if (scoped) exec.ctx.PushStaticScope(exec.ctx.StmtFrameName(stmt));
+  FuncNamedScope scope(stmt->label, exec);
   for (const Stmt* s : stmt->fork_stmts) {
     if (IsForkBlockItemDecl(s)) ExecFuncStmt(s, exec);
   }

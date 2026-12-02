@@ -251,6 +251,7 @@ class SimContext : public DeclaredNameTables,
   void PushActiveNamedScope(std::string_view name);
   void PopActiveNamedScope() { active_scope_stack_.pop_back(); }
   const std::vector<std::string_view>& ActiveNamedScopes() const;
+  std::vector<std::string_view> NamedScopePath() const;
 
   void AddPendingViolation(SourceLoc loc, std::string msg, Subclause subclause,
                            CaseQualifier qual = CaseQualifier::kUnique);

@@ -16,6 +16,7 @@ std::shared_ptr<Process> SnapshotCallingProcess(SimContext& ctx) {
   snap->inst_prefix = proc->inst_prefix;
   snap->gen_prefixes = proc->gen_prefixes;
   snap->gen_block_name = proc->gen_block_name;
+  snap->spawned_in_named_scopes = proc->spawned_in_named_scopes;
   snap->saved_named_scopes = ctx.ActiveNamedScopes();
   ctx.CopyCarriedStacksTo(*snap);
   return snap;
