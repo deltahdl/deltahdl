@@ -635,13 +635,13 @@ bool ElaboratorClassRules::NamesClassType(std::string_view name) const {
   DataType named;
   named.kind = DataTypeKind::kNamed;
   named.type_name = name;
-  const DataType& kLast = LastTypeInChain(
+  const DataType& last = LastTypeInChain(
       LastTypeInChain(LastTypeInChain(named, local_typedefs_), item_typedefs_),
       typedefs_);
-  if (kLast.kind != DataTypeKind::kNamed) return false;
-  if (kLast.scope_name.empty()) return class_names_.contains(kLast.type_name);
-  return class_names_.contains(std::string(kLast.scope_name) +
-                               "::" + std::string(kLast.type_name));
+  if (last.kind != DataTypeKind::kNamed) return false;
+  if (last.scope_name.empty()) return class_names_.contains(last.type_name);
+  return class_names_.contains(std::string(last.scope_name) +
+                               "::" + std::string(last.type_name));
 }
 
 void ElaboratorClassRules::RecordBlockTypedef(const Stmt& s) {
@@ -678,7 +678,7 @@ void ElaboratorClassRules::WalkStmtsForClassHandleOps(const Stmt* s) {
       var_types_,
       keyword_typed_params_,
       unit_,
-      [this](std::string_view name) { return NamesClassType(name); }};
+      std::bind_front(&ElaboratorClassRules::NamesClassType, this)};
 
   if (s->kind == StmtKind::kVarDecl &&
       s->var_decl_type.kind == DataTypeKind::kNamed &&
@@ -760,7 +760,7 @@ void ElaboratorClassRules::ValidateClassHandleOps(const ModuleDecl* decl) {
       var_types_,
       keyword_typed_params_,
       unit_,
-      [this](std::string_view name) { return NamesClassType(name); }};
+      std::bind_front(&ElaboratorClassRules::NamesClassType, this)};
   for (const auto* item : decl->items) {
     if (item->kind == ModuleItemKind::kVarDecl && item->init_expr &&
         item->data_type.kind == DataTypeKind::kNamed &&

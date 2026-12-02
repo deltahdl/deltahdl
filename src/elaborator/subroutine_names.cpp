@@ -373,7 +373,8 @@ NamedCallee SubroutineNames::BareCallee(std::string_view name) const {
 std::optional<NamedCallee> SubroutineNames::LocalCallee(
     std::string_view name) const {
   for (const ClassDecl* cls : scope_.classes) {
-    if (const std::optional<NamedCallee> kGiven = ClassCallee(cls, name)) {
+    if (const std::optional<NamedCallee> kGiven =
+            ClassCallee({.cls = cls}, name)) {
       return kGiven;
     }
   }
@@ -424,10 +425,7 @@ NamedCallee SubroutineNames::UpwardCallee(std::string_view name) const {
 NamedCallee SubroutineNames::ReceiverCallee(const Receiver& receiver,
                                             std::string_view name) const {
   if (receiver.cls != nullptr) {
-    NamedCallee callee =
-        ClassCallee(receiver.cls, name).value_or(NamedCallee{});
-    callee.bindings = receiver.bindings;
-    return callee;
+    return ClassCallee(receiver, name).value_or(NamedCallee{});
   }
   if (receiver.built_in) {
     return BuiltInCallee(receiver.built_in, name).value_or(NamedCallee{});
@@ -437,16 +435,18 @@ NamedCallee SubroutineNames::ReceiverCallee(const Receiver& receiver,
 }
 
 std::optional<NamedCallee> SubroutineNames::ClassCallee(
-    const ClassDecl* cls, std::string_view name) const {
+    const Receiver& at, std::string_view name) const {
   if (const ClassMember* method =
-          OwnMember(cls, name, ClassMemberKind::kMethod)) {
-    return NamedCallee{.subroutine = method->method, .site = ClassSite(cls)};
+          OwnMember(at.cls, name, ClassMemberKind::kMethod)) {
+    return NamedCallee{.subroutine = method->method,
+                       .site = ClassSite(at.cls),
+                       .bindings = at.bindings};
   }
-  const ClassDecl* base = FindBaseClass(cls, &unit_);
-  if (base == nullptr) {
-    return BuiltInCallee(StdPackageMemberNamed(cls->base_class), name);
+  const Receiver kBase = BaseOf(*at.cls, at.bindings);
+  if (kBase.cls == nullptr) {
+    return BuiltInCallee(StdPackageMemberNamed(at.cls->base_class), name);
   }
-  return ClassCallee(base, name);
+  return ClassCallee(kBase, name);
 }
 
 SubroutineNames::Receiver SubroutineNames::ReceiverOf(const Expr& path) const {
@@ -500,16 +500,15 @@ SubroutineNames::Receiver SubroutineNames::NamedReceiver(
   if (kName == "this") return {.cls = own};
   if (kName == "super") {
     if (own == nullptr) return {};
-    if (const ClassDecl* base = FindBaseClass(own, &unit_)) {
-      return {.cls = base};
-    }
+    const Receiver kBase = BaseOf(*own, nullptr);
+    if (kBase.cls != nullptr) return kBase;
     return {.built_in = StdPackageMemberNamed(own->base_class)};
   }
   const Declared kHandle =
       path.scope_prefix == "$unit" ? UnitVar(kName) : HandleType(kName);
   if (kHandle.coverage) return {.coverage = true};
   if (kHandle.type != nullptr) {
-    return ReceiverOfType(*kHandle.type, kHandle.site);
+    return ReceiverOfType(*kHandle.type, kHandle.site, kHandle.bindings);
   }
   return ScopeReceiver(kName);
 }
@@ -627,13 +626,13 @@ SubroutineNames::Receiver SubroutineNames::MemberReceiver(
 
 SubroutineNames::Receiver SubroutineNames::ClassMemberReceiver(
     const Receiver& outer, std::string_view name) const {
-  const FoundMember kMember = MemberOf(outer.cls, name);
+  const FoundMember kMember = MemberOf(outer, name);
   if (kMember.member == nullptr) return {};
   if (kMember.member->kind == ClassMemberKind::kCovergroup) {
     return {.coverage = true};
   }
   return ReceiverOfType(MemberType(*kMember.member), ClassSite(kMember.owner),
-                        kMember.owner == outer.cls ? outer.bindings : nullptr);
+                        kMember.bindings);
 }
 
 SubroutineNames::Receiver SubroutineNames::AggregateMember(
@@ -662,7 +661,8 @@ SubroutineNames::Receiver SubroutineNames::ReceiverOfType(
 SubroutineNames::Receiver SubroutineNames::NamedTypeReceiver(
     const DataType& type, const TypeSite& site) const {
   if (const ClassDecl* cls = ClassOfType(type, site)) {
-    return {.cls = cls, .bindings = BindingsOf(*cls, type.type_params, site)};
+    return {.cls = cls,
+            .bindings = BindingsOf(*cls, type.type_params, site, nullptr)};
   }
   if (NamedItemOf(unit_, site, type, ModuleItemKind::kCovergroupDecl).item !=
       nullptr) {
@@ -713,15 +713,24 @@ const DataType* SubroutineNames::ActualOf(const DataType& type,
 
 const TypeActuals* SubroutineNames::BindingsOf(
     const ClassDecl& cls, const std::vector<DataType>& args,
-    const TypeSite& site) const {
+    const TypeSite& site, const TypeActuals* bound) const {
   if (cls.type_param_names.empty()) return nullptr;
   std::vector<DataType> written = args;
   for (DataType& arg : written) {
     const std::string_view kName = arg.param_arg_name;
-    arg = DataType(*Resolved(arg, site, nullptr).type);
+    arg = DataType(*Resolved(arg, site, bound).type);
     arg.param_arg_name = kName;
   }
   return &bindings_.emplace_back(ClassTypeActuals(cls, written));
+}
+
+SubroutineNames::Receiver SubroutineNames::BaseOf(
+    const ClassDecl& cls, const TypeActuals* bindings) const {
+  const ClassDecl* base = FindBaseClass(&cls, &unit_);
+  if (base == nullptr) return {};
+  return {.cls = base,
+          .bindings = BindingsOf(*base, cls.base_class_type_params,
+                                 *DeclaringSite(&cls), bindings)};
 }
 
 const DataType& SubroutineNames::Made(DataType type) const {
@@ -766,11 +775,12 @@ SubroutineNames::Declared SubroutineNames::UnitVar(
 SubroutineNames::Declared SubroutineNames::EnclosingMember(
     std::string_view name) const {
   for (const ClassDecl* cls : scope_.classes) {
-    const FoundMember kFound = MemberOf(cls, name);
+    const FoundMember kFound = MemberOf({.cls = cls}, name);
     if (kFound.member != nullptr) {
       return {.type = &MemberType(*kFound.member),
               .site = ClassSite(kFound.owner),
-              .coverage = kFound.member->kind == ClassMemberKind::kCovergroup};
+              .coverage = kFound.member->kind == ClassMemberKind::kCovergroup,
+              .bindings = kFound.bindings};
     }
   }
   return {};
@@ -794,10 +804,10 @@ const ClassDecl* SubroutineNames::ClassNamed(std::string_view name,
 }
 
 SubroutineNames::FoundMember SubroutineNames::MemberOf(
-    const ClassDecl* cls, std::string_view name) const {
-  for (; cls != nullptr; cls = FindBaseClass(cls, &unit_)) {
-    if (const ClassMember* member = OwnMethodOrProperty(cls, name)) {
-      return {.member = member, .owner = cls};
+    Receiver at, std::string_view name) const {
+  for (; at.cls != nullptr; at = BaseOf(*at.cls, at.bindings)) {
+    if (const ClassMember* member = OwnMethodOrProperty(at.cls, name)) {
+      return {.member = member, .owner = at.cls, .bindings = at.bindings};
     }
   }
   return {};

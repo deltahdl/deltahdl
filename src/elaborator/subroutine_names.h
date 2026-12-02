@@ -91,11 +91,13 @@ class SubroutineNames {
     const DataType* type = nullptr;
     const TypeSite* site = nullptr;
     bool coverage = false;
+    const TypeActuals* bindings = nullptr;
   };
 
   struct FoundMember {
     const ClassMember* member = nullptr;
     const ClassDecl* owner = nullptr;
+    const TypeActuals* bindings = nullptr;
   };
 
   void OpenSites();
@@ -108,7 +110,7 @@ class SubroutineNames {
   NamedCallee UpwardCallee(std::string_view name) const;
   NamedCallee ReceiverCallee(const Receiver& receiver,
                              std::string_view name) const;
-  std::optional<NamedCallee> ClassCallee(const ClassDecl* cls,
+  std::optional<NamedCallee> ClassCallee(const Receiver& at,
                                          std::string_view name) const;
   Receiver ReceiverOf(const Expr& path) const;
   Receiver ChoiceReceiver(const Expr& choice) const;
@@ -138,7 +140,9 @@ class SubroutineNames {
                            const TypeActuals* bound) const;
   const TypeActuals* BindingsOf(const ClassDecl& cls,
                                 const std::vector<DataType>& args,
-                                const TypeSite& site) const;
+                                const TypeSite& site,
+                                const TypeActuals* bound) const;
+  Receiver BaseOf(const ClassDecl& cls, const TypeActuals* bindings) const;
   const DataType& Made(DataType type) const;
   const ClassDecl* OwnClass() const;
   Declared HandleType(std::string_view handle) const;
@@ -148,7 +152,7 @@ class SubroutineNames {
                                const TypeSite& site) const;
   const ClassDecl* ClassNamed(std::string_view name,
                               const TypeSite& site) const;
-  FoundMember MemberOf(const ClassDecl* cls, std::string_view name) const;
+  FoundMember MemberOf(Receiver at, std::string_view name) const;
   const TypeSite* ClassSite(const ClassDecl* cls) const;
   const TypeSite* DeclaringSite(const ClassDecl* cls) const;
   const TypeSite* TypedefSites(const ClassDecl* cls,

@@ -443,6 +443,7 @@ TEST(BlockVarDeclParsing, PackageScopedCallAndAssignStayStatements) {
                  "    pkg::v += 3;\n"
                  "    pkg::arr[0] = 4;\n"
                  "    pkg::v++;\n"
+                 "    pkg::v--;\n"
                  "    pkg::t;\n"
                  "  end\n"
                  "endmodule\n");
@@ -450,9 +451,9 @@ TEST(BlockVarDeclParsing, PackageScopedCallAndAssignStayStatements) {
   EXPECT_FALSE(r.has_errors);
   auto* body = InitialBody(r);
   ASSERT_NE(body, nullptr);
-  ASSERT_EQ(body->stmts.size(), 7u);
+  ASSERT_EQ(body->stmts.size(), 8u);
   EXPECT_EQ(body->stmts[0]->kind, StmtKind::kExprStmt);
-  EXPECT_EQ(body->stmts[6]->kind, StmtKind::kExprStmt);
+  EXPECT_EQ(body->stmts[7]->kind, StmtKind::kExprStmt);
   EXPECT_EQ(body->stmts[1]->kind, StmtKind::kBlockingAssign);
   EXPECT_EQ(body->stmts[2]->kind, StmtKind::kNonblockingAssign);
   EXPECT_EQ(body->stmts[3]->kind, StmtKind::kBlockingAssign);

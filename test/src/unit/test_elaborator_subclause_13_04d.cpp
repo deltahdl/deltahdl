@@ -1,103 +1,22 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
-#include <cstddef>
-#include <cstdint>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "fixture_elaborator.h"
-#include "helpers_reported_error.h"
+#include "helpers_function_call_restrictions.h"
 
 using namespace delta;
 
 namespace {
 
-constexpr std::string_view kTaskEnableInFunction =
-    "function cannot enable a task";
 constexpr std::string_view kOutputInContinuousAssignment =
     "has output argument; cannot be called in a continuous assignment";
-constexpr std::string_view kOutputInEventExpression =
-    "has output argument; cannot be called in an event expression";
-
-std::string ClassK() {
-  return "class K;\n  task t; endtask\n  function void g(); endfunction\n"
-         "endclass\n";
-}
-
-std::string ClassKOut() {
-  return "class K;\n"
-         "  function int f(output int o); o = 1; return 1; endfunction\n"
-         "endclass\n";
-}
-
-struct Enable {
-  std::string opening;
-  std::string closing;
-  std::string enable;
-  std::string call;
-};
-
-std::string WithFunction(const Enable& c,
-                         const std::vector<std::string>& body) {
-  std::string src = c.opening + "  function void f();\n";
-  for (const std::string& line : body) src += "    " + line + "\n";
-  return src + "  endfunction\n" + c.closing;
-}
-
-uint32_t BodyLine(const Enable& c) {
-  return static_cast<uint32_t>(
-             std::count(c.opening.begin(), c.opening.end(), '\n')) +
-         2;
-}
-
-void ExpectEnableReportedBesideAcceptedTwins(const Enable& c) {
-  const std::string kReported = WithFunction(c, {c.enable});
-  ElabFixture reported;
-  ElaborateSrc(kReported, reported);
-  EXPECT_TRUE(ReportedError(reported.diag.Diagnostics(), kTaskEnableInFunction,
-                            BodyLine(c), "13.4"))
-      << kReported;
-  const std::string kAccepted =
-      WithFunction(c, {"fork " + c.enable + " join_none", c.call});
-  ElabFixture accepted;
-  ElaborateSrc(kAccepted, accepted);
-  EXPECT_FALSE(accepted.diag.HasErrors()) << kAccepted;
-}
-
-struct OutputCall {
-  std::string src;
-  std::string call;
-  std::string_view report;
-};
-
-std::string InputOnlyTwin(std::string src) {
-  constexpr std::pair<std::string_view, std::string_view> kEdit = {
-      "output int o); o = 1; return 1;", "int o); return o;"};
-  for (size_t at = src.find(kEdit.first); at != std::string::npos;
-       at = src.find(kEdit.first, at + kEdit.second.size())) {
-    src.replace(at, kEdit.first.size(), kEdit.second);
-  }
-  return src;
-}
-
-void ExpectOutputCallReportedBesideInputOnlyTwin(const OutputCall& c) {
-  ElabFixture reported;
-  ElaborateSrc(c.src, reported);
-  EXPECT_TRUE(ReportedError(reported.diag.Diagnostics(), c.report,
-                            LineHolding(c.src, c.call), "13.4"))
-      << c.src;
-  const std::string kTwin = InputOnlyTwin(c.src);
-  ElabFixture accepted;
-  ElaborateSrc(kTwin, accepted);
-  EXPECT_FALSE(accepted.diag.HasErrors()) << kTwin;
-}
 
 TEST(FunctionTaskEnableElaboration,
      ATaskEnabledThroughAPackageOrClassScopeIsReported) {
-  const std::vector<Enable> kCases = {
+  const std::vector<TaskEnableCase> kCases = {
       {"package pk;\n" + ClassK() + "  K h;\nendpackage\nmodule m;\n",
        "endmodule\n", "pk::h.t();", "pk::h.g();"},
       {ClassK() + "class C;\n  static K h;\nendclass\nmodule m;\n",
@@ -126,14 +45,15 @@ TEST(FunctionTaskEnableElaboration,
        "endmodule\n", "pk::mb.put(v);", "void'(pk::mb.try_put(v));"},
       {"class C;\n  static semaphore s = new;\nendclass\nmodule m;\n",
        "endmodule\n", "C::s.get();", "void'(C::s.try_get());"}};
-  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+  for (const TaskEnableCase& c : kCases)
+    ExpectEnableReportedBesideAcceptedTwins(c);
 }
 
 TEST(FunctionRestrictedCallElaboration,
      AnOutputFunctionCalledThroughAPackageOrClassScopeIsReported) {
   const std::string kStaticF =
       "  static function int f(output int o); o = 1; return 1; endfunction\n";
-  const std::vector<OutputCall> kCases = {
+  const std::vector<OutputCallCase> kCases = {
       {"package pk;\n" + ClassKOut() +
            "  K h;\nendpackage\nmodule m;\n  int y, z;\n"
            "  initial @(pk::h.f(y)) z = 1;\nendmodule\n",
@@ -154,7 +74,7 @@ TEST(FunctionRestrictedCallElaboration,
            "endclass\nendclass\nmodule m;\n  int y, z;\n"
            "  assign z = C::D::f(y);\nendmodule\n",
        "C::D::f(y)", kOutputInContinuousAssignment}};
-  for (const OutputCall& c : kCases) {
+  for (const OutputCallCase& c : kCases) {
     ExpectOutputCallReportedBesideInputOnlyTwin(c);
   }
 }
@@ -165,7 +85,7 @@ TEST(FunctionTaskEnableElaboration,
       "    task t; endtask\n    function void w(); endfunction\n";
   const std::string kChildWithK =
       ClassK() + "module c;\n  K h;\nendmodule\nmodule m;\n  c u1();\n";
-  const std::vector<Enable> kCases = {
+  const std::vector<TaskEnableCase> kCases = {
       {kChildWithK, "endmodule\n", "u1.h.t();", "u1.h.g();"},
       {kChildWithK, "endmodule\n", "$root.m.u1.h.t();", "$root.m.u1.h.g();"},
       {ClassK() + "interface i;\n  K h;\nendinterface\nmodule n(i b);\n",
@@ -199,14 +119,15 @@ TEST(FunctionTaskEnableElaboration,
       {"interface i;\n  semaphore s;\nendinterface\nmodule n(i b);\n",
        "endmodule\nmodule m;\n  i u();\n  n k(u);\nendmodule\n", "b.s.get();",
        "void'(b.s.try_get());"}};
-  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+  for (const TaskEnableCase& c : kCases)
+    ExpectEnableReportedBesideAcceptedTwins(c);
 }
 
 TEST(FunctionRestrictedCallElaboration,
      AnOutputFunctionCalledThroughAnotherScopeIsReported) {
   const std::string kGenF =
       "    function int f(output int o); o = 1; return 1; endfunction\n";
-  const std::vector<OutputCall> kCases = {
+  const std::vector<OutputCallCase> kCases = {
       {ClassKOut() + "module c;\n  K h;\nendmodule\nmodule m;\n  c u1();\n"
                      "  int y, z;\n  initial @(u1.h.f(y)) z = 1;\nendmodule\n",
        "u1.h.f(y)", kOutputInEventExpression},
@@ -221,14 +142,14 @@ TEST(FunctionRestrictedCallElaboration,
            "  end\nendmodule\nmodule m;\n  c u1();\n  int y, z;\n"
            "  assign z = u1.g.f(y);\nendmodule\n",
        "u1.g.f(y)", kOutputInContinuousAssignment}};
-  for (const OutputCall& c : kCases) {
+  for (const OutputCallCase& c : kCases) {
     ExpectOutputCallReportedBesideInputOnlyTwin(c);
   }
 }
 
 TEST(FunctionTaskEnableElaboration,
      ATaskEnabledThroughAnArrayElementIsReported) {
-  const std::vector<Enable> kCases = {
+  const std::vector<TaskEnableCase> kCases = {
       {ClassK() + "module m;\n  K hs[2];\n", "endmodule\n", "hs[0].t();",
        "hs[0].g();"},
       {ClassK() + "module m;\n  K q[$];\n", "endmodule\n", "q[0].t();",
@@ -253,12 +174,13 @@ TEST(FunctionTaskEnableElaboration,
        "mbs[0].put(v);", "void'(mbs[0].try_put(v));"},
       {"module m;\n  semaphore ss[2];\n", "endmodule\n", "ss[1].get();",
        "void'(ss[1].try_get());"}};
-  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+  for (const TaskEnableCase& c : kCases)
+    ExpectEnableReportedBesideAcceptedTwins(c);
 }
 
 TEST(FunctionRestrictedCallElaboration,
      AnOutputFunctionCalledThroughAnArrayElementIsReported) {
-  const std::vector<OutputCall> kCases = {
+  const std::vector<OutputCallCase> kCases = {
       {ClassKOut() + "module m;\n  K hs[2];\n  int y, z;\n"
                      "  initial @(hs[0].f(y)) z = 1;\nendmodule\n",
        "hs[0].f(y)", kOutputInEventExpression},
@@ -267,14 +189,14 @@ TEST(FunctionRestrictedCallElaboration,
        "endmodule\nmodule m;\n  c u[2]();\n  int y, z;\n"
        "  assign z = u[0].f(y);\nendmodule\n",
        "u[0].f(y)", kOutputInContinuousAssignment}};
-  for (const OutputCall& c : kCases) {
+  for (const OutputCallCase& c : kCases) {
     ExpectOutputCallReportedBesideInputOnlyTwin(c);
   }
 }
 
 TEST(FunctionTaskEnableElaboration,
      ATaskEnabledThroughAnOperatorExpressionReceiverIsReported) {
-  const std::vector<Enable> kCases = {
+  const std::vector<TaskEnableCase> kCases = {
       {ClassK() + "module m;\n  K h1;\n  K h2;\n  bit c;\n", "endmodule\n",
        "(c ? h1 : h2).t();", "(c ? h1 : h2).g();"},
       {ClassK() + "module m;\n  K h;\n  bit c;\n", "endmodule\n",
@@ -286,7 +208,8 @@ TEST(FunctionTaskEnableElaboration,
        "void'((c ? m1 : m2).try_put(v));"},
       {"module m;\n  semaphore s1;\n  semaphore s2;\n  bit c;\n", "endmodule\n",
        "(c ? s1 : s2).get();", "void'((c ? s1 : s2).try_get());"}};
-  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+  for (const TaskEnableCase& c : kCases)
+    ExpectEnableReportedBesideAcceptedTwins(c);
 }
 
 TEST(FunctionRestrictedCallElaboration,
@@ -302,7 +225,7 @@ TEST(FunctionTaskEnableElaboration,
   const std::string kCovergroup =
       "covergroup cg with function sample(bit a);\n  cp : coverpoint a;\n"
       "endgroup\n";
-  const std::vector<Enable> kCases = {
+  const std::vector<TaskEnableCase> kCases = {
       {"package pk;\nclass C;\n  static task t; endtask\nendclass\n" +
            kCovergroup + "endpackage\nmodule m;\n",
        "endmodule\n", "pk::C::t();", "void'(pk::cg::get_coverage());"},
@@ -316,7 +239,8 @@ TEST(FunctionTaskEnableElaboration,
       {ClassK() + "module m;\n  int n;\n"
                   "  function K get(); return null; endfunction\n",
        "endmodule\n", "get().t();", "void'($sformatf(\"%0d\", n).len());"}};
-  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+  for (const TaskEnableCase& c : kCases)
+    ExpectEnableReportedBesideAcceptedTwins(c);
 }
 
 TEST(FunctionTaskEnableElaboration, ATaskReachedByAnUpwardNameIsReported) {
@@ -324,7 +248,7 @@ TEST(FunctionTaskEnableElaboration, ATaskReachedByAnUpwardNameIsReported) {
       "  task t; endtask\n  function void g(); endfunction\n";
   const std::string kUnderM =
       "endmodule\nmodule m;\n" + kParentSubroutines + "  c u1();\nendmodule\n";
-  const std::vector<Enable> kCases = {
+  const std::vector<TaskEnableCase> kCases = {
       {"module c;\n", kUnderM, "t();", "g();"},
       {"module c;\n",
        "endmodule\nmodule b;\n  c u2();\nendmodule\nmodule m;\n" +
@@ -350,7 +274,8 @@ TEST(FunctionTaskEnableElaboration, ATaskReachedByAnUpwardNameIsReported) {
       {"module c;\n  int v;\n",
        "endmodule\nmodule m;\n  mailbox mb = new;\n  c u1();\nendmodule\n",
        "m.mb.put(v);", "void'(m.mb.try_put(v));"}};
-  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+  for (const TaskEnableCase& c : kCases)
+    ExpectEnableReportedBesideAcceptedTwins(c);
 }
 
 TEST(FunctionTaskEnableElaboration,
@@ -375,19 +300,19 @@ TEST(FunctionRestrictedCallElaboration,
       "endmodule\nmodule m;\n"
       "  function int f(output int o); o = 1; return 1; endfunction\n"
       "  c u1();\nendmodule\n";
-  const std::vector<OutputCall> kCases = {
+  const std::vector<OutputCallCase> kCases = {
       {"module c;\n  int y, z;\n  assign z = m.f(y);\n" + kParentF, "m.f(y)",
        kOutputInContinuousAssignment},
       {"module c;\n  int y, z;\n  assign z = f(y);\n" + kParentF, "f(y)",
        kOutputInContinuousAssignment}};
-  for (const OutputCall& c : kCases) {
+  for (const OutputCallCase& c : kCases) {
     ExpectOutputCallReportedBesideInputOnlyTwin(c);
   }
 }
 
 TEST(FunctionTaskEnableElaboration,
      ATaskEnabledThroughAHandleTypedInItsDeclaringScopeIsReported) {
-  const std::vector<Enable> kCases = {
+  const std::vector<TaskEnableCase> kCases = {
       {"package pk;\n  class K2;\n    task t; endtask\n"
        "    function void g(); endfunction\n  endclass\n"
        "  typedef K2 KT2;\n  class K;\n    KT2 p;\n  endclass\nendpackage\n"
@@ -426,12 +351,13 @@ TEST(FunctionTaskEnableElaboration,
            "  typedef K KT;\n  class B;\n    KT p;\n  endclass\nendpackage\n"
            "class D extends pk::B;\n  typedef int KT;\n",
        "endclass\nmodule m;\nendmodule\n", "p.t();", "p.g();"}};
-  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+  for (const TaskEnableCase& c : kCases)
+    ExpectEnableReportedBesideAcceptedTwins(c);
 }
 
 TEST(FunctionRestrictedCallElaboration,
      AnOutputFunctionCalledThroughAHandleTypedInItsDeclaringScopeIsReported) {
-  const std::vector<OutputCall> kCases = {
+  const std::vector<OutputCallCase> kCases = {
       {"package pk;\n  class K2;\n"
        "    function int f(output int o); o = 1; return 1; endfunction\n"
        "  endclass\n  typedef K2 KT2;\n  class K;\n    KT2 p;\n  endclass\n"
@@ -456,7 +382,7 @@ TEST(FunctionRestrictedCallElaboration,
            "endpackage\nmodule m;\n  int y, z;\n"
            "  initial @(pk::get().f(y)) z = 1;\nendmodule\n",
        "pk::get().f(y)", kOutputInEventExpression}};
-  for (const OutputCall& c : kCases) {
+  for (const OutputCallCase& c : kCases) {
     ExpectOutputCallReportedBesideInputOnlyTwin(c);
   }
 }
