@@ -39,6 +39,7 @@ class DiagEngine;
 struct AppliedTypeParams;
 struct ContTargetLeaf;
 struct Expr;
+struct InstanceScope;
 struct SubroutineNameScope;
 struct PackedBoundNames;
 struct RealTyped;
@@ -153,7 +154,8 @@ class Elaborator : public ElaboratorClassRules {
   void ReportUndeclaredTypeName(const ModuleItem* item);
   RtlirModule* ElaborateModule(const ModuleDecl* decl, const ParamList& params);
   void TakePendingCheckerActuals(const ModuleDecl* decl, RtlirModule* mod);
-  void EnterModulePath(const ModuleDecl* decl, RtlirModule* mod);
+  void EnterModulePath(const ModuleDecl* decl, RtlirModule* mod,
+                       const std::vector<const void*>& bodies);
   void LeaveModuleRecordingTypeParams(RtlirModule* mod);
   bool FoldMayDifferByPlace() const;
   const void* FoldedTypeRefOwner() const;
@@ -658,6 +660,7 @@ class Elaborator : public ElaboratorClassRules {
                             const SubroutineNameScope& where,
                             bool is_class_method = false);
   SubroutineNameScope ModuleSubroutineNameScope() const;
+  std::vector<InstanceScope> InstancePath() const;
 
   void ValidateFunctionArgDefaultsScope(const ModuleItem* item);
 

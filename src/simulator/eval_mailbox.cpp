@@ -509,53 +509,6 @@ static void FinishMailboxRetrieval(const Expr* expr, const Logic4Vec& msg,
       method == "get" ? Subclause("15.4.5") : Subclause("15.4.7"));
 }
 
-static void ReportMailboxWouldBlock(const Expr* expr, std::string_view state,
-                                    SimContext& ctx, Arena& arena) {
-  std::string_view method = expr->lhs->rhs->text;
-  ctx.GetDiag().Error(expr->range.start,
-                      "mailbox " + std::string(method) + "(): '" +
-                          TargetSpelling(expr->lhs->lhs, ctx, arena) + "' is " +
-                          std::string(state) +
-                          ", so the call would block inside a function",
-                      Subclause("13.4"));
-}
-
-static void ExecMailboxRetrievalInFunction(MailboxObject& mbx, bool remove,
-                                           const Expr* expr, SimContext& ctx,
-                                           Arena& arena) {
-  if (RefusesRetrievalTarget(expr, ctx, arena)) return;
-  if (mbx.Num() == 0) {
-    ReportMailboxWouldBlock(expr, "empty", ctx, arena);
-    return;
-  }
-  MailboxMessageType want = RetrievalTargetType(expr, ctx, arena);
-  Logic4Snapshot msg;
-  bool type_error = remove ? mbx.Get(msg, want) == MbxGetStatus::kTypeError
-                           : mbx.Peek(msg, want) == MbxPeekStatus::kTypeError;
-  FinishMailboxRetrieval(expr, msg.Get(), type_error, ctx, arena);
-}
-
-bool TryExecMailboxCallInFunction(const Expr* expr, SimContext& ctx,
-                                  Arena& arena) {
-  if (auto* mbx = MailboxCallTarget(expr, ctx, arena, "put")) {
-    MailboxMessage msg = MailboxMessageArg(expr, ctx, arena);
-    if (msg.refused) return true;
-    if (mbx->Put(msg.value.Get(), msg.type) == MbxPutStatus::kBlock) {
-      ReportMailboxWouldBlock(expr, "full", ctx, arena);
-    }
-    return true;
-  }
-  if (auto* mbx = MailboxCallTarget(expr, ctx, arena, "get")) {
-    ExecMailboxRetrievalInFunction(*mbx, true, expr, ctx, arena);
-    return true;
-  }
-  if (auto* mbx = MailboxCallTarget(expr, ctx, arena, "peek")) {
-    ExecMailboxRetrievalInFunction(*mbx, false, expr, ctx, arena);
-    return true;
-  }
-  return false;
-}
-
 ExecTask ExecMailboxCall(const Expr* expr, SimContext& ctx, Arena& arena,
                          CallResultReceiverScope& held) {
   if (auto* mbx = MailboxCallTarget(expr, ctx, arena, "put")) {

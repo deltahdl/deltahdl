@@ -101,33 +101,6 @@ bool TryEvalSemaphoreMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
   return false;
 }
 
-static std::string ReceiverSpelling(const Expr* recv) {
-  if (recv->kind != ExprKind::kMemberAccess) return std::string(recv->text);
-  return ReceiverSpelling(recv->lhs) +
-         (recv->is_scope_resolution ? "::" : ".") +
-         std::string(recv->rhs->text);
-}
-
-static std::string ReceiverOfCall(const Expr* expr) {
-  const Expr* access = MethodAccessOf(expr);
-  return access != nullptr ? ReceiverSpelling(access->lhs) : "this";
-}
-
-bool TryExecSemaphoreCallInFunction(const Expr* expr, SimContext& ctx,
-                                    Arena& arena) {
-  auto* sem = SemaphoreCallTarget(expr, ctx, "get");
-  if (!sem) return false;
-  int32_t count = SemaphoreKeyArg(expr, ctx, arena, 1);
-  if (ReportNegativeKeyCount(expr, count, "15.3.3", ctx)) return true;
-  if (sem->Get(count) != SemGetStatus::kBlock) return true;
-  ctx.GetDiag().Error(expr->range.start,
-                      "semaphore get(): '" + ReceiverOfCall(expr) +
-                          "' has too few keys, so the call would block "
-                          "inside a function",
-                      Subclause("13.4"));
-  return true;
-}
-
 std::string_view ScopedOrBareTargetKey(const Expr* lhs, Arena& arena) {
   if (lhs == nullptr) return {};
   if (lhs->kind == ExprKind::kIdentifier) {

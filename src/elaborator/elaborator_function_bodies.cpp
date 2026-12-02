@@ -1,5 +1,7 @@
+#include <cstddef>
 #include <format>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -76,7 +78,25 @@ SubroutineNameScope Elaborator::ModuleSubroutineNameScope() const {
   const ModuleDecl* decl = module_decl_path_.back();
   where.items.push_back(&decl->items);
   where.ports = &decl->ports;
+  where.instance_path = InstancePath();
   return where;
+}
+
+std::vector<InstanceScope> Elaborator::InstancePath() const {
+  std::vector<InstanceScope> path;
+  for (std::size_t level = module_decl_path_.size(); level-- > 0;) {
+    InstanceScope scope{.element = module_decl_path_[level]};
+    if (level + 1 < module_decl_path_.size()) {
+      const std::vector<const void*>& bodies = instantiating_bodies_[level + 1];
+      for (auto it = bodies.rbegin(); it != bodies.rend(); ++it) {
+        scope.scopes.push_back(
+            static_cast<const std::vector<ModuleItem*>*>(*it));
+      }
+    }
+    scope.scopes.push_back(&module_decl_path_[level]->items);
+    path.push_back(std::move(scope));
+  }
+  return path;
 }
 
 void Elaborator::ValidateClassMethods(const ClassDecl* cls,
@@ -97,8 +117,10 @@ void Elaborator::ValidateClassMethodBodies(const ModuleDecl* decl) {
   const SubroutineNameScope kInUnit{.unit = unit_, .items = {&unit_->cu_items}};
   for (const ClassDecl* cls : unit_->classes)
     ValidateClassMethods(cls, kInUnit);
-  const SubroutineNameScope kInModule{
-      .unit = unit_, .items = {&decl->items}, .ports = &decl->ports};
+  const SubroutineNameScope kInModule{.unit = unit_,
+                                      .items = {&decl->items},
+                                      .ports = &decl->ports,
+                                      .instance_path = InstancePath()};
   for (const ModuleItem* item : decl->items) {
     if (item->kind == ModuleItemKind::kClassDecl) {
       ValidateClassMethods(item->class_decl, kInModule);

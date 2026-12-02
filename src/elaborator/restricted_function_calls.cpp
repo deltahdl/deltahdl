@@ -40,15 +40,17 @@ std::string_view BarringDirection(const ModuleItem* callee) {
 }
 
 std::string Spelling(const Expr& name) {
+  if (name.kind == ExprKind::kSelect) {
+    return std::format("{}[{}]", Spelling(*name.base), Spelling(*name.index));
+  }
+  if (name.kind == ExprKind::kCall) return Spelling(*name.lhs) + "()";
+  if (name.kind == ExprKind::kTernary) {
+    return std::format("({} ? {} : {})", Spelling(*name.condition),
+                       Spelling(*name.true_expr), Spelling(*name.false_expr));
+  }
   if (name.kind != ExprKind::kMemberAccess) return std::string(name.text);
   return std::format("{}{}{}", Spelling(*name.lhs),
                      name.is_scope_resolution ? "::" : ".", name.rhs->text);
-}
-
-bool IsGenerateConstruct(ModuleItemKind kind) {
-  return kind == ModuleItemKind::kGenerateIf ||
-         kind == ModuleItemKind::kGenerateCase ||
-         kind == ModuleItemKind::kGenerateFor;
 }
 
 class RestrictedCalls {
@@ -168,10 +170,13 @@ class RestrictedCalls {
 
 }  // namespace
 
-void ReportRestrictedCallsInElement(const ModuleDecl& decl,
-                                    const CompilationUnit& unit,
-                                    DiagEngine& diag) {
-  RestrictedCalls({.unit = &unit, .items = {&decl.items}, .ports = &decl.ports},
+void ReportRestrictedCallsInElement(
+    const ModuleDecl& decl, const CompilationUnit& unit,
+    const std::vector<InstanceScope>& instance_path, DiagEngine& diag) {
+  RestrictedCalls({.unit = &unit,
+                   .items = {&decl.items},
+                   .ports = &decl.ports,
+                   .instance_path = instance_path},
                   diag)
       .WalkScope();
 }

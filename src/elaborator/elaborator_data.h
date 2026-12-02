@@ -100,6 +100,25 @@ class ElaboratorData {
     }
   };
 
+  struct ModulePathSaver {
+    ModulePathSaver(ElaboratorData& e, const PendingGenerate& pg)
+        : e_(e),
+          decls_(std::exchange(e.module_decl_path_, pg.module_decl_path)),
+          bodies_(std::exchange(e.instantiating_bodies_,
+                                pg.instantiating_bodies)) {}
+    ~ModulePathSaver() {
+      e_.module_decl_path_ = std::move(decls_);
+      e_.instantiating_bodies_ = std::move(bodies_);
+    }
+    ModulePathSaver(const ModulePathSaver&) = delete;
+    ModulePathSaver& operator=(const ModulePathSaver&) = delete;
+
+   private:
+    ElaboratorData& e_;
+    std::vector<const ModuleDecl*> decls_;
+    std::vector<std::vector<const void*>> bodies_;
+  };
+
   struct GenerateScopeSaver {
     explicit GenerateScopeSaver(ElaboratorData& e)
         : e_(e),
@@ -127,6 +146,7 @@ class ElaboratorData {
     }
     GenerateScopeSaver(const GenerateScopeSaver&) = delete;
     GenerateScopeSaver& operator=(const GenerateScopeSaver&) = delete;
+    const std::vector<const void*>& EnclosingBodies() const { return owners_; }
 
    private:
     ElaboratorData& e_;
@@ -215,6 +235,7 @@ class ElaboratorData {
   std::unordered_map<std::string_view, const ModuleItem*> func_decls_;
   InferenceFuncs inference_funcs_;
   std::vector<const ModuleDecl*> module_decl_path_;
+  std::vector<std::vector<const void*>> instantiating_bodies_;
   std::vector<const RtlirModule*> module_path_;
   struct FoldedTypeRef {
     const Expr* operand = nullptr;

@@ -16,8 +16,6 @@
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_instance_task.h"
-#include "simulator/eval_mailbox.h"
-#include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/exec_task.h"
 #include "simulator/pattern_match.h"
@@ -342,9 +340,7 @@ FuncFlow ExecFuncStmt(const Stmt* stmt, const FuncExecCtx& exec) {
       ExecNonblockingAssignImpl(stmt, exec.ctx, exec.arena);
       return FuncFlow::kNext;
     case StmtKind::kExprStmt:
-      if (!TryExecSystemCallTask(stmt->expr, exec.ctx, exec.arena) &&
-          !TryExecMailboxCallInFunction(stmt->expr, exec.ctx, exec.arena) &&
-          !TryExecSemaphoreCallInFunction(stmt->expr, exec.ctx, exec.arena)) {
+      if (!TryExecSystemCallTask(stmt->expr, exec.ctx, exec.arena)) {
         ExecCallStmtExpr(stmt->expr, exec.ctx, exec.arena);
       }
       return FuncFlow::kNext;

@@ -25,9 +25,6 @@ int32_t SemaphoreKeyArg(const Expr* expr, SimContext& ctx, Arena& arena,
 bool TryEvalSemaphoreMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
                                 Logic4Vec& out);
 
-bool TryExecSemaphoreCallInFunction(const Expr* expr, SimContext& ctx,
-                                    Arena& arena);
-
 std::string_view ScopedOrBareTargetKey(const Expr* lhs, Arena& arena);
 
 bool TrySemaphoreNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);

@@ -679,7 +679,7 @@ void Elaborator::ValidateSubroutineCallArgs(const ModuleDecl* decl) {
   for (const auto* item : decl->items) {
     ValidateCallArgsInItem(item, ctx);
   }
-  ReportRestrictedCallsInElement(*decl, *unit_, diag_);
+  ReportRestrictedCallsInElement(*decl, *unit_, InstancePath(), diag_);
 }
 
 void ValidateUnitClassCallArgs(const CompilationUnit& unit, DiagEngine& diag) {

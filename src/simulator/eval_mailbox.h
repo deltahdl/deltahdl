@@ -27,9 +27,6 @@ bool TryMailboxNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
 bool IsMailboxBlockingCall(const Expr* expr, SimContext& ctx, Arena& arena);
 
-bool TryExecMailboxCallInFunction(const Expr* expr, SimContext& ctx,
-                                  Arena& arena);
-
 ExecTask ExecMailboxCall(const Expr* expr, SimContext& ctx, Arena& arena,
                          CallResultReceiverScope& held);
 
