@@ -193,6 +193,7 @@ std::vector<SavedTypedef> SaveTypedefs(
     const TypedefMap& typedefs,
     const std::unordered_set<std::string_view>& names) {
   std::vector<SavedTypedef> saved;
+  saved.reserve(names.size());
   for (const std::string_view kName : names) {
     saved.push_back(SavedTypedefOf(typedefs, kName));
   }
