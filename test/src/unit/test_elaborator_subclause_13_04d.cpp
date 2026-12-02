@@ -22,13 +22,16 @@ constexpr std::string_view kOutputInContinuousAssignment =
 constexpr std::string_view kOutputInEventExpression =
     "has output argument; cannot be called in an event expression";
 
-const std::string kK =
-    "class K;\n  task t; endtask\n  function void g(); endfunction\n"
-    "endclass\n";
-const std::string kKOut =
-    "class K;\n"
-    "  function int f(output int o); o = 1; return 1; endfunction\n"
-    "endclass\n";
+std::string ClassK() {
+  return "class K;\n  task t; endtask\n  function void g(); endfunction\n"
+         "endclass\n";
+}
+
+std::string ClassKOut() {
+  return "class K;\n"
+         "  function int f(output int o); o = 1; return 1; endfunction\n"
+         "endclass\n";
+}
 
 struct Enable {
   std::string opening;
@@ -95,15 +98,15 @@ void ExpectOutputCallReportedBesideInputOnlyTwin(const OutputCall& c) {
 TEST(FunctionTaskEnableElaboration,
      ATaskEnabledThroughAPackageOrClassScopeIsReported) {
   const std::vector<Enable> kCases = {
-      {"package pk;\n" + kK + "  K h;\nendpackage\nmodule m;\n", "endmodule\n",
-       "pk::h.t();", "pk::h.g();"},
-      {kK + "class C;\n  static K h;\nendclass\nmodule m;\n", "endmodule\n",
-       "C::h.t();", "C::h.g();"},
+      {"package pk;\n" + ClassK() + "  K h;\nendpackage\nmodule m;\n",
+       "endmodule\n", "pk::h.t();", "pk::h.g();"},
+      {ClassK() + "class C;\n  static K h;\nendclass\nmodule m;\n",
+       "endmodule\n", "C::h.t();", "C::h.g();"},
       {"package pk;\nclass C;\n  static task t; endtask\n"
        "  static function void g(); endfunction\nendclass\nendpackage\n"
        "module m;\n",
        "endmodule\n", "pk::C::t();", "pk::C::g();"},
-      {"package pk;\n" + kK +
+      {"package pk;\n" + ClassK() +
            "class C;\n  static K h;\nendclass\nendpackage\nmodule m;\n",
        "endmodule\n", "pk::C::h.t();", "pk::C::h.g();"},
       {"class C;\nclass D;\n  static task t; endtask\n"
@@ -131,14 +134,15 @@ TEST(FunctionRestrictedCallElaboration,
   const std::string kStaticF =
       "  static function int f(output int o); o = 1; return 1; endfunction\n";
   const std::vector<OutputCall> kCases = {
-      {"package pk;\n" + kKOut +
+      {"package pk;\n" + ClassKOut() +
            "  K h;\nendpackage\nmodule m;\n  int y, z;\n"
            "  initial @(pk::h.f(y)) z = 1;\nendmodule\n",
        "pk::h.f(y)", kOutputInEventExpression},
-      {kKOut + "class C;\n  static K h;\nendclass\nmodule m;\n  int y, z;\n"
-               "  initial @(C::h.f(y)) z = 1;\nendmodule\n",
+      {ClassKOut() +
+           "class C;\n  static K h;\nendclass\nmodule m;\n  int y, z;\n"
+           "  initial @(C::h.f(y)) z = 1;\nendmodule\n",
        "C::h.f(y)", kOutputInEventExpression},
-      {"package pk;\n" + kKOut +
+      {"package pk;\n" + ClassKOut() +
            "class C;\n  static K h;\nendclass\nendpackage\nmodule m;\n"
            "  int y, z;\n  initial @(pk::C::h.f(y)) z = 1;\nendmodule\n",
        "pk::C::h.f(y)", kOutputInEventExpression},
@@ -160,15 +164,15 @@ TEST(FunctionTaskEnableElaboration,
   const std::string kGenSubroutines =
       "    task t; endtask\n    function void w(); endfunction\n";
   const std::string kChildWithK =
-      kK + "module c;\n  K h;\nendmodule\nmodule m;\n  c u1();\n";
+      ClassK() + "module c;\n  K h;\nendmodule\nmodule m;\n  c u1();\n";
   const std::vector<Enable> kCases = {
       {kChildWithK, "endmodule\n", "u1.h.t();", "u1.h.g();"},
       {kChildWithK, "endmodule\n", "$root.m.u1.h.t();", "$root.m.u1.h.g();"},
-      {kK + "interface i;\n  K h;\nendinterface\nmodule n(i b);\n",
+      {ClassK() + "interface i;\n  K h;\nendinterface\nmodule n(i b);\n",
        "endmodule\nmodule m;\n  i u();\n  n k(u);\nendmodule\n", "b.h.t();",
        "b.h.g();"},
-      {kK + "interface i;\n  K h;\nendinterface\nmodule m;\n  i u();\n"
-            "  virtual i vi;\n",
+      {ClassK() + "interface i;\n  K h;\nendinterface\nmodule m;\n  i u();\n"
+                  "  virtual i vi;\n",
        "endmodule\n", "vi.h.t();", "vi.h.g();"},
       {"module m;\n  if (1) begin : g\n" + kGenSubroutines + "  end\n",
        "endmodule\n", "g.t();", "g.w();"},
@@ -186,8 +190,8 @@ TEST(FunctionTaskEnableElaboration,
       {"module c;\n  if (1) begin : g\n" + kGenSubroutines +
            "  end\nendmodule\nmodule m;\n  c u1();\n",
        "endmodule\n", "u1.g.t();", "u1.g.w();"},
-      {kK + "module m;\n  if (1) begin : e\n  end\n"
-            "  if (1) begin : g\n    K h;\n  end\n",
+      {ClassK() + "module m;\n  if (1) begin : e\n  end\n"
+                  "  if (1) begin : g\n    K h;\n  end\n",
        "endmodule\n", "g.h.t();", "g.h.g();"},
       {"module c;\n  mailbox mb = new;\nendmodule\nmodule m;\n  c u1();\n"
        "  int v;\n",
@@ -203,8 +207,8 @@ TEST(FunctionRestrictedCallElaboration,
   const std::string kGenF =
       "    function int f(output int o); o = 1; return 1; endfunction\n";
   const std::vector<OutputCall> kCases = {
-      {kKOut + "module c;\n  K h;\nendmodule\nmodule m;\n  c u1();\n"
-               "  int y, z;\n  initial @(u1.h.f(y)) z = 1;\nendmodule\n",
+      {ClassKOut() + "module c;\n  K h;\nendmodule\nmodule m;\n  c u1();\n"
+                     "  int y, z;\n  initial @(u1.h.f(y)) z = 1;\nendmodule\n",
        "u1.h.f(y)", kOutputInEventExpression},
       {"module m;\n  int y, z;\n  if (1) begin : g\n" + kGenF +
            "  end\n  assign z = g.f(y);\nendmodule\n",
@@ -225,17 +229,19 @@ TEST(FunctionRestrictedCallElaboration,
 TEST(FunctionTaskEnableElaboration,
      ATaskEnabledThroughAnArrayElementIsReported) {
   const std::vector<Enable> kCases = {
-      {kK + "module m;\n  K hs[2];\n", "endmodule\n", "hs[0].t();",
+      {ClassK() + "module m;\n  K hs[2];\n", "endmodule\n", "hs[0].t();",
        "hs[0].g();"},
-      {kK + "module m;\n  K q[$];\n", "endmodule\n", "q[0].t();", "q[0].g();"},
-      {kK + "module m;\n  K d[];\n", "endmodule\n", "d[0].t();", "d[0].g();"},
-      {kK + "module m;\n  K aa[int];\n", "endmodule\n", "aa[1].t();",
+      {ClassK() + "module m;\n  K q[$];\n", "endmodule\n", "q[0].t();",
+       "q[0].g();"},
+      {ClassK() + "module m;\n  K d[];\n", "endmodule\n", "d[0].t();",
+       "d[0].g();"},
+      {ClassK() + "module m;\n  K aa[int];\n", "endmodule\n", "aa[1].t();",
        "aa[1].g();"},
-      {kK + "module m;\n  K hs[2][2];\n", "endmodule\n", "hs[0][1].t();",
+      {ClassK() + "module m;\n  K hs[2][2];\n", "endmodule\n", "hs[0][1].t();",
        "hs[0][1].g();"},
-      {kK + "typedef K KA[2];\nmodule m;\n  KA hs;\n", "endmodule\n",
+      {ClassK() + "typedef K KA[2];\nmodule m;\n  KA hs;\n", "endmodule\n",
        "hs[0].t();", "hs[0].g();"},
-      {kK + "class C;\n  K ps[2];\nendclass\nmodule m;\n  C c;\n",
+      {ClassK() + "class C;\n  K ps[2];\nendclass\nmodule m;\n  C c;\n",
        "endmodule\n", "c.ps[0].t();", "c.ps[0].g();"},
       {"module c;\n  task t; endtask\n  function void g(); endfunction\n"
        "endmodule\nmodule m;\n  c u[2]();\n",
@@ -253,8 +259,8 @@ TEST(FunctionTaskEnableElaboration,
 TEST(FunctionRestrictedCallElaboration,
      AnOutputFunctionCalledThroughAnArrayElementIsReported) {
   const std::vector<OutputCall> kCases = {
-      {kKOut + "module m;\n  K hs[2];\n  int y, z;\n"
-               "  initial @(hs[0].f(y)) z = 1;\nendmodule\n",
+      {ClassKOut() + "module m;\n  K hs[2];\n  int y, z;\n"
+                     "  initial @(hs[0].f(y)) z = 1;\nendmodule\n",
        "hs[0].f(y)", kOutputInEventExpression},
       {"module c;\n"
        "  function int f(output int o); o = 1; return 1; endfunction\n"
@@ -269,12 +275,12 @@ TEST(FunctionRestrictedCallElaboration,
 TEST(FunctionTaskEnableElaboration,
      ATaskEnabledThroughAnOperatorExpressionReceiverIsReported) {
   const std::vector<Enable> kCases = {
-      {kK + "module m;\n  K h1;\n  K h2;\n  bit c;\n", "endmodule\n",
+      {ClassK() + "module m;\n  K h1;\n  K h2;\n  bit c;\n", "endmodule\n",
        "(c ? h1 : h2).t();", "(c ? h1 : h2).g();"},
-      {kK + "module m;\n  K h;\n  bit c;\n", "endmodule\n",
+      {ClassK() + "module m;\n  K h;\n  bit c;\n", "endmodule\n",
        "(c ? null : h).t();", "(c ? null : h).g();"},
-      {kK + "module m;\n  K h1;\n  K h2;\n", "endmodule\n", "((h1 = h2)).t();",
-       "((h1 = h2)).g();"},
+      {ClassK() + "module m;\n  K h1;\n  K h2;\n", "endmodule\n",
+       "((h1 = h2)).t();", "((h1 = h2)).g();"},
       {"module m;\n  mailbox m1;\n  mailbox m2;\n  bit c;\n  int v;\n",
        "endmodule\n", "(c ? m1 : m2).put(v);",
        "void'((c ? m1 : m2).try_put(v));"},
@@ -286,8 +292,8 @@ TEST(FunctionTaskEnableElaboration,
 TEST(FunctionRestrictedCallElaboration,
      AnOutputFunctionCalledThroughAnOperatorExpressionReceiverIsReported) {
   ExpectOutputCallReportedBesideInputOnlyTwin(
-      {kKOut + "module m;\n  K h1;\n  K h2;\n  bit c;\n  int y, z;\n"
-               "  initial @((c ? h1 : h2).f(y)) z = 1;\nendmodule\n",
+      {ClassKOut() + "module m;\n  K h1;\n  K h2;\n  bit c;\n  int y, z;\n"
+                     "  initial @((c ? h1 : h2).f(y)) z = 1;\nendmodule\n",
        "(c ? h1 : h2).f(y)", kOutputInEventExpression});
 }
 
@@ -316,7 +322,7 @@ TEST(FunctionTaskEnableElaboration, ATaskReachedByAnUpwardNameIsReported) {
        "endmodule\nmodule d;\n" + kParentSubroutines +
            "endmodule\nmodule m;\n  c u1();\n  d u2();\nendmodule\n",
        "u2.t();", "u2.g();"},
-      {kK + "module c;\n",
+      {ClassK() + "module c;\n",
        "endmodule\nmodule m;\n  K h;\n  c u1();\nendmodule\n", "m.h.t();",
        "m.h.g();"},
       {"module c;\n  int v;\n",
@@ -365,35 +371,36 @@ TEST(FunctionTaskEnableElaboration,
        "  typedef K2 KT2;\n  class K;\n    KT2 p;\n  endclass\nendpackage\n"
        "module m;\n  pk::K h;\n",
        "endmodule\n", "h.p.t();", "h.p.g();"},
-      {kK + "class C;\n  typedef K KT;\n  KT p;\nendclass\nmodule m;\n"
-            "  C c;\n",
+      {ClassK() + "class C;\n  typedef K KT;\n  KT p;\nendclass\nmodule m;\n"
+                  "  C c;\n",
        "endmodule\n", "c.p.t();", "c.p.g();"},
-      {kK + "typedef K KT;\nKT h;\nmodule m;\n  typedef int KT;\n",
+      {ClassK() + "typedef K KT;\nKT h;\nmodule m;\n  typedef int KT;\n",
        "endmodule\n", "$unit::h.t();", "$unit::h.g();"},
-      {kK + "module m;\n  typedef K KT;\n  KT h;\n  class C;\n"
-            "  typedef int KT;\n",
+      {ClassK() + "module m;\n  typedef K KT;\n  KT h;\n  class C;\n"
+                  "  typedef int KT;\n",
        "  endclass\nendmodule\n", "h.t();", "h.g();"},
-      {"package pk;\n" + kK +
+      {"package pk;\n" + ClassK() +
            "  typedef K KT;\n  KT h;\nendpackage\nmodule m;\n"
            "  typedef int KT;\n",
        "endmodule\n", "pk::h.t();", "pk::h.g();"},
-      {kK + "class C;\n  typedef K KT;\n  static KT h;\nendclass\nmodule m;\n"
-            "  typedef int KT;\n",
+      {ClassK() +
+           "class C;\n  typedef K KT;\n  static KT h;\nendclass\nmodule m;\n"
+           "  typedef int KT;\n",
        "endmodule\n", "C::h.t();", "C::h.g();"},
-      {kK + "class C;\n  typedef K KT;\n  class D;\n    static KT h;\n"
-            "  endclass\nendclass\nmodule m;\n  typedef int KT;\n",
+      {ClassK() + "class C;\n  typedef K KT;\n  class D;\n    static KT h;\n"
+                  "  endclass\nendclass\nmodule m;\n  typedef int KT;\n",
        "endmodule\n", "C::D::h.t();", "C::D::h.g();"},
       {"class C;\n  class D;\n    task t; endtask\n"
        "    function void g(); endfunction\n  endclass\n  D h;\n",
        "endclass\nmodule m;\nendmodule\n", "h.t();", "h.g();"},
-      {kK + "module c;\n  typedef K KT;\n  KT h;\nendmodule\nmodule m;\n"
-            "  typedef int KT;\n  c u1();\n",
+      {ClassK() + "module c;\n  typedef K KT;\n  KT h;\nendmodule\nmodule m;\n"
+                  "  typedef int KT;\n  c u1();\n",
        "endmodule\n", "u1.h.t();", "u1.h.g();"},
-      {"package pk;\n" + kK +
+      {"package pk;\n" + ClassK() +
            "  typedef K KT;\n  function KT get(); return null; endfunction\n"
            "endpackage\nmodule m;\n",
        "endmodule\n", "pk::get().t();", "pk::get().g();"},
-      {"package pk;\n" + kK +
+      {"package pk;\n" + ClassK() +
            "  typedef K KT;\n  class B;\n    KT p;\n  endclass\nendpackage\n"
            "class D extends pk::B;\n  typedef int KT;\n",
        "endclass\nmodule m;\nendmodule\n", "p.t();", "p.g();"}};
@@ -409,18 +416,20 @@ TEST(FunctionRestrictedCallElaboration,
        "endpackage\nmodule m;\n  pk::K h;\n  int y, z;\n"
        "  initial @(h.p.f(y)) z = 1;\nendmodule\n",
        "h.p.f(y)", kOutputInEventExpression},
-      {kKOut + "class C;\n  typedef K KT;\n  KT p;\nendclass\nmodule m;\n"
-               "  C c;\n  int y, z;\n  initial @(c.p.f(y)) z = 1;\nendmodule\n",
+      {ClassKOut() +
+           "class C;\n  typedef K KT;\n  KT p;\nendclass\nmodule m;\n"
+           "  C c;\n  int y, z;\n  initial @(c.p.f(y)) z = 1;\nendmodule\n",
        "c.p.f(y)", kOutputInEventExpression},
-      {kKOut +
+      {ClassKOut() +
            "typedef K KT;\nKT h;\nmodule m;\n  typedef int KT;\n  int y, z;\n"
            "  initial @($unit::h.f(y)) z = 1;\nendmodule\n",
        "$unit::h.f(y)", kOutputInEventExpression},
-      {kKOut + "module m;\n  typedef K KT;\n  KT h;\n  int y, z;\n  class C;\n"
-               "  typedef int KT;\n  task t2(); @(h.f(y)) z = 1; endtask\n"
-               "  endclass\nendmodule\n",
+      {ClassKOut() +
+           "module m;\n  typedef K KT;\n  KT h;\n  int y, z;\n  class C;\n"
+           "  typedef int KT;\n  task t2(); @(h.f(y)) z = 1; endtask\n"
+           "  endclass\nendmodule\n",
        "h.f(y)", kOutputInEventExpression},
-      {"package pk;\n" + kKOut +
+      {"package pk;\n" + ClassKOut() +
            "  typedef K KT;\n  function KT get(); return null; endfunction\n"
            "endpackage\nmodule m;\n  int y, z;\n"
            "  initial @(pk::get().f(y)) z = 1;\nendmodule\n",

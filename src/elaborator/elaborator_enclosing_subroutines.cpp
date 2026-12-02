@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/subroutine_names.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
 
@@ -31,6 +32,40 @@ bool InterfaceDeclaresSubroutine(const CompilationUnit& unit,
   return declares;
 }
 
+using Items = std::vector<ModuleItem*>;
+
+static void CollectGenerateBodies(const ModuleItem& construct,
+                                  std::vector<const Items*>& bodies) {
+  for (const ModuleItem* branch = &construct; branch != nullptr;
+       branch = branch->gen_else) {
+    bodies.push_back(&branch->gen_body);
+    for (const GenerateCaseItem& alternative : branch->gen_case_items) {
+      bodies.push_back(&alternative.body);
+    }
+  }
+}
+
+static bool Instantiates(const Items& items, std::string_view child) {
+  std::unordered_set<std::string_view> children;
+  CollectInstantiatedNames(items, children);
+  return children.contains(child);
+}
+
+static void CollectScopeChainSubroutines(
+    const Items& items, std::string_view child,
+    std::unordered_set<std::string_view>& names) {
+  std::vector<const Items*> bodies;
+  for (const ModuleItem* item : items) {
+    if (IsSubroutineItem(*item)) names.insert(item->name);
+    if (IsGenerateConstruct(item->kind)) CollectGenerateBodies(*item, bodies);
+  }
+  for (const Items* body : bodies) {
+    if (Instantiates(*body, child)) {
+      CollectScopeChainSubroutines(*body, child, names);
+    }
+  }
+}
+
 std::unordered_set<std::string_view> EnclosingSubroutineNames(
     const CompilationUnit& unit, std::string_view module) {
   std::unordered_set<std::string_view> names;
@@ -45,9 +80,7 @@ std::unordered_set<std::string_view> EnclosingSubroutineNames(
       if (!children.contains(kChild) || !reached.insert(parent->name).second) {
         continue;
       }
-      for (const ModuleItem* item : parent->items) {
-        if (IsSubroutineItem(*item)) names.insert(item->name);
-      }
+      CollectScopeChainSubroutines(parent->items, kChild, names);
       work.push_back(parent->name);
     }
   }

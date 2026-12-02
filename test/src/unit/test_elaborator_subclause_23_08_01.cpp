@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
@@ -204,6 +206,63 @@ TEST(TaskAndFunctionNameResolutionElaboration,
       f, "top");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "undeclared identifier 'nosuch'", 1, "23.9"));
+}
+
+TEST(TaskAndFunctionNameResolutionElaboration,
+     ACallFindsASubroutineInAParentGenerateBlockAroundTheInstance) {
+  const std::string kLeaf =
+      "module leaf;\n"
+      "  initial begin\n    t;\n    t();\n    g();\n  end\n"
+      "  task u;\n    t();\n    g();\n  endtask\n"
+      "  function void f();\n    g();\n    fork t(); join_none\n"
+      "  endfunction\n"
+      "endmodule\n";
+  const std::string kDecls =
+      "    task t; endtask\n    function void g(); endfunction\n";
+  const std::vector<std::string> kParents = {
+      "module top;\n  if (1) begin : b\n" + kDecls +
+          "    leaf l ();\n  end\nendmodule\n",
+      "module top;\n  if (0) begin : a\n  end else begin : b\n" + kDecls +
+          "    leaf l ();\n  end\nendmodule\n",
+      "module top;\n  case (1)\n    0: begin : a\n    end\n"
+      "    1: begin : b\n" +
+          kDecls + "    leaf l ();\n    end\n  endcase\nendmodule\n",
+      "module top;\n  for (genvar i = 0; i < 1; i++) begin : b\n" + kDecls +
+          "    leaf l ();\n  end\nendmodule\n",
+      "module top;\n  if (1) begin : b\n" + kDecls +
+          "    if (1) begin : n\n      leaf l ();\n    end\n  end\n"
+          "endmodule\n"};
+  for (const std::string& parent : kParents) {
+    ElabFixture f;
+    ElaborateSrc(kLeaf + parent, f, "top");
+    EXPECT_FALSE(f.diag.HasErrors()) << kLeaf + parent;
+  }
+}
+
+TEST(TaskAndFunctionNameResolutionElaboration,
+     ACallMissesASubroutineInAParentGenerateBlockBesideTheInstance) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module leaf;\n"
+      "  initial t();\n"
+      "  function void f();\n"
+      "    g();\n"
+      "  endfunction\n"
+      "endmodule\n"
+      "module top;\n"
+      "  if (1) begin : a\n"
+      "    task t; endtask\n"
+      "    function void g(); endfunction\n"
+      "  end\n"
+      "  if (1) begin : b\n"
+      "    leaf l ();\n"
+      "  end\n"
+      "endmodule\n",
+      f, "top");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "undeclared identifier 't'",
+                            2, "23.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "undeclared identifier 'g'",
+                            4, "23.9"));
 }
 
 }  // namespace
