@@ -132,6 +132,11 @@ const ClassMember* OwnMethodOrProperty(const ClassDecl* cls,
   return OwnMember(cls, name, ClassMemberKind::kProperty);
 }
 
+const DataType& MemberType(const ClassMember& member) {
+  return member.kind == ClassMemberKind::kMethod ? member.method->return_type
+                                                 : member.data_type;
+}
+
 std::optional<NamedCallee> BuiltInCallee(std::optional<StdPackageMember> cls,
                                          std::string_view method) {
   if (!cls) return std::nullopt;
@@ -312,6 +317,10 @@ SubroutineNames::Receiver SubroutineNames::ReceiverOf(const Expr& path) const {
                ? Receiver{.items = ElementItems(unit_, path.text)}
                : NamedReceiver(path);
   }
+  if (path.kind == ExprKind::kCall) {
+    const ModuleItem* callee = Called(path);
+    return callee == nullptr ? Receiver{} : ReceiverOfType(callee->return_type);
+  }
   if (path.kind != ExprKind::kMemberAccess || path.is_scope_resolution) {
     return {};
   }
@@ -340,7 +349,7 @@ SubroutineNames::Receiver SubroutineNames::MemberReceiver(
     const Receiver& outer, std::string_view name) const {
   if (outer.cls != nullptr) {
     const ClassMember* member = MemberOf(outer.cls, name);
-    return member == nullptr ? Receiver{} : ReceiverOfType(member->data_type);
+    return member == nullptr ? Receiver{} : ReceiverOfType(MemberType(*member));
   }
   const ModuleItem* inst =
       outer.items == nullptr ? nullptr : InstanceAmong(*outer.items, name);
@@ -370,7 +379,7 @@ const ClassDecl* SubroutineNames::OwnClass() const {
 const DataType* SubroutineNames::HandleType(std::string_view handle) const {
   if (auto it = locals_.find(handle); it != locals_.end()) return it->second;
   if (const ClassMember* member = EnclosingMember(handle)) {
-    return &member->data_type;
+    return &MemberType(*member);
   }
   if (const DataType* port = PortType(scope_.ports, handle)) return port;
   for (const Items* items : scope_.items) {

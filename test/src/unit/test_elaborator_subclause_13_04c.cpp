@@ -338,7 +338,19 @@ constexpr NamedEnable kOtherNamedTaskEnables[] = {
     {{"class K;\n  task t; endtask\nendclass\n"
       "class C;\n  typedef K KT;\n  KT h;\n",
       "endclass\nmodule m;\nendmodule\n"},
-     "h.t();"}};
+     "h.t();"},
+    {{"class K;\n  task t; endtask\nendclass\n"
+      "class C;\n  function K h(); return null; endfunction\n",
+      "endclass\nmodule m;\nendmodule\n"},
+     "h.t();"},
+    {{"class K;\n  task t; endtask\nendclass\n"
+      "class C;\n  function K h(); return null; endfunction\n",
+      "endclass\nmodule m;\nendmodule\n"},
+     "h().t();"},
+    {{"class K;\n  task t; endtask\nendclass\n"
+      "module m;\n  function K get(); return null; endfunction\n",
+      "endmodule\n"},
+     "get().t();"}};
 
 TEST(FunctionTaskEnableElaboration,
      ABuiltInImportedStaticOrInterfaceHandleTaskIsReported) {
@@ -463,6 +475,16 @@ TEST(FunctionTaskEnableElaboration,
       f);
   EXPECT_TRUE(
       ReportedError(f.diag.Diagnostics(), kTaskEnableInFunction, 8, "13.4"));
+}
+
+TEST(FunctionTaskEnableElaboration,
+     AChainedBuiltInCallInAContinuousAssignmentIsAccepted) {
+  ExpectCallAccepted(
+      "module m;\n"
+      "  string s = \"a\";\n"
+      "  int n;\n"
+      "  assign n = s.toupper().len();\n"
+      "endmodule\n");
 }
 
 TEST(FunctionTaskEnableElaboration,
