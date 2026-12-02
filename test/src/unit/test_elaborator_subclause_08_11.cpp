@@ -73,6 +73,22 @@ TEST(ThisElaboration, ThisInModuleFunctionError) {
       "8.11"));
 }
 
+TEST(ThisElaboration, SuperCallInAModuleFunctionIsAnError) {
+  ElabFixture f;
+  ElabOk(
+      "module m;\n"
+      "  task t; endtask\n"
+      "  function void f();\n"
+      "    super.t();\n"
+      "  endfunction\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "'this' has no object to refer to outside a non-static class method", 3,
+      "8.11"));
+}
+
 TEST(ThisElaboration, ThisInNonStaticClassMethodOk) {
   EXPECT_TRUE(
       ElabOk("class Demo;\n"

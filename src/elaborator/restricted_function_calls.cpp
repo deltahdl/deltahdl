@@ -29,8 +29,6 @@ constexpr std::string_view kInContinuousAssignment = "a continuous assignment";
 constexpr std::string_view kInInitializer = "a declaration's initializer";
 constexpr std::string_view kInPortConnection = "a port connection";
 
-// The direction of the first formal that bars a call of the function from
-// where §13.4 restricts it, or nothing; a const ref formal does not.
 std::string_view BarringDirection(const ModuleItem* callee) {
   if (callee == nullptr || IsTaskDeclaration(callee)) return {};
   for (const FunctionArg& arg : callee->func_args) {
@@ -53,9 +51,6 @@ bool IsGenerateConstruct(ModuleItemKind kind) {
          kind == ModuleItemKind::kGenerateFor;
 }
 
-// Walks one scope's items, and the scopes nested in them, for the calls
-// §13.4 restricts. The innermost of the scope's item lists is the one
-// walked.
 class RestrictedCalls {
  public:
   RestrictedCalls(SubroutineNameScope scope, DiagEngine& diag)

@@ -1,5 +1,6 @@
 #include "elaborator/subroutine_names.h"
 
+#include <cstddef>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
@@ -9,6 +10,8 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/std_package.h"
+#include "elaborator/struct_member_selects.h"
+#include "elaborator/type_site_lookup.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -31,14 +34,6 @@ bool IsSubroutineKind(ModuleItemKind kind) {
 bool IsTask(const NamedCallee& callee) {
   return callee.subroutine != nullptr ? IsTaskDeclaration(callee.subroutine)
                                       : callee.built_in_task;
-}
-
-// What a class member of a name gives a call: its method, or nothing when the
-// name is a property's.
-NamedCallee MemberCallee(const ClassMember* member) {
-  return {.subroutine = member->kind == ClassMemberKind::kMethod
-                            ? member->method
-                            : nullptr};
 }
 
 const ModuleItem* SubroutineAmong(const Items& items, std::string_view name) {
@@ -81,16 +76,13 @@ const ModuleItem* ImportedSubroutine(const Items& items, std::string_view name,
         (!spec.is_wildcard && spec.item_name != name)) {
       continue;
     }
-    const Items* package = PackageItems(unit, spec.package_name);
     const ModuleItem* found =
-        package == nullptr ? nullptr : SubroutineAmong(*package, name);
+        SubroutineIn(PackageItems(unit, spec.package_name), name).subroutine;
     if (found != nullptr) return found;
   }
   return nullptr;
 }
 
-// The subroutine a scope gives a name: its own declaration, or else one it
-// imports from a package.
 const ModuleItem* ScopeSubroutine(const Items& items, std::string_view name,
                                   const CompilationUnit& unit) {
   if (const ModuleItem* own = SubroutineAmong(items, name)) return own;
@@ -114,7 +106,6 @@ const ModuleItem* InstanceAmong(const Items& items, std::string_view name) {
   return nullptr;
 }
 
-// The type of the port of the given name, when the scope has ports.
 const DataType* PortType(const std::vector<PortDecl>* ports,
                          std::string_view name) {
   if (ports == nullptr) return nullptr;
@@ -141,8 +132,6 @@ const ClassMember* OwnMethodOrProperty(const ClassDecl* cls,
   return OwnMember(cls, name, ClassMemberKind::kProperty);
 }
 
-// A method of a built-in class of the std package (§9.7, §15), or nothing
-// when the class declares no method of the name.
 std::optional<NamedCallee> BuiltInCallee(std::optional<StdPackageMember> cls,
                                          std::string_view method) {
   if (!cls) return std::nullopt;
@@ -152,13 +141,61 @@ std::optional<NamedCallee> BuiltInCallee(std::optional<StdPackageMember> cls,
 }
 
 void CollectLocals(const Stmt* s,
-                   std::unordered_map<std::string_view, const DataType*>& out) {
+                   std::unordered_map<std::string_view, const DataType*>& vars,
+                   Items& decls) {
   if (s == nullptr) return;
-  if (s->kind == StmtKind::kVarDecl && !s->var_name.empty()) {
-    out.emplace(s->var_name, &s->var_decl_type);
+  if (s->kind == StmtKind::kVarDecl) {
+    vars.emplace(s->var_name, &s->var_decl_type);
   }
-  ForEachChildStmt(s, [&](const Stmt* sub) { CollectLocals(sub, out); });
+  if (s->kind == StmtKind::kBlockItemDecl) decls.push_back(s->decl_item);
+  ForEachChildStmt(s,
+                   [&](const Stmt* sub) { CollectLocals(sub, vars, decls); });
 }
+
+Items ClassTypedefs(const ClassDecl& cls) {
+  Items typedefs;
+  for (const ClassMember* member : cls.members) {
+    if (member->kind == ClassMemberKind::kTypedef) {
+      typedefs.push_back(member->typedef_item);
+    }
+  }
+  return typedefs;
+}
+
+SiteKind OutermostSiteKind(const SubroutineNameScope& scope) {
+  if (!scope.sees_unit) return SiteKind::kPackage;
+  return scope.items.back() == &scope.unit->cu_items ? SiteKind::kUnit
+                                                     : SiteKind::kModule;
+}
+
+class TypeSites {
+ public:
+  TypeSites(const SubroutineNameScope& scope, const Items& locals) {
+    for (const ClassDecl* enclosing : scope.classes) {
+      for (const ClassDecl* cls = enclosing; cls != nullptr;
+           cls = FindBaseClass(cls, scope.unit)) {
+        class_typedefs_.push_back(ClassTypedefs(*cls));
+      }
+    }
+    Open(locals);
+    for (const Items& typedefs : class_typedefs_) Open(typedefs);
+    for (const Items* items : scope.items) Open(*items);
+    sites_.back().kind = OutermostSiteKind(scope);
+    for (std::size_t i = 1; i < sites_.size(); ++i) {
+      sites_[i - 1].outer = &sites_[i];
+    }
+  }
+
+  const TypeSite& Innermost() const { return sites_.front(); }
+
+ private:
+  void Open(const Items& items) {
+    sites_.push_back({.items = &items, .end = items.size()});
+  }
+
+  std::vector<Items> class_typedefs_;
+  std::vector<TypeSite> sites_;
+};
 
 }  // namespace
 
@@ -188,13 +225,15 @@ SubroutineNames::SubroutineNames(const SubroutineNameScope& scope,
   for (const Stmt* s : subroutine->func_body_stmts) AddLocals(s);
 }
 
-void SubroutineNames::AddLocals(const Stmt* s) { CollectLocals(s, locals_); }
+void SubroutineNames::AddLocals(const Stmt* s) {
+  CollectLocals(s, locals_, local_decls_);
+}
 
 bool SubroutineNames::EnablesTask(const Stmt* s) const {
   if (const Expr* call = SubroutineCallOfStmt(s)) {
     return call->kind == ExprKind::kCall && IsTask(CallCallee(*call));
   }
-  if (s->kind != StmtKind::kExprStmt || s->expr == nullptr) return false;
+  if (s->kind != StmtKind::kExprStmt) return false;
   return IsTask(CalleeOf(*s->expr));
 }
 
@@ -202,14 +241,17 @@ const ModuleItem* SubroutineNames::Called(const Expr& call) const {
   return CallCallee(call).subroutine;
 }
 
-// A call without a name expression, such as new, names no subroutine.
 NamedCallee SubroutineNames::CallCallee(const Expr& call) const {
   if (call.lhs == nullptr) return {};
   return CalleeOf(*call.lhs);
 }
 
 NamedCallee SubroutineNames::CalleeOf(const Expr& target) const {
-  if (target.kind == ExprKind::kIdentifier) return BareCallee(target.text);
+  if (target.kind == ExprKind::kIdentifier) {
+    return target.scope_prefix == "$unit"
+               ? SubroutineIn(&unit_.cu_items, target.text)
+               : BareCallee(target.text);
+  }
   if (target.kind != ExprKind::kMemberAccess) return {};
   if (target.is_scope_resolution) {
     return ScopedCallee(target.lhs->text, target.rhs->text);
@@ -234,7 +276,6 @@ NamedCallee SubroutineNames::BareCallee(std::string_view name) const {
 
 NamedCallee SubroutineNames::ScopedCallee(std::string_view scope,
                                           std::string_view name) const {
-  if (scope == "$unit") return SubroutineIn(&unit_.cu_items, name);
   if (const Items* package = PackageItems(unit_, scope)) {
     return SubroutineIn(package, name);
   }
@@ -252,26 +293,25 @@ NamedCallee SubroutineNames::ReceiverCallee(const Receiver& receiver,
   return SubroutineIn(receiver.items, name);
 }
 
-// The method a class gives a name, its own or the nearest base's. A class at
-// the root of its chain may extend a built-in class. A property of the name
-// hides any method of an enclosing scope too.
 std::optional<NamedCallee> SubroutineNames::ClassCallee(
     const ClassDecl* cls, std::string_view name) const {
-  while (cls != nullptr) {
-    if (const ClassMember* member = OwnMethodOrProperty(cls, name)) {
-      return MemberCallee(member);
-    }
-    const ClassDecl* base = FindBaseClass(cls, &unit_);
-    if (base == nullptr) {
-      return BuiltInCallee(StdPackageMemberNamed(cls->base_class), name);
-    }
-    cls = base;
+  if (const ClassMember* method =
+          OwnMember(cls, name, ClassMemberKind::kMethod)) {
+    return NamedCallee{.subroutine = method->method};
   }
-  return std::nullopt;
+  const ClassDecl* base = FindBaseClass(cls, &unit_);
+  if (base == nullptr) {
+    return BuiltInCallee(StdPackageMemberNamed(cls->base_class), name);
+  }
+  return ClassCallee(base, name);
 }
 
 SubroutineNames::Receiver SubroutineNames::ReceiverOf(const Expr& path) const {
-  if (path.kind == ExprKind::kIdentifier) return NamedReceiver(path.text);
+  if (path.kind == ExprKind::kIdentifier) {
+    return path.scope_prefix == "$root"
+               ? Receiver{.items = ElementItems(unit_, path.text)}
+               : NamedReceiver(path);
+  }
   if (path.kind != ExprKind::kMemberAccess || path.is_scope_resolution) {
     return {};
   }
@@ -279,7 +319,8 @@ SubroutineNames::Receiver SubroutineNames::ReceiverOf(const Expr& path) const {
 }
 
 SubroutineNames::Receiver SubroutineNames::NamedReceiver(
-    std::string_view name) const {
+    const Expr& path) const {
+  const std::string_view name = path.text;
   const ClassDecl* own = OwnClass();
   if (name == "this") return {.cls = own};
   if (name == "super") {
@@ -289,7 +330,9 @@ SubroutineNames::Receiver SubroutineNames::NamedReceiver(
     }
     return {.built_in = StdPackageMemberNamed(own->base_class)};
   }
-  if (const DataType* type = HandleType(name)) return ReceiverOfType(*type);
+  const DataType* type =
+      path.scope_prefix == "$unit" ? UnitVarType(name) : HandleType(name);
+  if (type != nullptr) return ReceiverOfType(*type);
   return {.items = InstanceItems(name)};
 }
 
@@ -297,10 +340,7 @@ SubroutineNames::Receiver SubroutineNames::MemberReceiver(
     const Receiver& outer, std::string_view name) const {
   if (outer.cls != nullptr) {
     const ClassMember* member = MemberOf(outer.cls, name);
-    if (member == nullptr || member->kind != ClassMemberKind::kProperty) {
-      return {};
-    }
-    return ReceiverOfType(member->data_type);
+    return member == nullptr ? Receiver{} : ReceiverOfType(member->data_type);
   }
   const ModuleItem* inst =
       outer.items == nullptr ? nullptr : InstanceAmong(*outer.items, name);
@@ -327,15 +367,10 @@ const ClassDecl* SubroutineNames::OwnClass() const {
   return scope_.classes.empty() ? nullptr : scope_.classes.front();
 }
 
-// The declared type of what a name before a dot refers to: a local or
-// formal, a property of an enclosing class or its bases, a port, or a
-// variable of an enclosing scope or the unit; nothing when the nearest
-// member of the name is a method.
 const DataType* SubroutineNames::HandleType(std::string_view handle) const {
   if (auto it = locals_.find(handle); it != locals_.end()) return it->second;
   if (const ClassMember* member = EnclosingMember(handle)) {
-    return member->kind == ClassMemberKind::kProperty ? &member->data_type
-                                                      : nullptr;
+    return &member->data_type;
   }
   if (const DataType* port = PortType(scope_.ports, handle)) return port;
   for (const Items* items : scope_.items) {
@@ -343,13 +378,15 @@ const DataType* SubroutineNames::HandleType(std::string_view handle) const {
     if (var != nullptr) return &var->data_type;
   }
   if (!scope_.sees_unit) return nullptr;
+  return UnitVarType(handle);
+}
+
+const DataType* SubroutineNames::UnitVarType(std::string_view name) const {
   const ModuleItem* var =
-      ItemNamed(unit_.cu_items, handle, ModuleItemKind::kVarDecl);
+      ItemNamed(unit_.cu_items, name, ModuleItemKind::kVarDecl);
   return var == nullptr ? nullptr : &var->data_type;
 }
 
-// The member the nearest enclosing class declaring the name, or a base of
-// it, gives a name.
 const ClassMember* SubroutineNames::EnclosingMember(
     std::string_view name) const {
   for (const ClassDecl* cls : scope_.classes) {
@@ -358,46 +395,10 @@ const ClassMember* SubroutineNames::EnclosingMember(
   return nullptr;
 }
 
-// Follows a type written through a typedef to the type the typedef names.
 const DataType* SubroutineNames::ResolvedType(const DataType& type) const {
-  const DataType* resolved = &type;
-  for (int hops = 0; hops < 16; ++hops) {
-    if (resolved->kind != DataTypeKind::kNamed ||
-        ClassOfType(*resolved) != nullptr) {
-      break;
-    }
-    const ModuleItem* def = TypedefNamed(*resolved);
-    if (def == nullptr) break;
-    resolved = &def->typedef_type;
-  }
-  return resolved;
-}
-
-// The typedef a named type refers to: one of the package its scope names, or
-// else the nearest one of the enclosing class, the enclosing scopes and the
-// unit.
-const ModuleItem* SubroutineNames::TypedefNamed(const DataType& type) const {
-  if (!type.scope_name.empty()) {
-    const Items* package = PackageItems(unit_, type.scope_name);
-    return package == nullptr
-               ? nullptr
-               : ItemNamed(*package, type.type_name, ModuleItemKind::kTypedef);
-  }
-  for (const ClassDecl* enclosing : scope_.classes) {
-    for (const ClassDecl* cls = enclosing; cls != nullptr;
-         cls = FindBaseClass(cls, &unit_)) {
-      const ClassMember* member =
-          OwnMember(cls, type.type_name, ClassMemberKind::kTypedef);
-      if (member != nullptr) return member->typedef_item;
-    }
-  }
-  for (const Items* items : scope_.items) {
-    const ModuleItem* def =
-        ItemNamed(*items, type.type_name, ModuleItemKind::kTypedef);
-    if (def != nullptr) return def;
-  }
-  if (!scope_.sees_unit) return nullptr;
-  return ItemNamed(unit_.cu_items, type.type_name, ModuleItemKind::kTypedef);
+  const TypeSites kSites(scope_, local_decls_);
+  return ThroughTypedefsAt(unit_, {.type = &type, .site = kSites.Innermost()})
+      .type;
 }
 
 const ClassDecl* SubroutineNames::ClassOfType(const DataType& type) const {
@@ -407,8 +408,6 @@ const ClassDecl* SubroutineNames::ClassOfType(const DataType& type) const {
   return FindClassDecl(type.type_name, &unit_);
 }
 
-// The method or property a class, or the nearest base declaring the name,
-// gives a name.
 const ClassMember* SubroutineNames::MemberOf(const ClassDecl* cls,
                                              std::string_view name) const {
   for (; cls != nullptr; cls = FindBaseClass(cls, &unit_)) {

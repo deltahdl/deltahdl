@@ -24,12 +24,10 @@ bool DeclaresFunction(const ClassDecl* cls, std::string_view name) {
   return false;
 }
 
-// A class property shares the class's scope with its methods, so one named
-// like a function of the class is another object of the function's name.
 void ReportPropertiesNamedLikeAFunction(const ClassDecl* cls,
                                         DiagEngine& diag) {
   for (const ClassMember* member : cls->members) {
-    if (member->kind != ClassMemberKind::kProperty || member->name.empty() ||
+    if (member->kind != ClassMemberKind::kProperty ||
         !DeclaresFunction(cls, member->name)) {
       continue;
     }
@@ -40,8 +38,6 @@ void ReportPropertiesNamedLikeAFunction(const ClassDecl* cls,
   }
 }
 
-// Checks the functions of a class and of every class nested in it, each
-// seeing the members of the classes enclosing it.
 void CheckClassFunctions(const ClassDecl* cls, SubroutineNameScope where,
                          DiagEngine& diag) {
   where.classes.insert(where.classes.begin(), cls);
@@ -77,10 +73,9 @@ SubroutineNameScope Elaborator::ModuleSubroutineNameScope() const {
        ++it) {
     where.items.push_back(static_cast<const std::vector<ModuleItem*>*>(*it));
   }
-  if (!module_decl_path_.empty() && module_decl_path_.back() != nullptr) {
-    where.items.push_back(&module_decl_path_.back()->items);
-    where.ports = &module_decl_path_.back()->ports;
-  }
+  const ModuleDecl* decl = module_decl_path_.back();
+  where.items.push_back(&decl->items);
+  where.ports = &decl->ports;
   return where;
 }
 
@@ -111,9 +106,6 @@ void Elaborator::ValidateClassMethodBodies(const ModuleDecl* decl) {
   }
 }
 
-// The functions no design element holds are walked once for the design: those
-// of each package, with its classes' methods, and those of the compilation
-// unit. The unit's classes are walked with each module's own classes.
 void Elaborator::ValidateUnitAndPackageFunctionBodies() {
   for (const PackageDecl* pkg : unit_->packages) {
     CheckFunctionsAmong(

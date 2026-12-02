@@ -297,7 +297,46 @@ constexpr NamedEnable kOtherNamedTaskEnables[] = {
       "module m;\n  typedef K KT;\n  KT h;\n",
       "endmodule\n"},
      "h.t();"},
-    {{"module m;\n  import \"DPI-C\" task t();\n", "endmodule\n"}, "t();"}};
+    {{"module m;\n  import \"DPI-C\" task t();\n", "endmodule\n"}, "t();"},
+    {{"task t; endtask\nmodule m;\n  function void t(); endfunction\n",
+      "endmodule\n"},
+     "$unit::t();"},
+    {{"class K;\n  task t; endtask\nendclass\nK h;\nmodule m;\n  int h;\n",
+      "endmodule\n"},
+     "$unit::h.t();"},
+    {{"module c;\n  task t; endtask\nendmodule\nmodule m;\n  c u1();\n",
+      "endmodule\n"},
+     "$root.m.u1.t();"},
+    {{"module c;\n  task t; endtask\nendmodule\nmodule b;\n  c u2();\n"
+      "endmodule\nmodule m;\n  b u1();\n",
+      "endmodule\n"},
+     "u1.u2.t();"},
+    {{"package pk;\n  class K;\n    task t; endtask\n  endclass\n"
+      "  typedef K KT;\nendpackage\nmodule m;\n  pk::KT h;\n",
+      "endmodule\n"},
+     "h.t();"},
+    {{"module m;\n  task t; endtask\n  class d extends semaphore;\n",
+      "  endclass\nendmodule\n"},
+     "t();"},
+    {{"class K;\n  task t; endtask\nendclass\ntypedef K KT;\n"
+      "module m;\n  typedef KT KT;\n  KT h;\n",
+      "endmodule\n"},
+     "h.t();"},
+    {{"package pk;\n  class K;\n    task t; endtask\n  endclass\n"
+      "  typedef K KT;\nendpackage\nmodule m;\n  import pk::*;\n  KT h;\n",
+      "endmodule\n"},
+     "h.t();"},
+    {{"class K;\n  task t; endtask\nendclass\ntypedef K KT;\nKT h;\n",
+      "module m;\nendmodule\n"},
+     "h.t();"},
+    {{"package q;\n  class K;\n    task t; endtask\n  endclass\n"
+      "  typedef K KT;\n  KT h;\n",
+      "endpackage\nmodule m;\nendmodule\n"},
+     "h.t();"},
+    {{"class K;\n  task t; endtask\nendclass\n"
+      "class C;\n  typedef K KT;\n  KT h;\n",
+      "endclass\nmodule m;\nendmodule\n"},
+     "h.t();"}};
 
 TEST(FunctionTaskEnableElaboration,
      ABuiltInImportedStaticOrInterfaceHandleTaskIsReported) {
@@ -363,9 +402,6 @@ TEST(FunctionTaskEnableElaboration,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-// A method whose body is written outside its class, the class declared in
-// the compilation unit, a package and a module. The body sees the class's
-// own task.
 std::string OutOfBlockMethod(const std::string& body) {
   const std::string kClass =
       "class C;\n  event e;\n  task t; endtask\n"
@@ -375,7 +411,6 @@ std::string OutOfBlockMethod(const std::string& body) {
   return kClass + kMethod;
 }
 
-// The line of the first occurrence of `text` in `src`.
 int LineHolding(const std::string& src, std::string_view text) {
   const auto kBefore =
       src.begin() + static_cast<std::ptrdiff_t>(src.find(text));
@@ -409,6 +444,35 @@ TEST(FunctionTimeControlElaboration,
        OutOfBlockMethodPlaces("  fork @(e); t(); join_none\n")) {
     ExpectCallAccepted(src);
   }
+}
+
+TEST(FunctionTaskEnableElaboration,
+     ATaskEnabledThroughAHandleOfALocallyDefinedTypeIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class K;\n  task t; endtask\nendclass\n"
+      "module m;\n"
+      "  function void f();\n"
+      "    typedef K KT;\n"
+      "    KT h;\n"
+      "    h.t();\n"
+      "  endfunction\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(), kTaskEnableInFunction, 8, "13.4"));
+}
+
+TEST(FunctionTaskEnableElaboration,
+     AFunctionNamedLikeAnOutOfBlockTaskOfItsScopeIsCalledFreely) {
+  const std::string kScope =
+      "class C;\n  extern task t();\nendclass\n"
+      "task C::t(); endtask\n"
+      "function void t(); endfunction\n"
+      "function void f(); t(); endfunction\n";
+  ExpectCallAccepted(kScope + "module m;\nendmodule\n");
+  ExpectCallAccepted("package q;\n" + kScope +
+                     "endpackage\nmodule m;\nendmodule\n");
 }
 
 TEST(FunctionProcessControlElaboration,
@@ -602,8 +666,6 @@ TEST(FunctionRestrictedCallElaboration,
   }
 }
 
-// The same source with the function's output formal made an input, the
-// nearest form the rule allows.
 std::string InputOnlyTwin(std::string src) {
   constexpr std::pair<std::string_view, std::string_view> kEdits[] = {
       {"output int o); o = 1; return 1;", "int o); return o;"},
