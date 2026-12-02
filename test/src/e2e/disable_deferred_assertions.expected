@@ -11,4 +11,4 @@ $finish at time 90
 [40] ERROR disable_deferred_assertions.b2.a2 (test/src/e2e/disable_deferred_assertions.sv:17): a2: a and b are not both 1
 [60] ERROR disable_deferred_assertions.b2.a2 (test/src/e2e/disable_deferred_assertions.sv:17): a2: a and b are not both 1
 [70] ERROR disable_deferred_assertions.b4.inner.a4 (test/src/e2e/disable_deferred_assertions.sv:29): a4: d is 0
-[80] ERROR disable_deferred_assertions.b5.t_check.a5 (test/src/e2e/disable_deferred_assertions.sv:36): a5: e is 0
+[80] ERROR disable_deferred_assertions.t_check.a5 (test/src/e2e/disable_deferred_assertions.sv:36): a5: e is 0

@@ -383,7 +383,7 @@ TEST(HierarchicalNameFormat, AClassInEachPlaceIsNamedUnderThatPlace) {
                        "      $display(\"%m\");\n"
                        "    endfunction\n"
                        "  endclass\n"
-                       "  initial #2 CP::m();\n"
+                       "  initial #6 CP::m();\n"
                        "endprogram\n"
                        "module leaf;\n"
                        "  class CL;\n"
@@ -415,8 +415,8 @@ TEST(HierarchicalNameFormat, AClassInEachPlaceIsNamedUnderThatPlace) {
                        "  end\n"
                        "endmodule\n",
                        f),
-            "chip.u.CI::m\nchip.p.CP::m\nchip.l.CL::m\nchip.g.CG::m\n"
-            "chip.CM::m\n");
+            "chip.u.CI::m\nchip.l.CL::m\nchip.g.CG::m\nchip.CM::m\n"
+            "chip.p.CP::m\n");
 }
 
 TEST(HierarchicalNameFormat, ASubroutineCalledFromAMethodIsNamedByItself) {

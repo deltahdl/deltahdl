@@ -474,8 +474,10 @@ static ClassTypeInfo* NestedClassOf(
 }
 
 void SimContext::RegisterClassType(std::string_view name, ClassTypeInfo* info) {
-  for (const auto& [method_name, method] : info->methods) {
-    method_classes_.try_emplace(method, info);
+  if (info != nullptr) {
+    for (const auto& [method_name, method] : info->methods) {
+      method_classes_.try_emplace(method, info);
+    }
   }
   if (class_scope_.empty()) {
     class_types_[name] = info;
