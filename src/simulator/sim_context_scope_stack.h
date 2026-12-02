@@ -19,7 +19,8 @@ class ScopeStack {
  public:
   void PushScope(std::string_view package = {});
   void EnterSubroutineScope(std::string_view package,
-                            size_t named_scope_base = 0);
+                            size_t named_scope_base = 0,
+                            const ModuleItem* subroutine = nullptr);
   void PopScope();
   Scope DetachScope();
   void RestoreScope(Scope&& frame);
@@ -32,6 +33,8 @@ class ScopeStack {
   bool InnermostScopeDeclares(std::string_view name) const;
   const Scope* PackageFrame() const;
   size_t SubroutineNamedScopeBase() const;
+  const Scope* NamingSubroutineFrame() const;
+  bool SetFrameNamesCaller(bool names_caller);
   void BindLocalVariable(std::string_view name, Variable* var);
   void AliasLocalVariable(std::string_view name, Variable* var);
   void BindScopeTypeActual(std::string_view name, const DataType* actual);

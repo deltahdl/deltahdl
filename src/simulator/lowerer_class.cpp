@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -10,6 +11,7 @@
 #include "common/types.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
@@ -595,8 +597,8 @@ std::string_view Lowerer::DeclaringPackage(const ClassDecl* cls) const {
   return {};
 }
 
-void Lowerer::RegisterClassDecl(const ClassDecl* cls,
-                                const std::vector<ModuleItem*>& scope_items) {
+ClassTypeInfo* Lowerer::RegisterClassDecl(
+    const ClassDecl* cls, const std::vector<ModuleItem*>& scope_items) {
   auto* info = arena_.Create<ClassTypeInfo>();
   info->name = cls->name;
   info->decl = cls;
@@ -616,6 +618,21 @@ void Lowerer::RegisterClassDecl(const ClassDecl* cls,
   RegisterClassScopeTypedefAliases(info, ctx_, arena_);
   BindDeclarationBase(info, ctx_, arena_);
   LowerNestedClasses(info, cls, constants, ctx_, arena_);
+  return info;
+}
+
+static bool DeclaredInGenerateBlock(const RtlirModule& mod,
+                                    const ClassDecl* cls) {
+  return std::ranges::any_of(mod.gen_block_classes,
+                             [cls](const RtlirGenBlockClass& declared) {
+                               return declared.decl == cls;
+                             });
+}
+
+void Lowerer::RegisterModuleClassDecl(const RtlirModule* mod,
+                                      const ClassDecl* cls) {
+  RegisterClassDecl(cls, mod->function_decls)->in_generate_block =
+      DeclaredInGenerateBlock(*mod, cls);
 }
 
 void Lowerer::InitClassStaticProperties(const ClassDecl* cls) {

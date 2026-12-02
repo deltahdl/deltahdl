@@ -364,6 +364,7 @@ class SimContext : public DeclaredNameTables,
 
   void RegisterClassType(std::string_view name, ClassTypeInfo* info);
   ClassTypeInfo* FindClassType(std::string_view name) const;
+  const ClassTypeInfo* MethodClass(const ModuleItem* method) const;
   std::string SetClassInstanceScope(std::string scope);
   const std::string& ClassInstanceScope() const { return class_scope_; }
   ClassTypeInfo* ExactClassType(std::string_view name);
@@ -522,6 +523,7 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<std::string_view, MailboxObject*> mailboxes_;
   std::unordered_map<std::string_view, uint64_t> event_triggered_;
   std::unordered_map<std::string_view, ClassTypeInfo*> class_types_;
+  std::unordered_map<const ModuleItem*, const ClassTypeInfo*> method_classes_;
   std::string class_scope_;
   bool instance_classes_ = false;
   std::unordered_map<std::string_view, std::string_view> var_class_types_;

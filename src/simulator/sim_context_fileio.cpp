@@ -474,12 +474,20 @@ static ClassTypeInfo* NestedClassOf(
 }
 
 void SimContext::RegisterClassType(std::string_view name, ClassTypeInfo* info) {
+  for (const auto& [method_name, method] : info->methods) {
+    method_classes_.try_emplace(method, info);
+  }
   if (class_scope_.empty()) {
     class_types_[name] = info;
     return;
   }
   class_types_[*arena_.Create<std::string>(class_scope_ +
                                            "::" + std::string(name))] = info;
+}
+
+const ClassTypeInfo* SimContext::MethodClass(const ModuleItem* method) const {
+  auto it = method_classes_.find(method);
+  return it != method_classes_.end() ? it->second : nullptr;
 }
 
 std::string SimContext::SetClassInstanceScope(std::string scope) {

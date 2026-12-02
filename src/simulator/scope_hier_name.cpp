@@ -3,8 +3,13 @@
 #include <string>
 #include <string_view>
 
+#include "parser/ast_class.h"
+#include "parser/ast_module.h"
+#include "simulator/class_object.h"
 #include "simulator/process.h"
+#include "simulator/scope.h"
 #include "simulator/sim_context.h"
+#include "simulator/unit_scopes.h"
 
 namespace delta {
 
@@ -12,7 +17,7 @@ namespace {
 
 void AppendLevel(std::string& name, std::string_view part) {
   if (part.empty()) return;
-  if (!name.empty()) name += '.';
+  if (!name.empty() && !name.ends_with("::")) name += '.';
   name += std::string(part);
 }
 
@@ -51,6 +56,44 @@ std::string CurrentProcessHierName(const Process& proc, const SimContext& ctx) {
   return name;
 }
 
+std::string OwnerScopeName(std::string_view owner) {
+  if (UnitScopes::IsUnitScope(owner)) return "$unit::";
+  return std::string(owner) + "::";
+}
+
+std::string CallerHierName(const SimContext& ctx) {
+  Process* proc = ctx.CurrentProcess();
+  return proc != nullptr ? CurrentProcessHierName(*proc, ctx)
+                         : LoweringHierName(ctx);
+}
+
+std::string ClassHierName(const ClassTypeInfo& cls, const SimContext& ctx);
+
+std::string ClassScopeName(const ClassTypeInfo& cls, const SimContext& ctx) {
+  if (cls.enclosing != nullptr)
+    return ClassHierName(*cls.enclosing, ctx) + "::";
+  if (!cls.package.empty()) return OwnerScopeName(cls.package);
+  if (cls.in_generate_block) return CallerHierName(ctx);
+  return InstanceHierName(ctx.ActiveInstancePrefix(), ctx);
+}
+
+std::string ClassHierName(const ClassTypeInfo& cls, const SimContext& ctx) {
+  std::string name = ClassScopeName(cls, ctx);
+  AppendLevel(name, cls.decl->name);
+  return name;
+}
+
+std::string SubroutineOwnerName(const SimContext& ctx) {
+  const Scope* frame = ctx.NamingSubroutineFrame();
+  if (frame == nullptr) return {};
+  const ModuleItem* sub = frame->subroutine;
+  if (const ClassTypeInfo* cls = ctx.MethodClass(sub)) {
+    return ClassHierName(*cls, ctx) + "::" + std::string(sub->name);
+  }
+  std::string_view owner = ctx.StaticFrameOwner(sub);
+  return owner.empty() ? std::string() : OwnerScopeName(owner);
+}
+
 }  // namespace
 
 std::string ProcessHierName(const Process& proc, const SimContext& ctx) {
@@ -60,9 +103,8 @@ std::string ProcessHierName(const Process& proc, const SimContext& ctx) {
 }
 
 std::string ScopeHierName(const SimContext& ctx) {
-  Process* proc = ctx.CurrentProcess();
-  std::string name = proc != nullptr ? CurrentProcessHierName(*proc, ctx)
-                                     : LoweringHierName(ctx);
+  std::string name = SubroutineOwnerName(ctx);
+  if (name.empty()) name = CallerHierName(ctx);
   for (std::string_view scope : ctx.NamedScopePath()) AppendLevel(name, scope);
   return name;
 }

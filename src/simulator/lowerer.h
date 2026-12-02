@@ -128,8 +128,9 @@ class Lowerer {
                                  const std::vector<ClockReads>& further);
   void LowerClassDecl(const ClassDecl* cls,
                       const std::vector<ModuleItem*>& scope_items);
-  void RegisterClassDecl(const ClassDecl* cls,
-                         const std::vector<ModuleItem*>& scope_items);
+  ClassTypeInfo* RegisterClassDecl(const ClassDecl* cls,
+                                   const std::vector<ModuleItem*>& scope_items);
+  void RegisterModuleClassDecl(const RtlirModule* mod, const ClassDecl* cls);
   void InitClassStaticProperties(const ClassDecl* cls);
   std::vector<const ClassDecl*> RegisterChildClasses(const RtlirModule* mod);
   std::string_view DeclaringPackage(const ClassDecl* cls) const;

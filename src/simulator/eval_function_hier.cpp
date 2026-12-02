@@ -153,6 +153,19 @@ class CallerGenBlockScope {
   std::string callee_block_name_;
 };
 
+class CallerNamedScopes {
+ public:
+  explicit CallerNamedScopes(SimContext& ctx)
+      : ctx_(ctx), callee_names_caller_(ctx.SetFrameNamesCaller(true)) {}
+  ~CallerNamedScopes() { ctx_.SetFrameNamesCaller(callee_names_caller_); }
+  CallerNamedScopes(const CallerNamedScopes&) = delete;
+  CallerNamedScopes& operator=(const CallerNamedScopes&) = delete;
+
+ private:
+  SimContext& ctx_;
+  bool callee_names_caller_;
+};
+
 ModuleItem* ScopedOrPackageFunction(const std::string& name, SimContext& ctx) {
   if (ModuleItem* func = ctx.FindScopedFunction(name)) return func;
   return ctx.FindFunctionInPackageScope(name);
@@ -480,6 +493,7 @@ void BindActualsInCaller(const ModuleItem* func, const Expr* expr,
   InstancePrefixOverride in_caller(ctx.InstancePrefixOverride(),
                                    CallerInstancePrefix(ctx));
   CallerGenBlockScope in_caller_block(ctx);
+  CallerNamedScopes in_caller_names(ctx);
   BindFunctionArgs(func, expr, ctx, arena);
 }
 

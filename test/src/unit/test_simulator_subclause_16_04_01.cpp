@@ -150,6 +150,26 @@ TEST(DeferredAssertionReporting, DeferredDefaultErrorNamesTheAssertionsScope) {
   EXPECT_EQ(run.reports[0].line, 3u);
 }
 
+TEST(DeferredAssertionReporting,
+     DeferredDefaultErrorInASubroutineNamesTheSubroutine) {
+  SimFixture f;
+  ReportedRun run = RunReported(
+      "module t;\n"
+      "  function void fn();\n"
+      "    a1: assert #0 (0);\n"
+      "  endfunction\n"
+      "  initial begin : b1\n"
+      "    fn();\n"
+      "    #1;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_EQ(run.reports.size(), 1u);
+  EXPECT_EQ(run.reports[0].severity, "ERROR");
+  EXPECT_EQ(run.reports[0].scope, "t.fn.a1");
+  EXPECT_EQ(run.reports[0].line, 3u);
+}
+
 const char kShow[] =
     "  task automatic show(input string s, input int x);\n"
     "    $display(\"%s v=%0d\", s, x);\n"

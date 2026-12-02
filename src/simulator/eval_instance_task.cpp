@@ -248,7 +248,7 @@ bool SetupInstanceTaskCall(const Expr* expr, SimContext& ctx, Arena& arena,
   BodyStaticFrame frame = StaticFrameOfBody(call.method, ctx, arena);
   ctx.PushFuncName(frame.name);
   BindFunctionArgs(call.method, expr, ctx, arena);
-  ctx.EnterSubroutineScope(ctx.SubroutinePackage(call.method));
+  ctx.EnterSubroutinePackage(call.method);
   EnterStaticFrameOwner(ctx, frame.owner);
   return true;
 }

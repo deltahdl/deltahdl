@@ -641,20 +641,45 @@ TEST(SeveritySystemTaskSim,
             "t.tk");
 }
 
-TEST(SeveritySystemTaskSim, DISABLED_AMessageFromAClassMethodNamesTheMethod) {
-  std::string scope = ScopeOf(
-      "class C;\n"
-      "  function void m();\n"
-      "    $info(\"i\");\n"
-      "  endfunction\n"
-      "endclass\n"
-      "module t;\n"
-      "  C h = new;\n"
-      "  initial h.m();\n"
-      "endmodule\n");
-  EXPECT_NE(scope, "t");
-  EXPECT_NE(scope.find('C'), std::string::npos) << scope;
-  EXPECT_EQ(scope.back(), 'm') << scope;
+TEST(SeveritySystemTaskSim, AMessageFromAClassMethodNamesTheMethod) {
+  EXPECT_EQ(ScopeOf("class C;\n"
+                    "  function void m();\n"
+                    "    $info(\"i\");\n"
+                    "  endfunction\n"
+                    "endclass\n"
+                    "module t;\n"
+                    "  C h = new;\n"
+                    "  initial h.m();\n"
+                    "endmodule\n"),
+            "$unit::C::m");
+  EXPECT_EQ(ScopeOf("module t;\n"
+                    "  class C;\n"
+                    "    static task m();\n"
+                    "      $info(\"i\");\n"
+                    "    endtask\n"
+                    "  endclass\n"
+                    "  initial C::m();\n"
+                    "endmodule\n"),
+            "t.C::m");
+}
+
+TEST(SeveritySystemTaskSim, AMessageFromAPackageOrUnitSubroutineNamesItsScope) {
+  EXPECT_EQ(ScopeOf("package pkg;\n"
+                    "  function void pf();\n"
+                    "    $info(\"i\");\n"
+                    "  endfunction\n"
+                    "endpackage\n"
+                    "module t;\n"
+                    "  initial pkg::pf();\n"
+                    "endmodule\n"),
+            "pkg::pf");
+  EXPECT_EQ(ScopeOf("task ut();\n"
+                    "  $info(\"i\");\n"
+                    "endtask\n"
+                    "module t;\n"
+                    "  initial ut();\n"
+                    "endmodule\n"),
+            "$unit::ut");
 }
 
 TEST(SeveritySystemTaskSim, AMessageNamesThePathThroughAGenerateBlock) {

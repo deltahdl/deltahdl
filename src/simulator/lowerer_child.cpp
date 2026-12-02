@@ -520,7 +520,7 @@ std::vector<const ClassDecl*> Lowerer::RegisterChildClasses(
     if (kRegistered && cls->params.empty()) continue;
     const std::string kOuter =
         ctx_.SetClassInstanceScope(kRegistered ? inst_prefix_ : std::string());
-    RegisterClassDecl(cls, mod->function_decls);
+    RegisterModuleClassDecl(mod, cls);
     ctx_.SetClassInstanceScope(kOuter);
     fresh_classes.push_back(cls);
   }

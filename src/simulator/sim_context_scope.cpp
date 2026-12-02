@@ -28,11 +28,14 @@ void ScopeStack::PushScope(std::string_view package) {
 }
 
 void ScopeStack::EnterSubroutineScope(std::string_view package,
-                                      size_t named_scope_base) {
+                                      size_t named_scope_base,
+                                      const ModuleItem* subroutine) {
   if (scope_stack_.empty()) return;
-  scope_stack_.back().is_subroutine = true;
-  scope_stack_.back().named_scope_base = named_scope_base;
-  if (!package.empty()) scope_stack_.back().package = package;
+  Scope& frame = scope_stack_.back();
+  frame.is_subroutine = true;
+  frame.named_scope_base = named_scope_base;
+  frame.subroutine = subroutine;
+  if (!package.empty()) frame.package = package;
 }
 
 const ModuleItem* SimContext::EnterSubroutinePackage(const ModuleItem* func) {
@@ -41,7 +44,7 @@ const ModuleItem* SimContext::EnterSubroutinePackage(const ModuleItem* func) {
                            ? current_process_->spawned_in_named_scopes.size()
                            : 0;
     EnterSubroutineScope(SubroutinePackage(func),
-                         inherited + active_scope_stack_.size());
+                         inherited + active_scope_stack_.size(), func);
   }
   return func;
 }
@@ -93,11 +96,20 @@ const Scope* ScopeStack::PackageFrame() const {
   return nullptr;
 }
 
-size_t ScopeStack::SubroutineNamedScopeBase() const {
+const Scope* ScopeStack::NamingSubroutineFrame() const {
   for (auto it = scope_stack_.rbegin(); it != scope_stack_.rend(); ++it) {
-    if (it->is_subroutine) return it->named_scope_base;
+    if (it->is_subroutine && !it->names_caller) return &*it;
   }
-  return 0;
+  return nullptr;
+}
+
+size_t ScopeStack::SubroutineNamedScopeBase() const {
+  const Scope* frame = NamingSubroutineFrame();
+  return frame != nullptr ? frame->named_scope_base : 0;
+}
+
+bool ScopeStack::SetFrameNamesCaller(bool names_caller) {
+  return std::exchange(scope_stack_.back().names_caller, names_caller);
 }
 
 void ScopeStack::PopScope() {

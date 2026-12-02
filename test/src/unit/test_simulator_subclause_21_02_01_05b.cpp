@@ -451,37 +451,32 @@ TEST(HierarchicalNameFormat, TheSameStatementsInABeginEndNameTheBlock) {
             "chip.b\n");
 }
 
-TEST(HierarchicalNameFormat,
-     DISABLED_APackageFunctionNamesThePackageAndTheFunction) {
+TEST(HierarchicalNameFormat, APackageFunctionNamesThePackageAndTheFunction) {
   SimFixture f;
-  std::string out = RunCapture(
-      "package pkg;\n"
-      "  function void pf();\n"
-      "    $display(\"%m\");\n"
-      "  endfunction\n"
-      "endpackage\n"
-      "module chip;\n"
-      "  initial pkg::pf();\n"
-      "endmodule\n",
-      f);
-  EXPECT_NE(out.find("pkg"), std::string::npos) << out;
-  EXPECT_NE(out.find("pf"), std::string::npos) << out;
+  EXPECT_EQ(RunCapture("package pkg;\n"
+                       "  function void pf();\n"
+                       "    $display(\"%m\");\n"
+                       "  endfunction\n"
+                       "endpackage\n"
+                       "module chip;\n"
+                       "  initial pkg::pf();\n"
+                       "endmodule\n",
+                       f),
+            "pkg::pf\n");
 }
 
-TEST(HierarchicalNameFormat, DISABLED_AClassMethodNamesTheClassAndTheMethod) {
+TEST(HierarchicalNameFormat, AClassMethodNamesTheClassAndTheMethod) {
   SimFixture f;
-  std::string out = RunCapture(
-      "module chip;\n"
-      "  class C;\n"
-      "    static function void cm();\n"
-      "      $display(\"%m\");\n"
-      "    endfunction\n"
-      "  endclass\n"
-      "  initial C::cm();\n"
-      "endmodule\n",
-      f);
-  EXPECT_NE(out.find('C'), std::string::npos) << out;
-  EXPECT_NE(out.find("cm"), std::string::npos) << out;
+  EXPECT_EQ(RunCapture("module chip;\n"
+                       "  class C;\n"
+                       "    static function void cm();\n"
+                       "      $display(\"%m\");\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  initial C::cm();\n"
+                       "endmodule\n",
+                       f),
+            "chip.C::cm\n");
 }
 
 TEST(HierarchicalNameFormat,

@@ -317,7 +317,7 @@ void ExecClassMethod(ClassMethodTarget target, const Expr* expr,
   ModuleItem* method = target.method;
   bool is_void = (method->return_type.kind == DataTypeKind::kVoid);
   BindFunctionArgs(method, expr, ctx, arena);
-  ctx.EnterSubroutineScope(ctx.SubroutinePackage(method));
+  ctx.EnterSubroutinePackage(method);
   Variable dummy_ret;
   Variable* ret_var = &dummy_ret;
   if (!is_void) ret_var = CreateMethodReturnVariable(target, ctx);

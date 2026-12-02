@@ -1,6 +1,7 @@
 #pragma once
 
 #include <coroutine>
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <vector>
@@ -13,11 +14,26 @@
 #include "simulator/process.h"
 #include "simulator/property_attempts.h"
 #include "simulator/scheduler.h"
+#include "simulator/scope.h"
 #include "simulator/sim_context.h"
 
 namespace delta {
 
+struct ModuleItem;
 struct Stmt;
+
+struct CallingSubroutine {
+  bool present = false;
+  const ModuleItem* subroutine = nullptr;
+  std::string_view package;
+  size_t named_scope_base = 0;
+
+  static CallingSubroutine Of(const SimContext& ctx) {
+    const Scope* frame = ctx.NamingSubroutineFrame();
+    if (frame == nullptr) return {};
+    return {true, frame->subroutine, frame->package, frame->named_scope_base};
+  }
+};
 
 struct PendingReportScope {
   Process* proc = nullptr;
@@ -25,10 +41,15 @@ struct PendingReportScope {
   ClassObject* this_obj = nullptr;
   const ClassTypeInfo* method_class = nullptr;
   InstancePrefixOverrideState prefix_override;
+  CallingSubroutine caller;
 
   static PendingReportScope Capture(SimContext& ctx) {
-    return {ctx.CurrentProcess(), ctx.ActiveNamedScopes(), ctx.CurrentThis(),
-            ctx.CurrentMethodClass(), ctx.InstancePrefixOverride()};
+    return {ctx.CurrentProcess(),
+            ctx.ActiveNamedScopes(),
+            ctx.CurrentThis(),
+            ctx.CurrentMethodClass(),
+            ctx.InstancePrefixOverride(),
+            CallingSubroutine::Of(ctx)};
   }
 
   bool InClassMethod() const {
@@ -48,9 +69,16 @@ struct PendingReportScope {
       ctx.PushThis(this_obj);
       ctx.PushMethodClass(method_class);
     }
+    saved.caller = caller;
+    if (caller.present) {
+      ctx.PushScope();
+      ctx.EnterSubroutineScope(caller.package, caller.named_scope_base,
+                               caller.subroutine);
+    }
   }
 
   static void Restore(SimContext& ctx, const PendingReportScope& saved) {
+    if (saved.caller.present) ctx.PopScope();
     if (saved.InClassMethod()) {
       ctx.PopMethodClass();
       ctx.PopThis();

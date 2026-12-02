@@ -442,7 +442,7 @@ static void ConstructLevel(const ClassTypeInfo* info,
   c.ctx.PushMethodClass(info);
   ConstructBaseThenDefaults(info, ctor, c);
   if (ctor) {
-    c.ctx.EnterSubroutineScope(info->package);
+    c.ctx.EnterSubroutinePackage(ctor);
     Variable dummy;
     ExecFunctionBody(ctor, nullptr, &dummy, c.ctx, c.arena);
     WritebackLevelFormals(ctor, actuals, c.ctx, c.arena);

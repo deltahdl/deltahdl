@@ -54,6 +54,7 @@ struct ClassTypeInfo {
   const ClassTypeInfo* enclosing = nullptr;
   std::string_view package;
   std::string_view instance_scope;
+  bool in_generate_block = false;
   const std::vector<DataType>* param_actuals = nullptr;
   const std::unordered_map<std::string_view, int64_t>* unit_constants = nullptr;
 
