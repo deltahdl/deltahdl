@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <string>
 #include <vector>
 
 #include "fixture_simulator.h"
@@ -104,43 +106,49 @@ TEST(SemaphoreSim, PutInsideAFunctionReturnsAKey) {
             10u);
 }
 
-TEST(SemaphoreSim, GetInsideAFunctionTakesAKey) {
-  EXPECT_EQ(RunAndGet("module top;\n"
-                      "  semaphore s = new(2);\n"
-                      "  int y;\n"
-                      "  function void take();\n"
-                      "    s.get(1);\n"
-                      "  endfunction\n"
-                      "  initial begin\n"
-                      "    take();\n"
-                      "    y = s.try_get(2) * 10 + s.try_get(1);\n"
-                      "  end\n"
-                      "endmodule\n",
-                      "y"),
-            1u);
-}
-
-TEST(SemaphoreSim, GetInsideAFunctionLeavesTheBucketEmptyUntilPut) {
-  EXPECT_EQ(RunAndGet("module top;\n"
-                      "  semaphore s = new(2);\n"
-                      "  int y;\n"
-                      "  function void drain();\n"
-                      "    s.get(2);\n"
-                      "  endfunction\n"
-                      "  initial begin\n"
-                      "    drain();\n"
-                      "    y = 2 + s.try_get(1) * 10;\n"
-                      "    s.put(1);\n"
-                      "    y = y + s.try_get(1);\n"
-                      "  end\n"
-                      "endmodule\n",
-                      "y"),
-            3u);
-}
-
-TEST(SemaphoreSim, GetInsideAFunctionWithTooFewKeysIsAnError) {
+void ExpectGetInAFunctionReported(const std::string& src, uint32_t line) {
   SimFixture f;
-  auto* var = RunAndFindVar(
+  ElaborateSrc(src, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "function cannot enable a task", line, "13.4"));
+}
+
+TEST(SemaphoreSim, GetInsideAFunctionIsReported) {
+  ExpectGetInAFunctionReported(
+      "module top;\n"
+      "  semaphore s = new(2);\n"
+      "  int y;\n"
+      "  function void take();\n"
+      "    s.get(1);\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    take();\n"
+      "    y = s.try_get(2) * 10 + s.try_get(1);\n"
+      "  end\n"
+      "endmodule\n",
+      5);
+}
+
+TEST(SemaphoreSim, GetEmptyingTheBucketInsideAFunctionIsReported) {
+  ExpectGetInAFunctionReported(
+      "module top;\n"
+      "  semaphore s = new(2);\n"
+      "  int y;\n"
+      "  function void drain();\n"
+      "    s.get(2);\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    drain();\n"
+      "    y = 2 + s.try_get(1) * 10;\n"
+      "    s.put(1);\n"
+      "    y = y + s.try_get(1);\n"
+      "  end\n"
+      "endmodule\n",
+      5);
+}
+
+TEST(SemaphoreSim, GetInsideAFunctionWithTooFewKeysIsReported) {
+  ExpectGetInAFunctionReported(
       "module top;\n"
       "  semaphore s = new(2);\n"
       "  int y;\n"
@@ -152,32 +160,26 @@ TEST(SemaphoreSim, GetInsideAFunctionWithTooFewKeysIsAnError) {
       "    y = s.try_get(2);\n"
       "  end\n"
       "endmodule\n",
-      f, "y");
-  ASSERT_NE(var, nullptr);
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "semaphore get(): 's' has too few keys, so the "
-                            "call would block inside a function",
-                            5, "13.4"));
-  EXPECT_EQ(var->value.ToUint64(), 1u);
+      5);
 }
 
-TEST(SemaphoreSim, PropertyGetInsideAMethodTakesTheObjectsKey) {
-  EXPECT_EQ(RunAndGet("class C;\n"
-                      "  semaphore s = new(1);\n"
-                      "  function void take();\n"
-                      "    s.get(1);\n"
-                      "  endfunction\n"
-                      "endclass\n"
-                      "module top;\n"
-                      "  int y;\n"
-                      "  initial begin\n"
-                      "    static C c = new;\n"
-                      "    c.take();\n"
-                      "    y = c.s.try_get(1) * 10 + 5;\n"
-                      "  end\n"
-                      "endmodule\n",
-                      "y"),
-            5u);
+TEST(SemaphoreSim, PropertyGetInsideAMethodIsReported) {
+  ExpectGetInAFunctionReported(
+      "class C;\n"
+      "  semaphore s = new(1);\n"
+      "  function void take();\n"
+      "    s.get(1);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module top;\n"
+      "  int y;\n"
+      "  initial begin\n"
+      "    static C c = new;\n"
+      "    c.take();\n"
+      "    y = c.s.try_get(1) * 10 + 5;\n"
+      "  end\n"
+      "endmodule\n",
+      4);
 }
 
 TEST(SemaphoreSim, PutWithANegativeCountIsReported) {

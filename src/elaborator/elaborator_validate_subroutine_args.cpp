@@ -13,6 +13,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/restricted_function_calls.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -229,23 +230,6 @@ static void CheckVoidCallInExpr(
   for (auto* e : expr->elements) CheckVoidCallInExpr(e, func_decls, diag);
 }
 
-static std::string_view ForbiddenFuncArgInNonProc(
-    const Expr* expr,
-    const std::unordered_map<std::string_view, const ModuleItem*>& func_decls) {
-  if (!expr || expr->kind != ExprKind::kCall || expr->callee.empty()) return {};
-  auto it = func_decls.find(expr->callee);
-  if (it == func_decls.end()) return {};
-  const auto* func = it->second;
-  if (func->kind != ModuleItemKind::kFunctionDecl) return {};
-  for (const auto& arg : func->func_args) {
-    if (arg.direction == Direction::kOutput) return "output";
-    if (arg.direction == Direction::kInout) return "inout";
-
-    if (arg.direction == Direction::kRef && !arg.is_const) return "ref";
-  }
-  return {};
-}
-
 static void CheckNoTaskCallInExpr(
     const Expr* expr,
     const std::unordered_map<std::string_view, const ModuleItem*>& decls,
@@ -333,33 +317,6 @@ static void WalkStmtForEventSingular(
   ForEachChildStmt(s, [&](Stmt* const& sub) {
     WalkStmtForEventSingular(sub, non_singular_vars, non_singular_funcs, diag);
   });
-}
-
-static void CheckCallNoOutInoutRefInExpr(
-    const Expr* expr,
-    const std::unordered_map<std::string_view, const ModuleItem*>& func_decls,
-    DiagEngine& diag, std::string_view context) {
-  if (!expr) return;
-  auto bad = ForbiddenFuncArgInNonProc(expr, func_decls);
-  if (!bad.empty()) {
-    diag.Error(expr->range.start,
-               std::format("function '{}' has {} argument; cannot be called "
-                           "in {}",
-                           expr->callee, bad, context),
-               Subclause("13.4"));
-  }
-  CheckCallNoOutInoutRefInExpr(expr->lhs, func_decls, diag, context);
-  CheckCallNoOutInoutRefInExpr(expr->rhs, func_decls, diag, context);
-  CheckCallNoOutInoutRefInExpr(expr->condition, func_decls, diag, context);
-  CheckCallNoOutInoutRefInExpr(expr->true_expr, func_decls, diag, context);
-  CheckCallNoOutInoutRefInExpr(expr->false_expr, func_decls, diag, context);
-  CheckCallNoOutInoutRefInExpr(expr->base, func_decls, diag, context);
-  CheckCallNoOutInoutRefInExpr(expr->index, func_decls, diag, context);
-  CheckCallNoOutInoutRefInExpr(expr->index_end, func_decls, diag, context);
-  for (auto* a : expr->args)
-    CheckCallNoOutInoutRefInExpr(a, func_decls, diag, context);
-  for (auto* e : expr->elements)
-    CheckCallNoOutInoutRefInExpr(e, func_decls, diag, context);
 }
 
 static void WalkExprForCallArgs(
@@ -466,11 +423,6 @@ static void CheckEventControlCalls(
     const std::unordered_map<std::string_view, const ModuleItem*>& func_decls,
     DiagEngine& diag) {
   for (const auto& ev : s->events) {
-    CheckCallNoOutInoutRefInExpr(ev.signal, func_decls, diag,
-                                 "an event expression");
-    CheckCallNoOutInoutRefInExpr(ev.iff_condition, func_decls, diag,
-                                 "an event expression");
-
     CheckNoTaskCallInExpr(ev.signal, func_decls, diag);
     CheckNoTaskCallInExpr(ev.iff_condition, func_decls, diag);
   }
@@ -517,10 +469,6 @@ static void WalkStmtForCallArgs(
   CheckVoidCallInExpr(s->condition, func_decls, diag);
   CheckVoidCallInExpr(s->for_cond, func_decls, diag);
 
-  if (s->kind == StmtKind::kAssign || s->kind == StmtKind::kForce) {
-    CheckCallNoOutInoutRefInExpr(s->rhs, func_decls, diag,
-                                 "a procedural continuous assignment");
-  }
   if (!s->events.empty()) CheckEventControlCalls(s, func_decls, diag);
   WalkChildStmtsForCallArgs(s, func_decls, net_names, diag);
 }
@@ -581,11 +529,6 @@ struct SubroutineCallContext {
 static void ValidateSensitivityEntry(const Expr* signal,
                                      const Expr* iff_condition,
                                      const SubroutineCallContext& ctx) {
-  CheckCallNoOutInoutRefInExpr(signal, ctx.all_decls, ctx.diag,
-                               "an event expression");
-  CheckCallNoOutInoutRefInExpr(iff_condition, ctx.all_decls, ctx.diag,
-                               "an event expression");
-
   CheckNoTaskCallInExpr(signal, ctx.all_decls, ctx.diag);
   CheckNoTaskCallInExpr(iff_condition, ctx.all_decls, ctx.diag);
 
@@ -621,9 +564,6 @@ static void ValidateContAssignCallArgs(
     const std::unordered_map<std::string_view, const ModuleItem*>& all_decls,
     DiagEngine& diag) {
   CheckVoidCallInExpr(item->assign_rhs, all_decls, diag);
-
-  CheckCallNoOutInoutRefInExpr(item->assign_rhs, all_decls, diag,
-                               "a continuous assignment");
 }
 
 static void ValidateCallArgsInItem(const ModuleItem* item,
@@ -707,8 +647,6 @@ static void ValidateCallArgsInItem(const ModuleItem* item,
   if (item->kind == ModuleItemKind::kContAssign) {
     ValidateContAssignCallArgs(item, ctx.all_decls, ctx.diag);
   }
-  CheckCallNoOutInoutRefInExpr(item->init_expr, ctx.all_decls, ctx.diag,
-                               "a declaration's initializer");
 }
 
 void Elaborator::ValidateSubroutineCallArgs(const ModuleDecl* decl) {
@@ -741,6 +679,7 @@ void Elaborator::ValidateSubroutineCallArgs(const ModuleDecl* decl) {
   for (const auto* item : decl->items) {
     ValidateCallArgsInItem(item, ctx);
   }
+  ReportRestrictedCallsInElement(*decl, *unit_, diag_);
 }
 
 void ValidateUnitClassCallArgs(const CompilationUnit& unit, DiagEngine& diag) {
@@ -762,6 +701,7 @@ void ValidateUnitClassCallArgs(const CompilationUnit& unit, DiagEngine& diag) {
   walk_site(unit.cu_items, unit.classes);
   for (const PackageDecl* package : unit.packages)
     walk_site(package->items, {});
+  ReportRestrictedCallsOutsideElements(unit, diag);
 }
 
 }  // namespace delta

@@ -1,5 +1,4 @@
 #include <format>
-#include <string>
 #include <string_view>
 #include <unordered_set>
 #include <utility>
@@ -11,6 +10,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/local_variable_paths.h"
+#include "elaborator/subroutine_names.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
@@ -156,19 +156,31 @@ static void CheckFuncBodyVarDecl(const Stmt* s, std::string_view func_name,
 
 struct FunctionBodyScope {
   bool is_void = false;
+  bool is_constructor = false;
   std::string_view func_name;
-  const std::unordered_set<std::string>& task_names;
+  const SubroutineNames& names;
   bool in_production_code_block = false;
   bool in_fork = false;
 };
 
-static void CheckFuncBodyStmtSelf(const Stmt* s, const FunctionBodyScope& scope,
-                                  DiagEngine& diag) {
-  if (s->kind == StmtKind::kReturn && s->expr && scope.is_void &&
-      !scope.in_production_code_block) {
+static void CheckFuncBodyReturn(const Stmt* s, const FunctionBodyScope& scope,
+                                DiagEngine& diag) {
+  if (s->kind != StmtKind::kReturn || s->expr == nullptr ||
+      scope.in_production_code_block) {
+    return;
+  }
+  if (scope.is_void) {
     diag.Error(s->range.start, "void function returns a value",
                Subclause("13.4.1"));
   }
+  if (scope.is_constructor) {
+    diag.Error(s->range.start, "constructor returns a value", Subclause("8.7"));
+  }
+}
+
+static void CheckFuncBodyStmtSelf(const Stmt* s, const FunctionBodyScope& scope,
+                                  DiagEngine& diag) {
+  CheckFuncBodyReturn(s, scope, diag);
   if (s->kind == StmtKind::kFork && s->join_kind != TokenKind::kKwJoinNone) {
     diag.Error(s->range.start,
                "only fork/join_none is permitted inside a function",
@@ -177,7 +189,7 @@ static void CheckFuncBodyStmtSelf(const Stmt* s, const FunctionBodyScope& scope,
 
   CheckFuncBodyTimeControl(s, diag);
 
-  if (scope.task_names.contains(EnabledSubroutineName(s))) {
+  if (scope.names.EnablesTask(s)) {
     diag.Error(s->range.start, "function cannot enable a task",
                Subclause("13.4"));
   }
@@ -210,6 +222,32 @@ static void CheckFuncBodyStmt(const Stmt* s, const FunctionBodyScope& scope,
   if (s->kind == StmtKind::kFork) inner.in_fork = true;
   ForEachChildStmt(
       s, [&](Stmt* const& sub) { CheckFuncBodyStmt(sub, inner, diag); });
+}
+
+static void ReportFormalsNamedLikeTheFunction(const ModuleItem* func,
+                                              DiagEngine& diag) {
+  for (const auto& arg : func->func_args) {
+    if (arg.name != func->name) continue;
+    diag.Error(func->loc,
+               std::format("declaration of '{}' conflicts with function name",
+                           func->name),
+               Subclause("13.4.1"));
+  }
+}
+
+void CheckFunctionStatements(const ModuleItem* func,
+                             const SubroutineNameScope& where,
+                             DiagEngine& diag) {
+  ReportFormalsNamedLikeTheFunction(func, diag);
+  const SubroutineNameScope kWhere = InMethodClass(where, *func);
+  const SubroutineNames kNames(kWhere, func);
+  const FunctionBodyScope kScope{
+      .is_void = func->return_type.kind == DataTypeKind::kVoid,
+      .is_constructor = func->name == "new",
+      .func_name = func->name,
+      .names = kNames};
+  for (const Stmt* s : func->func_body_stmts)
+    CheckFuncBodyStmt(s, kScope, diag);
 }
 
 static bool ExprRefsAutoVar(
@@ -495,6 +533,7 @@ static void ValidateTaskBody(const ModuleItem* item, bool is_auto,
 }
 
 void Elaborator::ValidateFunctionBody(const ModuleItem* item,
+                                      const SubroutineNameScope& where,
                                       bool is_class_method) {
   ValidateRefLifetime(item, diag_);
 
@@ -518,13 +557,7 @@ void Elaborator::ValidateFunctionBody(const ModuleItem* item,
   const HandleNames kHandles{class_names_, typedefs_};
   CheckNbaAutomaticTargets(item->func_args, item->func_body_stmts, is_auto,
                            {kAutomaticFunctionVar, kHandles, diag_});
-  bool is_void = (item->return_type.kind == DataTypeKind::kVoid);
-  const std::unordered_set<std::string> kTasks = ReachableTaskNames();
-  FunctionBodyScope scope{
-      .is_void = is_void, .func_name = item->name, .task_names = kTasks};
-  for (auto* s : item->func_body_stmts) {
-    CheckFuncBodyStmt(s, scope, diag_);
-  }
+  CheckFunctionStatements(item, where, diag_);
 }
 
 static void CheckAutoVarWritesInProc(

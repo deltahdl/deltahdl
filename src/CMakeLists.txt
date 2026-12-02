@@ -159,6 +159,8 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/assertion_rules.cpp
     elaborator/assertion_walk.cpp
     elaborator/attached_call_target.cpp
+    elaborator/subroutine_names.cpp
+    elaborator/restricted_function_calls.cpp
     elaborator/checker_actual_rules.cpp
     elaborator/local_variable_flow_rules.cpp
     elaborator/block_name_space.cpp
@@ -662,6 +664,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/elaborator_validate_event_operands.cpp
     elaborator/elaborator_validate_getpattern.cpp
     elaborator/elaborator_validate_funcbody.cpp
+    elaborator/elaborator_function_bodies.cpp
     elaborator/elaborator_validate_foreach.cpp
     elaborator/elaborator_validate_funcchecks.cpp
     elaborator/elaborator_validate_hier_refs.cpp

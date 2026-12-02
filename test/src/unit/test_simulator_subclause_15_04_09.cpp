@@ -186,9 +186,9 @@ std::string PropertyMailboxSrc(const std::string& head, const std::string& type,
                                const std::string& body) {
   return head + "class C;\n  " + type +
          " mb = new;\n"
-         "  function void go();\n" +
+         "  task go();\n" +
          body +
-         "  endfunction\n"
+         "  endtask\n"
          "endclass\n"
          "module t;\n"
          "  initial begin\n"
@@ -240,11 +240,11 @@ std::string PackageClassMailboxSrc(const std::string& typedefs,
          "    " +
          type +
          " mb = new;\n"
-         "    function void go();\n"
+         "    task go();\n"
          "      mb.put(" +
          msg +
          ");\n"
-         "    endfunction\n"
+         "    endtask\n"
          "  endclass\n"
          "endpackage\n"
          "module top;\n"

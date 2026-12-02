@@ -255,8 +255,7 @@ TEST(FineGrainProcessControlElaboration, ExtendProcessInAPackageOrModuleError) {
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kMessage, 8, "8.13"));
 }
 
-TEST(FineGrainProcessControlElaboration,
-     DISABLED_AwaitCalledFromAFunctionError) {
+TEST(FineGrainProcessControlElaboration, AwaitCalledFromAFunctionError) {
   ElabFixture f;
   EXPECT_FALSE(
       ElabOk("module m;\n"

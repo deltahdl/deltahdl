@@ -39,6 +39,7 @@
 #include "elaborator/sensitivity.h"
 #include "elaborator/specparam_values.h"
 #include "elaborator/subroutine_instance_copy.h"
+#include "elaborator/subroutine_names.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_param_scope_prefix.h"
 #include "elaborator/type_ref_compare_fold.h"
@@ -621,7 +622,7 @@ bool Elaborator::ElaborateBehavioralItem(ModuleItem* item, RtlirModule* mod) {
       DeclareInModuleNameSpace(item->name, item->loc);
       ReportMisplacedOverrideSpecifiers(*item, diag_);
       ReportProcedureParamTypes(item, mod, BuildParamScope(mod));
-      ValidateFunctionBody(item);
+      ValidateFunctionBody(item, ModuleSubroutineNameScope());
       ValidateFunctionArgDefaultsScope(item);
       ResolveFormalAggregateTypes(item, typedefs_, arena_);
       ElaborateSubroutineConcurrentAssertions(item, mod, property_registry_,

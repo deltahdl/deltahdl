@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "fixture_elaborator.h"
@@ -65,13 +67,19 @@ void ExpectBodyAccepted(const FunctionScope (&scopes)[S],
   }
 }
 
+void ExpectCallAccepted(const std::string& src) {
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  EXPECT_FALSE(f.diag.HasErrors()) << src;
+}
+
 constexpr const char* kTimeControlInFunction =
     "time-controlling statement is not allowed inside a function";
 constexpr const char* kBlockingForkInFunction =
     "only fork/join_none is permitted inside a function";
 constexpr const char* kTaskEnableInFunction = "function cannot enable a task";
 
-constexpr FunctionScope kCheckedTimeScopes[] = {
+constexpr FunctionScope kElementAndClassTimeScopes[] = {
     {"module m;\n  event e, e2;\n  bit b, c;\n", "endmodule\n"},
     {"interface i;\n  event e, e2;\n  bit b, c;\n",
      "endinterface\nmodule m;\n  i u();\nendmodule\n"},
@@ -84,14 +92,24 @@ constexpr FunctionScope kCheckedTimeScopes[] = {
     {"class C;\n  event e, e2;\n  bit b, c;\n",
      "endclass\nmodule m;\nendmodule\n"},
     {"module m;\n  class C;\n  event e, e2;\n  bit b, c;\n",
-     "  endclass\nendmodule\n"}};
+     "  endclass\nendmodule\n"},
+    {"checker ck(logic clk);\n  event e, e2;\n  bit b, c;\n",
+     "endchecker\nmodule m;\n  logic clk;\n  ck u(clk);\nendmodule\n"}};
 
-constexpr FunctionScope kUncheckedTimeScopes[] = {
+constexpr FunctionScope kPackageAndUnitTimeScopes[] = {
     {"package q;\n  event e, e2;\n  bit b, c;\n",
      "endpackage\nmodule m;\nendmodule\n"},
     {"event e, e2;\nbit b, c;\n", "module m;\nendmodule\n"},
     {"package q;\n  class C;\n  event e, e2;\n  bit b, c;\n",
      "  endclass\nendpackage\nmodule m;\nendmodule\n"}};
+
+constexpr FunctionScope kNestedClassTimeScopes[] = {
+    {"class O;\n  class C;\n  event e, e2;\n  bit b, c;\n",
+     "  endclass\nendclass\nmodule m;\nendmodule\n"},
+    {"module m;\n  class O;\n  class C;\n  event e, e2;\n  bit b, c;\n",
+     "  endclass\n  endclass\nendmodule\n"},
+    {"package q;\n  class O;\n  class C;\n  event e, e2;\n  bit b, c;\n",
+     "  endclass\n  endclass\nendpackage\nmodule m;\nendmodule\n"}};
 
 constexpr FunctionScope kClockedScopes[] = {
     {"module m;\n  bit c;\n  default clocking cb @(posedge c); endclocking\n",
@@ -122,12 +140,17 @@ constexpr BodyLine kCycleDelays[] = {{"##1;", kTimeControlInFunction}};
 
 TEST(FunctionTimeControlElaboration,
      EveryTimeControlInAFunctionIsReportedInEveryPlace) {
-  ExpectEachLineReported(kCheckedTimeScopes, kTimeControls);
+  ExpectEachLineReported(kElementAndClassTimeScopes, kTimeControls);
 }
 
 TEST(FunctionTimeControlElaboration,
-     DISABLED_EveryTimeControlInAPackageUnitOrPackageClassFunctionIsReported) {
-  ExpectEachLineReported(kUncheckedTimeScopes, kTimeControls);
+     EveryTimeControlInAPackageUnitOrPackageClassFunctionIsReported) {
+  ExpectEachLineReported(kPackageAndUnitTimeScopes, kTimeControls);
+}
+
+TEST(FunctionTimeControlElaboration,
+     EveryTimeControlInANestedClassFunctionIsReported) {
+  ExpectEachLineReported(kNestedClassTimeScopes, kTimeControls);
 }
 
 TEST(FunctionTimeControlElaboration,
@@ -139,17 +162,18 @@ TEST(FunctionTimeControlElaboration,
      StatementsThatDoNotBlockAreAcceptedInAFunctionInEveryPlace) {
   std::vector<std::string> body = {"b <= 1;", "-> e;",
                                    "fork #1 b = 0; join_none"};
-  ExpectBodyAccepted(kCheckedTimeScopes, body);
-  ExpectBodyAccepted(kUncheckedTimeScopes, body);
+  ExpectBodyAccepted(kElementAndClassTimeScopes, body);
+  ExpectBodyAccepted(kPackageAndUnitTimeScopes, body);
+  ExpectBodyAccepted(kNestedClassTimeScopes, body);
 }
 
-constexpr FunctionScope kCheckedTaskScopes[] = {
+constexpr FunctionScope kElementTaskScopes[] = {
     {"module m;\n  task t; endtask\n", "endmodule\n"},
     {"interface i;\n  task t; endtask\n",
      "endinterface\nmodule m;\n  i u();\nendmodule\n"},
     {"program p;\n  task t; endtask\n", "endprogram\n"}};
 
-constexpr FunctionScope kUncheckedTaskScopes[] = {
+constexpr FunctionScope kNestedPackageUnitAndClassTaskScopes[] = {
     {"module m;\n  task t; endtask\n  if (1) begin : g\n",
      "  end\nendmodule\n"},
     {"module m;\n  for (genvar k = 0; k < 2; k++) begin : g\n"
@@ -160,7 +184,15 @@ constexpr FunctionScope kUncheckedTaskScopes[] = {
     {"class C;\n  task t; endtask\n", "endclass\nmodule m;\nendmodule\n"},
     {"module m;\n  class C;\n  task t; endtask\n", "  endclass\nendmodule\n"},
     {"package q;\n  class C;\n  task t; endtask\n",
-     "  endclass\nendpackage\nmodule m;\nendmodule\n"}};
+     "  endclass\nendpackage\nmodule m;\nendmodule\n"},
+    {"class O;\n  class C;\n  task t; endtask\n",
+     "  endclass\nendclass\nmodule m;\nendmodule\n"},
+    {"class O;\n  static task t; endtask\n  class C;\n",
+     "  endclass\nendclass\nmodule m;\nendmodule\n"},
+    {"module m;\n  class O;\n  class C;\n  task t; endtask\n",
+     "  endclass\n  endclass\nendmodule\n"},
+    {"package q;\n  class O;\n  class C;\n  task t; endtask\n",
+     "  endclass\n  endclass\nendpackage\nmodule m;\nendmodule\n"}};
 
 constexpr FunctionScope kClassTaskScopes[] = {
     {"class C;\n  task t; endtask\n", "endclass\nmodule m;\nendmodule\n"},
@@ -172,16 +204,16 @@ constexpr BodyLine kOwnTaskEnable[] = {{"t();", kTaskEnableInFunction}};
 
 TEST(FunctionTaskEnableElaboration,
      ATaskEnabledFromAModuleInterfaceOrProgramFunctionIsReported) {
-  ExpectEachLineReported(kCheckedTaskScopes, kOwnTaskEnable);
+  ExpectEachLineReported(kElementTaskScopes, kOwnTaskEnable);
 }
 
 TEST(FunctionTaskEnableElaboration,
-     DISABLED_ATaskEnabledFromAGeneratePackageUnitOrClassFunctionIsReported) {
-  ExpectEachLineReported(kUncheckedTaskScopes, kOwnTaskEnable);
+     ATaskEnabledFromAGeneratePackageUnitOrClassFunctionIsReported) {
+  ExpectEachLineReported(kNestedPackageUnitAndClassTaskScopes, kOwnTaskEnable);
 }
 
 TEST(FunctionTaskEnableElaboration,
-     DISABLED_AClassTaskEnabledThroughThisSuperOrInheritanceIsReported) {
+     AClassTaskEnabledThroughThisSuperOrInheritanceIsReported) {
   constexpr BodyLine kThisEnable[] = {{"this.t();", kTaskEnableInFunction}};
   constexpr BodyLine kSuperEnable[] = {{"super.t();", kTaskEnableInFunction}};
   constexpr FunctionScope kDerivedScope[] = {kClassTaskScopes[2]};
@@ -193,8 +225,8 @@ TEST(FunctionTaskEnableElaboration,
 TEST(FunctionTaskEnableElaboration,
      ATaskEnabledInsideForkJoinNoneOfAFunctionIsAcceptedInEveryPlace) {
   std::vector<std::string> body = {"fork t(); join_none"};
-  ExpectBodyAccepted(kCheckedTaskScopes, body);
-  ExpectBodyAccepted(kUncheckedTaskScopes, body);
+  ExpectBodyAccepted(kElementTaskScopes, body);
+  ExpectBodyAccepted(kNestedPackageUnitAndClassTaskScopes, body);
   ExpectBodyAccepted(kClassTaskScopes,
                      {"fork this.t(); join_none", "fork t(); join_none"});
   constexpr FunctionScope kDerivedScope[] = {kClassTaskScopes[2]};
@@ -214,7 +246,7 @@ constexpr const char* kNamedTaskEnables[] = {"h.t();", "u1.t();", "b.t();",
                                              "p.await();"};
 
 TEST(FunctionTaskEnableElaboration,
-     DISABLED_ATaskEnabledThroughAHandleAHierarchicalNameOrAPortIsReported) {
+     ATaskEnabledThroughAHandleAHierarchicalNameOrAPortIsReported) {
   for (std::size_t k = 0; k < 4; ++k) {
     BodyLine lines[] = {{kNamedTaskEnables[k], kTaskEnableInFunction}};
     FunctionScope scope[] = {kNamedTaskScopes[k]};
@@ -231,8 +263,72 @@ TEST(FunctionTaskEnableElaboration,
   }
 }
 
+struct NamedEnable {
+  FunctionScope scope;
+  const char* enable;
+};
+
+constexpr FunctionScope kSemaphoreScope = {"module m;\n  semaphore s;\n",
+                                           "endmodule\n"};
+constexpr FunctionScope kMailboxScope = {"module m;\n  mailbox mb;\n  int v;\n",
+                                         "endmodule\n"};
+
+constexpr NamedEnable kOtherNamedTaskEnables[] = {
+    {kSemaphoreScope, "s.get();"},
+    {kMailboxScope, "mb.put(v);"},
+    {kMailboxScope, "mb.get(v);"},
+    {kMailboxScope, "mb.peek(v);"},
+    {{"package pk;\n  task t; endtask\nendpackage\n"
+      "module m;\n  import pk::t;\n",
+      "endmodule\n"},
+     "t();"},
+    {{"package pk;\n  task t; endtask\nendpackage\n"
+      "module m;\n  import pk::*;\n",
+      "endmodule\n"},
+     "t();"},
+    {{"class K;\n  static task t; endtask\nendclass\nmodule m;\n",
+      "endmodule\n"},
+     "K::t();"},
+    {{"interface i;\n  task t; endtask\nendinterface\n"
+      "module m;\n  i u();\n  virtual i vi;\n",
+      "endmodule\n"},
+     "vi.t();"},
+    {{"class K;\n  task t; endtask\nendclass\n"
+      "module m;\n  typedef K KT;\n  KT h;\n",
+      "endmodule\n"},
+     "h.t();"},
+    {{"module m;\n  import \"DPI-C\" task t();\n", "endmodule\n"}, "t();"}};
+
 TEST(FunctionTaskEnableElaboration,
-     DISABLED_AClassFunctionHidingAModuleTaskOfItsNameIsCalledFreely) {
+     ABuiltInImportedStaticOrInterfaceHandleTaskIsReported) {
+  for (const auto& named : kOtherNamedTaskEnables) {
+    BodyLine lines[] = {{named.enable, kTaskEnableInFunction}};
+    FunctionScope scope[] = {named.scope};
+    ExpectEachLineReported(scope, lines);
+  }
+}
+
+TEST(FunctionTaskEnableElaboration,
+     ABuiltInImportedStaticOrInterfaceHandleTaskInForkJoinNoneIsOk) {
+  for (const auto& named : kOtherNamedTaskEnables) {
+    FunctionScope scope[] = {named.scope};
+    ExpectBodyAccepted(scope,
+                       {std::string("fork ") + named.enable + " join_none"});
+  }
+}
+
+TEST(FunctionTaskEnableElaboration,
+     ABuiltInClassFunctionIsCalledFreelyThroughAHandle) {
+  constexpr FunctionScope kBuiltIns[] = {
+      {"module m;\n  semaphore s;\n  mailbox mb;\n  int v;\n", "endmodule\n"}};
+  ExpectBodyAccepted(kBuiltIns,
+                     {"s.put();", "void'(s.try_get());", "void'(mb.num());",
+                      "void'(mb.try_put(v));", "void'(mb.try_get(v));",
+                      "void'(mb.try_peek(v));"});
+}
+
+TEST(FunctionTaskEnableElaboration,
+     AClassFunctionHidingAModuleTaskOfItsNameIsCalledFreely) {
   ElabFixture f;
   ElaborateSrc(
       "module m;\n"
@@ -265,6 +361,54 @@ TEST(FunctionTaskEnableElaboration,
       "endmodule\n",
       f);
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+// A method whose body is written outside its class, the class declared in
+// the compilation unit, a package and a module. The body sees the class's
+// own task.
+std::string OutOfBlockMethod(const std::string& body) {
+  const std::string kClass =
+      "class C;\n  event e;\n  task t; endtask\n"
+      "  extern function void f();\nendclass\n";
+  const std::string kMethod =
+      "function void C::f();\n" + body + "endfunction\n";
+  return kClass + kMethod;
+}
+
+// The line of the first occurrence of `text` in `src`.
+int LineHolding(const std::string& src, std::string_view text) {
+  const auto kBefore =
+      src.begin() + static_cast<std::ptrdiff_t>(src.find(text));
+  return static_cast<int>(std::count(src.begin(), kBefore, '\n')) + 1;
+}
+
+std::vector<std::string> OutOfBlockMethodPlaces(const std::string& body) {
+  const std::string kMethod = OutOfBlockMethod(body);
+  return {kMethod + "module m;\nendmodule\n",
+          "package q;\n" + kMethod + "endpackage\nmodule m;\nendmodule\n",
+          "module m;\n" + kMethod + "endmodule\n"};
+}
+
+TEST(FunctionTimeControlElaboration,
+     AnOutOfBlockMethodBodyIsCheckedWhereverItsClassIsDeclared) {
+  for (const std::string& src : OutOfBlockMethodPlaces("  @(e);\n  t();\n")) {
+    ElabFixture f;
+    ElaborateSrc(src, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kTimeControlInFunction,
+                              LineHolding(src, "@(e);"), "13.4"))
+        << src;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kTaskEnableInFunction,
+                              LineHolding(src, "t();"), "13.4"))
+        << src;
+  }
+}
+
+TEST(FunctionTimeControlElaboration,
+     AnOutOfBlockMethodBodyForkingWithoutJoinIsAccepted) {
+  for (const std::string& src :
+       OutOfBlockMethodPlaces("  fork @(e); t(); join_none\n")) {
+    ExpectCallAccepted(src);
+  }
 }
 
 TEST(FunctionProcessControlElaboration,
@@ -301,12 +445,6 @@ void ExpectRestrictedCallReported(const RestrictedCall& call) {
   EXPECT_TRUE(
       ReportedError(f.diag.Diagnostics(), call.report, call.line, "13.4"))
       << call.src;
-}
-
-void ExpectCallAccepted(const char* src) {
-  ElabFixture f;
-  ElaborateSrc(src, f);
-  EXPECT_FALSE(f.diag.HasErrors()) << src;
 }
 
 constexpr RestrictedCall kReportedOutputCalls[] = {
@@ -435,12 +573,54 @@ constexpr RestrictedCall kUnreportedOutputCalls[] = {
     {"module c(input logic [31:0] a);\nendmodule\nmodule m;\n  int y;\n"
      "  function int f(output int o); o = 1; return 1; endfunction\n"
      "  c u(.a(f(y)));\nendmodule\n",
-     6, "has output argument; cannot be called in"}};
+     6, "has output argument; cannot be called in a port connection"},
+    {"module m;\n  int y, z;\n"
+     "  import \"DPI-C\" function int f(output int o);\n"
+     "  assign z = f(y);\nendmodule\n",
+     4, kOutputInContinuousAssignment},
+    {"class C;\n  int y, z;\n"
+     "  function int f(output int o); o = 1; return 1; endfunction\n"
+     "  extern task t();\nendclass\n"
+     "task C::t(); @(f(y)) z = 1; endtask\nmodule m;\nendmodule\n",
+     6, kOutputInEventExpression},
+    {"package q;\nclass C;\n  int y, z;\n"
+     "  function int f(output int o); o = 1; return 1; endfunction\n"
+     "  extern task t();\nendclass\n"
+     "task C::t(); @(f(y)) z = 1; endtask\nendpackage\n"
+     "module m;\nendmodule\n",
+     7, kOutputInEventExpression},
+    {"module m;\nclass C;\n  int y, z;\n"
+     "  function int f(output int o); o = 1; return 1; endfunction\n"
+     "  extern task t();\nendclass\n"
+     "task C::t(); @(f(y)) z = 1; endtask\nendmodule\n",
+     7, kOutputInEventExpression}};
 
 TEST(FunctionRestrictedCallElaboration,
-     DISABLED_AnOutputFunctionOutsideAProceduralStatementIsReportedAnywhere) {
+     AnOutputFunctionOutsideAProceduralStatementIsReportedAnywhere) {
   for (const auto& call : kUnreportedOutputCalls) {
     ExpectRestrictedCallReported(call);
+  }
+}
+
+// The same source with the function's output formal made an input, the
+// nearest form the rule allows.
+std::string InputOnlyTwin(std::string src) {
+  constexpr std::pair<std::string_view, std::string_view> kEdits[] = {
+      {"output int o); o = 1; return 1;", "int o); return o;"},
+      {"(output int o)", "(input int o)"}};
+  for (const auto& [from, to] : kEdits) {
+    for (size_t at = src.find(from); at != std::string::npos;
+         at = src.find(from, at + to.size())) {
+      src.replace(at, from.size(), to);
+    }
+  }
+  return src;
+}
+
+TEST(FunctionRestrictedCallElaboration,
+     AnInputOnlyFunctionOutsideAProceduralStatementIsAcceptedAnywhere) {
+  for (const auto& call : kUnreportedOutputCalls) {
+    ExpectCallAccepted(InputOnlyTwin(call.src));
   }
 }
 

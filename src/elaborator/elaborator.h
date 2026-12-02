@@ -39,6 +39,7 @@ class DiagEngine;
 struct AppliedTypeParams;
 struct ContTargetLeaf;
 struct Expr;
+struct SubroutineNameScope;
 struct PackedBoundNames;
 struct RealTyped;
 struct RealUseScope;
@@ -654,7 +655,9 @@ class Elaborator : public ElaboratorClassRules {
   void ValidateFinalTaskEnables(const ModuleDecl* decl);
 
   void ValidateFunctionBody(const ModuleItem* item,
+                            const SubroutineNameScope& where,
                             bool is_class_method = false);
+  SubroutineNameScope ModuleSubroutineNameScope() const;
 
   void ValidateFunctionArgDefaultsScope(const ModuleItem* item);
 
@@ -739,6 +742,8 @@ class Elaborator : public ElaboratorClassRules {
   void CheckEnumCallArguments(const Expr* call);
 
   void ValidateClassMethodBodies(const ModuleDecl* decl);
+  void ValidateClassMethods(const ClassDecl* cls, SubroutineNameScope where);
+  void ValidateUnitAndPackageFunctionBodies();
 
   void DefaultPackageTaskFuncLifetimes();
   void ValidatePackageValueParams();

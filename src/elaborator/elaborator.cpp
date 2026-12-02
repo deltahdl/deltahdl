@@ -370,6 +370,8 @@ void Elaborator::RunPreElaborationValidations() {
 
   DefaultPackageTaskFuncLifetimes();
 
+  ValidateUnitAndPackageFunctionBodies();
+
   ResolvePackageAssertionNames(unit_, arena_);
 
   ValidatePackageCycleDelays(unit_, diag_);

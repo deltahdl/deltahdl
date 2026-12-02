@@ -293,22 +293,6 @@ void ElaboratorClassRules::ValidateDerivedCovergroupBase() {
   }
 }
 
-void Elaborator::ValidateClassMethodBodies(const ModuleDecl* decl) {
-  auto validate_class_methods = [&](const ClassDecl* cls) {
-    for (const auto* m : cls->members) {
-      if (m->kind != ClassMemberKind::kMethod || !m->method) continue;
-      ValidateFunctionBody(m->method, true);
-    }
-  };
-  for (const auto* cls : unit_->classes) {
-    validate_class_methods(cls);
-  }
-  for (const auto* item : decl->items) {
-    if (item->kind != ModuleItemKind::kClassDecl || !item->class_decl) continue;
-    validate_class_methods(item->class_decl);
-  }
-}
-
 static void ApplyAutoToClassMethods(const ClassDecl* cls) {
   if (!cls) return;
   for (auto* m : cls->members) {

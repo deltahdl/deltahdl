@@ -480,26 +480,29 @@ TEST(MailboxSim, GetIntoASignedLogicMemberRefusesAnUnsignedMessage) {
   ExpectWord(f, "n", 51u);
 }
 
-TEST(MailboxSim, PutInsideAFunctionPlacesTheMessage) {
-  EXPECT_EQ(RunAndGet("module t;\n"
-                      "  mailbox mb = new;\n"
-                      "  int x, r;\n"
-                      "  function void f();\n"
-                      "    mb.put(8);\n"
-                      "  endfunction\n"
-                      "  initial begin\n"
-                      "    f();\n"
-                      "    mb.get(x);\n"
-                      "    r = x * 10 + mb.num();\n"
-                      "  end\n"
-                      "endmodule\n",
-                      "r"),
-            80u);
+TEST(MailboxSim, PutInsideAFunctionIsReported) {
+  SimFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  mailbox mb = new;\n"
+      "  int x, r;\n"
+      "  function void f();\n"
+      "    mb.put(8);\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    f();\n"
+      "    mb.get(x);\n"
+      "    r = x * 10 + mb.num();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "function cannot enable a task", 5, "13.4"));
 }
 
-TEST(MailboxSim, PutInsideAFunctionOnAFullMailboxIsAnError) {
+TEST(MailboxSim, PutInsideAFunctionOnAFullMailboxIsReported) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ElaborateSrc(
       "module t;\n"
       "  mailbox mb = new(1);\n"
       "  int x, n;\n"
@@ -514,13 +517,11 @@ TEST(MailboxSim, PutInsideAFunctionOnAFullMailboxIsAnError) {
       "  end\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "mailbox put(): 'mb' is full, so the call would "
-                            "block inside a function",
-                            6, "13.4"));
-  ExpectWord(f, "n", 80u);
+  for (const uint32_t kLine : {5u, 6u}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "function cannot enable a task", kLine, "13.4"))
+        << kLine;
+  }
 }
 
 TEST(MailboxSim, GetInAClassTaskResumesOnItsOwnObject) {

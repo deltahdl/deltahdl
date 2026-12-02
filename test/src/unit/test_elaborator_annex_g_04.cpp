@@ -431,7 +431,7 @@ TEST(MailboxStdPackageElaborator, AForkInAFunctionEnablesTheTasksOfAMailbox) {
   }
 }
 
-TEST(MailboxStdPackageElaborator, DISABLED_AFunctionEnablesNoTaskOfAMailbox) {
+TEST(MailboxStdPackageElaborator, AFunctionEnablesNoTaskOfAMailbox) {
   for (const std::string kMethod : {"put", "get", "peek"}) {
     const std::string kEnable = "." + kMethod + "(v);";
     for (const std::string kHandle : {"mb", "pm", "own"}) {

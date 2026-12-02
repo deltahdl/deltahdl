@@ -329,7 +329,7 @@ TEST(SuperSimulation, SuperReachesTheBaseMemberOfEveryKind) {
       "  function int bs(); return super.s; endfunction\n"
       "  function int bg(); return super.g(); endfunction\n"
       "  function int bsf(); return super.sf(); endfunction\n"
-      "  function int bt(); int o; super.tk(o); return o; endfunction\n"
+      "  task bt(output int o); super.tk(o); endtask\n"
       "endclass\n"
       "module t;\n"
       "  int r1, r2, r3, r4, r5, r6, r7;\n"
@@ -337,7 +337,7 @@ TEST(SuperSimulation, SuperReachesTheBaseMemberOfEveryKind) {
       "    automatic C c = new;\n"
       "    automatic A a = c;\n"
       "    r1 = c.vf(); r2 = a.vf(); r3 = c.bx(); r4 = c.bs();\n"
-      "    r5 = c.bg(); r6 = c.bsf(); r7 = c.bt();\n"
+      "    r5 = c.bg(); r6 = c.bsf(); c.bt(r7);\n"
       "  end\n"
       "endmodule\n",
       f);

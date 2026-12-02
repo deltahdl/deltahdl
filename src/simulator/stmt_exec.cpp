@@ -346,7 +346,6 @@ static ExecTask ExecFork(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 }
 
 void SpawnForkJoinNone(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (!stmt || stmt->join_kind != TokenKind::kKwJoinNone) return;
   uint32_t process_count = 0;
   for (auto* s : stmt->fork_stmts) {
     if (!IsForkBlockItemDecl(s)) process_count++;

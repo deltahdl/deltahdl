@@ -216,7 +216,7 @@ TEST(ClassConstructorElaboration, ConstructorStatementThatCanBlockIsReported) {
 }
 
 TEST(ClassConstructorElaboration,
-     DISABLED_ConstructorOfAPackageClassThatCanBlockIsReported) {
+     ConstructorOfAPackageClassThatCanBlockIsReported) {
   ElabFixture f;
   ElabOk(
       "package k;\n"
@@ -242,7 +242,7 @@ TEST(ClassConstructorElaboration,
   EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 7));
 }
 
-TEST(ClassConstructorElaboration, DISABLED_ConstructorEnablingATaskIsReported) {
+TEST(ClassConstructorElaboration, ConstructorEnablingATaskIsReported) {
   ElabFixture f;
   ElabOk(
       "class C;\n"
@@ -268,8 +268,7 @@ TEST(ClassConstructorElaboration, DISABLED_ConstructorEnablingATaskIsReported) {
   EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 6));
 }
 
-TEST(ClassConstructorElaboration,
-     DISABLED_ConstructorReturningAValueIsReported) {
+TEST(ClassConstructorElaboration, ConstructorReturningAValueIsReported) {
   ElabFixture f;
   ElabOk(
       "class C;\n"

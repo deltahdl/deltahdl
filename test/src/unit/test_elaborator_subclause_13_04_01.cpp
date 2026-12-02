@@ -574,7 +574,7 @@ TEST(FunctionReturnElaboration,
 }
 
 TEST(FunctionReturnElaboration,
-     DISABLED_AnObjectNamedLikeAFunctionIsReportedAsAFormalOrMember) {
+     AnObjectNamedLikeAFunctionIsReportedAsAFormalOrMember) {
   const MarkedReport kReports[] = {
       {"module m;\n  function int foo(int foo);\n    return 1;\n"
        "  endfunction\nendmodule\n",
@@ -587,6 +587,9 @@ TEST(FunctionReturnElaboration,
        "int foo;", kNameConflict, "13.4.1"},
       {"class C;\n  function int dup(); return 0; endfunction\n"
        "  int dup;\nendclass\nmodule m;\nendmodule\n",
+       "int dup;", kNameConflict, "13.4.1"},
+      {"class O;\n  class C;\n    function int dup(); return 0; endfunction\n"
+       "    int dup;\n  endclass\nendclass\nmodule m;\nendmodule\n",
        "int dup;", kNameConflict, "13.4.1"},
   };
   for (const MarkedReport& r : kReports) {

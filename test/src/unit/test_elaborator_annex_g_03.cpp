@@ -313,7 +313,7 @@ TEST(SemaphoreStdPackageElaborator, AForkedGetInAFunctionIsAccepted) {
   EXPECT_TRUE(ElabOk(InAPackage(kForked)));
 }
 
-TEST(SemaphoreStdPackageElaborator, DISABLED_AFunctionEnablesNoGet) {
+TEST(SemaphoreStdPackageElaborator, AFunctionEnablesNoGet) {
   const std::string kInAModuleFunction =
       "module m;\n"
       "  semaphore s = new(1);\n"
@@ -329,7 +329,7 @@ TEST(SemaphoreStdPackageElaborator, DISABLED_AFunctionEnablesNoGet) {
 }
 
 TEST(SemaphoreStdPackageElaborator,
-     DISABLED_AFunctionOfADerivedClassEnablesNoInheritedGet) {
+     AFunctionOfADerivedClassEnablesNoInheritedGet) {
   for (const std::string kPrefix : {"", "this.", "super."}) {
     ExpectReported(
         "class d extends semaphore;\n"

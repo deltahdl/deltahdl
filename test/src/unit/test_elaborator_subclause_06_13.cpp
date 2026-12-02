@@ -150,6 +150,8 @@ TEST(VoidDataType, ValueReturnedFromAVoidFunctionIsReportedInEveryOtherPlace) {
       "      return 4;\n    endfunction\n  end\nendmodule\n",
       "module t;\n  function automatic void f();\n    return 4;\n"
       "  endfunction\nendmodule\n",
+      "class O;\n  class C;\n    function void f();\n      return 4;\n"
+      "    endfunction\n  endclass\nendclass\nmodule t;\nendmodule\n",
   };
   for (const char* src : kSources) {
     SCOPED_TRACE(src);
@@ -157,8 +159,7 @@ TEST(VoidDataType, ValueReturnedFromAVoidFunctionIsReportedInEveryOtherPlace) {
   }
 }
 
-TEST(VoidDataType,
-     DISABLED_ValueReturnedFromAVoidFunctionIsReportedInPackageAndUnit) {
+TEST(VoidDataType, ValueReturnedFromAVoidFunctionIsReportedInPackageAndUnit) {
   EXPECT_TRUE(ReportedOn(
       "package k;\n  function void f();\n    return 4;\n  endfunction\n"
       "endpackage\nmodule t;\nendmodule\n",

@@ -7,7 +7,6 @@
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
-#include "helpers_scheduler.h"
 #include "simulator/sync_objects.h"
 
 using namespace delta;
@@ -246,43 +245,49 @@ TEST(MailboxSim, PeekIntoAVariableOfAnotherTypeIsAnError) {
   EXPECT_EQ(x->value.ToUint64(), 9u);
 }
 
-TEST(MailboxSim, GetInsideAFunctionRetrievesAHeldMessage) {
-  EXPECT_EQ(RunAndGet("module t;\n"
-                      "  mailbox mb = new;\n"
-                      "  int x, r;\n"
-                      "  function void g();\n"
-                      "    mb.get(x);\n"
-                      "  endfunction\n"
-                      "  initial begin\n"
-                      "    mb.put(4);\n"
-                      "    g();\n"
-                      "    r = x * 10 + mb.num();\n"
-                      "  end\n"
-                      "endmodule\n",
-                      "r"),
-            40u);
-}
-
-TEST(MailboxSim, PeekInsideAFunctionCopiesAHeldMessage) {
-  EXPECT_EQ(RunAndGet("module t;\n"
-                      "  mailbox mb = new;\n"
-                      "  int y, r;\n"
-                      "  function void pk();\n"
-                      "    mb.peek(y);\n"
-                      "  endfunction\n"
-                      "  initial begin\n"
-                      "    mb.put(4);\n"
-                      "    pk();\n"
-                      "    r = y * 10 + mb.num();\n"
-                      "  end\n"
-                      "endmodule\n",
-                      "r"),
-            41u);
-}
-
-TEST(MailboxSim, GetInsideAFunctionOfAnEmptyMailboxIsAnError) {
+TEST(MailboxSim, GetInsideAFunctionIsReported) {
   SimFixture f;
-  auto* design = ElaborateSrc(
+  ElaborateSrc(
+      "module t;\n"
+      "  mailbox mb = new;\n"
+      "  int x, r;\n"
+      "  function void g();\n"
+      "    mb.get(x);\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    mb.put(4);\n"
+      "    g();\n"
+      "    r = x * 10 + mb.num();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "function cannot enable a task", 5, "13.4"));
+}
+
+TEST(MailboxSim, PeekInsideAFunctionIsReported) {
+  SimFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  mailbox mb = new;\n"
+      "  int y, r;\n"
+      "  function void pk();\n"
+      "    mb.peek(y);\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    mb.put(4);\n"
+      "    pk();\n"
+      "    r = y * 10 + mb.num();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "function cannot enable a task", 5, "13.4"));
+}
+
+TEST(MailboxSim, GetInsideAFunctionOfAnEmptyMailboxIsReported) {
+  SimFixture f;
+  ElaborateSrc(
       "module t;\n"
       "  mailbox mb = new;\n"
       "  int x = 9, n;\n"
@@ -295,18 +300,8 @@ TEST(MailboxSim, GetInsideAFunctionOfAnEmptyMailboxIsAnError) {
       "  end\n"
       "endmodule\n",
       f);
-  ASSERT_NE(design, nullptr);
-  LowerAndRun(design, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "mailbox get(): 'mb' is empty, so the call would "
-                            "block inside a function",
-                            5, "13.4"));
-  auto* x = f.ctx.FindVariable("x");
-  ASSERT_NE(x, nullptr);
-  EXPECT_EQ(x->value.ToUint64(), 9u);
-  auto* n = f.ctx.FindVariable("n");
-  ASSERT_NE(n, nullptr);
-  EXPECT_EQ(n->value.ToUint64(), 1u);
+                            "function cannot enable a task", 5, "13.4"));
 }
 
 }  // namespace
