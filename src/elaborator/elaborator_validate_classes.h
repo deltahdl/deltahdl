@@ -8,6 +8,7 @@
 #include "common/source_loc.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_validate_operations.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
@@ -28,6 +29,9 @@ class ElaboratorClassRules : public ElaboratorOperationRules {
   void ValidateClassHandleOps(const ModuleDecl* decl);
 
   void WalkStmtsForClassHandleOps(const Stmt* s);
+  void WalkChildStmtsForClassHandleOps(const Stmt* s);
+  void RecordBlockTypedef(const Stmt& s);
+  bool NamesClassType(std::string_view name) const;
   void WalkSubroutinesForClassHandleOps(
       const std::vector<ModuleItem*>& items,
       const std::vector<const ClassDecl*>& classes = {});
@@ -132,6 +136,8 @@ class ElaboratorClassRules : public ElaboratorOperationRules {
   std::unordered_set<const ClassDecl*> static_method_bodies_checked_;
   std::unordered_set<std::string_view> keyword_typed_params_;
   std::unordered_set<const ClassDecl*> interface_signatures_awaiting_types_;
+  TypedefMap local_typedefs_;
+  TypedefMap item_typedefs_;
 };
 
 }  // namespace delta

@@ -1,10 +1,11 @@
 #include <cstddef>
 #include <format>
+#include <functional>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
-#include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -113,6 +114,7 @@ struct ClassHandleTables {
   const std::unordered_map<std::string_view, DataTypeKind>& var_types;
   const std::unordered_set<std::string_view>& keyword_typed_params;
   const CompilationUnit* unit;
+  std::function<bool(std::string_view)> names_class_type;
 };
 
 static bool IsPlainValue(
@@ -207,11 +209,12 @@ static void CheckClassHandleBinary(const Expr* e, const ClassHandleTables& t,
   }
 }
 
-static void CheckClassHandleCast(
-    const Expr* e, const std::unordered_set<std::string_view>& class_vars,
-    const CompilationUnit* unit, DiagEngine& diag) {
+static void CheckClassHandleCast(const Expr* e, const ClassHandleTables& t,
+                                 DiagEngine& diag) {
+  const auto& class_vars = t.class_vars;
+  const CompilationUnit* unit = t.unit;
   if (e->lhs && IsClassVar(e->lhs, class_vars) && !e->text.empty() &&
-      !FindClassDecl(e->text, unit)) {
+      !FindClassDecl(e->text, unit) && !t.names_class_type(e->text)) {
     diag.Error(e->range.start,
                "cannot cast class object handle to a non-class type",
                Subclause("8.4"));
@@ -311,7 +314,7 @@ static void CheckClassHandleExpr(const Expr* e, const ClassHandleTables& t,
   }
 
   if (e->kind == ExprKind::kCast) {
-    CheckClassHandleCast(e, class_vars, unit, diag);
+    CheckClassHandleCast(e, t, diag);
   }
 
   for (const Expr* child : {e->lhs, e->rhs, e->base, e->index, e->condition,
@@ -628,10 +631,54 @@ static void CheckClassHandleAssignTarget(const Stmt* s,
   CheckNonClassLiteralAssign(s, diag);
 }
 
+bool ElaboratorClassRules::NamesClassType(std::string_view name) const {
+  DataType named;
+  named.kind = DataTypeKind::kNamed;
+  named.type_name = name;
+  const DataType& kLast = LastTypeInChain(
+      LastTypeInChain(LastTypeInChain(named, local_typedefs_), item_typedefs_),
+      typedefs_);
+  if (kLast.kind != DataTypeKind::kNamed) return false;
+  if (kLast.scope_name.empty()) return class_names_.contains(kLast.type_name);
+  return class_names_.contains(std::string(kLast.scope_name) +
+                               "::" + std::string(kLast.type_name));
+}
+
+void ElaboratorClassRules::RecordBlockTypedef(const Stmt& s) {
+  if (s.kind == StmtKind::kBlockItemDecl &&
+      s.decl_item->kind == ModuleItemKind::kTypedef) {
+    local_typedefs_.insert_or_assign(s.decl_item->name,
+                                     s.decl_item->typedef_type);
+  }
+}
+
+void ElaboratorClassRules::WalkChildStmtsForClassHandleOps(const Stmt* s) {
+  const auto kWalk = [this](Stmt* const& sub) {
+    WalkStmtsForClassHandleOps(sub);
+  };
+  if (s->kind != StmtKind::kBlock && s->kind != StmtKind::kFork) {
+    ForEachChildStmt(s, kWalk);
+    return;
+  }
+  const auto kNames = class_var_names_;
+  const auto kTypes = class_var_types_;
+  const TypedefMap kTypedefs = local_typedefs_;
+  ForEachChildStmt(s, kWalk);
+  class_var_names_ = kNames;
+  class_var_types_ = kTypes;
+  local_typedefs_ = kTypedefs;
+}
+
 void ElaboratorClassRules::WalkStmtsForClassHandleOps(const Stmt* s) {
   if (!s) return;
-  const ClassHandleTables kTables{class_var_names_, class_var_types_,
-                                  var_types_, keyword_typed_params_, unit_};
+  RecordBlockTypedef(*s);
+  const ClassHandleTables kTables{
+      class_var_names_,
+      class_var_types_,
+      var_types_,
+      keyword_typed_params_,
+      unit_,
+      [this](std::string_view name) { return NamesClassType(name); }};
 
   if (s->kind == StmtKind::kVarDecl &&
       s->var_decl_type.kind == DataTypeKind::kNamed &&
@@ -677,17 +724,7 @@ void ElaboratorClassRules::WalkStmtsForClassHandleOps(const Stmt* s) {
   CheckClassHandleExpr(s->rhs, kTables, diag_);
   CheckClassHandleExpr(s->expr, kTables, diag_);
   CheckClassHandleExpr(s->condition, kTables, diag_);
-  bool opens_scope = s->kind == StmtKind::kBlock || s->kind == StmtKind::kFork;
-  auto outer_names =
-      opens_scope ? class_var_names_ : decltype(class_var_names_)();
-  auto outer_types =
-      opens_scope ? class_var_types_ : decltype(class_var_types_)();
-  ForEachChildStmt(
-      s, [this](Stmt* const& sub) { WalkStmtsForClassHandleOps(sub); });
-  if (opens_scope) {
-    class_var_names_ = std::move(outer_names);
-    class_var_types_ = std::move(outer_types);
-  }
+  WalkChildStmtsForClassHandleOps(s);
 }
 
 static std::unordered_set<std::string_view> KeywordTypedParams(
@@ -716,8 +753,14 @@ static std::unordered_set<std::string_view> KeywordTypedParams(
 void ElaboratorClassRules::ValidateClassHandleOps(const ModuleDecl* decl) {
   if (class_names_.empty()) return;
   keyword_typed_params_ = KeywordTypedParams(*decl);
-  const ClassHandleTables kTables{class_var_names_, class_var_types_,
-                                  var_types_, keyword_typed_params_, unit_};
+  item_typedefs_.clear();
+  const ClassHandleTables kTables{
+      class_var_names_,
+      class_var_types_,
+      var_types_,
+      keyword_typed_params_,
+      unit_,
+      [this](std::string_view name) { return NamesClassType(name); }};
   for (const auto* item : decl->items) {
     if (item->kind == ModuleItemKind::kVarDecl && item->init_expr &&
         item->data_type.kind == DataTypeKind::kNamed &&

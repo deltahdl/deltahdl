@@ -1,5 +1,7 @@
+#include <cstddef>
 #include <format>
 #include <initializer_list>
+#include <ranges>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -10,6 +12,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_classes.h"
 #include "elaborator/elaborator_validate_classes_internal.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -20,6 +23,42 @@
 namespace delta {
 
 namespace {
+
+void AddInheritedTypedefs(const ClassDecl& cls, const CompilationUnit* unit,
+                          TypedefMap& typedefs) {
+  if (const ClassDecl* base = FindBaseClass(&cls, unit)) {
+    AddInheritedTypedefs(*base, unit, typedefs);
+  }
+  for (const ClassMember* m : cls.members) {
+    if (m->kind == ClassMemberKind::kTypedef) {
+      typedefs.insert_or_assign(m->name, m->typedef_item->typedef_type);
+    }
+  }
+}
+
+TypedefMap ClassTypedefs(const std::vector<const ClassDecl*>& inside,
+                         const CompilationUnit* unit) {
+  TypedefMap typedefs;
+  for (const ClassDecl* cls : std::views::reverse(inside)) {
+    for (std::size_t i = 0; i < cls->params.size(); ++i) {
+      if (cls->type_param_names.contains(cls->params[i].first)) {
+        typedefs.insert_or_assign(cls->params[i].first, cls->param_types[i]);
+      }
+    }
+    AddInheritedTypedefs(*cls, unit, typedefs);
+  }
+  return typedefs;
+}
+
+TypedefMap TypedefsAmong(const std::vector<ModuleItem*>& items) {
+  TypedefMap typedefs;
+  for (const ModuleItem* item : items) {
+    if (item->kind == ModuleItemKind::kTypedef) {
+      typedefs.insert_or_assign(item->name, item->typedef_type);
+    }
+  }
+  return typedefs;
+}
 
 void AddClassMethods(const ClassDecl& cls, std::vector<const ClassDecl*> around,
                      std::vector<SubroutineSite>& out) {
@@ -151,6 +190,7 @@ void ElaboratorClassRules::WalkSubroutinesForClassHandleOps(
   for (const SubroutineSite& site : SubroutinesAmong(items, classes)) {
     const auto kNames = class_var_names_;
     const auto kTypes = class_var_types_;
+    local_typedefs_ = ClassTypedefs(site.inside, unit_);
     AddSubroutineHandles(site, class_names_, unit_, class_var_names_,
                          class_var_types_);
     for (const Stmt* s : site.sub->func_body_stmts) {
@@ -159,6 +199,7 @@ void ElaboratorClassRules::WalkSubroutinesForClassHandleOps(
     class_var_names_ = kNames;
     class_var_types_ = kTypes;
   }
+  local_typedefs_.clear();
 }
 
 void ElaboratorClassRules::ValidateLocalConstructorBases() {
@@ -179,11 +220,14 @@ void ElaboratorClassRules::ValidateLocalConstructorBases() {
 
 void ElaboratorClassRules::ValidateClassHandleOpsOutsideModules() {
   keyword_typed_params_.clear();
+  item_typedefs_ = TypedefsAmong(unit_->cu_items);
   WalkSubroutinesForClassHandleOps(
       unit_->cu_items, {unit_->classes.begin(), unit_->classes.end()});
   for (const auto* pkg : unit_->packages) {
+    item_typedefs_ = TypedefsAmong(pkg->items);
     WalkSubroutinesForClassHandleOps(pkg->items);
   }
+  item_typedefs_.clear();
 }
 
 }  // namespace delta

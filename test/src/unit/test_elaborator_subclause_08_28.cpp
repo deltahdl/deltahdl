@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <string>
+#include <vector>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -91,6 +95,139 @@ TEST(ClassStructElaboration, HandleCastInEveryScopeIsReported) {
         diags, "cannot cast class object handle to a non-class type", kLine,
         "8.4"))
         << kLine;
+  }
+}
+
+struct HandleCastTwins {
+  std::string src;
+  std::string accepted;
+  std::string reported;
+};
+
+std::string ClassK() {
+  return "class K;\n  function void g(); endfunction\nendclass\n";
+}
+
+std::string ModuleCasting(const std::string& decls) {
+  return "module m;\n" + decls +
+         "  int i;\n  initial begin\n    @\n  end\nendmodule\n";
+}
+
+std::string MethodCasting(const std::string& header,
+                          const std::string& members) {
+  return header + members +
+         "  function void m(K o);\n    int i;\n    @\n  endfunction\n"
+         "endclass\nmodule top;\nendmodule\n";
+}
+
+std::string WithCast(std::string src, const std::string& cast) {
+  const std::size_t kAt = src.find('@');
+  EXPECT_NE(kAt, std::string::npos) << src;
+  if (kAt != std::string::npos) src.replace(kAt, 1, cast);
+  return src;
+}
+
+void ExpectClassCastAcceptedBesideNonClassCastReported(
+    const HandleCastTwins& c) {
+  const std::string kAccepted = WithCast(c.src, c.accepted);
+  ElabFixture accepted;
+  ElaborateSrc(kAccepted, accepted);
+  EXPECT_FALSE(accepted.diag.HasErrors()) << kAccepted;
+  const std::string kReported = WithCast(c.src, c.reported);
+  ElabFixture reported;
+  ElaborateSrc(kReported, reported);
+  EXPECT_TRUE(
+      ReportedError(reported.diag.Diagnostics(),
+                    "cannot cast class object handle to a non-class type",
+                    LineHolding(kReported, c.reported), "8.4"))
+      << kReported;
+}
+
+TEST(ClassStructElaboration,
+     HandleCastOntoAClassNamedThroughATypedefOrTypeParameterIsAccepted) {
+  const std::string kPk = "package pk;\n" + ClassK() +
+                          "  typedef K KT;\n  typedef int IT;\nendpackage\n";
+  const std::vector<HandleCastTwins> kCases = {
+      {ClassK() + ModuleCasting("  typedef K KT;\n  typedef int IT;\n  K h;\n"),
+       "KT'(h).g();", "i = IT'(h);"},
+      {ClassK() + "typedef K KT;\ntypedef int IT;\n" +
+           ModuleCasting("  K h;\n"),
+       "KT'(h).g();", "i = IT'(h);"},
+      {ClassK() +
+           "typedef K KT0;\ntypedef KT0 KT;\ntypedef int IT0;\n"
+           "typedef IT0 IT;\n" +
+           ModuleCasting("  K h;\n"),
+       "KT'(h).g();", "i = IT'(h);"},
+      {kPk + ModuleCasting("  import pk::*;\n  K h;\n"), "KT'(h).g();",
+       "i = IT'(h);"},
+      {kPk + ModuleCasting("  import pk::K;\n  import pk::KT;\n"
+                           "  import pk::IT;\n  K h;\n"),
+       "KT'(h).g();", "i = IT'(h);"},
+      {kPk + ModuleCasting("  import pk::K;\n  typedef pk::KT KT2;\n"
+                           "  typedef pk::IT IT2;\n  K h;\n"),
+       "KT2'(h).g();", "i = IT2'(h);"},
+      {ClassK() + ModuleCasting("  parameter type T = K;\n"
+                                "  parameter type U = int;\n  K h;\n"),
+       "T'(h).g();", "i = U'(h);"},
+      {ClassK() + "module c #(type T = int, type U = K);\n  K h;\n"
+                  "  int i;\n  initial begin\n    @\n  end\nendmodule\n"
+                  "module m;\n  c #(.T(K), .U(int)) u();\nendmodule\n",
+       "T'(h).g();", "i = U'(h);"},
+      {ClassK() + "interface ifc;\n  typedef K KT;\n  typedef int IT;\n"
+                  "  K h;\n  int i;\n  initial begin\n    @\n  end\n"
+                  "endinterface\nmodule m;\n  ifc u();\nendmodule\n",
+       "KT'(h).g();", "i = IT'(h);"}};
+  for (const HandleCastTwins& c : kCases) {
+    ExpectClassCastAcceptedBesideNonClassCastReported(c);
+  }
+}
+
+TEST(ClassStructElaboration, HandleCastOntoABuiltInClassIsAccepted) {
+  const std::vector<HandleCastTwins> kCases = {
+      {ModuleCasting("  semaphore h;\n"), "semaphore'(h).put();",
+       "i = int'(h);"},
+      {ModuleCasting("  mailbox h;\n"), "mailbox'(h).put(i);", "i = int'(h);"},
+      {ModuleCasting("  process h;\n"), "process'(h).kill();", "i = int'(h);"},
+      {ModuleCasting("  typedef mailbox MB;\n  typedef int IT;\n"
+                     "  mailbox h;\n"),
+       "MB'(h).put(i);", "i = IT'(h);"}};
+  for (const HandleCastTwins& c : kCases) {
+    ExpectClassCastAcceptedBesideNonClassCastReported(c);
+  }
+}
+
+TEST(ClassStructElaboration,
+     HandleCastOntoAClassNamedThroughATypedefInASubroutineOrClassIsAccepted) {
+  const std::string kTypedefs = "typedef K KT;\ntypedef int IT;\n";
+  const std::vector<HandleCastTwins> kCases = {
+      {ClassK() + "module m;\n  function void f(K o);\n"
+                  "    typedef K KT;\n    typedef int IT;\n"
+                  "    let two = 2;\n    int i;\n    @\n"
+                  "  endfunction\nendmodule\n",
+       "KT'(o).g();", "i = IT'(o);"},
+      {ClassK() + "module m;\n  K h;\n  int i;\n  initial begin : b\n"
+                  "    typedef K KT;\n    typedef int IT;\n    @\n"
+                  "  end\nendmodule\n",
+       "KT'(h).g();", "i = IT'(h);"},
+      {ClassK() + kTypedefs +
+           "function automatic void uf(K o);\n  int i;\n  @\nendfunction\n"
+           "module top;\nendmodule\n",
+       "KT'(o).g();", "i = IT'(o);"},
+      {ClassK() +
+           MethodCasting("class C;\n", "  typedef K KT;\n  typedef int IT;\n"),
+       "KT'(o).g();", "i = IT'(o);"},
+      {ClassK() +
+           "class B;\n  typedef K KT;\n  typedef int IT;\n"
+           "endclass\n" +
+           MethodCasting("class C extends B;\n", ""),
+       "KT'(o).g();", "i = IT'(o);"},
+      {ClassK() + kTypedefs + MethodCasting("class C;\n", ""), "KT'(o).g();",
+       "i = IT'(o);"},
+      {ClassK() + MethodCasting(
+                      "class C #(int W = 1, type T = K, type U = int);\n", ""),
+       "T'(o).g();", "i = U'(o);"}};
+  for (const HandleCastTwins& c : kCases) {
+    ExpectClassCastAcceptedBesideNonClassCastReported(c);
   }
 }
 
