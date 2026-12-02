@@ -7,6 +7,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -50,11 +51,15 @@ WrittenArguments ArgumentsOf(const Expr& specialization) {
   return args;
 }
 
-WrittenArguments ArgumentsOfName(const DataType& named) {
+std::vector<DataType> WrittenTypesOfName(const DataType& named) {
   if (named.scope_param_assignment_written && !named.param_assignment_written) {
     return {};
   }
-  return ArgumentsOf(named.type_params);
+  return named.type_params;
+}
+
+WrittenArguments ArgumentsOfName(const DataType& named) {
+  return ArgumentsOf(WrittenTypesOfName(named));
 }
 
 const WrittenArgument* ArgumentFor(const WrittenArguments& args,
@@ -110,6 +115,20 @@ void ReportParameterLeftWithoutValue(const ClassDecl* cls,
                  Subclause("8.25"));
 }
 
+DataType ArgumentType(Expr* element) {
+  if (element != nullptr && element->type_value != nullptr) {
+    return *element->type_value;
+  }
+  DataType type;
+  if (element != nullptr && element->kind == ExprKind::kIdentifier) {
+    type.kind = DataTypeKind::kNamed;
+    type.type_name = element->text;
+  } else {
+    type.type_ref_expr = element;
+  }
+  return type;
+}
+
 DataType MemberType(const StructMember& member) {
   if (member.nested_type != nullptr) return *member.nested_type;
   DataType type;
@@ -142,6 +161,8 @@ class SpecializationWalk {
     for (const auto& [name, value] : decl.params) Expression(value);
     Items(decl.items);
   }
+
+  std::vector<ClassSpecialization> Found() { return std::move(found_); }
 
   void ClassBody(const ClassDecl& cls) {
     for (const ClassDecl* c = &cls; c != nullptr; c = Outer(*c)) {
@@ -180,6 +201,11 @@ class SpecializationWalk {
     ReportParameterLeftWithoutValue(cls, args, loc, diag_);
   }
 
+  void Record(const ClassDecl* cls, std::vector<DataType> types) {
+    if (cls == nullptr || cls->type_param_names.empty()) return;
+    found_.push_back({.cls = cls, .args = std::move(types)});
+  }
+
   void UnadornedPrefix(const DataType& type, SourceLoc loc) {
     if (type.scope_name.empty() || type.scope_param_assignment_written ||
         inside_.contains(type.scope_name)) {
@@ -198,13 +224,17 @@ class SpecializationWalk {
   void Type(const DataType& type, SourceLoc loc) {
     UnadornedPrefix(type, loc);
     for (const DataType& scope : type.specialized_scopes) {
-      Judge(ClassNamed(scope), ArgumentsOf(scope.type_params), loc);
+      const ClassDecl* cls = ClassNamed(scope);
+      Judge(cls, ArgumentsOf(scope.type_params), loc);
+      Record(cls, scope.type_params);
       Arguments(scope.type_params, loc);
     }
     const bool kShadowed =
         type.scope_name.empty() && local_.contains(type.type_name);
     if (type.kind == DataTypeKind::kNamed && !kShadowed) {
-      Judge(ClassNamed(type), ArgumentsOfName(type), loc);
+      const ClassDecl* cls = ClassNamed(type);
+      Judge(cls, ArgumentsOfName(type), loc);
+      Record(cls, WrittenTypesOfName(type));
     }
     if (!type.scope_param_assignment_written || type.param_assignment_written) {
       Arguments(type.type_params, loc);
@@ -233,7 +263,9 @@ class SpecializationWalk {
   void Expression(const Expr* e) {
     if (e == nullptr) return;
     if (e->kind == ExprKind::kIdentifier && e->has_param_spec) {
-      Judge(FindClassDecl(e->text, &unit_), ArgumentsOf(*e), e->range.start);
+      const ClassDecl* cls = FindClassDecl(e->text, &unit_);
+      Judge(cls, ArgumentsOf(*e), e->range.start);
+      Record(cls, SpecializationType(*e).type_params);
       for (const Expr* argument : e->elements) ClassNameOperand(argument);
     }
     if (e->type_value != nullptr) Type(*e->type_value, e->range.start);
@@ -260,8 +292,9 @@ class SpecializationWalk {
   void Header(const ClassDecl& cls) {
     const SourceLoc kLoc = cls.range.start;
     if (!local_.contains(cls.base_class)) {
-      Judge(FindBaseClass(&cls, &unit_),
-            ArgumentsOf(cls.base_class_type_params), kLoc);
+      const ClassDecl* base = FindBaseClass(&cls, &unit_);
+      Judge(base, ArgumentsOf(cls.base_class_type_params), kLoc);
+      Record(base, cls.base_class_type_params);
     }
     Arguments(cls.base_class_type_params, kLoc);
     for (const Expr* argument : cls.extends_args) Expression(argument);
@@ -317,9 +350,42 @@ class SpecializationWalk {
   std::unordered_map<const ClassDecl*, const ClassDecl*> outer_;
   std::unordered_set<std::string_view> inside_;
   std::unordered_set<std::string_view> local_;
+  std::vector<ClassSpecialization> found_;
 };
 
 }  // namespace
+
+DataType SpecializationType(const Expr& name) {
+  DataType type;
+  type.kind = DataTypeKind::kNamed;
+  type.type_name = name.text;
+  if (!name.has_param_spec) return type;
+  for (std::size_t i = 0; i < name.elements.size(); ++i) {
+    DataType& arg =
+        type.type_params.emplace_back(ArgumentType(name.elements[i]));
+    arg.param_arg_name = name.arg_names[i];
+  }
+  return type;
+}
+
+std::unordered_map<std::string_view, DataType> ClassTypeActuals(
+    const ClassDecl& cls, const std::vector<DataType>& args) {
+  const WrittenArguments kWritten = ArgumentsOf(args);
+  std::unordered_map<std::string_view, DataType> actuals;
+  std::size_t ordinal = 0;
+  for (std::size_t i = 0; i < cls.params.size(); ++i) {
+    const std::string_view kName = cls.params[i].first;
+    const WrittenArgument* arg = cls.localparam_port_names.contains(kName)
+                                     ? nullptr
+                                     : ArgumentFor(kWritten, ordinal++, kName);
+    if (!cls.type_param_names.contains(kName)) continue;
+    const bool kGiven = arg != nullptr && arg->gives_value;
+    actuals.emplace(
+        kName, kGiven ? args[static_cast<std::size_t>(arg - kWritten.data())]
+                      : cls.param_types.at(i));
+  }
+  return actuals;
+}
 
 void ReportClassWithoutDefaultSpecialization(const DataType& named,
                                              SourceLoc loc,
@@ -330,8 +396,8 @@ void ReportClassWithoutDefaultSpecialization(const DataType& named,
                                   loc, diag);
 }
 
-void ReportClassSpecializationsWithoutValues(const CompilationUnit& unit,
-                                             DiagEngine& diag) {
+std::vector<ClassSpecialization> ReportClassSpecializationsWithoutValues(
+    const CompilationUnit& unit, DiagEngine& diag) {
   SpecializationWalk walk(unit, diag);
   walk.Items(unit.cu_items);
   for (const auto* group :
@@ -340,6 +406,7 @@ void ReportClassSpecializationsWithoutValues(const CompilationUnit& unit,
   }
   for (const PackageDecl* package : unit.packages) walk.Items(package->items);
   for (const ClassDecl* cls : AllClassDecls(&unit)) walk.ClassBody(*cls);
+  return walk.Found();
 }
 
 }  // namespace delta

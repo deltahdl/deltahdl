@@ -113,13 +113,17 @@ const ClassDecl* BaseClassIn(const CompilationUnit& unit, const TypeSite& site,
   return scoped != nullptr ? scoped : ClassIn(unit, site, cls.base_class);
 }
 
+FoundItem NamedItemOf(const CompilationUnit& unit, const TypeSite& site,
+                      const DataType& type, ModuleItemKind kind) {
+  if (!type.scope_name.empty()) {
+    return PackageItem(unit, type.scope_name, kind, type.type_name);
+  }
+  return SiteItem(unit, site, kind, type.type_name);
+}
+
 FoundItem TypedefOf(const CompilationUnit& unit, const TypeSite& site,
                     const DataType& type) {
-  if (!type.scope_name.empty()) {
-    return PackageItem(unit, type.scope_name, ModuleItemKind::kTypedef,
-                       type.type_name);
-  }
-  return SiteItem(unit, site, ModuleItemKind::kTypedef, type.type_name);
+  return NamedItemOf(unit, site, type, ModuleItemKind::kTypedef);
 }
 
 }  // namespace delta

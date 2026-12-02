@@ -12,6 +12,8 @@ struct CompilationUnit;
 struct DataType;
 struct ModuleItem;
 
+enum class ModuleItemKind : std::uint8_t;
+
 enum class SiteKind : std::uint8_t { kModule, kUnit, kPackage };
 
 struct TypeSite {
@@ -35,6 +37,9 @@ const ClassDecl* ScopedClass(const CompilationUnit& unit, const TypeSite& site,
 
 const ClassDecl* BaseClassIn(const CompilationUnit& unit, const TypeSite& site,
                              const ClassDecl& cls);
+
+FoundItem NamedItemOf(const CompilationUnit& unit, const TypeSite& site,
+                      const DataType& type, ModuleItemKind kind);
 
 FoundItem TypedefOf(const CompilationUnit& unit, const TypeSite& site,
                     const DataType& type);

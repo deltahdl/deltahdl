@@ -1,0 +1,591 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "fixture_elaborator.h"
+#include "helpers_reported_error.h"
+
+using namespace delta;
+
+namespace {
+
+constexpr std::string_view kTaskEnableInFunction =
+    "function cannot enable a task";
+constexpr std::string_view kOutputInEventExpression =
+    "has output argument; cannot be called in an event expression";
+constexpr std::string_view kRefInEventExpression =
+    "has ref argument; cannot be called in an event expression";
+constexpr std::string_view kRefInContinuousAssignment =
+    "has ref argument; cannot be called in a continuous assignment";
+constexpr std::string_view kRefInProceduralContinuousAssignment =
+    "has ref argument; cannot be called in a procedural continuous "
+    "assignment";
+constexpr std::string_view kRefInInitializer =
+    "has ref argument; cannot be called in a declaration's initializer";
+
+std::string ClassK() {
+  return "class K;\n  task t; endtask\n  function void g(); endfunction\n"
+         "endclass\n";
+}
+
+std::string ClassKOut() {
+  return "class K;\n"
+         "  function int f(output int o); o = 1; return 1; endfunction\n"
+         "endclass\n";
+}
+
+std::string ClassKStatic() {
+  return "class K;\n  static task t; endtask\n"
+         "  static function void g(); endfunction\nendclass\n";
+}
+
+std::string ClassKP() {
+  return "class KP;\n  function void put(int v); endfunction\nendclass\n";
+}
+
+std::string Replaced(std::string src, std::string_view from,
+                     std::string_view to) {
+  const std::size_t kAt = src.find(from);
+  EXPECT_NE(kAt, std::string::npos) << from;
+  if (kAt != std::string::npos) src.replace(kAt, from.size(), to);
+  return src;
+}
+
+void ExpectAccepted(const std::string& src) {
+  ElabFixture accepted;
+  ElaborateSrc(src, accepted);
+  EXPECT_FALSE(accepted.diag.HasErrors()) << src;
+}
+
+struct Enable {
+  std::string opening;
+  std::string closing;
+  std::string enable;
+  std::string call;
+};
+
+std::string WithFunction(const Enable& c,
+                         const std::vector<std::string>& body) {
+  std::string src = c.opening + "  function void f();\n";
+  for (const std::string& line : body) src += "    " + line + "\n";
+  return src + "  endfunction\n" + c.closing;
+}
+
+uint32_t BodyLine(const Enable& c) {
+  return static_cast<uint32_t>(
+             std::count(c.opening.begin(), c.opening.end(), '\n')) +
+         2;
+}
+
+void ExpectEnableReportedBesideAcceptedTwins(const Enable& c) {
+  const std::string kReported = WithFunction(c, {c.enable});
+  ElabFixture reported;
+  ElaborateSrc(kReported, reported);
+  EXPECT_TRUE(ReportedError(reported.diag.Diagnostics(), kTaskEnableInFunction,
+                            BodyLine(c), "13.4"))
+      << kReported;
+  ExpectAccepted(WithFunction(c, {"fork " + c.enable + " join_none", c.call}));
+}
+
+struct OutputCall {
+  std::string src;
+  std::string call;
+  std::string_view report;
+};
+
+std::string InputOnlyTwin(std::string src) {
+  constexpr std::pair<std::string_view, std::string_view> kEdit = {
+      "output int o); o = 1; return 1;", "int o); return o;"};
+  for (size_t at = src.find(kEdit.first); at != std::string::npos;
+       at = src.find(kEdit.first, at + kEdit.second.size())) {
+    src.replace(at, kEdit.first.size(), kEdit.second);
+  }
+  return src;
+}
+
+void ExpectReported(const std::string& src, std::string_view report,
+                    std::string_view at) {
+  ElabFixture reported;
+  ElaborateSrc(src, reported);
+  EXPECT_TRUE(ReportedError(reported.diag.Diagnostics(), report,
+                            LineHolding(src, at), "13.4"))
+      << src;
+}
+
+void ExpectOutputCallReportedBesideInputOnlyTwin(const OutputCall& c) {
+  ExpectReported(c.src, c.report, c.call);
+  ExpectAccepted(InputOnlyTwin(c.src));
+}
+
+struct RefCall {
+  std::string src;
+  std::string call;
+  std::string twin;
+  std::string_view report;
+};
+
+void ExpectRefCallReportedBesideTwin(const RefCall& c) {
+  ExpectReported(c.src, c.report, c.call);
+  ExpectAccepted(Replaced(c.src, c.call, c.twin));
+}
+
+struct SpecializedEnable {
+  std::string src;
+  std::string enable;
+  std::vector<std::pair<std::string, std::string>> accepted_edits;
+};
+
+void ExpectSpecializedEnableReported(const SpecializedEnable& c) {
+  ExpectReported(c.src, kTaskEnableInFunction, c.enable);
+  ExpectAccepted(Replaced(c.src, c.enable, "fork " + c.enable + " join_none"));
+  for (const auto& [from, to] : c.accepted_edits) {
+    ExpectAccepted(Replaced(c.src, from, to));
+  }
+}
+
+TEST(FunctionTaskEnableElaboration,
+     ATaskEnabledThroughACastReceiverIsReported) {
+  const std::vector<Enable> kCases = {
+      {ClassK() + "module m;\n  K h;\n", "endmodule\n", "K'(h).t();",
+       "K'(h).g();"},
+      {"class B;\n  task t; endtask\n  function void g(); endfunction\n"
+       "endclass\nclass D extends B;\nendclass\nmodule m;\n  D d;\n",
+       "endmodule\n", "B'(d).t();", "B'(d).g();"},
+      {ClassK() + "typedef K KT;\nmodule m;\n  K h;\n", "endmodule\n",
+       "KT'(h).t();", "KT'(h).g();"},
+      {"package pk;\n" + ClassK() + "endpackage\nmodule m;\n  pk::K h;\n",
+       "endmodule\n", "pk::K'(h).t();", "pk::K'(h).g();"},
+      {"class C;\n  class D;\n    task t; endtask\n"
+       "    function void g(); endfunction\n  endclass\nendclass\n"
+       "module m;\n  C::D h;\n",
+       "endmodule\n", "C::D'(h).t();", "C::D'(h).g();"},
+      {"class P #(int W = 1);\n  task t; endtask\n"
+       "  function void g(); endfunction\nendclass\nmodule m;\n  P#(8) h;\n",
+       "endmodule\n", "P#(8)'(h).t();", "P#(8)'(h).g();"},
+      {"module m;\n  semaphore s;\n", "endmodule\n", "semaphore'(s).get();",
+       "void'(semaphore'(s).try_get());"}};
+  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+}
+
+TEST(FunctionRestrictedCallElaboration,
+     AnOutputFunctionCalledThroughACastReceiverIsReported) {
+  ExpectOutputCallReportedBesideInputOnlyTwin(
+      {ClassKOut() +
+           "module m;\n  K h;\n  int y, z;\n  initial @(K'(h).f(y)) z = 1;\n"
+           "endmodule\n",
+       "K'(h).f(y)", kOutputInEventExpression});
+}
+
+TEST(FunctionTaskEnableElaboration,
+     ATaskEnabledThroughAStructureOrUnionMemberIsReported) {
+  const std::string kS = "typedef struct { int n; K h; } S;\n";
+  const std::vector<Enable> kCases = {
+      {ClassK() + kS + "module m;\n  S st;\n", "endmodule\n", "st.h.t();",
+       "st.h.g();"},
+      {ClassK() + "module m;\n  struct { int n; K h; } st;\n", "endmodule\n",
+       "st.h.t();", "st.h.g();"},
+      {ClassK() + kS +
+           "typedef struct { int n; S sub; } O;\nmodule m;\n"
+           "  O st;\n",
+       "endmodule\n", "st.sub.h.t();", "st.sub.h.g();"},
+      {ClassK() + "module m;\n  struct { int n; struct { K h; } sub; } st;\n",
+       "endmodule\n", "st.sub.h.t();", "st.sub.h.g();"},
+      {ClassK() + kS + "module m;\n  S sa[2];\n", "endmodule\n", "sa[0].h.t();",
+       "sa[0].h.g();"},
+      {ClassK() + kS + "class C;\n  S st;\nendclass\nmodule m;\n  C c;\n",
+       "endmodule\n", "c.st.h.t();", "c.st.h.g();"},
+      {ClassK() + kS +
+           "module m;\n  S st;\n  function S get(); return st; endfunction\n",
+       "endmodule\n", "get().h.t();", "get().h.g();"},
+      {"package pk;\n" + ClassK() + kS + "  S st;\nendpackage\nmodule m;\n",
+       "endmodule\n", "pk::st.h.t();", "pk::st.h.g();"},
+      {ClassK() + "typedef union tagged { int n; K h; } U;\nmodule m;\n"
+                  "  U u;\n",
+       "endmodule\n", "u.h.t();", "u.h.g();"},
+      {"typedef struct { int n; mailbox mb; } S;\nmodule m;\n  S st;\n"
+       "  int v;\n",
+       "endmodule\n", "st.mb.put(v);", "void'(st.mb.try_put(v));"}};
+  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+}
+
+TEST(FunctionTaskEnableElaboration, AReceiverNamingNothingEnablesNoTask) {
+  const std::vector<std::string> kSources = {
+      ClassK() +
+          "typedef struct { int n; K h; } S;\nmodule m;\n  S st;\n"
+          "  function void f();\n    st.zz.t();\n  endfunction\n"
+          "endmodule\n",
+      ClassKStatic() +
+          "class D;\nendclass\nmodule m;\n"
+          "  function void f();\n    D::NOPE::t();\n"
+          "  endfunction\nendmodule\n",
+      ClassKStatic() +
+          "module m;\n  function void f();\n"
+          "    NOPE::K::t();\n  endfunction\nendmodule\n"};
+  for (const std::string& src : kSources) {
+    ElabFixture f;
+    ElaborateSrc(src, f);
+    EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kTaskEnableInFunction,
+                               LineHolding(src, "t();"), "13.4"))
+        << src;
+  }
+}
+
+TEST(FunctionRestrictedCallElaboration,
+     AnOutputFunctionCalledThroughAStructureMemberIsReported) {
+  ExpectOutputCallReportedBesideInputOnlyTwin(
+      {ClassKOut() +
+           "typedef struct { K h; } S;\nmodule m;\n  S st;\n  int y, z;\n"
+           "  initial @(st.h.f(y)) z = 1;\nendmodule\n",
+       "st.h.f(y)", kOutputInEventExpression});
+}
+
+TEST(FunctionTaskEnableElaboration,
+     ATaskEnabledThroughATypedefOrInheritedClassScopeIsReported) {
+  const std::vector<Enable> kCases = {
+      {ClassKStatic() + "module m;\n  typedef K KT;\n", "endmodule\n",
+       "KT::t();", "KT::g();"},
+      {ClassKStatic() + "typedef K KT;\nmodule m;\n", "endmodule\n", "KT::t();",
+       "KT::g();"},
+      {"package pk;\n" + ClassKStatic() +
+           "  typedef K KT;\nendpackage\nmodule m;\n",
+       "endmodule\n", "pk::KT::t();", "pk::KT::g();"},
+      {ClassKStatic() + "class C;\n  typedef K KT;\nendclass\nmodule m;\n",
+       "endmodule\n", "C::KT::t();", "C::KT::g();"},
+      {ClassKStatic() +
+           "class B;\n  typedef K KT;\nendclass\nclass D extends B;\n"
+           "endclass\nmodule m;\n",
+       "endmodule\n", "D::KT::t();", "D::KT::g();"},
+      {"class B;\n  class E;\n    static task t; endtask\n"
+       "    static function void g(); endfunction\n  endclass\nendclass\n"
+       "class D extends B;\nendclass\nmodule m;\n",
+       "endmodule\n", "D::E::t();", "D::E::g();"},
+      {ClassK() + "class C;\n  static K h;\nendclass\ntypedef C CT;\n"
+                  "module m;\n",
+       "endmodule\n", "CT::h.t();", "CT::h.g();"},
+      {"class P #(int W = 1);\n  static task t; endtask\n"
+       "  static function void g(); endfunction\nendclass\n"
+       "typedef P#(8) PT;\nmodule m;\n",
+       "endmodule\n", "PT::t();", "PT::g();"}};
+  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+}
+
+TEST(FunctionRestrictedCallElaboration,
+     AnOutputFunctionCalledThroughATypedefClassScopeIsReported) {
+  ExpectOutputCallReportedBesideInputOnlyTwin(
+      {"class K;\n"
+       "  static function int f(output int o); o = 1; return 1; endfunction\n"
+       "endclass\ntypedef K KT;\nmodule m;\n  int y, z;\n"
+       "  initial @(KT::f(y)) z = 1;\nendmodule\n",
+       "KT::f(y)", kOutputInEventExpression});
+}
+
+TEST(FunctionTaskEnableElaboration,
+     ATaskEnabledThroughTheHandleProcessSelfReturnsIsReported) {
+  const std::string kAwait = "process::self().await();";
+  const std::string kStatus = "void'(process::self().status());";
+  const std::vector<Enable> kCases = {
+      {"module m;\n", "endmodule\n", kAwait, kStatus},
+      {"module m;\n", "endmodule\n", "std::" + kAwait,
+       "void'(std::process::self().status());"},
+      {"interface i;\n", "endinterface\nmodule m;\n  i u();\nendmodule\n",
+       kAwait, kStatus},
+      {"program p;\n", "endprogram\n", kAwait, kStatus},
+      {"package pk;\n", "endpackage\n", kAwait, kStatus},
+      {"class C;\n", "endclass\nmodule m;\nendmodule\n", kAwait, kStatus},
+      {"", "module m;\nendmodule\n", kAwait, kStatus},
+      {"class K;\n  task t; endtask\n  function void await(); endfunction\n"
+       "endclass\nclass process;\n"
+       "  static function K self(); return null; endfunction\nendclass\n"
+       "module m;\n",
+       "endmodule\n", "process::self().t();", "process::self().await();"}};
+  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+}
+
+TEST(FunctionRestrictedCallElaboration,
+     AMailboxTryGetOrTryPeekIsReportedWhereARefFunctionIsBarred) {
+  const std::string kMailbox =
+      "module m;\n  mailbox mb = new;\n  int v, n, z;\n";
+  const std::vector<RefCall> kCases = {
+      {kMailbox + "  initial @(mb.try_get(v)) z = 1;\nendmodule\n",
+       "mb.try_get(v)", "mb.num()", kRefInEventExpression},
+      {kMailbox + "  initial @(mb.try_peek(v)) z = 1;\nendmodule\n",
+       "mb.try_peek(v)", "mb.num()", kRefInEventExpression},
+      {kMailbox + "  assign n = mb.try_get(v);\nendmodule\n", "mb.try_get(v)",
+       "mb.num()", kRefInContinuousAssignment},
+      {kMailbox + "  initial assign n = mb.try_get(v);\nendmodule\n",
+       "mb.try_get(v)", "mb.num()", kRefInProceduralContinuousAssignment},
+      {kMailbox + "  int w = mb.try_get(v);\nendmodule\n", "mb.try_get(v)",
+       "mb.num()", kRefInInitializer},
+      {"module m;\n  mailbox #(int) mb = new;\n  int v, z;\n"
+       "  initial @(mb.try_get(v)) z = 1;\nendmodule\n",
+       "mb.try_get(v)", "mb.num()", kRefInEventExpression},
+      {"module m;\n  mailbox mbs[2];\n  int v, z;\n"
+       "  initial @(mbs[0].try_get(v)) z = 1;\nendmodule\n",
+       "mbs[0].try_get(v)", "mbs[0].num()", kRefInEventExpression},
+      {"package pk;\n  mailbox mb = new;\nendpackage\nmodule m;\n  int v, z;\n"
+       "  initial @(pk::mb.try_get(v)) z = 1;\nendmodule\n",
+       "pk::mb.try_get(v)", "pk::mb.num()", kRefInEventExpression},
+      {"class C;\n  static mailbox mb = new;\nendclass\nmodule m;\n"
+       "  int v, z;\n  initial @(C::mb.try_get(v)) z = 1;\nendmodule\n",
+       "C::mb.try_get(v)", "C::mb.num()", kRefInEventExpression}};
+  for (const RefCall& c : kCases) ExpectRefCallReportedBesideTwin(c);
+  ExpectAccepted(
+      "module m;\n  semaphore s = new;\n  mailbox mb = new;\n  int v, z;\n"
+      "  initial @(s.try_get()) z = 1;\n"
+      "  initial @(mb.try_put(v)) z = 2;\nendmodule\n");
+}
+
+TEST(FunctionRestrictedCallElaboration,
+     ACoverageMethodGivenItsRefPairIsReportedWhereARefFunctionIsBarred) {
+  const std::string kModule =
+      "module m;\n  bit a, b;\n  int c, t, z;\n  real r;\n"
+      "  covergroup cg;\n    cp : coverpoint a;\n    cq : coverpoint b;\n"
+      "    x : cross cp, cq;\n  endgroup\n  cg cv = new;\n";
+  auto at_event = [&](const std::string& call) {
+    return kModule + "  initial @(" + call + ") z = 1;\nendmodule\n";
+  };
+  const std::string kPackage =
+      "package pk;\n  bit a;\n  covergroup cg;\n    cp : coverpoint a;\n"
+      "  endgroup\nendpackage\n";
+  const std::string kEmbedding =
+      "class C;\n  bit a;\n  int c, t, z;\n  covergroup cg;\n"
+      "    cp : coverpoint a;\n  endgroup\n"
+      "  function new(); cg = new; endfunction\n";
+  const std::vector<RefCall> kCases = {
+      {at_event("cg::get_coverage(c, t)"), "cg::get_coverage(c, t)",
+       "cg::get_coverage()", kRefInEventExpression},
+      {at_event("cv.get_inst_coverage(c, t)"), "cv.get_inst_coverage(c, t)",
+       "cv.get_inst_coverage()", kRefInEventExpression},
+      {at_event("cg::cp::get_coverage(c, t)"), "cg::cp::get_coverage(c, t)",
+       "cg::cp::get_coverage()", kRefInEventExpression},
+      {at_event("cv.cp.get_inst_coverage(c, t)"),
+       "cv.cp.get_inst_coverage(c, t)", "cv.cp.get_inst_coverage()",
+       kRefInEventExpression},
+      {at_event("cv.x.get_inst_coverage(c, t)"), "cv.x.get_inst_coverage(c, t)",
+       "cv.x.get_inst_coverage()", kRefInEventExpression},
+      {kModule + "  assign r = cv.get_inst_coverage(c, t);\nendmodule\n",
+       "cv.get_inst_coverage(c, t)", "cv.get_inst_coverage()",
+       kRefInContinuousAssignment},
+      {kModule + "  real w = cg::get_coverage(c, t);\nendmodule\n",
+       "cg::get_coverage(c, t)", "cg::get_coverage()", kRefInInitializer},
+      {kPackage + "module m;\n  int c, t, z;\n"
+                  "  initial @(pk::cg::get_coverage(c, t)) z = 1;\nendmodule\n",
+       "pk::cg::get_coverage(c, t)", "pk::cg::get_coverage()",
+       kRefInEventExpression},
+      {kPackage + "module m;\n  pk::cg cv = new;\n  int c, t, z;\n"
+                  "  initial @(cv.get_inst_coverage(c, t)) z = 1;\nendmodule\n",
+       "cv.get_inst_coverage(c, t)", "cv.get_inst_coverage()",
+       kRefInEventExpression},
+      {kEmbedding + "endclass\nmodule m;\n  C o;\n  int c, t, z;\n"
+                    "  initial @(o.cg.get_inst_coverage(c, t)) z = 1;\n"
+                    "endmodule\n",
+       "o.cg.get_inst_coverage(c, t)", "o.cg.get_inst_coverage()",
+       kRefInEventExpression},
+      {kEmbedding + "  task run();\n    @(cg.get_inst_coverage(c, t)) z = 1;\n"
+                    "  endtask\nendclass\nmodule m;\nendmodule\n",
+       "cg.get_inst_coverage(c, t)", "cg.get_inst_coverage()",
+       kRefInEventExpression}};
+  for (const RefCall& c : kCases) ExpectRefCallReportedBesideTwin(c);
+}
+
+std::string Holder(std::string_view params, std::string_view member) {
+  return std::string("class H #(") + std::string(params) + ");\n  " +
+         std::string(member) + " mb;\n  function void f();\n" +
+         "    mb.put(1);\n  endfunction\nendclass\n";
+}
+
+TEST(FunctionTaskEnableElaboration,
+     ATaskEnabledThroughAPropertyTypedByAClassTypeParameterIsReported) {
+  const std::string kPut = "mb.put(1);";
+  const std::pair<std::string, std::string> kTryPut = {kPut,
+                                                       "void'(mb.try_put(1));"};
+  const std::vector<SpecializedEnable> kCases = {
+      {ClassKP() + Holder("type T = int", "T") +
+           "module m;\n  H #(mailbox) x;\nendmodule\n",
+       kPut,
+       {kTryPut, {"H #(mailbox) x;", "H #(KP) x;"}}},
+      {ClassKP() + Holder("type T = mailbox", "T") +
+           "module m;\n  H x;\nendmodule\n",
+       kPut,
+       {kTryPut, {"H x;", "H #(KP) x;"}}},
+      {ClassKP() + Holder("int W = 1, type T = int", "T") +
+           "module m;\n  H #(4, mailbox) x;\nendmodule\n",
+       kPut,
+       {kTryPut, {"H #(4, mailbox) x;", "H #(4, KP) x;"}}},
+      {ClassKP() + Holder("type T = int", "T") +
+           "module m;\n  H #(.T(mailbox)) x;\nendmodule\n",
+       kPut,
+       {kTryPut, {"H #(.T(mailbox)) x;", "H #(.T(KP)) x;"}}},
+      {ClassKP() + Holder("type T = int", "T") +
+           "typedef H #(mailbox) HM;\nmodule m;\n  HM x;\nendmodule\n",
+       kPut,
+       {kTryPut, {"typedef H #(mailbox) HM;", "typedef H #(KP) HM;"}}},
+      {ClassKP() + Holder("type T = int", "T") +
+           "class D extends H #(mailbox);\nendclass\nmodule m;\n  D d;\n"
+           "endmodule\n",
+       kPut,
+       {kTryPut, {"extends H #(mailbox);", "extends H #(KP);"}}},
+      {ClassKP() + "package pk;\n" + Holder("type T = int", "T") +
+           "endpackage\nmodule m;\n  pk::H #(mailbox) x;\nendmodule\n",
+       kPut,
+       {kTryPut, {"pk::H #(mailbox) x;", "pk::H #(KP) x;"}}},
+      {ClassKP() + "module m;\n" + Holder("type T = int", "T") +
+           "  H #(mailbox) x;\nendmodule\n",
+       kPut,
+       {kTryPut, {"H #(mailbox) x;", "H #(KP) x;"}}},
+      {Holder("type T = int, localparam type L = mailbox", "L") +
+           "module m;\n  H #(int) x;\nendmodule\n",
+       kPut,
+       {kTryPut}},
+      {ClassKP() + "class O;\n" + Holder("type T = int", "T") +
+           "endclass\nmodule m;\n  O::H #(mailbox) x;\nendmodule\n",
+       kPut,
+       {kTryPut, {"O::H #(mailbox) x;", "O::H #(KP) x;"}}},
+      {ClassKP() + "class H #(type T = int);\n  T mb;\n  function void f();\n"
+                   "    if (mb != null) mb.put(1);\n  endfunction\nendclass\n"
+                   "module m;\n  H #(mailbox) x;\nendmodule\n",
+       kPut,
+       {kTryPut, {"H #(mailbox) x;", "H #(KP) x;"}}}};
+  for (const SpecializedEnable& c : kCases) ExpectSpecializedEnableReported(c);
+  ExpectSpecializedEnableReported(
+      {ClassK() +
+           "class KG;\n  function void t(); endfunction\nendclass\n"
+           "class H #(type T = int);\n  T mb;\n  function void f();\n"
+           "    mb.t();\n  endfunction\nendclass\nmodule m;\n  H #(K) x;\n"
+           "endmodule\n",
+       "mb.t();",
+       {{"mb.t();", "mb.g();"}, {"H #(K) x;", "H #(KG) x;"}}});
+}
+
+TEST(
+    FunctionRestrictedCallElaboration,
+    AnOutputFunctionCalledThroughAPropertyTypedByAClassTypeParameterIsReported) {
+  ExpectOutputCallReportedBesideInputOnlyTwin(
+      {ClassKOut() +
+           "class H #(type T = int);\n  T h;\n  int y, z;\n  task run();\n"
+           "    @(h.f(y)) z = 1;\n  endtask\nendclass\nmodule m;\n"
+           "  H #(K) x;\nendmodule\n",
+       "h.f(y)", kOutputInEventExpression});
+}
+
+std::string Instantiated(std::string_view header, std::string_view body,
+                         std::string_view instance) {
+  return ClassKP() + "module c" + std::string(header) + ";\n" +
+         std::string(body) +
+         "  T mb;\n  function void f();\n    mb.put(1);\n  endfunction\n"
+         "endmodule\nmodule m;\n  " +
+         std::string(instance) + "\nendmodule\n";
+}
+
+TEST(FunctionTaskEnableElaboration,
+     ATaskEnabledThroughAVariableTypedByAModuleTypeParameterIsReported) {
+  const std::string kPut = "mb.put(1);";
+  const std::pair<std::string, std::string> kTryPut = {kPut,
+                                                       "void'(mb.try_put(1));"};
+  const std::vector<SpecializedEnable> kCases = {
+      {Instantiated(" #(parameter type T = int)", "", "c #(mailbox) u();"),
+       kPut,
+       {kTryPut, {"c #(mailbox) u();", "c #(KP) u();"}}},
+      {Instantiated(" #(parameter type T = mailbox)", "", "c u();"),
+       kPut,
+       {kTryPut, {"c u();", "c #(KP) u();"}}},
+      {Instantiated("", "  parameter type T = mailbox;\n", "c u();"),
+       kPut,
+       {kTryPut, {"c u();", "c #(.T(KP)) u();"}}},
+      {Instantiated("", "  parameter type T = KP;\n", "c #(.T(mailbox)) u();"),
+       kPut,
+       {kTryPut, {"c #(.T(mailbox)) u();", "c u();"}}}};
+  for (const SpecializedEnable& c : kCases) ExpectSpecializedEnableReported(c);
+}
+
+TEST(
+    FunctionRestrictedCallElaboration,
+    AnOutputFunctionCalledThroughAVariableTypedByAModuleTypeParameterIsReported) {
+  ExpectOutputCallReportedBesideInputOnlyTwin(
+      {ClassKOut() +
+           "module c #(parameter type T = int);\n  T h;\n  int y, z;\n"
+           "  initial @(h.f(y)) z = 1;\nendmodule\nmodule m;\n"
+           "  c #(K) u();\nendmodule\n",
+       "h.f(y)", kOutputInEventExpression});
+}
+
+TEST(FunctionTaskEnableElaboration,
+     ATaskEnabledThroughAMemberOfASpecializedHandleIsReported) {
+  const std::string kH = "class H #(type T = int);\n  T m;\nendclass\n";
+  const std::vector<Enable> kCases = {
+      {kH + "module m;\n  H #(mailbox) x;\n", "endmodule\n", "x.m.put(1);",
+       "void'(x.m.try_put(1));"},
+      {"class H #(type T = mailbox);\n  T m;\nendclass\nmodule m;\n  H x;\n",
+       "endmodule\n", "x.m.put(1);", "void'(x.m.try_put(1));"},
+      {ClassK() + kH + "module m;\n  H #(K) x;\n", "endmodule\n", "x.m.t();",
+       "x.m.g();"},
+      {kH + "module m;\n  H #(.T(mailbox)) x;\n", "endmodule\n", "x.m.put(1);",
+       "void'(x.m.try_put(1));"},
+      {"class H #(int W = 1, type T = int);\n  T m;\nendclass\nmodule m;\n"
+       "  H #(4, mailbox) x;\n",
+       "endmodule\n", "x.m.put(1);", "void'(x.m.try_put(1));"},
+      {kH + "typedef H #(mailbox) HM;\nmodule m;\n  HM x;\n", "endmodule\n",
+       "x.m.put(1);", "void'(x.m.try_put(1));"},
+      {"class H #(type T = int);\n  static T sm;\nendclass\nmodule m;\n",
+       "endmodule\n", "H #(mailbox)::sm.put(1);",
+       "void'(H #(mailbox)::sm.try_put(1));"},
+      {"class H #(type T = int);\n  T m;\n"
+       "  function T get(); return m; endfunction\nendclass\nmodule m;\n"
+       "  H #(mailbox) x;\n",
+       "endmodule\n", "x.get().put(1);", "void'(x.get().try_put(1));"}};
+  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+}
+
+TEST(FunctionRestrictedCallElaboration,
+     AnOutputFunctionCalledThroughAMemberOfASpecializedHandleIsReported) {
+  ExpectOutputCallReportedBesideInputOnlyTwin(
+      {ClassKOut() + "class H #(type T = int);\n  T m;\nendclass\nmodule m;\n"
+                     "  H #(K) x;\n  int y, z;\n  initial @(x.m.f(y)) z = 1;\n"
+                     "endmodule\n",
+       "x.m.f(y)", kOutputInEventExpression});
+}
+
+TEST(FunctionTaskEnableElaboration,
+     ATaskEnabledThroughAUnitScopedNameSearchesTheCompilationUnit) {
+  const std::vector<Enable> kCases = {
+      {"class K;\n  static task t; endtask\nendclass\nmodule m;\n"
+       "  class K;\n    static function void t(); endfunction\n  endclass\n",
+       "endmodule\n", "$unit::K::t();", "K::t();"},
+      {"class K;\n  static task t; endtask\nendclass\nclass G;\n"
+       "  static function void t(); endfunction\nendclass\ntypedef K KT;\n"
+       "module m;\n  typedef G KT;\n",
+       "endmodule\n", "$unit::KT::t();", "KT::t();"},
+      {ClassK() + "module m;\n  class K;\n    function void t(); endfunction\n"
+                  "  endclass\n  $unit::K h;\n  K k;\n",
+       "endmodule\n", "$unit::K'(h).t();", "K'(k).t();"}};
+  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+  ExpectAccepted(
+      "class K;\n  static function void t(); endfunction\nendclass\n"
+      "module m;\n  class K;\n    static task t; endtask\n  endclass\n"
+      "  function void f();\n    $unit::K::t();\n  endfunction\nendmodule\n");
+}
+
+TEST(FunctionRestrictedCallElaboration,
+     AnOutputFunctionCalledThroughAUnitScopedNameSearchesTheCompilationUnit) {
+  const std::string kSrc =
+      "class K;\n"
+      "  static function int f(output int o); o = 1; return 1; endfunction\n"
+      "endclass\nmodule m;\n  class K;\n"
+      "    static function int f(int o); return o; endfunction\n"
+      "  endclass\n  int y, z;\n  initial @($unit::K::f(y)) z = 1;\n"
+      "  initial @(K::f(y)) z = 2;\nendmodule\n";
+  ExpectOutputCallReportedBesideInputOnlyTwin(
+      {kSrc, "$unit::K::f(y)", kOutputInEventExpression});
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kOutputInEventExpression,
+                             LineHolding(kSrc, "@(K::f(y))"), "13.4"));
+}
+
+}  // namespace

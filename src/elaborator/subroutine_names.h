@@ -8,7 +8,9 @@
 #include <vector>
 
 #include "elaborator/std_package.h"
+#include "elaborator/struct_member_selects.h"
 #include "elaborator/type_site_lookup.h"
+#include "parser/ast_type.h"
 
 namespace delta {
 
@@ -16,12 +18,13 @@ class DiagEngine;
 struct ClassDecl;
 struct ClassMember;
 struct CompilationUnit;
-struct DataType;
 struct Expr;
 struct ModuleDecl;
 struct ModuleItem;
 struct PortDecl;
 struct Stmt;
+
+using TypeActuals = std::unordered_map<std::string_view, DataType>;
 
 struct InstanceScope {
   const ModuleDecl* element = nullptr;
@@ -35,10 +38,14 @@ struct SubroutineNameScope {
   std::vector<const ClassDecl*> classes{};
   bool sees_unit = true;
   std::vector<InstanceScope> instance_path{};
+  const TypeActuals* type_actuals = nullptr;
 };
 
 SubroutineNameScope InMethodClass(SubroutineNameScope where,
                                   const ModuleItem& subroutine);
+
+SubroutineNameScope ScopeDeclaring(const ClassDecl& cls,
+                                   const CompilationUnit& unit);
 
 bool IsTaskDeclaration(const ModuleItem* subroutine);
 
@@ -48,8 +55,9 @@ bool IsGenerateConstruct(ModuleItemKind kind);
 
 struct NamedCallee {
   const ModuleItem* subroutine = nullptr;
-  bool built_in_task = false;
+  const StdMethodPrototype* prototype = nullptr;
   const TypeSite* site = nullptr;
+  const TypeActuals* bindings = nullptr;
 };
 
 class SubroutineNames {
@@ -63,7 +71,7 @@ class SubroutineNames {
 
   bool EnablesTask(const Stmt* s) const;
 
-  const ModuleItem* Called(const Expr& call) const;
+  NamedCallee Callee(const Expr& call) const;
 
  private:
   using Items = std::vector<ModuleItem*>;
@@ -73,11 +81,16 @@ class SubroutineNames {
     std::optional<StdPackageMember> built_in{};
     const Items* items = nullptr;
     const TypeSite* site = nullptr;
+    const DataType* aggregate = nullptr;
+    const TypeActuals* bindings = nullptr;
+    bool std_package = false;
+    bool coverage = false;
   };
 
   struct Declared {
     const DataType* type = nullptr;
     const TypeSite* site = nullptr;
+    bool coverage = false;
   };
 
   struct FoundMember {
@@ -86,7 +99,6 @@ class SubroutineNames {
   };
 
   void OpenSites();
-  NamedCallee CallCallee(const Expr& call) const;
   NamedCallee CalleeOf(const Expr& target) const;
   NamedCallee BareCallee(std::string_view name) const;
   std::optional<NamedCallee> LocalCallee(std::string_view name) const;
@@ -100,6 +112,7 @@ class SubroutineNames {
                                          std::string_view name) const;
   Receiver ReceiverOf(const Expr& path) const;
   Receiver ChoiceReceiver(const Expr& choice) const;
+  Receiver CastReceiver(const Expr& cast) const;
   Receiver CallReceiver(const Expr& call) const;
   Receiver NamedReceiver(const Expr& path) const;
   Receiver ScopeReceiver(std::string_view name) const;
@@ -107,11 +120,26 @@ class SubroutineNames {
   Receiver ScopeAmong(const Items& items, const TypeSite* site,
                       std::string_view name) const;
   Receiver ScopeOf(const Expr& prefix) const;
-  Receiver NamedScope(std::string_view name) const;
+  Receiver NamedScope(const Expr& prefix) const;
+  Receiver ScopeMember(const Receiver& outer, std::string_view name) const;
+  Receiver ClassScopeMember(const ClassDecl* cls, std::string_view name) const;
   Receiver PackageReceiver(std::string_view name) const;
   Receiver ElementReceiver(std::string_view name) const;
   Receiver MemberReceiver(const Receiver& outer, std::string_view name) const;
-  Receiver ReceiverOfType(const DataType& written, const TypeSite* site) const;
+  Receiver ClassMemberReceiver(const Receiver& outer,
+                               std::string_view name) const;
+  Receiver AggregateMember(const Receiver& outer, std::string_view name) const;
+  Receiver ReceiverOfType(const DataType& written, const TypeSite* site,
+                          const TypeActuals* bound = nullptr) const;
+  Receiver NamedTypeReceiver(const DataType& type, const TypeSite& site) const;
+  SitedType Resolved(const DataType& written, const TypeSite& site,
+                     const TypeActuals* bound) const;
+  const DataType* ActualOf(const DataType& type, const ModuleItem* def,
+                           const TypeActuals* bound) const;
+  const TypeActuals* BindingsOf(const ClassDecl& cls,
+                                const std::vector<DataType>& args,
+                                const TypeSite& site) const;
+  const DataType& Made(DataType type) const;
   const ClassDecl* OwnClass() const;
   Declared HandleType(std::string_view handle) const;
   Declared EnclosingMember(std::string_view name) const;
@@ -135,6 +163,8 @@ class SubroutineNames {
   Items local_decls_;
   mutable std::deque<TypeSite> sites_;
   mutable std::deque<Items> typedef_lists_;
+  mutable std::deque<DataType> made_types_;
+  mutable std::deque<TypeActuals> bindings_;
   const TypeSite* unit_site_ = nullptr;
   std::vector<const TypeSite*> item_sites_;
   std::vector<const TypeSite*> class_sites_;
@@ -144,5 +174,8 @@ class SubroutineNames {
 void CheckFunctionStatements(const ModuleItem* func,
                              const SubroutineNameScope& where,
                              DiagEngine& diag);
+
+void ReportTaskEnablesOnce(const ModuleItem& func,
+                           const SubroutineNameScope& where, DiagEngine& diag);
 
 }  // namespace delta

@@ -79,6 +79,7 @@ SubroutineNameScope Elaborator::ModuleSubroutineNameScope() const {
   where.items.push_back(&decl->items);
   where.ports = &decl->ports;
   where.instance_path = InstancePath();
+  where.type_actuals = &typedefs_;
   return where;
 }
 
@@ -120,7 +121,8 @@ void Elaborator::ValidateClassMethodBodies(const ModuleDecl* decl) {
   const SubroutineNameScope kInModule{.unit = unit_,
                                       .items = {&decl->items},
                                       .ports = &decl->ports,
-                                      .instance_path = InstancePath()};
+                                      .instance_path = InstancePath(),
+                                      .type_actuals = &typedefs_};
   for (const ModuleItem* item : decl->items) {
     if (item->kind == ModuleItemKind::kClassDecl) {
       ValidateClassMethods(item->class_decl, kInModule);

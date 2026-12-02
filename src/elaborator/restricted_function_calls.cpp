@@ -1,13 +1,18 @@
 #include "elaborator/restricted_function_calls.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <format>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "elaborator/class_default_specialization.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/std_package.h"
 #include "elaborator/subroutine_names.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -29,7 +34,21 @@ constexpr std::string_view kInContinuousAssignment = "a continuous assignment";
 constexpr std::string_view kInInitializer = "a declaration's initializer";
 constexpr std::string_view kInPortConnection = "a port connection";
 
-std::string_view BarringDirection(const ModuleItem* callee) {
+std::string_view BuiltInBarringDirection(const StdMethodPrototype& method,
+                                         const Expr& call) {
+  if (method.kind == StdMethodKind::kTask) return {};
+  const std::size_t kGiven = std::min(call.args.size(), method.formals.size());
+  for (std::size_t i = 0; i < kGiven; ++i) {
+    if (method.formals[i].by_reference && call.args[i] != nullptr) return "ref";
+  }
+  return {};
+}
+
+std::string_view BarringDirection(const NamedCallee& named, const Expr& call) {
+  if (named.prototype != nullptr) {
+    return BuiltInBarringDirection(*named.prototype, call);
+  }
+  const ModuleItem* callee = named.subroutine;
   if (callee == nullptr || IsTaskDeclaration(callee)) return {};
   for (const FunctionArg& arg : callee->func_args) {
     if (arg.direction == Direction::kOutput) return "output";
@@ -37,6 +56,15 @@ std::string_view BarringDirection(const ModuleItem* callee) {
     if (arg.direction == Direction::kRef && !arg.is_const) return "ref";
   }
   return {};
+}
+
+std::string SpecializationKey(const ClassSpecialization& found) {
+  std::string key = std::format("{}", static_cast<const void*>(found.cls));
+  for (const DataType& arg : found.args) {
+    key += std::format("|{}|{}::{}|{}", static_cast<int>(arg.kind),
+                       arg.scope_name, arg.type_name, arg.param_arg_name);
+  }
+  return key;
 }
 
 std::string Spelling(const Expr& name) {
@@ -153,13 +181,14 @@ class RestrictedCalls {
              std::string_view context) const {
     auto report = [&](const Expr* sub) {
       if (sub->kind != ExprKind::kCall) return;
-      const std::string_view kDirection = BarringDirection(names.Called(*sub));
+      const std::string_view kDirection =
+          BarringDirection(names.Callee(*sub), *sub);
       if (kDirection.empty()) return;
-      diag_.Error(sub->range.start,
-                  std::format("function '{}' has {} argument; cannot be "
-                              "called in {}",
-                              Spelling(*sub->lhs), kDirection, context),
-                  Subclause("13.4"));
+      diag_.ErrorOnce(sub->range.start,
+                      std::format("function '{}' has {} argument; cannot be "
+                                  "called in {}",
+                                  Spelling(*sub->lhs), kDirection, context),
+                      Subclause("13.4"));
     };
     ForEachExprUnder(e, report);
   }
@@ -172,13 +201,35 @@ class RestrictedCalls {
 
 void ReportRestrictedCallsInElement(
     const ModuleDecl& decl, const CompilationUnit& unit,
-    const std::vector<InstanceScope>& instance_path, DiagEngine& diag) {
+    const std::vector<InstanceScope>& instance_path,
+    const TypeActuals* type_actuals, DiagEngine& diag) {
   RestrictedCalls({.unit = &unit,
                    .items = {&decl.items},
                    .ports = &decl.ports,
-                   .instance_path = instance_path},
+                   .instance_path = instance_path,
+                   .type_actuals = type_actuals},
                   diag)
       .WalkScope();
+}
+
+void ReportCallsInClassSpecializations(
+    const CompilationUnit& unit,
+    const std::vector<ClassSpecialization>& specializations, DiagEngine& diag) {
+  std::unordered_set<std::string> checked;
+  for (const ClassSpecialization& found : specializations) {
+    if (!checked.insert(SpecializationKey(found)).second) continue;
+    const TypeActuals kActuals = ClassTypeActuals(*found.cls, found.args);
+    SubroutineNameScope where = ScopeDeclaring(*found.cls, unit);
+    where.type_actuals = &kActuals;
+    RestrictedCalls(where, diag).WalkClass(*found.cls);
+    where.classes.insert(where.classes.begin(), found.cls);
+    for (const ClassMember* member : found.cls->members) {
+      if (member->kind == ClassMemberKind::kMethod &&
+          member->method->kind == ModuleItemKind::kFunctionDecl) {
+        ReportTaskEnablesOnce(*member->method, where, diag);
+      }
+    }
+  }
 }
 
 void ReportRestrictedCallsOutsideElements(const CompilationUnit& unit,

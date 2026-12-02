@@ -3,7 +3,9 @@
 #include "fixture_parser.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
+#include "parser/ast_class.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 
 using namespace delta;
@@ -190,6 +192,80 @@ TEST(SubroutineCallStatementParsing, VoidCastOfACallWithoutItsArguments) {
   ASSERT_EQ(block->stmts.size(), 3u);
   EXPECT_EQ(block->stmts[0]->expr->lhs->kind, ExprKind::kMemberAccess);
   EXPECT_EQ(block->stmts[2]->expr->lhs->kind, ExprKind::kIdentifier);
+}
+
+void ExpectCastRootedCall(const Stmt* stmt) {
+  ASSERT_NE(stmt, nullptr);
+  EXPECT_EQ(stmt->kind, StmtKind::kExprStmt);
+  ASSERT_NE(stmt->expr, nullptr);
+  ASSERT_EQ(stmt->expr->kind, ExprKind::kCall);
+  ASSERT_NE(stmt->expr->lhs, nullptr);
+  ASSERT_EQ(stmt->expr->lhs->kind, ExprKind::kMemberAccess);
+  EXPECT_EQ(stmt->expr->lhs->lhs->kind, ExprKind::kCast);
+}
+
+TEST(SubroutineCallStatementParsing,
+     ACallRootedInACastToANamedTypeIsAStatement) {
+  auto r = Parse(
+      "class K;\n  function void g(); endfunction\nendclass\n"
+      "typedef K KT;\n"
+      "package pk;\n  class K;\n    function void g(); endfunction\n"
+      "  endclass\nendpackage\n"
+      "class C;\n  class D;\n    function void g(); endfunction\n"
+      "  endclass\nendclass\n"
+      "class P #(int W = 1);\n  function void g(); endfunction\nendclass\n"
+      "module m;\n"
+      "  K h;\n"
+      "  initial begin\n"
+      "    K h2;\n"
+      "    K'(h).g();\n"
+      "    KT'(h).g();\n"
+      "    pk::K'(h).g();\n"
+      "    $unit::K'(h).g();\n"
+      "    C::D'(h).g();\n"
+      "    P#(8)'(h).g();\n"
+      "  end\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  auto* block = InitialBody(r);
+  ASSERT_NE(block, nullptr);
+  ASSERT_EQ(block->stmts.size(), 7u);
+  EXPECT_EQ(block->stmts[0]->kind, StmtKind::kVarDecl);
+  EXPECT_EQ(block->stmts[0]->var_name, "h2");
+  for (std::size_t i = 1; i < block->stmts.size(); ++i) {
+    ExpectCastRootedCall(block->stmts[i]);
+  }
+}
+
+TEST(SubroutineCallStatementParsing,
+     ACallRootedInACastIsAStatementOfEverySubroutineBody) {
+  auto r = Parse(
+      "class K;\n  function void g(); endfunction\nendclass\n"
+      "class E;\n  K h;\n  function void f();\n    K'(h).g();\n"
+      "  endfunction\nendclass\n"
+      "module m;\n  K h;\n"
+      "  task t;\n    K'(h).g();\n  endtask\n"
+      "  function void f();\n    K'(h).g();\n  endfunction\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_FALSE(r.has_errors);
+  const ModuleItem* task = FirstItem(r, ModuleItemKind::kTaskDecl);
+  const ModuleItem* func = FirstItem(r, ModuleItemKind::kFunctionDecl);
+  ASSERT_NE(task, nullptr);
+  ASSERT_NE(func, nullptr);
+  ASSERT_EQ(task->func_body_stmts.size(), 1u);
+  ASSERT_EQ(func->func_body_stmts.size(), 1u);
+  ExpectCastRootedCall(task->func_body_stmts[0]);
+  ExpectCastRootedCall(func->func_body_stmts[0]);
+  ASSERT_EQ(r.cu->classes.size(), 2u);
+  const ModuleItem* method = nullptr;
+  for (const ClassMember* member : r.cu->classes[1]->members) {
+    if (member->kind == ClassMemberKind::kMethod) method = member->method;
+  }
+  ASSERT_NE(method, nullptr);
+  ASSERT_EQ(method->func_body_stmts.size(), 1u);
+  ExpectCastRootedCall(method->func_body_stmts[0]);
 }
 
 }  // namespace

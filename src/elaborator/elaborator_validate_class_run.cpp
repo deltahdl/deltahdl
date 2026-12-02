@@ -7,6 +7,7 @@
 #include "elaborator/elaborator_validate_classes.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/implicit_variable_calls.h"
+#include "elaborator/restricted_function_calls.h"
 #include "elaborator/specparam_uses.h"
 #include "elaborator/type_param_restriction.h"
 #include "elaborator/type_param_scope_prefix.h"
@@ -20,7 +21,8 @@ void ElaboratorClassRules::RunPreElaborationClassValidations() {
 
   ValidateWeakReferenceMembers();
 
-  ReportClassSpecializationsWithoutValues(*unit_, diag_);
+  ReportCallsInClassSpecializations(
+      *unit_, ReportClassSpecializationsWithoutValues(*unit_, diag_), diag_);
 
   ReportClassSpecializationAssignments(*unit_, diag_);
 

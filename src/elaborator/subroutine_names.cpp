@@ -1,12 +1,17 @@
 #include "elaborator/subroutine_names.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <deque>
+#include <initializer_list>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
+#include "elaborator/aggregate_shape.h"
+#include "elaborator/class_default_specialization.h"
 #include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -33,8 +38,37 @@ bool IsSubroutineKind(ModuleItemKind kind) {
 }
 
 bool IsTask(const NamedCallee& callee) {
-  return callee.subroutine != nullptr ? IsTaskDeclaration(callee.subroutine)
-                                      : callee.built_in_task;
+  if (callee.subroutine != nullptr) return IsTaskDeclaration(callee.subroutine);
+  return callee.prototype != nullptr &&
+         callee.prototype->kind == StdMethodKind::kTask;
+}
+
+const StdMethodPrototype* CoverageMethodNamed(std::string_view name) {
+  static const std::vector<StdMethodPrototype> kMethods{
+      {"sample", StdMethodKind::kFunction, "void", {}},
+      {"get_coverage",
+       StdMethodKind::kFunction,
+       "real",
+       {{"int", "covered", true, true}, {"int", "total", true, true}}},
+      {"get_inst_coverage",
+       StdMethodKind::kFunction,
+       "real",
+       {{"int", "covered", true, true}, {"int", "total", true, true}}},
+      {"set_inst_name", StdMethodKind::kFunction, "void", {{"string", "name"}}},
+      {"start", StdMethodKind::kFunction, "void", {}},
+      {"stop", StdMethodKind::kFunction, "void", {}},
+  };
+  for (const StdMethodPrototype& method : kMethods) {
+    if (method.name == name) return &method;
+  }
+  return nullptr;
+}
+
+DataType NamedType(std::string_view name) {
+  DataType type;
+  type.kind = DataTypeKind::kNamed;
+  type.type_name = name;
+  return type;
 }
 
 const ModuleItem* SubroutineAmong(const Items& items, std::string_view name) {
@@ -76,16 +110,6 @@ const ModuleItem* InstanceAmong(const Items& items, std::string_view name) {
   for (const ModuleItem* item : items) {
     if (item->kind == ModuleItemKind::kModuleInst && item->inst_name == name) {
       return item;
-    }
-  }
-  return nullptr;
-}
-
-const ClassDecl* ClassAmong(const Items& items, std::string_view name) {
-  for (const ModuleItem* item : items) {
-    if (item->kind == ModuleItemKind::kClassDecl &&
-        item->class_decl->name == name) {
-      return item->class_decl;
     }
   }
   return nullptr;
@@ -133,11 +157,12 @@ const ClassMember* OwnMember(const ClassDecl* cls, std::string_view name,
 
 const ClassMember* OwnMethodOrProperty(const ClassDecl* cls,
                                        std::string_view name) {
-  if (const ClassMember* method =
-          OwnMember(cls, name, ClassMemberKind::kMethod)) {
-    return method;
+  for (const ClassMemberKind kKind :
+       {ClassMemberKind::kMethod, ClassMemberKind::kProperty,
+        ClassMemberKind::kCovergroup}) {
+    if (const ClassMember* member = OwnMember(cls, name, kKind)) return member;
   }
-  return OwnMember(cls, name, ClassMemberKind::kProperty);
+  return nullptr;
 }
 
 const DataType& MemberType(const ClassMember& member) {
@@ -150,7 +175,7 @@ std::optional<NamedCallee> BuiltInCallee(std::optional<StdPackageMember> cls,
   if (!cls) return std::nullopt;
   const StdMethodPrototype* prototype = StdMethodNamed(*cls, method);
   if (prototype == nullptr) return std::nullopt;
-  return NamedCallee{.built_in_task = prototype->kind == StdMethodKind::kTask};
+  return NamedCallee{.prototype = prototype};
 }
 
 void CollectLocals(const Stmt* s,
@@ -243,6 +268,20 @@ ClassDeclaration DeclarationOf(const ClassDecl* cls,
 
 }  // namespace
 
+SubroutineNameScope ScopeDeclaring(const ClassDecl& cls,
+                                   const CompilationUnit& unit) {
+  const ClassDeclaration kAt = DeclarationOf(&cls, unit);
+  if (kAt.outer != nullptr) {
+    SubroutineNameScope where = ScopeDeclaring(*kAt.outer, unit);
+    where.classes.insert(where.classes.begin(), kAt.outer);
+    return where;
+  }
+  if (kAt.items == nullptr) return {.unit = &unit, .items = {&unit.cu_items}};
+  return {.unit = &unit,
+          .items = {kAt.items},
+          .sees_unit = kAt.kind != SiteKind::kPackage};
+}
+
 bool IsGenerateConstruct(ModuleItemKind kind) {
   return kind == ModuleItemKind::kGenerateIf ||
          kind == ModuleItemKind::kGenerateCase ||
@@ -298,17 +337,13 @@ void SubroutineNames::AddLocals(const Stmt* s) {
 
 bool SubroutineNames::EnablesTask(const Stmt* s) const {
   if (const Expr* call = SubroutineCallOfStmt(s)) {
-    return call->kind == ExprKind::kCall && IsTask(CallCallee(*call));
+    return call->kind == ExprKind::kCall && IsTask(Callee(*call));
   }
   if (s->kind != StmtKind::kExprStmt) return false;
   return IsTask(CalleeOf(*s->expr));
 }
 
-const ModuleItem* SubroutineNames::Called(const Expr& call) const {
-  return CallCallee(call).subroutine;
-}
-
-NamedCallee SubroutineNames::CallCallee(const Expr& call) const {
+NamedCallee SubroutineNames::Callee(const Expr& call) const {
   if (call.lhs == nullptr) return {};
   return CalleeOf(*call.lhs);
 }
@@ -389,11 +424,15 @@ NamedCallee SubroutineNames::UpwardCallee(std::string_view name) const {
 NamedCallee SubroutineNames::ReceiverCallee(const Receiver& receiver,
                                             std::string_view name) const {
   if (receiver.cls != nullptr) {
-    return ClassCallee(receiver.cls, name).value_or(NamedCallee{});
+    NamedCallee callee =
+        ClassCallee(receiver.cls, name).value_or(NamedCallee{});
+    callee.bindings = receiver.bindings;
+    return callee;
   }
   if (receiver.built_in) {
     return BuiltInCallee(receiver.built_in, name).value_or(NamedCallee{});
   }
+  if (receiver.coverage) return {.prototype = CoverageMethodNamed(name)};
   return SubroutineIn(receiver.items, receiver.site, name);
 }
 
@@ -416,6 +455,7 @@ SubroutineNames::Receiver SubroutineNames::ReceiverOf(const Expr& path) const {
                                         : NamedReceiver(path);
   }
   if (path.kind == ExprKind::kCall) return CallReceiver(path);
+  if (path.kind == ExprKind::kCast) return CastReceiver(path);
   if (path.kind == ExprKind::kSelect) return ReceiverOf(*path.base);
   if (path.kind == ExprKind::kTernary) return ChoiceReceiver(path);
   if (path.kind == ExprKind::kBinary) return ReceiverOf(*path.lhs);
@@ -431,11 +471,26 @@ SubroutineNames::Receiver SubroutineNames::ChoiceReceiver(
                                                      : *choice.true_expr);
 }
 
+SubroutineNames::Receiver SubroutineNames::CastReceiver(
+    const Expr& cast) const {
+  const Expr* type = cast.rhs;
+  if (type != nullptr && type->kind == ExprKind::kMemberAccess) {
+    return ScopeOf(*type);
+  }
+  return ReceiverOfType(
+      Made(type == nullptr ? NamedType(cast.text) : SpecializationType(*type)),
+      locals_site_);
+}
+
 SubroutineNames::Receiver SubroutineNames::CallReceiver(
     const Expr& call) const {
-  const NamedCallee kCallee = CallCallee(call);
+  const NamedCallee kCallee = Callee(call);
+  if (kCallee.prototype != nullptr) {
+    return {.built_in = StdPackageMemberNamed(kCallee.prototype->return_type)};
+  }
   if (kCallee.subroutine == nullptr) return {};
-  return ReceiverOfType(kCallee.subroutine->return_type, kCallee.site);
+  return ReceiverOfType(kCallee.subroutine->return_type, kCallee.site,
+                        kCallee.bindings);
 }
 
 SubroutineNames::Receiver SubroutineNames::NamedReceiver(
@@ -452,6 +507,7 @@ SubroutineNames::Receiver SubroutineNames::NamedReceiver(
   }
   const Declared kHandle =
       path.scope_prefix == "$unit" ? UnitVar(kName) : HandleType(kName);
+  if (kHandle.coverage) return {.coverage = true};
   if (kHandle.type != nullptr) {
     return ReceiverOfType(*kHandle.type, kHandle.site);
   }
@@ -496,19 +552,44 @@ SubroutineNames::Receiver SubroutineNames::ScopeAmong(
 }
 
 SubroutineNames::Receiver SubroutineNames::ScopeOf(const Expr& prefix) const {
-  if (prefix.kind != ExprKind::kMemberAccess) return NamedScope(prefix.text);
-  const Receiver kOuter = ScopeOf(*prefix.lhs);
-  const std::string_view kName = prefix.rhs->text;
-  if (kOuter.cls != nullptr) return {.cls = FindNestedClass(kOuter.cls, kName)};
-  if (kOuter.items == nullptr) return {};
-  return {.cls = ClassAmong(*kOuter.items, kName)};
+  if (prefix.kind != ExprKind::kMemberAccess) return NamedScope(prefix);
+  return ScopeMember(ScopeOf(*prefix.lhs), prefix.rhs->text);
 }
 
 SubroutineNames::Receiver SubroutineNames::NamedScope(
-    std::string_view name) const {
-  const Receiver kPackage = PackageReceiver(name);
+    const Expr& prefix) const {
+  if (prefix.text == "$unit") {
+    return {.items = &unit_.cu_items, .site = unit_site_};
+  }
+  const Receiver kPackage = PackageReceiver(prefix.text);
   if (kPackage.items != nullptr) return kPackage;
-  return {.cls = ClassNamed(name, *locals_site_)};
+  if (prefix.text == "std") return {.std_package = true};
+  return ReceiverOfType(
+      Made(SpecializationType(prefix)),
+      prefix.scope_prefix == "$unit" ? unit_site_ : locals_site_);
+}
+
+SubroutineNames::Receiver SubroutineNames::ScopeMember(
+    const Receiver& outer, std::string_view name) const {
+  if (outer.cls != nullptr) return ClassScopeMember(outer.cls, name);
+  if (outer.std_package) return {.built_in = StdPackageMemberNamed(name)};
+  if (outer.coverage) return outer;
+  if (outer.items == nullptr) return {};
+  return ReceiverOfType(Made(NamedType(name)), outer.site);
+}
+
+SubroutineNames::Receiver SubroutineNames::ClassScopeMember(
+    const ClassDecl* cls, std::string_view name) const {
+  for (const ClassDecl* c = cls; c != nullptr; c = FindBaseClass(c, &unit_)) {
+    if (const ClassDecl* nested = FindNestedClass(c, name)) {
+      return {.cls = nested};
+    }
+    if (const ClassMember* member =
+            OwnMember(c, name, ClassMemberKind::kTypedef)) {
+      return ReceiverOfType(member->typedef_item->typedef_type, ClassSite(c));
+    }
+  }
+  return {};
 }
 
 SubroutineNames::Receiver SubroutineNames::PackageReceiver(
@@ -534,12 +615,9 @@ SubroutineNames::Receiver SubroutineNames::ElementReceiver(
 
 SubroutineNames::Receiver SubroutineNames::MemberReceiver(
     const Receiver& outer, std::string_view name) const {
-  if (outer.cls != nullptr) {
-    const FoundMember kMember = MemberOf(outer.cls, name);
-    if (kMember.member == nullptr) return {};
-    return ReceiverOfType(MemberType(*kMember.member),
-                          ClassSite(kMember.owner));
-  }
+  if (outer.cls != nullptr) return ClassMemberReceiver(outer, name);
+  if (outer.aggregate != nullptr) return AggregateMember(outer, name);
+  if (outer.coverage) return outer;
   if (outer.items == nullptr) return {};
   const ModuleItem* var =
       ItemNamed(*outer.items, name, ModuleItemKind::kVarDecl);
@@ -547,23 +625,107 @@ SubroutineNames::Receiver SubroutineNames::MemberReceiver(
   return ScopeAmong(*outer.items, outer.site, name);
 }
 
+SubroutineNames::Receiver SubroutineNames::ClassMemberReceiver(
+    const Receiver& outer, std::string_view name) const {
+  const FoundMember kMember = MemberOf(outer.cls, name);
+  if (kMember.member == nullptr) return {};
+  if (kMember.member->kind == ClassMemberKind::kCovergroup) {
+    return {.coverage = true};
+  }
+  return ReceiverOfType(MemberType(*kMember.member), ClassSite(kMember.owner),
+                        kMember.owner == outer.cls ? outer.bindings : nullptr);
+}
+
+SubroutineNames::Receiver SubroutineNames::AggregateMember(
+    const Receiver& outer, std::string_view name) const {
+  const std::vector<StructMember>& members = outer.aggregate->struct_members;
+  const auto kFound = std::ranges::find(members, name, &StructMember::name);
+  if (kFound == members.end()) return {};
+  return ReceiverOfType(Made(MemberWrittenType(*kFound)), outer.site);
+}
+
 SubroutineNames::Receiver SubroutineNames::ReceiverOfType(
-    const DataType& written, const TypeSite* site) const {
-  const SitedType kResolved =
-      ThroughTypedefsAt(unit_, {.type = &written, .site = *site});
+    const DataType& written, const TypeSite* site,
+    const TypeActuals* bound) const {
+  const SitedType kResolved = Resolved(written, *site, bound);
   const DataType& type = *kResolved.type;
+  if (type.kind == DataTypeKind::kStruct || type.kind == DataTypeKind::kUnion) {
+    return {.site = NewSite(kResolved.site), .aggregate = &type};
+  }
   if (type.kind == DataTypeKind::kVirtualInterface) {
     return ElementReceiver(type.type_name);
   }
   if (type.kind != DataTypeKind::kNamed) return {};
-  if (const ClassDecl* cls = ClassOfType(type, kResolved.site)) {
-    return {.cls = cls};
+  return NamedTypeReceiver(type, kResolved.site);
+}
+
+SubroutineNames::Receiver SubroutineNames::NamedTypeReceiver(
+    const DataType& type, const TypeSite& site) const {
+  if (const ClassDecl* cls = ClassOfType(type, site)) {
+    return {.cls = cls, .bindings = BindingsOf(*cls, type.type_params, site)};
+  }
+  if (NamedItemOf(unit_, site, type, ModuleItemKind::kCovergroupDecl).item !=
+      nullptr) {
+    return {.coverage = true};
   }
   if (const std::optional<StdPackageMember> kBuiltIn =
           StdPackageMemberNamed(type.type_name)) {
     return {.built_in = kBuiltIn};
   }
   return ElementReceiver(type.type_name);
+}
+
+SitedType SubroutineNames::Resolved(const DataType& written,
+                                    const TypeSite& site,
+                                    const TypeActuals* bound) const {
+  SitedType at{.type = &written, .site = site};
+  bool substituted = false;
+  for (FoundItem def = TypedefOf(unit_, site, written);;
+       def = TypedefOf(unit_, at.site, *at.type)) {
+    const DataType* actual =
+        substituted ? nullptr : ActualOf(*at.type, def.item, bound);
+    if (actual != nullptr) {
+      at.type = actual;
+      substituted = true;
+      continue;
+    }
+    if (def.item == nullptr) return at;
+    at = {.type = &def.item->typedef_type, .site = def.site};
+  }
+}
+
+const DataType* SubroutineNames::ActualOf(const DataType& type,
+                                          const ModuleItem* def,
+                                          const TypeActuals* bound) const {
+  if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty() ||
+      (def != nullptr && !DeclaresTypeParam(*def))) {
+    return nullptr;
+  }
+  for (const TypeActuals* actuals : {bound, scope_.type_actuals}) {
+    if (actuals == nullptr) continue;
+    if (const auto kFound = actuals->find(type.type_name);
+        kFound != actuals->end()) {
+      return &kFound->second;
+    }
+  }
+  return nullptr;
+}
+
+const TypeActuals* SubroutineNames::BindingsOf(
+    const ClassDecl& cls, const std::vector<DataType>& args,
+    const TypeSite& site) const {
+  if (cls.type_param_names.empty()) return nullptr;
+  std::vector<DataType> written = args;
+  for (DataType& arg : written) {
+    const std::string_view kName = arg.param_arg_name;
+    arg = DataType(*Resolved(arg, site, nullptr).type);
+    arg.param_arg_name = kName;
+  }
+  return &bindings_.emplace_back(ClassTypeActuals(cls, written));
+}
+
+const DataType& SubroutineNames::Made(DataType type) const {
+  return made_types_.emplace_back(std::move(type));
 }
 
 const ClassDecl* SubroutineNames::OwnClass() const {
@@ -607,7 +769,8 @@ SubroutineNames::Declared SubroutineNames::EnclosingMember(
     const FoundMember kFound = MemberOf(cls, name);
     if (kFound.member != nullptr) {
       return {.type = &MemberType(*kFound.member),
-              .site = ClassSite(kFound.owner)};
+              .site = ClassSite(kFound.owner),
+              .coverage = kFound.member->kind == ClassMemberKind::kCovergroup};
     }
   }
   return {};

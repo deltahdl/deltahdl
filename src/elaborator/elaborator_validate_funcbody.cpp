@@ -178,6 +178,11 @@ static void CheckFuncBodyReturn(const Stmt* s, const FunctionBodyScope& scope,
   }
 }
 
+static void ReportTaskEnable(const Stmt& s, DiagEngine& diag) {
+  diag.ErrorOnce(s.range.start, "function cannot enable a task",
+                 Subclause("13.4"));
+}
+
 static void CheckFuncBodyStmtSelf(const Stmt* s, const FunctionBodyScope& scope,
                                   DiagEngine& diag) {
   CheckFuncBodyReturn(s, scope, diag);
@@ -189,10 +194,7 @@ static void CheckFuncBodyStmtSelf(const Stmt* s, const FunctionBodyScope& scope,
 
   CheckFuncBodyTimeControl(s, diag);
 
-  if (scope.names.EnablesTask(s)) {
-    diag.Error(s->range.start, "function cannot enable a task",
-               Subclause("13.4"));
-  }
+  if (scope.names.EnablesTask(s)) ReportTaskEnable(*s, diag);
 
   CheckFuncBodyVarDecl(s, scope.func_name, diag);
 
@@ -248,6 +250,26 @@ void CheckFunctionStatements(const ModuleItem* func,
       .names = kNames};
   for (const Stmt* s : func->func_body_stmts)
     CheckFuncBodyStmt(s, kScope, diag);
+}
+
+static void ReportTaskEnablesUnder(const Stmt* s, const SubroutineNames& names,
+                                   DiagEngine& diag) {
+  if (s == nullptr) return;
+  if (names.EnablesTask(s)) ReportTaskEnable(*s, diag);
+  if (s->kind == StmtKind::kFork && s->join_kind == TokenKind::kKwJoinNone) {
+    return;
+  }
+  ForEachChildStmt(
+      s, [&](const Stmt* sub) { ReportTaskEnablesUnder(sub, names, diag); });
+}
+
+void ReportTaskEnablesOnce(const ModuleItem& func,
+                           const SubroutineNameScope& where, DiagEngine& diag) {
+  const SubroutineNameScope kWhere = InMethodClass(where, func);
+  const SubroutineNames kNames(kWhere, &func);
+  for (const Stmt* s : func.func_body_stmts) {
+    ReportTaskEnablesUnder(s, kNames, diag);
+  }
 }
 
 static bool ExprRefsAutoVar(

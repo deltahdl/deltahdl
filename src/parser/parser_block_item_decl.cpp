@@ -167,9 +167,9 @@ bool Parser::IsScopedCallOrAssignStmt() {
   bool is_stmt =
       Check(TokenKind::kLParen) || Check(TokenKind::kEq) ||
       Check(TokenKind::kLtEq) || Check(TokenKind::kApostropheLBrace) ||
-      Check(TokenKind::kDot) || Check(TokenKind::kPlusPlus) ||
-      Check(TokenKind::kMinusMinus) || Check(TokenKind::kSemicolon) ||
-      IsCompoundAssignOp(CurrentToken().kind);
+      Check(TokenKind::kApostrophe) || Check(TokenKind::kDot) ||
+      Check(TokenKind::kPlusPlus) || Check(TokenKind::kMinusMinus) ||
+      Check(TokenKind::kSemicolon) || IsCompoundAssignOp(CurrentToken().kind);
   lexer_.RestorePos(saved);
   return is_stmt;
 }

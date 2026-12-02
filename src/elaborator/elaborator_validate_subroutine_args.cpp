@@ -681,7 +681,7 @@ void Elaborator::ValidateSubroutineCallArgs(const ModuleDecl* decl) {
     ValidateCallArgsInItem(item, ctx);
   }
   const std::vector<InstanceScope> kPath = InstancePath();
-  ReportRestrictedCallsInElement(*decl, *unit_, kPath, diag_);
+  ReportRestrictedCallsInElement(*decl, *unit_, kPath, &typedefs_, diag_);
 }
 
 void ValidateUnitClassCallArgs(const CompilationUnit& unit, DiagEngine& diag) {

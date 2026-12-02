@@ -2,16 +2,23 @@
 
 #include <vector>
 
+#include "elaborator/class_default_specialization.h"
+#include "elaborator/subroutine_names.h"
+
 namespace delta {
 
 class DiagEngine;
 struct CompilationUnit;
-struct InstanceScope;
 struct ModuleDecl;
 
 void ReportRestrictedCallsInElement(
     const ModuleDecl& decl, const CompilationUnit& unit,
-    const std::vector<InstanceScope>& instance_path, DiagEngine& diag);
+    const std::vector<InstanceScope>& instance_path,
+    const TypeActuals* type_actuals, DiagEngine& diag);
+
+void ReportCallsInClassSpecializations(
+    const CompilationUnit& unit,
+    const std::vector<ClassSpecialization>& specializations, DiagEngine& diag);
 
 void ReportRestrictedCallsOutsideElements(const CompilationUnit& unit,
                                           DiagEngine& diag);
