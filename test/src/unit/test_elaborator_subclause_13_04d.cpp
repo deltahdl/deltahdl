@@ -297,6 +297,28 @@ TEST(FunctionRestrictedCallElaboration,
        "(c ? h1 : h2).f(y)", kOutputInEventExpression});
 }
 
+TEST(FunctionTaskEnableElaboration,
+     ACoverageOrStringMethodIsAcceptedWhereATaskEnableIsReported) {
+  const std::string kCovergroup =
+      "covergroup cg with function sample(bit a);\n  cp : coverpoint a;\n"
+      "endgroup\n";
+  const std::vector<Enable> kCases = {
+      {"package pk;\nclass C;\n  static task t; endtask\nendclass\n" +
+           kCovergroup + "endpackage\nmodule m;\n",
+       "endmodule\n", "pk::C::t();", "void'(pk::cg::get_coverage());"},
+      {"class C;\nclass D;\n  static task t; endtask\nendclass\nendclass\n"
+       "module m;\n" +
+           kCovergroup,
+       "endmodule\n", "C::D::t();", "void'(cg::cp::get_coverage());"},
+      {ClassK() + "class C;\n  K p;\nendclass\nmodule m;\n  C h;\n" +
+           kCovergroup + "  cg cv = new;\n",
+       "endmodule\n", "h.p.t();", "void'(cv.cp.get_inst_coverage());"},
+      {ClassK() + "module m;\n  int n;\n"
+                  "  function K get(); return null; endfunction\n",
+       "endmodule\n", "get().t();", "void'($sformatf(\"%0d\", n).len());"}};
+  for (const Enable& c : kCases) ExpectEnableReportedBesideAcceptedTwins(c);
+}
+
 TEST(FunctionTaskEnableElaboration, ATaskReachedByAnUpwardNameIsReported) {
   const std::string kParentSubroutines =
       "  task t; endtask\n  function void g(); endfunction\n";
