@@ -320,10 +320,10 @@ SubroutineNames::Receiver SubroutineNames::ReceiverOf(const Expr& path) const {
 
 SubroutineNames::Receiver SubroutineNames::NamedReceiver(
     const Expr& path) const {
-  const std::string_view name = path.text;
+  const std::string_view kName = path.text;
   const ClassDecl* own = OwnClass();
-  if (name == "this") return {.cls = own};
-  if (name == "super") {
+  if (kName == "this") return {.cls = own};
+  if (kName == "super") {
     if (own == nullptr) return {};
     if (const ClassDecl* base = FindBaseClass(own, &unit_)) {
       return {.cls = base};
@@ -331,9 +331,9 @@ SubroutineNames::Receiver SubroutineNames::NamedReceiver(
     return {.built_in = StdPackageMemberNamed(own->base_class)};
   }
   const DataType* type =
-      path.scope_prefix == "$unit" ? UnitVarType(name) : HandleType(name);
+      path.scope_prefix == "$unit" ? UnitVarType(kName) : HandleType(kName);
   if (type != nullptr) return ReceiverOfType(*type);
-  return {.items = InstanceItems(name)};
+  return {.items = InstanceItems(kName)};
 }
 
 SubroutineNames::Receiver SubroutineNames::MemberReceiver(

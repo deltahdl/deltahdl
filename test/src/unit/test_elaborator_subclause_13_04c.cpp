@@ -301,7 +301,9 @@ constexpr NamedEnable kOtherNamedTaskEnables[] = {
     {{"task t; endtask\nmodule m;\n  function void t(); endfunction\n",
       "endmodule\n"},
      "$unit::t();"},
-    {{"class K;\n  task t; endtask\nendclass\nK h;\nmodule m;\n  int h;\n",
+    {{"class K;\n  task t; endtask\nendclass\nclass K2;\n"
+      "  function void t(); endfunction\nendclass\nK h;\nmodule m;\n"
+      "  K2 h;\n",
       "endmodule\n"},
      "$unit::h.t();"},
     {{"module c;\n  task t; endtask\nendmodule\nmodule m;\n  c u1();\n",
