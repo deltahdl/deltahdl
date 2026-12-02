@@ -38,12 +38,7 @@
 namespace delta {
 
 static std::string_view BlockFrameName(const Stmt* stmt, SimContext& ctx) {
-  if (!stmt->label.empty() || BlockDeclaresLet(stmt))
-    return ctx.StmtFrameName(stmt);
-  if (!ctx.CurrentFuncName().empty()) return {};
-  bool declares = std::ranges::any_of(
-      stmt->stmts, [](const Stmt* s) { return s->kind == StmtKind::kVarDecl; });
-  return declares ? ctx.StmtFrameName(stmt) : std::string_view{};
+  return BlockOpensScope(*stmt) ? ctx.StmtFrameName(stmt) : std::string_view{};
 }
 
 static std::string_view EnterBlockScope(const Stmt* stmt, SimContext& ctx,

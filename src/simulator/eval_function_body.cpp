@@ -25,6 +25,7 @@
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/statement_coverage.h"
+#include "simulator/static_aggregate.h"
 #include "simulator/stmt_exec.h"
 #include "simulator/stmt_exec_internal.h"
 #include "simulator/vpi_context.h"
@@ -121,7 +122,7 @@ static FuncFlow ExecFuncIf(const Stmt* stmt, const FuncExecCtx& exec) {
 
 static FuncFlow ExecFuncBlock(const Stmt* stmt, const FuncExecCtx& exec) {
   bool named = !stmt->label.empty();
-  bool scoped = !named && BlockDeclaresLet(stmt);
+  bool scoped = !named && BlockOpensScope(*stmt);
   if (named) exec.ctx.PushStaticScope(exec.ctx.StmtFrameName(stmt));
   if (scoped) exec.ctx.PushScope();
   FuncNamedScope scope(stmt->label, exec);
@@ -133,6 +134,17 @@ static FuncFlow ExecFuncBlock(const Stmt* stmt, const FuncExecCtx& exec) {
   if (named) exec.ctx.PopStaticScope(exec.ctx.StmtFrameName(stmt));
   if (scoped) exec.ctx.PopScope();
   return scope.Leave(flow);
+}
+
+static FuncFlow ExecFuncFork(const Stmt* stmt, const FuncExecCtx& exec) {
+  bool scoped = BlockOpensScope(*stmt);
+  if (scoped) exec.ctx.PushStaticScope(exec.ctx.StmtFrameName(stmt));
+  for (const Stmt* s : stmt->fork_stmts) {
+    if (IsForkBlockItemDecl(s)) ExecFuncStmt(s, exec);
+  }
+  SpawnForkJoinNone(stmt, exec.ctx, exec.arena);
+  if (scoped) exec.ctx.PopStaticScope(exec.ctx.StmtFrameName(stmt));
+  return FuncFlow::kNext;
 }
 
 static FuncFlow ExecFuncDisable(const Stmt* stmt, const FuncExecCtx& exec) {
@@ -364,8 +376,7 @@ FuncFlow ExecFuncStmt(const Stmt* stmt, const FuncExecCtx& exec) {
       ExecEventTriggerInFunction(stmt, exec.ctx, exec.arena);
       return FuncFlow::kNext;
     case StmtKind::kFork:
-      SpawnForkJoinNone(stmt, exec.ctx, exec.arena);
-      return FuncFlow::kNext;
+      return ExecFuncFork(stmt, exec);
     case StmtKind::kAssertImmediate:
     case StmtKind::kAssumeImmediate:
     case StmtKind::kCoverImmediate:

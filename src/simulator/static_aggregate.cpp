@@ -1,5 +1,6 @@
 #include "simulator/static_aggregate.h"
 
+#include <algorithm>
 #include <format>
 #include <string>
 #include <string_view>
@@ -9,6 +10,7 @@
 #include "common/arena.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
+#include "simulator/evaluation.h"
 #include "simulator/process.h"
 #include "simulator/scope.h"
 #include "simulator/sim_context.h"
@@ -171,6 +173,13 @@ void RestoreBlockAggregates(const Stmt& block, std::string_view frame,
                          [&](std::string_view key, std::string_view name) {
                            RestoreStaticAggregate(key, name, ctx);
                          });
+}
+
+bool BlockOpensScope(const Stmt& block) {
+  auto declares = [](const Stmt* s) { return s->kind == StmtKind::kVarDecl; };
+  return !block.label.empty() || BlockDeclaresLet(&block) ||
+         std::ranges::any_of(block.stmts, declares) ||
+         std::ranges::any_of(block.fork_stmts, declares);
 }
 
 }  // namespace delta

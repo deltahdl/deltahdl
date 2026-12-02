@@ -15,6 +15,8 @@ ExecTask ExecStmt(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
 bool TryExecSystemCallTask(const Expr* expr, SimContext& ctx, Arena& arena);
 
+bool IsForkBlockItemDecl(const Stmt* s);
+
 void SpawnForkJoinNone(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
 const Stmt* ExecImmediateAssertInFunction(const Stmt* stmt, SimContext& ctx,

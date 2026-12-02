@@ -26,4 +26,6 @@ void RetainBlockAggregates(const Stmt& block, std::string_view frame,
 void RestoreBlockAggregates(const Stmt& block, std::string_view frame,
                             SimContext& ctx);
 
+bool BlockOpensScope(const Stmt& block);
+
 }  // namespace delta

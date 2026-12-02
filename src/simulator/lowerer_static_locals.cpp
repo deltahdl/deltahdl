@@ -39,26 +39,42 @@ namespace {
 struct StaticInitWalk {
   SimContext* ctx = nullptr;
   bool block_frames = false;
+  bool named_scopes = true;
 };
 
-bool OpensBlockFrame(const Stmt* s, const StaticInitWalk& walk) {
-  return walk.block_frames &&
-         (s->kind == StmtKind::kBlock || s->kind == StmtKind::kFork);
+bool OpensInitScope(const Stmt* s) {
+  return (s->kind == StmtKind::kBlock || s->kind == StmtKind::kFork) &&
+         BlockOpensScope(*s);
+}
+
+bool UsesBlockFrame(const Stmt* s, const StaticInitWalk& walk) {
+  return walk.block_frames && !s->label.empty();
+}
+
+bool NamesInitScope(const Stmt* s, const StaticInitWalk& walk) {
+  return walk.named_scopes && !s->label.empty();
 }
 
 void EnterStaticInitScope(const Stmt* s, const StaticInitWalk& walk) {
-  if (walk.ctx == nullptr || s->label.empty()) return;
-  if (OpensBlockFrame(s, walk)) {
-    walk.ctx->PushStaticScope(walk.ctx->StmtFrameName(s));
+  if (walk.ctx == nullptr) return;
+  if (OpensInitScope(s)) {
+    if (UsesBlockFrame(s, walk)) {
+      walk.ctx->PushStaticScope(walk.ctx->StmtFrameName(s));
+    } else {
+      walk.ctx->PushScope();
+    }
   }
-  walk.ctx->PushActiveNamedScope(s->label);
+  if (NamesInitScope(s, walk)) walk.ctx->PushActiveNamedScope(s->label);
 }
 
 void LeaveStaticInitScope(const Stmt* s, const StaticInitWalk& walk) {
-  if (walk.ctx == nullptr || s->label.empty()) return;
-  walk.ctx->PopActiveNamedScope();
-  if (OpensBlockFrame(s, walk)) {
+  if (walk.ctx == nullptr) return;
+  if (NamesInitScope(s, walk)) walk.ctx->PopActiveNamedScope();
+  if (!OpensInitScope(s)) return;
+  if (UsesBlockFrame(s, walk)) {
     walk.ctx->PopStaticScope(walk.ctx->StmtFrameName(s));
+  } else {
+    walk.ctx->PopScope();
   }
 }
 
@@ -113,6 +129,15 @@ void BindOwnerGenBlockConsts(const RtlirGenBlockSubroutine* gen_block,
   BindGenBlockConsts(target, ctx, arena);
 }
 
+void RunStaticInits(const ModuleItem* func, const StaticFrame& frame,
+                    const StaticInitWalk& walk, Arena& arena) {
+  for (const Stmt* s : func->func_body_stmts) {
+    WalkStaticInits(s, walk, [&](const Stmt* decl) {
+      ExecFuncVarDecl(decl, frame, *walk.ctx, arena);
+    });
+  }
+}
+
 void InitSubroutineStatics(const StaticLocalOwner& owner, SimContext& ctx,
                            Arena& arena) {
   const ModuleItem* func = owner.subroutine;
@@ -120,12 +145,8 @@ void InitSubroutineStatics(const StaticLocalOwner& owner, SimContext& ctx,
   ctx.EnterSubroutinePackage(func);
   ctx.PushActiveNamedScope(func->name);
   BindOwnerGenBlockConsts(owner.gen_block, ctx, arena);
-  StaticFrame frame = StaticLocalsFrame(func->name, func);
-  for (const Stmt* s : func->func_body_stmts) {
-    WalkStaticInits(s, {&ctx, true}, [&](const Stmt* decl) {
-      ExecFuncVarDecl(decl, frame, ctx, arena);
-    });
-  }
+  RunStaticInits(func, StaticLocalsFrame(func->name, func), {&ctx, true, true},
+                 arena);
   ctx.PopActiveNamedScope();
   ctx.PopStaticScope(func->name);
 }
@@ -147,16 +168,14 @@ void InitOwnedSubroutineStatics(SimContext& ctx, Arena& arena) {
 void InitClassMethodStatics(const ClassTypeInfo* cls, SimContext& ctx,
                             Arena& arena) {
   for (const auto& [name, func] : cls->methods) {
-    std::vector<const Stmt*> inits = StaticInitsOf(func);
-    if (inits.empty()) continue;
+    if (StaticInitsOf(func).empty()) continue;
     ctx.PushMethodClass(cls);
     ctx.PushScope();
     ctx.EnterSubroutinePackage(func);
     {
       StaticLocalFrameScope frame(func, ctx, arena);
-      for (const Stmt* decl : inits)
-        ExecFuncVarDecl(decl, StaticLocalsFrame(frame.Name(), func), ctx,
-                        arena);
+      RunStaticInits(func, StaticLocalsFrame(frame.Name(), func),
+                     {&ctx, false, false}, arena);
     }
     ctx.PopScope();
     ctx.PopMethodClass();
