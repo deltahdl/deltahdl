@@ -113,6 +113,11 @@ constexpr const char* kOverridden =
 
 constexpr const char* kDefaulted = "module top; e u(); endmodule\n";
 
+std::string ElementSource(const std::string& head, const char* name,
+                          const std::string& tail, const char* top) {
+  return head + name + tail + top;
+}
+
 TEST(LocalNameHidingAWildcardName, ATypeParameterOfTheImportingElement) {
   struct ImportPlace {
     const char* unit;
@@ -131,9 +136,9 @@ TEST(LocalNameHidingAWildcardName, ATypeParameterOfTheImportingElement) {
                                 " e" + header + " #(parameter type ";
       const std::string kTail =
           std::string(" = logic [3:0]); ") + body + kTypeReads + end + "\n";
-      ExpectOutput(kHead + "T" + kTail + kOverridden, "6 6\n");
-      ExpectOutput(kHead + "T" + kTail + kDefaulted, "4 4\n");
-      ExpectOutput(kHead + "U" + kTail + kDefaulted, "2 2\n");
+      ExpectOutput(ElementSource(kHead, "T", kTail, kOverridden), "6 6\n");
+      ExpectOutput(ElementSource(kHead, "T", kTail, kDefaulted), "4 4\n");
+      ExpectOutput(ElementSource(kHead, "U", kTail, kDefaulted), "2 2\n");
     }
   }
 }
