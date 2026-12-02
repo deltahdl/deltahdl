@@ -104,6 +104,64 @@ TEST(LocalNameHidingAWildcardName, DISABLED_AUnitLocalparamReadFromAModule) {
                "7 7\n");
 }
 
+constexpr const char* kTypeReads =
+    "localparam int L = $bits(T); T v; "
+    "initial $display(\"%0d %0d\", L, $bits(v)); ";
+
+constexpr const char* kOverridden =
+    "module top; e #(logic [5:0]) u(); endmodule\n";
+
+constexpr const char* kDefaulted = "module top; e u(); endmodule\n";
+
+TEST(LocalNameHidingAWildcardName, ATypeParameterOfTheImportingElement) {
+  struct ImportPlace {
+    const char* unit;
+    const char* header;
+    const char* body;
+  };
+  for (const auto& [unit, header, body] :
+       {ImportPlace{"", " import pk::*;", ""},
+        {"import pk::*;\n", "", ""},
+        {"", "", "import pk::*; "}}) {
+    for (const auto& [keyword, end] :
+         {std::pair<const char*, const char*>{"module", "endmodule"},
+          {"interface", "endinterface"},
+          {"program", "endprogram"}}) {
+      const std::string kHead = std::string(kConstants) + unit + keyword +
+                                " e" + header + " #(parameter type ";
+      const std::string kTail =
+          std::string(" = logic [3:0]); ") + body + kTypeReads + end + "\n";
+      ExpectOutput(kHead + "T" + kTail + kOverridden, "6 6\n");
+      ExpectOutput(kHead + "T" + kTail + kDefaulted, "4 4\n");
+      ExpectOutput(kHead + "U" + kTail + kDefaulted, "2 2\n");
+    }
+  }
+}
+
+TEST(LocalNameHidingAWildcardName, ATypeDeclaredBeforeTheImport) {
+  for (const char* decl :
+       {"typedef logic [5:0] T; ", "localparam type T = logic [5:0]; "}) {
+    ExpectOutput(std::string(kConstants) + "module top; " + decl +
+                     "import pk::*; " + kTypeReads + "endmodule\n",
+                 "6 6\n");
+    ExpectOutput(std::string(kConstants) + "module top; if (1) begin : g " +
+                     decl + "import pk::*; " + kTypeReads + "end endmodule\n",
+                 "6 6\n");
+    ExpectOutput(std::string(kConstants) + "module top; " + decl +
+                     "if (1) begin : g import pk::*; " + kTypeReads +
+                     "end endmodule\n",
+                 "2 2\n");
+  }
+  const std::string kOverridable =
+      std::string(kConstants) +
+      "module e; parameter type T = logic [3:0]; import pk::*; " + kTypeReads +
+      "endmodule\n";
+  ExpectOutput(
+      kOverridable + "module top; e #(.T(logic [5:0])) u(); endmodule\n",
+      "6 6\n");
+  ExpectOutput(kOverridable + kDefaulted, "4 4\n");
+}
+
 constexpr const char* kShadowPackages =
     "package p; int c = 1; typedef enum {A, FALSE} bool_t; endpackage\n"
     "package p2; int c = 2; endpackage\n"

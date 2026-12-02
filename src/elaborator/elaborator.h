@@ -128,7 +128,9 @@ class Elaborator : public ElaboratorClassRules {
 
   void ApplyCompilationUnitImports(const ModuleDecl* decl, RtlirModule* mod);
   void ApplyHeaderImports(const ModuleDecl* decl, RtlirModule* mod);
+  void ApplyEntryImports(const ModuleDecl* decl, RtlirModule* mod);
   void ApplyBodyImport(const ImportItem& import_item);
+  std::unordered_set<std::string_view> TypesDeclaredHere() const;
 
   void ValidatePortAndModportDeclarations();
 

@@ -3,6 +3,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -81,6 +82,10 @@ void ReportChildTypeParamsOutsideRestrictions(
 DataType InInstantiatingScope(DataType dt, const TypedefMap& typedefs);
 
 bool TypeParamPortHasDefault(const DataType& type);
+
+std::vector<SavedTypedef> SaveTypedefs(
+    const TypedefMap& typedefs,
+    const std::unordered_set<std::string_view>& names);
 
 void RestoreChildTypeParams(TypedefMap& typedefs,
                             const std::vector<SavedTypedef>& saved);

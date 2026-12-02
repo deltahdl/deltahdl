@@ -5,6 +5,7 @@
 #include <format>
 #include <optional>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -133,6 +134,16 @@ static std::optional<ChildTypeParamBinding> ResolveChildTypeParam(
   return std::nullopt;
 }
 
+static SavedTypedef SavedTypedefOf(const TypedefMap& typedefs,
+                                   std::string_view name) {
+  SavedTypedef saved;
+  saved.name = name;
+  const auto kFound = typedefs.find(name);
+  saved.existed = kFound != typedefs.end();
+  if (saved.existed) saved.prev = kFound->second;
+  return saved;
+}
+
 AppliedTypeParams ApplyChildTypeParams(const TypeParamAssignments& from,
                                        const ModuleDecl* child_decl,
                                        TypedefMap& typedefs, DiagEngine& diag) {
@@ -153,12 +164,7 @@ AppliedTypeParams ApplyChildTypeParams(const TypeParamAssignments& from,
     applied.written[pname] = std::move(binding->type);
   }
   for (auto& [pname, type] : resolved_params) {
-    SavedTypedef s;
-    s.name = pname;
-    auto it = typedefs.find(pname);
-    s.existed = it != typedefs.end();
-    if (s.existed) s.prev = it->second;
-    applied.saved.push_back(s);
+    applied.saved.push_back(SavedTypedefOf(typedefs, pname));
     typedefs[pname] = std::move(type);
   }
   return applied;
@@ -181,6 +187,16 @@ void ReportChildTypeParamsOutsideRestrictions(
     ReportTypeOutsideRestriction({ov.name, restriction->second}, ov.type,
                                  ov.loc, scope, diag);
   }
+}
+
+std::vector<SavedTypedef> SaveTypedefs(
+    const TypedefMap& typedefs,
+    const std::unordered_set<std::string_view>& names) {
+  std::vector<SavedTypedef> saved;
+  for (const std::string_view kName : names) {
+    saved.push_back(SavedTypedefOf(typedefs, kName));
+  }
+  return saved;
 }
 
 void RestoreChildTypeParams(TypedefMap& typedefs,
