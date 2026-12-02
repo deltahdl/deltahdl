@@ -275,7 +275,7 @@ TypeActuals UnboundTypeParams(const ClassDecl& cls) {
   return unbound;
 }
 
-const DataType* ActualOf(const SitedType& at, const FoundItem& def) {
+const DataType* NearestActual(const SitedType& at, const FoundItem& def) {
   const DataType& type = *at.type;
   if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty()) {
     return nullptr;
@@ -442,7 +442,7 @@ NamedCallee SubroutineNames::UpwardCallee(std::string_view name) const {
     for (std::size_t i = 0; i < level.scopes.size(); ++i) {
       if (const ModuleItem* found = SubroutineAmong(*level.scopes[i], name)) {
         return {.subroutine = found,
-                .site = ChainOf(level.scopes, SiteKind::kModule)[i]};
+                .site = ChainOf(level.scopes, SiteKind::kModule, nullptr)[i]};
       }
     }
   }
@@ -709,7 +709,7 @@ SitedType SubroutineNames::Resolved(const DataType& written,
   bool substituted = false;
   for (FoundItem def = TypedefOf(unit_, at.site, written);;
        def = TypedefOf(unit_, at.site, *at.type)) {
-    const DataType* actual = substituted ? nullptr : ActualOf(at, def);
+    const DataType* actual = substituted ? nullptr : NearestActual(at, def);
     if (actual != nullptr) {
       at.type = actual;
       substituted = true;
