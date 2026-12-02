@@ -98,7 +98,7 @@ const Scope* ScopeStack::PackageFrame() const {
 
 const Scope* ScopeStack::NamingSubroutineFrame() const {
   for (auto it = scope_stack_.rbegin(); it != scope_stack_.rend(); ++it) {
-    if (it->is_subroutine && !it->names_caller) return &*it;
+    if (it->is_subroutine) return &*it;
   }
   return nullptr;
 }
@@ -106,10 +106,6 @@ const Scope* ScopeStack::NamingSubroutineFrame() const {
 size_t ScopeStack::SubroutineNamedScopeBase() const {
   const Scope* frame = NamingSubroutineFrame();
   return frame != nullptr ? frame->named_scope_base : 0;
-}
-
-bool ScopeStack::SetFrameNamesCaller(bool names_caller) {
-  return std::exchange(scope_stack_.back().names_caller, names_caller);
 }
 
 void ScopeStack::PopScope() {

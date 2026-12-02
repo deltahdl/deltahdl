@@ -34,7 +34,6 @@ class ScopeStack {
   const Scope* PackageFrame() const;
   size_t SubroutineNamedScopeBase() const;
   const Scope* NamingSubroutineFrame() const;
-  bool SetFrameNamesCaller(bool names_caller);
   void BindLocalVariable(std::string_view name, Variable* var);
   void AliasLocalVariable(std::string_view name, Variable* var);
   void BindScopeTypeActual(std::string_view name, const DataType* actual);
