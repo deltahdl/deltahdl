@@ -58,7 +58,7 @@ std::string_view BarringDirection(const NamedCallee& named, const Expr& call) {
   return {};
 }
 
-std::string SpecializationKey(const ClassSpecialization& found) {
+std::string SpecializationKey(const WrittenSpecialization& found) {
   std::string key = std::format("{}", static_cast<const void*>(found.cls));
   for (const DataType& arg : found.args) {
     key += std::format("|{}|{}::{}|{}", static_cast<int>(arg.kind),
@@ -214,9 +214,10 @@ void ReportRestrictedCallsInElement(
 
 void ReportCallsInClassSpecializations(
     const CompilationUnit& unit,
-    const std::vector<ClassSpecialization>& specializations, DiagEngine& diag) {
+    const std::vector<WrittenSpecialization>& specializations,
+    DiagEngine& diag) {
   std::unordered_set<std::string> checked;
-  for (const ClassSpecialization& found : specializations) {
+  for (const WrittenSpecialization& found : specializations) {
     if (!checked.insert(SpecializationKey(found)).second) continue;
     const TypeActuals kActuals = ClassTypeActuals(*found.cls, found.args);
     SubroutineNameScope where = ScopeDeclaring(*found.cls, unit);

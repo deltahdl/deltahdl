@@ -162,7 +162,7 @@ class SpecializationWalk {
     Items(decl.items);
   }
 
-  std::vector<ClassSpecialization> Found() { return std::move(found_); }
+  std::vector<WrittenSpecialization> Found() { return std::move(found_); }
 
   void ClassBody(const ClassDecl& cls) {
     for (const ClassDecl* c = &cls; c != nullptr; c = Outer(*c)) {
@@ -350,7 +350,7 @@ class SpecializationWalk {
   std::unordered_map<const ClassDecl*, const ClassDecl*> outer_;
   std::unordered_set<std::string_view> inside_;
   std::unordered_set<std::string_view> local_;
-  std::vector<ClassSpecialization> found_;
+  std::vector<WrittenSpecialization> found_;
 };
 
 }  // namespace
@@ -396,7 +396,7 @@ void ReportClassWithoutDefaultSpecialization(const DataType& named,
                                   loc, diag);
 }
 
-std::vector<ClassSpecialization> ReportClassSpecializationsWithoutValues(
+std::vector<WrittenSpecialization> ReportClassSpecializationsWithoutValues(
     const CompilationUnit& unit, DiagEngine& diag) {
   SpecializationWalk walk(unit, diag);
   walk.Items(unit.cu_items);

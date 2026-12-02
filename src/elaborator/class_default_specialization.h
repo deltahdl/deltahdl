@@ -14,7 +14,7 @@ struct ClassDecl;
 struct CompilationUnit;
 struct Expr;
 
-struct ClassSpecialization {
+struct WrittenSpecialization {
   const ClassDecl* cls = nullptr;
   std::vector<DataType> args;
 };
@@ -29,7 +29,7 @@ void ReportClassWithoutDefaultSpecialization(const DataType& named,
                                              const CompilationUnit& unit,
                                              DiagEngine& diag);
 
-std::vector<ClassSpecialization> ReportClassSpecializationsWithoutValues(
+std::vector<WrittenSpecialization> ReportClassSpecializationsWithoutValues(
     const CompilationUnit& unit, DiagEngine& diag);
 
 }  // namespace delta

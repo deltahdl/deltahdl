@@ -18,7 +18,8 @@ void ReportRestrictedCallsInElement(
 
 void ReportCallsInClassSpecializations(
     const CompilationUnit& unit,
-    const std::vector<ClassSpecialization>& specializations, DiagEngine& diag);
+    const std::vector<WrittenSpecialization>& specializations,
+    DiagEngine& diag);
 
 void ReportRestrictedCallsOutsideElements(const CompilationUnit& unit,
                                           DiagEngine& diag);
