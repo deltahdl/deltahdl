@@ -18,7 +18,7 @@ Nothing is compiled or run locally. That means no build in `build-check/` or any
 
 - **Before a push,** check by reading, not running:
   - trace the code each new test reaches, and the reason it fails without the fix;
-  - format changed C++ with `clang-format`, which compiles nothing;
+  - format changed C++ with `clang-format -i --style=google`, which compiles nothing; the tree has no `.clang-format`, so without the flag the tool falls back to LLVM style and rewrites whole files, while CI's `clang-format` job checks `--style=google`;
   - keep files at or under 1000 lines;
   - register each new test file in its tier's `test/src/unit/CMakeLists.txt` or `test/src/integration/CMakeLists.txt`;
   - keep the commit subject to 72 characters or fewer and each body paragraph on one line;
