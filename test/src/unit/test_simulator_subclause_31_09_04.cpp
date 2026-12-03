@@ -104,9 +104,6 @@ TEST(NegativeTimingCheckOptionFromSource, SetupholdNegativeLiteralHonored) {
   EXPECT_EQ(entry.signed_limit, -10);
   EXPECT_EQ(entry.signed_limit2, 20);
   EXPECT_EQ(entry.notifier, "ntf");
-
-  EXPECT_TRUE(mgr.CheckSetupholdViolation("clk", 100, "data", 115));
-  EXPECT_FALSE(mgr.CheckSetupholdViolation("clk", 100, "data", 105));
 }
 
 TEST(NegativeTimingCheckOptionFromSource,
@@ -128,8 +125,6 @@ TEST(NegativeTimingCheckOptionFromSource,
   EXPECT_FALSE(entry.negative_timing_check_enabled);
   EXPECT_EQ(entry.limit, 0u);
   EXPECT_EQ(entry.limit2, 20u);
-
-  EXPECT_TRUE(mgr.CheckSetupholdViolation("clk", 100, "data", 105));
 }
 
 TEST(NegativeTimingCheckOptionFromSource, NegativeSpecparamLimitGatedByOption) {
@@ -144,7 +139,6 @@ TEST(NegativeTimingCheckOptionFromSource, NegativeSpecparamLimitGatedByOption) {
   EXPECT_TRUE(on.GetTimingChecks().front().negative_timing_check_enabled);
   EXPECT_EQ(on.GetTimingChecks().front().signed_limit, -10);
   EXPECT_EQ(on.GetTimingChecks().front().signed_limit2, 20);
-  EXPECT_TRUE(on.CheckSetupholdViolation("clk", 100, "data", 115));
 
   EXPECT_FALSE(off.GetTimingChecks().front().negative_timing_check_enabled);
   EXPECT_EQ(off.GetTimingChecks().front().limit, 0u);
@@ -214,8 +208,6 @@ TEST(NegativeTimingCheckOptionFromSource, DeclaredDelayedSignalsBecomeCopies) {
   EXPECT_FALSE(off.GetTimingChecks().front().negative_timing_check_enabled);
   EXPECT_EQ(off.GetTimingChecks().front().limit, 0u);
   EXPECT_EQ(off.GetTimingChecks().front().limit2, 0u);
-  EXPECT_FALSE(off.CheckSetupholdViolation("clk", 100, "data", 98));
-  EXPECT_FALSE(off.CheckSetupholdViolation("clk", 100, "data", 105));
 
   auto delayed = ResolveDelayedSignalsUnderOptions(*c.decl, kRefDelay,
                                                    kDataDelay, {true, false});
@@ -291,9 +283,6 @@ TEST(NegativeTimingCheckOptionFromSource, AllChecksOffSuppressesAndCollapses) {
   mgr.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
   EXPECT_FALSE(mgr.GetTimingChecks().front().negative_timing_check_enabled);
 
-  EXPECT_FALSE(mgr.CheckSetupholdViolation("clk", 100, "data", 115));
-  EXPECT_FALSE(mgr.CheckSetupholdViolation("clk", 100, "data", 105));
-
   auto delayed =
       ResolveDelayedSignalsUnderOptions(*c.decl, 10, 20, {true, true});
   EXPECT_TRUE(delayed.are_copies_of_originals);
@@ -319,21 +308,11 @@ TEST(NegativeTimingCheckOptionFromSource, RecremFollowsTheSameOptionBehavior) {
   on.SetTimingCheckInvocationOptions({true, false});
   on.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
   EXPECT_TRUE(on.GetTimingChecks().front().negative_timing_check_enabled);
-  EXPECT_TRUE(on.CheckRecremViolation("clr", 100, "clk", 92));
-  EXPECT_FALSE(on.CheckRecremViolation("clr", 100, "clk", 97));
 
   SpecifyManager off;
   off.SetTimingCheckInvocationOptions({false, false});
   off.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
   EXPECT_FALSE(off.GetTimingChecks().front().negative_timing_check_enabled);
-  EXPECT_TRUE(off.CheckRecremViolation("clr", 100, "clk", 92));
-  EXPECT_TRUE(off.CheckRecremViolation("clr", 100, "clk", 97));
-
-  SpecifyManager all_off;
-  all_off.SetTimingCheckInvocationOptions({true, true});
-  all_off.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
-  EXPECT_FALSE(all_off.CheckRecremViolation("clr", 100, "clk", 107));
-  EXPECT_FALSE(all_off.CheckRecremViolation("clr", 100, "clk", 95));
 }
 
 TEST(NegativeTimingCheckOptionFromSource, RecremDelayedSignalsUnderEachOption) {
@@ -384,8 +363,6 @@ TEST(NegativeTimingCheckOptionFromSource, NegativeHoldOnlyGatedByOption) {
   EXPECT_TRUE(entry.negative_timing_check_enabled);
   EXPECT_EQ(entry.signed_limit, 10);
   EXPECT_EQ(entry.signed_limit2, -4);
-  EXPECT_TRUE(on.CheckSetupholdViolation("clk", 100, "data", 93));
-  EXPECT_FALSE(on.CheckSetupholdViolation("clk", 100, "data", 98));
 
   SpecifyManager off;
   off.SetTimingCheckInvocationOptions({false, false});
@@ -393,7 +370,6 @@ TEST(NegativeTimingCheckOptionFromSource, NegativeHoldOnlyGatedByOption) {
   EXPECT_FALSE(off.GetTimingChecks().front().negative_timing_check_enabled);
   EXPECT_EQ(off.GetTimingChecks().front().limit, 10u);
   EXPECT_EQ(off.GetTimingChecks().front().limit2, 0u);
-  EXPECT_TRUE(off.CheckSetupholdViolation("clk", 100, "data", 98));
 
   auto copies =
       ResolveDelayedSignalsUnderOptions(*c.decl, 0, 4, {false, false});
@@ -414,12 +390,9 @@ TEST(NegativeTimingCheckOptionFromSource, NegativeMinTypMaxLimitGatedByOption) {
 
   EXPECT_TRUE(on.GetTimingChecks().front().negative_timing_check_enabled);
   EXPECT_EQ(on.GetTimingChecks().front().signed_limit, -10);
-  EXPECT_TRUE(on.CheckSetupholdViolation("clk", 100, "data", 115));
-  EXPECT_FALSE(on.CheckSetupholdViolation("clk", 100, "data", 105));
 
   EXPECT_FALSE(off.GetTimingChecks().front().negative_timing_check_enabled);
   EXPECT_EQ(off.GetTimingChecks().front().limit, 0u);
-  EXPECT_TRUE(off.CheckSetupholdViolation("clk", 100, "data", 105));
 }
 
 TEST(NegativeTimingCheckOptionFromSource, BitSelectDelayedSignalsCollapse) {
@@ -464,15 +437,12 @@ TEST(NegativeTimingCheckOptionFromSource,
   mgr.SetTimingCheckInvocationOptions({true, false});
   mgr.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
   ASSERT_TRUE(mgr.GetTimingChecks().front().negative_timing_check_enabled);
-  ASSERT_TRUE(mgr.CheckSetupholdViolation("clk", 100, "data", 115));
-  ASSERT_FALSE(mgr.CheckSetupholdViolation("clk", 100, "data", 105));
 
   mgr.SetTimingCheckInvocationOptions({false, false});
   const auto& entry = mgr.GetTimingChecks().front();
   EXPECT_FALSE(entry.negative_timing_check_enabled);
   EXPECT_EQ(entry.limit, 0u);
   EXPECT_EQ(entry.limit2, 20u);
-  EXPECT_TRUE(mgr.CheckSetupholdViolation("clk", 100, "data", 105));
 }
 
 TEST(NegativeTimingCheckOptionFromSource, DelayedDataOnlyDeclaredCollapses) {
@@ -516,16 +486,12 @@ TEST(NegativeTimingCheckOptionFromSource,
   on.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
   EXPECT_TRUE(on.GetTimingChecks().front().negative_timing_check_enabled);
   EXPECT_EQ(on.GetTimingChecks().front().signed_limit2, -5);
-  EXPECT_TRUE(on.CheckRecremViolation("clr", 100, "clk", 107));
-  EXPECT_FALSE(on.CheckRecremViolation("clr", 100, "clk", 102));
 
   SpecifyManager off;
   off.SetTimingCheckInvocationOptions({false, false});
   off.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
   EXPECT_FALSE(off.GetTimingChecks().front().negative_timing_check_enabled);
   EXPECT_EQ(off.GetTimingChecks().front().limit2, 0u);
-  EXPECT_TRUE(off.CheckRecremViolation("clr", 100, "clk", 107));
-  EXPECT_TRUE(off.CheckRecremViolation("clr", 100, "clk", 102));
 }
 
 TEST(NegativeTimingCheckOptionFromSource, NonSpecparamNegativeLimitIsRejected) {
@@ -560,28 +526,6 @@ TEST(NegativeTimingCheckOptionFromSource, NonSpecparamNegativeLimitIsRejected) {
   mgr.AddTimingCheckUnderOptions(*from_specparam.decl, h.ctx, h.arena);
   EXPECT_TRUE(mgr.GetTimingChecks().front().negative_timing_check_enabled);
   EXPECT_EQ(mgr.GetTimingChecks().front().signed_limit, -10);
-}
-
-TEST(NegativeTimingCheckOptionFromSource, AllChecksOffSuppressesPositiveCheck) {
-  SimFixture f;
-  auto c = ElaborateTimingCheck(
-      "  reg ntf;\n", "    $setuphold(posedge clk, data, 10, 20, ntf);", f);
-  ASSERT_NE(c.decl, nullptr);
-  ASSERT_NE(c.design, nullptr);
-  ASSERT_FALSE(c.has_errors);
-  LowerAndRun(c.design, f);
-
-  SpecifyManager checking;
-  checking.SetTimingCheckInvocationOptions({false, false});
-  checking.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
-  EXPECT_TRUE(checking.CheckSetupholdViolation("clk", 100, "data", 95));
-  EXPECT_TRUE(checking.CheckSetupholdViolation("clk", 100, "data", 105));
-
-  SpecifyManager all_off;
-  all_off.SetTimingCheckInvocationOptions({false, true});
-  all_off.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
-  EXPECT_FALSE(all_off.CheckSetupholdViolation("clk", 100, "data", 95));
-  EXPECT_FALSE(all_off.CheckSetupholdViolation("clk", 100, "data", 105));
 }
 
 TEST(DelayedSignalCopies, UndeclaredDelayedSignalsCopyTheirOriginals) {

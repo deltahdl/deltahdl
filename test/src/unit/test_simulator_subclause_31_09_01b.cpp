@@ -63,6 +63,12 @@ TEST(NegativeTimingCheckRun, SetupholdEndPointsOfANegativeWindowDoNotViolate) {
       "0\n1\n0\n");
 }
 
+TEST(NegativeTimingCheckRun,
+     SetupholdChangeWithTheReferenceMissesAShiftedWindow) {
+  EXPECT_EQ(TogglesForDataAt("$setuphold(posedge r, d, -10, 20, n);", {0}),
+            "0\n");
+}
+
 TEST(NegativeTimingCheckRun, SetupholdEndPointsOfANegativeHoldDoNotViolate) {
   EXPECT_EQ(TogglesForDataAt("$setuphold(posedge r, d, 20, -10, n);",
                              {-20, -15, -10}),

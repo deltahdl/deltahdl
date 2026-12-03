@@ -30,11 +30,6 @@ bool OperandGetsImplicitDelayedCopy(TimingCheckOperandKind kind) {
          kind == TimingCheckOperandKind::kData;
 }
 
-bool NegativeTimingCheckNotifierShouldToggle(bool delayed_adjusted_violation,
-                                             bool) {
-  return delayed_adjusted_violation;
-}
-
 bool NegativeTimingCheckOptionActive(bool negative_timing_check_option_enabled,
                                      bool all_timing_checks_disabled) {
   return negative_timing_check_option_enabled && !all_timing_checks_disabled;
@@ -241,16 +236,6 @@ void SpecifyManager::AddTimingCheckUnderOptions(const TimingCheckDecl& decl,
     if (seen.decl == &decl && seen.inst_prefix == inst_prefix) return;
   }
   timing_check_decls_.push_back({&decl, std::string(inst_prefix)});
-}
-
-bool SpecifyManager::CheckSetupholdViolation(std::string_view ref,
-                                             uint64_t ref_time,
-                                             std::string_view data,
-                                             uint64_t data_time) const {
-  if (timing_check_options_.all_timing_checks_off) return false;
-  return CheckTimingViolation(timing_checks_, TimingCheckKind::kSetuphold,
-                              {ref, ref_time, data, data_time},
-                              TwoSidedLimitOrder::kFirstBoundsBefore);
 }
 
 }  // namespace delta

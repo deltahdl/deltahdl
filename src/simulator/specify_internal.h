@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "common/types.h"
 #include "parser/ast_expr.h"
@@ -14,21 +13,6 @@
 
 namespace delta {
 
-struct TimingCheckEvent {
-  std::string_view ref;
-  uint64_t ref_time;
-  std::string_view data;
-  uint64_t data_time;
-};
-
-enum class TwoSidedLimitOrder : uint8_t {
-  kFirstBoundsBefore,
-  kSecondBoundsBefore,
-};
-
-bool CheckTimingViolation(const std::vector<TimingCheckEntry>& timing_checks,
-                          TimingCheckKind kind, const TimingCheckEvent& event,
-                          TwoSidedLimitOrder order);
 void DerivePulseLimitsFromDelays(const uint64_t (&delays)[12],
                                  uint8_t reject_pct, uint8_t error_pct,
                                  uint64_t (&reject_limit)[12],

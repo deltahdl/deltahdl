@@ -63,6 +63,44 @@ TEST(DrivenTimingCheckEvaluation, SetupholdSatisfiedInARunReportsNothing) {
 }
 
 TEST(DrivenTimingCheckEvaluation,
+     SetupholdDataTheSetupLimitBeforeTheEdgeIsOutsideTheWindow) {
+  SimFixture at_the_limit;
+  ASSERT_TRUE(
+      RanWithStimulus("    #141 d = 1'b1;\n"
+                      "    #21 clk = 1'b1;\n",
+                      at_the_limit));
+  EXPECT_EQ(FindDiag(at_the_limit, "$setuphold violation: data signal"),
+            nullptr);
+  SimFixture inside;
+  ASSERT_TRUE(
+      RanWithStimulus("    #141 d = 1'b1;\n"
+                      "    #20 clk = 1'b1;\n",
+                      inside));
+  EXPECT_TRUE(ReportedWarning(
+      inside.diag.Diagnostics(), "$setuphold violation: data signal",
+      LineHolding(kDesignThroughTheCheck, "$setuphold(posedge clk"), "31.3.3"));
+}
+
+TEST(DrivenTimingCheckEvaluation,
+     SetupholdDataTheHoldLimitAfterTheEdgeIsOutsideTheWindow) {
+  SimFixture at_the_limit;
+  ASSERT_TRUE(
+      RanWithStimulus("    #116 clk = 1'b1;\n"
+                      "    #6 d = 1'b1;\n",
+                      at_the_limit));
+  EXPECT_EQ(FindDiag(at_the_limit, "$setuphold violation: data signal"),
+            nullptr);
+  SimFixture inside;
+  ASSERT_TRUE(
+      RanWithStimulus("    #116 clk = 1'b1;\n"
+                      "    #5 d = 1'b1;\n",
+                      inside));
+  EXPECT_TRUE(ReportedWarning(
+      inside.diag.Diagnostics(), "$setuphold violation: data signal",
+      LineHolding(kDesignThroughTheCheck, "$setuphold(posedge clk"), "31.3.3"));
+}
+
+TEST(DrivenTimingCheckEvaluation,
      SetupholdPositiveLimitsInOneTimeStepViolateInEitherOrder) {
   EXPECT_TRUE(ViolatesInEitherOrder("$setuphold(posedge r, posedge d, 21, 6);",
                                     "$setuphold violation: data signal",

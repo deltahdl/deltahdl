@@ -1,38 +1,16 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "parser/ast_specify.h"
-#include "simulator/specify.h"
 #include "simulator/specify_timing_check.h"
 
 using namespace delta;
 
 namespace {
-
-TimingCheckEntry MakeSignedSetuphold(int64_t setup, int64_t hold) {
-  TimingCheckEntry tc;
-  tc.kind = TimingCheckKind::kSetuphold;
-  tc.ref_signal = "clk";
-  tc.data_signal = "data";
-  tc.negative_timing_check_enabled = true;
-  tc.signed_limit = setup;
-  tc.signed_limit2 = hold;
-  return tc;
-}
-
-TimingCheckEntry MakeSignedRecrem(int64_t recovery, int64_t removal) {
-  TimingCheckEntry tc;
-  tc.kind = TimingCheckKind::kRecrem;
-  tc.ref_signal = "clk";
-  tc.data_signal = "rst";
-  tc.negative_timing_check_enabled = true;
-  tc.signed_limit = recovery;
-  tc.signed_limit2 = removal;
-  return tc;
-}
 
 TEST(NegativeTimingCheckDelayedSignals, WindowKindsUseDelayedSignals) {
   EXPECT_TRUE(TimingCheckUsesDelayedSignals(TimingCheckKind::kSetup));
@@ -196,72 +174,6 @@ TEST(ResolveDelayedSignals, ExplicitPromotesAnEarlierImplicitReference) {
   ASSERT_EQ(kResolved.size(), 1u);
   EXPECT_TRUE(kResolved[0].is_explicit);
   EXPECT_EQ(kResolved[0].delayed_name, "del_clk");
-}
-
-TEST(NegativeTimingChecks, RuntimeInteriorYieldsViolation) {
-  SpecifyManager mgr;
-  mgr.AddTimingCheck(MakeSignedSetuphold(-5, 10));
-
-  EXPECT_TRUE(mgr.CheckSetupholdViolation("clk", 100, "data", 107));
-}
-
-TEST(NegativeTimingChecks, RuntimeLowerBoundaryIsExcluded) {
-  SpecifyManager mgr;
-  mgr.AddTimingCheck(MakeSignedSetuphold(-5, 10));
-
-  EXPECT_FALSE(mgr.CheckSetupholdViolation("clk", 100, "data", 105));
-}
-
-TEST(NegativeTimingChecks, RuntimeUpperBoundaryIsExcluded) {
-  SpecifyManager mgr;
-  mgr.AddTimingCheck(MakeSignedSetuphold(-5, 10));
-
-  EXPECT_FALSE(mgr.CheckSetupholdViolation("clk", 100, "data", 110));
-}
-
-TEST(NegativeTimingChecks, RuntimeChangeOutsideWindowIsNoViolation) {
-  SpecifyManager mgr;
-  mgr.AddTimingCheck(MakeSignedSetuphold(-5, 10));
-
-  EXPECT_FALSE(mgr.CheckSetupholdViolation("clk", 100, "data", 100));
-  EXPECT_FALSE(mgr.CheckSetupholdViolation("clk", 100, "data", 120));
-}
-
-TEST(NegativeTimingChecks, RuntimeNegativeHoldWindowInteriorYieldsViolation) {
-  SpecifyManager mgr;
-  mgr.AddTimingCheck(MakeSignedSetuphold(10, -5));
-
-  EXPECT_TRUE(mgr.CheckSetupholdViolation("clk", 100, "data", 92));
-  EXPECT_FALSE(mgr.CheckSetupholdViolation("clk", 100, "data", 90));
-  EXPECT_FALSE(mgr.CheckSetupholdViolation("clk", 100, "data", 95));
-}
-
-TEST(NegativeTimingChecks, RuntimeRecremRemovalBoundsTheEarlierSide) {
-  SpecifyManager mgr;
-  mgr.AddTimingCheck(MakeSignedRecrem(-4, 14));
-
-  EXPECT_TRUE(mgr.CheckRecremViolation("clk", 200, "rst", 190));
-}
-
-TEST(NegativeTimingChecks, RuntimeRecremRecoveryDoesNotBoundTheEarlierSide) {
-  SpecifyManager mgr;
-  mgr.AddTimingCheck(MakeSignedRecrem(-4, 14));
-
-  EXPECT_FALSE(mgr.CheckRecremViolation("clk", 200, "rst", 209));
-}
-
-TEST(NegativeTimingChecks, RuntimeSetupholdSetupBoundsTheEarlierSide) {
-  SpecifyManager mgr;
-  mgr.AddTimingCheck(MakeSignedSetuphold(-6, 22));
-
-  EXPECT_TRUE(mgr.CheckSetupholdViolation("clk", 300, "data", 314));
-}
-
-TEST(NegativeTimingChecks, RuntimeSetupholdHoldDoesNotBoundTheEarlierSide) {
-  SpecifyManager mgr;
-  mgr.AddTimingCheck(MakeSignedSetuphold(-6, 22));
-
-  EXPECT_FALSE(mgr.CheckSetupholdViolation("clk", 300, "data", 285));
 }
 
 }  // namespace

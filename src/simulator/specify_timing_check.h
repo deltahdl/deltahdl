@@ -261,9 +261,6 @@ enum class TimingCheckOperandKind : uint8_t {
 
 bool OperandGetsImplicitDelayedCopy(TimingCheckOperandKind kind);
 
-bool NegativeTimingCheckNotifierShouldToggle(bool delayed_adjusted_violation,
-                                             bool undelayed_original_violation);
-
 bool NegativeTimingCheckOptionActive(bool negative_timing_check_option_enabled,
                                      bool all_timing_checks_disabled);
 

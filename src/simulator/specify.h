@@ -246,17 +246,11 @@ class SpecifyManager {
   bool CheckHoldViolation(std::string_view ref, uint64_t ref_time,
                           std::string_view data, uint64_t data_time) const;
 
-  bool CheckSetupholdViolation(std::string_view ref, uint64_t ref_time,
-                               std::string_view data, uint64_t data_time) const;
-
   bool CheckRemovalViolation(std::string_view ref, uint64_t ref_time,
                              std::string_view data, uint64_t data_time) const;
 
   bool CheckRecoveryViolation(std::string_view ref, uint64_t ref_time,
                               std::string_view data, uint64_t data_time) const;
-
-  bool CheckRecremViolation(std::string_view ref, uint64_t ref_time,
-                            std::string_view data, uint64_t data_time) const;
 
   bool CheckSkewViolation(std::string_view ref, uint64_t ref_time,
                           std::string_view data, uint64_t data_time) const;

@@ -10,7 +10,6 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_specify.h"
 #include "simulator/specify.h"
-#include "simulator/specify_internal.h"
 #include "simulator/specify_timing_check.h"
 
 namespace delta {
@@ -70,74 +69,6 @@ bool SpecifyManager::CheckRecoveryViolation(std::string_view ref,
       return true;
   }
   return false;
-}
-
-namespace {
-
-struct SidedLimits {
-  uint64_t before = 0;
-  uint64_t after = 0;
-  int64_t signed_before = 0;
-  int64_t signed_after = 0;
-};
-
-SidedLimits SidedLimitsOf(const TimingCheckEntry& check,
-                          TwoSidedLimitOrder order) {
-  if (order == TwoSidedLimitOrder::kSecondBoundsBefore) {
-    return SidedLimits{check.limit2, check.limit, check.signed_limit2,
-                       check.signed_limit};
-  }
-  return SidedLimits{check.limit, check.limit2, check.signed_limit,
-                     check.signed_limit2};
-}
-
-bool NegativeTimingWindowViolated(const SidedLimits& limits, uint64_t ref_time,
-                                  uint64_t data_time) {
-  const auto kRefT = static_cast<int64_t>(ref_time);
-  const auto kDataT = static_cast<int64_t>(data_time);
-  return kDataT > kRefT - limits.signed_before &&
-         kDataT < kRefT + limits.signed_after;
-}
-
-bool TwoSidedLimitViolated(const SidedLimits& limits, uint64_t ref_time,
-                           uint64_t data_time) {
-  if (limits.before == 0 && limits.after == 0) return false;
-  if (data_time <= ref_time) return ref_time - data_time < limits.before;
-  return data_time - ref_time < limits.after;
-}
-
-}  // namespace
-
-bool CheckTimingViolation(const std::vector<TimingCheckEntry>& timing_checks,
-                          TimingCheckKind kind, const TimingCheckEvent& event,
-                          TwoSidedLimitOrder order) {
-  for (const auto& check : timing_checks) {
-    if (check.kind != kind) continue;
-    if (check.ref_signal != event.ref) continue;
-    if (check.data_signal != event.data) continue;
-    const SidedLimits kLimits = SidedLimitsOf(check, order);
-    if (check.negative_timing_check_enabled) {
-      if (NegativeTimingWindowViolated(kLimits, event.ref_time,
-                                       event.data_time)) {
-        return true;
-      }
-      continue;
-    }
-    if (TwoSidedLimitViolated(kLimits, event.ref_time, event.data_time)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-bool SpecifyManager::CheckRecremViolation(std::string_view ref,
-                                          uint64_t ref_time,
-                                          std::string_view data,
-                                          uint64_t data_time) const {
-  if (timing_check_options_.all_timing_checks_off) return false;
-  return CheckTimingViolation(timing_checks_, TimingCheckKind::kRecrem,
-                              {ref, ref_time, data, data_time},
-                              TwoSidedLimitOrder::kSecondBoundsBefore);
 }
 
 bool SpecifyManager::CheckSkewViolation(std::string_view ref, uint64_t ref_time,

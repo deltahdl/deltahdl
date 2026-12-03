@@ -75,6 +75,42 @@ TEST(DrivenTimingCheckEvaluation, RecremSatisfiedInARunReportsNothing) {
 }
 
 TEST(DrivenTimingCheckEvaluation,
+     RecremDataTheRecoveryLimitAfterTheReferenceIsOutsideTheWindow) {
+  SimFixture at_the_limit;
+  ASSERT_TRUE(RanWithStimulus(kDesignThroughTheCheck,
+                              "    #404 clr = 1'b1;\n"
+                              "    #24 clk = 1'b1;\n",
+                              at_the_limit));
+  EXPECT_EQ(FindDiag(at_the_limit, "$recrem violation: data signal"), nullptr);
+  SimFixture inside;
+  ASSERT_TRUE(RanWithStimulus(kDesignThroughTheCheck,
+                              "    #404 clr = 1'b1;\n"
+                              "    #23 clk = 1'b1;\n",
+                              inside));
+  EXPECT_TRUE(ReportedWarning(
+      inside.diag.Diagnostics(), "$recrem violation: data signal",
+      LineHolding(kDesignThroughTheCheck, "$recrem(posedge clr"), "31.3.6"));
+}
+
+TEST(DrivenTimingCheckEvaluation,
+     RecremDataTheRemovalLimitBeforeTheReferenceIsOutsideTheWindow) {
+  SimFixture at_the_limit;
+  ASSERT_TRUE(RanWithStimulus(kDesignThroughTheCheck,
+                              "    #436 clk = 1'b1;\n"
+                              "    #14 clr = 1'b1;\n",
+                              at_the_limit));
+  EXPECT_EQ(FindDiag(at_the_limit, "$recrem violation: data signal"), nullptr);
+  SimFixture inside;
+  ASSERT_TRUE(RanWithStimulus(kDesignThroughTheCheck,
+                              "    #436 clk = 1'b1;\n"
+                              "    #13 clr = 1'b1;\n",
+                              inside));
+  EXPECT_TRUE(ReportedWarning(
+      inside.diag.Diagnostics(), "$recrem violation: data signal",
+      LineHolding(kDesignThroughTheCheck, "$recrem(posedge clr"), "31.3.6"));
+}
+
+TEST(DrivenTimingCheckEvaluation,
      RecremSimultaneousEventsWithReferenceAssignedFirstAreReported) {
   SimFixture f;
   ASSERT_TRUE(RanWithStimulus(kSimultaneousDesignThroughTheCheck,

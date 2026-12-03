@@ -333,16 +333,6 @@ TEST_F(SdfTimingCheckMapping, AnnotatedSkewLimitIsTheOneTheCheckRunsOn) {
   EXPECT_TRUE(mgr.CheckSkewViolation("clk", 100, "clk2", 200));
 }
 
-TEST_F(SdfTimingCheckMapping, SetupholdValuesReachTheSlotsTheyRunOn) {
-  EXPECT_FALSE(mgr.CheckSetupholdViolation("clk", 100, "d", 25));
-  EXPECT_FALSE(mgr.CheckSetupholdViolation("clk", 100, "d", 175));
-
-  Run("(SETUPHOLD d (posedge clk) (70) (80))");
-
-  EXPECT_FALSE(mgr.CheckSetupholdViolation("clk", 100, "d", 25));
-  EXPECT_TRUE(mgr.CheckSetupholdViolation("clk", 100, "d", 175));
-}
-
 const char* const kConditionedDesign =
     "module t(input data, input clk, input mode);\n"
     "  reg ntf;\n"
