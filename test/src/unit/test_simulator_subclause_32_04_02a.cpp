@@ -652,8 +652,7 @@ TEST(SdfTimingCheckInstanceScope,
 }
 
 std::string SkewRunDesign(int clk2_after) {
-  return "`timescale 1ns/1ns\n"
-         "module top(output reg clk = 0, output reg clk2 = 0);\n"
+  return "module top(output reg clk = 0, output reg clk2 = 0);\n"
          "  specify\n"
          "    $skew(posedge clk, posedge clk2, 40);\n"
          "  endspecify\n"
