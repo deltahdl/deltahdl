@@ -20,11 +20,6 @@ struct VpiChannelState {
   PLI_UINT32 mcd_allocated_channels = 0;
   bool mcd_open_should_fail = false;
 
-  std::unordered_map<PLI_UINT32, std::string> mcd_channel_buffers;
-  std::unordered_map<PLI_UINT32, std::string> mcd_channel_flushed;
-  bool mcd_flush_should_fail = false;
-  std::string empty_mcd_buffer;
-
   std::string mcd_name_buffer;
 };
 

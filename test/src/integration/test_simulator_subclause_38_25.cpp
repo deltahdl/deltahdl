@@ -46,6 +46,25 @@ class FlushOfAFopenedFile : public RunFilesRun {
     vpi_text_after_flush = TextNow("v.txt");
     return 0;
   }
+
+  static PLI_INT32 FlushTwoVpiFiles(PLI_BYTE8*) {
+    const PLI_UINT32 kFirst = vpi_mcd_open(VpiText("first.txt"));
+    const PLI_UINT32 kSecond = vpi_mcd_open(VpiText("second.txt"));
+    vpi_mcd_printf(kFirst, VpiText("first"));
+    vpi_mcd_printf(kSecond, VpiText("second"));
+    run_flush_result = vpi_mcd_flush(kFirst | kSecond);
+    text_after_flush = TextNow("first.txt");
+    vpi_text_after_flush = TextNow("second.txt");
+    vpi_mcd_close(kFirst | kSecond);
+    return 0;
+  }
+
+  static PLI_INT32 FlushAQuietFile(PLI_BYTE8*) {
+    const PLI_UINT32 kMcd = vpi_mcd_open(VpiText("quiet.txt"));
+    run_flush_result = vpi_mcd_flush(kMcd);
+    vpi_mcd_close(kMcd);
+    return 0;
+  }
 };
 
 TEST_F(FlushOfAFopenedFile, ItsTextIsInTheFile) {
@@ -70,6 +89,21 @@ TEST_F(FlushOfAFopenedFile, ChannelOneAndAUserChannelAreFlushedInOneCall) {
   EXPECT_TRUE(vpi_.OutputChannelBuffer().empty());
   EXPECT_TRUE(vpi_.LogFileBuffer().empty());
   EXPECT_NE(vpi_.OutputChannelFlushed().find("tool"), std::string::npos);
+}
+
+TEST_F(FlushOfAFopenedFile, OneCallFlushesEveryFileItsDescriptorNames) {
+  RegisterTask("$flush_two", &FlushTwoVpiFiles);
+  Run("module top; initial $flush_two; endmodule\n");
+  EXPECT_EQ(run_flush_result, 0);
+  EXPECT_EQ(text_after_flush, "first");
+  EXPECT_EQ(vpi_text_after_flush, "second");
+}
+
+TEST_F(FlushOfAFopenedFile, AnOpenFileWithNothingPendingFlushesWithoutError) {
+  RegisterTask("$flush_quiet", &FlushAQuietFile);
+  Run("module top; initial $flush_quiet; endmodule\n");
+  EXPECT_EQ(run_flush_result, 0);
+  EXPECT_EQ(FileText("quiet.txt"), "");
 }
 
 PLI_INT32 unopened_flush_result = 1;

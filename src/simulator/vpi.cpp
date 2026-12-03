@@ -343,18 +343,6 @@ constexpr PLI_UINT32 kVpiFdDescriptorChannel = PLI_UINT32{1} << 31;
 
 constexpr PLI_UINT32 kVpiToolOutputChannel = 1;
 
-const std::string& VpiContext::McdChannelBuffer(PLI_UINT32 channel) const {
-  auto it = channels_.mcd_channel_buffers.find(channel);
-  return it == channels_.mcd_channel_buffers.end() ? channels_.empty_mcd_buffer
-                                                   : it->second;
-}
-
-const std::string& VpiContext::McdChannelFlushed(PLI_UINT32 channel) const {
-  auto it = channels_.mcd_channel_flushed.find(channel);
-  return it == channels_.mcd_channel_flushed.end() ? channels_.empty_mcd_buffer
-                                                   : it->second;
-}
-
 void VpiContext::WriteMcdChannel(PLI_UINT32 channel, std::string_view text) {
   if (channel == kVpiToolOutputChannel) {
     WriteOutputChannel(text);
@@ -363,9 +351,7 @@ void VpiContext::WriteMcdChannel(PLI_UINT32 channel, std::string_view text) {
   }
   if (sim_ctx_ != nullptr) {
     VpiRunMcdWrite(*sim_ctx_, channel, text);
-    return;
   }
-  channels_.mcd_channel_buffers[channel].append(text);
 }
 
 PLI_UINT32 VpiContext::McdOpen(const std::string& filename) {
@@ -420,13 +406,6 @@ bool CloseMcdChannelBit(int bit, PLI_UINT32 mcd, VpiChannelState& channels) {
   return false;
 }
 
-void FlushMcdChannel(VpiChannelState& channels, PLI_UINT32 channel) {
-  auto it = channels.mcd_channel_buffers.find(channel);
-  if (it == channels.mcd_channel_buffers.end()) return;
-  channels.mcd_channel_flushed[channel].append(it->second);
-  it->second.clear();
-}
-
 PLI_UINT32 CloseMcdFd(PLI_UINT32 fd,
                       std::unordered_map<std::string, PLI_UINT32>& open_files) {
   for (auto it = open_files.begin(); it != open_files.end(); ++it) {
@@ -458,8 +437,6 @@ PLI_UINT32 VpiContext::McdClose(PLI_UINT32 mcd) {
 }
 
 PLI_INT32 VpiContext::McdFlush(PLI_UINT32 mcd) {
-  if (channels_.mcd_flush_should_fail) return 1;
-
   for (int bit = 0; bit < 32; ++bit) {
     PLI_UINT32 channel = PLI_UINT32{1} << bit;
     if ((mcd & channel) == 0) continue;
@@ -469,9 +446,7 @@ PLI_INT32 VpiContext::McdFlush(PLI_UINT32 mcd) {
     }
     if (sim_ctx_ != nullptr) {
       if (!VpiRunMcdFlush(*sim_ctx_, channel)) return 1;
-      continue;
     }
-    FlushMcdChannel(channels_, channel);
   }
 
   return 0;

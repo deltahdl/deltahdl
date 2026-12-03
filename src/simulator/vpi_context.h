@@ -195,11 +195,6 @@ class VpiContext {
   PLI_INT32 Printf(std::string_view text);
 
   void WriteMcdChannel(PLI_UINT32 channel, std::string_view text);
-  const std::string& McdChannelBuffer(PLI_UINT32 channel) const;
-  const std::string& McdChannelFlushed(PLI_UINT32 channel) const;
-  void SetMcdFlushShouldFail(bool fail) {
-    channels_.mcd_flush_should_fail = fail;
-  }
 
   VpiHandle HandleMulti(int type, VpiHandle ref1, VpiHandle ref2);
 
