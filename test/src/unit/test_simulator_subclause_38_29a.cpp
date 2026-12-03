@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdarg>
+#include <cstdio>
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
@@ -39,6 +40,10 @@ TEST_F(VpiMcdVprintfSim, ChannelOneReachesTheOutputChannelAndTheLog) {
   EXPECT_EQ(CallWithStartedVarargs(1u, "one %d\n", 1), 6);
   EXPECT_EQ(vpi_ctx_.OutputChannelBuffer(), "one 1\n");
   EXPECT_EQ(vpi_ctx_.LogFileBuffer(), "one 1\n");
+}
+
+TEST_F(VpiMcdVprintfSim, AMissingFormatReturnsEof) {
+  EXPECT_EQ(CallWithStartedVarargs(PLI_UINT32{1} << 20, nullptr), EOF);
 }
 
 }  // namespace

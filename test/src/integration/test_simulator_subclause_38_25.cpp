@@ -106,15 +106,10 @@ TEST_F(FlushOfAFopenedFile, AnOpenFileWithNothingPendingFlushesWithoutError) {
   EXPECT_EQ(FileText("quiet.txt"), "");
 }
 
-PLI_INT32 unopened_flush_result = 1;
 PLI_INT32 refused_flush_result = 0;
 
 class FlushOfARunChannel : public RunFilesRun {
  protected:
-  static PLI_INT32 FlushUnopened(PLI_BYTE8*) {
-    unopened_flush_result = vpi_mcd_flush(PLI_UINT32{1} << 20);
-    return 0;
-  }
   static PLI_INT32 FlushRefused(PLI_BYTE8*) {
     const PLI_UINT32 kMcd = vpi_mcd_open(VpiText("/dev/full"));
     vpi_mcd_printf(kMcd, VpiText("lost"));
@@ -123,12 +118,6 @@ class FlushOfARunChannel : public RunFilesRun {
     return 0;
   }
 };
-
-TEST_F(FlushOfARunChannel, AChannelWithNoFileFlushesWithoutError) {
-  RegisterTask("$flush_unopened", &FlushUnopened);
-  Run("module top; initial $flush_unopened; endmodule\n");
-  EXPECT_EQ(unopened_flush_result, 0);
-}
 
 TEST_F(FlushOfARunChannel, AFlushTheFileRefusesIsReported) {
   if (!std::filesystem::exists("/dev/full")) GTEST_SKIP() << "no /dev/full";

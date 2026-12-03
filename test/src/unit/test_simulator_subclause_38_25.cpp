@@ -3,10 +3,12 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_vpi_run.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
+#include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
@@ -46,6 +48,37 @@ TEST_F(VpiMcdFlushSim, AToolFlushFailureIsReportedForChannelOne) {
 
   EXPECT_NE(vpi_mcd_flush(1), 0);
   EXPECT_EQ(vpi_ctx_.OutputChannelBuffer(), "pending\n");
+}
+
+constexpr PLI_UINT32 kChannelWithNoFile = PLI_UINT32{1} << 20;
+
+TEST_F(VpiMcdFlushSim, AUserChannelFlushesWithoutError) {
+  EXPECT_EQ(vpi_mcd_flush(kChannelWithNoFile), 0);
+}
+
+PLI_INT32 run_flush_result = 1;
+
+PLI_INT32 FlushAChannelWithNoFile(PLI_BYTE8*) {
+  run_flush_result = vpi_mcd_flush(kChannelWithNoFile);
+  return 0;
+}
+
+class VpiMcdFlushInARun : public VpiDesignRun {
+ protected:
+  void SetUp() override {
+    VpiDesignRun::SetUp();
+    run_flush_result = 1;
+    s_vpi_systf_data data = {};
+    data.type = vpiSysTask;
+    data.tfname = VpiText("$flush_unopened");
+    data.calltf = &FlushAChannelWithNoFile;
+    ASSERT_NE(vpi_register_systf(&data), nullptr);
+  }
+};
+
+TEST_F(VpiMcdFlushInARun, AChannelWithNoFileFlushesWithoutError) {
+  Run("module top; initial $flush_unopened; endmodule\n");
+  EXPECT_EQ(run_flush_result, 0);
 }
 
 }  // namespace
