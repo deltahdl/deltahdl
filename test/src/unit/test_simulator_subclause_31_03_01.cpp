@@ -20,6 +20,116 @@ bool DrivenToCompletion(const std::string& design, SimFixture& f) {
   return true;
 }
 
+constexpr const char* kSetupThroughTheCheck =
+    "module top(\n"
+    "    output logic d,\n"
+    "    output logic clk);\n"
+    "  specify\n"
+    "    $setup(d, posedge clk, 23);\n"
+    "  endspecify\n"
+    "  initial begin\n"
+    "    d = 1'b0;\n"
+    "    clk = 1'b0;\n";
+
+constexpr const char* kHoldThroughTheCheck =
+    "module top(\n"
+    "    output logic d,\n"
+    "    output logic clk);\n"
+    "  specify\n"
+    "    $hold(posedge clk, d, 17);\n"
+    "  endspecify\n"
+    "  initial begin\n"
+    "    d = 1'b0;\n"
+    "    clk = 1'b0;\n";
+
+constexpr const char* kZeroLimitsThroughTheChecks =
+    "module top(\n"
+    "    output logic d,\n"
+    "    output logic clk);\n"
+    "  specify\n"
+    "    $setup(d, posedge clk, 0);\n"
+    "    $hold(posedge clk, d, 0);\n"
+    "  endspecify\n"
+    "  initial begin\n"
+    "    d = 1'b0;\n"
+    "    clk = 1'b0;\n";
+
+bool RanWithStimulus(const char* design, const std::string& stimulus,
+                     SimFixture& f) {
+  return DrivenToCompletion(std::string(design) + stimulus +
+                                "  end\n"
+                                "endmodule\n",
+                            f);
+}
+
+TEST(DesignTimingCheckEvaluation,
+     SetupDataTheLimitBeforeTheReferenceIsOutsideTheWindow) {
+  SimFixture at_the_limit;
+  ASSERT_TRUE(RanWithStimulus(kSetupThroughTheCheck,
+                              "    #31 d = 1'b1;\n"
+                              "    #23 clk = 1'b1;\n",
+                              at_the_limit));
+  EXPECT_EQ(FindDiag(at_the_limit, "$setup violation: data signal"), nullptr);
+  SimFixture inside;
+  ASSERT_TRUE(RanWithStimulus(kSetupThroughTheCheck,
+                              "    #31 d = 1'b1;\n"
+                              "    #22 clk = 1'b1;\n",
+                              inside));
+  EXPECT_TRUE(ReportedWarning(
+      inside.diag.Diagnostics(), "$setup violation: data signal",
+      LineHolding(kSetupThroughTheCheck, "$setup(d, posedge clk"), "31.3.1"));
+}
+
+TEST(DesignTimingCheckEvaluation,
+     HoldDataTheLimitAfterTheReferenceIsOutsideTheWindow) {
+  SimFixture at_the_limit;
+  ASSERT_TRUE(RanWithStimulus(kHoldThroughTheCheck,
+                              "    #28 clk = 1'b1;\n"
+                              "    #17 d = 1'b1;\n",
+                              at_the_limit));
+  EXPECT_EQ(FindDiag(at_the_limit, "$hold violation: data signal"), nullptr);
+  SimFixture inside;
+  ASSERT_TRUE(RanWithStimulus(kHoldThroughTheCheck,
+                              "    #28 clk = 1'b1;\n"
+                              "    #16 d = 1'b1;\n",
+                              inside));
+  EXPECT_TRUE(ReportedWarning(
+      inside.diag.Diagnostics(), "$hold violation: data signal",
+      LineHolding(kHoldThroughTheCheck, "$hold(posedge clk, d"), "31.3.2"));
+}
+
+TEST(DesignTimingCheckEvaluation,
+     SetupDataJustAfterTheReferenceReportsNothing) {
+  SimFixture f;
+  ASSERT_TRUE(RanWithStimulus(kSetupThroughTheCheck,
+                              "    #28 clk = 1'b1;\n"
+                              "    #1 d = 1'b1;\n",
+                              f));
+  EXPECT_EQ(FindDiag(f, "$setup violation: data signal"), nullptr);
+}
+
+TEST(DesignTimingCheckEvaluation,
+     HoldDataJustBeforeTheReferenceReportsNothing) {
+  SimFixture f;
+  ASSERT_TRUE(RanWithStimulus(kHoldThroughTheCheck,
+                              "    #27 d = 1'b1;\n"
+                              "    #1 clk = 1'b1;\n",
+                              f));
+  EXPECT_EQ(FindDiag(f, "$hold violation: data signal"), nullptr);
+}
+
+TEST(DesignTimingCheckEvaluation,
+     ZeroLimitSetupAndHoldReportNothingOneStepFromTheReference) {
+  SimFixture f;
+  ASSERT_TRUE(RanWithStimulus(kZeroLimitsThroughTheChecks,
+                              "    #31 d = 1'b1;\n"
+                              "    #1 clk = 1'b1;\n"
+                              "    #1 d = 1'b0;\n",
+                              f));
+  EXPECT_EQ(FindDiag(f, "$setup violation: data signal"), nullptr);
+  EXPECT_EQ(FindDiag(f, "$hold violation: data signal"), nullptr);
+}
+
 TEST(DesignTimingCheckEvaluation, SetupViolationInARunIsReported) {
   SimFixture f;
   const std::string kDesign =

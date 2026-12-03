@@ -6,47 +6,10 @@
 #include "helpers_preprocess_and_get.h"
 #include "simulator/sim_context.h"
 #include "simulator/specify.h"
-#include "simulator/specify_timing_check.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(NegativeTimingConditionRoles, TimestampBothNonNegativeIsBoth) {
-  EXPECT_EQ(TimestampConditionRole(5, 10), NegativeTimingConditionRole::kBoth);
-}
-
-TEST(NegativeTimingConditionRoles, TimecheckBothNonNegativeIsBoth) {
-  EXPECT_EQ(TimecheckConditionRole(5, 10), NegativeTimingConditionRole::kBoth);
-}
-
-TEST(NegativeTimingConditionRoles, BothNegativeIsNone) {
-  EXPECT_EQ(TimestampConditionRole(-1, -1), NegativeTimingConditionRole::kNone);
-  EXPECT_EQ(TimecheckConditionRole(-1, -1), NegativeTimingConditionRole::kNone);
-}
-
-TEST(NegativeTimingConditionRoles, NegativeSetupZeroHoldMatchesNegativeSetup) {
-  EXPECT_EQ(TimestampConditionRole(-5, 0), NegativeTimingConditionRole::kRef);
-  EXPECT_EQ(TimecheckConditionRole(-5, 0), NegativeTimingConditionRole::kData);
-}
-
-TEST(NegativeTimingConditionRoles, ZeroSetupNegativeHoldMatchesNegativeHold) {
-  EXPECT_EQ(TimestampConditionRole(0, -5), NegativeTimingConditionRole::kData);
-  EXPECT_EQ(TimecheckConditionRole(0, -5), NegativeTimingConditionRole::kRef);
-}
-
-TEST(NegativeTimingConditionDelay, ReferenceAndDataOperandsGetDelayedCopies) {
-  EXPECT_TRUE(
-      OperandGetsImplicitDelayedCopy(TimingCheckOperandKind::kReference));
-  EXPECT_TRUE(OperandGetsImplicitDelayedCopy(TimingCheckOperandKind::kData));
-}
-
-TEST(NegativeTimingConditionDelay, ConditionOperandsAreNotDelayed) {
-  EXPECT_FALSE(OperandGetsImplicitDelayedCopy(
-      TimingCheckOperandKind::kTimestampCondition));
-  EXPECT_FALSE(OperandGetsImplicitDelayedCopy(
-      TimingCheckOperandKind::kTimecheckCondition));
-}
 
 TEST(SetupholdConditionsDriven, TimecheckConditionGatesTheSetupSide) {
   SimFixture f;

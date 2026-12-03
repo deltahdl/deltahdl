@@ -15,30 +15,9 @@
 
 namespace delta {
 
-NegativeTimingConditionRole TimecheckConditionRole(int64_t signed_setup,
-                                                   int64_t signed_hold) {
-  if (signed_setup < 0 && signed_hold < 0) {
-    return NegativeTimingConditionRole::kNone;
-  }
-  if (signed_setup < 0) return NegativeTimingConditionRole::kData;
-  if (signed_hold < 0) return NegativeTimingConditionRole::kRef;
-  return NegativeTimingConditionRole::kBoth;
-}
-
-bool OperandGetsImplicitDelayedCopy(TimingCheckOperandKind kind) {
-  return kind == TimingCheckOperandKind::kReference ||
-         kind == TimingCheckOperandKind::kData;
-}
-
 bool NegativeTimingCheckOptionActive(bool negative_timing_check_option_enabled,
                                      bool all_timing_checks_disabled) {
   return negative_timing_check_option_enabled && !all_timing_checks_disabled;
-}
-
-int64_t EffectiveTimingCheckSignalDelay(int64_t requested_delay,
-                                        bool negative_timing_option_active) {
-  if (!negative_timing_option_active) return 0;
-  return requested_delay;
 }
 
 bool NegativeTimingCheckValuesAccepted(
@@ -46,35 +25,6 @@ bool NegativeTimingCheckValuesAccepted(
   return negative_value_present &&
          NegativeTimingCheckOptionActive(options.negative_timing_checks,
                                          options.all_timing_checks_off);
-}
-
-EffectiveDelayedSignals ResolveDelayedSignalsUnderOptions(
-    const TimingCheckDecl& decl, int64_t requested_ref_delay,
-    int64_t requested_data_delay, const TimingCheckInvocationOptions& options) {
-  const bool kActive = NegativeTimingCheckOptionActive(
-      options.negative_timing_checks, options.all_timing_checks_off);
-
-  const std::string kRefOriginal = SpecifyTerminalName(decl.ref_terminal);
-  const std::string kDataOriginal = SpecifyTerminalName(decl.data_terminal);
-
-  EffectiveDelayedSignals out;
-  out.are_copies_of_originals = !kActive;
-  if (!kActive) {
-    out.ref_signal = kRefOriginal;
-    out.data_signal = kDataOriginal;
-    out.ref_delay = EffectiveTimingCheckSignalDelay(requested_ref_delay, false);
-    out.data_delay =
-        EffectiveTimingCheckSignalDelay(requested_data_delay, false);
-    return out;
-  }
-
-  out.ref_signal =
-      decl.delayed_ref.empty() ? kRefOriginal : std::string(decl.delayed_ref);
-  out.data_signal = decl.delayed_data.empty() ? kDataOriginal
-                                              : std::string(decl.delayed_data);
-  out.ref_delay = EffectiveTimingCheckSignalDelay(requested_ref_delay, true);
-  out.data_delay = EffectiveTimingCheckSignalDelay(requested_data_delay, true);
-  return out;
 }
 
 namespace {

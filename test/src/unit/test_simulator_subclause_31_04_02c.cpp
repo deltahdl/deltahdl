@@ -191,4 +191,47 @@ TEST(DrivenTimingCheckEvaluation,
   EXPECT_EQ(TimeskewReports(f), 2u);
 }
 
+TEST(DrivenTimingCheckEvaluation,
+     TimeskewEventFlagDataExactlyAtTheLimitReportsNothing) {
+  SimFixture at_the_limit;
+  ASSERT_TRUE(RanTimeskew("posedge r, posedge d, 10, , 1",
+                          "    #5 r = 1'b1;\n"
+                          "    #10 d = 1'b1;\n",
+                          at_the_limit));
+  EXPECT_EQ(TimeskewReports(at_the_limit), 0u);
+  SimFixture past_the_limit;
+  ASSERT_TRUE(RanTimeskew("posedge r, posedge d, 10, , 1",
+                          "    #5 r = 1'b1;\n"
+                          "    #11 d = 1'b1;\n",
+                          past_the_limit));
+  EXPECT_EQ(TimeskewReports(past_the_limit), 1u);
+}
+
+TEST(DrivenTimingCheckEvaluation, ZeroLimitTimeskewDataOneUnitLaterIsReported) {
+  SimFixture timer;
+  ASSERT_TRUE(RanTimeskew("posedge r, posedge d, 0",
+                          "    #5 r = 1'b1;\n"
+                          "    #1 d = 1'b1;\n",
+                          timer));
+  EXPECT_EQ(TimeskewReports(timer), 1u);
+  SimFixture event_based;
+  ASSERT_TRUE(RanTimeskew("posedge r, posedge d, 0, , 1",
+                          "    #5 r = 1'b1;\n"
+                          "    #1 d = 1'b1;\n",
+                          event_based));
+  EXPECT_EQ(TimeskewReports(event_based), 1u);
+}
+
+TEST(DrivenTimingCheckEvaluation,
+     TimeskewBothFlagsDataWithinTheLimitLeavesTheCheckActive) {
+  SimFixture f;
+  ASSERT_TRUE(RanTimeskew("posedge r, posedge d, 10, , 1, 1",
+                          "    #5 r = 1'b1;\n"
+                          "    #3 d = 1'b1;\n"
+                          "    #5 d = 1'b0;\n"
+                          "    #7 d = 1'b1;\n",
+                          f));
+  EXPECT_EQ(TimeskewReports(f), 1u);
+}
+
 }  // namespace

@@ -241,35 +241,6 @@ class SpecifyManager {
   int64_t DelayedSignalShift(const TimingCheckEntry& check) const;
 
   bool HasPathDelay(std::string_view src, std::string_view dst) const;
-  bool CheckSetupViolation(std::string_view ref, uint64_t ref_time,
-                           std::string_view data, uint64_t data_time) const;
-  bool CheckHoldViolation(std::string_view ref, uint64_t ref_time,
-                          std::string_view data, uint64_t data_time) const;
-
-  bool CheckRemovalViolation(std::string_view ref, uint64_t ref_time,
-                             std::string_view data, uint64_t data_time) const;
-
-  bool CheckRecoveryViolation(std::string_view ref, uint64_t ref_time,
-                              std::string_view data, uint64_t data_time) const;
-
-  bool CheckSkewViolation(std::string_view ref, uint64_t ref_time,
-                          std::string_view data, uint64_t data_time) const;
-
-  bool CheckTimeskewViolation(std::string_view ref, uint64_t ref_time,
-                              std::string_view data, uint64_t data_time) const;
-
-  bool CheckFullskewViolation(std::string_view ref, uint64_t ref_time,
-                              std::string_view data, uint64_t data_time) const;
-
-  bool CheckWidthViolation(std::string_view ref, uint64_t ref_time,
-                           uint64_t data_time) const;
-
-  bool CheckPeriodViolation(std::string_view ref, uint64_t ref_time,
-                            uint64_t data_time) const;
-
-  bool CheckNochangeViolation(std::string_view ref, uint64_t leading_ref_time,
-                              uint64_t trailing_ref_time, std::string_view data,
-                              uint64_t data_time) const;
 
   uint32_t PathDelayCount() const {
     return static_cast<uint32_t>(path_delays_.size());

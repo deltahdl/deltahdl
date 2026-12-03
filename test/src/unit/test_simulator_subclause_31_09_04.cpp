@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
 #include <string>
 
 #include "elaborator/elaborator.h"
@@ -78,10 +77,6 @@ void RegisterCheckUnderBothOptions(const std::string& module_body,
   on.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
   off.SetTimingCheckInvocationOptions({false, false});
   off.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
-}
-
-int64_t RequestedDelayFor(int64_t signed_limit) {
-  return signed_limit < 0 ? -signed_limit : 0;
 }
 
 TEST(NegativeTimingCheckOptionFromSource, SetupholdNegativeLiteralHonored) {
@@ -178,7 +173,8 @@ TEST(NegativeTimingCheckOptionFromSource,
       positive.GetTimingChecks().front().negative_timing_check_enabled);
 }
 
-TEST(NegativeTimingCheckOptionFromSource, DeclaredDelayedSignalsBecomeCopies) {
+TEST(NegativeTimingCheckOptionFromSource,
+     DeclaredDelayedSignalsKeepTheLimitsTheOptionGives) {
   SimFixture f;
   auto c = ElaborateTimingCheck(
       "  reg ntf;\n  reg dclk, ddata;\n",
@@ -197,10 +193,6 @@ TEST(NegativeTimingCheckOptionFromSource, DeclaredDelayedSignalsBecomeCopies) {
   EXPECT_TRUE(entry.negative_timing_check_enabled);
   EXPECT_EQ(entry.signed_limit, -10);
   EXPECT_EQ(entry.signed_limit2, -4);
-  const int64_t kRefDelay = RequestedDelayFor(entry.signed_limit);
-  const int64_t kDataDelay = RequestedDelayFor(entry.signed_limit2);
-  ASSERT_EQ(kRefDelay, 10);
-  ASSERT_EQ(kDataDelay, 4);
 
   SpecifyManager off;
   off.SetTimingCheckInvocationOptions({false, false});
@@ -208,67 +200,10 @@ TEST(NegativeTimingCheckOptionFromSource, DeclaredDelayedSignalsBecomeCopies) {
   EXPECT_FALSE(off.GetTimingChecks().front().negative_timing_check_enabled);
   EXPECT_EQ(off.GetTimingChecks().front().limit, 0u);
   EXPECT_EQ(off.GetTimingChecks().front().limit2, 0u);
-
-  auto delayed = ResolveDelayedSignalsUnderOptions(*c.decl, kRefDelay,
-                                                   kDataDelay, {true, false});
-  EXPECT_FALSE(delayed.are_copies_of_originals);
-  EXPECT_EQ(delayed.ref_signal, "dclk");
-  EXPECT_EQ(delayed.data_signal, "ddata");
-  EXPECT_EQ(delayed.ref_delay, 10);
-  EXPECT_EQ(delayed.data_delay, 4);
-
-  auto copies = ResolveDelayedSignalsUnderOptions(*c.decl, kRefDelay,
-                                                  kDataDelay, {false, false});
-  EXPECT_TRUE(copies.are_copies_of_originals);
-  EXPECT_EQ(copies.ref_signal, "clk");
-  EXPECT_EQ(copies.data_signal, "data");
-  EXPECT_EQ(copies.ref_delay, 0);
-  EXPECT_EQ(copies.data_delay, 0);
 }
 
 TEST(NegativeTimingCheckOptionFromSource,
-     PartialAndImplicitDelayedSignalsBecomeCopies) {
-  SimFixture f;
-  auto only_ref = ElaborateTimingCheck(
-      "  reg ntf;\n  reg dclk;\n",
-      "    $setuphold(posedge clk, data, -10, 20, ntf, , , dclk);", f);
-  ASSERT_NE(only_ref.decl, nullptr);
-  ASSERT_NE(only_ref.design, nullptr);
-  ASSERT_FALSE(only_ref.has_errors);
-  LowerAndRun(only_ref.design, f);
-  EXPECT_EQ(only_ref.decl->delayed_ref, "dclk");
-  EXPECT_TRUE(only_ref.decl->delayed_data.empty());
-
-  auto on =
-      ResolveDelayedSignalsUnderOptions(*only_ref.decl, 10, 0, {true, false});
-  EXPECT_EQ(on.ref_signal, "dclk");
-  EXPECT_EQ(on.data_signal, "data");
-  EXPECT_EQ(on.ref_delay, 10);
-
-  auto off =
-      ResolveDelayedSignalsUnderOptions(*only_ref.decl, 10, 0, {false, false});
-  EXPECT_TRUE(off.are_copies_of_originals);
-  EXPECT_EQ(off.ref_signal, "clk");
-  EXPECT_EQ(off.ref_delay, 0);
-
-  SimFixture g;
-  auto implicit_only = ElaborateTimingCheck(
-      "  reg ntf;\n", "    $setuphold(posedge clk, data, -10, 20, ntf);", g);
-  ASSERT_NE(implicit_only.decl, nullptr);
-  ASSERT_NE(implicit_only.design, nullptr);
-  ASSERT_FALSE(implicit_only.has_errors);
-  LowerAndRun(implicit_only.design, g);
-  ASSERT_TRUE(implicit_only.decl->delayed_ref.empty());
-  ASSERT_TRUE(implicit_only.decl->delayed_data.empty());
-  auto implicit_off = ResolveDelayedSignalsUnderOptions(*implicit_only.decl, 10,
-                                                        0, {false, false});
-  EXPECT_TRUE(implicit_off.are_copies_of_originals);
-  EXPECT_EQ(implicit_off.ref_signal, "clk");
-  EXPECT_EQ(implicit_off.data_signal, "data");
-  EXPECT_EQ(implicit_off.ref_delay, 0);
-}
-
-TEST(NegativeTimingCheckOptionFromSource, AllChecksOffSuppressesAndCollapses) {
+     AllChecksOffSuppressesTheNegativeCheck) {
   SimFixture f;
   auto c = ElaborateTimingCheck(
       "  reg ntf;\n  reg dclk, ddata;\n",
@@ -282,14 +217,6 @@ TEST(NegativeTimingCheckOptionFromSource, AllChecksOffSuppressesAndCollapses) {
   mgr.SetTimingCheckInvocationOptions({true, true});
   mgr.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
   EXPECT_FALSE(mgr.GetTimingChecks().front().negative_timing_check_enabled);
-
-  auto delayed =
-      ResolveDelayedSignalsUnderOptions(*c.decl, 10, 20, {true, true});
-  EXPECT_TRUE(delayed.are_copies_of_originals);
-  EXPECT_EQ(delayed.ref_signal, "clk");
-  EXPECT_EQ(delayed.data_signal, "data");
-  EXPECT_EQ(delayed.ref_delay, 0);
-  EXPECT_EQ(delayed.data_delay, 0);
 }
 
 TEST(NegativeTimingCheckOptionFromSource, RecremFollowsTheSameOptionBehavior) {
@@ -313,37 +240,6 @@ TEST(NegativeTimingCheckOptionFromSource, RecremFollowsTheSameOptionBehavior) {
   off.SetTimingCheckInvocationOptions({false, false});
   off.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
   EXPECT_FALSE(off.GetTimingChecks().front().negative_timing_check_enabled);
-}
-
-TEST(NegativeTimingCheckOptionFromSource, RecremDelayedSignalsUnderEachOption) {
-  SimFixture f;
-  auto c = ElaborateTimingCheck(
-      "  reg ntf;\n  reg dclr, dclk;\n",
-      "    $recrem(posedge clr, posedge clk, -5, 10, ntf, , , dclr, dclk);", f);
-  ASSERT_NE(c.decl, nullptr);
-  ASSERT_NE(c.design, nullptr);
-  ASSERT_FALSE(c.has_errors);
-  LowerAndRun(c.design, f);
-
-  auto on = ResolveDelayedSignalsUnderOptions(*c.decl, 5, 3, {true, false});
-  EXPECT_FALSE(on.are_copies_of_originals);
-  EXPECT_EQ(on.ref_signal, "dclr");
-  EXPECT_EQ(on.data_signal, "dclk");
-  EXPECT_EQ(on.ref_delay, 5);
-  EXPECT_EQ(on.data_delay, 3);
-
-  auto off = ResolveDelayedSignalsUnderOptions(*c.decl, 5, 3, {false, false});
-  EXPECT_TRUE(off.are_copies_of_originals);
-  EXPECT_EQ(off.ref_signal, "clr");
-  EXPECT_EQ(off.data_signal, "clk");
-  EXPECT_EQ(off.ref_delay, 0);
-
-  auto all_off = ResolveDelayedSignalsUnderOptions(*c.decl, 5, 3, {true, true});
-  EXPECT_TRUE(all_off.are_copies_of_originals);
-  EXPECT_EQ(all_off.ref_signal, "clr");
-  EXPECT_EQ(all_off.data_signal, "clk");
-  EXPECT_EQ(all_off.ref_delay, 0);
-  EXPECT_EQ(all_off.data_delay, 0);
 }
 
 TEST(NegativeTimingCheckOptionFromSource, NegativeHoldOnlyGatedByOption) {
@@ -370,13 +266,6 @@ TEST(NegativeTimingCheckOptionFromSource, NegativeHoldOnlyGatedByOption) {
   EXPECT_FALSE(off.GetTimingChecks().front().negative_timing_check_enabled);
   EXPECT_EQ(off.GetTimingChecks().front().limit, 10u);
   EXPECT_EQ(off.GetTimingChecks().front().limit2, 0u);
-
-  auto copies =
-      ResolveDelayedSignalsUnderOptions(*c.decl, 0, 4, {false, false});
-  EXPECT_TRUE(copies.are_copies_of_originals);
-  EXPECT_EQ(copies.ref_signal, "clk");
-  EXPECT_EQ(copies.data_signal, "data");
-  EXPECT_EQ(copies.data_delay, 0);
 }
 
 TEST(NegativeTimingCheckOptionFromSource, NegativeMinTypMaxLimitGatedByOption) {
@@ -393,33 +282,6 @@ TEST(NegativeTimingCheckOptionFromSource, NegativeMinTypMaxLimitGatedByOption) {
 
   EXPECT_FALSE(off.GetTimingChecks().front().negative_timing_check_enabled);
   EXPECT_EQ(off.GetTimingChecks().front().limit, 0u);
-}
-
-TEST(NegativeTimingCheckOptionFromSource, BitSelectDelayedSignalsCollapse) {
-  SimFixture f;
-  auto c = ElaborateTimingCheck(
-      "  reg ntf;\n  reg [1:0] dclk, ddata;\n",
-      "    $setuphold(posedge clk, data, -10, 20, ntf, , , dclk[0], ddata[1]);",
-      f);
-  ASSERT_NE(c.decl, nullptr);
-  ASSERT_NE(c.design, nullptr);
-  ASSERT_FALSE(c.has_errors);
-  LowerAndRun(c.design, f);
-  EXPECT_EQ(c.decl->delayed_ref, "dclk");
-  EXPECT_NE(c.decl->delayed_ref_expr, nullptr);
-  EXPECT_EQ(c.decl->delayed_data, "ddata");
-  EXPECT_NE(c.decl->delayed_data_expr, nullptr);
-
-  auto on = ResolveDelayedSignalsUnderOptions(*c.decl, 10, 0, {true, false});
-  EXPECT_FALSE(on.are_copies_of_originals);
-  EXPECT_EQ(on.ref_signal, "dclk");
-  EXPECT_EQ(on.ref_delay, 10);
-
-  auto off = ResolveDelayedSignalsUnderOptions(*c.decl, 10, 0, {false, false});
-  EXPECT_TRUE(off.are_copies_of_originals);
-  EXPECT_EQ(off.ref_signal, "clk");
-  EXPECT_EQ(off.data_signal, "data");
-  EXPECT_EQ(off.ref_delay, 0);
 }
 
 TEST(NegativeTimingCheckOptionFromSource,
@@ -443,31 +305,6 @@ TEST(NegativeTimingCheckOptionFromSource,
   EXPECT_FALSE(entry.negative_timing_check_enabled);
   EXPECT_EQ(entry.limit, 0u);
   EXPECT_EQ(entry.limit2, 20u);
-}
-
-TEST(NegativeTimingCheckOptionFromSource, DelayedDataOnlyDeclaredCollapses) {
-  SimFixture f;
-  auto c = ElaborateTimingCheck(
-      "  reg ntf;\n  reg ddata;\n",
-      "    $setuphold(posedge clk, data, -10, 20, ntf, , , , ddata);", f);
-  ASSERT_NE(c.decl, nullptr);
-  ASSERT_NE(c.design, nullptr);
-  ASSERT_FALSE(c.has_errors);
-  LowerAndRun(c.design, f);
-  ASSERT_TRUE(c.decl->delayed_ref.empty());
-  ASSERT_EQ(c.decl->delayed_data, "ddata");
-
-  auto on = ResolveDelayedSignalsUnderOptions(*c.decl, 10, 0, {true, false});
-  EXPECT_FALSE(on.are_copies_of_originals);
-  EXPECT_EQ(on.data_signal, "ddata");
-  EXPECT_EQ(on.ref_signal, "clk");
-  EXPECT_EQ(on.ref_delay, 10);
-
-  auto off = ResolveDelayedSignalsUnderOptions(*c.decl, 10, 0, {false, false});
-  EXPECT_TRUE(off.are_copies_of_originals);
-  EXPECT_EQ(off.ref_signal, "clk");
-  EXPECT_EQ(off.data_signal, "data");
-  EXPECT_EQ(off.ref_delay, 0);
 }
 
 TEST(NegativeTimingCheckOptionFromSource,
@@ -612,6 +449,7 @@ std::string DelayedSignalTrace(const std::string& check,
 
 constexpr TimingCheckInvocationOptions kAllOff = {true, true};
 constexpr TimingCheckInvocationOptions kWithoutTheOption = {false, false};
+constexpr TimingCheckInvocationOptions kWithTheOption = {true, false};
 constexpr const char* kUndelayedCopies = "dclk 1 100\ndd 11 115\nn 0\n";
 
 TEST(DelayedSignalCopiesRun, AllOffNegativeSetupholdIsSilentAndCopies) {
@@ -652,6 +490,27 @@ TEST(DelayedSignalCopiesRun, BitSelectCopiesFollowWithoutTheOption) {
                 "$setuphold(posedge clk, d[0], 20, -10, n, , , dclk, dd[1]);",
                 kWithoutTheOption),
             "dclk 1 100\ndd 1z 115\nn 0\n");
+}
+
+TEST(DelayedSignalCopiesRun, ReferenceCopyAloneTakesItsDelayWithTheOption) {
+  EXPECT_EQ(
+      DelayedSignalTrace("$setuphold(posedge clk, d, -10, 20, n, , , dclk);",
+                         kWithTheOption),
+      "dclk 1 111\nn 1\n");
+}
+
+TEST(DelayedSignalCopiesRun, DataCopyAloneTakesItsDelayWithTheOption) {
+  EXPECT_EQ(
+      DelayedSignalTrace("$setuphold(posedge clk, d, 20, -10, n, , , , dd);",
+                         kWithTheOption),
+      "dd 11 126\nn 0\n");
+}
+
+TEST(DelayedSignalCopiesRun, BitSelectCopiesTakeTheirDelaysWithTheOption) {
+  EXPECT_EQ(DelayedSignalTrace(
+                "$setuphold(posedge clk, d[0], 20, -10, n, , , dclk, dd[1]);",
+                kWithTheOption),
+            "dclk 1 100\ndd 1z 126\nn 0\n");
 }
 
 TEST(DelayedSignalCopiesRun, RecremCopiesFollowWithoutTheOption) {

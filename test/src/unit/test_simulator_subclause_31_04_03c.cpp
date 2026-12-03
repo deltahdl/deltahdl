@@ -247,4 +247,69 @@ TEST(DrivenTimingCheckEvaluation,
   EXPECT_EQ(FullskewReports(f), 0u);
 }
 
+TEST(DrivenTimingCheckEvaluation,
+     EventBasedFullskewTimecheckExactlyAtEitherLimitReportsNothing) {
+  SimFixture reference_first;
+  ASSERT_TRUE(RanFullskew("posedge r, posedge d, 10, 20, , 1",
+                          "    #5 r = 1'b1;\n"
+                          "    #10 d = 1'b1;\n",
+                          reference_first));
+  EXPECT_EQ(FullskewReports(reference_first), 0u);
+  SimFixture data_first;
+  ASSERT_TRUE(RanFullskew("posedge r, posedge d, 10, 20, , 1",
+                          "    #5 d = 1'b1;\n"
+                          "    #20 r = 1'b1;\n",
+                          data_first));
+  EXPECT_EQ(FullskewReports(data_first), 0u);
+}
+
+TEST(DrivenTimingCheckEvaluation,
+     EventBasedFullskewDataLeadingPastLimit2IsReported) {
+  SimFixture f;
+  ASSERT_TRUE(RanFullskew("posedge r, posedge d, 10, 20, , 1",
+                          "    #5 d = 1'b1;\n"
+                          "    #21 r = 1'b1;\n",
+                          f));
+  EXPECT_EQ(FullskewReports(f), 1u);
+}
+
+TEST(DrivenTimingCheckEvaluation,
+     ZeroLimitEventBasedFullskewOneUnitGapIsReportedInEitherOrder) {
+  SimFixture reference_first;
+  ASSERT_TRUE(RanFullskew("posedge r, posedge d, 0, 0, , 1",
+                          "    #5 r = 1'b1;\n"
+                          "    #1 d = 1'b1;\n",
+                          reference_first));
+  EXPECT_EQ(FullskewReports(reference_first), 1u);
+  SimFixture data_first;
+  ASSERT_TRUE(RanFullskew("posedge r, posedge d, 0, 0, , 1",
+                          "    #5 d = 1'b1;\n"
+                          "    #1 r = 1'b1;\n",
+                          data_first));
+  EXPECT_EQ(FullskewReports(data_first), 1u);
+}
+
+TEST(DrivenTimingCheckEvaluation,
+     EventBasedFullskewLateSecondTimestampReportsNothing) {
+  SimFixture f;
+  ASSERT_TRUE(RanFullskew("posedge r, posedge d, 10, 20, , 1",
+                          "    #5 r = 1'b1;\n"
+                          "    #5 r = 1'b0;\n"
+                          "    #40 r = 1'b1;\n",
+                          f));
+  EXPECT_EQ(FullskewReports(f), 0u);
+}
+
+TEST(DrivenTimingCheckEvaluation,
+     TimerFullskewTrueSecondReferenceReplacesTheWindowWithRemainActive) {
+  SimFixture f;
+  ASSERT_TRUE(RanFullskew("posedge r &&& en, posedge d, 10, 20, , 0, 1",
+                          "    #5 r = 1'b1;\n"
+                          "    #3 r = 1'b0;\n"
+                          "    #4 r = 1'b1;\n"
+                          "    #8 d = 1'b1;\n",
+                          f));
+  EXPECT_EQ(FullskewReports(f), 0u);
+}
+
 }  // namespace

@@ -8,6 +8,7 @@
 #include "fixture_simulator.h"
 #include "fixture_specify_manager.h"
 #include "parser/ast_specify.h"
+#include "simulator/lowerer.h"
 #include "simulator/sdf_parser.h"
 #include "simulator/specify.h"
 #include "simulator/specify_timing_check.h"
@@ -322,15 +323,6 @@ TEST_F(SdfTimingCheckMapping, CheckOnAnUndeclaredSignalReachesNothing) {
   EXPECT_EQ(Limit(TimingCheckKind::kHold), 12u);
   EXPECT_EQ(Limit(TimingCheckKind::kSetuphold), 13u);
   EXPECT_EQ(Limit2(TimingCheckKind::kSetuphold), 14u);
-}
-
-TEST_F(SdfTimingCheckMapping, AnnotatedSkewLimitIsTheOneTheCheckRunsOn) {
-  EXPECT_TRUE(mgr.CheckSkewViolation("clk", 100, "clk2", 150));
-
-  Run("(SKEW (posedge clk) (posedge clk2) (90))");
-
-  EXPECT_FALSE(mgr.CheckSkewViolation("clk", 100, "clk2", 150));
-  EXPECT_TRUE(mgr.CheckSkewViolation("clk", 100, "clk2", 200));
 }
 
 const char* const kConditionedDesign =
@@ -657,6 +649,51 @@ TEST(SdfTimingCheckInstanceScope,
 
   EXPECT_EQ(SetupLimitIn(*mgr, ""), 83u);
   EXPECT_EQ(SetupLimitIn(*mgr, "u_inner."), 37u);
+}
+
+std::string SkewRunDesign(int clk2_after) {
+  return "`timescale 1ns/1ns\n"
+         "module top(output reg clk = 0, output reg clk2 = 0);\n"
+         "  specify\n"
+         "    $skew(posedge clk, posedge clk2, 40);\n"
+         "  endspecify\n"
+         "  initial begin\n"
+         "    #100 clk = 1;\n"
+         "    #" +
+         std::to_string(clk2_after) +
+         " clk2 = 1;\n"
+         "  end\n"
+         "endmodule\n";
+}
+
+constexpr const char* kSkewRecord =
+    "  (CELL (CELLTYPE \"top\") (INSTANCE top) (TIMINGCHECK "
+    "(SKEW (posedge clk) (posedge clk2) (90))))\n";
+
+bool SkewReportedInARun(int clk2_after, bool annotated) {
+  SimFixture f;
+  auto* design = ElaborateSrc(SkewRunDesign(clk2_after), f);
+  if (design == nullptr || f.has_errors) {
+    ADD_FAILURE() << "the $skew design did not elaborate";
+    return false;
+  }
+  Lowerer lowerer(f.ctx, f.arena, f.diag);
+  lowerer.Lower(design);
+  SpecifyManager* mgr = f.ctx.GetSpecifyManager();
+  if (mgr == nullptr) {
+    ADD_FAILURE() << "lowering registered no timing check";
+    return false;
+  }
+  if (annotated) AnnotateUnderDesignRoot(DelayFileOf(kSkewRecord), *mgr, "top");
+  f.scheduler.Run();
+  return FindDiag(f, "$skew violation: data signal") != nullptr;
+}
+
+TEST(SdfTimingCheckRun, AnnotatedSkewLimitIsTheOneTheCheckRunsOn) {
+  EXPECT_TRUE(SkewReportedInARun(50, false));
+  EXPECT_FALSE(SkewReportedInARun(50, true));
+  EXPECT_FALSE(SkewReportedInARun(90, true));
+  EXPECT_TRUE(SkewReportedInARun(91, true));
 }
 
 const TimingCheckEntry* NegativeCheckAnnotated(const std::string& values,
