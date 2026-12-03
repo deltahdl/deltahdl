@@ -22,13 +22,11 @@ struct VcdDumpState {
   VcdWriter* GetDumpportsWriter() { return extended.writer; }
 
   void SetDumpFileName(std::string name);
-  const std::string& GetDumpFileName() const;
 
   void SetDumpportsFileName(std::string name);
   const std::string& GetDumpportsFileName() const;
 
   void SetDumpFileLiteral(std::string text);
-  const std::string& GetDumpFileLiteral() const;
 
   std::unordered_set<std::string> dumpports_scopes;
   std::unordered_set<std::string> dumpports_files;

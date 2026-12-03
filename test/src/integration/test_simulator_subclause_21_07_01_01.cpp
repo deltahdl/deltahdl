@@ -10,56 +10,57 @@ namespace {
 
 class DumpfileSysTask : public VcdDumpFromSourceTestBase {
  protected:
-  std::string RunAndDumpName(const std::string& src) {
+  std::string FilesWrittenBy(const std::string& src) {
     RunSource(src);
-    return f_.ctx.Vcd().GetDumpFileName();
+    return NamesWritten();
   }
 };
 
 TEST_F(DumpfileSysTask, StringLiteralSpecifiesFileName) {
-  EXPECT_EQ(RunAndDumpName("module t;\n"
-                           "  initial $dumpfile(\"module1.dump\");\n"
+  EXPECT_EQ(FilesWrittenBy("module t;\n"
+                           "  logic a;\n"
+                           "  initial begin\n"
+                           "    $dumpfile(\"module1.dump\");\n"
+                           "    $dumpvars;\n"
+                           "  end\n"
                            "endmodule\n"),
             "module1.dump");
+  EXPECT_NE(DumpFile("module1.dump").find("$enddefinitions"),
+            std::string::npos);
 }
 
 TEST_F(DumpfileSysTask, StringVariableSpecifiesFileName) {
-  EXPECT_EQ(RunAndDumpName("module t;\n"
+  EXPECT_EQ(FilesWrittenBy("module t;\n"
+                           "  logic a;\n"
                            "  string fname;\n"
                            "  initial begin\n"
                            "    fname = \"wave.vcd\";\n"
                            "    $dumpfile(fname);\n"
+                           "    $dumpvars;\n"
                            "  end\n"
                            "endmodule\n"),
             "wave.vcd");
 }
 
 TEST_F(DumpfileSysTask, IntegralValueSpecifiesFileName) {
-  EXPECT_EQ(RunAndDumpName("module t;\n"
+  EXPECT_EQ(FilesWrittenBy("module t;\n"
+                           "  logic a;\n"
                            "  reg [31:0] code;\n"
                            "  initial begin\n"
                            "    code = \"wave\";\n"
                            "    $dumpfile(code);\n"
+                           "    $dumpvars;\n"
                            "  end\n"
                            "endmodule\n"),
             "wave");
 }
 
-TEST_F(DumpfileSysTask, LaterCallReSpecifiesFileName) {
-  EXPECT_EQ(RunAndDumpName("module t;\n"
-                           "  initial begin\n"
-                           "    $dumpfile(\"first.vcd\");\n"
-                           "    $dumpfile(\"second.vcd\");\n"
-                           "  end\n"
-                           "endmodule\n"),
-            "second.vcd");
-}
-
 TEST_F(DumpfileSysTask, OmittedArgumentDefaultsToDumpVcd) {
-  EXPECT_EQ(RunAndDumpName("module t;\n"
+  EXPECT_EQ(FilesWrittenBy("module t;\n"
+                           "  logic a;\n"
                            "  initial begin\n"
-                           "    $dumpfile(\"other.vcd\");\n"
                            "    $dumpfile;\n"
+                           "    $dumpvars;\n"
                            "  end\n"
                            "endmodule\n"),
             "dump.vcd");

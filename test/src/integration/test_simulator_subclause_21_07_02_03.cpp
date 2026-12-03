@@ -5,11 +5,9 @@
 #include <string>
 #include <vector>
 
-#include "fixture_simulator.h"
 #include "fixture_vcd_dump_from_source.h"
 #include "fixture_vcd_dump_run.h"
 #include "helpers_text_lines.h"
-#include "simulator/lowerer.h"
 #include "simulator/vcd_writer.h"
 
 namespace delta {
@@ -21,24 +19,6 @@ class VcdKeywordCommandsE2E : public VcdDumpRunTestBase {
     return RunVcdDump(
         src, {.scope = scope,
               .registration = VcdSignalRegistration::kContextFiltered});
-  }
-
-  std::string HeaderAfterRun(const std::string& src,
-                             std::string* resolved_name = nullptr) {
-    SimFixture f;
-    auto* design = ElaborateSrc(src, f);
-    if (design == nullptr) return "<elaboration-failed>";
-    Lowerer lowerer(f.ctx, f.arena, f.diag);
-    lowerer.Lower(design);
-    f.scheduler.Run();
-    if (resolved_name != nullptr)
-      *resolved_name = f.ctx.Vcd().GetDumpFileName();
-    {
-      VcdWriter vcd(tmp_path_);
-      vcd.WriteHeader("1ns", f.ctx.Vcd().GetDumpFileLiteral());
-      vcd.EndDefinitions();
-    }
-    return ReadVcd();
   }
 };
 
@@ -196,11 +176,27 @@ TEST_F(VcdKeywordCommandsE2E, UwireNetVarTypeIsWire) {
   EXPECT_EQ(content.find("uwire"), std::string::npos);
 }
 
-TEST_F(VcdKeywordCommandsE2E, VersionReproducesStringLiteralDumpfile) {
-  auto content = HeaderAfterRun(
-      "module t;\n"
-      "  initial $dumpfile(\"dump1.dump\");\n"
-      "endmodule\n");
+class VcdVersionFromSource : public VcdDumpFromSourceTestBase {
+ protected:
+  std::string FileWrittenBy(const std::string& items, const std::string& call,
+                            const std::string& file) {
+    RunSource(
+        "module t;\n"
+        "  logic a;\n" +
+        items +
+        "  initial begin\n"
+        "    " +
+        call +
+        ";\n"
+        "    $dumpvars;\n"
+        "  end\n"
+        "endmodule\n");
+    return DumpFile(file);
+  }
+};
+
+TEST_F(VcdVersionFromSource, VersionReproducesStringLiteralDumpfile) {
+  auto content = FileWrittenBy("", "$dumpfile(\"dump1.dump\")", "dump1.dump");
   auto version = Section(content, "$version");
   ASSERT_FALSE(version.empty()) << content;
   EXPECT_NE(version.find("DeltaHDL"), std::string::npos) << version;
@@ -208,29 +204,20 @@ TEST_F(VcdKeywordCommandsE2E, VersionReproducesStringLiteralDumpfile) {
       << version;
 }
 
-TEST_F(VcdKeywordCommandsE2E, VersionKeepsVariableFilenameUnevaluated) {
-  std::string resolved;
-  auto content = HeaderAfterRun(
-      "module t;\n"
-      "  string fn;\n"
-      "  initial begin\n"
-      "    fn = \"resolved_name.vcd\";\n"
-      "    $dumpfile(fn);\n"
-      "  end\n"
-      "endmodule\n",
-      &resolved);
-  EXPECT_EQ(resolved, "resolved_name.vcd");
+TEST_F(VcdVersionFromSource, VersionKeepsVariableFilenameUnevaluated) {
+  auto content = FileWrittenBy("  string fn;\n",
+                               "fn = \"resolved_name.vcd\";\n"
+                               "    $dumpfile(fn)",
+                               "resolved_name.vcd");
   auto version = Section(content, "$version");
   ASSERT_FALSE(version.empty()) << content;
   EXPECT_NE(version.find("$dumpfile(fn)"), std::string::npos) << version;
   EXPECT_EQ(content.find("resolved_name"), std::string::npos) << content;
 }
 
-TEST_F(VcdKeywordCommandsE2E, VersionKeepsExpressionFilenameUnevaluated) {
-  auto content = HeaderAfterRun(
-      "module t;\n"
-      "  initial $dumpfile({\"part1\", \".vcd\"});\n"
-      "endmodule\n");
+TEST_F(VcdVersionFromSource, VersionKeepsExpressionFilenameUnevaluated) {
+  auto content =
+      FileWrittenBy("", "$dumpfile({\"part1\", \".vcd\"})", "part1.vcd");
   auto version = Section(content, "$version");
   ASSERT_FALSE(version.empty()) << content;
   EXPECT_NE(version.find("$dumpfile({\"part1\",\".vcd\"})"), std::string::npos)
@@ -238,55 +225,40 @@ TEST_F(VcdKeywordCommandsE2E, VersionKeepsExpressionFilenameUnevaluated) {
   EXPECT_EQ(content.find("part1.vcd"), std::string::npos) << content;
 }
 
-TEST_F(VcdKeywordCommandsE2E, VersionKeepsParameterFilenameUnevaluated) {
-  auto content = HeaderAfterRun(
-      "module t;\n"
-      "  parameter string P = \"param_name.vcd\";\n"
-      "  initial $dumpfile(P);\n"
-      "endmodule\n");
+TEST_F(VcdVersionFromSource, VersionKeepsParameterFilenameUnevaluated) {
+  auto content = FileWrittenBy("  parameter string P = \"param_name.vcd\";\n",
+                               "$dumpfile(P)", "param_name.vcd");
   auto version = Section(content, "$version");
   ASSERT_FALSE(version.empty()) << content;
   EXPECT_NE(version.find("$dumpfile(P)"), std::string::npos) << version;
   EXPECT_EQ(content.find("param_name"), std::string::npos) << content;
 }
 
-TEST_F(VcdKeywordCommandsE2E, VersionKeepsLocalparamFilenameUnevaluated) {
-  auto content = HeaderAfterRun(
-      "module t;\n"
-      "  localparam string LP = \"local_name.vcd\";\n"
-      "  initial $dumpfile(LP);\n"
-      "endmodule\n");
+TEST_F(VcdVersionFromSource, VersionKeepsLocalparamFilenameUnevaluated) {
+  auto content = FileWrittenBy("  localparam string LP = \"local_name.vcd\";\n",
+                               "$dumpfile(LP)", "local_name.vcd");
   auto version = Section(content, "$version");
   ASSERT_FALSE(version.empty()) << content;
   EXPECT_NE(version.find("$dumpfile(LP)"), std::string::npos) << version;
   EXPECT_EQ(content.find("local_name"), std::string::npos) << content;
 }
 
-TEST_F(VcdKeywordCommandsE2E, VersionKeepsFunctionCallFilenameUnevaluated) {
-  std::string resolved;
-  auto content = HeaderAfterRun(
-      "module t;\n"
+TEST_F(VcdVersionFromSource, VersionKeepsFunctionCallFilenameUnevaluated) {
+  auto content = FileWrittenBy(
       "  function string mkname();\n"
       "    return \"fn_name.vcd\";\n"
-      "  endfunction\n"
-      "  initial $dumpfile(mkname());\n"
-      "endmodule\n",
-      &resolved);
-  EXPECT_EQ(resolved, "fn_name.vcd");
+      "  endfunction\n",
+      "$dumpfile(mkname())", "fn_name.vcd");
   auto version = Section(content, "$version");
   ASSERT_FALSE(version.empty()) << content;
   EXPECT_NE(version.find("$dumpfile(mkname())"), std::string::npos) << version;
   EXPECT_EQ(content.find("fn_name"), std::string::npos) << content;
 }
 
-TEST_F(VcdKeywordCommandsE2E, VersionOmitsDumpfileWithoutCall) {
-  auto content = HeaderAfterRun(
-      "module t;\n"
-      "  logic a;\n"
-      "  initial a = 0;\n"
-      "endmodule\n");
-  EXPECT_NE(content.find("$version"), std::string::npos);
-  EXPECT_EQ(content.find("$dumpfile("), std::string::npos);
+TEST_F(VcdVersionFromSource, VersionOmitsDumpfileWithoutCall) {
+  auto content = FileWrittenBy("", "a = 0", "dump.vcd");
+  EXPECT_NE(content.find("$version"), std::string::npos) << content;
+  EXPECT_EQ(content.find("$dumpfile("), std::string::npos) << content;
 }
 
 TEST_F(VcdKeywordCommandsE2E, CommentSectionDelimitsSingleAndMultiLineText) {

@@ -23,20 +23,12 @@ void VcdDumpState::SetDumpFileName(std::string name) {
   four_state.file_name = std::move(name);
 }
 
-const std::string& VcdDumpState::GetDumpFileName() const {
-  return four_state.file_name;
-}
-
 void VcdDumpState::SetDumpportsFileName(std::string name) {
   extended.file_name = std::move(name);
 }
 
 const std::string& VcdDumpState::GetDumpportsFileName() const {
   return extended.file_name;
-}
-
-const std::string& VcdDumpState::GetDumpFileLiteral() const {
-  return four_state.file_literal;
 }
 
 void VcdDumpState::SetDumpFileLiteral(std::string text) {
