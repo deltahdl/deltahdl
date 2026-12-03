@@ -2,11 +2,11 @@
 
 #include <cctype>
 #include <cstddef>
+#include <filesystem>
 #include <string>
 #include <vector>
 
 #include "fixture_vcd_dump_from_source.h"
-#include "fixture_vcd_installed_writer.h"
 #include "helpers_text_lines.h"
 #include "helpers_vcd_var_decl.h"
 #include "simulator/vcd_writer.h"
@@ -14,12 +14,16 @@
 namespace delta {
 namespace {
 
-class VcdcloseKeyword : public VcdInstalledWriterTestBase {
+class VcdcloseKeyword : public VcdDumpFromSourceTestBase {
  protected:
-  std::string RunVcd(const std::string& src, bool close_file = true) {
-    return RunVcdDump(src, {.scope = "t", .close_file = close_file});
+  std::string RunVcd(const std::string& src,
+                     const std::string& file = "dump2.dump",
+                     bool close_file = true) {
+    RunSource(src, close_file);
+    return DumpFile(file);
   }
 };
+
 TEST_F(VcdcloseKeyword, ClosedFileEndsWithKeywordTimeEnd) {
   auto toks =
       Tokens(RunVcd("module t;\n"
@@ -80,7 +84,8 @@ TEST_F(VcdcloseKeyword, DefaultNamedDumpAlsoCloses) {
       "    $dumpports;\n"
       "    #10 a = 1'b1;\n"
       "  end\n"
-      "endmodule\n");
+      "endmodule\n",
+      "dumpports.vcd");
   EXPECT_NE(content.find("$vcdclose #10 $end"), std::string::npos);
 }
 
@@ -109,7 +114,8 @@ TEST_F(VcdcloseKeyword, IntegralVariableFilenameFormAlsoCloses) {
       "    $dumpports(, fn);\n"
       "    #10 a = 1'b1;\n"
       "  end\n"
-      "endmodule\n");
+      "endmodule\n",
+      "du2");
   EXPECT_NE(content.find("$vcdclose #10 $end"), std::string::npos);
 }
 
@@ -138,7 +144,8 @@ TEST_F(VcdcloseKeyword, DeclInitIntegralFilenameFormAlsoCloses) {
       "    $dumpports(, fn);\n"
       "    #10 a = 1'b1;\n"
       "  end\n"
-      "endmodule\n");
+      "endmodule\n",
+      "du2");
   EXPECT_NE(content.find("$vcdclose #10 $end"), std::string::npos);
 }
 
@@ -152,7 +159,8 @@ TEST_F(VcdcloseKeyword, ParameterFilenameFormAlsoCloses) {
       "    $dumpports(, FN);\n"
       "    #10 a = 1'b1;\n"
       "  end\n"
-      "endmodule\n");
+      "endmodule\n",
+      "du2");
   EXPECT_NE(content.find("$vcdclose #10 $end"), std::string::npos);
 }
 
@@ -230,7 +238,8 @@ TEST_F(VcdcloseKeyword, FourStateDumpNeverGainsVcdclose) {
       "    $dumpvars;\n"
       "    #10 a = 1'b1;\n"
       "  end\n"
-      "endmodule\n");
+      "endmodule\n",
+      "dump1.dump");
   ASSERT_NE(content.find("#10"), std::string::npos);
   EXPECT_EQ(content.find("$vcdclose"), std::string::npos);
 }
@@ -245,13 +254,13 @@ TEST_F(VcdcloseKeyword, NoKeywordWithoutCloseStep) {
       "    #10 a = 1'b1;\n"
       "  end\n"
       "endmodule\n",
-      false);
+      "dump2.dump", false);
   ASSERT_NE(content.find("#10"), std::string::npos);
   EXPECT_EQ(content.find("$vcdclose"), std::string::npos);
 }
 
 TEST_F(VcdcloseKeyword, WithoutOpenFileIsHarmless) {
-  VcdWriter vcd(tmp_path_ + "/cannot_open.vcd");
+  VcdWriter vcd((scratch_.dir / "no_such_dir" / "cannot_open.vcd").string());
   ASSERT_FALSE(vcd.IsOpen());
   vcd.SetExtended();
   vcd.WriteVcdClose(13000);

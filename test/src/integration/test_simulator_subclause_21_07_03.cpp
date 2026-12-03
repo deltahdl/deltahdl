@@ -4,21 +4,44 @@
 #include <string>
 #include <vector>
 
-#include "fixture_simulator.h"
-#include "fixture_vcd_installed_writer.h"
+#include "fixture_extended_vcd_from_source.h"
 #include "helpers_text_lines.h"
 #include "helpers_vcd_file_form.h"
-#include "simulator/lowerer.h"
+#include "simulator/vcd_dump_state.h"
 
 namespace delta {
 namespace {
 
-class CreatingExtendedVcd : public VcdInstalledWriterTestBase {
+class CreatingExtendedVcd : public ExtendedVcdFromSource {
  protected:
+  static std::string Design(const std::string& dut_items,
+                            const std::string& stimulus) {
+    return "module dut(input a, output b);\n"
+           "  assign b = a;\n" +
+           dut_items +
+           "endmodule\n"
+           "module t;\n"
+           "  logic a;\n"
+           "  wire b;\n"
+           "  dut u(a, b);\n"
+           "  initial begin\n" +
+           stimulus +
+           "  end\n"
+           "endmodule\n";
+  }
+
   std::string RunVcd(const std::string& src) {
-    return RunVcdDump(src, {.scope = "t"});
+    RunSource(src);
+    return DumpFile("dump2.dump");
+  }
+
+  std::string RunVcd(const std::string& dut_items,
+                     const std::string& stimulus) {
+    return RunVcd(Design(dut_items, stimulus));
   }
 };
+
+const char kCallAtStart[] = "  initial $dumpports(, \"dump2.dump\");\n";
 
 bool NoFusedCommands(const std::vector<std::string>& toks) {
   for (const auto& t : toks) {
@@ -28,112 +51,87 @@ bool NoFusedCommands(const std::vector<std::string>& toks) {
 }
 
 TEST_F(CreatingExtendedVcd, InsertTaskAndRunSimulationProducesDumpFile) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic clk;\n"
-      "  initial begin\n"
-      "    clk = 1'b0;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 clk = 1'b1;\n"
-      "  end\n"
-      "endmodule\n");
-  ASSERT_FALSE(content.empty());
-  EXPECT_NE(content.find("$enddefinitions"), std::string::npos);
-  EXPECT_NE(content.find("#10"), std::string::npos);
-  EXPECT_NE(content.find("1!"), std::string::npos);
+  auto content = RunVcd(kCallAtStart,
+                        "    a = 1'b0;\n"
+                        "    #10 a = 1'b1;\n");
+  EXPECT_EQ(content.rfind("$date", 0), 0u) << content;
+  EXPECT_NE(content.find("$enddefinitions"), std::string::npos) << content;
+  EXPECT_EQ(StatesFor(After(content, "#10"), PortCode(content, "u", "a")), "U")
+      << content;
+  EXPECT_EQ(StatesFor(After(content, "#10"), PortCode(content, "u", "b")), "H")
+      << content;
 }
 
 TEST_F(CreatingExtendedVcd, InsertedTaskDefinesDumpFileName) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic clk;\n"
-      "  initial begin\n"
-      "    clk = 1'b0;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 clk = 1'b1;\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_EQ(f.ctx.Vcd().GetDumpportsFileName(), "dump2.dump");
+  RunVcd(kCallAtStart,
+         "    a = 1'b0;\n"
+         "    #10 a = 1'b1;\n");
+  EXPECT_EQ(f_.ctx.Vcd().GetDumpportsFileName(), "dump2.dump");
+  EXPECT_EQ(NamesWritten(), "dump2.dump");
 }
 
 TEST_F(CreatingExtendedVcd, HeaderThenNodeInfoThenValueChanges) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "endmodule\n");
-  ExpectHeaderThenDefinitionsThenValueChanges(content, "$var reg 1 ! a $end",
-                                              "#10");
-  auto p_change = content.find("#10");
-  EXPECT_NE(content.find("1!", p_change), std::string::npos);
+  auto content = RunVcd(kCallAtStart,
+                        "    a = 1'b0;\n"
+                        "    #10 a = 1'b1;\n");
+  ExpectHeaderThenDefinitionsThenValueChanges(
+      content, "$var port 1 " + PortCode(content, "u", "a") + " a $end",
+      "\n#10\n");
+  EXPECT_EQ(StatesFor(After(content, "#10"), PortCode(content, "u", "a")), "U")
+      << content;
 }
 
-TEST_F(CreatingExtendedVcd, ValueChangesForAllSpecifiedVariables) {
+TEST_F(CreatingExtendedVcd, ValueChangesForAllSpecifiedPorts) {
   auto content = RunVcd(
+      "module dut(input a, input [3:0] n);\n"
+      "  initial $dumpports(, \"dump2.dump\");\n"
+      "endmodule\n"
       "module t;\n"
-      "  logic a;\n"
-      "  logic [3:0] b;\n"
+      "  logic a = 1'b0;\n"
+      "  logic [3:0] v = 4'b0000;\n"
+      "  dut u(a, v);\n"
       "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    b = 4'b0000;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
       "    #10 a = 1'b1;\n"
-      "    #10 b = 4'b1010;\n"
+      "    #10 v = 4'b1010;\n"
       "  end\n"
       "endmodule\n");
-  EXPECT_NE(content.find("$var reg 1 ! a $end"), std::string::npos);
-  EXPECT_NE(content.find("$var reg 4 \" b $end"), std::string::npos);
-  auto p_defs_end = content.find("$enddefinitions");
-  ASSERT_NE(p_defs_end, std::string::npos);
-  EXPECT_NE(content.find("1!", p_defs_end), std::string::npos);
-  EXPECT_NE(content.find("b1010 \"", p_defs_end), std::string::npos);
+  auto a = PortCode(content, "u", "a");
+  auto n = PortCode(content, "u", "n");
+  EXPECT_NE(content.find("$var port 1 " + a + " a $end"), std::string::npos)
+      << content;
+  EXPECT_NE(content.find("$var port [3:0] " + n + " n $end"), std::string::npos)
+      << content;
+  EXPECT_EQ(StatesFor(After(content, "#10"), a), "U") << content;
+  EXPECT_EQ(StatesFor(After(content, "#20"), n), "UDUD") << content;
 }
 
 TEST_F(CreatingExtendedVcd, TaskInsertedInTaskBodyStillCreatesFile) {
   auto content = RunVcd(
-      "module t;\n"
-      "  logic a;\n"
       "  task start_dump;\n"
       "    $dumpports(, \"dump2.dump\");\n"
       "  endtask\n"
-      "  initial begin\n"
+      "  initial start_dump;\n",
       "    a = 1'b0;\n"
-      "    start_dump;\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "endmodule\n");
-  EXPECT_NE(content.find("$timescale"), std::string::npos);
-  EXPECT_NE(content.find("$var reg 1 ! a $end"), std::string::npos);
-  EXPECT_NE(content.find("$enddefinitions"), std::string::npos);
-  EXPECT_NE(content.find("1!"), std::string::npos);
+      "    #10 a = 1'b1;\n");
+  auto a = PortCode(content, "u", "a");
+  EXPECT_NE(content.find("$timescale"), std::string::npos) << content;
+  EXPECT_NE(content.find("$var port 1 " + a + " a $end"), std::string::npos)
+      << content;
+  EXPECT_NE(content.find("$enddefinitions"), std::string::npos) << content;
+  EXPECT_EQ(StatesFor(After(content, "#10"), a), "U") << content;
 }
 
 TEST_F(CreatingExtendedVcd, InheritedFreeFormatCommandSeparation) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 a = 1'b1;\n"
-      "    #10 a = 1'b0;\n"
-      "  end\n"
-      "endmodule\n");
+  auto content = RunVcd(kCallAtStart,
+                        "    a = 1'b0;\n"
+                        "    #10 a = 1'b1;\n"
+                        "    #10 a = 1'b0;\n");
   auto toks = Tokens(content);
   ASSERT_FALSE(toks.empty());
   EXPECT_TRUE(NoFusedCommands(toks));
-  const char* openers[] = {"$date", "$version", "$timescale",      "$scope",
-                           "$var",  "$upscope", "$enddefinitions", "$dumpvars"};
+  const char* openers[] = {"$date",           "$version",   "$timescale",
+                           "$scope",          "$var",       "$upscope",
+                           "$enddefinitions", "$dumpports", "$vcdclose"};
   size_t opened = 0;
   for (const char* kw : openers) {
     size_t n = CountToken(toks, kw);
@@ -153,114 +151,70 @@ TEST_F(CreatingExtendedVcd, InheritedFreeFormatCommandSeparation) {
 
 TEST_F(CreatingExtendedVcd, ExtendedDumpFileIsAsciiText) {
   auto content = RunVcd(
+      "module dut(input s, input [7:0] v);\n"
+      "  initial $dumpports(, \"dump2.dump\");\n"
+      "endmodule\n"
       "module t;\n"
-      "  logic s;\n"
-      "  logic [7:0] v;\n"
+      "  logic s = 1'b0;\n"
+      "  logic [7:0] v = 8'b00000000;\n"
+      "  dut u(s, v);\n"
       "  initial begin\n"
-      "    s = 1'b0;\n"
-      "    v = 8'b00000000;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
       "    #10 v = 8'b10xz01zx;\n"
       "    #10 s = 1'bx;\n"
       "    #10 s = 1'bz;\n"
       "  end\n"
       "endmodule\n");
   ASSERT_FALSE(content.empty());
-  EXPECT_NE(content.find("b10xz01zx \""), std::string::npos);
-  EXPECT_NE(content.find("x!"), std::string::npos);
-  EXPECT_NE(content.find("z!"), std::string::npos);
+  EXPECT_EQ(StatesFor(After(content, "#10"), PortCode(content, "u", "v")),
+            "UDNZDUZN")
+      << content;
+  EXPECT_EQ(StatesFor(After(content, "#20"), PortCode(content, "u", "s")), "NZ")
+      << content;
   ExpectFileIsAsciiText(content);
 }
 
 TEST_F(CreatingExtendedVcd, TaskReachedFromAlwaysProcessStillCreatesFile) {
   auto content = RunVcd(
-      "module t;\n"
-      "  logic a;\n"
-      "  logic go;\n"
-      "  initial begin\n"
+      "  logic go = 1'b0;\n"
+      "  initial #5 go = 1'b1;\n"
+      "  always @(posedge go) $dumpports(, \"dump2.dump\");\n",
       "    a = 1'b0;\n"
-      "    go = 1'b0;\n"
-      "    #5 go = 1'b1;\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "  always @(posedge go) $dumpports(, \"dump2.dump\");\n"
-      "endmodule\n");
+      "    #15 a = 1'b1;\n");
   auto p_defs_end = content.find("$enddefinitions");
-  ASSERT_NE(p_defs_end, std::string::npos);
-  EXPECT_NE(content.find("$dumpvars", p_defs_end), std::string::npos);
-  EXPECT_NE(content.find("#15"), std::string::npos);
-  EXPECT_NE(content.find("1!", p_defs_end), std::string::npos);
+  ASSERT_NE(p_defs_end, std::string::npos) << content;
+  EXPECT_NE(content.find("\n$dumpports\n", p_defs_end), std::string::npos)
+      << content;
+  EXPECT_LT(content.find("\n#5\n"), content.find("\n$dumpports\n")) << content;
+  EXPECT_EQ(StatesFor(After(content, "#15"), PortCode(content, "u", "a")), "U")
+      << content;
 }
 
 TEST_F(CreatingExtendedVcd, DeclarationInitializedVariablesDumpedThroughFlow) {
   auto content = RunVcd(
+      "module dut(input a, input [3:0] n);\n"
+      "  initial $dumpports(, \"dump2.dump\");\n"
+      "endmodule\n"
       "module t;\n"
       "  logic a = 1'b0;\n"
       "  logic [3:0] v = 4'b0011;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 v = 4'b1100;\n"
-      "  end\n"
+      "  dut u(a, v);\n"
+      "  initial #10 v = 4'b1100;\n"
       "endmodule\n");
-  auto p_defs_end = content.find("$enddefinitions");
-  ASSERT_NE(p_defs_end, std::string::npos);
-  EXPECT_NE(content.find("0!", p_defs_end), std::string::npos);
-  EXPECT_NE(content.find("b11 \"", p_defs_end), std::string::npos);
-  EXPECT_NE(content.find("#10"), std::string::npos);
-  EXPECT_NE(content.find("b1100 \"", p_defs_end), std::string::npos);
+  auto checkpoint = Section(content, "$dumpports");
+  EXPECT_EQ(StatesFor(checkpoint, PortCode(content, "u", "a")), "D") << content;
+  EXPECT_EQ(StatesFor(checkpoint, PortCode(content, "u", "n")), "DDUU")
+      << content;
+  EXPECT_EQ(StatesFor(After(content, "#10"), PortCode(content, "u", "n")),
+            "UUDD")
+      << content;
 }
 
-TEST_F(CreatingExtendedVcd, InheritedRealValueFormatInExtendedFile) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a;\n"
-      "  real r;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    r = 3.5;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 r = 1.25;\n"
-      "  end\n"
-      "endmodule\n");
-  EXPECT_NE(content.find("r3.5 \""), std::string::npos);
-  EXPECT_NE(content.find("r1.25 \""), std::string::npos);
-  EXPECT_TRUE(NoFusedCommands(Tokens(content)));
-}
-
-TEST_F(CreatingExtendedVcd, WithoutInsertedTaskNoValueChangesRecorded) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "endmodule\n");
-  ASSERT_FALSE(content.empty());
-  EXPECT_NE(content.find("$enddefinitions"), std::string::npos);
-  EXPECT_EQ(content.find("$dumpvars"), std::string::npos);
-  EXPECT_EQ(content.find('#'), std::string::npos);
-  EXPECT_EQ(content.find("1!"), std::string::npos);
-}
-
-TEST_F(CreatingExtendedVcd, WithoutWriterInsertedTaskIsHarmless) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic a;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(ReadVcd().empty());
+TEST_F(CreatingExtendedVcd, WithoutInsertedTaskNoFileIsWritten) {
+  auto content = RunVcd("",
+                        "    a = 1'b0;\n"
+                        "    #10 a = 1'b1;\n");
+  EXPECT_EQ(content, "<no-such-file>");
+  EXPECT_EQ(NamesWritten(), "");
 }
 
 }  // namespace

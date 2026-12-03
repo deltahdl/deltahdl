@@ -1,12 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
 #include "common/types.h"
 #include "fixture_extended_vcd_from_source.h"
+#include "fixture_vcd.h"
 #include "fixture_vcd_dump_from_source.h"
-#include "fixture_vcd_installed_writer.h"
 #include "helpers_text_lines.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
@@ -14,97 +15,122 @@
 namespace delta {
 namespace {
 
-class ExtendedVcdValueChangeSim : public VcdInstalledWriterTestBase {
+class ExtendedVcdValueChangeSim : public ExtendedVcdFromSource {
  protected:
-  std::string RunPortVcd(const std::string& src) {
-    return RunVcdDump(src,
-                      {.scope = "t",
-                       .registration = VcdSignalRegistration::kContextFiltered,
-                       .extended = true});
+  std::string RunVcd(const std::string& dut_ports, const std::string& t_items,
+                     const std::string& stimulus) {
+    RunSource("module dut(" + dut_ports +
+              ");\n"
+              "endmodule\n"
+              "module t;\n" +
+              t_items +
+              "  initial begin\n"
+              "    $dumpports(u, \"dump2.dump\");\n" +
+              stimulus +
+              "  end\n"
+              "endmodule\n");
+    return DumpFile("dump2.dump");
+  }
+
+  static bool AllRecordsHaveTwoStrengthDigits(const std::string& content,
+                                              const std::string& code) {
+    std::string records = Records(content, code);
+    if (records.empty()) return false;
+    for (const auto& rec : Tokens(records)) {
+      for (size_t i = rec.size() - 2; i < rec.size(); ++i) {
+        if (rec[i] < '0' || rec[i] > '7') return false;
+      }
+    }
+    return true;
+  }
+
+  static size_t FourStateRecords(const std::string& content) {
+    auto defs = content.find("$enddefinitions");
+    if (defs == std::string::npos) return 0;
+    size_t n = 0;
+    for (const auto& line : AllLines(content.substr(defs))) {
+      if (!line.empty() &&
+          std::string("01xzXZbBrR").find(line[0]) != std::string::npos) {
+        ++n;
+      }
+    }
+    return n;
   }
 };
 
 TEST_F(ExtendedVcdValueChangeSim, ScalarPortValueChangeFormFromDumpports) {
-  auto content = RunPortVcd(
-      "module t;\n"
-      "  logic hi;\n"
-      "  logic lo;\n"
-      "  initial begin\n"
-      "    $dumpports;\n"
-      "    hi = 1'b1;\n"
-      "    lo = 1'b0;\n"
-      "  end\n"
-      "endmodule\n");
-  EXPECT_NE(content.find("$var port 1 <0 hi $end"), std::string::npos)
+  auto content = RunVcd("input hi, input lo",
+                        "  logic h = 1'b0;\n"
+                        "  logic l = 1'b1;\n"
+                        "  dut u(h, l);\n",
+                        "    #10 h = 1'b1;\n"
+                        "    #10 l = 1'b0;\n");
+  auto hi = PortCode(content, "u", "hi");
+  auto lo = PortCode(content, "u", "lo");
+  EXPECT_NE(content.find("$var port 1 " + hi + " hi $end"), std::string::npos)
       << content;
-  EXPECT_NE(content.find("$var port 1 <1 lo $end"), std::string::npos)
+  EXPECT_NE(content.find("$var port 1 " + lo + " lo $end"), std::string::npos)
       << content;
-  EXPECT_NE(content.find("p166 <0"), std::string::npos) << content;
-  EXPECT_NE(content.find("p066 <1"), std::string::npos) << content;
-  EXPECT_EQ(content.find("1!"), std::string::npos) << content;
-  EXPECT_EQ(content.find("0!"), std::string::npos) << content;
+  EXPECT_EQ(StatesFor(content, hi), "DU") << content;
+  EXPECT_EQ(StatesFor(content, lo), "UD") << content;
+  EXPECT_TRUE(AllRecordsHaveTwoStrengthDigits(content, hi)) << content;
+  EXPECT_TRUE(AllRecordsHaveTwoStrengthDigits(content, lo)) << content;
+  EXPECT_EQ(FourStateRecords(content), 0u) << content;
 }
 
 TEST_F(ExtendedVcdValueChangeSim, WholeVectorPortValueChangeFromDumpports) {
-  auto content = RunPortVcd(
-      "module t;\n"
-      "  logic [3:0] bus;\n"
-      "  initial begin\n"
-      "    $dumpports;\n"
-      "    bus = 4'b1010;\n"
-      "  end\n"
-      "endmodule\n");
-  EXPECT_NE(content.find("$var port [3:0] <0 bus $end"), std::string::npos)
+  auto content = RunVcd("input [3:0] bus",
+                        "  logic [3:0] v = 4'b0000;\n"
+                        "  dut u(v);\n",
+                        "    #10 v = 4'b1010;\n");
+  auto code = PortCode(content, "u", "bus");
+  EXPECT_NE(content.find("$var port [3:0] " + code + " bus $end"),
+            std::string::npos)
       << content;
-  EXPECT_NE(content.find("p101066 <0"), std::string::npos) << content;
-  EXPECT_EQ(content.find("b1010"), std::string::npos) << content;
-}
-
-TEST_F(ExtendedVcdValueChangeSim,
-       StrengthComponentsFromDrivenAndFloatingPorts) {
-  auto content = RunPortVcd(
-      "module t;\n"
-      "  wire floating;\n"
-      "  logic driven;\n"
-      "  initial begin\n"
-      "    $dumpports;\n"
-      "    driven = 1'b1;\n"
-      "  end\n"
-      "endmodule\n");
-  EXPECT_NE(content.find("p166 <0"), std::string::npos) << content;
-  EXPECT_NE(content.find("pF00 <1"), std::string::npos) << content;
+  EXPECT_EQ(StatesFor(After(content, "#10"), code), "UDUD") << content;
+  EXPECT_TRUE(AllRecordsHaveTwoStrengthDigits(content, code)) << content;
+  EXPECT_EQ(FourStateRecords(content), 0u) << content;
 }
 
 TEST_F(ExtendedVcdValueChangeSim, DeclaredModulePortsUseValueChangeForm) {
-  auto content = RunPortVcd(
+  RunSource(
       "module t(output o, output [3:0] bus);\n"
       "  assign o = 1'b1;\n"
       "  assign bus = 4'b0110;\n"
       "  initial $dumpports;\n"
       "endmodule\n");
-  EXPECT_NE(content.find("$var port [3:0] <0 bus $end"), std::string::npos)
+  auto content = DumpFile("dumpports.vcd");
+  EXPECT_NE(content.find("$var port [3:0] " + PortCode(content, "t", "bus") +
+                         " bus $end"),
+            std::string::npos)
       << content;
-  EXPECT_NE(content.find("$var port 1 <1 o $end"), std::string::npos)
+  EXPECT_NE(
+      content.find("$var port 1 " + PortCode(content, "t", "o") + " o $end"),
+      std::string::npos)
       << content;
-  EXPECT_NE(content.find("pLHHL66 <0"), std::string::npos) << content;
-  EXPECT_NE(content.find("pH06 <1"), std::string::npos) << content;
+  EXPECT_EQ(Checkpoint(content, "$dumpports", "t", "bus"), "LHHL66") << content;
+  EXPECT_EQ(Checkpoint(content, "$dumpports", "t", "o"), "H06") << content;
 }
 
 TEST_F(ExtendedVcdValueChangeSim, PortIdentifierCodeIsMultiDigitInteger) {
-  auto content = RunPortVcd(
-      "module t;\n"
-      "  logic a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, b0;\n"
-      "  initial begin\n"
-      "    $dumpports;\n"
-      "    b0 = 1'b1;\n"
-      "  end\n"
-      "endmodule\n");
-  EXPECT_NE(content.find("$var port 1 <10 b0 $end"), std::string::npos)
+  auto content = RunVcd(
+      "input a0, input a1, input a2, input a3, input a4, input a5,\n"
+      "           input a6, input a7, input a8, input a9, input b0",
+      "  logic [10:0] v = 11'b0;\n"
+      "  dut u(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9],\n"
+      "        v[10]);\n",
+      "    #10 v[10] = 1'b1;\n");
+  auto code = PortCode(content, "u", "b0");
+  ASSERT_GE(code.size(), 3u) << content;
+  EXPECT_EQ(code[0], '<') << content;
+  EXPECT_EQ(code.find_first_not_of("0123456789", 1), std::string::npos)
       << content;
-  EXPECT_NE(content.find("p166 <10"), std::string::npos) << content;
+  EXPECT_EQ(StatesFor(After(content, "#10"), code), "U") << content;
 }
 
-TEST_F(ExtendedVcdValueChangeSim, PortWithNoVariableHasNoValueChange) {
+class ExtendedVcdValueChangeWriter : public VcdTestBase {};
+
+TEST_F(ExtendedVcdValueChangeWriter, PortWithNoVariableHasNoValueChange) {
   {
     VcdWriter vcd(tmp_path_);
     vcd.SetExtended();

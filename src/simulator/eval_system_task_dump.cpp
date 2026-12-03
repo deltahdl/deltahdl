@@ -460,7 +460,6 @@ static void ExecDumpports(const Expr* expr, SimContext& ctx, Arena& arena) {
   }
   VcdWriter* vcd = ctx.OpenVcdDumpFromTask(VcdFileType::kExtended);
   if (!vcd) return;
-  vcd->SetExtended();
   size_t scope_end = expr->args.size() - (last_is_file ? 1 : 0);
   std::vector<std::string> scopes =
       CollectDumpportsScopes(expr, scope_end, ctx);

@@ -5,7 +5,7 @@
 
 #include "common/arena.h"
 #include "common/types.h"
-#include "fixture_vcd_installed_writer.h"
+#include "fixture_vcd_dump_run.h"
 #include "helpers_vcd_var_decl.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
@@ -13,13 +13,9 @@
 namespace delta {
 namespace {
 
-class VcdLogicTypeMapping : public VcdInstalledWriterTestBase {
+class VcdLogicTypeMapping : public VcdDumpRunTestBase {
  protected:
-  std::string RunVcd(const std::string& src) {
-    return RunVcdDump(
-        src, {.scope = "t",
-              .registration = VcdSignalRegistration::kContextFiltered});
-  }
+  std::string RunVcd(const std::string& src) { return RunVcdDump(src); }
 };
 
 TEST_F(VcdLogicTypeMapping, LogicVariableMasqueradesAsReg) {

@@ -188,6 +188,13 @@ class ExtendedVcdFromSource : public VcdDumpFromSourceTestBase {
     return content.substr(start, end - start);
   }
 
+  static std::string After(const std::string& content,
+                           const std::string& time) {
+    auto at = content.find("\n" + time + "\n");
+    if (at == std::string::npos) return "<no " + time + ">";
+    return content.substr(at);
+  }
+
   static size_t CountSections(const std::string& content,
                               const std::string& keyword) {
     size_t n = 0;

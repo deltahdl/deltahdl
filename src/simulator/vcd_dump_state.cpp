@@ -14,11 +14,6 @@ VcdDump& VcdDumpState::Dump(VcdFileType type) {
   return type == VcdFileType::kExtended ? extended : four_state;
 }
 
-void VcdDumpState::SetVcdWriter(VcdWriter* vcd) {
-  four_state.writer = vcd;
-  extended.writer = vcd;
-}
-
 void VcdDumpState::SetDumpFileName(std::string name) {
   four_state.file_name = std::move(name);
 }

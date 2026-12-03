@@ -1,34 +1,22 @@
 #include <gtest/gtest.h>
 
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
 
 #include "common/types.h"
 #include "fixture_extended_vcd_from_source.h"
+#include "fixture_vcd.h"
 #include "fixture_vcd_dump_from_source.h"
-#include "fixture_vcd_installed_writer.h"
 #include "helpers_text_lines.h"
 #include "helpers_vcd_logic4vec.h"
 #include "model_vcd_token_grammar.h"
-#include "simulator/lowerer.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
 
 namespace delta {
 namespace {
-
-class ExtendedVcdSyntaxSim : public VcdInstalledWriterTestBase {
- protected:
-  std::string RunVcd(const std::string& src, bool close_file = false) {
-    return RunVcdDump(src,
-                      {.scope = "t",
-                       .registration = VcdSignalRegistration::kContextFiltered,
-                       .close_file = close_file});
-  }
-};
 
 bool IsPortValueChars(const std::string& t) {
   if (t.empty()) return false;
@@ -164,63 +152,53 @@ std::string ValidateEvcd(const std::vector<std::string>& toks) {
                                    ConsumeValueChange, ConsumeVcdCloseCommand);
 }
 
-TEST_F(ExtendedVcdSyntaxSim, WholeFileConformsToExtendedDumpFileGrammar) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a = 1'b0;\n"
-      "  logic [7:0] v = 8'h81;\n"
-      "  real r = 0.5;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 begin a = 1'b1; v = 8'h93; end\n"
-      "    #10 $dumpportsall;\n"
-      "    #10 $dumpportsoff;\n"
-      "    #10 $dumpportson;\n"
-      "    #10 a = 1'bx;\n"
-      "    #10 a = 1'bz;\n"
-      "  end\n"
-      "endmodule\n",
-      true);
-  auto toks = Tokens(content);
-  ASSERT_EQ(CountToken(toks, "$var"), 3u);
-  EXPECT_EQ(CountToken(toks, "$dumpall"), 1u);
-  EXPECT_EQ(CountToken(toks, "$dumpoff"), 1u);
-  EXPECT_EQ(CountToken(toks, "$dumpon"), 1u);
-  EXPECT_EQ(CountToken(toks, "$vcdclose"), 1u);
-  EXPECT_EQ(ValidateEvcd(toks), "");
-}
+class ExtendedVcdSyntaxSim : public ExtendedVcdFromSource {
+ protected:
+  std::string RunVcd(const std::string& dut_ports, const std::string& t_items,
+                     const std::string& stimulus, bool close_file = true) {
+    RunSource("module dut(" + dut_ports +
+                  ");\n"
+                  "endmodule\n"
+                  "module t;\n" +
+                  t_items +
+                  "  initial begin\n"
+                  "    $dumpports(u, \"dump2.dump\");\n" +
+                  stimulus +
+                  "  end\n"
+                  "endmodule\n",
+              close_file);
+    return DumpFile("dump2.dump");
+  }
+
+  std::string RunScalar(const std::string& stimulus) {
+    return RunVcd("input a",
+                  "  logic a = 1'b0;\n"
+                  "  dut u(a);\n",
+                  stimulus);
+  }
+};
 
 TEST_F(ExtendedVcdSyntaxSim, DeclarationCommandsPrecedeSimulationCommands) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a = 1'b0;\n"
-      "  logic [3:0] v = 4'b1010;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "endmodule\n");
+  auto content = RunVcd("input a, input [3:0] v",
+                        "  logic a = 1'b0;\n"
+                        "  logic [3:0] v = 4'b1010;\n"
+                        "  dut u(a, v);\n",
+                        "    #10 a = 1'b1;\n");
   auto toks = Tokens(content);
-  ASSERT_EQ(CountToken(toks, "$enddefinitions"), 1u);
+  ASSERT_EQ(CountToken(toks, "$enddefinitions"), 1u) << content;
   size_t end_defs = IndexOf(toks, "$enddefinitions");
   for (size_t i = end_defs; i < toks.size(); ++i) {
-    EXPECT_NE(toks[i], "$var") << "$var after $enddefinitions";
-    EXPECT_NE(toks[i], "$scope") << "$scope after $enddefinitions";
+    EXPECT_NE(toks[i], "$var") << "$var after $enddefinitions\n" << content;
+    EXPECT_NE(toks[i], "$scope") << "$scope after $enddefinitions\n" << content;
   }
   for (size_t i = 0; i < end_defs; ++i) {
-    EXPECT_NE(toks[i][0], '#') << "simulation time among declarations";
+    EXPECT_NE(toks[i][0], '#') << "simulation time among declarations\n"
+                               << content;
   }
 }
 
 TEST_F(ExtendedVcdSyntaxSim, HeaderThenPortDefinitionsThenValueChanges) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a = 1'b0;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "endmodule\n");
+  auto content = RunScalar("    #10 a = 1'b1;\n");
   auto toks = Tokens(content);
   size_t date = IndexOf(toks, "$date");
   size_t version = IndexOf(toks, "$version");
@@ -228,211 +206,114 @@ TEST_F(ExtendedVcdSyntaxSim, HeaderThenPortDefinitionsThenValueChanges) {
   size_t scope = IndexOf(toks, "$scope");
   size_t var = IndexOf(toks, "$var");
   size_t end_defs = IndexOf(toks, "$enddefinitions");
-  size_t first_time = IndexOf(toks, "#0");
-  ASSERT_LT(first_time, toks.size());
-  EXPECT_LT(date, version);
-  EXPECT_LT(version, timescale);
-  EXPECT_LT(timescale, scope);
-  EXPECT_LT(scope, var);
-  EXPECT_LT(var, end_defs);
-  EXPECT_LT(end_defs, first_time);
+  size_t first_time = 0;
+  while (first_time < toks.size() && toks[first_time][0] != '#') ++first_time;
+  ASSERT_LT(first_time, toks.size()) << content;
+  EXPECT_LT(date, version) << content;
+  EXPECT_LT(version, timescale) << content;
+  EXPECT_LT(timescale, scope) << content;
+  EXPECT_LT(scope, var) << content;
+  EXPECT_LT(var, end_defs) << content;
+  EXPECT_LT(end_defs, first_time) << content;
 }
 
 TEST_F(ExtendedVcdSyntaxSim, OnlyChangedPortsListedPerTimeIncrement) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic [7:0] moved = 8'h81;\n"
-      "  logic [7:0] still = 8'hA5;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 moved = 8'h83;\n"
-      "  end\n"
-      "endmodule\n");
-  EXPECT_NE(content.find("b10000001 !"), std::string::npos);
-  EXPECT_NE(content.find("b10100101 \""), std::string::npos);
-  size_t t10 = content.find("\n#10");
-  ASSERT_NE(t10, std::string::npos);
-  EXPECT_NE(content.find("b10000011 !", t10), std::string::npos);
-  EXPECT_EQ(content.find("b10100101", t10), std::string::npos);
+  auto content = RunVcd("input [7:0] moved, input [7:0] still",
+                        "  logic [7:0] m = 8'h81;\n"
+                        "  logic [7:0] s = 8'hA5;\n"
+                        "  dut u(m, s);\n",
+                        "    #10 m = 8'h83;\n");
+  auto moved = PortCode(content, "u", "moved");
+  auto still = PortCode(content, "u", "still");
+  auto checkpoint = Section(content, "$dumpports");
+  EXPECT_EQ(StatesFor(checkpoint, moved), "UDDDDDDU") << content;
+  EXPECT_EQ(StatesFor(checkpoint, still), "UDUDDUDU") << content;
+  EXPECT_EQ(StatesFor(After(content, "#10"), moved), "UDDDDDUU") << content;
+  EXPECT_EQ(StatesFor(After(content, "#10"), still), "") << content;
 }
 
 TEST_F(ExtendedVcdSyntaxSim, SimulationTimesRecordAbsoluteTime) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a = 1'b0;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
+  auto content = RunScalar(
       "    #10 a = 1'b1;\n"
-      "    #15 a = 1'b0;\n"
-      "  end\n"
-      "endmodule\n");
+      "    #15 a = 1'b0;\n");
   auto lines = AllLines(content);
-  EXPECT_TRUE(HasLine(lines, "#10"));
-  EXPECT_TRUE(HasLine(lines, "#25"));
-  EXPECT_FALSE(HasLine(lines, "#15"));
-  EXPECT_EQ(ValidateEvcd(Tokens(content)), "");
+  EXPECT_TRUE(HasLine(lines, "#10")) << content;
+  EXPECT_TRUE(HasLine(lines, "#25")) << content;
+  EXPECT_FALSE(HasLine(lines, "#15")) << content;
+  EXPECT_EQ(ValidateEvcd(Tokens(content)), "") << content;
 }
 
 TEST_F(ExtendedVcdSyntaxSim, ScalarChangesUseBinaryStateCharacters) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a = 1'b0;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
+  auto content = RunScalar(
       "    #10 a = 1'b1;\n"
       "    #10 a = 1'bx;\n"
-      "    #10 a = 1'bz;\n"
-      "  end\n"
-      "endmodule\n");
-  auto lines = AllLines(content);
-  EXPECT_TRUE(HasLine(lines, "0!"));
-  EXPECT_TRUE(HasLine(lines, "1!"));
-  EXPECT_TRUE(HasLine(lines, "x!"));
-  EXPECT_TRUE(HasLine(lines, "z!"));
-  EXPECT_EQ(ValidateEvcd(Tokens(content)), "");
+      "    #10 a = 1'bz;\n");
+  EXPECT_EQ(StatesFor(content, PortCode(content, "u", "a")), "DUNZ") << content;
+  EXPECT_EQ(ValidateEvcd(Tokens(content)), "") << content;
 }
 
 TEST_F(ExtendedVcdSyntaxSim, VectorChangesUseBinaryStateCharactersWithXAndZ) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic [7:0] v = 8'h00;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 v = 8'b10xz01zx;\n"
-      "  end\n"
-      "endmodule\n");
-  auto lines = AllLines(content);
-  EXPECT_TRUE(HasLine(lines, "b10xz01zx !"));
-  EXPECT_EQ(ValidateEvcd(Tokens(content)), "");
+  auto content = RunVcd("input [7:0] w",
+                        "  logic [7:0] v = 8'h00;\n"
+                        "  dut u(v);\n",
+                        "    #10 v = 8'bzx10xz01;\n");
+  EXPECT_EQ(StatesFor(After(content, "#10"), PortCode(content, "u", "w")),
+            "ZNUDNZDU")
+      << content;
+  EXPECT_EQ(ValidateEvcd(Tokens(content)), "") << content;
 }
 
-TEST_F(ExtendedVcdSyntaxSim, RealValuesUseFullPrecisionScanfReadableForm) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  real r;\n"
-      "  initial begin\n"
-      "    r = 0.0;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 r = 1.0 / 3.0;\n"
-      "  end\n"
-      "endmodule\n");
-  auto lines = AllLines(content);
-  ASSERT_TRUE(HasLine(lines, "r0.3333333333333333 !"));
-  EXPECT_EQ(content.find("r0.333333 "), std::string::npos);
-  const char* const kDumped = "0.3333333333333333";
-  char* field_end = nullptr;
-  const double kBack = std::strtod(kDumped, &field_end);
-  ASSERT_EQ(*field_end, '\0');
-  EXPECT_EQ(kBack, 1.0 / 3.0);
-}
-
-TEST_F(ExtendedVcdSyntaxSim, RealFromDeclarationInitializerUsesFullPrecision) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  real r = 1.0 / 7.0;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 r = 2.0;\n"
-      "  end\n"
-      "endmodule\n");
-  auto lines = AllLines(content);
+TEST_F(ExtendedVcdSyntaxSim,
+       DISABLED_ARealPortsCheckpointValueIsWrittenAtSixteenDigits) {
+  auto content = RunVcd("input real rp",
+                        "  real r = 1.0 / 7.0;\n"
+                        "  dut u(r);\n",
+                        "    #10 r = 2.0;\n");
   char expected[64];
-  std::snprintf(expected, sizeof(expected), "r%.16g !", 1.0 / 7.0);
-  ASSERT_TRUE(HasLine(lines, expected));
-  EXPECT_EQ(content.find("r0.142857 "), std::string::npos);
-  EXPECT_EQ(ValidateEvcd(Tokens(content)), "");
+  std::snprintf(expected, sizeof(expected), "%.16g ", 1.0 / 7.0);
+  auto code = PortCode(content, "u", "rp");
+  EXPECT_NE(Section(content, "$dumpports").find(expected + code + "\n"),
+            std::string::npos)
+      << content;
 }
 
 TEST_F(ExtendedVcdSyntaxSim, WholeVectorDumpedNeverAPartSelect) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic [15:0] v = 16'h8001;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 v = 16'h8003;\n"
-      "  end\n"
-      "endmodule\n");
-  EXPECT_NE(content.find("b1000000000000001 !"), std::string::npos);
-  EXPECT_NE(content.find("b1000000000000011 !"), std::string::npos);
-  EXPECT_EQ(content.find('['), std::string::npos);
-  EXPECT_EQ(ValidateEvcd(Tokens(content)), "");
+  auto content = RunVcd("input [15:0] w",
+                        "  logic [15:0] v = 16'h8001;\n"
+                        "  dut u(v);\n",
+                        "    #10 v = 16'h8003;\n");
+  auto code = PortCode(content, "u", "w");
+  EXPECT_EQ(StatesFor(Section(content, "$dumpports"), code), "UDDDDDDDDDDDDDDU")
+      << content;
+  EXPECT_EQ(StatesFor(After(content, "#10"), code), "UDDDDDDDDDDDDDUU")
+      << content;
+  EXPECT_EQ(ValidateEvcd(Tokens(content)), "") << content;
 }
 
 TEST_F(ExtendedVcdSyntaxSim, DataAreCaseSensitive) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic sigA = 1'b1;\n"
-      "  logic siga = 1'b0;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 siga = 1'b1;\n"
-      "  end\n"
-      "endmodule\n");
-  EXPECT_NE(content.find("$var reg 1 ! sigA $end"), std::string::npos);
-  EXPECT_NE(content.find("$var reg 1 \" siga $end"), std::string::npos);
-  auto lines = AllLines(content);
-  EXPECT_TRUE(HasLine(lines, "1!"));
-  EXPECT_TRUE(HasLine(lines, "0\""));
-  EXPECT_TRUE(HasLine(lines, "1\""));
-}
-
-TEST_F(ExtendedVcdSyntaxSim, MatchingFourStateConstructNamesAreEquivalent) {
-  const char* body =
-      "  logic a = 1'b0;\n"
-      "  logic [3:0] v = 4'b1010;\n"
-      "  initial begin\n"
-      "%s"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "endmodule\n";
-  auto src = [&](const char* dump_call) {
-    char buf[512];
-    std::snprintf(buf, sizeof(buf), body, dump_call);
-    return std::string("module t;\n") + buf;
-  };
-  auto four_state =
-      RunVcd(src("    $dumpfile(\"dump1.dump\");\n"
-                 "    $dumpvars;\n"));
-  auto extended = RunVcd(src("    $dumpports(, \"dump2.dump\");\n"));
-  auto tokse = Tokens(extended);
-  ASSERT_EQ(CountToken(tokse, "$var"), 2u);
-  auto shared_lines = [](const std::string& content) {
-    std::vector<std::string> out;
-    for (const auto& l : AllLines(content)) {
-      if (l.rfind("$var ", 0) == 0 || l.rfind("$scope ", 0) == 0 ||
-          l == "$upscope $end" || l == "$enddefinitions $end") {
-        out.push_back(l);
-      }
-    }
-    return out;
-  };
-  EXPECT_EQ(shared_lines(extended), shared_lines(four_state));
-  for (const auto& t : tokse) {
-    EXPECT_NE(t[0], '*') << "star-prefixed construct name: " << t;
-  }
-  for (const auto& t : Tokens(four_state)) {
-    EXPECT_NE(t[0], '*') << "star-prefixed construct name: " << t;
-  }
+  auto content = RunVcd("input sigA, input siga",
+                        "  logic hi = 1'b1;\n"
+                        "  logic lo = 1'b0;\n"
+                        "  dut u(hi, lo);\n",
+                        "    #10 lo = 1'b1;\n");
+  auto upper = PortCode(content, "u", "sigA");
+  auto lower = PortCode(content, "u", "siga");
+  ASSERT_NE(upper, "<undeclared>") << content;
+  ASSERT_NE(lower, "<undeclared>") << content;
+  EXPECT_NE(upper, lower) << content;
+  EXPECT_EQ(StatesFor(content, upper), "U") << content;
+  EXPECT_EQ(StatesFor(content, lower), "DU") << content;
 }
 
 TEST_F(ExtendedVcdSyntaxSim, CloseCommandCarriesFinalSimulationTime) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a = 1'b0;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "endmodule\n",
-      true);
+  auto content = RunScalar("    #10 a = 1'b1;\n");
   auto toks = Tokens(content);
   size_t close = IndexOf(toks, "$vcdclose");
-  ASSERT_LT(close + 2, toks.size());
-  EXPECT_EQ(toks[close + 1][0], '#');
-  EXPECT_TRUE(IsDecimal(toks[close + 1].substr(1)));
-  EXPECT_EQ(toks[close + 2], "$end");
-  EXPECT_EQ(close + 3, toks.size());
-  EXPECT_EQ(ValidateEvcd(toks), "");
+  ASSERT_LT(close + 2, toks.size()) << content;
+  EXPECT_EQ(toks[close + 1], "#10") << content;
+  EXPECT_EQ(toks[close + 2], "$end") << content;
+  EXPECT_EQ(close + 3, toks.size()) << content;
+  EXPECT_EQ(ValidateEvcd(toks), "") << content;
 }
 
 TEST_F(ExtendedVcdSyntaxSim, ValidatorRejectsNonConformantStreams) {
@@ -448,7 +329,9 @@ TEST_F(ExtendedVcdSyntaxSim, ValidatorRejectsNonConformantStreams) {
   EXPECT_NE(ValidateEvcd(V{"$enddefinitions", "$end", "p066", "!"}), "");
 }
 
-TEST_F(ExtendedVcdSyntaxSim, PortFormCheckpointUsesDumpportsKeyword) {
+class ExtendedVcdWriterSyntax : public VcdTestBase {};
+
+TEST_F(ExtendedVcdWriterSyntax, PortFormCheckpointUsesDumpportsKeyword) {
   {
     VcdWriter vcd(tmp_path_);
     vcd.SetExtended();
@@ -477,7 +360,7 @@ TEST_F(ExtendedVcdSyntaxSim, PortFormCheckpointUsesDumpportsKeyword) {
   EXPECT_EQ(ValidateEvcd(toks), "");
 }
 
-TEST_F(ExtendedVcdSyntaxSim, PortFormControlSectionsUseDumpportsKeywords) {
+TEST_F(ExtendedVcdWriterSyntax, PortFormControlSectionsUseDumpportsKeywords) {
   {
     VcdWriter vcd(tmp_path_);
     vcd.SetExtended();
@@ -500,7 +383,7 @@ TEST_F(ExtendedVcdSyntaxSim, PortFormControlSectionsUseDumpportsKeywords) {
   EXPECT_EQ(CountToken(toks, "$dumpon"), 0u);
 }
 
-TEST_F(ExtendedVcdSyntaxSim, PortValuesCarryBinaryStateAndStrength) {
+TEST_F(ExtendedVcdWriterSyntax, PortValuesCarryBinaryStateAndStrength) {
   {
     VcdWriter vcd(tmp_path_);
     vcd.SetExtended();

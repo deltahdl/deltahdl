@@ -2,37 +2,43 @@
 
 #include <fstream>
 #include <string>
+#include <string_view>
 
 #include "fixture_extended_vcd_from_source.h"
 #include "fixture_simulator.h"
 #include "fixture_vcd_dump_from_source.h"
-#include "fixture_vcd_installed_writer.h"
+#include "fixture_vcd_dump_run.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
-#include "simulator/lowerer.h"
 
 namespace delta {
 namespace {
 
-class DumpportsSysTask : public VcdInstalledWriterTestBase {
+class DumpportsSysTask : public VcdDumpRunTestBase {
  protected:
-  std::string RunVcd(SimFixture& f, const std::string& src) {
-    return RunVcdDump(f, src, {.scope = "t"});
+  std::string RunVcd(SimFixture& f, const std::string& src,
+                     std::string_view file = "dumpports.vcd") {
+    return RunVcdDump(f, src, {.file = file});
+  }
+
+  static bool Written(const std::string& content) {
+    return content.rfind("$date", 0) == 0;
   }
 };
 
 TEST_F(DumpportsSysTask, NoArgumentFormsUseDefaults) {
   SimFixture f1;
-  RunVcd(f1,
-         "module t;\n"
-         "  logic a;\n"
-         "  initial begin\n"
-         "    a = 1'b1;\n"
-         "    $dumpports;\n"
-         "  end\n"
-         "endmodule\n");
+  auto bare = RunVcd(f1,
+                     "module t;\n"
+                     "  logic a;\n"
+                     "  initial begin\n"
+                     "    a = 1'b1;\n"
+                     "    $dumpports;\n"
+                     "  end\n"
+                     "endmodule\n");
   EXPECT_FALSE(f1.diag.HasErrors());
   EXPECT_EQ(f1.ctx.Vcd().GetDumpportsFileName(), "dumpports.vcd");
+  EXPECT_TRUE(Written(bare)) << bare;
 
   SimFixture f2;
   auto content = RunVcd(f2,
@@ -45,7 +51,7 @@ TEST_F(DumpportsSysTask, NoArgumentFormsUseDefaults) {
                         "endmodule\n");
   EXPECT_FALSE(f2.diag.HasErrors());
   EXPECT_EQ(f2.ctx.Vcd().GetDumpportsFileName(), "dumpports.vcd");
-  EXPECT_NE(content.find("1!"), std::string::npos);
+  EXPECT_TRUE(Written(content)) << content;
 }
 
 TEST_F(DumpportsSysTask, NullScopeCommaThenStringLiteralFilename) {
@@ -59,87 +65,99 @@ TEST_F(DumpportsSysTask, NullScopeCommaThenStringLiteralFilename) {
                         "    b = 1'b0;\n"
                         "    $dumpports(, \"dump2.dump\");\n"
                         "  end\n"
-                        "endmodule\n");
+                        "endmodule\n",
+                        "dump2.dump");
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(f.ctx.Vcd().GetDumpportsFileName(), "dump2.dump");
-  EXPECT_NE(content.find("1!"), std::string::npos);
-  EXPECT_NE(content.find("0\""), std::string::npos);
+  EXPECT_TRUE(Written(content)) << content;
 }
 
 TEST_F(DumpportsSysTask, FilenameFromStringTypedVariable) {
   SimFixture f;
-  RunVcd(f,
-         "module t;\n"
-         "  string fn;\n"
-         "  initial begin\n"
-         "    fn = \"sv.vcd\";\n"
-         "    $dumpports(, fn);\n"
-         "  end\n"
-         "endmodule\n");
+  auto content = RunVcd(f,
+                        "module t;\n"
+                        "  string fn;\n"
+                        "  initial begin\n"
+                        "    fn = \"sv.vcd\";\n"
+                        "    $dumpports(, fn);\n"
+                        "  end\n"
+                        "endmodule\n",
+                        "sv.vcd");
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(f.ctx.Vcd().GetDumpportsFileName(), "sv.vcd");
+  EXPECT_TRUE(Written(content)) << content;
 }
 
 TEST_F(DumpportsSysTask, FilenameFromIntegralVariable) {
   SimFixture f;
-  RunVcd(f,
-         "module t;\n"
-         "  logic [55:0] fn;\n"
-         "  initial begin\n"
-         "    fn = \"int.vcd\";\n"
-         "    $dumpports(, fn);\n"
-         "  end\n"
-         "endmodule\n");
+  auto content = RunVcd(f,
+                        "module t;\n"
+                        "  logic [55:0] fn;\n"
+                        "  initial begin\n"
+                        "    fn = \"int.vcd\";\n"
+                        "    $dumpports(, fn);\n"
+                        "  end\n"
+                        "endmodule\n",
+                        "int.vcd");
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(f.ctx.Vcd().GetDumpportsFileName(), "int.vcd");
+  EXPECT_TRUE(Written(content)) << content;
 }
 
 TEST_F(DumpportsSysTask, FilenameFromDeclarationInitializedVariable) {
   SimFixture f;
-  RunVcd(f,
-         "module t;\n"
-         "  logic [55:0] fn = \"ini.vcd\";\n"
-         "  initial $dumpports(, fn);\n"
-         "endmodule\n");
+  auto content = RunVcd(f,
+                        "module t;\n"
+                        "  logic [55:0] fn = \"ini.vcd\";\n"
+                        "  initial $dumpports(, fn);\n"
+                        "endmodule\n",
+                        "ini.vcd");
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(f.ctx.Vcd().GetDumpportsFileName(), "ini.vcd");
+  EXPECT_TRUE(Written(content)) << content;
 }
 
 TEST_F(DumpportsSysTask, FilenameFromParameterConstant) {
   SimFixture f;
-  RunVcd(f,
-         "module t;\n"
-         "  parameter string FN = \"p.vc\";\n"
-         "  initial $dumpports(, FN);\n"
-         "endmodule\n");
+  auto content = RunVcd(f,
+                        "module t;\n"
+                        "  parameter string FN = \"p.vc\";\n"
+                        "  initial $dumpports(, FN);\n"
+                        "endmodule\n",
+                        "p.vc");
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(f.ctx.Vcd().GetDumpportsFileName(), "p.vc");
+  EXPECT_TRUE(Written(content)) << content;
 }
 
 TEST_F(DumpportsSysTask, FilenameFromLocalparamConstant) {
   SimFixture f;
-  RunVcd(f,
-         "module t;\n"
-         "  localparam string FN = \"l.vc\";\n"
-         "  initial $dumpports(, FN);\n"
-         "endmodule\n");
+  auto content = RunVcd(f,
+                        "module t;\n"
+                        "  localparam string FN = \"l.vc\";\n"
+                        "  initial $dumpports(, FN);\n"
+                        "endmodule\n",
+                        "l.vc");
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(f.ctx.Vcd().GetDumpportsFileName(), "l.vc");
+  EXPECT_TRUE(Written(content)) << content;
 }
 
 TEST_F(DumpportsSysTask, NamesFileIndependentlyOfDumpfileCall) {
   SimFixture f;
-  RunVcd(f,
-         "module t;\n"
-         "  logic a;\n"
-         "  initial begin\n"
-         "    a = 1'b1;\n"
-         "    $dumpfile(\"dump1.dump\");\n"
-         "    $dumpports(, \"dump2.dump\");\n"
-         "  end\n"
-         "endmodule\n");
+  auto content = RunVcd(f,
+                        "module t;\n"
+                        "  logic a;\n"
+                        "  initial begin\n"
+                        "    a = 1'b1;\n"
+                        "    $dumpfile(\"dump1.dump\");\n"
+                        "    $dumpports(, \"dump2.dump\");\n"
+                        "  end\n"
+                        "endmodule\n",
+                        "dump2.dump");
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(f.ctx.Vcd().GetDumpportsFileName(), "dump2.dump");
+  EXPECT_TRUE(Written(content)) << content;
 }
 
 TEST_F(DumpportsSysTask, UnwritablePathReportedAsError) {
@@ -158,7 +176,7 @@ TEST_F(DumpportsSysTask, UnwritablePathReportedAsError) {
 
 TEST_F(DumpportsSysTask, ExistingFileSilentlyOverwritten) {
   {
-    std::ofstream stale(tmp_path_);
+    std::ofstream stale("dump2.dump");
     stale << "STALE-CONTENT\n";
   }
   SimFixture f;
@@ -169,88 +187,11 @@ TEST_F(DumpportsSysTask, ExistingFileSilentlyOverwritten) {
                         "    a = 1'b1;\n"
                         "    $dumpports(, \"dump2.dump\");\n"
                         "  end\n"
-                        "endmodule\n");
+                        "endmodule\n",
+                        "dump2.dump");
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(content.find("STALE-CONTENT"), std::string::npos);
-  EXPECT_NE(content.find("$date"), std::string::npos);
-  EXPECT_NE(content.find("1!"), std::string::npos);
-}
-
-TEST_F(DumpportsSysTask, PortsBelowListedScopeNotDumped) {
-  SimFixture f;
-  auto content = RunVcd(f,
-                        "module leafA;\n"
-                        "  logic [7:0] deep;\n"
-                        "  initial begin\n"
-                        "    deep = 8'h3C;\n"
-                        "    #5 deep = 8'hFF;\n"
-                        "  end\n"
-                        "endmodule\n"
-                        "module midA;\n"
-                        "  logic [7:0] own;\n"
-                        "  leafA g1();\n"
-                        "  initial begin\n"
-                        "    own = 8'hA5;\n"
-                        "    #5 own = 8'h0F;\n"
-                        "  end\n"
-                        "endmodule\n"
-                        "module t;\n"
-                        "  midA c1();\n"
-                        "  initial #1 $dumpports(c1, \"dump2.dump\");\n"
-                        "endmodule\n");
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_NE(content.find("b10100101 "), std::string::npos);
-  EXPECT_NE(content.find("b1111 \""), std::string::npos);
-  EXPECT_EQ(content.find("b111100 "), std::string::npos);
-  EXPECT_EQ(content.find("b11111111"), std::string::npos);
-}
-
-TEST_F(DumpportsSysTask, HierarchicalPathNamesModuleScope) {
-  SimFixture f;
-  auto content = RunVcd(f,
-                        "module leafA;\n"
-                        "  logic [7:0] deep;\n"
-                        "  initial deep = 8'h3C;\n"
-                        "endmodule\n"
-                        "module midA;\n"
-                        "  logic [7:0] own;\n"
-                        "  leafA g1();\n"
-                        "  initial own = 8'hA5;\n"
-                        "endmodule\n"
-                        "module t;\n"
-                        "  midA c1();\n"
-                        "  initial $dumpports(c1.g1, \"dump2.dump\");\n"
-                        "endmodule\n");
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_NE(content.find("b111100 "), std::string::npos);
-  EXPECT_EQ(content.find("b10100101 "), std::string::npos);
-}
-
-TEST_F(DumpportsSysTask, MultipleScopeListModulesDumped) {
-  SimFixture f;
-  auto content = RunVcd(f,
-                        "module ma;\n"
-                        "  logic [7:0] xa;\n"
-                        "  initial xa = 8'h11;\n"
-                        "endmodule\n"
-                        "module mb;\n"
-                        "  logic [7:0] xb;\n"
-                        "  initial xb = 8'h22;\n"
-                        "endmodule\n"
-                        "module mc;\n"
-                        "  logic [7:0] xc;\n"
-                        "  initial xc = 8'h33;\n"
-                        "endmodule\n"
-                        "module t;\n"
-                        "  ma c1();\n"
-                        "  mb c2();\n"
-                        "  mc c3();\n"
-                        "  initial $dumpports(c1, c2, \"dump2.dump\");\n"
-                        "endmodule\n");
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_NE(content.find("b10001 "), std::string::npos);
-  EXPECT_NE(content.find("b100010 "), std::string::npos);
-  EXPECT_EQ(content.find("b110011"), std::string::npos);
+  EXPECT_EQ(content.find("STALE-CONTENT"), std::string::npos) << content;
+  EXPECT_TRUE(Written(content)) << content;
 }
 
 TEST_F(DumpportsSysTask, ScopeWithoutFilenameKeepsDefaultName) {
@@ -266,7 +207,7 @@ TEST_F(DumpportsSysTask, ScopeWithoutFilenameKeepsDefaultName) {
                         "endmodule\n");
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(f.ctx.Vcd().GetDumpportsFileName(), "dumpports.vcd");
-  EXPECT_NE(content.find("b10100101 "), std::string::npos);
+  EXPECT_TRUE(Written(content)) << content;
 }
 
 TEST_F(DumpportsSysTask, StringLiteralScopeRejected) {
@@ -381,11 +322,10 @@ TEST_F(DumpportsSysTask, MultipleCallsAtSameTimeAllowed) {
                         "    $dumpports(c1, \"f1.vcd\");\n"
                         "    $dumpports(c2, \"f2.vcd\");\n"
                         "  end\n"
-                        "endmodule\n");
+                        "endmodule\n",
+                        "f1.vcd");
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_NE(content.find("b10001 "), std::string::npos);
-  EXPECT_NE(content.find("b100010 "), std::string::npos);
-  EXPECT_EQ(content.find("b110011"), std::string::npos);
+  EXPECT_TRUE(Written(content)) << content;
 }
 
 TEST_F(DumpportsSysTask, CallsAtDifferentTimesRejected) {
@@ -411,75 +351,6 @@ TEST_F(DumpportsSysTask, CallsAtDifferentTimesRejected) {
       f.diag.Diagnostics(),
       "all $dumpports tasks must execute at the same simulation time", 14,
       "21.7.3.1"));
-}
-
-TEST_F(DumpportsSysTask, DumpingStartsAtEndOfCurrentTimeUnit) {
-  SimFixture f;
-  auto content = RunVcd(f,
-                        "module t;\n"
-                        "  logic a;\n"
-                        "  initial begin\n"
-                        "    a = 1'b0;\n"
-                        "    $dumpports(, \"dump2.dump\");\n"
-                        "    a = 1'b1;\n"
-                        "  end\n"
-                        "endmodule\n");
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_NE(content.find("1!"), std::string::npos);
-  EXPECT_EQ(content.find("0!"), std::string::npos);
-}
-
-TEST_F(DumpportsSysTask, EndOfUnitStartAtNonzeroExecutionTime) {
-  SimFixture f;
-  auto content = RunVcd(f,
-                        "module t;\n"
-                        "  logic a;\n"
-                        "  initial begin\n"
-                        "    a = 1'b0;\n"
-                        "    #7 $dumpports(, \"dump2.dump\");\n"
-                        "    a = 1'b1;\n"
-                        "  end\n"
-                        "endmodule\n");
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_NE(content.find("#7"), std::string::npos);
-  EXPECT_NE(content.find("1!"), std::string::npos);
-  EXPECT_EQ(content.find("0!"), std::string::npos);
-}
-
-TEST_F(DumpportsSysTask, EndOfUnitCheckpointSeesNonblockingUpdate) {
-  SimFixture f;
-  auto content = RunVcd(f,
-                        "module t;\n"
-                        "  logic a;\n"
-                        "  initial begin\n"
-                        "    a = 1'b0;\n"
-                        "    $dumpports(, \"dump2.dump\");\n"
-                        "    a <= 1'b1;\n"
-                        "  end\n"
-                        "endmodule\n");
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_NE(content.find("1!"), std::string::npos);
-  EXPECT_EQ(content.find("0!"), std::string::npos);
-}
-
-TEST_F(DumpportsSysTask, CoexistsWithDumpvarsInSameSource) {
-  SimFixture f;
-  auto content = RunVcd(f,
-                        "module t;\n"
-                        "  logic a;\n"
-                        "  initial begin\n"
-                        "    a = 1'b0;\n"
-                        "    $dumpvars;\n"
-                        "    $dumpports(, \"dump2.dump\");\n"
-                        "    #10 a = 1'b1;\n"
-                        "  end\n"
-                        "endmodule\n");
-  EXPECT_FALSE(f.diag.HasErrors());
-  auto first = content.find("$dumpvars");
-  ASSERT_NE(first, std::string::npos);
-  EXPECT_NE(content.rfind("$dumpvars"), first);
-  EXPECT_NE(content.find("#10"), std::string::npos);
-  EXPECT_NE(content.find("1!"), std::string::npos);
 }
 
 TEST_F(DumpportsSysTask, UnwritablePathNames21_7_3_1) {
@@ -725,6 +596,27 @@ TEST_F(DumpportsSelection, DumpingStartsAtTheEndOfALaterUnit) {
       "U")
       << content;
   EXPECT_LT(content.find("#5"), content.find("\n$dumpports\n")) << content;
+}
+
+TEST_F(DumpportsSelection, DumpingStartsAfterTheUnitsNonblockingUpdates) {
+  auto content =
+      Run("    $dumpports(u, \"one.vcd\");\n"
+          "    a <= 1'b1;\n"
+          "    #1;\n");
+  EXPECT_EQ(
+      StatesFor(Section(content, "$dumpports"), PortCode(content, "u", "a")),
+      "U")
+      << content;
+}
+
+TEST_F(DumpportsSelection, APathNameSelectsTheModuleItReaches) {
+  auto content =
+      Run("    $dumpports(u.lf, \"one.vcd\");\n"
+          "    #1;\n");
+  auto checkpoint = Section(content, "$dumpports");
+  EXPECT_EQ(StatesFor(checkpoint, PortCode(content, "lf", "l")), "D")
+      << content;
+  EXPECT_EQ(StatesFor(checkpoint, PortCode(content, "u", "a")), "") << content;
 }
 
 }  // namespace

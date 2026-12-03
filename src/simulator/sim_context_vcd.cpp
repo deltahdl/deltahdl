@@ -202,13 +202,7 @@ void SimContext::CloseOneVcdDump(VcdDump& dump) {
 }
 
 void SimContext::CloseVcdDump() {
-  VcdWriter* four_state = vcd_.four_state.writer;
   CloseOneVcdDump(vcd_.four_state);
-  if (vcd_.extended.writer == four_state) {
-    vcd_.extended.writer = nullptr;
-    vcd_.extended.owned.reset();
-    return;
-  }
   CloseOneVcdDump(vcd_.extended);
 }
 

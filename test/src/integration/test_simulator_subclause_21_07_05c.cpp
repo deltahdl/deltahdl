@@ -3,24 +3,21 @@
 #include <string>
 #include <string_view>
 
-#include "fixture_vcd_installed_writer.h"
+#include "fixture_vcd_dump_run.h"
 #include "helpers_vcd_var_decl.h"
 
 namespace delta {
 namespace {
 
-class VcdMappingOfComposedTypes : public VcdInstalledWriterTestBase {
+class VcdMappingOfComposedTypes : public VcdDumpRunTestBase {
  protected:
   std::string Dump(const std::string& items) {
-    return RunVcdDump(
-        "module t;\n" + items +
-            "  initial begin\n"
-            "    $dumpvars;\n"
-            "    #1;\n"
-            "  end\n"
-            "endmodule\n",
-        {.scope = "t",
-         .registration = VcdSignalRegistration::kContextFiltered});
+    return RunVcdDump("module t;\n" + items +
+                      "  initial begin\n"
+                      "    $dumpvars;\n"
+                      "    #1;\n"
+                      "  end\n"
+                      "endmodule\n");
   }
 
   static std::string Mapped(const std::string& content, std::string_view name) {

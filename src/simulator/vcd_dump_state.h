@@ -17,7 +17,6 @@ struct VcdDumpState {
 
   VcdDump& Dump(VcdFileType type);
 
-  void SetVcdWriter(VcdWriter* vcd);
   VcdWriter* GetVcdWriter() { return four_state.writer; }
   VcdWriter* GetDumpportsWriter() { return extended.writer; }
 

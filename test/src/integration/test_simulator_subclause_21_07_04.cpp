@@ -1,304 +1,228 @@
 #include <gtest/gtest.h>
 
-#include <cstdio>
-#include <ios>
+#include <cstddef>
+#include <map>
 #include <string>
 #include <vector>
 
-#include "fixture_simulator.h"
+#include "fixture_extended_vcd_from_source.h"
 #include "fixture_vcd_dump_from_source.h"
-#include "fixture_vcd_installed_writer.h"
 #include "helpers_text_lines.h"
 #include "helpers_vcd_file_form.h"
 #include "model_vcd_token_grammar.h"
-#include "simulator/lowerer.h"
 
 namespace delta {
 namespace {
 
-class ExtendedVcdFileFormat : public VcdInstalledWriterTestBase {
+class ExtendedVcdFileFormat : public ExtendedVcdFromSource {
  protected:
-  std::string RunVcd(const std::string& src, bool close_file = false) {
-    return RunVcdDump(src, {.scope = "t", .close_file = close_file});
+  static std::string Design(const std::string& items,
+                            const std::string& stimulus) {
+    return "module dut(input a, input [3:0] v);\n"
+           "endmodule\n"
+           "module t;\n"
+           "  logic a = 1'b0;\n"
+           "  logic [3:0] v = 4'b0000;\n"
+           "  dut u(a, v);\n" +
+           items + "  initial begin\n" + stimulus +
+           "  end\n"
+           "endmodule\n";
+  }
+
+  std::string RunVcd(const std::string& items, const std::string& stimulus) {
+    RunSource(Design(items, stimulus));
+    return DumpFile("dump2.dump");
+  }
+
+  std::string RunVcd(const std::string& stimulus) {
+    return RunVcd("", stimulus);
   }
 };
 
+const char kOpen[] = "    $dumpports(u, \"dump2.dump\");\n";
+
 size_t CountSectionOpeners(const std::vector<std::string>& toks) {
   const char* openers[] = {
-      "$date",    "$version", "$timescale",      "$scope",    "$var",
-      "$upscope", "$comment", "$enddefinitions", "$dumpvars", "$dumpall",
-      "$dumpoff", "$dumpon",  "$vcdclose"};
+      "$date",      "$version",      "$timescale",    "$scope",
+      "$var",       "$upscope",      "$comment",      "$enddefinitions",
+      "$dumpvars",  "$dumpall",      "$dumpoff",      "$dumpon",
+      "$dumpports", "$dumpportsall", "$dumpportsoff", "$dumpportson",
+      "$vcdclose"};
   size_t opened = 0;
   for (const char* kw : openers) opened += CountToken(toks, kw);
   return opened;
 }
 
 TEST_F(ExtendedVcdFileFormat, DeclarationCommandsStandApartAsTokens) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a;\n"
-      "  logic [3:0] v;\n"
-      "  real r;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    v = 4'b0000;\n"
-      "    r = 3.5;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "endmodule\n");
+  auto content = RunVcd(std::string(kOpen) + "    #10 a = 1'b1;\n");
   auto toks = Tokens(content);
-  ExpectDeclarationCommandsStandApart(toks, 3);
-  EXPECT_TRUE(HasLine(AllLines(content), "r3.5 \""));
+  for (const char* kw :
+       {"$date", "$version", "$timescale", "$scope", "$upscope"}) {
+    EXPECT_GE(CountToken(toks, kw), 1u) << kw << "\n" << content;
+  }
+  EXPECT_EQ(CountToken(toks, "$enddefinitions"), 1u) << content;
+  size_t vars = 0;
+  for (size_t i = 0; i < toks.size(); ++i) {
+    if (toks[i] != "$var") continue;
+    ++vars;
+    ASSERT_LT(i + 5, toks.size()) << content;
+    EXPECT_EQ(toks[i + 5], "$end") << content;
+  }
+  EXPECT_GE(vars, 2u) << content;
+  EXPECT_TRUE(NoFusedCommands(toks)) << content;
 }
 
 TEST_F(ExtendedVcdFileFormat, SimulationCommandsStandApartAsTokens) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 a = 1'b1;\n"
-      "    #10 $dumpportsall;\n"
-      "    #10 $dumpportsoff;\n"
-      "    #10 $dumpportson;\n"
-      "    #10 a = 1'b0;\n"
-      "  end\n"
-      "endmodule\n");
+  auto content = RunVcd(std::string(kOpen) +
+                        "    #10 a = 1'b1;\n"
+                        "    #10 $dumpportsall;\n"
+                        "    #10 $dumpportsoff;\n"
+                        "    #10 $dumpportson;\n"
+                        "    #10 a = 1'b0;\n");
   auto toks = Tokens(content);
-  EXPECT_EQ(CountToken(toks, "$dumpvars"), 1u);
-  EXPECT_EQ(CountToken(toks, "$dumpall"), 1u);
-  EXPECT_EQ(CountToken(toks, "$dumpoff"), 1u);
-  EXPECT_EQ(CountToken(toks, "$dumpon"), 1u);
+  for (const char* kw :
+       {"$dumpports", "$dumpportsall", "$dumpportsoff", "$dumpportson"}) {
+    EXPECT_EQ(CountToken(toks, kw), 1u) << kw << "\n" << content;
+  }
   ExpectSimulationTimesAreBareDecimals(toks);
-  EXPECT_EQ(content.find("$end$"), std::string::npos);
-  EXPECT_TRUE(NoFusedCommands(toks));
+  EXPECT_EQ(content.find("$end$"), std::string::npos) << content;
+  EXPECT_TRUE(NoFusedCommands(toks)) << content;
 }
 
 TEST_F(ExtendedVcdFileFormat, ValueChangeCommandsSeparatedFromNeighbors) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a;\n"
-      "  logic [3:0] v;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    v = 4'b0000;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 begin a = 1'b1; v = 4'b1010; end\n"
-      "  end\n"
-      "endmodule\n");
-  auto lines = AllLines(content);
-  EXPECT_TRUE(HasLine(lines, "#10"));
-  EXPECT_TRUE(HasLine(lines, "1!"));
-  EXPECT_TRUE(HasLine(lines, "b1010 \""));
-  auto toks = Tokens(content);
-  EXPECT_GE(CountToken(toks, "1!"), 1u);
+  auto content =
+      RunVcd(std::string(kOpen) + "    #10 begin a = 1'b1; v = 4'b1010; end\n");
+  EXPECT_TRUE(HasLine(AllLines(content), "#10")) << content;
+  EXPECT_EQ(StatesFor(After(content, "#10"), PortCode(content, "u", "a")), "U")
+      << content;
+  EXPECT_EQ(StatesFor(After(content, "#10"), PortCode(content, "u", "v")),
+            "UDUD")
+      << content;
 }
 
 TEST_F(ExtendedVcdFileFormat, WhitespaceTokenizationRecoversCommandStructure) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 a = 1'b1;\n"
-      "    #10 $dumpportsall;\n"
-      "    #10 $dumpportsoff;\n"
-      "    #10 $dumpportson;\n"
-      "  end\n"
-      "endmodule\n");
+  auto content = RunVcd(std::string(kOpen) +
+                        "    #10 a = 1'b1;\n"
+                        "    #10 $dumpportsall;\n"
+                        "    #10 $dumpportsoff;\n"
+                        "    #10 $dumpportson;\n");
   auto toks = Tokens(content);
   ASSERT_FALSE(toks.empty());
-  EXPECT_EQ(CountToken(toks, "$end"), CountSectionOpeners(toks));
+  EXPECT_EQ(CountToken(toks, "$end"), CountSectionOpeners(toks)) << content;
   for (size_t i = 0; i + 1 < toks.size(); ++i) {
     if (toks[i] == "$upscope" || toks[i] == "$enddefinitions") {
-      EXPECT_EQ(toks[i + 1], "$end") << "after " << toks[i];
+      EXPECT_EQ(toks[i + 1], "$end") << "after " << toks[i] << "\n" << content;
     }
   }
 }
 
 TEST_F(ExtendedVcdFileFormat, DumperInsertedCommentIsSeparatedCommand) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic [7:0] data;\n"
-      "  initial begin\n"
-      "    data = 8'h00;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 data = 8'h91;\n"
-      "    #10 $dumpportslimit(1);\n"
-      "  end\n"
-      "endmodule\n");
+  auto content = RunVcd(std::string(kOpen) +
+                        "    #10 v = 4'b1001;\n"
+                        "    #10 $dumpportslimit(1);\n");
   auto toks = Tokens(content);
-  EXPECT_EQ(CountToken(toks, "$comment"), 1u);
-  EXPECT_TRUE(NoFusedCommands(toks));
-  EXPECT_EQ(CountToken(toks, "$end"), CountSectionOpeners(toks));
+  EXPECT_EQ(CountToken(toks, "$comment"), 1u) << content;
+  EXPECT_TRUE(NoFusedCommands(toks)) << content;
+  EXPECT_EQ(CountToken(toks, "$end"), CountSectionOpeners(toks)) << content;
 }
 
 TEST_F(ExtendedVcdFileFormat, CloseCommandJoinsFileAsSeparatedSection) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "endmodule\n",
-      true);
+  auto content = RunVcd(std::string(kOpen) + "    #10 a = 1'b1;\n");
   auto toks = Tokens(content);
-  EXPECT_EQ(CountToken(toks, "$vcdclose"), 1u);
-  EXPECT_TRUE(NoFusedCommands(toks));
-  EXPECT_EQ(CountToken(toks, "$end"), CountSectionOpeners(toks));
-  for (const auto& t : toks) {
-    if (t[0] != '#') continue;
-    ASSERT_GT(t.size(), 1u) << "bare # token";
-    for (size_t i = 1; i < t.size(); ++i) {
-      ASSERT_TRUE(t[i] >= '0' && t[i] <= '9')
-          << "final simulation time fused with another command: " << t;
-    }
-  }
+  EXPECT_EQ(CountToken(toks, "$vcdclose"), 1u) << content;
+  EXPECT_TRUE(NoFusedCommands(toks)) << content;
+  EXPECT_EQ(CountToken(toks, "$end"), CountSectionOpeners(toks)) << content;
+  ExpectSimulationTimesAreBareDecimals(toks);
 }
 
 TEST_F(ExtendedVcdFileFormat, TaskBodyProducedCommandsKeepSeparation) {
   auto content = RunVcd(
-      "module t;\n"
-      "  logic a;\n"
       "  task start_dump;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "  endtask\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
+      "    $dumpports(u, \"dump2.dump\");\n"
+      "  endtask\n",
       "    start_dump;\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "endmodule\n");
+      "    #10 a = 1'b1;\n");
   auto toks = Tokens(content);
-  EXPECT_EQ(CountToken(toks, "$dumpvars"), 1u);
-  EXPECT_EQ(CountToken(toks, "$enddefinitions"), 1u);
-  EXPECT_TRUE(NoFusedCommands(toks));
+  EXPECT_EQ(CountToken(toks, "$dumpports"), 1u) << content;
+  EXPECT_EQ(CountToken(toks, "$enddefinitions"), 1u) << content;
+  EXPECT_TRUE(NoFusedCommands(toks)) << content;
 }
 
 TEST_F(ExtendedVcdFileFormat, AlwaysProducedCommandsKeepSeparation) {
   auto content = RunVcd(
-      "module t;\n"
-      "  logic a;\n"
-      "  logic go;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    go = 1'b0;\n"
+      "  logic go = 1'b0;\n"
+      "  always @(posedge go) $dumpports(u, \"dump2.dump\");\n",
       "    #5 go = 1'b1;\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "  always @(posedge go) $dumpports(, \"dump2.dump\");\n"
-      "endmodule\n");
+      "    #10 a = 1'b1;\n");
   auto toks = Tokens(content);
-  EXPECT_EQ(CountToken(toks, "$dumpvars"), 1u);
-  EXPECT_GE(CountToken(toks, "#15"), 1u);
-  EXPECT_TRUE(NoFusedCommands(toks));
-  EXPECT_EQ(CountToken(toks, "$end"), CountSectionOpeners(toks));
+  EXPECT_EQ(CountToken(toks, "$dumpports"), 1u) << content;
+  EXPECT_GE(CountToken(toks, "#15"), 1u) << content;
+  EXPECT_TRUE(NoFusedCommands(toks)) << content;
+  EXPECT_EQ(CountToken(toks, "$end"), CountSectionOpeners(toks)) << content;
 }
 
-std::vector<std::string> KeywordSequence(const std::vector<std::string>& toks) {
-  std::vector<std::string> kws;
-  for (const auto& t : toks) {
-    if (t[0] == '$') kws.push_back(t);
+std::vector<std::string> CommandSkeleton(const std::string& content) {
+  static const std::map<std::string, std::string> kFourStateName = {
+      {"$dumpports", "$dumpvars"},
+      {"$dumpportsall", "$dumpall"},
+      {"$dumpportsoff", "$dumpoff"},
+      {"$dumpportson", "$dumpon"}};
+  std::vector<std::string> skeleton;
+  bool skipping = false;
+  for (const auto& t : Tokens(content)) {
+    if (t.size() < 2 || t[0] != '$' || t.find('(') != std::string::npos) {
+      continue;
+    }
+    if (t == "$var" || t == "$scope" || t == "$upscope" || t == "$vcdclose") {
+      skipping = true;
+      continue;
+    }
+    if (t == "$end" && skipping) {
+      skipping = false;
+      continue;
+    }
+    auto renamed = kFourStateName.find(t);
+    skeleton.push_back(renamed == kFourStateName.end() ? t : renamed->second);
   }
-  return kws;
+  return skeleton;
 }
 
 TEST_F(ExtendedVcdFileFormat, ExtendedFileSharesFourStateCommandStructure) {
-  const char* body =
-      "  logic a;\n"
-      "  logic [3:0] v;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    v = 4'b0000;\n"
-      "%s"
-      "    #10 begin a = 1'b1; v = 4'b1010; end\n"
-      "  end\n"
-      "endmodule\n";
-  auto src = [&](const char* dump_call) {
-    char buf[512];
-    snprintf(buf, sizeof(buf), body, dump_call);
-    return std::string("module t;\n") + buf;
-  };
-  auto four_state =
-      RunVcd(src("    $dumpfile(\"dump1.dump\");\n"
-                 "    $dumpvars;\n"));
-  auto extended = RunVcd(src("    $dumpports(, \"dump2.dump\");\n"));
+  RunSource(Design("",
+                   "    $dumpfile(\"dump1.dump\");\n"
+                   "    $dumpvars(0, u);\n" +
+                       std::string(kOpen) +
+                       "    #10 begin a = 1'b1; v = 4'b1010; end\n"
+                       "    #10 $dumpall;\n"
+                       "    $dumpportsall;\n"));
+  auto four_state = DumpFile("dump1.dump");
+  auto extended = DumpFile("dump2.dump");
   auto toks4 = Tokens(four_state);
   auto tokse = Tokens(extended);
-  ASSERT_EQ(CountToken(toks4, "$var"), 2u);
-  ASSERT_EQ(CountToken(tokse, "$var"), 2u);
-  ASSERT_GE(CountToken(tokse, "$dumpvars"), 1u);
-  EXPECT_TRUE(NoFusedCommands(toks4));
-  EXPECT_TRUE(NoFusedCommands(tokse));
-  EXPECT_EQ(CountToken(toks4, "$end"), CountSectionOpeners(toks4));
-  EXPECT_EQ(CountToken(tokse, "$end"), CountSectionOpeners(tokse));
-  EXPECT_EQ(KeywordSequence(tokse), KeywordSequence(toks4));
-}
-
-TEST_F(ExtendedVcdFileFormat, RealValueCommandsKeepSeparation) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a = 1'b0;\n"
-      "  real r = 3.5;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 r = 1.25;\n"
-      "  end\n"
-      "endmodule\n");
-  auto lines = AllLines(content);
-  EXPECT_TRUE(HasLine(lines, "0!"));
-  EXPECT_TRUE(HasLine(lines, "r3.5 \""));
-  EXPECT_TRUE(HasLine(lines, "#10"));
-  EXPECT_TRUE(HasLine(lines, "r1.25 \""));
-  EXPECT_TRUE(NoFusedCommands(Tokens(content)));
+  ASSERT_GE(CountToken(toks4, "$var"), 2u) << four_state;
+  ASSERT_GE(CountToken(tokse, "$var"), 2u) << extended;
+  EXPECT_TRUE(NoFusedCommands(toks4)) << four_state;
+  EXPECT_TRUE(NoFusedCommands(tokse)) << extended;
+  EXPECT_EQ(CountToken(toks4, "$end"), CountSectionOpeners(toks4))
+      << four_state;
+  EXPECT_EQ(CountToken(tokse, "$end"), CountSectionOpeners(tokse)) << extended;
+  EXPECT_EQ(CommandSkeleton(extended), CommandSkeleton(four_state))
+      << extended << four_state;
 }
 
 TEST_F(ExtendedVcdFileFormat, FileIsPlainLineOrientedText) {
-  auto content = RunVcd(
-      "module t;\n"
-      "  logic a = 1'b0;\n"
-      "  logic [7:0] v = 8'h00;\n"
-      "  initial begin\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 v = 8'b10xz01zx;\n"
-      "    #10 a = 1'bx;\n"
-      "    #10 a = 1'bz;\n"
-      "  end\n"
-      "endmodule\n");
+  auto content = RunVcd(std::string(kOpen) +
+                        "    #10 v = 4'bxz01;\n"
+                        "    #10 a = 1'bx;\n"
+                        "    #10 a = 1'bz;\n");
   ASSERT_FALSE(content.empty());
-  EXPECT_NE(content.find("b10xz01zx \""), std::string::npos);
-  EXPECT_NE(content.find("x!"), std::string::npos);
-  EXPECT_NE(content.find("z!"), std::string::npos);
+  EXPECT_EQ(StatesFor(After(content, "#10"), PortCode(content, "u", "v")),
+            "NZDU")
+      << content;
+  EXPECT_EQ(StatesFor(After(content, "#20"), PortCode(content, "u", "a")), "NZ")
+      << content;
   EXPECT_EQ(content.back(), '\n');
-  for (unsigned char c : content) {
-    bool text = (c >= 0x20 && c < 0x7F) || c == '\n' || c == '\t' || c == '\r';
-    ASSERT_TRUE(text) << "non-text byte 0x" << std::hex << int{c};
-  }
-}
-
-TEST_F(ExtendedVcdFileFormat, WithoutWriterNoFileContentToFormat) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic a;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    $dumpports(, \"dump2.dump\");\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(ReadVcd().empty());
+  ExpectFileIsAsciiText(content);
 }
 
 class ExtendedVcdFormatChosenByTheSource : public VcdDumpFromSourceTestBase {

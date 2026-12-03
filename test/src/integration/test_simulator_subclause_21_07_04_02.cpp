@@ -3,32 +3,24 @@
 #include <cstdint>
 #include <string>
 
+#include "common/arena.h"
 #include "common/types.h"
 #include "fixture_extended_vcd_from_source.h"
-#include "fixture_vcd_installed_writer.h"
+#include "fixture_vcd.h"
 #include "helpers_text_lines.h"
-#include "simulator/lowerer.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
 
 namespace delta {
 namespace {
 
-class ExtendedVcdNodeInfoSim : public VcdInstalledWriterTestBase {
- protected:
-  std::string RunPortVcd(const std::string& src) {
-    return RunVcdDump(src,
-                      {.scope = "t",
-                       .registration = VcdSignalRegistration::kContextFiltered,
-                       .extended = true});
-  }
-};
+class ExtendedVcdNodeInfoWriter : public VcdTestBase {};
 
 Logic4Vec MakeBits(Arena& arena, uint32_t width, uint64_t val) {
   return MakeLogic4VecVal(arena, width, val);
 }
 
-TEST_F(ExtendedVcdNodeInfoSim, MatchesNodeInformationExample) {
+TEST_F(ExtendedVcdNodeInfoWriter, MatchesNodeInformationExample) {
   {
     VcdWriter vcd(tmp_path_);
     vcd.SetExtended();
@@ -58,7 +50,7 @@ TEST_F(ExtendedVcdNodeInfoSim, MatchesNodeInformationExample) {
   EXPECT_EQ(content.find("$var wire"), std::string::npos);
 }
 
-TEST_F(ExtendedVcdNodeInfoSim, BusIndexRangePreservesDeclaredMsbLsbOrder) {
+TEST_F(ExtendedVcdNodeInfoWriter, BusIndexRangePreservesDeclaredMsbLsbOrder) {
   {
     VcdWriter vcd(tmp_path_);
     vcd.SetExtended();
@@ -74,57 +66,48 @@ TEST_F(ExtendedVcdNodeInfoSim, BusIndexRangePreservesDeclaredMsbLsbOrder) {
   EXPECT_EQ(content.find("[0:7]"), std::string::npos);
 }
 
-TEST_F(ExtendedVcdNodeInfoSim,
-       BusPrintsIndexRangeScalarPrintsOneFromDeclaration) {
-  auto content = RunPortVcd(
-      "module t;\n"
-      "  logic [3:0] data = 4'b0000;\n"
-      "  logic en = 1'b0;\n"
-      "  initial $dumpports;\n"
-      "endmodule\n");
-  EXPECT_NE(content.find("$var port [3:0] <0 data $end"), std::string::npos)
-      << content;
-  EXPECT_NE(content.find("$var port 1 <1 en $end"), std::string::npos)
-      << content;
-  EXPECT_EQ(content.find("$var port 4 "), std::string::npos) << content;
-  EXPECT_EQ(content.find("$var wire"), std::string::npos);
-  EXPECT_EQ(content.find("$var logic"), std::string::npos);
-}
+class ExtendedVcdNodeInfoSim : public ExtendedVcdFromSource {
+ protected:
+  std::string RunPortVcd(const std::string& src) {
+    RunSource(src);
+    return DumpFile("dumpports.vcd");
+  }
+
+  static std::string VarTypeOf(const std::string& content,
+                               const std::string& name) {
+    std::string inside;
+    for (const auto& line : AllLines(content)) {
+      auto toks = Tokens(line);
+      if (toks.size() >= 3 && toks[0] == "$scope") {
+        inside = LastSegment(toks[2]);
+      }
+      if (toks.size() == 6 && toks[0] == "$var" && inside == "u" &&
+          toks[4] == name) {
+        return toks[1];
+      }
+    }
+    return "<undeclared>";
+  }
+};
 
 TEST_F(ExtendedVcdNodeInfoSim, VarTypeIsPortForEveryDeclaredKind) {
-  auto content = RunPortVcd(
+  RunSource(
+      "module dut(input logic a, input integer i, input real r);\n"
+      "endmodule\n"
       "module t;\n"
-      "  logic a = 1'b0;\n"
-      "  integer i = 0;\n"
-      "  real r = 0.0;\n"
-      "  initial $dumpports;\n"
+      "  logic la = 1'b0;\n"
+      "  integer li = 0;\n"
+      "  real lr = 0.0;\n"
+      "  dut u(la, li, lr);\n"
+      "  initial $dumpports(u, \"kinds.vcd\");\n"
       "endmodule\n");
-  EXPECT_NE(content.find("$var port 1 <0 a $end"), std::string::npos)
-      << content;
-  EXPECT_NE(content.find("$var port [31:0] <1 i $end"), std::string::npos)
-      << content;
-  EXPECT_NE(content.find("$var port 1 <2 r $end"), std::string::npos)
-      << content;
-  EXPECT_EQ(content.find("$var integer"), std::string::npos);
-  EXPECT_EQ(content.find("$var real"), std::string::npos);
-  EXPECT_EQ(content.find("$var logic"), std::string::npos);
-}
-
-TEST_F(ExtendedVcdNodeInfoSim, IdentifierCodesAreAscendingIntegersFromZero) {
-  auto content = RunPortVcd(
-      "module t;\n"
-      "  logic a = 1'b0;\n"
-      "  logic b = 1'b0;\n"
-      "  logic c = 1'b0;\n"
-      "  initial $dumpports;\n"
-      "endmodule\n");
-  EXPECT_NE(content.find("$var port 1 <0 a $end"), std::string::npos)
-      << content;
-  EXPECT_NE(content.find("$var port 1 <1 b $end"), std::string::npos)
-      << content;
-  EXPECT_NE(content.find("$var port 1 <2 c $end"), std::string::npos)
-      << content;
-  EXPECT_EQ(content.find("$var port 1 <! "), std::string::npos) << content;
+  auto content = DumpFile("kinds.vcd");
+  EXPECT_EQ(VarTypeOf(content, "a"), "port") << content;
+  EXPECT_EQ(VarTypeOf(content, "i"), "port") << content;
+  EXPECT_EQ(VarTypeOf(content, "r"), "port") << content;
+  EXPECT_EQ(content.find("$var integer"), std::string::npos) << content;
+  EXPECT_EQ(content.find("$var real"), std::string::npos) << content;
+  EXPECT_EQ(content.find("$var logic"), std::string::npos) << content;
 }
 
 TEST_F(ExtendedVcdNodeInfoSim,

@@ -5,20 +5,16 @@
 #include <string_view>
 #include <vector>
 
-#include "fixture_vcd_installed_writer.h"
+#include "fixture_vcd_dump_run.h"
 #include "helpers_text_lines.h"
 #include "helpers_vcd_var_decl.h"
 
 namespace delta {
 namespace {
 
-class VcdTypeMappingSim : public VcdInstalledWriterTestBase {
+class VcdTypeMappingSim : public VcdDumpRunTestBase {
  protected:
-  std::string RunVcd(const std::string& src, const std::string& scope = "t") {
-    return RunVcdDump(
-        src, {.scope = scope,
-              .registration = VcdSignalRegistration::kContextFiltered});
-  }
+  std::string RunVcd(const std::string& src) { return RunVcdDump(src); }
 };
 
 std::vector<std::string> RealChanges(const std::string& content,
@@ -407,7 +403,7 @@ TEST_F(VcdTypeMappingSim, ChildInstancePortMapsPerTable) {
 }
 
 TEST_F(VcdTypeMappingSim, TopAndChildInstancePortsOfOneModuleDumpAlike) {
-  auto top_content = RunVcd(kBytePortLeaf, "leaf");
+  auto top_content = RunVcd(kBytePortLeaf);
   auto child_content = RunVcd(BytePortLeafInstantiated());
   auto top_pb = VarDecl(top_content, "pb");
   auto child_pb = VarDecl(child_content, "pb");
@@ -439,7 +435,7 @@ std::string BodyVarLeafInstantiated() {
 }
 
 TEST_F(VcdTypeMappingSim, TopAndChildInstanceBodyByteDumpsAlike) {
-  auto top_content = RunVcd(kBodyVarLeaf, "leaf");
+  auto top_content = RunVcd(kBodyVarLeaf);
   auto child_content = RunVcd(BodyVarLeafInstantiated());
   auto top_b = VarDecl(top_content, "b");
   auto child_b = VarDecl(child_content, "b");
@@ -451,7 +447,7 @@ TEST_F(VcdTypeMappingSim, TopAndChildInstanceBodyByteDumpsAlike) {
 }
 
 TEST_F(VcdTypeMappingSim, TopAndChildInstanceBodyRealDumpsAlike) {
-  auto top_content = RunVcd(kBodyVarLeaf, "leaf");
+  auto top_content = RunVcd(kBodyVarLeaf);
   auto child_content = RunVcd(BodyVarLeafInstantiated());
   auto top_r = VarDecl(top_content, "r");
   auto child_r = VarDecl(child_content, "r");
@@ -463,7 +459,7 @@ TEST_F(VcdTypeMappingSim, TopAndChildInstanceBodyRealDumpsAlike) {
 }
 
 TEST_F(VcdTypeMappingSim, TopAndChildInstanceBodyEventDumpsAlike) {
-  auto top_content = RunVcd(kBodyVarLeaf, "leaf");
+  auto top_content = RunVcd(kBodyVarLeaf);
   auto child_content = RunVcd(BodyVarLeafInstantiated());
   auto top_ev = VarDecl(top_content, "ev");
   auto child_ev = VarDecl(child_content, "ev");
