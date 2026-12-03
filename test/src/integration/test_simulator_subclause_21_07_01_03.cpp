@@ -8,7 +8,6 @@
 #include "fixture_vcd_dump_run.h"
 #include "helpers_text_lines.h"
 #include "helpers_vcd_dump.h"
-#include "simulator/lowerer.h"
 
 namespace delta {
 namespace {
@@ -109,7 +108,7 @@ TEST_F(DumpOffOnSysTask, DumpoffCheckpointRecordsEveryVariableAsX) {
 }
 
 TEST_F(DumpOffOnSysTask, EventRecordsNothingInSuspendCheckpoint) {
-  auto content = RunVcdDump(
+  auto content = RunVcd(
       "module t;\n"
       "  event ev;\n"
       "  logic clk;\n"
@@ -118,8 +117,7 @@ TEST_F(DumpOffOnSysTask, EventRecordsNothingInSuspendCheckpoint) {
       "    $dumpvars;\n"
       "    #10 $dumpoff;\n"
       "  end\n"
-      "endmodule\n",
-      {.registration = VcdSignalRegistration::kContextFiltered});
+      "endmodule\n");
   auto clk_code = VarIdentCode(content, "clk");
   auto ev_code = VarIdentCode(content, "ev");
   ASSERT_FALSE(clk_code.empty()) << content;
@@ -377,11 +375,11 @@ TEST_F(DumpOffOnSysTask, DumpoffRecordsOnlyTheVariablesDumpvarsListed) {
   ASSERT_NE(off, std::string::npos) << content;
   auto end = content.find("$end", off);
   ASSERT_NE(end, std::string::npos) << content;
-  auto section = content.substr(off, end - off);
-  EXPECT_NE(section.find(VarIdentCode(content, "alpha")), std::string::npos)
-      << section;
-  EXPECT_EQ(section.find(VarIdentCode(content, "beta")), std::string::npos)
-      << section;
+  auto alpha_code = VarIdentCode(content, "alpha");
+  ASSERT_FALSE(alpha_code.empty()) << content;
+  EXPECT_EQ(Lines(content.substr(off, end - off)),
+            (std::vector<std::string>{"$dumpoff", "bx " + alpha_code}))
+      << content;
 }
 
 TEST_F(DumpOffOnSysTask, DISABLED_CheckpointHoldsTheValuesAtTheEndOfTheUnit) {

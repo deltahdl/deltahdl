@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
-#include "fixture_vcd_dump_run.h"
+#include "fixture_vcd_installed_writer.h"
 #include "helpers_text_lines.h"
 #include "helpers_vcd_file_form.h"
 #include "simulator/lowerer.h"
@@ -13,7 +13,7 @@
 namespace delta {
 namespace {
 
-class CreatingExtendedVcd : public VcdDumpRunTestBase {
+class CreatingExtendedVcd : public VcdInstalledWriterTestBase {
  protected:
   std::string RunVcd(const std::string& src) {
     return RunVcdDump(src, {.scope = "t"});

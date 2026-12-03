@@ -9,7 +9,7 @@
 #include "common/types.h"
 #include "fixture_extended_vcd_from_source.h"
 #include "fixture_vcd_dump_from_source.h"
-#include "fixture_vcd_dump_run.h"
+#include "fixture_vcd_installed_writer.h"
 #include "helpers_text_lines.h"
 #include "helpers_vcd_logic4vec.h"
 #include "model_vcd_token_grammar.h"
@@ -20,7 +20,7 @@
 namespace delta {
 namespace {
 
-class ExtendedVcdSyntaxSim : public VcdDumpRunTestBase {
+class ExtendedVcdSyntaxSim : public VcdInstalledWriterTestBase {
  protected:
   std::string RunVcd(const std::string& src, bool close_file = false) {
     return RunVcdDump(src,

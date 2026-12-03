@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <string_view>
 
 #include "fixture_vcd_dump_from_source.h"
 #include "fixture_vcd_dump_run.h"
@@ -11,7 +12,10 @@ namespace {
 
 class CreatingFourStateVcd : public VcdDumpRunTestBase {
  protected:
-  std::string RunVcd(const std::string& src) { return RunVcdDump(src); }
+  std::string RunVcd(const std::string& src,
+                     std::string_view file = "dump.vcd") {
+    return RunVcdDump(src, {.file = file});
+  }
 };
 
 TEST_F(CreatingFourStateVcd, InsertTasksAndRunSimulationProducesDumpFile) {
@@ -24,7 +28,8 @@ TEST_F(CreatingFourStateVcd, InsertTasksAndRunSimulationProducesDumpFile) {
       "    clk = 1'b0;\n"
       "    #10 clk = 1'b1;\n"
       "  end\n"
-      "endmodule\n");
+      "endmodule\n",
+      "dump1.dump");
   ASSERT_FALSE(content.empty());
   EXPECT_NE(content.find("$enddefinitions"), std::string::npos);
   EXPECT_NE(content.find("#10"), std::string::npos);
@@ -122,7 +127,8 @@ TEST_F(CreatingFourStateVcd, TasksInsertedInTaskBodyStillCreateFile) {
       "    start_dump;\n"
       "    #10 a = 1'b1;\n"
       "  end\n"
-      "endmodule\n");
+      "endmodule\n",
+      "dump1.dump");
   EXPECT_NE(content.find("$timescale"), std::string::npos);
   EXPECT_NE(content.find("$var reg 1 ! a $end"), std::string::npos);
   EXPECT_NE(content.find("$enddefinitions"), std::string::npos);

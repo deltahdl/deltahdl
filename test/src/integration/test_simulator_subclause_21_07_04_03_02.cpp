@@ -6,12 +6,12 @@
 #include <vector>
 
 #include "fixture_extended_vcd_from_source.h"
-#include "fixture_vcd_dump_run.h"
+#include "fixture_vcd_installed_writer.h"
 
 namespace delta {
 namespace {
 
-class ExtendedVcdDriversSim : public VcdDumpRunTestBase {
+class ExtendedVcdDriversSim : public VcdInstalledWriterTestBase {
  protected:
   std::string RunPortVcd(const std::string& src) {
     return RunVcdDump(src,

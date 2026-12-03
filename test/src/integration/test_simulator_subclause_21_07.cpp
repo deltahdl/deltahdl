@@ -3,7 +3,6 @@
 #include <cctype>
 #include <string>
 
-#include "fixture_simulator.h"
 #include "fixture_vcd_dump_from_source.h"
 #include "fixture_vcd_dump_run.h"
 #include "helpers_text_lines.h"
@@ -93,10 +92,7 @@ class ExtendedValueChangeDump : public VcdDumpFromSourceTestBase {
 
 class ValueChangeDumpFiles : public VcdDumpRunTestBase {
  protected:
-  std::string RunFourState() {
-    SimFixture f;
-    return RunVcdDump(f, kFourStateSrc, {.scope = "t"});
-  }
+  std::string RunFourState() { return RunVcdDump(kFourStateSrc); }
 };
 
 TEST_F(ValueChangeDumpFiles, FourStateTypeRepresentsZeroOneXAndZ) {

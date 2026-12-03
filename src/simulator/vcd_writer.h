@@ -231,6 +231,7 @@ struct VcdDump {
   VcdWriter* writer = nullptr;
   std::string file_name;
   std::string file_literal;
+  uint64_t size_limit = 0;
 };
 
 }  // namespace delta

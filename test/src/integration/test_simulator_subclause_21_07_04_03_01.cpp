@@ -5,13 +5,13 @@
 #include <vector>
 
 #include "fixture_extended_vcd_from_source.h"
-#include "fixture_vcd_dump_run.h"
+#include "fixture_vcd_installed_writer.h"
 #include "helpers_text_lines.h"
 
 namespace delta {
 namespace {
 
-class ExtendedVcdStateCharacterSim : public VcdDumpRunTestBase {
+class ExtendedVcdStateCharacterSim : public VcdInstalledWriterTestBase {
  protected:
   std::string RunPortVcd(const std::string& src) {
     return RunVcdDump(src,

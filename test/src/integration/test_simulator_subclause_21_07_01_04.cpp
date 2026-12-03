@@ -1,18 +1,21 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "fixture_vcd_dump_run.h"
 #include "helpers_vcd_dump.h"
-#include "simulator/lowerer.h"
 
 namespace delta {
 namespace {
 
 class DumpallSysTask : public VcdDumpRunTestBase {
  protected:
-  std::string RunVcd(const std::string& src) { return RunVcdDump(src); }
+  std::string RunVcd(const std::string& src,
+                     std::string_view file = "dump.vcd") {
+    return RunVcdDump(src, {.file = file});
+  }
 };
 
 TEST_F(DumpallSysTask, DumpallEmitsDelimitedCheckpointOfCurrentValues) {
@@ -199,7 +202,8 @@ TEST_F(DumpallSysTask, DumpallAfterDumpfileAndDumpvarsSequence) {
       "    #10 data = 8'h22;\n"
       "    #10 $dumpall;\n"
       "  end\n"
-      "endmodule\n");
+      "endmodule\n",
+      "dump1.dump");
   auto pos = content.find("$dumpall");
   ASSERT_NE(pos, std::string::npos);
   auto end = content.find("$end", pos);

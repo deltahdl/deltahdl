@@ -10,7 +10,6 @@
 #include "fixture_vcd_dump_run.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
-#include "simulator/lowerer.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
 
@@ -50,28 +49,9 @@ TEST_F(VcdValueChangeSim, VectorValueChange) {
   EXPECT_NE(content.find("b10100101 !"), std::string::npos);
 }
 
-class DumpvarsSysTask : public VcdTestBase {
+class DumpvarsSysTask : public VcdDumpRunTestBase {
  protected:
-  std::string RunDumpvars(const std::string& src) {
-    SimFixture f;
-    auto* design = ElaborateSrc(src, f);
-    if (design == nullptr) return "<elaboration-failed>";
-    Lowerer lowerer(f.ctx, f.arena, f.diag);
-    lowerer.Lower(design);
-    {
-      VcdWriter vcd(tmp_path_);
-      vcd.WriteHeader("1ns");
-      for (const auto& entry : f.ctx.GetVariables()) {
-        vcd.RegisterSignal(VcdSignalSpec{entry.first, entry.second->value.width,
-                                         entry.second});
-      }
-      vcd.EndDefinitions();
-      vcd.WriteTimestamp(0);
-      f.ctx.Vcd().SetVcdWriter(&vcd);
-      f.scheduler.Run();
-    }
-    return ReadVcd();
-  }
+  std::string RunDumpvars(const std::string& src) { return RunVcdDump(src); }
 };
 
 TEST_F(DumpvarsSysTask, NoArgumentsDumpsEveryVariable) {

@@ -5,7 +5,7 @@
 
 #include "common/types.h"
 #include "fixture_extended_vcd_from_source.h"
-#include "fixture_vcd_dump_run.h"
+#include "fixture_vcd_installed_writer.h"
 #include "helpers_text_lines.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -14,7 +14,7 @@
 namespace delta {
 namespace {
 
-class ExtendedVcdNodeInfoSim : public VcdDumpRunTestBase {
+class ExtendedVcdNodeInfoSim : public VcdInstalledWriterTestBase {
  protected:
   std::string RunPortVcd(const std::string& src) {
     return RunVcdDump(src,

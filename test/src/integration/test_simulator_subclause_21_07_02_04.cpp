@@ -13,11 +13,7 @@ namespace {
 
 class FourStateVcdExampleE2E : public VcdDumpRunTestBase {
  protected:
-  std::string RunVcd(const std::string& src) {
-    return RunVcdDump(
-        src, {.scope = "t",
-              .registration = VcdSignalRegistration::kContextFiltered});
-  }
+  std::string RunVcd(const std::string& src) { return RunVcdDump(src); }
 };
 
 std::string Section(const std::string& content, std::string_view keyword) {

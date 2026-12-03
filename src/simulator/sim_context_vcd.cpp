@@ -148,6 +148,7 @@ VcdWriter* SimContext::OpenVcdDump(std::string_view top_scope,
   if (dump.writer != nullptr) return dump.writer;
   auto vcd = std::make_unique<VcdWriter>(dump.file_name);
   if (!vcd->IsOpen()) return nullptr;
+  vcd->SetSizeLimit(dump.size_limit);
   if (wait_for_dumpvars) vcd->BufferDeclarations();
   if (type == VcdFileType::kExtended) {
     vcd->SetExtended();

@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "fixture_vcd_dump_from_source.h"
-#include "fixture_vcd_dump_run.h"
+#include "fixture_vcd_installed_writer.h"
 #include "helpers_text_lines.h"
 #include "helpers_vcd_var_decl.h"
 #include "simulator/vcd_writer.h"
@@ -14,7 +14,7 @@
 namespace delta {
 namespace {
 
-class VcdcloseKeyword : public VcdDumpRunTestBase {
+class VcdcloseKeyword : public VcdInstalledWriterTestBase {
  protected:
   std::string RunVcd(const std::string& src, bool close_file = true) {
     return RunVcdDump(src, {.scope = "t", .close_file = close_file});

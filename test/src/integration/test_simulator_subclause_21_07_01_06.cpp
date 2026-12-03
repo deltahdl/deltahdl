@@ -1,18 +1,19 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "fixture_vcd_dump_run.h"
-#include "simulator/lowerer.h"
 
 namespace delta {
 namespace {
 
 class DumpflushSysTask : public VcdMidRunReaderTestBase {
  protected:
-  std::string RunVcd(const std::string& src) {
-    return RunVcdDump(src, {.captured_stdout = &run_output_});
+  std::string RunVcd(const std::string& src,
+                     std::string_view file = "dump.vcd") {
+    return RunVcdDump(src, {.file = file, .captured_stdout = &run_output_});
   }
 };
 
@@ -188,10 +189,11 @@ TEST_F(DumpflushSysTask, FlushAfterDumpfileAndDumpvarsSequence) {
       "    #10 data = 8'hA5;\n"
       "    #10 begin\n"
       "      $dumpflush;\n" +
-      ReaderSnippet("MID1") +
-      "    end\n"
-      "  end\n"
-      "endmodule\n");
+          ReaderSnippet("MID1", "dump1.dump") +
+          "    end\n"
+          "  end\n"
+          "endmodule\n",
+      "dump1.dump");
   EXPECT_NE(MidDump("MID1").find("b10100101 !"), std::string::npos);
   EXPECT_NE(content.find("b10100101 !"), std::string::npos);
 }

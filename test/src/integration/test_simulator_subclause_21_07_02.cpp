@@ -3,22 +3,22 @@
 #include <cstddef>
 #include <ios>
 #include <string>
+#include <string_view>
 #include <vector>
 
-#include "fixture_simulator.h"
 #include "fixture_vcd_dump_run.h"
 #include "helpers_text_lines.h"
 #include "helpers_vcd_file_form.h"
 #include "model_vcd_token_grammar.h"
-#include "simulator/lowerer.h"
 
 namespace delta {
 namespace {
 
 class FourStateVcdFileFormat : public VcdDumpRunTestBase {
  protected:
-  std::string RunVcd(const std::string& src) {
-    return RunVcdDump(src, {.scope = "t"});
+  std::string RunVcd(const std::string& src,
+                     std::string_view file = "dump.vcd") {
+    return RunVcdDump(src, {.file = file});
   }
 };
 
@@ -36,7 +36,8 @@ TEST_F(FourStateVcdFileFormat, DeclarationCommandsStandApartAsTokens) {
       "    $dumpvars;\n"
       "    #10 a = 1'b1;\n"
       "  end\n"
-      "endmodule\n");
+      "endmodule\n",
+      "dump1.dump");
   auto toks = Tokens(content);
   ExpectDeclarationCommandsStandApart(toks, 3);
   EXPECT_TRUE(HasLine(AllLines(content), "r3.5 \""));
@@ -151,7 +152,8 @@ TEST_F(FourStateVcdFileFormat, TaskBodyProducedCommandsKeepSeparation) {
       "    start_dump;\n"
       "    #10 a = 1'b1;\n"
       "  end\n"
-      "endmodule\n");
+      "endmodule\n",
+      "dump1.dump");
   auto toks = Tokens(content);
   EXPECT_EQ(CountToken(toks, "$dumpvars"), 1u);
   EXPECT_EQ(CountToken(toks, "$enddefinitions"), 1u);
@@ -177,27 +179,6 @@ TEST_F(FourStateVcdFileFormat, FileIsPlainLineOrientedText) {
     bool text = (c >= 0x20 && c < 0x7F) || c == '\n' || c == '\t' || c == '\r';
     ASSERT_TRUE(text) << "non-text byte 0x" << std::hex << int{c};
   }
-}
-
-TEST_F(FourStateVcdFileFormat, WithoutWriterNoFileContentToFormat) {
-  SimFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic a;\n"
-      "  initial begin\n"
-      "    a = 1'b0;\n"
-      "    $dumpfile(\"dump1.dump\");\n"
-      "    $dumpvars;\n"
-      "    #10 a = 1'b1;\n"
-      "  end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(ReadVcd().empty());
 }
 
 }  // namespace

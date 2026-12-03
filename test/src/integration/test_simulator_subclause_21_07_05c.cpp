@@ -3,13 +3,13 @@
 #include <string>
 #include <string_view>
 
-#include "fixture_vcd_dump_run.h"
+#include "fixture_vcd_installed_writer.h"
 #include "helpers_vcd_var_decl.h"
 
 namespace delta {
 namespace {
 
-class VcdMappingOfComposedTypes : public VcdDumpRunTestBase {
+class VcdMappingOfComposedTypes : public VcdInstalledWriterTestBase {
  protected:
   std::string Dump(const std::string& items) {
     return RunVcdDump(

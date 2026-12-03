@@ -7,7 +7,7 @@
 
 #include "fixture_simulator.h"
 #include "fixture_vcd_dump_from_source.h"
-#include "fixture_vcd_dump_run.h"
+#include "fixture_vcd_installed_writer.h"
 #include "helpers_text_lines.h"
 #include "helpers_vcd_file_form.h"
 #include "model_vcd_token_grammar.h"
@@ -16,7 +16,7 @@
 namespace delta {
 namespace {
 
-class ExtendedVcdFileFormat : public VcdDumpRunTestBase {
+class ExtendedVcdFileFormat : public VcdInstalledWriterTestBase {
  protected:
   std::string RunVcd(const std::string& src, bool close_file = false) {
     return RunVcdDump(src, {.scope = "t", .close_file = close_file});

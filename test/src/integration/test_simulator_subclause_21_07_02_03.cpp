@@ -16,11 +16,7 @@ namespace {
 
 class VcdKeywordCommandsE2E : public VcdDumpRunTestBase {
  protected:
-  std::string RunVcd(const std::string& src, const std::string& scope = "t") {
-    return RunVcdDump(
-        src, {.scope = scope,
-              .registration = VcdSignalRegistration::kContextFiltered});
-  }
+  std::string RunVcd(const std::string& src) { return RunVcdDump(src); }
 };
 
 std::string FindVarLine(const std::vector<std::string>& lines,
@@ -101,7 +97,7 @@ TEST_F(VcdKeywordCommandsE2E, ModuleScopeFromRealModuleUsesModuleKeyword) {
   auto content = RunVcd(
       "module t;\n"
       "  logic a;\n"
-      "  initial a = 0;\n"
+      "  initial begin a = 0; $dumpvars; end\n"
       "endmodule\n");
   auto lines = AllLines(content);
   EXPECT_TRUE(HasLine(lines, "$scope module t $end"));
@@ -121,7 +117,7 @@ TEST_F(VcdKeywordCommandsE2E, VarSectionPrintsSizeIdentifierCodeAndReference) {
       "  logic s;\n"
       "  logic [7:0] v;\n"
       "  logic [15:0] w;\n"
-      "  initial begin s = 0; v = 8'd1; w = 16'd2; end\n"
+      "  initial begin s = 0; v = 8'd1; w = 16'd2; $dumpvars; end\n"
       "endmodule\n");
   auto lines = AllLines(content);
   struct Case {
@@ -164,7 +160,7 @@ TEST_F(VcdKeywordCommandsE2E, UwireNetVarTypeIsWire) {
       "  logic d;\n"
       "  assign u = d;\n"
       "  assign uv = {d, d, d, d};\n"
-      "  initial begin d = 0; #1 d = 1; end\n"
+      "  initial begin d = 0; $dumpvars; #1 d = 1; end\n"
       "endmodule\n");
   auto lines = AllLines(content);
   auto u_line = FindVarLine(lines, "u");
@@ -407,6 +403,7 @@ TEST_F(VcdKeywordCommandsE2E, SubInstanceVariablesAreDeclaredInTheirOwnScope) {
       "module t;\n"
       "  sub u();\n"
       "  logic [7:0] shallow = 1;\n"
+      "  initial $dumpvars;\n"
       "endmodule\n");
   auto lines = AllLines(content);
   EXPECT_FALSE(FindVarLine(lines, "deep").empty()) << content;

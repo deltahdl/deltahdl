@@ -2,18 +2,21 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "fixture_vcd_dump_run.h"
 #include "helpers_vcd_dump.h"
-#include "simulator/lowerer.h"
 
 namespace delta {
 namespace {
 
 class DumplimitSysTask : public VcdDumpRunTestBase {
  protected:
-  std::string RunVcd(const std::string& src) { return RunVcdDump(src); }
+  std::string RunVcd(const std::string& src,
+                     std::string_view file = "dump.vcd") {
+    return RunVcdDump(src, {.file = file});
+  }
 
   static std::size_t CountTimestamps(const std::string& content) {
     return CountOccurrences(content, "\n#");
@@ -68,6 +71,38 @@ TEST_F(DumplimitSysTask, LimitCommentInsertedOnlyOnce) {
       "  end\n"
       "endmodule\n");
   EXPECT_EQ(CountOccurrences(content, "Dump limit of"), 1u);
+}
+
+TEST_F(DumplimitSysTask, ALimitSetBeforeALaterDumpvarsStillApplies) {
+  auto content = RunVcd(
+      "module t;\n"
+      "  logic [7:0] data;\n"
+      "  initial begin\n"
+      "    data = 8'h00;\n"
+      "    $dumplimit(200);\n"
+      "    #5 $dumpvars;\n"
+      "    repeat (40) #10 data = data + 1;\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_NE(content.find("#15\n"), std::string::npos) << content;
+  EXPECT_EQ(CountOccurrences(content, "Dump limit of 200"), 1u) << content;
+  EXPECT_EQ(content.find("#405\n"), std::string::npos) << content;
+}
+
+TEST_F(DumplimitSysTask, ALimitSetInAnotherBlockAppliesToTheDump) {
+  auto content = RunVcd(
+      "module t;\n"
+      "  logic [7:0] data;\n"
+      "  initial $dumplimit(200);\n"
+      "  initial begin\n"
+      "    data = 8'h00;\n"
+      "    #1 $dumpvars;\n"
+      "    repeat (40) #10 data = data + 1;\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_NE(content.find("#11\n"), std::string::npos) << content;
+  EXPECT_EQ(CountOccurrences(content, "Dump limit of 200"), 1u) << content;
+  EXPECT_EQ(content.find("#401\n"), std::string::npos) << content;
 }
 
 TEST_F(DumplimitSysTask, BelowLimitDumpingContinuesWithoutComment) {
@@ -202,13 +237,14 @@ TEST_F(DumplimitSysTask, DumplimitAfterDumpfileAndDumpvarsSequence) {
       "  initial begin\n"
       "    $dumpfile(\"dump1.dump\");\n"
       "    data = 8'h00;\n"
-      "    $dumplimit(200);\n"
+      "    $dumplimit(250);\n"
       "    $dumpvars;\n"
       "    repeat (40) #10 data = data + 1;\n"
       "  end\n"
-      "endmodule\n");
+      "endmodule\n",
+      "dump1.dump");
   EXPECT_NE(content.find("#10\n"), std::string::npos);
-  EXPECT_NE(content.find("Dump limit of 200"), std::string::npos);
+  EXPECT_NE(content.find("Dump limit of 250"), std::string::npos);
   EXPECT_EQ(content.find("#400\n"), std::string::npos);
 }
 

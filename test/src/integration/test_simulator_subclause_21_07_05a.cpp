@@ -5,14 +5,14 @@
 #include <string_view>
 #include <vector>
 
-#include "fixture_vcd_dump_run.h"
+#include "fixture_vcd_installed_writer.h"
 #include "helpers_text_lines.h"
 #include "helpers_vcd_var_decl.h"
 
 namespace delta {
 namespace {
 
-class VcdTypeMappingSim : public VcdDumpRunTestBase {
+class VcdTypeMappingSim : public VcdInstalledWriterTestBase {
  protected:
   std::string RunVcd(const std::string& src, const std::string& scope = "t") {
     return RunVcdDump(

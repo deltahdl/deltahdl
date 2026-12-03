@@ -10,7 +10,6 @@
 #include "fixture_vcd_dump_run.h"
 #include "helpers_text_lines.h"
 #include "model_vcd_token_grammar.h"
-#include "simulator/lowerer.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
 
@@ -19,11 +18,7 @@ namespace {
 
 class VcdFileSyntaxSim : public VcdDumpRunTestBase {
  protected:
-  std::string RunVcd(const std::string& src) {
-    return RunVcdDump(
-        src, {.scope = "t",
-              .registration = VcdSignalRegistration::kContextFiltered});
-  }
+  std::string RunVcd(const std::string& src) { return RunVcdDump(src); }
 };
 
 bool IsDeclKeyword(const std::string& t) {

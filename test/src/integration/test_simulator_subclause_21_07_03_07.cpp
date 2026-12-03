@@ -4,13 +4,13 @@
 
 #include "fixture_extended_vcd_from_source.h"
 #include "fixture_simulator.h"
-#include "fixture_vcd_dump_run.h"
+#include "fixture_vcd_installed_writer.h"
 #include "helpers_reported_error.h"
 
 namespace delta {
 namespace {
 
-class ExtendedVcdGeneralRules : public VcdMidRunReaderTestBase {
+class ExtendedVcdGeneralRules : public VcdInstalledWriterMidRunReaderTestBase {
  protected:
   std::string RunVcd(SimFixture& f, const std::string& src) {
     return RunVcdDump(f, src, {.scope = "t", .captured_stdout = &run_output_});

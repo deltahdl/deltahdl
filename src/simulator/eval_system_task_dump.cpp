@@ -485,6 +485,13 @@ static void ExecDumpLimit(const Expr* expr, SimContext& ctx, Arena& arena,
   }
 }
 
+static void ExecDumplimit(const Expr* expr, SimContext& ctx, Arena& arena) {
+  if (expr->args.empty()) return;
+  VcdDump& dump = ctx.Vcd().four_state;
+  dump.size_limit = EvalExpr(expr->args[0], ctx, arena).ToUint64();
+  if (dump.writer != nullptr) dump.writer->SetSizeLimit(dump.size_limit);
+}
+
 static bool ExecBasicVcdControl(std::string_view name, VcdWriter* vcd,
                                 SimContext& ctx) {
   uint64_t now = ctx.CurrentTime().ticks;
@@ -565,7 +572,7 @@ Logic4Vec EvalVcdSysCall(const Expr* expr, SimContext& ctx, Arena& arena,
     ExecDumpvars(expr, ctx, arena,
                  ctx.OpenVcdDumpFromTask(VcdFileType::kFourState));
   } else if (name == "$dumplimit") {
-    ExecDumpLimit(expr, ctx, arena, ctx.Vcd().GetVcdWriter());
+    ExecDumplimit(expr, ctx, arena);
   } else if (name == "$dumpports") {
     ExecDumpports(expr, ctx, arena);
   } else if (name == "$vcdclose") {

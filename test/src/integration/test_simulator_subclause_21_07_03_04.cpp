@@ -4,14 +4,14 @@
 #include <string>
 
 #include "fixture_simulator.h"
-#include "fixture_vcd_dump_run.h"
+#include "fixture_vcd_installed_writer.h"
 #include "helpers_reported_error.h"
 #include "simulator/lowerer.h"
 
 namespace delta {
 namespace {
 
-class DumpportslimitSysTask : public VcdDumpRunTestBase {
+class DumpportslimitSysTask : public VcdInstalledWriterTestBase {
  protected:
   std::string RunVcd(SimFixture& f, const std::string& src) {
     return RunVcdDump(f, src, {.scope = "t"});

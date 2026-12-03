@@ -5,7 +5,7 @@
 
 #include "common/arena.h"
 #include "common/types.h"
-#include "fixture_vcd_dump_run.h"
+#include "fixture_vcd_installed_writer.h"
 #include "helpers_vcd_var_decl.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
@@ -13,7 +13,7 @@
 namespace delta {
 namespace {
 
-class VcdLogicTypeMapping : public VcdDumpRunTestBase {
+class VcdLogicTypeMapping : public VcdInstalledWriterTestBase {
  protected:
   std::string RunVcd(const std::string& src) {
     return RunVcdDump(

@@ -7,13 +7,13 @@
 #include <string_view>
 #include <vector>
 
-#include "fixture_vcd_dump_run.h"
+#include "fixture_vcd_installed_writer.h"
 #include "helpers_text_lines.h"
 
 namespace delta {
 namespace {
 
-class ExtendedVcdKeywordCommands : public VcdDumpRunTestBase {
+class ExtendedVcdKeywordCommands : public VcdInstalledWriterTestBase {
  protected:
   std::string RunVcd(const std::string& src, bool close_file = false,
                      std::string_view driver_comment = {}) {
