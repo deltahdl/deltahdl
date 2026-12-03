@@ -111,10 +111,10 @@ TEST_F(ExtendedVcdValueChangeSim, PortWithNoVariableHasNoValueChange) {
     vcd.SetExtendedPortNodes();
     vcd.WriteHeader("1ns");
     vcd.BeginScope("t");
-    vcd.RegisterSignal("bare", 1, nullptr);
+    vcd.RegisterSignal(VcdSignalSpec{"bare", 1, nullptr});
     auto* held = arena_.Create<Variable>();
     held->value = MakeLogic4VecVal(arena_, 1, 1);
-    vcd.RegisterSignal("held", 1, held);
+    vcd.RegisterSignal(VcdSignalSpec{"held", 1, held});
     vcd.EndScope();
     vcd.EndDefinitions();
     vcd.DumpAllValues();

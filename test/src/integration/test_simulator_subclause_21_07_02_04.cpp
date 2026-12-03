@@ -359,9 +359,9 @@ TEST_F(FourStateVcdExampleE2E, NestedAndSiblingScopesComposeDefinitions) {
     vcd.WriteHeader("1ns");
     vcd.BeginScope("top");
     vcd.BeginScope("m1");
-    vcd.RegisterSignal("net1", 1, nullptr);
-    vcd.RegisterSignal("net2", 1, nullptr);
-    vcd.RegisterSignal("net3", 1, nullptr);
+    vcd.RegisterSignal(VcdSignalSpec{"net1", 1, nullptr});
+    vcd.RegisterSignal(VcdSignalSpec{"net2", 1, nullptr});
+    vcd.RegisterSignal(VcdSignalSpec{"net3", 1, nullptr});
     vcd.EndScope();
     vcd.BeginScope("t1", VcdScopeKind::kTask);
     VcdSignalSpec acc;
@@ -404,7 +404,7 @@ TEST_F(FourStateVcdExampleE2E, CommentMaySitBetweenDefinitionsAndFirstTime) {
     VcdWriter vcd(tmp_path_);
     vcd.WriteHeader("1ns");
     vcd.BeginScope("top");
-    vcd.RegisterSignal("a", 1, a);
+    vcd.RegisterSignal(VcdSignalSpec{"a", 1, a});
     vcd.EndScope();
     vcd.EndDefinitions();
     vcd.WriteComment("values dumped from time 500 onward");

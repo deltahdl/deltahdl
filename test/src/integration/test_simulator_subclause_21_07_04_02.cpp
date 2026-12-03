@@ -37,16 +37,16 @@ TEST_F(ExtendedVcdNodeInfoSim, MatchesNodeInformationExample) {
     vcd.BeginScope("testbench.DUT");
     auto* count_out = arena_.Create<Variable>();
     count_out->value = MakeBits(arena_, 1, 0);
-    vcd.RegisterSignal("count_out", 1, count_out);
+    vcd.RegisterSignal(VcdSignalSpec{"count_out", 1, count_out});
     auto* carry = arena_.Create<Variable>();
     carry->value = MakeBits(arena_, 1, 0);
-    vcd.RegisterSignal("carry", 1, carry);
+    vcd.RegisterSignal(VcdSignalSpec{"carry", 1, carry});
     auto* data = arena_.Create<Variable>();
     data->value = MakeBits(arena_, 4, 0);
     vcd.RegisterSignal(VcdSignalSpec{"data", 4, data, NetType::kWire, 0, 3});
     auto* reset = arena_.Create<Variable>();
     reset->value = MakeBits(arena_, 1, 0);
-    vcd.RegisterSignal("reset", 1, reset);
+    vcd.RegisterSignal(VcdSignalSpec{"reset", 1, reset});
     vcd.EndScope();
     vcd.EndDefinitions();
   }

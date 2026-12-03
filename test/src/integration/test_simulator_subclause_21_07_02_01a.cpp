@@ -643,11 +643,11 @@ TEST_F(VcdFileSyntaxSim, IdentifierCodesStayPrintablePastNinetyFour) {
     for (int i = 0; i < 94; ++i) {
       auto* var = arena_.Create<Variable>();
       var->value = MakeLogic4VecVal(arena_, 1, 0);
-      vcd.RegisterSignal("s", 1, var);
+      vcd.RegisterSignal(VcdSignalSpec{"s", 1, var});
     }
     auto* var = arena_.Create<Variable>();
     var->value = MakeLogic4VecVal(arena_, 1, 0);
-    vcd.RegisterSignal("wrap", 1, var);
+    vcd.RegisterSignal(VcdSignalSpec{"wrap", 1, var});
     vcd.EndDefinitions();
   }
   auto content = ReadVcd();

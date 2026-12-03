@@ -25,7 +25,7 @@ TEST_F(VcdValueChangeSim, ScalarValueChange) {
     vcd.WriteHeader("1ns");
     auto* var = arena_.Create<Variable>();
     var->value = MakeLogic4VecVal(arena_, 1, 1);
-    vcd.RegisterSignal("clk", 1, var);
+    vcd.RegisterSignal(VcdSignalSpec{"clk", 1, var});
     vcd.EndDefinitions();
     vcd.WriteTimestamp(0);
     vcd.DumpAllValues();
@@ -41,7 +41,7 @@ TEST_F(VcdValueChangeSim, VectorValueChange) {
     vcd.WriteHeader("1ns");
     auto* var = arena_.Create<Variable>();
     var->value = MakeLogic4VecVal(arena_, 8, 0xA5);
-    vcd.RegisterSignal("data", 8, var);
+    vcd.RegisterSignal(VcdSignalSpec{"data", 8, var});
     vcd.EndDefinitions();
     vcd.WriteTimestamp(0);
     vcd.DumpAllValues();
@@ -62,8 +62,8 @@ class DumpvarsSysTask : public VcdTestBase {
       VcdWriter vcd(tmp_path_);
       vcd.WriteHeader("1ns");
       for (const auto& entry : f.ctx.GetVariables()) {
-        vcd.RegisterSignal(entry.first, entry.second->value.width,
-                           entry.second);
+        vcd.RegisterSignal(VcdSignalSpec{entry.first, entry.second->value.width,
+                                         entry.second});
       }
       vcd.EndDefinitions();
       vcd.WriteTimestamp(0);

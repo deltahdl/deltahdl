@@ -475,28 +475,6 @@ void VcdWriter::DumpAllValues() {
   Out() << "$end\n";
 }
 
-void VcdWriter::DumpSelectedValues(const std::vector<std::string_view>& names) {
-  FlushDeclarations();
-  if (!ofs_.is_open() || !enabled_) return;
-  if (AtSizeLimit()) return;
-  dump_started_ = true;
-  NarrowSelectionToListed();
-  Out() << CheckpointKeyword(port_nodes_, "$dumpvars", "$dumpports") << "\n";
-  for (auto& sig : signals_) {
-    bool wanted = false;
-    for (auto name : names) {
-      if (sig.name == name) {
-        wanted = true;
-        break;
-      }
-    }
-    if (!wanted) continue;
-    sig.dump_selected = true;
-    WriteSignalChange(sig);
-  }
-  Out() << "$end\n";
-}
-
 static uint64_t SignalDepth(std::string_view sig_name) {
   uint64_t depth = 1;
   for (char c : sig_name) {

@@ -457,7 +457,7 @@ TEST_F(ExtendedVcdSyntaxSim, PortFormCheckpointUsesDumpportsKeyword) {
     vcd.BeginScope("t");
     auto* scalar = arena_.Create<Variable>();
     scalar->value = MakeScalar(arena_, 0, 0);
-    vcd.RegisterSignal("p0", 1, scalar);
+    vcd.RegisterSignal(VcdSignalSpec{"p0", 1, scalar});
     auto* bus = arena_.Create<Variable>();
     bus->value = MakeLogic4VecVal(arena_, 4, 0xA);
     vcd.RegisterSignal(VcdSignalSpec{"data", 4, bus, NetType::kWire, 3, 0});
@@ -485,7 +485,7 @@ TEST_F(ExtendedVcdSyntaxSim, PortFormControlSectionsUseDumpportsKeywords) {
     vcd.WriteHeader("1ns");
     auto* port = arena_.Create<Variable>();
     port->value = MakeScalar(arena_, 1, 0);
-    vcd.RegisterSignal("p0", 1, port);
+    vcd.RegisterSignal(VcdSignalSpec{"p0", 1, port});
     vcd.EndDefinitions();
     vcd.DumpAll(10);
     vcd.DumpOff(20);
@@ -508,16 +508,16 @@ TEST_F(ExtendedVcdSyntaxSim, PortValuesCarryBinaryStateAndStrength) {
     vcd.WriteHeader("1ns");
     auto* p0 = arena_.Create<Variable>();
     p0->value = MakeScalar(arena_, 0, 0);
-    vcd.RegisterSignal("p0", 1, p0);
+    vcd.RegisterSignal(VcdSignalSpec{"p0", 1, p0});
     auto* p1 = arena_.Create<Variable>();
     p1->value = MakeScalar(arena_, 1, 0);
-    vcd.RegisterSignal("p1", 1, p1);
+    vcd.RegisterSignal(VcdSignalSpec{"p1", 1, p1});
     auto* px = arena_.Create<Variable>();
     px->value = MakeScalar(arena_, 1, 1);
-    vcd.RegisterSignal("px", 1, px);
+    vcd.RegisterSignal(VcdSignalSpec{"px", 1, px});
     auto* pz = arena_.Create<Variable>();
     pz->value = MakeScalar(arena_, 0, 1);
-    vcd.RegisterSignal("pz", 1, pz);
+    vcd.RegisterSignal(VcdSignalSpec{"pz", 1, pz});
     vcd.EndDefinitions();
     vcd.WriteTimestamp(0);
     vcd.DumpAllValues();

@@ -117,15 +117,11 @@ class VcdWriter {
   void EndScope();
   void WriteComment(std::string_view text);
   void RegisterSignal(const VcdSignalSpec& spec);
-  void RegisterSignal(std::string_view name, uint32_t width, Variable* var) {
-    RegisterSignal(VcdSignalSpec{name, width, var});
-  }
   void EndDefinitions();
 
   void WriteTimestamp(uint64_t time);
   void DumpAllValues();
   void DumpAllValues(uint64_t time);
-  void DumpSelectedValues(const std::vector<std::string_view>& names);
   void DumpScopeSelectedValues(const std::vector<std::string_view>& names,
                                uint64_t level);
   void DumpScopeSelectedValues(const std::vector<std::string_view>& names,
