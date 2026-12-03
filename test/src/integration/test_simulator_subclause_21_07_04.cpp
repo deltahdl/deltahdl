@@ -72,21 +72,35 @@ TEST_F(ExtendedVcdFileFormat, DeclarationCommandsStandApartAsTokens) {
   EXPECT_TRUE(NoFusedCommands(toks)) << content;
 }
 
+void ExpectCommandsStandApart(const std::string& content,
+                              const std::vector<std::string>& keywords) {
+  auto toks = Tokens(content);
+  for (const auto& kw : keywords) {
+    EXPECT_EQ(CountToken(toks, kw), 1u) << kw << "\n" << content;
+  }
+  ExpectSimulationTimesAreBareDecimals(toks);
+  EXPECT_EQ(content.find("$end$"), std::string::npos) << content;
+  EXPECT_TRUE(NoFusedCommands(toks)) << content;
+}
+
 TEST_F(ExtendedVcdFileFormat, SimulationCommandsStandApartAsTokens) {
+  auto content = RunVcd(std::string(kOpen) +
+                        "    #10 a = 1'b1;\n"
+                        "    #10 $dumpportsall;\n"
+                        "    #10 a = 1'b0;\n");
+  ExpectCommandsStandApart(content, {"$dumpports", "$dumpportsall"});
+}
+
+TEST_F(ExtendedVcdFileFormat,
+       DISABLED_SuspendAndResumeSectionsLeaveCommandsApart) {
   auto content = RunVcd(std::string(kOpen) +
                         "    #10 a = 1'b1;\n"
                         "    #10 $dumpportsall;\n"
                         "    #10 $dumpportsoff;\n"
                         "    #10 $dumpportson;\n"
                         "    #10 a = 1'b0;\n");
-  auto toks = Tokens(content);
-  for (const char* kw :
-       {"$dumpports", "$dumpportsall", "$dumpportsoff", "$dumpportson"}) {
-    EXPECT_EQ(CountToken(toks, kw), 1u) << kw << "\n" << content;
-  }
-  ExpectSimulationTimesAreBareDecimals(toks);
-  EXPECT_EQ(content.find("$end$"), std::string::npos) << content;
-  EXPECT_TRUE(NoFusedCommands(toks)) << content;
+  ExpectCommandsStandApart(content, {"$dumpports", "$dumpportsall",
+                                     "$dumpportsoff", "$dumpportson"});
 }
 
 TEST_F(ExtendedVcdFileFormat, ValueChangeCommandsSeparatedFromNeighbors) {

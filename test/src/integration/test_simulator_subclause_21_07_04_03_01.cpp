@@ -5,7 +5,6 @@
 #include <vector>
 
 #include "fixture_extended_vcd_from_source.h"
-#include "helpers_text_lines.h"
 
 namespace delta {
 namespace {

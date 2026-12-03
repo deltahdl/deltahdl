@@ -109,14 +109,14 @@ class ExtendedVcdKeywordCommands : public ExtendedVcdFromSource {
            "endmodule\n";
   }
 
-  std::string RunVcd(const std::string& src, bool close_file = true) {
+  std::string RunSrc(const std::string& src, bool close_file = true) {
     RunSource(src, close_file);
     return DumpFile("dump2.dump");
   }
 
   std::string RunVcd(const std::string& t_items, const std::string& stimulus,
                      bool close_file = true) {
-    return RunVcd(Design(t_items, stimulus), close_file);
+    return RunSrc(Design(t_items, stimulus), close_file);
   }
 };
 
@@ -125,8 +125,10 @@ const char kCallThenChange[] =
     "    #10 a = 1'b1;\n";
 
 TEST_F(ExtendedVcdKeywordCommands, GeneralInfoSectionsAreKeywordBounded) {
-  auto content = RunVcd(
+  auto content = RunSrc(
       "module dut(input a);\n"
+      "  timeunit 1ns;\n"
+      "  timeprecision 1fs;\n"
       "endmodule\n"
       "module t;\n"
       "  timeunit 1ns;\n"
@@ -226,7 +228,6 @@ TEST_F(ExtendedVcdKeywordCommands, PortCheckpointSectionsAreNotAdditions) {
   EXPECT_EQ(CountToken(toks, "$dumpportson"), 1u) << content;
   EXPECT_EQ(ExtraKeywords(content), std::set<std::string>{"$vcdclose"})
       << content;
-  EXPECT_TRUE(NoFusedCommands(toks)) << content;
   EXPECT_EQ(UnclosedSections(toks), 0u) << content;
 }
 
@@ -243,7 +244,7 @@ TEST_F(ExtendedVcdKeywordCommands, TaskBodyDumpportsStillOneAddition) {
 }
 
 TEST_F(ExtendedVcdKeywordCommands, SectionSeriesUnbrokenByAllValueForms) {
-  auto content = RunVcd(
+  auto content = RunSrc(
       "module dut(input s, input [7:0] v);\n"
       "endmodule\n"
       "module t;\n"

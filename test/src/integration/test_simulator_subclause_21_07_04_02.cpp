@@ -92,7 +92,7 @@ class ExtendedVcdNodeInfoSim : public ExtendedVcdFromSource {
 
 TEST_F(ExtendedVcdNodeInfoSim, VarTypeIsPortForEveryDeclaredKind) {
   RunSource(
-      "module dut(input logic a, input integer i, input real r);\n"
+      "module dut(input logic a, input integer i, input var real r);\n"
       "endmodule\n"
       "module t;\n"
       "  logic la = 1'b0;\n"

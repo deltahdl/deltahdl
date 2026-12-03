@@ -265,7 +265,7 @@ TEST_F(ExtendedVcdSyntaxSim, VectorChangesUseBinaryStateCharactersWithXAndZ) {
 
 TEST_F(ExtendedVcdSyntaxSim,
        DISABLED_ARealPortsCheckpointValueIsWrittenAtSixteenDigits) {
-  auto content = RunVcd("input real rp",
+  auto content = RunVcd("input var real rp",
                         "  real r = 1.0 / 7.0;\n"
                         "  dut u(r);\n",
                         "    #10 r = 2.0;\n");
@@ -636,7 +636,7 @@ TEST_F(ExtendedFileFromARun, SharedConstructsAreWrittenAsInTheFourStateFile) {
 
 TEST_F(ExtendedFileFromARun, DISABLED_ARealPortIsWrittenAtSixteenDigits) {
   RunSource(
-      "module dut(input real rp);\n"
+      "module dut(input var real rp);\n"
       "endmodule\n"
       "module t;\n"
       "  real r = 0.0;\n"

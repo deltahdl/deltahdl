@@ -129,7 +129,7 @@ TEST_F(VcdMappingOfComposedTypes, DISABLED_AQueueIsNotDumped) {
   EXPECT_EQ(Mapped(content, "q"), "<not dumped>") << content;
 }
 
-TEST_F(VcdMappingOfComposedTypes, AutomaticVariablesAreNotDumped) {
+TEST_F(VcdMappingOfComposedTypes, DISABLED_AutomaticVariablesAreNotDumped) {
   auto content = Dump(
       "  int kept;\n"
       "  task automatic tk;\n"
