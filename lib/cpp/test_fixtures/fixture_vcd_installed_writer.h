@@ -12,6 +12,7 @@
 
 #include "fixture_simulator.h"
 #include "fixture_vcd.h"
+#include "helpers_vcd_mid_run_reader.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
@@ -107,22 +108,11 @@ class VcdInstalledWriterMidRunReaderTestBase
     : public VcdInstalledWriterTestBase {
  protected:
   std::string ReaderSnippet(const std::string& tag) const {
-    return "$display(\"" + tag + "-BEGIN\");\n" + "rfd = $fopen(\"" +
-           tmp_path_ + "\", \"r\");\n" + "rch = $fgetc(rfd);\n" +
-           "while (rch != -1) begin\n" + "  $write(\"%c\", rch);\n" +
-           "  rch = $fgetc(rfd);\n" + "end\n" + "$fclose(rfd);\n" +
-           "$display(\"" + tag + "-END\");\n";
+    return VcdFileReaderSnippet(tag, tmp_path_);
   }
 
   std::string MidDump(const std::string& tag) const {
-    const std::string kBeginMarker = tag + "-BEGIN\n";
-    auto b = run_output_.find(kBeginMarker);
-    auto e = run_output_.find(tag + "-END");
-    if (b == std::string::npos || e == std::string::npos) {
-      return "<no-snapshot>";
-    }
-    b += kBeginMarker.size();
-    return run_output_.substr(b, e - b);
+    return VcdMidRunSnapshot(run_output_, tag);
   }
 
   std::string run_output_;
