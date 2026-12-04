@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -76,54 +77,103 @@ class ResolutionScope {
 
 struct NettypeArrayGroup {
   std::vector<Net*> leaves;
-  std::vector<int64_t> indices;
+  std::vector<FixedDimShape> dims;
+  std::vector<size_t> positions;
+  std::vector<size_t> by_position;
   Expr* call = nullptr;
   uint32_t width = 0;
   bool is_4state = true;
   bool is_signed = false;
-  int64_t lo = 0;
-  bool descending = false;
   std::optional<ReturnedAggregate> held;
 };
 
-std::vector<std::vector<Logic4Vec>> DriverRows(const NettypeArrayGroup& group) {
+std::vector<size_t> PositionsOf(const std::vector<FixedDimShape>& dims,
+                                size_t count) {
+  std::vector<size_t> positions(count);
+  for (size_t i = 0; i < count; ++i) {
+    size_t rest = i;
+    size_t stride = 1;
+    for (size_t m = dims.size(); m-- > 0;) {
+      const size_t kAscending = rest % dims[m].size;
+      rest /= dims[m].size;
+      const size_t kPos =
+          dims[m].descending ? dims[m].size - 1 - kAscending : kAscending;
+      positions[i] += kPos * stride;
+      stride *= dims[m].size;
+    }
+  }
+  return positions;
+}
+
+std::vector<std::vector<Logic4Vec>> DriverRows(const NettypeArrayGroup& group,
+                                               Arena& arena) {
+  const size_t kLeaves = group.leaves.size();
+  const std::vector<Logic4Vec> kUndriven(kLeaves, MakeAllX(arena, group.width));
   std::vector<std::vector<Logic4Vec>> rows;
-  for (const Net* leaf : group.leaves) {
-    std::vector<Logic4Vec> all = leaf->drivers;
-    all.insert(all.end(), leaf->switch_drivers.begin(),
-               leaf->switch_drivers.end());
-    rows.resize(std::max(rows.size(), all.size()));
-    for (size_t k = 0; k < all.size(); ++k) rows[k].push_back(all[k]);
+  for (size_t i = 0; i < kLeaves; ++i) {
+    const Net& leaf = *group.leaves[i];
+    std::vector<Logic4Vec> all = leaf.drivers;
+    all.insert(all.end(), leaf.switch_drivers.begin(),
+               leaf.switch_drivers.end());
+    rows.resize(std::max(rows.size(), all.size()), kUndriven);
+    for (size_t k = 0; k < all.size(); ++k) rows[k][i] = all[k];
   }
   return rows;
 }
 
-QueueObject* RowOfDriver(const NettypeArrayGroup& group,
-                         std::vector<Logic4Vec> values, Arena& arena) {
-  auto* row = arena.Create<QueueObject>();
+void ShapeRowsBelow(QueueObject* q, const std::vector<FixedDimShape>& dims,
+                    size_t from) {
+  if (from >= dims.size()) return;
+  q->elements_are_queues = true;
+  q->nested_queue_levels = static_cast<uint32_t>(dims.size() - from - 1);
+  q->element_array_size = dims[from].size;
+  q->element_array_lo = dims[from].lo;
+  q->element_array_descending = dims[from].descending;
+  q->element_inner_dims.assign(
+      dims.begin() + static_cast<std::ptrdiff_t>(from) + 1, dims.end());
+}
+
+struct DriverRowSite {
+  const NettypeArrayGroup& group;
+  const std::vector<Logic4Vec>& values;
+  Arena& arena;
+};
+
+QueueObject* RowOfDriver(const DriverRowSite& site, size_t level,
+                         size_t prefix) {
+  const NettypeArrayGroup& group = site.group;
+  const FixedDimShape& dim = group.dims[level];
+  const bool kInner = level + 1 < group.dims.size();
+  auto* row = site.arena.Create<QueueObject>();
   row->elem_width = group.width;
   row->is_4state = group.is_4state;
   row->is_signed = group.is_signed;
-  row->elements = std::move(values);
-  row->index_lo = group.lo;
-  row->index_descending = group.descending;
+  row->index_lo = dim.lo;
+  row->index_descending = dim.descending;
+  ShapeRowsBelow(row, group.dims, level + 1);
+  for (size_t p = 0; p < dim.size; ++p) {
+    const size_t kAt = prefix * dim.size + p;
+    row->elements.push_back(kInner ? MakeAllX(site.arena, group.width)
+                                   : site.values[group.by_position[kAt]]);
+  }
   row->AssignFreshIds();
+  for (size_t p = 0; kInner && p < dim.size; ++p) {
+    row->element_queues[row->ElementQueueKeyAt(p)] =
+        RowOfDriver(site, level + 1, prefix * dim.size + p);
+  }
   return row;
 }
 
 void BindDriverRows(const NettypeArrayGroup& group, SimContext& ctx,
                     Arena& arena) {
-  std::vector<std::vector<Logic4Vec>> rows = DriverRows(group);
+  const std::vector<std::vector<Logic4Vec>> kRows = DriverRows(group, arena);
   QueueObject* q = ctx.CreateQueue(kDriversName, group.width);
-  q->elements.assign(rows.size(), MakeLogic4VecVal(arena, group.width, 0));
+  q->elements.assign(kRows.size(), MakeLogic4VecVal(arena, group.width, 0));
   q->AssignFreshIds();
-  q->elements_are_queues = true;
-  q->element_array_size = static_cast<uint32_t>(group.leaves.size());
-  q->element_array_lo = group.lo;
-  q->element_array_descending = group.descending;
-  for (size_t k = 0; k < rows.size(); ++k) {
+  ShapeRowsBelow(q, group.dims, 0);
+  for (size_t k = 0; k < kRows.size(); ++k) {
     q->element_queues[q->ElementQueueKeyAt(k)] =
-        RowOfDriver(group, std::move(rows[k]), arena);
+        RowOfDriver(DriverRowSite{group, kRows[k], arena}, 0, 0);
   }
   ArrayInfo info;
   info.is_dynamic = true;
@@ -133,21 +183,21 @@ void BindDriverRows(const NettypeArrayGroup& group, SimContext& ctx,
 
 Logic4Vec ResolveArrayGroup(NettypeArrayGroup& group, size_t own,
                             SimContext& ctx, Arena& arena) {
-  if (group.held) {
-    return ElementOfReturnedAggregate(*group.held, group.indices[own], arena);
-  }
+  if (group.held) return group.held->elements[group.positions[own]];
   std::optional<ReturnedAggregate> returned;
   {
     const ResolutionScope kScope(ctx);
     BindDriverRows(group, ctx, arena);
     EvalWithReturnedAggregate(group.call, ctx, arena, returned);
   }
-  group.held = returned.value_or(ReturnedAggregate{});
+  ReturnedAggregate result = returned.value_or(ReturnedAggregate{});
+  result.elements.resize(group.leaves.size(),
+                         ElementOfReturnedAggregate(result, -1, arena));
+  group.held = std::move(result);
   for (size_t i = 0; i < group.leaves.size(); ++i) {
     if (i != own) group.leaves[i]->Resolve(arena);
   }
-  Logic4Vec own_value =
-      ElementOfReturnedAggregate(*group.held, group.indices[own], arena);
+  Logic4Vec own_value = group.held->elements[group.positions[own]];
   group.held.reset();
   return own_value;
 }
@@ -155,20 +205,20 @@ Logic4Vec ResolveArrayGroup(NettypeArrayGroup& group, size_t own,
 }  // namespace
 
 void ResolveNettypeArrayAsAWhole(std::vector<Net*> leaves,
-                                 const RtlirUnpackedDim& dim,
+                                 std::span<const RtlirUnpackedDim> dims,
                                  const RtlirNet& net, SimContext& ctx) {
-  if (net.resolve_func.empty() || net.nettype_value_dims != 1) return;
+  if (net.resolve_func.empty()) return;
   Arena& arena = ctx.GetArena();
   auto* group = arena.Create<NettypeArrayGroup>();
-  group->lo = dim.Low();
-  group->descending = dim.left > dim.right;
-  for (size_t i = 0; i < leaves.size(); ++i)
-    group->indices.push_back(group->lo + static_cast<int64_t>(i));
-  group->leaves = std::move(leaves);
-  if (group->descending) {
-    std::ranges::reverse(group->leaves);
-    std::ranges::reverse(group->indices);
+  for (const RtlirUnpackedDim& dim : dims) {
+    group->dims.push_back(
+        FixedDimShape{dim.Size(), dim.Low(), dim.left > dim.right});
   }
+  group->positions = PositionsOf(group->dims, leaves.size());
+  group->by_position.resize(leaves.size());
+  for (size_t i = 0; i < leaves.size(); ++i)
+    group->by_position[group->positions[i]] = i;
+  group->leaves = std::move(leaves);
   group->call = DriversCall(net.resolve_func, arena);
   group->width = net.width;
   group->is_4state = group->leaves.front()->resolved->is_4state;

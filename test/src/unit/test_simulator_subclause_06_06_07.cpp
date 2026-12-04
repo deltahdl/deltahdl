@@ -407,3 +407,90 @@ TEST(UserNettypeSim, AnArrayNettypeFromAPackageTheUnitOrAnAliasResolvesWhole) {
           f),
       "11 22 4 3 2 1 4 6\n");
 }
+
+static std::string RowResolutionFunctions(std::string_view type) {
+  const std::string kType(type);
+  return "  function automatic " + kType + " msum(input " + kType +
+         " d []);\n"
+         "    int r [2][3];\n"
+         "    r = '{'{0, 0, 0}, '{0, 0, 0}};\n"
+         "    foreach (d[i])\n"
+         "      for (int j = 0; j < 2; j++)\n"
+         "        for (int k = 0; k < 3; k++) r[j][k] += d[i][j][k];\n"
+         "    return r;\n"
+         "  endfunction\n"
+         "  function automatic " +
+         kType + " mmove(input " + kType +
+         " d []);\n"
+         "    int r [2][3];\n"
+         "    r = '{'{7, 8, 9}, '{1, 2, 3}};\n"
+         "    if (d.size() > 0)\n"
+         "      for (int k = 0; k < 3; k++) begin\n"
+         "        r[0][k] = d[0][1][k];\n"
+         "        r[1][k] = d[0][0][k];\n"
+         "      end\n"
+         "    return r;\n"
+         "  endfunction\n";
+}
+
+TEST(UserNettypeSim, AMultidimensionalArrayNettypeResolvesWholeArrays) {
+  ExpectPrintedInEveryNetBodyPlace(
+      "  typedef int T2 [2][3];\n" + RowResolutionFunctions("T2") +
+          "  nettype T2 w2s with msum;\n"
+          "  nettype T2 w2m with mmove;\n",
+      "  w2s n;\n"
+      "  w2m s, u;\n"
+      "  w2s m [2];\n"
+      "  assign n = '{'{1, 2, 3}, '{4, 5, 6}};\n"
+      "  assign n = '{'{10, 20, 30}, '{40, 50, 60}};\n"
+      "  assign s = '{'{1, 2, 3}, '{4, 5, 6}};\n"
+      "  assign m[1] = '{'{1, 1, 1}, '{2, 2, 2}};\n"
+      "  assign m[1] = '{'{3, 3, 3}, '{4, 4, 4}};\n"
+      "  assign m[0] = '{'{5, 6, 7}, '{8, 9, 10}};\n"
+      "  initial #1 $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\",\n"
+      "      n[0][1], n[1][2], s[0][0], s[1][2], u[0][0], u[1][2], "
+      "m[1][0][2],\n"
+      "      m[1][1][0], m[0][0][0], m[0][1][2]);\n",
+      "22 66 4 3 7 3 4 6 5 10\n");
+}
+
+TEST(UserNettypeSim, AMultidimensionalNettypeFromAPackageOrTheUnitIsWhole) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef int UT [2][3];\n" + RowResolutionFunctions("UT") +
+              "package Q; typedef int QT [2][3]; endpackage\n"
+              "package P;\n" +
+              RowResolutionFunctions("Q::QT") +
+              "endpackage\n"
+              "module t;\n"
+              "  typedef int TD [1:0][0:2];\n"
+              "  function automatic TD dmove(input TD d []);\n"
+              "    TD r;\n"
+              "    for (int k = 0; k < 3; k++) begin\n"
+              "      r[1][k] = d[0][0][k];\n"
+              "      r[0][k] = d[0][1][k];\n"
+              "    end\n"
+              "    return r;\n"
+              "  endfunction\n"
+              "  nettype UT wU with msum;\n"
+              "  nettype Q::QT wP with P::mmove;\n"
+              "  nettype TD wD with dmove;\n"
+              "  nettype wU wA;\n"
+              "  wU a;\n"
+              "  wP b;\n"
+              "  wD c;\n"
+              "  wA e;\n"
+              "  assign a = '{'{1, 2, 3}, '{4, 5, 6}};\n"
+              "  assign a = '{'{10, 20, 30}, '{40, 50, 60}};\n"
+              "  assign b = '{'{1, 2, 3}, '{4, 5, 6}};\n"
+              "  assign c = '{'{1, 2, 3}, '{4, 5, 6}};\n"
+              "  assign e = '{'{1, 1, 1}, '{1, 1, 1}};\n"
+              "  assign e = '{'{2, 2, 2}, '{2, 2, 2}};\n"
+              "  initial #1 $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\",\n"
+              "      a[0][0], a[1][2], b[0][0], b[1][2], c[1][0], c[0][2],\n"
+              "      e[0][1], e[1][2]);\n"
+              "endmodule\n",
+          f),
+      "11 66 4 3 4 3 3 3\n");
+}

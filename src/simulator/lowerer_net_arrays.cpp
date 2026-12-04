@@ -1,9 +1,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -26,10 +26,12 @@ struct NetArraySite {
   Arena& arena;
 };
 
-void CreateNetArrayLeaves(const std::string& prefix, std::size_t depth,
-                          const NetArraySite& site) {
-  const RtlirUnpackedDim& dim = site.net.unpacked_dims[depth];
-  const bool kLast = depth + 1 == site.net.unpacked_dims.size();
+std::vector<Net*> CreateNetArrayLeaves(const std::string& prefix,
+                                       std::size_t depth,
+                                       const NetArraySite& site) {
+  const std::vector<RtlirUnpackedDim>& dims = site.net.unpacked_dims;
+  const RtlirUnpackedDim& dim = dims[depth];
+  const bool kLast = depth + 1 == dims.size();
   std::vector<Net*> leaves;
   for (int64_t index = dim.Low(); index < dim.Low() + dim.Size(); ++index) {
     auto* key = site.arena.Create<std::string>(prefix + "[" +
@@ -38,11 +40,16 @@ void CreateNetArrayLeaves(const std::string& prefix, std::size_t depth,
       leaves.push_back(
           CreateNetStorage(*key, site.net, site.scale, site.ctx, site.arena));
     } else {
-      CreateNetArrayLeaves(*key, depth + 1, site);
+      std::vector<Net*> inner = CreateNetArrayLeaves(*key, depth + 1, site);
+      leaves.insert(leaves.end(), inner.begin(), inner.end());
     }
   }
-  if (kLast)
-    ResolveNettypeArrayAsAWhole(std::move(leaves), dim, site.net, site.ctx);
+  if (depth + site.net.nettype_value_dims == dims.size()) {
+    ResolveNettypeArrayAsAWhole(
+        leaves, std::span<const RtlirUnpackedDim>(dims).subspan(depth),
+        site.net, site.ctx);
+  }
+  return leaves;
 }
 
 }  // namespace
