@@ -84,4 +84,18 @@ TEST(MultidimensionalReturnSim,
             "1 6 1 6 5 1 3\n0 0 0 0 0\n");
 }
 
+TEST(MultidimensionalReturnSim, AnIndexedLocatorResultIsReadAsAnElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int v [$] = '{4, 1, 9};\n"
+                       "  int w;\n"
+                       "  initial begin\n"
+                       "    w = v.find(e) with (e > 3) [1];\n"
+                       "    $display(\"%0d\", w);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "9\n");
+}
+
 }  // namespace
