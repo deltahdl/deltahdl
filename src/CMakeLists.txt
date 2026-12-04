@@ -918,7 +918,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/vpi_helpers_timing_controls.cpp
     simulator/vpi_helpers_typespecs.cpp
     simulator/vpi_helpers_variables.cpp
-    simulator/vpi_include_file.cpp
     simulator/vpi_iterate.cpp
     simulator/vpi_net_driver_load_kinds.cpp
     simulator/vpi_put_run_delays.cpp

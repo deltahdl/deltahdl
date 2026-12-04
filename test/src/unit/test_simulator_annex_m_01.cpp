@@ -1,23 +1,11 @@
 #include <gtest/gtest.h>
 
-#include <string_view>
 #include <type_traits>
 
 #include "simulator/sv_vpi_user.h"
-#include "simulator/vpi_include_file.h"
 #include "simulator/vpi_user.h"
 
-using namespace delta;
-
 namespace {
-
-TEST(SvVpiUserHeaderProvided,
-     TheAnnexShowsANormativeFileEverySimulatorProvides) {
-  EXPECT_EQ(VpiAnnexShowingSvVpiUserH(), "Annex M");
-  EXPECT_EQ(SvVpiUserHFileName(), "sv_vpi_user.h");
-  EXPECT_TRUE(SvVpiUserHIsNormative());
-  EXPECT_TRUE(SvVpiUserHIsProvidedByEverySimulator());
-}
 
 TEST(SvVpiUserHeaderProvided, TheFileTheAnnexNamesIncludesTheBaseFile) {
 #ifdef VPI_USER_H

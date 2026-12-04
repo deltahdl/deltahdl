@@ -2,19 +2,9 @@
 
 #include <type_traits>
 
-#include "simulator/vpi_include_file.h"
 #include "simulator/vpi_user.h"
 
-using namespace delta;
-
 namespace {
-
-TEST(VpiUserHeaderProvided, TheAnnexShowsANormativeFileEverySimulatorProvides) {
-  EXPECT_EQ(VpiAnnexShowingVpiUserH(), "Annex K");
-  EXPECT_EQ(VpiUserHFileName(), "vpi_user.h");
-  EXPECT_TRUE(VpiUserHIsNormative());
-  EXPECT_TRUE(VpiUserHIsProvidedByEverySimulator());
-}
 
 TEST(VpiUserHeaderProvided, TheFileTheAnnexNamesIsTheOneProvided) {
 #ifdef VPI_USER_H
