@@ -197,8 +197,7 @@ TEST(VoidDataType, VoidFunctionCallAsAnOperandIsReportedInAModuleOrInterface) {
       "x = f()", kUsedAsOperand, "13.4.1"));
 }
 
-TEST(VoidDataType,
-     VoidFunctionCallAsAnOperandIsReportedInPackageClassAndUnit) {
+TEST(VoidDataType, VoidFunctionCallAsAnOperandIsReportedInPackageClassAndUnit) {
   EXPECT_TRUE(ReportedOn(
       "package k;\n  function void f();\n  endfunction\n"
       "  function int g();\n    return f();\n  endfunction\nendpackage\n"
