@@ -9,10 +9,6 @@ using namespace delta;
 
 namespace {
 
-// Every actual below holds the three arrays '{1, 2}, '{3, 4} and '{5, 6}.
-// A formal holding each of them reads 3326 here: three arrays, then d[1][0],
-// d[0][1] and d[2][1]. A formal holding only the outer placeholders reads no
-// element back, and one sized in int elements counts six.
 std::string RowsRead(std::string_view size) {
   return std::string(size) + " * 1000 + d[1][0] * 100 + d[0][1] * 10 + d[2][1]";
 }
@@ -21,6 +17,11 @@ std::string Reader(std::string_view name, std::string_view formal) {
   return "  function automatic int " + std::string(name) + "(input " +
          std::string(formal) + ");\n    return " + RowsRead("d.size()") +
          ";\n  endfunction\n";
+}
+
+std::string FillQueue() {
+  return "    q.push_back('{1, 2}); q.push_back('{3, 4});\n"
+         "    q.push_back('{5, 6});\n";
 }
 
 std::string FillDynamic() {
@@ -57,9 +58,7 @@ TEST(ArrayTypedefFormalSim, AQueueFormalOfAnArrayTypedefHoldsEachArray) {
                  "  typedef int TI [2];\n"
                  "  int q [$][2];\n" +
                      Reader("f", "TI d [$]") + Reader("g", "int d [$][2]") +
-                     "  initial begin\n"
-                     "    q.push_back('{1, 2}); q.push_back('{3, 4});\n"
-                     "    q.push_back('{5, 6});\n"
+                     "  initial begin\n" + FillQueue() +
                      "    $display(\"%0d %0d\", f(q), g(q));\n"
                      "  end\n"
                      "endmodule\n",
@@ -107,6 +106,40 @@ TEST(ArrayTypedefFormalSim, ASubroutineOutsideTheModuleHoldsEachArray) {
                            "endmodule\n",
                        f),
             "3326 3326 3326\n");
+}
+
+TEST(ArrayTypedefFormalSim, AFormalOfQueuesHoldsEachQueue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef int Q [$];\n"
+                 "  int q [$][$];\n" +
+                     Reader("f", "Q d [$]") + Reader("g", "int d [$][$]") +
+                     "  initial begin\n" + FillQueue() +
+                     "    $display(\"%0d %0d\", g(q), f(q));\n"
+                     "  end\n"
+                     "endmodule\n",
+                 f),
+      "3326 3326\n");
+}
+
+TEST(ArrayTypedefFormalSim, APackageSubroutineTakesAnotherPackagesTypedef) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package Q; typedef int QT [2]; endpackage\n"
+                 "package P;\n"
+                 "  import Q::*;\n" +
+                     Reader("sf", "Q::QT d []") + Reader("wf", "QT d []") +
+                     "endpackage\n"
+                     "module t;\n"
+                     "  int a [][2];\n"
+                     "  initial begin\n" +
+                     FillDynamic() +
+                     "    $display(\"%0d %0d\", P::sf(a), P::wf(a));\n"
+                     "  end\n"
+                     "endmodule\n",
+                 f),
+      "3326 3326\n");
 }
 
 TEST(ArrayTypedefFormalSim, AFixedFormalOfAnArrayTypedefHoldsEachArray) {

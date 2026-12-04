@@ -279,16 +279,33 @@ static std::vector<FixedDimShape> FormalRowDims(const QueueFormal& site,
   return rows;
 }
 
+static void MirrorElementShape(const QueueObject& src_q, QueueObject* dst_q) {
+  dst_q->nested_queue_levels = src_q.nested_queue_levels;
+  dst_q->element_array_size = src_q.element_array_size;
+  dst_q->element_array_lo = src_q.element_array_lo;
+  dst_q->element_array_descending = src_q.element_array_descending;
+  dst_q->element_inner_dims = src_q.element_inner_dims;
+}
+
+static void ShapeElementArrays(const std::vector<FixedDimShape>& rows,
+                               QueueObject* dst_q) {
+  dst_q->nested_queue_levels = static_cast<uint32_t>(rows.size() - 1);
+  dst_q->element_array_size = rows[0].size;
+  dst_q->element_array_lo = rows[0].lo;
+  dst_q->element_array_descending = rows[0].descending;
+  dst_q->element_inner_dims.assign(rows.begin() + 1, rows.end());
+}
+
 static void BindFormalRows(const QueueObject& src_q, const QueueFormal& site,
                            QueueObject* dst_q, SimContext& ctx, Arena& arena) {
-  const std::vector<FixedDimShape> kRows = FormalRowDims(site, ctx, arena);
-  if (kRows.empty()) return;
+  if (!src_q.elements_are_queues) return;
   dst_q->elements_are_queues = true;
-  dst_q->nested_queue_levels = static_cast<uint32_t>(kRows.size() - 1);
-  dst_q->element_array_size = kRows[0].size;
-  dst_q->element_array_lo = kRows[0].lo;
-  dst_q->element_array_descending = kRows[0].descending;
-  dst_q->element_inner_dims.assign(kRows.begin() + 1, kRows.end());
+  const std::vector<FixedDimShape> kRows = FormalRowDims(site, ctx, arena);
+  if (kRows.empty()) {
+    MirrorElementShape(src_q, dst_q);
+  } else {
+    ShapeElementArrays(kRows, dst_q);
+  }
   CopyElementQueues(src_q, dst_q, arena);
 }
 
