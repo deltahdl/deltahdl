@@ -182,14 +182,21 @@ static void CheckRefArgs(const Expr* expr, const ModuleItem* func,
   }
 }
 
+static const ModuleItem* FindCallee(
+    const Expr& call,
+    const std::unordered_map<std::string_view, const ModuleItem*>& decls) {
+  if (call.lhs == nullptr) return nullptr;
+  const auto kFound = decls.find(UnitQualifiedName(*call.lhs));
+  return kFound == decls.end() ? nullptr : kFound->second;
+}
+
 static void CheckCallArgs(
     const Expr* expr,
     const std::unordered_map<std::string_view, const ModuleItem*>& func_decls,
     const std::unordered_set<std::string_view>& net_names, DiagEngine& diag) {
-  if (!expr || expr->kind != ExprKind::kCall || expr->callee.empty()) return;
-  auto it = func_decls.find(expr->callee);
-  if (it == func_decls.end()) return;
-  const auto* func = it->second;
+  if (!expr || expr->kind != ExprKind::kCall) return;
+  const ModuleItem* func = FindCallee(*expr, func_decls);
+  if (func == nullptr) return;
   size_t param_count = func->func_args.size();
   size_t positional_count = expr->args.size() - expr->arg_names.size();
   if (positional_count > param_count) {
@@ -205,24 +212,18 @@ static void CheckCallArgs(
   CheckRefArgs(expr, func, positional_count, net_names, diag);
 }
 
-static std::string CalleeKey(const Expr& call) {
-  return call.lhs->scope_prefix == "$unit"
-             ? std::format("$unit::{}", call.callee)
-             : std::string(call.callee);
-}
-
 static void CheckVoidCallInExpr(
     const Expr* expr,
     const std::unordered_map<std::string_view, const ModuleItem*>& func_decls,
     DiagEngine& diag) {
   if (!expr) return;
-  if (expr->kind == ExprKind::kCall && expr->lhs != nullptr) {
-    auto it = func_decls.find(CalleeKey(*expr));
-    if (it != func_decls.end() &&
-        (it->second->kind == ModuleItemKind::kFunctionDecl ||
-         (it->second->kind == ModuleItemKind::kDpiImport &&
-          !it->second->dpi_is_task)) &&
-        it->second->return_type.kind == DataTypeKind::kVoid) {
+  if (expr->kind == ExprKind::kCall) {
+    const ModuleItem* callee = FindCallee(*expr, func_decls);
+    if (callee != nullptr &&
+        (callee->kind == ModuleItemKind::kFunctionDecl ||
+         (callee->kind == ModuleItemKind::kDpiImport &&
+          !callee->dpi_is_task)) &&
+        callee->return_type.kind == DataTypeKind::kVoid) {
       diag.Error(expr->range.start,
                  std::format("void function '{}' used as expression operand",
                              expr->callee),
@@ -243,9 +244,9 @@ static void CheckNoTaskCallInExpr(
     const std::unordered_map<std::string_view, const ModuleItem*>& decls,
     DiagEngine& diag) {
   if (!expr) return;
-  if (expr->kind == ExprKind::kCall && !expr->callee.empty()) {
-    auto it = decls.find(expr->callee);
-    if (it != decls.end() && it->second->kind == ModuleItemKind::kTaskDecl) {
+  if (expr->kind == ExprKind::kCall) {
+    const ModuleItem* callee = FindCallee(*expr, decls);
+    if (callee != nullptr && callee->kind == ModuleItemKind::kTaskDecl) {
       diag.Error(expr->range.start,
                  std::format("task '{}' cannot be called in an event "
                              "expression",
@@ -346,7 +347,7 @@ static void WalkExprForCallArgs(
 
 static std::string ParenOmittedCallName(const Expr* e) {
   if (e->kind == ExprKind::kCast) e = e->lhs;
-  if (e->kind == ExprKind::kIdentifier) return std::string(e->text);
+  if (e->kind == ExprKind::kIdentifier) return UnitQualifiedName(*e);
   if (e->kind != ExprKind::kMemberAccess || !e->is_scope_resolution) return {};
   return std::format("{}::{}", e->lhs->text, e->rhs->text);
 }
@@ -412,8 +413,8 @@ static void CheckDiscardedCallStmt(
     DiagEngine& diag) {
   for (auto* a : s->expr->args) CheckVoidCallInExpr(a, func_decls, diag);
 
-  auto fit = func_decls.find(s->expr->callee);
-  if (fit == func_decls.end() || !ReturnsAValue(fit->second)) return;
+  const ModuleItem* callee = FindCallee(*s->expr, func_decls);
+  if (callee == nullptr || !ReturnsAValue(callee)) return;
   WarnDiscardedReturn(s->expr->range.start, s->expr->callee, kCastToVoid, diag);
 }
 

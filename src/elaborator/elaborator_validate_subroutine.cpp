@@ -156,9 +156,12 @@ void AddUnitAndPackageTasks(
     const std::unordered_map<std::string_view, const ModuleItem*>& funcs,
     std::unordered_set<std::string>& tasks) {
   for (const ModuleItem* item : unit.cu_items) {
-    if (item->kind == ModuleItemKind::kTaskDecl && item->method_class.empty() &&
-        !funcs.contains(item->name))
-      tasks.emplace(item->name);
+    if (item->kind != ModuleItemKind::kTaskDecl ||
+        !item->method_class.empty()) {
+      continue;
+    }
+    tasks.emplace(std::format("$unit::{}", item->name));
+    if (!funcs.contains(item->name)) tasks.emplace(item->name);
   }
   for (const PackageDecl* pkg : unit.packages) {
     for (const ModuleItem* item : pkg->items) {
@@ -170,18 +173,24 @@ void AddUnitAndPackageTasks(
 
 }  // namespace
 
+std::string UnitQualifiedName(const Expr& name) {
+  return name.scope_prefix == "$unit" ? std::format("$unit::{}", name.text)
+                                      : std::string(name.text);
+}
+
 std::string CallName(const Expr* call) {
-  if (!call->callee.empty()) return std::string(call->callee);
-  const Expr* scoped = call->lhs;
-  if (scoped == nullptr || !scoped->is_scope_resolution) return {};
-  return std::string(scoped->lhs->text) + "::" + std::string(scoped->rhs->text);
+  const Expr* name = call->lhs;
+  if (name == nullptr) return std::string(call->callee);
+  if (name->kind == ExprKind::kIdentifier) return UnitQualifiedName(*name);
+  if (!name->is_scope_resolution) return {};
+  return std::string(name->lhs->text) + "::" + std::string(name->rhs->text);
 }
 
 std::string EnabledSubroutineName(const Stmt* s) {
   if (const Expr* call = SubroutineCallOfStmt(s)) return CallName(call);
   if (s->kind == StmtKind::kExprStmt && s->expr != nullptr &&
       s->expr->kind == ExprKind::kIdentifier)
-    return std::string(s->expr->text);
+    return UnitQualifiedName(*s->expr);
   return {};
 }
 

@@ -457,6 +457,8 @@ class BodyDeclScopes {
   std::vector<Decl> decls_;
 };
 
+std::string UnitQualifiedName(const Expr& name);
+
 std::string CallName(const Expr* call);
 
 std::string EnabledSubroutineName(const Stmt* s);
