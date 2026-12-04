@@ -14,7 +14,8 @@
 
 namespace delta {
 
-static RtlirNet UnitNetRecord(const ModuleItem& item, SimContext& ctx) {
+static RtlirNet UnitNetRecord(const ModuleItem& item, const RtlirDesign& design,
+                              SimContext& ctx) {
   RtlirNet net;
   net.name = item.name;
   net.loc = item.loc;
@@ -22,20 +23,27 @@ static RtlirNet UnitNetRecord(const ModuleItem& item, SimContext& ctx) {
   net.width = DeclaredTypeWidth(item.data_type, ctx);
   net.is_signed = item.data_type.is_signed;
   if (item.data_type.packed_dim_left != nullptr) net.dtype = &item.data_type;
+  auto nettype = design.unit_nettype_nets.find(&item);
+  if (nettype == design.unit_nettype_nets.end()) return net;
+  net.is_signed = DeclaredTypeIsSigned(item.data_type, ctx);
+  net.is_user_nettype = true;
+  net.nettype_name = nettype->second.nettype;
+  net.resolve_func = nettype->second.resolve_func;
+  net.default_is_zero = nettype->second.default_is_zero;
   return net;
 }
 
 void CreateUnitNets(const RtlirDesign* design, SimContext& ctx, Arena& arena) {
-  ForEachUnitScope(design, arena,
-                   [&](const CompilationUnit& unit, std::string_view scope) {
-                     for (const ModuleItem* item : unit.cu_items) {
-                       if (item->kind != ModuleItemKind::kNetDecl) continue;
-                       std::string_view key = *arena.Create<std::string>(
-                           std::string(scope) + "." + std::string(item->name));
-                       CreateDeclaredNet(key, UnitNetRecord(*item, ctx),
-                                         design->cu_timescale, ctx, arena);
-                     }
-                   });
+  ForEachUnitScope(
+      design, arena, [&](const CompilationUnit& unit, std::string_view scope) {
+        for (const ModuleItem* item : unit.cu_items) {
+          if (item->kind != ModuleItemKind::kNetDecl) continue;
+          std::string_view key = *arena.Create<std::string>(
+              std::string(scope) + "." + std::string(item->name));
+          CreateDeclaredNet(key, UnitNetRecord(*item, *design, ctx),
+                            design->cu_timescale, ctx, arena);
+        }
+      });
 }
 
 }  // namespace delta

@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
+#include <string>
+#include <vector>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -201,6 +204,52 @@ TEST(PortKindDataTypeDirection, ANetPortOfATypeNoNetCanHaveIsRejected) {
   }
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
                              "net data type must be 4-state", 4, "6.7.1"));
+}
+
+TEST(PortKindDataTypeDirection, AnOutputNamingANettypeIsANetOfIt) {
+  struct Form {
+    std::string header;
+    const char* nettype;
+  };
+  const std::string kPackage =
+      "package P;\n  nettype logic [3:0] nt;\nendpackage\n";
+  const std::string kUnit = "nettype logic [3:0] nt;\n";
+  const std::vector<Form> kForms = {
+      {kPackage + "module m(output P::nt o);\n", "P::nt"},
+      {kPackage + "import P::*;\nmodule m(output nt o);\n", "nt"},
+      {kUnit + "module m(output nt o);\n", "nt"},
+      {kUnit + "module m(output $unit::nt o);\n", "$unit::nt"},
+      {kUnit + "nettype nt al;\nmodule m(output al o);\n", "al"},
+  };
+  for (const Form& form : kForms) {
+    SCOPED_TRACE(form.header);
+    ElabFixture f;
+    auto* design = ElaborateSrc(form.header + "endmodule\n", f, "m");
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors);
+    ASSERT_EQ(design->top_modules[0]->ports.size(), 1u);
+    EXPECT_FALSE(design->top_modules[0]->ports[0].is_var);
+    const std::string kTwo = form.header +
+                             "  assign o = 4'h1;\n  assign o = 4'h2;\n"
+                             "endmodule\n";
+    ElabFixture g;
+    ElaborateWithPreprocessor(kTwo, g);
+    EXPECT_TRUE(ReportedError(
+        g.diag.Diagnostics(),
+        std::format("net 'o' of nettype '{}' has no resolution function",
+                    form.nettype),
+        LineHolding(kTwo, "assign o = 4'h2"), "6.6.7"));
+  }
+}
+
+TEST(PortKindDataTypeDirection, AnOutputNamingATypedefStaysAVariable) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "typedef logic [3:0] T;\nmodule m(output T o);\nendmodule\n", f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  ASSERT_EQ(design->top_modules[0]->ports.size(), 1u);
+  EXPECT_TRUE(design->top_modules[0]->ports[0].is_var);
 }
 
 }  // namespace

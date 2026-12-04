@@ -193,6 +193,8 @@ class ElaboratorData {
   std::unordered_map<std::string_view, SourceLoc> cont_assign_targets_;
   UwireDrivers uwire_drivers_;
   UnitUwireDrivers unit_uwire_drivers_;
+  SharedUnresolvedNets shared_unresolved_nets_;
+  std::unordered_map<const ModuleItem*, RtlirUnitNettypeNet> unit_nettype_nets_;
   std::unordered_map<std::string_view, SourceLoc> proc_assign_targets_;
   std::unordered_map<std::string_view, DataTypeKind> var_types_;
   std::unordered_map<std::string_view, VarArrayInfo> var_array_info_;

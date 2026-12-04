@@ -237,3 +237,66 @@ TEST(NettypeInitialization,
   ExpectPrintedInEveryNetBodyPlace(kDefaultNettypes, kDefaultNets,
                                    "0000 0\n0000 0 5 a x 7 xxxx zzzz\n");
 }
+
+TEST(UnitNettypeNets, AnUndrivenResolvedNetTakesItsFunctionOfNoDrivers) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("function automatic int f(input int d[]);\n"
+                       "  return 7;\n"
+                       "endfunction\n"
+                       "nettype int r_t with f;\n"
+                       "r_t r;\n"
+                       "module t;\n"
+                       "  initial #1 $display(\"%0d\", r);\n"
+                       "endmodule\n",
+                       f),
+            "7\n");
+}
+
+TEST(UnitNettypeNets, DriversFromTwoModulesAreResolvedTogether) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("function automatic logic [3:0] ored(input logic [3:0] d[]);\n"
+                 "  ored = 0;\n"
+                 "  foreach (d[i]) ored |= d[i];\n"
+                 "endfunction\n"
+                 "nettype logic [3:0] n4 with ored;\n"
+                 "n4 w;\n"
+                 "module a;\n  assign w = 4'b0011;\nendmodule\n"
+                 "module b;\n  assign w = 4'b1000;\nendmodule\n"
+                 "module t;\n"
+                 "  a x();\n"
+                 "  b y();\n"
+                 "  initial #1 $display(\"%b\", w);\n"
+                 "endmodule\n",
+                 f),
+      "1011\n");
+}
+
+TEST(UnitNettypeNets, UndrivenNetsTakeTheirDataTypesDefaults) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("typedef struct { int a = 5; bit [3:0] b = 4'hA; } s_t;\n"
+                 "nettype bit [3:0] b_t;\n"
+                 "nettype s_t n_t;\n"
+                 "nettype logic [3:0] l_t;\n"
+                 "b_t b;\n"
+                 "n_t n;\n"
+                 "l_t l;\n"
+                 "module t;\n"
+                 "  initial #1 $display(\"%b %0d %h %b\", b, n.a, n.b, l);\n"
+                 "endmodule\n",
+                 f),
+      "0000 5 a xxxx\n");
+}
+
+TEST(UnitNettypeNets, AnUnresolvedNetDrivenOnceHoldsItsDriver) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("nettype int i_t;\n"
+                       "i_t n;\n"
+                       "module t;\n"
+                       "  assign n = -3;\n"
+                       "  initial #1 $display(\"%0d\", n);\n"
+                       "endmodule\n",
+                       f),
+            "-3\n");
+}

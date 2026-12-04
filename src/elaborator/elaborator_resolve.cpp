@@ -509,6 +509,7 @@ void Elaborator::RegisterCuScopeItems() {
   TypeUnitScopeNames([this] { RegisterUnitScopeNames(); });
   diag_.PopSuppress();
   RegisterUnitScopeNames();
+  RegisterUnitAndPackageNettypeNets();
   CheckClassParamDollarValues(unit_, {typedefs_, td_array_dims_, class_names_},
                               diag_);
   CheckUnitDollarOperands(*unit_, diag_);

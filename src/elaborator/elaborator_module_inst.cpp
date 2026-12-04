@@ -27,6 +27,7 @@
 #include "elaborator/implication_operator_rules.h"
 #include "elaborator/interconnect_uses.h"
 #include "elaborator/interface_port_typedef.h"
+#include "elaborator/module_scope_names.h"
 #include "elaborator/property_instance.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
@@ -36,6 +37,7 @@
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
+#include "parser/ast_type.h"
 #include "parser/expr_substitute.h"
 
 namespace delta {
@@ -503,9 +505,41 @@ void Elaborator::CheckCheckerArguments(const ModuleItem* item,
                              var_types_,
                              unit_,
                              unit_uwire_drivers_,
+                             shared_unresolved_nets_,
                              {gen_prefix_scopes_, declared_names_},
                              scope},
                             diag_);
+}
+
+static size_t PortDriversOutward(const RtlirPortBinding& binding,
+                                 const UwireDrivers& inner) {
+  if (inner.DeclaresUnresolved(binding.port_name))
+    return inner.Nets().at(binding.port_name).size();
+  return binding.direction == Direction::kOutput ? 1 : 0;
+}
+
+void Elaborator::RecordInstanceNettypeDrivers(const RtlirModuleInst& inst,
+                                              const ModuleItem* item,
+                                              const ModuleDecl* child_decl,
+                                              RtlirModule* mod) {
+  if (child_decl->decl_kind == ModuleDeclKind::kChecker) return;
+  const UwireDrivers& inner = module_scope_names_[inst.resolved].uwire_drivers;
+  ScopeMap scope = BuildConstantScope(mod);
+  for (const auto& [name, value] : gen_const_scope_) scope[name] = value;
+  const UwireTargetScope kIn{mod,
+                             var_types_,
+                             unit_,
+                             unit_uwire_drivers_,
+                             shared_unresolved_nets_,
+                             {gen_prefix_scopes_, declared_names_},
+                             scope};
+  for (const RtlirPortBinding& binding : inst.port_bindings) {
+    if (binding.connection == nullptr) continue;
+    RecordUnresolvedNettypeDrivers(
+        uwire_drivers_,
+        {binding.connection, PortDriversOutward(binding, inner), item->loc},
+        kIn, diag_);
+  }
 }
 
 void Elaborator::CheckInstanceConnections(
@@ -561,6 +595,7 @@ void Elaborator::ElaborateModuleInst(ModuleItem* item, RtlirModule* mod) {
   BindPorts(inst, item, mod, child_decl);
   BindCheckerTreeActuals(inst, checker_tree_actuals_);
   CheckCheckerArguments(item, child_decl, mod);
+  RecordInstanceNettypeDrivers(inst, item, child_decl, mod);
 
   std::vector<uint32_t> inst_dim_sizes;
   uint32_t total_instances =

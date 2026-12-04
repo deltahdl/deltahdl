@@ -467,6 +467,7 @@ RtlirDesign* Elaborator::ElaborateTops(
     const std::vector<ModuleDecl*>& top_decls) {
   auto* design = arena_.Create<RtlirDesign>();
   design->compilation_unit = unit_;
+  design->unit_nettype_nets = unit_nettype_nets_;
   design->compilation_units = units_.units;
   design->top_decls.assign(top_decls.begin(), top_decls.end());
   top_decls_ = design->top_decls;

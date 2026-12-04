@@ -379,6 +379,12 @@ struct RtlirModule {
   std::vector<RtlirTypeParamFacts> type_param_facts;
 };
 
+struct RtlirUnitNettypeNet {
+  std::string_view nettype;
+  std::string_view resolve_func;
+  bool default_is_zero = false;
+};
+
 struct RtlirDesign : RtlirTypedefFacts {
   std::vector<RtlirModule*> top_modules;
   std::unordered_map<std::string_view, RtlirModule*> all_modules;
@@ -394,6 +400,7 @@ struct RtlirDesign : RtlirTypedefFacts {
   std::vector<ModuleItem*> cu_let_decls;
 
   std::vector<PackageDecl*> packages;
+  std::unordered_map<const ModuleItem*, RtlirUnitNettypeNet> unit_nettype_nets;
 
   std::vector<ClassDecl*> cu_class_decls;
   RtlirNodeAttributes node_attrs;

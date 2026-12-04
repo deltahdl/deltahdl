@@ -25,17 +25,32 @@ struct UwireStep {
 };
 using UwirePath = std::vector<UwireStep>;
 
+struct UnresolvedNettypeNet {
+  std::string_view nettype;
+  size_t net_dims = 0;
+};
+
 class UwireDrivers {
  public:
   void Declare(std::string_view declared) { nets_.try_emplace(declared); }
+  void DeclareUnresolved(std::string_view declared, UnresolvedNettypeNet net) {
+    nets_.try_emplace(declared);
+    unresolved_.try_emplace(declared, net);
+  }
   [[nodiscard]] bool Declares(std::string_view declared) const {
     return nets_.count(declared) != 0;
+  }
+  [[nodiscard]] bool DeclaresUnresolved(std::string_view declared) const {
+    return unresolved_.count(declared) != 0;
   }
 
   void Record(std::string_view name, std::string_view declared,
               const UwirePath& path, SourceLoc loc, DiagEngine& diag);
 
-  void Clear() { nets_.clear(); }
+  void Clear() {
+    nets_.clear();
+    unresolved_.clear();
+  }
 
   [[nodiscard]] const std::unordered_map<std::string_view,
                                          std::vector<UwirePath>>&
@@ -45,14 +60,18 @@ class UwireDrivers {
 
  private:
   std::unordered_map<std::string_view, std::vector<UwirePath>> nets_;
+  std::unordered_map<std::string_view, UnresolvedNettypeNet> unresolved_;
 };
 
-using UnitUwireDrivers =
-    std::unordered_map<const CompilationUnit*, UwireDrivers>;
+using UnitUwireDrivers = std::unordered_map<const void*, UwireDrivers>;
 
 using UnitUwireCounts =
-    std::unordered_map<const CompilationUnit*,
+    std::unordered_map<const void*,
                        std::unordered_map<std::string_view, size_t>>;
+
+using SharedUnresolvedNets =
+    std::unordered_map<const ModuleItem*, std::string_view>;
+
 UnitUwireCounts CountUnitUwireDrivers(const UnitUwireDrivers& units);
 
 void RepeatUnitUwireDrivers(UnitUwireDrivers& units,
@@ -64,6 +83,7 @@ struct UwireTargetScope {
   const std::unordered_map<std::string_view, DataTypeKind>& types;
   const CompilationUnit* unit;
   UnitUwireDrivers& unit_drivers;
+  const SharedUnresolvedNets& shared_unresolved;
   ScopedDeclarations names;
   const ScopeMap& constants;
 };
@@ -77,5 +97,16 @@ void RecordUwirePrimitiveOutputs(UwireDrivers& drivers, const ModuleItem* item,
 void RecordUwireCheckerOutputs(UwireDrivers& drivers, const ModuleItem* item,
                                const ModuleDecl* checker,
                                const UwireTargetScope& in, DiagEngine& diag);
+
+struct PortConnectionDrivers {
+  const Expr* actual = nullptr;
+  size_t count = 0;
+  SourceLoc loc;
+};
+
+void RecordUnresolvedNettypeDrivers(UwireDrivers& drivers,
+                                    const PortConnectionDrivers& connection,
+                                    const UwireTargetScope& in,
+                                    DiagEngine& diag);
 
 }  // namespace delta

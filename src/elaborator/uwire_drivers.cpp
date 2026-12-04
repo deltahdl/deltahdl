@@ -15,6 +15,7 @@
 #include "common/types.h"
 #include "elaborator/checker_actual_rules.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/design_name_lookup.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -28,8 +29,8 @@
 
 namespace delta {
 
-static bool PathsMeet(const UwirePath& a, const UwirePath& b) {
-  const size_t kSteps = std::min(a.size(), b.size());
+static bool PathsMeet(const UwirePath& a, const UwirePath& b, size_t steps) {
+  const size_t kSteps = std::min({a.size(), b.size(), steps});
   for (size_t i = 0; i < kSteps; ++i) {
     if (a[i].member != b[i].member) return false;
     if (a[i].hi < b[i].lo || b[i].hi < a[i].lo) return false;
@@ -40,11 +41,24 @@ static bool PathsMeet(const UwirePath& a, const UwirePath& b) {
 void UwireDrivers::Record(std::string_view name, std::string_view declared,
                           const UwirePath& path, SourceLoc loc,
                           DiagEngine& diag) {
+  auto unresolved = unresolved_.find(declared);
+  const size_t kSteps = unresolved != unresolved_.end()
+                            ? unresolved->second.net_dims
+                            : path.size();
   std::vector<UwirePath>& earlier = nets_[declared];
-  const bool kMeets = std::ranges::any_of(
-      earlier, [&](const UwirePath& other) { return PathsMeet(other, path); });
+  const bool kMeets = std::ranges::any_of(earlier, [&](const UwirePath& other) {
+    return PathsMeet(other, path, kSteps);
+  });
   earlier.push_back(path);
   if (!kMeets) return;
+  if (unresolved != unresolved_.end()) {
+    diag.ErrorOnce(loc,
+                   std::format("net '{}' of nettype '{}' has no resolution "
+                               "function, so it cannot have multiple drivers",
+                               name, unresolved->second.nettype),
+                   Subclause("6.6.7"));
+    return;
+  }
   diag.ErrorOnce(loc,
                  std::format("uwire '{}' cannot have multiple drivers", name),
                  Subclause("6.6.2"));
@@ -125,11 +139,80 @@ static bool ScopeDeclares(std::string_view name, std::string_view declared,
       in.mod->ports, [&](const RtlirPort& port) { return port.name == name; });
 }
 
-void RecordUwireTarget(UwireDrivers& drivers, const Expr* target, SourceLoc loc,
-                       const UwireTargetScope& in, DiagEngine& diag) {
+namespace {
+
+struct UwireTarget {
+  UwireDrivers* drivers = nullptr;
+  std::string_view name;
+  std::string_view declared;
+  UwirePath path;
+};
+
+}  // namespace
+
+static bool DeclareSharedUnresolved(const ModuleItem* net,
+                                    UwireDrivers& drivers,
+                                    const UwireTargetScope& in) {
+  auto nettype = in.shared_unresolved.find(net);
+  if (nettype == in.shared_unresolved.end()) return false;
+  drivers.DeclareUnresolved(net->name,
+                            {nettype->second, net->unpacked_dims.size()});
+  return true;
+}
+
+static std::optional<UwireTarget> UnitNetTarget(std::string_view name,
+                                                SourceLoc loc, UwirePath& path,
+                                                const UwireTargetScope& in) {
+  const ModuleItem* net = UnitNetBefore(in.unit, name, loc);
+  if (net == nullptr) return std::nullopt;
+  UwireDrivers& drivers = in.unit_drivers[in.unit];
+  if (!DeclareSharedUnresolved(net, drivers, in) &&
+      WrittenNetType(net->data_type) != NetType::kUwire)
+    return std::nullopt;
+  return UwireTarget{&drivers, name, net->name, std::move(path)};
+}
+
+static const ModuleItem* PackageItemNamed(const PackageDecl* pkg,
+                                          std::string_view name) {
+  for (const ModuleItem* item : pkg->items) {
+    if (item->name == name) return item;
+  }
+  return nullptr;
+}
+
+static const PackageDecl* ImportingPackage(std::string_view name,
+                                           const UwireTargetScope& in) {
+  for (const RtlirImport& imp : in.mod->imports) {
+    if (!imp.is_wildcard && imp.item_name != name) continue;
+    const PackageDecl* pkg = FindPackage(in.unit, imp.package_name);
+    if (pkg != nullptr && PackageItemNamed(pkg, name) != nullptr) return pkg;
+  }
+  return nullptr;
+}
+
+static std::optional<UwireTarget> PackageNetTarget(std::string_view name,
+                                                   UwirePath& path,
+                                                   const UwireTargetScope& in) {
+  const PackageDecl* pkg = ImportingPackage(name, in);
+  std::string_view item_name = name;
+  if (pkg == nullptr && !path.empty()) {
+    pkg = FindPackage(in.unit, name);
+    item_name = path.front().member;
+    path.erase(path.begin());
+  }
+  if (pkg == nullptr) return std::nullopt;
+  const ModuleItem* net = PackageItemNamed(pkg, item_name);
+  UwireDrivers& drivers = in.unit_drivers[pkg];
+  if (!DeclareSharedUnresolved(net, drivers, in)) return std::nullopt;
+  return UwireTarget{&drivers, item_name, net->name, std::move(path)};
+}
+
+static void FindUwireTargets(UwireDrivers& drivers, const Expr* target,
+                             SourceLoc loc, const UwireTargetScope& in,
+                             std::vector<UwireTarget>& found) {
   if (target->kind == ExprKind::kConcatenation) {
     for (const Expr* element : target->elements)
-      RecordUwireTarget(drivers, element, loc, in, diag);
+      FindUwireTargets(drivers, element, loc, in, found);
     return;
   }
   UwirePath path;
@@ -139,14 +222,34 @@ void RecordUwireTarget(UwireDrivers& drivers, const Expr* target, SourceLoc loc,
   std::string_view declared =
       DeclaredScopedName(name, in.names.scopes, in.names.declared);
   if (drivers.Declares(declared)) {
-    drivers.Record(name, declared, path, loc, diag);
+    found.push_back({&drivers, name, declared, std::move(path)});
     return;
   }
   if (ScopeDeclares(name, declared, in)) return;
-  const ModuleItem* net = UnitNetBefore(in.unit, name, loc);
-  if (net == nullptr || WrittenNetType(net->data_type) != NetType::kUwire)
-    return;
-  in.unit_drivers[in.unit].Record(name, net->name, path, loc, diag);
+  std::optional<UwireTarget> shared = UnitNetTarget(name, loc, path, in);
+  if (!shared) shared = PackageNetTarget(name, path, in);
+  if (shared) found.push_back(std::move(*shared));
+}
+
+void RecordUwireTarget(UwireDrivers& drivers, const Expr* target, SourceLoc loc,
+                       const UwireTargetScope& in, DiagEngine& diag) {
+  std::vector<UwireTarget> found;
+  FindUwireTargets(drivers, target, loc, in, found);
+  for (const UwireTarget& t : found)
+    t.drivers->Record(t.name, t.declared, t.path, loc, diag);
+}
+
+void RecordUnresolvedNettypeDrivers(UwireDrivers& drivers,
+                                    const PortConnectionDrivers& connection,
+                                    const UwireTargetScope& in,
+                                    DiagEngine& diag) {
+  std::vector<UwireTarget> found;
+  FindUwireTargets(drivers, connection.actual, connection.loc, in, found);
+  for (const UwireTarget& t : found) {
+    if (!t.drivers->DeclaresUnresolved(t.declared)) continue;
+    for (size_t i = 0; i < connection.count; ++i)
+      t.drivers->Record(t.name, t.declared, t.path, connection.loc, diag);
+  }
 }
 
 void RecordUwirePrimitiveOutputs(UwireDrivers& drivers, const ModuleItem* item,

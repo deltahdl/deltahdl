@@ -29,6 +29,15 @@ std::string_view Elaborator::HomePackageOf(const ModuleItem* item) const {
   return {};
 }
 
+std::string_view Elaborator::UnresolvedNettypeOf(const DataType& type) const {
+  if (type.kind != DataTypeKind::kNamed) return {};
+  auto nettype = nettype_names_.find(NamedTypeKey(type));
+  if (nettype == nettype_names_.end() ||
+      nettype_resolve_funcs_.count(*nettype) != 0)
+    return {};
+  return *nettype;
+}
+
 DataType Elaborator::InHomePackage(const DataType& type,
                                    std::string_view home) const {
   DataType scoped = type;

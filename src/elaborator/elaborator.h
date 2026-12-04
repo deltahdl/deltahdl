@@ -231,6 +231,9 @@ class Elaborator : public ElaboratorClassRules {
   void ElaborateNetDecl(ModuleItem* item, RtlirModule* mod);
   void RecordNetDeclNames(const ModuleItem* item);
   bool ElaborateUserNettypeNet(ModuleItem* item, RtlirModule* mod);
+  void ElaborateUnitNettypeNet(ModuleItem* item);
+  void RegisterUnitAndPackageNettypeNets();
+  std::string_view UnresolvedNettypeOf(const DataType& type) const;
 
   void ElaborateVarDecl(ModuleItem* item, RtlirModule* mod);
   std::string_view ResolveVarDeclTypeRefs(ModuleItem* item, RtlirModule* mod);
@@ -310,6 +313,10 @@ class Elaborator : public ElaboratorClassRules {
   void ElaborateModuleInst(ModuleItem* item, RtlirModule* mod);
   void CheckCheckerArguments(const ModuleItem* item, const ModuleDecl* checker,
                              RtlirModule* mod);
+  void RecordInstanceNettypeDrivers(const RtlirModuleInst& inst,
+                                    const ModuleItem* item,
+                                    const ModuleDecl* child_decl,
+                                    RtlirModule* mod);
   void ElaborateChildInstance(RtlirModuleInst& inst, const ModuleItem* item,
                               ModuleDecl* child_decl, RtlirModule* mod,
                               const ScopeMap& parent_scope);

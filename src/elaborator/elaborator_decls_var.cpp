@@ -43,6 +43,7 @@
 #include "elaborator/type_param_scope_prefix.h"
 #include "elaborator/type_parameter_values.h"
 #include "elaborator/type_ref_walks.h"
+#include "elaborator/uwire_drivers.h"
 #include "elaborator/virtual_interface_target.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
@@ -441,6 +442,18 @@ static uint32_t AppendNettypeArrayDims(
   return static_cast<uint32_t>(dims_it->second.size());
 }
 
+static void DeclareUnresolvedNettypeNet(const ModuleItem* item,
+                                        const RtlirNet& net,
+                                        UwireDrivers& drivers,
+                                        DiagEngine& diag) {
+  if (!net.resolve_func.empty()) return;
+  drivers.DeclareUnresolved(
+      net.name,
+      {net.nettype_name, item->unpacked_dims.size() - net.nettype_value_dims});
+  if (item->init_expr != nullptr)
+    drivers.Record(item->name, net.name, {}, item->loc, diag);
+}
+
 bool Elaborator::ElaborateUserNettypeNet(ModuleItem* item, RtlirModule* mod) {
   if (item->data_type.kind != DataTypeKind::kNamed) return false;
   auto it = nettype_names_.find(NamedTypeKey(item->data_type));
@@ -466,11 +479,47 @@ bool Elaborator::ElaborateUserNettypeNet(ModuleItem* item, RtlirModule* mod) {
       kSource, typedefs_, td_array_dims_, item->unpacked_dims);
   nettype_net_names_.insert(item->name);
   ElaborateNetDecl(item, mod);
-  TagUserNettypeNet(nettype, mod->nets.back(), nettype_resolve_funcs_);
-  mod->nets.back().nettype_value_dims = kValueDims;
-  mod->nets.back().default_is_zero =
-      NettypeDefaultIsZero(item->data_type, typedefs_);
+  RtlirNet& net = mod->nets.back();
+  TagUserNettypeNet(nettype, net, nettype_resolve_funcs_);
+  net.nettype_value_dims = kValueDims;
+  net.default_is_zero = NettypeDefaultIsZero(item->data_type, typedefs_);
+  DeclareUnresolvedNettypeNet(item, net, uwire_drivers_, diag_);
   return true;
+}
+
+void Elaborator::ElaborateUnitNettypeNet(ModuleItem* item) {
+  if (item->kind != ModuleItemKind::kVarDecl ||
+      item->data_type.kind != DataTypeKind::kNamed ||
+      WrittenAsDataDeclaration(item) || item->init_expr != nullptr ||
+      class_names_.count(item->data_type.scope_name) != 0)
+    return;
+  auto nettype = nettype_names_.find(NamedTypeKey(item->data_type));
+  if (nettype == nettype_names_.end()) return;
+  item->kind = ModuleItemKind::kNetDecl;
+  item->data_type.is_net = true;
+  RtlirUnitNettypeNet& net = unit_nettype_nets_[item];
+  net.nettype = *nettype;
+  net.default_is_zero = NettypeDefaultIsZero(item->data_type, typedefs_);
+  auto func = nettype_resolve_funcs_.find(*nettype);
+  if (func == nettype_resolve_funcs_.end()) {
+    shared_unresolved_nets_[item] = *nettype;
+    return;
+  }
+  net.resolve_func = func->second;
+}
+
+void Elaborator::RegisterUnitAndPackageNettypeNets() {
+  for (const PackageDecl* pkg : unit_->packages) {
+    for (const ModuleItem* item : pkg->items) {
+      if (item->kind != ModuleItemKind::kVarDecl ||
+          WrittenAsDataDeclaration(item))
+        continue;
+      std::string_view nettype =
+          UnresolvedNettypeOf(InHomePackage(item->data_type, pkg->name));
+      if (!nettype.empty()) shared_unresolved_nets_[item] = nettype;
+    }
+  }
+  for (ModuleItem* item : unit_->cu_items) ElaborateUnitNettypeNet(item);
 }
 
 static void TakeWrittenFields(

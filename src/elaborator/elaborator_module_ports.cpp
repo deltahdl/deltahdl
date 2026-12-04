@@ -209,6 +209,7 @@ struct PortElabContext {
   RtlirModule* mod;
   const TypeShapeTables& shapes;
   const NetTypeNames& net_types;
+  const std::unordered_set<std::string_view>& nettype_names;
 };
 
 static const DataType* ResolvedPortAggregate(const ModuleDecl* decl,
@@ -353,10 +354,13 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
   DiagnoseMissingNonAnsiPortDirection(port, decl->is_non_ansi_ports, ctx.diag);
   TrackNonAnsiPortType(decl, port, ctx);
 
-  bool port_is_var =
-      (!port.data_type.is_net && !port.data_type.is_interconnect) ||
-      (decl->decl_kind == ModuleDeclKind::kChecker &&
-       !PortDataTypeIsJudgedByNetRules(port.data_type));
+  const bool kNamesNettype =
+      port.data_type.kind == DataTypeKind::kNamed &&
+      ctx.nettype_names.count(NamedTypeKey(port.data_type)) != 0;
+  bool port_is_var = (!port.data_type.is_net &&
+                      !port.data_type.is_interconnect && !kNamesNettype) ||
+                     (decl->decl_kind == ModuleDeclKind::kChecker &&
+                      !PortDataTypeIsJudgedByNetRules(port.data_type));
   if (port.default_value) {
     ValidatePortAssignment(port, port_is_var, decl->is_non_ansi_ports,
                            ctx.typedefs, ctx.diag);
@@ -484,6 +488,7 @@ struct PortNetNameSets {
   std::unordered_set<std::string_view>& nets;
   UwireDrivers& uwire_drivers;
   std::unordered_set<std::string_view>& declared_interconnects;
+  std::string_view unresolved_nettype;
 };
 
 static void RegisterPortNetNames(const ModuleDecl* decl, const PortDecl& port,
@@ -497,6 +502,10 @@ static void RegisterPortNetNames(const ModuleDecl* decl, const PortDecl& port,
   if (decl->is_non_ansi_ports && BodyDeclaresObject(decl, port.name)) return;
   sets.nets.insert(port.name);
   if (rp.net_type == NetType::kUwire) sets.uwire_drivers.Declare(port.name);
+  if (!sets.unresolved_nettype.empty()) {
+    sets.uwire_drivers.DeclareUnresolved(
+        port.name, {sets.unresolved_nettype, port.unpacked_dims.size()});
+  }
 }
 
 static void DeclarePortExprObjects(const ModuleDecl* decl, RtlirModule* mod,
@@ -607,7 +616,8 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
                       arena_,
                       mod,
                       kShapes,
-                      kNetTypes};
+                      kNetTypes,
+                      nettype_names_};
 
   DeclarePortExprObjects(decl, mod, ctx);
   RecordPortExprDecls(decl, mod);
@@ -625,9 +635,10 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
     if (port.port_expr != nullptr && rp.direction == Direction::kNone) {
       rp.direction = PortExprDirection(decl, port.port_expr);
     }
-    RegisterPortNetNames(decl, port, rp,
-                         {interconnect_names_, net_names_, uwire_drivers_,
-                          declared_interconnects_});
+    RegisterPortNetNames(
+        decl, port, rp,
+        {interconnect_names_, net_names_, uwire_drivers_,
+         declared_interconnects_, UnresolvedNettypeOf(port.data_type)});
     rp.loc = port.loc;
     {
       ParamRangeRegistryGuard registry(mod);

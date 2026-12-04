@@ -320,6 +320,7 @@ bool Elaborator::ValidateContAssignLeaf(ModuleItem* item, RtlirModule* mod,
                      var_types_,
                      unit_,
                      unit_uwire_drivers_,
+                     shared_unresolved_nets_,
                      {gen_prefix_scopes_, declared_names_},
                      scope},
                     diag_);
