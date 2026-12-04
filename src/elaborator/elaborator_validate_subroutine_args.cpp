@@ -194,7 +194,7 @@ static void CheckCallArgs(
     const Expr* expr,
     const std::unordered_map<std::string_view, const ModuleItem*>& func_decls,
     const std::unordered_set<std::string_view>& net_names, DiagEngine& diag) {
-  if (!expr || expr->kind != ExprKind::kCall) return;
+  if (expr->kind != ExprKind::kCall) return;
   const ModuleItem* func = FindCallee(*expr, func_decls);
   if (func == nullptr) return;
   size_t param_count = func->func_args.size();
