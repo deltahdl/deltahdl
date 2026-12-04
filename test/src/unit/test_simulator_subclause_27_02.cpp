@@ -126,28 +126,31 @@ TEST(GenerateBlockContentSim,
 
 TEST(GenerateBlockContentSim, AnArrayTypedefOfTheBlockShapesTheBlocksItems) {
   struct Place {
-    const char* module_items;
-    const char* block_open;
-    const char* block_types;
+    std::string module_items;
+    std::string block_open;
+    std::string block_items;
   };
-  constexpr const char* kTypes = "    typedef int TI [2];\n";
+  const std::string kTypes = "    typedef int TI [2];\n";
+  const std::string kFunctions =
+      "    function automatic TI fa();\n"
+      "      return '{5, 6};\n"
+      "    endfunction\n"
+      "    function automatic int second(input TI a);\n"
+      "      return a[1];\n"
+      "    endfunction\n";
+  const std::string kIf = "  if (1) begin : g\n";
+  const std::string kFor = "  for (genvar k = 0; k < 1; k++) begin : g\n";
   const Place kPlaces[] = {
-      {"", "  if (1) begin : g\n", kTypes},
-      {"", "  for (genvar k = 0; k < 1; k++) begin : g\n", kTypes},
-      {kTypes, "  if (1) begin : g\n", ""},
+      {"", kIf, kTypes + kFunctions},  {"", kFor, kTypes + kFunctions},
+      {kTypes, kIf, kFunctions},       {kTypes + kFunctions, kIf, ""},
+      {kTypes + kFunctions, kFor, ""},
   };
   for (const Place& place : kPlaces) {
-    SCOPED_TRACE(place.block_open);
+    SCOPED_TRACE(place.module_items + place.block_open);
     SimFixture f;
     EXPECT_EQ(
-        RunCapture(std::string("module top;\n") + place.module_items +
-                       place.block_open + place.block_types +
-                       "    function automatic TI fa();\n"
-                       "      return '{5, 6};\n"
-                       "    endfunction\n"
-                       "    function automatic int second(input TI a);\n"
-                       "      return a[1];\n"
-                       "    endfunction\n"
+        RunCapture("module top;\n" + place.module_items + place.block_open +
+                       place.block_items +
                        "    TI v = '{7, 8};\n"
                        "    initial begin\n"
                        "      TI lv;\n"

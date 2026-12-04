@@ -5,6 +5,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_net_body_places.h"
 
 using namespace delta;
 
@@ -392,8 +393,7 @@ TEST(FunctionReturnSim, ASignedValueReturnedByAReturnStatementKeepsItsSign) {
             "-128 -128 -32768 -128 1\n");
 }
 
-TEST(FunctionReturnSim,
-     DISABLED_ASignedValueAssignedToTheFunctionNameKeepsItsSign) {
+TEST(FunctionReturnSim, ASignedValueAssignedToTheFunctionNameKeepsItsSign) {
   SimFixture f;
   EXPECT_EQ(RunCapture(SignedReturns("fb = 8'h80;", "fs = 8'h80;",
                                      "fh = 16'h8000;", "fa = 8'h80;"),
@@ -542,8 +542,7 @@ TEST(FunctionReturnSim, APackedUnionReturnIsBuiltThroughOneMember) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(FunctionReturnSim,
-     DISABLED_AnInlinePackedStructReturnIsBuiltMemberByMember) {
+TEST(FunctionReturnSim, AnInlinePackedStructReturnIsBuiltMemberByMember) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module m;\n"
                        "  function struct packed { logic [7:0] a, b; } mk();\n"
@@ -558,6 +557,68 @@ TEST(FunctionReturnSim,
                        "endmodule\n",
                        f),
             "0304\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(FunctionReturnSim, AValueBuiltThroughTheNameIsReturnedInEveryPlace) {
+  ExpectPrintedInEveryNetBodyPlace(
+      "",
+      "  function byte fb(); fb = 8'h80; endfunction\n"
+      "  function struct packed { logic [7:0] a, b; } mk();\n"
+      "    mk.a = 8'd3;\n"
+      "    mk.b = 8'd4;\n"
+      "  endfunction\n"
+      "  int a;\n"
+      "  logic [15:0] r;\n"
+      "  initial begin\n"
+      "    a = fb();\n"
+      "    r = mk();\n"
+      "    $display(\"%0d %h\", a, r);\n"
+      "  end\n",
+      "-128 0304\n");
+}
+
+TEST(FunctionReturnSim, AValueBuiltThroughTheNameOfAnOuterFunctionIsReturned) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package pk;\n"
+          "  function byte fb(); fb = 8'h80; endfunction\n"
+          "  function struct packed { logic [7:0] a, b; } mk();\n"
+          "    mk.a = 8'd3;\n"
+          "    mk.b = 8'd4;\n"
+          "  endfunction\n"
+          "endpackage\n"
+          "function shortint uf(); uf = 16'h8000; endfunction\n"
+          "function struct packed { logic [7:0] a, b; } umk();\n"
+          "  umk.a = 8'd5;\n"
+          "  umk.b = 8'd6;\n"
+          "endfunction\n"
+          "class C;\n"
+          "  static function logic signed [7:0] sf(); sf = 8'h80; endfunction\n"
+          "  function byte mf(); mf = 8'h80; endfunction\n"
+          "  static function struct packed { logic [7:0] a, b; } cmk();\n"
+          "    cmk.a = 8'd7;\n"
+          "    cmk.b = 8'd8;\n"
+          "  endfunction\n"
+          "endclass\n"
+          "module m;\n"
+          "  C c = new;\n"
+          "  int a, b, d, e;\n"
+          "  logic [15:0] r, s, t;\n"
+          "  initial begin\n"
+          "    a = pk::fb();\n"
+          "    b = uf();\n"
+          "    d = C::sf();\n"
+          "    e = c.mf();\n"
+          "    r = pk::mk();\n"
+          "    s = umk();\n"
+          "    t = C::cmk();\n"
+          "    $display(\"%0d %0d %0d %0d %h %h %h\", a, b, d, e, r, s, t);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "-128 -32768 -128 -128 0304 0506 0708\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
@@ -583,7 +644,7 @@ TEST(FunctionReturnSim, ANetContinuouslyAssignedACallFollowsItsValue) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(FunctionReturnSim, DISABLED_AModuleVariablesInitializerTakesACallsValue) {
+TEST(FunctionReturnSim, AModuleVariablesInitializerTakesACallsValue) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  function automatic logic pure_func(input logic a);\n"

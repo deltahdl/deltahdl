@@ -388,7 +388,10 @@ FuncFlow ExecFuncStmt(const Stmt* stmt, const FuncExecCtx& exec) {
 }
 
 static void BindReturnStructLayout(const ModuleItem* func, SimContext& ctx) {
-  BindNamedLayout(func->name, func->return_type, ctx);
+  if (BindNamedLayout(func->name, func->return_type, ctx)) return;
+  if (func->return_type.struct_members.empty()) return;
+  const StructTypeInfo* layout = DeclaredTypeLayout(func->return_type, ctx);
+  ctx.SetVariableStructType(func->name, layout->type_name);
 }
 
 static bool ShapeArrayReturnVariable(const ModuleItem* func, SimContext& ctx,
@@ -428,6 +431,7 @@ void ExecFunctionBody(const ModuleItem* func, const Expr* call,
   for (auto* s : func->func_body_stmts) {
     if (ExecFuncStmt(s, exec) != FuncFlow::kNext) break;
   }
+  if (ret_width != 0) ret_var->value.is_signed = ret_var->is_signed;
   if (exec.array_return) {
     Expr name;
     name.kind = ExprKind::kIdentifier;
