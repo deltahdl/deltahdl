@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -164,6 +165,51 @@ TEST(RealDataType,
     EXPECT_TRUE(
         ElabOk(RealPackage("", item, "y = pv[2][1] > 0.0;\n    @(pv[2][1]);")));
   }
+}
+
+std::string PackageChain(std::string_view typedefs, std::string_view use) {
+  return std::string("package k;\n")
+      .append(typedefs)
+      .append("  KR pv[3];\nendpackage\nmodule t;\n  logic y;\n  initial ")
+      .append(use)
+      .append("\nendmodule\n");
+}
+
+std::string LongPackageChain() {
+  std::string chain = "  typedef real L0[2];\n";
+  for (int i = 1; i < 70; ++i)
+    chain += std::format("  typedef L{} L{};\n", i - 1, i);
+  return chain + "  typedef L69 KR;\n";
+}
+
+TEST(RealDataType, AForwardDeclaredOrLongPackageTypedefChainEndsInItsReal) {
+  const std::string kChains[] = {
+      "  typedef KR;\n  typedef real KR[2];\n",
+      "  typedef KS;\n  typedef real KS[2];\n  typedef KS KR;\n",
+      LongPackageChain(),
+  };
+  for (const std::string& chain : kChains) {
+    SCOPED_TRACE(chain.substr(0, 40));
+    EXPECT_TRUE(RealUseReported(PackageChain(chain, "y = k::pv[2][1][0];"),
+                                "k::pv[2][1][0]", kBitSelect));
+    EXPECT_TRUE(ElabOk(PackageChain(chain, "y = k::pv[2][1] > 0.0;")));
+  }
+}
+
+TEST(RealDataType, ACyclicPackageTypedefChainLeavesTheOtherUsesChecked) {
+  const std::string kSrc =
+      "package k;\n  typedef T1;\n  typedef T1 T2;\n  typedef T2 T1;\n"
+      "  T1 cv;\nendpackage\nmodule t;\n  real r;\n  logic y;\n"
+      "  initial begin\n    y = k::cv[0];\n    y = r[0];\n  end\nendmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "typedef 'T1' does not resolve to a data type",
+                            LineHolding(kSrc, "typedef T2 T1"), "6.18"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kBitSelect,
+                            LineHolding(kSrc, "y = r[0]"), "6.12"));
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kBitSelect,
+                             LineHolding(kSrc, "k::cv[0]"), "6.12"));
 }
 
 TEST(RealDataType, ARealOfAnotherModulesTypedefReachedByInstanceIsReported) {

@@ -28,7 +28,6 @@ namespace delta {
 namespace {
 
 constexpr int kMaxClassDepth = 64;
-constexpr int kMaxTypedefDepth = 64;
 
 constexpr auto kRealSystemFunctions = std::to_array<std::string_view>(
     {"$realtime",     "$itor", "$bitstoreal", "$bitstoshortreal",
@@ -89,7 +88,8 @@ const Items* PackageItems(std::string_view name, const RealUseScope& scope) {
 const ModuleItem* TypedefIn(const Items* items, std::string_view name) {
   if (items == nullptr) return nullptr;
   auto it = std::ranges::find_if(*items, [name](const ModuleItem* item) {
-    return item->kind == ModuleItemKind::kTypedef && item->name == name;
+    return item->kind == ModuleItemKind::kTypedef && item->name == name &&
+           item->typedef_type.kind != DataTypeKind::kImplicit;
   });
   return it == items->end() ? nullptr : *it;
 }
@@ -98,7 +98,7 @@ const ClassDecl* ClassIn(const Items* items, std::string_view name) {
   if (items == nullptr) return nullptr;
   auto it = std::ranges::find_if(*items, [name](const ModuleItem* item) {
     return item->kind == ModuleItemKind::kClassDecl &&
-           item->class_decl != nullptr && item->class_decl->name == name;
+           item->class_decl->name == name;
   });
   return it == items->end() ? nullptr : (*it)->class_decl;
 }
@@ -131,18 +131,14 @@ TypeChain StepOfNamedType(const DataType& type, const Items* home,
 
 TypeChain ResolveTypeChain(const DataType& start, const Items* home,
                            const RealUseScope& scope) {
-  TypeChain chain{&start, 0, nullptr, home};
-  for (int depth = 0; depth < kMaxTypedefDepth && chain.end != nullptr &&
-                      chain.end->kind == DataTypeKind::kNamed;
-       ++depth) {
+  if (start.kind != DataTypeKind::kNamed) return {&start, 0, nullptr, home};
+  TypeChain chain = StepOfNamedType(start, home, scope);
+  while (chain.end != nullptr && chain.end->kind == DataTypeKind::kNamed) {
     const TypeChain kStep = StepOfNamedType(*chain.end, chain.home, scope);
-    if (depth == 0) chain.first_dims = kStep.first_dims;
     chain.dims += kStep.dims;
     chain.end = kStep.end;
     chain.home = kStep.home;
   }
-  if (chain.end != nullptr && chain.end->kind == DataTypeKind::kNamed)
-    chain.end = nullptr;
   return chain;
 }
 

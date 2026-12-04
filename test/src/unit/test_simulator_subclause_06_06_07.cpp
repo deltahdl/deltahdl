@@ -537,6 +537,10 @@ TEST(UserNettypeSim, EachDriverOfARealOrShortrealNetTakesTheNetsType) {
       "    ssum = 0.25;\n"
       "    foreach (d[i]) ssum += d[i];\n"
       "  endfunction\n"
+      "  function automatic realtime tsum(input realtime d []);\n"
+      "    tsum = 0.0;\n"
+      "    foreach (d[i]) tsum += d[i];\n"
+      "  endfunction\n"
       "  typedef real TR [2];\n"
       "  function automatic TR radd(input TR d []);\n"
       "    real q [2];\n"
@@ -549,8 +553,10 @@ TEST(UserNettypeSim, EachDriverOfARealOrShortrealNetTakesTheNetsType) {
       "  endfunction\n"
       "  nettype real wr with rsum;\n"
       "  nettype shortreal ws with ssum;\n"
+      "  nettype realtime wt with tsum;\n"
       "  nettype TR wra with radd;\n",
       "  wr r, ri;\n"
+      "  wt tn;\n"
       "  ws s, si;\n"
       "  wra v;\n"
       "  shortreal sv = 1.5;\n"
@@ -562,9 +568,12 @@ TEST(UserNettypeSim, EachDriverOfARealOrShortrealNetTakesTheNetsType) {
       "  assign ri = -3;\n"
       "  assign v = '{1, 2.5};\n"
       "  assign v = '{4, 0.25};\n"
-      "  initial #1 $display(\"%.2f %.2f %.2f %.2f %.2f %.2f\", r, s, si, ri,\n"
-      "      v[0], v[1]);\n",
-      "3.25 2.00 2.25 -2.50 5.00 2.75\n");
+      "  assign tn = 3;\n"
+      "  assign tn = 0.75;\n"
+      "  initial #1 $display(\"%.2f %.2f %.2f %.2f %.2f %.2f %.2f\", r, s, "
+      "si,\n"
+      "      ri, v[0], v[1], tn);\n",
+      "3.25 2.00 2.25 -2.50 5.00 2.75 3.75\n");
 }
 
 TEST(UserNettypeSim, EachDriverOfACompilationUnitRealNetTakesTheNetsType) {

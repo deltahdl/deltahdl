@@ -231,8 +231,7 @@ static void SetNettypeNetDefault(std::string_view name, const RtlirNet& net,
 
 static bool HoldsReal(const RtlirNet& net) {
   return net.data_kind == DataTypeKind::kReal ||
-         net.data_kind == DataTypeKind::kShortreal ||
-         net.data_kind == DataTypeKind::kRealtime;
+         net.data_kind == DataTypeKind::kShortreal;
 }
 
 Net* CreateNetStorage(std::string_view name, const RtlirNet& net,
