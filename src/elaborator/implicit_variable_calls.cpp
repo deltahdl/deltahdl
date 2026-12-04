@@ -59,7 +59,7 @@ class ImplicitVariableWalk : public ScopedWalk {
     const ModuleItem* function = Scopes().FunctionNamedBy(name, scope);
     if (function == nullptr ||
         function->return_type.kind == DataTypeKind::kVoid ||
-        DeclaredInside(*function, member) || !reported_.insert(&name).second) {
+        DeclaredInside(*function, member)) {
       return;
     }
     diag_.Error(NameLoc(name),

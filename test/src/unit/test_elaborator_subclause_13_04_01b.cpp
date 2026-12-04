@@ -178,6 +178,12 @@ TEST(FunctionReturnElaboration,
              "  function void V;\n"
              "    int member;\n"
              "  endfunction\n"
+             "  function int B;\n"
+             "    begin : blk\n"
+             "      int v;\n"
+             "    end\n"
+             "    return 0;\n"
+             "  endfunction\n"
              "  N o = new;\n"
              "  int q[$];\n"
              "  st_t sv;\n"
@@ -193,6 +199,7 @@ TEST(FunctionReturnElaboration,
              "    x = u.q.size();\n"
              "    x = F.member;\n"
              "    x = V.member;\n"
+             "    x = B.blk.v;\n"
              "  end\n"
              "endmodule\n"));
 }
