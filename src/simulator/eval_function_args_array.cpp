@@ -407,8 +407,9 @@ ArrayInfo ClassArrayShape(const ClassArrayRef& ref) {
 }
 
 static bool TryBindPropertyArrayArg(const Expr* call_arg,
-                                    const FunctionArg& formal, SimContext& ctx,
+                                    const QueueFormal& site, SimContext& ctx,
                                     Arena& arena) {
+  const FunctionArg& formal = site.formal;
   AssocArrayObject* assoc = nullptr;
   QueueObject* queue = nullptr;
   QueueObject elements;
@@ -437,7 +438,7 @@ static bool TryBindPropertyArrayArg(const Expr* call_arg,
   }
   if (is_class_array) queue = &elements;
   if (queue == nullptr) return false;
-  return TryBindQueueArg(queue, formal, ctx, arena, call_arg->range.start);
+  return TryBindQueueArg(queue, site, ctx, arena);
 }
 
 static bool TryBindPatternArrayArg(const Expr* call_arg,
@@ -481,9 +482,11 @@ bool TryBindArrayArg(const Expr* call_arg, const FunctionArg& formal,
                      const ModuleItem* func, SimContext& ctx, Arena& arena) {
   if (!call_arg) return false;
   if (TryBindPatternArrayArg(call_arg, formal, ctx, arena)) return true;
+  const QueueFormal kSite{formal, ctx.SubroutinePackage(func),
+                          call_arg->range.start};
   if (call_arg->kind == ExprKind::kMemberAccess &&
       !formal.unpacked_dims.empty()) {
-    return TryBindPropertyArrayArg(call_arg, formal, ctx, arena);
+    return TryBindPropertyArrayArg(call_arg, kSite, ctx, arena);
   }
   if (call_arg->kind != ExprKind::kIdentifier) return false;
   if (auto* src = ctx.FindAssocArray(IdentifierLookupKey(call_arg))) {
@@ -491,11 +494,8 @@ bool TryBindArrayArg(const Expr* call_arg, const FunctionArg& formal,
     return true;
   }
 
-  if (auto* src_q = ctx.FindQueue(IdentifierLookupKey(call_arg))) {
-    return TryBindQueueArg(
-        src_q, {formal, ctx.SubroutinePackage(func), call_arg->range.start},
-        ctx, arena);
-  }
+  if (auto* src_q = ctx.FindQueue(IdentifierLookupKey(call_arg)))
+    return TryBindQueueArg(src_q, kSite, ctx, arena);
 
   auto* info = ctx.FindArrayInfo(IdentifierLookupKey(call_arg));
   if (info != nullptr) {
@@ -503,7 +503,7 @@ bool TryBindArrayArg(const Expr* call_arg, const FunctionArg& formal,
     return true;
   }
   return !formal.unpacked_dims.empty() &&
-         TryBindPropertyArrayArg(call_arg, formal, ctx, arena);
+         TryBindPropertyArrayArg(call_arg, kSite, ctx, arena);
 }
 
 static std::vector<std::string_view> ElementNames(std::string_view name,
