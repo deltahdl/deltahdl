@@ -31,6 +31,7 @@
 #include "elaborator/procedural_typedef_shape.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
+#include "elaborator/subroutine_names.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_param_scope_prefix.h"
 #include "elaborator/unit_scope_order.h"

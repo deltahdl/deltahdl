@@ -27,7 +27,6 @@
 #include "elaborator/implication_operator_rules.h"
 #include "elaborator/interconnect_uses.h"
 #include "elaborator/interface_port_typedef.h"
-#include "elaborator/module_scope_names.h"
 #include "elaborator/property_instance.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
