@@ -1,5 +1,6 @@
 #include "simulator/eval_call_result.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -21,6 +22,7 @@
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_expr_internal.h"
+#include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
@@ -93,6 +95,19 @@ ReturnedAggregateRegister& Register() {
   return reg;
 }
 
+ReturnedAggregate CaptureArrayRows(std::string_view name, const ArrayInfo& info,
+                                   SimContext& ctx, Arena& arena) {
+  ReturnedAggregate agg;
+  agg.elem_width = info.elem_width;
+  agg.is_4state = info.is_4state;
+  agg.dim_los = info.dim_los;
+  agg.dim_sizes = info.dim_sizes;
+  agg.dim_descending = info.dim_descending;
+  CollectArrayLeaves(name, info, ctx, agg.elements);
+  for (auto& elem : agg.elements) elem = OwnRhsWords(elem, arena);
+  return agg;
+}
+
 std::optional<ReturnedAggregate> CaptureAggregate(const Expr* returned,
                                                   SimContext& ctx,
                                                   Arena& arena) {
@@ -107,9 +122,11 @@ std::optional<ReturnedAggregate> CaptureAggregate(const Expr* returned,
   } else {
     if (returned->kind != ExprKind::kIdentifier) return std::nullopt;
     const ArrayInfo* info = ctx.FindArrayInfo(returned->text);
-    if (info == nullptr || info->is_dynamic || info->is_queue ||
-        info->dim_los.size() > 1) {
+    if (info == nullptr || info->is_dynamic || info->is_queue) {
       return std::nullopt;
+    }
+    if (info->dim_los.size() > 1) {
+      return CaptureArrayRows(returned->text, *info, ctx, arena);
     }
     agg.elem_width = info->elem_width;
     agg.is_4state = info->is_4state;
@@ -490,45 +507,142 @@ static void CopyReturnedToQueue(const ReturnedAggregate& returned,
   AnnounceQueueChange(a.stmt->lhs, owner, a.ctx);
 }
 
-static void CopyReturnedToArray(const ReturnedAggregate& returned,
+static void CopyReturnedToArray(const std::vector<Logic4Vec>& elements,
                                 const ArrayInfo& dst,
                                 const CallResultAssign& a) {
   const Stmt* stmt = a.stmt;
   SimContext& ctx = a.ctx;
   Arena& arena = a.arena;
   std::string_view name = stmt->lhs->text;
-  if (returned.elements.size() != dst.size) {
+  const uint32_t kCount = ArrayElementCount(dst);
+  if (elements.size() != kCount) {
     ctx.GetDiag().Error(stmt->range.start,
                         "array size mismatch in assignment to fixed-size array",
                         Subclause("7.6"));
     return;
   }
-  for (uint32_t i = 0; i < dst.size; ++i) {
-    uint32_t idx = dst.is_descending ? dst.lo + dst.size - 1 - i : dst.lo + i;
+  for (uint32_t i = 0; i < kCount; ++i) {
     Variable* elem =
-        ctx.FindVariable(std::string(name) + "[" + std::to_string(idx) + "]");
+        ctx.FindVariable(std::string(name) + ArrayElementSuffixAt(dst, i));
     if (elem == nullptr) continue;
-    elem->value = OwnRhsWords(
-        ResizeToWidth(returned.elements[i], dst.elem_width, arena), arena);
+    elem->value =
+        OwnRhsWords(ResizeToWidth(elements[i], dst.elem_width, arena), arena);
     elem->NotifyWatchers();
   }
 }
 
+namespace {
+
+struct CallResultSelect {
+  const Expr* call = nullptr;
+  std::vector<const Expr*> indices;
+};
+
+std::optional<CallResultSelect> CallResultSelectOf(const Expr* expr) {
+  CallResultSelect select;
+  while (expr->kind == ExprKind::kSelect && expr->index_end == nullptr) {
+    select.indices.insert(select.indices.begin(), expr->index);
+    expr = expr->base;
+  }
+  if (expr->kind != ExprKind::kCall || select.indices.empty())
+    return std::nullopt;
+  select.call = expr;
+  return select;
+}
+
+bool ReturnsMoreDimsThan(const CallResultSelect& select, SimContext& ctx,
+                         Arena& arena, bool exactly) {
+  const ModuleItem* func = FindSubroutineTarget(select.call, ctx, arena).func;
+  const size_t kDims = func == nullptr ? 0 : func->return_array_dims.size();
+  return exactly ? kDims == select.indices.size()
+                 : kDims > select.indices.size();
+}
+
+struct ReturnedRows {
+  size_t start = 0;
+  size_t count = 1;
+  bool in_range = true;
+};
+
+ReturnedRows RowsAtIndices(const ReturnedAggregate& returned,
+                           const CallResultSelect& select, SimContext& ctx,
+                           Arena& arena) {
+  ReturnedRows rows;
+  for (size_t m = 0; m < returned.dim_sizes.size(); ++m) {
+    const int64_t kSize = returned.dim_sizes[m];
+    if (m >= select.indices.size()) {
+      rows.count *= static_cast<size_t>(kSize);
+      continue;
+    }
+    const Logic4Vec kIndex = EvalExpr(select.indices[m], ctx, arena);
+    const int64_t kLo = returned.dim_los[m];
+    const auto kAt = static_cast<int64_t>(kIndex.ToUint64());
+    const int64_t kPos =
+        returned.dim_descending[m] ? kLo + kSize - 1 - kAt : kAt - kLo;
+    if (!kIndex.IsKnown() || kPos < 0 || kPos >= kSize) rows.in_range = false;
+    rows.start =
+        rows.start * static_cast<size_t>(kSize) + static_cast<size_t>(kPos);
+  }
+  rows.start *= rows.count;
+  return rows;
+}
+
+std::vector<Logic4Vec> ElementsOfRows(const ReturnedAggregate& returned,
+                                      const CallResultSelect& select,
+                                      SimContext& ctx, Arena& arena) {
+  const size_t kSize = returned.elements.size();
+  const ReturnedRows kRows = RowsAtIndices(returned, select, ctx, arena);
+  const size_t kFirst = kRows.in_range ? std::min(kRows.start, kSize) : kSize;
+  const size_t kLast = std::min(kFirst + kRows.count, kSize);
+  std::vector<Logic4Vec> out(
+      returned.elements.begin() + static_cast<std::ptrdiff_t>(kFirst),
+      returned.elements.begin() + static_cast<std::ptrdiff_t>(kLast));
+  out.resize(kRows.count, ElementOfReturnedAggregate(returned, -1, arena));
+  return out;
+}
+
+std::optional<CallResultSelect> CallResultRowOf(const Expr* rhs,
+                                                SimContext& ctx, Arena& arena) {
+  std::optional<CallResultSelect> select = CallResultSelectOf(rhs);
+  if (!select || !ReturnsMoreDimsThan(*select, ctx, arena, false))
+    return std::nullopt;
+  return select;
+}
+
+Logic4Vec EvalCallResultRow(const CallResultSelect& select, SimContext& ctx,
+                            Arena& arena,
+                            std::optional<ReturnedAggregate>& returned) {
+  Logic4Vec value =
+      EvalWithReturnedAggregate(select.call, ctx, arena, returned);
+  const ReturnedAggregate kWhole = returned.value_or(ReturnedAggregate{});
+  returned.emplace();
+  returned->elem_width = kWhole.elem_width;
+  returned->is_4state = kWhole.is_4state;
+  returned->elements = ElementsOfRows(kWhole, select, ctx, arena);
+  return value;
+}
+
+}  // namespace
+
 bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (stmt->lhs == nullptr || stmt->rhs == nullptr ||
-      stmt->lhs->kind != ExprKind::kIdentifier ||
-      stmt->rhs->kind != ExprKind::kCall ||
-      !CallsDeclaredSubroutine(stmt->rhs, ctx, arena))
+      stmt->lhs->kind != ExprKind::kIdentifier)
+    return false;
+  const std::optional<CallResultSelect> kRow =
+      CallResultRowOf(stmt->rhs, ctx, arena);
+  if (!kRow && (stmt->rhs->kind != ExprKind::kCall ||
+                !CallsDeclaredSubroutine(stmt->rhs, ctx, arena)))
     return false;
   ClassObject* owner = nullptr;
   QueueObject* q = FindQueueOfBase(stmt->lhs, ctx, arena, &owner);
   const ArrayInfo* dst =
       q == nullptr ? ctx.FindArrayInfo(stmt->lhs->text) : nullptr;
-  if (q == nullptr && (dst == nullptr || dst->is_dynamic || dst->is_queue ||
-                       dst->dim_sizes.size() > 1))
+  if (q == nullptr && (dst == nullptr || dst->is_dynamic || dst->is_queue))
     return false;
   std::optional<ReturnedAggregate> returned;
-  Logic4Vec value = EvalWithReturnedAggregate(stmt->rhs, ctx, arena, returned);
+  Logic4Vec value =
+      kRow ? EvalCallResultRow(*kRow, ctx, arena, returned)
+           : EvalWithReturnedAggregate(stmt->rhs, ctx, arena, returned);
   if (!returned && q != nullptr) {
     returned.emplace();
     returned->elements.push_back(value);
@@ -541,8 +655,22 @@ bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (q != nullptr) {
     CopyReturnedToQueue(*returned, q, owner, target);
   } else {
-    CopyReturnedToArray(*returned, *dst, target);
+    CopyReturnedToArray(returned->elements, *dst, target);
   }
+  return true;
+}
+
+bool TryElementOfCallResultRows(const Expr* expr, SimContext& ctx, Arena& arena,
+                                Logic4Vec& out) {
+  if (expr->base->kind != ExprKind::kSelect) return false;
+  const std::optional<CallResultSelect> kSelect = CallResultSelectOf(expr);
+  if (!kSelect || !ReturnsMoreDimsThan(*kSelect, ctx, arena, true))
+    return false;
+  std::optional<ReturnedAggregate> returned;
+  EvalWithReturnedAggregate(kSelect->call, ctx, arena, returned);
+  out = ElementsOfRows(returned.value_or(ReturnedAggregate{}), *kSelect, ctx,
+                       arena)
+            .front();
   return true;
 }
 

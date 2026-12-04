@@ -642,6 +642,7 @@ Logic4Vec EvalSelect(const Expr* expr, SimContext& ctx, Arena& arena) {
   }
   if (TryQueueSelect(expr, ctx, arena, result)) return result;
   if (TryAssocSelect(expr, ctx, arena, result)) return result;
+  if (TryElementOfCallResultRows(expr, ctx, arena, result)) return result;
   auto idx_val = EvalExpr(expr->index, ctx, arena);
   if (HasUnknownBits(idx_val)) return EvalUnknownIndexSelect(expr, ctx, arena);
   uint64_t idx = idx_val.ToUint64();

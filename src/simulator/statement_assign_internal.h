@@ -118,6 +118,9 @@ const Expr* TypedUnpackedArrayPattern(const Expr* expr, SimContext& ctx);
 void CollectFixedArrayElements(std::string_view name, const ArrayInfo& ai,
                                SimContext& ctx, std::vector<Logic4Vec>& out);
 
+void CollectArrayLeaves(std::string_view name, const ArrayInfo& ai,
+                        SimContext& ctx, std::vector<Logic4Vec>& out);
+
 std::vector<Logic4Vec> CollectConcatElements(const Expr* rhs, SimContext& ctx,
                                              Arena& arena);
 

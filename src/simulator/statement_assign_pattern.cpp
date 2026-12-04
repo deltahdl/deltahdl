@@ -207,8 +207,8 @@ static void OwnConcatElements(std::vector<Logic4Vec>& elems, Arena& arena) {
   for (auto& elem : elems) elem = OwnRhsWords(elem, arena);
 }
 
-static void CollectArrayLeaves(std::string_view name, const ArrayInfo& ai,
-                               SimContext& ctx, std::vector<Logic4Vec>& out) {
+void CollectArrayLeaves(std::string_view name, const ArrayInfo& ai,
+                        SimContext& ctx, std::vector<Logic4Vec>& out) {
   for (uint32_t k = 0; k < ArrayElementCount(ai); ++k) {
     auto* v = ctx.FindVariable(std::string(name) + ArrayElementSuffixAt(ai, k));
     if (v) out.push_back(v->value);

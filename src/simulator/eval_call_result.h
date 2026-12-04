@@ -22,6 +22,9 @@ struct ReturnedAggregate {
   bool is_descending = false;
   bool is_4state = true;
   const StructTypeInfo* elem_layout = nullptr;
+  std::vector<uint32_t> dim_los;
+  std::vector<uint32_t> dim_sizes;
+  std::vector<bool> dim_descending;
 };
 
 class FunctionBodyResultScope {
@@ -92,6 +95,9 @@ const StructTypeInfo* CallResultStructLayout(const Expr* call, SimContext& ctx,
                                              Arena& arena);
 
 bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
+
+bool TryElementOfCallResultRows(const Expr* expr, SimContext& ctx, Arena& arena,
+                                Logic4Vec& out);
 
 Logic4Vec ElementOfReturnedAggregate(const ReturnedAggregate& returned,
                                      int64_t idx, Arena& arena);
