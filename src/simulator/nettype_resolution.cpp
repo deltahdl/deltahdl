@@ -16,6 +16,7 @@
 #include "simulator/evaluation.h"
 #include "simulator/net.h"
 #include "simulator/scheduler.h"
+#include "simulator/scope.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/variable.h"
@@ -59,6 +60,19 @@ Expr* DriversCall(std::string_view func_name, Arena& arena) {
   call->args.push_back(Identifier(kDriversName, arena));
   return call;
 }
+
+class ResolutionScope {
+ public:
+  explicit ResolutionScope(SimContext& ctx)
+      : ctx_(ctx), outer_(ctx.SwapScopeStack({})) {}
+  ~ResolutionScope() { ctx_.SwapScopeStack(std::move(outer_)); }
+  ResolutionScope(const ResolutionScope&) = delete;
+  ResolutionScope& operator=(const ResolutionScope&) = delete;
+
+ private:
+  SimContext& ctx_;
+  std::vector<Scope> outer_;
+};
 
 struct NettypeArrayGroup {
   std::vector<Net*> leaves;
@@ -122,9 +136,12 @@ Logic4Vec ResolveArrayGroup(NettypeArrayGroup& group, size_t own,
   if (group.held) {
     return ElementOfReturnedAggregate(*group.held, group.indices[own], arena);
   }
-  BindDriverRows(group, ctx, arena);
   std::optional<ReturnedAggregate> returned;
-  EvalWithReturnedAggregate(group.call, ctx, arena, returned);
+  {
+    const ResolutionScope kScope(ctx);
+    BindDriverRows(group, ctx, arena);
+    EvalWithReturnedAggregate(group.call, ctx, arena, returned);
+  }
   group.held = returned.value_or(ReturnedAggregate{});
   for (size_t i = 0; i < group.leaves.size(); ++i) {
     if (i != own) group.leaves[i]->Resolve(arena);
@@ -171,6 +188,7 @@ void AttachNettypeResolution(Net& net, std::string_view func_name,
   uint32_t width = net.resolved != nullptr ? net.resolved->value.width : 0;
   net.resolve_hook = [&ctx, call, width](const std::vector<Logic4Vec>& drivers,
                                          Arena& arena) {
+    const ResolutionScope kScope(ctx);
     QueueObject* q = ctx.CreateQueue(kDriversName, width);
     q->elements = drivers;
     ArrayInfo info;
