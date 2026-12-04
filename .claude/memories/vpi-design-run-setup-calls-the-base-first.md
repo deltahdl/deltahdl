@@ -14,4 +14,4 @@ metadata:
 
 **Why:** such a fixture fails some cases in one run and all of them in the next with no relevant code change, which looks like a defect in the code under test.
 
-**How to apply:** prefer calling `Run` in each `TEST_F`; where a shared `SetUp` is wanted, open it with `VpiDesignRun::SetUp();`. Related: [verifying-through-ci](verifying-through-ci.md).
+**How to apply:** prefer calling `Run` in each `TEST_F`; where a shared `SetUp` is wanted, open it with `VpiDesignRun::SetUp();`.

@@ -14,4 +14,4 @@ Commit to `main` and push each finished change without asking first. Never sugge
 
 **Why:** No pull requests exist here, so CI is the only review a change gets.
 
-**How to apply:** Break work into ordered commits, not branches. See [verifying-through-ci](verifying-through-ci.md).
+**How to apply:** Break work into ordered commits, not branches. See [pre-push-checks](pre-push-checks.md).
