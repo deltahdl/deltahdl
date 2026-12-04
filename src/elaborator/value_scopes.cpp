@@ -35,6 +35,9 @@ ValueSymbol DataSymbol(const DataType& type, std::size_t dims,
 void DeclareFunction(const ModuleItem& function, NameScope& scope) {
   ValueSymbol symbol = DataSymbol(function.return_type, 0, scope);
   symbol.kind = SymbolKind::kFunction;
+  const bool kTask =
+      function.kind == ModuleItemKind::kTaskDecl || function.dpi_is_task;
+  symbol.function = kTask ? nullptr : &function;
   scope.names.insert_or_assign(function.name, symbol);
 }
 
@@ -484,6 +487,23 @@ bool ValueScopes::Declares(std::string_view name,
   const NameScope* at = &scope;
   while (at != nullptr && FindHere(name, *at) == nullptr) at = at->outer;
   return at != nullptr;
+}
+
+const ModuleItem* ValueScopes::FunctionNamedBy(const Expr& e,
+                                               const NameScope& scope) const {
+  ValueSymbol symbol;
+  if (e.kind == ExprKind::kIdentifier ||
+      (e.kind == ExprKind::kMemberAccess && e.is_scope_resolution)) {
+    symbol = SymbolNamedBy(e, scope);
+  } else if (e.kind == ExprKind::kMemberAccess) {
+    const ScopedValue kHolder = ValueOf(*e.lhs, scope);
+    const ValueSymbol* found =
+        kHolder.cls != nullptr      ? FindInClass(e.rhs->text, *kHolder.cls)
+        : kHolder.inside != nullptr ? FindHere(e.rhs->text, *kHolder.inside)
+                                    : nullptr;
+    if (found != nullptr) symbol = *found;
+  }
+  return symbol.kind == SymbolKind::kFunction ? symbol.function : nullptr;
 }
 
 ValueSymbol ValueScopes::MemberOfClass(const ClassDecl* cls,

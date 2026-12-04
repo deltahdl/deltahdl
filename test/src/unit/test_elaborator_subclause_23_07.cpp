@@ -184,8 +184,9 @@ TEST(DottedNameElaboration, ImportedScopeNameTreatedAsHierarchical) {
   ElabFixture f;
   auto* design = ElaborateSrc(
       "package p;\n"
-      "  function automatic int f();\n"
-      "    return 0;\n"
+      "  function int f();\n"
+      "    int x;\n"
+      "    return x;\n"
       "  endfunction\n"
       "endpackage\n"
       "module t;\n"

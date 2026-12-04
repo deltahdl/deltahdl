@@ -342,10 +342,6 @@ constexpr NamedEnable kOtherNamedTaskEnables[] = {
     {{"class K;\n  task t; endtask\nendclass\n"
       "class C;\n  function K h(); return null; endfunction\n",
       "endclass\nmodule m;\nendmodule\n"},
-     "h.t();"},
-    {{"class K;\n  task t; endtask\nendclass\n"
-      "class C;\n  function K h(); return null; endfunction\n",
-      "endclass\nmodule m;\nendmodule\n"},
      "h().t();"},
     {{"class K;\n  task t; endtask\nendclass\n"
       "module m;\n  function K get(); return null; endfunction\n",

@@ -60,6 +60,7 @@ struct ValueSymbol {
   ConstantKind constant = ConstantKind::kNone;
   const Expr* module_specparam = nullptr;
   const ModuleDecl* nested_module = nullptr;
+  const ModuleItem* function = nullptr;
 };
 
 struct MethodResult {
@@ -120,6 +121,9 @@ class ValueScopes {
   bool Declares(std::string_view name, const NameScope& scope) const;
 
   bool PackageLacks(std::string_view package, std::string_view name) const;
+
+  const ModuleItem* FunctionNamedBy(const Expr& e,
+                                    const NameScope& scope) const;
 
   MethodResult MethodOn(const ScopedValue& receiver, std::string_view name,
                         bool has_with) const;

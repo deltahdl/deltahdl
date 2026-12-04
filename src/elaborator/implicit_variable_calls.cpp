@@ -1,5 +1,7 @@
 #include "elaborator/implicit_variable_calls.h"
 
+#include <format>
+#include <string_view>
 #include <unordered_set>
 
 #include "common/diagnostic.h"
@@ -9,11 +11,31 @@
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
+#include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 
 namespace delta {
 
 namespace {
+
+bool DeclaredInside(const ModuleItem& function, std::string_view name) {
+  if (name.empty()) return false;
+  for (const FunctionArg& formal : function.func_args) {
+    if (formal.name == name) return true;
+  }
+  for (const Stmt* stmt : function.func_body_stmts) {
+    const bool kVariable =
+        stmt->kind == StmtKind::kVarDecl && stmt->var_name == name;
+    if (kVariable || stmt->label == name) return true;
+  }
+  return false;
+}
+
+SourceLoc NameLoc(const Expr& name) {
+  return name.kind == ExprKind::kMemberAccess ? name.rhs->range.start
+                                              : name.range.start;
+}
 
 class ImplicitVariableWalk : public ScopedWalk {
  public:
@@ -24,10 +46,28 @@ class ImplicitVariableWalk : public ScopedWalk {
   void VisitExpr(const Expr& e, const NameScope& scope) override {
     if (e.kind == ExprKind::kSelect && e.base != nullptr) {
       Judge(*e.base, scope);
+      JudgeFunction(*e.base, {}, scope);
     }
     if (e.kind == ExprKind::kMemberAccess && !e.is_scope_resolution) {
       Judge(*e.lhs, scope);
+      JudgeFunction(*e.lhs, e.rhs->text, scope);
     }
+  }
+
+  void JudgeFunction(const Expr& name, std::string_view member,
+                     const NameScope& scope) {
+    const ModuleItem* function = Scopes().FunctionNamedBy(name, scope);
+    if (function == nullptr ||
+        function->return_type.kind == DataTypeKind::kVoid ||
+        DeclaredInside(*function, member) || !reported_.insert(&name).second) {
+      return;
+    }
+    diag_.Error(NameLoc(name),
+                std::format("a call of '{}' used as an implicit variable "
+                            "shall include its parentheses, even when it "
+                            "passes no arguments",
+                            function->name),
+                Subclause("13.4.1"));
   }
 
   void VisitType(const DataType&, SourceLoc, const NameScope&) override {}

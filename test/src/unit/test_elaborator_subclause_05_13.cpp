@@ -4,9 +4,9 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "fixture_elaborator.h"
+#include "helpers_parentheses_marks.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -137,29 +137,8 @@ constexpr std::string_view kParenthesesRequired =
     "a built-in method call used as an implicit variable shall include its "
     "parentheses";
 
-constexpr std::string_view kParentheses = "^";
-
-std::string WithParenthesesAs(std::string source, std::string_view written) {
-  for (std::size_t at = source.find(kParentheses); at != std::string::npos;
-       at = source.find(kParentheses, at)) {
-    source.replace(at, kParentheses.size(), written);
-  }
-  return source;
-}
-
 void ExpectParenthesesRequired(const std::string& source) {
-  ElabFixture kept;
-  ElaborateSrc(WithParenthesesAs(source, "()"), kept);
-  EXPECT_FALSE(kept.diag.HasErrors());
-  ElabFixture omitted;
-  ElaborateSrc(WithParenthesesAs(source, ""), omitted);
-  const std::vector<uint32_t> kLines = LinesHolding(source, kParentheses);
-  EXPECT_EQ(omitted.diag.ErrorCount(), kLines.size());
-  for (uint32_t line : kLines) {
-    EXPECT_TRUE(ReportedError(omitted.diag.Diagnostics(), kParenthesesRequired,
-                              line, "5.13"))
-        << line;
-  }
+  ExpectEachMarkReported(source, kParenthesesRequired, "5.13");
 }
 
 TEST(BuiltinMethodElaboration, ImplicitVariableWithoutParenthesesIsReported) {
