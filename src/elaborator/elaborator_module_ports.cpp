@@ -357,8 +357,7 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
   const bool kNamesNettype =
       port.data_type.kind == DataTypeKind::kNamed &&
       ctx.nettype_names.count(NamedTypeKey(port.data_type)) != 0;
-  bool port_is_var = (!port.data_type.is_net &&
-                      !port.data_type.is_interconnect && !kNamesNettype) ||
+  bool port_is_var = (!port.data_type.is_net && !kNamesNettype) ||
                      (decl->decl_kind == ModuleDeclKind::kChecker &&
                       !PortDataTypeIsJudgedByNetRules(port.data_type));
   if (port.default_value) {

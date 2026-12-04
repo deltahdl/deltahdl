@@ -101,8 +101,7 @@ NettypeResolutionSig Elaborator::ResolutionSignature(
   sig.argument_element_type_matches = true;
   if (!sig.single_input_argument) return sig;
   const FunctionArg& arg = fn.func_args[0];
-  sig.argument_is_input =
-      arg.direction == Direction::kInput || arg.direction == Direction::kNone;
+  sig.argument_is_input = arg.direction == Direction::kInput;
   UnpackedArrayType written =
       FunctionSideType(arg.data_type, arg.unpacked_dims, target);
   sig.argument_is_dynamic_array =
