@@ -99,43 +99,4 @@ Logic4Word ResolveWandWord(Logic4Word a, Logic4Word b);
 
 Logic4Word ResolveWorWord(Logic4Word a, Logic4Word b);
 
-enum class NettypeDataKind : uint8_t {
-  k4StateIntegral,
-  k2StateIntegral,
-  kReal,
-  kShortreal,
-  kFixedUnpackedArray,
-  kDynamicArray,
-  kString,
-  kClass,
-};
-
-using ResolutionFn =
-    std::function<Logic4Vec(Arena&, const std::vector<Logic4Vec>&)>;
-
-struct UserNettype {
-  NettypeDataKind data_kind = NettypeDataKind::k4StateIntegral;
-  uint32_t bit_width = 1;
-  ResolutionFn resolution;
-};
-
-bool ValidateNettypeDataKind(NettypeDataKind kind);
-
-bool ResolveUserDefinedNet(Net& net, const UserNettype& nettype, Arena& arena);
-
-bool CheckUnresolvedMultipleDrivers(const Net& net, const UserNettype& nt);
-
-bool InitializeUserDefinedNet(Net& net, const UserNettype& nettype,
-                              Arena& arena);
-
-struct StructMemberInit {
-  uint32_t offset = 0;
-  uint32_t width = 0;
-  bool has_initializer = false;
-  Logic4Vec init_value;
-};
-
-Logic4Vec InitialStructNetValue(Arena& arena, uint32_t total_width,
-                                const std::vector<StructMemberInit>& members);
-
 }  // namespace delta
