@@ -1,21 +1,17 @@
 ---
 name: autopilot
-description: Start, restart or stop the standing reminders and the loop that works through open issues. Use when the user says "start autopilot", "go autonomous on the subclauses", "go autonomous on issues above N", "go autonomous on the §5 issues", "go autonomous clause by clause", "stop autopilot", "reminders off", or asks to clear the reminders, to switch from one form to another ("restart autopilot") or to have autopilot finish the work it holds and take no more ("no loop", "finish this group and stop"). Takes "start bysubclause", "start byclause", "start byissuefloor <issue-number>", "start bylabel <label>", the same four forms after "restart", or "stop"; every "start" or "restart" form also takes `--skip-label <label>`, repeatable, and `--no-loop`.
+description: Start, restart or stop the standing reminders and the loop that works through open issues. Use when the user says "start autopilot", "go autonomous on the subclauses", "go autonomous on issues above N", "go autonomous on the §5 issues", "go autonomous clause by clause", "stop autopilot", "reminders off", or asks to clear the reminders, to switch forms ("restart autopilot") or to finish the work in hand and take no more ("no loop", "finish this group and stop"). Takes "start bysubclause", "start byclause", "start byissuefloor <issue-number>", "start bylabel <label>", the same four after "restart", or "stop"; every start or restart form also takes `--skip-label <label>`, repeatable, and `--no-loop`.
 ---
 
 # Autopilot
 
-Every form's work, reading, searching and filing as well as code, is done in the session itself: no Agent or Workflow call takes any part of it, as the `permissions.deny` entries for both tools in `.claude/settings.json` enforce.
+All work, reading, searching and filing included, happens in the session itself; `.claude/settings.json` denies the Agent and Workflow tools.
 
-## Reminders
-
-Each reminder states one indivisible matter and fires every 15 minutes, per `.claude/memories/a-reminder-states-one-matter.md`. Two reminders can share a minute, so a scheduled job is told apart from another by its prompt.
-
-What the user instructs is done in full and at once, whatever a reminder says.
+Each reminder holds one matter and fires every 15 minutes, per `.claude/memories/a-reminder-states-one-matter.md`; jobs sharing a minute are told apart by prompt. What the user instructs is done at once and in full, whatever a reminder says.
 
 ## The standing reminders
 
-Every `start` form creates these.
+Every form schedules these.
 
 | Cron | Prompt |
 | --- | --- |
@@ -44,9 +40,7 @@ Every `start` form creates these.
 
 ## The loop reminders
 
-Every `start` form adds these too, `--no-loop` changing two of them as the Start section says.
-
-The loop command is on `5,20,35,50 * * * *`, by form:
+Every form also schedules its loop command on `5,20,35,50 * * * *` and the table after it; the flags reshape them as Start says.
 
 `start bysubclause`:
 
@@ -72,8 +66,6 @@ REMINDER: Run gh issue list --state open --limit 10000 --json number,title,label
 REMINDER: Run gh issue list --state open --label '{L}' --limit 10000 --json number,title,labels --jq 'map({number, title, labels: [.labels[].name]}) | sort_by((if .labels == ["{L}"] then 0 elif any(.labels[]; test("^(§[0-9]+|Annex [A-Z])$")) then 1 else 2 end), ([.labels[] | select(test("^§[0-9]+$")) | ltrimstr("§") | tonumber] | min // 1000), ([.labels[] | select(test("^Annex [A-Z]$"))] | min // ""), (.title | startswith("Reconcile ") | not), ([.title | capture("^(§|Annex )(?<s>([A-Z]|[0-9]+)(\\.[0-9]+)*)").s | split(".") | map(tonumber? // explode[0])] | first // [1000000]), .number)' for the open issues labelled '{L}', those carrying no other label first, then those carrying a clause label, by lowest numbered clause and then annex letter, each clause's Reconcile issues ahead of its others and those others in the order of the subclause their titles begin with, then the rest; work them in that order, each Reconcile issue as the autopilot skill's section on Reconcile issues says, and the others a group at a time, and run the same command again when a group closes. The open issues without the label '{L}' are not this loop's work.
 ```
 
-And these:
-
 | Cron | Prompt |
 | --- | --- |
 | `6,21,36,51 * * * *` | `REMINDER: Before solving an issue the loop's command lists, read the title of every listed issue carrying the first one's clause label, and the body of each that shares a subclause or names the same code as another, and sort them into groups, putting in one group the issues of one subclause and every issue whose fix goes through code another's fix changes or extends.` |
@@ -86,48 +78,38 @@ And these:
 | `13,28,43,58 * * * *` | `REMINDER: When the loop's command lists no issue and no push of this loop still awaits its CI runs or the closing of an issue it finished, end autopilot as the autopilot skill's Stop section says: call CronList, then CronDelete every job it returns.` |
 | `14,29,44,59 * * * *` | `REMINDER: Before labeling an issue with 'needs decision', assess the issue against the sources of truth to determine whether it truly needs a decision.` |
 
-## Start
+## Start and restart
 
-`start` alone is `bysubclause`, `start <issue-number>` is `byissuefloor`, and `start §5` is `bylabel`.
+`start` alone is `bysubclause`, `start <issue-number>` is `byissuefloor`, and `start §5` is `bylabel`. `restart` takes the same forms and flags.
 
-Any form may be followed by `--skip-label <label>`, once per label, quoted when it holds a space. Each puts `map(select(all(.labels[]; .name != "<label>"))) |` and a space at the very start of the loop command's `--jq` program, adding `labels` to its `--json` fields where they are missing (the `bysubclause` form), and appends to that reminder, after a space, `An issue labelled '<label>' is left to a person, whatever else it carries.` Two labels give `map(select(all(.labels[]; .name != "needs decision"))) | map(select(all(.labels[]; .name != "blocked"))) |` and a space before the program. The label is never left out through a `--search` term: GitHub's search returns at most 1000 issues, so a search listing drops every open issue older than the newest 1000, where `--limit 10000` without one pages through them all.
+- `--skip-label <label>`, once per label, quoted when it holds a space: put `map(select(all(.labels[]; .name != "<label>"))) |` and a space at the start of the loop command's `--jq` program, adding `labels` to its `--json` fields where missing (`bysubclause`), and append `An issue labelled '<label>' is left to a person, whatever else it carries.` to that reminder. Never filter with `--search`, which returns at most 1000 issues.
+- `--no-loop`: finish the work in hand, the group being worked with every issue that joined it or, at a fresh start, the first group the command names, then take no other issue. Append `Autopilot has dropped its loop: once the group in hand and every issue that joined it are closed, take no other issue this command lists.` to the loop command, after any `--skip-label` sentence, and replace the reminder on `13,28,43,58 * * * *` that ends autopilot with `REMINDER: When the loop's command lists no issue, or the group in hand when autopilot dropped its loop is closed with every issue that joined it, and no push of this loop still awaits its CI runs or the closing of an issue it finished, end autopilot as the autopilot skill's Stop section says: call CronList, then CronDelete every job it returns, and take on no new issue after it.`
 
-Any form may also take `--no-loop`, which has the session finish the work in hand and then take no other issue. The work in hand is the group the session is already working, every issue that joined it included, or, when it is working none, as at a fresh `start`, the first group the loop's command names, sorted as the loop reminders say. The flag appends to the loop command's reminder, after a space and after any `--skip-label` sentence, `Autopilot has dropped its loop: once the group in hand and every issue that joined it are closed, take no other issue this command lists.` It also gives the loop reminder on `13,28,43,58 * * * *` that ends autopilot this prompt in place of its own: `REMINDER: When the loop's command lists no issue, or the group in hand when autopilot dropped its loop is closed with every issue that joined it, and no push of this loop still awaits its CI runs or the closing of an issue it finished, end autopilot as the autopilot skill's Stop section says: call CronList, then CronDelete every job it returns, and take on no new issue after it.`
+Then:
 
-Run the loop's `gh issue list` command once; if it names no issue, the loop has no work, so do what Stop says, schedule nothing and report that autopilot ended.
-
-Call `CronList`. A job whose prompt begins `REMINDER:` is stale when no form on this page gives that prompt on that cron, and so is a loop command, or a reminder on `13,28,43,58 * * * *` that ends autopilot, other than the one the form gives under its flags: `CronDelete` it. Then `CronCreate` with `recurring: true` each reminder of the form, as its flags shape it, whose prompt is not already scheduled, substituting the number for `{X}` or the label for `{L}`. Then begin solving the command's first issue, or, under `--no-loop`, the work in hand.
-
-## Restart
-
-`restart` takes the forms `start` takes, with the same shorthands and the same `--skip-label` and `--no-loop` flags, and leaves scheduled exactly the reminders of the form it names, as its flags shape them, whatever was scheduled before.
-
-Run the loop's `gh issue list` command once; if it names no issue, the loop has no work, so do what Stop says, schedule nothing and report that autopilot ended.
-
-Call `CronList`. `CronDelete` every job that is not one of the form's reminders: a job whose prompt is not one of them, one on another cron than its reminder's, and every job but one of those that hold the same prompt. Then `CronCreate` with `recurring: true` each reminder of the form whose prompt is not scheduled after those deletions, substituting the number for `{X}` or the label for `{L}`. Then begin solving the command's first issue, or, under `--no-loop`, the work in hand.
+1. Run the loop command once. If it lists no issue, do what Stop says, schedule nothing and report that autopilot ended.
+2. Call `CronList`. On `start`, `CronDelete` each stale job: a `REMINDER:` prompt no form here gives on that cron, and any loop command or end reminder on `13,28,43,58 * * * *` other than this form's under its flags. On `restart`, `CronDelete` every job that is not exactly one of this form's reminders: another prompt, another cron, or a second copy.
+3. `CronCreate` with `recurring: true` each of the form's reminders not yet scheduled, substituting the number for `{X}` or the label for `{L}`.
+4. Begin the command's first issue, or, under `--no-loop`, the work in hand.
 
 ## Reconcile issues
 
-An issue titled `Reconcile deltahdl against <section> of IEEE 1800-2023 (<title>)` stands for one section of the standard's table of contents, read to two levels. Its body defines rules and cases and says what reconciling the section means: every rule the section states is listed with every case of it, and each case is shown by a test under `test/` that asserts the standard's outcome, or held by the open issue of its rule until a test does. A loop works every open Reconcile issue of a clause before any other issue of that clause, since the reading files the clause's issues and rewrites the ones already open. A Reconcile issue is worked by reading and filing, and it closes without a commit.
+An issue titled `Reconcile deltahdl against <section> of IEEE 1800-2023 (<title>)` covers one section of the table of contents read to two levels, and its body defines its rules and cases. A loop works a clause's Reconcile issues before its other issues, one at a time in section order, by reading and filing only, and closes each without a commit:
 
-The clause's open Reconcile issues are worked one at a time, in section order, in the session itself with no agent reading, finding or filing any of it, each through these steps:
-
-1. **List.** Read the section the issue names, every page of it, one page per Read call, and list every rule it states and every case of each. A rule is a requirement the text states: a syntax production or a restriction on it, a "shall" or "shall not", a result a tool could get observably wrong (a value, type, width, order, elaboration outcome, or VPI object, relation or property), a required error report, or a permission a tool must accept. A rule the section only refers to belongs to the clause or annex that states it, and each case of it is marked with that clause. A case is one form the rule allows or forbids, with the nearest allowed form beside each forbidden one, in each place it can be written where its handling could differ, with each kind of operand or type the rule names where the outcome could differ, and in each way of naming the construct where that matters. Write the list to `<scratchpad>/reconcile/N_rules.md`, `<scratchpad>` being the session's scratchpad directory and `N` the issue's number, so that the list outlives the context it was read in.
-2. **Find.** For each case, search the whole of `test/` for the test that shows it, by the construct's source text, its diagnostic's words and its subclause, and open the test to see that it exercises that exact case and asserts the outcome the standard gives. Record the test beside the case, or record none, and note a test that asserts an outcome the standard does not give.
-3. **File.** For each rule with a case that names no test, or a test asserting a wrong outcome, do step 4 of the Reconcile issue's body, filing a case that belongs to another clause or annex on the issue of its rule there: find the issue of the problem the case falls in, open or closed, and reopen and rewrite it, or file one per problem, listing every case its fix corrects, ticked with its test or unticked, labelled exactly `IEEE 1800-2023` and the rule's own clause label, with every other clause label removed.
-4. **Record.** Add the `## Rules` section of step 5 to the Reconcile issue's body. A rule names its tests only when every case of it names one, and otherwise names its issues.
+1. **List.** Read every page of the section, one per Read call, and write each rule it states and each case of it to `<scratchpad>/reconcile/N_rules.md`. A rule is a stated requirement: a syntax production or a restriction on it, a "shall" or "shall not", an observable result (value, type, width, order, elaboration outcome, or VPI object, relation or property), a required error or a permission. A rule the section only refers to is marked with, and belongs to, the clause that states it. A case is one allowed or forbidden form, each forbidden one beside its nearest allowed form, in each place, kind of operand or type, and way of naming where the outcome could differ.
+2. **Find.** Search all of `test/` for each case by source text, diagnostic wording and subclause, and open the test to confirm it exercises that case and asserts the standard's outcome. Record the test, none, or a wrong outcome.
+3. **File.** For each rule with a case that has no test or a wrong one, do step 4 of the issue's body: reopen and rewrite the issue of the case's problem, or file one per problem, listing every case its fix corrects, ticked with its test or not, labelled exactly `IEEE 1800-2023` and the rule's own clause label.
+4. **Record.** Add step 5's `## Rules` section to the body; a rule names its tests only when every case has one, and otherwise its issues.
 5. **Close** the Reconcile issue.
-
-Then the clause's other issues are taken, as below.
 
 ## Other issues
 
-A Reconcile issue is never solved alongside other issues. Each other issue is fixed for every case of the problem it holds, per `.claude/memories/fixing-a-problem-in-full.md`, not only for the example it gives, and test first: each case's test is looked for under `test/`, per `.claude/memories/searching-for-a-test-before-adding-one.md`, written where there is none, and traced through the code before the code that makes it pass is written, to see that it fails for the reason its issue names; a test failing for another reason has found a defect that joins the push when it falls under a subclause the push is solving or its fix goes through code the push changes, and is filed otherwise, before the fix is designed, per `.claude/memories/a-finding-joins-the-push-or-is-filed.md`. Before any of them is taken, every issue the loop lists that carries the first one's clause label is read, by title and, where it shares a subclause or names the same code as another, by body, and the list is sorted into groups, one group holding the issues of one subclause and every issue whose fix goes through code another's fix changes or extends; the first group is taken whole, designed and tested together, and any other issues the loop lists may join it. The work goes in one commit or several, pushed whenever the session chooses; each push finishes at least one issue and as many as the work chooses to finish in it, from one group or several, with no upper limit, every commit naming each issue it works on with `Refs #N` and none writing a closing keyword, per `.claude/memories/a-push-closes-at-least-one-issue.md`; each finished issue is ticked and closed by hand as soon as the push's runs are clean, a failed coverage gate counting as clean unless it reports a line the push added or fails its own check, and every test it lists runs under its plain name; it stays open while a run is red, and work that belongs to another problem never keeps it open, per `.claude/memories/closing-an-issue-once-its-run-is-clean.md`. An issue found holding more than one problem is split whenever that is found, before any of its code is written or partway through, per `.claude/memories/one-indivisible-problem-per-issue.md`: every case goes on the issue of its own problem, and the push in hand finishes each of those issues that falls under a subclause it is solving or whose fix goes through code it changes.
+They are never solved alongside a Reconcile issue. Before taking any, read every listed issue carrying the first one's clause label, by title and, where subclauses or code overlap, by body, and group them: one group per subclause, with every issue whose fix goes through code another's fix changes. Take the first group whole; other listed issues may join it.
+
+Fix each issue for every case of its problem, test first (`.claude/memories/fixing-a-problem-in-full.md`, `searching-for-a-test-before-adding-one.md`): trace each test through the code to see it fail for the reason the issue names; one failing otherwise is a finding (`a-finding-joins-the-push-or-is-filed.md`). Push when you choose, each push finishing at least one issue, with `Refs #N` and no closing keyword (`a-push-closes-at-least-one-issue.md`); tick and close each finished issue by hand once its runs are clean (`closing-an-issue-once-its-run-is-clean.md`); split an issue holding more than one problem as soon as that is found (`one-indivisible-problem-per-issue.md`).
 
 ## Stop
 
-Call `CronList`, then `CronDelete` for every job it returns.
+Call `CronList`, then `CronDelete` every job.
 
-Every form also stops itself: once its loop command lists no issue, or, under `--no-loop`, once the work in hand is closed, and none of its pushes still awaits its CI runs or the closing of an issue it finished, the session does what this section says, as the loop reminder on `13,28,43,58 * * * *` tells it.
-
-Once autopilot has ended by `stop`, or by stopping itself under `--no-loop`, the session takes on no new issue: not one a loop command would list, not one filed or labelled during the run, not a finding of the run's work, and not an issue that joined a push and is still open. It reports what the run finished and what it left open, and starts no further work until the user instructs it.
+A form also stops itself once its loop command lists no issue, or, under `--no-loop`, once the work in hand is closed, and no push still awaits its CI runs or an issue's closing, as the reminder on `13,28,43,58 * * * *` says. After `stop`, or a `--no-loop` run's own end, take on no new issue: not a listed one, one filed or labelled during the run, a finding, or a still-open issue that joined a push. Report what the run finished and left open, and wait for the user.
