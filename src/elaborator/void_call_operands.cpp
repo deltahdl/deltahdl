@@ -27,7 +27,6 @@ const ModuleItem* MethodIn(const ClassDecl* cls, std::string_view name,
 const ModuleItem* ScopedTarget(const Expr& callee, const DataScope& scope) {
   const std::string_view kScope = callee.lhs->text;
   const std::string_view kName = callee.rhs->text;
-  if (kScope == "$unit") return SubroutineAmong(scope.unit.cu_items, kName);
   if (const PackageDecl* package = FindPackage(&scope.unit, kScope)) {
     return SubroutineAmong(package->items, kName);
   }
@@ -71,18 +70,12 @@ const ModuleItem* HeldTarget(const Expr& callee, const DataScope& scope) {
 
 const ModuleItem* CallTarget(const Expr& callee, const DataScope& scope) {
   if (callee.kind == ExprKind::kIdentifier) {
-    return MethodIn(scope.cls, callee.text, scope);
+    return callee.scope_prefix.empty() ? MethodIn(scope.cls, callee.text, scope)
+                                       : nullptr;
   }
   if (callee.kind != ExprKind::kMemberAccess) return nullptr;
   return callee.is_scope_resolution ? ScopedTarget(callee, scope)
                                     : HeldTarget(callee, scope);
-}
-
-bool ReturnsNothing(const ModuleItem& subroutine) {
-  const bool kFunction = subroutine.kind == ModuleItemKind::kFunctionDecl ||
-                         (subroutine.kind == ModuleItemKind::kDpiImport &&
-                          !subroutine.dpi_is_task);
-  return kFunction && subroutine.return_type.kind == DataTypeKind::kVoid;
 }
 
 }  // namespace
@@ -94,7 +87,9 @@ void ReportVoidOperand(const Expr& e, const DataScope& scope,
     return;
   }
   const ModuleItem* target = CallTarget(*e.lhs, scope);
-  if (target == nullptr || !ReturnsNothing(*target)) return;
+  if (target == nullptr || target->return_type.kind != DataTypeKind::kVoid) {
+    return;
+  }
   diag.Error(e.range.start,
              std::format("void function '{}' used as expression operand",
                          target->name),

@@ -602,6 +602,41 @@ TEST(FunctionReturnElaboration,
 }
 
 TEST(FunctionReturnElaboration,
+     AVoidUnitFunctionThroughItsScopeIsReportedOnceBesideANonvoidNamesake) {
+  const char* const kSources[] = {
+      "function void uf();\nendfunction\nmodule t;\n  function int uf();\n"
+      "    return 1;\n  endfunction\n  int x;\n  initial x = $unit::uf();\n"
+      "endmodule\n",
+      "function void uf();\nendfunction\nclass C;\n  int x;\n"
+      "  function int uf();\n    return 1;\n  endfunction\n"
+      "  function void g();\n    x = $unit::uf();\n  endfunction\nendclass\n"
+      "module t;\nendmodule\n",
+      "function void uf();\nendfunction\nmodule t;\n  int x;\n"
+      "  if (1) begin : b\n    function int uf();\n      return 1;\n"
+      "    endfunction\n    initial x = $unit::uf();\n  end\nendmodule\n"};
+  for (const char* src : kSources) {
+    SCOPED_TRACE(src);
+    ElabFixture f;
+    ElaborateSrc(src, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kVoidOperand,
+                              LineHolding(src, "$unit::uf()"), "13.4.1"));
+    EXPECT_EQ(f.diag.ErrorCount(), 1u);
+  }
+}
+
+TEST(FunctionReturnElaboration,
+     ANonvoidUnitFunctionThroughItsScopeIsAcceptedBesideAVoidNamesake) {
+  EXPECT_TRUE(ElabOk(
+      "function int uf();\n  return 1;\nendfunction\n"
+      "class C;\n  int x;\n  function void uf();\n  endfunction\n"
+      "  function void g();\n    x = $unit::uf();\n  endfunction\nendclass\n"
+      "module t;\n  function void uf();\n  endfunction\n  int x;\n"
+      "  initial x = $unit::uf();\n  if (1) begin : b\n"
+      "    function void uf();\n    endfunction\n"
+      "    initial x = $unit::uf();\n  end\nendmodule\n"));
+}
+
+TEST(FunctionReturnElaboration,
      AVoidCallInAnInitializerIsReportedInEveryPlace) {
   const std::string kClass = kVoidMethodClass;
   const std::pair<std::string, std::string_view> kReports[] = {

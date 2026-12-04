@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <deque>
 #include <format>
 #include <string>
 #include <string_view>
@@ -204,13 +205,19 @@ static void CheckCallArgs(
   CheckRefArgs(expr, func, positional_count, net_names, diag);
 }
 
+static std::string CalleeKey(const Expr& call) {
+  return call.lhs->scope_prefix == "$unit"
+             ? std::format("$unit::{}", call.callee)
+             : std::string(call.callee);
+}
+
 static void CheckVoidCallInExpr(
     const Expr* expr,
     const std::unordered_map<std::string_view, const ModuleItem*>& func_decls,
     DiagEngine& diag) {
   if (!expr) return;
-  if (expr->kind == ExprKind::kCall && !expr->callee.empty()) {
-    auto it = func_decls.find(expr->callee);
+  if (expr->kind == ExprKind::kCall && expr->lhs != nullptr) {
+    auto it = func_decls.find(CalleeKey(*expr));
     if (it != func_decls.end() &&
         (it->second->kind == ModuleItemKind::kFunctionDecl ||
          (it->second->kind == ModuleItemKind::kDpiImport &&
@@ -657,23 +664,38 @@ static void ValidateCallArgsInItem(const ModuleItem* item,
   }
 }
 
+static bool IsUnitSubroutine(const ModuleItem& item) {
+  const bool kSubroutine = item.kind == ModuleItemKind::kFunctionDecl ||
+                           item.kind == ModuleItemKind::kTaskDecl ||
+                           item.kind == ModuleItemKind::kDpiImport;
+  return kSubroutine && item.method_class.empty();
+}
+
+static void AddUnitScopedSubroutines(
+    const CompilationUnit& unit,
+    std::unordered_map<std::string_view, const ModuleItem*>& decls,
+    std::deque<std::string>& kept) {
+  for (const ModuleItem* item : unit.cu_items) {
+    if (!IsUnitSubroutine(*item)) continue;
+    decls[kept.emplace_back(std::format("$unit::{}", item->name))] = item;
+  }
+}
+
 static void AddUnitSubroutines(
     const CompilationUnit& unit,
-    std::unordered_map<std::string_view, const ModuleItem*>& decls) {
+    std::unordered_map<std::string_view, const ModuleItem*>& decls,
+    std::deque<std::string>& kept) {
   for (const ModuleItem* item : unit.cu_items) {
-    const bool kSubroutine = item->kind == ModuleItemKind::kFunctionDecl ||
-                             item->kind == ModuleItemKind::kTaskDecl ||
-                             item->kind == ModuleItemKind::kDpiImport;
-    if (kSubroutine && item->method_class.empty()) {
-      decls.emplace(item->name, item);
-    }
+    if (IsUnitSubroutine(*item)) decls.emplace(item->name, item);
   }
+  AddUnitScopedSubroutines(unit, decls, kept);
 }
 
 void Elaborator::ValidateSubroutineCallArgs(const ModuleDecl* decl) {
   std::unordered_map<std::string_view, const ModuleItem*> all_decls =
       BuildAllDecls(decl, func_decls_);
-  AddUnitSubroutines(*unit_, all_decls);
+  std::deque<std::string> unit_scoped;
+  AddUnitSubroutines(*unit_, all_decls, unit_scoped);
   for (const PackageDecl* package : unit_->packages) {
     for (const ModuleItem* item : package->items) {
       if (item->kind != ModuleItemKind::kFunctionDecl &&
@@ -708,10 +730,12 @@ void Elaborator::ValidateSubroutineCallArgs(const ModuleDecl* decl) {
 void ValidateUnitClassCallArgs(const CompilationUnit& unit, DiagEngine& diag) {
   const SoleClassIndex kClasses(unit);
   const std::unordered_set<std::string_view> kNone;
+  std::deque<std::string> unit_scoped;
   auto walk_site = [&](const std::vector<ModuleItem*>& items,
                        const std::vector<ClassDecl*>& classes) {
     std::unordered_map<std::string_view, const ModuleItem*> decls;
     AddSubroutines(items, decls);
+    AddUnitScopedSubroutines(unit, decls, unit_scoped);
     const SubroutineCallContext kCtx{decls, kNone, kNone,
                                      kNone, diag,  kClasses};
     for (const ClassDecl* cls : classes) ValidateCallArgsInClass(*cls, kCtx);
