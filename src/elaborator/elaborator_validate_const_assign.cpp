@@ -632,6 +632,11 @@ void ConstantWriteWalk::WalkOutOfBlockMethod(const ModuleItem* item) {
 
 void ConstantWriteWalk::WalkSubroutine(const ModuleItem* item) {
   Mark mark = Here();
+  if (item->kind == ModuleItemKind::kFunctionDecl &&
+      item->return_type.kind != DataTypeKind::kVoid) {
+    Declare(item->name, Constness::kWritable, nullptr,
+            item->return_array_dims.size(), &item->return_type);
+  }
   for (const FunctionArg& formal : item->func_args) {
     Declare(formal.name, Constness::kWritable, nullptr,
             formal.unpacked_dims.size(), &formal.data_type);

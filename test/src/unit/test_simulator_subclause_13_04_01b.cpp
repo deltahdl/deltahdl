@@ -416,7 +416,7 @@ void ExpectEachRun(const CapturedRun* runs, size_t count) {
 }
 
 TEST(FunctionReturnSim,
-     DISABLED_AFunctionAssignsItsNameWhereAParameterOfThatNameIsVisible) {
+     AFunctionAssignsItsNameWhereAParameterOfThatNameIsVisible) {
   const CapturedRun kRuns[] = {
       {"package pk;\n  parameter int F = 100;\nendpackage\nmodule t;\n"
        "  import pk::*;\n  function int F(int x);\n    F = x + 1;\n"
@@ -458,8 +458,7 @@ TEST(FunctionReturnSim,
   ExpectEachRun(kRuns, std::size(kRuns));
 }
 
-TEST(FunctionReturnSim,
-     DISABLED_AFunctionAssignsItsNameOverAConstantOfAnyTypeOrKind) {
+TEST(FunctionReturnSim, AFunctionAssignsItsNameOverAConstantOfAnyTypeOrKind) {
   const CapturedRun kRuns[] = {
       {"package pk;\n  parameter real F = 1.0;\nendpackage\nmodule t;\n"
        "  import pk::*;\n  function real F(real x);\n    F = x + 0.5;\n"
@@ -483,7 +482,7 @@ TEST(FunctionReturnSim,
 }
 
 TEST(FunctionReturnSim,
-     DISABLED_ANameReadAfterBeingAssignedReadsTheVariableOverAParameter) {
+     ANameReadAfterBeingAssignedReadsTheVariableOverAParameter) {
   SimFixture f;
   EXPECT_EQ(RunCapture("parameter int F = 100;\nmodule t;\n"
                        "  function int F(int x);\n    F = x;\n"
