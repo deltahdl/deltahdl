@@ -311,6 +311,11 @@ static void AdoptSubroutineTypedefDims(ModuleItem* item,
 }
 
 void Elaborator::AdoptProceduralTypedefDims(const ModuleDecl* decl) {
+  AdoptProceduralTypedefDimsIn(decl->items);
+}
+
+void Elaborator::AdoptProceduralTypedefDimsIn(
+    const std::vector<ModuleItem*>& items) {
   const ProceduralTypeScope kScope{typedefs_, td_array_dims_, unit_,
                                    procedural_typedef_scope_, arena_};
   std::function<void(ModuleItem*)> visit = [&](ModuleItem* item) {
@@ -324,7 +329,7 @@ void Elaborator::AdoptProceduralTypedefDims(const ModuleDecl* decl) {
       for (auto* child : case_item.body) visit(child);
     }
   };
-  for (auto* item : decl->items) visit(item);
+  for (auto* item : items) visit(item);
 }
 
 static void AdoptMemberTypedefDims(

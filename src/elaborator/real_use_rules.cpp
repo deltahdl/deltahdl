@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <format>
 #include <initializer_list>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -47,18 +48,6 @@ constexpr auto kRealArithmeticOps =
 
 using Frame = std::unordered_map<std::string_view, RealTyped>;
 
-size_t TypedefDimsOnChain(std::string_view name, const RealUseScope& scope) {
-  size_t dims = 0;
-  for (int depth = 0; !name.empty() && depth < kMaxTypedefDepth; ++depth) {
-    auto written = scope.typedef_dims.find(name);
-    if (written != scope.typedef_dims.end()) dims += written->second.size();
-    auto next = scope.typedefs.find(name);
-    if (next == scope.typedefs.end()) break;
-    name = next->second.type_name;
-  }
-  return dims;
-}
-
 struct Walk {
   const RealUseScope& scope;
   Frame names;
@@ -90,6 +79,106 @@ const ModuleDecl* FindModuleDecl(std::string_view name,
                                : FindByName(scope.unit->modules, name);
 }
 
+using Items = std::vector<ModuleItem*>;
+
+const Items* PackageItems(std::string_view name, const RealUseScope& scope) {
+  const PackageDecl* pkg = name.empty() ? nullptr : FindPackage(name, scope);
+  return pkg == nullptr ? nullptr : &pkg->items;
+}
+
+const ModuleItem* TypedefIn(const Items* items, std::string_view name) {
+  if (items == nullptr) return nullptr;
+  auto it = std::ranges::find_if(*items, [name](const ModuleItem* item) {
+    return item->kind == ModuleItemKind::kTypedef && item->name == name;
+  });
+  return it == items->end() ? nullptr : *it;
+}
+
+const ClassDecl* ClassIn(const Items* items, std::string_view name) {
+  if (items == nullptr) return nullptr;
+  auto it = std::ranges::find_if(*items, [name](const ModuleItem* item) {
+    return item->kind == ModuleItemKind::kClassDecl &&
+           item->class_decl != nullptr && item->class_decl->name == name;
+  });
+  return it == items->end() ? nullptr : (*it)->class_decl;
+}
+
+struct TypeChain {
+  const DataType* end = nullptr;
+  size_t dims = 0;
+  const std::vector<Expr*>* first_dims = nullptr;
+  const Items* home = nullptr;
+};
+
+TypeChain StepOfNamedType(const DataType& type, const Items* home,
+                          const RealUseScope& scope) {
+  if (!type.scope_name.empty()) home = PackageItems(type.scope_name, scope);
+  if (const ModuleItem* written = TypedefIn(home, type.type_name)) {
+    return {&written->typedef_type, written->unpacked_dims.size(),
+            &written->unpacked_dims, home};
+  }
+  TypeChain step;
+  step.end = FindNamedType(type, scope.typedefs);
+  const std::string kKey = type.scope_name.empty() ? std::string(type.type_name)
+                                                   : TypeChainKey(type);
+  auto written = scope.typedef_dims.find(kKey);
+  if (written != scope.typedef_dims.end()) {
+    step.dims = written->second.size();
+    step.first_dims = &written->second;
+  }
+  return step;
+}
+
+TypeChain ResolveTypeChain(const DataType& start, const Items* home,
+                           const RealUseScope& scope) {
+  TypeChain chain{&start, 0, nullptr, home};
+  for (int depth = 0; depth < kMaxTypedefDepth && chain.end != nullptr &&
+                      chain.end->kind == DataTypeKind::kNamed;
+       ++depth) {
+    const TypeChain kStep = StepOfNamedType(*chain.end, chain.home, scope);
+    if (depth == 0) chain.first_dims = kStep.first_dims;
+    chain.dims += kStep.dims;
+    chain.end = kStep.end;
+    chain.home = kStep.home;
+  }
+  if (chain.end != nullptr && chain.end->kind == DataTypeKind::kNamed)
+    chain.end = nullptr;
+  return chain;
+}
+
+struct HomedClass {
+  const ClassDecl* cls = nullptr;
+  const Items* home = nullptr;
+};
+
+HomedClass ClassOfType(const DataType& type, const Items* home,
+                       const RealUseScope& scope) {
+  if (type.type_name.empty()) return {};
+  if (const Items* pkg = PackageItems(type.scope_name, scope))
+    return {ClassIn(pkg, type.type_name), pkg};
+  if (const ClassDecl* own = ClassIn(home, type.type_name)) return {own, home};
+  return {FindClass(type.type_name, scope), nullptr};
+}
+
+RealTyped RealTypedIn(const DataType& type, size_t unpacked, const Items* home,
+                      const RealUseScope& scope) {
+  RealTyped typed;
+  typed.found = true;
+  const TypeChain kChain = ResolveTypeChain(type, home, scope);
+  typed.unpacked = unpacked + kChain.dims;
+  const HomedClass kClass = ClassOfType(type, home, scope);
+  if (kClass.cls != nullptr) {
+    typed.cls = kClass.cls;
+    typed.home = kClass.home;
+    return typed;
+  }
+  if (kChain.end == nullptr) return typed;
+  typed.kind = kChain.end->kind;
+  typed.aggregate = kChain.end;
+  typed.home = kChain.home;
+  return typed;
+}
+
 std::string_view ItemName(const ModuleItem* item) {
   return item->kind == ModuleItemKind::kModuleInst ? item->inst_name
                                                    : item->name;
@@ -103,9 +192,10 @@ bool NamesValue(const ModuleItem* item) {
          item->kind == ModuleItemKind::kModuleInst;
 }
 
-RealTyped TypedOfItem(const ModuleItem* item, const RealUseScope& scope) {
+RealTyped TypedOfItem(const ModuleItem* item, const Items* home,
+                      const RealUseScope& scope) {
   if (item->kind == ModuleItemKind::kFunctionDecl) {
-    RealTyped typed = RealTypedOfDecl(item->return_type, 0, scope);
+    RealTyped typed = RealTypedIn(item->return_type, 0, home, scope);
     typed.is_function = true;
     return typed;
   }
@@ -116,16 +206,16 @@ RealTyped TypedOfItem(const ModuleItem* item, const RealUseScope& scope) {
     return typed;
   }
   RealTyped typed =
-      RealTypedOfDecl(item->data_type, item->unpacked_dims.size(), scope);
+      RealTypedIn(item->data_type, item->unpacked_dims.size(), home, scope);
   typed.is_param = item->kind == ModuleItemKind::kParamDecl;
   return typed;
 }
 
-RealTyped TypedIn(const std::vector<ModuleItem*>& items, std::string_view name,
+RealTyped TypedIn(const Items& items, std::string_view name, const Items* home,
                   const RealUseScope& scope) {
   for (const ModuleItem* item : items) {
     if (ItemName(item) != name || !NamesValue(item)) continue;
-    RealTyped typed = TypedOfItem(item, scope);
+    RealTyped typed = TypedOfItem(item, home, scope);
     if (typed.found) return typed;
   }
   return {};
@@ -138,43 +228,56 @@ RealTyped ImportedTyped(const std::vector<ModuleItem*>& items,
     const ImportItem& imp = item->import_item;
     if (!imp.is_wildcard && imp.item_name != name) continue;
     const PackageDecl* pkg = FindPackage(imp.package_name, scope);
-    RealTyped typed =
-        pkg == nullptr ? RealTyped{} : TypedIn(pkg->items, name, scope);
+    RealTyped typed = pkg == nullptr
+                          ? RealTyped{}
+                          : TypedIn(pkg->items, name, &pkg->items, scope);
     if (typed.found) return typed;
   }
   return {};
 }
 
 RealTyped TypedOfProperty(const ClassDecl* cls, std::string_view name,
-                          const RealUseScope& scope) {
+                          const Items* home, const RealUseScope& scope) {
   for (int depth = 0; cls != nullptr && depth < kMaxClassDepth; ++depth) {
     for (const ClassMember* m : cls->members) {
       if (m->kind != ClassMemberKind::kProperty || m->name != name) continue;
       RealTyped typed =
-          RealTypedOfDecl(m->data_type, m->unpacked_dims.size(), scope);
+          RealTypedIn(m->data_type, m->unpacked_dims.size(), home, scope);
       typed.is_param = m->is_param;
       return typed;
     }
-    cls = FindClass(cls->base_class, scope);
+    const ClassDecl* base = ClassIn(home, cls->base_class);
+    cls = base != nullptr ? base : FindClass(cls->base_class, scope);
   }
   return {};
 }
 
 RealTyped TypedOfStructMember(const DataType& aggregate, std::string_view name,
-                              const RealUseScope& scope) {
+                              const Items* home, const RealUseScope& scope) {
   auto it =
       std::ranges::find(aggregate.struct_members, name, &StructMember::name);
   if (it == aggregate.struct_members.end()) return {};
   RealTyped typed;
   typed.found = true;
   typed.kind = it->type_kind;
-  typed.unpacked = it->unpacked_dims.empty()
-                       ? TypedefDimsOnChain(it->type_name, scope)
-                       : it->unpacked_dims.size();
-  const DataType* own = MemberOwnType(*it, scope.typedefs);
-  if (own != nullptr) {
-    typed.kind = own->kind;
-    typed.aggregate = own;
+  typed.unpacked = it->unpacked_dims.size();
+  typed.home = home;
+  if (it->nested_type != nullptr) {
+    typed.kind = it->nested_type->kind;
+    typed.aggregate = it->nested_type;
+    return typed;
+  }
+  if (it->type_kind != DataTypeKind::kNamed) return typed;
+  const TypeChain kChain =
+      ResolveTypeChain(MemberWrittenType(*it), home, scope);
+  const bool kAdopted = kChain.first_dims != nullptr &&
+                        !kChain.first_dims->empty() &&
+                        *kChain.first_dims == it->unpacked_dims;
+  if (!kAdopted) typed.unpacked += kChain.dims;
+  if (kChain.end != nullptr) {
+    typed.kind = kChain.end->kind;
+    typed.aggregate = kChain.end;
+    typed.home = kChain.home;
   }
   return typed;
 }
@@ -184,7 +287,8 @@ RealTyped TypedInScopeItems(std::string_view name, const RealUseScope& scope) {
   const std::vector<ModuleItem*>& unit_items =
       scope.unit == nullptr ? kNoItems : scope.unit->cu_items;
   for (const std::vector<ModuleItem*>* items : {&scope.items, &unit_items}) {
-    RealTyped typed = TypedIn(*items, name, scope);
+    RealTyped typed = TypedIn(
+        *items, name, items == &scope.items ? scope.home : nullptr, scope);
     if (!typed.found) typed = ImportedTyped(*items, name, scope);
     if (typed.found) return typed;
   }
@@ -201,7 +305,8 @@ RealTyped TypedOfName(std::string_view name, const Walk& w) {
     RealTyped typed;
     typed.cls = w.this_class;
     typed.found = name == "this";
-    if (!typed.found) typed = TypedOfProperty(w.this_class, name, w.scope);
+    if (!typed.found)
+      typed = TypedOfProperty(w.this_class, name, w.scope.home, w.scope);
     if (typed.found) return typed;
   }
   if (w.scope.outer) {
@@ -217,9 +322,10 @@ RealTyped TypedOfScopedMember(const Expr* e, const Walk& w) {
   std::string_view outer = ExprIdent(e->lhs);
   std::string_view name = e->rhs->text;
   const PackageDecl* pkg = FindPackage(outer, w.scope);
-  if (pkg != nullptr) return TypedIn(pkg->items, name, w.scope);
+  if (pkg != nullptr) return TypedIn(pkg->items, name, &pkg->items, w.scope);
   const ClassDecl* cls = FindClass(outer, w.scope);
-  return cls == nullptr ? RealTyped{} : TypedOfProperty(cls, name, w.scope);
+  return cls == nullptr ? RealTyped{}
+                        : TypedOfProperty(cls, name, nullptr, w.scope);
 }
 
 RealTyped TypedOfMember(const Expr* e, const Walk& w) {
@@ -227,11 +333,13 @@ RealTyped TypedOfMember(const Expr* e, const Walk& w) {
   const RealTyped kBase = TypedOf(e->lhs, w);
   std::string_view name = e->rhs->text;
   if (kBase.unpacked != 0) return {};
-  if (kBase.scope != nullptr) return TypedIn(kBase.scope->items, name, w.scope);
-  if (kBase.cls != nullptr) return TypedOfProperty(kBase.cls, name, w.scope);
+  if (kBase.scope != nullptr)
+    return TypedIn(kBase.scope->items, name, &kBase.scope->items, w.scope);
+  if (kBase.cls != nullptr)
+    return TypedOfProperty(kBase.cls, name, kBase.home, w.scope);
   return kBase.aggregate == nullptr
              ? RealTyped{}
-             : TypedOfStructMember(*kBase.aggregate, name, w.scope);
+             : TypedOfStructMember(*kBase.aggregate, name, kBase.home, w.scope);
 }
 
 RealTyped TypedOfSelect(const Expr* e, const Walk& w) {
@@ -244,7 +352,7 @@ RealTyped TypedOfSelect(const Expr* e, const Walk& w) {
 RealTyped TypedOfIdentifier(const Expr* e, const Walk& w) {
   if (e->scope_prefix.empty()) return TypedOfName(e->text, w);
   if (e->scope_prefix != "$unit" || w.scope.unit == nullptr) return {};
-  return TypedIn(w.scope.unit->cu_items, e->text, w.scope);
+  return TypedIn(w.scope.unit->cu_items, e->text, nullptr, w.scope);
 }
 
 RealTyped TypedOf(const Expr* e, const Walk& w) {
@@ -419,17 +527,7 @@ void CheckItem(const ModuleItem* item, const Walk& w) {
 
 RealTyped RealTypedOfDecl(const DataType& type, size_t unpacked,
                           const RealUseScope& scope) {
-  RealTyped typed;
-  typed.found = true;
-  typed.unpacked =
-      unpacked != 0 ? unpacked : TypedefDimsOnChain(type.type_name, scope);
-  if (!type.type_name.empty()) typed.cls = FindClass(type.type_name, scope);
-  if (typed.cls != nullptr) return typed;
-  const DataType* end = TypeAtChainEnd(type, scope.typedefs);
-  if (end == nullptr) return typed;
-  typed.kind = end->kind;
-  typed.aggregate = end;
-  return typed;
+  return RealTypedIn(type, unpacked, scope.home, scope);
 }
 
 void ReportRealUsesInItem(const ModuleItem* item, const RealUseScope& scope) {

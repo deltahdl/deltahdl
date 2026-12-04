@@ -535,27 +535,20 @@ namespace {
 
 struct CallResultSelect {
   const Expr* call = nullptr;
-  std::vector<const Expr*> indices;
+  const Expr* index = nullptr;
 };
 
 std::optional<CallResultSelect> CallResultSelectOf(const Expr* expr) {
-  CallResultSelect select;
-  while (expr->kind == ExprKind::kSelect && expr->index_end == nullptr) {
-    select.indices.insert(select.indices.begin(), expr->index);
-    expr = expr->base;
-  }
-  if (expr->kind != ExprKind::kCall || select.indices.empty())
+  if (expr->kind != ExprKind::kSelect || expr->index_end != nullptr ||
+      expr->base->kind != ExprKind::kCall)
     return std::nullopt;
-  select.call = expr;
-  return select;
+  return CallResultSelect{expr->base, expr->index};
 }
 
-bool ReturnsMoreDimsThan(const CallResultSelect& select, SimContext& ctx,
-                         Arena& arena, bool exactly) {
+bool ReturnsRows(const CallResultSelect& select, SimContext& ctx,
+                 Arena& arena) {
   const ModuleItem* func = FindSubroutineTarget(select.call, ctx, arena).func;
-  const size_t kDims = func == nullptr ? 0 : func->return_array_dims.size();
-  return exactly ? kDims == select.indices.size()
-                 : kDims > select.indices.size();
+  return func != nullptr && func->return_array_dims.size() > 1;
 }
 
 struct ReturnedRows {
@@ -564,17 +557,17 @@ struct ReturnedRows {
   bool in_range = true;
 };
 
-ReturnedRows RowsAtIndices(const ReturnedAggregate& returned,
-                           const CallResultSelect& select, SimContext& ctx,
-                           Arena& arena) {
+ReturnedRows RowsAtIndex(const ReturnedAggregate& returned,
+                         const CallResultSelect& select, SimContext& ctx,
+                         Arena& arena) {
   ReturnedRows rows;
   for (size_t m = 0; m < returned.dim_sizes.size(); ++m) {
     const int64_t kSize = returned.dim_sizes[m];
-    if (m >= select.indices.size()) {
+    if (m > 0) {
       rows.count *= static_cast<size_t>(kSize);
       continue;
     }
-    const Logic4Vec kIndex = EvalExpr(select.indices[m], ctx, arena);
+    const Logic4Vec kIndex = EvalExpr(select.index, ctx, arena);
     const int64_t kLo = returned.dim_los[m];
     const auto kAt = static_cast<int64_t>(kIndex.ToUint64());
     const int64_t kPos =
@@ -591,7 +584,7 @@ std::vector<Logic4Vec> ElementsOfRows(const ReturnedAggregate& returned,
                                       const CallResultSelect& select,
                                       SimContext& ctx, Arena& arena) {
   const size_t kSize = returned.elements.size();
-  const ReturnedRows kRows = RowsAtIndices(returned, select, ctx, arena);
+  const ReturnedRows kRows = RowsAtIndex(returned, select, ctx, arena);
   const size_t kFirst = kRows.in_range ? std::min(kRows.start, kSize) : kSize;
   const size_t kLast = std::min(kFirst + kRows.count, kSize);
   std::vector<Logic4Vec> out(
@@ -604,8 +597,7 @@ std::vector<Logic4Vec> ElementsOfRows(const ReturnedAggregate& returned,
 std::optional<CallResultSelect> CallResultRowOf(const Expr* rhs,
                                                 SimContext& ctx, Arena& arena) {
   std::optional<CallResultSelect> select = CallResultSelectOf(rhs);
-  if (!select || !ReturnsMoreDimsThan(*select, ctx, arena, false))
-    return std::nullopt;
+  if (!select || !ReturnsRows(*select, ctx, arena)) return std::nullopt;
   return select;
 }
 
@@ -657,20 +649,6 @@ bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   } else {
     CopyReturnedToArray(returned->elements, *dst, target);
   }
-  return true;
-}
-
-bool TryElementOfCallResultRows(const Expr* expr, SimContext& ctx, Arena& arena,
-                                Logic4Vec& out) {
-  if (expr->base->kind != ExprKind::kSelect) return false;
-  const std::optional<CallResultSelect> kSelect = CallResultSelectOf(expr);
-  if (!kSelect || !ReturnsMoreDimsThan(*kSelect, ctx, arena, true))
-    return false;
-  std::optional<ReturnedAggregate> returned;
-  EvalWithReturnedAggregate(kSelect->call, ctx, arena, returned);
-  out = ElementsOfRows(returned.value_or(ReturnedAggregate{}), *kSelect, ctx,
-                       arena)
-            .front();
   return true;
 }
 

@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "fixture_simulator.h"
 
 using namespace delta;
@@ -120,6 +122,45 @@ TEST(GenerateBlockContentSim,
                        "endmodule\n",
                        f),
             "p 7 3\n");
+}
+
+TEST(GenerateBlockContentSim, AnArrayTypedefOfTheBlockShapesTheBlocksItems) {
+  struct Place {
+    const char* module_items;
+    const char* block_open;
+    const char* block_types;
+  };
+  constexpr const char* kTypes = "    typedef int TI [2];\n";
+  const Place kPlaces[] = {
+      {"", "  if (1) begin : g\n", kTypes},
+      {"", "  for (genvar k = 0; k < 1; k++) begin : g\n", kTypes},
+      {kTypes, "  if (1) begin : g\n", ""},
+  };
+  for (const Place& place : kPlaces) {
+    SCOPED_TRACE(place.block_open);
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture(std::string("module top;\n") + place.module_items +
+                       place.block_open + place.block_types +
+                       "    function automatic TI fa();\n"
+                       "      return '{5, 6};\n"
+                       "    endfunction\n"
+                       "    function automatic int second(input TI a);\n"
+                       "      return a[1];\n"
+                       "    endfunction\n"
+                       "    TI v = '{7, 8};\n"
+                       "    initial begin\n"
+                       "      TI lv;\n"
+                       "      int s;\n"
+                       "      lv = '{3, 4};\n"
+                       "      s = fa()[1];\n"
+                       "      $display(\"%0d %0d %0d\", s, second(v), lv[1]);\n"
+                       "    end\n"
+                       "  end\n"
+                       "endmodule\n",
+                   f),
+        "6 8 4\n");
+  }
 }
 
 }  // namespace

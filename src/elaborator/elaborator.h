@@ -635,6 +635,7 @@ class Elaborator : public ElaboratorClassRules {
   void ValidateDynamicArrayNba(const ModuleDecl* decl);
   void ValidateDynamicElementsOutsideProcedures(const ModuleDecl* decl);
   void AdoptProceduralTypedefDims(const ModuleDecl* decl);
+  void AdoptProceduralTypedefDimsIn(const std::vector<ModuleItem*>& items);
   void AdoptTypedefDimsInStmt(Stmt* s);
   void ValidateArrayQueryOnDynamicType(const ModuleDecl* decl);
   void ValidateArrayQueryOnVariableDim(const ModuleDecl* decl);

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -31,13 +32,10 @@ void Elaborator::ValidateRealUses(const ModuleItem* item,
   static const std::vector<ModuleItem*> kNoItems;
   const ModuleDecl* decl =
       module_decl_path_.empty() ? nullptr : module_decl_path_.back();
-  RealUseScope scope{unit_,
-                     typedefs_,
-                     td_array_dims_,
-                     decl == nullptr ? kNoItems : decl->items,
-                     mod.class_decls,
-                     nullptr,
-                     diag_};
+  RealUseScope scope{unit_,           typedefs_,
+                     td_array_dims_,  decl == nullptr ? kNoItems : decl->items,
+                     mod.class_decls, nullptr,
+                     diag_,           nullptr};
   scope.outer = [this, &scope](std::string_view name) {
     return ModuleRealTyped(name, scope);
   };
@@ -59,31 +57,44 @@ RealTyped Elaborator::ModuleRealTyped(std::string_view name,
     return typed;
   }
   auto array = var_array_info_.find(name);
-  const size_t kUnpacked =
-      array == var_array_info_.end() ? 0 : array->second.num_unpacked_dims;
+  if (array != var_array_info_.end()) {
+    return RealTypedOfDecl(*array->second.elem_data_type,
+                           array->second.num_unpacked_dims, scope);
+  }
   auto named = var_named_types_.find(name);
   if (named == var_named_types_.end()) {
+    if (var->second == DataTypeKind::kNamed) return typed;
     typed.found = true;
     typed.kind = var->second;
-    typed.unpacked = kUnpacked;
     return typed;
   }
   DataType written;
   written.kind = DataTypeKind::kNamed;
   written.type_name = named->second;
-  return RealTypedOfDecl(written, kUnpacked, scope);
+  RealTyped of_name = RealTypedOfDecl(written, 0, scope);
+  if (of_name.cls == nullptr && of_name.aggregate == nullptr) return {};
+  return of_name;
+}
+
+static const std::vector<ModuleItem*>* PackageHome(
+    const CompilationUnit& unit, const std::vector<ModuleItem*>& items) {
+  const bool kOfAPackage = std::ranges::any_of(
+      unit.packages,
+      [&items](const PackageDecl* pkg) { return &pkg->items == &items; });
+  return kOfAPackage ? &items : nullptr;
 }
 
 void Elaborator::CheckRealUsesIn(const std::vector<ModuleItem*>& items) {
-  const RealUseScope kScope{unit_,          typedefs_, td_array_dims_, items,
-                            unit_->classes, nullptr,   diag_};
+  const RealUseScope kScope{
+      unit_,          typedefs_, td_array_dims_, items,
+      unit_->classes, nullptr,   diag_,          PackageHome(*unit_, items)};
   ReportRealUsesInItems(items, kScope);
 }
 
 void Elaborator::CheckRealUsesInClass(const ClassDecl* cls) {
-  const RealUseScope kScope{
-      unit_,          typedefs_, td_array_dims_, unit_->cu_items,
-      unit_->classes, nullptr,   diag_};
+  const RealUseScope kScope{unit_,           typedefs_,      td_array_dims_,
+                            unit_->cu_items, unit_->classes, nullptr,
+                            diag_,           nullptr};
   ReportRealUsesInClass(cls, kScope);
 }
 

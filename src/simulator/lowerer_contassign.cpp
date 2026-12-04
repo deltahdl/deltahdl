@@ -207,12 +207,21 @@ static void ApplyContAssignToVariable(const ContAssignParams& params,
            arena);
 }
 
+static Logic4Vec ValueForNet(const Net& net, const Logic4Vec& value,
+                             Arena& arena) {
+  const Variable& storage = *net.resolved;
+  if (!storage.is_real) return value;
+  return ConvertRealForKnownLhs(value, true, storage.value.width, arena);
+}
+
 static void ApplyContAssignResult(const ContAssignParams& params,
                                   const ContAssignDriver& drv,
                                   const ContAssignDrivenValue& driven,
                                   SimContext& ctx, Arena& arena) {
   if (drv.net) {
-    ApplyContAssignToNet(drv, driven, &ctx.GetScheduler(), arena);
+    const Logic4Vec kValue = ValueForNet(*drv.net, driven.value, arena);
+    ApplyContAssignToNet(drv, ContAssignDrivenValue{kValue, driven.strength},
+                         &ctx.GetScheduler(), arena);
   } else {
     ApplyContAssignToVariable(params, driven.value, ctx, arena);
   }

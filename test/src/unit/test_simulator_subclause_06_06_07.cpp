@@ -527,6 +527,72 @@ TEST(UserNettypeSim, RealShortrealAndStructNettypesResolveTheirDrivers) {
       "3.75 0 3.75 2.00\n");
 }
 
+TEST(UserNettypeSim, EachDriverOfARealOrShortrealNetTakesTheNetsType) {
+  ExpectPrintedInEveryNetBodyPlace(
+      "  function automatic real rsum(input real d []);\n"
+      "    rsum = 0.5;\n"
+      "    foreach (d[i]) rsum += d[i];\n"
+      "  endfunction\n"
+      "  function automatic shortreal ssum(input shortreal d []);\n"
+      "    ssum = 0.25;\n"
+      "    foreach (d[i]) ssum += d[i];\n"
+      "  endfunction\n"
+      "  typedef real TR [2];\n"
+      "  function automatic TR radd(input TR d []);\n"
+      "    real q [2];\n"
+      "    q = '{0.0, 0.0};\n"
+      "    foreach (d[i]) begin\n"
+      "      q[0] += d[i][0];\n"
+      "      q[1] += d[i][1];\n"
+      "    end\n"
+      "    return q;\n"
+      "  endfunction\n"
+      "  nettype real wr with rsum;\n"
+      "  nettype shortreal ws with ssum;\n"
+      "  nettype TR wra with radd;\n",
+      "  wr r, ri;\n"
+      "  ws s, si;\n"
+      "  wra v;\n"
+      "  shortreal sv = 1.5;\n"
+      "  assign r = 1.25;\n"
+      "  assign r = sv;\n"
+      "  assign s = 1.5;\n"
+      "  assign s = 0.25;\n"
+      "  assign si = 2;\n"
+      "  assign ri = -3;\n"
+      "  assign v = '{1, 2.5};\n"
+      "  assign v = '{4, 0.25};\n"
+      "  initial #1 $display(\"%.2f %.2f %.2f %.2f %.2f %.2f\", r, s, si, ri,\n"
+      "      v[0], v[1]);\n",
+      "3.25 2.00 2.25 -2.50 5.00 2.75\n");
+}
+
+TEST(UserNettypeSim, EachDriverOfACompilationUnitRealNetTakesTheNetsType) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("typedef real UR;\n"
+                 "function automatic real usum(input real d []);\n"
+                 "  usum = 0.0;\n"
+                 "  foreach (d[i]) usum += d[i];\n"
+                 "endfunction\n"
+                 "function automatic shortreal vsum(input shortreal d []);\n"
+                 "  vsum = 0.0;\n"
+                 "  foreach (d[i]) vsum += d[i];\n"
+                 "endfunction\n"
+                 "nettype UR wu with usum;\n"
+                 "nettype shortreal wv with vsum;\n"
+                 "wu un;\n"
+                 "wv vn;\n"
+                 "module t;\n"
+                 "  assign un = 3;\n"
+                 "  assign un = 0.5;\n"
+                 "  assign vn = 1.75;\n"
+                 "  initial #1 $display(\"%.2f %.2f\", un, vn);\n"
+                 "endmodule\n",
+                 f),
+      "3.50 1.75\n");
+}
+
 TEST(UserNettypeSim, ArraysOfVectorsRealsStructsAndBytesResolveWhole) {
   ExpectPrintedInEveryNetBodyPlace(
       "  typedef logic [3:0] TL [2];\n"
@@ -577,19 +643,23 @@ TEST(UserNettypeSim, ArraysOfVectorsRealsStructsAndBytesResolveWhole) {
       "  nettype TS wst with sadd;\n"
       "  nettype TB wb with bmin;\n",
       "  wl l;\n"
-      "  wra r;\n"
+      "  wra v;\n"
       "  wst s;\n"
       "  wb b;\n"
+      "  S s0, s1;\n"
       "  assign l = '{4'b0001, 4'bx000};\n"
       "  assign l = '{4'b0010, 4'b0100};\n"
-      "  assign r = '{1.5, 2.25};\n"
-      "  assign r = '{0.5, 0.25};\n"
+      "  assign v = '{1.5, 2.25};\n"
+      "  assign v = '{0.5, 0.25};\n"
       "  assign s = '{'{1, 2}, '{3, 4}};\n"
       "  assign s = '{'{10, 20}, '{30, 40}};\n"
       "  assign b = '{-3, 5};\n"
       "  assign b = '{2, -7};\n"
-      "  initial #1 $display(\"%b %b %.2f %.2f %0d %0d %0d %0d %0d %0d\",\n"
-      "      l[0], l[1], r[0], r[1], s[0].a, s[0].b, s[1].a, s[1].b, b[0],\n"
-      "      b[1]);\n",
+      "  initial begin\n"
+      "    #1 s0 = s[0];\n"
+      "    s1 = s[1];\n"
+      "    $display(\"%b %b %.2f %.2f %0d %0d %0d %0d %0d %0d\", l[0], l[1],\n"
+      "        v[0], v[1], s0.a, s0.b, s1.a, s1.b, b[0], b[1]);\n"
+      "  end\n",
       "0011 x100 2.00 2.50 11 22 33 44 -3 -7\n");
 }

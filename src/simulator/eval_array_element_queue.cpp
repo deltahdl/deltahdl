@@ -148,9 +148,10 @@ QueueObject* OfQueueElement(QueueObject* outer, const Expr* sel,
   Logic4Vec idx = EvalExpr(sel->index, ctx, arena);
   ctx.PopScope();
   if (HasUnknownBits(idx)) return nullptr;
-  uint64_t pos = idx.ToUint64();
-  if (pos >= outer->elements.size()) return nullptr;
-  QueueObject*& q = outer->element_queues[outer->ElementQueueKeyAt(pos)];
+  const auto kPos =
+      static_cast<uint64_t>(outer->PositionOf(SelectBoundValue(idx)));
+  if (kPos >= outer->elements.size()) return nullptr;
+  QueueObject*& q = outer->element_queues[outer->ElementQueueKeyAt(kPos)];
   if (q == nullptr) q = NewElementQueue(ShapeOf(*outer), arena);
   return q;
 }

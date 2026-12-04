@@ -229,6 +229,12 @@ static void SetNettypeNetDefault(std::string_view name, const RtlirNet& net,
   }
 }
 
+static bool HoldsReal(const RtlirNet& net) {
+  return net.data_kind == DataTypeKind::kReal ||
+         net.data_kind == DataTypeKind::kShortreal ||
+         net.data_kind == DataTypeKind::kRealtime;
+}
+
 Net* CreateNetStorage(std::string_view name, const RtlirNet& net,
                       const TimeScale& scale, SimContext& ctx, Arena& arena) {
   auto* created = ctx.CreateNet(
@@ -238,6 +244,7 @@ Net* CreateNetStorage(std::string_view name, const RtlirNet& net,
               net.is_user_nettype, net.resolve_func, net.is_signed});
   AttachNettypeResolution(*created, net.resolve_func, ctx);
   created->delay = NetDelayTicks(net, scale, ctx, arena);
+  created->resolved->is_real = HoldsReal(net);
   RecordPackedRange(net.dtype, created->resolved, ctx, arena);
   RegisterAggregateLayout(name, net.dtype, net.width, ctx, arena);
   if (net.is_user_nettype)

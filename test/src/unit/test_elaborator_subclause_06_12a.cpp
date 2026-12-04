@@ -7,6 +7,7 @@
 #include "elaborator/type_eval.h"
 #include "fixture_elaborator.h"
 #include "helpers_generate_block_items.h"
+#include "helpers_real_use.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -283,22 +284,6 @@ TEST(RealDataType, EdgeAndSelectOfARealInsideGenerateBlocksAreRejected) {
              "endmodule\n"));
 }
 
-::testing::AssertionResult RealUseReported(const std::string& src,
-                                           std::string_view marker,
-                                           std::string_view message) {
-  ElabFixture f;
-  ElaborateSrc(src, f);
-  return ReportedError(f.diag.Diagnostics(), message, LineHolding(src, marker),
-                       "6.12");
-}
-
-constexpr std::string_view kEdge = "edge event on real type is illegal";
-constexpr std::string_view kBitSelect =
-    "bit-select of a real variable is illegal";
-constexpr std::string_view kPartSelect =
-    "part-select of a real variable is illegal";
-constexpr std::string_view kIndex = "real type used as index is illegal";
-
 TEST(RealDataType, EdgeOfARealInAnInterfaceProgramAndCheckerIsReported) {
   EXPECT_TRUE(RealUseReported(
       "interface i;\n  real r;\n  logic y;\n  always @(posedge r) y = 0;\n"
@@ -535,6 +520,52 @@ TEST(RealDataType, ElementOfARealArrayAndWholeRealOperandsAreAccepted) {
   EXPECT_TRUE(ElabOk(
       RealOperands("y = ra[1] > 0.0 || a > 0.0 || st.m > 0.0 || c.p > 0.0 || "
                    "k::pr > 0.0;")));
+}
+
+std::string RealArrayOfArrays(std::string_view use) {
+  return std::string(
+             "module t;\n  typedef real TR[2];\n  TR v[3];\n"
+             "  typedef struct { TR m[3]; } S;\n  S st;\n"
+             "  class C;\n    TR p[3];\n  endclass\n  C c = new;\n"
+             "  logic y;\n  task tk(TR a[3], TR d[]);\n    ")
+      .append(use)
+      .append("\n  endtask\nendmodule\n");
+}
+
+TEST(RealDataType, ElementOfADeclaredArrayOfARealArrayTypedefIsAccepted) {
+  EXPECT_TRUE(ElabOk(
+      RealArrayOfArrays("TR lv[3];\n    y = v[2][1] > 0.0 || a[2][1] > 0.0 || "
+                        "d[0][1] > 0.0 || st.m[2][1] > 0.0 || "
+                        "c.p[2][1] > 0.0 || lv[2][1] > 0.0;")));
+}
+
+TEST(RealDataType, SelectOfAnElementOfAnArrayOfARealArrayTypedefIsReported) {
+  const char* const kUses[] = {
+      "y = v[2][1][0];",    "y = a[2][1][0];",   "y = d[0][1][0];",
+      "y = st.m[2][1][0];", "y = c.p[2][1][0];", "TR lv[3]; y = lv[2][1][0];",
+  };
+  for (const char* use : kUses) {
+    SCOPED_TRACE(use);
+    EXPECT_TRUE(RealUseReported(RealArrayOfArrays(use), use, kBitSelect));
+  }
+}
+
+TEST(RealDataType, EdgeOfAnElementOfAnArrayOfARealArrayTypedefIsReported) {
+  const char* const kUses[] = {
+      "@(negedge v[2][1]);",   "@(negedge a[2][1]);",
+      "@(negedge d[0][1]);",   "@(negedge st.m[2][1]);",
+      "@(negedge c.p[2][1]);", "TR lv[3]; @(negedge lv[2][1]);",
+  };
+  for (const char* use : kUses) {
+    SCOPED_TRACE(use);
+    EXPECT_TRUE(RealUseReported(RealArrayOfArrays(use), use, kEdge));
+  }
+}
+
+TEST(RealDataType, AnyChangeOfAnElementOfAnArrayOfARealArrayTypedefIsAccepted) {
+  EXPECT_TRUE(ElabOk(RealArrayOfArrays(
+      "TR lv[3];\n    @(v[2][1] or a[2][1] or d[0][1] or st.m[2][1] or "
+      "c.p[2][1] or lv[2][1]);")));
 }
 
 std::string RealNames(std::string_view use) {

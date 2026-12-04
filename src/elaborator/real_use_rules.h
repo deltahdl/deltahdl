@@ -24,6 +24,7 @@ struct RealTyped {
   const DataType* aggregate = nullptr;
   const ClassDecl* cls = nullptr;
   const ModuleDecl* scope = nullptr;
+  const std::vector<ModuleItem*>* home = nullptr;
   size_t unpacked = 0;
   bool is_param = false;
   bool is_function = false;
@@ -40,6 +41,7 @@ struct RealUseScope {
   const std::vector<ClassDecl*>& classes;
   RealNameLookup outer;
   DiagEngine& diag;
+  const std::vector<ModuleItem*>* home;
 };
 
 RealTyped RealTypedOfDecl(const DataType& type, size_t unpacked,

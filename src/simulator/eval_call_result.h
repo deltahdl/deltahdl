@@ -96,9 +96,6 @@ const StructTypeInfo* CallResultStructLayout(const Expr* call, SimContext& ctx,
 
 bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
-bool TryElementOfCallResultRows(const Expr* expr, SimContext& ctx, Arena& arena,
-                                Logic4Vec& out);
-
 Logic4Vec ElementOfReturnedAggregate(const ReturnedAggregate& returned,
                                      int64_t idx, Arena& arena);
 
