@@ -291,107 +291,6 @@ TEST(WiredLogicPipeline, WandThroughTwoInstancesOutputPortsReResolves) {
   EXPECT_EQ(out, "w=0\nw=1\n");
 }
 
-TEST(WiredLogicAmbig, AndPairwiseAcrossStrengthRanges) {
-  NetStrength a;
-  a.s0_lo = Strength::kPull;
-  a.s0_hi = Strength::kStrong;
-  NetStrength b;
-  b.s1_lo = Strength::kLarge;
-  b.s1_hi = Strength::kPull;
-
-  auto r = CombineWiredLogicAmbiguous(a, b, WiredLogicKind::kAnd);
-
-  EXPECT_EQ(r.s0_lo, Strength::kPull);
-  EXPECT_EQ(r.s0_hi, Strength::kStrong);
-  EXPECT_EQ(r.s1_hi, Strength::kHighz);
-  EXPECT_EQ(r.s1_lo, Strength::kHighz);
-}
-
-TEST(WiredLogicAmbig, OrPairwiseAcrossStrengthRanges) {
-  NetStrength a;
-  a.s0_lo = Strength::kPull;
-  a.s0_hi = Strength::kStrong;
-  NetStrength b;
-  b.s1_lo = Strength::kLarge;
-  b.s1_hi = Strength::kPull;
-
-  auto r = CombineWiredLogicAmbiguous(a, b, WiredLogicKind::kOr);
-
-  EXPECT_EQ(r.s0_lo, Strength::kPull);
-  EXPECT_EQ(r.s0_hi, Strength::kStrong);
-  EXPECT_EQ(r.s1_lo, Strength::kPull);
-  EXPECT_EQ(r.s1_hi, Strength::kPull);
-}
-
-TEST(WiredLogicAmbig, LikeValuesKeepSingleSideUnionedRange) {
-  NetStrength a;
-  a.s1_lo = Strength::kWeak;
-  a.s1_hi = Strength::kPull;
-  NetStrength b;
-  b.s1_lo = Strength::kLarge;
-  b.s1_hi = Strength::kStrong;
-
-  auto r_and = CombineWiredLogicAmbiguous(a, b, WiredLogicKind::kAnd);
-  auto r_or = CombineWiredLogicAmbiguous(a, b, WiredLogicKind::kOr);
-
-  EXPECT_EQ(r_and.s0_hi, Strength::kHighz);
-  EXPECT_EQ(r_and.s1_lo, Strength::kLarge);
-  EXPECT_EQ(r_and.s1_hi, Strength::kStrong);
-  EXPECT_EQ(r_or.s0_hi, Strength::kHighz);
-  EXPECT_EQ(r_or.s1_lo, Strength::kLarge);
-  EXPECT_EQ(r_or.s1_hi, Strength::kStrong);
-}
-
-TEST(WiredLogicAmbig, UnambigInputsAgreeWithPerPairRule) {
-  NetStrength a;
-  a.s0_lo = Strength::kStrong;
-  a.s0_hi = Strength::kStrong;
-  NetStrength b;
-  b.s1_lo = Strength::kStrong;
-  b.s1_hi = Strength::kStrong;
-
-  auto r_and = CombineWiredLogicAmbiguous(a, b, WiredLogicKind::kAnd);
-  auto r_or = CombineWiredLogicAmbiguous(a, b, WiredLogicKind::kOr);
-
-  EXPECT_EQ(r_and.s0_lo, Strength::kStrong);
-  EXPECT_EQ(r_and.s0_hi, Strength::kStrong);
-  EXPECT_EQ(r_and.s1_hi, Strength::kHighz);
-  EXPECT_EQ(r_or.s1_lo, Strength::kStrong);
-  EXPECT_EQ(r_or.s1_hi, Strength::kStrong);
-  EXPECT_EQ(r_or.s0_hi, Strength::kHighz);
-}
-
-TEST(WiredLogicAmbig, AndProducesDualSidedRange) {
-  NetStrength a;
-  a.s0_lo = Strength::kPull;
-  a.s0_hi = Strength::kPull;
-  a.s1_lo = Strength::kStrong;
-  a.s1_hi = Strength::kStrong;
-  NetStrength b;
-  b.s1_lo = Strength::kPull;
-  b.s1_hi = Strength::kPull;
-
-  auto r = CombineWiredLogicAmbiguous(a, b, WiredLogicKind::kAnd);
-
-  EXPECT_EQ(r.s0_lo, Strength::kPull);
-  EXPECT_EQ(r.s0_hi, Strength::kPull);
-  EXPECT_EQ(r.s1_lo, Strength::kStrong);
-  EXPECT_EQ(r.s1_hi, Strength::kStrong);
-  EXPECT_FALSE(r.IsAmbiguous());
-}
-
-TEST(WiredLogicAmbig, EmptyInputProducesEmptyRange) {
-  NetStrength a;
-  NetStrength b;
-  b.s0_lo = Strength::kPull;
-  b.s0_hi = Strength::kPull;
-
-  auto r = CombineWiredLogicAmbiguous(a, b, WiredLogicKind::kAnd);
-
-  EXPECT_EQ(r.s0_hi, Strength::kHighz);
-  EXPECT_EQ(r.s1_hi, Strength::kHighz);
-}
-
 static StrengthSignal UnambiguousSignal(Val4 value, StrengthLevel level) {
   StrengthSignal s;
   s.value = value;
@@ -629,6 +528,34 @@ TEST(WiredLogicPipeline, AmbiguousThreeStateDriversPairEveryLevel) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "650 65X PuX PuX\n");
+}
+
+TEST(WiredLogicPipeline,
+     AmbiguousDriversOfOneValueSpanBothRangesOnEveryWiredNet) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  reg x, one;\n"
+      "  wand wa;\n"
+      "  wor wo;\n"
+      "  triand ta;\n"
+      "  trior ro;\n"
+      "  bufif1 b1(wa, one, x);\n"
+      "  assign (pull0, pull1) wa = 1;\n"
+      "  bufif1 b2(wo, one, x);\n"
+      "  assign (pull0, pull1) wo = 1;\n"
+      "  bufif1 b3(ta, one, x);\n"
+      "  assign (pull0, pull1) ta = 1;\n"
+      "  bufif1 b4(ro, one, x);\n"
+      "  assign (pull0, pull1) ro = 1;\n"
+      "  initial begin\n"
+      "    x = 1'bx;\n"
+      "    one = 1;\n"
+      "    #1 $display(\"%v %v %v %v\", wa, wo, ta, ro);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "651 651 651 651\n");
 }
 
 }  // namespace

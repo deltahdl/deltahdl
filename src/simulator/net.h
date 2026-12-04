@@ -93,11 +93,6 @@ NetStrength CombineAmbiguousStrength(NetStrength a, NetStrength b);
 
 NetStrength CombineAmbigWithUnambig(NetStrength ambig, uint8_t vu, uint8_t su);
 
-enum class WiredLogicKind : uint8_t { kAnd, kOr };
-
-NetStrength CombineWiredLogicAmbiguous(NetStrength a, NetStrength b,
-                                       WiredLogicKind kind);
-
 Logic4Word ResolveWireWord(Logic4Word a, Logic4Word b);
 
 Logic4Word ResolveWandWord(Logic4Word a, Logic4Word b);
