@@ -487,6 +487,15 @@ bool Elaborator::ElaborateUserNettypeNet(ModuleItem* item, RtlirModule* mod) {
   return true;
 }
 
+static const DataType* UnitNettypeNetType(const DataType& type,
+                                          const TypedefMap& typedefs,
+                                          Arena& arena) {
+  const DataType* aggregate =
+      ResolvedAggregateType(type, typedefs, ScopeMap{}, arena);
+  return aggregate != nullptr ? aggregate
+                              : NamedPackedVectorType(type, typedefs, arena);
+}
+
 void Elaborator::ElaborateUnitNettypeNet(ModuleItem* item) {
   if (item->kind != ModuleItemKind::kVarDecl ||
       item->data_type.kind != DataTypeKind::kNamed ||
@@ -500,6 +509,8 @@ void Elaborator::ElaborateUnitNettypeNet(ModuleItem* item) {
   RtlirUnitNettypeNet& net = unit_nettype_nets_[item];
   net.nettype = *nettype;
   net.default_is_zero = NettypeDefaultIsZero(item->data_type, typedefs_);
+  if (item->unpacked_dims.empty())
+    net.dtype = UnitNettypeNetType(item->data_type, typedefs_, arena_);
   auto func = nettype_resolve_funcs_.find(*nettype);
   if (func == nettype_resolve_funcs_.end()) {
     shared_unresolved_nets_[item] = *nettype;

@@ -30,6 +30,7 @@ static RtlirNet UnitNetRecord(const ModuleItem& item, const RtlirDesign& design,
   net.nettype_name = nettype->second.nettype;
   net.resolve_func = nettype->second.resolve_func;
   net.default_is_zero = nettype->second.default_is_zero;
+  net.dtype = nettype->second.dtype;
   return net;
 }
 

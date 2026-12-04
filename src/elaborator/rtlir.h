@@ -383,6 +383,7 @@ struct RtlirUnitNettypeNet {
   std::string_view nettype;
   std::string_view resolve_func;
   bool default_is_zero = false;
+  const DataType* dtype = nullptr;
 };
 
 struct RtlirDesign : RtlirTypedefFacts {

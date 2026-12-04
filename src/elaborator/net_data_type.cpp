@@ -225,13 +225,23 @@ static DataType PackageNetType(const DataType& type, const PackageDecl& pkg) {
   return scoped;
 }
 
+static bool NamesNettype(
+    const DataType& type,
+    const std::unordered_set<std::string_view>& nettype_names) {
+  return type.kind == DataTypeKind::kNamed &&
+         nettype_names.count(NamedTypeKey(type)) != 0;
+}
+
 void ReportUnitScopeNetDataTypes(
     const CompilationUnit& unit, const TypedefMap& typedefs,
-    const std::unordered_set<std::string_view>& class_names, DiagEngine& diag) {
+    const std::unordered_set<std::string_view>& class_names,
+    const std::unordered_set<std::string_view>& nettype_names,
+    DiagEngine& diag) {
   const NetTypeNames kNames =
       ObjectAwareNetTypeNames(typedefs, class_names, nullptr, &unit);
   for (const ModuleItem* item : unit.cu_items) {
-    if (item->kind == ModuleItemKind::kNetDecl)
+    if (item->kind == ModuleItemKind::kNetDecl &&
+        !NamesNettype(item->data_type, nettype_names))
       ValidateNetDataTypeIs4State(item->data_type, kNames, diag, item->loc);
   }
   for (const PackageDecl* pkg : unit.packages) {

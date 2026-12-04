@@ -199,11 +199,13 @@ void Elaborator::CheckNettypeResolutionFunction(
   sig.is_static_method = target.is_static_method;
   NettypeResolutionRule rule = ValidateNettypeResolutionFunction(sig);
   if (rule == NettypeResolutionRule::kConforming) return;
-  diag_.Error(
-      item->loc,
-      NettypeResolutionRuleMessage(rule, item->nettype_resolve_func, item->name,
-                                   item->typedef_type.type_name),
-      Subclause("6.6.7"));
+  diag_.Error(item->loc,
+              NettypeResolutionRuleMessage(
+                  rule, item->nettype_resolve_func, item->name,
+                  item->typedef_type.kind == DataTypeKind::kNamed
+                      ? std::string_view(item->typedef_type.type_name)
+                      : std::string_view()),
+              Subclause("6.6.7"));
 }
 
 void Elaborator::CheckUnitAndPackageNettypeResolutions() {

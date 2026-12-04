@@ -51,7 +51,9 @@ void ValidateNetDataTypeIs4State(const DataType& dtype,
 
 void ReportUnitScopeNetDataTypes(
     const CompilationUnit& unit, const TypedefMap& typedefs,
-    const std::unordered_set<std::string_view>& class_names, DiagEngine& diag);
+    const std::unordered_set<std::string_view>& class_names,
+    const std::unordered_set<std::string_view>& nettype_names,
+    DiagEngine& diag);
 
 bool TypedefDimsAreFixedSize(const DataType& dtype,
                              const TypeShapeTables& tables);

@@ -10,10 +10,11 @@ using namespace delta;
 
 namespace {
 
-const std::string kTypedefs =
-    "  typedef logic [3:0] V;\n"
-    "  typedef struct { int a; } T;\n"
-    "  typedef struct { int a; } U;\n";
+std::string Typedefs() {
+  return "  typedef logic [3:0] V;\n"
+         "  typedef struct { int a; } T;\n"
+         "  typedef struct { int a; } U;\n";
+}
 
 std::string Function(const std::string& return_type,
                      const std::string& argument) {
@@ -39,7 +40,7 @@ std::vector<Place> NettypePlaces() {
 
 std::string Source(const Place& place, const std::string& nettype_type,
                    const std::string& function) {
-  return place.open + kTypedefs + function + "  nettype " + nettype_type +
+  return place.open + Typedefs() + function + "  nettype " + nettype_type +
          " nt with res;\n" + place.close;
 }
 
@@ -48,12 +49,12 @@ struct Pairing {
   const char* written_type;
 };
 
-const std::vector<Pairing> kMatching = {
+constexpr Pairing kMatching[] = {
     {"logic [3:0]", "logic [3:0]"}, {"real", "real"}, {"V", "logic [3:0]"},
     {"logic [3:0]", "V"},           {"V", "V"},       {"T", "T"},
 };
 
-const std::vector<Pairing> kDiffering = {
+constexpr Pairing kDiffering[] = {
     {"logic [3:0]", "logic [7:0]"}, {"logic [3:0]", "logic signed [3:0]"},
     {"logic [3:0]", "bit [3:0]"},   {"real", "shortreal"},
     {"V", "logic [7:0]"},           {"T", "U"},

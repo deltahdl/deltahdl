@@ -27,11 +27,12 @@ namespace {
       line, "6.6.7");
 }
 
-const std::string kFn =
-    "  function automatic logic [3:0] ored(input logic [3:0] d[]);\n"
-    "    ored = 0;\n"
-    "    foreach (d[i]) ored |= d[i];\n"
-    "  endfunction\n";
+std::string Fn() {
+  return "  function automatic logic [3:0] ored(input logic [3:0] d[]);\n"
+         "    ored = 0;\n"
+         "    foreach (d[i]) ored |= d[i];\n"
+         "  endfunction\n";
+}
 
 TEST(UnresolvedNettypeDrivers, TwoContinuousAssignmentsInAModule) {
   EXPECT_TRUE(
@@ -48,7 +49,7 @@ TEST(UnresolvedNettypeDrivers, TwoContinuousAssignmentsInAModule) {
              "  nt n;\n"
              "  assign n = 4'h1;\n"
              "endmodule\n"));
-  EXPECT_TRUE(ElabOk("module t;\n" + kFn +
+  EXPECT_TRUE(ElabOk("module t;\n" + Fn() +
                      "  nettype logic [3:0] nt with ored;\n"
                      "  nt n;\n"
                      "  assign n = 4'h1;\n"
@@ -144,6 +145,15 @@ TEST(UnresolvedNettypeDrivers, EachNetOfAnArrayIsDrivenApart) {
              "  assign m[0] = 4'h1;\n"
              "  assign m[1] = 4'h2;\n"
              "endmodule\n"));
+  const std::string kUnit =
+      "nettype logic [3:0] nt;\nnt m [2];\n"
+      "module d;\n  assign m[0] = 4'h1;\nendmodule\n";
+  const std::string kTop = "module t;\n  d x();\n  e y();\nendmodule\n";
+  EXPECT_TRUE(UnresolvedReported(
+      kUnit + "module e;\n  assign m[0] = 4'h2;\nendmodule\n" + kTop, "m", "nt",
+      7));
+  EXPECT_TRUE(
+      ElabOk(kUnit + "module e;\n  assign m[1] = 4'h2;\nendmodule\n" + kTop));
 }
 
 TEST(UnresolvedNettypeDrivers, AnOutputPortAssignedTwiceInItsModule) {
@@ -235,6 +245,13 @@ TEST(UnresolvedNettypeDrivers, ACompilationUnitNetDrivenFromTwoPlaces) {
   EXPECT_TRUE(ElabOk(kUnit + kDriver + "module t;\n  d x();\nendmodule\n"));
 }
 
+std::string PackageNetSource(const std::string& package,
+                             const std::string& scoped, const char* imports,
+                             const std::string& top) {
+  return package + scoped + "module e;\n" + imports +
+         "  assign n = 4'h2;\nendmodule\n" + top;
+}
+
 TEST(UnresolvedNettypeDrivers, APackageNetDrivenFromTwoModules) {
   const std::string kPackage =
       "package P;\n  nettype logic [3:0] nt;\n  nt n;\n  logic [3:0] v;\n"
@@ -244,8 +261,7 @@ TEST(UnresolvedNettypeDrivers, APackageNetDrivenFromTwoModules) {
   for (const char* imports :
        {"  import P::*;\n", "  import P::nt;\n  import P::n;\n"}) {
     SCOPED_TRACE(imports);
-    const std::string kSrc = kPackage + kScoped + "module e;\n" + imports +
-                             "  assign n = 4'h2;\nendmodule\n" + kTop;
+    const std::string kSrc = PackageNetSource(kPackage, kScoped, imports, kTop);
     EXPECT_TRUE(UnresolvedReported(kSrc, "n", "P::nt",
                                    LineHolding(kSrc, "assign n = 4'h2")));
   }
@@ -277,7 +293,7 @@ TEST(UnresolvedNettypeDrivers, EveryWayOfNamingTheNettype) {
     EXPECT_TRUE(UnresolvedReported(form.src, "n", form.nettype,
                                    LineHolding(form.src, "assign n = 4'h2")));
   }
-  EXPECT_TRUE(ElabOk("module t;\n" + kFn +
+  EXPECT_TRUE(ElabOk("module t;\n" + Fn() +
                      "  nettype logic [3:0] nt with ored;\n"
                      "  nettype nt al;\n  al" +
                      kTwo));

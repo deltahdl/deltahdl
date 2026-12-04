@@ -20,7 +20,7 @@ std::string Res(const std::string& header = "function automatic",
          "  endfunction\n";
 }
 
-const std::string kNettype = "  nettype logic [3:0] nt with res;\n";
+std::string Nettype() { return "  nettype logic [3:0] nt with res;\n"; }
 
 struct Place {
   const char* name;
@@ -54,7 +54,7 @@ TEST(NettypeWithClauseLookup, BareNameNamingNothingIsReportedInEveryPlace) {
   for (const Place& place : NettypePlaces()) {
     SCOPED_TRACE(place.name);
     ElabFixture f;
-    const std::string kSrc = place.open + kNettype + place.close;
+    const std::string kSrc = place.open + Nettype() + place.close;
     Elaborate(kSrc, f);
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               "resolution function 'res' of user-defined "
@@ -68,7 +68,7 @@ TEST(NettypeWithClauseLookup,
   for (const Place& place : NettypePlaces()) {
     SCOPED_TRACE(place.name);
     ElabFixture f;
-    Elaborate(place.open + Res() + kNettype + place.close, f);
+    Elaborate(place.open + Res() + Nettype() + place.close, f);
     EXPECT_FALSE(f.has_errors);
   }
 }
@@ -76,10 +76,10 @@ TEST(NettypeWithClauseLookup,
 TEST(NettypeWithClauseLookup, BareNameReachesTheUnitAndImportedFunctions) {
   const std::string kPackage = "package pk;\n" + Res() + "endpackage\n";
   const std::vector<std::string> kAccepted = {
-      Res() + "module m;\n" + kNettype + "endmodule\n",
-      kPackage + "module m;\n  import pk::res;\n" + kNettype + "endmodule\n",
-      kPackage + "module m;\n  import pk::*;\n" + kNettype + "endmodule\n",
-      kPackage + "import pk::*;\nmodule m;\n" + kNettype + "endmodule\n",
+      Res() + "module m;\n" + Nettype() + "endmodule\n",
+      kPackage + "module m;\n  import pk::res;\n" + Nettype() + "endmodule\n",
+      kPackage + "module m;\n  import pk::*;\n" + Nettype() + "endmodule\n",
+      kPackage + "import pk::*;\nmodule m;\n" + Nettype() + "endmodule\n",
   };
   for (const std::string& src : kAccepted) {
     SCOPED_TRACE(src);
@@ -90,7 +90,7 @@ TEST(NettypeWithClauseLookup, BareNameReachesTheUnitAndImportedFunctions) {
   ElabFixture f;
   const std::string kSrc =
       "package pk;\n" + Res("function automatic", "other") +
-      "endpackage\nmodule m;\n  import pk::*;\n" + kNettype + "endmodule\n";
+      "endpackage\nmodule m;\n  import pk::*;\n" + Nettype() + "endmodule\n";
   Elaborate(kSrc, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "resolution function 'res' of user-defined "
@@ -100,9 +100,9 @@ TEST(NettypeWithClauseLookup, BareNameReachesTheUnitAndImportedFunctions) {
 
 TEST(NettypeWithClauseLookup, BareNameReachesEnclosingAndInstantiatingScopes) {
   const std::vector<std::string> kAccepted = {
-      "module m;\n" + Res() + "  if (1) begin : g\n" + kNettype +
+      "module m;\n" + Res() + "  if (1) begin : g\n" + Nettype() +
           "  end\nendmodule\n",
-      "module c;\n" + kNettype + "endmodule\nmodule m;\n" + Res() +
+      "module c;\n" + Nettype() + "endmodule\nmodule m;\n" + Res() +
           "  c u();\nendmodule\n",
   };
   for (const std::string& src : kAccepted) {
@@ -112,7 +112,7 @@ TEST(NettypeWithClauseLookup, BareNameReachesEnclosingAndInstantiatingScopes) {
     EXPECT_FALSE(f.has_errors);
   }
   ElabFixture f;
-  const std::string kSrc = "module c;\n" + kNettype +
+  const std::string kSrc = "module c;\n" + Nettype() +
                            "endmodule\nmodule other;\n" + Res() +
                            "endmodule\nmodule m;\n  c u();\n  other o();\n"
                            "endmodule\n";
@@ -129,8 +129,10 @@ TEST(NettypeWithClauseLookup, NameReachingATaskIsReportedInEveryForm) {
     const char* written;
   };
   const std::vector<Form> kForms = {
-      {"module m;\n  task res;\n  endtask\n" + kNettype + "endmodule\n", "res"},
-      {"module m;\n  import \"DPI-C\" task res();\n" + kNettype + "endmodule\n",
+      {"module m;\n  task res;\n  endtask\n" + Nettype() + "endmodule\n",
+       "res"},
+      {"module m;\n  import \"DPI-C\" task res();\n" + Nettype() +
+           "endmodule\n",
        "res"},
       {"class C;\n  static task res;\n  endtask\nendclass\nmodule m;\n"
        "  nettype logic [3:0] nt with C::res;\nendmodule\n",
@@ -156,13 +158,13 @@ TEST(NettypeWithClauseLookup, NameReachingATaskIsReportedInEveryForm) {
 
 TEST(NettypeWithClauseLookup, NameReachingAnImportedDpiFunctionIsReported) {
   const std::string kDpi =
-      "import \"DPI-C\" function logic [3:0] res(input logic [3:0] d[]);\n";
+      "import \"DPI-C\" function logic res(input logic d[]);\n";
   struct Form {
     std::string src;
     const char* written;
   };
   const std::vector<Form> kForms = {
-      {"module m;\n  " + kDpi + kNettype + "endmodule\n", "res"},
+      {"module m;\n  " + kDpi + Nettype() + "endmodule\n", "res"},
       {kDpi + "module m;\n  nettype logic [3:0] nt with $unit::res;\n"
               "endmodule\n",
        "$unit::res"},
@@ -224,7 +226,7 @@ TEST(NettypeWithClauseLookup, PackageAndUnitScopedNamesNamingNothingReported) {
 
 TEST(NettypeWithClauseLookup, AliasOfANettypeNamingNothingAddsNoReport) {
   ElabFixture f;
-  Elaborate("module m;\n" + kNettype +
+  Elaborate("module m;\n" + Nettype() +
                 "  nettype nt al;\n"
                 "  al n;\n"
                 "endmodule\n",
@@ -283,7 +285,7 @@ TEST(NettypeResolutionRulesInPackageAndUnit, EachBrokenRuleIsReported) {
       SCOPED_TRACE(std::string(rule.rule) +
                    (kInPackage ? " in a package" : " in the unit"));
       const std::string kSrc =
-          InPackageOrUnit(rule.function + kNettype, kInPackage);
+          InPackageOrUnit(rule.function + Nettype(), kInPackage);
       ElabFixture f;
       Elaborate(kSrc, f);
       EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), rule.message,
