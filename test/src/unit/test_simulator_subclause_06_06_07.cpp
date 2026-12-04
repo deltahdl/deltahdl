@@ -2,10 +2,12 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "common/arena.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_net_body_places.h"
 #include "simulator/net.h"
 #include "simulator/variable.h"
 
@@ -293,4 +295,83 @@ TEST(UserNettypeSim, NetOfAUnitScopedNettypeResolvesThroughTheUnitsFunc) {
                  "endmodule\n",
                  f),
       "1\n");
+}
+
+static std::string ArrayResolutionFunctions(std::string_view type) {
+  const std::string kType(type);
+  return "  function automatic " + kType + " asum(input " + kType +
+         " d []);\n"
+         "    int r [2];\n"
+         "    r = '{0, 0};\n"
+         "    foreach (d[i]) begin\n"
+         "      r[0] += d[i][0];\n"
+         "      r[1] += d[i][1];\n"
+         "    end\n"
+         "    return r;\n"
+         "  endfunction\n"
+         "  function automatic " +
+         kType + " aswap(input " + kType +
+         " d []);\n"
+         "    int r [2];\n"
+         "    r = '{5, 7};\n"
+         "    if (d.size() > 0) r = '{d[0][1], d[0][0]};\n"
+         "    return r;\n"
+         "  endfunction\n";
+}
+
+TEST(UserNettypeSim, AnUnpackedArrayNettypeResolvesEachDriversWholeArray) {
+  ExpectPrintedInEveryNetBodyPlace(
+      "  typedef int TI [2];\n" + ArrayResolutionFunctions("TI") +
+          "  nettype TI wS with asum;\n"
+          "  nettype TI wW with aswap;\n",
+      "  wS w;\n"
+      "  wW s, u;\n"
+      "  wS m [2];\n"
+      "  assign w = '{1, 2};\n"
+      "  assign w = '{10, 20};\n"
+      "  assign s = '{1, 2};\n"
+      "  assign m[0] = '{1, 2};\n"
+      "  assign m[0] = '{10, 20};\n"
+      "  assign m[1] = '{3, 4};\n"
+      "  initial #1 $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\",\n"
+      "      w[0], w[1], s[0], s[1], u[0], u[1], m[0][0], m[0][1], m[1][0],\n"
+      "      m[1][1]);\n",
+      "11 22 2 1 5 7 11 22 3 4\n");
+}
+
+TEST(UserNettypeSim, AnArrayNettypeFromAPackageTheUnitOrAnAliasResolvesWhole) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef int UT [2];\n" + ArrayResolutionFunctions("UT") +
+              "package Q; typedef int QT [2]; endpackage\n"
+              "package P;\n" +
+              ArrayResolutionFunctions("Q::QT") +
+              "endpackage\n"
+              "module t;\n"
+              "  typedef int TD [1:0];\n"
+              "  function automatic TD dswap(input TD d []);\n"
+              "    TD r;\n"
+              "    r = '{d[0][0], d[0][1]};\n"
+              "    return r;\n"
+              "  endfunction\n"
+              "  nettype UT wU with asum;\n"
+              "  nettype Q::QT wP with P::aswap;\n"
+              "  nettype TD wD with dswap;\n"
+              "  nettype wU wA;\n"
+              "  wU a;\n"
+              "  wP b;\n"
+              "  wD c;\n"
+              "  wA e;\n"
+              "  assign a = '{1, 2};\n"
+              "  assign a = '{10, 20};\n"
+              "  assign b = '{3, 4};\n"
+              "  assign c = '{1, 2};\n"
+              "  assign e = '{1, 2};\n"
+              "  assign e = '{3, 4};\n"
+              "  initial #1 $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\",\n"
+              "      a[0], a[1], b[0], b[1], c[1], c[0], e[0], e[1]);\n"
+              "endmodule\n",
+          f),
+      "11 22 4 3 2 1 4 6\n");
 }
