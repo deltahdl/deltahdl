@@ -244,6 +244,13 @@ static QueueObject* CopyElementQueue(const QueueObject* src,
   return copy;
 }
 
+void CopyElementQueues(const QueueObject& src, QueueObject* dst, Arena& arena) {
+  for (size_t i = 0; i < dst->elements.size(); ++i) {
+    dst->element_queues[dst->ElementQueueKeyAt(i)] =
+        CopyElementQueue(ElementQueueAt(src, i), ShapeOf(*dst), arena);
+  }
+}
+
 struct SubarraySource {
   const ArrayInfo& info;
   SimContext& ctx;

@@ -89,7 +89,7 @@ std::string ArrayElementSuffixAt(const ArrayInfo& info, uint32_t k);
 ArrayInfo ClassArrayShape(const ClassArrayRef& ref);
 
 bool TryBindArrayArg(const Expr* call_arg, const FunctionArg& formal,
-                     SimContext& ctx, Arena& arena);
+                     const ModuleItem* func, SimContext& ctx, Arena& arena);
 
 bool RefPropertyTarget(const Expr* actual, SimContext& ctx, Arena& arena,
                        ClassObject*& obj, std::string& key);

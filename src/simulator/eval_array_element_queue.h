@@ -28,6 +28,8 @@ QueueObject* ElementQueueFromItem(const QueueObject* outer, const Expr* item,
 const QueueObject* ElementQueueOrDefault(const QueueObject& outer, size_t pos,
                                          Arena& arena);
 
+void CopyElementQueues(const QueueObject& src, QueueObject* dst, Arena& arena);
+
 void BindElementQueueIterator(const QueueObject& outer, size_t pos,
                               std::string_view iter_name, SimContext& ctx,
                               Arena& arena);

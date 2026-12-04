@@ -21,6 +21,7 @@
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
+#include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_args_scoped.h"
@@ -240,12 +241,64 @@ static bool BindQueueToFixedFormal(QueueObject* src_q,
   return true;
 }
 
-static bool TryBindQueueArg(QueueObject* src_q, const FunctionArg& formal,
-                            SimContext& ctx, Arena& arena, SourceLoc loc) {
+namespace {
+
+struct QueueFormal {
+  const FunctionArg& formal;
+  std::string_view package;
+  SourceLoc loc;
+};
+
+}  // namespace
+
+static const ModuleItem* FormalTypedefItem(const QueueFormal& site,
+                                           SimContext& ctx) {
+  const DataType& type = site.formal.data_type;
+  if (type.kind != DataTypeKind::kNamed) return nullptr;
+  if (!site.package.empty() && type.scope_name.empty()) {
+    const std::string kOwn =
+        std::string(site.package) + "::" + std::string(type.type_name);
+    if (const ModuleItem* own = ctx.FindTypedefItem(kOwn)) return own;
+  }
+  return TypedefItemSeenFrom(type, ctx.CurrentMethodClass(), ctx);
+}
+
+static std::vector<FixedDimShape> FormalRowDims(const QueueFormal& site,
+                                                SimContext& ctx, Arena& arena) {
+  const std::vector<Expr*>& own = site.formal.unpacked_dims;
+  std::vector<const Expr*> dims(own.begin() + 1, own.end());
+  if (const ModuleItem* td = FormalTypedefItem(site, ctx))
+    dims.insert(dims.end(), td->unpacked_dims.begin(), td->unpacked_dims.end());
+  std::vector<FixedDimShape> rows;
+  rows.reserve(dims.size());
+  for (const Expr* dim : dims) {
+    std::optional<FixedDim> fixed = FixedDimOf(dim, ctx, arena);
+    if (!fixed) return {};
+    rows.push_back(FixedDimShape{fixed->size, fixed->lo, fixed->descending});
+  }
+  return rows;
+}
+
+static void BindFormalRows(const QueueObject& src_q, const QueueFormal& site,
+                           QueueObject* dst_q, SimContext& ctx, Arena& arena) {
+  const std::vector<FixedDimShape> kRows = FormalRowDims(site, ctx, arena);
+  if (kRows.empty()) return;
+  dst_q->elements_are_queues = true;
+  dst_q->nested_queue_levels = static_cast<uint32_t>(kRows.size() - 1);
+  dst_q->element_array_size = kRows[0].size;
+  dst_q->element_array_lo = kRows[0].lo;
+  dst_q->element_array_descending = kRows[0].descending;
+  dst_q->element_inner_dims.assign(kRows.begin() + 1, kRows.end());
+  CopyElementQueues(src_q, dst_q, arena);
+}
+
+static bool TryBindQueueArg(QueueObject* src_q, const QueueFormal& site,
+                            SimContext& ctx, Arena& arena) {
+  const FunctionArg& formal = site.formal;
   if (formal.unpacked_dims.empty()) return false;
   const Expr* dim = formal.unpacked_dims[0];
   if (dim != nullptr && !IsQueueDim(dim)) {
-    return BindQueueToFixedFormal(src_q, formal, ctx, arena, loc);
+    return BindQueueToFixedFormal(src_q, formal, ctx, arena, site.loc);
   }
   auto* dst_q = ctx.CreateQueue(formal.name, src_q->elem_width, src_q->max_size,
                                 src_q->is_4state);
@@ -257,6 +310,7 @@ static bool TryBindQueueArg(QueueObject* src_q, const FunctionArg& formal,
       dst_q->elements.push_back(OwnRhsWords(elem, arena));
   }
   dst_q->AssignFreshIds();
+  BindFormalRows(*src_q, site, dst_q, ctx, arena);
   return true;
 }
 
@@ -424,7 +478,7 @@ static bool TryBindPatternArrayArg(const Expr* call_arg,
 }
 
 bool TryBindArrayArg(const Expr* call_arg, const FunctionArg& formal,
-                     SimContext& ctx, Arena& arena) {
+                     const ModuleItem* func, SimContext& ctx, Arena& arena) {
   if (!call_arg) return false;
   if (TryBindPatternArrayArg(call_arg, formal, ctx, arena)) return true;
   if (call_arg->kind == ExprKind::kMemberAccess &&
@@ -437,8 +491,11 @@ bool TryBindArrayArg(const Expr* call_arg, const FunctionArg& formal,
     return true;
   }
 
-  if (auto* src_q = ctx.FindQueue(IdentifierLookupKey(call_arg)))
-    return TryBindQueueArg(src_q, formal, ctx, arena, call_arg->range.start);
+  if (auto* src_q = ctx.FindQueue(IdentifierLookupKey(call_arg))) {
+    return TryBindQueueArg(
+        src_q, {formal, ctx.SubroutinePackage(func), call_arg->range.start},
+        ctx, arena);
+  }
 
   auto* info = ctx.FindArrayInfo(IdentifierLookupKey(call_arg));
   if (info != nullptr) {

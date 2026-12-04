@@ -557,7 +557,7 @@ void BindFunctionArgs(const ModuleItem* func, const Expr* expr, SimContext& ctx,
     }
     if (TryBindEventFormal(expr, ai, param, ctx)) continue;
     if (ai >= 0 && TryBindArrayArg(expr->args[static_cast<size_t>(ai)], param,
-                                   ctx, arena)) {
+                                   func, ctx, arena)) {
       KeepStaticArrayFormal(func, param, ctx, arena);
       continue;
     }
