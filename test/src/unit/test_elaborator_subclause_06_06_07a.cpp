@@ -40,6 +40,9 @@ TEST(NettypeElaboration, NetCarriesResolutionFunction) {
   ElabFixture f;
   auto* design = Elaborate(
       "module m;\n"
+      "  function automatic logic [7:0] my_resolve(input logic [7:0] d[]);\n"
+      "    return d[0];\n"
+      "  endfunction\n"
       "  nettype logic [7:0] busnt with my_resolve;\n"
       "  busnt bus;\n"
       "endmodule\n",
@@ -60,6 +63,9 @@ TEST(NettypeElaboration, AliasNetInheritsResolutionFunction) {
   ElabFixture f;
   auto* design = Elaborate(
       "module m;\n"
+      "  function automatic logic [7:0] my_resolve(input logic [7:0] d[]);\n"
+      "    return d[0];\n"
+      "  endfunction\n"
       "  nettype logic [7:0] basent with my_resolve;\n"
       "  nettype basent aliasnt;\n"
       "  aliasnt n;\n"
@@ -330,9 +336,10 @@ TEST(NettypeElaboration,
       "  nettype T wt with Tsum;\n"
       "endmodule\n",
       f);
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                            "a dynamic array rather than a fixed-size array", 6,
-                            "6.6.7"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "an argument whose type is a dynamic array, not a fixed-size", 6,
+      "6.6.7"));
 }
 
 TEST(NettypeElaboration, ResolutionFunctionOutputArgumentRejected) {

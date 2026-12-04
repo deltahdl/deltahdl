@@ -3,14 +3,15 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 #include "elaborator/elaborator_class_lookup.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/subroutine_names.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 
@@ -23,16 +24,18 @@ NettypeResolutionTarget ClassResolutionMethod(const ClassDecl* cls,
   for (const auto* m : cls->members) {
     if (m->kind != ClassMemberKind::kMethod || !m->method) continue;
     if (m->method->name != name) continue;
-    return {m->method, true, m->is_static, false};
+    return {m->method, true, m->is_static, false, cls};
   }
   return {nullptr, true, false, false};
 }
 
-const ModuleItem* FunctionAmong(const std::vector<ModuleItem*>& items,
-                                std::string_view name) {
+const ModuleItem* SubroutineNamed(const std::vector<ModuleItem*>& items,
+                                  std::string_view name) {
   for (const auto* item : items) {
-    if (item->kind == ModuleItemKind::kFunctionDecl && item->name == name)
-      return item;
+    const bool kIsSubroutine = item->kind == ModuleItemKind::kFunctionDecl ||
+                               item->kind == ModuleItemKind::kTaskDecl ||
+                               item->kind == ModuleItemKind::kDpiImport;
+    if (kIsSubroutine && item->name == name) return item;
   }
   return nullptr;
 }
@@ -99,18 +102,27 @@ const ClassDecl* NettypeScopeChainClass(
                           1);
 }
 
+NettypeResolutionTarget BareResolutionTarget(const ModuleItem* item,
+                                             const SubroutineNameScope& where) {
+  Expr name{};
+  name.kind = ExprKind::kIdentifier;
+  name.text = item->nettype_resolve_func;
+  Expr call{};
+  call.kind = ExprKind::kCall;
+  call.lhs = &name;
+  const SubroutineNames kNames(where, nullptr);
+  return {kNames.Callee(call).subroutine, false, false, false};
+}
+
 }  // namespace
 
 NettypeResolutionTarget FindNettypeResolutionFunction(
-    const ModuleItem* item, const CompilationUnit* unit,
-    const std::unordered_map<std::string_view, const ModuleItem*>& func_decls,
+    const ModuleItem* item, const SubroutineNameScope& where,
     const TypedefMap& typedefs) {
+  if (item->nettype_resolve_scope == nullptr)
+    return BareResolutionTarget(item, where);
   const std::string_view kName = item->nettype_resolve_func;
-  if (item->nettype_resolve_scope == nullptr) {
-    auto fit = func_decls.find(kName);
-    if (fit == func_decls.end()) return {};
-    return {fit->second, false, false, false};
-  }
+  const CompilationUnit* unit = where.unit;
   const std::vector<std::string_view> kNames =
       ScopeNames(*item->nettype_resolve_scope);
   if (kNames.size() > 1) {
@@ -119,12 +131,12 @@ NettypeResolutionTarget FindNettypeResolutionFunction(
     return ClassResolutionMethod(cls, kName);
   }
   if (kNames[0] == "$unit") {
-    return {FunctionAmong(unit->cu_items, kName), false, false, false};
+    return {SubroutineNamed(unit->cu_items, kName), false, false, false};
   }
   if (const ClassDecl* cls = NettypeScopeClass(kNames[0], unit, typedefs))
     return ClassResolutionMethod(cls, kName);
   if (const PackageDecl* pkg = FindNettypeScopePackage(unit, kNames[0]))
-    return {FunctionAmong(pkg->items, kName), false, false, false};
+    return {SubroutineNamed(pkg->items, kName), false, false, false};
   return {nullptr, false, false, true};
 }
 

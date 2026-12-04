@@ -28,9 +28,7 @@
 #include "elaborator/let_construct.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/nettype_registration.h"
-#include "elaborator/nettype_resolution_lookup.h"
 #include "elaborator/procedural_typedef_shape.h"
-#include "elaborator/resolution_function_body.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
 #include "elaborator/type_eval.h"
@@ -539,104 +537,8 @@ void Elaborator::ElaborateNettypeDecl(ModuleItem* item, RtlirModule* mod) {
   RegisterNettypeResolutionAndCanonical(item);
 
   if (!item->nettype_resolve_func.empty()) {
-    CheckNettypeResolutionFunction(item);
+    CheckNettypeResolutionFunction(item, ModuleSubroutineNameScope());
   }
-}
-
-static NettypeResolutionSig BuildNettypeResolutionSig(const ModuleItem* item,
-                                                      const ModuleItem* fn) {
-  NettypeResolutionSig sig;
-  const DataType& nettype_dt = item->typedef_type;
-  const DataType& return_dt = fn->return_type;
-  sig.return_type_matches_nettype = nettype_dt.kind != DataTypeKind::kNamed ||
-                                    return_dt.kind != DataTypeKind::kNamed ||
-                                    nettype_dt.type_name == return_dt.type_name;
-  sig.is_automatic = true;
-  sig.single_input_argument = fn->func_args.size() == 1;
-  sig.argument_is_input = true;
-  sig.argument_is_dynamic_array = true;
-  sig.argument_element_type_matches = true;
-  if (!sig.single_input_argument) return sig;
-  const FunctionArg& arg = fn->func_args[0];
-  sig.argument_is_input =
-      arg.direction == Direction::kInput || arg.direction == Direction::kNone;
-  const bool kArgIsFixedArray =
-      !arg.unpacked_dims.empty() && arg.unpacked_dims[0] != nullptr;
-  sig.argument_is_dynamic_array = !kArgIsFixedArray;
-  sig.argument_element_type_matches =
-      nettype_dt.kind != DataTypeKind::kNamed ||
-      arg.data_type.kind != DataTypeKind::kNamed ||
-      nettype_dt.type_name == arg.data_type.type_name;
-  return sig;
-}
-
-static std::string NettypeResolutionRuleMessage(
-    NettypeResolutionRule rule, std::string_view func_name,
-    std::string_view nettype_name, std::string_view data_type_name) {
-  std::string prefix =
-      std::format("resolution function '{}' of user-defined nettype '{}' ",
-                  func_name, nettype_name);
-  switch (rule) {
-    case NettypeResolutionRule::kReturnType:
-      return prefix +
-             std::format("shall have a return type of '{}'", data_type_name);
-    case NettypeResolutionRule::kArgumentCount:
-      return prefix + "shall take a single input argument";
-    case NettypeResolutionRule::kArgumentDirection:
-      return prefix +
-             "shall take a single input argument, and this one is not "
-             "declared input";
-    case NettypeResolutionRule::kArgumentIsDynamicArray:
-      return prefix +
-             "shall take an argument whose type is a dynamic array rather "
-             "than a fixed-size array";
-    case NettypeResolutionRule::kArgumentElementType:
-      return prefix + std::format(
-                          "needs a dynamic array argument whose elements are "
-                          "of type '{}'",
-                          data_type_name);
-    case NettypeResolutionRule::kAutomaticLifetime:
-      return prefix +
-             "has to be automatic, or else keep no state from one call to the "
-             "next";
-    default:
-      return prefix + "shall be a static class method";
-  }
-}
-
-void Elaborator::CheckNettypeResolutionFunction(const ModuleItem* item) {
-  NettypeResolutionTarget target =
-      FindNettypeResolutionFunction(item, unit_, func_decls_, typedefs_);
-  if (!target.fn && item->nettype_resolve_scope == nullptr) return;
-  if (target.scope_named_nothing) {
-    diag_.Error(
-        item->loc,
-        std::format("resolution function of user-defined nettype '{}' "
-                    "names unknown package or class '{}'",
-                    item->name, NettypeScopeText(*item->nettype_resolve_scope)),
-        Subclause("6.6.7"));
-    return;
-  }
-  if (!target.fn) {
-    diag_.Error(item->loc,
-                std::format("resolution function '{}::{}' of user-defined "
-                            "nettype '{}' does not exist",
-                            NettypeScopeText(*item->nettype_resolve_scope),
-                            item->nettype_resolve_func, item->name),
-                Subclause("6.6.7"));
-    return;
-  }
-  CheckResolutionFunctionBody(target.fn, diag_);
-  NettypeResolutionSig sig = BuildNettypeResolutionSig(item, target.fn);
-  sig.is_class_method = target.is_class_method;
-  sig.is_static_method = target.is_static_method;
-  NettypeResolutionRule rule = ValidateNettypeResolutionFunction(sig);
-  if (rule == NettypeResolutionRule::kConforming) return;
-  diag_.Error(
-      item->loc,
-      NettypeResolutionRuleMessage(rule, item->nettype_resolve_func, item->name,
-                                   item->typedef_type.type_name),
-      Subclause("6.6.7"));
 }
 
 void Elaborator::RegisterNettypeResolutionAndCanonical(const ModuleItem* item) {

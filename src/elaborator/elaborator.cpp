@@ -372,6 +372,8 @@ void Elaborator::RunPreElaborationValidations() {
 
   ValidateUnitAndPackageFunctionBodies();
 
+  CheckUnitAndPackageNettypeResolutions();
+
   ResolvePackageAssertionNames(unit_, arena_);
 
   ValidatePackageCycleDelays(unit_, diag_);
