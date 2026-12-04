@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: fd239147-edeb-4955-a28f-f13057a6be29
-  modified: 2026-12-04T12:55:41.045Z
+  modified: 2026-12-04T19:05:00.000Z
 ---
 
 # Pre-push checks
@@ -17,7 +17,7 @@ The CI run of a push is the verdict on all of deltahdl: unit tests, coverage of 
 **How to apply:**
 
 - **Before a push:**
-  - format changed C++ with `clang-format -i --style=google`;
+  - format every changed C++ file, a renamed test's file included, with `clang-format -i --style=google` of CI's LLVM major (`/opt/homebrew/opt/llvm@22/bin/clang-format` while install-llvm defaults to 22; the `clang-format` on PATH is newer), and check the push's files with `--dry-run --Werror`;
   - keep files at or under 1000 lines;
   - register each new test file in its tier's `test/src/unit/CMakeLists.txt` or `test/src/integration/CMakeLists.txt` ([test-file-letter-suffixes](test-file-letter-suffixes.md));
   - keep the commit subject to 72 characters or fewer and each body paragraph on one line;
