@@ -73,8 +73,6 @@ struct Net {
 
   NetStrength BitStrength(uint32_t bit) const;
 
-  bool InCapacitiveState() const;
-
   std::optional<ContAssignDelays> delay;
   std::optional<Logic4Vec> pending_value;
   uint64_t delay_generation = 0;
@@ -84,10 +82,6 @@ struct Net {
 
   std::vector<bool> switch_charges;
 };
-
-void PropagateCharge(Net& a, Net& b);
-
-void DisconnectCharge(Net& net);
 
 NetStrength CombineAmbiguousStrength(NetStrength a, NetStrength b);
 

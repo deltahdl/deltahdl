@@ -40,7 +40,6 @@ TEST(TriregChargeStrength, DefaultStrengthIsMediumOnHeldOne) {
   SimFixture f;
   Net* cap = ChargeThenRelease("trireg [63:0] cap;", "{64{1'b1}}", "64'bz", f);
   ASSERT_NE(cap, nullptr);
-  EXPECT_TRUE(cap->InCapacitiveState());
   EXPECT_EQ(cap->resolved->value.words[0].aval & 1u, 1u);
   EXPECT_EQ(cap->resolved->value.words[0].bval & 1u, 0u);
   EXPECT_EQ(cap->resolved_strength.s1_hi, Strength::kMedium);
@@ -69,7 +68,6 @@ TEST(TriregChargeStrength, SmallStrengthOnHeldZero) {
 
   auto* cap = f.ctx.FindNet("cap");
   ASSERT_NE(cap, nullptr);
-  EXPECT_TRUE(cap->InCapacitiveState());
   EXPECT_EQ(cap->resolved->value.words[0].aval & 1u, 0u);
   EXPECT_EQ(cap->resolved->value.words[0].bval & 1u, 0u);
   EXPECT_EQ(cap->resolved_strength.s0_hi, Strength::kSmall);
@@ -82,7 +80,6 @@ TEST(TriregChargeStrength, LargeStrengthOnHeldOne) {
   Net* cap =
       ChargeThenRelease("trireg (large) [63:0] cap;", "{64{1'b1}}", "64'bz", f);
   ASSERT_NE(cap, nullptr);
-  EXPECT_TRUE(cap->InCapacitiveState());
   EXPECT_EQ(cap->resolved_strength.s1_hi, Strength::kLarge);
   EXPECT_EQ(cap->resolved_strength.s1_lo, Strength::kLarge);
   EXPECT_EQ(cap->resolved_strength.s0_hi, Strength::kHighz);
@@ -109,7 +106,6 @@ TEST(TriregChargeStrength, UnknownHeldValueDrivesBothSidesAtChargeStrength) {
 
   auto* cap = f.ctx.FindNet("cap");
   ASSERT_NE(cap, nullptr);
-  EXPECT_TRUE(cap->InCapacitiveState());
   EXPECT_EQ(cap->resolved->value.words[0].aval & 1u, 1u);
   EXPECT_EQ(cap->resolved->value.words[0].bval & 1u, 1u);
   EXPECT_EQ(cap->resolved_strength.s0_hi, Strength::kLarge);
@@ -133,7 +129,6 @@ TEST(TriregChargeStrength,
 
   auto* cap = f.ctx.FindNet("cap");
   ASSERT_NE(cap, nullptr);
-  EXPECT_FALSE(cap->InCapacitiveState());
   EXPECT_EQ(cap->resolved->value.words[0].aval & 1u, 1u);
   EXPECT_EQ(cap->resolved_strength.s1_hi, Strength::kStrong);
   EXPECT_NE(cap->resolved_strength.s1_hi, Strength::kSmall);
@@ -143,7 +138,6 @@ TEST(TriregChargeStrength, BitsHoldingDifferentValuesChargeBothSides) {
   SimFixture f;
   Net* cap = ChargeThenRelease("trireg [1:0] cap;", "2'b01", "2'bz", f);
   ASSERT_NE(cap, nullptr);
-  EXPECT_TRUE(cap->InCapacitiveState());
   EXPECT_EQ(cap->resolved_strength.s0_hi, Strength::kMedium);
   EXPECT_EQ(cap->resolved_strength.s0_lo, Strength::kMedium);
   EXPECT_EQ(cap->resolved_strength.s1_hi, Strength::kMedium);
@@ -154,7 +148,6 @@ TEST(TriregChargeStrength, BitsHoldingOneAloneLeaveTheZeroSideHighZ) {
   SimFixture f;
   Net* cap = ChargeThenRelease("trireg [1:0] cap;", "2'b11", "2'bz", f);
   ASSERT_NE(cap, nullptr);
-  EXPECT_TRUE(cap->InCapacitiveState());
   EXPECT_EQ(cap->resolved_strength.s0_hi, Strength::kHighz);
   EXPECT_EQ(cap->resolved_strength.s1_hi, Strength::kMedium);
   EXPECT_EQ(cap->resolved_strength.s1_lo, Strength::kMedium);

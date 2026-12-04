@@ -107,7 +107,7 @@ TEST(ChargeDecayProcess, ContinuouslyDrivenTriregNeverDecays) {
 
   auto* cap = f.ctx.FindNet("cap");
   ASSERT_NE(cap, nullptr);
-  EXPECT_FALSE(cap->InCapacitiveState());
+  EXPECT_EQ(cap->resolved_strength.s1_hi, Strength::kStrong);
   EXPECT_FALSE(AllBitsX(cap->resolved->value));
   EXPECT_EQ(cap->resolved->value.words[0].aval & 1u, 1u);
   EXPECT_EQ(cap->resolved->value.words[0].bval & 1u, 0u);
@@ -195,7 +195,6 @@ TEST(ChargeDecayProcess, DriverTurningOnPropagatingXEndsProcess) {
 
   auto* cap = f.ctx.FindNet("cap");
   ASSERT_NE(cap, nullptr);
-  EXPECT_FALSE(cap->InCapacitiveState());
   EXPECT_TRUE(AllBitsX(cap->resolved->value));
 }
 
@@ -257,7 +256,7 @@ TEST(ChargeDecayProcess, NoChargeDecayTimeMeansStoredValueNeverDecays) {
 
   auto* cap = f.ctx.FindNet("cap");
   ASSERT_NE(cap, nullptr);
-  EXPECT_TRUE(cap->InCapacitiveState());
+  EXPECT_EQ(cap->resolved_strength.s1_hi, Strength::kMedium);
   EXPECT_FALSE(AllBitsX(cap->resolved->value));
   EXPECT_EQ(cap->resolved->value.words[0].aval & 1u, 1u);
   EXPECT_EQ(cap->resolved->value.words[0].bval & 1u, 0u);

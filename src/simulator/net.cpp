@@ -277,12 +277,6 @@ static bool AllSourcesZ(const Net& net) {
   return AllDriversZ(net.drivers) && AllDriversZ(net.switch_drivers);
 }
 
-static void SetAllX(Logic4Vec& val) {
-  for (uint32_t w = 0; w < val.nwords; ++w) {
-    val.words[w] = {~uint64_t{0}, ~uint64_t{0}};
-  }
-}
-
 static bool ResolveTriPullDefault(Net& net, Arena& arena) {
   if (net.type != NetType::kTri0 && net.type != NetType::kTri1) return false;
   if (!AllSourcesZ(net)) return false;
@@ -346,10 +340,6 @@ static bool ResolveSpecialNet(Net& net, Arena& arena) {
   }
   if (ResolveTriPullDefault(net, arena)) return true;
   return false;
-}
-
-bool Net::InCapacitiveState() const {
-  return type == NetType::kTrireg && AllSourcesZ(*this);
 }
 
 static void AppendImplicitNetSource(std::vector<Logic4Vec>& drivers,
@@ -592,30 +582,6 @@ static void ResolveFromDrivers(Net& net, Arena& arena, Scheduler* sched) {
   FixupTriPull(result, net.type);
   net.resolved->value = result;
   net.resolved->NotifyWatchers();
-}
-
-void PropagateCharge(Net& a, Net& b) {
-  if (!a.InCapacitiveState() || !b.InCapacitiveState()) return;
-  auto sa = static_cast<uint8_t>(a.charge_strength);
-  auto sb = static_cast<uint8_t>(b.charge_strength);
-  if (sa > sb) {
-    b.resolved->value = a.resolved->value;
-    b.charge_strength = a.charge_strength;
-    b.resolved->NotifyWatchers();
-  } else if (sb > sa) {
-    a.resolved->value = b.resolved->value;
-    a.charge_strength = b.charge_strength;
-    a.resolved->NotifyWatchers();
-  } else if (!ValuesEqual(a.resolved->value, b.resolved->value)) {
-    SetAllX(a.resolved->value);
-    SetAllX(b.resolved->value);
-    a.resolved->NotifyWatchers();
-    b.resolved->NotifyWatchers();
-  }
-}
-
-void DisconnectCharge(Net& net) {
-  net.charge_strength = net.base_charge_strength;
 }
 
 }  // namespace delta

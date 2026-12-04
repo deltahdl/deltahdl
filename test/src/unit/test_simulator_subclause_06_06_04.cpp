@@ -62,7 +62,6 @@ TEST(TriregResolution, UnknownDriverPutsNetInDrivenState) {
   net.drivers.push_back(MakeXVec(arena, 8));
   net.Resolve(arena);
 
-  EXPECT_FALSE(net.InCapacitiveState());
   EXPECT_EQ(var->value.words[0].aval & 0xFFu, 0xFFu);
   EXPECT_EQ(var->value.words[0].bval & 0xFFu, 0xFFu);
 }
@@ -79,7 +78,6 @@ TEST(TriregResolution, OneActiveDriverAmongHighZKeepsNetDriven) {
   net.drivers.push_back(MakeLogic4VecVal(arena, 8, 0x55));
   net.Resolve(arena);
 
-  EXPECT_FALSE(net.InCapacitiveState());
   EXPECT_EQ(var->value.ToUint64(), 0x55u);
 }
 
@@ -94,12 +92,12 @@ TEST(TriregResolution, CapacitiveStateRetainsLastDrivenValue) {
   net.drivers.push_back(MakeLogic4VecVal(arena, 8, 0x7E));
   net.Resolve(arena);
   ASSERT_EQ(var->value.ToUint64(), 0x7Eu);
-  EXPECT_FALSE(net.InCapacitiveState());
 
   net.drivers[0] = MakeZVec(arena, 8);
   net.Resolve(arena);
-  EXPECT_TRUE(net.InCapacitiveState());
   EXPECT_EQ(var->value.ToUint64(), 0x7Eu);
+  EXPECT_EQ(net.resolved_strength.s0_hi, Strength::kMedium);
+  EXPECT_EQ(net.resolved_strength.s1_hi, Strength::kMedium);
   EXPECT_FALSE(IsAllZ(var->value));
 }
 
@@ -117,12 +115,11 @@ TEST(TriregResolution, ReturningToDrivenStateReplacesStoredValue) {
 
   net.drivers[0] = MakeZVec(arena, 8);
   net.Resolve(arena);
-  ASSERT_TRUE(net.InCapacitiveState());
   ASSERT_EQ(var->value.ToUint64(), 0x11u);
+  ASSERT_EQ(net.resolved_strength.s1_hi, Strength::kMedium);
 
   net.drivers[0] = MakeLogic4VecVal(arena, 8, 0x22);
   net.Resolve(arena);
-  EXPECT_FALSE(net.InCapacitiveState());
   EXPECT_EQ(var->value.ToUint64(), 0x22u);
 }
 
@@ -198,7 +195,6 @@ TEST(TriregResolution, CapacitiveStateStrengthComesFromDeclaredSize) {
   auto* net = f.ctx.FindNet("cap");
   ASSERT_NE(net, nullptr);
   ASSERT_EQ(net->charge_strength, Strength::kLarge);
-  EXPECT_TRUE(net->InCapacitiveState());
   ASSERT_NE(net->resolved, nullptr);
   EXPECT_EQ(net->resolved->value.ToUint64() & 1u, 1u);
   EXPECT_EQ(net->resolved_strength.s1_hi, Strength::kLarge);
@@ -347,7 +343,8 @@ TEST(TriregResolution, CapacitiveStateHoldsOneAfterDriverGoesHighZ) {
   LowerAndRun(design, f);
   auto* net = f.ctx.FindNet("cap");
   ASSERT_NE(net, nullptr);
-  EXPECT_TRUE(net->InCapacitiveState());
+  EXPECT_EQ(net->resolved_strength.s1_hi, Strength::kMedium);
+  EXPECT_EQ(net->resolved_strength.s1_lo, Strength::kMedium);
   auto* cap = f.ctx.FindVariable("cap");
   ASSERT_NE(cap, nullptr);
   EXPECT_EQ(cap->value.words[0].aval & 1u, 1u);
@@ -373,7 +370,8 @@ TEST(TriregResolution, CapacitiveStateHoldsZeroAfterDriverGoesHighZ) {
   LowerAndRun(design, f);
   auto* net = f.ctx.FindNet("cap");
   ASSERT_NE(net, nullptr);
-  EXPECT_TRUE(net->InCapacitiveState());
+  EXPECT_EQ(net->resolved_strength.s0_hi, Strength::kMedium);
+  EXPECT_EQ(net->resolved_strength.s0_lo, Strength::kMedium);
   auto* cap = f.ctx.FindVariable("cap");
   ASSERT_NE(cap, nullptr);
   EXPECT_EQ(cap->value.words[0].aval & 1u, 0u);
@@ -393,7 +391,6 @@ TEST(TriregResolution, DrivenStrengthTracksWeakContinuousAssign) {
   LowerAndRun(design, f);
   auto* net = f.ctx.FindNet("cap");
   ASSERT_NE(net, nullptr);
-  EXPECT_FALSE(net->InCapacitiveState());
   EXPECT_EQ(net->resolved_strength.s1_hi, Strength::kWeak);
   EXPECT_EQ(net->resolved_strength.s1_lo, Strength::kWeak);
 }
@@ -411,7 +408,6 @@ TEST(TriregResolution, DrivenStrengthTracksSupplyContinuousAssign) {
   LowerAndRun(design, f);
   auto* net = f.ctx.FindNet("cap");
   ASSERT_NE(net, nullptr);
-  EXPECT_FALSE(net->InCapacitiveState());
   EXPECT_EQ(net->resolved_strength.s1_hi, Strength::kSupply);
   EXPECT_EQ(net->resolved_strength.s1_lo, Strength::kSupply);
 }
@@ -436,9 +432,10 @@ TEST(TriregResolution, VectoredTriregEntersCapacitiveStateAndHoldsItsValue) {
 
   auto* net = f.ctx.FindNet("cap");
   ASSERT_NE(net, nullptr);
-  EXPECT_TRUE(net->InCapacitiveState());
   ASSERT_NE(net->resolved, nullptr);
   EXPECT_EQ(net->resolved->value.ToUint64() & 0xFFu, 0xA5u);
+  EXPECT_EQ(net->resolved_strength.s0_hi, Strength::kLarge);
+  EXPECT_EQ(net->resolved_strength.s1_hi, Strength::kLarge);
 }
 
 TEST(TriregResolution,

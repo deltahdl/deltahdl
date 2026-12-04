@@ -31,7 +31,7 @@ TEST(TriregResolution, TriregRetainsPrevValue) {
   EXPECT_EQ(var->value.ToUint64(), 42u);
 }
 
-TEST(TriregResolution, InCapacitiveStateWhenAllDriversZ) {
+TEST(TriregResolution, ChargeStrengthWhenAllDriversZ) {
   Arena arena;
   auto* var = arena.Create<Variable>();
   var->value = MakeLogic4VecVal(arena, 8, 55);
@@ -43,10 +43,13 @@ TEST(TriregResolution, InCapacitiveStateWhenAllDriversZ) {
   z_drv.words[0].aval = uint64_t{0};
   z_drv.words[0].bval = ~uint64_t{0};
   net.drivers.push_back(z_drv);
-  EXPECT_TRUE(net.InCapacitiveState());
+  net.Resolve(arena);
+  EXPECT_EQ(var->value.ToUint64(), 55u);
+  EXPECT_EQ(net.resolved_strength.s0_hi, Strength::kMedium);
+  EXPECT_EQ(net.resolved_strength.s1_hi, Strength::kMedium);
 }
 
-TEST(TriregResolution, NotInCapacitiveStateWhenDriven) {
+TEST(TriregResolution, DriverStrengthWhenDriven) {
   Arena arena;
   auto* var = arena.Create<Variable>();
   var->value = MakeLogic4VecVal(arena, 8, 0);
@@ -55,10 +58,14 @@ TEST(TriregResolution, NotInCapacitiveStateWhenDriven) {
   net.resolved = var;
 
   net.drivers.push_back(MakeLogic4VecVal(arena, 8, 7));
-  EXPECT_FALSE(net.InCapacitiveState());
+  net.driver_strengths.push_back({Strength::kStrong, Strength::kStrong});
+  net.Resolve(arena);
+  EXPECT_EQ(var->value.ToUint64(), 7u);
+  EXPECT_EQ(net.resolved_strength.s0_hi, Strength::kStrong);
+  EXPECT_EQ(net.resolved_strength.s1_hi, Strength::kStrong);
 }
 
-TEST(TriregResolution, NotInCapacitiveStateForNonTrireg) {
+TEST(TriregResolution, NonTriregDrivenOnlyByZGoesToZ) {
   Arena arena;
   auto* var = arena.Create<Variable>();
   var->value = MakeLogic4VecVal(arena, 8, 0);
@@ -70,7 +77,9 @@ TEST(TriregResolution, NotInCapacitiveStateForNonTrireg) {
   z_drv.words[0].aval = uint64_t{0};
   z_drv.words[0].bval = ~uint64_t{0};
   net.drivers.push_back(z_drv);
-  EXPECT_FALSE(net.InCapacitiveState());
+  net.Resolve(arena);
+  EXPECT_EQ(var->value.words[0].aval & 0xFFu, 0u);
+  EXPECT_EQ(var->value.words[0].bval & 0xFFu, 0xFFu);
 }
 
 TEST(TriregResolution, MixedZAndDrivenResolvesToDriven) {
@@ -90,7 +99,7 @@ TEST(TriregResolution, MixedZAndDrivenResolvesToDriven) {
   EXPECT_EQ(var->value.ToUint64(), 99u);
 }
 
-TEST(TriregResolution, NotInCapacitiveStateWhenAnyDriverNonZ) {
+TEST(TriregResolution, DriverStrengthWhenAnyDriverNonZ) {
   Arena arena;
   auto* var = arena.Create<Variable>();
   var->value = MakeLogic4VecVal(arena, 8, 55);
@@ -103,7 +112,10 @@ TEST(TriregResolution, NotInCapacitiveStateWhenAnyDriverNonZ) {
   z_drv.words[0].bval = ~uint64_t{0};
   net.drivers.push_back(z_drv);
   net.drivers.push_back(MakeLogic4VecVal(arena, 8, 1));
-  EXPECT_FALSE(net.InCapacitiveState());
+  net.driver_strengths.assign(2, {Strength::kStrong, Strength::kStrong});
+  net.Resolve(arena);
+  EXPECT_EQ(var->value.ToUint64(), 1u);
+  EXPECT_EQ(net.resolved_strength.s1_hi, Strength::kStrong);
 }
 
 TEST(TriregResolution, RetainsXStateWhenDriversTurnOff) {
@@ -144,7 +156,8 @@ TEST(TriregResolution, RetainsPrevValueWhenAllOfMultipleDriversTurnOff) {
   net.drivers.push_back(z_drv_b);
   net.Resolve(arena);
   EXPECT_EQ(var->value.ToUint64(), 73u);
-  EXPECT_TRUE(net.InCapacitiveState());
+  EXPECT_EQ(net.resolved_strength.s0_hi, Strength::kMedium);
+  EXPECT_EQ(net.resolved_strength.s1_hi, Strength::kMedium);
 }
 
 TEST(TriregResolution, HoldsInitialZStateWhenUndriven) {
@@ -230,7 +243,6 @@ TEST(TriregChargeDecayRuntime, ReleasingForceDropsHeldZAndFollowsDriver) {
   ASSERT_NE(net, nullptr);
   ASSERT_NE(net->resolved, nullptr);
   EXPECT_FALSE(net->resolved->is_forced);
-  EXPECT_FALSE(net->InCapacitiveState());
   EXPECT_EQ(net->resolved->value.words[0].aval & 1u, 1u);
   EXPECT_EQ(net->resolved->value.words[0].bval & 1u, 0u);
 }
