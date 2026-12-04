@@ -311,6 +311,24 @@ TEST(UserNettypeSim, ADrivenResolvedNetResolvesItsDriversWhereverDeclared) {
       "107\n");
 }
 
+TEST(UserNettypeSim, EachNetOfAnArrayOfResolvedNetsResolvesItsOwnDrivers) {
+  ExpectPrintedInEveryNetBodyPlace(
+      "  function automatic int isum(input int d []);\n"
+      "    isum = 100;\n"
+      "    foreach (d[i]) isum += d[i];\n"
+      "  endfunction\n"
+      "  nettype int wsum with isum;\n",
+      "  wsum m [2];\n"
+      "  wsum d [2:1];\n"
+      "  assign m[0] = 3;\n"
+      "  assign m[0] = 4;\n"
+      "  assign m[1] = 5;\n"
+      "  assign m = '{10, 20};\n"
+      "  assign d[2] = 7;\n"
+      "  initial #1 $display(\"%0d %0d %0d %0d\", m[0], m[1], d[2], d[1]);\n",
+      "117 125 107 100\n");
+}
+
 static std::string ArrayResolutionFunctions(std::string_view type) {
   const std::string kType(type);
   return "  function automatic " + kType + " asum(input " + kType +
