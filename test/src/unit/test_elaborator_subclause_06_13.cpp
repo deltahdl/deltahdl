@@ -198,7 +198,7 @@ TEST(VoidDataType, VoidFunctionCallAsAnOperandIsReportedInAModuleOrInterface) {
 }
 
 TEST(VoidDataType,
-     DISABLED_VoidFunctionCallAsAnOperandIsReportedInPackageClassAndUnit) {
+     VoidFunctionCallAsAnOperandIsReportedInPackageClassAndUnit) {
   EXPECT_TRUE(ReportedOn(
       "package k;\n  function void f();\n  endfunction\n"
       "  function int g();\n    return f();\n  endfunction\nendpackage\n"

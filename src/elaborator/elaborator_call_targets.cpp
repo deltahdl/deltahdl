@@ -218,6 +218,7 @@ void CheckExprCalls(const Expr* expr, const DataScope& scope, DiagEngine& diag,
         *expr, [&scope](const Expr& e) { return AppliedValueKind(e, scope); },
         kStringMethods, diag);
   }
+  ReportVoidOperand(*expr, scope, diag);
   if (const Expr* callee = NamedCallee(*expr)) {
     ReportIfData(callee->text, expr->range.start, scope, diag);
   }
@@ -252,8 +253,11 @@ void CheckStmtCalls(const Stmt* stmt, DataScope& scope, DiagEngine& diag) {
   if (stmt->kind == StmtKind::kExprStmt) {
     ReportStatementCall(*stmt, scope, diag);
   }
+  scope.statement_call =
+      stmt->kind == StmtKind::kExprStmt ? stmt->expr : nullptr;
   ForEachChildExpr(
       stmt, [&](const Expr* expr) { CheckExprCalls(expr, scope, diag); });
+  scope.statement_call = nullptr;
   ForEachChildStmt(stmt,
                    [&](Stmt* const& sub) { CheckStmtCalls(sub, scope, diag); });
   scope.blocks.resize(kOuter);
@@ -383,6 +387,9 @@ void CheckClassCalls(const ClassDecl& cls, const DataScope& site,
     if (member->kind == ClassMemberKind::kMethod) {
       CheckSubroutineCalls(*member->method, scope, diag);
     }
+    if (member->kind == ClassMemberKind::kProperty) {
+      ReportVoidOperandsIn(member->init_expr, scope, diag);
+    }
     if (member->nested_class != nullptr) {
       CheckClassCalls(*member->nested_class, site, diag);
     }
@@ -511,9 +518,15 @@ void CheckGenerateCalls(const ModuleItem& construct, DataScope& scope,
   }
 }
 
+const Expr* ItemValue(const ModuleItem& item) {
+  if (item.kind == ModuleItemKind::kVarDecl) return item.init_expr;
+  return item.kind == ModuleItemKind::kContAssign ? item.assign_rhs : nullptr;
+}
+
 void CheckItemCalls(const std::vector<ModuleItem*>& items, DataScope& scope,
                     DiagEngine& diag) {
   for (const ModuleItem* item : items) {
+    ReportVoidOperandsIn(ItemValue(*item), scope, diag);
     if (IsProceduralItemKind(item->kind)) {
       CheckStmtCalls(item->body, scope, diag);
     } else if ((item->kind == ModuleItemKind::kTaskDecl ||

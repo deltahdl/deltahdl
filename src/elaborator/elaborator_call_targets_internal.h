@@ -17,6 +17,7 @@
 #include "elaborator/local_type_sites.h"
 #include "elaborator/struct_member_selects.h"
 #include "elaborator/type_site_lookup.h"
+#include "parser/ast_class.h"
 #include "parser/ast_type.h"
 
 namespace delta {
@@ -49,6 +50,7 @@ struct DataScope {
   std::shared_ptr<const SoleClassIndex> classes = nullptr;
   const ClassDecl* cls = nullptr;
   LocalTypeSites local_sites = {};
+  const Expr* statement_call = nullptr;
 
   TypeSite Site() const { return {&items, items.size(), site}; }
 
@@ -91,6 +93,14 @@ const ClassDecl* ClassNamed(const DataScope& scope, const DeclaredVar& var,
 const Expr& SelectRoot(const Expr& e, std::size_t& selects);
 
 const ClassDecl* HandleClass(const Expr& e, const DataScope& scope);
+
+const ClassMember* ChainMember(const ClassDecl& cls, ClassMemberKind kind,
+                               std::string_view name, const DataScope& scope);
+
+void ReportVoidOperand(const Expr& e, const DataScope& scope, DiagEngine& diag);
+
+void ReportVoidOperandsIn(const Expr* e, const DataScope& scope,
+                          DiagEngine& diag);
 
 SitedType HeldPropertyType(const Expr& access, const DataScope& scope);
 

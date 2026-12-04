@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <string>
 #include <string_view>
+#include <utility>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -485,7 +487,7 @@ TEST(FunctionReturnElaboration,
 }
 
 TEST(FunctionReturnElaboration,
-     DISABLED_AVoidCallAsAnOperandIsReportedInAnInitializerOrThroughAName) {
+     AVoidCallAsAnOperandIsReportedInAnInitializerOrThroughAName) {
   const MarkedReport kReports[] = {
       {"module t;\n  function void nop();\n  endfunction\n"
        "  int v = nop();\nendmodule\n",
@@ -516,6 +518,134 @@ TEST(FunctionReturnElaboration,
     SCOPED_TRACE(r.src);
     EXPECT_TRUE(ReportedAtMarker(r));
   }
+}
+
+constexpr const char* kVoidMethodClass =
+    "class C;\n  function void vf();\n  endfunction\n"
+    "  function int nf();\n    return 1;\n  endfunction\nendclass\n";
+
+constexpr const char* kVoidFunctionInterface =
+    "interface i;\n  function void vf();\n  endfunction\n"
+    "  function int nf();\n    return 1;\n  endfunction\nendinterface\n";
+
+TEST(FunctionReturnElaboration,
+     AVoidCallAsAnOperandIsReportedThroughEveryOtherName) {
+  const std::string kClass = kVoidMethodClass;
+  const std::string kIface = kVoidFunctionInterface;
+  const std::pair<std::string, std::string_view> kReports[] = {
+      {"class C;\n  static function void vf();\n  endfunction\nendclass\n"
+       "module t;\n  int x;\n  initial x = C::vf();\nendmodule\n",
+       "x = C::vf()"},
+      {"function void uf();\nendfunction\nmodule t;\n  int x;\n"
+       "  initial x = $unit::uf();\nendmodule\n",
+       "x = $unit::uf()"},
+      {kClass +
+           "module t;\n  int x;\n  initial begin\n    automatic C h = new;\n"
+           "    x = h.vf();\n  end\nendmodule\n",
+       "x = h.vf()"},
+      {kClass + "module t;\n  function int g(C h);\n    return h.vf();\n"
+                "  endfunction\nendmodule\n",
+       "return h.vf()"},
+      {kClass +
+           "class D;\n  C h;\n  int x;\n  function void g();\n"
+           "    x = h.vf();\n  endfunction\nendclass\nmodule t;\nendmodule\n",
+       "x = h.vf()"},
+      {kClass + "typedef C ct;\nmodule t;\n  ct h = new;\n  int x;\n"
+                "  initial x = h.vf();\nendmodule\n",
+       "x = h.vf()"},
+      {kIface + "module t;\n  i u();\n  int x;\n  initial x = u.vf();\n"
+                "endmodule\n",
+       "x = u.vf()"},
+      {kIface + "module t;\n  i u();\n  virtual i vi = u;\n  int x;\n"
+                "  initial x = vi.vf();\nendmodule\n",
+       "x = vi.vf()"},
+      {"package k;\n  class C;\n    int x;\n    function void vf();\n"
+       "    endfunction\n    function void g();\n      x = this.vf();\n"
+       "    endfunction\n  endclass\nendpackage\nmodule t;\nendmodule\n",
+       "x = this.vf()"},
+      {"module t;\n  class C;\n    int x;\n    function void vf();\n"
+       "    endfunction\n    function void g();\n      x = vf();\n"
+       "    endfunction\n  endclass\nendmodule\n",
+       "x = vf()"},
+      {"class B;\n  function void vf();\n  endfunction\nendclass\n"
+       "class C extends B;\n  int x;\n  function void g();\n    x = vf();\n"
+       "  endfunction\nendclass\nmodule t;\nendmodule\n",
+       "x = vf()"},
+      {"class C;\n  int x;\n  function void vf();\n  endfunction\n"
+       "  extern function void g();\nendclass\nfunction void C::g();\n"
+       "  x = vf();\nendfunction\nmodule t;\nendmodule\n",
+       "x = vf()"},
+  };
+  for (const auto& [src, marker] : kReports) {
+    SCOPED_TRACE(src);
+    EXPECT_TRUE(
+        ReportedAtMarker({src.c_str(), marker, kVoidOperand, "13.4.1"}));
+  }
+}
+
+TEST(FunctionReturnElaboration,
+     AVoidCallAsAStatementIsAcceptedThroughEveryOtherName) {
+  EXPECT_TRUE(ElabOk(
+      std::string(kVoidMethodClass) + kVoidFunctionInterface +
+      "class S;\n  static function void vf();\n  endfunction\nendclass\n"
+      "function void uf();\nendfunction\ntypedef C ct;\n"
+      "class D;\n  C h;\n  function void g();\n    h.vf();\n"
+      "  endfunction\nendclass\nclass E extends C;\n  extern function "
+      "void g();\n"
+      "  function void k();\n    vf();\n    this.vf();\n  endfunction\n"
+      "endclass\nfunction void E::g();\n  vf();\nendfunction\n"
+      "module t;\n  i u();\n  virtual i vi = u;\n  ct th = new;\n"
+      "  task tk(C h);\n    h.vf();\n  endtask\n"
+      "  initial begin\n    automatic C h = new;\n    h.vf();\n    S::vf();\n"
+      "    $unit::uf();\n    th.vf();\n    u.vf();\n    vi.vf();\n"
+      "  end\nendmodule\n"));
+}
+
+TEST(FunctionReturnElaboration,
+     AVoidCallInAnInitializerIsReportedInEveryPlace) {
+  const std::string kClass = kVoidMethodClass;
+  const std::pair<std::string, std::string_view> kReports[] = {
+      {"module t;\n  function void nop();\n  endfunction\n  initial begin\n"
+       "    automatic int v = nop();\n  end\nendmodule\n",
+       "v = nop()"},
+      {"package k;\n  function void f();\n  endfunction\n  int v = f();\n"
+       "endpackage\nmodule t;\nendmodule\n",
+       "v = f()"},
+      {"function void uf();\nendfunction\nint v = uf();\nmodule t;\n"
+       "endmodule\n",
+       "v = uf()"},
+      {"class C;\n  static function void vf();\n  endfunction\n"
+       "  int p = vf();\nendclass\nmodule t;\nendmodule\n",
+       "p = vf()"},
+      {"function void uf();\nendfunction\nclass C;\n  int p = uf();\n"
+       "endclass\nmodule t;\nendmodule\n",
+       "p = uf()"},
+      {kClass + "module t;\n  C h = new;\n  int v = h.vf();\nendmodule\n",
+       "v = h.vf()"},
+      {"module c;\n  function void vf();\n  endfunction\nendmodule\n"
+       "module t;\n  c u1();\n  wire w;\n  assign w = u1.vf();\nendmodule\n",
+       "w = u1.vf()"},
+  };
+  for (const auto& [src, marker] : kReports) {
+    SCOPED_TRACE(src);
+    EXPECT_TRUE(
+        ReportedAtMarker({src.c_str(), marker, kVoidOperand, "13.4.1"}));
+  }
+}
+
+TEST(FunctionReturnElaboration,
+     ANonvoidCallInAnInitializerIsAcceptedInEveryPlace) {
+  EXPECT_TRUE(ElabOk(
+      std::string(kVoidMethodClass) +
+      "package k;\n  function int f();\n    return 1;\n  endfunction\n"
+      "  int v = f();\nendpackage\nfunction int uf();\n  return 1;\n"
+      "endfunction\nint v = uf();\nclass P;\n  static function int sf();\n"
+      "    return 1;\n  endfunction\n  int p = sf();\n  int q = uf();\n"
+      "endclass\nmodule c;\n  function int nf();\n    return 1;\n"
+      "  endfunction\nendmodule\nmodule t;\n  function int nf();\n"
+      "    return 1;\n  endfunction\n  C h = new;\n  int a = nf();\n"
+      "  int b = h.nf();\n  c u1();\n  wire w;\n  assign w = u1.nf();\n"
+      "  initial begin\n    automatic int l = nf();\n  end\nendmodule\n"));
 }
 
 TEST(FunctionReturnElaboration, AVoidCallAsAStatementIsAcceptedThroughAnyName) {

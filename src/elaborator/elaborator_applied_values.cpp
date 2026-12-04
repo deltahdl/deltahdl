@@ -34,18 +34,6 @@ SitedType VarType(const DataScope& scope, const DeclaredVar& var) {
 constexpr std::string_view kEnumMethods[] = {"first", "last", "next",
                                              "prev",  "num",  "name"};
 
-const ClassMember* ChainMember(const ClassDecl& cls, ClassMemberKind kind,
-                               std::string_view name, const DataScope& scope) {
-  const TypeSite kSite = scope.Site();
-  for (const ClassDecl* walked = &cls; walked != nullptr;
-       walked = BaseClassIn(scope.unit, kSite, *walked)) {
-    for (const ClassMember* member : walked->members) {
-      if (member->kind == kind && member->name == name) return member;
-    }
-  }
-  return nullptr;
-}
-
 DataTypeKind ScalarKind(const DataScope& scope, const DataType& type) {
   const SitedType kNamed = ThroughTypedefs(scope, type);
   return kNamed.dims == 0 ? kNamed.type->kind : DataTypeKind::kImplicit;
@@ -204,6 +192,18 @@ AppliedValue ValueOf(const Expr& root, std::size_t selects,
 }
 
 }  // namespace
+
+const ClassMember* ChainMember(const ClassDecl& cls, ClassMemberKind kind,
+                               std::string_view name, const DataScope& scope) {
+  const TypeSite kSite = scope.Site();
+  for (const ClassDecl* walked = &cls; walked != nullptr;
+       walked = BaseClassIn(scope.unit, kSite, *walked)) {
+    for (const ClassMember* member : walked->members) {
+      if (member->kind == kind && member->name == name) return member;
+    }
+  }
+  return nullptr;
+}
 
 const ClassDecl* ClassNamed(const DataScope& scope, const DeclaredVar& var,
                             std::size_t selects) {

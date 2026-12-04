@@ -615,6 +615,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/std_package.cpp
     elaborator/elaborator_applied_values.cpp
     elaborator/elaborator_call_targets.cpp
+    elaborator/void_call_operands.cpp
     elaborator/elaborator_enclosing_subroutines.cpp
     elaborator/operator_result_members.cpp
     elaborator/struct_member_selects.cpp

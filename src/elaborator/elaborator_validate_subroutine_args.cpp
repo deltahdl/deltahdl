@@ -469,6 +469,7 @@ static void WalkStmtForCallArgs(
   CheckVoidCallInExpr(s->rhs, func_decls, diag);
   CheckVoidCallInExpr(s->condition, func_decls, diag);
   CheckVoidCallInExpr(s->for_cond, func_decls, diag);
+  CheckVoidCallInExpr(s->var_init, func_decls, diag);
 
   if (!s->events.empty()) CheckEventControlCalls(s, func_decls, diag);
   WalkChildStmtsForCallArgs(s, func_decls, net_names, diag);
@@ -620,6 +621,9 @@ static void ValidateCallArgsInClass(const ClassDecl& cls,
       ValidateSubroutineBodyCallArgs(member->method, decls, ctx.net_names,
                                      ctx.diag);
     }
+    if (member->kind == ClassMemberKind::kProperty) {
+      CheckVoidCallInExpr(member->init_expr, decls, ctx.diag);
+    }
     if (member->nested_class != nullptr) {
       ValidateCallArgsInClass(*member->nested_class, kInner);
     }
@@ -648,11 +652,28 @@ static void ValidateCallArgsInItem(const ModuleItem* item,
   if (item->kind == ModuleItemKind::kContAssign) {
     ValidateContAssignCallArgs(item, ctx.all_decls, ctx.diag);
   }
+  if (item->kind == ModuleItemKind::kVarDecl) {
+    CheckVoidCallInExpr(item->init_expr, ctx.all_decls, ctx.diag);
+  }
+}
+
+static void AddUnitSubroutines(
+    const CompilationUnit& unit,
+    std::unordered_map<std::string_view, const ModuleItem*>& decls) {
+  for (const ModuleItem* item : unit.cu_items) {
+    const bool kSubroutine = item->kind == ModuleItemKind::kFunctionDecl ||
+                             item->kind == ModuleItemKind::kTaskDecl ||
+                             item->kind == ModuleItemKind::kDpiImport;
+    if (kSubroutine && item->method_class.empty()) {
+      decls.emplace(item->name, item);
+    }
+  }
 }
 
 void Elaborator::ValidateSubroutineCallArgs(const ModuleDecl* decl) {
   std::unordered_map<std::string_view, const ModuleItem*> all_decls =
       BuildAllDecls(decl, func_decls_);
+  AddUnitSubroutines(*unit_, all_decls);
   for (const PackageDecl* package : unit_->packages) {
     for (const ModuleItem* item : package->items) {
       if (item->kind != ModuleItemKind::kFunctionDecl &&
@@ -695,9 +716,7 @@ void ValidateUnitClassCallArgs(const CompilationUnit& unit, DiagEngine& diag) {
                                      kNone, diag,  kClasses};
     for (const ClassDecl* cls : classes) ValidateCallArgsInClass(*cls, kCtx);
     for (const ModuleItem* item : items) {
-      if (item->kind == ModuleItemKind::kClassDecl) {
-        ValidateCallArgsInClass(*item->class_decl, kCtx);
-      }
+      if (item->method_class.empty()) ValidateCallArgsInItem(item, kCtx);
     }
   };
   walk_site(unit.cu_items, unit.classes);
