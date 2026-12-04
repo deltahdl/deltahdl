@@ -81,13 +81,14 @@ TEST(TriregResolution, OneActiveDriverAmongHighZKeepsNetDriven) {
   EXPECT_EQ(var->value.ToUint64(), 0x55u);
 }
 
-TEST(TriregResolution, CapacitiveStateRetainsLastDrivenValue) {
+TEST(TriregResolution, CapacitiveStateRetainsLastDrivenValueAtItsChargeSize) {
   Arena arena;
   auto* var = arena.Create<Variable>();
   var->value = MakeLogic4Vec(arena, 8);
   Net net;
   net.type = NetType::kTrireg;
   net.resolved = var;
+  net.charge_strength = Strength::kSmall;
 
   net.drivers.push_back(MakeLogic4VecVal(arena, 8, 0x7E));
   net.Resolve(arena);
@@ -96,8 +97,8 @@ TEST(TriregResolution, CapacitiveStateRetainsLastDrivenValue) {
   net.drivers[0] = MakeZVec(arena, 8);
   net.Resolve(arena);
   EXPECT_EQ(var->value.ToUint64(), 0x7Eu);
-  EXPECT_EQ(net.resolved_strength.s0_hi, Strength::kMedium);
-  EXPECT_EQ(net.resolved_strength.s1_hi, Strength::kMedium);
+  EXPECT_EQ(net.resolved_strength.s0_hi, Strength::kSmall);
+  EXPECT_EQ(net.resolved_strength.s1_hi, Strength::kSmall);
   EXPECT_FALSE(IsAllZ(var->value));
 }
 
