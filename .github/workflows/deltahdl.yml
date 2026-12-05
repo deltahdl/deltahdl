@@ -3323,7 +3323,6 @@ jobs:
         run: PYTHONPATH=.:scripts python3 -m run_sv_tests
   summarize-commits:
     if: github.event_name == 'push'
-    needs: build-coverage-lib
     permissions:
       contents: read
     runs-on: ubuntu-latest
