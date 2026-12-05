@@ -1104,6 +1104,17 @@ jobs:
           - '01'
           - '02'
           - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
+          - '14'
   build-asan-ubsan:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -2495,6 +2506,8 @@ jobs:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     needs:
       - assert-integration-tests-are-integration-tests
+      - assert-supplemental-e2e-tests-are-e2e-tests
+      - assert-unit-tests-are-unit-tests
       - build-coverage-integration-tests
     runs-on: ubuntu-latest
     steps:
@@ -3228,7 +3241,9 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     needs:
+      - assert-integration-tests-are-integration-tests
       - assert-supplemental-e2e-tests-are-e2e-tests
+      - assert-unit-tests-are-unit-tests
       - build-coverage-integration-tests
       - build-coverage-unit-tests
       - link-coverage-lib
@@ -3786,6 +3801,8 @@ jobs:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     name: unit-test-coverage-shard-${{ matrix.shard }}
     needs:
+      - assert-integration-tests-are-integration-tests
+      - assert-supplemental-e2e-tests-are-e2e-tests
       - assert-unit-tests-are-unit-tests
       - build-coverage-unit-tests
     runs-on: ubuntu-latest
