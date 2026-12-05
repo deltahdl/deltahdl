@@ -549,6 +549,35 @@ TEST_F(TimeCallbacksOfARun,
   EXPECT_EQ(TicksCalledAt(), (std::vector<uint64_t>{15}));
 }
 
+void PlaceOneAndAHalfOn(int reason, const char* obj_name) {
+  static s_vpi_time scaled = {vpiScaledRealTime, 0, 0, 1.5};
+  s_cb_data data = {};
+  data.reason = reason;
+  data.cb_rtn = &NoteTicks;
+  data.obj = vpi_handle_by_name(VpiText(obj_name), nullptr);
+  data.time = &scaled;
+  vpi_register_cb(&data);
+}
+
+PLI_INT32 ArmScaledDelaysOnTopAndSub(p_cb_data) {
+  PlaceOneAndAHalfOn(cbAfterDelay, "top");
+  PlaceOneAndAHalfOn(cbAtStartOfSimTime, "top");
+  PlaceOneAndAHalfOn(cbAfterDelay, "top.u.v");
+  return 0;
+}
+
+TEST_F(TimeCallbacksOfARun, AScaledRealDelayIsPlacedInItsObjectsTimeUnit) {
+  TicksCalledAt().clear();
+  RunArmedBy(&ArmScaledDelaysOnTopAndSub,
+             "module sub; timeunit 10ns; timeprecision 1ps; int v; endmodule\n"
+             "module top; timeunit 1ns; timeprecision 1ps;\n"
+             "  sub u();\n"
+             "  initial #20;\n"
+             "endmodule\n");
+  ASSERT_EQ(vpi_get(vpiTimePrecision, nullptr), -12);
+  EXPECT_EQ(TicksCalledAt(), (std::vector<uint64_t>{1500, 1500, 15000}));
+}
+
 struct ZeroDelayPlacement {
   bool placed = false;
   int level = 0;
