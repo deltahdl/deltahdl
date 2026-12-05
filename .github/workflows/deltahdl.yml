@@ -1998,9 +1998,6 @@ jobs:
         name: Resolve googletest
         uses: ./.github/actions/resolve-googletest
   cache-sv-tests:
-    needs:
-      - build-coverage-integration-tests
-      - build-coverage-unit-tests
     outputs:
       sv-tests-sha: ${{ steps.sv-tests-ref.outputs.sha }}
     runs-on: ubuntu-latest
@@ -3398,6 +3395,8 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     needs:
+      - build-coverage-integration-tests
+      - build-coverage-unit-tests
       - cache-sv-tests
       - link-coverage-lib
     runs-on: ubuntu-latest
