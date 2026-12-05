@@ -1,0 +1,58 @@
+---
+description: >-
+  Resolve googletest's latest release, restore its archive from the cache or
+  download it from github.com when the cache does not hold it, and export
+  DELTAHDL_GOOGLETEST_URL so that the CMake configure which follows reads
+  that copy instead of asking github.com for it. The cache-googletest job
+  runs it once and hands its outputs to the jobs after the coverage library
+  through fetch-googletest; clang-tidy-test and clang-include-cleaner-headers
+  run before that job, each gated by one job alone, so each of their shards
+  runs it itself, and only a release the cache does not yet hold is
+  downloaded.
+name: Resolve googletest
+outputs:
+  sha256:
+    description: >-
+      The SHA256 measured on the archive, which fetch-googletest checks a
+      restored copy against.
+    value: ${{ steps.archive.outputs.sha256 }}
+  tag:
+    description: >-
+      The googletest release tag resolved, which names both the cache entry
+      and the file inside it.
+    value: ${{ steps.release.outputs.tag }}
+runs:
+  steps:
+    - env:
+        GH_TOKEN: ${{ github.token }}
+      id: release
+      name: Get latest googletest release
+      run: >-
+        echo "tag=$(gh api repos/google/googletest/releases/latest
+        --jq .tag_name)"
+        >> "$GITHUB_OUTPUT"
+      shell: bash
+    - name: Restore googletest cache
+      uses: actions/cache@v5
+      with:
+        key: googletest-${{ steps.release.outputs.tag }}
+        path: .deps
+    - env:
+        TAG: ${{ steps.release.outputs.tag }}
+      id: archive
+      name: Download the googletest archive if the cache did not hold it
+      run: |
+        set -euo pipefail
+        archive="${GITHUB_WORKSPACE}/.deps/googletest-${TAG}.tar.gz"
+        mkdir -p "$(dirname "${archive}")"
+        if [ ! -f "${archive}" ]; then
+          curl --fail --location --show-error \
+            --retry 8 --retry-all-errors --retry-delay 5 \
+            --retry-max-time 600 --output "${archive}" \
+            "https://github.com/google/googletest/archive/refs/tags/${TAG}.tar.gz"
+        fi
+        echo "sha256=$(sha256sum "${archive}" | cut -d" " -f1)" \
+          >>"$GITHUB_OUTPUT"
+        echo "DELTAHDL_GOOGLETEST_URL=file://${archive}" >>"${GITHUB_ENV}"
+      shell: bash
+  using: composite
