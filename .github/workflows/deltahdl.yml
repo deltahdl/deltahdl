@@ -2035,6 +2035,7 @@ jobs:
   clang-tidy-src:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
+    name: clang-tidy-src-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2053,30 +2054,34 @@ jobs:
         uses: actions/cache@v5
         with:
           key: >-
-            ctcache-src-${{
+            ctcache-src-${{ matrix.shard }}-${{
             hashFiles('etc/clang_tidy/src.yml') }}-${{
             github.sha }}
           path: .ctcache
           restore-keys: |
-            ctcache-src-
+            ctcache-src-${{ matrix.shard }}-
       - name: Generate compile_commands.json
         run: |
           cmake -B build \
             -DBUILD_TESTING=OFF \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: Run clang-tidy (src)
+      - name: >-
+          Run clang-tidy (src, shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
         run: |
           regex=$(jq -r '.[].file' build/compile_commands.json \
             | grep -v '/test/' \
             | grep '\.cpp$' \
             | sort \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" \
             | sed 's/\./\\./g' \
             | sed 's/$/$/' \
             | paste -sd'|')
           if [ -z "$regex" ]; then
-            echo "::error::compile_commands.json lists no source file to lint"
-            exit 1
+            echo "Shard ${{ matrix.shard }} has no source files to lint."
+            exit 0
           fi
           run-clang-tidy -p build \
             -j "$(nproc)" \
@@ -2086,6 +2091,13 @@ jobs:
             -extra-arg=-w \
             -warnings-as-errors='*' \
             "($regex)"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
   clang-tidy-test:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
@@ -2161,8 +2173,6 @@ jobs:
           - '09'
           - '10'
           - '11'
-          - '12'
-          - '13'
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
