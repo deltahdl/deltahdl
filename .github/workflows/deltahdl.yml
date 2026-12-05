@@ -349,15 +349,7 @@ jobs:
           path: scan.json
           retention-days: 1
   assert-cpp-definition-is-used-report:
-    if: >-
-      !cancelled()
-      && needs.assert-cpp-definition-is-used.result == 'success'
-      && needs.clang-tidy-src.result == 'success'
-      && needs.clang-tidy-test.result == 'success'
-    needs:
-      - assert-cpp-definition-is-used
-      - clang-tidy-src
-      - clang-tidy-test
+    needs: assert-cpp-definition-is-used
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
