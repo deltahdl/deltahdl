@@ -1998,7 +1998,9 @@ jobs:
         name: Resolve googletest
         uses: ./.github/actions/resolve-googletest
   cache-sv-tests:
-    needs: unit-test-coverage
+    needs:
+      - build-coverage-integration-tests
+      - build-coverage-unit-tests
     outputs:
       sv-tests-sha: ${{ steps.sv-tests-ref.outputs.sha }}
     runs-on: ubuntu-latest
@@ -3287,7 +3289,10 @@ jobs:
   supplemental-e2e-test-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    needs: link-coverage-lib
+    needs:
+      - build-coverage-integration-tests
+      - build-coverage-unit-tests
+      - link-coverage-lib
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3701,9 +3706,6 @@ jobs:
           - '11'
           - '12'
           - '13'
-          - '14'
-          - '15'
-          - '16'
   unit-test-macos-26-arm64-clang:
     if: ${{ !cancelled() && !failure() }}
     needs: build-macos-26-arm64-clang
