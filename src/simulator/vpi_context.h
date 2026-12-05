@@ -364,9 +364,6 @@ class VpiContext {
   bool sim_progressed_into_time_slice_ = false;
   bool at_read_only_synch_time_ = false;
 
-  std::unordered_map<int, std::vector<char>> save_data_;
-  std::unordered_map<int, std::size_t> save_data_cursor_;
-
   CoverageControlState coverage_control_;
 
   std::string product_ = "DeltaHDL";

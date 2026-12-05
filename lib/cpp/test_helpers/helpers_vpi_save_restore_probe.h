@@ -13,36 +13,6 @@
 
 using namespace delta;
 
-struct SingleRead {
-  int id = 0;
-  int request = 0;
-  int returned = -1;
-  char buf[64] = {};
-};
-
-inline int ReadOnceCb(s_cb_data* cb) {
-  auto* p = reinterpret_cast<SingleRead*>(cb->user_data);
-  p->returned = vpi_get_data(p->id, p->buf, p->request);
-  return 0;
-}
-
-struct DoubleRead {
-  int id = 0;
-  int req1 = 0;
-  int req2 = 0;
-  int ret1 = -1;
-  int ret2 = -1;
-  char buf1[64] = {};
-  char buf2[64] = {};
-};
-
-inline int ReadTwiceCb(s_cb_data* cb) {
-  auto* p = reinterpret_cast<DoubleRead*>(cb->user_data);
-  p->ret1 = vpi_get_data(p->id, p->buf1, p->req1);
-  p->ret2 = vpi_get_data(p->id, p->buf2, p->req2);
-  return 0;
-}
-
 class VpiSaveRestoreSim : public ::testing::Test {
  protected:
   void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }

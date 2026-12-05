@@ -470,6 +470,31 @@ TEST_F(VpiLifetimeCallbacksInARun,
   EXPECT_EQ(g_ended_user_data, payload);
 }
 
+std::vector<int> g_routines_called;
+
+int NoteActionRoutine(s_cb_data* data) {
+  g_routines_called.push_back(data->reason);
+  return 0;
+}
+
+TEST_F(VpiLifetimeCallbacksInARun,
+       AnActionCallbackWithoutARoutineCallsNothing) {
+  g_routines_called.clear();
+  for (const int kReason : {cbStartOfSimulation, cbEndOfSimulation}) {
+    s_cb_data bare = {};
+    bare.reason = kReason;
+    ASSERT_NE(vpi_register_cb(&bare), nullptr);
+    s_cb_data routed = bare;
+    routed.cb_rtn = &NoteActionRoutine;
+    ASSERT_NE(vpi_register_cb(&routed), nullptr);
+  }
+
+  RunAndEnd("module t; int r; initial r = 1; endmodule\n");
+
+  EXPECT_EQ(g_routines_called,
+            (std::vector<int>{cbStartOfSimulation, cbEndOfSimulation}));
+}
+
 TEST_F(VpiLifetimeCallbacksInARun,
        DISABLED_AFailedCastTaskCallsTheErrorCallbackWithTheRunState) {
   RegisterErrorCallbacks();

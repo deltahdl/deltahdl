@@ -471,70 +471,22 @@ void VpiContext::PutDelays(VpiHandle obj, s_vpi_delay* delay_p) {
   if (sim_ctx_ != nullptr) VpiPutRunDelays(*obj, run_entry_index_, *sim_ctx_);
 }
 
-int VpiContext::GetData(int id, char* data_loc, int num_of_bytes) {
-  if (current_callback_reason_ != kCbStartOfRestart &&
-      current_callback_reason_ != kCbEndOfRestart) {
-    last_error_.state = kVpiPLI;
-    last_error_.level = kVpiError;
-    last_error_.message = VpiText(
-        "vpi_get_data() may only be called from a cbStartOfRestart or "
-        "cbEndOfRestart application routine");
-    return 0;
-  }
-
-  auto it = save_data_.find(id);
-  if (data_loc == nullptr || num_of_bytes <= 0 || it == save_data_.end()) {
-    last_error_.state = kVpiPLI;
-    last_error_.level = kVpiError;
-    last_error_.message =
-        VpiText("vpi_get_data() could not retrieve saved data");
-    return 0;
-  }
-
-  const std::vector<char>& bytes = it->second;
-  std::size_t& cursor = save_data_cursor_[id];
-  const std::size_t kAvailable =
-      (cursor < bytes.size()) ? bytes.size() - cursor : 0;
-
-  if (static_cast<std::size_t>(num_of_bytes) > kAvailable) {
-    const int kRetrieved = static_cast<int>(kAvailable);
-    for (int i = 0; i < kRetrieved; ++i) data_loc[i] = bytes[cursor + i];
-    for (int i = kRetrieved; i < num_of_bytes; ++i) data_loc[i] = '\0';
-    cursor += kAvailable;
-    last_error_.state = kVpiPLI;
-    last_error_.level = kVpiWarning;
-    last_error_.message = VpiText(
-        "vpi_get_data() requested more data than were saved for this id");
-    return kRetrieved;
-  }
-
-  for (int i = 0; i < num_of_bytes; ++i) data_loc[i] = bytes[cursor + i];
-  cursor += static_cast<std::size_t>(num_of_bytes);
-  return num_of_bytes;
+int VpiContext::GetData(int, char*, int) {
+  last_error_.state = kVpiPLI;
+  last_error_.level = kVpiError;
+  last_error_.message = VpiText(
+      "vpi_get_data() may only be called from a cbStartOfRestart or "
+      "cbEndOfRestart application routine");
+  return 0;
 }
 
-int VpiContext::PutData(int id, const char* data_loc, int num_of_bytes) {
-  if (current_callback_reason_ != kCbStartOfSave &&
-      current_callback_reason_ != kCbEndOfSave) {
-    last_error_.state = kVpiPLI;
-    last_error_.level = kVpiError;
-    last_error_.message = VpiText(
-        "vpi_put_data() may only be called from a cbStartOfSave or "
-        "cbEndOfSave application routine");
-    return 0;
-  }
-
-  if (data_loc == nullptr || num_of_bytes <= 0) {
-    last_error_.state = kVpiPLI;
-    last_error_.level = kVpiError;
-    last_error_.message = VpiText(
-        "vpi_put_data() requires a non-null source and a positive byte count");
-    return 0;
-  }
-
-  std::vector<char>& bytes = save_data_[id];
-  bytes.insert(bytes.end(), data_loc, data_loc + num_of_bytes);
-  return num_of_bytes;
+int VpiContext::PutData(int, const char*, int) {
+  last_error_.state = kVpiPLI;
+  last_error_.level = kVpiError;
+  last_error_.message = VpiText(
+      "vpi_put_data() may only be called from a cbStartOfSave or "
+      "cbEndOfSave application routine");
+  return 0;
 }
 
 static bool VpiIsUserDefinedCall(VpiHandle obj) {
