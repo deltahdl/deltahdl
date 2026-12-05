@@ -272,6 +272,38 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-cpp-definition-is-used:
+    needs:
+      - assert-every-dataclass-field-is-read
+      - assert-file-and-registration-sets-agree
+      - assert-lrm-mandated-files
+      - assert-no-comments
+      - assert-no-duplicate-test-names
+      - assert-no-duplicate-type-definitions
+      - assert-no-empty-test-files
+      - assert-no-hand-written-stmt-link-lists
+      - assert-no-inline-directives
+      - assert-no-linter-config-files
+      - assert-no-oversized-source-files
+      - assert-no-pytest-plugin-declarations
+      - assert-no-repeated-subclause
+      - assert-no-unlocated-diagnostics
+      - assert-no-unnamed-rejections
+      - assert-one-assert-per-pytest
+      - assert-pytest-class-holds-state
+      - assert-pytest-fixture-name-is-needed
+      - assert-python-definition-is-used
+      - assert-subclause-citations
+      - clang-format
+      - copy-paste-src
+      - copy-paste-test
+      - determine-which-script-tests-to-run
+      - mypy-src
+      - mypy-test
+      - pylint-src
+      - pylint-test
+      - yamllint
+    outputs:
+      llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -297,7 +329,7 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - name: Assert every src definition is reached from main or the C interface
+      - name: Scan the src units for definitions and their uses
         run: >-
           assert-cpp-definition-is-used
           --verbose
@@ -308,7 +340,55 @@ jobs:
           --roots-declared-in src/simulator/svdpi.h
           --roots-declared-in src/simulator/svdpi_sv31a.h
           --roots-declared-in src/simulator/vpi_compatibility_routines.h
+          --save scan.json
           src
+      - name: Upload the scan
+        uses: actions/upload-artifact@v7
+        with:
+          name: cpp-definition-scan
+          path: scan.json
+          retention-days: 1
+  assert-cpp-definition-is-used-report:
+    if: >-
+      !cancelled()
+      && needs.assert-cpp-definition-is-used.result == 'success'
+      && needs.clang-tidy-src.result == 'success'
+      && needs.clang-tidy-test.result == 'success'
+    needs:
+      - assert-cpp-definition-is-used
+      - clang-tidy-src
+      - clang-tidy-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore pip cache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - name: Download the scan
+        uses: actions/download-artifact@v8
+        with:
+          name: cpp-definition-scan
+          path: scans
+      - name: Assert every src definition is reached from main or the C interface
+        run: >-
+          assert-cpp-definition-is-used
+          --verbose
+          --libclang /usr/lib/llvm-${{ needs.assert-cpp-definition-is-used.outputs.llvm-major }}/lib/libclang-${{ needs.assert-cpp-definition-is-used.outputs.llvm-major }}.so.1
+          --roots-declared-in src/simulator/vpi_user.h
+          --roots-declared-in src/simulator/sv_vpi_user.h
+          --roots-declared-in src/simulator/svdpi.h
+          --roots-declared-in src/simulator/svdpi_sv31a.h
+          --roots-declared-in src/simulator/vpi_compatibility_routines.h
+          src
+          --merge scans/scan.json
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -2071,36 +2151,7 @@ jobs:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     name: clang-tidy-src-shard-${{ matrix.shard }}
-    needs:
-      - assert-every-dataclass-field-is-read
-      - assert-file-and-registration-sets-agree
-      - assert-lrm-mandated-files
-      - assert-no-comments
-      - assert-no-duplicate-test-names
-      - assert-no-duplicate-type-definitions
-      - assert-no-empty-test-files
-      - assert-no-hand-written-stmt-link-lists
-      - assert-no-inline-directives
-      - assert-no-linter-config-files
-      - assert-no-oversized-source-files
-      - assert-no-pytest-plugin-declarations
-      - assert-no-repeated-subclause
-      - assert-no-unlocated-diagnostics
-      - assert-no-unnamed-rejections
-      - assert-one-assert-per-pytest
-      - assert-pytest-class-holds-state
-      - assert-pytest-fixture-name-is-needed
-      - assert-python-definition-is-used
-      - assert-subclause-citations
-      - clang-format
-      - copy-paste-src
-      - copy-paste-test
-      - determine-which-script-tests-to-run
-      - mypy-src
-      - mypy-test
-      - pylint-src
-      - pylint-test
-      - yamllint
+    needs: assert-cpp-definition-is-used
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2171,12 +2222,6 @@ jobs:
           - '08'
           - '09'
           - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
   clang-tidy-test:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
@@ -3074,7 +3119,7 @@ jobs:
       - assert-coverage-e2e-tests
       - assert-coverage-integration-tests
       - assert-coverage-unit-tests
-      - assert-cpp-definition-is-used
+      - assert-cpp-definition-is-used-report
       - clang-include-cleaner-headers
       - prune-ccache
       - supplemental-e2e-test-asan-ubsan
