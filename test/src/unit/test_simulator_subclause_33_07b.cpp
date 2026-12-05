@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <initializer_list>
+
 #include "fixture_library_binding_vpi_run.h"
 #include "simulator/vpi_user.h"
 
@@ -65,6 +67,20 @@ TEST_F(LibraryBindingVpiRun, DelegatedSubtreeReportsTheNestedConfig) {
   EXPECT_EQ(StrOf(vpiConfig, "top.a1.f1"), "work.cfg6");
   EXPECT_EQ(StrOf(vpiConfig, "top.a2"), "work.cfg5");
   EXPECT_EQ(StrOf(vpiConfig, "top.a2.f1"), "work.cfg5");
+}
+
+TEST_F(LibraryBindingVpiRun, VpiBindingPropertiesAreModuleScoped) {
+  Run("module adder(input a); wire n; endmodule\n"
+      "module top; wire x; adder a2(x); endmodule\n");
+  vpiHandle a2 = By("top.a2");
+  ASSERT_NE(a2, nullptr);
+  EXPECT_STREQ(vpi_get_str(vpiCell, a2), "adder");
+  for (vpiHandle inside : {Named(vpiPort, a2, "a"), By("top.a2.n")}) {
+    ASSERT_NE(inside, nullptr);
+    EXPECT_EQ(vpi_get_str(vpiLibrary, inside), nullptr);
+    EXPECT_EQ(vpi_get_str(vpiCell, inside), nullptr);
+    EXPECT_EQ(vpi_get_str(vpiConfig, inside), nullptr);
+  }
 }
 
 }  // namespace

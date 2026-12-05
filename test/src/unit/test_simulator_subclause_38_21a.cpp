@@ -41,43 +41,6 @@ TEST_F(VpiHandleByNameSim, HandleByNameNullReturnsNullptr) {
   EXPECT_EQ(h, nullptr);
 }
 
-TEST_F(VpiHandleByNameSim, ScopeConfinesSearch) {
-  vpi_ctx_.CreateModule("alpha", "alpha");
-  VpiHandle top = vpi_ctx_.CreateModule("top", "top");
-  VpiHandle beta = vpi_ctx_.CreatePort("beta", kVpiInput, top);
-
-  EXPECT_EQ(VpiObjectOf(vpi_handle_by_name(VpiText("beta"), VpiHandleOf(top))),
-            beta);
-  EXPECT_EQ(vpi_handle_by_name(VpiText("alpha"), VpiHandleOf(top)), nullptr);
-}
-
-TEST_F(VpiHandleByNameSim, HierarchicalNameResolves) {
-  VpiHandle top = vpi_ctx_.CreateModule("top", "top");
-  VpiHandle beta = vpi_ctx_.CreatePort("beta", kVpiInput, top);
-
-  EXPECT_EQ(VpiObjectOf(vpi_handle_by_name(VpiText("top.beta"), nullptr)),
-            beta);
-}
-
-TEST_F(VpiHandleByNameSim, ProtectedScopeIsError) {
-  VpiHandle locked = vpi_ctx_.CreateModule("sec", "sec");
-  locked->is_protected = true;
-  vpi_ctx_.CreatePort("inner", kVpiInput, locked);
-
-  EXPECT_EQ(vpi_handle_by_name(VpiText("inner"), VpiHandleOf(locked)), nullptr);
-  EXPECT_EQ(vpi_ctx_.LastError().level, kVpiError);
-}
-
-TEST_F(VpiHandleByNameSim, HierarchicalThroughProtectedScopeIsError) {
-  VpiHandle root = vpi_ctx_.CreateModule("root", "root");
-  VpiHandle mid = vpi_ctx_.CreatePort("mid", kVpiInput, root);
-  mid->is_protected = true;
-  vpi_ctx_.CreatePort("deep", kVpiInput, mid);
-
-  EXPECT_EQ(vpi_handle_by_name(VpiText("root.mid.deep"), nullptr), nullptr);
-  EXPECT_EQ(vpi_ctx_.LastError().level, kVpiError);
-}
-
 TEST_F(VpiHandleByNameSim, NameMatchingNoObjectReturnsNull) {
   vpi_ctx_.CreateModule("present", "present");
 

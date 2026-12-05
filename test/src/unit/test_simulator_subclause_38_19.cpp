@@ -1,9 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <string_view>
+
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_vpi_run.h"
+#include "helpers_sealed_design_run.h"
+#include "preprocessor/protect_processing.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/sv_vpi_user.h"
@@ -29,30 +33,9 @@ class VpiHandleByIndexSim : public ::testing::Test {
   VpiContext vpi_ctx_;
 };
 
-TEST_F(VpiHandleByIndexSim, AModulesIndexNamesNoPort) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("a", kVpiInput, mod);
-  vpi_ctx_.CreatePort("b", kVpiOutput, mod);
-
-  EXPECT_EQ(vpi_handle_by_index(VpiHandleOf(mod), 1), nullptr);
-}
-
 TEST_F(VpiHandleByIndexSim, HandleByIndexNullParentReturnsNullptr) {
   vpiHandle result = vpi_handle_by_index(nullptr, 0);
   EXPECT_EQ(result, nullptr);
-}
-
-TEST_F(VpiHandleByIndexSim, HandleByIndexProtectedObjectIsAnError) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("a", kVpiInput, mod);
-  mod->is_protected = true;
-
-  vpiHandle result = vpi_handle_by_index(VpiHandleOf(mod), 0);
-  EXPECT_EQ(result, nullptr);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), vpiError);
-  EXPECT_EQ(info.level, vpiError);
 }
 
 TEST_F(VpiHandleByIndexSim, HandleByIndexSelectsNetBit) {
@@ -242,6 +225,53 @@ TEST_F(HandleByIndexOfARun, AnAssociativeArrayIsIndexedOnlyByItsKeys) {
   EXPECT_EQ(ValueAt(aa, -2), 20);
   EXPECT_EQ(vpi_handle_by_index(aa, 4), nullptr);
   EXPECT_EQ(vpi_handle_by_index(aa, 0), nullptr);
+}
+
+TEST_F(HandleByIndexOfARun, AModulesIndexNamesNoPort) {
+  Run("module sub(input a, output b); endmodule\n"
+      "module top; wire x, y; sub u(x, y); endmodule\n");
+  vpiHandle u = By("top.u");
+  ASSERT_NE(u, nullptr);
+  ASSERT_NE(Named(vpiPort, u, "b"), nullptr);
+  EXPECT_EQ(vpi_handle_by_index(u, 0), nullptr);
+  EXPECT_EQ(vpi_handle_by_index(u, 1), nullptr);
+}
+
+constexpr std::string_view kKey = "index-key";
+
+class HandleByIndexOfASealedRun : public VpiDesignRun {
+ protected:
+  void SetUp() override {
+    VpiDesignRun::SetUp();
+    RunUnderKey(EncryptEnvelopes("`pragma protect begin\n"
+                                 "module secret; logic [3:0] r; endmodule\n"
+                                 "`pragma protect end\n"
+                                 "module clear; endmodule\n"
+                                 "module t; logic [3:0] p; secret u(); "
+                                 "clear c();\n"
+                                 "  initial $noop; endmodule\n",
+                                 kKey),
+                kKey, f_);
+  }
+
+  static PLI_INT32 ErrorLevel() {
+    s_vpi_error_info info = {};
+    return vpi_chk_error(&info);
+  }
+};
+
+TEST_F(HandleByIndexOfASealedRun, HandleByIndexProtectedObjectIsAnError) {
+  vpiHandle sealed = By("t.u");
+  vpiHandle clear = By("t.p");
+  ASSERT_NE(sealed, nullptr);
+  ASSERT_NE(clear, nullptr);
+  EXPECT_EQ(vpi_handle_by_index(sealed, 0), nullptr);
+  const PLI_INT32 kSealed = ErrorLevel();
+  EXPECT_EQ(kSealed, vpiError);
+  vpiHandle bit = vpi_handle_by_index(clear, 0);
+  const PLI_INT32 kClear = ErrorLevel();
+  EXPECT_EQ(kClear, 0);
+  EXPECT_NE(bit, nullptr);
 }
 
 }  // namespace

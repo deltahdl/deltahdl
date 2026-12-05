@@ -54,18 +54,6 @@ TEST_F(VpiCompareObjectsSim, NullHandleNeverCompareEqual) {
   EXPECT_EQ(vpi_compare_objects(nullptr, nullptr), 0);
 }
 
-TEST_F(VpiCompareObjectsSim, TwoObjectsOnOneNetAreTheSameObject) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  auto* first = vpi_ctx_.CreatePort("a", kVpiInput, mod);
-  auto* second = vpi_ctx_.CreatePort("b", kVpiInput, mod);
-
-  Net net;
-  first->net = &net;
-  second->net = &net;
-
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(first), VpiHandleOf(second)), 1);
-}
-
 std::vector<int> compared;
 
 PLI_INT32 CompareArgumentsCalltf(PLI_BYTE8*) {

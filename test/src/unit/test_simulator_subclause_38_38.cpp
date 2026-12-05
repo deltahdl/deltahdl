@@ -56,15 +56,6 @@ TEST_F(VpiReleaseHandleSim, FailsOnANullHandle) {
   EXPECT_EQ(vpi_release_handle(nullptr), 0);
 }
 
-TEST_F(VpiReleaseHandleSim, FailsWhenTheObjectNoLongerExists) {
-  VpiObject obj;
-  obj.type = vpiModule;
-  obj.object_exists = false;
-
-  ASSERT_FALSE(obj.released);
-  EXPECT_EQ(vpi_release_handle(VpiHandleOf(&obj)), 0);
-}
-
 TEST_F(VpiReleaseHandleSim, FreesAnIteratorReleasedBeforeExhaustion) {
   VpiObject first_child;
   first_child.type = vpiModule;

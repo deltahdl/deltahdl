@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <string>
-#include <utility>
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
@@ -33,21 +32,6 @@ class VpiIterateSim : public ::testing::Test {
   VpiContext vpi_ctx_;
 };
 
-TEST_F(VpiIterateSim, IterateModuleChildPorts) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("p0", kVpiInput, mod);
-  vpi_ctx_.CreatePort("p1", kVpiOutput, mod);
-
-  vpiHandle iter = vpi_iterate(vpiPort, VpiHandleOf(mod));
-  ASSERT_NE(iter, nullptr);
-
-  int count = 0;
-  while (vpi_scan(iter) != nullptr) {
-    ++count;
-  }
-  EXPECT_EQ(count, 2);
-}
-
 TEST_F(VpiIterateSim, IterateRegsOfAScopeAfterAttach) {
   sim_ctx_.CreateVariable("m1.v1", 8);
   sim_ctx_.CreateVariable("m1.v2", 16);
@@ -68,70 +52,6 @@ TEST_F(VpiIterateSim, IterateRegsOfAScopeAfterAttach) {
 
 TEST_F(VpiIterateSim, ScanNullIteratorReturnsNull) {
   EXPECT_EQ(vpi_scan(nullptr), nullptr);
-}
-
-TEST_F(VpiIterateSim, IteratorHandleTypeIsIterator) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("p0", kVpiInput, mod);
-
-  vpiHandle iter = vpi_iterate(vpiPort, VpiHandleOf(mod));
-  ASSERT_NE(iter, nullptr);
-  EXPECT_EQ(vpi_get(vpiType, iter), vpiIterator);
-}
-
-TEST_F(VpiIterateSim, HandleVpiUseReturnsReferenceObject) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("p0", kVpiInput, mod);
-
-  vpiHandle iter = vpi_iterate(vpiPort, VpiHandleOf(mod));
-  ASSERT_NE(iter, nullptr);
-  EXPECT_EQ(VpiObjectOf(vpi_handle(vpiUse, iter)), mod);
-}
-
-TEST_F(VpiIterateSim, IterateProtectedObjectReturnsNull) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("p0", kVpiInput, mod);
-  mod->is_protected = true;
-
-  EXPECT_EQ(vpi_iterate(vpiPort, VpiHandleOf(mod)), nullptr);
-  EXPECT_EQ(vpi_ctx_.LastError().level, kVpiError);
-}
-
-TEST_F(VpiIterateSim, AnUnprotectedObjectIsIteratedWithoutAnError) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("p0", kVpiInput, mod);
-
-  EXPECT_NE(vpi_iterate(vpiPort, VpiHandleOf(mod)), nullptr);
-  EXPECT_EQ(vpi_ctx_.LastError().level, 0);
-}
-
-TEST_F(VpiIterateSim, OnlyChildrenOfTheAskedTypeAreWalked) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("p0", kVpiInput, mod);
-  vpi_ctx_.CreatePort("p1", kVpiOutput, mod);
-  for (const char* name : {"n0", "n1", "n2"}) {
-    auto* net = vpi_ctx_.CreateModule(name, name);
-    net->type = vpiNet;
-    mod->children.push_back(net);
-  }
-
-  for (const auto& [type, count] : {std::pair{vpiPort, 2}, {vpiNet, 3}}) {
-    vpiHandle iter = vpi_iterate(type, VpiHandleOf(mod));
-    ASSERT_NE(iter, nullptr);
-    int seen = 0;
-    while (vpiHandle obj = vpi_scan(iter)) {
-      EXPECT_EQ(vpi_get(vpiType, obj), type);
-      ++seen;
-    }
-    EXPECT_EQ(seen, count);
-  }
-}
-
-TEST_F(VpiIterateSim, IterateNoMatchingObjectsReturnsNull) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("p0", kVpiInput, mod);
-
-  EXPECT_EQ(vpi_iterate(vpiParameter, VpiHandleOf(mod)), nullptr);
 }
 
 int g_nets_seen = 0;

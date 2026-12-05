@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <string>
-#include <vector>
 
 #include "common/arena.h"
 #include "fixture_simulator.h"
@@ -35,30 +34,6 @@ class IntermodulePathModel : public ::testing::Test {
   VpiContext vpi_ctx_;
 };
 
-TEST_F(IntermodulePathModel, ReachedByHandleMultiFromTwoPorts) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  auto* port1 = vpi_ctx_.CreatePort("p1", kVpiInput, mod);
-  auto* port2 = vpi_ctx_.CreatePort("p2", kVpiOutput, mod);
-
-  VpiHandle path = MakeObject(vpiInterModPath);
-  port1->children.push_back(path);
-  port2->children.push_back(path);
-
-  EXPECT_EQ(VpiObjectOf(vpi_handle_multi(vpiInterModPath, VpiHandleOf(port1),
-                                         VpiHandleOf(port2))),
-            path);
-}
-
-TEST_F(IntermodulePathModel, NoPathBetweenUnconnectedPorts) {
-  auto* mod = vpi_ctx_.CreateModule("top2", "top2");
-  auto* port1 = vpi_ctx_.CreatePort("q1", kVpiInput, mod);
-  auto* port2 = vpi_ctx_.CreatePort("q2", kVpiOutput, mod);
-
-  EXPECT_EQ(
-      vpi_handle_multi(vpiInterModPath, VpiHandleOf(port1), VpiHandleOf(port2)),
-      nullptr);
-}
-
 TEST_F(IntermodulePathModel, DelayPropertyRoundTrips) {
   VpiHandle path = MakeObject(vpiInterModPath);
   path->delays = {VpiDelayInfo{}, VpiDelayInfo{}};
@@ -81,25 +56,6 @@ TEST_F(IntermodulePathModel, DelayPropertyRoundTrips) {
   vpi_get_delays(VpiHandleOf(path), &get);
   EXPECT_DOUBLE_EQ(out[0].real, 5.0);
   EXPECT_DOUBLE_EQ(out[1].real, 9.0);
-}
-
-TEST_F(IntermodulePathModel, TraversesToItsPorts) {
-  auto* mod = vpi_ctx_.CreateModule("top3", "top3");
-  auto* port1 = vpi_ctx_.CreatePort("r1", kVpiInput, mod);
-  auto* port2 = vpi_ctx_.CreatePort("r2", kVpiOutput, mod);
-
-  VpiHandle path = MakeObject(vpiInterModPath);
-  path->children.push_back(port1);
-  path->children.push_back(port2);
-
-  vpiHandle iter = vpi_iterate(vpiPort, VpiHandleOf(path));
-  ASSERT_NE(iter, nullptr);
-
-  std::vector<vpiHandle> seen;
-  while (vpiHandle p = vpi_scan(iter)) seen.push_back(p);
-  EXPECT_EQ(static_cast<int>(seen.size()), 2);
-  EXPECT_EQ(VpiObjectOf(seen[0]), port1);
-  EXPECT_EQ(VpiObjectOf(seen[1]), port2);
 }
 
 int g_path_reached = -1;

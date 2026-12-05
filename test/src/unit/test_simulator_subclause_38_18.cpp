@@ -1,11 +1,14 @@
 #include <gtest/gtest.h>
 
+#include <string_view>
 #include <vector>
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_vpi_run.h"
+#include "helpers_sealed_design_run.h"
+#include "preprocessor/protect_processing.h"
 #include "simulator/net.h"
 #include "simulator/sim_context.h"
 #include "simulator/sv_vpi_user.h"
@@ -31,22 +34,6 @@ class VpiHandleSim : public ::testing::Test {
   VpiContext vpi_ctx_;
 };
 
-TEST_F(VpiHandleSim, HandleReturnsParentModule) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  auto* port = vpi_ctx_.CreatePort("clk", kVpiInput, mod);
-
-  vpiHandle result = vpi_handle(vpiModule, VpiHandleOf(port));
-  ASSERT_NE(result, nullptr);
-  EXPECT_EQ(VpiObjectOf(result), mod);
-}
-
-TEST_F(VpiHandleSim, DISABLED_AModuleDoesNotAnswerForItsPorts) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("clk", kVpiInput, mod);
-
-  EXPECT_EQ(vpi_handle(vpiPort, VpiHandleOf(mod)), nullptr);
-}
-
 TEST_F(VpiHandleSim, HandleReturnsNullptrForNullRef) {
   vpiHandle result = vpi_handle(vpiModule, nullptr);
   EXPECT_EQ(result, nullptr);
@@ -57,19 +44,6 @@ TEST_F(VpiHandleSim, HandleReturnsNullptrForNoMatch) {
 
   vpiHandle result = vpi_handle(vpiNet, VpiHandleOf(mod));
   EXPECT_EQ(result, nullptr);
-}
-
-TEST_F(VpiHandleSim, HandleProtectedObjectIsAnError) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("clk", kVpiInput, mod);
-  mod->is_protected = true;
-
-  vpiHandle result = vpi_handle(vpiPort, VpiHandleOf(mod));
-  EXPECT_EQ(result, nullptr);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), vpiError);
-  EXPECT_EQ(info.level, vpiError);
 }
 
 TEST_F(VpiHandleSim, ARelationTheReferenceDoesNotDrawIsNull) {
@@ -124,6 +98,44 @@ TEST_F(RelationsOfARun, DISABLED_AOneToManyRelationIsNotFollowed) {
   EXPECT_EQ(vpi_handle(vpiModule, By("top")), nullptr);
   EXPECT_FALSE(ObjectsOf(vpiPort, By("top.c")).empty());
   EXPECT_FALSE(ObjectsOf(vpiNet, By("top")).empty());
+}
+
+constexpr std::string_view kKey = "relation-key";
+
+class RelationsOfASealedRun : public VpiDesignRun {
+ protected:
+  void SetUp() override {
+    VpiDesignRun::SetUp();
+    RunUnderKey(EncryptEnvelopes("`pragma protect begin\n"
+                                 "module secret; logic [3:0] r; endmodule\n"
+                                 "`pragma protect end\n"
+                                 "module clear; endmodule\n"
+                                 "module t; logic [3:0] p; secret u(); "
+                                 "clear c();\n"
+                                 "  initial $noop; endmodule\n",
+                                 kKey),
+                kKey, f_);
+  }
+
+  static PLI_INT32 ErrorLevel() {
+    s_vpi_error_info info = {};
+    return vpi_chk_error(&info);
+  }
+};
+
+TEST_F(RelationsOfASealedRun, HandleProtectedObjectIsAnError) {
+  vpiHandle sealed = By("t.u");
+  vpiHandle clear = By("t.c");
+  vpiHandle top = By("t");
+  ASSERT_NE(sealed, nullptr);
+  ASSERT_NE(clear, nullptr);
+  EXPECT_EQ(vpi_handle(vpiModule, sealed), nullptr);
+  const PLI_INT32 kSealed = ErrorLevel();
+  EXPECT_EQ(kSealed, vpiError);
+  vpiHandle parent = vpi_handle(vpiModule, clear);
+  const PLI_INT32 kClear = ErrorLevel();
+  EXPECT_EQ(kClear, 0);
+  EXPECT_EQ(VpiObjectOf(parent), VpiObjectOf(top));
 }
 
 }  // namespace

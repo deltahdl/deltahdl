@@ -1,127 +1,112 @@
 #include <gtest/gtest.h>
 
+#include <initializer_list>
+#include <string>
 #include <vector>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
-#include "simulator/net.h"
-#include "simulator/sim_context.h"
-#include "simulator/vpi_constants.h"
-#include "simulator/vpi_context.h"
-#include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
+#include "fixture_vpi_run.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {
 
-class VpiScanSim : public ::testing::Test {
+constexpr const char* kThreePorts =
+    "module sub(input a, output b, inout c); endmodule\n"
+    "module top; wire x, y, z; sub u(x, y, z); endmodule\n";
+
+class ScanOfARun : public VpiDesignRun {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
-  SourceManager mgr_;
-  Arena arena_;
-  Scheduler scheduler_{arena_};
-  DiagEngine diag_{mgr_};
-  SimContext sim_ctx_{scheduler_, arena_, diag_};
-  VpiContext vpi_ctx_;
-};
-
-TEST_F(VpiScanSim, ScanReturnsObjectsDirectedByIterator) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  VpiHandle p0 = vpi_ctx_.CreatePort("p0", kVpiInput, mod);
-  VpiHandle p1 = vpi_ctx_.CreatePort("p1", kVpiOutput, mod);
-
-  vpiHandle iter = vpi_iterate(vpiPort, VpiHandleOf(mod));
-  ASSERT_NE(iter, nullptr);
-
-  std::vector<vpiHandle> scanned;
-  vpiHandle obj = nullptr;
-  while ((obj = vpi_scan(iter)) != nullptr) {
-    scanned.push_back(obj);
+  static std::string NameOf(vpiHandle obj) {
+    const char* name = vpi_get_str(vpiName, obj);
+    return name == nullptr ? "" : name;
   }
 
-  ASSERT_EQ(scanned.size(), 2u);
-  EXPECT_EQ(VpiObjectOf(scanned[0]), p0);
-  EXPECT_EQ(VpiObjectOf(scanned[1]), p1);
+  static std::vector<std::string> PortNamesOfU() {
+    std::vector<std::string> names;
+    vpiHandle iter = vpi_iterate(vpiPort, By("top.u"));
+    if (iter == nullptr) return names;
+    while (vpiHandle port = vpi_scan(iter)) names.push_back(NameOf(port));
+    return names;
+  }
+
+  static std::vector<std::string> AllPorts() { return {"a", "b", "c"}; }
+
+  static PLI_INT32 ErrorLevel() {
+    s_vpi_error_info info = {};
+    return vpi_chk_error(&info);
+  }
+};
+
+TEST_F(ScanOfARun, ScanReturnsObjectsDirectedByIterator) {
+  Run(kThreePorts);
+  vpiHandle iter = vpi_iterate(vpiPort, By("top.u"));
+  ASSERT_NE(iter, nullptr);
+  std::vector<std::string> names;
+  while (vpiHandle obj = vpi_scan(iter)) {
+    EXPECT_EQ(vpi_get(vpiType, obj), vpiPort);
+    names.push_back(NameOf(obj));
+  }
+  EXPECT_EQ(names, AllPorts());
 }
 
-TEST_F(VpiScanSim, ScanReturnsNullWhenExhausted) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("p0", kVpiInput, mod);
-
-  vpiHandle iter = vpi_iterate(vpiPort, VpiHandleOf(mod));
+TEST_F(ScanOfARun, ScanReturnsNullWhenExhausted) {
+  Run("module sub(input a); endmodule\n"
+      "module top; wire x; sub u(x); endmodule\n");
+  vpiHandle iter = vpi_iterate(vpiPort, By("top.u"));
   ASSERT_NE(iter, nullptr);
-
-  EXPECT_NE(vpi_scan(iter), nullptr);
+  ASSERT_NE(vpi_scan(iter), nullptr);
   EXPECT_EQ(vpi_scan(iter), nullptr);
 }
 
-TEST_F(VpiScanSim, ScanNullIteratorReturnsNull) {
+TEST_F(ScanOfARun, ScanNullIteratorReturnsNull) {
   EXPECT_EQ(vpi_scan(nullptr), nullptr);
 }
 
-TEST_F(VpiScanSim, FreshIteratorScansIndependently) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("p0", kVpiInput, mod);
-  vpi_ctx_.CreatePort("p1", kVpiOutput, mod);
-
-  vpiHandle first = vpi_iterate(vpiPort, VpiHandleOf(mod));
-  ASSERT_NE(first, nullptr);
-  int first_count = 0;
-  while (vpi_scan(first) != nullptr) ++first_count;
-  EXPECT_EQ(first_count, 2);
-
-  vpiHandle second = vpi_iterate(vpiPort, VpiHandleOf(mod));
-  ASSERT_NE(second, nullptr);
-  int second_count = 0;
-  while (vpi_scan(second) != nullptr) ++second_count;
-  EXPECT_EQ(second_count, 2);
+TEST_F(ScanOfARun, FreshIteratorScansIndependently) {
+  Run(kThreePorts);
+  EXPECT_EQ(PortNamesOfU(), AllPorts());
+  EXPECT_EQ(PortNamesOfU(), AllPorts());
 }
 
-TEST_F(VpiScanSim, ScanRefusesAHandleThatIsNotAnIterator) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("p0", kVpiInput, mod);
-
-  EXPECT_EQ(vpi_scan(VpiHandleOf(mod)), nullptr);
-  EXPECT_EQ(vpi_ctx_.LastError().level, kVpiError);
-}
-
-TEST_F(VpiScanSim, ARefusedScanLeavesTheObjectInPlace) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("p0", kVpiInput, mod);
-  vpi_ctx_.CreatePort("p1", kVpiOutput, mod);
-
-  EXPECT_EQ(vpi_scan(VpiHandleOf(mod)), nullptr);
-  EXPECT_EQ(vpi_scan(VpiHandleOf(mod)), nullptr);
-  EXPECT_EQ(vpi_scan(VpiHandleOf(mod)), nullptr);
-
-  EXPECT_EQ(vpi_get(vpiType, VpiHandleOf(mod)), vpiModule);
-  vpiHandle iter = vpi_iterate(vpiPort, VpiHandleOf(mod));
+TEST_F(ScanOfARun, ScanRefusesAHandleThatIsNotAnIterator) {
+  Run(kThreePorts);
+  vpiHandle u = By("top.u");
+  ASSERT_NE(u, nullptr);
+  EXPECT_EQ(vpi_scan(u), nullptr);
+  const PLI_INT32 kRefused = ErrorLevel();
+  EXPECT_EQ(kRefused, vpiError);
+  vpiHandle iter = vpi_iterate(vpiPort, u);
   ASSERT_NE(iter, nullptr);
-  int count = 0;
-  while (vpi_scan(iter) != nullptr) ++count;
-  EXPECT_EQ(count, 2);
+  EXPECT_NE(vpi_scan(iter), nullptr);
+  const PLI_INT32 kScanned = ErrorLevel();
+  EXPECT_EQ(kScanned, 0);
+  EXPECT_EQ(vpi_release_handle(iter), 1);
 }
 
-TEST_F(VpiScanSim, TwoLiveIteratorsScannedInTurnEachKeepTheirOwnPlace) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  const std::vector<VpiHandle> kPorts = {
-      vpi_ctx_.CreatePort("p0", kVpiInput, mod),
-      vpi_ctx_.CreatePort("p1", kVpiOutput, mod),
-      vpi_ctx_.CreatePort("p2", kVpiInout, mod),
-  };
+TEST_F(ScanOfARun, ARefusedScanLeavesTheObjectInPlace) {
+  Run(kThreePorts);
+  vpiHandle u = By("top.u");
+  ASSERT_NE(u, nullptr);
+  EXPECT_EQ(vpi_scan(u), nullptr);
+  EXPECT_EQ(vpi_scan(u), nullptr);
+  EXPECT_EQ(vpi_scan(u), nullptr);
+  EXPECT_EQ(vpi_get(vpiType, u), vpiModule);
+  EXPECT_EQ(PortNamesOfU(), AllPorts());
+}
 
-  vpiHandle first = vpi_iterate(vpiPort, VpiHandleOf(mod));
-  vpiHandle second = vpi_iterate(vpiPort, VpiHandleOf(mod));
+TEST_F(ScanOfARun, TwoLiveIteratorsScannedInTurnEachKeepTheirOwnPlace) {
+  Run(kThreePorts);
+  vpiHandle first = vpi_iterate(vpiPort, By("top.u"));
+  vpiHandle second = vpi_iterate(vpiPort, By("top.u"));
   ASSERT_NE(first, nullptr);
   ASSERT_NE(second, nullptr);
-
-  for (VpiHandle port : kPorts) {
-    EXPECT_EQ(VpiObjectOf(vpi_scan(first)), port);
-    EXPECT_EQ(VpiObjectOf(vpi_scan(second)), port);
+  for (const char* name : {"a", "b", "c"}) {
+    vpiHandle from_first = vpi_scan(first);
+    vpiHandle from_second = vpi_scan(second);
+    ASSERT_NE(from_first, nullptr) << name;
+    ASSERT_NE(from_second, nullptr) << name;
+    EXPECT_EQ(NameOf(from_first), name);
+    EXPECT_EQ(NameOf(from_second), name);
   }
   EXPECT_EQ(vpi_scan(first), nullptr);
   EXPECT_EQ(vpi_scan(second), nullptr);

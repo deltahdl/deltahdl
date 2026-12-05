@@ -29,24 +29,6 @@ class VpiRelationTraversal : public ::testing::Test {
   VpiContext ctx_;
 };
 
-TEST_F(VpiRelationTraversal, AOneToOneRelationIsWalkedWithVpiHandle) {
-  VpiHandle mod = ctx_.CreateModule("top", "top");
-  VpiHandle port = ctx_.CreatePort("p", kVpiInput, mod);
-
-  EXPECT_EQ(VpiObjectOf(vpi_handle(vpiModule, VpiHandleOf(port))), mod);
-}
-
-TEST_F(VpiRelationTraversal, AOneToManyRelationIsWalkedWithVpiScan) {
-  VpiHandle mod = ctx_.CreateModule("top", "top");
-  VpiHandle p0 = ctx_.CreatePort("p0", kVpiInput, mod);
-  VpiHandle p1 = ctx_.CreatePort("p1", kVpiOutput, mod);
-
-  std::vector<vpiHandle> seen = ScanAll(vpi_iterate(vpiPort, VpiHandleOf(mod)));
-  ASSERT_EQ(seen.size(), 2u);
-  EXPECT_EQ(VpiObjectOf(seen[0]), p0);
-  EXPECT_EQ(VpiObjectOf(seen[1]), p1);
-}
-
 TEST_F(VpiRelationTraversal, ARelationFromACircleIsTraversedWithANullRef) {
   VpiHandle top = ctx_.CreateModule("top", "top");
   top->top_module = true;

@@ -86,8 +86,6 @@ std::pair<ClassObject*, std::string_view> ClassMemberNow(VpiObject& obj,
 int VpiContext::CompareObjects(VpiHandle a, VpiHandle b) {
   if (a == nullptr || b == nullptr) return 0;
 
-  if (!a->object_exists || !b->object_exists) return 0;
-
   if (IsClassMemberReference(*a) || IsClassMemberReference(*b)) {
     const auto kMember = ClassMemberNow(*a, sim_ctx_);
     return kMember.first != nullptr && kMember == ClassMemberNow(*b, sim_ctx_)

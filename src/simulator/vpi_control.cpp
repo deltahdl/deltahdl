@@ -338,10 +338,7 @@ PLI_INT32 VpiContext::ReleaseHandleStatus(VpiHandle handle) {
 }
 
 bool VpiContext::HandleValid(VpiHandle handle) const {
-  if (!handle) return false;
-  if (handle->released) return false;
-
-  return handle->object_exists;
+  return handle != nullptr && !handle->released;
 }
 
 void VpiContext::ReleaseHandleWithCallbacks(VpiObject* object) {
@@ -409,21 +406,6 @@ VpiHandle VpiContext::CreateModule(std::string_view name,
   obj->type = kVpiModule;
   obj->name = name;
   obj->full_name = std::move(full_name);
-  object_map_[name] = obj;
-  return obj;
-}
-
-VpiHandle VpiContext::CreatePort(std::string_view name, int direction,
-                                 VpiHandle parent) {
-  auto* obj = AllocObject();
-  obj->type = kVpiPort;
-  obj->name = name;
-  obj->direction = direction;
-  obj->parent = parent;
-  if (parent) {
-    obj->index = static_cast<int>(parent->children.size());
-    parent->children.push_back(obj);
-  }
   object_map_[name] = obj;
   return obj;
 }

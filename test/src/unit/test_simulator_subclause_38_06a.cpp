@@ -34,12 +34,6 @@ TEST_F(VpiGetPropertySim, GetTypeForModule) {
   EXPECT_EQ(vpi_get(vpiType, VpiHandleOf(mod)), vpiModule);
 }
 
-TEST_F(VpiGetPropertySim, GetDirectionForPort) {
-  auto* mod = vpi_ctx_.CreateModule("m", "m");
-  auto* port = vpi_ctx_.CreatePort("din", kVpiInput, mod);
-  EXPECT_EQ(vpi_get(vpiDirection, VpiHandleOf(port)), vpiInput);
-}
-
 TEST_F(VpiGetPropertySim, GetSizeForVariable) {
   auto* var = sim_ctx_.CreateVariable("wide", 32);
   var->value = MakeLogic4VecVal(arena_, 32, 0);

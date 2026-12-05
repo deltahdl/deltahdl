@@ -330,8 +330,6 @@ struct VpiObject {
 
   int iter_type = 0;
 
-  bool object_exists = true;
-
   bool released = false;
 
   int handles_held = 0;

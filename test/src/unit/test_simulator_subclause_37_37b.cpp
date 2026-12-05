@@ -89,5 +89,18 @@ TEST_F(IntermodulePathsOfARun, EachPathKeepsTheDelaysPutToIt) {
   EXPECT_EQ(RiseFallOf(path_e), (std::vector<double>{4.0, 9.0}));
 }
 
+TEST_F(IntermodulePathsOfARun, TheReturnedHandleIsTheObjectItself) {
+  Run(kFanout);
+  vpiHandle out = PortOf("top.a", "o");
+  vpiHandle in = PortOf("top.b", "i");
+  vpiHandle first = vpi_handle_multi(vpiInterModPath, out, in);
+  vpiHandle second = vpi_handle_multi(vpiInterModPath, out, in);
+  ASSERT_NE(first, nullptr);
+  ASSERT_NE(second, nullptr);
+  EXPECT_EQ(vpi_compare_objects(first, second), 1);
+  PutRiseFall(first, 4.0, 6.0);
+  EXPECT_EQ(RiseFallOf(second), (std::vector<double>{4.0, 6.0}));
+}
+
 }  // namespace
 }  // namespace delta

@@ -332,15 +332,6 @@ TEST(LibraryBindingDisplay, VpiBindingPropertiesReturnStringWhenUnset) {
   EXPECT_NE(ctx.GetStr(kVpiConfig, mod), nullptr);
 }
 
-TEST(LibraryBindingDisplay, VpiBindingPropertiesAreModuleScoped) {
-  VpiContext ctx;
-  VpiHandle mod = ctx.CreateModule("top", "top");
-  VpiHandle port = ctx.CreatePort("p", kVpiInput, mod);
-  EXPECT_EQ(ctx.GetStr(kVpiLibrary, port), nullptr);
-  EXPECT_EQ(ctx.GetStr(kVpiCell, port), nullptr);
-  EXPECT_EQ(ctx.GetStr(kVpiConfig, port), nullptr);
-}
-
 TEST(LibraryBindingDisplay, VpiBindingPropertiesAreNullSafe) {
   VpiContext ctx;
   EXPECT_EQ(ctx.GetStr(kVpiLibrary, nullptr), nullptr);

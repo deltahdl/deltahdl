@@ -211,8 +211,6 @@ class VpiContext {
 
   VpiHandle CreateModule(std::string_view name, std::string full_name);
 
-  VpiHandle CreatePort(std::string_view name, int direction, VpiHandle parent);
-
   void PutValueArray(VpiHandle obj, s_vpi_arrayvalue* arrayvalue_p,
                      int* index_p, unsigned int num);
 

@@ -4,7 +4,6 @@
 
 #include "fixture_vpi_run.h"
 #include "simulator/sv_vpi_user.h"
-#include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
@@ -54,18 +53,6 @@ TEST_F(VpiHandleReleaseSim, ReleasingNullIsHarmlessAndReleaseIsIdempotent) {
   vpi_ctx_.ReleaseHandle(mod);
   vpi_ctx_.ReleaseHandle(mod);
   EXPECT_TRUE(mod->released);
-}
-
-TEST_F(VpiHandleReleaseSim, DISABLED_AScanThatRunsOutReleasesItsIterator) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("p", kVpiInput, mod);
-  vpiHandle it = vpi_iterate(vpiPort, VpiHandleOf(mod));
-  ASSERT_NE(it, nullptr);
-  ASSERT_NE(vpi_scan(it), nullptr);
-  ASSERT_EQ(vpi_scan(it), nullptr);
-
-  EXPECT_TRUE(VpiObjectOf(it)->released);
-  EXPECT_FALSE(vpi_ctx_.HandleValid(VpiObjectOf(it)));
 }
 
 TEST_F(VpiHandleReleaseSim, FreeingFrameObjectReleasesSubelementsAndCallbacks) {
@@ -270,6 +257,7 @@ TEST_F(HandleReleaseInARun, AReturningTaskReleasesItsFrameAndItsCallbacks) {
   ASSERT_NE(g_grabbed.callback, nullptr);
   EXPECT_TRUE(Released(g_grabbed.frame));
   EXPECT_TRUE(Released(g_grabbed.callback));
+  EXPECT_FALSE(vpi_.HandleValid(VpiObjectOf(g_grabbed.frame)));
 }
 
 TEST_F(HandleReleaseInARun, DISABLED_AReturningTaskReleasesItsAutomatics) {
@@ -296,6 +284,7 @@ TEST_F(HandleReleaseInARun, AnEndingThreadReleasesItsHandle) {
 
   ASSERT_NE(g_grabbed.thread, nullptr);
   EXPECT_TRUE(Released(g_grabbed.thread));
+  EXPECT_FALSE(vpi_.HandleValid(VpiObjectOf(g_grabbed.thread)));
 }
 
 TEST_F(HandleReleaseInARun, ReclaimingAnObjectReleasesItsAutomaticMembers) {
@@ -319,6 +308,20 @@ TEST_F(HandleReleaseInARun, ReclaimingAnObjectReleasesItsAutomaticMembers) {
   EXPECT_TRUE(Released(g_grabbed.object));
   EXPECT_TRUE(Released(g_grabbed.member));
   EXPECT_FALSE(Released(g_grabbed.static_member));
+  EXPECT_FALSE(vpi_.HandleValid(VpiObjectOf(g_grabbed.object)));
+  EXPECT_TRUE(vpi_.HandleValid(VpiObjectOf(g_grabbed.static_member)));
+}
+
+TEST_F(HandleReleaseInARun, DISABLED_AScanThatRunsOutReleasesItsIterator) {
+  Run("module sub(input p); endmodule\n"
+      "module t; wire w; sub u(w); endmodule\n");
+  vpiHandle it = vpi_iterate(vpiPort, By("t.u"));
+  ASSERT_NE(it, nullptr);
+  ASSERT_NE(vpi_scan(it), nullptr);
+  ASSERT_EQ(vpi_scan(it), nullptr);
+
+  EXPECT_TRUE(Released(it));
+  EXPECT_FALSE(vpi_.HandleValid(VpiObjectOf(it)));
 }
 
 }  // namespace

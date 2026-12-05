@@ -172,17 +172,6 @@ TEST_F(PortContext, PortNameThroughVpiGetStrForInferredAndUnnamed) {
   EXPECT_EQ(vpi_get_str(vpiName, VpiHandleOf(&unnamed_port)), nullptr);
 }
 
-TEST_F(PortContext, PortIndexGivesDeclarationOrder) {
-  VpiObject parent;
-  parent.type = vpiModule;
-  VpiHandle first = ctx_.CreatePort("a", vpiInput, &parent);
-  VpiHandle second = ctx_.CreatePort("b", vpiOutput, &parent);
-  VpiHandle third = ctx_.CreatePort("c", vpiInput, &parent);
-  EXPECT_EQ(vpi_get(vpiPortIndex, VpiHandleOf(first)), 0);
-  EXPECT_EQ(vpi_get(vpiPortIndex, VpiHandleOf(second)), 1);
-  EXPECT_EQ(vpi_get(vpiPortIndex, VpiHandleOf(third)), 2);
-}
-
 TEST_F(PortContext, NullPortSizeIsZero) {
   EXPECT_EQ(VpiPortSize(true, 8), 0);
   EXPECT_EQ(VpiPortSize(false, 8), 8);

@@ -82,5 +82,55 @@ TEST_F(InterModPathOfARun, DISABLED_PortsAtDifferentDepthsReachTheirPath) {
   EXPECT_EQ(kPath.error_level, 0);
 }
 
+constexpr const char* kFannedOut =
+    "module drv(output o); assign o = 1'b1; endmodule\n"
+    "module rcv(input i); endmodule\n"
+    "module top; wire w; drv a(.o(w)); rcv b(.i(w)); rcv c(.i(w));\n"
+    "  initial $noop; endmodule\n";
+
+TEST_F(InterModPathOfARun, HandleMultiOneNullReturnsNull) {
+  Run(kFannedOut);
+  vpiHandle out = PortOf("top.a", "o");
+  vpiHandle in = PortOf("top.b", "i");
+  ASSERT_NE(out, nullptr);
+  ASSERT_NE(in, nullptr);
+  ASSERT_NE(vpi_handle_multi(vpiInterModPath, out, in), nullptr);
+  EXPECT_EQ(vpi_handle_multi(vpiInterModPath, out, nullptr), nullptr);
+  EXPECT_EQ(vpi_handle_multi(vpiInterModPath, nullptr, in), nullptr);
+}
+
+TEST_F(InterModPathOfARun, NoHandleWhenTheSharedObjectIsOfAnotherType) {
+  Run(kFannedOut);
+  vpiHandle out = PortOf("top.a", "o");
+  vpiHandle in = PortOf("top.b", "i");
+  ASSERT_NE(vpi_handle_multi(vpiInterModPath, out, in), nullptr);
+  EXPECT_EQ(vpi_handle_multi(vpiPort, out, in), nullptr);
+  EXPECT_EQ(vpi_handle_multi(vpiNet, out, in), nullptr);
+}
+
+TEST_F(InterModPathOfARun, AThirdReferenceThatReachesTheObjectKeepsIt) {
+  Run(kFannedOut);
+  vpiHandle out = PortOf("top.a", "o");
+  vpiHandle in = PortOf("top.b", "i");
+  vpiHandle path = vpi_handle_multi(vpiInterModPath, out, in);
+  ASSERT_NE(path, nullptr);
+  vpiHandle kept =
+      vpi_handle_multi(vpiInterModPath, out, in, PortOf("top.a", "o"), nullptr);
+  ASSERT_NE(kept, nullptr);
+  EXPECT_EQ(vpi_compare_objects(kept, path), 1);
+}
+
+TEST_F(InterModPathOfARun,
+       DISABLED_AThirdReferenceThatMissesTheObjectLeavesNone) {
+  Run(kFannedOut);
+  vpiHandle out = PortOf("top.a", "o");
+  vpiHandle to_b = PortOf("top.b", "i");
+  vpiHandle to_c = PortOf("top.c", "i");
+  ASSERT_NE(vpi_handle_multi(vpiInterModPath, out, to_b), nullptr);
+  ASSERT_NE(vpi_handle_multi(vpiInterModPath, out, to_c), nullptr);
+  EXPECT_EQ(vpi_handle_multi(vpiInterModPath, out, to_b, to_c, nullptr),
+            nullptr);
+}
+
 }  // namespace
 }  // namespace delta
