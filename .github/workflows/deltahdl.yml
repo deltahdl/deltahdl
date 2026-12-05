@@ -272,9 +272,6 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-cpp-definition-is-used:
-    needs:
-      - clang-tidy-src
-      - clang-tidy-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -373,7 +370,10 @@ jobs:
     if: >-
       !cancelled()
       && needs.build-coverage-integration-tests.result == 'success'
-    needs: build-coverage-integration-tests
+      && needs.build-coverage-unit-tests.result == 'success'
+    needs:
+      - build-coverage-integration-tests
+      - build-coverage-unit-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1002,9 +1002,12 @@ jobs:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: >-
       !cancelled()
+      && needs.build-coverage-integration-tests.result == 'success'
       && needs.build-coverage-unit-tests.result == 'success'
     name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
-    needs: build-coverage-unit-tests
+    needs:
+      - build-coverage-integration-tests
+      - build-coverage-unit-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1418,6 +1421,8 @@ jobs:
           - '10'
           - '11'
           - '12'
+          - '13'
+          - '14'
   build-libdeltahdl-for-coverage-testing:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -1521,6 +1526,7 @@ jobs:
           - '14'
           - '15'
           - '16'
+          - '17'
   build-macos-26-arm64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -2060,6 +2066,7 @@ jobs:
           - '14'
           - '15'
           - '16'
+          - '17'
   clang-tidy-src:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
@@ -2251,6 +2258,7 @@ jobs:
           - '14'
           - '15'
           - '16'
+          - '17'
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
@@ -3953,6 +3961,7 @@ jobs:
           - '11'
           - '12'
           - '13'
+          - '14'
   unit-test-macos-26-arm64-clang:
     if: ${{ !cancelled() && !failure() }}
     needs: build-macos-26-arm64-clang
