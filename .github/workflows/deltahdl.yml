@@ -2046,7 +2046,6 @@ jobs:
             xargs clang-format \
             --dry-run --Werror --style=google
   clang-include-cleaner-headers:
-    name: clang-include-cleaner-headers-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2061,16 +2060,16 @@ jobs:
           cmake -B build \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: >-
-          List this shard's headers (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: List the headers
         run: |
           find src lib/cpp -name '*.h' -not -path src/simulator/vpi_user.h |
-            sort |
-            awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/headers"
+            sort > "$RUNNER_TEMP/headers"
           wc -l < "$RUNNER_TEMP/headers"
-      - name: Write a compile command for every header of the shard
+          if [ ! -s "$RUNNER_TEMP/headers" ]; then
+            echo "::error::src and lib/cpp hold no header to check"
+            exit 1
+          fi
+      - name: Write a compile command for every header
         run: |
           mkdir -p build/headers
           jq '
@@ -2084,7 +2083,7 @@ jobs:
             --args $(sed "s#^#$PWD/#" "$RUNNER_TEMP/headers") \
             > build/headers/compile_commands.json
           jq length build/headers/compile_commands.json
-      - name: Check every header of the shard includes what it uses and only that
+      - name: Check every header includes what it uses and only that
         run: |
           xargs -r -P "$(nproc)" -n 1 sh -c '
             out=$(clang-include-cleaner -p build/headers --print=changes "$0" 2>&1)
@@ -2095,15 +2094,6 @@ jobs:
               exit 1
             fi
             echo "$0: includes match uses"' < "$RUNNER_TEMP/headers"
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
   clang-tidy-src:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
