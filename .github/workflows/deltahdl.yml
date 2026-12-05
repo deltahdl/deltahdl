@@ -450,10 +450,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.build-coverage-integration-tests.result == 'success'
-      && needs.build-coverage-unit-tests.result == 'success'
-    needs:
-      - build-coverage-integration-tests
-      - build-coverage-unit-tests
+    needs: build-coverage-integration-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1043,11 +1040,9 @@ jobs:
     if: >-
       !cancelled()
       && needs.build-coverage-integration-tests.result == 'success'
-      && needs.build-coverage-unit-tests.result == 'success'
       && needs.link-coverage-lib.result == 'success'
     needs:
       - build-coverage-integration-tests
-      - build-coverage-unit-tests
       - link-coverage-lib
     runs-on: ubuntu-latest
     steps:
@@ -1083,11 +1078,8 @@ jobs:
     if: >-
       !cancelled()
       && needs.build-coverage-integration-tests.result == 'success'
-      && needs.build-coverage-unit-tests.result == 'success'
     name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
-    needs:
-      - build-coverage-integration-tests
-      - build-coverage-unit-tests
+    needs: build-coverage-integration-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1285,7 +1277,9 @@ jobs:
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     name: build-coverage-integration-tests-shard-${{ matrix.shard }}
-    needs: link-coverage-lib
+    needs:
+      - build-coverage-unit-tests
+      - link-coverage-lib
     outputs:
       llvm-major: ${{ needs.link-coverage-lib.outputs.llvm-major }}
     runs-on: ubuntu-latest
@@ -1385,6 +1379,22 @@ jobs:
           - '00'
           - '01'
           - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
+          - '14'
+          - '15'
+          - '16'
+          - '17'
+          - '18'
   build-coverage-unit-tests:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -1503,6 +1513,10 @@ jobs:
           - '12'
           - '13'
           - '14'
+          - '15'
+          - '16'
+          - '17'
+          - '18'
   build-libdeltahdl-for-coverage-testing:
     env:
       CCACHE_COMPRESSLEVEL: '10'
