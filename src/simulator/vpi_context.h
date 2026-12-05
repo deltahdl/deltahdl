@@ -102,8 +102,6 @@ class VpiContext {
                      int flags);
   VpiHandle RegisterCb(s_cb_data* data);
   int RemoveCb(VpiHandle cb_handle);
-  int ExecuteCallback(VpiHandle cb_handle);
-  void RegisterCbValueChange(const s_cb_data& data);
 
   int DispatchCallbacks(int reason, VpiHandle obj = nullptr,
                         void* user_data = nullptr);

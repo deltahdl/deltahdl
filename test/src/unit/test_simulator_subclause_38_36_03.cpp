@@ -142,19 +142,6 @@ TEST_F(VpiActionFeatureCallbacks, DispatchActionCallbackPassesReason) {
   EXPECT_EQ(g_seen_reason, cbStartOfSimulation);
 }
 
-TEST_F(VpiActionFeatureCallbacks, ExecutingCallbackDeliversUserData) {
-  int payload = 7;
-  s_cb_data cb = {};
-  cb.reason = cbEndOfSimulation;
-  cb.cb_rtn = &RecordingCb;
-  cb.user_data = reinterpret_cast<PLI_BYTE8*>(&payload);
-  vpiHandle h = vpi_register_cb(&cb);
-  ASSERT_NE(h, nullptr);
-
-  vpi_ctx_.ExecuteCallback(VpiObjectOf(h));
-  EXPECT_EQ(g_seen_user_data, &payload);
-}
-
 TEST_F(VpiActionFeatureCallbacks, SignalCallbackPreservesSignalNumber) {
   s_cb_data cb = {};
   cb.reason = cbSignal;
@@ -496,6 +483,32 @@ void RunAndEnd(const char* src) {
   ASSERT_NE(design, nullptr);
   LowerAndRun(design, f);
   f.scheduler.EndSimulation();
+}
+
+int g_ended_reason = 0;
+PLI_BYTE8* g_ended_user_data = nullptr;
+
+int RecordEndOfSimulationData(s_cb_data* data) {
+  g_ended_reason = data->reason;
+  g_ended_user_data = data->user_data;
+  return 0;
+}
+
+TEST_F(VpiLifetimeCallbacksInARun,
+       TheEndOfSimulationActionIsPassedItsReasonAndUserData) {
+  g_ended_reason = 0;
+  g_ended_user_data = nullptr;
+  PLI_BYTE8 payload[] = "ended";
+  s_cb_data ended = {};
+  ended.reason = cbEndOfSimulation;
+  ended.cb_rtn = &RecordEndOfSimulationData;
+  ended.user_data = payload;
+  ASSERT_NE(vpi_register_cb(&ended), nullptr);
+
+  RunAndEnd("module t; int r; initial r = 1; endmodule\n");
+
+  EXPECT_EQ(g_ended_reason, cbEndOfSimulation);
+  EXPECT_EQ(g_ended_user_data, payload);
 }
 
 TEST_F(VpiLifetimeCallbacksInARun,

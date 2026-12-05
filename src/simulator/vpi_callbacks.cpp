@@ -11,7 +11,6 @@
 #include "simulator/net.h"
 #include "simulator/scheduler.h"
 #include "simulator/sv_vpi_user.h"
-#include "simulator/variable.h"
 #include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_data_structs.h"
@@ -276,24 +275,6 @@ int VpiContext::RemoveCb(VpiHandle cb_handle) {
     return 1;
   }
   return 0;
-}
-
-int VpiContext::ExecuteCallback(VpiHandle cb_handle) {
-  if (!cb_handle || cb_handle->type != kVpiCallback) return 0;
-  int idx = cb_handle->index;
-  if (idx < 0 || idx >= static_cast<int>(callbacks_.size())) return 0;
-  s_cb_data& cb = callbacks_[idx];
-  if (!cb.cb_rtn) return 0;
-  return cb.cb_rtn(&cb);
-}
-
-void VpiContext::RegisterCbValueChange(const s_cb_data& data) {
-  if (!data.obj || !VpiObjectOf(data.obj)->var) return;
-  void* user_data = data.user_data;
-  VpiObjectOf(data.obj)->var->AddWatcher([user_data]() {
-    if (user_data) *static_cast<bool*>(user_data) = true;
-    return true;
-  });
 }
 
 static void VpiCollectModuleWideStmtTargets(VpiObject* scope,
