@@ -1957,7 +1957,6 @@ jobs:
           - 38
           - 39
   cache-googletest:
-    needs: build-coverage-lib
     outputs:
       archive-sha256: ${{ steps.googletest.outputs.sha256 }}
       tag: ${{ steps.googletest.outputs.tag }}

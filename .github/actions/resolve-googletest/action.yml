@@ -6,9 +6,9 @@ description: >-
   that copy instead of asking github.com for it. The cache-googletest job
   runs it once and hands its outputs to the jobs after the coverage library
   through fetch-googletest; clang-tidy-test and clang-include-cleaner-headers
-  run before that job, each gated by one job alone, so each of their shards
-  runs it itself, and only a release the cache does not yet hold is
-  downloaded.
+  are each gated by one job alone and cannot read that job's outputs, so
+  each of their shards runs it itself, and only a release the cache does
+  not yet hold is downloaded.
 name: Resolve googletest
 outputs:
   sha256:
