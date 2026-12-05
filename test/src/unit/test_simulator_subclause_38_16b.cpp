@@ -102,6 +102,28 @@ class ArrayReadsOfARun : public VpiDesignRun {
   }
 
   template <typename T>
+  static std::vector<T> FromTheInterface(const char* name, PLI_UINT32 format,
+                                         T* ArrayValueArms::* arm,
+                                         std::size_t count) {
+    s_vpi_arrayvalue av = {};
+    av.format = format;
+    PLI_INT32 index[1] = {1};
+    vpi_get_value_array(By(name), &av, index, 2);
+    s_vpi_error_info info = {};
+    const PLI_INT32 kLevel = vpi_chk_error(&info);
+    if (kLevel != 0 || av.value.*arm == nullptr) return {};
+    return std::vector<T>(av.value.*arm, av.value.*arm + count);
+  }
+
+  static std::vector<int> AsBytes(const std::vector<PLI_BYTE8>& raw) {
+    std::vector<int> bytes;
+    for (const PLI_BYTE8 kByte : raw) {
+      bytes.push_back(static_cast<unsigned char>(kByte));
+    }
+    return bytes;
+  }
+
+  template <typename T>
   static std::vector<T> Numbers(const char* name, PLI_UINT32 format,
                                 T* ArrayValueArms::* arm) {
     Reading<T> read = ReadInto(name, format, arm, {{0}, 3}, 3);
@@ -189,17 +211,50 @@ TEST_F(ArrayReadsOfARun, ARawFormatCarriesAnElementWiderThan64Bits) {
 }
 
 TEST_F(ArrayReadsOfARun, WithoutTheUserAllocFlagTheInterfaceHoldsTheValues) {
-  Run("module top; int ia[3] = '{7, 8, 9}; initial $noop; endmodule\n");
-  s_vpi_arrayvalue av = {};
-  av.format = vpiIntVal;
-  PLI_INT32 index[1] = {1};
-  vpi_get_value_array(By("top.ia"), &av, index, 2);
-  s_vpi_error_info info = {};
-  const PLI_INT32 kLevel = vpi_chk_error(&info);
-  EXPECT_EQ(kLevel, 0);
-  ASSERT_NE(av.value.integers, nullptr);
-  EXPECT_EQ(av.value.integers[0], 8);
-  EXPECT_EQ(av.value.integers[1], 9);
+  Run("module top;\n"
+      "  int ia[3] = '{7, 8, 9}; shortint sa[3] = '{1, -2, 3};\n"
+      "  longint la[3] = '{1, 64'h1122334455667788, 3};\n"
+      "  real ra[3] = '{0.5, 1.5, 2.5};\n"
+      "  shortreal fa[3] = '{0.25, 0.75, 1.25};\n"
+      "  time ta[3] = '{10, 64'h1_0000_0002, 30};\n"
+      "  logic [39:0] wa[3] = '{0, 40'hAB_1234_5678, 40'h5};\n"
+      "  logic [11:0] na[3] = '{0, 12'hABC, 12'b1x0z_0000_0001};\n"
+      "  initial $noop;\n"
+      "endmodule\n");
+  EXPECT_EQ(FromTheInterface("top.ia", vpiIntVal, &ArrayValueArms::integers, 2),
+            (std::vector<PLI_INT32>{8, 9}));
+  EXPECT_EQ(
+      FromTheInterface("top.sa", vpiShortIntVal, &ArrayValueArms::shortints, 2),
+      (std::vector<PLI_INT16>{-2, 3}));
+  EXPECT_EQ(
+      FromTheInterface("top.la", vpiLongIntVal, &ArrayValueArms::longints, 2),
+      (std::vector<PLI_INT64>{0x1122334455667788LL, 3}));
+  EXPECT_EQ(FromTheInterface("top.ra", vpiRealVal, &ArrayValueArms::reals, 2),
+            (std::vector<double>{1.5, 2.5}));
+  EXPECT_EQ(FromTheInterface("top.fa", vpiShortRealVal,
+                             &ArrayValueArms::shortreals, 2),
+            (std::vector<float>{0.75F, 1.25F}));
+  EXPECT_EQ(AsBytes(FromTheInterface("top.na", vpiRawFourStateVal,
+                                     &ArrayValueArms::rawvals, 8)),
+            (std::vector<int>{0xBC, 0x0A, 0, 0, 0x01, 0x0C, 0, 0x05}));
+  EXPECT_EQ(AsBytes(FromTheInterface("top.na", vpiRawTwoStateVal,
+                                     &ArrayValueArms::rawvals, 4)),
+            (std::vector<int>{0xBC, 0x0A, 0x01, 0x0C}));
+  const std::vector<s_vpi_time> kTimes =
+      FromTheInterface("top.ta", vpiTimeVal, &ArrayValueArms::times, 2);
+  ASSERT_EQ(kTimes.size(), 2U);
+  EXPECT_EQ(kTimes[0].high, 1U);
+  EXPECT_EQ(kTimes[0].low, 2U);
+  EXPECT_EQ(kTimes[1].high, 0U);
+  EXPECT_EQ(kTimes[1].low, 30U);
+  std::vector<PLI_UINT32> words;
+  for (const s_vpi_vecval& word :
+       FromTheInterface("top.wa", vpiVectorVal, &ArrayValueArms::vectors, 4)) {
+    words.push_back(word.aval);
+    words.push_back(word.bval);
+  }
+  EXPECT_EQ(words, (std::vector<PLI_UINT32>{0x12345678U, 0U, 0xABU, 0U, 5U, 0U,
+                                            0U, 0U}));
 }
 
 TEST_F(ArrayReadsOfARun, VectorFormatTakesOneOrTwoWordsAtTheBoundaries) {
