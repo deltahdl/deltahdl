@@ -271,6 +271,7 @@ void ScopedWalk::WalkStmt(const Stmt* stmt, const NameScope& outer) {
   }
   WalkDeclaredTypes(stmt->for_init_types, stmt->range.start, scope);
   WalkAttributes(stmt->attrs, scope);
+  VisitStmt(*stmt, scope);
   ForEachChildExpr(stmt, [&](const Expr* e) { WalkExpr(e, scope); });
   WalkExpr(stmt->assert_disable_iff, scope);
   WalkEvents(stmt->assert_clock, scope);

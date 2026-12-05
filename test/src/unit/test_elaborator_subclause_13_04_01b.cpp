@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <initializer_list>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "fixture_elaborator.h"
 #include "helpers_parentheses_marks.h"
@@ -12,6 +16,48 @@ namespace {
 
 constexpr std::string_view kCallParentheses =
     "used as an implicit variable shall include its parentheses";
+
+constexpr std::string_view kVoidOperand = "used as expression operand";
+
+constexpr std::string_view kName = "{N}";
+
+constexpr std::string_view kOperandForms[] = {
+    "x = {N}^;",
+    "x = {N}^ + 1;",
+    "x = g({N}^);",
+    "if ({N}^) x = 1;",
+    "begin automatic int v = {N}^; end",
+    "x = {N}^[0];",
+    "x = {N}^.size();",
+    "x = {N}^.nothing;"};
+
+std::string OperandsOf(std::string_view name) {
+  std::string uses;
+  for (std::string_view form : kOperandForms) {
+    std::string use(form);
+    use.replace(use.find(kName), kName.size(), name);
+    uses += "    " + use + "\n";
+  }
+  return uses;
+}
+
+std::string OperandsOf(std::initializer_list<std::string_view> names) {
+  std::string uses;
+  for (std::string_view name : names) uses += OperandsOf(name);
+  return uses;
+}
+
+void ExpectEachMarkedOperandReported(const std::string& source) {
+  ElabFixture f;
+  ElaborateSrc(WithParenthesesAs(source, ""), f);
+  const std::vector<uint32_t> kLines = LinesHolding(source, kParentheses);
+  EXPECT_EQ(f.diag.ErrorCount(), kLines.size());
+  for (uint32_t line : kLines) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(), kVoidOperand, line, "13.4.1"))
+        << line;
+  }
+}
 
 TEST(FunctionReturnElaboration,
      AFunctionNamedWithoutItsParenthesesAsAnImplicitVariableIsReported) {
@@ -200,6 +246,189 @@ TEST(FunctionReturnElaboration,
              "    x = F.member;\n"
              "    x = V.member;\n"
              "    x = B.blk.v;\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
+TEST(FunctionReturnElaboration,
+     AVoidFunctionNamedWithoutItsParenthesesAsAnOperandIsReported) {
+  ExpectEachMarkedOperandReported(
+      "function int g(int a); return a; endfunction\n"
+      "function void uv; endfunction\n"
+      "function void uf;\n"
+      "  int x;\n" +
+      OperandsOf("uv") +
+      "endfunction\n"
+      "package p;\n"
+      "  function int g(int a); return a; endfunction\n"
+      "  function void pv; endfunction\n"
+      "  function void pf;\n"
+      "    int x;\n" +
+      OperandsOf("pv") +
+      "  endfunction\n"
+      "endpackage\n"
+      "class B;\n"
+      "  function void bv; endfunction\n"
+      "  static function void sv; endfunction\n"
+      "endclass\n"
+      "typedef B bt;\n"
+      "class C extends B;\n"
+      "  int x;\n"
+      "  B h;\n"
+      "  function void cv; endfunction\n"
+      "  function void t;\n" +
+      OperandsOf({"cv", "this.cv", "super.bv", "h.bv", "B::sv"}) +
+      "  endfunction\n"
+      "endclass\n"
+      "interface ifc;\n"
+      "  int x;\n"
+      "  function void iv; endfunction\n"
+      "  initial begin\n" +
+      OperandsOf("iv") +
+      "  end\n"
+      "endinterface\n"
+      "program prg;\n"
+      "  int x;\n"
+      "  function void rv; endfunction\n"
+      "  initial begin\n" +
+      OperandsOf("rv") +
+      "  end\n"
+      "endprogram\n"
+      "checker chk(logic clk);\n"
+      "  function void kv; endfunction\n"
+      "  always_comb assert (kv^);\n"
+      "  always_comb assert (kv^ + 1);\n"
+      "  always_comb assert (g(kv^));\n"
+      "  always_comb assert (kv^[0]);\n"
+      "  always_comb assert (kv^.size());\n"
+      "  always_comb assert (kv^.nothing);\n"
+      "endchecker\n"
+      "module m(input logic clk);\n"
+      "  function void V; endfunction\n"
+      "  function void D(int a = 1); endfunction\n"
+      "  int x;\n"
+      "  wire w;\n"
+      "  B o = new;\n"
+      "  bt th = new;\n"
+      "  ifc u();\n"
+      "  virtual ifc vi = u;\n"
+      "  prg r();\n"
+      "  chk c(clk);\n"
+      "  int mv = V^;\n"
+      "  assign w = V^;\n"
+      "  if (1) begin : gb\n"
+      "    function void gv; endfunction\n"
+      "    int gx = gv^;\n"
+      "    initial begin\n" +
+      OperandsOf("gv") +
+      "    end\n"
+      "  end\n"
+      "  task automatic tk;\n" +
+      OperandsOf("V") +
+      "  endtask\n"
+      "  initial begin\n" +
+      OperandsOf({"V", "D", "uv", "$unit::uv", "p::pv", "u.iv", "o.bv", "th.bv",
+                  "B::sv"}) +
+      "    x = vi.iv^;\n"
+      "    x = vi.iv^ + 1;\n"
+      "    x = g(vi.iv^);\n"
+      "    if (vi.iv^) x = 1;\n"
+      "    begin automatic int v = vi.iv^; end\n"
+      "    x = vi.iv^[0];\n"
+      "  end\n"
+      "endmodule\n");
+}
+
+TEST(FunctionReturnElaboration,
+     AVoidFunctionNamedWithoutItsParenthesesAsAStatementIsAccepted) {
+  EXPECT_TRUE(
+      ElabOk("function void uv; endfunction\n"
+             "function void uf;\n"
+             "  uv;\n"
+             "endfunction\n"
+             "package p;\n"
+             "  function void pv; endfunction\n"
+             "  function void pf;\n"
+             "    pv;\n"
+             "  endfunction\n"
+             "endpackage\n"
+             "class B;\n"
+             "  function void bv; endfunction\n"
+             "  static function void sv; endfunction\n"
+             "  function int nm; return 1; endfunction\n"
+             "endclass\n"
+             "typedef B bt;\n"
+             "class C extends B;\n"
+             "  B h;\n"
+             "  function void cv; endfunction\n"
+             "  function void t;\n"
+             "    cv;\n"
+             "    this.cv;\n"
+             "    super.bv;\n"
+             "    h.bv;\n"
+             "    B::sv;\n"
+             "  endfunction\n"
+             "endclass\n"
+             "interface ifc;\n"
+             "  int x;\n"
+             "  function void iv; int member; endfunction\n"
+             "  initial begin\n"
+             "    iv;\n"
+             "    x = iv.member;\n"
+             "  end\n"
+             "endinterface\n"
+             "program prg;\n"
+             "  int x;\n"
+             "  function void rv; int member; endfunction\n"
+             "  initial begin\n"
+             "    rv;\n"
+             "    x = rv.member;\n"
+             "  end\n"
+             "endprogram\n"
+             "module m;\n"
+             "  function void V; int member; endfunction\n"
+             "  function void D(int a = 1); endfunction\n"
+             "  int x;\n"
+             "  logic a;\n"
+             "  sequence framed(sequence q);\n"
+             "    q;\n"
+             "  endsequence\n"
+             "  sequence matched;\n"
+             "    (a, V);\n"
+             "  endsequence\n"
+             "  sequence listed;\n"
+             "    framed((a, V));\n"
+             "  endsequence\n"
+             "  B o = new;\n"
+             "  bt th = new;\n"
+             "  ifc u();\n"
+             "  virtual ifc vi = u;\n"
+             "  prg r();\n"
+             "  int mv = V.member;\n"
+             "  if (1) begin : gb\n"
+             "    function void gv; int member; endfunction\n"
+             "    initial begin\n"
+             "      gv;\n"
+             "      x = gv.member;\n"
+             "    end\n"
+             "  end\n"
+             "  task automatic tk;\n"
+             "    V;\n"
+             "    x = V.member;\n"
+             "  endtask\n"
+             "  initial begin\n"
+             "    V;\n"
+             "    D;\n"
+             "    uv;\n"
+             "    $unit::uv;\n"
+             "    p::pv;\n"
+             "    u.iv;\n"
+             "    vi.iv;\n"
+             "    o.bv;\n"
+             "    th.bv;\n"
+             "    B::sv;\n"
+             "    x = V.member;\n"
+             "    x = o.nm;\n"
              "  end\n"
              "endmodule\n"));
 }
