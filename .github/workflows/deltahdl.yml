@@ -304,23 +304,7 @@ jobs:
       - pylint-test
       - yamllint
     outputs:
-      assert-coverage-of-each-tier: ${{ needs.determine-which-script-tests-to-run.outputs.assert-coverage-of-each-tier }}
-      assert-coverage-of-each-tier-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-coverage-of-each-tier-key }}
-      assert-no-duplicate-type-definitions: ${{ needs.determine-which-script-tests-to-run.outputs.assert-no-duplicate-type-definitions }}
-      assert-no-duplicate-type-definitions-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-no-duplicate-type-definitions-key }}
-      assert-subclause-citations: ${{ needs.determine-which-script-tests-to-run.outputs.assert-subclause-citations }}
-      assert-subclause-citations-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-subclause-citations-key }}
-      assert-tests-are-in-their-tier: ${{ needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier }}
-      assert-tests-are-in-their-tier-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier-key }}
-      lib-run-tests-common: ${{ needs.determine-which-script-tests-to-run.outputs.lib-run-tests-common }}
-      lib-run-tests-common-key: ${{ needs.determine-which-script-tests-to-run.outputs.lib-run-tests-common-key }}
-      lib-test-utils: ${{ needs.determine-which-script-tests-to-run.outputs.lib-test-utils }}
-      lib-test-utils-key: ${{ needs.determine-which-script-tests-to-run.outputs.lib-test-utils-key }}
       llvm-major: ${{ steps.llvm.outputs.major }}
-      run-supplemental-e2e-tests: ${{ needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests }}
-      run-supplemental-e2e-tests-key: ${{ needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests-key }}
-      run-sv-tests: ${{ needs.determine-which-script-tests-to-run.outputs.run-sv-tests }}
-      run-sv-tests-key: ${{ needs.determine-which-script-tests-to-run.outputs.run-sv-tests-key }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3555,8 +3539,10 @@ jobs:
     if: >-
       !cancelled()
       && !failure()
-      && needs.assert-cpp-definition-is-used.outputs.assert-coverage-of-each-tier == 'untested'
-    needs: assert-cpp-definition-is-used
+      && needs.determine-which-script-tests-to-run.outputs.assert-coverage-of-each-tier == 'untested'
+    needs:
+      - assert-cpp-definition-is-used
+      - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3564,14 +3550,16 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: assert_coverage_of_each_tier
-          record-key: ${{ needs.assert-cpp-definition-is-used.outputs.assert-coverage-of-each-tier-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-coverage-of-each-tier-key }}
           tests: test/scripts/assert_coverage_of_each_tier/
   test-assert-no-duplicate-type-definitions:
     if: >-
       !cancelled()
       && !failure()
-      && needs.assert-cpp-definition-is-used.outputs.assert-no-duplicate-type-definitions == 'untested'
-    needs: assert-cpp-definition-is-used
+      && needs.determine-which-script-tests-to-run.outputs.assert-no-duplicate-type-definitions == 'untested'
+    needs:
+      - assert-cpp-definition-is-used
+      - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3579,14 +3567,16 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: assert_no_duplicate_type_definitions
-          record-key: ${{ needs.assert-cpp-definition-is-used.outputs.assert-no-duplicate-type-definitions-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-no-duplicate-type-definitions-key }}
           tests: test/scripts/assert_no_duplicate_type_definitions/unit/
   test-assert-subclause-citations:
     if: >-
       !cancelled()
       && !failure()
-      && needs.assert-cpp-definition-is-used.outputs.assert-subclause-citations == 'untested'
-    needs: assert-cpp-definition-is-used
+      && needs.determine-which-script-tests-to-run.outputs.assert-subclause-citations == 'untested'
+    needs:
+      - assert-cpp-definition-is-used
+      - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3594,14 +3584,16 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: assert_subclause_citations
-          record-key: ${{ needs.assert-cpp-definition-is-used.outputs.assert-subclause-citations-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-subclause-citations-key }}
           tests: test/scripts/assert_subclause_citations/unit/
   test-assert-tests-are-in-their-tier:
     if: >-
       !cancelled()
       && !failure()
-      && needs.assert-cpp-definition-is-used.outputs.assert-tests-are-in-their-tier == 'untested'
-    needs: assert-cpp-definition-is-used
+      && needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier == 'untested'
+    needs:
+      - assert-cpp-definition-is-used
+      - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3609,14 +3601,16 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: assert_tests_are_in_their_tier
-          record-key: ${{ needs.assert-cpp-definition-is-used.outputs.assert-tests-are-in-their-tier-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier-key }}
           tests: test/scripts/assert_tests_are_in_their_tier/unit/
   test-lib-run-tests-common:
     if: >-
       !cancelled()
       && !failure()
-      && needs.assert-cpp-definition-is-used.outputs.lib-run-tests-common == 'untested'
-    needs: assert-cpp-definition-is-used
+      && needs.determine-which-script-tests-to-run.outputs.lib-run-tests-common == 'untested'
+    needs:
+      - assert-cpp-definition-is-used
+      - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3624,14 +3618,16 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: lib.python.run_tests_common
-          record-key: ${{ needs.assert-cpp-definition-is-used.outputs.lib-run-tests-common-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.lib-run-tests-common-key }}
           tests: test/lib/python/run_tests_common/
   test-lib-test-utils:
     if: >-
       !cancelled()
       && !failure()
-      && needs.assert-cpp-definition-is-used.outputs.lib-test-utils == 'untested'
-    needs: assert-cpp-definition-is-used
+      && needs.determine-which-script-tests-to-run.outputs.lib-test-utils == 'untested'
+    needs:
+      - assert-cpp-definition-is-used
+      - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3639,14 +3635,16 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: lib.python.test_utils
-          record-key: ${{ needs.assert-cpp-definition-is-used.outputs.lib-test-utils-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.lib-test-utils-key }}
           tests: test/lib/python/test_utils/unit/
   test-run-supplemental-e2e-tests:
     if: >-
       !cancelled()
       && !failure()
-      && needs.assert-cpp-definition-is-used.outputs.run-supplemental-e2e-tests == 'untested'
-    needs: assert-cpp-definition-is-used
+      && needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'untested'
+    needs:
+      - assert-cpp-definition-is-used
+      - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3654,14 +3652,16 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: run_supplemental_e2e_tests
-          record-key: ${{ needs.assert-cpp-definition-is-used.outputs.run-supplemental-e2e-tests-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests-key }}
           tests: test/scripts/run_supplemental_e2e_tests/
   test-run-sv-tests:
     if: >-
       !cancelled()
       && !failure()
-      && needs.assert-cpp-definition-is-used.outputs.run-sv-tests == 'untested'
-    needs: assert-cpp-definition-is-used
+      && needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'untested'
+    needs:
+      - assert-cpp-definition-is-used
+      - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3669,7 +3669,7 @@ jobs:
         uses: ./.github/actions/test-python-package
         with:
           package: run_sv_tests
-          record-key: ${{ needs.assert-cpp-definition-is-used.outputs.run-sv-tests-key }}
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.run-sv-tests-key }}
           tests: test/scripts/run_sv_tests/
   unit-test-asan-ubsan:
     env:
