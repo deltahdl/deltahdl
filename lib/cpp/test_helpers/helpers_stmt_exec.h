@@ -29,6 +29,6 @@ inline SimCoroutine DriverCoroutine(const Stmt* stmt, SimContext& ctx,
 inline StmtResult RunStmt(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   DriverResult result;
   auto coro = DriverCoroutine(stmt, ctx, arena, &result);
-  coro.Resume();
+  coro.handle.resume();
   return result.value;
 }
