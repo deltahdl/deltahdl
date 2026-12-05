@@ -21,7 +21,6 @@ TEST(ClassSim, WeakReferenceDoesNotPreventGc) {
   wr.referent_handle = handle;
   f.ctx.RegisterWeakReference(&wr);
 
-  f.ctx.ReleaseObject(handle);
   f.ctx.CollectGarbage();
 
   EXPECT_EQ(f.ctx.GetClassObject(handle), nullptr);
@@ -36,7 +35,6 @@ TEST(ClassSim, WeakReferenceClearedWhenReferentCollected) {
   wr.referent_handle = handle;
   f.ctx.RegisterWeakReference(&wr);
 
-  f.ctx.ReleaseObject(handle);
   f.ctx.CollectGarbage();
 
   EXPECT_EQ(wr.Get(), kNullClassHandle);
@@ -54,7 +52,6 @@ TEST(ClassSim, MultipleWeakRefsClearedAtomically) {
   wr2.referent_handle = handle;
   f.ctx.RegisterWeakReference(&wr2);
 
-  f.ctx.ReleaseObject(handle);
   f.ctx.CollectGarbage();
 
   EXPECT_EQ(wr1.Get(), kNullClassHandle);
@@ -73,7 +70,6 @@ TEST(ClassSim, WeakReferenceInstanceIsGcEligible) {
   auto* wr_type = MakeClassType(f, "weak_reference", {"referent_handle"});
   auto [wr_handle, wr_obj] = MakeObj(f, wr_type);
 
-  f.ctx.ReleaseObject(wr_handle);
   f.ctx.CollectGarbage();
 
   EXPECT_EQ(f.ctx.GetClassObject(wr_handle), nullptr);

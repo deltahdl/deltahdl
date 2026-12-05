@@ -28,12 +28,6 @@ struct Expr;
 struct ModuleItem;
 class Arena;
 
-enum class Reachability : std::uint8_t {
-  kStronglyReachable,
-  kWeaklyReachable,
-  kUnreachable,
-};
-
 struct ClassTypeInfo;
 struct ClassTypespecInfo;
 
@@ -181,8 +175,6 @@ struct ClassObject {
       if (!cb()) watchers.push_back(std::move(cb));
     }
   }
-
-  uint32_t ref_count = 0;
 
   uint64_t handle = kNullClassHandle;
 

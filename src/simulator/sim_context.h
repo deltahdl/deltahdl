@@ -256,7 +256,6 @@ class SimContext : public DeclaredNameTables,
   void AddPendingViolation(SourceLoc loc, std::string msg, Subclause subclause,
                            CaseQualifier qual = CaseQualifier::kUnique);
   void FlushPendingViolations();
-  void MaturePendingViolations();
 
   void FlushPendingDeferredReports();
 
@@ -374,17 +373,10 @@ class SimContext : public DeclaredNameTables,
 
   uint64_t AllocateClassObject(ClassObject* obj);
   ClassObject* GetClassObject(uint64_t handle) const;
-  void DeallocateClassObject(uint64_t handle);
-
-  void RetainObject(uint64_t handle);
-  void ReleaseObject(uint64_t handle);
-
-  Reachability GetReachability(uint64_t handle) const;
 
   void CollectGarbage();
 
   void RegisterWeakReference(WeakReference* wr);
-  void UnregisterWeakReference(WeakReference* wr);
 
   uint64_t AllocateWeakReference(uint64_t referent_handle, Arena& arena);
   WeakReference* FindWeakReferenceByHandle(uint64_t handle) const;

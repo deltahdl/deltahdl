@@ -130,7 +130,6 @@ TEST(ClassSim, WeakRefGetReturnsNullAfterGc) {
   ASSERT_NE(wr, nullptr);
   EXPECT_EQ(wr->Get(), handle);
 
-  f.ctx.ReleaseObject(handle);
   f.ctx.CollectGarbage();
   EXPECT_EQ(wr->Get(), kNullClassHandle);
 }

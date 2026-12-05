@@ -24,22 +24,6 @@ TEST(ClassSim, MemMgmtPropertiesPersist) {
   EXPECT_EQ(retrieved->GetProperty("data", f.arena).ToUint64(), 42u);
 }
 
-TEST(ClassSim, DeallocatedObjectBecomesInvalid) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "Temp", {"x"});
-  auto [handle, obj] = MakeObj(f, type);
-  ASSERT_NE(f.ctx.GetClassObject(handle), nullptr);
-
-  f.ctx.DeallocateClassObject(handle);
-  EXPECT_EQ(f.ctx.GetClassObject(handle), nullptr);
-}
-
-TEST(ClassSim, DeallocateNullHandleIsHarmless) {
-  SimFixture f;
-  f.ctx.DeallocateClassObject(kNullClassHandle);
-  f.ctx.DeallocateClassObject(99999);
-}
-
 TEST(ClassSim, NewObjectIsStronglyReachable) {
   SimFixture f;
   auto* type = MakeClassType(f, "Fresh", {"x"});
@@ -62,139 +46,6 @@ TEST(ClassSim, ObjectAccessibleThroughMultipleHandles) {
   auto* via_copy = f.ctx.GetClassObject(handle_copy);
   EXPECT_EQ(via_original, via_copy);
   EXPECT_EQ(via_copy->GetProperty("data", f.arena).ToUint64(), 55u);
-}
-
-TEST(ClassSim, IndependentObjectsIndependentLifetimes) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "Item", {"v"});
-  auto [h1, o1] = MakeObj(f, type);
-  auto [h2, o2] = MakeObj(f, type);
-  o1->SetProperty("v", MakeLogic4VecVal(f.arena, 32, 1));
-  o2->SetProperty("v", MakeLogic4VecVal(f.arena, 32, 2));
-
-  f.ctx.DeallocateClassObject(h1);
-  EXPECT_EQ(f.ctx.GetClassObject(h1), nullptr);
-
-  auto* still_alive = f.ctx.GetClassObject(h2);
-  ASSERT_NE(still_alive, nullptr);
-  EXPECT_EQ(still_alive->GetProperty("v", f.arena).ToUint64(), 2u);
-}
-
-TEST(ClassSim, HandleIdNotReusedAfterDeallocation) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "Ephemeral", {"x"});
-  auto [h1, o1] = MakeObj(f, type);
-  f.ctx.DeallocateClassObject(h1);
-
-  auto [h2, o2] = MakeObj(f, type);
-  EXPECT_NE(h1, h2);
-}
-
-TEST(ClassSim, NewObjectRefCountIsOne) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "Rc", {"x"});
-  auto [handle, obj] = MakeObj(f, type);
-  EXPECT_EQ(obj->ref_count, 1u);
-}
-
-TEST(ClassSim, RetainIncrementsRefCount) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "Rc", {"x"});
-  auto [handle, obj] = MakeObj(f, type);
-  EXPECT_EQ(obj->ref_count, 1u);
-  f.ctx.RetainObject(handle);
-  EXPECT_EQ(obj->ref_count, 2u);
-}
-
-TEST(ClassSim, ReleaseDecrementsRefCount) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "Rc", {"x"});
-  auto [handle, obj] = MakeObj(f, type);
-  f.ctx.RetainObject(handle);
-  EXPECT_EQ(obj->ref_count, 2u);
-  f.ctx.ReleaseObject(handle);
-  EXPECT_EQ(obj->ref_count, 1u);
-}
-
-TEST(ClassSim, RetainNullHandleIsHarmless) {
-  SimFixture f;
-  f.ctx.RetainObject(kNullClassHandle);
-  f.ctx.RetainObject(99999);
-}
-
-TEST(ClassSim, ReleaseNullHandleIsHarmless) {
-  SimFixture f;
-  f.ctx.ReleaseObject(kNullClassHandle);
-  f.ctx.ReleaseObject(99999);
-}
-
-TEST(ClassSim, ReleaseDoesNotUnderflow) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "Rc", {"x"});
-  auto [handle, obj] = MakeObj(f, type);
-  f.ctx.ReleaseObject(handle);
-  EXPECT_EQ(obj->ref_count, 0u);
-  f.ctx.ReleaseObject(handle);
-  EXPECT_EQ(obj->ref_count, 0u);
-}
-
-TEST(ClassSim, GetReachabilityStronglyReachable) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "Live", {"x"});
-  auto [handle, obj] = MakeObj(f, type);
-  EXPECT_EQ(f.ctx.GetReachability(handle), Reachability::kStronglyReachable);
-}
-
-TEST(ClassSim, GetReachabilityWeaklyReachableViaWeakReference) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "WeaklyHeld", {"x"});
-  auto [handle, obj] = MakeObj(f, type);
-
-  WeakReference wr;
-  wr.referent_handle = handle;
-  f.ctx.RegisterWeakReference(&wr);
-
-  f.ctx.ReleaseObject(handle);
-  EXPECT_EQ(f.ctx.GetReachability(handle), Reachability::kWeaklyReachable);
-}
-
-TEST(ClassSim, StrongReferenceDominatesWeakReference) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "BothHeld", {"x"});
-  auto [handle, obj] = MakeObj(f, type);
-
-  WeakReference wr;
-  wr.referent_handle = handle;
-  f.ctx.RegisterWeakReference(&wr);
-
-  EXPECT_EQ(f.ctx.GetReachability(handle), Reachability::kStronglyReachable);
-}
-
-TEST(ClassSim, GetReachabilityUnreachableAfterRelease) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "Dead", {"x"});
-  auto [handle, obj] = MakeObj(f, type);
-  f.ctx.ReleaseObject(handle);
-  EXPECT_EQ(f.ctx.GetReachability(handle), Reachability::kUnreachable);
-}
-
-TEST(ClassSim, GetReachabilityNullIsUnreachable) {
-  SimFixture f;
-  EXPECT_EQ(f.ctx.GetReachability(kNullClassHandle),
-            Reachability::kUnreachable);
-}
-
-TEST(ClassSim, GetReachabilityInvalidHandleIsUnreachable) {
-  SimFixture f;
-  EXPECT_EQ(f.ctx.GetReachability(99999), Reachability::kUnreachable);
-}
-
-TEST(ClassSim, GetReachabilityDeallocatedIsUnreachable) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "Gone", {"x"});
-  auto [handle, obj] = MakeObj(f, type);
-  f.ctx.DeallocateClassObject(handle);
-  EXPECT_EQ(f.ctx.GetReachability(handle), Reachability::kUnreachable);
 }
 
 TEST(ClassSim, CollectGarbageEmptyHeapIsHarmless) {
@@ -240,12 +91,8 @@ TEST(ClassSim, CollectGarbageReclaimsWeaklyReachableObject) {
   wr.referent_handle = handle;
   f.ctx.RegisterWeakReference(&wr);
 
-  f.ctx.ReleaseObject(handle);
-  ASSERT_EQ(f.ctx.GetReachability(handle), Reachability::kWeaklyReachable);
-
   f.ctx.CollectGarbage();
   EXPECT_EQ(f.ctx.GetClassObject(handle), nullptr);
-  EXPECT_EQ(f.ctx.GetReachability(handle), Reachability::kUnreachable);
 }
 
 TEST(ClassSim, E2eNullAssignmentReleasesReference) {

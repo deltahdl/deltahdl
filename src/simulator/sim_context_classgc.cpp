@@ -38,7 +38,6 @@ uint64_t SimContext::AllocateClassObject(ClassObject* obj) {
   obj->rng_seed = DrawSeedForChild();
   class_objects_[id] = obj;
   obj->handle = id;
-  obj->ref_count = 1;
   scheduler_.NoteClassObjectMade();
   return id;
 }
@@ -47,38 +46,6 @@ ClassObject* SimContext::GetClassObject(uint64_t handle) const {
   if (handle == kNullClassHandle) return nullptr;
   auto it = class_objects_.find(handle);
   return (it != class_objects_.end()) ? it->second : nullptr;
-}
-
-void SimContext::DeallocateClassObject(uint64_t handle) {
-  class_objects_.erase(handle);
-}
-
-void SimContext::RetainObject(uint64_t handle) {
-  if (handle == kNullClassHandle) return;
-  auto it = class_objects_.find(handle);
-  if (it != class_objects_.end()) {
-    ++it->second->ref_count;
-  }
-}
-
-void SimContext::ReleaseObject(uint64_t handle) {
-  if (handle == kNullClassHandle) return;
-  auto it = class_objects_.find(handle);
-  if (it != class_objects_.end() && it->second->ref_count > 0) {
-    --it->second->ref_count;
-  }
-}
-
-Reachability SimContext::GetReachability(uint64_t handle) const {
-  if (handle == kNullClassHandle) return Reachability::kUnreachable;
-  auto it = class_objects_.find(handle);
-  if (it == class_objects_.end()) return Reachability::kUnreachable;
-  if (it->second->ref_count > 0) return Reachability::kStronglyReachable;
-
-  for (const auto* wr : weak_references_) {
-    if (wr->referent_handle == handle) return Reachability::kWeaklyReachable;
-  }
-  return Reachability::kUnreachable;
 }
 
 namespace {
@@ -100,7 +67,6 @@ void SweepDeadObjects(
   for (auto it = class_objects.begin(); it != class_objects.end();) {
     if (!live.count(it->first)) {
       GetGlobalVpiContext().NoteObjectReclaimed(*it->second);
-      it->second->ref_count = 0;
       it = class_objects.erase(it);
     } else {
       ++it;
@@ -211,10 +177,6 @@ void SimContext::RegisterWeakReference(WeakReference* wr) {
   if (wr) weak_references_.insert(wr);
 }
 
-void SimContext::UnregisterWeakReference(WeakReference* wr) {
-  weak_references_.erase(wr);
-}
-
 uint64_t SimContext::AllocateWeakReference(uint64_t referent_handle,
                                            Arena& arena) {
   auto* wr = arena.Create<WeakReference>();
@@ -302,15 +264,6 @@ void SimContext::AddPendingViolation(SourceLoc loc, std::string msg,
 
 void SimContext::FlushPendingViolations() {
   if (current_process_) {
-    current_process_->pending_violations.clear();
-  }
-}
-
-void SimContext::MaturePendingViolations() {
-  if (current_process_) {
-    for (auto& v : current_process_->pending_violations) {
-      diag_.Warning(v.loc, std::move(v.msg), Subclause(v.subclause));
-    }
     current_process_->pending_violations.clear();
   }
 }

@@ -14,23 +14,6 @@ using namespace delta;
 
 namespace {
 
-TEST(UniqueIfViolationSim, MatureReportsImmediately) {
-  SimFixture f;
-
-  Process proc;
-  proc.kind = ProcessKind::kInitial;
-  f.ctx.SetCurrentProcess(&proc);
-
-  proc.pending_violations.push_back(
-      {SourceLoc{1, 3, 5}, "mature test", "12.4.2.1", 32, ""});
-  f.ctx.MaturePendingViolations();
-
-  EXPECT_TRUE(proc.pending_violations.empty());
-  EXPECT_EQ(WarningCount(f.diag), 1u);
-
-  f.ctx.SetCurrentProcess(nullptr);
-}
-
 TEST(UniqueIfViolationSim, MultipleViolationsMature) {
   SimFixture f;
 
