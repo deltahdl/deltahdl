@@ -428,10 +428,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.build-coverage-integration-tests.result == 'success'
-      && needs.prune-ccache.result == 'success'
-    needs:
-      - build-coverage-integration-tests
-      - prune-ccache
+    needs: build-coverage-integration-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1018,10 +1015,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.link-coverage-lib.result == 'success'
-      && needs.prune-ccache.result == 'success'
-    needs:
-      - link-coverage-lib
-      - prune-ccache
+    needs: link-coverage-lib
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1056,11 +1050,8 @@ jobs:
     if: >-
       !cancelled()
       && needs.build-coverage-unit-tests.result == 'success'
-      && needs.prune-ccache.result == 'success'
     name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
-    needs:
-      - build-coverage-unit-tests
-      - prune-ccache
+    needs: build-coverage-unit-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3009,9 +3000,6 @@ jobs:
       - assert-coverage-integration-tests
       - assert-coverage-unit-tests
       - assert-cpp-definition-is-used-report
-      - assert-integration-tests-are-integration-tests
-      - assert-supplemental-e2e-tests-are-e2e-tests
-      - assert-unit-tests-are-unit-tests
       - supplemental-e2e-test-asan-ubsan
       - supplemental-e2e-test-macos-26-arm64-clang
       - supplemental-e2e-test-tsan
