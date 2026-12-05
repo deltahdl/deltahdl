@@ -117,6 +117,7 @@ class ArrayReadsOfARun : public VpiDesignRun {
 
   static std::vector<int> AsBytes(const std::vector<PLI_BYTE8>& raw) {
     std::vector<int> bytes;
+    bytes.reserve(raw.size());
     for (const PLI_BYTE8 kByte : raw) {
       bytes.push_back(static_cast<unsigned char>(kByte));
     }
@@ -247,9 +248,11 @@ TEST_F(ArrayReadsOfARun, WithoutTheUserAllocFlagTheInterfaceHoldsTheValues) {
   EXPECT_EQ(kTimes[0].low, 2U);
   EXPECT_EQ(kTimes[1].high, 0U);
   EXPECT_EQ(kTimes[1].low, 30U);
+  const std::vector<s_vpi_vecval> kVectors =
+      FromTheInterface("top.wa", vpiVectorVal, &ArrayValueArms::vectors, 4);
   std::vector<PLI_UINT32> words;
-  for (const s_vpi_vecval& word :
-       FromTheInterface("top.wa", vpiVectorVal, &ArrayValueArms::vectors, 4)) {
+  words.reserve(kVectors.size() * 2);
+  for (const s_vpi_vecval& word : kVectors) {
     words.push_back(word.aval);
     words.push_back(word.bval);
   }
