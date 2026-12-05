@@ -1424,7 +1424,7 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
     name: build-libdeltahdl-for-coverage-testing-shard-${{ matrix.shard }}
-    needs: clang-tidy-test
+    needs: clang-include-cleaner-headers
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -1512,6 +1512,15 @@ jobs:
           - '05'
           - '06'
           - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
+          - '14'
+          - '15'
+          - '16'
   build-macos-26-arm64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -1973,6 +1982,7 @@ jobs:
             xargs clang-format \
             --dry-run --Werror --style=google
   clang-include-cleaner-headers:
+    name: clang-include-cleaner-headers-shard-${{ matrix.shard }}
     needs:
       - clang-tidy-src
       - clang-tidy-test
@@ -1990,15 +2000,20 @@ jobs:
           cmake -B build \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: List the headers
+      - name: >-
+          List the headers (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
         run: |
           find src lib/cpp -name '*.h' -not -path src/simulator/vpi_user.h |
-            sort > "$RUNNER_TEMP/headers"
-          wc -l < "$RUNNER_TEMP/headers"
-          if [ ! -s "$RUNNER_TEMP/headers" ]; then
+            sort > "$RUNNER_TEMP/all-headers"
+          wc -l < "$RUNNER_TEMP/all-headers"
+          if [ ! -s "$RUNNER_TEMP/all-headers" ]; then
             echo "::error::src and lib/cpp hold no header to check"
             exit 1
           fi
+          awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+            "$SHARD_SLICE" "$RUNNER_TEMP/all-headers" > "$RUNNER_TEMP/headers"
+          wc -l < "$RUNNER_TEMP/headers"
       - name: Write a compile command for every header
         run: |
           mkdir -p build/headers
@@ -2024,6 +2039,27 @@ jobs:
               exit 1
             fi
             echo "$0: includes match uses"' < "$RUNNER_TEMP/headers"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
+          - '14'
+          - '15'
+          - '16'
   clang-tidy-src:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
