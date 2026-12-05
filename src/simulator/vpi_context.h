@@ -198,9 +198,7 @@ class VpiContext {
 
   VpiHandle HandleMulti(int type, VpiHandle ref1, VpiHandle ref2);
 
-  int CompareObjects(VpiHandle obj1, VpiHandle obj2);
-
-  VpiHandle CreateHandleFor(VpiHandle object);
+  int CompareObjects(VpiHandle a, VpiHandle b);
 
   VpiHandle CreateAssertionCallbackObject(std::uint64_t placed_handle);
 

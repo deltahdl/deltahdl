@@ -330,8 +330,6 @@ struct VpiObject {
 
   int iter_type = 0;
 
-  VpiObject* same_object_as = nullptr;
-
   bool object_exists = true;
 
   bool released = false;

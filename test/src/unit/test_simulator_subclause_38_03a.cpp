@@ -46,33 +46,6 @@ TEST_F(VpiCompareObjectsSim, DifferentObjectsCompareUnequal) {
   EXPECT_EQ(vpi_compare_objects(VpiHandleOf(a), VpiHandleOf(b)), 0);
 }
 
-TEST_F(VpiCompareObjectsSim,
-       AliasingHandlesCompareEqualDespiteDistinctPointers) {
-  auto* bit = vpi_ctx_.CreateParameter("ps_bit", 0);
-  auto* ps_index = vpi_ctx_.CreateParameter("ps_0", 0);
-  auto* member_bit = vpi_ctx_.CreateParameter("ps_b_7", 0);
-  ps_index->same_object_as = bit;
-  member_bit->same_object_as = bit;
-
-  ASSERT_NE(ps_index, member_bit);
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(ps_index), VpiHandleOf(member_bit)),
-            1);
-}
-
-TEST_F(VpiCompareObjectsSim, ExpressionHandleTracksResolvedElement) {
-  auto* i0 = vpi_ctx_.CreateParameter("i_0", 0);
-  auto* i1 = vpi_ctx_.CreateParameter("i_1", 0);
-  auto* obj2 = vpi_ctx_.CreateParameter("i_0_iter", 0);
-  obj2->same_object_as = i0;
-
-  auto* obj1 = vpi_ctx_.CreateParameter("i_j", 0);
-  obj1->same_object_as = i0;
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(obj1), VpiHandleOf(obj2)), 1);
-
-  obj1->same_object_as = i1;
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(obj1), VpiHandleOf(obj2)), 0);
-}
-
 TEST_F(VpiCompareObjectsSim, AbsentObjectsCompareUnequal) {
   auto* c_a = vpi_ctx_.CreateParameter("c_a", 0);
   auto* d_a = vpi_ctx_.CreateParameter("d_a", 0);
@@ -89,31 +62,6 @@ TEST_F(VpiCompareObjectsSim, OneExistentOneAbsentCompareUnequal) {
   d_a->object_exists = false;
 
   EXPECT_EQ(vpi_compare_objects(VpiHandleOf(c_a), VpiHandleOf(d_a)), 0);
-}
-
-TEST_F(VpiCompareObjectsSim, TransitiveAliasResolvesToSameObject) {
-  auto* underlying = vpi_ctx_.CreateParameter("underlying", 0);
-  auto* mid = vpi_ctx_.CreateParameter("mid", 0);
-  auto* first = vpi_ctx_.CreateParameter("first", 0);
-  auto* second = vpi_ctx_.CreateParameter("second", 0);
-
-  mid->same_object_as = underlying;
-  first->same_object_as = mid;
-  second->same_object_as = underlying;
-
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(first), VpiHandleOf(second)), 1);
-}
-
-TEST_F(VpiCompareObjectsSim, AliasToAbsentObjectComparesUnequal) {
-  auto* underlying = vpi_ctx_.CreateParameter("underlying", 0);
-  underlying->object_exists = false;
-
-  auto* alias_a = vpi_ctx_.CreateParameter("alias_a", 0);
-  auto* alias_b = vpi_ctx_.CreateParameter("alias_b", 0);
-  alias_a->same_object_as = underlying;
-  alias_b->same_object_as = underlying;
-
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(alias_a), VpiHandleOf(alias_b)), 0);
 }
 
 TEST_F(VpiCompareObjectsSim, NullHandleNeverCompareEqual) {

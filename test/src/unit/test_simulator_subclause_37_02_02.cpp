@@ -42,18 +42,6 @@ TEST_F(VpiHandleReleaseSim, ReleasingHandleMarksItReleased) {
   EXPECT_TRUE(mod->released);
 }
 
-TEST_F(VpiHandleReleaseSim, ReleasingOneHandleLeavesDistinctHandleUsable) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  auto* other = vpi_ctx_.CreateHandleFor(mod);
-  ASSERT_NE(other, mod);
-
-  vpi_ctx_.ReleaseHandle(mod);
-
-  EXPECT_TRUE(mod->released);
-  EXPECT_FALSE(other->released);
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(other), VpiHandleOf(mod)), 1);
-}
-
 TEST_F(VpiHandleReleaseSim, ReleasingOneHandedOutHandleLeavesTheOtherLive) {
   vpi_ctx_.CreateModule("top", "top");
   PLI_BYTE8 name[] = "top";

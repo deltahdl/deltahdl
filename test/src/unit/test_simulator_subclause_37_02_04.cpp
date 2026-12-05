@@ -45,53 +45,8 @@ TEST_F(VpiHandleValiditySim, HandleToVanishedObjectIsInvalid) {
   EXPECT_FALSE(mod->released);
 }
 
-TEST_F(VpiHandleValiditySim, ReleasingOneHandleLeavesDistinctHandleValid) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  auto* other = vpi_ctx_.CreateHandleFor(mod);
-  ASSERT_NE(other, mod);
-  ASSERT_TRUE(vpi_ctx_.HandleValid(other));
-
-  vpi_ctx_.ReleaseHandle(mod);
-
-  EXPECT_FALSE(vpi_ctx_.HandleValid(mod));
-  EXPECT_TRUE(vpi_ctx_.HandleValid(other));
-}
-
 TEST_F(VpiHandleValiditySim, NullHandleIsInvalid) {
   EXPECT_FALSE(vpi_ctx_.HandleValid(nullptr));
-}
-
-TEST_F(VpiHandleValiditySim, HandleAliasingAVanishedObjectIsInvalid) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  auto* other = vpi_ctx_.CreateHandleFor(mod);
-  ASSERT_NE(other, mod);
-  ASSERT_TRUE(vpi_ctx_.HandleValid(other));
-
-  mod->object_exists = false;
-
-  EXPECT_FALSE(vpi_ctx_.HandleValid(other));
-}
-
-TEST_F(VpiHandleValiditySim, ReleasingAnAliasOfAVanishedObjectFails) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  auto* other = vpi_ctx_.CreateHandleFor(mod);
-  ASSERT_EQ(vpi_ctx_.ReleaseHandleStatus(other), 1);
-
-  auto* third = vpi_ctx_.CreateHandleFor(mod);
-  ASSERT_NE(third, nullptr);
-  mod->object_exists = false;
-
-  EXPECT_EQ(vpi_ctx_.ReleaseHandleStatus(third), 0);
-  EXPECT_EQ(vpi_ctx_.ReleaseHandleStatus(mod), 0);
-}
-
-TEST_F(VpiHandleValiditySim, NoHandleIsCreatedPastAnObjectsLifetime) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  ASSERT_NE(vpi_ctx_.CreateHandleFor(mod), nullptr);
-
-  mod->object_exists = false;
-
-  EXPECT_EQ(vpi_ctx_.CreateHandleFor(mod), nullptr);
 }
 
 TEST_F(VpiHandleValiditySim,

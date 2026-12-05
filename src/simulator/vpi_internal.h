@@ -17,8 +17,6 @@ inline PLI_BYTE8* VpiText(const char* text) {
   return const_cast<PLI_BYTE8*>(text);
 }
 
-VpiObject* VpiResolveSameObject(VpiObject* obj);
-
 bool VpiIsScopeBodyStmtType(int type);
 
 bool VpiIsAtomicStmtObject(VpiHandle obj);

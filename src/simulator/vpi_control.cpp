@@ -317,27 +317,6 @@ VpiHandle VpiContext::HandleMulti(int type, VpiHandle ref1, VpiHandle ref2) {
   return ObjectSharedBy(ref1, ref2, type);
 }
 
-VpiObject* VpiResolveSameObject(VpiObject* obj) {
-  for (int steps = 0; obj && obj->same_object_as && steps < 1000; ++steps) {
-    obj = obj->same_object_as;
-  }
-  return obj;
-}
-
-VpiHandle VpiContext::CreateHandleFor(VpiHandle object) {
-  if (object == nullptr) return nullptr;
-
-  VpiObject* rep = VpiResolveSameObject(object);
-
-  if (!rep->object_exists) return nullptr;
-
-  auto* handle = AllocObject();
-  handle->type = rep->type;
-
-  handle->same_object_as = rep;
-  return handle;
-}
-
 void VpiContext::ReleaseHandle(VpiHandle handle) {
   if (!handle) return;
   if (handle->handles_held > 1) {
@@ -364,7 +343,7 @@ bool VpiContext::HandleValid(VpiHandle handle) const {
   if (!handle) return false;
   if (handle->released) return false;
 
-  return VpiResolveSameObject(handle)->object_exists;
+  return handle->object_exists;
 }
 
 bool VpiContext::HandleSurvivesRestart(VpiHandle handle) const {

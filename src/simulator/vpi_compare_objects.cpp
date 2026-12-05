@@ -10,7 +10,6 @@
 #include "simulator/vpi_collection_elements.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_expr_values.h"
-#include "simulator/vpi_internal.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
@@ -84,11 +83,8 @@ std::pair<ClassObject*, std::string_view> ClassMemberNow(VpiObject& obj,
 
 }  // namespace
 
-int VpiContext::CompareObjects(VpiHandle obj1, VpiHandle obj2) {
-  if (obj1 == nullptr || obj2 == nullptr) return 0;
-
-  VpiObject* a = VpiResolveSameObject(obj1);
-  VpiObject* b = VpiResolveSameObject(obj2);
+int VpiContext::CompareObjects(VpiHandle a, VpiHandle b) {
+  if (a == nullptr || b == nullptr) return 0;
 
   if (!a->object_exists || !b->object_exists) return 0;
 
