@@ -64,6 +64,144 @@ TEST_F(AssertionRun, AnUnnamedAssertionTakesCallbacksAndControls) {
   EXPECT_EQ(CallsOf(cbAssertionDisable).size(), 1u);
 }
 
+TEST_F(AssertionRun, APlacementOnlyOnAnAssertionWithARoutineIsMade) {
+  AssertionArmer() = [this] {
+    EXPECT_EQ(vpi_register_assertion_cb(nullptr, cbAssertionStart,
+                                        &RecordAssertionCall, nullptr),
+              nullptr);
+    EXPECT_EQ(vpi_register_assertion_cb(By("top.a1"), cbAssertionStart, nullptr,
+                                        nullptr),
+              nullptr);
+    EXPECT_EQ(vpi_register_assertion_cb(By("top"), cbAssertionStart,
+                                        &RecordAssertionCall, nullptr),
+              nullptr);
+    EXPECT_EQ(api_.PlacedCallbackCount(), 0u);
+  };
+  Run("module top;\n"
+      "  logic clk = 0, a = 1;\n"
+      "  always #5 clk = ~clk;\n"
+      "  a1: assert property (@(posedge clk) a);\n"
+      "  initial begin $arm; #20 $finish; end\n"
+      "endmodule\n");
+
+  EXPECT_TRUE(AssertionCalls().empty());
+}
+
+vpiHandle& PlacedStart() {
+  static vpiHandle placed = nullptr;
+  return placed;
+}
+
+vpiHandle& PlacedChange() {
+  static vpiHandle placed = nullptr;
+  return placed;
+}
+
+vpiHandle WatchChangesOf(const char* full_name) {
+  static s_vpi_time time;
+  time.type = vpiSimTime;
+  static s_vpi_value value;
+  value.format = vpiIntVal;
+  s_cb_data data = {};
+  data.reason = cbValueChange;
+  data.cb_rtn = &RecordAssertionSystemCall;
+  data.obj = vpi_handle_by_name(VpiText(full_name), nullptr);
+  data.time = &time;
+  data.value = &value;
+  return vpi_register_cb(&data);
+}
+
+std::vector<uint64_t> NowsOf(int reason) {
+  std::vector<uint64_t> nows;
+  for (const AssertionCall& call : AssertionRun::CallsOf(reason)) {
+    nows.push_back(call.now);
+  }
+  return nows;
+}
+
+TEST_F(AssertionRun, ARemovedPlacementIsCalledNoMore) {
+  ArmInTurn({[] {
+               PlacedStart() = WatchAssertion("top.a1", cbAssertionStart);
+               ASSERT_NE(PlacedStart(), nullptr);
+               EXPECT_EQ(vpi_get(vpiType, PlacedStart()), vpiCallback);
+               PlacedChange() = WatchChangesOf("top.a");
+               ASSERT_NE(PlacedChange(), nullptr);
+             },
+             [] {
+               EXPECT_EQ(vpi_remove_cb(PlacedStart()), 1);
+               EXPECT_EQ(vpi_remove_cb(PlacedChange()), 1);
+               EXPECT_EQ(vpi_remove_cb(PlacedStart()), 0);
+               EXPECT_EQ(vpi_remove_cb(PlacedChange()), 0);
+             }});
+  Run("module top;\n"
+      "  logic clk = 0, a = 1;\n"
+      "  always #5 clk = ~clk;\n"
+      "  a1: assert property (@(posedge clk) a) else begin end\n"
+      "  initial begin $arm; #7 a = 0; #5 $arm; #5 a = 1; #10 $finish; end\n"
+      "endmodule\n");
+
+  EXPECT_EQ(NowsOf(cbAssertionStart), (std::vector<uint64_t>{5}));
+  EXPECT_EQ(NowsOf(cbValueChange), (std::vector<uint64_t>{7}));
+}
+
+struct HandedData {
+  int reason = 0;
+  PLI_BYTE8* user_data = nullptr;
+};
+
+std::vector<HandedData>& Handed() {
+  static std::vector<HandedData> handed;
+  return handed;
+}
+
+PLI_BYTE8* PlacementNote() {
+  static PLI_BYTE8 note[] = "from the placement";
+  return note;
+}
+
+PLI_INT32 RecordWithUserData(PLI_INT32 reason, p_vpi_time cb_time,
+                             vpiHandle assertion, p_vpi_attempt_info info,
+                             PLI_BYTE8* user_data) {
+  Handed().push_back({reason, user_data});
+  return RecordAssertionCall(reason, cb_time, assertion, info, user_data);
+}
+
+TEST_F(AssertionRun, ThePlacedRoutineIsHandedItsUserDataAndWholeTimes) {
+  Handed().clear();
+  AssertionArmer() = [] {
+    vpiHandle a1 = vpi_handle_by_name(VpiText("top.a1"), nullptr);
+    ASSERT_NE(vpi_register_assertion_cb(a1, cbAssertionSuccess,
+                                        &RecordWithUserData, PlacementNote()),
+              nullptr);
+    ASSERT_NE(vpi_register_assertion_cb(a1, cbAssertionStart,
+                                        &RecordWithUserData, nullptr),
+              nullptr);
+  };
+  Run("module top;\n"
+      "  logic clk = 0, a = 1;\n"
+      "  a1: assert property (@(posedge clk) a ##1 a);\n"
+      "  initial begin\n"
+      "    $arm;\n"
+      "    #(64'h1_0000_0004) clk = 1;\n"
+      "    #1 clk = 0;\n"
+      "    #(64'h2_0000_0000) clk = 1;\n"
+      "  end\n"
+      "endmodule\n");
+
+  const std::vector<AssertionCall> kSuccesses = CallsOf(cbAssertionSuccess);
+  ASSERT_EQ(kSuccesses.size(), 1u);
+  EXPECT_EQ(kSuccesses[0].cb_time, uint64_t{0x3'0000'0005});
+  EXPECT_TRUE(kSuccesses[0].has_info);
+  EXPECT_EQ(kSuccesses[0].attempt_start, uint64_t{0x1'0000'0004});
+  EXPECT_EQ(CallsOf(cbAssertionStart).size(), 2u);
+  ASSERT_EQ(Handed().size(), 3u);
+  for (const HandedData& handed : Handed()) {
+    EXPECT_EQ(handed.user_data,
+              handed.reason == cbAssertionSuccess ? PlacementNote() : nullptr)
+        << handed.reason;
+  }
+}
+
 struct Timing {
   uint64_t cb_time = 0;
   uint64_t attempt_start = 0;

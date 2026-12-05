@@ -16,24 +16,6 @@
 namespace delta {
 namespace {
 
-TEST(ObtainAssertionHandles,
-     NavigationEncompassesAssertionsPropertiesSequences) {
-  VpiContext ctx;
-  VpiHandle assertion = ctx.CreateAssertion("a_req", vpiAssert);
-  VpiHandle property = ctx.CreateAssertion("p_inst", vpiPropertyInst);
-  VpiHandle sequence = ctx.CreateAssertion("s_inst", vpiSequenceInst);
-
-  VpiHandle it = ctx.Iterate(vpiAssertion, nullptr);
-  ASSERT_NE(it, nullptr);
-  std::vector<VpiHandle> seen;
-  while (VpiHandle h = ctx.Scan(it)) seen.push_back(h);
-
-  EXPECT_EQ(seen.size(), 3u);
-  EXPECT_NE(std::find(seen.begin(), seen.end(), assertion), seen.end());
-  EXPECT_NE(std::find(seen.begin(), seen.end(), property), seen.end());
-  EXPECT_NE(std::find(seen.begin(), seen.end(), sequence), seen.end());
-}
-
 TEST(ObtainAssertionHandles, InstanceReferenceWalksOnlyThatInstance) {
   VpiContext ctx;
 
@@ -59,23 +41,6 @@ TEST(ObtainAssertionHandles, InstanceReferenceWalksOnlyThatInstance) {
   ASSERT_EQ(seen.size(), 1u);
   EXPECT_EQ(seen[0], &in_dut);
   EXPECT_EQ(std::find(seen.begin(), seen.end(), &in_other), seen.end());
-}
-
-TEST(ObtainAssertionHandles, HandleByNameResolvesAssertionName) {
-  VpiContext ctx;
-  VpiHandle top = ctx.CreateAssertion("handshake_p", vpiAssert);
-
-  EXPECT_EQ(ctx.HandleByName("handshake_p", nullptr), top);
-  EXPECT_EQ(ctx.HandleByName("no_such_assertion", nullptr), nullptr);
-
-  VpiObject scope;
-  scope.type = vpiModule;
-  VpiObject scoped;
-  scoped.type = vpiCover;
-  scoped.name = "branch_c";
-  scope.children = {&scoped};
-
-  EXPECT_EQ(ctx.HandleByName("branch_c", &scope), &scoped);
 }
 
 TEST(ObtainAssertionHandles, HandleByNameResolvesAssertionInNestedScope) {
@@ -129,65 +94,6 @@ TEST(ObtainAssertionHandles, HandleByNameAnswersABeginHoldingAnUnnamedOne) {
   root.children = {&begin};
 
   EXPECT_EQ(ctx.HandleByName("b", &root), &begin);
-}
-
-TEST(ObtainAssertionHandles, FilterWalkByVpiTypeSelectsSpecificKind) {
-  VpiContext ctx;
-  ctx.CreateAssertion("a_req", vpiAssert);
-  VpiHandle cover = ctx.CreateAssertion("c_cov", vpiCover);
-  ctx.CreateAssertion("m_asm", vpiAssume);
-
-  VpiHandle it = ctx.Iterate(vpiAssertion, nullptr);
-  ASSERT_NE(it, nullptr);
-  std::vector<VpiHandle> covers;
-  while (VpiHandle h = ctx.Scan(it)) {
-    if (ctx.Get(vpiType, h) == vpiCover) covers.push_back(h);
-  }
-
-  ASSERT_EQ(covers.size(), 1u);
-  EXPECT_EQ(covers[0], cover);
-}
-
-TEST(ObtainAssertionHandles, FilterWalkFindsNoHandleWhenKindAbsent) {
-  VpiContext ctx;
-  ctx.CreateAssertion("a_req", vpiAssert);
-  ctx.CreateAssertion("m_asm", vpiAssume);
-
-  VpiHandle it = ctx.Iterate(vpiAssertion, nullptr);
-  ASSERT_NE(it, nullptr);
-  std::vector<VpiHandle> covers;
-  while (VpiHandle h = ctx.Scan(it)) {
-    if (ctx.Get(vpiType, h) == vpiCover) covers.push_back(h);
-  }
-
-  EXPECT_TRUE(covers.empty());
-}
-
-TEST(ObtainAssertionHandles, EachHandleDenotesOneSpecificAssertion) {
-  VpiContext ctx;
-  VpiHandle first = ctx.CreateAssertion("a_req", vpiAssert);
-  VpiHandle second = ctx.CreateAssertion("b_req", vpiAssert);
-
-  EXPECT_NE(first, second);
-  EXPECT_EQ(ctx.HandleByName("a_req", nullptr), first);
-  EXPECT_EQ(ctx.HandleByName("b_req", nullptr), second);
-  EXPECT_EQ(ctx.Get(vpiType, first), vpiAssert);
-  EXPECT_EQ(ctx.Get(vpiType, second), vpiAssert);
-}
-
-TEST(ObtainAssertionHandles, UnnamedAssertionCannotBeFoundByName) {
-  VpiContext ctx;
-  VpiHandle named = ctx.CreateAssertion("named_p", vpiAssert);
-  VpiHandle unnamed = ctx.CreateAssertion("", vpiCover);
-
-  VpiHandle it = ctx.Iterate(vpiAssertion, nullptr);
-  ASSERT_NE(it, nullptr);
-  std::vector<VpiHandle> seen;
-  while (VpiHandle h = ctx.Scan(it)) seen.push_back(h);
-  EXPECT_NE(std::find(seen.begin(), seen.end(), unnamed), seen.end());
-
-  EXPECT_EQ(ctx.HandleByName("named_p", nullptr), named);
-  EXPECT_EQ(ctx.HandleByName("", nullptr), nullptr);
 }
 
 TEST(ObtainAssertionHandles, InstanceWalkReachesAssertionsInsideItsBlocks) {

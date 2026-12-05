@@ -8,7 +8,6 @@
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 using namespace delta;
@@ -140,30 +139,6 @@ class DeferredAssertionQueueThroughVpiControl : public ::testing::Test {
   VpiContext vpi_ctx_;
   AssertionApi api_;
 };
-
-TEST_F(DeferredAssertionQueueThroughVpiControl, ResetFlushesWhatIsQueued) {
-  VpiHandle assertion = vpi_ctx_.CreateAssertion(kA, vpiAssert);
-  api_.NoteAssertionAttemptStarted(kA, 10);
-  api_.QueuePendingAssertionReport(kA);
-  api_.QueuePendingAssertionReport(kA);
-
-  EXPECT_EQ(vpi_control(vpiAssertionReset, assertion), 1);
-
-  EXPECT_EQ(api_.AssertionAttemptsInProgress(kA), 0u);
-  EXPECT_EQ(api_.PendingAssertionReportCount(kA), 0u);
-}
-
-TEST_F(DeferredAssertionQueueThroughVpiControl, DisableLeavesTheQueueStanding) {
-  VpiHandle assertion = vpi_ctx_.CreateAssertion(kA, vpiAssert);
-  api_.NoteAssertionAttemptStarted(kA, 10);
-  api_.QueuePendingAssertionReport(kA);
-
-  EXPECT_EQ(vpi_control(vpiAssertionDisable, assertion), 1);
-
-  EXPECT_FALSE(api_.AssertionEnabled(kA));
-  EXPECT_EQ(api_.AssertionAttemptsInProgress(kA), 1u);
-  EXPECT_EQ(api_.PendingAssertionReportCount(kA), 1u);
-}
 
 TEST_F(DeferredAssertionQueueThroughVpiControl, TheSystemControlsDivideAlike) {
   api_.NoteAssertionAttemptStarted(kA, 10);

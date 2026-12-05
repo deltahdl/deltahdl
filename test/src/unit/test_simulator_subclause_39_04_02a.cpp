@@ -2,16 +2,13 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <initializer_list>
 #include <iterator>
 #include <string>
-#include <vector>
 
 #include "simulator/assertion_api.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 using namespace delta;
@@ -421,43 +418,9 @@ TEST(AssertionCallback, RemoveNullHandleReportsNoRemoval) {
   EXPECT_EQ(api.PlacedCallbackCount(), 1u);
 }
 
-struct RecordedAssertionCall {
-  PLI_INT32 reason = 0;
-  PLI_UINT32 time_high = 0;
-  PLI_UINT32 time_low = 0;
-  vpiHandle assertion = nullptr;
-  bool carried_info = false;
-  PLI_UINT32 attempt_high = 0;
-  PLI_UINT32 attempt_low = 0;
-  PLI_BYTE8* user_data = nullptr;
-};
-
-std::vector<RecordedAssertionCall> g_assertion_calls;
-
-PLI_INT32 RecordAssertionCall(PLI_INT32 reason, s_vpi_time* cb_time,
-                              vpiHandle assertion, p_vpi_attempt_info info,
-                              PLI_BYTE8* user_data) {
-  RecordedAssertionCall call;
-  call.reason = reason;
-  if (cb_time != nullptr) {
-    call.time_high = cb_time->high;
-    call.time_low = cb_time->low;
-  }
-  call.assertion = assertion;
-  call.carried_info = info != nullptr;
-  if (info != nullptr) {
-    call.attempt_high = info->attemptStartTime.high;
-    call.attempt_low = info->attemptStartTime.low;
-  }
-  call.user_data = static_cast<PLI_BYTE8*>(user_data);
-  g_assertion_calls.push_back(call);
-  return 0;
-}
-
 class VpiAssertionCallbackEntry : public ::testing::Test {
  protected:
   void SetUp() override {
-    g_assertion_calls.clear();
     SetGlobalVpiContext(&vpi_ctx_);
     SetGlobalAssertionApi(&api_);
   }
@@ -470,123 +433,6 @@ class VpiAssertionCallbackEntry : public ::testing::Test {
   AssertionApi api_;
 };
 
-TEST_F(VpiAssertionCallbackEntry, PlacementAnswersWithAHandleToTheCallback) {
-  VpiHandle assertion = vpi_ctx_.CreateAssertion(kA, vpiAssert);
-
-  vpiHandle cb = vpi_register_assertion_cb(
-      VpiHandleOf(assertion), cbAssertionStart, &RecordAssertionCall, nullptr);
-
-  ASSERT_NE(cb, nullptr);
-  EXPECT_EQ(vpi_get(vpiType, cb), vpiCallback);
-  EXPECT_EQ(api_.PlacedCallbackCount(), 1u);
-}
-
-TEST_F(VpiAssertionCallbackEntry, PlacedRoutineIsCalledWithTheFiveArguments) {
-  VpiHandle assertion = vpi_ctx_.CreateAssertion(kA, vpiAssert);
-  PLI_BYTE8 user_data[] = "from the registration";
-  ASSERT_NE(vpi_register_assertion_cb(VpiHandleOf(assertion), cbAssertionStart,
-                                      &RecordAssertionCall, user_data),
-            nullptr);
-
-  AssertionAttemptInfo info;
-  info.attempt_start_time = 0x0000000300000004ULL;
-  EXPECT_EQ(api_.DeliverAssertionEvent(kA, cbAssertionStart,
-                                       0x0000000100000002ULL, info),
-            1u);
-
-  ASSERT_EQ(g_assertion_calls.size(), 1u);
-  const RecordedAssertionCall& call = g_assertion_calls[0];
-  EXPECT_EQ(call.reason, cbAssertionStart);
-  EXPECT_EQ(call.time_high, 1u);
-  EXPECT_EQ(call.time_low, 2u);
-  EXPECT_EQ(VpiObjectOf(call.assertion), assertion);
-  ASSERT_TRUE(call.carried_info);
-  EXPECT_EQ(call.attempt_high, 3u);
-  EXPECT_EQ(call.attempt_low, 4u);
-  EXPECT_EQ(call.user_data, user_data);
-}
-
-TEST_F(VpiAssertionCallbackEntry, ReasonsThatCarryNoAttemptInfoPassNull) {
-  VpiHandle assertion = vpi_ctx_.CreateAssertion(kA, vpiAssert);
-  ASSERT_NE(vpi_register_assertion_cb(VpiHandleOf(assertion), cbAssertionLock,
-                                      &RecordAssertionCall, nullptr),
-            nullptr);
-
-  AssertionAttemptInfo info;
-  info.attempt_start_time = 7;
-  EXPECT_EQ(api_.DeliverAssertionEvent(kA, cbAssertionLock, 9, info), 1u);
-
-  ASSERT_EQ(g_assertion_calls.size(), 1u);
-  EXPECT_EQ(g_assertion_calls[0].reason, cbAssertionLock);
-  EXPECT_FALSE(g_assertion_calls[0].carried_info);
-  EXPECT_EQ(g_assertion_calls[0].user_data, nullptr);
-}
-
-TEST_F(VpiAssertionCallbackEntry, ThePlacementIsSpecificToItsAssertion) {
-  VpiHandle assertion = vpi_ctx_.CreateAssertion(kA, vpiAssert);
-  ASSERT_NE(vpi_register_assertion_cb(VpiHandleOf(assertion), cbAssertionStart,
-                                      &RecordAssertionCall, nullptr),
-            nullptr);
-
-  AssertionAttemptInfo info;
-  EXPECT_EQ(api_.DeliverAssertionEvent(kB, cbAssertionStart, 1, info), 0u);
-  EXPECT_TRUE(g_assertion_calls.empty());
-}
-
-TEST_F(VpiAssertionCallbackEntry, ErrorsOnPlacingAnswerWithANullHandle) {
-  VpiHandle assertion = vpi_ctx_.CreateAssertion(kA, vpiAssert);
-  VpiObject module;
-  module.type = vpiModule;
-  module.name = "top";
-
-  EXPECT_EQ(vpi_register_assertion_cb(nullptr, cbAssertionStart,
-                                      &RecordAssertionCall, nullptr),
-            nullptr);
-  EXPECT_EQ(vpi_register_assertion_cb(VpiHandleOf(assertion), cbAssertionStart,
-                                      nullptr, nullptr),
-            nullptr);
-  EXPECT_EQ(vpi_register_assertion_cb(VpiHandleOf(&module), cbAssertionStart,
-                                      &RecordAssertionCall, nullptr),
-            nullptr);
-
-  EXPECT_EQ(api_.PlacedCallbackCount(), 0u);
-}
-
-TEST_F(VpiAssertionCallbackEntry, VpiRemoveCbRemovesThePlacedCallback) {
-  VpiHandle assertion = vpi_ctx_.CreateAssertion(kA, vpiAssert);
-  vpiHandle cb = vpi_register_assertion_cb(
-      VpiHandleOf(assertion), cbAssertionStart, &RecordAssertionCall, nullptr);
-  ASSERT_NE(cb, nullptr);
-
-  AssertionAttemptInfo info;
-  ASSERT_EQ(api_.DeliverAssertionEvent(kA, cbAssertionStart, 1, info), 1u);
-  ASSERT_EQ(g_assertion_calls.size(), 1u);
-
-  EXPECT_EQ(vpi_remove_cb(cb), 1);
-  EXPECT_EQ(api_.PlacedCallbackCount(), 0u);
-
-  EXPECT_EQ(api_.DeliverAssertionEvent(kA, cbAssertionStart, 2, info), 0u);
-  EXPECT_EQ(g_assertion_calls.size(), 1u);
-  EXPECT_EQ(vpi_remove_cb(cb), 0);
-}
-
-TEST_F(VpiAssertionCallbackEntry,
-       ASimulationCallbackIsStillRemovedByItsHandle) {
-  VpiHandle assertion = vpi_ctx_.CreateAssertion(kA, vpiAssert);
-  s_cb_data data = {};
-  data.reason = cbEndOfSimulation;
-  data.cb_rtn = nullptr;
-  vpiHandle sim_cb = vpi_register_cb(&data);
-  ASSERT_NE(sim_cb, nullptr);
-  vpiHandle assertion_cb = vpi_register_assertion_cb(
-      VpiHandleOf(assertion), cbAssertionStart, &RecordAssertionCall, nullptr);
-  ASSERT_NE(assertion_cb, nullptr);
-
-  EXPECT_EQ(vpi_remove_cb(assertion_cb), 1);
-  EXPECT_EQ(vpi_remove_cb(sim_cb), 1);
-  EXPECT_EQ(vpi_remove_cb(nullptr), 0);
-}
-
 TEST_F(VpiAssertionCallbackEntry, TheDefaultModelStandsWhereNoneWasInstalled) {
   EXPECT_EQ(&GetGlobalAssertionApi(), &api_);
 
@@ -594,27 +440,6 @@ TEST_F(VpiAssertionCallbackEntry, TheDefaultModelStandsWhereNoneWasInstalled) {
   AssertionApi& fallback = GetGlobalAssertionApi();
   EXPECT_NE(&fallback, &api_);
   EXPECT_EQ(&GetGlobalAssertionApi(), &fallback);
-}
-
-TEST_F(VpiAssertionCallbackEntry, APlacementRecordsWhatAControlSelectsBy) {
-  VpiHandle observed = vpi_ctx_.CreateAssertion(kA, vpiImmediateAssert);
-  observed->is_deferred = true;
-  VpiHandle final_cover = vpi_ctx_.CreateAssertion(kB, vpiImmediateCover);
-  final_cover->is_deferred = true;
-  final_cover->is_final = true;
-  for (VpiHandle assertion : {observed, final_cover}) {
-    ASSERT_NE(
-        vpi_register_assertion_cb(VpiHandleOf(assertion), cbAssertionDisable,
-                                  &RecordAssertionCall, nullptr),
-        nullptr);
-  }
-
-  const auto& targets = api_.ControlTargets();
-  ASSERT_EQ(targets.size(), 2u);
-  EXPECT_EQ(targets.at(kA).type_bit, 4u);
-  EXPECT_EQ(targets.at(kA).directive_bit, 1u);
-  EXPECT_EQ(targets.at(kB).type_bit, 8u);
-  EXPECT_EQ(targets.at(kB).directive_bit, 2u);
 }
 
 }  // namespace

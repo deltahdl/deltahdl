@@ -143,6 +143,7 @@ TEST_F(AssertionRun, AControlCallbackCarriesTheTimeOfTheControl) {
   Run(kOneAssertion);
   std::vector<std::pair<int, uint64_t>> got;
   for (const AssertionCall& call : AssertionCalls()) {
+    EXPECT_FALSE(call.has_info) << call.reason;
     got.emplace_back(call.reason, call.cb_time);
   }
   EXPECT_EQ(got,
@@ -199,6 +200,19 @@ TEST_F(AssertionRun, EachAssertionControlCallsItsCallbackWithNoAttemptInfo) {
   EXPECT_EQ(ReasonsWithoutInfo(), ExpectedControlReasons());
 }
 
+TEST_F(AssertionRun, AControlTheLockRefusesCallsNoCallback) {
+  ArmInTurn({[] {
+    for (int reason : {cbAssertionLock, cbAssertionDisable, cbAssertionReset}) {
+      ASSERT_NE(WatchAssertion("top.af", reason), nullptr) << reason;
+    }
+    Control(vpiAssertionLock);
+    EXPECT_EQ(vpi_control(vpiAssertionDisable, By("top.af")), 0);
+    EXPECT_EQ(vpi_control(vpiAssertionReset, By("top.af")), 0);
+  }});
+  Run(kOneAssertion);
+  EXPECT_EQ(ReasonsWithoutInfo(), (std::vector<int>{cbAssertionLock}));
+}
+
 std::string ControlTaskCall(const char* task, const char* control, bool named) {
   std::string call = task;
   if (named) {
@@ -250,6 +264,30 @@ TEST_F(AssertionRun, EachControlTaskNamingTheAssertionCallsItsCallback) {
   ArmInTurn({[] { WatchEachControlReason(); }});
   Run(ControlTaskDesign(true));
   EXPECT_EQ(ReasonsWithoutInfo(), ControlTaskReasons());
+}
+
+TEST_F(AssertionRun, AControlTaskSelectsADeferredAssertionByTypeAndDirective) {
+  ArmInTurn({[] {
+    for (const char* name : {"top.d0", "top.df"}) {
+      ASSERT_NE(WatchAssertion(name, cbAssertionDisable), nullptr) << name;
+    }
+  }});
+  Run("module top; logic a = 1;\n"
+      "  d0: assert #0 (a);\n"
+      "  df: cover final (a);\n"
+      "  initial begin\n"
+      "    $arm;\n"
+      "    $assertcontrol(4, 4, 1, 0, top.d0, top.df);\n"
+      "    #1 $assertcontrol(4, 8, 1, 0, top.d0, top.df);\n"
+      "    #1 $assertcontrol(4, 8, 2, 0, top.d0, top.df);\n"
+      "  end\n"
+      "endmodule\n");
+  std::vector<std::pair<std::string, uint64_t>> disabled;
+  for (const AssertionCall& call : CallsOf(cbAssertionDisable)) {
+    disabled.emplace_back(call.assertion, call.cb_time);
+  }
+  EXPECT_EQ(disabled, (std::vector<std::pair<std::string, uint64_t>>{
+                          {"top.d0", 0}, {"top.df", 2}}));
 }
 
 TEST_F(AssertionRun, DISABLED_EachControlTaskOfTheWholeDesignCallsItsCallback) {

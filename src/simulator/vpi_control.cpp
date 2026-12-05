@@ -428,14 +428,6 @@ VpiHandle VpiContext::CreatePort(std::string_view name, int direction,
   return obj;
 }
 
-VpiHandle VpiContext::CreateAssertion(std::string_view name, int type) {
-  auto* obj = AllocObject();
-  obj->type = type;
-  obj->name = name;
-  if (!name.empty()) object_map_[name] = obj;
-  return obj;
-}
-
 Region RegionForPliCallback(int reason) {
   switch (reason) {
     case kCbAfterDelay:

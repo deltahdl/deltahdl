@@ -262,6 +262,39 @@ TEST_F(AssertionRun, AHandleOfAnotherObjectIsRefused) {
   EXPECT_EQ(IntOf("top.f"), 3);
 }
 
+vpiHandle FirstAssertionOfKind(int type) {
+  vpiHandle it =
+      vpi_iterate(vpiAssertion, vpi_handle_by_name(VpiText("top"), nullptr));
+  while (vpiHandle obj = it == nullptr ? nullptr : vpi_scan(it)) {
+    if (vpi_get(vpiType, obj) == type) return obj;
+  }
+  return nullptr;
+}
+
+TEST_F(AssertionRun, ASequenceOrPropertyInstanceHandleIsRefused) {
+  ArmInTurn({[] {
+    for (int type : {vpiSequenceInst, vpiPropertyInst}) {
+      vpiHandle inst = FirstAssertionOfKind(type);
+      ASSERT_NE(inst, nullptr) << type;
+      for (int operation :
+           {vpiAssertionDisable, vpiAssertionReset, vpiAssertionLock}) {
+        EXPECT_EQ(vpi_control(operation, inst), 0) << type << " " << operation;
+      }
+    }
+    EXPECT_EQ(vpi_control(vpiAssertionDisable, static_cast<vpiHandle>(nullptr)),
+              0);
+  }});
+  Run("module top;\n"
+      "  logic clk = 0, a = 1;\n"
+      "  always #5 clk = ~clk;\n"
+      "  sequence s; @(posedge clk) a; endsequence\n"
+      "  property p; @(posedge clk) a; endproperty\n"
+      "  c1: cover sequence (s);\n"
+      "  a1: assert property (p);\n"
+      "  initial begin $arm; #20 $finish; end\n"
+      "endmodule\n");
+}
+
 TEST_F(AssertionRun, ARestrictIsControlledThroughItsHandle) {
   ArmInTurn({[] {
     EXPECT_EQ(vpi_control(vpiAssertionDisable,

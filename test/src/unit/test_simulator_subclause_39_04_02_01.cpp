@@ -8,10 +8,6 @@
 #include "helpers_assertion_run.h"
 #include "simulator/assertion_api.h"
 #include "simulator/sv_vpi_user.h"
-#include "simulator/vpi_context.h"
-#include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
-#include "simulator/vpi_user.h"
 
 using namespace delta;
 
@@ -154,91 +150,6 @@ TEST(GlobalClockingFutureCallback, NoTickAfterEventNeverFires) {
   EXPECT_EQ(api.AdvanceGlobalClockTick(1000), 0u);
   EXPECT_EQ(fired, 0);
   EXPECT_EQ(api.PendingGlobalClockingCallbackCount(), 1u);
-}
-
-struct DeferredCall {
-  PLI_INT32 reason = 0;
-  PLI_UINT32 cb_time_low = 0;
-  bool carried_info = false;
-  PLI_UINT32 attempt_start_low = 0;
-};
-
-std::vector<DeferredCall> g_deferred_calls;
-
-PLI_INT32 RecordDeferredCall(PLI_INT32 reason, s_vpi_time* cb_time, vpiHandle,
-                             p_vpi_attempt_info info, PLI_BYTE8*) {
-  DeferredCall call;
-  call.reason = reason;
-  call.cb_time_low = cb_time->low;
-  call.carried_info = info != nullptr;
-  if (info != nullptr) call.attempt_start_low = info->attemptStartTime.low;
-  g_deferred_calls.push_back(call);
-  return 0;
-}
-
-class GlobalClockingFutureCallbackEntry : public ::testing::Test {
- protected:
-  void SetUp() override {
-    g_deferred_calls.clear();
-    SetGlobalVpiContext(&vpi_ctx_);
-    SetGlobalAssertionApi(&api_);
-  }
-  void TearDown() override {
-    SetGlobalAssertionApi(nullptr);
-    SetGlobalVpiContext(nullptr);
-  }
-
-  VpiContext vpi_ctx_;
-  AssertionApi api_;
-};
-
-TEST_F(GlobalClockingFutureCallbackEntry, TheRoutineIsHandedTheEventTime) {
-  VpiHandle assertion = vpi_ctx_.CreateAssertion(kA, vpiAssert);
-  api_.SetGlobalClockTicks({10, 11, 12, 13});
-  api_.MarkAssertionUsesGlobalClockingFuture(kA);
-  ASSERT_NE(vpi_register_assertion_cb(VpiHandleOf(assertion), cbAssertionKill,
-                                      &RecordDeferredCall, nullptr),
-            nullptr);
-
-  AssertionAttemptInfo info;
-  info.attempt_start_time = 10;
-  EXPECT_EQ(
-      api_.DeliverAssertionEventAtGlobalClock(kA, cbAssertionKill, 11, info),
-      0u);
-  EXPECT_TRUE(g_deferred_calls.empty());
-
-  EXPECT_EQ(api_.AdvanceGlobalClockTick(11), 0u);
-  EXPECT_TRUE(g_deferred_calls.empty());
-
-  EXPECT_EQ(api_.AdvanceGlobalClockTick(12), 1u);
-  ASSERT_EQ(g_deferred_calls.size(), 1u);
-  EXPECT_EQ(g_deferred_calls[0].reason, cbAssertionKill);
-  EXPECT_EQ(g_deferred_calls[0].cb_time_low, 11u);
-  EXPECT_FALSE(g_deferred_calls[0].carried_info);
-}
-
-TEST_F(GlobalClockingFutureCallbackEntry, TheDeferredCallKeepsItsAttempt) {
-  VpiHandle assertion = vpi_ctx_.CreateAssertion(kA, vpiAssert);
-  api_.SetGlobalClockTicks({10, 11, 12, 13});
-  api_.MarkAssertionUsesGlobalClockingFuture(kA);
-  ASSERT_NE(
-      vpi_register_assertion_cb(VpiHandleOf(assertion), cbAssertionFailure,
-                                &RecordDeferredCall, nullptr),
-      nullptr);
-
-  AssertionAttemptInfo info;
-  info.attempt_start_time = 10;
-  info.fail_expr = "req && !ack";
-  ASSERT_EQ(
-      api_.DeliverAssertionEventAtGlobalClock(kA, cbAssertionFailure, 11, info),
-      0u);
-  ASSERT_EQ(api_.AdvanceGlobalClockTick(12), 1u);
-
-  ASSERT_EQ(g_deferred_calls.size(), 1u);
-  EXPECT_EQ(g_deferred_calls[0].reason, cbAssertionFailure);
-  EXPECT_EQ(g_deferred_calls[0].cb_time_low, 11u);
-  ASSERT_TRUE(g_deferred_calls[0].carried_info);
-  EXPECT_EQ(g_deferred_calls[0].attempt_start_low, 10u);
 }
 
 TEST_F(AssertionRun, AControlCallbackOfAFutureGclkAssertionWaitsForTheTick) {

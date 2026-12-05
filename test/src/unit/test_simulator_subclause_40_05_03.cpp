@@ -242,13 +242,6 @@ TEST_F(AssertionControlRun, AnInstanceControlEndsAnAssertionsOwnStop) {
             static_cast<int>(CoverageStatus::kOk));
 }
 
-TEST_F(VpiCoverageControlSim, AnAssertionInNoInstanceControlsNothing) {
-  VpiHandle assertion = vpi_ctx_.CreateAssertion("top.dut.a1", vpiAssert);
-
-  EXPECT_EQ(vpi_control(vpiCoverageStart, vpiAssertCoverage, assertion),
-            Status(CoverageStatus::kError));
-}
-
 TEST_F(VpiCoverageControlSim, TheHandleFormRefusesAnOperationNamingNoControl) {
   vpi_ctx_.GetCoverageControlState().SetAvailability(
       "top.dut", kSvCovAssertion, CoverageAvailability::kFull);

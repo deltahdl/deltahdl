@@ -142,25 +142,6 @@ TEST(AssertionModel, MissingFileReportsNull) {
   EXPECT_EQ(ctx.GetStr(vpiFile, &assertion), nullptr);
 }
 
-TEST(AssertionModel, LocationAndNameApplyToAnyAssertionMemberKind) {
-  VpiContext ctx;
-  VpiHandle p = ctx.CreateAssertion("p_handshake", vpiPropertyInst);
-  ASSERT_NE(p, nullptr);
-  EXPECT_TRUE(VpiIsAssertionType(p->type));
-  p->file = "checks.sv";
-  p->start_line = 40;
-  p->column = 3;
-  p->end_line = 42;
-  p->end_column = 7;
-
-  EXPECT_STREQ(ctx.GetStr(vpiName, p), "p_handshake");
-  EXPECT_STREQ(ctx.GetStr(vpiFile, p), "checks.sv");
-  EXPECT_EQ(ctx.Get(vpiStartLine, p), 40);
-  EXPECT_EQ(ctx.Get(vpiColumn, p), 3);
-  EXPECT_EQ(ctx.Get(vpiEndLine, p), 42);
-  EXPECT_EQ(ctx.Get(vpiEndColumn, p), 7);
-}
-
 class AssertionsOfARun : public VpiDesignRun {};
 
 TEST_F(AssertionsOfARun, AnInstanceReachesTheAssertionsItsItemsWrite) {
