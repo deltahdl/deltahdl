@@ -3833,6 +3833,7 @@ jobs:
           - '12'
           - '13'
           - '14'
+          - '15'
   unit-test-macos-26-arm64-clang:
     if: ${{ !cancelled() && !failure() }}
     needs: build-macos-26-arm64-clang
