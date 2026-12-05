@@ -211,9 +211,6 @@ void SpecifyManager::ApplyAnnotatedSpecparam(std::string_view inst_prefix,
                                              const std::string& name,
                                              uint64_t value,
                                              double real_value) {
-  if (specparam_ctx_ == nullptr) return;
-  if (!IsDeclaredSpecparam(inst_prefix, name)) return;
-
   std::string qualified = std::string(inst_prefix) + name;
   if (Variable* storage = specparam_ctx_->FindVariable(qualified);
       storage != nullptr) {
@@ -306,15 +303,11 @@ void SpecifyManager::SetSpecparamValue(SpecparamValue spec,
 
 bool SpecifyManager::KnowsSpecparam(std::string_view inst_prefix,
                                     std::string_view name) const {
-  if (IsDeclaredSpecparam(inst_prefix, name)) return true;
-  return specparam_index_.contains(std::string(inst_prefix) +
-                                   std::string(name));
+  return IsDeclaredSpecparam(inst_prefix, name);
 }
 
 double SpecifyManager::StoredSpecparamReal(std::string_view inst_prefix,
                                            const std::string& name) const {
-  if (specparam_ctx_ == nullptr || !IsDeclaredSpecparam(inst_prefix, name))
-    return 0.0;
   Variable* storage =
       specparam_ctx_->FindVariable(std::string(inst_prefix) + name);
   if (storage == nullptr) return 0.0;
@@ -324,8 +317,6 @@ double SpecifyManager::StoredSpecparamReal(std::string_view inst_prefix,
 
 uint64_t SpecifyManager::StoredSpecparamValue(std::string_view inst_prefix,
                                               const std::string& name) const {
-  if (specparam_ctx_ == nullptr || !IsDeclaredSpecparam(inst_prefix, name))
-    return 0;
   Variable* storage =
       specparam_ctx_->FindVariable(std::string(inst_prefix) + name);
   return storage != nullptr ? storage->value.ToUint64() : 0;

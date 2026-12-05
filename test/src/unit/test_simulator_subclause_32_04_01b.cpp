@@ -16,7 +16,7 @@ TEST(GateDriverRegistration, RunningADesignRegistersItsGatesDriver) {
   SdfDesign design;
   SpecifyManager* mgr =
       ManagerOfRun(design,
-                   "module gate_holder(output hold_out);\n"
+                   "module gate_holder(output logic hold_out);\n"
                    "  logic hold_in0;\n"
                    "  logic hold_in1;\n"
                    "  and #7 g_held(hold_out, hold_in0, hold_in1);\n"
