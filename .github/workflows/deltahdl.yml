@@ -275,8 +275,6 @@ jobs:
     needs:
       - clang-tidy-src
       - clang-tidy-test
-    outputs:
-      llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -302,7 +300,7 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - name: Scan the src units for definitions and their uses
+      - name: Assert every src definition is reached from main or the C interface
         run: >-
           assert-cpp-definition-is-used
           --verbose
@@ -312,54 +310,7 @@ jobs:
           --roots-declared-in src/simulator/sv_vpi_user.h
           --roots-declared-in src/simulator/svdpi.h
           --roots-declared-in src/simulator/svdpi_sv31a.h
-          --save scan.json
           src
-      - name: Upload the scan
-        uses: actions/upload-artifact@v7
-        with:
-          name: cpp-definition-scan
-          path: scan.json
-          retention-days: 1
-  assert-cpp-definition-is-used-report:
-    if: >-
-      !cancelled()
-      && needs.assert-cpp-definition-is-used.result == 'success'
-      && needs.clang-tidy-src.result == 'success'
-      && needs.clang-tidy-test.result == 'success'
-    needs:
-      - assert-cpp-definition-is-used
-      - clang-tidy-src
-      - clang-tidy-test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Restore pip cache
-        uses: actions/cache@v5
-        with:
-          key: >-
-            pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/deltahdl.yml') }}
-          path: ~/.cache/pip
-          restore-keys: |
-            pip-${{ github.job }}-
-      - name: Install assert-cpp-definition-is-used
-        run: pip install assert-cpp-definition-is-used
-      - name: Download the scan
-        uses: actions/download-artifact@v8
-        with:
-          name: cpp-definition-scan
-          path: scans
-      - name: Assert every src definition is reached from main or the C interface
-        run: >-
-          assert-cpp-definition-is-used
-          --verbose
-          --libclang /usr/lib/llvm-${{ needs.assert-cpp-definition-is-used.outputs.llvm-major }}/lib/libclang-${{ needs.assert-cpp-definition-is-used.outputs.llvm-major }}.so.1
-          --roots-declared-in src/simulator/vpi_user.h
-          --roots-declared-in src/simulator/sv_vpi_user.h
-          --roots-declared-in src/simulator/svdpi.h
-          --roots-declared-in src/simulator/svdpi_sv31a.h
-          src
-          --merge scans/scan.json
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -429,16 +380,19 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y strace
-      - name: Download the integration tests
+      - name: Download every shard's integration tests
         uses: actions/download-artifact@v8
         with:
-          name: build-coverage-integration-tests
-          path: .
-      - name: Unpack the build tree
+          path: integration-test-builds
+          pattern: build-coverage-integration-tests-shard-*
+      - name: Unpack the build trees
         run: |
           mkdir -p build
-          tar -C build --zstd -xf build.tar.zst
-          rm build.tar.zst
+          ls integration-test-builds | wc -l
+          for archive in integration-test-builds/*/build.tar.zst; do
+            tar -C build --zstd -xf "$archive"
+            rm "$archive"
+          done
       - name: List the integration tests
         run: |
           grep -oP 'add_integration_test\(\K[^)]+' \
@@ -1246,6 +1200,7 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    name: build-coverage-integration-tests-shard-${{ matrix.shard }}
     needs: link-coverage-lib
     outputs:
       llvm-major: ${{ needs.link-coverage-lib.outputs.llvm-major }}
@@ -1280,21 +1235,29 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           key: >-
-            ccache-build-coverage-integration-tests-${{
+            ccache-build-coverage-integration-tests-shard-${{
+            matrix.shard }}-${{
             hashFiles('**/CMakeLists.txt') }}-${{
             github.sha }}
           path: .ccache
           restore-keys: |
-            ccache-build-coverage-integration-tests-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-integration-tests-shard-${{
+              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-integration-tests-shard-${{
+              matrix.shard }}-
             ccache-build-coverage-integration-tests-
       - name: Reset ccache statistics
         run: |
           ccache --zero-stats
           date +%s > "$RUNNER_TEMP/ccache-epoch"
-      - name: Build every integration test
+      - name: >-
+          Build the shard's integration tests (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
         run: |
           targets=$(grep -oP 'add_integration_test\(\K[^)]+' \
             test/src/integration/CMakeLists.txt \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" \
             | sed 's/^/integration_/')
           printf '%s\n' $targets | wc -l
           cmake --build build --parallel 4 --target $targets
@@ -1328,14 +1291,22 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           compression-level: 0
-          name: build-coverage-integration-tests
+          name: build-coverage-integration-tests-shard-${{ matrix.shard }}
           path: build.tar.zst
           retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
   build-coverage-lib:
     env:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
+    name: build-coverage-lib-shard-${{ matrix.shard }}
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -1352,12 +1323,16 @@ jobs:
         uses: actions/cache@v5
         with:
           key: >-
-            ccache-build-lib-coverage-${{
+            ccache-build-lib-coverage-shard-${{
+            matrix.shard }}-${{
             hashFiles('**/CMakeLists.txt') }}-${{
             github.sha }}
           path: .ccache
           restore-keys: |
-            ccache-build-lib-coverage-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-lib-coverage-shard-${{
+              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-lib-coverage-shard-${{
+              matrix.shard }}-
             ccache-build-lib-coverage-
       - name: Reset ccache statistics
         run: |
@@ -1375,10 +1350,14 @@ jobs:
             -DCMAKE_CXX_FLAGS_DEBUG=-g0 \
             -DCMAKE_C_FLAGS_DEBUG=-g0 \
             -DDELTAHDL_COVERAGE=ON
-      - name: Compile the library objects
+      - name: >-
+          Compile the shard's library objects (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
         run: |
           objects=$(ninja -C build -t targets all \
-            | grep -oP '^src/CMakeFiles/[^:]+\.o(?=:)')
+            | grep -oP '^src/CMakeFiles/[^:]+\.o(?=:)' \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE")
           printf '%s\n' $objects | wc -l
           cmake --build build --parallel 4 --target $objects
       - name: Report free space after the build
@@ -1400,9 +1379,21 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           compression-level: 0
-          name: ccache-coverage-lib
+          name: ccache-coverage-lib-shard-${{ matrix.shard }}
           path: ccache.tar
           retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
   build-coverage-unit-tests:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -1519,10 +1510,6 @@ jobs:
           - '10'
           - '11'
           - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
   build-macos-26-arm64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -2167,15 +2154,6 @@ jobs:
           - '00'
           - '01'
           - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
@@ -2528,16 +2506,19 @@ jobs:
         with:
           major: ${{ needs.build-coverage-integration-tests.outputs.llvm-major }}
           packages: llvm-@MAJOR@
-      - name: Download the integration tests
+      - name: Download every shard's integration tests
         uses: actions/download-artifact@v8
         with:
-          name: build-coverage-integration-tests
-          path: .
-      - name: Unpack the build tree
+          path: integration-test-builds
+          pattern: build-coverage-integration-tests-shard-*
+      - name: Unpack the build trees
         run: |
           mkdir -p build
-          tar -C build --zstd -xf build.tar.zst
-          rm build.tar.zst
+          ls integration-test-builds | wc -l
+          for archive in integration-test-builds/*/build.tar.zst; do
+            tar -C build --zstd -xf "$archive"
+            rm "$archive"
+          done
       - id: programs
         name: List the integration test programs
         run: |
@@ -2815,8 +2796,6 @@ jobs:
       - build-coverage-lib
       - cache-googletest
       - clang-format
-      - clang-tidy-src
-      - clang-tidy-test
       - copy-paste-src
       - copy-paste-test
       - determine-which-script-tests-to-run
@@ -2838,15 +2817,19 @@ jobs:
           major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
       - name: Install ccache and Ninja
         run: sudo apt-get install -y ccache ninja-build
-      - name: Download the library's compiler cache
+      - name: Download every shard's compiler cache
         uses: actions/download-artifact@v8
         with:
-          name: ccache-coverage-lib
+          path: ccache-coverage-lib
+          pattern: ccache-coverage-lib-shard-*
       - name: Unpack the library's compiler cache
         run: |
           mkdir -p "$CCACHE_DIR"
-          tar -C "$CCACHE_DIR" -xf ccache.tar
-          rm ccache.tar
+          ls ccache-coverage-lib | wc -l
+          for archive in ccache-coverage-lib/*/ccache.tar; do
+            tar -C "$CCACHE_DIR" -xf "$archive"
+            rm "$archive"
+          done
           ccache --zero-stats
       - name: Fetch googletest
         uses: ./.github/actions/fetch-googletest
@@ -3014,7 +2997,7 @@ jobs:
       - assert-coverage-e2e-tests
       - assert-coverage-integration-tests
       - assert-coverage-unit-tests
-      - assert-cpp-definition-is-used-report
+      - assert-cpp-definition-is-used
       - clang-include-cleaner-headers
       - prune-ccache
       - supplemental-e2e-test-asan-ubsan
