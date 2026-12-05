@@ -2,15 +2,8 @@
 
 #include <string>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
-#include "common/types.h"
 #include "fixture_vpi_run.h"
-#include "simulator/scheduler.h"
-#include "simulator/sim_context.h"
 #include "simulator/sv_vpi_user.h"
-#include "simulator/variable.h"
 #include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
@@ -26,11 +19,6 @@ class VpiHandleReleaseSim : public ::testing::Test {
   void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
   void TearDown() override { SetGlobalVpiContext(nullptr); }
 
-  SourceManager mgr_;
-  Arena arena_;
-  Scheduler scheduler_{arena_};
-  DiagEngine diag_{mgr_};
-  SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
 };
 
@@ -66,84 +54,6 @@ TEST_F(VpiHandleReleaseSim, ReleasingNullIsHarmlessAndReleaseIsIdempotent) {
   vpi_ctx_.ReleaseHandle(mod);
   vpi_ctx_.ReleaseHandle(mod);
   EXPECT_TRUE(mod->released);
-}
-
-TEST_F(VpiHandleReleaseSim, RestartReleasesAllButRestartCallbackHandles) {
-  s_cb_data start{};
-  start.reason = cbStartOfRestart;
-  auto* start_cb = vpi_ctx_.RegisterCb(&start);
-
-  s_cb_data end{};
-  end.reason = cbEndOfRestart;
-  auto* end_cb = vpi_ctx_.RegisterCb(&end);
-
-  VpiObject watched;
-  watched.type = vpiReg;
-  s_cb_data ordinary{};
-  ordinary.reason = cbValueChange;
-  ordinary.obj = VpiHandleOf(&watched);
-  auto* ordinary_cb = vpi_ctx_.RegisterCb(&ordinary);
-
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-
-  vpi_ctx_.DispatchRestart();
-
-  EXPECT_FALSE(start_cb->released);
-  EXPECT_FALSE(end_cb->released);
-  EXPECT_TRUE(ordinary_cb->released);
-  EXPECT_TRUE(mod->released);
-}
-
-TEST_F(VpiHandleReleaseSim, DISABLED_RestartReleasesAnIterator) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.CreatePort("p", kVpiInput, mod);
-  vpiHandle it = vpi_iterate(vpiPort, VpiHandleOf(mod));
-  ASSERT_NE(it, nullptr);
-
-  vpi_ctx_.DispatchRestart();
-
-  EXPECT_TRUE(VpiObjectOf(it)->released);
-}
-
-TEST_F(VpiHandleReleaseSim,
-       DISABLED_RestartReleasesASystfBesideARestartCallback) {
-  s_cb_data start{};
-  start.reason = cbStartOfRestart;
-  auto* start_cb = vpi_ctx_.RegisterCb(&start);
-
-  s_vpi_systf_data data{};
-  data.type = vpiSysTask;
-  PLI_BYTE8 name[] = "$restarted";
-  data.tfname = name;
-  vpiHandle systf = vpi_register_systf(&data);
-  ASSERT_NE(systf, nullptr);
-
-  vpi_ctx_.DispatchRestart();
-
-  EXPECT_FALSE(start_cb->released);
-  EXPECT_TRUE(VpiObjectOf(systf)->released);
-}
-
-TEST_F(VpiHandleReleaseSim, RestartReleasesAScheduledEvent) {
-  auto* var = sim_ctx_.CreateVariable("re", 32);
-  var->value = MakeLogic4VecVal(arena_, 32, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-  PLI_BYTE8 name[] = "re";
-  vpiHandle h = vpi_handle_by_name(name, nullptr);
-  ASSERT_NE(h, nullptr);
-  s_vpi_value val{};
-  val.format = vpiIntVal;
-  val.value.integer = 12;
-  s_vpi_time time{};
-  time.type = vpiSimTime;
-  time.low = 5;
-  vpiHandle ev =
-      vpi_put_value(h, &val, &time, vpiInertialDelay | vpiReturnEvent);
-  ASSERT_NE(ev, nullptr);
-
-  vpi_ctx_.DispatchRestart();
-
-  EXPECT_TRUE(VpiObjectOf(ev)->released);
 }
 
 TEST_F(VpiHandleReleaseSim, DISABLED_AScanThatRunsOutReleasesItsIterator) {

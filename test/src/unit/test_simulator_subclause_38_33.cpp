@@ -15,20 +15,9 @@
 namespace delta {
 namespace {
 
-VpiHandle g_restored_call = nullptr;
-int g_restored_value = 0;
-bool g_restore_ran = false;
-int RestoreUserData(s_cb_data*) {
-  g_restore_ran = true;
-  vpi_put_userdata(VpiHandleOf(g_restored_call), &g_restored_value);
-  return 0;
-}
-
 class VpiPutUserDataSim : public ::testing::Test {
  protected:
   void SetUp() override {
-    g_restored_call = nullptr;
-    g_restore_ran = false;
     vpi_ctx_.SetScheduler(&scheduler_);
     SetGlobalVpiContext(&vpi_ctx_);
   }
@@ -77,46 +66,6 @@ TEST_F(VpiPutUserDataSim, NonCallHandleIsRejected) {
   EXPECT_EQ(vpi_put_userdata(VpiHandleOf(module), &marker), 0);
   EXPECT_EQ(vpi_ctx_.LastError().level, kVpiError);
   EXPECT_EQ(vpi_get_userdata(VpiHandleOf(module)), nullptr);
-}
-
-TEST_F(VpiPutUserDataSim, RestartClearsUserData) {
-  VpiHandle call = MakeCall(vpiSysFuncCall);
-  int marker = 0;
-  ASSERT_EQ(vpi_put_userdata(VpiHandleOf(call), &marker), 1);
-  ASSERT_EQ(vpi_get_userdata(VpiHandleOf(call)), &marker);
-
-  vpi_ctx_.DispatchRestart();
-
-  EXPECT_EQ(vpi_get_userdata(VpiHandleOf(call)), nullptr);
-}
-
-TEST_F(VpiPutUserDataSim, ResetClearsUserData) {
-  VpiHandle call = MakeCall(vpiSysTaskCall);
-  int marker = 0;
-  ASSERT_EQ(vpi_put_userdata(VpiHandleOf(call), &marker), 1);
-  ASSERT_EQ(vpi_get_userdata(VpiHandleOf(call)), &marker);
-
-  vpi_ctx_.DispatchReset();
-
-  EXPECT_EQ(vpi_get_userdata(VpiHandleOf(call)), nullptr);
-}
-
-TEST_F(VpiPutUserDataSim, TheFieldCanBeSetUpAgainFromAnEndOfRestartCallback) {
-  VpiHandle call = MakeCall(vpiSysTaskCall);
-  int before_restart = 0;
-  ASSERT_EQ(vpi_put_userdata(VpiHandleOf(call), &before_restart), 1);
-
-  g_restored_call = call;
-  s_cb_data cb = {};
-  cb.reason = cbEndOfRestart;
-  cb.cb_rtn = RestoreUserData;
-  ASSERT_NE(vpi_register_cb(&cb), nullptr);
-
-  vpi_ctx_.DispatchRestart();
-
-  ASSERT_TRUE(g_restore_ran);
-  EXPECT_EQ(vpi_get_userdata(VpiHandleOf(call)), &g_restored_value);
-  EXPECT_NE(vpi_get_userdata(VpiHandleOf(call)), &before_restart);
 }
 
 using UserDataOfABuiltInCall = VpiDesignRun;

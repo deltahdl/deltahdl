@@ -346,22 +346,6 @@ bool VpiContext::HandleValid(VpiHandle handle) const {
   return handle->object_exists;
 }
 
-bool VpiContext::HandleSurvivesRestart(VpiHandle handle) const {
-  if (!handle || handle->type != kVpiCallback) return false;
-  if (handle->index < 0 ||
-      handle->index >= static_cast<int>(callbacks_.size())) {
-    return false;
-  }
-  int reason = callbacks_[handle->index].reason;
-  return reason == kCbStartOfRestart || reason == kCbEndOfRestart;
-}
-
-void VpiContext::ReleaseHandlesForRestart() {
-  for (VpiObject* handle : all_objects_) {
-    if (!HandleSurvivesRestart(handle)) handle->released = true;
-  }
-}
-
 void VpiContext::ReleaseHandleWithCallbacks(VpiObject* object) {
   if (!object) return;
   object->released = true;

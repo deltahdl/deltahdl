@@ -471,12 +471,6 @@ void VpiContext::PutDelays(VpiHandle obj, s_vpi_delay* delay_p) {
   if (sim_ctx_ != nullptr) VpiPutRunDelays(*obj, run_entry_index_, *sim_ctx_);
 }
 
-void VpiContext::SeedSaveData(int id, const char* data, int len) {
-  if (data == nullptr || len <= 0) return;
-  std::vector<char>& bytes = save_data_[id];
-  bytes.insert(bytes.end(), data, data + len);
-}
-
 int VpiContext::GetData(int id, char* data_loc, int num_of_bytes) {
   if (current_callback_reason_ != kCbStartOfRestart &&
       current_callback_reason_ != kCbEndOfRestart) {
@@ -574,12 +568,6 @@ void* VpiContext::GetUserData(VpiHandle obj) {
   }
 
   return obj->user_data;
-}
-
-void VpiContext::ClearUserDataForRestartOrReset() {
-  for (VpiObject* candidate : all_objects_) {
-    candidate->user_data = nullptr;
-  }
 }
 
 std::vector<std::string_view> VpiNamePathComponents(

@@ -242,47 +242,6 @@ TEST_F(VpiActionFeatureCallbacks, UnresolvedSystfDeliversName) {
   EXPECT_EQ(g_seen_user_data, name);
 }
 
-TEST_F(VpiActionFeatureCallbacks, ResetDeliversStartThenEnd) {
-  Register(cbEndOfReset);
-  Register(cbStartOfReset);
-
-  int fired = vpi_ctx_.DispatchReset();
-
-  EXPECT_EQ(fired, 2);
-  ASSERT_EQ(g_sequence.size(), 2u);
-  EXPECT_EQ(g_sequence[0], cbStartOfReset);
-  EXPECT_EQ(g_sequence[1], cbEndOfReset);
-}
-
-TEST_F(VpiActionFeatureCallbacks,
-       RestartPurgesOthersAndDeliversRestartCallbacks) {
-  VpiObject watched;
-  watched.type = vpiReg;
-  VpiObject stmt;
-  stmt.type = vpiAssignment;
-  ASSERT_NE(Register(cbValueChange, &watched), nullptr);
-  ASSERT_NE(Register(cbStmt, &stmt), nullptr);
-  ASSERT_NE(Register(cbStartOfSave), nullptr);
-  vpiHandle start_restart = Register(cbStartOfRestart);
-  vpiHandle end_restart = Register(cbEndOfRestart);
-  ASSERT_NE(start_restart, nullptr);
-  ASSERT_NE(end_restart, nullptr);
-
-  int fired = vpi_ctx_.DispatchRestart();
-
-  EXPECT_EQ(fired, 2);
-  ASSERT_EQ(g_sequence.size(), 2u);
-  EXPECT_EQ(g_sequence[0], cbStartOfRestart);
-  EXPECT_EQ(g_sequence[1], cbEndOfRestart);
-
-  std::multiset<int> survivors;
-  for (const s_cb_data& cb : vpi_ctx_.RegisteredCallbacks()) {
-    if (cb.reason != -1) survivors.insert(cb.reason);
-  }
-  std::multiset<int> expected{cbStartOfRestart, cbEndOfRestart};
-  EXPECT_EQ(survivors, expected);
-}
-
 TEST_F(VpiActionFeatureCallbacks,
        ResetViaVpiControlFailsAndDeliversNoCallback) {
   Register(cbStartOfReset);

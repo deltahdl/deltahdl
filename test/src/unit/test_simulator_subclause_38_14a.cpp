@@ -17,23 +17,9 @@
 namespace delta {
 namespace {
 
-VpiHandle g_reset_call = nullptr;
-void* g_seen_during_reset = nullptr;
-int g_value_set_during_reset = 0;
-bool g_reset_routine_ran = false;
-int ReadAndRestoreUserData(s_cb_data*) {
-  g_reset_routine_ran = true;
-  g_seen_during_reset = vpi_get_userdata(VpiHandleOf(g_reset_call));
-  vpi_put_userdata(VpiHandleOf(g_reset_call), &g_value_set_during_reset);
-  return 0;
-}
-
 class VpiGetUserDataSim : public ::testing::Test {
  protected:
   void SetUp() override {
-    g_reset_call = nullptr;
-    g_seen_during_reset = nullptr;
-    g_reset_routine_ran = false;
     vpi_ctx_.SetScheduler(&scheduler_);
     SetGlobalVpiContext(&vpi_ctx_);
   }
@@ -44,49 +30,6 @@ class VpiGetUserDataSim : public ::testing::Test {
     obj->type = type;
     obj->user_defined = true;
     return obj;
-  }
-
-  using Dispatch = int (VpiContext::*)();
-
-  void ExpectClearedBy(int type, Dispatch dispatch) {
-    VpiHandle call = MakeCall(type);
-    int marker = 0;
-    ASSERT_EQ(vpi_put_userdata(VpiHandleOf(call), &marker), 1);
-    ASSERT_EQ(vpi_get_userdata(VpiHandleOf(call)), &marker);
-
-    (vpi_ctx_.*dispatch)();
-
-    EXPECT_EQ(vpi_get_userdata(VpiHandleOf(call)), nullptr);
-  }
-
-  void ExpectReadDuringEndStartsFromNull(PLI_INT32 reason, Dispatch dispatch) {
-    VpiHandle call = MakeCall(vpiSysTaskCall);
-    int before = 0;
-    ASSERT_EQ(vpi_put_userdata(VpiHandleOf(call), &before), 1);
-
-    g_reset_call = call;
-    s_cb_data cb = {};
-    cb.reason = reason;
-    cb.cb_rtn = ReadAndRestoreUserData;
-    ASSERT_NE(vpi_register_cb(&cb), nullptr);
-
-    (vpi_ctx_.*dispatch)();
-
-    ASSERT_TRUE(g_reset_routine_ran);
-    EXPECT_EQ(g_seen_during_reset, nullptr);
-    EXPECT_EQ(vpi_get_userdata(VpiHandleOf(call)), &g_value_set_during_reset);
-  }
-
-  void ExpectAPutAfterIsRead(Dispatch dispatch) {
-    VpiHandle call = MakeCall(vpiSysTaskCall);
-    int before = 0;
-    ASSERT_EQ(vpi_put_userdata(VpiHandleOf(call), &before), 1);
-    (vpi_ctx_.*dispatch)();
-    int after = 0;
-
-    ASSERT_EQ(vpi_put_userdata(VpiHandleOf(call), &after), 1);
-
-    EXPECT_EQ(vpi_get_userdata(VpiHandleOf(call)), &after);
   }
 
   Arena arena_;
@@ -119,36 +62,6 @@ TEST_F(VpiGetUserDataSim, ReturnsNullForNonCallHandle) {
 
   EXPECT_EQ(vpi_get_userdata(VpiHandleOf(module)), nullptr);
   EXPECT_EQ(vpi_ctx_.LastError().level, kVpiError);
-}
-
-TEST_F(VpiGetUserDataSim, ReturnsNullAfterRestart) {
-  ExpectClearedBy(vpiSysFuncCall, &VpiContext::DispatchRestart);
-}
-
-TEST_F(VpiGetUserDataSim, ATaskCallReadsNullAfterRestart) {
-  ExpectClearedBy(vpiSysTaskCall, &VpiContext::DispatchRestart);
-}
-
-TEST_F(VpiGetUserDataSim, ReturnsNullAfterReset) {
-  ExpectClearedBy(vpiSysFuncCall, &VpiContext::DispatchReset);
-}
-
-TEST_F(VpiGetUserDataSim, AReadDuringEndOfResetStartsFromNullAndCanBeSetAgain) {
-  ExpectReadDuringEndStartsFromNull(cbEndOfReset, &VpiContext::DispatchReset);
-}
-
-TEST_F(VpiGetUserDataSim,
-       AReadDuringEndOfRestartStartsFromNullAndCanBeSetAgain) {
-  ExpectReadDuringEndStartsFromNull(cbEndOfRestart,
-                                    &VpiContext::DispatchRestart);
-}
-
-TEST_F(VpiGetUserDataSim, APutAfterTheRestartIsRead) {
-  ExpectAPutAfterIsRead(&VpiContext::DispatchRestart);
-}
-
-TEST_F(VpiGetUserDataSim, APutAfterTheResetIsRead) {
-  ExpectAPutAfterIsRead(&VpiContext::DispatchReset);
 }
 
 TEST_F(VpiGetUserDataSim, AFunctionCallNeverGivenDataReadsNull) {

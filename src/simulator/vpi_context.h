@@ -70,15 +70,11 @@ class VpiContext {
 
   int GetData(int id, char* data_loc, int num_of_bytes);
 
-  void SeedSaveData(int id, const char* data, int len);
-
   int PutData(int id, const char* data_loc, int num_of_bytes);
 
   int PutUserData(VpiHandle obj, void* userdata);
 
   void* GetUserData(VpiHandle obj);
-
-  void ClearUserDataForRestartOrReset();
 
   void SetSimTimeUnit(int exponent) { sim_time_unit_ = exponent; }
   int SimTimeUnit() const { return sim_time_unit_; }
@@ -118,10 +114,6 @@ class VpiContext {
   void NoteForce(int reason, const Variable* var, const Stmt* stmt,
                  std::string prefix);
   void NoteDisabled(const Stmt* disable, std::string prefix);
-
-  int DispatchReset();
-
-  int DispatchRestart();
 
   int Get(int property, VpiHandle obj);
 
@@ -205,10 +197,6 @@ class VpiContext {
   PLI_INT32 ReleaseHandleStatus(VpiHandle handle);
 
   bool HandleValid(VpiHandle handle) const;
-
-  bool HandleSurvivesRestart(VpiHandle handle) const;
-
-  void ReleaseHandlesForRestart();
 
   void ReleaseFrameOrThreadObject(VpiHandle root);
 

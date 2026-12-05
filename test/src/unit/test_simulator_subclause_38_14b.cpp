@@ -135,22 +135,6 @@ TEST_F(UserDataOfARun, TwoHandlesToOneCallSeeEachOthersData) {
   EXPECT_EQ(vpi_get_userdata(LastCall()), &other);
 }
 
-TEST_F(UserDataOfARun, ARestartClearsTheDataOfACallOfTheDesign) {
-  Run("module top; initial $count; endmodule\n");
-  ASSERT_NE(LastCall(), nullptr);
-  ASSERT_NE(vpi_get_userdata(LastCall()), nullptr);
-  vpi_.DispatchRestart();
-  EXPECT_EQ(vpi_get_userdata(LastCall()), nullptr);
-}
-
-TEST_F(UserDataOfARun, AResetClearsTheDataOfACallOfTheDesign) {
-  Run("module top; initial $count; endmodule\n");
-  ASSERT_NE(LastCall(), nullptr);
-  ASSERT_NE(vpi_get_userdata(LastCall()), nullptr);
-  vpi_.DispatchReset();
-  EXPECT_EQ(vpi_get_userdata(LastCall()), nullptr);
-}
-
 TEST_F(UserDataOfARun, ARegistrationHandleHoldsNone) {
   int marker = 0;
   EXPECT_EQ(vpi_put_userdata(count_systf_, &marker), 0);

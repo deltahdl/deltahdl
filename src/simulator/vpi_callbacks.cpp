@@ -542,28 +542,6 @@ void VpiContext::NoteErrorRecorded() {
   dispatching_error_callbacks_ = false;
 }
 
-int VpiContext::DispatchReset() {
-  ClearUserDataForRestartOrReset();
-  int fired = DispatchCallbacks(kCbStartOfReset);
-  fired += DispatchCallbacks(kCbEndOfReset);
-  return fired;
-}
-
-int VpiContext::DispatchRestart() {
-  ReleaseHandlesForRestart();
-
-  ClearUserDataForRestartOrReset();
-
-  for (s_cb_data& slot : callbacks_) {
-    if (slot.reason != kCbStartOfRestart && slot.reason != kCbEndOfRestart) {
-      slot.reason = -1;
-    }
-  }
-  int fired = DispatchCallbacks(kCbStartOfRestart);
-  fired += DispatchCallbacks(kCbEndOfRestart);
-  return fired;
-}
-
 int VpiContext::SmallestModuleTimePrecision() const {
   std::vector<int> precisions;
   for (const VpiObject* candidate : all_objects_) {
