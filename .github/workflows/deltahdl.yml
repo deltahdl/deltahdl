@@ -272,11 +272,6 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-cpp-definition-is-used:
-    if: >-
-      !cancelled()
-      && needs.prune-ccache.result == 'success'
-    name: assert-cpp-definition-is-used-shard-${{ matrix.shard }}
-    needs: prune-ccache
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -304,9 +299,7 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - name: >-
-          Scan the shard's src units for definitions and their uses (shard
-          ${{ matrix.shard }}/${{ strategy.job-total }})
+      - name: Scan the src units for definitions and their uses
         run: >-
           assert-cpp-definition-is-used
           --verbose
@@ -316,23 +309,14 @@ jobs:
           --roots-declared-in src/simulator/sv_vpi_user.h
           --roots-declared-in src/simulator/svdpi.h
           --roots-declared-in src/simulator/svdpi_sv31a.h
-          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
-          --save scan-${{ matrix.shard }}.json
+          --save scan.json
           src
-      - name: Upload the shard's scan
+      - name: Upload the scan
         uses: actions/upload-artifact@v7
         with:
-          name: cpp-definition-scan-${{ matrix.shard }}
-          path: scan-${{ matrix.shard }}.json
+          name: cpp-definition-scan
+          path: scan.json
           retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '01'
-          - '02'
-          - '03'
-          - '04'
   assert-cpp-definition-is-used-report:
     if: >-
       !cancelled()
@@ -352,12 +336,11 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - name: Download every shard's scan
+      - name: Download the scan
         uses: actions/download-artifact@v8
         with:
-          merge-multiple: true
+          name: cpp-definition-scan
           path: scans
-          pattern: cpp-definition-scan-*
       - name: Assert every src definition is reached from main or the C interface
         run: >-
           assert-cpp-definition-is-used
@@ -368,7 +351,7 @@ jobs:
           --roots-declared-in src/simulator/svdpi.h
           --roots-declared-in src/simulator/svdpi_sv31a.h
           src
-          --merge scans/scan-*.json
+          --merge scans/scan.json
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -3009,6 +2992,7 @@ jobs:
       - assert-coverage-integration-tests
       - assert-coverage-unit-tests
       - assert-cpp-definition-is-used-report
+      - prune-ccache
       - supplemental-e2e-test-asan-ubsan
       - supplemental-e2e-test-macos-26-arm64-clang
       - supplemental-e2e-test-tsan
