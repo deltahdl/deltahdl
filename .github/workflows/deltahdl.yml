@@ -2525,6 +2525,7 @@ jobs:
           - '15'
           - '16'
           - '17'
+          - '18'
   determine-which-script-tests-to-run:
     outputs:
       assert-coverage-of-each-tier: ${{ steps.find.outputs.assert-coverage-of-each-tier }}
