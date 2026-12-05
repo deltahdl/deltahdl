@@ -2804,7 +2804,6 @@ jobs:
       - build-coverage-lib
       - cache-googletest
       - clang-format
-      - clang-include-cleaner-headers
       - clang-tidy-src
       - clang-tidy-test
       - copy-paste-src
@@ -3005,6 +3004,7 @@ jobs:
       - assert-coverage-integration-tests
       - assert-coverage-unit-tests
       - assert-cpp-definition-is-used-report
+      - clang-include-cleaner-headers
       - prune-ccache
       - supplemental-e2e-test-asan-ubsan
       - supplemental-e2e-test-macos-26-arm64-clang
