@@ -272,6 +272,9 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-cpp-definition-is-used:
+    needs:
+      - clang-tidy-src
+      - clang-tidy-test
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -321,7 +324,12 @@ jobs:
     if: >-
       !cancelled()
       && needs.assert-cpp-definition-is-used.result == 'success'
-    needs: assert-cpp-definition-is-used
+      && needs.clang-tidy-src.result == 'success'
+      && needs.clang-tidy-test.result == 'success'
+    needs:
+      - assert-cpp-definition-is-used
+      - clang-tidy-src
+      - clang-tidy-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1976,6 +1984,9 @@ jobs:
             xargs clang-format \
             --dry-run --Werror --style=google
   clang-include-cleaner-headers:
+    needs:
+      - clang-tidy-src
+      - clang-tidy-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
