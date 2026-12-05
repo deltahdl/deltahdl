@@ -2503,7 +2503,9 @@ jobs:
   integration-test-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    needs: build-coverage-integration-tests
+    needs:
+      - assert-integration-tests-are-integration-tests
+      - build-coverage-integration-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3235,6 +3237,7 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     needs:
+      - assert-supplemental-e2e-tests-are-e2e-tests
       - build-coverage-integration-tests
       - build-coverage-unit-tests
       - link-coverage-lib
@@ -3790,7 +3793,9 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     name: unit-test-coverage-shard-${{ matrix.shard }}
-    needs: build-coverage-unit-tests
+    needs:
+      - assert-unit-tests-are-unit-tests
+      - build-coverage-unit-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
