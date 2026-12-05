@@ -1336,39 +1336,6 @@ jobs:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
-    name: build-coverage-lib-shard-${{ matrix.shard }}
-    needs:
-      - assert-every-dataclass-field-is-read
-      - assert-file-and-registration-sets-agree
-      - assert-lrm-mandated-files
-      - assert-no-comments
-      - assert-no-duplicate-test-names
-      - assert-no-duplicate-type-definitions
-      - assert-no-empty-test-files
-      - assert-no-hand-written-stmt-link-lists
-      - assert-no-inline-directives
-      - assert-no-linter-config-files
-      - assert-no-oversized-source-files
-      - assert-no-pytest-plugin-declarations
-      - assert-no-repeated-subclause
-      - assert-no-unlocated-diagnostics
-      - assert-no-unnamed-rejections
-      - assert-one-assert-per-pytest
-      - assert-pytest-class-holds-state
-      - assert-pytest-fixture-name-is-needed
-      - assert-python-definition-is-used
-      - assert-subclause-citations
-      - clang-format
-      - clang-include-cleaner-headers
-      - clang-tidy-src
-      - clang-tidy-test
-      - copy-paste-src
-      - copy-paste-test
-      - mypy-src
-      - mypy-test
-      - pylint-src
-      - pylint-test
-      - yamllint
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -1385,16 +1352,12 @@ jobs:
         uses: actions/cache@v5
         with:
           key: >-
-            ccache-build-lib-coverage-shard-${{
-            matrix.shard }}-${{
+            ccache-build-lib-coverage-${{
             hashFiles('**/CMakeLists.txt') }}-${{
             github.sha }}
           path: .ccache
           restore-keys: |
-            ccache-build-lib-coverage-shard-${{
-              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
-            ccache-build-lib-coverage-shard-${{
-              matrix.shard }}-
+            ccache-build-lib-coverage-${{ hashFiles('**/CMakeLists.txt') }}-
             ccache-build-lib-coverage-
       - name: Reset ccache statistics
         run: |
@@ -1412,14 +1375,10 @@ jobs:
             -DCMAKE_CXX_FLAGS_DEBUG=-g0 \
             -DCMAKE_C_FLAGS_DEBUG=-g0 \
             -DDELTAHDL_COVERAGE=ON
-      - name: >-
-          Compile the shard's library objects (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: Compile the library objects
         run: |
           objects=$(ninja -C build -t targets all \
-            | grep -oP '^src/CMakeFiles/[^:]+\.o(?=:)' \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
+            | grep -oP '^src/CMakeFiles/[^:]+\.o(?=:)')
           printf '%s\n' $objects | wc -l
           cmake --build build --parallel 4 --target $objects
       - name: Report free space after the build
@@ -1435,36 +1394,15 @@ jobs:
         run: |
           ccache -s
           du -sk "$CCACHE_DIR"
-      - name: Pack the shard's compiler cache
+      - name: Pack the compiler cache
         run: tar -C "$CCACHE_DIR" -cf ccache.tar .
-      - name: Upload the shard's compiler cache
+      - name: Upload the compiler cache
         uses: actions/upload-artifact@v7
         with:
           compression-level: 0
-          name: ccache-coverage-lib-shard-${{ matrix.shard }}
+          name: ccache-coverage-lib
           path: ccache.tar
           retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
   build-coverage-unit-tests:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -2852,20 +2790,15 @@ jobs:
           major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
       - name: Install ccache and Ninja
         run: sudo apt-get install -y ccache ninja-build
-      - name: Download every shard's compiler cache
+      - name: Download the library's compiler cache
         uses: actions/download-artifact@v8
         with:
-          path: ccache-shards
-          pattern: ccache-coverage-lib-shard-*
-      - name: Merge the shards' compiler caches
+          name: ccache-coverage-lib
+      - name: Unpack the library's compiler cache
         run: |
           mkdir -p "$CCACHE_DIR"
-          ls ccache-shards | wc -l
-          for archive in ccache-shards/*/ccache.tar; do
-            tar -C "$CCACHE_DIR" -xf "$archive"
-            rm "$archive"
-          done
-          ccache --cleanup
+          tar -C "$CCACHE_DIR" -xf ccache.tar
+          rm ccache.tar
           ccache --zero-stats
       - name: Fetch googletest
         uses: ./.github/actions/fetch-googletest
