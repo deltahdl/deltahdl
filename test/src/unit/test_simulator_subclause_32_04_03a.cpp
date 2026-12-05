@@ -7,6 +7,7 @@
 #include "fixture_sdf_design.h"
 #include "fixture_simulator.h"
 #include "helpers_captured_output.h"
+#include "helpers_specify_path_lookup.h"
 #include "parser/ast_module.h"
 #include "parser/ast_specify.h"
 #include "simulator/sdf_parser.h"
@@ -399,25 +400,25 @@ TEST(SdfSpecparamReevaluation, ProceduralDelayExpressionUsesAnnotatedValue) {
 TEST(SdfSpecparamReevaluation, PathDelayExpressionFollowsEverySuccessiveValue) {
   Design d;
   ASSERT_TRUE(d.Build(kPathSrc));
-  ASSERT_EQ(d.mgr.GetPathDelay("a", "z"), 13u);
+  ASSERT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 13u);
 
   d.Annotate(SdfLabel("(ABSOLUTE (cap 0))"));
-  EXPECT_EQ(d.mgr.GetPathDelay("a", "z"), 3u);
+  EXPECT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 3u);
 
   d.Annotate(SdfLabel("(ABSOLUTE (cap 20))"));
-  EXPECT_EQ(d.mgr.GetPathDelay("a", "z"), 43u);
+  EXPECT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 43u);
 
   d.Annotate(SdfLabel("(INCREMENT (cap 1))"));
-  EXPECT_EQ(d.mgr.GetPathDelay("a", "z"), 45u);
+  EXPECT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 45u);
 }
 
 TEST(SdfSpecparamReevaluation, FirstIncrementAddsToTheDeclaredValue) {
   Design d;
   ASSERT_TRUE(d.Build(kPathSrc));
-  ASSERT_EQ(d.mgr.GetPathDelay("a", "z"), 13u);
+  ASSERT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 13u);
 
   d.Annotate(SdfLabel("(INCREMENT (cap 1))"));
-  EXPECT_EQ(d.mgr.GetPathDelay("a", "z"), 15u);
+  EXPECT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 15u);
 }
 
 TEST(SdfSpecparamReevaluation, ExpressionWithTwoSpecparamsFollowsEither) {
@@ -429,13 +430,13 @@ TEST(SdfSpecparamReevaluation, ExpressionWithTwoSpecparamsFollowsEither) {
               "    (a => z) = lo + hi;\n"
               "  endspecify\n"
               "endmodule\n"));
-  ASSERT_EQ(d.mgr.GetPathDelay("a", "z"), 3u);
+  ASSERT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 3u);
 
   d.Annotate(SdfLabel("(ABSOLUTE (lo 30))"));
-  EXPECT_EQ(d.mgr.GetPathDelay("a", "z"), 32u);
+  EXPECT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 32u);
 
   d.Annotate(SdfLabel("(ABSOLUTE (hi 40))"));
-  EXPECT_EQ(d.mgr.GetPathDelay("a", "z"), 70u);
+  EXPECT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 70u);
 }
 
 TEST(SdfSpecparamReevaluation, EveryListedDelayExpressionIsReevaluated) {
@@ -471,11 +472,11 @@ TEST(SdfSpecparamReevaluation, MinTypMaxDelayExpressionIsReevaluated) {
               "    (a => z) = cap : 2 * cap : 3 * cap;\n"
               "  endspecify\n"
               "endmodule\n"));
-  ASSERT_EQ(d.mgr.GetPathDelay("a", "z"), 4u);
+  ASSERT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 4u);
 
   d.Annotate(SdfLabel("(ABSOLUTE (cap 7))"));
 
-  EXPECT_EQ(d.mgr.GetPathDelay("a", "z"), 14u);
+  EXPECT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 14u);
 }
 
 TEST(SdfSpecparamReevaluation, ConditionalPathDelayExpressionIsReevaluated) {
@@ -637,12 +638,12 @@ TEST(SdfSpecparamReevaluation, ExpressionWithoutSpecparamIsNotReevaluated) {
   d.Annotate(
       "(DELAYFILE (CELL (CELLTYPE \"m\") (INSTANCE u1)"
       "  (DELAY (ABSOLUTE (IOPATH b y (55) (55))))))");
-  ASSERT_EQ(d.mgr.GetPathDelay("b", "y"), 55u);
+  ASSERT_EQ(RiseDelayBetween(d.mgr, "b", "y"), 55u);
 
   d.Annotate(SdfLabel("(ABSOLUTE (cap 10))"));
 
-  EXPECT_EQ(d.mgr.GetPathDelay("b", "y"), 55u);
-  EXPECT_EQ(d.mgr.GetPathDelay("a", "z"), 23u);
+  EXPECT_EQ(RiseDelayBetween(d.mgr, "b", "y"), 55u);
+  EXPECT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 23u);
 }
 
 TEST(SdfSpecparamReevaluation, ChangingAnUnreadSpecparamReevaluatesNothing) {
@@ -659,34 +660,14 @@ TEST(SdfSpecparamReevaluation, ChangingAnUnreadSpecparamReevaluatesNothing) {
   d.Annotate(
       "(DELAYFILE (CELL (CELLTYPE \"m\") (INSTANCE u1)"
       "  (DELAY (ABSOLUTE (IOPATH a z (99) (99))))))");
-  ASSERT_EQ(d.mgr.GetPathDelay("a", "z"), 99u);
+  ASSERT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 99u);
 
   d.Annotate(SdfLabel("(ABSOLUTE (unread 77))"));
   EXPECT_EQ(d.DesignValue("unread"), 77u);
-  EXPECT_EQ(d.mgr.GetPathDelay("a", "z"), 99u);
+  EXPECT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 99u);
 
   d.Annotate(SdfLabel("(ABSOLUTE (cap 10))"));
-  EXPECT_EQ(d.mgr.GetPathDelay("a", "z"), 23u);
-}
-
-TEST(SdfSpecparamReevaluation, RegisteredReevaluatorFiresOnlyForItsSpecparam) {
-  Design d;
-  ASSERT_TRUE(d.Build(kClockSrc));
-
-  uint64_t observed = 0;
-  int high_calls = 0;
-  int low_calls = 0;
-  d.mgr.RegisterSpecparamReevaluation("dhigh", [&](uint64_t v) {
-    observed = v;
-    ++high_calls;
-  });
-  d.mgr.RegisterSpecparamReevaluation("dlow", [&](uint64_t) { ++low_calls; });
-
-  d.Annotate(SdfLabel("(ABSOLUTE (dhigh 60))"));
-
-  EXPECT_EQ(high_calls, 1);
-  EXPECT_EQ(observed, 60u);
-  EXPECT_EQ(low_calls, 0);
+  EXPECT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 23u);
 }
 
 TEST(SdfSpecparamReevaluation, RealSpecparamTakesTheRealValue) {
@@ -698,11 +679,11 @@ TEST(SdfSpecparamReevaluation, RealSpecparamTakesTheRealValue) {
               "    (a => z) = 1.4 * cap + 0.7;\n"
               "  endspecify\n"
               "endmodule\n"));
-  ASSERT_EQ(d.mgr.GetPathDelay("a", "z"), 4u);
+  ASSERT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 4u);
 
   d.Annotate(SdfLabel("(ABSOLUTE (cap 1.5))"));
 
-  EXPECT_EQ(d.mgr.GetPathDelay("a", "z"), 3u);
+  EXPECT_EQ(RiseDelayBetween(d.mgr, "a", "z"), 3u);
 }
 
 }  // namespace

@@ -8,6 +8,7 @@
 #include "fixture_simulator.h"
 #include "fixture_specify_path_decl.h"
 #include "helpers_preprocess_and_get.h"
+#include "helpers_specify_path_lookup.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
 #include "simulator/specify.h"
@@ -44,7 +45,7 @@ TEST(SpecifyPathDelaySim, RuntimePathDelayTwelveDelays) {
   }
   mgr.AddPathDelay(pd);
 
-  EXPECT_TRUE(mgr.HasPathDelay("in", "out"));
+  EXPECT_NE(PathDelayBetween(mgr, "in", "out"), nullptr);
   auto& delays = mgr.GetPathDelays();
   ASSERT_EQ(delays.size(), 1u);
   EXPECT_EQ(delays[0].delay_count, 12u);
@@ -62,10 +63,10 @@ TEST(SpecifyPathDelaySim, RuntimePathDelayTwoDelays) {
   pd.delays[1] = 12;
   mgr.AddPathDelay(pd);
 
-  EXPECT_TRUE(mgr.HasPathDelay("a", "b"));
-  EXPECT_FALSE(mgr.HasPathDelay("b", "a"));
-  EXPECT_EQ(mgr.GetPathDelay("a", "b"), 10u);
-  EXPECT_EQ(mgr.GetPathDelay("x", "y"), 0u);
+  EXPECT_NE(PathDelayBetween(mgr, "a", "b"), nullptr);
+  EXPECT_EQ(PathDelayBetween(mgr, "b", "a"), nullptr);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "b"), 10u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "x", "y"), 0u);
   EXPECT_EQ(mgr.PathDelayCount(), 1u);
 }
 

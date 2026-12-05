@@ -2,12 +2,10 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <utility>
 #include <vector>
 
 #include "common/types.h"
@@ -153,9 +151,6 @@ class SpecifyManager {
   InterconnectReferenceRead ReadInterconnectReference(
       std::string_view name) const;
 
-  void RegisterSpecparamReevaluation(std::string name,
-                                     std::function<void(uint64_t)> reevaluate);
-
   void BindDesignSpecparams(std::vector<std::string> names, SimContext& ctx,
                             Arena& arena, std::string_view inst_prefix = {});
 
@@ -223,7 +218,6 @@ class SpecifyManager {
     return interconnect_delays_;
   }
 
-  uint64_t GetPathDelay(std::string_view src, std::string_view dst) const;
   const std::vector<PathDelay>& GetPathDelays() const { return path_delays_; }
 
   const std::vector<TimingCheckEntry>& GetTimingChecks() const {
@@ -239,8 +233,6 @@ class SpecifyManager {
   uint64_t TimingCheckSignalDelay(std::string_view signal) const;
 
   int64_t DelayedSignalShift(const TimingCheckEntry& check) const;
-
-  bool HasPathDelay(std::string_view src, std::string_view dst) const;
 
   uint32_t PathDelayCount() const {
     return static_cast<uint32_t>(path_delays_.size());
@@ -288,9 +280,6 @@ class SpecifyManager {
   std::vector<InterconnectDelay> interconnect_delays_;
 
   InterconnectTopology topology_;
-
-  std::vector<std::pair<std::string, std::function<void(uint64_t)>>>
-      specparam_reevaluators_;
 
   std::vector<DeclaredSpecparam> declared_specparams_;
   SimContext* specparam_ctx_ = nullptr;

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_specify.h"
+#include "helpers_specify_path_lookup.h"
 #include "parser/ast_specify.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
@@ -25,8 +26,8 @@ TEST_F(SpecifyTest, RuntimeMultiplePathDelays) {
   mgr.AddPathDelay(pd2);
 
   EXPECT_EQ(mgr.PathDelayCount(), 2u);
-  EXPECT_EQ(mgr.GetPathDelay("in1", "out1"), 5u);
-  EXPECT_EQ(mgr.GetPathDelay("in2", "out2"), 8u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "in1", "out1"), 5u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "in2", "out2"), 8u);
 }
 
 }  // namespace

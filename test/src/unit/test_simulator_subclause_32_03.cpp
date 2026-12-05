@@ -6,6 +6,7 @@
 
 #include "fixture_simulator.h"
 #include "fixture_specify_manager.h"
+#include "helpers_specify_path_lookup.h"
 #include "parser/ast_specify.h"
 #include "simulator/sdf_parser.h"
 #include "simulator/specify.h"
@@ -231,7 +232,7 @@ TEST(SdfAnnotator, IopathMatchingNoDeclaredPathWarnsAndAddsNoPath) {
   ASSERT_EQ(result.warnings.size(), 1u);
   EXPECT_NE(result.warnings[0].find("IOPATH"), std::string::npos);
   EXPECT_EQ(mgr.GetPathDelays().size(), 2u);
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 21u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 21u);
 }
 
 TEST(SdfAnnotator, ConditionalIopathMatchingNoDeclaredPathWarns) {
@@ -244,7 +245,7 @@ TEST(SdfAnnotator, ConditionalIopathMatchingNoDeclaredPathWarns) {
 
   ASSERT_EQ(result.warnings.size(), 1u);
   EXPECT_NE(result.warnings[0].find("IOPATH"), std::string::npos);
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 21u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 21u);
 }
 
 TEST(SdfAnnotator, PathpulseMatchingNoDeclaredPathWarns) {
@@ -295,8 +296,8 @@ TEST(SdfAnnotator, TripleLeavingOutTheSelectedMemberLeavesTheValue) {
       f, mgr);
 
   EXPECT_TRUE(result.warnings.empty());
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 21u);
-  EXPECT_EQ(mgr.GetPathDelay("b", "z"), 9u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 21u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "b", "z"), 9u);
 }
 
 TEST(SdfAnnotator, TripleLeavingOutMinimumOrMaximumLeavesTheValue) {
@@ -316,8 +317,8 @@ TEST(SdfAnnotator, TripleLeavingOutMinimumOrMaximumLeavesTheValue) {
                max_file));
   AnnotateSdfToManager(max_file, mgr, SdfMtm::kMaximum);
 
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 21u);
-  EXPECT_EQ(mgr.GetPathDelay("b", "z"), 31u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 21u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "b", "z"), 31u);
 }
 
 TEST(SdfAnnotator, UnknownDelaySectionModeWarnsAndAnnotatesNothing) {
@@ -336,7 +337,7 @@ TEST(SdfAnnotator, UnknownDelaySectionModeWarnsAndAnnotatesNothing) {
 
   ASSERT_EQ(result.warnings.size(), 1u);
   EXPECT_NE(result.warnings[0].find("SOMEMODE"), std::string::npos);
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 21u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 21u);
 }
 
 TEST(SdfAnnotator, IopathRetainSubSpecIsIgnoredWhileItsDelaysAnnotate) {
@@ -354,8 +355,8 @@ TEST(SdfAnnotator, IopathRetainSubSpecIsIgnoredWhileItsDelaysAnnotate) {
                                    f, mgr);
 
   EXPECT_TRUE(result.warnings.empty());
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 7u);
-  EXPECT_EQ(mgr.GetPathDelay("b", "z"), 31u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 7u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "b", "z"), 31u);
 }
 
 TEST(SdfAnnotator, FullySupportedFileWarnsNothing) {
@@ -380,7 +381,7 @@ TEST(SdfAnnotator, FullySupportedFileWarnsNothing) {
                                    f, mgr);
 
   EXPECT_TRUE(result.warnings.empty());
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 7u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 7u);
   EXPECT_EQ(SpecparamOf(mgr, "tRise"), 9u);
   ASSERT_EQ(mgr.TimingCheckCount(), 2u);
   EXPECT_EQ(LimitOf(mgr, TimingCheckKind::kSetup), 5u);
@@ -411,7 +412,7 @@ TEST(SdfAnnotator, TimingenvIsIgnoredWithoutWarnings) {
       AnnotateSdfToManager(file, mgr, SdfMtm::kTypical);
 
   EXPECT_TRUE(result.warnings.empty());
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 10u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 10u);
 }
 
 TEST(SdfAnnotator, TimingenvInsideCellIsIgnoredWithoutWarnings) {
@@ -437,7 +438,7 @@ TEST(SdfAnnotator, TimingenvInsideCellIsIgnoredWithoutWarnings) {
       AnnotateSdfToManager(file, mgr, SdfMtm::kTypical);
 
   EXPECT_TRUE(result.warnings.empty());
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 10u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 10u);
 }
 
 TEST(SdfAnnotator, HeaderConstructsAreIgnoredWithoutWarnings) {
@@ -472,7 +473,7 @@ TEST(SdfAnnotator, HeaderConstructsAreIgnoredWithoutWarnings) {
 
   EXPECT_TRUE(result.warnings.empty());
   EXPECT_EQ(file.version, "3.0");
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 10u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 10u);
 }
 
 TEST(SdfAnnotator, PartialSdfLeavesUnmentionedDeclaredValuesUnchanged) {
@@ -490,8 +491,8 @@ TEST(SdfAnnotator, PartialSdfLeavesUnmentionedDeclaredValuesUnchanged) {
                                    f, mgr);
 
   EXPECT_TRUE(result.warnings.empty());
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 7u);
-  EXPECT_EQ(mgr.GetPathDelay("b", "z"), 31u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 7u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "b", "z"), 31u);
   EXPECT_EQ(SpecparamOf(mgr, "tRise"), 11u);
   ASSERT_EQ(mgr.TimingCheckCount(), 2u);
   EXPECT_EQ(LimitOf(mgr, TimingCheckKind::kSetup), 41u);
@@ -513,8 +514,8 @@ TEST(SdfAnnotator, ValuelessSdfLeavesEveryDeclaredValueUnchanged) {
                                    f, mgr);
 
   EXPECT_TRUE(result.warnings.empty());
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 21u);
-  EXPECT_EQ(mgr.GetPathDelay("b", "z"), 31u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 21u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "b", "z"), 31u);
   EXPECT_EQ(SpecparamOf(mgr, "tRise"), 11u);
   ASSERT_EQ(mgr.TimingCheckCount(), 2u);
   EXPECT_EQ(LimitOf(mgr, TimingCheckKind::kSetup), 41u);
@@ -567,7 +568,7 @@ TEST(SdfAnnotator, UnmentionedMultiValuePathKeepsEveryTransitionSlot) {
                                  mgr);
 
   EXPECT_TRUE(result.warnings.empty());
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 7u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 7u);
   const PathDelay kAfter = PathBetween(mgr, "b", "z");
   EXPECT_EQ(kAfter.delay_count, kBefore.delay_count);
   for (int i = 0; i < 12; ++i) {
@@ -604,7 +605,7 @@ TEST(SdfAnnotator, UnmentionedSetupholdKeepsBothLimits) {
                                  mgr);
 
   EXPECT_TRUE(result.warnings.empty());
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 7u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 7u);
   const TimingCheckEntry kAfter = CheckOfKind(mgr, TimingCheckKind::kSetuphold);
   EXPECT_EQ(kAfter.limit, 12u);
   EXPECT_EQ(kAfter.limit2, 22u);
@@ -622,7 +623,7 @@ TEST(SdfAnnotator, PathDelayTakenFromSpecparamIsPreserved) {
                              "  endspecify\n"
                              "endmodule\n",
                              f, mgr));
-  ASSERT_EQ(mgr.GetPathDelay("a", "y"), 13u);
+  ASSERT_EQ(RiseDelayBetween(mgr, "a", "y"), 13u);
 
   auto result = AnnotateFileOnto(R"(
     (DELAYFILE
@@ -636,8 +637,8 @@ TEST(SdfAnnotator, PathDelayTakenFromSpecparamIsPreserved) {
                                  mgr);
 
   EXPECT_TRUE(result.warnings.empty());
-  EXPECT_EQ(mgr.GetPathDelay("b", "z"), 7u);
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 13u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "b", "z"), 7u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 13u);
   EXPECT_EQ(SpecparamOf(mgr, "tRise"), 13u);
 }
 
@@ -707,7 +708,7 @@ TEST(SdfAnnotator, UnannotatableConstructInLaterCellStillWarns) {
 
   ASSERT_EQ(result.warnings.size(), 1u);
   EXPECT_NE(result.warnings[0].find("DEVICE"), std::string::npos);
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 10u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 10u);
 }
 
 TEST(SdfAnnotator, SilentIgnoredWarnedAndAnnotatedAllCoexist) {
@@ -733,8 +734,8 @@ TEST(SdfAnnotator, SilentIgnoredWarnedAndAnnotatedAllCoexist) {
                                    f, mgr);
 
   EXPECT_EQ(result.warnings.size(), 1u);
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 1u);
-  EXPECT_EQ(mgr.GetPathDelay("b", "z"), 31u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 1u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "b", "z"), 31u);
 }
 
 constexpr const char* kTimingenvConstraints[] = {
@@ -759,7 +760,7 @@ TEST(SdfAnnotator, EveryTimingenvConstraintKindIsIgnoredWithoutWarnings) {
             constraint + ") (DELAY (ABSOLUTE (IOPATH a y (6))))))",
         f, mgr);
     EXPECT_TRUE(result.warnings.empty()) << constraint;
-    EXPECT_EQ(mgr.GetPathDelay("a", "y"), 6u) << constraint;
+    EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 6u) << constraint;
   }
 }
 
@@ -829,7 +830,7 @@ TEST(SdfAnnotator, CondelseIopathWithNoIfnonePathWarns) {
   ASSERT_EQ(result.warnings.size(), 1u);
   EXPECT_NE(result.warnings[0].find("IOPATH delay from a to y"),
             std::string::npos);
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 21u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 21u);
 }
 
 TEST(SdfAnnotator, PathpulsepercentMatchingNoDeclaredPathWarns) {
@@ -854,7 +855,7 @@ TEST(SdfAnnotator, IncrementIopathMatchingNoDeclaredPathWarns) {
 
   ASSERT_EQ(result.warnings.size(), 1u);
   EXPECT_NE(result.warnings[0].find("IOPATH"), std::string::npos);
-  EXPECT_EQ(mgr.GetPathDelay("a", "y"), 25u);
+  EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 25u);
   EXPECT_EQ(mgr.GetPathDelays().size(), 2u);
 }
 

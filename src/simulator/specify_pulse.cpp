@@ -3,7 +3,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -303,10 +302,6 @@ void SpecifyManager::SetSpecparamValue(SpecparamValue spec,
   }
 
   ApplyAnnotatedSpecparam(inst_prefix, name, value, kRealValue);
-
-  for (const auto& reev : specparam_reevaluators_) {
-    if (reev.first == name) reev.second(value);
-  }
 }
 
 bool SpecifyManager::KnowsSpecparam(std::string_view inst_prefix,
@@ -360,14 +355,6 @@ void SpecifyManager::IncrementSpecparamValue(SpecparamValue delta,
     specparam_values_.push_back(std::move(stored));
   }
   ApplyAnnotatedSpecparam(inst_prefix, name, new_value, new_real);
-  for (const auto& reev : specparam_reevaluators_) {
-    if (reev.first == name) reev.second(new_value);
-  }
-}
-
-void SpecifyManager::RegisterSpecparamReevaluation(
-    std::string name, std::function<void(uint64_t)> reevaluate) {
-  specparam_reevaluators_.emplace_back(std::move(name), std::move(reevaluate));
 }
 
 namespace {
@@ -549,24 +536,6 @@ void SpecifyManager::AddInterconnectDelay(InterconnectDelay delay) {
     }
   }
   interconnect_delays_.push_back(std::move(delay));
-}
-
-uint64_t SpecifyManager::GetPathDelay(std::string_view src,
-                                      std::string_view dst) const {
-  for (const auto& pd : path_delays_) {
-    if (pd.src_port == src && pd.dst_port == dst) {
-      return pd.delays[0];
-    }
-  }
-  return 0;
-}
-
-bool SpecifyManager::HasPathDelay(std::string_view src,
-                                  std::string_view dst) const {
-  for (const auto& pd : path_delays_) {
-    if (pd.src_port == src && pd.dst_port == dst) return true;
-  }
-  return false;
 }
 
 }  // namespace delta

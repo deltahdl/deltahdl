@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_specify_path_lookup.h"
 #include "simulator/lowerer.h"
 #include "simulator/sim_context.h"
 #include "simulator/specify.h"
@@ -41,8 +42,8 @@ TEST(SpecifyManagerInstalledByRun, RunRegistersDeclaredModulePath) {
       "endmodule\n",
       f);
   ASSERT_NE(mgr, nullptr);
-  EXPECT_TRUE(mgr->HasPathDelay("a", "y"));
-  EXPECT_EQ(mgr->GetPathDelay("a", "y"), 5u);
+  EXPECT_NE(PathDelayBetween(*mgr, "a", "y"), nullptr);
+  EXPECT_EQ(RiseDelayBetween(*mgr, "a", "y"), 5u);
 }
 
 TEST(SpecifyManagerInstalledByRun, RunWithoutSpecifyBlockStillInstallsManager) {
