@@ -215,10 +215,6 @@ class VpiContext {
 
   VpiHandle CreateAssertion(std::string_view name, int type);
 
-  VpiHandle CreateRegArray(std::string_view name, int array_type,
-                           const std::vector<std::vector<int>>& dim_indices,
-                           const std::vector<Variable*>& elements);
-
   void PutValueArray(VpiHandle obj, s_vpi_arrayvalue* arrayvalue_p,
                      int* index_p, unsigned int num);
 

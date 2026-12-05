@@ -14,7 +14,6 @@
 #include "simulator/eval_systask_internal.h"
 #include "simulator/sim_context.h"
 #include "simulator/sv_vpi_user.h"
-#include "simulator/variable.h"
 #include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_control_requests.h"
@@ -433,29 +432,6 @@ VpiHandle VpiContext::CreateAssertion(std::string_view name, int type) {
   auto* obj = AllocObject();
   obj->type = type;
   obj->name = name;
-  if (!name.empty()) object_map_[name] = obj;
-  return obj;
-}
-
-VpiHandle VpiContext::CreateRegArray(
-    std::string_view name, int array_type,
-    const std::vector<std::vector<int>>& dim_indices,
-    const std::vector<Variable*>& elements) {
-  auto* obj = AllocObject();
-  obj->type = vpiRegArray;
-  obj->name = name;
-  obj->array_type = array_type;
-  obj->array_dim_indices = dim_indices;
-  obj->size = static_cast<int>(elements.size());
-  for (size_t i = 0; i < elements.size(); ++i) {
-    auto* child = AllocObject();
-    child->type = kVpiReg;
-    child->var = elements[i];
-    child->parent = obj;
-    child->index = static_cast<int>(i);
-    if (elements[i]) child->size = static_cast<int>(elements[i]->value.width);
-    obj->children.push_back(child);
-  }
   if (!name.empty()) object_map_[name] = obj;
   return obj;
 }

@@ -115,7 +115,7 @@ class ArrayReadsOfARun : public VpiDesignRun {
 TEST_F(ArrayReadsOfARun, EachNumericFormatWritesNumElementsAndNoMore) {
   Run("module top;\n"
       "  int ia[4] = '{1, 2, 3, 4}; shortint sa[4] = '{5, 6, 7, 8};\n"
-      "  longint la[4] = '{9, 10, 11, 12};\n"
+      "  longint la[4] = '{64'h1122334455667788, 10, 11, 12};\n"
       "  real ra[4] = '{0.5, 1.5, 2.5, 3.5};\n"
       "  shortreal fa[4] = '{0.25, 0.75, 1.25, 1.75};\n"
       "  time ta[4] = '{10, 20, 30, 40};\n"
@@ -126,7 +126,7 @@ TEST_F(ArrayReadsOfARun, EachNumericFormatWritesNumElementsAndNoMore) {
   EXPECT_EQ(Numbers("top.sa", vpiShortIntVal, &ArrayValueArms::shortints),
             (std::vector<PLI_INT16>{5, 6, 7}));
   EXPECT_EQ(Numbers("top.la", vpiLongIntVal, &ArrayValueArms::longints),
-            (std::vector<PLI_INT64>{9, 10, 11}));
+            (std::vector<PLI_INT64>{0x1122334455667788LL, 10, 11}));
   EXPECT_EQ(Numbers("top.ra", vpiRealVal, &ArrayValueArms::reals),
             (std::vector<double>{0.5, 1.5, 2.5}));
   EXPECT_EQ(Numbers("top.fa", vpiShortRealVal, &ArrayValueArms::shortreals),
@@ -161,16 +161,45 @@ TEST_F(ArrayReadsOfARun, RawFormatsPlaceEachByteGroupOfANarrowElement) {
   Run("module top;\n"
       "  logic [15:0] h[2] = '{16'b0000000z_00110100, 16'hBEEF};\n"
       "  logic [8:0] n[2] = '{9'h1A5, 9'bx_0000_0011};\n"
+      "  bit [15:0] b[2] = '{16'h1234, 16'hBEEF};\n"
       "  initial $noop;\n"
       "endmodule\n");
   EXPECT_EQ(Bytes("top.h", vpiRawFourStateVal, {0}, 2, 8),
             (std::vector<int>{0x34, 0, 0, 0x01, 0xEF, 0xBE, 0, 0}));
   EXPECT_EQ(Bytes("top.n", vpiRawFourStateVal, {0}, 2, 8),
             (std::vector<int>{0xA5, 0x01, 0, 0, 0x03, 0x01, 0, 0x01}));
+  EXPECT_EQ(Bytes("top.b", vpiRawFourStateVal, {0}, 2, 8),
+            (std::vector<int>{0x34, 0x12, 0, 0, 0xEF, 0xBE, 0, 0}));
   EXPECT_EQ(Bytes("top.h", vpiRawTwoStateVal, {0}, 2, 4),
             (std::vector<int>{0x34, 0, 0xEF, 0xBE}));
   EXPECT_EQ(Bytes("top.n", vpiRawTwoStateVal, {0}, 2, 4),
             (std::vector<int>{0xA5, 0x01, 0x03, 0x01}));
+}
+
+TEST_F(ArrayReadsOfARun, ARawFormatCarriesAnElementWiderThan64Bits) {
+  Run("module top;\n"
+      "  logic [71:0] w[1];\n"
+      "  initial w[0] = {8'bz0001001, 64'h0807060504030201};\n"
+      "endmodule\n");
+  EXPECT_EQ(Bytes("top.w", vpiRawFourStateVal, {0}, 1, 18),
+            (std::vector<int>{1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 0, 0, 0, 0, 0, 0,
+                              0x80}));
+  EXPECT_EQ(Bytes("top.w", vpiRawTwoStateVal, {0}, 1, 9),
+            (std::vector<int>{1, 2, 3, 4, 5, 6, 7, 8, 9}));
+}
+
+TEST_F(ArrayReadsOfARun, WithoutTheUserAllocFlagTheInterfaceHoldsTheValues) {
+  Run("module top; int ia[3] = '{7, 8, 9}; initial $noop; endmodule\n");
+  s_vpi_arrayvalue av = {};
+  av.format = vpiIntVal;
+  PLI_INT32 index[1] = {1};
+  vpi_get_value_array(By("top.ia"), &av, index, 2);
+  s_vpi_error_info info = {};
+  const PLI_INT32 kLevel = vpi_chk_error(&info);
+  EXPECT_EQ(kLevel, 0);
+  ASSERT_NE(av.value.integers, nullptr);
+  EXPECT_EQ(av.value.integers[0], 8);
+  EXPECT_EQ(av.value.integers[1], 9);
 }
 
 TEST_F(ArrayReadsOfARun, VectorFormatTakesOneOrTwoWordsAtTheBoundaries) {
@@ -305,6 +334,7 @@ TEST_F(ArrayReadsOfARun, DISABLED_ANetArrayIsReadInEachRawOrVectorForm) {
             (std::vector<int>{0x5A, 0x01}));
   EXPECT_EQ(Words("top.nt", {0}, 2, 2),
             (std::vector<PLI_UINT32>{0x5Au, 0u, 0x01u, 0u}));
+  EXPECT_EQ(Ints("top.nt", {0}, 2), (std::vector<PLI_INT32>{0x5A, 0x01}));
 }
 
 }  // namespace

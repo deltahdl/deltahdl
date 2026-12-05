@@ -45,8 +45,8 @@ class ArrayRefusalsOfARun : public VpiDesignRun {
 TEST_F(ArrayRefusalsOfARun, EveryFormatTheSectionLeavesOutIsRefused) {
   Run("module top; int ia[2] = '{1, 2}; initial $noop; endmodule\n");
   for (const PLI_UINT32 kFormat :
-       {vpiOctStrVal, vpiDecStrVal, vpiHexStrVal, vpiScalarVal, vpiStringVal,
-        vpiStrengthVal, vpiObjTypeVal, vpiSuppressVal}) {
+       {vpiBinStrVal, vpiOctStrVal, vpiDecStrVal, vpiHexStrVal, vpiScalarVal,
+        vpiStringVal, vpiStrengthVal, vpiObjTypeVal, vpiSuppressVal}) {
     EXPECT_TRUE(RefusedByName("top.ia", kFormat)) << kFormat;
   }
   EXPECT_FALSE(RefusedByName("top.ia", vpiIntVal));
@@ -62,9 +62,13 @@ TEST_F(ArrayRefusalsOfARun, DISABLED_ARealElementIsRefusedEveryBitFormat) {
   }
 }
 
-TEST_F(ArrayRefusalsOfARun, ARealElementIsRefusedTheShortRealFormat) {
-  Run("module top; real r[2]; shortreal s[2]; initial $noop; endmodule\n");
-  EXPECT_TRUE(RefusedByName("top.r", vpiShortRealVal));
+TEST_F(ArrayRefusalsOfARun, OnlyAShortRealElementTakesTheShortRealFormat) {
+  Run("module top; real r[2]; shortreal s[2]; int i[2]; logic [31:0] w[2];\n"
+      "  initial $noop;\n"
+      "endmodule\n");
+  for (const char* name : {"top.r", "top.i", "top.w"}) {
+    EXPECT_TRUE(RefusedByName(name, vpiShortRealVal)) << name;
+  }
   EXPECT_FALSE(RefusedByName("top.s", vpiShortRealVal));
   EXPECT_FALSE(RefusedByName("top.r", vpiRealVal));
 }
@@ -73,11 +77,11 @@ TEST_F(ArrayRefusalsOfARun, TheLongFormatIsRefusedOutsideItsThreeKinds) {
   Run("module top;\n"
       "  typedef enum {A, B} e_t;\n"
       "  int i[2]; bit [7:0] b[2]; integer g[2]; time t[2]; real r[2];\n"
-      "  e_t e[2]; longint l[2];\n"
+      "  e_t e[2]; logic [31:0] w[2]; longint l[2];\n"
       "  initial $noop;\n"
       "endmodule\n");
   for (const char* name :
-       {"top.i", "top.b", "top.g", "top.t", "top.r", "top.e"}) {
+       {"top.i", "top.b", "top.g", "top.t", "top.r", "top.e", "top.w"}) {
     EXPECT_TRUE(RefusedByName(name, vpiLongIntVal)) << name;
   }
   EXPECT_FALSE(RefusedByName("top.l", vpiLongIntVal));
@@ -85,10 +89,11 @@ TEST_F(ArrayRefusalsOfARun, TheLongFormatIsRefusedOutsideItsThreeKinds) {
 
 TEST_F(ArrayRefusalsOfARun, TheShortFormatIsRefusedOutsideItsTwoKinds) {
   Run("module top;\n"
-      "  int i[2]; longint l[2]; bit [7:0] b[2]; shortint h[2];\n"
+      "  int i[2]; longint l[2]; bit [7:0] b[2]; logic [31:0] w[2];\n"
+      "  shortint h[2];\n"
       "  initial $noop;\n"
       "endmodule\n");
-  for (const char* name : {"top.i", "top.l", "top.b"}) {
+  for (const char* name : {"top.i", "top.l", "top.b", "top.w"}) {
     EXPECT_TRUE(RefusedByName(name, vpiShortIntVal)) << name;
   }
   EXPECT_FALSE(RefusedByName("top.h", vpiShortIntVal));
@@ -104,13 +109,60 @@ TEST_F(ArrayRefusalsOfARun, DISABLED_AnElementOfUnpackedTypeIsRefused) {
   EXPECT_TRUE(RefusedByName("top.u", vpiIntVal));
 }
 
-TEST_F(ArrayRefusalsOfARun, AnAssociativeArrayOrQueueIsRefused) {
+TEST_F(ArrayRefusalsOfARun, ADynamicAssociativeOrQueueArrayIsRefused) {
   Run("module top;\n"
-      "  int aa[int]; int qq[$];\n"
-      "  initial begin aa[0] = 1; qq.push_back(2); end\n"
+      "  int dd[]; int aa[int]; int qq[$];\n"
+      "  initial begin dd = new[2]; aa[0] = 1; qq.push_back(2); end\n"
       "endmodule\n");
+  EXPECT_TRUE(RefusedByName("top.dd", vpiIntVal));
   EXPECT_TRUE(RefusedByName("top.aa", vpiIntVal));
   EXPECT_TRUE(RefusedByName("top.qq", vpiIntVal));
+}
+
+TEST_F(ArrayRefusalsOfARun, AHandleToNoArrayIsRefused) {
+  Run("module top; int x = 3; logic [7:0] v = 8'h5A; int ia[2];\n"
+      "  initial $noop;\n"
+      "endmodule\n");
+  EXPECT_TRUE(RefusedByName("top.x", vpiIntVal));
+  EXPECT_TRUE(RefusedByName("top.v", vpiIntVal));
+  EXPECT_FALSE(RefusedByName("top.ia", vpiIntVal));
+}
+
+TEST_F(ArrayRefusalsOfARun, AMissingOrOutOfRangeStartingIndexIsRefused) {
+  Run("module top; int ia[2] = '{1, 2}; initial $noop; endmodule\n");
+  vpiHandle ia = By("top.ia");
+  PLI_INT32 buffer[2] = {};
+  s_vpi_arrayvalue av = {};
+  av.format = vpiIntVal;
+  av.flags = vpiUserAllocFlag;
+  av.value.integers = buffer;
+  vpi_get_value_array(ia, &av, nullptr, 2);
+  s_vpi_error_info info = {};
+  const PLI_INT32 kLevel = vpi_chk_error(&info);
+  EXPECT_EQ(kLevel, vpiError);
+  EXPECT_EQ(av.value.integers, nullptr);
+  EXPECT_TRUE(Refused(ia, vpiIntVal, {2}, 1));
+  EXPECT_TRUE(Refused(ia, vpiIntVal, {-1}, 1));
+  EXPECT_FALSE(Refused(ia, vpiIntVal, {1}, 1));
+}
+
+TEST_F(ArrayRefusalsOfARun, ANullHandleOrValueReadsNothing) {
+  Run("module top; int ia[2] = '{1, 2}; initial $noop; endmodule\n");
+  vpiHandle ia = By("top.ia");
+  PLI_INT32 sentinel[1] = {0};
+  s_vpi_arrayvalue av = {};
+  av.format = vpiIntVal;
+  av.value.integers = sentinel;
+  PLI_INT32 index[1] = {0};
+  vpi_get_value_array(nullptr, &av, index, 1);
+  s_vpi_error_info info = {};
+  const PLI_INT32 kNullHandle = vpi_chk_error(&info);
+  vpi_get_value_array(ia, nullptr, index, 1);
+  const PLI_INT32 kNullValue = vpi_chk_error(&info);
+  EXPECT_EQ(kNullHandle, 0);
+  EXPECT_EQ(kNullValue, 0);
+  EXPECT_EQ(av.value.integers, sentinel);
+  EXPECT_EQ(sentinel[0], 0);
 }
 
 TEST_F(ArrayRefusalsOfARun, AnArrayOfDynamicArraysIsRefused) {

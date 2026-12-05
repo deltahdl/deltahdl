@@ -7,7 +7,6 @@
 #include "common/source_mgr.h"
 #include "common/types.h"
 #include "simulator/sim_context.h"
-#include "simulator/sv_vpi_user.h"
 #include "simulator/variable.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
@@ -549,8 +548,9 @@ TEST_F(VpiPutValueSim, ACancelFromAReadOnlySynchCallbackIsNoError) {
 TEST_F(VpiPutValueSim, ReleaseOutsideARunClearsTheForce) {
   auto* var = sim_ctx_.CreateVariable("rr0", 8);
   var->value = MakeLogic4VecVal(arena_, 8, 0);
-  VpiHandle arr = vpi_ctx_.CreateRegArray("rr", vpiStaticArray, {{0}}, {var});
-  vpiHandle h = VpiHandleOf(arr->children[0]);
+  vpi_ctx_.Attach(sim_ctx_);
+  vpiHandle h = vpi_handle_by_name(VpiText("rr0"), nullptr);
+  ASSERT_NE(h, nullptr);
 
   s_vpi_value forced = {};
   forced.format = vpiIntVal;

@@ -5,8 +5,6 @@
 #include "common/source_mgr.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
-#include "simulator/sv_vpi_user.h"
-#include "simulator/variable.h"
 #include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
@@ -95,30 +93,6 @@ TEST_F(VpiHandleValiditySim, DISABLED_AScanPassesOverAVanishedObject) {
   vpiHandle first = vpi_scan(it);
   EXPECT_EQ(VpiObjectOf(first), kept);
   if (first != nullptr) EXPECT_EQ(vpi_scan(it), nullptr);
-}
-
-TEST_F(VpiHandleValiditySim, DISABLED_AnIndexIntoAVanishedArrayGivesNoHandle) {
-  Variable* e0 = sim_ctx_.CreateVariable("m0", 8);
-  Variable* e1 = sim_ctx_.CreateVariable("m1", 8);
-  auto* array =
-      vpi_ctx_.CreateRegArray("mem", vpiStaticArray, {{0, 1}}, {e0, e1});
-  ASSERT_NE(vpi_handle_by_index(VpiHandleOf(array), 1), nullptr);
-
-  array->object_exists = false;
-
-  EXPECT_EQ(vpi_handle_by_index(VpiHandleOf(array), 1), nullptr);
-}
-
-TEST_F(VpiHandleValiditySim, DISABLED_AVanishedIndexedElementGivesNoHandle) {
-  Variable* e0 = sim_ctx_.CreateVariable("m0", 8);
-  Variable* e1 = sim_ctx_.CreateVariable("m1", 8);
-  auto* array =
-      vpi_ctx_.CreateRegArray("mem", vpiStaticArray, {{0, 1}}, {e0, e1});
-
-  array->children[1]->object_exists = false;
-
-  EXPECT_EQ(vpi_handle_by_index(VpiHandleOf(array), 1), nullptr);
-  EXPECT_NE(vpi_handle_by_index(VpiHandleOf(array), 0), nullptr);
 }
 
 TEST_F(VpiHandleValiditySim, DISABLED_AVanishedObjectIsNotFoundByName) {

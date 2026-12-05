@@ -178,8 +178,8 @@ TEST_F(ArrayTargetsOfARun, EveryFormatButItsNineIsRefused) {
   Run("module top; logic [7:0] a [2] = '{3, 4}; initial $noop; endmodule\n");
   char text[] = "7";
   for (const PLI_INT32 kFormat :
-       {vpiOctStrVal, vpiDecStrVal, vpiHexStrVal, vpiScalarVal, vpiStrengthVal,
-        vpiStringVal, vpiObjTypeVal, vpiSuppressVal}) {
+       {vpiBinStrVal, vpiOctStrVal, vpiDecStrVal, vpiHexStrVal, vpiScalarVal,
+        vpiStrengthVal, vpiStringVal, vpiObjTypeVal, vpiSuppressVal}) {
     s_vpi_arrayvalue value = {};
     value.format = kFormat;
     value.value.rawvals = text;
@@ -208,6 +208,66 @@ TEST_F(ArrayTargetsOfARun, EveryDelayOrEventModeIsRefused) {
         vpiForceFlag, vpiReleaseFlag, vpiCancelEvent, vpiReturnEvent}) {
     EXPECT_EQ(PutInts("top.a", {0}, {7, 8}, kMode), vpiError) << kMode;
   }
+  EXPECT_EQ(IntsNamed({"top.a[0]", "top.a[1]"}), (std::vector<int>{3, 4}));
+}
+
+TEST_F(ArrayTargetsOfARun, TheUserAllocFlagIsRefusedAndWritesNothing) {
+  Run("module top; int a [2] = '{3, 4}; initial $noop; endmodule\n");
+  EXPECT_EQ(PutInts("top.a", {0}, {7, 8}, vpiUserAllocFlag), vpiError);
+  EXPECT_EQ(IntsNamed({"top.a[0]", "top.a[1]"}), (std::vector<int>{3, 4}));
+}
+
+TEST_F(ArrayTargetsOfARun, AHandleToNoArrayIsRefused) {
+  Run("module top; int x = 3; logic [7:0] v = 8'h5A; initial $noop;\n"
+      "endmodule\n");
+  EXPECT_EQ(PutInts("top.x", {0}, {7}), vpiError);
+  EXPECT_EQ(PutInts("top.v", {0}, {7}), vpiError);
+  EXPECT_EQ(IntsNamed({"top.x", "top.v"}), (std::vector<int>{3, 0x5A}));
+}
+
+TEST_F(ArrayTargetsOfARun, AMissingStartingIndexIsRefused) {
+  Run("module top; int a [2] = '{3, 4}; initial $noop; endmodule\n");
+  PLI_INT32 ints[2] = {7, 8};
+  s_vpi_arrayvalue value = {};
+  value.format = vpiIntVal;
+  value.value.integers = ints;
+  vpi_put_value_array(HandleNamed("top.a"), &value, nullptr, 2);
+  const PLI_INT32 kError = vpi_chk_error(nullptr);
+  EXPECT_EQ(kError, vpiError);
+  EXPECT_EQ(IntsNamed({"top.a[0]", "top.a[1]"}), (std::vector<int>{3, 4}));
+}
+
+TEST_F(ArrayTargetsOfARun, ANullHandleOrValueWritesNothing) {
+  Run("module top; int a [2] = '{3, 4}; initial $noop; endmodule\n");
+  PLI_INT32 ints[2] = {7, 8};
+  s_vpi_arrayvalue value = {};
+  value.format = vpiIntVal;
+  value.value.integers = ints;
+  EXPECT_EQ(PutArrayAt(nullptr, value, {0}, 2), 0);
+  PLI_INT32 index[1] = {0};
+  vpiHandle a = HandleNamed("top.a");
+  vpi_put_value_array(a, nullptr, index, 2);
+  const PLI_INT32 kNullValue = vpi_chk_error(nullptr);
+  EXPECT_EQ(kNullValue, 0);
+  EXPECT_EQ(IntsNamed({"top.a[0]", "top.a[1]"}), (std::vector<int>{3, 4}));
+}
+
+PLI_INT32 PutFromReadOnlySynch(p_cb_data) {
+  results.errors.push_back(PutInts("top.a", {0}, {7, 8}));
+  return 0;
+}
+
+TEST_F(ArrayTargetsOfARun, NoValueIsWrittenFromAReadOnlySynchCallback) {
+  Putter() = [] {
+    static s_vpi_time now = {vpiSimTime, 0, 0, 0.0};
+    s_cb_data data = {};
+    data.reason = cbReadOnlySynch;
+    data.cb_rtn = &PutFromReadOnlySynch;
+    data.time = &now;
+    vpi_register_cb(&data);
+  };
+  Run("module top; int a [2] = '{3, 4}; initial $put; endmodule\n");
+  EXPECT_EQ(results.errors, (std::vector<PLI_INT32>{vpiError}));
   EXPECT_EQ(IntsNamed({"top.a[0]", "top.a[1]"}), (std::vector<int>{3, 4}));
 }
 

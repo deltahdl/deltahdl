@@ -55,21 +55,6 @@ TEST_F(VpiHandleByIndexSim, HandleByIndexProtectedObjectIsAnError) {
   EXPECT_EQ(info.level, vpiError);
 }
 
-TEST_F(VpiHandleByIndexSim, HandleByIndexSelectsRegArrayElement) {
-  Variable* e0 = sim_ctx_.CreateVariable("m0", 8);
-  Variable* e1 = sim_ctx_.CreateVariable("m1", 8);
-  Variable* e2 = sim_ctx_.CreateVariable("m2", 8);
-  auto* array =
-      vpi_ctx_.CreateRegArray("mem", vpiStaticArray, {{0, 1, 2}}, {e0, e1, e2});
-
-  vpiHandle result = vpi_handle_by_index(VpiHandleOf(array), 1);
-  ASSERT_NE(result, nullptr);
-  EXPECT_EQ(VpiObjectOf(result), array->children[1]);
-  EXPECT_EQ(vpi_get(vpiType, result), vpiReg);
-
-  EXPECT_EQ(vpi_handle_by_index(VpiHandleOf(array), 3), nullptr);
-}
-
 TEST_F(VpiHandleByIndexSim, HandleByIndexSelectsNetBit) {
   VpiObject net;
   net.type = kVpiNet;

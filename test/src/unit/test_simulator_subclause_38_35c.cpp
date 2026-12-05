@@ -92,6 +92,22 @@ TEST_F(ArrayValuesOfARun, VectorsTakeTheirAvalAndBvalWordsPerElement) {
               Zeros(24) + "z1" + Zeros(32) + "z1" + Zeros(4)});
 }
 
+TEST_F(ArrayValuesOfARun, ARawPutCarriesAnElementWiderThan64Bits) {
+  Run("module top; logic [71:0] w4 [1], w2 [1]; initial $noop; endmodule\n");
+  EXPECT_EQ(
+      PutRaw("top.w4", vpiRawFourStateVal,
+             {1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0x80}, 1),
+      0);
+  EXPECT_EQ(
+      PutRaw("top.w2", vpiRawTwoStateVal, {1, 2, 3, 4, 5, 6, 7, 8, 0x0A}, 1),
+      0);
+  const std::string kLow =
+      "00001000000001110000011000000101"
+      "00000100000000110000001000000001";
+  ExpectBits({"top.w4[0]", "top.w2[0]"},
+             {"z0001001" + kLow, "00001010" + kLow});
+}
+
 TEST_F(ArrayValuesOfARun, IndicesNameEachUnpackedDimensionFromTheLeft) {
   Run("module top; int m [2][3]; int a [5:8] = '{1, 2, 3, 4};\n"
       "  initial $noop;\n"
@@ -236,14 +252,15 @@ TEST_F(ArrayValuesOfARun, PropagateOffWakesNoFanoutOfTheWrittenElements) {
     PutInts("top.b", {0}, {4, 5}, vpiPropagateOff);
     PutOneInt("top.c", 6, 3, vpiPropagateOff);
   };
-  Run("module top; int a [2], b [2], c [3]; int wa, wb, wc;\n"
+  Run("module top; int a [3], b [2], c [3]; int wa, wn, wb, wc;\n"
       "  wire [31:0] ca = a[1], cb = b[1], cc = c[2]; int ka, kb, kc;\n"
-      "  always @(a[1]) wa++; always @(b[1]) wb++; always @(c[2]) wc++;\n"
+      "  always @(a[1]) wa++; always @(a[2]) wn++;\n"
+      "  always @(b[1]) wb++; always @(c[2]) wc++;\n"
       "  initial begin #1 $put; #1 begin ka = ca; kb = cb; kc = cc; end end\n"
       "endmodule\n");
-  EXPECT_EQ(
-      IntsNamed({"top.wa", "top.ka", "top.wb", "top.kb", "top.wc", "top.kc"}),
-      (std::vector<int>{1, 5, 0, 0, 0, 0}));
+  EXPECT_EQ(IntsNamed({"top.wa", "top.ka", "top.wn", "top.wb", "top.kb",
+                       "top.wc", "top.kc"}),
+            (std::vector<int>{1, 5, 0, 0, 0, 0, 0}));
   EXPECT_EQ(IntsNamed({"top.b[1]", "top.c[0]", "top.c[1]", "top.c[2]"}),
             (std::vector<int>{5, 6, 6, 6}));
 }
