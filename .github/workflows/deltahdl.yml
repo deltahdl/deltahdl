@@ -1173,6 +1173,8 @@ jobs:
           - '12'
           - '13'
           - '14'
+          - '15'
+          - '16'
   build-asan-ubsan:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
