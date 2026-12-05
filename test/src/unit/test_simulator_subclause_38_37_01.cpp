@@ -149,22 +149,6 @@ TEST_F(VpiSystfCallbacksRegistration, TypeFieldStoresTaskOrFunc) {
   EXPECT_EQ(vpi_ctx_.RegisteredSystfs()[1].type, vpiSysFunc);
 }
 
-TEST(VpiSystfCallbacksSim, ReturnTypeReportedForSystemFunction) {
-  s_vpi_systf_data func = {};
-  func.type = kVpiSysFunc;
-  func.sysfunctype = kVpiRealFunc;
-
-  EXPECT_EQ(VpiSystfReturnType(func), kVpiRealFunc);
-}
-
-TEST(VpiSystfCallbacksSim, ReturnTypeNotReportedForSystemTask) {
-  s_vpi_systf_data task = {};
-  task.type = kVpiSysTask;
-  task.sysfunctype = kVpiIntFunc;
-
-  EXPECT_EQ(VpiSystfReturnType(task), 0);
-}
-
 TEST(VpiSystfCallbacksSim, SizetfCalledOnlyForSizedFunction) {
   s_vpi_systf_data sized = {};
   sized.type = kVpiSysFunc;
@@ -178,7 +162,7 @@ TEST(VpiSystfCallbacksSim, SizetfCalledOnlyForSizedFunction) {
 
   s_vpi_systf_data int_func = {};
   int_func.type = kVpiSysFunc;
-  int_func.sysfunctype = kVpiIntFunc;
+  int_func.sysfunctype = vpiIntFunc;
   EXPECT_FALSE(VpiSystfSizetfIsCalled(int_func));
 
   s_vpi_systf_data task = {};
@@ -226,7 +210,7 @@ TEST(VpiSystfCallbacksSim, NonSizedFunctionDoesNotCallSizetf) {
 
   s_vpi_systf_data int_func = {};
   int_func.type = kVpiSysFunc;
-  int_func.sysfunctype = kVpiIntFunc;
+  int_func.sysfunctype = vpiIntFunc;
   int_func.sizetf = &SizetfReturning17;
 
   EXPECT_EQ(VpiSystfResultSizeBits(int_func), 32);
@@ -250,12 +234,6 @@ TEST(VpiSystfCallbacksSim, InvokeSkipsNullCallback) {
   EXPECT_EQ(VpiSystfInvoke(nullptr, reinterpret_cast<PLI_BYTE8*>(&payload)), 0);
 }
 
-TEST(VpiSystfCallbacksSim, CallbackFiringTimes) {
-  EXPECT_TRUE(VpiSystfCallbackFiresAtBuild(VpiSystfCallback::kCompiletf));
-  EXPECT_TRUE(VpiSystfCallbackFiresAtBuild(VpiSystfCallback::kSizetf));
-  EXPECT_FALSE(VpiSystfCallbackFiresAtBuild(VpiSystfCallback::kCalltf));
-}
-
 PLI_INT32 PutHighOneLowFive(PLI_BYTE8*) {
   s_vpi_time time = {};
   time.type = vpiSimTime;
@@ -276,7 +254,22 @@ PLI_INT32 PutAllOnes(PLI_BYTE8*) {
   return 0;
 }
 
+PLI_INT32 PutAWideInteger(PLI_BYTE8*) {
+  s_vpi_value value = {};
+  value.format = vpiIntVal;
+  value.value.integer = 0x12345678;
+  vpi_put_value(vpi_handle(vpiSysTfCall, nullptr), &value, nullptr, vpiNoDelay);
+  return 0;
+}
+
 PLI_INT32 EightBits(PLI_BYTE8*) { return 8; }
+
+int g_four_bit_sizetf_runs = 0;
+
+PLI_INT32 CountedFourBits(PLI_BYTE8*) {
+  ++g_four_bit_sizetf_runs;
+  return 4;
+}
 
 class SystemFunctionResultsOfARun : public VpiDesignRun {
  protected:
@@ -341,6 +334,39 @@ TEST_F(SystemFunctionResultsOfARun, ASizedSignedFunctionReturnsASignedValue) {
   EXPECT_EQ(VectorOf("top.u").aval, 0xFFu);
 }
 
+TEST_F(SystemFunctionResultsOfARun, AnIntFunctionLeavesItsSizetfUncalled) {
+  g_four_bit_sizetf_runs = 0;
+  RegisterFunction("$user_int", vpiIntFunc, &PutAWideInteger, &CountedFourBits);
+  Run("module top; longint s; int w;\n"
+      "  initial begin s = $user_int(); w = $bits($user_int()); end\n"
+      "endmodule\n");
+  EXPECT_EQ(g_four_bit_sizetf_runs, 0);
+  EXPECT_EQ(VectorOf("top.w").aval, 32u);
+  s_vpi_value value = {};
+  value.format = vpiVectorVal;
+  vpi_get_value(By("top.s"), &value);
+  ASSERT_NE(value.value.vector, nullptr);
+  EXPECT_EQ(value.value.vector[0].aval, 0x12345678u);
+  EXPECT_EQ(value.value.vector[1].aval, 0u);
+}
+
+TEST_F(SystemFunctionResultsOfARun, ATimeFunctionLeavesItsSizetfUncalled) {
+  g_four_bit_sizetf_runs = 0;
+  RegisterFunction("$user_time", vpiTimeFunc, &PutHighOneLowFive,
+                   &CountedFourBits);
+  Run("module top; time t; int w;\n"
+      "  initial begin t = $user_time(); w = $bits($user_time()); end\n"
+      "endmodule\n");
+  EXPECT_EQ(g_four_bit_sizetf_runs, 0);
+  EXPECT_EQ(VectorOf("top.w").aval, 64u);
+  s_vpi_value value = {};
+  value.format = vpiTimeVal;
+  vpi_get_value(By("top.t"), &value);
+  ASSERT_NE(value.value.time, nullptr);
+  EXPECT_EQ(value.value.time->high, 1u);
+  EXPECT_EQ(value.value.time->low, 5u);
+}
+
 TEST_F(VpiSystfCallbacksRegistration, RejectsAFunctionOfNoFunctionType) {
   for (const int kFuncType : {0, 99}) {
     s_vpi_systf_data func = {};
@@ -360,6 +386,8 @@ TEST_F(VpiSystfCallbacksRegistration, AcceptsATaskOfNoFunctionType) {
     task.sysfunctype = kFuncType;
     task.tfname = VpiText("$untyped_task");
     EXPECT_NE(vpi_register_systf(&task), nullptr) << kFuncType;
+    const PLI_INT32 kStatus = vpi_chk_error(nullptr);
+    EXPECT_EQ(kStatus, 0) << kFuncType;
   }
   EXPECT_EQ(vpi_ctx_.RegisteredSystfs().size(), 2u);
 }

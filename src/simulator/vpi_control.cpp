@@ -627,16 +627,6 @@ bool VpiSystfNameIsValid(const char* tfname) {
   return true;
 }
 
-int VpiSystfReturnType(const s_vpi_systf_data& data) {
-  if (data.type != kVpiSysFunc) return 0;
-  return data.sysfunctype;
-}
-
-bool VpiSystfCallbackFiresAtBuild(VpiSystfCallback callback) {
-  return callback == VpiSystfCallback::kCompiletf ||
-         callback == VpiSystfCallback::kSizetf;
-}
-
 int VpiSystfInvoke(PLI_INT32 (*routine)(PLI_BYTE8*), PLI_BYTE8* user_data) {
   if (routine == nullptr) return 0;
   return routine(user_data);

@@ -35,11 +35,6 @@ class CompiletfApplicationRoutine : public ::testing::Test {
   VpiContext vpi_ctx_;
 };
 
-TEST_F(CompiletfApplicationRoutine, IsACompileTimeRoutineUnlikeCalltf) {
-  EXPECT_TRUE(VpiSystfCallbackFiresAtBuild(VpiSystfCallback::kCompiletf));
-  EXPECT_FALSE(VpiSystfCallbackFiresAtBuild(VpiSystfCallback::kCalltf));
-}
-
 TEST_F(CompiletfApplicationRoutine, RunsForBothSystemTaskAndSystemFunction) {
   int payload = 0;
 
@@ -50,7 +45,7 @@ TEST_F(CompiletfApplicationRoutine, RunsForBothSystemTaskAndSystemFunction) {
 
   s_vpi_systf_data func = {};
   func.type = kVpiSysFunc;
-  func.sysfunctype = kVpiIntFunc;
+  func.sysfunctype = vpiIntFunc;
   func.compiletf = &RecordingCompiletf;
   func.user_data = reinterpret_cast<PLI_BYTE8*>(&payload);
 
@@ -89,7 +84,7 @@ TEST_F(CompiletfApplicationRoutine,
 
   s_vpi_systf_data with_compiletf = {};
   with_compiletf.type = kVpiSysFunc;
-  with_compiletf.sysfunctype = kVpiIntFunc;
+  with_compiletf.sysfunctype = vpiIntFunc;
   with_compiletf.tfname = VpiText("$get_vector");
   with_compiletf.compiletf = &RecordingCompiletf;
   with_compiletf.user_data = reinterpret_cast<PLI_BYTE8*>(&payload);

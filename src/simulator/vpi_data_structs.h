@@ -10,21 +10,12 @@ namespace delta {
 constexpr int kVpiSysTask = vpiSysTask;
 constexpr int kVpiSysFunc = vpiSysFunc;
 
-constexpr int kVpiIntFunc = vpiIntFunc;
-constexpr int kVpiRealFunc = vpiRealFunc;
-constexpr int kVpiTimeFunc = vpiTimeFunc;
 constexpr int kVpiSizedFunc = vpiSizedFunc;
 constexpr int kVpiSizedSignedFunc = vpiSizedSignedFunc;
 
 constexpr int kVpiDefaultSizedFuncBits = 32;
 
-enum class VpiSystfCallback : std::uint8_t { kCompiletf, kSizetf, kCalltf };
-
 bool VpiSystfNameIsValid(const char* tfname);
-
-int VpiSystfReturnType(const s_vpi_systf_data& data);
-
-bool VpiSystfCallbackFiresAtBuild(VpiSystfCallback callback);
 
 int VpiSystfInvoke(PLI_INT32 (*routine)(PLI_BYTE8*), PLI_BYTE8* user_data);
 

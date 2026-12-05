@@ -48,7 +48,7 @@ TEST(SizetfApplicationRoutine, NotCalledForSystemTask) {
 TEST(SizetfApplicationRoutine, NotCalledForRealValuedFunction) {
   s_vpi_systf_data real_func = {};
   real_func.type = kVpiSysFunc;
-  real_func.sysfunctype = kVpiRealFunc;
+  real_func.sysfunctype = vpiRealFunc;
   real_func.sizetf = &SizetfReturning12;
 
   EXPECT_FALSE(VpiSystfSizetfIsCalled(real_func));
@@ -168,15 +168,24 @@ PLI_INT32 PutsTwoAndAHalfCalltf(PLI_BYTE8*) {
   return 0;
 }
 
+int g_compiletf_runs = 0;
+
+PLI_INT32 CountingCompiletf(PLI_BYTE8*) {
+  ++g_compiletf_runs;
+  return 0;
+}
+
 void RegisterTheFunction(PLI_INT32 type, PLI_INT32 functype,
                          PLI_INT32 (*sizetf)(PLI_BYTE8*),
                          PLI_INT32 (*calltf)(PLI_BYTE8*)) {
   g_sizetf_runs = 0;
   g_calltf_runs = 0;
+  g_compiletf_runs = 0;
   s_vpi_systf_data data = {};
   data.type = type;
   data.sysfunctype = functype;
   data.tfname = VpiText("$w");
+  data.compiletf = &CountingCompiletf;
   data.sizetf = sizetf;
   data.calltf = calltf;
   ASSERT_NE(vpi_register_systf(&data), nullptr);
@@ -249,7 +258,7 @@ TEST_F(SizetfInARun, AFunctionWrittenOnlyAsABitsOperandIsSized) {
 }
 
 TEST_F(SizetfInARun, ASystemTasksSizetfIsNotCalled) {
-  RegisterTheFunction(vpiSysTask, 0, &CountingSizetfReturning17,
+  RegisterTheFunction(vpiSysTask, vpiSizedFunc, &CountingSizetfReturning17,
                       &PutsTwoAndAHalfCalltf);
   SimFixture f;
   RunAndFindVar(
@@ -258,6 +267,7 @@ TEST_F(SizetfInARun, ASystemTasksSizetfIsNotCalled) {
       "  initial begin $w; r = 1; end\n"
       "endmodule\n",
       f, "r");
+  EXPECT_EQ(g_compiletf_runs, 1);
   EXPECT_EQ(g_calltf_runs, 1);
   EXPECT_EQ(g_sizetf_runs, 0);
 }

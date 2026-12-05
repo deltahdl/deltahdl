@@ -35,10 +35,6 @@ class CalltfApplicationRoutine : public ::testing::Test {
   VpiContext vpi_ctx_;
 };
 
-TEST_F(CalltfApplicationRoutine, RunsAtExecutionTimeNotAtBuild) {
-  EXPECT_FALSE(VpiSystfCallbackFiresAtBuild(VpiSystfCallback::kCalltf));
-}
-
 TEST_F(CalltfApplicationRoutine, IsCalledOncePerExecution) {
   int payload = 0;
 
@@ -67,7 +63,7 @@ TEST_F(CalltfApplicationRoutine, RunsForBothSystemTaskAndSystemFunction) {
 
   s_vpi_systf_data func = {};
   func.type = kVpiSysFunc;
-  func.sysfunctype = kVpiIntFunc;
+  func.sysfunctype = vpiIntFunc;
   func.calltf = &RecordingCalltf;
   func.user_data = reinterpret_cast<PLI_BYTE8*>(&payload);
 
@@ -87,7 +83,7 @@ TEST_F(CalltfApplicationRoutine, SuppliedRoutineRoundTripsAndReceivesUserData) {
 
   s_vpi_systf_data with_calltf = {};
   with_calltf.type = kVpiSysFunc;
-  with_calltf.sysfunctype = kVpiIntFunc;
+  with_calltf.sysfunctype = vpiIntFunc;
   with_calltf.tfname = VpiText("$get_vector");
   with_calltf.calltf = &RecordingCalltf;
   with_calltf.user_data = reinterpret_cast<PLI_BYTE8*>(&payload);
