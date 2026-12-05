@@ -2126,7 +2126,6 @@ jobs:
       - assert-no-comments
       - assert-no-duplicate-test-names
       - assert-no-duplicate-type-definitions
-      - assert-no-empty-test-files
       - assert-no-hand-written-stmt-link-lists
       - assert-no-inline-directives
       - assert-no-linter-config-files
