@@ -576,34 +576,6 @@ jobs:
         run: >-
           PYTHONPATH=.:scripts python3 -m assert_no_duplicate_type_definitions
   assert-no-empty-test-files:
-    needs:
-      - assert-every-dataclass-field-is-read
-      - assert-file-and-registration-sets-agree
-      - assert-lrm-mandated-files
-      - assert-no-comments
-      - assert-no-duplicate-test-names
-      - assert-no-duplicate-type-definitions
-      - assert-no-hand-written-stmt-link-lists
-      - assert-no-inline-directives
-      - assert-no-linter-config-files
-      - assert-no-oversized-source-files
-      - assert-no-pytest-plugin-declarations
-      - assert-no-repeated-subclause
-      - assert-no-unlocated-diagnostics
-      - assert-no-unnamed-rejections
-      - assert-one-assert-per-pytest
-      - assert-pytest-class-holds-state
-      - assert-pytest-fixture-name-is-needed
-      - assert-python-definition-is-used
-      - assert-subclause-citations
-      - clang-format
-      - copy-paste-src
-      - copy-paste-test
-      - mypy-src
-      - mypy-test
-      - pylint-src
-      - pylint-test
-      - yamllint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1365,7 +1337,38 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
     name: build-coverage-lib-shard-${{ matrix.shard }}
-    needs: clang-include-cleaner-headers
+    needs:
+      - assert-every-dataclass-field-is-read
+      - assert-file-and-registration-sets-agree
+      - assert-lrm-mandated-files
+      - assert-no-comments
+      - assert-no-duplicate-test-names
+      - assert-no-duplicate-type-definitions
+      - assert-no-empty-test-files
+      - assert-no-hand-written-stmt-link-lists
+      - assert-no-inline-directives
+      - assert-no-linter-config-files
+      - assert-no-oversized-source-files
+      - assert-no-pytest-plugin-declarations
+      - assert-no-repeated-subclause
+      - assert-no-unlocated-diagnostics
+      - assert-no-unnamed-rejections
+      - assert-one-assert-per-pytest
+      - assert-pytest-class-holds-state
+      - assert-pytest-fixture-name-is-needed
+      - assert-python-definition-is-used
+      - assert-subclause-citations
+      - clang-format
+      - clang-include-cleaner-headers
+      - clang-tidy-src
+      - clang-tidy-test
+      - copy-paste-src
+      - copy-paste-test
+      - mypy-src
+      - mypy-test
+      - pylint-src
+      - pylint-test
+      - yamllint
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -2045,7 +2048,6 @@ jobs:
             --dry-run --Werror --style=google
   clang-include-cleaner-headers:
     name: clang-include-cleaner-headers-shard-${{ matrix.shard }}
-    needs: clang-tidy-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2103,50 +2105,10 @@ jobs:
           - '02'
           - '03'
           - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
   clang-tidy-src:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     name: clang-tidy-src-shard-${{ matrix.shard }}
-    needs:
-      - assert-every-dataclass-field-is-read
-      - assert-file-and-registration-sets-agree
-      - assert-lrm-mandated-files
-      - assert-no-comments
-      - assert-no-duplicate-test-names
-      - assert-no-duplicate-type-definitions
-      - assert-no-hand-written-stmt-link-lists
-      - assert-no-inline-directives
-      - assert-no-linter-config-files
-      - assert-no-oversized-source-files
-      - assert-no-pytest-plugin-declarations
-      - assert-no-repeated-subclause
-      - assert-no-unlocated-diagnostics
-      - assert-no-unnamed-rejections
-      - assert-one-assert-per-pytest
-      - assert-pytest-class-holds-state
-      - assert-pytest-fixture-name-is-needed
-      - assert-python-definition-is-used
-      - assert-subclause-citations
-      - clang-format
-      - copy-paste-src
-      - copy-paste-test
-      - mypy-src
-      - mypy-test
-      - pylint-src
-      - pylint-test
-      - yamllint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2211,24 +2173,10 @@ jobs:
           - '02'
           - '03'
           - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
   clang-tidy-test:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     name: clang-tidy-test-shard-${{ matrix.shard }}
-    needs:
-      - assert-no-empty-test-files
-      - clang-tidy-src
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2293,18 +2241,6 @@ jobs:
           - '02'
           - '03'
           - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
