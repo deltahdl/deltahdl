@@ -272,6 +272,7 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-cpp-definition-is-used:
+    name: assert-cpp-definition-is-used-shard-${{ matrix.shard }}
     needs:
       - assert-every-dataclass-field-is-read
       - assert-file-and-registration-sets-agree
@@ -329,7 +330,9 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - name: Scan the src units for definitions and their uses
+      - name: >-
+          Scan the shard's src units for definitions and their uses (shard
+          ${{ matrix.shard }}/${{ strategy.job-total }})
         run: >-
           assert-cpp-definition-is-used
           --verbose
@@ -340,14 +343,38 @@ jobs:
           --roots-declared-in src/simulator/svdpi.h
           --roots-declared-in src/simulator/svdpi_sv31a.h
           --roots-declared-in src/simulator/vpi_compatibility_routines.h
-          --save scan.json
+          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+          --save scan-${{ matrix.shard }}.json
           src
-      - name: Upload the scan
+      - name: Upload the shard's scan
         uses: actions/upload-artifact@v7
         with:
-          name: cpp-definition-scan
-          path: scan.json
+          name: cpp-definition-scan-${{ matrix.shard }}
+          path: scan-${{ matrix.shard }}.json
           retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
+          - '14'
+          - '15'
+          - '16'
+          - '17'
+          - '18'
+          - '19'
   assert-cpp-definition-is-used-report:
     needs: assert-cpp-definition-is-used
     runs-on: ubuntu-latest
@@ -364,11 +391,12 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - name: Download the scan
+      - name: Download every shard's scan
         uses: actions/download-artifact@v8
         with:
-          name: cpp-definition-scan
+          merge-multiple: true
           path: scans
+          pattern: cpp-definition-scan-*
       - name: Assert every src definition is reached from main or the C interface
         run: >-
           assert-cpp-definition-is-used
@@ -380,7 +408,7 @@ jobs:
           --roots-declared-in src/simulator/svdpi_sv31a.h
           --roots-declared-in src/simulator/vpi_compatibility_routines.h
           src
-          --merge scans/scan.json
+          --merge scans/scan-*.json
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
