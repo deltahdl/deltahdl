@@ -360,10 +360,6 @@ PLI_INT32 VpiContext::ReleaseHandleStatus(VpiHandle handle) {
   return 1;
 }
 
-bool VpiContext::HandleReleased(VpiHandle handle) const {
-  return handle != nullptr && handle->released;
-}
-
 bool VpiContext::HandleValid(VpiHandle handle) const {
   if (!handle) return false;
   if (handle->released) return false;

@@ -37,10 +37,10 @@ TEST(VpiReleaseHandleSignature, TakesAHandleAndReturnsAPliInt32) {
 TEST_F(VpiReleaseHandleSim, ReleasesAValidHandleAndReportsSuccess) {
   VpiObject obj;
   obj.type = vpiModule;
-  ASSERT_FALSE(vpi_ctx_.HandleReleased(&obj));
+  ASSERT_FALSE(obj.released);
 
   EXPECT_EQ(vpi_release_handle(VpiHandleOf(&obj)), 1);
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(&obj));
+  EXPECT_TRUE(obj.released);
 }
 
 TEST_F(VpiReleaseHandleSim, FailsWhenTheHandleIsAlreadyInvalid) {
@@ -48,7 +48,7 @@ TEST_F(VpiReleaseHandleSim, FailsWhenTheHandleIsAlreadyInvalid) {
   obj.type = vpiModule;
 
   EXPECT_EQ(vpi_release_handle(VpiHandleOf(&obj)), 1);
-  ASSERT_TRUE(vpi_ctx_.HandleReleased(&obj));
+  ASSERT_TRUE(obj.released);
   EXPECT_EQ(vpi_release_handle(VpiHandleOf(&obj)), 0);
 }
 
@@ -61,7 +61,7 @@ TEST_F(VpiReleaseHandleSim, FailsWhenTheObjectNoLongerExists) {
   obj.type = vpiModule;
   obj.object_exists = false;
 
-  ASSERT_FALSE(vpi_ctx_.HandleReleased(&obj));
+  ASSERT_FALSE(obj.released);
   EXPECT_EQ(vpi_release_handle(VpiHandleOf(&obj)), 0);
 }
 
@@ -99,9 +99,9 @@ TEST_F(VpiReleaseHandleSim,
   ASSERT_EQ(VpiObjectOf(vpi_scan(iter)), &first_child);
   ASSERT_EQ(vpi_release_handle(iter), 1);
 
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(&first_child));
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(&second_child));
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(&scope));
+  EXPECT_FALSE(first_child.released);
+  EXPECT_FALSE(second_child.released);
+  EXPECT_FALSE(scope.released);
   EXPECT_EQ(vpi_get(vpiType, VpiHandleOf(&first_child)), vpiModule);
 
   vpiHandle again = vpi_iterate(vpiModule, VpiHandleOf(&scope));

@@ -145,7 +145,7 @@ TEST_F(TransientObjectCallbacks, ARunDeliversTheEndOfAThreadAndAFrame) {
     if (g_reasons[i] == cbStartOfThread) continue;
     if (g_reasons[i] == cbEndOfThread) ++threads;
     if (g_reasons[i] == cbEndOfFrame) ++frames;
-    EXPECT_TRUE(ctx_.HandleReleased(VpiObjectOf(g_objects[i])));
+    EXPECT_TRUE(VpiObjectOf(g_objects[i])->released);
   }
   EXPECT_GE(threads, 2);
   EXPECT_GT(frames, 0);
@@ -199,7 +199,7 @@ TEST_F(TransientObjectCallbacks, ReclaimingARunsObjectDeliversBothReasons) {
   EXPECT_EQ(g_reasons,
             (std::vector<int>{cbCreateObj, cbReclaimObj, cbEndOfObject}));
   ASSERT_FALSE(g_objects.empty());
-  EXPECT_TRUE(ctx_.HandleReleased(VpiObjectOf(g_objects[0])));
+  EXPECT_TRUE(VpiObjectOf(g_objects[0])->released);
 }
 
 TEST_F(TransientObjectCallbacks, ReclaimingDeliversReclaimObjAlone) {

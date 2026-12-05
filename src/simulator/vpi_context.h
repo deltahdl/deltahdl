@@ -208,8 +208,6 @@ class VpiContext {
 
   PLI_INT32 ReleaseHandleStatus(VpiHandle handle);
 
-  bool HandleReleased(VpiHandle handle) const;
-
   bool HandleValid(VpiHandle handle) const;
 
   bool HandleSurvivesRestart(VpiHandle handle) const;

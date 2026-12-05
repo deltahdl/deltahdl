@@ -37,9 +37,9 @@ class VpiHandleReleaseSim : public ::testing::Test {
 TEST_F(VpiHandleReleaseSim, ReleasingHandleMarksItReleased) {
   auto* mod = vpi_ctx_.CreateModule("top", "top");
 
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(mod));
+  EXPECT_FALSE(mod->released);
   vpi_ctx_.ReleaseHandle(mod);
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(mod));
+  EXPECT_TRUE(mod->released);
 }
 
 TEST_F(VpiHandleReleaseSim, ReleasingOneHandleLeavesDistinctHandleUsable) {
@@ -49,8 +49,8 @@ TEST_F(VpiHandleReleaseSim, ReleasingOneHandleLeavesDistinctHandleUsable) {
 
   vpi_ctx_.ReleaseHandle(mod);
 
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(mod));
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(other));
+  EXPECT_TRUE(mod->released);
+  EXPECT_FALSE(other->released);
   EXPECT_EQ(vpi_compare_objects(VpiHandleOf(other), VpiHandleOf(mod)), 1);
 }
 
@@ -62,23 +62,22 @@ TEST_F(VpiHandleReleaseSim, ReleasingOneHandedOutHandleLeavesTheOtherLive) {
   ASSERT_NE(first, nullptr);
 
   EXPECT_EQ(vpi_release_handle(first), 1);
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(VpiObjectOf(second)));
+  EXPECT_FALSE(VpiObjectOf(second)->released);
   EXPECT_EQ(vpi_release_handle(second), 1);
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(VpiObjectOf(second)));
+  EXPECT_TRUE(VpiObjectOf(second)->released);
 
   vpiHandle again = vpi_handle_by_name(name, nullptr);
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(VpiObjectOf(again)));
+  EXPECT_FALSE(VpiObjectOf(again)->released);
   EXPECT_EQ(vpi_release_handle(again), 1);
 }
 
 TEST_F(VpiHandleReleaseSim, ReleasingNullIsHarmlessAndReleaseIsIdempotent) {
   vpi_ctx_.ReleaseHandle(nullptr);
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(nullptr));
 
   auto* mod = vpi_ctx_.CreateModule("top", "top");
   vpi_ctx_.ReleaseHandle(mod);
   vpi_ctx_.ReleaseHandle(mod);
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(mod));
+  EXPECT_TRUE(mod->released);
 }
 
 TEST_F(VpiHandleReleaseSim, RestartReleasesAllButRestartCallbackHandles) {
@@ -101,10 +100,10 @@ TEST_F(VpiHandleReleaseSim, RestartReleasesAllButRestartCallbackHandles) {
 
   vpi_ctx_.DispatchRestart();
 
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(start_cb));
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(end_cb));
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(ordinary_cb));
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(mod));
+  EXPECT_FALSE(start_cb->released);
+  EXPECT_FALSE(end_cb->released);
+  EXPECT_TRUE(ordinary_cb->released);
+  EXPECT_TRUE(mod->released);
 }
 
 TEST_F(VpiHandleReleaseSim, DISABLED_RestartReleasesAnIterator) {
@@ -115,7 +114,7 @@ TEST_F(VpiHandleReleaseSim, DISABLED_RestartReleasesAnIterator) {
 
   vpi_ctx_.DispatchRestart();
 
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(VpiObjectOf(it)));
+  EXPECT_TRUE(VpiObjectOf(it)->released);
 }
 
 TEST_F(VpiHandleReleaseSim,
@@ -133,8 +132,8 @@ TEST_F(VpiHandleReleaseSim,
 
   vpi_ctx_.DispatchRestart();
 
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(start_cb));
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(VpiObjectOf(systf)));
+  EXPECT_FALSE(start_cb->released);
+  EXPECT_TRUE(VpiObjectOf(systf)->released);
 }
 
 TEST_F(VpiHandleReleaseSim, RestartReleasesAScheduledEvent) {
@@ -156,7 +155,7 @@ TEST_F(VpiHandleReleaseSim, RestartReleasesAScheduledEvent) {
 
   vpi_ctx_.DispatchRestart();
 
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(VpiObjectOf(ev)));
+  EXPECT_TRUE(VpiObjectOf(ev)->released);
 }
 
 TEST_F(VpiHandleReleaseSim, DISABLED_AScanThatRunsOutReleasesItsIterator) {
@@ -167,7 +166,7 @@ TEST_F(VpiHandleReleaseSim, DISABLED_AScanThatRunsOutReleasesItsIterator) {
   ASSERT_NE(vpi_scan(it), nullptr);
   ASSERT_EQ(vpi_scan(it), nullptr);
 
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(VpiObjectOf(it)));
+  EXPECT_TRUE(VpiObjectOf(it)->released);
   EXPECT_FALSE(vpi_ctx_.HandleValid(VpiObjectOf(it)));
 }
 
@@ -183,9 +182,9 @@ TEST_F(VpiHandleReleaseSim, FreeingFrameObjectReleasesSubelementsAndCallbacks) {
 
   vpi_ctx_.ReleaseFrameOrThreadObject(frame_obj);
 
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(frame_obj));
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(subelement));
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(cb));
+  EXPECT_TRUE(frame_obj->released);
+  EXPECT_TRUE(subelement->released);
+  EXPECT_TRUE(cb->released);
 }
 
 TEST_F(VpiHandleReleaseSim, EndingAThreadLeavesTheThreadsItSpawnedLive) {
@@ -197,8 +196,8 @@ TEST_F(VpiHandleReleaseSim, EndingAThreadLeavesTheThreadsItSpawnedLive) {
 
   vpi_ctx_.ReleaseFrameOrThreadObject(parent);
 
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(parent));
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(child));
+  EXPECT_TRUE(parent->released);
+  EXPECT_FALSE(child->released);
 }
 
 TEST_F(VpiHandleReleaseSim, ReclaimingClassObjectReleasesAutomaticNotStatic) {
@@ -227,12 +226,12 @@ TEST_F(VpiHandleReleaseSim, ReclaimingClassObjectReleasesAutomaticNotStatic) {
 
   vpi_ctx_.ReleaseClassObject(class_obj);
 
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(class_obj));
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(automatic_member));
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(automatic_subelement));
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(cb));
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(static_member));
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(method));
+  EXPECT_TRUE(class_obj->released);
+  EXPECT_TRUE(automatic_member->released);
+  EXPECT_TRUE(automatic_subelement->released);
+  EXPECT_TRUE(cb->released);
+  EXPECT_FALSE(static_member->released);
+  EXPECT_FALSE(method->released);
 }
 
 TEST_F(VpiHandleReleaseSim, ReclaimingClassObjectKeepsAClassVarsClassDefn) {
@@ -250,9 +249,9 @@ TEST_F(VpiHandleReleaseSim, ReclaimingClassObjectKeepsAClassVarsClassDefn) {
 
   vpi_ctx_.ReleaseClassObject(class_obj);
 
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(class_var));
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(typespec));
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(defn));
+  EXPECT_TRUE(class_var->released);
+  EXPECT_TRUE(typespec->released);
+  EXPECT_FALSE(defn->released);
 }
 
 TEST_F(VpiHandleReleaseSim, RemovingACallbackReleasesItsHandle) {
@@ -360,8 +359,9 @@ class HandleReleaseInARun : public VpiDesignRun {
         "endmodule\n");
   }
 
-  bool Released(vpiHandle handle) const {
-    return vpi_.HandleReleased(VpiObjectOf(handle));
+  static bool Released(vpiHandle handle) {
+    const VpiObject* object = VpiObjectOf(handle);
+    return object != nullptr && object->released;
   }
 };
 

@@ -47,10 +47,10 @@ TEST_F(VpiFreeObjectDeprecated, ReplacementRoutineCarriesTheLiveRelease) {
   obj.type = vpiModule;
 
   ASSERT_EQ(vpi_free_object(VpiHandleOf(&obj)), 0);
-  ASSERT_FALSE(vpi_ctx_.HandleReleased(&obj));
+  ASSERT_FALSE(obj.released);
 
   EXPECT_EQ(vpi_release_handle(VpiHandleOf(&obj)), 1);
-  EXPECT_TRUE(vpi_ctx_.HandleReleased(&obj));
+  EXPECT_TRUE(obj.released);
 }
 
 TEST_F(VpiFreeObjectDeprecated, DeprecationAppliesEvenToANullHandle) {

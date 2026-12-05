@@ -42,7 +42,7 @@ TEST_F(VpiHandleValiditySim, HandleToVanishedObjectIsInvalid) {
   mod->object_exists = false;
 
   EXPECT_FALSE(vpi_ctx_.HandleValid(mod));
-  EXPECT_FALSE(vpi_ctx_.HandleReleased(mod));
+  EXPECT_FALSE(mod->released);
 }
 
 TEST_F(VpiHandleValiditySim, ReleasingOneHandleLeavesDistinctHandleValid) {

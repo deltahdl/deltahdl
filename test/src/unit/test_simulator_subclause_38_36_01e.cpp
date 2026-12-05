@@ -78,8 +78,9 @@ class LifetimeCallbacksOfARun : public EventCallbacksOfARun {
     f_.ctx.CollectGarbage();
   }
 
-  bool Released(vpiHandle handle) const {
-    return vpi_.HandleReleased(VpiObjectOf(handle));
+  static bool Released(vpiHandle handle) {
+    const VpiObject* object = VpiObjectOf(handle);
+    return object != nullptr && object->released;
   }
 };
 
