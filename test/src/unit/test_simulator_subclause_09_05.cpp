@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <string>
-#include <utility>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
@@ -15,28 +14,19 @@ SimCoroutine MakeTestCoroutine() { co_return; }
 
 namespace {
 
-TEST(Process, CoroutineLifecycle) {
-  SimCoroutine coro = MakeTestCoroutine();
-  EXPECT_FALSE(coro.Done());
-
-  coro.Resume();
-  EXPECT_TRUE(coro.Done());
-}
-
 TEST(Process, ProcessDefaultState_Flags) {
   Process p;
   EXPECT_TRUE(p.active);
   EXPECT_FALSE(p.is_reactive);
-  EXPECT_TRUE(p.Done());
 }
 
 TEST(Process, ProcessWithCoroutine) {
   auto coro = MakeTestCoroutine();
   Process p;
   p.coro = coro.Release();
-  EXPECT_FALSE(p.Done());
+  EXPECT_FALSE(p.coro.done());
   p.Resume();
-  EXPECT_TRUE(p.Done());
+  EXPECT_TRUE(p.coro.done());
 }
 
 TEST(Process, ProcessDefaultState_KindAndCoro) {
@@ -55,26 +45,6 @@ TEST(Process, ProcessDefaultState) {
   EXPECT_EQ(proc.id, 0u);
 }
 
-TEST(Process, ProcessKindsEnumCoverage) {
-  EXPECT_EQ(static_cast<int>(ProcessKind::kInitial), 0);
-  EXPECT_EQ(static_cast<int>(ProcessKind::kAlways), 1);
-  EXPECT_EQ(static_cast<int>(ProcessKind::kAlwaysComb), 2);
-  EXPECT_EQ(static_cast<int>(ProcessKind::kAlwaysLatch), 3);
-  EXPECT_EQ(static_cast<int>(ProcessKind::kAlwaysFF), 4);
-  EXPECT_EQ(static_cast<int>(ProcessKind::kFinal), 5);
-  EXPECT_EQ(static_cast<int>(ProcessKind::kContAssign), 6);
-}
-
-TEST(Process, MoveSemantics) {
-  SimCoroutine a = MakeTestCoroutine();
-  EXPECT_FALSE(a.Done());
-
-  SimCoroutine* pa = &a;
-  SimCoroutine b = std::move(a);
-  EXPECT_FALSE(b.Done());
-  EXPECT_TRUE(pa->Done());
-}
-
 TEST(Process, ProcessIdAssignment) {
   Process p1;
   p1.id = 42;
@@ -86,7 +56,7 @@ TEST(Process, ProcessIdAssignment) {
 TEST(Process, CoroutineRelease) {
   SimCoroutine coro = MakeTestCoroutine();
   auto handle = coro.Release();
-  EXPECT_TRUE(coro.Done());
+  EXPECT_EQ(coro.handle, nullptr);
   EXPECT_NE(handle, nullptr);
 
   handle.destroy();
@@ -95,7 +65,7 @@ TEST(Process, CoroutineRelease) {
 TEST(Process, ProcessResumeNullSafe) {
   Process p;
   p.Resume();
-  EXPECT_TRUE(p.Done());
+  EXPECT_EQ(p.coro, nullptr);
 }
 
 TEST(Process, CoroutineDestroyOnScopeExit) {

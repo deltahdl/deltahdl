@@ -51,7 +51,7 @@ TEST(IpcSync, EventTriggerSetsTriggeredState) {
   };
   DriverResult result;
   auto coro = driver(trigger_stmt, f.ctx, f.arena, &result);
-  coro.Resume();
+  coro.handle.resume();
 
   EXPECT_TRUE(f.ctx.IsEventTriggered("my_event"));
 }

@@ -623,7 +623,7 @@ TEST(EventControlSim, ClockingBlockInputResolvesThroughClockingManager) {
 
   DriverResult result;
   auto coro = DriverCoroutine(wait_stmt, f.ctx, f.arena, &result);
-  coro.Resume();
+  coro.handle.resume();
 
   EXPECT_EQ(data->watchers.size(), 1u);
 }

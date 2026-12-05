@@ -42,28 +42,7 @@ struct SimCoroutine {
   SimCoroutine(const SimCoroutine&) = delete;
   SimCoroutine& operator=(const SimCoroutine&) = delete;
 
-  SimCoroutine(SimCoroutine&& other) noexcept : handle(other.handle) {
-    other.handle = nullptr;
-  }
-
-  SimCoroutine& operator=(SimCoroutine&& other) noexcept {
-    if (this != &other) {
-      Destroy();
-      handle = other.handle;
-      other.handle = nullptr;
-    }
-    return *this;
-  }
-
   ~SimCoroutine() { Destroy(); }
-
-  bool Done() const { return !handle || handle.done(); }
-
-  void Resume() {
-    if (handle && !handle.done()) {
-      handle.resume();
-    }
-  }
 
   HandleType Release() noexcept {
     auto h = handle;
@@ -88,7 +67,6 @@ enum class ProcessKind : uint8_t {
   kInitial,
   kAlways,
   kAlwaysComb,
-  kAlwaysLatch,
   kAlwaysFF,
   kFinal,
   kContAssign,
@@ -206,8 +184,6 @@ struct Process {
   Process() = default;
   Process(const Process&) = delete;
   Process& operator=(const Process&) = delete;
-
-  bool Done() const { return !coro || coro.done(); }
 
   void Finish() {
     if (sv_state == ProcessState::kKilled) return;
