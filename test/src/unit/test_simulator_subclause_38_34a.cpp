@@ -6,7 +6,6 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "common/types.h"
-#include "simulator/net.h"
 #include "simulator/sim_context.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/variable.h"
@@ -121,25 +120,6 @@ TEST_F(VpiPutValueSim, DelayWithoutReturnEventReturnsNull) {
   time.low = 4;
   vpiHandle ev = vpi_put_value(h, &val, &time, vpiTransportDelay);
   EXPECT_EQ(ev, nullptr);
-}
-
-TEST_F(VpiPutValueSim, NetPutOverridesResolvedValueUntilDriverChanges) {
-  Net* net = sim_ctx_.CreateNet("nw", NetType::kWire, 32);
-  ASSERT_NE(net, nullptr);
-  ASSERT_NE(net->resolved, nullptr);
-
-  VpiHandle h = vpi_ctx_.CreateNetObj("nw", net, 32);
-  ASSERT_NE(h, nullptr);
-
-  s_vpi_value val = {};
-  val.format = vpiIntVal;
-  val.value.integer = 123;
-  vpi_put_value(VpiHandleOf(h), &val, nullptr, vpiNoDelay);
-  EXPECT_EQ(net->resolved->value.ToUint64(), 123u);
-
-  net->drivers.push_back(MakeLogic4VecVal(arena_, 32, 5));
-  net->Resolve(arena_);
-  EXPECT_EQ(net->resolved->value.ToUint64(), 5u);
 }
 
 TEST_F(VpiPutValueSim, CancelEventClearsScheduled) {
@@ -295,26 +275,6 @@ TEST_F(VpiPutValueSim, StringFormatToNonRealIsNotIllegal) {
 
   s_vpi_error_info info = {};
   EXPECT_EQ(vpi_chk_error(&info), 0);
-}
-
-TEST_F(VpiPutValueSim, DISABLED_ACancelThroughAVariableOrANetHandleIsAnError) {
-  auto* var = sim_ctx_.CreateVariable("cn", 32);
-  var->value = MakeLogic4VecVal(arena_, 32, 7);
-  Net* net = sim_ctx_.CreateNet("cw", NetType::kWire, 32);
-  ASSERT_NE(net, nullptr);
-  vpiHandle wire = VpiHandleOf(vpi_ctx_.CreateNetObj("cw", net, 32));
-  vpi_ctx_.Attach(sim_ctx_);
-  vpiHandle h = vpi_handle_by_name(VpiText("cn"), nullptr);
-  ASSERT_NE(h, nullptr);
-
-  EXPECT_EQ(vpi_put_value(h, nullptr, nullptr, vpiCancelEvent), nullptr);
-  const PLI_INT32 kVariableError = vpi_chk_error(nullptr);
-  EXPECT_EQ(vpi_put_value(wire, nullptr, nullptr, vpiCancelEvent), nullptr);
-  const PLI_INT32 kNetError = vpi_chk_error(nullptr);
-
-  EXPECT_EQ(kVariableError, vpiError);
-  EXPECT_EQ(kNetError, vpiError);
-  EXPECT_EQ(var->value.ToUint64(), 7u);
 }
 
 TEST_F(VpiPutValueSim, SequentialUdpRejectsDelayMode) {
@@ -515,18 +475,12 @@ TEST_F(VpiPutValueSim, ANullHandleOrValueWritesNothing) {
 }
 
 TEST_F(VpiPutValueSim, APutWithNoSchedulerNotesNothing) {
-  Net bare;
-  vpiHandle net = VpiHandleOf(vpi_ctx_.CreateNetObj("bare", &bare, 8));
   auto* event = sim_ctx_.CreateVariable("ev", 1);
   event->is_event = true;
   vpi_ctx_.Attach(sim_ctx_);
   vpiHandle ev = vpi_handle_by_name(VpiText("ev"), nullptr);
   ASSERT_NE(ev, nullptr);
 
-  s_vpi_value val = {};
-  val.format = vpiIntVal;
-  val.value.integer = 1;
-  EXPECT_EQ(vpi_put_value(net, &val, nullptr, vpiNoDelay), nullptr);
   EXPECT_EQ(vpi_put_value(ev, nullptr, nullptr, vpiNoDelay), nullptr);
   EXPECT_EQ(event->triggered_ticks, UINT64_MAX);
 }

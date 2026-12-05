@@ -215,8 +215,6 @@ class VpiContext {
 
   VpiHandle CreateAssertion(std::string_view name, int type);
 
-  VpiHandle CreateNetObj(std::string_view name, Net* net_ptr, int width);
-
   VpiHandle CreateRegArray(std::string_view name, int array_type,
                            const std::vector<std::vector<int>>& dim_indices,
                            const std::vector<Variable*>& elements);

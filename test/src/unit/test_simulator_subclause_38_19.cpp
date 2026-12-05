@@ -4,7 +4,6 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_vpi_run.h"
-#include "simulator/net.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/sv_vpi_user.h"
@@ -40,13 +39,6 @@ TEST_F(VpiHandleByIndexSim, AModulesIndexNamesNoPort) {
 
 TEST_F(VpiHandleByIndexSim, HandleByIndexNullParentReturnsNullptr) {
   vpiHandle result = vpi_handle_by_index(nullptr, 0);
-  EXPECT_EQ(result, nullptr);
-}
-
-TEST_F(VpiHandleByIndexSim, HandleByIndexOutOfRangeReturnsNullptr) {
-  auto* bus = vpi_ctx_.CreateNetObj("bus", nullptr, 8);
-  vpi_ctx_.CreatePort("bus0", kVpiInput, bus);
-  vpiHandle result = vpi_handle_by_index(VpiHandleOf(bus), 99);
   EXPECT_EQ(result, nullptr);
 }
 

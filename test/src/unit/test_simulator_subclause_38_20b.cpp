@@ -188,7 +188,7 @@ TEST_F(MultiIndexOfARun, OnlyNumIndexIndicesApply) {
   EXPECT_EQ(value.value.integer, 12);
 }
 
-TEST_F(MultiIndexOfARun, NoIndicesOrANegativeCountNameNothing) {
+TEST_F(MultiIndexOfARun, NoIndicesANegativeCountOrNoIndexArrayNameNothing) {
   Run("module top; int m [2][3]; initial $noop; endmodule\n");
   vpiHandle m = By("top.m");
   ASSERT_NE(m, nullptr);
@@ -196,6 +196,7 @@ TEST_F(MultiIndexOfARun, NoIndicesOrANegativeCountNameNothing) {
   ASSERT_NE(vpi_handle_by_multi_index(m, 2, indices), nullptr);
   EXPECT_EQ(vpi_handle_by_multi_index(m, 0, indices), nullptr);
   EXPECT_EQ(vpi_handle_by_multi_index(m, -1, indices), nullptr);
+  EXPECT_EQ(vpi_handle_by_multi_index(m, 2, nullptr), nullptr);
 }
 
 TEST_F(MultiIndexOfARun,

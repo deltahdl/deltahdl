@@ -143,24 +143,6 @@ TEST_F(VpiHandleValiditySim, DISABLED_NoNameIsFoundThroughAVanishedScope) {
 }
 
 TEST_F(VpiHandleValiditySim,
-       DISABLED_AMultiIndexThroughAVanishedObjectGivesNoHandle) {
-  auto* bus = vpi_ctx_.CreateNetObj("bus", nullptr, 8);
-  vpi_ctx_.CreatePort("a", kVpiInput, bus);
-  auto* port_b = vpi_ctx_.CreatePort("b", kVpiOutput, bus);
-  vpi_ctx_.CreatePort("b0", kVpiOutput, port_b);
-  auto* bit_b1 = vpi_ctx_.CreatePort("b1", kVpiOutput, port_b);
-  int indices[] = {1, 1};
-  ASSERT_NE(vpi_handle_by_multi_index(VpiHandleOf(bus), 2, indices), nullptr);
-
-  port_b->object_exists = false;
-  EXPECT_EQ(vpi_handle_by_multi_index(VpiHandleOf(bus), 2, indices), nullptr);
-
-  port_b->object_exists = true;
-  bit_b1->object_exists = false;
-  EXPECT_EQ(vpi_handle_by_multi_index(VpiHandleOf(bus), 2, indices), nullptr);
-}
-
-TEST_F(VpiHandleValiditySim,
        DISABLED_AVanishedObjectBothReferencesReachGivesNoHandle) {
   auto* mod = vpi_ctx_.CreateModule("top", "top");
   auto* out_port = vpi_ctx_.CreatePort("o", kVpiOutput, mod);

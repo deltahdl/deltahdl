@@ -12,7 +12,6 @@
 #include "common/types.h"
 #include "simulator/coverage_control.h"
 #include "simulator/eval_systask_internal.h"
-#include "simulator/net.h"
 #include "simulator/sim_context.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/variable.h"
@@ -435,18 +434,6 @@ VpiHandle VpiContext::CreateAssertion(std::string_view name, int type) {
   obj->type = type;
   obj->name = name;
   if (!name.empty()) object_map_[name] = obj;
-  return obj;
-}
-
-VpiHandle VpiContext::CreateNetObj(std::string_view name, Net* net_ptr,
-                                   int width) {
-  auto* obj = AllocObject();
-  obj->type = kVpiNet;
-  obj->name = name;
-  obj->net = net_ptr;
-  obj->size = width;
-  if (net_ptr && net_ptr->resolved) obj->var = net_ptr->resolved;
-  object_map_[name] = obj;
   return obj;
 }
 

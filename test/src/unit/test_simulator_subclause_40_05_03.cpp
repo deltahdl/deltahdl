@@ -9,7 +9,6 @@
 #include "common/source_mgr.h"
 #include "fixture_vpi_run.h"
 #include "simulator/coverage_control.h"
-#include "simulator/net.h"
 #include "simulator/sim_context.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_context.h"
@@ -127,26 +126,6 @@ TEST_F(VpiCoverageControlSim, InstanceLevelControlActsOnTheNamedTypeAlone) {
   EXPECT_TRUE(cov.IsCollecting("top.dut", kSvCovStatement));
   EXPECT_EQ(cov.StopCount("top.dut", kSvCovStatement), 0u);
   EXPECT_FALSE(cov.IsCollecting("top.dut", kSvCovAssertion));
-}
-
-TEST_F(VpiCoverageControlSim, ASignalHandleIsNotAScopeCoverageIsControlledAt) {
-  vpi_ctx_.GetCoverageControlState().SetAvailability(
-      "top.dut.sig", kSvCovToggle, CoverageAvailability::kFull);
-  VpiHandle sig = vpi_ctx_.CreateNetObj("top.dut.sig", nullptr, 8);
-
-  EXPECT_EQ(vpi_control(vpiCoverageStart, vpiToggleCoverage, sig),
-            Status(CoverageStatus::kError));
-  EXPECT_FALSE(vpi_ctx_.GetCoverageControlState().IsCollecting("top.dut.sig",
-                                                               kSvCovToggle));
-  EXPECT_EQ(vpi_ctx_.GetCoverageControlState().StartCount("top.dut.sig",
-                                                          kSvCovToggle),
-            0u);
-
-  EXPECT_EQ(vpi_control(vpiCoverageReset, vpiToggleCoverage, sig),
-            Status(CoverageStatus::kError));
-  EXPECT_EQ(vpi_ctx_.GetCoverageControlState().ResetCount("top.dut.sig",
-                                                          kSvCovToggle),
-            0u);
 }
 
 TEST_F(VpiCoverageControlSim, SaveAppliesCoverageSaveRules) {
@@ -351,6 +330,29 @@ TEST_F(AssertionControlRun, AnFsmHandleIsRefusedFsmStateCoverageControl) {
     }
   }
   EXPECT_EQ(vpi_get(vpiFsmStateCoverage, top), kBefore);
+}
+
+TEST_F(AssertionControlRun, ASignalHandleIsRefusedToggleCoverageControl) {
+  Run("module top;\n"
+      "  logic [3:0] v;\n"
+      "  wire [3:0] w = v;\n"
+      "  initial begin\n"
+      "    v = 4'b0000; #1 v = 4'b0011; #1 v = 4'b0001;\n"
+      "  end\n"
+      "endmodule\n");
+  vpiHandle top = By("top");
+  const int kBefore = vpi_get(vpiToggleCoverage, top);
+  ASSERT_GT(kBefore, 0);
+  for (const char* name : {"top.v", "top.w"}) {
+    vpiHandle signal = By(name);
+    ASSERT_NE(signal, nullptr) << name;
+    for (const int kControl : kItemControls) {
+      EXPECT_EQ(vpi_control(kControl, vpiToggleCoverage, signal),
+                static_cast<int>(CoverageStatus::kError))
+          << name << " " << kControl;
+    }
+  }
+  EXPECT_EQ(vpi_get(vpiToggleCoverage, top), kBefore);
 }
 
 }  // namespace

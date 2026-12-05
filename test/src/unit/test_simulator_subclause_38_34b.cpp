@@ -15,6 +15,29 @@ namespace {
 
 using PutsOfARun = VpiPutRun;
 
+TEST_F(PutsOfARun, DISABLED_ACancelThroughAVariableOrANetHandleIsAnError) {
+  std::vector<PLI_INT32> errors;
+  std::vector<vpiHandle> returned;
+  Putter() = [&errors, &returned] {
+    for (const char* name : {"top.v", "top.w"}) {
+      vpiHandle target = vpi_handle_by_name(VpiText(name), nullptr);
+      vpiHandle result =
+          vpi_put_value(target, nullptr, nullptr, vpiCancelEvent);
+      s_vpi_error_info info = {};
+      const PLI_INT32 kError = vpi_chk_error(&info);
+      errors.push_back(kError);
+      returned.push_back(result);
+    }
+  };
+  Run("module top; int v = 7; logic [31:0] d = 7; wire [31:0] w = d;\n"
+      "  initial #1 $put;\n"
+      "endmodule\n");
+  EXPECT_EQ(errors, (std::vector<PLI_INT32>{vpiError, vpiError}));
+  EXPECT_EQ(returned, (std::vector<vpiHandle>{nullptr, nullptr}));
+  EXPECT_EQ(IntOf("top.v"), 7);
+  EXPECT_EQ(IntOf("top.w"), 7);
+}
+
 TEST_F(PutsOfARun, APutWakesAnEventControlOnItsObject) {
   Putter() = [] { PutInt("top.v", 5, vpiNoDelay); };
   Run("module top; int v, seen;\n"

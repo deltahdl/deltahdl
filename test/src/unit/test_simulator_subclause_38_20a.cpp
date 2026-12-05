@@ -3,11 +3,14 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
-#include "simulator/net.h"
+#include "fixture_simulator.h"
+#include "helpers_protection_probe.h"
+#include "helpers_sealed_design_run.h"
+#include "preprocessor/protect_processing.h"
 #include "simulator/sim_context.h"
-#include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
+#include "simulator/vpi_internal.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
@@ -32,21 +35,65 @@ TEST_F(VpiHandleByMultiIndexSim, NullParentReturnsNullptr) {
   EXPECT_EQ(vpi_handle_by_multi_index(nullptr, 1, indices), nullptr);
 }
 
-TEST_F(VpiHandleByMultiIndexSim, ProtectedReferenceObjectIsAnError) {
-  auto* bus = vpi_ctx_.CreateNetObj("bus", nullptr, 8);
-  bus->is_protected = true;
+constexpr const char* kSealedAndCleartextVectors =
+    "`pragma protect begin\n"
+    "module secret;\n"
+    "  wire [3:0] inner;\n"
+    "endmodule\n"
+    "`pragma protect end\n"
+    "module clear;\n"
+    "  wire [3:0] inner;\n"
+    "endmodule\n"
+    "module t;\n"
+    "  secret u();\n"
+    "  clear c();\n"
+    "  initial $noop;\n"
+    "endmodule\n";
 
-  int indices[] = {0};
-  EXPECT_EQ(vpi_handle_by_multi_index(VpiHandleOf(bus), 1, indices), nullptr);
+class MultiIndexOfASealedRun : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    SetGlobalVpiContext(&ctx_);
+    s_vpi_systf_data data = {};
+    data.type = vpiSysTask;
+    data.tfname = VpiText("$noop");
+    data.calltf = [](PLI_BYTE8*) -> PLI_INT32 { return 0; };
+    ASSERT_NE(vpi_register_systf(&data), nullptr);
+    RunUnderKey(
+        EncryptEnvelopes(kSealedAndCleartextVectors, kProtectionExchangeKey),
+        kProtectionExchangeKey, f_);
+  }
+  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), vpiError);
-  EXPECT_EQ(info.level, vpiError);
+  VpiContext ctx_;
+  SimFixture f_;
+};
+
+TEST_F(MultiIndexOfASealedRun, AProtectedReferenceIsAnErrorAndAClearOneIsNot) {
+  VpiObject* sealed =
+      NetNamedIn(vpi_handle_by_name(VpiText("u"), nullptr), "inner");
+  VpiObject* clear =
+      NetNamedIn(vpi_handle_by_name(VpiText("c"), nullptr), "inner");
+  ASSERT_NE(sealed, nullptr);
+  ASSERT_NE(clear, nullptr);
+  ASSERT_TRUE(sealed->is_protected);
+  PLI_INT32 indices[] = {0};
+
+  vpiHandle from_sealed =
+      vpi_handle_by_multi_index(VpiHandleOf(sealed), 1, indices);
+  s_vpi_error_info sealed_info = {};
+  const PLI_INT32 kSealedError = vpi_chk_error(&sealed_info);
+  vpiHandle from_clear =
+      vpi_handle_by_multi_index(VpiHandleOf(clear), 1, indices);
+  s_vpi_error_info clear_info = {};
+  const PLI_INT32 kClearError = vpi_chk_error(&clear_info);
+
+  EXPECT_EQ(from_sealed, nullptr);
+  EXPECT_EQ(kSealedError, vpiError);
+  EXPECT_EQ(sealed_info.level, vpiError);
+  EXPECT_NE(from_clear, nullptr);
+  EXPECT_EQ(kClearError, 0);
 }
 
-TEST_F(VpiHandleByMultiIndexSim, ANullIndexArrayNamesNothing) {
-  auto* bus = vpi_ctx_.CreateNetObj("bus", nullptr, 8);
-  EXPECT_EQ(vpi_handle_by_multi_index(VpiHandleOf(bus), 1, nullptr), nullptr);
-}
 }  // namespace
 }  // namespace delta
