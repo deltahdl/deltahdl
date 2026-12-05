@@ -310,6 +310,7 @@ jobs:
           --roots-declared-in src/simulator/sv_vpi_user.h
           --roots-declared-in src/simulator/svdpi.h
           --roots-declared-in src/simulator/svdpi_sv31a.h
+          --roots-declared-in src/simulator/vpi_compatibility_routines.h
           src
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
