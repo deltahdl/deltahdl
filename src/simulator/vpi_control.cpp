@@ -430,15 +430,6 @@ VpiHandle VpiContext::CreatePort(std::string_view name, int direction,
   return obj;
 }
 
-VpiHandle VpiContext::CreateParameter(std::string_view name, int int_value) {
-  auto* obj = AllocObject();
-  obj->type = kVpiParameter;
-  obj->name = name;
-  obj->size = int_value;
-  object_map_[name] = obj;
-  return obj;
-}
-
 VpiHandle VpiContext::CreateAssertion(std::string_view name, int type) {
   auto* obj = AllocObject();
   obj->type = type;

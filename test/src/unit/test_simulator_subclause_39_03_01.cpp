@@ -34,22 +34,6 @@ TEST(ObtainAssertionHandles,
   EXPECT_NE(std::find(seen.begin(), seen.end(), sequence), seen.end());
 }
 
-TEST(ObtainAssertionHandles, NullReferenceWalksEveryAssertionInDesign) {
-  VpiContext ctx;
-  VpiHandle a = ctx.CreateAssertion("a_req", vpiAssert);
-  VpiHandle c = ctx.CreateAssertion("c_cov", vpiCover);
-  ctx.CreateParameter("WIDTH", 8);
-
-  VpiHandle it = ctx.Iterate(vpiAssertion, nullptr);
-  ASSERT_NE(it, nullptr);
-  std::vector<VpiHandle> seen;
-  while (VpiHandle h = ctx.Scan(it)) seen.push_back(h);
-
-  ASSERT_EQ(seen.size(), 2u);
-  EXPECT_EQ(seen[0], a);
-  EXPECT_EQ(seen[1], c);
-}
-
 TEST(ObtainAssertionHandles, InstanceReferenceWalksOnlyThatInstance) {
   VpiContext ctx;
 

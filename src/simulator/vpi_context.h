@@ -213,8 +213,6 @@ class VpiContext {
 
   VpiHandle CreatePort(std::string_view name, int direction, VpiHandle parent);
 
-  VpiHandle CreateParameter(std::string_view name, int int_value);
-
   VpiHandle CreateAssertion(std::string_view name, int type);
 
   VpiHandle CreateNetObj(std::string_view name, Net* net_ptr, int width);

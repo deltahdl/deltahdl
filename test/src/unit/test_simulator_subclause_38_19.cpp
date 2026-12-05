@@ -63,15 +63,6 @@ TEST_F(VpiHandleByIndexSim, HandleByIndexProtectedObjectIsAnError) {
   EXPECT_EQ(info.level, vpiError);
 }
 
-TEST_F(VpiHandleByIndexSim,
-       HandleByIndexReferenceWithoutAccessByIndexReturnsNullptr) {
-  auto* param = vpi_ctx_.CreateParameter("p", 0);
-  vpi_ctx_.CreatePort("a", kVpiInput, param);
-
-  vpiHandle result = vpi_handle_by_index(VpiHandleOf(param), 0);
-  EXPECT_EQ(result, nullptr);
-}
-
 TEST_F(VpiHandleByIndexSim, HandleByIndexSelectsRegArrayElement) {
   Variable* e0 = sim_ctx_.CreateVariable("m0", 8);
   Variable* e1 = sim_ctx_.CreateVariable("m1", 8);

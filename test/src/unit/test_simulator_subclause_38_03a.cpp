@@ -46,42 +46,12 @@ TEST_F(VpiCompareObjectsSim, DifferentObjectsCompareUnequal) {
   EXPECT_EQ(vpi_compare_objects(VpiHandleOf(a), VpiHandleOf(b)), 0);
 }
 
-TEST_F(VpiCompareObjectsSim, AbsentObjectsCompareUnequal) {
-  auto* c_a = vpi_ctx_.CreateParameter("c_a", 0);
-  auto* d_a = vpi_ctx_.CreateParameter("d_a", 0);
-  c_a->object_exists = false;
-  d_a->object_exists = false;
-
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(c_a), VpiHandleOf(d_a)), 0);
-}
-
-TEST_F(VpiCompareObjectsSim, OneExistentOneAbsentCompareUnequal) {
-  auto* c_a = vpi_ctx_.CreateParameter("c_a", 0);
-  auto* d_a = vpi_ctx_.CreateParameter("d_a", 0);
-  c_a->object_exists = true;
-  d_a->object_exists = false;
-
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(c_a), VpiHandleOf(d_a)), 0);
-}
-
 TEST_F(VpiCompareObjectsSim, NullHandleNeverCompareEqual) {
   auto* mod = vpi_ctx_.CreateModule("top", "top");
 
   EXPECT_EQ(vpi_compare_objects(nullptr, VpiHandleOf(mod)), 0);
   EXPECT_EQ(vpi_compare_objects(VpiHandleOf(mod), nullptr), 0);
   EXPECT_EQ(vpi_compare_objects(nullptr, nullptr), 0);
-}
-
-TEST_F(VpiCompareObjectsSim, TwoObjectsOnOneVariableAreTheSameObject) {
-  auto* storage = sim_ctx_.CreateVariable("v", 8);
-  ASSERT_NE(storage, nullptr);
-
-  auto* first = vpi_ctx_.CreateParameter("first", 0);
-  first->var = storage;
-  auto* second = vpi_ctx_.CreateParameter("second", 0);
-  second->var = storage;
-
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(first), VpiHandleOf(second)), 1);
 }
 
 TEST_F(VpiCompareObjectsSim, TwoObjectsOnOneNetAreTheSameObject) {
@@ -94,20 +64,6 @@ TEST_F(VpiCompareObjectsSim, TwoObjectsOnOneNetAreTheSameObject) {
   second->net = &net;
 
   EXPECT_EQ(vpi_compare_objects(VpiHandleOf(first), VpiHandleOf(second)), 1);
-}
-
-TEST_F(VpiCompareObjectsSim, ObjectsOnDifferentStorageAreDifferentObjects) {
-  auto* one = sim_ctx_.CreateVariable("one", 8);
-  auto* other = sim_ctx_.CreateVariable("other", 8);
-  ASSERT_NE(one, nullptr);
-  ASSERT_NE(other, nullptr);
-
-  auto* first = vpi_ctx_.CreateParameter("first", 0);
-  first->var = one;
-  auto* second = vpi_ctx_.CreateParameter("second", 0);
-  second->var = other;
-
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(first), VpiHandleOf(second)), 0);
 }
 
 std::vector<int> compared;

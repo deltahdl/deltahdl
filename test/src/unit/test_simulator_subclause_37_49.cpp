@@ -34,29 +34,6 @@ TEST(AssertionModel, ClassSelectorIsNotItselfAMemberKind) {
   EXPECT_FALSE(VpiIsAssertionType(vpiAssertion));
 }
 
-TEST(AssertionModel, IterateAssertionClassFromNullReturnsAllAssertions) {
-  VpiContext ctx;
-  VpiHandle a = ctx.CreateAssertion("a_req", vpiAssert);
-  VpiHandle c = ctx.CreateAssertion("c_cov", vpiImmediateCover);
-  ctx.CreateParameter("WIDTH", 8);
-
-  VpiHandle it = ctx.Iterate(vpiAssertion, nullptr);
-  ASSERT_NE(it, nullptr);
-  std::vector<VpiHandle> seen;
-  while (VpiHandle h = ctx.Scan(it)) seen.push_back(h);
-
-  ASSERT_EQ(seen.size(), 2u);
-  EXPECT_EQ(seen[0], a);
-  EXPECT_EQ(seen[1], c);
-}
-
-TEST(AssertionModel, IterateAssertionClassWithNoAssertionsIsNull) {
-  VpiContext ctx;
-  ctx.CreateParameter("WIDTH", 8);
-
-  EXPECT_EQ(ctx.Iterate(vpiAssertion, nullptr), nullptr);
-}
-
 TEST(AssertionModel, IterateAssertionClassUnderScopeFiltersChildren) {
   VpiContext ctx;
   VpiObject scope;
@@ -359,6 +336,7 @@ constexpr const char* kAssertionsInEveryInstance =
     "  ap: assert property (@(posedge clk) a);\n"
     "endprogram\n"
     "module top; logic clk, a; bus b(clk); prg p(clk);\n"
+    "  parameter int WIDTH = 8;\n"
     "  am: assert property (@(posedge clk) a);\n"
     "  if (1) begin : g ag: assert property (@(posedge clk) a); end\n"
     "  initial begin ad: assert (a); end\n"
@@ -383,10 +361,15 @@ TEST_F(AssertionsOfARun, IteratingFromNullReachesEveryAssertionOfTheDesign) {
   for (vpiHandle assertion : ObjectsOf(vpiAssertion, nullptr)) {
     names.push_back(FullNameOf(assertion));
   }
-  for (const char* name :
-       {"top.am", "top.ad", "top.b.ai", "top.p.ap", "top.g.ag"}) {
-    EXPECT_EQ(std::count(names.begin(), names.end(), name), 1) << name;
-  }
+  std::ranges::sort(names);
+  EXPECT_EQ(names, (std::vector<std::string>{"top.ad", "top.am", "top.b.ai",
+                                             "top.g.ag", "top.p.ap"}));
+}
+
+TEST_F(AssertionsOfARun, IteratingFromNullWithNoAssertionGivesNull) {
+  Run("module top; parameter int WIDTH = 8; logic a; initial a = 1;\n"
+      "endmodule\n");
+  EXPECT_EQ(vpi_iterate(vpiAssertion, nullptr), nullptr);
 }
 
 TEST_F(AssertionsOfARun, AnAssertionReportsItsFileAndColumn) {
