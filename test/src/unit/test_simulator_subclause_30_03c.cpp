@@ -71,7 +71,7 @@ TEST(SpecifyBlockOfInstantiatedCell, TwoInstancesOfOneCellRegisterSeparately) {
                           "  timed_cell u2(1'b0, second_out);\n"
                           "endmodule\n");
   ASSERT_NE(mgr, nullptr);
-  EXPECT_EQ(mgr->PathDelayCount(), 2u);
+  EXPECT_EQ(mgr->GetPathDelays().size(), 2u);
   const PathDelay* first = PathInInstance(*mgr, "u1.", "y");
   ASSERT_NE(first, nullptr);
   EXPECT_EQ(first->delays[0], 13u);

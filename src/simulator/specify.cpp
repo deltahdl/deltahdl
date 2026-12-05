@@ -67,32 +67,6 @@ void ExpandTransitionDelays(PathDelay& pd) {
   pd.delays[11] = std::min(pd.delays[3], pd.delays[5]);
 }
 
-static void AddSpecparamName(std::vector<std::string>& names,
-                             std::string_view name) {
-  if (name.empty()) return;
-  for (const auto& seen : names) {
-    if (seen == name) return;
-  }
-  names.emplace_back(name);
-}
-
-std::vector<std::string> CollectDeclaredSpecparams(const ModuleDecl& mod) {
-  std::vector<std::string> names;
-  for (const auto* item : mod.items) {
-    if (item == nullptr) continue;
-    if (item->kind == ModuleItemKind::kSpecparam) {
-      AddSpecparamName(names, item->name);
-      continue;
-    }
-    if (item->kind != ModuleItemKind::kSpecifyBlock) continue;
-    for (const auto* si : item->specify_items) {
-      if (si != nullptr && si->kind == SpecifyItemKind::kSpecparam)
-        AddSpecparamName(names, si->param_name);
-    }
-  }
-  return names;
-}
-
 bool ExprReadsSpecparam(const Expr* expr,
                         const std::vector<std::string>& specparams);
 
@@ -235,12 +209,6 @@ const PathDelay* SelectActivePath(const std::vector<PathCandidate>& candidates,
   return best_path;
 }
 
-uint64_t SelectPathDelay(const std::vector<PathCandidate>& candidates,
-                         uint8_t transition_slot) {
-  const PathDelay* selected = SelectActivePath(candidates, transition_slot);
-  return selected ? selected->delays[transition_slot] : 0;
-}
-
 bool StateDependentPathConditionEnables(Logic4Word condition_lsb) {
   const bool kUnknown = (condition_lsb.bval & 1u) != 0u;
   if (kUnknown) return true;
@@ -265,28 +233,6 @@ void ReplacePathDelayRetaining(PathDelay& existing, PathDelay replacement,
 }
 
 namespace {
-
-bool UpdateNonconditionalPathDelays(std::vector<PathDelay>& path_delays,
-                                    const PathDelay& delay,
-                                    PathDelayRetention retain,
-                                    bool match_inst_prefix) {
-  bool matched = false;
-  for (auto& existing : path_delays) {
-    if (existing.src_port == delay.src_port &&
-        existing.dst_port == delay.dst_port &&
-        existing.src_select == delay.src_select &&
-        existing.dst_select == delay.dst_select &&
-        (!match_inst_prefix || existing.inst_prefix == delay.inst_prefix)) {
-      std::string saved_cond = existing.condition;
-      bool saved_ifnone = existing.is_ifnone;
-      ReplacePathDelayRetaining(existing, delay, retain);
-      existing.condition = std::move(saved_cond);
-      existing.is_ifnone = saved_ifnone;
-      matched = true;
-    }
-  }
-  return matched;
-}
 
 bool SdfEntryNamesPath(const PathDelay& existing, const PathDelay& entry) {
   return (entry.edge == SpecifyEdge::kNone || existing.edge == entry.edge) &&
@@ -334,33 +280,6 @@ bool AnnotateNonconditionalSdfPaths(std::vector<PathDelay>& path_delays,
 }
 
 }  // namespace
-
-void SpecifyManager::AddPathDelay(PathDelay delay, bool preserve_pulse_limits) {
-  const PathDelayRetention kRetain = PathDelayRetention::PulseLimits(
-      preserve_pulse_limits, preserve_pulse_limits);
-  const bool kIsNonconditional = delay.condition_expr == nullptr &&
-                                 delay.condition.empty() && !delay.is_ifnone;
-  if (kIsNonconditional) {
-    if (!UpdateNonconditionalPathDelays(path_delays_, delay, kRetain, true)) {
-      path_delays_.push_back(std::move(delay));
-    }
-    return;
-  }
-  for (auto& existing : path_delays_) {
-    if (existing.src_port == delay.src_port &&
-        existing.dst_port == delay.dst_port &&
-        existing.src_select == delay.src_select &&
-        existing.dst_select == delay.dst_select &&
-        existing.inst_prefix == delay.inst_prefix &&
-        SpecifyConditionsMatch(existing.condition, delay.condition) &&
-        existing.condition_expr == delay.condition_expr &&
-        existing.is_ifnone == delay.is_ifnone) {
-      ReplacePathDelayRetaining(existing, std::move(delay), kRetain);
-      return;
-    }
-  }
-  path_delays_.push_back(std::move(delay));
-}
 
 bool SpecifyManager::AnnotateSdfPathDelay(const PathDelay& delay,
                                           PathDelayRetention retain) {

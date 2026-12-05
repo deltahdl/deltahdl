@@ -478,7 +478,7 @@ TEST(TimingCheckDesign, AnEntryOfNoLoweredTopHangsFromNothing) {
   SetGlobalVpiContext(&vpi_ctx);
   SimFixture f;
   SpecifyManager& specify = f.ctx.AcquireSpecifyManager();
-  specify.AddPathDelay(PathDelay{});
+  specify.MutablePathDelays().push_back(PathDelay{});
   specify.AddTimingCheck(TimingCheckEntry{});
   vpi_ctx.Attach(f.ctx);
   EXPECT_EQ(vpi_iterate(vpiModule, nullptr), nullptr);

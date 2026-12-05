@@ -55,7 +55,7 @@ TEST(SpecifyManagerInstalledByRun, RunWithoutSpecifyBlockStillInstallsManager) {
       "endmodule\n",
       f);
   ASSERT_NE(mgr, nullptr);
-  EXPECT_EQ(mgr->PathDelayCount(), 0u);
+  EXPECT_EQ(mgr->GetPathDelays().size(), 0u);
 }
 
 TEST(SpecifyManagerInstalledByRun, RegisteredPathStartsWithDefaultPulseLimits) {

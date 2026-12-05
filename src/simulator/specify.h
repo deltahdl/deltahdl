@@ -47,8 +47,6 @@ struct DeclaredSpecparam {
 
 class SpecifyManager {
  public:
-  void AddPathDelay(PathDelay delay, bool preserve_pulse_limits = false);
-
   void AddPathDelayFromDecl(const SpecifyPathDecl& decl, SimContext& ctx,
                             Arena& arena, bool default_pulse_limits = false,
                             std::string_view inst_prefix = {});
@@ -79,10 +77,6 @@ class SpecifyManager {
                             std::string_view output,
                             const uint64_t (&delays)[3]);
 
-  const std::vector<PrimitiveDriver>& GetPrimitiveDrivers() const {
-    return primitive_drivers_;
-  }
-
   bool AnnotateSdfDeviceDelay(const SdfDeviceAnnotation& annotation,
                               std::string_view inst_prefix);
 
@@ -99,10 +93,6 @@ class SpecifyManager {
   void IncrementInterconnectDelay(const InterconnectDelay& delta);
 
   void BindDesignInterconnect(InterconnectTopology topology);
-
-  const InterconnectTopology& GetInterconnectTopology() const {
-    return topology_;
-  }
 
   SdfInterconnectOutcome AnnotateSdfInterconnect(
       const SdfInterconnectAnnotation& annotation);
@@ -157,20 +147,6 @@ class SpecifyManager {
   void RecordSpecparamInitializer(std::string_view inst_prefix,
                                   std::string_view name, const Expr* init);
 
-  const std::vector<DeclaredSpecparam>& GetDeclaredSpecparamsWithInstance()
-      const {
-    return declared_specparams_;
-  }
-
-  std::vector<std::string> GetDeclaredSpecparams() const {
-    std::vector<std::string> names;
-    names.reserve(declared_specparams_.size());
-    for (const auto& declared : declared_specparams_) {
-      names.push_back(declared.name);
-    }
-    return names;
-  }
-
   bool AddSdfPulseLimit(const SdfPulseLimitSpec& spec,
                         std::string_view inst_prefix);
 
@@ -211,13 +187,6 @@ class SpecifyManager {
                                   Arena& arena,
                                   std::string_view inst_prefix = {});
 
-  const std::vector<SpecparamValue>& GetSpecparamValues() const {
-    return specparam_values_;
-  }
-  const std::vector<InterconnectDelay>& GetInterconnectDelays() const {
-    return interconnect_delays_;
-  }
-
   const std::vector<PathDelay>& GetPathDelays() const { return path_delays_; }
 
   const std::vector<TimingCheckEntry>& GetTimingChecks() const {
@@ -233,13 +202,6 @@ class SpecifyManager {
   uint64_t TimingCheckSignalDelay(std::string_view signal) const;
 
   int64_t DelayedSignalShift(const TimingCheckEntry& check) const;
-
-  uint32_t PathDelayCount() const {
-    return static_cast<uint32_t>(path_delays_.size());
-  }
-  uint32_t TimingCheckCount() const {
-    return static_cast<uint32_t>(timing_checks_.size());
-  }
 
  private:
   void ApplyAnnotatedSpecparam(std::string_view inst_prefix,

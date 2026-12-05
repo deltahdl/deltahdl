@@ -8,10 +8,8 @@
 #include "fixture_simulator.h"
 #include "fixture_specify_path_decl.h"
 #include "helpers_preprocess_and_get.h"
-#include "helpers_specify_path_lookup.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
-#include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
 #include "simulator/variable.h"
 
@@ -32,42 +30,6 @@ TEST(SpecifyPathDelaySim, SixDelayPathSimulates) {
       f, "x");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 42u);
-}
-
-TEST(SpecifyPathDelaySim, RuntimePathDelayTwelveDelays) {
-  SpecifyManager mgr;
-  PathDelay pd;
-  pd.src_port = "in";
-  pd.dst_port = "out";
-  pd.delay_count = 12;
-  for (int i = 0; i < 12; ++i) {
-    pd.delays[i] = static_cast<uint64_t>(i) + 1;
-  }
-  mgr.AddPathDelay(pd);
-
-  EXPECT_NE(PathDelayBetween(mgr, "in", "out"), nullptr);
-  auto& delays = mgr.GetPathDelays();
-  ASSERT_EQ(delays.size(), 1u);
-  EXPECT_EQ(delays[0].delay_count, 12u);
-  for (int i = 0; i < 12; ++i) {
-    EXPECT_EQ(delays[0].delays[i], static_cast<uint64_t>(i) + 1);
-  }
-}
-
-TEST(SpecifyPathDelaySim, RuntimePathDelayTwoDelays) {
-  SpecifyManager mgr;
-  PathDelay pd;
-  pd.src_port = "a";
-  pd.dst_port = "b";
-  pd.delays[0] = 10;
-  pd.delays[1] = 12;
-  mgr.AddPathDelay(pd);
-
-  EXPECT_NE(PathDelayBetween(mgr, "a", "b"), nullptr);
-  EXPECT_EQ(PathDelayBetween(mgr, "b", "a"), nullptr);
-  EXPECT_EQ(RiseDelayBetween(mgr, "a", "b"), 10u);
-  EXPECT_EQ(RiseDelayBetween(mgr, "x", "y"), 0u);
-  EXPECT_EQ(mgr.PathDelayCount(), 1u);
 }
 
 TEST(SpecifyPathDelaySim, SingleValueIgnoresDelayMode) {

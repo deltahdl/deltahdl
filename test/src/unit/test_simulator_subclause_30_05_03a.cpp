@@ -57,12 +57,18 @@ bool ConditionActive(const SpecifyPathDecl* decl, SimContext& ctx,
   return StateDependentPathConditionEnables(lsb);
 }
 
+uint64_t SelectedDelay(const std::vector<PathCandidate>& candidates,
+                       uint8_t transition_slot) {
+  const PathDelay* selected = SelectActivePath(candidates, transition_slot);
+  return selected != nullptr ? selected->delays[transition_slot] : 0;
+}
+
 constexpr uint8_t kRiseSlot = 0;
 constexpr uint8_t kFallSlot = 1;
 
 TEST(SpecifyDelaySelection, NoCandidatesReturnsZero) {
   std::vector<PathCandidate> candidates;
-  EXPECT_EQ(SelectPathDelay(candidates, kRiseSlot), 0u);
+  EXPECT_EQ(SelectedDelay(candidates, kRiseSlot), 0u);
 }
 
 uint64_t TwoUnconditionalPathsDelay(uint64_t a_time, uint64_t b_time,
@@ -80,7 +86,7 @@ uint64_t TwoUnconditionalPathsDelay(uint64_t a_time, uint64_t b_time,
   PathDelay b = BuildPathDelayFromDecl(*p.decls[1], f.ctx, f.arena);
   std::vector<PathCandidate> candidates = {{&a, a_time, true},
                                            {&b, b_time, true}};
-  return SelectPathDelay(candidates, slot);
+  return SelectedDelay(candidates, slot);
 }
 
 TEST(SpecifyDelaySelection, UnconditionalPathsAMoreRecentRiseIsSix) {
@@ -136,7 +142,7 @@ TEST(SpecifyDelaySelection, ModeConditionedPathsMode2RiseIsFour) {
   std::vector<PathDelay> store;
   auto candidates = BuildModeConditionedCandidates(2, f, store);
   ASSERT_EQ(candidates.size(), 5u);
-  EXPECT_EQ(SelectPathDelay(candidates, kRiseSlot), 4u);
+  EXPECT_EQ(SelectedDelay(candidates, kRiseSlot), 4u);
 }
 
 TEST(SpecifyDelaySelection, ModeConditionedPathsMode2FallIsFive) {
@@ -144,7 +150,7 @@ TEST(SpecifyDelaySelection, ModeConditionedPathsMode2FallIsFive) {
   std::vector<PathDelay> store;
   auto candidates = BuildModeConditionedCandidates(2, f, store);
   ASSERT_EQ(candidates.size(), 5u);
-  EXPECT_EQ(SelectPathDelay(candidates, kFallSlot), 5u);
+  EXPECT_EQ(SelectedDelay(candidates, kFallSlot), 5u);
 }
 
 TEST(SpecifyDelaySelection, ModeConditionedPathsMode0RiseIsThree) {
@@ -152,7 +158,7 @@ TEST(SpecifyDelaySelection, ModeConditionedPathsMode0RiseIsThree) {
   std::vector<PathDelay> store;
   auto candidates = BuildModeConditionedCandidates(0, f, store);
   ASSERT_EQ(candidates.size(), 5u);
-  EXPECT_EQ(SelectPathDelay(candidates, kRiseSlot), 3u);
+  EXPECT_EQ(SelectedDelay(candidates, kRiseSlot), 3u);
 }
 
 TEST(SpecifyDelaySelection, ModeConditionedPathsMode5NoActivePathsReturnsZero) {
@@ -160,7 +166,7 @@ TEST(SpecifyDelaySelection, ModeConditionedPathsMode5NoActivePathsReturnsZero) {
   std::vector<PathDelay> store;
   auto candidates = BuildModeConditionedCandidates(5, f, store);
   ASSERT_EQ(candidates.size(), 5u);
-  EXPECT_EQ(SelectPathDelay(candidates, kRiseSlot), 0u);
+  EXPECT_EQ(SelectedDelay(candidates, kRiseSlot), 0u);
 }
 
 TEST(SpecifyDelaySelection, SpecparamDelaysSelectSmallestOnTie) {
@@ -179,7 +185,7 @@ TEST(SpecifyDelaySelection, SpecparamDelaysSelectSmallestOnTie) {
   ASSERT_EQ(a.delays[kRiseSlot], 6u);
   ASSERT_EQ(b.delays[kRiseSlot], 5u);
   std::vector<PathCandidate> candidates = {{&a, 15, true}, {&b, 15, true}};
-  EXPECT_EQ(SelectPathDelay(candidates, kRiseSlot), 5u);
+  EXPECT_EQ(SelectedDelay(candidates, kRiseSlot), 5u);
 }
 
 TEST(SpecifyDelaySelection, XTransitionSlotSelectsSmallestDerivedDelay) {
@@ -197,8 +203,8 @@ TEST(SpecifyDelaySelection, XTransitionSlotSelectsSmallestDerivedDelay) {
   ASSERT_EQ(a.delays[kZeroToXSlot], 5u);
   ASSERT_EQ(b.delays[kZeroToXSlot], 12u);
   std::vector<PathCandidate> candidates = {{&a, 15, true}, {&b, 15, true}};
-  EXPECT_EQ(SelectPathDelay(candidates, kZeroToXSlot), 5u);
-  EXPECT_EQ(SelectPathDelay(candidates, kRiseSlot), 12u);
+  EXPECT_EQ(SelectedDelay(candidates, kZeroToXSlot), 5u);
+  EXPECT_EQ(SelectedDelay(candidates, kRiseSlot), 12u);
 }
 
 }  // namespace

@@ -1,33 +1,33 @@
 #include <gtest/gtest.h>
 
-#include "fixture_specify.h"
+#include "fixture_simulator.h"
 #include "helpers_specify_path_lookup.h"
-#include "parser/ast_specify.h"
+#include "simulator/sim_context.h"
 #include "simulator/specify.h"
-#include "simulator/specify_path_delay.h"
 
 using namespace delta;
 
 namespace {
 
-TEST_F(SpecifyTest, RuntimeMultiplePathDelays) {
-  SpecifyManager mgr;
-  PathDelay pd1;
-  pd1.src_port = "in1";
-  pd1.dst_port = "out1";
-  pd1.delays[0] = 5;
-  mgr.AddPathDelay(pd1);
+TEST(SimplePathDeclarationRun,
+     ParallelAndFullPathsOfOneBlockAreBothRegistered) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "module t(input in1, input in2, output out1, output out2);\n"
+      "  specify\n"
+      "    (in1 => out1) = 5;\n"
+      "    (in2 *> out2) = 8;\n"
+      "  endspecify\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  LowerAndRun(design, f);
+  const SpecifyManager* mgr = f.ctx.GetSpecifyManager();
+  ASSERT_NE(mgr, nullptr);
 
-  PathDelay pd2;
-  pd2.src_port = "in2";
-  pd2.dst_port = "out2";
-  pd2.delays[0] = 8;
-  pd2.path_kind = SpecifyPathKind::kFull;
-  mgr.AddPathDelay(pd2);
-
-  EXPECT_EQ(mgr.PathDelayCount(), 2u);
-  EXPECT_EQ(RiseDelayBetween(mgr, "in1", "out1"), 5u);
-  EXPECT_EQ(RiseDelayBetween(mgr, "in2", "out2"), 8u);
+  EXPECT_EQ(mgr->GetPathDelays().size(), 2u);
+  EXPECT_EQ(RiseDelayBetween(*mgr, "in1", "out1"), 5u);
+  EXPECT_EQ(RiseDelayBetween(*mgr, "in2", "out2"), 8u);
 }
 
 }  // namespace

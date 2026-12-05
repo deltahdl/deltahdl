@@ -506,7 +506,7 @@ TEST_F(MtmDelaysOfARun, AModulePathOfNoWrittenDelayReadsItsRunDelay) {
   path.dst_port = "y";
   path.delay_count = 1;
   path.delays[0] = 7;
-  f_.ctx.AcquireSpecifyManager().AddPathDelay(path);
+  f_.ctx.AcquireSpecifyManager().MutablePathDelays().push_back(path);
   VpiContext reattached;
   SetGlobalVpiContext(&reattached);
   reattached.Attach(f_.ctx);

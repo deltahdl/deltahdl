@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "fixture_sdf_design.h"
@@ -27,11 +28,9 @@ struct Design : SdfDesign {
     return AnnotateSdfToManager(file, mgr, mtm);
   }
 
-  const InterconnectDelay* Load(std::string_view load) const {
-    for (const auto& ic : mgr.GetInterconnectDelays()) {
-      if (ic.dst_port == load) return &ic;
-    }
-    return nullptr;
+  const InterconnectDelay* Load(std::string_view source,
+                                std::string_view load) const {
+    return mgr.FindInterconnectDelay(source, load);
   }
 
   bool AnyWarningMentions(const SdfAnnotationResult& result,
@@ -222,8 +221,8 @@ TEST(SdfInterconnectAnnotation, NetdelayIsAnnotatedForAVersionThatDefinesIt) {
   ASSERT_TRUE(d.Build(kPairSrc));
   auto result = d.Annotate(SdfDelay("(NETDELAY u2/d (4))", "2.1"));
   EXPECT_FALSE(d.AnyWarningMentions(result, "NETDELAY"));
-  ASSERT_NE(d.Load("u2/d"), nullptr);
-  EXPECT_EQ(d.Load("u2/d")->delays[0], 4u);
+  ASSERT_NE(d.Load("", "u2/d"), nullptr);
+  EXPECT_EQ(d.Load("", "u2/d")->delays[0], 4u);
 }
 
 TEST(SdfInterconnectAnnotation, NetdelayIsAnnotatedForTheIeeeSdfVersion) {
@@ -231,8 +230,8 @@ TEST(SdfInterconnectAnnotation, NetdelayIsAnnotatedForTheIeeeSdfVersion) {
   ASSERT_TRUE(d.Build(kPairSrc));
   auto result = d.Annotate(SdfDelay("(NETDELAY u2/d (4))", "4.0"));
   EXPECT_FALSE(d.AnyWarningMentions(result, "NETDELAY"));
-  ASSERT_NE(d.Load("u2/d"), nullptr);
-  EXPECT_EQ(d.Load("u2/d")->delays[0], 4u);
+  ASSERT_NE(d.Load("", "u2/d"), nullptr);
+  EXPECT_EQ(d.Load("", "u2/d")->delays[0], 4u);
 }
 
 TEST(SdfInterconnectAnnotation, NetdelayIsAnnotatedWhenNoVersionIsDeclared) {
@@ -240,8 +239,8 @@ TEST(SdfInterconnectAnnotation, NetdelayIsAnnotatedWhenNoVersionIsDeclared) {
   ASSERT_TRUE(d.Build(kPairSrc));
   auto result = d.Annotate(SdfDelay("(NETDELAY u2/d (4))"));
   EXPECT_FALSE(d.AnyWarningMentions(result, "NETDELAY"));
-  ASSERT_NE(d.Load("u2/d"), nullptr);
-  EXPECT_EQ(d.Load("u2/d")->delays[0], 4u);
+  ASSERT_NE(d.Load("", "u2/d"), nullptr);
+  EXPECT_EQ(d.Load("", "u2/d")->delays[0], 4u);
 }
 
 TEST(SdfInterconnectAnnotation, NetdelayIsRefusedForAVersionWithoutIt) {
@@ -249,7 +248,7 @@ TEST(SdfInterconnectAnnotation, NetdelayIsRefusedForAVersionWithoutIt) {
   ASSERT_TRUE(d.Build(kPairSrc));
   auto result = d.Annotate(SdfDelay("(NETDELAY u2/d (4))", "3.0"));
   EXPECT_TRUE(d.AnyWarningMentions(result, "NETDELAY"));
-  EXPECT_EQ(d.Load("u2/d"), nullptr);
+  EXPECT_EQ(d.Load("", "u2/d"), nullptr);
 }
 
 const char* const kGateSrc =
@@ -269,7 +268,7 @@ TEST(SdfInterconnectAnnotation, PrimitivePinSourceIsRefused) {
   ASSERT_TRUE(d.Build(kGateSrc));
   auto result = d.Annotate(SdfDelay("(INTERCONNECT g1/out u2/d (4))"));
   EXPECT_TRUE(d.AnyWarningMentions(result, "primitive pin"));
-  EXPECT_EQ(d.Load("u2/d"), nullptr);
+  EXPECT_EQ(d.Load("g1/out", "u2/d"), nullptr);
 }
 
 TEST(SdfInterconnectAnnotation, PrimitivePinLoadIsRefused) {
@@ -277,7 +276,7 @@ TEST(SdfInterconnectAnnotation, PrimitivePinLoadIsRefused) {
   ASSERT_TRUE(d.Build(kGateSrc));
   auto result = d.Annotate(SdfDelay("(PORT g1/in (4))"));
   EXPECT_TRUE(d.AnyWarningMentions(result, "primitive pin"));
-  EXPECT_TRUE(d.mgr.GetInterconnectDelays().empty());
+  EXPECT_EQ(d.Load("", "g1/in"), nullptr);
 }
 
 const char* const kUdpSrc =
@@ -305,7 +304,7 @@ TEST(SdfInterconnectAnnotation, UdpPinSourceIsRefused) {
   ASSERT_TRUE(d.Build(kUdpSrc));
   auto result = d.Annotate(SdfDelay("(INTERCONNECT ud1/out u2/d (4))"));
   EXPECT_TRUE(d.AnyWarningMentions(result, "primitive pin"));
-  EXPECT_EQ(d.Load("u2/d"), nullptr);
+  EXPECT_EQ(d.Load("ud1/out", "u2/d"), nullptr);
 }
 
 TEST(SdfInterconnectAnnotation, PortConstructAnnotatesTheNamedPort) {
@@ -313,7 +312,7 @@ TEST(SdfInterconnectAnnotation, PortConstructAnnotatesTheNamedPort) {
   ASSERT_TRUE(d.Build(kPairSrc));
   auto result = d.Annotate(SdfDelay("(PORT u2/d (3) (6))"));
   EXPECT_TRUE(result.warnings.empty());
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("", "u2/d");
   ASSERT_NE(got, nullptr);
   EXPECT_EQ(got->delays[0], 3u);
   EXPECT_EQ(got->delays[1], 6u);
@@ -336,7 +335,7 @@ TEST(SdfInterconnectAnnotation, PortConstructNamingNoPortIsWarnedAbout) {
   ASSERT_TRUE(d.Build(kPairSrc));
   auto result = d.Annotate(SdfDelay("(PORT u9/d (3))"));
   EXPECT_TRUE(d.AnyWarningMentions(result, "names no port"));
-  EXPECT_TRUE(d.mgr.GetInterconnectDelays().empty());
+  EXPECT_EQ(d.Load("", "u9/d"), nullptr);
 }
 
 TEST(SdfInterconnectAnnotation, PortConstructNamingANetIsWarnedAbout) {
@@ -344,7 +343,7 @@ TEST(SdfInterconnectAnnotation, PortConstructNamingANetIsWarnedAbout) {
   ASSERT_TRUE(d.Build(kPairSrc));
   auto result = d.Annotate(SdfDelay("(PORT n (5))"));
   EXPECT_TRUE(d.AnyWarningMentions(result, "names no port"));
-  EXPECT_TRUE(d.mgr.GetInterconnectDelays().empty());
+  EXPECT_EQ(d.Load("", "n"), nullptr);
 }
 
 TEST(SdfInterconnectAnnotation, PortConstructNamingAnOutputPortIsWarnedAbout) {
@@ -352,7 +351,7 @@ TEST(SdfInterconnectAnnotation, PortConstructNamingAnOutputPortIsWarnedAbout) {
   ASSERT_TRUE(d.Build(kPairSrc));
   auto result = d.Annotate(SdfDelay("(PORT u1/q (3))"));
   EXPECT_TRUE(d.AnyWarningMentions(result, "not an input or inout"));
-  EXPECT_TRUE(d.mgr.GetInterconnectDelays().empty());
+  EXPECT_EQ(d.Load("", "u1/q"), nullptr);
 }
 
 TEST(SdfInterconnectAnnotation, NetdelayNamingAPortAnnotatesThatPort) {
@@ -360,9 +359,9 @@ TEST(SdfInterconnectAnnotation, NetdelayNamingAPortAnnotatesThatPort) {
   ASSERT_TRUE(d.Build(kMultisourceSrc));
   auto result = d.Annotate(SdfDelay("(NETDELAY l1/d (5))"));
   EXPECT_TRUE(result.warnings.empty());
-  ASSERT_NE(d.Load("l1/d"), nullptr);
-  EXPECT_EQ(d.Load("l1/d")->delays[0], 5u);
-  EXPECT_EQ(d.Load("l2/d"), nullptr);
+  ASSERT_NE(d.Load("", "l1/d"), nullptr);
+  EXPECT_EQ(d.Load("", "l1/d")->delays[0], 5u);
+  EXPECT_EQ(d.Load("", "l2/d"), nullptr);
 }
 
 TEST(SdfInterconnectAnnotation, NetdelayNamingANetReachesEveryLoadPortOnIt) {
@@ -370,10 +369,10 @@ TEST(SdfInterconnectAnnotation, NetdelayNamingANetReachesEveryLoadPortOnIt) {
   ASSERT_TRUE(d.Build(kMultisourceSrc));
   auto result = d.Annotate(SdfDelay("(NETDELAY n (7))"));
   EXPECT_TRUE(result.warnings.empty());
-  ASSERT_NE(d.Load("l1/d"), nullptr);
-  ASSERT_NE(d.Load("l2/d"), nullptr);
-  EXPECT_EQ(d.Load("l1/d")->delays[0], 7u);
-  EXPECT_EQ(d.Load("l2/d")->delays[0], 7u);
+  ASSERT_NE(d.Load("", "l1/d"), nullptr);
+  ASSERT_NE(d.Load("", "l2/d"), nullptr);
+  EXPECT_EQ(d.Load("", "l1/d")->delays[0], 7u);
+  EXPECT_EQ(d.Load("", "l2/d")->delays[0], 7u);
 }
 
 TEST(SdfInterconnectAnnotation, NetdelayOnAMultisourceNetIsFromAllSources) {
@@ -402,7 +401,7 @@ TEST(SdfInterconnectAnnotation, NetdelayToAnOutputPortIsWarnedAbout) {
   auto result = d.Annotate(SdfDelay("(NETDELAY u1/q (5))"));
   EXPECT_TRUE(d.AnyWarningMentions(
       result, "not an input or inout module port or a net"));
-  EXPECT_TRUE(d.mgr.GetInterconnectDelays().empty());
+  EXPECT_EQ(d.Load("", "u1/q"), nullptr);
 }
 
 TEST(SdfInterconnectAnnotation, NetdelayNamingNeitherPortNorNetIsWarnedAbout) {
@@ -410,7 +409,7 @@ TEST(SdfInterconnectAnnotation, NetdelayNamingNeitherPortNorNetIsWarnedAbout) {
   ASSERT_TRUE(d.Build(kPairSrc));
   auto result = d.Annotate(SdfDelay("(NETDELAY nothing (5))"));
   EXPECT_TRUE(d.AnyWarningMentions(result, "neither a port nor a net"));
-  EXPECT_TRUE(d.mgr.GetInterconnectDelays().empty());
+  EXPECT_EQ(d.Load("", "nothing"), nullptr);
 }
 
 TEST(SdfInterconnectAnnotation, InterconnectAnnotatesBetweenSourceAndLoad) {
@@ -442,7 +441,7 @@ TEST(SdfInterconnectAnnotation, InterconnectNamingNoLoadPortIsWarnedAbout) {
   ASSERT_TRUE(d.Build(kPairSrc));
   auto result = d.Annotate(SdfDelay("(INTERCONNECT u1/q absent/d (4))"));
   EXPECT_TRUE(d.AnyWarningMentions(result, "names no load port"));
-  EXPECT_TRUE(d.mgr.GetInterconnectDelays().empty());
+  EXPECT_EQ(d.Load("u1/q", "absent/d"), nullptr);
 }
 
 TEST(SdfInterconnectAnnotation, InterconnectNamingANetReachesItsLoadPorts) {
@@ -450,12 +449,12 @@ TEST(SdfInterconnectAnnotation, InterconnectNamingANetReachesItsLoadPorts) {
   ASSERT_TRUE(d.Build(kDeepSrc));
   auto result = d.Annotate(SdfDelay("(INTERCONNECT u1/b/a/q n (3))"));
   EXPECT_TRUE(result.warnings.empty());
-  ASSERT_NE(d.Load("u2/d"), nullptr);
-  ASSERT_NE(d.Load("u2/m2/d"), nullptr);
-  ASSERT_NE(d.Load("u2/m2/m1/d"), nullptr);
-  EXPECT_EQ(d.Load("u2/d")->delays[0], 3u);
-  EXPECT_EQ(d.Load("u2/m2/d")->delays[0], 3u);
-  EXPECT_EQ(d.Load("u2/m2/m1/d")->delays[0], 3u);
+  ASSERT_NE(d.Load("u1/b/a/q", "u2/d"), nullptr);
+  ASSERT_NE(d.Load("u1/b/a/q", "u2/m2/d"), nullptr);
+  ASSERT_NE(d.Load("u1/b/a/q", "u2/m2/m1/d"), nullptr);
+  EXPECT_EQ(d.Load("u1/b/a/q", "u2/d")->delays[0], 3u);
+  EXPECT_EQ(d.Load("u1/b/a/q", "u2/m2/d")->delays[0], 3u);
+  EXPECT_EQ(d.Load("u1/b/a/q", "u2/m2/m1/d")->delays[0], 3u);
 }
 
 TEST(SdfInterconnectAnnotation, MissingSourceWarnsAndStillAnnotatesTheLoad) {
@@ -463,7 +462,7 @@ TEST(SdfInterconnectAnnotation, MissingSourceWarnsAndStillAnnotatesTheLoad) {
   ASSERT_TRUE(d.Build(kPairSrc));
   auto result = d.Annotate(SdfDelay("(INTERCONNECT u9/q u2/d (4))"));
   EXPECT_TRUE(d.AnyWarningMentions(result, "not found"));
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("u9/q", "u2/d");
   ASSERT_NE(got, nullptr);
   EXPECT_EQ(got->delays[0], 4u);
   const InterconnectDelay* found = d.mgr.FindInterconnectDelay("n", "u2/d");
@@ -511,7 +510,7 @@ TEST(SdfInterconnectAnnotation, SourceOnAnotherNetWarnsAndStillAnnotates) {
   ASSERT_TRUE(d.Build(kTwoNetSrc));
   auto result = d.Annotate(SdfDelay("(INTERCONNECT u1/q u2/d (9))"));
   EXPECT_TRUE(d.AnyWarningMentions(result, "not on the same net"));
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("u1/q", "u2/d");
   ASSERT_NE(got, nullptr);
   EXPECT_EQ(got->delays[0], 9u);
 }
@@ -528,7 +527,7 @@ TEST(SdfInterconnectAnnotation, OutputLoadPortIsWarnedAboutAndNotAnnotated) {
   ASSERT_TRUE(d.Build(kMultisourceSrc));
   auto result = d.Annotate(SdfDelay("(INTERCONNECT s1/q s2/q (5))"));
   EXPECT_TRUE(d.AnyWarningMentions(result, "not an input or inout port"));
-  EXPECT_EQ(d.Load("s2/q"), nullptr);
+  EXPECT_EQ(d.Load("s1/q", "s2/q"), nullptr);
 }
 
 TEST(SdfInterconnectAnnotation, InoutPortIsAcceptedAsALoad) {
@@ -556,8 +555,8 @@ TEST(SdfInterconnectAnnotation, PortConstructAcceptsAnInoutPortAsItsLoad) {
   ASSERT_TRUE(d.Build(kInoutSrc));
   auto result = d.Annotate(SdfDelay("(PORT u2/io (8))"));
   EXPECT_TRUE(result.warnings.empty());
-  ASSERT_NE(d.Load("u2/io"), nullptr);
-  EXPECT_EQ(d.Load("u2/io")->delays[0], 8u);
+  ASSERT_NE(d.Load("", "u2/io"), nullptr);
+  EXPECT_EQ(d.Load("", "u2/io")->delays[0], 8u);
 }
 
 TEST(SdfInterconnectAnnotation,
@@ -578,12 +577,12 @@ TEST(SdfInterconnectAnnotation, AnnotationReachesConnectedPortsBelowTheLoad) {
   Design d;
   ASSERT_TRUE(d.Build(kDeepSrc));
   d.Annotate(SdfDelay("(INTERCONNECT u1/b/a/q u2/d (9))"));
-  ASSERT_NE(d.Load("u2/d"), nullptr);
-  ASSERT_NE(d.Load("u2/m2/d"), nullptr);
-  ASSERT_NE(d.Load("u2/m2/m1/d"), nullptr);
-  EXPECT_EQ(d.Load("u2/d")->delays[0], 9u);
-  EXPECT_EQ(d.Load("u2/m2/d")->delays[0], 9u);
-  EXPECT_EQ(d.Load("u2/m2/m1/d")->delays[0], 9u);
+  ASSERT_NE(d.Load("u1/b/a/q", "u2/d"), nullptr);
+  ASSERT_NE(d.Load("u1/b/a/q", "u2/m2/d"), nullptr);
+  ASSERT_NE(d.Load("u1/b/a/q", "u2/m2/m1/d"), nullptr);
+  EXPECT_EQ(d.Load("u1/b/a/q", "u2/d")->delays[0], 9u);
+  EXPECT_EQ(d.Load("u1/b/a/q", "u2/m2/d")->delays[0], 9u);
+  EXPECT_EQ(d.Load("u1/b/a/q", "u2/m2/m1/d")->delays[0], 9u);
 }
 
 TEST(SdfInterconnectAnnotation, UpHierarchyAnnotationReachesPortsAboveTheLoad) {
@@ -593,8 +592,8 @@ TEST(SdfInterconnectAnnotation, UpHierarchyAnnotationReachesPortsAboveTheLoad) {
   const auto* above = d.mgr.FindInterconnectDelay("u1/b/a/q", "u2/d");
   ASSERT_NE(above, nullptr);
   EXPECT_EQ(above->delays[0], 6u);
-  ASSERT_NE(d.Load("u2/m2/d"), nullptr);
-  EXPECT_EQ(d.Load("u2/m2/d")->delays[0], 6u);
+  ASSERT_NE(d.Load("u1/b/a/q", "u2/m2/d"), nullptr);
+  EXPECT_EQ(d.Load("u1/b/a/q", "u2/m2/d")->delays[0], 6u);
 }
 
 TEST(SdfInterconnectAnnotation, DownHierarchyAnnotationIsFromSourcesAbove) {
@@ -642,7 +641,7 @@ TEST(SdfInterconnectAnnotation, ValueStatingItsPulseLimitsIsRead) {
   ASSERT_TRUE(d.Build(kPairSrc));
   auto result = d.Annotate(SdfDelay("(INTERCONNECT u1/q u2/d ((5) (2) (3)))"));
   EXPECT_TRUE(result.warnings.empty());
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("u1/q", "u2/d");
   ASSERT_NE(got, nullptr);
   EXPECT_EQ(got->delays[0], 5u);
   EXPECT_EQ(got->reject_limit[0], 2u);
@@ -655,7 +654,7 @@ TEST(SdfInterconnectAnnotation, EmptyValueHoldsTheDelayInForce) {
   d.Annotate(
       SdfDelay("(INTERCONNECT u1/q u2/d (6) (6))"
                " (INTERCONNECT u1/q u2/d () (7))"));
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("u1/q", "u2/d");
   ASSERT_NE(got, nullptr);
   EXPECT_EQ(got->delays[0], 6u);
   EXPECT_EQ(got->delays[1], 7u);
@@ -667,19 +666,19 @@ TEST(SdfInterconnectAnnotation, OverlappingAnnotationsResolveToTheirSubsets) {
   d.Annotate(
       SdfDelay("(INTERCONNECT u1/b/a/q u2/d (3))"
                " (INTERCONNECT u1/b/a/q u2/m2/m1/d (7))"));
-  ASSERT_NE(d.Load("u2/d"), nullptr);
-  ASSERT_NE(d.Load("u2/m2/d"), nullptr);
-  ASSERT_NE(d.Load("u2/m2/m1/d"), nullptr);
-  EXPECT_EQ(d.Load("u2/d")->delays[0], 3u);
-  EXPECT_EQ(d.Load("u2/m2/d")->delays[0], 3u);
-  EXPECT_EQ(d.Load("u2/m2/m1/d")->delays[0], 7u);
+  ASSERT_NE(d.Load("u1/b/a/q", "u2/d"), nullptr);
+  ASSERT_NE(d.Load("u1/b/a/q", "u2/m2/d"), nullptr);
+  ASSERT_NE(d.Load("u1/b/a/q", "u2/m2/m1/d"), nullptr);
+  EXPECT_EQ(d.Load("u1/b/a/q", "u2/d")->delays[0], 3u);
+  EXPECT_EQ(d.Load("u1/b/a/q", "u2/m2/d")->delays[0], 3u);
+  EXPECT_EQ(d.Load("u1/b/a/q", "u2/m2/m1/d")->delays[0], 7u);
 }
 
 TEST(SdfInterconnectAnnotation, TwoValueEntryFillsTwelveTransitions) {
   Design d;
   ASSERT_TRUE(d.Build(kPairSrc));
   d.Annotate(SdfDelay("(INTERCONNECT u1/q u2/d (7) (11))"));
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("u1/q", "u2/d");
   ASSERT_NE(got, nullptr);
   const uint64_t kExpected[12] = {7, 11, 7, 7, 11, 11, 7, 7, 11, 11, 11, 7};
   for (int i = 0; i < 12; ++i) {
@@ -691,7 +690,7 @@ TEST(SdfInterconnectAnnotation, ThreeValueEntryFillsTwelveTransitions) {
   Design d;
   ASSERT_TRUE(d.Build(kPairSrc));
   d.Annotate(SdfDelay("(INTERCONNECT u1/q u2/d (4) (6) (9))"));
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("u1/q", "u2/d");
   ASSERT_NE(got, nullptr);
   const uint64_t kExpected[12] = {4, 6, 9, 4, 9, 6, 4, 4, 6, 6, 9, 4};
   for (int i = 0; i < 12; ++i) {
@@ -703,7 +702,7 @@ TEST(SdfInterconnectAnnotation, SixValueEntryFillsItsSixTransitionsDirectly) {
   Design d;
   ASSERT_TRUE(d.Build(kPairSrc));
   d.Annotate(SdfDelay("(INTERCONNECT u1/q u2/d (1) (2) (3) (4) (5) (6))"));
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("u1/q", "u2/d");
   ASSERT_NE(got, nullptr);
   for (int i = 0; i < 6; ++i) {
     EXPECT_EQ(got->delays[i], static_cast<uint64_t>(i + 1)) << "slot " << i;
@@ -716,7 +715,7 @@ TEST(SdfInterconnectAnnotation, TwelveValueEntryFillsEverySlotDirectly) {
   d.Annotate(SdfDelay(
       "(INTERCONNECT u1/q u2/d (1) (2) (3) (4) (5) (6) (7) (8) (9) (10) (11)"
       " (12))"));
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("u1/q", "u2/d");
   ASSERT_NE(got, nullptr);
   for (int i = 0; i < 12; ++i) {
     EXPECT_EQ(got->delays[i], static_cast<uint64_t>(i + 1)) << "slot " << i;
@@ -727,7 +726,7 @@ TEST(SdfInterconnectAnnotation, MinTypMaxDelayValueSelectsTheMinimum) {
   Design d;
   ASSERT_TRUE(d.Build(kPairSrc));
   d.Annotate(SdfDelay("(INTERCONNECT u1/q u2/d (2:5:9))"), SdfMtm::kMinimum);
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("u1/q", "u2/d");
   ASSERT_NE(got, nullptr);
   EXPECT_EQ(got->delays[0], 2u);
 }
@@ -736,7 +735,7 @@ TEST(SdfInterconnectAnnotation, MinTypMaxDelayValueSelectsTheMaximum) {
   Design d;
   ASSERT_TRUE(d.Build(kPairSrc));
   d.Annotate(SdfDelay("(INTERCONNECT u1/q u2/d (2:5:9))"), SdfMtm::kMaximum);
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("u1/q", "u2/d");
   ASSERT_NE(got, nullptr);
   EXPECT_EQ(got->delays[0], 9u);
 }
@@ -746,7 +745,7 @@ TEST(SdfInterconnectAnnotation, PulseLimitsFollowThePercentagesInEffect) {
   ASSERT_TRUE(d.Build(kPairSrc));
   d.mgr.SetGlobalPulseLimitPercents(50, 75);
   d.Annotate(SdfDelay("(INTERCONNECT u1/q u2/d (8) (12))"));
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("u1/q", "u2/d");
   ASSERT_NE(got, nullptr);
   for (int i = 0; i < 12; ++i) {
     EXPECT_EQ(got->reject_limit[i], got->delays[i] * 50 / 100) << "slot " << i;
@@ -762,7 +761,7 @@ TEST(SdfInterconnectAnnotation, EachTransitionCarriesItsOwnPulseLimits) {
   Design d;
   ASSERT_TRUE(d.Build(kPairSrc));
   d.Annotate(SdfDelay("(INTERCONNECT u1/q u2/d (7) (11))"));
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("u1/q", "u2/d");
   ASSERT_NE(got, nullptr);
   for (int i = 0; i < 12; ++i) {
     EXPECT_EQ(got->reject_limit[i], got->delays[i]) << "slot " << i;
@@ -800,7 +799,7 @@ TEST(SdfInterconnectAnnotation, SingleValueEntryBroadcastsAcrossAllSlots) {
   Design d;
   ASSERT_TRUE(d.Build(kPairSrc));
   d.Annotate(SdfDelay("(INTERCONNECT u1/q u2/d (5))"));
-  const auto* got = d.Load("u2/d");
+  const auto* got = d.Load("u1/q", "u2/d");
   ASSERT_NE(got, nullptr);
   for (int i = 0; i < 12; ++i) {
     EXPECT_EQ(got->delays[i], 5u) << "slot " << i;
@@ -812,8 +811,8 @@ void ExpectNetdelayAnnotatedUnder(const std::string& version) {
   ASSERT_TRUE(d.Build(kPairSrc));
   auto result = d.Annotate(SdfDelay("(NETDELAY u2/d (4))", version));
   EXPECT_FALSE(d.AnyWarningMentions(result, "NETDELAY"));
-  ASSERT_NE(d.Load("u2/d"), nullptr);
-  EXPECT_EQ(d.Load("u2/d")->delays[0], 4u);
+  ASSERT_NE(d.Load("", "u2/d"), nullptr);
+  EXPECT_EQ(d.Load("", "u2/d")->delays[0], 4u);
 }
 
 TEST(SdfInterconnectAnnotation, NetdelayIsAnnotatedUnderTheFirstOviVersion) {
@@ -846,28 +845,29 @@ const char* const kPinLoadSrc =
     "  udp_buf ud1(o2, n);\n"
     "endmodule\n";
 
-void ExpectPinEntryRefused(const std::string& entry) {
+void ExpectPinEntryRefused(const std::string& entry, std::string_view source,
+                           std::string_view load) {
   Design d;
   ASSERT_TRUE(d.Build(kPinLoadSrc));
   auto result = d.Annotate(SdfDelay(entry));
   EXPECT_TRUE(d.AnyWarningMentions(result, "primitive pin"));
-  EXPECT_TRUE(d.mgr.GetInterconnectDelays().empty());
+  EXPECT_EQ(d.Load(source, load), nullptr);
 }
 
 TEST(SdfInterconnectAnnotation, GatePinLoadOfAnInterconnectIsRefused) {
-  ExpectPinEntryRefused("(INTERCONNECT u1/q g1/in (4))");
+  ExpectPinEntryRefused("(INTERCONNECT u1/q g1/in (4))", "u1/q", "g1/in");
 }
 
 TEST(SdfInterconnectAnnotation, UdpPinLoadOfAnInterconnectIsRefused) {
-  ExpectPinEntryRefused("(INTERCONNECT u1/q ud1/in (4))");
+  ExpectPinEntryRefused("(INTERCONNECT u1/q ud1/in (4))", "u1/q", "ud1/in");
 }
 
 TEST(SdfInterconnectAnnotation, NetdelayNamingAGatePinIsRefused) {
-  ExpectPinEntryRefused("(NETDELAY g1/in (4))");
+  ExpectPinEntryRefused("(NETDELAY g1/in (4))", "", "g1/in");
 }
 
 TEST(SdfInterconnectAnnotation, NetdelayNamingAUdpPinIsRefused) {
-  ExpectPinEntryRefused("(NETDELAY ud1/in (4))");
+  ExpectPinEntryRefused("(NETDELAY ud1/in (4))", "", "ud1/in");
 }
 
 TEST(SdfInterconnectAnnotation, NetdelayNamingAnInoutPortIsAnnotated) {

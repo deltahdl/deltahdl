@@ -764,7 +764,8 @@ TEST(RunDelaysOfObjects, AreFiledWhereTheRunKeepsThem) {
   EXPECT_EQ(driver->delays[0], 4u);
   EXPECT_EQ(driver->delays[1], 4u);
   EXPECT_EQ(driver->delays[2], 4u);
-  EXPECT_EQ(specify.GetPrimitiveDrivers().size(), 1u);
+  EXPECT_EQ(specify.FindAnnotatedPrimitiveDriver("", "y"), nullptr);
+  EXPECT_EQ(specify.FindAnnotatedPrimitiveDriver("", ""), nullptr);
   EXPECT_EQ(specify.MutableTimingChecks()[0].limit, 2u);
   EXPECT_EQ(specify.MutableTimingChecks()[0].limit2, 3u);
   EXPECT_EQ(specify.MutableTimingChecks()[1].limit, 5u);

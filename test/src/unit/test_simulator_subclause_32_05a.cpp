@@ -5,6 +5,7 @@
 #include "fixture_sdf_design.h"
 #include "fixture_simulator.h"
 #include "fixture_specify_manager.h"
+#include "helpers_declared_specparams.h"
 #include "parser/ast_module.h"
 #include "parser/ast_specify.h"
 #include "simulator/evaluation.h"
@@ -22,7 +23,7 @@ struct Design : SdfDesign {
   bool Build(const std::string& src) {
     if (!SdfDesign::Lower(src)) return false;
     const ModuleDecl& top = Top();
-    mgr.BindDesignSpecparams(CollectDeclaredSpecparams(top), f.ctx, f.arena);
+    mgr.BindDesignSpecparams(DeclaredSpecparamNames(top), f.ctx, f.arena);
     mgr.BindDesignInterconnect(CollectInterconnectTopology(*cu, top));
     AddPathsAndTimingChecks(top);
 

@@ -6,8 +6,6 @@
 #include <string>
 
 #include "fixture_simulator.h"
-#include "simulator/specify.h"
-#include "simulator/specify_sdf.h"
 
 using namespace delta;
 
@@ -77,20 +75,6 @@ TEST(InterconnectDelaySim, AnUnannotatedLoadTakesItsSourceValueAtOnce) {
   auto* early = RunAndFindVar(InterconnectDesign(kSdf), f, "early");
   ASSERT_NE(early, nullptr);
   EXPECT_EQ(early->value.ToUint64(), kNewValue);
-}
-
-TEST(InterconnectDelaySim, TheRunBindsTheDesignsInterconnectTopology) {
-  const std::string kSdf = WriteSdfFile("topology.sdf", "(DELAYFILE)");
-  SimFixture f;
-  auto* early = RunAndFindVar(InterconnectDesign(kSdf), f, "early");
-  ASSERT_NE(early, nullptr);
-  SpecifyManager* mgr = f.ctx.GetSpecifyManager();
-  ASSERT_NE(mgr, nullptr);
-  bool found = false;
-  for (const auto& terminal : mgr->GetInterconnectTopology().terminals) {
-    if (terminal.name == "u/din") found = true;
-  }
-  EXPECT_TRUE(found);
 }
 
 std::string ChainDesign(const std::string& sdf_path) {
@@ -253,6 +237,15 @@ TEST(InterconnectDelaySim, ANetDelayReachesALoadBelowOnce) {
   auto* seen = RunAndFindVar(HierarchyDesign(kSdf, "12"), f, "u2.c.seen");
   ASSERT_NE(seen, nullptr);
   EXPECT_EQ(seen->value.ToUint64(), 0xA5u);
+}
+
+TEST(InterconnectDelaySim, ANetDelayHoldsTheLoadBelowUntilItEnds) {
+  const std::string kSdf =
+      WriteSdfFile("netdelay_held.sdf", DelayFile("(NETDELAY w (5))"));
+  SimFixture f;
+  auto* seen = RunAndFindVar(HierarchyDesign(kSdf, "8"), f, "u2.c.seen");
+  ASSERT_NE(seen, nullptr);
+  EXPECT_EQ(seen->value.ToUint64(), 0x01u);
 }
 
 TEST(InterconnectDelaySim, EachSourceReachesTheLoadWithItsOwnDelay) {

@@ -61,8 +61,6 @@ PathDelay BuildPathDelayFromDecl(const SpecifyPathDecl& decl, SimContext& ctx,
                                  Arena& arena, std::size_t src_index = 0,
                                  std::size_t dst_index = 0);
 
-std::vector<std::string> CollectDeclaredSpecparams(const ModuleDecl& mod);
-
 bool ExprReadsSpecparam(const Expr* expr,
                         const std::vector<std::string>& specparams);
 
@@ -86,9 +84,6 @@ struct PathCandidate {
 
 const PathDelay* SelectActivePath(const std::vector<PathCandidate>& candidates,
                                   uint8_t transition_slot);
-
-uint64_t SelectPathDelay(const std::vector<PathCandidate>& candidates,
-                         uint8_t transition_slot);
 
 bool StateDependentPathConditionEnables(Logic4Word condition_lsb);
 

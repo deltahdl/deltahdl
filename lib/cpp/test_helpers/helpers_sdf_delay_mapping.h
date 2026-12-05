@@ -79,10 +79,7 @@ inline const TimingCheckEntry* CheckWith(const SpecifyManager& mgr,
 
 inline const PrimitiveDriver* DriverOf(const SpecifyManager& mgr,
                                        std::string_view output) {
-  for (const auto& drv : mgr.GetPrimitiveDrivers()) {
-    if (drv.output_port == output) return &drv;
-  }
-  return nullptr;
+  return mgr.FindAnnotatedPrimitiveDriver("", output);
 }
 
 inline SdfAnnotationResult AnnotateFileOnto(const std::string& sdf,

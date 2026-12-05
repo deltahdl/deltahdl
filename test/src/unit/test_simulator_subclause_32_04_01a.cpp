@@ -444,11 +444,6 @@ TEST(SdfDelayMapping, DeviceWithNoSpecifyPathsReachesTheDrivingPrimitives) {
                              "endmodule\n",
                              f, mgr));
 
-  ASSERT_NE(DriverOf(mgr, "y"), nullptr);
-  EXPECT_EQ(DriverOf(mgr, "y")->delays[0], 3u);
-  ASSERT_NE(DriverOf(mgr, "z"), nullptr);
-  EXPECT_EQ(DriverOf(mgr, "z")->delays[0], 5u);
-
   auto result = AnnotateFileOnto(DelaySdf("(DEVICE (7) (9))"), mgr);
   EXPECT_TRUE(result.warnings.empty());
 
@@ -468,12 +463,10 @@ TEST(SdfDelayMapping, DeviceReachesALogicGateDrivingTheOutput) {
                              "endmodule\n",
                              f, mgr));
 
-  ASSERT_NE(DriverOf(mgr, "y"), nullptr);
-  EXPECT_EQ(DriverOf(mgr, "y")->delays[0], 4u);
-
   auto result = AnnotateFileOnto(DelaySdf("(DEVICE (7) (9))"), mgr);
   EXPECT_TRUE(result.warnings.empty());
 
+  ASSERT_NE(DriverOf(mgr, "y"), nullptr);
   EXPECT_EQ(DriverOf(mgr, "y")->delays[0], 7u);
   EXPECT_EQ(DriverOf(mgr, "y")->delays[1], 9u);
   EXPECT_EQ(DriverOf(mgr, "a"), nullptr);
@@ -489,13 +482,10 @@ TEST(SdfDelayMapping, DeviceReachesEveryOutputOfAMultiOutputPrimitive) {
                              "endmodule\n",
                              f, mgr));
 
-  ASSERT_NE(DriverOf(mgr, "y"), nullptr);
-  ASSERT_NE(DriverOf(mgr, "z"), nullptr);
-  EXPECT_EQ(DriverOf(mgr, "z")->delays[0], 2u);
-
   AnnotateFileOnto(DelaySdf("(DEVICE (7) (9))"), mgr);
 
   for (std::string_view output : {"y", "z"}) {
+    ASSERT_NE(DriverOf(mgr, output), nullptr);
     EXPECT_EQ(DriverOf(mgr, output)->delays[0], 7u);
     EXPECT_EQ(DriverOf(mgr, output)->delays[1], 9u);
   }
@@ -514,7 +504,7 @@ TEST(SdfDelayMapping, DeviceReachesNothingWithNoPathsAndNoPrimitives) {
   ASSERT_EQ(result.warnings.size(), 1u);
   EXPECT_NE(result.warnings[0].find("DEVICE"), std::string::npos);
   EXPECT_TRUE(mgr.GetPathDelays().empty());
-  EXPECT_TRUE(mgr.GetPrimitiveDrivers().empty());
+  EXPECT_EQ(DriverOf(mgr, "y"), nullptr);
 }
 
 TEST(SdfDelayMapping, DeviceLeavesPrimitivesAloneWhenSpecifyPathsExist) {
@@ -534,8 +524,7 @@ TEST(SdfDelayMapping, DeviceLeavesPrimitivesAloneWhenSpecifyPathsExist) {
 
   ASSERT_NE(PathWith(mgr, "a", "y", "", false), nullptr);
   EXPECT_EQ(PathWith(mgr, "a", "y", "", false)->delays[0], 7u);
-  ASSERT_NE(DriverOf(mgr, "z"), nullptr);
-  EXPECT_EQ(DriverOf(mgr, "z")->delays[0], 5u);
+  EXPECT_EQ(DriverOf(mgr, "z"), nullptr);
 }
 
 TEST(SdfDelayMapping, DeviceOperandNamingAnOutputReachesOnlyThatOutputsPaths) {
@@ -593,8 +582,7 @@ TEST(SdfDelayMapping, DeviceOperandNarrowsAmongSeveralDrivingPrimitives) {
   ASSERT_NE(DriverOf(mgr, "z"), nullptr);
   EXPECT_EQ(DriverOf(mgr, "z")->delays[0], 7u);
   EXPECT_EQ(DriverOf(mgr, "z")->delays[1], 9u);
-  ASSERT_NE(DriverOf(mgr, "y"), nullptr);
-  EXPECT_EQ(DriverOf(mgr, "y")->delays[0], 3u);
+  EXPECT_EQ(DriverOf(mgr, "y"), nullptr);
 }
 
 TEST(SdfDelayMapping, DeviceOperandNamingNoDeclaredOutputReachesNothing) {

@@ -31,7 +31,7 @@ TEST(SystemTimingCheckSim, RuntimeAllTwelveKinds) {
     tc.limit = 10;
     mgr.AddTimingCheck(tc);
   }
-  EXPECT_EQ(mgr.TimingCheckCount(), 12u);
+  EXPECT_EQ(mgr.GetTimingChecks().size(), 12u);
   for (uint32_t i = 0; i < 12; ++i) {
     EXPECT_EQ(mgr.GetTimingChecks()[i].kind, kinds[i]);
   }
@@ -45,7 +45,7 @@ TEST(SystemTimingCheckSim, SetupEntryStored) {
   tc.data_signal = "data";
   tc.limit = 10;
   mgr.AddTimingCheck(tc);
-  EXPECT_EQ(mgr.TimingCheckCount(), 1u);
+  EXPECT_EQ(mgr.GetTimingChecks().size(), 1u);
   EXPECT_EQ(mgr.GetTimingChecks()[0].kind, TimingCheckKind::kSetup);
 }
 

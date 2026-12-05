@@ -96,13 +96,6 @@ struct LabelledRun {
     }
     return nullptr;
   }
-
-  bool BoundSpecparam(std::string_view prefix, std::string_view name) const {
-    for (const auto& declared : mgr->GetDeclaredSpecparamsWithInstance()) {
-      if (declared.inst_prefix == prefix && declared.name == name) return true;
-    }
-    return false;
-  }
 };
 
 TEST(SdfLabelInsideAnInstance, LabelReachesASpecparamOfAnInstantiatedCell) {
@@ -129,7 +122,7 @@ TEST(SdfLabelInsideAnInstance,
   ASSERT_TRUE(run.Start(BoardOf(
       "  logic alpha_o;\n  spec_leaf i_alpha(1'b0, alpha_o);\n", kSdf)));
 
-  EXPECT_EQ(run.mgr->PathDelayCount(), 1u);
+  EXPECT_EQ(run.mgr->GetPathDelays().size(), 1u);
 }
 
 TEST(SdfLabelInsideAnInstance,
@@ -166,20 +159,6 @@ TEST(SdfLabelInsideAnInstance, LabelReachesASpecparamDeclaredInTheModuleBody) {
   const PathDelay* annotated = run.PathOfInstance("i_body.");
   ASSERT_NE(annotated, nullptr);
   EXPECT_EQ(annotated->delays[0], 23u);
-}
-
-TEST(SdfLabelInsideAnInstance,
-     ModuleBodySpecparamIsBoundToTheManagerUnderItsInstance) {
-  const std::string kSdf = SdfWrittenFor(
-      "bound",
-      LabelFileText("spec_body", "board/i_body", LabelEntry("tbody", 29)));
-
-  LabelledRun run;
-  ASSERT_TRUE(run.Start(
-      DesignOf(kBodyCell,
-               "  logic body_o;\n  spec_body i_body(1'b0, body_o);\n", kSdf)));
-
-  EXPECT_TRUE(run.BoundSpecparam("i_body.", "tbody"));
 }
 
 TEST(SdfLabelInsideAnInstance, LabelReachesASpecparamAtEachDeclarationSite) {

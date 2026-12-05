@@ -20,7 +20,7 @@ TEST(TimingCheckCommandSim, WidthEntryStored) {
   tc.limit = 20;
   tc.threshold = 1;
   mgr.AddTimingCheck(tc);
-  ASSERT_EQ(mgr.TimingCheckCount(), 1u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 1u);
   const auto& stored = mgr.GetTimingChecks()[0];
   EXPECT_EQ(stored.kind, TimingCheckKind::kWidth);
   EXPECT_EQ(stored.ref_signal, "clk");

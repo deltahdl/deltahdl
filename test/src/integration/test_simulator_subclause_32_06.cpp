@@ -8,12 +8,14 @@
 
 #include "fixture_sdf_design.h"
 #include "fixture_simulator.h"
+#include "helpers_declared_specparams.h"
 #include "parser/ast_module.h"
 #include "parser/ast_specify.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
 #include "simulator/specify_sdf.h"
 #include "simulator/specify_timing_check.h"
+#include "simulator/variable.h"
 
 using namespace delta;
 
@@ -43,8 +45,7 @@ struct Annotated : SdfDesign {
   }
 
   void BindSpecparamsOf(const ModuleDecl& mod) {
-    run_mgr->BindDesignSpecparams(CollectDeclaredSpecparams(mod), f.ctx,
-                                  f.arena);
+    run_mgr->BindDesignSpecparams(DeclaredSpecparamNames(mod), f.ctx, f.arena);
   }
 
   const PathDelay* PathOf(std::string_view prefix, std::string_view dst) const {
@@ -61,11 +62,9 @@ struct Annotated : SdfDesign {
     return nullptr;
   }
 
-  uint64_t Specparam(std::string_view name) const {
-    for (const auto& sp : run_mgr->GetSpecparamValues()) {
-      if (sp.name == name) return sp.value;
-    }
-    return 0;
+  uint64_t Specparam(std::string_view name) {
+    const Variable* var = f.ctx.FindVariable(name);
+    return var == nullptr ? 0 : var->value.ToUint64();
   }
 };
 

@@ -20,12 +20,7 @@ inline SpecifyManager* ManagerOfRun(SdfDesign& design, const std::string& src) {
 inline const PrimitiveDriver* DriverFound(const SpecifyManager& mgr,
                                           std::string_view prefix,
                                           std::string_view port) {
-  for (const auto& driver : mgr.GetPrimitiveDrivers()) {
-    if (driver.inst_prefix == prefix && driver.output_port == port) {
-      return &driver;
-    }
-  }
-  return nullptr;
+  return mgr.FindAnnotatedPrimitiveDriver(prefix, port);
 }
 
 inline constexpr int kRiseSlot = 0;

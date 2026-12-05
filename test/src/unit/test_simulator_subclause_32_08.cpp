@@ -91,17 +91,11 @@ const PathDelay* PathAToY(const SpecifyManager& mgr) {
 }
 
 const PrimitiveDriver* DriverOfY(const SpecifyManager& mgr) {
-  for (const auto& drv : mgr.GetPrimitiveDrivers()) {
-    if (drv.output_port == "y") return &drv;
-  }
-  return nullptr;
+  return mgr.FindAnnotatedPrimitiveDriver("", "y");
 }
 
 const InterconnectDelay* LoadOfU2D(const SpecifyManager& mgr) {
-  for (const auto& ic : mgr.GetInterconnectDelays()) {
-    if (ic.dst_port == "u2/d") return &ic;
-  }
-  return nullptr;
+  return mgr.FindInterconnectDelay("u1/q", "u2/d");
 }
 
 constexpr int kTransitions = 12;
@@ -287,7 +281,6 @@ TEST(SdfThreeTransitionMapping, MoreThanThreeDeviceValuesLoseTheExtras) {
   SimFixture f;
   SpecifyManager mgr;
   ASSERT_TRUE(BuildDesign(kGateDesign, f, mgr));
-  ASSERT_NE(DriverOfY(mgr), nullptr);
 
   AnnotateFileOnto(DelaySdf("(DEVICE (30) (10) (20) (40) (50) (60))"), mgr);
 
@@ -352,9 +345,6 @@ TEST(SdfThreeTransitionMapping, IncrementDeviceAddsOnlyTheThreeItKept) {
   SimFixture f;
   SpecifyManager mgr;
   ASSERT_TRUE(BuildDesign(kGateDesign, f, mgr));
-  const PrimitiveDriver* before = DriverOfY(mgr);
-  ASSERT_NE(before, nullptr);
-  ASSERT_EQ(before->delays[3], 1u);
 
   AnnotateFileOnto(IncrementDelaySdf("(DEVICE (30) (10) (20) (40) (50) (60))"),
                    mgr);
@@ -373,9 +363,6 @@ TEST(SdfThreeTransitionMapping, IncrementDeviceRaisesTheXDelayByTheSmallest) {
   SimFixture f;
   SpecifyManager mgr;
   ASSERT_TRUE(BuildDesign(kGateDesign, f, mgr));
-  const PrimitiveDriver* before = DriverOfY(mgr);
-  ASSERT_NE(before, nullptr);
-  ASSERT_EQ(before->delays[6], 1u);
 
   AnnotateFileOnto(IncrementDelaySdf("(DEVICE (30) (10) (20) (40) (50) (60))"),
                    mgr);

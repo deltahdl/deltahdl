@@ -4,6 +4,7 @@
 #include "fixture_simulator.h"
 #include "helpers_sdf_delay_mapping.h"
 #include "helpers_sdf_primitive_drivers.h"
+#include "simulator/sdf_parser.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
 
@@ -15,13 +16,18 @@ TEST(GateDriverRegistration, RunningADesignRegistersItsGatesDriver) {
   SdfDesign design;
   SpecifyManager* mgr =
       ManagerOfRun(design,
-                   "module gate_holder;\n"
+                   "module gate_holder(output hold_out);\n"
                    "  logic hold_in0;\n"
                    "  logic hold_in1;\n"
-                   "  logic hold_out;\n"
                    "  and #7 g_held(hold_out, hold_in0, hold_in1);\n"
                    "endmodule\n");
   ASSERT_NE(mgr, nullptr);
+  SdfFile file;
+  ASSERT_TRUE(ParseSdf(
+      "(DELAYFILE (CELL (CELLTYPE \"gate_holder\") (INSTANCE gate_holder)"
+      " (DELAY (INCREMENT (DEVICE hold_out (0))))))",
+      file));
+  AnnotateSdfToManager(file, *mgr, SdfMtm::kTypical);
 
   const PrimitiveDriver* held = DriverFound(*mgr, "", "hold_out");
   ASSERT_NE(held, nullptr);

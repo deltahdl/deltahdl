@@ -68,7 +68,7 @@ struct SdfTimingCheckMapping : public ::testing::Test {
 
   void SetUp() override {
     ASSERT_TRUE(BuildTimingChecksFromSource(kDesign, f, mgr));
-    ASSERT_EQ(mgr.TimingCheckCount(), 12u);
+    ASSERT_EQ(mgr.GetTimingChecks().size(), 12u);
   }
 
   void Run(const std::string& entry) { Annotate(SdfWith(entry), mgr); }
@@ -128,7 +128,7 @@ TEST(SdfTimingCheckSelect, BitSelectNamesTheCheckOnThatBit) {
                                   f, mgr));
 
   Annotate(SdfWith("(SETUP d[1] (posedge clk) (7))"), mgr);
-  ASSERT_EQ(mgr.TimingCheckCount(), 1u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 1u);
   EXPECT_EQ(mgr.GetTimingChecks().front().limit, 1u);
 
   Annotate(SdfWith("(SETUP d[0] (posedge clk) (5))"), mgr);
@@ -149,7 +149,7 @@ TEST(SdfTimingCheckConditionSignal, EachConditionMatchesOnItsOwnSignal) {
       f, mgr));
 
   Annotate(SdfWith("(SETUPHOLD (COND mode data) (posedge clk) (5) (6))"), mgr);
-  ASSERT_EQ(mgr.TimingCheckCount(), 2u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 2u);
   EXPECT_EQ(mgr.GetTimingChecks()[0].limit, 5u);
   EXPECT_EQ(mgr.GetTimingChecks()[1].limit, 2u);
 }
@@ -168,7 +168,7 @@ TEST(SdfTimingCheckTransitionEdge, TransitionEdgeNamesTheDescriptorItIs) {
       f, mgr));
 
   Annotate(SdfWith("(SETUPHOLD data (01 clk) (5) (6))"), mgr);
-  ASSERT_EQ(mgr.TimingCheckCount(), 2u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 2u);
   EXPECT_EQ(mgr.GetTimingChecks()[0].limit, 1u);
   EXPECT_EQ(mgr.GetTimingChecks()[1].limit, 5u);
 }
@@ -191,7 +191,7 @@ TEST(SdfTimingCheckNegativeValues, NegativeValuesKeepTheirSign) {
   Annotate(SdfWith("(SETUPHOLD d (posedge clk) (-2) (5))"
                    " (NOCHANGE (posedge clk) d (-1) (2))"),
            mgr);
-  ASSERT_EQ(mgr.TimingCheckCount(), 2u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 2u);
   const TimingCheckEntry& setuphold = mgr.GetTimingChecks()[0];
   EXPECT_EQ(setuphold.signed_limit, -2);
   EXPECT_TRUE(setuphold.negative_timing_check_enabled);
@@ -220,7 +220,7 @@ TEST(SdfTimingCheckTransitionEdge, EveryTransitionEdgeNamesItsDescriptor) {
                    " (SETUPHOLD data (z0 clk) (40) (6))"
                    " (SETUPHOLD data (z1 clk) (50) (6))"),
            mgr);
-  ASSERT_EQ(mgr.TimingCheckCount(), 5u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 5u);
   for (std::size_t i = 0; i < 5; ++i) {
     EXPECT_EQ(mgr.GetTimingChecks()[i].limit, 10 * (i + 1)) << "check " << i;
   }
@@ -351,7 +351,7 @@ struct SdfTimingCheckConditionMatching : public ::testing::Test {
 
   void Build(const char* design) {
     ASSERT_TRUE(BuildTimingChecksFromSource(design, f, mgr));
-    ASSERT_EQ(mgr.TimingCheckCount(), 3u);
+    ASSERT_EQ(mgr.GetTimingChecks().size(), 3u);
   }
 
   void Run(const std::string& entry) { Annotate(SdfWith(entry), mgr); }
@@ -443,7 +443,7 @@ TEST(SdfTimingCheckDataEdge, EdgeOnTheDataSignalMustMatchBeforeAnnotation) {
   SimFixture f;
   SpecifyManager mgr;
   ASSERT_TRUE(BuildTimingChecksFromSource(kDataEdgeDesign, f, mgr));
-  ASSERT_EQ(mgr.TimingCheckCount(), 2u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 2u);
 
   Annotate(SdfWith("(SETUPHOLD (posedge data) clk (5) (6))"), mgr);
 
@@ -472,7 +472,7 @@ TEST(SdfTimingCheckEdgelessDeclaration, IsNotMatchedByAnSdfReferenceEdge) {
   SimFixture f;
   SpecifyManager mgr;
   ASSERT_TRUE(BuildTimingChecksFromSource(kNoEdgeDesign, f, mgr));
-  ASSERT_EQ(mgr.TimingCheckCount(), 2u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 2u);
 
   Annotate(SdfWith("(SETUPHOLD data (posedge clk) (5) (6))"), mgr);
 
@@ -492,7 +492,7 @@ TEST(SdfTimingCheckEdgelessDeclaration, IsNotMatchedByAnSdfDataEdge) {
   SimFixture f;
   SpecifyManager mgr;
   ASSERT_TRUE(BuildTimingChecksFromSource(kNoEdgeDesign, f, mgr));
-  ASSERT_EQ(mgr.TimingCheckCount(), 2u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 2u);
 
   Annotate(SdfWith("(SETUPHOLD (posedge data) clk (5) (6))"), mgr);
 
@@ -522,7 +522,7 @@ TEST(SdfTimingCheckBothSignalEdges, EveryEdgeNamedMustMatchBeforeAnnotation) {
   SimFixture f;
   SpecifyManager mgr;
   ASSERT_TRUE(BuildTimingChecksFromSource(kBothEdgeDesign, f, mgr));
-  ASSERT_EQ(mgr.TimingCheckCount(), 3u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 3u);
 
   Annotate(SdfWith("(SETUPHOLD (posedge data) (posedge clk) (5) (6))"), mgr);
 
@@ -595,7 +595,7 @@ TEST(SdfTimingCheckInstanceScope,
   SimFixture f;
   SpecifyManager* mgr = ManagerAfterRun(kTwoInstanceDesign, f);
   ASSERT_NE(mgr, nullptr);
-  ASSERT_EQ(mgr->TimingCheckCount(), 2u);
+  ASSERT_EQ(mgr->GetTimingChecks().size(), 2u);
 
   AnnotateUnderDesignRoot(
       DelayFileOf(SetupRecord("annotated_cell", "top/u_first", "41") +
@@ -611,7 +611,7 @@ TEST(SdfTimingCheckInstanceScope,
   SimFixture f;
   SpecifyManager* mgr = ManagerAfterRun(kTwoInstanceDesign, f);
   ASSERT_NE(mgr, nullptr);
-  ASSERT_EQ(mgr->TimingCheckCount(), 2u);
+  ASSERT_EQ(mgr->GetTimingChecks().size(), 2u);
 
   AnnotateUnderDesignRoot(
       DelayFileOf(SetupRecord("annotated_cell", "top/u_second", "67")), *mgr,
@@ -642,7 +642,7 @@ TEST(SdfTimingCheckInstanceScope,
   SimFixture f;
   SpecifyManager* mgr = ManagerAfterRun(kRootAndInstanceDesign, f);
   ASSERT_NE(mgr, nullptr);
-  ASSERT_EQ(mgr->TimingCheckCount(), 2u);
+  ASSERT_EQ(mgr->GetTimingChecks().size(), 2u);
 
   AnnotateUnderDesignRoot(DelayFileOf(SetupRecord("top", "top", "83")), *mgr,
                           "top");
@@ -703,7 +703,7 @@ const TimingCheckEntry* NegativeCheckAnnotated(const std::string& values,
       "module top(input clk, input d);\n  specify\n"
       "    $setuphold(posedge clk, d, -10, 20);\n  endspecify\nendmodule\n",
       f);
-  if (mgr == nullptr || mgr->TimingCheckCount() != 1) return nullptr;
+  if (mgr == nullptr || mgr->GetTimingChecks().size() != 1) return nullptr;
   AnnotateUnderDesignRoot(
       DelayFileOf("  (CELL (CELLTYPE \"top\") (INSTANCE top) (TIMINGCHECK "
                   "(SETUPHOLD d (posedge clk) " +
@@ -749,7 +749,7 @@ TEST(SdfTimingCheckDataEdge, BareCheckReachesEveryDataEdgeSibling) {
   SimFixture f;
   SpecifyManager mgr;
   ASSERT_TRUE(BuildTimingChecksFromSource(kDataEdgeDesign, f, mgr));
-  ASSERT_EQ(mgr.TimingCheckCount(), 2u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 2u);
 
   Annotate(SdfWith("(SETUPHOLD data clk (5) (6))"), mgr);
 
@@ -775,7 +775,7 @@ TEST(SdfTimingCheckBareSingleSignal, WidthReachesEveryWidthOnTheSignal) {
   SimFixture f;
   SpecifyManager mgr;
   ASSERT_TRUE(BuildTimingChecksFromSource(kSingleSignalSiblingsDesign, f, mgr));
-  ASSERT_EQ(mgr.TimingCheckCount(), 5u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 5u);
 
   Annotate(SdfWith("(WIDTH clk (9))"), mgr);
 
@@ -792,7 +792,7 @@ TEST(SdfTimingCheckBareSingleSignal, PeriodReachesEveryPeriodOnTheSignal) {
   SimFixture f;
   SpecifyManager mgr;
   ASSERT_TRUE(BuildTimingChecksFromSource(kSingleSignalSiblingsDesign, f, mgr));
-  ASSERT_EQ(mgr.TimingCheckCount(), 5u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 5u);
 
   Annotate(SdfWith("(PERIOD clk (8))"), mgr);
 

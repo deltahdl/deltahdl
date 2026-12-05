@@ -7,6 +7,7 @@
 #include "fixture_sdf_design.h"
 #include "fixture_simulator.h"
 #include "helpers_captured_output.h"
+#include "helpers_declared_specparams.h"
 #include "helpers_specify_path_lookup.h"
 #include "parser/ast_module.h"
 #include "parser/ast_specify.h"
@@ -24,7 +25,7 @@ struct Design : SdfDesign {
   bool Build(const std::string& src) {
     if (!SdfDesign::Lower(src)) return false;
     const ModuleDecl& mod = Top();
-    mgr.BindDesignSpecparams(CollectDeclaredSpecparams(mod), f.ctx, f.arena);
+    mgr.BindDesignSpecparams(DeclaredSpecparamNames(mod), f.ctx, f.arena);
     for (auto* item : mod.items) {
       if (item->kind == ModuleItemKind::kSpecparam) {
         mgr.RecordSpecparamInitializer("", item->name, item->init_expr);
@@ -74,13 +75,6 @@ struct Design : SdfDesign {
     }
     return nullptr;
   }
-
-  const PrimitiveDriver* Driver(std::string_view output) {
-    for (const auto& drv : mgr.GetPrimitiveDrivers()) {
-      if (drv.output_port == output) return &drv;
-    }
-    return nullptr;
-  }
 };
 
 std::string SdfLabel(const std::string& body) {
@@ -117,13 +111,6 @@ TEST(SdfLabelAnnotation, AbsoluteLabelSetsDeclaredSpecparamValues) {
   EXPECT_EQ(d.DesignValue("dlow"), 0u);
 
   d.Annotate(SdfLabel("(ABSOLUTE (dhigh 60) (dlow 40))"));
-
-  const auto& vals = d.mgr.GetSpecparamValues();
-  ASSERT_EQ(vals.size(), 2u);
-  EXPECT_EQ(vals[0].name, "dhigh");
-  EXPECT_EQ(vals[0].value, 60u);
-  EXPECT_EQ(vals[1].name, "dlow");
-  EXPECT_EQ(vals[1].value, 40u);
 
   EXPECT_EQ(d.DesignValue("dhigh"), 60u);
   EXPECT_EQ(d.DesignValue("dlow"), 40u);
@@ -169,11 +156,6 @@ TEST(SdfLabelAnnotation, BothSpecparamDeclarationSitesAreAnnotatable) {
               "    (a => z) = 8;\n"
               "  endspecify\n"
               "endmodule\n"));
-
-  const auto& declared = d.mgr.GetDeclaredSpecparams();
-  ASSERT_EQ(declared.size(), 2u);
-  EXPECT_EQ(declared[0], "outer");
-  EXPECT_EQ(declared[1], "inner");
 
   d.Annotate(SdfLabel("(ABSOLUTE (outer 11) (inner 22))"));
   EXPECT_EQ(d.DesignValue("outer"), 11u);
@@ -352,7 +334,6 @@ TEST(SdfLabelAnnotation, LabelBodyThatIsNotAValueSectionAnnotatesNothing) {
   ASSERT_TRUE(ParseSdf(SdfLabel("(SOMEOTHERSECTION (dhigh 60))"), file));
   AnnotateSdfToManager(file, d.mgr, SdfMtm::kTypical);
 
-  EXPECT_TRUE(d.mgr.GetSpecparamValues().empty());
   EXPECT_EQ(d.DesignValue("dhigh"), 0u);
 }
 
@@ -378,7 +359,6 @@ TEST(SdfLabelAnnotation, EmptyLabelBodyAnnotatesNothing) {
 
   d.Annotate(SdfLabel("(ABSOLUTE)"));
 
-  EXPECT_TRUE(d.mgr.GetSpecparamValues().empty());
   EXPECT_EQ(d.DesignValue("dhigh"), 0u);
 }
 
@@ -592,23 +572,33 @@ TEST(SdfSpecparamReevaluation, LiteralTimingCheckLimitIsNotReevaluated) {
   EXPECT_EQ(d.Check(TimingCheckKind::kSetup)->limit, 44u);
 }
 
+const char* const kGateRunSrc =
+    "module m;\n"
+    "  specparam cap = 2;\n"
+    "  reg a, b;\n"
+    "  wire z;\n"
+    "  and #(3 * cap) g1(z, a, b);\n"
+    "  initial begin\n"
+    "    a = 1;\n"
+    "    b = 1;\n"
+    "    #20 $display(\"z=%b\", z);\n"
+    "    #20 $display(\"z=%b\", z);\n"
+    "  end\n"
+    "endmodule\n";
+
 TEST(SdfSpecparamReevaluation, GatePrimitiveDelayExpressionIsReevaluated) {
-  Design d;
-  ASSERT_TRUE(
-      d.Build("module m(input a, input b, output z);\n"
-              "  specparam cap = 2;\n"
-              "  and #(3 * cap) g1(z, a, b);\n"
-              "endmodule\n"));
-  const PrimitiveDriver* drv = d.Driver("z");
-  ASSERT_NE(drv, nullptr);
-  ASSERT_EQ(drv->delays[0], 6u);
+  Design annotated;
+  ASSERT_TRUE(annotated.Build(kGateRunSrc));
+  annotated.Annotate(SdfLabel("(ABSOLUTE (cap 10))"));
+  CaptureStdout();
+  annotated.f.scheduler.Run();
+  EXPECT_EQ(GetCapturedStdout(), "z=x\nz=1\n");
 
-  d.Annotate(SdfLabel("(ABSOLUTE (cap 10))"));
-
-  ASSERT_EQ(d.mgr.GetPrimitiveDrivers().size(), 1u);
-  drv = d.Driver("z");
-  ASSERT_NE(drv, nullptr);
-  EXPECT_EQ(drv->delays[0], 30u);
+  Design plain;
+  ASSERT_TRUE(plain.Build(kGateRunSrc));
+  CaptureStdout();
+  plain.f.scheduler.Run();
+  EXPECT_EQ(GetCapturedStdout(), "z=1\nz=1\n");
 }
 
 TEST(SdfSpecparamReevaluation, LiteralGatePrimitiveDelayIsNotReevaluated) {
@@ -618,17 +608,20 @@ TEST(SdfSpecparamReevaluation, LiteralGatePrimitiveDelayIsNotReevaluated) {
               "  specparam cap = 2;\n"
               "  and #(4) g1(z, a, b);\n"
               "endmodule\n"));
-  ASSERT_NE(d.Driver("z"), nullptr);
-  ASSERT_EQ(d.Driver("z")->delays[0], 4u);
+  ASSERT_EQ(d.mgr.FindAnnotatedPrimitiveDriver("", "z"), nullptr);
 
   d.Annotate(
       "(DELAYFILE (CELL (CELLTYPE \"m\") (INSTANCE u1)"
       "  (DELAY (ABSOLUTE (DEVICE (66) (66))))))");
-  ASSERT_EQ(d.Driver("z")->delays[0], 66u);
+  const PrimitiveDriver* drv = d.mgr.FindAnnotatedPrimitiveDriver("", "z");
+  ASSERT_NE(drv, nullptr);
+  ASSERT_EQ(drv->delays[0], 66u);
 
   d.Annotate(SdfLabel("(ABSOLUTE (cap 10))"));
 
-  EXPECT_EQ(d.Driver("z")->delays[0], 66u);
+  drv = d.mgr.FindAnnotatedPrimitiveDriver("", "z");
+  ASSERT_NE(drv, nullptr);
+  EXPECT_EQ(drv->delays[0], 66u);
 }
 
 TEST(SdfSpecparamReevaluation, ExpressionWithoutSpecparamIsNotReevaluated) {

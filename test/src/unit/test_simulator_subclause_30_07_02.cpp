@@ -153,7 +153,7 @@ TEST(GlobalPulseLimitScaling, PathpulseFromSourceOverridesGlobalScaling) {
         PathDelay pd = BuildPathDelayFromDecl(si->path, f.ctx, f.arena);
         InitDefaultPulseLimits(pd);
         ApplyGlobalPulseLimits(pd, 50, 80);
-        mgr.AddPathDelay(pd);
+        mgr.MutablePathDelays().push_back(pd);
       }
     }
   }

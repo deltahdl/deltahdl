@@ -42,11 +42,17 @@ const char* TimedCellText() {
          "endmodule\n";
 }
 
-std::string LabelOnTGate(const std::string& instance_path,
-                         const std::string& value) {
-  return "(DELAYFILE (CELL (CELLTYPE \"gate_timed\") (INSTANCE " +
-         instance_path + ") (LABEL (ABSOLUTE (tgate " + value + ")))))";
+std::string TimedCell(const std::string& instance_path,
+                      const std::string& entries) {
+  return "(CELL (CELLTYPE \"gate_timed\") (INSTANCE " + instance_path + ") " +
+         entries + ")";
 }
+
+std::string LabelOnTGate(const std::string& value) {
+  return "(LABEL (ABSOLUTE (tgate " + value + ")))";
+}
+
+const char* const kHeldDeviceOnTOut = "(DELAY (INCREMENT (DEVICE t_out (0))))";
 
 std::string TwoInstanceDesign(const std::string& sdf_path) {
   return TimedCellText() +
@@ -98,14 +104,16 @@ TEST(GateDriverRegistration, DeviceEntryLeavesTheUnnamedInstancesGateAlone) {
   const PrimitiveDriver* named = DriverFound(*mgr, "u_named.", "b_out");
   ASSERT_NE(named, nullptr);
   EXPECT_EQ(named->delays[kRiseSlot], 31u);
-  const PrimitiveDriver* other = DriverFound(*mgr, "u_other.", "b_out");
-  ASSERT_NE(other, nullptr);
-  EXPECT_EQ(other->delays[kRiseSlot], 7u);
+  EXPECT_EQ(DriverFound(*mgr, "u_other.", "b_out"), nullptr);
 }
 
 TEST(GateDriverSpecparamRebuild, LabelReachesTheNamedInstancesGateDelay) {
   const std::string kSdf =
-      SavedSdf("label_named", LabelOnTGate("gate_board/u_second", "23"));
+      SavedSdf("label_named",
+               "(DELAYFILE " +
+                   TimedCell("gate_board/u_second",
+                             LabelOnTGate("23") + " " + kHeldDeviceOnTOut) +
+                   ")");
 
   SdfDesign design;
   SpecifyManager* mgr = ManagerOfRun(design, TwoInstanceDesign(kSdf));
@@ -118,8 +126,10 @@ TEST(GateDriverSpecparamRebuild, LabelReachesTheNamedInstancesGateDelay) {
 
 TEST(GateDriverSpecparamRebuild,
      LabelLeavesTheOtherInstancesGateDelayDeclared) {
-  const std::string kSdf =
-      SavedSdf("label_other", LabelOnTGate("gate_board/u_second", "29"));
+  const std::string kSdf = SavedSdf(
+      "label_other",
+      "(DELAYFILE " + TimedCell("gate_board/u_second", LabelOnTGate("29")) +
+          " " + TimedCell("gate_board/u_first", kHeldDeviceOnTOut) + ")");
 
   SdfDesign design;
   SpecifyManager* mgr = ManagerOfRun(design, TwoInstanceDesign(kSdf));
@@ -128,18 +138,6 @@ TEST(GateDriverSpecparamRebuild,
   const PrimitiveDriver* other = DriverFound(*mgr, "u_first.", "t_out");
   ASSERT_NE(other, nullptr);
   EXPECT_EQ(other->delays[kRiseSlot], 13u);
-}
-
-TEST(GateDriverSpecparamRebuild,
-     RebuildReplacesTheInstanceDriverRatherThanAddingOne) {
-  const std::string kSdf =
-      SavedSdf("label_count", LabelOnTGate("gate_board/u_second", "41"));
-
-  SdfDesign design;
-  SpecifyManager* mgr = ManagerOfRun(design, TwoInstanceDesign(kSdf));
-  ASSERT_NE(mgr, nullptr);
-
-  EXPECT_EQ(mgr->GetPrimitiveDrivers().size(), 2u);
 }
 
 std::string AndCellRun(const std::string& sdf_path,
@@ -254,11 +252,9 @@ TEST(SdfDeviceFallback, NoOperandDeviceReachesOnlyOutputDrivingGates) {
                                      "  initial $sdf_annotate(\"" +
                                          kSdf + "\");\nendmodule\n");
   ASSERT_NE(mgr, nullptr);
-  const PrimitiveDriver* internal = DriverFound(*mgr, "u.", "n");
+  EXPECT_EQ(DriverFound(*mgr, "u.", "n"), nullptr);
   const PrimitiveDriver* output = DriverFound(*mgr, "u.", "y");
-  ASSERT_NE(internal, nullptr);
   ASSERT_NE(output, nullptr);
-  EXPECT_EQ(internal->delays[kRiseSlot], 2u);
   EXPECT_EQ(output->delays[kRiseSlot], 7u);
 }
 
@@ -360,11 +356,9 @@ TEST(SdfDeviceFallback,
   SpecifyManager* mgr = ManagerOfRun(design, PathlessPairTop(kSdf));
   ASSERT_NE(mgr, nullptr);
   const PrimitiveDriver* y1 = DriverFound(*mgr, "u1.", "y");
-  const PrimitiveDriver* z1 = DriverFound(*mgr, "u1.", "z");
   ASSERT_NE(y1, nullptr);
-  ASSERT_NE(z1, nullptr);
   EXPECT_EQ(y1->delays[kRiseSlot], 7u);
-  EXPECT_EQ(z1->delays[kRiseSlot], 4u);
+  EXPECT_EQ(DriverFound(*mgr, "u1.", "z"), nullptr);
 }
 
 TEST(SdfDeviceFallback, OperandNamingOneInstanceLeavesItsSiblingAlone) {
@@ -372,12 +366,8 @@ TEST(SdfDeviceFallback, OperandNamingOneInstanceLeavesItsSiblingAlone) {
   SdfDesign design;
   SpecifyManager* mgr = ManagerOfRun(design, PathlessPairTop(kSdf));
   ASSERT_NE(mgr, nullptr);
-  const PrimitiveDriver* y2 = DriverFound(*mgr, "u2.", "y");
-  const PrimitiveDriver* z2 = DriverFound(*mgr, "u2.", "z");
-  ASSERT_NE(y2, nullptr);
-  ASSERT_NE(z2, nullptr);
-  EXPECT_EQ(y2->delays[kRiseSlot], 3u);
-  EXPECT_EQ(z2->delays[kRiseSlot], 4u);
+  EXPECT_EQ(DriverFound(*mgr, "u2.", "y"), nullptr);
+  EXPECT_EQ(DriverFound(*mgr, "u2.", "z"), nullptr);
 }
 
 TEST(SdfDeviceFallback, OperandNamingOneInstanceLeavesItsSiblingsPaths) {

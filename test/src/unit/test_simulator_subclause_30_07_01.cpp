@@ -56,7 +56,7 @@ void BuildResolvedSpecify(const std::string& specify_body, SimFixture& f,
       if (si->kind == SpecifyItemKind::kPathDecl) {
         PathDelay pd = BuildPathDelayFromDecl(si->path, f.ctx, f.arena);
         InitDefaultPulseLimits(pd);
-        mgr.AddPathDelay(pd);
+        mgr.MutablePathDelays().push_back(pd);
       }
     }
   }

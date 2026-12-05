@@ -76,7 +76,7 @@ TEST(RegisteredDesignTimingChecks,
       "endmodule\n",
       f);
   ASSERT_NE(mgr, nullptr);
-  EXPECT_EQ(mgr->TimingCheckCount(), 2u);
+  EXPECT_EQ(mgr->GetTimingChecks().size(), 2u);
   const TimingCheckEntry* first = RegisteredCheckIn(*mgr, "u_first.");
   ASSERT_NE(first, nullptr);
   EXPECT_FALSE(first->data_signal.empty());

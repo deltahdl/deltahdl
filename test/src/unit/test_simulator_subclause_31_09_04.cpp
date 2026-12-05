@@ -93,7 +93,7 @@ TEST(NegativeTimingCheckOptionFromSource, SetupholdNegativeLiteralHonored) {
   mgr.SetTimingCheckInvocationOptions({true, false});
   mgr.AddTimingCheckUnderOptions(*c.decl, f.ctx, f.arena);
 
-  ASSERT_EQ(mgr.TimingCheckCount(), 1u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 1u);
   const auto& entry = mgr.GetTimingChecks().front();
   EXPECT_TRUE(entry.negative_timing_check_enabled);
   EXPECT_EQ(entry.signed_limit, -10);

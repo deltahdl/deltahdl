@@ -37,7 +37,7 @@ struct SdfReferenceFirstCheck : public ::testing::Test {
             entry + ")))",
         file));
     warnings = AnnotateSdfToManager(file, mgr, SdfMtm::kTypical).warnings;
-    EXPECT_EQ(mgr.TimingCheckCount(), 1u);
+    EXPECT_EQ(mgr.GetTimingChecks().size(), 1u);
     return mgr.GetTimingChecks()[0];
   }
 

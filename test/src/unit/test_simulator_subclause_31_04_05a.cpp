@@ -19,7 +19,7 @@ TEST(TimingCheckCommandSim, PeriodEntryStored) {
   tc.ref_edge = SpecifyEdge::kPosedge;
   tc.limit = 50;
   mgr.AddTimingCheck(tc);
-  ASSERT_EQ(mgr.TimingCheckCount(), 1u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 1u);
   const auto& stored = mgr.GetTimingChecks()[0];
   EXPECT_EQ(stored.kind, TimingCheckKind::kPeriod);
   EXPECT_EQ(stored.ref_signal, "clk");

@@ -6,12 +6,14 @@
 
 #include "fixture_simulator.h"
 #include "fixture_specify_manager.h"
+#include "helpers_declared_specparams.h"
 #include "helpers_specify_path_lookup.h"
 #include "parser/ast_specify.h"
 #include "simulator/sdf_parser.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
 #include "simulator/specify_sdf.h"
+#include "simulator/variable.h"
 
 using namespace delta;
 
@@ -22,6 +24,7 @@ bool BuildSpecifyFromSource(const std::string& src, SimFixture& f,
   auto* cu = RunModuleSource(src, f);
   if (cu == nullptr) return false;
   for (auto* mod : cu->modules) {
+    mgr.BindDesignSpecparams(DeclaredSpecparamNames(*mod), f.ctx, f.arena);
     RegisterPathDelays(*mod, f, mgr);
     RegisterTimingChecks(*mod, f, mgr);
     RegisterSpecparamValues(*mod, f, mgr);
@@ -48,11 +51,9 @@ uint64_t LimitOf(const SpecifyManager& mgr, TimingCheckKind kind) {
   return ~0ull;
 }
 
-uint64_t SpecparamOf(const SpecifyManager& mgr, const std::string& name) {
-  for (const auto& sp : mgr.GetSpecparamValues()) {
-    if (sp.name == name) return sp.value;
-  }
-  return ~0ull;
+uint64_t SpecparamOf(SimFixture& f, std::string_view name) {
+  const Variable* var = f.ctx.FindVariable(name);
+  return var == nullptr ? ~0ull : var->value.ToUint64();
 }
 
 TimingCheckEntry CheckOfKind(const SpecifyManager& mgr, TimingCheckKind kind) {
@@ -131,7 +132,7 @@ TEST(SdfAnnotator, CondWrappingNonIopathWarns) {
 
   ASSERT_EQ(result.warnings.size(), 1u);
   EXPECT_NE(result.warnings[0].find("COND"), std::string::npos);
-  EXPECT_TRUE(mgr.GetInterconnectDelays().empty());
+  EXPECT_EQ(mgr.FindInterconnectDelay("u1.q", "u2.d"), nullptr);
 }
 
 TEST(SdfAnnotator, CondElseWrappingNonIopathWarns) {
@@ -157,7 +158,7 @@ TEST(SdfAnnotator, CondElseWrappingNonIopathWarns) {
 
   ASSERT_EQ(result.warnings.size(), 1u);
   EXPECT_NE(result.warnings[0].find("CONDELSE"), std::string::npos);
-  EXPECT_TRUE(mgr.GetInterconnectDelays().empty());
+  EXPECT_EQ(mgr.FindInterconnectDelay("u1.q", "u2.d"), nullptr);
 }
 
 TEST(SdfAnnotator, LabelWithUnknownModeWarnsAndWritesNoSpecparam) {
@@ -176,8 +177,7 @@ TEST(SdfAnnotator, LabelWithUnknownModeWarnsAndWritesNoSpecparam) {
 
   ASSERT_EQ(result.warnings.size(), 1u);
   EXPECT_NE(result.warnings[0].find("LABEL"), std::string::npos);
-  EXPECT_EQ(SpecparamOf(mgr, "tRise"), 11u);
-  EXPECT_EQ(mgr.GetSpecparamValues().size(), 1u);
+  EXPECT_EQ(SpecparamOf(f, "tRise"), 11u);
 }
 
 TEST(SdfAnnotator, UnknownTimingCheckKeywordWarnsAndLeavesCheckAlone) {
@@ -196,7 +196,7 @@ TEST(SdfAnnotator, UnknownTimingCheckKeywordWarnsAndLeavesCheckAlone) {
 
   ASSERT_EQ(result.warnings.size(), 1u);
   EXPECT_NE(result.warnings[0].find("NOSUCHCHECK"), std::string::npos);
-  ASSERT_EQ(mgr.TimingCheckCount(), 2u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 2u);
   EXPECT_EQ(LimitOf(mgr, TimingCheckKind::kSetup), 41u);
   EXPECT_EQ(LimitOf(mgr, TimingCheckKind::kHold), 51u);
 }
@@ -270,7 +270,7 @@ TEST(SdfAnnotator, LabelNamingNoSpecparamWarns) {
 
   ASSERT_EQ(result.warnings.size(), 1u);
   EXPECT_NE(result.warnings[0].find("tFall"), std::string::npos);
-  EXPECT_EQ(SpecparamOf(mgr, "tRise"), 11u);
+  EXPECT_EQ(SpecparamOf(f, "tRise"), 11u);
 }
 
 TEST(SdfAnnotator, CheckCarryingScondWarnsAndTheNextCheckLands) {
@@ -382,11 +382,11 @@ TEST(SdfAnnotator, FullySupportedFileWarnsNothing) {
 
   EXPECT_TRUE(result.warnings.empty());
   EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 7u);
-  EXPECT_EQ(SpecparamOf(mgr, "tRise"), 9u);
-  ASSERT_EQ(mgr.TimingCheckCount(), 2u);
+  EXPECT_EQ(SpecparamOf(f, "tRise"), 9u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 2u);
   EXPECT_EQ(LimitOf(mgr, TimingCheckKind::kSetup), 5u);
   EXPECT_EQ(LimitOf(mgr, TimingCheckKind::kHold), 51u);
-  EXPECT_EQ(mgr.GetInterconnectDelays().size(), 1u);
+  EXPECT_NE(mgr.FindInterconnectDelay("u1.q", "u2.d"), nullptr);
 }
 
 TEST(SdfAnnotator, TimingenvIsIgnoredWithoutWarnings) {
@@ -493,8 +493,8 @@ TEST(SdfAnnotator, PartialSdfLeavesUnmentionedDeclaredValuesUnchanged) {
   EXPECT_TRUE(result.warnings.empty());
   EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 7u);
   EXPECT_EQ(RiseDelayBetween(mgr, "b", "z"), 31u);
-  EXPECT_EQ(SpecparamOf(mgr, "tRise"), 11u);
-  ASSERT_EQ(mgr.TimingCheckCount(), 2u);
+  EXPECT_EQ(SpecparamOf(f, "tRise"), 11u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 2u);
   EXPECT_EQ(LimitOf(mgr, TimingCheckKind::kSetup), 41u);
   EXPECT_EQ(LimitOf(mgr, TimingCheckKind::kHold), 51u);
 }
@@ -516,8 +516,8 @@ TEST(SdfAnnotator, ValuelessSdfLeavesEveryDeclaredValueUnchanged) {
   EXPECT_TRUE(result.warnings.empty());
   EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 21u);
   EXPECT_EQ(RiseDelayBetween(mgr, "b", "z"), 31u);
-  EXPECT_EQ(SpecparamOf(mgr, "tRise"), 11u);
-  ASSERT_EQ(mgr.TimingCheckCount(), 2u);
+  EXPECT_EQ(SpecparamOf(f, "tRise"), 11u);
+  ASSERT_EQ(mgr.GetTimingChecks().size(), 2u);
   EXPECT_EQ(LimitOf(mgr, TimingCheckKind::kSetup), 41u);
   EXPECT_EQ(LimitOf(mgr, TimingCheckKind::kHold), 51u);
 }
@@ -536,9 +536,10 @@ TEST(SdfAnnotator, EmptySdfPreservesInterconnectDelay) {
       AnnotateSdfToManager(empty_file, mgr, SdfMtm::kTypical);
 
   EXPECT_TRUE(result.warnings.empty());
-  ASSERT_EQ(mgr.GetInterconnectDelays().size(), 1u);
-  EXPECT_EQ(mgr.GetInterconnectDelays()[0].rise, 7u);
-  EXPECT_EQ(mgr.GetInterconnectDelays()[0].fall, 9u);
+  const InterconnectDelay* kept = mgr.FindInterconnectDelay("u1.q", "u2.d");
+  ASSERT_NE(kept, nullptr);
+  EXPECT_EQ(kept->rise, 7u);
+  EXPECT_EQ(kept->fall, 9u);
 }
 
 TEST(SdfAnnotator, UnmentionedMultiValuePathKeepsEveryTransitionSlot) {
@@ -639,7 +640,7 @@ TEST(SdfAnnotator, PathDelayTakenFromSpecparamIsPreserved) {
   EXPECT_TRUE(result.warnings.empty());
   EXPECT_EQ(RiseDelayBetween(mgr, "b", "z"), 7u);
   EXPECT_EQ(RiseDelayBetween(mgr, "a", "y"), 13u);
-  EXPECT_EQ(SpecparamOf(mgr, "tRise"), 13u);
+  EXPECT_EQ(SpecparamOf(f, "tRise"), 13u);
 }
 
 TEST(SdfAnnotator, UnmentionedInterconnectSurvivesWhileSiblingIsAnnotated) {
@@ -670,16 +671,15 @@ TEST(SdfAnnotator, UnmentionedInterconnectSurvivesWhileSiblingIsAnnotated) {
                                  mgr);
 
   EXPECT_TRUE(result.warnings.empty());
-  ASSERT_EQ(mgr.GetInterconnectDelays().size(), 2u);
-  for (const auto& ic : mgr.GetInterconnectDelays()) {
-    if (ic.src_port == "u1.q") {
-      EXPECT_EQ(ic.rise, 2u);
-      EXPECT_EQ(ic.fall, 3u);
-    } else {
-      EXPECT_EQ(ic.rise, 41u);
-      EXPECT_EQ(ic.fall, 43u);
-    }
-  }
+  const InterconnectDelay* annotated =
+      mgr.FindInterconnectDelay("u1.q", "u2.d");
+  ASSERT_NE(annotated, nullptr);
+  EXPECT_EQ(annotated->rise, 2u);
+  EXPECT_EQ(annotated->fall, 3u);
+  const InterconnectDelay* sibling = mgr.FindInterconnectDelay("u3.q", "u4.d");
+  ASSERT_NE(sibling, nullptr);
+  EXPECT_EQ(sibling->rise, 41u);
+  EXPECT_EQ(sibling->fall, 43u);
 }
 
 TEST(SdfAnnotator, UnannotatableConstructInLaterCellStillWarns) {
@@ -780,8 +780,8 @@ TEST(SdfAnnotator, SpecparamBesideALabelledOneKeepsItsValue) {
       " (LABEL (ABSOLUTE (tRise 9)))))",
       mgr);
   EXPECT_TRUE(result.warnings.empty());
-  EXPECT_EQ(SpecparamOf(mgr, "tRise"), 9u);
-  EXPECT_EQ(SpecparamOf(mgr, "tFall"), 12u);
+  EXPECT_EQ(SpecparamOf(f, "tRise"), 9u);
+  EXPECT_EQ(SpecparamOf(f, "tFall"), 12u);
 }
 
 TEST(SdfAnnotator, LabelNamingARegWarns) {
@@ -802,7 +802,7 @@ TEST(SdfAnnotator, LabelNamingARegWarns) {
       mgr);
   ASSERT_EQ(result.warnings.size(), 1u);
   EXPECT_NE(result.warnings[0].find("notaspec"), std::string::npos);
-  EXPECT_EQ(SpecparamOf(mgr, "tRise"), 8u);
+  EXPECT_EQ(SpecparamOf(f, "tRise"), 8u);
 }
 
 TEST(SdfAnnotator, CheckCarryingCcondWarnsAndTheNextCheckLands) {

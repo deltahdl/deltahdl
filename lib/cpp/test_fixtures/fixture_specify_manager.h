@@ -123,7 +123,7 @@ inline void RegisterPathDelays(const ModuleDecl& mod, SimFixture& f,
       if (si->kind != SpecifyItemKind::kPathDecl) continue;
       PathDelay pd = BuildPathDelayFromDecl(si->path, f.ctx, f.arena);
       if (default_pulse_limits) InitDefaultPulseLimits(pd);
-      mgr.AddPathDelay(pd);
+      mgr.MutablePathDelays().push_back(pd);
     }
   }
 }
