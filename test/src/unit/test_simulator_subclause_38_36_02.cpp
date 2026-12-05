@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -292,10 +293,17 @@ int IntOfTop(const char* name) {
   return value.value.integer;
 }
 
+uint32_t DeliveredTimeOf(const s_vpi_time* time) {
+  if (time == nullptr) return 0;
+  if (time->type == vpiScaledRealTime) {
+    return static_cast<uint32_t>(std::lround(time->real));
+  }
+  return time->low;
+}
+
 PLI_INT32 RecordTimeDelivery(p_cb_data cb) {
-  TimeDeliveries().push_back({cb->user_data,
-                              cb->time != nullptr ? cb->time->low : 0,
-                              IntOfTop("top.q")});
+  TimeDeliveries().push_back(
+      {cb->user_data, DeliveredTimeOf(cb->time), IntOfTop("top.q")});
   return 0;
 }
 
