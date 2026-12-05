@@ -1302,99 +1302,6 @@ jobs:
           - '00'
           - '01'
           - '02'
-  build-coverage-lib:
-    env:
-      CCACHE_COMPRESSLEVEL: '10'
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: '0'
-    name: build-coverage-lib-shard-${{ matrix.shard }}
-    outputs:
-      llvm-major: ${{ steps.llvm.outputs.major }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Report free space before the build
-        run: df -h /
-      - id: llvm
-        name: Install LLVM
-        uses: ./.github/actions/install-llvm
-      - name: Install ccache and Ninja
-        run: sudo apt-get install -y ccache ninja-build
-      - name: Restore ccache
-        uses: actions/cache@v5
-        with:
-          key: >-
-            ccache-build-lib-coverage-shard-${{
-            matrix.shard }}-${{
-            hashFiles('**/CMakeLists.txt') }}-${{
-            github.sha }}
-          path: .ccache
-          restore-keys: |
-            ccache-build-lib-coverage-shard-${{
-              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
-            ccache-build-lib-coverage-shard-${{
-              matrix.shard }}-
-            ccache-build-lib-coverage-
-      - name: Reset ccache statistics
-        run: |
-          ccache --zero-stats
-          date +%s > "$RUNNER_TEMP/ccache-epoch"
-      - name: Configure the library without the test tree
-        run: |
-          cmake -B build -G Ninja \
-            -DBUILD_TESTING=OFF \
-            -DCMAKE_CXX_COMPILER=clang++ \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_C_COMPILER=clang \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_CXX_FLAGS_DEBUG=-g0 \
-            -DCMAKE_C_FLAGS_DEBUG=-g0 \
-            -DDELTAHDL_COVERAGE=ON
-      - name: >-
-          Compile the shard's library objects (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
-        run: |
-          objects=$(ninja -C build -t targets all \
-            | grep -oP '^src/CMakeFiles/[^:]+\.o(?=:)' \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
-          printf '%s\n' $objects | wc -l
-          cmake --build build --parallel 4 --target $objects
-      - name: Report free space after the build
-        run: df -h /
-      - name: Report the ccache size the build left
-        run: du -sk "$CCACHE_DIR"
-      - name: Evict what the build did not use
-        run: |
-          age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
-          echo "Evicting entries unused for the last ${age} seconds"
-          ccache --evict-older-than "${age}s"
-      - name: Report ccache statistics
-        run: |
-          ccache -s
-          du -sk "$CCACHE_DIR"
-      - name: Pack the compiler cache
-        run: tar -C "$CCACHE_DIR" -cf ccache.tar .
-      - name: Upload the compiler cache
-        uses: actions/upload-artifact@v7
-        with:
-          compression-level: 0
-          name: ccache-coverage-lib-shard-${{ matrix.shard }}
-          path: ccache.tar
-          retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
   build-coverage-unit-tests:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -1511,6 +1418,100 @@ jobs:
           - '10'
           - '11'
           - '12'
+  build-libdeltahdl-for-coverage-testing:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+    name: build-libdeltahdl-for-coverage-testing-shard-${{ matrix.shard }}
+    needs: clang-tidy-test
+    outputs:
+      llvm-major: ${{ steps.llvm.outputs.major }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Report free space before the build
+        run: df -h /
+      - id: llvm
+        name: Install LLVM
+        uses: ./.github/actions/install-llvm
+      - name: Install ccache and Ninja
+        run: sudo apt-get install -y ccache ninja-build
+      - name: Restore ccache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            ccache-build-lib-coverage-shard-${{
+            matrix.shard }}-${{
+            hashFiles('**/CMakeLists.txt') }}-${{
+            github.sha }}
+          path: .ccache
+          restore-keys: |
+            ccache-build-lib-coverage-shard-${{
+              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-lib-coverage-shard-${{
+              matrix.shard }}-
+            ccache-build-lib-coverage-
+      - name: Reset ccache statistics
+        run: |
+          ccache --zero-stats
+          date +%s > "$RUNNER_TEMP/ccache-epoch"
+      - name: Configure the library without the test tree
+        run: |
+          cmake -B build -G Ninja \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS_DEBUG=-g0 \
+            -DCMAKE_C_FLAGS_DEBUG=-g0 \
+            -DDELTAHDL_COVERAGE=ON
+      - name: >-
+          Compile the shard's library objects (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
+        run: |
+          objects=$(ninja -C build -t targets all \
+            | grep -oP '^src/CMakeFiles/[^:]+\.o(?=:)' \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE")
+          printf '%s\n' $objects | wc -l
+          cmake --build build --parallel 4 --target $objects
+      - name: Report free space after the build
+        run: df -h /
+      - name: Report the ccache size the build left
+        run: du -sk "$CCACHE_DIR"
+      - name: Evict what the build did not use
+        run: |
+          age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
+          echo "Evicting entries unused for the last ${age} seconds"
+          ccache --evict-older-than "${age}s"
+      - name: Report ccache statistics
+        run: |
+          ccache -s
+          du -sk "$CCACHE_DIR"
+      - name: Pack the compiler cache
+        run: tar -C "$CCACHE_DIR" -cf ccache.tar .
+      - name: Upload the compiler cache
+        uses: actions/upload-artifact@v7
+        with:
+          compression-level: 0
+          name: ccache-coverage-lib-shard-${{ matrix.shard }}
+          path: ccache.tar
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
   build-macos-26-arm64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -2027,6 +2028,36 @@ jobs:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     name: clang-tidy-src-shard-${{ matrix.shard }}
+    needs:
+      - assert-every-dataclass-field-is-read
+      - assert-file-and-registration-sets-agree
+      - assert-lrm-mandated-files
+      - assert-no-comments
+      - assert-no-duplicate-test-names
+      - assert-no-duplicate-type-definitions
+      - assert-no-empty-test-files
+      - assert-no-hand-written-stmt-link-lists
+      - assert-no-inline-directives
+      - assert-no-linter-config-files
+      - assert-no-oversized-source-files
+      - assert-no-pytest-plugin-declarations
+      - assert-no-repeated-subclause
+      - assert-no-unlocated-diagnostics
+      - assert-no-unnamed-rejections
+      - assert-one-assert-per-pytest
+      - assert-pytest-class-holds-state
+      - assert-pytest-fixture-name-is-needed
+      - assert-python-definition-is-used
+      - assert-subclause-citations
+      - clang-format
+      - copy-paste-src
+      - copy-paste-test
+      - determine-which-script-tests-to-run
+      - mypy-src
+      - mypy-test
+      - pylint-src
+      - pylint-test
+      - yamllint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2093,6 +2124,7 @@ jobs:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     name: clang-tidy-test-shard-${{ matrix.shard }}
+    needs: clang-tidy-src
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2771,42 +2803,13 @@ jobs:
     if: >-
       !cancelled()
       && !failure()
-      && needs.build-coverage-lib.result == 'success'
+      && needs.build-libdeltahdl-for-coverage-testing.result == 'success'
       && needs.cache-googletest.result == 'success'
     needs:
-      - assert-every-dataclass-field-is-read
-      - assert-file-and-registration-sets-agree
-      - assert-lrm-mandated-files
-      - assert-no-comments
-      - assert-no-duplicate-test-names
-      - assert-no-duplicate-type-definitions
-      - assert-no-empty-test-files
-      - assert-no-hand-written-stmt-link-lists
-      - assert-no-inline-directives
-      - assert-no-linter-config-files
-      - assert-no-oversized-source-files
-      - assert-no-pytest-plugin-declarations
-      - assert-no-repeated-subclause
-      - assert-no-unlocated-diagnostics
-      - assert-no-unnamed-rejections
-      - assert-one-assert-per-pytest
-      - assert-pytest-class-holds-state
-      - assert-pytest-fixture-name-is-needed
-      - assert-python-definition-is-used
-      - assert-subclause-citations
-      - build-coverage-lib
+      - build-libdeltahdl-for-coverage-testing
       - cache-googletest
-      - clang-format
-      - copy-paste-src
-      - copy-paste-test
-      - determine-which-script-tests-to-run
-      - mypy-src
-      - mypy-test
-      - pylint-src
-      - pylint-test
-      - yamllint
     outputs:
-      llvm-major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
+      llvm-major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2815,7 +2818,7 @@ jobs:
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          major: ${{ needs.build-coverage-lib.outputs.llvm-major }}
+          major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
       - name: Install ccache and Ninja
         run: sudo apt-get install -y ccache ninja-build
       - name: Download every shard's compiler cache
