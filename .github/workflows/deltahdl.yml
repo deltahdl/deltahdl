@@ -1014,8 +1014,13 @@ jobs:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: >-
       !cancelled()
+      && needs.build-coverage-integration-tests.result == 'success'
+      && needs.build-coverage-unit-tests.result == 'success'
       && needs.link-coverage-lib.result == 'success'
-    needs: link-coverage-lib
+    needs:
+      - build-coverage-integration-tests
+      - build-coverage-unit-tests
+      - link-coverage-lib
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
