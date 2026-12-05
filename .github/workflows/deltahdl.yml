@@ -576,6 +576,34 @@ jobs:
         run: >-
           PYTHONPATH=.:scripts python3 -m assert_no_duplicate_type_definitions
   assert-no-empty-test-files:
+    needs:
+      - assert-every-dataclass-field-is-read
+      - assert-file-and-registration-sets-agree
+      - assert-lrm-mandated-files
+      - assert-no-comments
+      - assert-no-duplicate-test-names
+      - assert-no-duplicate-type-definitions
+      - assert-no-hand-written-stmt-link-lists
+      - assert-no-inline-directives
+      - assert-no-linter-config-files
+      - assert-no-oversized-source-files
+      - assert-no-pytest-plugin-declarations
+      - assert-no-repeated-subclause
+      - assert-no-unlocated-diagnostics
+      - assert-no-unnamed-rejections
+      - assert-one-assert-per-pytest
+      - assert-pytest-class-holds-state
+      - assert-pytest-fixture-name-is-needed
+      - assert-python-definition-is-used
+      - assert-subclause-citations
+      - clang-format
+      - copy-paste-src
+      - copy-paste-test
+      - mypy-src
+      - mypy-test
+      - pylint-src
+      - pylint-test
+      - yamllint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2195,12 +2223,11 @@ jobs:
           - '13'
           - '14'
           - '15'
-          - '16'
   clang-tidy-test:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     name: clang-tidy-test-shard-${{ matrix.shard }}
-    needs: clang-tidy-src
+    needs: assert-no-empty-test-files
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
