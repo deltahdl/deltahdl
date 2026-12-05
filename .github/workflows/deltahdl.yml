@@ -2226,7 +2226,9 @@ jobs:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
     name: clang-tidy-test-shard-${{ matrix.shard }}
-    needs: assert-no-empty-test-files
+    needs:
+      - assert-no-empty-test-files
+      - clang-tidy-src
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3137,7 +3139,6 @@ jobs:
       - assert-unit-tests-are-unit-tests
       - clang-format
       - clang-include-cleaner-headers
-      - clang-tidy-src
       - clang-tidy-test
       - copy-paste-src
       - copy-paste-test
