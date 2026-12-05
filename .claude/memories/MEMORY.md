@@ -49,7 +49,7 @@ session and the files are recalled by relevance.
 
 ## Verification
 
-- [Pre-push checks](pre-push-checks.md) — clang-format --style=google, files ≤1000 lines, tests registered in CMake, 72-char subjects; fix a red run in its own push.
+- [Verifying through CI](verifying-through-ci.md) — nothing is built or run locally, no build, unit test or probe; push and read CI's run.
 - [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there; only a quick one whose output the next call needs stays in the foreground.
 - [gh run list --commit takes a full SHA](gh-run-list-commit-takes-a-full-sha.md) — pass `$(git rev-parse HEAD)`; a short SHA lists no run.
 - [Fetching a large job log](fetching-a-large-job-log.md) — when `gh` returns nothing for a job log, curl `actions/jobs/<id>/logs` with `gh auth token` and read it with `grep -a`.
