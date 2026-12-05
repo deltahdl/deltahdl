@@ -82,6 +82,15 @@ const char* VpiCheckCallbackPlacement(const s_cb_data& data,
   return nullptr;
 }
 
+bool VpiDelayIsZero(const s_vpi_time& delay) {
+  if (delay.type == vpiScaledRealTime) return delay.real == 0.0;
+  return delay.high == 0 && delay.low == 0;
+}
+
+bool SchedulerIsInATimeSlot(const Scheduler* scheduler) {
+  return scheduler != nullptr && scheduler->CurrentRegion() != Region::kCOUNT;
+}
+
 const char* VpiCheckCallbackTiming(const s_cb_data& data,
                                    bool sim_progressed_into_time_slice,
                                    int current_callback_reason,
@@ -93,10 +102,9 @@ const char* VpiCheckCallbackTiming(const s_cb_data& data,
            "structure with type vpiSimTime or vpiScaledRealTime";
   }
 
-  bool delay_is_zero =
-      data.time->low == 0 && data.time->high == 0 && data.time->real == 0.0;
+  const bool kDelayIsZero = VpiDelayIsZero(*data.time);
 
-  if (data.reason == cbAtStartOfSimTime && delay_is_zero &&
+  if (data.reason == cbAtStartOfSimTime && kDelayIsZero &&
       sim_progressed_into_time_slice &&
       current_callback_reason != cbAtStartOfSimTime) {
     return "vpi_register_cb(): a zero-delay cbAtStartOfSimTime callback may "
@@ -105,7 +113,7 @@ const char* VpiCheckCallbackTiming(const s_cb_data& data,
            "within a cbAtStartOfSimTime callback";
   }
 
-  if (data.reason == cbReadWriteSynch && delay_is_zero &&
+  if (data.reason == cbReadWriteSynch && kDelayIsZero &&
       at_read_only_synch_time) {
     return "vpi_register_cb(): a zero-delay cbReadWriteSynch callback may not "
            "be "
@@ -199,7 +207,7 @@ VpiHandle VpiContext::RegisterCb(s_cb_data* data) {
   }
 
   const char* timing_error = VpiCheckCallbackTiming(
-      *data, sim_progressed_into_time_slice_, current_callback_reason_,
+      *data, SchedulerIsInATimeSlot(scheduler_), current_callback_reason_,
       at_read_only_synch_time_);
   if (timing_error != nullptr) {
     last_error_.state = kVpiPLI;
@@ -236,14 +244,6 @@ VpiHandle VpiContext::RegisterCb(s_cb_data* data) {
 
 const std::vector<s_cb_data>& VpiContext::RegisteredCallbacks() const {
   return callbacks_;
-}
-
-void VpiContext::SetSimulationProgressedIntoTimeSlice(bool progressed) {
-  sim_progressed_into_time_slice_ = progressed;
-}
-
-bool VpiContext::SimulationProgressedIntoTimeSlice() const {
-  return sim_progressed_into_time_slice_;
 }
 
 VpiHandle VpiContext::CreateAssertionCallbackObject(

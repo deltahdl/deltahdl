@@ -245,8 +245,6 @@ class VpiContext {
 
   bool RoutineIsUnavailableNow(VpiRoutine routine);
 
-  void SetSimulationProgressedIntoTimeSlice(bool progressed);
-  bool SimulationProgressedIntoTimeSlice() const;
   void SetAtReadOnlySynchTime(bool at_read_only) {
     at_read_only_synch_time_ = at_read_only;
   }
@@ -361,7 +359,6 @@ class VpiContext {
   void Deliver(s_cb_data data);
   VpiHandle MadeClassObject(ClassObject& obj);
 
-  bool sim_progressed_into_time_slice_ = false;
   bool at_read_only_synch_time_ = false;
 
   CoverageControlState coverage_control_;

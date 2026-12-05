@@ -26,19 +26,6 @@ const int kSimTimeReasons[] = {
     cbReadOnlySynch,    cbNextSimTime, cbAfterDelay,
 };
 
-bool g_inner_called = false;
-vpiHandle g_inner_handle = nullptr;
-int RegisterZeroDelayWithinCallback(s_cb_data*) {
-  g_inner_called = true;
-  static s_vpi_time t = {};
-  t.type = vpiSimTime;
-  s_cb_data inner = {};
-  inner.reason = cbAtStartOfSimTime;
-  inner.time = &t;
-  g_inner_handle = vpi_register_cb(&inner);
-  return 0;
-}
-
 struct DeliveredCbData {
   const s_cb_data* structure = nullptr;
   bool had_time = false;
@@ -67,8 +54,6 @@ int RecordDelivery(s_cb_data* data) {
 class VpiSimTimeCallbacks : public ::testing::Test {
  protected:
   void SetUp() override {
-    g_inner_called = false;
-    g_inner_handle = nullptr;
     g_delivered = DeliveredCbData{};
     vpi_ctx_.SetScheduler(&scheduler_);
     SetGlobalVpiContext(&vpi_ctx_);
@@ -127,29 +112,6 @@ TEST_F(VpiSimTimeCallbacks, NonSimTimeReasonIgnoresTimeRequirement) {
   EXPECT_NE(vpi_register_cb(&cb), nullptr);
 }
 
-TEST_F(VpiSimTimeCallbacks, ZeroDelayAtStartOfSimTimeRejectedAfterTimeSlice) {
-  vpi_ctx_.SetSimulationProgressedIntoTimeSlice(true);
-
-  s_vpi_time t = {};
-  t.type = vpiSimTime;
-  s_cb_data cb = {};
-  cb.reason = cbAtStartOfSimTime;
-  cb.time = &t;
-  EXPECT_EQ(vpi_register_cb(&cb), nullptr);
-}
-
-TEST_F(VpiSimTimeCallbacks, NonZeroDelayAtStartOfSimTimeAllowedAfterTimeSlice) {
-  vpi_ctx_.SetSimulationProgressedIntoTimeSlice(true);
-
-  s_vpi_time t = {};
-  t.type = vpiSimTime;
-  t.low = 1;
-  s_cb_data cb = {};
-  cb.reason = cbAtStartOfSimTime;
-  cb.time = &t;
-  EXPECT_NE(vpi_register_cb(&cb), nullptr);
-}
-
 TEST_F(VpiSimTimeCallbacks, ZeroDelayAtStartOfSimTimeAllowedBeforeTimeSlice) {
   s_vpi_time t = {};
   t.type = vpiSimTime;
@@ -157,25 +119,6 @@ TEST_F(VpiSimTimeCallbacks, ZeroDelayAtStartOfSimTimeAllowedBeforeTimeSlice) {
   cb.reason = cbAtStartOfSimTime;
   cb.time = &t;
   EXPECT_NE(vpi_register_cb(&cb), nullptr);
-}
-
-TEST_F(VpiSimTimeCallbacks, ZeroDelayAtStartOfSimTimeAllowedWithinCallback) {
-  vpi_ctx_.SetSimulationProgressedIntoTimeSlice(true);
-
-  s_vpi_time outer_t = {};
-  outer_t.type = vpiSimTime;
-  outer_t.low = 1;
-  s_cb_data outer = {};
-  outer.reason = cbAtStartOfSimTime;
-  outer.cb_rtn = &RegisterZeroDelayWithinCallback;
-  outer.time = &outer_t;
-  vpiHandle outer_handle = vpi_register_cb(&outer);
-  ASSERT_NE(outer_handle, nullptr);
-
-  vpi_ctx_.DispatchCallbacks(cbAtStartOfSimTime);
-
-  EXPECT_TRUE(g_inner_called);
-  EXPECT_NE(g_inner_handle, nullptr);
 }
 
 TEST_F(VpiSimTimeCallbacks, ZeroDelayReadWriteSynchRejectedAtReadOnlySynch) {
@@ -206,33 +149,6 @@ TEST_F(VpiSimTimeCallbacks, NonZeroDelayReadWriteSynchAllowedAtReadOnlySynch) {
   t.low = 1;
   s_cb_data cb = {};
   cb.reason = cbReadWriteSynch;
-  cb.time = &t;
-  EXPECT_NE(vpi_register_cb(&cb), nullptr);
-}
-
-TEST_F(VpiSimTimeCallbacks, HighWordDelayCountsAsNonZeroForAtStartOfSimTime) {
-  vpi_ctx_.SetSimulationProgressedIntoTimeSlice(true);
-
-  s_vpi_time t = {};
-  t.type = vpiSimTime;
-  t.low = 0;
-  t.high = 1;
-  s_cb_data cb = {};
-  cb.reason = cbAtStartOfSimTime;
-  cb.time = &t;
-  EXPECT_NE(vpi_register_cb(&cb), nullptr);
-}
-
-TEST_F(VpiSimTimeCallbacks, RealDelayCountsAsNonZeroForAtStartOfSimTime) {
-  vpi_ctx_.SetSimulationProgressedIntoTimeSlice(true);
-
-  s_vpi_time t = {};
-  t.type = vpiScaledRealTime;
-  t.low = 0;
-  t.high = 0;
-  t.real = 1.0;
-  s_cb_data cb = {};
-  cb.reason = cbAtStartOfSimTime;
   cb.time = &t;
   EXPECT_NE(vpi_register_cb(&cb), nullptr);
 }
@@ -637,19 +553,23 @@ std::vector<ZeroDelayPlacement>& ZeroDelayPlacements() {
   return placements;
 }
 
-void PlaceZeroDelayAndNote(int reason) {
-  static s_vpi_time zero = {vpiSimTime, 0, 0, 0};
+void PlaceAndNote(int reason, s_vpi_time* when, const char* label) {
   s_cb_data data = {};
   data.reason = reason;
   data.cb_rtn = &RecordTimeDelivery;
-  data.time = &zero;
-  data.user_data = VpiText("zero-delay");
+  data.time = when;
+  data.user_data = VpiText(label);
   vpiHandle placed = vpi_register_cb(&data);
   s_vpi_error_info info = {};
   const PLI_INT32 kLevel = vpi_chk_error(&info);
   ZeroDelayPlacements().push_back(
       {placed != nullptr, kLevel,
        kLevel != 0 && info.message != nullptr && info.message[0] != '\0'});
+}
+
+void PlaceZeroDelayAndNote(int reason) {
+  static s_vpi_time zero = {vpiSimTime, 0, 0, 0};
+  PlaceAndNote(reason, &zero, "zero-delay");
 }
 
 PLI_INT32 PlaceStartOfThisTime(p_cb_data) {
@@ -679,7 +599,7 @@ void ExpectTheOnePlacementRefused() {
 }
 
 TEST_F(TimeCallbacksOfARun,
-       DISABLED_AZeroDelayStartOfSimTimeMidSliceIsRefusedWithAnError) {
+       AZeroDelayStartOfSimTimeMidSliceIsRefusedWithAnError) {
   ZeroDelayPlacements().clear();
   RunArmedBy(&ArmStartOfTwoFromReadWrite, kQuietQ);
   ExpectTheOnePlacementRefused();
@@ -704,6 +624,134 @@ TEST_F(TimeCallbacksOfARun, AStartOfSimTimePlacedFromOneRunsInTheSameSlice) {
   EXPECT_TRUE(ZeroDelayPlacements()[0].placed);
   EXPECT_EQ(TimeDeliveries(),
             (std::vector<TimeDelivery>{{"zero-delay", 4, 0}}));
+}
+
+PLI_INT32 PlaceStartOfThisTimeCalltf(PLI_BYTE8*) {
+  PlaceZeroDelayAndNote(cbAtStartOfSimTime);
+  return 0;
+}
+
+PLI_INT32 ArmStartOfTwoFromEveryPoint(p_cb_data) {
+  for (const int kReason :
+       {cbAfterDelay, cbNBASynch, cbAtEndOfSimTime, cbReadOnlySynch}) {
+    PlaceTimeCallback(kReason, 2, "point", &PlaceStartOfThisTime);
+  }
+  PlaceTimeCallback(cbNextSimTime, 0, "next", &PlaceStartOfThisTime);
+  return 0;
+}
+
+constexpr ZeroDelayPlacement kRefused{false, vpiError, true};
+constexpr ZeroDelayPlacement kPlaced{true, 0, false};
+
+TEST_F(TimeCallbacksOfARun,
+       AZeroDelayStartOfSimTimeFromAnyPointOfASliceIsRefused) {
+  ZeroDelayPlacements().clear();
+  s_vpi_systf_data task = {};
+  task.type = vpiSysTask;
+  task.tfname = VpiText("$place_start");
+  task.calltf = &PlaceStartOfThisTimeCalltf;
+  ASSERT_NE(vpi_register_systf(&task), nullptr);
+  RunArmedBy(&ArmStartOfTwoFromEveryPoint,
+             "module top; timeunit 1ns; timeprecision 1ns; int q;\n"
+             "  initial begin #2 q <= 1; $place_start; #7; end\n"
+             "endmodule\n");
+  EXPECT_EQ(ZeroDelayPlacements(),
+            std::vector<ZeroDelayPlacement>(6, kRefused));
+  EXPECT_TRUE(TimeDeliveries().empty());
+}
+
+TEST_F(TimeCallbacksOfARun,
+       AZeroDelayStartOfSimTimeBeforeTheFirstSliceIsCalledAtZero) {
+  ZeroDelayPlacements().clear();
+  RunArmedBy(&PlaceStartOfThisTime, kQuietQ);
+  EXPECT_EQ(ZeroDelayPlacements(), (std::vector<ZeroDelayPlacement>{kPlaced}));
+  EXPECT_EQ(TimeDeliveries(),
+            (std::vector<TimeDelivery>{{"zero-delay", 0, 0}}));
+}
+
+struct TimedPlacement {
+  const char* label;
+  s_vpi_time when;
+};
+
+std::vector<TimedPlacement>& PlacementsToMake() {
+  static std::vector<TimedPlacement> placements;
+  return placements;
+}
+
+int g_placed_reason = 0;
+
+PLI_INT32 MakeEachPlacement(p_cb_data) {
+  for (TimedPlacement& placement : PlacementsToMake()) {
+    PlaceAndNote(g_placed_reason, &placement.when, placement.label);
+  }
+  return 0;
+}
+
+PLI_INT32 ArmPlacementsFromReadWriteOfTwo(p_cb_data) {
+  PlaceTimeCallback(cbReadWriteSynch, 2, "rw", &MakeEachPlacement);
+  return 0;
+}
+
+PLI_INT32 ArmPlacementsFromReadOnlyOfFour(p_cb_data) {
+  PlaceTimeCallback(cbReadOnlySynch, 4, "ro", &MakeEachPlacement);
+  return 0;
+}
+
+TEST_F(TimeCallbacksOfARun, AStartOfSimTimeMidSliceIsRefusedOnlyWithZeroDelay) {
+  ZeroDelayPlacements().clear();
+  g_placed_reason = cbAtStartOfSimTime;
+  PlacementsToMake() = {
+      {"sim-zero", {vpiSimTime, 0, 0, 0.0}},
+      {"real-zero", {vpiScaledRealTime, 0, 0, 0.0}},
+      {"sim-low-one", {vpiSimTime, 0, 1, 0.0}},
+      {"sim-high-one", {vpiSimTime, 1, 0, 0.0}},
+      {"real-one", {vpiScaledRealTime, 0, 0, 1.0}},
+  };
+  RunArmedBy(&ArmPlacementsFromReadWriteOfTwo, kQuietQ);
+  EXPECT_EQ(ZeroDelayPlacements(),
+            (std::vector<ZeroDelayPlacement>{kRefused, kRefused, kPlaced,
+                                             kPlaced, kPlaced}));
+  EXPECT_EQ(TimeDeliveries(), (std::vector<TimeDelivery>{
+                                  {"sim-low-one", 3, 0},
+                                  {"real-one", 3, 0},
+                                  {"sim-high-one", 2, 0},
+                              }));
+}
+
+void SetPlacementsReadByTheirOwnTimeType() {
+  PlacementsToMake() = {
+      {"sim-zero-real-one", {vpiSimTime, 0, 0, 1.0}},
+      {"real-zero-low-one", {vpiScaledRealTime, 0, 1, 0.0}},
+      {"real-one-low-zero", {vpiScaledRealTime, 0, 0, 1.0}},
+      {"sim-one-real-zero", {vpiSimTime, 0, 1, 0.0}},
+  };
+}
+
+TEST_F(TimeCallbacksOfARun, AStartOfSimTimeDelayIsReadFromItsOwnTimeType) {
+  ZeroDelayPlacements().clear();
+  g_placed_reason = cbAtStartOfSimTime;
+  SetPlacementsReadByTheirOwnTimeType();
+  RunArmedBy(&ArmPlacementsFromReadWriteOfTwo, kQuietQ);
+  EXPECT_EQ(ZeroDelayPlacements(), (std::vector<ZeroDelayPlacement>{
+                                       kRefused, kRefused, kPlaced, kPlaced}));
+  EXPECT_EQ(TimeDeliveries(), (std::vector<TimeDelivery>{
+                                  {"real-one-low-zero", 3, 0},
+                                  {"sim-one-real-zero", 3, 0},
+                              }));
+}
+
+TEST_F(TimeCallbacksOfARun, AReadWriteSynchDelayIsReadFromItsOwnTimeType) {
+  ZeroDelayPlacements().clear();
+  g_placed_reason = cbReadWriteSynch;
+  SetPlacementsReadByTheirOwnTimeType();
+  RunArmedBy(&ArmPlacementsFromReadOnlyOfFour, kQuietQ);
+  EXPECT_EQ(ZeroDelayPlacements(), (std::vector<ZeroDelayPlacement>{
+                                       kRefused, kRefused, kPlaced, kPlaced}));
+  EXPECT_EQ(TimeDeliveries(), (std::vector<TimeDelivery>{
+                                  {"real-one-low-zero", 5, 0},
+                                  {"sim-one-real-zero", 5, 0},
+                              }));
 }
 
 }  // namespace
