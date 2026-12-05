@@ -13,6 +13,7 @@ jobs:
   assert-coverage:
     if: ${{ !cancelled() && !failure() }}
     needs:
+      - determine-testing-tier-of-source-code
       - integration-test-coverage
       - supplemental-e2e-test-coverage
       - sv-tests-coverage
@@ -98,6 +99,7 @@ jobs:
   assert-coverage-e2e-tests:
     if: ${{ !cancelled() && !failure() }}
     needs:
+      - determine-testing-tier-of-source-code
       - link-coverage-lib
       - supplemental-e2e-test-coverage
       - sv-tests-coverage
