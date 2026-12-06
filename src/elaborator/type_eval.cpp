@@ -162,14 +162,24 @@ bool IsDynamicArrayMember(const StructMember& m) {
          (m.unpacked_dims[0] == nullptr || IsQueueDim(m.unpacked_dims[0]));
 }
 
+bool IsAssocArrayMember(const StructMember& m, const TypedefMap* typedefs) {
+  if (m.unpacked_dims.size() != 1) return false;
+  const Expr* dim = m.unpacked_dims[0];
+  if (dim == nullptr || dim->kind != ExprKind::kIdentifier) return false;
+  if (dim->text == "*" || IsTypeKeyword(dim->text)) return true;
+  return typedefs != nullptr && typedefs->contains(dim->text);
+}
+
 uint32_t StructMemberStorageWidth(const StructMember& m) {
-  if (IsDynamicArrayMember(m)) return kDynamicMemberHandleWidth;
+  if (IsDynamicArrayMember(m) || IsAssocArrayMember(m))
+    return kDynamicMemberHandleWidth;
   return EvalStructMemberWidth(m) * UnpackedMemberCount(m);
 }
 
 uint32_t StructMemberStorageWidth(const StructMember& m,
                                   const TypedefMap& typedefs) {
-  if (IsDynamicArrayMember(m)) return kDynamicMemberHandleWidth;
+  if (IsDynamicArrayMember(m) || IsAssocArrayMember(m, &typedefs))
+    return kDynamicMemberHandleWidth;
   return EvalStructMemberWidth(m, typedefs) * UnpackedMemberCount(m);
 }
 

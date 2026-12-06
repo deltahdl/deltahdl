@@ -474,6 +474,7 @@ RtlirDesign* Elaborator::ElaborateTops(
   top_decls_ = design->top_decls;
   ResetPendingElaboration();
   ConstFuncSeverityGuard severity_guard(diag_, arena_);
+  AdoptUnitTypedefDims();
 
   if (!ElaborateTopModules(top_decls, design)) return nullptr;
 

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -37,6 +38,7 @@
 #include "elaborator/unit_scope_order.h"
 #include "elaborator/virtual_interface_target.h"
 #include "lexer/token.h"
+#include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -249,13 +251,11 @@ void Elaborator::ValidateCuTypedefs() {
   }
 }
 
-void Elaborator::AdoptTypedefDimsInStmt(Stmt* s) {
+static void AdoptStmtTypedefDims(Stmt* s, const ProceduralTypeScope& scope) {
   if (s == nullptr) return;
   if ((s->kind == StmtKind::kVarDecl || s->kind == StmtKind::kBlockItemDecl) &&
       s->var_decl_type.kind == DataTypeKind::kNamed) {
-    auto shape = ArrayTypedefShape(
-        s->var_decl_type,
-        {typedefs_, td_array_dims_, unit_, procedural_typedef_scope_, arena_});
+    auto shape = ArrayTypedefShape(s->var_decl_type, scope);
     s->var_decl_type.names_unpacked_array =
         shape.has_value() && !s->var_unpacked_dims.empty();
     if (s->var_unpacked_dims.empty() && shape.has_value()) {
@@ -265,8 +265,8 @@ void Elaborator::AdoptTypedefDimsInStmt(Stmt* s) {
       s->var_unpacked_dims = shape->unpacked_dims;
     }
   }
-  ForEachChildStmt(s,
-                   [this](Stmt* const& sub) { AdoptTypedefDimsInStmt(sub); });
+  ForEachChildStmt(
+      s, [&scope](Stmt* const& sub) { AdoptStmtTypedefDims(sub, scope); });
 }
 
 static std::vector<std::optional<SpecializedClassType>> FormalTypeShapes(
@@ -310,8 +310,70 @@ static void AdoptSubroutineTypedefDims(ModuleItem* item,
   item->return_array_elem_type = shape->type;
 }
 
+static void AdoptRoutineTypedefDims(ModuleItem* item,
+                                    const ProceduralTypeScope& scope) {
+  AdoptStmtTypedefDims(item->body, scope);
+  for (auto* s : item->func_body_stmts) AdoptStmtTypedefDims(s, scope);
+  AdoptSubroutineTypedefDims(item, scope);
+}
+
+static const ClassDecl* ClassOf(const ModuleItem& item) {
+  return item.kind == ModuleItemKind::kClassDecl ? item.class_decl : nullptr;
+}
+
+static void AdoptClassTypedefDims(const ClassDecl* cls,
+                                  const ProceduralTypeScope& outer) {
+  if (cls == nullptr) return;
+  ProceduralTypeScope scope{outer};
+  scope.cls = cls;
+  scope.enclosing = outer.cls != nullptr ? &outer : nullptr;
+  for (ClassMember* member : cls->members) {
+    if (member->kind == ClassMemberKind::kMethod && member->method != nullptr)
+      AdoptRoutineTypedefDims(member->method, scope);
+    AdoptClassTypedefDims(member->nested_class, scope);
+  }
+}
+
 void Elaborator::AdoptProceduralTypedefDims(const ModuleDecl* decl) {
   AdoptProceduralTypedefDimsIn(decl->items);
+}
+
+static const ClassDecl* MethodClassAmong(
+    const ModuleItem& item, const std::vector<ModuleItem*>& items) {
+  if (item.method_class.empty()) return nullptr;
+  for (const ModuleItem* other : items) {
+    const ClassDecl* cls = ClassOf(*other);
+    if (cls != nullptr && cls->name == item.method_class) return cls;
+  }
+  return nullptr;
+}
+
+static void AdoptScopeTypedefDims(const std::vector<ModuleItem*>& items,
+                                  const ProceduralTypeScope& outer) {
+  for (ModuleItem* item : items) {
+    ProceduralTypeScope scope{outer};
+    if (const ClassDecl* cls = MethodClassAmong(*item, items)) scope.cls = cls;
+    AdoptRoutineTypedefDims(item, scope);
+    AdoptClassTypedefDims(ClassOf(*item), outer);
+  }
+}
+
+void Elaborator::AdoptUnitTypedefDims() {
+  const ProceduralTypeScope kUnit{typedefs_, td_array_dims_, unit_,
+                                  cu_param_scope_, arena_};
+  for (ModuleItem* item : unit_->cu_items) {
+    ProceduralTypeScope scope{kUnit};
+    const auto kOwner =
+        std::ranges::find(unit_->classes, item->method_class, &ClassDecl::name);
+    if (kOwner != unit_->classes.end()) scope.cls = *kOwner;
+    AdoptRoutineTypedefDims(item, scope);
+  }
+  for (const ClassDecl* cls : unit_->classes) AdoptClassTypedefDims(cls, kUnit);
+  for (const PackageDecl* pkg : unit_->packages) {
+    ProceduralTypeScope scope{kUnit};
+    scope.package = pkg->name;
+    AdoptScopeTypedefDims(pkg->items, scope);
+  }
 }
 
 void Elaborator::AdoptProceduralTypedefDimsIn(
@@ -320,9 +382,10 @@ void Elaborator::AdoptProceduralTypedefDimsIn(
                                    procedural_typedef_scope_, arena_};
   std::function<void(ModuleItem*)> visit = [&](ModuleItem* item) {
     if (item == nullptr) return;
-    AdoptTypedefDimsInStmt(item->body);
-    for (auto* s : item->func_body_stmts) AdoptTypedefDimsInStmt(s);
-    AdoptSubroutineTypedefDims(item, kScope);
+    ProceduralTypeScope scope{kScope};
+    if (const ClassDecl* cls = MethodClassAmong(*item, items)) scope.cls = cls;
+    AdoptRoutineTypedefDims(item, scope);
+    AdoptClassTypedefDims(ClassOf(*item), kScope);
     for (auto* child : item->gen_body) visit(child);
     visit(item->gen_else);
     for (auto& case_item : item->gen_case_items) {

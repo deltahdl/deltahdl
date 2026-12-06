@@ -32,8 +32,7 @@ TEST(StructureMemberKinds, DISABLED_EventMemberIsTriggeredAndWaitedOn) {
             "got 1\n");
 }
 
-TEST(StructureMemberKinds,
-     DISABLED_AssociativeArrayMemberIsWrittenAndReadByKey) {
+TEST(StructureMemberKinds, AssociativeArrayMemberIsWrittenAndReadByKey) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  struct {int a [string]; int x;} s;\n"

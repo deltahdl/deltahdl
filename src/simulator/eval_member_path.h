@@ -7,6 +7,7 @@
 namespace delta {
 
 class Arena;
+struct AssocArrayObject;
 struct ClassObject;
 struct ClassTypeInfo;
 struct Expr;
@@ -54,6 +55,9 @@ const StructTypeInfo* StructLayoutOfOperand(const Expr* e, SimContext& ctx);
 
 QueueObject* ResolveStructDynMember(const Expr* access, SimContext& ctx,
                                     Arena& arena, bool write);
+
+AssocArrayObject* ResolveStructAssocMember(const Expr* access, SimContext& ctx,
+                                           Arena& arena, bool write);
 
 const StructFieldInfo* ResolveStructMember(const Expr* access, SimContext& ctx);
 

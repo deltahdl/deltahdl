@@ -36,36 +36,32 @@ static void WarnAssocMiss(const AssocArrayObject* aa, std::string_view name,
                           Subclause("7.8.6"));
 }
 
-static Logic4Vec AssocReadStr(AssocArrayObject* aa, const Expr* select,
-                              std::string_view name, SimContext& ctx,
+static Logic4Vec AssocReadStr(const AssocArrayObject* aa,
+                              const AssocElementRead& read, SimContext& ctx,
                               Arena& arena) {
-  const Expr* idx_expr = select->index;
-  auto s = AssocStringKey(EvalExpr(idx_expr, ctx, arena));
-  auto it = aa->str_data.find(s);
+  auto it = aa->str_data.find(AssocStringKey(read.key));
   if (it != aa->str_data.end()) return it->second;
-  WarnAssocMiss(aa, name, ctx, idx_expr->range.start);
-  return AssocDefault(aa, select, ctx, arena);
+  WarnAssocMiss(aa, read.name, ctx, read.select->index->range.start);
+  return AssocDefault(aa, read.select, ctx, arena);
 }
 
-static Logic4Vec AssocReadInt(AssocArrayObject* aa, const Expr* select,
-                              std::string_view name, SimContext& ctx,
+static Logic4Vec AssocReadInt(const AssocArrayObject* aa,
+                              const AssocElementRead& read, SimContext& ctx,
                               Arena& arena) {
-  const Expr* idx_expr = select->index;
-  auto val = EvalExpr(idx_expr, ctx, arena);
-  if (HasUnknownBits(val)) {
+  const Expr* idx_expr = read.select->index;
+  if (HasUnknownBits(read.key)) {
     if (!aa->has_default)
-      ctx.GetDiag().Warning(
-          idx_expr->range.start,
-          "associative array '" + std::string(name) + "': index contains x/z",
-          Subclause("7.8.6"));
-    return AssocDefault(aa, select, ctx, arena);
+      ctx.GetDiag().Warning(idx_expr->range.start,
+                            "associative array '" + std::string(read.name) +
+                                "': index contains x/z",
+                            Subclause("7.8.6"));
+    return AssocDefault(aa, read.select, ctx, arena);
   }
-  auto key =
-      AssocIntKey(val, aa->is_wildcard, aa->index_width, aa->is_index_signed);
-  auto it = aa->int_data.find(key);
+  auto it = aa->int_data.find(AssocIntKey(
+      read.key, aa->is_wildcard, aa->index_width, aa->is_index_signed));
   if (it != aa->int_data.end()) return it->second;
-  WarnAssocMiss(aa, name, ctx, idx_expr->range.start);
-  return AssocDefault(aa, select, ctx, arena);
+  WarnAssocMiss(aa, read.name, ctx, idx_expr->range.start);
+  return AssocDefault(aa, read.select, ctx, arena);
 }
 
 static std::string_view AssocReportName(const Expr* base) {
@@ -75,15 +71,23 @@ static std::string_view AssocReportName(const Expr* base) {
   return base->rhs != nullptr ? base->rhs->text : std::string_view{};
 }
 
+Logic4Vec ReadAssocElement(const AssocArrayObject& aa,
+                           const AssocElementRead& read, SimContext& ctx,
+                           Arena& arena) {
+  Logic4Vec out = aa.is_string_key ? AssocReadStr(&aa, read, ctx, arena)
+                                   : AssocReadInt(&aa, read, ctx, arena);
+  TakeElementSignedness(aa, out);
+  return out;
+}
+
 bool TryAssocSelect(const Expr* expr, SimContext& ctx, Arena& arena,
                     Logic4Vec& out) {
   if (!expr->base || expr->index_end) return false;
   auto* aa = FindAssocArrayOfBase(expr->base, ctx, arena);
   if (!aa) return false;
-  std::string_view name = AssocReportName(expr->base);
-  out = aa->is_string_key ? AssocReadStr(aa, expr, name, ctx, arena)
-                          : AssocReadInt(aa, expr, name, ctx, arena);
-  TakeElementSignedness(*aa, out);
+  const AssocElementRead kRead{expr, EvalExpr(expr->index, ctx, arena),
+                               AssocReportName(expr->base)};
+  out = ReadAssocElement(*aa, kRead, ctx, arena);
   return true;
 }
 

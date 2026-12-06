@@ -68,6 +68,8 @@ struct StructMember;
 uint32_t EvalStructMemberWidth(const StructMember& m);
 uint32_t UnpackedMemberCount(const StructMember& m);
 bool IsDynamicArrayMember(const StructMember& m);
+bool IsAssocArrayMember(const StructMember& m,
+                        const TypedefMap* typedefs = nullptr);
 uint32_t StructMemberStorageWidth(const StructMember& m);
 bool UnpackedMemberBounds(const StructMember& m, int64_t* left, int64_t* right);
 uint32_t EvalStructMemberWidth(const StructMember& m,

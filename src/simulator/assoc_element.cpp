@@ -41,7 +41,7 @@ static AssocArrayObject* AssocOfSelect(const Expr* sel, SimContext& ctx,
                                        ClassObject** owner = nullptr) {
   if (!sel || sel->kind != ExprKind::kSelect) return nullptr;
   if (!sel->base || !sel->index || sel->index_end) return nullptr;
-  return FindAssocArrayOfBase(sel->base, ctx, arena, owner);
+  return FindWrittenAssocArrayOfBase(sel->base, ctx, arena, owner);
 }
 
 static void AnnounceElementChange(const Expr* sel, ClassObject* owner,

@@ -387,11 +387,14 @@ FuncFlow ExecFuncStmt(const Stmt* stmt, const FuncExecCtx& exec) {
   }
 }
 
-static void BindReturnStructLayout(const ModuleItem* func, SimContext& ctx) {
-  if (BindNamedLayout(func->name, func->return_type, ctx)) return;
-  if (func->return_type.struct_members.empty()) return;
+static const StructTypeInfo* BindReturnStructLayout(const ModuleItem* func,
+                                                    SimContext& ctx) {
+  if (BindNamedLayout(func->name, func->return_type, ctx))
+    return NamedLayout(func->return_type, ctx);
+  if (func->return_type.struct_members.empty()) return nullptr;
   const StructTypeInfo* layout = DeclaredTypeLayout(func->return_type, ctx);
   ctx.SetVariableStructType(func->name, layout->type_name);
+  return layout;
 }
 
 static bool ShapeArrayReturnVariable(const ModuleItem* func, SimContext& ctx,
@@ -426,7 +429,7 @@ void ExecFunctionBody(const ModuleItem* func, const Expr* call,
                    ret_width,
                    func->is_static && !func->is_automatic,
                    &named_scopes};
-  BindReturnStructLayout(func, ctx);
+  RecordReturnedLayout(BindReturnStructLayout(func, ctx));
   exec.array_return = ShapeArrayReturnVariable(func, ctx, arena);
   for (auto* s : func->func_body_stmts) {
     if (ExecFuncStmt(s, exec) != FuncFlow::kNext) break;

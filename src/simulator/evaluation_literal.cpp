@@ -21,6 +21,7 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/class_typedef_layout.h"
+#include "simulator/dyn_struct_member.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
@@ -176,7 +177,8 @@ uint32_t NamedMemberWidth(const StructMember& m, SimContext& ctx) {
 }
 
 static uint32_t RunningMemberWidth(const StructMember& m, SimContext& ctx) {
-  if (IsDynamicArrayMember(m)) return kDynamicMemberHandleWidth;
+  if (IsDynamicArrayMember(m) || HoldsAssocMember(m, ctx))
+    return kDynamicMemberHandleWidth;
   uint32_t each = EvalStructMemberWidth(m);
   if (m.nested_type != nullptr) {
     each = DeclaredTypeWidth(*m.nested_type, ctx);

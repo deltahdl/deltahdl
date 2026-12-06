@@ -14,6 +14,8 @@ struct Stmt;
 class SimContext;
 class Arena;
 
+struct AssocArrayObject;
+struct StructFieldInfo;
 struct StructTypeInfo;
 struct ReturnedAggregate {
   std::vector<Logic4Vec> elements;
@@ -25,6 +27,7 @@ struct ReturnedAggregate {
   std::vector<uint32_t> dim_los;
   std::vector<uint32_t> dim_sizes;
   std::vector<bool> dim_descending;
+  const AssocArrayObject* assoc = nullptr;
 };
 
 class FunctionBodyResultScope {
@@ -39,6 +42,7 @@ class FunctionBodyResultScope {
   const Expr* set_aside_base_ = nullptr;
   Logic4Vec set_aside_value_;
   std::optional<ReturnedAggregate> set_aside_aggregate_;
+  const StructTypeInfo* set_aside_layout_ = nullptr;
 };
 
 class CallResultReceiverScope {
@@ -55,6 +59,7 @@ class CallResultReceiverScope {
   const Expr* base_ = nullptr;
   const Expr* outer_base_ = nullptr;
   std::optional<ReturnedAggregate> outer_aggregate_;
+  const StructTypeInfo* outer_layout_ = nullptr;
   SimContext& ctx_;
 };
 
@@ -76,6 +81,8 @@ Logic4Vec EvalWithReturnedAggregate(const Expr* expr, SimContext& ctx,
 
 void RecordReturnedTag(const Expr* returned);
 
+void RecordReturnedLayout(const StructTypeInfo* layout);
+
 void RecordReturnedVariableTag(const Expr* returned, SimContext& ctx);
 
 Logic4Vec EvalWithReturnedTag(const Expr* expr, SimContext& ctx, Arena& arena,
@@ -94,10 +101,17 @@ bool ElementTagKey(const Expr* select, SimContext& ctx, Arena& arena,
 const StructTypeInfo* CallResultStructLayout(const Expr* call, SimContext& ctx,
                                              Arena& arena);
 
+const StructFieldInfo* CallResultField(const Expr* access, SimContext& ctx,
+                                       Arena& arena);
+
 bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
 Logic4Vec ElementOfReturnedAggregate(const ReturnedAggregate& returned,
                                      int64_t idx, Arena& arena);
+
+Logic4Vec ElementOfReturnedSelect(const ReturnedAggregate& returned,
+                                  const Expr* select, const Logic4Vec& index,
+                                  SimContext& ctx, Arena& arena);
 
 bool TryEvalCallResultMember(const Expr* expr, SimContext& ctx, Arena& arena,
                              Logic4Vec& out);

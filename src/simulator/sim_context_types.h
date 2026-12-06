@@ -70,6 +70,7 @@ struct StructFieldInfo {
   bool is_rand = false;
   bool is_randc = false;
   bool is_dynamic = false;
+  bool is_assoc = false;
   uint32_t dyn_elem_width = 0;
   int32_t dyn_max_size = -1;
   const StructTypeInfo* nested = nullptr;

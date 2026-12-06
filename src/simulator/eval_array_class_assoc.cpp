@@ -21,6 +21,7 @@
 #include "simulator/eval_array_element_assoc.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_function_internal.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -458,6 +459,9 @@ AssocArrayObject* FindAssocArrayOfBase(const Expr* base, SimContext& ctx,
     return nullptr;
   }
   if (base->is_scope_resolution) return ScopeResolvedAssocProperty(base, ctx);
+  if (AssocArrayObject* member =
+          ResolveStructAssocMember(base, ctx, arena, false))
+    return member;
   if (base->lhs->kind == ExprKind::kIdentifier && base->lhs->text == "super") {
     const ClassTypeInfo* cls = ctx.CurrentMethodClass();
     if (ctx.CurrentThis() == nullptr || cls == nullptr ||
@@ -469,6 +473,17 @@ AssocArrayObject* FindAssocArrayOfBase(const Expr* base, SimContext& ctx,
   ClassObject* obj = HandleSideObject(base->lhs, ctx, arena);
   if (obj == nullptr) return ctx.FindAssocArray(InstanceMemberKey(base));
   return ResolveOn(obj, obj->type, base->rhs->text, ctx, owner);
+}
+
+AssocArrayObject* FindWrittenAssocArrayOfBase(const Expr* base, SimContext& ctx,
+                                              Arena& arena,
+                                              ClassObject** owner) {
+  if (AssocArrayObject* member =
+          ResolveStructAssocMember(base, ctx, arena, true)) {
+    if (owner != nullptr) *owner = nullptr;
+    return member;
+  }
+  return FindAssocArrayOfBase(base, ctx, arena, owner);
 }
 
 void TypeForeachIterVar(std::string_view iter_name, const AssocArrayObject* aa,

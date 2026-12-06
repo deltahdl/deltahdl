@@ -19,12 +19,15 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/covergroup_instance.h"
+#include "simulator/dyn_struct_member.h"
 #include "simulator/eval_array.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
+#include "simulator/eval_select_assoc.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -80,6 +83,7 @@ ModuleItem* ResolveMethodOnObject(const ClassObject* obj, std::string_view name,
 struct ReturnedRecord {
   std::optional<ReturnedAggregate> aggregate;
   std::string tag;
+  const StructTypeInfo* layout = nullptr;
 };
 
 struct ReturnedAggregateRegister {
@@ -88,6 +92,7 @@ struct ReturnedAggregateRegister {
   int evaluations = 0;
   const Expr* held_base = nullptr;
   std::optional<ReturnedAggregate> held_aggregate;
+  const StructTypeInfo* held_layout = nullptr;
 };
 
 ReturnedAggregateRegister& Register() {
@@ -108,6 +113,23 @@ ReturnedAggregate CaptureArrayRows(std::string_view name, const ArrayInfo& info,
   return agg;
 }
 
+std::optional<ReturnedAggregate> CaptureAssoc(const Expr* returned,
+                                              SimContext& ctx, Arena& arena) {
+  if (returned->kind != ExprKind::kIdentifier) return std::nullopt;
+  const AssocArrayObject* aa = ctx.FindAssocArray(returned->text);
+  if (aa == nullptr) return std::nullopt;
+  auto* copy = arena.Create<AssocArrayObject>(*aa);
+  for (auto& entry : copy->int_data)
+    entry.second = OwnRhsWords(entry.second, arena);
+  for (auto& entry : copy->str_data)
+    entry.second = OwnRhsWords(entry.second, arena);
+  ReturnedAggregate agg;
+  agg.elem_width = aa->elem_width;
+  agg.is_4state = aa->is_4state;
+  agg.assoc = copy;
+  return agg;
+}
+
 std::optional<ReturnedAggregate> CaptureAggregate(const Expr* returned,
                                                   SimContext& ctx,
                                                   Arena& arena) {
@@ -115,6 +137,7 @@ std::optional<ReturnedAggregate> CaptureAggregate(const Expr* returned,
                               returned->kind != ExprKind::kMemberAccess)) {
     return std::nullopt;
   }
+  if (auto assoc = CaptureAssoc(returned, ctx, arena)) return assoc;
   ReturnedAggregate agg;
   if (const QueueObject* q = FindQueueOfBase(returned, ctx, arena)) {
     agg.elem_width = q->elem_width;
@@ -159,12 +182,6 @@ bool ReadLayoutMember(const StructTypeInfo* layout, const Expr* expr,
   return true;
 }
 
-bool TryStructResultMember(const Expr* expr, const Logic4Vec& value,
-                           SimContext& ctx, Arena& arena, Logic4Vec& out) {
-  return ReadLayoutMember(CallResultStructLayout(expr->lhs, ctx, arena), expr,
-                          value, arena, out);
-}
-
 bool IsHandleNamePath(const Expr* e) {
   if (e == nullptr) return false;
   if (e->kind == ExprKind::kIdentifier) return true;
@@ -173,26 +190,52 @@ bool IsHandleNamePath(const Expr* e) {
          IsHandleNamePath(e->lhs);
 }
 
-bool CallsDeclaredSubroutine(const Expr* call, SimContext& ctx, Arena& arena) {
-  if (FindSubroutineTarget(call, ctx, arena).func != nullptr) return true;
-  const ClassTypeInfo* owner = nullptr;
-  const Expr* access = call->lhs;
-  if (access != nullptr && access->kind == ExprKind::kMemberAccess &&
-      !access->is_scope_resolution && access->rhs != nullptr &&
-      access->rhs->kind == ExprKind::kIdentifier &&
-      IsHandleNamePath(access->lhs)) {
-    const ClassObject* obj =
-        ctx.GetClassObject(EvalExpr(access->lhs, ctx, arena).ToUint64());
-    return obj != nullptr &&
-           ResolveMethodOnObject(obj, access->rhs->text, &owner) != nullptr;
+const ModuleItem* ScopedClassMethod(const Expr* access, SimContext& ctx,
+                                    Arena& arena) {
+  const std::string_view kKey = ScopedClassKey(access->lhs, arena);
+  const std::string kName(access->rhs->text);
+  for (const ClassTypeInfo* t = kKey.empty() ? nullptr
+                                             : ctx.FindClassType(kKey);
+       t != nullptr; t = t->parent) {
+    auto it = t->methods.find(kName);
+    if (it != t->methods.end()) return it->second;
   }
+  return nullptr;
+}
+
+const ModuleItem* MemberCallMethod(const Expr* access, SimContext& ctx,
+                                   Arena& arena) {
+  if (access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier)
+    return nullptr;
+  if (access->is_scope_resolution) return ScopedClassMethod(access, ctx, arena);
+  if (!IsHandleNamePath(access->lhs)) return nullptr;
+  const ClassObject* obj =
+      ctx.GetClassObject(EvalExpr(access->lhs, ctx, arena).ToUint64());
+  const ClassTypeInfo* owner = nullptr;
+  return obj == nullptr ? nullptr
+                        : ResolveMethodOnObject(obj, access->rhs->text, &owner);
+}
+
+const ModuleItem* CalledSubroutine(const Expr* call, SimContext& ctx,
+                                   Arena& arena) {
+  if (const ModuleItem* func = FindSubroutineTarget(call, ctx, arena).func)
+    return func;
+  const Expr* access = call->lhs;
+  if (access != nullptr && access->kind == ExprKind::kMemberAccess)
+    return MemberCallMethod(access, ctx, arena);
   std::string_view bare = access == nullptr ? std::string_view(call->text)
                           : access->kind == ExprKind::kIdentifier
                               ? std::string_view(access->text)
                               : std::string_view{};
   const ClassObject* self = ctx.CurrentThis();
-  return self != nullptr && !bare.empty() &&
-         ResolveMethodOnObject(self, bare, &owner) != nullptr;
+  const ClassTypeInfo* owner = nullptr;
+  return self == nullptr || bare.empty()
+             ? nullptr
+             : ResolveMethodOnObject(self, bare, &owner);
+}
+
+bool CallsDeclaredSubroutine(const Expr* call, SimContext& ctx, Arena& arena) {
+  return CalledSubroutine(call, ctx, arena) != nullptr;
 }
 
 const StructTypeInfo* ElementLayoutOfCall(const Expr* call, SimContext& ctx,
@@ -233,11 +276,18 @@ bool TryElementOfCallResultMember(const Expr* expr, SimContext& ctx,
   return true;
 }
 
+size_t ReturnedElementCount(const ReturnedAggregate& returned) {
+  if (returned.assoc == nullptr) return returned.elements.size();
+  return returned.assoc->Size();
+}
+
 bool TryReturnedAggregateMethod(const ReturnedAggregate& returned,
                                 std::string_view method, Arena& arena,
                                 Logic4Vec& out) {
-  if (method != "size") return false;
-  out = MakeLogic4VecVal(arena, 32, returned.elements.size());
+  const bool kCounts =
+      method == "size" || (method == "num" && returned.assoc != nullptr);
+  if (!kCounts) return false;
+  out = MakeLogic4VecVal(arena, 32, ReturnedElementCount(returned));
   out.is_signed = true;
   return true;
 }
@@ -252,6 +302,31 @@ const StructTypeInfo* CallResultStructLayout(const Expr* call, SimContext& ctx,
   return ctx.FindStructType(func->return_type.type_name);
 }
 
+static Logic4Vec EvalCallKeepingLayout(
+    const Expr* expr, SimContext& ctx, Arena& arena,
+    std::optional<ReturnedAggregate>& returned, const StructTypeInfo*& layout) {
+  returned.reset();
+  layout = nullptr;
+  if (expr == nullptr || expr->kind != ExprKind::kCall)
+    return EvalExpr(expr, ctx, arena);
+  auto& reg = Register();
+  if (expr == reg.held_base) {
+    returned = reg.held_aggregate;
+    layout = reg.held_layout;
+    return EvalExpr(expr, ctx, arena);
+  }
+  ++reg.evaluations;
+  reg.completed.aggregate.reset();
+  reg.completed.layout = nullptr;
+  Logic4Vec value = EvalExpr(expr, ctx, arena);
+  --reg.evaluations;
+  returned = std::move(reg.completed.aggregate);
+  layout = reg.completed.layout;
+  reg.completed.aggregate.reset();
+  reg.completed.layout = nullptr;
+  return value;
+}
+
 CallResultReceiverScope::CallResultReceiverScope(const Expr* call,
                                                  SimContext& ctx, Arena& arena)
     : ctx_(ctx) {
@@ -262,12 +337,15 @@ CallResultReceiverScope::CallResultReceiverScope(const Expr* call,
   const Expr* base = CallReceiverStartsAt(call->lhs->lhs);
   if (base == nullptr) return;
   std::optional<ReturnedAggregate> returned;
-  Logic4Vec value = EvalWithReturnedAggregate(base, ctx, arena, returned);
+  const StructTypeInfo* layout = nullptr;
+  Logic4Vec value = EvalCallKeepingLayout(base, ctx, arena, returned, layout);
   auto& reg = Register();
   outer_base_ = reg.held_base;
   outer_aggregate_ = std::move(reg.held_aggregate);
+  outer_layout_ = reg.held_layout;
   reg.held_base = base;
   reg.held_aggregate = std::move(returned);
+  reg.held_layout = layout;
   ctx.SetDeferredArgSnapshot(base, value);
   base_ = base;
 }
@@ -280,6 +358,7 @@ void CallResultReceiverScope::Release() {
   auto& reg = Register();
   reg.held_base = outer_base_;
   reg.held_aggregate = std::move(outer_aggregate_);
+  reg.held_layout = outer_layout_;
   base_ = nullptr;
 }
 
@@ -303,9 +382,11 @@ FunctionBodyResultScope::FunctionBodyResultScope(SimContext& ctx) : ctx_(ctx) {
   set_aside_base_ = reg.held_base;
   set_aside_value_ = *held;
   set_aside_aggregate_ = std::move(reg.held_aggregate);
+  set_aside_layout_ = reg.held_layout;
   ctx.ClearDeferredArgSnapshot(set_aside_base_);
   reg.held_base = nullptr;
   reg.held_aggregate.reset();
+  reg.held_layout = nullptr;
 }
 
 FunctionBodyResultScope::~FunctionBodyResultScope() {
@@ -316,6 +397,7 @@ FunctionBodyResultScope::~FunctionBodyResultScope() {
   ctx_.SetDeferredArgSnapshot(set_aside_base_, set_aside_value_);
   reg.held_base = set_aside_base_;
   reg.held_aggregate = std::move(set_aside_aggregate_);
+  reg.held_layout = set_aside_layout_;
 }
 
 void RecordReturnedAggregate(const Expr* returned, SimContext& ctx,
@@ -345,24 +427,110 @@ void RecordReturnedVariableTag(const Expr* returned, SimContext& ctx) {
   if (!tag.empty()) reg.bodies.back().tag = std::string(tag);
 }
 
+void RecordReturnedLayout(const StructTypeInfo* layout) {
+  auto& reg = Register();
+  if (reg.evaluations == 0 || reg.bodies.empty()) return;
+  reg.bodies.back().layout = layout;
+}
+
+static bool HoldsElements(const StructFieldInfo& field) {
+  return field.is_dynamic || field.is_assoc || field.elem_count > 0;
+}
+
+static ReturnedAggregate AggregateOfMemberBits(const StructFieldInfo& field,
+                                               const Logic4Vec& bits,
+                                               SimContext& ctx, Arena& arena) {
+  ReturnedAggregate agg;
+  agg.is_4state = Is4stateType(field.type_kind);
+  if (field.is_assoc) {
+    AssocArrayObject* held = AssocMemberObject(bits);
+    agg.assoc = held != nullptr ? held : AssocMemberEmpty(field, ctx);
+    agg.elem_width = field.dyn_elem_width;
+    return agg;
+  }
+  if (field.is_dynamic) {
+    const QueueObject* held = DynMemberQueue(bits);
+    if (held == nullptr) held = DynMemberEmpty(field);
+    agg.elem_width = held->elem_width;
+    for (const Logic4Vec& elem : held->elements)
+      agg.elements.push_back(OwnRhsWords(elem, arena));
+    return agg;
+  }
+  const uint32_t kWidth = field.width / field.elem_count;
+  agg.elem_width = kWidth;
+  agg.lo = static_cast<uint32_t>(std::min(field.elem_left, field.elem_right));
+  agg.is_descending = field.elem_left > field.elem_right;
+  for (uint32_t i = 0; i < field.elem_count; ++i)
+    agg.elements.push_back(ExtractBitField(
+        arena, bits, (field.elem_count - 1 - i) * kWidth, kWidth));
+  return agg;
+}
+
+static bool SelectsMemberOfDirectCall(const Expr* expr) {
+  return SelectsNamedMember(expr) && expr->lhs != nullptr &&
+         expr->lhs->kind == ExprKind::kCall;
+}
+
+static Logic4Vec EvalHoldingCall(const Expr* access, const Logic4Vec& value,
+                                 const StructTypeInfo* layout, SimContext& ctx,
+                                 Arena& arena) {
+  auto& reg = Register();
+  if (reg.held_base == access->lhs) return EvalExpr(access, ctx, arena);
+  const Expr* outer_base = reg.held_base;
+  std::optional<ReturnedAggregate> outer_aggregate =
+      std::move(reg.held_aggregate);
+  const StructTypeInfo* outer_layout = reg.held_layout;
+  reg.held_base = access->lhs;
+  reg.held_aggregate.reset();
+  reg.held_layout = layout;
+  ctx.SetDeferredArgSnapshot(access->lhs, value);
+  Logic4Vec member = EvalExpr(access, ctx, arena);
+  ctx.ClearDeferredArgSnapshot(access->lhs);
+  reg.held_base = outer_base;
+  reg.held_aggregate = std::move(outer_aggregate);
+  reg.held_layout = outer_layout;
+  return member;
+}
+
+static Logic4Vec EvalReturnedMember(
+    const Expr* access, SimContext& ctx, Arena& arena,
+    std::optional<ReturnedAggregate>& returned) {
+  std::optional<ReturnedAggregate> whole_aggregate;
+  const StructTypeInfo* layout = nullptr;
+  const Logic4Vec kWhole =
+      EvalCallKeepingLayout(access->lhs, ctx, arena, whole_aggregate, layout);
+  if (layout == nullptr)
+    layout = CallResultStructLayout(access->lhs, ctx, arena);
+  const StructFieldInfo* field =
+      layout == nullptr ? nullptr : FindStructField(layout, access->rhs->text);
+  if (field == nullptr || !HoldsElements(*field))
+    return EvalHoldingCall(access, kWhole, layout, ctx, arena);
+  Logic4Vec bits =
+      ExtractBitField(arena, kWhole, field->bit_offset, field->width);
+  returned = AggregateOfMemberBits(*field, bits, ctx, arena);
+  return bits;
+}
+
+const StructFieldInfo* CallResultField(const Expr* access, SimContext& ctx,
+                                       Arena& arena) {
+  if (!SelectsMemberOfDirectCall(access)) return nullptr;
+  const auto& reg = Register();
+  const StructTypeInfo* layout =
+      access->lhs == reg.held_base ? reg.held_layout : nullptr;
+  if (layout == nullptr)
+    layout = CallResultStructLayout(access->lhs, ctx, arena);
+  return layout == nullptr ? nullptr
+                           : FindStructField(layout, access->rhs->text);
+}
+
 Logic4Vec EvalWithReturnedAggregate(
     const Expr* expr, SimContext& ctx, Arena& arena,
     std::optional<ReturnedAggregate>& returned) {
   returned.reset();
-  if (expr == nullptr || expr->kind != ExprKind::kCall)
-    return EvalExpr(expr, ctx, arena);
-  auto& reg = Register();
-  if (expr == reg.held_base) {
-    returned = reg.held_aggregate;
-    return EvalExpr(expr, ctx, arena);
-  }
-  ++reg.evaluations;
-  reg.completed.aggregate.reset();
-  Logic4Vec value = EvalExpr(expr, ctx, arena);
-  --reg.evaluations;
-  returned = std::move(reg.completed.aggregate);
-  reg.completed.aggregate.reset();
-  return value;
+  if (SelectsMemberOfDirectCall(expr))
+    return EvalReturnedMember(expr, ctx, arena, returned);
+  const StructTypeInfo* layout = nullptr;
+  return EvalCallKeepingLayout(expr, ctx, arena, returned, layout);
 }
 
 Logic4Vec EvalWithReturnedTag(const Expr* expr, SimContext& ctx, Arena& arena,
@@ -547,7 +715,7 @@ std::optional<CallResultSelect> CallResultSelectOf(const Expr* expr) {
 
 bool ReturnsRows(const CallResultSelect& select, SimContext& ctx,
                  Arena& arena) {
-  const ModuleItem* func = FindSubroutineTarget(select.call, ctx, arena).func;
+  const ModuleItem* func = CalledSubroutine(select.call, ctx, arena);
   return func != nullptr && func->return_array_dims.size() > 1;
 }
 
@@ -614,17 +782,22 @@ Logic4Vec EvalCallResultRow(const CallResultSelect& select, SimContext& ctx,
   return value;
 }
 
+bool TryCallResultAssocAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
+  AssocArrayObject* dst = FindAssocArrayOfBase(stmt->lhs, ctx, arena);
+  if (dst == nullptr) return false;
+  std::optional<ReturnedAggregate> returned;
+  EvalWithReturnedAggregate(stmt->rhs, ctx, arena, returned);
+  if (!returned || returned->assoc == nullptr) return true;
+  dst->int_data = returned->assoc->int_data;
+  dst->str_data = returned->assoc->str_data;
+  return true;
+}
+
 }  // namespace
 
-bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (stmt->lhs == nullptr || stmt->rhs == nullptr ||
-      stmt->lhs->kind != ExprKind::kIdentifier)
-    return false;
-  const std::optional<CallResultSelect> kRow =
-      CallResultRowOf(stmt->rhs, ctx, arena);
-  if (!kRow && (stmt->rhs->kind != ExprKind::kCall ||
-                !CallsDeclaredSubroutine(stmt->rhs, ctx, arena)))
-    return false;
+static bool AssignCallResultTo(const Stmt* stmt,
+                               const std::optional<CallResultSelect>& row,
+                               SimContext& ctx, Arena& arena) {
   ClassObject* owner = nullptr;
   QueueObject* q = FindQueueOfBase(stmt->lhs, ctx, arena, &owner);
   const ArrayInfo* dst =
@@ -633,8 +806,8 @@ bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     return false;
   std::optional<ReturnedAggregate> returned;
   Logic4Vec value =
-      kRow ? EvalCallResultRow(*kRow, ctx, arena, returned)
-           : EvalWithReturnedAggregate(stmt->rhs, ctx, arena, returned);
+      row ? EvalCallResultRow(*row, ctx, arena, returned)
+          : EvalWithReturnedAggregate(stmt->rhs, ctx, arena, returned);
   if (!returned && q != nullptr) {
     returned.emplace();
     returned->elements.push_back(value);
@@ -652,6 +825,22 @@ bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return true;
 }
 
+bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
+  if (stmt->lhs == nullptr || stmt->rhs == nullptr ||
+      stmt->lhs->kind != ExprKind::kIdentifier)
+    return false;
+  const std::optional<CallResultSelect> kRow =
+      CallResultRowOf(stmt->rhs, ctx, arena);
+  if (kRow) return AssignCallResultTo(stmt, kRow, ctx, arena);
+  const Expr* call =
+      SelectsMemberOfDirectCall(stmt->rhs) ? stmt->rhs->lhs : stmt->rhs;
+  if (call->kind != ExprKind::kCall ||
+      !CallsDeclaredSubroutine(call, ctx, arena))
+    return false;
+  if (TryCallResultAssocAssign(stmt, ctx, arena)) return true;
+  return AssignCallResultTo(stmt, kRow, ctx, arena);
+}
+
 Logic4Vec ElementOfReturnedAggregate(const ReturnedAggregate& returned,
                                      int64_t idx, Arena& arena) {
   auto size = static_cast<int64_t>(returned.elements.size());
@@ -664,14 +853,32 @@ Logic4Vec ElementOfReturnedAggregate(const ReturnedAggregate& returned,
   return returned.elements[static_cast<size_t>(pos)];
 }
 
+Logic4Vec ElementOfReturnedSelect(const ReturnedAggregate& returned,
+                                  const Expr* select, const Logic4Vec& index,
+                                  SimContext& ctx, Arena& arena) {
+  if (returned.assoc != nullptr) {
+    const Expr* base = select->base;
+    const std::string_view kName = base->kind == ExprKind::kCall
+                                       ? std::string_view(base->callee)
+                                       : std::string_view(base->rhs->text);
+    return ReadAssocElement(*returned.assoc, {select, index, kName}, ctx,
+                            arena);
+  }
+  return ElementOfReturnedAggregate(returned, SelectBoundValue(index), arena);
+}
+
 bool TryEvalCallResultMember(const Expr* expr, SimContext& ctx, Arena& arena,
                              Logic4Vec& out) {
   if (expr != nullptr && expr->kind == ExprKind::kMemberAccess &&
       TryElementOfCallResultMember(expr, ctx, arena, out))
     return true;
   if (!SelectsMemberOfCallResult(expr)) return false;
-  Logic4Vec value = EvalExpr(expr->lhs, ctx, arena);
-  if (TryStructResultMember(expr, value, ctx, arena, out)) return true;
+  std::optional<ReturnedAggregate> returned;
+  const StructTypeInfo* layout = nullptr;
+  Logic4Vec value =
+      EvalCallKeepingLayout(expr->lhs, ctx, arena, returned, layout);
+  if (layout == nullptr) layout = CallResultStructLayout(expr->lhs, ctx, arena);
+  if (ReadLayoutMember(layout, expr, value, arena, out)) return true;
   ClassObject* obj = ctx.GetClassObject(value.ToUint64());
   if (obj == nullptr) return false;
   out = obj->GetProperty(expr->rhs->text, arena);

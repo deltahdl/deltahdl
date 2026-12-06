@@ -215,6 +215,8 @@ static AssocArrayObject* CallReceiverAssoc(const Expr* expr,
     return nullptr;
   }
   method = access->rhs->text;
+  if (method == "delete")
+    return FindWrittenAssocArrayOfBase(access->lhs, ctx, arena);
   return FindAssocArrayOfBase(access->lhs, ctx, arena);
 }
 

@@ -173,7 +173,7 @@ static void AssignAggregate(const AggregateWriteback& write, SimContext& ctx,
                             Arena& arena) {
   ClassObject* owner = nullptr;
   if (write.assoc != nullptr) {
-    auto* dst = FindAssocArrayOfBase(write.actual, ctx, arena, &owner);
+    auto* dst = FindWrittenAssocArrayOfBase(write.actual, ctx, arena, &owner);
     if (dst == nullptr) return;
     dst->int_data.clear();
     dst->str_data.clear();

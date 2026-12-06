@@ -49,6 +49,10 @@ AssocArrayObject* FindAssocArrayOfBase(const Expr* base, SimContext& ctx,
                                        Arena& arena,
                                        ClassObject** owner = nullptr);
 
+AssocArrayObject* FindWrittenAssocArrayOfBase(const Expr* base, SimContext& ctx,
+                                              Arena& arena,
+                                              ClassObject** owner = nullptr);
+
 void TypeForeachIterVar(std::string_view iter_name, const AssocArrayObject* aa,
                         SimContext& ctx);
 

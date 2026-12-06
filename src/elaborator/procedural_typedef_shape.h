@@ -13,6 +13,7 @@
 namespace delta {
 
 class Arena;
+struct ClassDecl;
 struct CompilationUnit;
 struct Expr;
 
@@ -22,6 +23,9 @@ struct ProceduralTypeScope {
   const CompilationUnit* unit;
   const ScopeMap& module_scope;
   Arena& arena;
+  const ClassDecl* cls = nullptr;
+  std::string_view package = {};
+  const ProceduralTypeScope* enclosing = nullptr;
 };
 
 std::optional<SpecializedClassType> ArrayTypedefShape(

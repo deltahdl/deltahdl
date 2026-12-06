@@ -15,6 +15,7 @@
 #include "elaborator/rtlir_enum_member.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_type.h"
+#include "simulator/dyn_struct_member.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
@@ -56,7 +57,8 @@ static uint32_t ElementWidth(const StructMember& m, SimContext& ctx) {
 }
 
 static uint32_t StorageWidth(const StructMember& m, SimContext& ctx) {
-  if (IsDynamicArrayMember(m)) return kDynamicMemberHandleWidth;
+  if (IsDynamicArrayMember(m) || HoldsAssocMember(m, ctx))
+    return kDynamicMemberHandleWidth;
   return ElementWidth(m, ctx) * UnpackedMemberCount(m);
 }
 
@@ -91,6 +93,18 @@ static uint32_t NestedElementWidth(const StructMember& m, SimContext& ctx) {
              : EvalStructMemberWidth(m);
 }
 
+static void RecordHandleMember(const StructMember& m, StructFieldInfo& fi,
+                               SimContext& ctx) {
+  if (IsDynamicArrayMember(m)) {
+    fi.is_dynamic = true;
+    fi.dyn_elem_width = ElementWidth(m, ctx);
+    fi.dyn_max_size = QueueDimMaxSize(m.unpacked_dims.front());
+  } else if (HoldsAssocMember(m, ctx)) {
+    fi.is_assoc = true;
+    fi.dyn_elem_width = ElementWidth(m, ctx);
+  }
+}
+
 static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
                                            uint32_t total_width,
                                            std::string_view type_name,
@@ -114,11 +128,7 @@ static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
     fi.is_signed = m.is_signed;
     fi.is_rand = m.is_rand;
     fi.is_randc = m.is_randc;
-    if (IsDynamicArrayMember(m)) {
-      fi.is_dynamic = true;
-      fi.dyn_elem_width = ElementWidth(m, ctx);
-      fi.dyn_max_size = QueueDimMaxSize(m.unpacked_dims.front());
-    }
+    RecordHandleMember(m, fi, ctx);
     if (!m.type_name.empty()) fi.type_name = NestedLayoutName(m, arena);
     fi.type_kind = FieldKind(m, fi.type_name, ctx);
     if (UnpackedMemberBounds(m, &fi.elem_left, &fi.elem_right))

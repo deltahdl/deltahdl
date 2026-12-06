@@ -401,7 +401,8 @@ bool TryAssocIndexedWrite(const Expr* lhs, const Logic4Vec& rhs_val,
   if (!lhs->base || !lhs->index) return false;
   ClassObject* owner = nullptr;
   auto* aa = ElementAssocOfSelect(lhs->base, ctx, arena, true);
-  if (aa == nullptr) aa = FindAssocArrayOfBase(lhs->base, ctx, arena, &owner);
+  if (aa == nullptr)
+    aa = FindWrittenAssocArrayOfBase(lhs->base, ctx, arena, &owner);
   if (!aa) return false;
   Logic4Vec stored = SizedAssocElementValue(lhs->base, aa, rhs_val, ctx, arena);
   if (aa->is_string_key) {

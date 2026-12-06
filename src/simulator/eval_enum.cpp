@@ -339,6 +339,14 @@ static const EnumTypeInfo* EnumTypeOfSubroutineResult(const Expr* callee,
   return EnumTypeOfDeclaredType(*decl.result, {decl.cls, decl.package}, ctx);
 }
 
+static const EnumTypeInfo* EnumTypeOfReturnedMember(const Expr* e,
+                                                    SimContext& ctx,
+                                                    Arena& arena) {
+  const StructFieldInfo* field = CallResultField(e, ctx, arena);
+  if (field == nullptr || field->type_name.empty()) return nullptr;
+  return ctx.FindEnumType(field->type_name);
+}
+
 static const EnumTypeInfo* EnumTypeOfMemberAccess(const Expr* e,
                                                   SimContext& ctx,
                                                   Arena& arena) {
@@ -350,6 +358,7 @@ static const EnumTypeInfo* EnumTypeOfMemberAccess(const Expr* e,
     if (ReturnsTheEnumType(e->rhs->text)) {
       if (const auto* info = EnumTypeOfExpr(e->lhs, ctx, arena)) return info;
     }
+    if (const auto* info = EnumTypeOfReturnedMember(e, ctx, arena)) return info;
     if (const auto* info = EnumTypeOfClassMember(
             ClassBehindHandle(e->lhs, ctx, arena), e->rhs->text, ctx))
       return info;

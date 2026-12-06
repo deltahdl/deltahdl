@@ -10,7 +10,11 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "elaborator/type_eval.h"
+#include "parser/ast_expr.h"
+#include "parser/ast_type.h"
+#include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/statement_assign_internal.h"
 
 namespace delta {
 
@@ -30,7 +34,65 @@ std::unique_ptr<QueueObject> EmptyOf(const StructFieldInfo& field) {
   return queue;
 }
 
+std::vector<std::unique_ptr<AssocArrayObject>>& AssocTable() {
+  static std::vector<std::unique_ptr<AssocArrayObject>> table(1);
+  return table;
+}
+
+std::unique_ptr<AssocArrayObject> EmptyAssocOf(const StructFieldInfo& field,
+                                               SimContext& ctx) {
+  const Expr* dim = field.unpacked_dims->front();
+  const bool kElem4state = Is4stateType(field.type_kind);
+  const AssocArraySpec kSpec = AssocIndexSpec(dim, kElem4state, ctx);
+  auto aa = std::make_unique<AssocArrayObject>();
+  aa->elem_width = field.dyn_elem_width;
+  aa->is_string_key = IsStringIndexDim(dim, ctx);
+  aa->index_width = kSpec.index_width;
+  aa->is_wildcard = kSpec.is_wildcard;
+  aa->is_4state = kElem4state;
+  aa->is_signed = field.is_signed;
+  aa->is_index_signed = kSpec.is_index_signed;
+  aa->index_class = kSpec.index_class;
+  aa->index_type_name = kSpec.index_type_name;
+  return aa;
+}
+
 }  // namespace
+
+bool HoldsAssocMember(const StructMember& m, const SimContext& ctx) {
+  if (IsAssocArrayMember(m)) return true;
+  if (m.unpacked_dims.size() != 1) return false;
+  const Expr* dim = m.unpacked_dims[0];
+  return dim != nullptr && dim->kind == ExprKind::kIdentifier &&
+         ctx.FindTypeWidth(dim->text) != 0;
+}
+
+AssocArrayObject* AssocMemberObject(const Logic4Vec& handle) {
+  const auto& table = AssocTable();
+  uint64_t index = handle.IsKnown() ? handle.ToUint64() : 0;
+  return index < table.size() ? table[index].get() : nullptr;
+}
+
+AssocArrayObject* AssocMemberEmpty(const StructFieldInfo& field,
+                                   SimContext& ctx) {
+  return ctx.GetArena().Create<AssocArrayObject>(*EmptyAssocOf(field, ctx));
+}
+
+AssocArrayObject* AssocMemberForWrite(Logic4Vec& holder, uint32_t offset,
+                                      const StructFieldInfo& field,
+                                      SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
+  const AssocArrayObject* held =
+      AssocMemberObject(ExtractBitField(arena, holder, offset, field.width));
+  auto copy = held != nullptr ? std::make_unique<AssocArrayObject>(*held)
+                              : EmptyAssocOf(field, ctx);
+  auto& table = AssocTable();
+  uint64_t handle = table.size();
+  table.push_back(std::move(copy));
+  DepositBitField(holder, offset, MakeLogic4VecVal(arena, field.width, handle),
+                  field.width);
+  return table.back().get();
+}
 
 QueueObject* DynMemberQueue(const Logic4Vec& handle) {
   const auto& table = Table();

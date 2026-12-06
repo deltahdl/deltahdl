@@ -653,8 +653,7 @@ Logic4Vec EvalSelect(const Expr* expr, SimContext& ctx, Arena& arena) {
   std::optional<ReturnedAggregate> returned;
   auto base_val = EvalWithReturnedAggregate(expr->base, ctx, arena, returned);
   if (returned && expr->index_end == nullptr)
-    return ElementOfReturnedAggregate(*returned, SelectBoundValue(idx_val),
-                                      arena);
+    return ElementOfReturnedSelect(*returned, expr, idx_val, ctx, arena);
   return SelectFromPackedValue(expr, base_val, idx_val, ctx, arena);
 }
 
