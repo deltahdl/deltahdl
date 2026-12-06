@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import citations
 import rules
 
 
@@ -12,14 +13,31 @@ def main():
         relative = Path(path).resolve().relative_to(root).as_posix()
     except ValueError:
         return
+    problems = new_citation_problems(data, relative, Path(path), tool_input)
     if relative.startswith("test/"):
         block = rules.TEST_RULES
     elif relative.startswith("src/"):
         block = rules.SRC_RULES
     else:
-        return
-    if rules.first_time(data, "file-" + relative):
-        rules.emit_context("PreToolUse", [block])
+        block = None
+    blocks = [block, rules.LRM_RULES] if block and rules.first_time(data, "file-" + relative) else []
+    if problems:
+        rules.deny(problems, blocks)
+    elif blocks:
+        rules.emit_context("PreToolUse", blocks)
+
+
+def new_citation_problems(data, relative, full, tool_input):
+    if not relative.startswith(("src/", "test/", "lib/")) or not relative.endswith((".cpp", ".h")):
+        return []
+    if "content" in tool_input:
+        before = full.read_text(errors="replace") if full.is_file() else ""
+        after = tool_input.get("content") or ""
+    else:
+        before = tool_input.get("old_string") or ""
+        after = tool_input.get("new_string") or ""
+    fresh = set(citations.SUBCLAUSE_ARG.findall(after)) - set(citations.SUBCLAUSE_ARG.findall(before))
+    return citations.unread_problems(data, f"{relative} (a new Subclause citation)", fresh)
 
 
 if __name__ == "__main__":

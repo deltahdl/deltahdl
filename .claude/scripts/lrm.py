@@ -1,0 +1,202 @@
+"""Print a clause of an IEEE standard from its PDF, so a claim about it rests on its text.
+
+python3 .claude/scripts/lrm.py show 10.9 7.9.11      the clauses' own text, in parts
+python3 .claude/scripts/lrm.py show 10.9.1 --part 2  a later part of a long clause
+python3 .claude/scripts/lrm.py search 'default correspondence'
+python3 .claude/scripts/lrm.py --doc 1800.2-2020 show 5.3
+
+A clause's own text runs from its heading to the next heading of any level.
+Each part printed ends with a marker line that the hooks record as read.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+DOCS = {
+    "1800-2023": Path.home() / "IEEE 1800-2023.pdf",
+    "1800.2-2020": Path.home() / "IEEE 1800.2-2020.pdf",
+}
+CACHE = Path.home() / ".cache" / "deltahdl-lrm"
+PART_LINES = 180
+HEADING = re.compile(r"^ {4}(?:(\d+)\. (\S.*)|(\d+(?:\.\d+)+) (\S.*)|Annex ([A-Z])\s*$|([A-Z](?:\.\d+)+) (\S.*))$")
+NOISE = re.compile(
+    r"Copyright ©|Authorized licensed use|Downloaded IEEE|December +reserved|Restrictions apply"
+    r"|^\s*IEEE Std 1800|^\s*IEEE Standard for|^\s*\d{1,4}\s*$"
+)
+MARKER = "[lrm-read {doc} {clause} part {part}/{parts} lines {lines}]"
+
+
+def text_path(doc):
+    return CACHE / f"{doc}.txt"
+
+
+def index_path(doc):
+    return CACHE / f"{doc}.index.json"
+
+
+def ensure_text(doc):
+    path = text_path(doc)
+    if path.is_file():
+        return path
+    CACHE.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["pdftotext", "-layout", str(DOCS[doc]), str(path)], check=True)
+    return path
+
+
+def heading_of(line):
+    found = HEADING.match(line)
+    if not found:
+        return None
+    if found.group(1):
+        return found.group(1), found.group(2).strip()
+    if found.group(3):
+        return found.group(3), found.group(4).strip()
+    if found.group(5):
+        return found.group(5), "Annex " + found.group(5)
+    return found.group(6), found.group(7).strip()
+
+
+def key_of(clause):
+    return clause.split(".")
+
+
+def bumped(part):
+    return str(int(part) + 1) if part.isdigit() else chr(ord(part) + 1)
+
+
+def follows(previous, clause):
+    if previous is None:
+        return clause == "1"
+    old, new = key_of(previous), key_of(clause)
+    if new == old + ["1"]:
+        return True
+    if any(new == old[:depth] + [bumped(old[depth])] for depth in range(len(old))):
+        return True
+    return new == ["A"] and old[0].isdigit()
+
+
+def build_index(doc):
+    lines = ensure_text(doc).read_text(errors="replace").splitlines()
+    headings, previous = [], None
+    for number, line in enumerate(lines):
+        found = heading_of(line)
+        if found is None or "....." in line:
+            continue
+        clause, title = found
+        if follows(previous, clause):
+            headings.append((clause, title, number))
+            previous = clause
+    clauses = {}
+    for position, (clause, title, start) in enumerate(headings):
+        end = headings[position + 1][2] if position + 1 < len(headings) else len(lines)
+        children = [h[0] for h in headings[position + 1:] if h[0].startswith(clause + ".")]
+        clauses[clause] = {"title": title, "start": start, "end": end, "children": children}
+    index_path(doc).write_text(json.dumps(clauses))
+    return clauses
+
+
+def load_index(doc):
+    path = index_path(doc)
+    if path.is_file():
+        return json.loads(path.read_text())
+    return build_index(doc)
+
+
+def normalize(clause):
+    clause = clause.strip().lstrip("§").rstrip(".")
+    found = re.fullmatch(r"Annex\s+([A-Z])", clause)
+    return found.group(1) if found else clause
+
+
+def own_lines(doc, entry):
+    lines = text_path(doc).read_text(errors="replace").splitlines()[entry["start"]:entry["end"]]
+    kept = [line.rstrip()[4:] if line.startswith("    ") else line.rstrip() for line in lines if not NOISE.search(line)]
+    while kept and not kept[-1].strip():
+        kept.pop()
+    squeezed, blank = [], False
+    for line in kept:
+        if not line.strip():
+            if not blank:
+                squeezed.append("")
+            blank = True
+            continue
+        squeezed.append(line)
+        blank = False
+    return squeezed
+
+
+def parts_of(lines):
+    return [lines[start:start + PART_LINES] for start in range(0, max(len(lines), 1), PART_LINES)] or [[]]
+
+
+def show(doc, clauses, part):
+    index = load_index(doc)
+    status = 0
+    for raw in clauses:
+        clause = normalize(raw)
+        entry = index.get(clause)
+        if entry is None:
+            print(f"§{clause}: no such clause in IEEE {doc}.", file=sys.stderr)
+            status = 1
+            continue
+        chunks = parts_of(own_lines(doc, entry))
+        if not 1 <= part <= len(chunks):
+            print(f"§{clause} has {len(chunks)} part(s).", file=sys.stderr)
+            status = 1
+            continue
+        print(f"=== IEEE {doc} §{clause} {entry['title']} (part {part} of {len(chunks)})")
+        print("\n".join(chunks[part - 1]))
+        shown = len(chunks[part - 1])
+        if entry["children"]:
+            direct = [c for c in entry["children"] if c.count(".") == clause.count(".") + 1]
+            print(f"--- subclauses: {', '.join(direct)}")
+        if part < len(chunks):
+            print(f"--- continue with: python3 .claude/scripts/lrm.py --doc {doc} show {clause} --part {part + 1}")
+        print(MARKER.format(doc=doc, clause=clause, part=part, parts=len(chunks), lines=shown))
+    return status
+
+
+def clause_at(index, number):
+    best = None
+    for clause, entry in index.items():
+        if entry["start"] <= number < entry["end"]:
+            best = clause
+    return best
+
+
+def search(doc, pattern):
+    index = load_index(doc)
+    regex = re.compile(pattern, re.I)
+    for number, line in enumerate(text_path(doc).read_text(errors="replace").splitlines()):
+        if regex.search(line) and not NOISE.search(line):
+            clause = clause_at(index, number)
+            if clause is not None:
+                print(f"§{clause}: {line.strip()}")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--doc", default="1800-2023", choices=sorted(DOCS))
+    sub = parser.add_subparsers(dest="command", required=True)
+    shown = sub.add_parser("show")
+    shown.add_argument("clauses", nargs="+")
+    shown.add_argument("--part", type=int, default=1)
+    found = sub.add_parser("search")
+    found.add_argument("pattern")
+    sub.add_parser("index")
+    args = parser.parse_args()
+    if args.command == "show":
+        return show(args.doc, args.clauses, args.part)
+    if args.command == "search":
+        return search(args.doc, args.pattern)
+    build_index(args.doc)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

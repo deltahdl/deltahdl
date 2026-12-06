@@ -19,9 +19,10 @@ def main():
     if scratch is not None and (scratch / PUSH_STATE).is_file():
         text = (scratch / PUSH_STATE).read_text(errors="replace")
         parts.append(f"The per-push state file {scratch / PUSH_STATE} reads:\n{text[:PUSH_STATE_LIMIT]}")
+    parts.append(rules.LRM_RULES)
     parts.append(
         "The rules for commits, pushes, issues and each file arrive again at the commit, push, gh issue command "
-        "or first edit of a file they govern."
+        "or first edit of a file they govern; no clause counts as shown any more, so show each again before citing it."
     )
     print("\n\n".join(parts))
 

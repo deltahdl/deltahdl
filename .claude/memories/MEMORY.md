@@ -12,7 +12,7 @@ session and the files are recalled by relevance.
 ## The LRM
 
 - [Adherence is the goal](adherence-is-the-goal.md) — full adherence to IEEE 1800-2023 is the only aim; never advise a release, a nearer finish line or fewer findings in its place.
-- [The LRM is the source of truth](lrm-source-of-truth.md) — check every non-cosmetic change, and every statement of what a clause requires, against the clause; the standard beats the linter.
+- [The LRM is the source of truth](lrm-source-of-truth.md) — every claim about the standard cites a sentence read this session; nothing is inferred, deltahdl's diagnostics are never the source, and a silence is filed as 'needs decision'; `.claude/scripts/lrm.py show` prints a clause.
 - [A shall outranks an example and a can](shall-outranks-examples-and-can.md) — §1.5 and §1.10 settle a clash inside the standard; only two equal requirements go to a person.
 - [One edition only](single-edition-1800-2023.md) — IEEE 1800-2023 alone; another edition's numbering is translated to 2023 and never carried into deltahdl.
 - [Annex files are not edited](annex-files-are-not-edited.md) — `vpi_user.h` is Annex K.2's text byte for byte; a platform shim goes in the build, never in the file.

@@ -42,6 +42,12 @@ For this issue:
 - Label an issue 'needs decision' only after checking it against both standards, the rules and its links; when it truly needs a person, rewrite its title and body, label it, and move on to the next issue.
 - Sections open with ## headings, the standard is cited and never quoted, and only jdrowne's comments count."""
 
+LRM_RULES = """\
+Claims about a standard:
+- Before stating what IEEE 1800-2023 or IEEE 1800.2-2020 requires, allows or forbids, run python3 .claude/scripts/lrm.py show <clause> (add --doc 1800.2-2020 for UVM) and find the sentence or syntax rule that says it; cite that clause. A commit, gh issue command, new Subclause("…") or answer that cites a clause not shown whole since the last compaction, or states a requirement with no clause, is refused.
+- deltahdl's diagnostics, comments, code and tests are what is judged; they are never the source of a rule.
+- Nothing is inferred. When no sentence settles a point, write that the standard does not say, and file the point as an issue labelled 'needs decision' naming the clauses read; it gets no test and no fix until decided."""
+
 CLOSE_RULES = """\
 Before closing this issue:
 - The runs of the push that finished it are judged clean by .claude/scripts/judge_run.py.

@@ -4,6 +4,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import citations
 import comments
 import rules
 
@@ -22,6 +23,11 @@ COMMIT = re.compile(GIT + r"commit\b", re.M)
 PUSH = re.compile(GIT + r"push\b", re.M)
 ADD = re.compile(GIT + r"add\s+([^;&|\n<>]+)", re.M)
 GH_ISSUE = re.compile(COMMAND_START + r"gh\s+issue\s+(create|edit|view|close|reopen|comment)\b([^;&|\n]*)", re.M)
+ISSUE_TEXT_VERBS = {"create", "edit", "comment"}
+TEXT_OPTIONS = {"--body": "body", "-b": "body", "--title": "title", "-t": "title"}
+FILE_OPTIONS = {"--body-file", "-F"}
+CONTROL = {";", "&&", "||", "|", "&", "<<", "<<-", "(", ")"}
+HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\2[ \t]*(?:\n|$)", re.S)
 HEREDOC_START = re.compile(r"(?<!<)<<-?(?!<)\s*(['\"]?)([A-Za-z_]\w*)\1")
 HEREDOC = re.compile(r"\bcommit\b[^\n]*?-F\s*-[^\n]*?<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\2[ \t]*(?:\n|$)", re.S)
 MESSAGE_ARG = re.compile(r"\s-m\s*(\"(?:\\.|[^\"\\])*\"|'[^']*')")
@@ -256,15 +262,17 @@ def tree_findings(root, entries):
     return problems, notes
 
 
-def change_findings(command, root):
+def change_findings(data, command, root):
     problems, notes = [], []
     visible = outside_heredocs(command)
     if COMMIT.search(visible):
         message = commit_message(command, visible, root)
         if message is not None:
             problems += message_problems("The commit message", message)
-        found, noted = tree_findings(root, commit_entries(visible, root))
-        problems += found
+            problems += citations.text_problems(data, "The commit message", message, normative=True)
+        entries = commit_entries(visible, root)
+        found, noted = tree_findings(root, entries)
+        problems += found + citations.diff_problems(data, entries)
         notes += noted
     if PUSH.search(visible):
         entries, messages = push_entries(root)
@@ -273,8 +281,47 @@ def change_findings(command, root):
         found, noted = tree_findings(root, entries)
         problems += [problem for problem in found if problem not in problems]
         notes += [note for note in noted if note not in notes]
-    blocks = [rules.COMMIT_RULES] + notes if COMMIT.search(visible) or PUSH.search(visible) else []
+    blocks = [rules.COMMIT_RULES, rules.LRM_RULES] + notes if COMMIT.search(visible) or PUSH.search(visible) else []
     return problems, blocks
+
+
+def option_texts(command, start, tokens, root):
+    texts = []
+    for position, token in enumerate(tokens):
+        name, _, inline = token.partition("=") if token.startswith("--") else (token, "", "")
+        value = inline or (tokens[position + 1] if position + 1 < len(tokens) else "")
+        if name in TEXT_OPTIONS:
+            texts.append((TEXT_OPTIONS[name], value))
+        elif name in FILE_OPTIONS and value == "-":
+            found = HEREDOC_BODY.search(command, start)
+            texts.append(("body", found.group(3) if found else ""))
+        elif name in FILE_OPTIONS and value:
+            path = Path(value) if Path(value).is_absolute() else root / value
+            texts.append(("body", path.read_text(errors="replace") if path.is_file() else ""))
+    return texts
+
+
+def issue_text_problems(data, command, root):
+    problems = []
+    visible = outside_heredocs(command)
+    for found in GH_ISSUE.finditer(visible):
+        if found.group(1) not in ISSUE_TEXT_VERBS:
+            continue
+        start = visible.find("gh", found.start())
+        lexer = shlex.shlex(command[start:], posix=True, punctuation_chars=";&|<>()")
+        lexer.whitespace_split = True
+        tokens = []
+        try:
+            for token in lexer:
+                if token in CONTROL:
+                    break
+                tokens.append(token)
+        except ValueError:
+            problems.append("The gh issue command could not be read for its text; write the body to a file and pass --body-file.")
+            continue
+        for kind, text in option_texts(command, start, tokens, root):
+            problems += citations.text_problems(data, f"The issue {kind}", text, normative=kind == "body")
+    return problems
 
 
 def issue_blocks(data, command):
@@ -287,7 +334,7 @@ def issue_blocks(data, command):
             if number and rules.first_time(data, f"issue-{number.group(1)}"):
                 blocks.append(rules.ISSUE_RULES)
         else:
-            blocks.append(rules.ISSUE_RULES)
+            blocks += [rules.ISSUE_RULES, rules.LRM_RULES]
     return list(dict.fromkeys(blocks))
 
 
@@ -307,8 +354,8 @@ def main():
     command = (data.get("tool_input") or {}).get("command") or ""
     root = rules.project_dir(data)
     problems = short_sha_problems(command)
-    found, blocks = change_findings(command, root)
-    problems += found
+    found, blocks = change_findings(data, command, root)
+    problems += found + issue_text_problems(data, command, root)
     blocks += issue_blocks(data, command) + touch_blocks(data, command)
     if problems:
         rules.deny(problems, blocks)

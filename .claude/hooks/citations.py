@@ -1,0 +1,193 @@
+import json
+import re
+import sys
+from pathlib import Path
+
+import rules
+
+LRM_SCRIPT = "python3 .claude/scripts/lrm.py"
+CACHE = Path.home() / ".cache" / "deltahdl-lrm"
+LEDGER = "lrm_read.txt"
+SHOWN_LIMIT = 25000
+MARKER = re.compile(r"^\[lrm-read (\S+) (\S+) part (\d+)/(\d+) lines (\d+)\]$", re.M)
+SECTION = re.compile(r"§\s?((?:\d+|[A-Z])(?:\.\d+)*)")
+ANNEX = re.compile(r"\bAnnex ([A-Z](?:\.\d+)*)\b")
+BARE = re.compile(
+    r"(?:\(|\b(?:under|per|see|in|of|by|from|and|or|subclause|clause)\s+)(\d{1,2}(?:\.\d{1,3}){1,4})(?![\d.]*\d)",
+    re.I,
+)
+SUBCLAUSE_ARG = re.compile(r'Subclause\("([^"]+)"\)')
+NORMATIVE = re.compile(
+    r"\b(shall|illegal|legal|forbids?|forbidden|permits?|permitted|is an error|mandatory|the (?:standard|LRM)|IEEE 1800)\b",
+    re.I,
+)
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n\s*(?:[-*]|\d+\.)\s+|\n{2,}")
+CODE_SPAN = re.compile(r"`[^`\n]*`")
+
+
+def ledger_path(data):
+    stamps = rules.stamp_dir(data)
+    return stamps / LEDGER if stamps is not None else None
+
+
+def known_clauses():
+    clauses = set()
+    for path in CACHE.glob("*.index.json"):
+        try:
+            clauses |= set(json.loads(path.read_text()))
+        except ValueError:
+            continue
+    return clauses
+
+
+def read_clauses(data):
+    path = ledger_path(data)
+    if path is None or not path.is_file():
+        return set()
+    parts = {}
+    for line in path.read_text().splitlines():
+        fields = line.split()
+        if len(fields) == 4:
+            parts.setdefault((fields[0], fields[1], int(fields[3])), set()).add(int(fields[2]))
+    return {clause for (_, clause, total), seen in parts.items() if seen >= set(range(1, total + 1))}
+
+
+def record(data, output):
+    path = ledger_path(data)
+    found = MARKER.findall(output)
+    if path is None or not found:
+        return []
+    if len(output) > SHOWN_LIMIT:
+        return [
+            "That lrm.py output was too long to be shown whole, so no clause in it counts as read: "
+            "show one clause, or one part, per call."
+        ]
+    lines = output.splitlines()
+    whole = []
+    for doc, clause, part, total, count in found:
+        header = f"=== IEEE {doc} §{clause} "
+        marker = f"[lrm-read {doc} {clause} part {part}/{total} lines {count}]"
+        end = lines.index(marker)
+        starts = [n for n in range(end) if lines[n].startswith(header) and f"(part {part} of {total})" in lines[n]]
+        if starts and end - starts[-1] - 1 >= int(count):
+            whole.append((doc, clause, part, total))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as ledger:
+        for doc, clause, part, total in whole:
+            ledger.write(f"{doc} {clause} {part} {total}\n")
+    if len(whole) < len(found):
+        return ["Part of that lrm.py output was cut, so only the parts shown whole count as read: show without head, tail or grep."]
+    return []
+
+
+def cited(text, bare):
+    ids = {found.rstrip(".") for found in SECTION.findall(text)}
+    ids |= set(ANNEX.findall(text))
+    if bare:
+        known = known_clauses()
+        ids |= {found for found in BARE.findall(text) if found in known}
+    return ids
+
+
+def unread_problems(data, label, ids):
+    if not ids:
+        return []
+    known = known_clauses()
+    read = read_clauses(data)
+    problems = []
+    for clause in sorted(ids, key=lambda c: [int(p) if p.isdigit() else ord(p) - 1000 for p in c.split(".")]):
+        if known and clause not in known:
+            problems.append(f"{label} cites §{clause}, which neither standard has: check the number with {LRM_SCRIPT} search.")
+        elif clause not in read:
+            problems.append(
+                f"{label} cites §{clause}, which has not been shown since the last compaction: run "
+                f"{LRM_SCRIPT} show {clause}, find the sentence that says it, and cite that, or drop the claim."
+            )
+    return problems
+
+
+def uncited_problems(label, text):
+    problems = []
+    for sentence in SENTENCE_END.split(CODE_SPAN.sub("", text)):
+        sentence = " ".join(sentence.split())
+        if NORMATIVE.search(sentence) and not cited(sentence, bare=True):
+            problems.append(
+                f"{label} states what the standard requires without a clause: '{sentence[:160]}'. "
+                "Cite the clause whose sentence says it, or, when none does, file the point as 'needs decision'."
+            )
+    return problems
+
+
+def text_problems(data, label, text, normative):
+    problems = unread_problems(data, label, cited(text, bare=True))
+    if normative:
+        problems += uncited_problems(label, text)
+    return problems
+
+
+def diff_problems(data, entries):
+    ids, where = set(), {}
+    for path, _, _, diff in entries:
+        if not path.startswith(("src/", "test/", "lib/")) or not path.endswith((".cpp", ".h")):
+            continue
+        for line in (diff or "").splitlines():
+            if line.startswith("+") and not line.startswith("+++"):
+                for clause in SUBCLAUSE_ARG.findall(line):
+                    ids.add(clause)
+                    where.setdefault(clause, path)
+    problems = []
+    for problem in unread_problems(data, "The change", ids):
+        clause = problem.split("§", 1)[1].split(",", 1)[0]
+        problems.append(problem.replace("The change", f"{where.get(clause, 'The change')} (Subclause(\"{clause}\"))", 1))
+    return problems
+
+
+def last_answer(transcript):
+    entries = []
+    for line in Path(transcript).read_text(errors="replace").splitlines():
+        try:
+            entries.append(json.loads(line))
+        except ValueError:
+            continue
+    texts = []
+    for entry in reversed(entries):
+        message = entry.get("message") or {}
+        content = message.get("content")
+        if entry.get("type") == "system" and entry.get("subtype") in ("stop_hook_summary", "compact_boundary"):
+            break
+        if entry.get("type") == "user" and not entry.get("isMeta"):
+            if isinstance(content, str) or any(isinstance(b, dict) and b.get("type") == "text" for b in content or []):
+                break
+            continue
+        if entry.get("type") == "assistant" and isinstance(content, list):
+            texts += [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
+    return "\n".join(reversed(texts))
+
+
+def hook_stop():
+    data = rules.read_input()
+    transcript = data.get("transcript_path")
+    if not transcript or not Path(transcript).is_file():
+        return
+    problems = text_problems(data, "The answer", last_answer(transcript), normative=True)
+    if problems:
+        print(json.dumps({"decision": "block", "reason": "\n".join(problems + [rules.LRM_RULES])}))
+
+
+def hook_record():
+    data = rules.read_input()
+    response = data.get("tool_response")
+    output = response if isinstance(response, str) else json.dumps(response)
+    if isinstance(response, dict):
+        output = "\n".join(str(response.get(key) or "") for key in ("stdout", "stderr")) or output
+    notes = record(data, output)
+    if notes:
+        rules.emit_context("PostToolUse", notes)
+
+
+def hook_prompt():
+    rules.emit_context("UserPromptSubmit", [rules.LRM_RULES])
+
+
+if __name__ == "__main__":
+    {"hook-stop": hook_stop, "hook-record": hook_record, "hook-prompt": hook_prompt}[sys.argv[1]]()
