@@ -352,9 +352,6 @@ TEST(AggregateExpressionSim, AggregatesCompareInAClassInterfaceAndProgram) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-// §11.2.2 with §7.5: a dynamic member of a nested structure is compared by
-// its elements as well, and a difference in an earlier member is not undone
-// by an equal nested one.
 TEST(AggregateEqualityRun, ANestedStructuresDynamicMemberIsComparedToo) {
   SimFixture f;
   std::string out = RunCapture(
