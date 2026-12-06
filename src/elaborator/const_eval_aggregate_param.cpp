@@ -22,6 +22,7 @@
 #include "elaborator/type_eval.h"
 #include "elaborator/type_key_match.h"
 #include "elaborator/unit_param_values.h"
+#include "elaborator/unpacked_array_type.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 
@@ -100,6 +101,8 @@ struct Slot {
   size_t position = 0;
   const StructMember* member = nullptr;
   int64_t index = 0;
+  bool keyed = false;
+  std::optional<std::string> text;
 };
 
 struct PickedItem {
@@ -300,10 +303,37 @@ PartShape MemberShape(const PartShape& owner, const StructMember& member) {
                    owner.scope};
 }
 
+bool IsKeyedDim(const PartShape& shape) {
+  const Expr* dim = shape.dims[shape.dim_at];
+  if (dim == nullptr || IsQueueDim(dim)) return false;
+  if (dim->kind == ExprKind::kIdentifier && dim->text == "*") return true;
+  return IndexDimType(dim).has_value() &&
+         !FoldUnpackedDimBounds(dim, *shape.scope).has_value();
+}
+
+std::optional<Slot> KeySlot(PartShape& shape, const Expr* key,
+                            const ScopeMap& scope) {
+  Slot slot;
+  slot.keyed = true;
+  std::optional<DataType> index = IndexDimType(shape.dims[shape.dim_at]);
+  if (index && index->kind == DataTypeKind::kString)
+    slot.text = ConstEvalString(key, scope);
+  std::optional<int64_t> value;
+  if (slot.text)
+    value = 0;
+  else if (!IndexHoldsXZ(key))
+    value = ConstEvalInt(key, scope);
+  if (!value) return std::nullopt;
+  slot.index = *value;
+  ++shape.dim_at;
+  return slot;
+}
+
 std::optional<Slot> ReaderStep(const Expr* step, const PartShape& owner,
                                PartShape& shape, const ScopeMap& scope) {
   if (step->kind == ExprKind::kSelect) {
     if (!shape.HasDims()) return std::nullopt;
+    if (IsKeyedDim(shape)) return KeySlot(shape, step->index, scope);
     std::optional<int64_t> pos = PositionOf(shape, step->index, scope);
     if (!pos) return std::nullopt;
     ++shape.dim_at;
@@ -405,6 +435,7 @@ std::optional<PickedItem> TypeOrDefault(const PartState& state,
 
 bool KeyNamesSlot(const Expr* key, const Slot& slot, const ScopeMap& scope) {
   if (slot.member != nullptr) return key->text == slot.member->name;
+  if (slot.text) return ConstEvalString(key, scope) == slot.text;
   return ConstEvalInt(key, scope) == slot.index;
 }
 
@@ -434,7 +465,8 @@ bool Advance(PartState& state, Slot slot) {
   if (state.shape.HasDims() != (slot.member == nullptr)) return false;
   if (slot.member != nullptr)
     return Descend(state, slot, MemberShape(state.shape, *slot.member));
-  slot.index = IndexAt(state.shape, static_cast<int64_t>(slot.position));
+  if (!slot.keyed)
+    slot.index = IndexAt(state.shape, static_cast<int64_t>(slot.position));
   PartShape target = state.shape;
   ++target.dim_at;
   return Descend(state, slot, std::move(target));
@@ -677,6 +709,14 @@ struct ReadShape {
   bool invalid = false;
 };
 
+bool ElementIsAbsent(const Expr* select, const PartShape& shape,
+                     const ScopeMap& scope) {
+  const Expr* dim = shape.dims[shape.dim_at];
+  if (dim != nullptr && !IsQueueDim(dim) && !IsKeyedDim(shape)) return false;
+  std::optional<LocatedPart> owner = LocatePart(StepBase(select), scope);
+  return owner.has_value() && !TakeStep(*owner, select, scope);
+}
+
 std::optional<ReadShape> ShapeOfAnyRead(const Expr* expr,
                                         const ScopeMap& scope) {
   if (!IsPartStep(expr)) {
@@ -687,7 +727,8 @@ std::optional<ReadShape> ShapeOfAnyRead(const Expr* expr,
   std::optional<ReadShape> read = ShapeOfAnyRead(StepBase(expr), scope);
   if (!read) return std::nullopt;
   if (expr->kind == ExprKind::kSelect && read->shape.HasDims() &&
-      IndexIsInvalid(read->shape, expr->index, scope)) {
+      (IndexIsInvalid(read->shape, expr->index, scope) ||
+       ElementIsAbsent(expr, read->shape, scope))) {
     read->invalid = true;
     ++read->shape.dim_at;
     return read;

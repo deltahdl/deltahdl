@@ -367,11 +367,12 @@ TEST(ParameterElementInvalidIndex,
                        "  localparam int held = D[1] + Q[0] + AS[\"b\"] + "
                        "AI[3];\n"
                        "  localparam int outside = D[3] + Q[2] + D[1'bx] + "
-                       "Q['z];\n"
+                       "Q['z] + 40;\n"
                        "  initial $display(\"%0d %0d\", held, outside);\n"
                        "endmodule\n",
                        f),
-            "21 0\n");
+            "21 40\n");
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

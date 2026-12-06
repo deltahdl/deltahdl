@@ -760,4 +760,31 @@ TEST(LocalparamElaboration,
       "1 2 3 0 1 4 9\n");
 }
 
+TEST(LocalparamElaboration,
+     AnAssociativeParameterReadAtAVariableKeyIsReportedBesideAConstantKey) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  parameter int AI [int] = '{3: 8};\n"
+      "  parameter int AS [string] = '{\"b\": 7};\n"
+      "  int v;\n"
+      "  string s;\n"
+      "  localparam int N = AI[v];\n"
+      "  localparam int M = AS[s];\n"
+      "  localparam int K = AI[3] + AS[\"b\"];\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "localparam 'N' initializer is not a constant expression", 6, "6.20.4"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "localparam 'M' initializer is not a constant expression", 7, "6.20.4"));
+  EXPECT_FALSE(ReportedError(
+      f.diag.Diagnostics(),
+      "localparam 'K' initializer is not a constant expression", 8, "6.20.4"));
+  ASSERT_NE(design, nullptr);
+  EXPECT_EQ(ParamValue(design, "K"), 15);
+}
+
 }  // namespace

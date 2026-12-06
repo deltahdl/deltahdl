@@ -75,4 +75,70 @@ TEST(UnsizedArrayParameterReads,
             kUnsizedParamsPrinted);
 }
 
+constexpr std::string_view kKeyedParams =
+    "  typedef byte key_t;\n"
+    "  localparam int N = 2;\n"
+    "  parameter int F [N] = '{1, 2};\n"
+    "  parameter int AI [int] = '{3: 8, -1: 2};\n"
+    "  parameter int AS [string] = '{\"a\": 6, \"a_long_key_name\": 7};\n"
+    "  parameter int AB [byte] = '{5: 4};\n"
+    "  parameter int AT [key_t] = '{9: 1};\n"
+    "  parameter int AW [*] = '{2: 3};\n"
+    "  parameter int AD [int] = '{1: 5, default: 9};\n"
+    "  parameter int AF [int][2] = '{3: '{1, 2}};\n"
+    "  parameter int DD [][] = '{'{1}, '{2}};\n"
+    "  parameter string SS [int] = '{1: \"hi\"};\n"
+    "  parameter real RA [string] = '{\"x\": 1.5};\n"
+    "  localparam int LP = AI[3] + AS[\"a_long_key_name\"] + AB[5] + AT[9] +\n"
+    "                      AW[2] + AI[-1] + F[1];\n"
+    "  localparam int LA = AI[4] + AS[\"a_long\"] + AW[7] + AI['x] + 40;\n"
+    "  localparam int LD = AD[1] * 10 + AD[2];\n"
+    "  localparam int LN = AF[3][1] * 10 + AF[9][1] + DD[1][0] * 100 +\n"
+    "                      DD[5][0] + DD[1][5];\n"
+    "  localparam string LS = SS[1];\n"
+    "  localparam string LE = SS[2];\n"
+    "  localparam real LR = RA[\"x\"];\n"
+    "  localparam real LZ = RA[\"y\"];\n"
+    "  logic [AI[3]:0] wa;\n";
+
+std::string KeyedParamReads(std::string_view prefix) {
+  return std::format(
+      "  initial $display(\"%0d %0d %0d %0d %s|%s| %0.1f %0.1f %0d\",\n"
+      "      {0}LP, {0}LA, {0}LD, {0}LN, {0}LS, {0}LE, {0}LR, {0}LZ,\n"
+      "      $bits({0}wa));\n",
+      prefix);
+}
+
+constexpr std::string_view kKeyedParamsPrinted =
+    "27 40 59 220 hi|| 1.5 0.0 9\n";
+
+TEST(UnsizedArrayParameterReads,
+     AnAssociativeParametersElementFoldsByItsKeyInEachScope) {
+  {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::format("module top;\n{}{}endmodule\n",
+                                     kKeyedParams, KeyedParamReads("")),
+                         f),
+              kKeyedParamsPrinted);
+    EXPECT_FALSE(f.has_errors);
+  }
+  {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::format("package pk;\n{}endpackage\n"
+                                     "module top;\n{}endmodule\n",
+                                     kKeyedParams, KeyedParamReads("pk::")),
+                         f),
+              kKeyedParamsPrinted);
+    EXPECT_FALSE(f.has_errors);
+  }
+  {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::format("{}module top;\n{}endmodule\n",
+                                     kKeyedParams, KeyedParamReads("")),
+                         f),
+              kKeyedParamsPrinted);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
 }  // namespace
