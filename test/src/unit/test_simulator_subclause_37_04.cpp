@@ -52,7 +52,6 @@ PLI_INT32 ReadFigureOneCalltf(PLI_BYTE8*) {
 class VpiDataModelDiagramKeys : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     g_net_name.clear();
     g_net_full_name.clear();
     g_module_full_name.clear();
@@ -63,9 +62,9 @@ class VpiDataModelDiagramKeys : public ::testing::Test {
     g_nets_scanned = 0;
     g_iteration_found_the_net = false;
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(VpiDataModelDiagramKeys, FigureOneIsReadByTheThreeKeys) {

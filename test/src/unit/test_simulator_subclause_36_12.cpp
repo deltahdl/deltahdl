@@ -25,9 +25,6 @@ namespace {
 
 class VpiCompatibility : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   std::vector<vpiHandle> ScanAll(vpiHandle it) {
     std::vector<vpiHandle> seen;
     if (it == nullptr) return seen;
@@ -36,6 +33,7 @@ class VpiCompatibility : public ::testing::Test {
   }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(VpiCompatibility, ARegIterationOnAnArrayRetrievesElementsOfEveryKind) {
@@ -216,7 +214,6 @@ constexpr std::array<int, 2> kThe1364WithoutRegsModes = {vpiMode1364v1995,
 class VpiTableRowsPerMode : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     Fill(memory_, vpiRegArray, word_, vpiReg);
     Fill(integer_array_, vpiRegArray, integer_word_, vpiIntegerVar);
     Fill(time_array_, vpiRegArray, time_word_, vpiTimeVar);
@@ -234,7 +231,6 @@ class VpiTableRowsPerMode : public ::testing::Test {
                        &time_array_, &real_array_, &int_var_};
     for (VpiObject* child : scope_.children) child->parent = &scope_;
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   static void Fill(VpiObject& array, int array_type, VpiObject& word,
                    int word_type) {
@@ -260,6 +256,7 @@ class VpiTableRowsPerMode : public ::testing::Test {
   }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
   VpiObject scope_;
   VpiObject reg_;
   VpiObject memory_;
@@ -283,7 +280,7 @@ TEST_F(VpiTableRowsPerMode, AVariablesIterationExcludesRegsUnder1995And2005) {
   }
   for (int mode : kThe1364WithoutRegsModes) {
     VpiContext ctx;
-    SetGlobalVpiContext(&ctx);
+    const VpiContextInstallation kInstalled(ctx);
     ASSERT_TRUE(ctx.SetDefaultCompatibilityMode(mode));
     EXPECT_EQ(Reached(vpi_iterate(vpiVariables, VpiHandleOf(&scope_))),
               kNoRegs);
@@ -307,7 +304,7 @@ TEST_F(VpiTableRowsPerMode, ARegIterationOnAnArrayKeepsOnlyRegsUnder1364) {
   }
   for (int mode : kThe1364WithoutRegsModes) {
     VpiContext ctx;
-    SetGlobalVpiContext(&ctx);
+    const VpiContextInstallation kInstalled(ctx);
     ASSERT_TRUE(ctx.SetDefaultCompatibilityMode(mode));
     EXPECT_EQ(Reached(vpi_iterate(vpiReg, VpiHandleOf(&mixed_))), kOnlyRegs);
   }
@@ -335,7 +332,7 @@ TEST_F(VpiTableRowsPerMode, ARegArrayIterationKeepsOnlyMemoriesUnder1364) {
   }
   for (int mode : kThe1364WithoutRegsModes) {
     VpiContext ctx;
-    SetGlobalVpiContext(&ctx);
+    const VpiContextInstallation kInstalled(ctx);
     ASSERT_TRUE(ctx.SetDefaultCompatibilityMode(mode));
     EXPECT_EQ(Reached(vpi_iterate(vpiRegArray, VpiHandleOf(&scope_))),
               kOnlyMemories);
@@ -359,7 +356,7 @@ TEST_F(VpiTableRowsPerMode, EachApplicationKeepsItsOwnModeBesideTheDefault) {
   EXPECT_EQ(Reached(vpi_iterate(vpiVariables, VpiHandleOf(&scope_))),
             AllVariables());
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   ASSERT_TRUE(ctx.SetDefaultCompatibilityMode(vpiMode1364v2001));
   EXPECT_EQ(Reached(vpi_iterate_1800v2009(vpiVariables, VpiHandleOf(&scope_))),
             AllVariables());
@@ -369,7 +366,6 @@ TEST_F(VpiTableRowsPerMode, EachApplicationKeepsItsOwnModeBesideTheDefault) {
 class VpiInterfaceDeclPerMode : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     class_vif_.type = vpiVirtualInterfaceVar;
     class_defn_.type = vpiClassDefn;
     class_defn_.children = {&class_vif_};
@@ -383,7 +379,6 @@ class VpiInterfaceDeclPerMode : public ::testing::Test {
     module_.children = {&module_vif_};
     module_vif_.parent = &module_;
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   static std::vector<int> TypesReached(vpiHandle it) {
     std::vector<int> types;
@@ -393,6 +388,7 @@ class VpiInterfaceDeclPerMode : public ::testing::Test {
   }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
   VpiObject class_defn_;
   VpiObject class_vif_;
   VpiObject typespec_;
@@ -421,7 +417,7 @@ TEST_F(VpiInterfaceDeclPerMode,
   }
   for (int mode : kThe2005And2009Modes) {
     VpiContext ctx;
-    SetGlobalVpiContext(&ctx);
+    const VpiContextInstallation kInstalled(ctx);
     ASSERT_TRUE(ctx.SetDefaultCompatibilityMode(mode));
     EXPECT_NE(vpi_iterate(vpiInterfaceDecl, VpiHandleOf(&class_defn_)),
               nullptr);
@@ -442,7 +438,7 @@ TEST_F(VpiInterfaceDeclPerMode,
   }
   for (int mode : kThe2005And2009Modes) {
     VpiContext ctx;
-    SetGlobalVpiContext(&ctx);
+    const VpiContextInstallation kInstalled(ctx);
     ASSERT_TRUE(ctx.SetDefaultCompatibilityMode(mode));
     EXPECT_EQ(
         TypesReached(vpi_iterate(vpiInterfaceDecl, VpiHandleOf(&module_))),

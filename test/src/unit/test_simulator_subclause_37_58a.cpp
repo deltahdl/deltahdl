@@ -47,14 +47,12 @@ TEST(SimpleExpressionModel, BitSelectConstantSelectRequiresBothConditions) {
 class BitSelectObject : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     vector_.type = vpiIntegerVar;
     index_.type = vpiConstant;
     select_.type = vpiBitSelect;
     select_.parent = &vector_;
     select_.children = {&index_};
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   std::vector<vpiHandle> ScanAll(vpiHandle it) {
     std::vector<vpiHandle> seen;
@@ -67,6 +65,7 @@ class BitSelectObject : public ::testing::Test {
   VpiObject index_;
   VpiObject select_;
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(BitSelectObject, AConstantIndexIntoAStaticVectorIsAConstantSelect) {

@@ -24,9 +24,6 @@ namespace {
 
 class VpiSimEventCb : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   vpiHandle MakeBitSelectHandle(const char* name) {
     sim_ctx_.CreateVariable(name, 1);
     vpi_ctx_.Attach(sim_ctx_);
@@ -41,6 +38,7 @@ class VpiSimEventCb : public ::testing::Test {
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiSimEventCb, ForceCallbackOnBitSelectRejected) {
@@ -177,9 +175,7 @@ class VpiSimEventCbDelivery : public ::testing::Test {
     g_delivered_integer = 0;
     g_delivered_obj = nullptr;
     watched_.type = vpiReg;
-    SetGlobalVpiContext(&vpi_ctx_);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   SourceManager mgr_;
   Arena arena_;
@@ -187,6 +183,7 @@ class VpiSimEventCbDelivery : public ::testing::Test {
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
   VpiObject watched_;
 };
 

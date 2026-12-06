@@ -26,11 +26,9 @@ int RecordTransientEvent(s_cb_data* data) {
 class TransientObjectCallbacks : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     g_reasons.clear();
     g_objects.clear();
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   void RegisterFor(int reason, vpiHandle on = nullptr) {
     s_cb_data data = {};
@@ -41,6 +39,7 @@ class TransientObjectCallbacks : public ::testing::Test {
   }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(TransientObjectCallbacks, FreeingAFrameDeliversEndOfFrame) {

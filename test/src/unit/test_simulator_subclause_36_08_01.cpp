@@ -71,10 +71,8 @@ PLI_INT32 PutsFortyTwoCalltf(PLI_BYTE8*) {
 
 class SizetfInARun : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(SizetfInARun, ASizetfRunsOncePerRegistration) {

@@ -190,7 +190,7 @@ PLI_INT32 ProbeInterconnectCalltf(PLI_BYTE8*) {
 
 TEST(GenericInterconnectDesign, AnInterconnectPortStandsUpAnInterconnectNet) {
   VpiContext vpi_ctx;
-  SetGlobalVpiContext(&vpi_ctx);
+  const VpiContextInstallation kInstalled(vpi_ctx);
   g_interconnect_nets = 0;
   g_interconnect_net_name.clear();
   g_reached_from_the_port = false;

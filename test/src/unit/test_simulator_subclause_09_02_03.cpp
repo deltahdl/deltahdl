@@ -26,10 +26,8 @@ PLI_INT32 ReadAtEndOfSimulation(p_cb_data) {
 
 class FinalBeforeEndOfSimulation : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(FinalBeforeEndOfSimulation, TheCallbackSeesWhatTheFinalProcedureWrote) {
@@ -271,7 +269,6 @@ PLI_INT32 NoteEndOfSimulation(p_cb_data) {
 class FinishFromAFinalProcedure : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&vpi_ctx_);
     s_vpi_systf_data data = {};
     data.type = vpiSysTask;
     data.tfname = VpiText("$finish_now");
@@ -284,7 +281,6 @@ class FinishFromAFinalProcedure : public ::testing::Test {
     g_end_of_simulation_calls = 0;
     g_x_seen_at_end = 0;
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   uint64_t RunToTheEnd(const char* first_final) {
     LowerFixture f;
@@ -307,6 +303,7 @@ class FinishFromAFinalProcedure : public ::testing::Test {
   }
 
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(FinishFromAFinalProcedure, WithoutAFinishEveryFinalProcedureRuns) {

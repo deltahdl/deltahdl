@@ -39,7 +39,7 @@ TEST(IoDeclModel, ExprTargetKindFollowsPassingMode) {
 
 TEST(IoDeclPublic, HandleExprReturnsConnectionChild) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject io_decl;
   io_decl.type = vpiIODecl;
@@ -58,8 +58,6 @@ TEST(IoDeclPublic, HandleExprReturnsConnectionChild) {
   bare.type = vpiIODecl;
   bare.children.push_back(&typespec);
   EXPECT_EQ(ctx.Handle(vpiExpr, &bare), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(IoDeclModel, ByReferenceReportsVpiRefDirection) {

@@ -24,9 +24,6 @@ namespace {
 
 class VpiCoverageControlSim : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   static int Status(CoverageStatus s) { return static_cast<int>(s); }
 
   static constexpr int kSvCovAssertion = 20;
@@ -37,6 +34,7 @@ class VpiCoverageControlSim : public ::testing::Test {
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiCoverageControlSim, SaveAppliesCoverageSaveRules) {

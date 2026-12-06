@@ -86,7 +86,7 @@ TEST(Typespec, OnlyATypespecReachesATypedefAlias) {
 
 TEST(Typespec, AliasInheritsUnderlyingType) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject aliased;
   aliased.type = vpiTimeTypespec;
@@ -96,8 +96,6 @@ TEST(Typespec, AliasInheritsUnderlyingType) {
   EXPECT_EQ(vpi_get(vpiType, VpiHandleOf(&my_time)), vpiTimeTypespec);
   EXPECT_EQ(vpi_get(vpiType, VpiHandleOf(&aliased)),
             vpi_get(vpiType, VpiHandleOf(&my_time)));
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(Typespec, IndexTypespecOnAssociativeArray) {
@@ -273,7 +271,7 @@ TEST(TypespecModel, AnImplicitElementRangeIsNoDeclaredDimension) {
 
 TEST(TypespecModel, AttachToleratesAnEnumWithoutConstantsAndAnUnbuiltVariable) {
   VpiContext vpi_ctx;
-  SetGlobalVpiContext(&vpi_ctx);
+  const VpiContextInstallation kInstalled(vpi_ctx);
   SimFixture f;
   ModuleItem typedef_item;
   typedef_item.kind = ModuleItemKind::kTypedef;
@@ -308,7 +306,6 @@ TEST(TypespecModel, AttachToleratesAnEnumWithoutConstantsAndAnUnbuiltVariable) {
   EXPECT_EQ(vpi_iterate(vpiEnumConst, typespec), nullptr);
   EXPECT_EQ(vpi_scan(it), nullptr);
   EXPECT_EQ(vpi_handle_by_name(VpiText("m.unbuilt"), nullptr), nullptr);
-  SetGlobalVpiContext(nullptr);
 }
 
 class TypespecsOfARun : public VpiDesignRun {

@@ -58,15 +58,13 @@ void StartupRoutine() {
 
 class VpiFunctionAvailability : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   SourceManager mgr_;
   Arena arena_;
   Scheduler scheduler_{arena_};
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiFunctionAvailability, OnlyRegistrationRoutinesAvailableInStartup) {
@@ -253,9 +251,6 @@ PLI_INT32 PrintToAnMcdThroughAList(PLI_UINT32 mcd, const char* format, ...) {
 
 class AvailabilityInARun : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   void RunTheDesign() {
     s_vpi_systf_data keep = {};
     keep.type = vpiSysTask;
@@ -305,6 +300,7 @@ class AvailabilityInARun : public ::testing::Test {
   }
 
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
   SimFixture f_;
   vpiHandle r_ = nullptr;
   vpiHandle a_ = nullptr;

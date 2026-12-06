@@ -11,9 +11,6 @@ using namespace delta;
 
 class VpiErrorRaisingFixture : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   void RaiseError() {
     s_vpi_systf_data data = {};
     data.type = vpiSysTask;
@@ -22,4 +19,5 @@ class VpiErrorRaisingFixture : public ::testing::Test {
   }
 
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };

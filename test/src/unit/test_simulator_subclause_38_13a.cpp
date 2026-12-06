@@ -17,11 +17,7 @@ namespace {
 
 class VpiGetTimeSim : public ::testing::Test {
  protected:
-  void SetUp() override {
-    vpi_ctx_.SetScheduler(&scheduler_);
-    SetGlobalVpiContext(&vpi_ctx_);
-  }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
+  void SetUp() override { vpi_ctx_.SetScheduler(&scheduler_); }
 
   void AdvanceTo(uint64_t t) {
     auto* ev = scheduler_.GetEventPool().Acquire();
@@ -39,6 +35,7 @@ class VpiGetTimeSim : public ::testing::Test {
   Arena arena_;
   Scheduler scheduler_{arena_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiGetTimeSim, SimTimeSplitsAcrossHighAndLow) {
@@ -99,13 +96,12 @@ TEST_F(VpiGetTimeSim, TimeQueueReportsNextFutureEvent) {
 
 TEST_F(VpiGetTimeSim, ATimeQueueWithNoSchedulerReadsZero) {
   VpiContext bare;
-  SetGlobalVpiContext(&bare);
+  const VpiContextInstallation kInstalled(bare);
   VpiHandle tq = bare.CreateTimeQueue();
   s_vpi_time future = {};
   future.type = vpiSimTime;
   future.low = 9;
   vpi_get_time(VpiHandleOf(tq), &future);
-  SetGlobalVpiContext(&vpi_ctx_);
   EXPECT_EQ(future.low, 0u);
 }
 

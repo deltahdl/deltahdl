@@ -431,7 +431,12 @@ VpiContext& GetGlobalVpiContext() {
   return default_context;
 }
 
-void SetGlobalVpiContext(VpiContext* ctx) { g_vpi_context = ctx; }
+VpiContextInstallation::VpiContextInstallation(VpiContext& ctx)
+    : prior_(g_vpi_context) {
+  g_vpi_context = &ctx;
+}
+
+VpiContextInstallation::~VpiContextInstallation() { g_vpi_context = prior_; }
 
 void InvokeVlogStartupRoutines(VlogStartupRoutine* routines) {
   if (!routines) return;

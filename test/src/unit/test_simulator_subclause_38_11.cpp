@@ -21,15 +21,13 @@ namespace {
 
 class VpiGetStringSim : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   SourceManager mgr_;
   Arena arena_;
   Scheduler scheduler_{arena_};
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiGetStringSim, GetStrReturnsNullForNullHandle) {
@@ -130,10 +128,8 @@ void RegisterNameProbe() {
 
 class VpiGetStringInARun : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiGetStringInARun, AnInstanceReportsWhatItIsAnInstanceOf) {

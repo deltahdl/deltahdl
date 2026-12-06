@@ -21,13 +21,12 @@ namespace {
 class ViewportGrantInARun : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     RegisterViewportProbe();
     RunUnderKey(SealedViewportDesignSource(), kViewportExchangeKey, f_);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
   SimFixture f_;
 };
 
@@ -99,7 +98,6 @@ std::string PartiallyGrantedSource() {
 class PartialViewportGrantInARun : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     g_partial = PartialGrantSeen();
     s_vpi_systf_data data = {};
     data.type = vpiSysTask;
@@ -108,9 +106,9 @@ class PartialViewportGrantInARun : public ::testing::Test {
     ASSERT_NE(vpi_register_systf(&data), nullptr);
     RunUnderKey(PartiallyGrantedSource(), kViewportExchangeKey, f_);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
   SimFixture f_;
 };
 
@@ -124,7 +122,7 @@ TEST_F(PartialViewportGrantInARun, AnInstanceThatGeneratedTheObjectIsGranted) {
 
 TEST(ViewportGrantOutsideARun, AViewportNamingNothingGrantsNothing) {
   VpiContext vpi_ctx;
-  SetGlobalVpiContext(&vpi_ctx);
+  const VpiContextInstallation kInstalled(vpi_ctx);
   SimFixture f;
   EnvelopeViewport viewport;
   viewport.object = "absent.q";
@@ -138,7 +136,6 @@ TEST(ViewportGrantOutsideARun, AViewportNamingNothingGrantsNothing) {
   design.top_modules = {&top};
   vpi_ctx.Attach(f.ctx, &design);
   EXPECT_EQ(vpi_handle_by_name(VpiText("absent.q"), nullptr), nullptr);
-  SetGlobalVpiContext(nullptr);
 }
 
 }  // namespace

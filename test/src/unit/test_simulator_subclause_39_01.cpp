@@ -13,16 +13,11 @@ int SimulationCallback(s_cb_data*) { return 0; }
 
 class AssertionApiGeneral : public ::testing::Test {
  protected:
-  void SetUp() override {
-    SetGlobalVpiContext(&vpi_ctx_);
-    SetGlobalAssertionApi(&api_);
-  }
-  void TearDown() override {
-    SetGlobalAssertionApi(nullptr);
-    SetGlobalVpiContext(nullptr);
-  }
+  void SetUp() override { SetGlobalAssertionApi(&api_); }
+  void TearDown() override { SetGlobalAssertionApi(nullptr); }
 
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
   AssertionApi api_;
 };
 

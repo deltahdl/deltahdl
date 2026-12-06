@@ -17,10 +17,8 @@ namespace {
 
 class ClassVariablesAndObjects : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 std::vector<vpiHandle> ScanAll(vpiHandle it) {
@@ -324,7 +322,7 @@ PLI_INT32 ProbeClassVarsCalltf(PLI_BYTE8*) {
 
 TEST(ClassVariablesDesign, ADeclaredClassVariableIsAClassVarObject) {
   VpiContext vpi_ctx;
-  SetGlobalVpiContext(&vpi_ctx);
+  const VpiContextInstallation kInstalled(vpi_ctx);
   g_class_vars_seen = 0;
   g_class_var_name.clear();
   g_declared_type = 0;

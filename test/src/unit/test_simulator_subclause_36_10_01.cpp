@@ -17,9 +17,6 @@ int ErrorCb(s_cb_data*) { return 0; }
 
 class VpiErrorHandling : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   void CallVpiRoutineThatErrors() {
     s_vpi_systf_data data = {};
     data.type = vpiSysTask;
@@ -40,6 +37,7 @@ class VpiErrorHandling : public ::testing::Test {
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiErrorHandling, ChkErrorReturnsZeroWhenNoErrorOccurred) {

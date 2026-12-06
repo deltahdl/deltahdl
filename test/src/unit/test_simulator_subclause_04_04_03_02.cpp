@@ -216,7 +216,7 @@ TEST(PliPreActiveSim, NextSimTimeCallbackRunsAfterThePreponedRegion) {
   Scheduler sched(arena);
   VpiContext vpi;
   vpi.SetScheduler(&sched);
-  SetGlobalVpiContext(&vpi);
+  const VpiContextInstallation kInstalled(vpi);
   std::vector<std::string> order;
   g_next_sim_time_order = &order;
   s_vpi_time time = {};
@@ -230,7 +230,6 @@ TEST(PliPreActiveSim, NextSimTimeCallbackRunsAfterThePreponedRegion) {
   preponed->callback = [&]() { order.push_back("preponed"); };
   sched.ScheduleEvent({5}, Region::kPreponed, preponed);
   sched.Run();
-  SetGlobalVpiContext(nullptr);
   g_next_sim_time_order = nullptr;
   EXPECT_EQ(order, (std::vector<std::string>{"preponed", "next_sim_time"}));
 }

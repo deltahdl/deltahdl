@@ -46,7 +46,7 @@ PLI_INT32 ProbeUdpDefnsCalltf(PLI_BYTE8*) {
 
 TEST(UdpDesign, ADesignsUdpDeclarationIsAUdpDefnObject) {
   VpiContext vpi_ctx;
-  SetGlobalVpiContext(&vpi_ctx);
+  const VpiContextInstallation kInstalled(vpi_ctx);
   g_udp_defns = 0;
   g_udp_def_name.clear();
   g_udp_inputs = 0;

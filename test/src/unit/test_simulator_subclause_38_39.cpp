@@ -37,9 +37,7 @@ class VpiRemoveCbSim : public ::testing::Test {
     g_38_39_fired = 0;
     g_38_39_fired_other = 0;
     watched_.type = vpiReg;
-    SetGlobalVpiContext(&vpi_ctx_);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   static vpiHandle RegisterCounting(int reason, VpiObject* on, int index = 0) {
     s_cb_data cb = {};
@@ -56,6 +54,7 @@ class VpiRemoveCbSim : public ::testing::Test {
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
   VpiObject watched_;
 };
 

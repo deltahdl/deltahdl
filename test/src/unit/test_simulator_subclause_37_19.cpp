@@ -38,7 +38,6 @@ TEST(VariableSelectModel, ConstantSelectRequiresAllThreeConditions) {
 class VariableSelectObject : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     array_.type = vpiArrayVar;
     array_.array_type = vpiStaticArray;
     index_.type = vpiConstant;
@@ -46,7 +45,6 @@ class VariableSelectObject : public ::testing::Test {
     select_.parent = &array_;
     select_.children = {&index_};
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   std::vector<vpiHandle> ScanAll(vpiHandle it) {
     std::vector<vpiHandle> seen;
@@ -59,6 +57,7 @@ class VariableSelectObject : public ::testing::Test {
   VpiObject index_;
   VpiObject select_;
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(VariableSelectObject, AConstantIndexIntoAStaticArrayIsAConstantSelect) {

@@ -66,7 +66,7 @@ TEST(MemoryModel, MemoryWordIterationGatedToRegArray) {
 
 TEST(MemoryPublic, MemoryIterationReturnsRegArrayObjects) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject word;
   word.type = vpiReg;
@@ -84,13 +84,11 @@ TEST(MemoryPublic, MemoryIterationReturnsRegArrayObjects) {
   ASSERT_NE(it, nullptr);
   EXPECT_EQ(VpiObjectOf(vpi_scan(it)), &memory);
   EXPECT_EQ(vpi_scan(it), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(MemoryPublic, MemoryIterationIsNullWhenTheScopeHasNoArray) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject plain;
   plain.type = vpiReg;
@@ -100,13 +98,11 @@ TEST(MemoryPublic, MemoryIterationIsNullWhenTheScopeHasNoArray) {
   scope.children = {&plain};
 
   EXPECT_EQ(vpi_iterate(vpiMemory, VpiHandleOf(&scope)), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(MemoryPublic, IsMemoryDistinguishesARegArrayFromAnyOtherArray) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject reg_word;
   reg_word.type = vpiReg;
@@ -125,8 +121,6 @@ TEST(MemoryPublic, IsMemoryDistinguishesARegArrayFromAnyOtherArray) {
   VpiObject not_an_array;
   not_an_array.type = vpiReg;
   EXPECT_EQ(vpi_get(vpiIsMemory, VpiHandleOf(&not_an_array)), 0);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 class MemoriesOfARun : public VpiDesignRun {

@@ -227,10 +227,8 @@ void RunAModuleOfTwoPaths(SimFixture& f) {
 
 class VpiGetDelaysInARun : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiGetDelaysInARun, TheDesignsModulePathsAreObjectsToRetrieveFrom) {
@@ -331,7 +329,7 @@ TEST_F(MtmDelaysOfARun, AModulePathOfNoWrittenDelayReadsItsRunDelay) {
   path.delays[0] = 7;
   f_.ctx.AcquireSpecifyManager().MutablePathDelays().push_back(path);
   VpiContext reattached;
-  SetGlobalVpiContext(&reattached);
+  const VpiContextInstallation kInstalled(reattached);
   reattached.Attach(f_.ctx);
   std::vector<vpiHandle> paths = ObjectsOf(vpiModPath, By("top"));
   ASSERT_EQ(paths.size(), 1u);

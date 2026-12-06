@@ -12,14 +12,13 @@ namespace {
 class ViewportGrantInABoundRun : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     RegisterViewportProbe();
     RunBoundFromALibrary(SealedViewportDesignSource(), kViewportExchangeKey,
                          f_);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
   SimFixture f_;
 };
 

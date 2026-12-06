@@ -53,9 +53,6 @@ constexpr StmtObject kStatementClassObjects[] = {
 
 class VpiStmtCallbackByType : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   vpiHandle MakeHandleOfType(const char* name, int type) {
     sim_ctx_.CreateVariable(name, 1);
     vpi_ctx_.Attach(sim_ctx_);
@@ -70,6 +67,7 @@ class VpiStmtCallbackByType : public ::testing::Test {
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiStmtCallbackByType, EveryStatementClassObjectQualifies) {

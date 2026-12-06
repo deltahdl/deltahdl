@@ -13,9 +13,8 @@ namespace {
 
 class WhileRepeat : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(WhileRepeat, WhileStatementReachesConditionThroughVpiCondition) {

@@ -15,9 +15,6 @@ using namespace delta;
 
 class VpiSaveRestoreSim : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   void DispatchWith(int reason, int (*cb_rtn)(s_cb_data*), void* probe) {
     s_cb_data reg = {};
     reg.reason = reason;
@@ -34,4 +31,5 @@ class VpiSaveRestoreSim : public ::testing::Test {
   Diagnosed diagnosed_{diag_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };

@@ -21,9 +21,8 @@ namespace {
 
 class TimingCheck : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(TimingCheck, RefAndDataTermsAreReached) {
@@ -158,7 +157,7 @@ PLI_INT32 ProbeTimingChecksCalltf(PLI_BYTE8*) {
 
 TEST(TimingCheckDesign, ADeclaredTimingCheckIsATchkObject) {
   VpiContext vpi_ctx;
-  SetGlobalVpiContext(&vpi_ctx);
+  const VpiContextInstallation kInstalled(vpi_ctx);
   g_tchks_seen = 0;
   g_tchk_type = 0;
   g_ref_term_name.clear();
@@ -475,14 +474,13 @@ TEST_F(TimingChecksOfARun, AnInterfacePortMemberIsATermsExpression) {
 
 TEST(TimingCheckDesign, AnEntryOfNoLoweredTopHangsFromNothing) {
   VpiContext vpi_ctx;
-  SetGlobalVpiContext(&vpi_ctx);
+  const VpiContextInstallation kInstalled(vpi_ctx);
   SimFixture f;
   SpecifyManager& specify = f.ctx.AcquireSpecifyManager();
   specify.MutablePathDelays().push_back(PathDelay{});
   specify.AddTimingCheck(TimingCheckEntry{});
   vpi_ctx.Attach(f.ctx);
   EXPECT_EQ(vpi_iterate(vpiModule, nullptr), nullptr);
-  SetGlobalVpiContext(nullptr);
 }
 
 }  // namespace

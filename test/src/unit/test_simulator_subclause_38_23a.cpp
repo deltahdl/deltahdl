@@ -21,15 +21,13 @@ namespace {
 
 class VpiIterateSim : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   SourceManager mgr_;
   Arena arena_;
   Scheduler scheduler_{arena_};
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiIterateSim, IterateRegsOfAScopeAfterAttach) {
@@ -106,10 +104,8 @@ void RunAModuleOfTwoNets(SimFixture& f) {
 
 class VpiIterateInARun : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiIterateInARun, TheIterationWalksEveryNetTheModuleDeclares) {
@@ -134,7 +130,7 @@ TEST_F(VpiIterateInARun, TheExamplesVectorNetReportsItsSize) {
 
 TEST(VpiIterateRelations, AnUnnamedRelationWalksChildrenOfItsType) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   for (int kind : {vpiLetExpr, vpiInterconnectArray, vpiExtends, vpiTchk,
                    vpiForeachStmt, vpiFor, vpiModPath, vpiCaseItem}) {
     VpiObject event;
@@ -147,12 +143,11 @@ TEST(VpiIterateRelations, AnUnnamedRelationWalksChildrenOfItsType) {
     EXPECT_EQ(VpiObjectOf(vpi_scan(it)), &event) << kind;
     EXPECT_EQ(vpi_scan(it), nullptr) << kind;
   }
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(VpiIterateRelations, AGateArrayElementHasNoIndexIteration) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   VpiObject index;
   index.type = vpiConstant;
   VpiObject gate;
@@ -160,7 +155,6 @@ TEST(VpiIterateRelations, AGateArrayElementHasNoIndexIteration) {
   gate.array_member = true;
   gate.children = {&index};
   EXPECT_EQ(vpi_iterate(vpiIndex, VpiHandleOf(&gate)), nullptr);
-  SetGlobalVpiContext(nullptr);
 }
 
 }  // namespace

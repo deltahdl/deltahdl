@@ -129,7 +129,7 @@ TEST_F(VariablesOfARun, OnlyAnArrayVarHasAnArrayType) {
 
 TEST(VariablesStandingAlone, ReportTheirRandomizationNameAndDecompile) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   ClassObject holder;
   holder.rand_active["s"] = false;
   VpiObject s;
@@ -144,7 +144,6 @@ TEST(VariablesStandingAlone, ReportTheirRandomizationNameAndDecompile) {
   v.name = "v";
   EXPECT_STREQ(vpi_get_str(vpiFullName, VpiHandleOf(&v)), "v");
   EXPECT_STREQ(vpi_get_str(vpiDecompile, VpiHandleOf(&v)), "v");
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST_F(VariablesOfARun, AStructMemberIsAStructUnionMember) {

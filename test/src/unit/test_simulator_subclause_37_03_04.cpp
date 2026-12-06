@@ -73,7 +73,7 @@ TEST(SourceDelayModel, MultipleDelaysAreListOperation) {
 
 TEST(SourceDelayPublic, HandleDelayReturnsSingleConstantExpression) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject cont_assign;
   cont_assign.type = vpiContAssign;
@@ -85,13 +85,11 @@ TEST(SourceDelayPublic, HandleDelayReturnsSingleConstantExpression) {
   ASSERT_EQ(expr, &delay);
   EXPECT_EQ(ctx.Get(vpiType, expr), vpiConstant);
   EXPECT_FALSE(VpiSourceDelayExprIsListOp(expr));
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(SourceDelayPublic, HandleDelayReturnsListOperationForMultipleDelays) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject mod_path;
   mod_path.type = vpiModPath;
@@ -105,13 +103,11 @@ TEST(SourceDelayPublic, HandleDelayReturnsListOperationForMultipleDelays) {
   EXPECT_EQ(ctx.Get(vpiType, expr), vpiOperation);
   EXPECT_EQ(ctx.Get(vpiOpType, expr), vpiListOp);
   EXPECT_TRUE(VpiSourceDelayExprIsListOp(expr));
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(SourceDelayPublic, HandleDelayNotDivertedForNonDelayObject) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject delay;
   delay.type = vpiConstant;
@@ -120,8 +116,6 @@ TEST(SourceDelayPublic, HandleDelayNotDivertedForNonDelayObject) {
   module.delay_expr = &delay;
 
   EXPECT_EQ(ctx.Handle(vpiDelay, &module), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 int g_one_delay_type = 0;
@@ -161,7 +155,7 @@ void RegisterSourceDelayProbe() {
 
 TEST(SourceDelayDesign, ANetsDeclaredDelaysAreReachedThroughVpiDelay) {
   VpiContext vpi_ctx;
-  SetGlobalVpiContext(&vpi_ctx);
+  const VpiContextInstallation kInstalled(vpi_ctx);
   RegisterSourceDelayProbe();
 
   SimFixture f;
@@ -184,8 +178,6 @@ TEST(SourceDelayDesign, ANetsDeclaredDelaysAreReachedThroughVpiDelay) {
   EXPECT_EQ(g_two_delay_type, vpiOperation);
   EXPECT_EQ(g_two_delay_op_type, vpiListOp);
   EXPECT_EQ(g_two_delay_operands, 2);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 class SourceDelaysOfARun : public VpiDesignRun {

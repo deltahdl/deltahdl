@@ -16,9 +16,6 @@ namespace {
 
 class VpiMcdOpenSim : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   static int ChannelCount(PLI_UINT32 mcd) {
     int n = 0;
     for (PLI_UINT32 m = mcd; m != 0; m &= m - 1) ++n;
@@ -31,6 +28,7 @@ class VpiMcdOpenSim : public ::testing::Test {
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 
   static constexpr PLI_UINT32 kLsbChannel = 0x00000001u;
   static constexpr PLI_UINT32 kMsbChannel = 0x80000000u;

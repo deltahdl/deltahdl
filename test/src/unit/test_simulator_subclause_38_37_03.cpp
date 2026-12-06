@@ -56,10 +56,8 @@ int RegisterFromList(SystfTestList& list) {
 
 class VpiMultipleSystfRegistration : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiMultipleSystfRegistration, StaticArrayRegistersEveryStructureInIt) {
@@ -141,7 +139,7 @@ TEST_F(VpiMultipleSystfRegistration,
   std::vector<s_vpi_systf_data> by_array = vpi_ctx_.RegisteredSystfs();
 
   VpiContext separate_ctx;
-  SetGlobalVpiContext(&separate_ctx);
+  const VpiContextInstallation kInstalled(separate_ctx);
 
   s_vpi_systf_data task = {};
   task.type = vpiSysTask;

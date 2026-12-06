@@ -14,7 +14,7 @@ namespace {
 
 TEST(ObjectLifetimes, DefaultObjectIsStaticWithOtherScheme) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject obj;
   EXPECT_EQ(vpi_get(vpiAutomatic, VpiHandleOf(&obj)), 0);
@@ -23,7 +23,7 @@ TEST(ObjectLifetimes, DefaultObjectIsStaticWithOtherScheme) {
 
 TEST(ObjectLifetimes, AutomaticObjectReportsAutomaticScheme) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject obj;
   obj.automatic = true;
@@ -35,7 +35,7 @@ TEST(ObjectLifetimes, AutomaticObjectReportsAutomaticScheme) {
 
 TEST(ObjectLifetimes, DynamicObjectReportsDynamicScheme) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject obj;
   obj.automatic = true;
@@ -53,7 +53,7 @@ TEST(ObjectLifetimes, AllocSchemeForCoversAllThreeKinds) {
 
 TEST(ObjectLifetimes, AutomaticIsAlsoAContainerProperty) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   const int kKinds[] = {vpiModule, vpiProgram, vpiInterface, vpiPackage};
   for (int kind : kKinds) {
@@ -73,7 +73,7 @@ TEST(ObjectLifetimes, AutomaticIsAlsoAContainerProperty) {
 
 TEST(ObjectLifetimes, AClassDefnAndClassTypespecAreAutomatic) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   for (int kind : {vpiClassDefn, vpiClassTypespec}) {
     VpiObject obj;

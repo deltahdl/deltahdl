@@ -11,7 +11,19 @@ Region RegionForPliCallback(int reason);
 bool IsOneShotPliCallback(int reason);
 
 VpiContext& GetGlobalVpiContext();
-void SetGlobalVpiContext(VpiContext* ctx);
+
+class VpiContextInstallation {
+ public:
+  explicit VpiContextInstallation(VpiContext& ctx);
+  ~VpiContextInstallation();
+  VpiContextInstallation(const VpiContextInstallation&) = delete;
+  VpiContextInstallation& operator=(const VpiContextInstallation&) = delete;
+  VpiContextInstallation(VpiContextInstallation&&) = delete;
+  VpiContextInstallation& operator=(VpiContextInstallation&&) = delete;
+
+ private:
+  VpiContext* prior_;
+};
 
 using VlogStartupRoutine = void (*)();
 

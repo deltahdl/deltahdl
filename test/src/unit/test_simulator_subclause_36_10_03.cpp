@@ -15,9 +15,6 @@ namespace {
 
 class TraversingExpressions : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   void TraverseOperands(vpiHandle expr) {
     vpiHandle sub_expr_i = vpi_iterate(vpiOperand, expr);
     if (sub_expr_i == nullptr) return;
@@ -36,6 +33,7 @@ class TraversingExpressions : public ::testing::Test {
 
   std::vector<vpiHandle> leaves_;
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(TraversingExpressions, AnOperationReachesItsOperands) {

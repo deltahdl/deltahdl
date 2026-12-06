@@ -24,15 +24,12 @@ namespace {
 
 class ModulePathModel : public ::testing::Test {
  protected:
-  void SetUp() override {
-    vpi_ctx_.SetScheduler(&scheduler_);
-    SetGlobalVpiContext(&vpi_ctx_);
-  }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
+  void SetUp() override { vpi_ctx_.SetScheduler(&scheduler_); }
 
   Arena arena_;
   Scheduler scheduler_{arena_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(ModulePathModel, AModulePathReportsItsOwnProperties) {
@@ -260,7 +257,7 @@ TEST(ModPathsOfAHandMadeRun, APortlessPathHasNoTermsAndReadsItsHeldDelay) {
   path.source_delays = {nullptr};
   f.ctx.AcquireSpecifyManager().MutablePathDelays().push_back(path);
   VpiContext vpi;
-  SetGlobalVpiContext(&vpi);
+  const VpiContextInstallation kInstalled(vpi);
   vpi.Attach(f.ctx);
   vpiHandle paths =
       vpi_iterate(vpiModPath, vpi_handle_by_name(VpiText("u"), nullptr));
@@ -279,7 +276,6 @@ TEST(ModPathsOfAHandMadeRun, APortlessPathHasNoTermsAndReadsItsHeldDelay) {
   EXPECT_EQ(times[0].low, 7u);
   EXPECT_EQ(times[1].low, 7u);
   EXPECT_EQ(times[2].low, 7u);
-  SetGlobalVpiContext(nullptr);
 }
 
 }  // namespace

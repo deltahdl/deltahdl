@@ -50,9 +50,7 @@ class VpiStmtCallback : public ::testing::Test {
     g_stmt_time = reinterpret_cast<s_vpi_time*>(1);
     g_stmt_time_seen = s_vpi_time{};
     vpi_ctx_.SetScheduler(&scheduler_);
-    SetGlobalVpiContext(&vpi_ctx_);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   void AdvanceTo(uint64_t t) {
     auto* ev = scheduler_.GetEventPool().Acquire();
@@ -78,6 +76,7 @@ class VpiStmtCallback : public ::testing::Test {
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiStmtCallback, ProtectedStatementRejected) {
@@ -308,7 +307,7 @@ PLI_INT32 PlaceOnSealedAndClearBlocks(p_cb_data) {
 
 TEST(StmtCallbackInASealedRun, AStatementInAnEnvelopeRefusesACbStmt) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   SealedPlacementsTaken().clear();
   s_cb_data data = {};
   data.reason = cbStartOfSimulation;
@@ -316,7 +315,6 @@ TEST(StmtCallbackInASealedRun, AStatementInAnEnvelopeRefusesACbStmt) {
   ASSERT_NE(vpi_register_cb(&data), nullptr);
   SimFixture f;
   RunUnderKey(SealedStatementsDesign(), kSealedStatementsKey, f);
-  SetGlobalVpiContext(nullptr);
   EXPECT_EQ(SealedPlacementsTaken(),
             (std::vector<bool>{true, false, true, true}));
 }

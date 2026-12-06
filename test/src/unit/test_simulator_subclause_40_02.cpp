@@ -54,7 +54,7 @@ TEST(CoverageApiOverview, TheLanguagesControlsReachTheVpiSide) {
   SimFixture f;
   VpiContext vpi_ctx;
   vpi_ctx.Attach(f.ctx);
-  SetGlobalVpiContext(&vpi_ctx);
+  const VpiContextInstallation kInstalled(vpi_ctx);
 
   f.ctx.GetCoverageControlState().SetAvailability(std::string(kScope), kToggle,
                                                   CoverageAvailability::kFull);
@@ -65,8 +65,6 @@ TEST(CoverageApiOverview, TheLanguagesControlsReachTheVpiSide) {
   ASSERT_EQ(RunControl(f, 1, kScope), static_cast<int>(CoverageStatus::kOk));
   EXPECT_FALSE(vpi_ctx.GetCoverageControlState().IsCollecting(
       std::string(kScope), kToggle));
-
-  SetGlobalVpiContext(nullptr);
 }
 
 }  // namespace

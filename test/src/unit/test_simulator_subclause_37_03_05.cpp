@@ -17,10 +17,8 @@ namespace {
 
 class ExpressionsWithSideEffects : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(ExpressionsWithSideEffects, GetValueEvaluatesTheSideEffect) {
@@ -188,7 +186,7 @@ PLI_INT32 ProbeArgumentCalltf(PLI_BYTE8*) {
 
 TEST(SideEffectClassification, ASystemTaskArgumentCarriesItsSideEffects) {
   VpiContext vpi_ctx;
-  SetGlobalVpiContext(&vpi_ctx);
+  const VpiContextInstallation kInstalled(vpi_ctx);
   g_arg_has_side_effects = false;
   g_arg_side_effect_count = -1;
 
@@ -213,8 +211,6 @@ TEST(SideEffectClassification, ASystemTaskArgumentCarriesItsSideEffects) {
 
   EXPECT_TRUE(g_arg_has_side_effects);
   EXPECT_EQ(g_arg_side_effect_count, 1);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 bool RefusedForASideEffectingIndex() {
@@ -253,7 +249,7 @@ PLI_INT32 PutEachArgumentCalltf(PLI_BYTE8*) {
 TEST(SideEffectingIndexDesign,
      APutThroughAnArgumentsSideEffectingIndexIsRefused) {
   VpiContext vpi_ctx;
-  SetGlobalVpiContext(&vpi_ctx);
+  const VpiContextInstallation kInstalled(vpi_ctx);
   g_args_refused.clear();
 
   s_vpi_systf_data data = {};
@@ -278,8 +274,6 @@ TEST(SideEffectingIndexDesign,
   LowerAndRun(design, f);
 
   EXPECT_EQ(g_args_refused, (std::vector<bool>{true, false, true, false}));
-
-  SetGlobalVpiContext(nullptr);
 }
 
 class SideEffectingIndexOfARun : public VpiDesignRun {

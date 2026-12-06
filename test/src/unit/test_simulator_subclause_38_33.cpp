@@ -16,15 +16,12 @@ namespace {
 
 class VpiPutUserDataSim : public ::testing::Test {
  protected:
-  void SetUp() override {
-    vpi_ctx_.SetScheduler(&scheduler_);
-    SetGlobalVpiContext(&vpi_ctx_);
-  }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
+  void SetUp() override { vpi_ctx_.SetScheduler(&scheduler_); }
 
   Arena arena_;
   Scheduler scheduler_{arena_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiPutUserDataSim, NullHandleIsAnError) {

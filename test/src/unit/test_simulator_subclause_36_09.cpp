@@ -68,11 +68,10 @@ class PliMechanism : public ::testing::Test {
   void SetUp() override {
     g_reached.clear();
     g_probe_user_data_seen = nullptr;
-    SetGlobalVpiContext(&vpi_ctx_);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(PliMechanism,

@@ -65,11 +65,10 @@ TEST_F(StmtCallbacksOfARun, RegistrationOnOneStatementReachesNoSibling) {
 
 TEST(ModuleWideCallbackInASealedRun, AStatementInAnEnvelopeIsLeftOut) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   WatchStatementsOf("t");
   SimFixture f;
   RunUnderKey(SealedStatementsDesign(), kSealedStatementsKey, f);
-  SetGlobalVpiContext(nullptr);
   EXPECT_NE(ModuleWideStmtCallback(), nullptr);
   EXPECT_EQ(StmtTypesCalled(),
             (std::vector<int>{vpiNamedBegin, vpiAssignment}));

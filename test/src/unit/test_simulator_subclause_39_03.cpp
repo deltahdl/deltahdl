@@ -37,7 +37,6 @@ StaticAssertionInfo ReadStaticInfo(vpiHandle assertion) {
 class AssertionStaticInformation : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&vpi_ctx_);
     SetGlobalAssertionApi(&api_);
 
     dut_.type = vpiModule;
@@ -49,14 +48,12 @@ class AssertionStaticInformation : public ::testing::Test {
     assertion_.parent = &dut_;
     dut_.children = {&assertion_};
   }
-  void TearDown() override {
-    SetGlobalAssertionApi(nullptr);
-    SetGlobalVpiContext(nullptr);
-  }
+  void TearDown() override { SetGlobalAssertionApi(nullptr); }
 
   VpiObject dut_;
   VpiObject assertion_;
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
   AssertionApi api_;
 };
 

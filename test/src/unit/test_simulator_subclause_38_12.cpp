@@ -16,10 +16,8 @@ PLI_INT32 InfoStubSize(PLI_BYTE8*) { return 0; }
 
 class VpiGetSystfInfoSim : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiGetSystfInfoSim, FillsStructFromSystfCallbackHandle) {

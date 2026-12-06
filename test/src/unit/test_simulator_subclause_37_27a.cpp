@@ -124,7 +124,7 @@ TEST(NamedEventModel, TheTypespecClassGroupsTheConcreteTypespecKinds) {
 
 TEST(NamedEventModel, ANamedEventReachesItsEventTypespec) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject waiter;
   waiter.type = vpiThread;
@@ -137,13 +137,11 @@ TEST(NamedEventModel, ANamedEventReachesItsEventTypespec) {
 
   EXPECT_EQ(VpiObjectOf(vpi_handle(vpiTypespec, VpiHandleOf(&event))),
             &typespec);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(NamedEventModel, ANamedEventArrayReachesItsArrayTypespec) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject range;
   range.type = vpiRange;
@@ -156,13 +154,11 @@ TEST(NamedEventModel, ANamedEventArrayReachesItsArrayTypespec) {
 
   EXPECT_EQ(VpiObjectOf(vpi_handle(vpiTypespec, VpiHandleOf(&array))),
             &typespec);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(NamedEventModel, ANamedEventWithNoTypespecReachesNone) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject waiter;
   waiter.type = vpiThread;
@@ -172,8 +168,6 @@ TEST(NamedEventModel, ANamedEventWithNoTypespecReachesNone) {
   event.children = {&waiter};
 
   EXPECT_EQ(vpi_handle(vpiTypespec, VpiHandleOf(&event)), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 class NamedEventsOfARun : public VpiDesignRun {

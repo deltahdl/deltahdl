@@ -19,14 +19,13 @@ namespace {
 class ActiveTimeFormat : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     first_.kind = ExprKind::kSystemCall;
     first_.callee = "$timeformat";
     second_.kind = ExprKind::kSystemCall;
     second_.callee = "$timeformat";
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
   SimFixture f_;
   Expr first_;
   Expr second_;
@@ -70,7 +69,7 @@ TEST_F(ActiveTimeFormat, DoesNotReachTheTimeformatCallFromANonNullReference) {
 
 TEST(ActiveTimeFormatSim, ADesignsTimeformatCallIsWhatTheEdgeReaches) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   SimFixture f;
   std::string out = RunCapture(
@@ -89,13 +88,11 @@ TEST(ActiveTimeFormatSim, ADesignsTimeformatCallIsWhatTheEdgeReaches) {
   EXPECT_EQ(vpi_get_str(vpiName, reached), nullptr);
   EXPECT_STREQ(vpi_get_str(vpiDecompile, reached),
                "$timeformat(- 9, 2, \" ns\", 10)");
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(ActiveTimeFormatSim, ADesignThatNeverCallsTheTaskReachesNothing) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   SimFixture f;
   std::string out = RunCapture(
@@ -106,8 +103,6 @@ TEST(ActiveTimeFormatSim, ADesignThatNeverCallsTheTaskReachesNothing) {
   ASSERT_FALSE(out.empty());
 
   EXPECT_EQ(vpi_handle(vpiActiveTimeFormat, nullptr), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 class ActiveTimeFormatOfAModel : public VpiDesignRun {

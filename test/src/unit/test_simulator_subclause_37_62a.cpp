@@ -16,9 +16,8 @@ namespace {
 
 class EventStatement : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(EventStatement, EventStatementReportsBlockingFlagThroughVpiGet) {
@@ -79,13 +78,12 @@ PLI_INT32 ReadEventStatementsCalltf(PLI_BYTE8*) {
 class EventStatementOfADesign : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     g_stmt_blocking.clear();
     g_triggered_event_names.clear();
     g_triggered_event_types.clear();
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(EventStatementOfADesign, BothTriggerFormsAreReadBackFromTheDesign) {

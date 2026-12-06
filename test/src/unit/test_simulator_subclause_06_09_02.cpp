@@ -10,7 +10,7 @@ namespace {
 
 TEST(VectorNetAccessibility, ScalaredNetIsExpandedToPli) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject obj;
   obj.type = vpiNet;
@@ -23,7 +23,7 @@ TEST(VectorNetAccessibility, ScalaredNetIsExpandedToPli) {
 
 TEST(VectorNetAccessibility, VectoredNetIsUnexpandedToPli) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject obj;
   obj.type = vpiNet;
@@ -36,7 +36,7 @@ TEST(VectorNetAccessibility, VectoredNetIsUnexpandedToPli) {
 
 TEST(VectorNetAccessibility, PlainNetDefaultsToExpanded) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject obj;
   obj.type = vpiNet;

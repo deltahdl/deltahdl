@@ -19,15 +19,13 @@ namespace {
 
 class VpiHandleByMultiIndexSim : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   SourceManager mgr_;
   Arena arena_;
   Scheduler scheduler_{arena_};
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiHandleByMultiIndexSim, NullParentReturnsNullptr) {
@@ -53,7 +51,6 @@ constexpr const char* kSealedAndCleartextVectors =
 class MultiIndexOfASealedRun : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     s_vpi_systf_data data = {};
     data.type = vpiSysTask;
     data.tfname = VpiText("$noop");
@@ -63,9 +60,9 @@ class MultiIndexOfASealedRun : public ::testing::Test {
         EncryptEnvelopes(kSealedAndCleartextVectors, kProtectionExchangeKey),
         kProtectionExchangeKey, f_);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
   SimFixture f_;
 };
 

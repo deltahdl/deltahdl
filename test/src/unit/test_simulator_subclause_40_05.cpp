@@ -21,16 +21,13 @@ constexpr int kNoCov = static_cast<int>(CoverageStatus::kNoCoverage);
 
 class VpiCoverageExtensions : public ::testing::Test {
  protected:
-  void SetUp() override {
-    vpi_ctx_.Attach(f_.ctx);
-    SetGlobalVpiContext(&vpi_ctx_);
-  }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
+  void SetUp() override { vpi_ctx_.Attach(f_.ctx); }
 
   CoverageControlState& Cov() { return f_.ctx.GetCoverageControlState(); }
 
   SimFixture f_;
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiCoverageExtensions, WhatTheSystemFunctionSavedTheVpiMergeLoads) {

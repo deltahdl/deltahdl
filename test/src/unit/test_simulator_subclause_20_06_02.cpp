@@ -286,7 +286,7 @@ TEST(BitsSim, AUserSystemFunctionIsSizedWithoutItsCalltfRunning) {
   static int calls = 0;
   calls = 0;
   VpiContext vpi;
-  SetGlobalVpiContext(&vpi);
+  const VpiContextInstallation kInstalled(vpi);
   s_vpi_systf_data data = {};
   data.type = vpiSysFunc;
   data.sysfunctype = vpiSizedFunc;
@@ -303,7 +303,6 @@ TEST(BitsSim, AUserSystemFunctionIsSizedWithoutItsCalltfRunning) {
       "  initial $display(\"%0d\", $bits($user_f()));\n"
       "endmodule\n",
       f);
-  SetGlobalVpiContext(nullptr);
   EXPECT_EQ(kOut, "16\n");
   EXPECT_EQ(calls, 0);
 }

@@ -96,7 +96,7 @@ PLI_INT32 ProbeNettypeDeclsCalltf(PLI_BYTE8*) {
 
 TEST(NettypeDeclarationDesign, ADesignsNettypeDeclarationsAreObjects) {
   VpiContext vpi_ctx;
-  SetGlobalVpiContext(&vpi_ctx);
+  const VpiContextInstallation kInstalled(vpi_ctx);
   g_nettype_decls = 0;
   g_nettype_decls_of_the_annex_type = 0;
   g_plain_nettype_name.clear();

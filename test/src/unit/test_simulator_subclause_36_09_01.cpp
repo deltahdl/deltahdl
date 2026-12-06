@@ -11,10 +11,8 @@ namespace {
 
 class UserDefinedSystfRegistration : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(UserDefinedSystfRegistration, NameWithoutDollarIsRejected) {
@@ -216,9 +214,7 @@ class LateSystfRegistration : public ::testing::Test {
     g_late_handle = nullptr;
     g_late_level = 0;
     g_late_state = 0;
-    SetGlobalVpiContext(&vpi_ctx_);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   void RegisterTheCallback(PLI_INT32 reason) {
     s_cb_data cb = {};
@@ -259,6 +255,7 @@ class LateSystfRegistration : public ::testing::Test {
   }
 
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(LateSystfRegistration, DISABLED_ARegistrationFromASizetfIsRefused) {

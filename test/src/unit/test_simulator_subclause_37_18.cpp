@@ -186,7 +186,7 @@ TEST(PackedArrayVarModel, VectorAlwaysTrueForPackedArrayVar) {
 
 TEST(PackedArrayVarPublic, PackedIsAlwaysTrueForAPackedArrayAndItsElements) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject array;
   array.type = vpiPackedArrayVar;
@@ -197,13 +197,11 @@ TEST(PackedArrayVarPublic, PackedIsAlwaysTrueForAPackedArrayAndItsElements) {
 
   EXPECT_EQ(vpi_get(vpiPacked, VpiHandleOf(&array)), 1);
   EXPECT_EQ(vpi_get(vpiPacked, VpiHandleOf(&element)), 1);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(PackedArrayVarPublic, PackedStillReportsTheFlagForAnythingElse) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject unpacked;
   unpacked.type = vpiStructVar;
@@ -213,13 +211,11 @@ TEST(PackedArrayVarPublic, PackedStillReportsTheFlagForAnythingElse) {
   packed.type = vpiStructVar;
   packed.packed = true;
   EXPECT_EQ(vpi_get(vpiPacked, VpiHandleOf(&packed)), 1);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(PackedArrayVarPublic, ASubelementReachesThePackedArrayItBelongsTo) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject array;
   array.type = vpiPackedArrayVar;
@@ -233,8 +229,6 @@ TEST(PackedArrayVarPublic, ASubelementReachesThePackedArrayItBelongsTo) {
   VpiObject loose;
   loose.type = vpiEnumVar;
   EXPECT_EQ(vpi_handle(vpiParent, VpiHandleOf(&loose)), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 class PackedArrayVarsOfARun : public VpiDesignRun {

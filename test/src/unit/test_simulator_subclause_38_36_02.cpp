@@ -56,9 +56,7 @@ class VpiSimTimeCallbacks : public ::testing::Test {
   void SetUp() override {
     g_delivered = DeliveredCbData{};
     vpi_ctx_.SetScheduler(&scheduler_);
-    SetGlobalVpiContext(&vpi_ctx_);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   void AdvanceTo(uint64_t t) {
     auto* ev = scheduler_.GetEventPool().Acquire();
@@ -73,6 +71,7 @@ class VpiSimTimeCallbacks : public ::testing::Test {
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiSimTimeCallbacks, AllSimTimeReasonsRegisterWithValidTime) {

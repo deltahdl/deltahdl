@@ -28,7 +28,6 @@ constexpr std::array<VpiGetRoutine, 3> kThe1800Gets = {
 class VpiDeprecatedDefinitions : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     word_.type = vpiReg;
     word_.parent = &memory_;
     memory_.type = vpiRegArray;
@@ -53,9 +52,9 @@ class VpiDeprecatedDefinitions : public ::testing::Test {
     real_array_.parent = &module_;
     integer_.parent = &module_;
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
   VpiObject module_;
   VpiObject memory_;
   VpiObject word_;

@@ -27,15 +27,13 @@ PLI_INT32 CallWithStartedVarargs(const char* format, ...) {
 
 class VpiVprintfSim : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   SourceManager mgr_;
   Arena arena_;
   Scheduler scheduler_{arena_};
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiVprintfSim,
@@ -70,7 +68,7 @@ TEST_F(VpiVprintfSim, PerformsTheSameFunctionAsVpiPrintf) {
   ASSERT_FALSE(kChannelByVprintf.empty());
 
   VpiContext printf_ctx;
-  SetGlobalVpiContext(&printf_ctx);
+  const VpiContextInstallation kInstalled(printf_ctx);
   PLI_INT32 by_printf =
       vpi_printf(const_cast<PLI_BYTE8*>("count=%d of %s"), 7, "ten");
 

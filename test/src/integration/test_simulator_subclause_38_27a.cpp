@@ -60,7 +60,7 @@ TEST(McdFilesOfAContext, AFileLeftOpenIsClosedWithTheTool) {
   std::remove(McdFilePath().c_str());
   {
     VpiContext vpi_ctx;
-    SetGlobalVpiContext(&vpi_ctx);
+    const VpiContextInstallation kInstalled(vpi_ctx);
     s_vpi_systf_data data = {};
     data.type = vpiSysTask;
     data.tfname = VpiText("$write_mcd_left_open");
@@ -71,7 +71,6 @@ TEST(McdFilesOfAContext, AFileLeftOpenIsClosedWithTheTool) {
         "module top; initial $write_mcd_left_open; endmodule\n", f);
     ASSERT_NE(design, nullptr);
     LowerAndRun(design, f);
-    SetGlobalVpiContext(nullptr);
   }
   std::ifstream file(McdFilePath());
   std::stringstream text;

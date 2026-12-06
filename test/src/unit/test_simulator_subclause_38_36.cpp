@@ -12,10 +12,8 @@ int RecordingCb(s_cb_data*) { return 0; }
 
 class VpiCallbackSim : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiCallbackSim, RegisterCbReturnsCallbackObjectHandle) {

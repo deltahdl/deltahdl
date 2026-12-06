@@ -134,7 +134,7 @@ TEST(ClassTypespec, ClassDefnIsNullForBuiltins) {
 
 TEST(ClassTypespec, DeclaredLifetimeReusesAutomaticModel) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   ClassTypespecInfo automatic_spec;
   automatic_spec.kind = ClassTypespecKind::kSpecialization;

@@ -16,9 +16,6 @@ namespace {
 
 class VpiVariablesClass : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   std::vector<vpiHandle> ScanAll(vpiHandle it) {
     std::vector<vpiHandle> seen;
     if (it == nullptr) return seen;
@@ -27,6 +24,7 @@ class VpiVariablesClass : public ::testing::Test {
   }
 
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiVariablesClass, TheRelationReachesEveryKindTheClassGroups) {

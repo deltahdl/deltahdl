@@ -88,10 +88,8 @@ void RunTwoInstances(SimFixture& f) {
 
 class InstantiatedDesignAccess : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(InstantiatedDesignAccess, EachInstanceIsReachedUnderItsOwnName) {
@@ -138,7 +136,7 @@ TEST(DesignWalk, AGenerateBlockPathStopsAtAStepThatFindsNothing) {
 TEST(DesignWalk, AttachPassesOverInstancesWithNothingToVisit) {
   for (int which = 0; which < 4; ++which) {
     VpiContext vpi_ctx;
-    SetGlobalVpiContext(&vpi_ctx);
+    const VpiContextInstallation kInstalled(vpi_ctx);
     SimFixture f;
     RtlirModule unnamed;
     unnamed.children.resize(1);
@@ -152,7 +150,6 @@ TEST(DesignWalk, AttachPassesOverInstancesWithNothingToVisit) {
     if (which == 3) design.top_modules = {&dotted};
     vpi_ctx.Attach(f.ctx, &design);
     if (which < 2) EXPECT_EQ(vpi_iterate(vpiModule, nullptr), nullptr);
-    SetGlobalVpiContext(nullptr);
   }
 }
 

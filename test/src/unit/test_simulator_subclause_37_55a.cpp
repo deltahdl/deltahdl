@@ -74,7 +74,7 @@ TEST(ImmediateAssertionModel, IsDeferredAndIsFinalAreUndefinedElsewhere) {
 
 TEST(ImmediateAssertionModel, EachKindReachesExpressionAndPassStatement) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   for (int kind : {vpiImmediateAssert, vpiImmediateAssume, vpiImmediateCover}) {
     VpiObject assertion;
     assertion.type = kind;
@@ -92,7 +92,6 @@ TEST(ImmediateAssertionModel, EachKindReachesExpressionAndPassStatement) {
 
   EXPECT_EQ(VpiImmediateAssertionExpr(nullptr), nullptr);
   EXPECT_EQ(VpiImmediateAssertionStmt(nullptr), nullptr);
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(ImmediateAssertionModel, ElseStatementPresenceByKind) {
@@ -103,7 +102,7 @@ TEST(ImmediateAssertionModel, ElseStatementPresenceByKind) {
 
 TEST(ImmediateAssertionModel, AssertReachesElseStatementCoverDoesNot) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject assertion;
   assertion.type = vpiImmediateAssert;
@@ -127,7 +126,6 @@ TEST(ImmediateAssertionModel, AssertReachesElseStatementCoverDoesNot) {
   EXPECT_EQ(vpi_handle(vpiElseStmt, VpiHandleOf(&cover)), nullptr);
 
   EXPECT_EQ(VpiImmediateAssertionElseStmt(nullptr), nullptr);
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(ImmediateAssertionModel, TraversalsSkipUnrelatedChildren) {

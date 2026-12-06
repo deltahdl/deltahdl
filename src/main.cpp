@@ -565,6 +565,8 @@ bool AnsweredWithoutADesign(const delta::CliOptions& opts, int& status) {
 }
 
 int main(int argc, char* argv[]) {
+  delta::VpiContext vpi;
+  const delta::VpiContextInstallation kVpiInstalled(vpi);
   RecordInvocationCommandLine(argc, argv);
 
   delta::InvokeVlogStartupRoutines(vlog_startup_routines);

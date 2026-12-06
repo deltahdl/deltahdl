@@ -89,7 +89,7 @@ TEST(InstanceArrayModel, ConnectionExprIsListOperation) {
 
 TEST(InstanceArrayPublic, HandleExprReturnsListOperation) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject array;
   array.type = vpiModuleArray;
@@ -108,13 +108,11 @@ TEST(InstanceArrayPublic, HandleExprReturnsListOperation) {
   single.type = vpiModule;
   single.children.push_back(&op);
   EXPECT_EQ(ctx.Handle(vpiExpr, &single), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(InstanceArrayPublic, HandleExprDivertsForPrimitiveArray) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject gate_array;
   gate_array.type = vpiGateArray;
@@ -126,8 +124,6 @@ TEST(InstanceArrayPublic, HandleExprDivertsForPrimitiveArray) {
   VpiHandle expr = ctx.Handle(vpiExpr, &gate_array);
   ASSERT_EQ(expr, &op);
   EXPECT_TRUE(VpiInstanceArrayConnectionsIsListOp(expr));
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(InstanceArrayModel, RangesRunLeftmostToRightmost) {
@@ -179,7 +175,7 @@ TEST(InstanceArrayModel, EmptyLeftmostRangeReportsNullBounds) {
 
 TEST(InstanceArrayPublic, AModuleIteratesTheInstanceArraysItHolds) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject module_array;
   module_array.type = vpiModuleArray;
@@ -197,13 +193,11 @@ TEST(InstanceArrayPublic, AModuleIteratesTheInstanceArraysItHolds) {
   EXPECT_EQ(VpiObjectOf(vpi_scan(it)), &module_array);
   EXPECT_EQ(VpiObjectOf(vpi_scan(it)), &gate_array);
   EXPECT_EQ(vpi_scan(it), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(InstanceArrayPublic, ThePrimitiveArrayEdgeReachesOnlyPrimitiveArrays) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject module_array;
   module_array.type = vpiModuleArray;
@@ -221,13 +215,11 @@ TEST(InstanceArrayPublic, ThePrimitiveArrayEdgeReachesOnlyPrimitiveArrays) {
   EXPECT_EQ(VpiObjectOf(vpi_scan(it)), &switch_array);
   EXPECT_EQ(VpiObjectOf(vpi_scan(it)), &udp_array);
   EXPECT_EQ(vpi_scan(it), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(InstanceArrayPublic, AModuleWithNoArraysIteratesToNone) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject single;
   single.type = vpiModule;
@@ -238,8 +230,6 @@ TEST(InstanceArrayPublic, AModuleWithNoArraysIteratesToNone) {
 
   EXPECT_EQ(vpi_iterate(vpiInstanceArray, VpiHandleOf(&mod)), nullptr);
   EXPECT_EQ(vpi_iterate(vpiPrimitiveArray, VpiHandleOf(&mod)), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 class InstanceArraysOfARun : public VpiDesignRun {

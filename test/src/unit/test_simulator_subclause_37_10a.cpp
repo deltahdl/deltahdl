@@ -82,7 +82,7 @@ TEST(InstanceModel, InstanceOfReturnsImmediateEnclosingInstance) {
 
 TEST(InstanceModel, HandleVpiInstanceReachesImmediateEnclosingInstance) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject program;
   program.type = vpiProgram;
@@ -255,7 +255,7 @@ TEST(InstanceModel, HandleByNameRejectsObjectThatIsImportedAndInUnit) {
 
 TEST(InstanceModel, HandleByNameRejectsNullAndUnknownNames) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   EXPECT_EQ(vpi_handle_by_name(nullptr, nullptr), nullptr);
   EXPECT_EQ(vpi_handle_by_name(VpiText("never_registered"), nullptr), nullptr);
@@ -263,7 +263,7 @@ TEST(InstanceModel, HandleByNameRejectsNullAndUnknownNames) {
 
 TEST(InstanceModel, NullHandleNonTimePropertyIsUndefined) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   EXPECT_EQ(vpi_get(vpiType, nullptr), vpiUndefined);
 }
 
@@ -534,12 +534,11 @@ TEST_F(InstanceObjectsOfARun, AnInstanceReportsItsDefinitionsDirectives) {
 
 TEST(InstanceModel, AnInstanceOfAProtectedDefinitionIsProtected) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   VpiObject mod;
   mod.type = kVpiModule;
   mod.instance_facts.protected_definition = true;
   EXPECT_EQ(vpi_get(vpiProtected, VpiHandleOf(&mod)), 1);
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST_F(InstanceObjectsOfARun, TheCompilationUnitIsTheUnitPackage) {
@@ -615,12 +614,11 @@ TEST_F(InstanceObjectsOfARun, TheCompilationUnitReachesTheNettypesItDeclares) {
 
 TEST(InstanceModel, ANonInstanceHasNoTimeUnitOrPrecision) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   VpiObject net;
   net.type = vpiNet;
   EXPECT_EQ(vpi_get(vpiTimeUnit, VpiHandleOf(&net)), vpiUndefined);
   EXPECT_EQ(vpi_get(vpiTimePrecision, VpiHandleOf(&net)), vpiUndefined);
-  SetGlobalVpiContext(nullptr);
 }
 
 }  // namespace

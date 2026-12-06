@@ -24,14 +24,12 @@ inline PLI_INT32 VpiDesignRunCalltf(PLI_BYTE8*) { return 0; }
 class VpiDesignRun : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&vpi_);
     s_vpi_systf_data data = {};
     data.type = vpiSysTask;
     data.tfname = VpiText("$noop");
     data.calltf = &VpiDesignRunCalltf;
     ASSERT_NE(vpi_register_systf(&data), nullptr);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   void Run(const std::string& src) {
     RtlirDesign* design = ElaborateSrc(src, f_);
@@ -175,6 +173,7 @@ class VpiDesignRun : public ::testing::Test {
   }
 
   VpiContext vpi_;
+  VpiContextInstallation installed_{vpi_};
   SimFixture f_;
 };
 

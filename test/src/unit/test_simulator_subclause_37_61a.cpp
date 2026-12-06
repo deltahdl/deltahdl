@@ -18,9 +18,8 @@ namespace {
 
 class DynamicPrefixing : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(DynamicPrefixing, PrefixSourceClassifier) {
@@ -176,7 +175,6 @@ PLI_INT32 ReadPrefixCalltf(PLI_BYTE8*) {
 class DynamicPrefixingOfADesign : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     g_arg_name.clear();
     g_prefix_name.clear();
     g_arg_type = 0;
@@ -185,7 +183,6 @@ class DynamicPrefixingOfADesign : public ::testing::Test {
     g_prefix_type = 0;
     g_second_arg_has_prefix = true;
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   void Probe(const char* src) {
     s_vpi_systf_data data = {};
@@ -200,6 +197,7 @@ class DynamicPrefixingOfADesign : public ::testing::Test {
   }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
   SimFixture f_;
 };
 

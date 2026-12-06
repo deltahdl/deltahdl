@@ -23,10 +23,8 @@ namespace {
 
 class VpiObjectProtection : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(VpiObjectProtection, GetIsProtectedReportsFalseForOrdinaryObject) {
@@ -169,13 +167,12 @@ TEST_F(VpiObjectProtection, GetNonExceptionPropertyOnOrdinaryObjectSucceeds) {
 class VpiProtectionInARun : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     RegisterProtectionProbe();
     RunUnderKey(SealedProtectedDesignSource(), kProtectionExchangeKey, f_);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
   SimFixture f_;
 };
 
@@ -220,14 +217,12 @@ TEST_F(VpiProtectionInARun, TheItemsWrittenInTheClearAreNot) {
 class VpiProtectedValueAccess : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&vpi_);
     var_ = sim_.CreateVariable("sealed_v", 32);
     var_->value = MakeLogic4VecVal(arena_, 32, 5);
     vpi_.Attach(sim_);
     handle_ = vpi_handle_by_name(VpiText("sealed_v"), nullptr);
     ASSERT_NE(handle_, nullptr);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   void Protect() { VpiObjectOf(handle_)->is_protected = true; }
 
@@ -243,6 +238,7 @@ class VpiProtectedValueAccess : public ::testing::Test {
   DiagEngine diag_{mgr_};
   SimContext sim_{scheduler_, arena_, diag_};
   VpiContext vpi_;
+  VpiContextInstallation installed_{vpi_};
   Variable* var_ = nullptr;
   vpiHandle handle_ = nullptr;
 };

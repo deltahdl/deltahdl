@@ -43,7 +43,6 @@ struct Lookup {
 class LookupThroughASealedScope : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     s_vpi_systf_data data = {};
     data.type = vpiSysTask;
     data.tfname = VpiText("$noop");
@@ -51,7 +50,6 @@ class LookupThroughASealedScope : public ::testing::Test {
     ASSERT_NE(vpi_register_systf(&data), nullptr);
     RunUnderKey(SealedInstanceSource(), kKey, f_);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   static Lookup Find(const char* name, vpiHandle scope) {
     Lookup lookup;
@@ -63,6 +61,7 @@ class LookupThroughASealedScope : public ::testing::Test {
   }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
   SimFixture f_;
 };
 

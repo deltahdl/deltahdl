@@ -16,9 +16,6 @@ namespace {
 
 class VpiPropertyAccess : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiObject* ObjH() {
     net_.type = kVpiNet;
     net_.size = 8;
@@ -28,6 +25,7 @@ class VpiPropertyAccess : public ::testing::Test {
 
   VpiObject net_;
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(VpiPropertyAccess, IntegerAndBooleanPropertiesComeFromVpiGet) {

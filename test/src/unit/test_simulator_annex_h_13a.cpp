@@ -25,11 +25,7 @@ constexpr int kSvSimTime = vpiSimTime;
 
 class SvGetTimeSim : public ::testing::Test {
  protected:
-  void SetUp() override {
-    vpi_ctx_.SetScheduler(&scheduler_);
-    SetGlobalVpiContext(&vpi_ctx_);
-  }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
+  void SetUp() override { vpi_ctx_.SetScheduler(&scheduler_); }
 
   void AdvanceTo(uint64_t t) {
     auto* ev = scheduler_.GetEventPool().Acquire();
@@ -41,6 +37,7 @@ class SvGetTimeSim : public ::testing::Test {
   Arena arena_;
   Scheduler scheduler_{arena_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(SvGetTimeSim, NullScopeRetrievesCurrentSimulationTime) {

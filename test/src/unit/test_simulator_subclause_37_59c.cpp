@@ -88,7 +88,7 @@ TEST_F(AssignedExpressionsOfARun, AnIndexedPartSelectWithAVaryingBaseIsNot) {
 
 TEST(PartSelectConstantSelect, ReadOffTheSelectItsParentAndItsRange) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   VpiObject constant;
   constant.type = vpiConstant;
   VpiObject variable;
@@ -135,7 +135,6 @@ TEST(PartSelectConstantSelect, ReadOffTheSelectItsParentAndItsRange) {
   indexed.base_expr = &constant;
   indexed.width_expr = &variable;
   EXPECT_EQ(kConstantSelect(indexed), 0);
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST_F(AssignedExpressionsOfARun, ACastToAKeywordTypeReachesItsTypespec) {

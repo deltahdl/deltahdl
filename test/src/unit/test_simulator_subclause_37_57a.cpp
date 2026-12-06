@@ -75,9 +75,6 @@ TEST(LetExprModel, NoFormalsYieldsNoArguments) {
 
 class LetExprIteration : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   std::vector<vpiHandle> ScanAll(vpiHandle it) {
     std::vector<vpiHandle> seen;
     if (it == nullptr) return seen;
@@ -86,6 +83,7 @@ class LetExprIteration : public ::testing::Test {
   }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(LetExprIteration, TheArgumentIterationReachesTheActualsInFormalOrder) {

@@ -9,7 +9,6 @@ namespace delta {
 namespace {
 
 TEST(NonLrmVpi, DefaultContextIsAvailable) {
-  SetGlobalVpiContext(nullptr);
   VpiContext& ctx = GetGlobalVpiContext();
   (void)ctx;
 }

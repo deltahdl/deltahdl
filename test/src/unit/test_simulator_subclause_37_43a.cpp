@@ -225,15 +225,13 @@ TEST(FrameModel, ValueChangeCallbackOnAutomaticVariableIsRejected) {
 
 class FrameSim : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   SourceManager mgr_;
   Arena arena_;
   Scheduler scheduler_{arena_};
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(FrameSim, PutValueWithDelayOnAutomaticVariableIsRejected) {
@@ -306,10 +304,8 @@ void RegisterFrameProbe() {
 
 class FrameModelInARun : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(FrameModelInARun, TheActiveFrameIsTheSubroutineTheRunIsInside) {

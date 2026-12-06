@@ -498,7 +498,7 @@ TEST(VariableModel, NameFormsIncludeOwnIndexSuffix) {
 
 TEST(VariableModel, ScalarAndVectorOfABitAVariableAndAnotherKind) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   VpiObject bit;
   bit.type = vpiRegBit;
   EXPECT_EQ(vpi_get(vpiScalar, VpiHandleOf(&bit)), 1);
@@ -509,16 +509,14 @@ TEST(VariableModel, ScalarAndVectorOfABitAVariableAndAnotherKind) {
   VpiObject scope;
   scope.type = vpiModule;
   EXPECT_EQ(vpi_get(vpiVector, VpiHandleOf(&scope)), 0);
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(VariableModel, AStringVarWithNoStorageHasNoCharacters) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   VpiObject str;
   str.type = vpiStringVar;
   EXPECT_EQ(vpi_get(vpiSize, VpiHandleOf(&str)), 0);
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(VariableModel, EveryDrawnKindIsAVariable) {

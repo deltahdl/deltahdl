@@ -18,9 +18,8 @@ namespace {
 
 class ClockingBlock : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
 };
 
 TEST_F(ClockingBlock, PrefixReachesVirtualInterfacePrefix) {
@@ -448,12 +447,11 @@ TEST_F(ClockingBlocksOfARun, AClockingBlocksNameIsTheBlockAndNoVariable) {
 
 TEST(ClockingBlockModel, ANetHasNoClockingEdges) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   VpiObject net;
   net.type = vpiNet;
   EXPECT_EQ(vpi_get(vpiInputEdge, VpiHandleOf(&net)), vpiUndefined);
   EXPECT_EQ(vpi_get(vpiOutputEdge, VpiHandleOf(&net)), vpiUndefined);
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST_F(ClockingBlocksOfARun,

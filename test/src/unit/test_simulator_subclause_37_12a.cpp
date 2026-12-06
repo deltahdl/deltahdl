@@ -94,7 +94,7 @@ TEST(ScopeModel, BlockScopeIsScopeRejectsNullEmptyAndNonBlockKinds) {
 
 TEST(ScopePublic, ForStatementIsScopeIffLocalVarDecls) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject local_for;
   local_for.type = vpiFor;
@@ -107,13 +107,11 @@ TEST(ScopePublic, ForStatementIsScopeIffLocalVarDecls) {
   shared_for.local_var_decls = false;
   EXPECT_EQ(ctx.Get(vpiLocalVarDecls, &shared_for), 0);
   EXPECT_FALSE(VpiBlockScopeIsScope(&shared_for));
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(ScopePublic, LoopControlVariableScopeIsItsLoopStatement) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject foreach_var;
   foreach_var.type = vpiIntVar;
@@ -148,13 +146,11 @@ TEST(ScopePublic, LoopControlVariableScopeIsItsLoopStatement) {
   block_var.parent = &block;
   block.children.push_back(&block_var);
   EXPECT_EQ(ctx.Handle(vpiScope, &block_var), &block);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(ScopePublic, ImportIterationReturnsOnlyReferencedImports) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject imported_a;
   imported_a.type = vpiParameter;
@@ -184,8 +180,6 @@ TEST(ScopePublic, ImportIterationReturnsOnlyReferencedImports) {
   bare.type = vpiModule;
   bare.children.push_back(&local_decl);
   EXPECT_EQ(ctx.Iterate(vpiImport, &bare), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(ScopeModel, TaskFuncTypeClassification) {
@@ -199,7 +193,7 @@ TEST(ScopeModel, TaskFuncTypeClassification) {
 
 TEST(ScopePublic, TaskWithNoStatementsHasNullStmt) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject io_decl;
   io_decl.type = vpiIODecl;
@@ -212,13 +206,11 @@ TEST(ScopePublic, TaskWithNoStatementsHasNullStmt) {
   task.children.push_back(&local_var);
 
   EXPECT_EQ(ctx.Handle(vpiStmt, &task), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(ScopePublic, TaskWithMultipleStatementsReturnsUnnamedBegin) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject s0, s1, s2;
   s0.type = vpiAssignment;
@@ -239,13 +231,11 @@ TEST(ScopePublic, TaskWithMultipleStatementsReturnsUnnamedBegin) {
   ASSERT_EQ(body, &grouping_begin);
   EXPECT_EQ(ctx.Get(vpiType, body), vpiBegin);
   EXPECT_EQ(grouping_begin.children.size(), 3u);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(ScopePublic, FunctionWithSingleStatementReturnsThatStatement) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject only_stmt;
   only_stmt.type = vpiAssignment;
@@ -255,13 +245,11 @@ TEST(ScopePublic, FunctionWithSingleStatementReturnsThatStatement) {
   func.children.push_back(&only_stmt);
 
   EXPECT_EQ(ctx.Handle(vpiStmt, &func), &only_stmt);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(ScopePublic, TaskFuncStmtSkipsDeclarationsToReachBody) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject io_decl;
   io_decl.type = vpiIODecl;
@@ -277,8 +265,6 @@ TEST(ScopePublic, TaskFuncStmtSkipsDeclarationsToReachBody) {
   task_func.children.push_back(&body);
 
   EXPECT_EQ(ctx.Handle(vpiStmt, &task_func), &body);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(ScopeModel, JoinTypeClassification) {
@@ -292,7 +278,7 @@ TEST(ScopeModel, JoinTypeClassification) {
 
 TEST(ScopePublic, ForkReportsJoinType) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject fork;
   fork.type = vpiNamedFork;
@@ -306,13 +292,11 @@ TEST(ScopePublic, ForkReportsJoinType) {
 
   fork.join_type = vpiJoinAny + 100;
   EXPECT_EQ(ctx.Get(vpiJoinType, &fork), vpiJoin);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(ScopePublic, VirtualInterfaceIterationExpandsArrayElements) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject standalone_vif;
   standalone_vif.type = vpiVirtualInterfaceVar;
@@ -341,13 +325,11 @@ TEST(ScopePublic, VirtualInterfaceIterationExpandsArrayElements) {
   ASSERT_EQ(vars.size(), 2u);
   EXPECT_EQ(vars[0], &standalone_vif);
   EXPECT_EQ(vars[1], &vif_array);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(ScopePublic, VirtualInterfaceIterationUnsupportedInClassDefn) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
 
   VpiObject class_vif;
   class_vif.type = vpiVirtualInterfaceVar;
@@ -357,8 +339,6 @@ TEST(ScopePublic, VirtualInterfaceIterationUnsupportedInClassDefn) {
   class_defn.children.push_back(&class_vif);
 
   EXPECT_EQ(ctx.Iterate(vpiVirtualInterfaceVar, &class_defn), nullptr);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 class BlockScopesOfARun : public VpiDesignRun {
@@ -551,7 +531,7 @@ TEST_F(BlockScopesOfARun, ANamedBlockInsideAPlainBeginIsOneOfItsStatements) {
 
 TEST(ScopePublic, ABlocksStatementIterationReachesItsStatementsOnly) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   for (int kind : {vpiBegin, vpiNamedBegin, vpiFork, vpiNamedFork}) {
     VpiObject block;
     block.type = kind;
@@ -566,7 +546,6 @@ TEST(ScopePublic, ABlocksStatementIterationReachesItsStatementsOnly) {
               (std::vector<VpiHandle>{&assignment, &call}))
         << kind;
   }
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST_F(BlockScopesOfARun, InternalScopesAreTheScopesAScopeHolds) {
@@ -593,7 +572,7 @@ TEST_F(BlockScopesOfARun, ABlockReachesTheScopeItStandsIn) {
 
 TEST(ScopePublic, AStatementsScopeSkipsABlockThatIsNoScope) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   VpiObject module;
   module.type = vpiModule;
   VpiObject plain_begin;
@@ -605,16 +584,14 @@ TEST(ScopePublic, AStatementsScopeSkipsABlockThatIsNoScope) {
   plain_begin.children.push_back(&assignment);
   EXPECT_EQ(ctx.Handle(vpiScope, &assignment), &module);
   EXPECT_EQ(ctx.Handle(vpiScope, &module), nullptr);
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(ScopePublic, AStatementInNoScopeReachesNone) {
   VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
+  const VpiContextInstallation kInstalled(ctx);
   VpiObject assignment;
   assignment.type = vpiAssignment;
   EXPECT_EQ(ctx.Handle(vpiScope, &assignment), nullptr);
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST_F(BlockScopesOfARun, ALabelOnAStatementCreatesANamedBegin) {

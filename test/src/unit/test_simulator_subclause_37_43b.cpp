@@ -433,9 +433,6 @@ TEST_F(FramesOfARun, ABlocksAutomaticRefusesADelayedPutAndTakesAnUndelayedOne) {
 
 class DelayedPutsOnAnAutomatic : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   bool RefusedWith(int mode) {
     auto* var = sim_ctx_.CreateVariable("a", 32);
     var->value = MakeLogic4VecVal(arena_, 32, 0);
@@ -459,6 +456,7 @@ class DelayedPutsOnAnAutomatic : public ::testing::Test {
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(DelayedPutsOnAnAutomatic, ATransportDelayedPutIsRefused) {

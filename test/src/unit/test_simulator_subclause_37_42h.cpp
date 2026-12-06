@@ -270,7 +270,6 @@ constexpr std::string_view kKey = "call-argument-key";
 class ProtectedSystemCalls : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&ctx_);
     g_seen = SystemCallSeen();
     s_vpi_systf_data data = {};
     data.type = vpiSysTask;
@@ -278,9 +277,9 @@ class ProtectedSystemCalls : public ::testing::Test {
     data.calltf = &SeeArgumentsCalltf;
     ASSERT_NE(vpi_register_systf(&data), nullptr);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   VpiContext ctx_;
+  VpiContextInstallation installed_{ctx_};
   SimFixture f_;
 };
 

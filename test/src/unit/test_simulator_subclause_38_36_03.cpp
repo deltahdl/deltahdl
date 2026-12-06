@@ -64,9 +64,7 @@ class VpiActionFeatureCallbacks : public ::testing::Test {
     g_seen_user_data = nullptr;
     g_seen_obj = nullptr;
     g_sequence.clear();
-    SetGlobalVpiContext(&vpi_ctx_);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   vpiHandle Register(int reason, VpiObject* on = nullptr) {
     s_cb_data cb = {};
@@ -82,6 +80,7 @@ class VpiActionFeatureCallbacks : public ::testing::Test {
   DiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiActionFeatureCallbacks, ActionReasonsAreDefinedAndRegister) {
@@ -312,10 +311,8 @@ void RegisterLifetimeCallbacks() {
 
 class VpiLifetimeCallbacksInARun : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
   VpiContext vpi_ctx_;
+  VpiContextInstallation installed_{vpi_ctx_};
 };
 
 TEST_F(VpiLifetimeCallbacksInARun, TheThreeLifetimeActionsOccurInOrder) {
@@ -547,7 +544,7 @@ PLI_INT32 RecordUnresolvedName(p_cb_data cb) {
 TEST(UnresolvedSystfOfARun, AnUnknownSystemTaskIsReportedToTheApplication) {
   UnresolvedNames().clear();
   VpiContext vpi;
-  SetGlobalVpiContext(&vpi);
+  const VpiContextInstallation kInstalled(vpi);
   s_cb_data data = {};
   data.reason = cbUnresolvedSystf;
   data.cb_rtn = &RecordUnresolvedName;
@@ -556,7 +553,6 @@ TEST(UnresolvedSystfOfARun, AnUnknownSystemTaskIsReportedToTheApplication) {
   auto* design = ElaborateSrc(
       "module top; initial $nobody_registered_this; endmodule\n", f);
   if (design != nullptr) LowerAndRun(design, f);
-  SetGlobalVpiContext(nullptr);
   EXPECT_EQ(UnresolvedNames(),
             (std::vector<std::string>{"$nobody_registered_this"}));
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
