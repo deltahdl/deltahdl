@@ -14,6 +14,7 @@
 #include "simulator/specify_path_delay.h"
 #include "simulator/specify_timing_check.h"
 #include "simulator/sv_vpi_user.h"
+#include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
