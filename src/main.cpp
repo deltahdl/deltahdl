@@ -583,9 +583,7 @@ int main(int argc, char* argv[]) {
 
   delta::SourceManager src_mgr;
   delta::DiagEngine diag(src_mgr);
-  if (opts.werror) {
-    diag.SetWarningsAsErrors(true);
-  }
+  diag.SetWarningsAsErrors(opts.werror);
 
   if (!ForeignCodeIsLoaded(opts, src_mgr, diag)) return 1;
 
