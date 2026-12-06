@@ -30,6 +30,8 @@ struct ValueScope {
   const TypedefMap& typedefs;
   const std::unordered_set<std::string_view>& class_names;
   ValueIterator iterator = {};
+  const std::unordered_map<std::string_view, const DataType*>* in_place_types =
+      nullptr;
 };
 
 ValueKind KindOfTypeKind(DataTypeKind kind);

@@ -1,4 +1,6 @@
 #include <format>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -74,25 +76,50 @@ static bool IsIllegalClassIndex(const Expr* idx, std::string_view index_class,
          kind == ValueKind::kString;
 }
 
-static void CheckClassIndexSelectNode(const Expr* e, const ClassIndexCtx& ctx) {
-  if (e->kind != ExprKind::kSelect || !e->base || !e->index ||
-      e->base->kind != ExprKind::kIdentifier) {
-    return;
+struct ClassIndexedArray {
+  std::string name;
+  std::string_view index_class;
+};
+
+static std::optional<ClassIndexedArray> ClassIndexedMember(
+    const Expr* base, const ClassIndexCtx& ctx) {
+  const StructMember* m = SelectedStructMember(base, ctx.values);
+  if (m == nullptr || m->unpacked_dims.size() != 1) return std::nullopt;
+  const Expr* dim = m->unpacked_dims[0];
+  if (dim == nullptr || dim->kind != ExprKind::kIdentifier ||
+      ctx.class_names.count(dim->text) == 0) {
+    return std::nullopt;
   }
-  auto it = ctx.var_array_info.find(e->base->text);
+  return ClassIndexedArray{std::string(m->name), dim->text};
+}
+
+static std::optional<ClassIndexedArray> ClassIndexedBase(
+    const Expr* base, const ClassIndexCtx& ctx) {
+  if (base->kind == ExprKind::kMemberAccess) {
+    return ClassIndexedMember(base, ctx);
+  }
+  if (base->kind != ExprKind::kIdentifier) return std::nullopt;
+  auto it = ctx.var_array_info.find(base->text);
   if (it == ctx.var_array_info.end() || !it->second.is_assoc ||
       ctx.class_names.count(it->second.assoc_index_type) == 0) {
+    return std::nullopt;
+  }
+  return ClassIndexedArray{std::string(base->text),
+                           it->second.assoc_index_type};
+}
+
+static void CheckClassIndexSelectNode(const Expr* e, const ClassIndexCtx& ctx) {
+  if (e->kind != ExprKind::kSelect || e->base == nullptr) return;
+  std::optional<ClassIndexedArray> array = ClassIndexedBase(e->base, ctx);
+  if (!array || !IsIllegalClassIndex(e->index, array->index_class, ctx)) {
     return;
   }
-  auto index_class = it->second.assoc_index_type;
-  if (IsIllegalClassIndex(e->index, index_class, ctx)) {
-    ctx.diag.Error(
-        e->range.start,
-        std::format("class-indexed associative array '{}' shall be "
-                    "indexed by an object of class '{}' or a derived class",
-                    e->base->text, index_class),
-        Subclause("7.8.3"));
-  }
+  ctx.diag.Error(
+      e->range.start,
+      std::format("class-indexed associative array '{}' shall be "
+                  "indexed by an object of class '{}' or a derived class",
+                  array->name, array->index_class),
+      Subclause("7.8.3"));
 }
 
 static void CheckClassIndexSelectExpr(const Expr* e, const ClassIndexCtx& ctx) {
@@ -126,6 +153,18 @@ static void WalkStmtsForClassIndexSelect(const Stmt* s,
       s, [&](Stmt* const& sub) { WalkStmtsForClassIndexSelect(sub, ctx); });
 }
 
+static std::unordered_map<std::string_view, const DataType*>
+CollectInPlaceAggregates(const ModuleDecl* decl) {
+  std::unordered_map<std::string_view, const DataType*> aggregates;
+  for (const auto* item : decl->items) {
+    if (item->kind == ModuleItemKind::kVarDecl && item->unpacked_dims.empty() &&
+        !item->data_type.struct_members.empty()) {
+      aggregates[item->name] = &item->data_type;
+    }
+  }
+  return aggregates;
+}
+
 static std::unordered_map<std::string_view, const ClassDecl*>
 CollectModuleLocalClasses(const ModuleDecl* decl) {
   std::unordered_map<std::string_view, const ClassDecl*> local_classes;
@@ -138,18 +177,11 @@ CollectModuleLocalClasses(const ModuleDecl* decl) {
 }
 
 void Elaborator::ValidateClassIndexSelect(const ModuleDecl* decl) {
-  bool has_class_index = false;
-  for (const auto& entry : var_array_info_) {
-    const auto& info = entry.second;
-    if (info.is_assoc && class_names_.count(info.assoc_index_type) > 0) {
-      has_class_index = true;
-      break;
-    }
-  }
-  if (!has_class_index) return;
   auto local_classes = CollectModuleLocalClasses(decl);
+  const auto kInPlaceTypes = CollectInPlaceAggregates(decl);
   const ValueScope kValues{var_types_,  var_named_types_, var_array_info_,
-                           func_decls_, typedefs_,        class_names_};
+                           func_decls_, typedefs_,        class_names_,
+                           {},          &kInPlaceTypes};
   ClassIndexCtx ctx{var_array_info_,
                     class_var_types_,
                     class_names_,

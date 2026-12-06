@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -455,6 +456,77 @@ TEST(ClassIndexAssocArrayElaboration, NonObjectSelectCastAndCallRejected) {
   for (uint32_t line = 16; line <= 18; ++line) {
     EXPECT_FALSE(ReportedError(diags, kReport, line, "7.8.3"));
   }
+}
+
+struct MemberForm {
+  const char* decls;
+  const char* array;
+  uint32_t key_line;
+};
+
+constexpr MemberForm kMemberForms[] = {
+    {"  struct { int k[Foo]; } s;\n", "s.k", 7},
+    {"  typedef struct { int k[Foo]; } st;\n  st s;\n", "s.k", 8},
+    {"  struct { int k[Foo]; } s [2];\n", "s[1].k", 7},
+    {"  typedef struct { int k[Foo]; } st;\n  st s [2];\n", "s[1].k", 8},
+    {"  struct { struct { int k[Foo]; } in; } s;\n", "s.in.k", 7},
+    {"  typedef struct { int k[Foo]; } in_t;\n  struct { in_t in; } s;\n",
+     "s.in.k", 8},
+};
+
+std::string MemberKeySource(const MemberForm& form, const std::string& key) {
+  return std::string(
+             "class Foo; int id; endclass\n"
+             "class Sub extends Foo; endclass\n"
+             "class Bar; int x; endclass\n"
+             "module top;\n") +
+         form.decls + "  Bar b; Foo o; Sub d; int n; string t;\n" +
+         "  initial " + form.array + "[" + key + "] = 1;\n" + "endmodule\n";
+}
+
+TEST(ClassIndexAssocArrayElaboration, AStructureMemberTakesNoKeyOfAnotherType) {
+  for (const MemberForm& form : kMemberForms) {
+    for (const char* key : {"b", "7", "n", "t"}) {
+      ElabFixture f;
+      ElaborateSrc(MemberKeySource(form, key), f);
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                                "class-indexed associative array 'k' shall "
+                                "be indexed by an object of class 'Foo'",
+                                form.key_line, "7.8.3"))
+          << form.decls << key;
+    }
+  }
+}
+
+TEST(ClassIndexAssocArrayElaboration,
+     AStructureMemberTakesItsClassADerivedClassAndNull) {
+  for (const MemberForm& form : kMemberForms) {
+    for (const char* key : {"o", "d", "null"}) {
+      ElabFixture f;
+      auto* design = ElaborateSrc(MemberKeySource(form, key), f);
+      ASSERT_NE(design, nullptr) << form.decls << key;
+      EXPECT_FALSE(f.diag.HasErrors()) << form.decls << key;
+    }
+  }
+}
+
+TEST(ClassIndexAssocArrayElaboration,
+     AStructureMemberNotIndexedByAClassTakesAnyKey) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "typedef int idx_t;\n"
+      "module top;\n"
+      "  struct { int a[idx_t]; int w[4]; int q[]; int k[string];\n"
+      "           bit [7:0] v; } s;\n"
+      "  int n; string t;\n"
+      "  initial begin\n"
+      "    s.a[n] = 1; s.w[n] = 2; s.q = new[2]; s.q[n] = 3; s.k[t] = 4;\n"
+      "    s.v[n] = 1'b1;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace
