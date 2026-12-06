@@ -22,8 +22,9 @@ namespace delta {
 
 bool TryAssocCopyAssign(const Stmt* stmt, SimContext& ctx) {
   Arena& arena = ctx.GetArena();
+  if (!FindAssocArrayOfBase(stmt->lhs, ctx, arena)) return false;
   auto* src = FindAssocArrayOfBase(stmt->rhs, ctx, arena);
-  if (!src || !FindAssocArrayOfBase(stmt->lhs, ctx, arena)) return false;
+  if (!src) return false;
   auto* dst = FindWrittenAssocArrayOfBase(stmt->lhs, ctx, arena);
   dst->int_data = src->int_data;
   dst->str_data = src->str_data;

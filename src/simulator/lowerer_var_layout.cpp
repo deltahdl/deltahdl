@@ -57,7 +57,7 @@ static uint32_t ElementWidth(const StructMember& m, SimContext& ctx) {
 }
 
 static uint32_t StorageWidth(const StructMember& m, SimContext& ctx) {
-  if (IsDynamicArrayMember(m) || HoldsAssocMember(m, ctx))
+  if (HoldsAssocMember(m, ctx) || IsDynamicArrayMember(m))
     return kDynamicMemberHandleWidth;
   return ElementWidth(m, ctx) * UnpackedMemberCount(m);
 }

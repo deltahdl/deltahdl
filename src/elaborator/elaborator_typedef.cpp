@@ -328,7 +328,7 @@ static void AdoptClassTypedefDims(const ClassDecl* cls,
   scope.cls = cls;
   scope.enclosing = outer.cls != nullptr ? &outer : nullptr;
   for (ClassMember* member : cls->members) {
-    if (member->kind == ClassMemberKind::kMethod && member->method != nullptr)
+    if (member->kind == ClassMemberKind::kMethod)
       AdoptRoutineTypedefDims(member->method, scope);
     AdoptClassTypedefDims(member->nested_class, scope);
   }

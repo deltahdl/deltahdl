@@ -343,8 +343,7 @@ static const EnumTypeInfo* EnumTypeOfReturnedMember(const Expr* e,
                                                     SimContext& ctx,
                                                     Arena& arena) {
   const StructFieldInfo* field = CallResultField(e, ctx, arena);
-  if (field == nullptr || field->type_name.empty()) return nullptr;
-  return ctx.FindEnumType(field->type_name);
+  return field != nullptr ? ctx.FindEnumType(field->type_name) : nullptr;
 }
 
 static const EnumTypeInfo* EnumTypeOfMemberAccess(const Expr* e,

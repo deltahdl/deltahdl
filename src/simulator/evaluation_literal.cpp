@@ -195,7 +195,6 @@ static uint32_t RunningPackageTypedefWidth(std::string_view name,
   if (frame == nullptr) return 0;
   const std::string kKey =
       std::string(frame->package) + "::" + std::string(name);
-  if (uint32_t width = ctx.FindTypeWidth(kKey)) return width;
   const StructTypeInfo* layout = ctx.FindStructType(kKey);
   return layout != nullptr ? layout->total_width : 0;
 }

@@ -5,10 +5,12 @@
 #include <string>
 
 #include "builders_ast.h"
+#include "common/arena.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/dyn_struct_member.h"
 #include "simulator/eval_array.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context_types.h"
@@ -548,6 +550,33 @@ TEST(UnpackedStructDynamicMember, AQueueMemberGrowsAndACopyKeepsItsOwn) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "2 4 1\n");
+}
+
+TEST(UnpackedStructDynamicMember,
+     AnInPlaceLocalStructureHoldsAQueueAndAnAssociativeMember) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  function automatic int f();\n"
+      "    struct { int q[$]; int a[string]; int k; } l;\n"
+      "    l.q.push_back(4);\n"
+      "    l.q.push_back(5);\n"
+      "    l.a[\"x\"] = 6;\n"
+      "    l.k = 7;\n"
+      "    return l.q[1] * 1000 + l.a[\"x\"] * 100 + l.k * 10 + l.q.size() +\n"
+      "           l.a.num();\n"
+      "  endfunction\n"
+      "  initial $display(\"%0d\", f());\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "5673\n");
+}
+
+TEST(UnpackedStructDynamicMember,
+     AHandleBeyondTheAssociativeTableNamesNoArray) {
+  Arena arena;
+  EXPECT_EQ(AssocMemberObject(MakeLogic4VecVal(arena, 64, uint64_t{1} << 40)),
+            nullptr);
 }
 
 TEST(UnpackedStructDynamicMember, AQueueMemberTakesInsertAndDelete) {

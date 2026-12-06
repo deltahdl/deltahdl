@@ -6,6 +6,9 @@
 
 #include "fixture_simulator.h"
 #include "helpers_net_body_places.h"
+#include "parser/ast_expr.h"
+#include "parser/ast_stmt.h"
+#include "simulator/eval_call_result.h"
 
 using namespace delta;
 
@@ -520,6 +523,35 @@ TEST(FunctionReturnSim, ComplexPkgFunctionsBuildTheirResultsMemberByMember) {
                  f),
       "6.0 4.0 5.0 10.0\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(FunctionReturnSim,
+     AnUnwrittenMemberOfTheResultIsEmptyAndAnEnumTakesItsMethods) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("typedef enum { A, B, C } e_t;\n"
+                 "typedef struct { int q[$]; int a[string]; e_t e; } s_t;\n"
+                 "module m;\n"
+                 "  function s_t make();\n"
+                 "    make.e = B;\n"
+                 "  endfunction\n"
+                 "  initial $display(\"%0d %0d %s %0d\", make().q.size(), "
+                 "make().a.num(), make().e.name(), make().e.next());\n"
+                 "endmodule\n",
+                 f),
+      "0 0 B 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(FunctionReturnSim, AnAssignmentWithoutARightHandSideIsNoCallResult) {
+  SimFixture f;
+  Expr target;
+  target.kind = ExprKind::kIdentifier;
+  target.text = "x";
+  Stmt assign;
+  assign.kind = StmtKind::kBlockingAssign;
+  assign.lhs = &target;
+  EXPECT_FALSE(TryCallResultArrayAssign(&assign, f.ctx, f.arena));
 }
 
 TEST(FunctionReturnSim, APackedUnionReturnIsBuiltThroughOneMember) {

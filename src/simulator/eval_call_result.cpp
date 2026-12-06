@@ -307,8 +307,7 @@ static Logic4Vec EvalCallKeepingLayout(
     std::optional<ReturnedAggregate>& returned, const StructTypeInfo*& layout) {
   returned.reset();
   layout = nullptr;
-  if (expr == nullptr || expr->kind != ExprKind::kCall)
-    return EvalExpr(expr, ctx, arena);
+  if (expr->kind != ExprKind::kCall) return EvalExpr(expr, ctx, arena);
   auto& reg = Register();
   if (expr == reg.held_base) {
     returned = reg.held_aggregate;
@@ -429,7 +428,7 @@ void RecordReturnedVariableTag(const Expr* returned, SimContext& ctx) {
 
 void RecordReturnedLayout(const StructTypeInfo* layout) {
   auto& reg = Register();
-  if (reg.evaluations == 0 || reg.bodies.empty()) return;
+  if (reg.evaluations == 0) return;
   reg.bodies.back().layout = layout;
 }
 
@@ -467,8 +466,7 @@ static ReturnedAggregate AggregateOfMemberBits(const StructFieldInfo& field,
 }
 
 static bool SelectsMemberOfDirectCall(const Expr* expr) {
-  return SelectsNamedMember(expr) && expr->lhs != nullptr &&
-         expr->lhs->kind == ExprKind::kCall;
+  return SelectsNamedMember(expr) && expr->lhs->kind == ExprKind::kCall;
 }
 
 static Logic4Vec EvalHoldingCall(const Expr* access, const Logic4Vec& value,
@@ -515,12 +513,12 @@ const StructFieldInfo* CallResultField(const Expr* access, SimContext& ctx,
                                        Arena& arena) {
   if (!SelectsMemberOfDirectCall(access)) return nullptr;
   const auto& reg = Register();
-  const StructTypeInfo* layout =
+  const StructTypeInfo* held =
       access->lhs == reg.held_base ? reg.held_layout : nullptr;
-  if (layout == nullptr)
-    layout = CallResultStructLayout(access->lhs, ctx, arena);
-  return layout == nullptr ? nullptr
-                           : FindStructField(layout, access->rhs->text);
+  uint32_t offset = 0;
+  return ResolveStructField(
+      held != nullptr ? held : CallResultStructLayout(access->lhs, ctx, arena),
+      access->rhs->text, &offset);
 }
 
 Logic4Vec EvalWithReturnedAggregate(
@@ -826,8 +824,7 @@ static bool AssignCallResultTo(const Stmt* stmt,
 }
 
 bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (stmt->lhs == nullptr || stmt->rhs == nullptr ||
-      stmt->lhs->kind != ExprKind::kIdentifier)
+  if (stmt->rhs == nullptr || stmt->lhs->kind != ExprKind::kIdentifier)
     return false;
   const std::optional<CallResultSelect> kRow =
       CallResultRowOf(stmt->rhs, ctx, arena);
