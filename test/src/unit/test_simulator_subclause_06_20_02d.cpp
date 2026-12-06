@@ -89,12 +89,23 @@ constexpr std::string_view kKeyedParams =
     "  parameter int DD [][] = '{'{1}, '{2}};\n"
     "  parameter string SS [int] = '{1: \"hi\"};\n"
     "  parameter real RA [string] = '{\"x\": 1.5};\n"
-    "  localparam int LP = AI[3] + AS[\"a_long_key_name\"] + AB[5] + AT[9] +\n"
-    "                      AW[2] + AI[-1] + F[1];\n"
-    "  localparam int LA = AI[4] + AS[\"a_long\"] + AW[7] + AI['x] + 40;\n"
+    "  localparam int P1 = AI[3];\n"
+    "  localparam int P2 = AS[\"a_long_key_name\"];\n"
+    "  localparam int P3 = AB[5];\n"
+    "  localparam int P4 = AT[9];\n"
+    "  localparam int P5 = AW[2];\n"
+    "  localparam int P6 = AI[-1];\n"
+    "  localparam int P7 = F[1];\n"
+    "  localparam int A1 = AI[4] + 40;\n"
+    "  localparam int A2 = AS[\"a_long\"] + 40;\n"
+    "  localparam int A3 = AW[7] + 40;\n"
+    "  localparam int A4 = AI['x] + 40;\n"
     "  localparam int LD = AD[1] * 10 + AD[2];\n"
-    "  localparam int LN = AF[3][1] * 10 + AF[9][1] + DD[1][0] * 100 +\n"
-    "                      DD[5][0] + DD[1][5];\n"
+    "  localparam int N1 = AF[3][1];\n"
+    "  localparam int N2 = AF[9][1] + 40;\n"
+    "  localparam int N3 = DD[1][0];\n"
+    "  localparam int N4 = DD[5][0] + 40;\n"
+    "  localparam int N5 = DD[1][5] + 40;\n"
     "  localparam string LS = SS[1];\n"
     "  localparam string LE = SS[2];\n"
     "  localparam real LR = RA[\"x\"];\n"
@@ -103,14 +114,24 @@ constexpr std::string_view kKeyedParams =
 
 std::string KeyedParamReads(std::string_view prefix) {
   return std::format(
-      "  initial $display(\"%0d %0d %0d %0d %s|%s| %0.1f %0.1f %0d\",\n"
-      "      {0}LP, {0}LA, {0}LD, {0}LN, {0}LS, {0}LE, {0}LR, {0}LZ,\n"
-      "      $bits({0}wa));\n",
+      "  initial begin\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", {0}P1, {0}P2, {0}P3,\n"
+      "        {0}P4, {0}P5, {0}P6, {0}P7);\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", {0}A1, {0}A2, {0}A3, {0}A4,\n"
+      "        {0}LD);\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", {0}N1, {0}N2, {0}N3, {0}N4,\n"
+      "        {0}N5);\n"
+      "    $display(\"%s|%s| %0.1f %0.1f %0d\", {0}LS, {0}LE, {0}LR, {0}LZ,\n"
+      "        $bits({0}wa));\n"
+      "  end\n",
       prefix);
 }
 
 constexpr std::string_view kKeyedParamsPrinted =
-    "27 40 59 220 hi|| 1.5 0.0 9\n";
+    "8 7 4 1 3 2 2\n"
+    "40 40 40 40 59\n"
+    "2 40 2 40 40\n"
+    "hi|| 1.5 0.0 9\n";
 
 TEST(UnsizedArrayParameterReads,
      AnAssociativeParametersElementFoldsByItsKeyInEachScope) {
@@ -138,6 +159,66 @@ TEST(UnsizedArrayParameterReads,
                          f),
               kKeyedParamsPrinted);
     EXPECT_FALSE(f.has_errors);
+  }
+  {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(std::format("module top;\n  if (1) begin : g\n{}{}"
+                                     "  end\nendmodule\n",
+                                     kKeyedParams, KeyedParamReads("")),
+                         f),
+              kKeyedParamsPrinted);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+constexpr std::string_view kKeyedRunTimeParams =
+    "  typedef byte key_t;\n"
+    "  parameter int AI [int] = '{3: 8, -1: 2};\n"
+    "  parameter int AS [string] = '{\"a\": 6, \"a_long_key_name\": 7};\n"
+    "  parameter int AT [key_t] = '{9: 1};\n"
+    "  parameter int AW [*] = '{2: 3};\n"
+    "  parameter int AD [int] = '{1: 5, default: 9};\n"
+    "  parameter string SS [int] = '{1: \"hi\"};\n"
+    "  parameter real RA [string] = '{\"x\": 1.5};\n";
+
+std::string KeyedRunTimeReads(std::string_view prefix) {
+  return std::format(
+      "  int k, r, v;\n"
+      "  initial begin\n"
+      "    v = {0}AI[3];\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %s|%s|\", v, {0}AI[-1],\n"
+      "        {0}AI[4], {0}AS[\"a_long_key_name\"], {0}AT[9], {0}AW[2],\n"
+      "        {0}AD[1], {0}AD[2], {0}SS[1], {0}SS[2]);\n"
+      "    $display(\"%0d %0d %0d %0d %.1f %.1f\", {0}AI.num(),\n"
+      "        {0}AS.num(), {0}AS.exists(\"a\"), {0}AS.exists(\"z\"),\n"
+      "        {0}RA[\"x\"], {0}RA[\"y\"]);\n"
+      "    r = {0}AI.first(k); $write(\"%0d %0d \", r, k);\n"
+      "    r = {0}AI.next(k); $display(\"%0d %0d\", r, k);\n"
+      "  end\n",
+      prefix);
+}
+
+constexpr std::string_view kKeyedRunTimePrinted =
+    "8 2 0 7 1 3 5 9 hi||\n"
+    "2 2 1 0 1.5 0.0\n"
+    "1 -1 1 3\n";
+
+TEST(UnsizedArrayParameterReads,
+     AnAssociativeParameterIsReadByItsKeysWhileTheDesignRuns) {
+  const std::string kPlaces[] = {
+      std::format("module top;\n{}{}endmodule\n", kKeyedRunTimeParams,
+                  KeyedRunTimeReads("")),
+      std::format("package pk;\n{}endpackage\nmodule top;\n{}endmodule\n",
+                  kKeyedRunTimeParams, KeyedRunTimeReads("pk::")),
+      std::format("{}module top;\n{}endmodule\n", kKeyedRunTimeParams,
+                  KeyedRunTimeReads("")),
+      std::format("module top;\n  if (1) begin : g\n{}{}  end\nendmodule\n",
+                  kKeyedRunTimeParams, KeyedRunTimeReads("")),
+  };
+  for (const std::string& src : kPlaces) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), kKeyedRunTimePrinted) << src;
+    EXPECT_FALSE(f.has_errors) << src;
   }
 }
 

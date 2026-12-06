@@ -92,6 +92,11 @@ static bool HasOneUnsizedDim(const RtlirParamDecl& p) {
           IsQueueDim(p.unpacked_dims->front()));
 }
 
+static bool HasOneAssocDim(const RtlirParamDecl& p, SimContext& ctx) {
+  return p.unpacked_dims != nullptr && p.unpacked_dims->size() == 1 &&
+         IsAssocIndexDim(p.unpacked_dims->front(), ctx);
+}
+
 static bool ParamAwaitsImports(const RtlirParamDecl& p, SimContext& ctx) {
   return !p.is_unbounded && !HasOneUnsizedDim(p) && p.unpacked_bounds.empty() &&
          !p.is_resolved && !UnfoldedParamEvaluable(p, ctx);
@@ -139,6 +144,25 @@ static QueueObject* CreateParamQueue(const RtlirParamDecl& p, const Expr* dim,
   info.is_4state = is_4state;
   ctx.RegisterArray(full, info);
   return q;
+}
+
+static AssocArrayObject* CreateParamAssoc(const RtlirParamDecl& p,
+                                          std::string_view full,
+                                          SimContext& ctx, Arena& arena) {
+  const Expr* dim = p.unpacked_dims->front();
+  ParamStorageShape shape = ParamStorageShapeOf(p);
+  const DataType& value_type = *ParamValueType(p);
+  bool is_4state = DeclaredTypeIs4State(value_type, ctx);
+  Variable* var = ctx.CreateVariable(full, shape.width);
+  var->is_real = DeclaredTypeIsReal(value_type, ctx);
+  if (var->is_real) ctx.RegisterRealVariable(full);
+  if (DeclaredTypeIsString(value_type, ctx)) ctx.RegisterStringVariable(full);
+  BindParamLayout(p, full, shape.width, ctx, arena);
+  AssocArrayObject* aa =
+      ctx.CreateAssocArray(full, shape.width, IsStringIndexDim(dim, ctx),
+                           AssocIndexSpec(dim, is_4state, ctx));
+  aa->is_signed = shape.is_signed;
+  return aa;
 }
 
 static bool NamesOwnEnumConstant(const Expr* expr, const RtlirModule& mod) {
@@ -208,6 +232,13 @@ bool Lowerer::LowerUnpackedParam(const RtlirParamDecl& p,
         CreateParamQueue(p, p.unpacked_dims->front(), full, ctx_, arena_);
     FillParamValue(p, [this, &p, q] {
       InitQueueFromDeclInit(q, ParamValueExpr(p), ctx_, arena_);
+    });
+    return true;
+  }
+  if (HasOneAssocDim(p, ctx_)) {
+    AssocArrayObject* aa = CreateParamAssoc(p, full, ctx_, arena_);
+    FillParamValue(p, [this, &p, aa] {
+      InitAssocFromDeclInit(ParamValueExpr(p), aa, ctx_, arena_);
     });
     return true;
   }

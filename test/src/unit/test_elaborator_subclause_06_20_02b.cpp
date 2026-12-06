@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
+#include <utility>
 
 #include "common/diagnostic.h"
 #include "elaborator/rtlir.h"
@@ -719,6 +721,60 @@ TEST(ValueParameters, ImplicitTypeWithTwoPackedDimensionsIsOneVector) {
   EXPECT_EQ(ParamValue(design, "BQ"), 8);
   EXPECT_EQ(ParamValue(design, "P1"), 0xA);
   EXPECT_EQ(ParamValue(design, "QV"), -91);
+}
+
+TEST(AggregateParameters,
+     EachElementReadOfAnUnsizedOrAssociativeParameterFoldsInAModule) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  typedef byte key_t;\n"
+      "  localparam int N = 2;\n"
+      "  parameter int F [N] = '{1, 2};\n"
+      "  parameter int D [] = '{1, 2, 3};\n"
+      "  parameter int Q [$] = '{4, 5};\n"
+      "  parameter int AI [int] = '{3: 8, -1: 2};\n"
+      "  parameter int AS [string] = '{\"b\": 7, \"a_long_key_name\": 6};\n"
+      "  parameter int AB [byte] = '{5: 4};\n"
+      "  parameter int AT [key_t] = '{9: 1};\n"
+      "  parameter int AW [*] = '{2: 3};\n"
+      "  parameter int AD [int] = '{1: 5, default: 9};\n"
+      "  parameter int AF [int][2] = '{3: '{1, 2}};\n"
+      "  parameter int DD [][] = '{'{1}, '{2}};\n"
+      "  localparam int H1 = D[1];\n"
+      "  localparam int H2 = Q[0];\n"
+      "  localparam int H3 = AS[\"b\"];\n"
+      "  localparam int H4 = AS[\"a_long_key_name\"];\n"
+      "  localparam int H5 = AI[3];\n"
+      "  localparam int H6 = AI[-1];\n"
+      "  localparam int H7 = AB[5];\n"
+      "  localparam int H8 = AT[9];\n"
+      "  localparam int H9 = AW[2];\n"
+      "  localparam int H10 = F[1];\n"
+      "  localparam int B1 = AI[4];\n"
+      "  localparam int B2 = AS[\"a_long\"];\n"
+      "  localparam int B3 = AW[7];\n"
+      "  localparam int B4 = AI['x];\n"
+      "  localparam int B5 = D[3];\n"
+      "  localparam int B6 = Q[2];\n"
+      "  localparam int E1 = AD[1];\n"
+      "  localparam int E2 = AD[2];\n"
+      "  localparam int N1 = AF[3][1];\n"
+      "  localparam int N2 = AF[9][1];\n"
+      "  localparam int N3 = DD[1][0];\n"
+      "  localparam int N4 = DD[5][0];\n"
+      "  localparam int N5 = DD[1][5];\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  const std::pair<std::string_view, int64_t> kFolds[] = {
+      {"H1", 2}, {"H2", 4}, {"H3", 7}, {"H4", 6},  {"H5", 8}, {"H6", 2},
+      {"H7", 4}, {"H8", 1}, {"H9", 3}, {"H10", 2}, {"B1", 0}, {"B2", 0},
+      {"B3", 0}, {"B4", 0}, {"B5", 0}, {"B6", 0},  {"E1", 5}, {"E2", 9},
+      {"N1", 2}, {"N2", 0}, {"N3", 2}, {"N4", 0},  {"N5", 0}};
+  for (const auto& [name, value] : kFolds)
+    EXPECT_EQ(ParamValue(design, name), value) << name;
 }
 
 }  // namespace

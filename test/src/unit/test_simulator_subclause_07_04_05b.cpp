@@ -364,14 +364,17 @@ TEST(ParameterElementInvalidIndex,
                        "  parameter int Q [$] = '{4, 5};\n"
                        "  parameter int AS [string] = '{\"a\": 6, \"b\": 7};\n"
                        "  parameter int AI [int] = '{3: 8};\n"
-                       "  localparam int held = D[1] + Q[0] + AS[\"b\"] + "
-                       "AI[3];\n"
+                       "  localparam int h1 = D[1];\n"
+                       "  localparam int h2 = Q[0];\n"
+                       "  localparam int h3 = AS[\"b\"];\n"
+                       "  localparam int h4 = AI[3];\n"
                        "  localparam int outside = D[3] + Q[2] + D[1'bx] + "
                        "Q['z] + 40;\n"
-                       "  initial $display(\"%0d %0d\", held, outside);\n"
+                       "  initial $display(\"%0d %0d %0d %0d %0d\", h1, h2, "
+                       "h3, h4, outside);\n"
                        "endmodule\n",
                        f),
-            "21 40\n");
+            "2 4 7 8 40\n");
   EXPECT_FALSE(f.has_errors);
 }
 

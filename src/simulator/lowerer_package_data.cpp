@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -485,6 +486,18 @@ static void FitPackageDataWidth(const ModuleItem* item, std::string_view pkg,
   RefitPackageAggregate(key, width, ctx, arena);
 }
 
+static void CreateArraySizedByAnEarlierItem(const ModuleItem* item,
+                                            std::string_view pkg,
+                                            SimContext& ctx, Arena& arena) {
+  if (!DeclaresPackageData(item) || item->unpacked_dims.empty()) return;
+  const Expr* dim = item->unpacked_dims.front();
+  if (dim == nullptr || IsQueueDim(dim) || IsAssocIndexDim(dim, ctx)) return;
+  std::string key = PackageDataKey(item, pkg);
+  if (ctx.FindArrayInfo(key) != nullptr) return;
+  CreatePackageArray(WithPackageOwnType(item, pkg, ctx, arena), pkg,
+                     *arena.Create<std::string>(std::move(key)), ctx, arena);
+}
+
 static void InitScopeDataItems(const std::vector<ModuleItem*>& items,
                                std::string_view pkg, SimContext& ctx,
                                Arena& arena) {
@@ -493,6 +506,7 @@ static void InitScopeDataItems(const std::vector<ModuleItem*>& items,
     FitScopeTypedefWidth(item, pkg, ctx, arena);
     FitPackageDataWidth(item, pkg, ctx, arena);
     RecordPackageDataRange(item, pkg, ctx, arena);
+    CreateArraySizedByAnEarlierItem(item, pkg, ctx, arena);
     InitPackageDataItem(item, pkg, ctx, arena);
   }
   ctx.PopScope();
