@@ -1,0 +1,21 @@
+---
+name: rules-arrive-through-hooks
+description: "Every working rule reaches the session through a hook at the moment it applies: a rule a script can check is blocked, and every other rule's text is shown at its commit, push, gh issue command, first edit of a file, background command or compaction; no rule is left to memory or to a timed reminder."
+metadata:
+  node_type: memory
+  type: feedback
+  originSessionId: 060165e7-f747-4824-8da3-e8782842efbd
+  modified: 2026-12-06T20:59:08.045Z
+---
+
+# Rules arrive through hooks
+
+The rules the work keeps needing are delivered by the hooks in `.claude/settings.json`, every time the action they govern happens:
+
+- **A rule a script can check is enforced.** `.claude/hooks/guard_bash.py` blocks a commit or push whose message closes an issue by keyword or names one without a `Refs #N` line, or whose change adds a comment, leaves a C++ file unformatted or takes one past 1000 lines, and any `gh` command that names a short SHA.
+- **Every other rule's text is shown at its moment.** The commit rules come at each commit and push; the issue rules at `gh issue create`, `edit`, `comment`, `reopen` and the first `view` of each issue; the closing rules at `gh issue close`; the test and source rules at the first write to each file under `test/` and `src/`, again after each compaction; the waiting rules after each background command; the loop text and `<scratchpad>/push_state.md` after a compaction; and the loop itself through the Stop hook while autopilot is on.
+- **A push's runs are judged by a script.** `.claude/scripts/judge_run.py` waits for them, judges them by [closing-an-issue-once-its-run-is-clean](closing-an-issue-once-its-run-is-clean.md), and prints the closing or red-run steps.
+
+**Why:** The full-SHA memory sat in the always-loaded index, and a short SHA was still used. The reminders on clang-tidy's limits and on reading a change before pushing fired every 15 minutes through a night in which a clang-tidy failure, an illegal test and an incomplete initializer still went out. A memory is read only when recall finds it, and a timed reminder arrives only between turns, so neither reaches a commit made in the middle of a long turn. A hook runs at the action itself. What made the full-SHA rule hold was the watcher script's 40-character check.
+
+**How to apply:** When a rule arises, put it where it applies: into a blocking check in the hook for its moment when a script can decide it, and otherwise into the text that hook shows (`.claude/hooks/rules.py`). A memory may record the decision and its reason, but never stands in for the hook. Schedule no reminder crons.

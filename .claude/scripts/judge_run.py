@@ -1,0 +1,276 @@
+import argparse
+import json
+import re
+import subprocess
+import sys
+import time
+
+POLL_SECONDS = 60
+FIRST_RUN_SECONDS = 300
+HISTORY = 5
+RETRIES = 4
+DETAIL_LINES = 80
+FAILED = {"failure", "timed_out", "startup_failure", "action_required"}
+TIERS = ("assert-coverage-unit-tests", "assert-coverage-integration-tests", "assert-coverage-e2e-tests")
+STAMP = re.compile(r"^\S+Z ")
+GAP = re.compile(
+    r"##\[error\](?:line (\d+) of |the condition at (\d+):\d+ in )(.+?) "
+    r"(?:is reached by no|is never (?:true|false) under)"
+)
+LEFT_OUT = re.compile(r"##\[error\]the \w+ export leaves out (.+?), which")
+TEST_RUN = re.compile(r"\[ RUN      \] (\S+)")
+TEST_FAILED = re.compile(r"\[  FAILED  \] (\S+) \(\d+ ms\)")
+COMPILER = re.compile(r"\S+\.(?:c|cc|cpp|h|hpp|py|sv):\d+(?::\d+)?: (?:fatal error|error|warning):")
+TEST_BLOCK_LINES = 40
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+
+
+def say(text):
+    print(text, flush=True)
+
+
+def run(arguments, check=True):
+    for attempt in range(RETRIES):
+        result = subprocess.run(arguments, capture_output=True, text=True, errors="replace", check=False)
+        if result.returncode == 0 or not check:
+            return result.stdout
+        if attempt + 1 < RETRIES:
+            time.sleep(15)
+    raise RuntimeError(f"{' '.join(arguments[:4])} failed: {result.stderr.strip()[:300]}")
+
+
+def gh_json(arguments):
+    return json.loads(run(["gh", *arguments]) or "null")
+
+
+def jobs_of(slug, run_id):
+    listing = run(["gh", "api", "--paginate", f"repos/{slug}/actions/runs/{run_id}/jobs?per_page=100",
+                   "--jq", ".jobs[] | {id, name, status, conclusion}"])
+    return [json.loads(line) for line in listing.splitlines() if line.strip()]
+
+
+def job_log(slug, job_id):
+    token = run(["gh", "auth", "token"]).strip()
+    text = run(["curl", "-sL", "-H", f"Authorization: Bearer {token}",
+                f"https://api.github.com/repos/{slug}/actions/jobs/{job_id}/logs"], check=False)
+    return [STAMP.sub("", line) for line in text.splitlines()]
+
+
+def runs_of(sha):
+    return gh_json(["run", "list", "--commit", sha, "--limit", "50",
+                    "--json", "databaseId,workflowName,status,conclusion"]) or []
+
+
+def wait_for_runs(sha):
+    waited = 0
+    while waited <= FIRST_RUN_SECONDS:
+        runs = runs_of(sha)
+        if runs:
+            return runs
+        time.sleep(20)
+        waited += 20
+    return []
+
+
+def is_ancestor(older, newer):
+    return subprocess.run(["git", "merge-base", "--is-ancestor", older, newer], capture_output=True, check=False).returncode == 0
+
+
+def earlier_runs(sha):
+    runs = gh_json(["run", "list", "--branch", "main", "--workflow", "deltahdl", "--status", "completed",
+                    "--limit", "40", "--json", "databaseId,headSha,conclusion"]) or []
+    return [entry for entry in runs if entry["headSha"] != sha and entry["conclusion"] in ("success", "failure")
+            and is_ancestor(entry["headSha"], sha)]
+
+
+def preexisting(slug, earlier):
+    if len(earlier) < HISTORY:
+        return set()
+    failing = None
+    for entry in earlier[:HISTORY]:
+        names = {job["name"] for job in jobs_of(slug, entry["databaseId"]) if job["conclusion"] in FAILED}
+        failing = names if failing is None else failing & names
+    return failing or set()
+
+
+def added_lines(base, sha):
+    diff = run(["git", "diff", "-U0", base, sha], check=False)
+    added, text, path = {}, {}, None
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else None
+            if path:
+                added.setdefault(path, set())
+                text.setdefault(path, [])
+        elif path and line.startswith("@@"):
+            found = HUNK.match(line)
+            start, count = int(found.group(1)), int(found.group(2) or "1")
+            added[path].update(range(start, start + count))
+        elif path and line.startswith("+"):
+            text[path].append(line[1:])
+    return added, text
+
+
+def bare_name(signature):
+    cleaned = re.sub(r"\[abi:\w+\]", "", signature.replace("(anonymous namespace)", "anonymous"))
+    return cleaned.split("(", 1)[0].split("::")[-1].strip()
+
+
+def failure_details(lines):
+    details, started = [], {}
+    for index, line in enumerate(lines):
+        began = TEST_RUN.search(line)
+        if began:
+            started[began.group(1)] = index
+            continue
+        failed = TEST_FAILED.search(line)
+        if failed and failed.group(1) in started:
+            block = lines[started.pop(failed.group(1)):index + 1]
+            details += block if len(block) <= TEST_BLOCK_LINES else block[:TEST_BLOCK_LINES - 1] + ["    …", block[-1]]
+    if not details:
+        details = [line for line in lines if "##[error]" in line or COMPILER.search(line)]
+    return details[:DETAIL_LINES]
+
+
+class Push:
+    def __init__(self, sha, base):
+        self.sha = sha
+        self.added, self.text = added_lines(base, sha)
+        self.sources = {}
+
+    def source(self, path):
+        if path not in self.sources:
+            self.sources[path] = run(["git", "show", f"{self.sha}:{path}"], check=False)
+        return self.sources[path]
+
+    def gap_file(self, number, name):
+        pattern = re.compile(rf"\b{re.escape(name)}\s*\(")
+        for path, numbers in self.added.items():
+            if number in numbers and pattern.search(self.source(path)):
+                return path
+        return None
+
+    def adds_function(self, name):
+        pattern = re.compile(rf"\b{re.escape(name)}\s*\(")
+        return any(pattern.search("\n".join(lines)) for lines in self.text.values())
+
+
+def coverage_findings(slug, push, job):
+    findings, own = [], []
+    for line in job_log(slug, job["id"]):
+        if "##[error]" not in line:
+            continue
+        message = line.split("##[error]", 1)[1]
+        gap, left = GAP.search(line), LEFT_OUT.search(line)
+        if gap:
+            path = push.gap_file(int(gap.group(1) or gap.group(2)), bare_name(gap.group(3)))
+            if path:
+                findings.append(f"{job['name']}: {message} [{path}]")
+        elif left:
+            if push.adds_function(bare_name(left.group(1))):
+                findings.append(f"{job['name']}: {message}")
+        elif job["name"] in TIERS and not message.startswith("Process completed with exit code"):
+            own.append(f"{job['name']}: {message}")
+    return findings, own
+
+
+class Watch:
+    def __init__(self, slug, known):
+        self.slug = slug
+        self.known = known
+        self.reported = set()
+        self.failed = []
+        self.coverage = []
+        self.cancelled = []
+
+    def judge(self, run_id, job):
+        self.reported.add(job["id"])
+        name = job["name"]
+        if job["conclusion"] == "cancelled":
+            self.cancelled.append(name)
+        elif name.startswith("assert-coverage"):
+            self.coverage.append(job)
+            say(f"Coverage gate failed: {name}; judged against the lines this push added once the run ends.")
+        elif name in self.known:
+            say(f"Already failing on main: {name} (failed in each of main's last {HISTORY} runs).")
+        else:
+            self.failed.append(name)
+            say(f"FAILED: {name} (job {job['id']}, run {run_id})")
+            for line in failure_details(job_log(self.slug, job["id"])):
+                say(f"    {line}")
+
+    def sweep(self, runs):
+        for entry in runs:
+            for job in jobs_of(self.slug, entry["databaseId"]):
+                finished = job["status"] == "completed" and job["id"] not in self.reported
+                if finished and (job["conclusion"] in FAILED or job["conclusion"] == "cancelled"):
+                    self.judge(entry["databaseId"], job)
+
+
+def verdict(sha, runs, watch, findings, own):
+    run_ids = ", ".join(str(entry["databaseId"]) for entry in runs)
+    for line in findings:
+        say(f"COVERAGE GAP ON A LINE THIS PUSH ADDED: {line}")
+    for line in own:
+        say(f"COVERAGE TIER CHECK FAILED: {line}")
+    if watch.cancelled and not watch.failed:
+        say(f"VERDICT: SUPERSEDED (runs {run_ids}): a newer push cancelled {len(watch.cancelled)} job(s); judge that push's runs.")
+        return 3
+    if watch.failed or findings or own:
+        say(f"VERDICT: RED (runs {run_ids})")
+        say("Next: read each failing test's expected and actual values above, trace each through the code to the line "
+            "that produced the actual value, and fix them all in a push of its own before any other work. Every issue "
+            "this push meant to finish stays open.")
+        return 1
+    say(f"VERDICT: CLEAN (runs {run_ids})")
+    say(f"Next, for each issue this push finished: check that every test it lists is in the tree at {sha} under its "
+        "plain name; rewrite its body, ticking each case and saying what the fix did; close it with gh issue close N "
+        f"--reason completed --comment naming each commit and run {run_ids}; read the state back with gh issue view N "
+        "--json state.")
+    return 0
+
+
+def early_red(sha, watch):
+    say(f"VERDICT: RED, EARLY ({len(watch.failed)} job(s) failed while the run goes on)")
+    say("Next: trace each failure above now. Before pushing the fix, judge the whole run with "
+        f"python3 .claude/scripts/judge_run.py --whole {sha}, and fix every failure it reports in one push of its own.")
+    return 1
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="judge_run.py")
+    parser.add_argument("sha", nargs="?")
+    parser.add_argument("--whole", action="store_true")
+    args = parser.parse_args()
+    sha = args.sha or run(["git", "rev-parse", "HEAD"]).strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        say(f"ERROR: {sha!r} is not a full 40-character SHA; pass \"$(git rev-parse HEAD)\".")
+        return 2
+    slug = run(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).strip()
+    say(f"Watching the runs of {sha}.")
+    runs = wait_for_runs(sha)
+    if not runs:
+        say("No workflow started within five minutes: the push touched no path a workflow watches.")
+        say("VERDICT: CLEAN (no run)")
+        return 0
+    earlier = earlier_runs(sha)
+    push = Push(sha, earlier[0]["headSha"] if earlier else f"{sha}~1")
+    watch = Watch(slug, preexisting(slug, earlier))
+    while True:
+        runs = runs_of(sha)
+        watch.sweep(runs)
+        if all(entry["status"] == "completed" for entry in runs):
+            break
+        if watch.failed and not args.whole:
+            return early_red(sha, watch)
+        time.sleep(POLL_SECONDS)
+    findings, own = [], []
+    for job in watch.coverage:
+        found, failed_checks = coverage_findings(slug, push, job)
+        findings += found
+        own += failed_checks
+    return verdict(sha, runs, watch, findings, own)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

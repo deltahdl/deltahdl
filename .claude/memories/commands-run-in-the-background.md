@@ -12,12 +12,12 @@ metadata:
 
 Run as many commands as possible in the background: use a `Bash` call with `run_in_background: true`, or use `Monitor` when the events along the way matter more than the result. Keep a command in the foreground only when it is quick and the very next call needs its output, such as a `git status` or a file read. Installs, builds, sweeps of `gh` calls, long `grep` or `find` runs and every watch of a CI run go in the background.
 
-**Why:** The user asked for it. A foreground command holds the turn for as long as it runs, so the user cannot type, and every scheduled reminder due in that time waits behind it. A background command frees the turn as soon as it starts.
+**Why:** The user asked for it. A foreground command holds the turn for as long as it runs, so the user cannot type, and the hooks' rules and notifications due in that time wait behind it. A background command frees the turn as soon as it starts.
 
 **How to apply:**
 
 - Write the output to a file in the scratchpad and read it once the notification arrives.
 - Give a command that might not end a time limit. macOS has no `timeout`, so use `perl -e 'alarm <seconds>; exec @ARGV' <command>`.
 - Never follow a background command with a foreground wait: no `sleep`, no `until` loop, and no rereading of its output file until it fills.
-- Carry on with work that does not depend on the result, and end the turn once the result is all that is left to wait for.
-- Watch a CI run with `gh run watch <id> --exit-status --interval 60` inside the background command. The default polls every 3 seconds and trips GitHub's rate limit over a long run.
+- Meanwhile do only read-only work that does not depend on the result, such as tracing the next issue, planning its tests and filing findings, or what the user asks, and end the turn once nothing independent is left. `.claude/hooks/after_background.py` restates this after each background command.
+- Watch a push's runs with `python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)"`, which polls every 60 seconds; a 3-second poll trips GitHub's rate limit over a long run.

@@ -1,0 +1,30 @@
+import autopilot
+import rules
+
+PUSH_STATE = "push_state.md"
+PUSH_STATE_LIMIT = 6000
+
+
+def main():
+    data = rules.read_input()
+    rules.clear_stamps(data)
+    scratch = rules.scratch_dir(data)
+    parts = []
+    state = autopilot.load(scratch)
+    if state is not None:
+        parts.append(
+            f"Autopilot is on ({state['form']}). {state['loop']} "
+            f"Its state and the work left: python3 .claude/hooks/autopilot.py show --scratch {scratch}"
+        )
+    if scratch is not None and (scratch / PUSH_STATE).is_file():
+        text = (scratch / PUSH_STATE).read_text(errors="replace")
+        parts.append(f"The per-push state file {scratch / PUSH_STATE} reads:\n{text[:PUSH_STATE_LIMIT]}")
+    parts.append(
+        "The rules for commits, pushes, issues and each file arrive again at the commit, push, gh issue command "
+        "or first edit of a file they govern."
+    )
+    print("\n\n".join(parts))
+
+
+if __name__ == "__main__":
+    main()

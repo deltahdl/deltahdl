@@ -1,0 +1,111 @@
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+COMMIT_RULES = """\
+Before this commit or push goes out:
+- Read every function the change writes or grows against etc/clang_tidy/src.yml: at most 50 statements, 4 levels of nesting, 5 parameters, 200 lines and a cognitive complexity of 15.
+- Read it for the clang-tidy checks that failed recently: performance-unnecessary-value-param (take a std::function or other heavy object by const reference), performance-inefficient-vector-operation (reserve before a push_back loop), performance-inefficient-string-concatenation (build a string once, not with repeated + in a loop), bugprone-unchecked-optional-access (test an optional before reading it) and misc-include-cleaner (include what is used and nothing more).
+- Every brace initializer names every field; when a struct gains a field, every initializer of it gains it too (-Wmissing-field-initializers is an error).
+- Read each new test's SystemVerilog as a design IEEE 1800-2023 judges: it must be legal where the test expects acceptance (a variable declared with an initializer in a static block, for one, needs static or automatic).
+- Every case the issue lists has its test in this push, each forbidden form reported beside its nearest allowed form accepted without a report.
+- A test deleted or weakened: the commit says what it asserted, what the standard requires and which remaining test shows each of its correct cases.
+- Every branch the change adds has a test that takes it, and a guard is removed only after every caller of it has been read.
+- One issue per push, together with the issues whose fixes edit the same function.
+- Read the whole change before it goes; CI builds, tests and judges it, and nothing is built here.
+- After the push, watch it with python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)" in the background, as the last call of the turn."""
+
+TEST_RULES = """\
+Before writing in a test file:
+- Every section of IEEE 1800-2023 has been swept and each case already has a test under test/: a plain name passes, and DISABLED_ marks what deltahdl does not yet do. Start from that test.
+- Before adding a test, search all of test/ for one that shows the case, open it, trace the code it runs, and add yours only once you can name what it catches that the existing one does not.
+- Put the test in the lowest tier that can show it: a unit test unless it needs a real file, program, shared library or network connection (integration), and an end-to-end test only for a run of the deltahdl program from its command line.
+- Write each case's test before its fix and trace through the code why it fails: for the reason its issue names, or it has found another defect, which is filed before the fix is designed (and joins the push only when its fix goes through code the issue's fix changes).
+- No comments; a file holds at most 1000 lines, and a split family takes letter suffixes."""
+
+SRC_RULES = """\
+Before writing in deltahdl's source:
+- ~/IEEE 1800-2023.pdf is the source of truth for SystemVerilog and ~/IEEE 1800.2-2020.pdf for UVM; cite clauses and never quote their text.
+- sv-tests carries IEEE 1800-2017 clause numbers: resolve each to its 2023 clause, and let no 2017 number, wording or rule reach deltahdl.
+- Before fixing an issue of a standard, list every case of its rule: each form it allows and forbids, in every place the standard lets that form appear, with every operand or type it names, and in each way the construct and its type can be written (a keyword, a typedef, a type written in place, a parameter or a type reference, and a name reached directly, hierarchically, through a package or through a class handle).
+- No comments in src/, misc-include-cleaner applies, and every brace initializer names every field."""
+
+ISSUE_RULES = """\
+For this issue:
+- One issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix corrects, listing every case that fix corrects. Split an issue holding two, so that together they list every case; merge one that repeats another open issue.
+- A case of the rule in hand goes on the issue of its problem. A finding joins the push only when it falls under the named issue's subclause or its fix goes through code the named issue's fix changes; every other finding is filed.
+- A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an issue about deltahdl itself carries neither.
+- A new problem takes over an open issue labelled assert-coverage, preferring one that names the same source file, in place of a fresh issue.
+- Before working on an issue, check that its title, body and labels are up to date, and correct them.
+- Label an issue 'needs decision' only after checking it against both standards, the rules and its links; when it truly needs a person, rewrite its title and body, label it, and move on to the next issue.
+- Sections open with ## headings, the standard is cited and never quoted, and only jdrowne's comments count."""
+
+CLOSE_RULES = """\
+Before closing this issue:
+- The runs of the push that finished it are judged clean by .claude/scripts/judge_run.py.
+- Every test the issue lists is in the tree at the pushed commit under its plain name, with no DISABLED_ prefix.
+- Rewrite the body, ticking each case and saying what the fix did.
+- Close it with gh issue close N --reason completed --comment naming each commit that fixed it and the run that showed it, then read the state back with gh issue view N --json state."""
+
+BACKGROUND_RULES = """\
+A command now runs in the background:
+- Act on its result only when its notification arrives; never sleep, poll its output file or wait in the foreground.
+- Until then do only read-only work that does not depend on it, such as tracing the next issue, planning its tests and filing findings, or what the user asks.
+- Once nothing independent is left, end the turn."""
+
+
+def read_input():
+    try:
+        return json.load(sys.stdin)
+    except ValueError:
+        return {}
+
+
+def project_dir(data):
+    return Path(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ".")
+
+
+def scratch_dir(data):
+    value = data.get("scratchpad_dir")
+    return Path(value) if value else None
+
+
+def stamp_dir(data):
+    scratch = scratch_dir(data)
+    return scratch / "hook_stamps" if scratch else None
+
+
+def first_time(data, key):
+    stamps = stamp_dir(data)
+    if stamps is None:
+        return True
+    stamps.mkdir(parents=True, exist_ok=True)
+    mark = stamps / key.replace("/", "__").replace(" ", "_")
+    if mark.exists():
+        return False
+    mark.touch()
+    return True
+
+
+def clear_stamps(data):
+    stamps = stamp_dir(data)
+    if stamps is not None and stamps.is_dir():
+        shutil.rmtree(stamps)
+
+
+def emit_context(event, blocks):
+    output = {"hookEventName": event, "additionalContext": "\n\n".join(blocks)}
+    print(json.dumps({"hookSpecificOutput": output}))
+
+
+def deny(reasons, blocks):
+    output = {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "\n".join(reasons),
+    }
+    if blocks:
+        output["additionalContext"] = "\n\n".join(blocks)
+    print(json.dumps({"hookSpecificOutput": output}))

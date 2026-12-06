@@ -21,6 +21,6 @@ polls until its timeout while the run it was meant to watch has long passed.
 `git rev-parse`, not from memory or from text already on screen. Write the
 command so it calls `git rev-parse` itself, as
 `sha=$(git rev-parse HEAD) && until … --commit "$sha" …`, never with a SHA
-typed out, so that no copied SHA can be wrong. The watch
+typed out, so that no copied SHA can be wrong. `.claude/hooks/guard_bash.py` blocks a `gh` command whose `--commit`, `-c` or `head_sha` is shorter than 40 characters, and `.claude/scripts/judge_run.py` refuses one. The watch
 itself runs in the background, per
 [commands-run-in-the-background](commands-run-in-the-background.md).

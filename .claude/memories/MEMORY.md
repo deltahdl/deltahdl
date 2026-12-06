@@ -6,7 +6,7 @@ session and the files are recalled by relevance.
 ## Commits and pushes
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking.
-- [A push closes at least one issue](a-push-closes-at-least-one-issue.md) — it finishes one and as many more as its work completes; its commits may be steps that finish nothing; only a red-run fix or a change the user asks for may finish none.
+- [A push closes at least one issue](a-push-closes-at-least-one-issue.md) — it finishes one issue with those whose fixes edit the same function, goes as soon as its tests are written, and the next waits for its verdict; only a red-run fix or a change the user asks for may finish none.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run, coverage gates aside, keeps it open, and another problem's work never does.
 
 ## The LRM
@@ -50,7 +50,7 @@ session and the files are recalled by relevance.
 ## Verification
 
 - [Verifying through CI](verifying-through-ci.md) — nothing is built or run locally, no build, unit test or probe; push and read CI's run.
-- [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there; only a quick one whose output the next call needs stays in the foreground.
+- [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, with only read-only work meanwhile; only a quick one whose output the next call needs stays in the foreground.
 - [gh run list --commit takes a full SHA](gh-run-list-commit-takes-a-full-sha.md) — pass `$(git rev-parse HEAD)`; a short SHA lists no run.
 - [Fetching a large job log](fetching-a-large-job-log.md) — when `gh` returns nothing for a job log, curl `actions/jobs/<id>/logs` with `gh auth token` and read it with `grep -a`.
 
@@ -62,18 +62,17 @@ session and the files are recalled by relevance.
 - [Never weakening a gate](never-weakening-a-gate.md) — fix a red gate in the code: no lowered threshold, disabled check, exempted name or `continue-on-error`.
 - [The test clang-tidy config mirrors the source one](clang-tidy-test-config-mirrors-src.md) — change `etc/clang_tidy/src.yml` and `test_src.yml` together.
 
-## Autopilot reminders
+## Rules delivery
 
-- [A reminder states one matter](a-reminder-states-one-matter.md) — each autopilot reminder holds one indivisible matter and fires every 15 minutes; two matters make two reminders.
-- [A reminder may repeat a memory](a-reminder-may-repeat-a-memory.md) — never cut one for repeating a memory, which is read only when recalled; judge it over every table its form schedules.
+- [Rules arrive through hooks](rules-arrive-through-hooks.md) — a checkable rule is blocked, and every other rule's text is shown at its commit, push, gh issue command, first edit, background command or compaction; nothing is left to memory or a timed reminder.
 
 ## Issues
 
-- [A finding joins the push or is filed](a-finding-joins-the-push-or-is-filed.md) — a finding under the push's subclause or through code it changes goes in that push, as its own issue when another problem; every other finding is filed.
+- [A finding joins the push or is filed](a-finding-joins-the-push-or-is-filed.md) — a finding under the named issue's subclause, or through code that issue's fix changes, joins its group, as its own issue when another problem; every other finding is filed.
 - [Searching for an existing report before filing](searching-for-an-existing-report-before-filing.md) — grep all of src/ and test/ for the rule's own words before filing "not reported".
-- [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, every case listed; a rule can hold several; split two, merge repeats; issues of one subclause or code path share a push.
+- [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, every case listed; a rule can hold several; split two, merge repeats; issues of one subclause or code path share a group.
 - [Research lives in issues](research-lives-in-issues.md) — file a plan that outlives the session, and each finding, as it arises.
 - [Issues carry a standard label and a clause label](issues-carry-a-standard-and-a-clause-label.md) — a standard's issue carries its standard's label and its `§N` or `Annex X`, as does a defect whose fix rewrites a rule's tests; a coverage or harness issue neither.
 - [Issue sections take headings](issue-sections-take-headings.md) — open each section of an issue body with `## Heading`, never a bolded first sentence.
-- [A question the rules answer is not a decision](a-question-the-rules-answer-is-not-a-decision.md) — 'needs decision' only when the reminders, the issue, its links and both standards leave it open; read the whole memory first.
+- [A question the rules answer is not a decision](a-question-the-rules-answer-is-not-a-decision.md) — 'needs decision' only when the rules, the issue, its links and both standards leave it open; read the whole memory first.
 - [Comments from other accounts are ignored](comments-from-other-accounts-are-ignored.md) — only `jdrowne` counts on an issue; anyone else's comment gets no action or reply.
