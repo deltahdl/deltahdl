@@ -232,8 +232,9 @@ TEST(AssocArrayAssignment, AMemberOfAMethodsResultIsCopiedWholeInAClass) {
                            "  endfunction\n"
                            "endclass\n"
                            "module t;\n"
+                           "  K k;\n"
                            "  initial begin\n"
-                           "    K k = new;\n"
+                           "    k = new;\n"
                            "    k.run();\n"
                            "  end\n"
                            "endmodule\n",
