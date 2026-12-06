@@ -524,6 +524,7 @@ TEST(ArrayLiteralSim, ADeclarationsPatternGivesShortrealLeavesTheirValues) {
 }
 
 constexpr std::string_view kKeyedElementArrays =
+    "  typedef int pair_t [2];\n"
     "  int s = 6;\n"
     "  int row [3] = '{1, 2, 3};\n"
     "  int qv [$] = '{4, 5, 6};\n"
@@ -533,10 +534,10 @@ constexpr std::string_view kKeyedElementArrays =
     "  int fa [int][0:1] = '{1: '{1: 9, default: 2}};\n"
     "  int q [$][2] = '{'{1: 8, default: 0}};\n"
     "  int d [][2] = '{'{default: 4}};\n"
-    "  int fdef [int][2] = '{default: '{1: 5, default: 0}};\n"
+    "  int fdef [int][2] = '{default: pair_t'{1: 5, default: 0}};\n"
     "  int g [int][2][3] = '{1: '{0: '{1, 2, 3}, default: 4},\n"
     "                        2: '{0: {7, 8, 9}, default: s},\n"
-    "                        3: '{0: row, default: qv}};\n";
+    "                        3: '{0: qv, default: row}};\n";
 
 std::string WithPrefix(std::string text, std::string_view prefix) {
   for (size_t at = text.find('@'); at != std::string::npos;
@@ -570,16 +571,16 @@ std::string KeyedElementAssigns(std::string_view prefix) {
       "    @fa = '{1: '{1: 9, default: 2}};\n"
       "    @q = '{'{1: 8, default: 0}};\n"
       "    @d = '{'{default: 4}};\n"
-      "    @fdef = '{default: '{1: 5, default: 0}};\n"
+      "    @fdef = '{default: @pair_t'{1: 5, default: 0}};\n"
       "    @g = '{1: '{0: '{1, 2, 3}, default: 4}, 2: '{0: {7, 8, 9},\n"
-      "           default: ms}, 3: '{0: mrow, default: mqv}};\n",
+      "           default: ms}, 3: '{0: mqv, default: mrow}};\n",
       prefix);
 }
 
 constexpr std::string_view kKeyedElementsPrinted =
     "2 9 7 1 3 5 6\n"
     "9 2 9 2 8 0 4 4\n"
-    "5 0 3 4 4 7 6 2 6\n";
+    "5 0 3 4 4 7 6 5 3\n";
 
 std::vector<std::string> KeyedElementPlaces(bool assigned) {
   auto body = [assigned](std::string_view prefix) {

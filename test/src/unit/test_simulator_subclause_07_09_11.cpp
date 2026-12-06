@@ -334,8 +334,10 @@ TEST(AssocLiteral, DefaultDoesNotAffectDelete) {
   EXPECT_EQ(v, 1u);
 }
 
+constexpr std::string_view kPairType = "  typedef int pair_t [2];\n";
+
 constexpr std::string_view kArrayValuedLiterals =
-    "  int af [int][2] = '{3: '{1, 2}, default: '{4, 5}};\n"
+    "  int af [int][2] = '{3: '{1, 2}, default: pair_t'{4, 5}};\n"
     "  logic [3:0] lf [string][1:0] = '{\"a\": '{4'h3, 4'h1}};\n"
     "  int aq [int][$] = '{1: '{6, 7, 8}};\n"
     "  int ad [string][] = '{\"x\": '{9}};\n";
@@ -354,14 +356,15 @@ std::string ArrayValuedLiteralReads(std::string_view prefix) {
 
 TEST(AssocLiteral, ArrayValuedEntriesOfADeclarationLiteralFillTheirElements) {
   ExpectPrintedInEveryNetBodyPlace(
-      "",
+      kPairType,
       std::format("{}{}", kArrayValuedLiterals, ArrayValuedLiteralReads("")),
       kArrayValuedLiteralsPrinted);
   const std::string kScopes[] = {
-      std::format("package pk;\n{}endpackage\nmodule t;\n{}endmodule\n",
-                  kArrayValuedLiterals, ArrayValuedLiteralReads("pk::")),
-      std::format("{}module t;\n{}endmodule\n", kArrayValuedLiterals,
-                  ArrayValuedLiteralReads("")),
+      std::format("package pk;\n{}{}endpackage\nmodule t;\n{}endmodule\n",
+                  kPairType, kArrayValuedLiterals,
+                  ArrayValuedLiteralReads("pk::")),
+      std::format("{}{}module t;\n{}endmodule\n", kPairType,
+                  kArrayValuedLiterals, ArrayValuedLiteralReads("")),
   };
   for (const std::string& src : kScopes) {
     SimFixture f;
@@ -372,14 +375,14 @@ TEST(AssocLiteral, ArrayValuedEntriesOfADeclarationLiteralFillTheirElements) {
 
 TEST(AssocLiteral, ArrayValuedEntriesOfAnAssignedLiteralFillTheirElements) {
   ExpectPrintedInEveryNetBodyPlace(
-      "",
+      kPairType,
       "  int af [int][2];\n"
       "  logic [3:0] lf [string][1:0];\n"
       "  int aq [int][$];\n"
       "  int ad [string][];\n"
       "  initial begin\n"
       "    af = '{9: '{7, 7}};\n"
-      "    af = '{3: '{1, 2}, default: '{4, 5}};\n"
+      "    af = '{3: '{1, 2}, default: pair_t'{4, 5}};\n"
       "    lf = '{\"a\": '{4'h3, 4'h1}};\n"
       "    aq = '{1: '{6, 7, 8}};\n"
       "    ad = '{\"x\": '{9}};\n"
@@ -391,8 +394,10 @@ TEST(AssocLiteral, ArrayValuedEntriesOfAnAssignedLiteralFillTheirElements) {
       kArrayValuedLiteralsPrinted);
 }
 
+constexpr std::string_view kIntsType = "  typedef int ints_t [$];\n";
+
 constexpr std::string_view kBlockQueueLiterals =
-    "    automatic int aq [int][$] = '{1: '{6, 7, 8}, default: '{5}};\n"
+    "    automatic int aq [int][$] = '{1: '{6, 7, 8}, default: ints_t'{5}};\n"
     "    automatic int ad [string][] = '{\"x\": '{9}};\n"
     "    int bq [int][$];\n"
     "    bq = '{2: '{3, 4}};\n"
@@ -402,17 +407,17 @@ constexpr std::string_view kBlockQueueLiterals =
 
 TEST(AssocLiteral, ArrayValuedEntriesFillTheElementsOfABlocksArrays) {
   const std::string kPlaces[] = {
-      std::format("module t;\n  initial begin\n{}  end\nendmodule\n",
-                  kBlockQueueLiterals),
-      std::format("module t;\n  initial fork\n    begin\n{}    end\n"
+      std::format("module t;\n{}  initial begin\n{}  end\nendmodule\n",
+                  kIntsType, kBlockQueueLiterals),
+      std::format("module t;\n{}  initial fork\n    begin\n{}    end\n"
                   "  join\nendmodule\n",
-                  kBlockQueueLiterals),
-      std::format("module t;\n  function automatic void show();\n{}"
+                  kIntsType, kBlockQueueLiterals),
+      std::format("module t;\n{}  function automatic void show();\n{}"
                   "  endfunction\n  initial show();\nendmodule\n",
-                  kBlockQueueLiterals),
-      std::format("module t;\n  task automatic show();\n{}  endtask\n"
+                  kIntsType, kBlockQueueLiterals),
+      std::format("module t;\n{}  task automatic show();\n{}  endtask\n"
                   "  initial show();\nendmodule\n",
-                  kBlockQueueLiterals),
+                  kIntsType, kBlockQueueLiterals),
   };
   for (const std::string& src : kPlaces) {
     SimFixture f;
@@ -423,9 +428,9 @@ TEST(AssocLiteral, ArrayValuedEntriesFillTheElementsOfABlocksArrays) {
 
 TEST(AssocLiteral, AnEntryAllocatedByAWriteStartsFromTheDefaultArray) {
   ExpectPrintedInEveryNetBodyPlace(
-      "",
-      "  int af [int][2] = '{default: '{4, 5}};\n"
-      "  int aq [string][$] = '{default: '{1, 2}};\n"
+      std::format("{}{}", kPairType, kIntsType),
+      "  int af [int][2] = '{default: pair_t'{4, 5}};\n"
+      "  int aq [string][$] = '{default: ints_t'{1, 2}};\n"
       "  initial begin\n"
       "    af[7][0] = 3;\n"
       "    aq[\"k\"][1] = 6;\n"
@@ -436,11 +441,13 @@ TEST(AssocLiteral, AnEntryAllocatedByAWriteStartsFromTheDefaultArray) {
       "3 5 1 2 1 6 2\n");
 }
 
-constexpr std::string_view kAssocValuedKeyType = "  typedef bit [3:0] k_t;\n";
+constexpr std::string_view kAssocValuedTypes =
+    "  typedef bit [3:0] k_t;\n"
+    "  typedef int names_t [string];\n";
 
 constexpr std::string_view kAssocValuedLiterals =
     "  int ai [int][string] = '{1: '{\"k\": 4, \"m\": 5}, 2: '{\"k\": 6},\n"
-    "                          default: '{\"z\": 9}};\n"
+    "                          default: names_t'{\"z\": 9}};\n"
     "  int as [string][int] = '{\"x\": '{-3: 7}};\n"
     "  int aw [int][*] = '{1: '{8'hA5: 8}};\n"
     "  int ak [int][k_t] = '{1: '{20: 9}};\n"
@@ -458,7 +465,7 @@ constexpr std::string_view kAssocValuedDeclarations =
 constexpr std::string_view kAssocValuedAssigns =
     "    @ai = '{9: '{\"q\": 1}};\n"
     "    @ai = '{1: '{\"k\": 4, \"m\": 5}, 2: '{\"k\": 6},\n"
-    "            default: '{\"z\": 9}};\n"
+    "            default: @names_t'{\"z\": 9}};\n"
     "    @as = '{\"x\": '{-3: 7}};\n"
     "    @aw = '{1: '{8'hA5: 8}};\n"
     "    @ak = '{1: '{20: 9}};\n"
@@ -507,7 +514,7 @@ TEST(AssocLiteral, AssocValuedEntriesOfALiteralFillEachKeysInnerArray) {
   for (bool assigned : {false, true}) {
     SCOPED_TRACE(assigned ? "assigned" : "declared");
     const std::string kDecls =
-        std::string(kAssocValuedKeyType) +
+        std::string(kAssocValuedTypes) +
         std::string(assigned ? kAssocValuedDeclarations : kAssocValuedLiterals);
     ExpectPrintedInEveryNetBodyPlace(kDecls, AssocValuedInitial(assigned, ""),
                                      kAssocValuedPrinted);
@@ -529,8 +536,9 @@ TEST(AssocLiteral, AssocValuedEntriesOfALiteralFillEachKeysInnerArray) {
 
 TEST(AssocLiteral, AnAssocValuedParameterHoldsEachKeysInnerArray) {
   constexpr std::string_view kParams =
+      "  typedef int names_t [string];\n"
       "  parameter int PI [int][string] = '{1: '{\"k\": 4, \"m\": 5},\n"
-      "                                    default: '{\"z\": 9}};\n"
+      "                                    default: names_t'{\"z\": 9}};\n"
       "  parameter int PS [string][int] = '{\"x\": '{-3: 7}};\n";
   constexpr std::string_view kReads =
       "  initial $display(\"%0d %0d %0d %0d %0d %0d\", @PI[1][\"m\"],\n"

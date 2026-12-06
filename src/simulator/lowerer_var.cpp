@@ -312,6 +312,7 @@ struct AssocDeclItem {
 
 AssocArrayObject* InnerAssocOf(const AssocArrayObject& shape, const Expr* value,
                                SimContext& ctx, Arena& arena) {
+  value = UnwrapTypedPattern(value);
   if (value->kind != ExprKind::kAssignmentPattern) {
     if (const AssocArrayObject* src = FindAssocArrayOfBase(value, ctx, arena))
       return arena.Create<AssocArrayObject>(*src);
