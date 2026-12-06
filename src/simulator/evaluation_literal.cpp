@@ -25,6 +25,7 @@
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
+#include "simulator/scope.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/variable.h"
@@ -188,6 +189,24 @@ static uint32_t RunningMemberWidth(const StructMember& m, SimContext& ctx) {
   return each * UnpackedMemberCount(m);
 }
 
+static uint32_t RunningPackageTypedefWidth(std::string_view name,
+                                           SimContext& ctx) {
+  const Scope* frame = ctx.PackageFrame();
+  if (frame == nullptr) return 0;
+  const std::string kKey =
+      std::string(frame->package) + "::" + std::string(name);
+  if (uint32_t width = ctx.FindTypeWidth(kKey)) return width;
+  const StructTypeInfo* layout = ctx.FindStructType(kKey);
+  return layout != nullptr ? layout->total_width : 0;
+}
+
+static uint32_t UnscopedTypedefWidth(const DataType& type, SimContext& ctx) {
+  if (!type.scope_name.empty()) return 0;
+  if (uint32_t width = MethodClassTypedefWidth(type.type_name, ctx))
+    return width;
+  return RunningPackageTypedefWidth(type.type_name, ctx);
+}
+
 uint32_t DeclaredTypeWidth(const DataType& type, SimContext& ctx) {
   if (type.kind == DataTypeKind::kStruct || type.kind == DataTypeKind::kUnion) {
     uint32_t each = CombinedMemberWidth(type, [&ctx](const StructMember& m) {
@@ -203,8 +222,7 @@ uint32_t DeclaredTypeWidth(const DataType& type, SimContext& ctx) {
   if (width != 0) return width;
   if (type.kind != DataTypeKind::kNamed) return 0;
   uint32_t base = ctx.FindTypeWidth(TypeChainKey(type));
-  if (base == 0 && type.scope_name.empty())
-    base = MethodClassTypedefWidth(type.type_name, ctx);
+  if (base == 0) base = UnscopedTypedefWidth(type, ctx);
   if (base == 0) return SpecializedTypedefWidth(type, ctx);
   uint32_t outer = DeclaredPackedDimProduct(type, ctx);
   return outer > 0 ? base * outer : base;
