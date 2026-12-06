@@ -43,16 +43,12 @@ Logic4Vec StringMemberText(const Logic4Vec& handle, Arena& arena) {
 }
 
 bool HoldsNullEvent(const Logic4Vec& bits) {
-  return bits.IsKnown() && bits.ToUint64() == kNullEventMember;
-}
-
-static bool IsNullValue(const Logic4Vec& val) {
-  return val.IsKnown() && val.ToUint64() == 0;
+  return bits.ToUint64() == kNullEventMember;
 }
 
 Logic4Vec MemberBitsOf(const Logic4Vec& val, DataTypeKind kind, Arena& arena) {
   if (kind == DataTypeKind::kString) return StringMemberHandle(val, arena);
-  if (kind == DataTypeKind::kEvent && IsNullValue(val))
+  if (kind == DataTypeKind::kEvent && val.ToUint64() == 0)
     return MakeLogic4VecVal(arena, kEventMemberHandleWidth, kNullEventMember);
   return val;
 }

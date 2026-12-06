@@ -288,18 +288,25 @@ static Logic4Vec ElementStoreValue(const Logic4Vec& rhs_val, const Expr* lhs,
   return ConvertRealOnAssign(rhs_val, lhs, elem, ctx, arena);
 }
 
-static bool SelectsWithinAMember(const Expr* lhs) {
-  const Expr* root = lhs;
-  while (root->kind == ExprKind::kSelect && root->base != nullptr)
-    root = root->base;
-  return root != lhs && root->kind == ExprKind::kMemberAccess;
+static void WriteMemberChar(const Expr* lhs, const Logic4Vec& base,
+                            const Logic4Vec& rhs_val, SimContext& ctx,
+                            Arena& arena) {
+  const Logic4Vec kIdx = EvalExpr(lhs->index, ctx, arena);
+  std::string text = Logic4VecToString(base);
+  const auto kChar = static_cast<char>(rhs_val.ToUint64() & 0xFF);
+  if (HasUnknownBits(kIdx) || kIdx.ToUint64() >= text.size() || kChar == 0)
+    return;
+  text[kIdx.ToUint64()] = kChar;
+  PerformBlockingAssign(lhs->base, StringToLogic4Vec(arena, text), ctx, arena);
 }
 
 static void WriteMemberSelect(const Expr* lhs, const Logic4Vec& rhs_val,
                               SimContext& ctx, Arena& arena) {
-  if (!SelectsWithinAMember(lhs)) return;
   Logic4Vec base = OwnRhsWords(EvalExpr(lhs->base, ctx, arena), arena);
-  if (base.is_string || base.is_real) return;
+  if (base.is_string) {
+    WriteMemberChar(lhs, base, rhs_val, ctx, arena);
+    return;
+  }
   PartSelectBits bits = PackedSelectWindow(lhs, base.width, ctx, arena);
   if (bits.width == 0) return;
   Logic4Vec src = ResizeToWidth(rhs_val, bits.src_lo + bits.width, arena);

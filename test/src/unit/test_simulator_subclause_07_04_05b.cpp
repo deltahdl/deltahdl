@@ -117,4 +117,22 @@ TEST(ArrayMemberInvalidIndex,
             "1 1 1\n");
 }
 
+TEST(ArrayMemberInvalidIndex,
+     AnElementOfAnInPlaceEnumerationReadsItsBaseTypesValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  struct { enum {A, B} e [2]; enum logic [1:0] {C, D} "
+                       "g [2];\n"
+                       "           enum bit [1:0] {E, F} b [2]; } m;\n"
+                       "  int k = 5;\n"
+                       "  initial begin\n"
+                       "    m.e[0] = B; m.g[0] = D; m.b[0] = F;\n"
+                       "    $display(\"%0d %0d %0d %0d\", m.e[k], m.g[k], "
+                       "m.b[k], m.e[0]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 x 0 1\n");
+}
+
 }  // namespace

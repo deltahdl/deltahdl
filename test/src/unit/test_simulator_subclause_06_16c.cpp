@@ -168,4 +168,67 @@ TEST(StringDataType,
       "66 66 66 66 66 66\nPB AI GB\n");
 }
 
+TEST(StringDataType, ACharacterOfAStringMemberIsWrittenInEachPlace) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n  struct { string t; } ps;\nendpackage\n"
+          "struct { string t; int k; } us;\n"
+          "module m;\n"
+          "  typedef struct { string t; int k; } S;\n"
+          "  S s, sa[2];\n"
+          "  struct { S in; } n;\n"
+          "  logic [1:0] xi;\n"
+          "  function automatic string edit_local();\n"
+          "    S l;\n    l.t = \"fn\"; l.t[0] = \"F\";\n    return l.t;\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    s.t = \"abc\"; s.t[1] = \"X\";\n"
+          "    s.t[3] = \"Y\"; s.t[xi] = \"Z\"; s.t[0] = 8'h00;\n"
+          "    sa[1].t = \"def\"; sa[1].t[2] = \"G\";\n"
+          "    n.in.t = \"ghi\"; n.in.t[0] = \"H\";\n"
+          "    p::ps.t = \"jk\"; p::ps.t[1] = \"K\";\n"
+          "    us.t = \"lm\"; us.t[0] = \"L\";\n"
+          "    $display(\"%s %s %s %s %s %s\", s.t, sa[1].t, n.in.t, p::ps.t,\n"
+          "             us.t, edit_local());\n"
+          "  end\nendmodule\n",
+          f),
+      "aXc deG Hhi jK Lm Fn\n");
+}
+
+TEST(StringDataType, ACharacterOfAStringMemberIsWrittenInEachDesignElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("interface ifc;\n"
+                       "  struct { string t; int k; } s;\n"
+                       "  initial begin s.t = \"op\"; s.t[1] = \"P\"; end\n"
+                       "endinterface\n"
+                       "program prg;\n"
+                       "  struct { string t; int k; } s;\n"
+                       "  initial begin\n"
+                       "    s.t = \"uv\"; s.t[0] = \"U\";\n"
+                       "    #3 $display(\"%s\", s.t);\n"
+                       "  end\n"
+                       "endprogram\n"
+                       "module m;\n"
+                       "  ifc u();\n"
+                       "  prg r();\n"
+                       "  if (1) begin : g\n"
+                       "    struct { string t; int k; } s;\n"
+                       "    initial begin s.t = \"qr\"; s.t[0] = \"Q\"; end\n"
+                       "  end\n"
+                       "  task automatic edit_task(output string o);\n"
+                       "    struct { string t; int k; } l;\n"
+                       "    l.t = \"st\"; l.t[1] = \"T\"; o = l.t;\n"
+                       "  endtask\n"
+                       "  string o;\n"
+                       "  initial begin\n"
+                       "    #1 u.s.t[0] = \"O\"; g.s.t[1] = \"R\";\n"
+                       "    edit_task(o);\n"
+                       "    #1 $display(\"%s %s %s\", u.s.t, g.s.t, o);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "OP QR sT\nUv\n");
+}
+
 }  // namespace

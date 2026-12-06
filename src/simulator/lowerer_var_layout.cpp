@@ -133,6 +133,9 @@ static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,
     RecordHandleMember(m, fi, ctx);
     if (!m.type_name.empty()) fi.type_name = NestedLayoutName(m, arena);
     fi.type_kind = FieldKind(m, fi.type_name, ctx);
+    fi.is_4state_enum = m.nested_type != nullptr &&
+                        m.nested_type->kind == DataTypeKind::kEnum &&
+                        Is4stateType(*m.nested_type, TypedefMap{});
     if (UnpackedMemberBounds(m, &fi.elem_left, &fi.elem_right))
       fi.elem_count = UnpackedMemberCount(m);
     if (!m.unpacked_dims.empty()) fi.unpacked_dims = &m.unpacked_dims;

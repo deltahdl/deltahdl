@@ -404,4 +404,30 @@ TEST(MemberDeclaredRange,
       "1 0 8 a 1 1 8 a 1 2\n");
 }
 
+TEST(MemberSelectWrite, ABitAndAPartOfATypedefVectorMemberAreWritten) {
+  EXPECT_EQ(RunClean("typedef bit [3:0] nib_t;\n"
+                     "module m;\n"
+                     "  struct { nib_t p; int k; } s;\n"
+                     "  initial begin\n"
+                     "    s.p = 4'b1000; s.p[2] = 1; s.p[1:0] = 2'b01;\n"
+                     "    $display(\"%b\", s.p);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "1101\n");
+}
+
+TEST(MemberSelectWrite, AWriteAtAnUnknownIndexOfAPackedMemberDoesNothing) {
+  EXPECT_EQ(
+      RunClean("module m;\n"
+               "  struct { bit [7:0] b; logic [7:0] l; } s;\n"
+               "  logic [2:0] xi;\n"
+               "  initial begin\n"
+               "    s.b = 8'h0f; s.l = 8'hf0;\n"
+               "    s.b[xi] = 0; s.b[xi +: 2] = 2'b00; s.l[xi -: 2] = 2'b11;\n"
+               "    $display(\"%h %h\", s.b, s.l);\n"
+               "  end\n"
+               "endmodule\n"),
+      "0f f0\n");
+}
+
 }  // namespace

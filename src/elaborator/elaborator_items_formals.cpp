@@ -154,9 +154,7 @@ void ResolveClassAggregateTypes(ClassDecl* cls, const TypedefMap& outer,
 
 void ResolveModuleClassFormalTypes(const std::vector<ClassDecl*>& classes,
                                    const TypedefMap& typedefs, Arena& arena) {
-  for (auto* cls : classes) {
-    if (cls != nullptr) ResolveClassAggregateTypes(cls, typedefs, arena);
-  }
+  for (auto* cls : classes) ResolveClassAggregateTypes(cls, typedefs, arena);
 }
 
 void ResolveUnitScopeFormalTypes(CompilationUnit* unit,

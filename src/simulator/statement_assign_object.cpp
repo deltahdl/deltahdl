@@ -254,8 +254,7 @@ bool TryStructMemberClassNewAssign(const Stmt* stmt, SimContext& ctx,
       kSpecialized ? StructMemberClass(*field, ctx)->name : field->type_name,
       stmt->rhs, ctx, arena, stmt->rhs->range.start);
   if (kSpecialized) ApplyClassParamOverrides({}, handle.ToUint64(), ctx, arena);
-  if (!WriteStructField(stmt->lhs, handle, ctx))
-    PerformBlockingAssign(stmt->lhs, handle, ctx, arena);
+  PerformBlockingAssign(stmt->lhs, handle, ctx, arena);
   return true;
 }
 

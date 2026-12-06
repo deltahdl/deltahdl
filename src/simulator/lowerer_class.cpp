@@ -297,7 +297,7 @@ static const StructTypeInfo* InPlacePackedLayout(const DataType& type,
   const bool kInPlacePacked = (type.kind == DataTypeKind::kStruct ||
                                type.kind == DataTypeKind::kUnion) &&
                               type.is_packed && type.packed_dim_left == nullptr;
-  return kInPlacePacked && !key.empty() ? ctx.FindStructType(key) : nullptr;
+  return kInPlacePacked ? ctx.FindStructType(key) : nullptr;
 }
 
 static bool LayoutHas4StateMember(const StructTypeInfo& layout) {
@@ -368,8 +368,7 @@ static std::string_view InPlacePropertyKey(const ClassMember& member,
   std::string_view key =
       InPlaceAggregateLayoutKey(scope.cls.name, member.name, type, ctx);
   if (!key.empty()) return key;
-  const StructTypeInfo* layout = InlineAggregateLayout(type, ctx);
-  return layout != nullptr ? layout->type_name : std::string_view{};
+  return InlineAggregateLayout(type, ctx)->type_name;
 }
 
 static std::string_view NamedPropertyLayoutKey(const DataType& type,
@@ -377,9 +376,7 @@ static std::string_view NamedPropertyLayoutKey(const DataType& type,
                                                SimContext& ctx) {
   if (type.kind != DataTypeKind::kNamed || type.packed_dim_left != nullptr)
     return key;
-  if (type.scope_name.empty() && !key.empty() &&
-      ctx.FindStructType(key) != nullptr)
-    return key;
+  if (type.scope_name.empty() && ctx.FindStructType(key) != nullptr) return key;
   const StructTypeInfo* layout = NamedLayout(type, ctx);
   return layout != nullptr ? layout->type_name : key;
 }

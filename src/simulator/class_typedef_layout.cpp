@@ -156,13 +156,10 @@ std::string_view RegisterSpecializationInPlaceLayout(
     const ClassMember& member, const ScopeMap& scope, SimContext& ctx) {
   auto* key = ctx.GetArena().Create<std::string>(
       std::format("{}::@{}", spelled, member.name));
-  if (ctx.FindStructType(*key) == nullptr) {
-    RegisterTypeLayout(*key,
-                       FoldedAggregate(member.data_type, scope, declarer, ctx),
-                       ctx, ctx.GetArena());
-  }
-  return ctx.FindStructType(*key) != nullptr ? std::string_view(*key)
-                                             : std::string_view{};
+  RegisterTypeLayout(*key,
+                     FoldedAggregate(member.data_type, scope, declarer, ctx),
+                     ctx, ctx.GetArena());
+  return *key;
 }
 
 const ClassTypeInfo* ClassTypedefDeclarer(std::string_view name,

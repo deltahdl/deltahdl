@@ -994,4 +994,27 @@ TEST(PackedStructSimulation,
       "1111\n");
 }
 
+TEST(PackedStructSimulation,
+     TypedefMemberSizedByAClassParameterInAnyBoundTakesItsWidth) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("typedef logic [3:0] nib_t;\n"
+                 "class Box #(int W = 2);\n"
+                 "  struct packed { nib_t [0:W-1] a; logic y; } sa;\n"
+                 "  struct packed { nib_t [1:0][W-1:0] b; logic y; } sb;\n"
+                 "  struct packed { nib_t [1:0][0:W-1] c; logic y; } sc;\n"
+                 "endclass\n"
+                 "module t;\n"
+                 "  Box #() b2 = new;\n"
+                 "  Box #(3) b3 = new;\n"
+                 "  initial\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d\", $bits(b2.sa), "
+                 "$bits(b2.sb),\n"
+                 "             $bits(b2.sc), $bits(b3.sa), $bits(b3.sb), "
+                 "$bits(b3.sc));\n"
+                 "endmodule\n",
+                 f),
+      "9 17 17 13 25 25\n");
+}
+
 }  // namespace

@@ -4,6 +4,8 @@
 #include <string>
 #include <string_view>
 
+#include "parser/ast_type.h"
+
 namespace delta {
 
 class Arena;
@@ -64,6 +66,8 @@ AssocArrayObject* ResolveStructAssocMember(const Expr* access, SimContext& ctx,
 const StructFieldInfo* ResolveStructMember(const Expr* access, SimContext& ctx);
 
 const StructFieldInfo* StructMemberField(const Expr* access, SimContext& ctx);
+
+bool HoldsMemberOfKind(const StructFieldInfo* field, DataTypeKind kind);
 
 Variable* StructMemberEvent(const Expr* access, SimContext& ctx);
 

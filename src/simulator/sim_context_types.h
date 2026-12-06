@@ -76,6 +76,7 @@ struct StructFieldInfo {
   const StructTypeInfo* nested = nullptr;
   std::string_view type_name = {};
   const std::vector<DataType>* class_params = nullptr;
+  bool is_4state_enum = false;
   uint32_t elem_count = 0;
   int64_t elem_left = 0;
   int64_t elem_right = 0;

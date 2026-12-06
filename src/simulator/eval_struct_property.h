@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string_view>
 
@@ -11,6 +12,7 @@ namespace delta {
 
 class Arena;
 class SimContext;
+struct ClassObject;
 struct ClassTypeInfo;
 struct StructFieldInfo;
 struct StructTypeInfo;
@@ -27,6 +29,13 @@ const StructFieldInfo* StructMemberOfClassType(const StructTypeInfo* info,
                                                uint32_t* bit_offset);
 
 ClassTypeInfo* StructMemberClass(const StructFieldInfo& field, SimContext& ctx);
+
+using HeldObjectVisit = std::function<void(
+    ClassObject* obj, ClassTypeInfo* type, std::string_view rest)>;
+
+void VisitStructHeldObject(const Logic4Vec& value, const StructTypeInfo* info,
+                           std::string_view field, SimContext& ctx,
+                           const HeldObjectVisit& visit);
 
 std::optional<Logic4Vec> StructMemberObjectRead(const Logic4Vec& value,
                                                 const StructTypeInfo* info,

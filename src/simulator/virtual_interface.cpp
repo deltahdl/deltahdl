@@ -15,7 +15,6 @@
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
-#include "simulator/sim_context_types.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -157,13 +156,11 @@ static VirtualInterfaceBase ClassScopedBase(const Expr* base, SimContext& ctx,
 
 static VirtualInterfaceBase StructMemberBase(const Expr* access,
                                              SimContext& ctx, Arena& arena) {
-  const StructFieldInfo* field = StructMemberField(access, ctx);
-  if (field == nullptr || field->type_kind != DataTypeKind::kVirtualInterface ||
-      field->elem_count > 0) {
+  if (!HoldsMemberOfKind(StructMemberField(access, ctx),
+                         DataTypeKind::kVirtualInterface)) {
     return {};
   }
-  Logic4Vec held = EvalExpr(access, ctx, arena);
-  return {true, held.IsKnown() ? held.ToUint64() : kNullVirtualInterface};
+  return {true, EvalExpr(access, ctx, arena).ToUint64()};
 }
 
 VirtualInterfaceBase ResolveVirtualInterfaceBaseExpr(const Expr* base,

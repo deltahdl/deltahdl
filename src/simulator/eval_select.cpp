@@ -455,15 +455,13 @@ static std::optional<PackedLevel> MemberPackedLevel(SelectRoot root,
       member->unpacked_dims != nullptr ? member->unpacked_dims->size() : 0;
   if (root.depth < unpacked) return std::nullopt;
   size_t depth = root.depth - unpacked;
+  if (depth != 0) return InnerMemberLevel(*member, depth, width, ctx, arena);
   if (member->packed_elem_width == 0) {
-    if (depth != 0 || !member->decl_range) return std::nullopt;
+    if (!member->decl_range) return std::nullopt;
     return PackedLevel{*member->decl_range, 1};
   }
-  if (depth == 0) {
-    return PackedLevel{{member->packed_left, member->packed_right},
-                       member->packed_elem_width};
-  }
-  return InnerMemberLevel(*member, depth, width, ctx, arena);
+  return PackedLevel{{member->packed_left, member->packed_right},
+                     member->packed_elem_width};
 }
 
 static std::optional<PackedLevel> SelectBaseLevel(const Expr* base,
@@ -493,15 +491,12 @@ static PackedRange SelectBaseRange(const Expr* base, uint32_t width,
 PartSelectBits PackedSelectWindow(const Expr* select, uint32_t base_width,
                                   SimContext& ctx, Arena& arena) {
   const Logic4Vec kIdx = EvalExpr(select->index, ctx, arena);
-  const Logic4Vec kEnd = select->index_end != nullptr
-                             ? EvalExpr(select->index_end, ctx, arena)
-                             : kIdx;
-  if (HasUnknownBits(kIdx) || HasUnknownBits(kEnd)) return {};
+  if (HasUnknownBits(kIdx)) return {};
   PartSelectIndices target{SelectBoundValue(kIdx), SelectBoundValue(kIdx)};
   if (select->index_end != nullptr) {
-    target = PartSelectTargetIndices(target.first, SelectBoundValue(kEnd),
-                                     select->is_part_select_plus,
-                                     select->is_part_select_minus);
+    target = PartSelectTargetIndices(
+        target.first, SelectBoundValue(EvalExpr(select->index_end, ctx, arena)),
+        select->is_part_select_plus, select->is_part_select_minus);
   }
   auto level = SelectBaseLevel(select->base, base_width, ctx, arena);
   const uint32_t kElem = level ? level->elem_width : 1;
@@ -633,13 +628,13 @@ static Logic4Vec SelectFromPackedValue(const Expr* expr,
 
 static bool NonexistentElementIsZero(const StructFieldInfo& f,
                                      SimContext& ctx) {
-  if (MemberIsTwoState(f, ctx) || f.class_params != nullptr) return true;
+  if (MemberIsTwoState(f, ctx)) return true;
   const DataTypeKind kKind = f.type_kind == DataTypeKind::kNamed
                                  ? ctx.FindTypeKind(f.type_name)
                                  : f.type_kind;
   if (kKind == DataTypeKind::kEnum) {
     const EnumTypeInfo* info = ctx.FindEnumType(f.type_name);
-    return info != nullptr && !info->is_4state;
+    return info != nullptr ? !info->is_4state : !f.is_4state_enum;
   }
   return kKind == DataTypeKind::kEvent ||
          kKind == DataTypeKind::kVirtualInterface ||

@@ -198,8 +198,8 @@ static bool NamesScopedClass(
 static bool NamesClass(
     const DataType& end,
     const std::unordered_set<std::string_view>& class_names) {
-  if (class_names.contains(end.type_name)) return true;
-  return !end.scope_name.empty() && class_names.contains(TypeChainKey(end));
+  return class_names.contains(end.type_name) ||
+         class_names.contains(TypeChainKey(end));
 }
 
 void SizeClassHandleMembers(

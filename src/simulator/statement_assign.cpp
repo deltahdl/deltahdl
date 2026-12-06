@@ -356,15 +356,27 @@ static FieldTarget ResolveStaticClassField(std::string_view base_name,
   return StaticPropertyTarget(cls_type, field_name);
 }
 
+static FieldTarget StructHeldObjectTarget(const Logic4Vec& value,
+                                          const StructTypeInfo* info,
+                                          std::string_view field,
+                                          SimContext& ctx) {
+  FieldTarget target;
+  VisitStructHeldObject(
+      value, info, field, ctx,
+      [&](ClassObject* obj, ClassTypeInfo* type, std::string_view rest) {
+        target = ResolveClassFieldTarget(obj, type, rest, ctx);
+      });
+  return target;
+}
+
 static FieldTarget StaticStructMemberTarget(const StaticPropertyRef& ref,
                                             std::string_view path,
                                             SimContext& ctx) {
   const StructTypeInfo* layout = StaticPropertyStructLayout(ref, ctx);
   FieldTarget target;
-  if (layout == nullptr ||
-      !ResolveStructFieldPath(layout, path, &target.bit_offset, &target.width,
+  if (!ResolveStructFieldPath(layout, path, &target.bit_offset, &target.width,
                               &target.member_kind))
-    return {};
+    return StructHeldObjectTarget(*ref.slot, layout, path, ctx);
   target.kind = FieldTarget::Kind::kStaticBits;
   target.type = ref.owner;
   target.slot = ref.slot;
@@ -433,27 +445,6 @@ static FieldTarget ResolveVirtualInterfaceField(const Expr* lhs,
   return target;
 }
 
-static bool StructMemberObjectTarget(const Variable& base_var,
-                                     const StructTypeInfo* info,
-                                     std::string_view field, SimContext& ctx,
-                                     FieldTarget& out) {
-  for (size_t dot = field.find('.'); dot != std::string_view::npos;
-       dot = field.find('.', dot + 1)) {
-    uint32_t offset = 0;
-    const StructFieldInfo* member =
-        StructMemberOfClassType(info, field.substr(0, dot), ctx, &offset);
-    if (member == nullptr) continue;
-    ClassObject* obj = ctx.GetClassObject(
-        ExtractBitField(ctx.GetArena(), base_var.value, offset, member->width)
-            .ToUint64());
-    if (obj == nullptr) return false;
-    out = ResolveClassFieldTarget(obj, StructMemberClass(*member, ctx),
-                                  field.substr(dot + 1), ctx);
-    return true;
-  }
-  return false;
-}
-
 static FieldTarget ResolveVariableField(std::string_view base_name,
                                         std::string_view field_name,
                                         SimContext& ctx, SourceLoc loc) {
@@ -472,8 +463,7 @@ static FieldTarget ResolveVariableField(std::string_view base_name,
       target.var = base_var;
       return target;
     }
-    if (StructMemberObjectTarget(*base_var, info, field_name, ctx, target))
-      return target;
+    return StructHeldObjectTarget(base_var->value, info, field_name, ctx);
   }
   return ResolveClassObjectField(base_var, base_name, field_name, ctx);
 }

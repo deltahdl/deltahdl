@@ -39,8 +39,9 @@ static bool IsRealKind(DataTypeKind kind) {
 
 Logic4Vec TypedMemberValue(Logic4Vec slice, DataTypeKind kind, bool is_signed,
                            Arena& arena) {
+  slice = MemberValueOf(slice, kind, arena);
   if (kind == DataTypeKind::kString || kind == DataTypeKind::kEvent)
-    return MemberValueOf(slice, kind, arena);
+    return slice;
   if (IsTwoStateScalarKind(kind)) {
     for (uint32_t i = 0; i < slice.nwords; ++i) {
       slice.words[i].aval &= ~slice.words[i].bval;
@@ -48,7 +49,7 @@ Logic4Vec TypedMemberValue(Logic4Vec slice, DataTypeKind kind, bool is_signed,
     }
   }
   slice.is_real = IsRealKind(kind);
-  slice.is_signed = is_signed && !slice.is_real;
+  slice.is_signed = is_signed;
   return slice;
 }
 
@@ -75,37 +76,46 @@ const StructFieldInfo* StructMemberOfClassType(const StructTypeInfo* info,
 ClassTypeInfo* StructMemberClass(const StructFieldInfo& field,
                                  SimContext& ctx) {
   ClassTypeInfo* generic = ctx.FindClassType(field.type_name);
-  if (generic == nullptr || field.class_params == nullptr) return generic;
+  if (field.class_params == nullptr) return generic;
   return OperandTypedSpecializationOf(generic, *field.class_params, ctx);
 }
 
-std::optional<Logic4Vec> StructMemberObjectRead(const Logic4Vec& value,
-                                                const StructTypeInfo* info,
-                                                std::string_view field,
-                                                SimContext& ctx, Arena& arena) {
+void VisitStructHeldObject(const Logic4Vec& value, const StructTypeInfo* info,
+                           std::string_view field, SimContext& ctx,
+                           const HeldObjectVisit& visit) {
   for (size_t dot = field.find('.'); dot != std::string_view::npos;
        dot = field.find('.', dot + 1)) {
     uint32_t bit_offset = 0;
     const StructFieldInfo* member =
         StructMemberOfClassType(info, field.substr(0, dot), ctx, &bit_offset);
     if (member == nullptr) continue;
-    Logic4Vec handle = ExtractBitField(arena, value, bit_offset, member->width);
+    Logic4Vec handle =
+        ExtractBitField(ctx.GetArena(), value, bit_offset, member->width);
     ClassObject* obj = ctx.GetClassObject(handle.ToUint64());
-    if (obj == nullptr) return std::nullopt;
-    return ResolveClassFieldChain(obj, StructMemberClass(*member, ctx),
-                                  field.substr(dot + 1), ctx, arena);
+    if (obj != nullptr)
+      visit(obj, StructMemberClass(*member, ctx), field.substr(dot + 1));
+    return;
   }
-  return std::nullopt;
+}
+
+std::optional<Logic4Vec> StructMemberObjectRead(const Logic4Vec& value,
+                                                const StructTypeInfo* info,
+                                                std::string_view field,
+                                                SimContext& ctx, Arena& arena) {
+  std::optional<Logic4Vec> read;
+  VisitStructHeldObject(
+      value, info, field, ctx,
+      [&](ClassObject* obj, ClassTypeInfo* type, std::string_view rest) {
+        read = ResolveClassFieldChain(obj, type, rest, ctx, arena);
+      });
+  return read;
 }
 
 static const StructTypeInfo* PropertyStructOf(const ClassTypeInfo* type,
                                               std::string_view name,
                                               SimContext& ctx) {
-  const ClassTypeInfo::PropertyInfo* prop =
-      type != nullptr ? type->FindProperty(name) : nullptr;
-  return prop != nullptr && !prop->type_name.empty()
-             ? ctx.FindStructType(prop->type_name)
-             : nullptr;
+  const ClassTypeInfo::PropertyInfo* prop = type->FindProperty(name);
+  return prop != nullptr ? ctx.FindStructType(prop->type_name) : nullptr;
 }
 
 bool TryImplicitThisHandleMember(std::string_view base_name,

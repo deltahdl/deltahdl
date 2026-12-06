@@ -822,4 +822,68 @@ TEST(ClassHeldStructureMember,
             "1.50 2.50 3.50 4.50\n1.25 2.25\n");
 }
 
+TEST(StructureMemberKinds, EventMemberComparedWithAnEventOnEitherSide) {
+  EXPECT_EQ(
+      RunCleanly("module m;\n"
+                 "  typedef struct { event a; int k; } S;\n"
+                 "  S s, w;\n"
+                 "  event ev;\n"
+                 "  initial begin\n"
+                 "    w.a = ev;\n"
+                 "    $display(\"%0d %0d %0d %0d\", ev == w.a, ev != w.a, "
+                 "ev == s.a, s.a == ev);\n"
+                 "  end\n"
+                 "endmodule\n"),
+      "1 0 0 0\n");
+}
+
+TEST(StructureMemberKinds,
+     ClassHandleMemberOfAStructureNestedTwiceInPlaceHoldsItsHandle) {
+  EXPECT_EQ(
+      RunCleanly("class C; int x = 7; endclass\n"
+                 "module m;\n"
+                 "  struct { struct { struct { int i; C h; } in; int j; } "
+                 "mid; } u;\n"
+                 "  C l;\n"
+                 "  initial begin\n"
+                 "    u.mid.in.h = new; u.mid.in.i = 3; u.mid.j = 4;\n"
+                 "    l = u.mid.in.h;\n"
+                 "    $display(\"%0d %0d %0d\", l == null ? -1 : l.x, "
+                 "u.mid.in.i, u.mid.j);\n"
+                 "  end\n"
+                 "endmodule\n"),
+      "7 3 4\n");
+}
+
+TEST(ClassHeldStructureMember,
+     AnObjectHeldByAClassHandleMemberOfAStaticStructureIsWritten) {
+  EXPECT_EQ(RunCleanly("class C; int x = 1; endclass\n"
+                       "class P; static struct { int i; C h; } sw; endclass\n"
+                       "module m;\n"
+                       "  C l;\n"
+                       "  initial begin\n"
+                       "    P::sw.h = new;\n"
+                       "    P::sw.h.x = 5; P::sw.i = 2;\n"
+                       "    l = P::sw.h;\n"
+                       "    $display(\"%0d %0d\", l.x, P::sw.i);\n"
+                       "  end\n"
+                       "endmodule\n"),
+            "5 2\n");
+}
+
+TEST(ClassHeldStructureMember, ARealtimeTypedefMemberReadsAsAReal) {
+  EXPECT_EQ(RunCleanly("typedef realtime rt_t;\n"
+                       "class P; struct { rt_t t; int a; } v; endclass\n"
+                       "module m;\n"
+                       "  struct { rt_t t; int a; } s;\n"
+                       "  P h = new;\n"
+                       "  initial begin\n"
+                       "    s.t = 2.5; h.v.t = 1.25;\n"
+                       "    $display(\"%0.2f %0.2f %0.2f\", s.t, s.t * 2, "
+                       "h.v.t);\n"
+                       "  end\n"
+                       "endmodule\n"),
+            "2.50 5.00 1.25\n");
+}
+
 }  // namespace

@@ -421,8 +421,7 @@ static bool NamedStructRoot(const Expr* access, SimContext& ctx,
 
 static const StructFieldInfo* HeldMemberOf(const Expr* access, SimContext& ctx,
                                            StructRoot& root, uint32_t& offset) {
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess)
-    return nullptr;
+  if (access->kind != ExprKind::kMemberAccess) return nullptr;
   std::string path;
   if (!NamedStructRoot(access, ctx, root, path)) {
     std::string_view name;
@@ -526,42 +525,25 @@ const StructFieldInfo* ResolveStructMember(const Expr* access,
   return ResolveStructField(root.info, path, &offset);
 }
 
-static bool HoldsOneEvent(const StructFieldInfo* field) {
-  return field != nullptr && field->type_kind == DataTypeKind::kEvent &&
-         field->elem_count == 0;
+bool HoldsMemberOfKind(const StructFieldInfo* field, DataTypeKind kind) {
+  return field != nullptr && field->type_kind == kind;
 }
 
-static Variable* HeldEvent(const Logic4Vec& bits, SimContext& ctx) {
-  return bits.IsKnown() ? ctx.EventOfIdentity(bits.ToUint64()) : nullptr;
+static Variable* RootMemberEvent(const StructRoot& root, uint32_t offset,
+                                 SimContext& ctx) {
+  Logic4Vec bits = ExtractBitField(ctx.GetArena(), *root.value, offset,
+                                   kEventMemberHandleWidth);
+  return HoldsNullEvent(bits) ? nullptr : ctx.EventOfIdentity(bits.ToUint64());
 }
 
-static Variable* RootMemberEvent(const Expr* access, SimContext& ctx) {
-  StructRoot root;
-  uint32_t offset = 0;
-  const StructFieldInfo* field = HeldMemberOf(access, ctx, root, offset);
-  if (!HoldsOneEvent(field)) return nullptr;
-  Arena& arena = ctx.GetArena();
-  Logic4Vec bits =
-      ExtractBitField(arena, *root.value, offset, kEventMemberHandleWidth);
-  if (HoldsNullEvent(bits)) return nullptr;
-  if (Variable* held = HeldEvent(bits, ctx)) return held;
-  FillEventMember(*root.value, offset, *field, ctx);
-  return HeldEvent(
-      ExtractBitField(arena, *root.value, offset, kEventMemberHandleWidth),
-      ctx);
-}
-
-static Variable* ElementMemberEvent(const Expr* access, SimContext& ctx) {
-  ContainerMember member;
-  if (!FindContainerMember(access, ctx, member) ||
-      !HoldsOneEvent(member.field)) {
-    return nullptr;
-  }
+static Variable* ElementMemberEvent(const Expr* access,
+                                    const ContainerMember& member,
+                                    SimContext& ctx) {
   Arena& arena = ctx.GetArena();
   Logic4Vec bits = ExtractBitField(arena, EvalExpr(member.select, ctx, arena),
                                    member.offset, kEventMemberHandleWidth);
   if (HoldsNullEvent(bits)) return nullptr;
-  if (Variable* held = HeldEvent(bits, ctx)) return held;
+  if (Variable* held = ctx.EventOfIdentity(bits.ToUint64())) return held;
   const uint64_t kIdentity = NewMemberEvent(ctx);
   PerformBlockingAssign(
       access, MakeLogic4VecVal(arena, kEventMemberHandleWidth, kIdentity), ctx,
@@ -578,13 +560,17 @@ const StructFieldInfo* StructMemberField(const Expr* access, SimContext& ctx) {
 }
 
 Variable* StructMemberEvent(const Expr* access, SimContext& ctx) {
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      access->is_scope_resolution || access->lhs == nullptr ||
-      access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier) {
+  if (access->kind != ExprKind::kMemberAccess || access->is_scope_resolution)
     return nullptr;
-  }
-  if (Variable* event = RootMemberEvent(access, ctx)) return event;
-  return ElementMemberEvent(access, ctx);
+  ContainerMember member;
+  const bool kInElement = FindContainerMember(access, ctx, member);
+  StructRoot root;
+  uint32_t offset = 0;
+  const StructFieldInfo* field =
+      kInElement ? member.field : HeldMemberOf(access, ctx, root, offset);
+  if (!HoldsMemberOfKind(field, DataTypeKind::kEvent)) return nullptr;
+  return kInElement ? ElementMemberEvent(access, member, ctx)
+                    : RootMemberEvent(root, offset, ctx);
 }
 
 const StructFieldInfo* ResolveStructArrayMember(const Expr* access,
