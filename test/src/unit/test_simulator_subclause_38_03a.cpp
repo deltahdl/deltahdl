@@ -3,56 +3,13 @@
 #include <cstring>
 #include <vector>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
 #include "fixture_vpi_run.h"
-#include "simulator/net.h"
-#include "simulator/sim_context.h"
 #include "simulator/sv_vpi_user.h"
-#include "simulator/vpi_constants.h"
-#include "simulator/vpi_context.h"
-#include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {
-
-class VpiCompareObjectsSim : public ::testing::Test {
- protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
-  SourceManager mgr_;
-  Arena arena_;
-  Scheduler scheduler_{arena_};
-  DiagEngine diag_{mgr_};
-  SimContext sim_ctx_{scheduler_, arena_, diag_};
-  VpiContext vpi_ctx_;
-};
-
-TEST_F(VpiCompareObjectsSim, SameHandleComparesEqual) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(mod), VpiHandleOf(mod)), 1);
-}
-
-TEST_F(VpiCompareObjectsSim, DifferentObjectsCompareUnequal) {
-  auto* a = vpi_ctx_.CreateModule("a", "a");
-  auto* b = vpi_ctx_.CreateModule("b", "b");
-
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(a), VpiHandleOf(b)), 0);
-}
-
-TEST_F(VpiCompareObjectsSim, NullHandleNeverCompareEqual) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-
-  EXPECT_EQ(vpi_compare_objects(nullptr, VpiHandleOf(mod)), 0);
-  EXPECT_EQ(vpi_compare_objects(VpiHandleOf(mod), nullptr), 0);
-  EXPECT_EQ(vpi_compare_objects(nullptr, nullptr), 0);
-}
 
 std::vector<int> compared;
 
@@ -78,6 +35,16 @@ class VpiCompareObjectsRun : public VpiDesignRun {
     ASSERT_NE(vpi_register_systf(&data), nullptr);
   }
 };
+
+TEST_F(VpiCompareObjectsRun, NullHandleNeverCompareEqual) {
+  Run("module top; initial $noop; endmodule");
+  vpiHandle top = By("top");
+  ASSERT_NE(top, nullptr);
+
+  EXPECT_EQ(vpi_compare_objects(nullptr, top), 0);
+  EXPECT_EQ(vpi_compare_objects(top, nullptr), 0);
+  EXPECT_EQ(vpi_compare_objects(nullptr, nullptr), 0);
+}
 
 TEST_F(VpiCompareObjectsRun, BitsOfOneVectorAreDifferentObjects) {
   Run("module top; wire [3:0] w; logic [3:0] v; initial $noop; endmodule");

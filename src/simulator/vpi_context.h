@@ -209,8 +209,6 @@ class VpiContext {
   int EffectiveCompatibilityMode(bool uses_mechanism1,
                                  int mechanism1_mode) const;
 
-  VpiHandle CreateModule(std::string_view name, std::string full_name);
-
   void PutValueArray(VpiHandle obj, s_vpi_arrayvalue* arrayvalue_p,
                      int* index_p, unsigned int num);
 

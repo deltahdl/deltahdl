@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "fixture_vpi_run.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
@@ -59,21 +60,6 @@ TEST_F(VpiGet64Sim, TheProtectedRuleKeepsTheExceptionsSpecifiedElsewhere) {
   EXPECT_EQ(vpi_get64(vpiSize, VpiHandleOf(&locked_expr)), 16);
 }
 
-TEST_F(VpiGet64Sim, ANullHandleReadsTheSameRunWideAnswersVpiGetReads) {
-  VpiHandle module = vpi_ctx_.CreateModule("t", "t");
-  module->time_precision = -9;
-
-  ASSERT_EQ(vpi_get(vpiTimePrecision, nullptr), -9);
-  EXPECT_EQ(vpi_get64(vpiTimePrecision, nullptr), -9);
-  EXPECT_EQ(vpi_get64(vpiTimeUnit, nullptr), vpi_get(vpiTimeUnit, nullptr));
-
-  ASSERT_NE(vpi_get(vpiSaveRestartID, nullptr), 0);
-  EXPECT_EQ(vpi_get64(vpiSaveRestartID, nullptr),
-            vpi_get(vpiSaveRestartID, nullptr));
-
-  EXPECT_EQ(vpi_get64(vpiObjId, nullptr), vpiUndefined);
-}
-
 TEST_F(VpiGet64Sim, AProtectedNonExpressionRefusesItsSize) {
   VpiObject locked;
   locked.type = vpiClassObj;
@@ -98,6 +84,22 @@ TEST_F(VpiGet64Sim, DISABLED_AnUnknownPropertyNumberIsAnError) {
   EXPECT_EQ(vpi_get64(987654, VpiHandleOf(&module)), vpiUndefined);
   const PLI_INT32 kLevel = vpi_chk_error(nullptr);
   EXPECT_NE(kLevel, 0);
+}
+
+class Get64OfARun : public VpiDesignRun {};
+
+TEST_F(Get64OfARun, ANullHandleReadsTheSameRunWideAnswersVpiGetReads) {
+  Run("module t; timeunit 1ns/1ns; initial $noop; endmodule\n");
+
+  ASSERT_EQ(vpi_get(vpiTimePrecision, nullptr), -9);
+  EXPECT_EQ(vpi_get64(vpiTimePrecision, nullptr), -9);
+  EXPECT_EQ(vpi_get64(vpiTimeUnit, nullptr), vpi_get(vpiTimeUnit, nullptr));
+
+  ASSERT_NE(vpi_get(vpiSaveRestartID, nullptr), 0);
+  EXPECT_EQ(vpi_get64(vpiSaveRestartID, nullptr),
+            vpi_get(vpiSaveRestartID, nullptr));
+
+  EXPECT_EQ(vpi_get64(vpiObjId, nullptr), vpiUndefined);
 }
 
 }  // namespace

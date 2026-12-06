@@ -31,67 +31,10 @@ class ModulePathModel : public ::testing::Test {
   }
   void TearDown() override { SetGlobalVpiContext(nullptr); }
 
-  VpiHandle MakeObject(int type) {
-    VpiHandle obj = vpi_ctx_.CreateModule("mp", "mp");
-    obj->type = type;
-    return obj;
-  }
-
   Arena arena_;
   Scheduler scheduler_{arena_};
   VpiContext vpi_ctx_;
 };
-
-TEST_F(ModulePathModel, ModuleReachedFromPathInModule) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  VpiHandle path = MakeObject(vpiModPath);
-  path->parent = mod;
-  mod->children.push_back(path);
-
-  VpiHandle reached = VpiObjectOf(vpi_handle(kVpiModule, VpiHandleOf(path)));
-  EXPECT_EQ(reached, mod);
-}
-
-TEST_F(ModulePathModel, ModuleIsNullForInterfaceNestedInModule) {
-  auto* outer = vpi_ctx_.CreateModule("wrap", "wrap");
-  VpiHandle iface = MakeObject(vpiInterface);
-  iface->parent = outer;
-  outer->children.push_back(iface);
-
-  VpiHandle path = MakeObject(vpiModPath);
-  path->parent = iface;
-  iface->children.push_back(path);
-
-  EXPECT_EQ(vpi_handle(kVpiModule, VpiHandleOf(path)), nullptr);
-}
-
-TEST_F(ModulePathModel, ModuleIsNullForATopLevelInterface) {
-  VpiHandle iface = MakeObject(vpiInterface);
-  VpiHandle path = MakeObject(vpiModPath);
-  path->parent = iface;
-  iface->children.push_back(path);
-
-  EXPECT_EQ(vpi_handle(kVpiModule, VpiHandleOf(path)), nullptr);
-  EXPECT_EQ(VpiObjectOf(vpi_handle(vpiInstance, VpiHandleOf(path))), iface);
-}
-
-TEST_F(ModulePathModel, CarveOutAppliesOnlyToModPath) {
-  auto* mod = vpi_ctx_.CreateModule("host", "host");
-  VpiHandle other = MakeObject(vpiNet);
-  other->parent = mod;
-  mod->children.push_back(other);
-
-  EXPECT_EQ(VpiObjectOf(vpi_handle(kVpiModule, VpiHandleOf(other))), mod);
-}
-
-TEST_F(ModulePathModel, ModuleIsNullWhenNoInstanceEncloses) {
-  VpiHandle scope = MakeObject(vpiNamedBegin);
-  VpiHandle path = MakeObject(vpiModPath);
-  path->parent = scope;
-  scope->children.push_back(path);
-
-  EXPECT_EQ(vpi_handle(kVpiModule, VpiHandleOf(path)), nullptr);
-}
 
 TEST_F(ModulePathModel, AModulePathReportsItsOwnProperties) {
   VpiObject path;

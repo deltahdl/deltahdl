@@ -39,13 +39,6 @@ TEST_F(VpiHandleSim, HandleReturnsNullptrForNullRef) {
   EXPECT_EQ(result, nullptr);
 }
 
-TEST_F(VpiHandleSim, HandleReturnsNullptrForNoMatch) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-
-  vpiHandle result = vpi_handle(vpiNet, VpiHandleOf(mod));
-  EXPECT_EQ(result, nullptr);
-}
-
 TEST_F(VpiHandleSim, ARelationTheReferenceDoesNotDrawIsNull) {
   VpiObject net;
   net.type = vpiNet;
@@ -80,6 +73,13 @@ TEST_F(RelationsOfARun, ASwitchsTerminalReachesItsSwitch) {
 constexpr const char* kChildInstance =
     "module child(input logic i); wire n; endmodule\n"
     "module top; logic i; wire w; child c(i); endmodule\n";
+
+TEST_F(RelationsOfARun, HandleReturnsNullptrForNoMatch) {
+  Run("module top; initial $noop; endmodule\n");
+  ASSERT_NE(By("top"), nullptr);
+
+  EXPECT_EQ(vpi_handle(vpiNet, By("top")), nullptr);
+}
 
 TEST_F(RelationsOfARun, AnInstanceReachesItsParentAlongASingleArrow) {
   Run(kChildInstance);

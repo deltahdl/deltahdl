@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 #include "fixture_simulator.h"
 #include "fixture_vpi_run.h"
@@ -13,7 +14,6 @@
 #include "simulator/specify_path_delay.h"
 #include "simulator/specify_timing_check.h"
 #include "simulator/sv_vpi_user.h"
-#include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
@@ -24,168 +24,56 @@
 namespace delta {
 namespace {
 
-using VpiPutDelaysSim = VpiDelaysSimBase;
+using PutDelaysOfADesign = DelayObjectsOfARun;
 
-TEST_F(VpiPutDelaysSim, SetsDelaysInSourceOrder) {
-  VpiHandle prim = MakeDelayObject(
-      vpiPrimitive, {VpiDelayInfo{}, VpiDelayInfo{}, VpiDelayInfo{}});
-
-  s_vpi_time da[3] = {};
-  da[0].real = 11.0;
-  da[1].real = 22.0;
-  da[2].real = 33.0;
-  s_vpi_delay delay = {};
-  delay.da = da;
-  delay.no_of_delays = 3;
-  delay.time_type = vpiScaledRealTime;
-  vpi_put_delays(VpiHandleOf(prim), &delay);
-
-  s_vpi_time out[3] = {};
-  s_vpi_delay get = {};
-  get.da = out;
-  get.no_of_delays = 3;
-  get.time_type = vpiScaledRealTime;
-  vpi_get_delays(VpiHandleOf(prim), &get);
-  EXPECT_DOUBLE_EQ(out[0].real, 11.0);
-  EXPECT_DOUBLE_EQ(out[1].real, 22.0);
-  EXPECT_DOUBLE_EQ(out[2].real, 33.0);
+TEST_F(PutDelaysOfADesign, SetsDelaysInSourceOrder) {
+  ASSERT_EQ(PutReals(Switch(), {41, 52, 63}, 3), 0);
+  EXPECT_EQ(Reals(Switch(), 3), (std::vector<double>{41, 52, 63}));
 }
 
-TEST_F(VpiPutDelaysSim, TimeTypeControlsSourceFormat) {
-  VpiHandle prim =
-      MakeDelayObject(vpiPrimitive, {VpiDelayInfo{}, VpiDelayInfo{}});
-
+TEST_F(PutDelaysOfADesign, TimeTypeControlsSourceFormat) {
   s_vpi_time da[2] = {};
   da[0].low = 7u;
-  da[1].low = 9u;
+  da[1].low = 13u;
   s_vpi_delay delay = {};
   delay.da = da;
   delay.no_of_delays = 2;
   delay.time_type = vpiSimTime;
-  vpi_put_delays(VpiHandleOf(prim), &delay);
+  vpi_put_delays(Gate(), &delay);
 
-  s_vpi_time out[2] = {};
-  s_vpi_delay get = {};
-  get.da = out;
-  get.no_of_delays = 2;
-  get.time_type = vpiScaledRealTime;
-  vpi_get_delays(VpiHandleOf(prim), &get);
-  EXPECT_DOUBLE_EQ(out[0].real, 7.0);
-  EXPECT_DOUBLE_EQ(out[1].real, 9.0);
+  EXPECT_EQ(Reals(Gate(), 2), (std::vector<double>{7, 13}));
 }
 
-TEST_F(VpiPutDelaysSim, DelayOnlyPutPreservesPulseLimits) {
-  VpiDelayInfo seeded;
-  seeded.delay = 1.0;
-  seeded.reject = 40.0;
-  seeded.error = 80.0;
-  VpiHandle path = MakeDelayObject(vpiModPath, {seeded});
-
-  s_vpi_time da[1] = {};
-  da[0].real = 99.0;
-  s_vpi_delay delay = {};
-  delay.da = da;
-  delay.no_of_delays = 1;
-  delay.time_type = vpiScaledRealTime;
-  vpi_put_delays(VpiHandleOf(path), &delay);
-
-  s_vpi_time out[3] = {};
-  s_vpi_delay get = {};
-  get.da = out;
-  get.no_of_delays = 1;
-  get.time_type = vpiScaledRealTime;
-  get.pulsere_flag = 1;
-  vpi_get_delays(VpiHandleOf(path), &get);
-  EXPECT_DOUBLE_EQ(out[0].real, 99.0);
-  EXPECT_DOUBLE_EQ(out[1].real, 40.0);
-  EXPECT_DOUBLE_EQ(out[2].real, 80.0);
+TEST_F(PutDelaysOfADesign, DelayOnlyPutPreservesPulseLimits) {
+  ASSERT_EQ(Reals(PathAt(kPathToY), 1, 0, 1), (std::vector<double>{10, 4, 8}));
+  ASSERT_EQ(PutReals(PathAt(kPathToY), {25}, 1), 0);
+  EXPECT_EQ(Reals(PathAt(kPathToY), 1, 0, 1), (std::vector<double>{25, 4, 8}));
 }
 
-TEST_F(VpiPutDelaysSim, MtmFlagConsumesMinTypMax) {
-  VpiHandle prim =
-      MakeDelayObject(vpiPrimitive, {VpiDelayInfo{}, VpiDelayInfo{}});
-
-  s_vpi_time da[6] = {};
-  for (int i = 0; i < 6; ++i) da[i].real = static_cast<double>(i + 1);
-  s_vpi_delay delay = {};
-  delay.da = da;
-  delay.no_of_delays = 2;
-  delay.time_type = vpiScaledRealTime;
-  delay.mtm_flag = 1;
-  vpi_put_delays(VpiHandleOf(prim), &delay);
-
-  s_vpi_time out[6] = {};
-  s_vpi_delay get = {};
-  get.da = out;
-  get.no_of_delays = 2;
-  get.time_type = vpiScaledRealTime;
-  get.mtm_flag = 1;
-  vpi_get_delays(VpiHandleOf(prim), &get);
-  for (int i = 0; i < 6; ++i)
-    EXPECT_DOUBLE_EQ(out[i].real, static_cast<double>(i + 1)) << "entry " << i;
+TEST_F(PutDelaysOfADesign, MtmFlagConsumesMinTypMax) {
+  const std::vector<double> kSix = {1, 2, 3, 4, 5, 6};
+  ASSERT_EQ(PutReals(Gate(), kSix, 2, 1), 0);
+  EXPECT_EQ(Reals(Gate(), 2, 1), kSix);
 }
 
-TEST_F(VpiPutDelaysSim, MtmAndPulsereConsumeNineElements) {
-  VpiHandle path = MakeDelayObject(vpiModPath, {VpiDelayInfo{}});
-
-  s_vpi_time da[9] = {};
-  for (int i = 0; i < 9; ++i) da[i].real = static_cast<double>(i + 1);
-  s_vpi_delay delay = {};
-  delay.da = da;
-  delay.no_of_delays = 1;
-  delay.time_type = vpiScaledRealTime;
-  delay.mtm_flag = 1;
-  delay.pulsere_flag = 1;
-  vpi_put_delays(VpiHandleOf(path), &delay);
-
-  s_vpi_time out[9] = {};
-  s_vpi_delay get = {};
-  get.da = out;
-  get.no_of_delays = 1;
-  get.time_type = vpiScaledRealTime;
-  get.mtm_flag = 1;
-  get.pulsere_flag = 1;
-  vpi_get_delays(VpiHandleOf(path), &get);
-  for (int i = 0; i < 9; ++i)
-    EXPECT_DOUBLE_EQ(out[i].real, static_cast<double>(i + 1)) << "entry " << i;
+TEST_F(PutDelaysOfADesign, MtmAndPulsereConsumeNineElements) {
+  const std::vector<double> kNine = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+  ASSERT_EQ(PutReals(PathAt(kPathToY), kNine, 1, 1, 1), 0);
+  EXPECT_EQ(Reals(PathAt(kPathToY), 1, 1, 1), kNine);
 }
 
-TEST_F(VpiPutDelaysSim, IllegalNoOfDelaysIsRejected) {
-  VpiDelayInfo seeded;
-  seeded.delay = 5.0;
-  VpiHandle prim =
-      MakeDelayObject(vpiPrimitive, {seeded, seeded, seeded, seeded});
-
-  s_vpi_time da[4] = {};
-  for (int i = 0; i < 4; ++i) da[i].real = 1000.0;
-  s_vpi_delay delay = {};
-  delay.da = da;
-  delay.no_of_delays = 4;
-  delay.time_type = vpiScaledRealTime;
-  vpi_put_delays(VpiHandleOf(prim), &delay);
-
-  EXPECT_EQ(vpi_ctx_.LastError().level, kVpiError);
-
-  s_vpi_time out[3] = {};
-  s_vpi_delay get = {};
-  get.da = out;
-  get.no_of_delays = 3;
-  get.time_type = vpiScaledRealTime;
-  vpi_get_delays(VpiHandleOf(prim), &get);
-  EXPECT_DOUBLE_EQ(out[0].real, 5.0);
+TEST_F(PutDelaysOfADesign, IllegalNoOfDelaysIsRejected) {
+  EXPECT_EQ(PutReals(Gate(), {1000, 1000, 1000, 1000}, 4), vpiError);
+  EXPECT_EQ(Reals(Gate(), 3), (std::vector<double>{5, 9, 5}));
 }
 
-TEST_F(VpiPutDelaysSim, NullArgumentsAreSafe) {
-  VpiDelayInfo d;
-  d.delay = 1.0;
-  VpiHandle prim = MakeDelayObject(vpiPrimitive, {d, d});
-
-  vpi_put_delays(VpiHandleOf(prim), nullptr);
+TEST_F(PutDelaysOfADesign, NullArgumentsAreSafe) {
+  vpi_put_delays(Gate(), nullptr);
 
   s_vpi_delay no_array = {};
   no_array.no_of_delays = 2;
   no_array.time_type = vpiScaledRealTime;
-  vpi_put_delays(VpiHandleOf(prim), &no_array);
+  vpi_put_delays(Gate(), &no_array);
 
   s_vpi_time da[2] = {};
   s_vpi_delay delay = {};
@@ -194,104 +82,60 @@ TEST_F(VpiPutDelaysSim, NullArgumentsAreSafe) {
   delay.time_type = vpiScaledRealTime;
   vpi_put_delays(nullptr, &delay);
 
-  SUCCEED();
+  EXPECT_EQ(Reals(Gate(), 2), (std::vector<double>{5, 9}));
 }
 
-TEST_F(VpiPutDelaysSim, PulsereOnlyPutConsumesDelayRejectError) {
-  VpiHandle path = MakeDelayObject(vpiModPath, {VpiDelayInfo{}});
+TEST_F(PutDelaysOfADesign, PulsereOnlyPutConsumesDelayRejectError) {
+  ASSERT_EQ(PutReals(PathAt(kPathToY), {30, 14, 18}, 1, 0, 1), 0);
+  EXPECT_EQ(Reals(PathAt(kPathToY), 1, 0, 1),
+            (std::vector<double>{30, 14, 18}));
+}
 
-  s_vpi_time da[3] = {};
-  da[0].real = 10.0;
-  da[1].real = 4.0;
-  da[2].real = 8.0;
+TEST_F(PutDelaysOfADesign, TimingCheckRequiresMatchingLimitCount) {
+  ASSERT_NE(Check(), nullptr);
+  EXPECT_EQ(PutReals(Check(), {20, 40}, 2), 0);
+  EXPECT_EQ(Reals(Check(), 2), (std::vector<double>{20, 40}));
+
+  EXPECT_EQ(PutReals(Check(), {999, 999, 999}, 3), vpiError);
+  EXPECT_EQ(Reals(Check(), 2), (std::vector<double>{20, 40}));
+}
+
+TEST_F(PutDelaysOfADesign, IntermodulePathAcceptsTwoOrThree) {
+  vpiHandle inter = InterModPath();
+  ASSERT_NE(inter, nullptr);
+  EXPECT_EQ(PutReals(inter, {12, 34}, 2), 0);
+  EXPECT_EQ(Reals(inter, 2), (std::vector<double>{12, 34}));
+}
+
+TEST_F(PutDelaysOfADesign, APortIsRefusedAsItsKindSays) {
+  s_vpi_time da[2] = {};
   s_vpi_delay delay = {};
   delay.da = da;
+  delay.no_of_delays = 2;
+  delay.time_type = vpiScaledRealTime;
+
+  vpiHandle interface_port = ReceiverPort("b");
+  ASSERT_NE(interface_port, nullptr);
+  ASSERT_EQ(vpi_get(vpiPortType, interface_port), vpiInterfacePort);
+  vpi_put_delays(interface_port, &delay);
+  s_vpi_error_info info = {};
+  const PLI_INT32 kInterfaceLevel = vpi_chk_error(&info);
+  EXPECT_EQ(kInterfaceLevel, vpiError);
+  EXPECT_STREQ(info.message,
+               "vpi_put_delays(): delays are not applicable to an interface "
+               "port");
+
+  vpiHandle port = ReceiverPort("i");
+  ASSERT_NE(port, nullptr);
+  ASSERT_EQ(PutReals(port, {4, 6}, 2), 0);
   delay.no_of_delays = 1;
-  delay.time_type = vpiScaledRealTime;
-  delay.pulsere_flag = 1;
-  vpi_put_delays(VpiHandleOf(path), &delay);
-
-  s_vpi_time out[3] = {};
-  s_vpi_delay get = {};
-  get.da = out;
-  get.no_of_delays = 1;
-  get.time_type = vpiScaledRealTime;
-  get.pulsere_flag = 1;
-  vpi_get_delays(VpiHandleOf(path), &get);
-  EXPECT_DOUBLE_EQ(out[0].real, 10.0);
-  EXPECT_DOUBLE_EQ(out[1].real, 4.0);
-  EXPECT_DOUBLE_EQ(out[2].real, 8.0);
-}
-
-TEST_F(VpiPutDelaysSim, TimingCheckRequiresMatchingLimitCount) {
-  VpiDelayInfo a;
-  a.delay = 2.0;
-  VpiDelayInfo b;
-  b.delay = 4.0;
-  VpiHandle tchk = MakeDelayObject(vpiTchk, {a, b});
-
-  s_vpi_time da[2] = {};
-  da[0].real = 20.0;
-  da[1].real = 40.0;
-  s_vpi_delay delay = {};
-  delay.da = da;
-  delay.no_of_delays = 2;
-  delay.time_type = vpiScaledRealTime;
-  vpi_put_delays(VpiHandleOf(tchk), &delay);
-  EXPECT_EQ(vpi_ctx_.LastError().level, 0);
-
-  s_vpi_time out[2] = {};
-  s_vpi_delay get = {};
-  get.da = out;
-  get.no_of_delays = 2;
-  get.time_type = vpiScaledRealTime;
-  vpi_get_delays(VpiHandleOf(tchk), &get);
-  EXPECT_DOUBLE_EQ(out[0].real, 20.0);
-  EXPECT_DOUBLE_EQ(out[1].real, 40.0);
-
-  vpi_ctx_.ResetErrorStatus();
-  s_vpi_time bad[3] = {};
-  for (int i = 0; i < 3; ++i) bad[i].real = 999.0;
-  s_vpi_delay bad_delay = {};
-  bad_delay.da = bad;
-  bad_delay.no_of_delays = 3;
-  bad_delay.time_type = vpiScaledRealTime;
-  vpi_put_delays(VpiHandleOf(tchk), &bad_delay);
-  EXPECT_EQ(vpi_ctx_.LastError().level, kVpiError);
-
-  vpi_ctx_.ResetErrorStatus();
-  s_vpi_time after[2] = {};
-  s_vpi_delay after_get = {};
-  after_get.da = after;
-  after_get.no_of_delays = 2;
-  after_get.time_type = vpiScaledRealTime;
-  vpi_get_delays(VpiHandleOf(tchk), &after_get);
-  EXPECT_DOUBLE_EQ(after[0].real, 20.0);
-  EXPECT_DOUBLE_EQ(after[1].real, 40.0);
-}
-
-TEST_F(VpiPutDelaysSim, IntermodulePathAcceptsTwoOrThree) {
-  VpiHandle imp =
-      MakeDelayObject(vpiInterModPath, {VpiDelayInfo{}, VpiDelayInfo{}});
-
-  s_vpi_time da[2] = {};
-  da[0].real = 12.0;
-  da[1].real = 34.0;
-  s_vpi_delay delay = {};
-  delay.da = da;
-  delay.no_of_delays = 2;
-  delay.time_type = vpiScaledRealTime;
-  vpi_put_delays(VpiHandleOf(imp), &delay);
-  EXPECT_EQ(vpi_ctx_.LastError().level, 0);
-
-  s_vpi_time out[2] = {};
-  s_vpi_delay get = {};
-  get.da = out;
-  get.no_of_delays = 2;
-  get.time_type = vpiScaledRealTime;
-  vpi_get_delays(VpiHandleOf(imp), &get);
-  EXPECT_DOUBLE_EQ(out[0].real, 12.0);
-  EXPECT_DOUBLE_EQ(out[1].real, 34.0);
+  vpi_put_delays(port, &delay);
+  const PLI_INT32 kPortLevel = vpi_chk_error(&info);
+  EXPECT_EQ(kPortLevel, vpiError);
+  EXPECT_STREQ(info.message,
+               "vpi_put_delays(): the requested number of delays is not legal "
+               "for this object");
+  EXPECT_EQ(Reals(port, 2), (std::vector<double>{4, 6}));
 }
 
 bool g_path_written = false;
@@ -379,62 +223,6 @@ TEST_F(ContAssignDelaysOfARun, PutDelaysAreTheOnesTheAssignmentTakes) {
   EXPECT_EQ(value.value.integer, 15);
   vpi_get_value(By("top.fell"), &value);
   EXPECT_EQ(value.value.integer, 26);
-}
-
-TEST_F(VpiPutDelaysSim, APortIsRefusedAsItsKindSays) {
-  s_vpi_time da[2] = {};
-  s_vpi_delay delay = {};
-  delay.da = da;
-  delay.no_of_delays = 2;
-  delay.time_type = vpiScaledRealTime;
-
-  VpiHandle interface_port = MakeDelayObject(vpiPort, {});
-  interface_port->port_type = vpiInterfacePort;
-  vpi_put_delays(VpiHandleOf(interface_port), &delay);
-  EXPECT_STREQ(vpi_ctx_.LastError().message,
-               "vpi_put_delays(): delays are not applicable to an interface "
-               "port");
-  EXPECT_TRUE(interface_port->delays.empty());
-
-  VpiHandle port = MakeDelayObject(vpiPort, {});
-  port->port_type = vpiPort;
-  delay.no_of_delays = 1;
-  vpi_put_delays(VpiHandleOf(port), &delay);
-  EXPECT_STREQ(vpi_ctx_.LastError().message,
-               "vpi_put_delays(): the requested number of delays is not legal "
-               "for this object");
-  EXPECT_TRUE(port->delays.empty());
-}
-
-TEST_F(VpiPutDelaysSim, APortWithNoLowerConnectionKeepsItsDelays) {
-  VpiHandle port = MakeDelayObject(vpiPort, {});
-  port->port_type = vpiPort;
-  s_vpi_time da[2] = {};
-  da[0].real = 4.0;
-  da[1].real = 6.0;
-  s_vpi_delay delay = {};
-  delay.da = da;
-  delay.no_of_delays = 2;
-  delay.time_type = vpiScaledRealTime;
-  vpi_put_delays(VpiHandleOf(port), &delay);
-  ASSERT_EQ(port->delays.size(), 2u);
-  EXPECT_DOUBLE_EQ(port->delays[0].delay, 4.0);
-  EXPECT_DOUBLE_EQ(port->delays[1].delay, 6.0);
-}
-
-TEST_F(VpiPutDelaysSim, AnAssignmentNoRunMadeKeepsItsDelays) {
-  VpiHandle assign = MakeDelayObject(vpiContAssign, {});
-  s_vpi_time da[2] = {};
-  da[0].real = 2.0;
-  da[1].real = 3.0;
-  s_vpi_delay delay = {};
-  delay.da = da;
-  delay.no_of_delays = 2;
-  delay.time_type = vpiScaledRealTime;
-  vpi_put_delays(VpiHandleOf(assign), &delay);
-  ASSERT_EQ(assign->delays.size(), 2u);
-  EXPECT_DOUBLE_EQ(assign->delays[0].delay, 2.0);
-  EXPECT_DOUBLE_EQ(assign->delays[1].delay, 3.0);
 }
 
 PLI_INT32 PutChildAssignmentDelays(PLI_BYTE8*) {

@@ -8,11 +8,8 @@
 #include "fixture_simulator.h"
 #include "simulator/coverage_control.h"
 #include "simulator/evaluation.h"
-#include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
-#include "simulator/vpi_user.h"
 
 using namespace delta;
 
@@ -51,28 +48,6 @@ TEST(CoverageApiOverview, TheLanguageDrivesCoverageOnItsOwn) {
   f.ctx.GetCoverageControlState().SetCoveredItems(std::string(kScope), kToggle,
                                                   7);
   EXPECT_EQ(RunGet(f, kScope), 7);
-}
-
-TEST(CoverageApiOverview, TheVpiExtensionStartsTheRunsOwnCoverage) {
-  SimFixture f;
-  VpiContext vpi_ctx;
-  vpi_ctx.Attach(f.ctx);
-  SetGlobalVpiContext(&vpi_ctx);
-
-  f.ctx.GetCoverageControlState().SetAvailability(std::string(kScope), kToggle,
-                                                  CoverageAvailability::kFull);
-  VpiHandle dut = vpi_ctx.CreateModule("dut", std::string(kScope));
-
-  EXPECT_EQ(vpi_control(vpiCoverageStart, vpiToggleCoverage, dut),
-            static_cast<int>(CoverageStatus::kOk));
-
-  EXPECT_TRUE(f.ctx.GetCoverageControlState().IsCollecting(std::string(kScope),
-                                                           kToggle));
-  f.ctx.GetCoverageControlState().SetCoveredItems(std::string(kScope), kToggle,
-                                                  4);
-  EXPECT_EQ(RunGet(f, kScope), 4);
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(CoverageApiOverview, TheLanguagesControlsReachTheVpiSide) {

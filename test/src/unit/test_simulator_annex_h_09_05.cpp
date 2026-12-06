@@ -12,9 +12,6 @@
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_context.h"
 #include "simulator/dpi_runtime.h"
-#include "simulator/vpi_context.h"
-#include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 using namespace delta;
@@ -60,12 +57,11 @@ TEST(DpiAndVpi, SystemTaskActivitiesAreUnavailableAndIteratingModulesIsNot) {
       DpiVpiActivity::kIterateTopLevelModules));
 }
 
-class VpiFromAContextImport : public ::testing::Test {
+class VpiFromAContextImport : public VpiDesignRun {
  protected:
   void SetUp() override {
-    SetGlobalVpiContext(&vpi_ctx_);
-    VpiHandle top = vpi_ctx_.CreateModule("top", "top");
-    top->top_module = true;
+    VpiDesignRun::SetUp();
+    Run("module top; initial $noop; endmodule\n");
 
     DpiRtFunction scan;
     scan.sv_name = "scan_design";
@@ -80,7 +76,6 @@ class VpiFromAContextImport : public ::testing::Test {
     };
     rt_.RegisterImport(scan);
   }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
 
   int ScanFromTheImport() {
     DpiScope decl_scope;
@@ -91,7 +86,6 @@ class VpiFromAContextImport : public ::testing::Test {
     return result.AsInt();
   }
 
-  VpiContext vpi_ctx_;
   DpiRuntime rt_;
 };
 

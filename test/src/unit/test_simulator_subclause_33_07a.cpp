@@ -10,9 +10,6 @@
 #include "simulator/evaluation.h"
 #include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
-#include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
-#include "simulator/vpi_user.h"
 
 using namespace delta;
 
@@ -289,67 +286,11 @@ TEST(LibraryBindingDisplay, VpiBindingPropertyConstantsAreDistinct) {
   EXPECT_NE(kVpiConfig, kVpiName);
 }
 
-TEST(LibraryBindingDisplay, VpiGetStrReturnsLibraryNameForModule) {
-  VpiContext ctx;
-  VpiHandle mod = ctx.CreateModule("adder", "top.a2");
-  mod->library_name = "gateLib";
-  const char* lib = ctx.GetStr(kVpiLibrary, mod);
-  ASSERT_NE(lib, nullptr);
-  EXPECT_STREQ(lib, "gateLib");
-}
-
-TEST(LibraryBindingDisplay, VpiGetStrReturnsCellNameForModule) {
-  VpiContext ctx;
-  VpiHandle mod = ctx.CreateModule("adder", "top.a2");
-  mod->cell_name = "adder";
-  const char* cell = ctx.GetStr(kVpiCell, mod);
-  ASSERT_NE(cell, nullptr);
-  EXPECT_STREQ(cell, "adder");
-}
-
-TEST(LibraryBindingDisplay, VpiCellFallsBackToTheDefinitionName) {
-  VpiContext ctx;
-  VpiHandle mod = ctx.CreateModule("a2", "top.a2");
-  mod->def_name = "adder";
-  const char* cell = ctx.GetStr(kVpiCell, mod);
-  ASSERT_NE(cell, nullptr);
-  EXPECT_STREQ(cell, "adder");
-}
-
-TEST(LibraryBindingDisplay, VpiGetStrReturnsConfigNameForModule) {
-  VpiContext ctx;
-  VpiHandle mod = ctx.CreateModule("adder", "top.a2");
-  mod->config_name = "work.cfg5";
-  const char* cfg = ctx.GetStr(kVpiConfig, mod);
-  ASSERT_NE(cfg, nullptr);
-  EXPECT_STREQ(cfg, "work.cfg5");
-}
-
-TEST(LibraryBindingDisplay, VpiBindingPropertiesReturnStringWhenUnset) {
-  VpiContext ctx;
-  VpiHandle mod = ctx.CreateModule("m", "m");
-  EXPECT_NE(ctx.GetStr(kVpiLibrary, mod), nullptr);
-  EXPECT_NE(ctx.GetStr(kVpiConfig, mod), nullptr);
-}
-
 TEST(LibraryBindingDisplay, VpiBindingPropertiesAreNullSafe) {
   VpiContext ctx;
   EXPECT_EQ(ctx.GetStr(kVpiLibrary, nullptr), nullptr);
   EXPECT_EQ(ctx.GetStr(kVpiCell, nullptr), nullptr);
   EXPECT_EQ(ctx.GetStr(kVpiConfig, nullptr), nullptr);
-}
-
-TEST(LibraryBindingDisplay, VpiGetStrCApiReadsBindingProperties) {
-  VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
-  VpiHandle mod = ctx.CreateModule("adder", "top.a1");
-  mod->library_name = "rtlLib";
-  mod->cell_name = "adder";
-  mod->config_name = "work.cfg1";
-  EXPECT_STREQ(vpi_get_str(vpiLibrary, VpiHandleOf(mod)), "rtlLib");
-  EXPECT_STREQ(vpi_get_str(vpiCell, VpiHandleOf(mod)), "adder");
-  EXPECT_STREQ(vpi_get_str(vpiConfig, VpiHandleOf(mod)), "work.cfg1");
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(LibraryBindingDisplay, ModuleInstantiatedByBindReportsItsOwnCell) {

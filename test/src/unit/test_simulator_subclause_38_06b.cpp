@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "fixture_vpi_run.h"
+#include "helpers_sealed_design_run.h"
+#include "preprocessor/protect_processing.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_user.h"
 
@@ -30,6 +33,11 @@ class PropertiesOfARun : public VpiDesignRun {
     EXPECT_NE(kLevel64, 0) << label;
   }
 };
+
+TEST_F(PropertiesOfARun, GetTypeForModule) {
+  ASSERT_NE(By("top"), nullptr);
+  EXPECT_EQ(vpi_get(vpiType, By("top")), vpiModule);
+}
 
 TEST_F(PropertiesOfARun, APropertyAFunctionHasIsAnswered) {
   vpiHandle f = Named(vpiFunction, By("top"), "f");
@@ -64,6 +72,49 @@ TEST_F(PropertiesOfARun, DISABLED_ACodeNamingNoPropertyIsAnError) {
 TEST_F(PropertiesOfARun, DISABLED_AStringPropertyIsAnError) {
   ExpectUndefinedWithAnError(vpiName, By("top"), "vpiName");
   ExpectUndefinedWithAnError(vpiFullName, By("top.v"), "vpiFullName");
+}
+
+constexpr std::string_view kSealedKey = "property-key";
+
+class PropertiesOfASealedRun : public VpiDesignRun {
+ protected:
+  void SetUp() override {
+    VpiDesignRun::SetUp();
+    RunUnderKey(EncryptEnvelopes("`pragma protect begin\n"
+                                 "module secret; timeunit 1ns/1ps; endmodule\n"
+                                 "`pragma protect end\n"
+                                 "module clear; timeunit 1ns/1ps; endmodule\n"
+                                 "module t; secret u(); clear c();\n"
+                                 "  initial $noop; endmodule\n",
+                                 kSealedKey),
+                kSealedKey, f_);
+  }
+};
+
+TEST_F(PropertiesOfASealedRun, ProtectedObjectQueryReturnsVpiUndefined) {
+  vpiHandle sealed = By("t.u");
+  vpiHandle clear = By("t.c");
+  ASSERT_NE(sealed, nullptr);
+  ASSERT_NE(clear, nullptr);
+
+  EXPECT_EQ(vpi_get(vpiTimePrecision, clear), -12);
+  const PLI_INT32 kClear = vpi_chk_error(nullptr);
+  EXPECT_EQ(kClear, 0);
+  EXPECT_EQ(vpi_get(vpiTimePrecision, sealed), vpiUndefined);
+  const PLI_INT32 kSealed = vpi_chk_error(nullptr);
+  EXPECT_NE(kSealed, 0);
+}
+
+TEST_F(PropertiesOfASealedRun,
+       ProtectedObjectStillReportsItsTypeAndIsProtectedAsTrue) {
+  vpiHandle sealed = By("t.u");
+  ASSERT_NE(sealed, nullptr);
+
+  EXPECT_EQ(vpi_get(vpiType, sealed), vpiModule);
+  EXPECT_EQ(vpi_get(vpiIsProtected, sealed), 1);
+  const PLI_INT32 kLevel = vpi_chk_error(nullptr);
+  EXPECT_EQ(kLevel, 0);
+  EXPECT_EQ(vpi_get(vpiIsProtected, By("t.c")), 0);
 }
 
 }  // namespace

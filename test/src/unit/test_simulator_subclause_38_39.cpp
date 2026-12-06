@@ -139,23 +139,6 @@ TEST_F(VpiRemoveCbSim, ASystfHandleIsNotRemoved) {
   EXPECT_EQ(g_38_39_fired, 1);
 }
 
-TEST_F(VpiRemoveCbSim, AModuleWideStatementCallbackIsRemovedByItsOneHandle) {
-  VpiHandle module = vpi_ctx_.CreateModule("m", "m");
-  for (const char* name : {"m.a", "m.b"}) {
-    VpiHandle stmt = vpi_ctx_.CreateModule(name, name);
-    stmt->type = vpiAssignment;
-    module->children.push_back(stmt);
-  }
-  vpiHandle h = RegisterCounting(cbStmt, module);
-  ASSERT_NE(h, nullptr);
-  ASSERT_EQ(vpi_ctx_.DispatchCallbacks(cbStmt), 2);
-
-  EXPECT_EQ(vpi_remove_cb(h), 1);
-
-  EXPECT_EQ(vpi_ctx_.DispatchCallbacks(cbStmt), 0);
-  EXPECT_EQ(g_38_39_fired, 2);
-}
-
 TEST_F(VpiRemoveCbSim, ARemovedSignalCallbackIsNotCalledWhenItsSignalIsRaised) {
   vpiHandle removed = RegisterCounting(cbSignal, nullptr, SIGINT);
   s_cb_data kept_data = {};

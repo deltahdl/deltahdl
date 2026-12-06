@@ -7,6 +7,7 @@
 #include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "fixture_vpi_run.h"
 #include "simulator/net.h"
 #include "simulator/sim_context.h"
 #include "simulator/vpi_context.h"
@@ -31,57 +32,8 @@ class VpiGetStringSim : public ::testing::Test {
   VpiContext vpi_ctx_;
 };
 
-TEST_F(VpiGetStringSim, GetStrNameForModule) {
-  vpi_ctx_.CreateModule("top_mod", "lib.top_mod");
-  vpiHandle h = vpi_handle_by_name(VpiText("top_mod"), nullptr);
-  ASSERT_NE(h, nullptr);
-
-  const char* name = vpi_get_str(vpiName, h);
-  ASSERT_NE(name, nullptr);
-  EXPECT_STREQ(name, "top_mod");
-}
-
-TEST_F(VpiGetStringSim, GetStrFullNameForModule) {
-  vpi_ctx_.CreateModule("top_mod", "lib.top_mod");
-  vpiHandle h = vpi_handle_by_name(VpiText("top_mod"), nullptr);
-  ASSERT_NE(h, nullptr);
-
-  const char* full = vpi_get_str(vpiFullName, h);
-  ASSERT_NE(full, nullptr);
-  EXPECT_STREQ(full, "lib.top_mod");
-}
-
-TEST_F(VpiGetStringSim, GetStrDefNameForModule) {
-  vpi_ctx_.CreateModule("dut", "dut");
-  vpiHandle h = vpi_handle_by_name(VpiText("dut"), nullptr);
-  ASSERT_NE(h, nullptr);
-  const char* def = vpi_get_str(vpiDefName, h);
-  ASSERT_NE(def, nullptr);
-  EXPECT_STREQ(def, "dut");
-}
-
 TEST_F(VpiGetStringSim, GetStrReturnsNullForNullHandle) {
   EXPECT_EQ(vpi_get_str(vpiName, nullptr), nullptr);
-}
-
-TEST_F(VpiGetStringSim, ResultBufferIsReusedByEveryCall) {
-  vpi_ctx_.CreateModule("aaa", "lib.aaa");
-  vpi_ctx_.CreateModule("bbb", "lib.bbb");
-  vpiHandle a = vpi_handle_by_name(VpiText("aaa"), nullptr);
-  vpiHandle b = vpi_handle_by_name(VpiText("bbb"), nullptr);
-  ASSERT_NE(a, nullptr);
-  ASSERT_NE(b, nullptr);
-
-  const char* first = vpi_get_str(vpiName, a);
-  ASSERT_NE(first, nullptr);
-  EXPECT_STREQ(first, "aaa");
-
-  const char* second = vpi_get_str(vpiName, b);
-  ASSERT_NE(second, nullptr);
-  EXPECT_STREQ(second, "bbb");
-
-  EXPECT_EQ(first, second);
-  EXPECT_STREQ(first, "bbb");
 }
 
 TEST_F(VpiGetStringSim, ValueStringUsesADifferentBufferFromGetStr) {
@@ -209,6 +161,40 @@ TEST_F(VpiGetStringSim, ANetHasNoDefinitionName) {
   net.type = vpiNet;
   net.name = "w";
   EXPECT_EQ(vpi_get_str(vpiDefName, VpiHandleOf(&net)), nullptr);
+}
+
+class StringsOfARun : public VpiDesignRun {
+ protected:
+  void SetUp() override {
+    VpiDesignRun::SetUp();
+    Run("module sub; endmodule\n"
+        "module top; sub aaa(); sub bbb(); initial $noop; endmodule\n");
+  }
+};
+
+TEST_F(StringsOfARun, GetStrFullNameForModule) {
+  ASSERT_NE(By("top.aaa"), nullptr);
+  const char* full = vpi_get_str(vpiFullName, By("top.aaa"));
+  ASSERT_NE(full, nullptr);
+  EXPECT_STREQ(full, "top.aaa");
+}
+
+TEST_F(StringsOfARun, ResultBufferIsReusedByEveryCall) {
+  vpiHandle a = By("top.aaa");
+  vpiHandle b = By("top.bbb");
+  ASSERT_NE(a, nullptr);
+  ASSERT_NE(b, nullptr);
+
+  const char* first = vpi_get_str(vpiName, a);
+  ASSERT_NE(first, nullptr);
+  EXPECT_STREQ(first, "aaa");
+
+  const char* second = vpi_get_str(vpiName, b);
+  ASSERT_NE(second, nullptr);
+  EXPECT_STREQ(second, "bbb");
+
+  EXPECT_EQ(first, second);
+  EXPECT_STREQ(first, "bbb");
 }
 
 }  // namespace

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "fixture_vpi_run.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
@@ -117,17 +118,6 @@ TEST_F(VpiGetSystfInfoSim, NonSystfCallbackLeavesDestinationUnchanged) {
   EXPECT_STREQ(out.tfname, "untouched");
 }
 
-TEST_F(VpiGetSystfInfoSim, NonCallbackHandleLeavesDestinationUnchanged) {
-  VpiHandle module = vpi_ctx_.CreateModule("top", "top");
-  ASSERT_NE(module, nullptr);
-
-  s_vpi_systf_data out = {};
-  out.tfname = VpiText("untouched");
-  vpi_get_systf_info(VpiHandleOf(module), &out);
-
-  EXPECT_STREQ(out.tfname, "untouched");
-}
-
 TEST_F(VpiGetSystfInfoSim, ASystemTaskCallIsNotTheCallbackTheRoutineReports) {
   s_vpi_systf_data registered = {};
   registered.type = vpiSysTask;
@@ -231,6 +221,20 @@ TEST_F(VpiGetSystfInfoSim, AnIteratedCallbackReportsItsRegistration) {
   EXPECT_STREQ(out.tfname, "$listed");
   EXPECT_EQ(out.calltf, &InfoStubCall);
   EXPECT_EQ(out.user_data, reinterpret_cast<PLI_BYTE8*>(&payload));
+}
+
+class SystfInfoOfARun : public VpiDesignRun {};
+
+TEST_F(SystfInfoOfARun, NonCallbackHandleLeavesDestinationUnchanged) {
+  Run("module top; initial $noop; endmodule\n");
+  vpiHandle module = By("top");
+  ASSERT_NE(module, nullptr);
+
+  s_vpi_systf_data out = {};
+  out.tfname = VpiText("untouched");
+  vpi_get_systf_info(module, &out);
+
+  EXPECT_STREQ(out.tfname, "untouched");
 }
 
 }  // namespace

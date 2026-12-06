@@ -284,6 +284,19 @@ constexpr const char* kFunctionCall =
     "  assign y = f(a);\n"
     "endmodule\n";
 
+TEST_F(CallsOfARun, TheUserSystfIterationPassesOverOtherObjects) {
+  Run(kFunctionCall);
+  std::vector<std::string> names;
+  vpiHandle it = vpi_iterate(vpiUserSystf, nullptr);
+  ASSERT_NE(it, nullptr);
+  while (vpiHandle systf = vpi_scan(it)) {
+    s_vpi_systf_data info = {};
+    vpi_get_systf_info(systf, &info);
+    names.emplace_back(info.tfname == nullptr ? "" : info.tfname);
+  }
+  EXPECT_EQ(names, (std::vector<std::string>{"$noop"}));
+}
+
 TEST_F(CallsOfARun, AFunctionCallIsAFuncCallObject) {
   Run(kFunctionCall);
   EXPECT_EQ(vpi_get(vpiType, CallOnTheRight()), vpiFuncCall);
@@ -748,18 +761,6 @@ TEST_F(CallStatementsOfARun, AnArgumentNamesTheBlocksDeclaration) {
   vpiHandle it = vpi_iterate(vpiArgument, call);
   ASSERT_NE(it, nullptr);
   EXPECT_EQ(VpiObjectOf(vpi_scan(it)), VpiObjectOf(By("top.b.x")));
-}
-
-TEST_F(TaskFuncCall, TheUserSystfIterationPassesOverOtherObjects) {
-  ctx_.CreateModule("m", "m");
-  s_vpi_systf_data task = {};
-  task.type = vpiSysTask;
-  task.tfname = VpiText("$only_task");
-  vpiHandle task_h = vpi_register_systf(&task);
-  vpiHandle it = vpi_iterate(vpiUserSystf, nullptr);
-  ASSERT_NE(it, nullptr);
-  EXPECT_EQ(vpi_scan(it), task_h);
-  EXPECT_EQ(vpi_scan(it), nullptr);
 }
 
 }  // namespace

@@ -4,57 +4,11 @@
 #include <vector>
 
 #include "fixture_vpi_run.h"
-#include "simulator/vpi_constants.h"
-#include "simulator/vpi_context.h"
-#include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {
-
-class VpiRelationTraversal : public ::testing::Test {
- protected:
-  void SetUp() override { SetGlobalVpiContext(&ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
-  std::vector<vpiHandle> ScanAll(vpiHandle it) {
-    std::vector<vpiHandle> seen;
-    if (it == nullptr) return seen;
-    while (vpiHandle h = vpi_scan(it)) seen.push_back(h);
-    return seen;
-  }
-
-  VpiContext ctx_;
-};
-
-TEST_F(VpiRelationTraversal, ARelationFromACircleIsTraversedWithANullRef) {
-  VpiHandle top = ctx_.CreateModule("top", "top");
-  top->top_module = true;
-
-  std::vector<vpiHandle> seen = ScanAll(vpi_iterate(vpiModule, nullptr));
-  ASSERT_EQ(seen.size(), 1u);
-  EXPECT_EQ(VpiObjectOf(seen[0]), top);
-}
-
-TEST_F(VpiRelationTraversal, ARelationFromNoCircleIsNotTraversedFromNull) {
-  VpiHandle mod = ctx_.CreateModule("top", "top");
-  VpiObject reg;
-  reg.type = kVpiReg;
-  mod->children.push_back(&reg);
-
-  ASSERT_EQ(ScanAll(vpi_iterate(kVpiReg, VpiHandleOf(mod))).size(), 1u);
-
-  EXPECT_EQ(vpi_iterate(kVpiReg, nullptr), nullptr);
-}
-
-TEST_F(VpiRelationTraversal, TheOneToOneRoutineAgreesAboutANullRef) {
-  VpiHandle mod = ctx_.CreateModule("top", "top");
-  mod->top_module = true;
-
-  EXPECT_EQ(vpi_handle(vpiPort, nullptr), nullptr);
-}
 
 int g_current_call_type = 0;
 
@@ -113,6 +67,24 @@ TEST_F(RelationTraversalOfARun, AOneToOneRelationFromACircleTakesANullRef) {
 TEST_F(RelationTraversalOfARun, AOneToManyRelationFromACircleTakesANullRef) {
   Run("module top; endmodule\n");
   EXPECT_EQ(NamesOf(vpiModule, nullptr), (std::vector<std::string>{"top"}));
+}
+
+TEST_F(RelationTraversalOfARun, ARelationFromNoCircleIsNotTraversedFromNull) {
+  Run("module top; wire w; endmodule\n");
+  vpiHandle top = vpi_handle_by_name(VpiText("top"), nullptr);
+  ASSERT_NE(top, nullptr);
+  ASSERT_EQ(NamesOf(vpiNet, top), (std::vector<std::string>{"w"}));
+
+  EXPECT_EQ(vpi_iterate(vpiNet, nullptr), nullptr);
+}
+
+TEST_F(RelationTraversalOfARun, TheOneToOneRoutineAgreesAboutANullRef) {
+  Run("module top(input a); endmodule\n");
+  vpiHandle top = vpi_handle_by_name(VpiText("top"), nullptr);
+  ASSERT_NE(top, nullptr);
+  ASSERT_EQ(NamesOf(vpiPort, top), (std::vector<std::string>{"a"}));
+
+  EXPECT_EQ(vpi_handle(vpiPort, nullptr), nullptr);
 }
 
 }  // namespace

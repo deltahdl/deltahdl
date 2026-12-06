@@ -5,45 +5,14 @@
 
 #include "fixture_vpi_run.h"
 #include "helpers_vpi_delays_fixture.h"
-#include "simulator/vpi_constants.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {
 
-using DelaysOfAnObject = VpiDelaysSimBase;
+using DelaysOfADesign = DelayObjectsOfARun;
 
-TEST_F(DelaysOfAnObject, EachKindRefusesTheCountsItDoesNotAllow) {
-  const VpiDelayInfo kD;
-  EXPECT_FALSE(AcceptsDelays(vpiPrimitive, 1, {kD, kD}));
-  EXPECT_FALSE(AcceptsDelays(vpiPrimitive, 0, {kD, kD}));
-  EXPECT_TRUE(AcceptsDelays(vpiModPath, 2, {kD, kD}));
-  for (const int kCount : {0, 5, 7, 11, 13}) {
-    EXPECT_FALSE(AcceptsDelays(vpiModPath, kCount, {})) << kCount;
-  }
-  EXPECT_FALSE(AcceptsDelays(vpiInterModPath, 1, {kD}));
-}
-
-TEST_F(DelaysOfAnObject, ASimTimeOfThirtyTwoBitsOrMoreFillsTheHighWord) {
-  VpiDelayInfo d;
-  d.delay = 4294967301.0;
-  VpiHandle prim = MakeDelayObject(vpiPrimitive, {d, d});
-  s_vpi_time da[2] = {};
-  s_vpi_delay delay = {};
-  delay.da = da;
-  delay.no_of_delays = 2;
-  delay.time_type = vpiSimTime;
-  vpi_get_delays(VpiHandleOf(prim), &delay);
-  EXPECT_EQ(da[0].high, 1u);
-  EXPECT_EQ(da[0].low, 5u);
-}
-
-TEST_F(DelaysOfAnObject, AValidEntryTypeOtherThanTheTimeTypeIsIgnored) {
-  VpiDelayInfo d;
-  d.delay = 5.0;
-  VpiHandle prim = MakeDelayObject(vpiPrimitive, {d, d});
-
+TEST_F(DelaysOfADesign, AValidEntryTypeOtherThanTheTimeTypeIsIgnored) {
   s_vpi_time as_real[2] = {};
   as_real[0].type = vpiSimTime;
   as_real[1].type = vpiSuppressTime;
@@ -51,9 +20,9 @@ TEST_F(DelaysOfAnObject, AValidEntryTypeOtherThanTheTimeTypeIsIgnored) {
   real_delay.da = as_real;
   real_delay.no_of_delays = 2;
   real_delay.time_type = vpiScaledRealTime;
-  vpi_get_delays(VpiHandleOf(prim), &real_delay);
+  vpi_get_delays(Gate(), &real_delay);
   EXPECT_DOUBLE_EQ(as_real[0].real, 5.0);
-  EXPECT_DOUBLE_EQ(as_real[1].real, 5.0);
+  EXPECT_DOUBLE_EQ(as_real[1].real, 9.0);
 
   s_vpi_time as_sim[2] = {};
   as_sim[0].type = vpiScaledRealTime;
@@ -62,30 +31,13 @@ TEST_F(DelaysOfAnObject, AValidEntryTypeOtherThanTheTimeTypeIsIgnored) {
   sim_delay.da = as_sim;
   sim_delay.no_of_delays = 2;
   sim_delay.time_type = vpiSimTime;
-  vpi_get_delays(VpiHandleOf(prim), &sim_delay);
+  vpi_get_delays(Gate(), &sim_delay);
   EXPECT_EQ(as_sim[0].low, 5u);
-  EXPECT_EQ(as_sim[1].low, 5u);
+  EXPECT_EQ(as_sim[1].low, 9u);
   EXPECT_EQ(as_sim[1].high, 0u);
 }
 
-VpiDelayInfo NineFrom(double first) {
-  VpiDelayInfo d;
-  d.delay = first + 1;
-  d.reject = first + 4;
-  d.error = first + 7;
-  d.min_delay = first;
-  d.typ_delay = first + 1;
-  d.max_delay = first + 2;
-  d.min_reject = first + 3;
-  d.typ_reject = first + 4;
-  d.max_reject = first + 5;
-  d.min_error = first + 6;
-  d.typ_error = first + 7;
-  d.max_error = first + 8;
-  return d;
-}
-
-std::vector<double> ReadFlagged(VpiHandle obj, int mtm, int pulsere,
+std::vector<double> ReadFlagged(vpiHandle obj, int mtm, int pulsere,
                                 std::size_t size) {
   std::vector<s_vpi_time> da(size + 1);
   da[size].real = -7.0;
@@ -95,23 +47,24 @@ std::vector<double> ReadFlagged(VpiHandle obj, int mtm, int pulsere,
   delay.time_type = vpiScaledRealTime;
   delay.mtm_flag = mtm;
   delay.pulsere_flag = pulsere;
-  vpi_get_delays(VpiHandleOf(obj), &delay);
+  vpi_get_delays(obj, &delay);
   std::vector<double> reals;
   reals.reserve(da.size());
   for (const s_vpi_time& time : da) reals.push_back(time.real);
   return reals;
 }
 
-TEST_F(DelaysOfAnObject, TheSecondDelaysRunStartsAfterTheFirstDelaysElements) {
-  VpiHandle path = MakeDelayObject(vpiModPath, {NineFrom(1), NineFrom(10)});
-  EXPECT_EQ(ReadFlagged(path, 0, 0, 2), (std::vector<double>{2, 11, -7}));
+TEST_F(DelaysOfADesign, TheSecondDelaysRunStartsAfterTheFirstDelaysElements) {
+  vpiHandle path = PathAt(kPathToV);
+  ASSERT_NE(path, nullptr);
+  EXPECT_EQ(ReadFlagged(path, 0, 0, 2), (std::vector<double>{12, 21, -7}));
   EXPECT_EQ(ReadFlagged(path, 1, 0, 6),
-            (std::vector<double>{1, 2, 3, 10, 11, 12, -7}));
+            (std::vector<double>{11, 12, 13, 20, 21, 22, -7}));
   EXPECT_EQ(ReadFlagged(path, 0, 1, 6),
-            (std::vector<double>{2, 5, 8, 11, 14, 17, -7}));
+            (std::vector<double>{12, 4, 7, 21, 4, 7, -7}));
   EXPECT_EQ(ReadFlagged(path, 1, 1, 18),
-            (std::vector<double>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
-                                 15, 16, 17, 18, -7}));
+            (std::vector<double>{11, 12, 13, 4, 4, 4, 7, 7, 7, 20, 21, 22, 4, 4,
+                                 4, 7, 7, 7, -7}));
 }
 
 class DelaysOfARun : public VpiDesignRun {

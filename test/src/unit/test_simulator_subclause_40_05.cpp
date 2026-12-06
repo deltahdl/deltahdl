@@ -1,37 +1,23 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
-#include <string_view>
-
-#include "builders_systask.h"
 #include "fixture_simulator.h"
+#include "fixture_vpi_run.h"
 #include "helpers_coverage_syscall.h"
 #include "simulator/coverage_control.h"
-#include "simulator/evaluation.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
+#include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {
 
 constexpr int kSvCovAssertion = 20;
-constexpr int kSvCovStatement = 22;
 constexpr int kSvCovToggle = 23;
-
-constexpr int kSvCovHier = 11;
 
 constexpr int kOk = static_cast<int>(CoverageStatus::kOk);
 constexpr int kNoCov = static_cast<int>(CoverageStatus::kNoCoverage);
-
-int RunCoverageGet(SimFixture& f, int coverage_type, std::string_view scope) {
-  auto* call = MkSysCall(f.arena, "$coverage_get",
-                         {MkInt(f.arena, static_cast<uint64_t>(coverage_type)),
-                          MkInt(f.arena, kSvCovHier), MkStr(f.arena, scope)});
-  return static_cast<int32_t>(EvalExpr(call, f.ctx, f.arena).ToUint64());
-}
 
 class VpiCoverageExtensions : public ::testing::Test {
  protected:
@@ -74,28 +60,55 @@ TEST_F(VpiCoverageExtensions, AVpiSaveOfATypeWithNoCoverageStillSavesNothing) {
   EXPECT_EQ(Cov().SaveCount("vpi.cov"), 0u);
 }
 
-TEST_F(VpiCoverageExtensions, TheVpiQueryReportsTheCoverageTheLanguageReports) {
-  Cov().SetCoverableItems("top.dut", kSvCovStatement, 12);
-  Cov().SetCoveredItems("top.dut", kSvCovStatement, 7);
-  VpiHandle dut = vpi_ctx_.CreateModule("dut", "top.dut");
+int g_reset_status = -2;
+int g_query_after_reset = -2;
 
-  EXPECT_EQ(vpi_get(vpiStatementCoverage, VpiHandleOf(dut)), 7);
-  EXPECT_EQ(vpi_get(vpiStatementCoverage, VpiHandleOf(dut)),
-            RunCoverageGet(f_, kSvCovStatement, "top.dut"));
+PLI_INT32 ResetStatementsOfDCalltf(PLI_BYTE8*) {
+  vpiHandle d = vpi_handle_by_name(VpiText("top.d"), nullptr);
+  g_reset_status = vpi_control(vpiCoverageReset, vpiStatementCoverage, d);
+  g_query_after_reset = vpi_get(vpiStatementCoverage, d);
+  return 0;
 }
 
-TEST_F(VpiCoverageExtensions, TheVpiControlResetsWhatTheVpiQueryReports) {
-  Cov().SetAvailability("top.dut", kSvCovStatement,
-                        CoverageAvailability::kFull);
-  Cov().SetCoverableItems("top.dut", kSvCovStatement, 12);
-  Cov().SetCoveredItems("top.dut", kSvCovStatement, 7);
-  VpiHandle dut = vpi_ctx_.CreateModule("dut", "top.dut");
-  ASSERT_EQ(vpi_get(vpiStatementCoverage, VpiHandleOf(dut)), 7);
+class CoverageExtensionsOfARun : public VpiDesignRun {
+ protected:
+  void SetUp() override {
+    VpiDesignRun::SetUp();
+    g_reset_status = -2;
+    g_query_after_reset = -2;
+    s_vpi_systf_data data = {};
+    data.type = vpiSysTask;
+    data.tfname = VpiText("$reset_d_statements");
+    data.calltf = &ResetStatementsOfDCalltf;
+    ASSERT_NE(vpi_register_systf(&data), nullptr);
+  }
+};
 
-  ASSERT_EQ(vpi_control(vpiCoverageReset, vpiStatementCoverage, dut), kOk);
+TEST_F(CoverageExtensionsOfARun,
+       TheVpiQueryReportsTheCoverageTheLanguageReports) {
+  Run("module dut; int x, y; initial begin x = 1; #1 y = 2; end endmodule\n"
+      "module top; dut d(); int got;\n"
+      "  initial #2 got = $coverage_get(22, 11, \"top.d\");\n"
+      "endmodule\n");
+  const int kQueried = vpi_get(vpiStatementCoverage, By("top.d"));
+  EXPECT_GT(kQueried, 0);
+  EXPECT_EQ(kQueried, IntegerOf(By("top.got")));
+}
 
-  EXPECT_EQ(vpi_get(vpiStatementCoverage, VpiHandleOf(dut)), kNoCov);
-  EXPECT_EQ(RunCoverageGet(f_, kSvCovStatement, "top.dut"), kNoCov);
+TEST_F(CoverageExtensionsOfARun, TheVpiControlResetsWhatTheVpiQueryReports) {
+  Run("module dut; int x; initial x = 1; endmodule\n"
+      "module top; dut d(); int before, after;\n"
+      "  initial begin\n"
+      "    #1 before = $coverage_get(22, 11, \"top.d\");\n"
+      "    $reset_d_statements;\n"
+      "    after = $coverage_get(22, 11, \"top.d\");\n"
+      "  end\n"
+      "endmodule\n");
+  ASSERT_GT(IntegerOf(By("top.before")), 0);
+  EXPECT_EQ(g_reset_status, kOk);
+  EXPECT_EQ(g_query_after_reset, kNoCov);
+  EXPECT_EQ(IntegerOf(By("top.after")), kNoCov);
+  EXPECT_EQ(vpi_get(vpiStatementCoverage, By("top.d")), kNoCov);
 }
 
 }  // namespace

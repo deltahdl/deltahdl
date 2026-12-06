@@ -135,6 +135,16 @@ TEST_F(UserDataOfARun, TwoHandlesToOneCallSeeEachOthersData) {
   EXPECT_EQ(vpi_get_userdata(LastCall()), &other);
 }
 
+TEST_F(UserDataOfARun, ReturnsNullForNonCallHandle) {
+  Run("module top; initial $count; endmodule\n");
+  vpiHandle module = By("top");
+  ASSERT_NE(module, nullptr);
+
+  EXPECT_EQ(vpi_get_userdata(module), nullptr);
+  const PLI_INT32 kLevel = vpi_chk_error(nullptr);
+  EXPECT_EQ(kLevel, vpiError);
+}
+
 TEST_F(UserDataOfARun, ARegistrationHandleHoldsNone) {
   int marker = 0;
   EXPECT_EQ(vpi_put_userdata(count_systf_, &marker), 0);

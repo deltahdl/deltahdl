@@ -28,23 +28,9 @@ class VpiHandleByNameSim : public ::testing::Test {
   VpiContext vpi_ctx_;
 };
 
-TEST_F(VpiHandleByNameSim, HandleByNameFindsModule) {
-  vpi_ctx_.CreateModule("dut", "dut");
-  vpiHandle h = vpi_handle_by_name(VpiText("dut"), nullptr);
-  ASSERT_NE(h, nullptr);
-  EXPECT_EQ(vpi_get(vpiType, h), vpiModule);
-}
-
 TEST_F(VpiHandleByNameSim, HandleByNameNullReturnsNullptr) {
   vpiHandle h = vpi_handle_by_name(nullptr, nullptr);
   EXPECT_EQ(h, nullptr);
-}
-
-TEST_F(VpiHandleByNameSim, NameMatchingNoObjectReturnsNull) {
-  vpi_ctx_.CreateModule("present", "present");
-
-  EXPECT_EQ(vpi_handle_by_name(VpiText("absent"), nullptr), nullptr);
-  EXPECT_EQ(vpi_ctx_.LastError().level, 0);
 }
 
 TEST_F(VpiHandleByNameSim, HandleByNameFindsRuntimeVariable) {
@@ -83,6 +69,23 @@ TEST_F(NamesOfARun, AnEscapedComponentIsFoundByItsIdentifier) {
   value.format = vpiIntVal;
   vpi_get_value(var, &value);
   EXPECT_EQ(value.value.integer, 3);
+}
+
+TEST_F(NamesOfARun, HandleByNameFindsModule) {
+  Run("module sub; endmodule\n"
+      "module top; sub dut(); initial $noop; endmodule\n");
+  vpiHandle h = vpi_handle_by_name(VpiText("top.dut"), nullptr);
+  ASSERT_NE(h, nullptr);
+  EXPECT_EQ(vpi_get(vpiType, h), vpiModule);
+}
+
+TEST_F(NamesOfARun, NameMatchingNoObjectReturnsNull) {
+  Run("module top; int present; initial $noop; endmodule\n");
+  ASSERT_NE(By("top.present"), nullptr);
+
+  EXPECT_EQ(vpi_handle_by_name(VpiText("top.absent"), nullptr), nullptr);
+  const PLI_INT32 kLevel = vpi_chk_error(nullptr);
+  EXPECT_EQ(kLevel, 0);
 }
 
 }  // namespace

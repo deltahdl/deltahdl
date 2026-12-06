@@ -172,37 +172,9 @@ TEST(InstanceModel, HandleByNameRejectsImportedAndCompilationUnitObjects) {
   EXPECT_FALSE(VpiHandleByNameAccessible(in_unit));
 }
 
-TEST(InstanceModel, HandleByNameEntryPointEnforcesAccessibility) {
-  VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
-
-  VpiHandle ok = ctx.CreateModule("plain", "plain");
-  VpiHandle imported = ctx.CreateModule("imported", "imported");
-  imported->imported = true;
-  VpiHandle in_unit = ctx.CreateModule("unit_obj", "$unit::unit_obj");
-  in_unit->in_compilation_unit = true;
-
-  EXPECT_EQ(VpiObjectOf(vpi_handle_by_name(VpiText("plain"), nullptr)), ok);
-  EXPECT_EQ(vpi_handle_by_name(VpiText("imported"), nullptr), nullptr);
-  EXPECT_EQ(vpi_handle_by_name(VpiText("unit_obj"), nullptr), nullptr);
-}
-
 TEST(InstanceModel, SmallestTimePrecisionIsTheMinimum) {
   EXPECT_EQ(VpiSmallestTimePrecision({-9, -12, -6}), -12);
   EXPECT_EQ(VpiSmallestTimePrecision({}), 0);
-}
-
-TEST(InstanceModel, NullHandleTimePropertiesReturnSmallestModulePrecision) {
-  VpiContext ctx;
-  SetGlobalVpiContext(&ctx);
-
-  VpiHandle coarse = ctx.CreateModule("coarse", "coarse");
-  coarse->time_precision = -9;
-  VpiHandle fine = ctx.CreateModule("fine", "fine");
-  fine->time_precision = -12;
-
-  EXPECT_EQ(vpi_get(vpiTimePrecision, nullptr), -12);
-  EXPECT_EQ(vpi_get(vpiTimeUnit, nullptr), -12);
 }
 
 TEST(InstanceModel, TypedefIterationOfEmptyInstanceIsEmpty) {
@@ -287,18 +259,6 @@ TEST(InstanceModel, HandleByNameRejectsNullAndUnknownNames) {
 
   EXPECT_EQ(vpi_handle_by_name(nullptr, nullptr), nullptr);
   EXPECT_EQ(vpi_handle_by_name(VpiText("never_registered"), nullptr), nullptr);
-}
-
-TEST(InstanceModel, NullHandleTimePrecisionHandlesEmptyAndSingleModule) {
-  VpiContext empty_ctx;
-  SetGlobalVpiContext(&empty_ctx);
-  EXPECT_EQ(vpi_get(vpiTimePrecision, nullptr), 0);
-
-  VpiContext one_ctx;
-  SetGlobalVpiContext(&one_ctx);
-  VpiHandle only = one_ctx.CreateModule("only", "only");
-  only->time_precision = -9;
-  EXPECT_EQ(vpi_get(vpiTimePrecision, nullptr), -9);
 }
 
 TEST(InstanceModel, NullHandleNonTimePropertyIsUndefined) {

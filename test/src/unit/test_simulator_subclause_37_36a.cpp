@@ -6,193 +6,20 @@
 #include <string_view>
 #include <vector>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
-#include "common/types.h"
 #include "elaborator/rtlir.h"
 #include "fixture_simulator.h"
 #include "fixture_vpi_run.h"
 #include "helpers_sealed_design_run.h"
 #include "parser/ast_specify.h"
 #include "preprocessor/protect_processing.h"
-#include "simulator/net.h"
-#include "simulator/scheduler.h"
-#include "simulator/sim_context.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_model_helpers3.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {
-
-class UdpModel : public ::testing::Test {
- protected:
-  void SetUp() override { SetGlobalVpiContext(&vpi_ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
-  VpiHandle MakeObject(int type, std::string_view name) {
-    VpiHandle obj = vpi_ctx_.CreateModule(name, std::string(name));
-    obj->type = type;
-    return obj;
-  }
-
-  SourceManager mgr_;
-  Arena arena_;
-  Scheduler scheduler_{arena_};
-  DiagEngine diag_{mgr_};
-  SimContext sim_ctx_{scheduler_, arena_, diag_};
-  VpiContext vpi_ctx_;
-};
-
-TEST_F(UdpModel, DefinitionNameReportsUdpName) {
-  VpiHandle defn = MakeObject(vpiUdpDefn, "latch_udp");
-  EXPECT_STREQ(vpi_get_str(vpiDefName, VpiHandleOf(defn)), "latch_udp");
-}
-
-TEST_F(UdpModel, SizeReportsNumberOfInputs) {
-  VpiHandle defn = MakeObject(vpiUdpDefn, "mux_udp");
-  defn->size = 3;
-  EXPECT_EQ(vpi_get(vpiSize, VpiHandleOf(defn)), 3);
-}
-
-TEST_F(UdpModel, ProtectedFlagReported) {
-  VpiHandle open_defn = MakeObject(vpiUdpDefn, "open_udp");
-  EXPECT_EQ(vpi_get(vpiIsProtected, VpiHandleOf(open_defn)), 0);
-
-  VpiHandle sealed_defn = MakeObject(vpiUdpDefn, "sealed_udp");
-  sealed_defn->is_protected = true;
-  EXPECT_EQ(vpi_get(vpiIsProtected, VpiHandleOf(sealed_defn)), 1);
-}
-
-TEST_F(UdpModel, PrimTypeReportsSequentialUdp) {
-  VpiHandle defn = MakeObject(vpiUdpDefn, "ff_udp");
-  defn->prim_type = vpiSeqPrim;
-  EXPECT_EQ(vpi_get(vpiPrimType, VpiHandleOf(defn)), vpiSeqPrim);
-}
-
-TEST_F(UdpModel, PrimTypeReportsCombinationalUdp) {
-  VpiHandle defn = MakeObject(vpiUdpDefn, "and_udp");
-  defn->prim_type = vpiCombPrim;
-  EXPECT_EQ(vpi_get(vpiPrimType, VpiHandleOf(defn)), vpiCombPrim);
-}
-
-TEST_F(UdpModel, TraversesToIoDecls) {
-  VpiHandle defn = MakeObject(vpiUdpDefn, "io_udp");
-  VpiHandle out = MakeObject(vpiIODecl, "q");
-  VpiHandle in0 = MakeObject(vpiIODecl, "a");
-  VpiHandle in1 = MakeObject(vpiIODecl, "b");
-  defn->children.push_back(out);
-  defn->children.push_back(in0);
-  defn->children.push_back(in1);
-
-  vpiHandle iter = vpi_iterate(vpiIODecl, VpiHandleOf(defn));
-  ASSERT_NE(iter, nullptr);
-  std::vector<vpiHandle> seen;
-  while (vpiHandle d = vpi_scan(iter)) seen.push_back(d);
-  ASSERT_EQ(static_cast<int>(seen.size()), 3);
-  EXPECT_EQ(VpiObjectOf(seen[0]), out);
-  EXPECT_EQ(VpiObjectOf(seen[1]), in0);
-  EXPECT_EQ(VpiObjectOf(seen[2]), in1);
-}
-
-TEST_F(UdpModel, TraversesToTableEntries) {
-  VpiHandle defn = MakeObject(vpiUdpDefn, "tab_udp");
-  VpiHandle row0 = MakeObject(vpiTableEntry, "r0");
-  VpiHandle row1 = MakeObject(vpiTableEntry, "r1");
-  defn->children.push_back(row0);
-  defn->children.push_back(row1);
-
-  vpiHandle iter = vpi_iterate(vpiTableEntry, VpiHandleOf(defn));
-  ASSERT_NE(iter, nullptr);
-  std::vector<vpiHandle> seen;
-  while (vpiHandle r = vpi_scan(iter)) seen.push_back(r);
-  ASSERT_EQ(static_cast<int>(seen.size()), 2);
-  EXPECT_EQ(VpiObjectOf(seen[0]), row0);
-  EXPECT_EQ(VpiObjectOf(seen[1]), row1);
-}
-
-TEST_F(UdpModel, TraversesToInitial) {
-  VpiHandle defn = MakeObject(vpiUdpDefn, "seq_udp");
-  VpiHandle init = MakeObject(vpiInitial, "init");
-  defn->children.push_back(init);
-
-  EXPECT_EQ(vpi_ctx_.Handle(vpiInitial, defn), init);
-}
-
-TEST_F(UdpModel, TableEntrySizeReportsSymbolEntryCount) {
-  VpiHandle row = MakeObject(vpiTableEntry, "row");
-  row->size = 4;
-  EXPECT_EQ(vpi_get(vpiSize, VpiHandleOf(row)), 4);
-}
-
-TEST_F(UdpModel, TableEntryValueAllowsStringFormat) {
-  auto* var = sim_ctx_.CreateVariable("te_str", 16);
-  var->value = MakeLogic4VecVal(arena_, 16, 0x4142);
-  VpiHandle row = MakeObject(vpiTableEntry, "row_str");
-  row->var = var;
-
-  s_vpi_value v = {};
-  v.format = vpiStringVal;
-  vpi_get_value(VpiHandleOf(row), &v);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), 0);
-  EXPECT_STREQ(v.value.str, "AB");
-}
-
-TEST_F(UdpModel, TableEntryValueAllowsVectorFormat) {
-  auto* var = sim_ctx_.CreateVariable("te_vec", 16);
-  var->value = MakeLogic4VecVal(arena_, 16, 0x4142);
-  VpiHandle row = MakeObject(vpiTableEntry, "row_vec");
-  row->var = var;
-
-  s_vpi_value v = {};
-  v.format = vpiVectorVal;
-  vpi_get_value(VpiHandleOf(row), &v);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), 0);
-  ASSERT_NE(v.value.vector, nullptr);
-  EXPECT_EQ(v.value.vector[0].aval, 0x41004200u);
-}
-
-TEST_F(UdpModel, TableEntryValueRejectsOtherFormats) {
-  auto* var = sim_ctx_.CreateVariable("te_int", 16);
-  var->value = MakeLogic4VecVal(arena_, 16, 0x4142);
-  VpiHandle row = MakeObject(vpiTableEntry, "row_int");
-  row->var = var;
-
-  s_vpi_value v = {};
-  v.format = vpiIntVal;
-  v.value.integer = 0x7777;
-  vpi_get_value(VpiHandleOf(row), &v);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), vpiError);
-  EXPECT_EQ(v.value.integer, 0x7777);
-}
-
-TEST_F(UdpModel, TableEntryValueRejectsStringLikeAndNumericFormats) {
-  auto* var = sim_ctx_.CreateVariable("te_edge", 16);
-  var->value = MakeLogic4VecVal(arena_, 16, 0x4142);
-  VpiHandle row = MakeObject(vpiTableEntry, "row_edge");
-  row->var = var;
-
-  const int kRefused[] = {vpiBinStrVal, vpiOctStrVal, vpiHexStrVal,
-                          vpiScalarVal, vpiRealVal};
-  for (int format : kRefused) {
-    s_vpi_value v = {};
-    v.format = format;
-    vpi_get_value(VpiHandleOf(row), &v);
-
-    s_vpi_error_info info = {};
-    EXPECT_EQ(vpi_chk_error(&info), vpiError) << "format " << format;
-  }
-}
 
 int g_udp_defns = 0;
 std::string g_udp_def_name;

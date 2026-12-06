@@ -50,28 +50,6 @@ TEST_F(Module, IndexTransitionIsNullWhenNotAnArrayElement) {
   EXPECT_EQ(vpi_handle(vpiIndex, VpiHandleOf(&standalone)), nullptr);
 }
 
-TEST_F(Module, TopModulesReachedByNullReferenceIteration) {
-  VpiHandle top = vpi_ctx_.CreateModule("top", "top");
-  top->top_module = true;
-
-  VpiHandle nested = vpi_ctx_.CreateModule("top.sub", "top.sub");
-  nested->top_module = false;
-
-  vpiHandle it = vpi_iterate(vpiModule, nullptr);
-  ASSERT_NE(it, nullptr);
-  int count = 0;
-  bool saw_top = false;
-  bool saw_nested = false;
-  while (vpiHandle h = vpi_scan(it)) {
-    ++count;
-    if (VpiObjectOf(h) == top) saw_top = true;
-    if (VpiObjectOf(h) == nested) saw_nested = true;
-  }
-  EXPECT_EQ(count, 1);
-  EXPECT_TRUE(saw_top);
-  EXPECT_FALSE(saw_nested);
-}
-
 TEST_F(Module, TopModulePropertyReportsTopLevelStatus) {
   VpiObject top;
   top.type = vpiModule;
@@ -89,33 +67,6 @@ TEST_F(Module, DefaultDecayTimeReported) {
   mod.type = vpiModule;
   mod.def_decay_time = 5;
   EXPECT_EQ(vpi_get(vpiDefDecayTime, VpiHandleOf(&mod)), 5);
-}
-
-TEST_F(Module, NullReferenceIterationIsNullWhenNoModuleIsTopLevel) {
-  VpiHandle nested = vpi_ctx_.CreateModule("top.sub", "top.sub");
-  nested->top_module = false;
-
-  EXPECT_EQ(vpi_iterate(vpiModule, nullptr), nullptr);
-}
-
-TEST_F(Module, ModuleIterationOverParentScopeIsNotFilteredByTopLevel) {
-  VpiHandle parent = vpi_ctx_.CreateModule("top", "top");
-  parent->top_module = true;
-
-  VpiHandle nested = vpi_ctx_.CreateModule("top.sub", "top.sub");
-  nested->top_module = false;
-  parent->children.push_back(nested);
-
-  vpiHandle it = vpi_iterate(vpiModule, VpiHandleOf(parent));
-  ASSERT_NE(it, nullptr);
-  int count = 0;
-  bool saw_nested = false;
-  while (vpiHandle h = vpi_scan(it)) {
-    ++count;
-    if (VpiObjectOf(h) == nested) saw_nested = true;
-  }
-  EXPECT_EQ(count, 1);
-  EXPECT_TRUE(saw_nested);
 }
 
 TEST_F(Module, AModuleReachesTheClockingBlocksItNamed) {

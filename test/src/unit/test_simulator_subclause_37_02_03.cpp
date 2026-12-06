@@ -3,33 +3,10 @@
 #include <vector>
 
 #include "fixture_vpi_run.h"
-#include "simulator/vpi_context.h"
-#include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {
-
-class VpiHandleComparison : public ::testing::Test {
- protected:
-  void SetUp() override { SetGlobalVpiContext(&ctx_); }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
-  VpiContext ctx_;
-};
-
-TEST_F(VpiHandleComparison, ACallbackIsNotFoundThroughAnotherObject) {
-  VpiHandle watched = ctx_.CreateModule("watched", "watched");
-  VpiHandle unwatched = ctx_.CreateModule("unwatched", "unwatched");
-
-  s_cb_data data = {};
-  data.reason = cbValueChange;
-  data.obj = VpiHandleOf(watched);
-  ASSERT_NE(vpi_register_cb(&data), nullptr);
-
-  EXPECT_EQ(vpi_iterate(vpiCallback, VpiHandleOf(unwatched)), nullptr);
-}
 
 class CallbacksThroughHandedOutHandles : public VpiDesignRun {};
 

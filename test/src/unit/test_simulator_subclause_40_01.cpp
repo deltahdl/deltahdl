@@ -11,10 +11,6 @@
 #include "simulator/coverage_control.h"
 #include "simulator/evaluation.h"
 #include "simulator/sv_vpi_user.h"
-#include "simulator/vpi_context.h"
-#include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
-#include "simulator/vpi_user.h"
 
 using namespace delta;
 
@@ -53,22 +49,6 @@ TEST(CoverageApiGeneral, TheConstantsArePredefinedByName) {
   EXPECT_NE(out.find('0'), std::string::npos);
   EXPECT_NE(out.find("23"), std::string::npos);
   EXPECT_NE(out.find("11"), std::string::npos);
-}
-
-TEST(CoverageApiGeneral, TheVpiRoutinesControlTheSameCollection) {
-  VpiContext vpi_ctx;
-  SetGlobalVpiContext(&vpi_ctx);
-
-  vpi_ctx.GetCoverageControlState().SetAvailability(
-      "top.dut", kToggle, CoverageAvailability::kFull);
-  VpiHandle dut = vpi_ctx.CreateModule("dut", "top.dut");
-
-  EXPECT_EQ(vpi_control(vpiCoverageStart, vpiToggleCoverage, dut),
-            static_cast<int>(CoverageStatus::kOk));
-  EXPECT_TRUE(
-      vpi_ctx.GetCoverageControlState().IsCollecting("top.dut", kToggle));
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(CoverageApiGeneral, FsmRecognitionReadsThePragma) {

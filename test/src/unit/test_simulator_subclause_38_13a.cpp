@@ -69,21 +69,6 @@ TEST_F(VpiGetTimeSim, TypeFieldSelectsSimVersusScaledReal) {
   EXPECT_EQ(as_real.low, 0u);
 }
 
-TEST_F(VpiGetTimeSim, ScaledRealUsesObjectTimescale) {
-  vpi_ctx_.SetSimTimeUnit(-12);
-  AdvanceTo(1000);
-
-  VpiHandle obj = vpi_ctx_.CreateModule("top", "top");
-  ASSERT_NE(obj, nullptr);
-  obj->time_unit = -9;
-
-  s_vpi_time out = {};
-  out.type = vpiScaledRealTime;
-  vpi_get_time(VpiHandleOf(obj), &out);
-
-  EXPECT_DOUBLE_EQ(out.real, 1.0);
-}
-
 TEST_F(VpiGetTimeSim, NullObjectUsesSimulationTimeUnit) {
   vpi_ctx_.SetSimTimeUnit(-12);
   AdvanceTo(1000);

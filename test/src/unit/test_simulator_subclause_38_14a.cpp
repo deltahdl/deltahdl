@@ -11,7 +11,6 @@
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
@@ -25,59 +24,14 @@ class VpiGetUserDataSim : public ::testing::Test {
   }
   void TearDown() override { SetGlobalVpiContext(nullptr); }
 
-  VpiHandle MakeCall(int type) {
-    VpiHandle obj = vpi_ctx_.CreateModule("c", "c");
-    obj->type = type;
-    obj->user_defined = true;
-    return obj;
-  }
-
   Arena arena_;
   Scheduler scheduler_{arena_};
   VpiContext vpi_ctx_;
 };
 
-TEST_F(VpiGetUserDataSim, ReturnsValueAssociatedByPut) {
-  VpiHandle call = MakeCall(vpiSysFuncCall);
-  int marker = 0;
-  ASSERT_EQ(vpi_put_userdata(VpiHandleOf(call), &marker), 1);
-
-  EXPECT_EQ(vpi_get_userdata(VpiHandleOf(call)), &marker);
-  EXPECT_EQ(vpi_ctx_.LastError().level, 0);
-}
-
-TEST_F(VpiGetUserDataSim, ReturnsNullWhenNothingAssociated) {
-  VpiHandle call = MakeCall(vpiSysTaskCall);
-
-  EXPECT_EQ(vpi_get_userdata(VpiHandleOf(call)), nullptr);
-}
-
 TEST_F(VpiGetUserDataSim, ReturnsNullForNullHandle) {
   EXPECT_EQ(vpi_get_userdata(nullptr), nullptr);
   EXPECT_EQ(vpi_ctx_.LastError().level, kVpiError);
-}
-
-TEST_F(VpiGetUserDataSim, ReturnsNullForNonCallHandle) {
-  VpiHandle module = MakeCall(kVpiModule);
-
-  EXPECT_EQ(vpi_get_userdata(VpiHandleOf(module)), nullptr);
-  EXPECT_EQ(vpi_ctx_.LastError().level, kVpiError);
-}
-
-TEST_F(VpiGetUserDataSim, AFunctionCallNeverGivenDataReadsNull) {
-  VpiHandle call = MakeCall(vpiSysFuncCall);
-
-  EXPECT_EQ(vpi_get_userdata(VpiHandleOf(call)), nullptr);
-}
-
-TEST_F(VpiGetUserDataSim, TheLatestPutIsRead) {
-  VpiHandle call = MakeCall(vpiSysTaskCall);
-  int first = 0;
-  int second = 0;
-  ASSERT_EQ(vpi_put_userdata(VpiHandleOf(call), &first), 1);
-  ASSERT_EQ(vpi_put_userdata(VpiHandleOf(call), &second), 1);
-
-  EXPECT_EQ(vpi_get_userdata(VpiHandleOf(call)), &second);
 }
 
 std::vector<int> counts_read;

@@ -4,51 +4,138 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <utility>
 #include <vector>
 
-#include "common/arena.h"
 #include "fixture_vpi_run.h"
-#include "simulator/scheduler.h"
-#include "simulator/vpi_constants.h"
-#include "simulator/vpi_context.h"
-#include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 using namespace delta;
 
-class VpiDelaysSimBase : public ::testing::Test {
+class DelayObjectsOfARun : public VpiDesignRun {
  protected:
+  static constexpr const char* kDelayObjects =
+      "`timescale 1ns/1ns\n"
+      "primitive pass(output o, input i);\n"
+      "  table 0 : 0; 1 : 1; endtable\n"
+      "endprimitive\n"
+      "interface bus; logic d; endinterface\n"
+      "module drv(output o); endmodule\n"
+      "module rcv(input i, input [1:0] v, bus b); endmodule\n"
+      "module chk(input clk, input d);\n"
+      "  specify $setuphold(posedge clk, d, 2, 4); endspecify\n"
+      "endmodule\n"
+      "module top(input a, output y, output z, output w, output v);\n"
+      "  wire n1, n2, n3, n4, link; wire [1:0] pair; logic c, clk, d;\n"
+      "  bus i();\n"
+      "  and #(5, 9) g(n1, a, a);\n"
+      "  nmos #(11, 22, 33) s(n2, a, c);\n"
+      "  pass #(7, 8) u(n3, a);\n"
+      "  assign #(3, 4) n4 = a;\n"
+      "  assign y = a; assign z = a; assign w = a; assign v = a;\n"
+      "  specify\n"
+      "    specparam PATHPULSE$a$y = (4, 8);\n"
+      "    specparam PATHPULSE$a$w = (4, 7);\n"
+      "    specparam PATHPULSE$a$v = (4, 7);\n"
+      "    (a => y) = 10;\n"
+      "    (a => z) = (1, 2, 3, 4, 5, 6);\n"
+      "    (a => w) = (11:12:13);\n"
+      "    (a => v) = (11:12:13, 20:21:22);\n"
+      "  endspecify\n"
+      "  drv dv(.o(link));\n"
+      "  rcv rv(.i(link), .v(pair), .b(i));\n"
+      "  chk k(.clk(clk), .d(d));\n"
+      "  initial $noop;\n"
+      "endmodule\n";
+
+  static constexpr std::size_t kPathToY = 0;
+  static constexpr std::size_t kPathToZ = 1;
+  static constexpr std::size_t kPathToW = 2;
+  static constexpr std::size_t kPathToV = 3;
+
   void SetUp() override {
-    vpi_ctx_.SetScheduler(&scheduler_);
-    SetGlobalVpiContext(&vpi_ctx_);
-  }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
-  VpiHandle MakeDelayObject(int type, std::vector<VpiDelayInfo> delays) {
-    VpiHandle obj = vpi_ctx_.CreateModule("u", "u");
-    obj->type = type;
-    obj->delays = std::move(delays);
-    return obj;
+    VpiDesignRun::SetUp();
+    Run(kDelayObjects);
   }
 
-  bool AcceptsDelays(int type, int n, std::vector<VpiDelayInfo> delays) {
-    VpiHandle obj = MakeDelayObject(type, std::move(delays));
-    std::vector<s_vpi_time> da(static_cast<std::size_t>(n) + 1);
+  static vpiHandle Gate() { return By("top.g"); }
+
+  static vpiHandle Switch() { return By("top.s"); }
+
+  static vpiHandle DelayedAssign() {
+    const std::vector<vpiHandle> kAssigns = ObjectsOf(vpiContAssign, By("top"));
+    return kAssigns.empty() ? nullptr : kAssigns.front();
+  }
+
+  static vpiHandle PathAt(std::size_t index) {
+    const std::vector<vpiHandle> kPaths = ObjectsOf(vpiModPath, By("top"));
+    return index < kPaths.size() ? kPaths[index] : nullptr;
+  }
+
+  static vpiHandle Check() {
+    const std::vector<vpiHandle> kChecks = ObjectsOf(vpiTchk, By("top.k"));
+    return kChecks.empty() ? nullptr : kChecks.front();
+  }
+
+  static vpiHandle ReceiverPort(const char* name) {
+    return Named(vpiPort, By("top.rv"), name);
+  }
+
+  static vpiHandle InterModPath() {
+    return vpi_handle_multi(vpiInterModPath, Named(vpiPort, By("top.dv"), "o"),
+                            ReceiverPort("i"));
+  }
+
+  static std::size_t ElementsFor(int count, int mtm, int pulsere) {
+    const int kEach = (mtm != 0 ? 3 : 1) * (pulsere != 0 ? 3 : 1);
+    return static_cast<std::size_t>(count > 0 ? count * kEach : 0);
+  }
+
+  static std::vector<double> Reals(vpiHandle obj, int count, int mtm = 0,
+                                   int pulsere = 0) {
+    std::vector<s_vpi_time> da(ElementsFor(count, mtm, pulsere) + 1);
     s_vpi_delay delay = {};
     delay.da = da.data();
-    delay.no_of_delays = n;
+    delay.no_of_delays = count;
     delay.time_type = vpiScaledRealTime;
-    vpi_get_delays(VpiHandleOf(obj), &delay);
-    s_vpi_error_info info = {};
-    return vpi_chk_error(&info) == 0;
+    delay.mtm_flag = mtm;
+    delay.pulsere_flag = pulsere;
+    vpi_get_delays(obj, &delay);
+    da.pop_back();
+    std::vector<double> reals;
+    reals.reserve(da.size());
+    for (const s_vpi_time& time : da) reals.push_back(time.real);
+    return reals;
   }
 
-  Arena arena_;
-  Scheduler scheduler_{arena_};
-  VpiContext vpi_ctx_;
+  static PLI_INT32 ReadLevel(vpiHandle obj, int count) {
+    std::vector<s_vpi_time> da(ElementsFor(count, 0, 0) + 1);
+    s_vpi_delay delay = {};
+    delay.da = da.data();
+    delay.no_of_delays = count;
+    delay.time_type = vpiScaledRealTime;
+    vpi_get_delays(obj, &delay);
+    const PLI_INT32 kLevel = vpi_chk_error(nullptr);
+    return kLevel;
+  }
+
+  static PLI_INT32 PutReals(vpiHandle obj, const std::vector<double>& reals,
+                            int count, int mtm = 0, int pulsere = 0) {
+    std::vector<s_vpi_time> da(reals.size() + 1);
+    for (std::size_t i = 0; i < reals.size(); ++i) {
+      da[i].type = vpiScaledRealTime;
+      da[i].real = reals[i];
+    }
+    s_vpi_delay delay = {};
+    delay.da = da.data();
+    delay.no_of_delays = count;
+    delay.time_type = vpiScaledRealTime;
+    delay.mtm_flag = mtm;
+    delay.pulsere_flag = pulsere;
+    vpi_put_delays(obj, &delay);
+    const PLI_INT32 kLevel = vpi_chk_error(nullptr);
+    return kLevel;
+  }
 };
 
 inline std::vector<uint32_t>& ContAssignDelaysRead() {

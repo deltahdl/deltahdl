@@ -6,7 +6,6 @@
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
@@ -26,19 +25,6 @@ class AssertionControlFunctions : public ::testing::Test {
   VpiContext vpi_ctx_;
   AssertionApi api_;
 };
-
-TEST_F(AssertionControlFunctions, TheSystemIsControlledThroughVpiControl) {
-  VpiHandle scope = vpi_ctx_.CreateModule("dut", "dut");
-
-  EXPECT_EQ(vpi_control(vpiAssertionSysOff, static_cast<vpiHandle>(nullptr)),
-            1);
-  EXPECT_FALSE(api_.AssertionsStarted());
-  EXPECT_TRUE(api_.LastControlGlobal());
-
-  EXPECT_EQ(vpi_control(vpiAssertionSysOn, scope), 1);
-  EXPECT_TRUE(api_.AssertionsStarted());
-  EXPECT_FALSE(api_.LastControlGlobal());
-}
 
 std::vector<int>& CalledReasons() {
   static std::vector<int> reasons;

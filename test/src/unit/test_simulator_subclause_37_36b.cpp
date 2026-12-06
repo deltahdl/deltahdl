@@ -151,11 +151,21 @@ TEST_F(UdpRulesOfARun, EveryObjectOfAUdpReportsItsType) {
   }
 }
 
+TEST_F(UdpRulesOfARun, ADefnReachesAnIoDeclPerPort) {
+  Run(kKinds);
+  EXPECT_EQ(NamesOf(vpiIODecl, Defn("ansi_or")),
+            (std::vector<std::string>{"a", "b", "c", "o"}));
+  EXPECT_EQ(NamesOf(vpiIODecl, Defn("flop")),
+            (std::vector<std::string>{"clk", "d", "q"}));
+}
+
 TEST_F(UdpRulesOfARun, ATableEntryRefusesEveryOtherValueFormat) {
   Run(kKinds);
   const std::vector<vpiHandle> kRows = ObjectsOf(vpiTableEntry, Defn("flop"));
   ASSERT_FALSE(kRows.empty());
-  for (const int kFormat : {vpiDecStrVal, vpiTimeVal, vpiStrengthVal}) {
+  for (const int kFormat :
+       {vpiBinStrVal, vpiOctStrVal, vpiDecStrVal, vpiHexStrVal, vpiScalarVal,
+        vpiIntVal, vpiRealVal, vpiTimeVal, vpiStrengthVal}) {
     s_vpi_time time = {};
     s_vpi_strengthval strength = {};
     s_vpi_value value = {};

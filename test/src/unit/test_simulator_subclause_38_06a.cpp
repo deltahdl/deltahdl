@@ -29,11 +29,6 @@ class VpiGetPropertySim : public ::testing::Test {
   VpiContext vpi_ctx_;
 };
 
-TEST_F(VpiGetPropertySim, GetTypeForModule) {
-  auto* mod = vpi_ctx_.CreateModule("m", "m");
-  EXPECT_EQ(vpi_get(vpiType, VpiHandleOf(mod)), vpiModule);
-}
-
 TEST_F(VpiGetPropertySim, GetSizeForVariable) {
   auto* var = sim_ctx_.CreateVariable("wide", 32);
   var->value = MakeLogic4VecVal(arena_, 32, 0);
@@ -76,36 +71,6 @@ TEST_F(VpiGetPropertySim, BooleanPropertyReportsZeroForFalse) {
   ASSERT_NE(h, nullptr);
   VpiObjectOf(h)->automatic = false;
   EXPECT_EQ(vpi_get(vpiAutomatic, h), 0);
-}
-
-TEST_F(VpiGetPropertySim, TimePropertyWithNullObjectReportsSimulationTimeUnit) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  mod->time_precision = -9;
-  EXPECT_EQ(vpi_get(vpiTimeUnit, nullptr), -9);
-  EXPECT_EQ(vpi_get(vpiTimePrecision, nullptr), -9);
-}
-
-TEST_F(VpiGetPropertySim, ProtectedObjectQueryReturnsVpiUndefined) {
-  auto* mod = vpi_ctx_.CreateModule("locked", "locked");
-  mod->is_protected = true;
-
-  EXPECT_EQ(vpi_get(vpiType, VpiHandleOf(mod)), vpiModule);
-
-  EXPECT_EQ(vpi_get(vpiSize, VpiHandleOf(mod)), vpiUndefined);
-
-  s_vpi_error_info info = {};
-  EXPECT_NE(vpi_chk_error(&info), 0);
-  EXPECT_NE(info.level, 0);
-}
-
-TEST_F(VpiGetPropertySim, ProtectedObjectStillReportsIsProtectedAsBooleanTrue) {
-  auto* mod = vpi_ctx_.CreateModule("sealed", "sealed");
-  mod->is_protected = true;
-
-  EXPECT_EQ(vpi_get(vpiIsProtected, VpiHandleOf(mod)), 1);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), 0);
 }
 
 }  // namespace

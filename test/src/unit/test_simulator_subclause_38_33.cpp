@@ -9,7 +9,6 @@
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
@@ -23,49 +22,16 @@ class VpiPutUserDataSim : public ::testing::Test {
   }
   void TearDown() override { SetGlobalVpiContext(nullptr); }
 
-  VpiHandle MakeCall(int type) {
-    VpiHandle obj = vpi_ctx_.CreateModule("c", "c");
-    obj->type = type;
-    obj->user_defined = true;
-    return obj;
-  }
-
   Arena arena_;
   Scheduler scheduler_{arena_};
   VpiContext vpi_ctx_;
 };
-
-TEST_F(VpiPutUserDataSim, AssociatesUserDataWithFunctionCall) {
-  VpiHandle call = MakeCall(vpiSysFuncCall);
-  int marker = 0;
-
-  EXPECT_EQ(vpi_put_userdata(VpiHandleOf(call), &marker), 1);
-  EXPECT_EQ(vpi_get_userdata(VpiHandleOf(call)), &marker);
-  EXPECT_EQ(vpi_ctx_.LastError().level, 0);
-}
-
-TEST_F(VpiPutUserDataSim, NullUserDataValueStillSucceeds) {
-  VpiHandle call = MakeCall(vpiSysFuncCall);
-
-  EXPECT_EQ(vpi_put_userdata(VpiHandleOf(call), nullptr), 1);
-  EXPECT_EQ(vpi_get_userdata(VpiHandleOf(call)), nullptr);
-  EXPECT_EQ(vpi_ctx_.LastError().level, 0);
-}
 
 TEST_F(VpiPutUserDataSim, NullHandleIsAnError) {
   int marker = 0;
 
   EXPECT_EQ(vpi_put_userdata(nullptr, &marker), 0);
   EXPECT_EQ(vpi_ctx_.LastError().level, kVpiError);
-}
-
-TEST_F(VpiPutUserDataSim, NonCallHandleIsRejected) {
-  VpiHandle module = MakeCall(kVpiModule);
-  int marker = 0;
-
-  EXPECT_EQ(vpi_put_userdata(VpiHandleOf(module), &marker), 0);
-  EXPECT_EQ(vpi_ctx_.LastError().level, kVpiError);
-  EXPECT_EQ(vpi_get_userdata(VpiHandleOf(module)), nullptr);
 }
 
 using UserDataOfABuiltInCall = VpiDesignRun;
@@ -138,6 +104,32 @@ TEST_F(UserDataOfEachCall, TwoCallsOfOneTaskInOneScopeKeepTheirOwn) {
   EXPECT_EQ(put_results, (std::vector<PLI_INT32>{1, 1}));
   EXPECT_EQ(held_by_calls, (std::vector<void*>{nullptr, nullptr, &call_slots[0],
                                                &call_slots[1]}));
+}
+
+TEST_F(UserDataOfEachCall, NullUserDataValueStillSucceeds) {
+  Run("module top; initial $tag; endmodule\n");
+  vpiHandle call = vpi_handle(vpiStmt, ObjectsOf(vpiProcess, By("top")).at(0));
+  ASSERT_NE(call, nullptr);
+  ASSERT_EQ(vpi_get_userdata(call), &call_slots[0]);
+
+  EXPECT_EQ(vpi_put_userdata(call, nullptr), 1);
+  const PLI_INT32 kLevel = vpi_chk_error(nullptr);
+  EXPECT_EQ(kLevel, 0);
+  EXPECT_EQ(vpi_get_userdata(call), nullptr);
+}
+
+using UserDataOfAModule = VpiDesignRun;
+
+TEST_F(UserDataOfAModule, NonCallHandleIsRejected) {
+  Run("module top; initial $noop; endmodule\n");
+  vpiHandle module = By("top");
+  ASSERT_NE(module, nullptr);
+  int marker = 0;
+
+  EXPECT_EQ(vpi_put_userdata(module, &marker), 0);
+  const PLI_INT32 kPut = vpi_chk_error(nullptr);
+  EXPECT_EQ(kPut, vpiError);
+  EXPECT_EQ(vpi_get_userdata(module), nullptr);
 }
 
 }  // namespace

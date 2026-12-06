@@ -52,28 +52,6 @@ TEST_F(VpiSimControlSim, ControlResetFails) {
   EXPECT_FALSE(vpi_ctx_.FinishRequested());
 }
 
-TEST_F(VpiSimControlSim, ControlSetInteractiveScopeReplacesPriorScope) {
-  EXPECT_EQ(vpi_ctx_.InteractiveScope(), nullptr);
-  VpiHandle first = vpi_ctx_.CreateModule("top", "top");
-  EXPECT_EQ(vpi_control(vpiSetInteractiveScope, first), 1);
-  EXPECT_EQ(vpi_ctx_.InteractiveScope(), first);
-
-  VpiHandle second = vpi_ctx_.CreateModule("sub", "top.sub");
-  EXPECT_EQ(vpi_control(vpiSetInteractiveScope, second), 1);
-  EXPECT_EQ(vpi_ctx_.InteractiveScope(), second);
-}
-
-TEST_F(VpiSimControlSim, ControlSetInteractiveScopeRefusesWhatIsNoScope) {
-  VpiHandle top = vpi_ctx_.CreateModule("top", "top");
-  ASSERT_EQ(vpi_control(vpiSetInteractiveScope, top), 1);
-  VpiObject net;
-  net.type = vpiNet;
-  EXPECT_EQ(
-      vpi_control(vpiSetInteractiveScope, static_cast<vpiHandle>(nullptr)), 0);
-  EXPECT_EQ(vpi_control(vpiSetInteractiveScope, VpiHandleOf(&net)), 0);
-  EXPECT_EQ(vpi_ctx_.InteractiveScope(), top);
-}
-
 TEST_F(VpiSimControlSim, ControlUnknownOpIsInert) {
   int result = vpi_control(12345, 0);
   EXPECT_EQ(result, 0);
@@ -164,6 +142,22 @@ TEST_F(FinishOfARun, SetInteractiveScopeChangesTheRunsScope) {
   vpiHandle u = By("top.u");
   ASSERT_NE(u, nullptr);
   EXPECT_EQ(vpi_control(vpiSetInteractiveScope, u), 1);
+  EXPECT_EQ(f_.ctx.InteractiveScope(), "top.u");
+}
+
+TEST_F(FinishOfARun, SetInteractiveScopeRefusesWhatIsNoScope) {
+  Run("module sub; endmodule\n"
+      "module top; wire w; sub u(); initial $noop; endmodule\n");
+  vpiHandle u = By("top.u");
+  vpiHandle w = By("top.w");
+  ASSERT_NE(u, nullptr);
+  ASSERT_NE(w, nullptr);
+  ASSERT_EQ(vpi_control(vpiSetInteractiveScope, u), 1);
+
+  EXPECT_EQ(
+      vpi_control(vpiSetInteractiveScope, static_cast<vpiHandle>(nullptr)), 0);
+  EXPECT_EQ(vpi_control(vpiSetInteractiveScope, w), 0);
+  EXPECT_EQ(vpi_.InteractiveScope(), VpiObjectOf(u));
   EXPECT_EQ(f_.ctx.InteractiveScope(), "top.u");
 }
 

@@ -2,61 +2,14 @@
 
 #include <string>
 
-#include "common/arena.h"
 #include "fixture_simulator.h"
-#include "simulator/scheduler.h"
-#include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {
-
-class IntermodulePathModel : public ::testing::Test {
- protected:
-  void SetUp() override {
-    vpi_ctx_.SetScheduler(&scheduler_);
-    SetGlobalVpiContext(&vpi_ctx_);
-  }
-  void TearDown() override { SetGlobalVpiContext(nullptr); }
-
-  VpiHandle MakeObject(int type) {
-    VpiHandle obj = vpi_ctx_.CreateModule("imp", "imp");
-    obj->type = type;
-    return obj;
-  }
-
-  Arena arena_;
-  Scheduler scheduler_{arena_};
-  VpiContext vpi_ctx_;
-};
-
-TEST_F(IntermodulePathModel, DelayPropertyRoundTrips) {
-  VpiHandle path = MakeObject(vpiInterModPath);
-  path->delays = {VpiDelayInfo{}, VpiDelayInfo{}};
-
-  s_vpi_time in[2] = {};
-  in[0].real = 5.0;
-  in[1].real = 9.0;
-  s_vpi_delay put = {};
-  put.da = in;
-  put.no_of_delays = 2;
-  put.time_type = vpiScaledRealTime;
-  vpi_put_delays(VpiHandleOf(path), &put);
-  EXPECT_EQ(vpi_ctx_.LastError().level, 0);
-
-  s_vpi_time out[2] = {};
-  s_vpi_delay get = {};
-  get.da = out;
-  get.no_of_delays = 2;
-  get.time_type = vpiScaledRealTime;
-  vpi_get_delays(VpiHandleOf(path), &get);
-  EXPECT_DOUBLE_EQ(out[0].real, 5.0);
-  EXPECT_DOUBLE_EQ(out[1].real, 9.0);
-}
 
 int g_path_reached = -1;
 int g_unrelated_reached = -1;

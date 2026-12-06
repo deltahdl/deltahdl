@@ -4,11 +4,11 @@
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "fixture_vpi_run.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/scheduler.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 extern "C" {
@@ -80,26 +80,6 @@ TEST_F(SvGetTimeSim, NullScopeScalesToSimulationTimeUnit) {
   EXPECT_DOUBLE_EQ(t.real, 1000.0);
 }
 
-TEST_F(SvGetTimeSim, TimeUnitMatchesVpiGetForNullScope) {
-  VpiHandle top = vpi_ctx_.CreateModule("top", "top");
-  ASSERT_NE(top, nullptr);
-  top->time_precision = -9;
-
-  int32_t unit = 12345;
-  EXPECT_EQ(svGetTimeUnit(nullptr, &unit), 0);
-  EXPECT_EQ(unit, vpi_get(vpiTimeUnit, nullptr));
-}
-
-TEST_F(SvGetTimeSim, TimePrecisionMatchesVpiGetForNullScope) {
-  VpiHandle top = vpi_ctx_.CreateModule("top", "top");
-  ASSERT_NE(top, nullptr);
-  top->time_precision = -12;
-
-  int32_t prec = 999;
-  EXPECT_EQ(svGetTimePrecision(nullptr, &prec), 0);
-  EXPECT_EQ(prec, vpi_get(vpiTimePrecision, nullptr));
-}
-
 TEST_F(SvGetTimeSim, NonNullScopeRetrievesCurrentSimulationTime) {
   AdvanceTo(42);
 
@@ -119,28 +99,7 @@ TEST_F(SvGetTimeSim, NonNullScopeRetrievesCurrentSimulationTime) {
   EXPECT_EQ(with_scope.low, null_scope.low);
 }
 
-TEST_F(SvGetTimeSim, NoScopeReadsTheSmallestPrecisionOfTheModules) {
-  VpiHandle fine = vpi_ctx_.CreateModule("fine", "fine");
-  ASSERT_NE(fine, nullptr);
-  fine->time_unit = -9;
-  fine->time_precision = -12;
-  VpiHandle coarse = vpi_ctx_.CreateModule("coarse", "coarse");
-  ASSERT_NE(coarse, nullptr);
-  coarse->time_unit = -6;
-  coarse->time_precision = -10;
-
-  int32_t unit = 0;
-  EXPECT_EQ(svGetTimeUnit(nullptr, &unit), 0);
-  EXPECT_EQ(unit, -12);
-  int32_t precision = 0;
-  EXPECT_EQ(svGetTimePrecision(nullptr, &precision), 0);
-  EXPECT_EQ(precision, -12);
-}
-
 TEST_F(SvGetTimeSim, AScopeWithATimescaleScalesToItsOwnUnit) {
-  VpiHandle top = vpi_ctx_.CreateModule("top", "top");
-  ASSERT_NE(top, nullptr);
-  top->time_precision = -12;
   vpi_ctx_.SetSimTimeUnit(-12);
   AdvanceTo(2500);
 
@@ -164,9 +123,6 @@ TEST_F(SvGetTimeSim, AScopeWithATimescaleScalesToItsOwnUnit) {
   EXPECT_EQ(svGetTimePrecision(scope, &prec), 0);
   EXPECT_EQ(unit, -9);
   EXPECT_EQ(prec, -12);
-  int32_t sim_unit = 0;
-  EXPECT_EQ(svGetTimeUnit(nullptr, &sim_unit), 0);
-  EXPECT_EQ(sim_unit, -12);
 }
 
 TEST_F(SvGetTimeSim, ATimescaleBindsToItsOwnScopeOnly) {
@@ -195,6 +151,30 @@ TEST_F(SvGetTimeSim, NullDestinationReturnsError) {
   EXPECT_EQ(svGetTime(nullptr, nullptr), -1);
   EXPECT_EQ(svGetTimeUnit(nullptr, nullptr), -1);
   EXPECT_EQ(svGetTimePrecision(nullptr, nullptr), -1);
+}
+
+class NullScopeTimesOfARun : public VpiDesignRun {
+ protected:
+  void SetUp() override {
+    VpiDesignRun::SetUp();
+    Run("module fine_m; timeunit 1ns/1ps; endmodule\n"
+        "module top; timeunit 1us/100ps; fine_m f(); initial $noop; "
+        "endmodule\n");
+  }
+};
+
+TEST_F(NullScopeTimesOfARun, TheUnitIsTheOneVpiGetReadsForNoObject) {
+  int32_t unit = 12345;
+  EXPECT_EQ(svGetTimeUnit(nullptr, &unit), 0);
+  EXPECT_EQ(unit, vpi_get(vpiTimeUnit, nullptr));
+  EXPECT_EQ(unit, -12);
+}
+
+TEST_F(NullScopeTimesOfARun, ThePrecisionIsTheOneVpiGetReadsForNoObject) {
+  int32_t precision = 999;
+  EXPECT_EQ(svGetTimePrecision(nullptr, &precision), 0);
+  EXPECT_EQ(precision, vpi_get(vpiTimePrecision, nullptr));
+  EXPECT_EQ(precision, -12);
 }
 
 }  // namespace

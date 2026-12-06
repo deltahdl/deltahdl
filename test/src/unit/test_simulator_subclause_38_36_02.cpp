@@ -205,29 +205,6 @@ TEST_F(VpiSimTimeCallbacks, EveryReasonDeliversTheCurrentTimeAndNoValue) {
   }
 }
 
-TEST_F(VpiSimTimeCallbacks, ScaledRealTimeIsScaledToTheObjFieldsTimeUnit) {
-  vpi_ctx_.SetSimTimeUnit(-12);
-  AdvanceTo(3000);
-
-  VpiHandle scope = vpi_ctx_.CreateModule("m", "m");
-  scope->time_unit = -9;
-
-  s_vpi_time requested = {};
-  requested.type = vpiScaledRealTime;
-  requested.real = 1.0;
-  s_cb_data cb = {};
-  cb.reason = cbReadOnlySynch;
-  cb.time = &requested;
-  cb.obj = VpiHandleOf(scope);
-  cb.cb_rtn = RecordDelivery;
-  ASSERT_NE(vpi_register_cb(&cb), nullptr);
-
-  EXPECT_EQ(vpi_ctx_.DispatchCallbacks(cbReadOnlySynch), 1);
-  ASSERT_TRUE(g_delivered.had_time);
-  EXPECT_EQ(g_delivered.time_type, vpiScaledRealTime);
-  EXPECT_DOUBLE_EQ(g_delivered.time_real, 3.0);
-}
-
 TEST_F(VpiSimTimeCallbacks, NextSimTimeIgnoresTheTimeItWasRegisteredWith) {
   AdvanceTo(8);
 
@@ -576,6 +553,45 @@ TEST_F(TimeCallbacksOfARun, AScaledRealDelayIsPlacedInItsObjectsTimeUnit) {
              "endmodule\n");
   ASSERT_EQ(vpi_get(vpiTimePrecision, nullptr), -12);
   EXPECT_EQ(TicksCalledAt(), (std::vector<uint64_t>{1500, 1500, 15000}));
+}
+
+struct ScaledDelivery {
+  int type = 0;
+  double real = -1.0;
+};
+
+ScaledDelivery& ScaledDelivered() {
+  static ScaledDelivery delivered;
+  return delivered;
+}
+
+PLI_INT32 NoteScaledDelivery(p_cb_data cb) {
+  if (cb->time != nullptr) ScaledDelivered() = {cb->time->type, cb->time->real};
+  return 0;
+}
+
+PLI_INT32 ArmScaledDeliveryOnSub(p_cb_data) {
+  static s_vpi_time scaled = {vpiScaledRealTime, 0, 0, 3.0};
+  s_cb_data data = {};
+  data.reason = cbAfterDelay;
+  data.cb_rtn = &NoteScaledDelivery;
+  data.obj = vpi_handle_by_name(VpiText("top.u"), nullptr);
+  data.time = &scaled;
+  vpi_register_cb(&data);
+  return 0;
+}
+
+TEST_F(TimeCallbacksOfARun, ScaledRealTimeIsScaledToTheObjFieldsTimeUnit) {
+  ScaledDelivered() = {};
+  RunArmedBy(&ArmScaledDeliveryOnSub,
+             "module sub; timeunit 1ns; timeprecision 1ps; endmodule\n"
+             "module top; timeunit 1ps; timeprecision 1ps;\n"
+             "  sub u();\n"
+             "  initial #5000;\n"
+             "endmodule\n");
+  ASSERT_EQ(vpi_get(vpiTimePrecision, nullptr), -12);
+  EXPECT_EQ(ScaledDelivered().type, vpiScaledRealTime);
+  EXPECT_DOUBLE_EQ(ScaledDelivered().real, 3.0);
 }
 
 struct ZeroDelayPlacement {

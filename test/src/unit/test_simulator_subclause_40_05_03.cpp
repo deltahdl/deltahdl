@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -14,7 +17,6 @@
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
@@ -28,9 +30,6 @@ class VpiCoverageControlSim : public ::testing::Test {
   static int Status(CoverageStatus s) { return static_cast<int>(s); }
 
   static constexpr int kSvCovAssertion = 20;
-  static constexpr int kSvCovFsm = 21;
-  static constexpr int kSvCovStatement = 22;
-  static constexpr int kSvCovToggle = 23;
 
   SourceManager mgr_;
   Arena arena_;
@@ -39,94 +38,6 @@ class VpiCoverageControlSim : public ::testing::Test {
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
 };
-
-TEST_F(VpiCoverageControlSim, StartControlsCoverageOverTheInstanceHandle) {
-  vpi_ctx_.GetCoverageControlState().SetAvailability(
-      "top.dut", kSvCovAssertion, CoverageAvailability::kFull);
-  VpiHandle dut = vpi_ctx_.CreateModule("dut", "top.dut");
-
-  EXPECT_FALSE(vpi_ctx_.GetCoverageControlState().IsCollecting(
-      "top.dut", kSvCovAssertion));
-  int result = vpi_control(vpiCoverageStart, vpiAssertCoverage, dut);
-  EXPECT_EQ(result, Status(CoverageStatus::kOk));
-  EXPECT_TRUE(vpi_ctx_.GetCoverageControlState().IsCollecting("top.dut",
-                                                              kSvCovAssertion));
-  EXPECT_EQ(
-      vpi_ctx_.GetCoverageControlState().StartCount("top.dut", kSvCovAssertion),
-      1u);
-
-  EXPECT_EQ(vpi_control(vpiCoverageStart, vpiAssertCoverage, dut),
-            Status(CoverageStatus::kOk));
-  EXPECT_EQ(
-      vpi_ctx_.GetCoverageControlState().StartCount("top.dut", kSvCovAssertion),
-      1u);
-}
-
-TEST_F(VpiCoverageControlSim, StopAndResetApplyTheControlRules) {
-  vpi_ctx_.GetCoverageControlState().SetAvailability(
-      "top.dut", kSvCovAssertion, CoverageAvailability::kFull);
-  VpiHandle dut = vpi_ctx_.CreateModule("dut", "top.dut");
-  ASSERT_EQ(vpi_control(vpiCoverageStart, vpiAssertCoverage, dut),
-            Status(CoverageStatus::kOk));
-
-  EXPECT_EQ(vpi_control(vpiCoverageStop, vpiAssertCoverage, dut),
-            Status(CoverageStatus::kOk));
-  EXPECT_FALSE(vpi_ctx_.GetCoverageControlState().IsCollecting(
-      "top.dut", kSvCovAssertion));
-  EXPECT_EQ(
-      vpi_ctx_.GetCoverageControlState().StopCount("top.dut", kSvCovAssertion),
-      1u);
-
-  EXPECT_EQ(vpi_control(vpiCoverageReset, vpiAssertCoverage, dut),
-            Status(CoverageStatus::kOk));
-  EXPECT_EQ(
-      vpi_ctx_.GetCoverageControlState().ResetCount("top.dut", kSvCovAssertion),
-      1u);
-}
-
-TEST_F(VpiCoverageControlSim, CheckReportsAvailabilityWithoutChangingState) {
-  vpi_ctx_.GetCoverageControlState().SetAvailability(
-      "top.full", kSvCovStatement, CoverageAvailability::kFull);
-  vpi_ctx_.GetCoverageControlState().SetAvailability(
-      "top.none", kSvCovStatement, CoverageAvailability::kNone);
-  VpiHandle full = vpi_ctx_.CreateModule("full", "top.full");
-  VpiHandle none = vpi_ctx_.CreateModule("none", "top.none");
-
-  EXPECT_EQ(vpi_control(vpiCoverageCheck, vpiStatementCoverage, full),
-            Status(CoverageStatus::kOk));
-  EXPECT_EQ(vpi_control(vpiCoverageCheck, vpiStatementCoverage, none),
-            Status(CoverageStatus::kNoCoverage));
-  EXPECT_FALSE(vpi_ctx_.GetCoverageControlState().IsCollecting(
-      "top.full", kSvCovStatement));
-}
-
-TEST_F(VpiCoverageControlSim, ControlOnUnknownScopeIsAnError) {
-  VpiHandle ghost = vpi_ctx_.CreateModule("ghost", "top.ghost");
-  EXPECT_EQ(vpi_control(vpiCoverageStart, vpiAssertCoverage, ghost),
-            Status(CoverageStatus::kError));
-  EXPECT_EQ(
-      vpi_control(vpiCoverageStart, vpiAssertCoverage, VpiHandle{nullptr}),
-      Status(CoverageStatus::kError));
-}
-
-TEST_F(VpiCoverageControlSim, InstanceLevelControlActsOnTheNamedTypeAlone) {
-  CoverageControlState& cov = vpi_ctx_.GetCoverageControlState();
-  cov.SetAvailability("top.dut", kSvCovStatement, CoverageAvailability::kFull);
-  cov.SetAvailability("top.dut", kSvCovToggle, CoverageAvailability::kFull);
-  VpiHandle dut = vpi_ctx_.CreateModule("dut", "top.dut");
-
-  ASSERT_EQ(vpi_control(vpiCoverageStart, vpiStatementCoverage, dut),
-            Status(CoverageStatus::kOk));
-  ASSERT_EQ(vpi_control(vpiCoverageStart, vpiToggleCoverage, dut),
-            Status(CoverageStatus::kOk));
-
-  EXPECT_EQ(vpi_control(vpiCoverageStop, vpiToggleCoverage, dut),
-            Status(CoverageStatus::kOk));
-  EXPECT_FALSE(cov.IsCollecting("top.dut", kSvCovToggle));
-  EXPECT_TRUE(cov.IsCollecting("top.dut", kSvCovStatement));
-  EXPECT_EQ(cov.StopCount("top.dut", kSvCovStatement), 0u);
-  EXPECT_FALSE(cov.IsCollecting("top.dut", kSvCovAssertion));
-}
 
 TEST_F(VpiCoverageControlSim, SaveAppliesCoverageSaveRules) {
   vpi_ctx_.GetCoverageControlState().SetAvailability(
@@ -152,6 +63,144 @@ TEST_F(VpiCoverageControlSim, MergeAppliesCoverageMergeRules) {
   EXPECT_EQ(vpi_control(vpiCoverageMerge, vpiAssertCoverage, "missing"),
             Status(CoverageStatus::kError));
   EXPECT_EQ(vpi_ctx_.GetCoverageControlState().MergeCount("missing"), 0u);
+}
+
+constexpr const char* kCoverageScopes =
+    "module dut;\n"
+    "  logic clk = 0, a = 1;\n"
+    "  chk: assert property (@(posedge clk) a);\n"
+    "  initial #1 clk = 1;\n"
+    "endmodule\n"
+    "module quiet; logic s; endmodule\n"
+    "module top; dut d(); quiet q(); endmodule\n";
+
+class CoverageControlOfARun : public VpiDesignRun {
+ protected:
+  static int Status(CoverageStatus s) { return static_cast<int>(s); }
+
+  CoverageControlState& Cov() { return f_.ctx.GetCoverageControlState(); }
+
+  bool Collecting(int type) { return Cov().IsCollecting("top.d", type); }
+};
+
+TEST_F(CoverageControlOfARun, StartControlsCoverageOverTheInstanceHandle) {
+  Run(kCoverageScopes);
+  vpiHandle d = By("top.d");
+  ASSERT_NE(d, nullptr);
+  ASSERT_EQ(vpi_control(vpiCoverageStop, vpiAssertCoverage, d),
+            Status(CoverageStatus::kOk));
+  ASSERT_FALSE(Collecting(kCoverageTypeAssertion));
+  const auto kStarts = Cov().StartCount("top.d", kCoverageTypeAssertion);
+
+  EXPECT_EQ(vpi_control(vpiCoverageStart, vpiAssertCoverage, d),
+            Status(CoverageStatus::kOk));
+  EXPECT_TRUE(Collecting(kCoverageTypeAssertion));
+  EXPECT_EQ(Cov().StartCount("top.d", kCoverageTypeAssertion), kStarts + 1);
+
+  EXPECT_EQ(vpi_control(vpiCoverageStart, vpiAssertCoverage, d),
+            Status(CoverageStatus::kOk));
+  EXPECT_EQ(Cov().StartCount("top.d", kCoverageTypeAssertion), kStarts + 1);
+}
+
+TEST_F(CoverageControlOfARun, StopAndResetApplyTheControlRules) {
+  Run(kCoverageScopes);
+  vpiHandle d = By("top.d");
+  ASSERT_NE(d, nullptr);
+  ASSERT_TRUE(Collecting(kCoverageTypeAssertion));
+  ASSERT_EQ(vpi_get(vpiAssertCoverage, d), 1);
+  const auto kStops = Cov().StopCount("top.d", kCoverageTypeAssertion);
+  const auto kResets = Cov().ResetCount("top.d", kCoverageTypeAssertion);
+
+  EXPECT_EQ(vpi_control(vpiCoverageStop, vpiAssertCoverage, d),
+            Status(CoverageStatus::kOk));
+  EXPECT_FALSE(Collecting(kCoverageTypeAssertion));
+  EXPECT_EQ(Cov().StopCount("top.d", kCoverageTypeAssertion), kStops + 1);
+
+  EXPECT_EQ(vpi_control(vpiCoverageReset, vpiAssertCoverage, d),
+            Status(CoverageStatus::kOk));
+  EXPECT_EQ(Cov().ResetCount("top.d", kCoverageTypeAssertion), kResets + 1);
+  EXPECT_EQ(vpi_get(vpiAssertCoverage, d), 0);
+}
+
+TEST_F(CoverageControlOfARun, CheckReportsAvailabilityWithoutChangingState) {
+  Run(kCoverageScopes);
+  vpiHandle d = By("top.d");
+  vpiHandle q = By("top.q");
+  ASSERT_NE(d, nullptr);
+  ASSERT_NE(q, nullptr);
+  ASSERT_EQ(vpi_control(vpiCoverageStop, vpiStatementCoverage, d),
+            Status(CoverageStatus::kOk));
+
+  EXPECT_EQ(vpi_control(vpiCoverageCheck, vpiStatementCoverage, d),
+            Status(CoverageStatus::kOk));
+  EXPECT_EQ(vpi_control(vpiCoverageCheck, vpiStatementCoverage, q),
+            Status(CoverageStatus::kNoCoverage));
+  EXPECT_FALSE(Collecting(kCoverageTypeStatement));
+  EXPECT_FALSE(Cov().IsCollecting("top.q", kCoverageTypeStatement));
+}
+
+TEST_F(CoverageControlOfARun, ControlWithNoHandleIsAnError) {
+  Run(kCoverageScopes);
+  const auto kStarts = Cov().StartCount("top.d", kCoverageTypeAssertion);
+  EXPECT_EQ(vpi_control(vpiCoverageStart, vpiAssertCoverage,
+                        static_cast<vpiHandle>(nullptr)),
+            Status(CoverageStatus::kError));
+  EXPECT_EQ(Cov().StartCount("top.d", kCoverageTypeAssertion), kStarts);
+}
+
+TEST_F(CoverageControlOfARun, InstanceLevelControlActsOnTheNamedTypeAlone) {
+  Run(kCoverageScopes);
+  vpiHandle d = By("top.d");
+  ASSERT_NE(d, nullptr);
+  ASSERT_TRUE(Collecting(kCoverageTypeStatement));
+  ASSERT_TRUE(Collecting(kCoverageTypeToggle));
+  ASSERT_TRUE(Collecting(kCoverageTypeAssertion));
+  const auto kStops = Cov().StopCount("top.d", kCoverageTypeStatement);
+
+  EXPECT_EQ(vpi_control(vpiCoverageStop, vpiToggleCoverage, d),
+            Status(CoverageStatus::kOk));
+  EXPECT_FALSE(Collecting(kCoverageTypeToggle));
+  EXPECT_TRUE(Collecting(kCoverageTypeStatement));
+  EXPECT_TRUE(Collecting(kCoverageTypeAssertion));
+  EXPECT_EQ(Cov().StopCount("top.d", kCoverageTypeStatement), kStops);
+}
+
+TEST_F(CoverageControlOfARun, TheHandleFormRefusesAnOperationNamingNoControl) {
+  Run(kCoverageScopes);
+  vpiHandle d = By("top.d");
+  ASSERT_NE(d, nullptr);
+  ASSERT_EQ(vpi_control(vpiCoverageStop, vpiAssertCoverage, d),
+            Status(CoverageStatus::kOk));
+  EXPECT_NE(vpi_control(vpiCoverageStart + 1000, vpiAssertCoverage, d),
+            Status(CoverageStatus::kOk));
+  EXPECT_FALSE(Collecting(kCoverageTypeAssertion));
+}
+
+TEST_F(CoverageControlOfARun, TheHandleFormActsOnNoCoverageOfAnUnknownType) {
+  Run(kCoverageScopes);
+  vpiHandle d = By("top.d");
+  ASSERT_NE(d, nullptr);
+  const std::vector<std::pair<int, int>> kArmed = {
+      {vpiStatementCoverage, kCoverageTypeStatement},
+      {vpiToggleCoverage, kCoverageTypeToggle},
+      {vpiAssertCoverage, kCoverageTypeAssertion}};
+  std::vector<std::uint64_t> starts;
+  for (const auto& [property, type] : kArmed) {
+    ASSERT_EQ(vpi_control(vpiCoverageStop, property, d),
+              Status(CoverageStatus::kOk));
+    starts.push_back(Cov().StartCount("top.d", type));
+  }
+  for (const int kUnknown : {vpiCovered, vpiCoveredCount}) {
+    const int kResult = vpi_control(vpiCoverageStart, kUnknown, d);
+    EXPECT_TRUE(kResult == Status(CoverageStatus::kError) ||
+                kResult == Status(CoverageStatus::kNoCoverage))
+        << kResult;
+  }
+  for (std::size_t i = 0; i < kArmed.size(); ++i) {
+    EXPECT_FALSE(Collecting(kArmed[i].second)) << kArmed[i].second;
+    EXPECT_EQ(Cov().StartCount("top.d", kArmed[i].second), starts[i])
+        << kArmed[i].second;
+  }
 }
 
 int g_stop_status = 0;
@@ -240,36 +289,6 @@ TEST_F(AssertionControlRun, AnInstanceControlEndsAnAssertionsOwnStop) {
   EXPECT_EQ(vpi_get(vpiCovered, first), 1);
   EXPECT_EQ(vpi_control(vpiCoverageStart, vpiAssertCoverage, first),
             static_cast<int>(CoverageStatus::kOk));
-}
-
-TEST_F(VpiCoverageControlSim, TheHandleFormRefusesAnOperationNamingNoControl) {
-  vpi_ctx_.GetCoverageControlState().SetAvailability(
-      "top.dut", kSvCovAssertion, CoverageAvailability::kFull);
-  VpiHandle dut = vpi_ctx_.CreateModule("dut", "top.dut");
-  EXPECT_NE(vpi_control(vpiCoverageStart + 1000, vpiAssertCoverage, dut),
-            Status(CoverageStatus::kOk));
-  EXPECT_FALSE(vpi_ctx_.GetCoverageControlState().IsCollecting(
-      "top.dut", kSvCovAssertion));
-}
-
-TEST_F(VpiCoverageControlSim, TheHandleFormActsOnNoCoverageOfAnUnknownType) {
-  CoverageControlState& cov = vpi_ctx_.GetCoverageControlState();
-  for (const int kType :
-       {kSvCovAssertion, kSvCovFsm, kSvCovStatement, kSvCovToggle}) {
-    cov.SetAvailability("top.dut", kType, CoverageAvailability::kFull);
-  }
-  VpiHandle dut = vpi_ctx_.CreateModule("dut", "top.dut");
-  for (const int kUnknown : {vpiCovered, vpiCoveredCount}) {
-    const int kResult = vpi_control(vpiCoverageStart, kUnknown, dut);
-    EXPECT_TRUE(kResult == Status(CoverageStatus::kError) ||
-                kResult == Status(CoverageStatus::kNoCoverage))
-        << kResult;
-  }
-  for (const int kType :
-       {kSvCovAssertion, kSvCovFsm, kSvCovStatement, kSvCovToggle}) {
-    EXPECT_FALSE(cov.IsCollecting("top.dut", kType)) << kType;
-    EXPECT_EQ(cov.StartCount("top.dut", kType), 0u) << kType;
-  }
 }
 
 constexpr const char* kItemControlDesign =

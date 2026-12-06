@@ -3,15 +3,15 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "builders_systask.h"
 #include "fixture_simulator.h"
+#include "fixture_vpi_run.h"
 #include "simulator/coverage_control.h"
 #include "simulator/evaluation.h"
 #include "simulator/sv_vpi_user.h"
-#include "simulator/vpi_context.h"
-#include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 using namespace delta;
@@ -89,25 +89,35 @@ TEST(CoverageApiCriteria, TheMinimumCoverageTypesAreEachSupported) {
   EXPECT_EQ(RunGet(f, kToggle, kScope), 4);
 }
 
-TEST(CoverageApiCriteria, TheVpiSideNamesTheSameMinimumTypes) {
-  SimFixture f;
-  VpiContext vpi_ctx;
-  vpi_ctx.Attach(f.ctx);
-  SetGlobalVpiContext(&vpi_ctx);
-  for (int coverage_type : {kAssertion, kFsmState, kStatement, kToggle}) {
-    f.ctx.GetCoverageControlState().SetAvailability(
-        std::string(kScope), coverage_type, CoverageAvailability::kFull);
-  }
-  VpiHandle dut = vpi_ctx.CreateModule("dut", std::string(kScope));
+using CoverageTypesOfARun = VpiDesignRun;
 
-  for (int coverage_type : {vpiAssertCoverage, vpiFsmStateCoverage,
-                            vpiStatementCoverage, vpiToggleCoverage}) {
-    EXPECT_EQ(vpi_control(vpiCoverageStart, coverage_type, dut),
+TEST_F(CoverageTypesOfARun, TheVpiSideNamesTheSameMinimumTypes) {
+  Run("module top;\n"
+      "  parameter [1:0] /* tool enum fsm_e */ IDLE = 0, RUN = 1;\n"
+      "  /* tool state_vector st enum fsm_e */\n"
+      "  logic [1:0] st;\n"
+      "  logic clk = 0, a = 1;\n"
+      "  chk: assert property (@(posedge clk) a);\n"
+      "  initial begin st = IDLE; #1 clk = 1; st = RUN; end\n"
+      "endmodule\n");
+  vpiHandle top = By("top");
+  ASSERT_NE(top, nullptr);
+  const std::vector<std::pair<int, int>> kTypes = {
+      {vpiAssertCoverage, kAssertion},
+      {vpiFsmStateCoverage, kFsmState},
+      {vpiStatementCoverage, kStatement},
+      {vpiToggleCoverage, kToggle}};
+  CoverageControlState& cov = f_.ctx.GetCoverageControlState();
+  for (const auto& [property, type] : kTypes) {
+    ASSERT_EQ(vpi_control(vpiCoverageStop, property, top),
               static_cast<int>(CoverageStatus::kOk))
-        << "coverage type " << coverage_type;
+        << "coverage type " << property;
+    ASSERT_FALSE(cov.IsCollecting("top", type)) << "coverage type " << property;
+    EXPECT_EQ(vpi_control(vpiCoverageStart, property, top),
+              static_cast<int>(CoverageStatus::kOk))
+        << "coverage type " << property;
+    EXPECT_TRUE(cov.IsCollecting("top", type)) << "coverage type " << property;
   }
-
-  SetGlobalVpiContext(nullptr);
 }
 
 TEST(CoverageApiCriteria, AnUnknownCoverageTypeBreaksNoExistingUsage) {

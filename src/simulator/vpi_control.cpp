@@ -400,16 +400,6 @@ int VpiContext::EffectiveCompatibilityMode(bool uses_mechanism1,
   return default_compat_mode_;
 }
 
-VpiHandle VpiContext::CreateModule(std::string_view name,
-                                   std::string full_name) {
-  auto* obj = AllocObject();
-  obj->type = kVpiModule;
-  obj->name = name;
-  obj->full_name = std::move(full_name);
-  object_map_[name] = obj;
-  return obj;
-}
-
 Region RegionForPliCallback(int reason) {
   switch (reason) {
     case kCbAfterDelay:

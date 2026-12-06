@@ -21,124 +21,6 @@ class VpiHandleReleaseSim : public ::testing::Test {
   VpiContext vpi_ctx_;
 };
 
-TEST_F(VpiHandleReleaseSim, ReleasingHandleMarksItReleased) {
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-
-  EXPECT_FALSE(mod->released);
-  vpi_ctx_.ReleaseHandle(mod);
-  EXPECT_TRUE(mod->released);
-}
-
-TEST_F(VpiHandleReleaseSim, ReleasingOneHandedOutHandleLeavesTheOtherLive) {
-  vpi_ctx_.CreateModule("top", "top");
-  PLI_BYTE8 name[] = "top";
-  vpiHandle first = vpi_handle_by_name(name, nullptr);
-  vpiHandle second = vpi_handle_by_name(name, nullptr);
-  ASSERT_NE(first, nullptr);
-
-  EXPECT_EQ(vpi_release_handle(first), 1);
-  EXPECT_FALSE(VpiObjectOf(second)->released);
-  EXPECT_EQ(vpi_release_handle(second), 1);
-  EXPECT_TRUE(VpiObjectOf(second)->released);
-
-  vpiHandle again = vpi_handle_by_name(name, nullptr);
-  EXPECT_FALSE(VpiObjectOf(again)->released);
-  EXPECT_EQ(vpi_release_handle(again), 1);
-}
-
-TEST_F(VpiHandleReleaseSim, ReleasingNullIsHarmlessAndReleaseIsIdempotent) {
-  vpi_ctx_.ReleaseHandle(nullptr);
-
-  auto* mod = vpi_ctx_.CreateModule("top", "top");
-  vpi_ctx_.ReleaseHandle(mod);
-  vpi_ctx_.ReleaseHandle(mod);
-  EXPECT_TRUE(mod->released);
-}
-
-TEST_F(VpiHandleReleaseSim, FreeingFrameObjectReleasesSubelementsAndCallbacks) {
-  auto* frame_obj = vpi_ctx_.CreateModule("f", "f");
-  auto* subelement = vpi_ctx_.CreateModule("f.s", "f.s");
-  frame_obj->children.push_back(subelement);
-
-  s_cb_data cb_data{};
-  cb_data.reason = cbValueChange;
-  cb_data.obj = VpiHandleOf(subelement);
-  auto* cb = vpi_ctx_.RegisterCb(&cb_data);
-
-  vpi_ctx_.ReleaseFrameOrThreadObject(frame_obj);
-
-  EXPECT_TRUE(frame_obj->released);
-  EXPECT_TRUE(subelement->released);
-  EXPECT_TRUE(cb->released);
-}
-
-TEST_F(VpiHandleReleaseSim, EndingAThreadLeavesTheThreadsItSpawnedLive) {
-  auto* parent = vpi_ctx_.CreateModule("p", "p");
-  auto* child = vpi_ctx_.CreateModule("c", "c");
-  parent->type = vpiThread;
-  child->type = vpiThread;
-  parent->children.push_back(child);
-
-  vpi_ctx_.ReleaseFrameOrThreadObject(parent);
-
-  EXPECT_TRUE(parent->released);
-  EXPECT_FALSE(child->released);
-}
-
-TEST_F(VpiHandleReleaseSim, ReclaimingClassObjectReleasesAutomaticNotStatic) {
-  auto* class_obj = vpi_ctx_.CreateModule("obj", "obj");
-
-  auto* automatic_member = vpi_ctx_.CreateModule("obj.a", "obj.a");
-  automatic_member->automatic = true;
-  auto* automatic_subelement = vpi_ctx_.CreateModule("obj.a.s", "obj.a.s");
-  automatic_member->children.push_back(automatic_subelement);
-
-  auto* static_member = vpi_ctx_.CreateModule("obj.st", "obj.st");
-  static_member->automatic = false;
-
-  auto* method = vpi_ctx_.CreateModule("C::f", "C::f");
-  method->type = vpiFunction;
-  method->automatic = true;
-
-  class_obj->children.push_back(automatic_member);
-  class_obj->children.push_back(static_member);
-  class_obj->children.push_back(method);
-
-  s_cb_data cb_data{};
-  cb_data.reason = cbStmt;
-  cb_data.obj = VpiHandleOf(automatic_member);
-  auto* cb = vpi_ctx_.RegisterCb(&cb_data);
-
-  vpi_ctx_.ReleaseClassObject(class_obj);
-
-  EXPECT_TRUE(class_obj->released);
-  EXPECT_TRUE(automatic_member->released);
-  EXPECT_TRUE(automatic_subelement->released);
-  EXPECT_TRUE(cb->released);
-  EXPECT_FALSE(static_member->released);
-  EXPECT_FALSE(method->released);
-}
-
-TEST_F(VpiHandleReleaseSim, ReclaimingClassObjectKeepsAClassVarsClassDefn) {
-  auto* class_obj = vpi_ctx_.CreateModule("obj", "obj");
-  auto* class_var = vpi_ctx_.CreateModule("obj.b", "obj.b");
-  class_var->type = vpiClassVar;
-  class_var->automatic = true;
-  auto* typespec = vpi_ctx_.CreateModule("B", "B");
-  typespec->type = vpiClassTypespec;
-  auto* defn = vpi_ctx_.CreateModule("B", "B");
-  defn->type = vpiClassDefn;
-  typespec->children.push_back(defn);
-  class_var->children.push_back(typespec);
-  class_obj->children.push_back(class_var);
-
-  vpi_ctx_.ReleaseClassObject(class_obj);
-
-  EXPECT_TRUE(class_var->released);
-  EXPECT_TRUE(typespec->released);
-  EXPECT_FALSE(defn->released);
-}
-
 TEST_F(VpiHandleReleaseSim, RemovingACallbackReleasesItsHandle) {
   s_cb_data data = {};
   data.reason = cbEndOfSimulation;
@@ -179,6 +61,15 @@ struct GrabbedHandles {
   vpiHandle member = nullptr;
   vpiHandle static_member = nullptr;
   vpiHandle callback = nullptr;
+  vpiHandle element = nullptr;
+  vpiHandle member_callback = nullptr;
+  vpiHandle method = nullptr;
+  vpiHandle class_var = nullptr;
+  vpiHandle class_typespec = nullptr;
+  vpiHandle class_defn = nullptr;
+  vpiHandle spawned = nullptr;
+  bool thread_released_while_spawned_ran = false;
+  bool spawned_released_while_it_ran = true;
 };
 GrabbedHandles g_grabbed;
 
@@ -212,7 +103,44 @@ PLI_INT32 GrabObjectCalltf(PLI_BYTE8*) {
     const std::string kName = vpi_get_str(vpiName, var);
     if (kName == "x") g_grabbed.member = var;
     if (kName == "s") g_grabbed.static_member = var;
+    if (kName == "a") g_grabbed.element = vpi_handle_by_index(var, 0);
+    if (kName == "b") g_grabbed.class_var = var;
   }
+  return 0;
+}
+
+PLI_INT32 GrabObjectPartsCalltf(PLI_BYTE8* data) {
+  GrabObjectCalltf(data);
+  g_grabbed.member_callback = PlaceCallback(cbValueChange, g_grabbed.member);
+  vpiHandle it = vpi_iterate(vpiMethods, g_grabbed.object);
+  while (vpiHandle method = it == nullptr ? nullptr : vpi_scan(it)) {
+    if (std::string(vpi_get_str(vpiName, method)) == "f") {
+      g_grabbed.method = method;
+    }
+  }
+  g_grabbed.class_typespec = vpi_handle(vpiTypespec, g_grabbed.class_var);
+  g_grabbed.class_defn = vpi_handle(vpiClassDefn, g_grabbed.class_typespec);
+  return 0;
+}
+
+PLI_INT32 GrabSpawnedCalltf(PLI_BYTE8*) {
+  vpiHandle it = vpi_iterate(vpiThread, nullptr);
+  while (vpiHandle thread = it == nullptr ? nullptr : vpi_scan(it)) {
+    if (vpi_handle(vpiParent, thread) != nullptr) g_grabbed.spawned = thread;
+  }
+  g_grabbed.thread = vpi_handle(vpiParent, g_grabbed.spawned);
+  return 0;
+}
+
+bool ObjectReleased(vpiHandle handle) {
+  const VpiObject* object = VpiObjectOf(handle);
+  return object != nullptr && object->released;
+}
+
+PLI_INT32 CheckSpawnedCalltf(PLI_BYTE8*) {
+  g_grabbed.thread_released_while_spawned_ran =
+      ObjectReleased(g_grabbed.thread);
+  g_grabbed.spawned_released_while_it_ran = ObjectReleased(g_grabbed.spawned);
   return 0;
 }
 
@@ -223,6 +151,9 @@ class HandleReleaseInARun : public VpiDesignRun {
     g_grabbed = {};
     Register("$grab_frame", &GrabFrameCalltf);
     Register("$grab_object", &GrabObjectCalltf);
+    Register("$grab_object_parts", &GrabObjectPartsCalltf);
+    Register("$grab_spawned", &GrabSpawnedCalltf);
+    Register("$check_spawned", &CheckSpawnedCalltf);
   }
 
   static void Register(const char* name, PLI_INT32 (*calltf)(PLI_BYTE8*)) {
@@ -244,11 +175,48 @@ class HandleReleaseInARun : public VpiDesignRun {
         "endmodule\n");
   }
 
-  static bool Released(vpiHandle handle) {
-    const VpiObject* object = VpiObjectOf(handle);
-    return object != nullptr && object->released;
+  static bool Released(vpiHandle handle) { return ObjectReleased(handle); }
+
+  void RunObjectWithParts() {
+    Run("module t;\n"
+        "  class B; endclass\n"
+        "  class C;\n"
+        "    int x;\n"
+        "    static int s;\n"
+        "    int a[2];\n"
+        "    B b;\n"
+        "    function void f(); endfunction\n"
+        "  endclass\n"
+        "  C c;\n"
+        "  initial begin\n"
+        "    c = new;\n"
+        "    c.b = new;\n"
+        "    $grab_object_parts;\n"
+        "    c = null;\n"
+        "  end\n"
+        "endmodule\n");
+    f_.ctx.CollectGarbage();
   }
 };
+
+TEST_F(HandleReleaseInARun, ReleasingOneHandedOutHandleLeavesTheOtherLive) {
+  Run("module t; initial $noop; endmodule\n");
+  PLI_BYTE8 name[] = "t";
+  vpiHandle first = vpi_handle_by_name(name, nullptr);
+  vpiHandle second = vpi_handle_by_name(name, nullptr);
+  ASSERT_NE(first, nullptr);
+  ASSERT_NE(second, nullptr);
+
+  EXPECT_EQ(vpi_release_handle(first), 1);
+  EXPECT_FALSE(Released(second));
+  EXPECT_EQ(vpi_release_handle(second), 1);
+  EXPECT_TRUE(Released(second));
+
+  vpiHandle again = vpi_handle_by_name(name, nullptr);
+  ASSERT_NE(again, nullptr);
+  EXPECT_FALSE(Released(again));
+  EXPECT_EQ(vpi_release_handle(again), 1);
+}
 
 TEST_F(HandleReleaseInARun, AReturningTaskReleasesItsFrameAndItsCallbacks) {
   RunTaskWithLocals();
@@ -287,6 +255,21 @@ TEST_F(HandleReleaseInARun, AnEndingThreadReleasesItsHandle) {
   EXPECT_FALSE(vpi_.HandleValid(VpiObjectOf(g_grabbed.thread)));
 }
 
+TEST_F(HandleReleaseInARun, AnEndingThreadLeavesTheThreadItSpawnedLive) {
+  Run("module t;\n"
+      "  initial begin\n"
+      "    fork #5; join_none\n"
+      "    $grab_spawned;\n"
+      "  end\n"
+      "  initial #1 $check_spawned;\n"
+      "endmodule\n");
+
+  ASSERT_NE(g_grabbed.spawned, nullptr);
+  ASSERT_NE(g_grabbed.thread, nullptr);
+  EXPECT_TRUE(g_grabbed.thread_released_while_spawned_ran);
+  EXPECT_FALSE(g_grabbed.spawned_released_while_it_ran);
+}
+
 TEST_F(HandleReleaseInARun, ReclaimingAnObjectReleasesItsAutomaticMembers) {
   Run("module t;\n"
       "  class C;\n"
@@ -310,6 +293,36 @@ TEST_F(HandleReleaseInARun, ReclaimingAnObjectReleasesItsAutomaticMembers) {
   EXPECT_FALSE(Released(g_grabbed.static_member));
   EXPECT_FALSE(vpi_.HandleValid(VpiObjectOf(g_grabbed.object)));
   EXPECT_TRUE(vpi_.HandleValid(VpiObjectOf(g_grabbed.static_member)));
+}
+
+TEST_F(HandleReleaseInARun,
+       ReclaimingAnObjectReleasesWhatBelongsToItsAutomaticMembers) {
+  RunObjectWithParts();
+
+  ASSERT_NE(g_grabbed.element, nullptr);
+  ASSERT_NE(g_grabbed.member_callback, nullptr);
+  EXPECT_TRUE(Released(g_grabbed.element));
+  EXPECT_TRUE(Released(g_grabbed.member_callback));
+}
+
+TEST_F(HandleReleaseInARun, ReclaimingAnObjectKeepsItsMethods) {
+  RunObjectWithParts();
+
+  ASSERT_NE(g_grabbed.object, nullptr);
+  ASSERT_NE(g_grabbed.method, nullptr);
+  EXPECT_TRUE(Released(g_grabbed.object));
+  EXPECT_FALSE(Released(g_grabbed.method));
+}
+
+TEST_F(HandleReleaseInARun, ReclaimingAnObjectKeepsTheClassItsMemberNames) {
+  RunObjectWithParts();
+
+  ASSERT_NE(g_grabbed.class_var, nullptr);
+  ASSERT_NE(g_grabbed.class_typespec, nullptr);
+  ASSERT_NE(g_grabbed.class_defn, nullptr);
+  EXPECT_TRUE(Released(g_grabbed.class_var));
+  EXPECT_TRUE(Released(g_grabbed.class_typespec));
+  EXPECT_FALSE(Released(g_grabbed.class_defn));
 }
 
 TEST_F(HandleReleaseInARun, DISABLED_AScanThatRunsOutReleasesItsIterator) {
