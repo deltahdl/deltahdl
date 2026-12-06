@@ -184,6 +184,7 @@ static void ShapePackageElements(const ModuleItem* item, std::string_view pkg,
                                  RtlirVariable& var, SimContext& ctx,
                                  Arena& arena) {
   std::vector<const Expr*> dims;
+  dims.reserve(item->unpacked_dims.size());
   for (const Expr* dim : item->unpacked_dims)
     dims.push_back(PackageIndexDim(dim, pkg, ctx, arena));
   std::vector<RtlirFixedDim> fixed;
