@@ -484,15 +484,21 @@ static Logic4Vec EvalHoldingCall(const Expr* access, const Logic4Vec& value,
   return member;
 }
 
+static Logic4Vec EvalCallWithLayout(const Expr* call, SimContext& ctx,
+                                    Arena& arena,
+                                    const StructTypeInfo*& layout) {
+  std::optional<ReturnedAggregate> whole_aggregate;
+  const Logic4Vec kWhole =
+      EvalCallKeepingLayout(call, ctx, arena, whole_aggregate, layout);
+  if (layout == nullptr) layout = CallResultStructLayout(call, ctx, arena);
+  return kWhole;
+}
+
 static Logic4Vec EvalReturnedMember(
     const Expr* access, SimContext& ctx, Arena& arena,
     std::optional<ReturnedAggregate>& returned) {
-  std::optional<ReturnedAggregate> whole_aggregate;
   const StructTypeInfo* layout = nullptr;
-  const Logic4Vec kWhole =
-      EvalCallKeepingLayout(access->lhs, ctx, arena, whole_aggregate, layout);
-  if (layout == nullptr)
-    layout = CallResultStructLayout(access->lhs, ctx, arena);
+  const Logic4Vec kWhole = EvalCallWithLayout(access->lhs, ctx, arena, layout);
   const StructFieldInfo* field =
       layout == nullptr ? nullptr : FindStructField(layout, access->rhs->text);
   if (field == nullptr || !HoldsElements(*field))
@@ -785,6 +791,45 @@ bool TryCallResultAssocAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return true;
 }
 
+const AssocArrayObject* ReturnedMemberAssoc(const Expr* access, SimContext& ctx,
+                                            Arena& arena) {
+  const Expr* call = access->lhs;
+  const std::string_view kName = access->rhs->text;
+  const StructTypeInfo* layout = nullptr;
+  const Logic4Vec kWhole = EvalCallWithLayout(call, ctx, arena, layout);
+  if (layout != nullptr) {
+    const StructFieldInfo& field = *FindStructField(layout, kName);
+    const Logic4Vec kBits =
+        ExtractBitField(arena, kWhole, field.bit_offset, field.width);
+    return AggregateOfMemberBits(field, kBits, ctx, arena).assoc;
+  }
+  ClassObject* obj = ctx.GetClassObject(kWhole.ToUint64());
+  const ClassTypeInfo* from =
+      obj != nullptr
+          ? obj->type
+          : ctx.FindClassType(
+                CalledSubroutine(call, ctx, arena)->return_type.type_name);
+  const AssocArrayObject* found = ClassAssocProperty(obj, from, kName, ctx);
+  if (found == nullptr) {
+    ctx.GetDiag().Error(
+        access->range.start,
+        "property '" + std::string(kName) + "' read through a null handle",
+        Subclause("8.4"));
+  }
+  return found;
+}
+
+bool TryCallResultMemberAssocAssign(const Stmt* stmt, SimContext& ctx,
+                                    Arena& arena) {
+  AssocArrayObject* dst = FindAssocArrayOfBase(stmt->lhs, ctx, arena);
+  if (dst == nullptr) return false;
+  const AssocArrayObject* src = ReturnedMemberAssoc(stmt->rhs, ctx, arena);
+  if (src == nullptr) return true;
+  dst->int_data = src->int_data;
+  dst->str_data = src->str_data;
+  return true;
+}
+
 }  // namespace
 
 static bool AssignCallResultTo(const Stmt* stmt,
@@ -828,7 +873,10 @@ bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (call->kind != ExprKind::kCall ||
       !CallsDeclaredSubroutine(call, ctx, arena))
     return false;
-  if (!kMember && TryCallResultAssocAssign(stmt, ctx, arena)) return true;
+  if (kMember ? TryCallResultMemberAssocAssign(stmt, ctx, arena)
+              : TryCallResultAssocAssign(stmt, ctx, arena)) {
+    return true;
+  }
   return AssignCallResultTo(stmt, kRow, ctx, arena);
 }
 

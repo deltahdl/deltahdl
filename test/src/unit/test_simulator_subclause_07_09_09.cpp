@@ -1,5 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <string>
+#include <string_view>
+
+#include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -154,6 +159,104 @@ TEST(AssocArrayAssignment, ClassKeyedPropertyCopiedInAMethodOutlivesTheSource) {
       "endmodule\n",
       "result");
   EXPECT_EQ(v, 120u);
+}
+
+constexpr std::string_view kReturnedMemberClasses =
+    "class C;\n"
+    "  int m [int];\n"
+    "  int ms [string];\n"
+    "  static int sm [int];\n"
+    "  function C self(); return this; endfunction\n"
+    "endclass\n"
+    "typedef C ch_t;\n"
+    "typedef struct { int a [int]; int k; } st_t;\n";
+
+TEST(AssocArrayAssignment, AMemberOfAFunctionsResultIsCopiedWhole) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          std::string(kReturnedMemberClasses) +
+              "module t;\n"
+              "  int calls;\n"
+              "  C h;\n"
+              "  function C mc();\n"
+              "    calls++;\n"
+              "    mc = new;\n"
+              "    mc.m[1] = 5; mc.m[2] = 6; mc.ms[\"x\"] = 7;\n"
+              "  endfunction\n"
+              "  function ch_t mt(); mt = new; mt.m[8] = 4; endfunction\n"
+              "  function C mnull(); return null; endfunction\n"
+              "  function st_t mk_s(); mk_s.a[3] = 8; endfunction\n"
+              "  function st_t mk_e(); mk_e.k = 1; endfunction\n"
+              "  int aa [int];\n"
+              "  int as [string];\n"
+              "  initial begin\n"
+              "    aa[9] = 1;\n"
+              "    aa = mc().m;\n"
+              "    $display(\"%0d %0d %0d %0d %0d\", aa.num(), aa[1], aa[2],\n"
+              "        aa.exists(9), calls);\n"
+              "    as = mc().ms;\n"
+              "    h = new;\n"
+              "    h.m[4] = 2;\n"
+              "    aa = h.self().m;\n"
+              "    $display(\"%0d %0d %0d %0d\", as.num(), as[\"x\"], "
+              "aa.num(),\n"
+              "        aa[4]);\n"
+              "    aa = mt().m;\n"
+              "    $display(\"%0d %0d\", aa.num(), aa[8]);\n"
+              "    aa = mk_s().a;\n"
+              "    $display(\"%0d %0d\", aa.num(), aa[3]);\n"
+              "    aa = mk_e().a;\n"
+              "    $display(\"%0d\", aa.num());\n"
+              "    C::sm[5] = 3;\n"
+              "    aa = mnull().sm;\n"
+              "    $display(\"%0d %0d\", aa.num(), aa[5]);\n"
+              "  end\n"
+              "endmodule\n",
+          f),
+      "2 5 6 0 1\n1 7 1 2\n1 4\n1 8\n0\n1 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssocArrayAssignment, AMemberOfAMethodsResultIsCopiedWholeInAClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(std::string(kReturnedMemberClasses) +
+                           "class K;\n"
+                           "  int ka [int];\n"
+                           "  function C mk(); mk = new; mk.m[1] = 5; "
+                           "endfunction\n"
+                           "  function void run();\n"
+                           "    ka[7] = 1;\n"
+                           "    ka = mk().m;\n"
+                           "    $display(\"%0d %0d\", ka.num(), ka[1]);\n"
+                           "  endfunction\n"
+                           "endclass\n"
+                           "module t;\n"
+                           "  initial begin\n"
+                           "    K k = new;\n"
+                           "    k.run();\n"
+                           "  end\n"
+                           "endmodule\n",
+                       f),
+            "1 5\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(AssocArrayAssignment, APropertyOfANullReturnedHandleIsReported) {
+  SimFixture f;
+  auto* design = ElaborateSrc(std::string(kReturnedMemberClasses) +
+                                  "module t;\n"
+                                  "  function C mnull(); return null; "
+                                  "endfunction\n"
+                                  "  int aa [int];\n"
+                                  "  initial aa = mnull().m;\n"
+                                  "endmodule\n",
+                              f);
+  ASSERT_NE(design, nullptr);
+  LowerAndRun(design, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "property 'm' read through a null handle", 12,
+                            "8.4"));
 }
 
 }  // namespace
