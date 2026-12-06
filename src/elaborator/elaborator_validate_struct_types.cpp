@@ -11,6 +11,7 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_class_lookup.h"
@@ -116,8 +117,19 @@ static std::string_view AdoptEnumerationType(DataType& dt,
   return key;
 }
 
+static void ResolveMemberIndexTypeRefs(
+    const DataType& dt, Arena& arena,
+    const std::function<void(DataType&)>& resolve) {
+  for (const StructMember& m : dt.struct_members) {
+    ResolveTypeRefIndexDims(m.unpacked_dims, resolve, arena);
+    if (m.nested_type != nullptr)
+      ResolveMemberIndexTypeRefs(*m.nested_type, arena, resolve);
+  }
+}
+
 static void ResolveMemberTypeRefs(
     DataType& dt, Arena& arena, const std::function<void(DataType&)>& resolve) {
+  ResolveMemberIndexTypeRefs(dt, arena, resolve);
   for (StructMember& m : dt.struct_members) {
     if (m.nested_type == nullptr || m.nested_type->type_ref_expr == nullptr) {
       continue;
