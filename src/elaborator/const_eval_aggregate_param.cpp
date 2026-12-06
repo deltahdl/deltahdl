@@ -337,7 +337,7 @@ std::optional<Slot> ReaderStep(const Expr* step, const PartShape& owner,
     std::optional<int64_t> pos = PositionOf(shape, step->index, scope);
     if (!pos) return std::nullopt;
     ++shape.dim_at;
-    return Slot{static_cast<size_t>(*pos), nullptr, 0};
+    return Slot{static_cast<size_t>(*pos), nullptr, 0, false, std::nullopt};
   }
   if (shape.HasDims()) return std::nullopt;
   Slot slot;
@@ -581,7 +581,7 @@ std::optional<ConstVal> ComposeMembers(const PartState& state) {
   std::vector<PackedPart> parts;
   for (size_t i = 0; i < type.struct_members.size(); ++i) {
     const StructMember& member = type.struct_members[i];
-    if (!AppendPart(parts, state, Slot{i, &member, 0},
+    if (!AppendPart(parts, state, Slot{i, &member, 0, false, std::nullopt},
                     MemberShape(state.shape, member)))
       return std::nullopt;
   }
@@ -598,7 +598,7 @@ std::optional<ConstVal> ComposeElements(const PartState& state,
   std::vector<PackedPart> parts;
   for (int64_t pos = 0; pos < count; ++pos) {
     Slot slot{static_cast<size_t>(pos), nullptr,
-              left <= right ? left + pos : left - pos};
+              left <= right ? left + pos : left - pos, false, std::nullopt};
     if (!AppendPart(parts, state, slot, element)) return std::nullopt;
   }
   return JoinedParts(parts, level.is_signed);
