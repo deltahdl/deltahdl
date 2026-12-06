@@ -215,8 +215,9 @@ void RegisterDesignEnumTypes(const RtlirDesign* design, SimContext& ctx,
 bool HasFourStateMember(const StructTypeInfo& info) {
   return std::any_of(
       info.fields.begin(), info.fields.end(), [](const StructFieldInfo& f) {
-        return f.nested != nullptr ? HasFourStateMember(*f.nested)
-                                   : Is4stateType(f.type_kind);
+        return f.nested != nullptr
+                   ? HasFourStateMember(*f.nested)
+                   : Is4stateType(f.type_kind) || f.is_4state_enum;
       });
 }
 
@@ -225,7 +226,7 @@ static void SetFourStateMembersToX(Logic4Vec& value, const StructTypeInfo& info,
   for (const auto& f : info.fields) {
     if (f.nested != nullptr) {
       SetFourStateMembersToX(value, *f.nested, base + f.bit_offset, arena);
-    } else if (Is4stateType(f.type_kind)) {
+    } else if (Is4stateType(f.type_kind) || f.is_4state_enum) {
       DepositBitField(value, base + f.bit_offset, MakeAllX(arena, f.width),
                       f.width);
     }

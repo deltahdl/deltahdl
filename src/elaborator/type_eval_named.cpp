@@ -10,6 +10,7 @@
 #include "common/arena.h"
 #include "elaborator/std_package.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/type_spelled_by.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -202,11 +203,53 @@ static bool NamesClass(
          class_names.contains(TypeChainKey(end));
 }
 
+static bool IndexNamesClass(
+    const StructMember& m, const TypedefMap& typedefs,
+    const std::unordered_set<std::string_view>& class_names,
+    std::string_view scope) {
+  if (m.unpacked_dims.size() != 1 || m.unpacked_dims[0] == nullptr)
+    return false;
+  const Expr* dim = m.unpacked_dims[0];
+  const bool kNamed =
+      dim->kind == ExprKind::kIdentifier ||
+      (dim->kind == ExprKind::kMemberAccess && dim->is_scope_resolution);
+  if (!kNamed) return false;
+  const DataType kSpelled = TypeSpelledBy(dim);
+  const DataType& end = LastTypeInChain(kSpelled, typedefs);
+  return NamesScopedClass(end, scope, class_names) ||
+         NamesClass(end, class_names);
+}
+
+static void RestoreWrittenName(StructMember& m) {
+  if (!m.sized_as_handle) return;
+  m.type_name = m.written_type_name;
+  m.scope_name = m.written_scope_name;
+  m.outer_scope_names = m.written_outer_scope_names;
+  m.resolved_width = m.written_resolved_width;
+  m.sized_as_handle = false;
+}
+
+static void SizeAsHandle(StructMember& m, std::string_view type_name,
+                         std::string_view scope_name,
+                         const std::vector<std::string_view>& outer_scopes) {
+  m.sized_as_handle = true;
+  m.written_type_name = m.type_name;
+  m.written_scope_name = m.scope_name;
+  m.written_outer_scope_names = m.outer_scope_names;
+  m.written_resolved_width = m.resolved_width;
+  m.type_name = type_name;
+  m.scope_name = scope_name;
+  m.outer_scope_names = outer_scopes;
+  m.resolved_width = kClassMemberHandleWidth;
+}
+
 void SizeClassHandleMembers(
     DataType& dt, const TypedefMap& typedefs,
     const std::unordered_set<std::string_view>& class_names,
     std::string_view scope) {
   for (StructMember& m : dt.struct_members) {
+    RestoreWrittenName(m);
+    m.indexed_by_class = IndexNamesClass(m, typedefs, class_names, scope);
     DataType written;
     written.kind = m.type_kind;
     written.type_name = m.type_name;
@@ -215,10 +258,8 @@ void SizeClassHandleMembers(
     const DataType& end = LastTypeInChain(written, typedefs);
     const bool kScoped = NamesScopedClass(end, scope, class_names);
     if (!kScoped && !NamesClass(end, class_names)) continue;
-    m.type_name = end.type_name;
-    m.scope_name = kScoped ? scope : end.scope_name;
-    m.outer_scope_names = end.outer_scope_names;
-    m.resolved_width = kClassMemberHandleWidth;
+    SizeAsHandle(m, end.type_name, kScoped ? scope : end.scope_name,
+                 end.outer_scope_names);
   }
 }
 
@@ -226,7 +267,9 @@ static bool SizedAlike(const DataType& a, const DataType& b) {
   for (std::size_t i = 0; i < a.struct_members.size(); ++i) {
     const StructMember& x = a.struct_members[i];
     const StructMember& y = b.struct_members[i];
-    if (x.resolved_width != y.resolved_width || x.nested_type != y.nested_type)
+    if (x.resolved_width != y.resolved_width ||
+        x.nested_type != y.nested_type ||
+        x.indexed_by_class != y.indexed_by_class)
       return false;
   }
   return true;

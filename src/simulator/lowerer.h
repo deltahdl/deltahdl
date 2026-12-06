@@ -80,6 +80,7 @@ class Lowerer {
   void LowerTopModules(const std::vector<RtlirModule*>& tops);
   void LowerTopNamedBy(const Expr* conn);
   void LowerParams(const RtlirModule* mod);
+  void LowerParamsAwaitingImports();
   void LowerParam(const RtlirModule& mod, const RtlirParamDecl& p,
                   std::string_view full);
   bool LowerUnpackedParam(const RtlirParamDecl& p, std::string_view full);
@@ -260,6 +261,7 @@ class Lowerer {
   std::unordered_map<const RtlirModule*, std::string> instance_prefixes_;
   std::vector<std::function<void()>> deferred_param_fills_;
   std::vector<std::function<void()>> enum_constant_param_fills_;
+  std::vector<std::function<void()>> params_awaiting_imports_;
   std::vector<std::function<void()>> deferred_var_inits_;
   std::unordered_set<const Variable*> deferred_init_vars_;
   bool var_inits_ran_ = false;

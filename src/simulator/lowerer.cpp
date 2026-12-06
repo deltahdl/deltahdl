@@ -218,6 +218,7 @@ void Lowerer::LowerModule(const RtlirModule* mod) {
   RegisterEnumTypes(mod);
   RegisterParamEnumTypes(mod);
   LowerImports(mod);
+  LowerParamsAwaitingImports();
   for (auto* cls : mod->class_decls) RegisterModuleClassDecl(mod, cls);
   RegisterChildInstanceKeys(mod);
   LowerModuleVariables({}, mod);

@@ -160,7 +160,7 @@ TEST(ArrayMemberInvalidIndex,
 
 std::string TableValueRow(std::string_view v) {
   return std::format(
-      "    $display(\"%0d %0d %0d %0d %0d %0d %b %0d\\n\", {0}.e == null,\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %b %0d\", {0}.e == null,\n"
       "             {0}.ea[1] == null, {0}.h == null, {0}.v == null, {0}.a,\n"
       "             {0}.b, {0}.g, {0}.k);\n",
       v);

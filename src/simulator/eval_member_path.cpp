@@ -664,7 +664,8 @@ bool NonexistentMemberIsZero(const StructFieldInfo& f, SimContext& ctx) {
                                  ? ctx.FindTypeKind(f.type_name)
                                  : f.type_kind;
   if (kKind == DataTypeKind::kEnum) {
-    const EnumTypeInfo* info = ctx.FindEnumType(f.type_name);
+    const EnumTypeInfo* info =
+        f.type_name.empty() ? nullptr : ctx.FindEnumType(f.type_name);
     return info != nullptr ? !info->is_4state : !f.is_4state_enum;
   }
   return kKind == DataTypeKind::kEvent ||
@@ -673,9 +674,16 @@ bool NonexistentMemberIsZero(const StructFieldInfo& f, SimContext& ctx) {
 }
 
 static Logic4Vec NullMemberBits(const StructFieldInfo& f, Arena& arena) {
-  const bool kOneEvent =
-      f.type_kind == DataTypeKind::kEvent && f.elem_count == 0;
-  return MakeLogic4VecVal(arena, f.width, kOneEvent ? kNullEventMember : 0);
+  Logic4Vec bits = MakeLogic4VecVal(arena, f.width, 0);
+  if (f.type_kind != DataTypeKind::kEvent) return bits;
+  for (uint32_t at = 0; at + kEventMemberHandleWidth <= f.width;
+       at += kEventMemberHandleWidth) {
+    DepositBitField(
+        bits, at,
+        MakeLogic4VecVal(arena, kEventMemberHandleWidth, kNullEventMember),
+        kEventMemberHandleWidth);
+  }
+  return bits;
 }
 
 static void GiveMembersTheirTableValues(Logic4Vec& value,
@@ -699,7 +707,7 @@ Logic4Vec NonexistentAggregateElement(const StructTypeInfo& layout,
                                       SimContext& ctx, Arena& arena) {
   Logic4Vec value = MakeAllX(arena, layout.total_width);
   GiveMembersTheirTableValues(value, layout, 0, ctx, arena);
-  ApplyLayoutDefaults(value, layout, 0, ctx, arena);
+  ApplyLayoutInitializers(value, layout, ctx, arena);
   return value;
 }
 

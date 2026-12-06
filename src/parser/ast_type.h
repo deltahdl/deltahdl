@@ -87,6 +87,12 @@ struct StructMember {
   uint32_t resolved_width = 0;
   std::vector<DataType> type_params;
   std::vector<std::string_view> outer_scope_names;
+  bool sized_as_handle = false;
+  bool indexed_by_class = false;
+  std::string_view written_type_name;
+  std::string_view written_scope_name;
+  std::vector<std::string_view> written_outer_scope_names;
+  uint32_t written_resolved_width = 0;
 };
 
 struct DataType {

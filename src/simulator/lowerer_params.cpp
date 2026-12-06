@@ -3,6 +3,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "common/arena.h"
 #include "common/types.h"
@@ -27,19 +28,6 @@
 #include "simulator/vcd_dump_state.h"
 
 namespace delta {
-
-void Lowerer::LowerParams(const RtlirModule* mod) {
-  for (const auto& p : mod->params) {
-    auto* full = arena_.Create<std::string>(
-        inst_prefix_ + std::string(p.gen_block_prefix) + std::string(p.name));
-    ctx_.Vcd().MarkVcdParameter(*full);
-    LowerParam(*mod, p, *full);
-  }
-  for (const auto& redefined : mod->block_param_overrides) {
-    ctx_.RegisterBlockParamOverride(inst_prefix_, redefined.decl,
-                                    redefined.init);
-  }
-}
 
 static void BindParamLayout(const RtlirParamDecl& p, std::string_view full,
                             uint32_t width, SimContext& ctx, Arena& arena) {
@@ -102,6 +90,36 @@ static bool HasOneUnsizedDim(const RtlirParamDecl& p) {
   return p.unpacked_dims != nullptr && p.unpacked_dims->size() == 1 &&
          (p.unpacked_dims->front() == nullptr ||
           IsQueueDim(p.unpacked_dims->front()));
+}
+
+static bool ParamAwaitsImports(const RtlirParamDecl& p, SimContext& ctx) {
+  return !p.is_unbounded && !HasOneUnsizedDim(p) && p.unpacked_bounds.empty() &&
+         !p.is_resolved && !UnfoldedParamEvaluable(p, ctx);
+}
+
+void Lowerer::LowerParams(const RtlirModule* mod) {
+  for (const auto& p : mod->params) {
+    auto* full = arena_.Create<std::string>(
+        inst_prefix_ + std::string(p.gen_block_prefix) + std::string(p.name));
+    ctx_.Vcd().MarkVcdParameter(*full);
+    if (ParamAwaitsImports(p, ctx_)) {
+      params_awaiting_imports_.emplace_back(
+          [this, mod, &p, full] { LowerParam(*mod, p, *full); });
+      continue;
+    }
+    LowerParam(*mod, p, *full);
+  }
+  for (const auto& redefined : mod->block_param_overrides) {
+    ctx_.RegisterBlockParamOverride(inst_prefix_, redefined.decl,
+                                    redefined.init);
+  }
+}
+
+void Lowerer::LowerParamsAwaitingImports() {
+  std::vector<std::function<void()>> awaiting =
+      std::move(params_awaiting_imports_);
+  params_awaiting_imports_.clear();
+  for (const auto& lower : awaiting) lower();
 }
 
 static QueueObject* CreateParamQueue(const RtlirParamDecl& p, const Expr* dim,

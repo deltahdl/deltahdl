@@ -557,6 +557,7 @@ void Lowerer::LowerChildInstance(const RtlirModuleInst& child) {
   LowerParams(child.resolved);
   RecordSpecifyScope(child.resolved);
   LowerImports(child.resolved);
+  LowerParamsAwaitingImports();
   RegisterEnumTypes(child.resolved);
   RegisterParamEnumTypes(child.resolved);
   std::vector<const ClassDecl*> fresh_classes =

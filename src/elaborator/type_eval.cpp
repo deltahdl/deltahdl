@@ -11,6 +11,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/queue_dim.h"
+#include "elaborator/type_spelled_by.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -178,7 +179,13 @@ bool IsDynamicArrayMember(const StructMember& m) {
 bool IsAssocArrayMember(const StructMember& m, const TypedefMap* typedefs) {
   if (m.unpacked_dims.size() != 1) return false;
   const Expr* dim = m.unpacked_dims[0];
-  if (dim == nullptr || dim->kind != ExprKind::kIdentifier) return false;
+  if (dim == nullptr) return false;
+  if (m.indexed_by_class || dim->kind == ExprKind::kTypeRef) return true;
+  if (dim->kind == ExprKind::kMemberAccess) {
+    return typedefs != nullptr && dim->is_scope_resolution &&
+           typedefs->contains(TypeChainKey(TypeSpelledBy(dim)));
+  }
+  if (dim->kind != ExprKind::kIdentifier) return false;
   if (dim->text == "*" || IsTypeKeyword(dim->text)) return true;
   return typedefs != nullptr && typedefs->contains(dim->text);
 }

@@ -210,6 +210,8 @@ Logic4Vec EvalDefaultForElement(const Expr* value, const StructTypeInfo* layout,
 
 void ApplyLayoutDefaults(Logic4Vec& value, const StructTypeInfo& layout,
                          uint32_t base, SimContext& ctx, Arena& arena);
+void ApplyLayoutInitializers(Logic4Vec& value, const StructTypeInfo& layout,
+                             SimContext& ctx, Arena& arena);
 void ApplyVariableLayoutDefaults(std::string_view name, Variable* var,
                                  SimContext& ctx, Arena& arena);
 Logic4Vec EvalStructPatternValue(const Expr* expr, const StructTypeInfo* info,

@@ -276,20 +276,37 @@ void ApplyVariableLayoutDefaults(std::string_view name, Variable* var,
     ApplyLayoutDefaults(var->value, *layout, 0, ctx, arena);
 }
 
-void ApplyLayoutDefaults(Logic4Vec& value, const StructTypeInfo& layout,
-                         uint32_t base, SimContext& ctx, Arena& arena) {
+struct MemberDefaultFill {
+  bool fresh_handles;
+  SimContext& ctx;
+  Arena& arena;
+};
+
+static void ApplyMemberDefaults(Logic4Vec& value, const StructTypeInfo& layout,
+                                uint32_t base, const MemberDefaultFill& fill) {
   if (layout.is_union) return;
   for (const auto& f : layout.fields) {
     if (f.default_expr != nullptr) {
-      Logic4Vec v = EvalStructMemberValue(f.default_expr, f, ctx, arena);
-      DepositBitField(value, base + f.bit_offset, MemberBits(v, f.width, arena),
-                      f.width);
+      Logic4Vec v =
+          EvalStructMemberValue(f.default_expr, f, fill.ctx, fill.arena);
+      DepositBitField(value, base + f.bit_offset,
+                      MemberBits(v, f.width, fill.arena), f.width);
     } else if (f.nested != nullptr) {
-      ApplyLayoutDefaults(value, *f.nested, base + f.bit_offset, ctx, arena);
-    } else {
-      InitHandleMember(value, base + f.bit_offset, f, ctx);
+      ApplyMemberDefaults(value, *f.nested, base + f.bit_offset, fill);
+    } else if (fill.fresh_handles) {
+      InitHandleMember(value, base + f.bit_offset, f, fill.ctx);
     }
   }
+}
+
+void ApplyLayoutDefaults(Logic4Vec& value, const StructTypeInfo& layout,
+                         uint32_t base, SimContext& ctx, Arena& arena) {
+  ApplyMemberDefaults(value, layout, base, {true, ctx, arena});
+}
+
+void ApplyLayoutInitializers(Logic4Vec& value, const StructTypeInfo& layout,
+                             SimContext& ctx, Arena& arena) {
+  ApplyMemberDefaults(value, layout, 0, {false, ctx, arena});
 }
 
 Logic4Vec EvalItemForLayout(const Expr* item, const StructTypeInfo* layout,
