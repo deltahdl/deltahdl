@@ -16,11 +16,13 @@ SHORT_SHA = (
     re.compile(r"head_sha=([0-9a-fA-F]{6,39})(?![0-9a-zA-Z])"),
     re.compile(r"\bgh\s+run\s+list\b[^;&|\n]*?\s-c\s+[\"']?([0-9a-fA-F]{6,39})(?![0-9a-zA-Z])"),
 )
-GIT = r"(?:^|[\s;&|(])git\s+(?:-C\s+\S+\s+)?"
-COMMIT = re.compile(GIT + r"commit\b")
-PUSH = re.compile(GIT + r"push\b")
-ADD = re.compile(GIT + r"add\s+([^;&|\n<>]+)")
-GH_ISSUE = re.compile(r"(?:^|[\s;&|(])gh\s+issue\s+(create|edit|view|close|reopen|comment)\b([^;&|\n]*)")
+COMMAND_START = r"(?:^|[;&|(`]|\b(?:do|then|else)\s)\s*"
+GIT = COMMAND_START + r"git\s+(?:-[Cc]\s+\S+\s+)*"
+COMMIT = re.compile(GIT + r"commit\b", re.M)
+PUSH = re.compile(GIT + r"push\b", re.M)
+ADD = re.compile(GIT + r"add\s+([^;&|\n<>]+)", re.M)
+GH_ISSUE = re.compile(COMMAND_START + r"gh\s+issue\s+(create|edit|view|close|reopen|comment)\b([^;&|\n]*)", re.M)
+HEREDOC_START = re.compile(r"(?<!<)<<-?(?!<)\s*(['\"]?)([A-Za-z_]\w*)\1")
 HEREDOC = re.compile(r"\bcommit\b[^\n]*?-F\s*-[^\n]*?<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\2[ \t]*(?:\n|$)", re.S)
 MESSAGE_ARG = re.compile(r"\s-m\s*(\"(?:\\.|[^\"\\])*\"|'[^']*')")
 MESSAGE_FILE = re.compile(r"\s-F\s*(?!-\s)([^\s;&|]+)")
@@ -64,8 +66,22 @@ def unquote(argument):
     return argument[1:-1]
 
 
-def commit_message(command, root):
-    start = COMMIT.search(command).start()
+def outside_heredocs(command):
+    lines = command.split("\n")
+    index = 0
+    while index < len(lines):
+        delimiters = [found.group(2) for found in HEREDOC_START.finditer(lines[index])]
+        index += 1
+        for delimiter in delimiters:
+            while index < len(lines) and lines[index].strip() != delimiter:
+                lines[index] = " " * len(lines[index])
+                index += 1
+            index += 1
+    return "\n".join(lines)
+
+
+def commit_message(command, visible, root):
+    start = COMMIT.search(visible).start()
     found = HEREDOC.search(command, start)
     if found:
         return found.group(3)
@@ -242,27 +258,28 @@ def tree_findings(root, entries):
 
 def change_findings(command, root):
     problems, notes = [], []
-    if COMMIT.search(command):
-        message = commit_message(command, root)
+    visible = outside_heredocs(command)
+    if COMMIT.search(visible):
+        message = commit_message(command, visible, root)
         if message is not None:
             problems += message_problems("The commit message", message)
-        found, noted = tree_findings(root, commit_entries(command, root))
+        found, noted = tree_findings(root, commit_entries(visible, root))
         problems += found
         notes += noted
-    if PUSH.search(command):
+    if PUSH.search(visible):
         entries, messages = push_entries(root)
         for short, message in messages:
             problems += message_problems(f"Commit {short}", message)
         found, noted = tree_findings(root, entries)
         problems += [problem for problem in found if problem not in problems]
         notes += [note for note in noted if note not in notes]
-    blocks = [rules.COMMIT_RULES] + notes if COMMIT.search(command) or PUSH.search(command) else []
+    blocks = [rules.COMMIT_RULES] + notes if COMMIT.search(visible) or PUSH.search(visible) else []
     return problems, blocks
 
 
 def issue_blocks(data, command):
     blocks = []
-    for verb, arguments in GH_ISSUE.findall(command):
+    for verb, arguments in GH_ISSUE.findall(outside_heredocs(command)):
         if verb == "close":
             blocks.append(rules.CLOSE_RULES)
         elif verb == "view":
