@@ -539,8 +539,7 @@ TEST(TaggedUnionValidation,
   EXPECT_EQ(f.diag.ErrorCount(), 22u);
 }
 
-TEST(TaggedUnionValidation,
-     DISABLED_TypedefOfADynamicMemberReportedWhereverDeclared) {
+TEST(TaggedUnionValidation, TypedefOfADynamicMemberReportedWhereverDeclared) {
   ElabFixture f;
   ElaborateSrc(
       "typedef int da_t [];\n"
@@ -657,8 +656,7 @@ TEST(TaggedUnionValidation,
   }
 }
 
-TEST(TaggedUnionValidation,
-     DISABLED_ClassHandleMemberOfAPackedTaggedUnionReported) {
+TEST(TaggedUnionValidation, ClassHandleMemberOfAPackedTaggedUnionReported) {
   ElabFixture f;
   ElaborateSrc(
       "class C; endclass\n"
@@ -674,6 +672,62 @@ TEST(TaggedUnionValidation,
         << line;
   }
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(TaggedUnionValidation,
+     AnUntaggedUnionMemberNamedByItsPackagesOwnTypedefIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package pk;\n"
+      "  typedef string s_t;\n"
+      "  typedef event e_t;\n"
+      "  typedef union tagged { s_t m; int i; } good;\n"
+      "  typedef union { s_t m; int i; } bad_s;\n"
+      "  typedef union { e_t m; int i; } bad_e;\n"
+      "endpackage\n"
+      "module top;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "string type can only be used in tagged unions", 5,
+                            "7.3.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "event type can only be used in tagged unions", 6,
+                            "7.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(TaggedUnionValidation,
+     ADynamicMemberNamedByAPackageOrSubroutineTypedefIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package pk;\n"
+      "  typedef int da_t [];\n"
+      "  typedef int q_t [$];\n"
+      "  typedef int fx_t [2];\n"
+      "  typedef union { da_t d; int i; } bd;\n"
+      "  typedef union { q_t d; int i; } bq;\n"
+      "  typedef union { fx_t d; int i; } ok;\n"
+      "  typedef union tagged { da_t d; q_t q; int i; } okt;\n"
+      "endpackage\n"
+      "module t;\n"
+      "  function automatic void f;\n"
+      "    typedef int la_t [string];\n"
+      "    typedef la_t lb_t;\n"
+      "    union { la_t d; int i; } a;\n"
+      "    union { lb_t d; int i; } b;\n"
+      "    union tagged { la_t d; int i; } c;\n"
+      "  endfunction\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {5, 6, 14, 15}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "dynamic array, associative array or queue "
+                              "member 'd' can only be used in tagged unions",
+                              line, "7.3.2"))
+        << line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 4u);
 }
 
 }  // namespace

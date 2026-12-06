@@ -325,7 +325,7 @@ TEST(PackedStructValidation, MemberTypesAreJudgedThroughNamesAndNesting) {
   }
 }
 
-TEST(PackedStructValidation, DISABLED_ClassHandleMemberIsReported) {
+TEST(PackedStructValidation, ClassHandleMemberIsReported) {
   ElabFixture f;
   ElaborateSrc(
       "class C; endclass\n"
@@ -379,6 +379,177 @@ TEST(PackedStructValidation,
     EXPECT_TRUE(ReportedError(diags, message, line, "7.2.1")) << line;
   }
   EXPECT_EQ(f.diag.ErrorCount(), std::size(kReports));
+}
+
+TEST(PackedStructValidation,
+     AMemberNamedByItsPackagesOwnUnpackedTypedefIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package pk;\n"
+      "  typedef struct { int a; } us;\n"
+      "  typedef struct packed { bit [3:0] a; } pp;\n"
+      "  typedef logic [2:0] v_t;\n"
+      "  typedef struct packed { pp m; v_t n; } ok;\n"
+      "  typedef struct packed { us m; bit b; } bad;\n"
+      "endpackage\n"
+      "module top;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "type of member 'm' is not allowed in a packed structure", 6, "7.2.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+constexpr std::string_view kClassInPackedStruct =
+    "type of member 'h' is not allowed in a packed structure";
+
+TEST(PackedStructValidation, ClassHandleMemberReportedThroughEveryName) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C; endclass\n"
+      "typedef C CT;\n"
+      "typedef CT CT2;\n"
+      "class P #(int W = 1); endclass\n"
+      "class O; class N; endclass endclass\n"
+      "package pk; class Q; endclass endpackage\n"
+      "package qk; class R; endclass endpackage\n"
+      "module t;\n"
+      "  import qk::*;\n"
+      "  parameter type T = C;\n"
+      "  struct packed { CT2 h; bit b; } s1;\n"
+      "  struct packed { pk::Q h; bit b; } s2;\n"
+      "  struct packed { R h; bit b; } s3;\n"
+      "  struct packed { P #(4) h; bit b; } s4;\n"
+      "  struct packed { O::N h; bit b; } s5;\n"
+      "  struct packed { T h; bit b; } s6;\n"
+      "  struct packed { bit [3:0] h; bit b; } ok;\n"
+      "endmodule\n"
+      "class G #(type T = bit);\n"
+      "  typedef T alias_t;\n"
+      "  typedef struct packed { alias_t a; bit b; } s_t;\n"
+      "endclass\n",
+      f);
+  for (uint32_t line = 11; line <= 16; ++line) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kClassInPackedStruct, line,
+                              "7.2.1"))
+        << line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 6u);
+}
+
+TEST(PackedStructValidation,
+     ClassHandleMemberReportedThroughAHeaderTypeParameter) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C; endclass\n"
+      "module child #(parameter type T = int);\n"
+      "  struct packed { T h; bit b; } s;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  child #(.T(C)) u();\n"
+      "  child v();\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(), kClassInPackedStruct, 3, "7.2.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(PackedStructValidation, ClassHandleMemberReportedWhereverDeclared) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C; endclass\n"
+      "typedef struct packed { C h; bit b; } cu_t;\n"
+      "struct packed { C h; bit b; } cu_v;\n"
+      "function automatic void uf;\n"
+      "  struct packed { C h; bit b; } v;\n"
+      "endfunction\n"
+      "package pk;\n"
+      "  class Q; endclass\n"
+      "  typedef struct packed { Q h; bit b; } own_t;\n"
+      "  typedef struct packed { C h; bit b; } cu_t;\n"
+      "  struct packed { Q h; bit b; } v;\n"
+      "endpackage\n"
+      "interface ifc;\n"
+      "  struct packed { C h; bit b; } v;\n"
+      "endinterface\n"
+      "program pr;\n"
+      "  struct packed { C h; bit b; } v;\n"
+      "endprogram\n"
+      "checker ck;\n"
+      "  struct packed { C h; bit b; } v;\n"
+      "endchecker\n"
+      "class K;\n"
+      "  struct packed { C h; bit b; } p;\n"
+      "  typedef struct packed { C h; bit b; } t;\n"
+      "endclass\n"
+      "module top;\n"
+      "  ifc ii(); pr p(); ck c();\n"
+      "  class L;\n"
+      "    struct packed { C h; bit b; } p;\n"
+      "  endclass\n"
+      "  if (1) begin : g\n"
+      "    struct packed { C h; bit b; } v;\n"
+      "  end\n"
+      "  function automatic void f;\n"
+      "    typedef struct packed { C h; bit b; } t;\n"
+      "    struct packed { C h; bit b; } v;\n"
+      "  endfunction\n"
+      "  task automatic tk;\n"
+      "    struct packed { C h; bit b; } v;\n"
+      "  endtask\n"
+      "  initial begin\n"
+      "    struct packed { C h; bit b; } v;\n"
+      "  end\n"
+      "  struct packed { C h; bit b; } m;\n"
+      "  struct packed { bit [7:0] h; bit b; } ok;\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line :
+       {2, 3, 5, 9, 10, 11, 14, 17, 20, 23, 24, 29, 32, 35, 36, 39, 42, 44}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kClassInPackedStruct, line,
+                              "7.2.1"))
+        << line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 18u);
+}
+
+TEST(PackedStructValidation, MemberNamedByATypedefOfAnUnpackedArrayIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef byte fx_t [4];\n"
+      "typedef bit da_t [];\n"
+      "typedef bit q_t [$];\n"
+      "typedef bit aa_t [int];\n"
+      "typedef bit [3:0] nib_t;\n"
+      "typedef fx_t fx2_t;\n"
+      "module t;\n"
+      "  struct packed { fx_t a; bit b; } s1;\n"
+      "  struct packed { da_t a; bit b; } s2;\n"
+      "  struct packed { q_t a; bit b; } s3;\n"
+      "  struct packed { aa_t a; bit b; } s4;\n"
+      "  struct packed { fx2_t a; bit b; } s5;\n"
+      "  union soft { fx_t a; bit [7:0] b; } u1;\n"
+      "  union tagged packed { da_t a; bit [7:0] b; } u2;\n"
+      "  union tagged packed { aa_t a; bit [7:0] b; } u3;\n"
+      "  struct packed { nib_t a; bit b; } ok;\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  for (uint32_t line = 8; line <= 12; ++line) {
+    EXPECT_TRUE(ReportedError(
+        diags, "unpacked array member 'a' is not allowed in a packed structure",
+        line, "7.2.1"))
+        << line;
+  }
+  for (uint32_t line = 13; line <= 15; ++line) {
+    EXPECT_TRUE(ReportedError(
+        diags, "unpacked array member 'a' is not allowed in a packed union",
+        line, "7.2.1"))
+        << line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 8u);
 }
 
 }  // namespace

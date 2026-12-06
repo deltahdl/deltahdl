@@ -1,14 +1,18 @@
 #include <cstddef>
 #include <format>
 #include <functional>
+#include <optional>
 #include <string_view>
 #include <vector>
 
 #include "common/diagnostic.h"
 #include "elaborator/aggregate_shape.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/covergroup_variables.h"
 #include "elaborator/declared_types.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/implication_operator_rules.h"
@@ -224,18 +228,82 @@ void Elaborator::ValidatePerDeclarationRulesInUnitClass(const ClassDecl* cls) {
   ReportClassImplicationOperators(cls, diag_);
 }
 
-static TypedefMap PackageScopeTypedefs(const PackageDecl& pkg,
-                                       const TypedefMap& typedefs) {
-  TypedefMap scoped = typedefs;
-  const std::size_t kPrefix = pkg.name.size() + 2;
-  for (const auto& [key, type] : typedefs) {
-    if (key.size() <= kPrefix || !key.starts_with(pkg.name) ||
-        key.substr(pkg.name.size(), 2) != "::" ||
-        key.find("::", kPrefix) != std::string_view::npos)
-      continue;
-    scoped.insert_or_assign(key.substr(kPrefix), type);
+static std::optional<std::string_view> PackageMemberName(std::string_view key,
+                                                         std::string_view pkg) {
+  const std::size_t kPrefix = pkg.size() + 2;
+  if (key.size() <= kPrefix || !key.starts_with(pkg) ||
+      key.substr(pkg.size(), 2) != "::" ||
+      key.find("::", kPrefix) != std::string_view::npos)
+    return std::nullopt;
+  return key.substr(kPrefix);
+}
+
+template <typename Table>
+static Table PackageScoped(const Table& table, const PackageDecl& pkg) {
+  Table scoped = table;
+  for (const auto& [key, value] : table) {
+    if (auto name = PackageMemberName(key, pkg.name))
+      scoped.insert_or_assign(*name, value);
   }
   return scoped;
+}
+
+static NameSet PackageScopeClassNames(const PackageDecl& pkg,
+                                      const NameSet& class_names) {
+  NameSet scoped = class_names;
+  for (std::string_view key : class_names) {
+    if (auto name = PackageMemberName(key, pkg.name)) scoped.insert(*name);
+  }
+  return scoped;
+}
+
+static ScopeMap PackageScopeConstants(const PackageDecl& pkg,
+                                      const ScopeMap& cu_param_scope) {
+  ScopeMap constants = PackageConstants(cu_param_scope, pkg);
+  for (const ModuleItem* item : pkg.items)
+    BindPackageImportConstants(&pkg, item, cu_param_scope, constants);
+  return constants;
+}
+
+using ModuleLookup = std::function<const ModuleDecl*(std::string_view)>;
+
+static DeclaredTypeVisit UnitDeclaredTypeCheck(
+    const AggregateShapeCtx& ctx,
+    const std::function<bool(std::string_view)>& names_covergroup,
+    const ModuleLookup& find_module) {
+  return [&ctx, &names_covergroup, &find_module](const DeclaredType& declared) {
+    CheckDeclaredTypeRules(declared, ctx, names_covergroup);
+    ValidateVirtualInterfaceType(declared.type, declared.loc, find_module,
+                                 ctx.diag);
+  };
+}
+
+void Elaborator::CheckUnitScopeDeclaredTypes() {
+  const std::function<bool(std::string_view)> kCovergroups =
+      UnitCovergroups(unit_);
+  const ModuleLookup kFindModule = [this](std::string_view name) {
+    return FindModule(name);
+  };
+  const TypeShapeTables kUnit{typedefs_, td_array_dims_, class_names_};
+  const AggregateShapeCtx kUnitCtx{kUnit, &cu_param_scope_, diag_};
+  const DeclaredTypeVisit kUnitCheck =
+      UnitDeclaredTypeCheck(kUnitCtx, kCovergroups, kFindModule);
+  for (const ModuleItem* item : unit_->cu_items)
+    ForEachUnitItemDeclaredType(item, kUnitCheck);
+  for (const auto* cls : unit_->classes)
+    ForEachClassDeclaredType(cls, kUnitCheck);
+  for (const PackageDecl* pkg : unit_->packages) {
+    const TypedefMap kTypedefs = PackageScoped(typedefs_, *pkg);
+    const auto kDims = PackageScoped(td_array_dims_, *pkg);
+    const NameSet kClasses = PackageScopeClassNames(*pkg, class_names_);
+    const ScopeMap kConstants = PackageScopeConstants(*pkg, cu_param_scope_);
+    const TypeShapeTables kTables{kTypedefs, kDims, kClasses};
+    const AggregateShapeCtx kCtx{kTables, &kConstants, diag_};
+    const DeclaredTypeVisit kCheck =
+        UnitDeclaredTypeCheck(kCtx, kCovergroups, kFindModule);
+    for (const ModuleItem* item : pkg->items)
+      ForEachItemDeclaredType(item, kCheck);
+  }
 }
 
 void Elaborator::ValidatePerDeclarationRulesInUnitScopes() {
@@ -249,26 +317,7 @@ void Elaborator::ValidatePerDeclarationRulesInUnitScopes() {
     if (pkg != nullptr) ValidatePerDeclarationRulesInScopeItems(pkg->items);
   }
   CheckUnitNettypeUses(unit_, nettype_names_, diag_);
-  const auto kCheckUnder = [this](const TypedefMap& typedefs) {
-    return [this, &typedefs](const DeclaredType& declared) {
-      CheckDeclaredTypeRules(
-          declared,
-          AggregateShapeCtx{
-              TypeShapeTables{typedefs, td_array_dims_, class_names_}, nullptr,
-              diag_},
-          UnitCovergroups(unit_));
-      ValidateVirtualInterfaceType(
-          declared.type, declared.loc,
-          [this](std::string_view name) { return FindModule(name); }, diag_);
-    };
-  };
-  ForEachUnitScopeDeclaredType(unit_, kCheckUnder(typedefs_));
-  for (const PackageDecl* pkg : unit_->packages) {
-    const TypedefMap kScoped = PackageScopeTypedefs(*pkg, typedefs_);
-    const DeclaredTypeVisit kVisit = kCheckUnder(kScoped);
-    for (const ModuleItem* item : pkg->items)
-      ForEachItemDeclaredType(item, kVisit);
-  }
+  CheckUnitScopeDeclaredTypes();
   const UnitScopeNames kNames{cu_scope_names_, cu_param_scope_, typedefs_,
                               class_names_};
   if (units_.views.empty()) {

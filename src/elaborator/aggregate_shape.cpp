@@ -5,6 +5,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -12,6 +13,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/unpacked_array_type.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 
@@ -168,6 +170,28 @@ bool IsUnpackedAggregate(const DataType* type) {
          !type->is_packed && !type->is_soft;
 }
 
+static std::vector<Expr*> MemberUnpackedDims(const StructMember& m,
+                                             const TypeShapeTables& tables) {
+  return WithTypedefDims(MemberWrittenType(m), m.unpacked_dims, tables).dims;
+}
+
+static bool NamesClass(std::string_view scope, std::string_view name,
+                       const TypeShapeTables& tables) {
+  if (scope.empty()) return tables.class_names.contains(name);
+  const std::string kKey = std::string(scope) + "::" + std::string(name);
+  return tables.class_names.contains(std::string_view(kKey));
+}
+
+static bool HoldsClassHandle(const StructMember& m, const DataType* own,
+                             const TypeShapeTables& tables) {
+  if (own != nullptr) {
+    return own->kind == DataTypeKind::kNamed &&
+           NamesClass(own->scope_name, own->type_name, tables);
+  }
+  return m.type_kind == DataTypeKind::kNamed &&
+         NamesClass(m.scope_name, m.type_name, tables);
+}
+
 static void CheckPackedStructMemberTypes(const DataType& dtype, SourceLoc loc,
                                          const AggregateShapeCtx& ctx) {
   if (!dtype.is_packed && !dtype.is_soft) return;
@@ -179,14 +203,15 @@ static void CheckPackedStructMemberTypes(const DataType& dtype, SourceLoc loc,
     if (m.type_kind == DataTypeKind::kVoid && tagged_union) continue;
     const DataType* own = MemberOwnType(m, ctx.tables.typedefs);
     DataTypeKind kind = own != nullptr ? own->kind : m.type_kind;
-    if (!IsLegalPackedMemberType(kind) || IsUnpackedAggregate(own)) {
+    if (!IsLegalPackedMemberType(kind) || IsUnpackedAggregate(own) ||
+        HoldsClassHandle(m, own, ctx.tables)) {
       ctx.diag.Error(loc,
                      std::format("type of member '{}' is not allowed in a {}",
                                  m.name, container),
                      Subclause("7.2.1"));
       continue;
     }
-    if (!m.unpacked_dims.empty()) {
+    if (!MemberUnpackedDims(m, ctx.tables).empty()) {
       ctx.diag.Error(
           loc,
           std::format("unpacked array member '{}' is not allowed in a {}",
@@ -198,7 +223,7 @@ static void CheckPackedStructMemberTypes(const DataType& dtype, SourceLoc loc,
 
 static bool HasDynamicDimension(const StructMember& m,
                                 const TypeShapeTables& tables) {
-  for (const Expr* dim : m.unpacked_dims) {
+  for (const Expr* dim : MemberUnpackedDims(m, tables)) {
     if (!IsFixedSizeUnpackedDim(dim, tables)) return true;
   }
   return false;

@@ -504,7 +504,7 @@ TEST(PackedUnionValidation,
   }
 }
 
-TEST(PackedUnionValidation, DISABLED_ClassHandleMembersReported) {
+TEST(PackedUnionValidation, ClassHandleMembersReported) {
   ElabFixture f;
   ElaborateSrc(
       "class C; endclass\n"
@@ -525,6 +525,27 @@ TEST(PackedUnionValidation, DISABLED_ClassHandleMembersReported) {
         ReportedError(f.diag.Diagnostics(), kNotIntegral, line, "7.2.1"))
         << line;
   }
+}
+
+TEST(PackedUnionValidation,
+     AMemberNamedByItsPackagesOwnTypedefTakesThatTypesWidth) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package pk;\n"
+      "  typedef struct packed { logic [3:0] a; bit b; } st;\n"
+      "  typedef logic [4:0] v_t;\n"
+      "  typedef union packed { logic [4:0] w; st v; } un;\n"
+      "  typedef union packed { v_t w; st v; } vn;\n"
+      "  typedef union packed { logic [3:0] w; st v; } bad;\n"
+      "endpackage\n"
+      "module top;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "packed union member 'v' has width 5 but first member 'w' has width 4", 6,
+      "7.3.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
 }  // namespace

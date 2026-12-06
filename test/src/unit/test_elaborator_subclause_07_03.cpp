@@ -323,7 +323,7 @@ TEST(UnionDeclarationValidation, DynamicMemberOfANestedStructureIsReported) {
 }
 
 TEST(UnionDeclarationValidation,
-     DISABLED_TypedefOfADynamicArrayQueueOrAssociativeArrayIsReported) {
+     TypedefOfADynamicArrayQueueOrAssociativeArrayIsReported) {
   ElabFixture f;
   ElaborateSrc(
       "module t;\n"

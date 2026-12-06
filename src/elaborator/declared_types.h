@@ -10,17 +10,23 @@
 namespace delta {
 
 struct ClassDecl;
-struct CompilationUnit;
 struct DataType;
 struct Expr;
 struct ModuleDecl;
 struct ModuleItem;
+
+struct LocalScope {
+  std::vector<const ModuleItem*> typedefs;
+  std::vector<std::string_view> constants;
+  const LocalScope* outer = nullptr;
+};
 
 struct DeclaredType {
   const DataType& type;
   const std::vector<Expr*>& unpacked_dims;
   SourceLoc loc;
   const ModuleItem* nettype = nullptr;
+  const LocalScope* locals = nullptr;
 };
 
 using DeclaredTypeVisit = std::function<void(const DeclaredType&)>;
@@ -34,8 +40,8 @@ void ForEachItemDeclaredType(const ModuleItem* item,
 void ForEachClassDeclaredType(const ClassDecl* cls,
                               const DeclaredTypeVisit& visit);
 
-void ForEachUnitScopeDeclaredType(const CompilationUnit* unit,
-                                  const DeclaredTypeVisit& visit);
+void ForEachUnitItemDeclaredType(const ModuleItem* item,
+                                 const DeclaredTypeVisit& visit);
 
 void CheckDeclaredTypeRules(
     const DeclaredType& declared, const AggregateShapeCtx& ctx,

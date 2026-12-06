@@ -710,6 +710,7 @@ class Elaborator : public ElaboratorClassRules {
   void CheckRandsequenceNamesIn(const std::vector<ModuleItem*>& items);
 
   void ValidatePerDeclarationRulesInUnitScopes();
+  void CheckUnitScopeDeclaredTypes();
 
   void ValidateConstantFunctionCalls(const ModuleDecl* decl);
   void ValidateTaskCallsInExpressions(const ModuleDecl* decl);

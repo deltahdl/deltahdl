@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string_view>
 
 #include "fixture_elaborator.h"
@@ -303,35 +304,149 @@ TEST(StructAssignmentValidation,
   EXPECT_EQ(f.diag.ErrorCount(), 8u);
 }
 
-TEST(
-    StructAssignmentValidation,
-    DISABLED_NonConstantMemberDefaultReportedForPackageVariablesFunctionsAndSubroutineTypes) {
+TEST(StructAssignmentValidation,
+     NonConstantMemberDefaultReportedInAPackageTheUnitAndTheirClasses) {
   ElabFixture f;
   ElaborateSrc(
+      "package q;\n"
+      "  parameter int QP = 2;\n"
+      "  parameter int QI = 3;\n"
+      "endpackage\n"
+      "parameter int UP = 1;\n"
+      "int g;\n"
+      "struct { int a = g; } ug;\n"
+      "struct { int a = UP; int b = q::QP; } uk;\n"
+      "function automatic void uf;\n"
+      "  typedef struct { int a = g; } t;\n"
+      "endfunction\n"
+      "class K #(int W = 1);\n"
+      "  localparam int L = 2;\n"
+      "  typedef enum { E0, E1 } e_t;\n"
+      "  int k;\n"
+      "  typedef struct { int a = k; } kb_t;\n"
+      "  typedef struct { int a = W; int b = L; e_t c = E1; } kg_t;\n"
+      "endclass\n"
       "package p;\n"
+      "  import q::QI;\n"
+      "  parameter int P = 4;\n"
+      "  localparam int L = 5;\n"
+      "  typedef enum { A, B } e_t;\n"
       "  int v;\n"
       "  typedef struct { int a = v; } pb_t;\n"
-      "  typedef struct { int a = 3; } pg_t;\n"
+      "  struct { int a = v; } pv;\n"
+      "  typedef struct { int a = 3; int b = P; int c = L; } pg_t;\n"
+      "  typedef struct { e_t e = B; int r = q::QP; int i = QI; } ph_t;\n"
+      "  function automatic void pf;\n"
+      "    typedef struct { int a = v; } t;\n"
+      "  endfunction\n"
+      "  class C;\n"
+      "    int k;\n"
+      "    typedef struct { int a = k; } cb_t;\n"
+      "  endclass\n"
       "endpackage\n"
+      "module t;\n"
+      "  class M #(int W = 1);\n"
+      "    localparam int L = 2;\n"
+      "    typedef struct { int a = W; int b = L; } mg_t;\n"
+      "  endclass\n"
+      "endmodule\n",
+      f);
+  for (uint32_t line : {7, 10, 16, 25, 26, 30, 34}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(), kNotConstant, line, "7.2.2"))
+        << line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 7u);
+}
+
+TEST(StructAssignmentValidation,
+     DISABLED_NonConstantMemberDefaultReportedForANonConstantFunctionCall) {
+  ElabFixture f;
+  ElaborateSrc(
       "module t;\n"
       "  int cnt;\n"
       "  function int nc(); return cnt; endfunction\n"
       "  struct { int a = nc(); } fb;\n"
+      "  function int cf(int x); return x * 2; endfunction\n"
+      "  struct { int a = cf(3); } fk;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNotConstant, 4, "7.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(StructAssignmentValidation,
+     NonConstantMemberDefaultReportedInTasksFunctionsAndBlocks) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  int cnt;\n"
       "  task tk;\n"
       "    typedef struct { int a = cnt; } m_t;\n"
       "    typedef struct { int a = 4; } ok_t;\n"
       "  endtask\n"
       "  function void fn;\n"
+      "    localparam int L = 2;\n"
+      "    typedef enum { X, Y } e_t;\n"
       "    typedef struct { int a = cnt; } m_t;\n"
+      "    typedef struct { int a = L; e_t e = Y; } g_t;\n"
+      "    struct { int a = L; } lv;\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    typedef struct { int a = cnt; } b_t;\n"
+      "    fork\n"
+      "      typedef struct { int a = cnt; } f_t;\n"
+      "    join\n"
+      "  end\n"
+      "  function void h;\n"
+      "    localparam int M = 1;\n"
+      "    struct { int a = M; } hv;\n"
       "  endfunction\n"
       "endmodule\n",
       f);
-  const auto& diags = f.diag.Diagnostics();
-  EXPECT_TRUE(ReportedError(diags, kNotConstant, 3, "7.2.2"));
-  EXPECT_TRUE(ReportedError(diags, kNotConstant, 9, "7.2.2"));
-  EXPECT_TRUE(ReportedError(diags, kNotConstant, 11, "7.2.2"));
-  EXPECT_TRUE(ReportedError(diags, kNotConstant, 15, "7.2.2"));
+  for (uint32_t line : {4, 10, 15, 17}) {
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(), kNotConstant, line, "7.2.2"))
+        << line;
+  }
   EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
+TEST(StructAssignmentValidation,
+     PackedAndUnionMemberDefaultsReportedInEveryLocalScope) {
+  ElabFixture f;
+  ElaborateSrc(
+      "function automatic void uf;\n"
+      "  typedef struct packed { int x = 1; } k_t;\n"
+      "endfunction\n"
+      "package p;\n"
+      "  function automatic void pf;\n"
+      "    typedef struct { union { int a; } u; int n = 1; } u_t;\n"
+      "  endfunction\n"
+      "endpackage\n"
+      "class K;\n"
+      "  task tk;\n"
+      "    typedef struct packed { int x = 1; } k_t;\n"
+      "  endtask\n"
+      "endclass\n"
+      "module t;\n"
+      "  initial begin\n"
+      "    typedef struct packed { int x = 1; } k_t;\n"
+      "    typedef logic [3:0] n_t;\n"
+      "    typedef union packed { n_t a; logic [3:0] b; } ok_t;\n"
+      "    fork\n"
+      "      typedef struct { union { int a; } u; int n = 1; } u_t;\n"
+      "    join\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(diags, kPacked, 2, "7.2.2"));
+  EXPECT_TRUE(ReportedError(diags, kUnion, 6, "7.2.2"));
+  EXPECT_TRUE(ReportedError(diags, kPacked, 11, "7.2.2"));
+  EXPECT_TRUE(ReportedError(diags, kPacked, 16, "7.2.2"));
+  EXPECT_TRUE(ReportedError(diags, kUnion, 20, "7.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 5u);
 }
 
 TEST(StructAssignmentValidation,
@@ -394,7 +509,7 @@ TEST(StructAssignmentValidation,
 }
 
 TEST(StructAssignmentValidation,
-     DISABLED_PackedAndUnionMemberDefaultsReportedInsideTasksAndFunctions) {
+     PackedAndUnionMemberDefaultsReportedInsideTasksAndFunctions) {
   ElabFixture f;
   ElaborateSrc(
       "module t;\n"
@@ -415,6 +530,26 @@ TEST(StructAssignmentValidation,
   EXPECT_TRUE(ReportedError(diags, kPacked, 8, "7.2.2"));
   EXPECT_TRUE(ReportedError(diags, kUnion, 9, "7.2.2"));
   EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
+TEST(StructAssignmentValidation,
+     ADefaultBesideItsPackagesOwnUnionTypedefIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package pk;\n"
+      "  typedef union { int a; bit [31:0] b; } un_t;\n"
+      "  typedef struct { int a; } st_t;\n"
+      "  typedef struct { st_t s; int k = 1; } ok;\n"
+      "  typedef struct { un_t u; int k = 1; } bad;\n"
+      "endpackage\n"
+      "module top;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "a member of an unpacked structure that contains "
+                            "a union cannot carry a default value of its own",
+                            5, "7.2.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
 }  // namespace
