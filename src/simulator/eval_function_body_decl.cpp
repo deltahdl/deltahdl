@@ -76,10 +76,19 @@ const StructTypeInfo* DeclaredTypeLayout(const DataType& type,
   return InlineAggregateLayout(type, ctx);
 }
 
+static bool BindLocalLayout(std::string_view name, const DataType& type,
+                            SimContext& ctx) {
+  if (type.kind != DataTypeKind::kStruct && type.kind != DataTypeKind::kUnion)
+    return BindNamedLayout(name, type, ctx);
+  RegisterAggregateLayout(name, &type, DeclaredTypeWidth(type, ctx), ctx,
+                          ctx.GetArena());
+  return true;
+}
+
 static void BindLocalAggregateLayout(std::string_view name,
                                      const DataType& type, const Expr* init,
                                      SimContext& ctx) {
-  if (!BindNamedLayout(name, type, ctx)) return;
+  if (!BindLocalLayout(name, type, ctx)) return;
   if (init != nullptr && init->kind == ExprKind::kTagged &&
       init->rhs != nullptr) {
     ctx.SetVariableTag(name, init->rhs->text);

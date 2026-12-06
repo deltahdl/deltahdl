@@ -60,7 +60,7 @@ TEST(StructureMemberKinds, DISABLED_VirtualInterfaceMemberReachesItsInstance) {
       "6\n");
 }
 
-TEST(InPlaceAggregateLocals, DISABLED_FunctionLocalsHoldTheirMembers) {
+TEST(InPlaceAggregateLocals, FunctionLocalsHoldTheirMembers) {
   SimFixture f;
   EXPECT_EQ(RunCapture(
                 "module t;\n"
@@ -81,6 +81,40 @@ TEST(InPlaceAggregateLocals, DISABLED_FunctionLocalsHoldTheirMembers) {
                 "endmodule\n",
                 f),
             "5a 7 1234 a\n13\n");
+}
+
+TEST(InPlaceAggregateLocals, FunctionLocalMembersFollowEachWriteAndTheReturn) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  function automatic int fa();\n"
+          "    struct packed {logic [7:0] p; logic [7:0] n;} FL = 16'h1234;\n"
+          "    struct {logic [7:0] p; logic [7:0] n;} UL = '{8'h12, 8'h34};\n"
+          "    union packed {logic [7:0] p; logic [7:0] n;} QL = 8'h5a;\n"
+          "    struct packed {logic [7:0] p; logic [7:0] n;} WL;\n"
+          "    struct packed {logic [7:0] p; logic [7:0] n;} AL;\n"
+          "    AL = 16'h5678;\n"
+          "    WL.p = 8'h56;\n"
+          "    $display(\"%h %h | %h %h | %h | %h %h | %h %h\", FL.p, FL.n, "
+          "UL.p, UL.n, QL.n, WL, WL.p, AL.p, AL.n);\n"
+          "    return FL.p;\n"
+          "  endfunction\n"
+          "  function static void gs();\n"
+          "    struct packed {logic [7:0] p; logic [7:0] n;} GL;\n"
+          "    GL = 16'h1234;\n"
+          "    GL.n = 8'h99;\n"
+          "    $display(\"%h %h %h\", GL.p, GL.n, GL);\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    int r;\n"
+          "    r = fa();\n"
+          "    $display(\"%h\", r);\n"
+          "    gs();\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "12 34 | 12 34 | 5a | 56xx 56 | 56 78\n00000012\n12 99 1299\n");
 }
 
 TEST(InPlaceAggregateLocals, MethodTaskAndBlockLocalsHoldTheirMembers) {
