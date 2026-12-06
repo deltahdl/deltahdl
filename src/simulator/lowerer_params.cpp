@@ -88,13 +88,12 @@ static const Expr* ParamValueExpr(const RtlirParamDecl& p) {
 }
 
 static bool HasUnsizedFirstDim(const RtlirParamDecl& p) {
-  return p.unpacked_dims != nullptr && !p.unpacked_dims->empty() &&
-         (p.unpacked_dims->front() == nullptr ||
-          IsQueueDim(p.unpacked_dims->front()));
+  return p.unpacked_dims != nullptr && (p.unpacked_dims->front() == nullptr ||
+                                        IsQueueDim(p.unpacked_dims->front()));
 }
 
 static bool HasAssocFirstDim(const RtlirParamDecl& p, SimContext& ctx) {
-  return p.unpacked_dims != nullptr && !p.unpacked_dims->empty() &&
+  return p.unpacked_dims != nullptr &&
          IsAssocIndexDim(p.unpacked_dims->front(), ctx);
 }
 
