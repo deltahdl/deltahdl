@@ -378,4 +378,45 @@ TEST(ParameterElementInvalidIndex,
   EXPECT_FALSE(f.has_errors);
 }
 
+constexpr std::string_view kArraysOfArrays =
+    "  localparam int N = 2;\n"
+    "  int d [][2] = '{'{1, 2}, '{3, 4}};\n"
+    "  int q [$][$] = '{'{5}, '{6, 7}};\n"
+    "  int s [string][$] = '{\"x\": '{8, 9}};\n"
+    "  logic [3:0] f [int][1:0] = '{3: '{4'h1, 4'h2}};\n"
+    "  int e [][N] = '{'{10, 11}};\n";
+
+std::string ArraysOfArraysReads(std::string_view prefix) {
+  return std::format(
+      "  initial begin\n"
+      "    {0}q[0].push_back(12);\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d\", {0}d[1][0], {0}d[1][1],\n"
+      "        {0}d.size(), {0}q[1][1], {0}q[0].size(), {0}q[0][1]);\n"
+      "    $display(\"%0d %0d %0d %h %h %0d %0d\", {0}s[\"x\"][1],\n"
+      "        {0}s[\"x\"].size(), {0}s.num(), {0}f[3][1], {0}f[3][0],\n"
+      "        {0}e[0][1], {0}e.size());\n"
+      "  end\n",
+      prefix);
+}
+
+TEST(ArrayRowIndexing,
+     APackagesOrTheUnitsArrayWhoseElementIsAnArrayHoldsEachElementsArray) {
+  const std::string kPlaces[] = {
+      std::format("package pk;\n{}endpackage\nmodule t;\n{}endmodule\n",
+                  kArraysOfArrays, ArraysOfArraysReads("pk::")),
+      std::format("package pk;\n{}endpackage\nmodule t;\n  import pk::*;\n"
+                  "{}endmodule\n",
+                  kArraysOfArrays, ArraysOfArraysReads("")),
+      std::format("{}module t;\n{}endmodule\n", kArraysOfArrays,
+                  ArraysOfArraysReads("")),
+      std::format("module t;\n{}{}endmodule\n", kArraysOfArrays,
+                  ArraysOfArraysReads("")),
+  };
+  for (const std::string& src : kPlaces) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), "3 4 2 7 2 12\n9 2 1 1 2 11 1\n") << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
+}
+
 }  // namespace

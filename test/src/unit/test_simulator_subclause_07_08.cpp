@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
 #include <string_view>
 
@@ -657,6 +658,49 @@ TEST(AssocArraySimulation,
       "endmodule\n",
       f);
   LowerRunAndCheck(f, design, {{"r1", 7u}, {"r2", 5u}});
+}
+
+constexpr std::string_view kAssocsOfAssocs =
+    "  typedef bit [3:0] k_t;\n"
+    "  int ai [int][string];\n"
+    "  int as [string][int];\n"
+    "  int aw [int][*];\n"
+    "  int ak [int][k_t];\n";
+
+std::string AssocsOfAssocsReads(std::string_view prefix) {
+  return std::format(
+      "  initial begin\n"
+      "    {0}ai[1][\"k\"] = 4; {0}ai[1][\"m\"] = 5; {0}ai[2][\"k\"] = 6;\n"
+      "    {0}as[\"x\"][-3] = 7; {0}aw[1][8'hA5] = 8; {0}ak[1][20] = 9;\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d\", {0}ai[1][\"k\"], "
+      "{0}ai.num(),\n"
+      "        {0}ai[1].num(), {0}ai[1].exists(\"m\"), "
+      "{0}ai[2].exists(\"m\"),\n"
+      "        {0}ai[2][\"k\"]);\n"
+      "    $display(\"%0d %0d %0d %0d\", {0}as[\"x\"][-3], {0}aw[1][8'hA5],\n"
+      "        {0}ak[1][4], {0}ak[1].num());\n"
+      "  end\n",
+      prefix);
+}
+
+TEST(AssocArraySimulation,
+     APackagesOrTheUnitsAssocOfAssocKeepsAnInnerArrayPerKey) {
+  const std::string kPlaces[] = {
+      std::format("package pk;\n{}endpackage\nmodule t;\n{}endmodule\n",
+                  kAssocsOfAssocs, AssocsOfAssocsReads("pk::")),
+      std::format("package pk;\n{}endpackage\nmodule t;\n  import pk::*;\n"
+                  "{}endmodule\n",
+                  kAssocsOfAssocs, AssocsOfAssocsReads("")),
+      std::format("{}module t;\n{}endmodule\n", kAssocsOfAssocs,
+                  AssocsOfAssocsReads("")),
+      std::format("module t;\n{}{}endmodule\n", kAssocsOfAssocs,
+                  AssocsOfAssocsReads("")),
+  };
+  for (const std::string& src : kPlaces) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), "4 2 2 1 0 6\n7 8 9 1\n") << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
 }
 
 }  // namespace

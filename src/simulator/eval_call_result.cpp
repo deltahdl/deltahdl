@@ -779,11 +779,7 @@ bool TryCallResultAssocAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (dst == nullptr) return false;
   std::optional<ReturnedAggregate> returned;
   EvalWithReturnedAggregate(stmt->rhs, ctx, arena, returned);
-  if (!returned || returned->assoc == nullptr) {
-    dst->int_data.clear();
-    dst->str_data.clear();
-    return true;
-  }
+  if (!returned || returned->assoc == nullptr) return true;
   dst->int_data = returned->assoc->int_data;
   dst->str_data = returned->assoc->str_data;
   return true;
