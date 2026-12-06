@@ -121,7 +121,8 @@ static void ResolveMemberIndexTypeRefs(
     const DataType& dt, Arena& arena,
     const std::function<void(DataType&)>& resolve) {
   for (const StructMember& m : dt.struct_members) {
-    ResolveTypeRefIndexDims(m.unpacked_dims, resolve, arena);
+    ResolveTypeRefIndexDims(
+        m.unpacked_dims, [&](DataType& type) { resolve(type); }, arena);
     if (m.nested_type != nullptr)
       ResolveMemberIndexTypeRefs(*m.nested_type, arena, resolve);
   }
