@@ -83,6 +83,8 @@ void ClassGcMarker::Assoc(const AssocArrayObject* assoc) {
   Words(assoc->default_value);
   for (const auto& [key, nested] : assoc->int_element_queues) Queue(nested);
   for (const auto& [key, nested] : assoc->str_element_queues) Queue(nested);
+  Queue(assoc->default_element_queue);
+  Assoc(assoc->default_element_assoc);
   for (const auto& [key, nested] : assoc->int_element_assocs) Assoc(nested);
   for (const auto& [key, nested] : assoc->str_element_assocs) Assoc(nested);
 }

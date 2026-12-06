@@ -16,6 +16,7 @@
 #include "simulator/assoc_index.h"
 #include "simulator/class_object.h"
 #include "simulator/deferred_caller.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_string.h"
 #include "simulator/evaluation.h"
@@ -301,27 +302,65 @@ void Lowerer::LowerDynArrayInit(QueueObject* q, const RtlirVariable& var) {
   InitQueueFromDeclInit(q, var.init_expr, ctx_, arena_);
 }
 
+namespace {
+
+struct AssocDeclItem {
+  Logic4Vec value;
+  QueueObject* elements = nullptr;
+  AssocArrayObject* inner = nullptr;
+};
+
+AssocArrayObject* InnerAssocOf(const AssocArrayObject& shape, const Expr* value,
+                               SimContext& ctx, Arena& arena) {
+  if (value->kind != ExprKind::kAssignmentPattern) {
+    if (const AssocArrayObject* src = FindAssocArrayOfBase(value, ctx, arena))
+      return arena.Create<AssocArrayObject>(*src);
+  }
+  auto* inner = arena.Create<AssocArrayObject>(shape);
+  InitAssocFromDeclInit(value, inner, ctx, arena);
+  return inner;
+}
+
+AssocDeclItem AssocDeclItemOf(const Expr* value, AssocArrayObject* aa,
+                              SimContext& ctx, Arena& arena) {
+  if (aa->elements_are_queues) {
+    return {AssocAllocValue(aa, arena),
+            AssocElementQueueFromItem(*aa, value, ctx, arena), nullptr};
+  }
+  if (aa->element_assoc != nullptr) {
+    return {AssocAllocValue(aa, arena), nullptr,
+            InnerAssocOf(*aa->element_assoc, value, ctx, arena)};
+  }
+  return {OwnRhsWords(EvalExpr(value, ctx, arena), arena), nullptr, nullptr};
+}
+
+}  // namespace
+
 static void StoreAssocDeclEntry(const Expr* key, const Expr* value,
                                 AssocArrayObject* aa, SimContext& ctx,
                                 Arena& arena) {
-  QueueObject* elements = nullptr;
-  Logic4Vec val;
-  if (aa->elements_are_queues) {
-    elements = AssocElementQueueFromItem(*aa, value, ctx, arena);
-    val = AssocAllocValue(aa, arena);
-  } else {
-    val = OwnRhsWords(EvalExpr(value, ctx, arena), arena);
-  }
+  AssocDeclItem item = AssocDeclItemOf(value, aa, ctx, arena);
   if (aa->is_string_key) {
     std::string text = StripQuotes(key->text);
-    aa->str_data[text] = val;
-    if (elements != nullptr) aa->str_element_queues[text] = elements;
+    aa->str_data[text] = item.value;
+    if (item.elements != nullptr) aa->str_element_queues[text] = item.elements;
+    if (item.inner != nullptr) aa->str_element_assocs[text] = item.inner;
     return;
   }
   AssocIndex index = AssocIntKey(EvalExpr(key, ctx, arena), aa->is_wildcard,
                                  aa->index_width, aa->is_index_signed);
-  aa->int_data[index] = val;
-  if (elements != nullptr) aa->int_element_queues[index] = elements;
+  aa->int_data[index] = item.value;
+  if (item.elements != nullptr) aa->int_element_queues[index] = item.elements;
+  if (item.inner != nullptr) aa->int_element_assocs[index] = item.inner;
+}
+
+static void StoreAssocDeclDefault(const Expr* value, AssocArrayObject* aa,
+                                  SimContext& ctx, Arena& arena) {
+  AssocDeclItem item = AssocDeclItemOf(value, aa, ctx, arena);
+  aa->default_value = item.value;
+  aa->default_element_queue = item.elements;
+  aa->default_element_assoc = item.inner;
+  aa->has_default = true;
 }
 
 void InitAssocFromDeclInit(const Expr* init, AssocArrayObject* aa,
@@ -331,9 +370,7 @@ void InitAssocFromDeclInit(const Expr* init, AssocArrayObject* aa,
     if (i >= init->elements.size()) break;
     const auto* key = init->pattern_keys[i];
     if (key->text == "default") {
-      aa->has_default = true;
-      aa->default_value =
-          OwnRhsWords(EvalExpr(init->elements[i], ctx, arena), arena);
+      StoreAssocDeclDefault(init->elements[i], aa, ctx, arena);
     } else {
       StoreAssocDeclEntry(key, init->elements[i], aa, ctx, arena);
     }

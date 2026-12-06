@@ -1,4 +1,3 @@
-#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -9,10 +8,12 @@
 #include "simulator/class_object.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_array_element_assoc.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_struct_property.h"
 #include "simulator/evaluation.h"
+#include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -44,37 +45,29 @@ bool TryAssocMapAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return true;
 }
 
-static std::string StripAssocKeyQuotes(std::string_view key) {
-  if (key.size() >= 2 && key.front() == '"' && key.back() == '"')
-    return std::string(key.substr(1, key.size() - 2));
-  return std::string(key);
+static AssocArrayObject* AssocLiteralTarget(const Expr* lhs, SimContext& ctx,
+                                            Arena& arena) {
+  if (lhs->kind == ExprKind::kIdentifier) return ctx.FindAssocArray(lhs->text);
+  if (lhs->kind == ExprKind::kSelect)
+    return ElementAssocOfSelect(lhs, ctx, arena, true);
+  if (lhs->kind == ExprKind::kMemberAccess && lhs->is_scope_resolution)
+    return FindAssocArrayOfBase(lhs, ctx, arena);
+  return nullptr;
 }
 
 bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (stmt->lhs->kind != ExprKind::kIdentifier) return false;
   if (!stmt->rhs || stmt->rhs->kind != ExprKind::kAssignmentPattern)
     return false;
   if (stmt->rhs->pattern_keys.empty()) return false;
-  auto* aa = ctx.FindAssocArray(stmt->lhs->text);
+  auto* aa = AssocLiteralTarget(stmt->lhs, ctx, arena);
   if (!aa) return false;
   aa->int_data.clear();
   aa->str_data.clear();
-  const Expr* rhs = stmt->rhs;
-  for (size_t i = 0; i < rhs->pattern_keys.size(); ++i) {
-    if (i >= rhs->elements.size()) break;
-    const auto* key = rhs->pattern_keys[i];
-    auto val = EvalExpr(rhs->elements[i], ctx, arena);
-    if (key->text == "default") {
-      aa->has_default = true;
-      aa->default_value = val;
-    } else if (aa->is_string_key) {
-      aa->str_data[StripAssocKeyQuotes(key->text)] = val;
-    } else {
-      auto key_val = EvalExpr(key, ctx, arena);
-      aa->int_data[AssocIntKey(key_val, aa->is_wildcard, aa->index_width,
-                               aa->is_index_signed)] = val;
-    }
-  }
+  aa->int_element_queues.clear();
+  aa->str_element_queues.clear();
+  aa->int_element_assocs.clear();
+  aa->str_element_assocs.clear();
+  InitAssocFromDeclInit(stmt->rhs, aa, ctx, arena);
   return true;
 }
 

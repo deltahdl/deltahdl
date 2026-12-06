@@ -579,4 +579,35 @@ TEST(ArrayPatternElaboration, PortWithUnpackedDimensionsCountedAgainstThem) {
                             7, "10.9.1"));
 }
 
+TEST(ArrayLiteralElaboration,
+     AKeyedItemThatLeavesAnElementOfItsSubarrayUncoveredIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  int f [int][2] = '{3: '{1: 9}};\n"
+      "  int g [int][2] = '{3: '{1: 9, default: 2}};\n"
+      "  int m [2][2] = '{0: '{1: 5}, default: '{0, 0}};\n"
+      "  int n [2][2] = '{0: '{1: 5, 0: 4}, default: '{0, 0}};\n"
+      "  int q [$][2] = '{'{0: 1}};\n"
+      "  int r [$][2] = '{'{0: 1, 1: 2}};\n"
+      "  int k [int][2] = '{default: '{1: 7}};\n"
+      "  int w [int][2][2] = '{1: '{0: '{1: 3}, default: 6}};\n"
+      "  int x [int][2][2] = '{1: '{0: '{1: 3, 0: 2}, default: 6}};\n"
+      "endmodule\n",
+      f);
+  for (int line : {2, 4, 6, 8, 9}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "keyed array pattern does not cover all elements",
+                              line, "10.9.1"))
+        << line;
+  }
+  for (int line : {3, 5, 7, 10}) {
+    EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
+                               "keyed array pattern does not cover all "
+                               "elements",
+                               line, "10.9.1"))
+        << line;
+  }
+}
+
 }  // namespace

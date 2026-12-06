@@ -227,7 +227,9 @@ struct AssocArrayObject {
   std::vector<FixedDimShape> element_inner_dims;
   std::map<AssocIndex, QueueObject*> int_element_queues;
   std::map<std::string, QueueObject*> str_element_queues;
+  QueueObject* default_element_queue = nullptr;
   const AssocArrayObject* element_assoc = nullptr;
+  const AssocArrayObject* default_element_assoc = nullptr;
   std::map<AssocIndex, AssocArrayObject*> int_element_assocs;
   std::map<std::string, AssocArrayObject*> str_element_assocs;
   uint32_t Size() const;

@@ -1,5 +1,6 @@
 #include "simulator/eval_array_element_queue.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -19,6 +20,7 @@
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/pattern_type_key.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -88,6 +90,29 @@ QueueObject* NewElementQueue(const ElementQueueShape& shape, Arena& arena) {
   return q;
 }
 
+const QueueObject* ElementQueueAt(const QueueObject& outer, size_t pos) {
+  auto it = outer.element_queues.find(outer.ElementQueueKeyAt(pos));
+  return it == outer.element_queues.end() ? nullptr : it->second;
+}
+
+QueueObject* CopyElementQueue(const QueueObject* src,
+                              const ElementQueueShape& shape, Arena& arena) {
+  if (src == nullptr) return NewElementQueue(shape, arena);
+  ElementQueueShape empty = shape;
+  empty.fixed_size = 0;
+  QueueObject* copy = NewElementQueue(empty, arena);
+  for (const Logic4Vec& value : src->elements)
+    copy->elements.push_back(OwnRhsWords(value, arena));
+  FitToFixedSize(copy, shape.fixed_size, arena);
+  copy->AllocateIdsForAppended();
+  for (size_t i = 0; copy->elements_are_queues && i < copy->elements.size();
+       ++i) {
+    copy->element_queues[copy->ElementQueueKeyAt(i)] =
+        CopyElementQueue(ElementQueueAt(*src, i), ShapeOf(*copy), arena);
+  }
+  return copy;
+}
+
 template <typename Key>
 struct KeyedEntries {
   std::map<Key, Logic4Vec>& data;
@@ -98,9 +123,12 @@ template <typename Key>
 QueueObject* AssocElementQueue(AssocArrayObject* aa, KeyedEntries<Key> entries,
                                const Key& key, bool allocate, Arena& arena) {
   if (entries.data.count(key) == 0) {
-    if (!allocate) return NewElementQueue(ShapeOf(*aa), arena);
+    QueueObject* fresh =
+        CopyElementQueue(aa->default_element_queue, ShapeOf(*aa), arena);
+    if (!allocate) return fresh;
     entries.data.emplace(key, AssocAllocValue(aa, arena));
-    entries.queues.erase(key);
+    entries.queues[key] = fresh;
+    return fresh;
   }
   QueueObject*& q = entries.queues[key];
   if (q == nullptr) q = NewElementQueue(ShapeOf(*aa), arena);
@@ -183,12 +211,60 @@ QueueObject* OfFixedElement(const Expr* sel, SimContext& ctx, Arena& arena) {
                        std::to_string(idx.ToUint64()) + "]");
 }
 
+bool HoldsAnArray(const Expr* value, SimContext& ctx, Arena& arena) {
+  return value->kind == ExprKind::kAssignmentPattern ||
+         value->kind == ExprKind::kConcatenation ||
+         FindQueueOfBase(value, ctx, arena) != nullptr ||
+         (value->kind == ExprKind::kIdentifier &&
+          ctx.FindArrayInfo(value->text) != nullptr);
+}
+
+Expr* SubarrayDefault(const Expr* keyed, const ElementQueueShape& shape,
+                      SimContext& ctx, Arena& arena) {
+  const size_t kKeyed =
+      std::min(keyed->pattern_keys.size(), keyed->elements.size());
+  for (size_t i = 0; i < kKeyed; ++i) {
+    if (keyed->pattern_keys[i]->text != "default") continue;
+    Expr* value = keyed->elements[i];
+    if (shape.levels == 0 || HoldsAnArray(value, ctx, arena)) return value;
+    auto* wrapped = arena.Create<Expr>(*keyed);
+    wrapped->pattern_keys.assign(1, keyed->pattern_keys[i]);
+    wrapped->elements.assign(1, value);
+    return wrapped;
+  }
+  return keyed->elements.front();
+}
+
+const Expr* PositionalItems(const Expr* item, const ElementQueueShape& shape,
+                            uint32_t size, SimContext& ctx, Arena& arena) {
+  if (size == 0 || item->kind != ExprKind::kAssignmentPattern ||
+      item->pattern_keys.empty())
+    return item;
+  Expr* fallback = SubarrayDefault(item, shape, ctx, arena);
+  auto* positional = arena.Create<Expr>(*item);
+  positional->pattern_keys.clear();
+  positional->elements.clear();
+  positional->elements.reserve(size);
+  for (uint32_t i = 0; i < size; ++i) {
+    const int64_t kIndex = shape.fixed_descending
+                               ? shape.fixed_lo + size - 1 - i
+                               : shape.fixed_lo + i;
+    const Expr* chosen =
+        IndexKeyedItem(item, static_cast<uint32_t>(kIndex), ctx, arena);
+    auto found = std::ranges::find(item->elements, chosen);
+    positional->elements.push_back(found != item->elements.end() ? *found
+                                                                 : fallback);
+  }
+  return positional;
+}
+
 QueueObject* FilledElementQueue(ElementQueueShape shape, const Expr* item,
                                 SimContext& ctx, Arena& arena) {
   const uint32_t kFixedSize = shape.fixed_size;
   shape.fixed_size = 0;
   QueueObject* q = NewElementQueue(shape, arena);
-  item = UnwrapTypedPattern(item);
+  item =
+      PositionalItems(UnwrapTypedPattern(item), shape, kFixedSize, ctx, arena);
   if (!FillQueueOfQueues(q, item, ctx, arena)) {
     bool listed = item->kind == ExprKind::kConcatenation ||
                   (item->kind == ExprKind::kAssignmentPattern &&
@@ -226,34 +302,10 @@ static void ResetToPlaceholders(QueueObject* q, size_t count, Arena& arena) {
   q->AssignFreshIds();
 }
 
-static const QueueObject* ElementQueueAt(const QueueObject& outer, size_t pos) {
-  auto it = outer.element_queues.find(outer.ElementQueueKeyAt(pos));
-  return it == outer.element_queues.end() ? nullptr : it->second;
-}
-
 const QueueObject* ElementQueueOrDefault(const QueueObject& outer, size_t pos,
                                          Arena& arena) {
   if (const QueueObject* q = ElementQueueAt(outer, pos)) return q;
   return NewElementQueue(ShapeOf(outer), arena);
-}
-
-static QueueObject* CopyElementQueue(const QueueObject* src,
-                                     const ElementQueueShape& shape,
-                                     Arena& arena) {
-  if (src == nullptr) return NewElementQueue(shape, arena);
-  ElementQueueShape empty = shape;
-  empty.fixed_size = 0;
-  QueueObject* copy = NewElementQueue(empty, arena);
-  for (const Logic4Vec& value : src->elements)
-    copy->elements.push_back(OwnRhsWords(value, arena));
-  FitToFixedSize(copy, shape.fixed_size, arena);
-  copy->AllocateIdsForAppended();
-  for (size_t i = 0; copy->elements_are_queues && i < copy->elements.size();
-       ++i) {
-    copy->element_queues[copy->ElementQueueKeyAt(i)] =
-        CopyElementQueue(ElementQueueAt(*src, i), ShapeOf(*copy), arena);
-  }
-  return copy;
 }
 
 void CopyElementQueues(const QueueObject& src, QueueObject* dst, Arena& arena) {

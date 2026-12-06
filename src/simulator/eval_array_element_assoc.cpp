@@ -22,18 +22,23 @@ struct KeyedAssocs {
   std::map<Key, AssocArrayObject*>& assocs;
 };
 
+const AssocArrayObject& FreshInner(const AssocArrayObject& outer) {
+  return outer.default_element_assoc != nullptr ? *outer.default_element_assoc
+                                                : *outer.element_assoc;
+}
+
 template <typename Key>
 AssocArrayObject* ElementAssoc(AssocArrayObject* outer,
                                KeyedAssocs<Key> entries, const Key& key,
                                bool allocate, Arena& arena) {
   if (entries.data.count(key) == 0) {
-    if (!allocate) return arena.Create<AssocArrayObject>(*outer->element_assoc);
+    if (!allocate) return arena.Create<AssocArrayObject>(FreshInner(*outer));
     entries.data.emplace(key, AssocAllocValue(outer, arena));
     entries.assocs.erase(key);
   }
   AssocArrayObject*& inner = entries.assocs[key];
   if (inner == nullptr)
-    inner = arena.Create<AssocArrayObject>(*outer->element_assoc);
+    inner = arena.Create<AssocArrayObject>(FreshInner(*outer));
   return inner;
 }
 

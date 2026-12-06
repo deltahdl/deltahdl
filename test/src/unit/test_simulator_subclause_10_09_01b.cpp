@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
@@ -518,6 +521,90 @@ TEST(ArrayLiteralSim, ADeclarationsPatternGivesShortrealLeavesTheirValues) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "1.0 2.5 -4.0 7.0\n");
+}
+
+constexpr std::string_view kKeyedElementArrays =
+    "  int s = 6;\n"
+    "  int row [3] = '{1, 2, 3};\n"
+    "  int qv [$] = '{4, 5, 6};\n"
+    "  int f [int][2] = '{1: '{1: 9, default: 2}, 2: '{default: 7},\n"
+    "                     3: '{0: 1, 1: 3}, 4: {5, 6}};\n"
+    "  int fd [int][1:0] = '{1: '{1: 9, default: 2}};\n"
+    "  int fa [int][0:1] = '{1: '{1: 9, default: 2}};\n"
+    "  int q [$][2] = '{'{1: 8, default: 0}};\n"
+    "  int d [][2] = '{'{default: 4}};\n"
+    "  int fdef [int][2] = '{default: '{1: 5, default: 0}};\n"
+    "  int g [int][2][3] = '{1: '{0: '{1, 2, 3}, default: 4},\n"
+    "                        2: '{0: {7, 8, 9}, default: s},\n"
+    "                        3: '{0: row, default: qv}};\n";
+
+std::string WithPrefix(std::string text, std::string_view prefix) {
+  for (size_t at = text.find('@'); at != std::string::npos;
+       at = text.find('@', at)) {
+    text.replace(at, 1, prefix);
+    at += prefix.size();
+  }
+  return text;
+}
+
+std::string KeyedElementReads(std::string_view prefix) {
+  return WithPrefix(
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", @f[1][0], @f[1][1],\n"
+      "        @f[2][1], @f[3][0], @f[3][1], @f[4][0], @f[4][1]);\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", @fd[1][1], "
+      "@fd[1][0],\n"
+      "        @fa[1][1], @fa[1][0], @q[0][1], @q[0][0], @d[0][0], @d[0][1]);\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d\", @fdef[9][1],\n"
+      "        @fdef[9][0], @g[1][0][2], @g[1][1][0], @g[1][1][2], "
+      "@g[2][0][0],\n"
+      "        @g[2][1][1], @g[3][0][1], @g[3][1][2]);\n",
+      prefix);
+}
+
+std::string KeyedElementAssigns(std::string_view prefix) {
+  return WithPrefix(
+      "    @f = '{9: '{0, 0}};\n"
+      "    @f = '{1: '{1: 9, default: 2}, 2: '{default: 7}, 3: '{0: 1, 1: 3},\n"
+      "           4: {5, 6}};\n"
+      "    @fd = '{1: '{1: 9, default: 2}};\n"
+      "    @fa = '{1: '{1: 9, default: 2}};\n"
+      "    @q = '{'{1: 8, default: 0}};\n"
+      "    @d = '{'{default: 4}};\n"
+      "    @fdef = '{default: '{1: 5, default: 0}};\n"
+      "    @g = '{1: '{0: '{1, 2, 3}, default: 4}, 2: '{0: {7, 8, 9},\n"
+      "           default: ms}, 3: '{0: mrow, default: mqv}};\n",
+      prefix);
+}
+
+constexpr std::string_view kKeyedElementsPrinted =
+    "2 9 7 1 3 5 6\n"
+    "9 2 9 2 8 0 4 4\n"
+    "5 0 3 4 4 7 6 2 6\n";
+
+std::vector<std::string> KeyedElementPlaces(bool assigned) {
+  auto body = [assigned](std::string_view prefix) {
+    return "  int ms = 6;\n  int mrow [3] = '{1, 2, 3};\n"
+           "  int mqv [$] = '{4, 5, 6};\n  initial begin\n" +
+           (assigned ? KeyedElementAssigns(prefix) : std::string()) +
+           KeyedElementReads(prefix) + "  end\n";
+  };
+  const std::string kDecls(kKeyedElementArrays);
+  return {
+      "module t;\n" + kDecls + body("") + "endmodule\n",
+      "package pk;\n" + kDecls + "endpackage\nmodule t;\n" + body("pk::") +
+          "endmodule\n",
+      kDecls + "module t;\n" + body("") + "endmodule\n",
+  };
+}
+
+TEST(KeyedElementArrayPattern, AnElementArrayWrittenWithKeysTakesEachElement) {
+  for (bool assigned : {false, true}) {
+    for (const std::string& src : KeyedElementPlaces(assigned)) {
+      SimFixture f;
+      EXPECT_EQ(RunCapture(src, f), kKeyedElementsPrinted) << src;
+      EXPECT_FALSE(f.has_errors) << src;
+    }
+  }
 }
 
 }  // namespace

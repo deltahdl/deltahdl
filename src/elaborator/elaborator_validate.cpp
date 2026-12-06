@@ -180,6 +180,22 @@ static bool ReportsFlatStructPattern(const ArrayPatternCheck& check,
   return false;
 }
 
+static bool CheckPositionalPattern(const ArrayPatternCheck& check,
+                                   const Expr* pattern,
+                                   const DataType& elem_type,
+                                   const PatternDim& dim, SourceLoc loc) {
+  if (ReportsFlatStructPattern(check, pattern, elem_type, loc)) return false;
+  auto count = PositionalItemCount(pattern);
+  if (dim.size && count && *count != *dim.size) {
+    check.diag.Error(loc,
+                     std::format("assignment pattern has {} elements, but "
+                                 "array dimension requires {}",
+                                 *count, *dim.size),
+                     Subclause("10.9.1"));
+  }
+  return true;
+}
+
 static void CheckPatternDims(const ArrayPatternCheck& check,
                              const Expr* pattern, const DataType& elem_type,
                              std::span<const PatternDim> dims, SourceLoc loc) {
@@ -187,18 +203,8 @@ static void CheckPatternDims(const ArrayPatternCheck& check,
   if (!pattern->pattern_keys.empty()) {
     CheckArrayPatternIndexKeys(check, pattern, loc);
     CheckArrayPatternCoverage(check, pattern, elem_type, dims[0], loc);
+  } else if (!CheckPositionalPattern(check, pattern, elem_type, dims[0], loc)) {
     return;
-  }
-  if (ReportsFlatStructPattern(check, pattern, elem_type, loc)) return;
-  const std::optional<int64_t> kDimSize = dims[0].size;
-  if (!kDimSize) return;
-  auto count = PositionalItemCount(pattern);
-  if (count && *count != *kDimSize) {
-    check.diag.Error(loc,
-                     std::format("assignment pattern has {} elements, but "
-                                 "array dimension requires {}",
-                                 *count, *kDimSize),
-                     Subclause("10.9.1"));
   }
   for (const Expr* e : pattern->elements)
     CheckPatternDims(check, e, elem_type, dims.subspan(1), loc);
