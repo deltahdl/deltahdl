@@ -400,18 +400,23 @@ const StructTypeInfo* StructLayoutOfOperand(const Expr* e, SimContext& ctx) {
   return field != nullptr ? field->nested : nullptr;
 }
 
-QueueObject* ResolveStructDynMember(const Expr* access, SimContext& ctx,
-                                    Arena& arena, bool write) {
+static const StructFieldInfo* HeldMemberOf(const Expr* access, SimContext& ctx,
+                                           StructRoot& root, uint32_t& offset) {
   std::string_view name;
   std::string path;
   if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
       !MemberChainPath(access, name, path)) {
     return nullptr;
   }
-  StructRoot root;
   if (!FindStructRoot(name, path, ctx, root)) return nullptr;
+  return ResolveStructField(root.info, path, &offset);
+}
+
+QueueObject* ResolveStructDynMember(const Expr* access, SimContext& ctx,
+                                    Arena& arena, bool write) {
+  StructRoot root;
   uint32_t offset = 0;
-  const StructFieldInfo* field = ResolveStructField(root.info, path, &offset);
+  const StructFieldInfo* field = HeldMemberOf(access, ctx, root, offset);
   if (field == nullptr || !field->is_dynamic) return nullptr;
   if (!write) {
     QueueObject* held = DynMemberQueue(
@@ -425,26 +430,19 @@ QueueObject* ResolveStructDynMember(const Expr* access, SimContext& ctx,
 
 AssocArrayObject* ResolveStructAssocMember(const Expr* access, SimContext& ctx,
                                            Arena& arena, bool write) {
-  std::string_view name;
-  std::string path;
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      !MemberChainPath(access, name, path)) {
-    return nullptr;
-  }
   StructRoot root;
-  if (!FindStructRoot(name, path, ctx, root)) return nullptr;
   uint32_t offset = 0;
-  const StructFieldInfo* field = ResolveStructField(root.info, path, &offset);
+  const StructFieldInfo* field = HeldMemberOf(access, ctx, root, offset);
   if (field == nullptr || !field->is_assoc) return nullptr;
-  if (!write) {
-    AssocArrayObject* held = AssocMemberObject(
-        ExtractBitField(arena, *root.value, offset, field->width));
-    return held != nullptr ? held : AssocMemberEmpty(*field, ctx);
+  if (write) {
+    AssocArrayObject* copy =
+        AssocMemberForWrite(*root.value, offset, *field, ctx);
+    if (root.var != nullptr) root.var->NotifyWatchers();
+    return copy;
   }
-  AssocArrayObject* copy =
-      AssocMemberForWrite(*root.value, offset, *field, ctx);
-  if (root.var != nullptr) root.var->NotifyWatchers();
-  return copy;
+  AssocArrayObject* held = AssocMemberObject(
+      ExtractBitField(arena, *root.value, offset, field->width));
+  return held != nullptr ? held : AssocMemberEmpty(*field, ctx);
 }
 
 static const StructFieldInfo* StaticStructMember(const Expr* access,

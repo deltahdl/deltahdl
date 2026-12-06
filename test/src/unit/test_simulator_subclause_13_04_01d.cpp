@@ -7,21 +7,13 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_array_return.h"
 
 using namespace delta;
 
 namespace {
 
-struct ArrayKind {
-  std::string_view tag;
-  std::string_view dims;
-  std::string_view pattern;
-  std::string_view fill;
-  std::string_view reads;
-  std::string_view printed;
-};
-
-constexpr ArrayKind kKinds[] = {
+constexpr ReturnedArrayKind kKinds[] = {
     {"q", "[$]", "'{5, 6, 7}",
      "{N}.push_back(5); {N}.push_back(6); {N}.push_back(7);",
      "{C}.size(), {C}[1]", "3 6 '{5, 6, 7}"},
@@ -32,85 +24,20 @@ constexpr ArrayKind kKinds[] = {
      "{C}[1], {C}[2]", "6 7 '{5, 6, 7}"},
 };
 
-constexpr std::string_view kWays[] = {"p", "n", "l"};
-
-std::string Replaced(std::string text, std::string_view marker,
-                     std::string_view with) {
-  for (std::size_t at = text.find(marker); at != std::string::npos;
-       at = text.find(marker, at + with.size())) {
-    text.replace(at, marker.size(), with);
-  }
-  return text;
-}
-
-std::string Body(const ArrayKind& kind, std::string_view way,
-                 std::string_view name) {
-  if (way == "p")
-    return std::string("return ") + std::string(kind.pattern) + ";";
-  if (way == "n") return Replaced(std::string(kind.fill), "{N}", name);
-  return "t_" + std::string(kind.tag) + " l; " +
-         Replaced(std::string(kind.fill), "{N}", "l") + " return l;";
-}
-
-std::string Typedefs() {
-  std::string text;
-  for (const ArrayKind& kind : kKinds) {
-    text += "  typedef int t_" + std::string(kind.tag) +
-            std::string(kind.dims) + ";\n";
-  }
-  return text;
-}
+std::string Typedefs() { return ReturnTypedefs(kKinds); }
 
 std::string Functions(std::string_view qualifier, std::string_view lifetime) {
-  std::string text;
-  for (const ArrayKind& kind : kKinds) {
-    for (std::string_view way : kWays) {
-      const std::string kName = std::string(kind.tag) + std::string(way);
-      text += "  " + std::string(qualifier) + "function " +
-              std::string(lifetime) + "t_" + std::string(kind.tag) + " " +
-              kName + "(); " + Body(kind, way, kName) + " endfunction\n";
-    }
-  }
-  return text;
+  return ReturnFunctions(kKinds, qualifier, lifetime);
 }
 
-std::string Variables() {
-  std::string text;
-  for (const ArrayKind& kind : kKinds) {
-    text += "  int v_" + std::string(kind.tag) + std::string(kind.dims) + ";\n";
-  }
-  return text;
-}
+std::string Variables() { return ReturnVariables(kKinds); }
 
 std::string Reads(std::string_view call_scope) {
-  std::string text;
-  for (const ArrayKind& kind : kKinds) {
-    for (std::string_view way : kWays) {
-      const std::string kCall = std::string(call_scope) +
-                                std::string(kind.tag) + std::string(way) + "()";
-      const std::string kVar = "v_" + std::string(kind.tag);
-      text += "    $write(\"%0d %0d \", " +
-              Replaced(std::string(kind.reads), "{C}", kCall) + "); " + kVar +
-              " = " + kCall + "; $display(\"%p\", " + kVar + ");\n";
-    }
-  }
-  return text;
-}
-
-std::string Expected() {
-  std::string text;
-  for (const ArrayKind& kind : kKinds) {
-    for (std::size_t i = 0; i < std::size(kWays); ++i) {
-      text += std::string(kind.printed) + "\n";
-    }
-  }
-  return text;
+  return ReturnReads(kKinds, call_scope);
 }
 
 void ExpectEveryArrayReturned(const std::string& src) {
-  SimFixture f;
-  EXPECT_EQ(RunCapture(src, f), Expected()) << src;
-  EXPECT_FALSE(f.has_errors);
+  ExpectEveryKindReturned(kKinds, src);
 }
 
 TEST(ArrayReturnPlacesSim, APackageFunctionReturnsItsArray) {
@@ -203,14 +130,14 @@ TEST(ArrayReturnPlacesSim, ANestedOrDerivedClassReturnsItsArray) {
 std::string OutOfBlockFunctions(std::string_view qualifier) {
   std::string prototypes;
   std::string bodies;
-  for (const ArrayKind& kind : kKinds) {
-    for (std::string_view way : kWays) {
+  for (const ReturnedArrayKind& kind : kKinds) {
+    for (std::string_view way : kReturnWays) {
       const std::string kName = std::string(kind.tag) + std::string(way);
       const std::string kType = "t_" + std::string(kind.tag);
       prototypes += "  extern " + std::string(qualifier) + "function " + kType +
                     " " + kName + "();\n";
       bodies += "function X::" + kType + " X::" + kName + "(); " +
-                Body(kind, way, kName) + " endfunction\n";
+                ReturnBody(kind, way, kName) + " endfunction\n";
     }
   }
   return "class X;\n" + Typedefs() + prototypes + "endclass\n" + bodies;
@@ -235,13 +162,13 @@ TEST(ArrayReturnPlacesSim, AGenerateBlockFunctionReturnsItsArray) {
 TEST(ArrayReturnPlacesSim, ACheckerFunctionReturnsItsArray) {
   std::string reads;
   std::string expected;
-  for (const ArrayKind& kind : kKinds) {
+  for (const ReturnedArrayKind& kind : kKinds) {
     const std::string_view kPrinted =
         kind.printed.substr(0, kind.printed.find(" '"));
-    for (std::string_view way : kWays) {
+    for (std::string_view way : kReturnWays) {
       const std::string kCall = std::string(kind.tag) + std::string(way) + "()";
       reads += "    $display(\"%0d %0d\", " +
-               Replaced(std::string(kind.reads), "{C}", kCall) + ");\n";
+               ReplaceMarker(std::string(kind.reads), "{C}", kCall) + ");\n";
       expected += std::string(kPrinted) + "\n";
     }
   }
