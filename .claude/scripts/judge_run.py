@@ -117,7 +117,7 @@ def bare_name(signature):
 
 
 def failure_details(lines):
-    details, started = [], {}
+    blocks, started = {}, {}
     for index, line in enumerate(lines):
         began = TEST_RUN.search(line)
         if began:
@@ -125,11 +125,15 @@ def failure_details(lines):
             continue
         failed = TEST_FAILED.search(line)
         if failed and failed.group(1) in started:
-            block = lines[started.pop(failed.group(1)):index + 1]
-            details += block if len(block) <= TEST_BLOCK_LINES else block[:TEST_BLOCK_LINES - 1] + ["    …", block[-1]]
-    if not details:
-        details = [line for line in lines if "##[error]" in line or COMPILER.search(line)]
-    return details[:DETAIL_LINES]
+            blocks[failed.group(1)] = lines[started.pop(failed.group(1)):index + 1]
+    if not blocks:
+        return [line for line in lines if "##[error]" in line or COMPILER.search(line)][:DETAIL_LINES]
+    names = [f"{len(blocks)} failed test(s), every one listed:"] + [f"  {name}" for name in blocks]
+    share = max(12, min(TEST_BLOCK_LINES, DETAIL_LINES // len(blocks)))
+    details = []
+    for block in blocks.values():
+        details += block if len(block) <= share else block[:share - 1] + ["    …", block[-1]]
+    return names + details[:DETAIL_LINES]
 
 
 class Push:

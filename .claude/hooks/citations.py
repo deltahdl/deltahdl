@@ -18,7 +18,7 @@ BARE = re.compile(
 )
 SUBCLAUSE_ARG = re.compile(r'Subclause\("([^"]+)"\)')
 NORMATIVE = re.compile(
-    r"\b(shall|illegal|legal|forbids?|forbidden|permits?|permitted|is an error|mandatory|the (?:standard|LRM)|IEEE 1800)\b",
+    r"\b(shall|illegal|legal|forbids?|forbidden|permits?|permitted|is an error|mandatory|the (?:standard|LRM)(?!-)|IEEE 1800)\b",
     re.I,
 )
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n\s*(?:[-*]|\d+\.)\s+|\n{2,}")
