@@ -1,6 +1,6 @@
 ---
 name: autopilot
-description: Start, restart or stop the standing reminders and the loop that works through open issues. Use when the user says "start autopilot", "go autonomous on the subclauses", "go autonomous on issues above N", "go autonomous on the §5 issues", "go autonomous clause by clause", "go autonomous on issue N", "finish issue N", "stop autopilot", "reminders off", or asks to clear the reminders, to switch forms ("restart autopilot") or to finish the work in hand and take no more ("no loop", "finish this group and stop"). Takes "start bysubclause", "start byclause", "start byissuefloor <issue-number>", "start bylabel <label>", "start byissue <issue-number>", the same five after "restart", or "stop"; every start or restart form also takes `--skip-label <label>`, repeatable, and `--no-loop`.
+description: Start, restart or stop the standing reminders and the loop that works through open issues. Use when the user says "start autopilot", "go autonomous on the subclauses", "go autonomous on issues above N", "go autonomous on the §5 issues", "go autonomous clause by clause", "go autonomous on issue N", "finish issue N", "stop autopilot", "reminders off", or asks to clear the reminders, to switch forms ("restart autopilot") or to finish the work in hand and take no more ("no loop", "finish this group and stop"). Takes "start bysubclause", "start byclause", "start byissuefloor <issue-number>", "start bylabel <label>", "start byissue <issue-number>", the same five after "restart", or "stop"; every start or restart form but `byissue` also takes `--skip-label <label>`, repeatable, and `--no-loop`.
 ---
 
 # Autopilot
@@ -67,10 +67,10 @@ REMINDER: Run gh issue list --state open --limit 10000 --json number,title,label
 REMINDER: Run gh issue list --state open --label '{L}' --limit 10000 --json number,title,labels --jq 'map({number, title, labels: [.labels[].name]}) | sort_by((if .labels == ["{L}"] then 0 elif any(.labels[]; test("^(§[0-9]+|Annex [A-Z])$")) then 1 else 2 end), ([.labels[] | select(test("^§[0-9]+$")) | ltrimstr("§") | tonumber] | min // 1000), ([.labels[] | select(test("^Annex [A-Z]$"))] | min // ""), (.title | startswith("Reconcile ") | not), ([.title | capture("^(§|Annex )(?<s>([A-Z]|[0-9]+)(\\.[0-9]+)*)").s | split(".") | map(tonumber? // explode[0])] | first // [1000000]), .number)' for the open issues labelled '{L}', those carrying no other label first, then those carrying a clause label, by lowest numbered clause and then annex letter, each clause's Reconcile issues ahead of its others and those others in the order of the subclause their titles begin with, then the rest; work them in that order, each Reconcile issue as the autopilot skill's section on Reconcile issues says, and the others a group at a time, and run the same command again when a group closes. The open issues without the label '{L}' are not this loop's work.
 ```
 
-`start byissue <issue-number>`:
+`start byissue <issue-number>`, which names its issue and so runs no command to find one:
 
 ```text
-REMINDER: Run gh issue list --state open --limit 10000 --json number,title,labels --jq 'map(select(.number == {X}) | {number, title, labels: [.labels[].name]})' for issue #{X} while it is open, and work it as the autopilot skill's section on Reconcile issues says when it is one, and otherwise as the first group: that group gathers, whether or not this command lists them, every open issue of #{X}'s subclause and every open issue whose fix goes through code another fix in the group changes or extends, and takes in every issue the standing reminders bring into its push. The open issues outside #{X}'s group are not this loop's work.
+REMINDER: Work issue #{X}, as the autopilot skill's section on Reconcile issues says when it is one, and otherwise as one group that gathers every open issue of its subclause, every open issue whose fix goes through code another fix in the group changes or extends, and every issue the standing reminders bring into its push. No other issue is this loop's work.
 ```
 
 | Cron | Prompt |
@@ -87,17 +87,18 @@ REMINDER: Run gh issue list --state open --limit 10000 --json number,title,label
 
 ## Start and restart
 
-`start` alone is `bysubclause`, `start <issue-number>` is `byissuefloor`, and `start §5` is `bylabel`. `start byissue <issue-number>` works that one issue and the issues its group gathers, then ends, since its command lists nothing once the issue is closed. `restart` takes the same forms and flags.
+`start` alone is `bysubclause`, `start <issue-number>` is `byissuefloor`, and `start §5` is `bylabel`. `restart` takes the same forms and flags.
 
 - `--skip-label <label>`, once per label, quoted when it holds a space: put `map(select(all(.labels[]; .name != "<label>"))) |` and a space at the start of the loop command's `--jq` program, adding `labels` to its `--json` fields where missing (`bysubclause`), and append `An issue labelled '<label>' is left to a person, whatever else it carries.` to that reminder. Never filter with `--search`, which returns at most 1000 issues.
 - `--no-loop`: finish the work in hand, the group being worked with every issue that joined it or, at a fresh start, the first group the command names, then take no other issue. Append `Autopilot has dropped its loop: once the group in hand and every issue that joined it are closed, take no other issue this command lists.` to the loop command, after any `--skip-label` sentence, and replace the reminder on `13,28,43,58 * * * *` that ends autopilot with `REMINDER: When the loop's command lists no issue, or the group in hand when autopilot dropped its loop is closed with every issue that joined it, and no push of this loop still awaits its CI runs or the closing of an issue it finished, end autopilot as the autopilot skill's Stop section says: call CronList, then CronDelete every job it returns, and take on no new issue after it.`
+- `byissue <issue-number>` takes neither flag, since the user chose its issue and it works that one group. It schedules its reminder in place of a loop command, leaves out the loop table's reminder on `6,21,36,51 * * * *`, whose grouping its own reminder states, and replaces the reminder on `13,28,43,58 * * * *` that ends autopilot with `REMINDER: When issue #{X} is closed with every issue its group gathered, and no push of this loop still awaits its CI runs or the closing of an issue it finished, end autopilot as the autopilot skill's Stop section says: call CronList, then CronDelete every job it returns, and take on no new issue after it.`
 
 Then:
 
-1. Run the loop command once. If it lists no issue, do what Stop says, schedule nothing and report that autopilot ended.
-2. Call `CronList`. On `start`, `CronDelete` each stale job: a `REMINDER:` prompt no form here gives on that cron, and any loop command or end reminder on `13,28,43,58 * * * *` other than this form's under its flags. On `restart`, `CronDelete` every job that is not exactly one of this form's reminders: another prompt, another cron, or a second copy.
+1. Run the loop command once, or under `byissue` read its issue's state with `gh issue view <issue-number> --json state`. If it lists no issue, or the issue is closed, do what Stop says, schedule nothing and report that autopilot ended.
+2. Call `CronList`. On `start`, `CronDelete` each stale job: a `REMINDER:` prompt no form here gives on that cron, and any loop command or end reminder on `13,28,43,58 * * * *` other than this form's under its flags, together with, under `byissue`, the loop table's reminder on `6,21,36,51 * * * *`. On `restart`, `CronDelete` every job that is not exactly one of this form's reminders: another prompt, another cron, or a second copy.
 3. `CronCreate` with `recurring: true` each of the form's reminders not yet scheduled, substituting the number for `{X}` or the label for `{L}`.
-4. Begin the command's first issue, or, under `--no-loop`, the work in hand.
+4. Begin the command's first issue, or, under `--no-loop`, the work in hand, or, under `byissue`, its issue.
 
 ## Reconcile issues
 
@@ -111,7 +112,7 @@ An issue titled `Reconcile deltahdl against <section> of IEEE 1800-2023 (<title>
 
 ## Other issues
 
-They are never solved alongside a Reconcile issue. Before taking any, read every listed issue carrying the first one's clause label, by title and, where subclauses or code overlap, by body, and group them: one group per subclause, with every issue whose fix goes through code another's fix changes. Take the first group whole; other listed issues may join it. Under `byissue`, the one issue's group also gathers open issues the command does not list, as its loop command says.
+They are never solved alongside a Reconcile issue. Before taking any, read every listed issue carrying the first one's clause label, by title and, where subclauses or code overlap, by body, and group them: one group per subclause, with every issue whose fix goes through code another's fix changes. Take the first group whole; other listed issues may join it. Under `byissue`, which lists nothing, its issue's group gathers open issues as its reminder says.
 
 Fix each issue for every case of its problem, test first (`.claude/memories/fixing-a-problem-in-full.md`, `searching-for-a-test-before-adding-one.md`): trace each test through the code to see it fail for the reason the issue names; one failing otherwise is a finding (`a-finding-joins-the-push-or-is-filed.md`). Push the group whole, in one commit or several, once every issue in it is done, with `Refs #N` and no closing keyword (`a-push-closes-at-least-one-issue.md`); tick and close each finished issue by hand once its runs are clean (`closing-an-issue-once-its-run-is-clean.md`); split an issue holding more than one problem as soon as that is found (`one-indivisible-problem-per-issue.md`).
 
@@ -119,4 +120,4 @@ Fix each issue for every case of its problem, test first (`.claude/memories/fixi
 
 Call `CronList`, then `CronDelete` every job.
 
-A form also stops itself once its loop command lists no issue, or, under `--no-loop`, once the work in hand is closed, and no push still awaits its CI runs or an issue's closing, as the reminder on `13,28,43,58 * * * *` says. After `stop`, or a `--no-loop` run's own end, take on no new issue: not a listed one, one filed or labelled during the run, a finding, or a still-open issue that joined a push. Report what the run finished and left open, and wait for the user.
+A form also stops itself once its loop command lists no issue, or, under `--no-loop`, once the work in hand is closed, or, under `byissue`, once its issue's group is closed, and no push still awaits its CI runs or an issue's closing, as the reminder on `13,28,43,58 * * * *` says. After `stop`, or the own end of a `--no-loop` or `byissue` run, take on no new issue: not a listed one, one filed or labelled during the run, a finding, or a still-open issue that joined a push. Report what the run finished and left open, and wait for the user.
