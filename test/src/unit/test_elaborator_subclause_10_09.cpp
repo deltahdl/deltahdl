@@ -667,8 +667,8 @@ TEST(AssignmentPatternElaboration, ATypedAssociativePatternIsNoCast) {
     EXPECT_FALSE(f.has_errors) << src;
   }
   EXPECT_TRUE(
-      AcceptedInsideGenerateBlocks({"", "typedef int imap_t [int]; imap_t i;",
-                                    "initial i = imap_t'{1: 2};"}));
+      AcceptedInsideGenerateBlocks({"", "typedef int imap_t [int]; imap_t im;",
+                                    "initial im = imap_t'{1: 2};"}));
 }
 
 TEST(AssignmentPatternElaboration, ACastToAnAssociativeTypeIsStillReported) {
