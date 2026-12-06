@@ -19,6 +19,7 @@
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
+#include "simulator/scope.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -52,7 +53,8 @@ static std::string_view NamedLayoutKey(const DataType& type, SimContext& ctx) {
     if (c->param_actuals != nullptr) return {};
     if (std::string_view key = key_in(c->name); !key.empty()) return key;
   }
-  return {};
+  const Scope* frame = ctx.PackageFrame();
+  return frame != nullptr ? key_in(frame->package) : std::string_view{};
 }
 
 bool BindNamedLayout(std::string_view var_name, const DataType& type,
