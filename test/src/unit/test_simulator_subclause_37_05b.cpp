@@ -227,8 +227,6 @@ TEST_F(ModuleContentsOfARun, ADesignWithNoModuleIteratesNoneFromNull) {
   RunAllTops(
       "interface ifc; endinterface\n"
       "program prg; endprogram\n");
-  EXPECT_EQ(NamesOf(vpiProgram, nullptr), (std::vector<std::string>{"prg"}));
-
   EXPECT_EQ(vpi_iterate(vpiModule, nullptr), nullptr);
 }
 

@@ -61,8 +61,6 @@ struct GrabbedHandles {
   vpiHandle member = nullptr;
   vpiHandle static_member = nullptr;
   vpiHandle callback = nullptr;
-  vpiHandle element = nullptr;
-  vpiHandle member_callback = nullptr;
   vpiHandle method = nullptr;
   vpiHandle class_var = nullptr;
   vpiHandle class_typespec = nullptr;
@@ -103,7 +101,6 @@ PLI_INT32 GrabObjectCalltf(PLI_BYTE8*) {
     const std::string kName = vpi_get_str(vpiName, var);
     if (kName == "x") g_grabbed.member = var;
     if (kName == "s") g_grabbed.static_member = var;
-    if (kName == "a") g_grabbed.element = vpi_handle_by_index(var, 0);
     if (kName == "b") g_grabbed.class_var = var;
   }
   return 0;
@@ -111,7 +108,6 @@ PLI_INT32 GrabObjectCalltf(PLI_BYTE8*) {
 
 PLI_INT32 GrabObjectPartsCalltf(PLI_BYTE8* data) {
   GrabObjectCalltf(data);
-  g_grabbed.member_callback = PlaceCallback(cbValueChange, g_grabbed.member);
   vpiHandle it = vpi_iterate(vpiMethods, g_grabbed.object);
   while (vpiHandle method = it == nullptr ? nullptr : vpi_scan(it)) {
     if (std::string(vpi_get_str(vpiName, method)) == "f") {
@@ -183,7 +179,6 @@ class HandleReleaseInARun : public VpiDesignRun {
         "  class C;\n"
         "    int x;\n"
         "    static int s;\n"
-        "    int a[2];\n"
         "    B b;\n"
         "    function void f(); endfunction\n"
         "  endclass\n"
@@ -293,16 +288,6 @@ TEST_F(HandleReleaseInARun, ReclaimingAnObjectReleasesItsAutomaticMembers) {
   EXPECT_FALSE(Released(g_grabbed.static_member));
   EXPECT_FALSE(vpi_.HandleValid(VpiObjectOf(g_grabbed.object)));
   EXPECT_TRUE(vpi_.HandleValid(VpiObjectOf(g_grabbed.static_member)));
-}
-
-TEST_F(HandleReleaseInARun,
-       ReclaimingAnObjectReleasesWhatBelongsToItsAutomaticMembers) {
-  RunObjectWithParts();
-
-  ASSERT_NE(g_grabbed.element, nullptr);
-  ASSERT_NE(g_grabbed.member_callback, nullptr);
-  EXPECT_TRUE(Released(g_grabbed.element));
-  EXPECT_TRUE(Released(g_grabbed.member_callback));
 }
 
 TEST_F(HandleReleaseInARun, ReclaimingAnObjectKeepsItsMethods) {

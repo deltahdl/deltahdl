@@ -84,7 +84,8 @@ class PropertiesOfASealedRun : public VpiDesignRun {
                                  "module secret; timeunit 1ns/1ps; endmodule\n"
                                  "`pragma protect end\n"
                                  "module clear; timeunit 1ns/1ps; endmodule\n"
-                                 "module t; secret u(); clear c();\n"
+                                 "module t; timeunit 1ns/1ps;\n"
+                                 "  secret u(); clear c();\n"
                                  "  initial $noop; endmodule\n",
                                  kSealedKey),
                 kSealedKey, f_);

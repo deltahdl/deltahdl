@@ -97,17 +97,17 @@ TEST_F(CoverageExtensionsOfARun,
 
 TEST_F(CoverageExtensionsOfARun, TheVpiControlResetsWhatTheVpiQueryReports) {
   Run("module dut; int x; initial x = 1; endmodule\n"
-      "module top; dut d(); int before, after;\n"
+      "module top; dut d(); int held, left;\n"
       "  initial begin\n"
-      "    #1 before = $coverage_get(22, 11, \"top.d\");\n"
+      "    #1 held = $coverage_get(22, 11, \"top.d\");\n"
       "    $reset_d_statements;\n"
-      "    after = $coverage_get(22, 11, \"top.d\");\n"
+      "    left = $coverage_get(22, 11, \"top.d\");\n"
       "  end\n"
       "endmodule\n");
-  ASSERT_GT(IntegerOf(By("top.before")), 0);
+  ASSERT_GT(IntegerOf(By("top.held")), 0);
   EXPECT_EQ(g_reset_status, kOk);
   EXPECT_EQ(g_query_after_reset, kNoCov);
-  EXPECT_EQ(IntegerOf(By("top.after")), kNoCov);
+  EXPECT_EQ(IntegerOf(By("top.left")), kNoCov);
   EXPECT_EQ(vpi_get(vpiStatementCoverage, By("top.d")), kNoCov);
 }
 

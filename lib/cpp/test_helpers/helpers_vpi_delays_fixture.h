@@ -15,7 +15,7 @@ using namespace delta;
 class DelayObjectsOfARun : public VpiDesignRun {
  protected:
   static constexpr const char* kDelayObjects =
-      "`timescale 1ns/1ns\n"
+      "timeunit 1ns; timeprecision 1ns;\n"
       "primitive pass(output o, input i);\n"
       "  table 0 : 0; 1 : 1; endtable\n"
       "endprimitive\n"
