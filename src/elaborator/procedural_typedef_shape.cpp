@@ -37,8 +37,7 @@ std::optional<SpecializedClassType> NamedShape(
 }
 
 bool OwnerDeclares(const DataType& owned, const ProceduralTypeScope& scope) {
-  return scope.typedefs.contains(TypeChainKey(owned)) ||
-         ClassScopedShape(owned, scope).has_value();
+  return scope.typedefs.contains(TypeChainKey(owned));
 }
 
 const ModuleItem* MemberTypedef(const ClassDecl& cls, std::string_view name) {

@@ -198,4 +198,33 @@ TEST(ClassIndexAssocArraySimulation, EndToEndDerivedHandleKeyWriteRead) {
   EXPECT_EQ(f.ctx.FindVariable("result")->value.ToUint64(), 88u);
 }
 
+TEST(ClassIndexAssocArraySimulation,
+     AStructureMemberKeysEachHandleInAFunctionLocalAndAPackageTypedef) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  class PC; int v; endclass\n"
+          "  typedef struct {int k [PC]; int y;} st_t;\n"
+          "endpackage\n"
+          "class C; int x; endclass\n"
+          "module t;\n"
+          "  function automatic int f();\n"
+          "    C a = new;\n"
+          "    struct {int k [C]; int y;} l;\n"
+          "    l.k[a] = 7; l.k[null] = 8; l.k[a] = 9;\n"
+          "    return l.k[a] * 10 + l.k.num();\n"
+          "  endfunction\n"
+          "  p::st_t s;\n"
+          "  p::PC u, w;\n"
+          "  initial begin\n"
+          "    u = new; w = new;\n"
+          "    s.k[u] = 4; s.k[w] = 5; s.k[u] = 6;\n"
+          "    $display(\"%0d %0d %0d %0d\", f(), s.k[u], s.k[w], s.k.num());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "92 6 5 2\n");
+}
+
 }  // namespace

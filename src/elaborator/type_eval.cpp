@@ -181,13 +181,11 @@ bool IsAssocArrayMember(const StructMember& m, const TypedefMap* typedefs) {
   const Expr* dim = m.unpacked_dims[0];
   if (dim == nullptr) return false;
   if (m.indexed_by_class || dim->kind == ExprKind::kTypeRef) return true;
-  if (dim->kind == ExprKind::kMemberAccess) {
-    return typedefs != nullptr && dim->is_scope_resolution &&
-           typedefs->contains(TypeChainKey(TypeSpelledBy(dim)));
-  }
-  if (dim->kind != ExprKind::kIdentifier) return false;
-  if (dim->text == "*" || IsTypeKeyword(dim->text)) return true;
-  return typedefs != nullptr && typedefs->contains(dim->text);
+  if (dim->kind == ExprKind::kIdentifier &&
+      (dim->text == "*" || IsTypeKeyword(dim->text)))
+    return true;
+  return typedefs != nullptr &&
+         typedefs->contains(TypeChainKey(TypeSpelledBy(dim)));
 }
 
 uint32_t StructMemberStorageWidth(const StructMember& m) {

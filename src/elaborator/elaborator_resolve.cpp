@@ -376,9 +376,7 @@ static void RecordNestedClassNames(
     const ClassDecl& cls, std::string_view scope,
     std::unordered_set<std::string_view>& class_names, Arena& arena) {
   for (const ClassMember* member : cls.members) {
-    if (member->kind != ClassMemberKind::kClassDecl ||
-        member->nested_class == nullptr)
-      continue;
+    if (member->kind != ClassMemberKind::kClassDecl) continue;
     std::string_view key = *arena.Create<std::string>(
         std::string(scope) + "::" + std::string(member->nested_class->name));
     class_names.insert(key);
@@ -429,8 +427,7 @@ static void SizePropertyHandleMembers(ClassDecl& cls, std::string_view scope,
     if (member->kind == ClassMemberKind::kProperty) {
       SizeNestedClassHandleMembers(member->data_type, tables.typedefs,
                                    tables.class_names, tables.arena, scope);
-    } else if (member->kind == ClassMemberKind::kClassDecl &&
-               member->nested_class != nullptr) {
+    } else if (member->kind == ClassMemberKind::kClassDecl) {
       SizePropertyHandleMembers(*member->nested_class,
                                 *tables.arena.Create<std::string>(
                                     std::string(scope) + "::" +
@@ -448,7 +445,7 @@ static void SizeUnitHandleMembers(CompilationUnit& unit,
   for (PackageDecl* pkg : unit.packages) {
     SizeDataItemHandleMembers(pkg->items, pkg->name, tables);
     for (ModuleItem* item : pkg->items) {
-      if (item->kind == ModuleItemKind::kClassDecl && item->class_decl)
+      if (item->kind == ModuleItemKind::kClassDecl)
         SizePropertyHandleMembers(*item->class_decl, pkg->name, tables);
     }
   }

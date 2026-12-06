@@ -141,4 +141,37 @@ TEST(AssocArrayReturnSim, AReturnTypeNamedThroughAnyScopeShapesTheArray) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(AssocArrayReturnSim,
+     AResultReturnedThroughAnyNameOrNeverWrittenIsAssignedWhole) {
+  SimFixture f;
+  const std::string kSrc =
+      "package p;\n"
+      "  int pv[int];\n"
+      "endpackage\n"
+      "typedef int ai_t[int];\n"
+      "class C;\n"
+      "  int cp[int];\n"
+      "  function ai_t own_prop(); return cp; endfunction\n"
+      "endclass\n"
+      "module m;\n"
+      "  struct { int a[int]; int y; } hs;\n"
+      "  C c = new;\n"
+      "  int ai[int];\n"
+      "  function automatic ai_t member(); return hs.a; endfunction\n"
+      "  function automatic ai_t handle(); return c.cp; endfunction\n"
+      "  function automatic ai_t pkg(); return p::pv; endfunction\n"
+      "  function automatic ai_t none(); endfunction\n"
+      "  initial begin\n"
+      "    hs.a[1] = 11; c.cp[2] = 22; p::pv[3] = 33;\n"
+      "    ai = member(); $write(\"%p \", ai);\n"
+      "    ai = handle(); $write(\"%p \", ai);\n"
+      "    ai = c.own_prop(); $write(\"%p \", ai);\n"
+      "    ai = pkg(); $write(\"%p \", ai);\n"
+      "    ai = none(); $display(\"%0d\", ai.num());\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunCapture(kSrc, f), "'{1:11} '{2:22} '{2:22} '{3:33} 0\n") << kSrc;
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

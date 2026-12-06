@@ -550,4 +550,21 @@ TEST(UnitParamValueRead, PackageParameterReadingItselfIsNoConstant) {
   EXPECT_EQ(StringParam(design, "m", "T"), "<no string>");
 }
 
+TEST(UnitParamValueRead, AnElementReadAtAUnitParameterReadingItselfEnds) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "parameter logic [1:0] CY = CY;\n"
+      "module m;\n"
+      "  parameter int A [2] = '{5, 6};\n"
+      "  localparam int c = A[CY];\n"
+      "  localparam int d = A[1];\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "localparam 'CY' initializer is not a constant expression", 1, "6.20.4"));
+  ASSERT_NE(design, nullptr);
+  EXPECT_EQ(IntParam(design, "m", "d"), 6);
+}
+
 }  // namespace

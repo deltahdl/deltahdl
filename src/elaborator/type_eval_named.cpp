@@ -209,12 +209,8 @@ static bool IndexNamesClass(
     std::string_view scope) {
   if (m.unpacked_dims.size() != 1 || m.unpacked_dims[0] == nullptr)
     return false;
-  const Expr* dim = m.unpacked_dims[0];
-  const bool kNamed =
-      dim->kind == ExprKind::kIdentifier ||
-      (dim->kind == ExprKind::kMemberAccess && dim->is_scope_resolution);
-  if (!kNamed) return false;
-  const DataType kSpelled = TypeSpelledBy(dim);
+  const DataType kSpelled = TypeSpelledBy(m.unpacked_dims[0]);
+  if (kSpelled.kind != DataTypeKind::kNamed) return false;
   const DataType& end = LastTypeInChain(kSpelled, typedefs);
   return NamesScopedClass(end, scope, class_names) ||
          NamesClass(end, class_names);

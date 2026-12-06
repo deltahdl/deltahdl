@@ -886,4 +886,22 @@ TEST(ClassHeldStructureMember, ARealtimeTypedefMemberReadsAsAReal) {
             "2.50 5.00 1.25\n");
 }
 
+TEST(StructureMemberKinds,
+     AMemberTypedByABlockLocalArrayTypedefOrAPackageTypeKeepsItsShape) {
+  EXPECT_EQ(RunCleanly("package pk; typedef logic [3:0] nib_t; endpackage\n"
+                       "module m;\n"
+                       "  initial begin\n"
+                       "    typedef int pair_t [2];\n"
+                       "    typedef struct { pair_t p; pk::nib_t n; int k; } "
+                       "s_t;\n"
+                       "    s_t s;\n"
+                       "    s.p[0] = 5; s.p[1] = 7; s.n = 4'hA; s.k = 3;\n"
+                       "    $display(\"%0d %0d %0d %h %0d %0d\", s.p[0], "
+                       "s.p[1], $size(s.p),\n"
+                       "             s.n, $bits(s.n), s.k);\n"
+                       "  end\n"
+                       "endmodule\n"),
+            "5 7 2 a 4 3\n");
+}
+
 }  // namespace

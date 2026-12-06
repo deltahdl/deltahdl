@@ -333,4 +333,45 @@ TEST(ParameterElementInvalidIndex, RealAndStringElementsFoldToTheirTableValue) {
       "0.0 0.0 [] [] 4 4\n");
 }
 
+TEST(ParameterElementInvalidIndex,
+     AnIndexNamingAPackageOrCompilationUnitConstantFoldsByItsValue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package pk;\n"
+                 "  localparam logic [1:0] PX = 2'bx1;\n"
+                 "  localparam logic [1:0] PF = 2'b01;\n"
+                 "  localparam bit [1:0] PB = 2'b01;\n"
+                 "endpackage\n"
+                 "parameter logic [1:0] UZ = 2'bz0;\n"
+                 "parameter logic [1:0] UF = 2'b00;\n"
+                 "module top;\n"
+                 "  parameter int A [2] = '{5, 6};\n"
+                 "  localparam int a = A[pk::PX] + A[UZ] + A[$unit::UZ];\n"
+                 "  localparam int b = A[pk::PF] + A[pk::PB] + A[UF] + "
+                 "A[$unit::UF];\n"
+                 "  logic [a + 3:0] w;\n"
+                 "  initial $display(\"%0d %0d %0d\", a, b, $bits(w));\n"
+                 "endmodule\n",
+                 f),
+      "0 22 4\n");
+}
+
+TEST(ParameterElementInvalidIndex,
+     AnElementOfADynamicQueueOrAssociativeParameterFoldsByWhatItHolds) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  parameter int D [] = '{1, 2, 3};\n"
+                       "  parameter int Q [$] = '{4, 5};\n"
+                       "  parameter int AS [string] = '{\"a\": 6, \"b\": 7};\n"
+                       "  parameter int AI [int] = '{3: 8};\n"
+                       "  localparam int held = D[1] + Q[0] + AS[\"b\"] + "
+                       "AI[3];\n"
+                       "  localparam int outside = D[3] + Q[2] + D[1'bx] + "
+                       "Q['z];\n"
+                       "  initial $display(\"%0d %0d\", held, outside);\n"
+                       "endmodule\n",
+                       f),
+            "21 0\n");
+}
+
 }  // namespace

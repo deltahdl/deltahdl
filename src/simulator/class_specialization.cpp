@@ -346,12 +346,6 @@ std::string_view ActualLayoutKey(const ClassTypeInfo& spec,
                                              : std::string_view{};
 }
 
-uint32_t ActualWidth(const DataType& actual, SimContext& ctx) {
-  if (uint32_t width = DeclaredTypeWidth(actual, ctx)) return width;
-  const StructTypeInfo* layout = ctx.FindStructType(TypeChainKey(actual));
-  return layout != nullptr ? layout->total_width : 0;
-}
-
 void SizeTypeParamProperties(ClassTypeInfo* spec,
                              const std::vector<DataType>& actuals,
                              SimContext& ctx) {
@@ -364,7 +358,7 @@ void SizeTypeParamProperties(ClassTypeInfo* spec,
     const DataType* written = TypeParamActualIn(decl, actuals, pname);
     const DataType* actual = IntegralElementOf(written, ctx);
     if (actual == nullptr) continue;
-    uint32_t width = ActualWidth(*actual, ctx);
+    uint32_t width = DeclaredTypeWidth(*actual, ctx);
     if (width == 0) continue;
     prop.width = width;
     prop.width_is_declared = true;
@@ -426,15 +420,12 @@ bool SizeInPlaceProperty(ClassTypeInfo::PropertyInfo& prop,
   const DataType& type = member.data_type;
   if ((type.kind != DataTypeKind::kStruct &&
        type.kind != DataTypeKind::kUnion) ||
-      type.packed_dim_left != nullptr || member.is_param)
+      type.packed_dim_left != nullptr)
     return false;
   std::string_view key = RegisterSpecializationInPlaceLayout(
       spec->name, *spec, member, scope, ctx);
-  const StructTypeInfo* layout =
-      key.empty() ? nullptr : ctx.FindStructType(key);
-  if (layout == nullptr) return false;
   prop.type_name = key;
-  prop.width = layout->total_width;
+  prop.width = ctx.FindStructType(key)->total_width;
   prop.width_is_declared = true;
   return true;
 }

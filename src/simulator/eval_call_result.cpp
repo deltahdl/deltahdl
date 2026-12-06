@@ -115,8 +115,7 @@ ReturnedAggregate CaptureArrayRows(std::string_view name, const ArrayInfo& info,
 
 std::optional<ReturnedAggregate> CaptureAssoc(const Expr* returned,
                                               SimContext& ctx, Arena& arena) {
-  if (returned->kind != ExprKind::kIdentifier) return std::nullopt;
-  const AssocArrayObject* aa = ctx.FindAssocArray(returned->text);
+  const AssocArrayObject* aa = FindAssocArrayOfBase(returned, ctx, arena);
   if (aa == nullptr) return std::nullopt;
   auto* copy = arena.Create<AssocArrayObject>(*aa);
   for (auto& entry : copy->int_data)
@@ -192,10 +191,9 @@ bool IsHandleNamePath(const Expr* e) {
 
 const ModuleItem* ScopedClassMethod(const Expr* access, SimContext& ctx,
                                     Arena& arena) {
-  const std::string_view kKey = ScopedClassKey(access->lhs, arena);
   const std::string kName(access->rhs->text);
-  for (const ClassTypeInfo* t = kKey.empty() ? nullptr
-                                             : ctx.FindClassType(kKey);
+  for (const ClassTypeInfo* t =
+           ctx.FindClassType(ScopedClassKey(access->lhs, arena));
        t != nullptr; t = t->parent) {
     auto it = t->methods.find(kName);
     if (it != t->methods.end()) return it->second;
@@ -205,8 +203,6 @@ const ModuleItem* ScopedClassMethod(const Expr* access, SimContext& ctx,
 
 const ModuleItem* MemberCallMethod(const Expr* access, SimContext& ctx,
                                    Arena& arena) {
-  if (access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier)
-    return nullptr;
   if (access->is_scope_resolution) return ScopedClassMethod(access, ctx, arena);
   if (!IsHandleNamePath(access->lhs)) return nullptr;
   const ClassObject* obj =
@@ -229,9 +225,7 @@ const ModuleItem* CalledSubroutine(const Expr* call, SimContext& ctx,
                               : std::string_view{};
   const ClassObject* self = ctx.CurrentThis();
   const ClassTypeInfo* owner = nullptr;
-  return self == nullptr || bare.empty()
-             ? nullptr
-             : ResolveMethodOnObject(self, bare, &owner);
+  return self == nullptr ? nullptr : ResolveMethodOnObject(self, bare, &owner);
 }
 
 bool CallsDeclaredSubroutine(const Expr* call, SimContext& ctx, Arena& arena) {
@@ -785,7 +779,11 @@ bool TryCallResultAssocAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (dst == nullptr) return false;
   std::optional<ReturnedAggregate> returned;
   EvalWithReturnedAggregate(stmt->rhs, ctx, arena, returned);
-  if (!returned || returned->assoc == nullptr) return true;
+  if (!returned || returned->assoc == nullptr) {
+    dst->int_data.clear();
+    dst->str_data.clear();
+    return true;
+  }
   dst->int_data = returned->assoc->int_data;
   dst->str_data = returned->assoc->str_data;
   return true;

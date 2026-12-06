@@ -218,4 +218,28 @@ TEST(PackedStructSimulation,
       "9 17 17 13 25 25\n");
 }
 
+TEST(PackedStructPropertyMember,
+     AnInPlaceUnionAndPackedArrayOfAParameterizedClassTakeEachWidth) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class W #(int N = 2);\n"
+                 "  union packed { logic [N-1:0] a; bit [N-1:0] b; } u;\n"
+                 "  struct packed { logic [N-1:0] a; bit b; } [1:0] pa;\n"
+                 "endclass\n"
+                 "module m;\n"
+                 "  W #(4) w4 = new;\n"
+                 "  W #() w2 = new;\n"
+                 "  initial begin\n"
+                 "    w4.u = 0; w4.u.a = 4'b1011; w2.u = 0; w2.u.b = 2'b10;\n"
+                 "    w4.pa = '1;\n"
+                 "    $display(\"%0d %b %0d %b %0d %b %0d\", $bits(w4.u), "
+                 "w4.u.b,\n"
+                 "             $bits(w2.u), w2.u.a, $bits(w4.pa), w4.pa, "
+                 "$bits(w2.pa));\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "4 1011 2 10 10 1111111111 6\n");
+}
+
 }  // namespace

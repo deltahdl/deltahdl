@@ -352,4 +352,28 @@ TEST(AggregateExpressionSim, AggregatesCompareInAClassInterfaceAndProgram) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+// §11.2.2 with §7.5: a dynamic member of a nested structure is compared by
+// its elements as well, and a difference in an earlier member is not undone
+// by an equal nested one.
+TEST(AggregateEqualityRun, ANestedStructuresDynamicMemberIsComparedToo) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "typedef struct { int a; byte data[]; } h_t;\n"
+      "typedef struct { byte q[$]; h_t h; } o_t;\n"
+      "module t;\n"
+      "  o_t x, y;\n"
+      "  initial begin\n"
+      "    x.q = '{1}; x.h.data = new[1];\n"
+      "    y.q = '{1}; y.h.data = new[1];\n"
+      "    $write(\"%0d \", x == y);\n"
+      "    y.h.data[0] = 4;\n"
+      "    $write(\"%0d \", x == y);\n"
+      "    y.h.data[0] = 0; y.q[0] = 2;\n"
+      "    $display(\"%0d\", x == y);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "1 0 0\n");
+}
+
 }  // namespace

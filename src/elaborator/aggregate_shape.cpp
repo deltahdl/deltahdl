@@ -184,12 +184,9 @@ static bool NamesClass(std::string_view scope, std::string_view name,
 
 static bool HoldsClassHandle(const StructMember& m, const DataType* own,
                              const TypeShapeTables& tables) {
-  if (own != nullptr) {
-    return own->kind == DataTypeKind::kNamed &&
-           NamesClass(own->scope_name, own->type_name, tables);
-  }
-  return m.type_kind == DataTypeKind::kNamed &&
-         NamesClass(m.scope_name, m.type_name, tables);
+  const DataType kType = own != nullptr ? *own : MemberWrittenType(m);
+  return kType.kind == DataTypeKind::kNamed &&
+         NamesClass(kType.scope_name, kType.type_name, tables);
 }
 
 static void CheckPackedStructMemberTypes(const DataType& dtype, SourceLoc loc,

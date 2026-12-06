@@ -70,7 +70,6 @@ bool HoldsAssocMember(const StructMember& m, const SimContext& ctx) {
   if (m.unpacked_dims.size() != 1) return false;
   const Expr* dim = m.unpacked_dims[0];
   if (dim == nullptr) return false;
-  if (dim->kind == ExprKind::kTypeRef) return true;
   const std::string kName = dim->kind == ExprKind::kIdentifier
                                 ? std::string(dim->text)
                                 : ScopedTypeKey(dim);
