@@ -8,6 +8,7 @@
 #include "elaborator/rtlir_element_shape.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/gen_block_const_frame.h"
 #include "simulator/lowerer.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
@@ -117,6 +118,7 @@ static void InitFixedArrayFromConcat(std::string_view name,
       var.init_expr->kind != ExprKind::kConcatenation) {
     return;
   }
+  GenBlockConstFrame loop_consts(var.gen_block_consts, ctx, arena);
   DistributeConcatToArray(name, *ctx.FindArrayInfo(name), var.init_expr, ctx,
                           arena);
 }
@@ -152,7 +154,7 @@ void Lowerer::LowerVarAggregate(std::string_view name,
                        var.assoc_index_class_name, var.assoc_index_type_name});
     aa->is_signed = var.is_signed;
     ShapeAssocElements(aa, var, arena_);
-    InitAssocDefault(var.init_expr, aa);
+    LowerAssocArrayInit(aa, var);
     RecordAssocElemInit(name, var, aa, ctx_, arena_);
   } else {
     CreateArrayElements(name, var, ctx_, arena_);

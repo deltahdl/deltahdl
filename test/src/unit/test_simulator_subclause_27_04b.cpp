@@ -96,6 +96,89 @@ std::vector<std::string> SortedLines(const std::string& text) {
   return lines;
 }
 
+struct LoopUnit {
+  const char* head;
+  const char* tail;
+};
+
+constexpr LoopUnit kLoopUnits[] = {
+    {"module top;\n", "endmodule\n"},
+    {"interface host;\n",
+     "endinterface\nmodule top;\n  host h();\nendmodule\n"},
+    {"program host;\n", "endprogram\nmodule top;\n  host h();\nendmodule\n"},
+};
+
+void ExpectEachLoopInstancePrints(const std::string& items,
+                                  const std::vector<std::string>& lines) {
+  for (const LoopUnit& unit : kLoopUnits) {
+    const std::string kSrc = std::string(unit.head) +
+                             "  for (genvar k = 1; k <= 2; k++) begin : g\n" +
+                             items + "  end\n" + unit.tail;
+    SimFixture f;
+    EXPECT_EQ(SortedLines(RunCapture(kSrc, f)), lines) << kSrc;
+    EXPECT_FALSE(f.has_errors) << kSrc;
+  }
+}
+
+TEST(LoopGenerateArraySim, EachInstancesQueuesHoldTheirOwnElements) {
+  ExpectEachLoopInstancePrints(
+      "    int q [$];\n"
+      "    int qi [$] = '{k, k + 10};\n"
+      "    int qb [$:2] = '{k * 5};\n"
+      "    initial begin\n"
+      "      q.push_back(k * 3);\n"
+      "      q.push_back(7);\n"
+      "      qi.push_front(9);\n"
+      "      qb.push_back(6);\n"
+      "      $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d\", k, q.size(),\n"
+      "               q[0], q[1], qi.size(), qi[0], qi[2], qb.size(), qb[0]);\n"
+      "    end\n",
+      {"1 2 3 7 3 9 11 2 5", "2 2 6 7 3 9 12 2 10"});
+}
+
+TEST(LoopGenerateArraySim, EachInstancesDynamicArraysHoldTheirOwnElements) {
+  ExpectEachLoopInstancePrints(
+      "    int d [];\n"
+      "    int di [] = '{k, k + 1, k + 2};\n"
+      "    initial begin\n"
+      "      d = new[k + 1];\n"
+      "      d[0] = k * 4;\n"
+      "      $display(\"%0d %0d %0d %0d %0d\", k, d.size(), d[0], di.size(),\n"
+      "               di[2]);\n"
+      "    end\n",
+      {"1 2 4 3 3", "2 3 8 3 4"});
+}
+
+TEST(LoopGenerateArraySim, EachInstancesAssociativeArraysHoldTheirOwnEntries) {
+  ExpectEachLoopInstancePrints(
+      "    int a [int];\n"
+      "    int ai [int] = '{3: k * 7, default: -1};\n"
+      "    int s [string];\n"
+      "    initial begin\n"
+      "      a[k + 4] = 9;\n"
+      "      s[\"x\"] = k;\n"
+      "      $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", k, a.num(),\n"
+      "               a.exists(k + 4), a[k + 4], ai.num(), ai[3], ai[0],\n"
+      "               s[\"x\"]);\n"
+      "    end\n",
+      {"1 1 1 9 1 7 -1 1", "2 1 1 9 1 14 -1 2"});
+}
+
+TEST(LoopGenerateArraySim, EachInstancesArraysOfArraysHoldTheirOwnElements) {
+  ExpectEachLoopInstancePrints(
+      "    int fq [2][$];\n"
+      "    int af [int][2] = '{3: '{k, 8}};\n"
+      "    int aq [string][$] = '{\"p\": '{k, k + 1}};\n"
+      "    initial begin\n"
+      "      fq[1].push_back(k + 20);\n"
+      "      fq[1].push_back(k);\n"
+      "      $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d\", k,\n"
+      "               fq[1].size(), fq[1][0], fq[1][1], fq[0].size(),\n"
+      "               af.num(), af[3][0], aq[\"p\"].size(), aq[\"p\"][1]);\n"
+      "    end\n",
+      {"1 2 21 1 0 1 1 2 2", "2 2 22 2 0 1 2 2 3"});
+}
+
 TEST(LoopGenerateAssertionActionSim, DISABLED_EachDesignElementReadsTheIndex) {
   const std::string kBody =
       "  for (genvar i = 2; i <= 3; i++) begin : g\n"

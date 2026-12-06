@@ -403,6 +403,7 @@ void ElaboratorOperationRules::CheckBitStreamCastExpr(const Expr* expr) {
   if (!expr || expr->kind != ExprKind::kCast) return;
   auto target = expr->text;
   if (target.empty()) return;
+  if (expr->lhs->kind == ExprKind::kAssignmentPattern) return;
 
   if (assoc_typedef_names_.count(target) > 0) {
     diag_.Error(expr->range.start,

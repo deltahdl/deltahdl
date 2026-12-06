@@ -164,7 +164,7 @@ class Lowerer {
   bool AliasPackageEnumMember(const PackageDecl* pkg, std::string_view name);
   void AliasImportedPackageName(std::string_view name, std::string_view qname);
   void LowerDynArrayInit(QueueObject* q, const RtlirVariable& var);
-  void InitAssocDefault(const Expr* init, AssocArrayObject* aa);
+  void LowerAssocArrayInit(AssocArrayObject* aa, const RtlirVariable& var);
   void RegisterEnumForCast(std::string_view name, const RtlirVariable& var);
   void RegisterEnumTypes(const RtlirModule* mod);
   void RegisterParamEnumTypes(const RtlirModule* mod);

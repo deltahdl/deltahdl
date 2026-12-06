@@ -299,6 +299,7 @@ void InitQueueFromDeclInit(QueueObject* q, const Expr* init, SimContext& ctx,
 }
 
 void Lowerer::LowerDynArrayInit(QueueObject* q, const RtlirVariable& var) {
+  GenBlockConstFrame loop_consts(var.gen_block_consts, ctx_, arena_);
   InitQueueFromDeclInit(q, var.init_expr, ctx_, arena_);
 }
 
@@ -378,8 +379,10 @@ void InitAssocFromDeclInit(const Expr* init, AssocArrayObject* aa,
   }
 }
 
-void Lowerer::InitAssocDefault(const Expr* init, AssocArrayObject* aa) {
-  InitAssocFromDeclInit(init, aa, ctx_, arena_);
+void Lowerer::LowerAssocArrayInit(AssocArrayObject* aa,
+                                  const RtlirVariable& var) {
+  GenBlockConstFrame loop_consts(var.gen_block_consts, ctx_, arena_);
+  InitAssocFromDeclInit(var.init_expr, aa, ctx_, arena_);
 }
 
 static void ApplyStructMemberDefaults(std::string_view name,
@@ -551,16 +554,18 @@ void Lowerer::LowerVar(std::string_view name, const RtlirVariable& var) {
     RegisterEnumForCast(name, var);
     ctx_.SetStorageEnumType(v, var.enum_type_name);
   }
-  GenBlockConstFrame loop_consts(var.gen_block_consts, ctx_, arena_);
-  if (var.init_expr) {
-    ctx_.SetLoweringGenBlockPrefix(var.gen_block_prefix);
-    LowerBlockScopedVarInit(name, var, v, width);
-    ctx_.SetLoweringGenBlockPrefix({});
+  {
+    GenBlockConstFrame loop_consts(var.gen_block_consts, ctx_, arena_);
+    if (var.init_expr) {
+      ctx_.SetLoweringGenBlockPrefix(var.gen_block_prefix);
+      LowerBlockScopedVarInit(name, var, v, width);
+      ctx_.SetLoweringGenBlockPrefix({});
+    }
+    if (!var.init_expr) ApplyStructMemberDefaults(name, var, v, ctx_, arena_);
+    if (!var.class_type_name.empty() && ctx_.GetVariableClassType(name).empty())
+      ctx_.SetVariableClassType(name, var.class_type_name);
+    CreateSyncObjectForVar(name, var, v, ctx_, arena_);
   }
-  if (!var.init_expr) ApplyStructMemberDefaults(name, var, v, ctx_, arena_);
-  if (!var.class_type_name.empty() && ctx_.GetVariableClassType(name).empty())
-    ctx_.SetVariableClassType(name, var.class_type_name);
-  CreateSyncObjectForVar(name, var, v, ctx_, arena_);
   LowerVarAggregate(name, var);
 }
 

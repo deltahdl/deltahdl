@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <initializer_list>
+#include <string>
 #include <string_view>
 
 #include "fixture_elaborator.h"
@@ -629,6 +630,70 @@ TEST(AssignmentPatternElaboration, NestedKeyedPatternInATargetIsError) {
         << line;
   }
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kMessage, 10, "10.9"));
+}
+
+constexpr std::string_view kAssocPatternDecls =
+    "  typedef int smap_t [string];\n"
+    "  typedef int imap_t [int];\n"
+    "  typedef int wmap_t [*];\n"
+    "  smap_t s = smap_t'{\"a\": 1, default: 2};\n"
+    "  imap_t i = imap_t'{3: 4};\n"
+    "  wmap_t w = wmap_t'{8'h5: 6};\n"
+    "  int n [int][string] = '{1: smap_t'{\"b\": 7},\n"
+    "                          default: smap_t'{\"c\": 8}};\n";
+
+TEST(AssignmentPatternElaboration, ATypedAssociativePatternIsNoCast) {
+  const std::string kDecls(kAssocPatternDecls);
+  const std::string kSources[] = {
+      "module t;\n" + kDecls +
+          "  initial begin\n"
+          "    i = imap_t'{6: 1};\n"
+          "    s = smap_t'{\"d\": i[6]};\n"
+          "    w = wmap_t'{8'h7: 1};\n"
+          "    n = '{2: smap_t'{\"f\": 1}, default: smap_t'{\"g\": 2}};\n"
+          "  end\n"
+          "endmodule\n",
+      "package pk;\n" + kDecls +
+          "endpackage\n"
+          "module t;\n"
+          "  pk::smap_t m = pk::smap_t'{\"e\": 3};\n"
+          "  initial pk::i = pk::imap_t'{7: 2};\n"
+          "endmodule\n",
+      kDecls + "module t;\n  initial i = imap_t'{8: 3};\nendmodule\n",
+  };
+  for (const std::string& src : kSources) {
+    ElabFixture f;
+    ElaborateSrc(src, f);
+    EXPECT_FALSE(f.has_errors) << src;
+  }
+  EXPECT_TRUE(
+      AcceptedInsideGenerateBlocks({"", "typedef int imap_t [int]; imap_t i;",
+                                    "initial i = imap_t'{1: 2};"}));
+}
+
+TEST(AssignmentPatternElaboration, ACastToAnAssociativeTypeIsStillReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  typedef int imap_t [int];\n"
+      "  byte b;\n"
+      "  imap_t i = imap_t'(b);\n"
+      "  imap_t j = imap_t'{1: b};\n"
+      "  initial i = imap_t'(b);\n"
+      "  initial j = imap_t'{2: b};\n"
+      "endmodule\n",
+      f);
+  constexpr std::string_view kMessage =
+      "associative array type 'imap_t' is illegal as a bit-stream cast "
+      "destination";
+  for (uint32_t line : {4u, 6u}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kMessage, line, "6.24.3"))
+        << line;
+  }
+  for (uint32_t line : {5u, 7u}) {
+    EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kMessage, line, "6.24.3"))
+        << line;
+  }
 }
 
 TEST(AssignmentPatternElaboration, LhsPatternInsideGenerateBlocksIsPositional) {
