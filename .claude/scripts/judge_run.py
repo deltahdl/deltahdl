@@ -136,6 +136,18 @@ def failure_details(lines):
     return names + details[:DETAIL_LINES]
 
 
+def encloses(source, number, pattern):
+    lines = source.splitlines()
+    for line in reversed(lines[:number]):
+        if not line or line[0].isspace() or line[0] in "}#/":
+            continue
+        if line.startswith(("class ", "struct ", "namespace", "template")):
+            return bool(pattern.search(source))
+        if "(" in line:
+            return bool(pattern.search(line))
+    return bool(pattern.search(source))
+
+
 class Push:
     def __init__(self, sha, base):
         self.sha = sha
@@ -150,7 +162,7 @@ class Push:
     def gap_file(self, number, name):
         pattern = re.compile(rf"\b{re.escape(name)}\s*\(")
         for path, numbers in self.added.items():
-            if number in numbers and pattern.search(self.source(path)):
+            if number in numbers and encloses(self.source(path), number, pattern):
                 return path
         return None
 
