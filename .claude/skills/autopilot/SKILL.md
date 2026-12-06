@@ -38,6 +38,7 @@ Every form schedules these.
 | `3,18,33,48 * * * *` | `REMINDER: Before fixing an issue of a standard, list every case of the rule it documents: each form the rule allows and each form it forbids, written in every place the standard lets that form appear (a module, interface, program, checker, package, class, generate block, task or function, or the compilation unit, as applies) with every kind of operand or type the rule names, and in each way the construct and its type can be written where their handling could differ (a keyword, a typedef, a type written in place, a parameter or a type reference, and a name reached directly, hierarchically, through a package or through a class handle).` |
 | `4,19,34,49 * * * *` | `REMINDER: Make deltahdl pass the test of every case an issue lists in the same push, with the test showing a forbidden form reported beside one showing the nearest allowed form accepted without a report.` |
 | `11,26,41,56 * * * *` | `REMINDER: When a problem needs an issue, take an open issue labelled assert-coverage, preferring one that names the same source file, and give it the new problem's title, body and labels in place of filing a fresh one, since deltahdl.yml's assert-coverage job is being retired.` |
+| `7,22,37,52 * * * *` | `REMINDER: Wherever a command, script or background watcher names a commit, give it the full 40-character SHA from git rev-parse, never the short hash a push or log prints, since gh run list --commit and the runs API match only the full SHA and a short one finds no run.` |
 
 ## The loop reminders
 
