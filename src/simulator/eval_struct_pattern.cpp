@@ -145,7 +145,7 @@ Logic4Vec EvalStructMemberValue(const Expr* elem, const StructFieldInfo& field,
                                 SimContext& ctx, Arena& arena) {
   if (field.is_dynamic) {
     Logic4Vec handle;
-    QueueObject* q = NewDynMember(field, handle, arena);
+    QueueObject* q = NewDynMember(field, handle, ctx);
     std::vector<Logic4Vec> elems;
     CollectQueueElements(elem, ctx, arena, elems);
     SizeAndOwnQueueElements(*q, elems, arena);

@@ -78,7 +78,7 @@ bool AddRandStructMembers(const ClassMember* m, const ClassTypeInfo* level,
 
 Logic4Vec& RandStructStore(ClassObject* obj, const RandInfo& ri);
 
-void HoldStructMember(ClassObject* obj, RandInfo& ri, Arena& arena);
+void HoldStructMember(ClassObject* obj, RandInfo& ri, SimContext& ctx);
 
 struct JointVarScope;
 
@@ -219,7 +219,7 @@ ClassObject* ResolveRandomizeTarget(SimContext& ctx,
                                     const MethodCallParts& parts);
 void WriteBackSolved(ClassObject* obj, std::vector<RandInfo>& rands,
                      const ConstraintSolver& solver, const std::string& prefix,
-                     Arena& arena);
+                     SimContext& ctx);
 
 bool ExtractConstraintModeParts(const Expr* expr, std::string_view& obj_name,
                                 std::string_view& constraint_name);
@@ -256,7 +256,7 @@ bool RandomizeEachObject(const std::vector<JointObject>& objects,
                          Arena& arena);
 void PrepareRandVariables(ClassObject* obj, std::vector<RandInfo>& rands,
                           const std::unordered_set<std::string>* inline_random,
-                          ConstraintSolver& solver, Arena& arena);
+                          ConstraintSolver& solver, SimContext& ctx);
 void SetObjectConstraintActive(ClassObject* obj, std::string_view name,
                                bool active);
 std::unordered_map<std::string, bool>& RandModesOf(ClassObject* obj,

@@ -421,7 +421,7 @@ void CommitParts(std::vector<ObjectSolve>& parts,
                  SimContext& ctx, Arena& arena) {
   for (auto& part : parts) {
     const ConstraintSolver& solver = shared != nullptr ? *shared : *part.solver;
-    WriteBackSolved(part.obj, part.rands, solver, part.prefix, arena);
+    WriteBackSolved(part.obj, part.rands, solver, part.prefix, ctx);
   }
   for (auto& part : parts) InvokePostRandomize(part.obj, expr, ctx, arena);
 }
@@ -446,7 +446,7 @@ bool RandomizeObjectTree(SimContext& ctx, Arena& arena, const Expr* expr,
   }
   for (auto& part : parts) {
     solver.SetNameScope(part.prefix);
-    PrepareRandVariables(part.obj, part.rands, nullptr, solver, part.rc->arena);
+    PrepareRandVariables(part.obj, part.rands, nullptr, solver, part.rc->ctx);
   }
   solver.SetNameScope("");
   if (!solver.Solve()) return false;

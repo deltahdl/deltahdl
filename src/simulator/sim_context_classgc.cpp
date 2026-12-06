@@ -14,7 +14,6 @@
 #include "parser/ast_stmt.h"
 #include "simulator/class_gc_roots.h"
 #include "simulator/class_object.h"
-#include "simulator/dyn_struct_member.h"
 #include "simulator/file_monitor.h"
 #include "simulator/procedural_assertion.h"
 #include "simulator/process.h"
@@ -117,11 +116,12 @@ struct RunContainers {
   const std::unordered_map<std::string_view, MailboxObject*>& mailboxes;
   const std::vector<const MailboxObject*>& held_mailboxes;
   const std::unordered_map<std::string_view, ClassTypeInfo*>& class_types;
+  const std::vector<QueueObject*>& dyn_members;
 };
 
 void MarkContainers(ClassGcMarker& mark, const RunContainers& run) {
   for (const auto& [name, queue] : run.queues) mark.Queue(queue);
-  for (const QueueObject* queue : DynMemberQueues()) mark.Queue(queue);
+  for (const QueueObject* queue : run.dyn_members) mark.Queue(queue);
   for (const auto& [name, assoc] : run.assocs) mark.Assoc(assoc);
   for (const auto& [name, mailbox] : run.mailboxes) mark.Mailbox(mailbox);
   for (const MailboxObject* mailbox : run.held_mailboxes) {
@@ -162,7 +162,7 @@ void SimContext::CollectGarbage() {
   MarkStorage(mark, scope_stack_, static_frames_, this_stack_);
   MarkProcesses(mark, scheduler_, monitor_caller_.get(), files_.monitors);
   MarkContainers(mark, {queues_, assoc_arrays_, mailboxes_, HeldMailboxes(),
-                        class_types_});
+                        class_types_, dyn_member_queues_});
   for (const auto& [handle, count] : scheduler_.PinnedHandles()) {
     mark.Handle(handle);
   }

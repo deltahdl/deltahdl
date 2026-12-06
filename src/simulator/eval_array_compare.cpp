@@ -127,24 +127,25 @@ bool SameLayout(const StructTypeInfo& a, const StructTypeInfo& b) {
 
 const QueueObject* DynamicElements(const Logic4Vec& value,
                                    const StructFieldInfo& f, uint32_t offset,
-                                   Arena& arena) {
-  const QueueObject* held =
-      DynMemberQueue(ExtractBitField(arena, value, offset, f.width));
+                                   SimContext& ctx) {
+  const QueueObject* held = DynMemberQueue(
+      ExtractBitField(ctx.GetArena(), value, offset, f.width), ctx);
   return held != nullptr ? held : DynMemberEmpty(f);
 }
 
 bool DynamicMembersEqual(const StructTypeInfo& layout, uint32_t base,
-                         Logic4Vec& a, Logic4Vec& b, Arena& arena) {
+                         Logic4Vec& a, Logic4Vec& b, SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
   bool equal = true;
   for (const auto& f : layout.fields) {
     uint32_t offset = base + f.bit_offset;
     if (f.nested != nullptr) {
-      equal = DynamicMembersEqual(*f.nested, offset, a, b, arena) && equal;
+      equal = DynamicMembersEqual(*f.nested, offset, a, b, ctx) && equal;
       continue;
     }
     if (!f.is_dynamic) continue;
-    const QueueObject* qa = DynamicElements(a, f, offset, arena);
-    const QueueObject* qb = DynamicElements(b, f, offset, arena);
+    const QueueObject* qa = DynamicElements(a, f, offset, ctx);
+    const QueueObject* qb = DynamicElements(b, f, offset, ctx);
     equal = equal && qa->elements.size() == qb->elements.size();
     for (size_t i = 0; equal && i < qa->elements.size(); ++i)
       equal = SameBits(qa->elements[i], qb->elements[i]);
@@ -175,7 +176,7 @@ bool TryDynamicStructEquality(const Expr* expr, SimContext& ctx, Arena& arena,
   }
   Logic4Vec a = OwnRhsWords(EvalExpr(expr->lhs, ctx, arena), arena);
   Logic4Vec b = OwnRhsWords(EvalExpr(expr->rhs, ctx, arena), arena);
-  bool equal = DynamicMembersEqual(*layout, 0, a, b, arena);
+  bool equal = DynamicMembersEqual(*layout, 0, a, b, ctx);
   bool is_eq = expr->op == TokenKind::kEqEq || expr->op == TokenKind::kEqEqEq;
   if (logical_eq && equal && KnownBitsMatch(a, b) &&
       (!a.IsKnown() || !b.IsKnown())) {

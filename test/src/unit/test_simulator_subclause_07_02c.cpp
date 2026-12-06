@@ -2,8 +2,10 @@
 
 #include <string>
 
+#include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
+#include "simulator/dyn_struct_member.h"
 
 using namespace delta;
 
@@ -297,6 +299,44 @@ TEST(AssocStructMember, TypedThroughATypeParameterAndATypeReference) {
                      "  end\n"
                      "endmodule\n"),
             "4 5 2\n7 1\n");
+}
+
+void RunEarlierSimulationWithMembers() {
+  EXPECT_EQ(RunClean("module t;\n"
+                     "  struct {int q[$]; int a[int];} s;\n"
+                     "  initial begin\n"
+                     "    repeat (40) s.q.push_back(4);\n"
+                     "    s.a[2] = 6;\n"
+                     "    $display(\"%0d %0d\", s.q.size(), s.a[2]);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "40 6\n");
+}
+
+TEST(HeldStructMember, ALaterSimulationHoldsNoneOfAnEarlierOnesMembers) {
+  RunEarlierSimulationWithMembers();
+  SimFixture later;
+  const Logic4Vec kFirstHandle = MakeLogic4VecVal(later.arena, 64, 1);
+  EXPECT_EQ(DynMemberQueue(kFirstHandle, later.ctx), nullptr);
+  EXPECT_EQ(AssocMemberObject(kFirstHandle, later.ctx), nullptr);
+}
+
+TEST(HeldStructMember, ALaterSimulationsCollectorReadsOnlyItsOwnMembers) {
+  RunEarlierSimulationWithMembers();
+  EXPECT_EQ(RunClean("class C; int x; function new(int v); x = v; endfunction\n"
+                     "endclass\n"
+                     "module t;\n"
+                     "  struct {int q[$];} s;\n"
+                     "  C a, b;\n"
+                     "  initial begin\n"
+                     "    a = new(3);\n"
+                     "    s.q.push_back(8);\n"
+                     "    #1 b = new(4);\n"
+                     "    a = null;\n"
+                     "    #1 $display(\"%0d %0d\", b.x, s.q[0]);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "4 8\n");
 }
 
 TEST(MemberSelectWrite, AnElementABitAndAPartOfAPackedMemberAreWritten) {

@@ -1,33 +1,31 @@
 #pragma once
 
 #include <cstdint>
-#include <vector>
 
 #include "common/types.h"
 
 namespace delta {
 
-class Arena;
 class SimContext;
 struct AssocArrayObject;
 struct QueueObject;
 struct StructFieldInfo;
 struct StructMember;
 
-QueueObject* DynMemberQueue(const Logic4Vec& handle);
-std::vector<const QueueObject*> DynMemberQueues();
+QueueObject* DynMemberQueue(const Logic4Vec& handle, const SimContext& ctx);
 
 QueueObject* DynMemberEmpty(const StructFieldInfo& field);
 
 QueueObject* NewDynMember(const StructFieldInfo& field, Logic4Vec& handle,
-                          Arena& arena);
+                          SimContext& ctx);
 
 QueueObject* DynMemberForWrite(Logic4Vec& holder, uint32_t offset,
-                               const StructFieldInfo& field, Arena& arena);
+                               const StructFieldInfo& field, SimContext& ctx);
 
 bool HoldsAssocMember(const StructMember& m, const SimContext& ctx);
 
-AssocArrayObject* AssocMemberObject(const Logic4Vec& handle);
+AssocArrayObject* AssocMemberObject(const Logic4Vec& handle,
+                                    const SimContext& ctx);
 
 AssocArrayObject* AssocMemberEmpty(const StructFieldInfo& field,
                                    SimContext& ctx);

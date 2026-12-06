@@ -63,7 +63,8 @@ Logic4Vec& RandStructStore(ClassObject* obj, const RandInfo& ri) {
   return store.at(ri.struct_base);
 }
 
-void HoldStructMember(ClassObject* obj, RandInfo& ri, Arena& arena) {
+void HoldStructMember(ClassObject* obj, RandInfo& ri, SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
   const Logic4Vec& whole = RandStructStore(obj, ri);
   if (ri.dyn_field == nullptr) {
     ri.var.value = ri.var.ValueFromBits(
@@ -72,7 +73,8 @@ void HoldStructMember(ClassObject* obj, RandInfo& ri, Arena& arena) {
     return;
   }
   const QueueObject* held = DynMemberQueue(
-      ExtractBitField(arena, whole, ri.struct_offset, ri.dyn_field->width));
+      ExtractBitField(arena, whole, ri.struct_offset, ri.dyn_field->width),
+      ctx);
   ri.var.value = ri.var.ValueFromBits(
       held->elements.at(static_cast<size_t>(ri.array_index)).ToUint64());
 }
@@ -90,8 +92,9 @@ void AddRandStructDynamicElements(const ClassMember* m,
   }
   for (const StructFieldInfo& field : layout->fields) {
     if (!field.is_dynamic || !(field.is_rand || field.is_randc)) continue;
-    const QueueObject* held = DynMemberQueue(ExtractBitField(
-        rc.arena, whole->second, field.bit_offset, field.width));
+    const QueueObject* held = DynMemberQueue(
+        ExtractBitField(rc.arena, whole->second, field.bit_offset, field.width),
+        rc.ctx);
     size_t count = held != nullptr ? held->elements.size() : 0;
     std::string base = std::string(m->name) + "." + std::string(field.name);
     for (size_t i = 0; i < count; ++i) {

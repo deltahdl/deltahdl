@@ -625,9 +625,9 @@ static uint32_t AppendDynamicElements(const QueueObject& q,
 static uint32_t AppendStreamedBits(const Logic4Vec& bits,
                                    const StreamedMember& m,
                                    std::vector<Logic4Vec>& parts,
-                                   Arena& arena) {
+                                   const SimContext& ctx, Arena& arena) {
   if (m.dynamic != nullptr) {
-    const QueueObject* q = DynMemberQueue(bits);
+    const QueueObject* q = DynMemberQueue(bits, ctx);
     return q != nullptr ? AppendDynamicElements(*q, *m.dynamic, parts, arena)
                         : 0;
   }
@@ -643,20 +643,22 @@ static uint32_t AppendStreamedBits(const Logic4Vec& bits,
 
 static Logic4Vec StreamDynamicStruct(const Logic4Vec& stored,
                                      const std::vector<StreamedMember>& members,
-                                     Arena& arena) {
+                                     const SimContext& ctx, Arena& arena) {
   std::vector<Logic4Vec> parts;
   uint32_t width = 0;
   for (const StreamedMember& m : members) {
-    width += AppendStreamedBits(
-        ExtractBitField(arena, stored, m.offset, m.width), m, parts, arena);
+    width +=
+        AppendStreamedBits(ExtractBitField(arena, stored, m.offset, m.width), m,
+                           parts, ctx, arena);
   }
   return AssembleConcatParts(parts, width, arena);
 }
 
 static Logic4Vec DynMemberOfStream(const Logic4Vec& bits,
-                                   const StructFieldInfo& field, Arena& arena) {
+                                   const StructFieldInfo& field,
+                                   SimContext& ctx, Arena& arena) {
   Logic4Vec handle;
-  QueueObject* q = NewDynMember(field, handle, arena);
+  QueueObject* q = NewDynMember(field, handle, ctx);
   if (field.type_kind == DataTypeKind::kString) {
     Logic4Vec text = StringToLogic4Vec(arena, Logic4VecToString(bits));
     text.is_string = true;
@@ -675,7 +677,8 @@ static Logic4Vec DynMemberOfStream(const Logic4Vec& bits,
 
 static Logic4Vec UnstreamDynamicStruct(
     const Logic4Vec& stream, const std::vector<StreamedMember>& members,
-    uint32_t stored_width, uint32_t remainder, Arena& arena) {
+    uint32_t stored_width, uint32_t remainder, SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
   Logic4Vec result = MakeLogic4Vec(arena, stored_width);
   uint32_t pos = stream.width;
   for (const StreamedMember& m : members) {
@@ -685,7 +688,8 @@ static Logic4Vec UnstreamDynamicStruct(
     pos -= width;
     Logic4Vec bits = ExtractBitField(arena, stream, pos, width);
     if (m.is_string) bits = StringMemberHandle(bits, arena);
-    if (m.dynamic != nullptr) bits = DynMemberOfStream(bits, *m.dynamic, arena);
+    if (m.dynamic != nullptr)
+      bits = DynMemberOfStream(bits, *m.dynamic, ctx, arena);
     DepositBitField(result, m.offset, bits, m.width);
   }
   return result;
@@ -729,7 +733,7 @@ static bool TryCastIntoDynamicStruct(const Expr* expr, const Logic4Vec& stream,
     return true;
   }
   out = UnstreamDynamicStruct(stream, members, layout->total_width, remainder,
-                              arena);
+                              ctx);
   return true;
 }
 
@@ -815,7 +819,8 @@ Logic4Vec EvalCast(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (TryKeywordCast(type_name, inner, arena, kw_out)) return kw_out;
   std::vector<StreamedMember> streamed =
       DynamicStructMembers(StreamedSourceLayout(expr->lhs, ctx, arena));
-  if (!streamed.empty()) inner = StreamDynamicStruct(inner, streamed, arena);
+  if (!streamed.empty())
+    inner = StreamDynamicStruct(inner, streamed, ctx, arena);
   Logic4Vec struct_out;
   if (TryCastIntoDynamicStruct(expr, inner, ctx, arena, struct_out))
     return struct_out;

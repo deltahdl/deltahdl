@@ -20,6 +20,7 @@
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_format_internal.h"
 #include "simulator/eval_randomize_internal.h"
+#include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 
 namespace delta {
@@ -345,13 +346,13 @@ void WriteQueues(
 void WriteStructDynamicElements(
     ClassObject* obj,
     const std::vector<std::pair<const RandInfo*, Logic4Vec>>& elements,
-    Arena& arena) {
+    SimContext& ctx) {
   std::unordered_map<std::string, QueueObject*> copies;
   for (const auto& [ri, lv] : elements) {
     QueueObject*& copy = copies[ri->array_base];
     Logic4Vec& whole = obj->properties.at(ri->struct_base);
     if (copy == nullptr) {
-      copy = DynMemberForWrite(whole, ri->struct_offset, *ri->dyn_field, arena);
+      copy = DynMemberForWrite(whole, ri->struct_offset, *ri->dyn_field, ctx);
       obj->properties[std::string(ri->level->name) + "::" + ri->struct_base] =
           whole;
     }
@@ -363,7 +364,8 @@ void WriteStructDynamicElements(
 
 void WriteBackSolved(ClassObject* obj, std::vector<RandInfo>& rands,
                      const ConstraintSolver& solver, const std::string& prefix,
-                     Arena& arena) {
+                     SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
   std::unordered_map<std::string, int64_t> sizes;
   std::unordered_map<std::string, std::vector<Logic4Vec>> queues;
   std::vector<std::pair<const RandInfo*, Logic4Vec>> struct_elements;
@@ -381,7 +383,7 @@ void WriteBackSolved(ClassObject* obj, std::vector<RandInfo>& rands,
     }
   }
   WriteQueues(obj, queues);
-  WriteStructDynamicElements(obj, struct_elements, arena);
+  WriteStructDynamicElements(obj, struct_elements, ctx);
   for (const auto& [array, size] : sizes)
     DropDroppedElementModes(RandModesOf(obj, array), array, size);
 }

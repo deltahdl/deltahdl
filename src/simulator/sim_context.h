@@ -304,6 +304,15 @@ class SimContext : public DeclaredNameTables,
   void AliasAssocArray(std::string_view alias_name,
                        std::string_view target_name);
 
+  std::vector<QueueObject*>& DynMemberTable() { return dyn_member_queues_; }
+  const std::vector<QueueObject*>& DynMemberTable() const {
+    return dyn_member_queues_;
+  }
+  std::vector<AssocArrayObject*>& AssocMemberTable() { return assoc_members_; }
+  const std::vector<AssocArrayObject*>& AssocMemberTable() const {
+    return assoc_members_;
+  }
+
   void SetVariableTag(std::string_view var_name, std::string_view tag);
   std::string_view GetVariableTag(std::string_view var_name) const;
 
@@ -510,6 +519,8 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<uint64_t, StochasticQueue> stochastic_queues_;
   std::unordered_map<std::string_view, QueueObject*> queues_;
   std::unordered_map<std::string_view, AssocArrayObject*> assoc_arrays_;
+  std::vector<QueueObject*> dyn_member_queues_ = {nullptr};
+  std::vector<AssocArrayObject*> assoc_members_ = {nullptr};
   std::unordered_map<std::string_view, std::string> var_tags_;
   std::unordered_map<std::string_view, SemaphoreObject*> semaphores_;
   std::unordered_map<std::string_view, MailboxObject*> mailboxes_;

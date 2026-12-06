@@ -441,10 +441,10 @@ QueueObject* ResolveStructDynMember(const Expr* access, SimContext& ctx,
   if (field == nullptr || !field->is_dynamic) return nullptr;
   if (!write) {
     QueueObject* held = DynMemberQueue(
-        ExtractBitField(arena, *root.value, offset, field->width));
+        ExtractBitField(arena, *root.value, offset, field->width), ctx);
     return held != nullptr ? held : DynMemberEmpty(*field);
   }
-  QueueObject* copy = DynMemberForWrite(*root.value, offset, *field, arena);
+  QueueObject* copy = DynMemberForWrite(*root.value, offset, *field, ctx);
   if (root.var != nullptr) root.var->NotifyWatchers();
   return copy;
 }
@@ -462,7 +462,7 @@ AssocArrayObject* ResolveStructAssocMember(const Expr* access, SimContext& ctx,
     return copy;
   }
   AssocArrayObject* held = AssocMemberObject(
-      ExtractBitField(arena, *root.value, offset, field->width));
+      ExtractBitField(arena, *root.value, offset, field->width), ctx);
   return held != nullptr ? held : AssocMemberEmpty(*field, ctx);
 }
 

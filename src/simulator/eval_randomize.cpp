@@ -295,10 +295,10 @@ static void BindRandcHistory(ClassObject* obj, RandInfo& ri) {
   ri.var.shared_randc_domain = *domain;
 }
 
-static void HoldRandVariable(ClassObject* obj, RandInfo& ri, Arena& arena) {
+static void HoldRandVariable(ClassObject* obj, RandInfo& ri, SimContext& ctx) {
   ri.var.enabled = false;
   if (!ri.struct_base.empty()) {
-    HoldStructMember(obj, ri, arena);
+    HoldStructMember(obj, ri, ctx);
     return;
   }
   const auto& held = ri.is_static && ri.level != nullptr
@@ -311,13 +311,13 @@ static void HoldRandVariable(ClassObject* obj, RandInfo& ri, Arena& arena) {
 
 void PrepareRandVariables(ClassObject* obj, std::vector<RandInfo>& rands,
                           const std::unordered_set<std::string>* inline_random,
-                          ConstraintSolver& solver, Arena& arena) {
+                          ConstraintSolver& solver, SimContext& ctx) {
   for (auto& ri : rands) {
     ri.var.CollapseEmptyDomain();
     BindRandcHistory(obj, ri);
     bool active = inline_random != nullptr ? inline_random->count(ri.name) != 0
                                            : IsObjectRandActive(obj, ri.name);
-    if (!active) HoldRandVariable(obj, ri, arena);
+    if (!active) HoldRandVariable(obj, ri, ctx);
     solver.AddVariable(ri.var);
   }
 }
@@ -383,7 +383,7 @@ bool SolveObject(ObjectSolve& part, const InlineRandomizeCall& call,
   CollectConstraintBlocks(obj->type, rands, rc, solver);
   if (call.inline_block != nullptr)
     AddInlineConstraintBlock(call, rands, rc, solver);
-  PrepareRandVariables(obj, rands, call.inline_random, solver, arena);
+  PrepareRandVariables(obj, rands, call.inline_random, solver, ctx);
   return solver.Solve();
 }
 

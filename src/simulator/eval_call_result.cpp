@@ -442,13 +442,13 @@ static ReturnedAggregate AggregateOfMemberBits(const StructFieldInfo& field,
   ReturnedAggregate agg;
   agg.is_4state = Is4stateType(field.type_kind);
   if (field.is_assoc) {
-    AssocArrayObject* held = AssocMemberObject(bits);
+    AssocArrayObject* held = AssocMemberObject(bits, ctx);
     agg.assoc = held != nullptr ? held : AssocMemberEmpty(field, ctx);
     agg.elem_width = field.dyn_elem_width;
     return agg;
   }
   if (field.is_dynamic) {
-    const QueueObject* held = DynMemberQueue(bits);
+    const QueueObject* held = DynMemberQueue(bits, ctx);
     if (held == nullptr) held = DynMemberEmpty(field);
     agg.elem_width = held->elem_width;
     for (const Logic4Vec& elem : held->elements)
