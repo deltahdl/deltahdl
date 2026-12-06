@@ -668,4 +668,27 @@ TEST(FunctionReturnSim, MemberOfAPackedStructACallReturned) {
   EXPECT_EQ(v, 34u);
 }
 
+TEST(FunctionReturnSim, AMemberOfAReturnedStructureOrHandleIsAssignedAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef struct { int a; int b; } st_t;\n"
+                       "  class C; int v = 7; endclass\n"
+                       "  function st_t ms();\n"
+                       "    ms.a = 3;\n"
+                       "    ms.b = 4;\n"
+                       "  endfunction\n"
+                       "  function C mc(); mc = new; endfunction\n"
+                       "  int ga, gb, gv;\n"
+                       "  initial begin\n"
+                       "    ga = ms().a;\n"
+                       "    gb = ms().b;\n"
+                       "    gv = mc().v;\n"
+                       "    $display(\"%0d %0d %0d\", ga, gb, gv);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 4 7\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

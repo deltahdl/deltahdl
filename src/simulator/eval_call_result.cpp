@@ -779,9 +779,9 @@ bool TryCallResultAssocAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (dst == nullptr) return false;
   std::optional<ReturnedAggregate> returned;
   EvalWithReturnedAggregate(stmt->rhs, ctx, arena, returned);
-  if (!returned || returned->assoc == nullptr) return true;
-  dst->int_data = returned->assoc->int_data;
-  dst->str_data = returned->assoc->str_data;
+  const AssocArrayObject& src = *returned.value().assoc;
+  dst->int_data = src.int_data;
+  dst->str_data = src.str_data;
   return true;
 }
 
@@ -823,12 +823,12 @@ bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   const std::optional<CallResultSelect> kRow =
       CallResultRowOf(stmt->rhs, ctx, arena);
   if (kRow) return AssignCallResultTo(stmt, kRow, ctx, arena);
-  const Expr* call =
-      SelectsMemberOfDirectCall(stmt->rhs) ? stmt->rhs->lhs : stmt->rhs;
+  const bool kMember = SelectsMemberOfDirectCall(stmt->rhs);
+  const Expr* call = kMember ? stmt->rhs->lhs : stmt->rhs;
   if (call->kind != ExprKind::kCall ||
       !CallsDeclaredSubroutine(call, ctx, arena))
     return false;
-  if (TryCallResultAssocAssign(stmt, ctx, arena)) return true;
+  if (!kMember && TryCallResultAssocAssign(stmt, ctx, arena)) return true;
   return AssignCallResultTo(stmt, kRow, ctx, arena);
 }
 
