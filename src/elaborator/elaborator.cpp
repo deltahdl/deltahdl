@@ -440,17 +440,21 @@ bool Elaborator::ElaborateTopModules(const std::vector<ModuleDecl*>& top_decls,
   return true;
 }
 
+void Elaborator::ProcessPendingBatch() {
+  std::vector<PendingGenerate> batch;
+  batch.swap(pending_generates_);
+  for (const auto& pg : batch) {
+    ProcessPendingGenerate(pg);
+  }
+}
+
 void Elaborator::ResolveDefparamsAndGenerates(RtlirDesign* design) {
   while (true) {
     for (auto* top : design->top_modules) {
       ApplyDefparamsRecursively(top);
     }
     if (pending_generates_.empty()) break;
-    std::vector<PendingGenerate> batch;
-    batch.swap(pending_generates_);
-    for (const auto& pg : batch) {
-      ProcessPendingGenerate(pg);
-    }
+    ProcessPendingBatch();
   }
 }
 
@@ -483,11 +487,7 @@ RtlirDesign* Elaborator::ElaborateTops(
 
   for (auto* top : design->top_modules) WarnUnresolvedDefparams(top);
   ApplyBindDirectives(design->top_modules);
-  while (!pending_generates_.empty()) {
-    std::vector<PendingGenerate> batch;
-    batch.swap(pending_generates_);
-    for (const auto& pg : batch) ProcessPendingGenerate(pg);
-  }
+  while (!pending_generates_.empty()) ProcessPendingBatch();
 
   JudgeParamValues(*design, diag_);
   for (auto* top : design->top_modules) {

@@ -508,6 +508,7 @@ class Elaborator : public ElaboratorClassRules {
       RtlirModule* mod, const std::unordered_set<std::string_view>& top_names);
 
   void ProcessPendingGenerate(const PendingGenerate& pg);
+  void ProcessPendingBatch();
 
   RtlirParamDecl* ResolveDefparamSteps(RtlirModule* root, const HierPath& path,
                                        const HierPath& writer,
