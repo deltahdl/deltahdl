@@ -439,6 +439,14 @@ bool KeyNamesSlot(const Expr* key, const Slot& slot, const ScopeMap& scope) {
   return ConstEvalInt(key, scope) == slot.index;
 }
 
+std::optional<PickedItem> KeyedDefault(const Expr* pattern) {
+  for (size_t i = 0; i < pattern->pattern_keys.size(); ++i) {
+    if (IsDefaultKey(pattern->pattern_keys[i]))
+      return PickedItem{pattern->elements[i], false};
+  }
+  return std::nullopt;
+}
+
 std::optional<PickedItem> Pick(const PartState& state, const Slot& slot,
                                const PartShape& target) {
   if (state.inherited) return TypeOrDefault(state, target);
@@ -448,6 +456,7 @@ std::optional<PickedItem> Pick(const PartState& state, const Slot& slot,
     if (KeyNamesSlot(pattern->pattern_keys[i], slot, *state.frame.scope))
       return PickedItem{pattern->elements[i], false};
   }
+  if (slot.keyed) return KeyedDefault(pattern);
   return TypeOrDefault(state, target);
 }
 

@@ -60,6 +60,9 @@ void InitQueueFromDeclInit(QueueObject* q, const Expr* init, SimContext& ctx,
                            Arena& arena);
 void InitAssocFromDeclInit(const Expr* init, AssocArrayObject* aa,
                            SimContext& ctx, Arena& arena);
+void ShapeQueueElements(QueueObject* q, const RtlirVariable& var);
+void ShapeAssocElements(AssocArrayObject* aa, const RtlirVariable& var,
+                        Arena& arena);
 
 void CreatePortVariable(std::string_view name, const RtlirPort& port,
                         SimContext& ctx, Arena& arena);

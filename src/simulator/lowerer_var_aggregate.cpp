@@ -89,6 +89,27 @@ static const AssocArrayObject* ElementAssocTemplate(
   return inner;
 }
 
+void ShapeQueueElements(QueueObject* q, const RtlirVariable& var) {
+  q->elements_are_queues = var.elements_are_queues;
+  ApplyElementShape(q, var.element);
+}
+
+void ShapeAssocElements(AssocArrayObject* aa, const RtlirVariable& var,
+                        Arena& arena) {
+  aa->elements_are_queues = var.elements_are_queues;
+  aa->nested_queue_levels = var.element.nested_queue_levels;
+  aa->element_array_size = var.element.array_size;
+  aa->element_array_lo = var.element.array_lo;
+  aa->element_array_descending = var.element.array_descending;
+  aa->element_inner_dims = InnerDimsOf(var.element);
+  if (var.element.assoc_index) {
+    aa->element_assoc =
+        ElementAssocTemplate(aa, *var.element.assoc_index, arena);
+  }
+  aa->element_queue_handles =
+      var.elements_are_queues && !var.class_type_name.empty();
+}
+
 static void InitFixedArrayFromConcat(std::string_view name,
                                      const RtlirVariable& var, SimContext& ctx,
                                      Arena& arena) {
@@ -109,15 +130,13 @@ void Lowerer::LowerVarAggregate(std::string_view name,
     q->elem_type_kind = var.elem_type_kind;
     q->holds_events = var.is_event;
     q->holds_class_handles = !var.class_type_name.empty();
-    q->elements_are_queues = var.elements_are_queues;
-    ApplyElementShape(q, var.element);
+    ShapeQueueElements(q, var);
     LowerDynArrayInit(q, var);
   } else if (var.is_dynamic) {
     auto* q = ctx_.CreateQueue(name, var.width, -1, var.is_4state);
     q->is_signed = var.is_signed;
     q->elem_type_kind = var.elem_type_kind;
-    q->elements_are_queues = var.elements_are_queues;
-    ApplyElementShape(q, var.element);
+    ShapeQueueElements(q, var);
     LowerDynArrayInit(q, var);
 
     ArrayInfo info;
@@ -132,18 +151,7 @@ void Lowerer::LowerVarAggregate(std::string_view name,
                        var.is_4state, var.is_index_signed,
                        var.assoc_index_class_name, var.assoc_index_type_name});
     aa->is_signed = var.is_signed;
-    aa->elements_are_queues = var.elements_are_queues;
-    aa->nested_queue_levels = var.element.nested_queue_levels;
-    aa->element_array_size = var.element.array_size;
-    aa->element_array_lo = var.element.array_lo;
-    aa->element_array_descending = var.element.array_descending;
-    aa->element_inner_dims = InnerDimsOf(var.element);
-    if (var.element.assoc_index) {
-      aa->element_assoc =
-          ElementAssocTemplate(aa, *var.element.assoc_index, arena_);
-    }
-    aa->element_queue_handles =
-        var.elements_are_queues && !var.class_type_name.empty();
+    ShapeAssocElements(aa, var, arena_);
     InitAssocDefault(var.init_expr, aa);
     RecordAssocElemInit(name, var, aa, ctx_, arena_);
   } else {

@@ -10,6 +10,7 @@
 #include "common/types.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_element_shape.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_design.h"
@@ -113,6 +114,26 @@ static std::optional<RtlirUnpackedDim> PackageArrayDim(const Expr* dim,
   return RtlirUnpackedDim{0, size - 1};
 }
 
+static const Expr* PackageIndexDim(const Expr* dim, std::string_view pkg,
+                                   SimContext& ctx, Arena& arena) {
+  if (dim == nullptr || dim->kind != ExprKind::kIdentifier ||
+      !dim->scope_prefix.empty())
+    return dim;
+  std::string scoped = std::string(pkg) + "::" + std::string(dim->text);
+  if (ctx.FindTypeWidth(scoped) == 0) return dim;
+  auto* own = arena.Create<Expr>(*dim);
+  own->text = *arena.Create<std::string>(std::move(scoped));
+  return own;
+}
+
+static bool HoldsNoInnerAssocDim(const std::vector<Expr*>& dims,
+                                 SimContext& ctx) {
+  for (size_t i = 1; i < dims.size(); ++i) {
+    if (IsAssocIndexDim(dims[i], ctx)) return false;
+  }
+  return true;
+}
+
 static bool FoldPackageArrayDims(const ModuleItem* item, std::string_view pkg,
                                  RtlirVariable& var, SimContext& ctx,
                                  Arena& arena) {
@@ -135,6 +156,42 @@ static bool FoldPackageArrayDims(const ModuleItem* item, std::string_view pkg,
   var.unpacked_size = outer.Size();
   var.is_descending = outer.left > outer.right;
   var.num_unpacked_dims = static_cast<uint32_t>(item->unpacked_dims.size());
+  return true;
+}
+
+static std::optional<RtlirFixedDim> PackageFixedDim(const Expr* dim,
+                                                    SimContext& ctx,
+                                                    Arena& arena) {
+  if (dim == nullptr || IsQueueDim(dim) || IsAssocIndexDim(dim, ctx))
+    return std::nullopt;
+  std::optional<RtlirUnpackedDim> bounds = PackageArrayDim(dim, ctx, arena);
+  if (!bounds) return std::nullopt;
+  return RtlirFixedDim{bounds->Size(), bounds->Low(),
+                       bounds->left > bounds->right};
+}
+
+static bool ShapePackageElements(const std::vector<Expr*>& dims,
+                                 RtlirVariable& var, SimContext& ctx,
+                                 Arena& arena) {
+  if (uint32_t levels = QueueLevelsFrom(dims, 1); levels > 0) {
+    var.elements_are_queues = true;
+    var.element.nested_queue_levels = levels - 1;
+    return true;
+  }
+  std::vector<RtlirFixedDim> fixed;
+  for (size_t i = 1; i < dims.size(); ++i) {
+    std::optional<RtlirFixedDim> dim = PackageFixedDim(dims[i], ctx, arena);
+    if (!dim) return false;
+    fixed.push_back(*dim);
+  }
+  if (fixed.empty()) return false;
+  var.elements_are_queues = true;
+  var.element.array_size = fixed.front().size;
+  var.element.array_lo = fixed.front().lo;
+  var.element.array_descending = fixed.front().descending;
+  var.element.inner_array_dims.assign(fixed.begin() + 1, fixed.end());
+  var.element.nested_queue_levels =
+      static_cast<uint32_t>(var.element.inner_array_dims.size());
   return true;
 }
 
@@ -187,7 +244,8 @@ static void CreatePackageAggregate(const ModuleItem* item, std::string_view pkg,
                                    std::string_view qname, SimContext& ctx,
                                    Arena& arena) {
   if (item->unpacked_dims.empty()) return;
-  const Expr* dim = item->unpacked_dims.front();
+  const Expr* dim =
+      PackageIndexDim(item->unpacked_dims.front(), pkg, ctx, arena);
   uint32_t width = PackageDataWidth(item, qname, ctx);
   bool is_4state = DeclaredTypeIs4State(item->data_type, ctx);
   bool is_signed = DeclaredTypeIsSigned(item->data_type, ctx);
@@ -198,7 +256,8 @@ static void CreatePackageAggregate(const ModuleItem* item, std::string_view pkg,
         qname, width, PackageQueueMaxSize(dim, pkg, ctx, arena), is_4state);
     q->is_signed = is_signed;
     q->holds_class_handles = !ctx.GetVariableClassType(qname).empty();
-  } else if (item->unpacked_dims.size() == 1 && IsAssocIndexDim(dim, ctx)) {
+  } else if (IsAssocIndexDim(dim, ctx) &&
+             HoldsNoInnerAssocDim(item->unpacked_dims, ctx)) {
     AssocArrayObject* aa =
         ctx.CreateAssocArray(qname, width, IsStringIndexDim(dim, ctx),
                              AssocIndexSpec(dim, is_4state, ctx));
@@ -490,12 +549,27 @@ static void CreateArraySizedByAnEarlierItem(const ModuleItem* item,
                                             std::string_view pkg,
                                             SimContext& ctx, Arena& arena) {
   if (!DeclaresPackageData(item) || item->unpacked_dims.empty()) return;
-  const Expr* dim = item->unpacked_dims.front();
+  const Expr* dim =
+      PackageIndexDim(item->unpacked_dims.front(), pkg, ctx, arena);
   if (dim == nullptr || IsQueueDim(dim) || IsAssocIndexDim(dim, ctx)) return;
   std::string key = PackageDataKey(item, pkg);
   if (ctx.FindArrayInfo(key) != nullptr) return;
   CreatePackageArray(WithPackageOwnType(item, pkg, ctx, arena), pkg,
                      *arena.Create<std::string>(std::move(key)), ctx, arena);
+}
+
+static void ShapePackageAggregateElements(const ModuleItem* item,
+                                          std::string_view pkg, SimContext& ctx,
+                                          Arena& arena) {
+  if (!DeclaresPackageData(item) || item->unpacked_dims.size() < 2) return;
+  RtlirVariable elements;
+  if (!ShapePackageElements(item->unpacked_dims, elements, ctx, arena)) return;
+  std::string key = PackageDataKey(item, pkg);
+  if (QueueObject* q = ctx.FindQueue(key)) {
+    ShapeQueueElements(q, elements);
+  } else if (AssocArrayObject* aa = ctx.FindAssocArray(key)) {
+    ShapeAssocElements(aa, elements, arena);
+  }
 }
 
 static void InitScopeDataItems(const std::vector<ModuleItem*>& items,
@@ -507,6 +581,7 @@ static void InitScopeDataItems(const std::vector<ModuleItem*>& items,
     FitPackageDataWidth(item, pkg, ctx, arena);
     RecordPackageDataRange(item, pkg, ctx, arena);
     CreateArraySizedByAnEarlierItem(item, pkg, ctx, arena);
+    ShapePackageAggregateElements(item, pkg, ctx, arena);
     InitPackageDataItem(item, pkg, ctx, arena);
   }
   ctx.PopScope();

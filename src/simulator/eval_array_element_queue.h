@@ -25,6 +25,10 @@ bool SelectsElementQueue(const Expr* sel, SimContext& ctx, Arena& arena);
 QueueObject* ElementQueueFromItem(const QueueObject* outer, const Expr* item,
                                   SimContext& ctx, Arena& arena);
 
+QueueObject* AssocElementQueueFromItem(const AssocArrayObject& aa,
+                                       const Expr* item, SimContext& ctx,
+                                       Arena& arena);
+
 const QueueObject* ElementQueueOrDefault(const QueueObject& outer, size_t pos,
                                          Arena& arena);
 

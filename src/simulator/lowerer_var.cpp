@@ -12,6 +12,8 @@
 #include "elaborator/typename_writer.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/assoc_element.h"
+#include "simulator/assoc_index.h"
 #include "simulator/class_object.h"
 #include "simulator/deferred_caller.h"
 #include "simulator/eval_array_element_queue.h"
@@ -299,22 +301,41 @@ void Lowerer::LowerDynArrayInit(QueueObject* q, const RtlirVariable& var) {
   InitQueueFromDeclInit(q, var.init_expr, ctx_, arena_);
 }
 
+static void StoreAssocDeclEntry(const Expr* key, const Expr* value,
+                                AssocArrayObject* aa, SimContext& ctx,
+                                Arena& arena) {
+  QueueObject* elements = nullptr;
+  Logic4Vec val;
+  if (aa->elements_are_queues) {
+    elements = AssocElementQueueFromItem(*aa, value, ctx, arena);
+    val = AssocAllocValue(aa, arena);
+  } else {
+    val = OwnRhsWords(EvalExpr(value, ctx, arena), arena);
+  }
+  if (aa->is_string_key) {
+    std::string text = StripQuotes(key->text);
+    aa->str_data[text] = val;
+    if (elements != nullptr) aa->str_element_queues[text] = elements;
+    return;
+  }
+  AssocIndex index = AssocIntKey(EvalExpr(key, ctx, arena), aa->is_wildcard,
+                                 aa->index_width, aa->is_index_signed);
+  aa->int_data[index] = val;
+  if (elements != nullptr) aa->int_element_queues[index] = elements;
+}
+
 void InitAssocFromDeclInit(const Expr* init, AssocArrayObject* aa,
                            SimContext& ctx, Arena& arena) {
   if (!init || init->kind != ExprKind::kAssignmentPattern) return;
   for (size_t i = 0; i < init->pattern_keys.size(); ++i) {
     if (i >= init->elements.size()) break;
     const auto* key = init->pattern_keys[i];
-    auto val = OwnRhsWords(EvalExpr(init->elements[i], ctx, arena), arena);
     if (key->text == "default") {
       aa->has_default = true;
-      aa->default_value = val;
-    } else if (aa->is_string_key) {
-      aa->str_data[StripQuotes(key->text)] = val;
+      aa->default_value =
+          OwnRhsWords(EvalExpr(init->elements[i], ctx, arena), arena);
     } else {
-      auto key_val = EvalExpr(key, ctx, arena);
-      aa->int_data[AssocIntKey(key_val, aa->is_wildcard, aa->index_width,
-                               aa->is_index_signed)] = val;
+      StoreAssocDeclEntry(key, init->elements[i], aa, ctx, arena);
     }
   }
 }

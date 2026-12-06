@@ -183,13 +183,11 @@ QueueObject* OfFixedElement(const Expr* sel, SimContext& ctx, Arena& arena) {
                        std::to_string(idx.ToUint64()) + "]");
 }
 
-}  // namespace
-
-QueueObject* ElementQueueFromItem(const QueueObject* outer, const Expr* item,
-                                  SimContext& ctx, Arena& arena) {
-  ElementQueueShape empty = ShapeOf(*outer);
-  empty.fixed_size = 0;
-  QueueObject* q = NewElementQueue(empty, arena);
+QueueObject* FilledElementQueue(ElementQueueShape shape, const Expr* item,
+                                SimContext& ctx, Arena& arena) {
+  const uint32_t kFixedSize = shape.fixed_size;
+  shape.fixed_size = 0;
+  QueueObject* q = NewElementQueue(shape, arena);
   item = UnwrapTypedPattern(item);
   if (!FillQueueOfQueues(q, item, ctx, arena)) {
     bool listed = item->kind == ExprKind::kConcatenation ||
@@ -202,9 +200,22 @@ QueueObject* ElementQueueFromItem(const QueueObject* outer, const Expr* item,
       AppendItem(q, item, ctx, arena);
     }
   }
-  FitToFixedSize(q, outer->element_array_size, arena);
+  FitToFixedSize(q, kFixedSize, arena);
   q->AllocateIdsForAppended();
   return q;
+}
+
+}  // namespace
+
+QueueObject* ElementQueueFromItem(const QueueObject* outer, const Expr* item,
+                                  SimContext& ctx, Arena& arena) {
+  return FilledElementQueue(ShapeOf(*outer), item, ctx, arena);
+}
+
+QueueObject* AssocElementQueueFromItem(const AssocArrayObject& aa,
+                                       const Expr* item, SimContext& ctx,
+                                       Arena& arena) {
+  return FilledElementQueue(ShapeOf(aa), item, ctx, arena);
 }
 
 static void ResetToPlaceholders(QueueObject* q, size_t count, Arena& arena) {
