@@ -287,6 +287,55 @@ TEST(AssocStructMember, HeldInAnAutomaticTaskLocal) {
             "4 5 2\n");
 }
 
+TEST(AssocStructMember, IsWrittenAndReadByAClassIndexHoweverTheClassIsNamed) {
+  EXPECT_EQ(
+      RunClean(
+          "package p; class PC; int x; endclass endpackage\n"
+          "class C; int x; endclass\n"
+          "class D extends C; endclass\n"
+          "typedef C c_t;\n"
+          "module t;\n"
+          "  class M; int x; endclass\n"
+          "  struct {int k [C]; int y;} s;\n"
+          "  struct {int k [M];} sm;\n"
+          "  struct {int k [c_t];} st;\n"
+          "  struct {int k [p::PC];} sp;\n"
+          "  C a, r;\n"
+          "  D b;\n"
+          "  M mo;\n"
+          "  p::PC po;\n"
+          "  initial begin\n"
+          "    a = new; b = new; mo = new; po = new;\n"
+          "    s.k[a] = 10; s.k[b] = 20; s.k[null] = 30;\n"
+          "    s.y = s.k.first(r);\n"
+          "    sm.k[mo] = 4; st.k[a] = 5; sp.k[po] = 6;\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d\", s.k[a], s.k[b],\n"
+          "             s.k[null], s.k.num(), s.y, s.k.exists(r));\n"
+          "    $display(\"%0d %0d %0d %0d\", sm.k[mo], st.k[a], sp.k[po],\n"
+          "             sm.k.num() + st.k.num() + sp.k.num());\n"
+          "  end\n"
+          "endmodule\n"),
+      "10 20 30 3 1 1\n4 5 6 3\n");
+}
+
+TEST(AssocStructMember,
+     IndexedThroughAPackageTypedefATypeReferenceAndATypeParameter) {
+  EXPECT_EQ(
+      RunClean("package p; typedef byte idx_t; endpackage\n"
+               "module t #(parameter type T = shortint);\n"
+               "  int k;\n"
+               "  struct {int a [p::idx_t]; int b [type(k)]; int c [T];} s;\n"
+               "  initial begin\n"
+               "    s.a[3] = 30; s.a[-1] = 10;\n"
+               "    s.b[7] = 70;\n"
+               "    s.c[5] = 50; s.c[6] = 60;\n"
+               "    $display(\"%0d %0d %0d %0d %0d %0d\", s.a[3], s.a.num(),\n"
+               "             s.b[7], s.b.num(), s.c[6], s.c.num());\n"
+               "  end\n"
+               "endmodule\n"),
+      "30 2 70 1 60 2\n");
+}
+
 TEST(AssocStructMember, TypedThroughATypeParameterAndATypeReference) {
   EXPECT_EQ(RunClean("typedef struct {int a [string]; int x;} st_t;\n"
                      "module t #(parameter type T = st_t);\n"

@@ -3,11 +3,13 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <string>
 #include <tuple>
 #include <vector>
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "elaborator/assoc_index_type.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -67,8 +69,13 @@ bool HoldsAssocMember(const StructMember& m, const SimContext& ctx) {
   if (IsAssocArrayMember(m)) return true;
   if (m.unpacked_dims.size() != 1) return false;
   const Expr* dim = m.unpacked_dims[0];
-  return dim != nullptr && dim->kind == ExprKind::kIdentifier &&
-         ctx.FindTypeWidth(dim->text) != 0;
+  if (dim == nullptr) return false;
+  if (dim->kind == ExprKind::kTypeRef) return true;
+  const std::string kName = dim->kind == ExprKind::kIdentifier
+                                ? std::string(dim->text)
+                                : ScopedTypeKey(dim);
+  return !kName.empty() &&
+         (ctx.FindTypeWidth(kName) != 0 || ctx.FindClassType(kName) != nullptr);
 }
 
 AssocArrayObject* AssocMemberObject(const Logic4Vec& handle,
