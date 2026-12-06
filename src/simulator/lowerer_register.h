@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -63,6 +64,9 @@ void InitAssocFromDeclInit(const Expr* init, AssocArrayObject* aa,
 void ShapeQueueElements(QueueObject* q, const RtlirVariable& var);
 void ShapeAssocElements(AssocArrayObject* aa, const RtlirVariable& var,
                         Arena& arena);
+void ShapeElementsOfDims(std::span<const Expr* const> dims,
+                         uint32_t queue_levels, RtlirVariable& var,
+                         SimContext& ctx, Arena& arena);
 
 void CreatePortVariable(std::string_view name, const RtlirPort& port,
                         SimContext& ctx, Arena& arena);

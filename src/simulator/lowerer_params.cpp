@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -86,20 +87,32 @@ static const Expr* ParamValueExpr(const RtlirParamDecl& p) {
   return p.override_expr != nullptr ? p.override_expr : p.default_value;
 }
 
-static bool HasOneUnsizedDim(const RtlirParamDecl& p) {
-  return p.unpacked_dims != nullptr && p.unpacked_dims->size() == 1 &&
+static bool HasUnsizedFirstDim(const RtlirParamDecl& p) {
+  return p.unpacked_dims != nullptr && !p.unpacked_dims->empty() &&
          (p.unpacked_dims->front() == nullptr ||
           IsQueueDim(p.unpacked_dims->front()));
 }
 
-static bool HasOneAssocDim(const RtlirParamDecl& p, SimContext& ctx) {
-  return p.unpacked_dims != nullptr && p.unpacked_dims->size() == 1 &&
+static bool HasAssocFirstDim(const RtlirParamDecl& p, SimContext& ctx) {
+  return p.unpacked_dims != nullptr && !p.unpacked_dims->empty() &&
          IsAssocIndexDim(p.unpacked_dims->front(), ctx);
 }
 
+static std::optional<RtlirVariable> ParamElementShape(const RtlirParamDecl& p,
+                                                      SimContext& ctx,
+                                                      Arena& arena) {
+  const std::vector<Expr*>& dims = *p.unpacked_dims;
+  if (dims.size() < 2) return std::nullopt;
+  const std::vector<const Expr*> kDims(dims.begin(), dims.end());
+  RtlirVariable var;
+  ShapeElementsOfDims(kDims, QueueLevelsFrom(dims, 1), var, ctx, arena);
+  return var;
+}
+
 static bool ParamAwaitsImports(const RtlirParamDecl& p, SimContext& ctx) {
-  return !p.is_unbounded && !HasOneUnsizedDim(p) && p.unpacked_bounds.empty() &&
-         !p.is_resolved && !UnfoldedParamEvaluable(p, ctx);
+  return !p.is_unbounded && !HasUnsizedFirstDim(p) &&
+         p.unpacked_bounds.empty() && !p.is_resolved &&
+         !UnfoldedParamEvaluable(p, ctx);
 }
 
 void Lowerer::LowerParams(const RtlirModule* mod) {
@@ -227,16 +240,20 @@ void Lowerer::FillParamValue(const RtlirParamDecl& p,
 
 bool Lowerer::LowerUnpackedParam(const RtlirParamDecl& p,
                                  std::string_view full) {
-  if (HasOneUnsizedDim(p)) {
+  if (HasUnsizedFirstDim(p)) {
     QueueObject* q =
         CreateParamQueue(p, p.unpacked_dims->front(), full, ctx_, arena_);
+    if (auto shape = ParamElementShape(p, ctx_, arena_))
+      ShapeQueueElements(q, *shape);
     FillParamValue(p, [this, &p, q] {
       InitQueueFromDeclInit(q, ParamValueExpr(p), ctx_, arena_);
     });
     return true;
   }
-  if (HasOneAssocDim(p, ctx_)) {
+  if (HasAssocFirstDim(p, ctx_)) {
     AssocArrayObject* aa = CreateParamAssoc(p, full, ctx_, arena_);
+    if (auto shape = ParamElementShape(p, ctx_, arena_))
+      ShapeAssocElements(aa, *shape, arena_);
     FillParamValue(p, [this, &p, aa] {
       InitAssocFromDeclInit(ParamValueExpr(p), aa, ctx_, arena_);
     });

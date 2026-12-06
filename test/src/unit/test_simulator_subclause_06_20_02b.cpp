@@ -2,6 +2,7 @@
 
 #include <format>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 
@@ -621,6 +622,63 @@ TEST(ValueParameterSimulation,
     EXPECT_EQ(RunCapture(kSrc, f),
               "17\n1 15\n6 9 5 7 3 11 12 13 7 14\n"
               "2.5 1.5 3.5 4.5 0.5 6.5 7.5 8.5 9.5 10.5 11.5\n16\n");
+  }
+}
+
+constexpr std::string_view kNestedParamDefaults =
+    "  parameter int D [][2] = '{'{1, 2}, '{3, 4}},\n"
+    "  parameter int Q [$][$] = '{'{5}, '{6, 7}},\n"
+    "  parameter int S [string][$] = '{\"x\": '{8, 9}},\n"
+    "  parameter int A [int][2] = '{3: '{1, 2}, default: pair_t'{4, 5}},\n"
+    "  parameter int PI [int][string] = '{1: '{\"k\": 4, \"m\": 5},\n"
+    "                                    default: names_t'{\"z\": 9}}";
+
+constexpr std::string_view kNestedParamOverrides =
+    "#(.D('{'{1, 2}, '{3, 4}}), .Q('{'{5}, '{6, 7}}), .S('{\"x\": '{8, 9}}),\n"
+    "    .A('{3: '{1, 2}, default: pair_t'{4, 5}}),\n"
+    "    .PI('{1: '{\"k\": 4, \"m\": 5}, default: names_t'{\"z\": 9}}))";
+
+constexpr std::string_view kNestedParamPlaceholders =
+    "  parameter int D [][2] = '{'{0, 0}},\n"
+    "  parameter int Q [$][$] = '{'{0}},\n"
+    "  parameter int S [string][$] = '{\"y\": '{0}},\n"
+    "  parameter int A [int][2] = '{0: '{0, 0}},\n"
+    "  parameter int PI [int][string] = '{0: '{\"q\": 0}}";
+
+constexpr std::string_view kNestedParamReads =
+    "  initial begin\n"
+    "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", D[1][1], D.size(),\n"
+    "        Q[1][1], Q[1].size(), S[\"x\"][0], S.num(), A[3][1], A[9][0]);\n"
+    "    $display(\"%0d %0d %0d %0d %0d\", PI[1][\"m\"], PI.num(),\n"
+    "        PI[1].num(), PI[1].exists(\"k\"), PI[6][\"z\"]);\n"
+    "  end\n";
+
+constexpr std::string_view kNestedParamsPrinted =
+    "4 2 7 2 8 1 2 4\n"
+    "5 1 2 1 9\n";
+
+TEST(ValueParameterSimulation,
+     AModulesParameterWhoseElementIsAnArrayIsReadByElement) {
+  struct Unit {
+    std::string_view open;
+    std::string_view close;
+  };
+  const Unit kUnits[] = {{"module", "endmodule"},
+                         {"interface", "endinterface"},
+                         {"program", "endprogram"}};
+  for (const Unit& unit : kUnits) {
+    for (bool overridden : {false, true}) {
+      const std::string kSrc = std::format(
+          "typedef int pair_t [2];\ntypedef int names_t [string];\n"
+          "{0} m #(\n{1});\n{2}{3}\nmodule top;\n  m {4} u();\nendmodule\n",
+          unit.open,
+          overridden ? kNestedParamPlaceholders : kNestedParamDefaults,
+          kNestedParamReads, unit.close,
+          overridden ? kNestedParamOverrides : "");
+      SimFixture f;
+      EXPECT_EQ(RunCapture(kSrc, f), kNestedParamsPrinted) << kSrc;
+      EXPECT_FALSE(f.has_errors) << kSrc;
+    }
   }
 }
 

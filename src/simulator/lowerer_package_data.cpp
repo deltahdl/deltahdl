@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -180,13 +181,9 @@ static RtlirAssocIndex PackageAssocIndex(const Expr* dim, SimContext& ctx) {
                          kSpec.index_class,          kSpec.index_type_name};
 }
 
-static void ShapePackageElements(const ModuleItem* item, std::string_view pkg,
-                                 RtlirVariable& var, SimContext& ctx,
-                                 Arena& arena) {
-  std::vector<const Expr*> dims;
-  dims.reserve(item->unpacked_dims.size());
-  for (const Expr* dim : item->unpacked_dims)
-    dims.push_back(PackageIndexDim(dim, pkg, ctx, arena));
+void ShapeElementsOfDims(std::span<const Expr* const> dims,
+                         uint32_t queue_levels, RtlirVariable& var,
+                         SimContext& ctx, Arena& arena) {
   std::vector<RtlirFixedDim> fixed;
   for (size_t i = 1; i < dims.size(); ++i) {
     std::optional<RtlirFixedDim> dim = PackageFixedDim(dims[i], ctx, arena);
@@ -201,9 +198,19 @@ static void ShapePackageElements(const ModuleItem* item, std::string_view pkg,
     var.element.assoc_index = PackageAssocIndex(dims[1], ctx);
     return;
   }
-  const uint32_t kLevels = QueueLevelsFrom(item->unpacked_dims, 1);
-  var.elements_are_queues = kLevels > 0;
-  var.element.nested_queue_levels = std::max(kLevels, 1U) - 1;
+  var.elements_are_queues = queue_levels > 0;
+  var.element.nested_queue_levels = std::max(queue_levels, 1U) - 1;
+}
+
+static void ShapePackageElements(const ModuleItem* item, std::string_view pkg,
+                                 RtlirVariable& var, SimContext& ctx,
+                                 Arena& arena) {
+  std::vector<const Expr*> dims;
+  dims.reserve(item->unpacked_dims.size());
+  for (const Expr* dim : item->unpacked_dims)
+    dims.push_back(PackageIndexDim(dim, pkg, ctx, arena));
+  ShapeElementsOfDims(dims, QueueLevelsFrom(item->unpacked_dims, 1), var, ctx,
+                      arena);
 }
 
 static std::optional<RtlirVariable> PackageArrayShape(const ModuleItem* item,
