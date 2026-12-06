@@ -365,6 +365,7 @@ static bool TryEvalIdentityEquality(const Expr* expr, SimContext& ctx,
   IdentityEqualityOperands ops;
   if (!ResolveIdentityEqualityOperands(expr, ctx, ops)) return false;
   if (ops.lhs_is_event || ops.rhs_is_event) {
+    if (ops.lhs_id == nullptr || ops.rhs_id == nullptr) return false;
     out = EvalEventIdentityEquality(ops, arena);
     return true;
   }

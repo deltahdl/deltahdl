@@ -801,7 +801,8 @@ void Elaborator::ElaborateVarDecl(ModuleItem* item, RtlirModule* mod) {
   var.name = ScopedName(item->name);
   TakeWrittenFields(item, td_array_dims_, gen_loop_consts_, var);
   var.gen_block_prefix = InternedGenPrefix();
-  SizeClassHandleMembers(item->data_type, typedefs_, class_names_);
+  SizeNestedClassHandleMembers(item->data_type, typedefs_, class_names_,
+                               arena_);
   var.width = EvalTypeWidth(item->data_type, typedefs_, BuildParamScope(mod));
   ValidatePackedDimRange(item->data_type, item->loc, mod);
   SetVariableKindFlags(item, var, typedefs_);

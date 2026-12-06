@@ -222,16 +222,41 @@ void SizeClassHandleMembers(
   }
 }
 
+static bool SizedAlike(const DataType& a, const DataType& b) {
+  for (std::size_t i = 0; i < a.struct_members.size(); ++i) {
+    const StructMember& x = a.struct_members[i];
+    const StructMember& y = b.struct_members[i];
+    if (x.resolved_width != y.resolved_width || x.nested_type != y.nested_type)
+      return false;
+  }
+  return true;
+}
+
+void SizeNestedClassHandleMembers(
+    DataType& dt, const TypedefMap& typedefs,
+    const std::unordered_set<std::string_view>& class_names, Arena& arena,
+    std::string_view scope) {
+  SizeClassHandleMembers(dt, typedefs, class_names, scope);
+  for (StructMember& m : dt.struct_members) {
+    if (m.nested_type == nullptr || m.nested_type->struct_members.empty())
+      continue;
+    DataType sized = *m.nested_type;
+    SizeNestedClassHandleMembers(sized, typedefs, class_names, arena, scope);
+    if (SizedAlike(sized, *m.nested_type)) continue;
+    m.nested_type = arena.Create<DataType>(std::move(sized));
+  }
+}
+
 void SizeTypedefClassHandleMembers(
     TypedefMap& typedefs,
-    const std::unordered_set<std::string_view>& class_names) {
+    const std::unordered_set<std::string_view>& class_names, Arena& arena) {
   for (auto& [key, type] : typedefs) {
     const std::size_t kSep = key.rfind("::");
     std::string_view scope = kSep == std::string_view::npos
                                  ? std::string_view{}
                                  : key.substr(0, kSep);
     if (scope == "$unit") scope = {};
-    SizeClassHandleMembers(type, typedefs, class_names, scope);
+    SizeNestedClassHandleMembers(type, typedefs, class_names, arena, scope);
   }
 }
 

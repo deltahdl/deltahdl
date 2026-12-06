@@ -28,6 +28,10 @@ ClassTypeInfo* SpecializationOf(ClassTypeInfo* generic,
                                 const std::vector<DataType>& actuals,
                                 SimContext& ctx, Arena& arena);
 
+ClassTypeInfo* OperandTypedSpecializationOf(ClassTypeInfo* generic,
+                                            std::vector<DataType> actuals,
+                                            SimContext& ctx);
+
 void BindDeclarationBase(ClassTypeInfo* info, SimContext& ctx, Arena& arena);
 
 std::vector<DataType> ActualsUnderSpecialization(

@@ -600,6 +600,13 @@ ClassTypeInfo* SpecializationOf(ClassTypeInfo* generic,
   return spec;
 }
 
+ClassTypeInfo* OperandTypedSpecializationOf(ClassTypeInfo* generic,
+                                            std::vector<DataType> actuals,
+                                            SimContext& ctx) {
+  TypeRunningOperands(actuals, ctx);
+  return SpecializationOf(generic, actuals, ctx, ctx.GetArena());
+}
+
 void BindDeclarationBase(ClassTypeInfo* info, SimContext& ctx, Arena& arena) {
   const ClassDecl* decl = info->decl;
   if (decl == nullptr || info->parent == nullptr ||

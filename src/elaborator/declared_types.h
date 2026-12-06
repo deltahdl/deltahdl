@@ -34,8 +34,8 @@ void ForEachItemDeclaredType(const ModuleItem* item,
 void ForEachClassDeclaredType(const ClassDecl* cls,
                               const DeclaredTypeVisit& visit);
 
-void ForEachUnitDeclaredType(const CompilationUnit* unit,
-                             const DeclaredTypeVisit& visit);
+void ForEachUnitScopeDeclaredType(const CompilationUnit* unit,
+                                  const DeclaredTypeVisit& visit);
 
 void CheckDeclaredTypeRules(
     const DeclaredType& declared, const AggregateShapeCtx& ctx,

@@ -104,14 +104,11 @@ void ForEachClassDeclaredType(const ClassDecl* cls,
   VisitClass(cls, visit);
 }
 
-void ForEachUnitDeclaredType(const CompilationUnit* unit,
-                             const DeclaredTypeVisit& visit) {
+void ForEachUnitScopeDeclaredType(const CompilationUnit* unit,
+                                  const DeclaredTypeVisit& visit) {
   for (const ModuleItem* item : unit->cu_items)
     VisitScopeItem(item, false, visit);
   for (const ClassDecl* cls : unit->classes) VisitClass(cls, visit);
-  for (const PackageDecl* pkg : unit->packages) {
-    for (const ModuleItem* item : pkg->items) VisitScopeItem(item, true, visit);
-  }
 }
 
 void CheckDeclaredTypeRules(

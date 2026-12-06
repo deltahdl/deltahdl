@@ -76,7 +76,7 @@ ClassTypeInfo* StructMemberClass(const StructFieldInfo& field,
                                  SimContext& ctx) {
   ClassTypeInfo* generic = ctx.FindClassType(field.type_name);
   if (generic == nullptr || field.class_params == nullptr) return generic;
-  return SpecializationOf(generic, *field.class_params, ctx, ctx.GetArena());
+  return OperandTypedSpecializationOf(generic, *field.class_params, ctx);
 }
 
 std::optional<Logic4Vec> StructMemberObjectRead(const Logic4Vec& value,

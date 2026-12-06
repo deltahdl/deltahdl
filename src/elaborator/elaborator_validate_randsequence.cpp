@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <format>
 #include <functional>
 #include <string_view>
@@ -14,6 +15,7 @@
 #include "elaborator/net_data_type.h"
 #include "elaborator/nettype_uses.h"
 #include "elaborator/return_value_fit.h"
+#include "elaborator/type_eval.h"
 #include "elaborator/virtual_interface_target.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
@@ -222,6 +224,20 @@ void Elaborator::ValidatePerDeclarationRulesInUnitClass(const ClassDecl* cls) {
   ReportClassImplicationOperators(cls, diag_);
 }
 
+static TypedefMap PackageScopeTypedefs(const PackageDecl& pkg,
+                                       const TypedefMap& typedefs) {
+  TypedefMap scoped = typedefs;
+  const std::size_t kPrefix = pkg.name.size() + 2;
+  for (const auto& [key, type] : typedefs) {
+    if (key.size() <= kPrefix || !key.starts_with(pkg.name) ||
+        key.substr(pkg.name.size(), 2) != "::" ||
+        key.find("::", kPrefix) != std::string_view::npos)
+      continue;
+    scoped.insert_or_assign(key.substr(kPrefix), type);
+  }
+  return scoped;
+}
+
 void Elaborator::ValidatePerDeclarationRulesInUnitScopes() {
   if (unit_ == nullptr) return;
   ValidateUnitScopeTypeRefArgs();
@@ -233,17 +249,26 @@ void Elaborator::ValidatePerDeclarationRulesInUnitScopes() {
     if (pkg != nullptr) ValidatePerDeclarationRulesInScopeItems(pkg->items);
   }
   CheckUnitNettypeUses(unit_, nettype_names_, diag_);
-  ForEachUnitDeclaredType(unit_, [this](const DeclaredType& declared) {
-    CheckDeclaredTypeRules(
-        declared,
-        AggregateShapeCtx{
-            TypeShapeTables{typedefs_, td_array_dims_, class_names_}, nullptr,
-            diag_},
-        UnitCovergroups(unit_));
-    ValidateVirtualInterfaceType(
-        declared.type, declared.loc,
-        [this](std::string_view name) { return FindModule(name); }, diag_);
-  });
+  const auto kCheckUnder = [this](const TypedefMap& typedefs) {
+    return [this, &typedefs](const DeclaredType& declared) {
+      CheckDeclaredTypeRules(
+          declared,
+          AggregateShapeCtx{
+              TypeShapeTables{typedefs, td_array_dims_, class_names_}, nullptr,
+              diag_},
+          UnitCovergroups(unit_));
+      ValidateVirtualInterfaceType(
+          declared.type, declared.loc,
+          [this](std::string_view name) { return FindModule(name); }, diag_);
+    };
+  };
+  ForEachUnitScopeDeclaredType(unit_, kCheckUnder(typedefs_));
+  for (const PackageDecl* pkg : unit_->packages) {
+    const TypedefMap kScoped = PackageScopeTypedefs(*pkg, typedefs_);
+    const DeclaredTypeVisit kVisit = kCheckUnder(kScoped);
+    for (const ModuleItem* item : pkg->items)
+      ForEachItemDeclaredType(item, kVisit);
+  }
   const UnitScopeNames kNames{cu_scope_names_, cu_param_scope_, typedefs_,
                               class_names_};
   if (units_.views.empty()) {

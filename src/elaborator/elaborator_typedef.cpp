@@ -469,7 +469,8 @@ void Elaborator::ElaborateTypedef(ModuleItem* item, RtlirModule* mod) {
   }
   if (!item->typedef_ifc_port.empty()) ResolveInterfacePortTypedef(item);
   AdoptMemberTypedefDims(item->typedef_type, td_array_dims_);
-  SizeClassHandleMembers(item->typedef_type, typedefs_, class_names_);
+  SizeNestedClassHandleMembers(item->typedef_type, typedefs_, class_names_,
+                               arena_);
   ScopeMap scope = BuildParamScope(mod);
   DataType recorded = item->typedef_type;
   FoldMemberDims(recorded, scope, arena_);

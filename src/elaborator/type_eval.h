@@ -30,9 +30,14 @@ void SizeClassHandleMembers(
     const std::unordered_set<std::string_view>& class_names,
     std::string_view scope = {});
 
+void SizeNestedClassHandleMembers(
+    DataType& dt, const TypedefMap& typedefs,
+    const std::unordered_set<std::string_view>& class_names, Arena& arena,
+    std::string_view scope = {});
+
 void SizeTypedefClassHandleMembers(
     TypedefMap& typedefs,
-    const std::unordered_set<std::string_view>& class_names);
+    const std::unordered_set<std::string_view>& class_names, Arena& arena);
 
 const DataType* ResolvedAggregateType(const DataType& dtype,
                                       const TypedefMap& typedefs,

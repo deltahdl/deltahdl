@@ -372,6 +372,20 @@ static void RegisterUnitScopedType(
   }
 }
 
+static void RecordNestedClassNames(
+    const ClassDecl& cls, std::string_view scope,
+    std::unordered_set<std::string_view>& class_names, Arena& arena) {
+  for (const ClassMember* member : cls.members) {
+    if (member->kind != ClassMemberKind::kClassDecl ||
+        member->nested_class == nullptr)
+      continue;
+    std::string_view key = *arena.Create<std::string>(
+        std::string(scope) + "::" + std::string(member->nested_class->name));
+    class_names.insert(key);
+    RecordNestedClassNames(*member->nested_class, key, class_names, arena);
+  }
+}
+
 static void RegisterScopedClassNames(
     const CompilationUnit* unit,
     std::unordered_set<std::string_view>& class_names, Arena& arena) {
@@ -385,7 +399,59 @@ static void RegisterScopedClassNames(
         record(pkg->name, item->class_decl->name);
     }
   }
-  for (const auto* cls : unit->classes) record("$unit", cls->name);
+  for (const auto* cls : unit->classes) {
+    record("$unit", cls->name);
+    RecordNestedClassNames(*cls, cls->name, class_names, arena);
+  }
+}
+
+using ClassNameSet = std::unordered_set<std::string_view>;
+
+struct HandleSizingTables {
+  const TypedefMap& typedefs;
+  const ClassNameSet& class_names;
+  Arena& arena;
+};
+
+static void SizeDataItemHandleMembers(const std::vector<ModuleItem*>& items,
+                                      std::string_view scope,
+                                      const HandleSizingTables& tables) {
+  for (ModuleItem* item : items) {
+    if (item->kind != ModuleItemKind::kVarDecl) continue;
+    SizeNestedClassHandleMembers(item->data_type, tables.typedefs,
+                                 tables.class_names, tables.arena, scope);
+  }
+}
+
+static void SizePropertyHandleMembers(ClassDecl& cls, std::string_view scope,
+                                      const HandleSizingTables& tables) {
+  for (ClassMember* member : cls.members) {
+    if (member->kind == ClassMemberKind::kProperty) {
+      SizeNestedClassHandleMembers(member->data_type, tables.typedefs,
+                                   tables.class_names, tables.arena, scope);
+    } else if (member->kind == ClassMemberKind::kClassDecl &&
+               member->nested_class != nullptr) {
+      SizePropertyHandleMembers(*member->nested_class,
+                                *tables.arena.Create<std::string>(
+                                    std::string(scope) + "::" +
+                                    std::string(member->nested_class->name)),
+                                tables);
+    }
+  }
+}
+
+static void SizeUnitHandleMembers(CompilationUnit& unit,
+                                  const HandleSizingTables& tables) {
+  SizeDataItemHandleMembers(unit.cu_items, {}, tables);
+  for (ClassDecl* cls : unit.classes)
+    SizePropertyHandleMembers(*cls, cls->name, tables);
+  for (PackageDecl* pkg : unit.packages) {
+    SizeDataItemHandleMembers(pkg->items, pkg->name, tables);
+    for (ModuleItem* item : pkg->items) {
+      if (item->kind == ModuleItemKind::kClassDecl && item->class_decl)
+        SizePropertyHandleMembers(*item->class_decl, pkg->name, tables);
+    }
+  }
 }
 
 void RegisterCuClasses(
@@ -560,7 +626,8 @@ void Elaborator::RegisterUnitScopeNames() {
                     parameterized_class_names_);
   RegisterAnonymousProgramNames(unit_, anonymous_program_names_);
   RegisterClassTypedefs(unit_, typedefs_, td_array_dims_, arena_);
-  SizeTypedefClassHandleMembers(typedefs_, class_names_);
+  SizeTypedefClassHandleMembers(typedefs_, class_names_, arena_);
+  SizeUnitHandleMembers(*unit_, {typedefs_, class_names_, arena_});
   RegisterClassParams(unit_, cu_param_scope_, arena_, diag_);
 }
 
