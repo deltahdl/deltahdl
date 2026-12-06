@@ -82,17 +82,22 @@ inline std::string ReturnReadFormat(std::string_view reads) {
   return format;
 }
 
+inline std::string ReturnReadLine(const ReturnedArrayKind& kind,
+                                  const std::string& call) {
+  const std::string kVar = "v_" + std::string(kind.tag);
+  return "    $write(\"" + ReturnReadFormat(kind.reads) + "\", " +
+         ReplaceMarker(std::string(kind.reads), "{C}", call) + "); " + kVar +
+         " = " + call + "; $display(\"%p\", " + kVar + ");\n";
+}
+
 inline std::string ReturnReads(std::span<const ReturnedArrayKind> kinds,
                                std::string_view call_scope) {
   std::string text;
   for (const ReturnedArrayKind& kind : kinds) {
     for (std::string_view way : kReturnWays) {
-      const std::string kCall = std::string(call_scope) +
-                                std::string(kind.tag) + std::string(way) + "()";
-      const std::string kVar = "v_" + std::string(kind.tag);
-      text += "    $write(\"" + ReturnReadFormat(kind.reads) + "\", " +
-              ReplaceMarker(std::string(kind.reads), "{C}", kCall) + "); " +
-              kVar + " = " + kCall + "; $display(\"%p\", " + kVar + ");\n";
+      text +=
+          ReturnReadLine(kind, std::string(call_scope) + std::string(kind.tag) +
+                                   std::string(way) + "()");
     }
   }
   return text;

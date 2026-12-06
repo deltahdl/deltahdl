@@ -127,17 +127,29 @@ TEST(ArrayReturnPlacesSim, ANestedOrDerivedClassReturnsItsArray) {
                            "  end\nendmodule\n");
 }
 
+std::string OutOfBlockPrototype(std::string_view qualifier,
+                                const ReturnedArrayKind& kind,
+                                std::string_view way) {
+  return "  extern " + std::string(qualifier) + "function t_" +
+         std::string(kind.tag) + " " + std::string(kind.tag) +
+         std::string(way) + "();\n";
+}
+
+std::string OutOfBlockBody(const ReturnedArrayKind& kind,
+                           std::string_view way) {
+  const std::string kName = std::string(kind.tag) + std::string(way);
+  const std::string kType = "t_" + std::string(kind.tag);
+  return "function X::" + kType + " X::" + kName + "(); " +
+         ReturnBody(kind, way, kName) + " endfunction\n";
+}
+
 std::string OutOfBlockFunctions(std::string_view qualifier) {
   std::string prototypes;
   std::string bodies;
   for (const ReturnedArrayKind& kind : kKinds) {
     for (std::string_view way : kReturnWays) {
-      const std::string kName = std::string(kind.tag) + std::string(way);
-      const std::string kType = "t_" + std::string(kind.tag);
-      prototypes += "  extern " + std::string(qualifier) + "function " + kType +
-                    " " + kName + "();\n";
-      bodies += "function X::" + kType + " X::" + kName + "(); " +
-                ReturnBody(kind, way, kName) + " endfunction\n";
+      prototypes += OutOfBlockPrototype(qualifier, kind, way);
+      bodies += OutOfBlockBody(kind, way);
     }
   }
   return "class X;\n" + Typedefs() + prototypes + "endclass\n" + bodies;
@@ -205,13 +217,15 @@ std::string RowFunctions(std::string_view qualifier,
          "    l[1][0] = 4; l[1][1] = 5; l[1][2] = 6; return l; endfunction\n";
 }
 
+std::string RowRead(const std::string& call) {
+  return "    vm = " + call + "; vr = " + call +
+         "[1]; $display(\"%p %p\", vm, vr);\n";
+}
+
 std::string RowReads(std::string_view call_scope) {
   std::string text;
   for (std::string_view name : {"mp", "mn", "ml"}) {
-    const std::string kCall =
-        std::string(call_scope) + std::string(name) + "()";
-    text += "    vm = " + kCall + "; vr = " + kCall +
-            "[1]; $display(\"%p %p\", vm, vr);\n";
+    text += RowRead(std::string(call_scope) + std::string(name) + "()");
   }
   return text;
 }

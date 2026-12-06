@@ -35,19 +35,28 @@ constexpr std::string_view kVariables =
 
 constexpr std::string_view kNames[] = {"fl", "fn"};
 
+std::string CountReads(const std::string& call) {
+  return "    $display(\"%0d %0d %0d %0d\", " + call + ".q.size(), " + call +
+         ".d.size(), " + call + ".f.size(), " + call + ".a.num());\n" +
+         "    $display(\"%0d %0d %0d %0d\", " + call + ".q[1], " + call +
+         ".d[2], " + call + ".f[1], " + call + ".a[\"y\"]);\n";
+}
+
+std::string TextReads(const std::string& call) {
+  return "    $display(\"%0d %s %0d %0d\", " + call + ".s.len(), " + call +
+         ".c.name(), " + call + ".b[2], " + call + ".b[1]);\n";
+}
+
+std::string ReadsOf(const std::string& call) {
+  return CountReads(call) + "    vq = " + call + ".q; vd = " + call +
+         ".d; vf = " + call + ".f; va = " + call + ".a;\n" +
+         "    $display(\"%p %p %p %p\", vq, vd, vf, va);\n" + TextReads(call);
+}
+
 std::string Reads(std::string_view scope) {
   std::string text;
   for (std::string_view name : kNames) {
-    const std::string kF = std::string(scope) + std::string(name) + "()";
-    text += "    $display(\"%0d %0d %0d %0d\", " + kF + ".q.size(), " + kF +
-            ".d.size(), " + kF + ".f.size(), " + kF + ".a.num());\n";
-    text += "    $display(\"%0d %0d %0d %0d\", " + kF + ".q[1], " + kF +
-            ".d[2], " + kF + ".f[1], " + kF + ".a[\"y\"]);\n";
-    text += "    vq = " + kF + ".q; vd = " + kF + ".d; vf = " + kF +
-            ".f; va = " + kF + ".a;\n";
-    text += "    $display(\"%p %p %p %p\", vq, vd, vf, va);\n";
-    text += "    $display(\"%0d %s %0d %0d\", " + kF + ".s.len(), " + kF +
-            ".c.name(), " + kF + ".b[2], " + kF + ".b[1]);\n";
+    text += ReadsOf(std::string(scope) + std::string(name) + "()");
   }
   return text;
 }
