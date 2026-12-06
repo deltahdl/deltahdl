@@ -535,11 +535,12 @@ TEST(FunctionReturnSim,
                  "  function s_t make();\n"
                  "    make.e = B;\n"
                  "  endfunction\n"
-                 "  initial $display(\"%0d %0d %s %0d\", make().q.size(), "
-                 "make().a.num(), make().e.name(), make().e.next());\n"
+                 "  initial $display(\"%0d %0d %s %0d %s\", make().q.size(), "
+                 "make().a.num(), make().e.name(), make().e.next(), "
+                 "make().e.next().name());\n"
                  "endmodule\n",
                  f),
-      "0 0 B 2\n");
+      "0 0 B 2 C\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
