@@ -21,10 +21,12 @@ struct Variable;
 struct StructArrayElementRef {
   Logic4Vec* value = nullptr;
   Variable* var = nullptr;
+  const ClassTypeInfo* owner = nullptr;
+  const Expr* holder = nullptr;
+  uint32_t holder_width = 0;
+  const StructFieldInfo* field = nullptr;
   uint32_t bit_offset = 0;
   uint32_t width = 0;
-  bool is_signed = false;
-  bool is_string = false;
   bool in_range = false;
 };
 
@@ -61,6 +63,10 @@ AssocArrayObject* ResolveStructAssocMember(const Expr* access, SimContext& ctx,
 
 const StructFieldInfo* ResolveStructMember(const Expr* access, SimContext& ctx);
 
+const StructFieldInfo* StructMemberField(const Expr* access, SimContext& ctx);
+
+Variable* StructMemberEvent(const Expr* access, SimContext& ctx);
+
 bool MemberIsTwoState(const StructFieldInfo& f, SimContext& ctx);
 
 const StructTypeInfo* TaggedMemberLayout(const StructTypeInfo& sinfo,
@@ -77,6 +83,9 @@ bool ResolveStaticPropertyBase(const Expr* base, SimContext& ctx, Arena& arena,
 
 ClassObject* StaticPropertyObject(const StaticPropertyRef& ref, SimContext& ctx,
                                   std::string_view* declared_key);
+
+const StructTypeInfo* StaticPropertyStructLayout(const StaticPropertyRef& ref,
+                                                 SimContext& ctx);
 
 bool ResolveStaticHandlePath(const Expr* access, SimContext& ctx, Arena& arena,
                              StaticPropertyRef& ref, std::string& path);

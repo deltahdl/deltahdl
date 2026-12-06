@@ -187,9 +187,25 @@ static const DataType* NestedAggregateSource(const StructMember& m,
   return aggregate ? named : nullptr;
 }
 
+static bool NamesScopedClass(
+    const DataType& end, std::string_view scope,
+    const std::unordered_set<std::string_view>& class_names) {
+  return !scope.empty() && end.scope_name.empty() &&
+         class_names.contains(std::string(scope) +
+                              "::" + std::string(end.type_name));
+}
+
+static bool NamesClass(
+    const DataType& end,
+    const std::unordered_set<std::string_view>& class_names) {
+  if (class_names.contains(end.type_name)) return true;
+  return !end.scope_name.empty() && class_names.contains(TypeChainKey(end));
+}
+
 void SizeClassHandleMembers(
     DataType& dt, const TypedefMap& typedefs,
-    const std::unordered_set<std::string_view>& class_names) {
+    const std::unordered_set<std::string_view>& class_names,
+    std::string_view scope) {
   for (StructMember& m : dt.struct_members) {
     DataType written;
     written.kind = m.type_kind;
@@ -197,11 +213,25 @@ void SizeClassHandleMembers(
     written.scope_name = m.scope_name;
     written.outer_scope_names = m.outer_scope_names;
     const DataType& end = LastTypeInChain(written, typedefs);
-    if (!class_names.contains(end.type_name)) continue;
+    const bool kScoped = NamesScopedClass(end, scope, class_names);
+    if (!kScoped && !NamesClass(end, class_names)) continue;
     m.type_name = end.type_name;
-    m.scope_name = end.scope_name;
+    m.scope_name = kScoped ? scope : end.scope_name;
     m.outer_scope_names = end.outer_scope_names;
     m.resolved_width = kClassMemberHandleWidth;
+  }
+}
+
+void SizeTypedefClassHandleMembers(
+    TypedefMap& typedefs,
+    const std::unordered_set<std::string_view>& class_names) {
+  for (auto& [key, type] : typedefs) {
+    const std::size_t kSep = key.rfind("::");
+    std::string_view scope = kSep == std::string_view::npos
+                                 ? std::string_view{}
+                                 : key.substr(0, kSep);
+    if (scope == "$unit") scope = {};
+    SizeClassHandleMembers(type, typedefs, class_names, scope);
   }
 }
 

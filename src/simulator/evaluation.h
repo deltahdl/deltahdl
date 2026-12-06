@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "common/packed_range.h"
 #include "common/source_loc.h"
 #include "common/types.h"
 #include "lexer/token.h"
@@ -106,6 +107,9 @@ bool CollectUnpackedSliceElements(const Expr* expr, SimContext& ctx,
                                   Arena& arena, std::vector<Logic4Vec>& out);
 
 Logic4Vec EvalSelect(const Expr* expr, SimContext& ctx, Arena& arena);
+
+PartSelectBits PackedSelectWindow(const Expr* select, uint32_t base_width,
+                                  SimContext& ctx, Arena& arena);
 
 Logic4Vec EvalUtilitySysCall(const Expr* expr, SimContext& ctx, Arena& arena,
                              std::string_view name);

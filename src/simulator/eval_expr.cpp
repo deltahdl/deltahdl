@@ -35,7 +35,6 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
-#include "simulator/struct_string_member.h"
 #include "simulator/virtual_interface.h"
 
 namespace delta {
@@ -133,11 +132,9 @@ Logic4Vec ResolveClassFieldChain(ClassObject* obj,
   PropertyFieldWindow window = ResolveClassPropertyField(
       declared_type ? declared_type : obj->type, field_path, ctx);
   if (window.valid) {
-    Logic4Vec member = MemberValueOf(
+    return TypedMemberValue(
         ExtractBitField(arena, handle_val, window.bit_offset, window.width),
-        window.member_kind, arena);
-    member.is_signed = window.is_signed;
-    return member;
+        window.member_kind, window.is_signed, arena);
   }
   auto* next_obj = ctx.GetClassObject(handle_val.ToUint64());
   if (!next_obj) return ReadClassField(obj, declared_type, field_path, arena);

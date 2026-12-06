@@ -27,6 +27,11 @@ void ResolveNestedAggregateTypes(DataType& dt, const TypedefMap& typedefs,
 
 void SizeClassHandleMembers(
     DataType& dt, const TypedefMap& typedefs,
+    const std::unordered_set<std::string_view>& class_names,
+    std::string_view scope = {});
+
+void SizeTypedefClassHandleMembers(
+    TypedefMap& typedefs,
     const std::unordered_set<std::string_view>& class_names);
 
 const DataType* ResolvedAggregateType(const DataType& dtype,
@@ -64,8 +69,13 @@ inline constexpr uint32_t kDynamicMemberHandleWidth = 64;
 
 inline constexpr uint32_t kClassMemberHandleWidth = 64;
 
+inline constexpr uint32_t kEventMemberHandleWidth = 64;
+
+inline constexpr uint32_t kVirtualInterfaceMemberHandleWidth = 64;
+
 struct StructMember;
 uint32_t EvalStructMemberWidth(const StructMember& m);
+uint32_t HandleMemberWidth(DataTypeKind kind);
 uint32_t UnpackedMemberCount(const StructMember& m);
 bool IsDynamicArrayMember(const StructMember& m);
 bool IsAssocArrayMember(const StructMember& m,

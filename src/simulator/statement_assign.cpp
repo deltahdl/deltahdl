@@ -19,6 +19,7 @@
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_string.h"
+#include "simulator/eval_struct_property.h"
 #include "simulator/evaluation.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
@@ -355,6 +356,23 @@ static FieldTarget ResolveStaticClassField(std::string_view base_name,
   return StaticPropertyTarget(cls_type, field_name);
 }
 
+static FieldTarget StaticStructMemberTarget(const StaticPropertyRef& ref,
+                                            std::string_view path,
+                                            SimContext& ctx) {
+  const StructTypeInfo* layout = StaticPropertyStructLayout(ref, ctx);
+  FieldTarget target;
+  if (layout == nullptr ||
+      !ResolveStructFieldPath(layout, path, &target.bit_offset, &target.width,
+                              &target.member_kind))
+    return {};
+  target.kind = FieldTarget::Kind::kStaticBits;
+  target.type = ref.owner;
+  target.slot = ref.slot;
+  target.field = std::string(ref.name);
+  target.holder_width = layout->total_width;
+  return target;
+}
+
 static FieldTarget ResolveStaticHandleField(const Expr* lhs, SimContext& ctx,
                                             bool* handled) {
   *handled = false;
@@ -363,7 +381,11 @@ static FieldTarget ResolveStaticHandleField(const Expr* lhs, SimContext& ctx,
   if (!ResolveStaticHandlePath(lhs, ctx, ctx.GetArena(), ref, path)) return {};
   std::string_view declared_key;
   ClassObject* obj = StaticPropertyObject(ref, ctx, &declared_key);
-  if (obj == nullptr) return {};
+  if (obj == nullptr) {
+    FieldTarget member = StaticStructMemberTarget(ref, path, ctx);
+    *handled = member.kind != FieldTarget::Kind::kNone;
+    return member;
+  }
   *handled = true;
   return ResolveClassFieldTarget(obj, ctx.FindClassType(declared_key), path,
                                  ctx);
@@ -411,6 +433,27 @@ static FieldTarget ResolveVirtualInterfaceField(const Expr* lhs,
   return target;
 }
 
+static bool StructMemberObjectTarget(const Variable& base_var,
+                                     const StructTypeInfo* info,
+                                     std::string_view field, SimContext& ctx,
+                                     FieldTarget& out) {
+  for (size_t dot = field.find('.'); dot != std::string_view::npos;
+       dot = field.find('.', dot + 1)) {
+    uint32_t offset = 0;
+    const StructFieldInfo* member =
+        StructMemberOfClassType(info, field.substr(0, dot), ctx, &offset);
+    if (member == nullptr) continue;
+    ClassObject* obj = ctx.GetClassObject(
+        ExtractBitField(ctx.GetArena(), base_var.value, offset, member->width)
+            .ToUint64());
+    if (obj == nullptr) return false;
+    out = ResolveClassFieldTarget(obj, StructMemberClass(*member, ctx),
+                                  field.substr(dot + 1), ctx);
+    return true;
+  }
+  return false;
+}
+
 static FieldTarget ResolveVariableField(std::string_view base_name,
                                         std::string_view field_name,
                                         SimContext& ctx, SourceLoc loc) {
@@ -429,6 +472,8 @@ static FieldTarget ResolveVariableField(std::string_view base_name,
       target.var = base_var;
       return target;
     }
+    if (StructMemberObjectTarget(*base_var, info, field_name, ctx, target))
+      return target;
   }
   return ResolveClassObjectField(base_var, base_name, field_name, ctx);
 }
@@ -522,6 +567,16 @@ static Logic4Vec FieldBits(const FieldTarget& target, const Logic4Vec& rhs_val,
   return MemberStoreBits(rhs_val, target.member_kind, target.width, arena);
 }
 
+static void WriteStaticBits(const FieldTarget& target, const Logic4Vec& rhs_val,
+                            Arena& arena) {
+  Logic4Vec updated = WidenToHolder(OwnRhsWords(*target.slot, arena),
+                                    target.holder_width, arena);
+  DepositBitField(updated, target.bit_offset, FieldBits(target, rhs_val, arena),
+                  target.width);
+  *target.slot = updated;
+  target.type->NotifyStaticWatchers();
+}
+
 void WriteResolvedField(const FieldTarget& target, const Logic4Vec& rhs_val,
                         SimContext& ctx, Arena& arena) {
   switch (target.kind) {
@@ -556,6 +611,9 @@ void WriteResolvedField(const FieldTarget& target, const Logic4Vec& rhs_val,
       *target.slot =
           CoerceToPropertyType(target.type, target.field, rhs_val, arena);
       target.type->NotifyStaticWatchers();
+      return;
+    case FieldTarget::Kind::kStaticBits:
+      WriteStaticBits(target, rhs_val, arena);
       return;
     case FieldTarget::Kind::kNone:
     case FieldTarget::Kind::kNoOp:
@@ -614,6 +672,7 @@ static uint32_t FieldTargetWidth(const FieldTarget& target) {
       return (prop != nullptr && prop->width_is_declared) ? prop->width : 0;
     }
     case FieldTarget::Kind::kPropertyBits:
+    case FieldTarget::Kind::kStaticBits:
       return target.width;
     case FieldTarget::Kind::kStatic:
       return target.slot != nullptr ? target.slot->width : 0;

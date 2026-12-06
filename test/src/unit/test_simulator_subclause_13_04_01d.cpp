@@ -1,8 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <iostream>
-#include <sstream>
-#include <streambuf>
 #include <string>
 #include <string_view>
 
@@ -172,32 +169,7 @@ TEST(ArrayReturnPlacesSim, AGenerateBlockFunctionReturnsItsArray) {
 }
 
 TEST(ArrayReturnPlacesSim, ACheckerFunctionReturnsItsArray) {
-  std::string reads;
-  std::string expected;
-  for (const ReturnedArrayKind& kind : kKinds) {
-    const std::string_view kPrinted =
-        kind.printed.substr(0, kind.printed.find(" '"));
-    for (std::string_view way : kReturnWays) {
-      const std::string kCall = std::string(kind.tag) + std::string(way) + "()";
-      reads += "    $display(\"%0d %0d\", " +
-               ReplaceMarker(std::string(kind.reads), "{C}", kCall) + ");\n";
-      expected += std::string(kPrinted) + "\n";
-    }
-  }
-  SimFixture f;
-  RunCapture("checker chk(input logic clk);\n" + Typedefs() +
-                 Functions("", "automatic ") + "  final begin\n" + reads +
-                 "  end\n"
-                 "endchecker\n"
-                 "module m;\n  logic clk;\n  chk c(clk);\n"
-                 "endmodule\n",
-             f);
-  std::ostringstream finals;
-  std::streambuf* old_buf = std::cout.rdbuf(finals.rdbuf());
-  f.ctx.RunFinalBlocks();
-  std::cout.rdbuf(old_buf);
-  EXPECT_EQ(finals.str(), expected);
-  EXPECT_FALSE(f.has_errors);
+  ExpectEveryKindReturnedInAChecker(kKinds);
 }
 
 constexpr std::string_view kRows =

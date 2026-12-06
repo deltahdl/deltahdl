@@ -20,12 +20,12 @@
 #include "simulator/eval_member_path.h"
 #include "simulator/eval_select_assoc.h"
 #include "simulator/eval_semaphore.h"
+#include "simulator/eval_struct_property.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
-#include "simulator/struct_string_member.h"
 #include "simulator/sva_engine_sampling.h"
 #include "simulator/variable.h"
 #include "simulator/virtual_interface.h"
@@ -450,11 +450,15 @@ static std::optional<PackedLevel> MemberPackedLevel(SelectRoot root,
                                                     SimContext& ctx,
                                                     Arena& arena) {
   const StructFieldInfo* member = ResolveStructMember(root.expr, ctx);
-  if (member == nullptr || member->packed_elem_width == 0) return std::nullopt;
+  if (member == nullptr) return std::nullopt;
   size_t unpacked =
       member->unpacked_dims != nullptr ? member->unpacked_dims->size() : 0;
   if (root.depth < unpacked) return std::nullopt;
   size_t depth = root.depth - unpacked;
+  if (member->packed_elem_width == 0) {
+    if (depth != 0 || !member->decl_range) return std::nullopt;
+    return PackedLevel{*member->decl_range, 1};
+  }
   if (depth == 0) {
     return PackedLevel{{member->packed_left, member->packed_right},
                        member->packed_elem_width};
@@ -484,6 +488,28 @@ static PackedRange SelectBaseRange(const Expr* base, uint32_t width,
   }
   if (level->elem_width > 1) return PackedRange::Implicit(width);
   return level->range;
+}
+
+PartSelectBits PackedSelectWindow(const Expr* select, uint32_t base_width,
+                                  SimContext& ctx, Arena& arena) {
+  const Logic4Vec kIdx = EvalExpr(select->index, ctx, arena);
+  const Logic4Vec kEnd = select->index_end != nullptr
+                             ? EvalExpr(select->index_end, ctx, arena)
+                             : kIdx;
+  if (HasUnknownBits(kIdx) || HasUnknownBits(kEnd)) return {};
+  PartSelectIndices target{SelectBoundValue(kIdx), SelectBoundValue(kIdx)};
+  if (select->index_end != nullptr) {
+    target = PartSelectTargetIndices(target.first, SelectBoundValue(kEnd),
+                                     select->is_part_select_plus,
+                                     select->is_part_select_minus);
+  }
+  auto level = SelectBaseLevel(select->base, base_width, ctx, arena);
+  const uint32_t kElem = level ? level->elem_width : 1;
+  PartSelectBits bits = PartSelectStorageBits(
+      level ? level->range
+            : SelectBaseRange(select->base, base_width, ctx, arena),
+      target.first, target.second);
+  return {bits.lo * kElem, bits.width * kElem, bits.src_lo * kElem};
 }
 
 static uint32_t UnknownBoundPartSelectWidth(const PackedRange& range,
@@ -605,18 +631,45 @@ static Logic4Vec SelectFromPackedValue(const Expr* expr,
   return bit;
 }
 
+static bool NonexistentElementIsZero(const StructFieldInfo& f,
+                                     SimContext& ctx) {
+  if (MemberIsTwoState(f, ctx) || f.class_params != nullptr) return true;
+  const DataTypeKind kKind = f.type_kind == DataTypeKind::kNamed
+                                 ? ctx.FindTypeKind(f.type_name)
+                                 : f.type_kind;
+  if (kKind == DataTypeKind::kEnum) {
+    const EnumTypeInfo* info = ctx.FindEnumType(f.type_name);
+    return info != nullptr && !info->is_4state;
+  }
+  return kKind == DataTypeKind::kEvent ||
+         kKind == DataTypeKind::kVirtualInterface ||
+         ctx.FindClassType(f.type_name) != nullptr;
+}
+
+static Logic4Vec NonexistentMemberElement(const StructFieldInfo& f,
+                                          uint32_t width, SimContext& ctx,
+                                          Arena& arena) {
+  if (f.nested != nullptr && !f.nested->is_packed)
+    return NonexistentAggregateElement(*f.nested, ctx, arena);
+  return NonexistentElementIsZero(f, ctx) ? MakeLogic4VecVal(arena, width, 0)
+                                          : MakeAllX(arena, width);
+}
+
+static Logic4Vec ArrayMemberElementBits(const StructArrayElementRef& ref,
+                                        SimContext& ctx, Arena& arena) {
+  if (!ref.in_range)
+    return NonexistentMemberElement(*ref.field, ref.width, ctx, arena);
+  const Logic4Vec kHolder =
+      ref.value != nullptr ? *ref.value : EvalExpr(ref.holder, ctx, arena);
+  return ExtractBitField(arena, kHolder, ref.bit_offset, ref.width);
+}
+
 static bool TryStructArrayMemberSelect(const Expr* expr, SimContext& ctx,
                                        Arena& arena, Logic4Vec& out) {
   StructArrayElementRef ref;
   if (!ResolveStructArrayElement(expr, ctx, arena, ref)) return false;
-  out = ref.in_range
-            ? ExtractBitField(arena, *ref.value, ref.bit_offset, ref.width)
-            : MakeAllX(arena, ref.width);
-  if (ref.is_string) {
-    out = StringMemberText(out, arena);
-    return true;
-  }
-  out.is_signed = ref.is_signed;
+  out = TypedMemberValue(ArrayMemberElementBits(ref, ctx, arena),
+                         ref.field->type_kind, ref.field->is_signed, arena);
   return true;
 }
 

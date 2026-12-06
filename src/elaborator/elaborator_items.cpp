@@ -396,7 +396,7 @@ void Elaborator::ElaborateModuleClassDecl(ModuleItem* item, RtlirModule* mod) {
       },
       unit_, arena_);
   register_names();
-  ResolveClassMethodFormalTypes(item->class_decl, typedefs_, arena_);
+  ResolveClassAggregateTypes(item->class_decl, typedefs_, arena_);
   const TypeRefCompareFolder kFold = RecordingInto(
       mod, {},
       [this, mod](const Expr* e) { return EvalConstTypeRefCompare(e, mod); });

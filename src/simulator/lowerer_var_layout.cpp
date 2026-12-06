@@ -35,10 +35,11 @@ static DataTypeKind FieldKind(const StructMember& m, std::string_view name,
   if (m.type_kind != DataTypeKind::kNamed || m.nested_type != nullptr)
     return m.type_kind;
   const DataTypeKind kNamedKind = ctx.FindTypeKind(name);
-  const bool kReal = kNamedKind == DataTypeKind::kReal ||
+  const bool kKept = kNamedKind == DataTypeKind::kReal ||
                      kNamedKind == DataTypeKind::kShortreal ||
-                     kNamedKind == DataTypeKind::kRealtime;
-  return kReal ? kNamedKind : m.type_kind;
+                     kNamedKind == DataTypeKind::kRealtime ||
+                     HandleMemberWidth(kNamedKind) != 0;
+  return kKept ? kNamedKind : m.type_kind;
 }
 
 static void RecordDeclRange(const StructMember& m, StructFieldInfo& fi) {
@@ -103,6 +104,7 @@ static void RecordHandleMember(const StructMember& m, StructFieldInfo& fi,
     fi.is_assoc = true;
     fi.dyn_elem_width = ElementWidth(m, ctx);
   }
+  if (!m.type_params.empty()) fi.class_params = &m.type_params;
 }
 
 static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,

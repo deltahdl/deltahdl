@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "common/packed_range.h"
 #include "common/types.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
@@ -181,13 +182,48 @@ static bool TryWriteStringElementChar(const Expr* lhs, const Logic4Vec& rhs_val,
   return true;
 }
 
+static Logic4Vec ElementBeforeMemberWrite(const Expr* select,
+                                          uint32_t layout_width,
+                                          SimContext& ctx, Arena& arena);
+
+static void WriteStaticElement(const StructArrayElementRef& ref,
+                               const Logic4Vec& rhs_val, SimContext& ctx,
+                               Arena& arena) {
+  FieldTarget target;
+  target.kind = FieldTarget::Kind::kStaticBits;
+  target.type = ref.owner;
+  target.slot = ref.value;
+  target.bit_offset = ref.bit_offset;
+  target.width = ref.width;
+  target.member_kind = ref.field->type_kind;
+  target.holder_width = ref.holder_width;
+  WriteResolvedField(target, rhs_val, ctx, arena);
+}
+
+static void WriteHeldElement(const StructArrayElementRef& ref,
+                             const Logic4Vec& bits, SimContext& ctx,
+                             Arena& arena) {
+  Logic4Vec holder =
+      ElementBeforeMemberWrite(ref.holder, ref.holder_width, ctx, arena);
+  DepositBitField(holder, ref.bit_offset, bits, ref.width);
+  PerformBlockingAssign(ref.holder, holder, ctx, arena);
+}
+
 static bool TryStructArrayMemberWrite(const Expr* lhs, const Logic4Vec& rhs_val,
                                       SimContext& ctx, Arena& arena) {
   StructArrayElementRef ref;
   if (!ResolveStructArrayElement(lhs, ctx, arena, ref)) return false;
   if (!ref.in_range || (ref.var != nullptr && ref.var->is_forced)) return true;
-  Logic4Vec bits = ref.is_string ? StringMemberHandle(rhs_val, arena)
-                                 : ResizeToWidth(rhs_val, ref.width, arena);
+  if (ref.owner != nullptr) {
+    WriteStaticElement(ref, rhs_val, ctx, arena);
+    return true;
+  }
+  Logic4Vec bits =
+      MemberStoreBits(rhs_val, ref.field->type_kind, ref.width, arena);
+  if (ref.holder != nullptr) {
+    WriteHeldElement(ref, bits, ctx, arena);
+    return true;
+  }
   DepositBitField(*ref.value, ref.bit_offset, bits, ref.width);
   if (ref.var != nullptr) ref.var->NotifyWatchers();
   return true;
@@ -252,6 +288,28 @@ static Logic4Vec ElementStoreValue(const Logic4Vec& rhs_val, const Expr* lhs,
   return ConvertRealOnAssign(rhs_val, lhs, elem, ctx, arena);
 }
 
+static bool SelectsWithinAMember(const Expr* lhs) {
+  const Expr* root = lhs;
+  while (root->kind == ExprKind::kSelect && root->base != nullptr)
+    root = root->base;
+  return root != lhs && root->kind == ExprKind::kMemberAccess;
+}
+
+static void WriteMemberSelect(const Expr* lhs, const Logic4Vec& rhs_val,
+                              SimContext& ctx, Arena& arena) {
+  if (!SelectsWithinAMember(lhs)) return;
+  Logic4Vec base = OwnRhsWords(EvalExpr(lhs->base, ctx, arena), arena);
+  if (base.is_string || base.is_real) return;
+  PartSelectBits bits = PackedSelectWindow(lhs, base.width, ctx, arena);
+  if (bits.width == 0) return;
+  Logic4Vec src = ResizeToWidth(rhs_val, bits.src_lo + bits.width, arena);
+  DepositBitField(base, bits.lo,
+                  ExtractBitField(arena, src, bits.src_lo, bits.width),
+                  bits.width);
+  base.is_signed = false;
+  PerformBlockingAssign(lhs->base, base, ctx, arena);
+}
+
 bool TrySelectBlockingAssign(const Expr* lhs, Logic4Vec& rhs_val,
                              SimContext& ctx, Arena& arena) {
   if (TryStructArrayMemberWrite(lhs, rhs_val, ctx, arena)) return true;
@@ -273,6 +331,8 @@ bool TrySelectBlockingAssign(const Expr* lhs, Logic4Vec& rhs_val,
   if (TryWriteStringVariableChar(var, lhs, rhs_val, ctx, arena)) return true;
   if (var) {
     WriteBitSelect(var, lhs, rhs_val, ctx, arena);
+  } else {
+    WriteMemberSelect(lhs, rhs_val, ctx, arena);
   }
   return true;
 }

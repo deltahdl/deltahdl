@@ -204,4 +204,204 @@ TEST(AssocStructMember, HeldInAnAutomaticFunctionLocal) {
             "25 25\n");
 }
 
+std::string FillAndShowThrough(const std::string& s) {
+  return "    " + s + ".a[\"k\"] = 4; " + s + ".a[\"m\"] = 5;\n" +
+         "    $display(\"%0d %0d %0d\", " + s + ".a[\"k\"], " + s +
+         ".a[\"m\"], " + s + ".a.num());\n";
+}
+
+TEST(AssocStructMember, HeldInAGenerateBlockStructureReachedHierarchically) {
+  EXPECT_EQ(RunClean("module t;\n"
+                     "  if (1) begin : g\n"
+                     "    struct {int a [string]; int x;} s;\n"
+                     "  end\n"
+                     "  initial begin\n" +
+                     FillAndShowThrough("g.s") +
+                     "  end\n"
+                     "endmodule\n"),
+            "4 5 2\n");
+}
+
+TEST(AssocStructMember, HeldInAnotherInstanceReachedHierarchically) {
+  EXPECT_EQ(RunClean("module n;\n"
+                     "  struct {int a [string]; int x;} s;\n"
+                     "endmodule\n"
+                     "module t;\n"
+                     "  n u();\n"
+                     "  initial begin\n" +
+                     FillAndShowThrough("u.s") +
+                     "  end\n"
+                     "endmodule\n"),
+            "4 5 2\n");
+}
+
+TEST(AssocStructMember, HeldInAPackageVariableReachedThroughItsPackage) {
+  EXPECT_EQ(RunClean("package p;\n"
+                     "  typedef struct {int a [string]; int x;} st_t;\n"
+                     "  st_t s;\n"
+                     "endpackage\n"
+                     "module t;\n"
+                     "  initial begin\n" +
+                     FillAndShowThrough("p::s") +
+                     "  end\n"
+                     "endmodule\n"),
+            "4 5 2\n");
+}
+
+TEST(AssocStructMember, HeldInAnInterfaceInstanceReachedHierarchically) {
+  EXPECT_EQ(RunClean("interface ifc;\n"
+                     "  struct {int a [string]; int x;} s;\n"
+                     "endinterface\n"
+                     "module t;\n"
+                     "  ifc v();\n"
+                     "  initial begin\n" +
+                     FillAndShowThrough("v.s") +
+                     "  end\n"
+                     "endmodule\n"),
+            "4 5 2\n");
+}
+
+TEST(AssocStructMember, HeldInACompilationUnitVariableReachedThroughUnit) {
+  EXPECT_EQ(RunClean("typedef struct {int a [string]; int x;} st_t;\n"
+                     "st_t s;\n"
+                     "module t;\n"
+                     "  st_t s;\n"
+                     "  initial begin\n" +
+                     FillAndShowThrough("$unit::s") +
+                     "    $display(\"%0d\", s.a.num());\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "4 5 2\n0\n");
+}
+
+TEST(AssocStructMember, HeldInAnAutomaticTaskLocal) {
+  EXPECT_EQ(RunClean("module t;\n"
+                     "  task automatic tk();\n"
+                     "    struct {int a [string]; int x;} l;\n" +
+                     FillAndShowThrough("l") +
+                     "  endtask\n"
+                     "  initial tk();\n"
+                     "endmodule\n"),
+            "4 5 2\n");
+}
+
+TEST(AssocStructMember, TypedThroughATypeParameterAndATypeReference) {
+  EXPECT_EQ(RunClean("typedef struct {int a [string]; int x;} st_t;\n"
+                     "module t #(parameter type T = st_t);\n"
+                     "  T s;\n"
+                     "  var type(s) r;\n"
+                     "  initial begin\n" +
+                     FillAndShowThrough("s") +
+                     "    r.a[\"q\"] = 7;\n"
+                     "    $display(\"%0d %0d\", r.a[\"q\"], r.a.num());\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "4 5 2\n7 1\n");
+}
+
+TEST(MemberSelectWrite, AnElementABitAndAPartOfAPackedMemberAreWritten) {
+  EXPECT_EQ(
+      RunClean(
+          "typedef struct packed { bit [1:0][7:0] b; bit [0:7] c; "
+          "bit [8:1] d; } ps_t;\n"
+          "typedef struct { bit [1:0][7:0] b; bit [0:7] c; bit [8:1] d; } "
+          "us_t;\n"
+          "typedef union packed { bit [4:0][7:0] b; bit [39:0] w; } pu_t;\n"
+          "module t;\n"
+          "  ps_t p; us_t s; pu_t u;\n"
+          "  initial begin\n"
+          "    p = '0; s.b = '0; s.c = '0; s.d = '0; u = '0;\n"
+          "    p.b[1] = 8'hcd; p.b[0][3] = 1; p.c[0] = 1; p.d[1] = 1;\n"
+          "    p.d[8:5] = 4'ha;\n"
+          "    s.b[1] = 8'hcd; s.b[0][3] = 1; s.c[0] = 1; s.d[1] = 1;\n"
+          "    s.d[8:5] = 4'ha;\n"
+          "    u.b[4] = 8'hcd; u.b[0][7:4] = 4'h9;\n"
+          "    $display(\"%h %h %h %h\", p, p.b[1], p.c, p.d);\n"
+          "    $display(\"%h %h %h %h\", s.b, s.b[0], s.c, s.d);\n"
+          "    $display(\"%h %h %h\", u, u.b[4], u.b[0]);\n"
+          "  end\n"
+          "endmodule\n"),
+      "cd0880a1 cd 80 a1\ncd08 08 80 a1\ncd00000090 cd 90\n");
+}
+
+TEST(MemberSelectWrite,
+     AnElementOfAnUnpackedArrayMemberIsWrittenThroughItsPackedSelects) {
+  EXPECT_EQ(RunClean("typedef struct { bit [6:1][1:8] b [3:0]; } a_t;\n"
+                     "module t;\n"
+                     "  a_t s;\n"
+                     "  initial begin\n"
+                     "    s.b[2][5] = 8'ha5; s.b[2][1][1] = 1; "
+                     "s.b[1][6] = 8'h3c;\n"
+                     "    $display(\"%h %h %h %h\", s.b[2], s.b[2][5], "
+                     "s.b[1][6], s.b[3]);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "00a500000080 a5 3c 000000000000\n");
+}
+
+TEST(MemberSelectWrite, IsWrittenInEachPlaceAndByEachKindOfAssignment) {
+  EXPECT_EQ(RunClean("typedef struct packed { bit [1:0][7:0] b; bit [0:7] c; } "
+                     "ps_t;\n"
+                     "module t;\n"
+                     "  ps_t p, q, r, w, n;\n"
+                     "  class K;\n"
+                     "    ps_t kp;\n"
+                     "    function void set(); kp = '0; kp.b[1] = 8'hcd; "
+                     "kp.c[0] = 1; endfunction\n"
+                     "  endclass\n"
+                     "  K k = new;\n"
+                     "  function automatic ps_t fn();\n"
+                     "    ps_t lp = '0;\n"
+                     "    lp.b[0] = 8'h12; lp.c[7] = 1;\n"
+                     "    return lp;\n"
+                     "  endfunction\n"
+                     "  task automatic tk(output ps_t o);\n"
+                     "    ps_t lt; lt = '0; lt.b[1][0] = 1; o = lt;\n"
+                     "  endtask\n"
+                     "  assign w.b[1] = 8'h77;\n"
+                     "  initial begin\n"
+                     "    p = '0; p.b[1] = 8'hab;\n"
+                     "    q = fn(); tk(r); k.set();\n"
+                     "    n = '0;\n"
+                     "    n.b[0] <= 8'h5a; n.c[3] <= 1;\n"
+                     "    #1;\n"
+                     "    $display(\"%h %h %h %h %h %h\", p, q, r, k.kp, n, "
+                     "w.b[1]);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "ab0000 001201 010000 cd0080 005a10 77\n");
+}
+
+TEST(MemberSelectWrite, AnElementReadsWhatTheWholeMemberWasGiven) {
+  EXPECT_EQ(RunClean("typedef struct packed { bit [1:0][7:0] b; } ps_t;\n"
+                     "typedef struct { bit [1:0][7:0] b; } us_t;\n"
+                     "module t;\n"
+                     "  ps_t p; us_t s;\n"
+                     "  initial begin\n"
+                     "    p.b = 16'hcd12; s.b = 16'h34ab;\n"
+                     "    $display(\"%h %h %h %h\", p.b[1], p.b[0], s.b[1], "
+                     "s.b[0]);\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "cd 12 34 ab\n");
+}
+
+TEST(MemberDeclaredRange,
+     ABitAndAPartSelectOfAnAscendingOrOffsetMemberUseItsRange) {
+  EXPECT_EQ(
+      RunClean("typedef struct packed { bit [0:7] c; bit [8:1] d; } ps_t;\n"
+               "typedef struct { logic [0:7] c; logic [8:1] d; "
+               "logic [0:3] e [2]; } us_t;\n"
+               "module t;\n"
+               "  ps_t p; us_t s;\n"
+               "  initial begin\n"
+               "    p = 16'h80a1; s.c = 8'h80; s.d = 8'ha1; s.e[1] = 4'h8;\n"
+               "    $display(\"%0d %0d %h %h %0d %0d %h %h %0d %0d\", p.c[0], "
+               "p.c[7], p.c[0:3], p.d[8:5], p.d[1], s.c[0], s.c[0:3], "
+               "s.d[8:5], s.e[1][0], s.e[1][0:1]);\n"
+               "  end\n"
+               "endmodule\n"),
+      "1 0 8 a 1 1 8 a 1 2\n");
+}
+
 }  // namespace

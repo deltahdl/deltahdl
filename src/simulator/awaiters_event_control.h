@@ -14,6 +14,7 @@
 #include "simulator/class_event_property.h"
 #include "simulator/class_object.h"
 #include "simulator/clocking.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_always_comb.h"
 #include "simulator/process.h"
@@ -101,7 +102,7 @@ inline Variable* ResolveMemberAccessSignal(const Expr* signal,
     BuildLhsName(signal, hier_name);
     var = ctx.FindVariable(hier_name);
   }
-  return var;
+  return var != nullptr ? var : StructMemberEvent(signal, ctx);
 }
 
 inline Variable* ResolveSignalToVariable(const Expr* signal, SimContext& ctx) {

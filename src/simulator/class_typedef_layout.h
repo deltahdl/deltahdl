@@ -7,6 +7,7 @@
 namespace delta {
 
 struct ClassDecl;
+struct ClassMember;
 struct ClassTypeInfo;
 struct DataType;
 struct StructTypeInfo;
@@ -20,6 +21,10 @@ const DataType* ClassAggregateTypedef(const ClassDecl& decl,
 std::string_view RegisterSpecializationTypedefLayout(
     std::string_view spelled, const ClassTypeInfo& declarer,
     std::string_view name, const ScopeMap& scope, SimContext& ctx);
+
+std::string_view RegisterSpecializationInPlaceLayout(
+    std::string_view spelled, const ClassTypeInfo& declarer,
+    const ClassMember& member, const ScopeMap& scope, SimContext& ctx);
 
 const ClassTypeInfo* ClassTypedefDeclarer(std::string_view name,
                                           const ClassTypeInfo& info,

@@ -27,6 +27,7 @@
 #include "simulator/eval_class_params.h"
 #include "simulator/eval_class_scope_types.h"
 #include "simulator/eval_class_sync.h"
+#include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer.h"
 #include "simulator/lowerer_register.h"
@@ -290,6 +291,15 @@ static std::string_view PropertyTypeKey(const DataType& type,
   return *key;
 }
 
+static const StructTypeInfo* InPlacePackedLayout(const DataType& type,
+                                                 std::string_view key,
+                                                 SimContext& ctx) {
+  const bool kInPlacePacked = (type.kind == DataTypeKind::kStruct ||
+                               type.kind == DataTypeKind::kUnion) &&
+                              type.is_packed && type.packed_dim_left == nullptr;
+  return kInPlacePacked && !key.empty() ? ctx.FindStructType(key) : nullptr;
+}
+
 static bool LayoutHas4StateMember(const StructTypeInfo& layout) {
   for (const auto& field : layout.fields) {
     if (field.nested != nullptr ? LayoutHas4StateMember(*field.nested)
@@ -310,6 +320,9 @@ static ClassTypeInfo::PropertyInfo PropertyRecord(const ClassMember* member,
                                                   std::string_view type_key,
                                                   SimContext& ctx) {
   uint32_t w = OuterParamPartsWidth(type, scope.cls, ctx);
+  const StructTypeInfo* in_place =
+      w == 0 ? InPlacePackedLayout(type, type_key, ctx) : nullptr;
+  if (in_place != nullptr) w = in_place->total_width;
   if (w == 0) w = EvalTypeWidth(type, {}, scope.params);
   const StructTypeInfo* layout =
       w == 0 ? StructPropertyLayout(type, type_key, ctx) : nullptr;
@@ -333,6 +346,44 @@ static ClassTypeInfo::PropertyInfo PropertyRecord(const ClassMember* member,
           type.kind == DataTypeKind::kVirtualInterface};
 }
 
+struct PropertyKeyScope {
+  const ClassTypeInfo& info;
+  const ClassDecl& cls;
+  const ScopeMap& params;
+};
+
+static std::string_view InPlacePropertyKey(const ClassMember& member,
+                                           const DataType& type,
+                                           const PropertyKeyScope& scope,
+                                           SimContext& ctx) {
+  if ((type.kind != DataTypeKind::kStruct &&
+       type.kind != DataTypeKind::kUnion) ||
+      type.packed_dim_left != nullptr)
+    return {};
+  if (ClassHasValueParams(scope.cls) && !member.is_param) {
+    return RegisterSpecializationInPlaceLayout(
+        std::string(scope.info.name) + "#()", scope.info, member, scope.params,
+        ctx);
+  }
+  std::string_view key =
+      InPlaceAggregateLayoutKey(scope.cls.name, member.name, type, ctx);
+  if (!key.empty()) return key;
+  const StructTypeInfo* layout = InlineAggregateLayout(type, ctx);
+  return layout != nullptr ? layout->type_name : std::string_view{};
+}
+
+static std::string_view NamedPropertyLayoutKey(const DataType& type,
+                                               std::string_view key,
+                                               SimContext& ctx) {
+  if (type.kind != DataTypeKind::kNamed || type.packed_dim_left != nullptr)
+    return key;
+  if (type.scope_name.empty() && !key.empty() &&
+      ctx.FindStructType(key) != nullptr)
+    return key;
+  const StructTypeInfo* layout = NamedLayout(type, ctx);
+  return layout != nullptr ? layout->type_name : key;
+}
+
 static void CollectClassMembers(ClassTypeInfo* info, const ClassDecl* cls,
                                 const ScopeMap& constants, SimContext& ctx) {
   ScopeMap params = ClassParamScope(cls, constants);
@@ -342,10 +393,11 @@ static void CollectClassMembers(ClassTypeInfo* info, const ClassDecl* cls,
     if (member->kind == ClassMemberKind::kProperty) {
       const DataType& type = *TypeOfThisNamed(&member->data_type, info, ctx);
       std::string_view key =
-          member->is_param || !ClassHasValueParams(*cls)
-              ? InPlaceAggregateLayoutKey(cls->name, member->name, type, ctx)
-              : std::string_view{};
-      if (key.empty()) key = PropertyTypeKey(type, *info, *cls, params, ctx);
+          InPlacePropertyKey(*member, type, {*info, *cls, params}, ctx);
+      if (key.empty()) {
+        key = NamedPropertyLayoutKey(
+            type, PropertyTypeKey(type, *info, *cls, params, ctx), ctx);
+      }
       info->properties.push_back(
           PropertyRecord(member, ClassPropertyType(type, cls, type_params),
                          {*cls, params}, key, ctx));

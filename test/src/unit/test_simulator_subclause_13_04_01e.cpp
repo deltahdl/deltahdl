@@ -3,6 +3,7 @@
 #include <string>
 #include <string_view>
 
+#include "fixture_simulator.h"
 #include "helpers_array_return.h"
 
 namespace {
@@ -68,6 +69,76 @@ TEST(AssocArrayReturnSim, AClassMethodReturnsItsAssociativeArray) {
                           Within("class C;\n", "", "", "endclass\n") +
                               Caller("module m;\n  C c = new;\n", "c.") +
                               "endmodule\n");
+}
+
+TEST(AssocArrayReturnSim, AGenerateBlockFunctionReturnsItsAssociativeArray) {
+  ExpectEveryKindReturned(kAssocKinds,
+                          "module m;\n" + ReturnTypedefs(kAssocKinds) +
+                              "  if (1) begin : g\n" +
+                              ReturnFunctions(kAssocKinds, "", "automatic ") +
+                              "  end\n" + Caller("", "g.") + "endmodule\n");
+}
+
+TEST(AssocArrayReturnSim, ACheckerFunctionReturnsItsAssociativeArray) {
+  ExpectEveryKindReturnedInAChecker(kAssocKinds);
+}
+
+TEST(AssocArrayReturnSim, AReturnTypeNamedThroughAnyScopeShapesTheArray) {
+  SimFixture f;
+  const std::string kSrc =
+      "package p;\n"
+      "  typedef int pa_t[int];\n"
+      "endpackage\n"
+      "typedef int ua_t[string];\n"
+      "class C;\n"
+      "  typedef int ca_t[int];\n"
+      "  function ca_t own(); own[0] = 5; own[1] = 6; endfunction\n"
+      "  function ua_t unit(); return '{\"a\":5, \"b\":6}; endfunction\n"
+      "  static function p::pa_t pkg(); pkg[0] = 5; pkg[1] = 6; endfunction\n"
+      "endclass\n"
+      "function automatic p::pa_t up(); return '{0:5, 1:6}; endfunction\n"
+      "function automatic p::pa_t upn(); upn[0] = 5; upn[1] = 6; endfunction\n"
+      "function automatic C::ca_t uc(); return '{0:5, 1:6}; endfunction\n"
+      "function automatic C::ca_t ucn(); ucn[0] = 5; ucn[1] = 6; endfunction\n"
+      "interface ifc;\n"
+      "  function automatic ua_t iu(); iu[\"a\"] = 5; iu[\"b\"] = 6; "
+      "endfunction\n"
+      "  function automatic p::pa_t ip(); return '{0:5, 1:6}; endfunction\n"
+      "endinterface\n"
+      "module m;\n"
+      "  ifc u();\n"
+      "  C c = new;\n"
+      "  int ai[int];\n"
+      "  int as[string];\n"
+      "  initial begin\n"
+      "    ai = up(); $display(\"%0d %0d %p\", up().num(), up()[1], ai);\n"
+      "    ai = upn(); $display(\"%0d %0d %p\", upn().num(), upn()[1], ai);\n"
+      "    ai = uc(); $display(\"%0d %0d %p\", uc().num(), uc()[1], ai);\n"
+      "    ai = ucn(); $display(\"%0d %0d %p\", ucn().num(), ucn()[1], ai);\n"
+      "    ai = c.own(); $display(\"%0d %0d %p\", c.own().num(), c.own()[1], "
+      "ai);\n"
+      "    ai = C::pkg(); $display(\"%0d %0d %p\", C::pkg().num(), "
+      "C::pkg()[1], ai);\n"
+      "    ai = u.ip(); $display(\"%0d %0d %p\", u.ip().num(), u.ip()[1], "
+      "ai);\n"
+      "    as = c.unit(); $display(\"%0d %0d %p\", c.unit().num(), "
+      "c.unit()[\"b\"], as);\n"
+      "    as = u.iu(); $display(\"%0d %0d %p\", u.iu().num(), u.iu()[\"b\"], "
+      "as);\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunCapture(kSrc, f),
+            "2 6 '{0:5, 1:6}\n"
+            "2 6 '{0:5, 1:6}\n"
+            "2 6 '{0:5, 1:6}\n"
+            "2 6 '{0:5, 1:6}\n"
+            "2 6 '{0:5, 1:6}\n"
+            "2 6 '{0:5, 1:6}\n"
+            "2 6 '{0:5, 1:6}\n"
+            "2 6 '{\"a\":5, \"b\":6}\n"
+            "2 6 '{\"a\":5, \"b\":6}\n")
+      << kSrc;
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

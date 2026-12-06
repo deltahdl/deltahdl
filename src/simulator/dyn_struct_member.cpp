@@ -15,6 +15,8 @@
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/variable.h"
+#include "simulator/virtual_interface.h"
 
 namespace delta {
 
@@ -140,6 +142,38 @@ QueueObject* DynMemberForWrite(Logic4Vec& holder, uint32_t offset,
   DepositBitField(holder, offset, MakeLogic4VecVal(arena, field.width, handle),
                   field.width);
   return table.back().get();
+}
+
+uint64_t NewMemberEvent(SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
+  auto* event = arena.Create<Variable>();
+  event->value = MakeLogic4VecVal(arena, 1, 0);
+  event->is_event = true;
+  return ctx.RegisterEventIdentity(event);
+}
+
+void FillEventMember(Logic4Vec& holder, uint32_t offset,
+                     const StructFieldInfo& field, SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
+  for (uint32_t at = 0; at + kEventMemberHandleWidth <= field.width;
+       at += kEventMemberHandleWidth) {
+    DepositBitField(
+        holder, offset + at,
+        MakeLogic4VecVal(arena, kEventMemberHandleWidth, NewMemberEvent(ctx)),
+        kEventMemberHandleWidth);
+  }
+}
+
+void InitHandleMember(Logic4Vec& holder, uint32_t offset,
+                      const StructFieldInfo& field, SimContext& ctx) {
+  if (field.type_kind == DataTypeKind::kEvent) {
+    FillEventMember(holder, offset, field, ctx);
+  } else if (field.type_kind == DataTypeKind::kVirtualInterface) {
+    DepositBitField(
+        holder, offset,
+        MakeLogic4VecVal(ctx.GetArena(), field.width, kNullVirtualInterface),
+        field.width);
+  }
 }
 
 }  // namespace delta

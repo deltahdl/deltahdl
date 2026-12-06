@@ -14,6 +14,9 @@ Variable* ClassEventVariable(const Expr* expr, SimContext& ctx, Arena& arena);
 
 Variable* EventArrayElement(const Expr* expr, SimContext& ctx, Arena& arena);
 
+Variable* ContainedEventVariable(const Expr* expr, SimContext& ctx,
+                                 Arena& arena);
+
 Logic4Vec EventIdentityOf(const Expr* expr, SimContext& ctx, Arena& arena);
 
 Variable* TriggerTargetEvent(const Expr* expr, std::string_view name,

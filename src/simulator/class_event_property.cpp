@@ -12,6 +12,7 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -172,15 +173,19 @@ Logic4Vec EventIdentityOf(const Expr* expr, SimContext& ctx, Arena& arena) {
   return MakeLogic4VecVal(arena, 64, identity);
 }
 
+Variable* ContainedEventVariable(const Expr* expr, SimContext& ctx,
+                                 Arena& arena) {
+  if (Variable* var = StructMemberEvent(expr, ctx)) return var;
+  if (Variable* var = ClassEventVariable(expr, ctx, arena)) return var;
+  return EventArrayElement(expr, ctx, arena);
+}
+
 Variable* TriggerTargetEvent(const Expr* expr, std::string_view name,
                              SimContext& ctx) {
   if (!name.empty()) {
     if (Variable* var = ctx.FindVariable(name)) return var;
   }
-  if (Variable* var = ClassEventVariable(expr, ctx, ctx.GetArena())) {
-    return var;
-  }
-  return EventArrayElement(expr, ctx, ctx.GetArena());
+  return ContainedEventVariable(expr, ctx, ctx.GetArena());
 }
 
 bool TryClassEventTriggered(const Expr* expr, SimContext& ctx, Arena& arena,
@@ -192,7 +197,8 @@ bool TryClassEventTriggered(const Expr* expr, SimContext& ctx, Arena& arena,
       access->rhs->text != "triggered") {
     return false;
   }
-  Variable* event = ClassEventVariable(access->lhs, ctx, arena);
+  Variable* event = StructMemberEvent(access->lhs, ctx);
+  if (event == nullptr) event = ClassEventVariable(access->lhs, ctx, arena);
   if (event == nullptr) return false;
   bool now = !event->is_null_event &&
              event->triggered_ticks == ctx.CurrentTime().ticks;

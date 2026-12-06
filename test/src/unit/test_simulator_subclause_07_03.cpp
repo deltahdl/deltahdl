@@ -84,7 +84,7 @@ TEST(UnionSimulation, UnpackedUnionCommonInitialSequenceSharedPrefix) {
   EXPECT_EQ(v, 42u);
 }
 
-TEST(UnionShortrealMemberWrite, DISABLED_StaticUnionKeepsTheValue) {
+TEST(UnionShortrealMemberWrite, StaticUnionKeepsTheValue) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module top;\n"
                        "  typedef union { shortreal r; int k; } u_t;\n"
@@ -96,6 +96,24 @@ TEST(UnionShortrealMemberWrite, DISABLED_StaticUnionKeepsTheValue) {
                        "endmodule\n",
                        f),
             "3.50\n");
+}
+
+TEST(UnionShortrealMemberWrite, EveryKindOfValueAndAssignmentIsConverted) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  typedef union { shortreal r; int k; } u_t;\n"
+                       "  u_t u, w;\n"
+                       "  real d = 2.5;\n"
+                       "  int k = 3;\n"
+                       "  initial begin\n"
+                       "    u.r = d; $write(\"%0.2f \", u.r);\n"
+                       "    u.r = k; $write(\"%0.2f \", u.r);\n"
+                       "    w.r <= 1.5;\n"
+                       "    #1 $display(\"%0.2f\", w.r);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2.50 3.00 1.50\n");
 }
 
 TEST(UnionShortrealMemberWrite, RealMemberOfAStaticUnionKeepsTheValue) {

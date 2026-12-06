@@ -65,8 +65,8 @@ NetType WrittenNetType(const DataType& dtype);
 void ResolveFormalAggregateTypes(ModuleItem* item, const TypedefMap& typedefs,
                                  Arena& arena);
 
-void ResolveClassMethodFormalTypes(ClassDecl* cls, const TypedefMap& outer,
-                                   Arena& arena);
+void ResolveClassAggregateTypes(ClassDecl* cls, const TypedefMap& outer,
+                                Arena& arena);
 
 void ResolveModuleClassFormalTypes(const std::vector<ClassDecl*>& classes,
                                    const TypedefMap& typedefs, Arena& arena);

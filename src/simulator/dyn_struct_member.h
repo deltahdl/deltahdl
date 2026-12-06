@@ -36,4 +36,12 @@ AssocArrayObject* AssocMemberForWrite(Logic4Vec& holder, uint32_t offset,
                                       const StructFieldInfo& field,
                                       SimContext& ctx);
 
+uint64_t NewMemberEvent(SimContext& ctx);
+
+void FillEventMember(Logic4Vec& holder, uint32_t offset,
+                     const StructFieldInfo& field, SimContext& ctx);
+
+void InitHandleMember(Logic4Vec& holder, uint32_t offset,
+                      const StructFieldInfo& field, SimContext& ctx);
+
 }  // namespace delta

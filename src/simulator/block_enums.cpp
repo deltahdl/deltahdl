@@ -1,5 +1,6 @@
 #include "simulator/block_enums.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <functional>
@@ -82,6 +83,36 @@ DataType TypeThroughName(const DataType& use, const BlockTypeName& name) {
   return out;
 }
 
+StructMember MemberThroughName(const StructMember& m,
+                               const BlockTypeName& name) {
+  StructMember out = m;
+  out.nested_type = nullptr;
+  out.resolved_width = 0;
+  if (name.unpacked_dims != nullptr) {
+    out.unpacked_dims.insert(out.unpacked_dims.end(),
+                             name.unpacked_dims->begin(),
+                             name.unpacked_dims->end());
+  }
+  if (name.type == nullptr) {
+    out.type_name = name.key;
+    return out;
+  }
+  DataType use;
+  use.kind = DataTypeKind::kNamed;
+  use.packed_dim_left = m.packed_dim_left;
+  use.packed_dim_right = m.packed_dim_right;
+  use.extra_packed_dims = m.extra_packed_dims;
+  const DataType kStacked = StackedOnNamedType(use, *name.type);
+  out.type_kind = kStacked.kind;
+  out.type_name = kStacked.type_name;
+  out.scope_name = kStacked.scope_name;
+  out.is_signed = kStacked.is_signed;
+  out.packed_dim_left = kStacked.packed_dim_left;
+  out.packed_dim_right = kStacked.packed_dim_right;
+  out.extra_packed_dims = kStacked.extra_packed_dims;
+  return out;
+}
+
 struct BlockEnumWalk {
   const ScopeMap& scope;
   SimContext& ctx;
@@ -97,21 +128,37 @@ struct BlockEnumWalk {
     });
   }
 
+  const DataType* AggregateThroughNames(const DataType& type,
+                                        const BlockTypeNames& aliases) {
+    DataType* shaped = nullptr;
+    for (size_t i = 0; i < type.struct_members.size(); ++i) {
+      const StructMember& m = type.struct_members[i];
+      if (m.type_kind != DataTypeKind::kNamed || !m.scope_name.empty())
+        continue;
+      auto it = aliases.find(m.type_name);
+      if (it == aliases.end()) continue;
+      if (shaped == nullptr) shaped = arena.Create<DataType>(type);
+      shaped->struct_members[i] = MemberThroughName(m, it->second);
+    }
+    return shaped != nullptr ? shaped : &type;
+  }
+
   void RegisterAggregateTypedef(const ModuleItem* td, BlockTypeNames& aliases) {
-    const DataType& type = td->typedef_type;
-    if ((type.kind != DataTypeKind::kStruct &&
-         type.kind != DataTypeKind::kUnion) ||
+    const DataType& written = td->typedef_type;
+    if ((written.kind != DataTypeKind::kStruct &&
+         written.kind != DataTypeKind::kUnion) ||
         !td->unpacked_dims.empty()) {
       return;
     }
     auto* key = arena.Create<std::string>(BlockEnumKey(td, {}));
     if (ctx.FindStructType(*key) == nullptr) {
-      RegisterTypeLayout(*key, &type, ctx, arena);
+      const DataType* type = AggregateThroughNames(written, aliases);
+      RegisterTypeLayout(*key, type, ctx, arena);
       const StructTypeInfo* info = ctx.FindStructType(*key);
       if (info == nullptr) return;
       ctx.RegisterTypeWidth(*key, info->total_width);
-      ctx.RegisterTypeKind(*key, type.kind);
-      ctx.RegisterTypeSigned(*key, IsSignedType(type, TypedefMap{}));
+      ctx.RegisterTypeKind(*key, type->kind);
+      ctx.RegisterTypeSigned(*key, IsSignedType(*type, TypedefMap{}));
     }
     aliases[td->name] = {*key};
   }

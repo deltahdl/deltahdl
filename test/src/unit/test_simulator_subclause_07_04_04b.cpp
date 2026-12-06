@@ -730,7 +730,7 @@ TEST(MultidimensionalArraySimulation,
 }
 
 TEST(MultidimensionalArraySimulation,
-     DISABLED_PackedArrayMembersOfAnUnpackedStructAreWrittenThroughSelects) {
+     PackedArrayMembersOfAnUnpackedStructAreWrittenThroughSelects) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture(

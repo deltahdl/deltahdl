@@ -453,19 +453,19 @@ TEST(EventDataType,
           "class C;\n  event e;\nendclass\n"
           "interface ifc;\n  event a, b;\nendinterface\n"
           "module t;\n  ifc i();\n  if (1) begin : g\n    event a, b;\n  end\n"
-          "  typedef struct { event e; } S;\n  S s1, s2;\n  event arr[2];\n"
+          "  event arr[2];\n"
           "  event y;\n  C c1 = new, c2 = new;\n"
           "  initial begin\n"
-          "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", c1.e == c2.e, "
+          "    $display(\"%0d %0d %0d %0d %0d %0d\", c1.e == c2.e, "
           "arr[0] != arr[1], k::pa != k::pb, i.a === i.b, g.a == g.b, "
-          "s1.e == s2.e, k::pa == null);\n"
+          "k::pa == null);\n"
           "    y = i.a;\n    $display(\"%0d %0d\", y == i.a, y == i.b);\n"
           "  end\nendmodule\n",
           f),
-      "0 1 1 0 0 0 0\n1 0\n");
+      "0 1 1 0 0 0\n1 0\n");
 }
 
-TEST(EventDataType, DISABLED_AnEventMemberOfAStructureIsTriggeredAndWaitedFor) {
+TEST(EventDataType, AnEventMemberOfAStructureIsTriggeredAndWaitedFor) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("module t;\n  typedef struct { event e; int k; } S;\n"

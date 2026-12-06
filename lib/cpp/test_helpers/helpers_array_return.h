@@ -119,3 +119,29 @@ inline void ExpectEveryKindReturned(std::span<const ReturnedArrayKind> kinds,
   EXPECT_EQ(RunCapture(src, f), ReturnExpected(kinds)) << src;
   EXPECT_FALSE(f.has_errors);
 }
+
+inline void ExpectEveryKindReturnedInAChecker(
+    std::span<const ReturnedArrayKind> kinds) {
+  std::string reads;
+  std::string expected;
+  for (const ReturnedArrayKind& kind : kinds) {
+    const std::string_view kCounts =
+        kind.printed.substr(0, kind.printed.find(" '"));
+    for (std::string_view way : kReturnWays) {
+      const std::string kCall = std::string(kind.tag) + std::string(way) + "()";
+      reads += "    $display(\"" + ReturnReadFormat(kind.reads) + "\", " +
+               ReplaceMarker(std::string(kind.reads), "{C}", kCall) + ");\n";
+      expected += std::string(kCounts) + " \n";
+    }
+  }
+  const std::string kSrc =
+      "checker chk(input logic clk);\n" + ReturnTypedefs(kinds) +
+      ReturnFunctions(kinds, "", "automatic ") + "  final begin\n" + reads +
+      "  end\n"
+      "endchecker\n"
+      "module m;\n  logic clk;\n  chk c(clk);\n"
+      "endmodule\n";
+  SimFixture f;
+  EXPECT_EQ(RunCaptureThroughFinals(ElaborateSrc, kSrc, f), expected) << kSrc;
+  EXPECT_FALSE(f.has_errors);
+}

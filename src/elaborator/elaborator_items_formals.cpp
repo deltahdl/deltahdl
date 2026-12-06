@@ -2,6 +2,7 @@
 #include <vector>
 
 #include "common/arena.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/elaborator_dpi_names.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/type_eval.h"
@@ -78,7 +79,7 @@ void ResolveScopeSubroutineFormalTypes(const std::vector<ModuleItem*>& items,
   for (auto* item : items) {
     if (item->kind == ModuleItemKind::kClassDecl &&
         item->class_decl != nullptr) {
-      ResolveClassMethodFormalTypes(item->class_decl, typedefs, arena);
+      ResolveClassAggregateTypes(item->class_decl, typedefs, arena);
     }
   }
 }
@@ -100,15 +101,53 @@ TypedefMap PackageQualifiedTypedefs(const CompilationUnit* unit,
 
 }  // namespace
 
-void ResolveClassMethodFormalTypes(ClassDecl* cls, const TypedefMap& outer,
-                                   Arena& arena) {
+static TypedefMap OuterTypedefsInClass(const ClassDecl* cls,
+                                       const TypedefMap& outer) {
+  TypedefMap typedefs = outer;
+  for (const auto* m : cls->members) {
+    if (m->kind == ClassMemberKind::kTypedef) typedefs.erase(m->name);
+  }
+  for (std::string_view name : cls->type_param_names) typedefs.erase(name);
+  return typedefs;
+}
+
+static bool DimFolds(const Expr* dim) {
+  return dim == nullptr || ConstEvalInt(dim).has_value();
+}
+
+static bool NamedMemberDimsFold(const DataType& type) {
+  for (const StructMember& m : type.struct_members) {
+    if (m.type_kind != DataTypeKind::kNamed) continue;
+    if (!DimFolds(m.packed_dim_left) || !DimFolds(m.packed_dim_right))
+      return false;
+    for (const auto& [left, right] : m.extra_packed_dims) {
+      if (!DimFolds(left) || !DimFolds(right)) return false;
+    }
+  }
+  return true;
+}
+
+static void ResolveClassScopedAggregate(DataType& type,
+                                        const TypedefMap& typedefs,
+                                        Arena& arena) {
+  if (NamedMemberDimsFold(type))
+    ResolveNestedAggregateTypes(type, typedefs, arena);
+}
+
+void ResolveClassAggregateTypes(ClassDecl* cls, const TypedefMap& outer,
+                                Arena& arena) {
   TypedefMap typedefs = ClassScopeTypedefs(cls, outer);
+  const TypedefMap kOuter = OuterTypedefsInClass(cls, outer);
+  for (DataType& type : cls->param_types)
+    ResolveClassScopedAggregate(type, kOuter, arena);
   for (auto* m : cls->members) {
     if (m->kind == ClassMemberKind::kMethod && m->method != nullptr) {
       ResolveFormalAggregateTypes(m->method, typedefs, arena);
+    } else if (m->kind == ClassMemberKind::kProperty) {
+      ResolveClassScopedAggregate(m->data_type, kOuter, arena);
     } else if (m->kind == ClassMemberKind::kClassDecl &&
                m->nested_class != nullptr) {
-      ResolveClassMethodFormalTypes(m->nested_class, typedefs, arena);
+      ResolveClassAggregateTypes(m->nested_class, typedefs, arena);
     }
   }
 }
@@ -116,7 +155,7 @@ void ResolveClassMethodFormalTypes(ClassDecl* cls, const TypedefMap& outer,
 void ResolveModuleClassFormalTypes(const std::vector<ClassDecl*>& classes,
                                    const TypedefMap& typedefs, Arena& arena) {
   for (auto* cls : classes) {
-    if (cls != nullptr) ResolveClassMethodFormalTypes(cls, typedefs, arena);
+    if (cls != nullptr) ResolveClassAggregateTypes(cls, typedefs, arena);
   }
 }
 
@@ -130,7 +169,7 @@ void ResolveUnitScopeFormalTypes(CompilationUnit* unit,
   TypedefMap unit_typedefs = DpiScopeTypedefs(unit->cu_items, unit, typedefs);
   ResolveScopeSubroutineFormalTypes(unit->cu_items, unit_typedefs, arena);
   for (auto* cls : unit->classes) {
-    ResolveClassMethodFormalTypes(cls, unit_typedefs, arena);
+    ResolveClassAggregateTypes(cls, unit_typedefs, arena);
   }
 }
 

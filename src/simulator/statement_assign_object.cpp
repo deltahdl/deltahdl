@@ -10,6 +10,7 @@
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_function_internal.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/eval_struct_property.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -232,16 +233,11 @@ bool TryMemberClassNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return true;
 }
 
-static std::string_view StructMemberClassName(const Expr* lhs,
-                                              SimContext& ctx) {
-  const std::string kPath = HierarchicalReferenceName(lhs);
-  const std::string_view kView = kPath;
-  const size_t kDot = kView.find('.');
-  uint32_t offset = 0;
-  const StructFieldInfo* field =
-      StructMemberOfClassType(ctx.GetVariableStructType(kView.substr(0, kDot)),
-                              kView.substr(kDot + 1), ctx, &offset);
-  return field == nullptr ? std::string_view{} : field->type_name;
+static const StructFieldInfo* ClassMemberOf(const Expr* lhs, SimContext& ctx) {
+  const StructFieldInfo* field = StructMemberField(lhs, ctx);
+  return field != nullptr && ctx.FindClassType(field->type_name) != nullptr
+             ? field
+             : nullptr;
 }
 
 bool TryStructMemberClassNewAssign(const Stmt* stmt, SimContext& ctx,
@@ -251,11 +247,15 @@ bool TryStructMemberClassNewAssign(const Stmt* stmt, SimContext& ctx,
       stmt->lhs->is_scope_resolution) {
     return false;
   }
-  std::string_view type_name = StructMemberClassName(stmt->lhs, ctx);
-  if (type_name.empty()) return false;
-  auto handle =
-      EvalClassNew(type_name, stmt->rhs, ctx, arena, stmt->rhs->range.start);
-  WriteStructField(stmt->lhs, handle, ctx);
+  const StructFieldInfo* field = ClassMemberOf(stmt->lhs, ctx);
+  if (field == nullptr) return false;
+  const bool kSpecialized = field->class_params != nullptr;
+  auto handle = EvalClassNew(
+      kSpecialized ? StructMemberClass(*field, ctx)->name : field->type_name,
+      stmt->rhs, ctx, arena, stmt->rhs->range.start);
+  if (kSpecialized) ApplyClassParamOverrides({}, handle.ToUint64(), ctx, arena);
+  if (!WriteStructField(stmt->lhs, handle, ctx))
+    PerformBlockingAssign(stmt->lhs, handle, ctx, arena);
   return true;
 }
 

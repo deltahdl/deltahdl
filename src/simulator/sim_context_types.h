@@ -75,6 +75,7 @@ struct StructFieldInfo {
   int32_t dyn_max_size = -1;
   const StructTypeInfo* nested = nullptr;
   std::string_view type_name = {};
+  const std::vector<DataType>* class_params = nullptr;
   uint32_t elem_count = 0;
   int64_t elem_left = 0;
   int64_t elem_right = 0;

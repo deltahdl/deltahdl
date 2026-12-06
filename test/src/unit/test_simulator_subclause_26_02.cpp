@@ -340,8 +340,7 @@ TEST(PackageDeclarationSim, ScopedReadOfAPackageInitializerAtTimeZero) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(PackageDeclarationSim,
-     DISABLED_TheSectionsComplexPackageAddsAndMultiplies) {
+TEST(PackageDeclarationSim, TheSectionsComplexPackageAddsAndMultiplies) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("package ComplexPkg;\n"

@@ -10,9 +10,11 @@
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
+#include "simulator/class_specialization.h"
 #include "simulator/dyn_struct_member.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_expr_internal.h"
@@ -128,8 +130,8 @@ static const ClassTypeInfo* StaticPropertyClassOf(const Expr* base,
     return nullptr;
   }
   name = base->rhs->text;
-  const ClassTypeInfo* cls =
-      ctx.FindClassType(ScopedClassKey(base->lhs, arena));
+  const ClassTypeInfo* cls = ScopeNamedSpecialization(base->lhs, ctx, arena);
+  if (cls == nullptr) cls = ctx.FindClassType(ScopedClassKey(base->lhs, arena));
   return cls != nullptr ? cls->StaticPropertyDeclarer(name) : nullptr;
 }
 
@@ -186,8 +188,8 @@ bool TryStaticHandleMember(const Expr* expr, SimContext& ctx, Arena& arena,
   return true;
 }
 
-static const StructTypeInfo* StaticPropertyLayoutOf(
-    const StaticPropertyRef& ref, SimContext& ctx) {
+const StructTypeInfo* StaticPropertyStructLayout(const StaticPropertyRef& ref,
+                                                 SimContext& ctx) {
   const ClassTypeInfo::PropertyInfo* prop = ref.owner->FindProperty(ref.name);
   if (prop != nullptr && !prop->type_name.empty())
     return ctx.FindStructType(prop->type_name);
@@ -200,7 +202,7 @@ bool TryStaticStructMember(const Expr* expr, SimContext& ctx, Arena& arena,
   StaticPropertyRef ref;
   std::string path;
   if (!ResolveStaticHandlePath(expr, ctx, arena, ref, path)) return false;
-  const StructTypeInfo* layout = StaticPropertyLayoutOf(ref, ctx);
+  const StructTypeInfo* layout = StaticPropertyStructLayout(ref, ctx);
   if (layout == nullptr) return false;
   out = ExtractStructField(*ref.slot, layout, path, arena);
   return true;
@@ -305,7 +307,7 @@ static const StructTypeInfo* StaticPropertyLayout(const Expr* base,
   StaticPropertyRef ref;
   if (!ResolveStaticPropertyBase(base, ctx, ctx.GetArena(), ref))
     return nullptr;
-  return StaticPropertyLayoutOf(ref, ctx);
+  return StaticPropertyStructLayout(ref, ctx);
 }
 
 static const StructTypeInfo* MemberElementLayout(const Expr* access,
@@ -400,15 +402,35 @@ const StructTypeInfo* StructLayoutOfOperand(const Expr* e, SimContext& ctx) {
   return field != nullptr ? field->nested : nullptr;
 }
 
+static bool NamedStructRoot(const Expr* access, SimContext& ctx,
+                            StructRoot& root, std::string& path) {
+  std::string key;
+  if (!MemberChainKey(access, key, path)) return false;
+  const std::string kName = HierarchicalReferenceName(access);
+  const size_t kDot = MemberPathSplit(kName, ctx);
+  if (kDot == std::string::npos) return false;
+  const std::string_view kBase = std::string_view(kName).substr(0, kDot);
+  Variable* var = ctx.FindVariable(kBase);
+  const StructTypeInfo* info =
+      var != nullptr ? StructLayoutOfName(kBase, ctx) : nullptr;
+  if (info == nullptr) return false;
+  root = {&var->value, var, info};
+  path = kName.substr(kDot + 1);
+  return true;
+}
+
 static const StructFieldInfo* HeldMemberOf(const Expr* access, SimContext& ctx,
                                            StructRoot& root, uint32_t& offset) {
-  std::string_view name;
-  std::string path;
-  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
-      !MemberChainPath(access, name, path)) {
+  if (access == nullptr || access->kind != ExprKind::kMemberAccess)
     return nullptr;
+  std::string path;
+  if (!NamedStructRoot(access, ctx, root, path)) {
+    std::string_view name;
+    if (!MemberChainPath(access, name, path) ||
+        !FindStructRoot(name, path, ctx, root)) {
+      return nullptr;
+    }
   }
-  if (!FindStructRoot(name, path, ctx, root)) return nullptr;
   return ResolveStructField(root.info, path, &offset);
 }
 
@@ -451,7 +473,7 @@ static const StructFieldInfo* StaticStructMember(const Expr* access,
   std::string path;
   if (!ResolveStaticHandlePath(access, ctx, ctx.GetArena(), ref, path))
     return nullptr;
-  const StructTypeInfo* layout = StaticPropertyLayoutOf(ref, ctx);
+  const StructTypeInfo* layout = StaticPropertyStructLayout(ref, ctx);
   if (layout == nullptr) return nullptr;
   uint32_t offset = 0;
   return ResolveStructField(layout, path, &offset);
@@ -504,10 +526,105 @@ const StructFieldInfo* ResolveStructMember(const Expr* access,
   return ResolveStructField(root.info, path, &offset);
 }
 
+static bool HoldsOneEvent(const StructFieldInfo* field) {
+  return field != nullptr && field->type_kind == DataTypeKind::kEvent &&
+         field->elem_count == 0;
+}
+
+static Variable* HeldEvent(const Logic4Vec& bits, SimContext& ctx) {
+  return bits.IsKnown() ? ctx.EventOfIdentity(bits.ToUint64()) : nullptr;
+}
+
+static Variable* RootMemberEvent(const Expr* access, SimContext& ctx) {
+  StructRoot root;
+  uint32_t offset = 0;
+  const StructFieldInfo* field = HeldMemberOf(access, ctx, root, offset);
+  if (!HoldsOneEvent(field)) return nullptr;
+  Arena& arena = ctx.GetArena();
+  Logic4Vec bits =
+      ExtractBitField(arena, *root.value, offset, kEventMemberHandleWidth);
+  if (HoldsNullEvent(bits)) return nullptr;
+  if (Variable* held = HeldEvent(bits, ctx)) return held;
+  FillEventMember(*root.value, offset, *field, ctx);
+  return HeldEvent(
+      ExtractBitField(arena, *root.value, offset, kEventMemberHandleWidth),
+      ctx);
+}
+
+static Variable* ElementMemberEvent(const Expr* access, SimContext& ctx) {
+  ContainerMember member;
+  if (!FindContainerMember(access, ctx, member) ||
+      !HoldsOneEvent(member.field)) {
+    return nullptr;
+  }
+  Arena& arena = ctx.GetArena();
+  Logic4Vec bits = ExtractBitField(arena, EvalExpr(member.select, ctx, arena),
+                                   member.offset, kEventMemberHandleWidth);
+  if (HoldsNullEvent(bits)) return nullptr;
+  if (Variable* held = HeldEvent(bits, ctx)) return held;
+  const uint64_t kIdentity = NewMemberEvent(ctx);
+  PerformBlockingAssign(
+      access, MakeLogic4VecVal(arena, kEventMemberHandleWidth, kIdentity), ctx,
+      arena);
+  return ctx.EventOfIdentity(kIdentity);
+}
+
+const StructFieldInfo* StructMemberField(const Expr* access, SimContext& ctx) {
+  StructRoot root;
+  uint32_t offset = 0;
+  if (const StructFieldInfo* field = HeldMemberOf(access, ctx, root, offset))
+    return field;
+  return ResolveStructMember(access, ctx);
+}
+
+Variable* StructMemberEvent(const Expr* access, SimContext& ctx) {
+  if (access == nullptr || access->kind != ExprKind::kMemberAccess ||
+      access->is_scope_resolution || access->lhs == nullptr ||
+      access->rhs == nullptr || access->rhs->kind != ExprKind::kIdentifier) {
+    return nullptr;
+  }
+  if (Variable* event = RootMemberEvent(access, ctx)) return event;
+  return ElementMemberEvent(access, ctx);
+}
+
 const StructFieldInfo* ResolveStructArrayMember(const Expr* access,
                                                 SimContext& ctx) {
   const StructFieldInfo* field = ResolveStructMember(access, ctx);
   return field != nullptr && field->elem_count > 0 ? field : nullptr;
+}
+
+static const StructFieldInfo* StaticElementRoot(const Expr* access,
+                                                SimContext& ctx,
+                                                StructArrayElementRef& out,
+                                                uint32_t& offset) {
+  StaticPropertyRef ref;
+  std::string path;
+  if (!ResolveStaticHandlePath(access, ctx, ctx.GetArena(), ref, path))
+    return nullptr;
+  const StructTypeInfo* layout = StaticPropertyStructLayout(ref, ctx);
+  if (layout == nullptr) return nullptr;
+  out.value = ref.slot;
+  out.owner = ref.owner;
+  out.holder_width = layout->total_width;
+  return ResolveStructField(layout, path, &offset);
+}
+
+static const StructFieldInfo* ElementRoot(const Expr* access, SimContext& ctx,
+                                          StructArrayElementRef& out,
+                                          uint32_t& offset) {
+  StructRoot root;
+  if (const StructFieldInfo* field = HeldMemberOf(access, ctx, root, offset)) {
+    out.value = root.value;
+    out.var = root.var;
+    return field;
+  }
+  ContainerMember member;
+  if (!FindContainerMember(access, ctx, member))
+    return StaticElementRoot(access, ctx, out, offset);
+  out.holder = member.select;
+  out.holder_width = member.info->total_width;
+  offset = member.offset;
+  return member.field;
 }
 
 bool ResolveStructArrayElement(const Expr* select, SimContext& ctx,
@@ -515,19 +632,11 @@ bool ResolveStructArrayElement(const Expr* select, SimContext& ctx,
   if (select->kind != ExprKind::kSelect || select->index_end != nullptr ||
       select->base == nullptr || select->base->kind != ExprKind::kMemberAccess)
     return false;
-  std::string_view name;
-  std::string path;
-  if (!MemberChainPath(select->base, name, path)) return false;
-  StructRoot root;
-  if (!FindStructRoot(name, path, ctx, root)) return false;
   uint32_t offset = 0;
-  const StructFieldInfo* field = ResolveStructField(root.info, path, &offset);
+  const StructFieldInfo* field = ElementRoot(select->base, ctx, out, offset);
   if (field == nullptr || field->elem_count == 0) return false;
-  out.value = root.value;
-  out.var = root.var;
+  out.field = field;
   out.width = field->width / field->elem_count;
-  out.is_signed = field->is_signed;
-  out.is_string = field->type_kind == DataTypeKind::kString;
   Logic4Vec idx = EvalExpr(select->index, ctx, arena);
   if (!idx.IsKnown()) return true;
   auto i = static_cast<int64_t>(idx.ToUint64());
@@ -585,21 +694,33 @@ Logic4Vec NonexistentAggregateElement(const StructTypeInfo& layout,
   return value;
 }
 
+static bool TryContainerElementObject(const Expr* expr, SimContext& ctx,
+                                      Arena& arena, Logic4Vec& out) {
+  std::string path;
+  const Expr* select = SelectUnderMembers(expr, path);
+  if (select->kind != ExprKind::kSelect ||
+      path.find('.') == std::string::npos) {
+    return false;
+  }
+  const StructTypeInfo* info = ContainerElementLayout(select->base, ctx);
+  if (info == nullptr) return false;
+  auto read = StructMemberObjectRead(EvalExpr(select, ctx, arena), info, path,
+                                     ctx, arena);
+  if (!read) return false;
+  out = *read;
+  return true;
+}
+
 bool TryContainerElementMember(const Expr* expr, SimContext& ctx, Arena& arena,
                                Logic4Vec& out) {
   ContainerMember member;
-  if (!FindContainerMember(expr, ctx, member)) return false;
+  if (!FindContainerMember(expr, ctx, member))
+    return TryContainerElementObject(expr, ctx, arena, out);
   const StructFieldInfo* field = member.field;
   Logic4Vec element = EvalExpr(member.select, ctx, arena);
-  out = ExtractBitField(arena, element, member.offset, field->width);
-  if (field->type_kind == DataTypeKind::kString) {
-    out = StringMemberText(out, arena);
-    return true;
-  }
-  out.is_real = field->type_kind == DataTypeKind::kReal ||
-                field->type_kind == DataTypeKind::kShortreal ||
-                field->type_kind == DataTypeKind::kRealtime;
-  out.is_signed = field->is_signed && !out.is_real;
+  out = TypedMemberValue(
+      ExtractBitField(arena, element, member.offset, field->width),
+      field->type_kind, field->is_signed, arena);
   return true;
 }
 

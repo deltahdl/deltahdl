@@ -286,6 +286,8 @@ void ApplyLayoutDefaults(Logic4Vec& value, const StructTypeInfo& layout,
                       f.width);
     } else if (f.nested != nullptr) {
       ApplyLayoutDefaults(value, *f.nested, base + f.bit_offset, ctx, arena);
+    } else {
+      InitHandleMember(value, base + f.bit_offset, f, ctx);
     }
   }
 }

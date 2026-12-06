@@ -131,6 +131,7 @@ struct FieldTarget {
     kProperty,
     kPropertyBits,
     kStatic,
+    kStaticBits,
   };
   Kind kind = Kind::kNone;
 

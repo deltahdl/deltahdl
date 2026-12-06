@@ -174,6 +174,10 @@ uint32_t NamedMemberWidth(const StructMember& m, SimContext& ctx) {
   own.packed_dim_left = m.packed_dim_left;
   own.packed_dim_right = m.packed_dim_right;
   own.extra_packed_dims = m.extra_packed_dims;
+  const std::string kKey = TypeChainKey(own);
+  if (ctx.FindClassType(kKey) != nullptr) return kClassMemberHandleWidth;
+  if (uint32_t handle = HandleMemberWidth(ctx.FindTypeKind(kKey)))
+    return handle;
   return DeclaredTypeWidth(own, ctx);
 }
 

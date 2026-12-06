@@ -442,6 +442,11 @@ static void ScheduleResolvedFieldNba(const FieldTarget& target,
 static void ScheduleFieldNba(const Expr* lhs, const NbaSample& sample,
                              uint64_t delay_ticks, SimContext& ctx,
                              Arena& arena) {
+  if (lhs->kind == ExprKind::kSelect) {
+    ScheduleDeferredLhsWrite({lhs, sample.value, PerformBlockingAssign},
+                             delay_ticks, ctx, arena);
+    return;
+  }
   if (lhs->kind == ExprKind::kIdentifier) {
     ScheduleResolvedFieldNba(ResolveBarePropertyTarget(lhs->text, ctx), sample,
                              delay_ticks, ctx, arena);

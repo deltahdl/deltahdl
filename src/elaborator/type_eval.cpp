@@ -101,6 +101,10 @@ uint32_t EvalStructMemberWidth(const StructMember& m) {
       return 0;
     case DataTypeKind::kString:
       return kStringMemberHandleWidth;
+    case DataTypeKind::kEvent:
+      return kEventMemberHandleWidth;
+    case DataTypeKind::kVirtualInterface:
+      return kVirtualInterfaceMemberHandleWidth;
     default:
       return 1;
   }
@@ -146,13 +150,22 @@ static uint32_t TagBitWidth(uint32_t num_members) {
   return bits;
 }
 
+uint32_t HandleMemberWidth(DataTypeKind kind) {
+  if (kind == DataTypeKind::kEvent) return kEventMemberHandleWidth;
+  if (kind == DataTypeKind::kVirtualInterface)
+    return kVirtualInterfaceMemberHandleWidth;
+  return 0;
+}
+
 uint32_t EvalStructMemberWidth(const StructMember& m,
                                const TypedefMap& typedefs) {
   if (m.nested_type) return EvalTypeWidth(*m.nested_type, typedefs);
   uint32_t w = PackedDimProduct(m);
   const DataType* named = MemberNamedType(m, typedefs);
-  if (named != nullptr)
+  if (named != nullptr) {
+    if (uint32_t handle = HandleMemberWidth(named->kind)) return handle;
     return EvalTypeWidth(*named, typedefs) * (w > 0 ? w : 1);
+  }
   if (m.packed_dim_left && m.packed_dim_right && w > 0) return w;
   return EvalStructMemberWidth(m);
 }

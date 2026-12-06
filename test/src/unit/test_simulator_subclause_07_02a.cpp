@@ -740,7 +740,7 @@ std::string RunShortrealMemberWrite(const std::string& decls,
                     f);
 }
 
-TEST(ShortrealMemberSelectWrite, DISABLED_StaticStructureKeepsTheValue) {
+TEST(ShortrealMemberSelectWrite, StaticStructureKeepsTheValue) {
   EXPECT_EQ(
       RunShortrealMemberWrite("  typedef struct { shortreal r; int k; } s_t;\n"
                               "  s_t m;\n",
@@ -750,7 +750,7 @@ TEST(ShortrealMemberSelectWrite, DISABLED_StaticStructureKeepsTheValue) {
       "1.50 3\n");
 }
 
-TEST(ShortrealMemberSelectWrite, DISABLED_NestedStructureMemberKeepsTheValue) {
+TEST(ShortrealMemberSelectWrite, NestedStructureMemberKeepsTheValue) {
   EXPECT_EQ(RunShortrealMemberWrite("  typedef struct { shortreal r; } in_t;\n"
                                     "  typedef struct { in_t inner; } out_t;\n"
                                     "  out_t n;\n",
@@ -759,7 +759,7 @@ TEST(ShortrealMemberSelectWrite, DISABLED_NestedStructureMemberKeepsTheValue) {
             "2.50\n");
 }
 
-TEST(ShortrealMemberSelectWrite, DISABLED_ArrayElementMemberKeepsTheValue) {
+TEST(ShortrealMemberSelectWrite, ArrayElementMemberKeepsTheValue) {
   EXPECT_EQ(RunShortrealMemberWrite("  typedef struct { shortreal r; } s_t;\n"
                                     "  s_t arr [2];\n",
                                     "    arr[1].r = 4.5;\n"
@@ -767,7 +767,7 @@ TEST(ShortrealMemberSelectWrite, DISABLED_ArrayElementMemberKeepsTheValue) {
             "4.50\n");
 }
 
-TEST(ShortrealMemberSelectWrite, DISABLED_CompoundAssignmentUpdatesTheValue) {
+TEST(ShortrealMemberSelectWrite, CompoundAssignmentUpdatesTheValue) {
   EXPECT_EQ(RunShortrealMemberWrite("  typedef struct { shortreal r; } s_t;\n"
                                     "  s_t m;\n",
                                     "    m = '{1.5};\n"
@@ -815,6 +815,177 @@ TEST(ShortrealMemberSelectWrite, AutomaticStructureMemberKeepsTheValue) {
                 "  endfunction\n",
                 "    $display(\"%0.2f\", through_local(6.5));\n"),
             "6.50\n");
+}
+
+TEST(ShortrealMemberSelectWrite, EveryKindOfValueIsConvertedToTheMember) {
+  EXPECT_EQ(
+      RunShortrealMemberWrite("  typedef struct { shortreal r; int k; } s_t;\n"
+                              "  s_t m;\n"
+                              "  real d = 2.5;\n"
+                              "  int k = 3;\n"
+                              "  byte b = -4;\n"
+                              "  shortreal v = 1.25;\n",
+                              "    m.r = d; $write(\"%0.2f \", m.r);\n"
+                              "    m.r = k; $write(\"%0.2f \", m.r);\n"
+                              "    m.r = b; $write(\"%0.2f \", m.r);\n"
+                              "    m.r = 7; $write(\"%0.2f \", m.r);\n"
+                              "    m.r = 4'b1010; $write(\"%0.2f \", m.r);\n"
+                              "    m.r = d * 3; $write(\"%0.2f \", m.r);\n"
+                              "    m.r = v + v; $write(\"%0.2f \", m.r);\n"
+                              "    m.r = v; $display(\"%0.2f\", m.r);\n"),
+      "2.50 3.00 -4.00 7.00 10.00 7.50 2.50 1.25\n");
+}
+
+TEST(ShortrealMemberSelectWrite, EveryAssignmentConvertsTheValue) {
+  EXPECT_EQ(
+      RunShortrealMemberWrite("  typedef struct { shortreal r; } s_t;\n"
+                              "  s_t a, b, c, n;\n"
+                              "  real d = 2.5;\n"
+                              "  int k = 3;\n"
+                              "  assign c.r = d;\n",
+                              "    a.r = k;\n"
+                              "    b.r <= d;\n"
+                              "    n = '{1.5};\n"
+                              "    n.r += k;\n"
+                              "    #1 $display(\"%0.2f %0.2f %0.2f %0.2f\", "
+                              "a.r, b.r, c.r, n.r);\n"),
+      "3.00 2.50 2.50 4.50\n");
+}
+
+TEST(ShortrealMemberSelectWrite,
+     ALiteralWrittenToAnAutomaticOrAResultMemberIsConverted) {
+  EXPECT_EQ(
+      RunShortrealMemberWrite("  typedef struct { shortreal i, r; } s_t;\n"
+                              "  s_t a = '{1.0, 2.5};\n"
+                              "  s_t got;\n"
+                              "  function automatic shortreal lit();\n"
+                              "    s_t t;\n"
+                              "    t.r = 6.5;\n"
+                              "    return t.r;\n"
+                              "  endfunction\n"
+                              "  function s_t make();\n"
+                              "    make.i = 6.0;\n"
+                              "    make.r = a.r;\n"
+                              "  endfunction\n",
+                              "    got = make();\n"
+                              "    $display(\"%0.2f %0.2f %0.2f\", lit(), "
+                              "got.i, got.r);\n"),
+      "6.50 6.00 2.50\n");
+}
+
+struct ShortrealPlace {
+  const char* open;
+  const char* close;
+};
+
+constexpr ShortrealPlace kShortrealPlaces[] = {
+    {"module top;\n", "endmodule\n"},
+    {"module top; d u(); endmodule\ninterface d;\n", "endinterface\n"},
+    {"module top; d u(); endmodule\nprogram d;\n", "endprogram\n"},
+    {"module top;\n  if (1) begin : g\n", "  end\nendmodule\n"},
+};
+
+TEST(ShortrealMemberSelectWrite, AMemberOfAStructureInEachDesignElement) {
+  for (const ShortrealPlace& place : kShortrealPlaces) {
+    const std::string kSource =
+        std::string(
+            "package pk; typedef struct { shortreal r; } st; "
+            "endpackage\n") +
+        place.open +
+        "  typedef struct { shortreal r; } st;\n"
+        "  struct { shortreal r; } s;\n"
+        "  st t;\n"
+        "  pk::st p;\n"
+        "  real d = 2.5;\n"
+        "  initial begin\n"
+        "    s.r = d; t.r = 3; p.r = 1.5;\n"
+        "    $display(\"%0.2f %0.2f %0.2f\", s.r, t.r, p.r);\n"
+        "  end\n" +
+        place.close;
+    SCOPED_TRACE(kSource);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f), "2.50 3.00 1.50\n");
+  }
+}
+
+TEST(ShortrealMemberSelectWrite,
+     AMemberOfAPackageUnitHierarchicalOrSubroutineStructure) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  typedef struct { shortreal r; } st;\n"
+                       "  st ps;\n"
+                       "endpackage\n"
+                       "typedef struct { shortreal r; } ust;\n"
+                       "ust us;\n"
+                       "module c;\n"
+                       "  ust cs;\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  c u();\n"
+                       "  real d = 2.5;\n"
+                       "  shortreal o;\n"
+                       "  function automatic shortreal fa(real x);\n"
+                       "    ust l;\n"
+                       "    l.r = x;\n"
+                       "    return l.r;\n"
+                       "  endfunction\n"
+                       "  function shortreal fs(int x);\n"
+                       "    ust l;\n"
+                       "    l.r = x;\n"
+                       "    return l.r;\n"
+                       "  endfunction\n"
+                       "  task automatic tw(output shortreal r);\n"
+                       "    ust l;\n"
+                       "    l.r = d;\n"
+                       "    r = l.r;\n"
+                       "  endtask\n"
+                       "  initial begin\n"
+                       "    pk::ps.r = d; us.r = 4; u.cs.r = 5.5; tw(o);\n"
+                       "    $display(\"%0.2f %0.2f %0.2f %0.2f %0.2f %0.2f\", "
+                       "pk::ps.r, us.r, u.cs.r, fa(6.5), fs(7), o);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2.50 4.00 5.50 6.50 7.00 2.50\n");
+}
+
+std::string FillQueueAndDynamic(const std::string& s) {
+  return "    " + s + ".q.push_back(4); " + s + ".q.push_back(5); " + s +
+         ".d = new[3]; " + s + ".d[2] = 7;\n";
+}
+
+std::string ShowQueueAndDynamic(const std::string& s) {
+  return "    $display(\"%0d %0d %0d %0d\", " + s + ".q.size(), " + s +
+         ".q[1], " + s + ".d.size(), " + s + ".d[2]);\n";
+}
+
+TEST(UnpackedStructDynamicMember,
+     AMemberReachedByAHierarchicalOrPackageNameHoldsItsElements) {
+  SimFixture f;
+  const std::string kSrc =
+      "typedef struct {int q[$]; int d[];} h_t;\n"
+      "h_t s;\n"
+      "package p;\n  h_t s;\nendpackage\n"
+      "module n;\n  h_t s;\nendmodule\n"
+      "interface ifc;\n  h_t s;\nendinterface\n"
+      "module t;\n"
+      "  h_t s;\n"
+      "  if (1) begin : g\n    h_t s;\n  end\n"
+      "  n u();\n"
+      "  ifc v();\n"
+      "  initial begin\n" +
+      FillQueueAndDynamic("g.s") + FillQueueAndDynamic("u.s") +
+      FillQueueAndDynamic("v.s") + FillQueueAndDynamic("p::s") +
+      FillQueueAndDynamic("$unit::s") + ShowQueueAndDynamic("g.s") +
+      ShowQueueAndDynamic("u.s") + ShowQueueAndDynamic("v.s") +
+      ShowQueueAndDynamic("p::s") + ShowQueueAndDynamic("$unit::s") +
+      "    $display(\"%0d %0d\", s.q.size(), s.d.size());\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunCapture(kSrc, f),
+            "2 5 3 7\n2 5 3 7\n2 5 3 7\n2 5 3 7\n2 5 3 7\n0 0\n")
+      << kSrc;
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

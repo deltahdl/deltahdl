@@ -560,6 +560,7 @@ void Elaborator::RegisterUnitScopeNames() {
                     parameterized_class_names_);
   RegisterAnonymousProgramNames(unit_, anonymous_program_names_);
   RegisterClassTypedefs(unit_, typedefs_, td_array_dims_, arena_);
+  SizeTypedefClassHandleMembers(typedefs_, class_names_);
   RegisterClassParams(unit_, cu_param_scope_, arena_, diag_);
 }
 

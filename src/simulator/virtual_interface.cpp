@@ -12,8 +12,10 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_function_hier.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
+#include "simulator/sim_context_types.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -153,6 +155,17 @@ static VirtualInterfaceBase ClassScopedBase(const Expr* base, SimContext& ctx,
   return PropertyBase(cls, nullptr, nullptr, base->rhs->text, arena);
 }
 
+static VirtualInterfaceBase StructMemberBase(const Expr* access,
+                                             SimContext& ctx, Arena& arena) {
+  const StructFieldInfo* field = StructMemberField(access, ctx);
+  if (field == nullptr || field->type_kind != DataTypeKind::kVirtualInterface ||
+      field->elem_count > 0) {
+    return {};
+  }
+  Logic4Vec held = EvalExpr(access, ctx, arena);
+  return {true, held.IsKnown() ? held.ToUint64() : kNullVirtualInterface};
+}
+
 VirtualInterfaceBase ResolveVirtualInterfaceBaseExpr(const Expr* base,
                                                      SimContext& ctx,
                                                      Arena& arena) {
@@ -171,7 +184,7 @@ VirtualInterfaceBase ResolveVirtualInterfaceBaseExpr(const Expr* base,
     return {};
   }
   const ClassObject* holder = ObjectOf(base->lhs, ctx, arena);
-  if (holder == nullptr) return {};
+  if (holder == nullptr) return StructMemberBase(base, ctx, arena);
   const ClassTypeInfo* method_cls =
       holder == ctx.CurrentThis() ? ctx.CurrentMethodClass() : nullptr;
   if (method_cls != nullptr && base->lhs->kind == ExprKind::kIdentifier &&

@@ -42,13 +42,27 @@ Logic4Vec StringMemberText(const Logic4Vec& handle, Arena& arena) {
   return text;
 }
 
+bool HoldsNullEvent(const Logic4Vec& bits) {
+  return bits.IsKnown() && bits.ToUint64() == kNullEventMember;
+}
+
+static bool IsNullValue(const Logic4Vec& val) {
+  return val.IsKnown() && val.ToUint64() == 0;
+}
+
 Logic4Vec MemberBitsOf(const Logic4Vec& val, DataTypeKind kind, Arena& arena) {
-  return kind == DataTypeKind::kString ? StringMemberHandle(val, arena) : val;
+  if (kind == DataTypeKind::kString) return StringMemberHandle(val, arena);
+  if (kind == DataTypeKind::kEvent && IsNullValue(val))
+    return MakeLogic4VecVal(arena, kEventMemberHandleWidth, kNullEventMember);
+  return val;
 }
 
 Logic4Vec MemberValueOf(const Logic4Vec& bits, DataTypeKind kind,
                         Arena& arena) {
-  return kind == DataTypeKind::kString ? StringMemberText(bits, arena) : bits;
+  if (kind == DataTypeKind::kString) return StringMemberText(bits, arena);
+  if (kind == DataTypeKind::kEvent && HoldsNullEvent(bits))
+    return MakeLogic4VecVal(arena, kEventMemberHandleWidth, 0);
+  return bits;
 }
 
 }  // namespace delta

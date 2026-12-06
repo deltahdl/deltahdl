@@ -343,8 +343,7 @@ static Variable* ClassEventOfControl(const Stmt* stmt, SimContext& ctx,
   if (stmt->events.size() != 1) return nullptr;
   const auto& ev = stmt->events[0];
   if (ev.edge != Edge::kNone || ev.iff_condition) return nullptr;
-  if (Variable* var = ClassEventVariable(ev.signal, ctx, arena)) return var;
-  return EventArrayElement(ev.signal, ctx, arena);
+  return ContainedEventVariable(ev.signal, ctx, arena);
 }
 
 ExecTask ExecEventControl(const Stmt* stmt, SimContext& ctx, Arena& arena) {

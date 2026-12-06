@@ -346,6 +346,12 @@ std::string_view ActualLayoutKey(const ClassTypeInfo& spec,
                                              : std::string_view{};
 }
 
+uint32_t ActualWidth(const DataType& actual, SimContext& ctx) {
+  if (uint32_t width = DeclaredTypeWidth(actual, ctx)) return width;
+  const StructTypeInfo* layout = ctx.FindStructType(TypeChainKey(actual));
+  return layout != nullptr ? layout->total_width : 0;
+}
+
 void SizeTypeParamProperties(ClassTypeInfo* spec,
                              const std::vector<DataType>& actuals,
                              SimContext& ctx) {
@@ -358,7 +364,7 @@ void SizeTypeParamProperties(ClassTypeInfo* spec,
     const DataType* written = TypeParamActualIn(decl, actuals, pname);
     const DataType* actual = IntegralElementOf(written, ctx);
     if (actual == nullptr) continue;
-    uint32_t width = DeclaredTypeWidth(*actual, ctx);
+    uint32_t width = ActualWidth(*actual, ctx);
     if (width == 0) continue;
     prop.width = width;
     prop.width_is_declared = true;
@@ -414,6 +420,25 @@ bool SizeClassTypedefProperty(ClassTypeInfo::PropertyInfo& prop,
   return true;
 }
 
+bool SizeInPlaceProperty(ClassTypeInfo::PropertyInfo& prop,
+                         const ClassMember& member, const ClassTypeInfo* spec,
+                         const ScopeMap& scope, SimContext& ctx) {
+  const DataType& type = member.data_type;
+  if ((type.kind != DataTypeKind::kStruct &&
+       type.kind != DataTypeKind::kUnion) ||
+      type.packed_dim_left != nullptr || member.is_param)
+    return false;
+  std::string_view key = RegisterSpecializationInPlaceLayout(
+      spec->name, *spec, member, scope, ctx);
+  const StructTypeInfo* layout =
+      key.empty() ? nullptr : ctx.FindStructType(key);
+  if (layout == nullptr) return false;
+  prop.type_name = key;
+  prop.width = layout->total_width;
+  prop.width_is_declared = true;
+  return true;
+}
+
 std::string_view BaseTypedefKey(const DataType& type, const ClassTypeInfo& spec,
                                 SimContext& ctx) {
   if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty()) return {};
@@ -452,7 +477,9 @@ void SizeValueParamProperties(ClassTypeInfo* spec, const ParamValues& values,
     const ClassMember* member = DeclaredProperty(spec->decl, prop.name);
     if (member == nullptr) continue;
     const DataType& type = *TypeOfThisNamed(&member->data_type, spec, ctx);
-    if (SizeClassTypedefProperty(prop, type, spec, scope, ctx)) continue;
+    if (SizeInPlaceProperty(prop, *member, spec, scope, ctx) ||
+        SizeClassTypedefProperty(prop, type, spec, scope, ctx))
+      continue;
     uint32_t width = EvalTypeWidth(type, {}, scope);
     if (width == 0)
       width = DeclaredTypeWidth(

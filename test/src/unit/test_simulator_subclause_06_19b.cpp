@@ -159,7 +159,7 @@ TEST(EnumerationTypedefBaseSimulation,
 }
 
 TEST(EnumerationTypedefBaseSimulation,
-     DISABLED_LocalStructOfATypedefBaseEnumerationIsAsWideAsItsMembers) {
+     LocalStructOfATypedefBaseEnumerationIsAsWideAsItsMembers) {
   ExpectOkIn({"function", "task", "block"},
              std::string(kTypedefBaseDecls) + std::string(kTypedefBaseStruct),
              "$bits(sv) == 7");
