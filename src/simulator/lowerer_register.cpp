@@ -115,17 +115,18 @@ void RecordPackedRange(const DataType* dt, Variable* v, SimContext& ctx,
 static bool EveryNameHasStorage(const Expr* expr, SimContext& ctx) {
   std::vector<const Expr*> scoped;
   ForEachEvaluatedSubExpr(expr, [&](const Expr* e) {
-    if (e->kind == ExprKind::kMemberAccess && e->is_scope_resolution) {
-      scoped.push_back(e->lhs);
-      scoped.push_back(e->rhs);
-    }
+    if (e->kind != ExprKind::kMemberAccess) return;
+    if (e->is_scope_resolution) scoped.push_back(e->lhs);
+    scoped.push_back(e->rhs);
   });
   bool all = true;
   ForEachEvaluatedSubExpr(expr, [&](const Expr* e) {
     if (e->kind == ExprKind::kCall) all = false;
     if (e->kind != ExprKind::kIdentifier) return;
     if (std::find(scoped.begin(), scoped.end(), e) != scoped.end()) return;
-    if (ctx.FindVariable(e->text) == nullptr) all = false;
+    if (ctx.FindVariable(e->text) == nullptr &&
+        ctx.FindArrayInfo(e->text) == nullptr)
+      all = false;
   });
   return all;
 }

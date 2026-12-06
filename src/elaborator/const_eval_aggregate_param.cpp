@@ -12,6 +12,7 @@
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/constant_xz_bits.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -234,14 +235,50 @@ std::optional<RtlirUnpackedDim> ShapeDim(const PartShape& shape) {
   return FoldUnpackedDimBounds(dim, *shape.scope);
 }
 
+bool HoldsFourStateValues(const DataType& type) {
+  return Is4stateType(type, RegisteredTypedefsOrNone());
+}
+
+bool NameHoldsXZ(const Expr* name) {
+  LocateDepth depth;
+  if (g_locate_depth > kMaxLocateDepth) return false;
+  if (name->kind == ExprKind::kIdentifier && name->scope_prefix.empty()) {
+    if (const RtlirParamDecl* pd = RegisteredParamNamed(name->text))
+      return pd->value_has_xz;
+  }
+  const UnitParamValue* param = UnitRoot(name);
+  return param != nullptr && HoldsFourStateValues(param->type) &&
+         ValueReachesXZ(param->value, NameHoldsXZ);
+}
+
+bool IndexHoldsXZ(const Expr* index) {
+  return ValueReachesXZ(index, NameHoldsXZ);
+}
+
+std::optional<int64_t> PositionIn(const RtlirUnpackedDim& dim, int64_t index) {
+  const int64_t kPos =
+      dim.left <= dim.right ? index - dim.left : dim.left - index;
+  if (kPos < 0 || kPos >= static_cast<int64_t>(dim.Size())) return std::nullopt;
+  return kPos;
+}
+
 std::optional<int64_t> PositionOf(const PartShape& shape, const Expr* index,
                                   const ScopeMap& scope) {
+  if (IndexHoldsXZ(index)) return std::nullopt;
   std::optional<RtlirUnpackedDim> dim = ShapeDim(shape);
   std::optional<int64_t> idx = ConstEvalInt(index, scope);
   if (!dim || !idx) return std::nullopt;
-  int64_t pos = dim->left <= dim->right ? *idx - dim->left : dim->left - *idx;
-  if (pos < 0 || pos >= static_cast<int64_t>(dim->Size())) return std::nullopt;
-  return pos;
+  return PositionIn(*dim, *idx);
+}
+
+bool IndexIsInvalid(const PartShape& shape, const Expr* index,
+                    const ScopeMap& scope) {
+  if (IndexHoldsXZ(index)) return true;
+  const Expr* dim = shape.dims[shape.dim_at];
+  if (dim == nullptr || IsQueueDim(dim)) return false;
+  std::optional<RtlirUnpackedDim> bounds = ShapeDim(shape);
+  std::optional<int64_t> idx = ConstEvalInt(index, scope);
+  return bounds && idx && !PositionIn(*bounds, *idx);
 }
 
 int64_t IndexAt(const PartShape& shape, int64_t pos) {
@@ -635,6 +672,53 @@ std::optional<PartShape> ShapeOfRead(const Expr* expr, const ScopeMap& scope) {
       });
 }
 
+struct ReadShape {
+  PartShape shape;
+  bool invalid = false;
+};
+
+std::optional<ReadShape> ShapeOfAnyRead(const Expr* expr,
+                                        const ScopeMap& scope) {
+  if (!IsPartStep(expr)) {
+    return RootShape(expr, scope).transform([](PartShape shape) {
+      return ReadShape{std::move(shape)};
+    });
+  }
+  std::optional<ReadShape> read = ShapeOfAnyRead(StepBase(expr), scope);
+  if (!read) return std::nullopt;
+  if (expr->kind == ExprKind::kSelect && read->shape.HasDims() &&
+      IndexIsInvalid(read->shape, expr->index, scope)) {
+    read->invalid = true;
+    ++read->shape.dim_at;
+    return read;
+  }
+  std::optional<PartShape> next =
+      StepShape(std::move(read->shape), expr, scope);
+  if (!next) return std::nullopt;
+  read->shape = std::move(*next);
+  return read;
+}
+
+std::optional<PartShape> NonexistentLeaf(const Expr* expr,
+                                         const ScopeMap& scope) {
+  if (!IsPartStep(expr)) return std::nullopt;
+  std::optional<ReadShape> read = ShapeOfAnyRead(expr, scope);
+  if (!read || !read->invalid) return std::nullopt;
+  return std::move(read->shape);
+}
+
+std::optional<ConstVal> NonexistentIntegral(const PartShape& leaf) {
+  if (KindOfLeaf(leaf) != LeafKind::kIntegral ||
+      HoldsFourStateValues(leaf.type))
+    return std::nullopt;
+  return NormalizeConstVal(0, PartWidth(leaf.type, *leaf.scope),
+                           IsSignedType(leaf.type, RegisteredTypedefsOrNone()));
+}
+
+bool LeafIs(const std::optional<PartShape>& leaf, LeafKind kind) {
+  return leaf.has_value() && KindOfLeaf(*leaf) == kind;
+}
+
 std::optional<LocatedPart> LocateRead(const Expr* expr, const ScopeMap& scope) {
   if (IsPartStep(expr)) return LocatePart(expr, scope);
   const UnitParamValue* param = ScalarUnitRoot(expr);
@@ -659,7 +743,7 @@ std::optional<ConstVal> ConstEvalAggregatePart(const Expr* expr,
                                                const ScopeMap& scope) {
   LocateDepth depth;
   std::optional<LocatedPart> part = LocateRead(expr, scope);
-  if (!part) return std::nullopt;
+  if (!part) return NonexistentLeaf(expr, scope).and_then(NonexistentIntegral);
   return FoldLeaf(*part);
 }
 
@@ -669,6 +753,8 @@ std::optional<double> ConstEvalAggregatePartReal(const Expr* expr,
     return ConstEvalSpecializedClassParamReal(expr, scope);
   LocateDepth depth;
   std::optional<LocatedPart> part = LocateRead(expr, scope);
+  if (!part && LeafIs(NonexistentLeaf(expr, scope), LeafKind::kReal))
+    return 0.0;
   if (!part) return ConstEvalFull(expr, scope).transform(AsReal);
   if (KindOfLeaf(part->reader) != LeafKind::kReal)
     return FoldLeaf(*part).transform(AsReal);
@@ -684,8 +770,10 @@ std::optional<double> ConstEvalAggregatePartReal(const Expr* expr,
 
 bool IsRealAggregatePart(const Expr* expr) {
   LocateDepth depth;
-  std::optional<LocatedPart> part = LocateRead(expr, RegisteredModuleScope());
-  return part.has_value() && KindOfLeaf(part->reader) == LeafKind::kReal;
+  const ScopeMap kScope = RegisteredModuleScope();
+  std::optional<LocatedPart> part = LocateRead(expr, kScope);
+  if (!part) return LeafIs(NonexistentLeaf(expr, kScope), LeafKind::kReal);
+  return KindOfLeaf(part->reader) == LeafKind::kReal;
 }
 
 std::optional<std::string> ConstEvalAggregatePartString(const Expr* expr,
@@ -694,6 +782,8 @@ std::optional<std::string> ConstEvalAggregatePartString(const Expr* expr,
     return ConstEvalSpecializedClassParamString(expr, scope);
   LocateDepth depth;
   std::optional<LocatedPart> part = LocateRead(expr, scope);
+  if (!part && LeafIs(NonexistentLeaf(expr, scope), LeafKind::kString))
+    return std::string{};
   if (!part || KindOfLeaf(part->reader) != LeafKind::kString)
     return std::nullopt;
   FrameGuard guard(part->state.frame);

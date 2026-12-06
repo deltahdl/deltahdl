@@ -73,6 +73,8 @@ Variable* StructMemberEvent(const Expr* access, SimContext& ctx);
 
 bool MemberIsTwoState(const StructFieldInfo& f, SimContext& ctx);
 
+bool NonexistentMemberIsZero(const StructFieldInfo& f, SimContext& ctx);
+
 const StructTypeInfo* TaggedMemberLayout(const StructTypeInfo& sinfo,
                                          std::string_view member);
 

@@ -231,4 +231,34 @@ TEST(StringDataType, ACharacterOfAStringMemberIsWrittenInEachDesignElement) {
             "OP QR sT\nUv\n");
 }
 
+TEST(StringDataType, ACharacterOfAStringMemberHeldByAClassPropertyIsWritten) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef struct { string t; int k; } S;\n"
+          "typedef struct { S in; } N;\n"
+          "class P;\n"
+          "  S v; N n; static S w;\n"
+          "  function void edit();\n"
+          "    v.t[0] = \"Y\"; this.v.t[2] = \"W\";\n"
+          "  endfunction\n"
+          "endclass\n"
+          "class X #(type T = int); T v; endclass\n"
+          "module m;\n"
+          "  P h = new;\n"
+          "  X #(S) k = new;\n"
+          "  initial begin\n"
+          "    h.v.t = \"abc\"; h.v.t[1] = \"X\";\n"
+          "    h.v.t[3] = \"Q\"; h.v.t[0] = 8'h00;\n"
+          "    h.edit();\n"
+          "    P::w.t = \"de\"; P::w.t[0] = \"D\"; h.w.t[1] = \"E\";\n"
+          "    h.n.in.t = \"fg\"; h.n.in.t[0] = \"F\";\n"
+          "    k.v.t = \"hi\"; k.v.t[1] = \"I\";\n"
+          "    $display(\"%s %s %s %s\", h.v.t, P::w.t, h.n.in.t, k.v.t);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "YXW DE Fg hI\n");
+}
+
 }  // namespace

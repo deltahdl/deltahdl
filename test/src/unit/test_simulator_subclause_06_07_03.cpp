@@ -147,6 +147,22 @@ TEST(NettypeInitialization,
 }
 
 TEST(NettypeInitialization,
+     UndrivenUnpackedStructNettypeNetEnumerationMembersTakeTheirBaseDefault) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  typedef enum bit [1:0] {P, Q} be_t;\n"
+      "  typedef struct { enum {A, B} a; be_t b; enum logic [1:0] {G, H} g; "
+      "} s_t;\n"
+      "  nettype s_t n_t;\n"
+      "  n_t n;\n"
+      "  initial #1 $display(\"%0d %0d %b\", n.a, n.b, n.g);\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "0 0 xx\n");
+}
+
+TEST(NettypeInitialization,
      UndrivenUnpackedArrayNettypeNetElementsDefaultToZero) {
   SimFixture f;
   auto out = RunCapture(

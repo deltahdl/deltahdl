@@ -626,28 +626,13 @@ static Logic4Vec SelectFromPackedValue(const Expr* expr,
   return bit;
 }
 
-static bool NonexistentElementIsZero(const StructFieldInfo& f,
-                                     SimContext& ctx) {
-  if (MemberIsTwoState(f, ctx)) return true;
-  const DataTypeKind kKind = f.type_kind == DataTypeKind::kNamed
-                                 ? ctx.FindTypeKind(f.type_name)
-                                 : f.type_kind;
-  if (kKind == DataTypeKind::kEnum) {
-    const EnumTypeInfo* info = ctx.FindEnumType(f.type_name);
-    return info != nullptr ? !info->is_4state : !f.is_4state_enum;
-  }
-  return kKind == DataTypeKind::kEvent ||
-         kKind == DataTypeKind::kVirtualInterface ||
-         ctx.FindClassType(f.type_name) != nullptr;
-}
-
 static Logic4Vec NonexistentMemberElement(const StructFieldInfo& f,
                                           uint32_t width, SimContext& ctx,
                                           Arena& arena) {
   if (f.nested != nullptr && !f.nested->is_packed)
     return NonexistentAggregateElement(*f.nested, ctx, arena);
-  return NonexistentElementIsZero(f, ctx) ? MakeLogic4VecVal(arena, width, 0)
-                                          : MakeAllX(arena, width);
+  return NonexistentMemberIsZero(f, ctx) ? MakeLogic4VecVal(arena, width, 0)
+                                         : MakeAllX(arena, width);
 }
 
 static Logic4Vec ArrayMemberElementBits(const StructArrayElementRef& ref,

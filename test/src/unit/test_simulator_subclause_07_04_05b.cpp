@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <format>
+#include <string>
 #include <string_view>
 
 #include "fixture_simulator.h"
@@ -133,6 +134,203 @@ TEST(ArrayMemberInvalidIndex,
                        "endmodule\n",
                        f),
             "0 x 0 1\n");
+}
+
+TEST(ArrayMemberInvalidIndex,
+     APackedStructureElementReadsZeroOnlyWhenEveryMemberIsTwoState) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "typedef struct packed {bit [3:0] a; bit [3:0] b;} p2_t;\n"
+                "typedef struct packed {logic [3:0] a; bit [3:0] b;} p4_t;\n"
+                "module t;\n"
+                "  struct { p2_t c [2]; p4_t d [2];\n"
+                "           struct packed {bit [1:0] x; byte y;} e [2];\n"
+                "           struct packed {logic [3:0] x; int y;} g [2]; } m;\n"
+                "  int k = 6;\n"
+                "  initial begin\n"
+                "    m.c[0] = 8'h12; m.d[0] = 8'h34; m.e[0] = 10'h3ff;\n"
+                "    m.g[0] = 36'h5;\n"
+                "    $display(\"%h %h %h %h %h %h\", m.c[k], m.d[k], m.e[k],\n"
+                "             m.g[k], m.c[0], m.d[0]);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "00 xx 000 xxxxxxxxx 12 34\n");
+}
+
+std::string TableValueRow(std::string_view v) {
+  return std::format(
+      "    $display(\"%0d %0d %0d %0d %0d %0d %b %0d\\n\", {0}.e == null,\n"
+      "             {0}.ea[1] == null, {0}.h == null, {0}.v == null, {0}.a,\n"
+      "             {0}.b, {0}.g, {0}.k);\n",
+      v);
+}
+
+TEST(StructureElementInvalidIndex,
+     EachHandleAndEnumerationMemberReadsItsTableValue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          std::string(
+              "interface I; endinterface\n"
+              "class C; endclass\n"
+              "typedef enum bit [1:0] {E, F} be_t;\n"
+              "typedef struct { event e; event ea [2]; C h; virtual I v;\n"
+              "  enum {A, B} a; be_t b; enum logic [1:0] {G, H} g; int k; "
+              "} s_t;\n"
+              "typedef struct { s_t in; } n_t;\n"
+              "module t;\n"
+              "  I i0();\n"
+              "  s_t sa [2], q [$], d [], r [4];\n"
+              "  n_t na [2];\n"
+              "  s_t t, tx, tq, td;\n"
+              "  n_t tn;\n"
+              "  int n = 5;\n"
+              "  logic [31:0] kx = 'x;\n"
+              "  initial begin\n"
+              "    d = new[1];\n"
+              "    t = sa[n]; tx = sa[kx]; tq = q[2]; td = d[3]; tn = na[n];\n"
+              "    r[0] = sa[n];\n"
+              "    -> r[0].e;\n") +
+              TableValueRow("t") + TableValueRow("tx") + TableValueRow("tq") +
+              TableValueRow("td") + TableValueRow("tn.in") +
+              "    $display(\"%0d\", r[0].e == null);\n"
+              "  end\n"
+              "endmodule\n",
+          f),
+      "1 1 1 1 0 0 xx 0\n1 1 1 1 0 0 xx 0\n1 1 1 1 0 0 xx 0\n"
+      "1 1 1 1 0 0 xx 0\n1 1 1 1 0 0 xx 0\n1\n");
+}
+
+TEST(StructureElementInvalidIndex,
+     MembersOfAStructureDeclaredInAnyScopeReadTheirTableValues) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "interface I; endinterface\n"
+          "package p;\n"
+          "  typedef enum bit [1:0] {E, F} pe_t;\n"
+          "  typedef struct { event e; virtual I v; enum {A, B} a; pe_t b;\n"
+          "                   enum logic [1:0] {G, H} g; } ps_t;\n"
+          "endpackage\n"
+          "class K;\n"
+          "  typedef enum bit [1:0] {KE, KF} ke_t;\n"
+          "  typedef struct { event e; ke_t b; enum logic {KG, KH} g; } ks_t;\n"
+          "endclass\n"
+          "module t;\n"
+          "  I i0();\n"
+          "  typedef struct { event e; enum bit {MA, MB} b; } ms_t;\n"
+          "  p::ps_t pa [2], pt;\n"
+          "  K::ks_t ka [2], kt;\n"
+          "  ms_t ma [2], mt;\n"
+          "  int n = 5;\n"
+          "  function automatic int local_read();\n"
+          "    p::ps_t la [2], lt;\n"
+          "    lt = la[n];\n"
+          "    return lt.e == null && lt.b == 0 ? 1 : 0;\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    pt = pa[n]; kt = ka[n]; mt = ma[n];\n"
+          "    $display(\"%0d %0d %0d %0d %b\", pt.e == null, pt.v == null, "
+          "pt.a,\n"
+          "             pt.b, pt.g);\n"
+          "    $display(\"%0d %0d %b %0d %0d %0d\", kt.e == null, kt.b, kt.g,\n"
+          "             mt.e == null, mt.b, local_read());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 1 0 0 xx\n1 0 x 1 0 1\n");
+}
+
+TEST(ParameterElementInvalidIndex,
+     TwoStateElementsFoldToZeroInEveryScopeAndSizeADimension) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package pk;\n"
+                 "  parameter int PA [2] = '{1, 2};\n"
+                 "endpackage\n"
+                 "parameter int UA [2] = '{3, 4};\n"
+                 "module top;\n"
+                 "  localparam logic X = 1'bx;\n"
+                 "  typedef struct { int arr [3]; } s_t;\n"
+                 "  parameter s_t P = '{arr: '{1, 2, 3}};\n"
+                 "  parameter int M [2][3] = '{'{1, 2, 3}, '{4, 5, 6}};\n"
+                 "  parameter int A [2] = '{5, 6};\n"
+                 "  localparam int a = A[X] + A[2] + A['z];\n"
+                 "  localparam int p = pk::PA[1'bx] + pk::PA[2];\n"
+                 "  localparam int u = UA[1'bz] + UA[-1];\n"
+                 "  localparam int s = P.arr[X] + P.arr[3];\n"
+                 "  localparam int m = M[1'bx][1] + M[1][X] + M[2][0];\n"
+                 "  logic [a + p + u + s + m + 3:0] w;\n"
+                 "  initial $display(\"%0d %0d %0d %0d %0d %0d\", a, p, u, s, "
+                 "m, $bits(w));\n"
+                 "endmodule\n",
+                 f),
+      "0 0 0 0 0 4\n");
+}
+
+TEST(ParameterElementInvalidIndex, FourStateElementsReadXInTheModule) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module top;\n"
+                 "  localparam logic X = 1'bx;\n"
+                 "  typedef struct { logic [3:0] lar [2]; } s_t;\n"
+                 "  parameter s_t P = '{lar: '{4'h5, 4'h6}};\n"
+                 "  parameter logic [3:0] N [2][2] = '{'{4'h1, 4'h2}, '{4'h3, "
+                 "4'h4}};\n"
+                 "  parameter logic [3:0] L [2] = '{4'h7, 4'h8};\n"
+                 "  localparam logic [3:0] l1 = L[5];\n"
+                 "  localparam logic [3:0] l2 = L[X];\n"
+                 "  localparam logic [3:0] l3 = P.lar[2];\n"
+                 "  localparam logic [3:0] l4 = N[0][2];\n"
+                 "  localparam logic [3:0] l5 = N[1'bz][0];\n"
+                 "  initial $display(\"%b %b %b %b %b\", l1, l2, l3, l4, l5);\n"
+                 "endmodule\n",
+                 f),
+      "xxxx xxxx xxxx xxxx xxxx\n");
+}
+
+TEST(ParameterElementInvalidIndex,
+     FourStateElementsReadXInAPackageAndTheCompilationUnit) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  parameter logic [3:0] PL [2] = '{4'h1, 4'h2};\n"
+                       "endpackage\n"
+                       "parameter logic [3:0] UL [2] = '{4'h3, 4'h4};\n"
+                       "module top;\n"
+                       "  localparam logic [3:0] l1 = pk::PL[2];\n"
+                       "  localparam logic [3:0] l2 = pk::PL[1'bx];\n"
+                       "  localparam logic [3:0] l3 = UL[-1];\n"
+                       "  localparam logic [3:0] l4 = UL[1'bz];\n"
+                       "  initial $display(\"%b %b %b %b\", l1, l2, l3, l4);\n"
+                       "endmodule\n",
+                       f),
+            "xxxx xxxx xxxx xxxx\n");
+}
+
+TEST(ParameterElementInvalidIndex, RealAndStringElementsFoldToTheirTableValue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package pk;\n"
+          "  parameter real PR [2] = '{1.5, 2.5};\n"
+          "  parameter string PS [2] = '{\"ab\", \"cd\"};\n"
+          "endpackage\n"
+          "module top;\n"
+          "  localparam logic X = 1'bx;\n"
+          "  parameter real R [2] = '{3.5, 4.5};\n"
+          "  parameter string S [2] = '{\"ef\", \"gh\"};\n"
+          "  localparam real r1 = R[2];\n"
+          "  localparam real r2 = pk::PR[X] + pk::PR[-1];\n"
+          "  localparam string s1 = S[1'bx];\n"
+          "  localparam string s2 = pk::PS[2];\n"
+          "  logic [$rtoi(r1 + r2) + 3:0] w;\n"
+          "  logic [s1.len() + s2.len() + 3:0] v;\n"
+          "  initial $display(\"%0.1f %0.1f [%s] [%s] %0d %0d\", r1, r2, s1, "
+          "s2, $bits(w), $bits(v));\n"
+          "endmodule\n",
+          f),
+      "0.0 0.0 [] [] 4 4\n");
 }
 
 }  // namespace

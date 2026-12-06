@@ -788,7 +788,7 @@ TEST(ArrayIndexingAndSlicing,
 }
 
 TEST(ArrayIndexingAndSlicing,
-     DISABLED_FixedSizeArrayElementReadsAnArrayOfItsElementValues) {
+     FixedSizeArrayElementReadsAnArrayOfItsElementValues) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module top;\n"
                        "  logic [3:0] fa [2][3];\n"
@@ -830,7 +830,7 @@ TEST(ArrayIndexingAndSlicing,
 }
 
 TEST(ArrayIndexingAndSlicing,
-     DISABLED_ParameterElementAtAnXIndexOrOfFourStateTypeFoldsToItsTableValue) {
+     ParameterElementAtAnXIndexOrOfFourStateTypeFoldsToItsTableValue) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module top;\n"
                        "  parameter int A [2] = '{1, 2};\n"

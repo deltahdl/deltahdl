@@ -93,6 +93,7 @@ static bool IsCompoundSelect(const Expr* expr) {
 struct SubarrayElems {
   std::vector<std::string> names;
   std::vector<uint32_t> shape;
+  const ArrayInfo* info = nullptr;
 };
 
 struct DeclaredDim {
@@ -152,9 +153,16 @@ static bool ResolveSubarray(const Expr* expr, SimContext& ctx, Arena& arena,
               "]";
   }
   dims.erase(dims.begin(), dims.begin() + static_cast<long>(indices.size()));
+  out.info = info;
   for (const DeclaredDim& dim : dims) out.shape.push_back(dim.size);
   AppendLeftToRight(dims, 0, prefix, out.names);
   return true;
+}
+
+static Logic4Vec NonexistentSubarrayElement(const ArrayInfo& info,
+                                            Arena& arena) {
+  return info.is_4state ? MakeAllX(arena, info.elem_width)
+                        : MakeLogic4VecVal(arena, info.elem_width, 0);
 }
 
 static bool SubarraySourceValues(const Stmt* stmt, const SubarrayElems& dst,
@@ -166,8 +174,9 @@ static bool SubarraySourceValues(const Stmt* stmt, const SubarrayElems& dst,
     sized = src.shape == dst.shape;
     for (const std::string& name : src.names) {
       const Variable* v = ctx.FindVariable(name);
-      vals.push_back(v != nullptr ? OwnRhsWords(v->value, arena)
-                                  : MakeLogic4VecVal(arena, 32, 0));
+      vals.push_back(v != nullptr
+                         ? OwnRhsWords(v->value, arena)
+                         : NonexistentSubarrayElement(*src.info, arena));
     }
   } else if (const QueueObject* q = stmt->rhs->kind == ExprKind::kIdentifier
                                         ? ctx.FindQueue(stmt->rhs->text)
