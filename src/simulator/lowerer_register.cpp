@@ -548,6 +548,7 @@ static void RecordUnitImports(const CompilationUnit& unit, SimContext& ctx) {
   RecordScopeImports(unit.modules, unit, ctx);
   RecordScopeImports(unit.interfaces, unit, ctx);
   RecordScopeImports(unit.programs, unit, ctx);
+  RecordScopeImports(unit.checkers, unit, ctx);
 }
 
 static void RegisterScopeTypedefs(const std::vector<ModuleDecl*>& decls,

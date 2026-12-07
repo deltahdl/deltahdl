@@ -357,6 +357,7 @@ struct RtlirModule {
   std::vector<HierPath> gen_block_instances;
   std::vector<RtlirGenBlockClocking> gen_block_clocking;
   std::vector<RtlirGenBlockTypedef> gen_block_typedefs;
+  std::vector<RtlirGenBlockImport> gen_block_imports;
   std::vector<RtlirGenBlockClass> gen_block_classes;
   std::vector<ModuleItem*> let_decls;
   std::vector<RtlirGenBlockLet> gen_block_lets;

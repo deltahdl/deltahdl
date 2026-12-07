@@ -426,6 +426,10 @@ constexpr std::string_view kLocalSoftUnion =
 constexpr std::string_view kLocalVector = "typedef logic [5:0] t_t;";
 constexpr std::string_view kLocalPackedArray = "typedef m_t [2:0] t_t;";
 constexpr std::string_view kLocalUnpackedArray = "typedef int t_t [3];";
+constexpr std::string_view kLocalRenamedUnpackedArray =
+    "typedef int r_t [3]; typedef r_t t_t;";
+constexpr std::string_view kLocalArrayOfUnpackedArray =
+    "typedef int r_t [3]; typedef r_t t_t [2];";
 constexpr std::string_view kLocalEnum = "typedef enum shortint {A, B} t_t;";
 
 TEST(TypedefSim, LocalStructTypedefNameBitsInEveryLocalScope) {
@@ -486,6 +490,22 @@ TEST(TypedefSim, LocalUnpackedArrayTypedefVariableBitsInEveryLocalScope) {
   SimFixture f;
   EXPECT_EQ(RunCapture(BitsInEveryLocalScope(kLocalUnpackedArray, "v"), f),
             SevenLinesOf("96"));
+}
+
+TEST(TypedefSim,
+     LocalRenamedUnpackedArrayTypedefVariableBitsInEveryLocalScope) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(BitsInEveryLocalScope(kLocalRenamedUnpackedArray, "v"), f),
+      SevenLinesOf("96"));
+}
+
+TEST(TypedefSim,
+     LocalArrayOfUnpackedArrayTypedefVariableBitsInEveryLocalScope) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(BitsInEveryLocalScope(kLocalArrayOfUnpackedArray, "v"), f),
+      SevenLinesOf("192"));
 }
 
 TEST(TypedefSim, LocalEnumTypedefNameBitsInEveryLocalScope) {

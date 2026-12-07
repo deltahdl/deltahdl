@@ -533,10 +533,15 @@ struct LocalBody {
   std::string displays;
 };
 
-LocalBody NestedPatternBody(bool assigned, std::string_view qualifier) {
+constexpr std::string_view kLocalTypes =
+    "typedef int row_t [3];\n"
+    "typedef row_t grid_t;\n";
+
+LocalBody NestedPatternBody(bool assigned, std::string_view qualifier,
+                            std::string_view types) {
   const RenameDesign kDesign =
       KeyAndPrefixDesign({}, {}, {"row_t", "grid_t"}, {});
-  LocalBody body{"typedef int row_t [3];\ntypedef row_t grid_t;\n", {}, {}};
+  LocalBody body{std::string(types), {}, {}};
   size_t index = 0;
   for (const std::string& pattern : kDesign.patterns) {
     const std::string kName = "a" + std::to_string(index++);
@@ -557,28 +562,39 @@ std::string InModule(const std::string& items) {
   return "module t;\n" + std::string(kRowParams) + items + "endmodule\n";
 }
 
-std::vector<std::string> NestedScopeSources(bool assigned) {
-  const LocalBody kPlain = NestedPatternBody(assigned, "");
-  const LocalBody kAuto = NestedPatternBody(assigned, "automatic ");
+std::vector<std::string> ScopeSources(bool assigned, std::string_view types,
+                                      std::string_view outer) {
+  const LocalBody kPlain = NestedPatternBody(assigned, "", types);
+  const LocalBody kAuto = NestedPatternBody(assigned, "automatic ", types);
   const std::string kRun = kPlain.assigns + kPlain.displays;
+  const std::string kOuter(outer);
   return {
-      InModule("function automatic void f();\n" + kPlain.decls + kRun +
+      InModule(kOuter + "function automatic void f();\n" + kPlain.decls + kRun +
                "endfunction\ninitial f();\n"),
-      InModule("task automatic tk();\n" + kPlain.decls + kRun +
+      InModule(kOuter + "task automatic tk();\n" + kPlain.decls + kRun +
                "endtask\ninitial tk();\n"),
-      InModule("initial begin : b\n" + kAuto.decls + kAuto.assigns +
+      InModule(kOuter + "initial begin : b\n" + kAuto.decls + kAuto.assigns +
                kAuto.displays + "end\n"),
-      InModule("if (1) begin : g\n" + kPlain.decls + "initial begin\n" + kRun +
-               "end\nend\n"),
-      InModule("for (genvar i = 0; i < 1; i++) begin : lg\n" + kPlain.decls +
+      InModule(kOuter + "if (1) begin : g\n" + kPlain.decls +
                "initial begin\n" + kRun + "end\nend\n"),
-      InModule("class C;\n" + kPlain.decls + "function void show();\n" + kRun +
-               "endfunction\nendclass\n"
-               "initial begin\nautomatic C c = new;\nc.show();\nend\n"),
-      InModule("class M;\nfunction void show();\n" + kPlain.decls + kRun +
+      InModule(kOuter + "for (genvar i = 0; i < 1; i++) begin : lg\n" +
+               kPlain.decls + "initial begin\n" + kRun + "end\nend\n"),
+      InModule(kOuter + "class M;\nfunction void show();\n" + kPlain.decls +
+               kRun +
                "endfunction\nendclass\n"
                "initial begin\nautomatic M m = new;\nm.show();\nend\n"),
   };
+}
+
+std::vector<std::string> NestedScopeSources(bool assigned) {
+  std::vector<std::string> sources = ScopeSources(assigned, kLocalTypes, {});
+  const LocalBody kPlain = NestedPatternBody(assigned, "", kLocalTypes);
+  sources.push_back(
+      InModule("class C;\n" + kPlain.decls + "function void show();\n" +
+               kPlain.assigns + kPlain.displays +
+               "endfunction\nendclass\n"
+               "initial begin\nautomatic C c = new;\nc.show();\nend\n"));
+  return sources;
 }
 
 constexpr std::string_view kNestedPrinted =
@@ -594,8 +610,8 @@ TEST(SubarrayDefaultPlacement, ANestedScopesSubarrayTypeFillsItsSubarray) {
   }
 }
 
-std::string CheckerSource(bool assigned) {
-  const LocalBody kBody = NestedPatternBody(assigned, "");
+std::string CheckerSource(bool assigned, std::string_view types) {
+  const LocalBody kBody = NestedPatternBody(assigned, "", types);
   const std::string kAssigns =
       assigned ? "always_comb begin\n" + kBody.assigns + "end\n" : "";
   return std::string(kRowParams) + "checker c;\n" + kBody.decls + kAssigns +
@@ -606,10 +622,72 @@ std::string CheckerSource(bool assigned) {
 TEST(SubarrayDefaultPlacement, ACheckersSubarrayTypeFillsItsSubarray) {
   for (bool assigned : {false, true}) {
     SimFixture f;
-    const std::string kSrc = CheckerSource(assigned);
+    const std::string kSrc = CheckerSource(assigned, kLocalTypes);
     EXPECT_EQ(RunCaptureThroughFinals(ElaborateSrc, kSrc, f), kNestedPrinted)
         << kSrc;
     EXPECT_FALSE(f.has_errors) << kSrc;
+  }
+}
+
+constexpr std::string_view kRenamingPackage =
+    "package pkr;\n"
+    "  typedef int row_t [3];\n"
+    "  typedef row_t grid_t;\n"
+    "endpackage\n";
+
+constexpr std::string_view kModuleRow =
+    "typedef int row_t [2];\n"
+    "int m [2][2] = '{row_t: '{8, 9}};\n";
+
+constexpr std::string_view kImportedTypes[] = {
+    "import base::*;\ntypedef row_t grid_t;\n",
+    "import base::row_t;\ntypedef row_t grid_t;\n",
+    "import pkr::*;\n",
+    "import base::len;\nimport base::row_t;\nimport pke::grid_t;\n",
+};
+
+std::string WithPackages(std::string_view src) {
+  return std::format("{}{}{}{}", kBasePackage, kImportingPackages,
+                     kRenamingPackage, src);
+}
+
+std::vector<std::string> ImportingScopeSources(bool assigned) {
+  std::vector<std::string> sources;
+  for (std::string_view types : kImportedTypes) {
+    for (std::string_view outer : {std::string_view(), kModuleRow}) {
+      for (const std::string& src : ScopeSources(assigned, types, outer))
+        sources.push_back(WithPackages(src));
+    }
+  }
+  constexpr std::string_view kShadowed =
+      "typedef int row_t [3];\n"
+      "import other::*;\n"
+      "typedef row_t grid_t;\n";
+  for (const std::string& src : ScopeSources(assigned, kShadowed, {}))
+    sources.push_back(WithPackages(src));
+  return sources;
+}
+
+TEST(SubarrayDefaultPlacement,
+     ANestedScopesImportedSubarrayTypeFillsItsSubarray) {
+  for (bool assigned : {false, true}) {
+    for (const std::string& src : ImportingScopeSources(assigned)) {
+      SimFixture f;
+      EXPECT_EQ(RunCapture(src, f), kNestedPrinted) << src;
+      EXPECT_FALSE(f.has_errors) << src;
+    }
+  }
+}
+
+TEST(SubarrayDefaultPlacement, ACheckersImportedSubarrayTypeFillsItsSubarray) {
+  for (std::string_view types : kImportedTypes) {
+    for (bool assigned : {false, true}) {
+      SimFixture f;
+      const std::string kSrc = WithPackages(CheckerSource(assigned, types));
+      EXPECT_EQ(RunCaptureThroughFinals(ElaborateSrc, kSrc, f), kNestedPrinted)
+          << kSrc;
+      EXPECT_FALSE(f.has_errors) << kSrc;
+    }
   }
 }
 

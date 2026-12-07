@@ -80,6 +80,11 @@ struct RtlirGenBlockTypedef {
   HierPath gen_block_path;
 };
 
+struct RtlirGenBlockImport {
+  const ModuleItem* item = nullptr;
+  HierPath gen_block_path;
+};
+
 struct RtlirGenBlockClass {
   const ClassDecl* decl = nullptr;
   HierPath gen_block_path;

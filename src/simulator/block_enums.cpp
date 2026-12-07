@@ -5,9 +5,11 @@
 #include <cstdint>
 #include <format>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -31,8 +33,6 @@
 namespace delta {
 namespace {
 
-constexpr std::string_view kBlockScope = "$block";
-
 std::string BlockEnumKey(const ModuleItem* td, std::string_view path) {
   return std::format("$block::{}{}{}@{:x}", td->name, path.empty() ? "" : ".",
                      path, reinterpret_cast<std::uintptr_t>(td));
@@ -55,6 +55,13 @@ const ModuleItem* BlockTypeParamOf(const Stmt* s) {
   const ModuleItem* param = s->decl_item;
   if (param->data_type.kind != DataTypeKind::kVoid) return nullptr;
   return param;
+}
+
+const ImportItem* BlockImportOf(const Stmt* s) {
+  if (s == nullptr || s->kind != StmtKind::kBlockItemDecl) return nullptr;
+  const ModuleItem* item = s->decl_item;
+  return item->kind == ModuleItemKind::kImportDecl ? &item->import_item
+                                                   : nullptr;
 }
 
 struct BlockTypeName {
@@ -147,6 +154,7 @@ struct BlockEnumWalk {
   const ScopeMap& scope;
   SimContext& ctx;
   Arena& arena;
+  const std::vector<PackageDecl*>& packages;
   std::unordered_map<const ModuleItem*, std::string_view> array_keys;
 
   std::string_view RecordArrayTypedef(const ModuleItem* td,
@@ -159,9 +167,9 @@ struct BlockEnumWalk {
       ctx.RegisterTypeWidth(*key, EvalTypeWidth(type));
       ctx.RegisterTypeSigned(*key, IsSignedType(type, TypedefMap{}));
     } else {
-      declared->typedef_type.scope_name = kBlockScope;
-      declared->typedef_type.type_name =
-          base_key.substr(kBlockScope.size() + 2);
+      const size_t kSplit = base_key.find("::");
+      declared->typedef_type.scope_name = base_key.substr(0, kSplit);
+      declared->typedef_type.type_name = base_key.substr(kSplit + 2);
       ctx.RegisterTypeKind(*key, ctx.FindTypeKind(base_key));
       ctx.RegisterTypeWidth(*key, ctx.FindTypeWidth(base_key));
       ctx.RegisterTypeSigned(*key, ctx.FindTypeSigned(base_key));
@@ -190,9 +198,66 @@ struct BlockEnumWalk {
     if (!kKey.empty()) keys[td->name] = kKey;
   }
 
+  std::optional<BlockTypeName> ImportedArrayName(std::string_view package,
+                                                 std::string_view name) {
+    auto* key = arena.Create<std::string>(std::format("{}::{}", package, name));
+    auto* dims = arena.Create<std::vector<Expr*>>();
+    const DataType* leaf = nullptr;
+    std::string at = *key;
+    for (const ModuleItem* item = ctx.FindTypedefItem(at); item != nullptr;
+         item = ctx.FindTypedefItem(at)) {
+      dims->insert(dims->end(), item->unpacked_dims.begin(),
+                   item->unpacked_dims.end());
+      leaf = &item->typedef_type;
+      if (leaf->kind != DataTypeKind::kNamed) break;
+      at = leaf->scope_name.empty()
+               ? std::format("{}::{}", at.substr(0, at.find("::")),
+                             leaf->type_name)
+               : TypeChainKey(*leaf);
+    }
+    if (dims->empty()) return std::nullopt;
+    return BlockTypeName{{}, leaf, dims, *key};
+  }
+
+  template <typename Fn>
+  void ForEachImportedArray(const ImportItem& imp, const Fn& fn) {
+    auto offer = [&](std::string_view name) {
+      if (std::optional<BlockTypeName> named =
+              ImportedArrayName(imp.package_name, name))
+        fn(name, *named);
+    };
+    if (!imp.is_wildcard) {
+      offer(imp.item_name);
+      return;
+    }
+    for (const PackageDecl* pkg : packages) {
+      if (pkg->name != imp.package_name) continue;
+      for (const ModuleItem* item : pkg->items) {
+        if (item->kind == ModuleItemKind::kTypedef) offer(item->name);
+      }
+    }
+  }
+
+  void SeedImport(const ImportItem& imp, BlockTypeNames& aliases,
+                  const std::unordered_set<std::string_view>& declared) {
+    ForEachImportedArray(
+        imp, [&](std::string_view name, const BlockTypeName& named) {
+          if (!imp.is_wildcard || !declared.contains(name))
+            aliases[name] = named;
+        });
+  }
+
   ArrayTypeKeys GenBlockArrayKeys(const RtlirModule& mod,
                                   const HierPath& path) {
     ArrayTypeKeys keys;
+    for (const RtlirGenBlockImport& imported : mod.gen_block_imports) {
+      if (!PathEncloses(imported.gen_block_path, path)) continue;
+      ForEachImportedArray(
+          imported.item->import_item,
+          [&keys](std::string_view name, const BlockTypeName& named) {
+            keys[name] = named.array_key;
+          });
+    }
     for (const RtlirGenBlockTypedef& declared : mod.gen_block_typedefs) {
       if (PathEncloses(declared.gen_block_path, path))
         SeedArrayTypedef(declared.item, keys);
@@ -384,26 +449,38 @@ struct BlockEnumWalk {
     ForEachChildExpr(s, [&](const Expr* e) { ForEachExprUnder(e, record); });
   }
 
+  void DeclareTypedef(const ModuleItem* td, BlockTypeNames& aliases) {
+    aliases.erase(td->name);
+    RegisterTypedef(td, aliases);
+    RegisterAggregateTypedef(td, aliases);
+    if (!aliases.contains(td->name)) RegisterPlainType(td, aliases);
+    aliases[td->name].unpacked_dims = AliasUnpackedDims(td, aliases);
+    aliases[td->name].array_key = ArrayTypedefKey(td, AliasArrayKeys(aliases));
+  }
+
   template <typename List>
   void WalkList(const List& stmts, BlockTypeNames aliases) {
+    std::unordered_set<std::string_view> declared;
     for (const Stmt* s : stmts) {
       if (const ModuleItem* td = BlockTypedefOf(s)) {
-        aliases.erase(td->name);
-        RegisterTypedef(td, aliases);
-        RegisterAggregateTypedef(td, aliases);
-        if (!aliases.contains(td->name)) RegisterPlainType(td, aliases);
-        aliases[td->name].unpacked_dims = AliasUnpackedDims(td, aliases);
-        aliases[td->name].array_key =
-            ArrayTypedefKey(td, AliasArrayKeys(aliases));
+        DeclareTypedef(td, aliases);
+        declared.insert(td->name);
         continue;
       }
       if (const ModuleItem* param = BlockTypeParamOf(s)) {
         RegisterPlainType(param, aliases);
+        declared.insert(param->name);
+        continue;
+      }
+      if (const ImportItem* imp = BlockImportOf(s)) {
+        SeedImport(*imp, aliases, declared);
         continue;
       }
       Walk(s, aliases);
-      if (s != nullptr && s->kind == StmtKind::kVarDecl)
+      if (s != nullptr && s->kind == StmtKind::kVarDecl) {
         aliases.erase(s->var_name);
+        declared.insert(s->var_name);
+      }
     }
   }
 
@@ -467,7 +544,12 @@ ScopeMap BlockEnumScope(const RtlirModule* mod, const RtlirDesign* design) {
 void RegisterBlockEnumTypes(const RtlirModule* mod, const RtlirDesign* design,
                             SimContext& ctx, Arena& arena) {
   ScopeMap scope = BlockEnumScope(mod, design);
-  BlockEnumWalk walk{scope, ctx, arena, {}};
+  const std::vector<PackageDecl*> kNoPackages;
+  BlockEnumWalk walk{scope,
+                     ctx,
+                     arena,
+                     design != nullptr ? design->packages : kNoPackages,
+                     {}};
   for (const auto& proc : mod->processes) {
     const ArrayTypeKeys kKeys =
         walk.GenBlockArrayKeys(*mod, proc.gen_block_path);

@@ -153,6 +153,7 @@ void Elaborator::ElaborateGenerateCase(ModuleItem* item, RtlirModule* mod,
 
 void Elaborator::ElaborateGenerateBlockImport(ModuleItem* item,
                                               RtlirModule* mod) {
+  mod->gen_block_imports.push_back({item, gen_block_path_});
   size_t recorded = mod->imports.size();
   ElaborateGenerateBlockItem(item, mod);
   if (mod->imports.size() == recorded) return;
