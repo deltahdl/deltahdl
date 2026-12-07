@@ -62,6 +62,10 @@ session and the files are recalled by relevance.
 - [Never weakening a gate](never-weakening-a-gate.md) — fix a red gate in the code: no lowered threshold, disabled check, exempted name or `continue-on-error`.
 - [The test clang-tidy config mirrors the source one](clang-tidy-test-config-mirrors-src.md) — change `etc/clang_tidy/src.yml` and `test_src.yml` together.
 
+## Task list
+
+- [A finished task is deleted](a-finished-task-is-deleted.md) — set a finished or unneeded task to `deleted`, never leave it `completed`, so the list shows only what is left.
+
 ## Rules delivery
 
 - [Rules arrive through hooks](rules-arrive-through-hooks.md) — a checkable rule is blocked, and every other rule's text is shown at its commit, push, gh issue command, first edit, background command or compaction; nothing is left to memory or a timed reminder.
