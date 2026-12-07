@@ -475,11 +475,9 @@ static bool HoldsOneValue(const RtlirVariable& var) {
          var.class_type_name.empty();
 }
 
-static bool HoldsPlainArray(const RtlirVariable& var) {
-  const bool kArray = !var.unpacked_dims.empty() || var.is_dynamic ||
-                      var.is_queue || var.is_assoc;
-  return kArray && !var.is_event && !var.is_chandle &&
-         var.class_type_name.empty();
+static bool HoldsArray(const RtlirVariable& var) {
+  return !var.unpacked_dims.empty() || var.is_dynamic || var.is_queue ||
+         var.is_assoc;
 }
 
 static const Expr* PathRoot(const Expr* e) {
@@ -499,7 +497,7 @@ static bool ReachesOutsideItsScope(const Expr* e, SimContext& ctx) {
 }
 
 bool Lowerer::InitWaitsForDesign(const RtlirVariable& var) {
-  if (!HoldsOneValue(var) && !HoldsPlainArray(var)) return false;
+  if (!HoldsOneValue(var) && !HoldsArray(var)) return false;
   bool waits = false;
   ForEachEvaluatedSubExpr(var.init_expr, [&](const Expr* e) {
     const bool kCallsSubroutine = e->kind == ExprKind::kCall &&

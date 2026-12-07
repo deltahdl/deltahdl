@@ -429,7 +429,6 @@ static std::string_view AggregateTargetKey(const Expr* lhs, Arena& arena) {
 }
 
 bool TryArrayAggregateAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (!stmt->rhs) return false;
   const std::string_view kName = AggregateTargetKey(stmt->lhs, arena);
   if (kName.empty()) return false;
   auto* ainfo = ctx.FindArrayInfo(kName);
