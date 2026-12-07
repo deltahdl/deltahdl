@@ -918,6 +918,43 @@ TEST(ArrayQueryValues,
             "1 1 5 0 1\n");
 }
 
+TEST(ArrayQueryValues, AnArrayNamedThroughAPackageOrTheUnitIsQueried) {
+  EXPECT_EQ(
+      RunQuery(
+          "int ua [3];\n"
+          "package pk;\n"
+          "  int f [1:3];\n"
+          "  int m [2][4:6];\n"
+          "  int d [] = '{4, 5, 6, 7, 8};\n"
+          "  int q [$] = '{1, 2};\n"
+          "  int a [int] = '{9: 1, 3: 2};\n"
+          "endpackage\n"
+          "package p2;\n"
+          "  function automatic int sizes();\n"
+          "    return $size(pk::f) * 10 + $size(pk::q);\n"
+          "  endfunction\n"
+          "endpackage\n"
+          "module t;\n"
+          "  int ua [5];\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d\", $left(pk::f),\n"
+          "        $right(pk::f), $low(pk::f), $high(pk::f),\n"
+          "        $increment(pk::f), $size(pk::f));\n"
+          "    $display(\"%0d %0d %0d %0d\", $dimensions(pk::m),\n"
+          "        $unpacked_dimensions(pk::m), $size(pk::m, 2),\n"
+          "        $left(pk::m, 2));\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", $size(pk::d),\n"
+          "        $right(pk::d), $size(pk::q), $right(pk::q),\n"
+          "        $increment(pk::q));\n"
+          "    $display(\"%0d %0d %0d\", $size(pk::a), $low(pk::a),\n"
+          "        $high(pk::a));\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", $bits(pk::f), $bits(pk::q),\n"
+          "        p2::sizes(), $size($unit::ua), $size(ua));\n"
+          "  end\n"
+          "endmodule\n"),
+      "1 3 1 3 -1 3\n3 2 3 4\n5 4 2 1 -1\n2 3 9\n96 64 32 3 5\n");
+}
+
 TEST(ArrayQueryValues, AVariableDeclaredWithAQueueTypedefIsQueried) {
   EXPECT_EQ(RunQuery("module t;\n"
                      "  typedef int qt[$];\n"

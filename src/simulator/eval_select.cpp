@@ -203,8 +203,12 @@ static bool TryArrayElementSelect(const Expr* expr, uint64_t idx,
 static bool BuildCompoundName(const Expr* expr, SimContext& ctx, Arena& arena,
                               std::string& name, bool* has_xz = nullptr) {
   if (expr->kind == ExprKind::kIdentifier) {
-    name = expr->text;
+    name = ScopedOrBareTargetKey(expr, arena);
     return true;
+  }
+  if (expr->is_scope_resolution) {
+    name = ScopedOrBareTargetKey(expr, arena);
+    return ctx.FindArrayInfo(name) != nullptr;
   }
   if (expr->kind != ExprKind::kSelect || expr->index_end) return false;
   if (!BuildCompoundName(expr->base, ctx, arena, name, has_xz)) return false;

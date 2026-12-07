@@ -237,6 +237,28 @@ constexpr const char* kVal =
     "package pkg; parameter int VAL = 99; endpackage\n"
     "package pkg2; parameter int VAL = 77; endpackage\n";
 
+TEST(PackageScopeReference, AnElementBelowTheFirstIndexOfAScopedArrayIsRead) {
+  ExpectOutput(
+      "int um [2][2] = '{'{7, 8}, '{9, 10}};\n"
+      "package pk;\n"
+      "  int m [2][3] = '{'{1, 2, 3}, '{4, 5, 6}};\n"
+      "  int c [2][2][2] = '{'{'{1, 2}, '{3, 4}}, '{'{5, 6}, '{7, 8}}};\n"
+      "endpackage\n"
+      "module top;\n"
+      "  int um [2][2];\n"
+      "  int i = 1;\n"
+      "  int s [2];\n"
+      "  initial begin\n"
+      "    s = pk::m[1][1:2];\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", pk::m[1][2], pk::m[0][1],\n"
+      "        pk::m[i][0], pk::c[1][0][1], pk::c[0][1][0]);\n"
+      "    $display(\"%0d %0d %0d %0d\", s[0], s[1], $unit::um[1][0],\n"
+      "        um[1][0]);\n"
+      "  end\n"
+      "endmodule\n",
+      "6 2 4 6 3\n5 6 9 0\n");
+}
+
 TEST(ImportIntoADesignElement, AnInterfaceProgramAndChecker) {
   for (const auto& [import, value] :
        {std::pair<const char*, const char*>{"import pkg::*;", "99\n"},

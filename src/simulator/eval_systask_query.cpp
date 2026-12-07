@@ -18,6 +18,7 @@
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_member_path.h"
+#include "simulator/eval_semaphore.h"
 #include "simulator/eval_systask_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -62,10 +63,9 @@ struct QueryArgInfo {
 
 std::string ArrayArgPath(const Expr* arg0, SimContext& ctx, Arena& arena) {
   if (arg0 == nullptr) return {};
-  if (arg0->kind == ExprKind::kIdentifier) return std::string(arg0->text);
-  if (arg0->kind != ExprKind::kMemberAccess || arg0->is_scope_resolution) {
-    return {};
-  }
+  if (arg0->kind == ExprKind::kIdentifier || arg0->is_scope_resolution)
+    return std::string(ScopedOrBareTargetKey(arg0, arena));
+  if (arg0->kind != ExprKind::kMemberAccess) return {};
   if (arg0->lhs != nullptr && arg0->rhs != nullptr) {
     VirtualInterfaceBase vi =
         ResolveVirtualInterfaceBaseExpr(arg0->lhs, ctx, arena);
