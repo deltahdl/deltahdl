@@ -89,6 +89,11 @@ std::string VisibleTypeName(std::string_view name, const SimContext& ctx) {
   return std::string(name);
 }
 
+std::string PatternKeyTypeName(const Expr* key, const SimContext& ctx) {
+  const std::string_view kLocal = ctx.FindLocalArrayTypeKey(key);
+  return kLocal.empty() ? TypeKeyName(key) : std::string(kLocal);
+}
+
 std::optional<PatternKeyType> ResolvePatternKeyType(std::string_view key,
                                                     const SimContext& ctx) {
   if (const KeywordType* k = FindKeywordType(key))
@@ -212,7 +217,7 @@ void RecordElementType(ArrayInfo& info, const RtlirVariable& var,
 
 bool PatternHasTypeKey(const Expr* pattern, const SimContext& ctx) {
   return std::ranges::any_of(pattern->pattern_keys, [&](const Expr* key) {
-    return ResolvePatternKeyType(TypeKeyName(key), ctx).has_value();
+    return ResolvePatternKeyType(PatternKeyTypeName(key, ctx), ctx).has_value();
   });
 }
 
@@ -222,7 +227,8 @@ const Expr* IndexKeyedItem(const Expr* pattern, uint32_t idx, SimContext& ctx,
       std::min(pattern->pattern_keys.size(), pattern->elements.size());
   for (size_t i = 0; i < keyed; ++i) {
     const Expr* key = pattern->pattern_keys[i];
-    if (key->text == "default" || ResolvePatternKeyType(TypeKeyName(key), ctx))
+    if (key->text == "default" ||
+        ResolvePatternKeyType(PatternKeyTypeName(key, ctx), ctx))
       continue;
     if (PatternKeyIndex(key, ctx, arena) == idx) return pattern->elements[i];
   }
@@ -234,7 +240,7 @@ const Expr* TypeKeyedItem(const Expr* pattern, const PatternKeySubject& subject,
   size_t keyed =
       std::min(pattern->pattern_keys.size(), pattern->elements.size());
   for (size_t i = keyed; i-- > 0;) {
-    const std::string kName = TypeKeyName(pattern->pattern_keys[i]);
+    const std::string kName = PatternKeyTypeName(pattern->pattern_keys[i], ctx);
     auto type = ResolvePatternKeyType(kName, ctx);
     if (type && PatternKeyMatches(*type, subject)) return pattern->elements[i];
   }

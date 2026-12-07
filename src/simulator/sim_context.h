@@ -433,6 +433,13 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<const Expr*, const ModuleItem*>& BlockTypeNameOperands() {
     return block_type_name_operands_;
   }
+  void RecordLocalArrayTypeKey(const Expr* name, std::string_view key) {
+    local_array_type_keys_[name] = key;
+  }
+  std::string_view FindLocalArrayTypeKey(const Expr* name) const {
+    auto it = local_array_type_keys_.find(name);
+    return it == local_array_type_keys_.end() ? std::string_view() : it->second;
+  }
 
   void SetActiveMonitor(const Expr* call);
   const Expr* ActiveMonitor() const { return active_monitor_; }
@@ -489,6 +496,7 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<const Expr*, Expr*> paren_free_calls_;
   std::unordered_map<const Stmt*, const Stmt*> class_typedef_shaped_decls_;
   std::unordered_map<const Expr*, const ModuleItem*> block_type_name_operands_;
+  std::unordered_map<const Expr*, std::string_view> local_array_type_keys_;
 
   const Expr* active_monitor_ = nullptr;
   std::shared_ptr<Process> monitor_caller_;

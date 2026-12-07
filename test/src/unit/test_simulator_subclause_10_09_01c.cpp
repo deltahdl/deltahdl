@@ -527,4 +527,90 @@ TEST(SubarrayDefaultPlacement,
   }
 }
 
+struct LocalBody {
+  std::string decls;
+  std::string assigns;
+  std::string displays;
+};
+
+LocalBody NestedPatternBody(bool assigned, std::string_view qualifier) {
+  const RenameDesign kDesign =
+      KeyAndPrefixDesign({}, {}, {"row_t", "grid_t"}, {});
+  LocalBody body{"typedef int row_t [3];\ntypedef row_t grid_t;\n", {}, {}};
+  size_t index = 0;
+  for (const std::string& pattern : kDesign.patterns) {
+    const std::string kName = "a" + std::to_string(index++);
+    body.decls +=
+        std::format("{}int {} [2][3]{};\n", qualifier, kName,
+                    assigned ? std::string() : std::format(" = {}", pattern));
+    if (assigned) body.assigns += std::format("{} = {};\n", kName, pattern);
+    body.displays += Display(kName, TwoByThreeLeaves());
+  }
+  return body;
+}
+
+constexpr std::string_view kRowParams =
+    "localparam int r [3] = '{1, 2, 3};\n"
+    "localparam int row [3] = '{4, 5, 6};\n";
+
+std::string InModule(const std::string& items) {
+  return "module t;\n" + std::string(kRowParams) + items + "endmodule\n";
+}
+
+std::vector<std::string> NestedScopeSources(bool assigned) {
+  const LocalBody kPlain = NestedPatternBody(assigned, "");
+  const LocalBody kAuto = NestedPatternBody(assigned, "automatic ");
+  const std::string kRun = kPlain.assigns + kPlain.displays;
+  return {
+      InModule("function automatic void f();\n" + kPlain.decls + kRun +
+               "endfunction\ninitial f();\n"),
+      InModule("task automatic tk();\n" + kPlain.decls + kRun +
+               "endtask\ninitial tk();\n"),
+      InModule("initial begin : b\n" + kAuto.decls + kAuto.assigns +
+               kAuto.displays + "end\n"),
+      InModule("if (1) begin : g\n" + kPlain.decls + "initial begin\n" + kRun +
+               "end\nend\n"),
+      InModule("for (genvar i = 0; i < 1; i++) begin : lg\n" + kPlain.decls +
+               "initial begin\n" + kRun + "end\nend\n"),
+      InModule("class C;\n" + kPlain.decls + "function void show();\n" + kRun +
+               "endfunction\nendclass\n"
+               "initial begin\nautomatic C c = new;\nc.show();\nend\n"),
+      InModule("class M;\nfunction void show();\n" + kPlain.decls + kRun +
+               "endfunction\nendclass\n"
+               "initial begin\nautomatic M m = new;\nm.show();\nend\n"),
+  };
+}
+
+constexpr std::string_view kNestedPrinted =
+    "1 2 3 4 5 6\n1 2 3 7 8 9\n1 2 3 4 5 6\n1 2 3 7 8 9\n";
+
+TEST(SubarrayDefaultPlacement, ANestedScopesSubarrayTypeFillsItsSubarray) {
+  for (bool assigned : {false, true}) {
+    for (const std::string& src : NestedScopeSources(assigned)) {
+      SimFixture f;
+      EXPECT_EQ(RunCapture(src, f), kNestedPrinted) << src;
+      EXPECT_FALSE(f.has_errors) << src;
+    }
+  }
+}
+
+std::string CheckerSource(bool assigned) {
+  const LocalBody kBody = NestedPatternBody(assigned, "");
+  const std::string kAssigns =
+      assigned ? "always_comb begin\n" + kBody.assigns + "end\n" : "";
+  return std::string(kRowParams) + "checker c;\n" + kBody.decls + kAssigns +
+         "final begin\n" + kBody.displays +
+         "end\nendchecker\nmodule t;\nc ci();\nendmodule\n";
+}
+
+TEST(SubarrayDefaultPlacement, ACheckersSubarrayTypeFillsItsSubarray) {
+  for (bool assigned : {false, true}) {
+    SimFixture f;
+    const std::string kSrc = CheckerSource(assigned);
+    EXPECT_EQ(RunCaptureThroughFinals(ElaborateSrc, kSrc, f), kNestedPrinted)
+        << kSrc;
+    EXPECT_FALSE(f.has_errors) << kSrc;
+  }
+}
+
 }  // namespace

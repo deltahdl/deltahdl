@@ -16,7 +16,6 @@
 #include "common/diagnostic.h"
 #include "common/packed_range.h"
 #include "common/types.h"
-#include "elaborator/assoc_index_type.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
@@ -240,8 +239,8 @@ SubarrayChoice ChooseNonIndexItem(const Expr* pattern, const SubarrayType& sub,
   const size_t kKeyed =
       std::min(pattern->pattern_keys.size(), pattern->elements.size());
   for (size_t i = kKeyed; i-- > 0;) {
-    std::optional<bool> spread =
-        TypeKeySpread(TypeKeyName(pattern->pattern_keys[i]), sub, ctx, arena);
+    std::optional<bool> spread = TypeKeySpread(
+        PatternKeyTypeName(pattern->pattern_keys[i], ctx), sub, ctx, arena);
     if (spread) return {i, *spread};
   }
   for (size_t i = 0; i < kKeyed; ++i) {
@@ -260,7 +259,8 @@ Expr* NonIndexPattern(const Expr* pattern, SimContext& ctx, Arena& arena) {
       std::min(pattern->pattern_keys.size(), pattern->elements.size());
   for (size_t i = 0; i < kKeyed; ++i) {
     Expr* key = pattern->pattern_keys[i];
-    if (key->text != "default" && !ResolvePatternKeyType(TypeKeyName(key), ctx))
+    if (key->text != "default" &&
+        !ResolvePatternKeyType(PatternKeyTypeName(key, ctx), ctx))
       continue;
     out->pattern_keys.push_back(key);
     out->elements.push_back(pattern->elements[i]);

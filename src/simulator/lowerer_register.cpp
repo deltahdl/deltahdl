@@ -576,6 +576,7 @@ static void RegisterTypeDeclarations(const RtlirDesign* design,
   RegisterScopeTypedefs(unit->modules, ctx);
   RegisterScopeTypedefs(unit->interfaces, ctx);
   RegisterScopeTypedefs(unit->programs, ctx);
+  RegisterScopeTypedefs(unit->checkers, ctx);
   RecordUnitImports(*unit, ctx);
 }
 

@@ -181,6 +181,9 @@ static std::string ClassScopedTypeKey(const ClassTypeInfo* cls,
 }
 
 std::string CastTypeKey(const Expr* expr, SimContext& ctx) {
+  if (const std::string_view kLocal = ctx.FindLocalArrayTypeKey(expr);
+      !kLocal.empty())
+    return std::string(kLocal);
   const Expr* rhs = expr->rhs;
   if (expr->text.empty()) {
     if (rhs == nullptr || rhs->kind != ExprKind::kMemberAccess) return {};

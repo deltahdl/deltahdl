@@ -37,6 +37,7 @@ struct PatternKeySubject {
 DataTypeKind PatternKeyKeywordKind(std::string_view key);
 
 std::string VisibleTypeName(std::string_view name, const SimContext& ctx);
+std::string PatternKeyTypeName(const Expr* key, const SimContext& ctx);
 std::optional<PatternKeyType> ResolvePatternKeyType(std::string_view key,
                                                     const SimContext& ctx);
 

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <vector>
 
 #include "builders_ast.h"
 #include "common/types.h"
@@ -381,6 +382,34 @@ TEST(BitsSim, DISABLED_TheResultIsASignedFourStateInteger) {
                     "    $typename($bits(v)));\n"
                     "endmodule\n"),
             "-1 integer\n");
+}
+
+std::vector<std::string> BlockTypedefBitsDesigns() {
+  const std::string kTypes =
+      "typedef int row_t [3];\n"
+      "typedef row_t grid_t;\n"
+      "typedef row_t mat_t [2];\n";
+  const std::string kShow =
+      "$display(\"%0d %0d %0d\", $bits(row_t), $bits(grid_t), "
+      "$bits(mat_t));\n";
+  return {
+      "module t;\nfunction automatic void f();\n" + kTypes + kShow +
+          "endfunction\ninitial f();\nendmodule\n",
+      "module t;\ntask automatic tk();\n" + kTypes + kShow +
+          "endtask\ninitial tk();\nendmodule\n",
+      "module t;\ninitial begin : b\n" + kTypes + kShow + "end\nendmodule\n",
+      "module t;\nclass M;\nfunction void show();\n" + kTypes + kShow +
+          "endfunction\nendclass\n"
+          "initial begin\nautomatic M m = new;\nm.show();\nend\nendmodule\n",
+  };
+}
+
+TEST(BitsSim, ABlockTypedefOnABlockArrayTypedefCountsEveryElement) {
+  for (const std::string& src : BlockTypedefBitsDesigns()) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), "96 96 192\n") << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
 }
 
 }  // namespace
