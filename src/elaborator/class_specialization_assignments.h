@@ -1,11 +1,13 @@
 #pragma once
 
+#include "elaborator/declaration_patterns.h"
+
 namespace delta {
 
-class DiagEngine;
 struct CompilationUnit;
 
 void ReportClassSpecializationAssignments(const CompilationUnit& unit,
-                                          DiagEngine& diag);
+                                          const DeclPatternScope& patterns,
+                                          const DeclPatternRules& rules);
 
 }  // namespace delta

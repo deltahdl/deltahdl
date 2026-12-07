@@ -529,7 +529,6 @@ class Elaborator : public ElaboratorClassRules {
                                   const RtlirModule* mod);
 
   void ValidateArrayInitPattern(const ModuleItem* item);
-  void ValidateStructInitPattern(const ModuleItem* item);
 
   void ValidateModuleConstraints(const ModuleDecl* decl, RtlirModule* mod);
 

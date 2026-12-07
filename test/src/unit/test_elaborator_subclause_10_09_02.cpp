@@ -345,4 +345,151 @@ TEST(StructPatternElaboration, RulesReachEveryStructurePattern) {
                             "10.9.2"));
 }
 
+TEST(StructPatternElaboration, AnItemForAnArrayOrStructureMemberIsChecked) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef struct { int a; int b [4]; } ab_t;\n"
+      "typedef struct { int a; int c [2][3]; } ac_t;\n"
+      "typedef struct { int a; struct { int x, y; } n; } an_t;\n"
+      "module t;\n"
+      "  ab_t v1 = '{1, '{2, 3}};\n"
+      "  ab_t v2 = '{1, '{2, 3, 4, 5, 6}};\n"
+      "  ab_t v3 = '{1, '{2, 3, 4, 5}};\n"
+      "  ab_t v4 = '{1, '{1{2, 3}}};\n"
+      "  ab_t v5 = '{1, '{3{2, 3}}};\n"
+      "  ab_t v6 = '{1, '{2{2, 3}}};\n"
+      "  ab_t v7 = '{a: 1, b: '{2, 3}};\n"
+      "  ab_t v8 = '{a: 1, b: '{2, 3, 4, 5}};\n"
+      "  ac_t v9 = '{1, '{'{1, 2}, '{3, 4, 5}}};\n"
+      "  ac_t va = '{1, '{'{1, 2, 6}, '{3, 4, 5}}};\n"
+      "  an_t vb = '{1, '{2}};\n"
+      "  an_t vc = '{1, '{2, 3}};\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "assignment pattern has 2 elements, but array dimension "
+                 "requires 4",
+                 {5, 8, 11}, "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "assignment pattern has 5 elements, but array dimension "
+                 "requires 4",
+                 {6}, "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "assignment pattern has 6 elements, but array dimension "
+                 "requires 4",
+                 {9}, "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "assignment pattern has 2 elements, but array dimension "
+                 "requires 3",
+                 {13}, "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "positional struct pattern has 1 elements, but struct has 2 "
+                 "members",
+                 {15}, "10.9.2");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {7, 10, 12, 14, 16});
+}
+
+TEST(StructPatternElaboration, AnItemForAnArrayMemberIsCheckedInEveryPlace) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef struct { int a; int b [4]; } ab_t;\n"
+      "package pk;\n"
+      "  typedef struct { int a; int b [4]; } pb_t;\n"
+      "  pb_t p1 = '{1, '{2, 3}};\n"
+      "  pb_t p2 = '{1, '{2, 3, 4, 5}};\n"
+      "endpackage\n"
+      "class C;\n"
+      "  ab_t c1 = '{1, '{2, 3}};\n"
+      "  ab_t c2 = '{1, '{2, 3, 4, 5}};\n"
+      "endclass\n"
+      "module t;\n"
+      "  ab_t w;\n"
+      "  function automatic int f();\n"
+      "    ab_t l1 = '{1, '{2, 3}};\n"
+      "    ab_t l2 = '{1, '{2, 3, 4, 5}};\n"
+      "    return 0;\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    w = '{1, '{2, 3}};\n"
+      "    w = '{1, '{2, 3, 4, 5}};\n"
+      "    w = ab_t'{1, '{2, 3}};\n"
+      "    w = ab_t'{1, '{2, 3, 4, 5}};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "assignment pattern has 2 elements, but array dimension "
+                 "requires 4",
+                 {4, 8, 14, 19, 21}, "10.9.1");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {5, 9, 15, 20, 22});
+}
+
+TEST(StructPatternElaboration, AnItemForAStructureElementOfAnArrayIsChecked) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef struct { int a; int b; } s_t;\n"
+      "module t;\n"
+      "  s_t sa [2] = '{'{a: 1}, '{1, 2}};\n"
+      "  s_t sb [2] = '{'{a: 1, b: 2}, '{1, 2}};\n"
+      "  s_t sq [$] = '{'{1}};\n"
+      "  s_t sr [$] = '{'{1, 2}};\n"
+      "  s_t sd [2] = '{default: s_t'{a: 1}};\n"
+      "  s_t se [2] = '{default: s_t'{a: 1, b: 0}};\n"
+      "  s_t sm [2][2] = '{'{'{1, 2}, '{1, 2, 3}}, '{'{1, 2}, '{1, 2}}};\n"
+      "  s_t sn [2][2] = '{'{'{1, 2}, '{1, 2}}, '{'{1, 2}, '{1, 2}}};\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "member 'b' not covered by assignment pattern", {3, 7},
+                 "10.9.2");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "positional struct pattern has 1 elements, but struct has 2 "
+                 "members",
+                 {5}, "10.9.2");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "positional struct pattern has 3 elements, but struct has 2 "
+                 "members",
+                 {9}, "10.9.2");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {4, 6, 8, 10});
+}
+
+TEST(StructPatternElaboration, APackageOrUnitVariableOrClassPropertyIsChecked) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef struct { int a; int b; } s_t;\n"
+      "s_t us = '{a: 1};\n"
+      "s_t ut = '{a: 1, b: 2};\n"
+      "package pk;\n"
+      "  typedef struct { int a; int b; } q_t;\n"
+      "  q_t ps = '{1, 2, 3};\n"
+      "  q_t pt = '{1, 2};\n"
+      "  q_t pu = q_t'{1};\n"
+      "  q_t pv = q_t'{1, 2};\n"
+      "endpackage\n"
+      "class C;\n"
+      "  s_t cs = '{a: 1, c: 2};\n"
+      "  s_t ct = '{a: 1, b: 2};\n"
+      "  static s_t cu = '{a: 1, a: 2, b: 3};\n"
+      "  static s_t cv = '{int: 0};\n"
+      "endclass\n"
+      "module t;\n"
+      "  s_t ms = '{a: 1};\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags, "member 'b' not covered by assignment pattern", {2, 18},
+                 "10.9.2");
+  ExpectErrorsOn(diags,
+                 "positional struct pattern has 3 elements, but struct has 2 "
+                 "members",
+                 {6}, "10.9.2");
+  ExpectErrorsOn(diags,
+                 "positional struct pattern has 1 elements, but struct has 2 "
+                 "members",
+                 {8}, "10.9.2");
+  ExpectErrorsOn(diags, "'c' is not a member of the struct", {12}, "10.9.2");
+  ExpectErrorsOn(diags, "duplicate member key 'a' in pattern", {14}, "10.9.2");
+  ExpectNoErrorOn(diags, {3, 7, 9, 13, 15});
+}
+
 }  // namespace

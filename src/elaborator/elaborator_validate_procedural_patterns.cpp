@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "elaborator/declaration_patterns.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/elaborator_validate_operations.h"
@@ -250,6 +251,8 @@ void ElaboratorOperationRules::ValidateProceduralArrayPatterns(
                                       pattern_target_arrays_, nullptr};
   for (const auto& param : decl->params)
     CheckTypedArrayPatternsIn(param.second, kTypedScope);
+  CheckModuleDeclPatterns(*decl, {typedefs_, td_array_dims_, var_types_},
+                          {aggregate_typedef_names_, diag_});
   for (const auto* item : decl->items) {
     CheckContinuousArrayPattern(item);
     CheckItemTypedArrayPatterns(item, kTypedScope);

@@ -17,6 +17,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/constant_xz_bits.h"
+#include "elaborator/declaration_patterns.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
@@ -334,6 +335,9 @@ void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {
     RecordParamDeclRange(pd, item->data_type, kScope);
     const TypeShapeTables kTables{typedefs_, td_array_dims_, class_names_};
     ApplyBodyParamAssignment(pd, item, arena_, {kTables, kScope, unit_}, diag_);
+    ValidateArrayInitPattern(item);
+    CheckOverridePattern(pd, typedefs_, td_array_dims_,
+                         {aggregate_typedef_names_, diag_});
   }
 
   const bool kFoldsDefault = item->init_expr != nullptr && !pd.from_override;

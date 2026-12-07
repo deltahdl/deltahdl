@@ -18,6 +18,7 @@
 #include "common/source_loc.h"
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/declaration_patterns.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -206,8 +207,13 @@ static void CheckPatternDims(const ArrayPatternCheck& check,
   } else if (!CheckPositionalPattern(check, pattern, elem_type, dims[0], loc)) {
     return;
   }
-  for (const Expr* e : pattern->elements)
-    CheckPatternDims(check, e, elem_type, dims.subspan(1), loc);
+  for (const Expr* e : pattern->elements) {
+    if (dims.size() == 1) {
+      CheckStructPatternFor(e, &elem_type, {check.typedefs, loc, check.diag});
+    } else {
+      CheckPatternDims(check, e, elem_type, dims.subspan(1), loc);
+    }
+  }
 }
 
 static void CheckAgainstUnpackedDims(const ArrayPatternCheck& check,
@@ -244,9 +250,10 @@ void ArrayPatternCheck::CheckSized(const Expr* pattern,
 }
 
 void Elaborator::ValidateArrayInitPattern(const ModuleItem* item) {
-  if (!item->init_expr) return;
-  ArrayPatternCheck{typedefs_, aggregate_typedef_names_, var_types_, diag_}
-      .Check(item->init_expr, item->data_type, item->unpacked_dims, item->loc);
+  CheckDeclPattern(
+      {item->init_expr, item->data_type, item->unpacked_dims, item->loc},
+      {typedefs_, td_array_dims_, var_types_},
+      {aggregate_typedef_names_, diag_});
 }
 
 std::string_view ExprIdent(const Expr* e) {

@@ -1,3 +1,6 @@
+#include <string_view>
+#include <unordered_map>
+
 #include "elaborator/class_base_resolution.h"
 #include "elaborator/class_default_specialization.h"
 #include "elaborator/class_method_reads.h"
@@ -11,6 +14,7 @@
 #include "elaborator/specparam_uses.h"
 #include "elaborator/type_param_restriction.h"
 #include "elaborator/type_param_scope_prefix.h"
+#include "parser/ast_type.h"
 
 namespace delta {
 
@@ -24,7 +28,10 @@ void ElaboratorClassRules::RunPreElaborationClassValidations() {
   ReportCallsInClassSpecializations(
       *unit_, ReportClassSpecializationsWithoutValues(*unit_, diag_), diag_);
 
-  ReportClassSpecializationAssignments(*unit_, diag_);
+  const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
+  ReportClassSpecializationAssignments(
+      *unit_, {typedefs_, td_array_dims_, kNoVariables},
+      {aggregate_typedef_names_, diag_});
 
   ReportMisusedSpecparams(*unit_, diag_);
 

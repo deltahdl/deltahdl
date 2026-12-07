@@ -17,6 +17,7 @@
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/constant_xz_bits.h"
 #include "elaborator/covergroup_variables.h"
+#include "elaborator/declaration_patterns.h"
 #include "elaborator/dollar_contexts.h"
 #include "elaborator/dollar_parameter_values.h"
 #include "elaborator/elaborator.h"
@@ -528,6 +529,8 @@ void Elaborator::ElaborateParamPortList(const ModuleDecl* decl,
         has_param_type ? &decl->param_types[i] : nullptr;
     const bool kUnpacked = decl->param_port_unpacked_dims.count(pname) != 0;
     ApplyParamOverride(pd, kAssigns, pname, typedefs_, arena_);
+    CheckOverridePattern(pd, typedefs_, td_array_dims_,
+                         {aggregate_typedef_names_, diag_});
     DeclareTypeParamPortEnums(*decl, i, pd, params, mod);
     ReportInstanceOverrideType(pd, kAssigns, {kShapeTables, scope, unit_},
                                diag_);

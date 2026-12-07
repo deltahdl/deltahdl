@@ -4,19 +4,19 @@
 #include <format>
 #include <optional>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/aggregate_shape.h"
 #include "elaborator/const_eval.h"
-#include "elaborator/elaborator.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_key_match.h"
 #include "parser/ast_expr.h"
-#include "parser/ast_module.h"
 #include "parser/ast_type.h"
 
 namespace delta {
@@ -41,16 +41,29 @@ void CheckPatternCoverage(const std::vector<StructMember>& members,
   }
 }
 
+void CheckMemberItem(const Expr* item, const StructMember& member,
+                     const StructPatternTarget& target) {
+  const DataType kType = MemberWrittenType(member);
+  if (member.unpacked_dims.empty()) {
+    CheckStructPatternFor(item, &kType, target);
+    return;
+  }
+  static const std::unordered_set<std::string_view> kNoAggregates;
+  static const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
+  ArrayPatternCheck{target.typedefs, kNoAggregates, kNoVariables, target.diag}
+      .Check(item, kType, member.unpacked_dims, target.loc);
+}
+
 void CheckPatternKeys(const Expr* pattern,
                       const std::vector<StructMember>& members,
                       const StructPatternTarget& target) {
-  std::unordered_set<std::string_view> member_names;
-  for (const auto& m : members) member_names.insert(m.name);
+  std::unordered_map<std::string_view, const StructMember*> by_name;
+  for (const auto& m : members) by_name.emplace(m.name, &m);
   std::unordered_set<std::string_view> seen;
   std::vector<std::string_view> type_keys;
   bool has_default = false;
-  for (const auto* key_expr : pattern->pattern_keys) {
-    auto key = key_expr->text;
+  for (size_t i = 0; i < pattern->pattern_keys.size(); ++i) {
+    auto key = pattern->pattern_keys[i]->text;
     if (key == "default") {
       has_default = true;
       continue;
@@ -59,10 +72,13 @@ void CheckPatternKeys(const Expr* pattern,
       type_keys.push_back(key);
       continue;
     }
-    if (!member_names.count(key)) {
+    auto member = by_name.find(key);
+    if (member == by_name.end()) {
       target.diag.Error(target.loc,
                         std::format("'{}' is not a member of the struct", key),
                         Subclause("10.9.2"));
+    } else {
+      CheckMemberItem(pattern->elements[i], *member->second, target);
     }
     if (!seen.insert(key).second) {
       target.diag.Error(
@@ -107,7 +123,10 @@ void CheckStructPattern(const Expr* pattern,
                                   "but struct has {} members",
                                   pattern->elements.size(), members.size()),
                       Subclause("10.9.2"));
+    return;
   }
+  for (size_t i = 0; i < members.size(); ++i)
+    CheckMemberItem(pattern->elements[i], members[i], target);
 }
 
 void CheckStructPatternFor(const Expr* value, const DataType* target_type,
@@ -148,13 +167,6 @@ std::optional<int64_t> FoldPackedStructPattern(const Expr* pattern,
     total += width;
   }
   return static_cast<int64_t>(value);
-}
-
-void Elaborator::ValidateStructInitPattern(const ModuleItem* item) {
-  if (!item->init_expr) return;
-  if (!item->unpacked_dims.empty()) return;
-  CheckStructPatternFor(item->init_expr, &item->data_type,
-                        {typedefs_, item->loc, diag_});
 }
 
 }  // namespace delta

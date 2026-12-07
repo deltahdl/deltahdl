@@ -8,6 +8,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/declaration_patterns.h"
 #include "elaborator/scoped_walk.h"
 #include "elaborator/type_parameter_values.h"
 #include "elaborator/type_spelled_by.h"
@@ -40,8 +41,13 @@ std::vector<DataType> AssignmentsOfLast(const DataType& type) {
 
 class SpecializationAssignmentWalk : public ScopedWalk {
  public:
-  SpecializationAssignmentWalk(const CompilationUnit& unit, DiagEngine& diag)
-      : ScopedWalk(unit), diag_(diag) {}
+  SpecializationAssignmentWalk(const CompilationUnit& unit,
+                               const DeclPatternScope& patterns,
+                               const DeclPatternRules& rules)
+      : ScopedWalk(unit),
+        patterns_(patterns),
+        rules_(rules),
+        diag_(rules.diag) {}
 
  private:
   void VisitExpr(const Expr& e, const NameScope& scope) override {
@@ -125,6 +131,10 @@ class SpecializationAssignmentWalk : public ScopedWalk {
         ReportTypeParamAssignedNoType(
             {AssignedParameter(cls, assigned, i), cls.name}, site.loc, diag_);
       }
+      if (WritesValueArgument(&cls, assigned, i)) {
+        CheckClassArgumentPattern(cls, AssignedParameter(cls, assigned, i),
+                                  assigned.type_ref_expr, patterns_, rules_);
+      }
     }
   }
 
@@ -168,14 +178,17 @@ class SpecializationAssignmentWalk : public ScopedWalk {
     return names;
   }
 
+  const DeclPatternScope& patterns_;
+  const DeclPatternRules& rules_;
   DiagEngine& diag_;
 };
 
 }  // namespace
 
 void ReportClassSpecializationAssignments(const CompilationUnit& unit,
-                                          DiagEngine& diag) {
-  SpecializationAssignmentWalk(unit, diag).WalkUnit(unit);
+                                          const DeclPatternScope& patterns,
+                                          const DeclPatternRules& rules) {
+  SpecializationAssignmentWalk(unit, patterns, rules).WalkUnit(unit);
 }
 
 }  // namespace delta

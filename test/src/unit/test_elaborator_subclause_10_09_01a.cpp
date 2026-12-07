@@ -611,4 +611,137 @@ TEST(ArrayLiteralElaboration,
   }
 }
 
+TEST(ArrayLiteralElaboration,
+     APackageOrUnitVariablesPatternIsCheckedLikeAModules) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef int p_t [2];\n"
+      "int uk;\n"
+      "int ua [2] = '{1, 2, 3};\n"
+      "int ub [2] = '{1, 2};\n"
+      "p_t uc = '{1, 2, 3};\n"
+      "p_t ud = '{1, 2};\n"
+      "int uv [2] = '{uk: 1, default: 0};\n"
+      "int uw [2] = '{1: 1, default: 0};\n"
+      "package pk;\n"
+      "  typedef int q_t [2];\n"
+      "  int k;\n"
+      "  int pa [0:2] = '{0: 10, 2: 30};\n"
+      "  int pb [0:2] = '{0: 10, 2: 30, 1: 20};\n"
+      "  int pf [int][2] = '{3: '{1: 9}};\n"
+      "  int pg [int][2] = '{3: '{1: 9, 0: 8}};\n"
+      "  int pm [2][2] = '{'{1}, '{2, 3}};\n"
+      "  int pn [2][2] = '{'{1, 4}, '{2, 3}};\n"
+      "  int pd [2] = '{0: 1, 0: 2};\n"
+      "  int pe [2] = '{0: 1, 1: 2};\n"
+      "  int pv [2] = '{k: 1, default: 0};\n"
+      "  int pw [2] = '{1: 1, default: 0};\n"
+      "  q_t pq = '{1};\n"
+      "  q_t pr = '{1, 2};\n"
+      "endpackage\n"
+      "module t;\n"
+      "  int ma [2] = '{1, 2, 3};\n"
+      "  int mb [2] = '{1, 2};\n"
+      "  pk::q_t mq = '{1};\n"
+      "  pk::q_t mr = '{1, 2};\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "assignment pattern has 3 elements, but array "
+                 "dimension requires 2",
+                 {3, 5, 26}, "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "assignment pattern has 1 elements, but array "
+                 "dimension requires 2",
+                 {16, 22, 28}, "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "keyed array pattern does not cover all elements", {12, 14},
+                 "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "duplicate index key '0' in array pattern", {18}, "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "an array pattern's index key is a constant "
+                 "expression, which names no variable",
+                 {7, 20}, "A.6.7.1");
+  ExpectNoErrorOn(f.diag.Diagnostics(),
+                  {4, 6, 8, 13, 15, 17, 19, 21, 23, 27, 29});
+}
+
+TEST(ArrayLiteralElaboration, AClassPropertysPatternIsCheckedLikeAModules) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C;\n"
+      "  typedef int c_t [2];\n"
+      "  int k;\n"
+      "  int ca [2] = '{1, 2, 3};\n"
+      "  int cb [2] = '{1, 2};\n"
+      "  int cv [2] = '{k: 1, default: 0};\n"
+      "  int cw [2] = '{1: 1, default: 0};\n"
+      "  c_t cp = '{1};\n"
+      "  c_t cq = '{1, 2};\n"
+      "  class N;\n"
+      "    int na [0:2] = '{0: 10, 2: 30};\n"
+      "    int nb [0:2] = '{0: 10, 2: 30, 1: 20};\n"
+      "  endclass\n"
+      "endclass\n"
+      "package pk;\n"
+      "  class D;\n"
+      "    int da [2][2] = '{'{1}, '{2, 3}};\n"
+      "    int db [2][2] = '{'{1, 4}, '{2, 3}};\n"
+      "  endclass\n"
+      "endpackage\n"
+      "module t;\n"
+      "  class E;\n"
+      "    int ea [2] = '{0: 1, 0: 2};\n"
+      "    int eb [2] = '{0: 1, 1: 2};\n"
+      "    static int es [int][2] = '{3: '{1: 9}};\n"
+      "    static int et [int][2] = '{3: '{1: 9, 0: 8}};\n"
+      "  endclass\n"
+      "  int ma [2] = '{1, 2, 3};\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "assignment pattern has 3 elements, but array "
+                 "dimension requires 2",
+                 {4, 28}, "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "assignment pattern has 1 elements, but array "
+                 "dimension requires 2",
+                 {8, 17}, "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "keyed array pattern does not cover all elements", {11, 25},
+                 "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "duplicate index key '0' in array pattern", {23}, "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "an array pattern's index key is a constant "
+                 "expression, which names no variable",
+                 {6}, "A.6.7.1");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {5, 7, 9, 12, 18, 24, 26});
+}
+
+TEST(ArrayLiteralElaboration, EachArrayTypedefOfAPackageShapesItsVariables) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package pk;\n"
+      "  typedef int a_t [2];\n"
+      "  typedef struct { int x; int y; } s_t;\n"
+      "  typedef int b_t [3];\n"
+      "  a_t va = '{1, 2, 3};\n"
+      "  b_t vb = '{1, 2};\n"
+      "  a_t wa = '{1, 2};\n"
+      "  b_t wb = '{1, 2, 3};\n"
+      "endpackage\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "assignment pattern has 3 elements, but array dimension "
+                 "requires 2",
+                 {5}, "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "assignment pattern has 2 elements, but array dimension "
+                 "requires 3",
+                 {6}, "10.9.1");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {7, 8});
+}
+
 }  // namespace

@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -75,6 +76,20 @@ inline bool ErrorOnLine(const std::vector<Diagnostic>& diags, uint32_t line) {
     }
   }
   return false;
+}
+
+inline void ExpectErrorsOn(const std::vector<Diagnostic>& diags,
+                           std::string_view message,
+                           std::initializer_list<uint32_t> lines,
+                           std::string_view subclause) {
+  for (uint32_t line : lines) {
+    EXPECT_TRUE(ReportedError(diags, message, line, subclause)) << line;
+  }
+}
+
+inline void ExpectNoErrorOn(const std::vector<Diagnostic>& diags,
+                            std::initializer_list<uint32_t> lines) {
+  for (uint32_t line : lines) EXPECT_FALSE(ErrorOnLine(diags, line)) << line;
 }
 
 inline ::testing::AssertionResult ReportedWarning(
