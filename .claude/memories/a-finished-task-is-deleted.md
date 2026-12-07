@@ -5,8 +5,10 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 060165e7-f747-4824-8da3-e8782842efbd
-  modified: 2026-12-07T02:13:17.940Z
+  modified: 2026-12-07T02:33:51.822Z
 ---
+
+# A finished task is deleted
 
 When a task in the structured task list (TaskCreate/TaskUpdate) is finished, call TaskUpdate with status `completed`, then right away call it again with status `deleted`. A task that turns out to be unneeded is just deleted.
 
