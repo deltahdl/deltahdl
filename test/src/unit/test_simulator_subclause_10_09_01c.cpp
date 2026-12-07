@@ -413,6 +413,8 @@ TEST(SubarrayDefaultPlacement, ARenamedPackageSubarrayTypeFillsItsSubarray) {
 
 constexpr std::string_view kBasePackage =
     "package base;\n"
+    "  localparam int len = 3;\n"
+    "  typedef int len_t;\n"
     "  typedef int row_t [3];\n"
     "endpackage\n";
 
@@ -420,11 +422,16 @@ constexpr std::string_view kImportingPackages =
     "package other;\n"
     "  typedef int row_t [2];\n"
     "endpackage\n"
+    "package aux;\n"
+    "  localparam int unused = 0;\n"
+    "endpackage\n"
     "package pkw;\n"
+    "  import aux::*;\n"
     "  import base::*;\n"
     "  typedef row_t grid_t;\n"
     "endpackage\n"
     "package pke;\n"
+    "  import base::len_t;\n"
     "  import base::row_t;\n"
     "  typedef row_t grid_t;\n"
     "endpackage\n"
@@ -459,6 +466,9 @@ std::vector<RenameDesign> ImportedRenameDesigns() {
                          "module"),
       KeyAndPrefixDesign(kBase + "import base::*;\ntypedef row_t ugrid_t;\n",
                          "", {"ugrid_t", "$unit::ugrid_t", "row_t"}, "module"),
+      KeyAndPrefixDesign(kBase + "import base::*;\ntypedef row_t ugrid_t;\n",
+                         "  typedef int row_t [2];\n",
+                         {"ugrid_t", "$unit::ugrid_t"}, "module"),
       KeyAndPrefixDesign(kBase, "  import base::*;\n  typedef row_t mgrid_t;\n",
                          {"mgrid_t", "row_t"}, "module"),
       KeyAndPrefixDesign(kBase, "  typedef row_t hgrid_t;\n",
@@ -468,8 +478,8 @@ std::vector<RenameDesign> ImportedRenameDesigns() {
       KeyAndPrefixDesign(kBase, "  import base::*;\n  typedef row_t igrid_t;\n",
                          {"igrid_t", "row_t"}, "interface"),
   };
-  designs[4].ports = " import base::*; ()";
-  designs[6].trailer = "module top;\n  t i();\nendmodule\n";
+  designs[5].ports = " import base::*; ()";
+  designs[7].trailer = "module top;\n  t i();\nendmodule\n";
   return designs;
 }
 
