@@ -284,6 +284,9 @@ bool ModuleDeclaresName(const RtlirModule* mod, std::string_view name) {
   for (const auto& net : mod->nets) {
     if (net.name == name) return true;
   }
+  for (const auto& param : mod->params) {
+    if (param.gen_block_prefix.empty() && param.name == name) return true;
+  }
   return false;
 }
 

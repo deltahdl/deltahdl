@@ -70,6 +70,8 @@ bool PropertyIsArray(const ClassTypeInfo* from, std::string_view field,
 
 bool IsHandlePath(const Expr* expr);
 
+bool NamesAnInstance(const Expr* side, SimContext& ctx);
+
 ClassObject* HandleSideObject(const Expr* side, SimContext& ctx, Arena& arena);
 
 std::string InstanceMemberKey(const Expr* access);

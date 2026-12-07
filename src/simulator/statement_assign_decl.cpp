@@ -62,22 +62,30 @@ static ElementQueues ElementQueuesOf(const Stmt* stmt, SimContext& ctx) {
   return {&item->typedef_type, levels};
 }
 
-static void MarkFixedElementArray(const Stmt* stmt, QueueObject* q,
-                                  SimContext& ctx, Arena& arena) {
+static std::vector<FixedDimShape> TrailingFixedDims(const Stmt* stmt,
+                                                    SimContext& ctx,
+                                                    Arena& arena) {
   const std::vector<Expr*>& dims = stmt->var_unpacked_dims;
   std::vector<FixedDimShape> fixed;
   for (size_t i = 1; i < dims.size(); ++i) {
     std::optional<FixedDimShape> dim = FixedDimOf(dims[i], ctx, arena);
-    if (!dim) return;
+    if (!dim) return {};
     fixed.push_back(*dim);
   }
-  if (fixed.empty()) return;
+  return fixed;
+}
+
+template <typename Holder>
+static void MarkFixedElementArray(const Stmt* stmt, Holder* q, SimContext& ctx,
+                                  Arena& arena) {
+  const std::vector<FixedDimShape> kFixed = TrailingFixedDims(stmt, ctx, arena);
+  if (kFixed.empty()) return;
   q->elements_are_queues = true;
-  q->nested_queue_levels = static_cast<uint32_t>(fixed.size() - 1);
-  q->element_array_size = fixed[0].size;
-  q->element_array_lo = fixed[0].lo;
-  q->element_array_descending = fixed[0].descending;
-  q->element_inner_dims.assign(fixed.begin() + 1, fixed.end());
+  q->nested_queue_levels = static_cast<uint32_t>(kFixed.size() - 1);
+  q->element_array_size = kFixed[0].size;
+  q->element_array_lo = kFixed[0].lo;
+  q->element_array_descending = kFixed[0].descending;
+  q->element_inner_dims.assign(kFixed.begin() + 1, kFixed.end());
   q->element_subject = DeclaredElementSubject(
       stmt->var_decl_type, q->elem_width, q->is_signed, ctx, arena);
 }
@@ -116,7 +124,8 @@ static bool CreateBlockAssocArray(const Stmt* stmt, uint32_t elem_width,
   ElementQueues queues = ElementQueuesOf(stmt, ctx);
   const DataType* queue_type = queues.type;
   if (queue_type != &stmt->var_decl_type &&
-      stmt->var_unpacked_dims.size() != 1) {
+      stmt->var_unpacked_dims.size() != 1 &&
+      TrailingFixedDims(stmt, ctx, arena).empty()) {
     return false;
   }
   const Expr* dim = stmt->var_unpacked_dims.front();
@@ -125,6 +134,7 @@ static bool CreateBlockAssocArray(const Stmt* stmt, uint32_t elem_width,
       stmt->var_name, elem_width, IsStringIndexDim(dim, ctx),
       AssocIndexSpec(dim, DeclaredTypeIs4State(stmt->var_decl_type, ctx), ctx));
   aa->is_signed = DeclaredTypeIsSigned(stmt->var_decl_type, ctx);
+  MarkFixedElementArray(stmt, aa, ctx, arena);
   if (queue_type != nullptr) {
     aa->elements_are_queues = true;
     aa->nested_queue_levels = queues.levels - 1;

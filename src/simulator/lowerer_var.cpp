@@ -475,6 +475,13 @@ static bool HoldsOneValue(const RtlirVariable& var) {
          var.class_type_name.empty();
 }
 
+static bool HoldsPlainArray(const RtlirVariable& var) {
+  const bool kArray = !var.unpacked_dims.empty() || var.is_dynamic ||
+                      var.is_queue || var.is_assoc;
+  return kArray && !var.is_event && !var.is_chandle &&
+         var.class_type_name.empty();
+}
+
 static const Expr* PathRoot(const Expr* e) {
   while (e != nullptr &&
          (e->kind == ExprKind::kMemberAccess || e->kind == ExprKind::kSelect)) {
@@ -492,7 +499,7 @@ static bool ReachesOutsideItsScope(const Expr* e, SimContext& ctx) {
 }
 
 bool Lowerer::InitWaitsForDesign(const RtlirVariable& var) {
-  if (!HoldsOneValue(var)) return false;
+  if (!HoldsOneValue(var) && !HoldsPlainArray(var)) return false;
   bool waits = false;
   ForEachEvaluatedSubExpr(var.init_expr, [&](const Expr* e) {
     const bool kCallsSubroutine = e->kind == ExprKind::kCall &&
@@ -527,6 +534,7 @@ void Lowerer::DeferVarInit(std::string_view name, const RtlirVariable& var,
         ctx_.SetLoweringGenBlockPrefix(var.gen_block_prefix);
         ctx_.SetLoweringGenPrefixes(&kBlockPrefixes);
         LowerVarInit(name, var, v, width);
+        if (!HoldsOneValue(var)) InitVarAggregate(name, var);
         ctx_.SetLoweringGenPrefixes(nullptr);
         ctx_.SetLoweringGenBlockPrefix({});
       });
@@ -577,7 +585,7 @@ void Lowerer::LowerVar(std::string_view name, const RtlirVariable& var) {
       ctx_.SetVariableClassType(name, var.class_type_name);
     CreateSyncObjectForVar(name, var, v, ctx_, arena_);
   }
-  LowerVarAggregate(name, var);
+  LowerVarAggregate(name, var, deferred_init_vars_.contains(v));
 }
 
 static bool TryLowerClassNewVarInit(std::string_view name,

@@ -139,8 +139,15 @@ bool IsHandlePath(const Expr* expr) {
          IsHandlePath(expr->lhs);
 }
 
+bool NamesAnInstance(const Expr* side, SimContext& ctx) {
+  return side->kind == ExprKind::kIdentifier &&
+         ctx.FindVariable(side->text) == nullptr &&
+         !ClassScopeDeclares(side->text, ctx) &&
+         !ctx.ResolveInstanceScope(side->text).empty();
+}
+
 ClassObject* HandleSideObject(const Expr* side, SimContext& ctx, Arena& arena) {
-  if (!IsHandlePath(side)) return nullptr;
+  if (!IsHandlePath(side) || NamesAnInstance(side, ctx)) return nullptr;
   if (side->kind == ExprKind::kIdentifier && side->text == "this")
     return ctx.CurrentThis();
   return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());

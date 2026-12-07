@@ -22,6 +22,7 @@
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_internal.h"
+#include "simulator/eval_semaphore.h"
 #include "simulator/evaluation.h"
 #include "simulator/pattern_type_key.h"
 #include "simulator/queue_bound.h"
@@ -420,15 +421,24 @@ static bool TryArraySliceCopy(const Stmt* stmt, std::string_view dst_name,
   return true;
 }
 
+static std::string_view AggregateTargetKey(const Expr* lhs, Arena& arena) {
+  if (lhs->kind == ExprKind::kIdentifier) return lhs->text;
+  if (lhs->kind != ExprKind::kMemberAccess || !lhs->is_scope_resolution)
+    return {};
+  return ScopedOrBareTargetKey(lhs, arena);
+}
+
 bool TryArrayAggregateAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (stmt->lhs->kind != ExprKind::kIdentifier || !stmt->rhs) return false;
-  auto* ainfo = ctx.FindArrayInfo(stmt->lhs->text);
+  if (!stmt->rhs) return false;
+  const std::string_view kName = AggregateTargetKey(stmt->lhs, arena);
+  if (kName.empty()) return false;
+  auto* ainfo = ctx.FindArrayInfo(kName);
   if (ainfo && stmt->rhs->kind == ExprKind::kAssignmentPattern) {
-    DistributePatternToArray(stmt->lhs->text, *ainfo, stmt->rhs, ctx, arena);
+    DistributePatternToArray(kName, *ainfo, stmt->rhs, ctx, arena);
     return true;
   }
   if (ainfo && stmt->rhs->kind == ExprKind::kConcatenation) {
-    DistributeConcatToArray(stmt->lhs->text, *ainfo, stmt->rhs, ctx, arena);
+    DistributeConcatToArray(kName, *ainfo, stmt->rhs, ctx, arena);
     return true;
   }
   return false;

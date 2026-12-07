@@ -103,7 +103,10 @@ class Lowerer {
                     Variable* v, uint32_t width);
   Logic4Vec CoerceVarInitValue(const RtlirVariable& var, Logic4Vec val,
                                uint32_t width);
-  void LowerVarAggregate(std::string_view name, const RtlirVariable& var);
+  void LowerVarAggregate(std::string_view name, const RtlirVariable& var,
+                         bool init_waits);
+  void CreateVarAggregate(std::string_view name, const RtlirVariable& var);
+  void InitVarAggregate(std::string_view name, const RtlirVariable& var);
   void LowerProcesses(const std::vector<RtlirProcess>& procs, bool from_program,
                       uint32_t program_block_id);
   void LowerProcess(const RtlirProcess& proc, bool from_program,

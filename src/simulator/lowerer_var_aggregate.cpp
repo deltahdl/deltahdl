@@ -136,8 +136,33 @@ static void InitFixedArrayFromConcat(std::string_view name,
                           arena);
 }
 
-void Lowerer::LowerVarAggregate(std::string_view name,
-                                const RtlirVariable& var) {
+void Lowerer::LowerVarAggregate(std::string_view name, const RtlirVariable& var,
+                                bool init_waits) {
+  if (!init_waits) {
+    CreateVarAggregate(name, var);
+    return;
+  }
+  RtlirVariable shape = var;
+  shape.init_expr = nullptr;
+  CreateVarAggregate(name, shape);
+}
+
+void Lowerer::InitVarAggregate(std::string_view name,
+                               const RtlirVariable& var) {
+  if (var.is_queue || var.is_dynamic) {
+    LowerDynArrayInit(ctx_.FindQueue(name), var);
+  } else if (var.is_assoc) {
+    AssocArrayObject* aa = ctx_.FindAssocArray(name);
+    LowerAssocArrayInit(aa, var);
+    RecordAssocElemInit(name, var, aa, ctx_, arena_);
+  } else {
+    InitArrayElements(name, var, ctx_, arena_);
+    InitFixedArrayFromConcat(name, var, ctx_, arena_);
+  }
+}
+
+void Lowerer::CreateVarAggregate(std::string_view name,
+                                 const RtlirVariable& var) {
   if (var.is_queue) {
     auto* q = ctx_.CreateQueue(name, var.is_event ? 64 : var.width,
                                var.queue_max_size, var.is_4state);

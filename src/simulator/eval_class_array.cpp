@@ -17,6 +17,7 @@
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_internal.h"
 #include "simulator/evaluation.h"
@@ -96,7 +97,8 @@ void SetSlot(const ClassArrayRef& ref, const std::string& key,
   ctx.NotifyClassHandleWatchers(ref.obj->handle);
 }
 
-ClassObject* HandleSideObject(const Expr* side, SimContext& ctx, Arena& arena) {
+ClassObject* ArraySideObject(const Expr* side, SimContext& ctx, Arena& arena) {
+  if (NamesAnInstance(side, ctx)) return nullptr;
   if (side->kind == ExprKind::kIdentifier && side->text == "this")
     return ctx.CurrentThis();
   return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
@@ -349,7 +351,7 @@ bool ResolveClassArray(const Expr* base, SimContext& ctx, Arena& arena,
   }
   if (base->is_scope_resolution)
     return ResolveScopedClassArray(base, ctx, arena, out);
-  ClassObject* obj = HandleSideObject(base->lhs, ctx, arena);
+  ClassObject* obj = ArraySideObject(base->lhs, ctx, arena);
   if (obj == nullptr) return false;
   const auto* prop = FindClassArrayProperty(obj->type, base->rhs->text);
   if (prop == nullptr) return false;
