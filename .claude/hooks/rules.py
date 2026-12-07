@@ -51,7 +51,7 @@ Claims about a standard:
 - Before stating what IEEE 1800-2023 or IEEE 1800.2-2020 requires, allows or forbids, run python3 .claude/scripts/lrm.py show <clause> (add --doc 1800.2-2020 for UVM) and find the sentence or syntax rule that says it; cite that clause. A commit, gh issue command, new Subclause("…") or answer that cites a clause not shown whole since the last compaction, or states a requirement with no clause, is refused.
 - deltahdl's diagnostics, comments, code and tests are what is judged; they are never the source of a rule.
 - Nothing is inferred. When no sentence settles a point, write that the standard does not say, and file the point as an issue labelled 'needs decision' naming the clauses read; it gets no test and no fix until decided.
-- deltahdl holds only code that directly supports a clause. Code no sentence backs, such as a report of a form no clause forbids, is never written, and code found unbacked is removed with every test that asserts it, in a push of its own whose commit names what each removed test asserted."""
+- deltahdl holds only code that directly supports a clause. Code no sentence backs, such as a report of a form no clause forbids, is never written. Code found unbacked is filed as an issue labelled 'needs decision', naming the code, the tests that assert it and the clauses read; only a person decides whether it is removed, and nothing is removed without that decision."""
 
 CLOSE_RULES = """\
 Before closing this issue:
