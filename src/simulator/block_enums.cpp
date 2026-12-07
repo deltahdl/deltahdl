@@ -83,7 +83,7 @@ ArrayKeyOf SeededArrayKeys(const ArrayTypeKeys& keys) {
 }
 
 bool SameStep(const HierStep& a, const HierStep& b) {
-  return a.name == b.name && a.has_index == b.has_index && a.index == b.index;
+  return a.name == b.name && a.index == b.index;
 }
 
 bool PathEncloses(const HierPath& outer, const HierPath& inner) {
@@ -410,13 +410,13 @@ struct BlockEnumWalk {
   void WalkMethods(const ClassDecl* cls) {
     ArrayTypeKeys keys;
     for (const ClassMember* m : cls->members) {
-      if (m->kind == ClassMemberKind::kTypedef && m->typedef_item != nullptr)
+      if (m->kind == ClassMemberKind::kTypedef)
         SeedArrayTypedef(m->typedef_item, keys);
     }
     const ArrayKeyOf kKeyOf = SeededArrayKeys(keys);
     for (const ClassMember* m : cls->members) {
       RecordArrayTypeNamesUnder(m->init_expr, kKeyOf);
-      if (m->kind != ClassMemberKind::kMethod || m->method == nullptr) continue;
+      if (m->kind != ClassMemberKind::kMethod) continue;
       for (const Stmt* s : m->method->func_body_stmts)
         RecordSeededNames(s, kKeyOf);
       WalkList(m->method->func_body_stmts, BlockTypeNames{});
