@@ -194,30 +194,33 @@ void ExpectEachPlacePrints(const ArrayFamily& family, const CaseList& cases) {
   }
 }
 
-const CaseList kSubarrayCases = {
-    {"'{0: ~r, default: @row_t'{1, 2, 3}}", "1 2 3 1 2 3", false},
-    {"'{0: ~r, default: ~row}", "1 2 3 4 5 6", false},
-    {"'{0: ~r, default: 4}", "1 2 3 4 4 4", false},
-    {"'{0: ~r, default: ~sv}", "1 2 3 2 2 2", false},
-    {"'{0: ~r, default: {32'd7, 32'd8, 32'd9}}", "1 2 3 9 9 9", false},
-    {"'{0: ~r, default: ~q1}", "1 2 3 7 7 7", false},
-    {"'{0: ~r, default: ~r1}", "1 2 3 8 8 8", false},
-    {"'{0: ~r, default: ~m[1]}", "1 2 3 4 5 6", false},
-    {"'{0: ~r, row_t: ~row, default: 0}", "1 2 3 4 5 6", true},
-    {"'{0: ~r, rev_t: ~row, default: 3}", "1 2 3 3 3 3", true},
-};
+CaseList SubarrayCases() {
+  return {
+      {"'{0: ~r, default: @row_t'{1, 2, 3}}", "1 2 3 1 2 3", false},
+      {"'{0: ~r, default: ~row}", "1 2 3 4 5 6", false},
+      {"'{0: ~r, default: 4}", "1 2 3 4 4 4", false},
+      {"'{0: ~r, default: ~sv}", "1 2 3 2 2 2", false},
+      {"'{0: ~r, default: {32'd7, 32'd8, 32'd9}}", "1 2 3 9 9 9", false},
+      {"'{0: ~r, default: ~q1}", "1 2 3 7 7 7", false},
+      {"'{0: ~r, default: ~r1}", "1 2 3 8 8 8", false},
+      {"'{0: ~r, default: ~m[1]}", "1 2 3 4 5 6", false},
+      {"'{0: ~r, row_t: ~row, default: 0}", "1 2 3 4 5 6", true},
+      {"'{0: ~r, rev_t: ~row, default: 3}", "1 2 3 3 3 3", true},
+  };
+}
 
-const std::vector<std::string_view> kTwoByThreeLeaves = {
-    "[0][0]", "[0][1]", "[0][2]", "[1][0]", "[1][1]", "[1][2]"};
+std::vector<std::string_view> TwoByThreeLeaves() {
+  return {"[0][0]", "[0][1]", "[0][2]", "[1][0]", "[1][1]", "[1][2]"};
+}
 
 TEST(SubarrayDefaultPlacement, AnElementArraysDefaultFillsASubarrayByItsType) {
-  ExpectEachPlacePrints({true, "[2][3]", kTwoByThreeLeaves}, kSubarrayCases);
+  ExpectEachPlacePrints({true, "[2][3]", TwoByThreeLeaves()}, SubarrayCases());
 }
 
 TEST(SubarrayDefaultPlacement, AFixedArraysDefaultFillsASubarrayByItsType) {
-  CaseList cases = kSubarrayCases;
+  CaseList cases = SubarrayCases();
   cases.push_back({"'{0: {1, 2, 3}, default: 0}", "1 2 3 0 0 0", false});
-  ExpectEachPlacePrints({false, "[2][3]", kTwoByThreeLeaves}, cases);
+  ExpectEachPlacePrints({false, "[2][3]", TwoByThreeLeaves()}, cases);
 }
 
 TEST(ElementArraySubarrayItem, ASelectOrSliceFillsItsSubarray) {
@@ -226,7 +229,7 @@ TEST(ElementArraySubarrayItem, ASelectOrSliceFillsItsSubarray) {
       {"'{~s6[3:5], ~s6[0:2]}", "4 5 6 1 2 3", false},
       {"'{0: ~s6[0:2], default: ~m[1]}", "1 2 3 4 5 6", false},
   };
-  ExpectEachPlacePrints({true, "[2][3]", kTwoByThreeLeaves}, kCases);
+  ExpectEachPlacePrints({true, "[2][3]", TwoByThreeLeaves()}, kCases);
 }
 
 TEST(SubarrayDefaultPlacement, AnElementArraysDefaultArrayIsCastToEachInt) {
