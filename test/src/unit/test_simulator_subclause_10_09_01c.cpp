@@ -36,6 +36,7 @@ constexpr std::string_view kHelpers =
     "  typedef int row_t [3];\n"
     "  typedef int rev_t [2:0];\n"
     "  typedef row_t grid_t;\n"
+    "  typedef int qrow_t [$];\n"
     "  localparam int r [3] = '{1, 2, 3};\n"
     "  localparam int row [3] = '{4, 5, 6};\n"
     "  localparam int q1 [$] = '{7};\n"
@@ -197,6 +198,7 @@ CaseList SubarrayCases() {
       {"'{0: ~r, default: ~m[1]}", "1 2 3 4 5 6"},
       {"'{0: ~r, @row_t: ~row, default: 0}", "1 2 3 4 5 6"},
       {"'{0: ~r, @rev_t: ~row, default: 3}", "1 2 3 3 3 3"},
+      {"'{0: ~r, @qrow_t: ~row, default: 3}", "1 2 3 3 3 3"},
       {"'{0: ~r, @grid_t: ~row, default: 0}", "1 2 3 4 5 6"},
       {"'{0: ~r, default: @grid_t'{7, 8, 9}}", "1 2 3 7 8 9"},
   };
