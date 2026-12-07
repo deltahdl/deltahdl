@@ -14,10 +14,10 @@ jobs:
     if: ${{ !cancelled() && !failure() }}
     needs:
       - determine-testing-tier-of-source-code
-      - integration-test-coverage
-      - supplemental-e2e-test-coverage
+      - run-integration-tests-for-coverage
+      - run-supplemental-e2e-tests-for-coverage
+      - run-unit-tests-for-coverage
       - sv-tests-coverage
-      - unit-test-coverage
     permissions:
       id-token: write
       pages: write
@@ -100,8 +100,8 @@ jobs:
     if: ${{ !cancelled() && !failure() }}
     needs:
       - determine-testing-tier-of-source-code
-      - link-coverage-lib
-      - supplemental-e2e-test-coverage
+      - link-libdeltahdl-for-coverage
+      - run-supplemental-e2e-tests-for-coverage
       - sv-tests-coverage
     runs-on: ubuntu-latest
     steps:
@@ -125,7 +125,7 @@ jobs:
         name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          major: ${{ needs.link-coverage-lib.outputs.llvm-major }}
+          major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
           packages: llvm-@MAJOR@
       - name: Merge profiles
         uses: ./.github/actions/merge-profiles
@@ -158,8 +158,8 @@ jobs:
     if: ${{ !cancelled() && !failure() }}
     needs:
       - determine-testing-tier-of-source-code
-      - integration-test-coverage
-      - link-coverage-lib
+      - link-libdeltahdl-for-coverage
+      - run-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -183,7 +183,7 @@ jobs:
         name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          major: ${{ needs.link-coverage-lib.outputs.llvm-major }}
+          major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
           packages: llvm-@MAJOR@
       - name: Merge profiles
         uses: ./.github/actions/merge-profiles
@@ -216,8 +216,8 @@ jobs:
     if: ${{ !cancelled() && !failure() }}
     needs:
       - determine-testing-tier-of-source-code
-      - link-coverage-lib
-      - unit-test-coverage
+      - link-libdeltahdl-for-coverage
+      - run-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -242,7 +242,7 @@ jobs:
         name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          major: ${{ needs.link-coverage-lib.outputs.llvm-major }}
+          major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
           packages: llvm-@MAJOR@
       - name: Merge profiles
         uses: ./.github/actions/merge-profiles
@@ -469,8 +469,8 @@ jobs:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: >-
       !cancelled()
-      && needs.build-coverage-integration-tests.result == 'success'
-    needs: build-coverage-integration-tests
+      && needs.build-integration-tests-for-coverage.result == 'success'
+    needs: build-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -482,7 +482,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: integration-test-builds
-          pattern: build-coverage-integration-tests-shard-*
+          pattern: build-integration-tests-for-coverage-shard-*
       - name: Unpack the build trees
         run: |
           mkdir -p build
@@ -1059,11 +1059,11 @@ jobs:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: >-
       !cancelled()
-      && needs.build-coverage-integration-tests.result == 'success'
-      && needs.link-coverage-lib.result == 'success'
+      && needs.build-integration-tests-for-coverage.result == 'success'
+      && needs.link-libdeltahdl-for-coverage.result == 'success'
     needs:
-      - build-coverage-integration-tests
-      - link-coverage-lib
+      - build-integration-tests-for-coverage
+      - link-libdeltahdl-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1097,9 +1097,9 @@ jobs:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: >-
       !cancelled()
-      && needs.build-coverage-integration-tests.result == 'success'
+      && needs.build-integration-tests-for-coverage.result == 'success'
     name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
-    needs: build-coverage-integration-tests
+    needs: build-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -1111,7 +1111,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: unit-test-builds
-          pattern: build-coverage-unit-tests-shard-*
+          pattern: build-unit-tests-for-coverage-shard-*
       - name: Unpack the build trees
         run: |
           mkdir -p build
@@ -1292,25 +1292,25 @@ jobs:
           - 37
           - 38
           - 39
-  build-coverage-integration-tests:
+  build-integration-tests-for-coverage:
     env:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    name: build-coverage-integration-tests-shard-${{ matrix.shard }}
+    name: build-integration-tests-for-coverage-shard-${{ matrix.shard }}
     needs:
-      - build-coverage-unit-tests
-      - link-coverage-lib
+      - build-unit-tests-for-coverage
+      - link-libdeltahdl-for-coverage
     outputs:
-      llvm-major: ${{ needs.link-coverage-lib.outputs.llvm-major }}
+      llvm-major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          major: ${{ needs.link-coverage-lib.outputs.llvm-major }}
+          major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
           packages: >-
             clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
       - name: Install ccache and Ninja
@@ -1391,129 +1391,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           compression-level: 0
-          name: build-coverage-integration-tests-shard-${{ matrix.shard }}
-          path: build.tar.zst
-          retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
-  build-coverage-unit-tests:
-    env:
-      CCACHE_COMPRESSLEVEL: '10'
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: '0'
-      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    name: build-coverage-unit-tests-shard-${{ matrix.shard }}
-    needs: link-coverage-lib
-    outputs:
-      llvm-major: ${{ needs.link-coverage-lib.outputs.llvm-major }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Install LLVM
-        uses: ./.github/actions/install-llvm
-        with:
-          major: ${{ needs.link-coverage-lib.outputs.llvm-major }}
-          packages: >-
-            clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
-      - name: Install ccache and Ninja
-        run: sudo apt-get install -y ccache ninja-build
-      - name: Download prebuilt library
-        uses: actions/download-artifact@v8
-        with:
-          name: build-coverage-lib
-          path: .
-      - name: Unpack the build tree
-        run: |
-          mkdir -p build
-          tar -C build --zstd -xf build.tar.zst
-          rm build.tar.zst
-      - name: Stamp the sources as older than the prebuilt tree
-        run: |
-          find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
-            -prune -o -print0 |
-            xargs -0 touch -d '2001-01-01T00:00:00Z'
-      - id: ccache
-        name: Restore ccache
-        uses: actions/cache/restore@v5
-        with:
-          key: >-
-            ccache-build-coverage-unit-tests-shard-${{
-            matrix.shard }}-${{
-            hashFiles('**/CMakeLists.txt') }}-${{
-            github.sha }}
-          path: .ccache
-          restore-keys: |
-            ccache-build-coverage-unit-tests-shard-${{
-              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
-            ccache-build-coverage-unit-tests-shard-${{
-              matrix.shard }}-
-            ccache-build-coverage-unit-tests-
-      - name: Reset ccache statistics
-        run: |
-          ccache --zero-stats
-          date +%s > "$RUNNER_TEMP/ccache-epoch"
-      - name: >-
-          Build the shard's unit tests (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
-        run: |
-          targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
-            test/src/unit/CMakeLists.txt \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
-          printf '%s\n' $targets | wc -l
-          cmake --build build --parallel 4 --target $targets
-      - name: Report free space after the build
-        run: df -h /
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Report the ccache size the build left
-        run: du -sk "$CCACHE_DIR"
-      - if: ${{ success() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Evict what the build did not use
-        run: |
-          age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
-          echo "Evicting entries unused for the last ${age} seconds"
-          ccache --evict-older-than "${age}s"
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Report ccache statistics
-        run: |
-          ccache -s
-          du -sk "$CCACHE_DIR"
-      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
-        name: Save ccache
-        uses: actions/cache/save@v5
-        with:
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
-          path: .ccache
-      - name: Slim build output
-        run: find build -name '*.o' -delete
-      - name: Pack the build tree
-        run: tar -C build -I 'zstd -T0' -cf build.tar.zst .
-      - name: Upload build
-        uses: actions/upload-artifact@v7
-        with:
-          compression-level: 0
-          name: build-coverage-unit-tests-shard-${{ matrix.shard }}
+          name: build-integration-tests-for-coverage-shard-${{ matrix.shard }}
           path: build.tar.zst
           retention-days: 1
     strategy:
@@ -2045,6 +1923,128 @@ jobs:
           - 37
           - 38
           - 39
+  build-unit-tests-for-coverage:
+    env:
+      CCACHE_COMPRESSLEVEL: '10'
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: '0'
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    name: build-unit-tests-for-coverage-shard-${{ matrix.shard }}
+    needs: link-libdeltahdl-for-coverage
+    outputs:
+      llvm-major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
+          packages: >-
+            clang-@MAJOR@ lld-@MAJOR@ llvm-@MAJOR@ libclang-rt-@MAJOR@-dev
+      - name: Install ccache and Ninja
+        run: sudo apt-get install -y ccache ninja-build
+      - name: Download prebuilt library
+        uses: actions/download-artifact@v8
+        with:
+          name: build-coverage-lib
+          path: .
+      - name: Unpack the build tree
+        run: |
+          mkdir -p build
+          tar -C build --zstd -xf build.tar.zst
+          rm build.tar.zst
+      - name: Stamp the sources as older than the prebuilt tree
+        run: |
+          find . \( -path ./build -o -path ./.git -o -path ./.ccache \) \
+            -prune -o -print0 |
+            xargs -0 touch -d '2001-01-01T00:00:00Z'
+      - id: ccache
+        name: Restore ccache
+        uses: actions/cache/restore@v5
+        with:
+          key: >-
+            ccache-build-coverage-unit-tests-shard-${{
+            matrix.shard }}-${{
+            hashFiles('**/CMakeLists.txt') }}-${{
+            github.sha }}
+          path: .ccache
+          restore-keys: |
+            ccache-build-coverage-unit-tests-shard-${{
+              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-unit-tests-shard-${{
+              matrix.shard }}-
+            ccache-build-coverage-unit-tests-
+      - name: Reset ccache statistics
+        run: |
+          ccache --zero-stats
+          date +%s > "$RUNNER_TEMP/ccache-epoch"
+      - name: >-
+          Build the shard's unit tests (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
+        run: |
+          targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
+            test/src/unit/CMakeLists.txt \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE")
+          printf '%s\n' $targets | wc -l
+          cmake --build build --parallel 4 --target $targets
+      - name: Report free space after the build
+        run: df -h /
+      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Report the ccache size the build left
+        run: du -sk "$CCACHE_DIR"
+      - if: ${{ success() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Evict what the build did not use
+        run: |
+          age=$(( $(date +%s) - $(cat "$RUNNER_TEMP/ccache-epoch") + 5 ))
+          echo "Evicting entries unused for the last ${age} seconds"
+          ccache --evict-older-than "${age}s"
+      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Report ccache statistics
+        run: |
+          ccache -s
+          du -sk "$CCACHE_DIR"
+      - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
+        name: Save ccache
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+          path: .ccache
+      - name: Slim build output
+        run: find build -name '*.o' -delete
+      - name: Pack the build tree
+        run: tar -C build -I 'zstd -T0' -cf build.tar.zst .
+      - name: Upload build
+        uses: actions/upload-artifact@v7
+        with:
+          compression-level: 0
+          name: build-unit-tests-for-coverage-shard-${{ matrix.shard }}
+          path: build.tar.zst
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
+          - '14'
+          - '15'
+          - '16'
+          - '17'
+          - '18'
   cache-googletest:
     outputs:
       archive-sha256: ${{ steps.googletest.outputs.sha256 }}
@@ -2106,8 +2106,8 @@ jobs:
   clang-include-cleaner-headers:
     name: clang-include-cleaner-headers-shard-${{ matrix.shard }}
     needs:
-      - clang-tidy-src
-      - clang-tidy-test
+      - lint-src-with-clang-tidy
+      - lint-tests-with-clang-tidy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2183,163 +2183,6 @@ jobs:
           - '15'
           - '16'
           - '17'
-  clang-tidy-src:
-    env:
-      CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: clang-tidy-src-shard-${{ matrix.shard }}
-    needs: assert-cpp-definition-is-used
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Install LLVM
-        uses: ./.github/actions/install-llvm
-      - name: Install ctcache
-        uses: ./.github/actions/install-ctcache
-      - name: Create clang-tidy wrapper
-        run: |
-          sudo tee /usr/local/bin/clang-tidy-cached << 'WRAPPER'
-          #!/bin/bash
-          exec clang-tidy-cache /usr/bin/clang-tidy "${@}"
-          WRAPPER
-          sudo chmod +x /usr/local/bin/clang-tidy-cached
-      - name: Restore ctcache
-        uses: actions/cache@v5
-        with:
-          key: >-
-            ctcache-src-${{ matrix.shard }}-${{
-            hashFiles('etc/clang_tidy/src.yml') }}-${{
-            github.sha }}
-          path: .ctcache
-          restore-keys: |
-            ctcache-src-${{ matrix.shard }}-
-      - name: Generate compile_commands.json
-        run: |
-          cmake -B build \
-            -DBUILD_TESTING=OFF \
-            -DCMAKE_CXX_COMPILER=clang++ \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: >-
-          Run clang-tidy (src, shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
-        run: |
-          regex=$(jq -r '.[].file' build/compile_commands.json \
-            | grep -v '/test/' \
-            | grep '\.cpp$' \
-            | sort \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" \
-            | sed 's/\./\\./g' \
-            | sed 's/$/$/' \
-            | paste -sd'|')
-          if [ -z "$regex" ]; then
-            echo "Shard ${{ matrix.shard }} has no source files to lint."
-            exit 0
-          fi
-          run-clang-tidy -p build \
-            -j "$(nproc)" \
-            -clang-tidy-binary /usr/local/bin/clang-tidy-cached \
-            -config-file=etc/clang_tidy/src.yml \
-            -extra-arg=-ferror-limit=0 \
-            -extra-arg=-w \
-            -warnings-as-errors='*' \
-            "($regex)"
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-  clang-tidy-test:
-    env:
-      CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: clang-tidy-test-shard-${{ matrix.shard }}
-    needs: clang-tidy-src
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Install LLVM
-        uses: ./.github/actions/install-llvm
-      - name: Install ctcache
-        uses: ./.github/actions/install-ctcache
-      - name: Create clang-tidy wrapper
-        run: |
-          sudo tee /usr/local/bin/clang-tidy-cached << 'WRAPPER'
-          #!/bin/bash
-          exec clang-tidy-cache /usr/bin/clang-tidy "${@}"
-          WRAPPER
-          sudo chmod +x /usr/local/bin/clang-tidy-cached
-      - name: Restore ctcache
-        uses: actions/cache@v5
-        with:
-          key: >-
-            ctcache-test-${{ matrix.shard }}-${{
-            hashFiles('etc/clang_tidy/test_src.yml') }}-${{
-            github.sha }}
-          path: .ctcache
-          restore-keys: |
-            ctcache-test-${{ matrix.shard }}-
-      - name: Resolve googletest
-        uses: ./.github/actions/resolve-googletest
-      - name: Generate compile_commands.json
-        run: |
-          cmake -B build \
-            -DCMAKE_CXX_COMPILER=clang++ \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: >-
-          Run clang-tidy (test, shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
-        run: |
-          regex=$(jq -r '.[].file' build/compile_commands.json \
-            | grep -E '/(test/src/(unit|integration)|lib/cpp/test_case_markers)/.*\.cpp$' \
-            | sort \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" \
-            | sed 's/\./\\./g' \
-            | sed 's/$/$/' \
-            | paste -sd'|')
-          if [ -z "$regex" ]; then
-            echo "Shard ${{ matrix.shard }} has no unit test files to lint."
-            exit 0
-          fi
-          run-clang-tidy -p build \
-            -j "$(nproc)" \
-            -clang-tidy-binary /usr/local/bin/clang-tidy-cached \
-            -config-file=etc/clang_tidy/test_src.yml \
-            -extra-arg=-ferror-limit=0 \
-            -extra-arg=-w \
-            -warnings-as-errors='*' \
-            "($regex)"
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
@@ -2457,7 +2300,7 @@ jobs:
           --reporters console lib/python/ test/scripts/ test/lib/python/
   determine-testing-tier-of-source-code:
     name: determine-testing-tier-of-source-code-shard-${{ matrix.shard }}
-    needs: unit-test-coverage
+    needs: run-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -2678,67 +2521,6 @@ jobs:
           - 37
           - 38
           - 39
-  integration-test-coverage:
-    env:
-      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    needs:
-      - assert-integration-tests-are-integration-tests
-      - assert-supplemental-e2e-tests-are-e2e-tests
-      - assert-unit-tests-are-unit-tests
-      - build-coverage-integration-tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Install LLVM
-        uses: ./.github/actions/install-llvm
-        with:
-          major: ${{ needs.build-coverage-integration-tests.outputs.llvm-major }}
-          packages: llvm-@MAJOR@
-      - name: Download every shard's integration tests
-        uses: actions/download-artifact@v8
-        with:
-          path: integration-test-builds
-          pattern: build-coverage-integration-tests-shard-*
-      - name: Unpack the build trees
-        run: |
-          mkdir -p build
-          ls integration-test-builds | wc -l
-          for archive in integration-test-builds/*/build.tar.zst; do
-            tar -C build --zstd -xf "$archive"
-            rm "$archive"
-          done
-      - id: programs
-        name: List the integration test programs
-        run: |
-          grep -oP 'add_integration_test\(\K[^)]+' \
-            test/src/integration/CMakeLists.txt \
-            | sed 's|^|build/test/integration_|' > "$RUNNER_TEMP/images"
-          wc -l < "$RUNNER_TEMP/images"
-          echo "images=$(tr '\n' ' ' < "$RUNNER_TEMP/images")" >> "$GITHUB_OUTPUT"
-      - name: Report free space before tests
-        run: df -h /
-      - name: Seed profile pools
-        uses: ./.github/actions/seed-profile-pools
-        with:
-          images: ${{ steps.programs.outputs.images }}
-      - name: Integration tests
-        run: >-
-          ctest --test-dir build/test/src/integration --verbose --timeout 60
-          --exclude-regex '_NOT_BUILT' --no-tests=error
-      - if: always()
-        name: Report free space after tests
-        run: df -h /
-      - name: Merge profraw
-        uses: ./.github/actions/merge-profiles
-        with:
-          output: integration.profdata
-          paths: profraw/*.profraw
-      - name: Upload profdata
-        uses: actions/upload-artifact@v7
-        with:
-          name: profdata-integration
-          path: integration.profdata
-          retention-days: 1
   integration-test-macos-26-arm64-clang:
     if: ${{ !cancelled() && !failure() }}
     needs: build-macos-26-arm64-clang
@@ -2951,7 +2733,7 @@ jobs:
           - 37
           - 38
           - 39
-  link-coverage-lib:
+  link-libdeltahdl-for-coverage:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
@@ -3028,6 +2810,163 @@ jobs:
             build/src/deltahdl
             build/src/libdeltahdl.so
           retention-days: 1
+  lint-src-with-clang-tidy:
+    env:
+      CTCACHE_DIR: ${{ github.workspace }}/.ctcache
+    name: lint-src-with-clang-tidy-shard-${{ matrix.shard }}
+    needs: assert-cpp-definition-is-used
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install LLVM
+        uses: ./.github/actions/install-llvm
+      - name: Install ctcache
+        uses: ./.github/actions/install-ctcache
+      - name: Create clang-tidy wrapper
+        run: |
+          sudo tee /usr/local/bin/clang-tidy-cached << 'WRAPPER'
+          #!/bin/bash
+          exec clang-tidy-cache /usr/bin/clang-tidy "${@}"
+          WRAPPER
+          sudo chmod +x /usr/local/bin/clang-tidy-cached
+      - name: Restore ctcache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            ctcache-src-${{ matrix.shard }}-${{
+            hashFiles('etc/clang_tidy/src.yml') }}-${{
+            github.sha }}
+          path: .ctcache
+          restore-keys: |
+            ctcache-src-${{ matrix.shard }}-
+      - name: Generate compile_commands.json
+        run: |
+          cmake -B build \
+            -DBUILD_TESTING=OFF \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: >-
+          Run clang-tidy (src, shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
+        run: |
+          regex=$(jq -r '.[].file' build/compile_commands.json \
+            | grep -v '/test/' \
+            | grep '\.cpp$' \
+            | sort \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" \
+            | sed 's/\./\\./g' \
+            | sed 's/$/$/' \
+            | paste -sd'|')
+          if [ -z "$regex" ]; then
+            echo "Shard ${{ matrix.shard }} has no source files to lint."
+            exit 0
+          fi
+          run-clang-tidy -p build \
+            -j "$(nproc)" \
+            -clang-tidy-binary /usr/local/bin/clang-tidy-cached \
+            -config-file=etc/clang_tidy/src.yml \
+            -extra-arg=-ferror-limit=0 \
+            -extra-arg=-w \
+            -warnings-as-errors='*' \
+            "($regex)"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+  lint-tests-with-clang-tidy:
+    env:
+      CTCACHE_DIR: ${{ github.workspace }}/.ctcache
+    name: lint-tests-with-clang-tidy-shard-${{ matrix.shard }}
+    needs: lint-src-with-clang-tidy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install LLVM
+        uses: ./.github/actions/install-llvm
+      - name: Install ctcache
+        uses: ./.github/actions/install-ctcache
+      - name: Create clang-tidy wrapper
+        run: |
+          sudo tee /usr/local/bin/clang-tidy-cached << 'WRAPPER'
+          #!/bin/bash
+          exec clang-tidy-cache /usr/bin/clang-tidy "${@}"
+          WRAPPER
+          sudo chmod +x /usr/local/bin/clang-tidy-cached
+      - name: Restore ctcache
+        uses: actions/cache@v5
+        with:
+          key: >-
+            ctcache-test-${{ matrix.shard }}-${{
+            hashFiles('etc/clang_tidy/test_src.yml') }}-${{
+            github.sha }}
+          path: .ctcache
+          restore-keys: |
+            ctcache-test-${{ matrix.shard }}-
+      - name: Resolve googletest
+        uses: ./.github/actions/resolve-googletest
+      - name: Generate compile_commands.json
+        run: |
+          cmake -B build \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: >-
+          Run clang-tidy (test, shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
+        run: |
+          regex=$(jq -r '.[].file' build/compile_commands.json \
+            | grep -E '/(test/src/(unit|integration)|lib/cpp/test_case_markers)/.*\.cpp$' \
+            | sort \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" \
+            | sed 's/\./\\./g' \
+            | sed 's/$/$/' \
+            | paste -sd'|')
+          if [ -z "$regex" ]; then
+            echo "Shard ${{ matrix.shard }} has no unit test files to lint."
+            exit 0
+          fi
+          run-clang-tidy -p build \
+            -j "$(nproc)" \
+            -clang-tidy-binary /usr/local/bin/clang-tidy-cached \
+            -config-file=etc/clang_tidy/test_src.yml \
+            -extra-arg=-ferror-limit=0 \
+            -extra-arg=-w \
+            -warnings-as-errors='*' \
+            "($regex)"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
+          - '14'
+          - '15'
+          - '16'
+          - '17'
+          - '18'
   mypy-src:
     runs-on: ubuntu-latest
     steps:
@@ -3219,6 +3158,108 @@ jobs:
         run: |
           git tag -f latest
           git push origin latest --force
+  run-integration-tests-for-coverage:
+    env:
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    needs:
+      - assert-integration-tests-are-integration-tests
+      - assert-supplemental-e2e-tests-are-e2e-tests
+      - assert-unit-tests-are-unit-tests
+      - build-integration-tests-for-coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.build-integration-tests-for-coverage.outputs.llvm-major }}
+          packages: llvm-@MAJOR@
+      - name: Download every shard's integration tests
+        uses: actions/download-artifact@v8
+        with:
+          path: integration-test-builds
+          pattern: build-integration-tests-for-coverage-shard-*
+      - name: Unpack the build trees
+        run: |
+          mkdir -p build
+          ls integration-test-builds | wc -l
+          for archive in integration-test-builds/*/build.tar.zst; do
+            tar -C build --zstd -xf "$archive"
+            rm "$archive"
+          done
+      - id: programs
+        name: List the integration test programs
+        run: |
+          grep -oP 'add_integration_test\(\K[^)]+' \
+            test/src/integration/CMakeLists.txt \
+            | sed 's|^|build/test/integration_|' > "$RUNNER_TEMP/images"
+          wc -l < "$RUNNER_TEMP/images"
+          echo "images=$(tr '\n' ' ' < "$RUNNER_TEMP/images")" >> "$GITHUB_OUTPUT"
+      - name: Report free space before tests
+        run: df -h /
+      - name: Seed profile pools
+        uses: ./.github/actions/seed-profile-pools
+        with:
+          images: ${{ steps.programs.outputs.images }}
+      - name: Integration tests
+        run: >-
+          ctest --test-dir build/test/src/integration --verbose --timeout 60
+          --exclude-regex '_NOT_BUILT' --no-tests=error
+      - if: always()
+        name: Report free space after tests
+        run: df -h /
+      - name: Merge profraw
+        uses: ./.github/actions/merge-profiles
+        with:
+          output: integration.profdata
+          paths: profraw/*.profraw
+      - name: Upload profdata
+        uses: actions/upload-artifact@v7
+        with:
+          name: profdata-integration
+          path: integration.profdata
+          retention-days: 1
+  run-supplemental-e2e-tests-for-coverage:
+    env:
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    needs:
+      - assert-integration-tests-are-integration-tests
+      - assert-supplemental-e2e-tests-are-e2e-tests
+      - assert-unit-tests-are-unit-tests
+      - build-integration-tests-for-coverage
+      - build-unit-tests-for-coverage
+      - link-libdeltahdl-for-coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download simulator
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage-simulator
+          path: build/src/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Seed profile pools
+        uses: ./.github/actions/seed-profile-pools
+        with:
+          images: build/src/deltahdl
+      - name: Supplemental E2E tests
+        run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
+      - name: Supplemental E2E test with no room for the simulation thread's stack
+        run: |
+          expected=$(cat test/src/e2e/hello.expected)
+          actual=$(ulimit -v 786432 && build/src/deltahdl test/src/e2e/hello.sv 2>&1)
+          printf "%s\n" "$actual"
+          if [ "$actual" != "$expected" ]; then
+            printf 'expected:\n%s\ngot:\n%s\n' "$expected" "$actual"
+            exit 1
+          fi
+      - name: Upload profraw
+        uses: actions/upload-artifact@v7
+        with:
+          name: profraw-supplemental-e2e
+          path: profraw/
+          retention-days: 1
   run-sv-tests-asan-ubsan:
     env:
       ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
@@ -3359,6 +3400,103 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: Run sv-tests
         run: PYTHONPATH=.:scripts python3 -m run_sv_tests
+  run-unit-tests-for-coverage:
+    env:
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    name: run-unit-tests-for-coverage-shard-${{ matrix.shard }}
+    needs:
+      - assert-integration-tests-are-integration-tests
+      - assert-supplemental-e2e-tests-are-e2e-tests
+      - assert-unit-tests-are-unit-tests
+      - build-unit-tests-for-coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          major: ${{ needs.build-unit-tests-for-coverage.outputs.llvm-major }}
+          packages: llvm-@MAJOR@
+      - name: Download every shard's unit tests
+        uses: actions/download-artifact@v8
+        with:
+          path: unit-test-builds
+          pattern: build-unit-tests-for-coverage-shard-*
+      - name: Unpack the build trees
+        run: |
+          mkdir -p build
+          ls unit-test-builds | wc -l
+          for archive in unit-test-builds/*/build.tar.zst; do
+            tar -C build --zstd -xf "$archive"
+            rm "$archive"
+          done
+      - id: shard
+        name: Choose the shard's unit tests and their cases
+        run: |
+          grep -oP 'add_unit_test\(\K[^)]+' \
+            test/src/unit/CMakeLists.txt \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" > "$RUNNER_TEMP/programs"
+          wc -l < "$RUNNER_TEMP/programs"
+          images=$(sed 's|^|build/test/|' "$RUNNER_TEMP/programs" | tr '\n' ' ')
+          echo "images=${images}" >> "$GITHUB_OUTPUT"
+          ctest --test-dir build/test/src/unit --show-only=json-v1 \
+            | jq -r --rawfile programs "$RUNNER_TEMP/programs" '
+              ($programs | split("\n") | map(select(. != ""))
+                | map({key: ., value: true}) | from_entries) as $chosen
+              | .tests[]
+              | select($chosen[(.command[0] // "") | split("/") | last])
+              | .name' > "$RUNNER_TEMP/cases"
+          wc -l < "$RUNNER_TEMP/cases"
+          if [ ! -s "$RUNNER_TEMP/cases" ]; then
+            echo "::error::CTest lists no case of the programs shard" \
+              "${{ matrix.shard }} runs"
+            exit 1
+          fi
+      - name: Report free space before tests
+        run: df -h /
+      - name: Seed profile pools
+        uses: ./.github/actions/seed-profile-pools
+        with:
+          images: ${{ steps.shard.outputs.images }}
+      - name: Unit tests
+        run: >-
+          ctest --test-dir build/test/src/unit --verbose --timeout 60
+          --tests-from-file "$RUNNER_TEMP/cases"
+      - if: always()
+        name: Report free space after tests
+        run: df -h /
+      - name: Merge profraw
+        uses: ./.github/actions/merge-profiles
+        with:
+          output: unit-shard-${{ matrix.shard }}.profdata
+          paths: profraw/*.profraw
+      - name: Upload profdata
+        uses: actions/upload-artifact@v7
+        with:
+          name: profdata-unit-shard-${{ matrix.shard }}
+          path: unit-shard-${{ matrix.shard }}.profdata
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
+          - '08'
+          - '09'
+          - '10'
+          - '11'
+          - '12'
+          - '13'
+          - '14'
+          - '15'
   summarize-commits:
     if: github.event_name == 'push'
     permissions:
@@ -3390,47 +3528,6 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
         run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
-  supplemental-e2e-test-coverage:
-    env:
-      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    needs:
-      - assert-integration-tests-are-integration-tests
-      - assert-supplemental-e2e-tests-are-e2e-tests
-      - assert-unit-tests-are-unit-tests
-      - build-coverage-integration-tests
-      - build-coverage-unit-tests
-      - link-coverage-lib
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Download simulator
-        uses: actions/download-artifact@v8
-        with:
-          name: coverage-simulator
-          path: build/src/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: Seed profile pools
-        uses: ./.github/actions/seed-profile-pools
-        with:
-          images: build/src/deltahdl
-      - name: Supplemental E2E tests
-        run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
-      - name: Supplemental E2E test with no room for the simulation thread's stack
-        run: |
-          expected=$(cat test/src/e2e/hello.expected)
-          actual=$(ulimit -v 786432 && build/src/deltahdl test/src/e2e/hello.sv 2>&1)
-          printf "%s\n" "$actual"
-          if [ "$actual" != "$expected" ]; then
-            printf 'expected:\n%s\ngot:\n%s\n' "$expected" "$actual"
-            exit 1
-          fi
-      - name: Upload profraw
-        uses: actions/upload-artifact@v7
-        with:
-          name: profraw-supplemental-e2e
-          path: profraw/
-          retention-days: 1
   supplemental-e2e-test-macos-26-arm64-clang:
     if: >-
       !cancelled()
@@ -3509,7 +3606,7 @@ jobs:
       - assert-supplemental-e2e-tests-are-e2e-tests
       - assert-unit-tests-are-unit-tests
       - cache-sv-tests
-      - link-coverage-lib
+      - link-libdeltahdl-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3741,103 +3838,6 @@ jobs:
           - 37
           - 38
           - 39
-  unit-test-coverage:
-    env:
-      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    name: unit-test-coverage-shard-${{ matrix.shard }}
-    needs:
-      - assert-integration-tests-are-integration-tests
-      - assert-supplemental-e2e-tests-are-e2e-tests
-      - assert-unit-tests-are-unit-tests
-      - build-coverage-unit-tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Install LLVM
-        uses: ./.github/actions/install-llvm
-        with:
-          major: ${{ needs.build-coverage-unit-tests.outputs.llvm-major }}
-          packages: llvm-@MAJOR@
-      - name: Download every shard's unit tests
-        uses: actions/download-artifact@v8
-        with:
-          path: unit-test-builds
-          pattern: build-coverage-unit-tests-shard-*
-      - name: Unpack the build trees
-        run: |
-          mkdir -p build
-          ls unit-test-builds | wc -l
-          for archive in unit-test-builds/*/build.tar.zst; do
-            tar -C build --zstd -xf "$archive"
-            rm "$archive"
-          done
-      - id: shard
-        name: Choose the shard's unit tests and their cases
-        run: |
-          grep -oP 'add_unit_test\(\K[^)]+' \
-            test/src/unit/CMakeLists.txt \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/programs"
-          wc -l < "$RUNNER_TEMP/programs"
-          images=$(sed 's|^|build/test/|' "$RUNNER_TEMP/programs" | tr '\n' ' ')
-          echo "images=${images}" >> "$GITHUB_OUTPUT"
-          ctest --test-dir build/test/src/unit --show-only=json-v1 \
-            | jq -r --rawfile programs "$RUNNER_TEMP/programs" '
-              ($programs | split("\n") | map(select(. != ""))
-                | map({key: ., value: true}) | from_entries) as $chosen
-              | .tests[]
-              | select($chosen[(.command[0] // "") | split("/") | last])
-              | .name' > "$RUNNER_TEMP/cases"
-          wc -l < "$RUNNER_TEMP/cases"
-          if [ ! -s "$RUNNER_TEMP/cases" ]; then
-            echo "::error::CTest lists no case of the programs shard" \
-              "${{ matrix.shard }} runs"
-            exit 1
-          fi
-      - name: Report free space before tests
-        run: df -h /
-      - name: Seed profile pools
-        uses: ./.github/actions/seed-profile-pools
-        with:
-          images: ${{ steps.shard.outputs.images }}
-      - name: Unit tests
-        run: >-
-          ctest --test-dir build/test/src/unit --verbose --timeout 60
-          --tests-from-file "$RUNNER_TEMP/cases"
-      - if: always()
-        name: Report free space after tests
-        run: df -h /
-      - name: Merge profraw
-        uses: ./.github/actions/merge-profiles
-        with:
-          output: unit-shard-${{ matrix.shard }}.profdata
-          paths: profraw/*.profraw
-      - name: Upload profdata
-        uses: actions/upload-artifact@v7
-        with:
-          name: profdata-unit-shard-${{ matrix.shard }}
-          path: unit-shard-${{ matrix.shard }}.profdata
-          retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
   unit-test-macos-26-arm64-clang:
     if: ${{ !cancelled() && !failure() }}
     needs: build-macos-26-arm64-clang

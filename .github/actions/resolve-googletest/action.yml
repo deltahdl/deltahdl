@@ -5,10 +5,11 @@ description: >-
   DELTAHDL_GOOGLETEST_URL so that the CMake configure which follows reads
   that copy instead of asking github.com for it. The cache-googletest job
   runs it once and hands its outputs to the jobs after the coverage library
-  through fetch-googletest; clang-tidy-test and clang-include-cleaner-headers
-  need no job, so they cannot read cache-googletest's outputs, and
-  clang-include-cleaner-headers and each shard of clang-tidy-test run it
-  themselves, downloading only a release the cache does not yet hold.
+  through fetch-googletest; lint-tests-with-clang-tidy and
+  clang-include-cleaner-headers need no job, so they cannot read
+  cache-googletest's outputs, and clang-include-cleaner-headers and each
+  shard of lint-tests-with-clang-tidy run it themselves, downloading only a
+  release the cache does not yet hold.
 name: Resolve googletest
 outputs:
   sha256:
