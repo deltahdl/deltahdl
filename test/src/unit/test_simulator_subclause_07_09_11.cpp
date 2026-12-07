@@ -557,4 +557,122 @@ TEST(AssocLiteral, AnAssocValuedParameterHoldsEachKeysInnerArray) {
   }
 }
 
+constexpr std::string_view kMapTypes =
+    "  typedef int smap_t [string];\n"
+    "  typedef int imap_t [int];\n"
+    "  typedef int wmap_t [*];\n"
+    "  typedef int nmap_t [int][string];\n";
+
+constexpr std::string_view kTypedMapDecls =
+    "  smap_t s = smap_t'{\"a\": 1, \"b\": 2};\n"
+    "  int t [string] = smap_t'{\"c\": 3};\n"
+    "  imap_t i = imap_t'{3: 4, -5: 6};\n"
+    "  wmap_t w = wmap_t'{8'h5: 7};\n"
+    "  int n [int][string] = nmap_t'{1: smap_t'{\"d\": 8}, 2: '{\"e\": 9}};\n";
+
+constexpr std::string_view kTypedMapsPrinted = "2 1 2 1 3 2 4 6 7 2 8 9 1\n";
+
+std::string TypedMapReads(std::string_view prefix) {
+  return std::format(
+      "  initial $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d "
+      "%0d\",\n"
+      "      {0}s.num(), {0}s[\"a\"], {0}s[\"b\"], {0}t.num(), {0}t[\"c\"],\n"
+      "      {0}i.num(), {0}i[3], {0}i[-5], {0}w[8'h5], {0}n.num(),\n"
+      "      {0}n[1][\"d\"], {0}n[2][\"e\"], {0}n[1].num());\n",
+      prefix);
+}
+
+TEST(AssocLiteral, ATypedPatternGivenAsAWholeInitializerFillsTheArray) {
+  ExpectPrintedInEveryNetBodyPlace(
+      kMapTypes, std::format("{}{}", kTypedMapDecls, TypedMapReads("")),
+      kTypedMapsPrinted);
+  const std::string kScopes[] = {
+      std::format("package pk;\n{}{}endpackage\nmodule t;\n{}endmodule\n",
+                  kMapTypes, kTypedMapDecls, TypedMapReads("pk::")),
+      std::format("package pk;\n{}{}endpackage\nmodule t;\n  import pk::*;\n"
+                  "{}endmodule\n",
+                  kMapTypes, kTypedMapDecls, TypedMapReads("")),
+      std::format("{}{}module t;\n{}endmodule\n", kMapTypes, kTypedMapDecls,
+                  TypedMapReads("")),
+  };
+  for (const std::string& src : kScopes) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), kTypedMapsPrinted) << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
+}
+
+TEST(AssocLiteral, AParameterGivenATypedPatternHoldsItsEntries) {
+  constexpr std::string_view kParams =
+      "  typedef int smap_t [string];\n"
+      "  typedef int imap_t [int];\n"
+      "  parameter int PS [string] = smap_t'{\"a\": 1, \"b\": 2};\n"
+      "  localparam int LI [int] = imap_t'{3: 4};\n";
+  constexpr std::string_view kReads =
+      "  initial $display(\"%0d %0d %0d %0d\", @PS.num(), @PS[\"b\"],\n"
+      "      @LI.num(), @LI[3]);\n";
+  const std::string kPlaces[] = {
+      "module t;\n" + std::string(kParams) + AssocValuedBody(kReads, "") +
+          "endmodule\n",
+      "package pk;\n" + std::string(kParams) + "endpackage\nmodule t;\n" +
+          AssocValuedBody(kReads, "pk::") + "endmodule\n",
+      std::string(kParams) + "module t;\n" + AssocValuedBody(kReads, "") +
+          "endmodule\n",
+  };
+  for (const std::string& src : kPlaces) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), "2 2 1 4\n") << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
+}
+
+constexpr std::string_view kBlockTypedMaps =
+    "    automatic smap_t a = smap_t'{\"a\": 1, \"b\": 2};\n"
+    "    automatic int r [int] = imap_t'{-1: 5};\n"
+    "    int s [string];\n"
+    "    s = smap_t'{\"x\": 7, \"y\": 8};\n"
+    "    s = smap_t'{\"c\": 3};\n"
+    "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", a.num(), a[\"b\"], r[-1],\n"
+    "        s.num(), s[\"c\"], s.exists(\"x\"), s.exists(\"y\"));\n";
+
+TEST(AssocLiteral, ATypedPatternFillsABlocksArrayAndReplacesAnArraysEntries) {
+  const std::string kPlaces[] = {
+      std::format("module t;\n{}  initial begin\n{}  end\nendmodule\n",
+                  kMapTypes, kBlockTypedMaps),
+      std::format("module t;\n{}  initial fork\n    begin\n{}    end\n"
+                  "  join\nendmodule\n",
+                  kMapTypes, kBlockTypedMaps),
+      std::format("module t;\n{}  function automatic void show();\n{}"
+                  "  endfunction\n  initial show();\nendmodule\n",
+                  kMapTypes, kBlockTypedMaps),
+      std::format("module t;\n{}  task automatic show();\n{}  endtask\n"
+                  "  initial show();\nendmodule\n",
+                  kMapTypes, kBlockTypedMaps),
+  };
+  for (const std::string& src : kPlaces) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), "2 2 5 1 3 0 0\n") << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
+}
+
+TEST(AssocLiteral, ATypedPatternNamedThroughAPackageFillsTheArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  typedef int smap_t [string];\n"
+                       "  int s [string];\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  int m [string] = pk::smap_t'{\"f\": 5, \"g\": 6};\n"
+                       "  initial begin\n"
+                       "    pk::s = pk::smap_t'{\"z\": 4};\n"
+                       "    $display(\"%0d %0d %0d %0d\", m.num(), m[\"g\"],\n"
+                       "        pk::s.num(), pk::s[\"z\"]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 6 1 4\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

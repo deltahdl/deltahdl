@@ -367,7 +367,9 @@ static void StoreAssocDeclDefault(const Expr* value, AssocArrayObject* aa,
 
 void InitAssocFromDeclInit(const Expr* init, AssocArrayObject* aa,
                            SimContext& ctx, Arena& arena) {
-  if (!init || init->kind != ExprKind::kAssignmentPattern) return;
+  if (init == nullptr) return;
+  init = UnwrapTypedPattern(init);
+  if (init->kind != ExprKind::kAssignmentPattern) return;
   for (size_t i = 0; i < init->pattern_keys.size(); ++i) {
     if (i >= init->elements.size()) break;
     const auto* key = init->pattern_keys[i];

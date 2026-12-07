@@ -56,9 +56,11 @@ static AssocArrayObject* AssocLiteralTarget(const Expr* lhs, SimContext& ctx,
 }
 
 bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (!stmt->rhs || stmt->rhs->kind != ExprKind::kAssignmentPattern)
+  if (stmt->rhs == nullptr) return false;
+  const Expr* pattern = UnwrapTypedPattern(stmt->rhs);
+  if (pattern->kind != ExprKind::kAssignmentPattern ||
+      pattern->pattern_keys.empty())
     return false;
-  if (stmt->rhs->pattern_keys.empty()) return false;
   auto* aa = AssocLiteralTarget(stmt->lhs, ctx, arena);
   if (!aa) return false;
   aa->int_data.clear();
@@ -67,7 +69,7 @@ bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   aa->str_element_queues.clear();
   aa->int_element_assocs.clear();
   aa->str_element_assocs.clear();
-  InitAssocFromDeclInit(stmt->rhs, aa, ctx, arena);
+  InitAssocFromDeclInit(pattern, aa, ctx, arena);
   return true;
 }
 
