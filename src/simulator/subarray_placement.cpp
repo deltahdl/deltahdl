@@ -149,6 +149,8 @@ std::optional<bool> TypeKeySpread(std::string_view key, const SubarrayType& sub,
                                   SimContext& ctx, Arena& arena) {
   if (key == "default") return std::nullopt;
   if (TypedefMatches(key, sub, ctx, arena)) return false;
+  const ModuleItem* named = VisibleTypedef(key, ctx);
+  if (named != nullptr && !named->unpacked_dims.empty()) return std::nullopt;
   std::optional<PatternKeyType> type = ResolvePatternKeyType(key, ctx);
   if (type && sub.leaf != nullptr && PatternKeyMatches(*type, *sub.leaf))
     return true;
