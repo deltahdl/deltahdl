@@ -147,6 +147,9 @@ def failure_details(lines):
     return names + details[:DETAIL_LINES]
 
 
+TYPE_BODY = re.compile(r"^\s*(?:template\s*<.*>\s*)?(?:class|struct|union|enum)\b[^;(]*$")
+
+
 def header_name(line):
     found = HEADER.match(line)
     if not found or line.rstrip().endswith(";"):
@@ -176,6 +179,8 @@ def enclosing_function(source, number):
         if indent >= depth:
             continue
         depth = indent
+        if TYPE_BODY.match(line):
+            return ""
         name = header_name(line)
         if name:
             return name
@@ -216,7 +221,7 @@ class Push:
             if found is None:
                 if encloses(self.source(path), number, pattern):
                     return path
-            elif re.search(rf"(?:^|::|\s){re.escape(found)}\s*[<(]", signature):
+            elif found and re.search(rf"(?:^|::|\s){re.escape(found)}\s*[<(]", signature):
                 return path
         return None
 
