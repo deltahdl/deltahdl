@@ -258,6 +258,9 @@ constexpr std::string_view kWrongSizeTargets[] = {
     "int q [$][2][3]#'{'{default: qv}}",
     "int d [][2][3]#'{'{default: qv}}",
     "int f [int][2]#'{1: '{default: qv}}",
+    "int fq [$][2]#'{'{default: qv}}",
+    "int fd [][2]#'{'{default: qv}}",
+    "int a [2][3]#'{default: qv}",
     "int b [2][3]#'{int: qv}",
     "int c [3]#'{default: qv}",
 };
@@ -275,21 +278,63 @@ std::string WrongSizeMessage(uint32_t width) {
       width);
 }
 
+struct WrongSizeTarget {
+  std::string decl;
+  std::string name;
+  std::string value;
+};
+
+struct WrongSizePlace {
+  std::string_view text;
+  uint32_t width;
+  uint32_t line;
+};
+
+constexpr WrongSizePlace kWrongSizePlaces[] = {
+    {"module t;\n  int qv [$];\n  @ = !;\nendmodule\n", 0, 3},
+    {"module t;\n  int qv [$] = '{1, 2, 3};\n  @;\n  initial ^ = !;\n"
+     "endmodule\n",
+     96, 4},
+    {"package pk;\n  int qv [$];\n  @ = !;\nendpackage\nmodule t;\n"
+     "endmodule\n",
+     0, 3},
+    {"package pk;\n  @;\nendpackage\nmodule t;\n"
+     "  int qv [$] = '{1, 2, 3};\n  initial pk::^ = !;\nendmodule\n",
+     96, 6},
+    {"int qv [$];\n@ = !;\nmodule t;\nendmodule\n", 0, 2},
+    {"@;\nmodule t;\n  int qv [$] = '{1, 2, 3};\n  initial ^ = !;\n"
+     "endmodule\n",
+     96, 4},
+};
+
+std::string PlaceTarget(std::string_view text, const WrongSizeTarget& t) {
+  std::string out;
+  for (char ch : text) {
+    if (ch == '@') {
+      out += t.decl;
+    } else if (ch == '^') {
+      out += t.name;
+    } else if (ch == '!') {
+      out += t.value;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
 std::vector<WrongSizeRun> WrongSizeRuns() {
   std::vector<WrongSizeRun> runs;
   for (std::string_view target : kWrongSizeTargets) {
     const size_t kSplit = target.find('#');
     const std::string kDecl(target.substr(0, kSplit));
-    const std::string kName = kDecl.substr(4, 1);
-    const std::string kValue(target.substr(kSplit + 1));
-    runs.push_back(
-        {std::format("module t;\n  int qv [$];\n  {} = {};\nendmodule\n", kDecl,
-                     kValue),
-         WrongSizeMessage(0), 3});
-    runs.push_back({std::format("module t;\n  int qv [$] = '{{1, 2, 3}};\n  "
-                                "{};\n  initial {} = {};\nendmodule\n",
-                                kDecl, kName, kValue),
-                    WrongSizeMessage(96), 4});
+    const size_t kNameEnd = kDecl.find(' ', 4);
+    const WrongSizeTarget kTarget = {kDecl, kDecl.substr(4, kNameEnd - 4),
+                                     std::string(target.substr(kSplit + 1))};
+    for (const WrongSizePlace& place : kWrongSizePlaces) {
+      runs.push_back({PlaceTarget(place.text, kTarget),
+                      WrongSizeMessage(place.width), place.line});
+    }
   }
   return runs;
 }

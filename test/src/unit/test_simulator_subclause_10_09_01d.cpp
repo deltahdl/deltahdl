@@ -1,0 +1,316 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "fixture_simulator.h"
+#include "helpers_reported_error.h"
+
+using namespace delta;
+
+namespace {
+
+constexpr std::string_view kSources =
+    "package pk;\n"
+    "  int row [3] = '{1, 2, 3};\n"
+    "  localparam int prow [3] = '{1, 2, 3};\n"
+    "  int q1 [$] = '{21};\n"
+    "  localparam int pq1 [$] = '{21};\n"
+    "  int qv [$] = '{1, 2};\n"
+    "  localparam int pqv [$] = '{1, 2};\n"
+    "endpackage\n"
+    "int row [3] = '{4, 5, 6};\n"
+    "localparam int prow [3] = '{4, 5, 6};\n"
+    "int q1 [$] = '{22};\n"
+    "localparam int pq1 [$] = '{22};\n"
+    "int qv [$] = '{1, 2, 3};\n"
+    "localparam int pqv [$] = '{1, 2, 3};\n"
+    "module sub;\n"
+    "  int row [3] = '{7, 8, 9};\n"
+    "  localparam int prow [3] = '{7, 8, 9};\n"
+    "  int q1 [$] = '{23};\n"
+    "  localparam int pq1 [$] = '{23};\n"
+    "  int qv [$] = '{1, 2, 3, 4};\n"
+    "  localparam int pqv [$] = '{1, 2, 3, 4};\n"
+    "endmodule\n"
+    "class C;\n"
+    "  int row [3] = '{10, 11, 12};\n"
+    "  int q1 [$] = '{24};\n"
+    "  int qv [$] = '{1, 2, 3, 4, 5};\n"
+    "  static int srow [3] = '{16, 17, 18};\n"
+    "endclass\n"
+    "class D extends C;\n"
+    "  int pad;\n"
+    "endclass\n"
+    "module top;\n"
+    "  typedef int row_t [3];\n"
+    "  sub u ();\n"
+    "  C c;\n"
+    "  D dh;\n"
+    "  int row [3] = '{13, 14, 15};\n"
+    "  localparam int prow [3] = '{13, 14, 15};\n"
+    "  int q1 [$] = '{25};\n"
+    "  localparam int pq1 [$] = '{25};\n"
+    "  int qv [$] = '{1, 2, 3, 4, 5, 6};\n"
+    "  localparam int pqv [$] = '{1, 2, 3, 4, 5, 6};\n";
+
+struct NamedArray {
+  std::string_view name;
+  std::string_view printed;
+};
+
+struct Namings {
+  std::vector<NamedArray> variables;
+  std::vector<NamedArray> parameters;
+};
+
+struct Item {
+  std::string_view declared;
+  std::string_view pattern;
+  std::string_view name;
+  std::vector<std::string_view> reads;
+  std::string_view printed;
+};
+
+using ItemList = std::vector<Item>;
+
+std::string Fill(std::string_view text, std::string_view with) {
+  std::string out;
+  for (char ch : text) {
+    if (ch == '#') {
+      out += with;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+std::string Display(const Item& item) {
+  std::string format;
+  std::string args;
+  for (std::string_view read : item.reads) {
+    format += format.empty() ? "%0d" : " %0d";
+    args += std::format(", {}{}", item.name, read);
+  }
+  return std::format("$display(\"{}\"{});\n", format, args);
+}
+
+std::string Declarations(const ItemList& items, std::string_view indent,
+                         std::string_view qualifier, std::string_view source) {
+  std::string out;
+  for (const Item& item : items) {
+    out += std::format("{}{}{}", indent, qualifier, item.declared);
+    if (!source.empty())
+      out += std::format(" = {}", Fill(item.pattern, source));
+    out += ";\n";
+  }
+  return out;
+}
+
+std::string Assignments(const ItemList& items, std::string_view indent,
+                        std::string_view source) {
+  std::string out;
+  for (const Item& item : items) {
+    out += std::format("{}{} = {};\n", indent, item.name,
+                       Fill(item.pattern, source));
+  }
+  return out;
+}
+
+std::string Displays(const ItemList& items, std::string_view indent) {
+  std::string out;
+  for (const Item& item : items)
+    out += std::format("{}{}", indent, Display(item));
+  return out;
+}
+
+std::string InFunction(const std::string& body) {
+  return "  function automatic void f();\n" + body +
+         "  endfunction\n  initial begin\n    c = new;\n    dh = new;\n    "
+         "f();\n  end\n";
+}
+
+std::vector<std::string> ProcedureDesigns(const ItemList& items,
+                                          std::string_view source) {
+  const std::string kHead(kSources);
+  const std::string kBlock =
+      "  initial begin\n    c = new;\n    dh = new;\n    begin\n" +
+      Declarations(items, "      ", "automatic ", source) +
+      Displays(items, "      ") + "    end\n  end\n";
+  const std::string kAssigned =
+      Declarations(items, "  ", "", "") +
+      "  initial begin\n    c = new;\n    dh = new;\n" +
+      Assignments(items, "    ", source) + Displays(items, "    ") + "  end\n";
+  const std::string kFunction =
+      Declarations(items, "    ", "automatic ", source) +
+      Displays(items, "    ");
+  const std::string kFunctionAssigned =
+      Declarations(items, "    ", "automatic ", "") +
+      Assignments(items, "    ", source) + Displays(items, "    ");
+  return {kHead + kBlock + "endmodule\n", kHead + kAssigned + "endmodule\n",
+          kHead + InFunction(kFunction) + "endmodule\n",
+          kHead + InFunction(kFunctionAssigned) + "endmodule\n"};
+}
+
+std::string StaticDesign(const ItemList& items, std::string_view source) {
+  return std::string(kSources) + Declarations(items, "  ", "", source) +
+         "  initial begin\n" + Displays(items, "    ") + "  end\nendmodule\n";
+}
+
+std::string Expected(const ItemList& items, std::string_view printed) {
+  std::string out;
+  for (const Item& item : items)
+    out += std::format("{}\n", Fill(item.printed, printed));
+  return out;
+}
+
+void ExpectRunPrints(const std::string& src, const std::string& expected) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(src, f), expected) << src;
+  EXPECT_FALSE(f.has_errors) << src;
+}
+
+Namings RowNamings() {
+  return {{{"pk::row", "1 2 3"},
+           {"$unit::row", "4 5 6"},
+           {"u.row", "7 8 9"},
+           {"c.row", "10 11 12"},
+           {"C::srow", "16 17 18"},
+           {"dh.row", "10 11 12"},
+           {"row", "13 14 15"}},
+          {{"pk::prow", "1 2 3"},
+           {"$unit::prow", "4 5 6"},
+           {"u.prow", "7 8 9"},
+           {"prow", "13 14 15"}}};
+}
+
+void ExpectEachNamingFills(const ItemList& items,
+                           const Namings& namings = RowNamings()) {
+  for (const NamedArray& array : namings.variables) {
+    for (const std::string& src : ProcedureDesigns(items, array.name))
+      ExpectRunPrints(src, Expected(items, array.printed));
+  }
+  for (const NamedArray& array : namings.parameters)
+    ExpectRunPrints(StaticDesign(items, array.name),
+                    Expected(items, array.printed));
+}
+
+uint32_t LineOfItem(const std::string& src, const Item& item,
+                    std::string_view name) {
+  const std::string kFilled = Fill(item.pattern, name);
+  size_t pos = src.find(std::format("{} = {}", item.declared, kFilled));
+  if (pos == std::string::npos)
+    pos = src.find(std::format(" {} = {}", item.name, kFilled));
+  return static_cast<uint32_t>(
+             std::count(src.begin(), src.begin() + pos, '\n')) +
+         1;
+}
+
+void ExpectEachItemReported(const std::string& src, const ItemList& items,
+                            const NamedArray& queue) {
+  SimFixture f;
+  RunCapture(src, f);
+  const std::string kMessage = std::format(
+      "the {}-bit value for a type or default key cannot be cast to its "
+      "32-bit element",
+      queue.printed);
+  for (const Item& item : items) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kMessage,
+                              LineOfItem(src, item, queue.name), "6.24.3"))
+        << item.name << "\n"
+        << src;
+  }
+}
+
+std::vector<std::string_view> SixLeaves() {
+  return {"[0][0]", "[0][1]", "[0][2]", "[1][0]", "[1][1]", "[1][2]"};
+}
+
+TEST(NamedArrayItem, AnArrayNamedThroughAScopeOrHandleFillsItsPatternItem) {
+  const ItemList kItems = {
+      {"int g [int][3]",
+       "'{1: #, default: #}",
+       "g",
+       {"[1][0]", "[1][1]", "[1][2]", "[5][0]", "[5][1]", "[5][2]"},
+       "# #"},
+      {"int q [$][3]", "'{#, #}", "q", SixLeaves(), "# #"},
+      {"int d [][3]", "'{#, #}", "d", SixLeaves(), "# #"},
+      {"int k [int][2][3]",
+       "'{4: '{0: #, default: #}}",
+       "k",
+       {"[4][0][0]", "[4][0][1]", "[4][0][2]", "[4][1][0]", "[4][1][1]",
+        "[4][1][2]"},
+       "# #"},
+      {"int m [2][3]", "'{#, #}", "m", SixLeaves(), "# #"},
+      {"int dm [2][3]", "'{default: #}", "dm", SixLeaves(), "# #"},
+      {"int tm [2][3]", "'{row_t: #}", "tm", SixLeaves(), "# #"},
+  };
+  ExpectEachNamingFills(kItems);
+}
+
+TEST(NamedArrayItem, AnArrayNamedThroughAScopeOrHandleIsItsElementsInAConcat) {
+  const std::vector<std::string_view> kFour = {"[0]", "[1]", "[2]", "[3]"};
+  const ItemList kItems = {
+      {"int fa [4]", "{#, 4}", "fa", kFour, "# 4"},
+      {"int da []", "{#, 4}", "da", kFour, "# 4"},
+      {"int qa [$]", "{#, 4}", "qa", kFour, "# 4"},
+  };
+  ExpectEachNamingFills(kItems);
+}
+
+ItemList QueueKeyItems() {
+  const std::vector<std::string_view> kThree = {"[0]", "[1]", "[2]"};
+  const std::vector<std::string_view> kRow = {"[0][0]", "[0][1]"};
+  return {
+      {"int ca [3]", "'{default: #}", "ca", kThree, "# # #"},
+      {"int ka [3]", "'{int: #}", "ka", kThree, "# # #"},
+      {"int ba [2][3]", "'{default: #}", "ba", SixLeaves(), "# # # # # #"},
+      {"int fi [int][2]",
+       "'{1: '{default: #}}",
+       "fi",
+       {"[1][0]", "[1][1]"},
+       "# #"},
+      {"int fq [$][2]", "'{'{default: #}}", "fq", kRow, "# #"},
+      {"int fd [][2]", "'{'{default: #}}", "fd", kRow, "# #"},
+  };
+}
+
+TEST(NamedQueueKeyValue, AOneIntQueueNamedThroughAScopeOrHandleFillsEachInt) {
+  ExpectEachNamingFills(QueueKeyItems(), {{{"pk::q1", "21"},
+                                           {"$unit::q1", "22"},
+                                           {"u.q1", "23"},
+                                           {"c.q1", "24"},
+                                           {"q1", "25"}},
+                                          {{"pk::pq1", "21"},
+                                           {"$unit::pq1", "22"},
+                                           {"u.pq1", "23"},
+                                           {"pq1", "25"}}});
+}
+
+TEST(NamedQueueKeyValue,
+     AQueueOfAnotherSizeNamedThroughAScopeOrHandleIsReported) {
+  const ItemList kItems = QueueKeyItems();
+  const std::vector<NamedArray> kVariables = {{"pk::qv", "64"},
+                                              {"$unit::qv", "96"},
+                                              {"u.qv", "128"},
+                                              {"c.qv", "160"},
+                                              {"qv", "192"}};
+  for (const NamedArray& queue : kVariables) {
+    for (const std::string& src : ProcedureDesigns(kItems, queue.name))
+      ExpectEachItemReported(src, kItems, queue);
+  }
+  const std::vector<NamedArray> kParameters = {{"pk::pqv", "64"},
+                                               {"$unit::pqv", "96"},
+                                               {"u.pqv", "128"},
+                                               {"pqv", "192"}};
+  for (const NamedArray& queue : kParameters)
+    ExpectEachItemReported(StaticDesign(kItems, queue.name), kItems, queue);
+}
+
+}  // namespace

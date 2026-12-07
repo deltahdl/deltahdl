@@ -16,10 +16,13 @@
 #include "common/types.h"
 #include "elaborator/queue_dim.h"
 #include "lexer/token.h"
+#include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
+#include "simulator/class_object.h"
 #include "simulator/eval_array_class_queue.h"
+#include "simulator/eval_class_array.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/pattern_type_key.h"
@@ -110,11 +113,42 @@ bool TypedefMatches(std::string_view name, const SubarrayType& sub,
 const ArrayInfo* FixedArrayInfo(const Expr* name, SimContext& ctx,
                                 Arena& arena) {
   if (FindQueueOfBase(name, ctx, arena) != nullptr) return nullptr;
-  const ArrayInfo* info = ctx.FindArrayInfo(name->text);
+  const ArrayInfo* info = ctx.FindArrayInfo(ArrayRootKey(name, arena));
   if (info == nullptr || info->is_dynamic || info->is_queue ||
       info->elements_are_queues)
     return nullptr;
   return info;
+}
+
+struct NamedShape {
+  std::vector<FixedDimShape> dims;
+  PatternKeySubject leaf;
+};
+
+const ClassMember& DeclaredProperty(const ClassTypeInfo* type,
+                                    std::string_view name) {
+  auto named = [name](const ClassMember* m) { return m->name == name; };
+  const ClassTypeInfo* level = type;
+  while (std::ranges::none_of(level->decl->members, named))
+    level = level->parent;
+  return **std::ranges::find_if(level->decl->members, named);
+}
+
+std::optional<NamedShape> NamedArrayShape(const Expr* base, SimContext& ctx,
+                                          Arena& arena) {
+  if (const ArrayInfo* info = FixedArrayInfo(base, ctx, arena))
+    return NamedShape{ArrayInfoDims(*info), SubjectOfElement(*info, ctx)};
+  ClassArrayRef ref;
+  if (base->kind != ExprKind::kMemberAccess ||
+      !ResolveClassArray(base, ctx, arena, ref))
+    return std::nullopt;
+  const ClassTypeInfo* owner =
+      ref.obj != nullptr ? ref.obj->type : ref.static_owner;
+  const ClassTypeInfo::PropertyInfo& prop = *ref.prop;
+  return NamedShape{
+      {FixedDimShape{prop.array_size, prop.array_lo, prop.array_descending}},
+      *DeclaredElementSubject(DeclaredProperty(owner, prop.name).data_type,
+                              prop.width, prop.is_signed, ctx, arena)};
 }
 
 bool NamedArrayMatches(const Expr* value, const SubarrayType& sub,
@@ -126,15 +160,14 @@ bool NamedArrayMatches(const Expr* value, const SubarrayType& sub,
     ++levels;
     base = base->base;
   }
-  if (base->kind != ExprKind::kIdentifier) return false;
-  const ArrayInfo* info = FixedArrayInfo(base, ctx, arena);
-  if (info == nullptr) return false;
-  const std::vector<FixedDimShape> kDims = ArrayInfoDims(*info);
-  if (kDims.size() <= levels) return false;
-  const PatternKeySubject kLeaf = SubjectOfElement(*info, ctx);
-  return SameDims(std::span<const FixedDimShape>(kDims).subspan(levels),
+  if (base->kind != ExprKind::kIdentifier &&
+      base->kind != ExprKind::kMemberAccess)
+    return false;
+  const std::optional<NamedShape> kShape = NamedArrayShape(base, ctx, arena);
+  if (!kShape || kShape->dims.size() <= levels) return false;
+  return SameDims(std::span<const FixedDimShape>(kShape->dims).subspan(levels),
                   sub.dims) &&
-         LeavesMatch(&kLeaf, sub.leaf);
+         LeavesMatch(&kShape->leaf, sub.leaf);
 }
 
 bool ValueMatchesSubarray(const Expr* value, const SubarrayType& sub,
@@ -242,7 +275,8 @@ const std::optional<Logic4Vec>& LeafCastOf(SubarrayFallback& fallback,
 std::optional<Logic4Vec> CastArrayToLeaf(const Expr* value, uint32_t leaf_width,
                                          SimContext& ctx, Arena& arena) {
   std::vector<Logic4Vec> elems;
-  const QueueObject* queue = value->kind == ExprKind::kIdentifier
+  const QueueObject* queue = value->kind == ExprKind::kIdentifier ||
+                                     value->kind == ExprKind::kMemberAccess
                                  ? FindQueueOfBase(value, ctx, arena)
                                  : nullptr;
   if (queue != nullptr) {

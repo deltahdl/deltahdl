@@ -195,17 +195,19 @@ void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
                        src->elements.end());
     return;
   }
-  const ArrayInfo* info = item->kind == ExprKind::kIdentifier
-                              ? ctx.FindArrayInfo(item->text)
-                              : nullptr;
+  const std::string_view kKey = item->kind == ExprKind::kIdentifier
+                                    ? ArrayRootKey(item, arena)
+                                    : std::string_view();
+  const ArrayInfo* info = kKey.empty() ? nullptr : ctx.FindArrayInfo(kKey);
   if (info != nullptr) {
-    for (const Logic4Vec& e : CollectVecElements(item->text, *info, ctx, arena))
+    for (const Logic4Vec& e : CollectVecElements(kKey, *info, ctx, arena))
       q->elements.push_back(
           OwnRhsWords(SizedForQueueElement(*q, e, arena), arena));
     return;
   }
   std::vector<Logic4Vec> elems;
-  if (item->kind == ExprKind::kSelect &&
+  if ((item->kind == ExprKind::kSelect ||
+       item->kind == ExprKind::kMemberAccess) &&
       CollectArrayItemElements(item, ctx, arena, elems)) {
     for (const Logic4Vec& e : elems)
       q->elements.push_back(

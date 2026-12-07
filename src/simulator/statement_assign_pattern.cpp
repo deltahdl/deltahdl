@@ -19,6 +19,7 @@
 #include "simulator/eval_array_element_assoc.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_array_internal.h"
+#include "simulator/eval_class_array.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/evaluation.h"
@@ -270,11 +271,29 @@ void CollectArrayLeaves(std::string_view name, const ArrayInfo& ai,
   }
 }
 
+static bool CollectScopedArrayElements(const Expr* item, SimContext& ctx,
+                                       Arena& arena,
+                                       std::vector<Logic4Vec>& out) {
+  std::string_view key = ArrayRootKey(item, arena);
+  if (const ArrayInfo* info = ctx.FindArrayInfo(key)) {
+    CollectArrayLeaves(key, *info, ctx, out);
+    return true;
+  }
+  std::vector<Logic4Vec> elems;
+  if (!PropertyArrayElements(item, ctx, arena, elems)) return false;
+  out.insert(out.end(), elems.begin(), elems.end());
+  return true;
+}
+
 static bool CollectNamedArrayElements(const Expr* item, SimContext& ctx,
+                                      Arena& arena,
                                       std::vector<Logic4Vec>& out) {
+  if (item->kind == ExprKind::kMemberAccess)
+    return CollectScopedArrayElements(item, ctx, arena, out);
   if (item->kind != ExprKind::kIdentifier) return false;
-  if (auto* ai = ctx.FindArrayInfo(item->text)) {
-    CollectArrayLeaves(item->text, *ai, ctx, out);
+  std::string_view key = ArrayRootKey(item, arena);
+  if (auto* ai = ctx.FindArrayInfo(key)) {
+    CollectArrayLeaves(key, *ai, ctx, out);
     return true;
   }
   auto* q = ctx.FindQueue(item->text);
@@ -285,7 +304,7 @@ static bool CollectNamedArrayElements(const Expr* item, SimContext& ctx,
 
 bool CollectArrayItemElements(const Expr* item, SimContext& ctx, Arena& arena,
                               std::vector<Logic4Vec>& out) {
-  if (CollectNamedArrayElements(item, ctx, out)) return true;
+  if (CollectNamedArrayElements(item, ctx, arena, out)) return true;
   if (item->kind != ExprKind::kSelect) return false;
   if (CollectUnpackedSliceElements(item, ctx, arena, out)) return true;
   std::string prefix;
@@ -299,7 +318,7 @@ std::vector<Logic4Vec> CollectConcatElements(const Expr* rhs, SimContext& ctx,
                                              Arena& arena) {
   std::vector<Logic4Vec> elems;
   for (auto* item : rhs->elements) {
-    if (CollectNamedArrayElements(item, ctx, elems)) continue;
+    if (CollectNamedArrayElements(item, ctx, arena, elems)) continue;
     if (const Expr* pat = AsArrayConcatPattern(item, ctx)) {
       for (auto* elem : pat->elements) {
         elems.push_back(EvalExpr(elem, ctx, arena));
@@ -592,6 +611,18 @@ void CollectFixedArrayElements(std::string_view name, const ArrayInfo& ai,
   }
 }
 
+static bool CollectNamedFixedArray(const Expr* expr, SimContext& ctx,
+                                   Arena& arena, std::vector<Logic4Vec>& out) {
+  if (expr->kind == ExprKind::kMemberAccess)
+    return CollectScopedArrayElements(expr, ctx, arena, out);
+  if (expr->kind != ExprKind::kIdentifier) return false;
+  std::string_view key = ArrayRootKey(expr, arena);
+  const ArrayInfo* ai = ctx.FindArrayInfo(key);
+  if (ai == nullptr) return false;
+  CollectFixedArrayElements(key, *ai, ctx, out);
+  return true;
+}
+
 static bool CollectSliceOrCastElements(const Expr* expr, SimContext& ctx,
                                        Arena& arena,
                                        std::vector<Logic4Vec>& out) {
@@ -621,13 +652,7 @@ static void CollectQueueItem(const Expr* expr, SimContext& ctx, Arena& arena,
       return;
     }
   }
-  if (expr->kind == ExprKind::kIdentifier) {
-    auto* ai = ctx.FindArrayInfo(expr->text);
-    if (ai) {
-      CollectFixedArrayElements(expr->text, *ai, ctx, out);
-      return;
-    }
-  }
+  if (CollectNamedFixedArray(expr, ctx, arena, out)) return;
   if (TryCollectLocatorResult(expr, ctx, arena, out)) return;
   if (CollectSliceOrCastElements(expr, ctx, arena, out)) return;
   out.push_back(EvalExpr(expr, ctx, arena));
