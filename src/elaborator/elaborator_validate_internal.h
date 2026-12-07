@@ -447,17 +447,26 @@ class BodyDeclScopes {
     bool automatic = false;
   };
 
+  struct TypeDecl {
+    const ModuleItem* item = nullptr;
+    size_t depth = 0;
+  };
+
   explicit BodyDeclScopes(bool default_auto) : default_auto_(default_auto) {}
 
   void DeclareFormal(const FunctionArg& arg);
 
   const Decl* Find(std::string_view name) const;
 
+  const std::vector<TypeDecl>& TypeDecls() const { return type_decls_; }
+
   void Walk(const Stmt* s, const std::function<void(const Stmt*)>& visit);
 
  private:
   bool default_auto_;
+  size_t depth_ = 0;
   std::vector<Decl> decls_;
+  std::vector<TypeDecl> type_decls_;
 };
 
 std::string UnitQualifiedName(const Expr& name);

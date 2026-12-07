@@ -6,6 +6,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 
@@ -24,6 +25,12 @@ const BodyDeclScopes::Decl* BodyDeclScopes::Find(std::string_view name) const {
   return nullptr;
 }
 
+static bool DeclaresTypeName(const Stmt* s) {
+  return s->kind == StmtKind::kBlockItemDecl &&
+         (s->decl_item->kind == ModuleItemKind::kTypedef ||
+          s->decl_item->kind == ModuleItemKind::kImportDecl);
+}
+
 void BodyDeclScopes::Walk(const Stmt* s,
                           const std::function<void(const Stmt*)>& visit) {
   if (s == nullptr) return;
@@ -32,8 +39,10 @@ void BodyDeclScopes::Walk(const Stmt* s,
         {s->var_name, &s->var_decl_type, &s->var_unpacked_dims,
          s->var_is_automatic || (default_auto_ && !s->var_is_static)});
   }
+  if (DeclaresTypeName(s)) type_decls_.push_back({s->decl_item, depth_});
   visit(s);
   size_t mark = decls_.size();
+  size_t type_mark = type_decls_.size();
   if (s->kind == StmtKind::kFor) {
     for (size_t i = 0; i < s->for_inits.size(); ++i) {
       if (s->for_init_types[i].kind == DataTypeKind::kImplicit) continue;
@@ -41,10 +50,15 @@ void BodyDeclScopes::Walk(const Stmt* s,
                         &kNoUnpackedDims, true});
     }
   }
+  const bool kOpensScope = s->kind == StmtKind::kBlock ||
+                           s->kind == StmtKind::kFork ||
+                           s->kind == StmtKind::kFor;
+  if (kOpensScope) ++depth_;
   ForEachChildStmt(s, [&](Stmt* const& sub) { Walk(sub, visit); });
-  if (s->kind == StmtKind::kBlock || s->kind == StmtKind::kFork ||
-      s->kind == StmtKind::kFor)
-    decls_.resize(mark);
+  if (!kOpensScope) return;
+  --depth_;
+  decls_.resize(mark);
+  type_decls_.resize(type_mark);
 }
 
 }  // namespace delta

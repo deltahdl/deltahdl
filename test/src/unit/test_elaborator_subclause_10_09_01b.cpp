@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <string>
+#include <string_view>
+#include <vector>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -326,6 +330,106 @@ TEST(ArrayPatternElaboration, AScopedTypeKeyCoversTheElementsOfItsType) {
   ExpectErrorsOn(diags, "keyed array pattern does not cover all elements",
                  {14, 15}, "10.9.1");
   ExpectNoErrorOn(diags, {11, 12, 13, 16});
+}
+
+constexpr std::string_view kNestedPrefixHead =
+    "package base;\n"
+    "  localparam int len = 3;\n"
+    "  typedef int row_t [3];\n"
+    "endpackage\n"
+    "package other;\n"
+    "  typedef int row_t [2];\n"
+    "endpackage\n"
+    "package aux;\n"
+    "  localparam int unused = 0;\n"
+    "endpackage\n"
+    "module m;\n"
+    "  typedef int row_t [2];\n"
+    "  typedef logic [3:0] nib_t;\n";
+
+struct NestedPrefix {
+  std::string_view types;
+  std::string_view prefix;
+  std::string_view target;
+  std::string_view matching;
+  std::string_view short_by_one;
+  std::string_view report;
+};
+
+constexpr std::string_view kTwoForThree =
+    "assignment pattern has 2 elements, but array dimension requires 3";
+constexpr std::string_view kOneForTwo =
+    "assignment pattern has 1 elements, but array dimension requires 2";
+
+constexpr NestedPrefix kNestedPrefixes[] = {
+    {"typedef int row_t [3];\n", "row_t", "int a [3];\n", "'{7, 8, 9}",
+     "'{7, 8}", kTwoForThree},
+    {"import base::*;\n", "row_t", "int a [3];\n", "'{7, 8, 9}", "'{7, 8}",
+     kTwoForThree},
+    {"import base::row_t;\n", "row_t", "int a [3];\n", "'{7, 8, 9}", "'{7, 8}",
+     kTwoForThree},
+    {"import base::row_t;\n", "type(row_t)", "int a [3];\n", "'{7, 8, 9}",
+     "'{7, 8}", kTwoForThree},
+    {"import base::*;\ntypedef row_t grid_t;\n", "grid_t", "int a [3];\n",
+     "'{7, 8, 9}", "'{7, 8}", kTwoForThree},
+    {"typedef base::row_t grid_t;\n", "grid_t", "int a [3];\n", "'{7, 8, 9}",
+     "'{7, 8}", kTwoForThree},
+    {"typedef int row_t [3];\nimport other::*;\n", "row_t", "int a [3];\n",
+     "'{7, 8, 9}", "'{7, 8}", kTwoForThree},
+    {"typedef int cell_t;\nimport base::len;\nimport aux::*;\n"
+     "import base::*;\n",
+     "row_t", "int a [3];\n", "'{7, 8, 9}", "'{7, 8}", kTwoForThree},
+    {"import base::*;\ntypedef row_t two_t [2];\n", "two_t", "int a [2][3];\n",
+     "'{'{1, 2, 3}, '{4, 5, 6}}", "'{'{1, 2, 3}}", kOneForTwo},
+    {"typedef nib_t [1:0] pair_t;\n", "pair_t", "logic [1:0][3:0] a;\n",
+     "'{4'h1, 4'h2}", "'{4'h1}", kOneForTwo},
+};
+
+std::vector<std::string> NestedPrefixSources(const NestedPrefix& prefix,
+                                             std::string_view pattern) {
+  const std::string kHead(kNestedPrefixHead);
+  const std::string kTypes(prefix.types);
+  const std::string kTarget(prefix.target);
+  const std::string kUse =
+      "a = " + std::string(prefix.prefix) + std::string(pattern) + ";\n";
+  const std::string kBody = kTypes + kTarget + kUse;
+  return {
+      kHead + "function automatic void f();\n" + kBody +
+          "endfunction\nendmodule\n",
+      kHead + "task automatic tk();\n" + kBody + "endtask\nendmodule\n",
+      kHead + "initial begin : b\n" + kBody + "end\nendmodule\n",
+      kHead + "initial begin\n" + kBody + "end\nendmodule\n",
+      kHead + "initial fork\n" + kBody + "join\nendmodule\n",
+      kHead + "function automatic void f();\nimport other::*;\n" + kTarget +
+          "begin\n" + kTypes + kUse + "end\nendfunction\nendmodule\n",
+      kHead + "function automatic void f();\n" + kTypes + kTarget +
+          "begin\nimport aux::*;\n" + kUse + "end\nendfunction\nendmodule\n",
+  };
+}
+
+TEST(ArrayPatternElaboration,
+     TypedPatternInANestedScopeCountedAgainstTheTypeTheScopeGives) {
+  for (const NestedPrefix& prefix : kNestedPrefixes) {
+    for (const std::string& src :
+         NestedPrefixSources(prefix, prefix.short_by_one)) {
+      ElabFixture f;
+      ElaborateSrc(src, f);
+      EXPECT_TRUE(
+          ReportedError(f.diag.Diagnostics(), prefix.report,
+                        LineHolding(src, std::string(prefix.prefix) +
+                                             std::string(prefix.short_by_one)),
+                        "10.9.1"))
+          << src;
+    }
+  }
+}
+
+TEST(ArrayPatternElaboration,
+     TypedPatternInANestedScopeMatchingTheTypeTheScopeGivesOk) {
+  for (const NestedPrefix& prefix : kNestedPrefixes) {
+    for (const std::string& src : NestedPrefixSources(prefix, prefix.matching))
+      EXPECT_TRUE(ElabOk(src)) << src;
+  }
 }
 
 }  // namespace

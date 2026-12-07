@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstddef>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -85,6 +86,101 @@ static std::optional<PrefixArrayType> TypedefPrefixType(
   return PrefixArrayType{&scope.typedefs.find(name)->second, {}};
 }
 
+namespace {
+struct BodyTypeMatch {
+  const ModuleItem* local_typedef = nullptr;
+  size_t at = 0;
+  std::string imported_key;
+};
+
+using TypeDeclList = std::vector<BodyDeclScopes::TypeDecl>;
+}  // namespace
+
+static bool DeclaresLocally(const ModuleItem* item, std::string_view name) {
+  if (item->kind == ModuleItemKind::kTypedef) return item->name == name;
+  return !item->import_item.is_wildcard && item->import_item.item_name == name;
+}
+
+static BodyTypeMatch LocalMatch(const ModuleItem* item, size_t at) {
+  if (item->kind == ModuleItemKind::kTypedef)
+    return BodyTypeMatch{item, at, {}};
+  return BodyTypeMatch{nullptr, at,
+                       std::format("{}::{}", item->import_item.package_name,
+                                   item->import_item.item_name)};
+}
+
+static std::optional<BodyTypeMatch> MatchInScope(const TypeDeclList& decls,
+                                                 size_t first, size_t end,
+                                                 std::string_view name,
+                                                 const TypedefMap& typedefs) {
+  for (size_t i = end; i > first; --i) {
+    if (DeclaresLocally(decls[i - 1].item, name))
+      return LocalMatch(decls[i - 1].item, i - 1);
+  }
+  for (size_t i = first; i < end; ++i) {
+    const ModuleItem* item = decls[i].item;
+    if (item->kind != ModuleItemKind::kImportDecl ||
+        !item->import_item.is_wildcard)
+      continue;
+    std::string key =
+        std::format("{}::{}", item->import_item.package_name, name);
+    if (typedefs.contains(key))
+      return BodyTypeMatch{nullptr, i, std::move(key)};
+  }
+  return std::nullopt;
+}
+
+static std::optional<BodyTypeMatch> FindBodyType(std::string_view name,
+                                                 size_t end,
+                                                 const TypeDeclList& decls,
+                                                 const TypedefMap& typedefs) {
+  while (end > 0) {
+    size_t first = end - 1;
+    while (first > 0 && decls[first - 1].depth == decls[end - 1].depth) --first;
+    if (auto match = MatchInScope(decls, first, end, name, typedefs))
+      return match;
+    end = first;
+  }
+  return std::nullopt;
+}
+
+static std::optional<PrefixArrayType> BodyPrefixType(
+    std::string_view name, size_t end, const TypedPatternScope& scope);
+
+static std::optional<PrefixArrayType> LocalTypedefType(
+    const ModuleItem* td, size_t at, const TypedPatternScope& scope) {
+  const DataType& type = td->typedef_type;
+  if (type.kind != DataTypeKind::kNamed || type.packed_dim_left != nullptr)
+    return PrefixArrayType{&type, td->unpacked_dims};
+  std::optional<PrefixArrayType> named =
+      type.scope_name.empty()
+          ? BodyPrefixType(type.type_name, at, scope)
+          : TypedefPrefixType(
+                std::format("{}::{}", type.scope_name, type.type_name), scope);
+  return named.transform([td](PrefixArrayType inner) {
+    inner.unpacked_dims.insert(inner.unpacked_dims.begin(),
+                               td->unpacked_dims.begin(),
+                               td->unpacked_dims.end());
+    return inner;
+  });
+}
+
+static std::optional<PrefixArrayType> BodyPrefixType(
+    std::string_view name, size_t end, const TypedPatternScope& scope) {
+  std::optional<BodyTypeMatch> match =
+      FindBodyType(name, end, scope.body->TypeDecls(), scope.typedefs);
+  if (!match.has_value()) return TypedefPrefixType(name, scope);
+  if (match->local_typedef != nullptr)
+    return LocalTypedefType(match->local_typedef, match->at, scope);
+  return TypedefPrefixType(match->imported_key, scope);
+}
+
+static std::optional<PrefixArrayType> NamedPrefixType(
+    std::string_view name, const TypedPatternScope& scope) {
+  if (scope.body == nullptr) return TypedefPrefixType(name, scope);
+  return BodyPrefixType(name, scope.body->TypeDecls().size(), scope);
+}
+
 static std::optional<PrefixArrayType> TypeRefExprType(
     const Expr* ref, const TypedPatternScope& scope) {
   std::string_view name = ExprIdent(ref->lhs);
@@ -106,14 +202,14 @@ static std::optional<PrefixArrayType> TypeValuePrefixType(
     const DataType* written, const TypedPatternScope& scope) {
   if (written->kind == DataTypeKind::kNamed &&
       written->packed_dim_left == nullptr && written->scope_name.empty())
-    return TypedefPrefixType(written->type_name, scope);
+    return NamedPrefixType(written->type_name, scope);
   return PrefixArrayType{written, {}};
 }
 
 static std::optional<PrefixArrayType> PrefixType(
     const Expr* cast, const TypedPatternScope& scope) {
   const Expr* ref = cast->rhs;
-  if (ref == nullptr) return TypedefPrefixType(cast->text, scope);
+  if (ref == nullptr) return NamedPrefixType(cast->text, scope);
   if (ref->kind != ExprKind::kTypeRef)
     return TypedefPrefixType(ScopedTypedefKey(ref), scope);
   if (ref->type_value != nullptr)

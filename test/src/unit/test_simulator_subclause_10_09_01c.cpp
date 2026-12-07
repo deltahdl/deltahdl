@@ -586,8 +586,16 @@ std::vector<std::string> ScopeSources(bool assigned, std::string_view types,
   };
 }
 
+constexpr std::string_view kModuleRow =
+    "typedef int row_t [2];\n"
+    "int mw [2][2] = '{row_t: '{8, 9}};\n";
+
 std::vector<std::string> NestedScopeSources(bool assigned) {
-  std::vector<std::string> sources = ScopeSources(assigned, kLocalTypes, {});
+  std::vector<std::string> sources;
+  for (std::string_view outer : {std::string_view(), kModuleRow}) {
+    for (const std::string& src : ScopeSources(assigned, kLocalTypes, outer))
+      sources.push_back(src);
+  }
   const LocalBody kPlain = NestedPatternBody(assigned, "", kLocalTypes);
   sources.push_back(
       InModule("class C;\n" + kPlain.decls + "function void show();\n" +
@@ -634,10 +642,6 @@ constexpr std::string_view kRenamingPackage =
     "  typedef int row_t [3];\n"
     "  typedef row_t grid_t;\n"
     "endpackage\n";
-
-constexpr std::string_view kModuleRow =
-    "typedef int row_t [2];\n"
-    "int m [2][2] = '{row_t: '{8, 9}};\n";
 
 constexpr std::string_view kImportedTypes[] = {
     "import base::*;\ntypedef row_t grid_t;\n",
