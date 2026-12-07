@@ -21,6 +21,11 @@ GAP = re.compile(
 LEFT_OUT = re.compile(r"##\[error\]the \w+ export leaves out (.+?), which")
 TEST_RUN = re.compile(r"\[ RUN      \] (\S+)")
 TEST_FAILED = re.compile(r"\[  FAILED  \] (\S+) \(\d+ ms\)")
+HEADER = re.compile(
+    r"^\s*(?!(?:return|else|case|throw|delete|new|goto|co_return)\b)"
+    r"[\w:<>*&,\s]*?[\w>*&]\s+[*&]?([~\w:]+)\s*\("
+)
+NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch", "sizeof", "alignof", "decltype", "static_assert"}
 COMPILER = re.compile(r"\S+\.(?:c|cc|cpp|h|hpp|py|sv):\d+(?::\d+)?: (?:fatal error|error|warning):")
 TEST_BLOCK_LINES = 40
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
@@ -142,6 +147,43 @@ def failure_details(lines):
     return names + details[:DETAIL_LINES]
 
 
+def header_name(line):
+    found = HEADER.match(line)
+    if not found or line.rstrip().endswith(";"):
+        return None
+    name = found.group(1).split("::")[-1]
+    return None if name in NOT_FUNCTIONS else name
+
+
+def enclosing_function(source, number):
+    lines = source.splitlines()
+    target = min(number, len(lines)) - 1
+    while target >= 0 and not lines[target].strip():
+        target -= 1
+    if target < 0:
+        return None
+    own = header_name(lines[target])
+    if own:
+        return own
+    depth = len(lines[target]) - len(lines[target].lstrip())
+    if lines[target].strip().startswith("}"):
+        depth += 1
+    for line in reversed(lines[:target]):
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("//", "#", "}")):
+            continue
+        indent = len(line) - len(line.lstrip())
+        if indent >= depth:
+            continue
+        depth = indent
+        name = header_name(line)
+        if name:
+            return name
+        if indent == 0:
+            return None
+    return None
+
+
 def encloses(source, number, pattern):
     lines = source.splitlines()
     for line in reversed(lines[:number]):
@@ -165,10 +207,16 @@ class Push:
             self.sources[path] = run(["git", "show", f"{self.sha}:{path}"], check=False)
         return self.sources[path]
 
-    def gap_file(self, number, name):
-        pattern = re.compile(rf"\b{re.escape(name)}\s*\(")
+    def gap_file(self, number, signature):
+        pattern = re.compile(rf"\b{re.escape(bare_name(signature))}\s*\(")
         for path, numbers in self.added.items():
-            if number in numbers and encloses(self.source(path), number, pattern):
+            if number not in numbers:
+                continue
+            found = enclosing_function(self.source(path), number)
+            if found is None:
+                if encloses(self.source(path), number, pattern):
+                    return path
+            elif re.search(rf"(?:^|::|\s){re.escape(found)}\s*[<(]", signature):
                 return path
         return None
 
@@ -185,7 +233,7 @@ def coverage_findings(slug, push, job):
         message = line.split("##[error]", 1)[1]
         gap, left = GAP.search(line), LEFT_OUT.search(line)
         if gap:
-            path = push.gap_file(int(gap.group(1) or gap.group(2)), bare_name(gap.group(3)))
+            path = push.gap_file(int(gap.group(1) or gap.group(2)), gap.group(3))
             if path:
                 findings.append(f"{job['name']}: {message} [{path}]")
         elif left:
