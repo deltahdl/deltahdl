@@ -1,11 +1,11 @@
 ---
 name: lrm-source-of-truth
-description: "~/IEEE 1800-2023.pdf (IEEE 1800-2023) decides what the code must do; every statement of what it requires rests on text read in the session, nothing is inferred, and a silence in the text is filed as a 'needs decision' issue, never filled; the standard beats the linter."
+description: "~/IEEE 1800-2023.pdf (IEEE 1800-2023) decides what the code must do; every statement of what it requires rests on text read in the session, every statement of what deltahdl does carries the clause that judges it, nothing is inferred, and a silence in the text is filed as a 'needs decision' issue, never filled; the standard beats the linter."
 metadata:
   node_type: memory
   type: feedback
   originSessionId: b425c181-0dc9-4105-9628-ad8462acdd57
-  modified: 2026-11-10T05:08:17.088Z
+  modified: 2026-12-07T04:14:38.008Z
 ---
 
 # The LRM is the source of truth
@@ -22,4 +22,12 @@ Nothing about the standard is inferred. Every claim of what it requires, allows 
 
 **Why:** On 2026-12-06 a red-run fix went out resting on readings the text never states. It took §6.24.3's rules from deltahdl's error message, cited §27.4 for a sentence it does not contain, assumed that §10.8's default-correspondence rule governs an associative literal's `default:`, and treated a typed associative pattern as legal. That happened although this rule was already here, because recalling the rule was not the same as opening the clause.
 
-**How to apply:** Before writing a claim about the standard, print the clause with `python3 .claude/scripts/lrm.py show <clause>` (`--doc 1800.2-2020` for UVM; `search <regex>` finds where a term appears) and find the sentence. If it is not there, write that the standard does not say, and stop there. Hooks enforce this, since a memory is not always recalled: the rule's text arrives with every prompt, commit, gh issue command, first edit and compaction, and a commit message, issue text, new `Subclause("…")` or answer that cites a clause not printed whole since the last compaction is refused, as is a sentence stating a requirement with no clause.
+A finding is the gap between what deltahdl does and what a clause says, so state both, every time: in a summary, an issue title, a commit or a table row. "X is reported" or "X is checked as Y" says nothing until the cited sentence shows why that outcome is wrong, and a behaviour seen only by reading the code is called traced, not observed.
+
+**Why:** On 2026-12-07 a summary listed new defects by behaviour alone, such as a class parameter's typed-pattern value being reported as not constant, without the clauses (§A.2.4, §A.8.3, §A.8.4, §10.9) that make that value a constant expression. The user had already asked once in the same session for every statement to be backed by the LRM.
+
+The same holds for every statement of what deltahdl, a test or a CI run does, even in a status note written while waiting: the paragraph or item that says it also says what the clause requires there and whether deltahdl meets it. "A package-scoped array is taken as a single value" is a "so what?" until a clause, shown and cited, says what the element is due to hold.
+
+**Why:** On 2026-12-07 the user asked a third time, after a status note described #5561's behaviour alone. The Stop hook then checked only sentences with normative words ("shall", "illegal", "the standard"), and a plain description of behaviour has none of them, so it passed.
+
+**How to apply:** Before writing a claim about the standard, print the clause with `python3 .claude/scripts/lrm.py show <clause>` (`--doc 1800.2-2020` for UVM; `search <regex>` finds where a term appears) and find the sentence. If it is not there, write that the standard does not say, and stop there. Hooks enforce this, since a memory is not always recalled: the rule's text arrives with every prompt, commit, gh issue command, first edit and compaction, and a commit message, issue text, new `Subclause("…")` or answer that cites a clause not printed whole since the last compaction is refused, as is a sentence stating a requirement with no clause, and, through `behaviour_problems` in `.claude/hooks/citations.py`, an answer paragraph or item that says what deltahdl, a test or a run does without citing a clause.

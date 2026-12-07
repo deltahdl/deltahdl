@@ -285,6 +285,7 @@ def change_findings(data, command, root):
         if message is not None:
             problems += message_problems("The commit message", message)
             problems += citations.text_problems(data, "The commit message", message, normative=True)
+            problems += citations.behaviour_problems("The commit message", message)
         entries = commit_entries(visible, root)
         found, noted = tree_findings(root, entries)
         problems += found + citations.diff_problems(data, entries)
@@ -338,6 +339,8 @@ def issue_text_problems(data, command, root):
             continue
         for kind, text in option_texts(command, start, tokens, root):
             problems += citations.text_problems(data, f"The issue {kind}", text, normative=kind == "body")
+            if kind in ("body", "comment"):
+                problems += citations.behaviour_problems(f"The issue {kind}", text, issue=True)
     return problems
 
 

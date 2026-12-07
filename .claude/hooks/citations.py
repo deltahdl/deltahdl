@@ -26,6 +26,22 @@ NORMATIVE = re.compile(
 )
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n\s*(?:[-*]|\d+\.)\s+|\n{2,}")
 CODE_SPAN = re.compile(r"`[^`\n]*`")
+BLOCK_END = re.compile(r"\n\s*\n|\n(?=\s*(?:[-*]|\d+\.)\s)")
+SUBJECT = re.compile(r"\bdeltahdl\b|`[^`\n]*`|\b[A-Z]\w+\.(?:DISABLED_)?[A-Z]\w+\b|\bsrc/|\btest/", re.I)
+BEHAVIOUR = re.compile(
+    r"\b(?:fails?|failed|failing|pass(?:es|ed)|prints?|printed|reads?|gives?|gave|returns?|returned|expected|due|"
+    r"taken as|takes?|treats?|treated|ignores?|ignored|accepts?|accepted|rejects?|rejected|refuses?|refused|"
+    r"reports?|reported|stores?|stored|fills?|filled|copies|copied|places?|placed|pads?|padded|drops?|dropped|"
+    r"evaluates?|evaluated|expands?|expanded|appends?|appended|matches|matched|keeps?|kept|leaves|"
+    r"creates?|created|writes?|wrote|finds?|found|resolves?|resolved|sets?|holds?|held|lands?)\b",
+    re.I,
+)
+CASE_ITEM = re.compile(r"[-*]\s+\[[ xX]\]\s")
+TOOLING = re.compile(
+    r"\.claude/|\bhooks?\b|\bmemor(?:y|ies)\b|\breminders?\b|\bcron\b|task list|judge_run|push_state|lrm\.py|settings\.json|"
+    r"clang-tidy|clang-format|llvm-cov|include-cleaner|coverage gate",
+    re.I,
+)
 
 
 def ledger_path(data):
@@ -194,6 +210,28 @@ def uncited_problems(label, text):
     return problems
 
 
+def behaviour_problems(label, text, issue=False):
+    problems, section = [], ""
+    for block in BLOCK_END.split(text):
+        block = " ".join(block.split())
+        if block.startswith("#"):
+            section = block.lstrip("#").strip().lower()
+            continue
+        if issue and (CASE_ITEM.match(block) or section == "where it is tested"):
+            continue
+        if not block or TOOLING.search(block) or cited(block, bare=True):
+            continue
+        if SUBJECT.search(block) and BEHAVIOUR.search(CODE_SPAN.sub("", block)):
+            problems.append(
+                f"{label} says what deltahdl, a test or a run does without the clause that judges it: "
+                f"'{block[:200]}'. In that same paragraph or item, say what IEEE 1800-2023 requires there, "
+                "citing a clause shown since the last compaction, and whether deltahdl meets it, traced or run. "
+                "A behaviour stated without its clause answers nothing; where no sentence settles it, say the "
+                "standard does not say and file it as 'needs decision'."
+            )
+    return problems
+
+
 def text_problems(data, label, text, normative):
     problems = unread_problems(data, label, cited(text, bare=True))
     if normative:
@@ -245,7 +283,8 @@ def hook_stop():
     transcript = data.get("transcript_path")
     if not transcript or not Path(transcript).is_file():
         return
-    problems = text_problems(data, "The answer", last_answer(transcript), normative=True)
+    answer = last_answer(transcript)
+    problems = text_problems(data, "The answer", answer, normative=True) + behaviour_problems("The answer", answer)
     if problems:
         print(json.dumps({"decision": "block", "reason": "\n".join(problems + [rules.LRM_RULES])}))
 

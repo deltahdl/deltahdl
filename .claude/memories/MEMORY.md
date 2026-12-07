@@ -14,7 +14,7 @@ session and the files are recalled by relevance.
 - [Adherence is the goal](adherence-is-the-goal.md) — full adherence to IEEE 1800-2023 is the only aim; never advise a release, a nearer finish line or fewer findings in its place.
 - [Every change is held against the LRM](every-change-is-held-against-the-lrm.md) — before anything under src/, test/ or lib/ changes, show the clauses it rests on and declare them with `lrm.py work`; edits and commits are refused until then, and the commit cites each.
 - [Code only where a clause backs it](code-only-where-a-clause-backs-it.md) — deltahdl holds only code that directly supports a clause; code no sentence backs is never written, and code found unbacked is filed as 'needs decision', its removal left to a person.
-- [The LRM is the source of truth](lrm-source-of-truth.md) — every claim about the standard cites a sentence read this session; nothing is inferred, deltahdl's diagnostics are never the source, and a silence is filed as 'needs decision'; `.claude/scripts/lrm.py show` prints a clause.
+- [The LRM is the source of truth](lrm-source-of-truth.md) — every claim about the standard cites a sentence read this session, and every statement of what deltahdl, a test or a run does carries in the same paragraph the clause that judges it and whether deltahdl meets it; nothing is inferred, deltahdl's diagnostics are never the source, and a silence is filed as 'needs decision'; `.claude/scripts/lrm.py show` prints a clause.
 - [A shall outranks an example and a can](shall-outranks-examples-and-can.md) — §1.5 and §1.10 settle a clash inside the standard; only two equal requirements go to a person.
 - [One edition only](single-edition-1800-2023.md) — IEEE 1800-2023 alone; another edition's numbering is translated to 2023 and never carried into deltahdl.
 - [Annex files are not edited](annex-files-are-not-edited.md) — `vpi_user.h` is Annex K.2's text byte for byte; a platform shim goes in the build, never in the file.
@@ -71,6 +71,7 @@ session and the files are recalled by relevance.
 ## Rules delivery
 
 - [Rules arrive through hooks](rules-arrive-through-hooks.md) — a checkable rule is blocked, and every other rule's text is shown at its commit, push, gh issue command, first edit, background command or compaction; nothing is left to memory or a timed reminder.
+- [A continue reminder is always scheduled](a-continue-reminder-is-always-scheduled.md) — keep one recurring cron saying to carry on with the work in hand, scheduled again whenever CronList shows none, because a broken-off response runs no Stop hook.
 
 ## Issues
 
