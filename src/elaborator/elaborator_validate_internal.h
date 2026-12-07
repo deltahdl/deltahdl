@@ -331,6 +331,7 @@ struct StructPatternTarget {
   const TypedefMap& typedefs;
   SourceLoc loc;
   DiagEngine& diag;
+  bool includes_unions;
 };
 const std::vector<StructMember>* StructMembersOf(const DataType& type,
                                                  const TypedefMap& typedefs);

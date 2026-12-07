@@ -9,6 +9,7 @@
 #include "elaborator/class_property_cont_assign.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/covergroup_variables.h"
+#include "elaborator/declaration_patterns.h"
 #include "elaborator/declared_types.h"
 #include "elaborator/default_pattern_values.h"
 #include "elaborator/dollar_contexts.h"
@@ -162,7 +163,11 @@ void Elaborator::ValidateModuleConstraints(const ModuleDecl* decl,
   }
   CheckIsunboundedArgs(decl, mod, diag_);
   CheckTimeformatArgs(decl, diag_);
-  CheckDollarOperands(decl, *unit_, InstanceParamsOf(*mod), diag_);
+  const InstanceParams kInstanceParams = InstanceParamsOf(*mod);
+  CheckDollarOperands(decl, *unit_, kInstanceParams, diag_);
+  CheckModuleDeclPatterns(*decl, kInstanceParams.overridden,
+                          {typedefs_, td_array_dims_, var_types_},
+                          {aggregate_typedef_names_, diag_});
   CheckVariableReadsInUnpackedDims(decl, var_types_, diag_);
   CheckUntypedDefaultPatternValues(decl, diag_);
   CheckContinuousPropertyWrites(decl, class_var_types_, unit_, diag_);

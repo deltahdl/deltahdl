@@ -38,7 +38,7 @@ struct DeclPatternSite {
 
 void CheckDeclPattern(const DeclPatternSite& site,
                       const DeclPatternScope& scope,
-                      const DeclPatternRules& rules);
+                      const DeclPatternRules& rules, bool includes_unions);
 
 void CheckScopeDeclPatterns(const std::vector<ModuleItem*>& items,
                             const std::vector<ClassDecl*>& classes,
@@ -48,9 +48,10 @@ void CheckScopeDeclPatterns(const std::vector<ModuleItem*>& items,
 void CheckClassDeclPatterns(const ClassDecl& cls, const DeclPatternScope& outer,
                             const DeclPatternRules& rules);
 
-void CheckModuleDeclPatterns(const ModuleDecl& decl,
-                             const DeclPatternScope& scope,
-                             const DeclPatternRules& rules);
+void CheckModuleDeclPatterns(
+    const ModuleDecl& decl,
+    const std::unordered_set<std::string_view>& overridden,
+    const DeclPatternScope& scope, const DeclPatternRules& rules);
 
 void CheckOverridePattern(
     const RtlirParamDecl& pd, const TypedefMap& typedefs,

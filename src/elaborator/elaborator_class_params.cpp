@@ -45,6 +45,9 @@ static bool IsNullLiteral(const Expr* e) {
 }
 
 static bool PatternItemsConstant(const Expr* e, const ScopeMap& values) {
+  if (e->kind == ExprKind::kCast && e->lhs != nullptr &&
+      e->lhs->kind == ExprKind::kAssignmentPattern)
+    return PatternItemsConstant(e->lhs, values);
   if (e->kind != ExprKind::kAssignmentPattern)
     return IsNullLiteral(e) || ConstEvalInt(e, values).has_value() ||
            ConstEvalReal(e, values).has_value();

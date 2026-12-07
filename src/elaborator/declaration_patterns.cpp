@@ -4,6 +4,7 @@
 #include <optional>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -74,13 +75,15 @@ bool HoldsPattern(const Expr* init) {
 
 void CheckSite(const DeclPatternSite& site, ScopeTables& tables,
                const DeclPatternRules& rules) {
-  if (HoldsPattern(site.init)) CheckDeclPattern(site, tables.View(), rules);
+  if (HoldsPattern(site.init))
+    CheckDeclPattern(site, tables.View(), rules, false);
 }
 
 struct HeaderParams {
   const std::vector<std::pair<std::string_view, Expr*>>& params;
   const std::vector<DataType>& types;
   const DimsMap& dims;
+  const std::unordered_set<std::string_view>& overridden;
 };
 
 void CheckHeaderParamPatterns(const HeaderParams& header, ScopeTables& tables,
@@ -88,7 +91,7 @@ void CheckHeaderParamPatterns(const HeaderParams& header, ScopeTables& tables,
   static const std::vector<Expr*> kNoDims;
   for (size_t i = 0; i < header.params.size(); ++i) {
     const auto& [name, value] = header.params[i];
-    if (value == nullptr) continue;
+    if (value == nullptr || header.overridden.count(name) != 0) continue;
     auto dims = header.dims.find(name);
     const bool kHasDims = dims != header.dims.end();
     CheckSite({value, header.types[i], kHasDims ? dims->second : kNoDims,
@@ -127,7 +130,7 @@ void CheckClassMembers(const ClassDecl& cls, ScopeTables& tables,
 
 void CheckDeclPattern(const DeclPatternSite& site,
                       const DeclPatternScope& scope,
-                      const DeclPatternRules& rules) {
+                      const DeclPatternRules& rules, bool includes_unions) {
   if (site.init == nullptr) return;
   const ArrayPatternCheck kCheck{scope.typedefs, rules.aggregate_typedefs,
                                  scope.var_types, rules.diag};
@@ -138,8 +141,9 @@ void CheckDeclPattern(const DeclPatternSite& site,
   }
   kCheck.Check(site.init, site.type, site.dims, site.loc);
   if (site.dims.empty()) {
-    CheckStructPatternFor(site.init, &site.type,
-                          {scope.typedefs, site.loc, rules.diag});
+    CheckStructPatternFor(
+        site.init, &site.type,
+        {scope.typedefs, site.loc, rules.diag, includes_unions});
   }
 }
 
@@ -175,19 +179,21 @@ void CheckClassDeclPatterns(const ClassDecl& cls, const DeclPatternScope& outer,
     if (member->kind == ClassMemberKind::kProperty && !member->is_param)
       tables.DeclareVariable(member->name, member->data_type.kind);
   }
+  static const std::unordered_set<std::string_view> kNoOverrides;
   CheckHeaderParamPatterns(
-      {cls.params, cls.param_types, cls.param_port_unpacked_dims}, tables,
-      rules);
+      {cls.params, cls.param_types, cls.param_port_unpacked_dims, kNoOverrides},
+      tables, rules);
   CheckClassMembers(cls, tables, rules);
 }
 
-void CheckModuleDeclPatterns(const ModuleDecl& decl,
-                             const DeclPatternScope& scope,
-                             const DeclPatternRules& rules) {
+void CheckModuleDeclPatterns(
+    const ModuleDecl& decl,
+    const std::unordered_set<std::string_view>& overridden,
+    const DeclPatternScope& scope, const DeclPatternRules& rules) {
   ScopeTables tables(scope);
-  CheckHeaderParamPatterns(
-      {decl.params, decl.param_types, decl.param_port_unpacked_dims}, tables,
-      rules);
+  CheckHeaderParamPatterns({decl.params, decl.param_types,
+                            decl.param_port_unpacked_dims, overridden},
+                           tables, rules);
   for (const ModuleItem* item : decl.items) {
     if (item->kind == ModuleItemKind::kClassDecl)
       CheckClassDeclPatterns(*item->class_decl, scope, rules);
@@ -203,7 +209,7 @@ void CheckOverridePattern(const RtlirParamDecl& pd, const TypedefMap& typedefs,
   CheckDeclPattern({pd.override_expr, *pd.decl_type,
                     pd.unpacked_dims != nullptr ? *pd.unpacked_dims : kNoDims,
                     pd.override_expr->range.start},
-                   {typedefs, td_array_dims, kNoVariables}, rules);
+                   {typedefs, td_array_dims, kNoVariables}, rules, false);
 }
 
 void CheckClassArgumentPattern(const ClassDecl& cls, std::string_view param,
@@ -216,7 +222,7 @@ void CheckClassArgumentPattern(const ClassDecl& cls, std::string_view param,
     const bool kHasDims = dims != cls.param_port_unpacked_dims.end();
     CheckDeclPattern({value, cls.param_types[i],
                       kHasDims ? dims->second : kNoDims, value->range.start},
-                     scope, rules);
+                     scope, rules, false);
     return;
   }
 }

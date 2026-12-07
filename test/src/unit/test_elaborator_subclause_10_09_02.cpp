@@ -492,4 +492,22 @@ TEST(StructPatternElaboration, APackageOrUnitVariableOrClassPropertyIsChecked) {
   ExpectNoErrorOn(diags, {3, 7, 9, 13, 15});
 }
 
+TEST(StructPatternElaboration, APackedArrayOfStructuresTakesAnArrayPattern) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef struct packed { logic [3:0] hi; logic [3:0] lo; } ps_t;\n"
+      "typedef ps_t [1:0] pa_t;\n"
+      "typedef struct { pa_t pb; ps_t p; } w_t;\n"
+      "module t;\n"
+      "  parameter w_t A = '{pb: '{1: 8'h12, 0: 8'h34}, p: 8'h56};\n"
+      "  parameter w_t B = '{pb: 16'h0, p: '{hi: 4'h1}};\n"
+      "  parameter pa_t C = '{1: 8'h12, 0: 8'h34};\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags, "member 'lo' not covered by assignment pattern", {6},
+                 "10.9.2");
+  ExpectNoErrorOn(diags, {5, 7});
+}
+
 }  // namespace

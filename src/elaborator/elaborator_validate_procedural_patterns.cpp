@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "common/diagnostic.h"
-#include "elaborator/declaration_patterns.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/elaborator_validate_operations.h"
@@ -188,15 +187,16 @@ static void CheckProceduralStructPatterns(
     scopes.Walk(s, [&](const Stmt* st) {
       if (st->kind == StmtKind::kVarDecl && st->var_init != nullptr &&
           st->var_unpacked_dims.empty()) {
-        CheckStructPatternFor(st->var_init, &st->var_decl_type,
-                              {typedefs, st->var_init->range.start, diag});
+        CheckStructPatternFor(
+            st->var_init, &st->var_decl_type,
+            {typedefs, st->var_init->range.start, diag, true});
       }
       if (st->kind != StmtKind::kBlockingAssign &&
           st->kind != StmtKind::kNonblockingAssign)
         return;
       CheckStructPatternFor(st->rhs,
                             WholeTargetType(st->lhs, scopes, module_types),
-                            {typedefs, st->rhs->range.start, diag});
+                            {typedefs, st->rhs->range.start, diag, true});
     });
   }
 }
@@ -213,7 +213,7 @@ static void CheckItemStructPatterns(const ModuleItem* item,
   const BodyDeclScopes kNoLocals(false);
   CheckStructPatternFor(item->assign_rhs,
                         WholeTargetType(item->assign_lhs, kNoLocals, targets),
-                        {typedefs, item->assign_rhs->range.start, diag});
+                        {typedefs, item->assign_rhs->range.start, diag, true});
 }
 
 void ElaboratorOperationRules::CheckContinuousArrayPattern(
@@ -251,8 +251,6 @@ void ElaboratorOperationRules::ValidateProceduralArrayPatterns(
                                       pattern_target_arrays_, nullptr};
   for (const auto& param : decl->params)
     CheckTypedArrayPatternsIn(param.second, kTypedScope);
-  CheckModuleDeclPatterns(*decl, {typedefs_, td_array_dims_, var_types_},
-                          {aggregate_typedef_names_, diag_});
   for (const auto* item : decl->items) {
     CheckContinuousArrayPattern(item);
     CheckItemTypedArrayPatterns(item, kTypedScope);

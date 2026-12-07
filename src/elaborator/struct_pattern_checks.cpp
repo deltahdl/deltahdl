@@ -45,7 +45,8 @@ void CheckMemberItem(const Expr* item, const StructMember& member,
                      const StructPatternTarget& target) {
   const DataType kType = MemberWrittenType(member);
   if (member.unpacked_dims.empty()) {
-    CheckStructPatternFor(item, &kType, target);
+    CheckStructPatternFor(item, &kType,
+                          {target.typedefs, target.loc, target.diag, false});
     return;
   }
   static const std::unordered_set<std::string_view> kNoAggregates;
@@ -89,14 +90,29 @@ void CheckPatternKeys(const Expr* pattern,
   if (!has_default) CheckPatternCoverage(members, seen, type_keys, target);
 }
 
+bool HasPackedDims(const DataType& type) {
+  return type.packed_dim_left != nullptr || !type.extra_packed_dims.empty();
+}
+
+const DataType* MemberOwnerOf(const DataType& type,
+                              const TypedefMap& typedefs) {
+  std::vector<std::string_view> names;
+  const DataType* t = FollowTypedefs(type, typedefs, names);
+  if (t == nullptr || t->struct_members.empty() || HasPackedDims(type))
+    return nullptr;
+  const bool kPackedArray =
+      std::ranges::any_of(names, [&typedefs](std::string_view name) {
+        return HasPackedDims(typedefs.at(name));
+      });
+  return kPackedArray ? nullptr : t;
+}
+
 }  // namespace
 
 const std::vector<StructMember>* StructMembersOf(const DataType& type,
                                                  const TypedefMap& typedefs) {
-  std::vector<std::string_view> names;
-  const DataType* t = FollowTypedefs(type, typedefs, names);
-  if (t == nullptr || t->struct_members.empty()) return nullptr;
-  return &t->struct_members;
+  const DataType* owner = MemberOwnerOf(type, typedefs);
+  return owner != nullptr ? &owner->struct_members : nullptr;
 }
 
 void CheckStructPattern(const Expr* pattern,
@@ -132,18 +148,20 @@ void CheckStructPattern(const Expr* pattern,
 void CheckStructPatternFor(const Expr* value, const DataType* target_type,
                            const StructPatternTarget& target) {
   const Expr* pattern = value;
-  const std::vector<StructMember>* members = nullptr;
+  const DataType* owner = nullptr;
   if (value->kind == ExprKind::kCast &&
       value->lhs->kind == ExprKind::kAssignmentPattern) {
     pattern = value->lhs;
     auto it = target.typedefs.find(value->text);
     if (it != target.typedefs.end())
-      members = StructMembersOf(it->second, target.typedefs);
+      owner = MemberOwnerOf(it->second, target.typedefs);
   } else if (value->kind == ExprKind::kAssignmentPattern &&
              target_type != nullptr) {
-    members = StructMembersOf(*target_type, target.typedefs);
+    owner = MemberOwnerOf(*target_type, target.typedefs);
   }
-  if (members != nullptr) CheckStructPattern(pattern, *members, target);
+  if (owner == nullptr) return;
+  if (owner->kind == DataTypeKind::kUnion && !target.includes_unions) return;
+  CheckStructPattern(pattern, owner->struct_members, target);
 }
 
 std::optional<int64_t> FoldPackedStructPattern(const Expr* pattern,

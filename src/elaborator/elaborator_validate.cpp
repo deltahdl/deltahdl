@@ -29,6 +29,7 @@
 #include "elaborator/type_key_match.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 
@@ -209,7 +210,8 @@ static void CheckPatternDims(const ArrayPatternCheck& check,
   }
   for (const Expr* e : pattern->elements) {
     if (dims.size() == 1) {
-      CheckStructPatternFor(e, &elem_type, {check.typedefs, loc, check.diag});
+      CheckStructPatternFor(e, &elem_type,
+                            {check.typedefs, loc, check.diag, false});
     } else {
       CheckPatternDims(check, e, elem_type, dims.subspan(1), loc);
     }
@@ -253,7 +255,8 @@ void Elaborator::ValidateArrayInitPattern(const ModuleItem* item) {
   CheckDeclPattern(
       {item->init_expr, item->data_type, item->unpacked_dims, item->loc},
       {typedefs_, td_array_dims_, var_types_},
-      {aggregate_typedef_names_, diag_});
+      {aggregate_typedef_names_, diag_},
+      item->kind == ModuleItemKind::kVarDecl);
 }
 
 std::string_view ExprIdent(const Expr* e) {
