@@ -9,6 +9,7 @@ POLL_SECONDS = 60
 FIRST_RUN_SECONDS = 300
 HISTORY = 5
 RETRIES = 4
+JOB_PAGE = 10
 DETAIL_LINES = 80
 FAILED = {"failure", "timed_out", "startup_failure", "action_required"}
 TIERS = ("assert-coverage-unit-tests", "assert-coverage-integration-tests", "assert-coverage-e2e-tests")
@@ -44,9 +45,14 @@ def gh_json(arguments):
 
 
 def jobs_of(slug, run_id):
-    listing = run(["gh", "api", "--paginate", f"repos/{slug}/actions/runs/{run_id}/jobs?per_page=100",
-                   "--jq", ".jobs[] | {id, name, status, conclusion}"])
-    return [json.loads(line) for line in listing.splitlines() if line.strip()]
+    jobs, page = [], 1
+    while True:
+        listing = gh_json(["api", f"repos/{slug}/actions/runs/{run_id}/jobs?per_page={JOB_PAGE}&page={page}",
+                           "--jq", "[.jobs[] | {id, name, status, conclusion}]"])
+        jobs.extend(listing)
+        if len(listing) < JOB_PAGE:
+            return jobs
+        page += 1
 
 
 def job_log(slug, job_id):
