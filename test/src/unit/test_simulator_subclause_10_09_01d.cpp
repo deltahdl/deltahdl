@@ -208,7 +208,7 @@ uint32_t LineOfItem(const std::string& src, const Item& item,
   if (pos == std::string::npos)
     pos = src.find(std::format(" {} = {}", item.name, kFilled));
   return static_cast<uint32_t>(
-             std::count(src.begin(), src.begin() + pos, '\n')) +
+             std::ranges::count(std::string_view(src).substr(0, pos), '\n')) +
          1;
 }
 
