@@ -649,10 +649,10 @@ constexpr std::string_view kScopedKeyTypes =
     "endclass\n";
 
 std::string ScopedKeyStructs(bool assigned) {
-  const char* kPatterns[] = {"'{pk::word_t: 5, default: 0}",
-                             "'{$unit::uword_t: 6, default: 1}",
-                             "'{C::cword_t: 7, pk::tiny_t: 2}"};
-  const char* kNames[] = {"x", "y", "z"};
+  const char* const kPatterns[] = {"'{pk::word_t: 5, default: 0}",
+                                   "'{$unit::uword_t: 6, default: 1}",
+                                   "'{C::cword_t: 7, pk::tiny_t: 2}"};
+  const char* const kNames[] = {"x", "y", "z"};
   std::string decls =
       "module t;\n"
       "  typedef byte uword_t;\n"
