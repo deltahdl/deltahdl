@@ -275,7 +275,7 @@ def last_answer(transcript):
             continue
         if entry.get("type") == "assistant" and isinstance(content, list):
             texts += [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
-    return "\n".join(reversed(texts))
+    return "\n\n".join(reversed(texts))
 
 
 def hook_stop():
