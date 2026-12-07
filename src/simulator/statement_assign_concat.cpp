@@ -11,16 +11,15 @@
 #include "common/packed_range.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
-#include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
-#include "simulator/pattern_type_key.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/subarray_placement.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -36,9 +35,8 @@ const Expr* TypedUnpackedArrayPattern(const Expr* expr, SimContext& ctx) {
   if (expr->kind != ExprKind::kCast || expr->lhs == nullptr ||
       expr->lhs->kind != ExprKind::kAssignmentPattern)
     return nullptr;
-  const ModuleItem* item =
-      ctx.FindTypedefItem(VisibleTypeName(CastTypeKey(expr, ctx), ctx));
-  return item != nullptr && !item->unpacked_dims.empty() ? expr->lhs : nullptr;
+  return NamesUnpackedArrayTypedef(CastTypeKey(expr, ctx), ctx) ? expr->lhs
+                                                                : nullptr;
 }
 
 const Expr* UnpackedArrayTypedPattern(const Expr* expr, SimContext& ctx) {

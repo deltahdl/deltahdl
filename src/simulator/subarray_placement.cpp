@@ -206,7 +206,7 @@ std::optional<bool> TypeKeySpread(std::string_view key, const SubarrayType& sub,
                                   SimContext& ctx, Arena& arena) {
   if (key == "default") return std::nullopt;
   if (TypedefMatches(key, sub, ctx, arena)) return false;
-  if (ArrayTypedefNamed(key, ctx).item != nullptr) return std::nullopt;
+  if (NamesUnpackedArrayTypedef(key, ctx)) return std::nullopt;
   std::optional<PatternKeyType> type = ResolvePatternKeyType(key, ctx);
   if (type && sub.leaf != nullptr && PatternKeyMatches(*type, *sub.leaf))
     return true;
@@ -247,6 +247,10 @@ Expr* NonIndexPattern(const Expr* pattern, SimContext& ctx, Arena& arena) {
 }
 
 }  // namespace
+
+bool NamesUnpackedArrayTypedef(std::string_view name, const SimContext& ctx) {
+  return ArrayTypedefNamed(name, ctx).item != nullptr;
+}
 
 std::optional<FixedDimShape> FixedDimOf(const Expr* dim, SimContext& ctx,
                                         Arena& arena) {

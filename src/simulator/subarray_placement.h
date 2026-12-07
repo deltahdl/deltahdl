@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "common/types.h"
@@ -33,6 +34,8 @@ std::optional<FixedDimShape> FixedDimOf(const Expr* dim, SimContext& ctx,
                                         Arena& arena);
 
 std::vector<FixedDimShape> ArrayInfoDims(const ArrayInfo& info);
+
+bool NamesUnpackedArrayTypedef(std::string_view name, const SimContext& ctx);
 
 SubarrayFallback FallbackFor(const Expr* pattern, const SubarrayType& sub,
                              SimContext& ctx, Arena& arena);
