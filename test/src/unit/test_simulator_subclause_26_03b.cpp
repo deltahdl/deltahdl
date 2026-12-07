@@ -648,6 +648,21 @@ TEST(PackageImportSim, AModulesOwnDeclarationShadowsAnImportInAnInitializer) {
             306u);
 }
 
+TEST(PackageImportSim, AModulesOwnParametersShadowAWildcardImport) {
+  EXPECT_EQ(RunAndGet("package p1;\n"
+                      "  localparam int w [2] = '{6, 7};\n"
+                      "  int x = 6;\n"
+                      "endpackage\n"
+                      "module top;\n"
+                      "  import p1::*;\n"
+                      "  localparam int w [2] = '{3, 4};\n"
+                      "  localparam int x = 3;\n"
+                      "  int z = w[0] * 1000 + w[1] * 100 + x * 10;\n"
+                      "endmodule\n",
+                      "z"),
+            3430u);
+}
+
 TEST(PackageImportSim, ChildInstanceInitializerReadsItsOwnImport) {
   EXPECT_EQ(RunAndGet("package p1;\n"
                       "  int x = 6;\n"
