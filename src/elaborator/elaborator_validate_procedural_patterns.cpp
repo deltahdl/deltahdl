@@ -187,16 +187,16 @@ static void CheckProceduralStructPatterns(
     scopes.Walk(s, [&](const Stmt* st) {
       if (st->kind == StmtKind::kVarDecl && st->var_init != nullptr &&
           st->var_unpacked_dims.empty()) {
-        CheckStructPatternFor(
+        CheckStructOrUnionPatternFor(
             st->var_init, &st->var_decl_type,
-            {typedefs, st->var_init->range.start, diag, true});
+            {typedefs, st->var_init->range.start, diag});
       }
       if (st->kind != StmtKind::kBlockingAssign &&
           st->kind != StmtKind::kNonblockingAssign)
         return;
-      CheckStructPatternFor(st->rhs,
-                            WholeTargetType(st->lhs, scopes, module_types),
-                            {typedefs, st->rhs->range.start, diag, true});
+      CheckStructOrUnionPatternFor(
+          st->rhs, WholeTargetType(st->lhs, scopes, module_types),
+          {typedefs, st->rhs->range.start, diag});
     });
   }
 }
@@ -211,9 +211,9 @@ static void CheckItemStructPatterns(const ModuleItem* item,
                                 typedefs, diag);
   if (item->kind != ModuleItemKind::kContAssign) return;
   const BodyDeclScopes kNoLocals(false);
-  CheckStructPatternFor(item->assign_rhs,
-                        WholeTargetType(item->assign_lhs, kNoLocals, targets),
-                        {typedefs, item->assign_rhs->range.start, diag, true});
+  CheckStructOrUnionPatternFor(
+      item->assign_rhs, WholeTargetType(item->assign_lhs, kNoLocals, targets),
+      {typedefs, item->assign_rhs->range.start, diag});
 }
 
 void ElaboratorOperationRules::CheckContinuousArrayPattern(

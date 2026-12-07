@@ -331,7 +331,6 @@ struct StructPatternTarget {
   const TypedefMap& typedefs;
   SourceLoc loc;
   DiagEngine& diag;
-  bool includes_unions;
 };
 const std::vector<StructMember>* StructMembersOf(const DataType& type,
                                                  const TypedefMap& typedefs);
@@ -344,6 +343,9 @@ std::optional<int64_t> FoldPackedStructPattern(const Expr* pattern,
                                                const ScopeMap& scope);
 void CheckStructPatternFor(const Expr* value, const DataType* target_type,
                            const StructPatternTarget& target);
+void CheckStructOrUnionPatternFor(const Expr* value,
+                                  const DataType* target_type,
+                                  const StructPatternTarget& target);
 inline std::string_view HierRefLeftmost(const Expr* e) {
   if (e == nullptr) return {};
   if (e->kind == ExprKind::kIdentifier) return e->text;

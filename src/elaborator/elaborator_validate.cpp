@@ -210,8 +210,7 @@ static void CheckPatternDims(const ArrayPatternCheck& check,
   }
   for (const Expr* e : pattern->elements) {
     if (dims.size() == 1) {
-      CheckStructPatternFor(e, &elem_type,
-                            {check.typedefs, loc, check.diag, false});
+      CheckStructPatternFor(e, &elem_type, {check.typedefs, loc, check.diag});
     } else {
       CheckPatternDims(check, e, elem_type, dims.subspan(1), loc);
     }

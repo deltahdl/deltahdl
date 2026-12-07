@@ -541,6 +541,42 @@ TEST(ValueParameters, ClassHandleClassParamTakesNullButNoVariable) {
   }
 }
 
+TEST(ValueParameters, ClassParamPatternTakesACastOfAConstantButNoVariable) {
+  const char* const kAccepted[] = {
+      "class C;\n  parameter int A [2] = '{int'(3), 4};\nendclass\n"
+      "module m;\nendmodule\n",
+      "class C #(parameter int A [2] = '{int'(3), 4});\nendclass\n"
+      "module m;\nendmodule\n",
+  };
+  for (const char* src : kAccepted) {
+    SCOPED_TRACE(src);
+    ElabFixture f;
+    ElaborateSrc(src, f);
+    EXPECT_FALSE(f.has_errors);
+  }
+  struct Rejected {
+    const char* src;
+    uint32_t line;
+  };
+  const Rejected kRejected[] = {
+      {"class C;\n  int v;\n  parameter int D [2] = '{int'(v), 4};\n"
+       "endclass\nmodule m;\nendmodule\n",
+       3},
+      {"int v;\nclass C #(parameter int D [2] = '{int'(v), 4});\nendclass\n"
+       "module m;\nendmodule\n",
+       2},
+  };
+  for (const Rejected& c : kRejected) {
+    SCOPED_TRACE(c.src);
+    ElabFixture f;
+    ElaborateSrc(c.src, f);
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(),
+                      "class parameter 'D' value is not a constant expression",
+                      c.line, "6.20.2"));
+  }
+}
+
 TEST(ValueParameters, ClassParamDefaultDependsOnEarlierClassParam) {
   ElabFixture f;
   auto* design = ElaborateSrc(

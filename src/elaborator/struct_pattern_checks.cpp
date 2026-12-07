@@ -45,8 +45,7 @@ void CheckMemberItem(const Expr* item, const StructMember& member,
                      const StructPatternTarget& target) {
   const DataType kType = MemberWrittenType(member);
   if (member.unpacked_dims.empty()) {
-    CheckStructPatternFor(item, &kType,
-                          {target.typedefs, target.loc, target.diag, false});
+    CheckStructPatternFor(item, &kType, target);
     return;
   }
   static const std::unordered_set<std::string_view> kNoAggregates;
@@ -91,7 +90,7 @@ void CheckPatternKeys(const Expr* pattern,
 }
 
 bool HasPackedDims(const DataType& type) {
-  return type.packed_dim_left != nullptr || !type.extra_packed_dims.empty();
+  return type.packed_dim_left != nullptr;
 }
 
 const DataType* MemberOwnerOf(const DataType& type,
@@ -145,9 +144,12 @@ void CheckStructPattern(const Expr* pattern,
     CheckMemberItem(pattern->elements[i], members[i], target);
 }
 
-void CheckStructPatternFor(const Expr* value, const DataType* target_type,
-                           const StructPatternTarget& target) {
-  const Expr* pattern = value;
+namespace {
+
+const DataType* OwnerOfPattern(const Expr* value, const DataType* target_type,
+                               const StructPatternTarget& target,
+                               const Expr*& pattern) {
+  pattern = value;
   const DataType* owner = nullptr;
   if (value->kind == ExprKind::kCast &&
       value->lhs->kind == ExprKind::kAssignmentPattern) {
@@ -159,9 +161,26 @@ void CheckStructPatternFor(const Expr* value, const DataType* target_type,
              target_type != nullptr) {
     owner = MemberOwnerOf(*target_type, target.typedefs);
   }
-  if (owner == nullptr) return;
-  if (owner->kind == DataTypeKind::kUnion && !target.includes_unions) return;
-  CheckStructPattern(pattern, owner->struct_members, target);
+  return owner;
+}
+
+}  // namespace
+
+void CheckStructPatternFor(const Expr* value, const DataType* target_type,
+                           const StructPatternTarget& target) {
+  const Expr* pattern = nullptr;
+  const DataType* owner = OwnerOfPattern(value, target_type, target, pattern);
+  if (owner != nullptr && owner->kind != DataTypeKind::kUnion)
+    CheckStructPattern(pattern, owner->struct_members, target);
+}
+
+void CheckStructOrUnionPatternFor(const Expr* value,
+                                  const DataType* target_type,
+                                  const StructPatternTarget& target) {
+  const Expr* pattern = nullptr;
+  const DataType* owner = OwnerOfPattern(value, target_type, target, pattern);
+  if (owner != nullptr)
+    CheckStructPattern(pattern, owner->struct_members, target);
 }
 
 std::optional<int64_t> FoldPackedStructPattern(const Expr* pattern,
