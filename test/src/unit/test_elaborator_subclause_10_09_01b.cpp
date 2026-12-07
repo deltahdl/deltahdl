@@ -301,4 +301,33 @@ TEST(ArrayPatternElaboration, TypeParameterPatternOfTheRightCountAccepted) {
              "endmodule\n"));
 }
 
+TEST(ArrayPatternElaboration, AScopedTypeKeyCoversTheElementsOfItsType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package pk;\n"
+      "  typedef int word_t;\n"
+      "  typedef byte tiny_t;\n"
+      "endpackage\n"
+      "typedef int uword_t;\n"
+      "class C;\n"
+      "  typedef int cword_t;\n"
+      "endclass\n"
+      "module t;\n"
+      "  typedef byte uword_t;\n"
+      "  int a [2] = '{pk::word_t: 5};\n"
+      "  int b [2] = '{$unit::uword_t: 6};\n"
+      "  int c [2] = '{C::cword_t: 7};\n"
+      "  int d [2] = '{pk::tiny_t: 5};\n"
+      "  int e [2] = '{uword_t: 5};\n"
+      "  int g [2] = '{0: 1, pk::word_t: 2, pk::word_t: 3};\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags, "keyed array pattern does not cover all elements",
+                 {14, 15}, "10.9.1");
+  ExpectNoErrorOn(diags, {11, 12, 13, 16});
+}
+
+}  // namespace
+
 }  // namespace

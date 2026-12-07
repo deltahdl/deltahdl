@@ -53,6 +53,13 @@ std::string ScopedTypeKey(const Expr* dim) {
   return TypeChainKey(TypeSpelledBy(dim));
 }
 
+std::string TypeKeyName(const Expr* key) {
+  if (key->kind == ExprKind::kIdentifier && key->scope_prefix == "$unit")
+    return "$unit::" + std::string(key->text);
+  std::string scoped = ScopedTypeKey(key);
+  return scoped.empty() ? std::string(key->text) : scoped;
+}
+
 static bool IsRealIndexType(const Expr* dim, const TypedefMap& typedefs) {
   if (dim == nullptr) return false;
   if (dim->kind == ExprKind::kTypeRef) {

@@ -14,6 +14,8 @@ namespace delta {
 
 std::string ScopedTypeKey(const Expr* dim);
 
+std::string TypeKeyName(const Expr* key);
+
 void CheckRealAssocIndexTypes(const std::vector<Expr*>& dims, SourceLoc loc,
                               const TypedefMap& typedefs, DiagEngine& diag);
 

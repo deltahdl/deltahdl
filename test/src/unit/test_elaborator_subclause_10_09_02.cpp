@@ -510,4 +510,32 @@ TEST(StructPatternElaboration, APackedArrayOfStructuresTakesAnArrayPattern) {
   ExpectNoErrorOn(diags, {5, 7});
 }
 
+TEST(StructPatternElaboration, AScopedTypeKeyCoversTheMembersOfItsType) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package pk;\n"
+      "  typedef int word_t;\n"
+      "  typedef byte tiny_t;\n"
+      "endpackage\n"
+      "typedef int uword_t;\n"
+      "class C;\n"
+      "  typedef int cword_t;\n"
+      "endclass\n"
+      "typedef struct { int a; int b; } s_t;\n"
+      "module t;\n"
+      "  typedef byte uword_t;\n"
+      "  s_t x = '{pk::word_t: 5};\n"
+      "  s_t y = '{$unit::uword_t: 6};\n"
+      "  s_t z = '{C::cword_t: 7};\n"
+      "  s_t w = '{pk::tiny_t: 1};\n"
+      "  s_t v = '{uword_t: 1};\n"
+      "  s_t u = '{a: 1, pk::word_t: 2};\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  ExpectErrorsOn(diags, "member 'a' not covered by assignment pattern",
+                 {15, 16}, "10.9.2");
+  ExpectNoErrorOn(diags, {12, 13, 14, 17});
+}
+
 }  // namespace

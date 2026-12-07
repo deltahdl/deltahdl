@@ -10,6 +10,7 @@
 
 #include "common/packed_range.h"
 #include "elaborator/aggregate_shape.h"
+#include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/constant_xz_bits.h"
@@ -352,8 +353,7 @@ bool IsDefaultKey(const Expr* key) {
 }
 
 bool IsTypeNameKey(const Expr* key) {
-  return key->kind == ExprKind::kIdentifier &&
-         IsTypeKey(key->text, RegisteredTypedefsOrNone());
+  return IsTypeKey(TypeKeyName(key), RegisteredTypedefsOrNone());
 }
 
 bool IsKeyed(const Expr* pattern) { return !pattern->pattern_keys.empty(); }
@@ -402,7 +402,8 @@ bool Opens(const PartShape& shape) {
 
 bool TypeKeyMatches(const Expr* key, const PartShape& target) {
   return !target.HasDims() && IsTypeNameKey(key) &&
-         TypeKeyMatchesType(key->text, target.type, RegisteredTypedefsOrNone());
+         TypeKeyMatchesType(TypeKeyName(key), target.type,
+                            RegisteredTypedefsOrNone());
 }
 
 std::optional<LocatedPart> LocatePart(const Expr* expr, const ScopeMap& scope);

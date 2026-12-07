@@ -5,6 +5,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/type_key_match.h"
@@ -23,7 +24,7 @@ void CheckArrayPatternIndexKeys(const ArrayPatternCheck& check,
                                 const Expr* pattern, SourceLoc loc) {
   std::unordered_set<std::string> seen;
   for (const auto* key : pattern->pattern_keys) {
-    if (key->text == "default" || IsTypeKey(key->text, check.typedefs)) {
+    if (key->text == "default" || IsTypeKey(TypeKeyName(key), check.typedefs)) {
       continue;
     }
     if (NamesAVariable(key, check.var_types)) {

@@ -7,14 +7,18 @@
 #include <format>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/packed_range.h"
 #include "common/types.h"
+#include "elaborator/assoc_index_type.h"
 #include "elaborator/queue_dim.h"
+#include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
@@ -66,14 +70,34 @@ bool LeavesMatch(const PatternKeySubject* value,
   return PatternKeyMatches(kKey, *target);
 }
 
-const ModuleItem* VisibleTypedef(std::string_view name, const SimContext& ctx) {
-  return ctx.FindTypedefItem(VisibleTypeName(name, ctx));
+struct FoundTypedef {
+  const ModuleItem* item;
+  std::string key;
+};
+
+FoundTypedef TypedefAt(std::string key, const SimContext& ctx) {
+  const ModuleItem* item = ctx.FindTypedefItem(key);
+  return {item, std::move(key)};
 }
 
-const ModuleItem* ArrayTypedef(const DataType& type, const SimContext& ctx) {
-  if (type.kind != DataTypeKind::kNamed) return nullptr;
-  const ModuleItem* item = VisibleTypedef(type.type_name, ctx);
-  return item != nullptr && !item->unpacked_dims.empty() ? item : nullptr;
+FoundTypedef RenamedTypedef(const FoundTypedef& from, const SimContext& ctx) {
+  const DataType& type = from.item->typedef_type;
+  if (type.kind != DataTypeKind::kNamed) return {nullptr, {}};
+  const std::string kName = TypeChainKey(type);
+  const size_t kScopeEnd = from.key.rfind("::");
+  if (type.scope_name.empty() && kScopeEnd != std::string::npos)
+    return TypedefAt(from.key.substr(0, kScopeEnd + 2) + kName, ctx);
+  return TypedefAt(VisibleTypeName(kName, ctx), ctx);
+}
+
+FoundTypedef ThroughRenames(FoundTypedef found, const SimContext& ctx) {
+  while (found.item != nullptr && found.item->unpacked_dims.empty())
+    found = RenamedTypedef(found, ctx);
+  return found;
+}
+
+FoundTypedef ArrayTypedefNamed(std::string_view name, const SimContext& ctx) {
+  return ThroughRenames(TypedefAt(VisibleTypeName(name, ctx), ctx), ctx);
 }
 
 bool AppendTypedefDims(const ModuleItem& item, OwnedSubarray& out,
@@ -88,14 +112,14 @@ bool AppendTypedefDims(const ModuleItem& item, OwnedSubarray& out,
 
 std::optional<OwnedSubarray> TypedefSubarray(std::string_view name,
                                              SimContext& ctx, Arena& arena) {
-  const ModuleItem* item = VisibleTypedef(name, ctx);
-  if (item == nullptr || item->unpacked_dims.empty()) return std::nullopt;
+  FoundTypedef level = ArrayTypedefNamed(name, ctx);
+  if (level.item == nullptr) return std::nullopt;
   OwnedSubarray out{{}, nullptr};
-  if (!AppendTypedefDims(*item, out, ctx, arena)) return std::nullopt;
-  const DataType* type = &item->typedef_type;
-  while (const ModuleItem* inner = ArrayTypedef(*type, ctx)) {
-    if (!AppendTypedefDims(*inner, out, ctx, arena)) return std::nullopt;
-    type = &inner->typedef_type;
+  const DataType* type = nullptr;
+  for (; level.item != nullptr;
+       level = ThroughRenames(RenamedTypedef(level, ctx), ctx)) {
+    if (!AppendTypedefDims(*level.item, out, ctx, arena)) return std::nullopt;
+    type = &level.item->typedef_type;
   }
   out.leaf =
       DeclaredElementSubject(*type, DeclaredTypeWidth(*type, ctx),
@@ -182,8 +206,7 @@ std::optional<bool> TypeKeySpread(std::string_view key, const SubarrayType& sub,
                                   SimContext& ctx, Arena& arena) {
   if (key == "default") return std::nullopt;
   if (TypedefMatches(key, sub, ctx, arena)) return false;
-  const ModuleItem* named = VisibleTypedef(key, ctx);
-  if (named != nullptr && !named->unpacked_dims.empty()) return std::nullopt;
+  if (ArrayTypedefNamed(key, ctx).item != nullptr) return std::nullopt;
   std::optional<PatternKeyType> type = ResolvePatternKeyType(key, ctx);
   if (type && sub.leaf != nullptr && PatternKeyMatches(*type, *sub.leaf))
     return true;
@@ -196,7 +219,7 @@ SubarrayChoice ChooseNonIndexItem(const Expr* pattern, const SubarrayType& sub,
       std::min(pattern->pattern_keys.size(), pattern->elements.size());
   for (size_t i = kKeyed; i-- > 0;) {
     std::optional<bool> spread =
-        TypeKeySpread(pattern->pattern_keys[i]->text, sub, ctx, arena);
+        TypeKeySpread(TypeKeyName(pattern->pattern_keys[i]), sub, ctx, arena);
     if (spread) return {i, *spread};
   }
   for (size_t i = 0; i < kKeyed; ++i) {
@@ -215,7 +238,7 @@ Expr* NonIndexPattern(const Expr* pattern, SimContext& ctx, Arena& arena) {
       std::min(pattern->pattern_keys.size(), pattern->elements.size());
   for (size_t i = 0; i < kKeyed; ++i) {
     Expr* key = pattern->pattern_keys[i];
-    if (key->text != "default" && !ResolvePatternKeyType(key->text, ctx))
+    if (key->text != "default" && !ResolvePatternKeyType(TypeKeyName(key), ctx))
       continue;
     out->pattern_keys.push_back(key);
     out->elements.push_back(pattern->elements[i]);

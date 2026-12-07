@@ -17,6 +17,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "elaborator/aggregate_shape.h"
+#include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/declaration_patterns.h"
 #include "elaborator/elaborator.h"
@@ -116,11 +117,12 @@ static void CheckArrayPatternCoverage(const ArrayPatternCheck& check,
   std::unordered_set<std::string> index_keys;
   int64_t unidentified_keys = 0;
   for (const auto* key : pattern->pattern_keys) {
+    const std::string kName = TypeKeyName(key);
     if (key->text == "default") {
       has_default = true;
-    } else if (IsTypeKey(key->text, typedefs)) {
+    } else if (IsTypeKey(kName, typedefs)) {
       has_type_key = has_type_key || dim.packed ||
-                     TypeKeyCoversElement(key->text, elem_type, typedefs);
+                     TypeKeyCoversElement(kName, elem_type, typedefs);
     } else if (auto identity = ArrayPatternKeyIdentity(key)) {
       index_keys.insert(*identity);
     } else {

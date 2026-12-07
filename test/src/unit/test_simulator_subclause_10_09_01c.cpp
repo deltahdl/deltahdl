@@ -17,7 +17,6 @@ namespace {
 struct DefaultCase {
   std::string_view pattern;
   std::string_view printed;
-  bool type_key;
 };
 
 using CaseList = std::vector<DefaultCase>;
@@ -36,6 +35,7 @@ struct PlaceRun {
 constexpr std::string_view kHelpers =
     "  typedef int row_t [3];\n"
     "  typedef int rev_t [2:0];\n"
+    "  typedef row_t grid_t;\n"
     "  localparam int r [3] = '{1, 2, 3};\n"
     "  localparam int row [3] = '{4, 5, 6};\n"
     "  localparam int q1 [$] = '{7};\n"
@@ -151,14 +151,6 @@ std::string Printed(const ArrayFamily& family, const CaseList& cases) {
   return printed;
 }
 
-CaseList WithoutTypeKeys(const CaseList& cases) {
-  CaseList kept;
-  for (const DefaultCase& c : cases) {
-    if (!c.type_key) kept.push_back(c);
-  }
-  return kept;
-}
-
 std::string Body(const ArrayFamily& family, const CaseList& cases,
                  std::string_view scope, bool assigned) {
   return std::string(kModuleHelpers) + "  initial begin\n" +
@@ -168,16 +160,15 @@ std::string Body(const ArrayFamily& family, const CaseList& cases,
 
 std::vector<PlaceRun> PlaceRuns(const ArrayFamily& family,
                                 const CaseList& cases, bool assigned) {
-  const CaseList kPackaged = assigned ? WithoutTypeKeys(cases) : cases;
   const std::string kDecls = std::string(kHelpers) + Decls(family, cases);
   return {
       {"module t;\n" + kDecls + Body(family, cases, "", assigned) +
            "endmodule\n",
        Printed(family, cases)},
-      {"package pk;\n" + std::string(kHelpers) + Decls(family, kPackaged) +
-           "endpackage\nmodule t;\n" +
-           Body(family, kPackaged, "pk::", assigned) + "endmodule\n",
-       Printed(family, kPackaged)},
+      {"package pk;\n" + std::string(kHelpers) + Decls(family, cases) +
+           "endpackage\nmodule t;\n" + Body(family, cases, "pk::", assigned) +
+           "endmodule\n",
+       Printed(family, cases)},
       {kDecls + "module t;\n" + Body(family, cases, "", assigned) +
            "endmodule\n",
        Printed(family, cases)},
@@ -196,16 +187,18 @@ void ExpectEachPlacePrints(const ArrayFamily& family, const CaseList& cases) {
 
 CaseList SubarrayCases() {
   return {
-      {"'{0: ~r, default: @row_t'{1, 2, 3}}", "1 2 3 1 2 3", false},
-      {"'{0: ~r, default: ~row}", "1 2 3 4 5 6", false},
-      {"'{0: ~r, default: 4}", "1 2 3 4 4 4", false},
-      {"'{0: ~r, default: ~sv}", "1 2 3 2 2 2", false},
-      {"'{0: ~r, default: {32'd7, 32'd8, 32'd9}}", "1 2 3 9 9 9", false},
-      {"'{0: ~r, default: ~q1}", "1 2 3 7 7 7", false},
-      {"'{0: ~r, default: ~r1}", "1 2 3 8 8 8", false},
-      {"'{0: ~r, default: ~m[1]}", "1 2 3 4 5 6", false},
-      {"'{0: ~r, row_t: ~row, default: 0}", "1 2 3 4 5 6", true},
-      {"'{0: ~r, rev_t: ~row, default: 3}", "1 2 3 3 3 3", true},
+      {"'{0: ~r, default: @row_t'{1, 2, 3}}", "1 2 3 1 2 3"},
+      {"'{0: ~r, default: ~row}", "1 2 3 4 5 6"},
+      {"'{0: ~r, default: 4}", "1 2 3 4 4 4"},
+      {"'{0: ~r, default: ~sv}", "1 2 3 2 2 2"},
+      {"'{0: ~r, default: {32'd7, 32'd8, 32'd9}}", "1 2 3 9 9 9"},
+      {"'{0: ~r, default: ~q1}", "1 2 3 7 7 7"},
+      {"'{0: ~r, default: ~r1}", "1 2 3 8 8 8"},
+      {"'{0: ~r, default: ~m[1]}", "1 2 3 4 5 6"},
+      {"'{0: ~r, @row_t: ~row, default: 0}", "1 2 3 4 5 6"},
+      {"'{0: ~r, @rev_t: ~row, default: 3}", "1 2 3 3 3 3"},
+      {"'{0: ~r, @grid_t: ~row, default: 0}", "1 2 3 4 5 6"},
+      {"'{0: ~r, default: @grid_t'{7, 8, 9}}", "1 2 3 7 8 9"},
   };
 }
 
@@ -219,25 +212,25 @@ TEST(SubarrayDefaultPlacement, AnElementArraysDefaultFillsASubarrayByItsType) {
 
 TEST(SubarrayDefaultPlacement, AFixedArraysDefaultFillsASubarrayByItsType) {
   CaseList cases = SubarrayCases();
-  cases.push_back({"'{0: {1, 2, 3}, default: 0}", "1 2 3 0 0 0", false});
+  cases.push_back({"'{0: {1, 2, 3}, default: 0}", "1 2 3 0 0 0"});
   ExpectEachPlacePrints({false, "[2][3]", TwoByThreeLeaves()}, cases);
 }
 
 TEST(ElementArraySubarrayItem, ASelectOrSliceFillsItsSubarray) {
   const CaseList kCases = {
-      {"'{~m[1], ~r}", "4 5 6 1 2 3", false},
-      {"'{~s6[3:5], ~s6[0:2]}", "4 5 6 1 2 3", false},
-      {"'{0: ~s6[0:2], default: ~m[1]}", "1 2 3 4 5 6", false},
+      {"'{~m[1], ~r}", "4 5 6 1 2 3"},
+      {"'{~s6[3:5], ~s6[0:2]}", "4 5 6 1 2 3"},
+      {"'{0: ~s6[0:2], default: ~m[1]}", "1 2 3 4 5 6"},
   };
   ExpectEachPlacePrints({true, "[2][3]", TwoByThreeLeaves()}, kCases);
 }
 
 TEST(SubarrayDefaultPlacement, AnElementArraysDefaultArrayIsCastToEachInt) {
   const CaseList kCases = {
-      {"'{default: ~q1}", "7 7", false},
-      {"'{default: ~r1}", "8 8", false},
-      {"'{int: ~q1}", "7 7", false},
-      {"'{0: 5, default: ~q1}", "5 7", false},
+      {"'{default: ~q1}", "7 7"},
+      {"'{default: ~r1}", "8 8"},
+      {"'{int: ~q1}", "7 7"},
+      {"'{0: 5, default: ~q1}", "5 7"},
   };
   ExpectEachPlacePrints({true, "[2]", {"[0]", "[1]"}}, kCases);
 }
@@ -245,10 +238,10 @@ TEST(SubarrayDefaultPlacement, AnElementArraysDefaultArrayIsCastToEachInt) {
 TEST(SubarrayDefaultPlacement,
      AOneDimensionalArraysDefaultArrayIsCastToEachElement) {
   const CaseList kCases = {
-      {"'{default: ~q1}", "7 7 7", false},
-      {"'{default: ~r1}", "8 8 8", false},
-      {"'{int: ~q1}", "7 7 7", false},
-      {"'{1: 5, default: ~q1}", "7 5 7", false},
+      {"'{default: ~q1}", "7 7 7"},
+      {"'{default: ~r1}", "8 8 8"},
+      {"'{int: ~q1}", "7 7 7"},
+      {"'{1: 5, default: ~q1}", "7 5 7"},
   };
   ExpectEachPlacePrints({false, "[3]", {"[0]", "[1]", "[2]"}}, kCases);
 }
@@ -346,6 +339,49 @@ TEST(SubarrayDefaultPlacement, AQueueDefaultOfAnotherSizeIsARunTimeError) {
     EXPECT_TRUE(
         ReportedError(f.diag.Diagnostics(), run.message, run.line, "6.24.3"))
         << run.src;
+  }
+}
+
+constexpr std::string_view kScopedRenames[] = {
+    "'{0: r, grid_t: row, default: 0}",
+    "'{0: r, default: grid_t'{7, 8, 9}}",
+    "'{0: r, ugrid_t: row, default: 0}",
+    "'{0: r, default: ugrid_t'{7, 8, 9}}",
+    "'{0: r, pk::row_t: row, default: 0}",
+};
+
+std::string ScopedRenameModule(bool assigned) {
+  std::string decls =
+      "package pk;\n"
+      "  typedef int row_t [3];\n"
+      "endpackage\n"
+      "typedef pk::row_t ugrid_t;\n"
+      "module t;\n"
+      "  typedef pk::row_t grid_t;\n"
+      "  localparam int r [3] = '{1, 2, 3};\n"
+      "  localparam int row [3] = '{4, 5, 6};\n";
+  std::string body = "  initial begin\n";
+  size_t index = 0;
+  for (std::string_view pattern : kScopedRenames) {
+    const std::string kName = "a" + std::to_string(index++);
+    decls += "  int " + kName + " [2][3]";
+    if (!assigned) decls += " = " + std::string(pattern);
+    decls += ";\n";
+    if (assigned) body += "    " + kName + " = " + std::string(pattern) + ";\n";
+    body += Display(kName, TwoByThreeLeaves());
+  }
+  return decls + body + "  end\nendmodule\n";
+}
+
+TEST(SubarrayDefaultPlacement, ARenamedPackageSubarrayTypeFillsItsSubarray) {
+  for (bool assigned : {false, true}) {
+    SimFixture f;
+    const std::string kSrc = ScopedRenameModule(assigned);
+    EXPECT_EQ(RunCapture(kSrc, f),
+              "1 2 3 4 5 6\n1 2 3 7 8 9\n1 2 3 4 5 6\n1 2 3 7 8 9\n"
+              "1 2 3 4 5 6\n")
+        << kSrc;
+    EXPECT_FALSE(f.has_errors) << kSrc;
   }
 }
 

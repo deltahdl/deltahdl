@@ -10,6 +10,7 @@
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "elaborator/assoc_index_type.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 #include "simulator/dyn_struct_member.h"
@@ -208,6 +209,12 @@ static std::string_view StructTypeOfValue(const Expr* value, SimContext& ctx) {
                            : std::string_view{};
 }
 
+static std::string_view StableKeyName(const Expr* key, Arena& arena) {
+  std::string name = TypeKeyName(key);
+  if (name == key->text) return key->text;
+  return *arena.Create<std::string>(std::move(name));
+}
+
 static TypeAndDefaultKeys CollectTypeAndDefaultKeys(const Expr* expr,
                                                     SimContext& ctx,
                                                     Arena& arena) {
@@ -223,7 +230,8 @@ static TypeAndDefaultKeys CollectTypeAndDefaultKeys(const Expr* expr,
       keys.default_type = StructTypeOfValue(expr->elements[i], ctx);
       continue;
     }
-    std::optional<PatternKeyType> type = ResolvePatternKeyType(key, ctx);
+    std::optional<PatternKeyType> type =
+        ResolvePatternKeyType(StableKeyName(expr->pattern_keys[i], arena), ctx);
     if (!type) continue;
     keys.types.emplace_back(*type, EvalExpr(expr->elements[i], ctx, arena));
   }

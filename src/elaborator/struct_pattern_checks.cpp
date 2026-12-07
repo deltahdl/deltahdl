@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -11,6 +12,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "elaborator/aggregate_shape.h"
+#include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/net_data_type.h"
@@ -60,6 +62,10 @@ void CheckPatternKeys(const Expr* pattern,
   std::unordered_map<std::string_view, const StructMember*> by_name;
   for (const auto& m : members) by_name.emplace(m.name, &m);
   std::unordered_set<std::string_view> seen;
+  std::vector<std::string> names;
+  names.reserve(pattern->pattern_keys.size());
+  for (const Expr* key : pattern->pattern_keys)
+    names.push_back(TypeKeyName(key));
   std::vector<std::string_view> type_keys;
   bool has_default = false;
   for (size_t i = 0; i < pattern->pattern_keys.size(); ++i) {
@@ -68,8 +74,8 @@ void CheckPatternKeys(const Expr* pattern,
       has_default = true;
       continue;
     }
-    if (IsTypeKey(key, target.typedefs)) {
-      type_keys.push_back(key);
+    if (IsTypeKey(names[i], target.typedefs)) {
+      type_keys.push_back(names[i]);
       continue;
     }
     auto member = by_name.find(key);

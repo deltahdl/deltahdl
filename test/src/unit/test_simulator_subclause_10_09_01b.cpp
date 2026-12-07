@@ -758,4 +758,54 @@ TEST(KeyedElementArrayPattern, ATypeKeyFillsAFunctionsElementArrays) {
   EXPECT_FALSE(f.has_errors);
 }
 
+constexpr std::string_view kScopedKeyTypes =
+    "package pk;\n"
+    "  typedef int word_t;\n"
+    "  typedef byte tiny_t;\n"
+    "endpackage\n"
+    "typedef int uword_t;\n"
+    "class C;\n"
+    "  typedef int cword_t;\n"
+    "endclass\n";
+
+constexpr TypeKeyedArray kScopedKeyArrays[] = {
+    {"int a [2]", "a", "'{0: 1, pk::word_t: 5}"},
+    {"int b [2]", "b", "'{1: 2, $unit::uword_t: 6}"},
+    {"int c [2]", "c", "'{C::cword_t: 7}"},
+    {"int m [2]", "m", "'{pk::tiny_t: 8, default: 3}"},
+    {"int f [int][2]", "f", "'{1: '{0: 1, pk::word_t: 5}}"},
+    {"int q [$][2]", "q", "'{'{1: 4, pk::word_t: 9}}"},
+    {"int d [][2]", "d", "'{'{0: 2, pk::word_t: 3}}"},
+};
+
+std::string ScopedKeyModule(bool assigned) {
+  std::string decls = "module t;\n  typedef byte uword_t;\n";
+  std::string body = "  initial begin\n";
+  for (const TypeKeyedArray& array : kScopedKeyArrays) {
+    decls += "  " + std::string(array.decl);
+    if (!assigned) decls += " = " + std::string(array.pattern);
+    decls += ";\n";
+    if (assigned) {
+      body += "    " + std::string(array.name) + " = " +
+              std::string(array.pattern) + ";\n";
+    }
+  }
+  return std::string(kScopedKeyTypes) + decls + body +
+         "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d"
+         " %0d\",\n"
+         "        a[0], a[1], b[0], b[1], c[0], c[1], m[0], m[1], f[1][0],\n"
+         "        f[1][1], q[0][0], q[0][1], d[0][0], d[0][1]);\n"
+         "  end\n"
+         "endmodule\n";
+}
+
+TEST(KeyedElementArrayPattern, AScopedTypeKeyFillsTheElementsOfItsType) {
+  for (bool assigned : {false, true}) {
+    SimFixture f;
+    const std::string kSrc = ScopedKeyModule(assigned);
+    EXPECT_EQ(RunCapture(kSrc, f), "1 5 6 2 7 7 3 3 1 5 9 4 2 3\n") << kSrc;
+    EXPECT_FALSE(f.has_errors) << kSrc;
+  }
+}
+
 }  // namespace

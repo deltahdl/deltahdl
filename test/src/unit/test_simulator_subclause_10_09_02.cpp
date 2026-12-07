@@ -638,4 +638,48 @@ TEST(AssignmentPatternSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+constexpr std::string_view kScopedKeyTypes =
+    "package pk;\n"
+    "  typedef int word_t;\n"
+    "  typedef byte tiny_t;\n"
+    "endpackage\n"
+    "typedef int uword_t;\n"
+    "class C;\n"
+    "  typedef int cword_t;\n"
+    "endclass\n";
+
+std::string ScopedKeyStructs(bool assigned) {
+  const char* kPatterns[] = {"'{pk::word_t: 5, default: 0}",
+                             "'{$unit::uword_t: 6, default: 1}",
+                             "'{C::cword_t: 7, pk::tiny_t: 2}"};
+  const char* kNames[] = {"x", "y", "z"};
+  std::string decls =
+      "module t;\n"
+      "  typedef byte uword_t;\n"
+      "  typedef struct { int a; byte b; } s_t;\n";
+  std::string body = "  initial begin\n";
+  for (int i = 0; i < 3; ++i) {
+    decls += std::string("  s_t ") + kNames[i];
+    if (!assigned) decls += std::string(" = ") + kPatterns[i];
+    decls += ";\n";
+    if (assigned) {
+      body += std::string("    ") + kNames[i] + " = " + kPatterns[i] + ";\n";
+    }
+  }
+  return std::string(kScopedKeyTypes) + decls + body +
+         "    $display(\"%0d %0d %0d %0d %0d %0d\", x.a, x.b, y.a, y.b, z.a,\n"
+         "             z.b);\n"
+         "  end\n"
+         "endmodule\n";
+}
+
+TEST(StructPatternSimulation, AScopedTypeKeyFillsTheMembersOfItsType) {
+  for (bool assigned : {false, true}) {
+    SimFixture f;
+    const std::string kSrc = ScopedKeyStructs(assigned);
+    EXPECT_EQ(RunCapture(kSrc, f), "5 0 6 1 7 2\n") << kSrc;
+    EXPECT_FALSE(f.has_errors) << kSrc;
+  }
+}
+
 }  // namespace

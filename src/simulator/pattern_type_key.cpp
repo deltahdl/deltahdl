@@ -10,6 +10,7 @@
 
 #include "common/arena.h"
 #include "common/packed_range.h"
+#include "elaborator/assoc_index_type.h"
 #include "elaborator/rtlir.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -211,7 +212,7 @@ void RecordElementType(ArrayInfo& info, const RtlirVariable& var,
 
 bool PatternHasTypeKey(const Expr* pattern, const SimContext& ctx) {
   return std::ranges::any_of(pattern->pattern_keys, [&](const Expr* key) {
-    return ResolvePatternKeyType(key->text, ctx).has_value();
+    return ResolvePatternKeyType(TypeKeyName(key), ctx).has_value();
   });
 }
 
@@ -221,7 +222,7 @@ const Expr* IndexKeyedItem(const Expr* pattern, uint32_t idx, SimContext& ctx,
       std::min(pattern->pattern_keys.size(), pattern->elements.size());
   for (size_t i = 0; i < keyed; ++i) {
     const Expr* key = pattern->pattern_keys[i];
-    if (key->text == "default" || ResolvePatternKeyType(key->text, ctx))
+    if (key->text == "default" || ResolvePatternKeyType(TypeKeyName(key), ctx))
       continue;
     if (PatternKeyIndex(key, ctx, arena) == idx) return pattern->elements[i];
   }
@@ -233,7 +234,8 @@ const Expr* TypeKeyedItem(const Expr* pattern, const PatternKeySubject& subject,
   size_t keyed =
       std::min(pattern->pattern_keys.size(), pattern->elements.size());
   for (size_t i = keyed; i-- > 0;) {
-    auto type = ResolvePatternKeyType(pattern->pattern_keys[i]->text, ctx);
+    const std::string kName = TypeKeyName(pattern->pattern_keys[i]);
+    auto type = ResolvePatternKeyType(kName, ctx);
     if (type && PatternKeyMatches(*type, subject)) return pattern->elements[i];
   }
   return nullptr;
