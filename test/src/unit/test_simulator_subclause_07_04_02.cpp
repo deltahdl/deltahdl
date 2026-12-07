@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
@@ -464,6 +466,46 @@ TEST(
                        "endmodule\n",
                        f),
             "7\n");
+}
+
+constexpr std::string_view kSizedByEarlierParams =
+    "  localparam int N = 2;\n"
+    "  parameter int W = 3;\n"
+    "  int v [N];\n"
+    "  int r [W-1:0] = '{7, 8, 9};\n"
+    "  int a [0:N-1] = '{4, 5};\n"
+    "  int m [2][N] = '{'{1, 2}, '{3, 4}};\n"
+    "  int k [2] = '{1, 6};\n"
+    "  parameter int F [N] = '{1, 2};\n"
+    "  localparam int L = F[1] * 10;\n";
+
+std::string SizedByEarlierParamReads(std::string_view prefix) {
+  return std::format(
+      "  initial begin\n"
+      "    {0}v[1] = 6;\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", {0}v[1], $size({0}v),\n"
+      "        {0}r[0], $size({0}r), {0}a[1], {0}m[1][1], $size({0}m, 2));\n"
+      "    $display(\"%0d %0d %0d\", {0}k[1], {0}F[1], {0}L);\n"
+      "  end\n",
+      prefix);
+}
+
+TEST(UnpackedArraySimulation,
+     APackageOrUnitArraySizedByAnEarlierParameterHoldsItsElements) {
+  const std::string kPlaces[] = {
+      std::format("package pk;\n{}endpackage\nmodule top;\n{}endmodule\n",
+                  kSizedByEarlierParams, SizedByEarlierParamReads("pk::")),
+      std::format("package pk;\n{}endpackage\nmodule top;\n  import pk::*;\n"
+                  "{}endmodule\n",
+                  kSizedByEarlierParams, SizedByEarlierParamReads("")),
+      std::format("{}module top;\n{}endmodule\n", kSizedByEarlierParams,
+                  SizedByEarlierParamReads("")),
+  };
+  for (const std::string& src : kPlaces) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), "6 2 9 3 5 4 2\n6 2 20\n") << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
 }
 
 }  // namespace

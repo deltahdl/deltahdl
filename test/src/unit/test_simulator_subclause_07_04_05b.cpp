@@ -419,4 +419,37 @@ TEST(ArrayRowIndexing,
   }
 }
 
+std::string ParamArrayOfArraysReads(std::string_view prefix) {
+  return std::format(
+      "  int v;\n"
+      "  initial begin\n"
+      "    v = {0}D[1][1];\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", v, {0}D.size(),\n"
+      "        {0}Q[1][1], {0}Q[1].size(), {0}S[\"x\"][0], {0}A[3][1],\n"
+      "        {0}A[9][0]);\n"
+      "  end\n",
+      prefix);
+}
+
+TEST(ArrayRowIndexing,
+     APackagesOrTheUnitsParameterWhoseElementIsAnArrayIsReadByElement) {
+  constexpr std::string_view kParams =
+      "  typedef int pair_t [2];\n"
+      "  parameter int D [][2] = '{'{1, 2}, '{3, 4}};\n"
+      "  parameter int Q [$][$] = '{'{5}, '{6, 7}};\n"
+      "  parameter int S [string][$] = '{\"x\": '{8, 9}};\n"
+      "  parameter int A [int][2] = '{3: '{1, 2}, default: pair_t'{4, 5}};\n";
+  const std::string kPlaces[] = {
+      std::format("package pk;\n{}endpackage\nmodule t;\n{}endmodule\n",
+                  kParams, ParamArrayOfArraysReads("pk::")),
+      std::format("{}module t;\n{}endmodule\n", kParams,
+                  ParamArrayOfArraysReads("")),
+  };
+  for (const std::string& src : kPlaces) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), "4 2 7 2 8 2 4\n") << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
+}
+
 }  // namespace
