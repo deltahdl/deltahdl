@@ -375,7 +375,7 @@ std::string RenameDesignSource(const RenameDesign& design, bool assigned) {
     decls += "  int " + kName + " [2][3]";
     if (!assigned) decls += " = " + pattern;
     decls += ";\n";
-    if (assigned) body += "    " + kName + " = " + pattern + ";\n";
+    if (assigned) body += std::format("    {} = {};\n", kName, pattern);
     body += Display(kName, TwoByThreeLeaves());
   }
   return decls + body + "  end\nend" + kElement + "\n" +
@@ -499,7 +499,7 @@ PlaceRun ImportingScopeRun(bool in_package) {
   size_t index = 0;
   for (const std::string& pattern : kDesign.patterns) {
     const std::string kName = "a" + std::to_string(index++);
-    src += "  int " + kName + " [2][3] = " + pattern + ";\n";
+    src += std::format("  int {} [2][3] = {};\n", kName, pattern);
     reads += Display(kRead + kName, TwoByThreeLeaves());
   }
   src += in_package ? "endpackage\n" : "";
