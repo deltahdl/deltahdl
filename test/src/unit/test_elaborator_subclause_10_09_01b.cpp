@@ -329,5 +329,3 @@ TEST(ArrayPatternElaboration, AScopedTypeKeyCoversTheElementsOfItsType) {
 }
 
 }  // namespace
-
-}  // namespace
