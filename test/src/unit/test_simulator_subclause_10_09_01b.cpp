@@ -426,9 +426,10 @@ TEST(ArrayLiteralSim, AQueueItemOfTheWrongSizeIsARuntimeError) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_TRUE(ReportedError(
-      f.diag.Diagnostics(),
-      "array size mismatch in assignment to fixed-size array", 6, "7.6"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the 64-bit value for a type or default key "
+                            "cannot be cast to its 32-bit element",
+                            6, "6.24.3"));
 }
 
 TEST(ArrayLiteralSim, ADeclarationsUnpackedArrayItemFillsItsSubarray) {
@@ -485,9 +486,10 @@ TEST(ArrayLiteralSim, ADeclarationsQueueItemOfTheWrongSizeIsAnError) {
   ASSERT_NE(design, nullptr);
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
-  EXPECT_TRUE(ReportedError(
-      f.diag.Diagnostics(),
-      "array size mismatch in assignment to fixed-size array", 3, "7.6"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the 0-bit value for a type or default key "
+                            "cannot be cast to its 32-bit element",
+                            3, "6.24.3"));
 }
 
 TEST(ArrayLiteralSim, ADeclarationsPatternGivesRealElementsTheirValues) {
@@ -606,6 +608,114 @@ TEST(KeyedElementArrayPattern, AnElementArrayWrittenWithKeysTakesEachElement) {
       EXPECT_FALSE(f.has_errors) << src;
     }
   }
+}
+
+struct TypeKeyedArray {
+  std::string_view decl;
+  std::string_view name;
+  std::string_view pattern;
+};
+
+constexpr TypeKeyedArray kTypeKeyedArrays[] = {
+    {"int f [int][2]", "f",
+     "'{1: '{0: 1, int: 5}, 2: '{int: 5}, 3: '{int: 5, default: 0},\n"
+     "    4: '{0: 2, word_t: 6}, 5: '{int: 5, word_t: 6},\n"
+     "    6: '{byte: 5, default: 3}}"},
+    {"word_t w [int][2]", "w", "'{1: '{1: 2, int: 7}}"},
+    {"nib_t n [int][2]", "n",
+     "'{1: '{0: 3, nib_t: 9}, 2: '{logic: 1, default: 4}}"},
+    {"int q [$][2]", "q", "'{'{0: 1, int: 5}}"},
+    {"int d [][2]", "d", "'{'{int: 5, default: 0}}"},
+    {"int g [int][2][2]", "g",
+     "'{1: '{0: '{1, 2}, int: 5}, 2: '{int: 8, default: 0}}"},
+    {"int fq [2][$][2]", "fq", "'{'{'{0: 1, int: 5}}, '{'{int: 3}}}"},
+};
+
+std::string TypeKeyedScope(bool assigned) {
+  std::string decls =
+      "  typedef int word_t;\n"
+      "  typedef logic [3:0] nib_t;\n"
+      "  parameter int P [int][2] = '{1: '{0: 1, int: 5}};\n";
+  std::string refill = "  function automatic void refill();\n";
+  for (const TypeKeyedArray& array : kTypeKeyedArrays) {
+    decls += "  " + std::string(array.decl);
+    if (!assigned) decls += " = " + std::string(array.pattern);
+    decls += ";\n";
+    if (assigned) {
+      refill += "    " + std::string(array.name) + " = " +
+                std::string(array.pattern) + ";\n";
+    }
+  }
+  return decls + refill + "  endfunction\n";
+}
+
+std::string TypeKeyedReads(std::string_view prefix) {
+  return WithPrefix(
+      "  initial begin\n"
+      "    @refill();\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\",\n"
+      "        @f[1][0], @f[1][1], @f[2][0], @f[2][1], @f[3][0], @f[3][1],\n"
+      "        @f[4][0], @f[4][1], @f[5][0], @f[5][1], @f[6][0], @f[6][1]);\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", @w[1][0], @w[1][1],\n"
+      "        @n[1][0], @n[1][1], @n[2][0], @n[2][1], @P[1][0], @P[1][1]);\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\", @q[0][0],\n"
+      "        @q[0][1], @d[0][0], @d[0][1], @g[1][0][0], @g[1][0][1],\n"
+      "        @g[1][1][0], @g[1][1][1], @g[2][0][0], @g[2][1][1]);\n"
+      "    $display(\"%0d %0d %0d %0d\", @fq[0][0][0], @fq[0][0][1],\n"
+      "        @fq[1][0][0], @fq[1][0][1]);\n"
+      "  end\n",
+      prefix);
+}
+
+TEST(KeyedElementArrayPattern, ATypeKeyFillsEachElementOfItsType) {
+  for (bool assigned : {false, true}) {
+    const std::string kScope = TypeKeyedScope(assigned);
+    for (const std::string& src :
+         {"module t;\n" + kScope + TypeKeyedReads("") + "endmodule\n",
+          "package pk;\n" + kScope + "endpackage\nmodule t;\n" +
+              TypeKeyedReads("pk::") + "endmodule\n",
+          kScope + "module t;\n" + TypeKeyedReads("") + "endmodule\n"}) {
+      SimFixture f;
+      EXPECT_EQ(RunCapture(src, f),
+                "1 5 5 5 5 5 2 6 6 6 3 3\n"
+                "7 2 3 9 4 4 1 5\n"
+                "1 5 5 5 1 2 5 5 8 8\n"
+                "1 5 3 3\n")
+          << src;
+      EXPECT_FALSE(f.has_errors) << src;
+    }
+  }
+}
+
+TEST(KeyedElementArrayPattern, ATypeKeyFillsAFunctionsElementArrays) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module t;\n"
+      "  typedef int word_t;\n"
+      "  int mq [$][2] = '{'{0, 0}};\n"
+      "  function automatic void locals();\n"
+      "    int lq [$][2] = '{'{0: 1, int: 5}};\n"
+      "    int ld [][2] = '{'{word_t: 5, default: 0}};\n"
+      "    int aq [$][2];\n"
+      "    int ad [][2];\n"
+      "    aq = '{'{1: 3, int: 4}};\n"
+      "    ad = '{'{0: 7, int: 8}};\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", lq[0][0], lq[0][1],\n"
+      "             ld[0][0], ld[0][1], aq[0][0], aq[0][1], ad[0][0], "
+      "ad[0][1]);\n"
+      "  endfunction\n"
+      "  function automatic void formal(input int fa [$][2]);\n"
+      "    fa = '{'{1: 6, int: 2}};\n"
+      "    $display(\"%0d %0d\", fa[0][0], fa[0][1]);\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    locals();\n"
+      "    formal(mq);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "1 5 5 5 4 3 7 8\n2 6\n");
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

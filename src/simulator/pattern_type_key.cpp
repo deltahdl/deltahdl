@@ -154,10 +154,9 @@ static std::string_view ElementTypeName(const RtlirVariable& var) {
                                      : var.written_type->type_name;
 }
 
-static std::optional<PackedRange> ElementRange(const RtlirVariable& var,
-                                               SimContext& ctx, Arena& arena) {
-  const DataType* dt =
-      var.dtype != nullptr ? ctx.PackedTypeBehind(*var.dtype) : nullptr;
+static std::optional<PackedRange> RangeBehind(const DataType* type,
+                                              SimContext& ctx, Arena& arena) {
+  const DataType* dt = type != nullptr ? ctx.PackedTypeBehind(*type) : nullptr;
   if (dt == nullptr || dt->packed_dim_left == nullptr ||
       dt->packed_dim_right == nullptr)
     return std::nullopt;
@@ -172,8 +171,20 @@ PatternKeySubject SubjectOfVariableElement(const RtlirVariable& var,
                     .width = var.width,
                     .is_signed = var.is_signed,
                     .type_name = ElementTypeName(var),
-                    .range = ElementRange(var, ctx, arena)},
+                    .range = RangeBehind(var.dtype, ctx, arena)},
                    ctx);
+}
+
+const PatternKeySubject* DeclaredElementSubject(const DataType& type,
+                                                uint32_t width, bool is_signed,
+                                                SimContext& ctx, Arena& arena) {
+  return arena.Create<PatternKeySubject>(
+      SubjectOf({.kind = type.kind,
+                 .width = width,
+                 .is_signed = is_signed,
+                 .type_name = type.type_name,
+                 .range = RangeBehind(&type, ctx, arena)},
+                ctx));
 }
 
 void RecordElementType(ArrayInfo& info, const RtlirVariable& var,
@@ -181,7 +192,7 @@ void RecordElementType(ArrayInfo& info, const RtlirVariable& var,
   info.elem_type_kind = var.elem_type_kind;
   info.elem_type_name = ElementTypeName(var);
   info.elem_is_signed = var.is_signed;
-  info.elem_range = ElementRange(var, ctx, arena);
+  info.elem_range = RangeBehind(var.dtype, ctx, arena);
 }
 
 bool PatternHasTypeKey(const Expr* pattern, const SimContext& ctx) {

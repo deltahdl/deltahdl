@@ -213,6 +213,10 @@ static void ShapePackageElements(const ModuleItem* item, std::string_view pkg,
     dims.push_back(PackageIndexDim(dim, pkg, ctx, arena));
   ShapeElementsOfDims(dims, QueueLevelsFrom(item->unpacked_dims, 1), var, ctx,
                       arena);
+  var.is_signed = DeclaredTypeIsSigned(item->data_type, ctx);
+  var.dtype = &item->data_type;
+  var.written_type = &item->data_type;
+  var.elem_type_kind = item->data_type.kind;
 }
 
 static std::optional<RtlirVariable> PackageArrayShape(const ModuleItem* item,
@@ -585,9 +589,11 @@ static void ShapePackageAggregateElements(const ModuleItem* item,
   ShapePackageElements(item, pkg, elements, ctx, arena);
   std::string key = PackageDataKey(item, pkg);
   if (QueueObject* q = ctx.FindQueue(key)) {
-    ShapeQueueElements(q, elements);
+    elements.width = q->elem_width;
+    ShapeQueueElements(q, elements, ctx, arena);
   } else if (AssocArrayObject* aa = ctx.FindAssocArray(key)) {
-    ShapeAssocElements(aa, elements, arena);
+    elements.width = aa->elem_width;
+    ShapeAssocElements(aa, elements, ctx, arena);
   }
 }
 

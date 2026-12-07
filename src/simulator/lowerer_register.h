@@ -61,9 +61,10 @@ void InitQueueFromDeclInit(QueueObject* q, const Expr* init, SimContext& ctx,
                            Arena& arena);
 void InitAssocFromDeclInit(const Expr* init, AssocArrayObject* aa,
                            SimContext& ctx, Arena& arena);
-void ShapeQueueElements(QueueObject* q, const RtlirVariable& var);
+void ShapeQueueElements(QueueObject* q, const RtlirVariable& var,
+                        SimContext& ctx, Arena& arena);
 void ShapeAssocElements(AssocArrayObject* aa, const RtlirVariable& var,
-                        Arena& arena);
+                        SimContext& ctx, Arena& arena);
 void ShapeElementsOfDims(std::span<const Expr* const> dims,
                          uint32_t queue_levels, RtlirVariable& var,
                          SimContext& ctx, Arena& arena);

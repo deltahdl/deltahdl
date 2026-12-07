@@ -11,6 +11,7 @@
 #include "simulator/gen_block_const_frame.h"
 #include "simulator/lowerer.h"
 #include "simulator/lowerer_register.h"
+#include "simulator/pattern_type_key.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
@@ -42,6 +43,14 @@ static std::vector<FixedDimShape> InnerDimsOf(const RtlirElementShape& shape) {
   return dims;
 }
 
+static const PatternKeySubject* ElementArraySubject(const RtlirVariable& var,
+                                                    SimContext& ctx,
+                                                    Arena& arena) {
+  if (var.element.array_size == 0) return nullptr;
+  return arena.Create<PatternKeySubject>(
+      SubjectOfVariableElement(var, ctx, arena));
+}
+
 static void ApplyElementShape(QueueObject* q,
                               const RtlirElementShape& element) {
   q->nested_queue_levels = element.nested_queue_levels;
@@ -66,6 +75,7 @@ static void CreateFixedElementQueues(std::string_view name,
     if (var.element.array_size > 0) {
       q->elements_are_queues = true;
       ApplyElementShape(q, var.element);
+      q->element_subject = ElementArraySubject(var, ctx, arena);
       continue;
     }
     q->elements_are_queues = var.element.nested_queue_levels > 0;
@@ -90,13 +100,16 @@ static const AssocArrayObject* ElementAssocTemplate(
   return inner;
 }
 
-void ShapeQueueElements(QueueObject* q, const RtlirVariable& var) {
+void ShapeQueueElements(QueueObject* q, const RtlirVariable& var,
+                        SimContext& ctx, Arena& arena) {
   q->elements_are_queues = var.elements_are_queues;
   ApplyElementShape(q, var.element);
+  q->element_subject = ElementArraySubject(var, ctx, arena);
 }
 
 void ShapeAssocElements(AssocArrayObject* aa, const RtlirVariable& var,
-                        Arena& arena) {
+                        SimContext& ctx, Arena& arena) {
+  aa->element_subject = ElementArraySubject(var, ctx, arena);
   aa->elements_are_queues = var.elements_are_queues;
   aa->nested_queue_levels = var.element.nested_queue_levels;
   aa->element_array_size = var.element.array_size;
@@ -132,13 +145,13 @@ void Lowerer::LowerVarAggregate(std::string_view name,
     q->elem_type_kind = var.elem_type_kind;
     q->holds_events = var.is_event;
     q->holds_class_handles = !var.class_type_name.empty();
-    ShapeQueueElements(q, var);
+    ShapeQueueElements(q, var, ctx_, arena_);
     LowerDynArrayInit(q, var);
   } else if (var.is_dynamic) {
     auto* q = ctx_.CreateQueue(name, var.width, -1, var.is_4state);
     q->is_signed = var.is_signed;
     q->elem_type_kind = var.elem_type_kind;
-    ShapeQueueElements(q, var);
+    ShapeQueueElements(q, var, ctx_, arena_);
     LowerDynArrayInit(q, var);
 
     ArrayInfo info;
@@ -153,7 +166,7 @@ void Lowerer::LowerVarAggregate(std::string_view name,
                        var.is_4state, var.is_index_signed,
                        var.assoc_index_class_name, var.assoc_index_type_name});
     aa->is_signed = var.is_signed;
-    ShapeAssocElements(aa, var, arena_);
+    ShapeAssocElements(aa, var, ctx_, arena_);
     LowerAssocArrayInit(aa, var);
     RecordAssocElemInit(name, var, aa, ctx_, arena_);
   } else {

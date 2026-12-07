@@ -1,0 +1,259 @@
+#include "simulator/subarray_placement.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <format>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <vector>
+
+#include "common/arena.h"
+#include "common/diagnostic.h"
+#include "common/packed_range.h"
+#include "common/types.h"
+#include "elaborator/queue_dim.h"
+#include "lexer/token.h"
+#include "parser/ast_expr.h"
+#include "parser/ast_module.h"
+#include "parser/ast_type.h"
+#include "simulator/eval_array_class_queue.h"
+#include "simulator/evaluation.h"
+#include "simulator/pattern_type_key.h"
+#include "simulator/sim_context.h"
+#include "simulator/sim_context_types.h"
+#include "simulator/statement_assign_internal.h"
+
+namespace delta {
+
+namespace {
+
+struct OwnedSubarray {
+  std::vector<FixedDimShape> dims;
+  const PatternKeySubject* leaf;
+};
+
+struct SubarrayChoice {
+  std::optional<size_t> item;
+  bool spread;
+};
+
+bool SameDims(std::span<const FixedDimShape> a,
+              std::span<const FixedDimShape> b) {
+  return std::ranges::equal(
+      a, b, [](const FixedDimShape& x, const FixedDimShape& y) {
+        return x.size == y.size && x.lo == y.lo && x.descending == y.descending;
+      });
+}
+
+bool Recorded(const PatternKeySubject* leaf) {
+  return leaf != nullptr && leaf->kind != DataTypeKind::kImplicit;
+}
+
+bool LeavesMatch(const PatternKeySubject* value,
+                 const PatternKeySubject* target) {
+  if (!Recorded(value) || !Recorded(target)) return true;
+  const PatternKeyType kKey{
+      value->kind, value->width, value->is_signed.value_or(false),
+      value->range.value_or(PackedRange::Implicit(value->width)),
+      value->type_name};
+  return PatternKeyMatches(kKey, *target);
+}
+
+const ModuleItem* ArrayTypedef(const DataType& type, const SimContext& ctx) {
+  if (type.kind != DataTypeKind::kNamed) return nullptr;
+  const ModuleItem* item = ctx.FindTypedefItem(type.type_name);
+  return item != nullptr && !item->unpacked_dims.empty() ? item : nullptr;
+}
+
+bool AppendTypedefDims(const ModuleItem& item, OwnedSubarray& out,
+                       SimContext& ctx, Arena& arena) {
+  for (const Expr* dim : item.unpacked_dims) {
+    std::optional<FixedDimShape> fixed = FixedDimOf(dim, ctx, arena);
+    if (!fixed) return false;
+    out.dims.push_back(*fixed);
+  }
+  return true;
+}
+
+std::optional<OwnedSubarray> TypedefSubarray(std::string_view name,
+                                             SimContext& ctx, Arena& arena) {
+  const ModuleItem* item = ctx.FindTypedefItem(name);
+  if (item == nullptr || item->unpacked_dims.empty()) return std::nullopt;
+  OwnedSubarray out{{}, nullptr};
+  if (!AppendTypedefDims(*item, out, ctx, arena)) return std::nullopt;
+  const DataType* type = &item->typedef_type;
+  while (const ModuleItem* inner = ArrayTypedef(*type, ctx)) {
+    if (!AppendTypedefDims(*inner, out, ctx, arena)) return std::nullopt;
+    type = &inner->typedef_type;
+  }
+  out.leaf =
+      DeclaredElementSubject(*type, DeclaredTypeWidth(*type, ctx),
+                             DeclaredTypeIsSigned(*type, ctx), ctx, arena);
+  return out;
+}
+
+bool TypedefMatches(std::string_view name, const SubarrayType& sub,
+                    SimContext& ctx, Arena& arena) {
+  std::optional<OwnedSubarray> type = TypedefSubarray(name, ctx, arena);
+  return type && SameDims(type->dims, sub.dims) &&
+         LeavesMatch(type->leaf, sub.leaf);
+}
+
+const ArrayInfo* FixedArrayInfo(const Expr* name, SimContext& ctx,
+                                Arena& arena) {
+  if (FindQueueOfBase(name, ctx, arena) != nullptr) return nullptr;
+  const ArrayInfo* info = ctx.FindArrayInfo(name->text);
+  if (info == nullptr || info->is_dynamic || info->is_queue ||
+      info->elements_are_queues)
+    return nullptr;
+  return info;
+}
+
+bool NamedArrayMatches(const Expr* value, const SubarrayType& sub,
+                       SimContext& ctx, Arena& arena) {
+  size_t levels = 0;
+  const Expr* base = value;
+  while (base->kind == ExprKind::kSelect && base->base != nullptr &&
+         base->index != nullptr && base->index_end == nullptr) {
+    ++levels;
+    base = base->base;
+  }
+  if (base->kind != ExprKind::kIdentifier) return false;
+  const ArrayInfo* info = FixedArrayInfo(base, ctx, arena);
+  if (info == nullptr) return false;
+  const std::vector<FixedDimShape> kDims = ArrayInfoDims(*info);
+  if (kDims.size() <= levels) return false;
+  const PatternKeySubject kLeaf = SubjectOfElement(*info, ctx);
+  return SameDims(std::span<const FixedDimShape>(kDims).subspan(levels),
+                  sub.dims) &&
+         LeavesMatch(&kLeaf, sub.leaf);
+}
+
+bool ValueMatchesSubarray(const Expr* value, const SubarrayType& sub,
+                          SimContext& ctx, Arena& arena) {
+  if (value->kind == ExprKind::kCast && value->lhs != nullptr &&
+      value->lhs->kind == ExprKind::kAssignmentPattern)
+    return TypedefMatches(value->text, sub, ctx, arena);
+  return NamedArrayMatches(value, sub, ctx, arena);
+}
+
+std::optional<bool> TypeKeySpread(std::string_view key, const SubarrayType& sub,
+                                  SimContext& ctx, Arena& arena) {
+  if (key == "default") return std::nullopt;
+  if (TypedefMatches(key, sub, ctx, arena)) return false;
+  std::optional<PatternKeyType> type = ResolvePatternKeyType(key, ctx);
+  if (type && sub.leaf != nullptr && PatternKeyMatches(*type, *sub.leaf))
+    return true;
+  return std::nullopt;
+}
+
+SubarrayChoice ChooseNonIndexItem(const Expr* pattern, const SubarrayType& sub,
+                                  SimContext& ctx, Arena& arena) {
+  const size_t kKeyed =
+      std::min(pattern->pattern_keys.size(), pattern->elements.size());
+  for (size_t i = kKeyed; i-- > 0;) {
+    std::optional<bool> spread =
+        TypeKeySpread(pattern->pattern_keys[i]->text, sub, ctx, arena);
+    if (spread) return {i, *spread};
+  }
+  for (size_t i = 0; i < kKeyed; ++i) {
+    if (pattern->pattern_keys[i]->text != "default") continue;
+    return {i, sub.dims.empty() || !ValueMatchesSubarray(pattern->elements[i],
+                                                         sub, ctx, arena)};
+  }
+  return {std::nullopt, false};
+}
+
+Expr* NonIndexPattern(const Expr* pattern, SimContext& ctx, Arena& arena) {
+  auto* out = arena.Create<Expr>(*pattern);
+  out->pattern_keys.clear();
+  out->elements.clear();
+  const size_t kKeyed =
+      std::min(pattern->pattern_keys.size(), pattern->elements.size());
+  for (size_t i = 0; i < kKeyed; ++i) {
+    Expr* key = pattern->pattern_keys[i];
+    if (key->text != "default" && !ResolvePatternKeyType(key->text, ctx))
+      continue;
+    out->pattern_keys.push_back(key);
+    out->elements.push_back(pattern->elements[i]);
+  }
+  return out;
+}
+
+}  // namespace
+
+std::optional<FixedDimShape> FixedDimOf(const Expr* dim, SimContext& ctx,
+                                        Arena& arena) {
+  if (dim == nullptr || IsQueueDim(dim)) return std::nullopt;
+  if (dim->kind == ExprKind::kBinary && dim->op == TokenKind::kColon) {
+    auto l = static_cast<int64_t>(EvalExpr(dim->lhs, ctx, arena).ToUint64());
+    auto r = static_cast<int64_t>(EvalExpr(dim->rhs, ctx, arena).ToUint64());
+    return FixedDimShape{static_cast<uint32_t>(std::abs(l - r) + 1),
+                         std::min(l, r), l > r};
+  }
+  auto size = static_cast<int64_t>(EvalExpr(dim, ctx, arena).ToUint64());
+  if (size <= 0) return std::nullopt;
+  return FixedDimShape{static_cast<uint32_t>(size), 0, false};
+}
+
+std::vector<FixedDimShape> ArrayInfoDims(const ArrayInfo& info) {
+  if (info.dim_sizes.empty())
+    return {FixedDimShape{info.size, info.lo, info.is_descending}};
+  std::vector<FixedDimShape> dims;
+  dims.reserve(info.dim_sizes.size());
+  for (size_t d = 0; d < info.dim_sizes.size(); ++d) {
+    dims.push_back(FixedDimShape{info.dim_sizes[d], info.dim_los[d],
+                                 info.dim_descending[d]});
+  }
+  return dims;
+}
+
+SubarrayFallback FallbackFor(const Expr* pattern, const SubarrayType& sub,
+                             SimContext& ctx, Arena& arena) {
+  const SubarrayChoice kChoice = ChooseNonIndexItem(pattern, sub, ctx, arena);
+  if (!kChoice.item)
+    return {nullptr, false, sub.leaf_width, false, std::nullopt};
+  Expr* value = pattern->elements[*kChoice.item];
+  if (kChoice.spread && !sub.dims.empty())
+    value = NonIndexPattern(pattern, ctx, arena);
+  return {value, kChoice.spread, sub.leaf_width, false, std::nullopt};
+}
+
+const std::optional<Logic4Vec>& LeafCastOf(SubarrayFallback& fallback,
+                                           SimContext& ctx, Arena& arena) {
+  if (!fallback.cast_done) {
+    fallback.cast =
+        CastArrayToLeaf(fallback.value, fallback.leaf_width, ctx, arena);
+    fallback.cast_done = true;
+  }
+  return fallback.cast;
+}
+
+std::optional<Logic4Vec> CastArrayToLeaf(const Expr* value, uint32_t leaf_width,
+                                         SimContext& ctx, Arena& arena) {
+  std::vector<Logic4Vec> elems;
+  const QueueObject* queue = value->kind == ExprKind::kIdentifier
+                                 ? FindQueueOfBase(value, ctx, arena)
+                                 : nullptr;
+  if (queue != nullptr) {
+    elems = queue->elements;
+  } else if (!CollectArrayItemElements(value, ctx, arena, elems)) {
+    return std::nullopt;
+  }
+  uint32_t width = 0;
+  for (const Logic4Vec& elem : elems) width += elem.width;
+  if (queue != nullptr && width != leaf_width) {
+    ctx.GetDiag().Error(
+        value->range.start,
+        std::format("the {}-bit value for a type or default key cannot be "
+                    "cast to its {}-bit element",
+                    width, leaf_width),
+        Subclause("6.24.3"));
+  }
+  return AssembleConcatParts(elems, width, arena);
+}
+
+}  // namespace delta

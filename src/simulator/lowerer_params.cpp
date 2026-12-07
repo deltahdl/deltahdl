@@ -105,6 +105,12 @@ static std::optional<RtlirVariable> ParamElementShape(const RtlirParamDecl& p,
   const std::vector<const Expr*> kDims(dims.begin(), dims.end());
   RtlirVariable var;
   ShapeElementsOfDims(kDims, QueueLevelsFrom(dims, 1), var, ctx, arena);
+  const ParamStorageShape kStorage = ParamStorageShapeOf(p);
+  var.width = kStorage.width;
+  var.is_signed = kStorage.is_signed;
+  var.dtype = ParamValueType(p);
+  var.written_type = var.dtype;
+  var.elem_type_kind = var.dtype->kind;
   return var;
 }
 
@@ -243,7 +249,7 @@ bool Lowerer::LowerUnpackedParam(const RtlirParamDecl& p,
     QueueObject* q =
         CreateParamQueue(p, p.unpacked_dims->front(), full, ctx_, arena_);
     if (auto shape = ParamElementShape(p, ctx_, arena_))
-      ShapeQueueElements(q, *shape);
+      ShapeQueueElements(q, *shape, ctx_, arena_);
     FillParamValue(p, [this, &p, q] {
       InitQueueFromDeclInit(q, ParamValueExpr(p), ctx_, arena_);
     });
@@ -252,7 +258,7 @@ bool Lowerer::LowerUnpackedParam(const RtlirParamDecl& p,
   if (HasAssocFirstDim(p, ctx_)) {
     AssocArrayObject* aa = CreateParamAssoc(p, full, ctx_, arena_);
     if (auto shape = ParamElementShape(p, ctx_, arena_))
-      ShapeAssocElements(aa, *shape, arena_);
+      ShapeAssocElements(aa, *shape, ctx_, arena_);
     FillParamValue(p, [this, &p, aa] {
       InitAssocFromDeclInit(ParamValueExpr(p), aa, ctx_, arena_);
     });

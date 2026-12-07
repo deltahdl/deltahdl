@@ -52,6 +52,10 @@ PatternKeySubject SubjectOfField(const StructFieldInfo& field,
 PatternKeySubject SubjectOfVariableElement(const RtlirVariable& var,
                                            SimContext& ctx, Arena& arena);
 
+const PatternKeySubject* DeclaredElementSubject(const DataType& type,
+                                                uint32_t width, bool is_signed,
+                                                SimContext& ctx, Arena& arena);
+
 void RecordElementType(ArrayInfo& info, const RtlirVariable& var,
                        SimContext& ctx, Arena& arena);
 

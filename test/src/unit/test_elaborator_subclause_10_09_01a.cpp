@@ -744,4 +744,23 @@ TEST(ArrayLiteralElaboration, EachArrayTypedefOfAPackageShapesItsVariables) {
   ExpectNoErrorOn(f.diag.Diagnostics(), {7, 8});
 }
 
+TEST(ArrayLiteralElaboration, AnArrayItemByDefaultOrTypeKeyIsNotTakenAsAnItem) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  int q1 [$] = '{7};\n"
+      "  int r1 [1] = '{8};\n"
+      "  int a [3] = '{default: q1};\n"
+      "  int b [3] = '{int: r1};\n"
+      "  int c [3] = '{0: r1, default: 0};\n"
+      "  initial a = '{1: 5, default: r1};\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "array-typed identifier in assignment pattern "
+                            "targeting unpacked array",
+                            6, "10.9.1"));
+  ExpectNoErrorOn(f.diag.Diagnostics(), {4, 5, 7});
+}
+
 }  // namespace

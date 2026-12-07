@@ -1,7 +1,5 @@
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -12,7 +10,6 @@
 #include "common/types.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/type_eval.h"
-#include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/block_enums.h"
@@ -25,6 +22,7 @@
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/net.h"
+#include "simulator/pattern_type_key.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -32,6 +30,7 @@
 #include "simulator/static_aggregate.h"
 #include "simulator/stmt_exec_internal.h"
 #include "simulator/stmt_result.h"
+#include "simulator/subarray_placement.h"
 #include "simulator/sync_variable.h"
 #include "simulator/virtual_interface.h"
 
@@ -63,27 +62,12 @@ static ElementQueues ElementQueuesOf(const Stmt* stmt, SimContext& ctx) {
   return {&item->typedef_type, levels};
 }
 
-static std::optional<FixedDimShape> BlockFixedDim(const Expr* dim,
-                                                  SimContext& ctx,
-                                                  Arena& arena) {
-  if (dim == nullptr || IsQueueDim(dim)) return std::nullopt;
-  if (dim->kind == ExprKind::kBinary && dim->op == TokenKind::kColon) {
-    auto l = static_cast<int64_t>(EvalExpr(dim->lhs, ctx, arena).ToUint64());
-    auto r = static_cast<int64_t>(EvalExpr(dim->rhs, ctx, arena).ToUint64());
-    return FixedDimShape{static_cast<uint32_t>(std::abs(l - r) + 1),
-                         std::min(l, r), l > r};
-  }
-  auto size = static_cast<int64_t>(EvalExpr(dim, ctx, arena).ToUint64());
-  if (size <= 0) return std::nullopt;
-  return FixedDimShape{static_cast<uint32_t>(size), 0, false};
-}
-
 static void MarkFixedElementArray(const Stmt* stmt, QueueObject* q,
                                   SimContext& ctx, Arena& arena) {
   const std::vector<Expr*>& dims = stmt->var_unpacked_dims;
   std::vector<FixedDimShape> fixed;
   for (size_t i = 1; i < dims.size(); ++i) {
-    std::optional<FixedDimShape> dim = BlockFixedDim(dims[i], ctx, arena);
+    std::optional<FixedDimShape> dim = FixedDimOf(dims[i], ctx, arena);
     if (!dim) return;
     fixed.push_back(*dim);
   }
@@ -94,6 +78,8 @@ static void MarkFixedElementArray(const Stmt* stmt, QueueObject* q,
   q->element_array_lo = fixed[0].lo;
   q->element_array_descending = fixed[0].descending;
   q->element_inner_dims.assign(fixed.begin() + 1, fixed.end());
+  q->element_subject = DeclaredElementSubject(
+      stmt->var_decl_type, q->elem_width, q->is_signed, ctx, arena);
 }
 
 static void MarkElementQueues(const Stmt* stmt, QueueObject* q, SimContext& ctx,

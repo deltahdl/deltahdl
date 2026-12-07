@@ -1,5 +1,7 @@
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,6 +18,7 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/subarray_placement.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -27,6 +30,8 @@ struct MultiDimArray {
   Arena& arena;
   bool in_place = false;
   const StructTypeInfo* layout = nullptr;
+  std::vector<FixedDimShape> dims = {};
+  PatternKeySubject leaf = {};
 };
 }  // namespace
 
@@ -50,18 +55,7 @@ static const Expr* ArrayInitPattern(const Expr* init) {
   return IsDimPattern(init) ? init : nullptr;
 }
 
-static const Expr* FindKeyedItem(const Expr* pat, uint32_t idx,
-                                 const MultiDimArray& m) {
-  if (const Expr* item = IndexKeyedItem(pat, idx, m.ctx, m.arena)) return item;
-  if (const Expr* item = TypeKeyedItem(
-          pat, SubjectOfVariableElement(m.var, m.ctx, m.arena), m.ctx))
-    return item;
-  return DefaultKeyedItem(pat);
-}
-
-static const Expr* SelectDimItem(const Expr* pat, uint32_t idx, uint32_t pos,
-                                 const MultiDimArray& m) {
-  if (!pat->pattern_keys.empty()) return FindKeyedItem(pat, idx, m);
+static const Expr* SelectDimItem(const Expr* pat, uint32_t pos) {
   if (const auto* body = ReplicateBody(pat)) return (*body)[pos % body->size()];
   return pos < pat->elements.size() ? pat->elements[pos] : nullptr;
 }
@@ -172,6 +166,39 @@ static const Expr* SubarrayPattern(const Expr* item, SimContext& ctx) {
   return TypedUnpackedArrayPattern(item, ctx);
 }
 
+static void CreateFallbackLeaves(const MultiDimArray& m,
+                                 const std::string& name, size_t d,
+                                 SubarrayFallback& fallback) {
+  if (!fallback.spread || d < m.var.unpacked_dim_sizes.size()) {
+    CreateMultiDimLeaves(m, name, d, fallback.value);
+    return;
+  }
+  const std::optional<Logic4Vec>& cast = LeafCastOf(fallback, m.ctx, m.arena);
+  if (cast) {
+    StoreMultiDimLeaf(m, name, *cast);
+  } else {
+    CreateMultiDimLeaf(m, name, fallback.value);
+  }
+}
+
+static void CreateKeyedLeaves(const MultiDimArray& m, const std::string& prefix,
+                              size_t d, const Expr* pat) {
+  const SubarrayType kSub{std::span<const FixedDimShape>(m.dims).subspan(d + 1),
+                          &m.leaf, m.var.width};
+  SubarrayFallback fallback = FallbackFor(pat, kSub, m.ctx, m.arena);
+  for (uint32_t i = 0; i < m.var.unpacked_dim_sizes[d]; ++i) {
+    int64_t idx = m.var.unpacked_dims[d].Low() + i;
+    const std::string kChild = MultiDimChildName(prefix, idx);
+    const Expr* indexed =
+        IndexKeyedItem(pat, static_cast<uint32_t>(idx), m.ctx, m.arena);
+    if (indexed != nullptr) {
+      CreateMultiDimLeaves(m, kChild, d + 1, indexed);
+    } else {
+      CreateFallbackLeaves(m, kChild, d + 1, fallback);
+    }
+  }
+}
+
 static void CreateMultiDimLeaves(const MultiDimArray& m,
                                  const std::string& prefix, size_t d,
                                  const Expr* item) {
@@ -184,19 +211,34 @@ static void CreateMultiDimLeaves(const MultiDimArray& m,
   if (pat == nullptr && item != nullptr &&
       CreateLeavesFromArrayItem(m, prefix, d, item))
     return;
+  if (pat != nullptr && !pat->pattern_keys.empty()) {
+    CreateKeyedLeaves(m, prefix, d, pat);
+    return;
+  }
   for (uint32_t i = 0; i < sizes[d]; ++i) {
     int64_t idx = m.var.unpacked_dims[d].Low() + i;
-    const Expr* sub = pat ? SelectDimItem(pat, static_cast<uint32_t>(idx),
-                                          FromLeftBound(m, d, i), m)
-                          : item;
+    const Expr* sub = pat ? SelectDimItem(pat, FromLeftBound(m, d, i)) : item;
     CreateMultiDimLeaves(m, MultiDimChildName(prefix, idx), d + 1, sub);
   }
+}
+
+static std::vector<FixedDimShape> DeclaredDims(const RtlirVariable& var) {
+  std::vector<FixedDimShape> dims;
+  dims.reserve(var.unpacked_dims.size());
+  for (size_t d = 0; d < var.unpacked_dims.size(); ++d) {
+    dims.push_back(
+        FixedDimShape{var.unpacked_dim_sizes[d], var.unpacked_dims[d].Low(),
+                      var.unpacked_dims[d].left > var.unpacked_dims[d].right});
+  }
+  return dims;
 }
 
 void FillMultiDimLeaves(std::string_view name, const RtlirVariable& var,
                         SimContext& ctx, Arena& arena, bool in_place) {
   CreateMultiDimLeaves(
-      MultiDimArray{var, ctx, arena, in_place, ctx.GetVariableStructType(name)},
+      MultiDimArray{var, ctx, arena, in_place, ctx.GetVariableStructType(name),
+                    DeclaredDims(var),
+                    SubjectOfVariableElement(var, ctx, arena)},
       std::string(name), 0, ArrayInitPattern(var.init_expr));
 }
 

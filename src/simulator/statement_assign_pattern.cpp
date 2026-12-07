@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -27,6 +29,8 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/subarray_placement.h"
+#include "simulator/variable.h"
 
 namespace delta {
 
@@ -48,14 +52,22 @@ struct PatternArrayElem {
 static Logic4Vec FindArrayKeyedValue(const Expr* rhs,
                                      const PatternArrayElem& slot,
                                      SimContext& ctx, Arena& arena) {
-  const Expr* item = IndexKeyedItem(rhs, slot.idx, ctx, arena);
-  if (item == nullptr)
-    item = TypeKeyedItem(rhs, SubjectOfElement(slot.info, ctx), ctx);
-  if (item != nullptr) return EvalExpr(item, ctx, arena);
+  if (const Expr* item = IndexKeyedItem(rhs, slot.idx, ctx, arena))
+    return EvalExpr(item, ctx, arena);
+  if (const Expr* item =
+          TypeKeyedItem(rhs, SubjectOfElement(slot.info, ctx), ctx)) {
+    std::optional<Logic4Vec> cast =
+        CastArrayToLeaf(item, slot.info.elem_width, ctx, arena);
+    return cast ? *cast : EvalExpr(item, ctx, arena);
+  }
   if (slot.layout != nullptr && PatternHasTypeKey(rhs, ctx))
     return EvalStructPatternValue(rhs, slot.layout, ctx, arena);
-  if (const Expr* fallback = DefaultKeyedItem(rhs))
-    return EvalDefaultForElement(fallback, slot.layout, ctx, arena);
+  if (const Expr* fallback = DefaultKeyedItem(rhs)) {
+    std::optional<Logic4Vec> cast =
+        CastArrayToLeaf(fallback, slot.info.elem_width, ctx, arena);
+    return cast ? *cast
+                : EvalDefaultForElement(fallback, slot.layout, ctx, arena);
+  }
   return slot.info.is_4state ? MakeAllX(arena, slot.info.elem_width)
                              : MakeLogic4VecVal(arena, slot.info.elem_width, 0);
 }
@@ -66,35 +78,38 @@ struct PatternDist {
   SimContext& ctx;
   Arena& arena;
   const StructTypeInfo* layout;
+  std::vector<FixedDimShape> dims;
+  PatternKeySubject leaf;
 };
 }  // namespace
 
-static const Expr* SelectDimElement(const Expr* pat, uint32_t idx, uint32_t pos,
-                                    const PatternDist& pd) {
-  if (pat->pattern_keys.empty()) {
-    if (pat->elements.size() == 1 && pat->elements[0]->is_pattern_replication) {
-      const auto& body = pat->elements[0]->elements;
-      return body.empty() ? nullptr : body[pos % body.size()];
-    }
-    return pos < pat->elements.size() ? pat->elements[pos] : nullptr;
+static const Expr* SelectDimElement(const Expr* pat, uint32_t pos) {
+  if (pat->elements.size() == 1 && pat->elements[0]->is_pattern_replication) {
+    const auto& body = pat->elements[0]->elements;
+    return body.empty() ? nullptr : body[pos % body.size()];
   }
-  if (const Expr* item = IndexKeyedItem(pat, idx, pd.ctx, pd.arena))
-    return item;
-  if (const Expr* item =
-          TypeKeyedItem(pat, SubjectOfElement(pd.info, pd.ctx), pd.ctx))
-    return item;
-  return DefaultKeyedItem(pat);
+  return pos < pat->elements.size() ? pat->elements[pos] : nullptr;
+}
+
+static void StoreLeaf(const PatternDist& pd, Variable* elem,
+                      const Logic4Vec& val) {
+  elem->value =
+      OwnRhsWords(ResizeToWidth(val, pd.info.elem_width, pd.arena), pd.arena);
+  elem->NotifyWatchers();
 }
 
 static void WriteLeaf(const PatternDist& pd, const std::string& name,
                       const Expr* sub) {
   auto* elem = pd.ctx.FindVariable(name);
   if (!elem) return;
-  Logic4Vec val = sub ? EvalItemForLayout(sub, pd.layout, pd.ctx, pd.arena)
-                      : MakeLogic4VecVal(pd.arena, pd.info.elem_width, 0);
-  elem->value =
-      OwnRhsWords(ResizeToWidth(val, pd.info.elem_width, pd.arena), pd.arena);
-  elem->NotifyWatchers();
+  StoreLeaf(pd, elem,
+            sub ? EvalItemForLayout(sub, pd.layout, pd.ctx, pd.arena)
+                : MakeLogic4VecVal(pd.arena, pd.info.elem_width, 0));
+}
+
+static void WriteLeafValue(const PatternDist& pd, const std::string& name,
+                           const Logic4Vec& val) {
+  if (auto* elem = pd.ctx.FindVariable(name)) StoreLeaf(pd, elem, val);
 }
 
 static void WriteScalarSubtree(const PatternDist& pd, const std::string& prefix,
@@ -136,21 +151,60 @@ static void DistributeSubarrayItem(const PatternDist& pd,
     WriteScalarSubtree(pd, prefix, d, sub);
 }
 
+static void PlaceSubarrayItem(const PatternDist& pd, const std::string& name,
+                              size_t d, const Expr* sub) {
+  if (d == pd.info.dim_sizes.size()) {
+    WriteLeaf(pd, name, sub);
+  } else {
+    DistributeSubarrayItem(pd, name, d, sub);
+  }
+}
+
+static void PlaceFallback(const PatternDist& pd, const std::string& name,
+                          size_t d, SubarrayFallback& fallback) {
+  if (!fallback.spread || d < pd.info.dim_sizes.size()) {
+    PlaceSubarrayItem(pd, name, d, fallback.value);
+    return;
+  }
+  const std::optional<Logic4Vec>& cast = LeafCastOf(fallback, pd.ctx, pd.arena);
+  if (cast) {
+    WriteLeafValue(pd, name, *cast);
+  } else {
+    WriteLeaf(pd, name, fallback.value);
+  }
+}
+
+static void DistributeKeyedDim(const PatternDist& pd, const std::string& prefix,
+                               size_t d, const Expr* pat) {
+  const SubarrayType kSub{
+      std::span<const FixedDimShape>(pd.dims).subspan(d + 1), &pd.leaf,
+      pd.info.elem_width};
+  SubarrayFallback fallback = FallbackFor(pat, kSub, pd.ctx, pd.arena);
+  const uint32_t kLo = pd.info.dim_los[d];
+  for (uint32_t i = 0; i < pd.info.dim_sizes[d]; ++i) {
+    const std::string kChild = prefix + "[" + std::to_string(kLo + i) + "]";
+    if (const Expr* indexed = IndexKeyedItem(pat, kLo + i, pd.ctx, pd.arena)) {
+      PlaceSubarrayItem(pd, kChild, d + 1, indexed);
+    } else {
+      PlaceFallback(pd, kChild, d + 1, fallback);
+    }
+  }
+}
+
 static void DistributeDimPattern(const PatternDist& pd,
                                  const std::string& prefix, size_t d,
                                  const Expr* pat) {
+  if (!pat->pattern_keys.empty()) {
+    DistributeKeyedDim(pd, prefix, d, pat);
+    return;
+  }
   uint32_t lo = pd.info.dim_los[d];
   uint32_t size = pd.info.dim_sizes[d];
-  bool last = (d + 1 == pd.info.dim_sizes.size());
   bool descending = pd.info.dim_descending[d];
   for (uint32_t i = 0; i < size; ++i) {
     std::string child = prefix + "[" + std::to_string(lo + i) + "]";
-    const Expr* sub =
-        SelectDimElement(pat, lo + i, descending ? (size - 1 - i) : i, pd);
-    if (last)
-      WriteLeaf(pd, child, sub);
-    else
-      DistributeSubarrayItem(pd, child, d + 1, sub);
+    const Expr* sub = SelectDimElement(pat, descending ? (size - 1 - i) : i);
+    PlaceSubarrayItem(pd, child, d + 1, sub);
   }
 }
 
@@ -180,7 +234,8 @@ void DistributePatternToArray(std::string_view arr_name, const ArrayInfo& info,
                               const Expr* rhs, SimContext& ctx, Arena& arena) {
   if (info.dim_sizes.size() > 1) {
     DistributeDimPattern(
-        PatternDist{info, ctx, arena, StructLayoutOfName(arr_name, ctx)},
+        PatternDist{info, ctx, arena, StructLayoutOfName(arr_name, ctx),
+                    ArrayInfoDims(info), SubjectOfElement(info, ctx)},
         std::string(arr_name), 0, rhs);
     return;
   }

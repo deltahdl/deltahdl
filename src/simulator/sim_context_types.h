@@ -21,6 +21,7 @@
 namespace delta {
 struct Expr;
 struct ModuleItem;
+struct PatternKeySubject;
 struct Process;
 
 struct FileIoError {
@@ -166,6 +167,7 @@ struct QueueObject {
   int64_t element_array_lo = 0;
   bool element_array_descending = false;
   std::vector<FixedDimShape> element_inner_dims;
+  const PatternKeySubject* element_subject = nullptr;
   std::map<uint64_t, QueueObject*> element_queues;
   uint64_t ElementQueueKeyAt(uint64_t pos) const {
     return element_ids.size() == elements.size() ? element_ids[pos] : pos;
@@ -225,6 +227,7 @@ struct AssocArrayObject {
   int64_t element_array_lo = 0;
   bool element_array_descending = false;
   std::vector<FixedDimShape> element_inner_dims;
+  const PatternKeySubject* element_subject = nullptr;
   std::map<AssocIndex, QueueObject*> int_element_queues;
   std::map<std::string, QueueObject*> str_element_queues;
   QueueObject* default_element_queue = nullptr;

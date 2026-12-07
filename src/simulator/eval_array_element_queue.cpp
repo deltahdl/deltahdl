@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,6 +26,7 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/subarray_placement.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -41,6 +43,7 @@ struct ElementQueueShape {
   int64_t fixed_lo = 0;
   bool fixed_descending = false;
   std::vector<FixedDimShape> inner = {};
+  const PatternKeySubject* subject = nullptr;
 };
 
 ElementQueueShape ShapeOf(const QueueObject& outer) {
@@ -48,7 +51,7 @@ ElementQueueShape ShapeOf(const QueueObject& outer) {
           outer.is_signed,           outer.holds_class_handles,
           outer.nested_queue_levels, outer.element_array_size,
           outer.element_array_lo,    outer.element_array_descending,
-          outer.element_inner_dims};
+          outer.element_inner_dims,  outer.element_subject};
 }
 
 ElementQueueShape ShapeOf(const AssocArrayObject& aa) {
@@ -56,7 +59,7 @@ ElementQueueShape ShapeOf(const AssocArrayObject& aa) {
           aa.is_signed,           aa.element_queue_handles,
           aa.nested_queue_levels, aa.element_array_size,
           aa.element_array_lo,    aa.element_array_descending,
-          aa.element_inner_dims};
+          aa.element_inner_dims,  aa.element_subject};
 }
 
 void FitToFixedSize(QueueObject* q, uint32_t size, Arena& arena) {
@@ -79,6 +82,7 @@ QueueObject* NewElementQueue(const ElementQueueShape& shape, Arena& arena) {
   q->nested_queue_levels = shape.levels > 0 ? shape.levels - 1 : 0;
   q->index_lo = shape.fixed_lo;
   q->index_descending = shape.fixed_descending;
+  q->element_subject = shape.subject;
   if (!shape.inner.empty()) {
     q->element_array_size = shape.inner[0].size;
     q->element_array_lo = shape.inner[0].lo;
@@ -200,6 +204,14 @@ void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
           OwnRhsWords(SizedForQueueElement(*q, e, arena), arena));
     return;
   }
+  std::vector<Logic4Vec> elems;
+  if (item->kind == ExprKind::kSelect &&
+      CollectArrayItemElements(item, ctx, arena, elems)) {
+    for (const Logic4Vec& e : elems)
+      q->elements.push_back(
+          OwnRhsWords(SizedForQueueElement(*q, e, arena), arena));
+    return;
+  }
   q->elements.push_back(
       SizedForQueueElement(*q, EvalExpr(item, ctx, arena), arena));
 }
@@ -211,43 +223,32 @@ QueueObject* OfFixedElement(const Expr* sel, SimContext& ctx, Arena& arena) {
                        std::to_string(idx.ToUint64()) + "]");
 }
 
-bool HoldsAnArray(const Expr* value, SimContext& ctx, Arena& arena) {
-  return value->kind == ExprKind::kAssignmentPattern ||
-         value->kind == ExprKind::kConcatenation ||
-         FindQueueOfBase(value, ctx, arena) != nullptr ||
-         (value->kind == ExprKind::kIdentifier &&
-          ctx.FindArrayInfo(value->text) != nullptr);
+bool IsKeyedPattern(const Expr* item) {
+  return item->kind == ExprKind::kAssignmentPattern &&
+         !item->pattern_keys.empty();
 }
 
-Expr* SubarrayDefault(const Expr* keyed, const ElementQueueShape& shape,
-                      SimContext& ctx, Arena& arena) {
-  const size_t kKeyed =
-      std::min(keyed->pattern_keys.size(), keyed->elements.size());
-  for (size_t i = 0; i < kKeyed; ++i) {
-    if (keyed->pattern_keys[i]->text != "default") continue;
-    Expr* value = keyed->elements[i];
-    if (shape.levels == 0 || HoldsAnArray(value, ctx, arena)) return value;
-    auto* wrapped = arena.Create<Expr>(*keyed);
-    wrapped->pattern_keys.assign(1, keyed->pattern_keys[i]);
-    wrapped->elements.assign(1, value);
-    return wrapped;
-  }
-  return keyed->elements.front();
+SubarrayFallback KeyedFallback(const Expr* item, const ElementQueueShape& shape,
+                               SimContext& ctx, Arena& arena) {
+  if (shape.fixed_size == 0 || !IsKeyedPattern(item))
+    return {nullptr, false, shape.width, false, std::nullopt};
+  SubarrayFallback fallback =
+      FallbackFor(item, {shape.inner, shape.subject, shape.width}, ctx, arena);
+  if (fallback.value == nullptr) fallback.value = item->elements.front();
+  return fallback;
 }
 
 const Expr* PositionalItems(const Expr* item, const ElementQueueShape& shape,
-                            uint32_t size, SimContext& ctx, Arena& arena) {
-  if (size == 0 || item->kind != ExprKind::kAssignmentPattern ||
-      item->pattern_keys.empty())
-    return item;
-  Expr* fallback = SubarrayDefault(item, shape, ctx, arena);
+                            Expr* fallback, SimContext& ctx, Arena& arena) {
+  const uint32_t kSize = shape.fixed_size;
+  if (kSize == 0 || !IsKeyedPattern(item)) return item;
   auto* positional = arena.Create<Expr>(*item);
   positional->pattern_keys.clear();
   positional->elements.clear();
-  positional->elements.reserve(size);
-  for (uint32_t i = 0; i < size; ++i) {
+  positional->elements.reserve(kSize);
+  for (uint32_t i = 0; i < kSize; ++i) {
     const int64_t kIndex = shape.fixed_descending
-                               ? shape.fixed_lo + size - 1 - i
+                               ? shape.fixed_lo + kSize - 1 - i
                                : shape.fixed_lo + i;
     const Expr* chosen =
         IndexKeyedItem(item, static_cast<uint32_t>(kIndex), ctx, arena);
@@ -258,25 +259,41 @@ const Expr* PositionalItems(const Expr* item, const ElementQueueShape& shape,
   return positional;
 }
 
-QueueObject* FilledElementQueue(ElementQueueShape shape, const Expr* item,
-                                SimContext& ctx, Arena& arena) {
-  const uint32_t kFixedSize = shape.fixed_size;
-  shape.fixed_size = 0;
-  QueueObject* q = NewElementQueue(shape, arena);
-  item =
-      PositionalItems(UnwrapTypedPattern(item), shape, kFixedSize, ctx, arena);
+void AppendListedItems(QueueObject* q, const Expr* item,
+                       SubarrayFallback& fallback, SimContext& ctx,
+                       Arena& arena) {
+  for (const Expr* element : item->elements) {
+    if (fallback.spread && element == fallback.value) {
+      const std::optional<Logic4Vec>& cast = LeafCastOf(fallback, ctx, arena);
+      if (cast) {
+        q->elements.push_back(SizedForQueueElement(*q, *cast, arena));
+        continue;
+      }
+    }
+    AppendItem(q, element, ctx, arena);
+  }
+}
+
+QueueObject* FilledElementQueue(const ElementQueueShape& shape,
+                                const Expr* item, SimContext& ctx,
+                                Arena& arena) {
+  ElementQueueShape open = shape;
+  open.fixed_size = 0;
+  QueueObject* q = NewElementQueue(open, arena);
+  item = UnwrapTypedPattern(item);
+  SubarrayFallback fallback = KeyedFallback(item, shape, ctx, arena);
+  item = PositionalItems(item, shape, fallback.value, ctx, arena);
   if (!FillQueueOfQueues(q, item, ctx, arena)) {
     bool listed = item->kind == ExprKind::kConcatenation ||
                   (item->kind == ExprKind::kAssignmentPattern &&
                    item->pattern_keys.empty());
     if (listed) {
-      for (const Expr* element : item->elements)
-        AppendItem(q, element, ctx, arena);
+      AppendListedItems(q, item, fallback, ctx, arena);
     } else {
       AppendItem(q, item, ctx, arena);
     }
   }
-  FitToFixedSize(q, kFixedSize, arena);
+  FitToFixedSize(q, shape.fixed_size, arena);
   q->AllocateIdsForAppended();
   return q;
 }

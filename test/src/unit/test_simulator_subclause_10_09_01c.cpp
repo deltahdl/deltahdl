@@ -1,0 +1,304 @@
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "fixture_simulator.h"
+#include "helpers_reported_error.h"
+
+using namespace delta;
+
+namespace {
+
+struct DefaultCase {
+  std::string_view pattern;
+  std::string_view printed;
+  bool type_key;
+};
+
+using CaseList = std::vector<DefaultCase>;
+
+struct ArrayFamily {
+  bool elements;
+  std::string_view dims;
+  std::vector<std::string_view> leaves;
+};
+
+struct PlaceRun {
+  std::string src;
+  std::string expected;
+};
+
+constexpr std::string_view kHelpers =
+    "  typedef int row_t [3];\n"
+    "  typedef int rev_t [2:0];\n"
+    "  localparam int r [3] = '{1, 2, 3};\n"
+    "  localparam int row [3] = '{4, 5, 6};\n"
+    "  localparam int q1 [$] = '{7};\n"
+    "  localparam int r1 [1] = '{8};\n"
+    "  localparam int sv = 2;\n"
+    "  localparam int m [2][3] = '{'{0, 0, 0}, '{4, 5, 6}};\n"
+    "  localparam int s6 [6] = '{1, 2, 3, 4, 5, 6};\n";
+
+constexpr std::string_view kModuleHelpers =
+    "  int mr [3] = '{1, 2, 3};\n"
+    "  int mrow [3] = '{4, 5, 6};\n"
+    "  int mq1 [$] = '{7};\n"
+    "  int mr1 [1] = '{8};\n"
+    "  int msv = 2;\n"
+    "  int mm [2][3] = '{'{0, 0, 0}, '{4, 5, 6}};\n"
+    "  int ms6 [6] = '{1, 2, 3, 4, 5, 6};\n";
+
+std::string Expand(std::string_view text, std::string_view var_prefix,
+                   std::string_view scope_prefix) {
+  std::string out;
+  for (char c : text) {
+    if (c == '~') {
+      out += var_prefix;
+    } else if (c == '@') {
+      out += scope_prefix;
+    } else {
+      out += c;
+    }
+  }
+  return out;
+}
+
+std::string Display(const std::string& name,
+                    const std::vector<std::string_view>& leaves) {
+  std::string format;
+  std::string args;
+  for (std::string_view leaf : leaves) {
+    format += format.empty() ? "%0d" : " %0d";
+    args += ", " + name + std::string(leaf);
+  }
+  return "    $display(\"" + format + "\"" + args + ");\n";
+}
+
+std::string ElementLiteral(const CaseList& cases, bool keyed,
+                           std::string_view var_prefix,
+                           std::string_view scope_prefix) {
+  std::string text = "'{";
+  for (size_t i = 0; i < cases.size(); ++i) {
+    if (i > 0) text += ", ";
+    if (keyed) text += std::to_string(i + 1) + ": ";
+    text += Expand(cases[i].pattern, var_prefix, scope_prefix);
+  }
+  return text + "}";
+}
+
+std::string Decls(const ArrayFamily& family, const CaseList& cases) {
+  const std::string kDims(family.dims);
+  if (family.elements) {
+    return "  int g [int]" + kDims + " = " +
+           ElementLiteral(cases, true, "", "") + ";\n  int q [$]" + kDims +
+           " = " + ElementLiteral(cases, false, "", "") + ";\n  int d []" +
+           kDims + " = " + ElementLiteral(cases, false, "", "") + ";\n";
+  }
+  std::string decls;
+  for (size_t i = 0; i < cases.size(); ++i) {
+    decls += "  int a" + std::to_string(i) + " " + kDims + " = " +
+             Expand(cases[i].pattern, "", "") + ";\n";
+  }
+  return decls;
+}
+
+std::string Assigns(const ArrayFamily& family, const CaseList& cases,
+                    std::string_view scope) {
+  const std::string kScope(scope);
+  if (family.elements) {
+    return "    " + kScope + "g = " + ElementLiteral(cases, true, "m", scope) +
+           ";\n    " + kScope +
+           "q = " + ElementLiteral(cases, false, "m", scope) + ";\n    " +
+           kScope + "d = " + ElementLiteral(cases, false, "m", scope) + ";\n";
+  }
+  std::string assigns;
+  for (size_t i = 0; i < cases.size(); ++i) {
+    assigns += "    " + kScope + "a" + std::to_string(i) + " = " +
+               Expand(cases[i].pattern, "m", scope) + ";\n";
+  }
+  return assigns;
+}
+
+std::string Reads(const ArrayFamily& family, const CaseList& cases,
+                  std::string_view scope) {
+  const std::string kScope(scope);
+  std::string reads;
+  for (size_t i = 0; i < cases.size(); ++i) {
+    if (!family.elements) {
+      reads += Display(kScope + "a" + std::to_string(i), family.leaves);
+      continue;
+    }
+    reads +=
+        Display(kScope + "g[" + std::to_string(i + 1) + "]", family.leaves);
+    reads += Display(kScope + "q[" + std::to_string(i) + "]", family.leaves);
+    reads += Display(kScope + "d[" + std::to_string(i) + "]", family.leaves);
+  }
+  return reads;
+}
+
+std::string Printed(const ArrayFamily& family, const CaseList& cases) {
+  std::string printed;
+  for (const DefaultCase& c : cases) {
+    const std::string kLine = std::format("{}\n", c.printed);
+    const int kCopies = family.elements ? 3 : 1;
+    for (int i = 0; i < kCopies; ++i) printed += kLine;
+  }
+  return printed;
+}
+
+CaseList WithoutTypeKeys(const CaseList& cases) {
+  CaseList kept;
+  for (const DefaultCase& c : cases) {
+    if (!c.type_key) kept.push_back(c);
+  }
+  return kept;
+}
+
+std::string Body(const ArrayFamily& family, const CaseList& cases,
+                 std::string_view scope, bool assigned) {
+  return std::string(kModuleHelpers) + "  initial begin\n" +
+         (assigned ? Assigns(family, cases, scope) : std::string()) +
+         Reads(family, cases, scope) + "  end\n";
+}
+
+std::vector<PlaceRun> PlaceRuns(const ArrayFamily& family,
+                                const CaseList& cases, bool assigned) {
+  const CaseList kPackaged = assigned ? WithoutTypeKeys(cases) : cases;
+  const std::string kDecls = std::string(kHelpers) + Decls(family, cases);
+  return {
+      {"module t;\n" + kDecls + Body(family, cases, "", assigned) +
+           "endmodule\n",
+       Printed(family, cases)},
+      {"package pk;\n" + std::string(kHelpers) + Decls(family, kPackaged) +
+           "endpackage\nmodule t;\n" +
+           Body(family, kPackaged, "pk::", assigned) + "endmodule\n",
+       Printed(family, kPackaged)},
+      {kDecls + "module t;\n" + Body(family, cases, "", assigned) +
+           "endmodule\n",
+       Printed(family, cases)},
+  };
+}
+
+void ExpectEachPlacePrints(const ArrayFamily& family, const CaseList& cases) {
+  for (bool assigned : {false, true}) {
+    for (const PlaceRun& run : PlaceRuns(family, cases, assigned)) {
+      SimFixture f;
+      EXPECT_EQ(RunCapture(run.src, f), run.expected) << run.src;
+      EXPECT_FALSE(f.has_errors) << run.src;
+    }
+  }
+}
+
+const CaseList kSubarrayCases = {
+    {"'{0: ~r, default: @row_t'{1, 2, 3}}", "1 2 3 1 2 3", false},
+    {"'{0: ~r, default: ~row}", "1 2 3 4 5 6", false},
+    {"'{0: ~r, default: 4}", "1 2 3 4 4 4", false},
+    {"'{0: ~r, default: ~sv}", "1 2 3 2 2 2", false},
+    {"'{0: ~r, default: {32'd7, 32'd8, 32'd9}}", "1 2 3 9 9 9", false},
+    {"'{0: ~r, default: ~q1}", "1 2 3 7 7 7", false},
+    {"'{0: ~r, default: ~r1}", "1 2 3 8 8 8", false},
+    {"'{0: ~r, default: ~m[1]}", "1 2 3 4 5 6", false},
+    {"'{0: ~r, row_t: ~row, default: 0}", "1 2 3 4 5 6", true},
+    {"'{0: ~r, rev_t: ~row, default: 3}", "1 2 3 3 3 3", true},
+};
+
+const std::vector<std::string_view> kTwoByThreeLeaves = {
+    "[0][0]", "[0][1]", "[0][2]", "[1][0]", "[1][1]", "[1][2]"};
+
+TEST(SubarrayDefaultPlacement, AnElementArraysDefaultFillsASubarrayByItsType) {
+  ExpectEachPlacePrints({true, "[2][3]", kTwoByThreeLeaves}, kSubarrayCases);
+}
+
+TEST(SubarrayDefaultPlacement, AFixedArraysDefaultFillsASubarrayByItsType) {
+  CaseList cases = kSubarrayCases;
+  cases.push_back({"'{0: {1, 2, 3}, default: 0}", "1 2 3 0 0 0", false});
+  ExpectEachPlacePrints({false, "[2][3]", kTwoByThreeLeaves}, cases);
+}
+
+TEST(ElementArraySubarrayItem, ASelectOrSliceFillsItsSubarray) {
+  const CaseList kCases = {
+      {"'{~m[1], ~r}", "4 5 6 1 2 3", false},
+      {"'{~s6[3:5], ~s6[0:2]}", "4 5 6 1 2 3", false},
+      {"'{0: ~s6[0:2], default: ~m[1]}", "1 2 3 4 5 6", false},
+  };
+  ExpectEachPlacePrints({true, "[2][3]", kTwoByThreeLeaves}, kCases);
+}
+
+TEST(SubarrayDefaultPlacement, AnElementArraysDefaultArrayIsCastToEachInt) {
+  const CaseList kCases = {
+      {"'{default: ~q1}", "7 7", false},
+      {"'{default: ~r1}", "8 8", false},
+      {"'{int: ~q1}", "7 7", false},
+      {"'{0: 5, default: ~q1}", "5 7", false},
+  };
+  ExpectEachPlacePrints({true, "[2]", {"[0]", "[1]"}}, kCases);
+}
+
+TEST(SubarrayDefaultPlacement,
+     AOneDimensionalArraysDefaultArrayIsCastToEachElement) {
+  const CaseList kCases = {
+      {"'{default: ~q1}", "7 7 7", false},
+      {"'{default: ~r1}", "8 8 8", false},
+      {"'{int: ~q1}", "7 7 7", false},
+      {"'{1: 5, default: ~q1}", "7 5 7", false},
+  };
+  ExpectEachPlacePrints({false, "[3]", {"[0]", "[1]", "[2]"}}, kCases);
+}
+
+constexpr std::string_view kWrongSizeTargets[] = {
+    "int g [int][2][3]#'{1: '{default: qv}}",
+    "int q [$][2][3]#'{'{default: qv}}",
+    "int d [][2][3]#'{'{default: qv}}",
+    "int f [int][2]#'{1: '{default: qv}}",
+    "int b [2][3]#'{int: qv}",
+    "int c [3]#'{default: qv}",
+};
+
+struct WrongSizeRun {
+  std::string src;
+  std::string message;
+  uint32_t line;
+};
+
+std::string WrongSizeMessage(uint32_t width) {
+  return std::format(
+      "the {}-bit value for a type or default key cannot be cast to its "
+      "32-bit element",
+      width);
+}
+
+std::vector<WrongSizeRun> WrongSizeRuns() {
+  std::vector<WrongSizeRun> runs;
+  for (std::string_view target : kWrongSizeTargets) {
+    const size_t kSplit = target.find('#');
+    const std::string kDecl(target.substr(0, kSplit));
+    const std::string kName = kDecl.substr(4, 1);
+    const std::string kValue(target.substr(kSplit + 1));
+    runs.push_back(
+        {std::format("module t;\n  int qv [$];\n  {} = {};\nendmodule\n", kDecl,
+                     kValue),
+         WrongSizeMessage(0), 3});
+    runs.push_back({std::format("module t;\n  int qv [$] = '{{1, 2, 3}};\n  "
+                                "{};\n  initial {} = {};\nendmodule\n",
+                                kDecl, kName, kValue),
+                    WrongSizeMessage(96), 4});
+  }
+  return runs;
+}
+
+TEST(SubarrayDefaultPlacement, AQueueDefaultOfAnotherSizeIsARunTimeError) {
+  for (const WrongSizeRun& run : WrongSizeRuns()) {
+    SimFixture f;
+    RunCapture(run.src, f);
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(), run.message, run.line, "6.24.3"))
+        << run.src;
+  }
+}
+
+}  // namespace

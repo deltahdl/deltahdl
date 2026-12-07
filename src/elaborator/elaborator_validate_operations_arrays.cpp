@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <string_view>
@@ -11,6 +12,8 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/elaborator_validate_operations.h"
+#include "elaborator/type_eval.h"
+#include "elaborator/type_key_match.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -34,12 +37,21 @@ void CheckArrayPatternIdentElem(
   }
 }
 
+bool CastsToEachElement(const Expr* pattern, size_t i,
+                        const TypedefMap& typedefs) {
+  if (i >= pattern->pattern_keys.size()) return false;
+  std::string_view key = pattern->pattern_keys[i]->text;
+  return key == "default" || IsTypeKey(key, typedefs);
+}
+
 void ScanArrayPatternElems(
     const Expr* pattern,
     const std::unordered_map<std::string_view, Elaborator::VarArrayInfo>&
         var_array_info,
-    DiagEngine& diag) {
-  for (auto* elem : pattern->elements) {
+    const TypedefMap& typedefs, DiagEngine& diag) {
+  for (size_t i = 0; i < pattern->elements.size(); ++i) {
+    const Expr* elem = pattern->elements[i];
+    if (CastsToEachElement(pattern, i, typedefs)) continue;
     if (elem->kind == ExprKind::kReplicate) {
       for (auto* inner : elem->elements) {
         CheckArrayPatternIdentElem(inner, var_array_info, diag);
@@ -60,7 +72,7 @@ void ElaboratorOperationRules::CheckArrayPatternElemTypeInAssign(
   if (it == var_array_info_.end()) return;
   if (it->second.num_unpacked_dims != 1) return;
 
-  ScanArrayPatternElems(s->rhs, var_array_info_, diag_);
+  ScanArrayPatternElems(s->rhs, var_array_info_, typedefs_, diag_);
 }
 
 void ElaboratorOperationRules::CheckArrayPatternElemTypeInInit(
@@ -71,7 +83,7 @@ void ElaboratorOperationRules::CheckArrayPatternElemTypeInInit(
   if (it == var_array_info_.end()) return;
   if (it->second.num_unpacked_dims != 1) return;
 
-  ScanArrayPatternElems(item->init_expr, var_array_info_, diag_);
+  ScanArrayPatternElems(item->init_expr, var_array_info_, typedefs_, diag_);
 }
 
 void ElaboratorOperationRules::WalkStmtsForArrayPatternElemType(const Stmt* s) {

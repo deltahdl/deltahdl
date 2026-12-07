@@ -28,6 +28,7 @@
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
+#include "simulator/pattern_type_key.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -285,6 +286,7 @@ static void MirrorElementShape(const QueueObject& src_q, QueueObject* dst_q) {
   dst_q->element_array_lo = src_q.element_array_lo;
   dst_q->element_array_descending = src_q.element_array_descending;
   dst_q->element_inner_dims = src_q.element_inner_dims;
+  dst_q->element_subject = src_q.element_subject;
 }
 
 static void ShapeElementArrays(const std::vector<FixedDimShape>& rows,
@@ -305,6 +307,8 @@ static void BindFormalRows(const QueueObject& src_q, const QueueFormal& site,
     MirrorElementShape(src_q, dst_q);
   } else {
     ShapeElementArrays(kRows, dst_q);
+    dst_q->element_subject = DeclaredElementSubject(
+        site.formal.data_type, dst_q->elem_width, dst_q->is_signed, ctx, arena);
   }
   CopyElementQueues(src_q, dst_q, arena);
 }

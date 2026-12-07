@@ -1,0 +1,46 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+#include "common/types.h"
+#include "simulator/sim_context_types.h"
+
+namespace delta {
+
+class Arena;
+class SimContext;
+struct Expr;
+struct PatternKeySubject;
+
+struct SubarrayType {
+  std::span<const FixedDimShape> dims;
+  const PatternKeySubject* leaf;
+  uint32_t leaf_width;
+};
+
+struct SubarrayFallback {
+  Expr* value;
+  bool spread;
+  uint32_t leaf_width;
+  bool cast_done;
+  std::optional<Logic4Vec> cast;
+};
+
+std::optional<FixedDimShape> FixedDimOf(const Expr* dim, SimContext& ctx,
+                                        Arena& arena);
+
+std::vector<FixedDimShape> ArrayInfoDims(const ArrayInfo& info);
+
+SubarrayFallback FallbackFor(const Expr* pattern, const SubarrayType& sub,
+                             SimContext& ctx, Arena& arena);
+
+const std::optional<Logic4Vec>& LeafCastOf(SubarrayFallback& fallback,
+                                           SimContext& ctx, Arena& arena);
+
+std::optional<Logic4Vec> CastArrayToLeaf(const Expr* value, uint32_t leaf_width,
+                                         SimContext& ctx, Arena& arena);
+
+}  // namespace delta

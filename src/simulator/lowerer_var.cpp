@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,6 +32,7 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/subarray_placement.h"
 #include "simulator/sync_variable.h"
 
 namespace delta {
@@ -121,9 +123,13 @@ static void InitArrayFromNamed(const RtlirVariable& var, uint32_t idx,
                                const ElementTarget& target, SimContext& ctx,
                                Arena& arena) {
   const Expr* pat = var.init_expr;
-  const Expr* item = IndexKeyedItem(pat, idx, ctx, arena);
-  if (item == nullptr)
-    item = TypeKeyedItem(pat, SubjectOfVariableElement(var, ctx, arena), ctx);
+  if (const Expr* indexed = IndexKeyedItem(pat, idx, ctx, arena)) {
+    target.elem->value =
+        CoerceArrayInitItem(var, EvalExpr(indexed, ctx, arena), arena);
+    return;
+  }
+  const Expr* item =
+      TypeKeyedItem(pat, SubjectOfVariableElement(var, ctx, arena), ctx);
   if (item == nullptr && target.layout != nullptr &&
       PatternHasTypeKey(pat, ctx)) {
     target.elem->value = CoerceArrayInitItem(
@@ -136,10 +142,13 @@ static void InitArrayFromNamed(const RtlirVariable& var, uint32_t idx,
     target.elem->value = ElementDefaultInitialValue(var, arena);
     return;
   }
-  Logic4Vec val = item == fallback
-                      ? EvalDefaultForElement(item, target.layout, ctx, arena)
-                      : EvalExpr(item, ctx, arena);
-  target.elem->value = CoerceArrayInitItem(var, val, arena);
+  std::optional<Logic4Vec> val = CastArrayToLeaf(item, var.width, ctx, arena);
+  if (!val) {
+    val = item == fallback
+              ? EvalDefaultForElement(item, target.layout, ctx, arena)
+              : EvalExpr(item, ctx, arena);
+  }
+  target.elem->value = CoerceArrayInitItem(var, *val, arena);
 }
 
 static bool IsMultiDimArray(const RtlirVariable& var) {
