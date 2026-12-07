@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <format>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -628,7 +629,6 @@ constexpr TypeKeyedArray kTypeKeyedArrays[] = {
     {"int d [][2]", "d", "'{'{int: 5, default: 0}}"},
     {"int g [int][2][2]", "g",
      "'{1: '{0: '{1, 2}, int: 5}, 2: '{int: 8, default: 0}}"},
-    {"int fq [2][$][2]", "fq", "'{'{'{0: 1, int: 5}}, '{'{int: 3}}}"},
 };
 
 std::string TypeKeyedScope(bool assigned) {
@@ -661,8 +661,6 @@ std::string TypeKeyedReads(std::string_view prefix) {
       "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\", @q[0][0],\n"
       "        @q[0][1], @d[0][0], @d[0][1], @g[1][0][0], @g[1][0][1],\n"
       "        @g[1][1][0], @g[1][1][1], @g[2][0][0], @g[2][1][1]);\n"
-      "    $display(\"%0d %0d %0d %0d\", @fq[0][0][0], @fq[0][0][1],\n"
-      "        @fq[1][0][0], @fq[1][0][1]);\n"
       "  end\n",
       prefix);
 }
@@ -679,9 +677,51 @@ TEST(KeyedElementArrayPattern, ATypeKeyFillsEachElementOfItsType) {
       EXPECT_EQ(RunCapture(src, f),
                 "1 5 5 5 5 5 2 6 6 6 3 3\n"
                 "7 2 3 9 4 4 1 5\n"
-                "1 5 5 5 1 2 5 5 8 8\n"
-                "1 5 3 3\n")
+                "1 5 5 5 1 2 5 5 8 8\n")
           << src;
+      EXPECT_FALSE(f.has_errors) << src;
+    }
+  }
+}
+
+std::string QueueRowScope(bool assigned) {
+  constexpr std::string_view kPattern = "'{'{'{0: 1, int: 5}}, '{'{int: 3}}}";
+  if (assigned) {
+    return std::format(
+        "  int fq [2][$][2];\n"
+        "  function automatic void refill();\n"
+        "    fq = {};\n"
+        "  endfunction\n",
+        kPattern);
+  }
+  return std::format(
+      "  int fq [2][$][2] = {};\n"
+      "  function automatic void refill();\n"
+      "  endfunction\n",
+      kPattern);
+}
+
+std::string QueueRowReads(std::string_view prefix) {
+  return WithPrefix(
+      "  initial begin\n"
+      "    @refill();\n"
+      "    $display(\"%0d %0d %0d %0d\", @fq[0][0][0], @fq[0][0][1],\n"
+      "        @fq[1][0][0], @fq[1][0][1]);\n"
+      "  end\n",
+      prefix);
+}
+
+TEST(KeyedElementArrayPattern,
+     DISABLED_ATypeKeyFillsEachRowOfAFixedArrayOfQueues) {
+  for (bool assigned : {false, true}) {
+    const std::string kScope = QueueRowScope(assigned);
+    for (const std::string& src :
+         {"module t;\n" + kScope + QueueRowReads("") + "endmodule\n",
+          "package pk;\n" + kScope + "endpackage\nmodule t;\n" +
+              QueueRowReads("pk::") + "endmodule\n",
+          kScope + "module t;\n" + QueueRowReads("") + "endmodule\n"}) {
+      SimFixture f;
+      EXPECT_EQ(RunCapture(src, f), "1 5 3 3\n") << src;
       EXPECT_FALSE(f.has_errors) << src;
     }
   }

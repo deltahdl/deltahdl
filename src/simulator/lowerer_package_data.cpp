@@ -586,7 +586,8 @@ static void ShapePackageAggregateElements(const ModuleItem* item,
                                           Arena& arena) {
   if (!DeclaresPackageData(item) || item->unpacked_dims.size() < 2) return;
   RtlirVariable elements;
-  ShapePackageElements(item, pkg, elements, ctx, arena);
+  ShapePackageElements(WithPackageOwnType(item, pkg, ctx, arena), pkg, elements,
+                       ctx, arena);
   std::string key = PackageDataKey(item, pkg);
   if (QueueObject* q = ctx.FindQueue(key)) {
     elements.width = q->elem_width;

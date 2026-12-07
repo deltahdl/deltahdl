@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 
 #include "common/packed_range.h"
@@ -35,6 +36,7 @@ struct PatternKeySubject {
 
 DataTypeKind PatternKeyKeywordKind(std::string_view key);
 
+std::string VisibleTypeName(std::string_view name, const SimContext& ctx);
 std::optional<PatternKeyType> ResolvePatternKeyType(std::string_view key,
                                                     const SimContext& ctx);
 

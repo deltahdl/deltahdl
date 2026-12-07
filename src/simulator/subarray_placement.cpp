@@ -20,6 +20,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/eval_array_class_queue.h"
+#include "simulator/eval_expr_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/pattern_type_key.h"
 #include "simulator/sim_context.h"
@@ -62,9 +63,13 @@ bool LeavesMatch(const PatternKeySubject* value,
   return PatternKeyMatches(kKey, *target);
 }
 
+const ModuleItem* VisibleTypedef(std::string_view name, const SimContext& ctx) {
+  return ctx.FindTypedefItem(VisibleTypeName(name, ctx));
+}
+
 const ModuleItem* ArrayTypedef(const DataType& type, const SimContext& ctx) {
   if (type.kind != DataTypeKind::kNamed) return nullptr;
-  const ModuleItem* item = ctx.FindTypedefItem(type.type_name);
+  const ModuleItem* item = VisibleTypedef(type.type_name, ctx);
   return item != nullptr && !item->unpacked_dims.empty() ? item : nullptr;
 }
 
@@ -80,7 +85,7 @@ bool AppendTypedefDims(const ModuleItem& item, OwnedSubarray& out,
 
 std::optional<OwnedSubarray> TypedefSubarray(std::string_view name,
                                              SimContext& ctx, Arena& arena) {
-  const ModuleItem* item = ctx.FindTypedefItem(name);
+  const ModuleItem* item = VisibleTypedef(name, ctx);
   if (item == nullptr || item->unpacked_dims.empty()) return std::nullopt;
   OwnedSubarray out{{}, nullptr};
   if (!AppendTypedefDims(*item, out, ctx, arena)) return std::nullopt;
@@ -136,7 +141,7 @@ bool ValueMatchesSubarray(const Expr* value, const SubarrayType& sub,
                           SimContext& ctx, Arena& arena) {
   if (value->kind == ExprKind::kCast && value->lhs != nullptr &&
       value->lhs->kind == ExprKind::kAssignmentPattern)
-    return TypedefMatches(value->text, sub, ctx, arena);
+    return TypedefMatches(CastTypeKey(value, ctx), sub, ctx, arena);
   return NamedArrayMatches(value, sub, ctx, arena);
 }
 

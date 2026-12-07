@@ -13,6 +13,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 #include "simulator/evaluation.h"
+#include "simulator/scope.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
@@ -76,17 +77,28 @@ DataTypeKind PatternKeyKeywordKind(std::string_view key) {
   return k != nullptr ? k->kind : DataTypeKind::kImplicit;
 }
 
+std::string VisibleTypeName(std::string_view name, const SimContext& ctx) {
+  const Scope* frame = ctx.PackageFrame();
+  if (frame == nullptr) return std::string(name);
+  std::string own = std::string(frame->package) + "::" + std::string(name);
+  if (ctx.FindTypeKind(own) != DataTypeKind::kNamed ||
+      ctx.FindTypedefItem(own) != nullptr)
+    return own;
+  return std::string(name);
+}
+
 std::optional<PatternKeyType> ResolvePatternKeyType(std::string_view key,
                                                     const SimContext& ctx) {
   if (const KeywordType* k = FindKeywordType(key))
     return PatternKeyType{
         k->kind, k->width, k->is_signed, PackedRange::Implicit(k->width), {}};
-  DataTypeKind kind = ctx.FindTypeKind(key);
+  const std::string kName = VisibleTypeName(key, ctx);
+  DataTypeKind kind = ctx.FindTypeKind(kName);
   if (kind == DataTypeKind::kNamed) return std::nullopt;
-  uint32_t width = ctx.FindTypeWidth(key);
+  uint32_t width = ctx.FindTypeWidth(kName);
   return PatternKeyType{
-      kind, width, ctx.FindTypeSigned(key),
-      ctx.FindTypeRange(key).value_or(PackedRange::Implicit(width)), key};
+      kind, width, ctx.FindTypeSigned(kName),
+      ctx.FindTypeRange(kName).value_or(PackedRange::Implicit(width)), key};
 }
 
 bool PatternKeyMatches(const PatternKeyType& key,
@@ -109,14 +121,15 @@ bool PatternKeyMatches(const PatternKeyType& key,
 PatternKeySubject SubjectOf(PatternKeySubject subject, const SimContext& ctx) {
   bool named = !subject.type_name.empty() &&
                FindKeywordType(subject.type_name) == nullptr;
+  const std::string kName = named ? VisibleTypeName(subject.type_name, ctx)
+                                  : std::string(subject.type_name);
   if (subject.kind == DataTypeKind::kNamed)
-    subject.kind = ctx.FindTypeKind(subject.type_name);
+    subject.kind = ctx.FindTypeKind(kName);
   if (!subject.is_signed) {
-    subject.is_signed = named ? ctx.FindTypeSigned(subject.type_name)
-                              : KindIn(kSignedKinds, subject.kind);
+    subject.is_signed =
+        named ? ctx.FindTypeSigned(kName) : KindIn(kSignedKinds, subject.kind);
   }
-  if (!subject.range && named)
-    subject.range = ctx.FindTypeRange(subject.type_name);
+  if (!subject.range && named) subject.range = ctx.FindTypeRange(kName);
   if (!subject.range) subject.range = PackedRange::Implicit(subject.width);
   return subject;
 }
