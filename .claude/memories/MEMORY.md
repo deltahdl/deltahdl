@@ -64,7 +64,7 @@ session and the files are recalled by relevance.
 
 ## Task list
 
-- [A finished task is deleted](a-finished-task-is-deleted.md) — set a finished or unneeded task to `deleted`, never leave it `completed`, so the list shows only what is left.
+- [A finished task is deleted](a-finished-task-is-deleted.md) — mark a finished task `completed`, then delete it at once (an unneeded one is just deleted), so the list shows only what is left.
 
 ## Rules delivery
 
