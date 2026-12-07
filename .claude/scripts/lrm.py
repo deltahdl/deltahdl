@@ -4,9 +4,12 @@ python3 .claude/scripts/lrm.py show 10.9 7.9.11      the clauses' own text, in p
 python3 .claude/scripts/lrm.py show 10.9.1 --part 2  a later part of a long clause
 python3 .claude/scripts/lrm.py search 'default correspondence'
 python3 .claude/scripts/lrm.py --doc 1800.2-2020 show 5.3
+python3 .claude/scripts/lrm.py work 6.18 26.3        the clauses the next change is held against
 
 A clause's own text runs from its heading to the next heading of any level.
 Each part printed ends with a marker line that the hooks record as read.
+work prints a marker line that the hooks record as the clauses declared for
+the next change to src/, test/ or lib/, once each has been shown whole.
 """
 
 import argparse
@@ -28,6 +31,7 @@ NOISE = re.compile(
     r"|^\s*IEEE Std 1800|^\s*IEEE Standard for|^\s*\d{1,4}\s*$"
 )
 MARKER = "[lrm-read {doc} {clause} part {part}/{parts} lines {lines}]"
+WORK_MARKER = "[lrm-work {doc} {clauses}]"
 
 
 def text_path(doc):
@@ -179,6 +183,21 @@ def search(doc, pattern):
     return 0
 
 
+def work(doc, clauses):
+    index = load_index(doc)
+    chosen = []
+    for raw in clauses:
+        clause = normalize(raw)
+        if clause not in index:
+            print(f"§{clause}: no such clause in IEEE {doc}; nothing is declared.", file=sys.stderr)
+            return 1
+        if clause not in chosen:
+            chosen.append(clause)
+    print(f"Declaring for the next change to src/, test/ or lib/: {', '.join('§' + c for c in chosen)}.")
+    print(WORK_MARKER.format(doc=doc, clauses=",".join(chosen)))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--doc", default="1800-2023", choices=sorted(DOCS))
@@ -188,12 +207,16 @@ def main():
     shown.add_argument("--part", type=int, default=1)
     found = sub.add_parser("search")
     found.add_argument("pattern")
+    declared = sub.add_parser("work")
+    declared.add_argument("clauses", nargs="+")
     sub.add_parser("index")
     args = parser.parse_args()
     if args.command == "show":
         return show(args.doc, args.clauses, args.part)
     if args.command == "search":
         return search(args.doc, args.pattern)
+    if args.command == "work":
+        return work(args.doc, args.clauses)
     build_index(args.doc)
     return 0
 

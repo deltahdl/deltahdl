@@ -38,6 +38,8 @@ WRITE_HINT = re.compile(
 )
 REDIRECT = re.compile(r">>?\s*[\"']?([^\s\"';&|]+)")
 TOUCHED = re.compile(r"(?:^|[\s\"'=/])((?:src|test)/[\w./+-]+\.\w+)")
+DELETE_HINT = re.compile(r"\brm\s|\bgit\s+rm\b|\bunlink\b")
+SCOPED = re.compile(r"(?:^|[\s\"'=/:])((?:src|test|lib)/[\w./+-]+\.\w+)")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
 REMOVED_TEST = re.compile(r"^-\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,\s*(\w+)", re.M)
 ADDED_TEST = re.compile(r"^\+\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,\s*(\w+)", re.M)
@@ -262,8 +264,21 @@ def tree_findings(root, entries):
     return problems, notes
 
 
+def touches_scope(entries):
+    return any(path.startswith(citations.CHANGE_SCOPE) for path, _, _, _ in entries)
+
+
+def scope_commit_problems(data, message, entries):
+    if not touches_scope(entries):
+        return []
+    problems = citations.change_problems(data, "The commit")
+    if message is None:
+        return problems + ["The commit changes deltahdl, and its message could not be read: pass it with -F - and a heredoc."]
+    return problems + citations.uncited_work_problems(data, "The commit message", message)
+
+
 def change_findings(data, command, root):
-    problems, notes = [], []
+    problems, notes, scoped = [], [], False
     visible = outside_heredocs(command)
     if COMMIT.search(visible):
         message = commit_message(command, visible, root)
@@ -273,6 +288,8 @@ def change_findings(data, command, root):
         entries = commit_entries(visible, root)
         found, noted = tree_findings(root, entries)
         problems += found + citations.diff_problems(data, entries)
+        problems += scope_commit_problems(data, message, entries)
+        scoped = touches_scope(entries)
         notes += noted
     if PUSH.search(visible):
         entries, messages = push_entries(root)
@@ -282,7 +299,7 @@ def change_findings(data, command, root):
         problems += [problem for problem in found if problem not in problems]
         notes += [note for note in noted if note not in notes]
     blocks = [rules.COMMIT_RULES, rules.LRM_RULES] + notes if COMMIT.search(visible) or PUSH.search(visible) else []
-    return problems, blocks
+    return problems, blocks, scoped
 
 
 def option_texts(command, start, tokens, root):
@@ -349,17 +366,36 @@ def touch_blocks(data, command):
     return list(dict.fromkeys(blocks))
 
 
+def written_scope_paths(command):
+    hinted = WRITE_HINT.search(command) or DELETE_HINT.search(command)
+    paths = set(SCOPED.findall(command)) if hinted else set()
+    for target in REDIRECT.findall(command):
+        paths.update(SCOPED.findall(" " + target))
+    return sorted(paths)
+
+
+def write_problems(data, command):
+    written = written_scope_paths(command)
+    if not written:
+        return []
+    return citations.change_problems(data, f"This command, which writes {', '.join(written)},")
+
+
 def main():
     data = rules.read_input()
     command = (data.get("tool_input") or {}).get("command") or ""
     root = rules.project_dir(data)
     problems = short_sha_problems(command)
-    found, blocks = change_findings(data, command, root)
-    problems += found + issue_text_problems(data, command, root)
+    found, blocks, scoped = change_findings(data, command, root)
+    problems += found + issue_text_problems(data, command, root) + write_problems(data, command)
+    problems = list(dict.fromkeys(problems))
     blocks += issue_blocks(data, command) + touch_blocks(data, command)
     if problems:
         rules.deny(problems, blocks)
-    elif blocks:
+        return
+    if scoped:
+        citations.clear_work(data)
+    if blocks:
         rules.emit_context("PreToolUse", blocks)
 
 

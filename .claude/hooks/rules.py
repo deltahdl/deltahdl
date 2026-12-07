@@ -14,11 +14,13 @@ Before this commit or push goes out:
 - A test deleted or weakened: the commit says what it asserted, what the standard requires and which remaining test shows each of its correct cases.
 - Every branch the change adds has a test that takes it, and a guard is removed only after every caller of it has been read.
 - One issue per push, together with the issues whose fixes edit the same function.
+- A commit touching src/, test/ or lib/ cites every clause declared with lrm.py work for it, each shown whole since the last compaction; the commit uses the declaration up, so the next change declares its own.
 - Read the whole change before it goes; CI builds, tests and judges it, and nothing is built here.
 - After the push, watch it with python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)" in the background, as the last call of the turn."""
 
 TEST_RULES = """\
 Before writing in a test file:
+- Every change under src/, test/ or lib/ is held against the standard: show each clause it rests on with python3 .claude/scripts/lrm.py show, check the test's source and its expected outcome against those sentences, and declare them with python3 .claude/scripts/lrm.py work <clause> ...; edits there and the commit are refused until then, and the commit cites every declared clause.
 - Every section of IEEE 1800-2023 has been swept and each case already has a test under test/: a plain name passes, and DISABLED_ marks what deltahdl does not yet do. Start from that test.
 - Before adding a test, search all of test/ for one that shows the case, open it, trace the code it runs, and add yours only once you can name what it catches that the existing one does not.
 - Put the test in the lowest tier that can show it: a unit test unless it needs a real file, program, shared library or network connection (integration), and an end-to-end test only for a run of the deltahdl program from its command line.
@@ -27,6 +29,7 @@ Before writing in a test file:
 
 SRC_RULES = """\
 Before writing in deltahdl's source:
+- Every change under src/, test/ or lib/ is held against the standard: show each clause the code implements with python3 .claude/scripts/lrm.py show, check the change against those sentences, and declare them with python3 .claude/scripts/lrm.py work <clause> ...; edits there and the commit are refused until then, and the commit cites every declared clause. A refactor or lint fix names the clauses of the code it touches and keeps their behavior.
 - ~/IEEE 1800-2023.pdf is the source of truth for SystemVerilog and ~/IEEE 1800.2-2020.pdf for UVM; cite clauses and never quote their text.
 - sv-tests carries IEEE 1800-2017 clause numbers: resolve each to its 2023 clause, and let no 2017 number, wording or rule reach deltahdl.
 - Before fixing an issue of a standard, list every case of its rule: each form it allows and forbids, in every place the standard lets that form appear, with every operand or type it names, and in each way the construct and its type can be written (a keyword, a typedef, a type written in place, a parameter or a type reference, and a name reached directly, hierarchically, through a package or through a class handle).
@@ -44,6 +47,7 @@ For this issue:
 
 LRM_RULES = """\
 Claims about a standard:
+- Every change to deltahdl, anything under src/, test/ or lib/, is held against the standard, whether or not anything is claimed: before it, show the clauses it rests on and declare them with python3 .claude/scripts/lrm.py work <clause> ...; edits there and its commit are refused until then, and the commit cites each declared clause.
 - Before stating what IEEE 1800-2023 or IEEE 1800.2-2020 requires, allows or forbids, run python3 .claude/scripts/lrm.py show <clause> (add --doc 1800.2-2020 for UVM) and find the sentence or syntax rule that says it; cite that clause. A commit, gh issue command, new Subclause("…") or answer that cites a clause not shown whole since the last compaction, or states a requirement with no clause, is refused.
 - deltahdl's diagnostics, comments, code and tests are what is judged; they are never the source of a rule.
 - Nothing is inferred. When no sentence settles a point, write that the standard does not say, and file the point as an issue labelled 'needs decision' naming the clauses read; it gets no test and no fix until decided."""

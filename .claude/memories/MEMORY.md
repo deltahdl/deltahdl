@@ -12,6 +12,7 @@ session and the files are recalled by relevance.
 ## The LRM
 
 - [Adherence is the goal](adherence-is-the-goal.md) — full adherence to IEEE 1800-2023 is the only aim; never advise a release, a nearer finish line or fewer findings in its place.
+- [Every change is held against the LRM](every-change-is-held-against-the-lrm.md) — before anything under src/, test/ or lib/ changes, show the clauses it rests on and declare them with `lrm.py work`; edits and commits are refused until then, and the commit cites each.
 - [The LRM is the source of truth](lrm-source-of-truth.md) — every claim about the standard cites a sentence read this session; nothing is inferred, deltahdl's diagnostics are never the source, and a silence is filed as 'needs decision'; `.claude/scripts/lrm.py show` prints a clause.
 - [A shall outranks an example and a can](shall-outranks-examples-and-can.md) — §1.5 and §1.10 settle a clash inside the standard; only two equal requirements go to a person.
 - [One edition only](single-edition-1800-2023.md) — IEEE 1800-2023 alone; another edition's numbering is translated to 2023 and never carried into deltahdl.

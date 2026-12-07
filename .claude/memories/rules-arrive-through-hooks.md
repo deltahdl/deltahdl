@@ -5,14 +5,14 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 060165e7-f747-4824-8da3-e8782842efbd
-  modified: 2026-12-07T02:13:21.193Z
+  modified: 2026-12-07T02:46:43.456Z
 ---
 
 # Rules arrive through hooks
 
 The rules the work keeps needing are delivered by the hooks in `.claude/settings.json`, every time the action they govern happens:
 
-- **A rule a script can check is enforced.** `.claude/hooks/guard_bash.py` blocks a commit or push whose message closes an issue by keyword or names one without a `Refs #N` line, or whose change adds a comment, leaves a C++ file unformatted or takes one past 1000 lines, and any `gh` command that names a short SHA. `.claude/hooks/guard_task.py` says to delete each task once it is marked completed, and won't let the turn end while a completed task is still in the list ([[a-finished-task-is-deleted]]).
+- **A rule a script can check is enforced.** `.claude/hooks/guard_bash.py` blocks a commit or push whose message closes an issue by keyword or names one without a `Refs #N` line, or whose change adds a comment, leaves a C++ file unformatted or takes one past 1000 lines, and any `gh` command that names a short SHA. Every change to `src/`, `test/` or `lib/` needs a declaration made with `lrm.py work`, naming clauses shown whole. Until one exists, `guard_edit.py` refuses the edit and `guard_bash.py` refuses a shell write there, and a commit touching those paths must cite every declared clause ([[every-change-is-held-against-the-lrm]]). `.claude/hooks/guard_task.py` says to delete each task once it is marked completed, and won't let the turn end while a completed task is still in the list ([[a-finished-task-is-deleted]]).
 - **Every other rule's text is shown at its moment.** The commit rules come at each commit and push; the issue rules at `gh issue create`, `edit`, `comment`, `reopen` and the first `view` of each issue; the closing rules at `gh issue close`; the test and source rules at the first write to each file under `test/` and `src/`, again after each compaction; the waiting rules after each background command; the loop text and `<scratchpad>/push_state.md` after a compaction; and the loop itself through the Stop hook while autopilot is on.
 - **A push's runs are judged by a script.** `.claude/scripts/judge_run.py` waits for them, judges them by [closing-an-issue-once-its-run-is-clean](closing-an-issue-once-its-run-is-clean.md), and prints the closing or red-run steps.
 

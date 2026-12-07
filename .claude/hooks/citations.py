@@ -8,8 +8,11 @@ import rules
 LRM_SCRIPT = "python3 .claude/scripts/lrm.py"
 CACHE = Path.home() / ".cache" / "deltahdl-lrm"
 LEDGER = "lrm_read.txt"
+WORK = "lrm_work.json"
+CHANGE_SCOPE = ("src/", "test/", "lib/")
 SHOWN_LIMIT = 25000
 MARKER = re.compile(r"^\[lrm-read (\S+) (\S+) part (\d+)/(\d+) lines (\d+)\]$", re.M)
+WORK_MARKER = re.compile(r"^\[lrm-work (\S+) (\S+)\]$", re.M)
 SECTION = re.compile(r"§\s?((?:\d+|[A-Z])(?:\.\d+)*)")
 ANNEX = re.compile(r"\bAnnex ([A-Z](?:\.\d+)*)\b")
 BARE = re.compile(
@@ -80,6 +83,79 @@ def record(data, output):
     return []
 
 
+def work_path(data):
+    stamps = rules.stamp_dir(data)
+    return stamps / WORK if stamps is not None else None
+
+
+def declared(data):
+    path = work_path(data)
+    if path is None or not path.is_file():
+        return []
+    try:
+        return list(json.loads(path.read_text()))
+    except ValueError:
+        return []
+
+
+def clause_key(clause):
+    return [int(part) if part.isdigit() else ord(part) - 1000 for part in clause.split(".")]
+
+
+def listed(clauses):
+    return ", ".join("§" + clause for clause in sorted(clauses, key=clause_key))
+
+
+def record_work(data, output):
+    path = work_path(data)
+    found = WORK_MARKER.findall(output)
+    if path is None or not found:
+        return []
+    clauses = sorted({clause for _, names in found for clause in names.split(",")}, key=clause_key)
+    unread = set(clauses) - read_clauses(data)
+    if unread:
+        return [
+            f"Nothing is declared: {listed(unread)} has not been shown whole since the last compaction. "
+            f"Show it with {LRM_SCRIPT} show, hold the change against its sentences, then declare again."
+        ]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(clauses))
+    return [
+        f"Declared for the next change to src/, test/ or lib/: {listed(clauses)}. Every edit there is held "
+        "against these sentences, and the change's commit cites each of them."
+    ]
+
+
+def change_problems(data, label):
+    clauses = declared(data)
+    if not clauses:
+        return [
+            f"{label} changes deltahdl, and no clause is declared for the change. Show each clause it is held "
+            f"against with {LRM_SCRIPT} show, check the change against its sentences, then declare them with "
+            f"{LRM_SCRIPT} work <clause> ...; a point no sentence settles is filed as 'needs decision' and left unchanged."
+        ]
+    unread = set(clauses) - read_clauses(data)
+    if unread:
+        return [
+            f"{label} changes deltahdl, and the declared {listed(unread)} is no longer shown since the last "
+            "compaction: show it again, hold the change against it, and declare again."
+        ]
+    return []
+
+
+def uncited_work_problems(data, label, text):
+    missing = set(declared(data)) - cited(text, bare=True)
+    if not missing:
+        return []
+    return [f"{label} does not cite the declared {listed(missing)}: say what the change does under each."]
+
+
+def clear_work(data):
+    path = work_path(data)
+    if path is not None:
+        path.unlink(missing_ok=True)
+
+
 def cited(text, bare):
     ids = {found.rstrip(".") for found in SECTION.findall(text)}
     ids |= set(ANNEX.findall(text))
@@ -95,7 +171,7 @@ def unread_problems(data, label, ids):
     known = known_clauses()
     read = read_clauses(data)
     problems = []
-    for clause in sorted(ids, key=lambda c: [int(p) if p.isdigit() else ord(p) - 1000 for p in c.split(".")]):
+    for clause in sorted(ids, key=clause_key):
         if known and clause not in known:
             problems.append(f"{label} cites §{clause}, which neither standard has: check the number with {LRM_SCRIPT} search.")
         elif clause not in read:
@@ -180,7 +256,7 @@ def hook_record():
     output = response if isinstance(response, str) else json.dumps(response)
     if isinstance(response, dict):
         output = "\n".join(str(response.get(key) or "") for key in ("stdout", "stderr")) or output
-    notes = record(data, output)
+    notes = record(data, output) + record_work(data, output)
     if notes:
         rules.emit_context("PostToolUse", notes)
 
