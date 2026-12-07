@@ -352,27 +352,51 @@ constexpr std::string_view kScopedRenames[] = {
     "'{0: r, pk::row_t: row, default: 0}",
 };
 
+struct RenameDesign {
+  std::string header;
+  std::string element_items;
+  std::vector<std::string> patterns;
+  std::string expected;
+  std::string_view element;
+  std::string_view ports;
+  std::string_view trailer;
+};
+
+std::string RenameDesignSource(const RenameDesign& design, bool assigned) {
+  const std::string kElement(design.element);
+  std::string decls = design.header + kElement + " t" +
+                      std::string(design.ports) + ";\n" + design.element_items +
+                      "  localparam int r [3] = '{1, 2, 3};\n"
+                      "  localparam int row [3] = '{4, 5, 6};\n";
+  std::string body = "  initial begin\n";
+  size_t index = 0;
+  for (const std::string& pattern : design.patterns) {
+    const std::string kName = "a" + std::to_string(index++);
+    decls += "  int " + kName + " [2][3]";
+    if (!assigned) decls += " = " + pattern;
+    decls += ";\n";
+    if (assigned) body += "    " + kName + " = " + pattern + ";\n";
+    body += Display(kName, TwoByThreeLeaves());
+  }
+  return decls + body + "  end\nend" + kElement + "\n" +
+         std::string(design.trailer);
+}
+
 std::string ScopedRenameModule(bool assigned) {
-  std::string decls =
+  RenameDesign design{
       "package pk;\n"
       "  typedef int row_t [3];\n"
       "endpackage\n"
-      "typedef pk::row_t ugrid_t;\n"
-      "module t;\n"
-      "  typedef pk::row_t grid_t;\n"
-      "  localparam int r [3] = '{1, 2, 3};\n"
-      "  localparam int row [3] = '{4, 5, 6};\n";
-  std::string body = "  initial begin\n";
-  size_t index = 0;
-  for (std::string_view pattern : kScopedRenames) {
-    const std::string kName = "a" + std::to_string(index++);
-    decls += "  int " + kName + " [2][3]";
-    if (!assigned) decls += " = " + std::string(pattern);
-    decls += ";\n";
-    if (assigned) body += "    " + kName + " = " + std::string(pattern) + ";\n";
-    body += Display(kName, TwoByThreeLeaves());
-  }
-  return decls + body + "  end\nendmodule\n";
+      "typedef pk::row_t ugrid_t;\n",
+      "  typedef pk::row_t grid_t;\n",
+      {},
+      {},
+      "module",
+      {},
+      {}};
+  for (std::string_view pattern : kScopedRenames)
+    design.patterns.emplace_back(pattern);
+  return RenameDesignSource(design, assigned);
 }
 
 TEST(SubarrayDefaultPlacement, ARenamedPackageSubarrayTypeFillsItsSubarray) {
@@ -384,6 +408,112 @@ TEST(SubarrayDefaultPlacement, ARenamedPackageSubarrayTypeFillsItsSubarray) {
               "1 2 3 4 5 6\n")
         << kSrc;
     EXPECT_FALSE(f.has_errors) << kSrc;
+  }
+}
+
+constexpr std::string_view kBasePackage =
+    "package base;\n"
+    "  typedef int row_t [3];\n"
+    "endpackage\n";
+
+constexpr std::string_view kImportingPackages =
+    "package other;\n"
+    "  typedef int row_t [2];\n"
+    "endpackage\n"
+    "package pkw;\n"
+    "  import base::*;\n"
+    "  typedef row_t grid_t;\n"
+    "endpackage\n"
+    "package pke;\n"
+    "  import base::row_t;\n"
+    "  typedef row_t grid_t;\n"
+    "endpackage\n"
+    "package pkx;\n"
+    "  import other::*;\n"
+    "  import base::row_t;\n"
+    "  typedef row_t grid_t;\n"
+    "endpackage\n";
+
+RenameDesign KeyAndPrefixDesign(const std::string& header,
+                                const std::string& items,
+                                const std::vector<std::string_view>& types,
+                                std::string_view element) {
+  RenameDesign design{header, items, {}, {}, element, {}, {}};
+  for (std::string_view type : types) {
+    const std::string kType(type);
+    design.patterns.push_back("'{0: r, " + kType + ": row, default: 0}");
+    design.patterns.push_back("'{0: r, default: " + kType + "'{7, 8, 9}}");
+    design.expected += "1 2 3 4 5 6\n1 2 3 7 8 9\n";
+  }
+  return design;
+}
+
+std::vector<RenameDesign> ImportedRenameDesigns() {
+  const std::string kBase(kBasePackage);
+  const std::string kPackages = kBase + std::string(kImportingPackages);
+  const std::vector<std::string_view> kPackageTypes = {
+      "pkw::grid_t", "pke::grid_t", "pkx::grid_t"};
+  std::vector<RenameDesign> designs = {
+      KeyAndPrefixDesign(kPackages, "", kPackageTypes, "module"),
+      KeyAndPrefixDesign(kPackages, "  typedef int row_t [2];\n", kPackageTypes,
+                         "module"),
+      KeyAndPrefixDesign(kBase + "import base::*;\ntypedef row_t ugrid_t;\n",
+                         "", {"ugrid_t", "$unit::ugrid_t", "row_t"}, "module"),
+      KeyAndPrefixDesign(kBase, "  import base::*;\n  typedef row_t mgrid_t;\n",
+                         {"mgrid_t", "row_t"}, "module"),
+      KeyAndPrefixDesign(kBase, "  typedef row_t hgrid_t;\n",
+                         {"hgrid_t", "row_t"}, "module"),
+      KeyAndPrefixDesign(kBase, "  import base::*;\n  typedef row_t pgrid_t;\n",
+                         {"pgrid_t", "row_t"}, "program"),
+      KeyAndPrefixDesign(kBase, "  import base::*;\n  typedef row_t igrid_t;\n",
+                         {"igrid_t", "row_t"}, "interface"),
+  };
+  designs[4].ports = " import base::*; ()";
+  designs[6].trailer = "module top;\n  t i();\nendmodule\n";
+  return designs;
+}
+
+TEST(SubarrayDefaultPlacement,
+     ARenameOfAnImportedSubarrayTypeFillsItsSubarray) {
+  for (const RenameDesign& design : ImportedRenameDesigns()) {
+    for (bool assigned : {false, true}) {
+      SimFixture f;
+      const std::string kSrc = RenameDesignSource(design, assigned);
+      EXPECT_EQ(RunCapture(kSrc, f), design.expected) << kSrc;
+      EXPECT_FALSE(f.has_errors) << kSrc;
+    }
+  }
+}
+
+PlaceRun ImportingScopeRun(bool in_package) {
+  const RenameDesign kDesign =
+      KeyAndPrefixDesign({}, {}, {"row_t", "grid_t"}, {});
+  const std::string kRead = in_package ? "pkw::" : "";
+  std::string src = std::string(kBasePackage) +
+                    (in_package ? "package pkw;\n" : "") +
+                    "  import base::*;\n"
+                    "  typedef row_t grid_t;\n"
+                    "  localparam int r [3] = '{1, 2, 3};\n"
+                    "  localparam int row [3] = '{4, 5, 6};\n";
+  std::string reads;
+  size_t index = 0;
+  for (const std::string& pattern : kDesign.patterns) {
+    const std::string kName = "a" + std::to_string(index++);
+    src += "  int " + kName + " [2][3] = " + pattern + ";\n";
+    reads += Display(kRead + kName, TwoByThreeLeaves());
+  }
+  src += in_package ? "endpackage\n" : "";
+  return {src + "module t;\n  initial begin\n" + reads + "  end\nendmodule\n",
+          kDesign.expected};
+}
+
+TEST(SubarrayDefaultPlacement,
+     AnImportedSubarrayTypeFillsItsSubarrayInTheImportingScope) {
+  for (bool in_package : {true, false}) {
+    SimFixture f;
+    const PlaceRun kRun = ImportingScopeRun(in_package);
+    EXPECT_EQ(RunCapture(kRun.src, f), kRun.expected) << kRun.src;
+    EXPECT_FALSE(f.has_errors) << kRun.src;
   }
 }
 

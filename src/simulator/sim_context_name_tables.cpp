@@ -524,6 +524,22 @@ const ModuleItem* DeclaredNameTables::FindTypedefItem(
   return (it != type_declarations_.end()) ? it->second : nullptr;
 }
 
+void DeclaredNameTables::RegisterImportedTypeName(std::string_view seen,
+                                                  std::string_view declared,
+                                                  bool replaces) {
+  if (replaces) {
+    imported_type_names_[seen] = declared;
+  } else {
+    imported_type_names_.try_emplace(seen, declared);
+  }
+}
+
+std::string_view DeclaredNameTables::FindImportedTypeName(
+    std::string_view seen) const {
+  auto it = imported_type_names_.find(seen);
+  return it != imported_type_names_.end() ? it->second : std::string_view{};
+}
+
 size_t DeclaredNameTables::TypeDeclarationCount() const {
   return type_declarations_.size();
 }

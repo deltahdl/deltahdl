@@ -168,6 +168,9 @@ class DeclaredNameTables {
   std::string_view FindPackageTypedefKey(std::string_view name) const;
   const DataType* PackedTypeBehind(const DataType& type) const;
   const ModuleItem* FindTypedefItem(std::string_view name) const;
+  void RegisterImportedTypeName(std::string_view seen,
+                                std::string_view declared, bool replaces);
+  std::string_view FindImportedTypeName(std::string_view seen) const;
   size_t TypeDeclarationCount() const;
 
   void BindSemaphoreHandle(const Variable* var, SemaphoreObject* sem);
@@ -316,6 +319,7 @@ class DeclaredNameTables {
 
   std::unordered_map<std::string_view, std::string_view> type_targets_;
   std::unordered_map<std::string_view, const ModuleItem*> type_declarations_;
+  std::unordered_map<std::string_view, std::string_view> imported_type_names_;
   std::unordered_map<const Variable*, SemaphoreObject*> semaphore_handles_;
   std::unordered_map<const Variable*, MailboxObject*> mailbox_handles_;
   std::unordered_map<uint64_t, Variable*> event_identities_;

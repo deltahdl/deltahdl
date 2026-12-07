@@ -492,6 +492,64 @@ static void RegisterTypedefItems(const std::vector<ModuleItem*>& items,
   }
 }
 
+static void RecordImportedType(std::string_view prefix, std::string_view pkg,
+                               std::string_view name, bool replaces,
+                               SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
+  const std::string kDeclared = std::string(pkg) + "::" + std::string(name);
+  if (ctx.FindTypedefItem(kDeclared) == nullptr) return;
+  std::string_view seen = name;
+  if (!prefix.empty()) {
+    seen = *arena.Create<std::string>(std::string(prefix) +
+                                      "::" + std::string(name));
+  }
+  ctx.RegisterImportedTypeName(seen, *arena.Create<std::string>(kDeclared),
+                               replaces);
+}
+
+static void RecordWildcardTypes(std::string_view prefix,
+                                std::string_view package,
+                                const CompilationUnit& unit, SimContext& ctx) {
+  for (const PackageDecl* pkg : unit.packages) {
+    if (pkg->name != package) continue;
+    for (const ModuleItem* decl : pkg->items) {
+      if (decl->kind == ModuleItemKind::kTypedef)
+        RecordImportedType(prefix, package, decl->name, false, ctx);
+    }
+  }
+}
+
+static void RecordImportedTypes(const std::vector<ModuleItem*>& items,
+                                std::string_view prefix,
+                                const CompilationUnit& unit, SimContext& ctx) {
+  for (const ModuleItem* item : items) {
+    if (item->kind != ModuleItemKind::kImportDecl) continue;
+    const ImportItem& imported = item->import_item;
+    if (imported.is_wildcard) {
+      RecordWildcardTypes(prefix, imported.package_name, unit, ctx);
+    } else {
+      RecordImportedType(prefix, imported.package_name, imported.item_name,
+                         true, ctx);
+    }
+  }
+}
+
+static void RecordScopeImports(const std::vector<ModuleDecl*>& decls,
+                               const CompilationUnit& unit, SimContext& ctx) {
+  for (const ModuleDecl* decl : decls)
+    RecordImportedTypes(decl->items, {}, unit, ctx);
+}
+
+static void RecordUnitImports(const CompilationUnit& unit, SimContext& ctx) {
+  RecordImportedTypes(unit.cu_items, {}, unit, ctx);
+  RecordImportedTypes(unit.cu_items, "$unit", unit, ctx);
+  for (const PackageDecl* pkg : unit.packages)
+    RecordImportedTypes(pkg->items, pkg->name, unit, ctx);
+  RecordScopeImports(unit.modules, unit, ctx);
+  RecordScopeImports(unit.interfaces, unit, ctx);
+  RecordScopeImports(unit.programs, unit, ctx);
+}
+
 static void RegisterScopeTypedefs(const std::vector<ModuleDecl*>& decls,
                                   SimContext& ctx) {
   for (const ModuleDecl* decl : decls)
@@ -518,6 +576,7 @@ static void RegisterTypeDeclarations(const RtlirDesign* design,
   RegisterScopeTypedefs(unit->modules, ctx);
   RegisterScopeTypedefs(unit->interfaces, ctx);
   RegisterScopeTypedefs(unit->programs, ctx);
+  RecordUnitImports(*unit, ctx);
 }
 
 void RegisterTypeTargets(const RtlirDesign* design, SimContext& ctx) {

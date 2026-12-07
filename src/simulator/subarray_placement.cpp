@@ -30,6 +30,7 @@
 #include "simulator/eval_expr_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/pattern_type_key.h"
+#include "simulator/scope.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
@@ -80,14 +81,26 @@ FoundTypedef TypedefAt(std::string key, const SimContext& ctx) {
   return {item, std::move(key)};
 }
 
+FoundTypedef ImportedTypedef(std::string_view seen, const SimContext& ctx) {
+  const std::string_view kDeclared = ctx.FindImportedTypeName(seen);
+  if (kDeclared.empty()) return {nullptr, std::string(seen)};
+  return TypedefAt(std::string(kDeclared), ctx);
+}
+
 FoundTypedef RenamedTypedef(const FoundTypedef& from, const SimContext& ctx) {
   const DataType& type = from.item->typedef_type;
   if (type.kind != DataTypeKind::kNamed) return {nullptr, {}};
   const std::string kName = TypeChainKey(type);
+  if (!type.scope_name.empty())
+    return TypedefAt(VisibleTypeName(kName, ctx), ctx);
   const size_t kScopeEnd = from.key.rfind("::");
-  if (type.scope_name.empty() && kScopeEnd != std::string::npos)
-    return TypedefAt(from.key.substr(0, kScopeEnd + 2) + kName, ctx);
-  return TypedefAt(VisibleTypeName(kName, ctx), ctx);
+  FoundTypedef found =
+      TypedefAt(kScopeEnd == std::string::npos
+                    ? VisibleTypeName(kName, ctx)
+                    : from.key.substr(0, kScopeEnd + 2) + kName,
+                ctx);
+  if (found.item != nullptr) return found;
+  return ImportedTypedef(found.key, ctx);
 }
 
 FoundTypedef ThroughRenames(FoundTypedef found, const SimContext& ctx) {
@@ -96,8 +109,17 @@ FoundTypedef ThroughRenames(FoundTypedef found, const SimContext& ctx) {
   return found;
 }
 
+std::string ImportSeenName(std::string_view name, const SimContext& ctx) {
+  const Scope* frame = ctx.PackageFrame();
+  if (frame == nullptr) return std::string(name);
+  return std::string(frame->package) + "::" + std::string(name);
+}
+
 FoundTypedef ArrayTypedefNamed(std::string_view name, const SimContext& ctx) {
-  return ThroughRenames(TypedefAt(VisibleTypeName(name, ctx), ctx), ctx);
+  FoundTypedef found = TypedefAt(VisibleTypeName(name, ctx), ctx);
+  if (found.item == nullptr && name.find("::") == std::string_view::npos)
+    found = ImportedTypedef(ImportSeenName(name, ctx), ctx);
+  return ThroughRenames(std::move(found), ctx);
 }
 
 bool AppendTypedefDims(const ModuleItem& item, OwnedSubarray& out,
