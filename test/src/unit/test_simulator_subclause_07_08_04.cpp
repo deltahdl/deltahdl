@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
@@ -412,6 +414,66 @@ TEST(IntegralIndexAssocArraySimulation, APackedIndexKeysAClassPropertyWhole) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "2 1 2 212\n");
+}
+
+constexpr std::string_view kTypedefIndexTypes =
+    "  typedef byte key_t;\n"
+    "  typedef bit [7:0] u8_t;\n"
+    "  typedef enum {E0, E1, E2} e_t;\n";
+
+constexpr std::string_view kTypedefIndexedArrays =
+    "  int v [key_t];\n"
+    "  int vu [u8_t];\n"
+    "  int ve [e_t];\n";
+
+std::string TypedefIndexReads(std::string_view arrays, std::string_view types) {
+  return std::format(
+      "  {1}u8_t uk; {1}e_t ek; int r;\n"
+      "  initial begin\n"
+      "    {0}v[255] = 4; {0}vu[200] = 1; {0}vu[5] = 2;\n"
+      "    {0}ve[{1}E2] = 3; {0}ve[{1}E0] = 1;\n"
+      "    r = {0}vu.first(uk);\n"
+      "    $write(\"%0d %0d %0d \", {0}v[-1], {0}v.num(), uk);\n"
+      "    r = {0}ve.first(ek);\n"
+      "    $display(\"%0d %0d %0d\", ek, {0}ve[{1}E2], {0}vu.num());\n"
+      "  end\n",
+      arrays, types);
+}
+
+TEST(IntegralIndexAssocArraySimulation,
+     ATypedefIndexKeepsItsWidthAndSignednessWhereverTheArrayIsDeclared) {
+  const std::string kDeclarations =
+      std::format("{}{}", kTypedefIndexTypes, kTypedefIndexedArrays);
+  const std::string kPlaces[] = {
+      std::format("package pk;\n{}endpackage\nmodule t;\n{}endmodule\n",
+                  kDeclarations, TypedefIndexReads("pk::", "pk::")),
+      std::format("package pk;\n{}endpackage\nmodule t;\n  import pk::*;\n"
+                  "{}endmodule\n",
+                  kDeclarations, TypedefIndexReads("", "")),
+      std::format("{}module t;\n{}endmodule\n", kDeclarations,
+                  TypedefIndexReads("", "")),
+      std::format("module t;\n{}{}endmodule\n", kDeclarations,
+                  TypedefIndexReads("", "")),
+      std::format("module t;\n{}  class C;\n{}  endclass\n  C c = new;\n"
+                  "{}endmodule\n",
+                  kTypedefIndexTypes, kTypedefIndexedArrays,
+                  TypedefIndexReads("c.", "")),
+      std::format("module t;\n{}  task automatic run();\n{}"
+                  "    u8_t uk; e_t ek; int r;\n"
+                  "    v[255] = 4; vu[200] = 1; vu[5] = 2;\n"
+                  "    ve[E2] = 3; ve[E0] = 1;\n"
+                  "    r = vu.first(uk);\n"
+                  "    $write(\"%0d %0d %0d \", v[-1], v.num(), uk);\n"
+                  "    r = ve.first(ek);\n"
+                  "    $display(\"%0d %0d %0d\", ek, ve[E2], vu.num());\n"
+                  "  endtask\n  initial run();\nendmodule\n",
+                  kTypedefIndexTypes, kTypedefIndexedArrays),
+  };
+  for (const std::string& src : kPlaces) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), "4 1 5 0 3 2\n") << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
 }
 
 }  // namespace

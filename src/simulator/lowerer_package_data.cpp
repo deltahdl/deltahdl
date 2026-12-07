@@ -120,7 +120,9 @@ static const Expr* PackageIndexDim(const Expr* dim, std::string_view pkg,
                                    SimContext& ctx, Arena& arena) {
   if (dim == nullptr || dim->kind != ExprKind::kIdentifier) return dim;
   std::string scoped = std::string(pkg) + "::" + std::string(dim->text);
-  if (ctx.FindTypeWidth(scoped) == 0) return dim;
+  if (ctx.FindTypeWidth(scoped) == 0 &&
+      ctx.FindTypeKind(scoped) == DataTypeKind::kNamed)
+    return dim;
   auto* own = arena.Create<Expr>(*dim);
   own->text = *arena.Create<std::string>(std::move(scoped));
   return own;

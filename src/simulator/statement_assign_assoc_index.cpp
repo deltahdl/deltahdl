@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "common/arena.h"
@@ -17,17 +18,28 @@
 
 namespace delta {
 
+static bool NamesIndexTypedef(std::string_view name, const SimContext& ctx) {
+  return ctx.FindTypeWidth(name) != 0 ||
+         ctx.FindTypeKind(name) == DataTypeKind::kString;
+}
+
 bool IsAssocIndexDim(const Expr* dim, SimContext& ctx) {
   if (!dim) return false;
   if (dim->kind == ExprKind::kTypeRef) return true;
   if (const std::string kKey = ScopedTypeKey(dim); !kKey.empty()) {
-    return ctx.FindTypeWidth(kKey) != 0 || ctx.FindClassType(kKey) != nullptr;
+    return NamesIndexTypedef(kKey, ctx) || ctx.FindClassType(kKey) != nullptr;
   }
   if (dim->kind != ExprKind::kIdentifier) return false;
   if (dim->text == "*") return true;
   if (TypeNameToDataType(dim->text).kind != DataTypeKind::kNamed) return true;
   if (ctx.FindClassType(dim->text) != nullptr) return true;
-  return ctx.FindTypeWidth(dim->text) != 0;
+  return NamesIndexTypedef(dim->text, ctx);
+}
+
+bool IndexTypeIsString(const DataType& index_type, const SimContext& ctx) {
+  if (index_type.kind == DataTypeKind::kString) return true;
+  return index_type.kind == DataTypeKind::kNamed &&
+         ctx.FindTypeKind(index_type.type_name) == DataTypeKind::kString;
 }
 
 AssocArraySpec AssocIndexSpecOfType(const DataType& index_type,
@@ -43,8 +55,10 @@ AssocArraySpec AssocIndexSpecOfType(const DataType& index_type,
     spec.index_class = index_type.type_name;
   } else {
     spec.index_type_name = index_type.type_name;
-    if (uint32_t named = ctx.FindTypeWidth(index_type.type_name); named != 0)
+    if (uint32_t named = ctx.FindTypeWidth(index_type.type_name); named != 0) {
       spec.index_width = named;
+      spec.is_index_signed = ctx.FindTypeSigned(index_type.type_name);
+    }
   }
   return spec;
 }
@@ -60,7 +74,7 @@ DataType AssocIndexType(const Expr* dim, SimContext& ctx) {
 }
 
 bool IsStringIndexDim(const Expr* dim, SimContext& ctx) {
-  return AssocIndexType(dim, ctx).kind == DataTypeKind::kString;
+  return IndexTypeIsString(AssocIndexType(dim, ctx), ctx);
 }
 
 AssocArraySpec AssocIndexSpec(const Expr* dim, bool elem_4state,

@@ -98,6 +98,8 @@ DataType AssocIndexType(const Expr* dim, SimContext& ctx);
 
 bool IsStringIndexDim(const Expr* dim, SimContext& ctx);
 
+bool IndexTypeIsString(const DataType& index_type, const SimContext& ctx);
+
 AssocArraySpec AssocIndexSpec(const Expr* dim, bool elem_4state,
                               SimContext& ctx);
 

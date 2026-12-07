@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "helpers_assoc.h"
@@ -116,6 +118,57 @@ TEST(StringIndexAssocArraySimulation, EndToEndEmptyStringIndex) {
   lowerer.Lower(design);
   f.scheduler.Run();
   EXPECT_EQ(f.ctx.FindVariable("result")->value.ToUint64(), 7u);
+}
+
+std::string StringTypedefIndexReads(std::string_view arrays,
+                                    std::string_view types) {
+  return std::format(
+      "  {1}s_t sk; int r; string f, n;\n"
+      "  initial begin\n"
+      "    {0}vs[\"xabcd\"] = 1; {0}vs[\"yabcd\"] = 2; {0}vs[\"\"] = 3;\n"
+      "    r = {0}vs.first(sk); f = sk;\n"
+      "    r = {0}vs.next(sk); n = sk;\n"
+      "    $display(\"%0d %0d |%s| %s %0d\", {0}vs.num(), {0}vs[\"yabcd\"],\n"
+      "        f, n, {0}vs.exists(\"xabcd\"));\n"
+      "  end\n",
+      arrays, types);
+}
+
+TEST(StringIndexAssocArraySimulation,
+     ATypedefOfStringKeysByTheWholeStringWhereverTheArrayIsDeclared) {
+  constexpr std::string_view kType = "  typedef string s_t;\n";
+  constexpr std::string_view kArray = "  int vs [s_t];\n";
+  const std::string kPlaces[] = {
+      std::format("package pk;\n{}{}endpackage\nmodule t;\n{}endmodule\n",
+                  kType, kArray, StringTypedefIndexReads("pk::", "pk::")),
+      std::format("package pk;\n{}{}endpackage\nmodule t;\n  import pk::*;\n"
+                  "{}endmodule\n",
+                  kType, kArray, StringTypedefIndexReads("", "")),
+      std::format("{}{}module t;\n{}endmodule\n", kType, kArray,
+                  StringTypedefIndexReads("", "")),
+      std::format("module t;\n{}{}{}endmodule\n", kType, kArray,
+                  StringTypedefIndexReads("", "")),
+      std::format("module t;\n{}  class C;\n{}  endclass\n  C c = new;\n"
+                  "{}endmodule\n",
+                  kType, kArray, StringTypedefIndexReads("c.", "")),
+      std::format("module t;\n{}  task automatic run();\n{}"
+                  "    s_t sk; int r; string f, n;\n"
+                  "    vs[\"xabcd\"] = 1; vs[\"yabcd\"] = 2; vs[\"\"] = 3;\n"
+                  "    r = vs.first(sk); f = sk;\n"
+                  "    r = vs.next(sk); n = sk;\n"
+                  "    $display(\"%0d %0d |%s| %s %0d\", vs.num(), "
+                  "vs[\"yabcd\"],\n"
+                  "        f, n, vs.exists(\"xabcd\"));\n"
+                  "  endtask\n  initial run();\nendmodule\n",
+                  kType, kArray),
+      std::format("module t;\n{}  int vs [string];\n{}endmodule\n", kType,
+                  StringTypedefIndexReads("", "")),
+  };
+  for (const std::string& src : kPlaces) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), "3 2 || xabcd 1\n") << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
 }
 
 }  // namespace

@@ -368,8 +368,8 @@ AssocArrayObject* MakeAssocProperty(const ClassTypeInfo* declaring,
       PropertyIndexSpec(member, declaring, obj, elem_4state, ctx);
   auto* aa = ctx.GetArena().Create<AssocArrayObject>();
   aa->elem_width = elem_width;
-  aa->is_string_key = PropertyIndexType(member, declaring, obj, ctx).kind ==
-                      DataTypeKind::kString;
+  aa->is_string_key =
+      IndexTypeIsString(PropertyIndexType(member, declaring, obj, ctx), ctx);
   aa->is_wildcard = spec.is_wildcard;
   aa->index_width = spec.index_width;
   aa->is_4state = spec.is_4state;

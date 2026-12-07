@@ -143,6 +143,8 @@ static void ApplyUserDefinedAssocDim(
   auto it = typedefs.find(name);
   if (it != typedefs.end()) {
     var.assoc_index_type_name = name;
+    var.is_string_index =
+        ResolvedTypeKind(it->second, typedefs) == DataTypeKind::kString;
     var.assoc_index_width = EvalTypeWidth(it->second, typedefs);
     var.is_index_signed = IsSignedType(it->second, typedefs);
   }
