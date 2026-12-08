@@ -336,6 +336,141 @@ TEST(AssocStructMember,
       "30 2 70 1 60 2\n");
 }
 
+std::string CastKeysAndShowThrough(const std::string& s) {
+  return "    " + s + ".b[300] = 1; " + s + ".b[44] = 2; " + s +
+         ".b[-1] = 3;\n" + "    $display(\"%0d %0d\", " + s + ".b[300], " + s +
+         ".b.num());\n";
+}
+
+TEST(AssocStructMember, ATypeReferenceIndexCastsEachKeyInAModuleAndItsTypedef) {
+  EXPECT_EQ(
+      RunClean("module t;\n"
+               "  byte k;\n"
+               "  typedef struct {int b [type(k)]; int x;} st_t;\n"
+               "  struct {int b [type(k)]; int x;} s;\n"
+               "  st_t st;\n"
+               "  initial begin\n" +
+               CastKeysAndShowThrough("s") + CastKeysAndShowThrough("st") +
+               "  end\n"
+               "endmodule\n"),
+      "2 2\n2 2\n");
+}
+
+TEST(AssocStructMember, ATypeReferenceIndexOfANestedStructureCastsEachKey) {
+  EXPECT_EQ(
+      RunClean("module t;\n"
+               "  byte k;\n"
+               "  struct {struct {int b [type(k)]; int x;} in; int y;} n;\n"
+               "  initial begin\n" +
+               CastKeysAndShowThrough("n.in") +
+               "  end\n"
+               "endmodule\n"),
+      "2 2\n");
+}
+
+TEST(AssocStructMember, ATypeReferenceIndexCastsEachKeyInAClassProperty) {
+  EXPECT_EQ(RunClean("class C;\n"
+                     "  static byte k;\n"
+                     "  struct {int b [type(k)]; int x;} s;\n"
+                     "  typedef struct {int b [type(k)]; int x;} st_t;\n"
+                     "  st_t t;\n"
+                     "  function void fill();\n" +
+                     CastKeysAndShowThrough("s") +
+                     "  endfunction\n"
+                     "endclass\n"
+                     "module m;\n"
+                     "  C c = new;\n"
+                     "  initial begin\n"
+                     "    c.fill();\n" +
+                     CastKeysAndShowThrough("c.t") +
+                     "  end\n"
+                     "endmodule\n"),
+            "2 2\n2 2\n");
+}
+
+TEST(AssocStructMember,
+     ATypeReferenceIndexCastsEachKeyInAFunctionAndTaskLocal) {
+  EXPECT_EQ(
+      RunClean("module t;\n"
+               "  function automatic void f(byte k);\n"
+               "    struct {int b [type(k)]; int x;} l;\n" +
+               CastKeysAndShowThrough("l") +
+               "  endfunction\n"
+               "  task automatic tk();\n"
+               "    byte k;\n"
+               "    struct {int b [type(k)]; int x;} l;\n"
+               "    struct {struct {int b [type(k)]; int x;} in;} n;\n" +
+               CastKeysAndShowThrough("l") + CastKeysAndShowThrough("n.in") +
+               "  endtask\n"
+               "  initial begin f(0); tk(); end\n"
+               "endmodule\n"),
+      "2 2\n2 2\n2 2\n");
+}
+
+TEST(AssocStructMember, ATypeReferenceIndexCastsEachKeyInATaskFormal) {
+  EXPECT_EQ(RunClean("module t;\n"
+                     "  byte k;\n"
+                     "  task automatic tk(input struct {int b [type(k)]; "
+                     "int x;} a);\n" +
+                     CastKeysAndShowThrough("a") +
+                     "  endtask\n"
+                     "  initial tk('{b: '{default: 0}, x: 0});\n"
+                     "endmodule\n"),
+            "2 2\n");
+}
+
+TEST(AssocStructMember,
+     ATypeReferenceIndexCastsEachKeyInAnInterfaceProgramAndGenerateBlock) {
+  EXPECT_EQ(RunClean("interface ifc;\n"
+                     "  byte k;\n"
+                     "  struct {int b [type(k)]; int x;} s;\n"
+                     "  initial begin\n" +
+                     CastKeysAndShowThrough("s") +
+                     "  end\n"
+                     "endinterface\n"
+                     "program prg;\n"
+                     "  byte k;\n"
+                     "  struct {int b [type(k)]; int x;} s;\n"
+                     "  initial begin\n" +
+                     CastKeysAndShowThrough("s") +
+                     "  end\n"
+                     "endprogram\n"
+                     "module t;\n"
+                     "  ifc u();\n"
+                     "  prg r();\n"
+                     "  if (1) begin : g\n"
+                     "    byte k;\n"
+                     "    struct {int b [type(k)]; int x;} s;\n"
+                     "  end\n"
+                     "  initial begin\n" +
+                     CastKeysAndShowThrough("g.s") +
+                     "  end\n"
+                     "endmodule\n"),
+            "2 2\n2 2\n2 2\n");
+}
+
+TEST(AssocStructMember,
+     ATypeReferenceIndexCastsEachKeyInAPackageAndTheCompilationUnit) {
+  EXPECT_EQ(
+      RunClean("package p;\n"
+               "  byte k;\n"
+               "  struct {int b [type(k)]; int x;} s;\n"
+               "  typedef struct {int b [type(k)]; int x;} pt_t;\n"
+               "endpackage\n"
+               "byte uk;\n"
+               "typedef struct {int b [type(uk)]; int x;} ut_t;\n"
+               "struct {int b [type(uk)]; int x;} us;\n"
+               "module t;\n"
+               "  ut_t u;\n"
+               "  p::pt_t pv;\n"
+               "  initial begin\n" +
+               CastKeysAndShowThrough("p::s") + CastKeysAndShowThrough("pv") +
+               CastKeysAndShowThrough("u") + CastKeysAndShowThrough("us") +
+               "  end\n"
+               "endmodule\n"),
+      "2 2\n2 2\n2 2\n2 2\n");
+}
+
 TEST(AssocStructMember, TypedThroughATypeParameterAndATypeReference) {
   EXPECT_EQ(RunClean("typedef struct {int a [string]; int x;} st_t;\n"
                      "module t #(parameter type T = st_t);\n"

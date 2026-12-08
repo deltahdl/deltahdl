@@ -85,7 +85,7 @@ void DeclareForLoopLocals(Stmt* s, std::vector<ProceduralLocal>& locals,
   }
 }
 
-void ResolveLocalIndexTypeRefs(std::vector<Expr*>& dims, SourceLoc loc,
+void ResolveLocalIndexTypeRefs(const std::vector<Expr*>& dims, SourceLoc loc,
                                const std::vector<ProceduralLocal>& locals,
                                const TypeRefResolver& resolve_outer,
                                Arena& arena) {
@@ -96,6 +96,19 @@ void ResolveLocalIndexTypeRefs(std::vector<Expr*>& dims, SourceLoc loc,
         ResolveLocalTypeRef(type, taken_dims, loc, locals, resolve_outer);
       },
       arena);
+}
+
+void ResolveLocalMemberIndexTypeRefs(const DataType& dt, SourceLoc loc,
+                                     const std::vector<ProceduralLocal>& locals,
+                                     const TypeRefResolver& resolve_outer,
+                                     Arena& arena) {
+  for (const StructMember& m : dt.struct_members) {
+    ResolveLocalIndexTypeRefs(m.unpacked_dims, loc, locals, resolve_outer,
+                              arena);
+    if (m.nested_type != nullptr)
+      ResolveLocalMemberIndexTypeRefs(*m.nested_type, loc, locals,
+                                      resolve_outer, arena);
+  }
 }
 
 void ResolvePrefixArguments(Expr& prefix,
@@ -295,6 +308,8 @@ void ResolveFormalTypeRefs(ModuleItem* item,
                         resolve_outer);
     ResolveLocalIndexTypeRefs(arg.unpacked_dims, item->loc, locals,
                               resolve_outer, arena);
+    ResolveLocalMemberIndexTypeRefs(arg.data_type, item->loc, locals,
+                                    resolve_outer, arena);
     ResolvePrefixTypeRefs(arg.default_value, item->loc, locals, resolve_outer,
                           arena);
     locals.push_back(
@@ -311,6 +326,8 @@ void ResolveTypedefTypeRef(ModuleItem& item,
                       resolve);
   ResolveLocalIndexTypeRefs(item.unpacked_dims, item.loc, locals, resolve,
                             arena);
+  ResolveLocalMemberIndexTypeRefs(item.typedef_type, item.loc, locals, resolve,
+                                  arena);
 }
 
 void ResolveTypeRefsInStmt(Stmt* s, std::vector<ProceduralLocal>& locals,
@@ -347,6 +364,8 @@ void ResolveTypeRefsInStmt(Stmt* s, std::vector<ProceduralLocal>& locals,
                       locals, resolve_outer);
   ResolveLocalIndexTypeRefs(s->var_unpacked_dims, s->range.start, locals,
                             resolve_outer, arena);
+  ResolveLocalMemberIndexTypeRefs(s->var_decl_type, s->range.start, locals,
+                                  resolve_outer, arena);
   ResolveStmtPrefixTypeRefs(s, locals, resolve_outer, arena);
   if (visit) visit(s, locals);
   locals.push_back({s->var_name, &s->var_decl_type, &s->var_unpacked_dims});
@@ -566,6 +585,7 @@ void ResolveItemIndexTypeRefs(ModuleItem& item, const TypeRefResolver& resolve,
   ResolveTypeRefIndexDims(
       item.unpacked_dims, [&](DataType& type) { resolve(type, item.loc, {}); },
       arena);
+  ResolveLocalMemberIndexTypeRefs(item.data_type, item.loc, {}, resolve, arena);
 }
 
 void ResolveItemArgumentTypeRefs(ModuleItem& item,
@@ -802,6 +822,7 @@ class ClassTypeRefs {
     if (m.kind != ClassMemberKind::kProperty) return;
     ResolveLocalTypeRef(m.data_type, m.unpacked_dims, m.loc, {}, kInOrder);
     ResolveLocalIndexTypeRefs(m.unpacked_dims, m.loc, {}, in_class, arena_);
+    ResolveLocalMemberIndexTypeRefs(m.data_type, m.loc, {}, in_class, arena_);
     ResolvePrefixTypeRefs(m.init_expr, m.loc, {}, in_class, arena_);
   }
 
