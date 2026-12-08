@@ -37,21 +37,6 @@ bool IsBuiltinTypeKeyword(std::string_view name) {
   return false;
 }
 
-bool CallArgsNameNoValue(const Expr* e) {
-  if (e->kind != ExprKind::kCall) return false;
-  if (e->with_expr != nullptr) return true;
-  if (e->callee == "randomize") return true;
-  return e->lhs != nullptr && e->lhs->kind == ExprKind::kMemberAccess &&
-         e->lhs->rhs != nullptr && e->lhs->rhs->text == "randomize";
-}
-
-bool ArgNamesCoverageScope(const Expr* e, std::size_t index) {
-  if (e->kind != ExprKind::kSystemCall) return false;
-  if (e->callee == "$coverage_control") return index == 3;
-  return (e->callee == "$coverage_get_max" || e->callee == "$coverage_get") &&
-         index == 2;
-}
-
 bool ProductionDeclaresReturnValue(const RsProduction& production) {
   return production.has_return_type &&
          production.return_type.kind != DataTypeKind::kVoid;
@@ -187,6 +172,21 @@ bool IsValueListSystemTask(const Expr* call) {
 
 }  // namespace
 
+bool CallArgsNameNoValue(const Expr* e) {
+  if (e->kind != ExprKind::kCall) return false;
+  if (e->with_expr != nullptr) return true;
+  if (e->callee == "randomize") return true;
+  return e->lhs != nullptr && e->lhs->kind == ExprKind::kMemberAccess &&
+         e->lhs->rhs != nullptr && e->lhs->rhs->text == "randomize";
+}
+
+bool ArgNamesCoverageScope(const Expr* e, std::size_t index) {
+  if (e->kind != ExprKind::kSystemCall) return false;
+  if (e->callee == "$coverage_control") return index == 3;
+  return (e->callee == "$coverage_get_max" || e->callee == "$coverage_get") &&
+         index == 2;
+}
+
 bool ArgNamesDesignElement(const Expr* e) {
   return e->kind == ExprKind::kSystemCall &&
          (e->callee == "$timeunit" || e->callee == "$timeprecision");
@@ -311,25 +311,26 @@ static void CollectBlockLetOrTypedefName(
     names.insert(s->decl_item->name);
 }
 
-static void CollectLocalNames(const Stmt* s,
-                              std::unordered_set<std::string_view>& names,
-                              bool with_for_headers, bool with_bindings,
-                              bool with_lets_and_enum_members) {
-  if (!s) return;
-  if (with_bindings) {
-    CollectCaseMatchesBindings(s, names);
-    CollectMatchesBindings(s->condition, names);
-    CollectMatchesBindings(s->rhs, names);
-    CollectMatchesBindings(SubroutineCallOfStmt(s), names);
-  }
-  if (s->kind == StmtKind::kVarDecl && !s->var_name.empty()) {
+void CollectBlockItemDeclaredNames(
+    const Stmt* s, std::unordered_set<std::string_view>& names) {
+  if (s->kind == StmtKind::kVarDecl && !s->var_name.empty())
     names.insert(s->var_name);
-  }
-  if (with_lets_and_enum_members) {
-    CollectBlockLetOrTypedefName(s, names);
-    CollectBlockEnumMemberNames(s, names);
-  }
-  for (auto v : s->foreach_vars) names.insert(v);
+  if (s->kind == StmtKind::kBlockItemDecl && s->decl_item != nullptr &&
+      s->decl_item->kind != ModuleItemKind::kImportDecl &&
+      !s->decl_item->name.empty())
+    names.insert(s->decl_item->name);
+  CollectBlockEnumMemberNames(s, names);
+}
+
+struct LocalNameKinds {
+  bool for_headers;
+  bool bindings;
+  bool lets_and_enum_members;
+  bool variables;
+};
+
+static void CollectForInitNames(const Stmt* s, bool with_for_headers,
+                                std::unordered_set<std::string_view>& names) {
   for (size_t k = 0; k < s->for_inits.size(); ++k) {
     const Stmt* fi = s->for_inits[k];
     if (!with_for_headers && k < s->for_init_types.size() &&
@@ -339,26 +340,75 @@ static void CollectLocalNames(const Stmt* s,
       names.insert(fi->lhs->text);
     }
   }
+}
+
+static void CollectLocalNames(const Stmt* s,
+                              std::unordered_set<std::string_view>& names,
+                              const LocalNameKinds& kinds) {
+  if (!s) return;
+  if (kinds.bindings) {
+    CollectCaseMatchesBindings(s, names);
+    CollectMatchesBindings(s->condition, names);
+    CollectMatchesBindings(s->rhs, names);
+    CollectMatchesBindings(SubroutineCallOfStmt(s), names);
+  }
+  if (kinds.variables && s->kind == StmtKind::kVarDecl &&
+      !s->var_name.empty()) {
+    names.insert(s->var_name);
+  }
+  if (kinds.lets_and_enum_members) {
+    CollectBlockLetOrTypedefName(s, names);
+    CollectBlockEnumMemberNames(s, names);
+  }
+  for (auto v : s->foreach_vars) names.insert(v);
+  CollectForInitNames(s, kinds.for_headers, names);
   CollectRandsequenceDeclaredNames(s, names);
-  ForEachChildStmt(s, [&](Stmt* const& sub) {
-    CollectLocalNames(sub, names, with_for_headers, with_bindings,
-                      with_lets_and_enum_members);
-  });
+  ForEachChildStmt(
+      s, [&](Stmt* const& sub) { CollectLocalNames(sub, names, kinds); });
 }
 
 void CollectProcLocalNames(const Stmt* s,
                            std::unordered_set<std::string_view>& names) {
-  CollectLocalNames(s, names, true, true, true);
+  CollectLocalNames(s, names,
+                    {.for_headers = true,
+                     .bindings = true,
+                     .lets_and_enum_members = true,
+                     .variables = true});
 }
 
 void CollectProcVariableNames(const Stmt* s,
                               std::unordered_set<std::string_view>& names) {
-  CollectLocalNames(s, names, true, true, false);
+  CollectLocalNames(s, names,
+                    {.for_headers = true,
+                     .bindings = true,
+                     .lets_and_enum_members = false,
+                     .variables = true});
 }
 
 void CollectProcReadableNames(const Stmt* s,
                               std::unordered_set<std::string_view>& names) {
-  CollectLocalNames(s, names, false, false, true);
+  CollectLocalNames(s, names,
+                    {.for_headers = false,
+                     .bindings = false,
+                     .lets_and_enum_members = true,
+                     .variables = true});
+}
+
+void CollectProcFlatNames(const Stmt* s,
+                          std::unordered_set<std::string_view>& names) {
+  CollectLocalNames(s, names,
+                    {.for_headers = false,
+                     .bindings = false,
+                     .lets_and_enum_members = false,
+                     .variables = false});
+}
+
+std::unordered_set<std::string_view> ChildDeclaredNames(const Stmt* s) {
+  std::unordered_set<std::string_view> names;
+  ForEachChildStmt(s, [&names](const Stmt* sub) {
+    if (sub != nullptr) CollectBlockItemDeclaredNames(sub, names);
+  });
+  return names;
 }
 
 std::unordered_set<std::string_view> MatchesBindingsOf(const Expr* e) {
@@ -433,6 +483,24 @@ static void CollectCheckerActualReads(const Stmt* s,
   }
 }
 
+static void CollectChildRhsIdents(
+    const Stmt* s, const std::unordered_set<std::string_view>& locals,
+    std::vector<const Expr*>& out) {
+  const std::unordered_set<std::string_view> kOwn = ChildDeclaredNames(s);
+  std::unordered_set<std::string_view> merged;
+  if (!kOwn.empty()) {
+    merged = locals;
+    merged.insert(kOwn.begin(), kOwn.end());
+  }
+  const std::unordered_set<std::string_view>& child_locals =
+      kOwn.empty() ? locals : merged;
+  ForEachChildStmtWithBindings(
+      s,
+      [&](const Stmt* sub, const std::unordered_set<std::string_view>& bound) {
+        CollectBoundProcRhsIdents(sub, child_locals, bound, out);
+      });
+}
+
 static void CollectProcRhsIdentsIn(
     const Stmt* s, const std::unordered_set<std::string_view>& locals,
     std::vector<const Expr*>& out) {
@@ -464,11 +532,7 @@ static void CollectProcRhsIdentsIn(
                           [&](Expr* const& e) { CollectBareIdents(e, refs); });
   CollectCheckerActualReads(s, refs);
   KeepUndeclaredReads(refs, {read, s->condition, s->for_cond}, locals, out);
-  ForEachChildStmtWithBindings(
-      s,
-      [&](const Stmt* sub, const std::unordered_set<std::string_view>& bound) {
-        CollectBoundProcRhsIdents(sub, locals, bound, out);
-      });
+  CollectChildRhsIdents(s, locals, out);
 }
 
 std::vector<std::string_view> ForHeaderDeclaredNames(const Stmt* s) {
@@ -516,6 +580,19 @@ void CollectProcRhsIdents(const Stmt* s,
     return;
   }
   CollectProcRhsIdentsIn(s, locals, out);
+}
+
+void CollectSubroutineScopeNames(const ModuleItem* item,
+                                 std::unordered_set<std::string_view>& names) {
+  if (!item->name.empty()) names.insert(item->name);
+  for (const auto& arg : item->func_args) {
+    if (!arg.name.empty()) names.insert(arg.name);
+  }
+  for (const auto* stmt : item->func_body_stmts) {
+    if (stmt == nullptr) continue;
+    CollectBlockItemDeclaredNames(stmt, names);
+    CollectProcFlatNames(stmt, names);
+  }
 }
 
 void CollectSubroutineLocalNames(const ModuleItem* item,

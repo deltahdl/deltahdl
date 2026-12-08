@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <functional>
 #include <string_view>
 #include <unordered_map>
@@ -53,11 +54,23 @@ void CollectProcVariableNames(const Stmt* s,
 
 bool ArgNamesDesignElement(const Expr* e);
 
+bool CallArgsNameNoValue(const Expr* e);
+
+bool ArgNamesCoverageScope(const Expr* e, std::size_t index);
+
+void CollectBlockItemDeclaredNames(const Stmt* s,
+                                   std::unordered_set<std::string_view>& names);
+
 void CollectRandsequenceDeclaredNames(
     const Stmt* s, std::unordered_set<std::string_view>& names);
 
 void CollectProcReadableNames(const Stmt* s,
                               std::unordered_set<std::string_view>& names);
+
+void CollectProcFlatNames(const Stmt* s,
+                          std::unordered_set<std::string_view>& names);
+
+std::unordered_set<std::string_view> ChildDeclaredNames(const Stmt* s);
 
 void CollectProcRhsIdents(const Stmt* s,
                           const std::unordered_set<std::string_view>& locals,
@@ -73,6 +86,9 @@ void ForEachChildStmtWithBindings(
         void(const Stmt*, const std::unordered_set<std::string_view>&)>& visit);
 
 void CollectSubroutineLocalNames(const ModuleItem* item,
+                                 std::unordered_set<std::string_view>& names);
+
+void CollectSubroutineScopeNames(const ModuleItem* item,
                                  std::unordered_set<std::string_view>& names);
 
 struct UnitScopeNames {

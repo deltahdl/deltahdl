@@ -10,6 +10,7 @@
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
+#include "elaborator/block_import_binding.h"
 #include "elaborator/compilation_unit_set.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_scope_rules_names.h"
@@ -65,6 +66,7 @@ void UnitScopeTables::RunPreElaborationValidations(Elaborator& e) {
     ResolveEnumBaseTypedefs(units.units, e.arena_);
     for (const CompilationUnit* unit : units.units) ScaleTimeLiterals(*unit);
   }
+  BindBlockImports(*e.unit_, e.arena_);
   if (units.views.empty()) {
     e.RunPreElaborationValidations();
     return;

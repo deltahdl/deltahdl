@@ -300,8 +300,7 @@ TEST(UninstantiatedGenerateRedeclaration,
       "  end\n"));
 }
 
-TEST(UpwardSearchEdges,
-     DISABLED_AnInnerBlocksVariableIsNotVisibleAfterTheBlockCloses) {
+TEST(UpwardSearchEdges, AnInnerBlocksVariableIsNotVisibleAfterTheBlockCloses) {
   ExpectUnresolved({"hv",
                     "module m;\n  int r;\n  initial begin : g\n"
                     "    begin : h\n      int hv;\n    end\n    r = hv;\n"
@@ -314,6 +313,126 @@ TEST(UpwardSearchEdges, AnInnerBlocksVariableIsReachedThroughItsName) {
       "module m;\n  int r;\n  initial begin : g\n"
       "    begin : h\n      int hv;\n    end\n    r = h.hv;\n"
       "  end\nendmodule\n");
+}
+
+std::vector<std::string> UsesOutsideTheBlock(
+    const std::string& use, const std::string& decls = "int x;") {
+  const std::string kBlockA = "    begin : a\n      " + decls + "\n    end\n";
+  return {
+      InModule("  int y;\n  initial begin\n" + kBlockA +
+               "    begin : b\n      " + use + "\n    end\n  end\n"),
+      InModule("  int y;\n  initial begin\n    begin\n      " + decls +
+               "\n    end\n    begin\n      " + use + "\n    end\n  end\n"),
+      InModule("  int y;\n  initial begin\n" + kBlockA + "    " + use +
+               "\n  end\n"),
+      InModule("  int y;\n  initial begin : a\n    " + decls +
+               "\n  end\n  initial " + use + "\n"),
+      InModule("  int y;\n  initial fork\n    begin\n      " + decls +
+               "\n    end\n    begin\n      " + use + "\n    end\n  join\n"),
+      InModule("  int y;\n  function void f();\n" + kBlockA +
+               "    begin : b\n      " + use + "\n    end\n  endfunction\n"),
+      InModule("  int y;\n  function void f();\n" + kBlockA + "    " + use +
+               "\n  endfunction\n"),
+      InModule("  int y;\n  task t;\n" + kBlockA + "    begin : b\n      " +
+               use + "\n    end\n  endtask\n"),
+      InModule("  int y;\n  task t;\n" + kBlockA + "    " + use +
+               "\n  endtask\n"),
+  };
+}
+
+TEST(UpwardSearchEdges, ABlocksVariableIsNotVisibleOutsideItsBlock) {
+  for (const std::string& src : UsesOutsideTheBlock("y = x;")) {
+    ExpectUnresolved({"x", src}, "y = x");
+  }
+  for (const std::string& src : UsesOutsideTheBlock("x = 2;")) {
+    ExpectReportAtName({"x", src}, "undeclared identifier 'x'", "23.9",
+                       "x = 2");
+  }
+}
+
+constexpr const char* kBlockOtherDecls =
+    "localparam int lp = 1; typedef logic [3:0] bt; "
+    "typedef enum {E0, E1} et; let lt = 3;";
+
+TEST(UpwardSearchEdges, ABlocksTypeConstantAndLetAreNotVisibleOutsideItsBlock) {
+  const NamedSource kUses[] = {{"lp", "y = lp;"},
+                               {"bt", "y = $bits(bt);"},
+                               {"E1", "y = E1;"},
+                               {"lt", "y = lt;"}};
+  for (const NamedSource& use : kUses) {
+    for (const std::string& src :
+         UsesOutsideTheBlock(use.src, kBlockOtherDecls)) {
+      ExpectUnresolved({use.name, src}, use.src);
+    }
+  }
+}
+
+TEST(UpwardSearchEdges, ABlocksTypeConstantAndLetAreVisibleInsideItsBlock) {
+  const std::string kUse = "y = lp + $bits(bt) + E1 + lt;";
+  const std::string kInside = std::string("      ") + kBlockOtherDecls +
+                              "\n      " + kUse + "\n      begin\n        " +
+                              kUse + "\n      end\n";
+  for (const std::string& src :
+       {InModule("  int y;\n  initial begin : a\n" + kInside + "  end\n"),
+        InModule("  int y;\n  initial fork : a\n" + kInside + "  join\n"),
+        InModule("  int y;\n  function void f();\n    begin : a\n" + kInside +
+                 "    end\n  endfunction\n"),
+        InModule("  int y;\n  task t;\n    begin : a\n" + kInside +
+                 "    end\n  endtask\n")}) {
+    ExpectNoError(src);
+  }
+}
+
+TEST(UpwardSearchEdges, ABlocksVariableIsVisibleInsideItsBlock) {
+  const std::string kInside =
+      "      int x;\n      x = 2;\n      y = x;\n      begin\n"
+      "        x = 3;\n        y = x;\n      end\n";
+  const std::string kSibling = "    begin : b\n      y = a.x;\n    end\n";
+  for (const std::string& src :
+       {InModule("  int y;\n  initial begin\n    begin : a\n" + kInside +
+                 "    end\n" + kSibling + "  end\n"),
+        InModule("  int y;\n  initial fork\n    begin : a\n" + kInside +
+                 "    end\n  join\n"),
+        InModule("  int y;\n  initial fork : fj\n    int x;\n"
+                 "    begin\n      x = 2;\n    end\n"
+                 "    begin\n      y = x;\n    end\n  join\n"),
+        InModule("  int y;\n  function void f();\n    begin : a\n" + kInside +
+                 "    end\n" + kSibling + "  endfunction\n"),
+        InModule("  int y;\n  task t;\n    begin : a\n" + kInside +
+                 "    end\n" + kSibling + "  endtask\n"),
+        std::string("package pk;\n  int pv, qv;\nendpackage\n") +
+            InModule("  int y;\n"
+                     "  function int g(output int o);\n"
+                     "    import pk::pv;\n    int loc;\n"
+                     "    o = 1;\n    loc = 2;\n    y = 3;\n    pv = 4;\n"
+                     "    g = 5;\n"
+                     "    begin\n      int n;\n      n = 6;\n    end\n"
+                     "    begin\n      import pk::qv;\n      qv = 7;\n"
+                     "    end\n  endfunction\n"
+                     "  task t(output int o);\n    int loc;\n"
+                     "    o = 1;\n    loc = 2;\n    y = 3;\n"
+                     "    begin\n      import pk::*;\n      qv = 7;\n"
+                     "    end\n  endtask\n"),
+        std::string("package pk;\n  int pv;\n  function void f();\n"
+                    "    pv = 1;\n  endfunction\nendpackage\n"
+                    "module top;\nendmodule\n"),
+        std::string("int uv;\nfunction void f();\n  uv = 1;\n"
+                    "endfunction\nmodule top;\nendmodule\n")}) {
+    ExpectNoError(src);
+  }
+}
+
+TEST(UpwardSearchEdges, ASubroutinesWriteToAnUndeclaredNameIsReported) {
+  for (const std::string& src :
+       {InModule("  function void f();\n    zz = 1;\n  endfunction\n"),
+        InModule("  task t;\n    zz = 1;\n  endtask\n"),
+        std::string("package pk;\n  function void f();\n    zz = 1;\n"
+                    "  endfunction\nendpackage\nmodule top;\nendmodule\n"),
+        std::string("function void f();\n  zz = 1;\nendfunction\n"
+                    "module top;\nendmodule\n")}) {
+    ExpectReportAtName({"zz", src}, "undeclared identifier 'zz'", "23.9",
+                       "zz = 1");
+  }
 }
 
 TEST(UpwardSearchEdges, ASiblingTasksLocalIsNotVisible) {

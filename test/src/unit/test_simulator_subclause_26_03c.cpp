@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <string>
+#include <string_view>
+#include <vector>
+
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -253,6 +257,140 @@ TEST(PackageImportSim, BlockAndForeachInsideAnImportingBodySeeItsImport) {
                       "endmodule\n",
                       "out"),
             15u);
+}
+
+constexpr std::string_view kBlockPackage =
+    "package pk;\n"
+    "  typedef logic [4:0] t;\n"
+    "  typedef int row_t [3];\n"
+    "  int pv = 6;\n"
+    "  int ticks;\n"
+    "  function int five(); return 5; endfunction\n"
+    "  function void tick(); ticks = ticks + 1; endfunction\n"
+    "endpackage\n";
+
+constexpr const char* kBlockImports[] = {
+    "      import pk::*;\n",
+    "      import pk::t;\n      import pk::pv;\n"
+    "      import pk::five;\n      import pk::tick;\n",
+};
+
+std::string BlockImportRun(const std::string& before,
+                           const std::string& items) {
+  return std::string(kBlockPackage) + before + "module top;\n  int y;\n" +
+         items +
+         "  initial #1 y = (y * 10 + pk::pv) * 10 + pk::ticks;\nendmodule\n";
+}
+
+std::string BlockImportUse(const std::string& target) {
+  return "      v = 63;\n      tick;\n      " + target +
+         " = t'(255) * 100000 + v * 1000 + $bits(t) * 100 + five() * 10 + "
+         "pv;\n      pv = 3;\n";
+}
+
+std::vector<std::string> BlockImportRuns(const std::string& imports) {
+  const std::string kDecls = imports + "      t v;\n";
+  const std::string kUse = BlockImportUse("y");
+  const std::string kBody = "    int r;\n    begin\n" + kDecls +
+                            BlockImportUse("r") + "    end\n    return r;\n";
+  return {
+      BlockImportRun("", "  initial begin : b\n" + kDecls + kUse + "  end\n"),
+      BlockImportRun("", "  initial begin\n" + kDecls + kUse + "  end\n"),
+      BlockImportRun("", "  initial fork\n" + kDecls + "    begin\n" + kUse +
+                             "    end\n  join\n"),
+      BlockImportRun("", "  initial begin\n" + kDecls + "    begin\n" + kUse +
+                             "    end\n  end\n"),
+      BlockImportRun("", "  if (1) begin : g\n    initial begin\n" + kDecls +
+                             kUse + "    end\n  end\n"),
+      BlockImportRun("", "  initial randsequence (main)\n    main : {\n" +
+                             kDecls + kUse + "    };\n  endsequence\n"),
+      BlockImportRun("", "  function int f();\n" + kBody +
+                             "  endfunction\n  initial y = f();\n"),
+      BlockImportRun("", "  task tk(output int o);\n    begin\n" + kDecls +
+                             BlockImportUse("o") +
+                             "    end\n  endtask\n  initial tk(y);\n"),
+      BlockImportRun("", "  class C;\n    function int m();\n" + kBody +
+                             "    endfunction\n  endclass\n"
+                             "  initial begin\n    automatic C c = new;\n"
+                             "    y = c.m();\n  end\n"),
+      BlockImportRun("package q;\n  function int f();\n" + kBody +
+                         "  endfunction\nendpackage\n",
+                     "  initial y = q::f();\n"),
+      BlockImportRun("function int uf();\n" + kBody + "endfunction\n",
+                     "  initial y = uf();\n"),
+  };
+}
+
+TEST(PackageImportSim, ABlocksImportReachesItsTypeVariableAndSubroutines) {
+  for (const char* imports : kBlockImports) {
+    for (const std::string& src : BlockImportRuns(imports)) {
+      SCOPED_TRACE(src);
+      EXPECT_EQ(RunAndGet(src, "y"), 313155631u);
+    }
+  }
+}
+
+TEST(PackageImportSim, ABlocksImportComesBeforeTheModulesOwnNames) {
+  for (const char* imports : kBlockImports) {
+    const std::string kSrc =
+        std::string(kBlockPackage) +
+        "module top;\n  typedef logic [9:0] t;\n  int pv = 1;\n  int y;\n"
+        "  initial begin\n    begin\n" +
+        imports +
+        "      y = $bits(t) * 100 + pv;\n    end\n"
+        "    y = y * 1000 + $bits(t) * 10 + pv;\n  end\nendmodule\n";
+    SCOPED_TRACE(kSrc);
+    EXPECT_EQ(RunAndGet(kSrc, "y"), 506101u);
+  }
+}
+
+TEST(PackageImportSim, AnInnerBlocksImportComesBeforeAnEnclosingBlocksName) {
+  for (const char* imports : kBlockImports) {
+    const std::string kSrc = std::string(kBlockPackage) +
+                             "module top;\n  int y;\n  initial begin\n"
+                             "    automatic int pv = 2;\n    begin\n" +
+                             imports +
+                             "      y = pv;\n    end\n"
+                             "    y = y * 10 + pv;\n  end\nendmodule\n";
+    SCOPED_TRACE(kSrc);
+    EXPECT_EQ(RunAndGet(kSrc, "y"), 62u);
+  }
+}
+
+TEST(PackageImportSim, ABlocksOwnVariableComesBeforeItsWildcardImport) {
+  EXPECT_EQ(RunAndGet(std::string(kBlockPackage) +
+                          "module top;\n  int y;\n  initial begin\n"
+                          "    import pk::*;\n    automatic int pv = 9;\n"
+                          "    y = pv * 10 + pk::pv;\n  end\nendmodule\n",
+                      "y"),
+            96u);
+}
+
+TEST(PackageImportSim, ABlocksImportedFunctionComesBeforeTheModulesOwn) {
+  constexpr const char* kFunctionImports[] = {"    import pk::*;\n",
+                                              "    import pk::five;\n"};
+  for (const char* imports : kFunctionImports) {
+    const std::string kSrc = std::string(kBlockPackage) +
+                             "module top;\n  int y;\n"
+                             "  function int five(); return 50; endfunction\n"
+                             "  initial begin\n" +
+                             imports + "    y = five();\n  end\nendmodule\n";
+    SCOPED_TRACE(kSrc);
+    EXPECT_EQ(RunAndGet(kSrc, "y"), 5u);
+  }
+}
+
+TEST(PackageImportSim, ABlocksImportedArrayTypeCountsEveryElement) {
+  constexpr const char* kArrayImports[] = {"    import pk::*;\n",
+                                           "    import pk::row_t;\n"};
+  for (const char* imports : kArrayImports) {
+    const std::string kSrc = std::string(kBlockPackage) +
+                             "module top;\n  int y;\n  initial begin\n" +
+                             imports +
+                             "    y = $bits(row_t);\n  end\nendmodule\n";
+    SCOPED_TRACE(kSrc);
+    EXPECT_EQ(RunAndGet(kSrc, "y"), 96u);
+  }
 }
 
 TEST(PackageScopeReferenceSim,

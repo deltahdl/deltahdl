@@ -375,6 +375,23 @@ TEST(BitsSim, DISABLED_APackageArrayNamedThroughItsPackageCountsEveryElement) {
       "128 48\n");
 }
 
+TEST(BitsSim, APackageArrayTypeNamedThroughItsPackageCountsEveryElement) {
+  EXPECT_EQ(
+      RunBits("package pk;\n"
+              "  typedef int row_t [3];\n"
+              "  typedef row_t grid_t;\n"
+              "  typedef row_t mat_t [2];\n"
+              "endpackage\n"
+              "package p2;\n"
+              "  typedef pk::row_t prow_t [2];\n"
+              "endpackage\n"
+              "module t;\n"
+              "  initial $display(\"%0d %0d %0d %0d\", $bits(pk::row_t),\n"
+              "    $bits(pk::grid_t), $bits(pk::mat_t), $bits(p2::prow_t));\n"
+              "endmodule\n"),
+      "96 96 192 192\n");
+}
+
 TEST(BitsSim, DISABLED_TheResultIsASignedFourStateInteger) {
   EXPECT_EQ(RunBits("module t;\n"
                     "  logic [31:0] v;\n"

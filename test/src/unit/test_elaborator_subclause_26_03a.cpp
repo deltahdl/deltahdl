@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -682,6 +684,111 @@ TEST(PackageImport, WildcardAmbiguityInARandsequenceWeightCodeBlock) {
       "        alt : { y = 1; };\n"
       "      endsequence\n"
       "    end");
+}
+
+constexpr std::string_view kBlockImportedPackage =
+    "package pk;\n"
+    "  typedef logic [4:0] t;\n"
+    "  int pv = 6;\n"
+    "  function int five(); return 5; endfunction\n"
+    "  function void tick(); endfunction\n"
+    "endpackage\n";
+
+std::string WithBlockImportedPackage(const std::string& src) {
+  return std::string(kBlockImportedPackage) + src;
+}
+
+std::vector<std::string> ImportingBlockPlaces(const std::string& imports) {
+  const std::string kDecls = imports + "      t v;\n";
+  const std::string kUse =
+      "      v = 63;\n      tick;\n"
+      "      y = t'(v) + $bits(t) + pv + five();\n      pv = 3;\n";
+  const std::string kBlock = "    begin\n" + kDecls + kUse + "    end\n";
+  const std::vector<std::string> kSources = {
+      "module m;\n  int y;\n  initial begin : b\n" + kDecls + kUse +
+          "  end\nendmodule\n",
+      "module m;\n  int y;\n  initial begin\n" + kDecls + kUse +
+          "  end\nendmodule\n",
+      "module m;\n  int y;\n  initial fork\n" + kDecls + "    begin\n" + kUse +
+          "    end\n  join\nendmodule\n",
+      "module m;\n  int y;\n  initial begin\n" + kDecls + "    begin\n" + kUse +
+          "    end\n  end\nendmodule\n",
+      "module m;\n  int y;\n  if (1) begin : g\n    initial begin\n" + kDecls +
+          kUse + "    end\n  end\nendmodule\n",
+      "module m;\n  int y;\n  initial randsequence (main)\n    main : {\n" +
+          kDecls + kUse + "    };\n  endsequence\nendmodule\n",
+      "module m;\n  int y;\n  function void f();\n" + kBlock +
+          "  endfunction\nendmodule\n",
+      "module m;\n  int y;\n  task tk;\n" + kBlock + "  endtask\nendmodule\n",
+      "module m;\n  class C;\n    int y;\n    function void f();\n" + kBlock +
+          "    endfunction\n  endclass\nendmodule\n",
+      "interface i;\n  int y;\n  initial begin : b\n" + kDecls + kUse +
+          "  end\nendinterface\nmodule m;\n  i u();\nendmodule\n",
+      "program p;\n  int y;\n  initial begin : b\n" + kDecls + kUse +
+          "  end\nendprogram\nmodule m;\n  p u();\nendmodule\n",
+      "package q;\n  int y;\n  function void f();\n" + kBlock +
+          "  endfunction\nendpackage\nmodule m;\nendmodule\n",
+      "int y;\nfunction void f();\n" + kBlock +
+          "endfunction\nmodule m;\nendmodule\n",
+  };
+  std::vector<std::string> sources;
+  for (const std::string& src : kSources)
+    sources.push_back(WithBlockImportedPackage(src));
+  return sources;
+}
+
+TEST(PackageImport, ABlocksImportReachesItsOwnReadsAndWrites) {
+  constexpr const char* kImportForms[] = {
+      "      import pk::*;\n",
+      "      import pk::t;\n      import pk::pv;\n"
+      "      import pk::five;\n      import pk::tick;\n"};
+  for (const char* imports : kImportForms) {
+    for (const std::string& src : ImportingBlockPlaces(imports)) {
+      SCOPED_TRACE(src);
+      EXPECT_TRUE(ElabOk(src));
+    }
+  }
+}
+
+std::vector<std::string> UsesAfterTheImportingBlock(const std::string& use) {
+  const std::string kBlock = "    begin\n      import pk::*;\n    end\n";
+  const std::vector<std::string> kSources = {
+      "module m;\n  int y;\n  initial begin\n" + kBlock + "    " + use +
+          "\n  end\nendmodule\n",
+      "module m;\n  int y;\n  initial begin\n" + kBlock + "    begin\n      " +
+          use + "\n    end\n  end\nendmodule\n",
+      "module m;\n  int y;\n  function void f();\n" + kBlock + "    " + use +
+          "\n  endfunction\nendmodule\n",
+      "module m;\n  int y;\n  task tk;\n" + kBlock + "    " + use +
+          "\n  endtask\nendmodule\n",
+      "package q;\n  int y;\n  function void f();\n" + kBlock + "    " + use +
+          "\n  endfunction\nendpackage\nmodule m;\nendmodule\n",
+      "int y;\nfunction void f();\n" + kBlock + "    " + use +
+          "\nendfunction\nmodule m;\nendmodule\n",
+  };
+  std::vector<std::string> sources;
+  for (const std::string& src : kSources)
+    sources.push_back(WithBlockImportedPackage(src));
+  return sources;
+}
+
+void ExpectReportedAfterTheBlock(const std::string& use,
+                                 const std::string& message) {
+  for (const std::string& src : UsesAfterTheImportingBlock(use)) {
+    SCOPED_TRACE(src);
+    ElabFixture f;
+    ElaborateSrc(src, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message,
+                              LineHolding(src, use), "23.9"));
+  }
+}
+
+TEST(PackageImport, ABlocksImportEndsWithItsBlock) {
+  ExpectReportedAfterTheBlock("y = pv;",
+                              "reference to unresolved identifier 'pv'");
+  ExpectReportedAfterTheBlock("y = $bits(t);",
+                              "reference to unresolved identifier 't'");
+  ExpectReportedAfterTheBlock("pv = 3;", "undeclared identifier 'pv'");
 }
 
 }  // namespace

@@ -98,6 +98,28 @@ static uint64_t RunningClassTypedefBits(std::string_view name, SimContext& ctx,
                    : 0;
 }
 
+static std::string ScopedElementKey(const std::string& key,
+                                    const DataType& elem) {
+  std::string scope = elem.scope_name.empty() ? key.substr(0, key.rfind("::"))
+                                              : std::string(elem.scope_name);
+  return scope + "::" + std::string(elem.type_name);
+}
+
+static uint64_t ScopedUnpackedCount(const std::string& name, SimContext& ctx,
+                                    Arena& arena) {
+  uint64_t count = 1;
+  std::string key = name;
+  const ModuleItem* item = ctx.FindTypedefItem(key);
+  while (item != nullptr) {
+    count = UnpackedDimsTimes(count, item->unpacked_dims, ctx, arena);
+    const DataType& elem = item->typedef_type;
+    if (elem.kind != DataTypeKind::kNamed) break;
+    key = ScopedElementKey(key, elem);
+    item = ctx.FindTypedefItem(key);
+  }
+  return count;
+}
+
 static uint64_t NamedTypeBits(const Expr* arg, SimContext& ctx, Arena& arena) {
   if (arg->kind == ExprKind::kIdentifier) {
     uint64_t tw = BoundTypeParamWidth(arg->text, ctx);
@@ -109,7 +131,8 @@ static uint64_t NamedTypeBits(const Expr* arg, SimContext& ctx, Arena& arena) {
   if (uint32_t tw = SpecializationTypeParamWidth(arg, ctx, arena); tw > 0)
     return tw;
   std::string name = ScopedTypeName(arg);
-  return name.empty() ? 0 : ctx.FindTypeWidth(name);
+  if (name.empty()) return 0;
+  return ctx.FindTypeWidth(name) * ScopedUnpackedCount(name, ctx, arena);
 }
 
 static uint64_t ClassArrayBits(const ClassArrayRef& ref) {

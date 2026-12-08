@@ -81,6 +81,13 @@ size_t PushForeachVars(const Stmt* s, ScopeWalk& out) {
   return pushed;
 }
 
+size_t PushChildDeclaredNames(const Stmt* s, ScopeWalk& out) {
+  const std::unordered_set<std::string_view> kOwn = ChildDeclaredNames(s);
+  out.active_loop_vars.insert(out.active_loop_vars.end(), kOwn.begin(),
+                              kOwn.end());
+  return kOwn.size();
+}
+
 const Expr* BareCallOf(const Stmt* s) {
   if (s == nullptr || s->kind != StmtKind::kExprStmt || s->expr == nullptr ||
       s->expr->kind != ExprKind::kIdentifier)
@@ -116,7 +123,8 @@ void CollectScopeWalk(const Stmt* s, ScopeWalk& out) {
     out.proc_lhs.emplace_back(s->lhs->text, s->range.start);
   }
   CollectBareCall(s, out);
-  size_t pushed = PushTypedForInitVars(s, out) + PushForeachVars(s, out);
+  size_t pushed = PushTypedForInitVars(s, out) + PushForeachVars(s, out) +
+                  PushChildDeclaredNames(s, out);
   ForEachChildStmtWithBindings(
       s,
       [&](const Stmt* sub, const std::unordered_set<std::string_view>& bound) {
@@ -246,7 +254,7 @@ void Elaborator::ValidateScopeRules(const ModuleDecl* decl) {
       UnitItemsBefore(unit_, decl->range.start);
   const EnclosingImports kEnclosingImports = EnclosingImportsOf(*unit_, *decl);
   auto target_visible = [&](std::string_view name) {
-    return walk.local_names.count(name) != 0 || IsNameInModuleScope(name) ||
+    return IsNameInModuleScope(name) ||
            ImportsProvideName(unit_, pkg_provided_names_, decl->items, name) ||
            ImportsProvideName(unit_, pkg_provided_names_,
                               kEnclosingImports.above, name) ||
@@ -263,7 +271,7 @@ void Elaborator::ValidateScopeRules(const ModuleDecl* decl) {
       EnclosingSubroutineNames(*unit_, decl->name);
   const std::function<bool(std::string_view)> kCallVisible =
       [&](std::string_view name) {
-        return target_visible(name) ||
+        return walk.local_names.count(name) != 0 || target_visible(name) ||
                ImportsProvideName(unit_, pkg_provided_names_,
                                   kEnclosingImports.explicit_below, name) ||
                UnitDeclaresSubroutine(unit_, name) || kAbove.contains(name);
@@ -311,7 +319,7 @@ void ReportProcUnresolved(const std::vector<ModuleItem*>& items, Pred declared,
   std::unordered_set<std::string_view> locals;
   for (const auto* item : items) {
     if (IsProceduralItemKind(item->kind))
-      CollectProcReadableNames(item->body, locals);
+      CollectProcFlatNames(item->body, locals);
   }
   std::vector<const Expr*> refs;
   for (const auto* item : items) {
@@ -481,6 +489,17 @@ std::vector<ModuleItem*> SubroutineBodyImports(const ModuleItem* item) {
 }
 
 template <typename Pred>
+void ReportUndeclaredTargets(const ScopeWalk& walk,
+                             const std::unordered_set<std::string_view>& locals,
+                             Pred declared, DiagEngine& diag) {
+  for (const auto& [name, loc] : walk.proc_lhs) {
+    if (locals.contains(name) || declared(name)) continue;
+    diag.Error(loc, std::format("undeclared identifier '{}'", name),
+               Subclause("23.9"));
+  }
+}
+
+template <typename Pred>
 void ReportSubroutineUnresolved(const std::vector<ModuleItem*>& items,
                                 Pred declared, const CompilationUnit* unit,
                                 ProvidedNameCache& provided_cache,
@@ -492,10 +511,12 @@ void ReportSubroutineUnresolved(const std::vector<ModuleItem*>& items,
     }
     if (!item->method_class.empty()) continue;
     std::unordered_set<std::string_view> locals;
-    CollectSubroutineLocalNames(item, locals);
+    CollectSubroutineScopeNames(item, locals);
     std::vector<const Expr*> refs;
+    ScopeWalk walk;
     for (const auto* stmt : item->func_body_stmts) {
       CollectProcRhsIdents(stmt, locals, refs);
+      CollectScopeWalk(stmt, walk);
     }
     std::vector<ModuleItem*> body_imports = SubroutineBodyImports(item);
     auto declared_in_body = [&](std::string_view n) {
@@ -503,6 +524,7 @@ void ReportSubroutineUnresolved(const std::vector<ModuleItem*>& items,
              ImportsProvideName(unit, provided_cache, body_imports, n);
     };
     ReportUnresolvedRefs(refs, declared_in_body, diag, DeclaredGenvars(items));
+    ReportUndeclaredTargets(walk, locals, declared_in_body, diag);
   }
 }
 
