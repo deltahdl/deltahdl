@@ -329,21 +329,11 @@ class BlockImportBinder {
   }
 
   void BindChildren(Stmt* s) {
-    if (s->kind == StmtKind::kIf) {
-      BindUnderStmtBindings(s->then_branch, MatchesBindingsOf(s->condition));
-      BindStmt(s->else_branch);
-      return;
-    }
-    if (!s->case_matches) {
-      ForEachChildStmt(s, [this](Stmt* sub) { BindStmt(sub); });
-      return;
-    }
-    for (CaseItem& ci : s->case_items) {
-      std::unordered_set<std::string_view> bound;
-      for (const Expr* p : ci.patterns)
-        ForEachPatternBinding(p, [&](const Expr* b) { bound.insert(b->text); });
-      BindUnderStmtBindings(ci.body, bound);
-    }
+    ForEachChildStmtWithBindings(
+        s, [this](const Stmt* sub,
+                  const std::unordered_set<std::string_view>& bound) {
+          BindUnderStmtBindings(const_cast<Stmt*>(sub), bound);
+        });
   }
 
   void BindStmt(Stmt* s) {
