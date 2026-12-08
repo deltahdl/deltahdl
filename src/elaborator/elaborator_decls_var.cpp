@@ -219,6 +219,8 @@ void Elaborator::TrackVarArrayInfo(
                           info.dim_sizes, scope);
   info.unpacked_shape = UnpackedShapeOf(item->data_type, item->unpacked_dims,
                                         aggregate_typedef_names_, scope);
+  info.own_unpacked_shape =
+      UnpackedShapeOf(item->data_type, item->unpacked_dims, {}, scope);
   out[item->name] = info;
   var.num_unpacked_dims = static_cast<uint32_t>(item->unpacked_dims.size());
   var.declared_unpacked_dims = &item->unpacked_dims;

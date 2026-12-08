@@ -2,8 +2,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include "common/diagnostic.h"
 #include "elaborator/const_eval.h"
@@ -24,17 +27,55 @@
 namespace delta {
 
 namespace {
-void CheckArrayPatternIdentElem(
-    const Expr* elem,
-    const std::unordered_map<std::string_view, Elaborator::VarArrayInfo>&
-        var_array_info,
-    DiagEngine& diag) {
-  if (elem->kind == ExprKind::kIdentifier && var_array_info.count(elem->text)) {
-    diag.Error(elem->range.start,
-               "array-typed identifier in assignment pattern targeting "
-               "unpacked array",
-               Subclause("10.9.1"));
+
+using UnpackedShape = std::vector<std::optional<uint32_t>>;
+
+ElementTypeInfo ElementWithShape(const Elaborator::VarArrayInfo& info,
+                                 UnpackedShape shape) {
+  ElementTypeInfo element = info.Element();
+  element.unpacked_shape = std::move(shape);
+  return element;
+}
+
+ElementTypeInfo TargetElement(const Elaborator::VarArrayInfo& target) {
+  UnpackedShape shape(target.own_unpacked_shape.begin() + 1,
+                      target.own_unpacked_shape.end());
+  shape.insert(shape.end(), target.elem_unpacked_shape.begin(),
+               target.elem_unpacked_shape.end());
+  return ElementWithShape(target, std::move(shape));
+}
+
+ElementTypeInfo ItemType(const Elaborator::VarArrayInfo& item) {
+  UnpackedShape shape = item.own_unpacked_shape;
+  shape.insert(shape.end(), item.elem_unpacked_shape.begin(),
+               item.elem_unpacked_shape.end());
+  return ElementWithShape(item, std::move(shape));
+}
+
+struct PatternTarget {
+  ElementTypeInfo element;
+  const std::unordered_map<std::string_view, Elaborator::VarArrayInfo>& arrays;
+  const TypedefMap& typedefs;
+  DiagEngine& diag;
+};
+
+void CheckArrayPatternIdentElem(const Expr* elem, const PatternTarget& target) {
+  if (elem->kind != ExprKind::kIdentifier) return;
+  auto item = target.arrays.find(elem->text);
+  if (item == target.arrays.end()) return;
+  if (target.element.unpacked_shape.empty()) {
+    target.diag.Error(elem->range.start,
+                      "array-typed identifier in assignment pattern targeting "
+                      "unpacked array",
+                      Subclause("10.9.1"));
+    return;
   }
+  if (ElementTypesEquivalent(target.element, ItemType(item->second))) return;
+  target.diag.Error(elem->range.start,
+                    std::format("array item '{}' does not match the element "
+                                "type of the target array",
+                                elem->text),
+                    Subclause("10.9.1"));
 }
 
 bool CastsToEachElement(const Expr* pattern, size_t i,
@@ -44,20 +85,16 @@ bool CastsToEachElement(const Expr* pattern, size_t i,
   return key == "default" || IsTypeKey(key, typedefs);
 }
 
-void ScanArrayPatternElems(
-    const Expr* pattern,
-    const std::unordered_map<std::string_view, Elaborator::VarArrayInfo>&
-        var_array_info,
-    const TypedefMap& typedefs, DiagEngine& diag) {
+void ScanArrayPatternElems(const Expr* pattern, const PatternTarget& target) {
   for (size_t i = 0; i < pattern->elements.size(); ++i) {
     const Expr* elem = pattern->elements[i];
-    if (CastsToEachElement(pattern, i, typedefs)) continue;
+    if (CastsToEachElement(pattern, i, target.typedefs)) continue;
     if (elem->kind == ExprKind::kReplicate) {
       for (auto* inner : elem->elements) {
-        CheckArrayPatternIdentElem(inner, var_array_info, diag);
+        CheckArrayPatternIdentElem(inner, target);
       }
     } else {
-      CheckArrayPatternIdentElem(elem, var_array_info, diag);
+      CheckArrayPatternIdentElem(elem, target);
     }
   }
 }
@@ -70,9 +107,8 @@ void ElaboratorOperationRules::CheckArrayPatternElemTypeInAssign(
   if (s->rhs->kind != ExprKind::kAssignmentPattern) return;
   auto it = var_array_info_.find(s->lhs->text);
   if (it == var_array_info_.end()) return;
-  if (it->second.num_unpacked_dims != 1) return;
-
-  ScanArrayPatternElems(s->rhs, var_array_info_, typedefs_, diag_);
+  ScanArrayPatternElems(
+      s->rhs, {TargetElement(it->second), var_array_info_, typedefs_, diag_});
 }
 
 void ElaboratorOperationRules::CheckArrayPatternElemTypeInInit(
@@ -81,9 +117,8 @@ void ElaboratorOperationRules::CheckArrayPatternElemTypeInInit(
   if (item->init_expr->kind != ExprKind::kAssignmentPattern) return;
   auto it = var_array_info_.find(item->name);
   if (it == var_array_info_.end()) return;
-  if (it->second.num_unpacked_dims != 1) return;
-
-  ScanArrayPatternElems(item->init_expr, var_array_info_, typedefs_, diag_);
+  ScanArrayPatternElems(item->init_expr, {TargetElement(it->second),
+                                          var_array_info_, typedefs_, diag_});
 }
 
 void ElaboratorOperationRules::WalkStmtsForArrayPatternElemType(const Stmt* s) {

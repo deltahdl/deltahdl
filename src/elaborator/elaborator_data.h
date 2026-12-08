@@ -92,6 +92,7 @@ class ElaboratorData {
     const DataType* elem_data_type = nullptr;
     const DataType* elem_aggregate = nullptr;
     std::vector<std::optional<uint32_t>> elem_unpacked_shape = {};
+    std::vector<std::optional<uint32_t>> own_unpacked_shape = {};
     const Expr* assoc_index_dim = nullptr;
 
     [[nodiscard]] ElementTypeInfo Element() const {

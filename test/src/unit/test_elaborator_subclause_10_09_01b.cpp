@@ -264,21 +264,58 @@ TEST(ArrayPatternElaboration, TypedPatternWithClassScopedPrefixMatchingOk) {
              "endmodule\n"));
 }
 
-TEST(ArrayPatternElaboration,
-     DISABLED_ArrayItemForAnElementOfArrayTypeIsAccepted) {
+TEST(ArrayPatternElaboration, ArrayItemForAnElementOfArrayTypeIsAccepted) {
   ElabFixture f;
   ElaborateSrc(
       "module m;\n"
       "  typedef int a_t [2];\n"
       "  a_t q [$]; a_t f2 [2]; a_t b, c;\n"
+      "  a_t dyn []; a_t aa [int];\n"
+      "  int f [2][2];\n"
       "  a_t d [2] = '{b, c};\n"
       "  initial begin\n"
       "    q = '{b, c};\n"
       "    f2 = '{b, c};\n"
+      "    f2 = '{2{c}};\n"
+      "    dyn = '{b, c};\n"
+      "    aa = '{0: b, default: c};\n"
+      "    f = '{b, c};\n"
       "  end\n"
       "endmodule\n",
       f);
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ArrayPatternElaboration,
+     AnArrayItemUnlikeTheTargetsArrayElementIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef int a_t [2];\n"
+      "  typedef int a3_t [3];\n"
+      "  a_t q [$]; a_t f2 [2]; a_t b;\n"
+      "  a3_t w; byte e [2]; int i;\n"
+      "  int f [2][2]; int g [2];\n"
+      "  a_t d [2] = '{w, b};\n"
+      "  int h [2][2] = '{w, b};\n"
+      "  initial begin\n"
+      "    q = '{b, w};\n"
+      "    f2 = '{e, b};\n"
+      "    f = '{b, w};\n"
+      "    g = '{b, i};\n"
+      "    q = '{b, b};\n"
+      "    f = '{b, b};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "does not match the element type of the target array",
+                 {7, 8, 10, 11, 12}, "10.9.1");
+  ExpectErrorsOn(f.diag.Diagnostics(),
+                 "array-typed identifier in assignment pattern targeting "
+                 "unpacked array",
+                 {13}, "10.9.1");
+  ExpectNoErrorOn(f.diag.Diagnostics(), {14, 15});
 }
 
 TEST(ArrayPatternElaboration, DISABLED_TypeParameterPatternItemCountChecked) {
