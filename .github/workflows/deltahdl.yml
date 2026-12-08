@@ -1521,6 +1521,7 @@ jobs:
           - '15'
           - '16'
           - '17'
+          - '18'
   build-macos-26-arm64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
