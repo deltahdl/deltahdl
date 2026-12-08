@@ -216,7 +216,7 @@ TEST(TaggedUnionSim, TheInstrExampleBuildsReadsAndWritesItsMembers) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(TaggedUnionSim, DISABLED_TheInstrExampleAssignsAWholeMemberFromAPattern) {
+TEST(TaggedUnionSim, TheInstrExampleAssignsAWholeMemberFromAPattern) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("typedef union tagged {\n"

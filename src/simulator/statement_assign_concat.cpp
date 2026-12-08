@@ -59,8 +59,10 @@ uint32_t LhsContextWidth(const Expr* lhs, SimContext& ctx, Arena& arena) {
 
 static const StructTypeInfo* SelectedElementLayout(const Expr* lhs,
                                                    SimContext& ctx) {
-  if (lhs->kind == ExprKind::kMemberAccess)
-    return ContainerElementLayout(lhs, ctx);
+  if (lhs->kind == ExprKind::kMemberAccess) {
+    const StructTypeInfo* element = ContainerElementLayout(lhs, ctx);
+    return element != nullptr ? element : MemberStructLayout(lhs, ctx);
+  }
   if (lhs->kind != ExprKind::kSelect || lhs->index_end != nullptr ||
       lhs->base == nullptr || lhs->base->kind != ExprKind::kIdentifier)
     return nullptr;

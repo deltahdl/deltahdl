@@ -40,6 +40,8 @@ const StructFieldInfo* ResolveStructArrayMember(const Expr* access,
 
 const StructTypeInfo* ContainerElementLayout(const Expr* base, SimContext& ctx);
 
+const StructTypeInfo* MemberStructLayout(const Expr* access, SimContext& ctx);
+
 bool TryContainerElementMember(const Expr* expr, SimContext& ctx, Arena& arena,
                                Logic4Vec& out);
 

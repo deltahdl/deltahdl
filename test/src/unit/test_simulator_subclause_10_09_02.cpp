@@ -584,8 +584,7 @@ TEST(StructPatternSim, ATopLevelMemberKeyLeavesANestedNamesakeToTheDefault) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
-TEST(AssignmentPatternSim,
-     DISABLED_AnUntypedPatternFillsEveryFieldOfAStructureMember) {
+TEST(AssignmentPatternSim, AnUntypedPatternFillsEveryFieldOfAStructureMember) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture(

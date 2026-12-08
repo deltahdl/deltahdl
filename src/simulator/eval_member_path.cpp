@@ -310,12 +310,22 @@ static const StructTypeInfo* StaticPropertyLayout(const Expr* base,
   return StaticPropertyStructLayout(ref, ctx);
 }
 
+static const StructTypeInfo* FieldStructLayout(const StructFieldInfo& member,
+                                               SimContext& ctx) {
+  return member.nested != nullptr ? member.nested
+                                  : ctx.FindStructType(member.type_name);
+}
+
 static const StructTypeInfo* MemberElementLayout(const Expr* access,
                                                  SimContext& ctx) {
   const StructFieldInfo* member = ResolveStructMember(access, ctx);
   if (member == nullptr || member->packed_elem_width == 0) return nullptr;
-  return member->nested != nullptr ? member->nested
-                                   : ctx.FindStructType(member->type_name);
+  return FieldStructLayout(*member, ctx);
+}
+
+const StructTypeInfo* MemberStructLayout(const Expr* access, SimContext& ctx) {
+  const StructFieldInfo* member = ResolveStructMember(access, ctx);
+  return member != nullptr ? FieldStructLayout(*member, ctx) : nullptr;
 }
 
 static const StructTypeInfo* IdentifierElementLayout(const Expr* base,
