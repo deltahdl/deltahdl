@@ -19,6 +19,11 @@ void BodyDeclScopes::DeclareFormal(const FunctionArg& arg) {
       {arg.name, &arg.data_type, &arg.unpacked_dims, default_auto_});
 }
 
+void BodyDeclScopes::DeclareVar(std::string_view name, const DataType* type,
+                                const std::vector<Expr*>* unpacked_dims) {
+  decls_.push_back({name, type, unpacked_dims, false});
+}
+
 const BodyDeclScopes::Decl* BodyDeclScopes::Find(std::string_view name) const {
   for (auto it = decls_.rbegin(); it != decls_.rend(); ++it)
     if (it->name == name) return &*it;

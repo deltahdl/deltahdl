@@ -456,6 +456,9 @@ class BodyDeclScopes {
 
   void DeclareFormal(const FunctionArg& arg);
 
+  void DeclareVar(std::string_view name, const DataType* type,
+                  const std::vector<Expr*>* unpacked_dims);
+
   const Decl* Find(std::string_view name) const;
 
   const std::vector<TypeDecl>& TypeDecls() const { return type_decls_; }

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -472,6 +473,7 @@ constexpr MemberForm kMemberForms[] = {
     {"  struct { struct { int k[Foo]; } in; } s;\n", "s.in.k", 7},
     {"  typedef struct { int k[Foo]; } in_t;\n  struct { in_t in; } s;\n",
      "s.in.k", 8},
+    {"  struct { struct { int k[Foo]; } in; } s [2];\n", "s[1].in.k", 7},
 };
 
 std::string MemberKeySource(const MemberForm& form, const std::string& key) {
@@ -527,6 +529,340 @@ TEST(ClassIndexAssocArrayElaboration,
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+constexpr const char* kUnitClasses =
+    "class Foo; int id; endclass\n"
+    "class Sub extends Foo; endclass\n"
+    "class Bar; int x; endclass\n";
+
+constexpr const char* kPackageClasses =
+    "package p;\n"
+    "  class Foo; int id; endclass\n"
+    "  class Sub extends Foo; endclass\n"
+    "  class Bar; int x; endclass\n"
+    "endpackage\n";
+
+struct IndexClassForm {
+  const char* prelude;
+  const char* decls;
+  const char* array;
+  const char* reported_name;
+};
+
+constexpr IndexClassForm kIndexClassForms[] = {
+    {kUnitClasses, "  typedef Foo foo_t;\n  int data[foo_t];\n", "data",
+     "data"},
+    {kUnitClasses, "  typedef Foo foo_t;\n  struct { int k[foo_t]; } s;\n",
+     "s.k", "k"},
+    {kPackageClasses, "  int data[p::Foo];\n", "data", "data"},
+    {kPackageClasses, "  struct { int k[p::Foo]; } s;\n", "s.k", "k"},
+    {kPackageClasses, "  import p::*;\n  int data[Foo];\n", "data", "data"},
+    {kPackageClasses, "  import p::*;\n  struct { int k[Foo]; } s;\n", "s.k",
+     "k"},
+    {kPackageClasses,
+     "  import p::Bar;\n  import p::Foo;\n  import p::Sub;\n"
+     "  int data[Foo];\n",
+     "data", "data"},
+    {kPackageClasses,
+     "  import p::Bar;\n  import p::Foo;\n  import p::Sub;\n"
+     "  struct { int k[Foo]; } s;\n",
+     "s.k", "k"},
+};
+
+std::string IndexClassSource(const IndexClassForm& form,
+                             const std::string& key) {
+  const bool kScoped =
+      std::string(form.decls).find("p::Foo") != std::string::npos;
+  return std::string(form.prelude) + "module top;\n" + form.decls +
+         (kScoped ? "  p::Bar b; p::Foo o; p::Sub d;\n"
+                  : "  Bar b; Foo o; Sub d;\n") +
+         "  int n; string t;\n" + "  initial " + form.array + "[" + key +
+         "] = 1;\n" + "endmodule\n";
+}
+
+TEST(ClassIndexAssocArrayElaboration,
+     AnIndexClassNamedThroughATypedefOrAPackageTakesNoKeyOfAnotherType) {
+  for (const IndexClassForm& form : kIndexClassForms) {
+    for (const char* key : {"b", "7", "n", "t"}) {
+      ElabFixture f;
+      const std::string kSrc = IndexClassSource(form, key);
+      ElaborateSrc(kSrc, f);
+      EXPECT_TRUE(
+          ReportedError(f.diag.Diagnostics(),
+                        std::string("class-indexed associative array '") +
+                            form.reported_name +
+                            "' shall be indexed by an object of class 'Foo'",
+                        LineHolding(kSrc, "initial"), "7.8.3"))
+          << kSrc;
+    }
+  }
+}
+
+TEST(
+    ClassIndexAssocArrayElaboration,
+    AnIndexClassNamedThroughATypedefOrAPackageTakesItsClassADerivedClassAndNull) {
+  for (const IndexClassForm& form : kIndexClassForms) {
+    for (const char* key : {"o", "d", "null"}) {
+      ElabFixture f;
+      const std::string kSrc = IndexClassSource(form, key);
+      auto* design = ElaborateSrc(kSrc, f);
+      ASSERT_NE(design, nullptr) << kSrc;
+      EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+    }
+  }
+}
+
+std::string UnitImportSource(const std::string& key) {
+  return std::string(kPackageClasses) +
+         "package q; int unused; endpackage\n"
+         "import q::*;\n"
+         "import p::*;\n"
+         "typedef Bar bar_t;\n"
+         "typedef Sub sub_t;\n"
+         "module top;\n"
+         "  localparam int N = 2;\n"
+         "  int data[Foo];\n"
+         "  struct { int w[N]; } s;\n"
+         "  bar_t b; Foo o; sub_t d;\n"
+         "  initial begin\n"
+         "    s.w[1] = 0;\n"
+         "    data[" +
+         key +
+         "] = 1;\n"
+         "  end\n"
+         "endmodule\n";
+}
+
+TEST(ClassIndexAssocArrayElaboration,
+     AClassImportedIntoTheUnitIndexesAndTypesKeysThroughTypedefs) {
+  ElabFixture rejected;
+  const std::string kRejected = UnitImportSource("b");
+  ElaborateSrc(kRejected, rejected);
+  EXPECT_TRUE(ReportedError(rejected.diag.Diagnostics(),
+                            "class-indexed associative array 'data' shall be "
+                            "indexed by an object of class 'Foo'",
+                            LineHolding(kRejected, "data[b]"), "7.8.3"));
+  for (const char* key : {"o", "d", "null"}) {
+    ElabFixture f;
+    auto* design = ElaborateSrc(UnitImportSource(key), f);
+    ASSERT_NE(design, nullptr) << key;
+    EXPECT_FALSE(f.diag.HasErrors()) << key;
+  }
+}
+
+TEST(ClassIndexAssocArrayElaboration,
+     AKeyOfABuiltInClassOrOfATypedefOfANonClassTypeIsRejected) {
+  ElabFixture f;
+  const std::string kSrc = std::string(kUnitClasses) +
+                           "typedef int myint_t;\n"
+                           "typedef struct { int a; } rec_t;\n"
+                           "module top;\n"
+                           "  int data[Foo];\n"
+                           "  myint_t m; rec_t r; process pr; Foo o;\n"
+                           "  initial begin\n"
+                           "    data[m] = 1;\n"
+                           "    data[r] = 2;\n"
+                           "    data[pr] = 3;\n"
+                           "    data[o] = 4;\n"
+                           "  end\n"
+                           "endmodule\n";
+  ElaborateSrc(kSrc, f);
+  const auto& diags = f.diag.Diagnostics();
+  const char* const kReport =
+      "class-indexed associative array 'data' shall be indexed by an object "
+      "of class 'Foo'";
+  for (const char* key : {"data[m]", "data[r]", "data[pr]"}) {
+    EXPECT_TRUE(ReportedError(diags, kReport, LineHolding(kSrc, key), "7.8.3"))
+        << key;
+  }
+  EXPECT_FALSE(
+      ReportedError(diags, kReport, LineHolding(kSrc, "data[o]"), "7.8.3"));
+}
+
+constexpr const char* kPackageRootPrelude =
+    "package pc;\n"
+    "  class Foo; int id; endclass\n"
+    "  class Sub extends Foo; endclass\n"
+    "  class Bar; int x; endclass\n"
+    "endpackage\n"
+    "package q; int unused; endpackage\n"
+    "package pv;\n"
+    "  struct { int k[pc::Foo]; } s;\n"
+    "  typedef struct { int k[pc::Foo]; } st;\n"
+    "  st ts;\n"
+    "  int other;\n"
+    "  class PH; st ts; endclass\n"
+    "endpackage\n"
+    "import q::*;\n";
+
+constexpr const char* kPackageRootKeys = "  pc::Bar b; pc::Foo o; pc::Sub d;\n";
+
+constexpr const char* kHolderPrelude =
+    "class Foo; int id; endclass\n"
+    "class Sub extends Foo; endclass\n"
+    "class Bar; int x; endclass\n"
+    "typedef struct { int k[Foo]; } st_t;\n"
+    "class H;\n"
+    "  struct { int k[Foo]; } s;\n"
+    "  st_t ts;\n"
+    "  function void f(); endfunction\n"
+    "endclass\n"
+    "class G extends H; endclass\n"
+    "module child; struct { int k[Foo]; } s; endmodule\n";
+
+constexpr const char* kUnitRootKeys = "  Bar b; Foo o; Sub d;\n";
+
+struct RootForm {
+  const char* prelude;
+  const char* decls;
+  const char* keys;
+  const char* array;
+};
+
+constexpr RootForm kRootForms[] = {
+    {kPackageRootPrelude, "", kPackageRootKeys, "pv::s.k"},
+    {kPackageRootPrelude, "", kPackageRootKeys, "pv::ts.k"},
+    {kPackageRootPrelude, "  import pv::s;\n", kPackageRootKeys, "s.k"},
+    {kPackageRootPrelude, "  import pv::*;\n", kPackageRootKeys, "ts.k"},
+    {kPackageRootPrelude, "  pv::PH ph;\n", kPackageRootKeys, "ph.ts.k"},
+    {kHolderPrelude, "  H h;\n", kUnitRootKeys, "h.s.k"},
+    {kHolderPrelude, "  H h;\n", kUnitRootKeys, "h.ts.k"},
+    {kHolderPrelude, "  G g;\n", kUnitRootKeys, "g.s.k"},
+    {kHolderPrelude, "  child u();\n", kUnitRootKeys, "u.s.k"},
+    {kHolderPrelude, "  struct { int k[Foo]; } s;\n", kUnitRootKeys, "top.s.k"},
+};
+
+std::string RootSource(const RootForm& form, const std::string& key) {
+  return std::string(form.prelude) + "module top;\n" + form.decls + form.keys +
+         "  int n; string t; int x;\n" + "  initial x = " + form.array + "[" +
+         key + "];\n" + "endmodule\n";
+}
+
+TEST(
+    ClassIndexAssocArrayElaboration,
+    AMemberReachedFromAPackageAClassHandleOrAHierarchicalNameTakesNoKeyOfAnotherType) {
+  for (const RootForm& form : kRootForms) {
+    for (const char* key : {"b", "7", "n", "t"}) {
+      ElabFixture f;
+      const std::string kSrc = RootSource(form, key);
+      ElaborateSrc(kSrc, f);
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                                "class-indexed associative array 'k' shall "
+                                "be indexed by an object of class 'Foo'",
+                                LineHolding(kSrc, "initial x"), "7.8.3"))
+          << kSrc;
+    }
+  }
+}
+
+TEST(
+    ClassIndexAssocArrayElaboration,
+    AMemberReachedFromAPackageAClassHandleOrAHierarchicalNameTakesItsClassADerivedClassAndNull) {
+  for (const RootForm& form : kRootForms) {
+    for (const char* key : {"o", "d", "null"}) {
+      ElabFixture f;
+      const std::string kSrc = RootSource(form, key);
+      auto* design = ElaborateSrc(kSrc, f);
+      ASSERT_NE(design, nullptr) << kSrc;
+      EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
+    }
+  }
+}
+
+std::string UpwardSource(const std::string& key) {
+  return std::string(kUnitClasses) +
+         "module child;\n"
+         "  Bar b; Foo o; Sub d; int n; string t; int x;\n"
+         "  initial x = top.s.k[" +
+         key +
+         "];\n"
+         "endmodule\n"
+         "module top;\n"
+         "  struct { int k[Foo]; } s;\n"
+         "  child u();\n"
+         "endmodule\n";
+}
+
+TEST(ClassIndexAssocArrayElaboration,
+     AMemberOfTheEnclosingModuleReachedUpwardTakesOnlyItsClass) {
+  for (const char* key : {"b", "7", "n", "t"}) {
+    ElabFixture f;
+    const std::string kSrc = UpwardSource(key);
+    ElaborateSrc(kSrc, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "class-indexed associative array 'k' shall be "
+                              "indexed by an object of class 'Foo'",
+                              LineHolding(kSrc, "top.s.k"), "7.8.3"))
+        << key;
+  }
+  for (const char* key : {"o", "d", "null"}) {
+    ElabFixture f;
+    auto* design = ElaborateSrc(UpwardSource(key), f);
+    ASSERT_NE(design, nullptr) << key;
+    EXPECT_FALSE(f.diag.HasErrors()) << key;
+  }
+}
+
+std::string TypeParameterSource(const std::string& key) {
+  return std::string(kUnitClasses) +
+         "module top #(parameter type T = Foo);\n"
+         "  Foo ro;\n"
+         "  int dp[T];\n"
+         "  int dr[type(ro)];\n"
+         "  int dc[type(Foo)];\n"
+         "  struct { int k[T]; } sp;\n"
+         "  struct { int k[type(ro)]; } sr;\n"
+         "  T th; var type(ro) tr;\n"
+         "  Bar b; Foo o; Sub d; int n; string t;\n"
+         "  initial begin\n"
+         "    dp[" +
+         key +
+         "] = 1;\n"
+         "    dr[" +
+         key +
+         "] = 2;\n"
+         "    dc[" +
+         key +
+         "] = 3;\n"
+         "    sp.k[" +
+         key +
+         "] = 4;\n"
+         "    sr.k[" +
+         key +
+         "] = 5;\n"
+         "  end\n"
+         "endmodule\n";
+}
+
+TEST(
+    ClassIndexAssocArrayElaboration,
+    AnIndexClassWrittenThroughATypeParameterOrATypeReferenceTakesOnlyItsClass) {
+  for (const char* key : {"b", "7", "n", "t"}) {
+    ElabFixture f;
+    const std::string kSrc = TypeParameterSource(key);
+    ElaborateSrc(kSrc, f);
+    const auto& diags = f.diag.Diagnostics();
+    const std::pair<const char*, const char*> kSites[] = {{"dp", "] = 1"},
+                                                          {"dr", "] = 2"},
+                                                          {"dc", "] = 3"},
+                                                          {"k", "] = 4"},
+                                                          {"k", "] = 5"}};
+    for (const auto& [array, where] : kSites) {
+      EXPECT_TRUE(ReportedError(
+          diags,
+          std::string("class-indexed associative array '") + array +
+              "' shall be indexed by an object of class 'Foo'",
+          LineHolding(kSrc, where), "7.8.3"))
+          << key << " " << where;
+    }
+  }
+  for (const char* key : {"o", "d", "null", "th", "tr"}) {
+    ElabFixture f;
+    auto* design = ElaborateSrc(TypeParameterSource(key), f);
+    ASSERT_NE(design, nullptr) << key;
+    EXPECT_FALSE(f.diag.HasErrors()) << key;
+  }
 }
 
 }  // namespace

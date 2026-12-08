@@ -588,11 +588,8 @@ class Elaborator : public ElaboratorClassRules {
 
   void ValidateArrayOrderingMethods(const ModuleDecl* decl);
 
-  void ValidateClassIndexSelect(const ModuleDecl* decl);
-
-  void ValidateStringIndexSelect(const ModuleDecl* decl);
-
-  void ValidateIntegralIndexSelect(const ModuleDecl* decl);
+  void ValidateAssocIndexSelect(const ModuleDecl* decl);
+  void ValidateAssocIndexSelectInUnitScopes();
 
   void TrackVarArrayInfo(
       const ModuleItem* item, RtlirVariable& var, const ScopeMap& scope,

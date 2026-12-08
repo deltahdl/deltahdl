@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <format>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -134,11 +135,20 @@ const StructMember* MemberOf(const Expr* e, const ValueScope& scope) {
   return outer != nullptr ? MemberNamed(*outer, e->rhs->text) : nullptr;
 }
 
-const DataType* InPlaceTypeOfName(std::string_view name,
-                                  const ValueScope& scope) {
-  if (scope.in_place_types == nullptr) return nullptr;
-  auto it = scope.in_place_types->find(name);
-  return it != scope.in_place_types->end() ? it->second : nullptr;
+const DataType* RootTypeOfName(std::string_view name, const ValueScope& scope) {
+  if (scope.root_types == nullptr) return nullptr;
+  auto it = scope.root_types->find(name);
+  return it != scope.root_types->end() ? it->second : nullptr;
+}
+
+const DataType* RootTypeOfAccess(const Expr* e, const ValueScope& scope) {
+  if (scope.root_types == nullptr || e->lhs->kind != ExprKind::kIdentifier) {
+    return nullptr;
+  }
+  return RootTypeOfName(
+      std::format("{}{}{}", e->lhs->text, e->is_scope_resolution ? "::" : ".",
+                  e->rhs->text),
+      scope);
 }
 
 const DataType* DeclaredTypeOfName(std::string_view name,
@@ -146,7 +156,7 @@ const DataType* DeclaredTypeOfName(std::string_view name,
   if (IsIterator(name, scope)) return scope.iterator.array->elem_data_type;
   auto named = scope.var_named_types.find(name);
   if (named == scope.var_named_types.end()) {
-    return InPlaceTypeOfName(name, scope);
+    return RootTypeOfName(name, scope);
   }
   auto td = scope.typedefs.find(named->second);
   return td != scope.typedefs.end() ? &td->second : nullptr;
@@ -172,6 +182,7 @@ const DataType* DeclaredTypeOf(const Expr* e, const ValueScope& scope) {
     case ExprKind::kSelect:
       return ElementDeclaredType(ExprIdent(e->base), scope);
     case ExprKind::kMemberAccess:
+      if (const DataType* root = RootTypeOfAccess(e, scope)) return root;
       return MemberDeclaredType(e, scope);
     default:
       return nullptr;

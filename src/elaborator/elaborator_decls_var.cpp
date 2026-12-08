@@ -210,6 +210,7 @@ void Elaborator::TrackVarArrayInfo(
   std::vector<std::string_view> names;
   info.elem_is_unpacked_aggregate =
       IsUnpackedAggregate(FollowTypedefs(item->data_type, typedefs_, names));
+  if (var.is_assoc) info.assoc_index_dim = item->unpacked_dims[0];
   if (var.is_assoc && item->unpacked_dims[0] &&
       item->unpacked_dims[0]->kind == ExprKind::kIdentifier) {
     info.assoc_index_type = item->unpacked_dims[0]->text;
