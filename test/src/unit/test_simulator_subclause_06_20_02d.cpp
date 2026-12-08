@@ -115,7 +115,7 @@ constexpr std::string_view kKeyedParams =
     "  localparam real LR = RA[\"x\"];\n"
     "  localparam real LZ = RA[\"y\"];\n"
     "  logic [AI[3]:0] wa;\n"
-    "  logic [AD[7] + AI[4] + AI['x] + QQ[2] + DD[1][5] + AF[3][5]:0] wz;\n";
+    "  logic [AD[7] + AI[4] + QQ[2] + DD[1][5] + AF[3][5]:0] wz;\n";
 
 std::string KeyedParamReads(std::string_view prefix) {
   return std::format(
