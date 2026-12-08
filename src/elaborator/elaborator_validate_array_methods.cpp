@@ -242,6 +242,7 @@ bool IsIndexTypeDim(const Expr& dim, const ValueScope& values) {
   static constexpr std::string_view kIndexTypes[] = {
       "string", "int",   "integer", "byte", "shortint", "longint",
       "bit",    "logic", "reg",     "time", "*"};
+  if (dim.kind == ExprKind::kTypeRef) return true;
   if (dim.kind != ExprKind::kIdentifier) return false;
   return std::ranges::find(kIndexTypes, dim.text) != std::end(kIndexTypes) ||
          values.typedefs.contains(dim.text) ||
