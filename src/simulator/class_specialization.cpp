@@ -363,8 +363,7 @@ void SizeTypeParamProperties(ClassTypeInfo* spec,
     prop.width = width;
     prop.width_is_declared = true;
     prop.is_signed = DeclaredTypeIsSigned(*actual, ctx);
-    if (actual->kind != DataTypeKind::kNamed)
-      prop.is_4state = DeclaredTypeIs4State(*actual, ctx);
+    prop.is_4state = DeclaredTypeIs4State(*actual, ctx);
     std::string_view layout = ActualLayoutKey(*spec, pname, *written, ctx);
     if (!layout.empty()) prop.type_name = layout;
   }
@@ -463,6 +462,7 @@ void SizeValueParamProperties(ClassTypeInfo* spec, const ParamValues& values,
   ScopeMap scope = SpecializationParamScope(spec, values);
   TypedefMap type_params = TypeParamTypes(spec->decl, actuals, ctx);
   TypedefRegistryGuard type_param_guard(&type_params, nullptr);
+  const TypedefMap named = ClassNamedTypes(spec->decl, type_params, ctx);
   ShapeArrayProperties(spec, spec->decl, scope, ctx, arena);
   for (auto& prop : spec->properties) {
     const ClassMember* member = DeclaredProperty(spec->decl, prop.name);
@@ -471,13 +471,16 @@ void SizeValueParamProperties(ClassTypeInfo* spec, const ParamValues& values,
     if (SizeInPlaceProperty(prop, *member, spec, scope, ctx) ||
         SizeClassTypedefProperty(prop, type, spec, scope, ctx))
       continue;
-    uint32_t width = EvalTypeWidth(type, {}, scope);
+    uint32_t width = ClassScopedTypeWidth(type, named, scope);
     if (width == 0)
       width = DeclaredTypeWidth(
           ClassPropertyType(type, spec->decl, type_params), ctx);
     if (width == 0) continue;
     prop.width = width;
     prop.width_is_declared = true;
+    if (TypeParamNamedBy(spec->decl, type.type_name).empty()) continue;
+    prop.is_4state = ClassPropertyIs4State(type, named, ctx);
+    prop.is_signed = ClassPropertyIsSigned(type, named, ctx);
   }
 }
 

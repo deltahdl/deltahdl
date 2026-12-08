@@ -108,7 +108,12 @@ uint32_t EvalFormalArgWidth(const DataType& dt, SimContext& ctx, Arena& arena) {
     int64_t rv = static_cast<int64_t>(EvalExpr(r, ctx, arena).ToUint64());
     return static_cast<uint32_t>((lv >= rv ? lv - rv : rv - lv) + 1);
   };
-  uint32_t width = span(dt.packed_dim_left, dt.packed_dim_right);
+  DataType element = dt;
+  element.packed_dim_left = nullptr;
+  element.packed_dim_right = nullptr;
+  element.extra_packed_dims.clear();
+  uint32_t width = DeclaredTypeWidth(element, ctx) *
+                   span(dt.packed_dim_left, dt.packed_dim_right);
   for (const auto& [l, r] : dt.extra_packed_dims) width *= span(l, r);
   return width;
 }

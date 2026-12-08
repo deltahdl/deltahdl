@@ -565,4 +565,14 @@ TypedefMap TypeParamTypes(const ClassDecl* decl,
   return types;
 }
 
+TypedefMap ClassNamedTypes(const ClassDecl* decl, TypedefMap types,
+                           const SimContext& ctx) {
+  for (const ClassMember* m : decl->members) {
+    if (m->kind != ClassMemberKind::kTypedef) continue;
+    types.emplace(m->name, m->typedef_item->typedef_type);
+    AddNamedTypedefs(m->typedef_item->typedef_type, ctx, types);
+  }
+  return types;
+}
+
 }  // namespace delta

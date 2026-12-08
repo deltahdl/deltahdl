@@ -1,12 +1,17 @@
+#include <cstdint>
 #include <optional>
 #include <string_view>
 
+#include "elaborator/const_eval.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_class_params.h"
+#include "simulator/eval_function_internal.h"
+#include "simulator/evaluation.h"
+#include "simulator/sim_context.h"
 
 namespace delta {
 
@@ -48,6 +53,31 @@ DataType ClassPropertyType(const DataType& type, const ClassDecl* cls,
   bool aggregate =
       cur.kind == DataTypeKind::kStruct || cur.kind == DataTypeKind::kUnion;
   return moved && !aggregate ? cur : type;
+}
+
+uint32_t ClassScopedTypeWidth(const DataType& type, const TypedefMap& types,
+                              const ScopeMap& scope) {
+  if (type.kind != DataTypeKind::kNamed) return EvalTypeWidth(type, {}, scope);
+  if (type.packed_dim_left == nullptr || FindNamedType(type, types) == nullptr)
+    return 0;
+  return EvalTypeWidth(type, types, scope);
+}
+
+bool ClassPropertyIs4State(const DataType& type, const TypedefMap& types,
+                           const SimContext& ctx) {
+  if (type.kind == DataTypeKind::kNamed &&
+      FindNamedType(type, types) == nullptr && !DeclaredTypeIsReal(type, ctx))
+    return DeclaredTypeIs4State(type, ctx);
+  return Is4stateType(type, types);
+}
+
+bool ClassPropertyIsSigned(const DataType& type, const TypedefMap& types,
+                           const SimContext& ctx) {
+  if (type.kind != DataTypeKind::kNamed) return IsSignedType(type, {});
+  if (type.packed_dim_left != nullptr) return false;
+  return FindNamedType(type, types) != nullptr
+             ? IsSignedType(type, types)
+             : DeclaredTypeIsSigned(type, ctx);
 }
 
 }  // namespace delta

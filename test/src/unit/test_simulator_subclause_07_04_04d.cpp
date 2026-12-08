@@ -243,15 +243,19 @@ std::string StaticDecls(std::string_view decls) {
 
 TEST(VariableSizeElementSelectSim,
      AClassPropertyElementSelectWorksThroughAHandleAndTheClassScope) {
-  const std::string kBody(kElementBody);
+  const std::string kBody =
+      std::string(kElementBody) + std::string(kSignedBody);
   const std::string kRun = "function string run();\n    string s;\n" + kBody +
                            "    return s;\n  endfunction\n";
+  const std::string kArrays =
+      std::string(kElementArrays) + std::string(kSignedArray);
   const std::vector<std::string> kPlaces = {
-      "class C;\n" + std::string(kElementArrays) + "  " + kRun +
+      "class C;\n" + std::string(kNamedType) + kArrays + "  " + kRun +
           "endclass\nmodule m;\n  C c = new;\n"
           "  initial begin\n    $display(\"%s\", c.run());\n" +
           HandleSelects("c.") + "  end\nendmodule\n",
-      "class C;\n" + StaticDecls(kElementArrays) + "  static " + kRun +
+      "class C;\n" + std::string(kNamedType) + StaticDecls(kArrays) +
+          "  static " + kRun +
           "endclass\nmodule m;\n"
           "  initial begin\n    $display(\"%s\", C::run());\n" +
           HandleSelects("C::") + "  end\nendmodule\n",
@@ -259,7 +263,7 @@ TEST(VariableSizeElementSelectSim,
   for (const std::string& src : kPlaces) {
     SimFixture f;
     EXPECT_EQ(RunCapture(src, f),
-              std::string(kElementPrinted) + "\n9 10 0 9c 8c 4d 5c\n")
+              std::string(kElementPrinted) + " -4 3\n9 10 0 9c 8c 4d 5c\n")
         << src;
     EXPECT_FALSE(f.has_errors) << src;
   }

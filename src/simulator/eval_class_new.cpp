@@ -159,8 +159,9 @@ static bool TryStructPropertyDefault(const ClassTypeInfo::PropertyInfo& prop,
                                      Logic4Vec& val) {
   if (prop.type_name.empty()) return false;
   const StructTypeInfo* layout = ctx.FindStructType(prop.type_name);
-  if (layout == nullptr) return false;
-  val = MakeLogic4VecVal(arena, layout->total_width, 0);
+  if (layout == nullptr || layout->total_width != prop.width) return false;
+  val = prop.is_4state ? MakeAllX(arena, prop.width)
+                       : MakeLogic4VecVal(arena, prop.width, 0);
   ApplyLayoutDefaults(val, *layout, 0, ctx, arena);
   return true;
 }

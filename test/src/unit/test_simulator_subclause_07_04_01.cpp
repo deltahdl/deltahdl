@@ -330,49 +330,83 @@ TEST(PackedArraySimulation, PackedVectorFormalTakesEveryBit) {
             "8006\n");
 }
 
-TEST(PackedArraySimulation,
-     DISABLED_PackedArrayOfTypedefInputFormalTakesEveryBit) {
+TEST(PackedArraySimulation, PackedArrayOfTypedefInputFormalTakesEveryBit) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture(
           "typedef logic [3:0] nib_t;\n"
           "typedef struct packed { logic [3:0] hi; logic [3:0] lo; } ps_t;\n"
           "package pk;\n"
-          "  function automatic int f(nib_t [1:0] x); return x + $bits(x) * "
-          "1000; endfunction\n"
-          "  function automatic int g(ps_t [1:0] x); return x[1].lo + $bits(x) "
-          "* 1000; endfunction\n"
+          "  function automatic int f(nib_t [1:0] x);\n"
+          "    return x + $bits(x) * 1000;\n"
+          "  endfunction\n"
+          "  function automatic int g(ps_t [1:0] x);\n"
+          "    return x + $bits(x) * 100000;\n"
+          "  endfunction\n"
           "endpackage\n"
-          "class K;\n"
-          "  static function int f(nib_t [1:0] x); return x + $bits(x) * 1000; "
-          "endfunction\n"
-          "  static function int g(ps_t [1:0] x); return x[1].lo + $bits(x) * "
-          "1000; endfunction\n"
+          "class K #(type T = logic [3:0]);\n"
+          "  typedef logic [3:0] kn_t;\n"
+          "  static function int f(nib_t [1:0] x);\n"
+          "    return x + $bits(x) * 1000;\n"
+          "  endfunction\n"
+          "  static function int g(ps_t [1:0] x);\n"
+          "    return x + $bits(x) * 100000;\n"
+          "  endfunction\n"
+          "  static function int p(T [1:0] x); return x + $bits(x) * 1000;\n"
+          "  endfunction\n"
+          "  static function int h(kn_t [1:0] x);\n"
+          "    return x + $bits(x) * 1000;\n"
+          "  endfunction\n"
           "endclass\n"
-          "module t;\n"
-          "  function automatic int f(nib_t [1:0] x); return x + $bits(x) * "
-          "1000; endfunction\n"
-          "  function automatic int g(ps_t [1:0] x); return x[1].lo + $bits(x) "
-          "* 1000; endfunction\n"
+          "module t #(type T = logic [3:0]);\n"
+          "  function automatic int f(nib_t [1:0] x);\n"
+          "    return x + $bits(x) * 1000;\n"
+          "  endfunction\n"
+          "  function automatic int g(ps_t [1:0] x);\n"
+          "    return x + $bits(x) * 100000;\n"
+          "  endfunction\n"
+          "  function automatic int s(\n"
+          "      struct packed { logic [3:0] hi; logic [3:0] lo; } [1:0] x);\n"
+          "    return x + $bits(x) * 100000;\n"
+          "  endfunction\n"
+          "  function automatic int p(T [1:0] x); return x + $bits(x) * 1000;\n"
+          "  endfunction\n"
           "  initial begin\n"
-          "    $display(\"%0d %0d\", f(8'h06), g(16'h5A00));\n"
+          "    $display(\"%0d %0d %0d %0d\", f(8'h06), g(16'h5A00),\n"
+          "             s(16'h5A00), p(8'h06));\n"
           "    $display(\"%0d %0d\", pk::f(8'h06), pk::g(16'h5A00));\n"
-          "    $display(\"%0d %0d\", K::f(8'h06), K::g(16'h5A00));\n"
+          "    $display(\"%0d %0d %0d %0d\", K#()::f(8'h06),\n"
+          "             K#()::g(16'h5A00), K#()::p(8'h06), K#()::h(8'h06));\n"
           "  end\n"
           "endmodule\n",
           f),
-      "8006 16010\n"
-      "8006 16010\n"
-      "8006 16010\n");
+      "8006 1623040 1623040 8006\n"
+      "8006 1623040\n"
+      "8006 1623040 8006 8006\n");
 }
 
 TEST(PackedArraySimulation,
-     DISABLED_PackedArrayOfTypedefOutputAndInoutFormalsTakeEveryBit) {
+     PackedArrayOfTypedefOutputAndInoutFormalsTakeEveryBit) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture(
           "typedef logic [3:0] nib_t;\n"
           "typedef struct packed { logic [3:0] hi; logic [3:0] lo; } ps_t;\n"
+          "package pk;\n"
+          "  function automatic void o(output nib_t [1:0] x); x = 8'h96;\n"
+          "  endfunction\n"
+          "  function automatic void io(inout nib_t [1:0] x); x = x + 1;\n"
+          "  endfunction\n"
+          "  task automatic to(output ps_t [1:0] x); x = 16'hA5C3; endtask\n"
+          "endpackage\n"
+          "class K #(type T = logic [3:0]);\n"
+          "  typedef logic [3:0] kn_t;\n"
+          "  static function void o(output kn_t [1:0] x); x = 8'h96;\n"
+          "  endfunction\n"
+          "  static function void io(inout T [1:0] x); x = x + 1;\n"
+          "  endfunction\n"
+          "  static task to(output ps_t [1:0] x); x = 16'hA5C3; endtask\n"
+          "endclass\n"
           "module t;\n"
           "  function automatic void o(output nib_t [1:0] x); x = 8'h96; "
           "endfunction\n"
@@ -394,33 +428,63 @@ TEST(PackedArraySimulation,
           "    $display(\"%0d\", r);\n"
           "    to(w);\n"
           "    $display(\"%h\", w);\n"
+          "    b = 0;\n"
+          "    pk::o(b);\n"
+          "    $display(\"%h\", b);\n"
+          "    b = 8'h7f;\n"
+          "    pk::io(b);\n"
+          "    w = 0;\n"
+          "    pk::to(w);\n"
+          "    $display(\"%h %h\", b, w);\n"
+          "    b = 0;\n"
+          "    K#()::o(b);\n"
+          "    $display(\"%h\", b);\n"
+          "    b = 8'h7f;\n"
+          "    K#()::io(b);\n"
+          "    w = 0;\n"
+          "    K#()::to(w);\n"
+          "    $display(\"%h %h\", b, w);\n"
           "  end\n"
           "endmodule\n",
           f),
       "96\n"
       "80\n"
       "8006\n"
-      "a5c3\n");
+      "a5c3\n"
+      "96\n"
+      "80 a5c3\n"
+      "96\n"
+      "80 a5c3\n");
 }
 
 TEST(PackedArraySimulation,
-     DISABLED_PackedArrayOfTypeParameterOrTypedefPropertyTakesEveryBit) {
+     PackedArrayOfTypeParameterOrTypedefPropertyTakesEveryBit) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture(
           "typedef struct packed { logic [3:0] hi; logic [3:0] lo; } ps_t;\n"
+          "typedef logic [2:0] u3_t;\n"
+          "package pk;\n"
+          "  typedef logic [4:0] p5_t;\n"
+          "endpackage\n"
           "class C #(type T = logic [7:0], type P = ps_t);\n"
           "  typedef logic [7:0] bt;\n"
+          "  typedef ps_t pt_t;\n"
           "  T [3:0] a;\n"
           "  static T [1:0] s;\n"
           "  bt [3:0] b;\n"
           "  static bt [1:0] sb;\n"
           "  P [1:0] p;\n"
+          "  u3_t [1:0] u;\n"
+          "  pk::p5_t [1:0] k;\n"
+          "  pt_t [1:0] q;\n"
           "  function void t();\n"
-          "    a = '1; s = '1; b = '1; sb = '1; p = 16'h5A00;\n"
-          "    $display(\"%0d %0d %0d %0d %0d %h %h %0d\", $bits(a), $bits(s), "
-          "$bits(b),\n"
-          "             $bits(sb), $bits(p), a, s, p[1].lo);\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", $bits(a),\n"
+          "             $bits(s), $bits(b), $bits(sb), $bits(p), $bits(u),\n"
+          "             $bits(k), $bits(q));\n"
+          "    a = '1; b = '1; p = 32'h12345A00; u = '1; k = '1;\n"
+          "    q = 32'h6789C300;\n"
+          "    $display(\"%h %h %h %h %h %h\", a, b, p, u, k, q);\n"
           "  endfunction\n"
           "endclass\n"
           "module m;\n"
@@ -434,8 +498,61 @@ TEST(PackedArraySimulation,
           "  end\n"
           "endmodule\n",
           f),
-      "32 16 32 16 16 ffffffff ffff 10\n"
-      "64 32 32 16 16 ffffffffffffffff ffffffff 10\n");
+      "32 16 32 16 16 6 10 16\n"
+      "ffffffff ffffffff 5a00 3f 3ff c300\n"
+      "64 32 32 16 16 6 10 16\n"
+      "ffffffffffffffff ffffffff 5a00 3f 3ff c300\n");
+}
+
+TEST(PackedArraySimulation, ElementOfSignedNamedTypeIsSignedInAClassProperty) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "package sp;\n"
+      "  typedef logic signed [7:0] p8_t;\n"
+      "endpackage\n"
+      "import sp::*;\n"
+      "typedef logic signed [7:0] u8_t;\n"
+      "class C;\n"
+      "  typedef logic signed [7:0] s8_t;\n"
+      "  s8_t [1:0] x;\n"
+      "  static s8_t [1:0] sx;\n"
+      "  p8_t [1:0] px;\n"
+      "  u8_t [1:0] ux;\n"
+      "  sp::p8_t [1:0] qx;\n"
+      "  function string own();\n"
+      "    return $sformatf(\"%0d %0d %0d %0d %0d %0d\", x[1], sx[1], px[1],\n"
+      "                     ux[1], qx[1], x[0]);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "class G #(type T = logic [7:0]);\n"
+      "  T [1:0] tx;\n"
+      "  function string own();\n"
+      "    return $sformatf(\"%0d %0d\", tx[1], tx[1] < 0);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  C c;\n"
+      "  G g;\n"
+      "  logic signed [15:0] r, rs;\n"
+      "  initial begin\n"
+      "    c = new;\n"
+      "    g = new;\n"
+      "    c.x = 16'h8001;\n"
+      "    C::sx = 16'hFE02;\n"
+      "    c.px = 16'h8103;\n"
+      "    c.ux = 16'hF004;\n"
+      "    c.qx = 16'h8205;\n"
+      "    g.tx = 16'h8006;\n"
+      "    r = c.x[1];\n"
+      "    rs = C::sx[1];\n"
+      "    $display(\"%s\", c.own());\n"
+      "    $display(\"%h %h %0d %0d %0d\", r, rs, c.px[1] < 0, c.ux[1] < 0,\n"
+      "             c.qx[1] < 0);\n"
+      "    $display(\"%s\", g.own());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "-128 -2 -127 -16 -126 1\nff80 fffe 1 1 1\n128 0\n");
 }
 
 TEST(PackedArraySimulation, PackedArrayOfTypeParameterInAModuleTakesEveryBit) {

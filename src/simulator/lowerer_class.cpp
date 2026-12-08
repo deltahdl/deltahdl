@@ -316,6 +316,7 @@ static bool LayoutHas4StateMember(const StructTypeInfo& layout) {
 struct PropertyScope {
   const ClassDecl& cls;
   const ScopeMap& params;
+  const TypedefMap& types;
 };
 
 static ClassTypeInfo::PropertyInfo PropertyRecord(const ClassMember* member,
@@ -327,13 +328,14 @@ static ClassTypeInfo::PropertyInfo PropertyRecord(const ClassMember* member,
   const StructTypeInfo* in_place =
       w == 0 ? InPlacePackedLayout(type, type_key, ctx) : nullptr;
   if (in_place != nullptr) w = in_place->total_width;
-  if (w == 0) w = EvalTypeWidth(type, {}, scope.params);
+  if (w == 0) w = ClassScopedTypeWidth(type, scope.types, scope.params);
   const StructTypeInfo* layout =
       w == 0 ? StructPropertyLayout(type, type_key, ctx) : nullptr;
   if (w == 0) w = layout ? layout->total_width : DeclaredTypeWidth(type, ctx);
   bool sized = w != 0;
   bool four_state = layout != nullptr ? LayoutHas4StateMember(*layout)
-                                      : Is4stateType(type, {});
+                    : sized ? ClassPropertyIs4State(type, scope.types, ctx)
+                            : Is4stateType(type, {});
   return {member->name,
           sized ? w : 32,
           member->is_static,
@@ -345,7 +347,8 @@ static ClassTypeInfo::PropertyInfo PropertyRecord(const ClassMember* member,
           sized,
           IsRealKind(type.kind),
           type.kind == DataTypeKind::kString,
-          IsSignedType(type, {}),
+          sized ? ClassPropertyIsSigned(type, scope.types, ctx)
+                : IsSignedType(type, {}),
           type_key,
           type.kind == DataTypeKind::kVirtualInterface};
 }
@@ -390,6 +393,7 @@ static void CollectClassMembers(ClassTypeInfo* info, const ClassDecl* cls,
   ScopeMap params = ClassParamScope(cls, constants);
   TypedefMap type_params = TypeParamTypes(cls, {}, ctx);
   TypedefRegistryGuard type_param_guard(&type_params, nullptr);
+  const TypedefMap named = ClassNamedTypes(cls, type_params, ctx);
   for (auto* member : cls->members) {
     if (member->kind == ClassMemberKind::kProperty) {
       const DataType& type = *TypeOfThisNamed(&member->data_type, info, ctx);
@@ -399,9 +403,9 @@ static void CollectClassMembers(ClassTypeInfo* info, const ClassDecl* cls,
         key = NamedPropertyLayoutKey(
             type, PropertyTypeKey(type, *info, *cls, params, ctx), ctx);
       }
-      info->properties.push_back(
-          PropertyRecord(member, ClassPropertyType(type, cls, type_params),
-                         {*cls, params}, key, ctx));
+      info->properties.push_back(PropertyRecord(
+          member, ClassPropertyType(type, cls, type_params),
+          {.cls = *cls, .params = params, .types = named}, key, ctx));
     } else if (member->kind == ClassMemberKind::kMethod && member->method) {
       std::string name(member->method->name);
       info->methods[name] = member->method;
@@ -480,6 +484,8 @@ static void MakeParamArraysStatic(ClassTypeInfo* info, const ClassDecl* cls,
       prop->is_static = true;
   }
   ScopeMap scope = ClassParamScope(cls, constants);
+  const TypedefMap named =
+      ClassNamedTypes(cls, TypeParamTypes(cls, {}, ctx), ctx);
   for (size_t i = 0; i < cls->params.size(); ++i) {
     const auto& [pname, pexpr] = cls->params[i];
     auto dims = cls->param_port_unpacked_dims.find(pname);
@@ -494,7 +500,7 @@ static void MakeParamArraysStatic(ClassTypeInfo* info, const ClassDecl* cls,
     port->is_param = true;
     info->port_param_members.push_back(port);
     info->properties.push_back(PropertyRecord(
-        port, port->data_type, {*cls, scope},
+        port, port->data_type, {.cls = *cls, .params = scope, .types = named},
         PropertyTypeKey(port->data_type, *info, *cls, scope, ctx), ctx));
     ShapeArrayProperty(&info->properties.back(), dims->second, scope, ctx,
                        arena);
