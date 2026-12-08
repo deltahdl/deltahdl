@@ -50,7 +50,8 @@ bool TryFuncClassPropertyWrite(const Expr* lhs, const Logic4Vec& val,
                                    ? method_cls->StaticPropertyOwner(lhs->text)
                                    : nullptr;
   if (owner != nullptr) {
-    owner->static_properties[std::string(lhs->text)] = val;
+    owner->static_properties[std::string(lhs->text)] =
+        CoerceToPropertyType(owner, lhs->text, val, arena);
     owner->NotifyStaticWatchers();
     return true;
   }

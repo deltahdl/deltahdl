@@ -806,4 +806,52 @@ TEST(AssignmentExtensionTruncationSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(AssignmentExtensionTruncationSim,
+     AMethodsWriteToAStaticPropertyTakesThePropertysWidth) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class D;\n"
+          "  static logic [15:0] sl;\n"
+          "  logic [15:0] il;\n"
+          "  function string t();\n"
+          "    string s;\n"
+          "    sl = 32'h12345678; il = 32'h12345678;\n"
+          "    s = $sformatf(\"%0d %h %0d %h\", $bits(sl), sl, $bits(il),\n"
+          "                  il);\n"
+          "    sl = '1; il = '1;\n"
+          "    s = {s, $sformatf(\" %h %h\", sl, il)};\n"
+          "    sl = 'x;\n"
+          "    s = {s, $sformatf(\" %h\", sl)};\n"
+          "    sl = 16'hFFFF;\n"
+          "    sl += 1;\n"
+          "    s = {s, $sformatf(\" %h\", sl)};\n"
+          "    sl = 4'h9; il = 4'h9;\n"
+          "    return {s, $sformatf(\" %h %h\", sl, il)};\n"
+          "  endfunction\n"
+          "  static function void st(); sl = 32'hABCDEF01; endfunction\n"
+          "endclass\n"
+          "class P #(int N = 8);\n"
+          "  static logic [N-1:0] sp;\n"
+          "  static function void w(); sp = 32'h12345678; endfunction\n"
+          "endclass\n"
+          "module m;\n"
+          "  D d;\n"
+          "  initial begin\n"
+          "    d = new;\n"
+          "    $display(\"%s\", d.t());\n"
+          "    D::sl = '1;\n"
+          "    $display(\"%h\", D::sl);\n"
+          "    D::st();\n"
+          "    $display(\"%h\", D::sl);\n"
+          "    P#()::w();\n"
+          "    P#(16)::w();\n"
+          "    $display(\"%h %h\", P#()::sp, P#(16)::sp);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "16 5678 16 5678 ffff ffff xxxx 0000 0009 0009\nffff\nef01\n78 5678\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
