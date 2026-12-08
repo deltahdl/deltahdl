@@ -1,0 +1,266 @@
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cstddef>
+#include <format>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "fixture_simulator.h"
+
+using namespace delta;
+
+namespace {
+
+constexpr std::string_view kNamedType = "  typedef logic signed [3:0] n_t;\n";
+
+constexpr std::string_view kElementArrays =
+    "  logic [1:0][3:0] q [$];\n"
+    "  logic [1:0][3:0] d [];\n"
+    "  logic [1:0][3:0] aa [int];\n"
+    "  logic [1:0][3:0] a [2];\n"
+    "  logic [0:7] rq [$];\n"
+    "  logic [0:7] rd [];\n"
+    "  logic [0:7] ra [string];\n";
+
+constexpr std::string_view kSignedArray = "  n_t [1:0] sq [$];\n";
+
+constexpr std::string_view kElementBody =
+    "    q.push_back(8'hB4);\n"
+    "    d = new[1];\n"
+    "    d[0] = 8'hB4;\n"
+    "    aa[5] = 8'hB4;\n"
+    "    a[1] = 8'hB4;\n"
+    "    rq.push_back(8'h1F);\n"
+    "    rd = new[1];\n"
+    "    rd[0] = 8'h1F;\n"
+    "    ra[\"k\"] = 8'h1F;\n"
+    "    s = {$sformatf(\"%h %b %b %h %b %b\", q[0][1], q[0][1][3:2],\n"
+    "                   q[0][1][0], d[0][1], d[0][1][3:2], d[0][1][0]),\n"
+    "         $sformatf(\" %h %b %b %h %b %b\", aa[5][1], aa[5][1][3:2],\n"
+    "                   aa[5][1][0], a[1][1], a[1][1][3:2], a[1][1][0]),\n"
+    "         $sformatf(\" %b%b%b %b%b%b %b%b%b\", rq[0][0], rq[0][3],\n"
+    "                   rq[0][7], rd[0][0], rd[0][3], rd[0][7], ra[\"k\"][0],\n"
+    "                   ra[\"k\"][3], ra[\"k\"][7]),\n"
+    "         $sformatf(\" %b %b %b\", rq[0][0:3], rd[0][0:3],\n"
+    "                   ra[\"k\"][0:3])};\n"
+    "    q[0][1] = 4'h5;\n"
+    "    q[0][0][3:2] = 2'b11;\n"
+    "    q[0][1][0] = 1'b0;\n"
+    "    d[0][1] = 4'h5;\n"
+    "    d[0][0][3:2] = 2'b11;\n"
+    "    d[0][1][0] = 1'b0;\n"
+    "    aa[5][1] = 4'h5;\n"
+    "    aa[5][0][3:2] = 2'b11;\n"
+    "    aa[5][1][0] = 1'b0;\n"
+    "    a[1][1] = 4'h5;\n"
+    "    a[1][0][3:2] = 2'b11;\n"
+    "    a[1][1][0] = 1'b0;\n"
+    "    rq[0][0] = 1'b1;\n"
+    "    rq[0][7] = 1'b0;\n"
+    "    rd[0][0] = 1'b1;\n"
+    "    rd[0][7] = 1'b0;\n"
+    "    ra[\"k\"][0] = 1'b1;\n"
+    "    ra[\"k\"][7] = 1'b0;\n"
+    "    s = {s, $sformatf(\" %h %h %h %h %h %h %h\", q[0], d[0], aa[5],\n"
+    "                      a[1], rq[0], rd[0], ra[\"k\"])};\n";
+
+constexpr std::string_view kSignedBody =
+    "    sq.push_back(8'hC3);\n"
+    "    s = {s, $sformatf(\" %0d %0d\", sq[0][1], sq[0][0])};\n";
+
+constexpr std::string_view kElementPrinted =
+    "b 10 1 b 10 1 b 10 1 b 10 1 011 011 011 0001 0001 0001 4c 4c 4c 4c 9e "
+    "9e 9e";
+
+std::vector<std::string> ElementSelectPlaces() {
+  const std::string kArrays =
+      std::string(kElementArrays) + std::string(kSignedArray);
+  const std::string kDecls = std::string(kNamedType) + kArrays;
+  const std::string kBody =
+      std::string(kElementBody) + std::string(kSignedBody);
+  const std::string kRun = "  function string run();\n    string s;\n" + kBody +
+                           "    return s;\n  endfunction\n";
+  const std::string kShow = "  initial $display(\"%s\", run());\n";
+  return {
+      "module m;\n" + kDecls + kRun + kShow + "endmodule\n",
+      "package pk;\n" + kDecls + "endpackage\nmodule m;\n  import pk::*;\n" +
+          kRun + kShow + "endmodule\n",
+      kDecls + "module m;\n" + kRun + kShow + "endmodule\n",
+      "module m;\n  function automatic string run();\n" + kDecls +
+          "    string s;\n" + kBody + "    return s;\n  endfunction\n" + kShow +
+          "endmodule\n",
+      "module m;\n  task automatic t(output string s);\n" + kDecls + kBody +
+          "  endtask\n  initial begin\n    string s;\n    t(s);\n"
+          "    $display(\"%s\", s);\n  end\nendmodule\n",
+      "module m;\n  typedef logic signed [3:0] n_t;\n"
+      "  function automatic string g(logic [1:0][3:0] q [$],\n"
+      "      logic [1:0][3:0] d [], logic [1:0][3:0] aa [int],\n"
+      "      logic [1:0][3:0] a [2], logic [0:7] rq [$], logic [0:7] rd [],\n"
+      "      logic [0:7] ra [string], n_t [1:0] sq [$]);\n"
+      "    string s;\n" +
+          kBody + "    return s;\n  endfunction\n" + kArrays +
+          "  initial $display(\"%s\", g(q, d, aa, a, rq, rd, ra, sq));\n"
+          "endmodule\n",
+  };
+}
+
+TEST(VariableSizeElementSelectSim, SelectsWithinAnElementUseItsPackedDims) {
+  for (const std::string& src : ElementSelectPlaces()) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), std::string(kElementPrinted) + " -4 3\n")
+        << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
+}
+
+constexpr std::string_view kElementParams =
+    "  typedef logic signed [3:0] n_t;\n"
+    "  parameter logic [1:0][3:0] PQ [$] = '{8'hB4};\n"
+    "  parameter logic [1:0][3:0] PD [] = '{8'hB4};\n"
+    "  parameter logic [1:0][3:0] PA [int] = '{5: 8'hB4};\n"
+    "  parameter logic [1:0][3:0] PF [2] = '{8'h00, 8'hB4};\n"
+    "  parameter logic [0:7] PR [$] = '{8'h1F};\n"
+    "  parameter logic [0:7] PRD [] = '{8'h1F};\n"
+    "  parameter logic [0:7] PRA [string] = '{\"k\": 8'h1F};\n"
+    "  parameter n_t [1:0] PS [$] = '{8'hC3};\n";
+
+std::string ElementParamReads(std::string_view p) {
+  return std::format(
+      "  initial begin\n"
+      "    $display(\"%h %b %b %h %b %b %h %b %b %h %b %b\",\n"
+      "        {0}PQ[0][1], {0}PQ[0][1][3:2], {0}PQ[0][1][0], {0}PD[0][1],\n"
+      "        {0}PD[0][1][3:2], {0}PD[0][1][0], {0}PA[5][1],\n"
+      "        {0}PA[5][1][3:2], {0}PA[5][1][0], {0}PF[1][1],\n"
+      "        {0}PF[1][1][3:2], {0}PF[1][1][0]);\n"
+      "    $display(\"%b%b%b %b%b%b %b%b%b %0d %0d %b %b %b\", {0}PR[0][0],\n"
+      "        {0}PR[0][3], {0}PR[0][7], {0}PRD[0][0], {0}PRD[0][3],\n"
+      "        {0}PRD[0][7], {0}PRA[\"k\"][0], {0}PRA[\"k\"][3],\n"
+      "        {0}PRA[\"k\"][7], {0}PS[0][1], {0}PS[0][0], {0}PR[0][0:3],\n"
+      "        {0}PRD[0][0:3], {0}PRA[\"k\"][0:3]);\n"
+      "  end\n",
+      p);
+}
+
+TEST(VariableSizeElementSelectSim,
+     AParameterElementSelectUsesItsPackedDimsInEachScope) {
+  const std::string kParams(kElementParams);
+  const std::vector<std::string> kPlaces = {
+      "module m;\n" + kParams + ElementParamReads("") + "endmodule\n",
+      "package pk;\n" + kParams + "endpackage\nmodule m;\n" +
+          ElementParamReads("pk::") + "endmodule\n",
+      kParams + "module m;\n" + ElementParamReads("") + "endmodule\n",
+  };
+  for (const std::string& src : kPlaces) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f),
+              "b 10 1 b 10 1 b 10 1 b 10 1\n"
+              "011 011 011 -4 3 0001 0001 0001\n")
+        << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
+}
+
+constexpr std::array<std::string_view, 6> kClassElementParams = {
+    "parameter logic [1:0][3:0] D [] = '{8'h00, 8'hB4}",
+    "parameter logic [1:0][3:0] Q [$] = '{8'hB4}",
+    "parameter logic [1:0][3:0] AA [int] = '{5: 8'hB4}",
+    "parameter logic [1:0][3:0] A [2] = '{8'h00, 8'hB4}",
+    "parameter logic [0:7] R [$] = '{8'h1F}",
+    "parameter n_t [1:0] SQ [$] = '{8'hC3}",
+};
+
+std::string ClassElementParamReads(std::string_view p) {
+  return std::format(
+      "$sformatf(\"%h %b %b %h %b %b %h %b %b %h %b %b %b%b%b %b %0d %0d\",\n"
+      "        {0}D[1][1], {0}D[1][1][3:2], {0}D[1][1][0], {0}Q[0][1],\n"
+      "        {0}Q[0][1][3:2], {0}Q[0][1][0], {0}AA[5][1],\n"
+      "        {0}AA[5][1][3:2], {0}AA[5][1][0], {0}A[1][1],\n"
+      "        {0}A[1][1][3:2], {0}A[1][1][0], {0}R[0][0], {0}R[0][3],\n"
+      "        {0}R[0][7], {0}R[0][0:3], {0}SQ[0][1], {0}SQ[0][0])",
+      p);
+}
+
+std::string ClassElementParamPlace(bool in_ports) {
+  std::string src = "typedef logic signed [3:0] n_t;\nclass C";
+  src += in_ports ? " #(" : ";\n";
+  for (std::size_t i = 0; i < kClassElementParams.size(); ++i) {
+    src += in_ports ? std::format("{}\n    {}", i == 0 ? "" : ",",
+                                  kClassElementParams[i])
+                    : std::format("  {};\n", kClassElementParams[i]);
+  }
+  if (in_ports) src += ");\n";
+  const std::string kScope = in_ports ? "C#()::" : "C::";
+  return src + "  static function string st();\n    return " +
+         ClassElementParamReads("") +
+         ";\n  endfunction\n  function string n();\n    return " +
+         ClassElementParamReads("") +
+         ";\n  endfunction\nendclass\nmodule m;\n  C c = new;\n"
+         "  initial begin\n    $display(\"%s\", " +
+         kScope + "st());\n    $display(\"%s\", c.n());\n" +
+         "    $display(\"%s\", " + ClassElementParamReads(kScope) +
+         ");\n  end\nendmodule\n";
+}
+
+TEST(VariableSizeElementSelectSim,
+     AClassParameterElementSelectUsesItsPackedDimsInEachMethodAndScope) {
+  for (const bool kInPorts : {false, true}) {
+    SimFixture f;
+    const std::string kSrc = ClassElementParamPlace(kInPorts);
+    EXPECT_EQ(RunCapture(kSrc, f),
+              "b 10 1 b 10 1 b 10 1 b 10 1 011 0001 -4 3\n"
+              "b 10 1 b 10 1 b 10 1 b 10 1 011 0001 -4 3\n"
+              "b 10 1 b 10 1 b 10 1 b 10 1 011 0001 -4 3\n")
+        << kSrc;
+    EXPECT_FALSE(f.has_errors) << kSrc;
+  }
+}
+
+std::string HandleSelects(std::string_view p) {
+  return std::format(
+      "    {0}q[0][1] = 4'h9;\n"
+      "    {0}d[0][1][3:2] = 2'b10;\n"
+      "    {0}aa[5][0][0] = 1'b1;\n"
+      "    {0}a[1][1][0] = 1'b1;\n"
+      "    $display(\"%h %b %b %h %h %h %h\", {0}q[0][1], {0}d[0][1][3:2],\n"
+      "             {0}aa[5][1][0], {0}q[0], {0}d[0], {0}aa[5], {0}a[1]);\n",
+      p);
+}
+
+std::string StaticDecls(std::string_view decls) {
+  std::string out;
+  std::size_t pos = 0;
+  while (pos < decls.size()) {
+    const std::size_t kEnd = decls.find('\n', pos);
+    out += "  static" + std::string(decls.substr(pos + 1, kEnd - pos));
+    pos = kEnd + 1;
+  }
+  return out;
+}
+
+TEST(VariableSizeElementSelectSim,
+     AClassPropertyElementSelectWorksThroughAHandleAndTheClassScope) {
+  const std::string kBody(kElementBody);
+  const std::string kRun = "function string run();\n    string s;\n" + kBody +
+                           "    return s;\n  endfunction\n";
+  const std::vector<std::string> kPlaces = {
+      "class C;\n" + std::string(kElementArrays) + "  " + kRun +
+          "endclass\nmodule m;\n  C c = new;\n"
+          "  initial begin\n    $display(\"%s\", c.run());\n" +
+          HandleSelects("c.") + "  end\nendmodule\n",
+      "class C;\n" + StaticDecls(kElementArrays) + "  static " + kRun +
+          "endclass\nmodule m;\n"
+          "  initial begin\n    $display(\"%s\", C::run());\n" +
+          HandleSelects("C::") + "  end\nendmodule\n",
+  };
+  for (const std::string& src : kPlaces) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f),
+              std::string(kElementPrinted) + "\n9 10 0 9c 8c 4d 5c\n")
+        << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
+}
+
+}  // namespace

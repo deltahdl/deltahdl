@@ -136,6 +136,7 @@ static void BindAssocArg(const AssocArrayObject* src, const FunctionArg& formal,
   dst->is_wildcard = src->is_wildcard;
   dst->is_4state = src->is_4state;
   dst->is_signed = DeclaredTypeIsSigned(formal.data_type, ctx);
+  ShapePackedElements(&formal.data_type, dst, ctx, arena);
   dst->index_class = src->index_class;
   dst->index_type_name = src->index_type_name;
 }
@@ -324,6 +325,7 @@ static bool TryBindQueueArg(QueueObject* src_q, const QueueFormal& site,
   auto* dst_q = ctx.CreateQueue(formal.name, src_q->elem_width, src_q->max_size,
                                 src_q->is_4state);
   dst_q->is_signed = DeclaredTypeIsSigned(formal.data_type, ctx);
+  ShapePackedElements(&formal.data_type, dst_q, ctx, arena);
   BindNamedLayout(formal.name, formal.data_type, ctx);
   if (formal.direction != Direction::kOutput) {
     dst_q->elements.reserve(src_q->elements.size());

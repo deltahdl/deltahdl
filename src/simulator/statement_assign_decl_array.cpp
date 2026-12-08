@@ -11,8 +11,10 @@
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
+#include "parser/ast_type.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
@@ -45,6 +47,7 @@ struct BlockArrayLeaves {
   bool is_signed = false;
   bool is_4state = true;
   bool is_string = false;
+  const DataType* type = nullptr;
 };
 }  // namespace
 
@@ -70,6 +73,7 @@ static void CreateBlockArrayLeaves(const BlockArrayLeaves& b, size_t d,
     leaf->is_4state = b.is_4state;
     leaf->is_string = b.is_string;
     if (!b.is_4state) leaf->value = MakeLogic4VecVal(b.arena, b.elem_width, 0);
+    RecordPackedRange(b.type, leaf, b.ctx, b.arena);
     return;
   }
   int64_t low = b.dims[d].Low();
@@ -108,10 +112,15 @@ void CreateBlockArrayElements(const Stmt* stmt, uint32_t elem_width,
   }
   ctx.RegisterArrayInScope(stmt->var_name, info);
   CreateBlockArrayLeaves(
-      BlockArrayLeaves{dims, elem_width, ctx, arena,
-                       DeclaredTypeIsSigned(stmt->var_decl_type, ctx),
-                       info.is_4state,
-                       DeclaredTypeIsString(stmt->var_decl_type, ctx)},
+      BlockArrayLeaves{
+          .dims = dims,
+          .elem_width = elem_width,
+          .ctx = ctx,
+          .arena = arena,
+          .is_signed = DeclaredTypeIsSigned(stmt->var_decl_type, ctx),
+          .is_4state = info.is_4state,
+          .is_string = DeclaredTypeIsString(stmt->var_decl_type, ctx),
+          .type = &stmt->var_decl_type},
       0, ctx.ActiveInstancePrefix() + std::string(stmt->var_name));
 }
 

@@ -12,6 +12,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -88,6 +89,14 @@ const DataType* ClassNameType(const ClassTypeInfo* type,
   return ClassNameDeclOf(type, name).type;
 }
 
+const DataType* ClassPropertyTypeOfRoot(const Expr* root, SimContext& ctx) {
+  FieldTarget target = root->kind == ExprKind::kMemberAccess
+                           ? ResolveFieldTarget(root, ctx)
+                           : ResolveBarePropertyTarget(root->text, ctx);
+  return target.type != nullptr ? ClassNameType(target.type, target.field)
+                                : nullptr;
+}
+
 static std::vector<std::pair<Expr*, Expr*>> PackedDimsOf(const DataType& dt) {
   std::vector<std::pair<Expr*, Expr*>> dims;
   if (dt.packed_dim_left != nullptr)
@@ -110,6 +119,18 @@ std::optional<PackedLevel> ClassNameLevel(const ClassTypeInfo* type,
                     SelectBoundValue(EvalExpr(dims[depth].second, ctx, arena))};
   auto span = static_cast<uint32_t>(range.HighIndex() - range.LowIndex() + 1);
   return PackedLevel{range, width / span};
+}
+
+bool ClassNameSelectsSigned(const ClassTypeInfo* type, std::string_view name,
+                            size_t depth, SimContext& ctx) {
+  ClassNameDecl named = ClassNameDeclOf(type, name);
+  if (named.type == nullptr || named.type->kind != DataTypeKind::kNamed)
+    return false;
+  if (depth + 1 != named.unpacked + PackedDimsOf(*named.type).size())
+    return false;
+  const ModuleItem* item = TypedefItemSeenFrom(*named.type, type, ctx);
+  return DeclaredTypeIsSigned(
+      item != nullptr ? item->typedef_type : *named.type, ctx);
 }
 
 std::optional<PackedRange> CalledFunctionRange(const Expr* base, uint32_t width,

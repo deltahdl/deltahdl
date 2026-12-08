@@ -169,9 +169,14 @@ std::optional<PackedRange> PropertyDeclaredRange(const ClassTypeInfo* type,
 
 const DataType* ClassNameType(const ClassTypeInfo* type, std::string_view name);
 
+const DataType* ClassPropertyTypeOfRoot(const Expr* root, SimContext& ctx);
+
 std::optional<PackedLevel> ClassNameLevel(const ClassTypeInfo* type,
                                           std::string_view name, size_t depth,
                                           uint32_t width, SimContext& ctx);
+
+bool ClassNameSelectsSigned(const ClassTypeInfo* type, std::string_view name,
+                            size_t depth, SimContext& ctx);
 
 std::optional<PackedRange> CalledFunctionRange(const Expr* base, uint32_t width,
                                                SimContext& ctx, Arena& arena);

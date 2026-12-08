@@ -92,6 +92,7 @@ static void MarkFixedElementArray(const Stmt* stmt, Holder* q, SimContext& ctx,
 
 static void MarkElementQueues(const Stmt* stmt, QueueObject* q, SimContext& ctx,
                               Arena& arena) {
+  ShapePackedElements(&stmt->var_decl_type, q, ctx, arena);
   MarkFixedElementArray(stmt, q, ctx, arena);
   ElementQueues queues = ElementQueuesOf(stmt, ctx);
   if (queues.type == nullptr) return;
@@ -134,6 +135,7 @@ static bool CreateBlockAssocArray(const Stmt* stmt, uint32_t elem_width,
       stmt->var_name, elem_width, IsStringIndexDim(dim, ctx),
       AssocIndexSpec(dim, DeclaredTypeIs4State(stmt->var_decl_type, ctx), ctx));
   aa->is_signed = DeclaredTypeIsSigned(stmt->var_decl_type, ctx);
+  ShapePackedElements(&stmt->var_decl_type, aa, ctx, arena);
   MarkFixedElementArray(stmt, aa, ctx, arena);
   if (queue_type != nullptr) {
     aa->elements_are_queues = true;

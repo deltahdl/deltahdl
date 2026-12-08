@@ -155,6 +155,7 @@ static QueueObject* CreateParamQueue(const RtlirParamDecl& p, const Expr* dim,
   QueueObject* q =
       ctx.CreateQueue(full, shape.width, QueueDimMaxSize(dim), is_4state);
   q->is_signed = shape.is_signed;
+  ShapePackedElements(ParamValueType(p), q, ctx, arena);
   if (dim != nullptr) return q;
   ArrayInfo info;
   info.is_dynamic = true;
@@ -180,6 +181,7 @@ static AssocArrayObject* CreateParamAssoc(const RtlirParamDecl& p,
       ctx.CreateAssocArray(full, shape.width, IsStringIndexDim(dim, ctx),
                            AssocIndexSpec(dim, is_4state, ctx));
   aa->is_signed = shape.is_signed;
+  ShapePackedElements(&value_type, aa, ctx, arena);
   return aa;
 }
 

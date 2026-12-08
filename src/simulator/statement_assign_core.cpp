@@ -18,6 +18,7 @@
 #include "simulator/covergroup_instance.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_assoc_class_handles.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_class_array.h"
@@ -317,6 +318,22 @@ static void WriteMemberSelect(const Expr* lhs, const Logic4Vec& rhs_val,
   PerformBlockingAssign(lhs->base, base, ctx, arena);
 }
 
+static bool SelectsWithinAHeldElement(const Expr* lhs, SimContext& ctx,
+                                      Arena& arena) {
+  const Expr* root = lhs;
+  size_t depth = 0;
+  for (; root->kind == ExprKind::kSelect; root = root->base) ++depth;
+  if (depth < 2) return false;
+  const QueueObject* q = FindQueueOfBase(root, ctx, arena);
+  const AssocArrayObject* aa =
+      q == nullptr ? FindAssocArrayOfBase(root, ctx, arena) : nullptr;
+  const Variable* shape = q != nullptr    ? q->element_shape
+                          : aa != nullptr ? aa->element_shape
+                                          : nullptr;
+  if (shape != nullptr) return true;
+  return ClassPropertyTypeOfRoot(root, ctx) != nullptr;
+}
+
 bool TrySelectBlockingAssign(const Expr* lhs, Logic4Vec& rhs_val,
                              SimContext& ctx, Arena& arena) {
   if (TryStructArrayMemberWrite(lhs, rhs_val, ctx, arena)) return true;
@@ -333,6 +350,10 @@ bool TrySelectBlockingAssign(const Expr* lhs, Logic4Vec& rhs_val,
   if (TryWriteStringPropertyChar(lhs, rhs_val, ctx, arena)) return true;
   if (TryWriteClassPropertyPart(lhs, rhs_val, ctx, arena)) return true;
   if (TryWriteStringElementChar(lhs, rhs_val, ctx, arena)) return true;
+  if (SelectsWithinAHeldElement(lhs, ctx, arena)) {
+    WriteMemberSelect(lhs, rhs_val, ctx, arena);
+    return true;
+  }
   if (TryCompoundElementWrite(lhs, rhs_val, ctx, arena)) return true;
   auto* var = ResolveLhsVariable(lhs, ctx);
   if (TryWriteStringVariableChar(var, lhs, rhs_val, ctx, arena)) return true;

@@ -507,11 +507,20 @@ static void InitPackageDataItem(const ModuleItem* item, std::string_view pkg,
   InitPackageCarrier(item->init_expr, key, found->second, ctx, arena);
 }
 
+static void ShareElementShape(std::string_view key, const Variable* var,
+                              SimContext& ctx) {
+  if (QueueObject* q = ctx.FindQueue(key)) q->element_shape = var;
+  if (AssocArrayObject* aa = ctx.FindAssocArray(key)) aa->element_shape = var;
+}
+
 static void RecordPackageDataRange(const ModuleItem* item, std::string_view pkg,
                                    SimContext& ctx, Arena& arena) {
   if (!DeclaresPackageData(item)) return;
-  RecordPackedRange(&WithPackageOwnType(item, pkg, ctx, arena)->data_type,
-                    ctx.FindVariable(PackageDataKey(item, pkg)), ctx, arena);
+  const std::string kKey = PackageDataKey(item, pkg);
+  Variable* var = ctx.FindVariable(kKey);
+  RecordPackedRange(&WithPackageOwnType(item, pkg, ctx, arena)->data_type, var,
+                    ctx, arena);
+  ShareElementShape(kKey, var, ctx);
 }
 
 static bool IsRunningVectorTypedef(const ModuleItem* item) {

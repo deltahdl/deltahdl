@@ -221,6 +221,17 @@ TEST(PackedArraySimulation, ElementOfABlockLocalSignedTypedefIsSigned) {
       "    s = 4'hC;\n"
       "    return $sformatf(\"%0d %0d\", u[1], s);\n"
       "  endfunction\n"
+      "  function automatic string held();\n"
+      "    typedef logic signed [3:0] n_t;\n"
+      "    n_t [1:0] sq [$];\n"
+      "    n_t [1:0] sd [];\n"
+      "    n_t [1:0] sa [int];\n"
+      "    sq.push_back(8'hC3);\n"
+      "    sd = new[1];\n"
+      "    sd[0] = 8'hA5;\n"
+      "    sa[2] = 8'h9B;\n"
+      "    return $sformatf(\"%0d %0d %0d\", sq[0][1], sd[0][1], sa[2][0]);\n"
+      "  endfunction\n"
       "  initial begin : b\n"
       "    typedef logic signed [3:0] k_t;\n"
       "    k_t [1:0] kp;\n"
@@ -231,7 +242,8 @@ TEST(PackedArraySimulation, ElementOfABlockLocalSignedTypedefIsSigned) {
       "    tk(r);\n"
       "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", kp[1], af(), sf(), r,\n"
       "             pk::pf(), c.cm(), chain());\n"
-      "    $display(\"%0d %s %s\", outer(), wide(), plain());\n"
+      "    $display(\"%0d %s %s %s\", outer(), wide(), plain(),\n"
+      "             held());\n"
       "  end\n"
       "  initial begin\n"
       "    typedef logic signed [3:0] u_t;\n"
@@ -241,7 +253,7 @@ TEST(PackedArraySimulation, ElementOfABlockLocalSignedTypedefIsSigned) {
       "  end\n"
       "endmodule\n",
       f);
-  EXPECT_EQ(out, "-4 -4 -4 -4 -4 -4 -4\n-4 -61 12 12 -4\n-4 3\n");
+  EXPECT_EQ(out, "-4 -4 -4 -4 -4 -4 -4\n-4 -61 12 12 -4 -4 -6 -5\n-4 3\n");
   EXPECT_FALSE(f.has_errors);
 }
 

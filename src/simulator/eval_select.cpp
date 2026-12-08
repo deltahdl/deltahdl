@@ -13,6 +13,7 @@
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_class_array.h"
@@ -393,18 +394,44 @@ static const Variable* CompoundSelectVariable(const Expr* select,
                                                      : nullptr;
 }
 
+struct ElementHolder {
+  bool found = false;
+  const Variable* shape = nullptr;
+};
+
+static ElementHolder ElementHolderOf(std::string_view name, SimContext& ctx) {
+  if (const QueueObject* q = ctx.FindQueue(name))
+    return {.found = true, .shape = q->element_shape};
+  if (const AssocArrayObject* aa = ctx.FindAssocArray(name))
+    return {.found = true, .shape = aa->element_shape};
+  return {};
+}
+
+static ElementHolder ElementHolderOfBase(const Expr* base, SimContext& ctx,
+                                         Arena& arena) {
+  if (const QueueObject* q = FindQueueOfBase(base, ctx, arena))
+    return {.found = true, .shape = q->element_shape};
+  if (const AssocArrayObject* aa = FindAssocArrayOfBase(base, ctx, arena))
+    return {.found = true, .shape = aa->element_shape};
+  return {};
+}
+
 static SelectBaseObject FindSelectBaseObject(const Expr* base, SimContext& ctx,
                                              Arena& arena) {
   size_t depth = 0;
   for (const Expr* p = base; p != nullptr; p = p->base, ++depth) {
     if (p->kind == ExprKind::kIdentifier) {
-      bool holds_elements =
-          depth > 0 && (ctx.FindQueue(p->text) != nullptr ||
-                        ctx.FindAssocArray(p->text) != nullptr);
-      return {holds_elements ? nullptr : ctx.FindVariable(p->text), depth};
+      ElementHolder holder =
+          depth > 0 ? ElementHolderOf(p->text, ctx) : ElementHolder{};
+      if (holder.found) return {.var = holder.shape, .depth = depth - 1};
+      return {.var = ctx.FindVariable(p->text), .depth = depth};
     }
-    if (p->kind == ExprKind::kMemberAccess)
-      return {FindMemberAccessVariable(p, ctx, arena), depth};
+    if (p->kind == ExprKind::kMemberAccess) {
+      ElementHolder holder =
+          depth > 0 ? ElementHolderOfBase(p, ctx, arena) : ElementHolder{};
+      if (holder.found) return {.var = holder.shape, .depth = depth - 1};
+      return {.var = FindMemberAccessVariable(p, ctx, arena), .depth = depth};
+    }
     if (p->kind != ExprKind::kSelect) break;
     if (const Variable* var = CompoundSelectVariable(p, ctx, arena))
       return {var, depth};
@@ -424,9 +451,7 @@ static SelectRoot RootOfSelects(const Expr* base) {
   return root;
 }
 
-static std::optional<PackedLevel> SelectedClassNameLevel(SelectRoot root,
-                                                         uint32_t width,
-                                                         SimContext& ctx) {
+static FieldTarget SelectedClassTarget(SelectRoot root, SimContext& ctx) {
   FieldTarget target;
   if (root.expr->kind == ExprKind::kMemberAccess) {
     target = ResolveFieldTarget(root.expr, ctx);
@@ -435,7 +460,15 @@ static std::optional<PackedLevel> SelectedClassNameLevel(SelectRoot root,
   }
   if (target.type == nullptr || (target.kind != FieldTarget::Kind::kProperty &&
                                  target.kind != FieldTarget::Kind::kStatic))
-    return std::nullopt;
+    return {};
+  return target;
+}
+
+static std::optional<PackedLevel> SelectedClassNameLevel(SelectRoot root,
+                                                         uint32_t width,
+                                                         SimContext& ctx) {
+  FieldTarget target = SelectedClassTarget(root, ctx);
+  if (target.type == nullptr) return std::nullopt;
   return ClassNameLevel(target.type, target.field, root.depth, width, ctx);
 }
 
@@ -584,7 +617,11 @@ static Logic4Vec EvalStringByteSelect(const Logic4Vec& base_val, uint64_t idx,
 static bool SelectsSignedElement(const Expr* expr, SimContext& ctx,
                                  Arena& arena) {
   SelectBaseObject obj = FindSelectBaseObject(expr->base, ctx, arena);
-  return obj.var != nullptr && obj.var->signed_elem_depth == obj.depth;
+  if (obj.var != nullptr) return obj.var->signed_elem_depth == obj.depth;
+  SelectRoot root = RootOfSelects(expr->base);
+  FieldTarget target = SelectedClassTarget(root, ctx);
+  return target.type != nullptr &&
+         ClassNameSelectsSigned(target.type, target.field, root.depth, ctx);
 }
 
 static std::optional<Logic4Vec> TryPackedElementSelect(

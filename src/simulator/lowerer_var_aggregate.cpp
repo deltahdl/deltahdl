@@ -102,6 +102,7 @@ static const AssocArrayObject* ElementAssocTemplate(
 
 void ShapeQueueElements(QueueObject* q, const RtlirVariable& var,
                         SimContext& ctx, Arena& arena) {
+  ShapePackedElements(var.dtype, q, ctx, arena);
   q->elements_are_queues = var.elements_are_queues;
   ApplyElementShape(q, var.element);
   q->element_subject = ElementArraySubject(var, ctx, arena);
@@ -109,6 +110,7 @@ void ShapeQueueElements(QueueObject* q, const RtlirVariable& var,
 
 void ShapeAssocElements(AssocArrayObject* aa, const RtlirVariable& var,
                         SimContext& ctx, Arena& arena) {
+  ShapePackedElements(var.dtype, aa, ctx, arena);
   aa->element_subject = ElementArraySubject(var, ctx, arena);
   aa->elements_are_queues = var.elements_are_queues;
   aa->nested_queue_levels = var.element.nested_queue_levels;

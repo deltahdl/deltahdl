@@ -21,6 +21,7 @@
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -478,11 +479,7 @@ bool TryWriteClassArrayElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
   element.is_signed = ref.prop->is_signed;
   const ClassTypeInfo* type =
       ref.static_owner != nullptr ? ref.static_owner : ref.obj->type;
-  if (auto range = PropertyDeclaredRange(type, ref.prop->name,
-                                         element.value.width, ctx, arena)) {
-    element.packed_range = *range;
-    element.has_packed_range = true;
-  }
+  RecordPackedRange(ClassNameType(type, ref.prop->name), &element, ctx, arena);
   WriteBitSelect(&element, lhs, rhs_val, ctx, arena);
   StoreClassArrayElement(ref, index, element.value, ctx, arena);
   return true;

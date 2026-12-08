@@ -124,6 +124,30 @@ void RecordPackedRange(const DataType* dt, Variable* v, SimContext& ctx,
     v->signed_elem_depth = depth;
 }
 
+static Variable* NewElementShape(const DataType* dt, uint32_t width,
+                                 SimContext& ctx, Arena& arena) {
+  auto* shape = arena.Create<Variable>();
+  shape->value = MakeLogic4Vec(arena, width);
+  RecordPackedRange(dt, shape, ctx, arena);
+  return shape;
+}
+
+void ShapePackedElements(const DataType* dt, QueueObject* q, SimContext& ctx,
+                         Arena& arena) {
+  Variable* shape = NewElementShape(dt, q->elem_width, ctx, arena);
+  shape->is_4state = q->is_4state;
+  shape->is_signed = q->is_signed;
+  q->element_shape = shape;
+}
+
+void ShapePackedElements(const DataType* dt, AssocArrayObject* aa,
+                         SimContext& ctx, Arena& arena) {
+  Variable* shape = NewElementShape(dt, aa->elem_width, ctx, arena);
+  shape->is_4state = aa->is_4state;
+  shape->is_signed = aa->is_signed;
+  aa->element_shape = shape;
+}
+
 static bool EveryNameHasStorage(const Expr* expr, SimContext& ctx) {
   std::vector<const Expr*> scoped;
   ForEachEvaluatedSubExpr(expr, [&](const Expr* e) {

@@ -65,6 +65,10 @@ void ShapeQueueElements(QueueObject* q, const RtlirVariable& var,
                         SimContext& ctx, Arena& arena);
 void ShapeAssocElements(AssocArrayObject* aa, const RtlirVariable& var,
                         SimContext& ctx, Arena& arena);
+void ShapePackedElements(const DataType* dt, QueueObject* q, SimContext& ctx,
+                         Arena& arena);
+void ShapePackedElements(const DataType* dt, AssocArrayObject* aa,
+                         SimContext& ctx, Arena& arena);
 void ShapeElementsOfDims(std::span<const Expr* const> dims,
                          uint32_t queue_levels, RtlirVariable& var,
                          SimContext& ctx, Arena& arena);

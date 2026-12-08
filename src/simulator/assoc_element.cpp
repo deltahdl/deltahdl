@@ -12,6 +12,7 @@
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -146,8 +147,9 @@ bool TryWriteAssocElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
   Variable elem;
   elem.value = *entry;
   elem.is_4state = aa->is_4state;
-  const Variable* decl = nullptr;
-  if (owner == nullptr && lhs->base->base->kind == ExprKind::kIdentifier)
+  const Variable* decl = aa->element_shape;
+  if (decl == nullptr && owner == nullptr &&
+      lhs->base->base->kind == ExprKind::kIdentifier)
     decl = ctx.FindVariable(lhs->base->base->text);
   if (decl != nullptr) {
     elem.is_4state = decl->is_4state;
@@ -155,6 +157,9 @@ bool TryWriteAssocElementBits(const Expr* lhs, const Logic4Vec& rhs_val,
     elem.packed_elem_width = decl->packed_elem_width;
     elem.has_packed_range = decl->has_packed_range;
     elem.packed_range = decl->packed_range;
+  } else {
+    RecordPackedRange(ClassPropertyTypeOfRoot(lhs->base->base, ctx), &elem, ctx,
+                      arena);
   }
   WriteBitSelect(&elem, lhs, rhs_val, ctx, arena);
   *entry = elem.value;
