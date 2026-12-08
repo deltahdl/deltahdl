@@ -152,6 +152,8 @@ uint32_t SelectExprWidth(const Variable& var, const Expr* sel, SimContext& ctx,
 
 uint32_t ConcatLhsElemWidth(const Expr* e, SimContext& ctx, Arena& arena);
 
+bool NamesMethodProperty(const Expr* e, SimContext& ctx);
+
 struct SelectedElementMember {
   const StructTypeInfo* layout = nullptr;
   const StructFieldInfo* field = nullptr;

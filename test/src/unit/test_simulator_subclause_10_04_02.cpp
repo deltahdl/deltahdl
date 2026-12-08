@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "helpers_lower_run.h"
@@ -538,6 +539,53 @@ TEST(NonblockingAssignSim, EqualDelayUpdatesOfOneBlockLandInExecutionOrder) {
                        f),
             "1\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+constexpr std::string_view kMethodNbaClasses =
+    "class K;\n"
+    "  logic [63:0] a;\n"
+    "  logic [63:0] c;\n"
+    "  static logic [7:0] s;\n"
+    "  task n1(); a <= '1; endtask\n"
+    "  task n2(); {c, s} <= 72'h12_3456_789A_BCDE_F0AB; endtask\n"
+    "endclass\n";
+
+constexpr std::string_view kMethodNbaRun =
+    "  K k;\n"
+    "  initial begin\n"
+    "    k = new; k.a = 0; k.c = 0;\n"
+    "    k.n1();\n"
+    "    $display(\"%h\", k.a);\n"
+    "    #1 $display(\"%h\", k.a);\n"
+    "    k.n2();\n"
+    "    #1 $display(\"%h %h\", k.c, K::s);\n";
+
+TEST(NonblockingAssignSim, AMethodsNonblockingWriteUpdatesThePropertyItNames) {
+  const std::string kClasses(kMethodNbaClasses);
+  const std::string kPlaces[] = {
+      kClasses + "module m;\n",
+      "package pk;\n" + kClasses + "endpackage\nmodule m;\n  import pk::*;\n",
+      "module m;\n" + kClasses,
+  };
+  const std::string kExpected =
+      "0000000000000000\n"
+      "ffffffffffffffff\n"
+      "123456789abcdef0 ab\n";
+  for (const std::string& place : kPlaces) {
+    for (bool module_vars : {false, true}) {
+      std::string source = place;
+      if (module_vars)
+        source += "  logic [31:0] a; logic [7:0] c; logic [15:0] s;\n";
+      source += std::string(kMethodNbaRun);
+      if (module_vars) source += "    $display(\"%h %h %h\", a, c, s);\n";
+      source += "  end\nendmodule\n";
+      SCOPED_TRACE(source);
+      SimFixture f;
+      EXPECT_EQ(RunCapture(source, f),
+                module_vars ? kExpected + "xxxxxxxx xx xxxx\n" : kExpected);
+      EXPECT_FALSE(f.diag.HasErrors());
+    }
+  }
 }
 
 }  // namespace

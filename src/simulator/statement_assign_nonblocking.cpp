@@ -473,12 +473,22 @@ static void ScheduleResolvedFieldNba(const FieldTarget& target,
   ScheduleNbaEvent(event, delay_ticks, ctx);
 }
 
+static bool TryScheduleMethodPropertyNba(const Stmt* stmt,
+                                         const NbaSample& sample,
+                                         uint64_t delay_ticks, SimContext& ctx,
+                                         Arena& arena) {
+  if (!NamesMethodProperty(stmt->lhs, ctx)) return false;
+  ScheduleFieldNba(stmt->lhs, sample, delay_ticks, ctx, arena);
+  return true;
+}
+
 static bool TryScheduleElsewhere(const Stmt* stmt, const NbaSample& sample,
                                  uint64_t delay_ticks, SimContext& ctx,
                                  Arena& arena) {
   return TryModportExpressionNonblocking(stmt, sample, delay_ticks, ctx,
                                          arena) ||
-         TryScheduleSynchronousDrive(stmt, sample.value, ctx, arena);
+         TryScheduleSynchronousDrive(stmt, sample.value, ctx, arena) ||
+         TryScheduleMethodPropertyNba(stmt, sample, delay_ticks, ctx, arena);
 }
 
 void ScheduleNonblockingAssign(const Stmt* stmt, const NbaSample& sample,

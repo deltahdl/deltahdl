@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "simulator/lowerer.h"
@@ -852,6 +853,92 @@ TEST(AssignmentExtensionTruncationSim,
           f),
       "16 5678 16 5678 ffff ffff xxxx 0000 0009 0009\nffff\nef01\n78 5678\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+constexpr std::string_view kBareNameClasses =
+    "logic [63:0] g;\n"
+    "class K #(type T = logic [7:0]);\n"
+    "  logic [63:0] a;\n"
+    "  logic [63:0] b;\n"
+    "  logic [63:0] c;\n"
+    "  static logic [63:0] s;\n"
+    "  T x;\n"
+    "  function new(); b = '1; endfunction\n"
+    "  function string t();\n"
+    "    string r;\n"
+    "    a = 'x;\n"
+    "    r = $sformatf(\"%h\", a);\n"
+    "    a = '1;\n"
+    "    r = {r, $sformatf(\" %h\", a)};\n"
+    "    a = 32'hFFFF_FFFF + 32'h1;\n"
+    "    c = 32'hFFFF_FFFF + 32'h1;\n"
+    "    s = '1;\n"
+    "    x = 8'hAB;\n"
+    "    return {r, $sformatf(\" %h %h %h %h\", a, c, s, x)};\n"
+    "  endfunction\n"
+    "  task tk(); a = '1; endtask\n"
+    "  function void wg(); g = '1; endfunction\n"
+    "  function string loc();\n"
+    "    logic [7:0] a;\n"
+    "    a = '1;\n"
+    "    return $sformatf(\"%h %h\", a, this.a);\n"
+    "  endfunction\n"
+    "endclass\n"
+    "class E extends K;\n"
+    "  function void te(); a = '1; endfunction\n"
+    "endclass\n";
+
+constexpr std::string_view kBareNameModuleBody =
+    "  logic [31:0] a;\n"
+    "  logic [7:0] b;\n"
+    "  logic [15:0] s;\n"
+    "  logic [3:0] x;\n"
+    "  K k;\n"
+    "  E e;\n"
+    "  initial begin\n"
+    "    k = new;\n"
+    "    $display(\"%s\", k.t());\n"
+    "    $display(\"%h\", k.b);\n"
+    "    k.a = 0;\n"
+    "    k.tk();\n"
+    "    $display(\"%h\", k.a);\n"
+    "    k.a = 0;\n"
+    "    $display(\"%s\", k.loc());\n"
+    "    e = new;\n"
+    "    e.a = 0;\n"
+    "    e.te();\n"
+    "    $display(\"%h\", e.a);\n"
+    "    k.a = 0;\n"
+    "    k.a = '1;\n"
+    "    $display(\"%h %h %h %h %h\", k.a, a, b, s, x);\n"
+    "    k.wg();\n"
+    "    $display(\"%h\", g);\n"
+    "  end\n"
+    "endmodule\n";
+
+TEST(AssignmentExtensionTruncationSim,
+     AMethodsWriteToAPropertyByItsBareNameTakesThePropertysWidth) {
+  const std::string kClasses(kBareNameClasses);
+  const std::string kPlaces[] = {
+      kClasses + "module m;\n",
+      "package pk;\n" + kClasses + "endpackage\nmodule m;\n  import pk::*;\n",
+      "module m;\n" + kClasses,
+  };
+  for (const std::string& place : kPlaces) {
+    const std::string kSource = place + std::string(kBareNameModuleBody);
+    SCOPED_TRACE(kSource);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSource, f),
+              "xxxxxxxxxxxxxxxx ffffffffffffffff 0000000100000000 "
+              "0000000100000000 ffffffffffffffff ab\n"
+              "ffffffffffffffff\n"
+              "ffffffffffffffff\n"
+              "ff 0000000000000000\n"
+              "ffffffffffffffff\n"
+              "ffffffffffffffff xxxxxxxx xx xxxx x\n"
+              "ffffffffffffffff\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
 }
 
 }  // namespace

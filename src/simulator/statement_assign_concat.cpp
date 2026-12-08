@@ -12,7 +12,9 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
+#include "simulator/class_object.h"
 #include "simulator/eval_expr_internal.h"
+#include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -224,7 +226,22 @@ static bool IndexNamesWholeElement(std::string_view base, SimContext& ctx) {
          ctx.FindAssocArray(base) != nullptr;
 }
 
+static const ClassTypeInfo::PropertyInfo* PropertyNamedInMethod(
+    const Expr* e, SimContext& ctx) {
+  const ClassTypeInfo* method_cls = ctx.CurrentMethodClass();
+  if (method_cls == nullptr || e->kind != ExprKind::kIdentifier ||
+      ctx.FindLocalVariable(e->text) != nullptr)
+    return nullptr;
+  return method_cls->FindProperty(e->text);
+}
+
+bool NamesMethodProperty(const Expr* e, SimContext& ctx) {
+  return PropertyNamedInMethod(e, ctx) != nullptr;
+}
+
 uint32_t ConcatLhsElemWidth(const Expr* e, SimContext& ctx, Arena& arena) {
+  if (const auto* prop = PropertyNamedInMethod(e, ctx))
+    return prop->width_is_declared ? prop->width : 0;
   if (e->kind == ExprKind::kConcatenation ||
       e->kind == ExprKind::kAssignmentPattern) {
     uint32_t total = 0;
@@ -259,6 +276,10 @@ static void WriteConcatLhsElement(const Expr* el, const Logic4Vec& slice,
   }
   if (TryQueueIndexedWrite(el, slice, ctx, arena)) return;
   if (TryAssocIndexedWrite(el, slice, ctx, arena)) return;
+  if (NamesMethodProperty(el, ctx)) {
+    TryFuncClassPropertyWrite(el, slice, ctx, arena);
+    return;
+  }
   auto* var = ResolveLhsVariable(el, ctx);
   if (var == nullptr) {
     if (el->kind == ExprKind::kMemberAccess) WriteStructField(el, slice, ctx);

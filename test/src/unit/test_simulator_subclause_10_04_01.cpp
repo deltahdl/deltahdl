@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
@@ -530,6 +531,59 @@ TEST(BlockingAssignSim, EveryAssignmentOperatorAndIncrementForm) {
                        f),
             "2\n20\n-16\n-4\n2\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+constexpr std::string_view kMethodConcatClasses =
+    "class K;\n"
+    "  logic [63:0] a;\n"
+    "  logic [63:0] c;\n"
+    "  static logic [7:0] s;\n"
+    "  function void cat(); {a, c} = '1; endfunction\n"
+    "  function void cs(); {a, s} = 72'h12_3456_789A_BCDE_F0AB; endfunction\n"
+    "endclass\n"
+    "class E extends K;\n"
+    "  function void ce(); {s, a} = 72'hC3_0000_0000_0000_0001; endfunction\n"
+    "endclass\n";
+
+constexpr std::string_view kMethodConcatRun =
+    "  K k;\n"
+    "  E e;\n"
+    "  initial begin\n"
+    "    k = new; k.a = 0; k.c = 0;\n"
+    "    k.cat();\n"
+    "    $display(\"%h %h\", k.a, k.c);\n"
+    "    k.cs();\n"
+    "    $display(\"%h %h\", k.a, K::s);\n"
+    "    e = new; e.a = 0;\n"
+    "    e.ce();\n"
+    "    $display(\"%h %h\", e.a, K::s);\n";
+
+TEST(BlockingAssignSim, AMethodsConcatenationTargetWritesThePropertiesItNames) {
+  const std::string kClasses(kMethodConcatClasses);
+  const std::string kPlaces[] = {
+      kClasses + "module m;\n",
+      "package pk;\n" + kClasses + "endpackage\nmodule m;\n  import pk::*;\n",
+      "module m;\n" + kClasses,
+  };
+  const std::string kExpected =
+      "ffffffffffffffff ffffffffffffffff\n"
+      "123456789abcdef0 ab\n"
+      "0000000000000001 c3\n";
+  for (const std::string& place : kPlaces) {
+    for (bool module_vars : {false, true}) {
+      std::string source = place;
+      if (module_vars)
+        source += "  logic [31:0] a; logic [7:0] c; logic [15:0] s;\n";
+      source += std::string(kMethodConcatRun);
+      if (module_vars) source += "    $display(\"%h %h %h\", a, c, s);\n";
+      source += "  end\nendmodule\n";
+      SCOPED_TRACE(source);
+      SimFixture f;
+      EXPECT_EQ(RunCapture(source, f),
+                module_vars ? kExpected + "xxxxxxxx xx xxxx\n" : kExpected);
+      EXPECT_FALSE(f.diag.HasErrors());
+    }
+  }
 }
 
 }  // namespace
