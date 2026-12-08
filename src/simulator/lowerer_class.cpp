@@ -23,6 +23,7 @@
 #include "simulator/class_typedef_layout.h"
 #include "simulator/declared_class_key.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_class_params.h"
 #include "simulator/eval_class_scope_types.h"
@@ -140,6 +141,9 @@ static void InitStaticProperty(ClassTypeInfo* info,
                                SimContext& ctx, Arena& arena) {
   if (TryInitStaticSyncProperty(info, p.name, p.init_expr, ctx)) return;
   if (p.init_expr == nullptr) return;
+  if (InitStaticClassQueueProperty(info, p.name, p.init_expr, ctx) ||
+      InitStaticClassAssocProperty(info, p.name, p.init_expr, ctx))
+    return;
   if (TryInitStaticArrayPattern(info, p, ctx, arena)) return;
   if (p.init_expr->kind == ExprKind::kCall && p.init_expr->text == "new") {
     std::string_view cls = PropertyClassName(nullptr, info, p.name, ctx);
@@ -470,7 +474,10 @@ static void MakeParamArraysStatic(ClassTypeInfo* info, const ClassDecl* cls,
     if (member->kind != ClassMemberKind::kProperty || !member->is_param)
       continue;
     ClassTypeInfo::PropertyInfo* prop = OwnProperty(info, member->name);
-    if (prop->IsArray() || prop->dim_sizes.size() >= 2) prop->is_static = true;
+    if (prop->IsArray() || prop->dim_sizes.size() >= 2 ||
+        IsQueuePropertyDecl(member, info, ctx) ||
+        IsAssocPropertyDecl(member, info, ctx))
+      prop->is_static = true;
   }
   ScopeMap scope = ClassParamScope(cls, constants);
   for (size_t i = 0; i < cls->params.size(); ++i) {
@@ -482,7 +489,10 @@ static void MakeParamArraysStatic(ClassTypeInfo* info, const ClassDecl* cls,
     port->name = pname;
     port->data_type = cls->param_types[i];
     port->init_expr = pexpr;
+    port->unpacked_dims = dims->second;
     port->is_static = true;
+    port->is_param = true;
+    info->port_param_members.push_back(port);
     info->properties.push_back(PropertyRecord(
         port, port->data_type, {*cls, scope},
         PropertyTypeKey(port->data_type, *info, *cls, scope, ctx), ctx));

@@ -78,6 +78,7 @@ struct ClassTypeInfo {
     bool IsArray() const { return array_size > 0 || is_dynamic; }
   };
   std::vector<PropertyInfo> properties;
+  std::vector<const ClassMember*> port_param_members;
 
   std::unordered_map<std::string, ModuleItem*> methods;
 

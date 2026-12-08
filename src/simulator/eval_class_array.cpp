@@ -567,8 +567,8 @@ static bool AssignQueueProperty(const Expr* lhs,
   return true;
 }
 
-static bool PatternItemCount(const Expr* rhs, SimContext& ctx, Arena& arena,
-                             uint32_t& out) {
+bool PatternItemCount(const Expr* rhs, SimContext& ctx, Arena& arena,
+                      uint32_t& out) {
   if (!rhs->pattern_keys.empty()) return false;
   out = static_cast<uint32_t>(rhs->elements.size());
   if (out != 1 || !rhs->elements[0]->is_pattern_replication) return true;

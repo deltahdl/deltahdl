@@ -17,6 +17,7 @@
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/class_typedef_layout.h"
+#include "simulator/eval_class_array.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
@@ -390,6 +391,19 @@ static ArrayInfo ParamArrayShape(const ClassTypeInfo::PropertyInfo& prop) {
   return shape;
 }
 
+static ArrayInfo FoldedParamShape(const ClassTypeInfo::PropertyInfo& prop,
+                                  SimContext& ctx, Arena& arena) {
+  ArrayInfo shape = ParamArrayShape(prop);
+  uint32_t count = 0;
+  if (shape.size == 0 && shape.dim_sizes.empty() &&
+      PatternItemCount(UnwrapTypedPattern(prop.init_expr), ctx, arena, count)) {
+    shape.lo = 0;
+    shape.size = count;
+    shape.is_descending = false;
+  }
+  return shape;
+}
+
 static void FillParamArrayLocal(std::string_view name, const ArrayInfo& shape,
                                 const Expr* init, SimContext& ctx,
                                 Arena& arena) {
@@ -406,7 +420,7 @@ static void FillParamArrayLocal(std::string_view name, const ArrayInfo& shape,
 static void BindParamArrayLocal(std::string_view name, const DataType* type,
                                 const ClassTypeInfo::PropertyInfo& prop,
                                 SimContext& ctx, Arena& arena) {
-  const ArrayInfo kShape = ParamArrayShape(prop);
+  const ArrayInfo kShape = FoldedParamShape(prop, ctx, arena);
   ctx.RegisterLocalArray(name, kShape);
   std::vector<Variable*> leaves;
   for (uint32_t k = 0; k < ArrayElementCount(kShape); ++k) {
@@ -423,17 +437,32 @@ namespace {
 struct BoundParam {
   std::string_view name;
   const DataType* type = nullptr;
-  bool unpacked = false;
+  const std::vector<Expr*>* dims = nullptr;
 };
 
 }  // namespace
 
+static void BindParamAssocLocal(std::string_view name, const Expr* dim,
+                                const ClassTypeInfo::PropertyInfo& prop,
+                                SimContext& ctx, Arena& arena) {
+  AssocArrayObject* aa =
+      ctx.CreateAssocArray(name, prop.width, IsStringIndexDim(dim, ctx),
+                           AssocIndexSpec(dim, prop.is_4state, ctx));
+  aa->is_signed = prop.is_signed;
+  InitAssocFromDeclInit(prop.init_expr, aa, ctx, arena);
+}
+
 static void BindParamLocal(const BoundParam& param, const Logic4Vec& value,
                            const ClassTypeInfo* sized, SimContext& ctx,
                            Arena& arena) {
+  const bool kUnpacked = param.dims != nullptr && !param.dims->empty();
   const ClassTypeInfo::PropertyInfo* prop =
-      param.unpacked && sized != nullptr ? sized->FindProperty(param.name)
-                                         : nullptr;
+      kUnpacked && sized != nullptr ? sized->FindProperty(param.name) : nullptr;
+  if (prop != nullptr && param.dims->size() == 1 &&
+      IsAssocIndexDim(param.dims->front(), ctx)) {
+    BindParamAssocLocal(param.name, param.dims->front(), *prop, ctx, arena);
+    return;
+  }
   if (prop != nullptr) {
     BindParamArrayLocal(param.name, param.type, *prop, ctx, arena);
     return;
@@ -441,6 +470,12 @@ static void BindParamLocal(const BoundParam& param, const Logic4Vec& value,
   Variable* local = ctx.CreateLocalVariable(param.name, value.width);
   local->value = value;
   ShapeParamLocal(param.type, local, ctx, arena);
+}
+
+static const std::vector<Expr*>* PortParamDims(const ClassDecl& decl,
+                                               std::string_view name) {
+  auto dims = decl.param_port_unpacked_dims.find(name);
+  return dims != decl.param_port_unpacked_dims.end() ? &dims->second : nullptr;
 }
 
 void FoldClassBodyParams(ClassParamSizer sizer,
@@ -457,8 +492,7 @@ void FoldClassBodyParams(ClassParamSizer sizer,
     }
     const Logic4Vec* value = storage.header(pname);
     if (value == nullptr) continue;
-    BindParamLocal({pname, ParamType(decl, i),
-                    decl->param_port_unpacked_dims.count(pname) != 0},
+    BindParamLocal({pname, ParamType(decl, i), PortParamDims(*decl, pname)},
                    *value, storage.sized, ctx, arena);
   }
   for (const auto* m : decl->members) {
@@ -468,7 +502,7 @@ void FoldClassBodyParams(ClassParamSizer sizer,
     Logic4Vec value = OwnRhsWords(
         sizer.Value(m->name, &m->data_type, m->init_expr, ctx, arena), arena);
     storage.store(m->name, value);
-    BindParamLocal({m->name, &m->data_type, !m->unpacked_dims.empty()}, value,
+    BindParamLocal({m->name, &m->data_type, &m->unpacked_dims}, value,
                    storage.sized, ctx, arena);
   }
   if (storage.sized != nullptr)

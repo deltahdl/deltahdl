@@ -597,6 +597,43 @@ TEST(StaticClassPropertySim, StaticArrayPropertyTakesPatternInitializer) {
   EXPECT_EQ(out, "3 10 7 2 6 10\n");
 }
 
+TEST(StaticClassPropertySim,
+     StaticQueueAndAssociativePropertiesTakeTheirInitializers) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "class C;\n"
+      "  static int q[$] = '{3, 4, 5};\n"
+      "  static int qc[$] = {6, 7};\n"
+      "  static int m[string] = '{\"x\": 1, default: 9};\n"
+      "  static int mi[int] = '{2: 20, -4: 40};\n"
+      "  static function string s();\n"
+      "    return $sformatf(\"%0d %0d %0d %0d %0d %0d %0d %0d\", q.size(),\n"
+      "        q[$], qc[1], m[\"x\"], m[\"y\"], m.num(), mi[-4], mi.num());\n"
+      "  endfunction\n"
+      "  function string n(); return s(); endfunction\n"
+      "endclass\n"
+      "class V #(int N = 1);\n"
+      "  static int q[$] = '{N, N + 1};\n"
+      "  static int m[int] = '{N: N * 10};\n"
+      "  static function int f();\n"
+      "    return q[0] * 100 + q[1] * 10 + m[N] / 10;\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module t;\n"
+      "  initial begin\n"
+      "    automatic C c = new;\n"
+      "    $display(\"%s|%s\", C::s(), c.n());\n"
+      "    C::q.push_back(6);\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", C::q.size(), C::q[3], c.q[0],\n"
+      "             C::mi[2], C::m.exists(\"y\"));\n"
+      "    $display(\"%0d %0d\", V#(5)::f(), V#()::f());\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out, "3 5 7 1 9 1 40 2|3 5 7 1 9 1 40 2\n4 6 3 20 0\n565 121\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(StaticClassPropertySim, StaticInitializerRunsOnceHoweverManyObjects) {
   SimFixture f;
   auto* design = ElaborateSrc(

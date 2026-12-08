@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstddef>
 #include <format>
 #include <string>
 #include <string_view>
@@ -264,6 +266,102 @@ TEST(UnsizedArrayParameterReads,
     const std::string kSrc = std::string(kWrittenTypePackage) + place;
     EXPECT_EQ(RunCapture(kSrc, f), "5 6 7 8 40 7\n90 12\n5 6 7 8 1\n") << kSrc;
     EXPECT_FALSE(f.has_errors) << kSrc;
+  }
+}
+
+constexpr std::array<std::string_view, 11> kClassArrayParams = {
+    "parameter logic [1:0][3:0] D [] = '{8'h6C, 8'h9A}",
+    "parameter logic [1:0][3:0] Q [$] = '{8'h12, 8'h34}",
+    "parameter logic [1:0][3:0] A [2] = '{8'h56, 8'h78}",
+    "parameter logic [7:0] V [$] = '{8'h0F, 8'hE1}",
+    "parameter s_t S [] = '{8'hAB, 8'hCD}",
+    "parameter int ND [] = '{1, 2, 3}",
+    "parameter int NQ [$] = '{4, 5}",
+    "parameter int AI [int] = '{3: 8, -1: 2}",
+    "parameter int AS [string] = '{\"a\": 6, \"bb\": 7}",
+    "parameter int AW [*] = '{2: 3}",
+    "parameter int AD [int] = '{1: 5, default: 9}",
+};
+
+constexpr std::string_view kClassArrayParamReads =
+    "  localparam int LD = D[1][1];\n"
+    "  localparam int LDP = D[1][1][3:2];\n"
+    "  localparam int LQ = Q[0][1];\n"
+    "  localparam int LE = D[0] + Q[1];\n"
+    "  localparam int LA = A[1][1];\n"
+    "  localparam int LV = V[1][3:0];\n"
+    "  localparam int LS = S[1].hi;\n"
+    "  localparam int LN = ND[3] + ND['x] + NQ[2] + NQ['x] + ND[1] + NQ[1] +\n"
+    "                      40;\n"
+    "  localparam int LK = AI[3] + AS[\"bb\"] + AW[2] + AD[2] + AI[4] +\n"
+    "                      AI['x] + AS[\"z\"] + AW[7] + 40;\n"
+    "  localparam int LM = AI.num() * 10 + AS.exists(\"a\") * 2 +\n"
+    "                      AS.exists(\"z\");\n"
+    "  static logic [D[1][1]:0] w;\n"
+    "  static logic [Q[0][1] + A[1][1]:0] wq;\n"
+    "  static logic [AI[3] + AS[\"bb\"] + AW[2] + AD[2] + AI[4]:0] wk;\n"
+    "  static logic [AI.num() + AS.exists(\"a\"):0] wm;\n"
+    "  static logic [ND[3] + NQ[2] + ND[1] + S[0].lo:0] wn;\n"
+    "  static function string s();\n"
+    "    return $sformatf(\"%h %h %h %h %h %h %0d %0d %h\", D[0], Q[1], A[1],\n"
+    "        V[1], S[1], Q[$], Q.size(), D.size(), D[5]) +\n"
+    "        $sformatf(\" %0d %0d %0d %0d %0d %0d %0d\",\n"
+    "        ND[3] + ND['x] + NQ[2] + NQ['x] + ND[1] + NQ[1], AI[3],\n"
+    "        AI[-1], AI[4], AI['x], AS[\"bb\"], AS[\"z\"]) +\n"
+    "        $sformatf(\" %0d %0d %0d %0d %0d %0d\", AW[2], AW[7], AD[1],\n"
+    "        AD[2], AI.num(), AS.exists(\"a\") * 2 + AS.exists(\"z\")) +\n"
+    "        $sformatf(\" %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\", LD,\n"
+    "        LDP, LQ, LE, LA, LV, LS, LN, LK, LM) +\n"
+    "        $sformatf(\" %0d %0d %0d %0d %0d\", $bits(w), $bits(wq),\n"
+    "        $bits(wk), $bits(wm), $bits(wn));\n"
+    "  endfunction\n"
+    "  function string n(); return s(); endfunction\n"
+    "endclass\n";
+
+std::string ClassArrayParamModule(std::string_view scope) {
+  return std::format(
+      "module m;\n"
+      "  C c = new;\n"
+      "  initial begin\n"
+      "    $display(\"%s\", {0}s());\n"
+      "    $display(\"%s\", c.n());\n"
+      "    $display(\"%h %h %h %0d %0d %0d %0d %0d %0d\", {0}D[0], {0}Q[1],\n"
+      "        {0}Q[$], {0}Q.size(), {0}D.size(), {0}AI[3], {0}AS[\"bb\"],\n"
+      "        {0}AI.num(), {0}LK);\n"
+      "  end\n"
+      "endmodule\n",
+      scope);
+}
+
+std::vector<std::string> ClassArrayParamPlaces() {
+  const std::string kTypes =
+      "typedef struct packed { logic [3:0] hi; logic [3:0] lo; } s_t;\n";
+  std::string body = kTypes + "class C;\n";
+  std::string ports = kTypes + "class C #(";
+  for (size_t i = 0; i < kClassArrayParams.size(); ++i) {
+    body += std::format("  {};\n", kClassArrayParams[i]);
+    ports += std::format("{}\n    {}", i == 0 ? "" : ",", kClassArrayParams[i]);
+  }
+  ports += ");\n";
+  return {
+      body + std::string(kClassArrayParamReads) + ClassArrayParamModule("C::"),
+      ports + std::string(kClassArrayParamReads) +
+          ClassArrayParamModule("C#()::")};
+}
+
+constexpr std::string_view kClassArrayParamsPrinted =
+    "6c 34 78 e1 cd 34 2 2 xx 7 8 2 0 0 7 0 3 0 5 9 2 2 9 2 1 160 7 1 12 47 "
+    "67 22 10 9 28 4 14\n"
+    "6c 34 78 e1 cd 34 2 2 xx 7 8 2 0 0 7 0 3 0 5 9 2 2 9 2 1 160 7 1 12 47 "
+    "67 22 10 9 28 4 14\n"
+    "6c 34 34 2 2 8 7 2 67\n";
+
+TEST(UnsizedArrayParameterReads,
+     AClassesUnsizedAndAssociativeParametersReadTheirElements) {
+  for (const std::string& src : ClassArrayParamPlaces()) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), kClassArrayParamsPrinted) << src;
+    EXPECT_FALSE(f.has_errors) << src;
   }
 }
 

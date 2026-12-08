@@ -37,7 +37,6 @@ namespace {
 
 const Expr* QueuePropertyDim(const ClassMember* member,
                              const ClassTypeInfo* declaring, SimContext& ctx) {
-  if (member->is_param) return nullptr;
   const ModuleItem* item = PropertyTypedefItem(member, declaring, ctx);
   const std::vector<Expr*>& dims =
       item != nullptr ? item->unpacked_dims : member->unpacked_dims;
@@ -50,13 +49,11 @@ const ClassMember* FindQueuePropertyDecl(const ClassTypeInfo* type,
                                          const ClassTypeInfo*& declaring) {
   for (const auto* t = type; t != nullptr; t = t->parent) {
     if (t->decl == nullptr) continue;
-    for (const auto* member : t->decl->members) {
-      if (member->kind != ClassMemberKind::kProperty || member->name != name)
-        continue;
-      if (QueuePropertyDim(member, t, ctx) == nullptr) return nullptr;
-      declaring = t;
-      return member;
-    }
+    const ClassMember* member = OwnPropertyDecl(t, name);
+    if (member == nullptr) continue;
+    if (QueuePropertyDim(member, t, ctx) == nullptr) return nullptr;
+    declaring = t;
+    return member;
   }
   return nullptr;
 }
@@ -126,7 +123,7 @@ QueueObject* ResolveOn(ClassObject* obj, const ClassTypeInfo* from,
   const ClassTypeInfo* declaring = nullptr;
   const ClassMember* member = FindQueuePropertyDecl(from, name, ctx, declaring);
   if (member == nullptr) return nullptr;
-  if (member->is_static) {
+  if (IsHeldByClass(member)) {
     auto& slot = declaring->static_queue_properties[std::string(name)];
     if (slot == nullptr)
       slot = MakeQueueProperty(declaring, member, nullptr, ctx);
@@ -199,7 +196,7 @@ const ClassTypeInfo* StaticQueuePropertyClass(const Expr* base,
   if (from == nullptr) return nullptr;
   const ClassTypeInfo* declaring = nullptr;
   const ClassMember* member = FindQueuePropertyDecl(from, name, ctx, declaring);
-  return member != nullptr && member->is_static ? declaring : nullptr;
+  return member != nullptr && IsHeldByClass(member) ? declaring : nullptr;
 }
 
 }  // namespace
@@ -214,15 +211,8 @@ QueueObject* ClassQueueProperty(ClassObject* obj, const ClassTypeInfo* from,
   return ResolveOn(obj, from, name, ctx, nullptr);
 }
 
-bool InitClassQueueProperty(ClassObject* obj, const ClassTypeInfo* info,
-                            std::string_view name, const Expr* init,
-                            SimContext& ctx) {
-  const ClassTypeInfo* declaring = nullptr;
-  const ClassMember* member = FindQueuePropertyDecl(info, name, ctx, declaring);
-  if (member == nullptr || declaring != info || member->is_static) return false;
-  auto& slot = obj->queue_properties[std::string(name)];
-  if (slot == nullptr) slot = MakeQueueProperty(info, member, obj, ctx);
-  if (init == nullptr) return true;
+static void FillQueueProperty(QueueObject* slot, const Expr* init,
+                              SimContext& ctx) {
   Arena& arena = ctx.GetArena();
   std::vector<Logic4Vec> elems;
   CollectQueueElements(init, ctx, arena, elems);
@@ -231,6 +221,31 @@ bool InitClassQueueProperty(ClassObject* obj, const ClassTypeInfo* info,
   EnforceQueueBound(slot, "initialization", init->range.start, ctx);
   slot->AssignFreshIds();
   ++slot->generation;
+}
+
+bool InitClassQueueProperty(ClassObject* obj, const ClassTypeInfo* info,
+                            std::string_view name, const Expr* init,
+                            SimContext& ctx) {
+  const ClassTypeInfo* declaring = nullptr;
+  const ClassMember* member = FindQueuePropertyDecl(info, name, ctx, declaring);
+  if (member == nullptr || declaring != info || IsHeldByClass(member))
+    return false;
+  auto& slot = obj->queue_properties[std::string(name)];
+  if (slot == nullptr) slot = MakeQueueProperty(info, member, obj, ctx);
+  if (init != nullptr) FillQueueProperty(slot, init, ctx);
+  return true;
+}
+
+bool InitStaticClassQueueProperty(const ClassTypeInfo* info,
+                                  std::string_view name, const Expr* init,
+                                  SimContext& ctx) {
+  const ClassTypeInfo* declaring = nullptr;
+  const ClassMember* member = FindQueuePropertyDecl(info, name, ctx, declaring);
+  if (member == nullptr || declaring != info || !IsHeldByClass(member))
+    return false;
+  QueueObject* slot = MakeQueueProperty(info, member, nullptr, ctx);
+  info->static_queue_properties[std::string(name)] = slot;
+  FillQueueProperty(slot, init, ctx);
   return true;
 }
 

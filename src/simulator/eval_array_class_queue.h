@@ -24,6 +24,10 @@ bool InitClassQueueProperty(ClassObject* obj, const ClassTypeInfo* info,
                             std::string_view name, const Expr* init,
                             SimContext& ctx);
 
+bool InitStaticClassQueueProperty(const ClassTypeInfo* info,
+                                  std::string_view name, const Expr* init,
+                                  SimContext& ctx);
+
 QueueObject* FindQueueOfName(std::string_view name, SimContext& ctx,
                              ClassObject** owner = nullptr);
 

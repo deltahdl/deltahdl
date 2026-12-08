@@ -42,6 +42,15 @@ AssocArrayObject* ClassAssocProperty(ClassObject* obj,
 bool IsAssocPropertyDecl(const ClassMember* member,
                          const ClassTypeInfo* declaring, SimContext& ctx);
 
+const ClassMember* OwnPropertyDecl(const ClassTypeInfo* type,
+                                   std::string_view name);
+
+bool IsHeldByClass(const ClassMember* member);
+
+bool InitStaticClassAssocProperty(const ClassTypeInfo* info,
+                                  std::string_view name, const Expr* init,
+                                  SimContext& ctx);
+
 AssocArrayObject* FindAssocArrayOfName(std::string_view name, SimContext& ctx,
                                        ClassObject** owner = nullptr);
 

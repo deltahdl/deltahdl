@@ -24,6 +24,7 @@
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
+#include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign_internal.h"
@@ -293,6 +294,22 @@ const Stmt* DeclShapedByTypedef(const Stmt* stmt, SimContext& ctx,
   return shaped;
 }
 
+const ClassMember* OwnPropertyDecl(const ClassTypeInfo* type,
+                                   std::string_view name) {
+  for (const auto* member : type->decl->members) {
+    if (member->kind == ClassMemberKind::kProperty && member->name == name)
+      return member;
+  }
+  for (const auto* member : type->port_param_members) {
+    if (member->name == name) return member;
+  }
+  return nullptr;
+}
+
+bool IsHeldByClass(const ClassMember* member) {
+  return member->is_static || member->is_param;
+}
+
 namespace {
 
 bool DimNamesTypeParam(const Expr* dim, const ClassDecl* decl) {
@@ -310,7 +327,7 @@ const std::vector<Expr*>& PropertyUnpackedDims(const ClassMember* member,
 bool DeclaresAssocProperty(const ClassMember* member,
                            const ClassTypeInfo* declaring, SimContext& ctx) {
   const std::vector<Expr*>& dims = PropertyUnpackedDims(member, declaring, ctx);
-  if (member->is_param || dims.size() != 1) return false;
+  if (dims.size() != 1) return false;
   const Expr* dim = dims[0];
   return IsAssocIndexDim(dim, ctx) || DimNamesTypeParam(dim, declaring->decl);
 }
@@ -320,13 +337,11 @@ const ClassMember* FindAssocPropertyDecl(const ClassTypeInfo* type,
                                          const ClassTypeInfo*& declaring) {
   for (const auto* t = type; t != nullptr; t = t->parent) {
     if (t->decl == nullptr) continue;
-    for (const auto* member : t->decl->members) {
-      if (member->kind != ClassMemberKind::kProperty || member->name != name)
-        continue;
-      if (!DeclaresAssocProperty(member, t, ctx)) return nullptr;
-      declaring = t;
-      return member;
-    }
+    const ClassMember* member = OwnPropertyDecl(t, name);
+    if (member == nullptr) continue;
+    if (!DeclaresAssocProperty(member, t, ctx)) return nullptr;
+    declaring = t;
+    return member;
   }
   return nullptr;
 }
@@ -395,7 +410,7 @@ AssocArrayObject* ResolveOn(ClassObject* obj, const ClassTypeInfo* from,
   const ClassTypeInfo* declaring = nullptr;
   const ClassMember* member = FindAssocPropertyDecl(from, name, ctx, declaring);
   if (member == nullptr) return nullptr;
-  if (member->is_static) {
+  if (IsHeldByClass(member)) {
     auto& slot = declaring->static_assoc_properties[std::string(name)];
     if (slot == nullptr)
       slot = MakeAssocProperty(declaring, member, nullptr, ctx);
@@ -431,6 +446,19 @@ AssocArrayObject* ScopeResolvedAssocProperty(const Expr* base,
 bool IsAssocPropertyDecl(const ClassMember* member,
                          const ClassTypeInfo* declaring, SimContext& ctx) {
   return DeclaresAssocProperty(member, declaring, ctx);
+}
+
+bool InitStaticClassAssocProperty(const ClassTypeInfo* info,
+                                  std::string_view name, const Expr* init,
+                                  SimContext& ctx) {
+  const ClassTypeInfo* declaring = nullptr;
+  const ClassMember* member = FindAssocPropertyDecl(info, name, ctx, declaring);
+  if (member == nullptr || declaring != info || !IsHeldByClass(member))
+    return false;
+  AssocArrayObject* slot = MakeAssocProperty(info, member, nullptr, ctx);
+  info->static_assoc_properties[std::string(name)] = slot;
+  InitAssocFromDeclInit(init, slot, ctx, ctx.GetArena());
+  return true;
 }
 
 AssocArrayObject* ClassAssocProperty(ClassObject* obj,
