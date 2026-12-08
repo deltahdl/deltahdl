@@ -11,6 +11,7 @@
 
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/package_references.h"
 #include "elaborator/rtlir.h"
@@ -177,7 +178,7 @@ bool CallArgsNameNoValue(const Expr* e) {
   if (e->with_expr != nullptr) return true;
   if (e->callee == "randomize") return true;
   return e->lhs != nullptr && e->lhs->kind == ExprKind::kMemberAccess &&
-         e->lhs->rhs != nullptr && e->lhs->rhs->text == "randomize";
+         e->lhs->rhs->text == "randomize";
 }
 
 bool ArgNamesCoverageScope(const Expr* e, std::size_t index) {
@@ -313,11 +314,9 @@ static void CollectBlockLetOrTypedefName(
 
 void CollectBlockItemDeclaredNames(
     const Stmt* s, std::unordered_set<std::string_view>& names) {
-  if (s->kind == StmtKind::kVarDecl && !s->var_name.empty())
-    names.insert(s->var_name);
-  if (s->kind == StmtKind::kBlockItemDecl && s->decl_item != nullptr &&
-      s->decl_item->kind != ModuleItemKind::kImportDecl &&
-      !s->decl_item->name.empty())
+  if (s->kind == StmtKind::kVarDecl) names.insert(s->var_name);
+  if (s->kind == StmtKind::kBlockItemDecl &&
+      s->decl_item->kind != ModuleItemKind::kImportDecl)
     names.insert(s->decl_item->name);
   CollectBlockEnumMemberNames(s, names);
 }
@@ -332,13 +331,10 @@ struct LocalNameKinds {
 static void CollectForInitNames(const Stmt* s, bool with_for_headers,
                                 std::unordered_set<std::string_view>& names) {
   for (size_t k = 0; k < s->for_inits.size(); ++k) {
-    const Stmt* fi = s->for_inits[k];
-    if (!with_for_headers && k < s->for_init_types.size() &&
+    if (!with_for_headers &&
         s->for_init_types[k].kind != DataTypeKind::kImplicit)
       continue;
-    if (fi && fi->lhs && fi->lhs->kind == ExprKind::kIdentifier) {
-      names.insert(fi->lhs->text);
-    }
+    names.insert(ExprIdent(s->for_inits[k]->lhs));
   }
 }
 
@@ -352,8 +348,7 @@ static void CollectLocalNames(const Stmt* s,
     CollectMatchesBindings(s->rhs, names);
     CollectMatchesBindings(SubroutineCallOfStmt(s), names);
   }
-  if (kinds.variables && s->kind == StmtKind::kVarDecl &&
-      !s->var_name.empty()) {
+  if (kinds.variables && s->kind == StmtKind::kVarDecl) {
     names.insert(s->var_name);
   }
   if (kinds.lets_and_enum_members) {
@@ -584,12 +579,9 @@ void CollectProcRhsIdents(const Stmt* s,
 
 void CollectSubroutineScopeNames(const ModuleItem* item,
                                  std::unordered_set<std::string_view>& names) {
-  if (!item->name.empty()) names.insert(item->name);
-  for (const auto& arg : item->func_args) {
-    if (!arg.name.empty()) names.insert(arg.name);
-  }
+  names.insert(item->name);
+  for (const auto& arg : item->func_args) names.insert(arg.name);
   for (const auto* stmt : item->func_body_stmts) {
-    if (stmt == nullptr) continue;
     CollectBlockItemDeclaredNames(stmt, names);
     CollectProcFlatNames(stmt, names);
   }

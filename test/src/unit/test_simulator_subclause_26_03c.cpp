@@ -393,6 +393,36 @@ TEST(PackageImportSim, ABlocksImportedArrayTypeCountsEveryElement) {
   }
 }
 
+std::string LateBlockImportRun(const std::string& imports) {
+  return std::string(kBlockPackage) +
+         "module top;\n  int pv = 1;\n  int y;\n"
+         "  function int five(); return 50; endfunction\n"
+         "  initial begin\n    automatic int d = pv * 100 + five();\n" +
+         imports + "    y = d * 10 + pv;\n  end\nendmodule\n";
+}
+
+TEST(PackageImportSim, ABlocksWildcardImportAfterAReferenceIsNotSearched) {
+  EXPECT_EQ(RunAndGet(LateBlockImportRun("    import pk::*;\n"), "y"), 1506u);
+}
+
+TEST(PackageImportSim, ABlocksExplicitImportAfterAReferenceServesOnlyACall) {
+  EXPECT_EQ(RunAndGet(LateBlockImportRun(
+                          "    import pk::pv;\n    import pk::five;\n"),
+                      "y"),
+            1056u);
+}
+
+TEST(PackageImportSim, ABlocksTwoWildcardImportsOfOnePackageAreNotAmbiguous) {
+  EXPECT_EQ(RunAndGet(std::string(kBlockPackage) +
+                          "module top;\n  int pv = 1;\n  int y;\n"
+                          "  initial begin\n"
+                          "    import pk::*;\n    import pk::*;\n"
+                          "    import pk::five;\n"
+                          "    y = pv * 10 + five();\n  end\nendmodule\n",
+                      "y"),
+            65u);
+}
+
 TEST(PackageScopeReferenceSim,
      PackageFunctionCalledFromAModuleBodyStillReadsItsPackage) {
   EXPECT_EQ(RunAndGet("package p;\n"

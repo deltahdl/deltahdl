@@ -90,15 +90,19 @@ TEST(DeclarationAfterWildcardClaim, IsReportedInEachDesignElementScope) {
   }
 }
 
-TEST(DeclarationAfterWildcardClaim,
-     DISABLED_IsReportedInAPackageTheUnitAndABlock) {
+TEST(DeclarationAfterWildcardClaim, DISABLED_IsReportedInAPackageAndTheUnit) {
   for (const char* src :
        {"package r; import q::*; int d = c; int c; endpackage\n",
-        "import q::*; int d = c; int c;\n",
-        "module top; initial begin import q::*; automatic int d = c; int c; "
-        "end endmodule\n"}) {
+        "import q::*; int d = c; int c;\n"}) {
     ExpectRefused(std::string(kClaimingPackage) + src, kClaimed, 2, "26.3");
   }
+}
+
+TEST(DeclarationAfterWildcardClaim, IsReportedInABeginEndBlock) {
+  ExpectRefused(std::string(kClaimingPackage) +
+                    "module top; initial begin import q::*; automatic int d = "
+                    "c; int c; end endmodule\n",
+                kClaimed, 2, "26.3");
 }
 
 TEST(DeclarationAfterWildcardClaim, ADeclarationBeforeTheReferenceIsAccepted) {
@@ -325,6 +329,19 @@ TEST(WildcardImportAmbiguity, AnUnreferencedNameOfBothIsAccepted) {
   for (const char* scope : {"interface", "program", "package", "unit"}) {
     ExpectAccepted(kPackages + InScope(scope, "import p::*; import p2::*;"));
   }
+}
+
+TEST(WildcardImportAmbiguity, IsReportedInABeginEndBlock) {
+  ExpectRefused(std::string(kPackages) +
+                    "module top; int y; initial begin import p::*; "
+                    "import p2::*; y = v; end endmodule\n",
+                kAmbiguous, 3, "26.3");
+}
+
+TEST(WildcardImportAmbiguity, ANameOneBlockImportSuppliesIsAccepted) {
+  ExpectAccepted(std::string(kPackages) +
+                 "module top; int y; initial begin import p::*; "
+                 "import p2::*; y = K; end endmodule\n");
 }
 
 }  // namespace

@@ -468,8 +468,7 @@ TEST(WildcardClaimedExplicitImport, IsReportedInEachDesignElementAndBody) {
       4);
 }
 
-TEST(WildcardClaimedExplicitImport,
-     DISABLED_IsReportedInAPackageTheUnitAndABlock) {
+TEST(WildcardClaimedExplicitImport, DISABLED_IsReportedInAPackageAndTheUnit) {
   ExpectClaimedThenImported(
       "package r; import q::*; int d = c;\n"
       "import p::c;\n"
@@ -480,6 +479,9 @@ TEST(WildcardClaimedExplicitImport,
       "import p::c;\n"
       "module top; endmodule\n",
       4);
+}
+
+TEST(WildcardClaimedExplicitImport, IsReportedInABeginEndBlock) {
   ExpectClaimedThenImported(
       "module m; initial begin import q::*; automatic int d = c;\n"
       "import p::c;\n"
@@ -493,6 +495,18 @@ TEST(WildcardClaimedExplicitImport, AnImportOfTheClaimedDeclarationIsAccepted) {
                          "module m; import q::*; int d; initial d = c;\n"
                          "import q::c;\n"
                          "endmodule\n",
+                     f));
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(WildcardClaimedExplicitImport,
+     AnImportOfTheClaimedDeclarationInABlockIsAccepted) {
+  ElabFixture f;
+  EXPECT_TRUE(ElabOk(std::string(kTwoPackagesOfC) +
+                         "module m; int y; initial begin import q::*;\n"
+                         "automatic int d = c;\n"
+                         "import q::c;\n"
+                         "y = d; end endmodule\n",
                      f));
   EXPECT_FALSE(f.diag.HasErrors());
 }

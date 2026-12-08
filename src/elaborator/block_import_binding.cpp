@@ -48,14 +48,9 @@ Frame NamesFrame(const std::unordered_set<std::string_view>& names) {
   return frame;
 }
 
-bool DeclaresFromHereOn(const Frame& f, std::string_view name) {
+bool DeclaresLater(const Frame& f, std::string_view name) {
   for (const ScopedName& n : f.names) {
-    if (n.name == name && n.index >= f.pos) return true;
-  }
-  for (const ScopedImport& imp : f.imports) {
-    if (!imp.item->is_wildcard && imp.item->item_name == name &&
-        imp.index >= f.pos)
-      return true;
+    if (n.name == name) return true;
   }
   return false;
 }
@@ -88,7 +83,6 @@ class BlockImportBinder {
   void BindClass(ClassDecl* cls) {
     if (cls == nullptr) return;
     for (ClassMember* m : cls->members) {
-      if (m == nullptr) continue;
       BindItem(m->method);
       BindClass(m->nested_class);
     }
@@ -127,6 +121,16 @@ class BlockImportBinder {
     return origin;
   }
 
+  bool ImportsAnotherLater(const Frame& f, std::string_view name,
+                           std::string_view origin) {
+    for (const ScopedImport& imp : f.imports) {
+      if (!imp.item->is_wildcard && imp.item->item_name == name &&
+          Origin(imp.item->package_name, name) != origin)
+        return true;
+    }
+    return false;
+  }
+
   std::optional<std::string_view> SearchFrame(const Frame& f,
                                               std::string_view name,
                                               bool is_call) {
@@ -134,7 +138,8 @@ class BlockImportBinder {
     if (const ImportItem* imp = ExplicitImportOf(f, name, is_call))
       return Origin(imp->package_name, name);
     std::optional<std::string_view> origin = WildcardOrigin(f, name);
-    if (origin && !is_call && DeclaresFromHereOn(f, name))
+    if (origin && !is_call &&
+        (DeclaresLater(f, name) || ImportsAnotherLater(f, name, *origin)))
       return std::string_view{};
     return origin;
   }
@@ -164,23 +169,22 @@ class BlockImportBinder {
   }
 
   void BindIdentifier(Expr* e) {
-    if (!e->scope_prefix.empty() || e->enclosing_scope_depth >= 0 ||
-        e->is_pattern_binding)
-      return;
+    if (!e->scope_prefix.empty() || e->is_pattern_binding) return;
     std::string_view origin = Bind(e->text, false);
     if (!origin.empty()) MakeScoped(e, origin);
   }
 
   void BindCall(Expr* e) {
-    if (e->callee.empty()) {
-      BindExpr(e->lhs);
-    } else if (e->lhs != nullptr && e->lhs->kind == ExprKind::kIdentifier &&
-               e->lhs->scope_prefix.empty()) {
-      std::string_view origin = Bind(e->callee, true);
+    Expr* name = e->lhs;
+    if (name != nullptr && name->kind == ExprKind::kIdentifier &&
+        name->scope_prefix.empty()) {
+      std::string_view origin = Bind(name->text, true);
       if (!origin.empty()) {
-        MakeScoped(e->lhs, origin);
+        MakeScoped(name, origin);
         e->callee = {};
       }
+    } else {
+      BindExpr(name);
     }
     if (CallArgsNameNoValue(e)) return;
     for (Expr* arg : e->args) BindExpr(arg);
@@ -254,25 +258,23 @@ class BlockImportBinder {
   }
 
   void BindType(DataType& type) {
-    if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty() ||
-        type.type_name.empty())
-      return;
+    if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty()) return;
     std::string_view origin = Bind(type.type_name, false);
     if (!origin.empty()) type.scope_name = origin;
   }
 
   void BindDeclaredTypes(Stmt* s) {
     if (s->kind == StmtKind::kVarDecl) BindType(s->var_decl_type);
-    if (s->kind == StmtKind::kBlockItemDecl && s->decl_item != nullptr &&
+    if (s->kind == StmtKind::kBlockItemDecl &&
         s->decl_item->kind == ModuleItemKind::kTypedef)
       BindType(s->decl_item->typedef_type);
     for (DataType& type : s->for_init_types) BindType(type);
   }
 
   void BindBareCallStmt(Stmt* s) {
-    Expr* name = s->expr;
-    if (s->kind != StmtKind::kExprStmt || name == nullptr ||
-        name->kind != ExprKind::kIdentifier || !name->scope_prefix.empty())
+    Expr* name = s->kind == StmtKind::kExprStmt ? s->expr : nullptr;
+    if (name == nullptr || name->kind != ExprKind::kIdentifier ||
+        !name->scope_prefix.empty())
       return;
     std::string_view origin = Bind(name->text, true);
     if (origin.empty()) return;
@@ -285,9 +287,8 @@ class BlockImportBinder {
   }
 
   static void AddDeclared(Frame& f, const Stmt* s, int index) {
-    if (s == nullptr) return;
     if (!s->label.empty()) f.names.push_back({s->label, kWholeScope});
-    if (s->kind == StmtKind::kBlockItemDecl && s->decl_item != nullptr &&
+    if (s->kind == StmtKind::kBlockItemDecl &&
         s->decl_item->kind == ModuleItemKind::kImportDecl) {
       f.imports.push_back({&s->decl_item->import_item, index});
       return;

@@ -131,7 +131,6 @@ static uint64_t NamedTypeBits(const Expr* arg, SimContext& ctx, Arena& arena) {
   if (uint32_t tw = SpecializationTypeParamWidth(arg, ctx, arena); tw > 0)
     return tw;
   std::string name = ScopedTypeName(arg);
-  if (name.empty()) return 0;
   return ctx.FindTypeWidth(name) * ScopedUnpackedCount(name, ctx, arena);
 }
 

@@ -272,4 +272,25 @@ TEST(PackageImportSim, ExplicitImportOfTheWildcardClaimedDeclarationReadsIt) {
   EXPECT_EQ(f.ctx.FindVariable("d")->value.ToUint64(), 7u);
 }
 
+TEST(PackageImportSim, AnImportOfTheClaimedDeclarationInABlockReadsIt) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "package q; int c = 7; endpackage\n"
+      "package p; int c = 1; endpackage\n"
+      "module t;\n"
+      "  int c = 3;\n"
+      "  int d;\n"
+      "  initial begin\n"
+      "    import q::*;\n"
+      "    automatic int e = c;\n"
+      "    import q::c;\n"
+      "    d = e * 10 + c;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  LowerAndRun(design, f);
+  EXPECT_EQ(f.ctx.FindVariable("d")->value.ToUint64(), 77u);
+}
+
 }  // namespace
