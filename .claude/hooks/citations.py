@@ -51,6 +51,8 @@ VERDICT = re.compile(
     r"|\b(?:where|while|whereas|instead of)\b[^.]{0,160}\b(?:requires?|forbids?|allows?|is due|are due)\b",
     re.I,
 )
+STANDARD_SUBJECT = re.compile(r"^(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?\s*(?:§|Annex [A-Z]|IEEE 1800)")
+DELTAHDL_SUBJECT = re.compile(r"\bdeltahdl\b|\b[A-Z]\w+\.(?:DISABLED_)?[A-Z]\w+\b|\bsrc/|\btest/")
 CLAUSE_REF = r"(?:§\s?(?:\d+|[A-Z])(?:\.\d+)*|Annex [A-Z](?:\.\d+)*)(?:\s*\([a-z]\))?"
 LABEL = re.compile(
     rf"^(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?\s*{CLAUSE_REF}(?:\s*(?:,|and|&)\s*(?:{CLAUSE_REF}|[\d.]+(?:\s*\([a-z]\))?))*"
@@ -248,6 +250,8 @@ def behaviour_problems(label, text, issue=False):
             )
             continue
         if TOOLING.search(block):
+            continue
+        if STANDARD_SUBJECT.match(block) and not DELTAHDL_SUBJECT.search(block):
             continue
         plain = CODE_SPAN.sub("", block)
         if not (SUBJECT.search(block) and BEHAVIOUR.search(plain)):
