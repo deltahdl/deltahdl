@@ -97,11 +97,23 @@ def earlier_runs(sha):
 def preexisting(slug, earlier):
     if len(earlier) < HISTORY:
         return set()
-    failing = None
+    failing, failed_once = None, set()
     for entry in earlier[:HISTORY]:
-        names = {job["name"] for job in jobs_of(slug, entry["databaseId"]) if job["conclusion"] in FAILED}
+        jobs = jobs_of(slug, entry["databaseId"])
+        failed = {job["name"] for job in jobs if job["conclusion"] in FAILED}
+        skipped = {job["name"] for job in jobs if job["conclusion"] == "skipped"}
+        failed_once |= failed
+        names = failed | skipped
         failing = names if failing is None else failing & names
-    return failing or set()
+    return (failing or set()) & failed_once
+
+
+def coverage_base(slug, sha, earlier):
+    for entry in earlier:
+        jobs = jobs_of(slug, entry["databaseId"])
+        if not any(job["name"] in TIERS and job["conclusion"] == "skipped" for job in jobs):
+            return entry["headSha"]
+    return f"{sha}~1"
 
 
 def added_lines(base, sha):
@@ -329,7 +341,7 @@ def main():
         say("VERDICT: CLEAN (no run)")
         return 0
     earlier = earlier_runs(sha)
-    push = Push(sha, earlier[0]["headSha"] if earlier else f"{sha}~1")
+    push = Push(sha, coverage_base(slug, sha, earlier))
     watch = Watch(slug, preexisting(slug, earlier))
     while True:
         runs = runs_of(sha)
