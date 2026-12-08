@@ -388,18 +388,19 @@ TEST(UpwardSearchEdges, ABlocksVariableIsVisibleInsideItsBlock) {
       "      int x;\n      x = 2;\n      y = x;\n      begin\n"
       "        x = 3;\n        y = x;\n      end\n";
   const std::string kSibling = "    begin : b\n      y = a.x;\n    end\n";
+  const std::string kInsideThenSibling = kInside + "    end\n" + kSibling;
   for (const std::string& src :
-       {InModule("  int y;\n  initial begin\n    begin : a\n" + kInside +
-                 "    end\n" + kSibling + "  end\n"),
+       {InModule("  int y;\n  initial begin\n    begin : a\n" +
+                 kInsideThenSibling + "  end\n"),
         InModule("  int y;\n  initial fork\n    begin : a\n" + kInside +
                  "    end\n  join\n"),
         InModule("  int y;\n  initial fork : fj\n    int x;\n"
                  "    begin\n      x = 2;\n    end\n"
                  "    begin\n      y = x;\n    end\n  join\n"),
-        InModule("  int y;\n  function void f();\n    begin : a\n" + kInside +
-                 "    end\n" + kSibling + "  endfunction\n"),
-        InModule("  int y;\n  task t;\n    begin : a\n" + kInside +
-                 "    end\n" + kSibling + "  endtask\n"),
+        InModule("  int y;\n  function void f();\n    begin : a\n" +
+                 kInsideThenSibling + "  endfunction\n"),
+        InModule("  int y;\n  task t;\n    begin : a\n" + kInsideThenSibling +
+                 "  endtask\n"),
         std::string("package pk;\n  int pv, qv;\nendpackage\n") +
             InModule("  int y;\n"
                      "  function int g(output int o);\n"

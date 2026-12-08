@@ -732,6 +732,7 @@ std::vector<std::string> ImportingBlockPlaces(const std::string& imports) {
           "endfunction\nmodule m;\nendmodule\n",
   };
   std::vector<std::string> sources;
+  sources.reserve(kSources.size());
   for (const std::string& src : kSources)
     sources.push_back(WithBlockImportedPackage(src));
   return sources;
@@ -767,6 +768,7 @@ std::vector<std::string> UsesAfterTheImportingBlock(const std::string& use) {
           "\nendfunction\nmodule m;\nendmodule\n",
   };
   std::vector<std::string> sources;
+  sources.reserve(kSources.size());
   for (const std::string& src : kSources)
     sources.push_back(WithBlockImportedPackage(src));
   return sources;
