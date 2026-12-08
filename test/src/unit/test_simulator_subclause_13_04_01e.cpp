@@ -59,13 +59,18 @@ constexpr ReturnedArrayKind kMethodKinds[] = {
 constexpr ReturnedArrayKind kKeyedKinds[] = {
     {"ka", "[int]", "'{2:20, 5:50, 9:90}",
      "{N}[2] = 20; {N}[5] = 50; {N}[9] = 90;", "", ""},
-    {"ks", "",
-     "'{q: '{7, 3, 6, 7}, d: '{4, 6, 4}, f: '{7, 5, 13}, "
-     "a: '{2:20, 5:50, 9:90}}",
-     "{N}.q = '{7, 3, 6, 7}; {N}.d = '{4, 6, 4}; {N}.f = '{7, 5, 13}; "
-     "{N}.a = '{2:20, 5:50, 9:90};",
-     "", ""},
 };
+
+constexpr ReturnedArrayKind kKeyedStructure = {
+    "ks",
+    "",
+    "",
+    "{N}.q = '{7, 3, 6, 7}; {N}.d = '{4, 6, 4}; {N}.f = '{7, 5, 13}; "
+    "{N}.a[2] = 20; {N}.a[5] = 50; {N}.a[9] = 90;",
+    "",
+    ""};
+
+constexpr std::string_view kStructureWays[] = {"n", "l"};
 
 constexpr std::string_view kKeyedTypedefs =
     "  typedef int t_ka[int];\n"
@@ -74,9 +79,15 @@ constexpr std::string_view kKeyedTypedefs =
 
 std::string KeyedFunctions(std::string_view qualifier,
                            std::string_view lifetime) {
-  return ReturnFunctions(kKeyedKinds, qualifier, lifetime) + "  " +
-         std::string(qualifier) + "function " + std::string(lifetime) +
-         "t_ke ke(); endfunction\n";
+  const std::string kHead =
+      "  " + std::string(qualifier) + "function " + std::string(lifetime);
+  std::string text = ReturnFunctions(kKeyedKinds, qualifier, lifetime);
+  for (std::string_view way : kStructureWays) {
+    const std::string kName = "ks" + std::string(way);
+    text += kHead + "t_ks " + kName + "(); " +
+            ReturnBody(kKeyedStructure, way, kName) + " endfunction\n";
+  }
+  return text + kHead + "t_ke ke(); endfunction\n";
 }
 
 std::string KeyWalk(const std::string& call) {
@@ -100,12 +111,12 @@ std::string MemberSearches(const std::string& call) {
 
 std::string KeyedReads(std::string_view scope) {
   std::string text = "    int k, r;\n";
-  for (std::string_view way : kReturnWays) {
-    const std::string kArray =
-        std::string(scope) + "ka" + std::string(way) + "()";
+  for (std::string_view way : kReturnWays)
+    text += KeyWalk(std::string(scope) + "ka" + std::string(way) + "()");
+  for (std::string_view way : kStructureWays) {
     const std::string kStruct =
         std::string(scope) + "ks" + std::string(way) + "()";
-    text += KeyWalk(kArray) + KeyWalk(kStruct + ".a") + MemberSearches(kStruct);
+    text += KeyWalk(kStruct + ".a") + MemberSearches(kStruct);
   }
   return text + "    $display(\"%0d\", " + std::string(scope) +
          "ke().size());\n";
@@ -113,8 +124,10 @@ std::string KeyedReads(std::string_view scope) {
 
 std::string KeyedExpected() {
   std::string text;
-  for (std::size_t i = 0; i < std::size(kReturnWays); ++i) {
-    text += "1 2 9 5 2\n1 2 9 5 2\n";
+  for (std::size_t i = 0; i < std::size(kReturnWays); ++i)
+    text += "1 2 9 5 2\n";
+  for (std::size_t i = 0; i < std::size(kStructureWays); ++i) {
+    text += "1 2 9 5 2\n";
     for (std::string_view counts :
          {kQueueCounts, kDynamicCounts, kFixedCounts}) {
       text += std::string(counts) + " \n";
