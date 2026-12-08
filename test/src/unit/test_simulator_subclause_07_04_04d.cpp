@@ -173,12 +173,14 @@ constexpr std::array<std::string_view, 6> kClassElementParams = {
 
 std::string ClassElementParamReads(std::string_view p) {
   return std::format(
-      "$sformatf(\"%h %b %b %h %b %b %h %b %b %h %b %b %b%b%b %b %0d %0d\",\n"
+      "$sformatf(\"%h %b %b %h %b %b %h %b %b %h %b %b %b%b%b %b %0d %0d "
+      "%0d\",\n"
       "        {0}D[1][1], {0}D[1][1][3:2], {0}D[1][1][0], {0}Q[0][1],\n"
       "        {0}Q[0][1][3:2], {0}Q[0][1][0], {0}AA[5][1],\n"
       "        {0}AA[5][1][3:2], {0}AA[5][1][0], {0}A[1][1],\n"
       "        {0}A[1][1][3:2], {0}A[1][1][0], {0}R[0][0], {0}R[0][3],\n"
-      "        {0}R[0][7], {0}R[0][0:3], {0}SQ[0][1], {0}SQ[0][0])",
+      "        {0}R[0][7], {0}R[0][0:3], {0}SQ[0][1], {0}SQ[0][0],\n"
+      "        {0}SQ[0][1][3])",
       p);
 }
 
@@ -209,9 +211,9 @@ TEST(VariableSizeElementSelectSim,
     SimFixture f;
     const std::string kSrc = ClassElementParamPlace(kInPorts);
     EXPECT_EQ(RunCapture(kSrc, f),
-              "b 10 1 b 10 1 b 10 1 b 10 1 011 0001 -4 3\n"
-              "b 10 1 b 10 1 b 10 1 b 10 1 011 0001 -4 3\n"
-              "b 10 1 b 10 1 b 10 1 b 10 1 011 0001 -4 3\n")
+              "b 10 1 b 10 1 b 10 1 b 10 1 011 0001 -4 3 1\n"
+              "b 10 1 b 10 1 b 10 1 b 10 1 011 0001 -4 3 1\n"
+              "b 10 1 b 10 1 b 10 1 b 10 1 011 0001 -4 3 1\n")
         << kSrc;
     EXPECT_FALSE(f.has_errors) << kSrc;
   }
