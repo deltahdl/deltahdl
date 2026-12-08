@@ -486,14 +486,9 @@ AssocArrayObject* FindAssocArrayOfBase(const Expr* base, SimContext& ctx,
   if (AssocArrayObject* member =
           ResolveStructAssocMember(base, ctx, arena, false))
     return member;
-  if (base->lhs->kind == ExprKind::kIdentifier && base->lhs->text == "super") {
-    const ClassTypeInfo* cls = ctx.CurrentMethodClass();
-    if (ctx.CurrentThis() == nullptr || cls == nullptr ||
-        cls->parent == nullptr)
-      return nullptr;
-    return ResolveOn(ctx.CurrentThis(), cls->parent, base->rhs->text, ctx,
-                     owner);
-  }
+  if (base->lhs->kind == ExprKind::kIdentifier && base->lhs->text == "super")
+    return ResolveOn(ctx.CurrentThis(), ctx.CurrentMethodClass()->parent,
+                     base->rhs->text, ctx, owner);
   ClassObject* obj = HandleSideObject(base->lhs, ctx, arena);
   if (obj == nullptr) return ctx.FindAssocArray(InstanceMemberKey(base));
   return ResolveOn(obj, obj->type, base->rhs->text, ctx, owner);
