@@ -14,6 +14,7 @@ TEST(FunctionBackgroundProcessElaboration, ForkJoinNoneOk) {
   ElabFixture f;
   auto* design = ElaborateSrc(
       "module m;\n"
+      "  int a;\n"
       "  function void my_func();\n"
       "    fork\n"
       "      a = 1;\n"
@@ -90,6 +91,7 @@ TEST(FunctionBackgroundProcessElaboration, ForkJoinError) {
   ElabFixture f;
   ElaborateSrc(
       "module m;\n"
+      "  int a;\n"
       "  function void my_func();\n"
       "    fork\n"
       "      a = 1;\n"
@@ -99,13 +101,14 @@ TEST(FunctionBackgroundProcessElaboration, ForkJoinError) {
       f);
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
-      "only fork/join_none is permitted inside a function", 3, "13.4"));
+      "only fork/join_none is permitted inside a function", 4, "13.4"));
 }
 
 TEST(FunctionBackgroundProcessElaboration, ForkJoinAnyError) {
   ElabFixture f;
   ElaborateSrc(
       "module m;\n"
+      "  int a;\n"
       "  function void my_func();\n"
       "    fork\n"
       "      a = 1;\n"
@@ -115,7 +118,7 @@ TEST(FunctionBackgroundProcessElaboration, ForkJoinAnyError) {
       f);
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
-      "only fork/join_none is permitted inside a function", 3, "13.4"));
+      "only fork/join_none is permitted inside a function", 4, "13.4"));
 }
 
 TEST(FunctionBackgroundProcessElaboration, TaskEnableInsideForkJoinNoneOk) {
