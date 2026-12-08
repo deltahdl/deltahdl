@@ -750,4 +750,122 @@ TEST(ClassIndexAssocArrayElaboration,
   }
 }
 
+std::string ArrayKeySource(bool arrays) {
+  auto key = [arrays](const char* array, const char* handle) {
+    return std::string(arrays ? array : handle);
+  };
+  return "class Foo; int id; endclass\n"
+         "typedef Foo foos_t[2];\n"
+         "package p;\n"
+         "  class PF; int id; endclass\n"
+         "  typedef PF pfs_t[2];\n"
+         "  int data[PF];\n"
+         "  PF pa[2];\n"
+         "  pfs_t pt;\n"
+         "  PF ph;\n"
+         "  function void f(); data[" +
+         key("pa", "ph") +
+         "] = 1; endfunction\n"
+         "endpackage\n"
+         "class C;\n"
+         "  int data[Foo];\n"
+         "  Foo ca[2];\n"
+         "  foos_t ct;\n"
+         "  Foo ch;\n"
+         "  function void g();\n"
+         "    data[" +
+         key("ca", "ch") +
+         "] = 2;\n"
+         "    data[" +
+         key("ct", "ch") +
+         "] = 3;\n"
+         "  endfunction\n"
+         "endclass\n"
+         "module top;\n"
+         "  int data[Foo];\n"
+         "  Foo ma[2];\n"
+         "  foos_t mt;\n"
+         "  Foo mh;\n"
+         "  initial begin\n"
+         "    Foo la[2];\n"
+         "    foos_t lt;\n"
+         "    Foo lh;\n"
+         "    data[" +
+         key("ma", "mh") +
+         "] = 4;\n"
+         "    data[" +
+         key("mt", "mh") +
+         "] = 5;\n"
+         "    data[" +
+         key("la", "lh") +
+         "] = 6;\n"
+         "    data[" +
+         key("lt", "lh") +
+         "] = 7;\n"
+         "    p::data[" +
+         key("p::pa", "p::ph") +
+         "] = 8;\n"
+         "    p::data[" +
+         key("p::pt", "p::ph") +
+         "] = 9;\n"
+         "  end\n"
+         "endmodule\n";
+}
+
+TEST(ClassIndexAssocArrayElaboration,
+     AnUnpackedArrayOfHandlesIsNoObjectOfTheIndexClassWhereverItIsDeclared) {
+  ElabFixture f;
+  const std::string kSrc = ArrayKeySource(true);
+  ElaborateSrc(kSrc, f);
+  for (int site = 1; site <= 9; ++site) {
+    const std::string kWhere = "] = " + std::to_string(site) + ";";
+    const char* cls = site == 1 || site >= 8 ? "PF" : "Foo";
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              std::string("class-indexed associative array "
+                                          "'data' shall be indexed by an "
+                                          "object of class '") +
+                                  cls + "'",
+                              LineHolding(kSrc, kWhere), "7.8.3"))
+        << kWhere;
+  }
+  ElabFixture accepted;
+  ElaborateSrc(ArrayKeySource(false), accepted);
+  EXPECT_EQ(ReportsUnder(accepted.diag.Diagnostics(), "7.8.3"), 0u);
+}
+
+std::string ImportedIndexClassSource(const std::string& key) {
+  return "package p;\n"
+         "  class Foo; int id; endclass\n"
+         "endpackage\n"
+         "package q;\n"
+         "  class Foo; int x; endclass\n"
+         "endpackage\n"
+         "module top;\n"
+         "  import p::*;\n"
+         "  int data[Foo];\n"
+         "  Foo k;\n"
+         "  p::Foo pk;\n"
+         "  q::Foo qk;\n"
+         "  initial data[" +
+         key +
+         "] = 1;\n"
+         "endmodule\n";
+}
+
+TEST(ClassIndexAssocArrayElaboration,
+     AnIndexClassNamedThroughAWildcardImportIsThePackagesClassOfThatName) {
+  ElabFixture f;
+  const std::string kSrc = ImportedIndexClassSource("qk");
+  ElaborateSrc(kSrc, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "class-indexed associative array 'data' shall be "
+                            "indexed by an object of class 'Foo'",
+                            LineHolding(kSrc, "] = 1;"), "7.8.3"));
+  for (const char* key : {"k", "pk", "null"}) {
+    ElabFixture accepted;
+    ElaborateSrc(ImportedIndexClassSource(key), accepted);
+    EXPECT_EQ(ReportsUnder(accepted.diag.Diagnostics(), "7.8.3"), 0u) << key;
+  }
+}
+
 }  // namespace

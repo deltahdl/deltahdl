@@ -534,7 +534,8 @@ constexpr const char* kIntegralScopes =
 
 void ExpectIntegralIndexChecked(const char* body,
                                 std::span<const IndexSite> sites) {
-  for (const char* index_type : {"int", "byte", "bit [7:0]", "u8_t"}) {
+  for (const char* index_type :
+       {"int", "byte", "bit [7:0]", "u8_t", "logic", "reg", "time"}) {
     for (const char* key : {"1.5", "r", "sr"}) {
       ElabFixture f;
       const std::string kSrc =
@@ -574,6 +575,70 @@ TEST(IntegralIndexAssocArrayElaboration,
 TEST(IntegralIndexAssocArrayElaboration,
      AnArrayOfAPackageTheCompilationUnitOrAClassIsCheckedWhereItIsIndexed) {
   ExpectIntegralIndexChecked(kIntegralScopes, kAssocScopeSites);
+}
+
+std::string RealArrayKeySource(bool arrays) {
+  auto key = [arrays](const char* array, const char* integral) {
+    return std::string(arrays ? array : integral);
+  };
+  return "typedef real reals_t[2];\n"
+         "package p;\n"
+         "  typedef real preals_t[2];\n"
+         "  int idata[int];\n"
+         "  real pa[2];\n"
+         "  preals_t pt;\n"
+         "  int pn;\n"
+         "  function void f(); idata[" +
+         key("pa", "pn") +
+         "] = 1; endfunction\n"
+         "endpackage\n"
+         "module top;\n"
+         "  int idata[int];\n"
+         "  real ma[2];\n"
+         "  reals_t mt;\n"
+         "  int mn;\n"
+         "  initial begin\n"
+         "    shortreal la[2];\n"
+         "    reals_t lt;\n"
+         "    int ln;\n"
+         "    idata[" +
+         key("ma", "mn") +
+         "] = 2;\n"
+         "    idata[" +
+         key("mt", "mn") +
+         "] = 3;\n"
+         "    idata[" +
+         key("la", "ln") +
+         "] = 4;\n"
+         "    idata[" +
+         key("lt", "ln") +
+         "] = 5;\n"
+         "    p::idata[" +
+         key("p::pa", "p::pn") +
+         "] = 6;\n"
+         "    p::idata[" +
+         key("p::pt", "p::pn") +
+         "] = 7;\n"
+         "  end\n"
+         "endmodule\n";
+}
+
+TEST(IntegralIndexAssocArrayElaboration,
+     AnUnpackedArrayOfRealsHasNoCastToTheIndexTypeWhereverItIsDeclared) {
+  ElabFixture f;
+  const std::string kSrc = RealArrayKeySource(true);
+  ElaborateSrc(kSrc, f);
+  for (int site = 1; site <= 7; ++site) {
+    const std::string kWhere = "] = " + std::to_string(site) + ";";
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "real or shortreal index is not allowed on "
+                              "integral-indexed associative array 'idata'",
+                              LineHolding(kSrc, kWhere), "7.8.4"))
+        << kWhere;
+  }
+  ElabFixture accepted;
+  ElaborateSrc(RealArrayKeySource(false), accepted);
+  EXPECT_EQ(ReportsUnder(accepted.diag.Diagnostics(), "7.8.4"), 0u);
 }
 
 }  // namespace

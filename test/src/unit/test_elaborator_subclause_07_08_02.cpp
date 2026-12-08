@@ -460,4 +460,98 @@ TEST(StringIndexAssocArrayElaboration,
   ExpectStringIndexChecked(kStringScopes, kAssocScopeSites);
 }
 
+std::string StringArrayKeySource(bool arrays) {
+  auto key = [arrays](const char* array, const char* text) {
+    return std::string(arrays ? array : text);
+  };
+  return "class Foo; int id; endclass\n"
+         "typedef string strs_t[2];\n"
+         "typedef string name_t;\n"
+         "class P #(type T = string);\n"
+         "  int sdata[string];\n"
+         "  T k;\n"
+         "  function void g(); sdata[k] = 0; endfunction\n"
+         "endclass\n"
+         "package p;\n"
+         "  typedef string pstrs_t[2];\n"
+         "  int sdata[string];\n"
+         "  string pa[2];\n"
+         "  pstrs_t pt;\n"
+         "  string ps;\n"
+         "  function void f(); sdata[" +
+         key("pa", "ps") +
+         "] = 1; endfunction\n"
+         "endpackage\n"
+         "class C;\n"
+         "  int sdata[string];\n"
+         "  string ca[2];\n"
+         "  strs_t ct;\n"
+         "  string cs;\n"
+         "  function void g();\n"
+         "    sdata[" +
+         key("ca", "cs") +
+         "] = 2;\n"
+         "    sdata[" +
+         key("ct", "cs") +
+         "] = 3;\n"
+         "  endfunction\n"
+         "endclass\n"
+         "module top;\n"
+         "  int sdata[string];\n"
+         "  string ma[2];\n"
+         "  strs_t mt;\n"
+         "  string ms;\n"
+         "  Foo h;\n"
+         "  mailbox mb;\n"
+         "  name_t nm;\n"
+         "  initial begin\n"
+         "    string la[2];\n"
+         "    strs_t lt;\n"
+         "    string ls;\n"
+         "    sdata[" +
+         key("ma", "ms") +
+         "] = 4;\n"
+         "    sdata[" +
+         key("mt", "ms") +
+         "] = 5;\n"
+         "    sdata[" +
+         key("la", "ls") +
+         "] = 6;\n"
+         "    sdata[" +
+         key("lt", "ls") +
+         "] = 7;\n"
+         "    p::sdata[" +
+         key("p::pa", "p::ps") +
+         "] = 8;\n"
+         "    p::sdata[" +
+         key("p::pt", "p::ps") +
+         "] = 9;\n"
+         "    sdata[" +
+         key("h", "nm") +
+         "] = 10;\n"
+         "    sdata[" +
+         key("mb", "nm") +
+         "] = 11;\n"
+         "  end\n"
+         "endmodule\n";
+}
+
+TEST(StringIndexAssocArrayElaboration,
+     AnArrayOfStringsOrAClassHandleIsNoStringWhereverItIsDeclared) {
+  ElabFixture f;
+  const std::string kSrc = StringArrayKeySource(true);
+  ElaborateSrc(kSrc, f);
+  for (int site = 1; site <= 11; ++site) {
+    const std::string kWhere = "] = " + std::to_string(site) + ";";
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "string-indexed associative array 'sdata' shall "
+                              "be indexed by a string or string literal",
+                              LineHolding(kSrc, kWhere), "7.8.2"))
+        << kWhere;
+  }
+  ElabFixture accepted;
+  ElaborateSrc(StringArrayKeySource(false), accepted);
+  EXPECT_EQ(ReportsUnder(accepted.diag.Diagnostics(), "7.8.2"), 0u);
+}
+
 }  // namespace

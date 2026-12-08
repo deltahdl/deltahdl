@@ -99,18 +99,12 @@ static const ClassDecl* ClassOfNamedType(const DataType& written,
   return ClassNamed(type.type_name, ctx);
 }
 
-static const ClassDecl* ClassOfTypeRef(const Expr* operand,
+static const ClassDecl* ClassOfTypeRef(const Expr& operand,
                                        const AssocIndexCtx& ctx) {
-  if (operand == nullptr || operand->kind != ExprKind::kIdentifier) {
-    return nullptr;
-  }
-  if (const BodyDeclScopes::Decl* local = LocalNamed(operand->text, ctx)) {
-    return ClassOfNamedType(*local->type, ctx);
-  }
   DataType written;
   written.kind = DataTypeKind::kNamed;
-  written.type_name = operand->text;
-  auto declared = ctx.var_decl_types.find(operand->text);
+  written.type_name = operand.text;
+  auto declared = ctx.var_decl_types.find(operand.text);
   return ClassOfNamedType(
       declared != ctx.var_decl_types.end() ? *declared->second : written, ctx);
 }
@@ -118,21 +112,18 @@ static const ClassDecl* ClassOfTypeRef(const Expr* operand,
 static const ClassDecl* ClassOfType(const DataType& written,
                                     const AssocIndexCtx& ctx) {
   if (written.type_ref_expr != nullptr) {
-    return ClassOfTypeRef(written.type_ref_expr, ctx);
+    return ClassOfTypeRef(*written.type_ref_expr, ctx);
   }
   return ClassOfNamedType(written, ctx);
 }
 
 static const ClassDecl* IndexClassOf(const Expr* dim,
                                      const AssocIndexCtx& ctx) {
-  if (dim == nullptr) return nullptr;
   if (dim->kind == ExprKind::kMemberAccess) {
     return ClassOfType(TypeSpelledBy(dim), ctx);
   }
-  if (dim->kind == ExprKind::kTypeRef) {
-    return dim->type_value != nullptr ? ClassOfType(*dim->type_value, ctx)
-                                      : ClassOfTypeRef(dim->lhs, ctx);
-  }
+  if (dim->kind == ExprKind::kTypeRef)
+    return ClassOfType(*dim->type_value, ctx);
   if (dim->kind != ExprKind::kIdentifier) return nullptr;
   DataType written;
   written.kind = DataTypeKind::kNamed;
@@ -147,25 +138,21 @@ struct IndexDim {
 
 static IndexDim TypedefIndexDim(const DataType& written,
                                 const AssocIndexCtx& ctx) {
-  const DataType* type = &written;
-  for (std::size_t steps = 0;
-       type != nullptr && type->kind == DataTypeKind::kNamed &&
-       steps <= ctx.values.typedefs.size();
-       ++steps) {
+  const DataType* last = &LastTypeInChain(written, ctx.values.typedefs);
+  for (const DataType* type = &written;;
+       type = FindNamedType(*type, ctx.values.typedefs)) {
     auto dims = ctx.typedef_dims.find(TypeChainKey(*type));
-    if (dims != ctx.typedef_dims.end() && !dims->second.empty()) {
+    if (dims != ctx.typedef_dims.end()) {
       return {dims->second.front(), type->scope_name};
     }
-    type = FindNamedType(*type, ctx.values.typedefs);
+    if (type == last) return {};
   }
-  return {};
 }
 
 static const ClassDecl* IndexClassIn(const IndexDim& index,
                                      const AssocIndexCtx& ctx) {
-  const bool kNamesAPackageClass = !index.package.empty() &&
-                                   index.dim != nullptr &&
-                                   index.dim->kind == ExprKind::kIdentifier;
+  const bool kNamesAPackageClass =
+      !index.package.empty() && index.dim->kind == ExprKind::kIdentifier;
   if (kNamesAPackageClass) {
     const ClassDecl* cls =
         FindClassInPackage(index.package, index.dim->text, ctx.unit);
@@ -210,8 +197,7 @@ static IndexKind KindOfIndexDim(const IndexDim& index,
     return KindOfIndexType(TypeSpelledBy(dim), ctx);
   }
   if (dim->kind == ExprKind::kTypeRef) {
-    return dim->type_value != nullptr ? KindOfIndexType(*dim->type_value, ctx)
-                                      : IndexKind::kOther;
+    return KindOfIndexType(*dim->type_value, ctx);
   }
   if (dim->kind != ExprKind::kIdentifier) return IndexKind::kOther;
   if (dim->text == "string") return IndexKind::kString;
@@ -276,20 +262,27 @@ struct KeyDecl {
   bool is_array = false;
 };
 
+static KeyDecl KeyOf(const DataType& type, bool has_own_dims,
+                     const AssocIndexCtx& ctx) {
+  return KeyDecl{&type,
+                 has_own_dims || TypedefIndexDim(type, ctx).dim != nullptr};
+}
+
 static std::optional<KeyDecl> DeclOfKey(const Expr* idx,
                                         const AssocIndexCtx& ctx) {
   if (idx->kind == ExprKind::kIdentifier) {
     if (const BodyDeclScopes::Decl* local = LocalNamed(idx->text, ctx)) {
-      return KeyDecl{local->type, !local->unpacked_dims->empty()};
+      return KeyOf(*local->type, !local->unpacked_dims->empty(), ctx);
     }
     auto declared = ctx.var_decl_types.find(idx->text);
     if (declared != ctx.var_decl_types.end()) {
-      return KeyDecl{declared->second, false};
+      return KeyOf(*declared->second, ctx.var_array_info.contains(idx->text),
+                   ctx);
     }
     if (ctx.values.var_types.contains(idx->text)) return std::nullopt;
   }
   if (const RootDecl* root = RootNamed(idx, ctx)) {
-    return KeyDecl{root->type, !root->dims->empty()};
+    return KeyOf(*root->type, !root->dims->empty(), ctx);
   }
   return std::nullopt;
 }
@@ -324,7 +317,6 @@ static bool IsIllegalClassIndex(const Expr* idx, const ClassDecl* index_class,
 
 static bool IsNonStringKeyType(const DataType& declared,
                                const AssocIndexCtx& ctx) {
-  if (declared.type_ref_expr != nullptr) return false;
   const DataType& type = LastTypeInChain(declared, ctx.values.typedefs);
   if (type.kind == DataTypeKind::kString) return false;
   if (type.kind != DataTypeKind::kNamed) return true;
@@ -341,7 +333,8 @@ static bool IsIllegalStringIndex(const Expr* idx, const AssocIndexCtx& ctx) {
   if (idx->kind == ExprKind::kIdentifier) {
     auto vt = ctx.values.var_types.find(idx->text);
     return vt != ctx.values.var_types.end() &&
-           vt->second != DataTypeKind::kString;
+           (vt->second != DataTypeKind::kString ||
+            ctx.var_array_info.contains(idx->text));
   }
   ValueKind kind = KindOfValue(idx, ctx.values);
   return kind == ValueKind::kIntegral || kind == ValueKind::kReal ||
@@ -350,23 +343,23 @@ static bool IsIllegalStringIndex(const Expr* idx, const AssocIndexCtx& ctx) {
 
 static bool IsRealIndex(const Expr* idx, const AssocIndexCtx& ctx) {
   if (std::optional<KeyDecl> decl = DeclOfKey(idx, ctx)) {
-    return !decl->is_array &&
-           IsRealType(LastTypeInChain(*decl->type, ctx.values.typedefs).kind);
+    return IsRealType(LastTypeInChain(*decl->type, ctx.values.typedefs).kind);
+  }
+  auto array = idx->kind == ExprKind::kIdentifier
+                   ? ctx.var_array_info.find(idx->text)
+                   : ctx.var_array_info.end();
+  if (array != ctx.var_array_info.end()) {
+    return IsRealType(array->second.elem_type);
   }
   return IsNonintegralIndex(idx, ctx.values);
 }
 
 static const Expr* RootIdentifier(const Expr* e) {
-  while (e != nullptr) {
-    if (e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution) {
-      e = e->lhs;
-    } else if (e->kind == ExprKind::kSelect) {
-      e = e->base;
-    } else {
-      break;
-    }
+  while ((e->kind == ExprKind::kMemberAccess && !e->is_scope_resolution) ||
+         e->kind == ExprKind::kSelect) {
+    e = e->kind == ExprKind::kSelect ? e->base : e->lhs;
   }
-  return e != nullptr && e->kind == ExprKind::kIdentifier ? e : nullptr;
+  return e->kind == ExprKind::kIdentifier ? e : nullptr;
 }
 
 static const StructMember* MemberSelectedBy(const Expr* base,
@@ -460,10 +453,7 @@ static void ReportIllegalIndex(const Expr* e, const IndexedArray& array,
 }
 
 static void CheckAssocIndexSelectNode(const Expr* e, const AssocIndexCtx& ctx) {
-  if (e->kind != ExprKind::kSelect || e->base == nullptr ||
-      e->index == nullptr) {
-    return;
-  }
+  if (e->kind != ExprKind::kSelect || e->base == nullptr) return;
   std::optional<IndexedArray> array = IndexedBase(e->base, ctx);
   if (!array || (array->kind != IndexKind::kClass && IsSliceSelect(e))) return;
   ReportIllegalIndex(e, *array, ctx);
@@ -709,7 +699,7 @@ static IndexClassTable CollectIndexClassTable(
     const std::vector<ModuleItem*>& items, const CompilationUnit* unit) {
   IndexClassTable scope;
   for (const auto* item : items) {
-    if (item->kind == ModuleItemKind::kClassDecl && item->class_decl) {
+    if (item->kind == ModuleItemKind::kClassDecl) {
       scope.local[item->class_decl->name] = item->class_decl;
     }
   }
@@ -734,14 +724,12 @@ static void DeclareClassProperties(const ClassDecl* cls,
                                    const CompilationUnit* unit,
                                    BodyDeclScopes& scope) {
   std::vector<const ClassDecl*> chain;
-  for (const ClassDecl* c = cls;
-       c != nullptr && std::ranges::find(chain, c) == chain.end();
-       c = FindBaseClass(c, unit)) {
+  for (const ClassDecl* c = cls; c != nullptr; c = FindBaseClass(c, unit)) {
     chain.push_back(c);
   }
   for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
     for (const ClassMember* m : (*it)->members) {
-      if (m != nullptr && m->kind == ClassMemberKind::kProperty)
+      if (m->kind == ClassMemberKind::kProperty)
         scope.DeclareVar(m->name, &m->data_type, &m->unpacked_dims);
     }
   }
@@ -750,16 +738,14 @@ static void DeclareClassProperties(const ClassDecl* cls,
 static void WalkClassForAssocIndexSelect(const ClassDecl* cls,
                                          const BodyDeclScopes& outer,
                                          const AssocIndexCtx& ctx) {
-  if (cls == nullptr) return;
   BodyDeclScopes scope = outer;
   DeclareClassProperties(cls, ctx.unit, scope);
   AssocIndexCtx in_class = ctx;
   in_class.locals = &scope;
   for (const ClassMember* m : cls->members) {
-    if (m == nullptr) continue;
     if (m->kind == ClassMemberKind::kProperty) {
       CheckAssocIndexSelectExpr(m->init_expr, in_class);
-    } else if (m->kind == ClassMemberKind::kMethod && m->method != nullptr) {
+    } else if (m->kind == ClassMemberKind::kMethod) {
       WalkSubroutineForAssocIndexSelect(m->method, scope, in_class);
     } else if (m->kind == ClassMemberKind::kClassDecl) {
       WalkClassForAssocIndexSelect(m->nested_class, scope, ctx);
@@ -820,7 +806,6 @@ static void CheckScopeForAssocIndexSelect(
 }
 
 void Elaborator::ValidateAssocIndexSelectInUnitScopes() {
-  if (unit_ == nullptr) return;
   const std::unordered_map<std::string_view, DataTypeKind> kNoKinds;
   const std::unordered_map<std::string_view, std::string_view> kNoNames;
   const std::unordered_map<std::string_view, VarArrayInfo> kNoArrays;
@@ -830,10 +815,8 @@ void Elaborator::ValidateAssocIndexSelectInUnitScopes() {
   const AssocIndexScopeTables kTables{td_array_dims_, kValues, unit_, diag_};
   CheckScopeForAssocIndexSelect(unit_->cu_items, unit_->classes, kTables);
   const std::vector<ClassDecl*> kNoClasses;
-  for (const PackageDecl* pkg : unit_->packages) {
-    if (pkg != nullptr)
-      CheckScopeForAssocIndexSelect(pkg->items, kNoClasses, kTables);
-  }
+  for (const PackageDecl* pkg : unit_->packages)
+    CheckScopeForAssocIndexSelect(pkg->items, kNoClasses, kTables);
 }
 
 void Elaborator::ValidateAssocIndexSelect(const ModuleDecl* decl) {
