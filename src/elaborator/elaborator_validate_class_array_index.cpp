@@ -488,21 +488,17 @@ static void WalkProceduralRootsForAssocIndexSelect(
     const std::vector<ModuleItem*>& items, const AssocIndexCtx& ctx) {
   std::vector<ProceduralRoot> roots;
   CollectProceduralRoots(items, roots);
-  const ModuleItem* owner = nullptr;
-  std::optional<BodyDeclScopes> scopes;
-  for (const ProceduralRoot& root : roots) {
-    if (root.item != owner) {
-      owner = root.item;
-      scopes.emplace(false);
-      for (const FunctionArg& arg : owner->func_args) {
-        scopes->DeclareFormal(arg);
-      }
-    }
+  for (std::size_t i = 0; i < roots.size();) {
+    const ModuleItem* owner = roots[i].item;
+    BodyDeclScopes scopes(false);
+    for (const FunctionArg& arg : owner->func_args) scopes.DeclareFormal(arg);
     AssocIndexCtx in_body = ctx;
-    in_body.locals = &*scopes;
-    scopes->Walk(root.body, [&in_body](const Stmt* s) {
-      CheckStmtExprsForAssocIndexSelect(s, in_body);
-    });
+    in_body.locals = &scopes;
+    for (; i < roots.size() && roots[i].item == owner; ++i) {
+      scopes.Walk(roots[i].body, [&in_body](const Stmt* s) {
+        CheckStmtExprsForAssocIndexSelect(s, in_body);
+      });
+    }
   }
 }
 
