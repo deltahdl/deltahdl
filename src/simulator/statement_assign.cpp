@@ -161,13 +161,18 @@ Logic4Vec CoerceToPropertyType(const ClassTypeInfo* type, std::string_view name,
   return CoerceToPropertyInfo(FindPropertyInfo(type, name), val, arena);
 }
 
+static const ClassTypeInfo::PropertyInfo* FindObjectPropertyInfo(
+    const ClassObject* obj, const ClassTypeInfo* type, std::string_view name) {
+  const auto* prop = FindPropertyInfo(type, name);
+  return obj != nullptr && prop != nullptr ? obj->BoundProperty(prop) : prop;
+}
+
 Logic4Vec CoerceToObjectProperty(const ClassObject* obj,
                                  const ClassTypeInfo* type,
                                  std::string_view name, Logic4Vec val,
                                  Arena& arena) {
-  const auto* prop = FindPropertyInfo(type, name);
-  if (obj != nullptr && prop != nullptr) prop = obj->BoundProperty(prop);
-  return CoerceToPropertyInfo(prop, val, arena);
+  return CoerceToPropertyInfo(FindObjectPropertyInfo(obj, type, name), val,
+                              arena);
 }
 
 static void SetClassField(ClassObject* obj, const ClassTypeInfo* declared_type,
@@ -640,8 +645,7 @@ bool TryWriteClassPropertyBits(const Expr* lhs, const Logic4Vec& rhs_val,
   if (target.kind != FieldTarget::Kind::kProperty || target.obj == nullptr)
     return false;
   const ClassTypeInfo* start = target.type ? target.type : target.obj->type;
-  const auto* prop = FindPropertyInfo(start, target.field);
-  if (prop != nullptr) prop = target.obj->BoundProperty(prop);
+  const auto* prop = FindObjectPropertyInfo(target.obj, start, target.field);
   if (prop == nullptr || !prop->width_is_declared || prop->is_real)
     return false;
 
@@ -663,20 +667,21 @@ bool TryWriteClassPropertyBits(const Expr* lhs, const Logic4Vec& rhs_val,
   return true;
 }
 
+static uint32_t PropertyTargetWidth(const FieldTarget& target) {
+  const ClassTypeInfo* start =
+      target.type ? target.type : (target.obj ? target.obj->type : nullptr);
+  const auto* prop = FindObjectPropertyInfo(target.obj, start, target.field);
+  return (prop != nullptr && prop->width_is_declared) ? prop->width : 0;
+}
+
 static uint32_t FieldTargetWidth(const FieldTarget& target) {
   switch (target.kind) {
     case FieldTarget::Kind::kBits:
       return target.width;
     case FieldTarget::Kind::kVariable:
       return target.var != nullptr ? target.var->value.width : 0;
-    case FieldTarget::Kind::kProperty: {
-      const ClassTypeInfo* start =
-          target.type ? target.type : (target.obj ? target.obj->type : nullptr);
-      const auto* prop = FindPropertyInfo(start, target.field);
-      if (prop != nullptr && target.obj != nullptr)
-        prop = target.obj->BoundProperty(prop);
-      return (prop != nullptr && prop->width_is_declared) ? prop->width : 0;
-    }
+    case FieldTarget::Kind::kProperty:
+      return PropertyTargetWidth(target);
     case FieldTarget::Kind::kPropertyBits:
     case FieldTarget::Kind::kStaticBits:
       return target.width;
