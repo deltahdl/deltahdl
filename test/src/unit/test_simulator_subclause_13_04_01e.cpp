@@ -84,8 +84,12 @@ std::string KeyedFunctions(std::string_view qualifier,
   std::string text = ReturnFunctions(kKeyedKinds, qualifier, lifetime);
   for (std::string_view way : kStructureWays) {
     const std::string kName = "ks" + std::string(way);
-    text += kHead + "t_ks " + kName + "(); " +
-            ReturnBody(kKeyedStructure, way, kName) + " endfunction\n";
+    text += kHead;
+    text += "t_ks ";
+    text += kName;
+    text += "(); ";
+    text += ReturnBody(kKeyedStructure, way, kName);
+    text += " endfunction\n";
   }
   return text + kHead + "t_ke ke(); endfunction\n";
 }
