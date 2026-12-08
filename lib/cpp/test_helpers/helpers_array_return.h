@@ -37,8 +37,10 @@ inline std::string ReturnBody(const ReturnedArrayKind& kind,
   if (way == "p")
     return std::string("return ") + std::string(kind.pattern) + ";";
   if (way == "n") return ReplaceMarker(std::string(kind.fill), "{N}", name);
-  return "t_" + std::string(kind.tag) + " l; " +
-         ReplaceMarker(std::string(kind.fill), "{N}", "l") + " return l;";
+  const std::string kLocal = "l_" + std::string(kind.tag);
+  return "t_" + std::string(kind.tag) + " " + kLocal + "; " +
+         ReplaceMarker(std::string(kind.fill), "{N}", kLocal) + " return " +
+         kLocal + ";";
 }
 
 inline std::string ReturnTypedefs(std::span<const ReturnedArrayKind> kinds) {

@@ -650,8 +650,11 @@ void ResolveProceduralTypeRefs(ModuleItem* item,
   std::vector<ProceduralLocal> locals;
   locals.reserve(item->func_args.size());
   ResolveFormalTypeRefs(item, locals, resolve_outer, arena);
+  const size_t kWrittenDims = item->return_array_dims.size();
   ResolveLocalTypeRef(item->return_type, item->return_array_dims, item->loc,
                       locals, resolve_outer);
+  if (item->return_array_dims.size() > kWrittenDims)
+    item->return_array_elem_type = item->return_type;
   if (item->kind == ModuleItemKind::kLetDecl) {
     ResolvePrefixTypeRefs(item->init_expr, item->loc, locals, resolve_outer,
                           arena);

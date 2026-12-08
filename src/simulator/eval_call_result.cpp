@@ -453,7 +453,7 @@ std::optional<ReturnedAggregate> ArrayOfCallResult(const Expr* base,
   std::optional<ReturnedAggregate> returned;
   const Expr* call = SelectsMemberOfDirectCall(base) ? base->lhs : base;
   if (call->kind == ExprKind::kCall &&
-      CallsDeclaredSubroutine(call, ctx, arena))
+      (StartsAtHeldCall(call) || CallsDeclaredSubroutine(call, ctx, arena)))
     EvalWithReturnedAggregate(base, ctx, arena, returned);
   return returned;
 }
