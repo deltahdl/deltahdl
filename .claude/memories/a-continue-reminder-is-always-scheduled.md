@@ -1,9 +1,14 @@
 ---
 name: a-continue-reminder-is-always-scheduled
-description: Every session keeps one recurring cron whose prompt says to carry on with the work in hand, since an interrupted response ends the turn with no Stop hook and nothing else wakes the session.
+description: "Every session keeps one recurring cron whose prompt says to carry on with the work in hand, since an interrupted response ends the turn with no Stop hook and nothing else wakes the session."
 metadata:
+  node_type: memory
   type: feedback
+  originSessionId: 060165e7-f747-4824-8da3-e8782842efbd
+  modified: 2026-12-08T15:41:06.708Z
 ---
+
+# A continue reminder is always scheduled
 
 Keep one recurring `CronCreate` job, every 15 minutes, telling the session to carry on with the work in hand (from `<scratchpad>/push_state.md` and the task list). At the start of a session and after each compaction, check `CronList` and schedule the job again if it is gone. It carries no rules: those still come through hooks ([[rules-arrive-through-hooks]]).
 
