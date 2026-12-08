@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <functional>
@@ -433,6 +434,9 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<const Expr*, const ModuleItem*>& BlockTypeNameOperands() {
     return block_type_name_operands_;
   }
+  std::unordered_map<const DataType*, size_t>& SignedElementDepths() {
+    return signed_element_depths_;
+  }
   void RecordLocalArrayTypeKey(const Expr* name, std::string_view key) {
     local_array_type_keys_[name] = key;
   }
@@ -496,6 +500,7 @@ class SimContext : public DeclaredNameTables,
   std::unordered_map<const Expr*, Expr*> paren_free_calls_;
   std::unordered_map<const Stmt*, const Stmt*> class_typedef_shaped_decls_;
   std::unordered_map<const Expr*, const ModuleItem*> block_type_name_operands_;
+  std::unordered_map<const DataType*, size_t> signed_element_depths_;
   std::unordered_map<const Expr*, std::string_view> local_array_type_keys_;
 
   const Expr* active_monitor_ = nullptr;

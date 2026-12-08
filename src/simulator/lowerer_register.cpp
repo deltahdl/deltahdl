@@ -72,6 +72,18 @@ static bool HasPackedElement(const DataType& dt) {
          dt.kind == DataTypeKind::kUnion || !dt.enum_array_dims.empty();
 }
 
+static std::optional<size_t> SignedElementDepth(const DataType& dt, size_t dims,
+                                                SimContext& ctx) {
+  if (dt.kind == DataTypeKind::kNamed) {
+    if (!DeclaredTypeIsSigned(dt, ctx)) return std::nullopt;
+    return dims - 1;
+  }
+  const auto& folded = ctx.SignedElementDepths();
+  auto it = folded.find(&dt);
+  if (it == folded.end()) return std::nullopt;
+  return it->second;
+}
+
 void RecordPackedRange(const DataType* dt, Variable* v, SimContext& ctx,
                        Arena& arena) {
   if (dt != nullptr) dt = ctx.PackedTypeBehind(*dt);
@@ -108,8 +120,8 @@ void RecordPackedRange(const DataType* dt, Variable* v, SimContext& ctx,
   if (span(range.left, range.right) * stride != v->value.width) return;
   v->packed_range = range;
   v->has_packed_range = true;
-  if (dt->kind == DataTypeKind::kNamed && DeclaredTypeIsSigned(*dt, ctx))
-    v->signed_elem_depth = kDims.size() - 1;
+  if (std::optional<size_t> depth = SignedElementDepth(*dt, kDims.size(), ctx))
+    v->signed_elem_depth = depth;
 }
 
 static bool EveryNameHasStorage(const Expr* expr, SimContext& ctx) {

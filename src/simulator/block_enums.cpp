@@ -419,6 +419,16 @@ struct BlockEnumWalk {
     ctx.ClassTypedefShapedDecls()[s] = shaped;
   }
 
+  void RecordSignedElements(const DataType& use, const BlockTypeName& name,
+                            const DataType& shaped) {
+    if (name.type == nullptr || use.packed_dim_left == nullptr ||
+        name.type->kind == DataTypeKind::kNamed ||
+        !IsSignedType(*name.type, TypedefMap{})) {
+      return;
+    }
+    ctx.SignedElementDepths()[&shaped] = use.extra_packed_dims.size();
+  }
+
   void ReshapeDecl(const Stmt* s, const BlockTypeNames& aliases) {
     const DataType& type = s->var_decl_type;
     if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty()) return;
@@ -426,6 +436,7 @@ struct BlockEnumWalk {
     if (it == aliases.end()) return;
     auto* shaped = arena.Create<Stmt>(*s);
     shaped->var_decl_type = TypeThroughName(type, it->second);
+    RecordSignedElements(type, it->second, shaped->var_decl_type);
     if (it->second.unpacked_dims != nullptr) {
       shaped->var_unpacked_dims.insert(shaped->var_unpacked_dims.end(),
                                        it->second.unpacked_dims->begin(),
