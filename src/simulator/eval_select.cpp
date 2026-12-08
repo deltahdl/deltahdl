@@ -559,6 +559,8 @@ static Logic4Vec EvalUnknownIndexSelect(const Expr* expr, SimContext& ctx,
   Logic4Vec elem;
   if (!expr->index_end && TryCompoundDefaultElem(expr, ctx, arena, elem))
     return elem;
+  if (TryClassArrayElementSelect(expr, kBeyondEveryBound, ctx, arena, elem))
+    return elem;
 
   if (expr->index_end) {
     return MakeAllX(arena, UnknownIndexPartSelectWidth(expr, ctx, arena));

@@ -942,4 +942,40 @@ TEST(ArrayIndexingAndSlicing, InvalidIndexWritesNoElementOfAClassProperty) {
             "'{1, 2, 8}\n");
 }
 
+TEST(ArrayIndexingAndSlicing,
+     AClassArrayPropertyReadsItsTableValueAtAnXOrZIndex) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  class H;\n"
+                       "    logic [7:0] la [2] = '{8'h11, 8'h22};\n"
+                       "    int d [];\n"
+                       "    static logic [7:0] sl [2] = '{8'h33, 8'h44};\n"
+                       "    static int si [2] = '{5, 6};\n"
+                       "    function string own();\n"
+                       "      return $sformatf(\"%h %0d %h %0d\", la[1'bz],\n"
+                       "                       d[1'bz], sl['x], si[1'bz]);\n"
+                       "    endfunction\n"
+                       "    static function string st();\n"
+                       "      return $sformatf(\"%h %0d\", sl[1'bx], si['z]);\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  H h = new;\n"
+                       "  initial begin\n"
+                       "    h.d = '{7, 8};\n"
+                       "    $display(\"%h %0d %h %0d\", h.la['x], h.d['x],\n"
+                       "             H::sl['z], H::si['x]);\n"
+                       "    $display(\"%s\", h.own());\n"
+                       "    $display(\"%s\", H::st());\n"
+                       "    $display(\"%0d %0d\", $bits(h.la['x]), "
+                       "$bits(h.d['x]));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "xx 0 xx 0\n"
+            "xx 0 xx 0\n"
+            "xx 0\n"
+            "8 32\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

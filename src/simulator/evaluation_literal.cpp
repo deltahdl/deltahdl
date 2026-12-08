@@ -137,7 +137,8 @@ static uint32_t RunningPackedDimProduct(const DataType& type, SimContext& ctx) {
   if (names.empty()) return 0;
   for (const Expr* name : names) {
     if (ctx.FindVariable(name->text) == nullptr &&
-        ctx.FindArrayInfo(name->text) == nullptr)
+        ctx.FindArrayInfo(name->text) == nullptr &&
+        ctx.FindAssocArray(name->text) == nullptr)
       return 0;
   }
   uint64_t product = 1;
