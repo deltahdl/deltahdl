@@ -37,7 +37,7 @@ static bool IsLiteralExpr(ExprKind kind) {
          kind == ExprKind::kUnbasedUnsizedLiteral;
 }
 
-struct ClassScope {
+struct IndexClassTable {
   std::unordered_map<std::string_view, const ClassDecl*> local;
   std::vector<ImportItem> imports;
 };
@@ -57,7 +57,7 @@ struct AssocIndexCtx {
       var_array_info;
   const std::unordered_map<std::string_view, const DataType*>& var_decl_types;
   const std::unordered_map<std::string_view, std::vector<Expr*>>& typedef_dims;
-  const ClassScope& classes;
+  const IndexClassTable& classes;
   const ValueScope& values;
   const CompilationUnit* unit;
   DiagEngine& diag;
@@ -709,9 +709,9 @@ static void CollectImports(const std::vector<ModuleItem*>& items,
   }
 }
 
-static ClassScope CollectClassScope(const std::vector<ModuleItem*>& items,
-                                    const CompilationUnit* unit) {
-  ClassScope scope;
+static IndexClassTable CollectIndexClassTable(
+    const std::vector<ModuleItem*>& items, const CompilationUnit* unit) {
+  IndexClassTable scope;
   for (const auto* item : items) {
     if (item->kind == ModuleItemKind::kClassDecl && item->class_decl) {
       scope.local[item->class_decl->name] = item->class_decl;
@@ -805,7 +805,7 @@ static void CheckScopeForAssocIndexSelect(
   const std::unordered_map<std::string_view, Elaborator::VarArrayInfo>
       kNoArrays;
   const std::unordered_map<std::string_view, const DataType*> kNoTypes;
-  const ClassScope kClasses = CollectClassScope(items, tables.unit);
+  const IndexClassTable kClasses = CollectIndexClassTable(items, tables.unit);
   AssocIndexCtx ctx{kNoArrays,     kNoTypes,    tables.typedef_dims, kClasses,
                     tables.values, tables.unit, tables.diag};
   const BodyDeclScopes kScope = ScopeVariables(items);
@@ -841,7 +841,7 @@ void Elaborator::ValidateAssocIndexSelectInUnitScopes() {
 }
 
 void Elaborator::ValidateAssocIndexSelect(const ModuleDecl* decl) {
-  const ClassScope kClasses = CollectClassScope(decl->items, unit_);
+  const IndexClassTable kClasses = CollectIndexClassTable(decl->items, unit_);
   const auto kNamedVarTypes = CollectNamedVarTypes(decl);
   RootTypes roots;
   AddInPlaceRoots(decl, roots);
