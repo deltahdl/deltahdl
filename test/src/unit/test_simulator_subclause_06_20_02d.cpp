@@ -88,6 +88,7 @@ constexpr std::string_view kKeyedParams =
     "  parameter int AD [int] = '{1: 5, default: 9};\n"
     "  parameter int AF [int][2] = '{3: '{1, 2}};\n"
     "  parameter int DD [][] = '{'{1}, '{2}};\n"
+    "  parameter int D1 [] = '{1, 2, 3};\n"
     "  parameter int QQ [$] = '{4, 5};\n"
     "  parameter string SS [int] = '{1: \"hi\"};\n"
     "  parameter real RA [string] = '{\"x\": 1.5};\n"
@@ -110,12 +111,15 @@ constexpr std::string_view kKeyedParams =
     "  localparam int N5 = DD[1][5] + 40;\n"
     "  localparam int N6 = QQ[1] * 10 + QQ[2] + 40;\n"
     "  localparam int N7 = AF[3][5] + 40;\n"
+    "  localparam int N8 = D1[1] * 10 + D1[3] + 40;\n"
     "  localparam string LS = SS[1];\n"
     "  localparam string LE = SS[2];\n"
     "  localparam real LR = RA[\"x\"];\n"
     "  localparam real LZ = RA[\"y\"];\n"
     "  logic [AI[3]:0] wa;\n"
-    "  logic [AD[7] + AI[4] + QQ[2] + DD[1][5] + AF[3][5]:0] wz;\n";
+    "  logic [AD[7] + AI[4] + QQ[2] + DD[1][5] + AF[3][5]:0] wz;\n"
+    "  logic [AS[\"a_long_key_name\"] + AB[5] + AT[9] + AW[2] + AI[-1]:0] wk;\n"
+    "  logic [D1[3] + D1[2]:0] wd1;\n";
 
 std::string KeyedParamReads(std::string_view prefix) {
   return std::format(
@@ -124,10 +128,11 @@ std::string KeyedParamReads(std::string_view prefix) {
       "        {0}P4, {0}P5, {0}P6, {0}P7);\n"
       "    $display(\"%0d %0d %0d %0d %0d\", {0}A1, {0}A2, {0}A3, {0}A4,\n"
       "        {0}LD);\n"
-      "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", {0}N1, {0}N2, {0}N3,\n"
-      "        {0}N4, {0}N5, {0}N6, {0}N7);\n"
-      "    $display(\"%s|%s| %0.1f %0.1f %0d %0d\", {0}LS, {0}LE, {0}LR,\n"
-      "        {0}LZ, $bits({0}wa), $bits({0}wz));\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", {0}N1, {0}N2,\n"
+      "        {0}N3, {0}N4, {0}N5, {0}N6, {0}N7, {0}N8);\n"
+      "    $display(\"%s|%s| %0.1f %0.1f %0d %0d %0d %0d\", {0}LS, {0}LE,\n"
+      "        {0}LR, {0}LZ, $bits({0}wa), $bits({0}wz), $bits({0}wk),\n"
+      "        $bits({0}wd1));\n"
       "  end\n",
       prefix);
 }
@@ -135,8 +140,8 @@ std::string KeyedParamReads(std::string_view prefix) {
 constexpr std::string_view kKeyedParamsPrinted =
     "8 7 4 1 3 2 2\n"
     "40 40 40 40 59\n"
-    "2 40 2 40 40 90 40\n"
-    "hi|| 1.5 0.0 9 10\n";
+    "2 40 2 40 40 90 40 60\n"
+    "hi|| 1.5 0.0 9 10 18 4\n";
 
 std::vector<std::string> KeyedParamPlaces(
     std::string_view params, std::string (*reads)(std::string_view)) {
