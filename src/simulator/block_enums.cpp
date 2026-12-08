@@ -64,6 +64,10 @@ const ImportItem* BlockImportOf(const Stmt* s) {
                                                    : nullptr;
 }
 
+bool NamesThroughScope(const DataType& type) {
+  return type.kind == DataTypeKind::kNamed && !type.scope_name.empty();
+}
+
 struct BlockTypeName {
   std::string_view key;
   const DataType* type = nullptr;
@@ -183,11 +187,7 @@ struct BlockEnumWalk {
                                    const ArrayKeyOf& key_of) {
     if (auto known = array_keys.find(td); known != array_keys.end())
       return known->second;
-    const DataType& type = td->typedef_type;
-    const std::string_view kBase =
-        type.kind == DataTypeKind::kNamed && type.scope_name.empty()
-            ? key_of(type.type_name)
-            : std::string_view();
+    const std::string_view kBase = BaseArrayKey(td->typedef_type, key_of);
     if (td->unpacked_dims.empty() && kBase.empty()) return {};
     return RecordArrayTypedef(td, kBase);
   }
@@ -217,6 +217,27 @@ struct BlockEnumWalk {
     }
     if (dims->empty()) return std::nullopt;
     return BlockTypeName{{}, leaf, dims, *key};
+  }
+
+  std::string_view BaseArrayKey(const DataType& type,
+                                const ArrayKeyOf& key_of) {
+    if (NamesThroughScope(type)) {
+      std::optional<BlockTypeName> named =
+          ImportedArrayName(type.scope_name, type.type_name);
+      return named.has_value() ? named->array_key : std::string_view();
+    }
+    return type.kind == DataTypeKind::kNamed ? key_of(type.type_name)
+                                             : std::string_view();
+  }
+
+  std::optional<BlockTypeName> NamedBase(const DataType& type,
+                                         const BlockTypeNames& aliases) {
+    if (NamesThroughScope(type))
+      return ImportedArrayName(type.scope_name, type.type_name);
+    auto it = type.kind == DataTypeKind::kNamed ? aliases.find(type.type_name)
+                                                : aliases.end();
+    if (it == aliases.end()) return std::nullopt;
+    return it->second;
   }
 
   template <typename Fn>
@@ -339,12 +360,10 @@ struct BlockEnumWalk {
 
   const std::vector<Expr*>* AliasUnpackedDims(const ModuleItem* td,
                                               const BlockTypeNames& aliases) {
-    const DataType& type = td->typedef_type;
-    auto base = type.kind == DataTypeKind::kNamed && type.scope_name.empty()
-                    ? aliases.find(type.type_name)
-                    : aliases.end();
+    const std::optional<BlockTypeName> kBase =
+        NamedBase(td->typedef_type, aliases);
     const std::vector<Expr*>* inner =
-        base == aliases.end() ? nullptr : base->second.unpacked_dims;
+        kBase.has_value() ? kBase->unpacked_dims : nullptr;
     if (inner == nullptr)
       return td->unpacked_dims.empty() ? nullptr : &td->unpacked_dims;
     if (td->unpacked_dims.empty()) return inner;
@@ -355,13 +374,11 @@ struct BlockEnumWalk {
 
   void RegisterPlainType(const ModuleItem* item, BlockTypeNames& aliases) {
     const DataType& type = item->typedef_type;
-    auto named = type.kind == DataTypeKind::kNamed && type.scope_name.empty()
-                     ? aliases.find(type.type_name)
-                     : aliases.end();
+    const std::optional<BlockTypeName> kBase = NamedBase(type, aliases);
     const DataType* stands_for =
-        named == aliases.end()
-            ? &type
-            : arena.Create<DataType>(TypeThroughName(type, named->second));
+        kBase.has_value()
+            ? arena.Create<DataType>(TypeThroughName(type, *kBase))
+            : &type;
     aliases[item->name] = {{}, stands_for, nullptr, {}};
   }
 
