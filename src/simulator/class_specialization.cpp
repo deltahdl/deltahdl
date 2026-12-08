@@ -462,7 +462,7 @@ void SizeValueParamProperties(ClassTypeInfo* spec, const ParamValues& values,
   ScopeMap scope = SpecializationParamScope(spec, values);
   TypedefMap type_params = TypeParamTypes(spec->decl, actuals, ctx);
   TypedefRegistryGuard type_param_guard(&type_params, nullptr);
-  const TypedefMap named = ClassNamedTypes(spec->decl, type_params, ctx);
+  const TypedefMap kNamedTypes = ClassNamedTypes(spec->decl, type_params, ctx);
   ShapeArrayProperties(spec, spec->decl, scope, ctx, arena);
   for (auto& prop : spec->properties) {
     const ClassMember* member = DeclaredProperty(spec->decl, prop.name);
@@ -471,7 +471,7 @@ void SizeValueParamProperties(ClassTypeInfo* spec, const ParamValues& values,
     if (SizeInPlaceProperty(prop, *member, spec, scope, ctx) ||
         SizeClassTypedefProperty(prop, type, spec, scope, ctx))
       continue;
-    uint32_t width = ClassScopedTypeWidth(type, named, scope);
+    uint32_t width = ClassScopedTypeWidth(type, kNamedTypes, scope);
     if (width == 0)
       width = DeclaredTypeWidth(
           ClassPropertyType(type, spec->decl, type_params), ctx);
@@ -479,8 +479,8 @@ void SizeValueParamProperties(ClassTypeInfo* spec, const ParamValues& values,
     prop.width = width;
     prop.width_is_declared = true;
     if (TypeParamNamedBy(spec->decl, type.type_name).empty()) continue;
-    prop.is_4state = ClassPropertyIs4State(type, named, ctx);
-    prop.is_signed = ClassPropertyIsSigned(type, named, ctx);
+    prop.is_4state = ClassPropertyIs4State(type, kNamedTypes, ctx);
+    prop.is_signed = ClassPropertyIsSigned(type, kNamedTypes, ctx);
   }
 }
 

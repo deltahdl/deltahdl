@@ -393,7 +393,7 @@ static void CollectClassMembers(ClassTypeInfo* info, const ClassDecl* cls,
   ScopeMap params = ClassParamScope(cls, constants);
   TypedefMap type_params = TypeParamTypes(cls, {}, ctx);
   TypedefRegistryGuard type_param_guard(&type_params, nullptr);
-  const TypedefMap named = ClassNamedTypes(cls, type_params, ctx);
+  const TypedefMap kNamedTypes = ClassNamedTypes(cls, type_params, ctx);
   for (auto* member : cls->members) {
     if (member->kind == ClassMemberKind::kProperty) {
       const DataType& type = *TypeOfThisNamed(&member->data_type, info, ctx);
@@ -405,7 +405,7 @@ static void CollectClassMembers(ClassTypeInfo* info, const ClassDecl* cls,
       }
       info->properties.push_back(PropertyRecord(
           member, ClassPropertyType(type, cls, type_params),
-          {.cls = *cls, .params = params, .types = named}, key, ctx));
+          {.cls = *cls, .params = params, .types = kNamedTypes}, key, ctx));
     } else if (member->kind == ClassMemberKind::kMethod && member->method) {
       std::string name(member->method->name);
       info->methods[name] = member->method;
@@ -484,7 +484,7 @@ static void MakeParamArraysStatic(ClassTypeInfo* info, const ClassDecl* cls,
       prop->is_static = true;
   }
   ScopeMap scope = ClassParamScope(cls, constants);
-  const TypedefMap named =
+  const TypedefMap kNamedTypes =
       ClassNamedTypes(cls, TypeParamTypes(cls, {}, ctx), ctx);
   for (size_t i = 0; i < cls->params.size(); ++i) {
     const auto& [pname, pexpr] = cls->params[i];
@@ -500,7 +500,8 @@ static void MakeParamArraysStatic(ClassTypeInfo* info, const ClassDecl* cls,
     port->is_param = true;
     info->port_param_members.push_back(port);
     info->properties.push_back(PropertyRecord(
-        port, port->data_type, {.cls = *cls, .params = scope, .types = named},
+        port, port->data_type,
+        {.cls = *cls, .params = scope, .types = kNamedTypes},
         PropertyTypeKey(port->data_type, *info, *cls, scope, ctx), ctx));
     ShapeArrayProperty(&info->properties.back(), dims->second, scope, ctx,
                        arena);
