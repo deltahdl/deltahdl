@@ -1,6 +1,7 @@
 #include "simulator/eval_array_class_queue.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -18,6 +19,7 @@
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_element_queue.h"
+#include "simulator/eval_call_result.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_member_path.h"
@@ -241,6 +243,15 @@ QueueObject* FindQueueOfName(std::string_view name, SimContext& ctx,
   return ResolveOn(ctx.CurrentThis(), from, name, ctx, owner);
 }
 
+static QueueObject* QueueHolding(std::vector<Logic4Vec> elems, Arena& arena) {
+  auto* q = arena.Create<QueueObject>();
+  q->elem_width = elems.empty() ? 32 : elems.front().width;
+  q->is_signed = !elems.empty() && elems.front().is_signed;
+  q->elements = std::move(elems);
+  q->AssignFreshIds();
+  return q;
+}
+
 static QueueObject* MethodResultQueue(const Expr* base, SimContext& ctx,
                                       Arena& arena) {
   const bool kCallForm = base->kind == ExprKind::kCall;
@@ -249,11 +260,17 @@ static QueueObject* MethodResultQueue(const Expr* base, SimContext& ctx,
   if (!kCallForm && !kWithForm) return nullptr;
   std::vector<Logic4Vec> elems;
   if (!TryCollectLocatorResult(base, ctx, arena, elems)) return nullptr;
-  auto* q = arena.Create<QueueObject>();
-  q->elem_width = elems.empty() ? 32 : elems.front().width;
-  q->is_signed = !elems.empty() && elems.front().is_signed;
-  q->elements = std::move(elems);
-  q->AssignFreshIds();
+  return QueueHolding(std::move(elems), arena);
+}
+
+static QueueObject* CallResultQueue(const Expr* base, SimContext& ctx,
+                                    Arena& arena) {
+  std::optional<ReturnedAggregate> returned =
+      ArrayOfCallResult(base, ctx, arena);
+  if (!returned || returned->assoc != nullptr) return nullptr;
+  QueueObject* q = QueueHolding(std::move(returned->elements), arena);
+  q->elem_width = returned->elem_width;
+  q->is_4state = returned->is_4state;
   return q;
 }
 
@@ -279,6 +296,7 @@ QueueObject* FindQueueOfBase(const Expr* base, SimContext& ctx, Arena& arena,
   if (base->kind == ExprKind::kSelect)
     return ElementQueueOfSelect(base, ctx, arena, false);
   if (QueueObject* result = MethodResultQueue(base, ctx, arena)) return result;
+  if (QueueObject* result = CallResultQueue(base, ctx, arena)) return result;
   if (base->kind != ExprKind::kMemberAccess || base->lhs == nullptr ||
       base->rhs == nullptr || base->rhs->kind != ExprKind::kIdentifier) {
     return nullptr;

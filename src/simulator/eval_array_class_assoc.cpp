@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -453,6 +454,22 @@ AssocArrayObject* FindAssocArrayOfName(std::string_view name, SimContext& ctx,
   return ResolveOn(self, from, name, ctx, owner);
 }
 
+static AssocArrayObject* SuperAssocProperty(const Expr* base, SimContext& ctx,
+                                            ClassObject** owner) {
+  const ClassTypeInfo* cls = ctx.CurrentMethodClass();
+  if (ctx.CurrentThis() == nullptr || cls == nullptr || cls->parent == nullptr)
+    return nullptr;
+  return ResolveOn(ctx.CurrentThis(), cls->parent, base->rhs->text, ctx, owner);
+}
+
+static AssocArrayObject* CallResultAssoc(const Expr* base, SimContext& ctx,
+                                         Arena& arena) {
+  std::optional<ReturnedAggregate> returned =
+      ArrayOfCallResult(base, ctx, arena);
+  if (!returned || returned->assoc == nullptr) return nullptr;
+  return arena.Create<AssocArrayObject>(*returned->assoc);
+}
+
 AssocArrayObject* FindAssocArrayOfBase(const Expr* base, SimContext& ctx,
                                        Arena& arena, ClassObject** owner) {
   if (owner != nullptr) *owner = nullptr;
@@ -461,6 +478,8 @@ AssocArrayObject* FindAssocArrayOfBase(const Expr* base, SimContext& ctx,
     return FindAssocArrayOfName(base->text, ctx, owner);
   if (base->kind == ExprKind::kSelect)
     return ElementAssocOfSelect(base, ctx, arena, false);
+  if (AssocArrayObject* result = CallResultAssoc(base, ctx, arena))
+    return result;
   if (base->kind != ExprKind::kMemberAccess || base->lhs == nullptr ||
       base->rhs == nullptr || base->rhs->kind != ExprKind::kIdentifier) {
     return nullptr;
@@ -469,14 +488,8 @@ AssocArrayObject* FindAssocArrayOfBase(const Expr* base, SimContext& ctx,
   if (AssocArrayObject* member =
           ResolveStructAssocMember(base, ctx, arena, false))
     return member;
-  if (base->lhs->kind == ExprKind::kIdentifier && base->lhs->text == "super") {
-    const ClassTypeInfo* cls = ctx.CurrentMethodClass();
-    if (ctx.CurrentThis() == nullptr || cls == nullptr ||
-        cls->parent == nullptr)
-      return nullptr;
-    return ResolveOn(ctx.CurrentThis(), cls->parent, base->rhs->text, ctx,
-                     owner);
-  }
+  if (base->lhs->kind == ExprKind::kIdentifier && base->lhs->text == "super")
+    return SuperAssocProperty(base, ctx, owner);
   ClassObject* obj = HandleSideObject(base->lhs, ctx, arena);
   if (obj == nullptr) return ctx.FindAssocArray(InstanceMemberKey(base));
   return ResolveOn(obj, obj->type, base->rhs->text, ctx, owner);

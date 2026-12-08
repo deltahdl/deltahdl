@@ -270,22 +270,6 @@ bool TryElementOfCallResultMember(const Expr* expr, SimContext& ctx,
   return true;
 }
 
-size_t ReturnedElementCount(const ReturnedAggregate& returned) {
-  if (returned.assoc == nullptr) return returned.elements.size();
-  return returned.assoc->Size();
-}
-
-bool TryReturnedAggregateMethod(const ReturnedAggregate& returned,
-                                std::string_view method, Arena& arena,
-                                Logic4Vec& out) {
-  const bool kCounts =
-      method == "size" || (method == "num" && returned.assoc != nullptr);
-  if (!kCounts) return false;
-  out = MakeLogic4VecVal(arena, 32, ReturnedElementCount(returned));
-  out.is_signed = true;
-  return true;
-}
-
 }  // namespace
 
 const StructTypeInfo* CallResultStructLayout(const Expr* call, SimContext& ctx,
@@ -461,6 +445,17 @@ static ReturnedAggregate AggregateOfMemberBits(const StructFieldInfo& field,
 
 static bool SelectsMemberOfDirectCall(const Expr* expr) {
   return SelectsNamedMember(expr) && expr->lhs->kind == ExprKind::kCall;
+}
+
+std::optional<ReturnedAggregate> ArrayOfCallResult(const Expr* base,
+                                                   SimContext& ctx,
+                                                   Arena& arena) {
+  std::optional<ReturnedAggregate> returned;
+  const Expr* call = SelectsMemberOfDirectCall(base) ? base->lhs : base;
+  if (call->kind == ExprKind::kCall &&
+      CallsDeclaredSubroutine(call, ctx, arena))
+    EvalWithReturnedAggregate(base, ctx, arena, returned);
+  return returned;
 }
 
 static Logic4Vec EvalHoldingCall(const Expr* access, const Logic4Vec& value,
@@ -930,10 +925,6 @@ bool TryEvalReturnedValueMethod(const Expr* call, SimContext& ctx, Arena& arena,
   std::optional<ReturnedAggregate> returned;
   Logic4Vec value =
       EvalWithReturnedAggregate(call->lhs->lhs, ctx, arena, returned);
-  if (returned) {
-    return TryReturnedAggregateMethod(*returned, call->lhs->rhs->text, arena,
-                                      out);
-  }
   if (!value.is_string) return false;
   return TryEvalStringMethodOnValue(value, call, ctx, arena, out);
 }
@@ -956,9 +947,7 @@ bool TryEvalCallResultMethodCall(const Expr* expr, SimContext& ctx,
   std::optional<ReturnedAggregate> returned;
   Logic4Vec handle =
       EvalWithReturnedAggregate(access->lhs, ctx, arena, returned);
-  if (returned) {
-    return TryReturnedAggregateMethod(*returned, access->rhs->text, arena, out);
-  }
+  if (returned) return false;
   if (handle.is_string &&
       TryEvalStringMethodOnValue(handle, expr, ctx, arena, out)) {
     return true;

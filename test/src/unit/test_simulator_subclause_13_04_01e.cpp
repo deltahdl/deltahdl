@@ -26,6 +26,43 @@ std::string Caller(std::string_view head, std::string_view call_scope) {
          "  initial begin\n" + ReturnReads(kAssocKinds, call_scope) + "  end\n";
 }
 
+constexpr ReturnedArrayKind kMethodKinds[] = {
+    {"mq", "[$]", "'{3, 1, 2, 3}",
+     "{N}.push_back(3); {N}.push_back(1); {N}.push_back(2); {N}.push_back(3);",
+     "{C}.sum(), {C}.product(), {C}.xor(), {C}.min().size(), "
+     "{C}.unique().size(), {C}.find(x) with (x > 1).size()",
+     "9 18 3 1 3 3 '{3, 1, 2, 3}"},
+    {"md", "[]", "'{4, 6, 4}",
+     "{N} = new[3]; {N}[0] = 4; {N}[1] = 6; {N}[2] = 4;",
+     "{C}.sum(), {C}.and(), {C}.or(), {C}.max().size(), "
+     "{C}.find_index(x) with (x == 4).size()",
+     "14 4 6 1 2 '{4, 6, 4}"},
+    {"mf", "[3]", "'{5, 2, 7}", "{N}[0] = 5; {N}[1] = 2; {N}[2] = 7;",
+     "{C}.sum(), {C}.product(), {C}.min().size(), "
+     "{C}.find_first(x) with (x > 4).size()",
+     "14 70 1 1 '{5, 2, 7}"},
+    {"ma", "[int]", "'{2:20, 5:50, 9:90}",
+     "{N}[2] = 20; {N}[5] = 50; {N}[9] = 90;",
+     "{C}.exists(5), {C}.exists(3), {C}.sum(), {C}.unique().size()",
+     "1 0 160 3 '{2:20, 5:50, 9:90}"},
+    {"ms", "[string]", "'{\"a\":5, \"b\":6}", "{N}[\"a\"] = 5; {N}[\"b\"] = 6;",
+     "{C}.exists(\"b\"), {C}.exists(\"c\"), {C}.sum()",
+     "1 0 11 '{\"a\":5, \"b\":6}"},
+};
+
+std::string MethodsWithin(std::string_view open, std::string_view qualifier,
+                          std::string_view lifetime, std::string_view close) {
+  return std::string(open) + ReturnTypedefs(kMethodKinds) +
+         ReturnFunctions(kMethodKinds, qualifier, lifetime) +
+         std::string(close);
+}
+
+std::string MethodsCaller(std::string_view head, std::string_view call_scope) {
+  return std::string(head) + ReturnVariables(kMethodKinds) +
+         "  initial begin\n" + ReturnReads(kMethodKinds, call_scope) +
+         "  end\n";
+}
+
 TEST(AssocArrayReturnSim, AModuleFunctionReturnsItsAssociativeArray) {
   ExpectEveryKindReturned(kAssocKinds,
                           Within("module m;\n", "", "automatic ", "") +
@@ -171,6 +208,145 @@ TEST(AssocArrayReturnSim,
       "  end\n"
       "endmodule\n";
   EXPECT_EQ(RunCapture(kSrc, f), "'{1:11} '{2:22} '{2:22} '{3:33} 0\n") << kSrc;
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ReturnedArrayMethodSim, AReturnedAssociativeArrayAnswersEveryMethod) {
+  SimFixture f;
+  const std::string kSrc =
+      "module m;\n"
+      "  typedef int ai_t[int];\n"
+      "  typedef struct { int a[int]; int y; } sa_t;\n"
+      "  function automatic ai_t fa(); return '{2:20, 5:50, 9:90}; "
+      "endfunction\n"
+      "  function automatic sa_t fs();\n"
+      "    fs.a[2] = 20; fs.a[5] = 50; fs.a[9] = 90;\n"
+      "  endfunction\n"
+      "  int k, r;\n"
+      "  initial begin\n"
+      "    $write(\"%0d %0d \", fa().exists(5), fa().exists(3));\n"
+      "    r = fa().first(k); $write(\"%0d %0d \", r, k);\n"
+      "    r = fa().last(k); $write(\"%0d \", k);\n"
+      "    k = 2; r = fa().next(k); $write(\"%0d \", k);\n"
+      "    k = 9; r = fa().prev(k); $display(\"%0d\", k);\n"
+      "    $write(\"%0d %0d \", fs().a.exists(9), fs().a.exists(4));\n"
+      "    r = fs().a.first(k); $write(\"%0d %0d \", r, k);\n"
+      "    r = fs().a.last(k); $write(\"%0d \", k);\n"
+      "    k = 5; r = fs().a.next(k); $write(\"%0d \", k);\n"
+      "    k = 5; r = fs().a.prev(k); $display(\"%0d\", k);\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunCapture(kSrc, f), "1 0 1 2 9 5 5\n1 0 1 2 9 9 2\n") << kSrc;
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ReturnedArrayMethodSim, AReturnedArrayIsReducedAndSearched) {
+  SimFixture f;
+  const std::string kSrc =
+      "module m;\n"
+      "  typedef int q_t[$];\n"
+      "  typedef int d_t[];\n"
+      "  typedef int f_t[3];\n"
+      "  typedef struct { int q[$]; int d[]; int f[3]; } s_t;\n"
+      "  function automatic q_t fq(); return '{3, 1, 2, 3}; endfunction\n"
+      "  function automatic q_t fe(); endfunction\n"
+      "  function automatic d_t fd(); return '{4, 6, 4}; endfunction\n"
+      "  function automatic f_t ff(); return '{5, 2, 7}; endfunction\n"
+      "  function automatic s_t fs();\n"
+      "    fs.q = '{3, 1, 2, 3}; fs.d = '{4, 6, 4}; fs.f = '{5, 2, 7};\n"
+      "  endfunction\n"
+      "  function automatic int inner();\n"
+      "    int r[$];\n"
+      "    r = fq().find(x) with (x > 1);\n"
+      "    return fq().sum() * 10 + r.size();\n"
+      "  endfunction\n"
+      "  task automatic tk(output int o); o = fd().product(); endtask\n"
+      "  int r[$];\n"
+      "  int o;\n"
+      "  initial begin\n"
+      "    tk(o); $display(\"%0d %0d\", inner(), o);\n"
+      "    $write(\"%0d %0d %0d %0d %0d \", fq().sum(), fq().product(),\n"
+      "           fq().and(), fq().or(), fq().xor());\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", fd().sum(), fd().product(),\n"
+      "             fd().and(), fd().or(), fd().xor());\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d\", ff().sum(), fs().f.sum(),\n"
+      "             fs().q.sum(), fs().d.product(), fs().q.xor(), "
+      "fe().size());\n"
+      "    r = fq().min(); $write(\"%0d %0d \", r.size(), r[0]);\n"
+      "    r = fq().max(); $write(\"%0d %0d \", r.size(), r[0]);\n"
+      "    r = fq().unique(); $write(\"%0d \", r.size());\n"
+      "    r = fq().find(x) with (x > 1); $display(\"%0d %0d\", r.size(), "
+      "r.sum());\n"
+      "    r = fd().find(x) with (x == 4); $write(\"%0d \", r.size());\n"
+      "    r = ff().min(); $write(\"%0d \", r[0]);\n"
+      "    r = fs().q.find(x) with (x < 3); $write(\"%0d %0d \", r.size(), "
+      "r.sum());\n"
+      "    r = fs().d.max(); $write(\"%0d %0d \", r.size(), r[0]);\n"
+      "    $display(\"%0d\", fs().q.unique().size());\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunCapture(kSrc, f),
+            "93 96\n"
+            "9 18 0 3 3 14 96 4 6 6\n"
+            "14 14 9 96 3 0\n"
+            "1 1 1 3 3 3 8\n"
+            "2 2 2 3 1 6 3\n")
+      << kSrc;
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ReturnedArrayMethodSim, AnArrayReturnedInEachPlaceAnswersItsMethods) {
+  const std::string kPlaces[] = {
+      MethodsWithin("module m;\n", "", "automatic ", "") +
+          MethodsCaller("", "") + "endmodule\n",
+      MethodsWithin("interface ifc;\n", "", "automatic ", "") +
+          MethodsCaller("", "") +
+          "endinterface\nmodule m;\n  ifc u();\nendmodule\n",
+      MethodsWithin("program prg;\n", "", "automatic ", "") +
+          MethodsCaller("", "") +
+          "endprogram\nmodule m;\n  prg r();\nendmodule\n",
+      MethodsWithin("package p;\n", "", "automatic ", "endpackage\n") +
+          MethodsCaller("module m;\n", "p::") + "endmodule\n",
+      MethodsWithin("", "", "automatic ", "") +
+          MethodsCaller("module m;\n", "") + "endmodule\n",
+      MethodsWithin("class C;\n", "static ", "", "endclass\n") +
+          MethodsCaller("module m;\n", "C::") + "endmodule\n",
+      MethodsWithin("class C;\n", "", "", "endclass\n") +
+          MethodsCaller("module m;\n  C c = new;\n", "c.") + "endmodule\n",
+      "module m;\n" + ReturnTypedefs(kMethodKinds) + "  if (1) begin : g\n" +
+          ReturnFunctions(kMethodKinds, "", "automatic ") + "  end\n" +
+          MethodsCaller("", "g.") + "endmodule\n",
+  };
+  for (const std::string& src : kPlaces)
+    ExpectEveryKindReturned(kMethodKinds, src);
+}
+
+TEST(ReturnedArrayMethodSim, ACheckerFunctionsReturnedArrayAnswersItsMethods) {
+  ExpectEveryKindReturnedInAChecker(kMethodKinds);
+}
+
+TEST(ReturnedArrayMethodSim,
+     AReturnTypeWrittenThroughATypeParameterOrTypeReferenceAnswersItsMethods) {
+  SimFixture f;
+  const std::string kSrc =
+      "module m;\n"
+      "  typedef int q_t[$];\n"
+      "  typedef int a_t[int];\n"
+      "  parameter type QT = q_t;\n"
+      "  localparam type AT = a_t;\n"
+      "  q_t like;\n"
+      "  function automatic QT fp(); return '{2, 9, 4}; endfunction\n"
+      "  function automatic AT fa(); return '{1:10, 3:30}; endfunction\n"
+      "  function automatic type(like) ft(); return '{6, 1}; endfunction\n"
+      "  int r[$];\n"
+      "  initial begin\n"
+      "    $write(\"%0d %0d %0d %0d \", fp().sum(), fa().exists(3),\n"
+      "           fa().exists(2), ft().sum());\n"
+      "    r = fp().max(); $write(\"%0d \", r[0]);\n"
+      "    r = ft().find(x) with (x < 5); $display(\"%0d\", r[0]);\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunCapture(kSrc, f), "15 1 0 7 9 1\n") << kSrc;
   EXPECT_FALSE(f.has_errors);
 }
 

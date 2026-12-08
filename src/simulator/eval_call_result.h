@@ -79,6 +79,10 @@ Logic4Vec EvalWithReturnedAggregate(const Expr* expr, SimContext& ctx,
                                     Arena& arena,
                                     std::optional<ReturnedAggregate>& returned);
 
+std::optional<ReturnedAggregate> ArrayOfCallResult(const Expr* base,
+                                                   SimContext& ctx,
+                                                   Arena& arena);
+
 void RecordReturnedTag(const Expr* returned);
 
 void RecordReturnedLayout(const StructTypeInfo* layout);

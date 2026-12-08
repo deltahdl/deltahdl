@@ -175,6 +175,36 @@ TEST(FunctionReturnElaboration,
 }
 
 TEST(FunctionReturnElaboration,
+     AFunctionNamedWithoutItsParenthesesBeforeAnArrayMethodIsReported) {
+  ExpectEachMarkReported(
+      "typedef int iq_t[$];\n"
+      "typedef int ai_t[int];\n"
+      "package p;\n"
+      "  function iq_t pf(); endfunction\n"
+      "endpackage\n"
+      "class C;\n"
+      "  function iq_t cq(); endfunction\n"
+      "endclass\n"
+      "module m;\n"
+      "  function iq_t f(); endfunction\n"
+      "  function ai_t fa(); endfunction\n"
+      "  C o = new;\n"
+      "  int x, k;\n"
+      "  int r[$];\n"
+      "  initial begin\n"
+      "    x = f^.sum();\n"
+      "    x = f^.sum() with (item * 2);\n"
+      "    r = f^.find(e) with (e > 1);\n"
+      "    r = o.cq^.max();\n"
+      "    r = p::pf^.unique();\n"
+      "    x = fa^.exists(5);\n"
+      "    x = fa^.first(k);\n"
+      "  end\n"
+      "endmodule\n",
+      kCallParentheses, "13.4.1");
+}
+
+TEST(FunctionReturnElaboration,
      AnAutomaticFunctionNamedWithoutItsParenthesesIsReported) {
   const char* const kSrc =
       "module m;\n"
