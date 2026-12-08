@@ -3,6 +3,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "fixture_simulator.h"
 
@@ -87,6 +88,7 @@ constexpr std::string_view kKeyedParams =
     "  parameter int AD [int] = '{1: 5, default: 9};\n"
     "  parameter int AF [int][2] = '{3: '{1, 2}};\n"
     "  parameter int DD [][] = '{'{1}, '{2}};\n"
+    "  parameter int QQ [$] = '{4, 5};\n"
     "  parameter string SS [int] = '{1: \"hi\"};\n"
     "  parameter real RA [string] = '{\"x\": 1.5};\n"
     "  localparam int P1 = AI[3];\n"
@@ -106,11 +108,14 @@ constexpr std::string_view kKeyedParams =
     "  localparam int N3 = DD[1][0];\n"
     "  localparam int N4 = DD[5][0] + 40;\n"
     "  localparam int N5 = DD[1][5] + 40;\n"
+    "  localparam int N6 = QQ[1] * 10 + QQ[2] + 40;\n"
+    "  localparam int N7 = AF[3][5] + 40;\n"
     "  localparam string LS = SS[1];\n"
     "  localparam string LE = SS[2];\n"
     "  localparam real LR = RA[\"x\"];\n"
     "  localparam real LZ = RA[\"y\"];\n"
-    "  logic [AI[3]:0] wa;\n";
+    "  logic [AI[3]:0] wa;\n"
+    "  logic [AD[7] + AI[4] + AI['x] + QQ[2] + DD[1][5] + AF[3][5]:0] wz;\n";
 
 std::string KeyedParamReads(std::string_view prefix) {
   return std::format(
@@ -119,10 +124,10 @@ std::string KeyedParamReads(std::string_view prefix) {
       "        {0}P4, {0}P5, {0}P6, {0}P7);\n"
       "    $display(\"%0d %0d %0d %0d %0d\", {0}A1, {0}A2, {0}A3, {0}A4,\n"
       "        {0}LD);\n"
-      "    $display(\"%0d %0d %0d %0d %0d\", {0}N1, {0}N2, {0}N3, {0}N4,\n"
-      "        {0}N5);\n"
-      "    $display(\"%s|%s| %0.1f %0.1f %0d\", {0}LS, {0}LE, {0}LR, {0}LZ,\n"
-      "        $bits({0}wa));\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", {0}N1, {0}N2, {0}N3,\n"
+      "        {0}N4, {0}N5, {0}N6, {0}N7);\n"
+      "    $display(\"%s|%s| %0.1f %0.1f %0d %0d\", {0}LS, {0}LE, {0}LR,\n"
+      "        {0}LZ, $bits({0}wa), $bits({0}wz));\n"
       "  end\n",
       prefix);
 }
@@ -130,44 +135,34 @@ std::string KeyedParamReads(std::string_view prefix) {
 constexpr std::string_view kKeyedParamsPrinted =
     "8 7 4 1 3 2 2\n"
     "40 40 40 40 59\n"
-    "2 40 2 40 40\n"
-    "hi|| 1.5 0.0 9\n";
+    "2 40 2 40 40 90 40\n"
+    "hi|| 1.5 0.0 9 10\n";
+
+std::vector<std::string> KeyedParamPlaces(
+    std::string_view params, std::string (*reads)(std::string_view)) {
+  return {
+      std::format("module top;\n{}{}endmodule\n", params, reads("")),
+      std::format("package pk;\n{}endpackage\nmodule top;\n{}endmodule\n",
+                  params, reads("pk::")),
+      std::format("{}module top;\n{}endmodule\n", params, reads("")),
+      std::format("module top;\n  if (1) begin : g\n{}{}  end\nendmodule\n",
+                  params, reads("")),
+      std::format("interface ifc;\n{}endinterface\nmodule top;\n  ifc i();\n"
+                  "{}endmodule\n",
+                  params, reads("i.")),
+      std::format("program pr;\n{}{}endprogram\nmodule top;\n  pr p();\n"
+                  "endmodule\n",
+                  params, reads("")),
+  };
+}
 
 TEST(UnsizedArrayParameterReads,
      AnAssociativeParametersElementFoldsByItsKeyInEachScope) {
-  {
+  for (const std::string& src :
+       KeyedParamPlaces(kKeyedParams, KeyedParamReads)) {
     SimFixture f;
-    EXPECT_EQ(RunCapture(std::format("module top;\n{}{}endmodule\n",
-                                     kKeyedParams, KeyedParamReads("")),
-                         f),
-              kKeyedParamsPrinted);
-    EXPECT_FALSE(f.has_errors);
-  }
-  {
-    SimFixture f;
-    EXPECT_EQ(RunCapture(std::format("package pk;\n{}endpackage\n"
-                                     "module top;\n{}endmodule\n",
-                                     kKeyedParams, KeyedParamReads("pk::")),
-                         f),
-              kKeyedParamsPrinted);
-    EXPECT_FALSE(f.has_errors);
-  }
-  {
-    SimFixture f;
-    EXPECT_EQ(RunCapture(std::format("{}module top;\n{}endmodule\n",
-                                     kKeyedParams, KeyedParamReads("")),
-                         f),
-              kKeyedParamsPrinted);
-    EXPECT_FALSE(f.has_errors);
-  }
-  {
-    SimFixture f;
-    EXPECT_EQ(RunCapture(std::format("module top;\n  if (1) begin : g\n{}{}"
-                                     "  end\nendmodule\n",
-                                     kKeyedParams, KeyedParamReads("")),
-                         f),
-              kKeyedParamsPrinted);
-    EXPECT_FALSE(f.has_errors);
+    EXPECT_EQ(RunCapture(src, f), kKeyedParamsPrinted) << src;
+    EXPECT_FALSE(f.has_errors) << src;
   }
 }
 
@@ -205,20 +200,65 @@ constexpr std::string_view kKeyedRunTimePrinted =
 
 TEST(UnsizedArrayParameterReads,
      AnAssociativeParameterIsReadByItsKeysWhileTheDesignRuns) {
-  const std::string kPlaces[] = {
-      std::format("module top;\n{}{}endmodule\n", kKeyedRunTimeParams,
-                  KeyedRunTimeReads("")),
-      std::format("package pk;\n{}endpackage\nmodule top;\n{}endmodule\n",
-                  kKeyedRunTimeParams, KeyedRunTimeReads("pk::")),
-      std::format("{}module top;\n{}endmodule\n", kKeyedRunTimeParams,
-                  KeyedRunTimeReads("")),
-      std::format("module top;\n  if (1) begin : g\n{}{}  end\nendmodule\n",
-                  kKeyedRunTimeParams, KeyedRunTimeReads("")),
-  };
-  for (const std::string& src : kPlaces) {
+  for (const std::string& src :
+       KeyedParamPlaces(kKeyedRunTimeParams, KeyedRunTimeReads)) {
     SimFixture f;
     EXPECT_EQ(RunCapture(src, f), kKeyedRunTimePrinted) << src;
     EXPECT_FALSE(f.has_errors) << src;
+  }
+}
+
+constexpr std::string_view kWrittenTypePackage =
+    "package tp;\n"
+    "  typedef shortint k_t;\n"
+    "endpackage\n";
+
+constexpr std::string_view kWrittenTypeParams =
+    "  parameter type IT = byte;\n"
+    "  parameter type ET = int;\n"
+    "  typedef int e_t;\n"
+    "  int tr;\n"
+    "  parameter e_t AE [int] = '{1: 5};\n"
+    "  parameter ET AP [IT] = '{2: 6};\n"
+    "  parameter int AK [tp::k_t] = '{3: 7};\n"
+    "  parameter type(tr) AR [string] = '{\"r\": 8};\n"
+    "  localparam int L1 = AE[1];\n"
+    "  localparam int L2 = AP[2];\n"
+    "  localparam int L3 = AK[3];\n"
+    "  localparam int L4 = AR[\"r\"];\n"
+    "  localparam int L5 = AE[9] + AP[9] + AK[9] + AR[\"z\"] + 40;\n"
+    "  logic [AP[2]:0] w;\n"
+    "  function automatic int lf();\n"
+    "    localparam int LF = AE[1] * 10 + AK[4] + 40;\n"
+    "    return LF;\n"
+    "  endfunction\n"
+    "  function automatic int lb();\n"
+    "    begin : b\n"
+    "      localparam int LB = AP[2] * 2;\n"
+    "      return LB;\n"
+    "    end\n"
+    "  endfunction\n";
+
+std::string WrittenTypeReads(std::string_view prefix) {
+  return std::format(
+      "  initial begin\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d\", {0}L1, {0}L2, {0}L3, {0}L4,\n"
+      "        {0}L5, $bits({0}w));\n"
+      "    $display(\"%0d %0d\", {0}lf(), {0}lb());\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", {0}AE[1], {0}AP[2], {0}AK[3],\n"
+      "        {0}AR[\"r\"], {0}AK.num());\n"
+      "  end\n",
+      prefix);
+}
+
+TEST(UnsizedArrayParameterReads,
+     AnAssociativeParameterOfEveryWrittenTypeFoldsAndReadsByKeyInEachScope) {
+  for (const std::string& place :
+       KeyedParamPlaces(kWrittenTypeParams, WrittenTypeReads)) {
+    SimFixture f;
+    const std::string kSrc = std::string(kWrittenTypePackage) + place;
+    EXPECT_EQ(RunCapture(kSrc, f), "5 6 7 8 40 7\n90 12\n5 6 7 8 1\n") << kSrc;
+    EXPECT_FALSE(f.has_errors) << kSrc;
   }
 }
 

@@ -787,4 +787,42 @@ TEST(LocalparamElaboration,
   EXPECT_EQ(ParamValue(design, "K"), 15);
 }
 
+TEST(LocalparamElaboration,
+     AnAssociativeParameterReadAtAVariableKeyIsReportedInEachScope) {
+  const std::string kItems =
+      "  parameter int AI [int] = '{3: 8};\n"
+      "  parameter int AS [string] = '{\"b\": 7};\n"
+      "  int v;\n"
+      "  string s;\n"
+      "  localparam int N = AI[v];\n"
+      "  localparam int M = AS[s];\n"
+      "  localparam int K = AI[3] + AS[\"b\"];\n";
+  const std::string kPlaces[] = {
+      "module m;\n  if (1) begin : g\n" + kItems + "  end\nendmodule\n",
+      "interface ifc;\n" + kItems +
+          "endinterface\nmodule m;\n  ifc i();\nendmodule\n",
+      "program pr;\n" + kItems +
+          "endprogram\nmodule m;\n  pr p();\nendmodule\n",
+      "package pk;\n" + kItems + "endpackage\nmodule m;\nendmodule\n",
+      kItems + "module m;\nendmodule\n",
+  };
+  for (const std::string& src : kPlaces) {
+    ElabFixture f;
+    ElaborateSrc(src, f);
+    const auto& diags = f.diag.Diagnostics();
+    EXPECT_TRUE(ReportedError(
+        diags, "localparam 'N' initializer is not a constant expression",
+        LineHolding(src, "int N"), "6.20.4"))
+        << src;
+    EXPECT_TRUE(ReportedError(
+        diags, "localparam 'M' initializer is not a constant expression",
+        LineHolding(src, "int M"), "6.20.4"))
+        << src;
+    EXPECT_FALSE(ReportedError(
+        diags, "localparam 'K' initializer is not a constant expression",
+        LineHolding(src, "int K"), "6.20.4"))
+        << src;
+  }
+}
+
 }  // namespace
