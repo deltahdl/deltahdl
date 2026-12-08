@@ -603,6 +603,8 @@ static void PopulateClassType(ClassTypeInfo* info, const ClassDecl* cls,
   ShapeArrayProperties(info, cls, ClassParamScope(cls, scope.constants), ctx,
                        arena);
   MakeParamArraysStatic(info, cls, scope.constants, ctx, arena);
+  SizeDefaultTypeParamProperties(info, {},
+                                 ClassParamScope(cls, scope.constants), ctx);
   BuildVTable(info, cls);
   CreateStaticProperties(info, arena);
   InitClassParams(info, cls, ctx, arena);

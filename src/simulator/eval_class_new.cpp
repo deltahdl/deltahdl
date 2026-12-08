@@ -17,6 +17,7 @@
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
+#include "simulator/class_specialization.h"
 #include "simulator/covergroup_instance.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
@@ -154,6 +155,33 @@ static uint32_t BoundPropertyWidth(const ClassTypeInfo::PropertyInfo& prop,
   return width != 0 ? width : prop.width;
 }
 
+static void BindTypeParamProperty(const ClassTypeInfo* info,
+                                  const ClassTypeInfo::PropertyInfo& prop,
+                                  const ScopeMap& scope, Construction& c) {
+  const ClassDecl* decl = info->decl;
+  std::string_view pname = PropertyTypeParam(decl, prop.name);
+  auto bound = pname.empty() ? c.types.end() : c.types.find(pname);
+  if (bound == c.types.end() ||
+      bound->second == TypeParamActual(nullptr, decl, pname))
+    return;
+  ClassTypeInfo::PropertyInfo held = prop;
+  TypeParamPropertyAs(held, decl, *bound->second, scope, c.ctx);
+  if (held.width_is_declared == prop.width_is_declared &&
+      held.width == prop.width && held.is_signed == prop.is_signed &&
+      held.is_4state == prop.is_4state)
+    return;
+  c.obj->bound_properties[&prop] = held;
+}
+
+static void BindBaseTypeParamProperties(const ClassTypeInfo* child,
+                                        Construction& c) {
+  const ClassTypeInfo* base = child->parent;
+  if (c.types.empty() || base->param_actuals != nullptr) return;
+  const ScopeMap kScope = ClassConstantScope(child, c.ctx);
+  for (const auto& prop : base->properties)
+    BindTypeParamProperty(base, prop, kScope, c);
+}
+
 static bool TryStructPropertyDefault(const ClassTypeInfo::PropertyInfo& prop,
                                      SimContext& ctx, Arena& arena,
                                      Logic4Vec& val) {
@@ -186,9 +214,10 @@ static bool TryInitClassArrayPattern(const ClassTypeInfo::PropertyInfo& prop,
   return StoreClassArrayPattern(ref, prop.init_expr, c.ctx, c.arena);
 }
 
-static void InitClassPropertyDefault(const ClassTypeInfo* info,
-                                     const ClassTypeInfo::PropertyInfo& prop,
-                                     Construction& c) {
+static void InitClassPropertyDefault(
+    const ClassTypeInfo* info, const ClassTypeInfo::PropertyInfo& declared,
+    Construction& c) {
+  const ClassTypeInfo::PropertyInfo& prop = *c.obj->BoundProperty(&declared);
   ClassObject* obj = c.obj;
   SimContext& ctx = c.ctx;
   Arena& arena = c.arena;
@@ -208,9 +237,9 @@ static void InitClassPropertyDefault(const ClassTypeInfo* info,
     uint32_t context_width = prop.width_is_declared && !prop.is_real
                                  ? BoundPropertyWidth(prop, c)
                                  : 0;
-    val = CoerceToPropertyType(
-        info, prop.name, EvalExpr(prop.init_expr, ctx, arena, context_width),
-        arena);
+    val = CoerceToObjectProperty(
+        obj, info, prop.name,
+        EvalExpr(prop.init_expr, ctx, arena, context_width), arena);
   } else if (!TryStructPropertyDefault(prop, ctx, arena, val)) {
     val = prop.is_4state
               ? MakeAllX(arena, BoundPropertyWidth(prop, c))
@@ -415,6 +444,7 @@ static void ConstructBaseThenDefaults(const ClassTypeInfo* info,
   if (info->parent) {
     TypeBindings own = std::move(c.types);
     c.types = BaseTypeBindings(info->decl, own, info->parent);
+    BindBaseTypeParamProperties(info, c);
     ConstructLevel(info->parent,
                    BaseConstructorActuals(info, ctor, c.new_expr, c.arena), c);
     c.types = std::move(own);

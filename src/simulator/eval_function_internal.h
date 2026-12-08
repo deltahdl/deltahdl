@@ -9,6 +9,7 @@
 
 #include "common/source_loc.h"
 #include "common/types.h"
+#include "elaborator/const_eval.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
 
@@ -129,6 +130,8 @@ struct MethodCallParts;
 
 const DataType* ActualForParam(const std::vector<DataType>& actuals, size_t i,
                                std::string_view pname);
+
+ScopeMap ClassConstantScope(const ClassTypeInfo* cls, SimContext& ctx);
 
 struct InstanceMethodInfo {
   ClassObject* obj = nullptr;

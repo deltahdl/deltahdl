@@ -233,6 +233,12 @@ static QueueObject* CopyQueue(const QueueObject* src, Arena& arena) {
   return dst;
 }
 
+const ClassTypeInfo::PropertyInfo* ClassObject::BoundProperty(
+    const ClassTypeInfo::PropertyInfo* prop) const {
+  auto bound = bound_properties.find(prop);
+  return bound != bound_properties.end() ? &bound->second : prop;
+}
+
 ClassObject* ClassObject::ShallowCopy(Arena& arena) const {
   auto* copy = arena.Create<ClassObject>();
   copy->type = type;
@@ -248,6 +254,7 @@ ClassObject* ClassObject::ShallowCopy(Arena& arena) const {
   copy->mailbox_properties = mailbox_properties;
   copy->property_tags = property_tags;
   copy->type_param_actuals = type_param_actuals;
+  copy->bound_properties = bound_properties;
   copy->rng_seed = rng_seed;
   copy->rng = rng;
   copy->rng_initialized = rng_initialized;

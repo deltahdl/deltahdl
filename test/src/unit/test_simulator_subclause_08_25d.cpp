@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -653,6 +654,160 @@ TEST(ClassParamsSim,
           "endmodule\n");
   EXPECT_EQ(RunCapture(text, f),
             "534 534 512\n512 3212\n34 3234 34\n534 732\n");
+}
+
+TEST(ClassParamsSim, ATypeParameterPropertyKeepsItsWidthInTheDefault) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "class C #(type T = logic [7:0], type S = logic signed [7:0],\n"
+                "          type F = logic [3:0], type R = real);\n"
+                "  T x;\n"
+                "  S sx;\n"
+                "  F fx;\n"
+                "  R r;\n"
+                "  function string t();\n"
+                "    string s;\n"
+                "    s = $sformatf(\"%b %b\", x, fx);\n"
+                "    x = 16'hABCD;\n"
+                "    s = {s, $sformatf(\" %0d %h\", $bits(x), x)};\n"
+                "    x = 4'h3;\n"
+                "    s = {s, $sformatf(\" %0d %h\", $bits(x), x)};\n"
+                "    x = '1;\n"
+                "    s = {s, $sformatf(\" %0d %h\", $bits(x), x)};\n"
+                "    sx = 8'h80;\n"
+                "    r = 2.5;\n"
+                "    return {s, $sformatf(\" %0d %0.2f\", sx, r)};\n"
+                "  endfunction\n"
+                "endclass\n"
+                "module m;\n"
+                "  C c;\n"
+                "  C #(logic [11:0]) d;\n"
+                "  initial begin\n"
+                "    c = new;\n"
+                "    $display(\"%s\", c.t());\n"
+                "    d = new;\n"
+                "    $display(\"%s\", d.t());\n"
+                "    c.x = 16'hABCD;\n"
+                "    $display(\"%h\", c.x);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "xxxxxxxx xxxx 8 cd 8 03 8 ff -128 2.50\n"
+            "xxxxxxxxxxxx xxxx 12 bcd 12 003 12 fff -128 2.50\n"
+            "cd\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+std::string WithClassNamed(std::string text, std::string_view name) {
+  for (size_t at = text.find('@'); at != std::string::npos;
+       at = text.find('@', at + name.size()))
+    text.replace(at, 1, name);
+  return text;
+}
+
+constexpr std::string_view kByteDefaultClasses =
+    "class V #(type U = byte);\n"
+    "  U y;\n"
+    "  U z [2];\n"
+    "  U w = '1;\n"
+    "  static U s;\n"
+    "  function void m(); y = '1; s = 300; endfunction\n"
+    "endclass\n";
+
+constexpr std::string_view kByteDefaultDerived =
+    "class W extends @V;\n"
+    "endclass\n";
+
+constexpr std::string_view kByteDefaultBody =
+    "  @V v;\n"
+    "  @V #() v2;\n"
+    "  @V #(byte) v3;\n"
+    "  @V #(logic [4:0]) v5;\n"
+    "  W w;\n"
+    "  initial begin\n"
+    "    v = new; v2 = new; v3 = new; v5 = new; w = new;\n"
+    "    v.y = '1; v2.y = '1; v3.y = '1; v5.y = '1;\n"
+    "    $display(\"%0d %0d %0d %0d\", v.y, v2.y, v3.y, v5.y);\n"
+    "    v.y = 300;\n"
+    "    $display(\"%0d\", v.y);\n"
+    "    v.z[0] = '1;\n"
+    "    $display(\"%0d %0d\", v.z[0], v.w);\n"
+    "    v.y = 0;\n"
+    "    v.m();\n"
+    "    $display(\"%0d %0d\", v.y, @V#()::s);\n"
+    "    @V#()::s = '1;\n"
+    "    $display(\"%0d\", @V#()::s);\n"
+    "    v.y = '1 + 8'sd0;\n"
+    "    $display(\"%0d\", v.y);\n"
+    "    w.y = 300;\n"
+    "    $display(\"%0d\", w.y);\n"
+    "  end\n"
+    "endmodule\n";
+
+TEST(ClassParamsSim, AByteTypeParameterPropertyOfTheDefaultTakesTheByte) {
+  const std::string kClasses =
+      std::string(kByteDefaultClasses) +
+      WithClassNamed(std::string(kByteDefaultDerived), "");
+  const std::string kBody(kByteDefaultBody);
+  const std::string kSources[] = {
+      kClasses + "module m;\n" + WithClassNamed(kBody, ""),
+      "package pk;\n" + kClasses + "endpackage\nmodule m;\n  import pk::*;\n" +
+          WithClassNamed(kBody, ""),
+      "module m;\n" + kClasses + WithClassNamed(kBody, ""),
+      "class O;\n" + std::string(kByteDefaultClasses) + "endclass\n" +
+          WithClassNamed(std::string(kByteDefaultDerived), "O::") +
+          "module m;\n" + WithClassNamed(kBody, "O::"),
+  };
+  for (const std::string& source : kSources) {
+    SCOPED_TRACE(source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(source, f),
+              "-1 -1 -1 31\n44\n-1 -1\n-1 44\n-1\n-1\n44\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(ClassParamsSim, EachWayOfWritingATypeParametersDefaultSizesItsProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef logic [5:0] six_t;\n"
+          "class K1 #(type T = six_t); T x; endclass\n"
+          "class K2 #(int W = 3, type T = logic [W-1:0]); T x; endclass\n"
+          "class K3 #(type T = type(logic [4:0])); T x; endclass\n"
+          "class K4 #(type T = int); T x; endclass\n"
+          "class K5 #(type T = bit signed [2:0]); T x; endclass\n"
+          "class K6 #(type T = logic [7:0]);\n"
+          "  typedef T alias_t;\n"
+          "  alias_t x;\n"
+          "endclass\n"
+          "class L #(type U = logic [6:0]); U y; endclass\n"
+          "module m;\n"
+          "  K1 a; K2 b; K2 #(.W(9)) b9; K3 c; K4 d; K5 e; K6 g; L h;\n"
+          "  initial begin\n"
+          "    a = new; b = new; b9 = new; c = new; d = new; e = new;\n"
+          "    g = new; h = new;\n"
+          "    $display(\"%b %b %b %b %0d %0d %b %b\", a.x, b.x, b9.x,\n"
+          "             c.x, d.x, e.x, g.x, h.y);\n"
+          "    a.x = '1; b.x = '1; b9.x = '1; c.x = '1;\n"
+          "    d.x = 33'h1_0000_0001; e.x = '1; g.x = '1;\n"
+          "    $display(\"%h %h %h %h %0d %0d %h\", a.x, b.x, b9.x, c.x,\n"
+          "             d.x, e.x, g.x);\n"
+          "    h.y = '1;\n"
+          "    $display(\"%h\", h.y);\n"
+          "    h.y = -1;\n"
+          "    $display(\"%h\", h.y);\n"
+          "    h.y = 'bz;\n"
+          "    $display(\"%b\", h.y);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "xxxxxx xxx xxxxxxxxx xxxxx 0 0 xxxxxxxx xxxxxxx\n"
+      "3f 7 1ff 1f 1 -1 ff\n"
+      "7f\n"
+      "7f\n"
+      "zzzzzzz\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

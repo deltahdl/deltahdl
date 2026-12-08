@@ -346,29 +346,6 @@ std::string_view ActualLayoutKey(const ClassTypeInfo& spec,
                                              : std::string_view{};
 }
 
-void SizeTypeParamProperties(ClassTypeInfo* spec,
-                             const std::vector<DataType>& actuals,
-                             SimContext& ctx) {
-  const ClassDecl* decl = spec->decl;
-  for (auto& prop : spec->properties) {
-    std::string_view pname = prop.type_name.empty()
-                                 ? std::string_view{}
-                                 : TypeParamNamedBy(decl, prop.type_name);
-    if (prop.width_is_declared || pname.empty()) continue;
-    const DataType* written = TypeParamActualIn(decl, actuals, pname);
-    const DataType* actual = IntegralElementOf(written, ctx);
-    if (actual == nullptr) continue;
-    uint32_t width = DeclaredTypeWidth(*actual, ctx);
-    if (width == 0) continue;
-    prop.width = width;
-    prop.width_is_declared = true;
-    prop.is_signed = DeclaredTypeIsSigned(*actual, ctx);
-    prop.is_4state = DeclaredTypeIs4State(*actual, ctx);
-    std::string_view layout = ActualLayoutKey(*spec, pname, *written, ctx);
-    if (!layout.empty()) prop.type_name = layout;
-  }
-}
-
 const ClassMember* DeclaredProperty(const ClassDecl* decl,
                                     std::string_view name) {
   for (const auto* m : decl->members) {
@@ -377,6 +354,92 @@ const ClassMember* DeclaredProperty(const ClassDecl* decl,
       return m;
   }
   return nullptr;
+}
+
+void UnsizeTypeParamProperty(ClassTypeInfo::PropertyInfo& prop,
+                             const ClassMember& member) {
+  prop.width = 32;
+  prop.width_is_declared = false;
+  prop.is_4state = Is4stateType(member.data_type, {});
+  prop.is_signed = IsSignedType(member.data_type, {});
+  prop.type_name = member.data_type.type_name;
+}
+
+}  // namespace
+
+std::string_view PropertyTypeParam(const ClassDecl* decl,
+                                   std::string_view property) {
+  const ClassMember* member = DeclaredProperty(decl, property);
+  if (member == nullptr) return {};
+  const DataType& type = member->data_type;
+  if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty() ||
+      type.packed_dim_left != nullptr || !type.extra_packed_dims.empty())
+    return {};
+  return TypeParamNamedBy(decl, type.type_name);
+}
+
+bool SizeFromTypeParamType(ClassTypeInfo::PropertyInfo& prop,
+                           const DataType& type, const ScopeMap& scope,
+                           SimContext& ctx) {
+  const DataType* element = IntegralElementOf(&type, ctx);
+  if (element == nullptr) return false;
+  const bool kWrittenInPlace = element->kind != DataTypeKind::kNamed &&
+                               element->kind != DataTypeKind::kStruct &&
+                               element->kind != DataTypeKind::kUnion &&
+                               element->kind != DataTypeKind::kImplicit;
+  uint32_t width = kWrittenInPlace ? PackedDimProduct(*element, scope) : 0;
+  if (width == 0) width = DeclaredTypeWidth(*element, ctx);
+  if (width == 0) return false;
+  prop.width = width;
+  prop.width_is_declared = true;
+  prop.is_signed = DeclaredTypeIsSigned(*element, ctx);
+  prop.is_4state = DeclaredTypeIs4State(*element, ctx);
+  return true;
+}
+
+bool TypeParamPropertyAs(ClassTypeInfo::PropertyInfo& prop,
+                         const ClassDecl* decl, const DataType& type,
+                         const ScopeMap& scope, SimContext& ctx) {
+  if (SizeFromTypeParamType(prop, type, scope, ctx)) return true;
+  UnsizeTypeParamProperty(prop, *DeclaredProperty(decl, prop.name));
+  return false;
+}
+
+void SizeDefaultTypeParamProperties(ClassTypeInfo* info,
+                                    const std::vector<DataType>& actuals,
+                                    const ScopeMap& scope, SimContext& ctx) {
+  const ClassDecl* decl = info->decl;
+  if (decl == nullptr) return;
+  for (auto& prop : info->properties) {
+    std::string_view pname = PropertyTypeParam(decl, prop.name);
+    if (pname.empty() || TypeParamActualIn(decl, actuals, pname) != nullptr)
+      continue;
+    const DataType* fallback = TypeParamActual(nullptr, decl, pname);
+    if (fallback == nullptr || (fallback->kind == DataTypeKind::kImplicit &&
+                                fallback->type_ref_expr == nullptr))
+      continue;
+    if (!SizeFromTypeParamType(prop, *fallback, scope, ctx)) continue;
+    std::string_view layout = ActualLayoutKey(*info, pname, *fallback, ctx);
+    if (!layout.empty()) prop.type_name = layout;
+  }
+}
+
+namespace {
+
+void SizeTypeParamProperties(ClassTypeInfo* spec,
+                             const std::vector<DataType>& actuals,
+                             SimContext& ctx) {
+  const ClassDecl* decl = spec->decl;
+  for (auto& prop : spec->properties) {
+    std::string_view pname = PropertyTypeParam(decl, prop.name);
+    const DataType* written =
+        pname.empty() ? nullptr : TypeParamActualIn(decl, actuals, pname);
+    if (written == nullptr ||
+        !TypeParamPropertyAs(prop, decl, *written, {}, ctx))
+      continue;
+    std::string_view layout = ActualLayoutKey(*spec, pname, *written, ctx);
+    if (!layout.empty()) prop.type_name = layout;
+  }
 }
 
 ScopeMap SpecializationParamScope(const ClassTypeInfo* spec,
@@ -553,6 +616,8 @@ static ClassTypeInfo* MakeSpecialization(ClassTypeInfo* generic,
   spec->param_actuals = arena.Create<std::vector<DataType>>(spelled);
   SizeTypeParamProperties(spec, spelled, ctx);
   SizeValueParamProperties(spec, values, spelled, ctx, arena);
+  SizeDefaultTypeParamProperties(spec, spelled,
+                                 SpecializationParamScope(spec, values), ctx);
   CollectClassEnumMembers(spec, spec->decl,
                           SpecializationParamScope(spec, values), ctx, arena);
   TakeParamArrayActuals(spec, spelled);

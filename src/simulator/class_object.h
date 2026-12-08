@@ -163,6 +163,9 @@ struct ClassObject {
   std::unordered_map<std::string, MailboxObject*> mailbox_properties;
   std::unordered_map<std::string, Variable*> event_properties;
   std::unordered_map<std::string, const DataType*> type_param_actuals;
+  std::unordered_map<const ClassTypeInfo::PropertyInfo*,
+                     ClassTypeInfo::PropertyInfo>
+      bound_properties;
   std::unordered_set<std::string> unbounded_params;
   std::vector<std::function<bool()>> watchers;
 
@@ -201,6 +204,9 @@ struct ClassObject {
   std::unordered_map<std::string, RefCell> ref_cells;
   Variable* AcquireRefCell(std::string_view name, Arena& arena);
   void ReleaseRefCell(std::string_view name);
+
+  const ClassTypeInfo::PropertyInfo* BoundProperty(
+      const ClassTypeInfo::PropertyInfo* prop) const;
 
   const Logic4Vec* FindPropertyValue(std::string_view name) const;
 

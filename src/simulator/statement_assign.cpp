@@ -146,10 +146,9 @@ PropertyFieldWindow ResolveClassPropertyField(const ClassTypeInfo* type,
   return window;
 }
 
-Logic4Vec CoerceToPropertyType(const ClassTypeInfo* type, std::string_view name,
-                               Logic4Vec val, Arena& arena) {
+static Logic4Vec CoerceToPropertyInfo(const ClassTypeInfo::PropertyInfo* prop,
+                                      Logic4Vec val, Arena& arena) {
   val = OwnRhsWords(val, arena);
-  const auto* prop = FindPropertyInfo(type, name);
   if (prop == nullptr || !prop->width_is_declared) return val;
   val = ConvertRealForKnownLhs(val, prop->is_real, prop->width, arena);
   if (!prop->is_4state && !prop->is_real) CoerceTo2State(val);
@@ -157,11 +156,25 @@ Logic4Vec CoerceToPropertyType(const ClassTypeInfo* type, std::string_view name,
   return val;
 }
 
+Logic4Vec CoerceToPropertyType(const ClassTypeInfo* type, std::string_view name,
+                               Logic4Vec val, Arena& arena) {
+  return CoerceToPropertyInfo(FindPropertyInfo(type, name), val, arena);
+}
+
+Logic4Vec CoerceToObjectProperty(const ClassObject* obj,
+                                 const ClassTypeInfo* type,
+                                 std::string_view name, Logic4Vec val,
+                                 Arena& arena) {
+  const auto* prop = FindPropertyInfo(type, name);
+  if (obj != nullptr && prop != nullptr) prop = obj->BoundProperty(prop);
+  return CoerceToPropertyInfo(prop, val, arena);
+}
+
 static void SetClassField(ClassObject* obj, const ClassTypeInfo* declared_type,
                           std::string_view field, const Logic4Vec& rhs_val,
                           Arena& arena) {
   const ClassTypeInfo* start = declared_type ? declared_type : obj->type;
-  Logic4Vec stored = CoerceToPropertyType(start, field, rhs_val, arena);
+  Logic4Vec stored = CoerceToObjectProperty(obj, start, field, rhs_val, arena);
   if (declared_type)
     obj->SetPropertyForType(field, declared_type, stored);
   else
@@ -628,6 +641,7 @@ bool TryWriteClassPropertyBits(const Expr* lhs, const Logic4Vec& rhs_val,
     return false;
   const ClassTypeInfo* start = target.type ? target.type : target.obj->type;
   const auto* prop = FindPropertyInfo(start, target.field);
+  if (prop != nullptr) prop = target.obj->BoundProperty(prop);
   if (prop == nullptr || !prop->width_is_declared || prop->is_real)
     return false;
 
@@ -659,6 +673,8 @@ static uint32_t FieldTargetWidth(const FieldTarget& target) {
       const ClassTypeInfo* start =
           target.type ? target.type : (target.obj ? target.obj->type : nullptr);
       const auto* prop = FindPropertyInfo(start, target.field);
+      if (prop != nullptr && target.obj != nullptr)
+        prop = target.obj->BoundProperty(prop);
       return (prop != nullptr && prop->width_is_declared) ? prop->width : 0;
     }
     case FieldTarget::Kind::kPropertyBits:

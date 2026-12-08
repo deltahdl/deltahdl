@@ -117,6 +117,7 @@ Logic4Vec ElementDefault(const ClassTypeInfo::PropertyInfo& prop,
 
 ClassArrayRef MakeRef(ClassObject* obj, const ClassTypeInfo* type,
                       const ClassTypeInfo::PropertyInfo* prop, bool bare) {
+  if (obj != nullptr) prop = obj->BoundProperty(prop);
   ClassArrayRef ref{obj, prop, bare, prop->array_size,
                     prop->is_dynamic ? 0 : prop->array_lo};
   if (prop->is_static)
@@ -489,8 +490,8 @@ void StoreClassArrayElement(const ClassArrayRef& ref, int64_t index,
                             const Logic4Vec& value, SimContext& ctx,
                             Arena& arena) {
   if (!IndexInRange(ref, index)) return;
-  Logic4Vec stored = CoerceToPropertyType(
-      ref.static_owner != nullptr ? ref.static_owner : ref.obj->type,
+  Logic4Vec stored = CoerceToObjectProperty(
+      ref.obj, ref.static_owner != nullptr ? ref.static_owner : ref.obj->type,
       ref.prop->name, value, arena);
   SetSlot(ref, ClassArrayRefElementKey(ref, index), stored, ctx);
 }

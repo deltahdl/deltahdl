@@ -209,6 +209,10 @@ void SizeAndOwnQueueElements(const QueueObject& q,
 
 Logic4Vec CoerceToPropertyType(const ClassTypeInfo* type, std::string_view name,
                                Logic4Vec val, Arena& arena);
+Logic4Vec CoerceToObjectProperty(const ClassObject* obj,
+                                 const ClassTypeInfo* type,
+                                 std::string_view name, Logic4Vec val,
+                                 Arena& arena);
 bool TryArrayBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 bool TryArrayAggregateAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 bool TryFillArrayFromValue(const Stmt* stmt, const ArrayInfo& dst,

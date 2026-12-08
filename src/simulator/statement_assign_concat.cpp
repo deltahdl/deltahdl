@@ -232,7 +232,9 @@ static const ClassTypeInfo::PropertyInfo* PropertyNamedInMethod(
   if (method_cls == nullptr || e->kind != ExprKind::kIdentifier ||
       ctx.FindLocalVariable(e->text) != nullptr)
     return nullptr;
-  return method_cls->FindProperty(e->text);
+  const ClassTypeInfo::PropertyInfo* prop = method_cls->FindProperty(e->text);
+  const ClassObject* self = ctx.CurrentThis();
+  return prop != nullptr && self != nullptr ? self->BoundProperty(prop) : prop;
 }
 
 bool NamesMethodProperty(const Expr* e, SimContext& ctx) {

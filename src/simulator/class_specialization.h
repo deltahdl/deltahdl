@@ -6,12 +6,13 @@
 
 #include "common/types.h"
 #include "elaborator/const_eval.h"
+#include "simulator/class_object.h"
 
 namespace delta {
 
 class Arena;
 class SimContext;
-struct ClassTypeInfo;
+struct ClassDecl;
 struct DataType;
 struct Expr;
 
@@ -55,5 +56,20 @@ bool TryScopeSpecializationStaticMember(const Expr* expr, SimContext& ctx,
                                         Arena& arena, Logic4Vec& out);
 
 const DataType* RunningTypeActual(std::string_view name, SimContext& ctx);
+
+std::string_view PropertyTypeParam(const ClassDecl* decl,
+                                   std::string_view property);
+
+bool SizeFromTypeParamType(ClassTypeInfo::PropertyInfo& prop,
+                           const DataType& type, const ScopeMap& scope,
+                           SimContext& ctx);
+
+bool TypeParamPropertyAs(ClassTypeInfo::PropertyInfo& prop,
+                         const ClassDecl* decl, const DataType& type,
+                         const ScopeMap& scope, SimContext& ctx);
+
+void SizeDefaultTypeParamProperties(ClassTypeInfo* info,
+                                    const std::vector<DataType>& actuals,
+                                    const ScopeMap& scope, SimContext& ctx);
 
 }  // namespace delta

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "common/types.h"
@@ -646,7 +647,110 @@ TEST(ClassSim, BaseNamedByATypeParameterBoundThroughAnExtendsLevel) {
                       "  end\n"
                       "endmodule\n",
                       "out"),
-            16u * 100000u + 65535u);
+            16u * 100000u - 1u);
+}
+
+TEST(ClassSim, ABaseNamedByATypeParameterGivesItsPropertyTheBoundType) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C #(type T = bit);\n"
+                 "  T x;\n"
+                 "  function void wm(); x = '1; endfunction\n"
+                 "  function int rd(); return x; endfunction\n"
+                 "endclass\n"
+                 "class D4 #(type P = C#(byte)) extends P; endclass\n"
+                 "class E extends D4 #(C#(shortint)); endclass\n"
+                 "class G extends D4 #(C#(logic [3:0])); endclass\n"
+                 "module t;\n"
+                 "  D4 d; E e; G g;\n"
+                 "  initial begin\n"
+                 "    d = new; e = new; g = new;\n"
+                 "    $display(\"%b %b %b\", d.x, e.x, g.x);\n"
+                 "    d.x = '1; e.x = 20'hFFFFF; g.x = '1;\n"
+                 "    $display(\"%0d %0d %h %0d\", d.x, e.x, g.x, e.rd());\n"
+                 "    d.x = 0;\n"
+                 "    d.wm();\n"
+                 "    $display(\"%0d\", d.x);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "00000000 0000000000000000 xxxx\n-1 -1 f -1\n-1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassSim, EachWayOfWritingABaseTypeParametersBoundTypeSizesItsProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "typedef logic [5:0] six_t;\n"
+          "logic [2:0] n3;\n"
+          "class C #(type T = bit);\n"
+          "  T x;\n"
+          "endclass\n"
+          "class D4 #(type P = C#(byte)) extends P; endclass\n"
+          "class E1 extends D4 #(C#(six_t)); endclass\n"
+          "class E2 extends D4 #(C#(type(n3))); endclass\n"
+          "class E3 extends D4 #(C#(int)); endclass\n"
+          "class E4 extends D4 #(C#(bit signed [2:0])); endclass\n"
+          "class E5 extends D4 #(C#(bit)); endclass\n"
+          "class E6 extends D4 #(C#(real)); endclass\n"
+          "class E7 extends D4 #(C#(string)); endclass\n"
+          "class D5 #(int W = 4, type P = C#(logic [W-1:0])) extends P;\n"
+          "endclass\n"
+          "module t;\n"
+          "  E1 a; E2 b; E3 c; E4 d; E5 h; E6 r; E7 s; D5 e; D5 #(6) g;\n"
+          "  initial begin\n"
+          "    a = new; b = new; c = new; d = new; h = new; r = new;\n"
+          "    s = new; e = new; g = new;\n"
+          "    $display(\"%b %b %0d %0d %b %b %b %0.1f '%s'\", a.x, b.x, c.x,\n"
+          "             d.x, h.x, e.x, g.x, r.x, s.x);\n"
+          "    a.x = '1; b.x = '1; c.x = 33'h1_0000_0001; d.x = '1;\n"
+          "    h.x = 2'b11; e.x = '1; g.x = '1; r.x = 2.5; s.x = \"hi\";\n"
+          "    $display(\"%h %h %0d %0d %b %h %h %0.1f %s\", a.x, b.x, c.x,\n"
+          "             d.x, h.x, e.x, g.x, r.x, s.x);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "xxxxxx xxx 0 0 0 xxxx xxxxxx 0.0 ''\n3f 7 1 -1 1 f 3f 2.5 hi\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ClassSim,
+     ABaseNamedByATypeParameterGivesItsPropertyTheBoundTypeInEachPlace) {
+  constexpr std::string_view kClasses =
+      "  class C #(type T = bit);\n"
+      "    T x;\n"
+      "  endclass\n"
+      "  class D4 #(type P = C#(byte)) extends P; endclass\n"
+      "  class E extends D4 #(C#(shortint)); endclass\n"
+      "  class D5 #(int W = 4, type P = C#(logic [W-1:0])) extends P;\n"
+      "  endclass\n";
+  constexpr std::string_view kUse =
+      "  D4 d; E e; D5 #(6) g;\n"
+      "  initial begin\n"
+      "    d = new; e = new; g = new;\n"
+      "    $display(\"%b %b %b\", d.x, e.x, g.x);\n"
+      "    d.x = '1; e.x = 20'hFFFFF; g.x = '1;\n"
+      "    $display(\"%0d %0d %h\", d.x, e.x, g.x);\n"
+      "  end\n";
+  const std::string kSources[] = {
+      std::string("package pk;\n")
+          .append(kClasses)
+          .append("endpackage\nmodule t;\n  import pk::*;\n")
+          .append(kUse)
+          .append("endmodule\n"),
+      std::string("module t;\n")
+          .append(kClasses)
+          .append(kUse)
+          .append("endmodule\n"),
+  };
+  for (const std::string& source : kSources) {
+    SCOPED_TRACE(source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(source, f),
+              "00000000 0000000000000000 xxxxxx\n-1 -1 3f\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
 }
 
 TEST(ClassSim, TypeParameterClassPropertyBuiltInTheConstructor) {

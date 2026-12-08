@@ -28,7 +28,7 @@ static const ClassTypeInfo* MethodDeclaringClass(const ModuleItem* method,
   return nullptr;
 }
 
-static ScopeMap ClassConstantScope(const ClassTypeInfo* cls, SimContext& ctx) {
+ScopeMap ClassConstantScope(const ClassTypeInfo* cls, SimContext& ctx) {
   ScopeMap scope;
   auto bind = [&](std::string_view pname) {
     auto held = cls->static_properties.find(std::string(pname));
