@@ -195,8 +195,8 @@ const ClassTypeInfo* StaticQueuePropertyClass(const Expr* base,
   }
   if (from == nullptr) return nullptr;
   const ClassTypeInfo* declaring = nullptr;
-  const ClassMember* member = FindQueuePropertyDecl(from, name, ctx, declaring);
-  return member != nullptr && IsHeldByClass(member) ? declaring : nullptr;
+  FindQueuePropertyDecl(from, name, ctx, declaring);
+  return declaring;
 }
 
 }  // namespace
@@ -228,11 +228,10 @@ bool InitClassQueueProperty(ClassObject* obj, const ClassTypeInfo* info,
                             SimContext& ctx) {
   const ClassTypeInfo* declaring = nullptr;
   const ClassMember* member = FindQueuePropertyDecl(info, name, ctx, declaring);
-  if (member == nullptr || declaring != info || IsHeldByClass(member))
-    return false;
-  auto& slot = obj->queue_properties[std::string(name)];
-  if (slot == nullptr) slot = MakeQueueProperty(info, member, obj, ctx);
-  if (init != nullptr) FillQueueProperty(slot, init, ctx);
+  if (member == nullptr) return false;
+  QueueObject* slot = MakeQueueProperty(info, member, obj, ctx);
+  obj->queue_properties[std::string(name)] = slot;
+  FillQueueProperty(slot, init, ctx);
   return true;
 }
 
@@ -241,8 +240,7 @@ bool InitStaticClassQueueProperty(const ClassTypeInfo* info,
                                   SimContext& ctx) {
   const ClassTypeInfo* declaring = nullptr;
   const ClassMember* member = FindQueuePropertyDecl(info, name, ctx, declaring);
-  if (member == nullptr || declaring != info || !IsHeldByClass(member))
-    return false;
+  if (member == nullptr) return false;
   QueueObject* slot = MakeQueueProperty(info, member, nullptr, ctx);
   info->static_queue_properties[std::string(name)] = slot;
   FillQueueProperty(slot, init, ctx);

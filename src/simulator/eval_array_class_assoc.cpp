@@ -453,8 +453,7 @@ bool InitStaticClassAssocProperty(const ClassTypeInfo* info,
                                   SimContext& ctx) {
   const ClassTypeInfo* declaring = nullptr;
   const ClassMember* member = FindAssocPropertyDecl(info, name, ctx, declaring);
-  if (member == nullptr || declaring != info || !IsHeldByClass(member))
-    return false;
+  if (member == nullptr) return false;
   AssocArrayObject* slot = MakeAssocProperty(info, member, nullptr, ctx);
   info->static_assoc_properties[std::string(name)] = slot;
   InitAssocFromDeclInit(init, slot, ctx, ctx.GetArena());
