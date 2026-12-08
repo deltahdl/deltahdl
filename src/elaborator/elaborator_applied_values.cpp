@@ -62,6 +62,13 @@ DataTypeKind ClassTypeKind(const DataType& written, const ClassDecl& cls,
                                       : ScalarKind(scope, *type);
 }
 
+DataTypeKind MethodResultKind(const ModuleItem& method, const ClassDecl& cls,
+                              const DataScope& scope) {
+  return method.return_array_dims.empty()
+             ? ClassTypeKind(method.return_type, cls, scope)
+             : DataTypeKind::kImplicit;
+}
+
 std::optional<StdPackageMember> StdClassOf(const Expr& e,
                                            const DataScope& scope) {
   const Expr* callee = e.kind == ExprKind::kCall ? e.lhs : nullptr;
@@ -98,7 +105,7 @@ DataTypeKind PlainCallKind(std::string_view name, const DataScope& scope) {
           ? nullptr
           : ChainMember(*scope.cls, ClassMemberKind::kMethod, name, scope);
   if (method != nullptr) {
-    return ClassTypeKind(method->method->return_type, *scope.cls, scope);
+    return MethodResultKind(*method->method, *scope.cls, scope);
   }
   for (const ModuleItem* item : scope.items) {
     if (item->kind == ModuleItemKind::kFunctionDecl && item->name == name) {
@@ -124,7 +131,7 @@ DataTypeKind CallResultKind(const Expr& callee, const DataScope& scope) {
   const ClassMember* method =
       ChainMember(*cls, ClassMemberKind::kMethod, kMethod, scope);
   if (method != nullptr) {
-    return ClassTypeKind(method->method->return_type, *cls, scope);
+    return MethodResultKind(*method->method, *cls, scope);
   }
   if (kMethod == "randomize") return DataTypeKind::kInt;
   return kMethod == "get_randstate" ? DataTypeKind::kString

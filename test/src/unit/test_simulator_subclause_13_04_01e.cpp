@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -26,29 +28,111 @@ std::string Caller(std::string_view head, std::string_view call_scope) {
          "  initial begin\n" + ReturnReads(kAssocKinds, call_scope) + "  end\n";
 }
 
+constexpr std::string_view kEveryReduceAndSearch =
+    "{C}.sum(), {C}.product(), {C}.and(), {C}.or(), {C}.xor(), "
+    "{C}.min().sum(), {C}.max().sum(), {C}.unique().size(), "
+    "{C}.find(x) with (x > 5).sum(), {C}.find_index(x) with (x > 5).sum(), "
+    "{C}.find_first(x) with (x < 9).sum()";
+
+constexpr std::string_view kQueueCounts = "23 882 2 7 5 3 7 3 20 5 7";
+constexpr std::string_view kDynamicCounts = "14 96 4 6 6 4 6 2 6 1 4";
+constexpr std::string_view kFixedCounts = "25 455 5 15 15 5 13 3 20 2 7";
+
 constexpr ReturnedArrayKind kMethodKinds[] = {
-    {"mq", "[$]", "'{3, 1, 2, 3}",
-     "{N}.push_back(3); {N}.push_back(1); {N}.push_back(2); {N}.push_back(3);",
-     "{C}.sum(), {C}.product(), {C}.xor(), {C}.min().size(), "
-     "{C}.unique().size(), {C}.find(x) with (x > 1).size()",
-     "9 18 3 1 3 3 '{3, 1, 2, 3}"},
+    {"mq", "[$]", "'{7, 3, 6, 7}",
+     "{N}.push_back(7); {N}.push_back(3); {N}.push_back(6); {N}.push_back(7);",
+     kEveryReduceAndSearch, "23 882 2 7 5 3 7 3 20 5 7 '{7, 3, 6, 7}"},
     {"md", "[]", "'{4, 6, 4}",
-     "{N} = new[3]; {N}[0] = 4; {N}[1] = 6; {N}[2] = 4;",
-     "{C}.sum(), {C}.and(), {C}.or(), {C}.max().size(), "
-     "{C}.find_index(x) with (x == 4).size()",
-     "14 4 6 1 2 '{4, 6, 4}"},
-    {"mf", "[3]", "'{5, 2, 7}", "{N}[0] = 5; {N}[1] = 2; {N}[2] = 7;",
-     "{C}.sum(), {C}.product(), {C}.min().size(), "
-     "{C}.find_first(x) with (x > 4).size()",
-     "14 70 1 1 '{5, 2, 7}"},
+     "{N} = new[3]; {N}[0] = 4; {N}[1] = 6; {N}[2] = 4;", kEveryReduceAndSearch,
+     "14 96 4 6 6 4 6 2 6 1 4 '{4, 6, 4}"},
+    {"mf", "[3]", "'{7, 5, 13}", "{N}[0] = 7; {N}[1] = 5; {N}[2] = 13;",
+     kEveryReduceAndSearch, "25 455 5 15 15 5 13 3 20 2 7 '{7, 5, 13}"},
     {"ma", "[int]", "'{2:20, 5:50, 9:90}",
      "{N}[2] = 20; {N}[5] = 50; {N}[9] = 90;",
      "{C}.exists(5), {C}.exists(3), {C}.sum(), {C}.unique().size()",
      "1 0 160 3 '{2:20, 5:50, 9:90}"},
     {"ms", "[string]", "'{\"a\":5, \"b\":6}", "{N}[\"a\"] = 5; {N}[\"b\"] = 6;",
-     "{C}.exists(\"b\"), {C}.exists(\"c\"), {C}.sum()",
-     "1 0 11 '{\"a\":5, \"b\":6}"},
+     "{C}.exists(\"b\"), {C}.exists(\"c\"), {C}.sum(), {C}.unique().size()",
+     "1 0 11 2 '{\"a\":5, \"b\":6}"},
 };
+
+constexpr ReturnedArrayKind kKeyedKinds[] = {
+    {"ka", "[int]", "'{2:20, 5:50, 9:90}",
+     "{N}[2] = 20; {N}[5] = 50; {N}[9] = 90;", "", ""},
+    {"ks", "",
+     "'{q: '{7, 3, 6, 7}, d: '{4, 6, 4}, f: '{7, 5, 13}, "
+     "a: '{2:20, 5:50, 9:90}}",
+     "{N}.q = '{7, 3, 6, 7}; {N}.d = '{4, 6, 4}; {N}.f = '{7, 5, 13}; "
+     "{N}.a = '{2:20, 5:50, 9:90};",
+     "", ""},
+};
+
+constexpr std::string_view kKeyedTypedefs =
+    "  typedef int t_ka[int];\n"
+    "  typedef struct { int q[$]; int d[]; int f[3]; int a[int]; } t_ks;\n"
+    "  typedef int t_ke[$];\n";
+
+std::string KeyedFunctions(std::string_view qualifier,
+                           std::string_view lifetime) {
+  return ReturnFunctions(kKeyedKinds, qualifier, lifetime) + "  " +
+         std::string(qualifier) + "function " + std::string(lifetime) +
+         "t_ke ke(); endfunction\n";
+}
+
+std::string KeyWalk(const std::string& call) {
+  return "    r = " + call + ".first(k); $write(\"%0d %0d \", r, k);\n" +
+         "    r = " + call + ".last(k); $write(\"%0d \", k);\n" +
+         "    k = 2; r = " + call + ".next(k); $write(\"%0d \", k);\n" +
+         "    k = 5; r = " + call + ".prev(k); $display(\"%0d\", k);\n";
+}
+
+std::string MemberSearches(const std::string& call) {
+  std::string text;
+  for (const char* member : {".q", ".d", ".f"}) {
+    text += "    $display(\"" + ReturnReadFormat(kEveryReduceAndSearch) +
+            "\", " +
+            ReplaceMarker(std::string(kEveryReduceAndSearch), "{C}",
+                          call + member) +
+            ");\n";
+  }
+  return text;
+}
+
+std::string KeyedReads(std::string_view scope) {
+  std::string text = "    int k, r;\n";
+  for (std::string_view way : kReturnWays) {
+    const std::string kArray =
+        std::string(scope) + "ka" + std::string(way) + "()";
+    const std::string kStruct =
+        std::string(scope) + "ks" + std::string(way) + "()";
+    text += KeyWalk(kArray) + KeyWalk(kStruct + ".a") + MemberSearches(kStruct);
+  }
+  return text + "    $display(\"%0d\", " + std::string(scope) +
+         "ke().size());\n";
+}
+
+std::string KeyedExpected() {
+  std::string text;
+  for (std::size_t i = 0; i < std::size(kReturnWays); ++i) {
+    text += "1 2 9 5 2\n1 2 9 5 2\n";
+    for (std::string_view counts :
+         {kQueueCounts, kDynamicCounts, kFixedCounts}) {
+      text += std::string(counts) + " \n";
+    }
+  }
+  return text + "0\n";
+}
+
+std::string KeyedWithin(std::string_view open, std::string_view qualifier,
+                        std::string_view lifetime, std::string_view close) {
+  return std::string(open) + std::string(kKeyedTypedefs) +
+         KeyedFunctions(qualifier, lifetime) + std::string(close);
+}
+
+std::string KeyedCaller(std::string_view head, std::string_view call_scope) {
+  return std::string(head) + "  initial begin\n" + KeyedReads(call_scope) +
+         "  end\n";
+}
 
 std::string MethodsWithin(std::string_view open, std::string_view qualifier,
                           std::string_view lifetime, std::string_view close) {
@@ -321,14 +405,60 @@ TEST(ReturnedArrayMethodSim, AnArrayReturnedInEachPlaceAnswersItsMethods) {
     ExpectEveryKindReturned(kMethodKinds, src);
 }
 
+TEST(ReturnedArrayMethodSim,
+     AReturnedKeyWalkMembersAndEmptyQueueAnswerInEachPlace) {
+  const std::string kPlaces[] = {
+      KeyedWithin("module m;\n", "", "automatic ", "") + KeyedCaller("", "") +
+          "endmodule\n",
+      KeyedWithin("interface ifc;\n", "", "automatic ", "") +
+          KeyedCaller("", "") +
+          "endinterface\nmodule m;\n  ifc u();\nendmodule\n",
+      KeyedWithin("program prg;\n", "", "automatic ", "") +
+          KeyedCaller("", "") +
+          "endprogram\nmodule m;\n  prg r();\nendmodule\n",
+      KeyedWithin("package p;\n", "", "automatic ", "endpackage\n") +
+          KeyedCaller("module m;\n", "p::") + "endmodule\n",
+      KeyedWithin("", "", "automatic ", "") + KeyedCaller("module m;\n", "") +
+          "endmodule\n",
+      KeyedWithin("class C;\n", "static ", "", "endclass\n") +
+          KeyedCaller("module m;\n", "C::") + "endmodule\n",
+      KeyedWithin("class C;\n", "", "", "endclass\n") +
+          KeyedCaller("module m;\n  C c = new;\n", "c.") + "endmodule\n",
+      "module m;\n" + std::string(kKeyedTypedefs) + "  if (1) begin : g\n" +
+          KeyedFunctions("", "automatic ") + "  end\n" + KeyedCaller("", "g.") +
+          "endmodule\n",
+  };
+  for (const std::string& src : kPlaces) {
+    SimFixture f;
+    EXPECT_EQ(RunCapture(src, f), KeyedExpected()) << src;
+    EXPECT_FALSE(f.has_errors) << src;
+  }
+}
+
+TEST(ReturnedArrayMethodSim,
+     ACheckersReturnedKeyWalkMembersAndEmptyQueueAnswerInItsFinalProcedure) {
+  SimFixture f;
+  const std::string kSrc =
+      KeyedWithin("checker chk(input logic clk);\n", "", "automatic ", "") +
+      "  final begin\n" + KeyedReads("") + "  end\n" +
+      "endchecker\n"
+      "module m;\n  logic clk;\n  chk c(clk);\nendmodule\n";
+  EXPECT_EQ(RunCaptureThroughFinals(ElaborateSrc, kSrc, f), KeyedExpected())
+      << kSrc;
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(ReturnedArrayMethodSim, ACheckerFunctionsReturnedArrayAnswersItsMethods) {
   ExpectEveryKindReturnedInAChecker(kMethodKinds);
 }
 
 TEST(ReturnedArrayMethodSim,
-     AReturnTypeWrittenThroughATypeParameterOrTypeReferenceAnswersItsMethods) {
+     AReturnTypeWrittenThroughAPackageATypeParameterOrATypeReferenceAnswers) {
   SimFixture f;
   const std::string kSrc =
+      "package tp;\n"
+      "  typedef int q_t[$];\n"
+      "endpackage\n"
       "module m;\n"
       "  typedef int q_t[$];\n"
       "  typedef int a_t[int];\n"
@@ -338,15 +468,44 @@ TEST(ReturnedArrayMethodSim,
       "  function automatic QT fp(); return '{2, 9, 4}; endfunction\n"
       "  function automatic AT fa(); return '{1:10, 3:30}; endfunction\n"
       "  function automatic type(like) ft(); return '{6, 1}; endfunction\n"
+      "  function automatic tp::q_t fk(); return '{8, 3}; endfunction\n"
       "  int r[$];\n"
       "  initial begin\n"
-      "    $write(\"%0d %0d %0d %0d \", fp().sum(), fa().exists(3),\n"
-      "           fa().exists(2), ft().sum());\n"
+      "    $write(\"%0d %0d %0d %0d %0d \", fp().sum(), fa().exists(3),\n"
+      "           fa().exists(2), ft().sum(), fk().sum());\n"
       "    r = fp().max(); $write(\"%0d \", r[0]);\n"
       "    r = ft().find(x) with (x < 5); $display(\"%0d\", r[0]);\n"
       "  end\n"
       "endmodule\n";
-  EXPECT_EQ(RunCapture(kSrc, f), "15 1 0 7 9 1\n") << kSrc;
+  EXPECT_EQ(RunCapture(kSrc, f), "15 1 0 7 11 9 1\n") << kSrc;
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ReturnedArrayMethodSim,
+     AClassMethodReturningATypeReferenceAnswersItsMethods) {
+  SimFixture f;
+  const std::string kSrc =
+      "module m;\n"
+      "  typedef int q_t[$];\n"
+      "  q_t like;\n"
+      "  class C;\n"
+      "    static int sl[$];\n"
+      "    function type(like) cm(); return '{6, 1, 4}; endfunction\n"
+      "    static function type(sl) sm(); return '{2, 9, 5}; endfunction\n"
+      "    function int inner();\n"
+      "      return cm().sum() + sm().max().sum();\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  C c = new;\n"
+      "  int r[$];\n"
+      "  initial begin\n"
+      "    $write(\"%0d %0d %0d \", c.cm().sum(), C::sm().sum(), c.inner());\n"
+      "    r = c.cm().find(x) with (x > 3);\n"
+      "    $write(\"%0d %0d \", r.size(), r.sum());\n"
+      "    r = C::sm().min(); $display(\"%0d\", r[0]);\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunCapture(kSrc, f), "11 16 20 2 10 2\n") << kSrc;
   EXPECT_FALSE(f.has_errors);
 }
 
