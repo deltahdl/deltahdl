@@ -33,10 +33,29 @@ BEHAVIOUR = re.compile(
     r"taken as|takes?|treats?|treated|ignores?|ignored|accepts?|accepted|rejects?|rejected|refuses?|refused|"
     r"reports?|reported|stores?|stored|fills?|filled|copies|copied|places?|placed|pads?|padded|drops?|dropped|"
     r"evaluates?|evaluated|expands?|expanded|appends?|appended|matches|matched|keeps?|kept|leaves|"
-    r"creates?|created|writes?|wrote|finds?|found|resolves?|resolved|sets?|holds?|held|lands?)\b",
+    r"creates?|created|writes?|wrote|finds?|found|resolves?|resolved|sets?|holds?|held|lands?|"
+    r"looks?|looked|uses?|used|binds?|bound|records?|recorded|registers?|registered|checks?|checked|"
+    r"counts?|counted|assigns?|assigned|builds?|built|walks?|walked|expects?)\b",
     re.I,
 )
 CASE_ITEM = re.compile(r"[-*]\s+\[[ xX]\]\s")
+REQUIREMENT = re.compile(
+    r"\b(?:requires?|required|requiring|forbids?|forbidden|allows?|allowed|permits?|permitted|demands?|"
+    r"asks? for|says?|states?|defines?|makes?|bars?|is due|are due)\b",
+    re.I,
+)
+VERDICT = re.compile(
+    r"\b(?:meets?|met|breaks?|broke|broken|violates?|violated|conforms?|conformed|satisf(?:y|ies|ied)|contrary|"
+    r"goes against|went against|go against|untested|to be seen)\b"
+    r"|\bas (?:§\s?[\w.]+|it|that clause|the clause|the subclause) (?:requires|asks for|allows|permits)\b"
+    r"|\b(?:where|while|whereas|instead of)\b[^.]{0,160}\b(?:requires?|forbids?|allows?|is due|are due)\b",
+    re.I,
+)
+CLAUSE_REF = r"(?:§\s?(?:\d+|[A-Z])(?:\.\d+)*|Annex [A-Z](?:\.\d+)*)(?:\s*\([a-z]\))?"
+LABEL = re.compile(
+    rf"^(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?\s*{CLAUSE_REF}(?:\s*(?:,|and|&)\s*(?:{CLAUSE_REF}|[\d.]+(?:\s*\([a-z]\))?))*"
+    r"\s*(?:\*\*)?\s*:"
+)
 TOOLING = re.compile(
     r"\.claude/|\bhooks?\b|\bmemor(?:y|ies)\b|\breminders?\b|\bcron\b|task list|judge_run|push_state|lrm\.py|settings\.json|"
     r"clang-tidy|clang-format|llvm-cov|include-cleaner|coverage gate",
@@ -219,15 +238,36 @@ def behaviour_problems(label, text, issue=False):
             continue
         if issue and (CASE_ITEM.match(block) or section == "where it is tested"):
             continue
-        if not block or TOOLING.search(block) or cited(block, bare=True):
+        if not block:
             continue
-        if SUBJECT.search(block) and BEHAVIOUR.search(CODE_SPAN.sub("", block)):
+        if LABEL.match(block):
             problems.append(
-                f"{label} says what deltahdl, a test or a run does without the clause that judges it: "
-                f"'{block[:200]}'. In that same paragraph or item, say what IEEE 1800-2023 requires there, "
-                "citing a clause shown since the last compaction, and whether deltahdl meets it, traced or run. "
-                "A behaviour stated without its clause answers nothing; where no sentence settles it, say the "
-                "standard does not say and file it as 'needs decision'."
+                f"{label} opens a line with a clause as its label: '{block[:200]}'. A clause number set beside a "
+                "claim links nothing: write the comparison, deltahdl does Y, the subclause requires X, so deltahdl "
+                "meets or breaks it, or, for a requirement alone, a sentence whose subject is the clause."
+            )
+            continue
+        if TOOLING.search(block):
+            continue
+        plain = CODE_SPAN.sub("", block)
+        if not (SUBJECT.search(block) and BEHAVIOUR.search(plain)):
+            continue
+        missing = [
+            part
+            for part, present in (
+                ("the clause that judges it", cited(block, bare=True)),
+                ("what that clause requires there", REQUIREMENT.search(plain)),
+                ("whether deltahdl meets or breaks it", VERDICT.search(plain)),
+            )
+            if not present
+        ]
+        if missing:
+            problems.append(
+                f"{label} says what deltahdl, a test or a run does without {', '.join(missing)}: "
+                f"'{block[:200]}'. Write that paragraph or item as a comparison: deltahdl does Y, traced or run; "
+                "the subclause, shown since the last compaction, requires X; so deltahdl meets it or breaks it, or "
+                "the case is untested. Where no sentence settles it, say the standard does not say and file it as "
+                "'needs decision'."
             )
     return problems
 
