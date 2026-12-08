@@ -1,22 +1,23 @@
 ---
 name: verifying-through-ci
-description: "Nothing is built or run locally: no build, no unit test, and no probe through the deltahdl binary; a change is pushed and CI's run gives the verdict."
+description: "Local builds and test runs are allowed through .claude/scripts/local_build.py, on a clean worktree at HEAD with stage copies laid over it; CI's run of the push still gives the verdict on the whole of deltahdl."
 metadata:
   node_type: memory
   type: feedback
   originSessionId: 84445ccd-f1b9-420f-afbd-5b1a412da9aa
-  modified: 2026-12-06T02:56:53.000Z
+  modified: 2026-12-08T14:56:41.144Z
 ---
 
-# Verifying through CI
+# Verifying locally, then through CI
 
-Nothing is compiled or run locally. That means no build in `build-check/` or anywhere else, no unit test binary, and no probe of a design through the `deltahdl` binary. A change is committed and pushed, and the CI run is the verdict on all of it: the unit tests, coverage of changed lines, clang-tidy, the sanitizer and gcc builds, the copy-paste detectors, and the integration, supplemental e2e and sv-tests runs.
+On 2026-12-08 the user lifted the ban on local work: deltahdl may now be compiled, its unit and integration test binaries run, and designs probed through the `deltahdl` binary on this machine. Anything in the repository could change to make that possible. The earlier rule kept everything for CI.
 
-**Why:** The user does not want anything built on the local machine. A local build holds the session for minutes to hours, and a local tree can drift from CI's setup unnoticed. When `build-check/` was reconfigured with the system compiler and no coverage flags, every local check after that reported nothing true. A run also answers quickly: its two hundred-odd jobs run side by side across sharded runners, so a clang-tidy failure comes back within minutes of the push and the whole verdict in under half an hour. Fewer runs come from fewer red runs, through the commit and push hooks and through reading the change ([rules-arrive-through-hooks](rules-arrive-through-hooks.md)), never from building before a push.
+**Why:** Pushing untested work cost whole CI rounds, which a quick local check could have saved. One red run came from reading a coverage report's column wrongly, and several came from test expectations that a single local run would have caught. The old reason against local builds no longer applies, because builds no longer happen in a drifting directory. `build-check/` was once reconfigured with the system compiler and then reported nothing true. `local_build.py` instead builds `build-local/tree`, a git worktree synced to the commit, with Homebrew's unversioned LLVM, the same floating major CI installs. It never builds the main working tree, which may hold changes that are not HEAD.
 
 **How to apply:**
 
-- **A src change of any size** is pushed once traced through the code, even though CI is the first place it compiles; a red run it causes, a compile error included, is fixed in a push of its own. The user chose this over a local compile-only check.
-- **After the push,** watch its runs with `.claude/scripts/judge_run.py` in the background, per [commands-run-in-the-background](commands-run-in-the-background.md), and act on its verdict.
-- **Coverage** of changed src lines is read from CI's coverage report, not from a local profile.
-- Running Python tests with `pytest` compiles nothing and stays allowed.
+- `python3 .claude/scripts/local_build.py sync --stage <stage dir>` points the worktree at HEAD and lays the stage copies over it. Use `--file src/x.cpp=<copy>` where a base name is ambiguous. Run `sync` again after every commit or stage change.
+- `local_build.py test <target> --filter '<Suite.Case>'` builds one test target and runs it. `build <target> ...` only builds, and `run <args>` probes a design through the `deltahdl` binary.
+- Builds and test runs are long, so they go to the background ([commands-run-in-the-background](commands-run-in-the-background.md)).
+- A local pass is evidence for the expected values and for compiling, not the verdict. Every push is still watched with `.claude/scripts/judge_run.py`, and an issue closes on CI's run ([closing-an-issue-once-its-run-is-clean](closing-an-issue-once-its-run-is-clean.md)). Coverage, clang-tidy, the sanitizer and gcc builds, and the sv-tests runs stay CI's to judge unless checked locally on purpose.
+- `pytest` for the Python scripts was always allowed.

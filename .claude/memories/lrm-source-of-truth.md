@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: b425c181-0dc9-4105-9628-ad8462acdd57
-  modified: 2026-12-07T04:14:38.008Z
+  modified: 2026-12-08T01:38:03.463Z
 ---
 
 # The LRM is the source of truth
@@ -30,4 +30,12 @@ The same holds for every statement of what deltahdl, a test or a CI run does, ev
 
 **Why:** On 2026-12-07 the user asked a third time, after a status note described #5561's behaviour alone. The Stop hook then checked only sentences with normative words ("shall", "illegal", "the standard"), and a plain description of behaviour has none of them, so it passed.
 
-**How to apply:** Before writing a claim about the standard, print the clause with `python3 .claude/scripts/lrm.py show <clause>` (`--doc 1800.2-2020` for UVM; `search <regex>` finds where a term appears) and find the sentence. If it is not there, write that the standard does not say, and stop there. Hooks enforce this, since a memory is not always recalled: the rule's text arrives with every prompt, commit, gh issue command, first edit and compaction, and a commit message, issue text, new `Subclause("…")` or answer that cites a clause not printed whole since the last compaction is refused, as is a sentence stating a requirement with no clause, and, through `behaviour_problems` in `.claude/hooks/citations.py`, an answer paragraph or item that says what deltahdl, a test or a run does without citing a clause.
+The rule covers the reasoning as much as the output. Every step of the thinking that decides a fix, a test's expectation or a design's legality says what the standard requires there and cites a clause shown since the last compaction, or else marks the step as a fact about deltahdl's code (traced, with the clause that judges it) or about the repository's tooling (CI, coverage, clang-tidy: no clause). An expectation such as "this typedef should be that array type" is not reasoned from memory; the clause is opened first and named in the same thought.
+
+**Why:** On 2026-12-08, while tracing a red run, the user saw a long stretch of thinking assert how designs should behave and why deltahdl behaved as it did, with none of it tied to the LRM, though the outputs it fed were checked by hooks.
+
+A clause number set beside a claim, as in "§26.3: the name binds to base::row_t", links nothing. The link is a sentence that compares: deltahdl (or a test, or a design) does Y; the subclause requires X; so deltahdl breaks, or meets, that subclause. Both halves are spelled out, X in paraphrase of the sentence shown and Y as traced or run, and the verdict follows from comparing them.
+
+**Why:** On 2026-12-08, minutes after the note above was saved, the user saw the next explanation still written as clause-labelled lines, "§6.18 and §6.22.1 (b): …", and said such a sentence means nothing; what counts is a sentence saying deltahdl does Y against a subclause that says to do X.
+
+**How to apply:** Before writing a claim about the standard, print the clause with `python3 .claude/scripts/lrm.py show <clause>` (`--doc 1800.2-2020` for UVM; `search <regex>` finds where a term appears) and find the sentence. If it is not there, write that the standard does not say, and stop there. Hooks enforce this, since a memory is not always recalled: the rule's text arrives with every prompt, commit, gh issue command, first edit and compaction, and a commit message, issue text, new `Subclause("…")` or answer that cites a clause not printed whole since the last compaction is refused, as is a sentence stating a requirement with no clause, and, through `behaviour_problems` in `.claude/hooks/citations.py`, an answer, commit or issue block that says what deltahdl, a test or a run does without all three parts of the comparison (a clause, what it requires, a verdict), or any line that opens with a clause as its label. Since 2026-12-08 `LRM_RULES` in `.claude/hooks/rules.py` states the comparison form and that it holds in the reasoning, so it arrives after every compaction whether or not this file is recalled.

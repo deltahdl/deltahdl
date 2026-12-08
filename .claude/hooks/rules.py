@@ -15,7 +15,7 @@ Before this commit or push goes out:
 - Every branch the change adds has a test that takes it, and a guard is removed only after every caller of it has been read.
 - One issue per push, together with the issues whose fixes edit the same function.
 - A commit touching src/, test/ or lib/ cites every clause declared with lrm.py work for it, each shown whole since the last compaction; the commit uses the declaration up, so the next change declares its own.
-- Read the whole change before it goes; CI builds, tests and judges it, and nothing is built here.
+- Read the whole change before it goes, and run its tests locally with python3 .claude/scripts/local_build.py (sync --stage <dir>, then test <target> --filter <case>) in the background; CI's run still gives the verdict.
 - After the push, watch it with python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)" in the background, as the last call of the turn."""
 
 TEST_RULES = """\

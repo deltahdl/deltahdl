@@ -8,13 +8,14 @@ session and the files are recalled by relevance.
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking.
 - [A push closes at least one issue](a-push-closes-at-least-one-issue.md) — it finishes one issue with those whose fixes edit the same function, goes as soon as its tests are written, and the next waits for its verdict; only a red-run fix or a change the user asks for may finish none.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run, coverage gates aside, keeps it open, and another problem's work never does.
+- [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict, CI tasks come first, then every fix already written, then every task already begun, oldest first, before an untouched issue.
 
 ## The LRM
 
 - [Adherence is the goal](adherence-is-the-goal.md) — full adherence to IEEE 1800-2023 is the only aim; never advise a release, a nearer finish line or fewer findings in its place.
 - [Every change is held against the LRM](every-change-is-held-against-the-lrm.md) — before anything under src/, test/ or lib/ changes, show the clauses it rests on and declare them with `lrm.py work`; edits and commits are refused until then, and the commit cites each.
 - [Code only where a clause backs it](code-only-where-a-clause-backs-it.md) — deltahdl holds only code that directly supports a clause; code no sentence backs is never written, and code found unbacked is filed as 'needs decision', its removal left to a person.
-- [The LRM is the source of truth](lrm-source-of-truth.md) — every claim about the standard cites a sentence read this session, and every statement of what deltahdl, a test or a run does carries in the same paragraph the clause that judges it and whether deltahdl meets it; nothing is inferred, deltahdl's diagnostics are never the source, and a silence is filed as 'needs decision'; `.claude/scripts/lrm.py show` prints a clause.
+- [The LRM is the source of truth](lrm-source-of-truth.md) — every claim, in the reasoning as well as the output, is a comparison (deltahdl does Y; the subclause requires X; so it breaks or meets it), never a clause number beside a claim; each cites a sentence read this session, and every statement of what deltahdl, a test or a run does carries in the same paragraph the clause that judges it and whether deltahdl meets it; nothing is inferred, deltahdl's diagnostics are never the source, and a silence is filed as 'needs decision'; `.claude/scripts/lrm.py show` prints a clause.
 - [A shall outranks an example and a can](shall-outranks-examples-and-can.md) — §1.5 and §1.10 settle a clash inside the standard; only two equal requirements go to a person.
 - [One edition only](single-edition-1800-2023.md) — IEEE 1800-2023 alone; another edition's numbering is translated to 2023 and never carried into deltahdl.
 - [Annex files are not edited](annex-files-are-not-edited.md) — `vpi_user.h` is Annex K.2's text byte for byte; a platform shim goes in the build, never in the file.
@@ -51,9 +52,10 @@ session and the files are recalled by relevance.
 
 ## Verification
 
-- [Verifying through CI](verifying-through-ci.md) — nothing is built or run locally, no build, unit test or probe; push and read CI's run.
+- [Verifying locally, then through CI](verifying-through-ci.md) — build and run tests with `.claude/scripts/local_build.py` on a clean HEAD worktree with stage copies laid over it; CI's run of the push still gives the verdict.
 - [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, with only read-only work meanwhile; only a quick one whose output the next call needs stays in the foreground.
 - [gh run list --commit takes a full SHA](gh-run-list-commit-takes-a-full-sha.md) — pass `$(git rev-parse HEAD)`; a short SHA lists no run.
+- [A skipped test job shows nothing](a-skipped-test-job-shows-nothing.md) — a lint failure skips the unit-test jobs, so a verdict naming no failed test proves nothing; check the test jobs ran.
 - [Fetching a large job log](fetching-a-large-job-log.md) — when `gh` returns nothing for a job log, curl `actions/jobs/<id>/logs` with `gh auth token` and read it with `grep -a`.
 
 ## Scripts and CI configuration
