@@ -102,7 +102,9 @@ DataTypeKind PlainCallKind(std::string_view name, const DataScope& scope) {
   }
   for (const ModuleItem* item : scope.items) {
     if (item->kind == ModuleItemKind::kFunctionDecl && item->name == name) {
-      return ScalarKind(scope, item->return_type);
+      return item->return_array_dims.empty()
+                 ? ScalarKind(scope, item->return_type)
+                 : DataTypeKind::kImplicit;
     }
   }
   return DataTypeKind::kImplicit;
