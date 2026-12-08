@@ -416,22 +416,26 @@ static ElementHolder ElementHolderOfBase(const Expr* base, SimContext& ctx,
   return {};
 }
 
+static SelectBaseObject RootBaseObject(const Expr* root, size_t depth,
+                                       SimContext& ctx, Arena& arena) {
+  const bool kNamed = root->kind == ExprKind::kIdentifier;
+  ElementHolder holder;
+  if (depth > 0) {
+    holder = kNamed ? ElementHolderOf(root->text, ctx)
+                    : ElementHolderOfBase(root, ctx, arena);
+  }
+  if (holder.found) return {.var = holder.shape, .depth = depth - 1};
+  return {.var = kNamed ? ctx.FindVariable(root->text)
+                        : FindMemberAccessVariable(root, ctx, arena),
+          .depth = depth};
+}
+
 static SelectBaseObject FindSelectBaseObject(const Expr* base, SimContext& ctx,
                                              Arena& arena) {
   size_t depth = 0;
   for (const Expr* p = base; p != nullptr; p = p->base, ++depth) {
-    if (p->kind == ExprKind::kIdentifier) {
-      ElementHolder holder =
-          depth > 0 ? ElementHolderOf(p->text, ctx) : ElementHolder{};
-      if (holder.found) return {.var = holder.shape, .depth = depth - 1};
-      return {.var = ctx.FindVariable(p->text), .depth = depth};
-    }
-    if (p->kind == ExprKind::kMemberAccess) {
-      ElementHolder holder =
-          depth > 0 ? ElementHolderOfBase(p, ctx, arena) : ElementHolder{};
-      if (holder.found) return {.var = holder.shape, .depth = depth - 1};
-      return {.var = FindMemberAccessVariable(p, ctx, arena), .depth = depth};
-    }
+    if (p->kind == ExprKind::kIdentifier || p->kind == ExprKind::kMemberAccess)
+      return RootBaseObject(p, depth, ctx, arena);
     if (p->kind != ExprKind::kSelect) break;
     if (const Variable* var = CompoundSelectVariable(p, ctx, arena))
       return {var, depth};
