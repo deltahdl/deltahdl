@@ -16,8 +16,8 @@ jobs:
       - determine-testing-tier-of-source-code
       - run-integration-tests-for-coverage
       - run-supplemental-e2e-tests-for-coverage
+      - run-sv-tests-for-coverage
       - run-unit-tests-for-coverage
-      - sv-tests-coverage
     permissions:
       id-token: write
       pages: write
@@ -102,7 +102,7 @@ jobs:
       - determine-testing-tier-of-source-code
       - link-libdeltahdl-for-coverage
       - run-supplemental-e2e-tests-for-coverage
-      - sv-tests-coverage
+      - run-sv-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -3290,6 +3290,43 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: Run sv-tests
         run: PYTHONPATH=.:scripts python3 -m run_sv_tests
+  run-sv-tests-for-coverage:
+    env:
+      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    needs:
+      - assert-integration-tests-are-integration-tests
+      - assert-supplemental-e2e-tests-are-e2e-tests
+      - assert-unit-tests-are-unit-tests
+      - cache-sv-tests
+      - link-libdeltahdl-for-coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore sv-tests cache
+        uses: actions/cache/restore@v5
+        with:
+          fail-on-cache-miss: true
+          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
+          path: third_party/sv-tests
+      - name: Download simulator
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage-simulator
+          path: build/src/
+      - name: Fix permissions
+        run: chmod +x build/src/deltahdl
+      - name: Seed profile pools
+        uses: ./.github/actions/seed-profile-pools
+        with:
+          images: build/src/deltahdl
+      - name: Run sv-tests
+        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
+      - name: Upload profraw
+        uses: actions/upload-artifact@v7
+        with:
+          name: profraw-sv-tests
+          path: profraw/
+          retention-days: 1
   run-sv-tests-macos-26-arm64-clang:
     if: >-
       !cancelled()
@@ -3598,43 +3635,6 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
         run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
-  sv-tests-coverage:
-    env:
-      LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    needs:
-      - assert-integration-tests-are-integration-tests
-      - assert-supplemental-e2e-tests-are-e2e-tests
-      - assert-unit-tests-are-unit-tests
-      - cache-sv-tests
-      - link-libdeltahdl-for-coverage
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Restore sv-tests cache
-        uses: actions/cache/restore@v5
-        with:
-          fail-on-cache-miss: true
-          key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
-          path: third_party/sv-tests
-      - name: Download simulator
-        uses: actions/download-artifact@v8
-        with:
-          name: coverage-simulator
-          path: build/src/
-      - name: Fix permissions
-        run: chmod +x build/src/deltahdl
-      - name: Seed profile pools
-        uses: ./.github/actions/seed-profile-pools
-        with:
-          images: build/src/deltahdl
-      - name: Run sv-tests
-        run: PYTHONPATH=.:scripts python3 -m run_sv_tests
-      - name: Upload profraw
-        uses: actions/upload-artifact@v7
-        with:
-          name: profraw-sv-tests
-          path: profraw/
-          retention-days: 1
   test-assert-coverage-of-each-tier:
     if: >-
       !cancelled()
