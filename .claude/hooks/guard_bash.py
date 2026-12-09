@@ -1,3 +1,4 @@
+import os
 import re
 import shlex
 import shutil
@@ -40,6 +41,21 @@ REDIRECT = re.compile(r">>?\s*[\"']?([^\s\"';&|]+)")
 TOUCHED = re.compile(r"(?:^|[\s\"'=/])((?:src|test)/[\w./+-]+\.\w+)")
 DELETE_HINT = re.compile(r"\brm\s|\bgit\s+rm\b|\bunlink\b")
 SCOPED = re.compile(r"(?:^|[\s\"'=/:])((?:src|test|lib)/[\w./+-]+\.\w+)")
+SCOPE_ROOTS = ("src", "test", "lib")
+OPAQUE = {"python", "python3", "perl", "ruby", "node", "sh", "bash", "zsh", "awk", "gawk", "xargs", "find", "eval",
+          "source", ".", "cd", "pushd", "patch"}
+OPAQUE_TEXT = ("$(", "`", ">(", "<(")
+WRAPPERS = {"env", "sudo", "command", "time", "nohup", "nice", "exec", "builtin"}
+KEYWORDS = {"{", "}", "!", "if", "then", "else", "elif", "do", "while", "until"}
+SEPARATORS = {";", "&&", "||", "|", "&", "(", ")", "|&"}
+REDIRECTS = {">", ">>", "&>", "&>>", ">|"}
+INPUTS = {"<", "<<", "<<-", "<<<"}
+ASSIGNMENT = re.compile(r"^\w+=")
+FD_DUP = re.compile(r"\d*>&(?:\d+|-)")
+FD_NUMBER = re.compile(r"(^|\s)\d+(?=>)")
+SED_IN_PLACE = re.compile(r"^-(?:i|-in-place|[a-zA-Z]*i)")
+WHOLE_PATH = {"mv", "tee", "rm", "unlink"}
+GIT_WHOLE_PATH = {"mv", "rm", "checkout", "restore", "update-index"}
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
 REMOVED_TEST = re.compile(r"^-\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,\s*(\w+)", re.M)
 ADDED_TEST = re.compile(r"^\+\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,\s*(\w+)", re.M)
@@ -369,7 +385,7 @@ def touch_blocks(data, command):
     return list(dict.fromkeys(blocks))
 
 
-def written_scope_paths(command):
+def text_scope_paths(command):
     hinted = WRITE_HINT.search(command) or DELETE_HINT.search(command)
     paths = set(SCOPED.findall(command)) if hinted else set()
     for target in REDIRECT.findall(command):
@@ -377,8 +393,121 @@ def written_scope_paths(command):
     return sorted(paths)
 
 
+def shell_tokens(command):
+    text = HEREDOC_BODY.sub(lambda match: match.group(0).split("\n", 1)[0] + "\n", command)
+    text = FD_NUMBER.sub(r"\1", FD_DUP.sub(" ", text.replace("\\\n", " "))).replace("\n", " ; ")
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    return list(lexer)
+
+
+def simple_commands(tokens):
+    current = []
+    for token in tokens:
+        if token in SEPARATORS:
+            yield current
+            current = []
+        else:
+            current.append(token)
+    yield current
+
+
+def split_redirects(tokens):
+    args, targets = [], []
+    stream = iter(tokens)
+    for token in stream:
+        if token in REDIRECTS:
+            targets.append(next(stream, ""))
+        elif token in INPUTS:
+            next(stream, None)
+        else:
+            args.append(token)
+    return args, targets
+
+
+def command_words(args):
+    while args and (args[0] in KEYWORDS or ASSIGNMENT.match(args[0])):
+        args = args[1:]
+    while args and Path(args[0]).name in WRAPPERS:
+        args = args[1:]
+        while args and (args[0].startswith("-") or ASSIGNMENT.match(args[0])):
+            args = args[1:]
+    return args
+
+
+def git_destinations(rest):
+    if rest and rest[0] == "-C":
+        return None
+    while len(rest) > 1 and rest[0] == "-c":
+        rest = rest[2:]
+    words = [word for word in rest if not word.startswith("-")]
+    if not words or words[0] not in GIT_WHOLE_PATH | {"apply"}:
+        return []
+    return None if words[0] == "apply" else words[1:]
+
+
+def cp_destinations(rest):
+    for index, word in enumerate(rest):
+        if word == "-t" and index + 1 < len(rest):
+            return [rest[index + 1]]
+        if word.startswith("--target-directory="):
+            return [word.split("=", 1)[1]]
+    paths = [word for word in rest if not word.startswith("-")]
+    return paths[-1:] if len(paths) > 1 else []
+
+
+def destinations(tokens):
+    args, targets = split_redirects(tokens)
+    args = command_words(args)
+    if not args:
+        return targets
+    name, rest = Path(args[0]).name, args[1:]
+    paths = [word for word in rest if not word.startswith("-")]
+    if name in OPAQUE:
+        return None
+    if name == "git":
+        found = git_destinations(rest)
+        return None if found is None else targets + found
+    if name == "cp":
+        return targets + cp_destinations(rest)
+    if name in WHOLE_PATH:
+        return targets + paths
+    edits_in_place = (name == "sed" and any(SED_IN_PLACE.match(word) for word in rest)) or (
+        name == "clang-format" and "-i" in rest
+    )
+    return targets + paths if edits_in_place else targets
+
+
+def scope_path(path, cwd, root):
+    if not path:
+        return None
+    full = Path(os.path.normpath(cwd / Path(path).expanduser()))
+    try:
+        parts = full.relative_to(Path(os.path.normpath(root))).parts
+    except ValueError:
+        return None
+    return "/".join(parts) if parts and parts[0] in SCOPE_ROOTS else None
+
+
+def written_scope_paths(command, cwd, root):
+    if any(mark in command for mark in OPAQUE_TEXT):
+        return text_scope_paths(command)
+    try:
+        tokens = shell_tokens(command)
+    except ValueError:
+        return text_scope_paths(command)
+    found = set()
+    for tokens_of_one in simple_commands(tokens):
+        written = destinations(tokens_of_one)
+        if written is None or any("$" in path for path in written):
+            return text_scope_paths(command)
+        found.update(filter(None, (scope_path(path, cwd, root) for path in written)))
+    return sorted(found)
+
+
 def write_problems(data, command):
-    written = written_scope_paths(command)
+    root = rules.project_dir(data)
+    written = written_scope_paths(command, Path(data.get("cwd") or root), root)
     if not written:
         return []
     return citations.change_problems(data, f"This command, which writes {', '.join(written)},")
