@@ -21,7 +21,7 @@ name: Test Python package
 runs:
   steps:
     - name: Restore pip cache
-      uses: actions/cache@v5
+      uses: actions/cache@v6
       with:
         key: >-
           pip-${{ github.job }}-${{
@@ -48,7 +48,7 @@ runs:
       run: echo "$GITHUB_SHA" | tee "$RUNNER_TEMP/script-tests-passed"
       shell: bash
     - name: Save the record
-      uses: actions/cache/save@v5
+      uses: actions/cache/save@v6
       with:
         key: ${{ inputs.record-key }}
         path: ${{ runner.temp }}/script-tests-passed

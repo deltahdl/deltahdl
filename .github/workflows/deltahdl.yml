@@ -23,7 +23,7 @@ jobs:
       pages: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download simulator
         uses: actions/download-artifact@v8
         with:
@@ -105,7 +105,7 @@ jobs:
       - run-sv-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download simulator
         uses: actions/download-artifact@v8
         with:
@@ -162,7 +162,7 @@ jobs:
       - run-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download simulator
         uses: actions/download-artifact@v8
         with:
@@ -220,7 +220,7 @@ jobs:
       - run-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download simulator
         uses: actions/download-artifact@v8
         with:
@@ -307,7 +307,7 @@ jobs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: llvm
         name: Install LLVM
         uses: ./.github/actions/install-llvm
@@ -320,7 +320,7 @@ jobs:
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -379,9 +379,9 @@ jobs:
     needs: assert-cpp-definition-is-used
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -412,9 +412,9 @@ jobs:
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -433,7 +433,7 @@ jobs:
   assert-file-and-registration-sets-agree:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Check every test file is registered and every entry has a file
         run: |
           export LC_ALL=C
@@ -473,7 +473,7 @@ jobs:
     needs: build-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install strace
         run: |
           sudo apt-get update
@@ -526,7 +526,7 @@ jobs:
   assert-lrm-mandated-files:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Assert each LRM-mandated file matches its verified pin
         run: |
           set -euo pipefail
@@ -549,9 +549,9 @@ jobs:
   assert-no-comments:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -578,7 +578,7 @@ jobs:
   assert-no-duplicate-test-names:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Check no test name is declared twice
         run: |
           names=$(mktemp)
@@ -613,14 +613,14 @@ jobs:
   assert-no-duplicate-type-definitions:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Assert no type is defined at one scope by two headers
         run: >-
           PYTHONPATH=.:scripts python3 -m assert_no_duplicate_type_definitions
   assert-no-empty-test-files:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Check no test file is empty of tests
         run: |
           fail=0
@@ -693,7 +693,7 @@ jobs:
   assert-no-hand-written-stmt-link-lists:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Assert no hand-written Stmt link lists
         run: |
           list=etc/elaborator_stmt_link_allowlist.txt
@@ -729,9 +729,9 @@ jobs:
   assert-no-inline-directives:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -750,9 +750,9 @@ jobs:
   assert-no-linter-config-files:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -771,7 +771,7 @@ jobs:
   assert-no-oversized-source-files:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Check file line limits
         run: |
           fail=0
@@ -788,9 +788,9 @@ jobs:
   assert-no-pytest-plugin-declarations:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -810,7 +810,7 @@ jobs:
   assert-no-repeated-subclause:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Check no message repeats the subclause its own field carries
         run: |
           fail=0
@@ -848,7 +848,7 @@ jobs:
   assert-no-unlocated-diagnostics:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Check no diagnostic is reported at an empty location
         run: |
           fail=0
@@ -871,7 +871,7 @@ jobs:
   assert-no-unnamed-rejections:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Check every rejection test names the report it rests on
         run: |
           fail=0
@@ -952,9 +952,9 @@ jobs:
   assert-one-assert-per-pytest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -973,9 +973,9 @@ jobs:
   assert-pytest-class-holds-state:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -994,9 +994,9 @@ jobs:
   assert-pytest-fixture-name-is-needed:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -1016,9 +1016,9 @@ jobs:
   assert-python-definition-is-used:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -1051,7 +1051,7 @@ jobs:
   assert-subclause-citations:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Assert every citation names a clause and every message one rule
         run: PYTHONPATH=.:scripts python3 -m assert_subclause_citations
   assert-supplemental-e2e-tests-are-e2e-tests:
@@ -1066,7 +1066,7 @@ jobs:
       - link-libdeltahdl-for-coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install strace
         run: |
           sudo apt-get update
@@ -1102,7 +1102,7 @@ jobs:
     needs: build-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install strace
         run: |
           sudo apt-get update
@@ -1186,13 +1186,13 @@ jobs:
       - cache-googletest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
       - name: Install ccache and Ninja
         run: sudo apt-get install -y ccache ninja-build
       - name: Restore ccache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             ccache-build-asan-ubsan-shard-${{
@@ -1306,7 +1306,7 @@ jobs:
       llvm-major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
@@ -1332,7 +1332,7 @@ jobs:
             xargs -0 touch -d '2001-01-01T00:00:00Z'
       - id: ccache
         name: Restore ccache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           key: >-
             ccache-build-coverage-integration-tests-shard-${{
@@ -1379,7 +1379,7 @@ jobs:
           du -sk "$CCACHE_DIR"
       - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
         name: Save ccache
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           key: ${{ steps.ccache.outputs.cache-primary-key }}
           path: .ccache
@@ -1428,7 +1428,7 @@ jobs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Report free space before the build
         run: df -h /
       - id: llvm
@@ -1437,7 +1437,7 @@ jobs:
       - name: Install ccache and Ninja
         run: sudo apt-get install -y ccache ninja-build
       - name: Restore ccache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             ccache-build-lib-coverage-shard-${{
@@ -1532,11 +1532,11 @@ jobs:
       - cache-googletest
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install tools
         run: brew install ccache
       - name: Restore ccache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             ccache-build-macos-arm64-${{
@@ -1590,13 +1590,13 @@ jobs:
       - cache-googletest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
       - name: Install ccache and Ninja
         run: sudo apt-get install -y ccache ninja-build
       - name: Restore ccache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             ccache-build-tsan-shard-${{
@@ -1707,13 +1707,13 @@ jobs:
       - cache-googletest
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
       - name: Install ccache and Ninja
         run: sudo apt-get install -y ccache ninja-build
       - name: Restore ccache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             ccache-build-clang-release-shard-${{
@@ -1821,13 +1821,13 @@ jobs:
       - cache-googletest
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install GCC
         uses: ./.github/actions/install-gcc
       - name: Install ccache and Ninja
         run: sudo apt-get install -y ccache ninja-build
       - name: Restore ccache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             ccache-build-gcc-release-shard-${{
@@ -1936,7 +1936,7 @@ jobs:
       llvm-major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
@@ -1962,7 +1962,7 @@ jobs:
             xargs -0 touch -d '2001-01-01T00:00:00Z'
       - id: ccache
         name: Restore ccache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           key: >-
             ccache-build-coverage-unit-tests-shard-${{
@@ -2008,7 +2008,7 @@ jobs:
           du -sk "$CCACHE_DIR"
       - if: ${{ always() && steps.ccache.outputs.cache-primary-key != '' }}
         name: Save ccache
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           key: ${{ steps.ccache.outputs.cache-primary-key }}
           path: .ccache
@@ -2052,7 +2052,7 @@ jobs:
       tag: ${{ steps.googletest.outputs.tag }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: googletest
         name: Resolve googletest
         uses: ./.github/actions/resolve-googletest
@@ -2070,7 +2070,7 @@ jobs:
           >> "$GITHUB_OUTPUT"
       - id: sv-tests-lookup
         name: Look up sv-tests cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           key: sv-tests-with-libraries-${{ steps.sv-tests-ref.outputs.sha }}
           lookup-only: true
@@ -2089,14 +2089,14 @@ jobs:
           steps.sv-tests-lookup.outputs.cache-hit
           != 'true'
         name: Save sv-tests cache
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           key: sv-tests-with-libraries-${{ steps.sv-tests-ref.outputs.sha }}
           path: third_party/sv-tests
   clang-format:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
       - name: Check formatting
@@ -2111,7 +2111,7 @@ jobs:
       - lint-tests-with-clang-tidy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
@@ -2188,7 +2188,7 @@ jobs:
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - env:
           GH_TOKEN: ${{ github.token }}
         id: pmd
@@ -2214,7 +2214,7 @@ jobs:
           fi
           echo "ver=${ver}" >> "$GITHUB_OUTPUT"
       - name: Restore PMD cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: pmd-${{ steps.pmd.outputs.ver }}
           path: pmd-bin-${{ steps.pmd.outputs.ver }}
@@ -2245,7 +2245,7 @@ jobs:
   copy-paste-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - env:
           GH_TOKEN: ${{ github.token }}
         id: pmd
@@ -2271,7 +2271,7 @@ jobs:
           fi
           echo "ver=${ver}" >> "$GITHUB_OUTPUT"
       - name: Restore PMD cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: pmd-${{ steps.pmd.outputs.ver }}
           path: pmd-bin-${{ steps.pmd.outputs.ver }}
@@ -2305,7 +2305,7 @@ jobs:
     needs: run-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: llvm
         name: Install LLVM
         uses: ./.github/actions/install-llvm
@@ -2395,7 +2395,7 @@ jobs:
       contents: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
@@ -2465,7 +2465,7 @@ jobs:
     needs: build-asan-ubsan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -2528,7 +2528,7 @@ jobs:
     needs: build-macos-27-arm64-clang
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -2549,7 +2549,7 @@ jobs:
     needs: build-tsan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -2613,7 +2613,7 @@ jobs:
     needs: build-ubuntu-26-04-x86-64-clang
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -2677,7 +2677,7 @@ jobs:
     needs: build-ubuntu-26-04-x86-64-gcc
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -2751,7 +2751,7 @@ jobs:
       llvm-major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Report free space before the build
         run: df -h /
       - name: Install LLVM
@@ -2819,7 +2819,7 @@ jobs:
     needs: assert-cpp-definition-is-used
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
       - name: Install ctcache
@@ -2832,7 +2832,7 @@ jobs:
           WRAPPER
           sudo chmod +x /usr/local/bin/clang-tidy-cached
       - name: Restore ctcache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             ctcache-src-${{ matrix.shard }}-${{
@@ -2893,7 +2893,7 @@ jobs:
     needs: lint-src-with-clang-tidy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
       - name: Install ctcache
@@ -2906,7 +2906,7 @@ jobs:
           WRAPPER
           sudo chmod +x /usr/local/bin/clang-tidy-cached
       - name: Restore ctcache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             ctcache-test-${{ matrix.shard }}-${{
@@ -2972,9 +2972,9 @@ jobs:
   mypy-src:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -2991,9 +2991,9 @@ jobs:
   mypy-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -3044,9 +3044,9 @@ jobs:
   pylint-src:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -3067,9 +3067,9 @@ jobs:
   pylint-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
@@ -3117,7 +3117,7 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Download Ubuntu build
@@ -3170,7 +3170,7 @@ jobs:
       - build-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
@@ -3233,7 +3233,7 @@ jobs:
       - link-libdeltahdl-for-coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download simulator
         uses: actions/download-artifact@v8
         with:
@@ -3276,9 +3276,9 @@ jobs:
       - unit-test-asan-ubsan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore sv-tests cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           fail-on-cache-miss: true
           key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
@@ -3303,9 +3303,9 @@ jobs:
       - link-libdeltahdl-for-coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore sv-tests cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           fail-on-cache-miss: true
           key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
@@ -3340,9 +3340,9 @@ jobs:
       - unit-test-macos-27-arm64-clang
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore sv-tests cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           fail-on-cache-miss: true
           key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
@@ -3369,9 +3369,9 @@ jobs:
       - unit-test-tsan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore sv-tests cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           fail-on-cache-miss: true
           key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
@@ -3396,9 +3396,9 @@ jobs:
       - unit-test-ubuntu-26-04-x86-64-clang
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore sv-tests cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           fail-on-cache-miss: true
           key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
@@ -3423,9 +3423,9 @@ jobs:
       - unit-test-ubuntu-26-04-x86-64-gcc
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore sv-tests cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           fail-on-cache-miss: true
           key: sv-tests-with-libraries-${{ needs.cache-sv-tests.outputs.sv-tests-sha }}
@@ -3450,7 +3450,7 @@ jobs:
       - build-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
@@ -3542,7 +3542,7 @@ jobs:
       contents: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/actions/summarize-commits
       - name: Summarize pushed commits
@@ -3557,7 +3557,7 @@ jobs:
     needs: run-sv-tests-asan-ubsan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -3574,7 +3574,7 @@ jobs:
     needs: run-sv-tests-macos-27-arm64-clang
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -3593,7 +3593,7 @@ jobs:
     needs: run-sv-tests-tsan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -3610,7 +3610,7 @@ jobs:
     needs: run-sv-tests-ubuntu-26-04-x86-64-clang
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -3627,7 +3627,7 @@ jobs:
     needs: run-sv-tests-ubuntu-26-04-x86-64-gcc
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -3647,7 +3647,7 @@ jobs:
       - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
@@ -3664,7 +3664,7 @@ jobs:
       - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
@@ -3681,7 +3681,7 @@ jobs:
       - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
@@ -3698,7 +3698,7 @@ jobs:
       - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
@@ -3715,7 +3715,7 @@ jobs:
       - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
@@ -3732,7 +3732,7 @@ jobs:
       - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
@@ -3749,7 +3749,7 @@ jobs:
       - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
@@ -3766,7 +3766,7 @@ jobs:
       - determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
@@ -3782,7 +3782,7 @@ jobs:
     needs: build-asan-ubsan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -3845,7 +3845,7 @@ jobs:
     needs: build-macos-27-arm64-clang
     runs-on: xcode-27
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -3866,7 +3866,7 @@ jobs:
     needs: build-tsan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -3930,7 +3930,7 @@ jobs:
     needs: build-ubuntu-26-04-x86-64-clang
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -3994,7 +3994,7 @@ jobs:
     needs: build-ubuntu-26-04-x86-64-gcc
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
@@ -4055,9 +4055,9 @@ jobs:
   yamllint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Restore pip cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           key: >-
             pip-${{ github.job }}-${{
