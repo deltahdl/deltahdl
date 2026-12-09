@@ -14,7 +14,9 @@ build   configures build-local/out (Debug, as CI's unit builds, with the clang++
         install-llvm also installs; later runs regenerate it so a synced
         CMakeLists.txt takes effect, and configure it afresh when the compiler
         changes) and builds the named CMake targets, such as deltahdl or
-        test_simulator_subclause_07_04_04d.
+        test_simulator_subclause_07_04_04d. googletest comes from its latest
+        release, resolved with gh as CI's resolve-googletest does, unless
+        DELTAHDL_GOOGLETEST_URL is set.
 test    builds one unit or integration test target and runs its binary, passing
         --gtest_filter when a pattern is given.
 run     builds the deltahdl binary and runs it with the arguments given.
@@ -105,9 +107,21 @@ def cached_compiler():
     return None
 
 
+def latest_googletest_url():
+    result = subprocess.run(["gh", "api", "repos/google/googletest/releases/latest", "--jq", ".tag_name"],
+                            capture_output=True, text=True)
+    tag = result.stdout.strip()
+    if result.returncode != 0 or not tag:
+        sys.exit(f"could not resolve googletest's latest release with gh: {result.stderr.strip()}")
+    return f"https://github.com/google/googletest/archive/refs/tags/{tag}.tar.gz"
+
+
 def configure():
     if not (TREE / ".git").exists():
         sys.exit("build-local/tree does not exist yet: run sync first")
+    if "DELTAHDL_GOOGLETEST_URL" not in os.environ:
+        os.environ["DELTAHDL_GOOGLETEST_URL"] = latest_googletest_url()
+    print(f"googletest from {os.environ['DELTAHDL_GOOGLETEST_URL']}", flush=True)
     if (OUT / "CMakeCache.txt").exists():
         cached = cached_compiler()
         if cached == CXX:
