@@ -65,6 +65,7 @@ session and the files are recalled by relevance.
 - [CI toolchain versions](ci-toolchain-versions.md) — LLVM's major is install-llvm's default, moved in its own commit; platform-named jobs pin their image; the rest floats; Actions tags stay at their major.
 - [Never weakening a gate](never-weakening-a-gate.md) — fix a red gate in the code: no lowered threshold, disabled check, exempted name or `continue-on-error`.
 - [The test clang-tidy config mirrors the source one](clang-tidy-test-config-mirrors-src.md) — change `etc/clang_tidy/src.yml` and `test_src.yml` together.
+- [Local tidy naming warnings](local-tidy-naming-warnings.md) — only a structured binding's "local constant" warning is local noise; every other flagged constant fails CI and needs kCamelCase.
 
 ## Task list
 

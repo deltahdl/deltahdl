@@ -367,4 +367,41 @@ TEST(ScopeRulesSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ScopeRulesSim,
+     AQueueOrAssociativePropertyIsTheClasssBesideAModuleItemOfTheName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  class Q;\n"
+                       "    int n;\n"
+                       "    function void push_back(int v); n = v; "
+                       "endfunction\n"
+                       "  endclass\n"
+                       "  Q q;\n"
+                       "  int aa [int] = '{1:1, 7:7, 9:9};\n"
+                       "  class A;\n"
+                       "    int q [$];\n"
+                       "    int aa [int];\n"
+                       "    function new(); q.push_back(4); aa[2] = 8; "
+                       "endfunction\n"
+                       "    task t(); q.push_back(6); endtask\n"
+                       "    function string s();\n"
+                       "      return $sformatf(\"%0d %0d %0d %0d\", "
+                       "q.size(), q[1],\n"
+                       "                       aa.size(), aa.num());\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  A a;\n"
+                       "  initial begin\n"
+                       "    q = new;\n"
+                       "    a = new;\n"
+                       "    a.t();\n"
+                       "    $display(\"%s | %0d %0d\", a.s(), q.n, "
+                       "aa.size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 6 1 1 | 0 3\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
