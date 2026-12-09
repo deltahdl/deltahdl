@@ -4,7 +4,7 @@ description: "Every tool and operating-system image deltahdl.yml uses is its new
 metadata:
   node_type: memory
   type: feedback
-  modified: 2026-12-09T09:51:01.690Z
+  modified: 2026-12-09T09:55:39.177Z
   originSessionId: cde6f4ea-8c51-4452-9bde-aaa6f056ad4e
 ---
 
@@ -20,4 +20,4 @@ Every tool deltahdl.yml installs or calls, and every runner image it runs on, is
 - What names a version in the file is moved to the newest the day it is found behind: every Action's major tag (GitHub offers no `@latest` ref, and a branch ref is not a release), and the runner labels, which must name the newest GA image (`-latest` labels lag: `macos-latest` stayed on macOS 26 after `xcode-27` was GA). A job whose name states a platform is renamed with its image. Standard-size runners only, since `-large` and `-xlarge` are billed even here.
 - Never hold a version back to keep CI green, and never make a version change wait on fixing what it flags.
 - Locally, `.claude/scripts/local_build.py` compiles with Homebrew's plain `llvm` formula, the newest release, which matches CI's floating LLVM.
-- The user wants this machine's tools from Homebrew, never a curl'd installer. Only what Homebrew cannot supply comes from `uv tool install` on Homebrew's Python: the assert-* tools, which have no formulae, and pylint, mypy and pytest, because CI installs PyYAML, types-PyYAML and pytest-cov beside them and a Homebrew formula's private virtualenv cannot take extra packages. Where Homebrew's formula trails a release CI resolves (Python 3.15.2 against 3.15.3 on 2026-12-09), the machine waits for `brew upgrade` rather than installing around Homebrew.
+- The user wants this machine's tools from Homebrew, never a curl'd installer. Only what Homebrew cannot supply comes from `uv tool install` on Homebrew's Python: the assert-* tools, which have no formulae, and pylint, mypy and pytest, because CI installs PyYAML, types-PyYAML and pytest-cov beside them and a Homebrew formula's private virtualenv cannot take extra packages. Where Homebrew's formula trails a release CI resolves (Python 3.15.2 against 3.15.3 on 2026-12-09), the machine waits for `brew upgrade` rather than installing around Homebrew. Local setup is given as plain `brew` and `uv tool` commands, one per tool, with no loops, sed, exported variables or downloads; the user turned down a Brewfile in the repository on 2026-12-09.
