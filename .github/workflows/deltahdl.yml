@@ -1696,16 +1696,16 @@ jobs:
           - 37
           - 38
           - 39
-  build-ubuntu-24-04-x86-64-clang:
+  build-ubuntu-26-04-x86-64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
     if: ${{ !cancelled() && !failure() }}
-    name: build-ubuntu-24-04-x86-64-clang-shard-${{ matrix.shard }}
+    name: build-ubuntu-26-04-x86-64-clang-shard-${{ matrix.shard }}
     needs:
       - assert-coverage
       - cache-googletest
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
       - name: Install LLVM
@@ -1763,7 +1763,7 @@ jobs:
       - name: Upload build
         uses: actions/upload-artifact@v7
         with:
-          name: build-ubuntu-24-04-x86-64-clang-shard-${{ matrix.shard }}
+          name: build-ubuntu-26-04-x86-64-clang-shard-${{ matrix.shard }}
           path: build/
           retention-days: 1
     strategy:
@@ -1810,16 +1810,16 @@ jobs:
           - 37
           - 38
           - 39
-  build-ubuntu-24-04-x86-64-gcc:
+  build-ubuntu-26-04-x86-64-gcc:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
     if: ${{ !cancelled() && !failure() }}
-    name: build-ubuntu-24-04-x86-64-gcc-shard-${{ matrix.shard }}
+    name: build-ubuntu-26-04-x86-64-gcc-shard-${{ matrix.shard }}
     needs:
       - assert-coverage
       - cache-googletest
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
       - name: Install GCC
@@ -1877,7 +1877,7 @@ jobs:
       - name: Upload build
         uses: actions/upload-artifact@v7
         with:
-          name: build-ubuntu-24-04-x86-64-gcc-shard-${{ matrix.shard }}
+          name: build-ubuntu-26-04-x86-64-gcc-shard-${{ matrix.shard }}
           path: build/
           retention-days: 1
     strategy:
@@ -2607,17 +2607,17 @@ jobs:
           - 37
           - 38
           - 39
-  integration-test-ubuntu-24-04-x86-64-clang:
+  integration-test-ubuntu-26-04-x86-64-clang:
     if: ${{ !cancelled() && !failure() }}
-    name: integration-test-ubuntu-24-04-x86-64-clang-shard-${{ matrix.shard }}
-    needs: build-ubuntu-24-04-x86-64-clang
-    runs-on: ubuntu-24.04
+    name: integration-test-ubuntu-26-04-x86-64-clang-shard-${{ matrix.shard }}
+    needs: build-ubuntu-26-04-x86-64-clang
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-24-04-x86-64-clang-shard-${{ matrix.shard }}
+          name: build-ubuntu-26-04-x86-64-clang-shard-${{ matrix.shard }}
           path: build/
       - name: Fix permissions
         run: >-
@@ -2671,17 +2671,17 @@ jobs:
           - 37
           - 38
           - 39
-  integration-test-ubuntu-24-04-x86-64-gcc:
+  integration-test-ubuntu-26-04-x86-64-gcc:
     if: ${{ !cancelled() && !failure() }}
-    name: integration-test-ubuntu-24-04-x86-64-gcc-shard-${{ matrix.shard }}
-    needs: build-ubuntu-24-04-x86-64-gcc
-    runs-on: ubuntu-24.04
+    name: integration-test-ubuntu-26-04-x86-64-gcc-shard-${{ matrix.shard }}
+    needs: build-ubuntu-26-04-x86-64-gcc
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-24-04-x86-64-gcc-shard-${{ matrix.shard }}
+          name: build-ubuntu-26-04-x86-64-gcc-shard-${{ matrix.shard }}
           path: build/
       - name: Fix permissions
         run: >-
@@ -3016,8 +3016,8 @@ jobs:
       - build-asan-ubsan
       - build-macos-26-arm64-clang
       - build-tsan
-      - build-ubuntu-24-04-x86-64-clang
-      - build-ubuntu-24-04-x86-64-gcc
+      - build-ubuntu-26-04-x86-64-clang
+      - build-ubuntu-26-04-x86-64-gcc
     permissions:
       actions: write
     runs-on: ubuntu-latest
@@ -3103,8 +3103,8 @@ jobs:
       - supplemental-e2e-test-asan-ubsan
       - supplemental-e2e-test-macos-26-arm64-clang
       - supplemental-e2e-test-tsan
-      - supplemental-e2e-test-ubuntu-24-04-x86-64-clang
-      - supplemental-e2e-test-ubuntu-24-04-x86-64-gcc
+      - supplemental-e2e-test-ubuntu-26-04-x86-64-clang
+      - supplemental-e2e-test-ubuntu-26-04-x86-64-gcc
       - test-assert-coverage-of-each-tier
       - test-assert-no-duplicate-type-definitions
       - test-assert-subclause-citations
@@ -3123,7 +3123,7 @@ jobs:
       - name: Download Ubuntu build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-24-04-x86-64-gcc-shard-0
+          name: build-ubuntu-26-04-x86-64-gcc-shard-0
           path: ubuntu-build/
       - name: Download macOS build
         uses: actions/download-artifact@v8
@@ -3385,16 +3385,16 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: Run sv-tests
         run: PYTHONPATH=.:scripts python3 -m run_sv_tests
-  run-sv-tests-ubuntu-24-04-x86-64-clang:
+  run-sv-tests-ubuntu-26-04-x86-64-clang:
     if: >-
       !cancelled()
-      && needs.integration-test-ubuntu-24-04-x86-64-clang.result == 'success'
-      && needs.unit-test-ubuntu-24-04-x86-64-clang.result == 'success'
+      && needs.integration-test-ubuntu-26-04-x86-64-clang.result == 'success'
+      && needs.unit-test-ubuntu-26-04-x86-64-clang.result == 'success'
     needs:
       - cache-sv-tests
-      - integration-test-ubuntu-24-04-x86-64-clang
-      - unit-test-ubuntu-24-04-x86-64-clang
-    runs-on: ubuntu-24.04
+      - integration-test-ubuntu-26-04-x86-64-clang
+      - unit-test-ubuntu-26-04-x86-64-clang
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
       - name: Restore sv-tests cache
@@ -3406,22 +3406,22 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-24-04-x86-64-clang-shard-0
+          name: build-ubuntu-26-04-x86-64-clang-shard-0
           path: build/
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Run sv-tests
         run: PYTHONPATH=.:scripts python3 -m run_sv_tests
-  run-sv-tests-ubuntu-24-04-x86-64-gcc:
+  run-sv-tests-ubuntu-26-04-x86-64-gcc:
     if: >-
       !cancelled()
-      && needs.integration-test-ubuntu-24-04-x86-64-gcc.result == 'success'
-      && needs.unit-test-ubuntu-24-04-x86-64-gcc.result == 'success'
+      && needs.integration-test-ubuntu-26-04-x86-64-gcc.result == 'success'
+      && needs.unit-test-ubuntu-26-04-x86-64-gcc.result == 'success'
     needs:
       - cache-sv-tests
-      - integration-test-ubuntu-24-04-x86-64-gcc
-      - unit-test-ubuntu-24-04-x86-64-gcc
-    runs-on: ubuntu-24.04
+      - integration-test-ubuntu-26-04-x86-64-gcc
+      - unit-test-ubuntu-26-04-x86-64-gcc
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
       - name: Restore sv-tests cache
@@ -3433,7 +3433,7 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-24-04-x86-64-gcc-shard-0
+          name: build-ubuntu-26-04-x86-64-gcc-shard-0
           path: build/
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
@@ -3603,35 +3603,35 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
         run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
-  supplemental-e2e-test-ubuntu-24-04-x86-64-clang:
+  supplemental-e2e-test-ubuntu-26-04-x86-64-clang:
     if: >-
       !cancelled()
-      && needs.run-sv-tests-ubuntu-24-04-x86-64-clang.result == 'success'
-    needs: run-sv-tests-ubuntu-24-04-x86-64-clang
-    runs-on: ubuntu-24.04
+      && needs.run-sv-tests-ubuntu-26-04-x86-64-clang.result == 'success'
+    needs: run-sv-tests-ubuntu-26-04-x86-64-clang
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-24-04-x86-64-clang-shard-0
+          name: build-ubuntu-26-04-x86-64-clang-shard-0
           path: build/
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
         run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
-  supplemental-e2e-test-ubuntu-24-04-x86-64-gcc:
+  supplemental-e2e-test-ubuntu-26-04-x86-64-gcc:
     if: >-
       !cancelled()
-      && needs.run-sv-tests-ubuntu-24-04-x86-64-gcc.result == 'success'
-    needs: run-sv-tests-ubuntu-24-04-x86-64-gcc
-    runs-on: ubuntu-24.04
+      && needs.run-sv-tests-ubuntu-26-04-x86-64-gcc.result == 'success'
+    needs: run-sv-tests-ubuntu-26-04-x86-64-gcc
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-24-04-x86-64-gcc-shard-0
+          name: build-ubuntu-26-04-x86-64-gcc-shard-0
           path: build/
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
@@ -3924,17 +3924,17 @@ jobs:
           - 37
           - 38
           - 39
-  unit-test-ubuntu-24-04-x86-64-clang:
+  unit-test-ubuntu-26-04-x86-64-clang:
     if: ${{ !cancelled() && !failure() }}
-    name: unit-test-ubuntu-24-04-x86-64-clang-shard-${{ matrix.shard }}
-    needs: build-ubuntu-24-04-x86-64-clang
-    runs-on: ubuntu-24.04
+    name: unit-test-ubuntu-26-04-x86-64-clang-shard-${{ matrix.shard }}
+    needs: build-ubuntu-26-04-x86-64-clang
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-24-04-x86-64-clang-shard-${{ matrix.shard }}
+          name: build-ubuntu-26-04-x86-64-clang-shard-${{ matrix.shard }}
           path: build/
       - name: Fix permissions
         run: >-
@@ -3988,17 +3988,17 @@ jobs:
           - 37
           - 38
           - 39
-  unit-test-ubuntu-24-04-x86-64-gcc:
+  unit-test-ubuntu-26-04-x86-64-gcc:
     if: ${{ !cancelled() && !failure() }}
-    name: unit-test-ubuntu-24-04-x86-64-gcc-shard-${{ matrix.shard }}
-    needs: build-ubuntu-24-04-x86-64-gcc
-    runs-on: ubuntu-24.04
+    name: unit-test-ubuntu-26-04-x86-64-gcc-shard-${{ matrix.shard }}
+    needs: build-ubuntu-26-04-x86-64-gcc
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-24-04-x86-64-gcc-shard-${{ matrix.shard }}
+          name: build-ubuntu-26-04-x86-64-gcc-shard-${{ matrix.shard }}
           path: build/
       - name: Fix permissions
         run: >-
