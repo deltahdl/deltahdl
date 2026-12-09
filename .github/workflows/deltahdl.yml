@@ -1623,7 +1623,7 @@ jobs:
           - '16'
           - '17'
           - '18'
-  build-macos-27-arm64-clang:
+  build-macos-arm64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
@@ -1631,7 +1631,7 @@ jobs:
     needs:
       - assert-coverage
       - cache-googletest
-    runs-on: xcode-27
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - name: Select the newest stable Xcode on the image
@@ -1684,7 +1684,7 @@ jobs:
       - name: Upload build
         uses: actions/upload-artifact@v7
         with:
-          name: build-macos-27-arm64-clang
+          name: build-macos-arm64-clang
           path: build/
           retention-days: 1
   build-tsan:
@@ -1806,16 +1806,16 @@ jobs:
           - 37
           - 38
           - 39
-  build-ubuntu-26-04-x86-64-clang:
+  build-ubuntu-x86-64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
     if: ${{ !cancelled() && !failure() }}
-    name: build-ubuntu-26-04-x86-64-clang-shard-${{ matrix.shard }}
+    name: build-ubuntu-x86-64-clang-shard-${{ matrix.shard }}
     needs:
       - assert-coverage
       - cache-googletest
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install LLVM
@@ -1875,7 +1875,7 @@ jobs:
       - name: Upload build
         uses: actions/upload-artifact@v7
         with:
-          name: build-ubuntu-26-04-x86-64-clang-shard-${{ matrix.shard }}
+          name: build-ubuntu-x86-64-clang-shard-${{ matrix.shard }}
           path: build/
           retention-days: 1
     strategy:
@@ -1922,16 +1922,16 @@ jobs:
           - 37
           - 38
           - 39
-  build-ubuntu-26-04-x86-64-gcc:
+  build-ubuntu-x86-64-gcc:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
     if: ${{ !cancelled() && !failure() }}
-    name: build-ubuntu-26-04-x86-64-gcc-shard-${{ matrix.shard }}
+    name: build-ubuntu-x86-64-gcc-shard-${{ matrix.shard }}
     needs:
       - assert-coverage
       - cache-googletest
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install GCC
@@ -1991,7 +1991,7 @@ jobs:
       - name: Upload build
         uses: actions/upload-artifact@v7
         with:
-          name: build-ubuntu-26-04-x86-64-gcc-shard-${{ matrix.shard }}
+          name: build-ubuntu-x86-64-gcc-shard-${{ matrix.shard }}
           path: build/
           retention-days: 1
     strategy:
@@ -2649,10 +2649,10 @@ jobs:
           - 37
           - 38
           - 39
-  integration-test-macos-27-arm64-clang:
+  integration-test-macos-arm64-clang:
     if: ${{ !cancelled() && !failure() }}
-    needs: build-macos-27-arm64-clang
-    runs-on: xcode-27
+    needs: build-macos-arm64-clang
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - name: Select the newest stable Xcode on the image
@@ -2665,7 +2665,7 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-macos-27-arm64-clang
+          name: build-macos-arm64-clang
           path: build/
       - name: Fix permissions
         run: >-
@@ -2740,17 +2740,17 @@ jobs:
           - 37
           - 38
           - 39
-  integration-test-ubuntu-26-04-x86-64-clang:
+  integration-test-ubuntu-x86-64-clang:
     if: ${{ !cancelled() && !failure() }}
-    name: integration-test-ubuntu-26-04-x86-64-clang-shard-${{ matrix.shard }}
-    needs: build-ubuntu-26-04-x86-64-clang
-    runs-on: ubuntu-26.04
+    name: integration-test-ubuntu-x86-64-clang-shard-${{ matrix.shard }}
+    needs: build-ubuntu-x86-64-clang
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-26-04-x86-64-clang-shard-${{ matrix.shard }}
+          name: build-ubuntu-x86-64-clang-shard-${{ matrix.shard }}
           path: build/
       - name: Fix permissions
         run: >-
@@ -2804,17 +2804,17 @@ jobs:
           - 37
           - 38
           - 39
-  integration-test-ubuntu-26-04-x86-64-gcc:
+  integration-test-ubuntu-x86-64-gcc:
     if: ${{ !cancelled() && !failure() }}
-    name: integration-test-ubuntu-26-04-x86-64-gcc-shard-${{ matrix.shard }}
-    needs: build-ubuntu-26-04-x86-64-gcc
-    runs-on: ubuntu-26.04
+    name: integration-test-ubuntu-x86-64-gcc-shard-${{ matrix.shard }}
+    needs: build-ubuntu-x86-64-gcc
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-26-04-x86-64-gcc-shard-${{ matrix.shard }}
+          name: build-ubuntu-x86-64-gcc-shard-${{ matrix.shard }}
           path: build/
       - name: Fix permissions
         run: >-
@@ -3169,10 +3169,10 @@ jobs:
       && github.ref_name == 'main'
     needs:
       - build-asan-ubsan
-      - build-macos-27-arm64-clang
+      - build-macos-arm64-clang
       - build-tsan
-      - build-ubuntu-26-04-x86-64-clang
-      - build-ubuntu-26-04-x86-64-gcc
+      - build-ubuntu-x86-64-clang
+      - build-ubuntu-x86-64-gcc
     permissions:
       actions: write
     runs-on: ubuntu-latest
@@ -3266,10 +3266,10 @@ jobs:
       - clang-include-cleaner-headers
       - prune-ccache
       - supplemental-e2e-test-asan-ubsan
-      - supplemental-e2e-test-macos-27-arm64-clang
+      - supplemental-e2e-test-macos-arm64-clang
       - supplemental-e2e-test-tsan
-      - supplemental-e2e-test-ubuntu-26-04-x86-64-clang
-      - supplemental-e2e-test-ubuntu-26-04-x86-64-gcc
+      - supplemental-e2e-test-ubuntu-x86-64-clang
+      - supplemental-e2e-test-ubuntu-x86-64-gcc
       - test-assert-coverage-of-each-tier
       - test-assert-no-duplicate-type-definitions
       - test-assert-subclause-citations
@@ -3288,12 +3288,12 @@ jobs:
       - name: Download Ubuntu build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-26-04-x86-64-gcc-shard-0
+          name: build-ubuntu-x86-64-gcc-shard-0
           path: ubuntu-build/
       - name: Download macOS build
         uses: actions/download-artifact@v8
         with:
-          name: build-macos-27-arm64-clang
+          name: build-macos-arm64-clang
           path: macos-build/
       - id: version
         name: Generate version from UTC time
@@ -3509,16 +3509,16 @@ jobs:
           name: profraw-sv-tests
           path: profraw/
           retention-days: 1
-  run-sv-tests-macos-27-arm64-clang:
+  run-sv-tests-macos-arm64-clang:
     if: >-
       !cancelled()
-      && needs.integration-test-macos-27-arm64-clang.result == 'success'
-      && needs.unit-test-macos-27-arm64-clang.result == 'success'
+      && needs.integration-test-macos-arm64-clang.result == 'success'
+      && needs.unit-test-macos-arm64-clang.result == 'success'
     needs:
       - cache-sv-tests
-      - integration-test-macos-27-arm64-clang
-      - unit-test-macos-27-arm64-clang
-    runs-on: xcode-27
+      - integration-test-macos-arm64-clang
+      - unit-test-macos-arm64-clang
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install the newest Python
@@ -3542,7 +3542,7 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-macos-27-arm64-clang
+          name: build-macos-arm64-clang
           path: build/
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
@@ -3582,16 +3582,16 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: Run sv-tests
         run: PYTHONPATH=.:scripts python3 -m run_sv_tests
-  run-sv-tests-ubuntu-26-04-x86-64-clang:
+  run-sv-tests-ubuntu-x86-64-clang:
     if: >-
       !cancelled()
-      && needs.integration-test-ubuntu-26-04-x86-64-clang.result == 'success'
-      && needs.unit-test-ubuntu-26-04-x86-64-clang.result == 'success'
+      && needs.integration-test-ubuntu-x86-64-clang.result == 'success'
+      && needs.unit-test-ubuntu-x86-64-clang.result == 'success'
     needs:
       - cache-sv-tests
-      - integration-test-ubuntu-26-04-x86-64-clang
-      - unit-test-ubuntu-26-04-x86-64-clang
-    runs-on: ubuntu-26.04
+      - integration-test-ubuntu-x86-64-clang
+      - unit-test-ubuntu-x86-64-clang
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install the newest Python
@@ -3608,22 +3608,22 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-26-04-x86-64-clang-shard-0
+          name: build-ubuntu-x86-64-clang-shard-0
           path: build/
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Run sv-tests
         run: PYTHONPATH=.:scripts python3 -m run_sv_tests
-  run-sv-tests-ubuntu-26-04-x86-64-gcc:
+  run-sv-tests-ubuntu-x86-64-gcc:
     if: >-
       !cancelled()
-      && needs.integration-test-ubuntu-26-04-x86-64-gcc.result == 'success'
-      && needs.unit-test-ubuntu-26-04-x86-64-gcc.result == 'success'
+      && needs.integration-test-ubuntu-x86-64-gcc.result == 'success'
+      && needs.unit-test-ubuntu-x86-64-gcc.result == 'success'
     needs:
       - cache-sv-tests
-      - integration-test-ubuntu-26-04-x86-64-gcc
-      - unit-test-ubuntu-26-04-x86-64-gcc
-    runs-on: ubuntu-26.04
+      - integration-test-ubuntu-x86-64-gcc
+      - unit-test-ubuntu-x86-64-gcc
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install the newest Python
@@ -3640,7 +3640,7 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-26-04-x86-64-gcc-shard-0
+          name: build-ubuntu-x86-64-gcc-shard-0
           path: build/
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
@@ -3779,12 +3779,12 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
         run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
-  supplemental-e2e-test-macos-27-arm64-clang:
+  supplemental-e2e-test-macos-arm64-clang:
     if: >-
       !cancelled()
-      && needs.run-sv-tests-macos-27-arm64-clang.result == 'success'
-    needs: run-sv-tests-macos-27-arm64-clang
-    runs-on: xcode-27
+      && needs.run-sv-tests-macos-arm64-clang.result == 'success'
+    needs: run-sv-tests-macos-arm64-clang
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install the newest Python
@@ -3802,7 +3802,7 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-macos-27-arm64-clang
+          name: build-macos-arm64-clang
           path: build/
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
@@ -3832,12 +3832,12 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
         run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
-  supplemental-e2e-test-ubuntu-26-04-x86-64-clang:
+  supplemental-e2e-test-ubuntu-x86-64-clang:
     if: >-
       !cancelled()
-      && needs.run-sv-tests-ubuntu-26-04-x86-64-clang.result == 'success'
-    needs: run-sv-tests-ubuntu-26-04-x86-64-clang
-    runs-on: ubuntu-26.04
+      && needs.run-sv-tests-ubuntu-x86-64-clang.result == 'success'
+    needs: run-sv-tests-ubuntu-x86-64-clang
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install the newest Python
@@ -3848,18 +3848,18 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-26-04-x86-64-clang-shard-0
+          name: build-ubuntu-x86-64-clang-shard-0
           path: build/
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
         run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
-  supplemental-e2e-test-ubuntu-26-04-x86-64-gcc:
+  supplemental-e2e-test-ubuntu-x86-64-gcc:
     if: >-
       !cancelled()
-      && needs.run-sv-tests-ubuntu-26-04-x86-64-gcc.result == 'success'
-    needs: run-sv-tests-ubuntu-26-04-x86-64-gcc
-    runs-on: ubuntu-26.04
+      && needs.run-sv-tests-ubuntu-x86-64-gcc.result == 'success'
+    needs: run-sv-tests-ubuntu-x86-64-gcc
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install the newest Python
@@ -3870,7 +3870,7 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-26-04-x86-64-gcc-shard-0
+          name: build-ubuntu-x86-64-gcc-shard-0
           path: build/
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
@@ -4119,10 +4119,10 @@ jobs:
           - 37
           - 38
           - 39
-  unit-test-macos-27-arm64-clang:
+  unit-test-macos-arm64-clang:
     if: ${{ !cancelled() && !failure() }}
-    needs: build-macos-27-arm64-clang
-    runs-on: xcode-27
+    needs: build-macos-arm64-clang
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - name: Select the newest stable Xcode on the image
@@ -4135,7 +4135,7 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-macos-27-arm64-clang
+          name: build-macos-arm64-clang
           path: build/
       - name: Fix permissions
         run: >-
@@ -4210,17 +4210,17 @@ jobs:
           - 37
           - 38
           - 39
-  unit-test-ubuntu-26-04-x86-64-clang:
+  unit-test-ubuntu-x86-64-clang:
     if: ${{ !cancelled() && !failure() }}
-    name: unit-test-ubuntu-26-04-x86-64-clang-shard-${{ matrix.shard }}
-    needs: build-ubuntu-26-04-x86-64-clang
-    runs-on: ubuntu-26.04
+    name: unit-test-ubuntu-x86-64-clang-shard-${{ matrix.shard }}
+    needs: build-ubuntu-x86-64-clang
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-26-04-x86-64-clang-shard-${{ matrix.shard }}
+          name: build-ubuntu-x86-64-clang-shard-${{ matrix.shard }}
           path: build/
       - name: Fix permissions
         run: >-
@@ -4274,17 +4274,17 @@ jobs:
           - 37
           - 38
           - 39
-  unit-test-ubuntu-26-04-x86-64-gcc:
+  unit-test-ubuntu-x86-64-gcc:
     if: ${{ !cancelled() && !failure() }}
-    name: unit-test-ubuntu-26-04-x86-64-gcc-shard-${{ matrix.shard }}
-    needs: build-ubuntu-26-04-x86-64-gcc
-    runs-on: ubuntu-26.04
+    name: unit-test-ubuntu-x86-64-gcc-shard-${{ matrix.shard }}
+    needs: build-ubuntu-x86-64-gcc
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-ubuntu-26-04-x86-64-gcc-shard-${{ matrix.shard }}
+          name: build-ubuntu-x86-64-gcc-shard-${{ matrix.shard }}
           path: build/
       - name: Fix permissions
         run: >-
