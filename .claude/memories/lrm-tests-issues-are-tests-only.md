@@ -1,6 +1,6 @@
 ---
 name: lrm-tests-issues-are-tests-only
-description: "An issue labelled lrm-tests is worked with tests alone, nothing under src/, failing tests under DISABLED_; every other issue lands its fix and its tests together in one commit."
+description: "An issue labelled lrm-tests is worked with tests alone, nothing under src/, failing tests under DISABLED_; every other issue lands its fix and its tests together in one push."
 metadata:
   node_type: memory
   type: feedback
@@ -10,9 +10,9 @@ metadata:
 
 # lrm-tests issues are tests only
 
-An issue labelled `lrm-tests` asks for a test of every case of every rule in one section of a standard, and for nothing else. Its commit changes nothing under `src/`, however small the fix a failing test points to. Every test it asks for lands in the one push that closes it, never spread over several pushes. A test deltahdl passes carries its plain name. A test deltahdl fails carries `DISABLED_` in front of its name, as in `TEST(Suite, DISABLED_Name)`: GoogleTest builds such a test but leaves it out of a run unless asked, so it neither passes nor fails. The commit that later makes it pass removes the prefix.
+An issue labelled `lrm-tests` asks for a test of every case of every rule in one section of a standard, and for nothing else. Its push changes nothing under `src/`, however small the fix a failing test points to. Every test it asks for lands in the one push that closes it, never spread over several pushes. A test deltahdl passes carries its plain name. A test deltahdl fails carries `DISABLED_` in front of its name, as in `TEST(Suite, DISABLED_Name)`: GoogleTest builds such a test but leaves it out of a run unless asked, so it neither passes nor fails. The commit that later makes it pass removes the prefix.
 
-Every other issue is fair game for a fix: its commit delivers the src change and every case's test together, each passing under its plain name, and no src line lands uncovered ([fixing-a-problem-in-full](fixing-a-problem-in-full.md)). Its tests are never pushed ahead of the fix, disabled or not.
+Every other issue is fair game for a fix: its push delivers the src change and every case's test together, in one commit or several as [a-push-closes-at-least-one-issue](a-push-closes-at-least-one-issue.md) allows, each passing under its plain name, and no src line lands uncovered ([fixing-a-problem-in-full](fixing-a-problem-in-full.md)). Its tests are never pushed ahead of the fix, disabled or not.
 
 **Why:** an `lrm-tests` issue exists so that every case has a test in `test/`, not only a sentence in an issue, with the prefixed tests marking exactly what is left. Keeping it to tests keeps that inventory separate from the fixes, which belong to the rule issues. A rule issue, by contrast, is finished only when the rule works, so its tests and its fix travel together.
 
