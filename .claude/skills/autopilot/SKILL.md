@@ -5,7 +5,7 @@ description: Start, restart or stop the loop that works through open issues. Use
 
 # Autopilot
 
-All work, reading, searching and filing included, happens in the session itself; `.claude/settings.json` denies the Agent and Workflow tools. What the user instructs is done at once and in full.
+Every edit, commit, push and filing happens in the session itself. Read-only research may go to the `researcher` agent, and what it reports is opened and checked here before anything rests on it (`.claude/memories/research-agents-only-read.md`); `.claude/settings.json` denies the Workflow tool. What the user instructs is done at once and in full.
 
 ## How it runs
 

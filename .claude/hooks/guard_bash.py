@@ -769,6 +769,8 @@ def write_problems(data, command):
 
 def main():
     data = rules.read_input()
+    if rules.from_agent(data):
+        return
     command = (data.get("tool_input") or {}).get("command") or ""
     root = rules.project_dir(data)
     problems = short_sha_problems(command)

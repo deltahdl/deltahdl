@@ -82,6 +82,10 @@ def read_input():
         return {}
 
 
+def from_agent(data):
+    return bool(data.get("agent_id"))
+
+
 def project_dir(data):
     return Path(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ".")
 

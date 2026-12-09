@@ -374,6 +374,8 @@ def hook_stop():
 
 def hook_record():
     data = rules.read_input()
+    if rules.from_agent(data):
+        return
     response = data.get("tool_response")
     output = response if isinstance(response, str) else json.dumps(response)
     if isinstance(response, dict):

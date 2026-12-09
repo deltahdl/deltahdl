@@ -34,6 +34,8 @@ def describe(ids):
 
 def hook_post():
     data = rules.read_input()
+    if rules.from_agent(data):
+        return
     tool_input = data.get("tool_input") or {}
     task = str(tool_input.get("taskId") or "")
     status = tool_input.get("status")

@@ -1,0 +1,169 @@
+import os
+from pathlib import Path
+
+import guard_bash
+import rules
+
+AGENT_TYPE = "researcher"
+AGENT_TOOLS = {"Read", "Grep", "Glob", "Bash"}
+READ_COMMANDS = {
+    "[", "basename", "cat", "cd", "cmp", "column", "comm", "cut", "diff", "dirname", "done", "du", "echo", "egrep",
+    "esac", "false", "fgrep", "fi", "find", "for", "grep", "head", "jq", "ls", "nl", "popd", "printf", "pushd", "pwd", "read",
+    "readlink", "realpath", "rg", "sort", "stat", "tail", "test", "tr", "true", "type", "uniq", "wc", "which",
+}
+FIND_WRITES = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"}
+GIT_GLOBALS = {"--no-pager", "-P", "--no-optional-locks", "--literal-pathspecs"}
+GIT_READS = {"blame", "cat-file", "describe", "diff", "for-each-ref", "grep", "log", "ls-files", "ls-tree",
+             "merge-base", "name-rev", "rev-list", "rev-parse", "shortlog", "show"}
+GIT_WRITES = ("--output", "-O", "--open-files-in-pager")
+GH_READS = {"issue": {"view", "list", "status"}, "pr": {"view", "list", "diff", "checks", "status"},
+            "run": {"view", "list"}, "repo": {"view"}, "release": {"view", "list"}, "label": {"list"}}
+GH_API_WRITES = ("-f", "-F", "--field", "--raw-field", "--input")
+LRM_READS = {"show", "search"}
+QUIET = "/dev/null"
+
+
+def option_problem(name, words):
+    if name == "find" and FIND_WRITES & set(words):
+        return "find with an action that runs or writes"
+    if name == "sort" and any(word.startswith(("--output", "--compress-program")) or (word[:2] != "--" and word.startswith("-") and "o" in word)
+                              for word in words):
+        return "sort with an output file"
+    if name == "rg" and any(word.startswith("--pre") for word in words):
+        return "rg with a preprocessor command"
+    if name == "uniq" and len([word for word in words if not word.startswith("-")]) > 1:
+        return "uniq with an output file"
+    return None
+
+
+def git_problem(words):
+    rest = list(words)
+    while rest and rest[0].startswith("-"):
+        option = rest.pop(0)
+        if option == "-C" and rest:
+            rest.pop(0)
+        elif option not in GIT_GLOBALS:
+            return f"git {option}"
+    if not rest or rest[0] not in GIT_READS:
+        return "git " + (rest[0] if rest else "with no subcommand")
+    writing = [word for word in rest[1:] if word.startswith(GIT_WRITES)]
+    return f"git {rest[0]} {writing[0]}" if writing else None
+
+
+def gh_problem(words):
+    if words and words[0] == "api":
+        return gh_api_problem(words[1:])
+    if {"--web", "-w"} & set(words):
+        return "gh with --web"
+    if words and words[0] == "search":
+        return None
+    if len(words) < 2 or words[1] not in GH_READS.get(words[0], set()):
+        return "gh " + " ".join(words[:2])
+    return None
+
+
+def gh_api_problem(words):
+    for index, word in enumerate(words):
+        if word in GH_API_WRITES or word.startswith(tuple(option + "=" for option in GH_API_WRITES)):
+            return f"gh api {word}"
+        if word in ("-X", "--method"):
+            method = words[index + 1] if index + 1 < len(words) else ""
+        elif word.startswith(("-X", "--method=")):
+            method = word.split("=", 1)[1] if "=" in word else word[2:]
+        else:
+            continue
+        if method.upper() != "GET":
+            return f"gh api {word} {method}".rstrip()
+    return None
+
+
+def python_problem(words):
+    if not words or Path(words[0]).name != "lrm.py":
+        return "python3 with anything but .claude/scripts/lrm.py"
+    rest = list(words[1:])
+    while rest and rest[0].startswith("-"):
+        option = rest.pop(0)
+        if option == "--doc" and rest:
+            rest.pop(0)
+    if not rest or rest[0] not in LRM_READS:
+        return "lrm.py " + (rest[0] if rest else "with no subcommand")
+    return None
+
+
+def word_problem(words):
+    if not words:
+        return None
+    if "$" in words[0]:
+        return f"a command named by a variable ({words[0]})"
+    name, rest = os.path.basename(words[0]), words[1:]
+    if name == "git":
+        return git_problem(rest)
+    if name == "gh":
+        return gh_problem(rest)
+    if name in ("python", "python3") or name.startswith("python3."):
+        return python_problem(rest)
+    if name not in READ_COMMANDS:
+        return name
+    return option_problem(name, rest)
+
+
+def bash_problems(command):
+    if any(mark in guard_bash.HEREDOC_BODY.sub(guard_bash.unexpanded, command) for mark in guard_bash.OPAQUE_TEXT):
+        return ["a command substitution or process substitution, whose command the hook cannot check: "
+                "run the inner command on its own first"]
+    try:
+        tokens = guard_bash.shell_tokens(command)
+    except ValueError:
+        return ["a command the hook cannot parse"]
+    problems = []
+    for item in guard_bash.shell_items(tokens):
+        if isinstance(item, str) or not item:
+            continue
+        args, targets, _ = guard_bash.split_redirects(item)
+        problems += [f"output written to {target}" for target in targets if target != QUIET]
+        words = guard_bash.command_words(args)
+        problems += [f"the environment setting {arg}" for arg in args[:len(args) - len(words)]
+                     if guard_bash.ASSIGNMENT.match(arg)]
+        problem = word_problem(words)
+        if problem:
+            problems.append(problem)
+    return list(dict.fromkeys(problems))
+
+
+def agent_call_problems(tool_input):
+    problems = []
+    if tool_input.get("subagent_type") != AGENT_TYPE:
+        problems.append(f"Only the {AGENT_TYPE} agent may be started (subagent_type \"{AGENT_TYPE}\"), for read-only "
+                        "research; every edit, commit, push and gh write stays in this session.")
+    if tool_input.get("isolation"):
+        problems.append("A research agent runs here, without isolation, so that these hooks hold it to reading.")
+    return problems
+
+
+def agent_tool_problems(data):
+    tool = data.get("tool_name") or ""
+    if tool not in AGENT_TOOLS:
+        return [f"A research agent may only read: {tool} is not one of {', '.join(sorted(AGENT_TOOLS))}."]
+    if tool != "Bash":
+        return []
+    found = bash_problems((data.get("tool_input") or {}).get("command") or "")
+    if not found:
+        return []
+    return [f"A research agent runs only read-only commands, and this one has: {'; '.join(found)}. Find a "
+            "read-only way, or report what could not be checked."]
+
+
+def main():
+    data = rules.read_input()
+    if rules.from_agent(data):
+        problems = agent_tool_problems(data)
+    elif data.get("tool_name") == "Agent":
+        problems = agent_call_problems(data.get("tool_input") or {})
+    else:
+        problems = []
+    if problems:
+        rules.deny(problems, [])
+
+
+if __name__ == "__main__":
+    main()

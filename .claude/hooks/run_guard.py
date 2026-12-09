@@ -17,7 +17,7 @@ def repairs_tooling(raw):
         return False
     tool_input = data.get("tool_input") or {}
     path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
-    if data.get("tool_name") not in EDIT_TOOLS or not path:
+    if data.get("agent_id") or data.get("tool_name") not in EDIT_TOOLS or not path:
         return False
     return Path(path).resolve().is_relative_to(REPAIRABLE)
 
