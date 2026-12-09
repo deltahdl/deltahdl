@@ -492,4 +492,13 @@ TEST(ForeachConstraintCases, TheSecondVariableMapsToTheSecondDimension) {
       kAll);
 }
 
+TEST(ForeachConstraintCases, TheSizeAsAStateVariableCanIndexAnElement) {
+  EXPECT_EQ(Held("  rand int a[];\n"
+                 "  constraint c1 { a.size() inside {[2:4]}; }\n"
+                 "  constraint c2 { foreach (a[i]) { a[i] inside "
+                 "{[0:3]}; a[a.size() - 1] == a.size() - 1; } }\n",
+                 "o.a[o.a.size() - 1] == o.a.size() - 1"),
+            kAll);
+}
+
 }  // namespace

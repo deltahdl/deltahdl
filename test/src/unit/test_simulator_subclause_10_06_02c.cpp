@@ -197,4 +197,17 @@ TEST(ForceReleaseSim, ForcedSwitchGroupMemberKeepsItsForce) {
   EXPECT_EQ(RunAndGet(src, "z0"), 1u);
 }
 
+TEST(ForceReleaseSim, AnAssignmentWithinAnExpressionKeepsTheForce) {
+  const char* src =
+      "module t;\n"
+      "  logic [7:0] y, r;\n"
+      "  initial begin\n"
+      "    force y = 8'h11;\n"
+      "    if ((y = 8'h55)) r = y;\n"
+      "  end\n"
+      "endmodule\n";
+  EXPECT_EQ(RunAndGet(src, "y"), 0x11u);
+  EXPECT_EQ(RunAndGet(src, "r"), 0x11u);
+}
+
 }  // namespace
