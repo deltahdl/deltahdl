@@ -1,19 +1,22 @@
 ---
 name: ci-toolchain-versions
-description: "CI's LLVM major is the default written in install-llvm and moves only in a commit of its own; jobs whose names state a platform pin that runner image; everything else floats to its latest release, and Actions tags stay at their major version."
+description: "Every tool and operating-system image deltahdl.yml uses is its newest release, always; a run that a new release turns red is left red for a later session, never a reason to hold a version back or to fix code first."
 metadata:
   node_type: memory
-  type: project
-  originSessionId: e10149e7-3409-4014-9cb5-13a14e355d4b
-  modified: 2026-11-21T02:51:26.617Z
+  type: feedback
+  modified: 2026-12-09T09:37:22.691Z
+  originSessionId: cde6f4ea-8c51-4452-9bde-aaa6f056ad4e
 ---
 
 # CI toolchain versions
 
-**LLVM.** `.github/actions/install-llvm/action.yml` installs the major its `major` input defaults to, a number written in that file. clang-format and clang-tidy judge the whole tree rather than a diff, so a new release re-judges code no commit touched; raising the default is therefore a commit of its own, carrying whatever the tree owes the new release. Passed empty, the input discovers the newest stable major through the GitHub releases API and installs it from that major's stable apt.llvm.org repository. The unversioned apt.llvm.org repository is trunk, whose output drifts nightly and cannot be reproduced off the runner, so it is never used. A job that consumes another job's compiled objects passes that job's `major` output, so both compile with the same release. The local `clang-format` comes from Homebrew's `llvm@<major>` of that same major; the plain `llvm` formula is the newest release and can be ahead of CI.
+Every tool deltahdl.yml installs or calls, and every runner image it runs on, is the newest release there is, at all times. A newer release moves in as soon as it is known, in a commit that changes only the version; whatever it turns red (new clang-tidy or clang-format findings, a failing GCC build, anything) stays red until a later session fixes it.
 
-**Runner images.** A job whose name states a platform, such as `build-ubuntu-26-04-x86-64-clang` or `unit-test-macos-27-arm64-clang`, runs on exactly that image, so its name stays true. GitHub gives the macOS 27 image no `macos-27` label: it is `xcode-27`, so the macOS jobs say `runs-on: xcode-27`. Only standard-size runners are used, because the `-large` and `-xlarge` ones are billed even in this public repository. Every other job runs on `ubuntu-latest`. A floating image moves the system headers, and misc-include-cleaner's verdicts move with them while LLVM stays put. When clang-tidy or include-cleaner goes red on files no commit touched, compare the `apt.llvm.org/<codename>` lines of the last passing run's log and the failing one's first. A changed codename means the new verdicts are the ones to follow: check each finding against the file, then remove what it names in a push of its own.
+**Why:** On 2026-12-09 the user decided this after learning that LLVM had sat at 22 since August, held back because LLVM 23 raised about 930 clang-tidy findings that would skip every job behind the lint gates. Their view: CI's outcome can always be repaired in a later session, so neither a red run nor a pile of new complaints justifies an older tool or OS.
 
-**Everything else** floats to its latest release: g++ and gcc carry no version suffix, and PMD and GoogleTest resolve their latest release through the GitHub API at run time.
+**How to apply:**
 
-**Actions tags** stay at their major version (`@v5`, `@v4`). Floating within a major is the safe mechanism; a moving ref such as a branch is a supply-chain risk.
+- What can resolve the newest release at run time does so: install-llvm's `major` input defaults to empty, so each run installs the newest stable LLVM from apt.llvm.org; GCC, ccache, Ninja and strace come from Homebrew on Linux, never Ubuntu's lagging archive; Python comes from setup-python with `3.x` and `check-latest`; macOS jobs select the newest stable Xcode the image holds; googletest, ctcache and pip packages resolve at run time. Two jobs that exchange compiled objects still pass `major` from one to the other within a run.
+- What names a version in the file is moved to the newest the day it is found behind: every Action's major tag (GitHub offers no `@latest` ref, and a branch ref is not a release), and the runner labels, which must name the newest GA image (`-latest` labels lag: `macos-latest` stayed on macOS 26 after `xcode-27` was GA). A job whose name states a platform is renamed with its image. Standard-size runners only, since `-large` and `-xlarge` are billed even here.
+- Never hold a version back to keep CI green, and never make a version change wait on fixing what it flags.
+- Locally, `.claude/scripts/local_build.py` compiles with Homebrew's plain `llvm` formula, the newest release, which matches CI's floating LLVM.

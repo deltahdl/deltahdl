@@ -62,7 +62,7 @@ session and the files are recalled by relevance.
 
 - [Failing loudly in orchestrators](failing-loudly-in-orchestrators.md) — an orchestrator under `scripts/` raises or exits non-zero; it never skips and carries on.
 - [CI shows all output](ci-shows-all-output.md) — every step prints all its tools say: no quiet flags, no /dev/null.
-- [CI toolchain versions](ci-toolchain-versions.md) — LLVM's major is install-llvm's default, moved in its own commit; platform-named jobs pin their image; the rest floats; Actions tags stay at their major.
+- [CI toolchain versions](ci-toolchain-versions.md) — every tool and runner image deltahdl.yml uses is the newest release, always; what a new release turns red waits for a later session, never holds the version back.
 - [Never weakening a gate](never-weakening-a-gate.md) — fix a red gate in the code: no lowered threshold, disabled check, exempted name or `continue-on-error`.
 - [The test clang-tidy config mirrors the source one](clang-tidy-test-config-mirrors-src.md) — change `etc/clang_tidy/src.yml` and `test_src.yml` together.
 - [Local tidy naming warnings](local-tidy-naming-warnings.md) — only a structured binding's "local constant" warning is local noise; every other flagged constant fails CI and needs kCamelCase.
