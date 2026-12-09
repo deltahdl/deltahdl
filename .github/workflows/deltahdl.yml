@@ -332,7 +332,7 @@ jobs:
         name: Install LLVM
         uses: ./.github/actions/install-llvm
         with:
-          packages: clang-@MAJOR@ libclang1-@MAJOR@
+          packages: clang-@MAJOR@ libclang1-@MAJOR@ python3-clang-@MAJOR@
       - name: Generate compile_commands.json
         run: |
           cmake -B build \
