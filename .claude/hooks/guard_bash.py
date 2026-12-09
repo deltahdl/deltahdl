@@ -43,17 +43,34 @@ DELETE_HINT = re.compile(r"\brm\s|\bgit\s+rm\b|\bunlink\b")
 SCOPED = re.compile(r"(?:^|[\s\"'=/:])((?:src|test|lib)/[\w./+-]+\.\w+)")
 SCOPE_ROOTS = ("src", "test", "lib")
 OPAQUE = {"python", "python3", "perl", "ruby", "node", "sh", "bash", "zsh", "awk", "gawk", "xargs", "find", "eval",
-          "source", ".", "cd", "pushd", "patch"}
+          "source", "."}
+FOLDER_CHANGES = {"cd", "pushd", "popd"}
+SHELL_CHANGES = {"source", ".", "eval"}
+BACK = "-"
+GATES = {"&&": "fail", "||": "ok"}
+UNREAD_PATCH = "the files of a patch the hook cannot read"
+UNRESOLVED = " (from a folder the hook cannot resolve)"
+SHOWN_PATHS = 6
+PATCH_HEADER = re.compile(r"^(?:diff --git (\S+) (\S+)|(?:---|\+\+\+) (\S+)|(?:rename|copy) (?:from|to) (.+))$", re.M)
+GIT_PATCHES = {"apply", "am"}
+GIT_LOOKS = {"--check", "--stat", "--numstat", "--summary", "--show-current-patch"}
+AM_RESUMES = {"--continue", "--skip", "--abort", "--quit", "--resolved", "-r", "--retry"}
+PATCH_LOOKS = {"--dry-run", "-C", "--check"}
+PATCH_VALUES = {"-p": "strip", "-i": "input", "-o": "output", "-d": "directory", "-r": "reject", "--strip": "strip",
+                "--input": "input", "--output": "output", "--directory": "directory", "--reject-file": "reject",
+                "-B": "prefix", "-D": "define", "-F": "fuzz", "-V": "version", "-Y": "basename", "-z": "suffix",
+                "-g": "get", "-x": "debug"}
 OPAQUE_TEXT = ("$(", "`", ">(", "<(")
 WRAPPERS = {"env", "sudo", "command", "time", "nohup", "nice", "exec", "builtin"}
 KEYWORDS = {"{", "}", "!", "if", "then", "else", "elif", "do", "while", "until"}
-SEPARATORS = {";", "&&", "||", "|", "&", "(", ")", "|&"}
+SEPARATORS = {";", "&&", "||", "|", "&", "(", ")", "|&", ";;", ";&", ";;&"}
 REDIRECTS = {">", ">>", "&>", "&>>", ">|"}
 INPUTS = {"<", "<<", "<<-", "<<<"}
 ASSIGNMENT = re.compile(r"^\w+=")
 FD_DUP = re.compile(r"\d*>&(?:\d+|-)")
 FD_NUMBER = re.compile(r"(^|\s)\d+(?=>)")
 SED_IN_PLACE = re.compile(r"^-(?:i|-in-place|[a-zA-Z]*i)")
+SED_SCRIPTS = {"-e", "-f", "--expression", "--file"}
 WHOLE_PATH = {"mv", "tee", "rm", "unlink"}
 GIT_WHOLE_PATH = {"mv", "rm", "checkout", "restore", "update-index"}
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
@@ -401,11 +418,12 @@ def shell_tokens(command):
     return list(lexer)
 
 
-def simple_commands(tokens):
+def shell_items(tokens):
     current = []
     for token in tokens:
         if token in SEPARATORS:
             yield current
+            yield token
             current = []
         else:
             current.append(token)
@@ -413,37 +431,202 @@ def simple_commands(tokens):
 
 
 def split_redirects(tokens):
-    args, targets = [], []
+    args, targets, inputs = [], [], []
     stream = iter(tokens)
     for token in stream:
         if token in REDIRECTS:
             targets.append(next(stream, ""))
         elif token in INPUTS:
-            next(stream, None)
+            inputs.append((token, next(stream, "")))
         else:
             args.append(token)
-    return args, targets
+    return args, targets, inputs
 
 
 def command_words(args):
     while args and (args[0] in KEYWORDS or ASSIGNMENT.match(args[0])):
         args = args[1:]
-    while args and Path(args[0]).name in WRAPPERS:
+    while args and os.path.basename(args[0]) in WRAPPERS:
         args = args[1:]
         while args and (args[0].startswith("-") or ASSIGNMENT.match(args[0])):
             args = args[1:]
     return args
 
 
-def git_destinations(rest):
-    if rest and rest[0] == "-C":
-        return None
-    while len(rest) > 1 and rest[0] == "-c":
+def folder_target(words):
+    name = os.path.basename(words[0])
+    rest = [word for word in words[1:] if word == "-" or not word.startswith("-")]
+    if name == "cd" and not rest:
+        return Path.home()
+    if name == "popd" or not rest or rest[0] == BACK or rest[0].startswith("+"):
+        return BACK
+    return None if "$" in rest[0] else Path(rest[0]).expanduser()
+
+
+def moved(cwd, target):
+    if target is not None and (target.is_absolute() or cwd is not None):
+        return Path(os.path.normpath((cwd or Path("/")) / target))
+    return None
+
+
+class Shell:
+    def __init__(self, command, cwd, root):
+        self.root = Path(os.path.normpath(root))
+        self.states = {(Path(os.path.normpath(cwd)), "any")}
+        self.seen = {cwd for cwd, _ in self.states}
+        self.groups = []
+        self.operator = ";"
+        self.cwds = set()
+        self.fed = []
+        self.bodies = iter([match.group(3) for match in HEREDOC_BODY.finditer(command)])
+
+    def running(self):
+        return {state for state in self.states if state[1] != GATES.get(self.operator)}
+
+    def follow(self, token):
+        if token == "(":
+            running = self.running()
+            self.groups.append((self.states - running, {cwd for cwd, _ in running}))
+            self.states, self.operator = running, ";"
+        elif token == ")" and self.groups:
+            skipped, cwds = self.groups.pop()
+            statuses = {status for _, status in self.states}
+            self.states = skipped | {(cwd, status) for cwd in cwds for status in statuses}
+        elif token != ")":
+            self.operator = token
+
+    def step(self, words, inputs, negated):
+        running = self.running()
+        self.cwds = {cwd for cwd, _ in running}
+        self.fed = [("text", next(self.bodies, None)) if operator in ("<<", "<<-") else
+                    ("text" if operator == "<<<" else "file", word) for operator, word in inputs]
+        name = os.path.basename(words[0]) if words else ""
+        after = {(cwd, "any") for cwd in self.cwds}
+        if name in SHELL_CHANGES and self.cwds:
+            after.add((None, "any"))
+        if name in FOLDER_CHANGES:
+            target = folder_target(words)
+            landed = self.seen if target == BACK else {moved(cwd, target) for cwd in self.cwds}
+            after = {(cwd, "fail") for cwd in self.cwds} | {(cwd, "ok") for cwd in landed if self.cwds}
+        if negated:
+            after = {(cwd, "any") for cwd, _ in after}
+        self.states = (self.states - running) | after
+        self.seen |= {cwd for cwd, _ in after}
+
+    def read(self, name):
+        files = []
+        for cwd in self.cwds:
+            if cwd is None and not Path(name).expanduser().is_absolute():
+                return None
+            files.append((cwd or self.root) / Path(name).expanduser())
+        texts = [path.read_text(errors="replace") for path in files if path.is_file()]
+        return texts or None
+
+    def stdin_texts(self):
+        return [self.read(word) if kind == "file" else None if word is None else [word] for kind, word in self.fed]
+
+    def scoped(self, written):
+        found = set()
+        for path in filter(None, written):
+            if path == UNREAD_PATCH:
+                found.add(path)
+                continue
+            for cwd in self.cwds:
+                if cwd is None and not Path(path).expanduser().is_absolute():
+                    found.add(path + UNRESOLVED)
+                else:
+                    found.add(scope_path(path, cwd or self.root, self.root))
+        found.discard(None)
+        return found
+
+
+def path_suffixes(name):
+    parts = Path(name).parts
+    return [name] + ["/".join(parts[index:]) for index in range(1, len(parts))]
+
+
+def patch_names(read, sources, stdin_texts):
+    parts = [read(source) for source in sources] if sources else stdin_texts()
+    if not parts or None in parts:
+        return [UNREAD_PATCH]
+    names = {name for texts in parts for text in texts for match in PATCH_HEADER.finditer(text) for name in match.groups()}
+    names -= {None, "/dev/null"}
+    return [suffix for name in sorted(names) for suffix in path_suffixes(name)]
+
+
+def under(folder, paths):
+    return [path if path == UNREAD_PATCH else os.path.join(folder, path) for path in paths]
+
+
+def git_patch_destinations(sub, args, read, stdin_texts):
+    options = {word.partition("=")[0] for word in args if word.startswith("-")}
+    if options & GIT_LOOKS and "--apply" not in options:
+        return []
+    if sub == "am" and options & AM_RESUMES:
+        return [UNREAD_PATCH]
+    directory = next((word.partition("=")[2] for word in args if word.startswith("--directory=")), "")
+    return under(directory, patch_names(read, [word for word in args if not word.startswith("-")], stdin_texts))
+
+
+def git_destinations(rest, shell):
+    folder = ""
+    while len(rest) > 1 and rest[0] in ("-C", "-c"):
+        folder = os.path.join(folder, rest[1]) if rest[0] == "-C" else folder
         rest = rest[2:]
     words = [word for word in rest if not word.startswith("-")]
-    if not words or words[0] not in GIT_WHOLE_PATH | {"apply"}:
+    if not words or words[0] not in GIT_WHOLE_PATH | GIT_PATCHES:
         return []
-    return None if words[0] == "apply" else words[1:]
+    if words[0] in GIT_WHOLE_PATH:
+        return under(folder, words[1:])
+    after = rest[rest.index(words[0]) + 1:]
+
+    def read(name):
+        return shell.read(os.path.join(folder, name))
+
+    return under(folder, git_patch_destinations(words[0], after, read, shell.stdin_texts))
+
+
+def patch_options(rest):
+    values, positional, flags = {}, [], set()
+    stream = iter(rest)
+    for word in stream:
+        name, equals, value = word.partition("=")
+        if word in PATCH_VALUES:
+            values[PATCH_VALUES[word]] = next(stream, "")
+        elif equals and name in PATCH_VALUES:
+            values[PATCH_VALUES[name]] = value
+        elif not word.startswith("--") and word[:2] in PATCH_VALUES and len(word) > 2:
+            values[PATCH_VALUES[word[:2]]] = word[2:]
+        elif word.startswith("-"):
+            flags.add(word)
+        else:
+            positional.append(word)
+    return values, positional, flags
+
+
+def patch_destinations(rest, shell):
+    values, positional, flags = patch_options(rest)
+    if flags & PATCH_LOOKS:
+        return []
+    directory = values.get("directory", "")
+    sources = [values["input"]] if "input" in values else positional[1:2]
+    names = patch_names(lambda name: shell.read(os.path.join(directory, name)), sources, shell.stdin_texts)
+    return under(directory, positional[:1] + [values[key] for key in ("output", "reject") if key in values] + names)
+
+
+def sed_destinations(rest):
+    if not any(SED_IN_PLACE.match(word) for word in rest):
+        return []
+    files, scripted, stream = [], False, iter(rest)
+    for word in stream:
+        if word in SED_SCRIPTS:
+            next(stream, None)
+            scripted = True
+        elif word.startswith(("-e", "-f", "--expression=", "--file=")):
+            scripted = True
+        elif word and not word.startswith("-"):
+            files.append(word)
+    return files if scripted else files[1:]
 
 
 def cp_destinations(rest):
@@ -456,26 +639,24 @@ def cp_destinations(rest):
     return paths[-1:] if len(paths) > 1 else []
 
 
-def destinations(tokens):
-    args, targets = split_redirects(tokens)
-    args = command_words(args)
-    if not args:
+def destinations(words, targets, shell):
+    if not words:
         return targets
-    name, rest = Path(args[0]).name, args[1:]
+    name, rest = os.path.basename(words[0]), words[1:]
     paths = [word for word in rest if not word.startswith("-")]
     if name in OPAQUE:
         return None
     if name == "git":
-        found = git_destinations(rest)
-        return None if found is None else targets + found
+        return targets + git_destinations(rest, shell)
+    if name == "patch":
+        return targets + patch_destinations(rest, shell)
     if name == "cp":
         return targets + cp_destinations(rest)
     if name in WHOLE_PATH:
         return targets + paths
-    edits_in_place = (name == "sed" and any(SED_IN_PLACE.match(word) for word in rest)) or (
-        name == "clang-format" and "-i" in rest
-    )
-    return targets + paths if edits_in_place else targets
+    if name == "sed":
+        return targets + sed_destinations(rest)
+    return targets + paths if name == "clang-format" and "-i" in rest else targets
 
 
 def scope_path(path, cwd, root):
@@ -489,20 +670,34 @@ def scope_path(path, cwd, root):
     return "/".join(parts) if parts and parts[0] in SCOPE_ROOTS else None
 
 
+def unexpanded(match):
+    return match.group(0).split("\n", 1)[0] + "\n" if match.group(1) else match.group(0)
+
+
 def written_scope_paths(command, cwd, root):
-    if any(mark in command for mark in OPAQUE_TEXT):
+    if any(mark in HEREDOC_BODY.sub(unexpanded, command) for mark in OPAQUE_TEXT):
         return text_scope_paths(command)
     try:
         tokens = shell_tokens(command)
     except ValueError:
         return text_scope_paths(command)
-    found = set()
-    for tokens_of_one in simple_commands(tokens):
-        written = destinations(tokens_of_one)
+    shell = Shell(command, cwd, root)
+    found, guessed = set(), False
+    for item in shell_items(tokens):
+        if isinstance(item, str):
+            shell.follow(item)
+            continue
+        if not item:
+            continue
+        args, targets, inputs = split_redirects(item)
+        words = command_words(args)
+        shell.step(words, inputs, "!" in args)
+        written = destinations(words, targets, shell)
         if written is None or any("$" in path for path in written):
-            return text_scope_paths(command)
-        found.update(filter(None, (scope_path(path, cwd, root) for path in written)))
-    return sorted(found)
+            guessed = True
+            written = [path for path in written or [] if "$" not in path]
+        found |= shell.scoped(written)
+    return sorted(found | set(text_scope_paths(command)) if guessed else found, key=lambda path: (len(path), path))
 
 
 def write_problems(data, command):
@@ -510,7 +705,8 @@ def write_problems(data, command):
     written = written_scope_paths(command, Path(data.get("cwd") or root), root)
     if not written:
         return []
-    return citations.change_problems(data, f"This command, which writes {', '.join(written)},")
+    more = f" and {len(written) - SHOWN_PATHS} more" if len(written) > SHOWN_PATHS else ""
+    return citations.change_problems(data, f"This command, which writes {', '.join(written[:SHOWN_PATHS])}{more},")
 
 
 def main():
