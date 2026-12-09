@@ -52,6 +52,7 @@ Watch each push with `python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD
 - **RED, EARLY**: trace each failure at once, then judge the whole run with `judge_run.py --whole <sha>` before pushing the fix.
 - **RED**: fix every failure it reports in a push of its own before any other work.
 - **SUPERSEDED**: judge the newer push's run instead.
+- **TESTS DID NOT PASS**: a test job was skipped, or failed, behind a failure the judge excuses. Close no issue; make the excused failures it lists pass where the code can, and report to the user one that is a gate the user is deciding about.
 
 Split an issue holding more than one problem as soon as that is found (`one-indivisible-problem-per-issue.md`).
 

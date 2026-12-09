@@ -13,6 +13,10 @@ JOB_PAGE = 10
 DETAIL_LINES = 80
 FAILED = {"failure", "timed_out", "startup_failure", "action_required"}
 TIERS = ("assert-coverage-unit-tests", "assert-coverage-integration-tests", "assert-coverage-e2e-tests")
+TEST_JOB = re.compile(r"^(?:run-)?(?:supplemental-e2e-tests?|unit-tests?|integration-tests?|sv-tests)(?:-|$)")
+SCRIPT_TEST_PREFIX = "test-"
+SCRIPT_DECIDER = "determine-which-script-tests-to-run"
+SCRIPT_VERDICT = re.compile(r"^([a-z0-9-]+)=(untested|passed)$")
 STAMP = re.compile(r"^\S+Z ")
 GAP = re.compile(
     r"##\[error\](?:line (\d+) of |the condition at (\d+):\d+ in )(.+?) "
@@ -269,6 +273,9 @@ class Watch:
         self.failed = []
         self.coverage = []
         self.cancelled = []
+        self.excused = []
+        self.tests = {}
+        self.decider = None
 
     def judge(self, run_id, job):
         self.reported.add(job["id"])
@@ -279,6 +286,7 @@ class Watch:
             self.coverage.append(job)
             say(f"Coverage gate failed: {name}; judged against the lines this push added once the run ends.")
         elif name in self.known:
+            self.excused.append(name)
             say(f"Already failing on main: {name} (failed in each of main's last {HISTORY} runs).")
         else:
             self.failed.append(name)
@@ -289,9 +297,30 @@ class Watch:
     def sweep(self, runs):
         for entry in runs:
             for job in jobs_of(self.slug, entry["databaseId"]):
+                self.note(job)
                 finished = job["status"] == "completed" and job["id"] not in self.reported
                 if finished and (job["conclusion"] in FAILED or job["conclusion"] == "cancelled"):
                     self.judge(entry["databaseId"], job)
+
+    def note(self, job):
+        if job["status"] != "completed":
+            return
+        if TEST_JOB.match(job["name"]) or job["name"].startswith(SCRIPT_TEST_PREFIX):
+            self.tests[job["name"]] = job["conclusion"]
+        elif job["name"] == SCRIPT_DECIDER:
+            self.decider = job
+
+    def script_verdicts(self):
+        if self.decider is None or self.decider["conclusion"] != "success":
+            return {}
+        found = (SCRIPT_VERDICT.match(line) for line in job_log(self.slug, self.decider["id"]))
+        return {SCRIPT_TEST_PREFIX + match.group(1): match.group(2) for match in found if match}
+
+    def unpassed_tests(self):
+        verdicts = self.script_verdicts()
+        return sorted(name for name, conclusion in self.tests.items()
+                      if conclusion != "success" and name not in self.failed
+                      and verdicts.get(name, "untested") == "untested")
 
 
 def verdict(sha, runs, watch, findings, own):
@@ -309,12 +338,28 @@ def verdict(sha, runs, watch, findings, own):
             "that produced the actual value, and fix them all in a push of its own before any other work. Every issue "
             "this push meant to finish stays open.")
         return 1
+    unpassed = watch.unpassed_tests()
+    if unpassed:
+        return untested(run_ids, watch, unpassed)
     say(f"VERDICT: CLEAN (runs {run_ids})")
     say(f"Next, for each issue this push finished: check that every test it lists is in the tree at {sha} under its "
         "plain name; rewrite its body, ticking each case and saying what the fix did; close it with gh issue close N "
         f"--reason completed --comment naming each commit and run {run_ids}; read the state back with gh issue view N "
         "--json state.")
     return 0
+
+
+def untested(run_ids, watch, unpassed):
+    excused = watch.excused + [job["name"] for job in watch.coverage]
+    say(f"{len(unpassed)} test job(s) did not pass, every one listed:")
+    for name in unpassed:
+        say(f"  {watch.tests[name]}: {name}")
+    say(f"Excused failures they waited behind: {', '.join(excused) or 'none'}")
+    say(f"VERDICT: TESTS DID NOT PASS (runs {run_ids})")
+    say("Next: close no issue on this run. Every issue this push meant to finish stays open until a run whose test "
+        "jobs all pass. Make the excused failures above pass where the code can; where one is a gate the user is "
+        "deciding about, report it to the user and leave the issues open.")
+    return 4
 
 
 def early_red(sha, watch):

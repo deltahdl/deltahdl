@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 060165e7-f747-4824-8da3-e8782842efbd
-  modified: 2026-12-07T19:05:39.084Z
+  modified: 2026-12-09T10:48:35.954Z
 ---
 
 # A skipped test job shows nothing
@@ -15,3 +15,5 @@ In deltahdl.yml the unit-test, coverage and sanitizer jobs wait on the lint jobs
 **Why:** On 2026-12-07, run 47893343271 of 711093477 (#7816) failed clang-tidy shard 13. I said deltahdl met #7816's cases because the verdict named no failed test, and wrote that into 9a28c111b's pushed message. In fact every unit-test job had been skipped. The claim had to be corrected afterwards.
 
 **How to apply:** Before saying a test passed, or that a case conforms ([[a-rule-conforms-only-when-tests-show-it]]), check that the run's unit-test jobs ran rather than being skipped. Take the verdict on a red-on-lint push's cases from the run of its fix push ([[verifying-through-ci]]).
+
+The same hole reached `judge_run.py` through the failures it excuses: the deprecated `assert-coverage` job sits in the `needs` of all five platform builds, so when it failed every platform and sanitizer test shard was skipped and the judge, excusing it as a coverage gate, still said CLEAN (run 48267101108 of 407f11913 on 2026-12-09). Since #5515 the judge says TESTS DID NOT PASS whenever a test job was skipped or failed behind an excused failure, and no issue closes on such a run.
