@@ -1,10 +1,11 @@
 ---
 description: >-
-  Install clang-tidy-cache from the ctcache repository, retried so that a
-  runner which cannot reach github.com for a moment does not take a whole
-  clang-tidy matrix red. Nothing is pinned: the caller gets whatever the
-  default branch holds, which is the floating toolchain every other install
-  in this repository takes.
+  Install clang-tidy-cache from the newest release tag of the ctcache
+  repository, retried so that a runner which cannot reach github.com for a
+  moment does not take a whole clang-tidy matrix red. ctcache publishes tags
+  rather than GitHub releases, so the newest tag is found by version order at
+  run time; every tool deltahdl.yml uses is its newest release, and the
+  default branch, ahead of the newest tag, is not a release.
 name: Install ctcache
 runs:
   steps:
@@ -12,10 +13,15 @@ runs:
       run: |
         export GIT_HTTP_LOW_SPEED_LIMIT=1000
         export GIT_HTTP_LOW_SPEED_TIME=30
+        repo=https://github.com/matus-chochlik/ctcache.git
         for n in 1 2 3 4 5; do
-          if timeout -k 30 300 pip install \
-            git+https://github.com/matus-chochlik/ctcache.git; then
-            exit 0
+          tag=$(timeout -k 30 60 git ls-remote --tags --refs "${repo}" |
+            sed 's#.*refs/tags/##' | sort -V | tail -1)
+          if [ -n "${tag}" ]; then
+            echo "Installing ctcache ${tag}"
+            if timeout -k 30 300 pip install "git+${repo}@${tag}"; then
+              exit 0
+            fi
           fi
           echo "::warning::ctcache install failed or stalled (attempt ${n});" \
             "retrying in $((n * 5))s"
