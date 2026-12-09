@@ -248,12 +248,12 @@ std::string ArrayPropertyRun(const std::string& outer) {
 }
 
 TEST(ScopeRulesSim, AMethodsBareArrayPropertyIsItsOwnBesideAnOuterArray) {
-  const std::string arrays = kOuterArrays;
-  const std::string cls = kArrayPropertyClass;
+  const std::string kArrays = kOuterArrays;
+  const std::string kClass = kArrayPropertyClass;
   const std::vector<std::string> kSources = {
-      "module m;\n" + arrays + cls + ArrayPropertyRun("") + "endmodule\n",
-      arrays + cls + "module m;\n" + ArrayPropertyRun("") + "endmodule\n",
-      "package pk;\n" + arrays + cls + "endpackage\nmodule m;\n" +
+      "module m;\n" + kArrays + kClass + ArrayPropertyRun("") + "endmodule\n",
+      kArrays + kClass + "module m;\n" + ArrayPropertyRun("") + "endmodule\n",
+      "package pk;\n" + kArrays + kClass + "endpackage\nmodule m;\n" +
           ArrayPropertyRun("pk::") + "endmodule\n",
   };
   for (const std::string& source : kSources) {
@@ -285,8 +285,8 @@ constexpr const char* kLocalArrayClass =
     "    function int own(); return arr.sum() + dyn.size(); endfunction\n";
 
 TEST(ScopeRulesSim, AMethodsFormalOrLocalArrayIsNotItsPropertyOfTheName) {
-  const std::string cls = kLocalArrayClass;
-  const std::string run =
+  const std::string kClass = kLocalArrayClass;
+  const std::string kRun =
       "  A a;\n"
       "  initial begin\n"
       "    int d [];\n"
@@ -294,7 +294,7 @@ TEST(ScopeRulesSim, AMethodsFormalOrLocalArrayIsNotItsPropertyOfTheName) {
       "    a = new;\n"
       "    a.init();\n";
   const std::vector<std::pair<std::string, std::string>> kCases = {
-      {"module m;\n" + cls + "  endclass\n" + run +
+      {"module m;\n" + kClass + "  endclass\n" + kRun +
            "    $display(\"%s | %s | %0d | %0d\", a.fdyn(d), a.ldyn(), "
            "a.lret(),\n"
            "             a.own());\n"
@@ -306,10 +306,10 @@ TEST(ScopeRulesSim, AMethodsFormalOrLocalArrayIsNotItsPropertyOfTheName) {
        "  int dyn [] = '{1, 2, 3, 4, 5};\n"
        "  function automatic int msum(); return arr.sum() + dyn.size();\n"
        "  endfunction\n" +
-           cls +
+           kClass +
            "    function int csum(); return msum(); endfunction\n"
            "  endclass\n" +
-           run +
+           kRun +
            "    $display(\"%s | %s | %0d | %0d | %0d | %0d\", a.fdyn(d), "
            "a.ldyn(),\n"
            "             a.lret(), a.own(), a.csum(), msum());\n"
