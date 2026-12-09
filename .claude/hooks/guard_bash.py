@@ -355,6 +355,9 @@ def prior_writes(command, start, cwd, root):
 
 
 def body_file_text(value, shell, written):
+    if "$" in value:
+        return "", (f"The issue body file {value} holds a shell variable, which the hook cannot expand to read the "
+                    "file; spell the path out, one gh call per file.")
     cwds = {cwd for cwd, _ in shell.running()}
     target = Path(value).expanduser()
     if not target.is_absolute() and (len(cwds) != 1 or None in cwds):
