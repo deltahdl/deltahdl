@@ -783,7 +783,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as error:
-        rules.emit_context("PreToolUse", [f"The Bash guard hook failed ({type(error).__name__}: {error}); check .claude/hooks/guard_bash.py."])
+    main()

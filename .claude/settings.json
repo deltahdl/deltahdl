@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_bash.py\"",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/run_guard.py\" guard_bash.py",
             "timeout": 120
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_edit.py\"",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/run_guard.py\" guard_edit.py",
             "timeout": 30
           }
         ]
