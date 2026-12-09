@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 0ce081b6-fd14-4da5-87da-08ca53aae436
-  modified: 2026-11-08T04:04:57.156Z
+  modified: 2026-12-09T10:34:57.744Z
 ---
 
 # Issues carry a standard label and a clause label
@@ -24,6 +24,12 @@ rule rest on it. Such a defect is state that only tests read, kept beside the
 code that really applies the rule. Its fix has to rewrite those tests to
 assert what deltahdl produces, so the issue lists the rule's cases and carries
 the rule's two labels.
+
+An issue about Claude's own memories, hooks, skills or scripts under
+`.claude/` carries the `memories` label, and `needs decision` as well when its
+fix would loosen a gate or a hook or reverse a decision of the user's
+([[rules-are-weighed-in-three-tiers]]). The user set this up on 2026-12-09 so
+autopilot can work the `memories` label while skipping `needs decision`.
 
 **Why:** the `§N` and `Annex X` labels are shared by the three standards, and
 each label's description says only that it is that clause of the standard the
