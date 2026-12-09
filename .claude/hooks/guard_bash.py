@@ -24,8 +24,8 @@ COMMIT = re.compile(GIT + r"commit\b", re.M)
 PUSH = re.compile(GIT + r"push\b", re.M)
 ADD = re.compile(GIT + r"add\s+([^;&|\n<>]+)", re.M)
 GH_ISSUE = re.compile(COMMAND_START + r"gh\s+issue\s+(create|edit|view|close|reopen|comment)\b([^;&|\n]*)", re.M)
-ISSUE_TEXT_VERBS = {"create", "edit", "comment"}
-TEXT_OPTIONS = {"--body": "body", "-b": "body", "--title": "title", "-t": "title"}
+ISSUE_TEXT_VERBS = {"create", "edit", "comment", "close", "reopen"}
+TEXT_OPTIONS = {"--body": "body", "-b": "body", "--title": "title", "-t": "title", "--comment": "comment", "-c": "comment"}
 FILE_OPTIONS = {"--body-file", "-F"}
 CONTROL = {";", "&&", "||", "|", "&", "<<", "<<-", "(", ")"}
 HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\2[ \t]*(?:\n|$)", re.S)
@@ -336,20 +336,60 @@ def change_findings(data, command, root):
     return problems, blocks, scoped
 
 
-def option_texts(command, start, tokens, root):
-    texts = []
+def prior_writes(command, start, cwd, root):
+    prefix = command[:start]
+    shell = Shell(prefix, cwd, root)
+    if any(mark in HEREDOC_BODY.sub(unexpanded, prefix) for mark in OPAQUE_TEXT):
+        return shell, None
+    try:
+        tokens = shell_tokens(prefix)
+    except ValueError:
+        return shell, None
+    written = set()
+    for found in segments(shell, tokens):
+        resolved = None if found is None or any("$" in path for path in found) else shell.resolved(found)
+        if resolved is None:
+            return shell, None
+        written |= resolved
+    return shell, written
+
+
+def body_file_text(value, shell, written):
+    cwds = {cwd for cwd, _ in shell.running()}
+    target = Path(value).expanduser()
+    if not target.is_absolute() and (len(cwds) != 1 or None in cwds):
+        return "", (f"The issue body file {value} is a relative path and the folder this gh command runs in is not "
+                    "certain; pass an absolute path.")
+    path = Path(os.path.normpath(target if target.is_absolute() else next(iter(cwds)) / target))
+    if written is None:
+        return "", (f"An earlier command in this call is one the hook cannot read, so it may write {value} after the "
+                    "hook has read it; write the body file in a call of its own first.")
+    if any(path == place or place in path.parents for place in written):
+        return "", (f"This call writes {value} before gh reads it, but the hook reads it before the call runs; write "
+                    "the body file in a call of its own first.")
+    if not path.is_file():
+        return "", f"The issue body file {value} does not exist yet; write it in a call of its own first."
+    return path.read_text(errors="replace"), None
+
+
+def option_texts(command, start, tokens, stop, prior):
+    texts, problems = [], []
     for position, token in enumerate(tokens):
         name, _, inline = token.partition("=") if token.startswith("--") else (token, "", "")
         value = inline or (tokens[position + 1] if position + 1 < len(tokens) else "")
         if name in TEXT_OPTIONS:
             texts.append((TEXT_OPTIONS[name], value))
-        elif name in FILE_OPTIONS and value == "-":
+        elif name in FILE_OPTIONS and value == "-" and stop in ("<<", "<<-"):
             found = HEREDOC_BODY.search(command, start)
             texts.append(("body", found.group(3) if found else ""))
+        elif name in FILE_OPTIONS and value == "-":
+            problems.append("The issue body comes from standard input, which the hook cannot read; pass it in a heredoc "
+                            "on the gh command or with --body-file.")
         elif name in FILE_OPTIONS and value:
-            path = Path(value) if Path(value).is_absolute() else root / value
-            texts.append(("body", path.read_text(errors="replace") if path.is_file() else ""))
-    return texts
+            text, problem = body_file_text(value, *prior)
+            texts.append(("body", text))
+            problems += [problem] if problem else []
+    return texts, problems
 
 
 def issue_text_problems(data, command, root):
@@ -361,17 +401,21 @@ def issue_text_problems(data, command, root):
         start = visible.find("gh", found.start())
         lexer = shlex.shlex(command[start:], posix=True, punctuation_chars=";&|<>()")
         lexer.whitespace_split = True
-        tokens = []
+        tokens, stop = [], ""
         try:
             for token in lexer:
                 if token in CONTROL:
+                    stop = token
                     break
                 tokens.append(token)
         except ValueError:
             problems.append("The gh issue command could not be read for its text; write the body to a file and pass --body-file.")
             continue
-        for kind, text in option_texts(command, start, tokens, root):
-            problems += citations.text_problems(data, f"The issue {kind}", text, normative=kind == "body")
+        prior = prior_writes(command, start, Path(data.get("cwd") or root), root)
+        texts, unread = option_texts(command, start, tokens, stop, prior)
+        problems += unread
+        for kind, text in texts:
+            problems += citations.text_problems(data, f"The issue {kind}", text, normative=kind != "title")
             if kind in ("body", "comment"):
                 problems += citations.behaviour_problems(f"The issue {kind}", text, issue=True)
     return problems
@@ -539,6 +583,15 @@ class Shell:
         found.discard(None)
         return found
 
+    def resolved(self, written):
+        paths = set()
+        for path in filter(None, written):
+            for cwd in self.cwds:
+                if path == UNREAD_PATCH or cwd is None and not Path(path).expanduser().is_absolute():
+                    return None
+                paths.add(Path(os.path.normpath((cwd or self.root) / Path(path).expanduser())))
+        return paths
+
 
 def path_suffixes(name):
     parts = Path(name).parts
@@ -670,6 +723,17 @@ def scope_path(path, cwd, root):
     return "/".join(parts) if parts and parts[0] in SCOPE_ROOTS else None
 
 
+def segments(shell, tokens):
+    for item in shell_items(tokens):
+        if isinstance(item, str):
+            shell.follow(item)
+        elif item:
+            args, targets, inputs = split_redirects(item)
+            words = command_words(args)
+            shell.step(words, inputs, "!" in args)
+            yield destinations(words, targets, shell)
+
+
 def unexpanded(match):
     return match.group(0).split("\n", 1)[0] + "\n" if match.group(1) else match.group(0)
 
@@ -683,16 +747,7 @@ def written_scope_paths(command, cwd, root):
         return text_scope_paths(command)
     shell = Shell(command, cwd, root)
     found, guessed = set(), False
-    for item in shell_items(tokens):
-        if isinstance(item, str):
-            shell.follow(item)
-            continue
-        if not item:
-            continue
-        args, targets, inputs = split_redirects(item)
-        words = command_words(args)
-        shell.step(words, inputs, "!" in args)
-        written = destinations(words, targets, shell)
+    for written in segments(shell, tokens):
         if written is None or any("$" in path for path in written):
             guessed = True
             written = [path for path in written or [] if "$" not in path]
