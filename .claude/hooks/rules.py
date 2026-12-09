@@ -55,6 +55,12 @@ Claims about a standard:
 - Nothing is inferred. When no sentence settles a point, write that the standard does not say, and file the point as an issue labelled 'needs decision' naming the clauses read; it gets no test and no fix until decided.
 - deltahdl holds only code that directly supports a clause. Code no sentence backs, such as a report of a form no clause forbids, is never written. Code found unbacked is filed as an issue labelled 'needs decision', naming the code, the tests that assert it and the clauses read; only a person decides whether it is removed, and nothing is removed without that decision."""
 
+CONTINUE_RULES = """\
+Check CronList for the continue reminder: one recurring CronCreate job every 15 minutes (cron */15 * * * *) whose \
+prompt says to carry on with the work in hand: read {scratch}/push_state.md if it exists and the task list, continue \
+whatever is unfinished, and if nothing is in hand stay idle and take on nothing new. When CronList shows none, \
+schedule it. It carries no rules, and no step deletes it."""
+
 CLOSE_RULES = """\
 Before closing this issue:
 - The runs of the push that finished it are judged clean by .claude/scripts/judge_run.py.

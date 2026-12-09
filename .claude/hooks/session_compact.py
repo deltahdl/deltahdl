@@ -7,8 +7,12 @@ PUSH_STATE_LIMIT = 6000
 
 def main():
     data = rules.read_input()
-    rules.clear_stamps(data)
     scratch = rules.scratch_dir(data)
+    reminder = rules.CONTINUE_RULES.format(scratch=scratch if scratch is not None else "<scratchpad>")
+    if data.get("source") != "compact":
+        print(reminder)
+        return
+    rules.clear_stamps(data)
     parts = []
     state = autopilot.load(scratch)
     if state is not None:
@@ -25,6 +29,7 @@ def main():
         "or first edit of a file they govern; no clause counts as shown any more, so show each again before citing it, "
         "and no clause is declared for a change, so declare again with lrm.py work before changing src/, test/ or lib/."
     )
+    parts.append(reminder)
     print("\n\n".join(parts))
 
 

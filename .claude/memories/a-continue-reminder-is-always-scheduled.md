@@ -10,7 +10,7 @@ metadata:
 
 # A continue reminder is always scheduled
 
-Keep one recurring `CronCreate` job, every 15 minutes, telling the session to carry on with the work in hand (from `<scratchpad>/push_state.md` and the task list). At the start of a session and after each compaction, check `CronList` and schedule the job again if it is gone. It carries no rules: those still come through hooks ([[rules-arrive-through-hooks]]).
+Keep one recurring `CronCreate` job, every 15 minutes, telling the session to carry on with the work in hand (from `<scratchpad>/push_state.md` and the task list). At the start of a session and after each compaction, check `CronList` and schedule the job again if it is gone; the SessionStart hook, `.claude/hooks/session_compact.py`, says so at startup, resume, clear and compaction, and the autopilot skill's stop step spares the job. It carries no rules: those still come through hooks ([[rules-arrive-through-hooks]]).
 
 **Why:** On 2026-12-07 a response broke off with an API error in the middle of a red-run fix. The Stop hook that keeps the loop going did not run, and the session sat idle for seven hours until the user returned. The user pointed out that this is what the reminders are for: a timed prompt makes the session continue.
 

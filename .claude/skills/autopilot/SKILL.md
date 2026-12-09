@@ -9,7 +9,7 @@ All work, reading, searching and filing included, happens in the session itself;
 
 ## How it runs
 
-Autopilot schedules no reminders. Hooks in `.claude/settings.json` deliver its rules at the moment each applies, per `.claude/memories/rules-arrive-through-hooks.md`:
+Autopilot schedules no reminders of its own, and leaves in place the continue reminder that `.claude/memories/a-continue-reminder-is-always-scheduled.md` keeps. Hooks in `.claude/settings.json` deliver its rules at the moment each applies, per `.claude/memories/rules-arrive-through-hooks.md`:
 
 - **The loop.** The Stop hook, `.claude/hooks/autopilot.py hook-stop`, acts only while `<scratchpad>/autopilot.json` exists. While a background command runs it lets the turn end, so the session waits for the notification. Otherwise it runs the form's end check: while work is left it continues the session with the form's loop text, and once nothing is left it deletes the state file and asks for the closing report.
 - **Commits, pushes and `gh`.** `.claude/hooks/guard_bash.py` blocks a commit or push whose message closes an issue by keyword or names one without a `Refs #N` line, or whose change adds a comment, leaves a C++ file unformatted or takes one past 1000 lines, and any `gh` command that names a short SHA. It shows the commit rules at every commit and push, the issue rules at `gh issue` commands, the closing rules at `gh issue close`, and the test or source rules at the first write to each file under `test/` or `src/`.
@@ -58,6 +58,6 @@ Split an issue holding more than one problem as soon as that is found (`one-indi
 
 ## Stop
 
-Run `python3 .claude/hooks/autopilot.py stop --scratch <scratchpad>`, then call `CronList` and `CronDelete` any job a session from before this change left.
+Run `python3 .claude/hooks/autopilot.py stop --scratch <scratchpad>`, then call `CronList` and `CronDelete` any job a session from before this change left, sparing the continue reminder.
 
 After `stop`, or once the Stop hook reports the run finished, take on no new issue: not a listed one, one filed or labelled during the run, a finding, or a still-open issue that joined a push. Report what the run finished and left open, and wait for the user.
