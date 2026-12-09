@@ -11,6 +11,10 @@ LEDGER = "lrm_read.txt"
 WORK = "lrm_work.json"
 CHANGE_SCOPE = ("src/", "test/", "lib/")
 SHOWN_LIMIT = 25000
+DEFAULT_DOC = "1800-2023"
+UVM_DOC = "1800.2-2020"
+UVM_BEFORE = re.compile(r"(?:\b1800\.2(?:-2020)?|\bUVM)\s*$")
+CITE_FORM = "A plain § citation means IEEE 1800-2023; a 1800.2-2020 clause is cited as 1800.2-2020 §N or UVM §N."
 MARKER = re.compile(r"^\[lrm-read (\S+) (\S+) part (\d+)/(\d+) lines (\d+)\]$", re.M)
 WORK_MARKER = re.compile(r"^\[lrm-work (\S+) (\S+)\]$", re.M)
 SECTION = re.compile(r"§\s?((?:\d+|[A-Z])(?:\.\d+)*)")
@@ -71,13 +75,13 @@ def ledger_path(data):
 
 
 def known_clauses():
-    clauses = set()
+    known = {}
     for path in CACHE.glob("*.index.json"):
         try:
-            clauses |= set(json.loads(path.read_text()))
+            known[path.name.removesuffix(".index.json")] = set(json.loads(path.read_text()))
         except ValueError:
             continue
-    return clauses
+    return known
 
 
 def read_clauses(data):
@@ -89,7 +93,7 @@ def read_clauses(data):
         fields = line.split()
         if len(fields) == 4:
             parts.setdefault((fields[0], fields[1], int(fields[3])), set()).add(int(fields[2]))
-    return {clause for (_, clause, total), seen in parts.items() if seen >= set(range(1, total + 1))}
+    return {(doc, clause) for (doc, clause, total), seen in parts.items() if seen >= set(range(1, total + 1))}
 
 
 def record(data, output):
@@ -128,19 +132,32 @@ def work_path(data):
 def declared(data):
     path = work_path(data)
     if path is None or not path.is_file():
-        return []
+        return set()
     try:
-        return list(json.loads(path.read_text()))
+        items = json.loads(path.read_text())
     except ValueError:
-        return []
+        return set()
+    return {(DEFAULT_DOC, item) if isinstance(item, str) else tuple(item) for item in items}
 
 
 def clause_key(clause):
     return [int(part) if part.isdigit() else ord(part) - 1000 for part in clause.split(".")]
 
 
-def listed(clauses):
-    return ", ".join("§" + clause for clause in sorted(clauses, key=clause_key))
+def pair_key(pair):
+    return (pair[0] != DEFAULT_DOC, pair[0], clause_key(pair[1]))
+
+
+def named(doc, clause):
+    return f"§{clause}" if doc == DEFAULT_DOC else f"{doc} §{clause}"
+
+
+def show_command(doc, clause):
+    return f"{LRM_SCRIPT} show {clause}" if doc == DEFAULT_DOC else f"{LRM_SCRIPT} --doc {doc} show {clause}"
+
+
+def listed(pairs):
+    return ", ".join(named(doc, clause) for doc, clause in sorted(pairs, key=pair_key))
 
 
 def record_work(data, output):
@@ -148,18 +165,22 @@ def record_work(data, output):
     found = WORK_MARKER.findall(output)
     if path is None or not found:
         return []
-    clauses = sorted({clause for _, names in found for clause in names.split(",")}, key=clause_key)
-    unread = set(clauses) - read_clauses(data)
+    pairs = {(doc, clause) for doc, names in found for clause in names.split(",")}
+    unread = pairs - read_clauses(data)
     if unread:
+        commands = "; ".join(show_command(doc, clause) for doc, clause in sorted(unread, key=pair_key))
         return [
-            f"Nothing is declared: {listed(unread)} has not been shown whole since the last compaction. "
-            f"Show it with {LRM_SCRIPT} show, hold the change against its sentences, then declare again."
+            f"Nothing is declared: {listed(unread)} has not been shown whole from its standard since the last "
+            f"compaction. Show it ({commands}), hold the change against its sentences, then declare again."
         ]
+    redeclared = {doc for doc, _ in pairs}
+    kept = {pair for pair in declared(data) if pair[0] not in redeclared}
+    clauses = sorted(kept | pairs, key=pair_key)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(clauses))
     return [
         f"Declared for the next change to src/, test/ or lib/: {listed(clauses)}. Every edit there is held "
-        "against these sentences, and the change's commit cites each of them."
+        f"against these sentences, and the change's commit cites each of them. {CITE_FORM}"
     ]
 
 
@@ -171,7 +192,7 @@ def change_problems(data, label):
             f"against with {LRM_SCRIPT} show, check the change against its sentences, then declare them with "
             f"{LRM_SCRIPT} work <clause> ...; a point no sentence settles is filed as 'needs decision' and left unchanged."
         ]
-    unread = set(clauses) - read_clauses(data)
+    unread = clauses - read_clauses(data)
     if unread:
         return [
             f"{label} changes deltahdl, and the declared {listed(unread)} is no longer shown since the last "
@@ -181,10 +202,10 @@ def change_problems(data, label):
 
 
 def uncited_work_problems(data, label, text):
-    missing = set(declared(data)) - cited(text, bare=True)
+    missing = declared(data) - citations_in(text, bare=True)
     if not missing:
         return []
-    return [f"{label} does not cite the declared {listed(missing)}: say what the change does under each."]
+    return [f"{label} does not cite the declared {listed(missing)}: say what the change does under each. {CITE_FORM}"]
 
 
 def clear_work(data):
@@ -193,13 +214,25 @@ def clear_work(data):
         path.unlink(missing_ok=True)
 
 
+def citations_in(text, bare):
+    known = known_clauses() if bare else {}
+    found = set()
+    for pattern in (SECTION, ANNEX, BARE) if bare else (SECTION, ANNEX):
+        for match in pattern.finditer(text):
+            doc = UVM_DOC if UVM_BEFORE.search(text[max(0, match.start() - 24):match.start()]) else DEFAULT_DOC
+            clause = match.group(1).rstrip(".")
+            if pattern is BARE and clause not in known.get(doc, ()):
+                continue
+            found.add((doc, clause))
+    return found
+
+
 def cited(text, bare):
-    ids = {found.rstrip(".") for found in SECTION.findall(text)}
-    ids |= set(ANNEX.findall(text))
-    if bare:
-        known = known_clauses()
-        ids |= {found for found in BARE.findall(text) if found in known}
-    return ids
+    return {clause for _, clause in citations_in(text, bare)}
+
+
+def subclause_ids(clauses):
+    return {(DEFAULT_DOC, clause) for clause in clauses}
 
 
 def unread_problems(data, label, ids):
@@ -208,13 +241,20 @@ def unread_problems(data, label, ids):
     known = known_clauses()
     read = read_clauses(data)
     problems = []
-    for clause in sorted(ids, key=clause_key):
-        if known and clause not in known:
-            problems.append(f"{label} cites §{clause}, which neither standard has: check the number with {LRM_SCRIPT} search.")
-        elif clause not in read:
+    for doc, clause in sorted(ids, key=pair_key):
+        if doc in known and clause not in known[doc]:
+            others = [other for other in sorted(known) if other != doc and clause in known[other]]
+            hint = (
+                f"IEEE {others[0]} has it: cite it as {named(others[0], clause)} if that is the one meant."
+                if others
+                else f"Check the number with {LRM_SCRIPT} search."
+            )
+            problems.append(f"{label} cites {named(doc, clause)}, which IEEE {doc} does not have. {hint}")
+        elif (doc, clause) not in read:
             problems.append(
-                f"{label} cites §{clause}, which has not been shown since the last compaction: run "
-                f"{LRM_SCRIPT} show {clause}, find the sentence that says it, and cite that, or drop the claim."
+                f"{label} cites {named(doc, clause)}, which has not been shown from IEEE {doc} since the last "
+                f"compaction: run {show_command(doc, clause)}, find the sentence that says it, and cite that, or "
+                f"drop the claim. {CITE_FORM}"
             )
     return problems
 
@@ -277,7 +317,7 @@ def behaviour_problems(label, text, issue=False):
 
 
 def text_problems(data, label, text, normative):
-    problems = unread_problems(data, label, cited(text, bare=True))
+    problems = unread_problems(data, label, citations_in(text, bare=True))
     if normative:
         problems += uncited_problems(label, text)
     return problems
@@ -294,9 +334,8 @@ def diff_problems(data, entries):
                     ids.add(clause)
                     where.setdefault(clause, path)
     problems = []
-    for problem in unread_problems(data, "The change", ids):
-        clause = problem.split("§", 1)[1].split(",", 1)[0]
-        problems.append(problem.replace("The change", f"{where.get(clause, 'The change')} (Subclause(\"{clause}\"))", 1))
+    for clause in sorted(ids, key=clause_key):
+        problems += unread_problems(data, f"{where[clause]} (Subclause(\"{clause}\"))", subclause_ids({clause}))
     return problems
 
 

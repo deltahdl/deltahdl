@@ -39,7 +39,7 @@ def new_citation_problems(data, relative, full, tool_input):
         before = tool_input.get("old_string") or ""
         after = tool_input.get("new_string") or ""
     fresh = set(citations.SUBCLAUSE_ARG.findall(after)) - set(citations.SUBCLAUSE_ARG.findall(before))
-    return citations.unread_problems(data, f"{relative} (a new Subclause citation)", fresh)
+    return citations.unread_problems(data, f"{relative} (a new Subclause citation)", citations.subclause_ids(fresh))
 
 
 if __name__ == "__main__":

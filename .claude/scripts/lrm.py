@@ -193,7 +193,7 @@ def work(doc, clauses):
             return 1
         if clause not in chosen:
             chosen.append(clause)
-    print(f"Declaring for the next change to src/, test/ or lib/: {', '.join('§' + c for c in chosen)}.")
+    print(f"Declaring from IEEE {doc} for the next change to src/, test/ or lib/: {', '.join('§' + c for c in chosen)}.")
     print(WORK_MARKER.format(doc=doc, clauses=",".join(chosen)))
     return 0
 
