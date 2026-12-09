@@ -3,6 +3,10 @@
 One fact per file. Each line states its rule, because this index loads every
 session and the files are recalled by relevance.
 
+## Weighing the rules
+
+- [Rules are weighed in three tiers](rules-are-weighed-in-three-tiers.md) — LRM adherence is the goal; the verbatim, copyright and gate rules are never weighed; everything else is method kept only while it serves the goal, and loosening any gate or hook is the user's call.
+
 ## Commits and pushes
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking.
