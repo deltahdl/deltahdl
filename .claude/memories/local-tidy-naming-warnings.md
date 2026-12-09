@@ -1,17 +1,17 @@
 ---
 name: local-tidy-naming-warnings
-description: "Which \"invalid case style for local constant\" warnings from the local clang-tidy are noise and which fail CI"
+description: "Every \"invalid case style for local constant\" warning from clang-tidy fails CI, structured-binding names included since LLVM 23; none of them is local noise"
 metadata:
   node_type: memory
   type: feedback
   originSessionId: 060165e7-f747-4824-8da3-e8782842efbd
-  modified: 2026-12-09T05:33:40.940Z
+  modified: 2026-12-09T15:22:21.047Z
 ---
 
 # Local tidy naming warnings
 
-The local Homebrew clang-tidy flags the names in a structured binding (`for (const auto& [source, expected] : …)`) as local constants in the wrong case. CI's clang-tidy does not, and more than a hundred test files at HEAD use that form. Every other "invalid case style for local constant" warning is real: a plain `const std::string cls = …` in a test fails `lint-tests-with-clang-tidy` and needs `kCamelCase`.
+LLVM 23's clang-tidy flags the names in a structured binding as local constants in the wrong case, both locally and in CI. That covers `for (const auto& [source, expected] : …)` and the non-const `auto& [a, b]` too. So no "invalid case style for local constant" warning is noise any more: each one fails a lint-with-clang-tidy job.
 
-**Why:** f6533a969 went red on shard 07 because four plain local constants were filtered out with the structured-binding noise. The lint failure also skipped every unit-test job, so the run showed nothing about the tests.
+**Why:** Until LLVM 23, CI's clang-tidy left structured bindings alone and only the local Homebrew build flagged them, so this memory told Claude to drop those warnings when reading local output. Run 48332832890 of 0473225ef was the first since LLVM 23 in which the src lint shards ran. They reported 948 structured-binding names in `src/`, every naming finding of that run. Earlier, f6533a969 went red because four plain local constants had been filtered out with the binding warnings.
 
-**How to apply:** When reading local tidy output, drop only the naming warnings whose line is a structured binding. Rename every other flagged local constant before pushing. Related: [[a-skipped-test-job-shows-nothing]], [[clang-tidy-test-config-mirrors-src]].
+**How to apply:** When reading clang-tidy output, local or from CI, treat every local-constant naming warning as a CI failure. Renaming meets the check; exempting structured bindings in `etc/clang_tidy/src.yml` or `test_src.yml` would loosen a gate, which is the user's call ([[never-weakening-a-gate]], [[clang-tidy-test-config-mirrors-src]]). Related: [[a-skipped-test-job-shows-nothing]].
