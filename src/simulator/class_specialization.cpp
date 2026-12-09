@@ -373,7 +373,7 @@ std::string_view PropertyTypeParam(const ClassDecl* decl,
   if (member == nullptr) return {};
   const DataType& type = member->data_type;
   if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty() ||
-      type.packed_dim_left != nullptr || !type.extra_packed_dims.empty())
+      type.packed_dim_left != nullptr)
     return {};
   return TypeParamNamedBy(decl, type.type_name);
 }
@@ -383,11 +383,8 @@ bool SizeFromTypeParamType(ClassTypeInfo::PropertyInfo& prop,
                            SimContext& ctx) {
   const DataType* element = IntegralElementOf(&type, ctx);
   if (element == nullptr) return false;
-  const bool kWrittenInPlace = element->kind != DataTypeKind::kNamed &&
-                               element->kind != DataTypeKind::kStruct &&
-                               element->kind != DataTypeKind::kUnion &&
-                               element->kind != DataTypeKind::kImplicit;
-  uint32_t width = kWrittenInPlace ? PackedDimProduct(*element, scope) : 0;
+  uint32_t width =
+      IsIntegralType(element->kind) ? PackedDimProduct(*element, scope) : 0;
   if (width == 0) width = DeclaredTypeWidth(*element, ctx);
   if (width == 0) return false;
   prop.width = width;
@@ -409,15 +406,12 @@ void SizeDefaultTypeParamProperties(ClassTypeInfo* info,
                                     const std::vector<DataType>& actuals,
                                     const ScopeMap& scope, SimContext& ctx) {
   const ClassDecl* decl = info->decl;
-  if (decl == nullptr) return;
   for (auto& prop : info->properties) {
     std::string_view pname = PropertyTypeParam(decl, prop.name);
     if (pname.empty() || TypeParamActualIn(decl, actuals, pname) != nullptr)
       continue;
     const DataType* fallback = TypeParamActual(nullptr, decl, pname);
-    if (fallback == nullptr || (fallback->kind == DataTypeKind::kImplicit &&
-                                fallback->type_ref_expr == nullptr))
-      continue;
+    if (fallback->kind == DataTypeKind::kImplicit) continue;
     if (!SizeFromTypeParamType(prop, *fallback, scope, ctx)) continue;
     std::string_view layout = ActualLayoutKey(*info, pname, *fallback, ctx);
     if (!layout.empty()) prop.type_name = layout;

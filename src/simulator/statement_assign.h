@@ -156,6 +156,8 @@ FieldTarget ResolveFieldTarget(const Expr* lhs, SimContext& ctx);
 
 FieldTarget ResolveBarePropertyTarget(std::string_view name, SimContext& ctx);
 
+const ClassTypeInfo* TargetClassType(const FieldTarget& target);
+
 void WriteResolvedField(const FieldTarget& target, const Logic4Vec& rhs_val,
                         SimContext& ctx, Arena& arena);
 

@@ -599,7 +599,7 @@ static bool ReadStringReceiver(const Expr* receiver, SimContext& ctx,
   return ReadHandleStringProperty(receiver, ctx, arena, str);
 }
 
-static const ClassTypeInfo* TargetClassType(const FieldTarget& target) {
+const ClassTypeInfo* TargetClassType(const FieldTarget& target) {
   if (target.kind == FieldTarget::Kind::kStatic) return target.type;
   if (target.kind != FieldTarget::Kind::kProperty || target.obj == nullptr)
     return nullptr;

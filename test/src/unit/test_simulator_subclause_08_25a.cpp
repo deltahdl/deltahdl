@@ -753,6 +753,31 @@ TEST(ClassSim,
   }
 }
 
+TEST(ClassSim,
+     ABaseTypeParameterBoundToATypeOfTheSameWidthTakesItsSignAndState) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("class C #(type T = bit [7:0]);\n"
+                 "  T x;\n"
+                 "endclass\n"
+                 "class D4 #(type P = C#(bit [7:0])) extends P; endclass\n"
+                 "class ES extends D4 #(C#(byte)); endclass\n"
+                 "class EL extends D4 #(C#(logic [7:0])); endclass\n"
+                 "class EB extends D4 #(C#(bit [7:0])); endclass\n"
+                 "module t;\n"
+                 "  ES s; EL l; EB b;\n"
+                 "  initial begin\n"
+                 "    s = new; l = new; b = new;\n"
+                 "    $display(\"%b %b %b\", s.x, l.x, b.x);\n"
+                 "    s.x = 8'hFF; l.x = 8'hFF; b.x = 8'hFF;\n"
+                 "    $display(\"%0d %0d %0d\", s.x, l.x, b.x);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "00000000 xxxxxxxx 00000000\n-1 255 255\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ClassSim, TypeParameterClassPropertyBuiltInTheConstructor) {
   EXPECT_EQ(RunAndGet("class Item;\n"
                       "  int v = 12;\n"
