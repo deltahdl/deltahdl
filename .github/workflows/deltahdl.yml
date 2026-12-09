@@ -1522,7 +1522,7 @@ jobs:
           - '16'
           - '17'
           - '18'
-  build-macos-26-arm64-clang:
+  build-macos-27-arm64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
@@ -1530,7 +1530,7 @@ jobs:
     needs:
       - assert-coverage
       - cache-googletest
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v5
       - name: Install tools
@@ -1576,7 +1576,7 @@ jobs:
       - name: Upload build
         uses: actions/upload-artifact@v7
         with:
-          name: build-macos-26-arm64-clang
+          name: build-macos-27-arm64-clang
           path: build/
           retention-days: 1
   build-tsan:
@@ -2523,16 +2523,16 @@ jobs:
           - 37
           - 38
           - 39
-  integration-test-macos-26-arm64-clang:
+  integration-test-macos-27-arm64-clang:
     if: ${{ !cancelled() && !failure() }}
-    needs: build-macos-26-arm64-clang
-    runs-on: macos-26
+    needs: build-macos-27-arm64-clang
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v5
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-macos-26-arm64-clang
+          name: build-macos-27-arm64-clang
           path: build/
       - name: Fix permissions
         run: >-
@@ -3014,7 +3014,7 @@ jobs:
       && github.ref_name == 'main'
     needs:
       - build-asan-ubsan
-      - build-macos-26-arm64-clang
+      - build-macos-27-arm64-clang
       - build-tsan
       - build-ubuntu-26-04-x86-64-clang
       - build-ubuntu-26-04-x86-64-gcc
@@ -3101,7 +3101,7 @@ jobs:
       - clang-include-cleaner-headers
       - prune-ccache
       - supplemental-e2e-test-asan-ubsan
-      - supplemental-e2e-test-macos-26-arm64-clang
+      - supplemental-e2e-test-macos-27-arm64-clang
       - supplemental-e2e-test-tsan
       - supplemental-e2e-test-ubuntu-26-04-x86-64-clang
       - supplemental-e2e-test-ubuntu-26-04-x86-64-gcc
@@ -3128,7 +3128,7 @@ jobs:
       - name: Download macOS build
         uses: actions/download-artifact@v8
         with:
-          name: build-macos-26-arm64-clang
+          name: build-macos-27-arm64-clang
           path: macos-build/
       - id: version
         name: Generate version from UTC time
@@ -3329,16 +3329,16 @@ jobs:
           name: profraw-sv-tests
           path: profraw/
           retention-days: 1
-  run-sv-tests-macos-26-arm64-clang:
+  run-sv-tests-macos-27-arm64-clang:
     if: >-
       !cancelled()
-      && needs.integration-test-macos-26-arm64-clang.result == 'success'
-      && needs.unit-test-macos-26-arm64-clang.result == 'success'
+      && needs.integration-test-macos-27-arm64-clang.result == 'success'
+      && needs.unit-test-macos-27-arm64-clang.result == 'success'
     needs:
       - cache-sv-tests
-      - integration-test-macos-26-arm64-clang
-      - unit-test-macos-26-arm64-clang
-    runs-on: macos-26
+      - integration-test-macos-27-arm64-clang
+      - unit-test-macos-27-arm64-clang
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v5
       - name: Restore sv-tests cache
@@ -3350,7 +3350,7 @@ jobs:
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-macos-26-arm64-clang
+          name: build-macos-27-arm64-clang
           path: build/
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
@@ -3567,18 +3567,18 @@ jobs:
         run: chmod +x build/src/deltahdl
       - name: Supplemental E2E tests
         run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
-  supplemental-e2e-test-macos-26-arm64-clang:
+  supplemental-e2e-test-macos-27-arm64-clang:
     if: >-
       !cancelled()
-      && needs.run-sv-tests-macos-26-arm64-clang.result == 'success'
-    needs: run-sv-tests-macos-26-arm64-clang
-    runs-on: macos-26
+      && needs.run-sv-tests-macos-27-arm64-clang.result == 'success'
+    needs: run-sv-tests-macos-27-arm64-clang
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v5
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-macos-26-arm64-clang
+          name: build-macos-27-arm64-clang
           path: build/
       - name: Fix permissions
         run: chmod +x build/src/deltahdl
@@ -3840,16 +3840,16 @@ jobs:
           - 37
           - 38
           - 39
-  unit-test-macos-26-arm64-clang:
+  unit-test-macos-27-arm64-clang:
     if: ${{ !cancelled() && !failure() }}
-    needs: build-macos-26-arm64-clang
-    runs-on: macos-26
+    needs: build-macos-27-arm64-clang
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v5
       - name: Download build
         uses: actions/download-artifact@v8
         with:
-          name: build-macos-26-arm64-clang
+          name: build-macos-27-arm64-clang
           path: build/
       - name: Fix permissions
         run: >-
