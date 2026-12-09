@@ -9,10 +9,12 @@ sync    points the worktree build-local/tree at REV (HEAD by default), discards 
         change in it, then copies each FILE over REPO_PATH. --stage DIR copies every file
         of DIR over the tracked path that has the same base name, and fails when a base
         name matches no tracked file or more than one.
-build   configures build-local/out (Homebrew LLVM clang++, Debug, as CI's unit
-        builds; later runs regenerate it so a synced CMakeLists.txt takes effect)
-        and builds the named CMake targets, such as deltahdl or
-        test_simulator_subclause_07_04_04d.
+build   configures build-local/out (Debug, as CI's unit builds, with the clang++ of
+        Homebrew's llvm@N, N being the major the synced commit's
+        .github/actions/install-llvm defaults to, so that it compiles with CI's
+        release; later runs regenerate it so a synced CMakeLists.txt takes effect,
+        and configure it afresh when that compiler changes) and builds the named
+        CMake targets, such as deltahdl or test_simulator_subclause_07_04_04d.
 test    builds one unit or integration test target and runs its binary, passing
         --gtest_filter when a pattern is given.
 run     builds the deltahdl binary and runs it with the arguments given.
@@ -24,6 +26,7 @@ DELTAHDL_LOCAL_SANITIZERS=ON to build with ASan and UBSan as CI's test shards do
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -33,8 +36,8 @@ REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / "build-local"
 TREE = ROOT / "tree"
 OUT = ROOT / "out"
-CXX = os.environ.get("DELTAHDL_LOCAL_CXX", "/opt/homebrew/opt/llvm/bin/clang++")
-CC = os.environ.get("DELTAHDL_LOCAL_CC", "/opt/homebrew/opt/llvm/bin/clang")
+LLVM_ACTION = Path(".github/actions/install-llvm/action.yml")
+LLVM_MAJOR = re.compile(r"^  major:\n    default: '(\d+)'$", re.M)
 SANITIZERS = os.environ.get("DELTAHDL_LOCAL_SANITIZERS", "OFF")
 JOBS = str(os.cpu_count() or 4)
 
@@ -96,15 +99,44 @@ def sync(args):
     print(f"build-local/tree is {rev} with {len(laid)} file(s) laid over it", flush=True)
 
 
+def compilers():
+    if "DELTAHDL_LOCAL_CXX" in os.environ and "DELTAHDL_LOCAL_CC" in os.environ:
+        return os.environ["DELTAHDL_LOCAL_CXX"], os.environ["DELTAHDL_LOCAL_CC"]
+    found = LLVM_MAJOR.search((TREE / LLVM_ACTION).read_text())
+    if not found:
+        sys.exit(f"found no default major in {LLVM_ACTION} at build-local/tree")
+    major = found.group(1)
+    bin_dir = Path(f"/opt/homebrew/opt/llvm@{major}/bin")
+    cxx = os.environ.get("DELTAHDL_LOCAL_CXX", str(bin_dir / "clang++"))
+    cc = os.environ.get("DELTAHDL_LOCAL_CC", str(bin_dir / "clang"))
+    for compiler in (cxx, cc):
+        if not os.access(compiler, os.X_OK):
+            sys.exit(f"{compiler} is missing: CI builds this commit with LLVM {major}, so run "
+                     f"'brew install llvm@{major}', or set DELTAHDL_LOCAL_CXX and DELTAHDL_LOCAL_CC")
+    return cxx, cc
+
+
+def cached_compiler():
+    for line in (OUT / "CMakeCache.txt").read_text().splitlines():
+        if line.startswith("CMAKE_CXX_COMPILER:"):
+            return line.split("=", 1)[1]
+    return None
+
+
 def configure():
     if not (TREE / ".git").exists():
         sys.exit("build-local/tree does not exist yet: run sync first")
+    cxx, cc = compilers()
     if (OUT / "CMakeCache.txt").exists():
-        run(["cmake", "-S", TREE, "-B", OUT])
-        return
+        cached = cached_compiler()
+        if cached == cxx:
+            run(["cmake", "-S", TREE, "-B", OUT])
+            return
+        print(f"build-local/out was configured with {cached}; configuring it afresh with {cxx}", flush=True)
+        shutil.rmtree(OUT)
     generator = ["-G", "Ninja"] if shutil.which("ninja") else []
     run(["cmake", "-S", TREE, "-B", OUT, *generator,
-         f"-DCMAKE_CXX_COMPILER={CXX}", f"-DCMAKE_C_COMPILER={CC}",
+         f"-DCMAKE_CXX_COMPILER={cxx}", f"-DCMAKE_C_COMPILER={cc}",
          "-DCMAKE_BUILD_TYPE=Debug",
          "-DCMAKE_CXX_FLAGS_DEBUG=-gline-tables-only",
          "-DCMAKE_C_FLAGS_DEBUG=-gline-tables-only",
