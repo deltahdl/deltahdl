@@ -1,27 +1,30 @@
 ---
 description: >-
-  Install the newest g++/gcc reachable from this runner (adding the
-  ubuntu-toolchain-r test PPA so the newest release is available even when the
-  base image's default lags) and symlink unversioned names. Nothing is pinned:
-  the highest g++-N major available wins.
+  Install the newest GCC release from Homebrew and link unversioned gcc and
+  g++ to it in /usr/local/bin, ahead of the system's in /usr/bin. Ubuntu's
+  archive and the ubuntu-toolchain-r PPA trail GCC's releases (on Ubuntu
+  26.04 both offered only a GCC 16 snapshot from before 16.1 when 16.2 was
+  out), and every tool deltahdl.yml uses is its newest release.
 name: Install GCC
 runs:
   steps:
-    - name: Install newest GCC
+    - name: Install the newest GCC from Homebrew
+      uses: ./.github/actions/install-homebrew-formulae
+      with:
+        formulae: gcc
+    - name: Link unversioned gcc and g++
       run: |
-        sudo apt-get update
-        sudo apt-get install -y software-properties-common
-        sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
-        sudo apt-get update
-        ver=$(apt-cache search --names-only '^g\+\+-[0-9]+$' |
-          grep -oE 'g\+\+-[0-9]+' | grep -oE '[0-9]+$' | sort -n | tail -1)
-        if [ -z "${ver}" ]; then
-          echo "::error::no versioned g++ package found"
+        brew=/home/linuxbrew/.linuxbrew/bin/brew
+        ver=$("${brew}" list --versions gcc | awk '{print $2}' | cut -d. -f1)
+        if ! echo "${ver}" | grep -qE '^[0-9]+$'; then
+          echo "::error::could not read the installed GCC major: '${ver}'"
           exit 1
         fi
-        echo "Installing newest GCC: ${ver}"
-        sudo apt-get install -y "g++-${ver}" "gcc-${ver}"
-        sudo ln -sf "/usr/bin/g++-${ver}" /usr/bin/g++
-        sudo ln -sf "/usr/bin/gcc-${ver}" /usr/bin/gcc
+        prefix=$("${brew}" --prefix gcc)
+        sudo ln -sf "${prefix}/bin/g++-${ver}" /usr/local/bin/g++
+        sudo ln -sf "${prefix}/bin/gcc-${ver}" /usr/local/bin/gcc
+        command -v g++ gcc
+        g++ --version
+        gcc --version
       shell: bash
   using: composite

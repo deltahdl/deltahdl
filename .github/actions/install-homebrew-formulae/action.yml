@@ -1,0 +1,31 @@
+---
+description: >-
+  Install the newest release of each Homebrew formula named, from the Homebrew
+  the Ubuntu runner image carries but leaves off PATH, and link every
+  executable those formulae install into /usr/local/bin, which PATH searches
+  before /usr/bin, so that only the tools named shadow the system's. Ubuntu's
+  own archive trails upstream releases, and every tool deltahdl.yml uses is
+  its newest release; Homebrew updates itself before installing, so the
+  formulae are the newest it knows of.
+inputs:
+  formulae:
+    description: Space-separated Homebrew formula names.
+    required: true
+name: Install Homebrew formulae
+runs:
+  steps:
+    - env:
+        INPUT_FORMULAE: ${{ inputs.formulae }}
+      name: Install the formulae and link their executables
+      run: |
+        brew=/home/linuxbrew/.linuxbrew/bin/brew
+        "${brew}" install ${INPUT_FORMULAE}
+        for formula in ${INPUT_FORMULAE}; do
+          "${brew}" list --versions "${formula}"
+          for tool in "$("${brew}" --prefix "${formula}")"/bin/*; do
+            sudo ln -sf "${tool}" "/usr/local/bin/$(basename "${tool}")"
+            echo "linked /usr/local/bin/$(basename "${tool}") to ${tool}"
+          done
+        done
+      shell: bash
+  using: composite

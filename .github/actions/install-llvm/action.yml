@@ -4,25 +4,20 @@ description: >-
   binary names so callers never name a version. Which packages arrive is the
   caller's choice and defaults to the whole toolchain (clang, clang-tidy,
   clang-format, lld, llvm-cov, llvm-profdata) plus the compiler-rt profile
-  runtime. The release is this file's to choose: a caller that passes no major
-  gets the major named below, and it changes when a commit here changes it.
+  runtime. A caller that passes no major gets the newest stable release,
+  discovered at run time, since every tool deltahdl.yml uses is its newest
+  release; what a new release reports in code no commit touched is fixed in a
+  later commit rather than held off by naming an older major here.
 inputs:
   major:
-    default: '22'
+    default: ''
     description: >-
-      LLVM major version to install. Pass the major output of an earlier call
-      to install exactly what that call installed, which is what two jobs
+      LLVM major version to install. Left empty, the newest stable major is
+      discovered at run time. Pass the major output of an earlier call to
+      install exactly what that call installed, which is what two jobs
       exchanging compiled artifacts need: a release landing between them
       otherwise leaves the second job compiling against the first job's
-      objects with a different compiler. Passed empty, the newest stable major
-      is discovered at run time, which is how the default below is chosen when
-      it is raised. The default is a number rather than empty because
-      clang-format and clang-tidy judge the whole tree rather than a diff, so
-      a release published between two pushes re-judges code no commit touched:
-      LLVM 23 reported 930 clang-tidy diagnostics and one clang-format
-      violation against a tree LLVM 22 passed, and every build, supplemental
-      e2e and sv-tests job behind those gates was skipped. Raising it is its
-      own commit, carrying whatever the tree owes the new release.
+      objects with a different compiler.
     required: false
   packages:
     default: >-
