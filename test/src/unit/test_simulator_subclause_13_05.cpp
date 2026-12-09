@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
@@ -865,6 +866,113 @@ TEST(SubroutineCallArgWriteback,
                        f),
             "5 0 7 40 50 6 9 40\n");
   EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(
+    SubroutineCallArgWriteback,
+    AnOutputActualNamingTheCallingMethodsPropertyIsWrittenBesideAModuleVariable) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  int w, z, y;\n"
+                "  task mout(output int o); o = 11; endtask\n"
+                "  task mio(inout int io); io = io * 2; endtask\n"
+                "  function void fout(output int o); o = 12; endfunction\n"
+                "  class B;\n"
+                "    task addt(input int a, output int o); o = a + 8; endtask\n"
+                "    task dbl(inout int io); io = io * 2; endtask\n"
+                "  endclass\n"
+                "  class A;\n"
+                "    int w = 1;\n"
+                "    int z = 7;\n"
+                "    int y = 3;\n"
+                "    function void setw(output int o); o = 9; endfunction\n"
+                "    task via();\n"
+                "      B b = new;\n"
+                "      b.addt(40, w);\n"
+                "      b.dbl(z);\n"
+                "      $display(\"other %0d %0d\", w, z);\n"
+                "      setw(w);\n"
+                "      $display(\"own %0d\", w);\n"
+                "      mout(w);\n"
+                "      mio(z);\n"
+                "      fout(y);\n"
+                "      $display(\"mod %0d %0d %0d\", w, z, y);\n"
+                "    endtask\n"
+                "  endclass\n"
+                "  initial begin\n"
+                "    static A a = new;\n"
+                "    w = 100; z = 200; y = 300;\n"
+                "    a.via();\n"
+                "    $display(\"module %0d %0d %0d\", w, z, y);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "other 48 14\nown 9\nmod 11 28 12\nmodule 100 200 300\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(SubroutineCallArgWriteback,
+     AnOutputActualNamingTheCallingMethodsPropertyIsWrittenInEachPlace) {
+  const std::pair<std::string, std::string> kCases[] = {
+      {"int w;\n"
+       "task uout(output int o); o = 11; endtask\n"
+       "class A;\n"
+       "  int w = 1;\n"
+       "  task via(); uout(w); endtask\n"
+       "endclass\n"
+       "module t;\n"
+       "  initial begin\n"
+       "    static A a = new;\n"
+       "    w = 100;\n"
+       "    a.via();\n"
+       "    $display(\"%0d %0d\", a.w, w);\n"
+       "  end\n"
+       "endmodule\n",
+       "11 100\n"},
+      {"package pk;\n"
+       "  int w;\n"
+       "  task pout(output int o); o = 11; endtask\n"
+       "  class A;\n"
+       "    int w = 1;\n"
+       "    task via(); pout(w); endtask\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module t;\n"
+       "  import pk::*;\n"
+       "  initial begin\n"
+       "    static A a = new;\n"
+       "    pk::w = 100;\n"
+       "    a.via();\n"
+       "    $display(\"%0d %0d\", a.w, pk::w);\n"
+       "  end\n"
+       "endmodule\n",
+       "11 100\n"},
+      {"module t;\n"
+       "  logic [7:0] w;\n"
+       "  int arr [3];\n"
+       "  task mout4(output logic [3:0] o); o = 4'hA; endtask\n"
+       "  task mouti(output int o); o = 55; endtask\n"
+       "  class A;\n"
+       "    logic [7:0] w = 8'h00;\n"
+       "    int arr [3];\n"
+       "    task via(); mout4(w[3:0]); mouti(arr[1]); endtask\n"
+       "  endclass\n"
+       "  initial begin\n"
+       "    static A a = new;\n"
+       "    w = 8'hFF; arr[1] = 7;\n"
+       "    a.via();\n"
+       "    $display(\"%h %0d %h %0d\", a.w, a.arr[1], w, arr[1]);\n"
+       "  end\n"
+       "endmodule\n",
+       "0a 55 ff 7\n"},
+  };
+  for (const auto& [source, expected] : kCases) {
+    SCOPED_TRACE(source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(source, f), expected);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
 }
 
 }  // namespace

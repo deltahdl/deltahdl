@@ -290,9 +290,16 @@ bool StoreNestedClassArrayPattern(const ClassArrayRef& dst, const Expr* rhs,
 
 }  // namespace
 
+static bool LocalHoldsName(std::string_view name, SimContext& ctx) {
+  return ctx.FindLocalVariable(name) != nullptr ||
+         ctx.FindQueue(name) != nullptr ||
+         ctx.FindAssocArray(name) != nullptr ||
+         ctx.FindArrayInfo(name) != nullptr;
+}
+
 bool NamesOwnArrayProperty(const Expr* base, SimContext& ctx) {
   if (base == nullptr || base->kind != ExprKind::kIdentifier ||
-      ctx.FindLocalVariable(base->text) != nullptr)
+      LocalHoldsName(base->text, ctx))
     return false;
   const ClassObject* self = ctx.CurrentThis();
   return self != nullptr &&
@@ -301,7 +308,7 @@ bool NamesOwnArrayProperty(const Expr* base, SimContext& ctx) {
 
 static bool ResolveBareClassArray(const Expr* base, SimContext& ctx,
                                   ClassArrayRef& out) {
-  if (ctx.FindLocalVariable(base->text) != nullptr) return false;
+  if (LocalHoldsName(base->text, ctx)) return false;
   ClassObject* self = ctx.CurrentThis();
   const ClassTypeInfo* type =
       self != nullptr ? self->type : ctx.CurrentMethodClass();
@@ -309,7 +316,7 @@ static bool ResolveBareClassArray(const Expr* base, SimContext& ctx,
   const auto* prop = FindClassArrayProperty(type, base->text);
   if (prop == nullptr || (self == nullptr && !prop->is_static)) return false;
   out = MakeRef(self, type, prop, true);
-  if (auto* size = ctx.FindVariable(ClassArraySizeKey(base->text)))
+  if (auto* size = ctx.FindLocalVariable(ClassArraySizeKey(base->text)))
     out.size = static_cast<uint32_t>(size->value.ToUint64());
   return true;
 }
@@ -380,7 +387,7 @@ Logic4Vec ReadClassArrayElement(const ClassArrayRef& ref, int64_t index,
   if (!IndexInRange(ref, index)) return ElementDefault(*ref.prop, arena);
   std::string key = ClassArrayRefElementKey(ref, index);
   if (ref.bare) {
-    if (auto* local = ctx.FindVariable(key)) return local->value;
+    if (auto* local = ctx.FindLocalVariable(key)) return local->value;
   }
   if (ref.static_owner != nullptr) {
     const Logic4Vec* held = FindSlot(ref, key);

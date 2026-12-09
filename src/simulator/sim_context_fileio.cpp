@@ -98,6 +98,7 @@ QueueObject* SimContext::FindQueue(std::string_view name) {
     auto local = frame->queues.find(name);
     if (local != frame->queues.end()) return local->second;
   }
+  if (MethodPropertyHides(name)) return nullptr;
   for (const std::string& key : ScopedObjectKeys(name)) {
     auto it = queues_.find(key);
     if (it != queues_.end()) return it->second;
@@ -146,6 +147,7 @@ AssocArrayObject* SimContext::FindAssocArray(std::string_view name) {
     auto local = frame->assoc_arrays.find(name);
     if (local != frame->assoc_arrays.end()) return local->second;
   }
+  if (MethodPropertyHides(name)) return nullptr;
   for (const std::string& key : ScopedObjectKeys(name)) {
     auto it = assoc_arrays_.find(key);
     if (it != assoc_arrays_.end()) return it->second;

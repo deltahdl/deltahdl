@@ -709,10 +709,18 @@ static bool TryPropertyElementOrInstanceSelect(const Expr* expr,
          TryInterfaceInstancePathHandle(expr, ctx, arena, result);
 }
 
+static const Expr* SelectRoot(const Expr* base) {
+  while (base != nullptr && base->kind == ExprKind::kSelect &&
+         base->index_end == nullptr)
+    base = base->base;
+  return base;
+}
+
 Logic4Vec EvalSelect(const Expr* expr, SimContext& ctx, Arena& arena) {
   Logic4Vec result;
   if (TryStructArrayMemberSelect(expr, ctx, arena, result)) return result;
-  if (expr->index_end == nullptr && NamesOwnArrayProperty(expr->base, ctx)) {
+  if (expr->index_end == nullptr &&
+      NamesOwnArrayProperty(SelectRoot(expr->base), ctx)) {
     auto idx_val = EvalExpr(expr->index, ctx, arena);
     if (!HasUnknownBits(idx_val) &&
         TryClassArrayElementSelect(expr, SelectBoundValue(idx_val), ctx, arena,

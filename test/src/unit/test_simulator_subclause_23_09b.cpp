@@ -1,0 +1,370 @@
+#include <gtest/gtest.h>
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "fixture_simulator.h"
+
+using namespace delta;
+
+namespace {
+
+TEST(ScopeRulesSim,
+     AModuleSubroutineCalledFromAMethodReachesTheModulesVariable) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module m;\n"
+          "  logic [31:0] a;\n"
+          "  function void g(); a = 32'h1234_5678; endfunction\n"
+          "  function logic [31:0] rd(); return a; endfunction\n"
+          "  task tk(); a = 32'hCAFE_F00D; endtask\n"
+          "  class K;\n"
+          "    logic [63:0] a;\n"
+          "    function void u(); g(); endfunction\n"
+          "    function logic [31:0] r(); return rd(); endfunction\n"
+          "    task v(); tk(); endtask\n"
+          "  endclass\n"
+          "  class S;\n"
+          "    static logic [63:0] a;\n"
+          "    static function void su(); g(); endfunction\n"
+          "  endclass\n"
+          "  K k;\n"
+          "  initial begin\n"
+          "    k = new; k.a = 64'h1111_2222_3333_4444; a = 32'h5555_6666;\n"
+          "    $display(\"r %h\", k.r());\n"
+          "    k.u(); $display(\"u %h %h\", a, k.a);\n"
+          "    k.v(); $display(\"v %h %h\", a, k.a);\n"
+          "    a = 0; S::a = 64'h77; S::su(); $display(\"su %h %h\", a, "
+          "S::a);\n"
+          "    a = 0; g(); $display(\"g %h\", a);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "r 55556666\nu 12345678 1111222233334444\nv cafef00d 1111222233334444\n"
+      "su 12345678 0000000000000077\ng 12345678\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ScopeRulesSim,
+     AUnitOrPackageSubroutineCalledFromAMethodReachesItsOwnScopesVariable) {
+  const std::string kSources[] = {
+      "logic [31:0] a;\n"
+      "function void g(); a = 32'h1234_5678; endfunction\n"
+      "function logic [31:0] rd(); return a; endfunction\n"
+      "task tk(); a = 32'hCAFE_F00D; endtask\n"
+      "class K;\n"
+      "  logic [63:0] a;\n"
+      "  function void u(); g(); endfunction\n"
+      "  function logic [31:0] r(); return rd(); endfunction\n"
+      "  task v(); tk(); endtask\n"
+      "endclass\n"
+      "module m;\n"
+      "  K k;\n"
+      "  initial begin\n"
+      "    k = new; k.a = 64'h1111_2222_3333_4444; a = 32'h5555_6666;\n"
+      "    $display(\"r %h\", k.r());\n"
+      "    k.u(); $display(\"u %h %h\", a, k.a);\n"
+      "    k.v(); $display(\"v %h %h\", a, k.a);\n"
+      "  end\n"
+      "endmodule\n",
+      "package pk;\n"
+      "  logic [31:0] a;\n"
+      "  function void g(); a = 32'h1234_5678; endfunction\n"
+      "  function logic [31:0] rd(); return a; endfunction\n"
+      "  task tk(); a = 32'hCAFE_F00D; endtask\n"
+      "  class K;\n"
+      "    logic [63:0] a;\n"
+      "    function void u(); g(); endfunction\n"
+      "    function logic [31:0] r(); return rd(); endfunction\n"
+      "    task v(); tk(); endtask\n"
+      "  endclass\n"
+      "endpackage\n"
+      "module m;\n"
+      "  import pk::*;\n"
+      "  K k;\n"
+      "  initial begin\n"
+      "    k = new; k.a = 64'h1111_2222_3333_4444; pk::a = 32'h5555_6666;\n"
+      "    $display(\"r %h\", k.r());\n"
+      "    k.u(); $display(\"u %h %h\", pk::a, k.a);\n"
+      "    k.v(); $display(\"v %h %h\", pk::a, k.a);\n"
+      "  end\n"
+      "endmodule\n",
+  };
+  for (const std::string& source : kSources) {
+    SCOPED_TRACE(source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(source, f),
+              "r 55556666\nu 12345678 1111222233334444\n"
+              "v cafef00d 1111222233334444\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(ScopeRulesSim, AMethodsBareArrayReadIsItsPropertyBesideAModuleArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module m;\n"
+          "  int arr [3];\n"
+          "  int dyn [];\n"
+          "  logic [7:0] two [2][2];\n"
+          "  class A;\n"
+          "    int arr [3];\n"
+          "    int dyn [];\n"
+          "    logic [7:0] two [2][2];\n"
+          "    function void w();\n"
+          "      arr[1] = 44; dyn = new[2]; dyn[1] = 55; two[1][0] = 8'h66;\n"
+          "    endfunction\n"
+          "    function string r();\n"
+          "      return $sformatf(\"%0d %0d %0d %h\", arr[1], dyn.size(),\n"
+          "                       dyn[1], two[1][0]);\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  A a;\n"
+          "  initial begin\n"
+          "    a = new; arr[1] = 1; dyn = new[5]; dyn[1] = 2;\n"
+          "    two[1][0] = 8'h03;\n"
+          "    a.w();\n"
+          "    $display(\"method %s\", a.r());\n"
+          "    $display(\"handle %0d %0d %0d %h\", a.arr[1], a.dyn.size(),\n"
+          "             a.dyn[1], a.two[1][0]);\n"
+          "    $display(\"module %0d %0d %0d %h\", arr[1], dyn.size(), "
+          "dyn[1],\n"
+          "             two[1][0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "method 44 2 55 66\nhandle 44 2 55 66\nmodule 1 5 2 03\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ScopeRulesSim,
+     AMethodsBareArrayReadIsItsPropertyBesideAUnitOrPackageArray) {
+  const std::vector<std::pair<std::string, std::string>> kCases = {
+      {"int arr [3];\n"
+       "class A;\n"
+       "  int arr [3];\n"
+       "  function int r0(); return arr[0]; endfunction\n"
+       "  function void w0(); arr[0] = 44; endfunction\n"
+       "endclass\n"
+       "module m;\n"
+       "  A a;\n"
+       "  initial begin\n"
+       "    a = new; arr[0] = 1;\n"
+       "    a.w0();\n"
+       "    $display(\"%0d %0d %0d\", a.r0(), arr[0], a.arr[0]);\n"
+       "  end\n"
+       "endmodule\n",
+       "44 1 44\n"},
+      {"package pk;\n"
+       "  int arr [3];\n"
+       "  class A;\n"
+       "    int arr [3];\n"
+       "    function int r0(); return arr[0]; endfunction\n"
+       "    function void w0(); arr[0] = 44; endfunction\n"
+       "  endclass\n"
+       "endpackage\n"
+       "module m;\n"
+       "  pk::A a;\n"
+       "  initial begin\n"
+       "    a = new; pk::arr[0] = 1;\n"
+       "    a.w0();\n"
+       "    $display(\"%0d %0d %0d\", a.r0(), pk::arr[0], a.arr[0]);\n"
+       "  end\n"
+       "endmodule\n",
+       "44 1 44\n"},
+  };
+  for (const auto& [source, expected] : kCases) {
+    SCOPED_TRACE(source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(source, f), expected);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+constexpr const char* kOuterArrays =
+    "int arr [3] = '{100, 200, 300};\n"
+    "int dyn [] = '{1, 2, 3, 4, 5};\n"
+    "int q [$] = '{1, 2, 3, 4, 5, 6};\n"
+    "int aa [int] = '{1:1, 7:7, 9:9};\n"
+    "logic [7:0] two [2][2] = '{'{8'h01, 8'h02}, '{8'h03, 8'h04}};\n";
+
+constexpr const char* kArrayPropertyClass =
+    "class A;\n"
+    "  int arr [3];\n"
+    "  int dyn [];\n"
+    "  int q [$];\n"
+    "  int aa [int];\n"
+    "  logic [7:0] two [2][2];\n"
+    "  function void w();\n"
+    "    arr = '{5, 1, 9}; dyn = new[2]; dyn[0] = 3; dyn[1] = 7;\n"
+    "    q = '{4, 6}; q.push_back(2); aa[2] = 8; two[1][0] = 8'h66;\n"
+    "  endfunction\n"
+    "  function string red();\n"
+    "    int f [$], fi [$], mn [$], mx [$];\n"
+    "    f = arr.find(x) with (x > 4);\n"
+    "    fi = arr.find_index(x) with (x == 9);\n"
+    "    mn = arr.min();\n"
+    "    mx = dyn.max();\n"
+    "    return $sformatf(\"%0d %0d %0d %0d %0d %0d %0d %0d\", arr.sum(),\n"
+    "                     dyn.sum(), arr.product(), f.size(), f.sum(), fi[0],\n"
+    "                     mn[0], mx[0]);\n"
+    "  endfunction\n"
+    "  function string sz();\n"
+    "    return $sformatf(\"%0d %0d %0d %0d %0d %0d %0d %h\", dyn.size(),\n"
+    "                     q.size(), q[2], aa.num(), aa[2], $size(arr),\n"
+    "                     $size(dyn), two[1][0]);\n"
+    "  endfunction\n"
+    "  function int fe();\n"
+    "    int s = 0;\n"
+    "    foreach (arr[i]) s += arr[i] * (i + 1);\n"
+    "    return s;\n"
+    "  endfunction\n"
+    "  function string so();\n"
+    "    arr.sort();\n"
+    "    dyn.rsort();\n"
+    "    return $sformatf(\"%0d %0d %0d %0d %0d\", arr[0], arr[1], arr[2],\n"
+    "                     dyn[0], dyn[1]);\n"
+    "  endfunction\n"
+    "endclass\n";
+
+std::string ArrayPropertyRun(const std::string& outer) {
+  return "  " + outer +
+         "A a;\n"
+         "  initial begin\n"
+         "    a = new;\n"
+         "    a.w();\n"
+         "    $display(\"red %s\", a.red());\n"
+         "    $display(\"sz %s\", a.sz());\n"
+         "    $display(\"fe %0d\", a.fe());\n"
+         "    $display(\"so %s\", a.so());\n"
+         "    $display(\"outer %0d %0d %0d %0d %0d %h\", " +
+         outer + "arr[0], " + outer + "arr.sum(), " + outer + "dyn.size(), " +
+         outer + "q.size(), " + outer + "aa.num(), " + outer +
+         "two[1][0]);\n"
+         "  end\n";
+}
+
+TEST(ScopeRulesSim, AMethodsBareArrayPropertyIsItsOwnBesideAnOuterArray) {
+  const std::string arrays = kOuterArrays;
+  const std::string cls = kArrayPropertyClass;
+  const std::vector<std::string> kSources = {
+      "module m;\n" + arrays + cls + ArrayPropertyRun("") + "endmodule\n",
+      arrays + cls + "module m;\n" + ArrayPropertyRun("") + "endmodule\n",
+      "package pk;\n" + arrays + cls + "endpackage\nmodule m;\n" +
+          ArrayPropertyRun("pk::") + "endmodule\n",
+  };
+  for (const std::string& source : kSources) {
+    SCOPED_TRACE(source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(source, f),
+              "red 15 10 45 2 14 2 1 7\nsz 2 3 2 1 8 3 2 66\nfe 34\n"
+              "so 1 5 9 7 3\n"
+              "outer 100 600 5 6 3 03\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+constexpr const char* kLocalArrayClass =
+    "  class A;\n"
+    "    int arr [3];\n"
+    "    int dyn [];\n"
+    "    function void init(); arr = '{5, 1, 9}; dyn = new[2]; endfunction\n"
+    "    function string fdyn(int dyn []);\n"
+    "      return $sformatf(\"%0d %0d\", dyn.size(), dyn[1]);\n"
+    "    endfunction\n"
+    "    function string ldyn();\n"
+    "      int dyn [] = new[7];\n"
+    "      dyn[1] = 3;\n"
+    "      return $sformatf(\"%0d %0d\", dyn.size(), dyn[1]);\n"
+    "    endfunction\n"
+    "    function int lret(); int dyn []; dyn = new[6]; return dyn.size();\n"
+    "    endfunction\n"
+    "    function int own(); return arr.sum() + dyn.size(); endfunction\n";
+
+TEST(ScopeRulesSim, AMethodsFormalOrLocalArrayIsNotItsPropertyOfTheName) {
+  const std::string cls = kLocalArrayClass;
+  const std::string run =
+      "  A a;\n"
+      "  initial begin\n"
+      "    int d [];\n"
+      "    d = new[4]; d[1] = 11;\n"
+      "    a = new;\n"
+      "    a.init();\n";
+  const std::vector<std::pair<std::string, std::string>> kCases = {
+      {"module m;\n" + cls + "  endclass\n" + run +
+           "    $display(\"%s | %s | %0d | %0d\", a.fdyn(d), a.ldyn(), "
+           "a.lret(),\n"
+           "             a.own());\n"
+           "  end\n"
+           "endmodule\n",
+       "4 11 | 7 3 | 6 | 17\n"},
+      {"module m;\n"
+       "  int arr [3] = '{100, 200, 300};\n"
+       "  int dyn [] = '{1, 2, 3, 4, 5};\n"
+       "  function automatic int msum(); return arr.sum() + dyn.size();\n"
+       "  endfunction\n" +
+           cls +
+           "    function int csum(); return msum(); endfunction\n"
+           "  endclass\n" +
+           run +
+           "    $display(\"%s | %s | %0d | %0d | %0d | %0d\", a.fdyn(d), "
+           "a.ldyn(),\n"
+           "             a.lret(), a.own(), a.csum(), msum());\n"
+           "  end\n"
+           "endmodule\n",
+       "4 11 | 7 3 | 6 | 17 | 605 | 605\n"},
+  };
+  for (const auto& [source, expected] : kCases) {
+    SCOPED_TRACE(source);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(source, f), expected);
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(ScopeRulesSim,
+     StaticAndResizedArrayPropertiesAreTheClasssBesideModuleItems) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module m;\n"
+          "  int sarr [3] = '{100, 200, 300};\n"
+          "  int sdyn [] = '{1, 2, 3, 4, 5};\n"
+          "  int dyn [] = '{1, 2, 3, 4, 5};\n"
+          "  int q;\n"
+          "  class A;\n"
+          "    static int sarr [3];\n"
+          "    static int sdyn [];\n"
+          "    int dyn [];\n"
+          "    int q [$];\n"
+          "    function new(); dyn = new[2]; q.push_back(4); endfunction\n"
+          "    static function string sw();\n"
+          "      sarr = '{5, 1, 9}; sdyn = new[2]; sdyn[1] = 4;\n"
+          "      return $sformatf(\"%0d %0d %0d %0d\", sarr[1], sarr.sum(),\n"
+          "                       sdyn.size(), sdyn[1]);\n"
+          "    endfunction\n"
+          "    function string ir();\n"
+          "      return $sformatf(\"%0d %0d %0d\", sarr.sum(), sdyn.size(),\n"
+          "                       dyn.size());\n"
+          "    endfunction\n"
+          "    task t(); q.push_back(6); endtask\n"
+          "  endclass\n"
+          "  A a;\n"
+          "  initial begin\n"
+          "    $display(\"static %s\", A::sw());\n"
+          "    a = new;\n"
+          "    a.t();\n"
+          "    $display(\"inst %s %0d %0d\", a.ir(), a.q.size(), a.q[1]);\n"
+          "    $display(\"module %0d %0d %0d %0d\", sarr.sum(), sdyn.size(),\n"
+          "             dyn.size(), q);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "static 1 15 2 4\ninst 15 2 2 2 6\nmodule 600 5 5 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+}  // namespace

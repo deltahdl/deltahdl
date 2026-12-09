@@ -407,6 +407,7 @@ class SimContext : public DeclaredNameTables,
   void PushMethodClass(const ClassTypeInfo* cls);
   void PopMethodClass();
   const ClassTypeInfo* CurrentMethodClass() const;
+  bool MethodPropertyHides(std::string_view name) const;
 
   ImmediateCoverResults& ImmediateCovers() { return immediate_covers_; }
   ConcurrentCoverResults& ConcurrentCovers() { return concurrent_covers_; }

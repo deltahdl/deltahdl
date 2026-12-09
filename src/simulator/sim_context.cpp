@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "common/types.h"
+#include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
 #include "simulator/clocking.h"
@@ -221,6 +222,28 @@ void SimContext::PushMethodClass(const ClassTypeInfo* cls) {
 
 void SimContext::PopMethodClass() {
   if (!method_class_stack_.empty()) method_class_stack_.pop_back();
+}
+
+static bool NamesParameter(const ClassMember* member, std::string_view name) {
+  return member->is_param && member->name == name;
+}
+
+static bool DeclaresParameter(const ClassTypeInfo* cls, std::string_view name) {
+  for (const ClassTypeInfo* t = cls; t != nullptr; t = t->parent) {
+    for (const ClassMember* member : t->decl->members) {
+      if (NamesParameter(member, name)) return true;
+    }
+    for (const ClassMember* member : t->port_param_members) {
+      if (member->name == name) return true;
+    }
+  }
+  return false;
+}
+
+bool SimContext::MethodPropertyHides(std::string_view name) const {
+  const ClassTypeInfo* cls = CurrentMethodClass();
+  return cls != nullptr && cls->FindProperty(name) != nullptr &&
+         !DeclaresParameter(cls, name);
 }
 
 const ClassTypeInfo* SimContext::CurrentMethodClass() const {
@@ -700,6 +723,7 @@ const ArrayInfo* SimContext::FindArrayInfo(std::string_view name) const {
     if (local != frame->arrays.end()) return local->second;
     if (frame->vars.count(name) != 0) return nullptr;
   }
+  if (MethodPropertyHides(name)) return nullptr;
   for (const std::string& key : ScopedObjectKeys(name)) {
     auto it = array_infos_.find(key);
     if (it != array_infos_.end()) return &it->second;

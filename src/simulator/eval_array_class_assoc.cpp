@@ -474,8 +474,8 @@ AssocArrayObject* FindAssocArrayOfName(std::string_view name, SimContext& ctx,
   const ClassTypeInfo* from = ctx.CurrentMethodClass();
   if (from == nullptr && self != nullptr) from = self->type;
   if (from == nullptr) return nullptr;
-  if (ctx.FindVariable(name) != nullptr || ctx.FindQueue(name) != nullptr ||
-      ctx.FindArrayInfo(name) != nullptr) {
+  if (ctx.FindLocalVariable(name) != nullptr ||
+      ctx.FindQueue(name) != nullptr || ctx.FindArrayInfo(name) != nullptr) {
     return nullptr;
   }
   return ResolveOn(self, from, name, ctx, owner);

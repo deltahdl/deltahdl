@@ -172,7 +172,7 @@ const ClassTypeInfo* MethodScopeClass(SimContext& ctx) {
 }
 
 bool LocalShadowsProperty(std::string_view name, SimContext& ctx) {
-  return ctx.FindVariable(name) != nullptr ||
+  return ctx.FindLocalVariable(name) != nullptr ||
          ctx.FindArrayInfo(name) != nullptr ||
          ctx.FindAssocArray(name) != nullptr;
 }

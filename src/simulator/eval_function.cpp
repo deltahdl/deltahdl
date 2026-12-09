@@ -517,6 +517,16 @@ static bool TryDispatchMethodOrLet(const Expr* expr, SimContext& ctx,
   return false;
 }
 
+static void EnterNonMethodBody(SimContext& ctx) {
+  ctx.PushThis(nullptr);
+  ctx.PushMethodClass(nullptr);
+}
+
+static void LeaveNonMethodBody(SimContext& ctx) {
+  ctx.PopMethodClass();
+  ctx.PopThis();
+}
+
 static void RunFunctionBody(const SubroutineTarget& target, const Expr* call,
                             Variable* ret_var, SimContext& ctx, Arena& arena) {
   const ModuleItem* func = target.func;
@@ -569,7 +579,9 @@ Logic4Vec EvalFunctionCall(const Expr* expr, SimContext& ctx, Arena& arena) {
     ret_var->is_real = DeclaredTypeIsReal(func->return_type, ctx);
   }
 
+  EnterNonMethodBody(ctx);
   RunFunctionBody(target, expr, ret_var, ctx, arena);
+  LeaveNonMethodBody(ctx);
   WritebackInCaller(func, expr, ctx, arena);
   result = CallResult(is_void, ret_var, arena);
 
@@ -612,6 +624,7 @@ static const ModuleItem* SetupTaskCallFromIdentifier(const Expr* expr,
   PushTaskCallScope(target, ctx, arena);
   if (is_void_func) ctx.EnterFunction();
   if (!func->func_args.empty()) BindActualsInCaller(func, expr, ctx, arena);
+  EnterNonMethodBody(ctx);
   return func;
 }
 
@@ -630,11 +643,13 @@ const ModuleItem* SetupTaskCall(const Expr* expr, SimContext& ctx,
 
   PushTaskCallScope(target, ctx, arena);
   BindActualsInCaller(func, expr, ctx, arena);
+  EnterNonMethodBody(ctx);
   return func;
 }
 
 void TeardownTaskCall(const ModuleItem* func, const Expr* expr, SimContext& ctx,
                       Arena& arena) {
+  LeaveNonMethodBody(ctx);
   WritebackInCaller(func, expr, ctx, arena);
   bool is_void_func = func->kind == ModuleItemKind::kFunctionDecl &&
                       func->return_type.kind == DataTypeKind::kVoid;

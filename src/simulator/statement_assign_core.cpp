@@ -685,6 +685,20 @@ StmtResult ExecBlockingAssignImpl(const Stmt* stmt, SimContext& ctx,
   return StmtResult::kDone;
 }
 
+static void AssignResolvedVariable(Variable* var, const Expr* lhs,
+                                   const Logic4Vec& val, SimContext& ctx,
+                                   Arena& arena) {
+  if (var->is_forced) return;
+  if (IsStringTarget(lhs, ctx)) {
+    var->value = StripStringZeros(val, arena);
+    var->NotifyWatchers();
+    return;
+  }
+  var->value = ConvertRealOnAssign(val, lhs, *var, ctx, arena);
+  if (!var->is_4state) CoerceTo2State(var->value);
+  var->NotifyWatchers();
+}
+
 void PerformBlockingAssign(const Expr* lhs, const Logic4Vec& rhs_val,
                            SimContext& ctx, Arena& arena) {
   if (!lhs) return;
@@ -702,18 +716,13 @@ void PerformBlockingAssign(const Expr* lhs, const Logic4Vec& rhs_val,
     TrySelectBlockingAssign(lhs, owned, ctx, arena);
     return;
   }
+  if (NamesMethodProperty(lhs, ctx)) {
+    TryFuncClassPropertyWrite(lhs, owned, ctx, arena);
+    return;
+  }
   auto* var = ResolveLhsVariable(lhs, ctx);
   if (var) {
-    if (var->is_forced) return;
-    if (IsStringTarget(lhs, ctx)) {
-      var->value = StripStringZeros(owned, arena);
-      var->NotifyWatchers();
-      return;
-    }
-    auto converted = ConvertRealOnAssign(owned, lhs, *var, ctx, arena);
-    var->value = converted;
-    if (!var->is_4state) CoerceTo2State(var->value);
-    var->NotifyWatchers();
+    AssignResolvedVariable(var, lhs, owned, ctx, arena);
   } else if (lhs->kind == ExprKind::kMemberAccess) {
     WriteStructField(lhs, owned, ctx);
   } else if (lhs->kind == ExprKind::kIdentifier) {
