@@ -21,7 +21,6 @@ using ExportedVoidFunction = void (*)();
 
 int g_return = -1;
 int g_state = -1;
-int g_second = -1;
 int g_gives = 1;
 bool g_ack = false;
 std::string g_err;
@@ -29,7 +28,6 @@ std::string g_err;
 void ResetC(int gives, bool ack) {
   g_return = -1;
   g_state = -1;
-  g_second = -1;
   g_gives = gives;
   g_ack = ack;
   g_err.clear();
@@ -57,7 +55,7 @@ int CallASecondExportAfterTheDisable() {
   CallTheLongExport();
   ExportedTaskNoArgs sv_second = TaskWithNoArgsNamed("sv_second");
   if (sv_second == nullptr) return 0;
-  g_second = sv_second();
+  sv_second();
   return 1;
 }
 
