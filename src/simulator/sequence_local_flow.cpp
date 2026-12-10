@@ -57,12 +57,12 @@ void TakeFlowedLocals(const Expr* operand, uint32_t pick, SimContext& ctx,
   const std::vector<DeclaredNameTables::MatchLocals>* matches =
       FlowedMatches(operand, ctx);
   if (matches == nullptr) return;
-  for (const auto& [name, value] : (*matches)[pick]) {
-    Variable* var = PassedAsWholeActual(operand->lhs, name)
-                        ? ctx.FindLocalVariable(name)
+  for (const auto& [kName, kValue] : (*matches)[pick]) {
+    Variable* var = PassedAsWholeActual(operand->lhs, kName)
+                        ? ctx.FindLocalVariable(kName)
                         : nullptr;
     if (var == nullptr) continue;
-    var->value = ResizeToWidth(value, var->value.width, arena);
+    var->value = ResizeToWidth(kValue, var->value.width, arena);
   }
 }
 

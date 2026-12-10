@@ -210,11 +210,11 @@ void AssertionSampleStore::RegisterQueue(const QueueObject* queue,
 }
 
 void AssertionSampleStore::Refill(Arena& arena) {
-  for (auto& [var, entry] : entries_) {
-    CopySample(var->value, entry.preponed_value, arena);
+  for (auto& [kVar, entry] : entries_) {
+    CopySample(kVar->value, entry.preponed_value, arena);
   }
-  for (auto& [queue, entry] : queue_entries_) {
-    CopyQueueSample(queue->elements, entry.preponed_elements, arena);
+  for (auto& [kQueue, entry] : queue_entries_) {
+    CopyQueueSample(kQueue->elements, entry.preponed_elements, arena);
   }
 }
 
@@ -243,10 +243,10 @@ const AssertionSampleStore::Snapshot* AssertionSampleStore::TakeSnapshot(
   auto* snapshot = arena.Create<Snapshot>();
   snapshot->at = t;
   snapshot->entries.reserve(entries_.size());
-  for (const auto& [var, entry] : entries_) {
+  for (const auto& [kVar, kEntry] : entries_) {
     snapshot->entries.emplace(
-        var,
-        Entry{entry.default_value, OwnedSample(entry.preponed_value, arena)});
+        kVar,
+        Entry{kEntry.default_value, OwnedSample(kEntry.preponed_value, arena)});
   }
   return snapshot;
 }

@@ -47,9 +47,9 @@ uint32_t LocalWidth(const SeqLocalDecl& decl, SimContext& ctx, Arena& arena) {
   } else if (decl.packed_dims.empty()) {
     return LocalWidth(decl.type_kw);
   }
-  for (const auto& [left, right] : decl.packed_dims) {
-    const int64_t kLeft = SelectBoundValue(EvalExpr(left, ctx, arena));
-    const int64_t kRight = SelectBoundValue(EvalExpr(right, ctx, arena));
+  for (const auto& [kLeftBound, kRightBound] : decl.packed_dims) {
+    const int64_t kLeft = SelectBoundValue(EvalExpr(kLeftBound, ctx, arena));
+    const int64_t kRight = SelectBoundValue(EvalExpr(kRightBound, ctx, arena));
     width *= static_cast<uint32_t>(std::abs(kLeft - kRight) + 1);
   }
   return width;

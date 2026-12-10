@@ -157,8 +157,8 @@ Expr* ConditionBuilder::Or(Expr* a, Expr* b) { return Join(a, b, false); }
 Expr* ConditionBuilder::AllOf(
     const std::vector<std::pair<Expr*, bool>>& literals) {
   Expr* all = always_;
-  for (const auto& [operand, value] : literals) {
-    all = And(all, value ? operand : Not(operand));
+  for (const auto& [kOperand, kValue] : literals) {
+    all = And(all, kValue ? kOperand : Not(kOperand));
   }
   return all;
 }
@@ -479,8 +479,8 @@ void SeqTerms::ExpandBind(const SeqTerm* term, uint32_t ticked, bool anchor,
   const LocalValues* locals = term->locals;
   for (const SeqWay& way : Ways(term->operands[0], ticked, anchor)) {
     SeqWay bound;
-    for (const auto& [e, value] : way.literals) {
-      bound.literals.emplace_back(UnderLocals(e, locals), value);
+    for (const auto& [kE, kValue] : way.literals) {
+      bound.literals.emplace_back(UnderLocals(kE, locals), kValue);
     }
     bound.items = way.items;
     bound.locals = locals;

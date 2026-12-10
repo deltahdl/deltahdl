@@ -13,8 +13,8 @@ struct InstanceBindings {
   std::vector<std::pair<const Expr*, Logic4Vec>> values;
 
   const Logic4Vec* Find(const Expr* site) const {
-    for (const auto& [bound, value] : values) {
-      if (bound == site) return &value;
+    for (const auto& [kBound, kValue] : values) {
+      if (kBound == site) return &kValue;
     }
     return nullptr;
   }

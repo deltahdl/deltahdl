@@ -90,8 +90,8 @@ void ResolveDelayBound(uint32_t& bound, Expr*& expr,
                        Arena& arena) {
   if (expr == nullptr) return;
   std::vector<std::string_view> formals;
-  for (const auto& [formal, actual] : actuals) {
-    if (actual != nullptr) formals.push_back(formal);
+  for (const auto& [kFormal, kActual] : actuals) {
+    if (kActual != nullptr) formals.push_back(kFormal);
   }
   if (!NamesAny(expr, formals)) return;
   const Expr* actual = SubstituteFormals(expr, actuals, arena);
@@ -669,10 +669,10 @@ ActualsByFormal CheckerTreeActuals(const std::string& inst_prefix,
                                    SimContext& ctx) {
   ActualsByFormal trees;
   if (const ActualsByFormal* checker = ctx.CheckerActuals(inst_prefix)) {
-    for (const auto& [formal, actual] : *checker) {
-      if (actual != nullptr &&
-          (actual->property_actual != nullptr || IsEventActual(actual))) {
-        trees[formal] = actual;
+    for (const auto& [kFormal, kActual] : *checker) {
+      if (kActual != nullptr &&
+          (kActual->property_actual != nullptr || IsEventActual(kActual))) {
+        trees[kFormal] = kActual;
       }
     }
   }
@@ -680,8 +680,8 @@ ActualsByFormal CheckerTreeActuals(const std::string& inst_prefix,
 }
 
 const LinearSequence* NestedOperand(const LinearSequence& body, size_t pos) {
-  for (const auto& [operand, nested] : body.nested) {
-    if (operand == body.operands[pos]) return nested.get();
+  for (const auto& [kOperand, kNested] : body.nested) {
+    if (kOperand == body.operands[pos]) return kNested.get();
   }
   return nullptr;
 }

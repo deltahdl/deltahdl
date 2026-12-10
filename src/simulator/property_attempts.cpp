@@ -98,7 +98,7 @@ void AddLocalCopies(const PropertyExprNode* node, Collection& in) {
 
 ActualsByFormal SubstitutedActuals(const Collection& in) {
   ActualsByFormal all = in.actuals;
-  for (const auto& [name, literal] : in.locals) all[name] = literal;
+  for (const auto& [kName, kLiteral] : in.locals) all[kName] = kLiteral;
   return all;
 }
 
@@ -348,8 +348,8 @@ Tri StepBoolean(const PropertyExprNode* node, NodeState& state, StepContext& sc,
   if (begin) ExpandInstance(node, state, sc);
   if (state.expansion != nullptr) {
     sc.ctx.PushScope();
-    for (const auto& [name, var] : state.locals) {
-      sc.ctx.BindLocalVariable(name, var);
+    for (const auto& [kName, kVar] : state.locals) {
+      sc.ctx.BindLocalVariable(kName, kVar);
     }
     Tri verdict = Step(state.expansion, *state.operands[0], sc, begin);
     sc.ctx.PopScope();
