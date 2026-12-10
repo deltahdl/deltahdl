@@ -44,7 +44,7 @@ bool OperandClockTicked(const LinearSequence& body, size_t pos,
                         SimContext& ctx) {
   uint32_t ticked = ctx.AssertionSamples().ClockTicks();
   int clock = OperandClockIndex(body, pos);
-  return clock >= 32 || ((ticked >> clock) & 1u) != 0;
+  return clock >= 32 || ((ticked >> static_cast<unsigned>(clock)) & 1u) != 0;
 }
 
 bool EvalOperand(const LinearSequence& body, LinearAttempt& attempt,

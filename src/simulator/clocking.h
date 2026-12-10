@@ -192,7 +192,7 @@ class ClockingManager {
     size_t operator()(const SampleKey& p) const {
       auto h1 = std::hash<std::string>{}(p.first);
       auto h2 = std::hash<std::string>{}(p.second);
-      return h1 ^ (h2 << 1);
+      return h1 ^ (h2 << 1U);
     }
   };
 

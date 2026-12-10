@@ -76,8 +76,8 @@ void WritePortVarDecl(std::ostream& ofs, const VcdSignal& sig,
 
 static char DriverBitChar(const Logic4Vec& driver, uint32_t bit) {
   if (bit / 64 >= driver.nwords) return 'z';
-  bool aval = (driver.words[bit / 64].aval >> (bit % 64)) & 1;
-  bool bval = (driver.words[bit / 64].bval >> (bit % 64)) & 1;
+  bool aval = (driver.words[bit / 64].aval >> (bit % 64)) & 1U;
+  bool bval = (driver.words[bit / 64].bval >> (bit % 64)) & 1U;
   if (!bval) return aval ? '1' : '0';
   return aval ? 'x' : 'z';
 }

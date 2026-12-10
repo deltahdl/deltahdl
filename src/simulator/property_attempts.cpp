@@ -216,7 +216,7 @@ struct StepContext {
 };
 
 bool Ticked(const StepContext& sc, int clock) {
-  return clock >= 32 || ((sc.ticked >> clock) & 1u) != 0;
+  return clock >= 32 || ((sc.ticked >> static_cast<unsigned>(clock)) & 1u) != 0;
 }
 
 Tri Step(const PropertyExprNode* node, NodeState& state, StepContext& sc,

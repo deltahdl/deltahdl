@@ -283,7 +283,7 @@ static void RegisterClockWatcher(ClockingManager* mgr, const ClockWatch& watch,
                                  SimContext& ctx, Scheduler& sched) {
   Variable* clk_var = watch.clk_var;
   clk_var->AddWatcher([mgr, watch, &ctx, &sched]() {
-    uint64_t cur = watch.clk_var->value.ToUint64() & 1;
+    uint64_t cur = watch.clk_var->value.ToUint64() & 1U;
     RecordEdgeSkewedInputs(mgr, watch, *watch.last_clock, cur, ctx);
     bool fired = (watch.clk_var->is_event ||
                   CheckClockEdge(*watch.last_clock, cur, watch.edge)) &&
@@ -365,7 +365,8 @@ void ClockingManager::Attach(SimContext& ctx, Scheduler& sched) {
     auto* clk_var =
         FindInBlockInstance(block.inst_prefix, block.clock_signal, ctx);
     if (!clk_var) continue;
-    auto last_clock = std::make_shared<uint64_t>(clk_var->value.ToUint64() & 1);
+    auto last_clock =
+        std::make_shared<uint64_t>(clk_var->value.ToUint64() & 1U);
     RegisterClockWatcher(
         this,
         ClockWatch{std::string(block.name), std::string(block.inst_prefix),
@@ -496,9 +497,9 @@ void ClockingManager::ScheduleDriveEvent(const DriveEdge& when, Event* ev,
     sched.ScheduleEvent(when.drive_time, SynchronousDriveRegion(), ev);
     return;
   }
-  auto last = std::make_shared<uint64_t>(clk->value.ToUint64() & 1);
+  auto last = std::make_shared<uint64_t>(clk->value.ToUint64() & 1U);
   clk->AddWatcher([clk, last, edge = when.edge, ev, &sched]() {
-    uint64_t cur = clk->value.ToUint64() & 1;
+    uint64_t cur = clk->value.ToUint64() & 1U;
     bool hit = CheckClockEdge(*last, cur, edge);
     *last = cur;
     if (!hit) return false;

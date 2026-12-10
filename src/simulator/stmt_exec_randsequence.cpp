@@ -28,7 +28,7 @@ static uint64_t DrawBelow(uint64_t total, SimContext& ctx) {
   if (total <= 0xFFFFFFFFULL) return ctx.Urandom32() % total;
   uint64_t hi = ctx.Urandom32();
   uint64_t lo = ctx.Urandom32();
-  return ((hi << 32) | lo) % total;
+  return ((hi << 32U) | lo) % total;
 }
 
 const Stmt* SelectRandcaseBranch(const Stmt* stmt, SimContext& ctx,

@@ -91,7 +91,7 @@ std::string KeyOf(const std::vector<Logic4Vec>& values, const void* decls) {
 }
 
 bool Ticked(uint32_t ticked, int clock) {
-  return ((ticked >> clock) & 1u) != 0;
+  return ((ticked >> static_cast<unsigned>(clock)) & 1u) != 0;
 }
 
 uint32_t Less(uint32_t bound) {
@@ -266,7 +266,7 @@ Expr* SeqTerms::UnderLocals(Expr* e, const LocalValues* locals) {
 const std::vector<SeqWay>& SeqTerms::Ways(const SeqTerm* term, uint32_t ticked,
                                           bool anchor) {
   uint64_t key =
-      (static_cast<uint64_t>(ticked) << 1) | static_cast<uint64_t>(anchor);
+      (static_cast<uint64_t>(ticked) << 1U) | static_cast<uint64_t>(anchor);
   auto found = term->ways.find(key);
   if (found != term->ways.end()) return found->second;
   std::vector<SeqWay> out;

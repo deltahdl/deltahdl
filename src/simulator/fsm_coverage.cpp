@@ -45,8 +45,10 @@ std::optional<uint64_t> StateOf(const FsmCount& fsm) {
   const int64_t kLow = std::min<int64_t>(fsm.select->first, 64);
   const int64_t kSpan =
       std::min<int64_t>(fsm.select->second - fsm.select->first + 1, 64);
-  const uint64_t kMask = ~uint64_t{0} >> (64 - kSpan);
-  return ((state >> (kLow / 2)) >> (kLow - (kLow / 2))) & kMask;
+  const uint64_t kMask = ~uint64_t{0} >> static_cast<uint64_t>(64 - kSpan);
+  return ((state >> static_cast<uint64_t>(kLow / 2)) >>
+          static_cast<uint64_t>(kLow - (kLow / 2))) &
+         kMask;
 }
 
 bool IsLegal(const FsmCount& fsm, uint64_t state) {

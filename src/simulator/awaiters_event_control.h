@@ -374,12 +374,12 @@ struct EventAwaiter {
                                 Edge edge) {
     uint64_t pa = 0, pb = 0, ca = 0, cb = 0;
     if (prev.nwords > 0) {
-      pa = prev.words[0].aval & 1;
-      pb = prev.words[0].bval & 1;
+      pa = prev.words[0].aval & 1U;
+      pb = prev.words[0].bval & 1U;
     }
     if (cur.nwords > 0) {
-      ca = cur.words[0].aval & 1;
-      cb = cur.words[0].bval & 1;
+      ca = cur.words[0].aval & 1U;
+      cb = cur.words[0].bval & 1U;
     }
     bool prev_is_0 = (pa == 0 && pb == 0);
     bool prev_is_1 = (pa == 1 && pb == 0);

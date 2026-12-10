@@ -20,7 +20,7 @@ namespace delta {
 namespace {
 
 bool IsZWord(const Logic4Word& w) {
-  return (w.aval & 1) == 0 && (w.bval & 1) != 0;
+  return (w.aval & 1U) == 0 && (w.bval & 1U) != 0;
 }
 
 Logic4Vec PrimaryDriver(const Net& net, const Variable& var) {
@@ -56,10 +56,10 @@ void PassStrengthAcross(Net& dest, const Net& src, BidirSwitchKind kind,
 void ResolveAmbiguousTerminal(Variable& terminal_var, const Logic4Vec& term_drv,
                               bool term_is_driven, const Logic4Vec& other_drv,
                               bool other_is_driven) {
-  uint8_t t_a = term_drv.words[0].aval & 1;
-  uint8_t t_b = term_drv.words[0].bval & 1;
-  uint8_t o_a = other_drv.words[0].aval & 1;
-  uint8_t o_b = other_drv.words[0].bval & 1;
+  uint8_t t_a = term_drv.words[0].aval & 1U;
+  uint8_t t_b = term_drv.words[0].bval & 1U;
+  uint8_t o_a = other_drv.words[0].aval & 1U;
+  uint8_t o_b = other_drv.words[0].bval & 1U;
   uint8_t on_a = term_is_driven ? t_a : (other_is_driven ? o_a : t_a);
   uint8_t on_b = term_is_driven ? t_b : (other_is_driven ? o_b : t_b);
   uint8_t off_a = term_is_driven ? t_a : 0;
@@ -164,8 +164,8 @@ void ChainPropagate(std::vector<BidirSwitchInst>& switches) {
 }  // namespace
 
 bool BidirSwitchConducts(BidirSwitchKind kind, Logic4Word control) {
-  uint8_t c_aval = control.aval & 1;
-  uint8_t c_bval = control.bval & 1;
+  uint8_t c_aval = control.aval & 1U;
+  uint8_t c_bval = control.bval & 1U;
   bool is_one = (c_aval == 1 && c_bval == 0);
   bool is_zero = (c_aval == 0 && c_bval == 0);
   switch (kind) {
@@ -186,7 +186,7 @@ bool BidirSwitchControlIsUnknown(BidirSwitchKind kind, Logic4Word control) {
   if (kind == BidirSwitchKind::kTran || kind == BidirSwitchKind::kRtran) {
     return false;
   }
-  return (control.bval & 1) != 0;
+  return (control.bval & 1U) != 0;
 }
 
 uint64_t BidirSwitchTurnOnDelay(const BidirSwitchDelaySpec& spec) {

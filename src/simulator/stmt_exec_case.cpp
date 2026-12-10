@@ -34,8 +34,8 @@ static void CaseBitAt(const Logic4Vec& v, uint32_t i, bool sign_ext,
   }
   uint32_t wi = src / 64;
   uint32_t bi = src % 64;
-  a = (wi < v.nwords) ? ((v.words[wi].aval >> bi) & 1) : 0;
-  b = (wi < v.nwords) ? ((v.words[wi].bval >> bi) & 1) : 0;
+  a = (wi < v.nwords) ? ((v.words[wi].aval >> bi) & 1U) : 0;
+  b = (wi < v.nwords) ? ((v.words[wi].bval >> bi) & 1U) : 0;
 }
 
 static bool BitIsZ(uint64_t a, uint64_t b) { return a == 0 && b == 1; }

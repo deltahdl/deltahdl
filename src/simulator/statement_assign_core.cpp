@@ -142,7 +142,7 @@ static bool TryWriteStringVariableChar(Variable* var, const Expr* lhs,
   auto idx_val = EvalExpr(lhs->index, ctx, arena);
   if (!HasUnknownBits(idx_val)) {
     StringWriteByte(var, static_cast<uint32_t>(idx_val.ToUint64()),
-                    static_cast<uint8_t>(rhs_val.ToUint64() & 0xFF), arena);
+                    static_cast<uint8_t>(rhs_val.ToUint64() & 0xFFU), arena);
     var->NotifyWatchers();
   }
   return true;
@@ -177,7 +177,7 @@ static bool TryWriteStringElementChar(const Expr* lhs, const Logic4Vec& rhs_val,
   Logic4Vec idx_val = EvalExpr(lhs->index, ctx, arena);
   if (!HasUnknownBits(idx_val)) {
     StringWriteByte(element, static_cast<uint32_t>(idx_val.ToUint64()),
-                    static_cast<uint8_t>(rhs_val.ToUint64() & 0xFF), arena);
+                    static_cast<uint8_t>(rhs_val.ToUint64() & 0xFFU), arena);
     element->NotifyWatchers();
   }
   return true;
@@ -294,7 +294,7 @@ static void WriteMemberChar(const Expr* lhs, const Logic4Vec& base,
                             Arena& arena) {
   const Logic4Vec kIdx = EvalExpr(lhs->index, ctx, arena);
   std::string text = Logic4VecToString(base);
-  const auto kChar = static_cast<char>(rhs_val.ToUint64() & 0xFF);
+  const auto kChar = static_cast<char>(rhs_val.ToUint64() & 0xFFU);
   if (HasUnknownBits(kIdx) || kIdx.ToUint64() >= text.size() || kChar == 0)
     return;
   text[kIdx.ToUint64()] = kChar;

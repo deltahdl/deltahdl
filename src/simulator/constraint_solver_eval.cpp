@@ -234,11 +234,14 @@ int64_t FoldReductionElement(ArrayReductionOp op, int64_t acc, int64_t v) {
     case ArrayReductionOp::kProduct:
       return acc * v;
     case ArrayReductionOp::kAnd:
-      return acc & v;
+      return static_cast<int64_t>(static_cast<uint64_t>(acc) &
+                                  static_cast<uint64_t>(v));
     case ArrayReductionOp::kOr:
-      return acc | v;
+      return static_cast<int64_t>(static_cast<uint64_t>(acc) |
+                                  static_cast<uint64_t>(v));
     case ArrayReductionOp::kXor:
-      return acc ^ v;
+      return static_cast<int64_t>(static_cast<uint64_t>(acc) ^
+                                  static_cast<uint64_t>(v));
   }
   return acc;
 }

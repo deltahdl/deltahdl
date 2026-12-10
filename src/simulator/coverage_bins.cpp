@@ -383,14 +383,15 @@ int64_t CoverageDB::CastToEffectiveType(int64_t value,
 int64_t CoverageDB::EffectiveTypeMin(CoverpointEffectiveType eff) {
   if (eff.width == 0 || !eff.is_signed) return 0;
   if (eff.width >= 64) return INT64_MIN;
-  return -(int64_t{1} << (eff.width - 1));
+  return -static_cast<int64_t>(uint64_t{1} << (eff.width - 1));
 }
 
 int64_t CoverageDB::EffectiveTypeMax(CoverpointEffectiveType eff) {
   if (eff.width == 0) return 0;
   if (eff.width >= 64) return INT64_MAX;
-  if (eff.is_signed) return (int64_t{1} << (eff.width - 1)) - 1;
-  return (int64_t{1} << eff.width) - 1;
+  if (eff.is_signed)
+    return static_cast<int64_t>((uint64_t{1} << (eff.width - 1)) - 1U);
+  return static_cast<int64_t>((uint64_t{1} << eff.width) - 1U);
 }
 
 BinValueResolution CoverageDB::ResolveBinValue(int64_t value,

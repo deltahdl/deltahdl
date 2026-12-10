@@ -233,7 +233,7 @@ class AssertionSampleStore {
   struct SiteKeyHash {
     size_t operator()(const SiteKey& key) const {
       return std::hash<const Expr*>()(key.site) ^
-             (std::hash<uint64_t>()(key.variant) << 1);
+             (std::hash<uint64_t>()(key.variant) << 1U);
     }
   };
 

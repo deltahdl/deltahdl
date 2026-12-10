@@ -50,7 +50,7 @@ uint8_t StringLiteralByteAt(const Logic4Vec& packed, uint32_t i) {
   uint32_t word = (byte_idx * 8) / 64;
   uint32_t bit = (byte_idx * 8) % 64;
   if (word >= packed.nwords) return 0;
-  return static_cast<uint8_t>((packed.words[word].aval >> bit) & 0xFF);
+  return static_cast<uint8_t>((packed.words[word].aval >> bit) & 0xFFU);
 }
 
 const Expr* StringLiteralSource(const Expr* expr) {

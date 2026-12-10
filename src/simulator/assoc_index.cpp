@@ -19,7 +19,7 @@ uint64_t ExtendedWord(const Logic4Vec& val, size_t i) {
   uint32_t top_bits = val.width % 64;
   auto known = [&](size_t w) { return val.words[w].aval & ~val.words[w].bval; };
   bool negative =
-      val.is_signed && ((known(count - 1) >> ((val.width - 1) % 64)) & 1) != 0;
+      val.is_signed && ((known(count - 1) >> ((val.width - 1) % 64)) & 1U) != 0;
   if (i >= count) return negative ? kAllOnes : 0;
   uint64_t word = known(i);
   if (i + 1 == count && top_bits != 0) {
@@ -43,7 +43,7 @@ AssocIndex AssocIndex::Of(const Logic4Vec& val, bool is_wildcard,
   uint32_t top_bits = width % 64;
   uint64_t& top = words[count - 1];
   uint32_t sign_bit = top_bits == 0 ? 63 : top_bits - 1;
-  bool negative = type_is_signed && ((top >> sign_bit) & 1) != 0;
+  bool negative = type_is_signed && ((top >> sign_bit) & 1U) != 0;
   if (top_bits != 0) {
     uint64_t mask = (uint64_t{1} << top_bits) - 1;
     top = negative ? (top | ~mask) : (top & mask);
@@ -59,14 +59,14 @@ AssocIndex AssocIndex::Of(const Logic4Vec& val, bool is_wildcard,
 void AssocIndex::Trim() {
   while (!high_.empty()) {
     uint64_t below = Word(high_.size() - 1);
-    uint64_t sign = (below >> 63) != 0 ? kAllOnes : 0;
+    uint64_t sign = (below >> 63U) != 0 ? kAllOnes : 0;
     if (high_.back() != sign) break;
     high_.pop_back();
   }
 }
 
 bool AssocIndex::IsNegative() const {
-  return (Word(WordCount() - 1) >> 63) != 0;
+  return (Word(WordCount() - 1) >> 63U) != 0;
 }
 
 uint64_t AssocIndex::Word(size_t i) const {

@@ -44,7 +44,7 @@ struct CrossSelector {
   std::string_view cross_name;
 };
 
-constexpr uint64_t kMaxWithValueTuples = uint64_t{1} << 20;
+constexpr uint64_t kMaxWithValueTuples = uint64_t{1} << 20U;
 
 size_t CrossedPoint(CovergroupInstance& inst, std::string_view name,
                     size_t index, SimContext& ctx, Arena& arena) {

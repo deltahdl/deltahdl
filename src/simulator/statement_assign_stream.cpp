@@ -342,8 +342,8 @@ static void CopyOneStreamBit(const Logic4Vec& src, Logic4Vec& dst,
   uint32_t sw = sbit / 64, sb = sbit % 64;
   uint32_t dw = dbit / 64, db = dbit % 64;
   if (sw >= src.nwords) return;
-  if ((src.words[sw].aval >> sb) & 1) dst.words[dw].aval |= uint64_t{1} << db;
-  if ((src.words[sw].bval >> sb) & 1) dst.words[dw].bval |= uint64_t{1} << db;
+  if ((src.words[sw].aval >> sb) & 1U) dst.words[dw].aval |= uint64_t{1} << db;
+  if ((src.words[sw].bval >> sb) & 1U) dst.words[dw].bval |= uint64_t{1} << db;
 }
 
 static void CopyStreamSliceBits(const StreamView& src, Logic4Vec& dst,

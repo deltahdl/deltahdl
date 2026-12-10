@@ -95,7 +95,7 @@ CoverValueRange PointTypeBounds(const SampledCoverpoint& point) {
             std::numeric_limits<int64_t>::max()};
   }
   if (point.is_signed) {
-    int64_t half = int64_t{1} << (point.width - 1);
+    auto half = static_cast<int64_t>(uint64_t{1} << (point.width - 1));
     return {-half, half - 1};
   }
   return {0, static_cast<int64_t>((uint64_t{1} << point.width) - 1)};

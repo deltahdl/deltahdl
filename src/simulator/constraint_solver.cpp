@@ -43,8 +43,8 @@ void RandVariable::BindDomainToDeclaredRange() {
     max_val = INT64_MAX;
     return;
   }
-  max_val = (int64_t{1} << (w - 1)) - 1;
-  min_val = -(int64_t{1} << (w - 1));
+  max_val = static_cast<int64_t>((uint64_t{1} << (w - 1)) - 1U);
+  min_val = -static_cast<int64_t>(uint64_t{1} << (w - 1));
 }
 
 bool RandVariable::DomainLess(int64_t a, int64_t b) const {

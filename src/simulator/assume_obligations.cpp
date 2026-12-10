@@ -415,7 +415,8 @@ const ObligationNode* AssumeObligations::BuildImplication(
 }
 
 bool AssumeObligations::Ticked(int clock) const {
-  return clock >= kEveryClock || ((ticked_ >> clock) & 1u) != 0;
+  return clock >= kEveryClock ||
+         ((ticked_ >> static_cast<unsigned>(clock)) & 1u) != 0;
 }
 
 Expr* AssumeObligations::SeqCondition(const ObligationNode* node, bool match) {
@@ -431,7 +432,7 @@ Expr* AssumeObligations::SeqCondition(const ObligationNode* node, bool match) {
 
 Expr* AssumeObligations::Condition(const ObligationNode* node, bool decided) {
   uint64_t key =
-      (static_cast<uint64_t>(ticked_) << 1) | static_cast<uint64_t>(decided);
+      (static_cast<uint64_t>(ticked_) << 1U) | static_cast<uint64_t>(decided);
   auto found = node->conditions.find(key);
   if (found != node->conditions.end()) return found->second;
   Expr* cond = ConditionOf(node, decided);

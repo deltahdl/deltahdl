@@ -98,8 +98,8 @@ enum class GateBit : uint8_t { kZero, kOne, kUnknown, kHighz };
 
 static GateBit LowGateBit(const Logic4Vec& v) {
   if (v.nwords == 0) return GateBit::kUnknown;
-  bool aval = (v.words[0].aval & 1) != 0;
-  bool bval = (v.words[0].bval & 1) != 0;
+  bool aval = (v.words[0].aval & 1U) != 0;
+  bool bval = (v.words[0].bval & 1U) != 0;
   if (!bval) return aval ? GateBit::kOne : GateBit::kZero;
   return aval ? GateBit::kUnknown : GateBit::kHighz;
 }
