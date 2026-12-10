@@ -51,9 +51,9 @@ static void GetValueVector(const Logic4Vec& v, s_vpi_value* value,
   std::vector<s_vpi_vecval> vec(static_cast<size_t>(std::max(kGroups, 1)));
   for (int i = 0; i < kGroups; ++i) {
     const Logic4Word& word = v.words[i / 2];
-    int shift = (i % 2) * 32;
-    auto a32 = static_cast<uint32_t>((word.aval >> shift) & 0xFFFFFFFFu);
-    auto b32 = static_cast<uint32_t>((word.bval >> shift) & 0xFFFFFFFFu);
+    const auto kShift = static_cast<unsigned>((i % 2) * 32);
+    auto a32 = static_cast<uint32_t>((word.aval >> kShift) & 0xFFFFFFFFu);
+    auto b32 = static_cast<uint32_t>((word.bval >> kShift) & 0xFFFFFFFFu);
     vec[static_cast<size_t>(i)].aval = a32;
     vec[static_cast<size_t>(i)].bval = b32;
   }
@@ -70,9 +70,9 @@ static void GetValueStrength(
       s_vpi_strengthval{kVpi0, vpiStrongDrive, vpiStrongDrive});
   for (int i = 0; i < width; ++i) {
     const Logic4Word& word = v.words[i / 64];
-    const int kBit = i % 64;
+    const auto kBit = static_cast<unsigned>(i % 64);
     arr[static_cast<size_t>(i)].logic =
-        ScalarFromBits((word.aval >> kBit) & 1, (word.bval >> kBit) & 1);
+        ScalarFromBits((word.aval >> kBit) & 1U, (word.bval >> kBit) & 1U);
   }
   pool.push_back(std::move(arr));
   value->value.strength = pool.back().data();
@@ -87,7 +87,7 @@ static void GetValueTime(const Logic4Vec& v, s_vpi_value* value,
   const uint64_t kValue = v.ToUint64();
   s_vpi_time& time = pool.emplace_back();
   time.type = vpiSimTime;
-  time.high = static_cast<PLI_UINT32>(kValue >> 32);
+  time.high = static_cast<PLI_UINT32>(kValue >> 32U);
   time.low = static_cast<PLI_UINT32>(kValue & 0xFFFFFFFFu);
   time.real = 0.0;
   value->value.time = &time;
@@ -103,7 +103,7 @@ static void GetValueObjType(const Logic4Vec& v, s_vpi_value* value,
   } else if (v.width == 1) {
     value->format = kVpiScalarVal;
     value->value.scalar =
-        ScalarFromBits(v.words[0].aval & 1, v.words[0].bval & 1);
+        ScalarFromBits(v.words[0].aval & 1U, v.words[0].bval & 1U);
   } else {
     value->format = kVpiVectorVal;
     GetValueVector(v, value, pool);
@@ -129,7 +129,7 @@ static void DispatchIntegerFormat(const Logic4Vec& v, s_vpi_value* value,
       break;
     case kVpiScalarVal:
       value->value.scalar =
-          ScalarFromBits(v.words[0].aval & 1, v.words[0].bval & 1);
+          ScalarFromBits(v.words[0].aval & 1U, v.words[0].bval & 1U);
       break;
     case kVpiBinStrVal:
       GetValueBinStr(v, value, pools.strings);
@@ -166,8 +166,8 @@ static void DispatchIntegerFormat(const Logic4Vec& v, s_vpi_value* value,
 static Logic4Word BitOfValue(const Logic4Vec& whole, int offset) {
   const auto kWord = static_cast<uint32_t>(offset) / 64;
   const uint32_t kShift = static_cast<uint32_t>(offset) % 64;
-  return Logic4Word{(whole.words[kWord].aval >> kShift) & 1,
-                    (whole.words[kWord].bval >> kShift) & 1};
+  return Logic4Word{(whole.words[kWord].aval >> kShift) & 1U,
+                    (whole.words[kWord].bval >> kShift) & 1U};
 }
 
 static Logic4Vec SliceOfValue(const Logic4Vec& whole, int64_t offset, int width,
@@ -175,8 +175,8 @@ static Logic4Vec SliceOfValue(const Logic4Vec& whole, int64_t offset, int width,
   words.assign((static_cast<std::size_t>(width) + 63) / 64, Logic4Word{0, 0});
   for (int k = 0; k < width; ++k) {
     const Logic4Word kBit = BitOfValue(whole, static_cast<int>(offset + k));
-    words[k / 64].aval |= kBit.aval << (k % 64);
-    words[k / 64].bval |= kBit.bval << (k % 64);
+    words[k / 64].aval |= kBit.aval << static_cast<unsigned>(k % 64);
+    words[k / 64].bval |= kBit.bval << static_cast<unsigned>(k % 64);
   }
   Logic4Vec view;
   view.width = static_cast<uint32_t>(width);
@@ -270,7 +270,8 @@ static void DispatchUnselected(int width, bool is_4state, s_vpi_value* value,
   std::vector<Logic4Word> words((static_cast<std::size_t>(width) + 63) / 64,
                                 Logic4Word{kFill, kFill});
   if (width % 64 != 0) {
-    const uint64_t kMask = (uint64_t{1} << (width % 64)) - 1;
+    const uint64_t kMask =
+        (uint64_t{1} << static_cast<unsigned>(width % 64)) - 1;
     words.back().aval &= kMask;
     words.back().bval &= kMask;
   }
@@ -556,7 +557,8 @@ static VpiHandle CancelScheduledEvent(VpiHandle obj) {
 
 static bool PutValueRefusedInReadOnlySynch(bool at_read_only_synch, int flags,
                                            s_vpi_error_info& error) {
-  if (!at_read_only_synch || (flags & ~vpiReturnEvent) == vpiCancelEvent) {
+  if (!at_read_only_synch ||
+      (static_cast<unsigned>(flags) & ~kVpiReturnEventFlag) == vpiCancelEvent) {
     return false;
   }
   RecordVpiError(error,
@@ -585,8 +587,10 @@ struct PutValueRun {
 static VpiHandle PutValueWrite(VpiObject* obj, s_vpi_value* value,
                                const s_vpi_time* time, int flags,
                                const PutValueRun& run) {
-  const bool kReturnEvent = (flags & vpiReturnEvent) != 0;
-  const int kMode = flags & ~vpiReturnEvent;
+  const bool kReturnEvent =
+      (static_cast<unsigned>(flags) & kVpiReturnEventFlag) != 0;
+  const int kMode =
+      static_cast<int>(static_cast<unsigned>(flags) & ~kVpiReturnEventFlag);
   const bool kHasDelay = PutValueHasDelay(kMode, time);
   if (kHasDelay && run.scheduler != nullptr) {
     VpiObject* event = run.alloc();
@@ -619,7 +623,8 @@ VpiHandle VpiContext::PutValue(VpiHandle obj, s_vpi_value* value,
     return nullptr;
   }
 
-  int mode = flags & ~vpiReturnEvent;
+  int mode =
+      static_cast<int>(static_cast<unsigned>(flags) & ~kVpiReturnEventFlag);
 
   if (mode == vpiCancelEvent) {
     CancelScheduledEvent(obj);

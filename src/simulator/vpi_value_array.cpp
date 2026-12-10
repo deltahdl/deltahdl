@@ -185,7 +185,7 @@ uint64_t DecodePutScalarAval(const s_vpi_arrayvalue* arrayvalue_p,
 uint64_t DecodePutTimeAval(const s_vpi_arrayvalue* arrayvalue_p,
                            unsigned int src) {
   const s_vpi_time& t = arrayvalue_p->value.times[src];
-  return (static_cast<uint64_t>(t.high) << 32) | t.low;
+  return (static_cast<uint64_t>(t.high) << 32U) | t.low;
 }
 
 void DecodePutVectorValue(const s_vpi_arrayvalue* arrayvalue_p,
@@ -437,7 +437,7 @@ void EncodeGetScalarValue(s_vpi_arrayvalue* arrayvalue_p, unsigned int k,
 
 void EncodeGetTimeValue(s_vpi_arrayvalue* arrayvalue_p, unsigned int k,
                         uint64_t aval) {
-  arrayvalue_p->value.times[k].high = static_cast<uint32_t>(aval >> 32);
+  arrayvalue_p->value.times[k].high = static_cast<uint32_t>(aval >> 32U);
   arrayvalue_p->value.times[k].low = static_cast<uint32_t>(aval & 0xFFFFFFFFu);
 }
 

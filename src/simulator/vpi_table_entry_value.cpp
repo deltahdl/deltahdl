@@ -35,7 +35,7 @@ std::vector<s_vpi_vecval> VpiTableEntryVector(std::string_view row) {
   for (std::size_t k = 0; k < kSymbols.size(); ++k) {
     const std::string_view kSymbol = kSymbols[k];
     uint32_t pair =
-        static_cast<uint32_t>(static_cast<unsigned char>(kSymbol[0])) << 8;
+        static_cast<uint32_t>(static_cast<unsigned char>(kSymbol[0])) << 8U;
     if (kSymbol.size() > 1) pair |= static_cast<unsigned char>(kSymbol[1]);
     const uint32_t kShift = (k % 2 == 0) ? 16 : 0;
     s_vpi_vecval& element = vector[k / 4];

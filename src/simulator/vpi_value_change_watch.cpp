@@ -38,8 +38,8 @@ std::vector<uint64_t> ObjectBits(const VpiObject& obj) {
   const uint32_t kEnd = std::min(
       kFirst + static_cast<uint32_t>(std::max(obj.size, 1)), whole.width);
   for (uint32_t bit = kFirst; bit < kEnd; ++bit) {
-    bits.push_back((whole.words[bit / 64].aval >> (bit % 64)) & 1);
-    bits.push_back((whole.words[bit / 64].bval >> (bit % 64)) & 1);
+    bits.push_back((whole.words[bit / 64].aval >> (bit % 64)) & 1U);
+    bits.push_back((whole.words[bit / 64].bval >> (bit % 64)) & 1U);
   }
   return bits;
 }

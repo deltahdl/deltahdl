@@ -66,8 +66,8 @@ std::vector<uint64_t> ValueBitsNow(const VpiObject& obj, SimContext& sim) {
     return bits;
   }
   const auto kBit = static_cast<uint32_t>(obj.bit_offset);
-  bits.push_back((kValue.words[kBit / 64].aval >> (kBit % 64)) & 1);
-  bits.push_back((kValue.words[kBit / 64].bval >> (kBit % 64)) & 1);
+  bits.push_back((kValue.words[kBit / 64].aval >> (kBit % 64)) & 1U);
+  bits.push_back((kValue.words[kBit / 64].bval >> (kBit % 64)) & 1U);
   return bits;
 }
 

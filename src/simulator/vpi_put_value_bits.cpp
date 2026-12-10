@@ -63,9 +63,11 @@ bool DigitBits(std::string_view text, uint32_t bits, uint32_t width,
         static_cast<char>(std::tolower(static_cast<unsigned char>(*it)));
     const bool kUnknown = kDigit == 'x' || kDigit == 'z';
     const int kValue = kUnknown ? 0 : DigitValue(kDigit);
-    if (kValue < 0 || kValue >= (1 << bits)) return false;
+    if (kValue < 0 || kValue >= static_cast<int>(1U << bits)) return false;
     for (uint32_t j = 0; j < bits && k < width; ++j, ++k) {
-      const bool kSet = kUnknown ? kDigit == 'x' : ((kValue >> j) & 1) != 0;
+      const bool kSet = kUnknown
+                            ? kDigit == 'x'
+                            : ((static_cast<unsigned>(kValue) >> j) & 1U) != 0;
       SetBit(words, k, kSet, kUnknown);
     }
   }
@@ -76,9 +78,9 @@ void MultiplyAddTen(std::vector<Logic4Word>& words, uint64_t digit) {
   uint64_t carry = digit;
   for (Logic4Word& word : words) {
     const uint64_t kLow = ((word.aval & 0xFFFFFFFFu) * 10) + carry;
-    const uint64_t kHigh = ((word.aval >> 32) * 10) + (kLow >> 32);
-    word.aval = (kHigh << 32) | (kLow & 0xFFFFFFFFu);
-    carry = kHigh >> 32;
+    const uint64_t kHigh = ((word.aval >> 32U) * 10) + (kLow >> 32U);
+    word.aval = (kHigh << 32U) | (kLow & 0xFFFFFFFFu);
+    carry = kHigh >> 32U;
   }
 }
 
@@ -100,7 +102,7 @@ void StringBits(std::string_view text, uint32_t width,
   for (auto it = text.rbegin(); it != text.rend() && k < width; ++it) {
     const auto kChar = static_cast<unsigned char>(*it);
     for (uint32_t j = 0; j < 8 && k < width; ++j, ++k) {
-      SetBit(words, k, ((kChar >> j) & 1) != 0, false);
+      SetBit(words, k, ((static_cast<unsigned>(kChar) >> j) & 1U) != 0, false);
     }
   }
 }
@@ -109,8 +111,8 @@ void VectorBits(const s_vpi_vecval* vector, uint32_t width,
                 std::vector<Logic4Word>& words) {
   for (uint32_t k = 0; k < width; ++k) {
     const s_vpi_vecval& element = vector[k / 32];
-    SetBit(words, k, ((element.aval >> (k % 32)) & 1) != 0,
-           ((element.bval >> (k % 32)) & 1) != 0);
+    SetBit(words, k, ((element.aval >> (k % 32)) & 1U) != 0,
+           ((element.bval >> (k % 32)) & 1U) != 0);
   }
 }
 
@@ -145,7 +147,7 @@ bool PointedBits(const s_vpi_value& value, uint32_t width,
       if (value.value.time == nullptr) return false;
       FillPattern(
           words,
-          (uint64_t{value.value.time->high} << 32) | value.value.time->low,
+          (uint64_t{value.value.time->high} << 32U) | value.value.time->low,
           false);
       return true;
     case kVpiVectorVal:
@@ -227,8 +229,8 @@ void VpiWriteDecodedBits(VpiObject& obj, const std::vector<Logic4Word>& bits,
     const uint64_t kBit = kBase + k;
     if (kBit / 64 >= whole.nwords) return;
     const uint64_t kMask = uint64_t{1} << (kBit % 64);
-    const bool kA = ((bits[k / 64].aval >> (k % 64)) & 1) != 0;
-    const bool kB = ((bits[k / 64].bval >> (k % 64)) & 1) != 0;
+    const bool kA = ((bits[k / 64].aval >> (k % 64)) & 1U) != 0;
+    const bool kB = ((bits[k / 64].bval >> (k % 64)) & 1U) != 0;
     Logic4Word& word = whole.words[kBit / 64];
     word.aval = (word.aval & ~kMask) | (kA ? kMask : 0);
     word.bval = (word.bval & ~kMask) | (kB ? kMask : 0);
@@ -269,7 +271,7 @@ int VpiObjectTimeUnit(const VpiObject& obj, int sim_unit) {
 uint64_t VpiPutDelayTicks(const VpiObject& obj, const s_vpi_time& time,
                           int sim_unit) {
   if (time.type != kVpiScaledRealTime) {
-    return (uint64_t{time.high} << 32) | time.low;
+    return (uint64_t{time.high} << 32U) | time.low;
   }
   const double kScale =
       std::pow(10.0, VpiObjectTimeUnit(obj, sim_unit) - sim_unit);

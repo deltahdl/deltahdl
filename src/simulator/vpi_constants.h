@@ -40,10 +40,12 @@ constexpr int kVpiShortRealVal = vpiShortRealVal;
 constexpr int kVpiRawTwoStateVal = vpiRawTwoStateVal;
 constexpr int kVpiRawFourStateVal = vpiRawFourStateVal;
 
-constexpr int kVpiOneValue = vpiOneValue;
-constexpr int kVpiPropagateOff = vpiPropagateOff;
+constexpr unsigned kVpiOneValue = vpiOneValue;
+constexpr unsigned kVpiPropagateOff = vpiPropagateOff;
 
-constexpr int kVpiUserAllocFlag = vpiUserAllocFlag;
+constexpr unsigned kVpiUserAllocFlag = vpiUserAllocFlag;
+
+constexpr unsigned kVpiReturnEventFlag = vpiReturnEvent;
 
 constexpr int kVpiPosedge = vpiEdgex1 + vpiEdge01 + vpiEdge0x;
 constexpr int kVpiNegedge = vpiEdgex0 + vpiEdge10 + vpiEdge1x;

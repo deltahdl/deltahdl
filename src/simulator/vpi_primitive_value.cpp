@@ -19,8 +19,8 @@ VpiHandle ConnectedExpr(const VpiObject& term) {
 }
 
 char StateBit(const Logic4Word& word) {
-  if ((word.bval & 1) != 0) return 'x';
-  return (word.aval & 1) != 0 ? '1' : '0';
+  if ((word.bval & 1U) != 0) return 'x';
+  return (word.aval & 1U) != 0 ? '1' : '0';
 }
 
 }  // namespace

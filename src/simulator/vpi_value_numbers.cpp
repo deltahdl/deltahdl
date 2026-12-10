@@ -15,7 +15,7 @@ int64_t VpiKnownIntegerValue(const Logic4Vec& v) {
     return static_cast<int64_t>(kBits);
   }
   const uint64_t kSign = uint64_t{1} << (v.width - 1);
-  const uint64_t kLow = kBits & ((kSign << 1) - 1);
+  const uint64_t kLow = kBits & ((kSign << 1U) - 1);
   return static_cast<int64_t>((kLow ^ kSign) - kSign);
 }
 
