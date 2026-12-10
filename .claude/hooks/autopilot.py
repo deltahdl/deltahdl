@@ -6,6 +6,7 @@ from pathlib import Path
 
 STATE_NAME = "autopilot.json"
 TERMINAL = {"completed", "failed", "killed", "stopped", "cancelled", "canceled", "error"}
+WAITING_LABELS = {"needs decision"}
 
 GROUPING = (
     "Before solving, group the listed issues: a group holds the first issue, the other issues of its subclause, "
@@ -171,13 +172,37 @@ def remaining(state):
     return list_left(state)
 
 
+def blockers(number, waiting):
+    listing = json.loads(gh(["api", f"repos/{{owner}}/{{repo}}/issues/{number}/dependencies/blocked_by",
+                             "--jq", "[.[] | {number, state, labels: [.labels[].name]}]"]) or "[]")
+    return [f"#{entry['number']}" for entry in listing if entry["state"] == "open" and set(entry["labels"]) & waiting]
+
+
+def held_for_a_person(state, left):
+    waiting = WAITING_LABELS | set(state.get("skip_labels", []))
+    held = {}
+    for item in left:
+        number = item.lstrip("#")
+        if not number.isdigit():
+            return {}
+        found = blockers(number, waiting)
+        if not found:
+            return {}
+        held[item] = found
+    return held
+
+
 def show(args):
     state = load(args.scratch)
     if state is None:
         print("autopilot is not on in this session")
         return
     print(json.dumps(state, indent=2))
-    print("work left: " + (", ".join(remaining(state)) or "none"))
+    left = remaining(state)
+    print("work left: " + (", ".join(left) or "none"))
+    held = held_for_a_person(state, left) if left else {}
+    if held:
+        print("all of it waits on a person: " + "; ".join(f"{item} blocked by {', '.join(by)}" for item, by in held.items()))
 
 
 def stop(args):
@@ -202,11 +227,14 @@ def hook_stop():
         return
     try:
         left = remaining(state)
+        held = held_for_a_person(state, left) if left else {}
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
         block(
             f"Autopilot's end check failed ({error}). Run python3 .claude/hooks/autopilot.py show --scratch {scratch}, "
             "then continue with the next step."
         )
+        return
+    if held:
         return
     if left:
         shown = ", ".join(left[:12]) + (" …" if len(left) > 12 else "")
