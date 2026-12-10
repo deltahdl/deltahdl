@@ -485,18 +485,19 @@ void AttachPackageAssertionItemDecls(const RtlirDesign& design,
         made.emplace_back(VpiMakePropertyDecl(kDeclared, kAt, kWith), item);
       }
     }
-    for (const auto& [declared, item] : made) {
-      const VpiExprNames kBodyNames{objects,
-                                    kPrefix,
-                                    kNoGenBlocks,
-                                    VpiFormalNames(declared, *item, ctx, build),
-                                    &design.node_attrs,
-                                    &kStand};
+    for (const auto& [kDeclared, kItem] : made) {
+      const VpiExprNames kBodyNames{
+          objects,
+          kPrefix,
+          kNoGenBlocks,
+          VpiFormalNames(kDeclared, *kItem, ctx, build),
+          &design.node_attrs,
+          &kStand};
       VpiStmtBuild body = kWith;
       body.expression = [&](const Expr* expr) {
         return VpiGenBlockExpression(expr, kBodyNames, ctx, build);
       };
-      VpiFillAssertionItemDeclBody(declared, *item, body);
+      VpiFillAssertionItemDeclBody(kDeclared, *kItem, body);
     }
   }
 }

@@ -106,11 +106,11 @@ std::vector<ExtendsParam> ExtendsParams(const ClassDecl& derived,
   std::vector<ExtendsParam> params;
   std::size_t ordered = 0;
   for (std::size_t i = 0; i < base.params.size(); ++i) {
-    const auto& [name, declared] = base.params[i];
-    if (base.localparam_port_names.contains(name)) continue;
+    const auto& [kName, kDeclared] = base.params[i];
+    if (base.localparam_port_names.contains(kName)) continue;
     params.push_back(
-        {name, WrittenActual(derived.base_class_type_params, name, ordered++),
-         declared,
+        {kName, WrittenActual(derived.base_class_type_params, kName, ordered++),
+         kDeclared,
          i < base.param_types.size() ? &base.param_types[i] : nullptr});
   }
   return params;
@@ -177,12 +177,12 @@ void VpiAttachClassSpecializations(const VpiClassDefnObjects& defns,
       made.emplace_back(type, MakeSpecialization(*type, defn, build));
     }
   }
-  for (const auto& [type, typespec] : made) {
-    typespec->parent->specializations.push_back(typespec);
+  for (const auto& [kType, kTypespec] : made) {
+    kTypespec->parent->specializations.push_back(kTypespec);
     const auto kBase =
-        std::ranges::find(made, type->parent,
+        std::ranges::find(made, kType->parent,
                           &std::pair<const ClassTypeInfo*, VpiObject*>::first);
-    if (kBase != made.end()) typespec->children.push_back(kBase->second);
+    if (kBase != made.end()) kTypespec->children.push_back(kBase->second);
   }
 }
 

@@ -117,8 +117,8 @@ constexpr std::array<std::pair<int, int>, 10> kVariableTypespecs = {
      {vpiStringVar, vpiStringTypespec}}};
 
 int OperandTypespecKind(const VpiObject& operand) {
-  for (const auto& [var, kind] : kVariableTypespecs) {
-    if (operand.type == var) return kind;
+  for (const auto& [kVar, kKind] : kVariableTypespecs) {
+    if (operand.type == kVar) return kKind;
   }
   return vpiLogicTypespec;
 }
@@ -227,10 +227,10 @@ VpiObject* NamedTypespec(const Expr& cast, const AssignBuild& build) {
                                      : std::string_view{};
   if (kName.empty()) return nullptr;
   VpiObject* typespec = TypedefVisible(kName, build);
-  for (const auto& [keyword, kind] : kKeywordTypespecs) {
-    if (typespec != nullptr || keyword != kName) continue;
+  for (const auto& [kKeyword, kKind] : kKeywordTypespecs) {
+    if (typespec != nullptr || kKeyword != kName) continue;
     typespec = build.alloc();
-    typespec->type = kind;
+    typespec->type = kKind;
   }
   return typespec;
 }

@@ -34,8 +34,8 @@ VpiObject* DefinitionAt(const TfDeclScope& scope,
   const std::string_view kInstance =
       kPrefix.substr(0, kPrefix.find_last_of('.'));
   VpiObject* found = nullptr;
-  for (const auto& [key, tf] : scope.made) {
-    if (key.second == kInstance && key.first->name == name) found = tf;
+  for (const auto& [kKey, kTf] : scope.made) {
+    if (kKey.second == kInstance && kKey.first->name == name) found = kTf;
   }
   return found;
 }

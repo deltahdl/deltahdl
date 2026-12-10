@@ -566,8 +566,8 @@ void WalkSubroutineBody(const ModuleItem& item, VpiObject* tf,
 }
 
 void AttachInstanceSubroutineBodies(VpiObject* instance, const BodyWalk& walk) {
-  for (const auto& [key, tf] : walk.calls.subroutines) {
-    if (key.second == walk.prefix) WalkSubroutineBody(*key.first, tf, walk);
+  for (const auto& [kKey, kTf] : walk.calls.subroutines) {
+    if (kKey.second == walk.prefix) WalkSubroutineBody(*kKey.first, kTf, walk);
   }
   for (const RtlirGenBlockSubroutine& sub : walk.mod.gen_block_subroutines) {
     const VpiObject* block = VpiGenScopeOf(instance, sub.gen_block_path);
@@ -627,19 +627,19 @@ void AttachClassMethodBodies(const RtlirDesign& design,
                     [&](const RtlirModule* mod, const std::string& prefix) {
                       modules.emplace(prefix, mod);
                     });
-  for (const auto& [key, defn] : calls.classes) {
-    const auto kModule = modules.find(key.second);
+  for (const auto& [kKey, kDefn] : calls.classes) {
+    const auto kModule = modules.find(kKey.second);
     const bool kInModule = kModule != modules.end();
     BodyWalk walk{design,  kInModule ? *kModule->second : kNoModule,
-                  objects, key.second,
+                  objects, kKey.second,
                   calls,   build};
-    if (!kInModule) walk.package = key.second;
-    for (const ClassMember* member : key.first->members) {
+    if (!kInModule) walk.package = kKey.second;
+    for (const ClassMember* member : kKey.first->members) {
       if (member->method == nullptr) continue;
       const ModuleItem* body = member->method->out_of_block_body != nullptr
                                    ? member->method->out_of_block_body
                                    : member->method;
-      WalkSubroutineBody(*body, MethodObject(*defn, *member->method), walk);
+      WalkSubroutineBody(*body, MethodObject(*kDefn, *member->method), walk);
     }
   }
 }

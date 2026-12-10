@@ -164,8 +164,8 @@ class TypespecMaker {
     dims.reserve(unpacked.size());
     for (const Expr* dim : unpacked) dims.push_back(UnpackedDim(dim));
     if (type.kind == DataTypeKind::kEnum) {
-      for (const auto& [left, right] : type.enum_array_dims) {
-        dims.push_back({false, VpiEvaluatedRange(left, right, at_.design.ctx),
+      for (const auto& [kLeft, kRight] : type.enum_array_dims) {
+        dims.push_back({false, VpiEvaluatedRange(kLeft, kRight, at_.design.ctx),
                         0, nullptr});
       }
       return dims;
@@ -485,9 +485,9 @@ TypespecsByName AnswerPackageTypespecs(const PackageDecl& pkg,
   const TypespecsByName kPackage = MakeTypespecs(
       pkg.items, {FindObjectForFlatName(objects, pkg.name), kPrefix, nullptr,
                   answered, kNoImports, design});
-  for (const auto& [name, typespec] : kPackage) {
+  for (const auto& [kName, kTypespec] : kPackage) {
     answered[design.build.keep(std::string(pkg.name) +
-                               "::" + std::string(name))] = typespec;
+                               "::" + std::string(kName))] = kTypespec;
   }
   return kPackage;
 }
@@ -526,8 +526,8 @@ TypespecsByName GenBlockTypedefs(VpiObject* instance, const HierPath& path,
     const HierPath kOuter(path.begin(), path.begin() + depth);
     const auto kScope = gen.find(VpiGenScopeOf(instance, kOuter));
     if (kScope == gen.end()) continue;
-    for (const auto& [name, typespec] : kScope->second) {
-      found[name] = typespec;
+    for (const auto& [kName, kTypespec] : kScope->second) {
+      found[kName] = kTypespec;
     }
   }
   return found;
@@ -595,13 +595,13 @@ void AssignExtendsNamedTypes(const ClassDecl& decl, const ScopeTypespecs& at,
   if (kExtends == defn.children.end()) return;
   VpiObject* typespec = (*kExtends)->children.front();
   TypespecMaker maker(at, declaring);
-  for (const auto& [key, base] : at.design.classes) {
-    if (std::ranges::find(typespec->children, base) ==
+  for (const auto& [kKey, kBase] : at.design.classes) {
+    if (std::ranges::find(typespec->children, kBase) ==
         typespec->children.end()) {
       continue;
     }
     VpiAssignExtendsNamedTypes(
-        typespec, decl, *key.first,
+        typespec, decl, *kKey.first,
         [&maker](const DataType& type, VpiObject* assign) {
           return maker.Of(type, {}, std::string_view{}, assign);
         });
@@ -623,8 +623,8 @@ void MakeClassTypespecs(const ClassDecl& decl, VpiObject* defn,
   const auto kEnums = ClassEnums(typedefs, defn, design.ctx);
   const ScopeTypespecs kAt{defn, prefix, &kEnums, answered, kNoImports, design};
   const TypespecsByName kMade = MakeTypespecs(typedefs, kAt);
-  for (const auto& [name, typespec] : kMade) {
-    typespec->full_name = defn->full_name + "::" + std::string(name);
+  for (const auto& [kName, kTypespec] : kMade) {
+    kTypespec->full_name = defn->full_name + "::" + std::string(kName);
   }
   TypespecMaker maker(kAt, kMade);
   for (const ClassMember* member : decl.members) {
@@ -711,14 +711,14 @@ VpiObjectMap AttachTypespecs(const RtlirDesign* design,
         }
         RelateVariableTypespecs(mod, {kLocal, unit_typedefs, objects, kAt});
       });
-  for (const auto& [key, defn] : classes) {
-    const auto kInBlock = in_blocks.find(key);
+  for (const auto& [kKey, kDefn] : classes) {
+    const auto kInBlock = in_blocks.find(kKey);
     const std::string& prefix =
-        kInBlock == in_blocks.end() ? key.second : kInBlock->second.prefix;
-    MakeClassTypespecs(*key.first, defn, prefix, kDesign, answered);
+        kInBlock == in_blocks.end() ? kKey.second : kInBlock->second.prefix;
+    MakeClassTypespecs(*kKey.first, kDefn, prefix, kDesign, answered);
     AssignExtendsNamedTypes(
-        *key.first, {defn, prefix, nullptr, answered, kNoImports, kDesign},
-        ExtendsTypedefs(key, in_blocks, declaring, kNone));
+        *kKey.first, {kDefn, prefix, nullptr, answered, kNoImports, kDesign},
+        ExtendsTypedefs(kKey, in_blocks, declaring, kNone));
   }
   return answered;
 }

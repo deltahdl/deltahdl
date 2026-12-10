@@ -287,20 +287,20 @@ void MakeArrayParamAssigns(VpiObject* array, const RtlirModuleInst& left,
   const std::vector<std::string_view> kOrdered =
       OverridableParamNames(&VpiDeclOf(*left.resolved));
   for (std::size_t k = 0; k < item.inst_params.size(); ++k) {
-    const auto& [name, value] = item.inst_params[k];
-    if (value == nullptr) continue;
+    const auto& [kName, kValue] = item.inst_params[k];
+    if (kValue == nullptr) continue;
     VpiObject* made = with.build.alloc();
     made->type = vpiParamAssign;
     made->parent = array;
-    made->conn_by_name = !name.empty();
+    made->conn_by_name = !kName.empty();
     if (VpiObject* lhs = InstanceParameter(VpiFlatName(prefix, left.inst_name),
-                                           name.empty() ? kOrdered[k] : name,
+                                           kName.empty() ? kOrdered[k] : kName,
                                            with.objects)) {
       made->children.push_back(lhs);
     }
     static const GenBlockPrefixes kNoGenBlocks;
     made->rhs =
-        VpiGenBlockExpression(value,
+        VpiGenBlockExpression(kValue,
                               {with.objects, prefix, kNoGenBlocks, nullptr,
                                nullptr, nullptr, with.mod, with.instance},
                               with.ctx, with.build);

@@ -140,9 +140,9 @@ PackedDims WrittenPackedDims(const DataType* type, SimContext& ctx) {
   }
   PackedDims dims{
       EvaluatedRange(type->packed_dim_left, type->packed_dim_right, ctx)};
-  for (const auto& [left, right] : type->extra_packed_dims) {
-    if (left == nullptr || right == nullptr) return {};
-    dims.push_back(EvaluatedRange(left, right, ctx));
+  for (const auto& [kLeft, kRight] : type->extra_packed_dims) {
+    if (kLeft == nullptr || kRight == nullptr) return {};
+    dims.push_back(EvaluatedRange(kLeft, kRight, ctx));
   }
   return dims;
 }

@@ -237,8 +237,8 @@ void VpiContext::AttachInstanceContents(const RtlirDesign* design) {
     AttachAliasStatements(design, object_map_, *sim_ctx_, kBuild);
     call_objects_.classes = AttachClassDefinitions(
         design, object_map_, *sim_ctx_, kBuild, call_objects_.class_sites);
-    for (const auto& [key, defn] : call_objects_.classes) {
-      run_objects_.try_emplace(key.first, defn);
+    for (const auto& [kKey, kDefn] : call_objects_.classes) {
+      run_objects_.try_emplace(kKey.first, kDefn);
     }
     call_objects_.unit_typespecs = AttachTypespecs(
         design, object_map_, call_objects_.classes, *sim_ctx_, kBuild);

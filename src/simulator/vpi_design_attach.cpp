@@ -480,26 +480,26 @@ void VpiContext::Attach(SimContext& sim_ctx, const RtlirDesign* design) {
   sim_ctx_ = &sim_ctx;
   dotted_escaped_names_ = VpiDottedEscapedNames(design);
 
-  for (auto& [name, var] : sim_ctx.GetVariables()) {
-    if (HasNoObjectAtItsKey(sim_ctx, name, var)) continue;
-    VpiHandle obj = DesignObjectForFlatName(name);
-    if (obj == nullptr || var == nullptr) continue;
+  for (auto& [kName, kVar] : sim_ctx.GetVariables()) {
+    if (HasNoObjectAtItsKey(sim_ctx, kName, kVar)) continue;
+    VpiHandle obj = DesignObjectForFlatName(kName);
+    if (obj == nullptr || kVar == nullptr) continue;
     obj->type = kVpiReg;
     obj->actual_origin = kVpiActualStaticElab;
-    obj->var = var;
-    obj->size = static_cast<int>(var->value.width);
+    obj->var = kVar;
+    obj->size = static_cast<int>(kVar->value.width);
   }
   AttachInstanceObjects(design);
   AttachModuleDefNames(sim_ctx);
-  for (auto& [name, net] : sim_ctx.GetNets()) {
-    VpiHandle obj = DesignObjectForFlatName(name);
-    if (obj == nullptr || net == nullptr) continue;
+  for (auto& [kName, kNet] : sim_ctx.GetNets()) {
+    VpiHandle obj = DesignObjectForFlatName(kName);
+    if (obj == nullptr || kNet == nullptr) continue;
     obj->type = kVpiNet;
     obj->actual_origin = kVpiActualStaticElab;
-    obj->net = net;
-    if (net->resolved != nullptr) {
-      obj->var = net->resolved;
-      obj->size = static_cast<int>(net->resolved->value.width);
+    obj->net = kNet;
+    if (kNet->resolved != nullptr) {
+      obj->var = kNet->resolved;
+      obj->size = static_cast<int>(kNet->resolved->value.width);
     }
   }
   AttachSourceDelayExpressions(sim_ctx, design);
@@ -628,10 +628,10 @@ static std::unordered_set<const RtlirModule*> MarkKeyedTops(
 static std::vector<VpiObject*> UnenclosedObjects(
     const std::unordered_map<std::string_view, VpiObject*>& objects) {
   std::vector<VpiObject*> contents;
-  for (const auto& [name, object] : objects) {
-    if (object != nullptr && object->parent == nullptr && !object->top_module &&
-        object->type != vpiPackage) {
-      contents.push_back(object);
+  for (const auto& [kName, kObject] : objects) {
+    if (kObject != nullptr && kObject->parent == nullptr &&
+        !kObject->top_module && kObject->type != vpiPackage) {
+      contents.push_back(kObject);
     }
   }
   return contents;

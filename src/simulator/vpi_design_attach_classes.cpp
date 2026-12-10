@@ -396,18 +396,18 @@ VpiObject* VpiNamedClassDefn(const VpiClassDefnObjects& defns,
   constexpr int kNone = 3;
   VpiObject* best = nullptr;
   int best_rank = kNone;
-  for (const auto& [key, defn] : defns) {
-    if (key.first->name != kRef.name) continue;
+  for (const auto& [kKey, kDefn] : defns) {
+    if (kKey.first->name != kRef.name) continue;
     int rank = 2;
     if (!kRef.package.empty()) {
-      rank = key.second == kRef.package ? 0 : kNone;
-    } else if (key.second == prefix) {
+      rank = kKey.second == kRef.package ? 0 : kNone;
+    } else if (kKey.second == prefix) {
       rank = 0;
-    } else if (key.second == "$unit") {
+    } else if (kKey.second == "$unit") {
       rank = 1;
     }
     if (rank < best_rank) {
-      best = defn;
+      best = kDefn;
       best_rank = rank;
     }
   }

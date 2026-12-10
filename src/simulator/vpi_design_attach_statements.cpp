@@ -620,9 +620,9 @@ void VpiFillStmt(VpiObject* obj, const Stmt& stmt, const VpiStmtBuild& with) {
 }
 
 void VpiResolveDisableTargets(const VpiStmtObjects& stmts) {
-  for (const auto& [key, obj] : stmts) {
-    if (key.first->kind == StmtKind::kDisable) {
-      obj->disable_target = DisableTarget(obj->parent, key.first->expr);
+  for (const auto& [kKey, kObj] : stmts) {
+    if (kKey.first->kind == StmtKind::kDisable) {
+      kObj->disable_target = DisableTarget(kObj->parent, kKey.first->expr);
     }
   }
 }

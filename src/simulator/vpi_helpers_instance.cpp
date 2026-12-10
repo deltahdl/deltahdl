@@ -538,9 +538,9 @@ static int VpiTchkEventEdgeOf(
     SpecifyEdge edge, const std::vector<std::pair<char, char>>& descriptors) {
   if (descriptors.empty()) return VpiEventEdgeOf(edge);
   int mask = vpiNoEdge;
-  for (const auto& [from, to] : descriptors) {
+  for (const auto& [kFrom, kTo] : descriptors) {
     for (const VpiEdgeTransition& transition : kVpiEdgeTransitions) {
-      if (transition.from == from && transition.to == to)
+      if (transition.from == kFrom && transition.to == kTo)
         mask |= transition.bit;
     }
   }
@@ -677,9 +677,9 @@ void VpiContext::NoteTimingViolation(const TimingCheckEntry& check) {
   if (specify == nullptr) return;
   const auto kIndex =
       static_cast<std::size_t>(&check - specify->GetTimingChecks().data());
-  for (const auto& [obj, index] : run_entry_index_) {
-    if (obj->type == vpiTchk && index == kIndex) {
-      DispatchCallbacks(cbTchkViolation, const_cast<VpiObject*>(obj));
+  for (const auto& [kObj, kEntryIndex] : run_entry_index_) {
+    if (kObj->type == vpiTchk && kEntryIndex == kIndex) {
+      DispatchCallbacks(cbTchkViolation, const_cast<VpiObject*>(kObj));
       return;
     }
   }
