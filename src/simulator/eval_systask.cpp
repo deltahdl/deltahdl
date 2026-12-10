@@ -157,18 +157,12 @@ static bool DecodePlusargDigit(char c, int& digit) {
   return false;
 }
 
-struct PlusargDigit {
-  int val = 0;
-  bool is_x = false;
-  bool is_z = false;
-};
-
 static bool IsPlusargXZDigit(char c) {
   return c == 'x' || c == 'X' || c == 'z' || c == 'Z' || c == '?';
 }
 
 static bool CollectPlusargDigits(const std::string& s, int base,
-                                 std::vector<PlusargDigit>& digits) {
+                                 std::vector<ScanDigit>& digits) {
   for (char c : s) {
     if (c == '_' && !digits.empty()) continue;
     if (IsPlusargXZDigit(c)) {
@@ -181,25 +175,6 @@ static bool CollectPlusargDigits(const std::string& s, int base,
     digits.push_back({digit, false, false});
   }
   return !digits.empty();
-}
-
-static Logic4Vec PackPlusargDigits(Arena& arena,
-                                   const std::vector<PlusargDigit>& digits,
-                                   uint32_t bits_per_digit, uint32_t width) {
-  auto vec = MakeLogic4VecVal(arena, width, 0);
-  for (size_t i = 0; i < digits.size(); ++i) {
-    const PlusargDigit& d = digits[digits.size() - 1 - i];
-    for (uint32_t b = 0; b < bits_per_digit; ++b) {
-      uint32_t bit = static_cast<uint32_t>(i) * bits_per_digit + b;
-      if (bit >= width) break;
-      bool a = d.is_x ||
-               (!d.is_z && (((static_cast<unsigned>(d.val) >> b) & 1U) != 0));
-      bool bb = d.is_x || d.is_z;
-      if (a) vec.words[bit / 64].aval |= uint64_t{1} << (bit % 64);
-      if (bb) vec.words[bit / 64].bval |= uint64_t{1} << (bit % 64);
-    }
-  }
-  return vec;
 }
 
 static Logic4Vec MakePlusargAllXZ(Arena& arena, uint32_t width, bool is_x) {
@@ -288,14 +263,14 @@ static void StorePlusargInteger(const PlusargDest& dest, char conv,
     StorePlusargDecimal(dest, remainder, arena);
     return;
   }
-  std::vector<PlusargDigit> digits;
+  std::vector<ScanDigit> digits;
   if (!CollectPlusargDigits(remainder, base, digits)) {
     dest.var->value = MakeAllX(arena, dest.width);
     return;
   }
   uint32_t bits_per_digit = base == 2 ? 1 : (base == 8 ? 3 : 4);
   dest.var->value =
-      PackPlusargDigits(arena, digits, bits_per_digit, dest.width);
+      PackScannedDigits(arena, digits, bits_per_digit, dest.width);
 }
 
 static void StorePlusargConverted(const PlusargDest& dest, char conv,

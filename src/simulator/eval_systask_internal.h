@@ -21,6 +21,13 @@ class Arena;
 
 Logic4Vec ScanStringToVec(Arena& arena, const std::string& str, uint32_t width);
 void StoreRealField(Variable* var, Arena& arena, double d);
+struct ScanDigit {
+  int val = 0;
+  bool is_x = false;
+  bool is_z = false;
+};
+Logic4Vec PackScannedDigits(Arena& arena, const std::vector<ScanDigit>& digits,
+                            uint32_t bits_per_digit, uint32_t width);
 struct ScanRequest {
   const std::string& input;
   const std::string& fmt;

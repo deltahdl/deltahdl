@@ -298,12 +298,6 @@ bool ScanIsXZDigit(char c) {
   return c == 'x' || c == 'X' || c == 'z' || c == 'Z' || c == '?';
 }
 
-struct ScanDigit {
-  int val = 0;
-  bool is_x = false;
-  bool is_z = false;
-};
-
 void WriteScannedDigitBits(const ScanDigit& d, uint32_t base,
                            uint32_t bits_per_digit, Logic4Vec& vec) {
   for (uint32_t b = 0; b < bits_per_digit; ++b) {
@@ -320,14 +314,8 @@ void WriteScannedDigitBits(const ScanDigit& d, uint32_t base,
 void StoreScannedDigits(Variable* var, const std::vector<ScanDigit>& digits,
                         uint32_t bits_per_digit, Arena& arena) {
   if (!var) return;
-  uint32_t w = var->value.width;
-  auto vec = MakeLogic4VecVal(arena, w, 0);
-  for (size_t i = 0; i < digits.size(); ++i) {
-    const ScanDigit& d = digits[digits.size() - 1 - i];
-    WriteScannedDigitBits(d, static_cast<uint32_t>(i) * bits_per_digit,
-                          bits_per_digit, vec);
-  }
-  var->value = vec;
+  var->value =
+      PackScannedDigits(arena, digits, bits_per_digit, var->value.width);
   var->NotifyWatchers();
 }
 
@@ -609,6 +597,17 @@ bool HandleScanSpecifier(const std::string& fmt, size_t& fi,
   return true;
 }
 }  // namespace
+
+Logic4Vec PackScannedDigits(Arena& arena, const std::vector<ScanDigit>& digits,
+                            uint32_t bits_per_digit, uint32_t width) {
+  auto vec = MakeLogic4VecVal(arena, width, 0);
+  for (size_t i = 0; i < digits.size(); ++i) {
+    WriteScannedDigitBits(digits[digits.size() - 1 - i],
+                          static_cast<uint32_t>(i) * bits_per_digit,
+                          bits_per_digit, vec);
+  }
+  return vec;
+}
 
 uint32_t RunScanf(const ScanRequest& req, SimContext& ctx, Arena& arena) {
   const std::string& input = req.input;
