@@ -339,14 +339,14 @@ bool KeyedByEnum(const std::vector<Expr*>& dims, const TypedefMap& typedefs) {
 std::string_view EnumTypedefDeclaringMember(std::string_view member,
                                             const TypedefMap& typedefs) {
   std::string_view found;
-  for (const auto& [td, type] : typedefs) {
-    if (type.kind != DataTypeKind::kEnum) continue;
+  for (const auto& [kTd, kType] : typedefs) {
+    if (kType.kind != DataTypeKind::kEnum) continue;
     bool declares =
-        std::any_of(type.enum_members.begin(), type.enum_members.end(),
+        std::any_of(kType.enum_members.begin(), kType.enum_members.end(),
                     [&](const EnumMember& em) { return em.name == member; });
     if (!declares) continue;
-    if (!found.empty() && found != td) return {};
-    found = td;
+    if (!found.empty() && found != kTd) return {};
+    found = kTd;
   }
   return found;
 }

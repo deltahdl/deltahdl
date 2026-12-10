@@ -261,8 +261,8 @@ void ConstantWriteWalk::Restore(const Mark& mark) {
 }
 
 void ConstantWriteWalk::DeclareModule(const ModuleDecl* decl) {
-  for (const auto& [param, value] : decl->params) {
-    Declare(param, Constness::kConstant);
+  for (const auto& [kParam, kValue] : decl->params) {
+    Declare(kParam, Constness::kConstant);
   }
   for (std::string_view specparam : DeclaredSpecparamNames(decl)) {
     Declare(specparam, Constness::kConstant);
@@ -328,8 +328,8 @@ void ConstantWriteWalk::DeclareClass(const ClassDecl* cls) {
 }
 
 void ConstantWriteWalk::DeclareClassMembers(const ClassDecl* cls) {
-  for (const auto& [param, value] : cls->params) {
-    Declare(param, Constness::kConstant);
+  for (const auto& [kParam, kValue] : cls->params) {
+    Declare(kParam, Constness::kConstant);
   }
   for (const ClassMember* m : cls->members) {
     DeclareEnumMembers(MemberDeclaredType(m));

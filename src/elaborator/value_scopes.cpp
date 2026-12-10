@@ -286,8 +286,8 @@ void ValueScopes::DeclareImplicitNets(const ModuleItem& item,
   DeclareImplicitNet(item.assign_lhs, scope);
   for (const Expr* terminal : item.gate_terminals)
     DeclareImplicitNet(terminal, scope);
-  for (const auto& [port, actual] : item.inst_ports)
-    DeclareImplicitNet(actual, scope);
+  for (const auto& [kPort, kActual] : item.inst_ports)
+    DeclareImplicitNet(kActual, scope);
 }
 
 void ValueScopes::DeclareImplicitNet(const Expr* net, NameScope& scope) const {

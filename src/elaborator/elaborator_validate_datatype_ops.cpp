@@ -220,8 +220,8 @@ void Elaborator::WalkStmtsForChandleOps(const Stmt* s) {
 
 void Elaborator::ValidateChandleOps(const ModuleDecl* decl) {
   bool has_chandle = false;
-  for (const auto& [name, kind] : var_types_) {
-    if (kind == DataTypeKind::kChandle) {
+  for (const auto& [kName, kKind] : var_types_) {
+    if (kKind == DataTypeKind::kChandle) {
       has_chandle = true;
       break;
     }
@@ -664,8 +664,8 @@ void Elaborator::WalkStmtsForVirtualInterfaceOps(const Stmt* s) {
 }
 
 static bool ScopeHasVirtualInterfaceVar(const TypeMap& types) {
-  for (const auto& [name, kind] : types) {
-    if (kind == DataTypeKind::kVirtualInterface) return true;
+  for (const auto& [kName, kKind] : types) {
+    if (kKind == DataTypeKind::kVirtualInterface) return true;
   }
   return false;
 }
@@ -769,8 +769,8 @@ void Elaborator::WalkStmtsForEventOps(const Stmt* s) {
 void Elaborator::ValidateEventOps(const ModuleDecl* decl) {
   ReportNonEventOperands(decl, var_types_, diag_);
   bool has_event = false;
-  for (const auto& [name, kind] : var_types_) {
-    if (kind == DataTypeKind::kEvent) {
+  for (const auto& [kName, kKind] : var_types_) {
+    if (kKind == DataTypeKind::kEvent) {
       has_event = true;
       break;
     }

@@ -90,11 +90,11 @@ static void CheckTypeParamValueAssignable(const ModuleDecl* decl, size_t i,
 
 bool HasParamPortWithoutDefault(const ModuleDecl* decl) {
   for (size_t i = 0; i < decl->params.size(); ++i) {
-    const auto& [name, expr] = decl->params[i];
-    if (decl->localparam_port_names.count(name)) continue;
-    if (decl->type_param_names.count(name)
+    const auto& [kName, kExpr] = decl->params[i];
+    if (decl->localparam_port_names.count(kName)) continue;
+    if (decl->type_param_names.count(kName)
             ? !TypeParamPortHasDefault(decl->param_types.at(i))
-            : expr == nullptr) {
+            : kExpr == nullptr) {
       return true;
     }
   }
@@ -412,16 +412,16 @@ static const DataType* PortTypeParamType(const ModuleDecl* decl, size_t i,
 static RtlirParamDecl BuildParamDeclShell(const ModuleDecl* decl, size_t i,
                                           const ParamPortCtx& ctx,
                                           bool has_param_type) {
-  const auto& [pname, pval] = decl->params[i];
+  const auto& [kPname, kPval] = decl->params[i];
   RtlirParamDecl pd;
-  pd.name = pname;
+  pd.name = kPname;
   pd.loc = decl->param_port_locs[i];
-  pd.default_value = pval;
+  pd.default_value = kPval;
   pd.is_resolved = false;
-  pd.is_type_param = decl->type_param_names.count(pname) > 0;
+  pd.is_type_param = decl->type_param_names.count(kPname) > 0;
   if (pd.is_type_param) pd.resolved_type = PortTypeParamType(decl, i, ctx);
-  pd.is_localparam = decl->localparam_port_names.count(pname) > 0;
-  auto dims = decl->param_port_unpacked_dims.find(pname);
+  pd.is_localparam = decl->localparam_port_names.count(kPname) > 0;
+  auto dims = decl->param_port_unpacked_dims.find(kPname);
   if (dims != decl->param_port_unpacked_dims.end()) {
     pd.unpacked_dims = &dims->second;
     FoldParamUnpackedBounds(pd, ctx.scope);
@@ -430,7 +430,7 @@ static RtlirParamDecl BuildParamDeclShell(const ModuleDecl* decl, size_t i,
     pd.decl_type = &decl->param_types[i];
     PopulateParamTypeInfo(pd, decl->param_types[i], ctx.typedefs, ctx.scope);
     RecordParamDeclRange(pd, decl->param_types[i], ctx.scope);
-    if (pd.decl_is_real) ctx.real_param_names.insert(pname);
+    if (pd.decl_is_real) ctx.real_param_names.insert(kPname);
   }
   return pd;
 }
@@ -512,12 +512,12 @@ void Elaborator::ElaborateParamPortList(const ModuleDecl* decl,
       params, RegisteredModuleScope(), RegisteredModule(),
       InnermostScope(RegisteredGenPrefixes())};
   for (size_t i = 0; i < decl->params.size(); ++i) {
-    const auto& [pname, pval] = decl->params[i];
+    const auto& [kPname, kPval] = decl->params[i];
     bool has_param_type = i < decl->param_types.size() &&
-                          decl->type_param_names.count(pname) == 0;
+                          decl->type_param_names.count(kPname) == 0;
     ResolveParamPortTypeRef(decl, i, has_param_type, [&](DataType& dt) {
       ResolveTypeRef(dt, decl->range.start, mod);
-      EmitInPlaceEnumMembers(dt, pname, decl->param_port_locs[i], mod);
+      EmitInPlaceEnumMembers(dt, kPname, decl->param_port_locs[i], mod);
     });
     auto scope = BuildParamScope(mod);
     RtlirParamDecl pd = BuildParamDeclShell(
@@ -527,32 +527,32 @@ void Elaborator::ElaborateParamPortList(const ModuleDecl* decl,
     RecordTypeParamActual(pd, mod->params, typedefs_, arena_);
     const DataType* param_type =
         has_param_type ? &decl->param_types[i] : nullptr;
-    const bool kUnpacked = decl->param_port_unpacked_dims.count(pname) != 0;
-    ApplyParamOverride(pd, kAssigns, pname, typedefs_, arena_);
+    const bool kUnpacked = decl->param_port_unpacked_dims.count(kPname) != 0;
+    ApplyParamOverride(pd, kAssigns, kPname, typedefs_, arena_);
     CheckOverridePattern(pd, typedefs_, td_array_dims_,
                          {aggregate_typedef_names_, diag_});
     DeclareTypeParamPortEnums(*decl, i, pd, params, mod);
     ReportInstanceOverrideType(pd, kAssigns, {kShapeTables, scope, unit_},
                                diag_);
-    CheckDollarOverride(kAssigns, {pname, nullptr, param_type, kUnpacked},
+    CheckDollarOverride(kAssigns, {kPname, nullptr, param_type, kUnpacked},
                         kShapeTables, diag_);
-    if (!pd.is_resolved && !pd.from_override && pval) {
-      bool refers_to_unbounded = pval->kind == ExprKind::kIdentifier &&
-                                 RefersToUnboundedParam(mod, pval->text);
-      bool contains_dollar = ContainsDollarSubexpr(pval);
-      ParamValueExpr val{
-          pval,           pname,      refers_to_unbounded, contains_dollar,
-          has_param_type, param_type, kUnpacked,           kShapeTables};
+    if (!pd.is_resolved && !pd.from_override && kPval) {
+      bool refers_to_unbounded = kPval->kind == ExprKind::kIdentifier &&
+                                 RefersToUnboundedParam(mod, kPval->text);
+      bool contains_dollar = ContainsDollarSubexpr(kPval);
+      ParamValueExpr val{kPval,           kPname,         refers_to_unbounded,
+                         contains_dollar, has_param_type, param_type,
+                         kUnpacked,       kShapeTables};
       ParamRangeRegistryGuard default_guard(mod);
       ResolveUnresolvedParamValue(pd, val, scope, diag_);
-      if (pd.is_real_value) real_param_names_.insert(pname);
+      if (pd.is_real_value) real_param_names_.insert(kPname);
     }
-    if (pval && has_param_type && !pd.from_override) {
+    if (kPval && has_param_type && !pd.from_override) {
       ParamRangeRegistryGuard param_range_guard(mod);
-      RecordStringParamValue(pd, pval, param_type, arena_);
+      RecordStringParamValue(pd, kPval, param_type, arena_);
     }
-    CheckTypeParamValueAssignable(decl, i, pval, scope, tp_ctx);
-    ResolvePackedStructParam(pd, param_type, pval, scope);
+    CheckTypeParamValueAssignable(decl, i, kPval, scope, tp_ctx);
+    ResolvePackedStructParam(pd, param_type, kPval, scope);
     pd.value_has_xz = ParamValueHoldsXZ(
         pd, param_type, *mod, {gen_prefix_scopes_, RegisteredGenPrefixes()},
         {unit_, typedefs_});
@@ -578,9 +578,9 @@ const InstanceParamAssignments* BodyParamAssignments() {
 
 std::vector<std::string_view> OverridableParamNames(const ModuleDecl* decl) {
   std::vector<std::string_view> names;
-  for (const auto& [pname, pval] : decl->params) {
-    if (decl->localparam_port_names.count(pname) > 0) continue;
-    names.push_back(pname);
+  for (const auto& [kPname, kPval] : decl->params) {
+    if (decl->localparam_port_names.count(kPname) > 0) continue;
+    names.push_back(kPname);
   }
   if (decl->has_param_port_list) return names;
   for (const ModuleItem* item : decl->items) {

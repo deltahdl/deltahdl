@@ -65,9 +65,9 @@ uint32_t PackedDimProduct(const StructMember& m) {
   auto right = ConstEvalInt(m.packed_dim_right);
   if (!left || !right) return 0;
   auto w = static_cast<uint32_t>(std::abs(*left - *right) + 1);
-  for (const auto& [l, r] : m.extra_packed_dims) {
-    auto lv = ConstEvalInt(l);
-    auto rv = ConstEvalInt(r);
+  for (const auto& [kL, kR] : m.extra_packed_dims) {
+    auto lv = ConstEvalInt(kL);
+    auto rv = ConstEvalInt(kR);
     if (!lv || !rv) return 0;
     w *= static_cast<uint32_t>(std::abs(*lv - *rv) + 1);
   }
@@ -264,9 +264,9 @@ static uint32_t EvalRangeWidth(const Expr* left_expr, const Expr* right_expr,
 
 static uint32_t EnumArrayCount(const DataType& dtype, const ScopeMap* scope) {
   uint32_t count = 1;
-  for (const auto& [left, right] : dtype.enum_array_dims) {
-    count *= scope != nullptr ? EvalRangeWidth(left, right, *scope)
-                              : EvalRangeWidth(left, right);
+  for (const auto& [kLeft, kRight] : dtype.enum_array_dims) {
+    count *= scope != nullptr ? EvalRangeWidth(kLeft, kRight, *scope)
+                              : EvalRangeWidth(kLeft, kRight);
   }
   return count;
 }
@@ -297,8 +297,8 @@ uint32_t EvalTypeWidth(const DataType& dtype) {
   if (dtype.packed_dim_left && dtype.packed_dim_right) {
     uint32_t w = EvalRangeWidth(dtype.packed_dim_left, dtype.packed_dim_right);
 
-    for (const auto& [left, right] : dtype.extra_packed_dims) {
-      w *= EvalRangeWidth(left, right);
+    for (const auto& [kLeft, kRight] : dtype.extra_packed_dims) {
+      w *= EvalRangeWidth(kLeft, kRight);
     }
     if (dtype.kind == DataTypeKind::kStruct ||
         dtype.kind == DataTypeKind::kUnion) {
@@ -401,10 +401,10 @@ DataType TypeNameToDataType(std::string_view name) {
       {"chandle", DataTypeKind::kChandle},
   };
   DataType dt;
-  for (const auto& [n, kind] : kBuiltins) {
-    if (name == n) {
-      dt.kind = kind;
-      dt.is_signed = IsImplicitlySigned(kind);
+  for (const auto& [kN, kKind] : kBuiltins) {
+    if (name == kN) {
+      dt.kind = kKind;
+      dt.is_signed = IsImplicitlySigned(kKind);
       return dt;
     }
   }
@@ -416,8 +416,8 @@ DataType TypeNameToDataType(std::string_view name) {
 uint32_t PackedDimProduct(const DataType& dtype) {
   if (!dtype.packed_dim_left || !dtype.packed_dim_right) return 0;
   uint32_t w = EvalRangeWidth(dtype.packed_dim_left, dtype.packed_dim_right);
-  for (const auto& [left, right] : dtype.extra_packed_dims) {
-    w *= EvalRangeWidth(left, right);
+  for (const auto& [kLeft, kRight] : dtype.extra_packed_dims) {
+    w *= EvalRangeWidth(kLeft, kRight);
   }
   return w;
 }
@@ -426,8 +426,8 @@ uint32_t PackedDimProduct(const DataType& dtype, const ScopeMap& scope) {
   if (!dtype.packed_dim_left || !dtype.packed_dim_right) return 0;
   uint32_t w =
       EvalRangeWidth(dtype.packed_dim_left, dtype.packed_dim_right, scope);
-  for (const auto& [left, right] : dtype.extra_packed_dims) {
-    w *= EvalRangeWidth(left, right, scope);
+  for (const auto& [kLeft, kRight] : dtype.extra_packed_dims) {
+    w *= EvalRangeWidth(kLeft, kRight, scope);
   }
   return w;
 }

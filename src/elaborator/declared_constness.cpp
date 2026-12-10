@@ -106,8 +106,8 @@ std::optional<Constness> ConstnessAmong(const std::vector<ModuleItem*>& items,
 std::optional<Constness> ConstnessInModule(const ModuleDecl* decl,
                                            std::string_view name,
                                            const NameSet& class_names) {
-  for (const auto& [param, value] : decl->params) {
-    if (param == name) return Constness::kConstant;
+  for (const auto& [kParam, kValue] : decl->params) {
+    if (kParam == name) return Constness::kConstant;
   }
   if (DeclaredSpecparamNames(decl).contains(name)) return Constness::kConstant;
   return ConstnessAmong(decl->items, name, class_names);
@@ -115,8 +115,8 @@ std::optional<Constness> ConstnessInModule(const ModuleDecl* decl,
 
 std::optional<Constness> ConstnessInClass(const ClassDecl* cls,
                                           std::string_view name) {
-  for (const auto& [param, value] : cls->params) {
-    if (param == name) return Constness::kConstant;
+  for (const auto& [kParam, kValue] : cls->params) {
+    if (kParam == name) return Constness::kConstant;
   }
   for (const ClassMember* m : cls->members) {
     if (m->kind == ClassMemberKind::kProperty && m->name == name)

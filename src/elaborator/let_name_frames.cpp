@@ -66,10 +66,10 @@ void Declare(NameFrame& frame, std::string_view name, NameBinding binding) {
 
 void AddWildcardCandidates(NameFrame& frame, const NameFrame* package) {
   if (package == nullptr) return;
-  for (const auto& [name, binding] : package->names) {
-    if (binding.scope != package) continue;
-    auto [it, inserted] = frame.names.try_emplace(name, binding);
-    if (!inserted && it->second.scope != package) Declare(frame, name, {});
+  for (const auto& [kName, kBinding] : package->names) {
+    if (kBinding.scope != package) continue;
+    auto [it, inserted] = frame.names.try_emplace(kName, kBinding);
+    if (!inserted && it->second.scope != package) Declare(frame, kName, {});
   }
 }
 
@@ -251,8 +251,8 @@ PackageFrames::PackageFrames(const CompilationUnit* unit) {
 }
 
 const NameFrame* PackageFrames::Find(std::string_view package) const {
-  for (const auto& [pkg, frame] : packages_) {
-    if (pkg->name == package) return frame;
+  for (const auto& [kPkg, kFrame] : packages_) {
+    if (kPkg->name == package) return kFrame;
   }
   return package == "std" ? &std_ : nullptr;
 }
@@ -374,8 +374,8 @@ void DeclareImplicitNets(NameFrame& frame,
         for (const Expr* net : item->alias_nets) DeclareImplicitNet(frame, net);
         break;
       case ModuleItemKind::kModuleInst:
-        for (const auto& [port, actual] : item->inst_ports)
-          DeclareImplicitNet(frame, actual);
+        for (const auto& [kPort, kActual] : item->inst_ports)
+          DeclareImplicitNet(frame, kActual);
         break;
       case ModuleItemKind::kContAssign:
         DeclareTargetNets(frame, item->assign_lhs);
