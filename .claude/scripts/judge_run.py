@@ -9,7 +9,7 @@ POLL_SECONDS = 60
 FIRST_RUN_SECONDS = 300
 HISTORY = 5
 RETRIES = 4
-JOB_PAGE = 10
+JOB_PAGE = 100
 DETAIL_LINES = 80
 FAILED = {"failure", "timed_out", "startup_failure", "action_required"}
 TIERS = ("assert-coverage-unit-tests", "assert-coverage-integration-tests", "assert-coverage-e2e-tests")
@@ -98,12 +98,18 @@ def earlier_runs(sha):
             and is_ancestor(entry["headSha"], sha)]
 
 
+def finished_jobs(slug, run_id, cache={}):
+    if run_id not in cache:
+        cache[run_id] = jobs_of(slug, run_id)
+    return cache[run_id]
+
+
 def preexisting(slug, earlier):
     if len(earlier) < HISTORY:
         return set()
     failing, failed_once = None, set()
     for entry in earlier[:HISTORY]:
-        jobs = jobs_of(slug, entry["databaseId"])
+        jobs = finished_jobs(slug, entry["databaseId"])
         failed = {job["name"] for job in jobs if job["conclusion"] in FAILED}
         skipped = {job["name"] for job in jobs if job["conclusion"] == "skipped"}
         failed_once |= failed
@@ -114,7 +120,7 @@ def preexisting(slug, earlier):
 
 def coverage_base(slug, sha, earlier):
     for entry in earlier:
-        jobs = jobs_of(slug, entry["databaseId"])
+        jobs = finished_jobs(slug, entry["databaseId"])
         if not any(job["name"] in TIERS and job["conclusion"] == "skipped" for job in jobs):
             return entry["headSha"]
     return f"{sha}~1"
@@ -266,9 +272,10 @@ def coverage_findings(slug, push, job):
 
 
 class Watch:
-    def __init__(self, slug, known):
+    def __init__(self, slug, find_known):
         self.slug = slug
-        self.known = known
+        self.find_known = find_known
+        self.known = None
         self.reported = set()
         self.failed = []
         self.coverage = []
@@ -285,7 +292,7 @@ class Watch:
         elif name.startswith("assert-coverage"):
             self.coverage.append(job)
             say(f"Coverage gate failed: {name}; judged against the lines this push added once the run ends.")
-        elif name in self.known:
+        elif name in self.known_failing():
             self.excused.append(name)
             say(f"Already failing on main: {name} (failed in each of main's last {HISTORY} runs).")
         else:
@@ -293,6 +300,11 @@ class Watch:
             say(f"FAILED: {name} (job {job['id']}, run {run_id})")
             for line in failure_details(job_log(self.slug, job["id"])):
                 say(f"    {line}")
+
+    def known_failing(self):
+        if self.known is None:
+            self.known = self.find_known()
+        return self.known
 
     def sweep(self, runs):
         for entry in runs:
@@ -386,8 +398,7 @@ def main():
         say("VERDICT: CLEAN (no run)")
         return 0
     earlier = earlier_runs(sha)
-    push = Push(sha, coverage_base(slug, sha, earlier))
-    watch = Watch(slug, preexisting(slug, earlier))
+    watch = Watch(slug, lambda: preexisting(slug, earlier))
     while True:
         runs = runs_of(sha)
         watch.sweep(runs)
@@ -397,6 +408,7 @@ def main():
             return early_red(sha, watch)
         time.sleep(POLL_SECONDS)
     findings, own = [], []
+    push = Push(sha, coverage_base(slug, sha, earlier)) if watch.coverage else None
     for job in watch.coverage:
         found, failed_checks = coverage_findings(slug, push, job)
         findings += found
