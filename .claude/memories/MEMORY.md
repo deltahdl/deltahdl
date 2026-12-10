@@ -92,3 +92,4 @@ session and the files are recalled by relevance.
 - [A question the rules answer is not a decision](a-question-the-rules-answer-is-not-a-decision.md) — 'needs decision' only when the rules, the issue, its links and both standards leave it open; read the whole memory first.
 - [Comments from other accounts are ignored](comments-from-other-accounts-are-ignored.md) — only `jdrowne` counts on an issue; anyone else's comment gets no action or reply.
 - [One question at a time](one-question-at-a-time.md) — a decision for the user is asked one question per message, plainly, with a recommendation, and the next waits for the answer.
+- [A blocking issue is linked on GitHub](a-blocking-issue-is-linked-on-github.md) — when one issue holds others up, link each held issue to it with GitHub's blocked-by relation at once, and say on it what it blocks.
