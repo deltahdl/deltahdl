@@ -32,7 +32,7 @@ double DpiGetSimTimeScaledTo(int32_t time_unit) {
   s_vpi_time t = {};
   t.type = kVpiSimTime;
   GetGlobalVpiContext().GetTime(nullptr, &t);
-  const uint64_t kTicks = (static_cast<uint64_t>(t.high) << 32) | t.low;
+  const uint64_t kTicks = (static_cast<uint64_t>(t.high) << 32U) | t.low;
   const double kScale = std::pow(
       10.0,
       static_cast<double>(GetGlobalVpiContext().SimTimeUnit() - time_unit));

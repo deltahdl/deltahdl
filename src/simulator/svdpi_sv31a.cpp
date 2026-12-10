@@ -6,7 +6,11 @@
 
 namespace {
 
-int Chunks(int width) { return width <= 0 ? 0 : SV_CANONICAL_SIZE(width); }
+int Chunks(int width) {
+  return width <= 0
+             ? 0
+             : static_cast<int>((static_cast<unsigned>(width) + 31U) >> 5U);
+}
 
 }  // namespace
 
@@ -86,7 +90,7 @@ svBitVec32 svGet32Bits(svBitPackedArrRef s, int i) {
 uint64_t svGet64Bits(svBitPackedArrRef s, int i) {
   const uint64_t kLow = svGetBits(s, i, 32);
   const uint64_t kHigh = svGetBits(s, i + 32, 32);
-  return (kHigh << 32) | kLow;
+  return (kHigh << 32U) | kLow;
 }
 
 void svGetPartSelectLogic(svLogicVec32* d, svLogicPackedArrRef s, int i,

@@ -140,11 +140,12 @@ DpiArgValue CoerceArgValue(const DpiArgValue& v, DataTypeKind target) {
       return r;
     }
     case DataTypeKind::kBit:
-      return DpiArgValue::FromBit(static_cast<SvBit>(NumericToInt(v) & 1));
+      return DpiArgValue::FromBit(
+          static_cast<SvBit>(static_cast<uint64_t>(NumericToInt(v)) & 1U));
     case DataTypeKind::kLogic:
     case DataTypeKind::kReg: {
-      DpiArgValue r =
-          DpiArgValue::FromLogic(static_cast<SvLogic>(NumericToInt(v) & 1));
+      DpiArgValue r = DpiArgValue::FromLogic(
+          static_cast<SvLogic>(static_cast<uint64_t>(NumericToInt(v)) & 1U));
       r.type = target;
       return r;
     }

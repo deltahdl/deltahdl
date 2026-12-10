@@ -22,13 +22,13 @@ const char* svDpiVersion(void) { return "1800-2005"; }
 
 svBit svGetBitselBit(const svBitVecVal* s, int i) {
   int word = i / 32;
-  int bit = i % 32;
+  auto bit = static_cast<unsigned>(i % 32);
   return (s[word] >> bit) & 1u;
 }
 
 svLogic svGetBitselLogic(const svLogicVecVal* s, int i) {
   int word = i / 32;
-  int bit = i % 32;
+  auto bit = static_cast<unsigned>(i % 32);
   uint32_t a_bit = (s[word].aval >> bit) & 1u;
   uint32_t b_bit = (s[word].bval >> bit) & 1u;
   if (b_bit == 0) return a_bit ? sv_1 : sv_0;
@@ -37,7 +37,7 @@ svLogic svGetBitselLogic(const svLogicVecVal* s, int i) {
 
 void svPutBitselBit(svBitVecVal* d, int i, svBit s) {
   int word = i / 32;
-  int bit = i % 32;
+  auto bit = static_cast<unsigned>(i % 32);
   if (s) {
     d[word] |= (1u << bit);
   } else {
@@ -47,7 +47,7 @@ void svPutBitselBit(svBitVecVal* d, int i, svBit s) {
 
 void svPutBitselLogic(svLogicVecVal* d, int i, svLogic s) {
   int word = i / 32;
-  int bit = i % 32;
+  auto bit = static_cast<unsigned>(i % 32);
   uint32_t mask = 1u << bit;
   switch (s) {
     case sv_0:
@@ -73,11 +73,13 @@ void svGetPartselBit(svBitVecVal* d, const svBitVecVal* s, int i, int w) {
   if (w <= 0 || w > 32) return;
   int word = i / 32;
   int bit = i % 32;
-  uint32_t result = s[word] >> bit;
+  const auto kShift = static_cast<unsigned>(bit);
+  uint32_t result = s[word] >> kShift;
   if (bit + w > 32) {
-    result |= s[word + 1] << (32 - bit);
+    result |= s[word + 1] << (32U - kShift);
   }
-  uint32_t wmask = (w == 32) ? 0xFFFFFFFFu : ((1u << w) - 1u);
+  uint32_t wmask =
+      (w == 32) ? 0xFFFFFFFFu : ((1u << static_cast<unsigned>(w)) - 1u);
   *d = (*d & ~wmask) | (result & wmask);
 }
 
@@ -85,51 +87,57 @@ void svGetPartselLogic(svLogicVecVal* d, const svLogicVecVal* s, int i, int w) {
   if (w <= 0 || w > 32) return;
   int word = i / 32;
   int bit = i % 32;
-  uint32_t aval = s[word].aval >> bit;
-  uint32_t bval = s[word].bval >> bit;
+  const auto kShift = static_cast<unsigned>(bit);
+  uint32_t aval = s[word].aval >> kShift;
+  uint32_t bval = s[word].bval >> kShift;
   if (bit + w > 32) {
-    aval |= s[word + 1].aval << (32 - bit);
-    bval |= s[word + 1].bval << (32 - bit);
+    aval |= s[word + 1].aval << (32U - kShift);
+    bval |= s[word + 1].bval << (32U - kShift);
   }
-  uint32_t wmask = (w == 32) ? 0xFFFFFFFFu : ((1u << w) - 1u);
+  uint32_t wmask =
+      (w == 32) ? 0xFFFFFFFFu : ((1u << static_cast<unsigned>(w)) - 1u);
   d->aval = (d->aval & ~wmask) | (aval & wmask);
   d->bval = (d->bval & ~wmask) | (bval & wmask);
 }
 
 void svPutPartselBit(svBitVecVal* d, svBitVecVal s, int i, int w) {
   if (w <= 0 || w > 32) return;
-  uint32_t wmask = (w == 32) ? 0xFFFFFFFFu : ((1u << w) - 1u);
+  uint32_t wmask =
+      (w == 32) ? 0xFFFFFFFFu : ((1u << static_cast<unsigned>(w)) - 1u);
   uint32_t value = s & wmask;
   int word = i / 32;
   int bit = i % 32;
-  d[word] &= ~(wmask << bit);
-  d[word] |= value << bit;
+  const auto kShift = static_cast<unsigned>(bit);
+  d[word] &= ~(wmask << kShift);
+  d[word] |= value << kShift;
   if (bit + w > 32) {
-    int overflow = bit + w - 32;
-    uint32_t hi_mask = (1u << overflow) - 1u;
+    const auto kOverflow = static_cast<unsigned>(bit + w - 32);
+    uint32_t hi_mask = (1u << kOverflow) - 1u;
     d[word + 1] &= ~hi_mask;
-    d[word + 1] |= value >> (32 - bit);
+    d[word + 1] |= value >> (32U - kShift);
   }
 }
 
 void svPutPartselLogic(svLogicVecVal* d, svLogicVecVal s, int i, int w) {
   if (w <= 0 || w > 32) return;
-  uint32_t wmask = (w == 32) ? 0xFFFFFFFFu : ((1u << w) - 1u);
+  uint32_t wmask =
+      (w == 32) ? 0xFFFFFFFFu : ((1u << static_cast<unsigned>(w)) - 1u);
   uint32_t aval = s.aval & wmask;
   uint32_t bval = s.bval & wmask;
   int word = i / 32;
   int bit = i % 32;
-  d[word].aval &= ~(wmask << bit);
-  d[word].aval |= aval << bit;
-  d[word].bval &= ~(wmask << bit);
-  d[word].bval |= bval << bit;
+  const auto kShift = static_cast<unsigned>(bit);
+  d[word].aval &= ~(wmask << kShift);
+  d[word].aval |= aval << kShift;
+  d[word].bval &= ~(wmask << kShift);
+  d[word].bval |= bval << kShift;
   if (bit + w > 32) {
-    int overflow = bit + w - 32;
-    uint32_t hi_mask = (1u << overflow) - 1u;
+    const auto kOverflow = static_cast<unsigned>(bit + w - 32);
+    uint32_t hi_mask = (1u << kOverflow) - 1u;
     d[word + 1].aval &= ~hi_mask;
-    d[word + 1].aval |= aval >> (32 - bit);
+    d[word + 1].aval |= aval >> (32U - kShift);
     d[word + 1].bval &= ~hi_mask;
-    d[word + 1].bval |= bval >> (32 - bit);
+    d[word + 1].bval |= bval >> (32U - kShift);
   }
 }
 
