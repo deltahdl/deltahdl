@@ -308,16 +308,16 @@ static bool DeclaresMember(const EnumTypeInfo& info, std::string_view member) {
 const EnumTypeInfo* DeclaredNameTables::FindEnumTypeDeclaringMember(
     std::string_view member, std::string_view scope) const {
   const EnumTypeInfo* scoped = nullptr;
-  for (const auto& [key, info] : enum_types_) {
-    if (!DeclaresMember(info, member)) continue;
-    auto sep = key.find("::");
+  for (const auto& [kKey, kInfo] : enum_types_) {
+    if (!DeclaresMember(kInfo, member)) continue;
+    auto sep = kKey.find("::");
     if (!scope.empty()) {
-      if (sep != std::string_view::npos && key.substr(0, sep) == scope)
-        return &info;
+      if (sep != std::string_view::npos && kKey.substr(0, sep) == scope)
+        return &kInfo;
       continue;
     }
-    if (sep == std::string_view::npos) return &info;
-    if (scoped == nullptr) scoped = &info;
+    if (sep == std::string_view::npos) return &kInfo;
+    if (scoped == nullptr) scoped = &kInfo;
   }
   return scoped;
 }
@@ -489,10 +489,10 @@ const DataType* DeclaredNameTables::FindTypeDeclaration(
 
 std::string_view DeclaredNameTables::FindPackageTypedefKey(
     std::string_view name) const {
-  for (const auto& [key, item] : type_declarations_) {
-    if (key.size() > name.size() + 2 && key.ends_with(name) &&
-        key.substr(key.size() - name.size() - 2, 2) == "::") {
-      return key;
+  for (const auto& [kKey, kItem] : type_declarations_) {
+    if (kKey.size() > name.size() + 2 && kKey.ends_with(name) &&
+        kKey.substr(kKey.size() - name.size() - 2, 2) == "::") {
+      return kKey;
     }
   }
   return {};
@@ -583,8 +583,9 @@ void DeclaredNameTables::RecordContainedMailbox(MailboxObject* mbx) {
 std::vector<const MailboxObject*> DeclaredNameTables::HeldMailboxes() const {
   std::vector<const MailboxObject*> held;
   held.reserve(mailbox_handles_.size() + contained_mailboxes_.size());
-  for (const auto& [var, mbx] : mailbox_handles_) held.push_back(mbx);
-  for (const auto& [identity, mbx] : contained_mailboxes_) held.push_back(mbx);
+  for (const auto& [kVar, kMbx] : mailbox_handles_) held.push_back(kMbx);
+  for (const auto& [kIdentity, kMbx] : contained_mailboxes_)
+    held.push_back(kMbx);
   return held;
 }
 

@@ -51,15 +51,15 @@ static void SetModuleEnumShape(const RtlirModule* mod,
 }
 
 void Lowerer::RegisterEnumTypes(const RtlirModule* mod) {
-  for (const auto& [name, members] : mod->enum_types) {
-    if (ctx_.FindEnumType(name)) continue;
+  for (const auto& [kName, kMembers] : mod->enum_types) {
+    if (ctx_.FindEnumType(kName)) continue;
     EnumTypeInfo info;
-    info.type_name = name;
+    info.type_name = kName;
     SetModuleEnumShape(mod, design_, info);
-    for (const auto& m : members) {
+    for (const auto& m : kMembers) {
       info.members.push_back(EnumMemberInfoOf(m, info.width, ctx_, arena_));
     }
-    ctx_.RegisterEnumType(name, info);
+    ctx_.RegisterEnumType(kName, info);
   }
   RegisterBlockEnumTypes(mod, design_, ctx_, arena_);
 }

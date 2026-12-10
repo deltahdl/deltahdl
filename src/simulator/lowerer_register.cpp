@@ -619,8 +619,8 @@ static void RegisterTypeDeclarations(const RtlirDesign* design,
 
 void RegisterTypeTargets(const RtlirDesign* design, SimContext& ctx) {
   RegisterTypeDeclarations(design, ctx);
-  for (const auto& [alias, target] : design->type_targets)
-    ctx.RegisterTypeTarget(alias, target);
+  for (const auto& [kAlias, kTarget] : design->type_targets)
+    ctx.RegisterTypeTarget(kAlias, kTarget);
 }
 
 static ClassTypeInfo* ClassNamedByTypedef(const DataType& target,
@@ -683,12 +683,12 @@ static ClassTypeInfo* ClassNamedByDesignTypedef(std::string_view alias,
 
 void RegisterClassTypeAliases(const RtlirDesign* design, SimContext& ctx,
                               Arena& arena) {
-  for (const auto& [alias, target] : design->type_targets) {
-    if (ctx.FindClassType(alias) != nullptr) continue;
-    ClassTypeInfo* cls = ctx.FindClassType(target);
+  for (const auto& [kAlias, kTarget] : design->type_targets) {
+    if (ctx.FindClassType(kAlias) != nullptr) continue;
+    ClassTypeInfo* cls = ctx.FindClassType(kTarget);
     if (cls != nullptr) {
-      ctx.RegisterClassType(alias,
-                            ClassNamedByDesignTypedef(alias, cls, ctx, arena));
+      ctx.RegisterClassType(kAlias,
+                            ClassNamedByDesignTypedef(kAlias, cls, ctx, arena));
     }
   }
   for (ClassTypeInfo* info : ctx.RegisteredClassTypes())

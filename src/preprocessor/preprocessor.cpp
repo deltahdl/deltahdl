@@ -43,14 +43,14 @@ static std::string BlankKeywordMarkers(
 Preprocessor::Preprocessor(SourceManager& src_mgr, DiagEngine& diag,
                            PreprocConfig config)
     : src_mgr_(src_mgr), diag_(diag), config_(std::move(config)) {
-  for (const auto& [name, value] : config_.defines) {
+  for (const auto& [kName, kValue] : config_.defines) {
     MacroDef def;
-    def.name = name;
-    def.body = BlankKeywordMarkers(value, [&](uint32_t, uint32_t) {
+    def.name = kName;
+    def.body = BlankKeywordMarkers(kValue, [&](uint32_t, uint32_t) {
       diag_.Error(
           SourceLoc::None(),
           "unexpected character 0x01 in the value of command-line define '" +
-              name + "'",
+              kName + "'",
           Subclause("5.2"));
     });
     macros_.Define(std::move(def));

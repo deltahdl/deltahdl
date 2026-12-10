@@ -17,17 +17,17 @@ namespace delta {
 
 static void RegisterDesignTypeWidths(const RtlirDesign* design,
                                      SimContext& ctx) {
-  for (const auto& [name, width] : design->type_widths) {
-    ctx.RegisterTypeWidth(name, width);
+  for (const auto& [kName, kWidth] : design->type_widths) {
+    ctx.RegisterTypeWidth(kName, kWidth);
   }
-  for (const auto& [name, kind] : design->type_kinds) {
-    ctx.RegisterTypeKind(name, kind);
+  for (const auto& [kName, kKind] : design->type_kinds) {
+    ctx.RegisterTypeKind(kName, kKind);
   }
-  for (const auto& [name, is_signed] : design->type_signed) {
-    ctx.RegisterTypeSigned(name, is_signed);
+  for (const auto& [kName, kIsSigned] : design->type_signed) {
+    ctx.RegisterTypeSigned(kName, kIsSigned);
   }
-  for (const auto& [name, range] : design->type_ranges) {
-    ctx.RegisterTypeRange(name, range);
+  for (const auto& [kName, kRange] : design->type_ranges) {
+    ctx.RegisterTypeRange(kName, kRange);
   }
 }
 
@@ -95,7 +95,8 @@ void Lowerer::LowerUnitClassPackageBases() {
                         ctx_.FindClassType(item->class_decl->name));
     }
     LowerUnimportedClassesOf(pkg);
-    for (const auto& [name, info] : held) ctx_.RegisterClassType(name, info);
+    for (const auto& [kName, kInfo] : held)
+      ctx_.RegisterClassType(kName, kInfo);
   }
 }
 

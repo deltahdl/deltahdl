@@ -669,9 +669,9 @@ void Lowerer::LowerCompilationUnitClasses() {
     unit_class_names.insert(cls->name);
     LowerClassDecl(cls, design_->cu_function_decls);
   }
-  for (const auto& [bare, scoped] : kRenamed) {
-    if (ctx_.FindClassType(bare) == nullptr) {
-      ctx_.RegisterClassType(bare, ctx_.FindClassType(scoped));
+  for (const auto& [kBare, kScoped] : kRenamed) {
+    if (ctx_.FindClassType(kBare) == nullptr) {
+      ctx_.RegisterClassType(kBare, ctx_.FindClassType(kScoped));
     }
   }
   if (design_->compilation_unit == nullptr) return;
@@ -695,7 +695,8 @@ void Lowerer::LowerUnimportedClassesOf(const PackageDecl* pkg) {
       displaced.emplace_back(cls->name, held);
     LowerPackageClass(pkg, cls);
   }
-  for (const auto& [name, held] : displaced) ctx_.RegisterClassType(name, held);
+  for (const auto& [kName, kHeld] : displaced)
+    ctx_.RegisterClassType(kName, kHeld);
 }
 
 }  // namespace delta
