@@ -41,7 +41,7 @@ TEST(OperatorTokenSim, OperatorUnaryLeftOfOperand) {
       "  initial result = -8'sd5;\n"
       "endmodule\n",
       "result");
-  EXPECT_EQ(result & 0xFF, 251u);
+  EXPECT_EQ(result & 0xFFU, 251u);
 }
 
 TEST(OperatorTokenSim, OperatorBinaryBetweenOperands) {

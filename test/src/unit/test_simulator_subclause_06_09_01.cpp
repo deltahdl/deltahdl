@@ -22,7 +22,7 @@ TEST(VectorSpecification, Modulo2nWrap) {
       f, "v");
   ASSERT_NE(var, nullptr);
 
-  EXPECT_EQ(var->value.ToUint64() & 0xF, 1u);
+  EXPECT_EQ(var->value.ToUint64() & 0xFU, 1u);
 }
 
 TEST(VectorSpecification, OverflowAdditionWraps) {
@@ -35,7 +35,7 @@ TEST(VectorSpecification, OverflowAdditionWraps) {
       f, "v");
   ASSERT_NE(var, nullptr);
 
-  EXPECT_EQ(var->value.ToUint64() & 0xF, 0u);
+  EXPECT_EQ(var->value.ToUint64() & 0xFU, 0u);
 }
 
 TEST(VectorSpecification, UnderflowSubtractionWraps) {
@@ -48,7 +48,7 @@ TEST(VectorSpecification, UnderflowSubtractionWraps) {
       f, "v");
   ASSERT_NE(var, nullptr);
 
-  EXPECT_EQ(var->value.ToUint64() & 0xF, 15u);
+  EXPECT_EQ(var->value.ToUint64() & 0xFU, 15u);
 }
 
 TEST(VectorSpecification, MaxValueFitsInVector) {
@@ -60,7 +60,7 @@ TEST(VectorSpecification, MaxValueFitsInVector) {
       "endmodule\n",
       f, "v");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.ToUint64() & 0xFF, 255u);
+  EXPECT_EQ(var->value.ToUint64() & 0xFFU, 255u);
 }
 
 TEST(VectorSpecification, UnsignedVectorZeroExtends) {

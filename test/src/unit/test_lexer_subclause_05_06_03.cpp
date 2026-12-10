@@ -84,7 +84,7 @@ TEST(SystemNameLexing, EscapedNameThatIsNoSystemTfIdentifierReportsNothing) {
 
 TEST(SystemNameLexing, ANameOfAnyLengthLexesAsOneSystemIdentifier) {
   std::string id = "$" + std::string(2000, 'a');
-  id += " ";
+  id += ' ';
   auto [tokens, errors] = LexWithDiag(id);
   EXPECT_FALSE(errors);
   ASSERT_GE(tokens.size(), 2u);

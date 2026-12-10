@@ -111,7 +111,7 @@ TEST(ArrayIndexingAndSlicing, ReadSliceConcat) {
   auto result = EvalExpr(MkSlice(f.arena, "arr", 2, 1), f.ctx, f.arena);
   EXPECT_EQ(result.width, 16u);
 
-  EXPECT_EQ(result.ToUint64(), (30u << 8) | 20u);
+  EXPECT_EQ(result.ToUint64(), (30u << 8U) | 20u);
 }
 
 TEST(ArrayIndexingAndSlicing, ExecutedOutOfBoundsWriteLeavesArrayUnchanged) {
@@ -185,7 +185,7 @@ TEST(ArrayIndexingAndSlicing, SliceOfOneDimensionOfMultidimArray) {
       "  end\n"
       "endmodule\n",
       "r");
-  EXPECT_EQ(v, (static_cast<uint64_t>(20) << 32) | 10u);
+  EXPECT_EQ(v, (static_cast<uint64_t>(20U) << 32U) | 10u);
 }
 
 TEST(ArrayIndexingAndSlicing, PartSelectOnPackedArray) {

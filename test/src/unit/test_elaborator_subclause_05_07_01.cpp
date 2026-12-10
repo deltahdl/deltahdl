@@ -254,8 +254,8 @@ TEST(IntegerLiteralElaboration, XDigitInBinaryLiteral) {
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.words[0].aval & 0x7, 0b011u);
-  EXPECT_EQ(var->value.words[0].bval & 0x7, 0b001u);
+  EXPECT_EQ(var->value.words[0].aval & 0x7U, 0b011u);
+  EXPECT_EQ(var->value.words[0].bval & 0x7U, 0b001u);
 }
 
 TEST(IntegerLiteralElaboration, QuestionMarkAsZDigit) {
@@ -364,7 +364,7 @@ TEST(IntegerLiteralElaboration, SignedDesignatorSameBitPattern) {
   ASSERT_NE(design, nullptr);
   LowerRunAndCompareBitPatterns(f, design, 0xF);
   auto* va = f.ctx.FindVariable("a");
-  EXPECT_EQ(va->value.words[0].aval & 0xF, 0xFu);
+  EXPECT_EQ(va->value.words[0].aval & 0xFU, 0xFu);
 }
 
 TEST(IntegerLiteralElaboration, XZCaseInsensitive) {
@@ -386,8 +386,8 @@ static void ExpectOctalFillDigitFillsThreeBits(const char* src) {
   SimFixture f;
   auto* var = RunAndFindVar(src, f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.words[0].aval & 0x38, 0x38u);
-  EXPECT_EQ(var->value.words[0].bval & 0x07, 0x07u);
+  EXPECT_EQ(var->value.words[0].aval & 0x38U, 0x38u);
+  EXPECT_EQ(var->value.words[0].bval & 0x07U, 0x07u);
 }
 
 TEST(IntegerLiteralElaboration, XDigitFillsThreeBits) {
@@ -438,9 +438,9 @@ TEST(IntegerLiteralElaboration, LeftPadKnownHexWithXDigit) {
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.words[0].aval & 0xFFF, 0x03Fu);
-  EXPECT_EQ(var->value.words[0].bval & 0x00F, 0x00Fu);
-  EXPECT_EQ(var->value.words[0].bval & 0xF00, 0x000u);
+  EXPECT_EQ(var->value.words[0].aval & 0xFFFU, 0x03Fu);
+  EXPECT_EQ(var->value.words[0].bval & 0x00FU, 0x00Fu);
+  EXPECT_EQ(var->value.words[0].bval & 0xF00U, 0x000u);
 }
 
 TEST(IntegerLiteralElaboration, LeftPadWithZeros) {
@@ -462,8 +462,8 @@ TEST(IntegerLiteralElaboration, ZDigitInBinaryLiteral) {
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.words[0].aval & 0x7, 0b010u);
-  EXPECT_EQ(var->value.words[0].bval & 0x7, 0b001u);
+  EXPECT_EQ(var->value.words[0].aval & 0x7U, 0b010u);
+  EXPECT_EQ(var->value.words[0].bval & 0x7U, 0b001u);
 }
 
 TEST(IntegerLiteralElaboration, ZDigitFillsThreeBitsInOctal) {
@@ -483,8 +483,8 @@ TEST(IntegerLiteralElaboration, LeftPadXWhenLeftmostIsX) {
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.words[0].bval & 0xF0, 0xF0u);
-  EXPECT_EQ(var->value.words[0].bval & 0x0F, 0x00u);
+  EXPECT_EQ(var->value.words[0].bval & 0xF0U, 0xF0u);
+  EXPECT_EQ(var->value.words[0].bval & 0x0FU, 0x00u);
 }
 
 TEST(IntegerLiteralElaboration, LeftPadZWhenLeftmostIsZ) {
@@ -496,8 +496,8 @@ TEST(IntegerLiteralElaboration, LeftPadZWhenLeftmostIsZ) {
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.words[0].aval & 0xF0, 0x00u);
-  EXPECT_EQ(var->value.words[0].bval & 0xF0, 0xF0u);
+  EXPECT_EQ(var->value.words[0].aval & 0xF0U, 0x00u);
+  EXPECT_EQ(var->value.words[0].bval & 0xF0U, 0xF0u);
 }
 
 TEST(IntegerLiteralElaboration, OctalXZCaseInsensitive) {

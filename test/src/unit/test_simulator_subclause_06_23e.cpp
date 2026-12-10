@@ -489,7 +489,7 @@ std::string ModuleComparing(std::span<const Comparison> group, Place place) {
 uint64_t ExpectedBits(std::span<const Comparison> group) {
   uint64_t bits = 0;
   for (const Comparison& comparison : group) {
-    bits = (bits << 1) | (comparison.holds ? 1u : 0u);
+    bits = (bits << 1U) | (comparison.holds ? 1u : 0u);
   }
   return bits;
 }

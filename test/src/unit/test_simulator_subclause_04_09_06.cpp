@@ -277,12 +277,12 @@ TEST(PortConnectionSchedulingSim, InoutPortPassesEveryStrengthUnreduced) {
       {"(pull0, pull1)", "Pu1"},
       {"(strong0, strong1)", "St1"},
       {"(supply0, supply1)", "Su1"}};
-  for (const auto& [strength, shown] : kDrives) {
+  for (const auto& [kStrength, kShown] : kDrives) {
     for (bool inward : {false, true}) {
-      std::string out = StrengthAcrossInout(strength, inward);
-      std::string both = std::string("in=") + shown + "\nout=" + shown;
+      std::string out = StrengthAcrossInout(kStrength, inward);
+      std::string both = std::string("in=") + kShown + "\nout=" + kShown;
       EXPECT_NE(out.find(both), std::string::npos)
-          << strength << (inward ? " inward" : " outward") << ": " << out;
+          << kStrength << (inward ? " inward" : " outward") << ": " << out;
     }
   }
 }

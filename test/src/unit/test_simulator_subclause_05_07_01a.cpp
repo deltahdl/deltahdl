@@ -339,8 +339,8 @@ TEST(IntegerLiteralSim, OctalZDigitFillsThreeBits) {
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.words[0].aval & 0x07, 0x00u);
-  EXPECT_EQ(var->value.words[0].bval & 0x07, 0x07u);
+  EXPECT_EQ(var->value.words[0].aval & 0x07U, 0x00u);
+  EXPECT_EQ(var->value.words[0].bval & 0x07U, 0x07u);
 }
 
 TEST(IntegerLiteralSim, BinaryZDigitFillsOneBit) {
@@ -352,8 +352,8 @@ TEST(IntegerLiteralSim, BinaryZDigitFillsOneBit) {
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.words[0].aval & 0x1, 0x0u);
-  EXPECT_EQ(var->value.words[0].bval & 0x1, 0x1u);
+  EXPECT_EQ(var->value.words[0].aval & 0x1U, 0x0u);
+  EXPECT_EQ(var->value.words[0].bval & 0x1U, 0x1u);
 }
 
 TEST(IntegerLiteralSim, SignedOctal) {
@@ -377,8 +377,8 @@ TEST(IntegerLiteralSim, XDigitInBinary) {
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.words[0].aval & 0x4, 0x4u);
-  EXPECT_EQ(var->value.words[0].bval & 0x4, 0x4u);
+  EXPECT_EQ(var->value.words[0].aval & 0x4U, 0x4u);
+  EXPECT_EQ(var->value.words[0].bval & 0x4U, 0x4u);
 }
 
 TEST(IntegerLiteralSim, XDigitInOctal) {
@@ -390,8 +390,8 @@ TEST(IntegerLiteralSim, XDigitInOctal) {
       "endmodule\n",
       f, "x");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.words[0].aval & 0x07, 0x07u);
-  EXPECT_EQ(var->value.words[0].bval & 0x07, 0x07u);
+  EXPECT_EQ(var->value.words[0].aval & 0x07U, 0x07u);
+  EXPECT_EQ(var->value.words[0].bval & 0x07U, 0x07u);
 }
 
 TEST(IntegerLiteralSim, DecimalXDigitFillsAllBits) {

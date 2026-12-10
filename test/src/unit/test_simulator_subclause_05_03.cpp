@@ -51,9 +51,9 @@ TEST(WhiteSpaceSim, WhitespaceStringLiteralPreserved) {
   ASSERT_NE(var, nullptr);
 
   uint64_t val = var->value.ToUint64();
-  EXPECT_EQ(val & 0xFF, 0x62u);
-  EXPECT_EQ((val >> 8) & 0xFF, 0x20u);
-  EXPECT_EQ((val >> 16) & 0xFF, 0x61u);
+  EXPECT_EQ(val & 0xFFU, 0x62u);
+  EXPECT_EQ((val >> 8U) & 0xFFU, 0x20u);
+  EXPECT_EQ((val >> 16U) & 0xFFU, 0x61u);
 }
 
 TEST(WhiteSpaceSim, WhitespaceStringLiteralTabPreserved) {
@@ -67,9 +67,9 @@ TEST(WhiteSpaceSim, WhitespaceStringLiteralTabPreserved) {
   ASSERT_NE(var, nullptr);
 
   uint64_t val = var->value.ToUint64();
-  EXPECT_EQ(val & 0xFF, 0x62u);
-  EXPECT_EQ((val >> 8) & 0xFF, 0x09u);
-  EXPECT_EQ((val >> 16) & 0xFF, 0x61u);
+  EXPECT_EQ(val & 0xFFU, 0x62u);
+  EXPECT_EQ((val >> 8U) & 0xFFU, 0x09u);
+  EXPECT_EQ((val >> 16U) & 0xFFU, 0x61u);
 }
 
 TEST(WhiteSpaceSim, WhitespaceSeparatesKeywords) {

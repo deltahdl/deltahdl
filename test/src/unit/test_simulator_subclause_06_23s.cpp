@@ -44,14 +44,14 @@ constexpr std::string_view kPlaces[][3] = {
 
 void ExpectPrinted(std::string_view declared, std::string_view use,
                    std::string_view printed) {
-  for (const auto& [open, between, close] : kPlaces) {
+  for (const auto& [kOpen, kBetween, kClose] : kPlaces) {
     const std::string kSource = std::string(kShared)
-                                    .append(open)
+                                    .append(kOpen)
                                     .append(kScope)
                                     .append(declared)
-                                    .append(between)
+                                    .append(kBetween)
                                     .append(use)
-                                    .append(close);
+                                    .append(kClose);
     SCOPED_TRACE(kSource);
     SimFixture f;
     EXPECT_EQ(RunCapture(kSource, f), printed);

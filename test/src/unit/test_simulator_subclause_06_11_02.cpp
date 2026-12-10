@@ -534,8 +534,8 @@ TEST(TwoStateAndFourState, TwoStateUnpackedElementZeroesHighImpedance) {
       f, "c[1]");
   ASSERT_NE(var, nullptr);
   EXPECT_TRUE(var->value.IsKnown());
-  EXPECT_EQ(var->value.words[0].aval & 0xFF, 0u);
-  EXPECT_EQ(var->value.words[0].bval & 0xFF, 0u);
+  EXPECT_EQ(var->value.words[0].aval & 0xFFU, 0u);
+  EXPECT_EQ(var->value.words[0].bval & 0xFFU, 0u);
 }
 
 TEST(TwoStateAndFourState, FourStateUnpackedElementKeepsXz) {

@@ -447,8 +447,8 @@ TEST(LexicalConventionElaboration, ClassMemberAttrValueNamesClassParameter) {
 std::vector<std::optional<int64_t>> NodeAttrValues(const RtlirModule& mod,
                                                    std::string_view name) {
   std::vector<std::optional<int64_t>> values;
-  for (const auto& [node, attrs] : mod.node_attrs) {
-    for (const ResolvedAttribute& attr : attrs) {
+  for (const auto& [kNode, kAttrs] : mod.node_attrs) {
+    for (const ResolvedAttribute& attr : kAttrs) {
       if (attr.name == name) values.push_back(attr.resolved_value);
     }
   }

@@ -29,12 +29,12 @@ TEST(UserDefinedNettype, ForceOverridesResolvedValue) {
   net.drivers.push_back(MakeLogic4VecVal(arena, 8, 0xAB));
 
   net.Resolve(arena);
-  EXPECT_EQ(var->value.words[0].aval & 0xFF, 0xABu);
+  EXPECT_EQ(var->value.words[0].aval & 0xFFU, 0xABu);
 
   var->is_forced = true;
   var->value = MakeLogic4VecVal(arena, 8, 0x55);
   net.Resolve(arena);
-  EXPECT_EQ(var->value.words[0].aval & 0xFF, 0x55u);
+  EXPECT_EQ(var->value.words[0].aval & 0xFFU, 0x55u);
 }
 
 TEST(UserDefinedNettype, ReleaseRestoresResolvedValue) {
@@ -49,11 +49,11 @@ TEST(UserDefinedNettype, ReleaseRestoresResolvedValue) {
   var->is_forced = true;
   var->value = MakeLogic4VecVal(arena, 8, 0x55);
   net.Resolve(arena);
-  EXPECT_EQ(var->value.words[0].aval & 0xFF, 0x55u);
+  EXPECT_EQ(var->value.words[0].aval & 0xFFU, 0x55u);
 
   var->is_forced = false;
   net.Resolve(arena);
-  EXPECT_EQ(var->value.words[0].aval & 0xFF, 0xABu);
+  EXPECT_EQ(var->value.words[0].aval & 0xFFU, 0xABu);
 }
 
 TEST(UserNettypeSim, ResolutionFunctionGivesTheNetItsValue) {

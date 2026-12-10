@@ -196,12 +196,12 @@ TEST(NettypeElaboration, ResolutionFunctionWritingThroughAScopeRejected) {
                                                       {15, "p::q"},
                                                       {16, "$unit::u"},
                                                       {17, "$root.m.calls"}};
-  for (const auto& [line, name] : kWrites) {
+  for (const auto& [kLine, kName] : kWrites) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               "resolution function 'res' has a side effect: "
                               "it writes '" +
-                                  name + "'",
-                              line, "6.6.7"));
+                                  kName + "'",
+                              kLine, "6.6.7"));
   }
 }
 
@@ -285,13 +285,13 @@ TEST(NettypeElaboration, NettypeNamedInAConstStaticOrClassDeclarationRejected) {
       {9, "the return of function 'get'"},
       {9, "argument 'a' of 'get'"},
       {11, "property 'q'"}};
-  for (const auto& [line, use] : kUses) {
+  for (const auto& [kLine, kUse] : kUses) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("nettype 'nt' may declare only a net, and is named here "
                     "as the type of {}",
-                    use),
-        line, "6.6.7"));
+                    kUse),
+        kLine, "6.6.7"));
   }
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "may declare only a net", 7,
                              "6.6.7"));
@@ -336,8 +336,8 @@ TEST(NettypeElaboration, NettypeNamedAtUnitOrPackageScopeRejected) {
       {13,
        "nettype 'pn' may declare only a net, and is named here as the "
        "type of parameter 'P'"}};
-  for (const auto& [line, message] : kUses) {
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, line, "6.6.7"));
+  for (const auto& [kLine, kMessage] : kUses) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kMessage, kLine, "6.6.7"));
   }
   for (uint32_t line : {4U, 5U}) {
     EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "may declare only a net",
@@ -373,14 +373,14 @@ TEST(NettypeElaboration, NettypeOfAPackageClassOrDynamicArrayRejected) {
       "  nettype P::DA nd;\n"
       "endmodule\n",
       f);
-  for (const auto& [name, line] :
+  for (const auto& [kName, kLine] :
        {std::pair<std::string_view, int>{"nc", 7}, {"nd", 8}}) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               std::format("data type of user-defined nettype "
                                           "'{}' is not a legal nettype data "
                                           "type",
-                                          name),
-                              line, "6.6.7"));
+                                          kName),
+                              kLine, "6.6.7"));
   }
 }
 
@@ -512,8 +512,8 @@ TEST(NettypeElaboration,
       {16,
        "'P::nt' may declare only a net, and is named here as the type of "
        "a cast"}};
-  for (const auto& [line, message] : kUses) {
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, line, "6.6.7"));
+  for (const auto& [kLine, kMessage] : kUses) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kMessage, kLine, "6.6.7"));
   }
 }
 
@@ -539,13 +539,13 @@ TEST(NettypeElaboration, NettypeWrittenThroughAPackageAtUnitScopeRejected) {
       {5, "the return of function 'f'"},
       {7, "property 'p'"},
       {10, "parameter 'R'"}};
-  for (const auto& [line, use] : kUses) {
+  for (const auto& [kLine, kUse] : kUses) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("nettype 'P::nt' may declare only a net, and is named "
                     "here as the type of {}",
-                    use),
-        line, "6.6.7"));
+                    kUse),
+        kLine, "6.6.7"));
   }
 }
 
@@ -565,13 +565,13 @@ TEST(NettypeElaboration, BlockNettypeIsHeldToTheLegalDataTypes) {
       f);
   const std::pair<uint32_t, std::string_view> kRefused[] = {{3, "ns"},
                                                             {7, "ne"}};
-  for (const auto& [line, name] : kRefused) {
+  for (const auto& [kLine, kName] : kRefused) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("data type of user-defined nettype '{}' is not a legal "
                     "nettype data type",
-                    name),
-        line, "6.6.7"));
+                    kName),
+        kLine, "6.6.7"));
   }
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "is not a legal nettype", 4,
                              "6.6.7"));
@@ -593,13 +593,13 @@ TEST(NettypeElaboration, ClassNettypeIsHeldToTheLegalDataTypes) {
       f);
   const std::pair<uint32_t, std::string_view> kRefused[] = {{2, "ns"},
                                                             {8, "nc"}};
-  for (const auto& [line, name] : kRefused) {
+  for (const auto& [kLine, kName] : kRefused) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("data type of user-defined nettype '{}' is not a legal "
                     "nettype data type",
-                    name),
-        line, "6.6.7"));
+                    kName),
+        kLine, "6.6.7"));
   }
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "is not a legal nettype", 3,
                              "6.6.7"));
@@ -631,13 +631,13 @@ TEST(NettypeElaboration, BlockNettypeNamedAsAVariablesTypeIsReported) {
                 {6, "nb", "inner"},
                 {11, "tn", "v"},
                 {15, "fr", "r"}}};
-  for (const auto& [line, nettype, var] : kUses) {
+  for (const auto& [kLine, kNettype, kVar] : kUses) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("nettype '{}' may declare only a net, and is named here "
                     "as the type of variable '{}'",
-                    nettype, var),
-        line, "6.6.7"));
+                    kNettype, kVar),
+        kLine, "6.6.7"));
   }
 }
 
@@ -659,13 +659,13 @@ TEST(NettypeElaboration, ClassNettypeNamedAsAPropertysTypeIsReported) {
       f, "m");
   const std::pair<uint32_t, std::string_view> kUses[] = {
       {3, "property 'v'"}, {5, "variable 'local_v'"}, {8, "property 'q'"}};
-  for (const auto& [line, use] : kUses) {
+  for (const auto& [kLine, kUse] : kUses) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("nettype 'nt' may declare only a net, and is named here "
                     "as the type of {}",
-                    use),
-        line, "6.6.7"));
+                    kUse),
+        kLine, "6.6.7"));
   }
 }
 
@@ -723,13 +723,13 @@ TEST(NettypeElaboration, ClassNettypeNamedThroughItsScopeIsReported) {
       {10, "the return of function 'f'"},
       {10, "argument 'a' of 'f'"},
       {15, "property 'p'"}};
-  for (const auto& [line, use] : kUses) {
+  for (const auto& [kLine, kUse] : kUses) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("nettype 'C::nt' may declare only a net, and is named "
                     "here as the type of {}",
-                    use),
-        line, "6.6.7"));
+                    kUse),
+        kLine, "6.6.7"));
   }
 }
 
@@ -750,13 +750,13 @@ TEST(NettypeElaboration, ItemNamingAClassNettypeThroughItsScopeIsAVariable) {
       f, "m");
   const std::pair<uint32_t, std::string_view> kVariables[] = {
       {5, "pw"}, {7, "uw"}, {9, "w"}, {10, "vw"}};
-  for (const auto& [line, name] : kVariables) {
+  for (const auto& [kLine, kName] : kVariables) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("nettype 'C::nt' may declare only a net, and is named "
                     "here as the type of variable '{}'",
-                    name),
-        line, "6.6.7"));
+                    kName),
+        kLine, "6.6.7"));
   }
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
                              "net declaration with implicit continuous "

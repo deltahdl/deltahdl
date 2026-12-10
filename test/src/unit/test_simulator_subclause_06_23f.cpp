@@ -133,7 +133,7 @@ TEST(TypeRefCompareInstanceSim, EachLoopIterationComparesItsOwnWidth) {
       "  end\n"
       "endmodule\n",
       kCompare);
-  EXPECT_EQ(RunAndGet(kSrc, "r"), (kNoneMatch << 16) | kAllMatch);
+  EXPECT_EQ(RunAndGet(kSrc, "r"), (kNoneMatch << 16U) | kAllMatch);
 }
 
 TEST(TypeRefOverrideSim, TypeReferenceOverridesATypeParameter) {

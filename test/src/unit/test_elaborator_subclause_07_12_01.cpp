@@ -155,12 +155,12 @@ void ExpectMissingWithReports(
     const ElabFixture& f,
     std::initializer_list<std::pair<const char*, uint32_t>> missing) {
   const auto& diags = f.diag.Diagnostics();
-  for (const auto& [method, line] : missing) {
+  for (const auto& [kMethod, kLine] : missing) {
     EXPECT_TRUE(ReportedError(diags,
-                              std::string("array locator method '") + method +
+                              std::string("array locator method '") + kMethod +
                                   "' requires a 'with' clause",
-                              line, "7.12.1"))
-        << method << " on line " << line;
+                              kLine, "7.12.1"))
+        << kMethod << " on line " << kLine;
   }
   EXPECT_EQ(f.diag.ErrorCount(), missing.size());
 }
@@ -308,13 +308,13 @@ TEST(ArrayLocatorValidation,
       {"unique_index", 13},
       {"max", 14},
       {"max", 23}};
-  for (const auto& [method, line] : kNoRelational) {
+  for (const auto& [kMethod, kLine] : kNoRelational) {
     EXPECT_TRUE(ReportedError(diags,
-                              std::string("array method '") + method +
+                              std::string("array method '") + kMethod +
                                   "' compares values of a type without "
                                   "relational operators",
-                              line, "7.12.1"))
-        << method << " on line " << line;
+                              kLine, "7.12.1"))
+        << kMethod << " on line " << kLine;
   }
   EXPECT_EQ(f.diag.ErrorCount(), std::size(kNoRelational));
 }

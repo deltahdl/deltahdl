@@ -767,9 +767,9 @@ TEST(InterconnectElaboration, UseAfterAGateTerminalConnectionIsError) {
       {"  assign z = ic;\n", kInExpression},
       {"  wire w = ic;\n", kInExpression},
       {"  buf c(z, ic & x);\n", kInExpression}};
-  for (const auto& [use, message] : kUses) {
+  for (const auto& [kUse, kMessage] : kUses) {
     EXPECT_TRUE(LastLineReportedInEachPlace(kPlacesHoldingAGate, "",
-                                            kWired + use, message));
+                                            kWired + kUse, kMessage));
   }
   EXPECT_TRUE(AcceptedInEachPlace(kPlacesHoldingAGate, "",
                                   kWired + "  buf c(z, ic);\n"));

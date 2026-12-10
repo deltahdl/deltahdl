@@ -289,7 +289,7 @@ TEST(IntegerLiteralSynthesis,
   const auto* aig = LowerSrc(f, CaseItemSrc("casez", 40, "'b?1"));
   ASSERT_NE(aig, nullptr);
   EXPECT_FALSE(f.diag.HasErrors());
-  const uint64_t kBitThirtySix = uint64_t{1} << 36;
+  const uint64_t kBitThirtySix = uint64_t{1} << 36U;
   EXPECT_EQ(EvalAigOutputs(*aig, 1), 1u);
   EXPECT_EQ(EvalAigOutputs(*aig, 5), 1u);
   EXPECT_EQ(EvalAigOutputs(*aig, kBitThirtySix | 1u), 1u);

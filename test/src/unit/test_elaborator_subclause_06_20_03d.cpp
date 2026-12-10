@@ -84,8 +84,8 @@ void ExpectReported(std::string_view form, std::string_view value,
   SCOPED_TRACE(kSource);
   ElabFixture f;
   ElaborateSrc(kSource, f, "top");
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), std::string(report),
-                            kLineOfForm, "6.20.3"));
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(), report, kLineOfForm, "6.20.3"));
 }
 
 void ExpectAccepted(std::string_view form, std::string_view value) {

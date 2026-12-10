@@ -45,9 +45,9 @@ std::string InEachScope(std::string_view open, std::string_view close,
 
 void ExpectPutReportedInEachScope(std::string_view mailbox,
                                   std::string_view message) {
-  for (const auto& [open, close] : kScopes) {
+  for (const auto& [kOpen, kClose] : kScopes) {
     const std::string kText = InEachScope(
-        open, close,
+        kOpen, kClose,
         std::format("  {} m = new;\n  initial m.put({});\n", mailbox, message));
     SCOPED_TRACE(kText);
     ElabFixture f;
@@ -58,8 +58,8 @@ void ExpectPutReportedInEachScope(std::string_view mailbox,
 }
 
 void ExpectAcceptedInEachScope(std::string_view body) {
-  for (const auto& [open, close] : kScopes) {
-    const std::string kText = InEachScope(open, close, body);
+  for (const auto& [kOpen, kClose] : kScopes) {
+    const std::string kText = InEachScope(kOpen, kClose, body);
     SCOPED_TRACE(kText);
     ElabFixture f;
     ElaborateSrc(kText, f);

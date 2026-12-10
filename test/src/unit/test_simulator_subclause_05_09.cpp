@@ -15,7 +15,7 @@ namespace {
 static std::string ElemChar(SimFixture& f, const std::string& name) {
   auto* v = f.ctx.FindVariable(name);
   if (!v) return "";
-  auto val = static_cast<char>(v->value.ToUint64() & 0xFF);
+  auto val = static_cast<char>(v->value.ToUint64() & 0xFFU);
   return std::string(1, val);
 }
 

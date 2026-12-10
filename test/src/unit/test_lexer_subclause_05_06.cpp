@@ -71,7 +71,7 @@ TEST(LexicalConventionLexing, CaseSensitive) {
 
 TEST(LexicalConventionLexing, MaxLength1024Ok) {
   std::string id(1024, 'a');
-  id += " ";
+  id += ' ';
   auto [tokens, errors] = LexWithDiag(id);
   EXPECT_FALSE(errors);
   ASSERT_GE(tokens.size(), 2u);

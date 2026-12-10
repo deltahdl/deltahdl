@@ -153,7 +153,7 @@ TEST(MatchingNettypes, DistinctNettypesAcrossAPortAreReported) {
     SCOPED_TRACE(text);
     ElabFixture f;
     ElaborateSrc(text, f);
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), std::string(kPortMismatch),
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kPortMismatch,
                               LineHolding(text, "u(w)"), "23.3.3"));
   }
 }
@@ -164,7 +164,7 @@ TEST(MatchingNettypes, DISABLED_SameNamedNettypesOfTwoModulesDoNotMatch) {
       "module t; nettype logic nt; nt w; c u(w); endmodule\n";
   ElabFixture f;
   ElaborateSrc(src, f);
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), std::string(kPortMismatch),
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kPortMismatch,
                             LineHolding(src, "u(w)"), "23.3.3"));
 }
 
@@ -225,7 +225,7 @@ TEST(MatchingNettypes,
 }
 
 TEST(MatchingNettypes, DISABLED_AliasOfANettypeNetAndAWireIsReported) {
-  for (const auto& [src, line] :
+  for (const auto& [kSrc, kLine] :
        {std::pair{"module t;\n"
                   "  nettype logic [3:0] n1_t;\n"
                   "  n1_t a; wire [3:0] w;\n"
@@ -254,10 +254,10 @@ TEST(MatchingNettypes, DISABLED_AliasOfANettypeNetAndAWireIsReported) {
                   "endmodule\n",
                   5}}) {
     ElabFixture f;
-    ElaborateSrc(src, f);
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "different net types", line,
-                              "10.11"))
-        << src;
+    ElaborateSrc(kSrc, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "different net types",
+                              kLine, "10.11"))
+        << kSrc;
   }
 }
 

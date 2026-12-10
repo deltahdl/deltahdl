@@ -63,8 +63,8 @@ TEST_F(ClassGcMarking, AStructuresClassMembersAreMarkedWhereTheyStand) {
   layout.fields.push_back({"tail", 200, 64, DataTypeKind::kNamed});
   layout.fields.push_back({"far", 400, 64, DataTypeKind::kNamed});
   Logic4Vec value = MakeLogic4Vec(arena_, 256);
-  value.words[0].aval = (uint64_t{2} << 32) | 3;
-  value.words[1].aval = uint64_t{1} << 32;
+  value.words[0].aval = (uint64_t{2} << 32U) | 3U;
+  value.words[1].aval = uint64_t{1} << 32U;
   value.words[3].aval = 3;
   mark_.Fields(value, layout);
   EXPECT_EQ(live_, (std::unordered_set<uint64_t>{1, 2, 3}));

@@ -602,9 +602,9 @@ TEST(SpecparamElaboration, EachKindOfParameterUsedInASpecifyBlockIsReported) {
       {"(1 ? L : 0)", "L"}, {"-L", "L"},        {"L'(1)", "L"},
       {"T'(1)", "T"},       {"{L{1'b1}}", "L"},
   };
-  for (const auto& [operand, name] : kKinds) {
+  for (const auto& [kOperand, kName] : kKinds) {
     ExpectParameterReportedInSpecify(
-        "(a[" + std::string(operand) + "] => b[0]) = 5;", name);
+        "(a[" + std::string(kOperand) + "] => b[0]) = 5;", kName);
   }
 }
 

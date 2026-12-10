@@ -60,7 +60,7 @@ TEST(VariableDeclaration, Logic4StateDefaultInit) {
   auto* var = f.ctx.FindVariable("data");
   ASSERT_NE(var, nullptr);
 
-  EXPECT_EQ(var->value.words[0].bval & 0xFF, 0xFFu);
+  EXPECT_EQ(var->value.words[0].bval & 0xFFU, 0xFFu);
 }
 
 TEST(VariableDeclaration, Logic4StateArrayElementDefaultInit) {
@@ -78,7 +78,7 @@ TEST(VariableDeclaration, Logic4StateArrayElementDefaultInit) {
   auto* var = f.ctx.FindVariable("arr[1]");
   ASSERT_NE(var, nullptr);
 
-  EXPECT_EQ(var->value.words[0].bval & 0xFF, 0xFFu);
+  EXPECT_EQ(var->value.words[0].bval & 0xFFU, 0xFFu);
 }
 
 TEST(VariableDeclaration, ArrayElementDefaultXMatchesScalarDefaultX) {
@@ -119,7 +119,7 @@ TEST(VariableDeclaration, Bit2StateArrayElementDefaultIsZero) {
   auto* var = f.ctx.FindVariable("arr[1]");
   ASSERT_NE(var, nullptr);
 
-  EXPECT_EQ(var->value.words[0].bval & 0xFF, 0u);
+  EXPECT_EQ(var->value.words[0].bval & 0xFFU, 0u);
 }
 
 TEST(VariableDeclaration, Int2StateDefaultIsZero) {
@@ -154,7 +154,7 @@ TEST(VariableDeclaration, Bit2StateDefaultIsZero) {
 
   auto* var = f.ctx.FindVariable("b");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.words[0].aval & 0xFF, 0u);
+  EXPECT_EQ(var->value.words[0].aval & 0xFFU, 0u);
 }
 
 TEST(VariableDeclaration, RealDefaultIsZero) {

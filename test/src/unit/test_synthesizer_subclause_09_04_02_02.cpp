@@ -84,8 +84,8 @@ TEST(ImplicitEventSynthesis, AlwaysStarMultipleOutputs) {
   EXPECT_TRUE(aig->latches.empty());
   for (uint64_t a = 0; a < 16; ++a) {
     for (uint64_t b = 0; b < 16; ++b) {
-      uint64_t expected = ((a + b) & 0xFU) | (((a - b) & 0xFU) << 4);
-      EXPECT_EQ(EvalAigOutputs(*aig, a | (b << 4)), expected)
+      uint64_t expected = ((a + b) & 0xFU) | (((a - b) & 0xFU) << 4U);
+      EXPECT_EQ(EvalAigOutputs(*aig, a | (b << 4U)), expected)
           << "a = " << a << ", b = " << b;
     }
   }

@@ -452,10 +452,10 @@ TEST(UserDefinedTypeElaboration,
       {"'p' is not an interface port of 'class_port'",
        "typedef p.data_t t_class_port"},
   };
-  for (const auto& [message, marker] : kCases) {
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message,
-                              LineHolding(kSrc, marker), "6.18"))
-        << message;
+  for (const auto& [kMessage, kMarker] : kCases) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kMessage,
+                              LineHolding(kSrc, kMarker), "6.18"))
+        << kMessage;
   }
 }
 

@@ -848,13 +848,13 @@ TEST(
                                                           {"dc", "] = 3"},
                                                           {"k", "] = 4"},
                                                           {"k", "] = 5"}};
-    for (const auto& [array, where] : kSites) {
+    for (const auto& [kArray, kWhere] : kSites) {
       EXPECT_TRUE(ReportedError(
           diags,
-          std::string("class-indexed associative array '") + array +
+          std::string("class-indexed associative array '") + kArray +
               "' shall be indexed by an object of class 'Foo'",
-          LineHolding(kSrc, where), "7.8.3"))
-          << key << " " << where;
+          LineHolding(kSrc, kWhere), "7.8.3"))
+          << key << " " << kWhere;
     }
   }
   for (const char* key : {"o", "d", "null", "th", "tr"}) {

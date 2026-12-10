@@ -773,8 +773,8 @@ TEST(AggregateParameters,
       {"H7", 4}, {"H8", 1}, {"H9", 3}, {"H10", 2}, {"B1", 0}, {"B2", 0},
       {"B3", 0}, {"B4", 0}, {"B5", 0}, {"B6", 0},  {"E1", 5}, {"E2", 9},
       {"N1", 2}, {"N2", 0}, {"N3", 2}, {"N4", 0},  {"N5", 0}};
-  for (const auto& [name, value] : kFolds)
-    EXPECT_EQ(ParamValue(design, name), value) << name;
+  for (const auto& [kName, kValue] : kFolds)
+    EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
 }
 
 }  // namespace

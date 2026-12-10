@@ -710,21 +710,21 @@ TEST(ImplicitDeclaration, ProceduralCheckerInstanceDeclaresNoImplicitNet) {
   ASSERT_NE(design, nullptr);
   const std::vector<std::pair<std::string, uint32_t>> kUndeclared = {
       {"nproc", 14}, {"nnamed", 15}, {"nexpr", 16}, {"ngen", 30}};
-  for (const auto& [name, line] : kUndeclared) {
+  for (const auto& [kName, kLine] : kUndeclared) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
-        "reference to unresolved identifier '" + name + "'", line, "23.9"));
+        "reference to unresolved identifier '" + kName + "'", kLine, "23.9"));
     for (const auto& n : design->top_modules[0]->nets) {
-      EXPECT_FALSE(n.name.ends_with(name)) << n.name;
+      EXPECT_FALSE(n.name.ends_with(kName)) << n.name;
     }
   }
   const std::vector<std::pair<std::string, uint32_t>> kDeclared = {
       {"v", 20},  {"l", 21}, {"pv", 22},
       {"cv", 23}, {"a", 24}, {"<property_actual>", 26}};
-  for (const auto& [name, line] : kDeclared) {
+  for (const auto& [kName, kLine] : kDeclared) {
     EXPECT_FALSE(ReportedError(
         f.diag.Diagnostics(),
-        "reference to unresolved identifier '" + name + "'", line, "23.9"));
+        "reference to unresolved identifier '" + kName + "'", kLine, "23.9"));
   }
 }
 
@@ -764,10 +764,10 @@ TEST(ImplicitDeclaration, ImportedNamesNeedNoImplicitNetUnderNone) {
                             "implicit net 'nq' forbidden by", 20, "22.8"));
   const std::vector<std::pair<std::string, uint32_t>> kImported = {
       {"x", 15}, {"y", 16}, {"p", 17}, {"q", 18}};
-  for (const auto& [name, line] : kImported) {
+  for (const auto& [kName, kLine] : kImported) {
     EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
-                               "implicit net '" + name + "' forbidden by", line,
-                               "22.8"));
+                               "implicit net '" + kName + "' forbidden by",
+                               kLine, "22.8"));
   }
 }
 

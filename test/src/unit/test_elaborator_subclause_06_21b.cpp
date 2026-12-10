@@ -437,13 +437,13 @@ TEST(LifetimeElaboration, ContinuousWriteOfANonStaticPropertyRejected) {
       f);
   const std::pair<uint32_t, std::string_view> kWrites[] = {
       {12, "h.x"}, {15, "h.v"}, {16, "h.x"}, {17, "h.p"}, {23, "h.x"}};
-  for (const auto& [line, target] : kWrites) {
+  for (const auto& [kLine, kTarget] : kWrites) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("'{}' is a non-static class property, which no "
                     "continuous or procedural continuous assignment may write",
-                    target),
-        line, "6.21"));
+                    kTarget),
+        kLine, "6.21"));
   }
   for (uint32_t line : {13U, 18U, 19U, 20U}) {
     EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),

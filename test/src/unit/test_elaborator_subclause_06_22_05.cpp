@@ -154,9 +154,8 @@ TEST(TypeIncompatibleElaboration, HandleWritesAcrossTypesAreReported) {
     SCOPED_TRACE(src);
     ElabFixture f;
     ElaborateSrc(src, f);
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), std::string(write.report),
-                              LineHolding(src, write.stmt),
-                              std::string(write.subclause)));
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), write.report,
+                              LineHolding(src, write.stmt), write.subclause));
   }
 }
 

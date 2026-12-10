@@ -178,8 +178,8 @@ TEST(WireTriResolution, ResolveMultipleDriversConflictWire) {
 
   net.Resolve(arena);
 
-  EXPECT_EQ(var->value.words[0].aval & 0xFF, 0xFFu);
-  EXPECT_EQ(var->value.words[0].bval & 0xFF, 0xFFu);
+  EXPECT_EQ(var->value.words[0].aval & 0xFFU, 0xFFu);
+  EXPECT_EQ(var->value.words[0].bval & 0xFFU, 0xFFu);
 }
 
 TEST(WireTriResolution, ResolveEmptyDriversNoChange) {
@@ -221,8 +221,8 @@ TEST(WireTriResolution, TriConflictProducesX) {
 
   net.Resolve(arena);
 
-  EXPECT_EQ(var->value.words[0].aval & 0xFF, 0xFFu);
-  EXPECT_EQ(var->value.words[0].bval & 0xFF, 0xFFu);
+  EXPECT_EQ(var->value.words[0].aval & 0xFFU, 0xFFu);
+  EXPECT_EQ(var->value.words[0].bval & 0xFFU, 0xFFu);
 }
 
 TEST(WireTriResolution, TriSingleDriver) {

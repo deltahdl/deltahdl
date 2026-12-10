@@ -313,11 +313,11 @@ TEST(ParameterizedScopeResolutionParsing, ScopeAssignmentIsRecordedOnTheType) {
   const std::map<std::string_view, bool> kWritten = {
       {"a", false}, {"b", true},  {"c", true}, {"d", false},
       {"e", true},  {"f", false}, {"g", true}};
-  for (const auto& [name, written] : kWritten) {
-    ASSERT_TRUE(types.contains(name)) << name;
-    EXPECT_EQ(types[name]->scope_name, "C") << name;
-    EXPECT_EQ(types[name]->type_name, "T") << name;
-    EXPECT_EQ(types[name]->scope_param_assignment_written, written) << name;
+  for (const auto& [kName, kWritten] : kWritten) {
+    ASSERT_TRUE(types.contains(kName)) << kName;
+    EXPECT_EQ(types[kName]->scope_name, "C") << kName;
+    EXPECT_EQ(types[kName]->type_name, "T") << kName;
+    EXPECT_EQ(types[kName]->scope_param_assignment_written, kWritten) << kName;
   }
 }
 

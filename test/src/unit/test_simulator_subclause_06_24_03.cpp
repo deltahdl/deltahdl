@@ -586,7 +586,7 @@ TEST(BitStreamCastSim, ClauseSizeExamplesAreEachReported) {
     SCOPED_TRACE(src);
     SimFixture f;
     RunCapture(src, f);
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), std::string(example.report),
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), example.report,
                               LineHolding(src, "'(a)"), "6.24.3"));
   }
 }

@@ -375,8 +375,8 @@ TEST(PackedStructValidation,
       {10, "type of member 'u' is not allowed in a packed structure"},
       {11, "type of member 'u' is not allowed in a packed structure"},
   };
-  for (const auto& [line, message] : kReports) {
-    EXPECT_TRUE(ReportedError(diags, message, line, "7.2.1")) << line;
+  for (const auto& [kLine, kMessage] : kReports) {
+    EXPECT_TRUE(ReportedError(diags, kMessage, kLine, "7.2.1")) << kLine;
   }
   EXPECT_EQ(f.diag.ErrorCount(), std::size(kReports));
 }

@@ -159,8 +159,8 @@ struct Battery {
 
   void Add(std::string test, bool under_byte_values, bool under_nibble_values) {
     tests.push_back(std::move(test));
-    under_bytes = (under_bytes << 1) | (under_byte_values ? 1u : 0u);
-    under_nibbles = (under_nibbles << 1) | (under_nibble_values ? 1u : 0u);
+    under_bytes = (under_bytes << 1U) | (under_byte_values ? 1u : 0u);
+    under_nibbles = (under_nibbles << 1U) | (under_nibble_values ? 1u : 0u);
   }
 };
 
@@ -185,11 +185,11 @@ void ExpectAtEveryPlace(const Battery& battery, Context context) {
         {{&kByteValues, battery.under_bytes},
          {&kNibbleValues, battery.under_nibbles}}};
     for (const char* imports : kImports) {
-      for (const auto& [values, expected] : kOutcomes) {
+      for (const auto& [kValues, kExpected] : kOutcomes) {
         const std::string kSrc =
-            Design(place, *values, imports, battery.tests.size(), kWritten);
+            Design(place, *kValues, imports, battery.tests.size(), kWritten);
         SCOPED_TRACE(kSrc);
-        EXPECT_EQ(RunAndGet(kSrc, place.result), expected);
+        EXPECT_EQ(RunAndGet(kSrc, place.result), kExpected);
       }
     }
   }

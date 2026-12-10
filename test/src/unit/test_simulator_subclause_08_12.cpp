@@ -80,11 +80,11 @@ TEST(ClassAssignRenameSim, ShallowCopyGivesEachPropertyItsOwnWords) {
 
   auto* copy = obj->ShallowCopy(f.arena);
   ASSERT_EQ(copy->properties.size(), obj->properties.size());
-  for (const auto& [name, val] : obj->properties) {
-    SCOPED_TRACE(name);
-    auto it = copy->properties.find(name);
+  for (const auto& [kName, kVal] : obj->properties) {
+    SCOPED_TRACE(kName);
+    auto it = copy->properties.find(kName);
     ASSERT_NE(it, copy->properties.end());
-    ASSERT_NO_FATAL_FAILURE(ExpectOwnWordsCopy(val, it->second));
+    ASSERT_NO_FATAL_FAILURE(ExpectOwnWordsCopy(kVal, it->second));
   }
 }
 

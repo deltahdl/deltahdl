@@ -26,8 +26,8 @@ TEST(ClassIndexAssocArraySimulation, ClassIndex_NullKeyValid) {
 TEST(ClassIndexAssocArraySimulation, ClassIndex_DistinctHandles) {
   SimFixture f;
   auto* type = MakeClassType(f, "Foo", {"id"});
-  auto [h1, _1] = MakeObj(f, type);
-  auto [h2, _2] = MakeObj(f, type);
+  auto h1 = MakeObj(f, type).first;
+  auto h2 = MakeObj(f, type).first;
 
   auto* aa = f.ctx.CreateAssocArray("aa", 32, false, AssocArraySpec{64});
   auto k1 = static_cast<int64_t>(h1);
@@ -43,7 +43,7 @@ TEST(ClassIndexAssocArraySimulation, ClassIndex_DistinctHandles) {
 TEST(ClassIndexAssocArraySimulation, ClassIndex_NullAndObjectCoexist) {
   SimFixture f;
   auto* type = MakeClassType(f, "Bar", {"x"});
-  auto [h1, _1] = MakeObj(f, type);
+  auto h1 = MakeObj(f, type).first;
 
   auto* aa = f.ctx.CreateAssocArray("aa", 32, false, AssocArraySpec{64});
   auto null_key = static_cast<int64_t>(kNullClassHandle);
@@ -59,7 +59,7 @@ TEST(ClassIndexAssocArraySimulation, ClassIndex_NullAndObjectCoexist) {
 TEST(ClassIndexAssocArraySimulation, ClassIndex_OverwriteEntry) {
   SimFixture f;
   auto* type = MakeClassType(f, "Key", {"v"});
-  auto [h1, _1] = MakeObj(f, type);
+  auto h1 = MakeObj(f, type).first;
 
   auto* aa = f.ctx.CreateAssocArray("aa", 32, false, AssocArraySpec{64});
   auto k1 = static_cast<int64_t>(h1);
@@ -74,9 +74,9 @@ TEST(ClassIndexAssocArraySimulation, ClassIndex_OverwriteEntry) {
 TEST(ClassIndexAssocArraySimulation, ClassIndex_DeterministicOrdering) {
   SimFixture f;
   auto* type = MakeClassType(f, "Item", {"id"});
-  auto [h1, _1] = MakeObj(f, type);
-  auto [h2, _2] = MakeObj(f, type);
-  auto [h3, _3] = MakeObj(f, type);
+  auto h1 = MakeObj(f, type).first;
+  auto h2 = MakeObj(f, type).first;
+  auto h3 = MakeObj(f, type).first;
 
   auto* aa = f.ctx.CreateAssocArray("aa", 32, false, AssocArraySpec{64});
 
@@ -89,8 +89,8 @@ TEST(ClassIndexAssocArraySimulation, ClassIndex_DeterministicOrdering) {
 
   std::vector<int64_t> keys;
   keys.reserve(aa->int_data.size());
-  for (auto& [k, _] : aa->int_data) {
-    keys.push_back(k.Low());
+  for (auto& [k_, _] : aa->int_data) {
+    keys.push_back(k_.Low());
   }
   EXPECT_EQ(keys.size(), 3u);
 

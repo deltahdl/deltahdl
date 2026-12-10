@@ -320,10 +320,10 @@ TEST(NonblockingAssignSchedulingSim,
   f.scheduler.Run();
   const std::pair<const char*, uint64_t> kWanted[] = {
       {"arr[0]", 0xABu}, {"arr[1]", 0xCDu}, {"arr[2]", 0u}, {"arr[3]", 0u}};
-  for (const auto& [name, wanted] : kWanted) {
-    auto* element = f.ctx.FindVariable(name);
-    ASSERT_NE(element, nullptr) << "Variable not found: " << name;
-    EXPECT_EQ(element->value.ToUint64(), wanted) << "Variable: " << name;
+  for (const auto& [kName, kWanted] : kWanted) {
+    auto* element = f.ctx.FindVariable(kName);
+    ASSERT_NE(element, nullptr) << "Variable not found: " << kName;
+    EXPECT_EQ(element->value.ToUint64(), kWanted) << "Variable: " << kName;
   }
 }
 

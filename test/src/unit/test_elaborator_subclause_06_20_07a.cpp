@@ -397,13 +397,13 @@ template <size_t N>
 void ExpectDollarTypeReported(
     const ElabFixture& f,
     const std::pair<uint32_t, std::string_view> (&params)[N]) {
-  for (const auto& [line, name] : params) {
+  for (const auto& param : params) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("'$' may be assigned only to a parameter of a simple bit "
                     "vector type, and parameter '{}' is not one",
-                    name),
-        line, "6.20.7"));
+                    param.second),
+        param.first, "6.20.7"));
   }
 }
 
@@ -587,14 +587,14 @@ TEST(DollarConstantElaboration, NonSelfContainedDollarClassParameterIsError) {
   const std::pair<uint32_t, std::string_view> kParams[] = {
       {1, "N"},  {2, "L"},  {3, "J"},  {10, "P"}, {11, "N"}, {15, "M"},
       {16, "T"}, {18, "M"}, {20, "F"}, {24, "N"}, {26, "N"}};
-  for (const auto& [line, name] : kParams) {
+  for (const auto& [kLine, kName] : kParams) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("'$' may only be assigned to parameter '{}' as a "
                     "complete, self-contained expression",
-                    name),
-        line, "6.20.7"))
-        << line;
+                    kName),
+        kLine, "6.20.7"))
+        << kLine;
   }
   for (const Diagnostic& diag : f.diag.Diagnostics()) {
     EXPECT_EQ(diag.message.find("not a constant expression"), std::string::npos)
@@ -712,8 +712,9 @@ TEST(DollarConstantElaboration,
   const std::pair<std::string_view, std::string_view> kUnbounded[] = {
       {"u1", "N"}, {"u1", "M"}, {"u1", "B"}, {"u2", "N"}, {"u3", "L"},
       {"u3", "I"}, {"u4", "N"}, {"u5", "N"}, {"u6", "N"}};
-  for (const auto& [inst, param] : kUnbounded) {
-    EXPECT_TRUE(ChildParamUnbounded(top, inst, param)) << inst << "." << param;
+  for (const auto& [kInst, kParam] : kUnbounded) {
+    EXPECT_TRUE(ChildParamUnbounded(top, kInst, kParam))
+        << kInst << "." << kParam;
   }
   EXPECT_FALSE(ChildParamUnbounded(top, "u2", "M"));
 }
@@ -737,14 +738,14 @@ TEST(DollarConstantElaboration, NonSelfContainedDollarOverrideIsError) {
       f);
   const std::pair<uint32_t, std::string_view> kParams[] = {
       {7, "N"}, {8, "M"}, {9, "K"}, {11, "M"}};
-  for (const auto& [line, name] : kParams) {
+  for (const auto& [kLine, kName] : kParams) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("'$' may only be assigned to parameter '{}' as a "
                     "complete, self-contained expression",
-                    name),
-        line, "6.20.7"))
-        << line;
+                    kName),
+        kLine, "6.20.7"))
+        << kLine;
   }
 }
 

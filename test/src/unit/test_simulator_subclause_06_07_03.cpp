@@ -52,8 +52,8 @@ TEST(NettypeInitialization, UndrivenMultiBitLogicNettypeNetDefaultsToAllX) {
   ASSERT_NE(net, nullptr);
   ASSERT_TRUE(net->is_user_nettype);
 
-  EXPECT_EQ(net->resolved->value.words[0].aval & 0xFF, 0xFFu);
-  EXPECT_EQ(net->resolved->value.words[0].bval & 0xFF, 0xFFu);
+  EXPECT_EQ(net->resolved->value.words[0].aval & 0xFFU, 0xFFu);
+  EXPECT_EQ(net->resolved->value.words[0].bval & 0xFFU, 0xFFu);
 }
 
 TEST(NettypeInitialization, InitialValueVisibleToProcedureAtTimeZero) {
@@ -67,8 +67,8 @@ TEST(NettypeInitialization, InitialValueVisibleToProcedureAtTimeZero) {
       "endmodule\n",
       f, "res");
   ASSERT_NE(res, nullptr);
-  EXPECT_EQ(res->value.words[0].aval & 0x3, 0x2u);
-  EXPECT_EQ(res->value.words[0].bval & 0x3, 0x0u);
+  EXPECT_EQ(res->value.words[0].aval & 0x3U, 0x2u);
+  EXPECT_EQ(res->value.words[0].bval & 0x3U, 0x0u);
 }
 
 TEST(NettypeInitialization, UndrivenTwoStateIntegralNettypeNetsDefaultToZero) {

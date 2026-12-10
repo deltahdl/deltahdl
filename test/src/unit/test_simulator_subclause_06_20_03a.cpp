@@ -199,7 +199,7 @@ TEST(TypeParameterSim, ClassTypeSelectedThroughTypeParamAssignment) {
                       "  end\n"
                       "endmodule\n",
                       "r"),
-            (uint64_t{32} << 32) | 0x3456789Au);
+            (uint64_t{32} << 32U) | 0x3456789Au);
 }
 
 TEST(TypeParameterSim, PropertyDeclaredThroughAClassTypeNameIsItsWidth) {
@@ -233,7 +233,7 @@ TEST(TypeParameterSim, PropertyDeclaredThroughAClassTypeNameIsItsWidth) {
         "    r = {$bits(o.y), o.y};\n"
         "  end\n"
         "endmodule\n";
-    EXPECT_EQ(RunAndGet(kSrc, "r"), (uint64_t{8} << 8) | 0x9Au);
+    EXPECT_EQ(RunAndGet(kSrc, "r"), (uint64_t{8} << 8U) | 0x9Au);
   }
 }
 

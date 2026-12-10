@@ -333,9 +333,8 @@ TEST(EquivalentTypesElaboration, NonEquivalentElementsOrIndexesAreReported) {
     SCOPED_TRACE(src);
     ElabFixture f;
     ElaborateSrc(src, f);
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), std::string(pair.report),
-                              LineHolding(src, pair.use),
-                              std::string(pair.subclause)));
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), pair.report,
+                              LineHolding(src, pair.use), pair.subclause));
   }
 }
 
@@ -347,7 +346,7 @@ TEST(EquivalentTypesElaboration, ArrayOfAnintIsNotAnArrayOfInt) {
       "  initial xa = ya;\n");
   ElabFixture f;
   ElaborateSrc(src, f);
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), std::string(kElementMismatch),
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kElementMismatch,
                             LineHolding(src, "xa = ya"), "7.6"));
 }
 

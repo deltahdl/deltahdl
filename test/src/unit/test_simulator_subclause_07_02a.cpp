@@ -575,7 +575,7 @@ TEST(UnpackedStructDynamicMember,
 TEST(UnpackedStructDynamicMember,
      AHandleBeyondTheAssociativeTableNamesNoArray) {
   SimFixture f;
-  EXPECT_EQ(AssocMemberObject(MakeLogic4VecVal(f.arena, 64, uint64_t{1} << 40),
+  EXPECT_EQ(AssocMemberObject(MakeLogic4VecVal(f.arena, 64, uint64_t{1} << 40U),
                               f.ctx),
             nullptr);
 }

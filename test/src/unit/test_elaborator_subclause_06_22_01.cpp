@@ -194,14 +194,14 @@ TEST(MatchingTypesElaboration, TypesEachInstanceDeclaresAreDistinct) {
       f);
   const std::pair<uint32_t, std::string_view> kAssigns[] = {
       {34, "v10"}, {40, "v5"}, {41, "v7"}, {43, "v9"}, {44, "v11"}};
-  for (const auto& [line, var] : kAssigns) {
+  for (const auto& [kLine, kVar] : kAssigns) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("'s1.{0}' and 's2.{0}' have types the instances 's1' and "
                     "'s2' each declare for themselves, which are distinct "
                     "types",
-                    var),
-        line, "6.22"));
+                    kVar),
+        kLine, "6.22"));
   }
   for (uint32_t line :
        {36U, 37U, 38U, 39U, 42U, 45U, 46U, 47U, 48U, 49U, 50U, 51U, 52U}) {

@@ -24,7 +24,7 @@ TEST(OperatorSynthesis, SingleCharOperatorSynthesizes) {
   ASSERT_NE(aig, nullptr);
   for (uint64_t b = 0; b < 16; ++b) {
     for (uint64_t c = 0; c < 16; ++c) {
-      EXPECT_EQ(EvalAigOutputs(*aig, b | (c << 4)), (b + c) & 0xFU)
+      EXPECT_EQ(EvalAigOutputs(*aig, b | (c << 4U)), (b + c) & 0xFU)
           << "b = " << b << ", c = " << c;
     }
   }
@@ -32,12 +32,12 @@ TEST(OperatorSynthesis, SingleCharOperatorSynthesizes) {
 
 TEST(OperatorSynthesis, DoubleCharOperatorSynthesizes) {
   ExpectAssignSweep(ModuleAssigning("input [3:0] a", "a << 3"), 1,
-                    [](uint64_t a, uint64_t) { return (a << 3) & 0xFU; });
+                    [](uint64_t a, uint64_t) { return (a << 3U) & 0xFU; });
 }
 
 TEST(OperatorSynthesis, TripleCharOperatorSynthesizes) {
   ExpectAssignSweep(ModuleAssigning("input [3:0] a", "a <<< 3"), 1,
-                    [](uint64_t a, uint64_t) { return (a << 3) & 0xFU; });
+                    [](uint64_t a, uint64_t) { return (a << 3U) & 0xFU; });
 }
 
 TEST(OperatorSynthesis, UnaryOperatorSynthesizes) {

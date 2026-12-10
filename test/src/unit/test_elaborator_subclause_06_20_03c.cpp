@@ -49,9 +49,8 @@ TEST(TypeParameterElab, HierarchicalNameAsATypeParameterValueIsReported) {
     SCOPED_TRACE(src);
     ElabFixture f;
     ElaborateSrc(src, f);
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), std::string(value.report),
-                              LineHolding(src, "i.w6_t"),
-                              std::string(value.subclause)));
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), value.report,
+                              LineHolding(src, "i.w6_t"), value.subclause));
   }
 }
 

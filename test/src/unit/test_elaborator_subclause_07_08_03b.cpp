@@ -424,13 +424,13 @@ TEST(ClassIndexAssocArrayElaboration,
   const std::pair<const char*, const char*> kSites[] = {
       {"data", "] = 1"}, {"data", "] = 2"}, {"ld", "] = 3"},
       {"m", "] = 4"},    {"data", "] = 5"}, {"data", "] = 6"}};
-  for (const auto& [array, where] : kSites) {
-    EXPECT_TRUE(
-        ReportedError(f.diag.Diagnostics(),
-                      std::string("class-indexed associative array '") + array +
-                          "' shall be indexed by an object of class 'Foo'",
-                      LineHolding(kSrc, where), "7.8.3"))
-        << where;
+  for (const auto& [kArray, kWhere] : kSites) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        std::string("class-indexed associative array '") + kArray +
+            "' shall be indexed by an object of class 'Foo'",
+        LineHolding(kSrc, kWhere), "7.8.3"))
+        << kWhere;
   }
   ElabFixture accepted;
   auto* design = ElaborateSrc(LocalsSource("Foo", "Bar"), accepted);
@@ -488,22 +488,22 @@ TEST(ClassIndexAssocArrayElaboration,
         {"m", "Foo", "] = 3"},
         {"lt", "Foo", "] = 4"},
         {"pd", "PF", "] = 5"}};
-    for (const auto& [array, cls, where] : kSites) {
+    for (const auto& [kArray, kCls, kWhere] : kSites) {
       EXPECT_TRUE(ReportedError(
           f.diag.Diagnostics(),
-          std::string("class-indexed associative array '") + array +
-              "' shall be indexed by an object of class '" + cls + "'",
-          LineHolding(kSrc, where), "7.8.3"))
-          << key << " " << where;
+          std::string("class-indexed associative array '") + kArray +
+              "' shall be indexed by an object of class '" + kCls + "'",
+          LineHolding(kSrc, kWhere), "7.8.3"))
+          << key << " " << kWhere;
     }
   }
   const std::pair<const char*, const char*> kAccepted[] = {
       {"o", "pf"}, {"d", "null"}, {"null", "pf"}};
-  for (const auto& [key, package_key] : kAccepted) {
+  for (const auto& [kEy, kPackageKey] : kAccepted) {
     ElabFixture f;
-    auto* design = ElaborateSrc(TypedefArraySource(key, package_key), f);
-    ASSERT_NE(design, nullptr) << key;
-    EXPECT_FALSE(f.diag.HasErrors()) << key;
+    auto* design = ElaborateSrc(TypedefArraySource(kEy, kPackageKey), f);
+    ASSERT_NE(design, nullptr) << kEy;
+    EXPECT_FALSE(f.diag.HasErrors()) << kEy;
   }
 }
 

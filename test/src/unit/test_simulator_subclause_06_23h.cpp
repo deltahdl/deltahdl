@@ -62,7 +62,7 @@ std::string Classes(std::string_view body) {
 
 uint64_t Expected() {
   uint64_t bits = 0;
-  for (const Compared& test : kCompared) bits = (bits << 1) | test.holds;
+  for (const Compared& test : kCompared) bits = (bits << 1U) | test.holds;
   return bits;
 }
 
@@ -238,7 +238,7 @@ void ExpectEachSpecializationJudges(
     uint64_t expected = 0;
     for (const SpecializedCompare& c : compares) {
       const bool kHolds = HoldsFor(c.holds, actuals);
-      expected = (expected << 2) | (kHolds ? 0b10u : 0b01u);
+      expected = (expected << 2U) | (kHolds ? 0b10u : 0b01u);
     }
     ExpectEveryPlaceGives(kClass, actuals.handle, expected);
   }

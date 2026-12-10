@@ -31,8 +31,8 @@ TEST(ClassSim, AllocateNewObject) {
 TEST(ClassSim, NewReturnsUniqueHandles) {
   SimFixture f;
   auto* type = MakeClassType(f, "MyClass", {"x"});
-  auto [h1, _1] = MakeObj(f, type);
-  auto [h2, _2] = MakeObj(f, type);
+  auto h1 = MakeObj(f, type).first;
+  auto h2 = MakeObj(f, type).first;
 
   EXPECT_NE(h1, h2);
 }

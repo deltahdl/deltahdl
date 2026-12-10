@@ -33,9 +33,9 @@ constexpr std::string_view kScopes[][2] = {
 };
 
 void ExpectEachScopePrints(std::string_view body, std::string_view printed) {
-  for (const auto& [open, close] : kScopes) {
+  for (const auto& [kOpen, kClose] : kScopes) {
     std::string text(kOutside);
-    text.append(open).append(kInside).append(body).append(close);
+    text.append(kOpen).append(kInside).append(body).append(kClose);
     SCOPED_TRACE(text);
     SimFixture f;
     EXPECT_EQ(RunCapture(text, f), printed);

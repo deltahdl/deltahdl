@@ -12,9 +12,9 @@ using namespace delta;
 namespace {
 
 uint8_t Bit0(const Variable& v) {
-  uint8_t a = v.value.words[0].aval & 1;
-  uint8_t b = v.value.words[0].bval & 1;
-  return static_cast<uint8_t>((b << 1) | a);
+  uint64_t a = v.value.words[0].aval & 1U;
+  uint64_t b = v.value.words[0].bval & 1U;
+  return static_cast<uint8_t>((b << 1U) | a);
 }
 
 constexpr uint8_t kVal1 = 1;
@@ -47,8 +47,8 @@ TEST(NetDefaultValue, UndrivenVectorWireAllBitsZ) {
   LowerFixture f;
   auto* var = RunAndFindVar("module t; wire [3:0] w; endmodule\n", f, "w");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.words[0].aval & 0xF, 0x0u);
-  EXPECT_EQ(var->value.words[0].bval & 0xF, 0xFu);
+  EXPECT_EQ(var->value.words[0].aval & 0xFU, 0x0u);
+  EXPECT_EQ(var->value.words[0].bval & 0xFU, 0xFu);
 }
 
 TEST(NetDefaultValue, UndrivenTriregDefaultsToX) {
@@ -62,8 +62,8 @@ TEST(NetDefaultValue, UndrivenVectorTriregAllBitsX) {
   LowerFixture f;
   auto* var = RunAndFindVar("module t; trireg [3:0] r; endmodule\n", f, "r");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.words[0].aval & 0xF, 0xFu);
-  EXPECT_EQ(var->value.words[0].bval & 0xF, 0xFu);
+  EXPECT_EQ(var->value.words[0].aval & 0xFU, 0xFu);
+  EXPECT_EQ(var->value.words[0].bval & 0xFU, 0xFu);
 }
 
 TEST(NetDefaultValue, NetTypeKeywordBeforeADataTypeDecidesResolution) {
