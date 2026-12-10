@@ -468,9 +468,9 @@ std::string CallerInstancePrefix(SimContext& ctx) {
 void BindGenBlockConsts(const SubroutineTarget& target, SimContext& ctx,
                         Arena& arena) {
   if (target.gen_block == nullptr) return;
-  for (const auto& [name, value] : target.gen_block->consts) {
-    Variable* var = ctx.CreateLocalVariable(name, 32, true);
-    var->value = MakeLogic4VecVal(arena, 32, static_cast<uint64_t>(value));
+  for (const auto& [kName, kValue] : target.gen_block->consts) {
+    Variable* var = ctx.CreateLocalVariable(kName, 32, true);
+    var->value = MakeLogic4VecVal(arena, 32, static_cast<uint64_t>(kValue));
     var->value.is_signed = true;
   }
 }

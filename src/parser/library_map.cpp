@@ -480,9 +480,9 @@ bool LibraryMap::LoadDescriptionsInOrder(
 std::vector<ConfigDecl*> LibraryMap::DeclaredConfigs() const {
   std::vector<ConfigDecl*> configs;
   configs.reserve(map_configs_.size());
-  for (const auto& [cfg, map_file] : map_configs_) {
-    cfg->library = LibraryForFile(map_file);
-    configs.push_back(cfg);
+  for (const auto& [kCfg, kMapFile] : map_configs_) {
+    kCfg->library = LibraryForFile(kMapFile);
+    configs.push_back(kCfg);
   }
   return configs;
 }

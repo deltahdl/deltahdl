@@ -15,12 +15,12 @@ namespace delta {
 void Lowerer::InstallGenBlockConsts(const GenBlockConsts& consts, Process* p) {
   if (consts.empty()) return;
   Scope scope;
-  for (const auto& [name, value] : consts) {
+  for (const auto& [kName, kValue] : consts) {
     auto* var = arena_.Create<Variable>();
-    var->value = MakeLogic4VecVal(arena_, 32, static_cast<uint64_t>(value));
+    var->value = MakeLogic4VecVal(arena_, 32, static_cast<uint64_t>(kValue));
     var->value.is_signed = true;
     var->is_signed = true;
-    scope.vars[name] = var;
+    scope.vars[kName] = var;
   }
   p->saved_scope_stack.push_back(std::move(scope));
 }

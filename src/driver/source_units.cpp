@@ -130,9 +130,9 @@ void ApplyPreprocMetadata(CompilationUnit* cu, const PreprocResult& pp) {
 
 std::string_view SourceFileHoldingLine(const PreprocResult& pp, uint32_t line) {
   std::string_view path;
-  for (const auto& [first_line, file] : pp.file_first_lines) {
-    if (first_line > line) break;
-    path = file;
+  for (const auto& [kFirstLine, kFile] : pp.file_first_lines) {
+    if (kFirstLine > line) break;
+    path = kFile;
   }
   return path;
 }

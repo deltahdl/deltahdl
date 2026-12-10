@@ -259,9 +259,9 @@ std::optional<BitPairs> ComposeBits(const std::optional<BitPairs>& bits,
   if (link.bit_map == nullptr) return bits;
   if (!bits) return *link.bit_map;
   BitPairs composed;
-  for (const auto& [mine, at] : *bits) {
-    for (const auto& [from, to] : *link.bit_map) {
-      if (from == at) composed.emplace_back(mine, to);
+  for (const auto& [kMine, kAt] : *bits) {
+    for (const auto& [kFrom, kTo] : *link.bit_map) {
+      if (kFrom == kAt) composed.emplace_back(kMine, kTo);
     }
   }
   return composed;
@@ -365,8 +365,8 @@ Logic4Vec ArrivingValue(const Logic4Vec& value,
                         Arena& arena) {
   if (!bits) return ResizeToWidth(value, width, arena);
   Logic4Vec v = MakeAllHighZ(arena, width);
-  for (const auto& [mine, theirs] : *bits)
-    DepositBitField(v, mine, ExtractBitField(arena, value, theirs, 1), 1);
+  for (const auto& [kMine, kTheirs] : *bits)
+    DepositBitField(v, kMine, ExtractBitField(arena, value, kTheirs, 1), 1);
   return v;
 }
 

@@ -282,9 +282,9 @@ void WatchModulePathSources(const SpecifyManager& mgr, SimContext& ctx) {
     bool& per_bit = sources[pd.inst_prefix + pd.src_port];
     per_bit = per_bit || !pd.src_select.empty();
   }
-  for (const auto& [qualified, per_bit] : sources) {
-    Variable* var = ctx.FindVariable(qualified);
-    if (var != nullptr) WatchSourceVariable(var, ctx, per_bit);
+  for (const auto& [kQualified, kPerBit] : sources) {
+    Variable* var = ctx.FindVariable(kQualified);
+    if (var != nullptr) WatchSourceVariable(var, ctx, kPerBit);
   }
 }
 

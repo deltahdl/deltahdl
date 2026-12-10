@@ -160,8 +160,8 @@ int VpiCompatModeNamed(std::string_view name) {
       {"1364v2005", vpiMode1364v2005},
       {"1800v2005", vpiMode1800v2005},
       {"1800v2009", vpiMode1800v2009}};
-  for (const auto& [spelling, mode] : kModes) {
-    if (spelling == name) return mode;
+  for (const auto& [kSpelling, kMode] : kModes) {
+    if (kSpelling == name) return kMode;
   }
   return 0;
 }

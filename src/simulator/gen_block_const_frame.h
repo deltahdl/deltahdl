@@ -12,12 +12,12 @@ namespace delta {
 
 inline void BindGenBlockConstVars(const GenBlockConsts& consts, SimContext& ctx,
                                   Arena& arena) {
-  for (const auto& [name, value] : consts) {
+  for (const auto& [kName, kValue] : consts) {
     auto* var = arena.Create<Variable>();
-    var->value = MakeLogic4VecVal(arena, 32, static_cast<uint64_t>(value));
+    var->value = MakeLogic4VecVal(arena, 32, static_cast<uint64_t>(kValue));
     var->value.is_signed = true;
     var->is_signed = true;
-    ctx.BindLocalVariable(name, var);
+    ctx.BindLocalVariable(kName, var);
   }
 }
 

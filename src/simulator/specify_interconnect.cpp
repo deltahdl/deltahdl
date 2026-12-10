@@ -243,8 +243,8 @@ class InterconnectTopologyBuilder {
   void AddInstancePortTerminal(const ModuleItem& item, const ModuleDecl& child,
                                std::size_t i, const std::string& scope,
                                const std::string& inst) {
-    const auto& [formal, actual] = item.inst_ports[i];
-    std::string_view port_name = formal;
+    const auto& [kFormal, kActual] = item.inst_ports[i];
+    std::string_view port_name = kFormal;
     Direction dir = Direction::kNone;
     if (port_name.empty()) {
       if (i >= child.ports.size()) return;
@@ -262,9 +262,9 @@ class InterconnectTopologyBuilder {
     terminal.direction = dir;
     terminal.net = terminal.name;
     AddNet(terminal.name);
-    if (actual != nullptr && actual->kind == ExprKind::kIdentifier &&
-        !actual->text.empty()) {
-      const std::string kOuter = JoinInterconnectScope(scope, actual->text);
+    if (kActual != nullptr && kActual->kind == ExprKind::kIdentifier &&
+        !kActual->text.empty()) {
+      const std::string kOuter = JoinInterconnectScope(scope, kActual->text);
       AddNet(kOuter);
       Union(kOuter, terminal.name);
     }

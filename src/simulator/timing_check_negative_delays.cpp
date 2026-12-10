@@ -177,9 +177,9 @@ void SpecifyManager::ResolveNegativeTimingCheckDelays(int64_t unit_ticks,
     if (SolveLeastDelays(constraints, nodes.size(), delays)) break;
     ZeroLeastNegativeLimit(timing_checks_, diag);
   }
-  for (const auto& [name, node] : nodes) {
-    if (delays[node] > 0) {
-      timing_check_signal_delays_[name] = static_cast<uint64_t>(delays[node]);
+  for (const auto& [kName, kNode] : nodes) {
+    if (delays[kNode] > 0) {
+      timing_check_signal_delays_[kName] = static_cast<uint64_t>(delays[kNode]);
     }
   }
   for (TimingCheckEntry& e : timing_checks_) {

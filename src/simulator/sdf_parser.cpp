@@ -683,8 +683,8 @@ static double ParseSdfTimescale(std::string_view& s) {
   static constexpr std::pair<std::string_view, double> kUnits[] = {
       {"s", 1.0},   {"ms", 1e-3},  {"us", 1e-6},
       {"ns", 1e-9}, {"ps", 1e-12}, {"fs", 1e-15}};
-  for (const auto& [name, seconds] : kUnits) {
-    if (unit == name) return kNumber.real_val * seconds;
+  for (const auto& [kName, kSeconds] : kUnits) {
+    if (unit == kName) return kNumber.real_val * kSeconds;
   }
   return 0.0;
 }

@@ -40,16 +40,16 @@ std::vector<std::string> SimContext::HierarchicalScopesUnder(
     std::string_view scope, bool recursive) const {
   std::string prefix = std::string(scope) + ".";
   std::vector<std::string> out;
-  for (const auto& [name, found] : design_scopes_) {
-    if (!IsModuleTaskFunctionOrNamedBlock(found.kind) ||
-        name.size() <= prefix.size() ||
-        name.compare(0, prefix.size(), prefix) != 0) {
+  for (const auto& [kName, kFound] : design_scopes_) {
+    if (!IsModuleTaskFunctionOrNamedBlock(kFound.kind) ||
+        kName.size() <= prefix.size() ||
+        kName.compare(0, prefix.size(), prefix) != 0) {
       continue;
     }
-    if (!recursive && name.find('.', prefix.size()) != std::string::npos) {
+    if (!recursive && kName.find('.', prefix.size()) != std::string::npos) {
       continue;
     }
-    out.push_back(name);
+    out.push_back(kName);
   }
   std::sort(out.begin(), out.end());
   return out;
