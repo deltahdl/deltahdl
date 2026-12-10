@@ -244,7 +244,7 @@ void CheckExportDuplicateSvFunc(
     const ModuleItem* item,
     std::unordered_set<std::string_view>& exported_sv_func_in_scope,
     DiagEngine& diag) {
-  auto [_func, func_inserted] = exported_sv_func_in_scope.insert(item->name);
+  auto [func, func_inserted] = exported_sv_func_in_scope.insert(item->name);
   if (!func_inserted) {
     std::string_view kind = item->dpi_is_task ? "task" : "function";
     diag.Error(item->loc,
