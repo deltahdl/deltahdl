@@ -177,14 +177,14 @@ std::vector<Logic4Vec> AssocIndexValues(const AssocArrayObject* aa,
   std::vector<Logic4Vec> keys;
   if (aa->is_string_key) {
     keys.reserve(aa->str_data.size());
-    for (const auto& [key, val] : aa->str_data)
-      keys.push_back(Str2Vec(key, arena));
+    for (const auto& [kKey, kVal] : aa->str_data)
+      keys.push_back(Str2Vec(kKey, arena));
     return keys;
   }
   keys.reserve(aa->int_data.size());
   uint32_t width = aa->index_width == 0 ? 32 : aa->index_width;
-  for (const auto& [key, val] : aa->int_data)
-    keys.push_back(key.ToVec(arena, width, aa->is_index_signed));
+  for (const auto& [kKey, kVal] : aa->int_data)
+    keys.push_back(kKey.ToVec(arena, width, aa->is_index_signed));
   return keys;
 }
 

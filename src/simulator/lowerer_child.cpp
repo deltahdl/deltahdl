@@ -190,9 +190,9 @@ static void JoinOperandBits(const std::vector<std::vector<AliasBit>>& operands,
   auto* join = arena.Create<BidirSwitchState>();
   join->state = BidirSwitchState::kOn;
   join->is_alias = true;
-  for (auto& [nets, pairs] : JoinedBitMaps(operands)) {
-    nets.first->switch_links.push_back(
-        {nets.second, join, arena.Create<AliasBitMap>(std::move(pairs))});
+  for (auto& [kNets, pairs] : JoinedBitMaps(operands)) {
+    kNets.first->switch_links.push_back(
+        {kNets.second, join, arena.Create<AliasBitMap>(std::move(pairs))});
   }
 }
 
@@ -359,15 +359,15 @@ static void AliasChildObjectsUnderPath(const std::string& child_prefix,
         path + "." + std::string(key.substr(child_prefix.size())));
   };
   std::vector<std::pair<std::string_view, Variable*>> vars;
-  for (const auto& [key, var] : ctx.GetVariables())
-    if (key.starts_with(child_prefix)) vars.emplace_back(key, var);
+  for (const auto& [kKey, kVar] : ctx.GetVariables())
+    if (kKey.starts_with(child_prefix)) vars.emplace_back(kKey, kVar);
   std::vector<std::string_view> nets;
-  for (const auto& [key, net] : ctx.GetNets())
-    if (key.starts_with(child_prefix)) nets.push_back(key);
-  for (const auto& [key, var] : vars) {
-    std::string_view alias = under_path(key);
-    ctx.AliasVariable(alias, var);
-    AliasVariableKinds(alias, key, ctx, arena);
+  for (const auto& [kKey, kNet] : ctx.GetNets())
+    if (kKey.starts_with(child_prefix)) nets.push_back(kKey);
+  for (const auto& [kKey, kVar] : vars) {
+    std::string_view alias = under_path(kKey);
+    ctx.AliasVariable(alias, kVar);
+    AliasVariableKinds(alias, kKey, ctx, arena);
   }
   for (std::string_view key : nets) ctx.AliasNet(under_path(key), key);
 }

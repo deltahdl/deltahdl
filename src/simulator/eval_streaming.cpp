@@ -151,14 +151,14 @@ static void ExpandAssocArrayElements(AssocArrayObject* aa,
                                      std::vector<Logic4Vec>& parts,
                                      uint32_t& total_width) {
   if (aa->is_string_key) {
-    for (const auto& [key, val] : aa->str_data) {
-      parts.push_back(val);
-      total_width += val.width;
+    for (const auto& [kKey, kVal] : aa->str_data) {
+      parts.push_back(kVal);
+      total_width += kVal.width;
     }
   } else {
-    for (const auto& [key, val] : aa->int_data) {
-      parts.push_back(val);
-      total_width += val.width;
+    for (const auto& [kKey, kVal] : aa->int_data) {
+      parts.push_back(kVal);
+      total_width += kVal.width;
     }
   }
 }

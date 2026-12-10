@@ -21,8 +21,8 @@ static const ClassTypeInfo* MethodDeclaringClass(const ModuleItem* method,
                                                  SimContext& ctx) {
   const ClassObject* self = ctx.CurrentThis();
   for (const ClassTypeInfo* t = self ? self->type : nullptr; t; t = t->parent) {
-    for (const auto& [name, m] : t->methods) {
-      if (m == method) return t;
+    for (const auto& [kName, kM] : t->methods) {
+      if (kM == method) return t;
     }
   }
   return nullptr;
@@ -38,7 +38,7 @@ ScopeMap ClassConstantScope(const ClassTypeInfo* cls, SimContext& ctx) {
       scope[pname] = static_cast<int64_t>(var->value.ToUint64());
     }
   };
-  for (const auto& [pname, pexpr] : cls->decl->params) bind(pname);
+  for (const auto& [kPname, kPexpr] : cls->decl->params) bind(kPname);
   for (const auto* m : cls->decl->members) {
     if (m->kind == ClassMemberKind::kProperty && m->is_param) bind(m->name);
   }

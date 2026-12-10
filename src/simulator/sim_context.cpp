@@ -393,8 +393,8 @@ void SimContext::NullifyEventVariable(std::string_view name) {
     return;
   }
   int shared = 0;
-  for (const auto& [key, value] : variables_) {
-    if (value == var && ++shared > 1) break;
+  for (const auto& [kKey, kValue] : variables_) {
+    if (kValue == var && ++shared > 1) break;
   }
   if (shared > 1) {
     auto* fresh = arena_.Create<Variable>();

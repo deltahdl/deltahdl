@@ -533,9 +533,9 @@ static std::vector<uint32_t> PackedDimSpans(const DataType& dtype,
       {dtype.packed_dim_left, dtype.packed_dim_right}};
   dims.insert(dims.end(), dtype.extra_packed_dims.begin(),
               dtype.extra_packed_dims.end());
-  for (const auto& [left, right] : dims) {
-    Logic4Vec l = EvalExpr(left, ctx, arena);
-    Logic4Vec r = EvalExpr(right, ctx, arena);
+  for (const auto& [kLeft, kRight] : dims) {
+    Logic4Vec l = EvalExpr(kLeft, ctx, arena);
+    Logic4Vec r = EvalExpr(kRight, ctx, arena);
     if (!l.IsKnown() || !r.IsKnown()) return {};
     int64_t lo = SelectBoundValue(l);
     int64_t hi = SelectBoundValue(r);

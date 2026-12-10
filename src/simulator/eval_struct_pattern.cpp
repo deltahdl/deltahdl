@@ -241,9 +241,9 @@ static TypeAndDefaultKeys CollectTypeAndDefaultKeys(const Expr* expr,
 static void PlaceTypeOrDefault(Logic4Vec& result, const StructFieldInfo& f,
                                uint32_t base, const TypeAndDefaultKeys& keys,
                                Arena& arena) {
-  for (const auto& [type, val] : keys.types) {
-    if (!PatternKeyMatches(type, SubjectOfField(f, *keys.ctx))) continue;
-    PlaceKeyValue(result, f, val, arena, base);
+  for (const auto& [kType, kVal] : keys.types) {
+    if (!PatternKeyMatches(kType, SubjectOfField(f, *keys.ctx))) continue;
+    PlaceKeyValue(result, f, kVal, arena, base);
     return;
   }
   if (f.nested != nullptr &&

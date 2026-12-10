@@ -114,7 +114,7 @@ uint32_t EvalFormalArgWidth(const DataType& dt, SimContext& ctx, Arena& arena) {
   element.extra_packed_dims.clear();
   uint32_t width = DeclaredTypeWidth(element, ctx) *
                    span(dt.packed_dim_left, dt.packed_dim_right);
-  for (const auto& [l, r] : dt.extra_packed_dims) width *= span(l, r);
+  for (const auto& [kL, kR] : dt.extra_packed_dims) width *= span(kL, kR);
   return width;
 }
 

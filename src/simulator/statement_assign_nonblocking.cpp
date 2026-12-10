@@ -551,8 +551,8 @@ Scheduler::NbaCapture* CaptureNonblockingAssign(const Stmt* stmt,
 }
 
 void ReleaseNbaUpdates(const Scheduler::NbaCapture& updates, SimContext& ctx) {
-  for (const auto& [event, region] : updates) {
-    ctx.GetScheduler().ScheduleEvent(ctx.CurrentTime(), region, event);
+  for (const auto& [kEvent, kRegion] : updates) {
+    ctx.GetScheduler().ScheduleEvent(ctx.CurrentTime(), kRegion, kEvent);
   }
 }
 

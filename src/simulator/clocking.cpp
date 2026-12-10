@@ -339,9 +339,9 @@ const ClockingValue* ClockingManager::ValueAtTime(std::string_view signal_name,
   auto it = step_history_.find(std::string(signal_name));
   if (it == step_history_.end() || it->second.empty()) return nullptr;
   const ClockingValue* found = &it->second.front().second;
-  for (const auto& [time, value] : it->second) {
-    if (time.ticks > t.ticks) break;
-    found = &value;
+  for (const auto& [kTime, kValue] : it->second) {
+    if (kTime.ticks > t.ticks) break;
+    found = &kValue;
   }
   return found;
 }
