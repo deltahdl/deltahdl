@@ -39,8 +39,8 @@ ParamValueShape OfKind(Kind kind) {
 }
 
 uint64_t TypeIdentity(const DataType& type) {
-  return (uint64_t{type.decl_loc.file_id} << 48) |
-         (uint64_t{type.decl_loc.line} << 20) | type.decl_loc.column;
+  return (uint64_t{type.decl_loc.file_id} << 48U) |
+         (uint64_t{type.decl_loc.line} << 20U) | type.decl_loc.column;
 }
 
 bool IsNumeric(Kind kind) {

@@ -24,7 +24,7 @@ uint64_t LiteralDigitValue(char c) {
 }
 
 uint64_t LiteralBase(char base_char) {
-  switch (static_cast<char>(base_char | 0x20)) {
+  switch (static_cast<char>(static_cast<unsigned char>(base_char) | 0x20U)) {
     case 'h':
       return 16;
     case 'b':
@@ -39,7 +39,7 @@ uint64_t LiteralBase(char base_char) {
 std::pair<std::string, uint64_t> LiteralDigits(std::string_view text) {
   std::string buf = LiteralTextWithoutSeparators(text);
   size_t i = buf.find('\'') + 1;
-  if ((buf[i] | 0x20) == 's') ++i;
+  if ((static_cast<unsigned char>(buf[i]) | 0x20U) == 's') ++i;
   uint64_t base = LiteralBase(buf[i++]);
   return {buf.substr(i), base};
 }
@@ -50,11 +50,11 @@ void MultiplyAddHalves(std::vector<uint32_t>& halves, uint64_t base,
   for (uint32_t& half : halves) {
     uint64_t acc = uint64_t{half} * base + carry;
     half = static_cast<uint32_t>(acc);
-    carry = acc >> 32;
+    carry = acc >> 32U;
   }
   while (carry != 0) {
     halves.push_back(static_cast<uint32_t>(carry));
-    carry >>= 32;
+    carry >>= 32U;
   }
 }
 
@@ -200,8 +200,8 @@ WideOrder CompareWords(const std::vector<uint64_t>& l,
                        const std::vector<uint64_t>& r, uint32_t width,
                        bool is_signed) {
   uint64_t top = width - 1;
-  bool l_neg = is_signed && ((l[top / 64] >> (top % 64)) & 1) != 0;
-  bool r_neg = is_signed && ((r[top / 64] >> (top % 64)) & 1) != 0;
+  bool l_neg = is_signed && ((l[top / 64] >> (top % 64)) & 1U) != 0;
+  bool r_neg = is_signed && ((r[top / 64] >> (top % 64)) & 1U) != 0;
   if (l_neg != r_neg) return {l_neg, false};
   for (size_t i = l.size(); i-- > 0;) {
     if (l[i] != r[i]) return {l[i] < r[i], false};
@@ -282,14 +282,14 @@ ConstVal JoinedConstVal(const std::vector<ConstVal>& parts, uint32_t width) {
   return ConstValOfWords(JoinedWords(parts, width), width, false);
 }
 
-constexpr uint64_t kMaxReplicationBits = uint64_t{1} << 20;
+constexpr uint64_t kMaxReplicationBits = uint64_t{1} << 20U;
 
 }  // namespace
 
 std::vector<uint64_t> WordsOfHalves(const std::vector<uint32_t>& halves) {
   std::vector<uint64_t> words;
   for (size_t i = 0; i < halves.size(); i += 2) {
-    uint64_t upper = i + 1 < halves.size() ? uint64_t{halves[i + 1]} << 32 : 0;
+    uint64_t upper = i + 1 < halves.size() ? uint64_t{halves[i + 1]} << 32U : 0;
     words.push_back(uint64_t{halves[i]} | upper);
   }
   return words;
@@ -395,7 +395,7 @@ std::optional<uint64_t> BasedLiteralLowWord(std::string_view text) {
 bool ConstValBit(const ConstVal& v, int64_t offset) {
   if (offset < 0) return false;
   auto bit = static_cast<uint64_t>(offset);
-  return ((WordAt(v, bit / 64) >> (bit % 64)) & 1) != 0;
+  return ((WordAt(v, bit / 64) >> (bit % 64)) & 1U) != 0;
 }
 
 bool ConstValIsNonZero(const ConstVal& v) {

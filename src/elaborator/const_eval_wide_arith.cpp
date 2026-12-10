@@ -15,7 +15,7 @@ std::vector<uint32_t> HalvesOfWords(const std::vector<uint64_t>& words) {
   halves.reserve(words.size() * 2);
   for (uint64_t w : words) {
     halves.push_back(static_cast<uint32_t>(w));
-    halves.push_back(static_cast<uint32_t>(w >> 32));
+    halves.push_back(static_cast<uint32_t>(w >> 32U));
   }
   return halves;
 }
@@ -30,7 +30,7 @@ std::vector<uint64_t> MultiplyWords(const std::vector<uint64_t>& l,
     for (size_t j = 0; i + j < a.size(); ++j) {
       uint64_t acc = uint64_t{a[i]} * b[j] + product[i + j] + carry;
       product[i + j] = static_cast<uint32_t>(acc);
-      carry = acc >> 32;
+      carry = acc >> 32U;
     }
   }
   return WordsOfHalves(product);
@@ -53,7 +53,7 @@ bool WordsAtLeast(const std::vector<uint64_t>& l,
 
 bool TopBitSet(const std::vector<uint64_t>& words, uint32_t width) {
   uint32_t top = width - 1;
-  return ((words[top / 64] >> (top % 64)) & 1) != 0;
+  return ((words[top / 64] >> (top % 64)) & 1U) != 0;
 }
 
 std::vector<uint64_t> OneInWords(size_t count) {
@@ -65,8 +65,8 @@ std::vector<uint64_t> OneInWords(size_t count) {
 void ShiftInBit(std::vector<uint64_t>& words, uint64_t bit) {
   uint64_t carry = bit;
   for (uint64_t& w : words) {
-    uint64_t top = w >> 63;
-    w = (w << 1) | carry;
+    uint64_t top = w >> 63U;
+    w = (w << 1U) | carry;
     carry = top;
   }
 }
@@ -87,7 +87,7 @@ std::optional<WideDivision> DivideWords(const std::vector<uint64_t>& num,
   WideDivision d{std::vector<uint64_t>(num.size(), 0),
                  std::vector<uint64_t>(num.size() + 1, 0)};
   for (uint32_t bit = width; bit-- > 0;) {
-    ShiftInBit(d.remainder, (num[bit / 64] >> (bit % 64)) & 1);
+    ShiftInBit(d.remainder, (num[bit / 64] >> (bit % 64)) & 1U);
     if (!WordsAtLeast(d.remainder, divisor)) continue;
     AddWords(d.remainder, negated_divisor);
     d.quotient[bit / 64] |= uint64_t{1} << (bit % 64);
@@ -147,7 +147,7 @@ std::optional<std::vector<uint64_t>> NegativePower(
   NegateWords(minus_one);
   ClearBitsFrom(minus_one, width);
   if (is_signed && base == minus_one)
-    return (exponent[0] & 1) != 0 ? minus_one : one;
+    return (exponent[0] & 1U) != 0 ? minus_one : one;
   return std::vector<uint64_t>(base.size(), 0);
 }
 
@@ -155,7 +155,7 @@ std::vector<uint64_t> PositivePower(std::vector<uint64_t> base,
                                     const std::vector<uint64_t>& exponent) {
   std::vector<uint64_t> result = OneInWords(base.size());
   for (size_t k = 0; k < exponent.size() * 64; ++k) {
-    if (((exponent[k / 64] >> (k % 64)) & 1) != 0)
+    if (((exponent[k / 64] >> (k % 64)) & 1U) != 0)
       result = MultiplyWords(result, base);
     base = MultiplyWords(base, base);
   }

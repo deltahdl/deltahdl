@@ -497,7 +497,7 @@ struct ExportKey {
 struct ExportKeyHash {
   size_t operator()(const ExportKey& k) const {
     std::hash<std::string_view> h;
-    return h(k.iface_inst) ^ (h(k.modport) << 1) ^ (h(k.name) << 2);
+    return h(k.iface_inst) ^ (h(k.modport) << 1U) ^ (h(k.name) << 2U);
   }
 };
 

@@ -234,7 +234,7 @@ static EnumBaseRange ComputeEnumBaseRange(bool is_signed, uint32_t base_width) {
       is_signed ? (base_width > 0 ? (1ULL << (base_width - 1)) - 1 : 0)
                 : (base_width < 64 ? (1ULL << base_width) - 1 : UINT64_MAX);
   range.signed_min = (is_signed && base_width > 0 && base_width < 64)
-                         ? -(1LL << (base_width - 1))
+                         ? -static_cast<int64_t>(1ULL << (base_width - 1))
                          : INT64_MIN;
   return range;
 }

@@ -139,7 +139,7 @@ std::optional<uint32_t> ComputeFixedUnpackedWidth(ModuleItem* item,
     }
     total *= *count;
   }
-  if (all_fixed && total > 0 && total < uint64_t{1} << 32) {
+  if (all_fixed && total > 0 && total < uint64_t{1} << 32U) {
     return static_cast<uint32_t>(total);
   }
   return std::nullopt;

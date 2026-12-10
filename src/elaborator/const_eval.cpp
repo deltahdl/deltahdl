@@ -70,19 +70,21 @@ static std::optional<int64_t> EvalBinaryArith(TokenKind op, int64_t lhs,
 
 static std::optional<int64_t> EvalBinaryBitwise(TokenKind op, int64_t lhs,
                                                 int64_t rhs) {
+  const auto kLeft = static_cast<uint64_t>(lhs);
+  const auto kRight = static_cast<uint64_t>(rhs);
   switch (op) {
     case TokenKind::kAmp:
     case TokenKind::kAmpEq:
-      return lhs & rhs;
+      return static_cast<int64_t>(kLeft & kRight);
     case TokenKind::kPipe:
     case TokenKind::kPipeEq:
-      return lhs | rhs;
+      return static_cast<int64_t>(kLeft | kRight);
     case TokenKind::kCaret:
     case TokenKind::kCaretEq:
-      return lhs ^ rhs;
+      return static_cast<int64_t>(kLeft ^ kRight);
     case TokenKind::kTildeCaret:
     case TokenKind::kCaretTilde:
-      return ~(lhs ^ rhs);
+      return static_cast<int64_t>(~(kLeft ^ kRight));
     default:
       return std::nullopt;
   }
@@ -136,7 +138,7 @@ static std::optional<int64_t> EvalUnary(TokenKind op, int64_t operand) {
     case TokenKind::kPlus:
       return operand;
     case TokenKind::kTilde:
-      return ~operand;
+      return static_cast<int64_t>(~static_cast<uint64_t>(operand));
     default:
       return std::nullopt;
   }
@@ -158,7 +160,7 @@ static int64_t Clog2(int64_t val) {
   int64_t result = 0;
   uint64_t shifted = v - 1;
   while (shifted > 0) {
-    shifted >>= 1;
+    shifted >>= 1U;
     ++result;
   }
   return result;
@@ -227,7 +229,7 @@ static std::optional<int64_t> EvalConstCountbits(const Expr* expr,
     if (ControlBitIsXZ(ctrl)) continue;
     auto cb = ConstEvalInt(ctrl, scope);
     if (!cb) return std::nullopt;
-    if ((*cb & 1) == 0) {
+    if ((static_cast<uint64_t>(*cb) & 1U) == 0) {
       match0 = true;
     } else {
       match1 = true;

@@ -358,7 +358,7 @@ void* RunSimulationJob(void* arg) {
 
 int RunOnDeepStack(const std::function<int()>& run) {
   SimulationJob job{run};
-  constexpr std::size_t kStackBytes = std::size_t{1} << 30;
+  constexpr std::size_t kStackBytes = std::size_t{1} << 30U;
   pthread_attr_t attr;
   pthread_attr_init(&attr);
   pthread_attr_setstacksize(&attr, kStackBytes);
