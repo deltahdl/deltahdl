@@ -104,16 +104,16 @@ static void CountRuleProductions(const Stmt* stmt, const RsProd& prod,
 static void RegisterRuleValueArrays(const Stmt* stmt,
                                     const RuleValueCapture& cap,
                                     SimContext& ctx) {
-  for (const auto& [name, n] : cap.total) {
-    if (n <= 1) continue;
-    const auto* child = FindProduction(stmt, name);
+  for (const auto& [kName, kN] : cap.total) {
+    if (kN <= 1) continue;
+    const auto* child = FindProduction(stmt, kName);
     ArrayInfo info;
     info.lo = 1;
-    info.size = static_cast<uint32_t>(n);
+    info.size = static_cast<uint32_t>(kN);
     uint32_t w = DeclaredTypeWidth(child->return_type, ctx);
     info.elem_type_kind = child->return_type.kind;
     info.elem_width = w ? w : (ProductionReturnsString(child) ? 0 : 32);
-    ctx.RegisterLocalArray(name, info);
+    ctx.RegisterLocalArray(kName, info);
   }
 }
 

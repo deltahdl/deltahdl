@@ -183,20 +183,20 @@ bool ConstraintSolver::DrawAdmissibleRandc(
 void ConstraintSolver::SeedEnumerableVariables(
     const std::vector<ConstraintExpr>& extra,
     std::unordered_map<std::string, std::vector<int64_t>>& enumerated) {
-  for (auto& [name, var] : variables_) {
+  for (auto& [kName, var] : variables_) {
     if (!var.enabled || var.is_real || var.qualifier == RandQualifier::kRandc ||
-        values_.find(name) != values_.end()) {
+        values_.find(kName) != values_.end()) {
       continue;
     }
-    auto it = enumerated.find(name);
+    auto it = enumerated.find(kName);
     if (it == enumerated.end()) {
       std::vector<int64_t> admissible;
       OwnAdmissibleValues(var, extra, true, admissible);
-      it = enumerated.emplace(name, std::move(admissible)).first;
+      it = enumerated.emplace(kName, std::move(admissible)).first;
     }
     if (it->second.empty()) continue;
     std::uniform_int_distribution<size_t> pick(0, it->second.size() - 1);
-    values_[name] = it->second[pick(rng_)];
+    values_[kName] = it->second[pick(rng_)];
   }
 }
 

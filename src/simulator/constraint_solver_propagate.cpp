@@ -135,15 +135,15 @@ std::unordered_map<std::string, RandVariable> Intervals(
     const std::unordered_map<std::string, RandVariable>& variables,
     const std::unordered_map<std::string, int64_t>& values) {
   std::unordered_map<std::string, RandVariable> dom;
-  for (const auto& [name, var] : variables) {
-    if (!var.enabled || var.is_real) continue;
-    RandVariable interval = var;
-    auto drawn = values.find(name);
+  for (const auto& [kName, kVar] : variables) {
+    if (!kVar.enabled || kVar.is_real) continue;
+    RandVariable interval = kVar;
+    auto drawn = values.find(kName);
     if (drawn != values.end()) {
       interval.min_val = drawn->second;
       interval.max_val = drawn->second;
     }
-    dom.emplace(name, interval);
+    dom.emplace(kName, interval);
   }
   for (const auto* c : set.unary) {
     auto it = dom.find(c->var_name);
@@ -180,11 +180,11 @@ std::vector<std::string> PendingInRandomOrder(
     const std::unordered_map<std::string, RandVariable>& dom,
     const std::unordered_map<std::string, int64_t>& values, std::mt19937& rng) {
   std::vector<std::string> pending;
-  for (const auto& [name, interval] : dom) {
-    if (values.count(name) == 0 &&
-        interval.qualifier != RandQualifier::kRandc &&
-        interval.enum_values.empty()) {
-      pending.push_back(name);
+  for (const auto& [kName, kInterval] : dom) {
+    if (values.count(kName) == 0 &&
+        kInterval.qualifier != RandQualifier::kRandc &&
+        kInterval.enum_values.empty()) {
+      pending.push_back(kName);
     }
   }
   std::shuffle(pending.begin(), pending.end(), rng);
@@ -283,9 +283,9 @@ bool NarrowToMembers(const PropagationSet& set, const std::string& name,
 
 bool AnyDomainEmpty(const PropagationSet& set,
                     std::unordered_map<std::string, RandVariable>& dom) {
-  for (auto& [name, interval] : dom) {
+  for (auto& [kName, interval] : dom) {
     if (interval.DomainLess(interval.max_val, interval.min_val) ||
-        !NarrowToMembers(set, name, interval)) {
+        !NarrowToMembers(set, kName, interval)) {
       return true;
     }
   }

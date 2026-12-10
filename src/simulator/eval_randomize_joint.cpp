@@ -36,8 +36,8 @@ void GatherTree(ClassObject* obj, const std::string& prefix, TreeWalk& walk) {
   if (!walk.visited.insert(obj).second) return;
   InvokePreRandomize(obj, walk.expr, walk.ctx, walk.arena);
   walk.out.push_back({obj, prefix});
-  for (const auto& [key, sub] : ActiveRandObjectMembers(obj, walk.ctx))
-    GatherTree(sub, prefix + key + ".", walk);
+  for (const auto& [kKey, kSub] : ActiveRandObjectMembers(obj, walk.ctx))
+    GatherTree(kSub, prefix + kKey + ".", walk);
 }
 
 std::vector<JointObject> CollectActiveRandomObjects(ClassObject* obj,
@@ -354,8 +354,8 @@ void SoftPriorityOrder(ClassObject* obj, SimContext& ctx,
                        std::vector<ClassObject*>& out,
                        std::unordered_set<const ClassObject*>& on_path) {
   if (!on_path.insert(obj).second) return;
-  for (const auto& [key, sub] : ActiveRandObjectMembers(obj, ctx))
-    SoftPriorityOrder(sub, ctx, out, on_path);
+  for (const auto& [kKey, kSub] : ActiveRandObjectMembers(obj, ctx))
+    SoftPriorityOrder(kSub, ctx, out, on_path);
   on_path.erase(obj);
   auto seen = std::find(out.begin(), out.end(), obj);
   if (seen != out.end()) out.erase(seen);

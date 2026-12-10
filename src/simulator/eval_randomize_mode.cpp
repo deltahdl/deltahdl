@@ -449,8 +449,8 @@ bool TryEvalScopeRandomizeCall(const Expr* expr, SimContext& ctx, Arena& arena,
 
   if (ok) {
     WriteBackScopeSolved(targets, names, rands, solver, arena);
-    for (const auto& [stand_in, field] : scope.properties)
-      WriteResolvedField(field, stand_in->value, ctx, arena);
+    for (const auto& [kStandIn, kField] : scope.properties)
+      WriteResolvedField(kField, kStandIn->value, ctx, arena);
   }
   out = MakeLogic4VecVal(arena, 32, ok ? 1 : 0);
   return true;

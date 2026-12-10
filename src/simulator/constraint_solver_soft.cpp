@@ -76,9 +76,9 @@ void ConstraintSolver::SeedSoftBounds(const std::vector<ConstraintExpr>& extra,
     for (const auto& c : block.constraints) fold(c);
   }
   for (const auto& c : extra) fold(c);
-  for (auto& [name, dom] : narrowed) {
+  for (auto& [kName, dom] : narrowed) {
     if (dom.min_val > dom.max_val) continue;
-    values_[name] = GenerateRandValue(dom);
+    values_[kName] = GenerateRandValue(dom);
   }
 }
 

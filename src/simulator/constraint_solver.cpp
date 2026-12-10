@@ -179,8 +179,8 @@ double ConstraintSolver::GenerateRandRealValue(RandVariable& var) {
 }
 
 bool ConstraintSolver::HasEmptyDomain() const {
-  for (const auto& [name, var] : variables_) {
-    if (var.enabled && var.domain_empty) return true;
+  for (const auto& [kName, kVar] : variables_) {
+    if (kVar.enabled && kVar.domain_empty) return true;
   }
   return false;
 }

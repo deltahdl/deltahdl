@@ -214,14 +214,14 @@ void AddAssocElements(const ClassMember* m, const ClassTypeInfo* level,
     elem.var.name = elem.name;
     rands.push_back(std::move(elem));
   };
-  for (const auto& [key, value] : aa.int_data) {
+  for (const auto& [kKey, kValue] : aa.int_data) {
     add(std::string(m->name) + "[" +
-        FormatDecimalDigits(key.ToSignedVec(rc.arena)) + "]");
-    rands.back().int_key = key;
+        FormatDecimalDigits(kKey.ToSignedVec(rc.arena)) + "]");
+    rands.back().int_key = kKey;
   }
-  for (const auto& [key, value] : aa.str_data) {
-    add(std::string(m->name) + "[\"" + key + "\"]");
-    rands.back().str_key = key;
+  for (const auto& [kKey, kValue] : aa.str_data) {
+    add(std::string(m->name) + "[\"" + kKey + "\"]");
+    rands.back().str_key = kKey;
   }
 }
 
@@ -334,8 +334,8 @@ void WriteSolvedValue(ClassObject* obj, const RandInfo& ri,
 void WriteQueues(
     ClassObject* obj,
     std::unordered_map<std::string, std::vector<Logic4Vec>>& queues) {
-  for (auto& [base, elements] : queues) {
-    auto it = obj->queue_properties.find(base);
+  for (auto& [kBase, elements] : queues) {
+    auto it = obj->queue_properties.find(kBase);
     if (it == obj->queue_properties.end() || it->second == nullptr) continue;
     it->second->elements = std::move(elements);
     it->second->AssignFreshIds();
@@ -348,15 +348,15 @@ void WriteStructDynamicElements(
     const std::vector<std::pair<const RandInfo*, Logic4Vec>>& elements,
     SimContext& ctx) {
   std::unordered_map<std::string, QueueObject*> copies;
-  for (const auto& [ri, lv] : elements) {
-    QueueObject*& copy = copies[ri->array_base];
-    Logic4Vec& whole = obj->properties.at(ri->struct_base);
+  for (const auto& [kRi, kLv] : elements) {
+    QueueObject*& copy = copies[kRi->array_base];
+    Logic4Vec& whole = obj->properties.at(kRi->struct_base);
     if (copy == nullptr) {
-      copy = DynMemberForWrite(whole, ri->struct_offset, *ri->dyn_field, ctx);
-      obj->properties[std::string(ri->level->name) + "::" + ri->struct_base] =
+      copy = DynMemberForWrite(whole, kRi->struct_offset, *kRi->dyn_field, ctx);
+      obj->properties[std::string(kRi->level->name) + "::" + kRi->struct_base] =
           whole;
     }
-    copy->elements.at(static_cast<size_t>(ri->array_index)) = lv;
+    copy->elements.at(static_cast<size_t>(kRi->array_index)) = kLv;
   }
 }
 
@@ -384,8 +384,8 @@ void WriteBackSolved(ClassObject* obj, std::vector<RandInfo>& rands,
   }
   WriteQueues(obj, queues);
   WriteStructDynamicElements(obj, struct_elements, ctx);
-  for (const auto& [array, size] : sizes)
-    DropDroppedElementModes(RandModesOf(obj, array), array, size);
+  for (const auto& [kArray, kSize] : sizes)
+    DropDroppedElementModes(RandModesOf(obj, kArray), kArray, kSize);
 }
 
 }  // namespace delta

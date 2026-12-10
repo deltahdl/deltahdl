@@ -65,10 +65,10 @@ bool RelaxPriorityRanks(
     const std::unordered_map<std::string, std::vector<std::string>>& succ,
     std::unordered_map<std::string, int>& prank) {
   bool changed = false;
-  for (const auto& [h, ls] : succ) {
-    for (const auto& l : ls) {
-      if (prank[l] < prank[h] + 1) {
-        prank[l] = prank[h] + 1;
+  for (const auto& [kH, kLs] : succ) {
+    for (const auto& l : kLs) {
+      if (prank[l] < prank[kH] + 1) {
+        prank[l] = prank[kH] + 1;
         changed = true;
       }
     }
@@ -93,12 +93,12 @@ void SeedInactiveVariables(
     std::unordered_map<std::string, RandVariable>& variables,
     std::unordered_map<std::string, int64_t>& values,
     std::unordered_map<std::string, double>& real_values) {
-  for (auto& [name, var] : variables) {
+  for (auto& [kName, var] : variables) {
     if (var.is_real) {
-      if (!var.enabled) real_values[name] = var.real_value;
+      if (!var.enabled) real_values[kName] = var.real_value;
       continue;
     }
-    if (!var.enabled) values[name] = var.value;
+    if (!var.enabled) values[kName] = var.value;
   }
 }
 
@@ -108,11 +108,11 @@ void DrawRandcVariables(
     std::unordered_map<std::string, RandVariable>& variables,
     std::unordered_map<std::string, int64_t>& values,
     const std::function<int64_t(RandVariable&)>& gen) {
-  for (auto& [name, var] : variables) {
+  for (auto& [kName, var] : variables) {
     if (!var.enabled || var.is_real) continue;
     if (var.qualifier != RandQualifier::kRandc) continue;
-    if (values.find(name) != values.end()) continue;
-    values[name] = gen(var);
+    if (values.find(kName) != values.end()) continue;
+    values[kName] = gen(var);
   }
 }
 
@@ -121,15 +121,15 @@ void DrawGeneralPass(std::unordered_map<std::string, RandVariable>& variables,
                      std::unordered_map<std::string, double>& real_values,
                      const std::function<int64_t(RandVariable&)>& gen,
                      const std::function<double(RandVariable&)>& gen_real) {
-  for (auto& [name, var] : variables) {
+  for (auto& [kName, var] : variables) {
     if (!var.enabled) continue;
     if (var.is_real) {
-      if (real_values.find(name) == real_values.end())
-        real_values[name] = gen_real(var);
+      if (real_values.find(kName) == real_values.end())
+        real_values[kName] = gen_real(var);
       continue;
     }
-    if (values.find(name) != values.end()) continue;
-    values[name] = gen(var);
+    if (values.find(kName) != values.end()) continue;
+    values[kName] = gen(var);
   }
 }
 
@@ -219,9 +219,9 @@ bool ConstraintSolver::SolveWith(
 }
 
 void ConstraintSolver::CommitStaticSharedValues() {
-  for (auto& [name, var] : variables_) {
+  for (auto& [kName, var] : variables_) {
     if (!var.is_static || !var.shared_value) continue;
-    auto it = values_.find(name);
+    auto it = values_.find(kName);
     if (it != values_.end()) *var.shared_value = it->second;
   }
 }
@@ -243,8 +243,8 @@ std::vector<std::vector<std::string>> ConstraintSolver::ComputeSolveGroups(
     const std::vector<std::string>& vars) const {
   std::unordered_set<std::string> var_set(vars.begin(), vars.end());
   std::unordered_map<std::string, std::vector<std::string>> succ;
-  for (const auto& [b, a] : solve_before_edges_) {
-    if (var_set.count(b) && var_set.count(a)) succ[b].push_back(a);
+  for (const auto& [kB, kA] : solve_before_edges_) {
+    if (var_set.count(kB) && var_set.count(kA)) succ[kB].push_back(kA);
   }
   std::unordered_map<std::string, int> depth;
   int max_depth = 0;
@@ -291,10 +291,10 @@ bool ConstraintSolver::SolveOrderedGroups(
 bool ConstraintSolver::HasFunctionArgPriorityCycle() const {
   std::unordered_map<std::string, std::vector<std::string>> succ;
   std::unordered_set<std::string> nodes;
-  for (const auto& [h, l] : function_arg_priority_edges_) {
-    succ[h].push_back(l);
-    nodes.insert(h);
-    nodes.insert(l);
+  for (const auto& [kH, kL] : function_arg_priority_edges_) {
+    succ[kH].push_back(kL);
+    nodes.insert(kH);
+    nodes.insert(kL);
   }
   std::unordered_map<std::string, int> color;
   bool cycle = false;
@@ -311,8 +311,8 @@ std::vector<std::vector<std::string>> ConstraintSolver::ComputePriorityLayers(
     const std::vector<std::string>& vars) const {
   std::unordered_set<std::string> var_set(vars.begin(), vars.end());
   std::unordered_map<std::string, std::vector<std::string>> succ;
-  for (const auto& [h, l] : function_arg_priority_edges_) {
-    if (var_set.count(h) && var_set.count(l)) succ[h].push_back(l);
+  for (const auto& [kH, kL] : function_arg_priority_edges_) {
+    if (var_set.count(kH) && var_set.count(kL)) succ[kH].push_back(kL);
   }
   std::unordered_map<std::string, int> prank = ComputePriorityRanks(vars, succ);
   int max_rank = 0;
@@ -432,10 +432,10 @@ static void CommitStagedRealVariables(
     std::unordered_map<std::string, RandVariable>& variables,
     std::unordered_map<std::string, double>& real_values,
     const std::function<double(RandVariable&)>& gen_real) {
-  for (auto& [name, var] : variables) {
+  for (auto& [kName, var] : variables) {
     if (var.enabled && var.is_real &&
-        real_values.find(name) == real_values.end()) {
-      real_values[name] = gen_real(var);
+        real_values.find(kName) == real_values.end()) {
+      real_values[kName] = gen_real(var);
     }
   }
 }
@@ -444,10 +444,10 @@ static std::vector<std::string> CollectStagedGeneralVariables(
     const std::unordered_map<std::string, RandVariable>& variables,
     const std::unordered_map<std::string, int64_t>& values) {
   std::vector<std::string> general;
-  for (const auto& [name, var] : variables) {
-    if (!var.enabled || var.is_real) continue;
-    if (values.find(name) != values.end()) continue;
-    general.push_back(name);
+  for (const auto& [kName, kVar] : variables) {
+    if (!kVar.enabled || kVar.is_real) continue;
+    if (values.find(kName) != values.end()) continue;
+    general.push_back(kName);
   }
   return general;
 }

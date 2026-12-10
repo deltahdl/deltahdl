@@ -16,9 +16,9 @@ using TrialValues = std::unordered_map<std::string, int64_t>;
 
 TrialValues ValuesInScope(const TrialValues& vals, const std::string& prefix) {
   TrialValues local;
-  for (const auto& [name, value] : vals) {
-    if (name.starts_with(prefix))
-      local.emplace(name.substr(prefix.size()), value);
+  for (const auto& [kName, kValue] : vals) {
+    if (kName.starts_with(prefix))
+      local.emplace(kName.substr(prefix.size()), kValue);
   }
   return local;
 }
