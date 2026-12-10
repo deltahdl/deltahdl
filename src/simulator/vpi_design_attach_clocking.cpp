@@ -38,11 +38,11 @@ int ClockingDirectionOf(Direction direction) {
 int EdgeOf(Edge edge) {
   switch (edge) {
     case Edge::kPosedge:
-      return vpiPosedge;
+      return kVpiPosedge;
     case Edge::kNegedge:
-      return vpiNegedge;
+      return kVpiNegedge;
     case Edge::kEdge:
-      return vpiAnyEdge;
+      return kVpiAnyEdge;
     default:
       return vpiNoEdge;
   }

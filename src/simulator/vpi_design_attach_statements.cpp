@@ -160,16 +160,16 @@ void AddChild(VpiObject* obj, VpiObject* child) {
 }
 
 int QualifierOf(const Stmt& stmt) {
-  int qualifier = vpiNoQualifier;
+  unsigned qualifier = vpiNoQualifier;
   if (stmt.qualifier == CaseQualifier::kUnique ||
       stmt.qualifier == CaseQualifier::kUnique0) {
-    qualifier |= vpiUniqueQualifier;
+    qualifier |= static_cast<unsigned>(vpiUniqueQualifier);
   } else if (stmt.qualifier == CaseQualifier::kPriority) {
-    qualifier |= vpiPriorityQualifier;
+    qualifier |= static_cast<unsigned>(vpiPriorityQualifier);
   }
-  if (stmt.case_inside) qualifier |= vpiInsideQualifier;
-  if (stmt.case_matches) qualifier |= vpiTaggedQualifier;
-  return qualifier;
+  if (stmt.case_inside) qualifier |= static_cast<unsigned>(vpiInsideQualifier);
+  if (stmt.case_matches) qualifier |= static_cast<unsigned>(vpiTaggedQualifier);
+  return static_cast<int>(qualifier);
 }
 
 VpiObject* TypespecOf(const VpiObject* obj) {

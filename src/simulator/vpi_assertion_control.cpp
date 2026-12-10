@@ -27,7 +27,7 @@ namespace {
 
 std::uint64_t VpiAssertionAttemptStart(const s_vpi_time* time) {
   if (time == nullptr) return 0;
-  return (static_cast<std::uint64_t>(time->high) << 32) |
+  return (static_cast<std::uint64_t>(time->high) << 32U) |
          static_cast<std::uint64_t>(time->low);
 }
 
@@ -133,7 +133,7 @@ std::uint64_t ControlTime() {
   s_vpi_time now = {};
   now.type = vpiSimTime;
   GetGlobalVpiContext().GetTime(nullptr, &now);
-  return (static_cast<std::uint64_t>(now.high) << 32) | now.low;
+  return (static_cast<std::uint64_t>(now.high) << 32U) | now.low;
 }
 
 PLI_INT32 ReportAssertionControl(bool applied, int operation,

@@ -187,7 +187,7 @@ void VpiContext::GetTime(VpiHandle obj, s_vpi_time* time_p) {
         std::pow(10.0, static_cast<double>(sim_time_unit_ - target_unit));
     time_p->real = static_cast<double>(ticks) * scale;
   } else {
-    time_p->high = static_cast<uint32_t>(ticks >> 32);
+    time_p->high = static_cast<uint32_t>(ticks >> 32U);
     time_p->low = static_cast<uint32_t>(ticks & 0xFFFFFFFFu);
   }
 }
@@ -238,7 +238,7 @@ void VpiWriteDelayValue(s_vpi_time* slot, const DelayCursor& cur,
     slot->real = value / cur.ticks_per_unit;
   } else if (cur.time_type == vpiSimTime) {
     auto ticks = static_cast<uint64_t>(value);
-    slot->high = static_cast<uint32_t>(ticks >> 32);
+    slot->high = static_cast<uint32_t>(ticks >> 32U);
     slot->low = static_cast<uint32_t>(ticks & 0xFFFFFFFFu);
   }
 }
@@ -248,7 +248,7 @@ double VpiReadDelayValue(const s_vpi_time& slot, const DelayCursor& cur) {
     return slot.real * cur.ticks_per_unit;
   }
   if (cur.time_type == vpiSimTime) {
-    uint64_t ticks = (static_cast<uint64_t>(slot.high) << 32) | slot.low;
+    uint64_t ticks = (static_cast<uint64_t>(slot.high) << 32U) | slot.low;
     return static_cast<double>(ticks);
   }
   return 0.0;

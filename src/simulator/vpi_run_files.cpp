@@ -39,7 +39,7 @@ PLI_UINT32 VpiRunMcdClose(SimContext& run, PLI_UINT32 mcd) {
   }
   PLI_UINT32 unclosed = mcd & 1u;
   for (int bit = 1; bit < 31; ++bit) {
-    const PLI_UINT32 kChannel = PLI_UINT32{1} << bit;
+    const PLI_UINT32 kChannel = PLI_UINT32{1} << static_cast<unsigned>(bit);
     if ((mcd & kChannel) == 0) continue;
     if (ChannelFile(run, kChannel) == nullptr) {
       unclosed |= kChannel;

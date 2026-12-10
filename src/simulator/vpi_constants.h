@@ -45,6 +45,10 @@ constexpr int kVpiPropagateOff = vpiPropagateOff;
 
 constexpr int kVpiUserAllocFlag = vpiUserAllocFlag;
 
+constexpr int kVpiPosedge = vpiEdgex1 + vpiEdge01 + vpiEdge0x;
+constexpr int kVpiNegedge = vpiEdgex0 + vpiEdge10 + vpiEdge1x;
+constexpr int kVpiAnyEdge = kVpiPosedge + kVpiNegedge;
+
 constexpr int kVpiSimTime = vpiSimTime;
 constexpr int kVpiScaledRealTime = vpiScaledRealTime;
 

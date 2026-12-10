@@ -339,7 +339,7 @@ int VpiContext::Flush() {
   return 0;
 }
 
-constexpr PLI_UINT32 kVpiFdDescriptorChannel = PLI_UINT32{1} << 31;
+constexpr PLI_UINT32 kVpiFdDescriptorChannel = PLI_UINT32{1} << 31U;
 
 constexpr PLI_UINT32 kVpiToolOutputChannel = 1;
 
@@ -365,7 +365,7 @@ PLI_UINT32 VpiContext::McdOpen(const std::string& filename) {
   if (channels_.mcd_open_should_fail) return 0;
 
   for (int bit = 1; bit <= 30; ++bit) {
-    PLI_UINT32 channel = PLI_UINT32{1} << bit;
+    PLI_UINT32 channel = PLI_UINT32{1} << static_cast<unsigned>(bit);
     if ((channels_.mcd_allocated_channels & channel) != 0) continue;
     channels_.mcd_allocated_channels |= channel;
     channels_.mcd_open_files[filename] = channel;
@@ -394,7 +394,7 @@ void CloseMcdChannelFiles(
 
 bool CloseMcdChannelBit(int bit, PLI_UINT32 mcd, VpiChannelState& channels) {
   PLI_UINT32& allocated_channels = channels.mcd_allocated_channels;
-  PLI_UINT32 channel = PLI_UINT32{1} << bit;
+  PLI_UINT32 channel = PLI_UINT32{1} << static_cast<unsigned>(bit);
   if ((mcd & channel) == 0) return false;
 
   if (bit == 0) return true;
@@ -429,7 +429,7 @@ PLI_UINT32 VpiContext::McdClose(PLI_UINT32 mcd) {
   PLI_UINT32 unclosed = 0;
   for (int bit = 0; bit < 32; ++bit) {
     if (CloseMcdChannelBit(bit, mcd, channels_)) {
-      unclosed |= PLI_UINT32{1} << bit;
+      unclosed |= PLI_UINT32{1} << static_cast<unsigned>(bit);
     }
   }
 
@@ -438,7 +438,7 @@ PLI_UINT32 VpiContext::McdClose(PLI_UINT32 mcd) {
 
 PLI_INT32 VpiContext::McdFlush(PLI_UINT32 mcd) {
   for (int bit = 0; bit < 32; ++bit) {
-    PLI_UINT32 channel = PLI_UINT32{1} << bit;
+    PLI_UINT32 channel = PLI_UINT32{1} << static_cast<unsigned>(bit);
     if ((mcd & channel) == 0) continue;
     if (channel == kVpiToolOutputChannel) {
       if (Flush() != 0) return 1;
@@ -478,7 +478,7 @@ PLI_INT32 VpiContext::McdPrintf(PLI_UINT32 mcd, std::string_view text) {
   if ((mcd & kVpiFdDescriptorChannel) != 0) return 0;
 
   for (int bit = 0; bit < 31; ++bit) {
-    PLI_UINT32 channel = PLI_UINT32{1} << bit;
+    PLI_UINT32 channel = PLI_UINT32{1} << static_cast<unsigned>(bit);
     if ((mcd & channel) == 0) continue;
     WriteMcdChannel(channel, text);
   }

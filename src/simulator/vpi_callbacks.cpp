@@ -166,7 +166,7 @@ uint64_t CallbackDelayTicks(const s_cb_data& data, int sim_unit) {
   if (data.time->type == kVpiScaledRealTime) {
     return VpiPutDelayTicks(*VpiObjectOf(data.obj), *data.time, sim_unit);
   }
-  return (uint64_t{data.time->high} << 32) | data.time->low;
+  return (uint64_t{data.time->high} << 32U) | data.time->low;
 }
 
 void ScheduleTimeCallback(VpiContext& vpi, Scheduler& scheduler, VpiObject* cb,

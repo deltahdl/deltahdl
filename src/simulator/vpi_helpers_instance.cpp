@@ -332,11 +332,11 @@ static VpiHandle ModulePathOutputNet(VpiHandle module,
 static int VpiEventEdgeOf(SpecifyEdge edge) {
   switch (edge) {
     case SpecifyEdge::kPosedge:
-      return vpiPosedge;
+      return kVpiPosedge;
     case SpecifyEdge::kNegedge:
-      return vpiNegedge;
+      return kVpiNegedge;
     case SpecifyEdge::kEdge:
-      return vpiAnyEdge;
+      return kVpiAnyEdge;
     default:
       return vpiNoEdge;
   }
@@ -522,7 +522,7 @@ static int VpiTchkTypeOf(TimingCheckKind kind) {
 struct VpiEdgeTransition {
   char from;
   char to;
-  int bit;
+  unsigned bit;
 };
 
 constexpr std::array<VpiEdgeTransition, 6> kVpiEdgeTransitions = {{
@@ -537,14 +537,14 @@ constexpr std::array<VpiEdgeTransition, 6> kVpiEdgeTransitions = {{
 static int VpiTchkEventEdgeOf(
     SpecifyEdge edge, const std::vector<std::pair<char, char>>& descriptors) {
   if (descriptors.empty()) return VpiEventEdgeOf(edge);
-  int mask = vpiNoEdge;
+  unsigned mask = vpiNoEdge;
   for (const auto& [kFrom, kTo] : descriptors) {
     for (const VpiEdgeTransition& transition : kVpiEdgeTransitions) {
       if (transition.from == kFrom && transition.to == kTo)
         mask |= transition.bit;
     }
   }
-  return mask;
+  return static_cast<int>(mask);
 }
 
 static VpiObject* MakeTchkTerm(VpiObject* term, std::string_view signal,

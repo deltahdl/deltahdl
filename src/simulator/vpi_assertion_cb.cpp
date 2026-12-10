@@ -22,7 +22,7 @@ namespace {
 s_vpi_time VpiAssertionCallbackTime(std::uint64_t model_time) {
   s_vpi_time time = {};
   time.type = vpiSimTime;
-  time.high = static_cast<std::uint32_t>(model_time >> 32);
+  time.high = static_cast<std::uint32_t>(model_time >> 32U);
   time.low = static_cast<std::uint32_t>(model_time & 0xFFFFFFFFU);
   return time;
 }
