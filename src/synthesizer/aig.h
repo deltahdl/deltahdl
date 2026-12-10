@@ -15,10 +15,10 @@ struct AigNode {
 };
 
 inline uint32_t AigLit(uint32_t id, bool compl_flag) {
-  return (id << 1) | static_cast<uint32_t>(compl_flag);
+  return (id << 1U) | static_cast<uint32_t>(compl_flag);
 }
 
-inline uint32_t AigVar(uint32_t lit) { return lit >> 1; }
+inline uint32_t AigVar(uint32_t lit) { return lit >> 1U; }
 
 inline bool AigIsCompl(uint32_t lit) { return (lit & 1u) != 0; }
 

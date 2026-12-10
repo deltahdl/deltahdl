@@ -110,7 +110,7 @@ static char UdpLiteralInitialBit(const Expr* expr) {
       return 'x';
     }
   }
-  return (expr->int_val & 1) != 0 ? '1' : '0';
+  return (expr->int_val & 1U) != 0 ? '1' : '0';
 }
 
 Expr* Parser::ParseUdpOutputInitialValue(bool declares_reg) {

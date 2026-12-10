@@ -158,7 +158,7 @@ bool IsMatchItemExpr(const Expr& expr) {
 }
 
 uint64_t Order(SourceLoc loc) {
-  return (uint64_t{loc.line} << 32) | loc.column;
+  return (uint64_t{loc.line} << 32U) | loc.column;
 }
 
 struct Group {

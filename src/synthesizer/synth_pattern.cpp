@@ -55,9 +55,9 @@ static void MulTenAdd(std::vector<uint64_t>& words, uint64_t digit) {
   uint64_t carry = digit;
   for (uint64_t& w : words) {
     uint64_t lo = (w & 0xFFFFFFFFu) * 10 + carry;
-    uint64_t hi = (w >> 32) * 10 + (lo >> 32);
-    w = (hi << 32) | (lo & 0xFFFFFFFFu);
-    carry = hi >> 32;
+    uint64_t hi = (w >> 32U) * 10 + (lo >> 32U);
+    w = (hi << 32U) | (lo & 0xFFFFFFFFu);
+    carry = hi >> 32U;
   }
   if (carry != 0) words.push_back(carry);
 }
@@ -101,7 +101,7 @@ static void MarkDontCareBits(uint32_t bit_pos, int bits_per_digit,
 static void SetDigitValueBits(uint64_t dv, uint32_t bit_pos, int bits_per_digit,
                               PatternBits& result) {
   for (int b = 0; b < bits_per_digit; ++b) {
-    if ((dv >> b) & 1u)
+    if ((dv >> static_cast<unsigned>(b)) & 1U)
       SetPatternBit(result.aval, bit_pos + static_cast<uint32_t>(b));
   }
 }

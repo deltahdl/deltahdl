@@ -103,7 +103,7 @@ size_t AigGraph::ReachableNodeCount() const {
 }
 
 uint64_t AigGraph::HashKey(uint32_t lit0, uint32_t lit1) {
-  return (static_cast<uint64_t>(lit0) << 32) | static_cast<uint64_t>(lit1);
+  return (static_cast<uint64_t>(lit0) << 32U) | static_cast<uint64_t>(lit1);
 }
 
 uint32_t AigGraph::AllocNode() {

@@ -10,9 +10,9 @@
 namespace delta {
 namespace {
 
-constexpr uint8_t kLevel0 = 1;
-constexpr uint8_t kLevel1 = 2;
-constexpr uint8_t kLevelX = 4;
+constexpr unsigned kLevel0 = 1U;
+constexpr unsigned kLevel1 = 2U;
+constexpr unsigned kLevelX = 4U;
 
 uint8_t LevelMask(char c) {
   switch (c) {
@@ -31,16 +31,16 @@ uint8_t LevelMask(char c) {
   }
 }
 
-int LevelIndex(uint8_t bit) {
-  return bit == kLevel0 ? 0 : bit == kLevel1 ? 1 : 2;
+unsigned LevelIndex(uint8_t bit) {
+  return bit == kLevel0 ? 0U : bit == kLevel1 ? 1U : 2U;
 }
 
 uint16_t PairMask(uint8_t from, uint8_t to) {
   uint16_t mask = 0;
-  for (uint8_t f = kLevel0; f <= kLevelX; f <<= 1) {
-    for (uint8_t t = kLevel0; t <= kLevelX; t <<= 1) {
+  for (uint8_t f = kLevel0; f <= kLevelX; f <<= 1U) {
+    for (uint8_t t = kLevel0; t <= kLevelX; t <<= 1U) {
       if ((from & f) == 0 || (to & t) == 0 || f == t) continue;
-      mask |= static_cast<uint16_t>(1U << (3 * LevelIndex(f) + LevelIndex(t)));
+      mask |= static_cast<uint16_t>(1U << (3U * LevelIndex(f) + LevelIndex(t)));
     }
   }
   return mask;
@@ -56,12 +56,12 @@ uint16_t EdgeSymbolMask(char c) {
       return PairMask(kLevel1, kLevel0);
     case 'p':
     case 'P':
-      return PairMask(kLevel0, kLevel1) | PairMask(kLevel0, kLevelX) |
-             PairMask(kLevelX, kLevel1);
+      return static_cast<unsigned>(PairMask(kLevel0, kLevel1)) |
+             PairMask(kLevel0, kLevelX) | PairMask(kLevelX, kLevel1);
     case 'n':
     case 'N':
-      return PairMask(kLevel1, kLevel0) | PairMask(kLevel1, kLevelX) |
-             PairMask(kLevelX, kLevel0);
+      return static_cast<unsigned>(PairMask(kLevel1, kLevel0)) |
+             PairMask(kLevel1, kLevelX) | PairMask(kLevelX, kLevel0);
     default:
       return PairMask(kLevel0 | kLevel1 | kLevelX, kLevel0 | kLevel1 | kLevelX);
   }
@@ -126,8 +126,8 @@ bool UdpRowsConflict(const UdpTableRow& a, const UdpTableRow& b) {
                                                 : LevelMask(a.current_state);
   const uint8_t kStatesB = b.current_state == 0 ? kLevel0 | kLevel1 | kLevelX
                                                 : LevelMask(b.current_state);
-  for (uint8_t state = kLevel0; state <= kLevelX; state <<= 1) {
-    if ((kStatesA & kStatesB & state) == 0) continue;
+  for (uint8_t state = kLevel0; state <= kLevelX; state <<= 1U) {
+    if ((static_cast<unsigned>(kStatesA) & kStatesB & state) == 0) continue;
     if (OutputIn(a, state) != OutputIn(b, state)) return true;
   }
   return false;

@@ -187,17 +187,15 @@ class Parser {
   bool TryParseKeywordClassMember(std::vector<ClassMember*>& members,
                                   ClassMember* member, bool proto);
   bool ParseClassQualifiers(ClassMember* member);
-  enum ClassQualifier : uint16_t {
-    kQualRand = 1,
-    kQualRandc = 2,
-    kQualStatic = 4,
-    kQualProtected = 8,
-    kQualLocal = 16,
-    kQualVirtual = 32,
-    kQualPure = 64,
-    kQualConst = 128,
-    kQualExtern = 256,
-  };
+  static constexpr unsigned kQualRand = 1U;
+  static constexpr unsigned kQualRandc = 2U;
+  static constexpr unsigned kQualStatic = 4U;
+  static constexpr unsigned kQualProtected = 8U;
+  static constexpr unsigned kQualLocal = 16U;
+  static constexpr unsigned kQualVirtual = 32U;
+  static constexpr unsigned kQualPure = 64U;
+  static constexpr unsigned kQualConst = 128U;
+  static constexpr unsigned kQualExtern = 256U;
   void RejectMisplacedClassQualifiers(const ClassMember& member,
                                       uint16_t allowed, const char* item);
   bool VirtualIsClassQualifier();

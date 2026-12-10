@@ -57,7 +57,7 @@ bool DecodeSixBitGroups(std::string_view text, std::string_view alphabet,
   for (char c : text) {
     size_t index = alphabet.find(c);
     if (index == std::string_view::npos) return false;
-    group = (group << 6) | static_cast<uint32_t>(index);
+    group = (group << 6U) | static_cast<uint32_t>(index);
     ++have;
     if (have < 4) continue;
     for (size_t n = 0; n < 3; ++n) {
@@ -117,7 +117,7 @@ bool AppendUuencodeLine(std::string_view line, size_t want,
     for (size_t n = 0; n < 4; ++n) {
       size_t value = 0;
       if (!UuencodeValueOf(line[i + n], &value)) return false;
-      group = (group << 6) | static_cast<uint32_t>(value);
+      group = (group << 6U) | static_cast<uint32_t>(value);
     }
     i += 4;
     for (size_t n = 0; n < 3 && taken < want; ++n) {
@@ -157,7 +157,7 @@ void AppendQuotedPrintableByte(char c, std::string* text) {
   }
   auto byte = static_cast<unsigned char>(c);
   text->push_back('=');
-  text->push_back(kHexDigits[(byte >> 4U) & 0x0FU]);
+  text->push_back(kHexDigits[(static_cast<unsigned>(byte) >> 4U) & 0x0FU]);
   text->push_back(kHexDigits[byte & 0x0FU]);
 }
 

@@ -41,7 +41,7 @@ std::string PaddedMessage(std::string_view bytes, DigestByteOrder order) {
   uint64_t bits = static_cast<uint64_t>(bytes.size()) * 8;
   for (size_t i = 0; i < kLengthBytes; ++i) {
     size_t shift = ByteShift(i, kLengthBytes, order);
-    message.push_back(static_cast<char>((bits >> shift) & 0xff));
+    message.push_back(static_cast<char>((bits >> shift) & 0xffU));
   }
   return message;
 }
@@ -61,7 +61,7 @@ std::string DigestOf(std::span<const uint32_t> state, DigestByteOrder order) {
   for (uint32_t word : state) {
     for (size_t i = 0; i < kWordBytes; ++i) {
       size_t shift = ByteShift(i, kWordBytes, order);
-      digest.push_back(static_cast<char>((word >> shift) & 0xff));
+      digest.push_back(static_cast<char>((word >> shift) & 0xffU));
     }
   }
   return digest;

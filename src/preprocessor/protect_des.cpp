@@ -88,13 +88,13 @@ constexpr uint8_t kSubstitutionBoxes[8][64] = {
 
 void KeySchedule(uint64_t key, uint64_t subkeys[16]) {
   uint64_t permuted = Permute(key, 64, kPermutedChoiceOne, 56);
-  auto left = static_cast<uint32_t>((permuted >> 28) & 0x0FFFFFFFU);
+  auto left = static_cast<uint32_t>((permuted >> 28U) & 0x0FFFFFFFU);
   auto right = static_cast<uint32_t>(permuted & 0x0FFFFFFFU);
   for (unsigned round = 0; round < 16; ++round) {
     unsigned by = kKeyRotations[round];
     left = ((left << by) | (left >> (28 - by))) & 0x0FFFFFFFU;
     right = ((right << by) | (right >> (28 - by))) & 0x0FFFFFFFU;
-    uint64_t joined = (static_cast<uint64_t>(left) << 28) | right;
+    uint64_t joined = (static_cast<uint64_t>(left) << 28U) | right;
     subkeys[round] = Permute(joined, 56, kPermutedChoiceTwo, 48);
   }
 }
@@ -104,17 +104,17 @@ uint32_t RoundFunction(uint32_t half, uint64_t subkey) {
   uint32_t substituted = 0;
   for (unsigned box = 0; box < 8; ++box) {
     auto group = static_cast<unsigned>((expanded >> (42 - 6 * box)) & 0x3FU);
-    unsigned row = ((group >> 4) & 0x2U) | (group & 0x1U);
-    unsigned column = (group >> 1) & 0xFU;
+    unsigned row = ((group >> 4U) & 0x2U) | (group & 0x1U);
+    unsigned column = (group >> 1U) & 0xFU;
     substituted =
-        (substituted << 4) | kSubstitutionBoxes[box][row * 16 + column];
+        (substituted << 4U) | kSubstitutionBoxes[box][row * 16 + column];
   }
   return static_cast<uint32_t>(Permute(substituted, 32, kRoundPermutation, 32));
 }
 
 uint64_t DesRounds(uint64_t block, const uint64_t subkeys[16], bool reversed) {
   uint64_t permuted = Permute(block, 64, kInitialPermutation, 64);
-  auto left = static_cast<uint32_t>(permuted >> 32);
+  auto left = static_cast<uint32_t>(permuted >> 32U);
   auto right = static_cast<uint32_t>(permuted & 0xFFFFFFFFU);
   for (unsigned round = 0; round < 16; ++round) {
     uint32_t next =
@@ -122,14 +122,14 @@ uint64_t DesRounds(uint64_t block, const uint64_t subkeys[16], bool reversed) {
     left = right;
     right = next;
   }
-  uint64_t preoutput = (static_cast<uint64_t>(right) << 32) | left;
+  uint64_t preoutput = (static_cast<uint64_t>(right) << 32U) | left;
   return Permute(preoutput, 64, kFinalPermutation, 64);
 }
 
 uint64_t WordOfBytes(std::string_view bytes) {
   uint64_t value = 0;
   for (char c : bytes) {
-    value = (value << 8) | static_cast<uint8_t>(c);
+    value = (value << 8U) | static_cast<uint8_t>(c);
   }
   return value;
 }

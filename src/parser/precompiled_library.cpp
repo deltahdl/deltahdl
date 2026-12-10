@@ -38,9 +38,9 @@ constexpr std::streamsize kMagicLen = 8;
 void WriteU32(std::ofstream& os, uint32_t v) {
   unsigned char buf[4] = {
       static_cast<unsigned char>(v),
-      static_cast<unsigned char>(v >> 8),
-      static_cast<unsigned char>(v >> 16),
-      static_cast<unsigned char>(v >> 24),
+      static_cast<unsigned char>(v >> 8U),
+      static_cast<unsigned char>(v >> 16U),
+      static_cast<unsigned char>(v >> 24U),
   };
   os.write(reinterpret_cast<const char*>(buf), 4);
 }
@@ -48,9 +48,9 @@ void WriteU32(std::ofstream& os, uint32_t v) {
 bool ReadU32(std::ifstream& is, uint32_t& v) {
   unsigned char buf[4];
   if (!is.read(reinterpret_cast<char*>(buf), 4)) return false;
-  v = static_cast<uint32_t>(buf[0]) | (static_cast<uint32_t>(buf[1]) << 8) |
-      (static_cast<uint32_t>(buf[2]) << 16) |
-      (static_cast<uint32_t>(buf[3]) << 24);
+  v = static_cast<uint32_t>(buf[0]) | (static_cast<uint32_t>(buf[1]) << 8U) |
+      (static_cast<uint32_t>(buf[2]) << 16U) |
+      (static_cast<uint32_t>(buf[3]) << 24U);
   return true;
 }
 
@@ -70,14 +70,14 @@ bool ReadU8(std::ifstream& is, uint8_t& v) {
 
 void WriteU64(std::ofstream& os, uint64_t v) {
   WriteU32(os, static_cast<uint32_t>(v));
-  WriteU32(os, static_cast<uint32_t>(v >> 32));
+  WriteU32(os, static_cast<uint32_t>(v >> 32U));
 }
 
 bool ReadU64(std::ifstream& is, uint64_t& v) {
   uint32_t lo = 0;
   uint32_t hi = 0;
   if (!ReadU32(is, lo) || !ReadU32(is, hi)) return false;
-  v = static_cast<uint64_t>(lo) | (static_cast<uint64_t>(hi) << 32);
+  v = static_cast<uint64_t>(lo) | (static_cast<uint64_t>(hi) << 32U);
   return true;
 }
 
