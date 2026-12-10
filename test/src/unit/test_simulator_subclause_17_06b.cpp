@@ -18,7 +18,7 @@ std::string Shown(const std::string& label, const Lines& names) {
   std::string text = "  final $display(\"";
   text += label;
   for (size_t i = 0; i < names.size(); ++i) text += " %0d";
-  text += "\"";
+  text += '\"';
   for (const auto& name : names) {
     text += ", $rtoi(";
     text += name;

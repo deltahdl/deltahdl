@@ -176,10 +176,10 @@ TEST(ScopeRulesSim,
        "endmodule\n",
        "44 1 44\n"},
   };
-  for (const auto& [source, expected] : kCases) {
-    SCOPED_TRACE(source);
+  for (const auto& [kSource, kExpected] : kCases) {
+    SCOPED_TRACE(kSource);
     SimFixture f;
-    EXPECT_EQ(RunCapture(source, f), expected);
+    EXPECT_EQ(RunCapture(kSource, f), kExpected);
     EXPECT_FALSE(f.diag.HasErrors());
   }
 }
@@ -317,10 +317,10 @@ TEST(ScopeRulesSim, AMethodsFormalOrLocalArrayIsNotItsPropertyOfTheName) {
            "endmodule\n",
        "4 11 | 7 3 | 6 | 17 | 605 | 605\n"},
   };
-  for (const auto& [source, expected] : kCases) {
-    SCOPED_TRACE(source);
+  for (const auto& [kSource, kExpected] : kCases) {
+    SCOPED_TRACE(kSource);
     SimFixture f;
-    EXPECT_EQ(RunCapture(source, f), expected);
+    EXPECT_EQ(RunCapture(kSource, f), kExpected);
     EXPECT_FALSE(f.diag.HasErrors());
   }
 }

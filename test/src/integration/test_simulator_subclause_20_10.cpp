@@ -72,7 +72,7 @@ TEST(SeveritySystemTaskSim, AMessageInAnIncludedFileNamesThatFileAndLine) {
   std::string where = inc.string();
   where += ":2";
   std::string expected = where;
-  expected += "|";
+  expected += '|';
   expected += where;
   EXPECT_EQ(HeaderLocationAndUserText(out), expected) << out;
 }

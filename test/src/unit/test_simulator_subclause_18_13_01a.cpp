@@ -32,7 +32,7 @@ TEST(SysTask, UrandomIs32BitUnsignedResult) {
   auto* acc = f.ctx.FindVariable("acc");
   ASSERT_NE(acc, nullptr);
   uint64_t v = acc->value.ToUint64();
-  EXPECT_EQ(v >> 32, 0u);
+  EXPECT_EQ(v >> 32U, 0u);
   EXPECT_NE(v & 0xFFFFFFFFu, 0u);
 }
 
@@ -225,7 +225,7 @@ TEST(SysTask, UrandomIntoBitSelectTarget) {
       "endmodule\n";
 
   uint64_t v = RunTwiceForSameValue(src, "addr");
-  EXPECT_EQ(v >> 32, 0u);
+  EXPECT_EQ(v >> 32U, 0u);
 }
 
 TEST(SysTask, UrandomConcatenationBuildsWideValue) {
@@ -236,7 +236,7 @@ TEST(SysTask, UrandomConcatenationBuildsWideValue) {
       "endmodule\n";
 
   uint64_t v = RunTwiceForSameValue(src, "addr");
-  EXPECT_NE(v >> 32, 0u);
+  EXPECT_NE(v >> 32U, 0u);
   EXPECT_NE(v & 0xFFFFFFFFu, 0u);
 }
 

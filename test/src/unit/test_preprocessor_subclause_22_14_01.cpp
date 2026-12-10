@@ -103,17 +103,17 @@ TEST(KeywordVersionExamplePreproc, EachModuleExampleSpecifierReachesTheMarker) {
       {"1364-2005", KeywordVersion::kVer13642005},
       {"1800-2005", KeywordVersion::kVer18002005},
   };
-  for (const auto& [specifier, expected] : kCases) {
+  for (const auto& [kSpecifier, kExpected] : kCases) {
     PreprocFixture f;
-    auto out = Preprocess(Guarded(specifier, kM2Module), f);
-    EXPECT_FALSE(f.diag.HasErrors()) << specifier;
+    auto out = Preprocess(Guarded(kSpecifier, kM2Module), f);
+    EXPECT_FALSE(f.diag.HasErrors()) << kSpecifier;
 
     auto versions = MarkedVersions(out);
-    ASSERT_EQ(versions.size(), 2u) << specifier;
-    EXPECT_EQ(versions[0], expected) << specifier;
+    ASSERT_EQ(versions.size(), 2u) << kSpecifier;
+    EXPECT_EQ(versions[0], kExpected) << kSpecifier;
 
-    EXPECT_NE(out.find("reg [63:0] logic;"), std::string::npos) << specifier;
-    EXPECT_EQ(out.find("begin_keywords"), std::string::npos) << specifier;
+    EXPECT_NE(out.find("reg [63:0] logic;"), std::string::npos) << kSpecifier;
+    EXPECT_EQ(out.find("begin_keywords"), std::string::npos) << kSpecifier;
   }
 }
 
@@ -123,17 +123,17 @@ TEST(KeywordVersionExamplePreproc,
       {"1800-2005", KeywordVersion::kVer18002005},
       {"1364-2005", KeywordVersion::kVer13642005},
   };
-  for (const auto& [specifier, expected] : kCases) {
+  for (const auto& [kSpecifier, kExpected] : kCases) {
     PreprocFixture f;
-    auto out = Preprocess(Guarded(specifier, kInterface), f);
-    EXPECT_FALSE(f.diag.HasErrors()) << specifier;
+    auto out = Preprocess(Guarded(kSpecifier, kInterface), f);
+    EXPECT_FALSE(f.diag.HasErrors()) << kSpecifier;
 
     auto versions = MarkedVersions(out);
-    ASSERT_EQ(versions.size(), 2u) << specifier;
-    EXPECT_EQ(versions[0], expected) << specifier;
+    ASSERT_EQ(versions.size(), 2u) << kSpecifier;
+    EXPECT_EQ(versions[0], kExpected) << kSpecifier;
 
-    EXPECT_NE(out.find("interface if1"), std::string::npos) << specifier;
-    EXPECT_NE(out.find("endinterface"), std::string::npos) << specifier;
+    EXPECT_NE(out.find("interface if1"), std::string::npos) << kSpecifier;
+    EXPECT_NE(out.find("endinterface"), std::string::npos) << kSpecifier;
   }
 }
 

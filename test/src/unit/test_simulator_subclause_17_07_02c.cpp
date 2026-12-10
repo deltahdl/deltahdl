@@ -221,7 +221,7 @@ TEST(SolvedFreeVariableWakeup,
               "  chk c(b, clk);\n", 42),
           f, "c.cs"),
       nullptr);
-  EXPECT_EQ(ValueOf(f, "c.cs"), (103u << 8) | 7u);
+  EXPECT_EQ(ValueOf(f, "c.cs"), (103u << 8U) | 7u);
   EXPECT_EQ(ValueOf(f, "c.ce"), 3u);
 }
 

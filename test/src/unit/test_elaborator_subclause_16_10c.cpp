@@ -350,11 +350,11 @@ std::string Sequence(const std::string& body) {
 std::string Joined(const char* left, const char* op, const char* right) {
   std::string out = "(";
   out += left;
-  out += " ";
+  out += ' ';
   out += op;
-  out += " ";
+  out += ' ';
   out += right;
-  out += ")";
+  out += ')';
   return out;
 }
 

@@ -255,7 +255,7 @@ std::string CountedDirective(const std::string& directive, const char* form,
     text += fail;
     text += "++;";
   }
-  text += "\n";
+  text += '\n';
   return text;
 }
 

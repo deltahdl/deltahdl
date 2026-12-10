@@ -23,12 +23,12 @@ TEST(TimeFunctionArguments, DISABLED_ATimeFunctionGivenAnArgumentIsReported) {
       "  initial r = $realtime(2);\n"
       "endmodule\n",
       f);
-  for (const auto& [line, name] :
+  for (const auto& [kLine, kName] :
        std::initializer_list<std::pair<uint32_t, std::string>>{
            {4u, "$time"}, {5u, "$stime"}, {6u, "$realtime"}}) {
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), name + " takes no argument",
-                              line, "20.3"))
-        << name;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              kName + " takes no argument", kLine, "20.3"))
+        << kName;
   }
   EXPECT_EQ(f.diag.ErrorCount(), 3u);
 }

@@ -310,10 +310,10 @@ std::string DistCall(const std::pair<const char*, const char*>& fn,
                      const char* seed) {
   std::string args = fn.second;
   std::string call = fn.first;
-  call += "(";
+  call += '(';
   call += seed;
   call += args.substr(1);
-  call += ")";
+  call += ')';
   return call;
 }
 

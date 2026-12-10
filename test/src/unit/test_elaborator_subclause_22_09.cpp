@@ -24,7 +24,7 @@ void ElaborateUnconnectedChild(std::string_view directive, ElabFixture& f,
   std::string src;
   if (!directive.empty()) {
     src += directive;
-    src += "\n";
+    src += '\n';
   }
   src +=
       "module child(input wire a);\n"

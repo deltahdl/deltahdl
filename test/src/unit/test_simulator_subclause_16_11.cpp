@@ -300,8 +300,8 @@ std::string RunStatements(const std::string& prelude, const std::string& drive,
 
 void ExpectLines(const std::string& out,
                  const std::vector<std::pair<std::string, size_t>>& lines) {
-  for (const auto& [line, count] : lines) {
-    EXPECT_EQ(Occurrences(out, line + "\n"), count) << line << "\n" << out;
+  for (const auto& [kLine, kCount] : lines) {
+    EXPECT_EQ(Occurrences(out, kLine + "\n"), kCount) << kLine << "\n" << out;
   }
 }
 

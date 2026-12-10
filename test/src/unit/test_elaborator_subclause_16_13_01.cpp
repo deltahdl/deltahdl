@@ -242,7 +242,7 @@ TEST(MulticlockSequenceLegality, ARepeatedSequenceOnTheClockInForceIsLegal) {
 }
 
 TEST(MulticlockSequenceLegality, AFirstOperandOnAnotherClockIsReported) {
-  for (const auto& [body, op] :
+  for (const auto& [kBody, kOp] :
        std::vector<std::pair<std::string, std::string>>{
            {"(@(posedge clk1) sig0 ##1 sig1) within (sig0 ##1 sig1 ##1 sig0)",
             "within"},
@@ -251,14 +251,14 @@ TEST(MulticlockSequenceLegality, AFirstOperandOnAnotherClockIsReported) {
            {"(@(posedge clk1) sig0 ##1 sig1) and (sig1 ##1 sig0)", "and"},
            {"(@(posedge clk1) sig0 ##1 sig1) or (sig1 ##1 sig0)", "or"}}) {
     ElabFixture f;
-    Elaborate(ClockPlaces(body), f);
+    Elaborate(ClockPlaces(kBody), f);
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               "differently clocked sequence operands may be "
                               "joined only by the single-delay (##1) or "
                               "zero-delay (##0) operator, not by " +
-                                  op,
+                                  kOp,
                               4, "16.13.1"))
-        << body;
+        << kBody;
   }
 }
 

@@ -387,11 +387,11 @@ constexpr std::pair<const char*, const char*> kFatalPlaces[] = {
      "endprogram\n"}};
 
 TEST(SeveritySystemTaskSim, AFatalReachedFromEveryPlaceEndsTheRunWithAnError) {
-  for (const auto& [where, src] : kFatalPlaces) {
-    ScopeRun r = RunAndRecord(src, false);
-    EXPECT_EQ(r.reports, "FATAL: f\n") << where;
-    EXPECT_TRUE(r.runtime_errors) << where;
-    EXPECT_EQ(r.after, 0u) << where;
+  for (const auto& [kWhere, kSrc] : kFatalPlaces) {
+    ScopeRun r = RunAndRecord(kSrc, false);
+    EXPECT_EQ(r.reports, "FATAL: f\n") << kWhere;
+    EXPECT_TRUE(r.runtime_errors) << kWhere;
+    EXPECT_EQ(r.after, 0u) << kWhere;
   }
 }
 
@@ -463,11 +463,11 @@ constexpr std::pair<const char*, const char*> kWarningPlaces[] = {
 
 TEST(SeveritySystemTaskSim,
      AWarningFromEveryPlaceLetsTheRunContinueWithoutAnError) {
-  for (const auto& [where, src] : kWarningPlaces) {
-    ScopeRun r = RunAndRecord(src, false);
-    EXPECT_EQ(r.reports, "WARNING: w\n") << where;
-    EXPECT_FALSE(r.runtime_errors) << where;
-    EXPECT_EQ(r.after, 1u) << where;
+  for (const auto& [kWhere, kSrc] : kWarningPlaces) {
+    ScopeRun r = RunAndRecord(kSrc, false);
+    EXPECT_EQ(r.reports, "WARNING: w\n") << kWhere;
+    EXPECT_FALSE(r.runtime_errors) << kWhere;
+    EXPECT_EQ(r.after, 1u) << kWhere;
   }
 }
 
@@ -527,12 +527,12 @@ constexpr std::pair<const char*, const char*> kErrorPlaces[] = {
 
 TEST(SeveritySystemTaskSim,
      AnErrorFromEveryPlaceRecordsAnErrorAndTheRunContinues) {
-  for (const auto& [where, src] : kErrorPlaces) {
-    ScopeRun r = RunAndRecord(src, true);
-    EXPECT_EQ(r.reports, "ERROR: e\n") << where;
-    EXPECT_TRUE(r.runtime_errors) << where;
-    EXPECT_FALSE(r.stopped) << where;
-    EXPECT_EQ(r.after, 1u) << where;
+  for (const auto& [kWhere, kSrc] : kErrorPlaces) {
+    ScopeRun r = RunAndRecord(kSrc, true);
+    EXPECT_EQ(r.reports, "ERROR: e\n") << kWhere;
+    EXPECT_TRUE(r.runtime_errors) << kWhere;
+    EXPECT_FALSE(r.stopped) << kWhere;
+    EXPECT_EQ(r.after, 1u) << kWhere;
   }
 }
 

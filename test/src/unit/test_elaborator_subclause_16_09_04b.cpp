@@ -49,7 +49,7 @@ TEST(FutureGclkNesting, EachFutureFunctionIsNamedAsTheOuterOne) {
         outer == "$steady_gclk" ? "$future_gclk" : "$steady_gclk";
     std::string items = "  a1: assert property (@(posedge clk) ";
     items += outer;
-    items += "(";
+    items += '(';
     items += inner;
     items += "(a)));\n  a2: assert property (@(posedge clk) ";
     items += outer;

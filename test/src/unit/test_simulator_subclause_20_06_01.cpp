@@ -21,7 +21,7 @@ inline std::string DecodeAsciiBytes(const Logic4Vec& vec) {
     uint32_t word = (byte_idx * 8) / 64;
     uint32_t bit = (byte_idx * 8) % 64;
     if (word >= vec.nwords) continue;
-    auto ch = static_cast<char>((vec.words[word].aval >> bit) & 0xFF);
+    auto ch = static_cast<char>((vec.words[word].aval >> bit) & 0xFFU);
     if (ch != 0) out += ch;
   }
   return out;

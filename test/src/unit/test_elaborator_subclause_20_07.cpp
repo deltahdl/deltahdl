@@ -343,7 +343,7 @@ std::string DynamicTypeMessage(const char* fn, const char* type) {
   m += fn;
   m += "' cannot be applied directly to dynamically sized type '";
   m += type;
-  m += "'";
+  m += '\'';
   return m;
 }
 
@@ -352,7 +352,7 @@ std::string AssociativeMessage(const char* fn, const char* array) {
   m += fn;
   m += "' cannot be used on the associative dimension of '";
   m += array;
-  m += "'";
+  m += '\'';
   return m;
 }
 

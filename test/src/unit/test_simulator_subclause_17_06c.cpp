@@ -109,10 +109,10 @@ std::string Driven(const std::string& cu, const std::string& top) {
 }
 
 void ExpectEach(const Runs& runs, const std::string& expected) {
-  for (const auto& [label, src] : runs) {
-    SCOPED_TRACE(label);
+  for (const auto& [kLabel, kSrc] : runs) {
+    SCOPED_TRACE(kLabel);
     SimFixture f;
-    EXPECT_EQ(SortedOutput(src, f), (Lines{expected}));
+    EXPECT_EQ(SortedOutput(kSrc, f), (Lines{expected}));
     EXPECT_EQ(f.diag.ErrorCount(), 0u);
   }
 }
@@ -142,7 +142,7 @@ Runs Places(const std::string& cu, const std::string& stimulus) {
 
 TEST(CheckerMatchItemSample, EachFormRecordsTheOldValueOncePerMatch) {
   Runs runs;
-  for (const auto& [label, item] :
+  for (const auto& [kLabel, kItem] :
        Runs{{"named", kNamed},
             {"direct",
              "  c1: cover property (@(posedge clk) (go, cg_1.sample()) "
@@ -154,8 +154,8 @@ TEST(CheckerMatchItemSample, EachFormRecordsTheOldValueOncePerMatch) {
              "  c1: cover sequence (@(posedge clk) (go, cg_1.sample()) ##0 "
              "1'b1);\n"}}) {
     runs.emplace_back(
-        label, Driven(Recorder(item),
-                      std::string(kStepped) + "  chk u(clk, go, op);\n"));
+        kLabel, Driven(Recorder(kItem),
+                       std::string(kStepped) + "  chk u(clk, go, op);\n"));
   }
   ExpectEach(runs, "seen 100 100 0");
 }
@@ -166,7 +166,7 @@ TEST(CheckerMatchItemSample, ACheckerInEachPlaceRecordsTheOldValue) {
 
 TEST(CheckerCustomSample, EachArgumentIsPassedItsSampledValue) {
   Runs runs;
-  for (const auto& [label, decls, arg, formal] : std::vector<
+  for (const auto& [kLabel, kDecls, kArg, kFormal] : std::vector<
            std::tuple<std::string, std::string, std::string, std::string>>{
            {"assign", "  bit [3:0] ca;\n  assign ca = op;\n", "ca", "x"},
            {"always_comb", "  bit [3:0] cb;\n  always_comb cb = op;\n", "cb",
@@ -174,8 +174,8 @@ TEST(CheckerCustomSample, EachArgumentIsPassedItsSampledValue) {
            {"formal", "", "op", "x"},
            {"shared name", "  bit [3:0] opcode_d1 = 4'd9;\n", "op",
             "opcode_d1"}}) {
-    runs.emplace_back(label,
-                      Driven(Custom(formal, decls, arg),
+    runs.emplace_back(kLabel,
+                      Driven(Custom(kFormal, kDecls, kArg),
                              std::string(kAtEdge) + "  chk u(clk, go, op);\n"));
   }
   ExpectEach(runs, "seen 100 100 0");

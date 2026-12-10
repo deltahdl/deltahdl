@@ -234,7 +234,7 @@ TEST(ForeachIterativeConstraint, GuardedChainOverDrawnSizeIsRepaired) {
     int64_t size = solver.GetValue("n");
     ASSERT_GE(size, 1);
     ASSERT_LE(size, 10);
-    sizes_seen |= 1u << size;
+    sizes_seen |= 1u << static_cast<unsigned>(size);
     for (int64_t i = 1; i < size; ++i) {
       EXPECT_GT(solver.GetValue("e" + std::to_string(i)),
                 solver.GetValue("e" + std::to_string(i - 1)));

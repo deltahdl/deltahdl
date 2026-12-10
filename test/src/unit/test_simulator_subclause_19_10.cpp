@@ -243,15 +243,15 @@ std::string Repeated(const std::string& line, std::size_t count) {
 }
 
 TEST(OptionMemberTypes, DISABLED_EachMemberHasTheTypeItsStructureDeclares) {
-  for (const auto& [members, type] : std::initializer_list<
+  for (const auto& [kMembers, kType] : std::initializer_list<
            std::pair<std::span<const char* const>, std::string>>{
            {kIntMembers, "int"},
            {kBitMembers, "bit"},
            {kStringMembers, "string"},
            {kRealMembers, "real"}}) {
-    EXPECT_EQ(RunLevels(EachMember(members, "%s", "$typename")),
-              Repeated(type, members.size()))
-        << type;
+    EXPECT_EQ(RunLevels(EachMember(kMembers, "%s", "$typename")),
+              Repeated(kType, kMembers.size()))
+        << kType;
   }
 }
 

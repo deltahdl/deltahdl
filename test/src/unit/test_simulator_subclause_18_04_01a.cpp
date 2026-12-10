@@ -447,8 +447,8 @@ TEST(RandModifierUnsignedRange,
   v.BindDomainToDeclaredRange();
 
   EXPECT_EQ(v.min_val, 0);
-  EXPECT_EQ(static_cast<uint64_t>(v.max_val), (uint64_t{1} << 63) - 1);
-  EXPECT_EQ(v.DomainSize(), uint64_t{1} << 63);
+  EXPECT_EQ(static_cast<uint64_t>(v.max_val), (uint64_t{1} << 63U) - 1);
+  EXPECT_EQ(v.DomainSize(), uint64_t{1} << 63U);
 }
 
 TEST(RandModifierUnsignedRange, DeclaredOrderPutsTheTopOfTheRangeAboveZero) {
@@ -501,7 +501,7 @@ TEST(RandModifierUnsignedRange, SolverDrawsAboveTheSignedMaximum) {
   bool saw_upper_half = false;
   for (int i = 0; i < 200; ++i) {
     ASSERT_TRUE(solver.Solve());
-    if ((static_cast<uint64_t>(solver.GetValue("v")) >> 63) != 0)
+    if ((static_cast<uint64_t>(solver.GetValue("v")) >> 63U) != 0)
       saw_upper_half = true;
   }
   EXPECT_TRUE(saw_upper_half);

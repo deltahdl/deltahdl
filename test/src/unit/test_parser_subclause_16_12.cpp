@@ -338,19 +338,19 @@ TEST(OperatorPrecedenceParsing, AChainOfIffGroupsToTheRightUnderEachDirective) {
       {"a iff b iff c", PropertyKind::kBoolean},
       {"not a iff not b iff not c", PropertyKind::kNot},
       {"nexttime a iff nexttime b iff nexttime c", PropertyKind::kNexttime}};
-  for (const auto& [directive, kind] : kDirectives) {
-    for (const auto& [spec, operand] : kOperands) {
-      SCOPED_TRACE(std::string(directive) + " " + spec);
+  for (const auto& [kDirective, kKind] : kDirectives) {
+    for (const auto& [kSpec, kOperand] : kOperands) {
+      SCOPED_TRACE(std::string(kDirective) + " " + kSpec);
       auto r = Parse(std::string("module m;\n  logic clk, a, b, c;\n  ") +
-                     directive + " property (@(posedge clk) " + spec +
+                     kDirective + " property (@(posedge clk) " + kSpec +
                      ");\nendmodule\n");
       ASSERT_FALSE(r.has_errors);
-      auto* item = FindItemByKind(r, kind);
+      auto* item = FindItemByKind(r, kKind);
       ASSERT_NE(item, nullptr);
       ASSERT_NE(item->body, nullptr);
       const PropertyExprNode* root = item->body->assert_property;
-      ASSERT_TRUE(IsIffOf(root, operand, PropertyKind::kIff));
-      EXPECT_TRUE(IsIffOf(root->operands[1], operand, operand));
+      ASSERT_TRUE(IsIffOf(root, kOperand, PropertyKind::kIff));
+      EXPECT_TRUE(IsIffOf(root->operands[1], kOperand, kOperand));
     }
   }
 }

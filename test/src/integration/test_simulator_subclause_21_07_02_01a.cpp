@@ -340,7 +340,7 @@ TEST_F(VcdFileSyntaxSim, RealChangesUseRFormPreservingFullPrecision) {
   ASSERT_EQ(*end, '\0');
   EXPECT_EQ(kBack, 1.0 / 3.0);
   for (const auto& l : lines) {
-    EXPECT_FALSE(l.rfind("b", 0) == 0 && l.find(" !") != std::string::npos)
+    EXPECT_FALSE(l.rfind('b', 0) == 0 && l.find(" !") != std::string::npos)
         << "real dumped as binary: " << l;
   }
 }

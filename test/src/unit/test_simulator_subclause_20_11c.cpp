@@ -248,12 +248,12 @@ constexpr std::pair<const char*, AssertControlType> kActionTasks[] = {
 
 TEST(AssertActionControlSim,
      EveryActionTaskExpandsWithAssertionType31AndDirectiveType7) {
-  for (const auto& [task, control] : kActionTasks) {
+  for (const auto& [kTask, kControl] : kActionTasks) {
     AssertControlInvocation inv;
-    ASSERT_TRUE(EquivalentAssertControlForTask(task, inv)) << task;
-    EXPECT_EQ(inv.control_type, static_cast<uint32_t>(control)) << task;
-    EXPECT_EQ(inv.assertion_type, 31u) << task;
-    EXPECT_EQ(inv.directive_type, 7u) << task;
+    ASSERT_TRUE(EquivalentAssertControlForTask(kTask, inv)) << kTask;
+    EXPECT_EQ(inv.control_type, static_cast<uint32_t>(kControl)) << kTask;
+    EXPECT_EQ(inv.assertion_type, 31u) << kTask;
+    EXPECT_EQ(inv.directive_type, 7u) << kTask;
   }
 }
 
@@ -310,13 +310,13 @@ TEST(AssertActionControlSim, DISABLED_EveryActionTaskReachesAnExpect) {
 }
 
 TEST(AssertActionControlSim, EveryActionTaskLeavesViolationReportsMade) {
-  for (const auto& [task, control] : kActionTasks) {
+  for (const auto& [kTask, kControl] : kActionTasks) {
     std::string src =
         "module t;\n"
         "  int x = 3, y;\n"
         "  initial begin\n"
         "    ";
-    src += task;
+    src += kTask;
     src +=
         ";\n"
         "    unique if (x == 1) y = 1;\n"
@@ -324,7 +324,7 @@ TEST(AssertActionControlSim, EveryActionTaskLeavesViolationReportsMade) {
         "    priority if (x == 1) y = 4;\n"
         "  end\n"
         "endmodule\n";
-    EXPECT_EQ(RunControlled(src).warnings, 3u) << task;
+    EXPECT_EQ(RunControlled(src).warnings, 3u) << kTask;
   }
 }
 

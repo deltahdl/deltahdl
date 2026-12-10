@@ -27,7 +27,7 @@ std::vector<std::string> In(const std::string& scope,
   std::vector<std::string> paths;
   for (const auto& name : names) {
     std::string path = scope;
-    path += ".";
+    path += '.';
     path += name;
     paths.push_back(path);
   }

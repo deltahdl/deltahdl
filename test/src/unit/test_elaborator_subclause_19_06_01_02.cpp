@@ -119,14 +119,14 @@ TEST(CrossBinWithCovergroup, DISABLED_ANonIntegralWithExpressionIsError) {
       "  endgroup\n"
       "endmodule\n",
       f);
-  for (const auto& [name, line] :
+  for (const auto& [kName, kLine] :
        {std::pair<const char*, uint32_t>{"s", 9}, {"h", 10}, {"bs", 11}}) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               std::string("the 'with' expression of bin '") +
-                                  name +
+                                  kName +
                                   "' is not assignment compatible with an "
                                   "integral type",
-                              line, "19.6"));
+                              kLine, "19.6"));
   }
   EXPECT_EQ(f.diag.ErrorCount(), 3u);
 }

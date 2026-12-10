@@ -304,7 +304,7 @@ std::string VariableDimMessage(int dim, const char* array) {
   m += std::to_string(dim);
   m += " of array '";
   m += array;
-  m += "'";
+  m += '\'';
   return m;
 }
 

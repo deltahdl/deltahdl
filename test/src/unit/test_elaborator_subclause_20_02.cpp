@@ -59,13 +59,13 @@ TEST(SimulationControlArguments, DISABLED_ALevelOutsideZeroToTwoIsReported) {
       "  initial $finish(1'bx);\n"
       "endmodule\n",
       f);
-  for (const auto& [line, task] :
+  for (const auto& [kLine, kTask] :
        std::initializer_list<std::pair<uint32_t, std::string>>{
            {2u, "$finish"}, {3u, "$stop"}, {4u, "$finish"}, {5u, "$finish"}}) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                              "the argument of " + task + " is 0, 1 or 2", line,
-                              "20.2"))
-        << task << " at line " << line;
+                              "the argument of " + kTask + " is 0, 1 or 2",
+                              kLine, "20.2"))
+        << kTask << " at line " << kLine;
   }
   EXPECT_EQ(f.diag.ErrorCount(), 4u);
 }

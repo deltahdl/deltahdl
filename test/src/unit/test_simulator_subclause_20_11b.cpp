@@ -153,11 +153,11 @@ TEST_F(AssertControlCallbacks,
   }
   std::string src = "module top;\n  initial begin\n    #1;\n";
   std::vector<int> expected;
-  for (const auto& [call, reason] : kWholeDesignControls) {
+  for (const auto& [kCall, kReason] : kWholeDesignControls) {
     src += "    ";
-    src += call;
+    src += kCall;
     src += ";\n";
-    expected.push_back(reason);
+    expected.push_back(kReason);
   }
   src += "  end\nendmodule\n";
   Run(src);
