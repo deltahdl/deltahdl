@@ -183,7 +183,7 @@ static void SetClassField(ClassObject* obj, const ClassTypeInfo* declared_type,
   if (declared_type)
     obj->SetPropertyForType(field, declared_type, stored);
   else
-    obj->SetProperty(std::string(field), stored);
+    obj->SetProperty(field, stored);
 }
 
 static FieldTarget StaticPropertyTarget(const ClassTypeInfo* cls,

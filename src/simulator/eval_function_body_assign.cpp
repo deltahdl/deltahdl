@@ -38,7 +38,7 @@ static void WriteSelfProperty(ClassObject* self, std::string_view name,
   if (enclosing) {
     self->SetPropertyForType(name, enclosing, stored);
   } else {
-    self->SetProperty(std::string(name), stored);
+    self->SetProperty(name, stored);
   }
   ctx.NotifyClassHandleWatchers(self->handle);
 }
@@ -156,7 +156,7 @@ static bool TryFuncClassTargetWrite(const Expr* lhs, const Logic4Vec& val,
     auto* self = ctx.CurrentThis();
     if (self && self->type && self->type->parent) {
       self->SetPropertyForType(
-          std::string(lhs->rhs->text), self->type->parent,
+          lhs->rhs->text, self->type->parent,
           CoerceToObjectProperty(self, self->type->parent, lhs->rhs->text, val,
                                  arena));
       ctx.NotifyClassHandleWatchers(self->handle);

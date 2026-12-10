@@ -258,8 +258,7 @@ inline void ScheduleTimingCheckEvaluation(const std::shared_ptr<bool>& pending,
 inline void ReportTimingViolation(std::string_view message,
                                   std::string_view subclause, SourceLoc loc,
                                   SimContext& ctx) {
-  ctx.GetDiag().Warning(loc, std::string(message),
-                        Subclause(std::string(subclause)));
+  ctx.GetDiag().Warning(loc, std::string(message), Subclause(subclause));
 }
 
 inline void ToggleNotifier(const TimingCheckEntry& check, SimContext& ctx) {

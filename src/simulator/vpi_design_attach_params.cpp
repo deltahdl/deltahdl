@@ -213,8 +213,7 @@ void AttachScopeSpecParams(const RtlirModule* mod, const std::string& prefix,
     }
   }
   for (std::string_view name : names) {
-    VpiObject* obj =
-        FindObjectForFlatName(objects, VpiFlatName(prefix, std::string(name)));
+    VpiObject* obj = FindObjectForFlatName(objects, VpiFlatName(prefix, name));
     if (obj != nullptr) obj->type = vpiSpecParam;
   }
 }

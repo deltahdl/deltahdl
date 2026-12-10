@@ -640,8 +640,8 @@ void Preprocessor::EmitCommentedActiveLine(std::string_view line,
                                            const ActiveLineEmit& emit,
                                            std::string& output) {
   std::vector<std::string> comments;
-  auto stripped = StripComments(std::string(line), in_block_comment_,
-                                in_triple_string_, &comments);
+  auto stripped =
+      StripComments(line, in_block_comment_, in_triple_string_, &comments);
   if (!in_triple_string_ && EndsInContinuedQuotedString(stripped)) {
     in_continued_string_ = true;
   }
@@ -668,8 +668,8 @@ std::string Preprocessor::ProcessSource(std::string_view src, uint32_t file_id,
 
   ActiveLineEmit emit;
   emit.expand_and_emit = [&](std::string_view fragment) {
-    auto conditioned = ExpandInlineConditionals(
-        std::string(fragment), SourceLoc{file_id, line_num, 1});
+    auto conditioned =
+        ExpandInlineConditionals(fragment, SourceLoc{file_id, line_num, 1});
     auto expanded = ExpandInlineMacros(conditioned, file_id, line_num);
     TrackDesignElement(Trim(expanded));
     output.append(expanded);
