@@ -38,12 +38,12 @@ uint32_t RetimeForward(AigGraph& g) {
   uint32_t moved = 0;
   std::vector<std::pair<uint32_t, uint32_t>> new_latches;
 
-  for (const auto& [state_id, next_lit] : g.latches) {
-    uint32_t next_id = AigVar(next_lit);
-    bool is_compl = AigIsCompl(next_lit);
+  for (const auto& [kStateId, kNextLit] : g.latches) {
+    uint32_t next_id = AigVar(kNextLit);
+    bool is_compl = AigIsCompl(kNextLit);
 
     if (is_compl || !IsAndNode(g, next_id)) {
-      new_latches.emplace_back(state_id, next_lit);
+      new_latches.emplace_back(kStateId, kNextLit);
       continue;
     }
 
@@ -58,7 +58,7 @@ uint32_t RetimeForward(AigGraph& g) {
 
     uint32_t new_and = g.AddAnd(latch0_lit, latch1_lit);
 
-    uint32_t old_state_lit = AigLit(state_id, false);
+    uint32_t old_state_lit = AigLit(kStateId, false);
     for (auto& out : g.outputs) {
       if (out == old_state_lit) out = new_and;
       if (out == (old_state_lit ^ 1u)) out = g.AddNot(new_and);

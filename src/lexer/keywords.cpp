@@ -282,8 +282,8 @@ const std::unordered_map<std::string_view, KeywordEntry>& KeywordMap() {
   static const auto kMap = [] {
     std::unordered_map<std::string_view, KeywordEntry> m;
     m.reserve(std::size(kKeywordTable));
-    for (const auto& [name, entry] : kKeywordTable) {
-      m.emplace(name, entry);
+    for (const auto& [kName, kEntry] : kKeywordTable) {
+      m.emplace(kName, kEntry);
     }
     return m;
   }();
@@ -491,8 +491,8 @@ static std::string_view KeywordTokenName(TokenKind kind) {
   static const auto kNames = [] {
     std::unordered_map<TokenKind, std::string> m;
     m.reserve(std::size(kKeywordTable));
-    for (const auto& [spelling, entry] : kKeywordTable) {
-      m.emplace(entry.kind, "'" + std::string(spelling) + "'");
+    for (const auto& [kSpelling, kEntry] : kKeywordTable) {
+      m.emplace(kEntry.kind, "'" + std::string(kSpelling) + "'");
     }
     return m;
   }();

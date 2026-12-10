@@ -504,10 +504,10 @@ void SynthLower::LowerIfStmt(const Stmt* stmt, AigGraph& aig) {
   auto else_bits = signal_bits_;
 
   uint32_t sel = LowerTruthValue(stmt->condition, aig, Subclause("12.4"));
-  for (auto& [name, bits] : signal_bits_) {
-    auto then_it = then_bits.find(name);
+  for (auto& [kName, bits] : signal_bits_) {
+    auto then_it = then_bits.find(kName);
     if (then_it == then_bits.end()) continue;
-    auto& else_vec = else_bits[name];
+    auto& else_vec = else_bits[kName];
     for (uint32_t b = 0; b < bits.size(); ++b) {
       uint32_t t = then_it->second[b];
       uint32_t e = else_vec[b];
@@ -652,8 +652,8 @@ void SynthLower::MuxCaseBits(
     std::unordered_map<std::string_view, std::vector<uint32_t>>& result,
     const std::unordered_map<std::string_view, std::vector<uint32_t>>& src,
     uint32_t match, AigGraph& aig) {
-  for (auto& [name, bits] : result) {
-    auto it = src.find(name);
+  for (auto& [kName, bits] : result) {
+    auto it = src.find(kName);
     if (it == src.end()) continue;
     for (uint32_t b = 0; b < bits.size(); ++b) {
       if (it->second[b] != bits[b]) {
@@ -670,8 +670,8 @@ void SynthLower::LowerAlwaysComb(const RtlirProcess& proc, AigGraph& aig) {
 void SynthLower::CreateLatches(
     const std::unordered_map<std::string_view, std::vector<uint32_t>>& saved,
     AigGraph& aig) {
-  for (auto& [name, bits] : signal_bits_) {
-    auto saved_it = saved.find(name);
+  for (auto& [kName, bits] : signal_bits_) {
+    auto saved_it = saved.find(kName);
     if (saved_it == saved.end()) continue;
     for (uint32_t b = 0; b < bits.size(); ++b) {
       if (bits[b] != saved_it->second[b]) {
@@ -694,9 +694,9 @@ void SynthLower::LowerAlwaysLatch(const RtlirProcess& proc, AigGraph& aig) {
 }
 
 void SynthLower::RegisterOutputs(AigGraph& aig) {
-  for (const auto& [name, width] : output_ports_) {
-    for (uint32_t b = 0; b < width; ++b) {
-      aig.AddOutput(GetSignalBit(name, b));
+  for (const auto& [kName, kWidth] : output_ports_) {
+    for (uint32_t b = 0; b < kWidth; ++b) {
+      aig.AddOutput(GetSignalBit(kName, b));
     }
   }
 }

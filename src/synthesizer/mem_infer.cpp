@@ -141,7 +141,7 @@ std::vector<InferredMemory> InferMemories(const RtlirModule* mod) {
 
   std::vector<InferredMemory> result;
   result.reserve(mems.size());
-  for (auto& [name, acc] : mems) {
+  for (auto& [kName, acc] : mems) {
     InferredMemory mem;
     mem.name = acc.name;
     mem.data_width = acc.data_width;

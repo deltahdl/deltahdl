@@ -20,7 +20,7 @@ struct SimFileTables {
   SimFileTables(const SimFileTables&) = delete;
   SimFileTables& operator=(const SimFileTables&) = delete;
   ~SimFileTables() {
-    for (auto& [descriptor, file] : descriptors) {
+    for (auto& [kDescriptor, file] : descriptors) {
       if (file != stdin && file != stdout && file != stderr) std::fclose(file);
     }
     for (std::size_t bit = 1; bit < mcd_channels.size(); ++bit) {
