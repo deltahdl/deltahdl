@@ -21,10 +21,10 @@ inline void ExpectSelChoosesAmongThreeSources(const std::string& src) {
   for (uint64_t sel = 0; sel < 4; ++sel) {
     for (uint64_t data = 0; data < 8; ++data) {
       uint64_t a = data & 1U;
-      uint64_t b = (data >> 1) & 1U;
-      uint64_t c = (data >> 2) & 1U;
+      uint64_t b = (data >> 1U) & 1U;
+      uint64_t c = (data >> 2U) & 1U;
       uint64_t expected = sel == 0 ? a : (sel == 1 ? b : c);
-      EXPECT_EQ(EvalAigOutputs(*aig, sel | (data << 2)), expected)
+      EXPECT_EQ(EvalAigOutputs(*aig, sel | (data << 2U)), expected)
           << "sel = " << sel << ", a = " << a << ", b = " << b << ", c = " << c;
     }
   }

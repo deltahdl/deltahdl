@@ -34,11 +34,11 @@ struct EnumFixture {
     EnumTypeInfo info;
     char* tn = arena.AllocString(type_name.data(), type_name.size());
     info.type_name = std::string_view(tn, type_name.size());
-    for (auto& [name, val] : members) {
+    for (auto& [kName, kVal] : members) {
       EnumMemberInfo m;
-      char* mn = arena.AllocString(name.c_str(), name.size());
-      m.name = std::string_view(mn, name.size());
-      m.value = val;
+      char* mn = arena.AllocString(kName.c_str(), kName.size());
+      m.name = std::string_view(mn, kName.size());
+      m.value = kVal;
       info.members.push_back(m);
     }
     ctx.RegisterEnumType(info.type_name, info);

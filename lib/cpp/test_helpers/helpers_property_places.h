@@ -31,7 +31,7 @@ inline std::string PlacedDirective(const std::string& directive,
   line += spec;
   line += ") $display(\"PASS\");";
   if (directive != "cover") line += " else $display(\"FAIL\");";
-  line += "\n";
+  line += '\n';
   return line;
 }
 

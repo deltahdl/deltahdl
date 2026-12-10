@@ -153,12 +153,12 @@ inline void ExpectReportedAnywhereInAModuleDeclaration(
       {"module t;\n  if (1) begin : b\n" + w + "\n  end\nendmodule\n", 3},
       {"`define D " + w + "\nmodule t;\n`D\nendmodule\n", 3},
   };
-  for (const auto& [src, line] : cases) {
-    PreprocessedDelayModes run(src);
+  for (const auto& [kSrc, kLine] : cases) {
+    PreprocessedDelayModes run(kSrc);
     EXPECT_TRUE(ReportedError(run.f.diag.Diagnostics(),
-                              w + " illegal inside a design element", line,
+                              w + " illegal inside a design element", kLine,
                               d.subclause))
-        << src;
+        << kSrc;
   }
 }
 

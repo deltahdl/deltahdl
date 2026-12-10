@@ -38,7 +38,7 @@ inline std::function<void()>& AssertionArmer() {
 }
 
 inline uint64_t AssertionTicks(const s_vpi_time& time) {
-  return (uint64_t{time.high} << 32) | time.low;
+  return (uint64_t{time.high} << 32U) | time.low;
 }
 
 inline uint64_t AssertionNow() {

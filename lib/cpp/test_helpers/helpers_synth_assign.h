@@ -36,7 +36,7 @@ inline void ExpectAssignSweep(const std::string& src, uint64_t b_values,
   EXPECT_FALSE(f.diag.HasErrors());
   for (uint64_t a = 0; a < 16; ++a) {
     for (uint64_t b = 0; b < b_values; ++b) {
-      EXPECT_EQ(EvalAigOutputs(*aig, a | (b << 4)), expected(a, b))
+      EXPECT_EQ(EvalAigOutputs(*aig, a | (b << 4U)), expected(a, b))
           << "a = " << a << ", b = " << b;
     }
   }

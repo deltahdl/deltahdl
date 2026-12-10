@@ -34,6 +34,6 @@ inline void MakeIntAssoc(SimFixture& f, std::string_view name,
                          uint32_t index_width = 32) {
   auto* aa = f.ctx.CreateAssocArray(
       name, 32, false, AssocArraySpec{index_width, false, false, true});
-  for (const auto& [k, v] : kv)
-    aa->int_data[k] = MakeLogic4VecVal(f.arena, 32, v);
+  for (const auto& [kKey, kValue] : kv)
+    aa->int_data[kKey] = MakeLogic4VecVal(f.arena, 32, kValue);
 }

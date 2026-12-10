@@ -42,7 +42,7 @@ inline PLI_INT32 PutOneInt(const char* name, PLI_INT32 integer, PLI_UINT32 num,
                            PLI_UINT32 flags) {
   s_vpi_arrayvalue value = {};
   value.format = vpiIntVal;
-  value.flags = flags | vpiOneValue;
+  value.flags = flags | static_cast<PLI_UINT32>(vpiOneValue);
   value.value.integers = &integer;
   return PutArrayAt(HandleNamed(name), value, {0}, num);
 }
