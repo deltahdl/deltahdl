@@ -244,9 +244,9 @@ struct ClassDeclScope {
 static ScopeMap ClassParamScope(const ClassDecl* cls,
                                 const ScopeMap& constants) {
   ScopeMap scope = constants;
-  for (const auto& [pname, pexpr] : cls->params) {
-    if (pexpr == nullptr || cls->type_param_names.count(pname) != 0) continue;
-    if (auto v = ConstEvalInt(pexpr, scope)) scope[pname] = *v;
+  for (const auto& [kPname, kPexpr] : cls->params) {
+    if (kPexpr == nullptr || cls->type_param_names.count(kPname) != 0) continue;
+    if (auto v = ConstEvalInt(kPexpr, scope)) scope[kPname] = *v;
   }
   for (const auto* member : cls->members) {
     if (member->kind != ClassMemberKind::kProperty || !member->is_param ||
@@ -487,14 +487,14 @@ static void MakeParamArraysStatic(ClassTypeInfo* info, const ClassDecl* cls,
   const TypedefMap kNamedTypes =
       ClassNamedTypes(cls, TypeParamTypes(cls, {}, ctx), ctx);
   for (size_t i = 0; i < cls->params.size(); ++i) {
-    const auto& [pname, pexpr] = cls->params[i];
-    auto dims = cls->param_port_unpacked_dims.find(pname);
+    const auto& [kPname, kPexpr] = cls->params[i];
+    auto dims = cls->param_port_unpacked_dims.find(kPname);
     if (dims == cls->param_port_unpacked_dims.end()) continue;
     auto* port = arena.Create<ClassMember>();
     port->kind = ClassMemberKind::kProperty;
-    port->name = pname;
+    port->name = kPname;
     port->data_type = cls->param_types[i];
-    port->init_expr = pexpr;
+    port->init_expr = kPexpr;
     port->unpacked_dims = dims->second;
     port->is_static = true;
     port->is_param = true;
@@ -517,12 +517,12 @@ static void InitClassParams(ClassTypeInfo* info, const ClassDecl* cls,
                             SimContext& ctx, Arena& arena) {
   ClassParamSizer sizer(cls, info->name);
   for (size_t i = 0; i < cls->params.size(); ++i) {
-    const auto& [pname, pexpr] = cls->params[i];
-    if (OwnProperty(info, pname) == nullptr)
-      info->properties.push_back({pname, 32, false});
-    StoreClassParam(info, pname,
-                    pexpr ? sizer.Value(i, pexpr, ctx, arena)
-                          : MakeLogic4VecVal(arena, 32, 0));
+    const auto& [kPname, kPexpr] = cls->params[i];
+    if (OwnProperty(info, kPname) == nullptr)
+      info->properties.push_back({kPname, 32, false});
+    StoreClassParam(info, kPname,
+                    kPexpr ? sizer.Value(i, kPexpr, ctx, arena)
+                           : MakeLogic4VecVal(arena, 32, 0));
   }
   for (const auto* member : cls->members) {
     if (member->kind != ClassMemberKind::kProperty || !member->is_param)
@@ -541,16 +541,16 @@ static void InitClassParams(ClassTypeInfo* info, const ClassDecl* cls,
 
 static void InheritInterfaceStaticsAndEnums(ClassTypeInfo* info,
                                             const ClassTypeInfo* src) {
-  for (const auto& [k, v] : src->static_properties) {
-    if (info->static_properties.find(k) == info->static_properties.end())
-      info->static_properties[k] = v;
+  for (const auto& [kKey, kValue] : src->static_properties) {
+    if (info->static_properties.find(kKey) == info->static_properties.end())
+      info->static_properties[kKey] = kValue;
   }
-  for (const auto& [k, v] : src->enum_members) {
-    if (info->enum_members.find(k) == info->enum_members.end()) {
-      info->enum_members[k] = v;
-      auto shape = src->enum_literal_shapes.find(k);
+  for (const auto& [kKey, kValue] : src->enum_members) {
+    if (info->enum_members.find(kKey) == info->enum_members.end()) {
+      info->enum_members[kKey] = kValue;
+      auto shape = src->enum_literal_shapes.find(kKey);
       if (shape != src->enum_literal_shapes.end())
-        info->enum_literal_shapes[k] = shape->second;
+        info->enum_literal_shapes[kKey] = shape->second;
     }
   }
 }

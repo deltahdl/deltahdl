@@ -108,10 +108,10 @@ static TypeBindings OwnTypeBindings(const ClassObject* obj) {
   TypeBindings bindings;
   const ClassDecl* decl = obj->type->decl;
   if (decl == nullptr) return bindings;
-  for (const auto& [pname, pexpr] : decl->params) {
-    if (decl->type_param_names.count(pname) == 0) continue;
-    if (const DataType* actual = TypeParamActual(obj, decl, pname))
-      bindings[pname] = actual;
+  for (const auto& [kPname, kPexpr] : decl->params) {
+    if (decl->type_param_names.count(kPname) == 0) continue;
+    if (const DataType* actual = TypeParamActual(obj, decl, kPname))
+      bindings[kPname] = actual;
   }
   return bindings;
 }
@@ -279,13 +279,13 @@ static void InitClassPropertyDefaults(const ClassTypeInfo* info,
     sizer.UseTypeActuals(info->param_actuals);
     const auto& params = info->decl->params;
     for (size_t i = 0; i < params.size(); ++i) {
-      const auto& [pname, pexpr] = params[i];
+      const auto& [kPname, kPexpr] = params[i];
       if (StoreSpecializationParam(info, i, sizer, obj, arena)) continue;
-      if (pexpr) {
-        auto val = OwnRhsWords(sizer.Value(i, pexpr, ctx, arena), arena);
-        obj->properties[std::string(pname)] = val;
+      if (kPexpr) {
+        auto val = OwnRhsWords(sizer.Value(i, kPexpr, ctx, arena), arena);
+        obj->properties[std::string(kPname)] = val;
         std::string scoped =
-            std::string(info->name) + "::" + std::string(pname);
+            std::string(info->name) + "::" + std::string(kPname);
         obj->properties[scoped] = val;
       }
     }

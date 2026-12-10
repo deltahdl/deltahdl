@@ -114,10 +114,10 @@ std::optional<std::string> PackedBoundsKey(const PackedDims& dims,
                                            uint32_t width, SimContext& ctx) {
   std::string key;
   uint64_t bits = 1;
-  for (const auto& [left, right] : dims) {
-    if (left == nullptr || right == nullptr) return std::nullopt;
-    Logic4Vec lv = EvalExpr(left, ctx, ctx.GetArena());
-    Logic4Vec rv = EvalExpr(right, ctx, ctx.GetArena());
+  for (const auto& [kLeft, kRight] : dims) {
+    if (kLeft == nullptr || kRight == nullptr) return std::nullopt;
+    Logic4Vec lv = EvalExpr(kLeft, ctx, ctx.GetArena());
+    Logic4Vec rv = EvalExpr(kRight, ctx, ctx.GetArena());
     if (HasUnknownBits(lv) || HasUnknownBits(rv)) return std::nullopt;
     int64_t l = SelectBoundValue(lv);
     int64_t r = SelectBoundValue(rv);
@@ -132,11 +132,11 @@ std::string IntegralTypeKey(const DataType& builtin,
                             std::pair<bool, uint32_t> form,
                             const PackedDims& dims, uint32_t width,
                             SimContext& ctx) {
-  const auto [four_state, predefined] = form;
-  std::string key = four_state ? "logic" : "bit";
+  const auto [kFourState, kPredefined] = form;
+  std::string key = kFourState ? "logic" : "bit";
   if (builtin.is_signed) key += " signed";
-  if (predefined != 0)
-    return key + "[" + std::to_string(predefined - 1) + ":0]";
+  if (kPredefined != 0)
+    return key + "[" + std::to_string(kPredefined - 1) + ":0]";
   std::optional<std::string> bounds = PackedBoundsKey(dims, width, ctx);
   if (bounds.has_value() && !bounds->empty()) return key + *bounds;
   if (width == 0) return key;

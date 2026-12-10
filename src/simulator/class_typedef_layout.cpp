@@ -52,8 +52,8 @@ std::optional<uint32_t> FoldedPackedWidth(const StructMember& m,
     return static_cast<uint32_t>(std::abs(*lv - *rv) + 1);
   };
   std::optional<uint32_t> width = span(m.packed_dim_left, m.packed_dim_right);
-  for (const auto& [l, r] : m.extra_packed_dims) {
-    std::optional<uint32_t> dim = span(l, r);
+  for (const auto& [kL, kR] : m.extra_packed_dims) {
+    std::optional<uint32_t> dim = span(kL, kR);
     if (!width || !dim) return std::nullopt;
     *width *= *dim;
   }

@@ -167,14 +167,14 @@ void InitOwnedSubroutineStatics(SimContext& ctx, Arena& arena) {
 
 void InitClassMethodStatics(const ClassTypeInfo* cls, SimContext& ctx,
                             Arena& arena) {
-  for (const auto& [name, func] : cls->methods) {
-    if (StaticInitsOf(func).empty()) continue;
+  for (const auto& [kName, kFunc] : cls->methods) {
+    if (StaticInitsOf(kFunc).empty()) continue;
     ctx.PushMethodClass(cls);
     ctx.PushScope();
-    ctx.EnterSubroutinePackage(func);
+    ctx.EnterSubroutinePackage(kFunc);
     {
-      StaticLocalFrameScope frame(func, ctx, arena);
-      RunStaticInits(func, StaticLocalsFrame(frame.Name(), func),
+      StaticLocalFrameScope frame(kFunc, ctx, arena);
+      RunStaticInits(kFunc, StaticLocalsFrame(frame.Name(), kFunc),
                      {&ctx, false, false}, arena);
     }
     ctx.PopScope();
@@ -300,8 +300,8 @@ bool WalkMethodSpecializations(const std::vector<const ClassTypeInfo*>& classes,
     if (IsUnspecializedGeneric(cls) || !walked.insert(cls).second) continue;
     grew = true;
     ctx.PushMethodClass(cls);
-    for (const auto& [name, func] : cls->methods)
-      MakeSubroutineSpecializations(func, nullptr, ctx, arena);
+    for (const auto& [kName, kFunc] : cls->methods)
+      MakeSubroutineSpecializations(kFunc, nullptr, ctx, arena);
     ctx.PopMethodClass();
   }
   return grew;

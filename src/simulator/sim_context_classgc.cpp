@@ -76,10 +76,10 @@ void SweepDeadObjects(
 void MarkVariables(
     ClassGcMarker& mark, const DeclaredNameTables& tables,
     const std::unordered_map<std::string_view, Variable*>& variables) {
-  for (const auto& [name, var] : variables) {
-    mark.Var(var);
-    const StructTypeInfo* layout = tables.GetVariableStructType(name);
-    if (layout != nullptr) mark.Fields(var->value, *layout);
+  for (const auto& [kName, kVar] : variables) {
+    mark.Var(kVar);
+    const StructTypeInfo* layout = tables.GetVariableStructType(kName);
+    if (layout != nullptr) mark.Fields(kVar->value, *layout);
   }
 }
 
@@ -90,8 +90,8 @@ void MarkStorage(
         static_frames,
     const std::vector<ClassObject*>& this_stack) {
   for (const Scope& scope : scopes) mark.InScope(scope);
-  for (const auto& [owner, frame] : static_frames) {
-    for (const auto& [name, var] : frame) mark.Var(var);
+  for (const auto& [kOwner, kFrame] : static_frames) {
+    for (const auto& [kName, kVar] : kFrame) mark.Var(kVar);
   }
   for (const ClassObject* obj : this_stack) {
     if (obj != nullptr) mark.Handle(obj->handle);
@@ -120,15 +120,15 @@ struct RunContainers {
 };
 
 void MarkContainers(ClassGcMarker& mark, const RunContainers& run) {
-  for (const auto& [name, queue] : run.queues) mark.Queue(queue);
+  for (const auto& [kName, kQueue] : run.queues) mark.Queue(kQueue);
   for (const QueueObject* queue : run.dyn_members) mark.Queue(queue);
-  for (const auto& [name, assoc] : run.assocs) mark.Assoc(assoc);
-  for (const auto& [name, mailbox] : run.mailboxes) mark.Mailbox(mailbox);
+  for (const auto& [kName, kAssoc] : run.assocs) mark.Assoc(kAssoc);
+  for (const auto& [kName, kMailbox] : run.mailboxes) mark.Mailbox(kMailbox);
   for (const MailboxObject* mailbox : run.held_mailboxes) {
     mark.Mailbox(mailbox);
   }
-  for (const auto& [name, type] : run.class_types) {
-    if (type != nullptr) mark.Statics(*type);
+  for (const auto& [kName, kType] : run.class_types) {
+    if (kType != nullptr) mark.Statics(*kType);
   }
 }
 
@@ -140,12 +140,14 @@ void SimContext::NotifyClassHandleWatchers(uint64_t handle) {
     if (!var || !var_class_types_.count(name)) return;
     if (var->value.ToUint64() == handle) var->NotifyWatchers();
   };
-  for (const auto& [name, var] : variables_) notify_if_designates(name, var);
+  for (const auto& [kName, kVar] : variables_)
+    notify_if_designates(kName, kVar);
   for (const auto& scope : scope_stack_) {
-    for (const auto& [name, var] : scope.vars) notify_if_designates(name, var);
+    for (const auto& [kName, kVar] : scope.vars)
+      notify_if_designates(kName, kVar);
   }
-  for (const auto& [func, frame] : static_frames_) {
-    for (const auto& [name, var] : frame) notify_if_designates(name, var);
+  for (const auto& [kFunc, kFrame] : static_frames_) {
+    for (const auto& [kName, kVar] : kFrame) notify_if_designates(kName, kVar);
   }
   if (auto* obj = GetClassObject(handle)) obj->NotifyWatchers();
 }
@@ -163,8 +165,8 @@ void SimContext::CollectGarbage() {
   MarkProcesses(mark, scheduler_, monitor_caller_.get(), files_.monitors);
   MarkContainers(mark, {queues_, assoc_arrays_, mailboxes_, HeldMailboxes(),
                         class_types_, dyn_member_queues_});
-  for (const auto& [handle, count] : scheduler_.PinnedHandles()) {
-    mark.Handle(handle);
+  for (const auto& [kHandle, kCount] : scheduler_.PinnedHandles()) {
+    mark.Handle(kHandle);
   }
   mark.Propagate();
 
@@ -214,8 +216,8 @@ uint64_t SimContext::CurrentThisHandle() const {
 }
 
 uint64_t SimContext::RegisterProcessHandle(Process* proc) {
-  for (auto& [id, p] : process_handles_) {
-    if (p == proc) return id;
+  for (auto& [kId, p] : process_handles_) {
+    if (p == proc) return kId;
   }
   uint64_t id = next_process_handle_id_++;
   process_handles_[id] = proc;

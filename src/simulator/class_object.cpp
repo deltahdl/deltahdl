@@ -212,10 +212,10 @@ static AssocArrayObject* CopyAssocArray(const AssocArrayObject* src,
     dst->default_value = OwnRhsWords(src->default_value, arena);
   dst->has_elem_init = src->has_elem_init;
   if (src->has_elem_init) dst->elem_init = OwnRhsWords(src->elem_init, arena);
-  for (const auto& [key, val] : src->int_data)
-    dst->int_data[key] = OwnRhsWords(val, arena);
-  for (const auto& [key, val] : src->str_data)
-    dst->str_data[key] = OwnRhsWords(val, arena);
+  for (const auto& [kKey, kVal] : src->int_data)
+    dst->int_data[kKey] = OwnRhsWords(kVal, arena);
+  for (const auto& [kKey, kVal] : src->str_data)
+    dst->str_data[kKey] = OwnRhsWords(kVal, arena);
   return dst;
 }
 
@@ -243,12 +243,12 @@ ClassObject* ClassObject::ShallowCopy(Arena& arena) const {
   auto* copy = arena.Create<ClassObject>();
   copy->type = type;
   copy->instance = instance;
-  for (const auto& [name, val] : properties)
-    copy->properties[name] = OwnRhsWords(val, arena);
-  for (const auto& [name, aa] : assoc_properties)
-    copy->assoc_properties[name] = CopyAssocArray(aa, arena);
-  for (const auto& [name, q] : queue_properties)
-    copy->queue_properties[name] = CopyQueue(q, arena);
+  for (const auto& [kName, kVal] : properties)
+    copy->properties[kName] = OwnRhsWords(kVal, arena);
+  for (const auto& [kName, kAa] : assoc_properties)
+    copy->assoc_properties[kName] = CopyAssocArray(kAa, arena);
+  for (const auto& [kName, kQ] : queue_properties)
+    copy->queue_properties[kName] = CopyQueue(kQ, arena);
   copy->semaphore_properties = semaphore_properties;
   copy->event_properties = event_properties;
   copy->mailbox_properties = mailbox_properties;
@@ -260,13 +260,13 @@ ClassObject* ClassObject::ShallowCopy(Arena& arena) const {
   copy->rng_initialized = rng_initialized;
   copy->constraint_active = constraint_active;
   copy->rand_active = rand_active;
-  for (const auto& [member, history] : randc_history) {
-    copy->randc_history[member] =
-        std::make_shared<std::unordered_set<int64_t>>(*history);
+  for (const auto& [kMember, kHistory] : randc_history) {
+    copy->randc_history[kMember] =
+        std::make_shared<std::unordered_set<int64_t>>(*kHistory);
   }
-  for (const auto& [member, domain] : randc_domain) {
-    copy->randc_domain[member] =
-        std::make_shared<std::vector<int64_t>>(*domain);
+  for (const auto& [kMember, kDomain] : randc_domain) {
+    copy->randc_domain[kMember] =
+        std::make_shared<std::vector<int64_t>>(*kDomain);
   }
   return copy;
 }
@@ -330,8 +330,8 @@ ClassTypespecInfo VpiClassTypespecOf(const ClassTypeInfo* type) {
     }
     ts.param_assigns.push_back(pa);
   };
-  for (const auto& [pname, pexpr] : type->decl->params) {
-    kAdd(pname, type->decl->localparam_port_names.count(pname) != 0);
+  for (const auto& [kPname, kPexpr] : type->decl->params) {
+    kAdd(kPname, type->decl->localparam_port_names.count(kPname) != 0);
   }
   for (const ClassMember* member : type->decl->members) {
     if (member->kind == ClassMemberKind::kProperty && member->is_param) {

@@ -70,23 +70,23 @@ void ClassGcMarker::Var(const Variable* var) {
 void ClassGcMarker::Queue(const QueueObject* queue) {
   if (queue == nullptr) return;
   for (const Logic4Vec& element : queue->elements) Words(element);
-  for (const auto& [key, nested] : queue->element_queues) Queue(nested);
+  for (const auto& [kKey, kNested] : queue->element_queues) Queue(kNested);
 }
 
 void ClassGcMarker::Assoc(const AssocArrayObject* assoc) {
   if (assoc == nullptr) return;
-  for (const auto& [key, element] : assoc->int_data) {
-    Handle(static_cast<uint64_t>(key.Low()));
-    Words(element);
+  for (const auto& [kKey, kElement] : assoc->int_data) {
+    Handle(static_cast<uint64_t>(kKey.Low()));
+    Words(kElement);
   }
-  for (const auto& [key, element] : assoc->str_data) Words(element);
+  for (const auto& [kKey, kElement] : assoc->str_data) Words(kElement);
   Words(assoc->default_value);
-  for (const auto& [key, nested] : assoc->int_element_queues) Queue(nested);
-  for (const auto& [key, nested] : assoc->str_element_queues) Queue(nested);
+  for (const auto& [kKey, kNested] : assoc->int_element_queues) Queue(kNested);
+  for (const auto& [kKey, kNested] : assoc->str_element_queues) Queue(kNested);
   Queue(assoc->default_element_queue);
   Assoc(assoc->default_element_assoc);
-  for (const auto& [key, nested] : assoc->int_element_assocs) Assoc(nested);
-  for (const auto& [key, nested] : assoc->str_element_assocs) Assoc(nested);
+  for (const auto& [kKey, kNested] : assoc->int_element_assocs) Assoc(kNested);
+  for (const auto& [kKey, kNested] : assoc->str_element_assocs) Assoc(kNested);
 }
 
 void ClassGcMarker::Mailbox(const MailboxObject* mailbox) {
@@ -95,9 +95,9 @@ void ClassGcMarker::Mailbox(const MailboxObject* mailbox) {
 }
 
 void ClassGcMarker::InScope(const Scope& scope) {
-  for (const auto& [name, var] : scope.vars) Var(var);
-  for (const auto& [name, queue] : scope.queues) Queue(queue);
-  for (const auto& [name, assoc] : scope.assoc_arrays) Assoc(assoc);
+  for (const auto& [kName, kVar] : scope.vars) Var(kVar);
+  for (const auto& [kName, kQueue] : scope.queues) Queue(kQueue);
+  for (const auto& [kName, kAssoc] : scope.assoc_arrays) Assoc(kAssoc);
 }
 
 void ClassGcMarker::Stacks(const Process& proc) {
@@ -112,20 +112,23 @@ void ClassGcMarker::Stacks(const Process& proc) {
 }
 
 void ClassGcMarker::Statics(const ClassTypeInfo& type) {
-  for (const auto& [name, value] : type.static_properties) Words(value);
-  for (const auto& [name, queue] : type.static_queue_properties) Queue(queue);
-  for (const auto& [name, assoc] : type.static_assoc_properties) Assoc(assoc);
-  for (const auto& [name, mailbox] : type.static_mailbox_properties) {
-    Mailbox(mailbox);
+  for (const auto& [kName, kValue] : type.static_properties) Words(kValue);
+  for (const auto& [kName, kQueue] : type.static_queue_properties)
+    Queue(kQueue);
+  for (const auto& [kName, kAssoc] : type.static_assoc_properties)
+    Assoc(kAssoc);
+  for (const auto& [kName, kMailbox] : type.static_mailbox_properties) {
+    Mailbox(kMailbox);
   }
 }
 
 void ClassGcMarker::Object(const ClassObject& obj) {
-  for (const auto& [name, value] : obj.properties) Words(value);
-  for (const auto& [name, queue] : obj.queue_properties) Queue(queue);
-  for (const auto& [name, assoc] : obj.assoc_properties) Assoc(assoc);
-  for (const auto& [name, mailbox] : obj.mailbox_properties) Mailbox(mailbox);
-  for (const auto& [name, cell] : obj.ref_cells) Var(cell.var);
+  for (const auto& [kName, kValue] : obj.properties) Words(kValue);
+  for (const auto& [kName, kQueue] : obj.queue_properties) Queue(kQueue);
+  for (const auto& [kName, kAssoc] : obj.assoc_properties) Assoc(kAssoc);
+  for (const auto& [kName, kMailbox] : obj.mailbox_properties)
+    Mailbox(kMailbox);
+  for (const auto& [kName, kCell] : obj.ref_cells) Var(kCell.var);
 }
 
 void ClassGcMarker::Propagate() {

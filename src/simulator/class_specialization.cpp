@@ -440,8 +440,8 @@ ScopeMap SpecializationParamScope(const ClassTypeInfo* spec,
                                   const ParamValues& values) {
   ScopeMap scope;
   if (spec->unit_constants != nullptr) scope = *spec->unit_constants;
-  for (const auto& [pname, value] : values)
-    scope[pname] = SelectBoundValue(value);
+  for (const auto& [kPname, kValue] : values)
+    scope[kPname] = SelectBoundValue(kValue);
   for (const auto* member : spec->decl->members) {
     if (member->kind != ClassMemberKind::kProperty || !member->is_param ||
         member->init_expr == nullptr) {
@@ -615,8 +615,8 @@ static ClassTypeInfo* MakeSpecialization(ClassTypeInfo* generic,
   CollectClassEnumMembers(spec, spec->decl,
                           SpecializationParamScope(spec, values), ctx, arena);
   TakeParamArrayActuals(spec, spelled);
-  for (auto& [pname, value] : values)
-    spec->static_properties[std::string(pname)] = value;
+  for (auto& [kPname, kValue] : values)
+    spec->static_properties[std::string(kPname)] = kValue;
   BindSpecializationBase(spec, spelled, ctx, arena);
   SizeBaseTypedefProperties(spec, ctx);
   OwnVTableEntries(spec);
