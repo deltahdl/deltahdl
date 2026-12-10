@@ -33,7 +33,7 @@ Limbs KnownLimbs(const Logic4Vec& v, uint32_t width) {
 }
 
 bool BitAt(const Limbs& v, uint32_t bit) {
-  return ((v[bit / 64] >> (bit % 64)) & 1) != 0;
+  return ((v[bit / 64] >> (bit % 64)) & 1U) != 0;
 }
 
 void SignExtendLimbs(Limbs& v, uint32_t from_width, uint32_t width) {
@@ -98,8 +98,8 @@ bool AtLeast(const Limbs& a, const Limbs& b) {
 void ShiftLeftOne(Limbs& v) {
   uint64_t carry = 0;
   for (size_t i = 0; i < v.size(); ++i) {
-    uint64_t next = v[i] >> 63;
-    v[i] = (v[i] << 1) | carry;
+    uint64_t next = v[i] >> 63U;
+    v[i] = (v[i] << 1U) | carry;
     carry = next;
   }
 }
@@ -114,17 +114,17 @@ struct Product64 {
 Product64 Multiply64(uint64_t a, uint64_t b) {
   const uint64_t kLowMask = 0xFFFFFFFFull;
   uint64_t a_lo = a & kLowMask;
-  uint64_t a_hi = a >> 32;
+  uint64_t a_hi = a >> 32U;
   uint64_t b_lo = b & kLowMask;
-  uint64_t b_hi = b >> 32;
+  uint64_t b_hi = b >> 32U;
   uint64_t lo_lo = a_lo * b_lo;
   uint64_t lo_hi = a_lo * b_hi;
   uint64_t hi_lo = a_hi * b_lo;
   uint64_t hi_hi = a_hi * b_hi;
-  uint64_t cross = (lo_lo >> 32) + (lo_hi & kLowMask) + (hi_lo & kLowMask);
+  uint64_t cross = (lo_lo >> 32U) + (lo_hi & kLowMask) + (hi_lo & kLowMask);
   Product64 out;
-  out.lo = (lo_lo & kLowMask) | (cross << 32);
-  out.hi = hi_hi + (lo_hi >> 32) + (hi_lo >> 32) + (cross >> 32);
+  out.lo = (lo_lo & kLowMask) | (cross << 32U);
+  out.hi = hi_hi + (lo_hi >> 32U) + (hi_lo >> 32U) + (cross >> 32U);
   return out;
 }
 
@@ -154,7 +154,7 @@ DivResult DivMod(const Limbs& dividend, const Limbs& divisor, uint32_t width) {
   DivResult out{Limbs(dividend.size(), 0), Limbs(dividend.size(), 0)};
   for (uint32_t bit = width; bit-- > 0;) {
     ShiftLeftOne(out.remainder);
-    if (BitAt(dividend, bit)) out.remainder[0] |= 1;
+    if (BitAt(dividend, bit)) out.remainder[0] |= 1U;
     if (AtLeast(out.remainder, divisor)) {
       SubInto(out.remainder, divisor);
       out.quotient[bit / 64] |= uint64_t{1} << (bit % 64);

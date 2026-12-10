@@ -605,8 +605,8 @@ static Logic4Vec EvalMinTypMax(const Expr* expr, SimContext& ctx, Arena& arena,
 }
 
 Logic4Vec FillUnbasedUnsized(const Logic4Vec& v, uint32_t width, Arena& arena) {
-  uint64_t af = (v.nwords > 0 && (v.words[0].aval & 1)) ? ~uint64_t{0} : 0;
-  uint64_t bf = (v.nwords > 0 && (v.words[0].bval & 1)) ? ~uint64_t{0} : 0;
+  uint64_t af = (v.nwords > 0 && (v.words[0].aval & 1U)) ? ~uint64_t{0} : 0;
+  uint64_t bf = (v.nwords > 0 && (v.words[0].bval & 1U)) ? ~uint64_t{0} : 0;
   auto out = MakeLogic4Vec(arena, width);
   for (uint32_t w = 0; w < out.nwords; ++w) {
     out.words[w].aval = af;

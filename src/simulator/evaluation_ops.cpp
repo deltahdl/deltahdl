@@ -47,8 +47,8 @@ static Logic4Vec EvalReductionOp(TokenKind op, Logic4Vec operand,
                 op == TokenKind::kTildeCaret || op == TokenKind::kCaretTilde;
   if (negate) {
     acc = Logic4Not(acc);
-    acc.aval &= 1;
-    acc.bval &= 1;
+    acc.aval &= 1U;
+    acc.bval &= 1U;
   }
   auto result = MakeLogic4Vec(arena, 1);
   result.words[0] = acc;
@@ -126,9 +126,9 @@ Logic4Vec EvalUnaryOp(TokenKind op, Logic4Vec operand, Arena& arena) {
 static uint64_t IntPow(uint64_t base, uint64_t exp) {
   uint64_t result = 1;
   while (exp > 0) {
-    if (exp & 1) result *= base;
+    if (exp & 1U) result *= base;
     base *= base;
-    exp >>= 1;
+    exp >>= 1U;
   }
   return result;
 }
@@ -441,7 +441,7 @@ static uint64_t PlaneSignFill(const Logic4Vec& v, bool bval) {
   uint32_t top = v.width - 1;
   const Logic4Word& w = v.words[top / 64];
   uint64_t bits = bval ? w.bval : w.aval;
-  return ((bits >> (top % 64)) & 1) ? ~uint64_t{0} : 0;
+  return ((bits >> (top % 64)) & 1U) ? ~uint64_t{0} : 0;
 }
 
 static Logic4Vec EvalShift(TokenKind op, Logic4Vec lhs, uint64_t count,
@@ -496,7 +496,7 @@ static uint64_t EvalEqualityOp(TokenKind op, Logic4Vec lhs, Logic4Vec rhs) {
       return EvalLogicalEq(lhs, rhs);
     case TokenKind::kBangEq: {
       uint64_t r = EvalLogicalEq(lhs, rhs);
-      return r == kResultX ? kResultX : r ^ 1;
+      return r == kResultX ? kResultX : r ^ 1U;
     }
     case TokenKind::kEqEqEq:
       return EvalCaseEquality(lhs, rhs) ? 1 : 0;
@@ -506,7 +506,7 @@ static uint64_t EvalEqualityOp(TokenKind op, Logic4Vec lhs, Logic4Vec rhs) {
       return EvalWildcardEq(lhs, rhs);
     case TokenKind::kBangEqQuestion: {
       uint64_t r = EvalWildcardEq(lhs, rhs);
-      return r == kResultX ? kResultX : r ^ 1;
+      return r == kResultX ? kResultX : r ^ 1U;
     }
     default:
       return 0;
@@ -546,7 +546,7 @@ std::string AssocStringKey(const Logic4Vec& val) {
   for (uint32_t i = nb; i > 0; --i) {
     uint32_t bi = i - 1;
     auto ch = static_cast<char>(
-        (val.words[(bi * 8) / 64].aval >> ((bi * 8) % 64)) & 0xFF);
+        (val.words[(bi * 8) / 64].aval >> ((bi * 8) % 64)) & 0xFFU);
     if (ch != 0) s.push_back(ch);
   }
   return s;
@@ -559,8 +559,8 @@ static int CompareIntegral(Logic4Vec lhs, Logic4Vec rhs, Arena& arena) {
   if (rhs.width < kWidth) rhs = ExtendVec(rhs, kWidth, kSigned, arena);
   if (kSigned) {
     const uint32_t kTop = kWidth - 1;
-    const bool kLhsNegative = (lhs.words[kTop / 64].aval >> (kTop % 64)) & 1;
-    const bool kRhsNegative = (rhs.words[kTop / 64].aval >> (kTop % 64)) & 1;
+    const bool kLhsNegative = (lhs.words[kTop / 64].aval >> (kTop % 64)) & 1U;
+    const bool kRhsNegative = (rhs.words[kTop / 64].aval >> (kTop % 64)) & 1U;
     if (kLhsNegative != kRhsNegative) return kLhsNegative ? -1 : 1;
   }
   for (uint32_t i = lhs.nwords; i > 0; --i) {
@@ -626,7 +626,7 @@ static std::string PackedToStr(const Logic4Vec& vec) {
     uint32_t word = (byte_idx * 8) / 64;
     uint32_t bit = (byte_idx * 8) % 64;
     auto ch = (word < vec.nwords)
-                  ? static_cast<char>((vec.words[word].aval >> bit) & 0xFF)
+                  ? static_cast<char>((vec.words[word].aval >> bit) & 0xFFU)
                   : '\0';
     if (ch != 0) result += ch;
   }

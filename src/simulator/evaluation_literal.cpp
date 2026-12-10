@@ -362,9 +362,9 @@ static void MulTenAdd(std::vector<uint64_t>& words, uint64_t digit) {
   uint64_t carry = digit;
   for (uint64_t& w : words) {
     uint64_t lo = (w & 0xFFFFFFFFu) * 10 + carry;
-    uint64_t hi = (w >> 32) * 10 + (lo >> 32);
-    w = (hi << 32) | (lo & 0xFFFFFFFFu);
-    carry = hi >> 32;
+    uint64_t hi = (w >> 32U) * 10 + (lo >> 32U);
+    w = (hi << 32U) | (lo & 0xFFFFFFFFu);
+    carry = hi >> 32U;
   }
   if (carry != 0) words.push_back(carry);
 }
@@ -447,7 +447,7 @@ Logic4Vec EvalUnbasedUnsized(const Expr* expr, Arena& arena) {
     if (c == 'z' || c == 'Z' || c == '?') vec.words[0] = {0, 1};
     return vec;
   }
-  vec.words[0] = {expr->int_val & 1, 0};
+  vec.words[0] = {expr->int_val & 1U, 0};
   return vec;
 }
 static bool TextHasXZ(std::string_view text) {
@@ -471,7 +471,8 @@ static void SetDigitBits(Logic4Vec& vec, uint32_t& bit_pos, int bit_count,
       vec.words[word].bval |= mask;
     } else if (is_z) {
       vec.words[word].bval |= mask;
-    } else if (dval >= 0 && (dval & (1 << b))) {
+    } else if (dval >= 0 && (static_cast<unsigned>(dval) &
+                             (1U << static_cast<unsigned>(b)))) {
       vec.words[word].aval |= mask;
     }
   }

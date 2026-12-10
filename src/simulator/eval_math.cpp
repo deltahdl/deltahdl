@@ -171,7 +171,7 @@ static double RefUniform(int32_t* seed, int32_t start, int32_t end) {
     b = static_cast<double>(end);
   }
   *seed = static_cast<int32_t>(69069u * static_cast<uint32_t>(*seed) + 1u);
-  uint32_t bits = (static_cast<uint32_t>(*seed) >> 9) | 0x3f800000u;
+  uint32_t bits = (static_cast<uint32_t>(*seed) >> 9U) | 0x3f800000u;
   float fs = 0.0F;
   std::memcpy(&fs, &bits, sizeof(fs));
   auto c = static_cast<double>(fs);

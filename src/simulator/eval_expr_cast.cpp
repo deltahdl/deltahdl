@@ -456,8 +456,8 @@ static void WriteSizeCastWord(const Logic4Vec& inner, uint32_t tw,
   if (inner.is_signed && inner.width > 0 && inner.width < tw &&
       inner.width < 64) {
     uint64_t high_bits = mask & ~((uint64_t{1} << inner.width) - 1);
-    if ((aval >> (inner.width - 1)) & 1) aval |= high_bits;
-    if ((bval >> (inner.width - 1)) & 1) bval |= high_bits;
+    if ((aval >> (inner.width - 1)) & 1U) aval |= high_bits;
+    if ((bval >> (inner.width - 1)) & 1U) bval |= high_bits;
   }
   out_word.aval = aval & mask;
   out_word.bval = bval & mask;

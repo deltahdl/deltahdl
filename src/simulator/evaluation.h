@@ -74,7 +74,8 @@ Logic4Vec MakeAllX(Arena& arena, uint32_t width);
 Logic4Vec MakeAllHighZ(Arena& arena, uint32_t width);
 int64_t SignExtend(uint64_t val, uint32_t width);
 
-inline constexpr int64_t kBeyondEveryBound = int64_t{1} << 62;
+inline constexpr int64_t kBeyondEveryBound =
+    static_cast<int64_t>(uint64_t{1} << 62U);
 int64_t SelectBoundValue(const Logic4Vec& val);
 
 int64_t LongintValue(const Logic4Vec& val);
