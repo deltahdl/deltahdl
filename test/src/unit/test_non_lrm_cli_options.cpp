@@ -105,20 +105,21 @@ TEST(MinTypMaxOption, TypWrittenAfterMinSelectsTyp) {
 TEST(ValueOptions, EachNameReachesItsOwnField) {
   const std::pair<const char*, std::string CliOptions::*> kOptions[] = {
       {"--vcd", &CliOptions::vcd_file}, {"--config", &CliOptions::config}};
-  for (const auto& [name, field] : kOptions) {
+  for (const auto& [kName, kField] : kOptions) {
     CliOptions opts;
-    EXPECT_TRUE(ParseCommandLine({name, name}, opts)) << name;
-    for (const auto& [other, other_field] : kOptions) {
-      EXPECT_EQ(opts.*other_field, std::string_view(other) == name ? name : "")
-          << name << " as seen in " << other;
+    EXPECT_TRUE(ParseCommandLine({kName, kName}, opts)) << kName;
+    for (const auto& [kOther, kOtherField] : kOptions) {
+      EXPECT_EQ(opts.*kOtherField,
+                std::string_view(kOther) == kName ? kName : "")
+          << kName << " as seen in " << kOther;
     }
-    EXPECT_TRUE(opts.top_modules.empty()) << name << " as seen in --top";
+    EXPECT_TRUE(opts.top_modules.empty()) << kName << " as seen in --top";
   }
   CliOptions opts;
   EXPECT_TRUE(ParseCommandLine({"--top", "--top"}, opts));
   EXPECT_EQ(opts.top_modules, std::vector<std::string>{"--top"});
-  for (const auto& [other, other_field] : kOptions) {
-    EXPECT_EQ(opts.*other_field, "") << "--top as seen in " << other;
+  for (const auto& [kOther, kOtherField] : kOptions) {
+    EXPECT_EQ(opts.*kOtherField, "") << "--top as seen in " << kOther;
   }
 }
 
@@ -150,12 +151,12 @@ TEST(FlagOptions, EachFlagSetsItsOwnFieldAlone) {
       {"--no-timing-checks", &CliOptions::no_timing_checks},
       {"--dump-aig", &CliOptions::dump_aig},
       {"--no-opt", &CliOptions::no_opt}};
-  for (const auto& [name, field] : kFlags) {
+  for (const auto& [kName, kField] : kFlags) {
     CliOptions opts;
-    EXPECT_TRUE(ParseCommandLine({name}, opts)) << name;
-    for (const auto& [other, other_field] : kFlags) {
-      EXPECT_EQ(opts.*other_field, std::string_view(other) == name)
-          << name << " as seen in " << other;
+    EXPECT_TRUE(ParseCommandLine({kName}, opts)) << kName;
+    for (const auto& [kOther, kOtherField] : kFlags) {
+      EXPECT_EQ(opts.*kOtherField, std::string_view(kOther) == kName)
+          << kName << " as seen in " << kOther;
     }
   }
 }

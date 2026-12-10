@@ -145,7 +145,7 @@ TEST(LutMap, OrGateTruthTable) {
   uint64_t tt = cell.truth_table;
   while (tt != 0) {
     popcount += tt & 1u;
-    tt >>= 1;
+    tt >>= 1U;
   }
   EXPECT_EQ(popcount, 3u);
 }

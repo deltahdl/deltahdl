@@ -25,7 +25,7 @@ inline std::string TickDrive(const std::vector<std::string>& ticks) {
       drive += std::string(" ") + name + " = " +
                (high.find(name) != std::string::npos ? "1" : "0") + ";";
     }
-    drive += "\n";
+    drive += '\n';
   }
   return drive + "    #10 x = 0; a = 0; b = 0; c = 0;\n";
 }

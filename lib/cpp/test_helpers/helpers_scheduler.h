@@ -66,9 +66,9 @@ inline void LowerRunAndCheck(
   lowerer.Lower(design);
   f.scheduler.Run();
   f.ctx.RunFinalBlocks();
-  for (auto& [name, expected] : checks) {
-    auto* var = f.ctx.FindVariable(name);
-    ASSERT_NE(var, nullptr) << "Variable not found: " << name;
-    EXPECT_EQ(var->value.ToUint64(), expected) << "Variable: " << name;
+  for (auto& [kName, kExpected] : checks) {
+    auto* var = f.ctx.FindVariable(kName);
+    ASSERT_NE(var, nullptr) << "Variable not found: " << kName;
+    EXPECT_EQ(var->value.ToUint64(), kExpected) << "Variable: " << kName;
   }
 }
