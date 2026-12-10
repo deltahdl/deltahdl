@@ -5,11 +5,15 @@ python3 .claude/scripts/lrm.py show 10.9.1 --part 2  a later part of a long clau
 python3 .claude/scripts/lrm.py search 'default correspondence'
 python3 .claude/scripts/lrm.py --doc 1800.2-2020 show 5.3
 python3 .claude/scripts/lrm.py work 6.18 26.3        the clauses the next change is held against
+python3 .claude/scripts/lrm.py work --none "<reason>"  the next change rests on no clause (#5531)
 
 A clause's own text runs from its heading to the next heading of any level.
 Each part printed ends with a marker line that the hooks record as read.
 work prints a marker line that the hooks record as the clauses declared for
 the next change to src/, test/ or lib/, once each has been shown whole.
+work --none declares instead that the next change rests on no clause: its commit
+carries the line "No clause: <reason>", and the hooks refuse that commit unless
+every difference in it is mechanical (.claude/hooks/mechanical.py lists the kinds).
 """
 
 import argparse
@@ -32,6 +36,7 @@ NOISE = re.compile(
 )
 MARKER = "[lrm-read {doc} {clause} part {part}/{parts} lines {lines}]"
 WORK_MARKER = "[lrm-work {doc} {clauses}]"
+NONE_MARKER = "[lrm-work-none] {reason}"
 
 
 def text_path(doc):
@@ -198,6 +203,19 @@ def work(doc, clauses):
     return 0
 
 
+def work_none(reason):
+    reason = " ".join(reason.split())
+    if not reason:
+        print("work --none needs a reason, which the commit repeats; nothing is declared.", file=sys.stderr)
+        return 1
+    print(
+        "Declaring that the next change to src/, test/ or lib/ rests on no clause. Its commit carries the line "
+        f"'No clause: {reason}', and is refused unless every difference in it is mechanical."
+    )
+    print(NONE_MARKER.format(reason=reason))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--doc", default="1800-2023", choices=sorted(DOCS))
@@ -208,7 +226,8 @@ def main():
     found = sub.add_parser("search")
     found.add_argument("pattern")
     declared = sub.add_parser("work")
-    declared.add_argument("clauses", nargs="+")
+    declared.add_argument("clauses", nargs="*")
+    declared.add_argument("--none", metavar="REASON")
     sub.add_parser("index")
     args = parser.parse_args()
     if args.command == "show":
@@ -216,6 +235,12 @@ def main():
     if args.command == "search":
         return search(args.doc, args.pattern)
     if args.command == "work":
+        if args.none is not None:
+            if args.clauses:
+                parser.error("work takes clauses or --none, not both")
+            return work_none(args.none)
+        if not args.clauses:
+            parser.error("work needs clauses, or --none with a reason")
         return work(args.doc, args.clauses)
     build_index(args.doc)
     return 0

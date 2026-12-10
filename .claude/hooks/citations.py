@@ -17,6 +17,8 @@ UVM_BEFORE = re.compile(r"(?:\b1800\.2(?:-2020)?|\bUVM)\s*$")
 CITE_FORM = "A plain § citation means IEEE 1800-2023; a 1800.2-2020 clause is cited as 1800.2-2020 §N or UVM §N."
 MARKER = re.compile(r"^\[lrm-read (\S+) (\S+) part (\d+)/(\d+) lines (\d+)\]$", re.M)
 WORK_MARKER = re.compile(r"^\[lrm-work (\S+) (\S+)\]$", re.M)
+NONE_MARKER = re.compile(r"^\[lrm-work-none\] (.+)$", re.M)
+NO_CLAUSE_LINE = re.compile(r"^No clause: (.+)$", re.M)
 SECTION = re.compile(r"§\s?((?:\d+|[A-Z])(?:\.\d+)*)")
 ANNEX = re.compile(r"\bAnnex ([A-Z](?:\.\d+)*)\b")
 BARE = re.compile(
@@ -137,7 +139,20 @@ def declared(data):
         items = json.loads(path.read_text())
     except ValueError:
         return set()
+    if isinstance(items, dict):
+        return set()
     return {(DEFAULT_DOC, item) if isinstance(item, str) else tuple(item) for item in items}
+
+
+def none_reason(data):
+    path = work_path(data)
+    if path is None or not path.is_file():
+        return None
+    try:
+        items = json.loads(path.read_text())
+    except ValueError:
+        return None
+    return items.get("none") if isinstance(items, dict) else None
 
 
 def clause_key(clause):
@@ -162,6 +177,16 @@ def listed(pairs):
 
 def record_work(data, output):
     path = work_path(data)
+    nothing = NONE_MARKER.findall(output)
+    if path is not None and nothing:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"none": nothing[-1].strip()}))
+        return [
+            "Declared that the next change to src/, test/ or lib/ rests on no clause. Its commit carries the line "
+            f"'No clause: {nothing[-1].strip()}', and the commit is refused unless every difference in it is "
+            "mechanical: a local rename, a U suffix or unsigned cast on a bitwise or shift operand, a one-character "
+            "string becoming a char, whitespace, an #include line, or the removal of a definition nothing names."
+        ]
     found = WORK_MARKER.findall(output)
     if path is None or not found:
         return []
@@ -185,12 +210,15 @@ def record_work(data, output):
 
 
 def change_problems(data, label):
+    if none_reason(data) is not None:
+        return []
     clauses = declared(data)
     if not clauses:
         return [
             f"{label} changes deltahdl, and no clause is declared for the change. Show each clause it is held "
             f"against with {LRM_SCRIPT} show, check the change against its sentences, then declare them with "
-            f"{LRM_SCRIPT} work <clause> ...; a point no sentence settles is filed as 'needs decision' and left unchanged."
+            f"{LRM_SCRIPT} work <clause> ...; a point no sentence settles is filed as 'needs decision' and left unchanged. "
+            f"A purely mechanical change that rests on no clause is declared with {LRM_SCRIPT} work --none \"<reason>\"."
         ]
     unread = clauses - read_clauses(data)
     if unread:
@@ -202,6 +230,12 @@ def change_problems(data, label):
 
 
 def uncited_work_problems(data, label, text):
+    reason = none_reason(data)
+    if reason is not None:
+        lines = [" ".join(found.split()) for found in NO_CLAUSE_LINE.findall(text)]
+        if " ".join(reason.split()) in lines:
+            return []
+        return [f"{label} does not carry the line 'No clause: {reason}', which the no-clause declaration requires."]
     missing = declared(data) - citations_in(text, bare=True)
     if not missing:
         return []

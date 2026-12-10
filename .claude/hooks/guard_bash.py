@@ -8,6 +8,7 @@ from pathlib import Path
 
 import citations
 import comments
+import mechanical
 import rules
 
 CLOSING = re.compile(r"(?i)\b(fix(?:e[sd])?|close[sd]?|resolve[sd]?)\b:?\s+(?:[\w.-]+/[\w.-]+)?#(\d+)")
@@ -315,13 +316,33 @@ def touches_scope(entries):
     return any(path.startswith(citations.CHANGE_SCOPE) for path, _, _, _ in entries)
 
 
-def scope_commit_problems(data, message, entries):
+def scope_commit_problems(data, message, entries, visible, root):
     if not touches_scope(entries):
         return []
     problems = citations.change_problems(data, "The commit")
+    if citations.none_reason(data) is not None:
+        problems += no_clause_problems(visible, root)
     if message is None:
         return problems + ["The commit changes deltahdl, and its message could not be read: pass it with -F - and a heredoc."]
     return problems + citations.uncited_work_problems(data, "The commit message", message)
+
+
+def no_clause_problems(visible, root):
+    unstaged = sorted(path for path in added_paths(visible, root) if path.startswith(citations.CHANGE_SCOPE))
+    if unstaged:
+        return [
+            f"The commit adds {', '.join(unstaged[:SHOWN_PATHS])} as it runs, so the no-clause check cannot read "
+            "them: stage them first, then commit."
+        ]
+    found = mechanical.staged_problems(root)
+    if not found:
+        return []
+    shown = "; ".join(found[:SHOWN_PATHS])
+    more = f"; and {len(found) - SHOWN_PATHS} more" if len(found) > SHOWN_PATHS else ""
+    return [
+        "The commit is declared with lrm.py work --none, but not every difference in it is mechanical: "
+        f"{shown}{more}. Declare the clauses this change rests on instead, or take the other changes out."
+    ]
 
 
 def change_findings(data, command, root):
@@ -336,7 +357,7 @@ def change_findings(data, command, root):
         entries = commit_entries(visible, root)
         found, noted = tree_findings(root, entries)
         problems += found + citations.diff_problems(data, entries)
-        problems += scope_commit_problems(data, message, entries)
+        problems += scope_commit_problems(data, message, entries, visible, root)
         scoped = touches_scope(entries)
         notes += noted
     if PUSH.search(visible):
