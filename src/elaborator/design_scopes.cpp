@@ -120,11 +120,11 @@ void CollectInstanceVariables(const RtlirModule* mod, const std::string& path,
     if (child.resolved == nullptr) continue;
     std::string inst(child.inst_name);
     std::string child_path = path;
-    child_path += ".";
+    child_path += '.';
     child_path += inst;
     std::string child_prefix = prefix;
     child_prefix += inst;
-    child_prefix += ".";
+    child_prefix += '.';
     CollectInstanceVariables(child.resolved, child_path, child_prefix, out);
   }
 }

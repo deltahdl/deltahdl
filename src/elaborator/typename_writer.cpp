@@ -205,7 +205,7 @@ std::string TypenameWriter::OfStructUnionOrEnum(const DataType& type,
   if (type.kind == DataTypeKind::kEnum) return OfEnum(type) + name;
   std::string text = type.kind == DataTypeKind::kStruct ? "struct" : "union";
   if (type.is_packed) text += " packed";
-  text += "{";
+  text += '{';
   for (const StructMember& member : type.struct_members) {
     text += OfMember(member, "") + " " + std::string(member.name) + ";";
   }
@@ -228,7 +228,7 @@ std::string TypenameWriter::OfEnum(const DataType& type) {
   for (size_t i = 0; i < type.enum_members.size(); ++i) {
     const EnumMember& member = type.enum_members[i];
     if (member.value != nullptr) next = env_.value_of(member.value);
-    if (i > 0) text += ",";
+    if (i > 0) text += ',';
     text += std::string(member.name) + "=" + std::to_string(width) +
             (is_signed ? "'sd" : "'d") + std::to_string(next);
     ++next;

@@ -27,7 +27,7 @@ static void BuildMemberName(const Expr* expr, std::string& out) {
   }
   if (expr->kind == ExprKind::kMemberAccess) {
     BuildMemberName(expr->lhs, out);
-    out += ".";
+    out += '.';
     BuildMemberName(expr->rhs, out);
   }
 }

@@ -489,7 +489,7 @@ bool DottedName(const Expr* expr, std::string& out) {
       expr->rhs->kind != ExprKind::kIdentifier || !DottedName(expr->lhs, out)) {
     return false;
   }
-  out += ".";
+  out += '.';
   out += expr->rhs->text;
   return true;
 }

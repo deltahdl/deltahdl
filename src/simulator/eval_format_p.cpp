@@ -112,7 +112,7 @@ static std::string FormatStructValueForP(const StructTypeInfo& st,
     if (i) out += ", ";
     out += FormatMember(st.fields[i], val, ctx);
   }
-  out += "}";
+  out += '}';
   return out;
 }
 
@@ -218,7 +218,7 @@ static std::optional<std::string> BuildFormatPArray(std::string_view name,
         elem ? elem->value : MakeLogic4VecVal(arena, ai->elem_width, 0);
     out += FormatAggElemForP(ev, ai->elem_type_kind, st, et, ctx);
   }
-  out += "}";
+  out += '}';
   return out;
 }
 
@@ -298,7 +298,7 @@ static std::optional<std::string> BuildFormatPAssoc(std::string_view name,
       add_item(FormatDecimalDigits(k.ToSignedVec(ctx.GetArena())),
                value_of(aa->int_element_queues, k, v));
   }
-  out += "}";
+  out += '}';
   return out;
 }
 
@@ -534,7 +534,7 @@ static std::optional<std::string> BuildFormatPClassArray(const Expr* arg,
     out += FormatAggElemForP(ReadClassArrayElement(ref, idx, ctx, arena),
                              DataTypeKind::kImplicit, nullptr, nullptr, ctx);
   }
-  out += "}";
+  out += '}';
   return out;
 }
 

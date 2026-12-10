@@ -33,7 +33,7 @@ void BuildLhsName(const Expr* expr, std::string& out) {
   }
   if (expr->kind == ExprKind::kMemberAccess) {
     BuildLhsName(expr->lhs, out);
-    out += ".";
+    out += '.';
     BuildLhsName(expr->rhs, out);
   }
 }

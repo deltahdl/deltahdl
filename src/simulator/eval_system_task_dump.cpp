@@ -227,7 +227,7 @@ static std::string DumpfileArgSourceText(const Expr* arg);
 static std::string DumpfileArgListText(const std::vector<Expr*>& list) {
   std::string text;
   for (size_t i = 0; i < list.size(); ++i) {
-    if (i > 0) text += ",";
+    if (i > 0) text += ',';
     text += DumpfileArgSourceText(list[i]);
   }
   return text;

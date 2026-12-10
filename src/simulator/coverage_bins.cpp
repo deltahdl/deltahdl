@@ -219,12 +219,12 @@ std::vector<std::vector<int64_t>> CoverageDB::ExpandConsecutiveRepeat(
 std::string CoverageDB::TransitionArrayBinName(
     std::string_view base, const std::vector<int64_t>& transition) {
   std::string name(base);
-  name += "[";
+  name += '[';
   for (size_t i = 0; i < transition.size(); ++i) {
     if (i != 0) name += "=>";
     name += std::to_string(transition[i]);
   }
-  name += "]";
+  name += ']';
   return name;
 }
 

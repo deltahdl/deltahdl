@@ -87,7 +87,7 @@ std::string CoverageDB::CrossProductName(const CoverGroup* group,
                                          const std::vector<size_t>& tuple) {
   std::string name = "<";
   for (size_t i = 0; i < tuple.size(); ++i) {
-    if (i != 0) name += ",";
+    if (i != 0) name += ',';
     for (const auto& cp : group->coverpoints) {
       if (cp.name == cross->coverpoint_names[i]) {
         name += cp.bins[tuple[i]].name;

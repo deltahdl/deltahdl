@@ -87,7 +87,7 @@ static void BuildFieldPath(const Expr* expr, std::string& out) {
   }
   if (expr->kind == ExprKind::kMemberAccess) {
     BuildFieldPath(expr->lhs, out);
-    out += ".";
+    out += '.';
     BuildFieldPath(expr->rhs, out);
   }
 }
@@ -105,7 +105,7 @@ static const Expr* MemberPathRoot(const Expr* expr, std::string& path) {
     return nullptr;
   const Expr* root = MemberPathRoot(expr->lhs, path);
   if (root == nullptr) return nullptr;
-  if (!path.empty()) path += ".";
+  if (!path.empty()) path += '.';
   BuildFieldPath(expr->rhs, path);
   return root;
 }

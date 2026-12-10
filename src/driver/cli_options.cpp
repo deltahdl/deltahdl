@@ -105,7 +105,7 @@ bool TakeNumber(std::string_view arg, std::string_view name, ArgCursor cur,
     return true;
   }
   std::string_view text = cur.argv[++cur.i];
-  if (text.starts_with("-")) {
+  if (text.starts_with('-')) {
     std::cerr << name << " expects a number that is not negative: " << text
               << "\n";
     cur.opts.rejected_argument = true;
@@ -431,7 +431,7 @@ bool TryParsePlusArg(std::string_view arg, CliOptions& opts) {
     opts.include_dirs.emplace_back(arg.substr(8));
     return true;
   }
-  if (arg.starts_with("+")) {
+  if (arg.starts_with('+')) {
     opts.plus_args.emplace_back(arg.substr(1));
     return true;
   }
@@ -456,7 +456,7 @@ bool ParseArgsAtDepth(int argc, char* argv[], CliOptions& opts, int depth) {
       if (!TakeOptionsFile(i, argc, argv, opts, depth)) return false;
       continue;
     }
-    if (arg.starts_with("-")) {
+    if (arg.starts_with('-')) {
       std::cerr << ArgOriginPrefix(opts.arg_origins, i)
                 << "unknown option: " << arg << "\n";
       return false;

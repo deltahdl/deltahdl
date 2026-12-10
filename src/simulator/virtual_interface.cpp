@@ -219,7 +219,7 @@ std::string VirtualInterfaceComponentName(uint64_t handle,
   std::string_view scope = ctx.VirtualInterfaceScope(handle);
   if (scope.empty()) return {};
   std::string name(scope);
-  name += ".";
+  name += '.';
   name += field;
   return name;
 }

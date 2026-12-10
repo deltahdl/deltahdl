@@ -279,7 +279,7 @@ std::string SpecializationKey(const ClassTypeInfo* generic,
   std::string key(generic->name);
   key += "#(";
   for (size_t i = 0; i < decl->params.size(); ++i) {
-    if (i != 0) key += ",";
+    if (i != 0) key += ',';
     std::string_view pname = decl->params[i].first;
     const DataType* actual = ActualForParam(spelled, i, pname);
     if (decl->type_param_names.count(pname) != 0) {
@@ -294,7 +294,7 @@ std::string SpecializationKey(const ClassTypeInfo* generic,
     key += std::to_string(value.ToUint64());
     values.emplace_back(pname, value);
   }
-  key += ")";
+  key += ')';
   return key;
 }
 

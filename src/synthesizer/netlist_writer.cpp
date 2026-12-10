@@ -118,9 +118,9 @@ void EmitBlifInverters(std::string& out, const AigGraph& aig,
     std::string inv = base + "_inv";
     out += ".names ";
     out += base;
-    out += " ";
+    out += ' ';
     out += inv;
-    out += "\n";
+    out += '\n';
     out += "0 1\n";
   }
 }
@@ -141,9 +141,9 @@ void EmitBlifOutputs(std::string& out, const AigGraph& aig) {
     std::string src = BlifLitName(lit, aig.inputs);
     out += ".names ";
     out += src;
-    out += " ";
+    out += ' ';
     out += oname;
-    out += "\n";
+    out += '\n';
     out += "1 1\n";
   }
 }
@@ -251,19 +251,19 @@ std::string NetlistWriter::WriteBlif(const AigGraph& aig,
 
   out += ".model ";
   out += module_name;
-  out += "\n";
+  out += '\n';
 
   out += ".inputs";
   for (size_t i = 0; i < aig.inputs.size(); ++i) {
     out += " i" + std::to_string(i);
   }
-  out += "\n";
+  out += '\n';
 
   out += ".outputs";
   for (size_t i = 0; i < aig.outputs.size(); ++i) {
     out += " o" + std::to_string(i);
   }
-  out += "\n";
+  out += '\n';
 
   EmitBlifInverters(out, aig, ands);
 
@@ -274,11 +274,11 @@ std::string NetlistWriter::WriteBlif(const AigGraph& aig,
     std::string f1 = BlifLitName(node.fanin1, aig.inputs);
     out += ".names ";
     out += f0;
-    out += " ";
+    out += ' ';
     out += f1;
-    out += " ";
+    out += ' ';
     out += name;
-    out += "\n";
+    out += '\n';
     out += "11 1\n";
   }
 
@@ -296,7 +296,7 @@ std::string NetlistWriter::WriteVerilog(const AigGraph& aig,
 
   out += "module ";
   out += module_name;
-  out += "(";
+  out += '(';
   AppendVerilogPortList(out, aig);
   out += ");\n";
 
