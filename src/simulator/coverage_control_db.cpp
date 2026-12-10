@@ -31,9 +31,9 @@ std::string CoverageControlState::DesignSignature() const {
   }
   std::sort(instances.begin(), instances.end());
   std::string signature;
-  for (const auto& [path, definition] : instances) {
-    signature.append("instance ").append(path).append(" ");
-    signature.append(definition).append("\n");
+  for (const auto& [kPath, kDefinition] : instances) {
+    signature.append("instance ").append(kPath).append(" ");
+    signature.append(kDefinition).append("\n");
   }
   return signature;
 }
@@ -44,9 +44,9 @@ bool CoverageControlState::WriteDatabaseFile(const std::string& name) const {
   std::ofstream out(DatabasePath(name));
   out << kHeader << '\n' << DesignSignature();
   for (int type : db.coverage_types) out << "type " << type << '\n';
-  for (const auto& [scope, counts] : db.covered_items) {
-    for (const auto& [type, count] : counts) {
-      out << "covered " << scope << ' ' << type << ' ' << count << '\n';
+  for (const auto& [kScope, kCounts] : db.covered_items) {
+    for (const auto& [kType, kCount] : kCounts) {
+      out << "covered " << kScope << ' ' << kType << ' ' << kCount << '\n';
     }
   }
   out.flush();

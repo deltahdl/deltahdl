@@ -69,8 +69,8 @@ bool IsItemCoverageProperty(int property) {
 
 const VpiStmtObjects::key_type* StatementOf(const VpiObject* obj,
                                             const VpiStmtObjects& stmts) {
-  for (const auto& [key, held] : stmts) {
-    if (held == obj) return &key;
+  for (const auto& [kKey, kHeld] : stmts) {
+    if (kHeld == obj) return &kKey;
   }
   return nullptr;
 }

@@ -69,10 +69,10 @@ void VpiContext::NoteDisabled(const Stmt* disable, std::string prefix) {
       VpiStmtObjectFor(stmt_objects_, disable, std::move(prefix)));
   if (target == nullptr) return;
   std::vector<VpiObject*> held;
-  for (const auto& [site, call] : call_site_objects_) {
-    if ((call->type == vpiSysTaskCall || call->type == vpiSysFuncCall) &&
-        HeldBy(*call, *target)) {
-      held.push_back(call);
+  for (const auto& [kSite, kCall] : call_site_objects_) {
+    if ((kCall->type == vpiSysTaskCall || kCall->type == vpiSysFuncCall) &&
+        HeldBy(*kCall, *target)) {
+      held.push_back(kCall);
     }
   }
   if (held.empty()) return;

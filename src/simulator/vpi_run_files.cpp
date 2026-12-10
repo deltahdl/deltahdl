@@ -20,9 +20,9 @@ FILE* ChannelFile(SimContext& run, PLI_UINT32 channel) {
 }  // namespace
 
 PLI_UINT32 VpiRunMcdOpen(SimContext& run, const std::string& name) {
-  for (const auto& [descriptor, opened] : run.FileTables().names) {
-    if ((descriptor & SimContext::kFdMsb) == 0 && opened == name) {
-      return descriptor;
+  for (const auto& [kDescriptor, kOpened] : run.FileTables().names) {
+    if ((kDescriptor & SimContext::kFdMsb) == 0 && kOpened == name) {
+      return kDescriptor;
     }
   }
   return run.OpenMcd(name);

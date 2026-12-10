@@ -560,8 +560,8 @@ uint32_t AssertionApi::AssertionAttemptsInProgress(
   const AssertionControlState* s = FindState(assertion);
   if (!s) return 0;
   uint32_t count = 0;
-  for (const auto& [time, att] : s->attempts) {
-    if (att.started) ++count;
+  for (const auto& [kTime, kAtt] : s->attempts) {
+    if (kAtt.started) ++count;
   }
   return count;
 }

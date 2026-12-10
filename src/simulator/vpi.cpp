@@ -461,8 +461,8 @@ PLI_BYTE8* VpiContext::McdName(PLI_UINT32 cd) {
 
   const std::string* name = nullptr;
   if (sim_ctx_ != nullptr) name = VpiRunFileName(*sim_ctx_, cd);
-  for (const auto& [opened, descriptor] : channels_.mcd_open_files) {
-    if (descriptor == cd) name = &opened;
+  for (const auto& [kOpened, kDescriptor] : channels_.mcd_open_files) {
+    if (kDescriptor == cd) name = &kOpened;
   }
   if (name != nullptr) {
     if (channels_.mcd_name_buffer.capacity() < 256)

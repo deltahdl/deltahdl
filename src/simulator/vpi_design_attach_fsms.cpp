@@ -58,11 +58,11 @@ VpiObject* StateExpression(const FsmDecl& decl, VpiObject* scope,
 void AttachFsmStates(VpiObject* fsm, InstanceFsms& inst, std::size_t index,
                      SimContext& ctx, const VpiAttachBuild& build) {
   CodeCoverage& code = ctx.GetCoverageControlState().Code();
-  for (const auto& [state_name, value] : inst.fsms[index].states) {
-    VpiObject* state = ChildObject(fsm, vpiFsmHandle, state_name, build);
-    state->var = ctx.FindVariable(VpiFlatName(inst.prefix, state_name));
+  for (const auto& [kStateName, kValue] : inst.fsms[index].states) {
+    VpiObject* state = ChildObject(fsm, vpiFsmHandle, kStateName, build);
+    state->var = ctx.FindVariable(VpiFlatName(inst.prefix, kStateName));
     state->size = static_cast<int>(state->var->value.width);
-    code.fsm_handles[state] = {&inst, index, value, nullptr};
+    code.fsm_handles[state] = {&inst, index, kValue, nullptr};
   }
 }
 
