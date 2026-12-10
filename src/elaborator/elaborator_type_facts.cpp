@@ -63,29 +63,29 @@ static RtlirTypeParamFacts NamedTypeFacts(std::string_view name,
 }
 
 void PopulateTypeWidths(const TypeNameSources& src, TypeNameFacts& out) {
-  for (const auto& [name, dtype] : src.typedefs) {
-    const RtlirTypeParamFacts kFacts = NamedTypeFacts(name, dtype, src);
-    out.widths[name] = kFacts.width;
-    out.kinds[name] = kFacts.kind;
-    out.is_signed[name] = kFacts.is_signed;
-    const DataType& end = ResolvedType(dtype, src.typedefs);
-    if (end.kind == DataTypeKind::kNamed && end.type_name != name) {
-      out.targets[name] = end.type_name;
+  for (const auto& [kName, kDtype] : src.typedefs) {
+    const RtlirTypeParamFacts kFacts = NamedTypeFacts(kName, kDtype, src);
+    out.widths[kName] = kFacts.width;
+    out.kinds[kName] = kFacts.kind;
+    out.is_signed[kName] = kFacts.is_signed;
+    const DataType& end = ResolvedType(kDtype, src.typedefs);
+    if (end.kind == DataTypeKind::kNamed && end.type_name != kName) {
+      out.targets[kName] = end.type_name;
     }
     if (end.kind == DataTypeKind::kEnum) {
-      out.enums[name] = src.arena.Create<DataType>(end);
+      out.enums[kName] = src.arena.Create<DataType>(end);
     }
     if (end.kind == DataTypeKind::kVirtualInterface) {
-      out.interfaces[name] = end.type_name;
+      out.interfaces[kName] = end.type_name;
     }
-    if (kFacts.range) out.ranges[name] = *kFacts.range;
-    if (dtype.kind != DataTypeKind::kStruct &&
-        dtype.kind != DataTypeKind::kUnion) {
+    if (kFacts.range) out.ranges[kName] = *kFacts.range;
+    if (kDtype.kind != DataTypeKind::kStruct &&
+        kDtype.kind != DataTypeKind::kUnion) {
       continue;
     }
-    auto* copy = src.arena.Create<DataType>(dtype);
+    auto* copy = src.arena.Create<DataType>(kDtype);
     ResolveNestedAggregateTypes(*copy, src.typedefs, src.arena);
-    out.layouts[name] = copy;
+    out.layouts[kName] = copy;
   }
 }
 

@@ -59,9 +59,9 @@ FormalReferences CheckerReferences(const ModuleDecl* decl,
     CountFormalInBody(item->seq_linear, name, refs);
     CountFormalInExpr(item->prop_body_expr, name, refs);
     CountFormalInTree(item->prop_body_tree, name, refs);
-    for (const auto& [port, actual] : item->inst_ports) {
-      refs.all += static_cast<int>(Mentions(actual, name));
-      refs.permitted += static_cast<int>(IsNameRef(actual, name));
+    for (const auto& [kPort, kActual] : item->inst_ports) {
+      refs.all += static_cast<int>(Mentions(kActual, name));
+      refs.permitted += static_cast<int>(IsNameRef(kActual, name));
     }
     const ModuleDecl* nested = item->nested_module_decl;
     if (nested == nullptr) continue;
@@ -218,8 +218,8 @@ const Expr* CheckerActualFor(const ModuleItem* item, const ModuleDecl* decl,
                              size_t i) {
   const PortDecl& port = decl->ports[i];
   for (size_t k = 0; k < item->inst_ports.size(); ++k) {
-    const auto& [name, actual] = item->inst_ports[k];
-    if (name == port.name || (name.empty() && k == i)) return actual;
+    const auto& [kName, kActual] = item->inst_ports[k];
+    if (kName == port.name || (kName.empty() && k == i)) return kActual;
   }
   return port.default_value;
 }

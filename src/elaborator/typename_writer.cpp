@@ -72,11 +72,11 @@ std::string_view SigningText(DataTypeKind kind, bool is_signed) {
 
 std::optional<DataType> KeywordType(const Expr* name) {
   if (name->kind != ExprKind::kIdentifier) return std::nullopt;
-  for (const auto& [kind, keyword] : BuiltinKeywords()) {
-    if (keyword != name->text) continue;
+  for (const auto& [kKind, kKeyword] : BuiltinKeywords()) {
+    if (kKeyword != name->text) continue;
     DataType type;
-    type.kind = kind;
-    type.is_signed = SignedByDefault(kind);
+    type.kind = kKind;
+    type.is_signed = SignedByDefault(kKind);
     return type;
   }
   return std::nullopt;
@@ -138,8 +138,8 @@ std::string TypenameWriter::PackedText(const TypenameParts& parts) {
   if (parts.left != nullptr && parts.right != nullptr) {
     text += RangeText(parts.left, parts.right);
   }
-  for (const auto& [left, right] : *parts.extra) {
-    text += RangeText(left, right);
+  for (const auto& [kLeft, kRight] : *parts.extra) {
+    text += RangeText(kLeft, kRight);
   }
   return text;
 }

@@ -338,12 +338,12 @@ struct ItemElaborationStateSaver {
   }
 
   void RestoreScopeMaps(Elaborator& e) {
-    for (const auto& [name, dtype] : e.typedefs_)
-      e.all_typedefs_.insert_or_assign(name, dtype);
-    for (const auto& [name, val] : e.cu_param_scope_)
-      e.all_cu_param_scope_.insert_or_assign(name, val);
-    for (const auto& [name, dims] : e.td_array_dims_)
-      e.all_td_array_dims_.insert_or_assign(name, dims);
+    for (const auto& [kName, kDtype] : e.typedefs_)
+      e.all_typedefs_.insert_or_assign(kName, kDtype);
+    for (const auto& [kName, kVal] : e.cu_param_scope_)
+      e.all_cu_param_scope_.insert_or_assign(kName, kVal);
+    for (const auto& [kName, kDims] : e.td_array_dims_)
+      e.all_td_array_dims_.insert_or_assign(kName, kDims);
     e.typedefs_ = std::move(scope_maps.typedefs);
     e.cu_param_scope_ = std::move(scope_maps.cu_param_scope);
     e.td_array_dims_ = std::move(scope_maps.td_array_dims);

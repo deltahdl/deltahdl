@@ -39,8 +39,8 @@ static bool ModuleCallsSdfAnnotate(const RtlirModule& mod) {
 }
 
 bool DesignCallsSdfAnnotate(const RtlirDesign& design) {
-  for (const auto& [name, mod] : design.all_modules) {
-    if (ModuleCallsSdfAnnotate(*mod)) return true;
+  for (const auto& [kName, kMod] : design.all_modules) {
+    if (ModuleCallsSdfAnnotate(*kMod)) return true;
   }
   return false;
 }
@@ -67,8 +67,8 @@ static void WarnInstanceUwireNetsKeptApart(const RtlirModuleInst& inst,
 
 void WarnUwireNetsKeptApart(const RtlirDesign& design, DiagEngine& diag) {
   if (!DesignCallsSdfAnnotate(design)) return;
-  for (const auto& [name, mod] : design.all_modules) {
-    for (const RtlirModuleInst& inst : mod->children) {
+  for (const auto& [kName, kMod] : design.all_modules) {
+    for (const RtlirModuleInst& inst : kMod->children) {
       WarnInstanceUwireNetsKeptApart(inst, diag);
     }
   }

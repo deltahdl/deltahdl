@@ -85,7 +85,7 @@ void CheckIsunboundedStmt(const Stmt* s, const IsunboundedCtx& ctx) {
 void CheckIsunboundedArgs(const ModuleDecl* decl, const RtlirModule* mod,
                           DiagEngine& diag) {
   IsunboundedCtx ctx{{}, mod, diag};
-  for (const auto& [name, value] : decl->params) ctx.params.insert(name);
+  for (const auto& [kName, kValue] : decl->params) ctx.params.insert(kName);
   for (const auto* item : decl->items) {
     if (item->kind == ModuleItemKind::kParamDecl) ctx.params.insert(item->name);
   }

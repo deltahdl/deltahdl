@@ -127,7 +127,7 @@ void Elaborator::ValidateElabSystemTask(const ModuleItem* item,
   size_t arg_start = CheckFatalFinishNumber(expr, is_fatal, diag_);
 
   ScopeMap scope = BuildConstantScope(mod);
-  for (const auto& [gname, gval] : gen_const_scope_) scope[gname] = gval;
+  for (const auto& [kGname, kGval] : gen_const_scope_) scope[kGname] = kGval;
   CheckElabTaskArgsConstant(expr, arg_start, name, scope, diag_);
 
   std::string scope_name = BuildElabTaskScopeName(mod, gen_prefix_);

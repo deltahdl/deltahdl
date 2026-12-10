@@ -87,12 +87,12 @@ ActualsByFormal CheckerTreeActuals(const ModuleItem* item,
 void ReportActualsOnlyACheckerTakes(const RtlirModuleInst& inst,
                                     const ModuleItem* item, DiagEngine& diag) {
   if (inst.resolved == nullptr || inst.resolved->is_checker) return;
-  for (const auto& [name, actual] : item->inst_ports) {
-    if (actual == nullptr ||
-        (actual->property_actual == nullptr && !IsEventActual(actual))) {
+  for (const auto& [kName, kActual] : item->inst_ports) {
+    if (kActual == nullptr ||
+        (kActual->property_actual == nullptr && !IsEventActual(kActual))) {
       continue;
     }
-    diag.Error(actual->range.start,
+    diag.Error(kActual->range.start,
                "port connection of instance '" + std::string(item->inst_name) +
                    "' is an event expression, a sequence or a property, "
                    "which only a checker's port takes",

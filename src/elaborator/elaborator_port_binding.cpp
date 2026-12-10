@@ -94,8 +94,8 @@ Expr* DefaultInputConnection(Arena& arena, const RtlirPort& port, bool has_pull,
 bool PortExplicitlyConnected(
     const std::vector<std::pair<std::string_view, Expr*>>& inst_ports,
     std::string_view port_name) {
-  for (const auto& [pname, _] : inst_ports)
-    if (pname == port_name) return true;
+  for (const auto& [kPname, k_] : inst_ports)
+    if (kPname == port_name) return true;
   return false;
 }
 
@@ -666,11 +666,11 @@ void Elaborator::SynthesizeExplicitDefault(const PortBindScope& scope,
 
 bool Elaborator::BindExplicitPort(const PortBindScope& scope, size_t index) {
   const ModuleItem* item = scope.item;
-  auto& [port_name, conn_expr] = item->inst_ports[index];
+  auto& [kPortName, kConnExpr] = item->inst_ports[index];
 
   RtlirPortBinding binding;
-  binding.connection = conn_expr;
-  ExplicitPortBind bind{binding, conn_expr, port_name, nullptr,
+  binding.connection = kConnExpr;
+  ExplicitPortBind bind{binding, kConnExpr, kPortName, nullptr,
                         index < item->inst_ports_implicit.size() &&
                             item->inst_ports_implicit[index]};
 
@@ -678,7 +678,7 @@ bool Elaborator::BindExplicitPort(const PortBindScope& scope, size_t index) {
   if (!ResolveExplicitTarget(scope, index, bind)) return false;
   CheckExplicitConnLegality(scope, bind);
   SynthesizeExplicitDefault(scope, bind);
-  CheckPortModportConsistency(scope, binding, conn_expr, bind.child_port);
+  CheckPortModportConsistency(scope, binding, kConnExpr, bind.child_port);
 
   scope.inst.port_bindings.push_back(binding);
   return true;

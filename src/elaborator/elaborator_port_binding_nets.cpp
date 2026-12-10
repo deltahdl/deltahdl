@@ -264,13 +264,13 @@ static void ReportRepeatedPortConnections(const ModuleItem* item,
                                           DiagEngine& diag) {
   std::unordered_set<std::string_view> seen;
   std::unordered_set<std::string_view> reported;
-  for (const auto& [name, conn] : item->inst_ports) {
-    if (name.empty() || seen.insert(name).second) continue;
-    if (!reported.insert(name).second) continue;
+  for (const auto& [kName, kConn] : item->inst_ports) {
+    if (kName.empty() || seen.insert(kName).second) continue;
+    if (!reported.insert(kName).second) continue;
     diag.Error(item->loc,
                std::format("port '{}' of module '{}' is connected more than "
                            "once",
-                           name, item->inst_module),
+                           kName, item->inst_module),
                Subclause("23.3.2.2"));
   }
 }

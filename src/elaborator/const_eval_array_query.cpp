@@ -29,9 +29,9 @@ using RangeExprs = std::vector<std::pair<const Expr*, const Expr*>>;
 std::optional<std::vector<RtlirUnpackedDim>> FoldRanges(
     const RangeExprs& ranges, const ScopeMap& scope) {
   std::vector<RtlirUnpackedDim> dims;
-  for (const auto& [left, right] : ranges) {
-    auto lv = ConstEvalInt(left, scope);
-    auto rv = ConstEvalInt(right, scope);
+  for (const auto& [kLeft, kRight] : ranges) {
+    auto lv = ConstEvalInt(kLeft, scope);
+    auto rv = ConstEvalInt(kRight, scope);
     if (!lv || !rv) return std::nullopt;
     dims.push_back(RtlirUnpackedDim{*lv, *rv});
   }

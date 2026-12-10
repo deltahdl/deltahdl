@@ -245,10 +245,11 @@ ClassesWithScopes(const CompilationUnit* unit) {
 }
 
 void ElaboratorClassRules::ValidateEmbeddedCovergroupAssign() {
-  for (const auto& [cls, scope_items] : ClassesWithScopes(unit_)) {
-    std::unordered_set<std::string_view> cg_names = CollectCovergroupNames(cls);
+  for (const auto& [kCls, kScopeItems] : ClassesWithScopes(unit_)) {
+    std::unordered_set<std::string_view> cg_names =
+        CollectCovergroupNames(kCls);
     if (cg_names.empty()) continue;
-    CheckClassMethodsForCovergroupAssign(cls, cg_names, diag_);
+    CheckClassMethodsForCovergroupAssign(kCls, cg_names, diag_);
   }
 }
 
@@ -257,8 +258,9 @@ void ElaboratorClassRules::ValidateEmbeddedCovergroupRules() {
   CovergroupDeclared unit_declared = [&names](std::string_view name) {
     return names.Declares(name);
   };
-  for (const auto& [cls, scope_items] : ClassesWithScopes(unit_)) {
-    ValidateEmbeddedCovergroups(cls, *scope_items, unit_, unit_declared, diag_);
+  for (const auto& [kCls, kScopeItems] : ClassesWithScopes(unit_)) {
+    ValidateEmbeddedCovergroups(kCls, *kScopeItems, unit_, unit_declared,
+                                diag_);
   }
 }
 

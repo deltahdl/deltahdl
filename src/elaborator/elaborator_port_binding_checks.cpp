@@ -114,9 +114,9 @@ static bool PortLeftUnconnected(const std::vector<RtlirPort>& child_ports,
     }
     return idx >= item->inst_ports.size();
   }
-  for (const auto& [pname, conn] : item->inst_ports) {
-    (void)conn;
-    if (pname == port_name) return false;
+  for (const auto& [kPname, kConn] : item->inst_ports) {
+    (void)kConn;
+    if (kPname == port_name) return false;
   }
   return true;
 }
@@ -327,8 +327,8 @@ static std::optional<ConnectedShape> InterfaceInstanceArrayShape(
   const ModuleItem* inst = InstanceArrayItem(connection->text, parent);
   if (inst == nullptr) return std::nullopt;
   ConnectedShape shape;
-  for (const auto& [left, right] : inst->inst_dims) {
-    shape.sizes.push_back(InstanceArrayDimSize(left, right, scope));
+  for (const auto& [kLeft, kRight] : inst->inst_dims) {
+    shape.sizes.push_back(InstanceArrayDimSize(kLeft, kRight, scope));
   }
   shape.num_dims = static_cast<uint32_t>(shape.sizes.size());
   return shape;
