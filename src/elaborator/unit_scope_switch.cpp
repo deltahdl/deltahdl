@@ -103,11 +103,11 @@ template <typename Value>
 void AddUnitScoped(std::unordered_map<std::string_view, Value>& to,
                    const std::unordered_map<std::string_view, Value>& from,
                    std::string_view scope, Arena& arena) {
-  for (const auto& [name, value] : from) {
-    if (name.find("::") != std::string_view::npos) continue;
+  for (const auto& entry : from) {
+    if (entry.first.find("::") != std::string_view::npos) continue;
     to.emplace(*arena.Create<std::string>(std::string(scope) +
-                                          "::" + std::string(name)),
-               value);
+                                          "::" + std::string(entry.first)),
+               entry.second);
   }
 }
 

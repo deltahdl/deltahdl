@@ -66,9 +66,9 @@ void UwireDrivers::Record(std::string_view name, std::string_view declared,
 
 UnitUwireCounts CountUnitUwireDrivers(const UnitUwireDrivers& units) {
   UnitUwireCounts counts;
-  for (const auto& [unit, drivers] : units) {
-    for (const auto& [net, paths] : drivers.Nets())
-      counts[unit][net] = paths.size();
+  for (const auto& [kUnit, kDrivers] : units) {
+    for (const auto& [kNet, kPaths] : kDrivers.Nets())
+      counts[kUnit][kNet] = kPaths.size();
   }
   return counts;
 }
@@ -77,11 +77,11 @@ static std::vector<std::pair<std::string_view, UwirePath>> DriversSince(
     const UwireDrivers& drivers,
     const std::unordered_map<std::string_view, size_t>& counts) {
   std::vector<std::pair<std::string_view, UwirePath>> since;
-  for (const auto& [net, paths] : drivers.Nets()) {
-    auto count = counts.find(net);
+  for (const auto& [kNet, kPaths] : drivers.Nets()) {
+    auto count = counts.find(kNet);
     const size_t kFrom = count != counts.end() ? count->second : 0;
-    for (size_t i = kFrom; i < paths.size(); ++i)
-      since.emplace_back(net, paths[i]);
+    for (size_t i = kFrom; i < kPaths.size(); ++i)
+      since.emplace_back(kNet, kPaths[i]);
   }
   return since;
 }
@@ -91,12 +91,12 @@ void RepeatUnitUwireDrivers(UnitUwireDrivers& units,
                             SourceLoc loc, DiagEngine& diag) {
   if (elements <= 1) return;
   static const std::unordered_map<std::string_view, size_t> kNone;
-  for (auto& [unit, drivers] : units) {
-    auto unit_counts = counts.find(unit);
-    for (const auto& [net, path] :
+  for (auto& [kUnit, drivers] : units) {
+    auto unit_counts = counts.find(kUnit);
+    for (const auto& [kNet, kPath] :
          DriversSince(drivers, unit_counts != counts.end() ? unit_counts->second
                                                            : kNone))
-      drivers.Record(net, net, path, loc, diag);
+      drivers.Record(kNet, kNet, kPath, loc, diag);
   }
 }
 

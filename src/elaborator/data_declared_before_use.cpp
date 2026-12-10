@@ -94,9 +94,9 @@ void CollectTypeReads(const DataType& type, std::vector<const Expr*>& out) {
   CollectBareIdents(type.written_type_ref, out);
   CollectBareIdents(type.packed_dim_left, out);
   CollectBareIdents(type.packed_dim_right, out);
-  for (const auto& [left, right] : type.extra_packed_dims) {
-    CollectBareIdents(left, out);
-    CollectBareIdents(right, out);
+  for (const auto& [kLeft, kRight] : type.extra_packed_dims) {
+    CollectBareIdents(kLeft, out);
+    CollectBareIdents(kRight, out);
   }
 }
 

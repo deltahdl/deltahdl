@@ -42,8 +42,8 @@ bool KeepsNodeAttributes(ModuleItemKind kind) {
 }
 
 void LayerClassParams(const ClassDecl& decl, ConstantScope& scope) {
-  for (const auto& [name, value] : decl.params) {
-    if (decl.type_param_names.count(name) == 0) scope.Declare(name, value);
+  for (const auto& [kName, kValue] : decl.params) {
+    if (decl.type_param_names.count(kName) == 0) scope.Declare(kName, kValue);
   }
   for (const ClassMember* member : decl.members) {
     if (member->kind == ClassMemberKind::kProperty && member->is_param) {
@@ -172,8 +172,8 @@ void RecordNodeAttributes(const ModuleItem& item, RtlirModule& mod,
   record.RecordExpr(item.assign_rhs);
   record.RecordExpr(item.init_expr);
   for (const Expr* terminal : item.gate_terminals) record.RecordExpr(terminal);
-  for (const auto& [name, connection] : item.inst_ports) {
-    record.RecordExpr(connection);
+  for (const auto& [kName, kConnection] : item.inst_ports) {
+    record.RecordExpr(kConnection);
   }
   record.RecordClocking(item);
   record.RecordPropertyItem(item);

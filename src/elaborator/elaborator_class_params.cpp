@@ -116,10 +116,10 @@ static void RegisterOneClassParams(ClassParamRegistration& reg) {
   const auto& params = reg.cls->params;
   const auto& types = reg.cls->param_types;
   for (size_t i = 0; i < params.size(); ++i) {
-    const auto& [pname, pexpr] = params[i];
-    if (reg.cls->type_param_names.count(pname)) continue;
-    RecordClassParam(pname, pexpr, types.at(i), PortParamDims(*reg.cls, pname),
-                     reg);
+    const auto& [kPname, kPexpr] = params[i];
+    if (reg.cls->type_param_names.count(kPname)) continue;
+    RecordClassParam(kPname, kPexpr, types.at(i),
+                     PortParamDims(*reg.cls, kPname), reg);
   }
   for (const auto* m : reg.cls->members) {
     if (m->kind != ClassMemberKind::kProperty || !m->is_param) continue;
@@ -163,10 +163,10 @@ static void RegisterClassTreeParams(ClassParamRegistration& reg) {
 
 ScopeMap WithUnitScopedNames(ScopeMap scope, Arena& arena) {
   const ScopeMap kUnit = scope;
-  for (const auto& [name, val] : kUnit) {
-    if (name.find('.') != std::string_view::npos) continue;
-    auto* key = arena.Create<std::string>("$unit::" + std::string(name));
-    scope[*key] = val;
+  for (const auto& [kName, kVal] : kUnit) {
+    if (kName.find('.') != std::string_view::npos) continue;
+    auto* key = arena.Create<std::string>("$unit::" + std::string(kName));
+    scope[*key] = kVal;
   }
   return scope;
 }
@@ -251,7 +251,7 @@ bool IsConstantClassParamValue(const Expr* e, const ScopeMap& scope) {
 
 std::unordered_set<std::string_view> ClassParamNames(const ClassDecl* cls) {
   std::unordered_set<std::string_view> names = cls->type_param_names;
-  for (const auto& [pname, pexpr] : cls->params) names.insert(pname);
+  for (const auto& [kPname, kPexpr] : cls->params) names.insert(kPname);
   for (const auto* m : cls->members) {
     if (m->kind == ClassMemberKind::kProperty && m->is_param)
       names.insert(m->name);

@@ -205,16 +205,16 @@ void ResolveNamedInstParams(const ModuleItem* item,
       OverridableParamNames(child_decl);
   const std::unordered_set<std::string_view> kOverridable(kNames.begin(),
                                                           kNames.end());
-  for (const auto& [pname, pexpr] : item->inst_params) {
-    if (kOverridable.count(pname) == 0) {
+  for (const auto& [kPname, kPexpr] : item->inst_params) {
+    if (kOverridable.count(kPname) == 0) {
       diag.Error(item->loc,
                  std::format("module '{}' has no parameter '{}'",
-                             item->inst_module, pname),
+                             item->inst_module, kPname),
                  Subclause("23.10.2.2"));
       continue;
     }
-    if (!pexpr) continue;
-    PushInstParamAssignment(child_decl, pname, pexpr, parent_scope,
+    if (!kPexpr) continue;
+    PushInstParamAssignment(child_decl, kPname, kPexpr, parent_scope,
                             child_params);
   }
 }
@@ -235,8 +235,8 @@ void MarkConfigLockedParams(
 uint32_t ComputeInstDimSizes(const ModuleItem* item, const ScopeMap& scope,
                              std::vector<uint32_t>& inst_dim_sizes) {
   uint32_t total_instances = 1;
-  for (const auto& [left, right] : item->inst_dims) {
-    uint32_t sz = EvalInstDimSize(left, right, scope);
+  for (const auto& [kLeft, kRight] : item->inst_dims) {
+    uint32_t sz = EvalInstDimSize(kLeft, kRight, scope);
     if (sz > 0) {
       inst_dim_sizes.push_back(sz);
       total_instances *= sz;
@@ -246,8 +246,8 @@ uint32_t ComputeInstDimSizes(const ModuleItem* item, const ScopeMap& scope,
 }
 
 bool InstUsesPositionalParams(const ModuleItem* item) {
-  for (const auto& [pname, pexpr] : item->inst_params) {
-    if (pname.empty() && pexpr) return true;
+  for (const auto& [kPname, kPexpr] : item->inst_params) {
+    if (kPname.empty() && kPexpr) return true;
   }
   return false;
 }
@@ -436,15 +436,15 @@ void PushInstanceArray(const InstArrayDistribCtx& ctx, RtlirModule* mod,
 std::vector<InstArrayDim> InstanceArrayDims(const ModuleItem* item,
                                             const ScopeMap& scope) {
   std::vector<InstArrayDim> dims;
-  for (const auto& [left_expr, right_expr] : item->inst_dims) {
-    const std::optional<int64_t> kLeft = ConstEvalInt(left_expr, scope);
+  for (const auto& [kLeftExpr, kRightExpr] : item->inst_dims) {
+    const std::optional<int64_t> kLeft = ConstEvalInt(kLeftExpr, scope);
     if (!kLeft) return {};
-    if (right_expr == nullptr) {
+    if (kRightExpr == nullptr) {
       if (*kLeft < 1) return {};
       dims.push_back({0, *kLeft - 1});
       continue;
     }
-    const std::optional<int64_t> kRight = ConstEvalInt(right_expr, scope);
+    const std::optional<int64_t> kRight = ConstEvalInt(kRightExpr, scope);
     if (!kRight) return {};
     dims.push_back({*kLeft, *kRight});
   }
@@ -498,7 +498,7 @@ void Elaborator::CheckCheckerArguments(const ModuleItem* item,
   if (checker->decl_kind != ModuleDeclKind::kChecker) return;
   ReportInterconnectInCheckerArguments(*item, declared_interconnects_, diag_);
   ScopeMap scope = BuildConstantScope(mod);
-  for (const auto& [name, value] : gen_const_scope_) scope[name] = value;
+  for (const auto& [kName, kValue] : gen_const_scope_) scope[kName] = kValue;
   RecordUwireCheckerOutputs(uwire_drivers_, item, checker,
                             {mod,
                              var_types_,
@@ -524,7 +524,7 @@ void Elaborator::RecordInstanceNettypeDrivers(const RtlirModuleInst& inst,
   if (child_decl->decl_kind == ModuleDeclKind::kChecker) return;
   const UwireDrivers& inner = module_scope_names_[inst.resolved].uwire_drivers;
   ScopeMap scope = BuildConstantScope(mod);
-  for (const auto& [name, value] : gen_const_scope_) scope[name] = value;
+  for (const auto& [kName, kValue] : gen_const_scope_) scope[kName] = kValue;
   const UwireTargetScope kIn{mod,
                              var_types_,
                              unit_,

@@ -62,8 +62,8 @@ void Elaborator::ValidateSubroutineBodyTargets(const ModuleItem* item,
   ReportProcContAssignNets(item->func_args, item->func_body_stmts, kNetNames,
                            diag_);
   CollectProcContAssignTargets(item->func_args, item->func_body_stmts, targets);
-  for (const auto& [name, loc] : targets)
-    if (!NamesNet(name, loc)) RecordProcTarget(name, loc);
+  for (const auto& [kName, kLoc] : targets)
+    if (!NamesNet(kName, kLoc)) RecordProcTarget(kName, kLoc);
   const ForceLhsNames kForceNames{kNetNames, nettype_net_names_, mod, typedefs_,
                                   scope};
   for (const Stmt* s : item->func_body_stmts) {
@@ -151,9 +151,9 @@ static void ReportForceOverMixedAssignments(
     const std::unordered_map<std::string_view, SourceLoc>& cont_targets,
     const std::unordered_map<std::string_view, SourceLoc>& proc_targets,
     DiagEngine& diag) {
-  for (const auto& [name, loc] : force_targets) {
-    if (cont_targets.count(name) != 0 && proc_targets.count(name) != 0) {
-      ReportForceOverMixture(name, loc, diag);
+  for (const auto& [kName, kLoc] : force_targets) {
+    if (cont_targets.count(kName) != 0 && proc_targets.count(kName) != 0) {
+      ReportForceOverMixture(kName, kLoc, diag);
     }
   }
 }
@@ -161,35 +161,35 @@ static void ReportForceOverMixedAssignments(
 void Elaborator::ValidateMixedAssignments() {
   ReportForceOverMixedAssignments(force_release_targets_, cont_assign_targets_,
                                   proc_assign_targets_, diag_);
-  for (const auto& [name, loc] : cont_assign_targets_) {
-    if (proc_assign_targets_.find(name) != proc_assign_targets_.end()) {
-      diag_.Error(loc,
+  for (const auto& [kName, kLoc] : cont_assign_targets_) {
+    if (proc_assign_targets_.find(kName) != proc_assign_targets_.end()) {
+      diag_.Error(kLoc,
                   std::format("variable '{}' has both continuous and "
                               "procedural assignments",
-                              name),
+                              kName),
                   Subclause("6.5"));
     }
   }
-  for (const auto& [name, loc] : output_port_targets_) {
-    if (cont_assign_targets_.find(name) != cont_assign_targets_.end()) {
-      diag_.Error(loc,
+  for (const auto& [kName, kLoc] : output_port_targets_) {
+    if (cont_assign_targets_.find(kName) != cont_assign_targets_.end()) {
+      diag_.Error(kLoc,
                   std::format("variable '{}' driven by both output port and "
                               "continuous assignment",
-                              name),
+                              kName),
                   Subclause("6.5"));
     }
-    if (var_init_names_.count(name) != 0) {
-      diag_.Error(loc,
+    if (var_init_names_.count(kName) != 0) {
+      diag_.Error(kLoc,
                   std::format("variable '{}' driven by output port has an "
                               "initializer",
-                              name),
+                              kName),
                   Subclause("6.5"));
     }
-    if (proc_assign_targets_.find(name) != proc_assign_targets_.end()) {
-      diag_.Error(loc,
+    if (proc_assign_targets_.find(kName) != proc_assign_targets_.end()) {
+      diag_.Error(kLoc,
                   std::format("variable '{}' driven by output port has "
                               "procedural assignments",
-                              name),
+                              kName),
                   Subclause("6.5"));
     }
   }
@@ -278,12 +278,12 @@ void Elaborator::ValidateProceduralNetAssign() {
 
 void Elaborator::ReportProceduralNetTargets(
     const std::unordered_map<std::string_view, SourceLoc>& targets) {
-  for (const auto& [name, loc] : targets) {
-    if (NamesNet(name, loc)) {
-      diag_.Error(loc,
+  for (const auto& [kName, kLoc] : targets) {
+    if (NamesNet(kName, kLoc)) {
+      diag_.Error(kLoc,
                   std::format("net '{}' cannot be the target of a "
                               "procedural assignment",
-                              name),
+                              kName),
                   Subclause("10.4"));
     }
   }
@@ -391,8 +391,8 @@ void Elaborator::ValidateDynamicArrayNba(const ModuleDecl* decl) {
   CheckNbaDynamicElements(decl, NbaDynamicTables{kShapeTables, unit_}, diag_);
   std::unordered_set<std::string_view> dyn_names;
   std::unordered_set<std::string_view> dynsized_names;
-  for (const auto& [name, info] : var_array_info_) {
-    if (info.is_dynamic) dyn_names.insert(name);
+  for (const auto& [kName, kInfo] : var_array_info_) {
+    if (kInfo.is_dynamic) dyn_names.insert(kName);
   }
   auto collect = [&dyn_names, &dynsized_names](const ModuleItem* item) {
     CollectItemDynamicNames(item, dyn_names, dynsized_names);
