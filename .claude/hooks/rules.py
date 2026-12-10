@@ -56,10 +56,14 @@ Claims about a standard:
 - deltahdl holds only code that directly supports a clause. Code no sentence backs, such as a report of a form no clause forbids, is never written. Code found unbacked, code that runs and does something no clause asks for, is filed as an issue labelled 'needs decision', naming the code, the tests that assert it and the clauses read; only a person decides whether it is removed. Dead code, which nothing in deltahdl reaches, is not unbacked code: its 'dead code' issues are fixed without asking."""
 
 CONTINUE_RULES = """\
-Check CronList for the continue reminder: one recurring CronCreate job every 15 minutes (cron */15 * * * *) whose \
-prompt says to carry on with the work in hand: read {scratch}/push_state.md if it exists and the task list, continue \
-whatever is unfinished, and if nothing is in hand stay idle and take on nothing new. When CronList shows none, \
-schedule it. It carries no rules, and no step deletes it."""
+Autopilot is on, so check CronList for the continue reminder: one recurring CronCreate job every 15 minutes (cron \
+*/15 * * * *) whose prompt says to carry on with the work in hand: read {scratch}/push_state.md if it exists and the \
+task list, continue whatever is unfinished, and if nothing is in hand stay idle and take on nothing new. When CronList \
+shows none, schedule it. It carries no rules, and it lives only while autopilot is on."""
+
+REMINDER_OFF_RULES = """\
+Autopilot is off: call CronList and CronDelete every job it shows, the continue reminder included, and schedule no \
+reminder until autopilot starts again."""
 
 CLOSE_RULES = """\
 Before closing this issue:

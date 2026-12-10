@@ -9,7 +9,7 @@ Every edit, commit, push and filing happens in the session itself. Read-only res
 
 ## How it runs
 
-Autopilot schedules no reminders of its own, and leaves in place the continue reminder that `.claude/memories/a-continue-reminder-is-always-scheduled.md` keeps. Hooks in `.claude/settings.json` deliver its rules at the moment each applies, per `.claude/memories/rules-arrive-through-hooks.md`:
+While autopilot is on, one continue reminder is kept scheduled, and none once it stops (`.claude/memories/a-continue-reminder-runs-only-with-autopilot.md`). Hooks in `.claude/settings.json` deliver its rules at the moment each applies, per `.claude/memories/rules-arrive-through-hooks.md`:
 
 - **The loop.** The Stop hook, `.claude/hooks/autopilot.py hook-stop`, acts only while `<scratchpad>/autopilot.json` exists. While a background command runs it lets the turn end, so the session waits for the notification. It also lets the turn end, with nothing running, when every issue left is blocked, through GitHub's blocked-by links, by an open issue labelled `needs decision` or a skipped label: the session then says what it waits on and stops, with no watcher kept running only to hold the turn open. Otherwise it runs the form's end check: while work is left it continues the session with the form's loop text, and once nothing is left it deletes the state file and asks for the closing report.
 - **Commits, pushes and `gh`.** `.claude/hooks/guard_bash.py` blocks a commit or push whose message closes an issue by keyword or names one without a `Refs #N` line, or whose change adds a comment, leaves a C++ file unformatted or takes one past 1000 lines, and any `gh` command that names a short SHA. It shows the commit rules at every commit and push, the issue rules at `gh issue` commands, the closing rules at `gh issue close`, and the test or source rules at the first write to each file under `test/` or `src/`.
@@ -24,7 +24,7 @@ Keep `<scratchpad>/push_state.md` current: what each pending push holds (its fil
 `start` alone is `bysubclause`, `start <issue-number>` is `byissuefloor`, and `start §5` is `bylabel`. `restart` takes the same forms and flags and replaces the state.
 
 1. Under `byissue`, read its issue's state with `gh issue view <issue-number> --json state`; when it is closed, report that and stop.
-2. Write the state: `python3 .claude/hooks/autopilot.py start --scratch <scratchpad> --form <form>`, with `--issue N` for `byissue`, `--floor N` for `byissuefloor`, `--label L` for `bylabel`, one `--skip-label L` per skipped label, and `--no-loop`.
+2. Write the state: `python3 .claude/hooks/autopilot.py start --scratch <scratchpad> --form <form>`, with `--issue N` for `byissue`, `--floor N` for `byissuefloor`, `--label L` for `bylabel`, one `--skip-label L` per skipped label, and `--no-loop`. Schedule the continue reminder its output describes, unless `CronList` already shows it.
 3. Run `python3 .claude/hooks/autopilot.py show --scratch <scratchpad>`. When it reports no work left, run its `stop` and report that autopilot ended.
 4. Begin the first issue the form names, or under `byissue` its issue.
 
@@ -58,6 +58,6 @@ Split an issue holding more than one problem as soon as that is found (`one-indi
 
 ## Stop
 
-Run `python3 .claude/hooks/autopilot.py stop --scratch <scratchpad>`, then call `CronList` and `CronDelete` any job a session from before this change left, sparing the continue reminder.
+Run `python3 .claude/hooks/autopilot.py stop --scratch <scratchpad>`, then call `CronList` and `CronDelete` every job it shows, the continue reminder included. Schedule no reminder of any kind until autopilot starts again. Do the same when the Stop hook reports the run finished.
 
 After `stop`, or once the Stop hook reports the run finished, take on no new issue: not a listed one, one filed or labelled during the run, a finding, or a still-open issue that joined a push. Report what the run finished and left open, and wait for the user.

@@ -79,7 +79,7 @@ session and the files are recalled by relevance.
 ## Rules delivery
 
 - [Rules arrive through hooks](rules-arrive-through-hooks.md) — a checkable rule is blocked, and every other rule's text is shown at its commit, push, gh issue command, first edit, background command or compaction; nothing is left to memory or a timed reminder.
-- [A continue reminder is always scheduled](a-continue-reminder-is-always-scheduled.md) — keep one recurring cron saying to carry on with the work in hand, scheduled again whenever CronList shows none, because a broken-off response runs no Stop hook.
+- [A continue reminder runs only with autopilot](a-continue-reminder-runs-only-with-autopilot.md) — while autopilot is on keep one recurring cron saying to carry on, because a broken-off response runs no Stop hook; stopping autopilot deletes it, and none is scheduled while autopilot is off.
 
 ## Issues
 

@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import rules
+
 STATE_NAME = "autopilot.json"
 TERMINAL = {"completed", "failed", "killed", "stopped", "cancelled", "canceled", "error"}
 WAITING_LABELS = {"needs decision"}
@@ -130,6 +132,7 @@ def start(args):
         state["list_command"] = list_command(args.form, args)
     save(args.scratch, state)
     print(json.dumps(state, indent=2))
+    print(rules.CONTINUE_RULES.format(scratch=Path(args.scratch)))
 
 
 def add_group(args):
@@ -208,6 +211,7 @@ def show(args):
 def stop(args):
     state_path(args.scratch).unlink(missing_ok=True)
     print("autopilot is off")
+    print(rules.REMINDER_OFF_RULES)
 
 
 def block(reason):
@@ -243,7 +247,7 @@ def hook_stop():
     state_path(scratch).unlink(missing_ok=True)
     block(
         f"Autopilot ({state['form']}) is finished: nothing it covers is left open. It takes on no new issue. "
-        "Report what the run finished and what it left open, then wait for the user."
+        f"{rules.REMINDER_OFF_RULES} Report what the run finished and what it left open, then wait for the user."
     )
 
 
