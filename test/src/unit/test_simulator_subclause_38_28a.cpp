@@ -11,7 +11,7 @@
 namespace delta {
 namespace {
 
-constexpr PLI_UINT32 kChannelWithNoFile = PLI_UINT32{1} << 20;
+constexpr PLI_UINT32 kChannelWithNoFile = PLI_UINT32{1} << 20U;
 
 class VpiMcdPrintfWithoutARun : public ::testing::Test {
  protected:
@@ -24,7 +24,7 @@ TEST_F(VpiMcdPrintfWithoutARun, AMissingFormatReturnsEof) {
 }
 
 TEST_F(VpiMcdPrintfWithoutARun, AnFdDescriptorReturnsZero) {
-  EXPECT_EQ(vpi_mcd_printf(PLI_UINT32{1} << 31, VpiText("to fd")), 0);
+  EXPECT_EQ(vpi_mcd_printf(PLI_UINT32{1} << 31U, VpiText("to fd")), 0);
 }
 
 TEST_F(VpiMcdPrintfWithoutARun, AUserChannelReturnsTheCharacterCount) {

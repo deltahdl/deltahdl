@@ -232,19 +232,19 @@ class AssertionStaticInformationOfARun : public VpiDesignRun {
 
 TEST_F(AssertionStaticInformationOfARun, EachAssertionReportsItsFullName) {
   Run(kAssertionSites);
-  for (const auto& [scope, name] :
+  for (const auto& [kScope, kName] :
        {std::pair<std::string, std::string>{"top", "pc"},
         {"top", "ad"},
         {"top", "d0"},
         {"top", "df"},
         {"top.b", "ai"},
         {"top.p", "ap"}}) {
-    vpiHandle assertion = At(scope, name.c_str());
-    ASSERT_NE(assertion, nullptr) << name;
-    EXPECT_STREQ(vpi_get_str(vpiName, assertion), name.c_str());
-    std::string full_name = scope;
-    full_name += ".";
-    full_name += name;
+    vpiHandle assertion = At(kScope, kName.c_str());
+    ASSERT_NE(assertion, nullptr) << kName;
+    EXPECT_STREQ(vpi_get_str(vpiName, assertion), kName.c_str());
+    std::string full_name = kScope;
+    full_name += '.';
+    full_name += kName;
     EXPECT_EQ(AssertionSiteFullName(assertion), full_name);
   }
 }
@@ -435,13 +435,13 @@ vpiHandle FirstOfKind(int type) {
 TEST_F(AssertionStaticInformationOfARun,
        DISABLED_ASequenceAndAPropertyInstGiveTheirSource) {
   Run(kRestrictAndInsts);
-  for (const auto& [type, line] :
+  for (const auto& [kType, kLine] :
        {std::pair{vpiSequenceInst, 5}, std::pair{vpiPropertyInst, 6}}) {
-    vpiHandle inst = FirstOfKind(type);
-    ASSERT_NE(inst, nullptr) << type;
+    vpiHandle inst = FirstOfKind(kType);
+    ASSERT_NE(inst, nullptr) << kType;
     const char* file = vpi_get_str(vpiFile, inst);
     EXPECT_STREQ(file == nullptr ? "" : file, "<test>");
-    EXPECT_EQ(vpi_get(vpiStartLine, inst), line);
+    EXPECT_EQ(vpi_get(vpiStartLine, inst), kLine);
   }
 }
 

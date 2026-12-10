@@ -791,16 +791,16 @@ TEST(SubroutineCallExprParsing, ASystemCallTakesATypeNoExpressionSpells) {
       {"chandle", DataTypeKind::kChandle},
       {"event", DataTypeKind::kEvent},
   };
-  for (const auto& [type, kind] : kTypes) {
-    auto r = Parse(std::string("module m;\n  initial s = $typename(") + type +
+  for (const auto& [kType, kKind] : kTypes) {
+    auto r = Parse(std::string("module m;\n  initial s = $typename(") + kType +
                    ");\nendmodule\n");
-    EXPECT_FALSE(r.has_errors) << type;
+    EXPECT_FALSE(r.has_errors) << kType;
     const Expr* call = FirstInitialRHS(r);
-    ASSERT_NE(call, nullptr) << type;
-    ASSERT_EQ(call->args.size(), 1u) << type;
-    ASSERT_EQ(call->args[0]->kind, ExprKind::kTypeRef) << type;
-    ASSERT_NE(call->args[0]->type_value, nullptr) << type;
-    EXPECT_EQ(call->args[0]->type_value->kind, kind) << type;
+    ASSERT_NE(call, nullptr) << kType;
+    ASSERT_EQ(call->args.size(), 1u) << kType;
+    ASSERT_EQ(call->args[0]->kind, ExprKind::kTypeRef) << kType;
+    ASSERT_NE(call->args[0]->type_value, nullptr) << kType;
+    EXPECT_EQ(call->args[0]->type_value->kind, kKind) << kType;
   }
 }
 

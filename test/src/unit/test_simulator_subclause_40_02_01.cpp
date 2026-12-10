@@ -108,15 +108,17 @@ TEST_F(CoverageTypesOfARun, TheVpiSideNamesTheSameMinimumTypes) {
       {vpiStatementCoverage, kStatement},
       {vpiToggleCoverage, kToggle}};
   CoverageControlState& cov = f_.ctx.GetCoverageControlState();
-  for (const auto& [property, type] : kTypes) {
-    ASSERT_EQ(vpi_control(vpiCoverageStop, property, top),
+  for (const auto& [kProperty, kType] : kTypes) {
+    ASSERT_EQ(vpi_control(vpiCoverageStop, kProperty, top),
               static_cast<int>(CoverageStatus::kOk))
-        << "coverage type " << property;
-    ASSERT_FALSE(cov.IsCollecting("top", type)) << "coverage type " << property;
-    EXPECT_EQ(vpi_control(vpiCoverageStart, property, top),
+        << "coverage type " << kProperty;
+    ASSERT_FALSE(cov.IsCollecting("top", kType))
+        << "coverage type " << kProperty;
+    EXPECT_EQ(vpi_control(vpiCoverageStart, kProperty, top),
               static_cast<int>(CoverageStatus::kOk))
-        << "coverage type " << property;
-    EXPECT_TRUE(cov.IsCollecting("top", type)) << "coverage type " << property;
+        << "coverage type " << kProperty;
+    EXPECT_TRUE(cov.IsCollecting("top", kType))
+        << "coverage type " << kProperty;
   }
 }
 

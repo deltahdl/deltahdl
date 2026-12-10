@@ -75,7 +75,7 @@ TEST_F(TimeQueue, FutureSlotContributesWhileCurrentSlotIsFiltered) {
 std::vector<uint64_t> g_queued_times;
 
 uint64_t TicksOf(const s_vpi_time& time) {
-  return (static_cast<uint64_t>(time.high) << 32) | time.low;
+  return (static_cast<uint64_t>(time.high) << 32U) | time.low;
 }
 
 PLI_INT32 TimeQueueCalltf(PLI_BYTE8*) {

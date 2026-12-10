@@ -335,13 +335,13 @@ TEST_F(GeneratesOfARun, AGenerateBlocksAssignmentIsOneOfItsGenScope) {
       "endmodule\n");
   const std::vector<std::pair<const char*, const char*>> kAssigned = {
       {"top", "a"}, {"top.g[0]", "w"}, {"top.g[1]", "w"}, {"top.g[1].h", "x"}};
-  for (const auto& [scope, target] : kAssigned) {
-    EXPECT_EQ(KindsOf(vpiContAssign, By(scope)),
+  for (const auto& [kScope, kTarget] : kAssigned) {
+    EXPECT_EQ(KindsOf(vpiContAssign, By(kScope)),
               std::vector<int>{vpiContAssign});
-    vpiHandle it = vpi_iterate(vpiContAssign, By(scope));
+    vpiHandle it = vpi_iterate(vpiContAssign, By(kScope));
     ASSERT_NE(it, nullptr);
     EXPECT_STREQ(vpi_get_str(vpiName, vpi_handle(vpiLhs, vpi_scan(it))),
-                 target);
+                 kTarget);
   }
 }
 

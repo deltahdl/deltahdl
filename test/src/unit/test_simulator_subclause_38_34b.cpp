@@ -85,7 +85,7 @@ TEST_F(PutsOfARun, AnInertialPutTakesEffectAfterItsDelay) {
 
 TEST_F(PutsOfARun, ACancelledPutNeverTakesEffect) {
   Putter() = [] {
-    vpiHandle event = PutInt("top.v", 7, vpiTransportDelay | vpiReturnEvent, 2);
+    vpiHandle event = PutInt("top.v", 7, vpiTransportDelay + vpiReturnEvent, 2);
     vpi_put_value(event, nullptr, nullptr, vpiCancelEvent);
   };
   Run(kDelayedPut);

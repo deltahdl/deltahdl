@@ -382,7 +382,7 @@ TEST(SubroutineCallElaborationSyntax,
       f);
   const std::string kMessage =
       "' names a variable or a net, and a call names a task or a function";
-  for (const auto& [name, line] :
+  for (const auto& [kName, kLine] :
        std::initializer_list<std::pair<const char*, uint32_t>>{{"count", 5},
                                                                {"count", 6},
                                                                {"v", 7},
@@ -393,17 +393,17 @@ TEST(SubroutineCallElaborationSyntax,
                                                                {"count", 15},
                                                                {"count", 16}}) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                              std::string("'") + name + kMessage, line,
+                              std::string("'") + kName + kMessage, kLine,
                               "A.8.2"))
-        << "line " << line;
+        << "line " << kLine;
   }
-  for (const auto& [name, line] :
+  for (const auto& [kName, kLine] :
        std::initializer_list<std::pair<const char*, uint32_t>>{
            {"tick", 8}, {"q", 9}, {"count", 10}}) {
     EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
-                               std::string("'") + name + kMessage, line,
+                               std::string("'") + kName + kMessage, kLine,
                                "A.8.2"))
-        << "line " << line;
+        << "line " << kLine;
   }
 }
 
@@ -476,15 +476,15 @@ TEST(SubroutineCallElaborationSyntax,
       f);
   const char* const kMessage =
       "' names no task or function, and a call statement calls one";
-  for (const auto& [name, line] : {std::pair<const char*, uint32_t>{"l", 11},
-                                   {"s", 12},
-                                   {"pr", 13},
-                                   {"v", 14},
-                                   {"u", 15}}) {
+  for (const auto& [kName, kLine] : {std::pair<const char*, uint32_t>{"l", 11},
+                                     {"s", 12},
+                                     {"pr", 13},
+                                     {"v", 14},
+                                     {"u", 15}}) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                              std::string("'") + name + kMessage, line,
+                              std::string("'") + kName + kMessage, kLine,
                               "A.6.9"))
-        << name;
+        << kName;
   }
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), std::string("'l") + kMessage,
                              16, "A.6.9"));

@@ -183,10 +183,10 @@ TEST_F(CoverageControlOfARun, TheHandleFormActsOnNoCoverageOfAnUnknownType) {
       {vpiToggleCoverage, kCoverageTypeToggle},
       {vpiAssertCoverage, kCoverageTypeAssertion}};
   std::vector<std::uint64_t> starts;
-  for (const auto& [property, type] : kArmed) {
-    ASSERT_EQ(vpi_control(vpiCoverageStop, property, d),
+  for (const auto& [kProperty, kType] : kArmed) {
+    ASSERT_EQ(vpi_control(vpiCoverageStop, kProperty, d),
               Status(CoverageStatus::kOk));
-    starts.push_back(Cov().StartCount("top.d", type));
+    starts.push_back(Cov().StartCount("top.d", kType));
   }
   for (const int kUnknown : {vpiCovered, vpiCoveredCount}) {
     const int kResult = vpi_control(vpiCoverageStart, kUnknown, d);

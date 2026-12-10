@@ -379,18 +379,19 @@ constexpr std::pair<int, int> kSysControls[] = {
 
 TEST_F(AssertionRun, EachSystemUnlockAndActionControlCallsItsCallback) {
   ArmInTurn({[] {
-    for (const auto& [operation, reason] : kSysControls) {
-      WatchAssertionSystem(reason);
+    for (const auto& [kOperation, kReason] : kSysControls) {
+      WatchAssertionSystem(kReason);
     }
-    for (const auto& [operation, reason] : kSysControls) SysControl(operation);
+    for (const auto& [kOperation, kReason] : kSysControls)
+      SysControl(kOperation);
   }});
   Run("module top;\n"
       "  initial $arm;\n"
       "endmodule\n");
   std::vector<int> expected;
   expected.reserve(std::size(kSysControls));
-  for (const auto& [operation, reason] : kSysControls) {
-    expected.push_back(reason);
+  for (const auto& [kOperation, kReason] : kSysControls) {
+    expected.push_back(kReason);
   }
   EXPECT_EQ(RecordedReasons(), expected);
 }

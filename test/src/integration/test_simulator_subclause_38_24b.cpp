@@ -10,7 +10,7 @@
 namespace delta {
 namespace {
 
-constexpr PLI_UINT32 kNoFileChannel = PLI_UINT32{1} << 20;
+constexpr PLI_UINT32 kNoFileChannel = PLI_UINT32{1} << 20U;
 
 struct CloseResults {
   PLI_UINT32 first = 1;

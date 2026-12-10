@@ -20,11 +20,11 @@ struct Verdicts {
 std::string Stimulus(
     const std::vector<std::pair<std::string, std::string>>& ticks) {
   std::string out = "  initial begin\n";
-  for (const auto& [a, b] : ticks) {
+  for (const auto& [kA, kB] : ticks) {
     out += "    a = ";
-    out += a;
+    out += kA;
     out += "; b = ";
-    out += b;
+    out += kB;
     out += "; #5 clk = 1; #5 clk = 0;\n";
   }
   return out + "  end\n";

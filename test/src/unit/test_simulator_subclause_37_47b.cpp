@@ -193,13 +193,14 @@ TEST_F(AssignmentsOfARun,
        DISABLED_OnlyANetDeclarationAssignmentsBitsAreMarked) {
   Run("module top; wire [1:0] r, v; wire [1:0] w = r; assign v = r; "
       "endmodule\n");
-  for (const auto& [target, marked] : {std::pair{"w", 1}, std::pair{"v", 0}}) {
-    SCOPED_TRACE(target);
+  for (const auto& [kTarget, kMarked] :
+       {std::pair{"w", 1}, std::pair{"v", 0}}) {
+    SCOPED_TRACE(kTarget);
     const std::vector<vpiHandle> kBits =
-        ObjectsOf(vpiBit, AssignmentDriving("top", target));
+        ObjectsOf(vpiBit, AssignmentDriving("top", kTarget));
     ASSERT_EQ(kBits.size(), 2U);
     for (vpiHandle bit : kBits) {
-      EXPECT_EQ(vpi_get(vpiNetDeclAssign, bit), marked);
+      EXPECT_EQ(vpi_get(vpiNetDeclAssign, bit), kMarked);
     }
   }
 }

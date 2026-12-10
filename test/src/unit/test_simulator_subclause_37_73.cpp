@@ -283,14 +283,14 @@ TEST_F(ExpectsOfARun, AnExpectInEachPlaceReachesItsSpecAndActions) {
       "$write(\"f\");\n"
       "  endtask\n"
       "endmodule\n");
-  for (const auto& [where, owner] : OwnersInEachPlace("ct")) {
-    ASSERT_NE(owner, nullptr) << where;
-    vpiHandle expect = vpi_handle(vpiStmt, owner);
-    ASSERT_NE(expect, nullptr) << where;
-    EXPECT_EQ(vpi_get(vpiType, expect), vpiExpectStmt) << where;
-    EXPECT_NE(vpi_handle(vpiPropertySpec, expect), nullptr) << where;
-    EXPECT_EQ(ActionReached(vpiStmt, expect), "$display") << where;
-    EXPECT_EQ(ActionReached(vpiElseStmt, expect), "$write") << where;
+  for (const auto& [kWhere, kOwner] : OwnersInEachPlace("ct")) {
+    ASSERT_NE(kOwner, nullptr) << kWhere;
+    vpiHandle expect = vpi_handle(vpiStmt, kOwner);
+    ASSERT_NE(expect, nullptr) << kWhere;
+    EXPECT_EQ(vpi_get(vpiType, expect), vpiExpectStmt) << kWhere;
+    EXPECT_NE(vpi_handle(vpiPropertySpec, expect), nullptr) << kWhere;
+    EXPECT_EQ(ActionReached(vpiStmt, expect), "$display") << kWhere;
+    EXPECT_EQ(ActionReached(vpiElseStmt, expect), "$write") << kWhere;
   }
 }
 

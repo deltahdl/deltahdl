@@ -496,7 +496,7 @@ PLI_INT32 NoteTicks(p_cb_data) {
   s_vpi_time now = {};
   now.type = vpiSimTime;
   vpi_get_time(nullptr, &now);
-  TicksCalledAt().push_back((uint64_t{now.high} << 32) | now.low);
+  TicksCalledAt().push_back((uint64_t{now.high} << 32U) | now.low);
   return 0;
 }
 

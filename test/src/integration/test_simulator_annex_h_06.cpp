@@ -255,7 +255,9 @@ TEST(DpiFormalsAsDeclared, AnOutputNeverReadIsStillPassedByAddress) {
   EXPECT_EQ(LastReceived().as_int, 3);
 }
 
-int64_t ReturnWide() { return int64_t{-5} << 33; }
+constexpr int64_t kWideResult = -static_cast<int64_t>(uint64_t{5} << 33U);
+
+int64_t ReturnWide() { return kWideResult; }
 
 unsigned int ReturnUnsigned() { return 7U; }
 
@@ -270,7 +272,7 @@ TEST(DpiSemanticConstraints, AMatchingCResultTypeCarriesItsValue) {
       f, {{"give_wide", reinterpret_cast<void*>(&ReturnWide)}},
       "annex_h_06_result");
   EXPECT_TRUE(f.diag.Diagnostics().empty());
-  EXPECT_EQ(static_cast<int64_t>(DesignValue(f, "r")), int64_t{-5} << 33);
+  EXPECT_EQ(static_cast<int64_t>(DesignValue(f, "r")), kWideResult);
 }
 
 TEST(DpiSemanticConstraints, AMismatchedCPrototypeIsNotReported) {

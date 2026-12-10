@@ -110,8 +110,8 @@ class PrintInARun : public RunFilesRun {
 
   static PLI_INT32 PrintToAnFdOverOpenChannels(PLI_BYTE8*) {
     const PLI_UINT32 kVpi = vpi_mcd_open(VpiText("v.txt"));
-    print_result =
-        vpi_mcd_printf((PLI_UINT32{1} << 31) | 1u | kVpi, VpiText("unwritten"));
+    print_result = vpi_mcd_printf((PLI_UINT32{1} << 31U) | 1u | kVpi,
+                                  VpiText("unwritten"));
     vpi_mcd_close(kVpi);
     return 0;
   }
@@ -225,7 +225,7 @@ TEST_F(PrintInARun, TheHighestChannelReceivesTheText) {
   CaptureStdout();
   RunWithChannelOneConnected("module top; initial $print; endmodule\n");
   const std::string kOut = GetCapturedStdout();
-  EXPECT_EQ(highest_channel, PLI_UINT32{1} << 30);
+  EXPECT_EQ(highest_channel, PLI_UINT32{1} << 30U);
   EXPECT_EQ(print_result, 3);
   EXPECT_EQ(FileText("c29.txt"), "top");
   EXPECT_EQ(FileText("c28.txt"), "");

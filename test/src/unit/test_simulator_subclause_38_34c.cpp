@@ -61,7 +61,7 @@ TEST_F(TimedPutsOfARun, ANoDelayPutIgnoresAnyTimeAndWritesAtOnce) {
     s_vpi_time* const kTimes[] = {&low, &high, &real};
     for (int i = 0; i < 3; ++i) {
       results.returned.push_back(
-          PutIntAt(kNames[i], 5 + i, vpiNoDelay | vpiReturnEvent, kTimes[i]));
+          PutIntAt(kNames[i], 5 + i, vpiNoDelay + vpiReturnEvent, kTimes[i]));
       results.read_at_once.push_back(IntOf(kNames[i]));
     }
   };
@@ -96,7 +96,7 @@ TEST_F(TimedPutsOfARun, ATransportPutLeavesAnotherObjectsEventsAlone) {
 
 TEST_F(TimedPutsOfARun, ReleasingAnEventHandleLeavesTheEventScheduled) {
   Putter() = [] {
-    vpiHandle event = PutInt("top.v", 6, vpiTransportDelay | vpiReturnEvent, 3);
+    vpiHandle event = PutInt("top.v", 6, vpiTransportDelay + vpiReturnEvent, 3);
     results.released = vpi_release_handle(event);
   };
   Run(kSampledAt3And5);
@@ -107,7 +107,7 @@ TEST_F(TimedPutsOfARun, ReleasingAnEventHandleLeavesTheEventScheduled) {
 
 TEST_F(TimedPutsOfARun, ACancelFreesTheEventsHandle) {
   Putter() = [] {
-    vpiHandle event = PutInt("top.v", 6, vpiTransportDelay | vpiReturnEvent, 3);
+    vpiHandle event = PutInt("top.v", 6, vpiTransportDelay + vpiReturnEvent, 3);
     vpi_put_value(event, nullptr, nullptr, vpiCancelEvent);
     results.released = vpi_release_handle(event);
   };
@@ -124,7 +124,7 @@ TEST_F(TimedPutsOfARun, DISABLED_ARefusedDelayedPutReturnsNoEvent) {
     s_vpi_time time = {vpiSimTime, 0, 1, 0.0};
     results.returned.push_back(
         vpi_put_value(vpi_handle_by_name(VpiText("top.v"), nullptr), &val,
-                      &time, vpiInertialDelay | vpiReturnEvent));
+                      &time, vpiInertialDelay + vpiReturnEvent));
   };
   Run(kSampledAt3And5);
   EXPECT_EQ(results.returned, (std::vector<vpiHandle>{nullptr}));
@@ -133,10 +133,10 @@ TEST_F(TimedPutsOfARun, DISABLED_ARefusedDelayedPutReturnsNoEvent) {
 TEST_F(TimedPutsOfARun, AForceOrAReleaseReturnsNoEvent) {
   Putter() = [] {
     results.returned.push_back(
-        PutInt("top.v", 6, vpiForceFlag | vpiReturnEvent, 3));
+        PutInt("top.v", 6, vpiForceFlag + vpiReturnEvent, 3));
     results.read_at_once.push_back(IntOf("top.v"));
     results.returned.push_back(
-        PutInt("top.v", 0, vpiReleaseFlag | vpiReturnEvent, 3));
+        PutInt("top.v", 0, vpiReleaseFlag + vpiReturnEvent, 3));
   };
   Run(kSampledAt3And5);
   EXPECT_EQ(results.returned, (std::vector<vpiHandle>{nullptr, nullptr}));
@@ -146,7 +146,7 @@ TEST_F(TimedPutsOfARun, AForceOrAReleaseReturnsNoEvent) {
 TEST_F(TimedPutsOfARun, APureTransportPutReturnsAScheduledEvent) {
   Putter() = [] {
     vpiHandle event =
-        PutInt("top.v", 6, vpiPureTransportDelay | vpiReturnEvent, 3);
+        PutInt("top.v", 6, vpiPureTransportDelay + vpiReturnEvent, 3);
     results.returned.push_back(event);
     results.type = vpi_get(vpiType, event);
     results.scheduled = vpi_get(vpiScheduled, event);
@@ -161,7 +161,7 @@ TEST_F(TimedPutsOfARun, APureTransportPutReturnsAScheduledEvent) {
 TEST_F(TimedPutsOfARun, CancellingAnEventThatTookPlaceIsNoErrorAndKeepsIt) {
   Putter() = [] {
     if (results.event == nullptr) {
-      results.event = PutInt("top.v", 6, vpiTransportDelay | vpiReturnEvent, 1);
+      results.event = PutInt("top.v", 6, vpiTransportDelay + vpiReturnEvent, 1);
       return;
     }
     results.scheduled = vpi_get(vpiScheduled, results.event);
@@ -180,7 +180,7 @@ TEST_F(TimedPutsOfARun,
        EventsAnInertialPutRemovedStayRemovedWhenItIsCancelled) {
   Putter() = [] {
     PutInt("top.v", 6, vpiTransportDelay, 3);
-    vpiHandle event = PutInt("top.v", 7, vpiInertialDelay | vpiReturnEvent, 1);
+    vpiHandle event = PutInt("top.v", 7, vpiInertialDelay + vpiReturnEvent, 1);
     vpi_put_value(event, nullptr, nullptr, vpiCancelEvent);
   };
   Run(kSampledAt3And5);

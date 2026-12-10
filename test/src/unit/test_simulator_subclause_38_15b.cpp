@@ -235,7 +235,7 @@ TEST(PutValueDecoding, AWritePastTheStorageStopsAtItsEnd) {
   obj.bit_offset = 60;
   const std::vector<Logic4Word> kOnes = {{0xFF, 0}};
   VpiWriteDecodedBits(obj, kOnes, 8);
-  EXPECT_EQ(storage.value.words[0].aval, uint64_t{0xF} << 60);
+  EXPECT_EQ(storage.value.words[0].aval, uint64_t{0xF} << 60U);
 }
 
 TEST_F(ExpressionValuesOfARun,

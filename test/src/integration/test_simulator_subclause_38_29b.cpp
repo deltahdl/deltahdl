@@ -65,7 +65,7 @@ class VprintfInARun : public RunFilesRun {
   }
 
   static PLI_INT32 PrintBeside(PLI_BYTE8*) {
-    PrintThroughAList(DescriptorIn("top.mcd") << 1, "stray %d", 5);
+    PrintThroughAList(DescriptorIn("top.mcd") << 1U, "stray %d", 5);
     return 0;
   }
 
@@ -100,7 +100,7 @@ class VprintfInARun : public RunFilesRun {
   static PLI_INT32 PrintToAnFdOverOpenChannels(PLI_BYTE8*) {
     const PLI_UINT32 kVpi = vpi_mcd_open(VpiText("v.txt"));
     print_result =
-        PrintThroughAList((PLI_UINT32{1} << 31) | 1u | kVpi, "n=%d", 9);
+        PrintThroughAList((PLI_UINT32{1} << 31U) | 1u | kVpi, "n=%d", 9);
     vpi_mcd_close(kVpi);
     return 0;
   }

@@ -55,7 +55,7 @@ class ArrayReadsOfARun : public VpiDesignRun {
     Reading<T> reading;
     reading.error = kLevel == vpiError;
     reading.kept = av.value.*arm == buffer.data();
-    reading.items = buffer;
+    reading.items = std::move(buffer);
     return reading;
   }
 

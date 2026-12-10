@@ -437,13 +437,13 @@ TEST_F(VpiSimEventCbDelivery, AnEndCallbackIsAboutTheObjectItIsPlacedOn) {
     threads[i].type = vpiThread;
     objects[i].type = vpiClassObj;
   }
-  for (const auto& [reason, on] : {std::pair{cbEndOfFrame, &frames[0]},
-                                   std::pair{cbEndOfThread, &threads[0]},
-                                   std::pair{cbEndOfObject, &objects[0]}}) {
+  for (const auto& [kReason, kOn] : {std::pair{cbEndOfFrame, &frames[0]},
+                                     std::pair{cbEndOfThread, &threads[0]},
+                                     std::pair{cbEndOfObject, &objects[0]}}) {
     s_cb_data cb = {};
-    cb.reason = reason;
+    cb.reason = kReason;
     cb.cb_rtn = &RecordDelivery;
-    cb.obj = VpiHandleOf(on);
+    cb.obj = VpiHandleOf(kOn);
     ASSERT_NE(vpi_register_cb(&cb), nullptr);
   }
 

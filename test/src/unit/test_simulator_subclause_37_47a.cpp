@@ -358,8 +358,9 @@ TEST_F(ContinuousAssignmentsOfARun, AVectorAssignmentHasAValueAndBits) {
     EXPECT_EQ(vpi_get(vpiType, bit), vpiContAssignBit);
     EXPECT_EQ(vpi_get(vpiSize, bit), 1);
     EXPECT_EQ(VpiObjectOf(vpi_handle(vpiParent, bit)), VpiObjectOf(assign));
-    const int kOffset = vpi_get(vpiOffset, bit);
-    EXPECT_EQ(IntValueOf(bit), (0b0101 >> kOffset) & 1) << kOffset;
+    const auto kOffset = static_cast<unsigned>(vpi_get(vpiOffset, bit));
+    EXPECT_EQ(IntValueOf(bit), static_cast<int>((0b0101U >> kOffset) & 1U))
+        << kOffset;
   }
   EXPECT_EQ(g_assign_changes, 2);
   EXPECT_EQ(g_bit_changes, 1);
@@ -388,14 +389,16 @@ TEST_F(ContinuousAssignmentsOfARun, AnAssignmentsValueHasItsLeftSidesWidth) {
   ASSERT_NE(z, nullptr);
   EXPECT_EQ(IntValueOf(y), 16);
   EXPECT_EQ(IntValueOf(z), 7);
-  int high = 0;
+  unsigned high = 0;
   vpiHandle bit_it = vpi_iterate(vpiBit, y);
   ASSERT_NE(bit_it, nullptr);
   while (vpiHandle bit = vpi_scan(bit_it)) {
-    const int kOffset = vpi_get(vpiOffset, bit);
-    if (kOffset >= 4) high |= IntValueOf(bit) << (kOffset - 4);
+    const auto kOffset = static_cast<unsigned>(vpi_get(vpiOffset, bit));
+    if (kOffset >= 4U) {
+      high |= static_cast<unsigned>(IntValueOf(bit)) << (kOffset - 4U);
+    }
   }
-  EXPECT_EQ(high, 1);
+  EXPECT_EQ(high, 1U);
 }
 
 TEST_F(ContinuousAssignmentsOfARun, TwoCallbacksOnOneAssignmentEachCalledOnce) {

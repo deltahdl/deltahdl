@@ -244,12 +244,12 @@ TEST_F(ControlOfARun, EveryScopeClassKindBecomesTheScope) {
       {"class defn", Named(vpiClassDefn, top, "C")},
       {"clocking block", Named(vpiClockingBlock, top, "cb")},
   };
-  for (const auto& [kind, scope] : kScopes) {
-    ASSERT_NE(scope, nullptr) << kind;
-    EXPECT_EQ(vpi_control(vpiSetInteractiveScope, scope), 1) << kind;
-    EXPECT_EQ(vpi_.InteractiveScope(), VpiObjectOf(scope)) << kind;
-    EXPECT_EQ(f_.ctx.InteractiveScope(), vpi_get_str(vpiFullName, scope))
-        << kind;
+  for (const auto& [kKind, kScope] : kScopes) {
+    ASSERT_NE(kScope, nullptr) << kKind;
+    EXPECT_EQ(vpi_control(vpiSetInteractiveScope, kScope), 1) << kKind;
+    EXPECT_EQ(vpi_.InteractiveScope(), VpiObjectOf(kScope)) << kKind;
+    EXPECT_EQ(f_.ctx.InteractiveScope(), vpi_get_str(vpiFullName, kScope))
+        << kKind;
   }
 }
 

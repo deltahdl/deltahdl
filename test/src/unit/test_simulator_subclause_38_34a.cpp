@@ -67,8 +67,8 @@ TEST_F(VpiPutValueSim, PutValueScalarFormat) {
   val.format = vpiScalarVal;
   val.value.scalar = vpi1;
   vpi_put_value(h, &val, nullptr, vpiNoDelay);
-  EXPECT_EQ(var->value.words[0].aval & 1, 1u);
-  EXPECT_EQ(var->value.words[0].bval & 1, 0u);
+  EXPECT_EQ(var->value.words[0].aval & 1U, 1u);
+  EXPECT_EQ(var->value.words[0].bval & 1U, 0u);
 }
 
 TEST_F(VpiPutValueSim, ReturnEventWithDelayReturnsSchedEventHandle) {
@@ -84,7 +84,7 @@ TEST_F(VpiPutValueSim, ReturnEventWithDelayReturnsSchedEventHandle) {
   time.type = vpiSimTime;
   time.low = 5;
   vpiHandle ev =
-      vpi_put_value(h, &val, &time, vpiInertialDelay | vpiReturnEvent);
+      vpi_put_value(h, &val, &time, vpiInertialDelay + vpiReturnEvent);
   ASSERT_NE(ev, nullptr);
   EXPECT_EQ(vpi_get(vpiType, ev), vpiSchedEvent);
   EXPECT_EQ(vpi_get(vpiScheduled, ev), 1);
@@ -99,7 +99,7 @@ TEST_F(VpiPutValueSim, ReturnEventWithoutDelayReturnsNull) {
   s_vpi_value val = {};
   val.format = vpiIntVal;
   val.value.integer = 3;
-  vpiHandle ev = vpi_put_value(h, &val, nullptr, vpiNoDelay | vpiReturnEvent);
+  vpiHandle ev = vpi_put_value(h, &val, nullptr, vpiNoDelay + vpiReturnEvent);
   EXPECT_EQ(ev, nullptr);
 }
 
@@ -132,7 +132,7 @@ TEST_F(VpiPutValueSim, CancelEventClearsScheduled) {
   time.type = vpiSimTime;
   time.low = 7;
   vpiHandle ev =
-      vpi_put_value(h, &val, &time, vpiTransportDelay | vpiReturnEvent);
+      vpi_put_value(h, &val, &time, vpiTransportDelay + vpiReturnEvent);
   ASSERT_NE(ev, nullptr);
   ASSERT_EQ(vpi_get(vpiScheduled, ev), 1);
 
@@ -154,7 +154,7 @@ TEST_F(VpiPutValueSim, CancelAlreadyOccurredIsNotError) {
   time.type = vpiSimTime;
   time.low = 2;
   vpiHandle ev =
-      vpi_put_value(h, &val, &time, vpiInertialDelay | vpiReturnEvent);
+      vpi_put_value(h, &val, &time, vpiInertialDelay + vpiReturnEvent);
   ASSERT_NE(ev, nullptr);
 
   vpi_put_value(ev, nullptr, nullptr, vpiCancelEvent);
@@ -294,7 +294,7 @@ TEST_F(VpiPutValueSim, SequentialUdpRejectsDelayMode) {
 
   s_vpi_error_info info = {};
   EXPECT_EQ(vpi_chk_error(&info), vpiError);
-  EXPECT_EQ(var->value.words[0].aval & 1, 0u);
+  EXPECT_EQ(var->value.words[0].aval & 1U, 0u);
 }
 
 TEST_F(VpiPutValueSim, SequentialUdpRejectsPureTransportDelay) {
@@ -317,7 +317,7 @@ TEST_F(VpiPutValueSim, SequentialUdpRejectsPureTransportDelay) {
 
   s_vpi_error_info info = {};
   EXPECT_EQ(vpi_chk_error(&info), vpiError);
-  EXPECT_EQ(var->value.words[0].aval & 1, 0u);
+  EXPECT_EQ(var->value.words[0].aval & 1U, 0u);
 }
 
 TEST_F(VpiPutValueSim, SequentialUdpRejectsInertialDelay) {
@@ -340,7 +340,7 @@ TEST_F(VpiPutValueSim, SequentialUdpRejectsInertialDelay) {
 
   s_vpi_error_info info = {};
   EXPECT_EQ(vpi_chk_error(&info), vpiError);
-  EXPECT_EQ(var->value.words[0].aval & 1, 0u);
+  EXPECT_EQ(var->value.words[0].aval & 1U, 0u);
 }
 
 TEST_F(VpiPutValueSim, SequentialUdpAcceptsNoDelay) {
@@ -360,7 +360,7 @@ TEST_F(VpiPutValueSim, SequentialUdpAcceptsNoDelay) {
 
   s_vpi_error_info info = {};
   EXPECT_EQ(vpi_chk_error(&info), 0);
-  EXPECT_EQ(var->value.words[0].aval & 1, 1u);
+  EXPECT_EQ(var->value.words[0].aval & 1U, 1u);
 }
 
 class VpiPutValueFormats : public VpiPutValueSim {
@@ -430,7 +430,7 @@ TEST_F(VpiPutValueFormats, ATimeSetsTheHighAndLowWords) {
   s_vpi_value val = {};
   val.format = vpiTimeVal;
   val.value.time = &time;
-  EXPECT_EQ(PutTo("ts", 64, val).ToUint64(), (uint64_t{3} << 32) | 7);
+  EXPECT_EQ(PutTo("ts", 64, val).ToUint64(), (uint64_t{3} << 32U) | 7U);
 }
 
 TEST_F(VpiPutValueFormats, AVectorSetsEveryWordItsArrayHolds) {
@@ -440,7 +440,7 @@ TEST_F(VpiPutValueFormats, AVectorSetsEveryWordItsArrayHolds) {
   val.value.vector = vec;
   const Logic4Vec& v = PutTo("vs", 96, val);
   ASSERT_EQ(v.nwords, 2u);
-  EXPECT_EQ(v.words[0].aval, (uint64_t{2} << 32) | 1);
+  EXPECT_EQ(v.words[0].aval, (uint64_t{2} << 32U) | 1U);
   EXPECT_EQ(v.words[0].bval, 0u);
   EXPECT_EQ(v.words[1].aval, 3u);
   EXPECT_EQ(v.words[1].bval, 4u);
@@ -503,7 +503,7 @@ TEST_F(VpiPutValueSim, ADelayIsPresentWhereAnyPartOfTheTimeIsNonzero) {
   s_vpi_value val = {};
   val.format = vpiIntVal;
   val.value.integer = 4;
-  const int kFlags = vpiInertialDelay | vpiReturnEvent;
+  const int kFlags = vpiInertialDelay + vpiReturnEvent;
 
   EXPECT_EQ(vpi_put_value(h, &val, nullptr, kFlags), nullptr);
   EXPECT_EQ(var->value.ToUint64(), 4u);
@@ -533,7 +533,7 @@ TEST_F(VpiPutValueSim, ACancelFromAReadOnlySynchCallbackIsNoError) {
   time.type = vpiSimTime;
   time.low = 3;
   vpiHandle ev =
-      vpi_put_value(h, &val, &time, vpiTransportDelay | vpiReturnEvent);
+      vpi_put_value(h, &val, &time, vpiTransportDelay + vpiReturnEvent);
   ASSERT_NE(ev, nullptr);
   vpi_ctx_.SetAtReadOnlySynchTime(true);
 

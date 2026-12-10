@@ -324,9 +324,9 @@ constexpr const char* kLogForm =
 std::string LogCall(const std::string& args) {
   std::string call = "$log(\"";
   call += FreshLogPath("form.log");
-  call += "\"";
+  call += '\"';
   call += args;
-  call += ")";
+  call += ')';
   return call;
 }
 

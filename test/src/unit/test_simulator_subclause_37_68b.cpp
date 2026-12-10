@@ -66,7 +66,7 @@ class DelayControlsEverywhere : public VpiDesignRun {
     delay.no_of_delays = 1;
     delay.time_type = vpiSimTime;
     vpi_get_delays(control, &delay);
-    return (static_cast<uint64_t>(slot.high) << 32) | slot.low;
+    return (static_cast<uint64_t>(slot.high) << 32U) | slot.low;
   }
 
   static void ExpectGuarded(vpiHandle control, int type) {

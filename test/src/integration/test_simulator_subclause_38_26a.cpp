@@ -24,7 +24,7 @@ class NameOfAFopenedFile : public RunFilesRun {
     return 0;
   }
   static PLI_INT32 NameUnopened(PLI_BYTE8*) {
-    unopened_named = vpi_mcd_name(PLI_UINT32{1} << 20) != nullptr;
+    unopened_named = vpi_mcd_name(PLI_UINT32{1} << 20U) != nullptr;
     return 0;
   }
 };

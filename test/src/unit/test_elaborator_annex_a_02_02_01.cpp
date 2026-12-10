@@ -222,11 +222,11 @@ TEST(NetAndVariableTypeElaboration, TypeNamedThroughTheUnitScopeIsTheUnits) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  for (const auto& [name, width] :
+  for (const auto& [kName, kWidth] :
        {std::pair<std::string_view, uint32_t>{"a", 4}, {"b", 32}, {"c", 8}}) {
-    const RtlirVariable* var = FindVar(design, "m", name);
-    ASSERT_NE(var, nullptr) << name;
-    EXPECT_EQ(var->width, width) << name;
+    const RtlirVariable* var = FindVar(design, "m", kName);
+    ASSERT_NE(var, nullptr) << kName;
+    EXPECT_EQ(var->width, kWidth) << kName;
   }
 }
 
@@ -241,14 +241,14 @@ TEST(NetAndVariableTypeElaboration, NettypeOfAUnitClassOrDynamicArrayRejected) {
       "  nettype $unit::DA nd;\n"
       "endmodule\n",
       f);
-  for (const auto& [name, line] :
+  for (const auto& [kName, kLine] :
        {std::pair<std::string_view, int>{"nc", 5}, {"nd", 6}}) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               std::format("data type of user-defined nettype "
                                           "'{}' is not a legal nettype data "
                                           "type",
-                                          name),
-                              line, "6.6.7"));
+                                          kName),
+                              kLine, "6.6.7"));
   }
 }
 

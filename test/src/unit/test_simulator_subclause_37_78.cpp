@@ -138,35 +138,35 @@ class ReturnsOfARun : public VpiDesignRun {
 
 TEST_F(ReturnsOfARun, AReturnInEachPlaceReachesEachKindOfValue) {
   RunEveryPlace();
-  for (const auto& [p, where] : Places()) {
-    vpiHandle c = ReturnOf(FunctionIn(p, p + "c"));
-    ASSERT_NE(c, nullptr) << where;
+  for (const auto& [kP, kWhere] : Places()) {
+    vpiHandle c = ReturnOf(FunctionIn(kP, kP + "c"));
+    ASSERT_NE(c, nullptr) << kWhere;
     vpiHandle constant = vpi_handle(vpiCondition, c);
-    ASSERT_NE(constant, nullptr) << where;
-    EXPECT_EQ(vpi_get(vpiType, constant), vpiConstant) << where;
-    vpiHandle o = ReturnOf(FunctionIn(p, p + "o"));
-    ASSERT_NE(o, nullptr) << where;
+    ASSERT_NE(constant, nullptr) << kWhere;
+    EXPECT_EQ(vpi_get(vpiType, constant), vpiConstant) << kWhere;
+    vpiHandle o = ReturnOf(FunctionIn(kP, kP + "o"));
+    ASSERT_NE(o, nullptr) << kWhere;
     vpiHandle op = vpi_handle(vpiCondition, o);
-    ASSERT_NE(op, nullptr) << where;
-    EXPECT_EQ(vpi_get(vpiType, op), vpiOperation) << where;
-    EXPECT_EQ(vpi_get(vpiOpType, op), vpiAddOp) << where;
-    vpiHandle f = ReturnOf(FunctionIn(p, p + "f"));
-    ASSERT_NE(f, nullptr) << where;
+    ASSERT_NE(op, nullptr) << kWhere;
+    EXPECT_EQ(vpi_get(vpiType, op), vpiOperation) << kWhere;
+    EXPECT_EQ(vpi_get(vpiOpType, op), vpiAddOp) << kWhere;
+    vpiHandle f = ReturnOf(FunctionIn(kP, kP + "f"));
+    ASSERT_NE(f, nullptr) << kWhere;
     vpiHandle call = vpi_handle(vpiCondition, f);
-    ASSERT_NE(call, nullptr) << where;
-    EXPECT_EQ(vpi_get(vpiType, call), vpiFuncCall) << where;
-    EXPECT_EQ(vpi_get_str(vpiName, call), p + "k") << where;
+    ASSERT_NE(call, nullptr) << kWhere;
+    EXPECT_EQ(vpi_get(vpiType, call), vpiFuncCall) << kWhere;
+    EXPECT_EQ(vpi_get_str(vpiName, call), kP + "k") << kWhere;
   }
 }
 
 TEST_F(ReturnsOfARun, DISABLED_AReturnedVariableInEachPlaceIsReached) {
   RunEveryPlace();
-  for (const auto& [p, where] : Places()) {
-    vpiHandle r = ReturnOf(FunctionIn(p, p + "r"));
-    ASSERT_NE(r, nullptr) << where;
+  for (const auto& [kP, kWhere] : Places()) {
+    vpiHandle r = ReturnOf(FunctionIn(kP, kP + "r"));
+    ASSERT_NE(r, nullptr) << kWhere;
     vpiHandle ref = vpi_handle(vpiCondition, r);
-    ASSERT_NE(ref, nullptr) << where;
-    EXPECT_STREQ(vpi_get_str(vpiName, ref), "a") << where;
+    ASSERT_NE(ref, nullptr) << kWhere;
+    EXPECT_STREQ(vpi_get_str(vpiName, ref), "a") << kWhere;
   }
   vpiHandle v = ReturnOf(Named(vpiTaskFunc, By("top"), "mv"));
   ASSERT_NE(v, nullptr);
@@ -177,11 +177,11 @@ TEST_F(ReturnsOfARun, DISABLED_AReturnedVariableInEachPlaceIsReached) {
 
 TEST_F(ReturnsOfARun, TheValueIsASingleHandleAndNotAnIteration) {
   RunEveryPlace();
-  for (const auto& [p, where] : Places()) {
-    vpiHandle o = ReturnOf(FunctionIn(p, p + "o"));
-    ASSERT_NE(o, nullptr) << where;
-    EXPECT_NE(vpi_handle(vpiCondition, o), nullptr) << where;
-    EXPECT_EQ(vpi_iterate(vpiCondition, o), nullptr) << where;
+  for (const auto& [kP, kWhere] : Places()) {
+    vpiHandle o = ReturnOf(FunctionIn(kP, kP + "o"));
+    ASSERT_NE(o, nullptr) << kWhere;
+    EXPECT_NE(vpi_handle(vpiCondition, o), nullptr) << kWhere;
+    EXPECT_EQ(vpi_iterate(vpiCondition, o), nullptr) << kWhere;
   }
 }
 

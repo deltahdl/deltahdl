@@ -310,17 +310,17 @@ TEST_F(AssertionHandlesOfARun, ANameRelativeToAScopeFindsTheAssertion) {
 
 TEST_F(AssertionHandlesOfARun, AFullNameFindsAnAssertionWrittenAnywhere) {
   Run(kAssertionSites);
-  for (const auto& [scope, name] :
+  for (const auto& [kScope, kName] :
        {std::pair<std::string, std::string>{"top", "pc"},
         {"top.g[1]", "ag"},
         {"top.b", "ai"},
         {"top.p", "ap"}}) {
-    vpiHandle walked = Named(vpiAssertion, By(scope), name);
-    ASSERT_NE(walked, nullptr) << name;
-    std::string full_name = scope;
-    full_name += ".";
-    full_name += name;
-    EXPECT_EQ(By(full_name), walked) << name;
+    vpiHandle walked = Named(vpiAssertion, By(kScope), kName);
+    ASSERT_NE(walked, nullptr) << kName;
+    std::string full_name = kScope;
+    full_name += '.';
+    full_name += kName;
+    EXPECT_EQ(By(full_name), walked) << kName;
   }
 }
 

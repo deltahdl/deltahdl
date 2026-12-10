@@ -147,12 +147,12 @@ class ValuesDuringARun : public VpiDesignRun {
     VpiDesignRun::SetUp();
     SeenChange() = {};
     Sampled().clear();
-    for (const auto& [name, calltf] : {std::pair{"$watch", &WatchCalltf},
-                                       std::pair{"$sample", &SampleCalltf}}) {
+    for (const auto& [kName, kCalltf] : {std::pair{"$watch", &WatchCalltf},
+                                         std::pair{"$sample", &SampleCalltf}}) {
       s_vpi_systf_data data = {};
       data.type = vpiSysTask;
-      data.tfname = VpiText(name);
-      data.calltf = calltf;
+      data.tfname = VpiText(kName);
+      data.calltf = kCalltf;
       ASSERT_NE(vpi_register_systf(&data), nullptr);
     }
   }

@@ -590,7 +590,7 @@ std::string PortListHeader(const std::string& head, const char* item,
   src += item;
   src += "); ";
   src += end;
-  src += "\n";
+  src += '\n';
   return src;
 }
 
@@ -599,14 +599,14 @@ TEST(BnfClarificationParsing, ErrorPortListLocalparamWithoutValue) {
       {"interface ifc #(parameter int W = 1, ", "endinterface"},
       {"program prg #(parameter int W = 1, ", "endprogram"},
       {"class C #(int W = 1, ", "endclass"}};
-  for (const auto& [head, end] : kHeads) {
-    SCOPED_TRACE(head);
-    auto value = Parse(PortListHeader(head, "localparam int L", end));
+  for (const auto& [kHead, kEnd] : kHeads) {
+    SCOPED_TRACE(kHead);
+    auto value = Parse(PortListHeader(kHead, "localparam int L", kEnd));
     EXPECT_TRUE(ReportedError(
         value.diags,
         "localparam 'L' in parameter port list must have a default value", 1,
         "6.20.1"));
-    auto type = Parse(PortListHeader(head, "localparam type T", end));
+    auto type = Parse(PortListHeader(kHead, "localparam type T", kEnd));
     EXPECT_TRUE(ReportedError(
         type.diags,
         "localparam type 'T' in parameter port list must have a default type",
@@ -737,14 +737,14 @@ TEST(BnfClarificationParsing,
       {"module", "endmodule"},
       {"interface", "endinterface"},
       {"program", "endprogram"}};
-  for (const auto& [keyword, end] : kElements) {
-    auto r = Parse(DeclaredInEveryCheckerGenerateForm(keyword, end));
+  for (const auto& [kKeyword, kEnd] : kElements) {
+    auto r = Parse(DeclaredInEveryCheckerGenerateForm(kKeyword, kEnd));
     for (uint32_t line : kCheckerGenerateLines) {
       EXPECT_TRUE(ReportedError(r.diags,
                                 "a module, interface, or program cannot be "
                                 "declared inside checker 'c'",
                                 line, "17.2"))
-          << keyword << " " << line;
+          << kKeyword << " " << line;
     }
   }
 }

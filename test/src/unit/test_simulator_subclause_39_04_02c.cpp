@@ -165,16 +165,16 @@ constexpr std::pair<int, int> kAssertionControls[] = {
     {vpiAssertionReset, cbAssertionReset}};
 
 void WatchEachControlReason() {
-  for (const auto& [operation, reason] : kAssertionControls) {
-    ASSERT_NE(WatchAssertion("top.af", reason), nullptr) << reason;
+  for (const auto& [kOperation, kReason] : kAssertionControls) {
+    ASSERT_NE(WatchAssertion("top.af", kReason), nullptr) << kReason;
   }
 }
 
 std::vector<int> ExpectedControlReasons() {
   std::vector<int> reasons;
   reasons.reserve(std::size(kAssertionControls));
-  for (const auto& [operation, reason] : kAssertionControls) {
-    reasons.push_back(reason);
+  for (const auto& [kOperation, kReason] : kAssertionControls) {
+    reasons.push_back(kReason);
   }
   return reasons;
 }
@@ -192,8 +192,8 @@ std::vector<int> ReasonsWithoutInfo() {
 TEST_F(AssertionRun, EachAssertionControlCallsItsCallbackWithNoAttemptInfo) {
   ArmInTurn({[] {
     WatchEachControlReason();
-    for (const auto& [operation, reason] : kAssertionControls) {
-      Control(operation);
+    for (const auto& [kOperation, kReason] : kAssertionControls) {
+      Control(kOperation);
     }
   }});
   Run(kOneAssertion);
@@ -216,18 +216,18 @@ TEST_F(AssertionRun, AControlTheLockRefusesCallsNoCallback) {
 std::string ControlTaskCall(const char* task, const char* control, bool named) {
   std::string call = task;
   if (named) {
-    call += "(";
+    call += '(';
     if (*control != '\0') {
       call += control;
       call += ", 15, 7, ";
     }
     call += "0, af)";
   } else if (*control != '\0') {
-    call += "(";
+    call += '(';
     call += control;
-    call += ")";
+    call += ')';
   }
-  call += ";";
+  call += ';';
   return call;
 }
 
@@ -237,15 +237,15 @@ std::string ControlTaskDesign(bool named) {
       "  always #1 clk = ~clk;\n"
       "  af: assert property (@(posedge clk) a);\n"
       "  initial begin $arm;\n";
-  for (const auto& [task, control] :
+  for (const auto& [kTask, kControl] :
        {std::pair{"$assertcontrol", "1"}, std::pair{"$assertcontrol", "2"},
         std::pair{"$assertpassoff", ""}, std::pair{"$assertpasson", ""},
         std::pair{"$assertfailoff", ""}, std::pair{"$assertfailon", ""},
         std::pair{"$assertvacuousoff", ""},
         std::pair{"$assertnonvacuouson", ""}}) {
     src += "    ";
-    src += ControlTaskCall(task, control, named);
-    src += "\n";
+    src += ControlTaskCall(kTask, kControl, named);
+    src += '\n';
   }
   src +=
       "    #4 $finish;\n"
@@ -415,8 +415,8 @@ TEST_F(AssertionRun, AnInstanceTakesOnlyStartSuccessAndFailureCallbacks) {
       WatchEachInstance(type);
     }
     EXPECT_EQ(api_.PlacedCallbackCount(), 6u);
-    for (const auto& [operation, reason] : kAssertionControls) {
-      vpi_control(operation, By("top.a1"));
+    for (const auto& [kOperation, kReason] : kAssertionControls) {
+      vpi_control(kOperation, By("top.a1"));
     }
   }});
   Run(kInstances);

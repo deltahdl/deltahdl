@@ -173,18 +173,18 @@ TEST_F(LoopsEverywhere, ALoopInEachPlaceReachesItsConditionAndBody) {
     }
   }
   EXPECT_EQ(owners.size(), 12U);
-  for (const auto& [where, owner] : owners) {
-    const std::vector<vpiHandle> kLoops = LoopsUnder(owner);
+  for (const auto& [kWhere, kOwner] : owners) {
+    const std::vector<vpiHandle> kLoops = LoopsUnder(kOwner);
     ASSERT_EQ(TypesOf(kLoops), (std::vector<int>{vpiWhile, vpiRepeat}))
-        << where;
+        << kWhere;
     vpiHandle tested = vpi_handle(vpiCondition, kLoops[0]);
-    ASSERT_NE(tested, nullptr) << where;
-    EXPECT_STREQ(vpi_get_str(vpiName, tested), "c") << where;
-    EXPECT_EQ(IntegerOf(vpi_handle(vpiCondition, kLoops[1])), 2) << where;
+    ASSERT_NE(tested, nullptr) << kWhere;
+    EXPECT_STREQ(vpi_get_str(vpiName, tested), "c") << kWhere;
+    EXPECT_EQ(IntegerOf(vpi_handle(vpiCondition, kLoops[1])), 2) << kWhere;
     for (vpiHandle loop : kLoops) {
       vpiHandle body = vpi_handle(vpiStmt, loop);
-      ASSERT_NE(body, nullptr) << where;
-      EXPECT_EQ(vpi_get(vpiType, body), vpiAssignment) << where;
+      ASSERT_NE(body, nullptr) << kWhere;
+      EXPECT_EQ(vpi_get(vpiType, body), vpiAssignment) << kWhere;
     }
   }
 }

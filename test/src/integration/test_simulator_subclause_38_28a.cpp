@@ -10,7 +10,7 @@ namespace {
 class PrintOnARunChannel : public RunFilesRun {
  protected:
   static PLI_INT32 PrintBeside(PLI_BYTE8*) {
-    vpi_mcd_printf(DescriptorIn("top.mcd") << 1, VpiText("stray"));
+    vpi_mcd_printf(DescriptorIn("top.mcd") << 1U, VpiText("stray"));
     return 0;
   }
 };

@@ -569,11 +569,11 @@ TEST_F(LoopFormsOfARun, TheIndexedVariableIsEachKindOfArrayAndString) {
   vpiHandle top = By("top");
   const std::vector<std::pair<size_t, const char*>> kIndexed{
       {5, "v"}, {6, "str"}, {7, "dyn"}, {8, "q"}, {9, "aa"}};
-  for (const auto& [n, name] : kIndexed) {
-    vpiHandle var = vpi_handle(vpiVariables, LoopAt(n));
-    ASSERT_NE(var, nullptr) << name;
-    EXPECT_EQ(VpiObjectOf(var), VpiObjectOf(Named(vpiVariables, top, name)))
-        << name;
+  for (const auto& [kN, kName] : kIndexed) {
+    vpiHandle var = vpi_handle(vpiVariables, LoopAt(kN));
+    ASSERT_NE(var, nullptr) << kName;
+    EXPECT_EQ(VpiObjectOf(var), VpiObjectOf(Named(vpiVariables, top, kName)))
+        << kName;
   }
   EXPECT_EQ(vpi_get(vpiType, vpi_handle(vpiVariables, LoopAt(6))),
             vpiStringVar);
@@ -623,25 +623,25 @@ TEST_F(DoWhileAndForeachLoopsOfARun, EachPlaceRunsADoWhileAndAForeach) {
   std::vector<std::pair<const char*, vpiHandle>> places =
       OwnersInEachPlace("cm");
   places.emplace_back("module function", Named(vpiFunction, By("top"), "fn"));
-  for (const auto& [where, place] : places) {
-    vpiHandle block = place == nullptr ? nullptr : vpi_handle(vpiStmt, place);
-    ASSERT_NE(block, nullptr) << where;
+  for (const auto& [kWhere, kPlace] : places) {
+    vpiHandle block = kPlace == nullptr ? nullptr : vpi_handle(vpiStmt, kPlace);
+    ASSERT_NE(block, nullptr) << kWhere;
     const std::vector<vpiHandle> kLoopsRun = ObjectsOf(vpiStmt, block);
-    ASSERT_EQ(kLoopsRun.size(), 2U) << where;
+    ASSERT_EQ(kLoopsRun.size(), 2U) << kWhere;
     vpiHandle do_while = kLoopsRun[0];
     vpiHandle each = kLoopsRun[1];
-    EXPECT_EQ(vpi_get(vpiType, do_while), vpiDoWhile) << where;
-    EXPECT_EQ(OpOf(vpi_handle(vpiCondition, do_while)), vpiLtOp) << where;
+    EXPECT_EQ(vpi_get(vpiType, do_while), vpiDoWhile) << kWhere;
+    EXPECT_EQ(OpOf(vpi_handle(vpiCondition, do_while)), vpiLtOp) << kWhere;
     EXPECT_EQ(vpi_get(vpiType, vpi_handle(vpiStmt, do_while)), vpiAssignment)
-        << where;
-    EXPECT_EQ(vpi_get(vpiType, each), vpiForeachStmt) << where;
+        << kWhere;
+    EXPECT_EQ(vpi_get(vpiType, each), vpiForeachStmt) << kWhere;
     vpiHandle array = vpi_handle(vpiVariables, each);
-    ASSERT_NE(array, nullptr) << where;
-    EXPECT_STREQ(vpi_get_str(vpiName, array), "w") << where;
+    ASSERT_NE(array, nullptr) << kWhere;
+    EXPECT_STREQ(vpi_get_str(vpiName, array), "w") << kWhere;
     EXPECT_EQ(NamesOf(vpiLoopVars, each), std::vector<std::string>{"j"})
-        << where;
+        << kWhere;
     EXPECT_EQ(vpi_get(vpiType, vpi_handle(vpiStmt, each)), vpiAssignment)
-        << where;
+        << kWhere;
   }
 }
 

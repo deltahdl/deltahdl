@@ -48,7 +48,7 @@ TEST_F(VpiMcdFlushSim, AToolFlushFailureIsReportedForChannelOne) {
   EXPECT_EQ(vpi_ctx_.OutputChannelBuffer(), "pending\n");
 }
 
-constexpr PLI_UINT32 kChannelWithNoFile = PLI_UINT32{1} << 20;
+constexpr PLI_UINT32 kChannelWithNoFile = PLI_UINT32{1} << 20U;
 
 TEST_F(VpiMcdFlushSim, AUserChannelFlushesWithoutError) {
   EXPECT_EQ(vpi_mcd_flush(kChannelWithNoFile), 0);

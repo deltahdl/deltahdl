@@ -81,12 +81,12 @@ class DeferredQueueRun
       public ::testing::WithParamInterface<std::tuple<Form, QueueControl>> {};
 
 TEST_P(DeferredQueueRun, ADiscardingControlFlushesTheQueuedReport) {
-  const auto& [form, control] = GetParam();
-  ArmInTurn({Issue(control, "top.a1", 0)});
-  Run(DeferredDesign(form).c_str());
+  const auto& [kForm, kControl] = GetParam();
+  ArmInTurn({Issue(kControl, "top.a1", 0)});
+  Run(DeferredDesign(kForm).c_str());
 
-  EXPECT_EQ(IntOf("top.done1"), control.discards ? 0 : 1);
-  EXPECT_EQ(IntOf("top.done2"), control.discards && !control.on_one ? 0 : 1);
+  EXPECT_EQ(IntOf("top.done1"), kControl.discards ? 0 : 1);
+  EXPECT_EQ(IntOf("top.done2"), kControl.discards && !kControl.on_one ? 0 : 1);
 }
 
 constexpr const char* kProceduralTwice =

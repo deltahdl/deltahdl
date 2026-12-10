@@ -423,10 +423,10 @@ TEST_F(ForFormsOfARun, AFunctionCallStepIsTheIncrementStatement) {
 TEST_F(ForFormsOfARun, EachBodyKindIsReachedAsItsOwnKind) {
   const std::vector<std::pair<size_t, int>> kBodies{
       {12, vpiBegin}, {13, vpiNamedBegin}, {7, vpiNullStmt}, {14, vpiFor}};
-  for (const auto& [n, kind] : kBodies) {
-    vpiHandle body = vpi_handle(vpiStmt, LoopAt(n));
-    ASSERT_NE(body, nullptr) << n;
-    EXPECT_EQ(vpi_get(vpiType, body), kind) << n;
+  for (const auto& [kN, kKind] : kBodies) {
+    vpiHandle body = vpi_handle(vpiStmt, LoopAt(kN));
+    ASSERT_NE(body, nullptr) << kN;
+    EXPECT_EQ(vpi_get(vpiType, body), kKind) << kN;
   }
   vpiHandle inner = vpi_handle(vpiStmt, LoopAt(14));
   ASSERT_NE(inner, nullptr);
@@ -448,18 +448,18 @@ TEST_F(ForLoopsOfARun, AForInEachPlaceIsAForObject) {
   std::vector<std::pair<const char*, vpiHandle>> owners =
       OwnersInEachPlace("cm");
   owners.emplace_back("module function", Named(vpiFunction, By("top"), "fn"));
-  for (const auto& [where, owner] : owners) {
-    ASSERT_NE(owner, nullptr) << where;
-    vpiHandle loop = vpi_handle(vpiStmt, owner);
-    ASSERT_NE(loop, nullptr) << where;
-    EXPECT_EQ(vpi_get(vpiType, loop), vpiFor) << where;
-    EXPECT_EQ(OpOf(vpi_handle(vpiCondition, loop)), vpiLtOp) << where;
+  for (const auto& [kWhere, kOwner] : owners) {
+    ASSERT_NE(kOwner, nullptr) << kWhere;
+    vpiHandle loop = vpi_handle(vpiStmt, kOwner);
+    ASSERT_NE(loop, nullptr) << kWhere;
+    EXPECT_EQ(vpi_get(vpiType, loop), vpiFor) << kWhere;
+    EXPECT_EQ(OpOf(vpi_handle(vpiCondition, loop)), vpiLtOp) << kWhere;
     EXPECT_EQ(vpi_get(vpiType, vpi_handle(vpiForInitStmt, loop)), vpiAssignment)
-        << where;
+        << kWhere;
     EXPECT_EQ(vpi_get(vpiOpType, vpi_handle(vpiForIncStmt, loop)), vpiPostIncOp)
-        << where;
+        << kWhere;
     EXPECT_EQ(vpi_get(vpiType, vpi_handle(vpiStmt, loop)), vpiNullStmt)
-        << where;
+        << kWhere;
   }
 }
 

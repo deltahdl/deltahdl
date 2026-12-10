@@ -467,7 +467,7 @@ TEST(KeywordListParsing, EscapedFormOfAReservedWordNamesAVariable) {
         << "\\" << word << " should name a variable";
     ASSERT_EQ(parsed.cu->modules.size(), 1u) << word;
     EXPECT_TRUE(HasItemKindNamed(parsed.cu->modules[0]->items,
-                                 ModuleItemKind::kVarDecl, std::string(word)))
+                                 ModuleItemKind::kVarDecl, word))
         << "the escaped declaration should carry the spelling " << word;
     ++built;
   }

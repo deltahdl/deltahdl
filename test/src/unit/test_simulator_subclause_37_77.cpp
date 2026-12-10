@@ -316,19 +316,19 @@ TEST_F(DisablesOfARun, EachPlaceBuildsItsDisablesAndReachesTheTarget) {
       {"function", Named(vpiFunction, By("top"), "fn")},
       {"always_comb", kProcs[1]},
       {"always_latch", kProcs[3]}};
-  for (const auto& [where, place] : places) {
-    vpiHandle block = BlockOf(place);
-    ASSERT_NE(block, nullptr) << where;
+  for (const auto& [kWhere, kPlace] : places) {
+    vpiHandle block = BlockOf(kPlace);
+    ASSERT_NE(block, nullptr) << kWhere;
     EXPECT_EQ(KindsOf(vpiStmt, block),
               (std::vector<int>{vpiDisableFork, vpiDisable}))
-        << where;
-    ExpectDisablesItself(block, where);
+        << kWhere;
+    ExpectDisablesItself(block, kWhere);
   }
-  for (const auto& [where, place] : kSingle) {
-    vpiHandle block = BlockOf(place);
-    ASSERT_NE(block, nullptr) << where;
-    EXPECT_EQ(KindsOf(vpiStmt, block), std::vector<int>{vpiDisable}) << where;
-    ExpectDisablesItself(block, where);
+  for (const auto& [kWhere, kPlace] : kSingle) {
+    vpiHandle block = BlockOf(kPlace);
+    ASSERT_NE(block, nullptr) << kWhere;
+    EXPECT_EQ(KindsOf(vpiStmt, block), std::vector<int>{vpiDisable}) << kWhere;
+    ExpectDisablesItself(block, kWhere);
   }
 }
 

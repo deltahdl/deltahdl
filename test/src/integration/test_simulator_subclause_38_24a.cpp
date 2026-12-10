@@ -18,7 +18,7 @@ class CloseOfAFopenedFile : public RunFilesRun {
   static PLI_INT32 CloseBoth(PLI_BYTE8*) {
     fd_close_result = vpi_mcd_close(DescriptorIn("top.fd"));
     mcd_close_result = vpi_mcd_close(DescriptorIn("top.mcd"));
-    unopened_close_result = vpi_mcd_close(PLI_UINT32{1} << 20);
+    unopened_close_result = vpi_mcd_close(PLI_UINT32{1} << 20U);
     return 0;
   }
 };
@@ -36,7 +36,7 @@ TEST_F(CloseOfAFopenedFile, BothFormsAreClosed) {
       "endmodule\n");
   EXPECT_EQ(fd_close_result, 0u);
   EXPECT_EQ(mcd_close_result, 0u);
-  EXPECT_EQ(unopened_close_result, PLI_UINT32{1} << 20);
+  EXPECT_EQ(unopened_close_result, PLI_UINT32{1} << 20U);
   EXPECT_EQ(FileText("fd.txt"), "");
   EXPECT_EQ(FileText("mcd.txt"), "");
 }

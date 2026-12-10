@@ -95,14 +95,14 @@ std::vector<Paired> PairsWithoutLocals() {
       {Activation::kInitial, Role::kAssert},
       {Activation::kInitial, Role::kCover}};
   std::vector<Paired> out;
-  for (const auto& [activation, role] : kShapes) {
+  for (const auto& [kActivation, kRole] : kShapes) {
     out.push_back(
-        {LvAssertionWithClockedTop(activation, role, LvClockedTopProperty(q)),
-         AssertionWithClockedTop(activation, role, ClockedTopProperty(q))});
+        {LvAssertionWithClockedTop(kActivation, kRole, LvClockedTopProperty(q)),
+         AssertionWithClockedTop(kActivation, kRole, ClockedTopProperty(q))});
     out.push_back(
-        {LvAssertionWithClock(activation, role, BoolAtom("clk"),
+        {LvAssertionWithClock(kActivation, kRole, BoolAtom("clk"),
                               LvClockedTopProperty(ClkStrong(kAThenB))),
-         AssertionWithClock(activation, role, BoolAtom("clk"),
+         AssertionWithClock(kActivation, kRole, BoolAtom("clk"),
                             TopProperty(PropStrong(kAThenB)))});
   }
   return out;

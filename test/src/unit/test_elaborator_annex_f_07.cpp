@@ -223,7 +223,7 @@ std::vector<Diagnostic> Diagnose(const std::vector<std::string>& lines,
   for (const auto& line : lines) {
     src += "  ";
     src += line;
-    src += "\n";
+    src += '\n';
   }
   src += "endmodule\n";
   ElabFixture f;
@@ -238,7 +238,7 @@ std::string ErrorsOf(const std::vector<Diagnostic>& diags) {
     out += std::to_string(diag.loc.line);
     out += ": ";
     out += diag.message;
-    out += "\n";
+    out += '\n';
   }
   return out;
 }

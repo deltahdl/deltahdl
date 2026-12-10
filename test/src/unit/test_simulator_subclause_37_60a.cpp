@@ -403,16 +403,16 @@ TEST_F(StatementFill, ACasexOrCasezMatchesIsTaggedOfItsType) {
   Name(sel, "sel");
   const std::vector<std::pair<TokenKind, int>> kKeywords = {
       {TokenKind::kKwCasex, vpiCaseX}, {TokenKind::kKwCasez, vpiCaseZ}};
-  for (const auto& [keyword, type] : kKeywords) {
+  for (const auto& [kKeyword, kType] : kKeywords) {
     Stmt stmt;
     stmt.kind = StmtKind::kCase;
-    stmt.case_kind = keyword;
+    stmt.case_kind = kKeyword;
     stmt.case_matches = true;
     stmt.condition = &sel;
     VpiObject made;
     made.type = vpiCase;
     VpiFillStmt(&made, stmt, with_);
-    EXPECT_EQ(made.case_type, type);
+    EXPECT_EQ(made.case_type, kType);
     EXPECT_EQ(made.qualifier, vpiTaggedQualifier);
   }
 }

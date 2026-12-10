@@ -311,7 +311,7 @@ TEST_F(VpiGetValueSim, GetValueStringFormat) {
 
 TEST_F(VpiGetValueSim, GetValueTimeFormat) {
   auto* var = sim_ctx_.CreateVariable("t", 64);
-  var->value = MakeLogic4VecVal(arena_, 64, (uint64_t{3} << 32) | 500);
+  var->value = MakeLogic4VecVal(arena_, 64, (uint64_t{3} << 32U) | 500U);
   vpi_ctx_.Attach(sim_ctx_);
 
   vpiHandle h = vpi_handle_by_name(VpiText("t"), nullptr);
@@ -607,13 +607,13 @@ class BlockVariableValuesOfARun : public VpiDesignRun {
  protected:
   static void ExpectValues(
       const std::vector<std::pair<const char*, int>>& expected) {
-    for (const auto& [name, value] : expected) {
-      vpiHandle v = vpi_handle_by_name(VpiText(name), nullptr);
-      ASSERT_NE(v, nullptr) << name;
+    for (const auto& [kName, kValue] : expected) {
+      vpiHandle v = vpi_handle_by_name(VpiText(kName), nullptr);
+      ASSERT_NE(v, nullptr) << kName;
       s_vpi_value val = {};
       val.format = vpiIntVal;
       vpi_get_value(v, &val);
-      EXPECT_EQ(val.value.integer, value) << name;
+      EXPECT_EQ(val.value.integer, kValue) << kName;
     }
   }
 };

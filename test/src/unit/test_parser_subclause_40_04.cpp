@@ -113,11 +113,11 @@ std::string Described(const std::vector<FsmDecl>& fsms) {
       out +=
           "[" + std::to_string(fsm.msb) + ":" + std::to_string(fsm.lsb) + "]";
     }
-    out += "/";
+    out += '/';
     out += fsm.fsm_name;
-    out += "/";
+    out += '/';
     out += fsm.enum_name;
-    out += "/";
+    out += '/';
     for (std::size_t i = 0; i < fsm.states.size(); ++i) {
       if (i > 0) out += ',';
       out += fsm.states[i];

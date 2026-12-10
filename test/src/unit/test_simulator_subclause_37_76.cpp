@@ -216,15 +216,15 @@ TEST_F(AliasesOfARun, APartSelectSideIsAPartSelectOfItsNet) {
 }
 
 TEST_F(AliasesOfARun, AConcatenationSideIsAConcatenationOfItsNets) {
-  for (const auto& [side, n, first, second] :
+  for (const auto& [kSide, kN, kFirst, kSecond] :
        std::vector<std::tuple<int, size_t, const char*, const char*>>{
            {vpiLhs, 2, "top.r", "top.s"}, {vpiRhs, 5, "top.r2", "top.s2"}}) {
-    vpiHandle concat = SideOf(side, n);
-    EXPECT_EQ(OpOf(concat), vpiConcatOp) << n;
+    vpiHandle concat = SideOf(kSide, kN);
+    EXPECT_EQ(OpOf(concat), vpiConcatOp) << kN;
     const std::vector<vpiHandle> kParts = OperandsOf(concat);
-    ASSERT_EQ(kParts.size(), 2U) << n;
-    EXPECT_EQ(VpiObjectOf(kParts[0]), VpiObjectOf(By(first))) << n;
-    EXPECT_EQ(VpiObjectOf(kParts[1]), VpiObjectOf(By(second))) << n;
+    ASSERT_EQ(kParts.size(), 2U) << kN;
+    EXPECT_EQ(VpiObjectOf(kParts[0]), VpiObjectOf(By(kFirst))) << kN;
+    EXPECT_EQ(VpiObjectOf(kParts[1]), VpiObjectOf(By(kSecond))) << kN;
   }
 }
 

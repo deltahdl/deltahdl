@@ -310,14 +310,14 @@ TEST_F(ProceduralContinuousAssignmentsOfARun, EachPlaceBuildsAllFourKinds) {
       {"task", Named(vpiTask, By("top"), "tk")},
       {"interface", SoleProcessOf("top.i0")},
       {"program", SoleProcessOf("top.p0")}};
-  for (const auto& [where, place] : kPlaces) {
-    ASSERT_NE(place, nullptr) << where;
-    vpiHandle block = FourIn(vpi_handle(vpiStmt, place));
-    ASSERT_NE(block, nullptr) << where;
+  for (const auto& [kWhere, kPlace] : kPlaces) {
+    ASSERT_NE(kPlace, nullptr) << kWhere;
+    vpiHandle block = FourIn(vpi_handle(vpiStmt, kPlace));
+    ASSERT_NE(block, nullptr) << kWhere;
     EXPECT_EQ(
         KindsOf(vpiStmt, block),
         (std::vector<int>{vpiAssignStmt, vpiDeassign, vpiForce, vpiRelease}))
-        << where;
+        << kWhere;
   }
 }
 

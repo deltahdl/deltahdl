@@ -337,13 +337,13 @@ TEST(ModuleInstantiationParsing, ParamExpressionDataTypeNoExpressionSpells) {
   ASSERT_EQ(insts.size(), 2u);
   const std::pair<const ModuleItem*, DataTypeKind> kWanted[] = {
       {insts[0], DataTypeKind::kInt}, {insts[1], DataTypeKind::kStruct}};
-  for (const auto& [inst, kind] : kWanted) {
-    ASSERT_EQ(inst->inst_params.size(), 1u);
-    const Expr* value = inst->inst_params[0].second;
+  for (const auto& [kInst, kKind] : kWanted) {
+    ASSERT_EQ(kInst->inst_params.size(), 1u);
+    const Expr* value = kInst->inst_params[0].second;
     ASSERT_NE(value, nullptr);
     ASSERT_EQ(value->kind, ExprKind::kTypeRef);
     ASSERT_NE(value->type_value, nullptr);
-    EXPECT_EQ(value->type_value->kind, kind);
+    EXPECT_EQ(value->type_value->kind, kKind);
   }
   const Expr* rhs = FirstInitialRHS(r);
   ASSERT_NE(rhs, nullptr);

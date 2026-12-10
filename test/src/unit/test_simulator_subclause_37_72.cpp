@@ -26,11 +26,11 @@ TEST_F(CasePattern, CaseStatementReportsCaseTypeAndQualifier) {
   VpiObject case_stmt;
   case_stmt.type = vpiCase;
   case_stmt.case_type = vpiCaseZ;
-  case_stmt.qualifier = vpiUniqueQualifier | vpiPriorityQualifier;
+  case_stmt.qualifier = vpiUniqueQualifier + vpiPriorityQualifier;
 
   EXPECT_EQ(vpi_get(vpiCaseType, VpiHandleOf(&case_stmt)), vpiCaseZ);
   EXPECT_EQ(vpi_get(vpiQualifier, VpiHandleOf(&case_stmt)),
-            vpiUniqueQualifier | vpiPriorityQualifier);
+            vpiUniqueQualifier + vpiPriorityQualifier);
 
   VpiObject plain_case;
   plain_case.type = vpiCase;
@@ -276,7 +276,7 @@ TEST_F(CaseStatementsOfARun, ACaseReportsItsQualifier) {
   EXPECT_EQ(vpi_get(vpiCaseType, unique), vpiCaseExact);
   EXPECT_EQ(vpi_get(vpiQualifier, unique), vpiUniqueQualifier);
   EXPECT_EQ(vpi_get(vpiQualifier, inside),
-            vpiPriorityQualifier | vpiInsideQualifier);
+            vpiPriorityQualifier + vpiInsideQualifier);
 }
 
 TEST_F(CaseStatementsOfARun, AUnique0CaseReportsTheUniqueQualifier) {
@@ -293,7 +293,7 @@ TEST_F(CaseStatementsOfARun, AUnique0CaseReportsTheUniqueQualifier) {
   ASSERT_NE(inside, nullptr);
   EXPECT_EQ(vpi_get(vpiQualifier, exact), vpiUniqueQualifier);
   EXPECT_EQ(vpi_get(vpiQualifier, inside),
-            vpiUniqueQualifier | vpiInsideQualifier);
+            vpiUniqueQualifier + vpiInsideQualifier);
 }
 
 TEST(CaseModel, NoObjectAndStatementChildrenReachNoConditions) {
@@ -630,9 +630,9 @@ TEST_F(CaseFormsOfARun, APriorityCaseReportsThePriorityQualifierAlone) {
 
 TEST_F(CaseFormsOfARun, AKeywordOnACaseMatchesJoinsTheTaggedQualifier) {
   ExpectKindAndQualifier(11, vpiCaseExact,
-                         vpiUniqueQualifier | vpiTaggedQualifier);
+                         vpiUniqueQualifier + vpiTaggedQualifier);
   ExpectKindAndQualifier(12, vpiCaseExact,
-                         vpiPriorityQualifier | vpiTaggedQualifier);
+                         vpiPriorityQualifier + vpiTaggedQualifier);
 }
 
 TEST_F(CaseFormsOfARun, TheDefaultOfACaseInsideHasNoExpressions) {

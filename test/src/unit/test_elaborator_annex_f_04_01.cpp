@@ -184,12 +184,12 @@ std::string Instance(const Substitution& sub, Binding binding,
       decl += "  sequence mid(y); s(y); endsequence\n";
       call = "mid(";
       call += sub.actual;
-      call += ")";
+      call += ')';
       break;
     default:
-      call += "(";
+      call += '(';
       call += sub.actual;
-      call += ")";
+      call += ')';
   }
   std::string out = decl;
   out += "  chk: assert property (";
@@ -216,7 +216,7 @@ std::string ErrorsOf(const std::vector<Diagnostic>& diags) {
     out += std::to_string(diag.loc.line);
     out += ": ";
     out += diag.message;
-    out += "\n";
+    out += '\n';
   }
   return out;
 }
@@ -463,7 +463,7 @@ std::string InUse(const Use& use, const char* actual) {
   src += use.before;
   src += "s(";
   src += actual;
-  src += ")";
+  src += ')';
   src += use.after;
   src += "endmodule\n";
   return src;

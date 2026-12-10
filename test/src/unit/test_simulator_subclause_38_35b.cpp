@@ -194,8 +194,8 @@ TEST_F(ArrayTargetsOfARun, DISABLED_AnExplicitNoDelayIsAcceptedWithEitherFlag) {
       "endmodule\n");
   EXPECT_EQ(PutInts("top.a", {0}, {7, 8}, vpiNoDelay), 0);
   EXPECT_EQ(PutOneInt("top.b", 5, 2, vpiNoDelay), 0);
-  EXPECT_EQ(PutInts("top.c", {0}, {3, 4}, vpiNoDelay | vpiPropagateOff), 0);
-  EXPECT_EQ(PutOneInt("top.d", 6, 2, vpiNoDelay | vpiPropagateOff), 0);
+  EXPECT_EQ(PutInts("top.c", {0}, {3, 4}, vpiNoDelay + vpiPropagateOff), 0);
+  EXPECT_EQ(PutOneInt("top.d", 6, 2, vpiNoDelay + vpiPropagateOff), 0);
   EXPECT_EQ(IntsNamed({"top.a[0]", "top.a[1]", "top.b[0]", "top.b[1]",
                        "top.c[0]", "top.c[1]", "top.d[0]", "top.d[1]"}),
             (std::vector<int>{7, 8, 5, 5, 3, 4, 6, 6}));

@@ -58,8 +58,8 @@ TEST_F(PropertiesOfARun, DISABLED_APropertyNotDrawnOnTheKindIsUndefined) {
       {"vpiTagged", vpiTagged},       {"vpiSoft", vpiSoft},
       {"vpiPacked", vpiPacked},
   };
-  for (const auto& [name, prop] : kProps) {
-    EXPECT_EQ(vpi_get(prop, top), vpiUndefined) << name << " of a module";
+  for (const auto& [kName, kProp] : kProps) {
+    EXPECT_EQ(vpi_get(kProp, top), vpiUndefined) << kName << " of a module";
   }
   EXPECT_EQ(vpi_get(vpiFuncType, v), vpiUndefined) << "vpiFuncType of an int";
   EXPECT_EQ(vpi_get(vpiDistType, v), vpiUndefined) << "vpiDistType of an int";

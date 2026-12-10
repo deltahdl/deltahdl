@@ -390,7 +390,7 @@ TEST_F(ClockingBlocksOfARun, SkewsAndEdgesAreTheBlocksDefaultsAndAnIoDeclsOwn) {
       "endmodule\n");
   vpiHandle cb = Named(vpiClockingBlock, By("top"), "cb");
   ASSERT_NE(cb, nullptr);
-  EXPECT_EQ(vpi_get(vpiInputEdge, cb), vpiNegedge);
+  EXPECT_EQ(vpi_get(vpiInputEdge, cb), kVpiNegedge);
   EXPECT_EQ(vpi_get(vpiOutputEdge, cb), vpiNoEdge);
   vpiHandle in_skew = vpi_handle(vpiInputSkew, cb);
   ASSERT_NE(in_skew, nullptr);
@@ -401,8 +401,8 @@ TEST_F(ClockingBlocksOfARun, SkewsAndEdgesAreTheBlocksDefaultsAndAnIoDeclsOwn) {
   ASSERT_NE(a, nullptr);
   ASSERT_NE(b, nullptr);
   ASSERT_NE(c, nullptr);
-  EXPECT_EQ(vpi_get(vpiInputEdge, a), vpiPosedge);
-  EXPECT_EQ(vpi_get(vpiInputEdge, c), vpiNegedge);
+  EXPECT_EQ(vpi_get(vpiInputEdge, a), kVpiPosedge);
+  EXPECT_EQ(vpi_get(vpiInputEdge, c), kVpiNegedge);
   EXPECT_EQ(vpi_handle(vpiInputSkew, b), nullptr);
   vpiHandle out_skew = vpi_handle(vpiOutputSkew, b);
   ASSERT_NE(out_skew, nullptr);
@@ -701,7 +701,7 @@ TEST_F(ClockingBlocksOfARun, AnIoDeclsOwnOutputEdgeAndSkewAreReported) {
       "endmodule\n");
   vpiHandle b = Named(vpiClockingIODecl, By("top.cb"), "b");
   ASSERT_NE(b, nullptr);
-  EXPECT_EQ(vpi_get(vpiOutputEdge, b), vpiNegedge);
+  EXPECT_EQ(vpi_get(vpiOutputEdge, b), kVpiNegedge);
   vpiHandle skew = vpi_handle(vpiOutputSkew, b);
   ASSERT_NE(skew, nullptr);
   EXPECT_EQ(IntegerOf(skew), 2);
@@ -721,8 +721,8 @@ TEST_F(ClockingBlocksOfARun, ATwoWayIoDeclReportsBothDirectionsSkews) {
     int output_edge;
     int output_skew;
   };
-  for (const Expected& want : {Expected{"d", vpiPosedge, 1, vpiNegedge, 2},
-                               Expected{"e", vpiNegedge, 4, vpiPosedge, 5}}) {
+  for (const Expected& want : {Expected{"d", kVpiPosedge, 1, kVpiNegedge, 2},
+                               Expected{"e", kVpiNegedge, 4, kVpiPosedge, 5}}) {
     SCOPED_TRACE(want.name);
     vpiHandle decl = Named(vpiClockingIODecl, By("top.cb"), want.name);
     ASSERT_NE(decl, nullptr);
@@ -752,8 +752,8 @@ TEST_F(ClockingBlocksOfARun, ABlocksOutputEdgeIsItsDefaultOutputEdge) {
       "  clocking cp @(posedge clk); default output posedge #1; endclocking\n"
       "  clocking cn @(posedge clk); default output negedge #1; endclocking\n"
       "endmodule\n");
-  EXPECT_EQ(vpi_get(vpiOutputEdge, By("top.cp")), vpiPosedge);
-  EXPECT_EQ(vpi_get(vpiOutputEdge, By("top.cn")), vpiNegedge);
+  EXPECT_EQ(vpi_get(vpiOutputEdge, By("top.cp")), kVpiPosedge);
+  EXPECT_EQ(vpi_get(vpiOutputEdge, By("top.cn")), kVpiNegedge);
 }
 
 TEST_F(ClockingBlocksOfARun, ABlockWithoutDefaultSkewsHasNone) {

@@ -41,7 +41,7 @@ TEST_F(VpiMcdVprintfSim, ChannelOneReachesTheOutputChannelAndTheLog) {
 }
 
 TEST_F(VpiMcdVprintfSim, AMissingFormatReturnsEof) {
-  EXPECT_EQ(CallWithStartedVarargs(PLI_UINT32{1} << 20, nullptr), EOF);
+  EXPECT_EQ(CallWithStartedVarargs(PLI_UINT32{1} << 20U, nullptr), EOF);
 }
 
 }  // namespace
