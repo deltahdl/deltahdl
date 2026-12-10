@@ -453,7 +453,7 @@ TEST(ConstantExpressionElaboration, HierarchicalReferenceInARangeIsReported) {
 }
 
 TEST(ConstantExpressionElaboration, DISABLED_TypeNameAsAnOperandIsReported) {
-  for (const auto& [src, line] :
+  for (const auto& [kSrc, kLine] :
        {std::pair{"module t #(parameter type T = logic [7:0]);\n"
                   "  localparam int A = T + 1;\n"
                   "endmodule\n",
@@ -498,10 +498,10 @@ TEST(ConstantExpressionElaboration, DISABLED_TypeNameAsAnOperandIsReported) {
                   "endmodule\n",
                   3}}) {
     ElabFixture f;
-    ElaborateSrc(src, f);
+    ElaborateSrc(kSrc, f);
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "names a type, not a value",
-                              line, "11.2"))
-        << src;
+                              kLine, "11.2"))
+        << kSrc;
   }
 }
 

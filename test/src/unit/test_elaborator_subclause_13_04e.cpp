@@ -53,8 +53,8 @@ struct SpecializedEnable {
 void ExpectSpecializedEnableReported(const SpecializedEnable& c) {
   ExpectReported(c.src, kTaskEnableInFunction, c.enable);
   ExpectAccepted(Replaced(c.src, c.enable, "fork " + c.enable + " join_none"));
-  for (const auto& [from, to] : c.accepted_edits) {
-    ExpectAccepted(Replaced(c.src, from, to));
+  for (const auto& [kFrom, kTo] : c.accepted_edits) {
+    ExpectAccepted(Replaced(c.src, kFrom, kTo));
   }
 }
 
@@ -575,9 +575,9 @@ TEST(FunctionTaskEnableElaboration,
       {kBase + "endclass\nmodule m;\n  D #(NEARER) d;\n"
                "  function void f();\n    d.mb.put(1);\n  endfunction\n",
        "d.mb.put(1);"}};
-  for (const auto& [src, enable] : kCases) {
-    ExpectNearestDeclarationNamesTheType(ClassKP() + src + "endmodule\n",
-                                         enable);
+  for (const auto& [kSrc, kEnable] : kCases) {
+    ExpectNearestDeclarationNamesTheType(ClassKP() + kSrc + "endmodule\n",
+                                         kEnable);
   }
 }
 

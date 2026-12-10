@@ -21,11 +21,11 @@ void RunAndExpectArray(
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  for (const auto& [idx, val] : expected) {
-    auto key = name + "[" + std::to_string(idx) + "]";
+  for (const auto& [kIdx, kVal] : expected) {
+    auto key = name + "[" + std::to_string(kIdx) + "]";
     auto* var = f.ctx.FindVariable(key);
     ASSERT_NE(var, nullptr) << key;
-    EXPECT_EQ(var->value.ToUint64(), val) << key;
+    EXPECT_EQ(var->value.ToUint64(), kVal) << key;
   }
 }
 

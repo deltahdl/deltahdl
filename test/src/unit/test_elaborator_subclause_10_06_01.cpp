@@ -293,13 +293,13 @@ TEST(ProceduralAssignDeassignElaboration, AssignOfAConstantIsReported) {
       f);
   const std::pair<const char*, uint32_t> kReports[] = {
       {"P", 6}, {"L", 7}, {"SP", 8}, {"A", 9}, {"L", 10}, {"P", 13}};
-  for (const auto& [name, line] : kReports) {
+  for (const auto& [kName, kLine] : kReports) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("procedural assign of constant '{}', which is not a "
                     "variable",
-                    name),
-        line, "10.6.1"));
+                    kName),
+        kLine, "10.6.1"));
   }
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
                              "procedural assign of constant", 11, "10.6.1"));

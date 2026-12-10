@@ -30,10 +30,10 @@ std::string Flags(const std::string& operand, const std::string& clock) {
   for (const char* fn : {"$rose", "$fell", "$stable", "$changed"}) {
     out += sep;
     out += fn;
-    out += "(";
+    out += '(';
     out += operand;
     out += clock;
-    out += ")";
+    out += ')';
     sep = ", ";
   }
   return out + "}";

@@ -21,7 +21,7 @@ TEST(SignedUnsignedArithmetic, SignedDivisionTruncatesTowardZero) {
   auto* expr = MakeBinary(f.arena, TokenKind::kSlash, MakeId(f.arena, "sd"),
                           MakeId(f.arena, "se"));
   auto result = EvalExpr(expr, f.ctx, f.arena);
-  EXPECT_EQ(result.ToUint64() & 0xFF, 0xFDu);
+  EXPECT_EQ(result.ToUint64() & 0xFFU, 0xFDu);
   EXPECT_TRUE(result.is_signed);
 }
 
@@ -32,7 +32,7 @@ TEST(SignedUnsignedArithmetic, SignedModulusSignFollowsFirstOperand) {
   auto* expr = MakeBinary(f.arena, TokenKind::kPercent, MakeId(f.arena, "sm"),
                           MakeId(f.arena, "sn"));
   auto result = EvalExpr(expr, f.ctx, f.arena);
-  EXPECT_EQ(result.ToUint64() & 0xFF, 0xFFu);
+  EXPECT_EQ(result.ToUint64() & 0xFFU, 0xFFu);
   EXPECT_TRUE(result.is_signed);
 }
 
@@ -43,7 +43,7 @@ TEST(SignedUnsignedArithmetic, SignedMultiplyNegativeOperand) {
   auto* expr = MakeBinary(f.arena, TokenKind::kStar, MakeId(f.arena, "ma"),
                           MakeId(f.arena, "mb"));
   auto result = EvalExpr(expr, f.ctx, f.arena);
-  EXPECT_EQ(result.ToUint64() & 0xFF, 0xF4u);
+  EXPECT_EQ(result.ToUint64() & 0xFFU, 0xF4u);
   EXPECT_TRUE(result.is_signed);
 }
 
@@ -56,7 +56,7 @@ TEST(SignedUnsignedArithmetic, SignedModulusNegativeDivisor) {
                           MakeId(f.arena, "sn2"));
   auto result = EvalExpr(expr, f.ctx, f.arena);
 
-  EXPECT_EQ(result.ToUint64() & 0xFF, 2u);
+  EXPECT_EQ(result.ToUint64() & 0xFFU, 2u);
   EXPECT_TRUE(result.is_signed);
 }
 
@@ -112,7 +112,7 @@ TEST(SignedUnsignedArithmetic, PowerNegativeOneOddExponentReturnsNegativeOne) {
   expr->lhs = MakeId(f.arena, "n1");
   expr->rhs = MakeId(f.arena, "n3");
   auto result = EvalExpr(expr, f.ctx, f.arena);
-  EXPECT_EQ(result.ToUint64() & 0xFF, 0xFFu);
+  EXPECT_EQ(result.ToUint64() & 0xFFU, 0xFFu);
   EXPECT_TRUE(result.is_signed);
 }
 
@@ -143,7 +143,7 @@ TEST(SignedUnsignedArithmetic, PowerNegativeBasePositiveExponent) {
   expr->rhs = MakeId(f.arena, "ne");
   auto result = EvalExpr(expr, f.ctx, f.arena);
 
-  EXPECT_EQ(result.ToUint64() & 0xFF, 0xE5u);
+  EXPECT_EQ(result.ToUint64() & 0xFFU, 0xE5u);
   EXPECT_TRUE(result.is_signed);
 }
 
@@ -187,7 +187,7 @@ TEST(SignedUnsignedArithmetic,
   expr->lhs = MakeId(f.arena, "n1a");
   expr->rhs = MakeId(f.arena, "n3a");
   auto result = EvalExpr(expr, f.ctx, f.arena);
-  EXPECT_EQ(result.ToUint64() & 0xFF, 0xFFu);
+  EXPECT_EQ(result.ToUint64() & 0xFFU, 0xFFu);
   EXPECT_TRUE(result.is_signed);
 }
 
@@ -214,7 +214,7 @@ TEST(SignedUnsignedArithmetic, SignedAdditionProducesSignedResult) {
                           MakeId(f.arena, "sb"));
   auto result = EvalExpr(expr, f.ctx, f.arena);
 
-  EXPECT_EQ(result.ToUint64() & 0xFF, 0xFBu);
+  EXPECT_EQ(result.ToUint64() & 0xFFU, 0xFBu);
   EXPECT_TRUE(result.is_signed);
 }
 
@@ -226,7 +226,7 @@ TEST(SignedUnsignedArithmetic, SignedSubtractionProducesSignedResult) {
                           MakeId(f.arena, "sb"));
   auto result = EvalExpr(expr, f.ctx, f.arena);
 
-  EXPECT_EQ(result.ToUint64() & 0xFF, 0xFEu);
+  EXPECT_EQ(result.ToUint64() & 0xFFU, 0xFEu);
   EXPECT_TRUE(result.is_signed);
 }
 
@@ -248,7 +248,7 @@ TEST(SignedUnsignedArithmetic, UnsignedAdditionProducesUnsignedResult) {
   auto* expr = MakeBinary(f.arena, TokenKind::kPlus, MakeId(f.arena, "ua"),
                           MakeId(f.arena, "ub"));
   auto result = EvalExpr(expr, f.ctx, f.arena);
-  EXPECT_EQ(result.ToUint64() & 0xFF, 0x2Cu);
+  EXPECT_EQ(result.ToUint64() & 0xFFU, 0x2Cu);
   EXPECT_FALSE(result.is_signed);
 }
 
@@ -310,7 +310,7 @@ TEST(SignedUnsignedArithmetic, SignedVarIdentifierPreservesSignedness) {
   MakeSignedVarAdv(f, "sv", 8, 0xFF);
   auto result = EvalExpr(MakeId(f.arena, "sv"), f.ctx, f.arena);
   EXPECT_TRUE(result.is_signed);
-  EXPECT_EQ(result.ToUint64() & 0xFF, 0xFFu);
+  EXPECT_EQ(result.ToUint64() & 0xFFU, 0xFFu);
 }
 
 TEST(SignedUnsignedArithmetic, UnsignedVarIdentifierPreservesUnsigned) {
@@ -318,7 +318,7 @@ TEST(SignedUnsignedArithmetic, UnsignedVarIdentifierPreservesUnsigned) {
   MakeVar(f, "uv", 8, 0xFF);
   auto result = EvalExpr(MakeId(f.arena, "uv"), f.ctx, f.arena);
   EXPECT_FALSE(result.is_signed);
-  EXPECT_EQ(result.ToUint64() & 0xFF, 0xFFu);
+  EXPECT_EQ(result.ToUint64() & 0xFFU, 0xFFu);
 }
 
 TEST(SignedUnsignedArithmetic, SignedNetPropagatesSignednessToSimVariable) {

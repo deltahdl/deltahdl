@@ -254,25 +254,25 @@ constexpr const char* kOutdatingCalls =
     "    w(de[0], 7);\n";
 
 TEST(PassByRef, AWriteThroughAnOutdatedDynamicArrayElementIsNotSeen) {
-  for (const auto& [kind, ret] :
+  for (const auto& [kKind, kRet] :
        {std::pair<const char*, const char*>{"task", ""},
         std::pair<const char*, const char*>{"function", "void "}}) {
     SimFixture f;
     std::string out = RunCapture(
-        OutdatedRefSrc(OutdatingBody(kind, ret), kOutdatingCalls), f);
-    EXPECT_EQ(out.substr(out.find('\n') + 1), "0 4 1 0 7 8 99 99\n") << kind;
+        OutdatedRefSrc(OutdatingBody(kKind, kRet), kOutdatingCalls), f);
+    EXPECT_EQ(out.substr(out.find('\n') + 1), "0 4 1 0 7 8 99 99\n") << kKind;
     EXPECT_FALSE(f.diag.HasErrors());
   }
 }
 
 TEST(PassByRef, DISABLED_AWriteThroughADeletedAssocElementLeavesItDeleted) {
-  for (const auto& [kind, ret] :
+  for (const auto& [kKind, kRet] :
        {std::pair<const char*, const char*>{"task", ""},
         std::pair<const char*, const char*>{"function", "void "}}) {
     SimFixture f;
     std::string out = RunCapture(
-        OutdatedRefSrc(OutdatingBody(kind, ret), kOutdatingCalls), f);
-    EXPECT_EQ(out.substr(0, out.find('\n') + 1), "0 0 0 0\n") << kind;
+        OutdatedRefSrc(OutdatingBody(kKind, kRet), kOutdatingCalls), f);
+    EXPECT_EQ(out.substr(0, out.find('\n') + 1), "0 0 0 0\n") << kKind;
     EXPECT_FALSE(f.diag.HasErrors());
   }
 }

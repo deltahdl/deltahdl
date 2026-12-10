@@ -39,8 +39,8 @@ TEST(EqualitySynthesis, EqualityCarriesItsResultInBitZeroAlone) {
   const auto* aig = synth.Lower(mod);
   ASSERT_NE(aig, nullptr);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(EvalAigOutputs(*aig, 5U | (5U << 4)), 1U);
-  EXPECT_EQ(EvalAigOutputs(*aig, 5U | (6U << 4)), 0U);
+  EXPECT_EQ(EvalAigOutputs(*aig, 5U | (5U << 4U)), 1U);
+  EXPECT_EQ(EvalAigOutputs(*aig, 5U | (6U << 4U)), 0U);
 }
 
 TEST(EqualitySynthesis,

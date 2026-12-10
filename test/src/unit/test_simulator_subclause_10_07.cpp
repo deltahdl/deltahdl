@@ -409,7 +409,7 @@ TEST(AssignmentExtensionTruncationSim, SignExtensionPropagatesUnknownSignBit) {
 
   EXPECT_EQ(var->value.width, 8u);
   EXPECT_FALSE(var->value.IsKnown());
-  EXPECT_EQ((var->value.words[0].bval >> 4) & 0xFull, 0xFull);
+  EXPECT_EQ((var->value.words[0].bval >> 4U) & 0xFull, 0xFull);
 }
 
 TEST(AssignmentExtensionTruncationSim, WideSignExtensionAcrossWordBoundary) {

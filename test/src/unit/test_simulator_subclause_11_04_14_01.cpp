@@ -153,9 +153,9 @@ TEST(StreamExpressionConcat, UnpackedArrayUnwrittenElementKeepsX) {
       f, "dst");
   ASSERT_NE(var, nullptr);
   EXPECT_FALSE(var->value.IsKnown());
-  EXPECT_EQ((var->value.words[0].aval >> 16) & 0xFFu, 0x11u);
+  EXPECT_EQ((var->value.words[0].aval >> 16U) & 0xFFu, 0x11u);
   EXPECT_EQ(var->value.words[0].aval & 0xFFu, 0x33u);
-  EXPECT_EQ((var->value.words[0].bval >> 8) & 0xFFu, 0xFFu);
+  EXPECT_EQ((var->value.words[0].bval >> 8U) & 0xFFu, 0xFFu);
 }
 
 TEST(StreamExpressionConcat, ArrayThenScalarAppendsToRight) {
@@ -415,7 +415,7 @@ TEST(StreamExpressionConcat, StructMemberXBitsStreamAsX) {
   ASSERT_NE(var, nullptr);
   EXPECT_FALSE(var->value.IsKnown());
   EXPECT_EQ(var->value.words[0].bval & 0xFFFFu, 0x0F00u);
-  EXPECT_EQ((var->value.words[0].aval >> 12) & 0xFu, 0xAu);
+  EXPECT_EQ((var->value.words[0].aval >> 12U) & 0xFu, 0xAu);
   EXPECT_EQ(var->value.words[0].aval & 0xFFu, 0x5Au);
 }
 

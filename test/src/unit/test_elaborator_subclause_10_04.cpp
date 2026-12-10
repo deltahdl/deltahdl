@@ -209,12 +209,12 @@ TEST(ProceduralAssignmentElaboration,
       f);
   const std::pair<const char*, uint32_t> kReports[] = {
       {"A", 5}, {"B", 6}, {"A", 7}};
-  for (const auto& [name, line] : kReports) {
+  for (const auto& [kName, kLine] : kReports) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("assignment of constant '{}', which is not a variable",
-                    name),
-        line, "10.4"));
+                    kName),
+        kLine, "10.4"));
   }
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "of constant", 8, "10.4"));
 }

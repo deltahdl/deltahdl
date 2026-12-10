@@ -690,10 +690,10 @@ std::string InputOnlyTwin(std::string src) {
   constexpr std::pair<std::string_view, std::string_view> kEdits[] = {
       {"output int o); o = 1; return 1;", "int o); return o;"},
       {"(output int o)", "(input int o)"}};
-  for (const auto& [from, to] : kEdits) {
-    for (size_t at = src.find(from); at != std::string::npos;
-         at = src.find(from, at + to.size())) {
-      src.replace(at, from.size(), to);
+  for (const auto& [kFrom, kTo] : kEdits) {
+    for (size_t at = src.find(kFrom); at != std::string::npos;
+         at = src.find(kFrom, at + kTo.size())) {
+      src.replace(at, kFrom.size(), kTo);
     }
   }
   return src;

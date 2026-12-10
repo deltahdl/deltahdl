@@ -18,10 +18,10 @@ void ExpectEachReported(const std::string& src,
                         const char* subclause) {
   ElabFixture f;
   ElaborateSrc(src, f);
-  for (const auto& [text, report] : cases) {
-    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), report,
-                              LineHolding(src, text), subclause))
-        << text;
+  for (const auto& [kText, kReport] : cases) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kReport,
+                              LineHolding(src, kText), subclause))
+        << kText;
   }
 }
 

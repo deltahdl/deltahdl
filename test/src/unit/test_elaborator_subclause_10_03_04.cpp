@@ -348,10 +348,10 @@ TEST(DriveStrengthElaboration,
 }
 
 TEST(DriveStrengthElaboration, DriveStrengthInAnInterfaceOrProgramIsChecked) {
-  for (const auto& [kind, instantiation] :
+  for (const auto& [kKind, kInstantiation] :
        {std::pair{"interface", "module top;\n  m u();\nendmodule\n"},
         std::pair{"program", ""}}) {
-    const std::string kSrc = std::string(kind) +
+    const std::string kSrc = std::string(kKind) +
                              " m;\n"
                              "  wire [3:0] w;\n"
                              "  supply0 s;\n"
@@ -360,7 +360,7 @@ TEST(DriveStrengthElaboration, DriveStrengthInAnInterfaceOrProgramIsChecked) {
                              "  assign (strong0, weak1) s = 1'b1;\n"
                              "  assign (strong0, weak1) n = 1'b1;\n"
                              "end" +
-                             kind + "\n" + instantiation;
+                             kKind + "\n" + kInstantiation;
     ElabFixture f;
     ElaborateSrc(kSrc, f);
     EXPECT_TRUE(

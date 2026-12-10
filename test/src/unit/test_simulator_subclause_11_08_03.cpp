@@ -103,23 +103,23 @@ TEST(AssignEvalSteps, UnsignedSourceZeroExtendsThroughContinuousAssignment) {
 TEST(AssignEvalSteps, SignedWideRhsSignExtendsAcrossWords) {
   SimFixture f;
   auto val = MakeLogic4Vec(f.arena, 70);
-  val.words[1].aval = uint64_t{1} << 5;
+  val.words[1].aval = uint64_t{1} << 5U;
   val.is_signed = true;
   auto result = ResizeToWidth(val, 130, f.arena);
   EXPECT_EQ(result.width, 130u);
   EXPECT_EQ(result.words[0].aval, 0u);
-  EXPECT_EQ(result.words[1].aval, ~uint64_t{0} << 5);
+  EXPECT_EQ(result.words[1].aval, ~uint64_t{0} << 5U);
   EXPECT_EQ(result.words[2].aval, 0x3u);
 }
 
 TEST(AssignEvalSteps, UnsignedWideRhsZeroExtendsAcrossWords) {
   SimFixture f;
   auto val = MakeLogic4Vec(f.arena, 70);
-  val.words[1].aval = uint64_t{1} << 5;
+  val.words[1].aval = uint64_t{1} << 5U;
   val.is_signed = false;
   auto result = ResizeToWidth(val, 130, f.arena);
   EXPECT_EQ(result.width, 130u);
-  EXPECT_EQ(result.words[1].aval, uint64_t{1} << 5);
+  EXPECT_EQ(result.words[1].aval, uint64_t{1} << 5U);
   EXPECT_EQ(result.words[2].aval, 0u);
 }
 

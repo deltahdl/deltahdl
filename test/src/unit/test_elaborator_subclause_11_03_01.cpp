@@ -744,7 +744,7 @@ TEST(RealOperandElaboration,
       "  parameter real P = 1.5;\n"
       "  typedef struct { real rv; } st_t; st_t st;\n"
       "  logic [15:0] v;\n";
-  for (const auto& [item, message] :
+  for (const auto& [kItem, kMessage] :
        {std::pair{"  wire [15:0] w = {r, a};\n", "concatenation"},
         std::pair{"  wire [15:0] w = {2{r}};\n", "replication"},
         std::pair{"  initial v = {s};\n", "concatenation"},
@@ -759,12 +759,13 @@ TEST(RealOperandElaboration,
                   "concatenation"},
         std::pair{"  initial fork v = {2{r}}; join\n", "replication"}}) {
     const std::string kSrc =
-        std::string("module t;\n") + kDecls + item + "endmodule\n";
+        std::string("module t;\n") + kDecls + kItem + "endmodule\n";
     ElabFixture f;
     ElaborateSrc(kSrc, f);
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
-        std::string(message) + " is not allowed on real operands", 6, "11.3.1"))
+        std::string(kMessage) + " is not allowed on real operands", 6,
+        "11.3.1"))
         << kSrc;
   }
 }

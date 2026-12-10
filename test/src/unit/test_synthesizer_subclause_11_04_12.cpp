@@ -19,8 +19,8 @@ TEST(ConcatenationSynthesis, ConcatenationPlacesEachOperandAtItsOwnOffset) {
       "endmodule\n",
       32, [](uint64_t v) {
         uint64_t a = v & 0x7u;
-        uint64_t b = (v >> 3) & 0x3u;
-        return (a << 2) | b;
+        uint64_t b = (v >> 3U) & 0x3u;
+        return (a << 2U) | b;
       });
 }
 
@@ -29,7 +29,7 @@ TEST(ConcatenationSynthesis, ConcatenatedLiteralCarriesItsOwnBits) {
       "module m(input [2:0] a, output logic [4:0] y);\n"
       "  assign y = {a, 2'b10};\n"
       "endmodule\n",
-      8, [](uint64_t a) { return (a << 2) | 2u; });
+      8, [](uint64_t a) { return (a << 2U) | 2u; });
 }
 
 TEST(ConcatenationSynthesis, NestedConcatenationJoinsAsOneVector) {
@@ -39,9 +39,9 @@ TEST(ConcatenationSynthesis, NestedConcatenationJoinsAsOneVector) {
       "endmodule\n",
       32, [](uint64_t v) {
         uint64_t a = v & 0x7u;
-        uint64_t b = (v >> 3) & 0x1u;
-        uint64_t c = (v >> 4) & 0x1u;
-        return (a << 2) | (b << 1) | c;
+        uint64_t b = (v >> 3U) & 0x1u;
+        uint64_t c = (v >> 4U) & 0x1u;
+        return (a << 2U) | (b << 1U) | c;
       });
 }
 
@@ -89,7 +89,7 @@ TEST(ConcatenationSynthesis, AShiftOperandKeepsItsOwnSizeAndType) {
       ModuleAssigningTo("output logic [7:0] y", "input signed [3:0] a",
                         "{a >>> 1, 4'b0}"),
       1, [](uint64_t a, uint64_t) -> uint64_t {
-        return ((a >> 1) | (a & 0x8u)) << 4;
+        return ((a >> 1U) | (a & 0x8u)) << 4U;
       });
 }
 
@@ -98,7 +98,7 @@ TEST(ConcatenationSynthesis, AnOperatorOperandIsAsLongAsItsLongerOperand) {
       "module m(input [7:0] a, output logic [8:0] y);\n"
       "  assign y = {a | 4'b0000, 1'b0};\n"
       "endmodule\n",
-      256, [](uint64_t a) -> uint64_t { return a << 1; });
+      256, [](uint64_t a) -> uint64_t { return a << 1U; });
 }
 
 TEST(ConcatenationSynthesis, ASumOfTwoNamesIsAsLongAsTheLongerName) {
@@ -108,22 +108,22 @@ TEST(ConcatenationSynthesis, ASumOfTwoNamesIsAsLongAsTheLongerName) {
       "endmodule\n",
       32, [](uint64_t v) -> uint64_t {
         uint64_t a = v & 0x7u;
-        uint64_t b = (v >> 3) & 0x3u;
-        return (((a + b) & 0x7u) << 3) | a;
+        uint64_t b = (v >> 3U) & 0x3u;
+        return (((a + b) & 0x7u) << 3U) | a;
       });
 }
 
 TEST(ConcatenationSynthesis, AComplementIsAsLongAsItsOperand) {
   ExpectAssignSweep(
       ModuleAssigningTo("output logic [4:0] y", "input [3:0] a", "{~a, 1'b0}"),
-      1, [](uint64_t a, uint64_t) -> uint64_t { return (~a & 0xFu) << 1; });
+      1, [](uint64_t a, uint64_t) -> uint64_t { return (~a & 0xFu) << 1U; });
 }
 
 TEST(ConcatenationSynthesis, ALogicalNegationIsOneBitLong) {
   ExpectAssignSweep(
       ModuleAssigningTo("output logic [4:0] y", "input [3:0] a", "{!a, a}"), 1,
       [](uint64_t a, uint64_t) -> uint64_t {
-        return ((a == 0 ? 1u : 0u) << 4) | a;
+        return ((a == 0 ? 1u : 0u) << 4U) | a;
       });
 }
 
@@ -132,7 +132,7 @@ TEST(ConcatenationSynthesis, AComparisonIsOneBitLong) {
       ModuleAssigningTo("output logic [4:0] y", "input [3:0] a, input [3:0] b",
                         "{a == b, a}"),
       16, [](uint64_t a, uint64_t b) -> uint64_t {
-        return ((a == b ? 1u : 0u) << 4) | a;
+        return ((a == b ? 1u : 0u) << 4U) | a;
       });
 }
 
@@ -141,7 +141,7 @@ TEST(ConcatenationSynthesis, ALogicalAndIsOneBitLong) {
       ModuleAssigningTo("output logic [4:0] y", "input [3:0] a, input [3:0] b",
                         "{a && b, a}"),
       16, [](uint64_t a, uint64_t b) -> uint64_t {
-        return ((a != 0 && b != 0 ? 1u : 0u) << 4) | a;
+        return ((a != 0 && b != 0 ? 1u : 0u) << 4U) | a;
       });
 }
 
@@ -152,7 +152,7 @@ TEST(ConcatenationSynthesis, AConditionalIsAsLongAsItsLongerArm) {
       "endmodule\n",
       512, [](uint64_t v) -> uint64_t {
         uint64_t a = v & 0xFFu;
-        return (v >> 8) != 0 ? a << 1 : 0;
+        return (v >> 8U) != 0 ? a << 1U : 0;
       });
 }
 

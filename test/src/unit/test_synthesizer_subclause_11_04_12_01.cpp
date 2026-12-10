@@ -16,7 +16,7 @@ TEST(ReplicationSynthesis, ReplicationJoinsThatManyCopiesOfItsOperand) {
       "module m(input [1:0] a, output logic [5:0] y);\n"
       "  assign y = {3{a}};\n"
       "endmodule\n",
-      4, [](uint64_t a) { return a | (a << 2) | (a << 4); });
+      4, [](uint64_t a) { return a | (a << 2U) | (a << 4U); });
 }
 
 TEST(ReplicationSynthesis, ReplicationInsideAConcatenationTakesItsOwnOffset) {
@@ -26,8 +26,8 @@ TEST(ReplicationSynthesis, ReplicationInsideAConcatenationTakesItsOwnOffset) {
       "endmodule\n",
       32, [](uint64_t v) {
         uint64_t a = v & 0x3u;
-        uint64_t b = (v >> 2) & 0x7u;
-        return (b << 4) | (a << 2) | a;
+        uint64_t b = (v >> 2U) & 0x7u;
+        return (b << 4U) | (a << 2U) | a;
       });
 }
 

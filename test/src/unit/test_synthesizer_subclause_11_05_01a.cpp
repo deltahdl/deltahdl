@@ -16,7 +16,7 @@ TEST(VectorSelect, BitSelectResolvesTheIndexAgainstTheDeclaredRange) {
       "module m(input [8:1] data, output y);\n"
       "  assign y = data[3];\n"
       "endmodule\n",
-      256, [](uint64_t data) { return (data >> 2) & 1u; });
+      256, [](uint64_t data) { return (data >> 2U) & 1u; });
 }
 
 TEST(VectorSelect, BitSelectOfAnAscendingVectorReachesTheOppositeEnd) {
@@ -24,7 +24,7 @@ TEST(VectorSelect, BitSelectOfAnAscendingVectorReachesTheOppositeEnd) {
       "module m(input [1:8] data, output y);\n"
       "  assign y = data[3];\n"
       "endmodule\n",
-      256, [](uint64_t data) { return (data >> 5) & 1u; });
+      256, [](uint64_t data) { return (data >> 5U) & 1u; });
 }
 
 TEST(VectorSelect, NonIndexedPartSelectCarriesTheAddressedBits) {
@@ -32,7 +32,7 @@ TEST(VectorSelect, NonIndexedPartSelectCarriesTheAddressedBits) {
       "module m(input [8:1] data, output [3:0] y);\n"
       "  assign y = data[8:5];\n"
       "endmodule\n",
-      256, [](uint64_t data) { return (data >> 4) & 0xFu; });
+      256, [](uint64_t data) { return (data >> 4U) & 0xFu; });
 }
 
 TEST(VectorSelect, IndexedPartSelectPlusAscendsFromItsBase) {
@@ -40,7 +40,7 @@ TEST(VectorSelect, IndexedPartSelectPlusAscendsFromItsBase) {
       "module m(input [8:1] data, output [3:0] y);\n"
       "  assign y = data[2+:4];\n"
       "endmodule\n",
-      256, [](uint64_t data) { return (data >> 1) & 0xFu; });
+      256, [](uint64_t data) { return (data >> 1U) & 0xFu; });
 }
 
 TEST(VectorSelect, IndexedPartSelectMinusDescendsFromItsBase) {
@@ -48,7 +48,7 @@ TEST(VectorSelect, IndexedPartSelectMinusDescendsFromItsBase) {
       "module m(input [8:1] data, output [3:0] y);\n"
       "  assign y = data[8-:4];\n"
       "endmodule\n",
-      256, [](uint64_t data) { return (data >> 4) & 0xFu; });
+      256, [](uint64_t data) { return (data >> 4U) & 0xFu; });
 }
 
 TEST(VectorSelect, SelectOfAnInternalNetResolvesAgainstItsDeclaration) {
@@ -58,7 +58,7 @@ TEST(VectorSelect, SelectOfAnInternalNetResolvesAgainstItsDeclaration) {
       "  assign w = a;\n"
       "  assign y = w[3];\n"
       "endmodule\n",
-      256, [](uint64_t a) { return (a >> 2) & 1u; });
+      256, [](uint64_t a) { return (a >> 2U) & 1u; });
 }
 
 TEST(VectorSelect, ContinuousAssignToAPartSelectWritesOnlyThoseBits) {
@@ -67,7 +67,7 @@ TEST(VectorSelect, ContinuousAssignToAPartSelectWritesOnlyThoseBits) {
       "  assign y[8:5] = a;\n"
       "  assign y[4:1] = ~a;\n"
       "endmodule\n",
-      16, [](uint64_t a) { return ((a & 0xFu) << 4) | (~a & 0xFu); });
+      16, [](uint64_t a) { return ((a & 0xFu) << 4U) | (~a & 0xFu); });
 }
 
 TEST(VectorSelect, ProceduralAssignToABitSelectWritesOnlyThatBit) {
@@ -87,7 +87,7 @@ TEST(VectorSelect, ConcatenationLvalueSplitLowersItsPartSelects) {
       "  assign {hi, lo} = word;\n"
       "endmodule\n",
       256, [](uint64_t word) {
-        return ((word >> 4) & 0xFu) | ((word & 0xFu) << 4);
+        return ((word >> 4U) & 0xFu) | ((word & 0xFu) << 4U);
       });
 }
 
@@ -98,7 +98,7 @@ TEST(VectorSelect, BitSelectByAVariableIndexChoosesAmongTheBits) {
       "endmodule\n",
       1024, [](uint64_t v) {
         uint64_t data = v & 0xFFu;
-        uint64_t s = (v >> 8) & 0x3u;
+        uint64_t s = (v >> 8U) & 0x3u;
         return (data >> (4 + s)) & 1u;
       });
 }
@@ -110,7 +110,7 @@ TEST(VectorSelect, IndexedPartSelectByAVariableBaseAscendsFromIt) {
       "endmodule\n",
       1024, [](uint64_t v) {
         uint64_t data = v & 0xFFu;
-        uint64_t s = (v >> 8) & 0x3u;
+        uint64_t s = (v >> 8U) & 0x3u;
         return (data >> (s + 2)) & 0x3u;
       });
 }
@@ -141,8 +141,8 @@ TEST(VectorSelect, SelectOverAnArithmeticExpressionCarriesItsBits) {
       "  assign {carry_out, sum_out} = ina + inb + carry_in;\n"
       "endmodule\n",
       512, [](uint64_t v) {
-        uint64_t sum = (v & 0xFu) + ((v >> 4) & 0xFu) + ((v >> 8) & 0x1u);
-        return ((sum >> 4) & 0x1u) | ((sum & 0xFu) << 1);
+        uint64_t sum = (v & 0xFu) + ((v >> 4U) & 0xFu) + ((v >> 8U) & 0x1u);
+        return ((sum >> 4U) & 0x1u) | ((sum & 0xFu) << 1U);
       });
 }
 
@@ -151,7 +151,7 @@ TEST(VectorSelect, SelectOverAConcatenationCrossesItsOperands) {
       "module m(input [1:0] a, input [1:0] b, output [1:0] y);\n"
       "  assign y = {a, b}[2:1];\n"
       "endmodule\n",
-      16, [](uint64_t v) { return ((v & 0x1u) << 1) | ((v >> 3) & 0x1u); });
+      16, [](uint64_t v) { return ((v & 0x1u) << 1U) | ((v >> 3U) & 0x1u); });
 }
 
 }  // namespace

@@ -238,7 +238,7 @@ TEST(StructPatternSimulation, StructTypeKeyedPattern) {
       f, "m");
   ASSERT_NE(var, nullptr);
 
-  EXPECT_EQ(var->value.ToUint64(), uint64_t{99} << 8);
+  EXPECT_EQ(var->value.ToUint64(), uint64_t{99} << 8U);
 }
 
 TEST(StructPatternElaboration, TypedefTypeKeyCoversMembers) {

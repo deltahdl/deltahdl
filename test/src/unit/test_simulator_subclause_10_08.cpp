@@ -110,7 +110,7 @@ TEST(AssignmentLikeContextSim, OutputPortAssignLikeContext) {
 
   auto* wide = f.ctx.FindVariable("wide");
   if (wide) {
-    EXPECT_EQ(wide->value.ToUint64() & 0xF, 0xAu);
+    EXPECT_EQ(wide->value.ToUint64() & 0xFU, 0xAu);
   }
 }
 
@@ -382,7 +382,7 @@ TEST(AssignmentLikeContextSim, InterfaceParameterValueAndOverrideTakeTheType) {
 }
 
 TEST(AssignmentLikeContextSim, ProgramParameterValueAndOverrideTakeTheType) {
-  for (const auto& [instance, expected] :
+  for (const auto& [kInstance, kExpected] :
        {std::pair{"  pr q();\n", "d 8\n"},
         std::pair{"  pr #(.P(12'h0E9), .Q('{1, 9})) q();\n", "9 9\n"}}) {
     const std::string kSrc =
@@ -392,9 +392,9 @@ TEST(AssignmentLikeContextSim, ProgramParameterValueAndOverrideTakeTheType) {
             "  initial $display(\"%h %0d\", P, Q[1]);\n"
             "endprogram\n"
             "module t;\n") +
-        instance + "endmodule\n";
+        kInstance + "endmodule\n";
     SimFixture f;
-    EXPECT_EQ(RunCapture(kSrc, f), expected) << kSrc;
+    EXPECT_EQ(RunCapture(kSrc, f), kExpected) << kSrc;
     EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
   }
 }
@@ -425,7 +425,7 @@ TEST(AssignmentLikeContextSim,
      DISABLED_PatternConnectedToAnUnpackedArrayInputPort) {
   constexpr const char* kReadThroughTheInstance =
       "  initial #1 $display(\"%0d\", u.arr[1]);\n";
-  for (const auto& [declaration, reader] :
+  for (const auto& [kDeclaration, kReader] :
        {std::pair{"module s(input var int arr[2]); endmodule\n",
                   kReadThroughTheInstance},
         std::pair{"interface s(input var int arr[2]); endinterface\n",
@@ -434,10 +434,10 @@ TEST(AssignmentLikeContextSim,
                   "  initial #1 $display(\"%0d\", arr[1]);\n"
                   "endprogram\n",
                   ""}}) {
-    const std::string kSrc = std::string(declaration) +
+    const std::string kSrc = std::string(kDeclaration) +
                              "module t;\n"
                              "  s u(.arr('{1, 2}));\n" +
-                             reader + "endmodule\n";
+                             kReader + "endmodule\n";
     SimFixture f;
     EXPECT_EQ(RunCapture(kSrc, f), "2\n") << kSrc;
     EXPECT_FALSE(f.diag.HasErrors()) << kSrc;

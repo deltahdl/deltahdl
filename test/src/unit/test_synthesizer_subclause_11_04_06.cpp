@@ -13,7 +13,7 @@ TEST(WildcardEqualitySynthesis,
   ExpectAssignSweep(
       ModuleAssigning("input [3:0] a", "a ==? 4'b10?z"), 1,
       [](uint64_t a, uint64_t) -> uint64_t {
-        return (((a >> 3) & 1U) == 1U && ((a >> 2) & 1U) == 0U) ? 1U : 0U;
+        return (((a >> 3U) & 1U) == 1U && ((a >> 2U) & 1U) == 0U) ? 1U : 0U;
       });
 }
 
@@ -22,7 +22,7 @@ TEST(WildcardEqualitySynthesis,
   ExpectAssignSweep(
       ModuleAssigning("input [3:0] a", "a !=? 4'b10?z"), 1,
       [](uint64_t a, uint64_t) -> uint64_t {
-        return (((a >> 3) & 1U) == 1U && ((a >> 2) & 1U) == 0U) ? 0U : 1U;
+        return (((a >> 3U) & 1U) == 1U && ((a >> 2U) & 1U) == 0U) ? 0U : 1U;
       });
 }
 

@@ -499,11 +499,11 @@ TEST(ClassIndexAssocArrayElaboration,
   }
   const std::pair<const char*, const char*> kAccepted[] = {
       {"o", "pf"}, {"d", "null"}, {"null", "pf"}};
-  for (const auto& [kEy, kPackageKey] : kAccepted) {
+  for (const auto& [kKey, kPackageKey] : kAccepted) {
     ElabFixture f;
-    auto* design = ElaborateSrc(TypedefArraySource(kEy, kPackageKey), f);
-    ASSERT_NE(design, nullptr) << kEy;
-    EXPECT_FALSE(f.diag.HasErrors()) << kEy;
+    auto* design = ElaborateSrc(TypedefArraySource(kKey, kPackageKey), f);
+    ASSERT_NE(design, nullptr) << kKey;
+    EXPECT_FALSE(f.diag.HasErrors()) << kKey;
   }
 }
 

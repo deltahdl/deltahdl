@@ -144,7 +144,7 @@ TEST(ArgumentBindingElaboration,
       "    x = i.f(.a(2));\n");
   ElabFixture f;
   ElaborateSrc(kSrc, f);
-  for (const auto& [text, callee] :
+  for (const auto& [kText, kCallee] :
        {std::pair<const char*, const char*>{"c.me(.b(2));", "me"},
         {"C::sm(.b(2));", "sm"},
         {"c.tm(.b(2));", "tm"},
@@ -153,9 +153,9 @@ TEST(ArgumentBindingElaboration,
         {"return me(.b(1));", "me"}}) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
-        std::string("missing argument 'a' in call to '") + callee + "'",
-        LineHolding(kSrc, text), "13.5.3"))
-        << text;
+        std::string("missing argument 'a' in call to '") + kCallee + "'",
+        LineHolding(kSrc, kText), "13.5.3"))
+        << kText;
   }
   for (const char* text : {"c.me(.a(2));", "pk::pf(.a(2));", "i.f(.a(2));"}) {
     EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), LineHolding(kSrc, text)))

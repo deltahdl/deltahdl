@@ -59,7 +59,7 @@ TEST(LogicalOperatorSynthesis, AnOperandIsSizedByItself) {
   ExpectAssignSweep(
       ModuleAssigningTo("output logic [7:0] y", "input [3:0] a", "!(a << 1)"),
       1, [](uint64_t a, uint64_t) -> uint64_t {
-        return ((a << 1) & 0xFu) == 0 ? 1 : 0;
+        return ((a << 1U) & 0xFu) == 0 ? 1 : 0;
       });
 }
 

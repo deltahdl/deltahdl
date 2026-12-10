@@ -19,7 +19,7 @@ TEST(StringLiteralPaddingSim, StringLiteralPaddedWithZeros) {
   ASSERT_NE(var, nullptr);
 
   EXPECT_EQ(var->value.words[0].aval, 0x00000048656c6c6fULL);
-  EXPECT_EQ(var->value.words[1].aval & 0xFFFF, 0x0000u);
+  EXPECT_EQ(var->value.words[1].aval & 0xFFFFU, 0x0000u);
 }
 
 TEST(StringLiteralPaddingSim, PaddingAffectsConcatComparison) {

@@ -48,7 +48,7 @@ TEST(QualifiedIfSynth, Unique0IfSynthesizes) {
       uint64_t a = pair[0];
       uint64_t b = pair[1];
       uint64_t expected = sel == 0 ? a : (sel == 1 ? b : uint64_t{0});
-      EXPECT_EQ(EvalAigOutputs(*aig, sel | (a << 2) | (b << 10)), expected)
+      EXPECT_EQ(EvalAigOutputs(*aig, sel | (a << 2U) | (b << 10U)), expected)
           << "sel = " << sel << ", a = " << a << ", b = " << b;
     }
   }

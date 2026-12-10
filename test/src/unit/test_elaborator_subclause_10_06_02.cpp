@@ -451,12 +451,12 @@ TEST(ForceReleaseElaboration, ForceOfAConstantIsReported) {
       f);
   const std::pair<const char*, uint32_t> kReports[] = {
       {"P", 6}, {"L", 7}, {"SP", 8}, {"A", 9}, {"L", 10}};
-  for (const auto& [name, line] : kReports) {
+  for (const auto& [kName, kLine] : kReports) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         std::format("force of constant '{}', which is not a variable or a net",
-                    name),
-        line, "10.6.2"));
+                    kName),
+        kLine, "10.6.2"));
   }
   EXPECT_FALSE(
       ReportedError(f.diag.Diagnostics(), "force of constant", 11, "10.6.2"));

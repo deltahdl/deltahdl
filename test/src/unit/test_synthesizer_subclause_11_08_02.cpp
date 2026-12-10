@@ -12,7 +12,7 @@ TEST(ComparisonOperandSizeSynthesis,
      AShiftComparedAgainstAWiderLiteralIsSizedToTheLiteral) {
   ExpectAssignSweep(ModuleAssigning("input [3:0] a", "(a << 1) == 5'd16"), 1,
                     [](uint64_t a, uint64_t) -> uint64_t {
-                      return ((a << 1) & 0x1Fu) == 16 ? 1 : 0;
+                      return ((a << 1U) & 0x1Fu) == 16 ? 1 : 0;
                     });
 }
 
@@ -22,7 +22,7 @@ TEST(ComparisonOperandSizeSynthesis,
       ModuleAssigningTo("output logic [7:0] y", "input [3:0] a, input [3:0] b",
                         "(a << 1) == b"),
       16, [](uint64_t a, uint64_t b) -> uint64_t {
-        return ((a << 1) & 0xFu) == b ? 1 : 0;
+        return ((a << 1U) & 0xFu) == b ? 1 : 0;
       });
 }
 
@@ -30,7 +30,7 @@ TEST(ComparisonOperandSizeSynthesis, TheWiderOfTwoComparedShiftsSizesBoth) {
   ExpectAssignSweep(
       ModuleAssigning("input [3:0] a, input [4:0] c", "(a << 1) == (c << 1)"),
       32, [](uint64_t a, uint64_t c) -> uint64_t {
-        return ((a << 1) & 0x1Fu) == ((c << 1) & 0x1Fu) ? 1 : 0;
+        return ((a << 1U) & 0x1Fu) == ((c << 1U) & 0x1Fu) ? 1 : 0;
       });
 }
 
@@ -40,7 +40,7 @@ TEST(ComparisonOperandSizeSynthesis,
       ModuleAssigning("input signed [3:0] a, input signed [3:0] b",
                       "(a >>> 1) == b"),
       16, [](uint64_t a, uint64_t b) -> uint64_t {
-        return ((a >> 1) | (a & 0x8u)) == b ? 1 : 0;
+        return ((a >> 1U) | (a & 0x8u)) == b ? 1 : 0;
       });
 }
 

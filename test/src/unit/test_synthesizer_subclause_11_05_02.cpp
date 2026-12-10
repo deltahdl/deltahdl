@@ -81,7 +81,7 @@ TEST(ArrayAddressing, BitSelectOfAnElementResolvesAgainstThePackedRange) {
       "  assign mem[2] = a;\n"
       "  assign y = mem[2][3];\n"
       "endmodule\n",
-      256, [](uint64_t a) { return (a >> 2) & 1u; });
+      256, [](uint64_t a) { return (a >> 2U) & 1u; });
 }
 
 TEST(ArrayAddressing, WriteToOneElementLeavesTheOtherElementsAlone) {
@@ -111,7 +111,7 @@ TEST(ArrayAddressing, ElementOfAnArrayPortDoesNotCarryAnotherElement) {
       "module m(input [3:0] mem [1:2], output [3:0] y);\n"
       "  assign y = mem[2];\n"
       "endmodule\n",
-      256, [](uint64_t v) { return (v >> 4) & 0xFu; });
+      256, [](uint64_t v) { return (v >> 4U) & 0xFu; });
 }
 
 TEST(ArrayAddressing, ArrayPortAddressResolvesAgainstTheDeclaredAddressRange) {
@@ -127,7 +127,7 @@ TEST(ArrayAddressing, ParameterSizedArrayPortIsAddressedRatherThanBitSelected) {
       "module m #(parameter int N = 2) (input [3:0] mem [N], output [3:0] y);\n"
       "  assign y = mem[1];\n"
       "endmodule\n",
-      256, [](uint64_t v) { return (v >> 4) & 0xFu; });
+      256, [](uint64_t v) { return (v >> 4U) & 0xFu; });
 }
 
 TEST(ArrayAddressing, ElementOfATwoDimensionalArrayCarriesWhatWasWrittenToIt) {

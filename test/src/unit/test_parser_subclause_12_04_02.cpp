@@ -314,11 +314,11 @@ constexpr std::pair<const char*, const char*> kProceduralPlaces[] = {
 };
 
 TEST(QualifiedIfParsing, AQualifiedElseIfIsReportedInEveryProceduralPlace) {
-  for (const auto& [head, tail] : kProceduralPlaces) {
+  for (const auto& [kHead, kTail] : kProceduralPlaces) {
     for (const char* inner : {"unique", "unique0", "priority"}) {
-      std::string src = std::string(head) +
+      std::string src = std::string(kHead) +
                         "    priority if (a) x = 1;\n    else " + inner +
-                        " if (b) x = 2;\n" + tail;
+                        " if (b) x = 2;\n" + kTail;
       auto r = Parse(src);
       EXPECT_TRUE(ReportedError(r.diags,
                                 "unique, unique0, or priority cannot appear "
@@ -330,11 +330,11 @@ TEST(QualifiedIfParsing, AQualifiedElseIfIsReportedInEveryProceduralPlace) {
 }
 
 TEST(QualifiedIfParsing, AQualifiedIfInABlockAfterElseIsAcceptedInEveryPlace) {
-  for (const auto& [head, tail] : kProceduralPlaces) {
-    std::string src = std::string(head) +
+  for (const auto& [kHead, kTail] : kProceduralPlaces) {
+    std::string src = std::string(kHead) +
                       "    unique if (a) x = 1;\n"
                       "    else begin unique0 if (b) x = 2; end\n" +
-                      tail;
+                      kTail;
     auto r = Parse(src);
     ASSERT_NE(r.cu, nullptr);
     EXPECT_FALSE(r.has_errors) << src;

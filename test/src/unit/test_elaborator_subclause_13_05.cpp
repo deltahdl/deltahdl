@@ -680,17 +680,17 @@ TEST(SubroutineCallElaboration,
       "endmodule\n";
   ElabFixture f;
   ElaborateSrc(kSrc, f);
-  for (const auto& [text, callee] :
+  for (const auto& [kText, kCallee] :
        {std::pair<const char*, const char*>{"w.one(1, 2);", "one"},
         {"W::sone(1, 2);", "sone"},
         {"w.tone(1, 2);", "tone"},
         {"pk::one(1, 2);", "one"},
         {"p.one(1, 2);", "one"}}) {
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
-                              std::string("too many arguments to '") + callee +
+                              std::string("too many arguments to '") + kCallee +
                                   "': expected 1, got 2",
-                              LineHolding(kSrc, text), "13.5"))
-        << text;
+                              LineHolding(kSrc, kText), "13.5"))
+        << kText;
   }
   EXPECT_FALSE(
       ErrorOnLine(f.diag.Diagnostics(), LineHolding(kSrc, "w.one(1) + W")));

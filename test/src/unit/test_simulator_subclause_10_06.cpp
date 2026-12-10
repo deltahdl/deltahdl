@@ -148,7 +148,7 @@ TEST(ProceduralContinuousAssignSim, ForceAndAssignTakeTheTargetsWidth) {
       "endmodule\n";
   EXPECT_EQ(RunAndGet(src, "w"), 0x0100u);
   EXPECT_EQ(RunAndGet(src, "v"), 0x0100u);
-  EXPECT_EQ(RunAndGet(src, "hi") >> 4, 0xFu);
+  EXPECT_EQ(RunAndGet(src, "hi") >> 4U, 0xFu);
 }
 
 TEST(ProceduralContinuousAssignSim, AssignAndForcePatchAnAndGateIntoAnOrGate) {

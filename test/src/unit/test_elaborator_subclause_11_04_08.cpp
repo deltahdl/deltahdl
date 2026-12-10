@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+
 #include "elaborator/const_eval.h"
 #include "fixture_elaborator.h"
 #include "fixture_evaluator.h"
@@ -188,7 +190,7 @@ TEST(ConstEval, BinaryBitwiseXnorOfLocalparamFolds) {
   ASSERT_GE(design->top_modules[0]->params.size(), 2u);
   auto& b = design->top_modules[0]->params[1];
   EXPECT_EQ(b.name, "B");
-  EXPECT_EQ(b.resolved_value & 0xFF, 0x0F);
+  EXPECT_EQ(static_cast<uint64_t>(b.resolved_value) & 0xFFU, 0x0Fu);
 }
 
 TEST(ConstEval, UnaryBitwiseNotOfParameterFolds) {
@@ -204,7 +206,7 @@ TEST(ConstEval, UnaryBitwiseNotOfParameterFolds) {
   ASSERT_GE(design->top_modules[0]->params.size(), 2u);
   auto& q = design->top_modules[0]->params[1];
   EXPECT_EQ(q.name, "Q");
-  EXPECT_EQ(q.resolved_value & 0xFF, 0xF0);
+  EXPECT_EQ(static_cast<uint64_t>(q.resolved_value) & 0xFFU, 0xF0u);
 }
 
 }  // namespace

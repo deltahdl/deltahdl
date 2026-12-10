@@ -582,7 +582,7 @@ TEST(UnpackedArrayConcatSim, DISABLED_InputPortTakesTheConcatenation) {
 
 TEST(UnpackedArrayConcatSim,
      DISABLED_ParameterValueAndOverrideTakeTheConcatenation) {
-  for (const auto& [instance, expected] :
+  for (const auto& [kInstance, kExpected] :
        {std::pair{"  m u();\n", "1 2\n"},
         std::pair{"  m #(.P({3, 4})) u();\n", "3 4\n"}}) {
     const std::string kSrc =
@@ -591,9 +591,9 @@ TEST(UnpackedArrayConcatSim,
             "  initial $display(\"%0d %0d\", P[0], P[1]);\n"
             "endmodule\n"
             "module t;\n") +
-        instance + "endmodule\n";
+        kInstance + "endmodule\n";
     SimFixture f;
-    EXPECT_EQ(RunCapture(kSrc, f), expected) << kSrc;
+    EXPECT_EQ(RunCapture(kSrc, f), kExpected) << kSrc;
     EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
   }
 }

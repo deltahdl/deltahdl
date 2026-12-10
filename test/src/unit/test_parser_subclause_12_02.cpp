@@ -242,13 +242,13 @@ TEST(ProceduralStatementContainment,
       {"interface", "endinterface"},
       {"program", "endprogram"},
       {"checker", "endchecker"}};
-  for (const auto& [open, close] : kElements) {
-    std::string src = std::string(open) +
+  for (const auto& [kOpen, kClose] : kElements) {
+    std::string src = std::string(kOpen) +
                       " s;\n"
                       "  if (1) begin : a end\n"
                       "  for (genvar i = 0; i < 2; i++) begin : b end\n"
                       "  case (1) default: begin : c end endcase\n" +
-                      close + "\n";
+                      kClose + "\n";
     SCOPED_TRACE(src);
     auto r = Parse(src);
     ASSERT_NE(r.cu, nullptr);

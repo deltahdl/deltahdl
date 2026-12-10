@@ -576,10 +576,10 @@ TEST(FunctionReturnElaboration,
        "  x = vf();\nendfunction\nmodule t;\nendmodule\n",
        "x = vf()"},
   };
-  for (const auto& [src, marker] : kReports) {
-    SCOPED_TRACE(src);
+  for (const auto& [kSrc, kMarker] : kReports) {
+    SCOPED_TRACE(kSrc);
     EXPECT_TRUE(
-        ReportedAtMarker({src.c_str(), marker, kVoidOperand, "13.4.1"}));
+        ReportedAtMarker({kSrc.c_str(), kMarker, kVoidOperand, "13.4.1"}));
   }
 }
 
@@ -661,10 +661,10 @@ TEST(FunctionReturnElaboration,
        "module t;\n  c u1();\n  wire w;\n  assign w = u1.vf();\nendmodule\n",
        "w = u1.vf()"},
   };
-  for (const auto& [src, marker] : kReports) {
-    SCOPED_TRACE(src);
+  for (const auto& [kSrc, kMarker] : kReports) {
+    SCOPED_TRACE(kSrc);
     EXPECT_TRUE(
-        ReportedAtMarker({src.c_str(), marker, kVoidOperand, "13.4.1"}));
+        ReportedAtMarker({kSrc.c_str(), kMarker, kVoidOperand, "13.4.1"}));
   }
 }
 

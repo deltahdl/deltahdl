@@ -256,7 +256,7 @@ TEST(AssignInExprElaboration, AssignmentInATypeReferenceOfABlockingAssign) {
 
 TEST(AssignInExprElaboration,
      DISABLED_AssignmentInAnElaborationTimeExpressionIsReported) {
-  for (const auto& [src, line] :
+  for (const auto& [kSrc, kLine] :
        {std::pair{"module t; parameter int a = 1, b = 2;\n"
                   "  if ((a = b)) begin : g end\n"
                   "endmodule\n",
@@ -310,12 +310,12 @@ TEST(AssignInExprElaboration,
                   "endmodule\n",
                   2}}) {
     ElabFixture f;
-    ElaborateSrcAllowingParseErrors(src, f);
+    ElaborateSrcAllowingParseErrors(kSrc, f);
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         "assignment operator within expression is illegal in this context",
-        line, "11.3.6"))
-        << src;
+        kLine, "11.3.6"))
+        << kSrc;
   }
 }
 

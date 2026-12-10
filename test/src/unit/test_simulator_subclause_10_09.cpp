@@ -70,7 +70,7 @@ TEST(AssignmentPatternSimulation, SizedLiterals) {
   auto result = EvalExpr(expr, f.ctx, f.arena);
 
   EXPECT_EQ(result.width, 64u);
-  uint64_t expected = (uint64_t{5} << 32) | 10;
+  uint64_t expected = (uint64_t{5} << 32U) | 10U;
   EXPECT_EQ(result.ToUint64(), expected);
 }
 
@@ -386,7 +386,7 @@ TEST(AssignmentPatternSim, TypeParameterPatternTakesTheParametersType) {
     const char* src;
     const char* expected;
   };
-  for (const auto& [src, expected] :
+  for (const auto& [kSrc, kExpected] :
        {Case{"typedef int pair_t [2];\n"
              "module t #(parameter type T = pair_t);\n"
              "  int x [2] = '{7, 8};\n"
@@ -427,8 +427,8 @@ TEST(AssignmentPatternSim, TypeParameterPatternTakesTheParametersType) {
              "endmodule\n",
              "1234\n"}}) {
     SimFixture f;
-    EXPECT_EQ(RunCapture(src, f), expected) << src;
-    EXPECT_FALSE(f.diag.HasErrors()) << src;
+    EXPECT_EQ(RunCapture(kSrc, f), kExpected) << kSrc;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
   }
 }
 
@@ -437,7 +437,7 @@ TEST(AssignmentPatternSim, DISABLED_SelfDeterminedPatternTakesThePrefixesType) {
     const char* src;
     const char* expected;
   };
-  for (const auto& [src, expected] :
+  for (const auto& [kSrc, kExpected] :
        {Case{"module t;\n"
              "  typedef logic [1:0][3:0] T2;\n"
              "  logic [1:0][3:0] v;\n"
@@ -492,8 +492,8 @@ TEST(AssignmentPatternSim, DISABLED_SelfDeterminedPatternTakesThePrefixesType) {
              "module t; P p(); endmodule\n",
              "12 34\n"}}) {
     SimFixture f;
-    EXPECT_EQ(RunCapture(src, f), expected) << src;
-    EXPECT_FALSE(f.diag.HasErrors()) << src;
+    EXPECT_EQ(RunCapture(kSrc, f), kExpected) << kSrc;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
   }
 }
 

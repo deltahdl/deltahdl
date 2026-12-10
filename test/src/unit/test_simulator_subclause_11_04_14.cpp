@@ -237,8 +237,9 @@ TEST(StreamingOperatorSim,
       f, "out");
   ASSERT_NE(var, nullptr);
   ASSERT_EQ(var->value.nwords, 2u);
-  EXPECT_EQ(var->value.words[1].aval, uint64_t{0x00000003} << 32 | 0x00000002);
-  EXPECT_EQ(var->value.words[0].aval, uint64_t{0x00000001} << 32);
+  EXPECT_EQ(var->value.words[1].aval,
+            uint64_t{0x00000003} << 32U | 0x00000002U);
+  EXPECT_EQ(var->value.words[0].aval, uint64_t{0x00000001} << 32U);
 }
 
 TEST(StreamingOperatorSim,
@@ -271,8 +272,9 @@ TEST(StreamingOperatorSim,
       f, "m");
   ASSERT_NE(var, nullptr);
   ASSERT_EQ(var->value.nwords, 2u);
-  EXPECT_EQ(var->value.words[1].aval, uint64_t{0x00000003} << 32 | 0x00000002);
-  EXPECT_EQ(var->value.words[0].aval, uint64_t{0x00000001} << 32);
+  EXPECT_EQ(var->value.words[1].aval,
+            uint64_t{0x00000003} << 32U | 0x00000002U);
+  EXPECT_EQ(var->value.words[0].aval, uint64_t{0x00000001} << 32U);
 }
 
 TEST(StreamingConcatSim, StreamLeftAlignsInEveryFixedSizeTarget) {

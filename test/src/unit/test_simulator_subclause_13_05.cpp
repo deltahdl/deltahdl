@@ -967,10 +967,10 @@ TEST(SubroutineCallArgWriteback,
        "endmodule\n",
        "0a 55 ff 7\n"},
   };
-  for (const auto& [source, expected] : kCases) {
-    SCOPED_TRACE(source);
+  for (const auto& [kSource, kExpected] : kCases) {
+    SCOPED_TRACE(kSource);
     SimFixture f;
-    EXPECT_EQ(RunCapture(source, f), expected);
+    EXPECT_EQ(RunCapture(kSource, f), kExpected);
     EXPECT_FALSE(f.diag.HasErrors());
   }
 }

@@ -219,7 +219,7 @@ TEST(DefaultArgumentElaboration,
       "endmodule\n";
   ElabFixture f;
   ElaborateSrc(kSrc, f);
-  for (const auto& [text, callee] :
+  for (const auto& [kText, kCallee] :
        {std::pair<const char*, const char*>{"h.get();", "get"},
         {"h.get(, 3);", "get"},
         {"K::sget();", "sget"},
@@ -228,9 +228,9 @@ TEST(DefaultArgumentElaboration,
         {"b.get();", "get"}}) {
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
-        std::string("missing argument 'k' in call to '") + callee + "'",
-        LineHolding(kSrc, text), "13.5.3"))
-        << text;
+        std::string("missing argument 'k' in call to '") + kCallee + "'",
+        LineHolding(kSrc, kText), "13.5.3"))
+        << kText;
   }
   EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(),
                            LineHolding(kSrc, "h.get(2) + q::get(2)")));

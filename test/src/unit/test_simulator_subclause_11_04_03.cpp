@@ -356,7 +356,7 @@ TEST(EvalOp, NegativeBaseZeroExponentReturnsOne) {
   auto* expr = MakeBinary(f.arena, TokenKind::kPower, MakeId(f.arena, "nb"),
                           MakeId(f.arena, "ze"));
   auto result = EvalExpr(expr, f.ctx, f.arena);
-  EXPECT_EQ(result.ToUint64() & 0xFF, 1u);
+  EXPECT_EQ(result.ToUint64() & 0xFFU, 1u);
 }
 
 TEST(EvalOp, SignedDivisionTruncatesTowardZero) {
@@ -499,7 +499,7 @@ TEST(EvalOp, WideMultiplicationReachesTheSecondWord) {
   ASSERT_NE(r, nullptr);
   ASSERT_GE(r->value.nwords, 2u);
   EXPECT_EQ(r->value.words[0].aval, 0u);
-  EXPECT_EQ(r->value.words[1].aval, uint64_t{1} << 16);
+  EXPECT_EQ(r->value.words[1].aval, uint64_t{1} << 16U);
 }
 
 TEST(EvalOp, WideDivisionReadsTheWholeDividend) {
@@ -516,7 +516,7 @@ TEST(EvalOp, WideDivisionReadsTheWholeDividend) {
       f, "r");
   ASSERT_NE(r, nullptr);
   ASSERT_GE(r->value.nwords, 2u);
-  EXPECT_EQ(r->value.words[0].aval, uint64_t{1} << 40);
+  EXPECT_EQ(r->value.words[0].aval, uint64_t{1} << 40U);
   EXPECT_EQ(r->value.words[1].aval, 0u);
 }
 

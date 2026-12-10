@@ -67,7 +67,7 @@ TEST(IfConditionSynthesis, TheConditionIsSizedByItself) {
       "  end\n"
       "endmodule\n",
       16,
-      [](uint64_t a) -> uint64_t { return ((a << 1) & 0xFu) != 0 ? 1 : 0; });
+      [](uint64_t a) -> uint64_t { return ((a << 1U) & 0xFu) != 0 ? 1 : 0; });
 }
 
 TEST(IfConditionSynthesis, AConditionOfUnknownWidthIsReported) {

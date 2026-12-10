@@ -101,14 +101,14 @@ TEST(SyncEventSim, SlicedClockingInputUsesSynchronousBitAtFixedIndex) {
   f.scheduler.Run();
 
   uint64_t snapshot = cmgr.GetSampledValue("dom", "sign");
-  uint64_t sync_bit = (snapshot >> kCapturedIndex) & 1;
+  uint64_t sync_bit = (snapshot >> kCapturedIndex) & 1U;
 
   sign->value = MakeLogic4VecVal(f.arena, 4, 0b0000);
   const uint32_t kReindexed = 3;
 
   EXPECT_EQ(cmgr.GetSampledValue("dom", "sign"), 0b1010u);
   EXPECT_EQ(sync_bit, 1u);
-  uint64_t live_reindexed_bit = (sign->value.ToUint64() >> kReindexed) & 1;
+  uint64_t live_reindexed_bit = (sign->value.ToUint64() >> kReindexed) & 1U;
   EXPECT_NE(sync_bit, live_reindexed_bit);
 }
 

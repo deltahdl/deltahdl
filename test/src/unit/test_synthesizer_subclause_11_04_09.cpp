@@ -38,22 +38,22 @@ TEST(ReductionSynthesis, ReductionNorLowersToTheComplementOfTheReductionOr) {
 TEST(ReductionSynthesis, ReductionXorLowersToTheParityOfItsOperandBits) {
   ExpectAssignSweep(ModuleAssigning("input [3:0] a", "^a"), 1,
                     [](uint64_t a, uint64_t) {
-                      return (a ^ (a >> 1) ^ (a >> 2) ^ (a >> 3)) & 1u;
+                      return (a ^ (a >> 1U) ^ (a >> 2U) ^ (a >> 3U)) & 1u;
                     });
 }
 
 TEST(ReductionSynthesis, ReductionXnorLowersToTheComplementOfTheReductionXor) {
-  ExpectAssignSweep(ModuleAssigning("input [3:0] a", "~^a"), 1,
-                    [](uint64_t a, uint64_t) {
-                      return ((a ^ (a >> 1) ^ (a >> 2) ^ (a >> 3)) & 1u) ^ 1u;
-                    });
+  ExpectAssignSweep(
+      ModuleAssigning("input [3:0] a", "~^a"), 1, [](uint64_t a, uint64_t) {
+        return ((a ^ (a >> 1U) ^ (a >> 2U) ^ (a >> 3U)) & 1u) ^ 1u;
+      });
 }
 
 TEST(ReductionSynthesis, ReductionXnorSpelledCaretTildeLowersLikeTildeCaret) {
-  ExpectAssignSweep(ModuleAssigning("input [3:0] a", "^~a"), 1,
-                    [](uint64_t a, uint64_t) {
-                      return ((a ^ (a >> 1) ^ (a >> 2) ^ (a >> 3)) & 1u) ^ 1u;
-                    });
+  ExpectAssignSweep(
+      ModuleAssigning("input [3:0] a", "^~a"), 1, [](uint64_t a, uint64_t) {
+        return ((a ^ (a >> 1U) ^ (a >> 2U) ^ (a >> 3U)) & 1u) ^ 1u;
+      });
 }
 
 TEST(ReductionSynthesis, AnOperandOfUnknownWidthIsReported) {

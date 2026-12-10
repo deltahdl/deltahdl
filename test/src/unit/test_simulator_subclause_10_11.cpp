@@ -421,7 +421,7 @@ TEST(NetAliasingSimulation, AliasesInAnInterfacesGenerateBlocks) {
 
 TEST(NetAliasingSimulation,
      DISABLED_AnInterfaceAliasOfAPortNetReachesTheConnectedNet) {
-  for (const auto& [src, expected] :
+  for (const auto& [kSrc, kExpected] :
        {std::pair{"interface bus(inout wire p);\n"
                   "  wire q; alias p = q; assign q = 1'b1;\n"
                   "endinterface\n"
@@ -435,8 +435,8 @@ TEST(NetAliasingSimulation,
                   "$display(\"%b\", n); endmodule\n",
                   "10\n"}}) {
     SimFixture f;
-    EXPECT_EQ(RunCapture(src, f), expected) << src;
-    EXPECT_FALSE(f.diag.HasErrors()) << src;
+    EXPECT_EQ(RunCapture(kSrc, f), kExpected) << kSrc;
+    EXPECT_FALSE(f.diag.HasErrors()) << kSrc;
   }
 }
 

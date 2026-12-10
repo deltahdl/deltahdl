@@ -10,29 +10,29 @@ namespace {
 
 TEST(ShiftSynthesis, LeftShiftByAConstantMovesEachBitUp) {
   ExpectAssignSweep(ModuleAssigning("input [3:0] a", "a << 1"), 1,
-                    [](uint64_t a, uint64_t) { return (a << 1) & 0xFu; });
+                    [](uint64_t a, uint64_t) { return (a << 1U) & 0xFu; });
 }
 
 TEST(ShiftSynthesis, RightShiftByAConstantMovesEachBitDown) {
   ExpectAssignSweep(ModuleAssigning("input [3:0] a", "a >> 1"), 1,
-                    [](uint64_t a, uint64_t) { return a >> 1; });
+                    [](uint64_t a, uint64_t) { return a >> 1U; });
 }
 
 TEST(ShiftSynthesis, LeftShiftFillsTheVacatedPositionsWithZeros) {
   ExpectAssignSweep(ModuleAssigning("input [3:0] a", "a << 2"), 1,
-                    [](uint64_t a, uint64_t) { return (a << 2) & 0xFu; });
+                    [](uint64_t a, uint64_t) { return (a << 2U) & 0xFu; });
 }
 
 TEST(ShiftSynthesis, ArithmeticRightShiftOfASignedOperandFillsWithTheSignBit) {
-  ExpectAssignSweep(ModuleAssigningTo("output logic signed [3:0] y",
-                                      "input signed [3:0] a", "a >>> 1"),
-                    1,
-                    [](uint64_t a, uint64_t) { return (a >> 1) | (a & 0x8u); });
+  ExpectAssignSweep(
+      ModuleAssigningTo("output logic signed [3:0] y", "input signed [3:0] a",
+                        "a >>> 1"),
+      1, [](uint64_t a, uint64_t) { return (a >> 1U) | (a & 0x8u); });
 }
 
 TEST(ShiftSynthesis, ArithmeticRightShiftOfAnUnsignedOperandFillsWithZeros) {
   ExpectAssignSweep(ModuleAssigning("input [3:0] a", "a >>> 1"), 1,
-                    [](uint64_t a, uint64_t) { return a >> 1; });
+                    [](uint64_t a, uint64_t) { return a >> 1U; });
 }
 
 TEST(ShiftSynthesis, ShiftByAVariableAmountShiftsByTheValueItCarries) {
@@ -43,7 +43,7 @@ TEST(ShiftSynthesis, ShiftByAVariableAmountShiftsByTheValueItCarries) {
 TEST(ShiftSynthesis, AnUnsignedOperandBesideTheShiftMakesItsResultUnsigned) {
   ExpectAssignSweep(
       ModuleAssigning("input signed [3:0] a, input [3:0] b", "(a >>> 1) | b"),
-      16, [](uint64_t a, uint64_t b) { return ((a >> 1) | b) & 0xFu; });
+      16, [](uint64_t a, uint64_t b) { return ((a >> 1U) | b) & 0xFu; });
 }
 
 TEST(ShiftSynthesis, TwoSignedOperandsLeaveTheShiftResultSigned) {
@@ -51,7 +51,7 @@ TEST(ShiftSynthesis, TwoSignedOperandsLeaveTheShiftResultSigned) {
       ModuleAssigning("input signed [3:0] a, input signed [3:0] b",
                       "(a >>> 1) | b"),
       16, [](uint64_t a, uint64_t b) {
-        return ((a >> 1) | (a & 0x8u) | b) & 0xFu;
+        return ((a >> 1U) | (a & 0x8u) | b) & 0xFu;
       });
 }
 
@@ -70,7 +70,7 @@ TEST(ShiftSynthesis, AnExpressionLeftOperandIsShiftedWhole) {
                       "(a + b) >>> 1"),
       16, [](uint64_t a, uint64_t b) {
         uint64_t sum = (a + b) & 0xFu;
-        return ((sum >> 1) | (sum & 0x8u)) & 0xFu;
+        return ((sum >> 1U) | (sum & 0x8u)) & 0xFu;
       });
 }
 

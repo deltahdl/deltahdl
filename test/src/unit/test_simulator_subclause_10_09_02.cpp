@@ -151,7 +151,7 @@ TEST(StructPatternSimulation, PositionalWithExpression) {
       "endmodule\n",
       f, "s");
   ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->value.ToUint64(), (uint64_t{1} << 32) | 3);
+  EXPECT_EQ(var->value.ToUint64(), (uint64_t{1} << 32U) | 3U);
 }
 
 TEST(StructPatternSimulation, MemberValueCoercedToMemberWidth) {
@@ -218,7 +218,7 @@ TEST(StructPatternSimulation, ThreeTierPrecedence) {
       f, "s");
   ASSERT_NE(var, nullptr);
 
-  uint64_t expected = (uint64_t{1} << 16) | (uint64_t{2} << 8) | 3;
+  uint64_t expected = (uint64_t{1} << 16U) | (uint64_t{2} << 8U) | 3U;
   EXPECT_EQ(var->value.ToUint64(), expected);
 }
 
@@ -238,7 +238,7 @@ TEST(StructPatternSimulation, TypeKeyMultipleFieldsPipeline) {
       f, "p");
   ASSERT_NE(var, nullptr);
 
-  EXPECT_EQ(var->value.ToUint64(), (uint64_t{42} << 32) | 42);
+  EXPECT_EQ(var->value.ToUint64(), (uint64_t{42} << 32U) | 42U);
 }
 
 TEST(StructPatternSimulation, ALogicKeyLeavesVectorMembersToTheDefault) {
@@ -481,7 +481,7 @@ TEST(StructPatternSim, ATypedefKeySetsTheMembersOfItsType) {
       "  end\n"
       "endmodule\n";
   EXPECT_EQ(RunAndGet(src, "s"), 0x0101u);
-  EXPECT_EQ(RunAndGet(src, "u"), uint64_t{0x07} << 32);
+  EXPECT_EQ(RunAndGet(src, "u"), uint64_t{0x07} << 32U);
 }
 
 TEST(StructPatternSim, AnIntKeyMatchesASignedBitVectorOfItsRange) {
@@ -490,7 +490,7 @@ TEST(StructPatternSim, AnIntKeyMatchesASignedBitVectorOfItsRange) {
       "  struct packed { bit signed [31:0] a; bit [31:0] b; } s;\n"
       "  initial s = '{int: 5, default: 0};\n"
       "endmodule\n";
-  EXPECT_EQ(RunAndGet(src, "s"), uint64_t{5} << 32);
+  EXPECT_EQ(RunAndGet(src, "s"), uint64_t{5} << 32U);
 }
 
 TEST(StructPatternSim, ATypeKeyMatchesOnlyAMemberOfItsPackedBounds) {
