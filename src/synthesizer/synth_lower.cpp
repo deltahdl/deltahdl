@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -565,7 +566,7 @@ void SynthLower::LowerCaseStmt(const Stmt* stmt, AigGraph& aig) {
     propagated_signed_ = saved_signed;
     MuxCaseBits(result_bits, case_bits, match, aig);
   }
-  signal_bits_ = result_bits;
+  signal_bits_ = std::move(result_bits);
 }
 
 static bool LowersToNothing(StmtKind kind) {

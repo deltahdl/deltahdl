@@ -172,7 +172,7 @@ bool ConstraintSolver::DrawAdmissibleRandc(
   }
   if (fresh.empty()) {
     history.clear();
-    fresh = admissible;
+    fresh = std::move(admissible);
   }
   std::uniform_int_distribution<size_t> pick(0, fresh.size() - 1);
   out = fresh[pick(rng_)];

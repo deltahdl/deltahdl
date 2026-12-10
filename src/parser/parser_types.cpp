@@ -358,7 +358,7 @@ bool Parser::TryParseNetDataType(DataType& dtype, bool has_intervening) {
     auto inner = ParseNamedType();
     ParsePackedDims(inner);
     ApplyNetInfo(inner, dtype);
-    dtype = inner;
+    dtype = std::move(inner);
     return true;
   }
 
@@ -366,7 +366,7 @@ bool Parser::TryParseNetDataType(DataType& dtype, bool has_intervening) {
     auto inner = ParseStructOrUnionType();
     ParsePackedDims(inner);
     ApplyNetInfo(inner, dtype);
-    dtype = inner;
+    dtype = std::move(inner);
     return true;
   }
 
@@ -381,14 +381,14 @@ bool Parser::TryParseNetDataType(DataType& dtype, bool has_intervening) {
   if (Check(TokenKind::kKwEnum)) {
     auto inner = ParseEnumType();
     ApplyNetInfo(inner, dtype);
-    dtype = inner;
+    dtype = std::move(inner);
     return true;
   }
 
   if (Match(TokenKind::kKwVirtual)) {
     auto inner = ParseVirtualInterfaceType();
     ApplyNetInfo(inner, dtype);
-    dtype = inner;
+    dtype = std::move(inner);
     return true;
   }
 

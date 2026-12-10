@@ -101,7 +101,7 @@ Expr* SolveFor(AssumeSet& set, Arena& arena) {
   Expr*& solve = set.solves[key];
   if (solve != nullptr) return solve;
   auto* constraints = arena.Create<ClassMember>();
-  constraints->constraint_exprs = key;
+  constraints->constraint_exprs = std::move(key);
   solve = RandomizeCall(set.args, constraints, arena);
   return solve;
 }

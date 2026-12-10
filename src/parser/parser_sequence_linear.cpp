@@ -514,7 +514,7 @@ struct ParserSeqLinearHelpers {
       if (!ParseLinearSeqCycleDelay(p, next)) return false;
       if (!ParseOperandClock(p, clock)) return false;
     }
-    body.clock_out = clock;
+    body.clock_out = std::move(clock);
     return true;
   }
 

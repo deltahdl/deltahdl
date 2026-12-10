@@ -6,6 +6,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -223,7 +224,7 @@ std::optional<Elaborator::VarArrayInfo> OperandArrayInfo(
   part.is_queue = false;
   part.elements_are_queues = false;
   part.declared_dims.clear();
-  part.unpacked_shape = sizes;
+  part.unpacked_shape = std::move(sizes);
   return part;
 }
 

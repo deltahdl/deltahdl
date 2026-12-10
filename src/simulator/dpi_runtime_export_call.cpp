@@ -90,7 +90,7 @@ DpiExportCallStatus DpiRuntime::CallExportFromImport(
   if (exp != nullptr && exp->is_task) {
     result = DpiArgValue::FromInt(DpiCurrentDisabledState() ? 1 : 0);
   }
-  if (out_result) *out_result = result;
+  if (out_result) *out_result = std::move(result);
   return DpiExportCallStatus::kOk;
 }
 

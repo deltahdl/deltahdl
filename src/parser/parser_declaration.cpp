@@ -1,4 +1,5 @@
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -228,7 +229,7 @@ bool ParserDataDeclHelpers::ReadTypeReferenceToADataType(Parser& p,
     if (!p.TryParseInlineAggregateType(referenced))
       referenced = p.ParseDataType();
     if (referenced.scope_name.empty() && p.Match(TokenKind::kRParen)) {
-      dtype = referenced;
+      dtype = std::move(referenced);
       return true;
     }
   }

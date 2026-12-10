@@ -5,6 +5,7 @@
 #include <optional>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -622,7 +623,7 @@ bool ExpandInstanceArray(
         InstanceArrayElementTerminals(saved, {mod, scope, arena}, array_len, p);
     elaborate_element(item);
   }
-  item->gate_terminals = saved;
+  item->gate_terminals = std::move(saved);
   return true;
 }
 

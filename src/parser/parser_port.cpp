@@ -52,7 +52,7 @@ struct ParserPortHelpers {
     if (found) return;
     PortDecl np = shape;
     np.name = name;
-    np.unpacked_dims = dims;
+    np.unpacked_dims = std::move(dims);
     np.default_value = init;
     np.loc = loc;
     if (mod.has_wildcard_ports) {

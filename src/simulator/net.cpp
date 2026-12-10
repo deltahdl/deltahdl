@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -480,13 +481,13 @@ static void ResolveAfterNetDelay(Net& net, const ContAssignDelays& delays,
   NetStrength target_strength = net.resolved_strength;
   std::vector<NetStrength> target_bits = net.bit_strengths;
   net.resolved_strength = shown_strength;
-  net.bit_strengths = shown_bits;
+  net.bit_strengths = std::move(shown_bits);
   if (net.pending_value && ValuesEqual(*net.pending_value, target)) return;
   ++net.delay_generation;
   net.pending_value.reset();
   if (ValuesEqual(shown->value, target)) {
     net.resolved_strength = target_strength;
-    net.bit_strengths = target_bits;
+    net.bit_strengths = std::move(target_bits);
     return;
   }
   net.pending_value = target;

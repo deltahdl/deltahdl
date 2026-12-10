@@ -100,7 +100,7 @@ void TakeEncodingKeyword(std::string_view line, RegionKeyReader* reader) {
   if (written.empty()) return;
   ProtectEncoding stated = ParseProtectEncoding(written);
   if (stated.enctype.empty()) return;
-  reader->encoding = stated;
+  reader->encoding = std::move(stated);
 }
 
 void TakeEncodedKeyLine(std::string_view line, const ProtectEncoding& encoding,

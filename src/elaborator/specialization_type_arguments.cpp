@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/source_loc.h"
@@ -92,7 +93,7 @@ class TypeArgumentReader : public ScopedWalk {
         type.scope_name == "std" && IsStdPackageSystemType(type.type_name);
     if (!kNamesAClassOfStd && !Scopes().NamesType(type, scope)) return;
     type.param_arg_name = argument.param_arg_name;
-    const_cast<DataType&>(argument) = type;
+    const_cast<DataType&>(argument) = std::move(type);
   }
 };
 

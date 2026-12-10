@@ -543,7 +543,7 @@ std::optional<std::vector<Expr*>> ResolveObjectOperand(
   whole.type_ref_expr = rewritten;
   std::vector<Expr*> dims =
       rewrite.resolve_outer(whole, rewrite.loc, rewrite.names);
-  dt = whole;
+  dt = std::move(whole);
   return dims;
 }
 
@@ -566,7 +566,7 @@ TypeRefResolver ResolverInRandomizedObject(
       probe.type_ref_expr = ObjectMemberProbe(*object, *member, arena);
       dims = resolve_outer(probe, loc, kNames);
       if (probe.type_ref_expr == nullptr) {
-        dt = probe;
+        dt = std::move(probe);
         return dims;
       }
       if (probe.type_ref_expr->asks_for_object_member) return dims;

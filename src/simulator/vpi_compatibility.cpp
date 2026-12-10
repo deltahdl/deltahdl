@@ -1,4 +1,5 @@
 #include <cstdarg>
+#include <utility>
 #include <vector>
 
 #include "simulator/sv_vpi_user.h"
@@ -111,7 +112,7 @@ VpiHandle VpiIterateInCompatibilityMode(int type, VpiHandle ref, int mode) {
   for (auto* object : iterator->children) {
     if (Vpi1364IterationKeeps(type, ref, object)) kept.push_back(object);
   }
-  iterator->children = kept;
+  iterator->children = std::move(kept);
   if (!iterator->children.empty()) return iterator;
   vpi_release_handle(delta::VpiHandleOf(iterator));
   return nullptr;

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -102,7 +103,7 @@ bool ResolveSubarraySelect(const Expr* sel, SimContext& ctx, Arena& arena,
     prefix += "[" + std::to_string(at) + "]";
     level = SubarrayInfo(level);
   }
-  sub = level;
+  sub = std::move(level);
   return true;
 }
 

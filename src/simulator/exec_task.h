@@ -166,7 +166,7 @@ struct ParkedAwait {
     WakeRelay relay = RelayWake(h, gate);
     slot = running;
     slot->frame = frame;
-    slot->gate = gate;
+    slot->gate = std::move(gate);
     if constexpr (std::is_same_v<Result, bool>) {
       if (!inner.await_suspend(relay.handle)) {
         relay.handle.destroy();

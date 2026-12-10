@@ -503,7 +503,8 @@ PropertyExprNode* ParserPropertySpecHelpers::ParseClockedTerm(Parser& p) {
   }
   if (clock.empty() || clock[0].signal == nullptr) return nullptr;
   auto* operand = ParsePropertyTerm(p);
-  if (operand != nullptr && operand->clock.empty()) operand->clock = clock;
+  if (operand != nullptr && operand->clock.empty())
+    operand->clock = std::move(clock);
   return operand;
 }
 

@@ -2,6 +2,7 @@
 
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "elaborator/type_eval.h"
@@ -68,7 +69,7 @@ DataType ResolveDpiTypeName(const DataType& type, const TypedefMap& typedefs) {
   for (int depth = 0; depth < 16 && dt.kind == DataTypeKind::kNamed; ++depth) {
     DataType builtin = TypeNameToDataType(dt.type_name);
     if (builtin.kind != DataTypeKind::kNamed) {
-      dt = builtin;
+      dt = std::move(builtin);
       break;
     }
     auto it = typedefs.find(dt.type_name);
