@@ -52,7 +52,7 @@ session and the files are recalled by relevance.
 - [A braced case leaves an uncovered brace](a-braced-case-leaves-an-uncovered-brace.md) — `case X: { …; break; }` leaves a `}` llvm-cov counts and nothing runs; move the work into a helper.
 - [Header templates are covered through the library](header-templates-are-covered-through-the-library.md) — drive one library caller through every branch; a test's own instantiation earns none.
 - [A switch needs a reachable default](switch-needs-a-reachable-default.md) — make one real case the `default`, or llvm-cov counts the implicit one as missed.
-- [assert-coverage is deprecated](assert-coverage-is-deprecated.md) — its open issues no longer matter; repurpose one in place of filing a new issue, preferring one that names the same file.
+- [assert-coverage is deprecated](assert-coverage-is-deprecated.md) — its open issues no longer matter; repurpose one in place of filing a new issue, preferring one that names the same file; `guard_bash.py` refuses any issue creation while one is open.
 
 ## Verification
 

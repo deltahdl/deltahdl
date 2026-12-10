@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import shlex
@@ -85,6 +86,19 @@ SIZED_SCOPE = ("src/", "test/", "lib/cpp/")
 SIZED_SUFFIXES = (".cpp", ".h")
 SIZE_EXEMPT = {"src/simulator/vpi_user.h"}
 LINE_LIMIT = 1000
+TAKEOVER_LABEL = "assert-coverage"
+GH_API = re.compile(COMMAND_START + r"gh\s+api\b([^;&|\n]*)", re.M)
+API_ISSUES = re.compile(r"(?:^|[\s\"'/])repos/[^\s/\"']+/[^\s/\"']+/issues/?(?=[\s\"'?]|$)")
+API_WRITE = re.compile(r"(?:^|\s)(?:-f|-F|--field|--raw-field|--input|-X\s*POST|--method[=\s]*POST)(?=\s|=|$)", re.I)
+API_CREATE_MUTATION = re.compile(r"\bcreateIssue\b")
+CREATE_ANYWHERE = re.compile(r"\bgh\b[\"',\s]+issue[\"',\s]+create\b")
+API_ANYWHERE = re.compile(r"\bgh\b[\"',\s]+api\b")
+RUNNER = re.compile(
+    r"(?:^|[;&|(`\s])(?:env|sudo|command|time|nohup|nice|exec|builtin|xargs|python3?|perl|ruby|node|sh|bash|zsh|"
+    r"eval|source)\b"
+)
+NAMED_FILE = re.compile(r"[\w./-]+\.(?:cpp|h|py|yml|yaml|sv|svh|v|txt|md|json|cmake)\b")
+SHOWN_TAKEOVERS = 8
 
 
 def git(root, *args):
@@ -395,6 +409,59 @@ def option_texts(command, start, tokens, stop, prior):
     return texts, problems
 
 
+def open_takeovers(root):
+    listing = subprocess.run(
+        ["gh", "issue", "list", "--label", TAKEOVER_LABEL, "--state", "open", "--limit", "1000",
+         "--json", "number,title"],
+        cwd=root, capture_output=True, text=True, check=False,
+    )
+    if listing.returncode != 0:
+        return None
+    try:
+        return sorted(json.loads(listing.stdout or "[]"), key=lambda issue: issue["number"])
+    except ValueError:
+        return None
+
+
+def names_file(title, names):
+    return any(re.search(r"(?<![\w.-])" + re.escape(name) + r"(?![\w.-])", title) for name in names)
+
+
+def takeover_problems(root, texts):
+    issues = open_takeovers(root)
+    if issues is None:
+        return [f"The hook could not list the open {TAKEOVER_LABEL} issues with gh, so it cannot tell whether one "
+                "must take this problem over; run the command again once gh works."]
+    if not issues:
+        return []
+    names = {Path(name).name for _, text in texts for name in NAMED_FILE.findall(text)}
+    matching = [issue for issue in issues if names_file(issue["title"], names)]
+    shown = (matching or issues)[:SHOWN_TAKEOVERS]
+    listed = "; ".join(f"#{issue['number']} {issue['title']}" for issue in shown)
+    which = "Those whose titles name a file this issue names" if matching else "The oldest of them"
+    return [
+        f"{len(issues)} open issues carry the {TAKEOVER_LABEL} label. That job is deprecated, and a new problem "
+        f"takes one of its issues over in place of a fresh issue, preferring one that names the same source file "
+        f"(.claude/memories/assert-coverage-is-deprecated.md). {which}: {listed}. Give one a new title, body and "
+        f"labels with gh issue edit N --title ... --body-file ... --remove-label {TAKEOVER_LABEL} --add-label ...; "
+        f"no issue is created while one of them is open."
+    ]
+
+
+def creates_issue(command):
+    visible = outside_heredocs(command)
+    wrapped = RUNNER.search(visible)
+    if wrapped and CREATE_ANYWHERE.search(command):
+        return not any(verb == "create" for verb, _ in GH_ISSUE.findall(visible))
+    calls = GH_API.findall(visible) + ([command] if wrapped and API_ANYWHERE.search(command) else [])
+    return any((API_ISSUES.search(call) and API_WRITE.search(call)) or API_CREATE_MUTATION.search(command)
+               for call in calls)
+
+
+def create_problems(command, root):
+    return takeover_problems(root, [("body", command)]) if creates_issue(command) else []
+
+
 def issue_text_problems(data, command, root):
     problems = []
     visible = outside_heredocs(command)
@@ -417,6 +484,8 @@ def issue_text_problems(data, command, root):
         prior = prior_writes(command, start, Path(data.get("cwd") or root), root)
         texts, unread = option_texts(command, start, tokens, stop, prior)
         problems += unread
+        if found.group(1) == "create":
+            problems += takeover_problems(root, texts)
         for kind, text in texts:
             problems += citations.text_problems(data, f"The issue {kind}", text, normative=kind != "title")
             if kind in ("body", "comment"):
@@ -776,6 +845,7 @@ def main():
     problems = short_sha_problems(command)
     found, blocks, scoped = change_findings(data, command, root)
     problems += found + issue_text_problems(data, command, root) + write_problems(data, command)
+    problems += create_problems(command, root)
     problems = list(dict.fromkeys(problems))
     blocks += issue_blocks(data, command) + touch_blocks(data, command)
     if problems:
