@@ -92,8 +92,8 @@ class SpecializationAssignmentWalk : public ScopedWalk {
   static NameScope ParametersOf(const ClassDecl& cls, const NameScope& scope) {
     NameScope parameters;
     parameters.outer = scope.outer;
-    for (const auto& [name, value] : cls.params)
-      parameters.names[name] = scope.names.at(name);
+    for (const auto& [kName, kValue] : cls.params)
+      parameters.names[kName] = scope.names.at(kName);
     return parameters;
   }
 
@@ -172,8 +172,8 @@ class SpecializationAssignmentWalk : public ScopedWalk {
   static std::unordered_set<std::string_view> PortParameters(
       const ClassDecl& cls) {
     std::unordered_set<std::string_view> names;
-    for (const auto& [name, value] : cls.params) {
-      if (!cls.localparam_port_names.contains(name)) names.insert(name);
+    for (const auto& [kName, kValue] : cls.params) {
+      if (!cls.localparam_port_names.contains(kName)) names.insert(kName);
     }
     return names;
   }

@@ -75,7 +75,7 @@ void CheckBlockNameSpace(const std::vector<Stmt*>& stmts,
     }
     std::vector<BlockLabel> labels;
     CollectNameSpaceLabels(child, labels);
-    for (const auto& [label, loc] : labels) declare(label, loc);
+    for (const auto& [kLabel, kLoc] : labels) declare(kLabel, kLoc);
   }
 }
 

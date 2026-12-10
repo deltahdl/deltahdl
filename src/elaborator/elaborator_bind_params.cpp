@@ -55,9 +55,9 @@ std::vector<const Expr*> ItemConstantExprs(const ModuleItem* item) {
   }
   std::vector<const Expr*> exprs{item->data_type.packed_dim_left,
                                  item->data_type.packed_dim_right};
-  for (const auto& [left, right] : item->data_type.extra_packed_dims) {
-    exprs.push_back(left);
-    exprs.push_back(right);
+  for (const auto& [kLeft, kRight] : item->data_type.extra_packed_dims) {
+    exprs.push_back(kLeft);
+    exprs.push_back(kRight);
   }
   return exprs;
 }

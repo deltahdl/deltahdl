@@ -55,7 +55,7 @@ std::unordered_map<std::string_view, ModuleDecl*>
 ElaboratorData::NestedDeclsSeenInside() const {
   std::unordered_map<std::string_view, ModuleDecl*> seen =
       enclosing_nested_decls_;
-  for (const auto& [name, decl] : nested_module_decls_) seen[name] = decl;
+  for (const auto& [kName, kDecl] : nested_module_decls_) seen[kName] = kDecl;
   return seen;
 }
 
@@ -137,12 +137,13 @@ std::unordered_set<std::string_view> Elaborator::CaptureCurrentScopeNames()
   scope.insert(non_ansi_complete_ports_.begin(),
                non_ansi_complete_ports_.end());
   scope.insert(checker_inst_names_.begin(), checker_inst_names_.end());
-  for (const auto& [name, kind] : var_types_) scope.insert(name);
-  for (const auto& [name, item] : func_decls_) scope.insert(name);
-  for (const auto& [name, width] : non_ansi_partial_ports_) scope.insert(name);
-  for (const auto& [name, type] : interface_inst_types_) scope.insert(name);
-  for (const auto& [name, type] : typedefs_) scope.insert(name);
-  for (const auto& [name, signals] : clocking_signals_) scope.insert(name);
+  for (const auto& [kName, kKind] : var_types_) scope.insert(kName);
+  for (const auto& [kName, kItem] : func_decls_) scope.insert(kName);
+  for (const auto& [kName, kWidth] : non_ansi_partial_ports_)
+    scope.insert(kName);
+  for (const auto& [kName, kType] : interface_inst_types_) scope.insert(kName);
+  for (const auto& [kName, kType] : typedefs_) scope.insert(kName);
+  for (const auto& [kName, kSignals] : clocking_signals_) scope.insert(kName);
   return scope;
 }
 

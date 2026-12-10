@@ -271,7 +271,7 @@ void WalkPackageSequence(PackageRefContext& ctx, ModuleItem* item) {
 
 std::unordered_set<std::string_view> ClassMemberNames(const ClassDecl* cls) {
   std::unordered_set<std::string_view> members;
-  for (const auto& [name, value] : cls->params) members.insert(name);
+  for (const auto& [kName, kValue] : cls->params) members.insert(kName);
   for (const ClassMember* m : cls->members) {
     members.insert(m->kind == ClassMemberKind::kMethod ? m->method->name
                                                        : m->name);
@@ -651,8 +651,8 @@ void CollectModportDeclaredNames(const ModuleDecl* iface,
   for (const auto& port : iface->ports) {
     if (!port.name.empty()) scope.declared_names.insert(port.name);
   }
-  for (const auto& [pname, pexpr] : iface->params) {
-    if (!pname.empty()) scope.constant_names.insert(pname);
+  for (const auto& [kPname, kPexpr] : iface->params) {
+    if (!kPname.empty()) scope.constant_names.insert(kPname);
   }
   for (const auto* item : iface->items) AddModportItemName(item, scope);
 }

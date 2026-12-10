@@ -249,7 +249,8 @@ void Elaborator::ValidateScopeRules(const ModuleDecl* decl) {
     }
   }
   CollectAssertionNameSpaceLabels(decl->items, labels);
-  for (const auto& [label, loc] : labels) DeclareInModuleNameSpace(label, loc);
+  for (const auto& [kLabel, kLoc] : labels)
+    DeclareInModuleNameSpace(kLabel, kLoc);
   const std::vector<ModuleItem*> kUnitBefore =
       UnitItemsBefore(unit_, decl->range.start);
   const EnclosingImports kEnclosingImports = EnclosingImportsOf(*unit_, *decl);
@@ -262,9 +263,9 @@ void Elaborator::ValidateScopeRules(const ModuleDecl* decl) {
            UnitDeclaresData(unit_, name, decl->range.start) ||
            UnitDeclaresConstant(unit_, name, decl->range.start);
   };
-  for (const auto& [name, loc] : walk.proc_lhs) {
-    if (target_visible(name)) continue;
-    diag_.Error(loc, std::format("undeclared identifier '{}'", name),
+  for (const auto& [kName, kLoc] : walk.proc_lhs) {
+    if (target_visible(kName)) continue;
+    diag_.Error(kLoc, std::format("undeclared identifier '{}'", kName),
                 Subclause("23.9"));
   }
   const std::unordered_set<std::string_view> kAbove =
@@ -444,9 +445,9 @@ void CollectItemConstantPositions(const ModuleItem* item,
         item->assign_delay_fall, item->assign_delay_decay, item->net_delay,
         item->net_delay_fall, item->net_delay_decay})
     CollectBareIdents(e, out);
-  for (const auto& [left, right] : item->data_type.extra_packed_dims) {
-    CollectBareIdents(left, out);
-    CollectBareIdents(right, out);
+  for (const auto& [kLeft, kRight] : item->data_type.extra_packed_dims) {
+    CollectBareIdents(kLeft, out);
+    CollectBareIdents(kRight, out);
   }
   for (const Expr* dim : item->unpacked_dims) CollectBareIdents(dim, out);
 }
@@ -492,9 +493,9 @@ template <typename Pred>
 void ReportUndeclaredTargets(const ScopeWalk& walk,
                              const std::unordered_set<std::string_view>& locals,
                              Pred declared, DiagEngine& diag) {
-  for (const auto& [name, loc] : walk.proc_lhs) {
-    if (locals.contains(name) || declared(name)) continue;
-    diag.Error(loc, std::format("undeclared identifier '{}'", name),
+  for (const auto& [kName, kLoc] : walk.proc_lhs) {
+    if (locals.contains(kName) || declared(kName)) continue;
+    diag.Error(kLoc, std::format("undeclared identifier '{}'", kName),
                Subclause("23.9"));
   }
 }

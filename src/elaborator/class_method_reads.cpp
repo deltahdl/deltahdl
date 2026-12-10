@@ -103,7 +103,7 @@ void UnitDeclaredNames::AddItems(const std::vector<ModuleItem*>& items) {
 void UnitDeclaredNames::AddScope(const ModuleDecl* scope) {
   names_.insert(scope->name);
   for (const PortDecl& port : scope->ports) names_.insert(port.name);
-  for (const auto& [name, value] : scope->params) names_.insert(name);
+  for (const auto& [kName, kValue] : scope->params) names_.insert(kName);
   for (const DataType& type : scope->param_types) AddEnumerations(type);
   names_.insert(scope->type_param_names.begin(), scope->type_param_names.end());
   AddItems(scope->items);
@@ -111,7 +111,7 @@ void UnitDeclaredNames::AddScope(const ModuleDecl* scope) {
 
 void UnitDeclaredNames::AddClass(const ClassDecl* cls) {
   names_.insert(cls->name);
-  for (const auto& [name, value] : cls->params) names_.insert(name);
+  for (const auto& [kName, kValue] : cls->params) names_.insert(kName);
   for (const DataType& type : cls->param_types) AddEnumerations(type);
   names_.insert(cls->type_param_names.begin(), cls->type_param_names.end());
   for (const ClassMember* m : cls->members) {

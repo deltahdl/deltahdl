@@ -223,12 +223,12 @@ void EnterClassScope(const ClassDecl* cls, const DeclaredLocals& around,
   DeclaredLocals names;
   std::unordered_set<std::string_view> declared;
   if (classes.SelectableNames(*cls, declared)) {
-    for (const auto& [name, variable] : around) {
-      if (!declared.contains(name)) names.emplace(name, variable);
+    for (const auto& [kName, kVariable] : around) {
+      if (!declared.contains(kName)) names.emplace(kName, kVariable);
     }
   }
-  for (const auto& [name, property] : ClassProperties(cls, &unit)) {
-    names[name] = property;
+  for (const auto& [kName, kProperty] : ClassProperties(cls, &unit)) {
+    names[kName] = kProperty;
   }
   for (const ClassMember* m : cls->members) {
     if (m->kind == ClassMemberKind::kClassDecl)

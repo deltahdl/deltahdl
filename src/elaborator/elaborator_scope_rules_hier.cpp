@@ -441,7 +441,7 @@ void ScopeNameSet::AddItemOwnNames(const ModuleItem* item) {
   if (item->kind == ModuleItemKind::kContAssign) {
     AddImplicitNets(item->assign_lhs);
   }
-  for (const auto& [port, conn] : item->inst_ports) AddImplicitNets(conn);
+  for (const auto& [kPort, kConn] : item->inst_ports) AddImplicitNets(kConn);
   for (const Expr* terminal : item->gate_terminals) AddImplicitNets(terminal);
 }
 
@@ -452,9 +452,9 @@ void ScopeNameSet::AddItemEnumerations(const ModuleItem* item) {
     for (const DataType& argument : type->type_params)
       AddEnumerations(argument);
   }
-  for (const auto& [param, value] : item->inst_params) {
-    if (value != nullptr && value->type_value != nullptr)
-      AddEnumerations(*value->type_value);
+  for (const auto& [kParam, kValue] : item->inst_params) {
+    if (kValue != nullptr && kValue->type_value != nullptr)
+      AddEnumerations(*kValue->type_value);
   }
   auto add_operand = [this](const Expr* e) {
     if (e->kind == ExprKind::kTypeRef && e->type_value != nullptr)

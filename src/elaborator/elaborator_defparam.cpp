@@ -209,7 +209,7 @@ static void ResizeParamToRecomputedRange(RtlirParamDecl& p,
 }
 
 static ScopeMap ScopeOverlaidWith(ScopeMap outer, const ScopeMap& own) {
-  for (const auto& [name, value] : own) outer[name] = value;
+  for (const auto& [kName, kValue] : own) outer[kName] = kValue;
   return outer;
 }
 
@@ -282,8 +282,8 @@ static void ResizeParamSizedDecls(RtlirModule* mod, const TypedefMap& typedefs,
                                   const ScopeMap& scope) {
   for (auto& var : mod->variables) {
     ScopeMap var_scope = scope;
-    for (const auto& [name, value] : var.gen_block_consts)
-      var_scope[name] = value;
+    for (const auto& [kName, kValue] : var.gen_block_consts)
+      var_scope[kName] = kValue;
     ResizeUnpackedVariable(var, var_scope);
     if (var.dtype == nullptr) continue;
     var.width = EvalTypeWidth(*var.dtype, typedefs, var_scope);
@@ -499,9 +499,9 @@ void Elaborator::ApplyDefparamSite(RtlirModule* mod, const DefparamSite& site,
   for (size_t idx = 0; idx < site.item->defparam_assigns.size(); ++idx) {
     auto key = std::make_tuple(mod, site.item, idx, site.prefix);
     if (applied_defparams_.count(key)) continue;
-    const auto& [path_expr, val_expr] = site.item->defparam_assigns[idx];
+    const auto& [kPathExpr, kValExpr] = site.item->defparam_assigns[idx];
     HierPath path;
-    if (!CollectPathSteps(path_expr, scope, path)) continue;
+    if (!CollectPathSteps(kPathExpr, scope, path)) continue;
     DefparamTopRooted rooted{mod, path, mod};
     auto* param =
         ResolveDefparamSteps(mod, path, site.path, &rooted.target_mod);
@@ -509,7 +509,7 @@ void Elaborator::ApplyDefparamSite(RtlirModule* mod, const DefparamSite& site,
       param = ResolveDefparamFromTop(path, rooted);
     }
     if (!param) {
-      BlockParamDefparam block{val_expr, scope, site.item->loc, diag_, arena_};
+      BlockParamDefparam block{kValExpr, scope, site.item->loc, diag_, arena_};
       if (ApplyBlockParamDefparam(mod, site.path, path, block)) {
         applied_defparams_.insert(key);
       }
@@ -519,9 +519,9 @@ void Elaborator::ApplyDefparamSite(RtlirModule* mod, const DefparamSite& site,
     const TypedefMap kTargetTypes =
         ModuleTypedefTable(typedefs_, FindModule(target_mod->name));
     DefparamOverride ovr{
-        param,       val_expr,
+        param,       kValExpr,
         scope,       site.item->loc,
-        mod,         TakesValueWhole(*param, val_expr, kTargetTypes),
+        mod,         TakesValueWhole(*param, kValExpr, kTargetTypes),
         site.prefix,
     };
     DefparamAppliedRecord rec{applied_defparams_, key};
@@ -531,8 +531,8 @@ void Elaborator::ApplyDefparamSite(RtlirModule* mod, const DefparamSite& site,
                             {kTargetTables, BuildParamScope(target_mod), unit_},
                             ovr, rec))
       continue;
-    RecordResolvedHighWords(*param, val_expr, scope);
-    param->defparam_value_expr = val_expr;
+    RecordResolvedHighWords(*param, kValExpr, scope);
+    param->defparam_value_expr = kValExpr;
     param->defparam_value_scope = scope;
     param->defparam_value_scopes = site.scopes;
     param->defparam_value_consts = site.consts;
@@ -540,8 +540,8 @@ void Elaborator::ApplyDefparamSite(RtlirModule* mod, const DefparamSite& site,
     mod->defparams.push_back(
         {target_mod,
          std::string(param->gen_block_prefix) + std::string(param->name),
-         val_expr});
-    ReplaceStringParamValue(*param, val_expr, arena_);
+         kValExpr});
+    ReplaceStringParamValue(*param, kValExpr, arena_);
     RecomputeDependentParams(target_mod);
     applied_defparams_.insert(key);
   }
@@ -552,7 +552,7 @@ void Elaborator::ApplyDefparams(RtlirModule* mod, const ModuleDecl* decl) {
   for (const auto& site : CollectDefparamSites(mod, decl)) {
     RegisteredGenScopeGuard gen_scope_guard(site.scopes);
     ScopeMap scope = BuildParamScope(mod, site.scopes);
-    for (const auto& [name, value] : site.consts) scope[name] = value;
+    for (const auto& [kName, kValue] : site.consts) scope[kName] = kValue;
     ApplyDefparamSite(mod, site, scope);
   }
 }
@@ -763,7 +763,7 @@ void Elaborator::ReportUnresolvedDefparamSite(RtlirModule* mod,
                                               const DefparamSite& site,
                                               const ScopeMap& mod_scope) {
   ScopeMap scope = mod_scope;
-  for (const auto& [name, value] : site.consts) scope[name] = value;
+  for (const auto& [kName, kValue] : site.consts) scope[kName] = kValue;
   for (size_t idx = 0; idx < site.item->defparam_assigns.size(); ++idx) {
     auto key = std::make_tuple(mod, site.item, idx, site.prefix);
     if (applied_defparams_.count(key)) continue;

@@ -363,9 +363,9 @@ static void BuildBoundPortBindings(const ModuleItem* item,
       !item->inst_ports.empty() && item->inst_ports[0].first.empty();
   inst.ports_by_name = !kIsOrdered;
   for (size_t i = 0; i < item->inst_ports.size(); ++i) {
-    const auto& [port_name, conn_expr] = item->inst_ports[i];
+    const auto& [kPortName, kConnExpr] = item->inst_ports[i];
     RtlirPortBinding binding;
-    binding.connection = conn_expr;
+    binding.connection = kConnExpr;
     auto it = child_ports.end();
     if (kIsOrdered) {
       if (i < child_ports.size()) {
@@ -373,10 +373,10 @@ static void BuildBoundPortBindings(const ModuleItem* item,
         binding.port_name = it->name;
       }
     } else {
-      binding.port_name = port_name;
+      binding.port_name = kPortName;
       it =
           std::find_if(child_ports.begin(), child_ports.end(),
-                       [&](const RtlirPort& p) { return p.name == port_name; });
+                       [&](const RtlirPort& p) { return p.name == kPortName; });
     }
     if (it != child_ports.end()) {
       binding.direction = it->direction;
@@ -718,17 +718,17 @@ void ReportDuplicateExports(
     const std::unordered_map<std::string_view, std::string_view>&
         iface_inst_to_type,
     const FindModuleFn& find_module, DiagEngine& diag) {
-  for (const auto& [key, sites] : buckets) {
-    if (sites.size() < 2) continue;
+  for (const auto& [kKey, kSites] : buckets) {
+    if (kSites.size() < 2) continue;
 
-    auto type_it = iface_inst_to_type.find(key.iface_inst);
+    auto type_it = iface_inst_to_type.find(kKey.iface_inst);
     if (type_it == iface_inst_to_type.end()) continue;
     auto* iface_decl = find_module(type_it->second);
     if (!iface_decl) continue;
 
     const ModuleItem* prototype =
-        FindInterfaceExternPrototype(iface_decl, key.name);
-    bool is_task_export = sites[0].is_task;
+        FindInterfaceExternPrototype(iface_decl, kKey.name);
+    bool is_task_export = kSites[0].is_task;
     bool is_forkjoin_task = prototype && prototype->is_extern &&
                             prototype->is_forkjoin &&
                             prototype->kind == ModuleItemKind::kTaskDecl;
@@ -736,20 +736,20 @@ void ReportDuplicateExports(
     if (is_task_export && is_forkjoin_task) continue;
 
     if (!is_task_export) {
-      diag.Error(sites[0].loc,
+      diag.Error(kSites[0].loc,
                  std::format("function '{}' exported by more than one module "
                              "connected to interface instance '{}' (multiple "
                              "export of functions is not allowed)",
-                             key.name, key.iface_inst),
+                             kKey.name, kKey.iface_inst),
                  Subclause("25.7.4"));
     } else {
       diag.Error(
-          sites[0].loc,
+          kSites[0].loc,
           std::format("task '{}' exported by more than one module connected "
                       "to interface instance '{}' (declare the task as "
                       "`extern forkjoin` in the interface to allow "
                       "multiple exports)",
-                      key.name, key.iface_inst),
+                      kKey.name, kKey.iface_inst),
           Subclause("25.7.4"));
     }
   }

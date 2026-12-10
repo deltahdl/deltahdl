@@ -21,15 +21,15 @@
 namespace delta {
 
 static bool InstParamsArePositional(const ModuleItem* item) {
-  for (const auto& [n, e] : item->inst_params)
-    if (n.empty() && e) return true;
+  for (const auto& [kN, kE] : item->inst_params)
+    if (kN.empty() && kE) return true;
   return false;
 }
 
 static const Expr* NamedTypeParamOverride(const ModuleItem* item,
                                           std::string_view pname) {
-  for (const auto& [n, e] : item->inst_params)
-    if (n == pname) return e;
+  for (const auto& [kN, kE] : item->inst_params)
+    if (kN == pname) return kE;
   return nullptr;
 }
 
@@ -37,9 +37,9 @@ static const Expr* PositionalTypeParamOverride(const ModuleItem* item,
                                                const ModuleDecl* child_decl,
                                                std::string_view pname) {
   size_t idx = 0;
-  for (const auto& [dname, dexpr] : child_decl->params) {
-    if (child_decl->localparam_port_names.count(dname) > 0) continue;
-    if (dname == pname)
+  for (const auto& [kDname, kDexpr] : child_decl->params) {
+    if (child_decl->localparam_port_names.count(kDname) > 0) continue;
+    if (kDname == pname)
       return idx < item->inst_params.size() ? item->inst_params[idx].second
                                             : nullptr;
     ++idx;
@@ -57,8 +57,8 @@ static const Expr* FindTypeParamOverrideExpr(const ModuleItem* item,
 
 static const Expr* ConfigTypeParamOverride(const TypeParamAssignments& from,
                                            std::string_view pname) {
-  for (const auto& [name, expr] : from.config) {
-    if (name == pname) return expr;
+  for (const auto& [kName, kExpr] : from.config) {
+    if (kName == pname) return kExpr;
   }
   return nullptr;
 }
