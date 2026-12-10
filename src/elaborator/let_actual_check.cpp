@@ -522,9 +522,9 @@ void CheckLetActualsOfUnitAndPackages(const LetActualContext& ctx) {
   const ScopeMap kNoParameters;
   const LetActualContext kPackageCtx{ctx.unit, ctx.shapes, kNoParameters,
                                      ctx.diag, ctx.arena,  false};
-  for (const auto& [pkg, frame] : kPackages.All()) {
-    const LetActualWalk kWalk(kPackageCtx, kPackages, classes, unit, *frame);
-    kWalk.CheckItems(pkg->items, *frame);
+  for (const auto& [kPkg, kFrame] : kPackages.All()) {
+    const LetActualWalk kWalk(kPackageCtx, kPackages, classes, unit, *kFrame);
+    kWalk.CheckItems(kPkg->items, *kFrame);
   }
 }
 

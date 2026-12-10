@@ -497,10 +497,10 @@ static void ValidateConstFuncCallsInItems(const std::vector<ModuleItem*>& items,
 bool Elaborator::IsConstantFunction(const ModuleItem* func,
                                     const ScopeMap& constants) {
   std::unordered_set<std::string_view> param_names;
-  for (const auto& [name, _] : constants) param_names.insert(name);
+  for (const auto& [kName, k_] : constants) param_names.insert(kName);
   param_names.insert(specparam_names_.begin(), specparam_names_.end());
   std::unordered_set<std::string_view> function_names;
-  for (const auto& [fname, _] : func_decls_) function_names.insert(fname);
+  for (const auto& [kFname, k_] : func_decls_) function_names.insert(kFname);
   std::unordered_set<std::string_view> visited;
   DiagEngine trial(diag_.Sources());
   trial.SetQuiet(true);
@@ -524,7 +524,7 @@ bool Elaborator::CallsNonConstantFunction(const Expr* e,
 
 void Elaborator::ValidateConstantFunctionCalls(const ModuleDecl* decl) {
   std::unordered_set<std::string_view> param_names;
-  for (const auto& [pname, _] : decl->params) param_names.insert(pname);
+  for (const auto& [kPname, k_] : decl->params) param_names.insert(kPname);
   for (const auto* item : decl->items) {
     if (item->kind == ModuleItemKind::kParamDecl && !item->name.empty())
       param_names.insert(item->name);
@@ -532,7 +532,7 @@ void Elaborator::ValidateConstantFunctionCalls(const ModuleDecl* decl) {
   param_names.insert(specparam_names_.begin(), specparam_names_.end());
 
   std::unordered_set<std::string_view> function_names;
-  for (const auto& [fname, _] : func_decls_) function_names.insert(fname);
+  for (const auto& [kFname, k_] : func_decls_) function_names.insert(kFname);
 
   std::unordered_set<std::string_view> dpi_import_names;
   for (const auto* item : decl->items) {
@@ -543,9 +543,9 @@ void Elaborator::ValidateConstantFunctionCalls(const ModuleDecl* decl) {
   ConstFuncCallCtx ctx{func_decls_,      param_names, function_names,
                        dpi_import_names, diag_,       nullptr};
 
-  for (const auto& [name, default_expr] : decl->params) {
-    if (default_expr) {
-      ValidateConstantFuncCallsInExpr(default_expr, decl->range.start, ctx);
+  for (const auto& [kName, kDefaultExpr] : decl->params) {
+    if (kDefaultExpr) {
+      ValidateConstantFuncCallsInExpr(kDefaultExpr, decl->range.start, ctx);
     }
   }
   ValidateConstFuncCallsInItems(decl->items, ctx);

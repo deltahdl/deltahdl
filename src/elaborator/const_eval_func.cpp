@@ -324,8 +324,8 @@ static ConstFuncFlow ExecConstFuncFor(const Stmt* s, ScopeMap& locals,
   ConstFuncFlow flow =
       ExecConstFuncForLoop(s, locals, result_name, iter_budget);
   if (flow != ConstFuncFlow::kNormal) return flow;
-  for (const auto& [name, value] : hidden) locals[name] = value;
-  for (const auto& [name, real] : reals) RestoreRealBinding(name, real);
+  for (const auto& [kName, kValue] : hidden) locals[kName] = kValue;
+  for (const auto& [kName, kReal] : reals) RestoreRealBinding(kName, kReal);
   return flow;
 }
 
@@ -551,7 +551,8 @@ static std::optional<ConstCallResult> RunConstFuncCall(const Expr* expr,
   if (!BindConstFuncArgs(func, expr, scope, locals, reals)) return std::nullopt;
   LocalNameFrame frame;
   for (const FunctionArg& fa : func->func_args) DeclareLocalName(fa.name);
-  for (const auto& [name, value] : reals) SetConstFuncRealLocal(name, value);
+  for (const auto& [kName, kValue] : reals)
+    SetConstFuncRealLocal(kName, kValue);
   if (!func->name.empty()) {
     DeclareLocalName(func->name);
     locals[func->name] = 0;

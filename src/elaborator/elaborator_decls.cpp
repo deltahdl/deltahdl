@@ -417,9 +417,9 @@ int64_t RangeSpan(int64_t left, int64_t right) {
 std::optional<int64_t> InnerPackedStride(const DataType& dt,
                                          const ScopeMap& scope) {
   int64_t stride = 1;
-  for (const auto& [left, right] : dt.extra_packed_dims) {
-    auto lo = ConstEvalInt(left, scope);
-    auto hi = ConstEvalInt(right, scope);
+  for (const auto& [kLeft, kRight] : dt.extra_packed_dims) {
+    auto lo = ConstEvalInt(kLeft, scope);
+    auto hi = ConstEvalInt(kRight, scope);
     if (!lo || !hi) return std::nullopt;
     stride *= RangeSpan(*lo, *hi);
   }

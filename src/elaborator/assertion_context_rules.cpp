@@ -147,17 +147,17 @@ struct TriggeredGraph {
 TriggeredGraph BuildTriggeredGraph(const NamedDecls& sequences,
                                    const PropertyRegistry& registry) {
   TriggeredGraph graph;
-  for (const auto& [name, seq] : sequences) {
-    std::vector<const ModuleItem*>& triggered = graph.triggered[seq];
-    std::vector<const ModuleItem*>& all = graph.all[seq];
-    ForEachBodyExpr(seq->seq_linear, [&](const Expr* e) {
+  for (const auto& [kName, kSeq] : sequences) {
+    std::vector<const ModuleItem*>& triggered = graph.triggered[kSeq];
+    std::vector<const ModuleItem*>& all = graph.all[kSeq];
+    ForEachBodyExpr(kSeq->seq_linear, [&](const Expr* e) {
       ForEachSubExpr(e, [&](const Expr* sub) {
         const ModuleItem* target = TriggeredSequence(sub, sequences);
         if (target != nullptr) triggered.push_back(target);
       });
     });
     all = triggered;
-    for (std::string_view ref : registry.DependencyRefs(seq)) {
+    for (std::string_view ref : registry.DependencyRefs(kSeq)) {
       auto it = sequences.find(ref);
       if (it != sequences.end()) all.push_back(it->second);
     }

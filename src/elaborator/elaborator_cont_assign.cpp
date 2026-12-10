@@ -368,7 +368,7 @@ bool Elaborator::ValidateContAssignLeaves(
     ModuleItem* item, RtlirModule* mod,
     const std::vector<ContTargetLeaf>& leaves) {
   ScopeMap scope = BuildConstantScope(mod);
-  for (const auto& [name, value] : gen_const_scope_) scope[name] = value;
+  for (const auto& [kName, kValue] : gen_const_scope_) scope[kName] = kValue;
   bool any_var = false;
   for (const ContTargetLeaf& leaf : leaves) {
     if (ValidateContAssignLeaf(item, mod, leaf, scope)) any_var = true;
@@ -396,29 +396,29 @@ void Elaborator::ValidateGeneratedItem(const ModuleItem* item,
   CollectProcTargets({}, {item->body}, targets);
   std::unordered_map<std::string_view, SourceLoc> assigned;
   CollectProcContAssignTargets({}, {item->body}, assigned);
-  for (const auto& [name, loc] : assigned) {
-    if (!NamesNet(name, loc)) targets.emplace(name, loc);
+  for (const auto& [kName, kLoc] : assigned) {
+    if (!NamesNet(kName, kLoc)) targets.emplace(kName, kLoc);
   }
-  for (const auto& [name, loc] : targets) {
-    if (NamesNet(name, loc)) {
-      diag_.Error(loc,
+  for (const auto& [kName, kLoc] : targets) {
+    if (NamesNet(kName, kLoc)) {
+      diag_.Error(kLoc,
                   std::format("net '{}' cannot be the target of a "
                               "procedural assignment",
-                              name),
+                              kName),
                   Subclause("10.4"));
       continue;
     }
-    RecordProcTarget(name, loc);
+    RecordProcTarget(kName, kLoc);
   }
   std::unordered_map<std::string_view, SourceLoc> forced;
   CollectForceReleaseTargets(item->body, forced);
-  for (const auto& [name, loc] : forced) {
+  for (const auto& [kName, kLoc] : forced) {
     std::string_view declared =
-        DeclaredScopedName(name, gen_prefix_scopes_, declared_names_);
-    force_release_targets_.emplace(declared, loc);
+        DeclaredScopedName(kName, gen_prefix_scopes_, declared_names_);
+    force_release_targets_.emplace(declared, kLoc);
     if (cont_assign_targets_.count(declared) != 0 &&
         proc_assign_targets_.count(declared) != 0) {
-      ReportForceOverMixture(name, loc, diag_);
+      ReportForceOverMixture(kName, kLoc, diag_);
     }
   }
 }

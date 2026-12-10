@@ -48,7 +48,7 @@ class ScopeTables {
     for (const ModuleItem* td : typedef_items_) AddTypedef(*td);
     if (variables_.empty()) return;
     var_types_ = outer_.var_types;
-    for (const auto& [name, kind] : variables_) (*var_types_)[name] = kind;
+    for (const auto& [kName, kKind] : variables_) (*var_types_)[kName] = kKind;
   }
 
   void AddTypedef(const ModuleItem& td) {
@@ -90,12 +90,12 @@ void CheckHeaderParamPatterns(const HeaderParams& header, ScopeTables& tables,
                               const DeclPatternRules& rules) {
   static const std::vector<Expr*> kNoDims;
   for (size_t i = 0; i < header.params.size(); ++i) {
-    const auto& [name, value] = header.params[i];
-    if (value == nullptr || header.overridden.count(name) != 0) continue;
-    auto dims = header.dims.find(name);
+    const auto& [kName, kValue] = header.params[i];
+    if (kValue == nullptr || header.overridden.count(kName) != 0) continue;
+    auto dims = header.dims.find(kName);
     const bool kHasDims = dims != header.dims.end();
-    CheckSite({value, header.types[i], kHasDims ? dims->second : kNoDims,
-               value->range.start},
+    CheckSite({kValue, header.types[i], kHasDims ? dims->second : kNoDims,
+               kValue->range.start},
               tables, rules);
   }
 }

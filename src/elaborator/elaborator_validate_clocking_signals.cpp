@@ -156,9 +156,9 @@ void Elaborator::ValidateClockingSignalTargets(const ModuleDecl* decl) {
   if (blocks.empty()) return;
   const ScopeNameSet kNames = ClockingSignalScope(unit_, decl);
   ProceduralOnlyHeads heads{{}, class_var_names_, auto_task_func_names_};
-  for (const auto& [name, info] : var_array_info_) {
-    if (info.is_dynamic || info.is_assoc || info.is_queue) {
-      heads.dynamic_arrays.insert(name);
+  for (const auto& [kName, kInfo] : var_array_info_) {
+    if (kInfo.is_dynamic || kInfo.is_assoc || kInfo.is_queue) {
+      heads.dynamic_arrays.insert(kName);
     }
   }
   for (const ModuleItem* block : blocks) {

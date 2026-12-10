@@ -110,8 +110,8 @@ ActualsByFormal ComposedActuals(const ModuleItem* decl, const Expr* instance,
       decl->prop_formals, decl->prop_formal_defaults, instance);
   if (outer.empty()) return actuals;
   const ActualsByFormal kWritten = BindActuals(decl->prop_formals, instance);
-  for (auto& [formal, actual] : actuals) {
-    auto written = kWritten.find(formal);
+  for (auto& [kFormal, actual] : actuals) {
+    auto written = kWritten.find(kFormal);
     if (written != kWritten.end() && written->second == actual) {
       actual = SubstituteFormals(actual, outer, arena);
     }

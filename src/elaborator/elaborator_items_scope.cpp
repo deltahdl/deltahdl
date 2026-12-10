@@ -59,8 +59,8 @@ void Elaborator::BindModuleConstants(
       BindDeclaredConstant(scope, member.name, member.value);
     }
   }
-  for (const auto& [name, value] : mod.constant_formals)
-    BindDeclaredConstant(scope, name, value);
+  for (const auto& [kName, kValue] : mod.constant_formals)
+    BindDeclaredConstant(scope, kName, kValue);
   for (const auto& p : mod.params) {
     if (!p.is_resolved) continue;
     if (!ParamVisibleFromScopes(p.gen_block_prefix, scopes)) continue;
@@ -69,8 +69,8 @@ void Elaborator::BindModuleConstants(
 }
 
 void Elaborator::BindLoopConstants(ScopeMap& scope) const {
-  for (const auto& [name, value] : gen_loop_consts_)
-    BindDeclaredConstant(scope, name, value);
+  for (const auto& [kName, kValue] : gen_loop_consts_)
+    BindDeclaredConstant(scope, kName, kValue);
 }
 
 bool Elaborator::RefersToUnboundedParam(const RtlirModule* mod,

@@ -535,11 +535,11 @@ void Elaborator::ValidateContAssignToClockvar(const ModuleDecl* decl) {
 }
 
 bool Elaborator::IsOutputClockvarSignal(std::string_view name) const {
-  for (const auto& [block_name, sigs] : clocking_signals_) {
-    for (const auto& [clockvar, info] : sigs) {
-      if ((info.direction == Direction::kOutput ||
-           info.direction == Direction::kInout) &&
-          std::ranges::find(info.associated, name) != info.associated.end()) {
+  for (const auto& [kBlockName, kSigs] : clocking_signals_) {
+    for (const auto& [kClockvar, kInfo] : kSigs) {
+      if ((kInfo.direction == Direction::kOutput ||
+           kInfo.direction == Direction::kInout) &&
+          std::ranges::find(kInfo.associated, name) != kInfo.associated.end()) {
         return true;
       }
     }

@@ -78,12 +78,12 @@ DeclsByName SequenceAndPropertyDecls(const ModuleDecl* decl) {
 const ModuleItem* OwnerOfInvisibleLocal(const ModuleItem* item,
                                         std::string_view name,
                                         const DeclsByName& decls) {
-  for (const auto& [callee, owner] : decls) {
-    if (owner == item || !AssertionItemDeclares(owner, name) ||
-        Holds(owner->prop_formals, name) || !Instantiates(item, callee)) {
+  for (const auto& [kCallee, kOwner] : decls) {
+    if (kOwner == item || !AssertionItemDeclares(kOwner, name) ||
+        Holds(kOwner->prop_formals, name) || !Instantiates(item, kCallee)) {
       continue;
     }
-    return owner;
+    return kOwner;
   }
   return nullptr;
 }

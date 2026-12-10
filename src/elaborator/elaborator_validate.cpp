@@ -76,8 +76,8 @@ static void AppendPackedDims(const DataType& dtype,
   if (dtype.packed_dim_left == nullptr) return;
   dims.push_back(
       {RangeSize(dtype.packed_dim_left, dtype.packed_dim_right), true});
-  for (const auto& [left, right] : dtype.extra_packed_dims)
-    dims.push_back({RangeSize(left, right), true});
+  for (const auto& [kLeft, kRight] : dtype.extra_packed_dims)
+    dims.push_back({RangeSize(kLeft, kRight), true});
 }
 
 static void AppendElementPackedDims(const ArrayPatternCheck& check,
@@ -309,8 +309,8 @@ static void ForEachBodyTarget(
       if (std::ranges::find(kinds, st->kind) == kinds.end()) return;
       written.clear();
       CollectLhsBaseNames(st->lhs, st->range.start, written);
-      for (const auto& [name, loc] : written)
-        if (scopes.Find(name) == nullptr) visit(name, loc);
+      for (const auto& [kName, kLoc] : written)
+        if (scopes.Find(kName) == nullptr) visit(kName, kLoc);
     });
   }
 }

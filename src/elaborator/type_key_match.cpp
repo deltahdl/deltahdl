@@ -56,8 +56,8 @@ constexpr std::array<std::pair<std::string_view, IntegralShape>, 3>
 std::optional<IntegralShape> ShapeOfKeyword(std::string_view key) {
   for (const IntegerAtom& atom : kIntegerAtoms)
     if (atom.keyword == key) return atom.shape;
-  for (const auto& [keyword, shape] : kVectorKeywords)
-    if (keyword == key) return shape;
+  for (const auto& [kKeyword, kShape] : kVectorKeywords)
+    if (kKeyword == key) return kShape;
   return std::nullopt;
 }
 

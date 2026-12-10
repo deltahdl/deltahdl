@@ -497,7 +497,8 @@ std::string_view ResolveAliasNetScope(
 
 void Elaborator::ValidateAlias(const ModuleItem* item, RtlirModule* mod) {
   ScopeMap param_scope = BuildConstantScope(mod);
-  for (const auto& [name, value] : gen_const_scope_) param_scope[name] = value;
+  for (const auto& [kName, kValue] : gen_const_scope_)
+    param_scope[kName] = kValue;
   if (!CheckAliasOperandForms(item, diag_, param_scope)) return;
   std::vector<std::string_view> leaves;
   for (const Expr* net : item->alias_nets) CollectAliasLeafNames(net, leaves);
