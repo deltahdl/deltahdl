@@ -403,8 +403,8 @@ static void WalkStmtsForAssocSlice(
 
 void Elaborator::ValidateAssocArraySlices(const ModuleDecl* decl) {
   std::unordered_set<std::string_view> assoc_names;
-  for (const auto& [name, info] : var_array_info_) {
-    if (info.is_assoc) assoc_names.insert(name);
+  for (const auto& [kName, kInfo] : var_array_info_) {
+    if (kInfo.is_assoc) assoc_names.insert(kName);
   }
   if (assoc_names.empty()) return;
   for (const auto* item : decl->items) {
@@ -516,9 +516,9 @@ static void WalkStmtsForWildcardTraversal(
 
 void Elaborator::ValidateAssocWildcardTraversal(const ModuleDecl* decl) {
   std::unordered_set<std::string_view> wildcard_names;
-  for (const auto& [name, info] : var_array_info_) {
-    if (info.is_assoc && info.assoc_index_type == "*")
-      wildcard_names.insert(name);
+  for (const auto& [kName, kInfo] : var_array_info_) {
+    if (kInfo.is_assoc && kInfo.assoc_index_type == "*")
+      wildcard_names.insert(kName);
   }
   if (wildcard_names.empty()) return;
   const ValueScope kValues{var_types_,  var_named_types_, var_array_info_,
@@ -648,14 +648,14 @@ static void WalkStmtsForTraversalArgType(
 
 void Elaborator::ValidateAssocTraversalArgType(const ModuleDecl* decl) {
   std::unordered_map<std::string_view, AssocKeyCategory> assoc_keys;
-  for (const auto& [name, info] : var_array_info_) {
-    if (!info.is_assoc) continue;
-    if (info.assoc_index_type == "*") {
-      assoc_keys[name] = AssocKeyCategory::kWildcard;
+  for (const auto& [kName, kInfo] : var_array_info_) {
+    if (!kInfo.is_assoc) continue;
+    if (kInfo.assoc_index_type == "*") {
+      assoc_keys[kName] = AssocKeyCategory::kWildcard;
       continue;
     }
-    auto cat = ClassifyAssocKey(info.assoc_index_type, typedefs_);
-    if (cat != AssocKeyCategory::kOther) assoc_keys[name] = cat;
+    auto cat = ClassifyAssocKey(kInfo.assoc_index_type, typedefs_);
+    if (cat != AssocKeyCategory::kOther) assoc_keys[kName] = cat;
   }
   if (assoc_keys.empty()) return;
   for (const auto* item : decl->items) {

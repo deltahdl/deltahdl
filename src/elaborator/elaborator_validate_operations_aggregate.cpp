@@ -123,8 +123,8 @@ DeclaredNames ModuleDeclaredNames(
         IsIntegralDeclaredType(item->data_type, t))
       names[item->name].is_integral = true;
   }
-  for (const auto& [name, info] : arrays)
-    names[name] = DeclaredName{info.num_unpacked_dims, info.is_assoc, false};
+  for (const auto& [kName, kInfo] : arrays)
+    names[kName] = DeclaredName{kInfo.num_unpacked_dims, kInfo.is_assoc, false};
   return names;
 }
 

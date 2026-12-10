@@ -216,12 +216,13 @@ const ClassMember* ChainMember(const ClassDecl& cls, ClassMemberKind kind,
 
 const ClassDecl* ClassNamed(const DataScope& scope, const DeclaredVar& var,
                             std::size_t selects) {
-  const auto [named, site, dims] = VarType(scope, var);
-  if (var.dims + dims != selects) return nullptr;
-  if (!named->scope_name.empty()) {
-    return ScopedClass(scope.unit, site, named->scope_name, named->type_name);
+  const auto [kNamed, kSite, kDims] = VarType(scope, var);
+  if (var.dims + kDims != selects) return nullptr;
+  if (!kNamed->scope_name.empty()) {
+    return ScopedClass(scope.unit, kSite, kNamed->scope_name,
+                       kNamed->type_name);
   }
-  return ClassIn(scope.unit, site, named->type_name);
+  return ClassIn(scope.unit, kSite, kNamed->type_name);
 }
 
 const Expr& SelectRoot(const Expr& e, std::size_t& selects) {

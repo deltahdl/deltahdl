@@ -392,9 +392,9 @@ void ElaboratorClassRules::ValidateInterfaceClassMembers(const ClassDecl* cls) {
     if (auto val = ConstEvalInt(pexpr, method_scope))
       method_scope[pname] = *val;
   };
-  for (const auto& [pname, pexpr] : cls->params) {
-    if (cls->type_param_names.count(pname)) continue;
-    add_param(pname, pexpr);
+  for (const auto& [kPname, kPexpr] : cls->params) {
+    if (cls->type_param_names.count(kPname)) continue;
+    add_param(kPname, kPexpr);
   }
   for (const auto* m : cls->members) {
     if (m->kind == ClassMemberKind::kProperty && m->is_param)

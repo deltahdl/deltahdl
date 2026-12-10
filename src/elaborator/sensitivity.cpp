@@ -208,10 +208,10 @@ static std::string_view ScopeOf(std::string_view key, const ModuleItem* func,
                                 const FuncMap& funcs) {
   auto end = key.find_last_of(":.");
   if (end != std::string_view::npos) return key.substr(0, end + 1);
-  for (const auto& [other, item] : funcs) {
-    auto scope = other.find("::");
-    if (item == func && scope != std::string_view::npos) {
-      return other.substr(0, scope + 2);
+  for (const auto& [kOther, kItem] : funcs) {
+    auto scope = kOther.find("::");
+    if (kItem == func && scope != std::string_view::npos) {
+      return kOther.substr(0, scope + 2);
     }
   }
   return {};

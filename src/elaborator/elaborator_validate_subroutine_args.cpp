@@ -523,7 +523,8 @@ static std::unordered_set<std::string_view> CollectNonSingularFuncs(
     if (unpacked_aggregate) non_singular_funcs.insert(item->name);
   };
   for (const auto* item : decl->items) add_if_non_singular_return(item);
-  for (const auto& [name, item] : func_decls) add_if_non_singular_return(item);
+  for (const auto& [kName, kItem] : func_decls)
+    add_if_non_singular_return(kItem);
   return non_singular_funcs;
 }
 

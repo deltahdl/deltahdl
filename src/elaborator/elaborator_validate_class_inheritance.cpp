@@ -91,8 +91,8 @@ using IfaceMethodMap =
 
 static std::vector<std::string_view> TypeParamNames(const ClassDecl* cls) {
   std::vector<std::string_view> names;
-  for (const auto& [pname, _] : cls->params) {
-    if (cls->type_param_names.count(pname) != 0) names.push_back(pname);
+  for (const auto& [kPname, k_] : cls->params) {
+    if (cls->type_param_names.count(kPname) != 0) names.push_back(kPname);
   }
   return names;
 }
@@ -196,22 +196,22 @@ static Subclause ConflictSubclause(const std::vector<std::string_view>& keys,
 static void DiagnoseInterfaceSignatureConflicts(
     const ClassDecl* cls, const IfaceMethodMap& iface_methods,
     DiagEngine& diag) {
-  for (const auto& [method_name, entries] : iface_methods) {
-    if (entries.size() < 2) continue;
-    if (method_name == "pre_randomize" || method_name == "post_randomize")
+  for (const auto& [kMethodName, kEntries] : iface_methods) {
+    if (kEntries.size() < 2) continue;
+    if (kMethodName == "pre_randomize" || kMethodName == "post_randomize")
       continue;
-    const auto* first_method = entries[0].second;
-    for (size_t i = 1; i < entries.size(); ++i) {
-      if (!MethodSignaturesCompatible(first_method, entries[0].first.subst,
-                                      entries[i].second,
-                                      entries[i].first.subst)) {
+    const auto* first_method = kEntries[0].second;
+    for (size_t i = 1; i < kEntries.size(); ++i) {
+      if (!MethodSignaturesCompatible(first_method, kEntries[0].first.subst,
+                                      kEntries[i].second,
+                                      kEntries[i].first.subst)) {
         diag.ErrorOnce(
             cls->range.start,
             std::format("method name conflict for '{}' in '{}': incompatible "
                         "signatures in interface '{}' and interface '{}'",
-                        method_name, cls->name, entries[0].first.key,
-                        entries[i].first.key),
-            ConflictSubclause({entries[0].first.key, entries[i].first.key},
+                        kMethodName, cls->name, kEntries[0].first.key,
+                        kEntries[i].first.key),
+            ConflictSubclause({kEntries[0].first.key, kEntries[i].first.key},
                               Subclause("8.26.6.1")));
         break;
       }
@@ -252,17 +252,17 @@ static void DiagnoseImplSignatureMismatches(const ClassDecl* cls,
                                             const IfaceMethodMap& iface_methods,
                                             const CompilationUnit* unit,
                                             DiagEngine& diag) {
-  for (const auto& [method_name, entries] : iface_methods) {
-    const ModuleItem* impl = FindMethodNameConflictImpl(cls, method_name, unit);
+  for (const auto& [kMethodName, kEntries] : iface_methods) {
+    const ModuleItem* impl = FindMethodNameConflictImpl(cls, kMethodName, unit);
     if (!impl) continue;
     const TypeSubst kImplSubst;
-    for (const auto& [iface_spec, iface_method] : entries) {
-      if (!MethodSignaturesCompatible(impl, kImplSubst, iface_method,
-                                      iface_spec.subst)) {
+    for (const auto& [kIfaceSpec, kIfaceMethod] : kEntries) {
+      if (!MethodSignaturesCompatible(impl, kImplSubst, kIfaceMethod,
+                                      kIfaceSpec.subst)) {
         diag.ErrorOnce(impl->loc,
                        std::format("method '{}' does not match signature of "
                                    "pure virtual method '{}' in interface '{}'",
-                                   method_name, method_name, iface_spec.key),
+                                   kMethodName, kMethodName, kIfaceSpec.key),
                        Subclause("8.26.6.1"));
         break;
       }
@@ -424,7 +424,7 @@ using NameOriginMap =
 
 static void CollectOwnParamTypeNames(
     const ClassDecl* iface, std::unordered_set<std::string_view>& own_names) {
-  for (const auto& [pname, _] : iface->params) own_names.insert(pname);
+  for (const auto& [kPname, k_] : iface->params) own_names.insert(kPname);
   for (const auto* m : iface->members) {
     if (m->kind == ClassMemberKind::kTypedef ||
         m->kind == ClassMemberKind::kProperty)
@@ -461,9 +461,9 @@ static void MergeInheritedParamTypeNames(
     const std::unordered_set<std::string_view>& own_names, NameOriginMap& out) {
   NameOriginMap parent_map;
   CollectEffectiveParamTypeNames(parent, parent_key, look, parent_map);
-  for (const auto& [name, origins] : parent_map) {
-    if (own_names.count(name)) continue;
-    for (const auto& o : origins) out[name].insert(o);
+  for (const auto& [kName, kOrigins] : parent_map) {
+    if (own_names.count(kName)) continue;
+    for (const auto& o : kOrigins) out[kName].insert(o);
   }
 }
 
@@ -497,16 +497,16 @@ static void ValidateParamTypeConflicts(const ClassDecl* cls,
                                parent, MakeSpecKey(name, args, look.params),
                                look, own_names, inherited);
                          });
-  for (const auto& [name, origins] : inherited) {
-    if (origins.size() > 1) {
+  for (const auto& [kName, kOrigins] : inherited) {
+    if (kOrigins.size() > 1) {
       diag.Error(
           cls->range.start,
           std::format("parameter or type '{}' in interface class '{}' is "
                       "inherited from multiple interface classes and must be "
                       "overridden",
-                      name, cls->name),
+                      kName, cls->name),
           ConflictSubclause(
-              std::vector<std::string_view>(origins.begin(), origins.end()),
+              std::vector<std::string_view>(kOrigins.begin(), kOrigins.end()),
               Subclause("8.26.6.2")));
     }
   }

@@ -111,11 +111,11 @@ static SpecializationArg Answer(const SpecializationArg& arg) {
 static SpecializationArg HeaderParamArg(const Expr* expr, const ClassDecl* decl,
                                         size_t i, const ScopeMap& scope,
                                         const ScopeMap& values) {
-  const auto& [pname, pexpr] = decl->params[i];
-  SpecializationArg arg = NamedParamOverride(*expr->lhs, pname, scope);
+  const auto& [kPname, kPexpr] = decl->params[i];
+  SpecializationArg arg = NamedParamOverride(*expr->lhs, kPname, scope);
   if (!arg.supplied) arg = OrderedParamOverride(*expr->lhs, i, scope);
   if (arg.supplied) return arg;
-  return {false, FoldClassParamDefault(pexpr, decl->param_types[i], values)};
+  return {false, FoldClassParamDefault(kPexpr, decl->param_types[i], values)};
 }
 
 struct SpecializedTarget {

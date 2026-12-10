@@ -471,27 +471,27 @@ void Elaborator::RunPostItemValidations(const ModuleDecl* decl,
 void Elaborator::InstantiateImplicitNestedModules(
     const std::vector<std::pair<std::string_view, ModuleDecl*>>& nested,
     RtlirModule* mod) {
-  for (const auto& [name, nested_decl] : nested) {
-    if (!IsImplicitNestedInstantiationCandidate(name, nested_decl, mod))
+  for (const auto& [kName, kNestedDecl] : nested) {
+    if (!IsImplicitNestedInstantiationCandidate(kName, kNestedDecl, mod))
       continue;
-    if (HasParamPortWithoutDefault(nested_decl)) continue;
+    if (HasParamPortWithoutDefault(kNestedDecl)) continue;
     RtlirModuleInst inst;
-    inst.module_name = name;
-    inst.inst_name = name;
-    inst.simple_inst_name = name;
+    inst.module_name = kName;
+    inst.inst_name = kName;
+    inst.simple_inst_name = kName;
     inst.is_nested_decl = true;
     ParamList empty_params;
 
     std::string saved_inst_path = current_inst_path_;
     if (!current_inst_path_.empty()) current_inst_path_.push_back('.');
-    current_inst_path_.append(name.data(), name.size());
+    current_inst_path_.append(kName.data(), kName.size());
     std::string saved_config_path = std::exchange(
-        config_inst_path_, HierInstancePath(config_inst_path_, {}, name));
-    BeginNestedDeclScope(nested_decl, CaptureCurrentScopeNames());
+        config_inst_path_, HierInstancePath(config_inst_path_, {}, kName));
+    BeginNestedDeclScope(kNestedDecl, CaptureCurrentScopeNames());
     nested_default_disable_iff_ = mod->default_disable_iff;
     nested_default_clock_ = DefaultClockingEvent(mod);
     pending_enclosing_nested_decls_ = NestedDeclsSeenInside();
-    inst.resolved = ElaborateModule(nested_decl, empty_params);
+    inst.resolved = ElaborateModule(kNestedDecl, empty_params);
     current_inst_path_ = std::move(saved_inst_path);
     config_inst_path_ = std::move(saved_config_path);
     mod->children.push_back(inst);
@@ -542,8 +542,8 @@ void Elaborator::ElaborateItems(const ModuleDecl* decl, RtlirModule* mod) {
       [&](std::string_view name) { return FindModuleInScope(name); },
       interface_inst_types_, arena_);
 
-  for (const auto& [pname, pval] : decl->params) {
-    const_names_.insert(pname);
+  for (const auto& [kPname, kPval] : decl->params) {
+    const_names_.insert(kPname);
   }
 
   ClassifyTaskFuncDecls(decl, task_names_, func_decls_, auto_task_func_names_);

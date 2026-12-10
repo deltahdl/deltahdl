@@ -73,8 +73,8 @@ const WrittenArgument* ArgumentFor(const WrittenArguments& args,
 }
 
 bool HasDefault(const ClassDecl& cls, std::size_t index) {
-  const auto& [name, value] = cls.params[index];
-  if (!cls.type_param_names.contains(name)) return value != nullptr;
+  const auto& [kName, kValue] = cls.params[index];
+  if (!cls.type_param_names.contains(kName)) return kValue != nullptr;
   const DataType& type = cls.param_types.at(index);
   return type.kind != DataTypeKind::kImplicit || type.type_ref_expr != nullptr;
 }
@@ -158,7 +158,7 @@ class SpecializationWalk {
   void Module(const ModuleDecl& decl) {
     for (const PortDecl& port : decl.ports) Type(port.data_type, port.loc);
     for (const DataType& type : decl.param_types) Type(type, decl.range.start);
-    for (const auto& [name, value] : decl.params) Expression(value);
+    for (const auto& [kName, kValue] : decl.params) Expression(kValue);
     Items(decl.items);
   }
 
@@ -306,7 +306,7 @@ class SpecializationWalk {
       }
     }
     for (const DataType& type : cls.param_types) Type(type, kLoc);
-    for (const auto& [name, value] : cls.params) Expression(value);
+    for (const auto& [kName, kValue] : cls.params) Expression(kValue);
   }
 
   void Member(const ClassMember& m) {
@@ -335,9 +335,9 @@ class SpecializationWalk {
     Expression(item.assign_rhs);
     Expression(item.gen_cond);
     for (const Expr* dim : item.unpacked_dims) Expression(dim);
-    for (const auto& [name, value] : item.inst_params) {
-      Expression(value);
-      ClassNameOperand(value);
+    for (const auto& [kName, kValue] : item.inst_params) {
+      Expression(kValue);
+      ClassNameOperand(kValue);
     }
     Statement(item.body);
     Items(item.gen_body);

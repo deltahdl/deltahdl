@@ -27,7 +27,7 @@ void AddOwnMemberNames(const ClassDecl& cls,
                        std::unordered_set<std::string_view>& names,
                        std::unordered_set<std::string>& generated) {
   const ScopeMap kNoScope;
-  for (const auto& [name, value] : cls.params) names.insert(name);
+  for (const auto& [kName, kValue] : cls.params) names.insert(kName);
   names.insert(cls.type_param_names.begin(), cls.type_param_names.end());
   for (const ClassMember* member : cls.members) names.insert(member->name);
   ForEachEnumTypeOfClass(cls, [&](std::string_view, const DataType& type) {
@@ -118,9 +118,9 @@ bool SoleClassIndex::SelectableNames(
     work.pop_back();
     if (!seen.insert(walked).second) continue;
     AddOwnMemberNames(*walked, names, generated_);
-    for (const auto& [scope, name] : BaseNames(*walked)) {
-      const ClassDecl* base = FindFrom(*walked, scope, name);
-      if (base == nullptr || walked->type_param_names.contains(name)) {
+    for (const auto& [kScope, kName] : BaseNames(*walked)) {
+      const ClassDecl* base = FindFrom(*walked, kScope, kName);
+      if (base == nullptr || walked->type_param_names.contains(kName)) {
         return false;
       }
       work.push_back(base);

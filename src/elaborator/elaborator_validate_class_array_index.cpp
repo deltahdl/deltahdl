@@ -664,9 +664,9 @@ static void AddPropertyRoots(std::string_view handle, const ClassDecl* cls,
 
 static void AddHandleRoots(const ModuleDecl* decl, const AssocIndexCtx& ctx,
                            RootTypes& roots) {
-  for (const auto& [name, type] : ctx.var_decl_types) {
-    if (const ClassDecl* cls = ClassOfType(*type, ctx)) {
-      AddPropertyRoots(name, cls, ctx.unit, roots);
+  for (const auto& [kName, kType] : ctx.var_decl_types) {
+    if (const ClassDecl* cls = ClassOfType(*kType, ctx)) {
+      AddPropertyRoots(kName, cls, ctx.unit, roots);
     }
   }
   AddHierarchicalRoots(decl, ctx.unit, roots);
