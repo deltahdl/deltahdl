@@ -29,13 +29,13 @@ using BoundPair = std::pair<const Expr*, const Expr*>;
 
 void CollectBoundPairs(const DataType& dtype, std::vector<BoundPair>& pairs) {
   pairs.emplace_back(dtype.packed_dim_left, dtype.packed_dim_right);
-  for (const auto& [left, right] : dtype.extra_packed_dims) {
-    pairs.emplace_back(left, right);
+  for (const auto& [kLeft, kRight] : dtype.extra_packed_dims) {
+    pairs.emplace_back(kLeft, kRight);
   }
   for (const StructMember& member : dtype.struct_members) {
     pairs.emplace_back(member.packed_dim_left, member.packed_dim_right);
-    for (const auto& [left, right] : member.extra_packed_dims) {
-      pairs.emplace_back(left, right);
+    for (const auto& [kLeft, kRight] : member.extra_packed_dims) {
+      pairs.emplace_back(kLeft, kRight);
     }
     if (member.nested_type != nullptr) {
       CollectBoundPairs(*member.nested_type, pairs);
@@ -106,8 +106,8 @@ void ReportPackedBounds(const DataType& dtype, SourceLoc loc,
   CollectBoundPairs(dtype, pairs);
   bool has_xz = false;
   bool non_constant = false;
-  for (const auto& [left, right] : pairs) {
-    for (const Expr* bound : {left, right}) {
+  for (const auto& [kLeft, kRight] : pairs) {
+    for (const Expr* bound : {kLeft, kRight}) {
       if (bound == nullptr) continue;
       has_xz = has_xz || ValueReachesXZ(bound, names.names_xz_constant);
       non_constant = non_constant || BoundIsNoConstantInteger(bound, names);

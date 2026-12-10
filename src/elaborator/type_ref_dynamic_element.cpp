@@ -88,9 +88,9 @@ void ForEachItemExprTypeRef(
   }
   in_expr(item->data_type.packed_dim_left);
   in_expr(item->data_type.packed_dim_right);
-  for (const auto& [left, right] : item->data_type.extra_packed_dims) {
-    in_expr(left);
-    in_expr(right);
+  for (const auto& [kLeft, kRight] : item->data_type.extra_packed_dims) {
+    in_expr(kLeft);
+    in_expr(kRight);
   }
   for (const Expr* dim : item->unpacked_dims) in_expr(dim);
 }

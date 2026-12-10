@@ -289,11 +289,11 @@ void SizeNestedClassHandleMembers(
 void SizeTypedefClassHandleMembers(
     TypedefMap& typedefs,
     const std::unordered_set<std::string_view>& class_names, Arena& arena) {
-  for (auto& [key, type] : typedefs) {
-    const std::size_t kSep = key.rfind("::");
+  for (auto& [kKey, type] : typedefs) {
+    const std::size_t kSep = kKey.rfind("::");
     std::string_view scope = kSep == std::string_view::npos
                                  ? std::string_view{}
-                                 : key.substr(0, kSep);
+                                 : kKey.substr(0, kSep);
     if (scope == "$unit") scope = {};
     SizeNestedClassHandleMembers(type, typedefs, class_names, arena, scope);
   }

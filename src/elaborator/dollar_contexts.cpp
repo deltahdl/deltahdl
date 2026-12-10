@@ -249,7 +249,7 @@ static void CheckLeftDefaults(const SourceLoc& at, const DollarTaker& taker,
     if (!kParam.empty()) left.emplace_back(kFormal, kParam);
   }
   if (left.empty() || !MarkReportedAt(at, scan.report)) return;
-  for (const auto& [formal, param] : left) {
+  for (const auto& [kFormal, kParam] : left) {
     scan.report.diag.Error(
         at,
         std::format("parameter '{}' holds '$', so it may stand only where '$' "
@@ -257,7 +257,8 @@ static void CheckLeftDefaults(const SourceLoc& at, const DollarTaker& taker,
                     "of the formal '{}' of '{}', which '$' may bind only when "
                     "that formal is untyped and referenced only as a cycle "
                     "delay range's upper bound{}",
-                    param, formal.name, formal.taker, DollarFormalUses(formal)),
+                    kParam, kFormal.name, kFormal.taker,
+                    DollarFormalUses(kFormal)),
         Subclause("6.20.7"));
   }
 }
@@ -280,16 +281,16 @@ static void CheckInstanceActuals(const ModuleItem* item,
                                  const DollarScan& scan) {
   const auto kTaker = scan.report.dollar_takers.find(item->inst_module);
   if (kTaker == scan.report.dollar_takers.end()) {
-    for (const auto& [name, actual] : item->inst_ports)
-      CheckDollarOperand(actual, scan);
+    for (const auto& [kName, kActual] : item->inst_ports)
+      CheckDollarOperand(kActual, scan);
     return;
   }
   std::unordered_set<std::string_view> bound;
   for (size_t k = 0; k < item->inst_ports.size(); ++k) {
-    const auto& [name, actual] = item->inst_ports[k];
-    const BoundFormal kFormal = FormalOf(kTaker->second, name, k);
-    CheckBoundActual(actual, kFormal, scan);
-    if (actual != nullptr) bound.insert(kFormal.name);
+    const auto& [kName, kActual] = item->inst_ports[k];
+    const BoundFormal kFormal = FormalOf(kTaker->second, kName, k);
+    CheckBoundActual(kActual, kFormal, scan);
+    if (kActual != nullptr) bound.insert(kFormal.name);
   }
   if (!item->inst_wildcard)
     CheckLeftDefaults(item->loc, kTaker->second, bound, scan);
@@ -429,9 +430,9 @@ static void CheckDeclaredDims(const DataType& type,
   CheckTypeArgs(type.type_params, scan);
   CheckDollarOperand(type.packed_dim_left, scan);
   CheckDollarOperand(type.packed_dim_right, scan);
-  for (const auto& [left, right] : type.extra_packed_dims) {
-    CheckDollarOperand(left, scan);
-    CheckDollarOperand(right, scan);
+  for (const auto& [kLeft, kRight] : type.extra_packed_dims) {
+    CheckDollarOperand(kLeft, scan);
+    CheckDollarOperand(kRight, scan);
   }
   CheckUnpackedDims(unpacked_dims, scan);
 }
@@ -646,8 +647,8 @@ static void CheckDollarItem(const ModuleItem* item, const DollarScan& scan) {
       break;
     case ModuleItemKind::kModuleInst:
       CheckInstanceActuals(item, scan);
-      for (const auto& [name, value] : item->inst_params)
-        CheckParamValue(value, scan);
+      for (const auto& [kName, kValue] : item->inst_params)
+        CheckParamValue(kValue, scan);
       break;
     case ModuleItemKind::kParamDecl:
       if (scan.scope.overridden.count(item->name) == 0)
@@ -661,8 +662,8 @@ static void CheckDollarItem(const ModuleItem* item, const DollarScan& scan) {
       CheckLet(item, scan);
       return;
     default:
-      for (const auto& [target, value] : item->defparam_assigns)
-        CheckDollarOperand(value, scan);
+      for (const auto& [kTarget, kValue] : item->defparam_assigns)
+        CheckDollarOperand(kValue, scan);
       break;
   }
   CheckDollarOperand(item->assign_lhs, scan);
@@ -756,8 +757,8 @@ static void CheckDollarCovergroup(const CovergroupDecl* group,
 
 static void CheckClassParamValues(const ClassDecl* cls,
                                   const DollarScan& scan) {
-  for (const auto& [name, value] : cls->params) {
-    if (cls->type_param_names.count(name) == 0) CheckParamValue(value, scan);
+  for (const auto& [kName, kValue] : cls->params) {
+    if (cls->type_param_names.count(kName) == 0) CheckParamValue(kValue, scan);
   }
   for (const ClassMember* m : cls->members) {
     if (m->kind == ClassMemberKind::kProperty && m->is_param)
@@ -851,10 +852,10 @@ void CheckDollarOperands(const ModuleDecl* decl, const CompilationUnit& unit,
   for (const PortDecl& port : decl->ports)
     NoteDeclaredName(port.name, port.data_type, port.unpacked_dims, ports);
   const DollarScan kScan{ports, report};
-  for (const auto& [name, value] : decl->params) {
-    if (decl->type_param_names.count(name) == 0 &&
-        ports.overridden.count(name) == 0) {
-      CheckParamValue(value, kScan);
+  for (const auto& [kName, kValue] : decl->params) {
+    if (decl->type_param_names.count(kName) == 0 &&
+        ports.overridden.count(kName) == 0) {
+      CheckParamValue(kValue, kScan);
     }
   }
   for (const PortDecl& port : decl->ports) {

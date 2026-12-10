@@ -706,7 +706,7 @@ void ResolveItemPrefixTypeRefs(ModuleItem& item, const TypeRefResolver& resolve,
   ForEachEventSlot(item.sensitivity, in_expr);
   ForEachEventSlot(item.clocking_event, in_expr);
   for (const Expr* terminal : item.gate_terminals) in_expr(terminal);
-  for (const auto& [port, actual] : item.inst_ports) in_expr(actual);
+  for (const auto& [kPort, kActual] : item.inst_ports) in_expr(kActual);
   if (item.covergroup != nullptr)
     ResolveCovergroupPrefixTypeRefs(*item.covergroup, item.loc, resolve, arena);
 }
@@ -729,12 +729,12 @@ static std::vector<ProceduralLocal> ResolveHeaderTypeRefs(
   std::vector<ProceduralLocal> values;
   const bool kRefers = HeaderRefersToAType(cls);
   for (size_t i = 0; i < cls.params.size(); ++i) {
-    const auto& [name, value] = cls.params[i];
+    const auto& [kName, kValue] = cls.params[i];
     const SourceLoc kLoc = cls.param_port_locs[i];
     auto resolve_header_type = [&](DataType& type) {
       if (type.type_ref_expr != nullptr) resolve_outer(type, kLoc, values);
     };
-    if (cls.type_param_names.contains(name)) {
+    if (cls.type_param_names.contains(kName)) {
       resolve_header_type(cls.param_types[i]);
       continue;
     }
@@ -742,10 +742,10 @@ static std::vector<ProceduralLocal> ResolveHeaderTypeRefs(
     if (type->kind == DataTypeKind::kImplicit) {
       if (!kRefers) continue;
       type = arena.Create<DataType>(*type);
-      if (type->type_ref_expr == nullptr) type->type_ref_expr = value;
+      if (type->type_ref_expr == nullptr) type->type_ref_expr = kValue;
       resolve_header_type(*type);
     }
-    values.push_back({name, type, HeaderUnpackedDims(cls, name)});
+    values.push_back({kName, type, HeaderUnpackedDims(cls, kName)});
   }
   return values;
 }

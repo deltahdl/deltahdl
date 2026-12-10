@@ -102,20 +102,20 @@ std::optional<SpecializationBindings> BindSpecialization(
   SpecializationBindings bound;
   bound.scope = module_scope;
   for (size_t i = 0; i < cls->params.size(); ++i) {
-    const auto& [name, default_value] = cls->params[i];
-    const DataType* arg = ArgumentFor(args, i, name);
-    if (cls->type_param_names.count(name) != 0) {
+    const auto& [kName, kDefaultValue] = cls->params[i];
+    const DataType* arg = ArgumentFor(args, i, kName);
+    if (cls->type_param_names.count(kName) != 0) {
       DataType type = TypeParamActual(cls, i, arg);
       if (type.kind == DataTypeKind::kImplicit) return std::nullopt;
-      bound.types[name] = InDeclaringModule(type, typedefs);
-      if (GivesArgument(arg)) bound.given.insert(name);
+      bound.types[kName] = InDeclaringModule(type, typedefs);
+      if (GivesArgument(arg)) bound.given.insert(kName);
       continue;
     }
     std::optional<int64_t> value =
         GivesArgument(arg) ? ArgumentValue(*arg, module_scope)
-                           : ConstEvalInt(default_value, bound.scope);
+                           : ConstEvalInt(kDefaultValue, bound.scope);
     if (!value) return std::nullopt;
-    bound.scope[name] = *value;
+    bound.scope[kName] = *value;
   }
   return bound;
 }
@@ -309,14 +309,14 @@ std::optional<SpecializedClassType> SpecializeClassScopedType(
     return std::nullopt;
   auto specialized = SpecializedClass(dtype, unit, typedefs);
   if (!specialized) return std::nullopt;
-  const auto [cls, args] = *specialized;
-  if (cls->params.empty()) return std::nullopt;
-  const ModuleItem* td = ClassTypedefItem(cls, dtype.type_name);
+  const auto [kCls, kArgs] = *specialized;
+  if (kCls->params.empty()) return std::nullopt;
+  const ModuleItem* td = ClassTypedefItem(kCls, dtype.type_name);
   if (td == nullptr) return std::nullopt;
-  auto bound = BindSpecialization(cls, *args, module_scope, typedefs);
+  auto bound = BindSpecialization(kCls, *kArgs, module_scope, typedefs);
   if (!bound) return std::nullopt;
   auto spec = SpecializeType(td->typedef_type, td->unpacked_dims,
-                             {cls, *bound, arena}, 0);
+                             {kCls, *bound, arena}, 0);
   if (spec) spec->type.is_const = dtype.is_const;
   return spec;
 }

@@ -441,9 +441,9 @@ void JudgeDeclaredType(const DataType& type, SourceLoc loc,
 
 void JudgeOverrides(const ModuleItem& item, const LocalTypeNames& locals,
                     const PrefixWalk& walk) {
-  for (const auto& [name, value] : item.inst_params) {
-    JudgeExpr(value, locals, walk);
-    if (value != nullptr) JudgeTypeOperand(value, locals, walk);
+  for (const auto& [kName, kValue] : item.inst_params) {
+    JudgeExpr(kValue, locals, walk);
+    if (kValue != nullptr) JudgeTypeOperand(kValue, locals, walk);
   }
 }
 

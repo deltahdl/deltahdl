@@ -89,16 +89,16 @@ void Elaborator::RefreshFoldedTypeRef(std::string_view name,
 }
 
 void Elaborator::EnterFoldedTypeRefOwner(const void* owner) {
-  for (const auto& [name, folded] : folded_type_refs_) {
-    if (folded.owner == owner) typedefs_[name] = folded.folded;
+  for (const auto& [kName, kFolded] : folded_type_refs_) {
+    if (kFolded.owner == owner) typedefs_[kName] = kFolded.folded;
   }
 }
 
 void Elaborator::LeaveFoldedTypeRefOwner(const void* owner,
                                          const RtlirModule* mod) {
   std::vector<std::string_view> owned;
-  for (const auto& [name, folded] : folded_type_refs_) {
-    if (folded.owner == owner) owned.push_back(name);
+  for (const auto& [kName, kFolded] : folded_type_refs_) {
+    if (kFolded.owner == owner) owned.push_back(kName);
   }
   for (std::string_view name : owned) RefreshFoldedTypeRef(name, mod);
 }

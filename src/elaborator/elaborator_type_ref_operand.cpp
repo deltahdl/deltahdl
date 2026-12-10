@@ -396,10 +396,10 @@ static DataType ParamValueType(const RtlirParamDecl& param, Arena& arena) {
 static std::optional<DataType> EnumConstantType(const RtlirModule& mod,
                                                 std::string_view name,
                                                 const TypedefMap& typedefs) {
-  for (const auto& [key, members] : mod.enum_types) {
-    auto constant = std::ranges::find(members, name, &RtlirEnumMember::name);
-    if (constant == members.end()) continue;
-    if (typedefs.contains(key)) return TypeNameToDataType(key);
+  for (const auto& [kKey, kMembers] : mod.enum_types) {
+    auto constant = std::ranges::find(kMembers, name, &RtlirEnumMember::name);
+    if (constant == kMembers.end()) continue;
+    if (typedefs.contains(kKey)) return TypeNameToDataType(kKey);
     if (constant->enumeration != nullptr) return *constant->enumeration;
   }
   return std::nullopt;

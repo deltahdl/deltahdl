@@ -94,10 +94,10 @@ static std::optional<DataType> ModuleValueType(std::string_view name,
 static const RtlirEnumMember* EnumConstantNamed(const RtlirModule* mod,
                                                 std::string_view name,
                                                 std::string_view& key) {
-  for (const auto& [enum_key, members] : mod->enum_types) {
-    auto it = std::ranges::find(members, name, &RtlirEnumMember::name);
-    if (it == members.end()) continue;
-    key = enum_key;
+  for (const auto& [kEnumKey, kMembers] : mod->enum_types) {
+    auto it = std::ranges::find(kMembers, name, &RtlirEnumMember::name);
+    if (it == kMembers.end()) continue;
+    key = kEnumKey;
     return &*it;
   }
   return nullptr;

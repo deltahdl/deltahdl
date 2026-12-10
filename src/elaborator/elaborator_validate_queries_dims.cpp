@@ -151,9 +151,9 @@ void Elaborator::ValidateBitsCallRestrictions(const ModuleDecl* decl) {
   std::unordered_set<std::string_view> dyn_funcs =
       CollectDynamicFuncs(decl, dyn_types);
   std::unordered_set<std::string_view> iface_vars;
-  for (const auto& [vname, cls_name] : class_var_types_) {
-    const auto* cls = FindClassDecl(cls_name, unit_);
-    if (cls && cls->is_interface) iface_vars.insert(vname);
+  for (const auto& [kVname, kClsName] : class_var_types_) {
+    const auto* cls = FindClassDecl(kClsName, unit_);
+    if (cls && cls->is_interface) iface_vars.insert(kVname);
   }
   if (dyn_types.empty() && dyn_funcs.empty() && iface_vars.empty()) return;
 
@@ -333,9 +333,9 @@ bool CollectPackedDims(const DataType& type, const ScopeMap& scope,
   auto right = ConstEvalInt(type.packed_dim_right, scope);
   if (!left || !right) return false;
   out.emplace_back(*left, *right);
-  for (const auto& [extra_left, extra_right] : type.extra_packed_dims) {
-    auto next_left = ConstEvalInt(extra_left, scope);
-    auto next_right = ConstEvalInt(extra_right, scope);
+  for (const auto& [kExtraLeft, kExtraRight] : type.extra_packed_dims) {
+    auto next_left = ConstEvalInt(kExtraLeft, scope);
+    auto next_right = ConstEvalInt(kExtraRight, scope);
     if (!next_left || !next_right) return false;
     out.emplace_back(*next_left, *next_right);
   }
@@ -438,14 +438,14 @@ void ReportSpecparamInClass(const ClassDecl* cls, const NameSet& visible,
                             DiagEngine& diag) {
   if (cls == nullptr) return;
   NameSet declared;
-  for (const auto& [name, value] : cls->params) declared.insert(name);
+  for (const auto& [kName, kValue] : cls->params) declared.insert(kName);
   for (const ClassMember* m : cls->members) {
     if (m->kind == ClassMemberKind::kProperty) declared.insert(m->name);
   }
   const NameSet kInner = WithoutNames(visible, declared);
-  for (const auto& [name, value] : cls->params) {
-    if (value != nullptr)
-      ReportSpecparamIn(value, value->range.start, "parameter", kInner, diag);
+  for (const auto& [kName, kValue] : cls->params) {
+    if (kValue != nullptr)
+      ReportSpecparamIn(kValue, kValue->range.start, "parameter", kInner, diag);
   }
   for (const ClassMember* m : cls->members) {
     if (m->kind == ClassMemberKind::kProperty && m->is_param) {
@@ -460,8 +460,8 @@ void ReportSpecparamInClass(const ClassDecl* cls, const NameSet& visible,
 
 void ReportSpecparamInOverrides(const ModuleItem* item, const NameSet& visible,
                                 DiagEngine& diag) {
-  for (const auto& [name, value] : item->inst_params)
-    ReportSpecparamIn(value, item->loc, "parameter override", visible, diag);
+  for (const auto& [kName, kValue] : item->inst_params)
+    ReportSpecparamIn(kValue, item->loc, "parameter override", visible, diag);
 }
 
 void ReportSpecparamInItems(const std::vector<ModuleItem*>& items,
@@ -570,9 +570,9 @@ static bool ExprContainsHierRef(const Expr* e, const ScopeMap& constants) {
 static void ReportHierRefInDeclRange(const ModuleItem* item, DiagEngine& diag) {
   std::vector<Expr*> ranges{item->data_type.packed_dim_left,
                             item->data_type.packed_dim_right};
-  for (const auto& [left, right] : item->data_type.extra_packed_dims) {
-    ranges.push_back(left);
-    ranges.push_back(right);
+  for (const auto& [kLeft, kRight] : item->data_type.extra_packed_dims) {
+    ranges.push_back(kLeft);
+    ranges.push_back(kRight);
   }
   ranges.insert(ranges.end(), item->unpacked_dims.begin(),
                 item->unpacked_dims.end());
@@ -632,12 +632,12 @@ ScopeMap WithEveryDeclaredConstant(
 
 void ValidatePortListValueParams(const ModuleDecl* decl,
                                  const ScopeMap& constants, DiagEngine& diag) {
-  for (const auto& [pname, pval] : decl->params) {
-    if (!pval || decl->type_param_names.count(pname)) continue;
-    ValueParamKind kind = decl->localparam_port_names.count(pname)
+  for (const auto& [kPname, kPval] : decl->params) {
+    if (!kPval || decl->type_param_names.count(kPname)) continue;
+    ValueParamKind kind = decl->localparam_port_names.count(kPname)
                               ? ValueParamKind::kLocalparam
                               : ValueParamKind::kParameter;
-    ReportNonConstantValue({kind, pname, pval, pval->range.start}, constants,
+    ReportNonConstantValue({kind, kPname, kPval, kPval->range.start}, constants,
                            diag);
   }
 }

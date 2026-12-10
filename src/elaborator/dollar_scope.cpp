@@ -280,30 +280,31 @@ static void NotePortParams(const FoundClass& found, ClassQuery& query,
                            int depth, DollarScope& into) {
   const ClassDecl* cls = found.cls;
   for (size_t i = 0; i < cls->params.size(); ++i) {
-    const auto& [name, value] = cls->params[i];
-    const SpecArg* arg = cls->localparam_port_names.count(name) != 0
+    const auto& [kName, kValue] = cls->params[i];
+    const SpecArg* arg = cls->localparam_port_names.count(kName) != 0
                              ? nullptr
-                             : ArgFor(found.spec, i, name);
+                             : ArgFor(found.spec, i, kName);
     NoteEnumConstants(cls->param_types[i], into);
-    if (cls->type_param_names.count(name) != 0) {
+    if (cls->type_param_names.count(kName) != 0) {
       into.classes.insert_or_assign(
-          name, TypeParamClass(cls->param_types[i], arg, found.spec.where));
-      into.others.insert(name);
+          kName, TypeParamClass(cls->param_types[i], arg, found.spec.where));
+      into.others.insert(kName);
       const bool kKeepsDefault = found.spec.where != nullptr ||
-                                 cls->localparam_port_names.count(name) != 0;
-      NoteClassTypeParam(name, kKeepsDefault ? &cls->param_types[i] : nullptr,
+                                 cls->localparam_port_names.count(kName) != 0;
+      NoteClassTypeParam(kName, kKeepsDefault ? &cls->param_types[i] : nullptr,
                          arg, found.spec.where, into);
     } else if (arg != nullptr) {
       const bool kHoldsDollar =
           HoldsDollar(arg->value, *found.spec.where, query, depth);
-      (kHoldsDollar ? into.dollar_params : into.others).insert(name);
-      NoteParamType(name, cls->param_types[i],
-                    PortDims(cls->param_port_unpacked_dims, name), nullptr,
+      (kHoldsDollar ? into.dollar_params : into.others).insert(kName);
+      NoteParamType(kName, cls->param_types[i],
+                    PortDims(cls->param_port_unpacked_dims, kName), nullptr,
                     into);
     } else {
-      NoteParamAt(name, value, query, depth, into);
-      NoteParamType(name, cls->param_types[i],
-                    PortDims(cls->param_port_unpacked_dims, name), value, into);
+      NoteParamAt(kName, kValue, query, depth, into);
+      NoteParamType(kName, cls->param_types[i],
+                    PortDims(cls->param_port_unpacked_dims, kName), kValue,
+                    into);
     }
   }
 }
@@ -312,10 +313,10 @@ static void InheritTypes(
     const std::unordered_map<std::string_view, DollarType>& base,
     const DollarScope* base_scope,
     std::unordered_map<std::string_view, DollarType>& into) {
-  for (const auto& [name, entry] : base) {
-    DollarType inherited = entry;
+  for (const auto& [kName, kEntry] : base) {
+    DollarType inherited = kEntry;
     if (inherited.where == nullptr) inherited.where = base_scope;
-    into.emplace(name, inherited);
+    into.emplace(kName, inherited);
   }
 }
 
@@ -351,12 +352,12 @@ static void NoteInheritedNames(const ClassDecl* cls, const DollarScope& ports,
   into.numbered_enums = base_names->numbered_enums;
   InheritTypes(base_names->typed_vars, base_names, into.typed_vars);
   InheritTypes(base_names->types, base_names, into.types);
-  for (const auto& [name, entry] : base_names->classes) {
-    DollarClass inherited = entry;
+  for (const auto& [kName, kEntry] : base_names->classes) {
+    DollarClass inherited = kEntry;
     if (inherited.where == nullptr) inherited.where = base_names;
-    into.classes.emplace(name, inherited);
+    into.classes.emplace(kName, inherited);
   }
-  for (const auto& [name, value] : cls->params) Forget(name, into);
+  for (const auto& [kName, kValue] : cls->params) Forget(kName, into);
   for (const ClassMember* m : cls->members) Forget(MemberName(m), into);
 }
 
@@ -473,18 +474,18 @@ static void NoteImportedTypes(const PackageDecl* pkg, const ImportItem& import,
 
 static void NoteImport(const ImportItem& import, const DollarParams& params,
                        DollarScope& scope) {
-  for (const auto& [package, name] : params.scoped) {
-    if (package == import.package_name &&
-        (import.is_wildcard || name == import.item_name)) {
-      scope.dollar_params.insert(name);
+  for (const auto& [kPackage, kName] : params.scoped) {
+    if (kPackage == import.package_name &&
+        (import.is_wildcard || kName == import.item_name)) {
+      scope.dollar_params.insert(kName);
     }
   }
-  for (const auto& [name, pkg] : params.packages) {
-    if (name != import.package_name) continue;
-    NoteImportedClasses(pkg, import, scope);
-    NoteImportedTypes(pkg, import, scope);
+  for (const auto& [kName, kPkg] : params.packages) {
+    if (kName != import.package_name) continue;
+    NoteImportedClasses(kPkg, import, scope);
+    NoteImportedTypes(kPkg, import, scope);
     scope.imports.push_back(
-        {pkg, import.is_wildcard ? std::string_view{} : import.item_name});
+        {kPkg, import.is_wildcard ? std::string_view{} : import.item_name});
   }
 }
 
@@ -551,8 +552,8 @@ static void NoteItemScopes(const ModuleItem* item, DollarScope& scope) {
       scope.blocks.insert_or_assign(
           item->inst_name,
           DollarBlock{item->inst_module, nullptr, nullptr, {}});
-      for (const auto& [port, actual] : item->inst_ports)
-        NoteImplicitNet(actual, scope);
+      for (const auto& [kPort, kActual] : item->inst_ports)
+        NoteImplicitNet(kActual, scope);
       break;
     case ModuleItemKind::kGenerateFor:
     case ModuleItemKind::kGenerateIf:
@@ -778,16 +779,16 @@ void NoteLocalNames(const Stmt* s, DollarScope& scope) {
 void NoteModuleParams(const ModuleDecl* decl, const InstanceParams& instance,
                       DollarScope& scope) {
   for (size_t i = 0; i < decl->params.size(); ++i) {
-    const auto& [name, value] = decl->params[i];
-    NoteInstanceParam(name, instance, scope);
+    const auto& [kName, kValue] = decl->params[i];
+    NoteInstanceParam(kName, instance, scope);
     NoteEnumConstants(decl->param_types[i], scope);
-    if (decl->type_param_names.count(name) != 0) continue;
+    if (decl->type_param_names.count(kName) != 0) continue;
     const bool kKnown =
-        decl->localparam_port_names.count(name) != 0 ||
-        (!instance.values_unknown && instance.overridden.count(name) == 0);
-    NoteParamType(name, decl->param_types[i],
-                  PortDims(decl->param_port_unpacked_dims, name),
-                  kKnown ? value : nullptr, scope);
+        decl->localparam_port_names.count(kName) != 0 ||
+        (!instance.values_unknown && instance.overridden.count(kName) == 0);
+    NoteParamType(kName, decl->param_types[i],
+                  PortDims(decl->param_port_unpacked_dims, kName),
+                  kKnown ? kValue : nullptr, scope);
   }
 }
 

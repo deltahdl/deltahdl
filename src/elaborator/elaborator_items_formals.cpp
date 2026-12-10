@@ -87,12 +87,12 @@ void ResolveScopeSubroutineFormalTypes(const std::vector<ModuleItem*>& items,
 TypedefMap PackageQualifiedTypedefs(const CompilationUnit* unit,
                                     const TypedefMap& typedefs) {
   TypedefMap qualified;
-  for (const auto& [key, type] : typedefs) {
-    auto sep = key.find("::");
+  for (const auto& [kKey, kType] : typedefs) {
+    auto sep = kKey.find("::");
     if (sep == std::string_view::npos) continue;
     for (const auto* pkg : unit->packages) {
-      if (pkg->name != key.substr(0, sep)) continue;
-      qualified.emplace(key, type);
+      if (pkg->name != kKey.substr(0, sep)) continue;
+      qualified.emplace(kKey, kType);
       break;
     }
   }
@@ -120,8 +120,8 @@ static bool NamedMemberDimsFold(const DataType& type) {
     if (m.type_kind != DataTypeKind::kNamed) continue;
     if (!DimFolds(m.packed_dim_left) || !DimFolds(m.packed_dim_right))
       return false;
-    for (const auto& [left, right] : m.extra_packed_dims) {
-      if (!DimFolds(left) || !DimFolds(right)) return false;
+    for (const auto& [kLeft, kRight] : m.extra_packed_dims) {
+      if (!DimFolds(kLeft) || !DimFolds(kRight)) return false;
     }
   }
   return true;

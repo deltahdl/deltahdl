@@ -158,13 +158,13 @@ class TypeParameterValueWalk : public ScopedWalk {
     if (decl == nullptr) return;
     const std::vector<std::string_view> kOrdered = OverridableParamNames(decl);
     for (std::size_t i = 0; i < instance.inst_params.size(); ++i) {
-      const auto& [name, value] = instance.inst_params[i];
-      if (value == nullptr) continue;
-      if (name.empty() && i >= kOrdered.size()) break;
-      const std::string_view kName = name.empty() ? kOrdered[i] : name;
+      const auto& [kGiven, kValue] = instance.inst_params[i];
+      if (kValue == nullptr) continue;
+      if (kGiven.empty() && i >= kOrdered.size()) break;
+      const std::string_view kName = kGiven.empty() ? kOrdered[i] : kGiven;
       if (IsTypeParameter(*decl, kName) &&
-          WritesNoType(*value, Scopes(), scope)) {
-        ReportTypeParamAssignedNoType({kName, decl->name}, value->range.start,
+          WritesNoType(*kValue, Scopes(), scope)) {
+        ReportTypeParamAssignedNoType({kName, decl->name}, kValue->range.start,
                                       diag_);
       }
     }

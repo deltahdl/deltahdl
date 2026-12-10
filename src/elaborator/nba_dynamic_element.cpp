@@ -177,14 +177,14 @@ class NbaDynamicElementWalk {
     const ModuleDecl* child = FindDefinition(tables_.unit, item.inst_module);
     if (child == nullptr) return;
     for (size_t i = 0; i < item.inst_ports.size(); ++i) {
-      const auto& [name, actual] = item.inst_ports[i];
-      const PortDecl* port = PortConnectedAt(*child, name, i);
+      const auto& [kName, kActual] = item.inst_ports[i];
+      const PortDecl* port = PortConnectedAt(*child, kName, i);
       if (port == nullptr) continue;
       if (port->direction == Direction::kInput) {
-        ReportReads(actual);
+        ReportReads(kActual);
       } else if (port->direction == Direction::kOutput ||
                  port->direction == Direction::kInout) {
-        ReportWrite(actual);
+        ReportWrite(kActual);
       }
     }
   }
