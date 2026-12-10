@@ -177,10 +177,10 @@ static void AssignAggregate(const AggregateWriteback& write, SimContext& ctx,
     if (dst == nullptr) return;
     dst->int_data.clear();
     dst->str_data.clear();
-    for (const auto& [key, val] : write.assoc->int_data)
-      dst->int_data[key] = OwnRhsWords(val, arena);
-    for (const auto& [key, val] : write.assoc->str_data)
-      dst->str_data[key] = OwnRhsWords(val, arena);
+    for (const auto& [kKey, kVal] : write.assoc->int_data)
+      dst->int_data[kKey] = OwnRhsWords(kVal, arena);
+    for (const auto& [kKey, kVal] : write.assoc->str_data)
+      dst->str_data[kKey] = OwnRhsWords(kVal, arena);
     if (owner != nullptr) {
       ctx.NotifyClassHandleWatchers(owner->handle);
     } else if (write.actual->kind == ExprKind::kIdentifier) {
@@ -227,15 +227,15 @@ static void CollectTagWriteback(const FunctionArg& formal, const Expr* actual,
 static void AssignInCallerScope(const CallerWrites& writes, SimContext& ctx,
                                 Arena& arena) {
   WithCalleeScopeOff(ctx, [&] {
-    for (const auto& [target, value] : writes.values) {
-      PerformBlockingAssign(target, value, ctx, arena);
+    for (const auto& [kTarget, kValue] : writes.values) {
+      PerformBlockingAssign(kTarget, kValue, ctx, arena);
     }
-    for (const auto& [target, value] : writes.elements) {
-      if (auto* elem = ctx.FindVariable(target)) WriteVar(elem, value, arena);
+    for (const auto& [kTarget, kValue] : writes.elements) {
+      if (auto* elem = ctx.FindVariable(kTarget)) WriteVar(elem, kValue, arena);
     }
-    for (const auto& [actual, tag] : writes.tags) {
-      ctx.SetVariableTag(*arena.Create<std::string>(TagKeyOfName(actual, ctx)),
-                         tag);
+    for (const auto& [kActual, kTag] : writes.tags) {
+      ctx.SetVariableTag(*arena.Create<std::string>(TagKeyOfName(kActual, ctx)),
+                         kTag);
     }
     for (const auto& write : writes.aggregates)
       AssignAggregate(write, ctx, arena);

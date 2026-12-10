@@ -239,15 +239,16 @@ bool TrySubarrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (!BuildCompoundLhsName(stmt->rhs, ctx, arena, src_prefix)) return false;
   std::string match = src_prefix + "[";
   std::vector<std::pair<std::string, Logic4Vec>> elems;
-  for (const auto& [vname, vptr] : ctx.GetVariables()) {
-    if (vname.starts_with(match))
-      elems.emplace_back(std::string(vname.substr(src_prefix.size())),
-                         OwnRhsWords(vptr->value, arena));
+  for (const auto& [kVname, kVptr] : ctx.GetVariables()) {
+    if (kVname.starts_with(match))
+      elems.emplace_back(std::string(kVname.substr(src_prefix.size())),
+                         OwnRhsWords(kVptr->value, arena));
   }
   if (elems.empty()) return false;
-  for (const auto& [suffix, val] : elems) {
-    auto* dst = FindOrCreateElement(dst_prefix + suffix, val.width, ctx, arena);
-    dst->value = val;
+  for (const auto& [kSuffix, kVal] : elems) {
+    auto* dst =
+        FindOrCreateElement(dst_prefix + kSuffix, kVal.width, ctx, arena);
+    dst->value = kVal;
     dst->NotifyWatchers();
   }
   return true;

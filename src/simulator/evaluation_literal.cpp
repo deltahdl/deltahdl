@@ -130,9 +130,9 @@ static uint32_t RunningPackedDimProduct(const DataType& type, SimContext& ctx) {
   dims.insert(dims.end(), type.extra_packed_dims.begin(),
               type.extra_packed_dims.end());
   std::vector<const Expr*> names;
-  for (const auto& [left, right] : dims) {
-    CollectRunningNames(left, names);
-    CollectRunningNames(right, names);
+  for (const auto& [kLeft, kRight] : dims) {
+    CollectRunningNames(kLeft, names);
+    CollectRunningNames(kRight, names);
   }
   if (names.empty()) return 0;
   for (const Expr* name : names) {
@@ -142,8 +142,8 @@ static uint32_t RunningPackedDimProduct(const DataType& type, SimContext& ctx) {
       return 0;
   }
   uint64_t product = 1;
-  for (const auto& [left, right] : dims)
-    product *= RunningSpan(left, right, ctx);
+  for (const auto& [kLeft, kRight] : dims)
+    product *= RunningSpan(kLeft, kRight, ctx);
   return static_cast<uint32_t>(product);
 }
 
@@ -161,8 +161,8 @@ uint32_t RunningDimsWidth(const DataType& type, SimContext& ctx) {
   uint64_t width =
       DeclaredTypeWidth(element, ctx) *
       RunningSpan(type.packed_dim_left, type.packed_dim_right, ctx);
-  for (const auto& [left, right] : type.extra_packed_dims)
-    width *= RunningSpan(left, right, ctx);
+  for (const auto& [kLeft, kRight] : type.extra_packed_dims)
+    width *= RunningSpan(kLeft, kRight, ctx);
   return static_cast<uint32_t>(width);
 }
 

@@ -238,8 +238,8 @@ static void MarkUnboundedBodyParams(ClassObject* obj, const ClassDecl* decl) {
 }
 
 void MarkUnboundedClassParams(ClassObject* obj, const ClassDecl* decl) {
-  for (const auto& [pname, pexpr] : decl->params) {
-    MarkIfUnbounded(obj, pname, pexpr, NamesMarkedParam(obj, pexpr));
+  for (const auto& [kPname, kPexpr] : decl->params) {
+    MarkIfUnbounded(obj, kPname, kPexpr, NamesMarkedParam(obj, kPexpr));
   }
   MarkUnboundedBodyParams(obj, decl);
 }
@@ -333,9 +333,9 @@ static bool ReadsParamPart(const Expr* e, const ClassDecl& decl, bool own) {
 static bool PackedDimsReadParamParts(const DataType& type,
                                      const ClassDecl& decl, bool own) {
   std::vector<const Expr*> bounds{type.packed_dim_left, type.packed_dim_right};
-  for (const auto& [left, right] : type.extra_packed_dims) {
-    bounds.push_back(left);
-    bounds.push_back(right);
+  for (const auto& [kLeft, kRight] : type.extra_packed_dims) {
+    bounds.push_back(kLeft);
+    bounds.push_back(kRight);
   }
   return std::ranges::any_of(bounds, [&decl, own](const Expr* bound) {
     return ReadsParamPart(bound, decl, own);
@@ -514,12 +514,12 @@ std::vector<ClassParamBinding> CollectClassParamBindings(
     const ClassTypeInfo* cls, SimContext& ctx) {
   std::vector<ClassParamBinding> bindings;
   if (cls == nullptr || cls->decl == nullptr) return bindings;
-  for (const auto& [pname, pexpr] : cls->decl->params) {
-    ClassParamBinding b{pname, ctx.FindLocalVariable(pname),
-                        ctx.FindScopeTypeActual(pname)};
+  for (const auto& [kPname, kPexpr] : cls->decl->params) {
+    ClassParamBinding b{kPname, ctx.FindLocalVariable(kPname),
+                        ctx.FindScopeTypeActual(kPname)};
     if (b.value != nullptr || b.type != nullptr) bindings.push_back(b);
     std::string qualified =
-        std::string(cls->decl->name) + "." + std::string(pname);
+        std::string(cls->decl->name) + "." + std::string(kPname);
     if (Variable* qv = ctx.FindLocalVariable(qualified)) {
       auto* key = ctx.GetArena().Create<std::string>(qualified);
       bindings.push_back({*key, qv, nullptr});

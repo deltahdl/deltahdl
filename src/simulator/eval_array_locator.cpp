@@ -425,16 +425,16 @@ void CollectAssocKeyVals(const AssocArrayObject& aa, Arena& arena,
                          std::vector<Logic4Vec>& keys,
                          std::vector<Logic4Vec>& vals) {
   if (aa.is_string_key) {
-    for (const auto& [k, v] : aa.str_data) {
-      keys.push_back(StringToLogic4Vec(arena, k));
-      vals.push_back(v);
+    for (const auto& [kKey, kValue] : aa.str_data) {
+      keys.push_back(StringToLogic4Vec(arena, kKey));
+      vals.push_back(kValue);
       TakeElementSignedness(aa, vals.back());
     }
     return;
   }
-  for (const auto& [k, v] : aa.int_data) {
-    keys.push_back(k.ToVec(arena, aa.index_width, aa.is_index_signed));
-    vals.push_back(v);
+  for (const auto& [kKey, kValue] : aa.int_data) {
+    keys.push_back(kKey.ToVec(arena, aa.index_width, aa.is_index_signed));
+    vals.push_back(kValue);
     TakeElementSignedness(aa, vals.back());
   }
 }
@@ -715,18 +715,18 @@ static void MapStringKeyedAssoc(const LocatorEnv& env, const LocatorCtx& lc,
                                 const AssocArrayObject& aa,
                                 AssocArrayObject& out) {
   SimContext& ctx = env.ctx;
-  for (const auto& [key, val] : aa.str_data) {
+  for (const auto& [kKey, kVal] : aa.str_data) {
     ctx.PushScope();
     auto* item_var =
-        ctx.CreateLocalVariable(lc.iter_name, val.width, aa.is_signed);
-    item_var->value = val;
-    Logic4Vec key_vec = StringToLogic4Vec(env.arena, key);
+        ctx.CreateLocalVariable(lc.iter_name, kVal.width, aa.is_signed);
+    item_var->value = kVal;
+    Logic4Vec key_vec = StringToLogic4Vec(env.arena, kKey);
     auto* idx_var = ctx.CreateLocalVariable(lc.idx_var_name, key_vec.width);
     idx_var->value = key_vec;
     ctx.RegisterStringVariable(lc.idx_var_name);
     Logic4Vec mapped = EvalExpr(lc.with_expr, ctx, env.arena);
     ctx.PopScope();
-    out.str_data[key] = mapped;
+    out.str_data[kKey] = mapped;
     out.elem_width = mapped.width;
   }
 }
@@ -736,16 +736,16 @@ static void MapIntKeyedAssoc(const LocatorEnv& env, const LocatorCtx& lc,
                              AssocArrayObject& out) {
   SimContext& ctx = env.ctx;
   const uint32_t kIw = aa.index_width;
-  for (const auto& [key, val] : aa.int_data) {
+  for (const auto& [kKey, kVal] : aa.int_data) {
     ctx.PushScope();
     auto* item_var =
-        ctx.CreateLocalVariable(lc.iter_name, val.width, aa.is_signed);
-    item_var->value = val;
+        ctx.CreateLocalVariable(lc.iter_name, kVal.width, aa.is_signed);
+    item_var->value = kVal;
     auto* idx_var = ctx.CreateLocalVariable(lc.idx_var_name, kIw);
-    idx_var->value = key.ToVec(env.arena, kIw, aa.is_index_signed);
+    idx_var->value = kKey.ToVec(env.arena, kIw, aa.is_index_signed);
     Logic4Vec mapped = EvalExpr(lc.with_expr, ctx, env.arena);
     ctx.PopScope();
-    out.int_data[key] = mapped;
+    out.int_data[kKey] = mapped;
     out.elem_width = mapped.width;
   }
 }
@@ -773,14 +773,14 @@ bool TryCollectAssocMapResult(const Expr* expr, SimContext& ctx, Arena& arena,
   std::vector<Logic4Vec> vals;
   if (aa->is_string_key) {
     vals.reserve(aa->str_data.size());
-    for (const auto& [k, v] : aa->str_data) vals.push_back(v);
+    for (const auto& [kKey, kValue] : aa->str_data) vals.push_back(kValue);
     LocatorCtx lc = MakeLocatorCtx(vals, false, expr, ctx, arena);
     MapStringKeyedAssoc(LocatorEnv{expr, ctx, arena}, lc, *aa, out);
     return true;
   }
 
   vals.reserve(aa->int_data.size());
-  for (const auto& [k, v] : aa->int_data) vals.push_back(v);
+  for (const auto& [kKey, kValue] : aa->int_data) vals.push_back(kValue);
   LocatorCtx lc = MakeLocatorCtx(vals, false, expr, ctx, arena);
   MapIntKeyedAssoc(LocatorEnv{expr, ctx, arena}, lc, *aa, out);
   return true;

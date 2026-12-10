@@ -174,8 +174,8 @@ void RegisterTypeLayout(std::string_view name, const DataType* dtype,
 
 void RegisterDesignTypeLayouts(const RtlirDesign* design, SimContext& ctx,
                                Arena& arena) {
-  for (const auto& [name, dtype] : design->type_layouts)
-    RegisterTypeLayout(name, dtype, ctx, arena);
+  for (const auto& [kName, kDtype] : design->type_layouts)
+    RegisterTypeLayout(kName, kDtype, ctx, arena);
   RegisterPackageClassVariables(design, ctx, arena);
 }
 
@@ -194,21 +194,21 @@ EnumMemberInfo EnumMemberInfoOf(const RtlirEnumMember& m, uint32_t width,
 
 void RegisterDesignEnumTypes(const RtlirDesign* design, SimContext& ctx,
                              Arena& arena) {
-  for (const auto& [name, dtype] : design->type_enums) {
-    if (dtype == nullptr || name.find("::") == std::string_view::npos ||
-        ctx.FindEnumType(name) != nullptr) {
+  for (const auto& [kName, kDtype] : design->type_enums) {
+    if (kDtype == nullptr || kName.find("::") == std::string_view::npos ||
+        ctx.FindEnumType(kName) != nullptr) {
       continue;
     }
     EnumTypeInfo info;
-    info.type_name = name;
-    info.width = EvalTypeWidth(EnumArrayElement(*dtype));
-    info.is_4state = Is4stateType(*dtype, TypedefMap{});
-    info.is_signed = IsSignedType(*dtype, TypedefMap{});
+    info.type_name = kName;
+    info.width = EvalTypeWidth(EnumArrayElement(*kDtype));
+    info.is_4state = Is4stateType(*kDtype, TypedefMap{});
+    info.is_signed = IsSignedType(*kDtype, TypedefMap{});
     for (const RtlirEnumMember& m :
-         FoldEnumMembers(dtype->enum_members, design->unit_constants, arena)) {
+         FoldEnumMembers(kDtype->enum_members, design->unit_constants, arena)) {
       info.members.push_back(EnumMemberInfoOf(m, info.width, ctx, arena));
     }
-    ctx.RegisterEnumType(name, info);
+    ctx.RegisterEnumType(kName, info);
   }
 }
 

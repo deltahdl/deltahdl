@@ -125,10 +125,10 @@ static void BindAssocArg(const AssocArrayObject* src, const FunctionArg& formal,
   auto* dst =
       ctx.CreateAssocArray(formal.name, src->elem_width, src->is_string_key);
   if (formal.direction != Direction::kOutput) {
-    for (const auto& [key, val] : src->int_data)
-      dst->int_data[key] = OwnRhsWords(val, arena);
-    for (const auto& [key, val] : src->str_data)
-      dst->str_data[key] = OwnRhsWords(val, arena);
+    for (const auto& [kKey, kVal] : src->int_data)
+      dst->int_data[kKey] = OwnRhsWords(kVal, arena);
+    for (const auto& [kKey, kVal] : src->str_data)
+      dst->str_data[kKey] = OwnRhsWords(kVal, arena);
   }
   dst->has_default = src->has_default;
   dst->default_value = OwnRhsWords(src->default_value, arena);

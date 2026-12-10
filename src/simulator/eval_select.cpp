@@ -482,8 +482,8 @@ static std::optional<PackedLevel> InnerMemberLevel(
   if (member.inner_packed_dims == nullptr ||
       depth > member.inner_packed_dims->size())
     return std::nullopt;
-  const auto& [left, right] = (*member.inner_packed_dims)[depth - 1];
-  return EvaluatedPackedLevel(left, right, width, ctx, arena);
+  const auto& [kLeft, kRight] = (*member.inner_packed_dims)[depth - 1];
+  return EvaluatedPackedLevel(kLeft, kRight, width, ctx, arena);
 }
 
 static std::optional<PackedLevel> MemberPackedLevel(SelectRoot root,
