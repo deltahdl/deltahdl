@@ -61,7 +61,7 @@ TEST(DpiLinearizedPackedPart, TwoDimensionsCrossRowMajor) {
       "  initial see_packed(v);\n",
       f);
   ASSERT_EQ(SeenInC().size(), 1U);
-  EXPECT_EQ(SeenInC()[0] & 0xFF, 0x12);
+  EXPECT_EQ(static_cast<unsigned long long>(SeenInC()[0]) & 0xFFU, 0x12U);
 }
 
 TEST(DpiLinearizedPackedPart, ThreeDimensionsCrossRowMajor) {
@@ -72,7 +72,7 @@ TEST(DpiLinearizedPackedPart, ThreeDimensionsCrossRowMajor) {
       "  bit [1:0][2:0][3:0] m;\n"
       "  initial begin m[1][1][2] = 1; see_packed(m); end\n",
       f);
-  EXPECT_EQ(SeenInC(), (std::vector<long long>{1 << 18}));
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{1U << 18U}));
 }
 
 TEST(DpiLinearizedPackedPart, AnUnpackedArraysElementsAreLinearizedEach) {
@@ -90,7 +90,7 @@ TEST(DpiLinearizedPackedPart, AnUnpackedArraysElementsAreLinearizedEach) {
       "  end\n",
       f);
   EXPECT_EQ(SeenInC(),
-            (std::vector<long long>{(1 << 17) + (1 << 4), 1 << 4, 1, 0}));
+            (std::vector<long long>{(1U << 17U) + (1U << 4U), 1U << 4U, 1, 0}));
 }
 
 TEST(DpiLinearizedPackedPart, AStructMembersElementsAreLinearizedEach) {
@@ -163,7 +163,7 @@ TEST(DpiLinearizedPackedPart, AnExportsFormalsCrossRowMajorToo) {
       "  initial call_export();\n",
       f);
   EXPECT_EQ(DesignValue(f, "got"), 4U);
-  EXPECT_EQ(SeenInC(), (std::vector<long long>{1 << 23}));
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{1U << 23U}));
 }
 
 }  // namespace

@@ -15,7 +15,7 @@ TEST(NormalizedLinearizedRanges, PackedPartIndexedFromLeastSignificantBit) {
   EXPECT_EQ(svGetBitselBit(vec, kN - 1), 1u);
 
   EXPECT_EQ(vec[0], 1u);
-  EXPECT_EQ(vec[1], 1u << 7);
+  EXPECT_EQ(vec[1], 1u << 7U);
 }
 
 TEST(NormalizedLinearizedRanges, LinearizedReferenceFollowsRowMajorFormula) {
@@ -44,7 +44,7 @@ TEST(NormalizedLinearizedRanges, RowMajorIterationIsContiguousOneDimensional) {
     for (int m = 0; m < kJ; ++m) {
       for (int n = 0; n < kK; ++n) {
         EXPECT_EQ(linear(l, m, n), counter);
-        svPutBitselBit(&vec, linear(l, m, n), counter & 1);
+        svPutBitselBit(&vec, linear(l, m, n), counter % 2);
         ++counter;
       }
     }
@@ -52,7 +52,7 @@ TEST(NormalizedLinearizedRanges, RowMajorIterationIsContiguousOneDimensional) {
   EXPECT_EQ(counter, kI * kJ * kK);
 
   for (int b = 0; b < kI * kJ * kK; ++b) {
-    EXPECT_EQ(svGetBitselBit(&vec, b), static_cast<svBit>(b & 1));
+    EXPECT_EQ(svGetBitselBit(&vec, b), static_cast<svBit>(b % 2));
   }
 }
 
@@ -71,7 +71,7 @@ TEST(NormalizedLinearizedRanges, LinearizedIndexCrossesCanonicalWordBoundary) {
   const int kIdxHi = linear(1, 1, 19);
   EXPECT_EQ(kIdxHi, 79);
   svPutBitselBit(vec, kIdxHi, 1);
-  EXPECT_EQ(vec[2], 1u << 15);
+  EXPECT_EQ(vec[2], 1u << 15U);
 
   EXPECT_EQ(svGetBitselBit(vec, kIdxLo), 1u);
   EXPECT_EQ(svGetBitselBit(vec, kIdxHi), 1u);

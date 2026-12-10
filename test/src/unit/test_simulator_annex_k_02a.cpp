@@ -7,12 +7,23 @@ static_assert(sizeof(PLI_UINT64) == 8,
 
 #include <gtest/gtest.h>
 
+#include <initializer_list>
 #include <type_traits>
 
 #include "simulator/sv_vpi_user.h"
 #include "simulator/svdpi.h"
 
 namespace {
+
+unsigned OrOf(std::initializer_list<int> masks) {
+  unsigned all = 0U;
+  for (const int kMask : masks) all |= static_cast<unsigned>(kMask);
+  return all;
+}
+
+unsigned AndOf(int left, int right) {
+  return static_cast<unsigned>(left) & static_cast<unsigned>(right);
+}
 
 TEST(VpiConstantAndStructSim, ValueFormatConstants) {
   EXPECT_EQ(vpiBinStrVal, 1);
@@ -685,7 +696,7 @@ TEST(VpiUserHeader, PortabilityTypedefValueRanges) {
   PLI_INT64 wide = 5000000000;
   EXPECT_GT(wide, static_cast<PLI_INT64>(0xFFFFFFFF));
   PLI_UINT64 uwide = 0xFFFFFFFFFFULL;
-  EXPECT_EQ(uwide >> 32, 0xFFULL);
+  EXPECT_EQ(uwide >> 32U, 0xFFULL);
   PLI_INT16 neg = -12345;
   EXPECT_LT(neg, 0);
   PLI_UINT16 big16 = 0xFFFF;
@@ -706,26 +717,26 @@ TEST(VpiUserHeader, EdgeBitsComposeIntoPosNegAnyEdge) {
   EXPECT_EQ(vpiPosedge, vpiEdgex1 | vpiEdge01 | vpiEdge0x);
   EXPECT_EQ(vpiNegedge, vpiEdgex0 | vpiEdge10 | vpiEdge1x);
   EXPECT_EQ(vpiAnyEdge, vpiPosedge | vpiNegedge);
-  int all =
-      vpiEdge01 | vpiEdge10 | vpiEdge0x | vpiEdgex1 | vpiEdge1x | vpiEdgex0;
-  EXPECT_EQ(all, 0x3F);
+  EXPECT_EQ(
+      OrOf({vpiEdge01, vpiEdge10, vpiEdge0x, vpiEdgex1, vpiEdge1x, vpiEdgex0}),
+      0x3FU);
 }
 
 TEST(VpiUserHeader, ValueRoutineFlagBitsDoNotOverlap) {
-  EXPECT_EQ(vpiReturnEvent & vpiUserAllocFlag, 0);
-  EXPECT_EQ(vpiReturnEvent & vpiOneValue, 0);
-  EXPECT_EQ(vpiUserAllocFlag & vpiPropagateOff, 0);
-  EXPECT_EQ(vpiOneValue & vpiPropagateOff, 0);
-  int combined =
-      vpiReturnEvent | vpiUserAllocFlag | vpiOneValue | vpiPropagateOff;
-  EXPECT_EQ(combined, 0xF000);
+  EXPECT_EQ(AndOf(vpiReturnEvent, vpiUserAllocFlag), 0U);
+  EXPECT_EQ(AndOf(vpiReturnEvent, vpiOneValue), 0U);
+  EXPECT_EQ(AndOf(vpiUserAllocFlag, vpiPropagateOff), 0U);
+  EXPECT_EQ(AndOf(vpiOneValue, vpiPropagateOff), 0U);
+  EXPECT_EQ(
+      OrOf({vpiReturnEvent, vpiUserAllocFlag, vpiOneValue, vpiPropagateOff}),
+      0xF000U);
 }
 
 TEST(VpiUserHeader, StrengthMasksOccupyDistinctBits) {
-  int all = vpiSupplyDrive | vpiStrongDrive | vpiPullDrive | vpiLargeCharge |
-            vpiWeakDrive | vpiMediumCharge | vpiSmallCharge | vpiHiZ;
-  EXPECT_EQ(all, 0xFF);
-  EXPECT_EQ(vpiSupplyDrive & vpiStrongDrive, 0);
+  EXPECT_EQ(OrOf({vpiSupplyDrive, vpiStrongDrive, vpiPullDrive, vpiLargeCharge,
+                  vpiWeakDrive, vpiMediumCharge, vpiSmallCharge, vpiHiZ}),
+            0xFFU);
+  EXPECT_EQ(AndOf(vpiSupplyDrive, vpiStrongDrive), 0U);
 }
 
 TEST(VpiUserHeaderPortability, TheSizedTypeGuardsAreDefined) {

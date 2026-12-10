@@ -265,8 +265,8 @@ TEST(DpiArrayNaturalOrder, NegativeBoundsOfTwoDimensionsAreNormalized) {
   ASSERT_EQ(SeenInC().size(), 4U);
   EXPECT_EQ(SeenInC()[0], 0x1234);
   EXPECT_EQ(SeenInC()[1], 0x5678);
-  EXPECT_EQ(SeenInC()[2] & 0xFFFF, 0x9F70);
-  EXPECT_EQ(SeenInC()[3] & 0xFFFF, 0x0F0F);
+  EXPECT_EQ(static_cast<unsigned long long>(SeenInC()[2]) & 0xFFFFU, 0x9F70U);
+  EXPECT_EQ(static_cast<unsigned long long>(SeenInC()[3]) & 0xFFFFU, 0x0F0FU);
 }
 
 TEST(DpiArrayNaturalOrder, ASizedInoutArrayIsPassedInAndCopiedBack) {

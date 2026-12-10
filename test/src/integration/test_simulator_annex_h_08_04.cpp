@@ -57,7 +57,8 @@ TEST(DpiPassingByReference, IntegerAndTimeArriveAsCanonicalPairs) {
            reinterpret_cast<void*>(&IntegerAndTimeByReference)}},
          "annex_h_08_04_integer_time");
   ASSERT_TRUE(b.diag.Diagnostics().empty());
-  DpiArgValue time = DpiArgValue::FromLongint((2LL << 32) | 5);
+  DpiArgValue time =
+      DpiArgValue::FromLongint(static_cast<int64_t>((uint64_t{2} << 32U) | 5U));
   time.type = DataTypeKind::kTime;
   std::vector<DpiArgValue> args = {DpiArgValue::FromLogicVec({4, 1}), time};
   EXPECT_EQ(b.Call("integer_and_time", args).AsInt(), 4125);

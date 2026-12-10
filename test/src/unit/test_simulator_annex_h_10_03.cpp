@@ -83,7 +83,7 @@ TEST(DpiMixedTypesExample, F1ReadsTheLowBytesOfBAndCallsTheExport) {
   t.a = 1;
   t.c = 3;
   for (int i = 0; i < 64; i++) {
-    t.b[i][0] = (static_cast<uint32_t>(i) << 8) | static_cast<uint32_t>(i + 1);
+    t.b[i][0] = (static_cast<uint32_t>(i) << 8U) | static_cast<uint32_t>(i + 1);
     t.b[i][1] = 0xFFFF;
   }
   F1(&t);

@@ -44,8 +44,8 @@ TEST(SvDpi, PutBitSelectLogic) {
   EXPECT_EQ(lv.aval, 1u);
   EXPECT_EQ(lv.bval, 0u);
   svPutBitselLogic(&lv, 2, sv_z);
-  EXPECT_EQ(lv.aval & (1u << 2), 0u);
-  EXPECT_EQ(lv.bval & (1u << 2), 4u);
+  EXPECT_EQ(lv.aval & (1u << 2U), 0u);
+  EXPECT_EQ(lv.bval & (1u << 2U), 4u);
 }
 
 TEST(SvDpi, PutPartSelectBit) {
@@ -59,9 +59,9 @@ TEST(SvDpi, PutPartSelectBitPreservesSurrounding) {
   svBitVecVal dst = 0xFFFFFFFFu;
   svBitVecVal src = 0x00u;
   svPutPartselBit(&dst, src, 4, 8);
-  EXPECT_EQ((dst >> 4) & 0xFFu, 0u);
+  EXPECT_EQ((dst >> 4U) & 0xFFu, 0u);
   EXPECT_EQ(dst & 0xFu, 0xFu);
-  EXPECT_EQ(dst >> 12, 0xFFFFFu);
+  EXPECT_EQ(dst >> 12U, 0xFFFFFu);
 }
 
 TEST(SvDpi, PutPartSelectLogicPreservesSurrounding) {
@@ -72,9 +72,9 @@ TEST(SvDpi, PutPartSelectLogicPreservesSurrounding) {
   src.aval = 0x00u;
   src.bval = 0x00u;
   svPutPartselLogic(&dst, src, 4, 8);
-  EXPECT_EQ((dst.aval >> 4) & 0xFFu, 0u);
+  EXPECT_EQ((dst.aval >> 4U) & 0xFFu, 0u);
   EXPECT_EQ(dst.aval & 0xFu, 0xFu);
-  EXPECT_EQ(dst.aval >> 12, 0xFFFFFu);
+  EXPECT_EQ(dst.aval >> 12U, 0xFFFFFu);
   EXPECT_EQ(dst.bval, 0u);
 }
 
@@ -82,8 +82,8 @@ TEST(SvDpi, GetPartSelectBitPreservesHighBits) {
   svBitVecVal src = 0xABCDEF12u;
   svBitVecVal dst = 0xFFFFFFFFu;
   svGetPartselBit(&dst, &src, 4, 8);
-  EXPECT_EQ(dst & 0xFFu, (src >> 4) & 0xFFu);
-  EXPECT_EQ(dst >> 8, 0xFFFFFFu);
+  EXPECT_EQ(dst & 0xFFu, (src >> 4U) & 0xFFu);
+  EXPECT_EQ(dst >> 8U, 0xFFFFFFu);
 }
 
 TEST(SvDpi, GetPartSelectLogicPreservesHighBits) {
@@ -94,20 +94,20 @@ TEST(SvDpi, GetPartSelectLogicPreservesHighBits) {
   dst.aval = 0xFFFFFFFFu;
   dst.bval = 0xFFFFFFFFu;
   svGetPartselLogic(&dst, &src, 4, 8);
-  EXPECT_EQ(dst.aval & 0xFFu, (src.aval >> 4) & 0xFFu);
+  EXPECT_EQ(dst.aval & 0xFFu, (src.aval >> 4U) & 0xFFu);
   EXPECT_EQ(dst.bval & 0xFFu, 0u);
-  EXPECT_EQ(dst.aval >> 8, 0xFFFFFFu);
-  EXPECT_EQ(dst.bval >> 8, 0xFFFFFFu);
+  EXPECT_EQ(dst.aval >> 8U, 0xFFFFFFu);
+  EXPECT_EQ(dst.bval >> 8U, 0xFFFFFFu);
 }
 
 TEST(SvDpi, BitSelectUpperWord) {
   svBitVecVal bv[3] = {0u, 0u, 0u};
-  bv[2] = 1u << 2;
+  bv[2] = 1u << 2U;
   EXPECT_EQ(svGetBitselBit(bv, 66), 1u);
   EXPECT_EQ(svGetBitselBit(bv, 65), 0u);
 
   svPutBitselBit(bv, 33, 1);
-  EXPECT_EQ(bv[1], 1u << 1);
+  EXPECT_EQ(bv[1], 1u << 1U);
   svPutBitselBit(bv, 66, 0);
   EXPECT_EQ(bv[2], 0u);
 }
@@ -116,7 +116,7 @@ TEST(SvDpi, BitSelectLogicUpperWord) {
   svLogicVecVal lv[3] = {{0, 0}, {0, 0}, {0, 0}};
   svPutBitselLogic(lv, 34, sv_z);
   EXPECT_EQ(lv[1].aval, 0u);
-  EXPECT_EQ(lv[1].bval, 1u << 2);
+  EXPECT_EQ(lv[1].bval, 1u << 2U);
   EXPECT_EQ(svGetBitselLogic(lv, 34), sv_z);
 }
 
@@ -125,7 +125,7 @@ TEST(SvDpi, GetPartSelectBitAcrossWordBoundary) {
   svBitVecVal dst = 0xFFFFFFFFu;
   svGetPartselBit(&dst, src, 28, 8);
   EXPECT_EQ(dst & 0xFFu, 0xF8u);
-  EXPECT_EQ(dst >> 8, 0xFFFFFFu);
+  EXPECT_EQ(dst >> 8U, 0xFFFFFFu);
 }
 
 TEST(SvDpi, GetPartSelectLogicAcrossWordBoundary) {
@@ -134,8 +134,8 @@ TEST(SvDpi, GetPartSelectLogicAcrossWordBoundary) {
   svGetPartselLogic(&dst, src, 28, 8);
   EXPECT_EQ(dst.aval & 0xFFu, 0xF8u);
   EXPECT_EQ(dst.bval & 0xFFu, 0u);
-  EXPECT_EQ(dst.aval >> 8, 0xFFFFFFu);
-  EXPECT_EQ(dst.bval >> 8, 0xFFFFFFu);
+  EXPECT_EQ(dst.aval >> 8U, 0xFFFFFFu);
+  EXPECT_EQ(dst.bval >> 8U, 0xFFFFFFu);
 }
 
 TEST(SvDpi, PutPartSelectBitAcrossWordBoundary) {

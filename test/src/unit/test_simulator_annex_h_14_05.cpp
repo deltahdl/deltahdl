@@ -57,7 +57,7 @@ TEST(DpiSourceCompatibleExample,
   t.c = 3;
   for (int i = 0; i < 64; i++) {
     t.b[i].chunks[0] =
-        (static_cast<uint32_t>(i) << 8) | static_cast<uint32_t>(i + 1);
+        (static_cast<uint32_t>(i) << 8U) | static_cast<uint32_t>(i + 1);
     t.b[i].chunks[1] = 0xFFFFu;
   }
   F1(&t);

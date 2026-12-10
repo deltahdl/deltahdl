@@ -50,7 +50,7 @@ TEST(DpiInputArgumentPassing, ASmallInputByValueAndAnyOtherByReference) {
               DpiPassingMode::kByReference);
     const std::string kType = DpiCTypeOfFormal(formal, false);
     EXPECT_TRUE(kType.starts_with("const ")) << kType;
-    EXPECT_TRUE(kType.ends_with("*")) << kType;
+    EXPECT_TRUE(kType.ends_with('*')) << kType;
   }
 }
 

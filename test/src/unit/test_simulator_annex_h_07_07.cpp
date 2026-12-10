@@ -41,7 +41,7 @@ TEST(PackedArrayCanonicalRepresentation, GroupedInto32BitElements) {
   svBitVecVal vec[2] = {0u, 0u};
   svPutBitselBit(vec, 40, 1);
   EXPECT_EQ(vec[0], 0u);
-  EXPECT_EQ(vec[1], 1u << 8);
+  EXPECT_EQ(vec[1], 1u << 8U);
   EXPECT_EQ(svGetBitselBit(vec, 40), 1u);
 }
 
@@ -59,7 +59,7 @@ TEST(PackedArrayCanonicalRepresentation,
   EXPECT_EQ(lvec[0].aval, 1u);
   EXPECT_EQ(lvec[0].bval, 0u);
   EXPECT_EQ(lvec[1].aval, 0u);
-  EXPECT_EQ(lvec[1].bval, 1u << 1);
+  EXPECT_EQ(lvec[1].bval, 1u << 1U);
 }
 
 TEST(PackedArrayCanonicalRepresentation, UnusedBitsAreMaskedByConsumer) {

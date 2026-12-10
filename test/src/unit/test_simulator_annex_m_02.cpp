@@ -567,16 +567,18 @@ TEST(SvVpiUserConstants, QualifierFlagsComposeAsDistinctBits) {
   const int kFlags[] = {vpiUniqueQualifier, vpiPriorityQualifier,
                         vpiTaggedQualifier, vpiRandQualifier,
                         vpiInsideQualifier};
-  int combined = 0;
+  unsigned combined = 0U;
   for (int flag : kFlags) {
     EXPECT_NE(flag, 0);
-    EXPECT_EQ(flag & (flag - 1), 0);
-    EXPECT_EQ(combined & flag, 0);
-    combined |= flag;
+    const auto kBit = static_cast<unsigned>(flag);
+    EXPECT_EQ(kBit & (kBit - 1U), 0U);
+    EXPECT_EQ(combined & kBit, 0U);
+    combined |= kBit;
   }
-  EXPECT_EQ(combined, vpiUniqueQualifier | vpiPriorityQualifier |
-                          vpiTaggedQualifier | vpiRandQualifier |
-                          vpiInsideQualifier);
+  EXPECT_EQ(combined,
+            static_cast<unsigned>(vpiUniqueQualifier + vpiPriorityQualifier +
+                                  vpiTaggedQualifier + vpiRandQualifier +
+                                  vpiInsideQualifier));
 }
 
 TEST(SvVpiUserConstants, EnumeratedPropertyValuesAreDistinct) {

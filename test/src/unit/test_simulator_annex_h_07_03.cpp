@@ -124,7 +124,7 @@ TEST(DataRepresentation, EnumRepresentedByBaseTypeWithoutNames) {
   svLogicVecVal as_enum = {0u, 0u};
   svLogicVecVal as_integer = {0u, 0u};
   for (int bit = 0; bit < 32; ++bit) {
-    svLogic v = ((kBaseValue >> bit) & 1u) ? sv_1 : sv_0;
+    svLogic v = ((kBaseValue >> static_cast<unsigned>(bit)) & 1U) ? sv_1 : sv_0;
     svPutBitselLogic(&as_enum, bit, v);
     svPutBitselLogic(&as_integer, bit, v);
   }
@@ -140,12 +140,12 @@ TEST(DataRepresentation, EnumRepresentedByBaseTypeWithoutNames) {
 }
 
 TEST(DataRepresentation, EnumTimeBaseRepresentedAsWide4State) {
-  const uint64_t kBaseValue = (static_cast<uint64_t>(0x100u) << 32) | 0x2Cu;
+  const uint64_t kBaseValue = (static_cast<uint64_t>(0x100u) << 32U) | 0x2Cu;
 
   svLogicVecVal as_enum[2] = {{0u, 0u}, {0u, 0u}};
   svLogicVecVal as_time[2] = {{0u, 0u}, {0u, 0u}};
   for (int bit = 0; bit < 64; ++bit) {
-    svLogic v = ((kBaseValue >> bit) & 1u) ? sv_1 : sv_0;
+    svLogic v = ((kBaseValue >> static_cast<unsigned>(bit)) & 1U) ? sv_1 : sv_0;
     svPutBitselLogic(as_enum, bit, v);
     svPutBitselLogic(as_time, bit, v);
   }

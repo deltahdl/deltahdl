@@ -43,8 +43,8 @@ TEST(DpiCFunctionResult, EachResultComesBackAsItsDeclaredType) {
       {"return_logic", DataTypeKind::kLogic},
       {"return_nothing", DataTypeKind::kVoid}};
   DpiCBinding b;
-  for (const auto& [name, result] : kResults) {
-    b.dpi.RegisterImport(CImport(name, result, {}));
+  for (const auto& [kName, kResult] : kResults) {
+    b.dpi.RegisterImport(CImport(kName, kResult, {}));
   }
   DpiRtFunction task = CImport("return_from_task", DataTypeKind::kVoid, {});
   task.is_task = true;

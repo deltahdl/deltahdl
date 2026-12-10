@@ -9,14 +9,15 @@
 namespace {
 
 void SeeSixteenInts(svOpenArrayHandle h) {
-  long long sum = 0;
+  unsigned long long sum = 0U;
   for (int n = 0; n < 16; ++n) {
     const auto* element = static_cast<const int*>(svGetArrElemPtr(
         h, 1 - (n / 8), 3 + ((n / 4) % 2), -1 - ((n / 2) % 2), 7 + (n % 2)));
     if (element == nullptr) return;
-    sum += static_cast<long long>(*element) << n;
+    sum += static_cast<unsigned long long>(*element)
+           << static_cast<unsigned>(n);
   }
-  SeeInC({svDimensions(h), sum});
+  SeeInC({svDimensions(h), static_cast<long long>(sum)});
 }
 
 TEST(ElementCanonicalAccess, ADesignsFourDimensionsAreReachedByPointer) {
@@ -31,9 +32,11 @@ TEST(ElementCanonicalAccess, ADesignsFourDimensionsAreReachedByPointer) {
       "    see(q);\n"
       "  end\n",
       f, {{"see", CAddress(&SeeSixteenInts)}}, "annex_h_12_05_four");
-  long long sum = 0;
-  for (int n = 0; n < 16; ++n) sum += static_cast<long long>(n) << n;
-  EXPECT_EQ(SeenInC(), (std::vector<long long>{5, sum}));
+  unsigned long long sum = 0U;
+  for (unsigned n = 0U; n < 16U; ++n)
+    sum += static_cast<unsigned long long>(n) << n;
+  EXPECT_EQ(SeenInC(),
+            (std::vector<long long>{5, static_cast<long long>(sum)}));
 }
 
 void MoveBitVectors(svOpenArrayHandle a, svOpenArrayHandle v) {
@@ -42,7 +45,7 @@ void MoveBitVectors(svOpenArrayHandle a, svOpenArrayHandle v) {
     svBitVecVal element[2] = {0, 0};
     svGetBitArrElem1VecVal(element, a, i);
     SeeInC({element[0]});
-    SeeInC({element[1] & 0xFF});
+    SeeInC({element[1] & 0xFFU});
     svGetBitArrElemVecVal(element, a, i);
     SeeInC({element[0]});
   }

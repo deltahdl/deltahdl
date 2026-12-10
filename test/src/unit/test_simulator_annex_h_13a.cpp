@@ -41,7 +41,7 @@ class SvGetTimeSim : public ::testing::Test {
 };
 
 TEST_F(SvGetTimeSim, NullScopeRetrievesCurrentSimulationTime) {
-  const uint64_t kTicks = (static_cast<uint64_t>(3) << 32) | 5u;
+  const uint64_t kTicks = (static_cast<uint64_t>(3U) << 32U) | 5u;
   AdvanceTo(kTicks);
 
   s_vpi_time t = {};

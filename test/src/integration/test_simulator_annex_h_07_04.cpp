@@ -76,7 +76,7 @@ TEST(DpiUnsignedTypes, AByteWideBitVectorIsPassedByReference) {
       "  initial see_vector(8'd200);\n",
       f);
   ASSERT_EQ(SeenInC().size(), 1U);
-  EXPECT_EQ(SeenInC()[0] & 0xFF, 200);
+  EXPECT_EQ(static_cast<unsigned long long>(SeenInC()[0]) & 0xFFU, 200U);
 }
 
 TEST(DpiUnsignedTypes, AnUnsignedByteAndABitVectorAreWrittenByTheirPointers) {
@@ -219,8 +219,8 @@ TEST(DpiPackedAggregatesInADesign, AFourStateStructKeepsItsUnknownBits) {
       "  initial begin s.h = 4'h2; s.p = 4'b1x0z; see_logic(s); end\n",
       f);
   ASSERT_EQ(SeenInC().size(), 2U);
-  EXPECT_EQ(SeenInC()[0] & 0xFF, 0x2C);
-  EXPECT_EQ(SeenInC()[1] & 0xFF, 0x05);
+  EXPECT_EQ(static_cast<unsigned long long>(SeenInC()[0]) & 0xFFU, 0x2CU);
+  EXPECT_EQ(static_cast<unsigned long long>(SeenInC()[1]) & 0xFFU, 0x05U);
 }
 
 TEST(DpiPackedAggregatesInADesign, AWideOneCrossesLeastSignificantChunkFirst) {

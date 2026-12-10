@@ -145,7 +145,7 @@ TEST(MappingSvRangesToCRanges, PackedRangeWiderThanCanonicalWordNormalizes) {
   EXPECT_EQ(svGetBitselBit(vec, 0), 1u);
   EXPECT_EQ(svGetBitselBit(vec, kMsb), 1u);
   EXPECT_EQ(vec[0], 1u);
-  EXPECT_EQ(vec[1], 1u << 7);
+  EXPECT_EQ(vec[1], 1u << 7U);
 }
 
 TEST(MappingSvRangesToCRanges, SingleElementUnpackedDimensionMapsToZero) {

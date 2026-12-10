@@ -15,13 +15,13 @@ void SeeRangesAndAnElement(svOpenArrayHandle i) {
   svLogicVecVal element = {0, 0};
   svGetLogicArrElem2VecVal(&element, i, svLeft(i, 1), svRight(i, 2));
   SeeInC({svLeft(i, 0), svRight(i, 0), svLeft(i, 1), svRight(i, 1),
-          svLeft(i, 2), svRight(i, 2), element.aval & 0xFFFF,
-          element.bval & 0xFFFF});
+          svLeft(i, 2), svRight(i, 2), element.aval & 0xFFFFU,
+          element.bval & 0xFFFFU});
 }
 
 void SeeNormalizedElements(const svLogicVecVal (*i)[8]) {
-  SeeInC({i[0][0].aval & 0xFFFF, i[63][7].aval & 0xFFFF, i[63][0].aval & 0xFFFF,
-          i[1][2].aval & 0xFFFF});
+  SeeInC({i[0][0].aval & 0xFFFFU, i[63][7].aval & 0xFFFFU,
+          i[63][0].aval & 0xFFFFU, i[1][2].aval & 0xFFFFU});
 }
 
 void RunTheSizedAndOpenPair(SimFixture& f, const char* call,
