@@ -91,8 +91,8 @@ void Elaborator::ProcessPendingGenerate(const PendingGenerate& pg) {
   const TypeShapeTables kTables{typedefs_, td_array_dims_, class_names_};
   RecordParamDefaultMismatches(
       *pg.mod, kFirstParam, {kTables, BuildParamScope(pg.mod), unit_}, arena_);
-  for (const auto& [name, dtype] : typedefs_)
-    saved_typedefs.insert_or_assign(name, dtype);
+  for (const auto& [kName, kDtype] : typedefs_)
+    saved_typedefs.insert_or_assign(kName, kDtype);
   typedefs_ = std::move(saved_typedefs);
   cu_param_scope_ = std::move(saved_cu_param_scope);
   td_array_dims_ = std::move(saved_td_array_dims);
@@ -216,18 +216,18 @@ static void RestoreEnclosingTypedefs(const EnclosingTypedefs& taken,
                                      TypedefMap& typedefs,
                                      ForwardTypedefKinds& forward_kinds,
                                      TypedefDims& td_dims) {
-  for (const auto& [name, dtype] : taken.typedefs) {
-    typedefs.insert_or_assign(name, dtype);
+  for (const auto& [kName, kDtype] : taken.typedefs) {
+    typedefs.insert_or_assign(kName, kDtype);
   }
   for (auto name : taken.block_names) {
     forward_kinds.erase(name);
     td_dims.erase(name);
   }
-  for (const auto& [name, kind] : taken.forward_kinds) {
-    forward_kinds.insert_or_assign(name, kind);
+  for (const auto& [kName, kKind] : taken.forward_kinds) {
+    forward_kinds.insert_or_assign(kName, kKind);
   }
-  for (const auto& [name, dims] : taken.td_array_dims) {
-    td_dims.insert_or_assign(name, dims);
+  for (const auto& [kName, kDims] : taken.td_array_dims) {
+    td_dims.insert_or_assign(kName, kDims);
   }
 }
 

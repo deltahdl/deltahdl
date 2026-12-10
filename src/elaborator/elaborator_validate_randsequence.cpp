@@ -241,9 +241,9 @@ static std::optional<std::string_view> PackageMemberName(std::string_view key,
 template <typename Table>
 static Table PackageScoped(const Table& table, const PackageDecl& pkg) {
   Table scoped = table;
-  for (const auto& [key, value] : table) {
-    if (auto name = PackageMemberName(key, pkg.name))
-      scoped.insert_or_assign(*name, value);
+  for (const auto& entry : table) {
+    if (auto name = PackageMemberName(entry.first, pkg.name))
+      scoped.insert_or_assign(*name, entry.second);
   }
   return scoped;
 }

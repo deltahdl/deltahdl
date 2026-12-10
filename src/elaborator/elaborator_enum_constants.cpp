@@ -239,13 +239,13 @@ void BindPackageImportConstants(const PackageDecl* pkg, const ModuleItem* imp,
     return;
   }
   std::unordered_set<std::string> own = NamesDeclaredBefore(pkg, imp, scope);
-  for (const auto& [key, value] : cu_param_scope) {
-    if (key.substr(0, prefix.size()) != prefix) continue;
-    std::string_view name = key.substr(prefix.size());
+  for (const auto& [kKey, kValue] : cu_param_scope) {
+    if (kKey.substr(0, prefix.size()) != prefix) continue;
+    std::string_view name = kKey.substr(prefix.size());
     if (name.find('.') != std::string_view::npos ||
         own.count(std::string(name)) != 0)
       continue;
-    scope[name] = value;
+    scope[name] = kValue;
   }
 }
 

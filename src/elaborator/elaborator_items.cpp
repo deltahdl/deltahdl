@@ -288,7 +288,7 @@ void Elaborator::CheckPrimitiveTerminals(const ModuleItem* item,
   ValidatePrimitiveOutputTerminalWidths(
       item, mod, scope, ScopedDeclarations{gen_prefix_scopes_, declared_names_},
       diag_);
-  for (const auto& [name, value] : gen_const_scope_) scope[name] = value;
+  for (const auto& [kName, kValue] : gen_const_scope_) scope[kName] = kValue;
   ValidatePrimitiveDrivenTerminals(item, mod, scope, gen_prefix_scopes_, diag_);
   ReportInterconnectInInstance(*item, declared_interconnects_, diag_);
   RecordUwirePrimitiveOutputs(uwire_drivers_, item,

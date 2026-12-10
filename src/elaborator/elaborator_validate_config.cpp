@@ -682,15 +682,15 @@ void ValidateConfigOverrides(const ConfigDecl* cfg, const CompilationUnit* unit,
   for (const ConfigLocalparam& lp : cfg->local_params) lp_names.insert(lp.name);
 
   for (const auto* rule : cfg->rules) {
-    for (const auto& [pname, expr] : rule->use_params) {
-      if (!expr) continue;
-      ValidateOneParamOverride(cfg, pname, expr, lp_names, diag);
-      if (OverrideReferenceCrossesGenerate(cfg, rule, expr, unit)) {
-        diag.Error(expr->range.start,
+    for (const auto& [kPname, kExpr] : rule->use_params) {
+      if (!kExpr) continue;
+      ValidateOneParamOverride(cfg, kPname, kExpr, lp_names, diag);
+      if (OverrideReferenceCrossesGenerate(cfg, rule, kExpr, unit)) {
+        diag.Error(kExpr->range.start,
                    std::format("config '{}' override of parameter '{}' uses "
                                "a hierarchical reference that passes "
                                "through a generate scope",
-                               cfg->name, pname),
+                               cfg->name, kPname),
                    Subclause("33.4.3"));
       }
     }

@@ -118,8 +118,8 @@ void AddImportedNamesFrom(const CompilationUnit* unit, const PackageDecl* pkg,
       AddPackageProvidedNames(unit, src, candidates, visited);
       const std::unordered_set<std::string_view> kReferenced =
           PackageReferencedNames(pkg);
-      for (const auto& [name, origin] : candidates) {
-        if (kReferenced.contains(name)) names.emplace(name, origin);
+      for (const auto& [kName, kOrigin] : candidates) {
+        if (kReferenced.contains(kName)) names.emplace(kName, kOrigin);
       }
     }
   }

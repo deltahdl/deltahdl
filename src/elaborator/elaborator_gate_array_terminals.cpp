@@ -124,8 +124,8 @@ std::vector<PackedRange> SelectedDims(const Expr* sel, const RtlirModule* mod,
     dims.push_back(
         fold(kDecl.dtype->packed_dim_left, kDecl.dtype->packed_dim_right));
   }
-  for (const auto& [left, right] : kDecl.dtype->extra_packed_dims) {
-    dims.push_back(fold(left, right));
+  for (const auto& [kLeft, kRight] : kDecl.dtype->extra_packed_dims) {
+    dims.push_back(fold(kLeft, kRight));
   }
   return dims;
 }

@@ -563,8 +563,8 @@ void SeedImportRuleSeenDecls(const ModuleDecl* decl,
   for (const auto& port : decl->ports) {
     if (!port.name.empty()) seen_decls.insert(port.name);
   }
-  for (const auto& [pname, pval] : decl->params) {
-    if (!pname.empty()) seen_decls.insert(pname);
+  for (const auto& [kPname, kPval] : decl->params) {
+    if (!kPname.empty()) seen_decls.insert(kPname);
   }
 }
 

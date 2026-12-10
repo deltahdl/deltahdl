@@ -59,8 +59,8 @@ void AppendPackedDims(const DataType& type,
     packed_dims->push_back(
         DimensionFromRange(type.packed_dim_left, type.packed_dim_right));
   }
-  for (const auto& [left, right] : type.extra_packed_dims) {
-    packed_dims->push_back(DimensionFromRange(left, right));
+  for (const auto& [kLeft, kRight] : type.extra_packed_dims) {
+    packed_dims->push_back(DimensionFromRange(kLeft, kRight));
   }
 }
 

@@ -32,9 +32,9 @@ class ReferencedNames {
             const std::vector<std::pair<Expr*, Expr*>>& extra) {
     Expression(left);
     Expression(right);
-    for (const auto& [l, r] : extra) {
-      Expression(l);
-      Expression(r);
+    for (const auto& [kL, kR] : extra) {
+      Expression(kL);
+      Expression(kR);
     }
   }
 
@@ -73,7 +73,7 @@ class ReferencedNames {
 
   void Class(const ClassDecl* cls) {
     names.insert(cls->base_class);
-    for (const auto& [name, value] : cls->params) Expression(value);
+    for (const auto& [kName, kValue] : cls->params) Expression(kValue);
     for (const ClassMember* m : cls->members) {
       Type(m->data_type);
       Expression(m->init_expr);

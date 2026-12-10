@@ -564,8 +564,8 @@ RtlirDesign* Elaborator::Elaborate(
   std::unordered_set<std::string_view> already_named;
   for (auto name : top_names) {
     if (!already_named.insert(name).second) continue;
-    const auto& [lib, cell] = SplitLibCell(name);
-    auto* mod_decl = FindDesignCell(lib, cell);
+    const auto& [kLib, kCell] = SplitLibCell(name);
+    auto* mod_decl = FindDesignCell(kLib, kCell);
     if (mod_decl == nullptr) {
       diag_.Error(SourceLoc::None(),
                   std::format("top module '{}' not found", name),
@@ -678,8 +678,8 @@ void Elaborator::CollectConfigInstanceBindOverrides(const ConfigDecl* cfg) {
 }
 
 const ConfigDecl* Elaborator::DelegatedConfigFor(std::string_view cell) const {
-  for (const auto& [path, inner] : config_delegations_) {
-    if (path == config_inst_path_) return inner;
+  for (const auto& [kPath, kInner] : config_delegations_) {
+    if (kPath == config_inst_path_) return kInner;
   }
   auto it = cell_config_delegations_.find(std::string(cell));
   return it == cell_config_delegations_.end() ? nullptr : it->second;

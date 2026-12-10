@@ -78,9 +78,9 @@ std::optional<ModuleDecl*> FindInstanceUseOverride(
         instance_use_overrides,
     CompilationUnit* unit) {
   if (current_inst_path.empty()) return std::nullopt;
-  for (const auto& [path, ulib, ucell] : instance_use_overrides) {
-    if (path != current_inst_path) continue;
-    return FindCellInLibrary(ulib, ucell, unit);
+  for (const auto& [kPath, kUlib, kUcell] : instance_use_overrides) {
+    if (kPath != current_inst_path) continue;
+    return FindCellInLibrary(kUlib, kUcell, unit);
   }
   return std::nullopt;
 }
@@ -644,9 +644,9 @@ bool CellUseOverrideApplies(std::string_view src_lib, std::string_view name,
 ScopeMap PackageConstants(const ScopeMap& all, const PackageDecl& pkg) {
   ScopeMap constants = all;
   const std::string kPrefix = std::string(pkg.name) + ".";
-  for (const auto& [name, value] : all) {
-    if (name.starts_with(kPrefix))
-      constants[name.substr(kPrefix.size())] = value;
+  for (const auto& [kName, kValue] : all) {
+    if (kName.starts_with(kPrefix))
+      constants[kName.substr(kPrefix.size())] = kValue;
   }
   return constants;
 }
@@ -739,12 +739,12 @@ std::optional<ModuleDecl*> Elaborator::ResolveCellUseOverride(
 
 std::optional<ModuleDecl*> Elaborator::ResolveInstanceBindOverride() const {
   if (config_inst_path_.empty()) return std::nullopt;
-  for (const auto& [path, ulib, ucell] : instance_bind_overrides_) {
-    if (path != config_inst_path_) continue;
-    std::string_view target_lib = ulib.empty()
+  for (const auto& [kPath, kUlib, kUcell] : instance_bind_overrides_) {
+    if (kPath != config_inst_path_) continue;
+    std::string_view target_lib = kUlib.empty()
                                       ? std::string_view(current_library_)
-                                      : std::string_view(ulib);
-    return FindCellInLibrary(target_lib, ucell, unit_);
+                                      : std::string_view(kUlib);
+    return FindCellInLibrary(target_lib, kUcell, unit_);
   }
   return std::nullopt;
 }
@@ -765,12 +765,12 @@ std::string JoinLibraries(const std::vector<std::string>& libs) {
 std::optional<std::pair<std::string, std::string>>
 ElaboratorData::UseTargetInForce(CompilationUnit* unit, const std::string& path,
                                  std::string_view name) const {
-  for (const auto& [rule_path, lib, cell] : instance_use_overrides_) {
-    if (rule_path == path) return std::make_pair(lib, cell);
+  for (const auto& [kRulePath, kLib, kCell] : instance_use_overrides_) {
+    if (kRulePath == path) return std::make_pair(kLib, kCell);
   }
-  for (const auto& [rule_path, lib, cell] : instance_bind_overrides_) {
-    if (rule_path != path) continue;
-    return std::make_pair(lib.empty() ? current_library_ : lib, cell);
+  for (const auto& [kRulePath, kLib, kCell] : instance_bind_overrides_) {
+    if (kRulePath != path) continue;
+    return std::make_pair(kLib.empty() ? current_library_ : kLib, kCell);
   }
   auto it = cell_clause_use_overrides_.find(std::string(name));
   if (it != cell_clause_use_overrides_.end() &&
@@ -789,14 +789,14 @@ static std::pair<const std::vector<std::string>*, size_t> NearestLiblistRule(
   if (inst_path.empty()) return {nullptr, 0};
   const std::vector<std::string>* inherited = nullptr;
   size_t best_match_len = 0;
-  for (const auto& [rule_path, libs] : overrides) {
-    bool matches = inst_path == rule_path ||
-                   (inst_path.size() > rule_path.size() &&
-                    inst_path.compare(0, rule_path.size(), rule_path) == 0 &&
-                    inst_path[rule_path.size()] == '.');
-    if (matches && rule_path.size() >= best_match_len) {
-      inherited = &libs;
-      best_match_len = rule_path.size();
+  for (const auto& [kRulePath, kLibs] : overrides) {
+    bool matches = inst_path == kRulePath ||
+                   (inst_path.size() > kRulePath.size() &&
+                    inst_path.compare(0, kRulePath.size(), kRulePath) == 0 &&
+                    inst_path[kRulePath.size()] == '.');
+    if (matches && kRulePath.size() >= best_match_len) {
+      inherited = &kLibs;
+      best_match_len = kRulePath.size();
     }
   }
   return {inherited, best_match_len};

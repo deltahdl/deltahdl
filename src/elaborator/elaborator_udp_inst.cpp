@@ -68,12 +68,12 @@ std::optional<UdpDecl*> Elaborator::ResolveUdpUseOverride(
 }
 
 UdpDecl* Elaborator::FindUdpByName(std::string_view name) const {
-  for (const auto& [path, ulib, ucell] : instance_bind_overrides_) {
-    if (config_inst_path_.empty() || path != config_inst_path_) continue;
-    std::string_view target_lib = ulib.empty()
+  for (const auto& [kPath, kUlib, kUcell] : instance_bind_overrides_) {
+    if (config_inst_path_.empty() || kPath != config_inst_path_) continue;
+    std::string_view target_lib = kUlib.empty()
                                       ? std::string_view(current_library_)
-                                      : std::string_view(ulib);
-    return FindUdpInLibrary(target_lib, ucell, unit_);
+                                      : std::string_view(kUlib);
+    return FindUdpInLibrary(target_lib, kUcell, unit_);
   }
   if (auto bound = ResolveUdpUseOverride(name); bound.has_value()) {
     return *bound;
@@ -190,8 +190,8 @@ void Elaborator::ReclassifyForwardUdpInstances(const ModuleDecl* decl) {
     item->inst_name = {};
     item->gate_terminals.clear();
     item->gate_terminals.reserve(item->inst_ports.size());
-    for (const auto& [pname, pexpr] : item->inst_ports) {
-      item->gate_terminals.push_back(pexpr);
+    for (const auto& [kPname, kPexpr] : item->inst_ports) {
+      item->gate_terminals.push_back(kPexpr);
     }
     item->inst_ports.clear();
     item->inst_ports_implicit.clear();

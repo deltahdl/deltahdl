@@ -71,9 +71,9 @@ void CollectNestedCellNames(const std::vector<ModuleItem*>& items,
 
 const ConfigDecl* FindConfig(const CompilationUnit& unit,
                              std::string_view name) {
-  const auto& [lib, cell] = SplitLibCell(name);
+  const auto& [kLib, kCell] = SplitLibCell(name);
   for (const auto* cfg : unit.configs) {
-    if (cfg->name == cell && (lib.empty() || cfg->library == lib)) {
+    if (cfg->name == kCell && (kLib.empty() || cfg->library == kLib)) {
       return cfg;
     }
   }
@@ -137,9 +137,9 @@ bool SeparateCompilationBinder::AllCellsPrecompiled(
     const std::vector<std::string_view>& top_names) {
   Descent descent;
   for (auto name : top_names) {
-    const auto& [lib, cell] = SplitLibCell(name);
-    if (!descent.reached.insert(cell).second) continue;
-    auto* decl = FindDescendableCell(unit_, lib, cell);
+    const auto& [kLib, kCell] = SplitLibCell(name);
+    if (!descent.reached.insert(kCell).second) continue;
+    auto* decl = FindDescendableCell(unit_, kLib, kCell);
     if (decl == nullptr) {
       not_precompiled_.push_back({std::string(name), SourceLoc::None()});
       continue;

@@ -35,12 +35,12 @@ void ResetAllConfigParams(const ModuleDecl* child_decl,
                           Elaborator::ParamList& child_params,
                           std::vector<std::string_view>& locked) {
   child_params.clear();
-  for (const auto& [dname, dexpr] : child_decl->params) {
-    if (child_decl->localparam_port_names.count(dname) > 0) continue;
-    if (child_decl->type_param_names.count(dname) > 0) continue;
-    if (dexpr) {
-      if (auto val = ConstEvalInt(dexpr)) {
-        child_params.push_back({dname, *val, dexpr});
+  for (const auto& [kDname, kDexpr] : child_decl->params) {
+    if (child_decl->localparam_port_names.count(kDname) > 0) continue;
+    if (child_decl->type_param_names.count(kDname) > 0) continue;
+    if (kDexpr) {
+      if (auto val = ConstEvalInt(kDexpr)) {
+        child_params.push_back({kDname, *val, kDexpr});
       }
     }
   }
@@ -52,8 +52,8 @@ void ResetAllConfigParams(const ModuleDecl* child_decl,
 ScopeMap BuildConfigOverrideScope(const ScopeMap& parent_scope,
                                   const ScopeMap& config_localparam_scope) {
   ScopeMap scope = parent_scope;
-  for (const auto& [name, val] : config_localparam_scope) {
-    scope[name] = val;
+  for (const auto& [kName, kVal] : config_localparam_scope) {
+    scope[kName] = kVal;
   }
   return scope;
 }
@@ -134,14 +134,15 @@ std::vector<std::string_view> ApplyConfigOverrideParams(
     Elaborator::ParamList& child_params, const ScopeMap& scope,
     std::vector<std::string_view>& locked) {
   std::vector<std::string_view> unresolved;
-  for (const auto& [pname, pexpr] : override_params) {
-    DropParamOverride(child_params, pname);
-    locked.push_back(pname);
-    if (pexpr == nullptr || child_decl->type_param_names.contains(pname)) {
+  for (const auto& [kPname, kPexpr] : override_params) {
+    DropParamOverride(child_params, kPname);
+    locked.push_back(kPname);
+    if (kPexpr == nullptr || child_decl->type_param_names.contains(kPname)) {
       continue;
     }
-    if (!PushInstParamAssignment(child_decl, pname, pexpr, scope, child_params))
-      unresolved.push_back(pname);
+    if (!PushInstParamAssignment(child_decl, kPname, kPexpr, scope,
+                                 child_params))
+      unresolved.push_back(kPname);
   }
   return unresolved;
 }
