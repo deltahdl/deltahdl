@@ -25,7 +25,7 @@ TEST(SupplyNetStrengths, DeclaredSupply0UndrivenResolvesZeroWithSupply) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1, 0u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1U, 0u);
   EXPECT_EQ(w->resolved_strength.s0_hi, Strength::kSupply);
   EXPECT_EQ(w->resolved_strength.s0_lo, Strength::kSupply);
 }
@@ -41,7 +41,7 @@ TEST(SupplyNetStrengths, DeclaredSupply1UndrivenResolvesOneWithSupply) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1, 1u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1U, 1u);
   EXPECT_EQ(w->resolved_strength.s1_hi, Strength::kSupply);
   EXPECT_EQ(w->resolved_strength.s1_lo, Strength::kSupply);
 }
@@ -57,7 +57,7 @@ TEST(SupplyNetStrengths, DeclaredSupply0VectorUndrivenAllBitsZero) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0xFF, 0x00u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0xFFU, 0x00u);
   EXPECT_EQ(w->resolved_strength.s0_hi, Strength::kSupply);
   EXPECT_EQ(w->resolved_strength.s0_lo, Strength::kSupply);
 }
@@ -73,7 +73,7 @@ TEST(SupplyNetStrengths, DeclaredSupply1VectorUndrivenAllBitsOne) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0xFF, 0xFFu);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0xFFU, 0xFFu);
   EXPECT_EQ(w->resolved_strength.s1_hi, Strength::kSupply);
   EXPECT_EQ(w->resolved_strength.s1_lo, Strength::kSupply);
 }
@@ -106,7 +106,7 @@ TEST(SupplyNetStrengths, Supply0NotOverriddenByStrongOppositeSource) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1, 0u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1U, 0u);
   EXPECT_EQ(w->resolved_strength.s0_hi, Strength::kSupply);
   EXPECT_EQ(w->resolved_strength.s0_lo, Strength::kSupply);
 }
@@ -123,7 +123,7 @@ TEST(SupplyNetStrengths, Supply1NotOverriddenByStrongOppositeSource) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1, 1u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1U, 1u);
   EXPECT_EQ(w->resolved_strength.s1_hi, Strength::kSupply);
   EXPECT_EQ(w->resolved_strength.s1_lo, Strength::kSupply);
 }
@@ -135,8 +135,8 @@ void ExpectSupplyX(const std::string& body) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.words[0].aval & 0x1, 1u);
-  EXPECT_EQ(w->resolved->value.words[0].bval & 0x1, 1u);
+  EXPECT_EQ(w->resolved->value.words[0].aval & 0x1U, 1u);
+  EXPECT_EQ(w->resolved->value.words[0].bval & 0x1U, 1u);
   EXPECT_EQ(w->resolved_strength.s0_hi, Strength::kSupply);
   EXPECT_EQ(w->resolved_strength.s1_hi, Strength::kSupply);
 }

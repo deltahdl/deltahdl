@@ -92,11 +92,11 @@ class TypespecsOfARun : public VpiDesignRun {
          Named(vpiEnumConst, vpi_handle(vpiTypespec, By("top.v")), "V")},
     };
     std::vector<PlacedConst> found;
-    for (const auto& [place, constant] : kPlaced) {
-      if (constant == nullptr) {
-        ADD_FAILURE() << "no enum constant in the " << place;
+    for (const auto& [kPlace, kConstant] : kPlaced) {
+      if (kConstant == nullptr) {
+        ADD_FAILURE() << "no enum constant in the " << kPlace;
       } else {
-        found.emplace_back(place, constant);
+        found.emplace_back(kPlace, kConstant);
       }
     }
     return found;
@@ -104,8 +104,8 @@ class TypespecsOfARun : public VpiDesignRun {
 
   void ExpectEveryConstReads(const std::string& base, const std::string& value,
                              int format, const std::string& expected) {
-    for (const auto& [place, constant] : ConstsOfEveryPlace(base, value)) {
-      EXPECT_EQ(StringOf(constant, format), expected) << place;
+    for (const auto& [kPlace, kConstant] : ConstsOfEveryPlace(base, value)) {
+      EXPECT_EQ(StringOf(kConstant, format), expected) << kPlace;
     }
   }
 
@@ -122,15 +122,15 @@ class TypespecsOfARun : public VpiDesignRun {
 };
 
 TEST_F(TypespecsOfARun, DISABLED_ANarrowLogicEnumConstReadsAtItsBaseWidth) {
-  for (const auto& [place, constant] :
+  for (const auto& [kPlace, kConstant] :
        ConstsOfEveryPlace("logic [7:0]", "8'hA5")) {
-    EXPECT_EQ(StringOf(constant, vpiBinStrVal), "10100101") << place;
+    EXPECT_EQ(StringOf(kConstant, vpiBinStrVal), "10100101") << kPlace;
     s_vpi_value value = {};
     value.format = vpiVectorVal;
-    vpi_get_value(constant, &value);
-    ASSERT_NE(value.value.vector, nullptr) << place;
-    EXPECT_EQ(value.value.vector[0].aval, 0xA5) << place;
-    EXPECT_EQ(value.value.vector[0].bval, 0) << place;
+    vpi_get_value(kConstant, &value);
+    ASSERT_NE(value.value.vector, nullptr) << kPlace;
+    EXPECT_EQ(value.value.vector[0].aval, 0xA5) << kPlace;
+    EXPECT_EQ(value.value.vector[0].bval, 0) << kPlace;
   }
 }
 
@@ -153,17 +153,17 @@ TEST_F(TypespecsOfARun, DISABLED_AFourStateEnumConstKeepsItsXAndZBits) {
 }
 
 TEST_F(TypespecsOfARun, DISABLED_ASignedByteEnumConstIsSignExtended) {
-  for (const auto& [place, constant] : ConstsOfEveryPlace("byte", "-2")) {
-    EXPECT_EQ(IntegerOf(constant), -2) << place;
-    EXPECT_EQ(StringOf(constant, vpiBinStrVal), "11111110") << place;
+  for (const auto& [kPlace, kConstant] : ConstsOfEveryPlace("byte", "-2")) {
+    EXPECT_EQ(IntegerOf(kConstant), -2) << kPlace;
+    EXPECT_EQ(StringOf(kConstant, vpiBinStrVal), "11111110") << kPlace;
   }
 }
 
 TEST_F(TypespecsOfARun, DISABLED_AnIntEnumConstReadsThirtyTwoBits) {
-  for (const auto& [place, constant] : ConstsOfEveryPlace("", "5")) {
-    EXPECT_EQ(IntegerOf(constant), 5) << place;
-    EXPECT_EQ(StringOf(constant, vpiBinStrVal), std::string(29, '0') + "101")
-        << place;
+  for (const auto& [kPlace, kConstant] : ConstsOfEveryPlace("", "5")) {
+    EXPECT_EQ(IntegerOf(kConstant), 5) << kPlace;
+    EXPECT_EQ(StringOf(kConstant, vpiBinStrVal), std::string(29, '0') + "101")
+        << kPlace;
   }
 }
 
@@ -402,14 +402,14 @@ TEST_F(TypespecsOfARun, AKeywordTypedefAliasesThatKeywordsTypespec) {
       {"st_t", vpiStringTypespec},
   };
   vpiHandle top = By("top");
-  for (const auto& [name, kind] : kAliases) {
-    vpiHandle typedef_ts = Named(vpiTypedef, top, name);
-    ASSERT_NE(typedef_ts, nullptr) << name;
-    EXPECT_EQ(vpi_get(vpiType, typedef_ts), kind) << name;
+  for (const auto& [kName, kKind] : kAliases) {
+    vpiHandle typedef_ts = Named(vpiTypedef, top, kName);
+    ASSERT_NE(typedef_ts, nullptr) << kName;
+    EXPECT_EQ(vpi_get(vpiType, typedef_ts), kKind) << kName;
     vpiHandle keyword = vpi_handle(vpiTypedefAlias, typedef_ts);
-    ASSERT_NE(keyword, nullptr) << name;
-    EXPECT_EQ(vpi_get(vpiType, keyword), kind) << name;
-    EXPECT_EQ(vpi_get_str(vpiName, keyword), nullptr) << name;
+    ASSERT_NE(keyword, nullptr) << kName;
+    EXPECT_EQ(vpi_get(vpiType, keyword), kKind) << kName;
+    EXPECT_EQ(vpi_get_str(vpiName, keyword), nullptr) << kName;
   }
 }
 
@@ -441,19 +441,19 @@ TEST_F(TypespecsOfARun, SeveralPackedDimensionsUnwindOneAtATime) {
                                                    {"bt", vpiBitTypespec}};
   const std::vector<int> kInnerBounds[] = {{1, 0}, {4, 6}};
   for (int i = 0; i < 2; ++i) {
-    const auto& [name, kind] = kTypedefs[i];
-    vpiHandle outer = Named(vpiTypedef, top, name);
-    ASSERT_NE(outer, nullptr) << name;
+    const auto& [kName, kKind] = kTypedefs[i];
+    vpiHandle outer = Named(vpiTypedef, top, kName);
+    ASSERT_NE(outer, nullptr) << kName;
     vpiHandle inner = vpi_handle(vpiElemTypespec, outer);
-    ASSERT_NE(inner, nullptr) << name;
-    EXPECT_EQ(vpi_get(vpiType, inner), kind) << name;
-    EXPECT_EQ(vpi_get_str(vpiName, inner), nullptr) << name;
-    EXPECT_EQ(BoundsOf(inner), kInnerBounds[i]) << name;
+    ASSERT_NE(inner, nullptr) << kName;
+    EXPECT_EQ(vpi_get(vpiType, inner), kKind) << kName;
+    EXPECT_EQ(vpi_get_str(vpiName, inner), nullptr) << kName;
+    EXPECT_EQ(BoundsOf(inner), kInnerBounds[i]) << kName;
     vpiHandle scalar = vpi_handle(vpiElemTypespec, inner);
-    ASSERT_NE(scalar, nullptr) << name;
-    EXPECT_EQ(vpi_get(vpiType, scalar), kind) << name;
-    EXPECT_TRUE(SizesOfRanges(scalar).empty()) << name;
-    EXPECT_EQ(vpi_handle(vpiElemTypespec, scalar), nullptr) << name;
+    ASSERT_NE(scalar, nullptr) << kName;
+    EXPECT_EQ(vpi_get(vpiType, scalar), kKind) << kName;
+    EXPECT_TRUE(SizesOfRanges(scalar).empty()) << kName;
+    EXPECT_EQ(vpi_handle(vpiElemTypespec, scalar), nullptr) << kName;
   }
 }
 
@@ -758,10 +758,11 @@ TEST_F(TypespecsOfARun, AnEnumOfAKeywordBaseReachesThatKeywordsTypespec) {
       {"li_e", vpiLongIntTypespec}, {"ig_e", vpiIntegerTypespec},
       {"lo_e", vpiLogicTypespec},   {"bi_e", vpiBitTypespec},
   };
-  for (const auto& [name, kind] : kBases) {
-    EXPECT_EQ(KindOf(vpi_handle(vpiBaseTypespec, Named(vpiTypedef, top, name))),
-              kind)
-        << name;
+  for (const auto& [kName, kKind] : kBases) {
+    EXPECT_EQ(
+        KindOf(vpi_handle(vpiBaseTypespec, Named(vpiTypedef, top, kName))),
+        kKind)
+        << kName;
   }
   EXPECT_EQ(
       BoundsOf(vpi_handle(vpiBaseTypespec, Named(vpiTypedef, top, "lo_e"))),

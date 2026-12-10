@@ -510,8 +510,8 @@ std::set<std::string> NamedObjectsWith(const std::string& check) {
           "endmodule\n",
       f);
   std::set<std::string> names;
-  for (const auto& [name, var] : f.ctx.GetVariables()) names.emplace(name);
-  for (const auto& [name, net] : f.ctx.GetNets()) names.emplace(name);
+  for (const auto& [kName, kVar] : f.ctx.GetVariables()) names.emplace(kName);
+  for (const auto& [kName, kNet] : f.ctx.GetNets()) names.emplace(kName);
   return names;
 }
 

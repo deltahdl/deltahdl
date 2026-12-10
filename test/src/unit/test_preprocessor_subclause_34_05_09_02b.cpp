@@ -257,7 +257,7 @@ bool Rfc2045Decoded(std::string_view text, std::string* bytes) {
   for (size_t at = 0; at < carried; ++at) {
     size_t value = kAlphabet.find(text[at]);
     if (value == std::string_view::npos) return false;
-    bits = (bits << 6) | static_cast<uint32_t>(value);
+    bits = (bits << 6U) | static_cast<uint32_t>(value);
     held += 6;
     if (held >= 8) {
       held -= 8;

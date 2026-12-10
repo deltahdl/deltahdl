@@ -134,8 +134,8 @@ TEST(TriregResolution, RetainsXStateWhenDriversTurnOff) {
   net.drivers.push_back(z_drv);
   net.Resolve(arena);
 
-  EXPECT_EQ(var->value.words[0].aval & 0xFF, 0xFFu);
-  EXPECT_EQ(var->value.words[0].bval & 0xFF, 0xFFu);
+  EXPECT_EQ(var->value.words[0].aval & 0xFFU, 0xFFu);
+  EXPECT_EQ(var->value.words[0].bval & 0xFFU, 0xFFu);
 }
 
 TEST(TriregResolution, RetainsPrevValueWhenAllOfMultipleDriversTurnOff) {
@@ -171,8 +171,8 @@ TEST(TriregResolution, HoldsInitialZStateWhenUndriven) {
   net.type = NetType::kTrireg;
   net.resolved = var;
   net.Resolve(arena);
-  EXPECT_EQ(var->value.words[0].aval & 0xFF, 0u);
-  EXPECT_EQ(var->value.words[0].bval & 0xFF, 0xFFu);
+  EXPECT_EQ(var->value.words[0].aval & 0xFFU, 0u);
+  EXPECT_EQ(var->value.words[0].bval & 0xFFU, 0xFFu);
 }
 
 TEST(TriregResolution, XDriverResolvesLikeWire) {
@@ -188,8 +188,8 @@ TEST(TriregResolution, XDriverResolvesLikeWire) {
   x_drv.words[0].bval = 0xFF;
   net.drivers.push_back(x_drv);
   net.Resolve(arena);
-  EXPECT_EQ(var->value.words[0].aval & 0xFF, 0xFFu);
-  EXPECT_EQ(var->value.words[0].bval & 0xFF, 0xFFu);
+  EXPECT_EQ(var->value.words[0].aval & 0xFFU, 0xFFu);
+  EXPECT_EQ(var->value.words[0].bval & 0xFFU, 0xFFu);
 }
 
 TEST(TriregChargeDecayRuntime, ForceHoldsZLogicState) {
@@ -310,8 +310,8 @@ TEST(TriregChargeStorage, SignalThroughASwitchDrivesTheTrireg) {
   LowerAndRun(design, f);
   auto* t = f.ctx.FindNet("t");
   ASSERT_NE(t, nullptr);
-  EXPECT_EQ(t->resolved->value.words[0].aval & 0x1, 1u);
-  EXPECT_EQ(t->resolved->value.words[0].bval & 0x1, 0u);
+  EXPECT_EQ(t->resolved->value.words[0].aval & 0x1U, 1u);
+  EXPECT_EQ(t->resolved->value.words[0].bval & 0x1U, 0u);
   EXPECT_EQ(t->resolved_strength.s1_hi, Strength::kStrong);
 }
 
@@ -328,8 +328,8 @@ TEST(TriregChargeStorage, TriregNothingReachesThroughASwitchHoldsItsCharge) {
   LowerAndRun(design, f);
   auto* t = f.ctx.FindNet("t");
   ASSERT_NE(t, nullptr);
-  EXPECT_EQ(t->resolved->value.words[0].aval & 0x1, 1u);
-  EXPECT_EQ(t->resolved->value.words[0].bval & 0x1, 1u);
+  EXPECT_EQ(t->resolved->value.words[0].aval & 0x1U, 1u);
+  EXPECT_EQ(t->resolved->value.words[0].bval & 0x1U, 1u);
   EXPECT_EQ(t->resolved_strength.s0_hi, Strength::kMedium);
   EXPECT_EQ(t->resolved_strength.s1_hi, Strength::kMedium);
 }

@@ -113,7 +113,7 @@ TEST(HighzStrengthPair, EachEnableGateRejectsBothOrders) {
     for (const std::string& pair : kBothOrders) {
       std::string src = "module m;\n  wire y, a, c;\n  ";
       src += gate;
-      src += " ";
+      src += ' ';
       src += pair;
       src += " g(y, a, c);\nendmodule\n";
       EXPECT_TRUE(HighzPairReported(src, 3)) << gate << " " << pair;
@@ -188,7 +188,7 @@ TEST(HighzStrengthPair, ANetDeclarationAssignmentOfEachNetTypeRejectsBoth) {
     for (const std::string& pair : kBothOrders) {
       std::string src = "module m;\n  ";
       src += net;
-      src += " ";
+      src += ' ';
       src += pair;
       src += " w = 1'b1;\nendmodule\n";
       EXPECT_TRUE(HighzPairReported(src, 2)) << net << " " << pair;

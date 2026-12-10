@@ -168,10 +168,10 @@ TEST(TaskFuncCallModel, OnlyAPackagesFunctionResolvesAScopedCallee) {
   EXPECT_EQ(VpiCalleeSubroutine(kSite, member).decl, nullptr);
   const std::pair<Expr*, Expr*> kSides[] = {
       {nullptr, &f}, {&p, nullptr}, {&other, &f}, {&p, &other}};
-  for (const auto& [lhs, rhs] : kSides) {
+  for (const auto& [kLhs, kRhs] : kSides) {
     Expr partial = scoped;
-    partial.lhs = lhs;
-    partial.rhs = rhs;
+    partial.lhs = kLhs;
+    partial.rhs = kRhs;
     EXPECT_EQ(VpiCalleeSubroutine(kSite, partial).decl, nullptr);
   }
 }

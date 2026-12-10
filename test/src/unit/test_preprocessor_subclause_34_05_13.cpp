@@ -200,7 +200,7 @@ TEST(ProtectDataPublicKeyEncryptionInput,
   std::string described = NamesKeyOwner(kKeyOwner);
   described += "`pragma protect data_public_key=\"against-the-keyword\"\n";
   described += EncodeProtectBlock(kPublicKey, BlockEncoding());
-  described += "\n";
+  described += '\n';
   std::string encrypted = Encrypted(Region(described, kSealedDesign),
                                     KeyHeldUnder(kKeyOwner, kPublicKey));
   EXPECT_NE(encrypted.find(kSealedDesign), std::string::npos);

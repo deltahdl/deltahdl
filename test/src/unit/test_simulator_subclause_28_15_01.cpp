@@ -23,7 +23,7 @@ TEST(Tri0Tri1NetStrengths, DeclaredTri0UndrivenResolvesZeroWithPull) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1, 0u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1U, 0u);
   EXPECT_EQ(w->resolved_strength.s0_hi, Strength::kPull);
   EXPECT_EQ(w->resolved_strength.s0_lo, Strength::kPull);
 }
@@ -39,7 +39,7 @@ TEST(Tri0Tri1NetStrengths, DeclaredTri1UndrivenResolvesOneWithPull) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1, 1u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1U, 1u);
   EXPECT_EQ(w->resolved_strength.s1_hi, Strength::kPull);
   EXPECT_EQ(w->resolved_strength.s1_lo, Strength::kPull);
 }
@@ -55,7 +55,7 @@ TEST(Tri0Tri1NetStrengths, DeclaredTri0VectorUndrivenAllBitsZero) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0xFF, 0x00u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0xFFU, 0x00u);
   EXPECT_EQ(w->resolved_strength.s0_hi, Strength::kPull);
 }
 
@@ -70,7 +70,7 @@ TEST(Tri0Tri1NetStrengths, DeclaredTri1VectorUndrivenAllBitsOne) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0xFF, 0xFFu);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0xFFU, 0xFFu);
   EXPECT_EQ(w->resolved_strength.s1_hi, Strength::kPull);
 }
 
@@ -100,7 +100,7 @@ TEST(Tri0Tri1NetStrengths, DeclaredTri0OverriddenBySourceValue) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1, 1u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1U, 1u);
 }
 
 TEST(Tri0Tri1NetStrengths, DeclaredTri1OverriddenBySourceValue) {
@@ -115,7 +115,7 @@ TEST(Tri0Tri1NetStrengths, DeclaredTri1OverriddenBySourceValue) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1, 0u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1U, 0u);
 }
 
 TEST(Tri0Tri1NetStrengths, DeclaredTri0HighZSourceDoesNotOverride) {
@@ -130,7 +130,7 @@ TEST(Tri0Tri1NetStrengths, DeclaredTri0HighZSourceDoesNotOverride) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1, 0u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1U, 0u);
   EXPECT_EQ(w->resolved_strength.s0_hi, Strength::kPull);
 }
 
@@ -146,7 +146,7 @@ TEST(Tri0Tri1NetStrengths, DeclaredTri1HighZSourceDoesNotOverride) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1, 1u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1U, 1u);
   EXPECT_EQ(w->resolved_strength.s1_hi, Strength::kPull);
 }
 
@@ -163,7 +163,7 @@ TEST(Tri0Tri1NetStrengths,
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0xFF, 0x0Fu);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0xFFU, 0x0Fu);
 }
 
 TEST(Tri0Tri1NetStrengths,
@@ -179,7 +179,7 @@ TEST(Tri0Tri1NetStrengths,
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0xFF, 0xF0u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0xFFU, 0xF0u);
 }
 
 TEST(Tri0Tri1NetStrengths, DeclaredTri0MultiSourceDrivenOverridesHighZAndPull) {
@@ -195,7 +195,7 @@ TEST(Tri0Tri1NetStrengths, DeclaredTri0MultiSourceDrivenOverridesHighZAndPull) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1, 1u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1U, 1u);
 }
 
 TEST(Tri0Tri1NetStrengths, DeclaredTri1MultiSourceAllHighZKeepsPull) {
@@ -211,7 +211,7 @@ TEST(Tri0Tri1NetStrengths, DeclaredTri1MultiSourceAllHighZKeepsPull) {
   LowerAndRun(design, f);
   auto* w = f.ctx.FindNet("w");
   ASSERT_NE(w, nullptr);
-  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1, 1u);
+  EXPECT_EQ(w->resolved->value.ToUint64() & 0x1U, 1u);
   EXPECT_EQ(w->resolved_strength.s1_hi, Strength::kPull);
 }
 
@@ -234,10 +234,10 @@ TEST(Tri0Tri1NetStrengths, SignalThroughASwitchOverridesThePull) {
   auto* t1 = f.ctx.FindNet("t1");
   ASSERT_NE(t0, nullptr);
   ASSERT_NE(t1, nullptr);
-  EXPECT_EQ(t0->resolved->value.ToUint64() & 0x1, 1u);
+  EXPECT_EQ(t0->resolved->value.ToUint64() & 0x1U, 1u);
   EXPECT_EQ(t0->resolved_strength.s1_hi, Strength::kStrong);
   EXPECT_EQ(t0->resolved_strength.s0_hi, Strength::kHighz);
-  EXPECT_EQ(t1->resolved->value.ToUint64() & 0x1, 0u);
+  EXPECT_EQ(t1->resolved->value.ToUint64() & 0x1U, 0u);
   EXPECT_EQ(t1->resolved_strength.s0_hi, Strength::kStrong);
   EXPECT_EQ(t1->resolved_strength.s1_hi, Strength::kHighz);
 }

@@ -42,12 +42,13 @@ TEST_F(VpiObjectAccess, Get64DerivesSixtyFourBitPropertiesAsPliInt64) {
   static_assert(std::is_same_v<PLI_INT64, std::int64_t>,
                 "64-bit properties are PLI_INT64");
 
+  const auto kWideId =
+      static_cast<std::int64_t>((std::uint64_t{1} << 32U) | 7U);
   VpiObject obj;
   obj.type = vpiClassObj;
-  obj.obj_id = (std::int64_t{1} << 32) | 7;
+  obj.obj_id = kWideId;
 
-  EXPECT_EQ(vpi_get64(vpiObjId, VpiHandleOf(&obj)),
-            (std::int64_t{1} << 32) | 7);
+  EXPECT_EQ(vpi_get64(vpiObjId, VpiHandleOf(&obj)), kWideId);
   EXPECT_EQ(vpi_get(vpiObjId, VpiHandleOf(&obj)), 7);
 }
 

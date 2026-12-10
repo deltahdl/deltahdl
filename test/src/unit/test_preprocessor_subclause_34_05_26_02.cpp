@@ -64,7 +64,7 @@ PreprocConfig HoldingBothDesignations(std::string_view under_name,
   keys.Add(KeyOf(kEntity, kKeyName, under_name));
   keys.Add(KeyOf(kEntity, kPublicKey, under_public));
   PreprocConfig config;
-  config.protect_keys = keys;
+  config.protect_keys = std::move(keys);
   return config;
 }
 
@@ -72,7 +72,7 @@ PreprocConfig HoldingTheNameAlone() {
   ProtectKeyList keys;
   keys.Add(KeyOf(kEntity, kKeyName, kTheKey));
   PreprocConfig config;
-  config.protect_keys = keys;
+  config.protect_keys = std::move(keys);
   return config;
 }
 

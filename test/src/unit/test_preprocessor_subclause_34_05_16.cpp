@@ -504,8 +504,8 @@ TEST(ProtectDigestDesignationUniqueness, AnAnnouncedPublicKeyIsHeldToTheRule) {
       run.diag.Diagnostics(),
       "protect pragma writes one value against two of the names that "
       "designate a key of the digest_keyowner in effect",
-      LineHolding(src, EncodeProtectBlock(std::string(kSharedValue),
-                                          DefaultProtectEncoding())),
+      LineHolding(src,
+                  EncodeProtectBlock(kSharedValue, DefaultProtectEncoding())),
       "34.5.16"));
 }
 
@@ -519,8 +519,8 @@ TEST(ProtectDigestDesignationUniqueness, AnAnnouncedSessionKeyIsHeldToTheRule) {
       run.diag.Diagnostics(),
       "protect pragma writes one value against two of the names that "
       "designate a key of the digest_keyowner in effect",
-      LineHolding(src, EncodeProtectBlock(std::string(kSharedValue),
-                                          DefaultProtectEncoding())),
+      LineHolding(src,
+                  EncodeProtectBlock(kSharedValue, DefaultProtectEncoding())),
       "34.5.16"));
 }
 

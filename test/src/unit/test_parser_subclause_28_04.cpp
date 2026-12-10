@@ -118,7 +118,7 @@ TEST(NInputGateParsing, EachGateTakesOneOrTwoDelays) {
     for (const std::string& delay : {"#5", "#(2, 3)"}) {
       std::string src = "module m;\n  ";
       src += gate;
-      src += " ";
+      src += ' ';
       src += delay;
       src += " g(y, a, b);\nendmodule\n";
       EXPECT_FALSE(Parse(src).has_errors) << gate << " " << delay;

@@ -305,7 +305,7 @@ std::string BufNotTransitionsShown(const std::string& gate,
                                    const std::string& delay) {
   std::string src = "module m;\n  logic a;\n  wire y;\n  ";
   src += gate;
-  src += " ";
+  src += ' ';
   src += delay;
   src +=
       " g(y, a);\n"

@@ -418,9 +418,10 @@ TEST(GateArrayRuntime, DISABLED_AGenerateBlocksNetIsSharedOutPerInstance) {
       {"  if (1) begin\n", "  end\n"},
       {"  case (1) 1: begin\n", "  end endcase\n"},
       {"  for (genvar i = 0; i < 1; i++) begin\n", "  end\n"}};
-  for (const auto& [open, close] : kBlocks) {
+  for (const auto& [kOpen, kClose] : kBlocks) {
     for (const std::string& prim : {"buf", "u"}) {
-      EXPECT_EQ(BlockArrayShown(open, close, prim), "1111\n") << open << prim;
+      EXPECT_EQ(BlockArrayShown(kOpen, kClose, prim), "1111\n")
+          << kOpen << prim;
     }
   }
 }

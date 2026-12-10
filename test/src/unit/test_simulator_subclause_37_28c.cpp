@@ -141,14 +141,14 @@ TEST_F(ParameterValuesOfARun,
 
 TEST_F(ParameterValuesOfARun, AParamAssignReachesTheModuleOfItsInstance) {
   Run(kOverrides);
-  for (const auto& [holder, module] :
+  for (const auto& [kHolder, kModule] :
        {std::tuple{"top.u", "top.u"}, std::tuple{"top.v", "top.v"},
         std::tuple{"top.i0", "top"}, std::tuple{"top.p1", "top"}}) {
-    SCOPED_TRACE(holder);
+    SCOPED_TRACE(kHolder);
     const std::vector<vpiHandle> kAssigns =
-        ObjectsOf(vpiParamAssign, By(holder));
+        ObjectsOf(vpiParamAssign, By(kHolder));
     ASSERT_EQ(kAssigns.size(), 1U);
-    EXPECT_EQ(Reached(vpiModule, kAssigns[0]), VpiObjectOf(By(module)));
+    EXPECT_EQ(Reached(vpiModule, kAssigns[0]), VpiObjectOf(By(kModule)));
   }
 }
 
@@ -168,20 +168,20 @@ TEST_F(ParameterValuesOfARun,
 
 TEST_F(ParameterValuesOfARun, AValueParameterReportsItsSize) {
   Run(kOverrides);
-  for (const auto& [name, size] : {std::tuple{"P", 32}, std::tuple{"R", 8},
-                                   std::tuple{"X", 4}, std::tuple{"SX", 4}}) {
-    SCOPED_TRACE(name);
-    EXPECT_EQ(Flag(vpiSize, ParameterAt("top", name)), size);
+  for (const auto& [kName, kSize] : {std::tuple{"P", 32}, std::tuple{"R", 8},
+                                     std::tuple{"X", 4}, std::tuple{"SX", 4}}) {
+    SCOPED_TRACE(kName);
+    EXPECT_EQ(Flag(vpiSize, ParameterAt("top", kName)), kSize);
   }
 }
 
 TEST_F(ParameterValuesOfARun, DISABLED_AValueParameterReportsItsSign) {
   Run(kOverrides);
-  for (const auto& [name, is_signed] :
+  for (const auto& [kName, kIsSigned] :
        {std::tuple{"P", 1}, std::tuple{"SX", 1}, std::tuple{"R", 0},
         std::tuple{"X", 0}}) {
-    SCOPED_TRACE(name);
-    EXPECT_EQ(Flag(vpiSigned, ParameterAt("top", name)), is_signed);
+    SCOPED_TRACE(kName);
+    EXPECT_EQ(Flag(vpiSigned, ParameterAt("top", kName)), kIsSigned);
   }
 }
 
@@ -292,18 +292,18 @@ TEST_F(ParameterValuesOfARun, DISABLED_AClassObjYieldsItsBodyTypeParameter) {
 
 TEST_F(ParameterValuesOfARun, AClassObjsParametersMatchItsClassTypespec) {
   Run(kClassBodies);
-  for (const auto& [var, n, b] :
+  for (const auto& [kVar, kN, kB] :
        {std::tuple{"top.d", 5, 10}, std::tuple{"top.d2", 7, 14},
         std::tuple{"top.e", -1, 3}}) {
-    SCOPED_TRACE(var);
-    vpiHandle obj = Through(vpiClassObj, By(var));
+    SCOPED_TRACE(kVar);
+    vpiHandle obj = Through(vpiClassObj, By(kVar));
     ASSERT_NE(obj, nullptr);
     vpiHandle typespec = Through(vpiClassTypespec, obj);
     ASSERT_NE(typespec, nullptr);
-    EXPECT_EQ(ValueOf(ParameterIn(obj, "N")), n);
-    EXPECT_EQ(ValueOf(ParameterIn(typespec, "N")), n);
-    EXPECT_EQ(ValueOf(ParameterIn(obj, "B")), b);
-    EXPECT_EQ(ValueOf(ParameterIn(typespec, "B")), b);
+    EXPECT_EQ(ValueOf(ParameterIn(obj, "N")), kN);
+    EXPECT_EQ(ValueOf(ParameterIn(typespec, "N")), kN);
+    EXPECT_EQ(ValueOf(ParameterIn(obj, "B")), kB);
+    EXPECT_EQ(ValueOf(ParameterIn(typespec, "B")), kB);
   }
 }
 

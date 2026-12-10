@@ -72,17 +72,17 @@ constexpr const char* kPlaces =
 
 TEST_F(ParameterPlacesOfARun, AParameterReachesTheModuleItIsInside) {
   Run(kPlaces);
-  for (const auto& [scope, name, module] :
+  for (const auto& [kScope, kName, kModule] :
        {std::tuple{"top", "P", "top"}, std::tuple{"top", "T", "top"},
         std::tuple{"top", "LT", "top"}, std::tuple{"top.u", "W", "top.u"},
         std::tuple{"top.u", "T", "top.u"}, std::tuple{"top.u", "MB", "top.u"},
         std::tuple{"top.i0", "IP", "top"}, std::tuple{"top.p0", "QP", "top"},
         std::tuple{"top.g", "GT", "top"}, std::tuple{"top.c2", "CP", "top"},
         std::tuple{"top.i0.g", "GP", "top"}}) {
-    SCOPED_TRACE(std::string(scope) + "." + name);
-    vpiHandle param = ParameterAt(scope, name);
+    SCOPED_TRACE(std::string(kScope) + "." + kName);
+    vpiHandle param = ParameterAt(kScope, kName);
     ASSERT_NE(param, nullptr);
-    EXPECT_EQ(Reached(vpiModule, param), VpiObjectOf(By(module)));
+    EXPECT_EQ(Reached(vpiModule, param), VpiObjectOf(By(kModule)));
   }
   for (const char* name : {"PP", "PT"}) {
     vpiHandle param = ParameterAt("pkg", name);
@@ -93,7 +93,7 @@ TEST_F(ParameterPlacesOfARun, AParameterReachesTheModuleItIsInside) {
 
 TEST_F(ParameterPlacesOfARun, DISABLED_AParameterReachesTheScopeDeclaringIt) {
   Run(kPlaces);
-  for (const auto& [scope, name] :
+  for (const auto& [kScope, kName] :
        {std::tuple{"top", "P"}, std::tuple{"top", "T"}, std::tuple{"top", "LT"},
         std::tuple{"top.u", "W"}, std::tuple{"top.u", "T"},
         std::tuple{"top.u", "ML"}, std::tuple{"pkg", "PP"},
@@ -101,10 +101,10 @@ TEST_F(ParameterPlacesOfARun, DISABLED_AParameterReachesTheScopeDeclaringIt) {
         std::tuple{"top.p0", "QP"}, std::tuple{"top.g", "GP"},
         std::tuple{"top.g", "GT"}, std::tuple{"top.c2", "CP"},
         std::tuple{"top.i0.g", "GP"}, std::tuple{"top.p0.g", "GP"}}) {
-    SCOPED_TRACE(std::string(scope) + "." + name);
-    vpiHandle param = ParameterAt(scope, name);
+    SCOPED_TRACE(std::string(kScope) + "." + kName);
+    vpiHandle param = ParameterAt(kScope, kName);
     ASSERT_NE(param, nullptr);
-    EXPECT_EQ(Reached(vpiScope, param), VpiObjectOf(By(scope)));
+    EXPECT_EQ(Reached(vpiScope, param), VpiObjectOf(By(kScope)));
   }
   vpiHandle defn = Named(vpiClassDefn, By("top"), "C");
   ASSERT_NE(defn, nullptr);
@@ -119,16 +119,16 @@ TEST_F(ParameterPlacesOfARun, DISABLED_AParameterReachesTheScopeDeclaringIt) {
 TEST_F(ParameterPlacesOfARun,
        DISABLED_ASubroutinesOrBlocksParameterReachesItAsScope) {
   Run(kPlaces);
-  for (const auto& [full, scope] :
+  for (const auto& [kFull, kScope] :
        {std::tuple{"top.t.TP", Named(vpiTaskFunc, By("top"), "t")},
         std::tuple{"top.f.FP", Named(vpiTaskFunc, By("top"), "f")},
         std::tuple{"top.nb.NP", By("top.nb")},
         std::tuple{"top.nf.KP", By("top.nf")}}) {
-    SCOPED_TRACE(full);
-    vpiHandle param = By(full);
+    SCOPED_TRACE(kFull);
+    vpiHandle param = By(kFull);
     ASSERT_NE(param, nullptr);
-    EXPECT_EQ(Str(vpiFullName, param), full);
-    EXPECT_EQ(Reached(vpiScope, param), VpiObjectOf(scope));
+    EXPECT_EQ(Str(vpiFullName, param), kFull);
+    EXPECT_EQ(Reached(vpiScope, param), VpiObjectOf(kScope));
     EXPECT_EQ(Reached(vpiModule, param), VpiObjectOf(By("top")));
   }
 }

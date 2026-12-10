@@ -125,15 +125,16 @@ TEST_F(PortItemsOfARun, AVectorPortsMultiIndexReachesThatPortBit) {
 
 TEST_F(PortItemsOfARun, OutputAndInoutPortsAndTheirBitsReportTheirDirection) {
   Run(kVectorPorts);
-  for (const auto& [name, direction] : std::vector<std::pair<const char*, int>>{
-           {"o", vpiOutput}, {"b", vpiInout}}) {
-    vpiHandle port = Port("top.u", name);
-    ASSERT_NE(port, nullptr) << name;
-    EXPECT_EQ(vpi_get(vpiDirection, port), direction) << name;
+  for (const auto& [kName, kDirection] :
+       std::vector<std::pair<const char*, int>>{{"o", vpiOutput},
+                                                {"b", vpiInout}}) {
+    vpiHandle port = Port("top.u", kName);
+    ASSERT_NE(port, nullptr) << kName;
+    EXPECT_EQ(vpi_get(vpiDirection, port), kDirection) << kName;
     std::vector<vpiHandle> bits = ObjectsOf(vpiBit, port);
-    ASSERT_EQ(bits.size(), 2U) << name;
+    ASSERT_EQ(bits.size(), 2U) << kName;
     for (vpiHandle bit : bits) {
-      EXPECT_EQ(vpi_get(vpiDirection, bit), direction) << name;
+      EXPECT_EQ(vpi_get(vpiDirection, bit), kDirection) << kName;
     }
   }
 }
@@ -289,12 +290,12 @@ TEST_F(PortItemsOfARun, InterfaceAndProgramPortsHaveTheirType) {
 
 TEST_F(PortItemsOfARun, EveryInterfacePortsLowerConnectionIsARefObj) {
   Run(kInterfaceFormals);
-  for (const auto& [inst, name] :
+  for (const auto& [kInst, kName] :
        std::vector<std::pair<const char*, const char*>>{
            {"top.n", "b"}, {"top.v", "t"}, {"top.g", "s"}, {"top.h", "s"}}) {
-    vpiHandle port = Port(inst, name);
-    ASSERT_NE(port, nullptr) << inst;
-    EXPECT_EQ(KindOf(vpi_handle(vpiLowConn, port)), vpiRefObj) << inst;
+    vpiHandle port = Port(kInst, kName);
+    ASSERT_NE(port, nullptr) << kInst;
+    EXPECT_EQ(KindOf(vpi_handle(vpiLowConn, port)), vpiRefObj) << kInst;
   }
 }
 

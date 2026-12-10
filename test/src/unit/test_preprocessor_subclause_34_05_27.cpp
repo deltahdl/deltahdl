@@ -135,11 +135,11 @@ TEST(ProtectKeyBlockEncryptionInput, EachOtherDataExpressionIsHeldToAgreeing) {
       {Writes("data_keyowner", "acme"), Writes("data_keyowner", "globex")},
       {"`pragma protect data_public_key\nYWNtZQ\n",
        "`pragma protect data_public_key\nZ2xvYmV4\n"}};
-  for (const auto& [first, second] : kChanges) {
-    std::string described = first;
+  for (const auto& [kFirst, kSecond] : kChanges) {
+    std::string described = kFirst;
     described.append(
         Designation(kFirstProvider, kFirstProviderKeyName, "design-2026"));
-    described.append(second);
+    described.append(kSecond);
     described.append(
         Designation(kSecondProvider, kSecondProviderKeyName, "design-2026"));
     std::string src = Region(described);
@@ -147,7 +147,7 @@ TEST(ProtectKeyBlockEncryptionInput, EachOtherDataExpressionIsHeldToAgreeing) {
     EXPECT_TRUE(ReportedError(
         run.diag.Diagnostics(), "data decryption expressions change value",
         LineHolding(src, kSecondProviderKeyName), "34.5.27"))
-        << first;
+        << kFirst;
   }
 }
 

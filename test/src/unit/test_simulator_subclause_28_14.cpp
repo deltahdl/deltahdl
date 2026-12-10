@@ -281,11 +281,11 @@ TEST(StrengthReductionResistive,
   auto* w2 = f.ctx.FindNet("w2");
   ASSERT_NE(w1, nullptr);
   ASSERT_NE(w2, nullptr);
-  EXPECT_EQ(w1->resolved->value.ToUint64() & 0x1, 1u);
-  EXPECT_EQ(w1->resolved->value.words[0].bval & 0x1, 0u);
+  EXPECT_EQ(w1->resolved->value.ToUint64() & 0x1U, 1u);
+  EXPECT_EQ(w1->resolved->value.words[0].bval & 0x1U, 0u);
   EXPECT_EQ(w1->resolved_strength.s1_hi, Strength::kMedium);
-  EXPECT_EQ(w2->resolved->value.ToUint64() & 0x1, 1u);
-  EXPECT_EQ(w2->resolved->value.words[0].bval & 0x1, 0u);
+  EXPECT_EQ(w2->resolved->value.ToUint64() & 0x1U, 1u);
+  EXPECT_EQ(w2->resolved->value.words[0].bval & 0x1U, 0u);
   EXPECT_EQ(w2->resolved_strength.s1_hi, Strength::kLarge);
 }
 
@@ -308,7 +308,7 @@ TEST(StrengthReductionResistive, ADataInputThatIsNoWholeNetIsReduced) {
   for (const char* name : {"y1", "y2", "y3", "y4", "y5"}) {
     auto* y = f.ctx.FindNet(name);
     ASSERT_NE(y, nullptr) << name;
-    EXPECT_EQ(y->resolved->value.ToUint64() & 0x1, 1u) << name;
+    EXPECT_EQ(y->resolved->value.ToUint64() & 0x1U, 1u) << name;
     EXPECT_EQ(y->resolved_strength.s1_hi, Strength::kPull) << name;
   }
 }
@@ -331,12 +331,12 @@ TEST(StrengthReductionResistive, ASwitchPassesAnAmbiguousStrengthAsARange) {
   auto* y2 = f.ctx.FindNet("y2");
   ASSERT_NE(y1, nullptr);
   ASSERT_NE(y2, nullptr);
-  EXPECT_EQ(y1->resolved->value.ToUint64() & 0x1, 1u);
-  EXPECT_EQ(y1->resolved->value.words[0].bval & 0x1, 0u);
+  EXPECT_EQ(y1->resolved->value.ToUint64() & 0x1U, 1u);
+  EXPECT_EQ(y1->resolved->value.words[0].bval & 0x1U, 0u);
   EXPECT_EQ(y1->resolved_strength.s1_hi, Strength::kStrong);
   EXPECT_EQ(y1->resolved_strength.s1_lo, Strength::kPull);
-  EXPECT_EQ(y2->resolved->value.ToUint64() & 0x1, 1u);
-  EXPECT_EQ(y2->resolved->value.words[0].bval & 0x1, 0u);
+  EXPECT_EQ(y2->resolved->value.ToUint64() & 0x1U, 1u);
+  EXPECT_EQ(y2->resolved->value.words[0].bval & 0x1U, 0u);
   EXPECT_EQ(y2->resolved_strength.s1_hi, Strength::kPull);
   EXPECT_EQ(y2->resolved_strength.s1_lo, Strength::kWeak);
 }

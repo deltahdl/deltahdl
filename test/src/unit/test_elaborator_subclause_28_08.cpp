@@ -493,7 +493,7 @@ TEST(BidirectionalSwitchControlType,
     Elaborate(src, f);
     std::string msg = "control input of pass-enable switch cannot be of type '";
     msg += type;
-    msg += "'";
+    msg += '\'';
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), msg, 4, "28.8")) << type;
   }
 }

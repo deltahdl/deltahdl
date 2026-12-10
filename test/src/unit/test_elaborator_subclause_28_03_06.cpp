@@ -291,19 +291,19 @@ constexpr BlockText kBlocks[] = {
     {"  for (genvar i = 0; i < 1; i++) begin\n", "  end\n"}};
 
 TEST(GateArrayConnection, DISABLED_AGenerateBlocksNetIsMeasuredAsDeclared) {
-  for (const auto& [open, close] : kBlocks) {
+  for (const auto& [kOpen, kClose] : kBlocks) {
     for (const std::string& prim : {"buf", "u"}) {
       for (const std::string& module_decl : {"", "  wire [3:0] out;\n"}) {
         ElabFixture f;
-        Elaborate(InEachBlock(open, close, module_decl, prim, 3), f);
+        Elaborate(InEachBlock(kOpen, kClose, module_decl, prim, 3), f);
         EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kTerminalWidth,
                                   module_decl.empty() ? 8 : 9, "28.3.6"))
-            << open << prim << module_decl;
+            << kOpen << prim << module_decl;
       }
       for (const std::string& module_decl : {"", "  wire out;\n"}) {
         ElabFixture f;
-        Elaborate(InEachBlock(open, close, module_decl, prim, 4), f);
-        EXPECT_FALSE(f.has_errors) << open << prim << module_decl;
+        Elaborate(InEachBlock(kOpen, kClose, module_decl, prim, 4), f);
+        EXPECT_FALSE(f.has_errors) << kOpen << prim << module_decl;
       }
     }
   }

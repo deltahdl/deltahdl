@@ -551,16 +551,16 @@ TEST_F(AggregatesOfARun, AMemberOfAnUnpackedStructOrUnionIsRead) {
   Run(kUnpackedAggregates);
   const std::pair<const char*, int> kMembers[] = {
       {"top.sv.b", 3}, {"top.uv.i", 11}, {"top.sn.b", 3}, {"top.un.i", 11}};
-  for (const auto& [name, expected] : kMembers) {
-    vpiHandle member = By(name);
-    ASSERT_NE(member, nullptr) << name;
+  for (const auto& [kName, kExpected] : kMembers) {
+    vpiHandle member = By(kName);
+    ASSERT_NE(member, nullptr) << kName;
     s_vpi_value value = {};
     value.format = vpiIntVal;
     vpi_get_value(member, &value);
     s_vpi_error_info info = {};
     const PLI_INT32 kLevel = vpi_chk_error(&info);
-    EXPECT_EQ(kLevel, 0) << name;
-    EXPECT_EQ(value.value.integer, expected) << name;
+    EXPECT_EQ(kLevel, 0) << kName;
+    EXPECT_EQ(value.value.integer, kExpected) << kName;
   }
 }
 
@@ -568,17 +568,17 @@ TEST_F(AggregatesOfARun, AMemberOfAnUnpackedStructOrUnionIsWritten) {
   Run(kUnpackedAggregates);
   const std::pair<const char*, int> kMembers[] = {
       {"top.sv.b", 2}, {"top.uv.i", 6}, {"top.sw.b", 2}, {"top.uw.i", 6}};
-  for (const auto& [name, written] : kMembers) {
-    vpiHandle member = By(name);
-    ASSERT_NE(member, nullptr) << name;
+  for (const auto& [kName, kWritten] : kMembers) {
+    vpiHandle member = By(kName);
+    ASSERT_NE(member, nullptr) << kName;
     s_vpi_value value = {};
     value.format = vpiIntVal;
-    value.value.integer = written;
+    value.value.integer = kWritten;
     vpi_put_value(member, &value, nullptr, vpiNoDelay);
     s_vpi_error_info info = {};
     const PLI_INT32 kLevel = vpi_chk_error(&info);
-    EXPECT_EQ(kLevel, 0) << name;
-    EXPECT_EQ(IntegerOf(member), written) << name;
+    EXPECT_EQ(kLevel, 0) << kName;
+    EXPECT_EQ(IntegerOf(member), kWritten) << kName;
   }
 }
 

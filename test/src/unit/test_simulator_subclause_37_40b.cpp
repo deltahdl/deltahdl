@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "fixture_vpi_run.h"
+#include "simulator/vpi_constants.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
 
@@ -117,7 +118,7 @@ TEST_F(TimingCheckRulesOfARun, APosedgeEventReportsThePosedgeTransitions) {
   Run(kRefFirst);
   vpiHandle term = vpi_handle(vpiTchkRefTerm, Check(vpiRecovery, "top.m1"));
   ASSERT_NE(term, nullptr);
-  EXPECT_EQ(vpi_get(vpiEdge, term), vpiPosedge);
+  EXPECT_EQ(vpi_get(vpiEdge, term), kVpiPosedge);
 }
 
 constexpr const char* kTopAndLeaf =

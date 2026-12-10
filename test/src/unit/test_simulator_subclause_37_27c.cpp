@@ -275,7 +275,7 @@ TEST_F(EventPutsOfEveryPlace, DISABLED_APutTriggersAClassesEvent) {
     }
   };
   Run(kClassWaiters);
-  EXPECT_EQ(IntegerOf(By("top.hits")), 1 | 8);
+  EXPECT_EQ(IntegerOf(By("top.hits")), 1U | 8U);
 }
 
 TEST_F(EventPutsOfEveryPlace, DISABLED_APutTriggersAClassesArrayElement) {
@@ -286,7 +286,7 @@ TEST_F(EventPutsOfEveryPlace, DISABLED_APutTriggersAClassesArrayElement) {
     }
   };
   Run(kClassWaiters);
-  EXPECT_EQ(IntegerOf(By("top.hits")), 2 | 4 | 16 | 32);
+  EXPECT_EQ(IntegerOf(By("top.hits")), 2U | 4U | 16U | 32U);
 }
 
 }  // namespace

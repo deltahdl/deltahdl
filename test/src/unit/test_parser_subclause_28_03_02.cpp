@@ -407,7 +407,7 @@ TEST(GateInstStrengthParsing, EachPullGateRejectsAHighzPairInBothOrders) {
     for (const std::string& pair : {"(highz0, highz1)", "(highz1, highz0)"}) {
       std::string src = "module m;\n  wire y;\n  ";
       src += gate;
-      src += " ";
+      src += ' ';
       src += pair;
       src += " p(y);\nendmodule\n";
       auto r = Parse(src);

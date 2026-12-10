@@ -428,7 +428,7 @@ TEST_F(EventPutsOfEveryPlace,
     }
   };
   Run(kWaitersOfEveryPlace);
-  EXPECT_EQ(IntegerOf(By("top.hits")), 2 | 16 | 32 | 64 | 512 | 1024);
+  EXPECT_EQ(IntegerOf(By("top.hits")), 2U | 16U | 32U | 64U | 512U | 1024U);
   EXPECT_EQ(IntegerOf(By("top.i0.hits")), 1);
   EXPECT_EQ(IntegerOf(By("top.p0.hits")), 1);
 }
@@ -458,9 +458,9 @@ TEST_F(EventPutsOfEveryPlace,
     }
   };
   Run(kWaitersOfEveryPlace);
-  EXPECT_EQ(IntegerOf(By("top.hits")), 4 | 8 | 128 | 256);
-  EXPECT_EQ(IntegerOf(By("top.i0.hits")), 2 | 4);
-  EXPECT_EQ(IntegerOf(By("top.p0.hits")), 2 | 4);
+  EXPECT_EQ(IntegerOf(By("top.hits")), 4U | 8U | 128U | 256U);
+  EXPECT_EQ(IntegerOf(By("top.i0.hits")), 2U | 4U);
+  EXPECT_EQ(IntegerOf(By("top.p0.hits")), 2U | 4U);
 }
 
 TEST_F(EventPutsOfEveryPlace,
@@ -484,7 +484,7 @@ TEST_F(EventPutsOfEveryPlace,
     }
   };
   Run(kWaitersOfEveryPlace);
-  EXPECT_EQ(IntegerOf(By("top.late")), 64 | 128 | 256 | 512);
+  EXPECT_EQ(IntegerOf(By("top.late")), 64U | 128U | 256U | 512U);
 }
 
 constexpr Place kInstancesPackageUnitAndGenerateBlock[] = {

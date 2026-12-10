@@ -172,10 +172,10 @@ TEST(NetKindModel, EachDataTypeMakesItsKindOfNet) {
       {DataTypeKind::kReal, vpiRealNet},
       {DataTypeKind::kRealtime, vpiRealNet},
       {DataTypeKind::kShortreal, vpiShortRealNet}};
-  for (const auto& [data_kind, kind] : kKinds) {
+  for (const auto& [kDataKind, kKind] : kKinds) {
     RtlirNet net;
-    net.data_kind = data_kind;
-    EXPECT_EQ(VpiNetObjectKind(net), kind) << static_cast<int>(data_kind);
+    net.data_kind = kDataKind;
+    EXPECT_EQ(VpiNetObjectKind(net), kKind) << static_cast<int>(kDataKind);
   }
   RtlirNet interconnect;
   interconnect.net_type = NetType::kInterconnect;
@@ -366,11 +366,11 @@ TEST(NetKindModel, AModulesNetsAreItsBodysAndItsNetPorts) {
       {"p", NetType::kWire},
       {"v", NetType::kNone},
       {"ic", NetType::kInterconnect}};
-  for (const auto& [name, net_type] : kPorts) {
+  for (const auto& [kName, kNetType] : kPorts) {
     RtlirPort& port = mod.ports.emplace_back();
-    port.name = name;
-    port.net_type = net_type;
-    port.is_interconnect = net_type == NetType::kInterconnect;
+    port.name = kName;
+    port.net_type = kNetType;
+    port.is_interconnect = kNetType == NetType::kInterconnect;
   }
   mod.ports[1].dtype = &aggregate;
   mod.ports[1].data_kind = DataTypeKind::kStruct;

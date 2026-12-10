@@ -473,16 +473,16 @@ TEST_F(ParametersOfARun, AGenerateBlocksTypeParameterIsItsOwn) {
 
 TEST_F(ParametersOfARun, AnInstanceHoldsItsParamAssigns) {
   Run(kDescribed);
-  for (const auto& [scope, value, by_name] :
+  for (const auto& [kScope, kValue, kByName] :
        {std::tuple{"top.u", 4, 1}, std::tuple{"top.v", 6, 0}}) {
     vpiHandle it = vpi_iterate(vpiParamAssign,
-                               vpi_handle_by_name(VpiText(scope), nullptr));
-    ASSERT_NE(it, nullptr) << scope;
+                               vpi_handle_by_name(VpiText(kScope), nullptr));
+    ASSERT_NE(it, nullptr) << kScope;
     vpiHandle assign = vpi_scan(it);
-    ASSERT_NE(assign, nullptr) << scope;
+    ASSERT_NE(assign, nullptr) << kScope;
     EXPECT_STREQ(vpi_get_str(vpiName, vpi_handle(vpiLhs, assign)), "W");
-    EXPECT_EQ(IntValueOf(vpi_handle(vpiRhs, assign)), value) << scope;
-    EXPECT_EQ(vpi_get(vpiConnByName, assign), by_name) << scope;
+    EXPECT_EQ(IntValueOf(vpi_handle(vpiRhs, assign)), kValue) << kScope;
+    EXPECT_EQ(vpi_get(vpiConnByName, assign), kByName) << kScope;
   }
 }
 

@@ -294,7 +294,7 @@ TEST(StrengthReductionNonresistive, AStrengthChangeOfTheDataInputIsPassedOn) {
   LowerAndRun(design, f);
   auto* y = f.ctx.FindNet("y");
   ASSERT_NE(y, nullptr);
-  EXPECT_EQ(y->resolved->value.ToUint64() & 0x1, 1u);
+  EXPECT_EQ(y->resolved->value.ToUint64() & 0x1U, 1u);
   EXPECT_EQ(y->resolved_strength.s1_hi, Strength::kStrong);
 }
 

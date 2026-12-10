@@ -437,11 +437,11 @@ TEST_F(PortsOfARun, APortsTypeFollowsItsFormal) {
   Run("interface bus; logic d; modport mp(input d); endinterface\n"
       "module sub(bus b, bus.mp m, input logic a); endmodule\n"
       "module top; bus i(); sub u(.b(i), .m(i), .a(1'b0)); endmodule\n");
-  for (const auto& [name, type] : std::vector<std::pair<const char*, int>>{
+  for (const auto& [kName, kType] : std::vector<std::pair<const char*, int>>{
            {"b", vpiInterfacePort}, {"m", vpiModportPort}, {"a", vpiPort}}) {
-    vpiHandle port = PortOfU(name);
-    ASSERT_NE(port, nullptr) << name;
-    EXPECT_EQ(vpi_get(vpiPortType, port), type) << name;
+    vpiHandle port = PortOfU(kName);
+    ASSERT_NE(port, nullptr) << kName;
+    EXPECT_EQ(vpi_get(vpiPortType, port), kType) << kName;
   }
   EXPECT_EQ(vpi_handle(vpiTypespec, PortOfU("b")), nullptr);
 }
@@ -473,15 +473,15 @@ TEST_F(PortsOfARun, APortWrittenAsAnExpressionReachesATypespecOfItsWidth) {
       "module top; wire [2:0] a, c, d; wire b;\n"
       "  sub u(.p(a), .q(b), .c(c), .s(d));\n"
       "endmodule\n");
-  for (const auto& [name, size] : std::vector<std::pair<const char*, int>>{
+  for (const auto& [kName, kSize] : std::vector<std::pair<const char*, int>>{
            {"p", 3}, {"q", 0}, {"c", 3}, {"s", 3}}) {
-    ASSERT_NE(PortOfU(name), nullptr) << name;
-    vpiHandle typespec = vpi_handle(vpiTypespec, PortOfU(name));
-    ASSERT_NE(typespec, nullptr) << name;
-    EXPECT_EQ(vpi_get(vpiType, typespec), vpiLogicTypespec) << name;
+    ASSERT_NE(PortOfU(kName), nullptr) << kName;
+    vpiHandle typespec = vpi_handle(vpiTypespec, PortOfU(kName));
+    ASSERT_NE(typespec, nullptr) << kName;
+    EXPECT_EQ(vpi_get(vpiType, typespec), vpiLogicTypespec) << kName;
     const std::vector<vpiHandle> kRanges = ObjectsOf(vpiRange, typespec);
-    ASSERT_EQ(kRanges.size(), size == 0 ? 0U : 1U) << name;
-    if (size != 0) EXPECT_EQ(vpi_get(vpiSize, kRanges[0]), size) << name;
+    ASSERT_EQ(kRanges.size(), kSize == 0 ? 0U : 1U) << kName;
+    if (kSize != 0) EXPECT_EQ(vpi_get(vpiSize, kRanges[0]), kSize) << kName;
   }
 }
 
@@ -493,10 +493,10 @@ TEST_F(PortsOfARun, APortConnectedByNameSaysSo) {
   const std::vector<std::tuple<const char*, const char*, int>> kExpected{
       {"top.u", "a", 1}, {"top.u", "b", 0}, {"top.v", "a", 0},
       {"top.v", "b", 0}, {"top.z", "a", 1}, {"top.z", "b", 1}};
-  for (const auto& [inst, name, by_name] : kExpected) {
-    vpiHandle port = Named(vpiPort, By(inst), name);
-    ASSERT_NE(port, nullptr) << inst << "." << name;
-    EXPECT_EQ(vpi_get(vpiConnByName, port), by_name) << inst << "." << name;
+  for (const auto& [kInst, kName, kByName] : kExpected) {
+    vpiHandle port = Named(vpiPort, By(kInst), kName);
+    ASSERT_NE(port, nullptr) << kInst << "." << kName;
+    EXPECT_EQ(vpi_get(vpiConnByName, port), kByName) << kInst << "." << kName;
   }
 }
 
@@ -556,13 +556,13 @@ TEST_F(PortsOfARun, APortOverTwoStateObjectsReachesABitTypespec) {
       "module top; wire [2:0] a; wire [1:0] b; wire c; wire [3:0] d;\n"
       "  sub u(.p(a), .q(b), .s(c), .t(d));\n"
       "endmodule\n");
-  for (const auto& [name, kind] :
+  for (const auto& [kName, kKind] :
        std::vector<std::pair<const char*, int>>{{"p", vpiBitTypespec},
                                                 {"q", vpiLogicTypespec},
                                                 {"s", vpiBitTypespec},
                                                 {"t", vpiLogicTypespec}}) {
-    ASSERT_NE(PortOfU(name), nullptr) << name;
-    EXPECT_EQ(TypespecKindOf(PortOfU(name)), kind) << name;
+    ASSERT_NE(PortOfU(kName), nullptr) << kName;
+    EXPECT_EQ(TypespecKindOf(PortOfU(kName)), kKind) << kName;
   }
 }
 

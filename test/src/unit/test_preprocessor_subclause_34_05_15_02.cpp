@@ -45,7 +45,7 @@ std::string RegionEncodedIn(std::string_view scheme, std::string_view asks) {
 
 std::string EnvelopeOfRegion(std::string_view scheme, std::string_view asks) {
   std::string envelope =
-      EncryptEnvelopes(RegionEncodedIn(scheme, asks), std::string(kRegionKey));
+      EncryptEnvelopes(RegionEncodedIn(scheme, asks), kRegionKey);
   EXPECT_EQ(envelope.find(kSealedDesign), std::string::npos) << envelope;
   return envelope;
 }

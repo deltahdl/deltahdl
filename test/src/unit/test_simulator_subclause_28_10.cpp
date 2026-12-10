@@ -127,7 +127,7 @@ TEST(PullSourceSim, EachStrengthSpecificationSetsTheDrivenStrength) {
       {"pulldown p1(a), p2(b);", "Pu0 Pu0"}};
   for (const auto& c : kCases) {
     std::string shown = c.shown;
-    shown += "\n";
+    shown += '\n';
     EXPECT_EQ(PullStrengthShown(c.body), shown) << c.body;
   }
 }

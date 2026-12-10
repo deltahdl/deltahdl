@@ -151,7 +151,7 @@ TEST_F(PrimitivePrimTerm, PutValueAcceptedOnSequentialUdp) {
 
   s_vpi_error_info info = {};
   EXPECT_EQ(vpi_chk_error(&info), 0);
-  EXPECT_EQ(var->value.words[0].aval & 1, 1u);
+  EXPECT_EQ(var->value.words[0].aval & 1U, 1u);
 }
 
 TEST_F(PrimitivePrimTerm, ThePrimitiveClassGroupsTheConcreteKinds) {

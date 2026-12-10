@@ -458,7 +458,7 @@ std::string CmosTransitionsShown(const std::string& sw,
   const char* second = start_high ? "1'b0" : "1'b1";
   std::string src = "module t;\n  logic d, nc, pc = 1'b1;\n  wire y;\n  ";
   src += sw;
-  src += " ";
+  src += ' ';
   src += delay;
   src +=
       " g(y, d, nc, pc);\n"

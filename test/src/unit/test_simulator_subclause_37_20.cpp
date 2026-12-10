@@ -387,14 +387,14 @@ TEST_F(MemoriesOfARun, ANestedMemoryReachesItsScopeAndItsModule) {
       {Named(vpiTaskFunc, top, "t"), "tm"},
       {Named(vpiTaskFunc, top, "f"), "fm"},
       {By("top.g"), "gm"}};
-  for (const auto& [scope, name] : kScopes) {
-    ASSERT_NE(scope, nullptr) << name;
-    vpiHandle memory = Named(vpiMemory, scope, name);
-    ASSERT_NE(memory, nullptr) << name;
-    EXPECT_EQ(VpiObjectOf(vpi_handle(vpiScope, memory)), VpiObjectOf(scope))
-        << name;
+  for (const auto& [kScope, kName] : kScopes) {
+    ASSERT_NE(kScope, nullptr) << kName;
+    vpiHandle memory = Named(vpiMemory, kScope, kName);
+    ASSERT_NE(memory, nullptr) << kName;
+    EXPECT_EQ(VpiObjectOf(vpi_handle(vpiScope, memory)), VpiObjectOf(kScope))
+        << kName;
     EXPECT_EQ(VpiObjectOf(vpi_handle(vpiModule, memory)), VpiObjectOf(top))
-        << name;
+        << kName;
   }
 }
 

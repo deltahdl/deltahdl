@@ -769,15 +769,15 @@ TEST_F(ClassDefinitionsOfARun, DISABLED_AnImportedBaseIsReachedThroughExtends) {
   Run(kImportedBases);
   vpiHandle base = DefnIn(By("p"), "Base");
   ASSERT_NE(base, nullptr);
-  for (const auto& [scope, derived] :
+  for (const auto& [kScope, kDerived] :
        {std::pair{"top.w", "W"}, std::pair{"top.o", "E"}}) {
     vpiHandle typespec = vpi_handle(
-        vpiClassTypespec, vpi_handle(vpiExtends, DefnIn(By(scope), derived)));
-    ASSERT_NE(typespec, nullptr) << scope;
-    EXPECT_STREQ(vpi_get_str(vpiName, typespec), "Base") << scope;
+        vpiClassTypespec, vpi_handle(vpiExtends, DefnIn(By(kScope), kDerived)));
+    ASSERT_NE(typespec, nullptr) << kScope;
+    EXPECT_STREQ(vpi_get_str(vpiName, typespec), "Base") << kScope;
     EXPECT_EQ(VpiObjectOf(vpi_handle(vpiClassDefn, typespec)),
               VpiObjectOf(base))
-        << scope;
+        << kScope;
   }
 }
 

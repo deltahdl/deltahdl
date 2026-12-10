@@ -32,7 +32,7 @@ std::string OurEnvelope() {
   std::string region = "`pragma protect begin\n";
   region.append(kSealedDesign);
   region += "`pragma protect end\n";
-  std::string envelope = EncryptEnvelopes(region, std::string(kRegionKey));
+  std::string envelope = EncryptEnvelopes(region, kRegionKey);
   EXPECT_EQ(envelope.find(kSealedDesign), std::string::npos) << envelope;
   return envelope;
 }
@@ -43,7 +43,7 @@ std::string EnvelopeUnderDesCbc() {
   region.append(kDesCbcMethod).append("\"\n");
   region.append(kSealedDesign);
   region += "`pragma protect end\n";
-  std::string envelope = EncryptEnvelopes(region, std::string(kRegionKey));
+  std::string envelope = EncryptEnvelopes(region, kRegionKey);
   EXPECT_EQ(envelope.find(kSealedDesign), std::string::npos) << envelope;
   return envelope;
 }
@@ -310,7 +310,7 @@ std::string BytesOfHex(std::string_view hex) {
       char c = hex[at + n];
       unsigned digit = c <= '9' ? static_cast<unsigned>(c - '0')
                                 : static_cast<unsigned>(c - 'A' + 10);
-      value = (value << 4) | digit;
+      value = (value << 4U) | digit;
     }
     bytes.push_back(static_cast<char>(value));
   }
@@ -322,7 +322,7 @@ std::string HexOfBytes(std::string_view bytes) {
   std::string hex;
   for (char c : bytes) {
     auto byte = static_cast<uint8_t>(c);
-    hex.push_back(kDigits[byte >> 4]);
+    hex.push_back(kDigits[byte >> 4U]);
     hex.push_back(kDigits[byte & 0xFU]);
   }
   return hex;

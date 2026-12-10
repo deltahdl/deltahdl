@@ -151,7 +151,7 @@ TEST(TristateGateParsing, EachGateTakesZeroToThreeDelays) {
     for (const std::string& delay : {"", "#5", "#(1, 2)", "#(1, 2, 3)"}) {
       std::string src = "module m;\n  ";
       src += gate;
-      src += " ";
+      src += ' ';
       src += delay;
       src += " b1(o, d, c);\nendmodule\n";
       EXPECT_FALSE(Parse(src).has_errors) << gate << " " << delay;

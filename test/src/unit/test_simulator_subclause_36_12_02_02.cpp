@@ -123,11 +123,11 @@ TEST(VpiDefaultCompatibilityModeSwitch, TheDriverTakesEachAnnexMMode) {
       {"1364v2005", vpiMode1364v2005},
       {"1800v2005", vpiMode1800v2005},
       {"1800v2009", vpiMode1800v2009}};
-  for (const auto& [name, mode] : kModes) {
+  for (const auto& [kName, kMode] : kModes) {
     CliOptions opts;
-    EXPECT_TRUE(ParseCommandLine({"--vpi-compat-mode", name, "top.sv"}, opts))
-        << name;
-    EXPECT_EQ(opts.vpi_compat_mode, mode) << name;
+    EXPECT_TRUE(ParseCommandLine({"--vpi-compat-mode", kName, "top.sv"}, opts))
+        << kName;
+    EXPECT_EQ(opts.vpi_compat_mode, kMode) << kName;
   }
   CliOptions none;
   EXPECT_TRUE(ParseCommandLine({"top.sv"}, none));

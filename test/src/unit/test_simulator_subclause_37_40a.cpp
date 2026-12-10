@@ -10,6 +10,7 @@
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
 #include "simulator/specify_timing_check.h"
+#include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
@@ -193,7 +194,7 @@ TEST(TimingCheckDesign, ADeclaredTimingCheckIsATchkObject) {
   EXPECT_EQ(g_tchk_type, vpiSetup);
   EXPECT_EQ(g_ref_term_name, "clk");
   EXPECT_EQ(g_data_term_name, "d");
-  EXPECT_EQ(g_ref_term_edge, vpiPosedge);
+  EXPECT_EQ(g_ref_term_edge, kVpiPosedge);
   EXPECT_EQ(g_notifier_name, "notifier");
   EXPECT_EQ(g_limit, 5);
 }
@@ -237,7 +238,7 @@ TEST_F(TimingChecksOfARun, EveryCheckKindReportsItsTchkType) {
   EXPECT_EQ(vpi_handle(vpiTchkDataTerm, width), nullptr);
   vpiHandle ref = vpi_handle(vpiTchkRefTerm, width);
   ASSERT_NE(ref, nullptr);
-  EXPECT_EQ(vpi_get(vpiEdge, ref), vpiNegedge);
+  EXPECT_EQ(vpi_get(vpiEdge, ref), kVpiNegedge);
 }
 
 int CountOf(int type, vpiHandle ref) {
@@ -378,15 +379,15 @@ TEST_F(TimingChecksOfARun, ATchkTermReportsTheTransitionsItsEventLists) {
       "module top; reg clk, d; m m1(clk, d); endmodule\n");
   vpiHandle setup = CheckOfType(vpiSetup, By("top.m1"));
   ASSERT_NE(setup, nullptr);
-  EXPECT_EQ(EdgeOf(vpiTchkRefTerm, setup), vpiEdge01 | vpiEdge0x);
+  EXPECT_EQ(EdgeOf(vpiTchkRefTerm, setup), vpiEdge01 + vpiEdge0x);
   EXPECT_EQ(EdgeOf(vpiTchkDataTerm, setup), vpiNoEdge);
   vpiHandle hold = CheckOfType(vpiHold, By("top.m1"));
   ASSERT_NE(hold, nullptr);
-  EXPECT_EQ(EdgeOf(vpiTchkRefTerm, hold), vpiEdge10 | vpiEdgex0);
-  EXPECT_EQ(EdgeOf(vpiTchkDataTerm, hold), vpiAnyEdge);
+  EXPECT_EQ(EdgeOf(vpiTchkRefTerm, hold), vpiEdge10 + vpiEdgex0);
+  EXPECT_EQ(EdgeOf(vpiTchkDataTerm, hold), kVpiAnyEdge);
   vpiHandle width = CheckOfType(vpiWidth, By("top.m1"));
   ASSERT_NE(width, nullptr);
-  EXPECT_EQ(EdgeOf(vpiTchkRefTerm, width), vpiEdgex1 | vpiEdge1x);
+  EXPECT_EQ(EdgeOf(vpiTchkRefTerm, width), vpiEdgex1 + vpiEdge1x);
 }
 
 std::vector<std::pair<int, std::string>> ArgumentsOf(vpiHandle tchk) {

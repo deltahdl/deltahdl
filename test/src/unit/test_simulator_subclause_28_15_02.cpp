@@ -191,8 +191,8 @@ TEST(TriregChargeStrength, UndrivenTriregHoldsXAtItsChargeStrength) {
   auto* u = f.ctx.FindNet("u");
   ASSERT_NE(t, nullptr);
   ASSERT_NE(u, nullptr);
-  EXPECT_EQ(t->resolved->value.words[0].aval & 0x1, 1u);
-  EXPECT_EQ(t->resolved->value.words[0].bval & 0x1, 1u);
+  EXPECT_EQ(t->resolved->value.words[0].aval & 0x1U, 1u);
+  EXPECT_EQ(t->resolved->value.words[0].bval & 0x1U, 1u);
   EXPECT_EQ(t->resolved_strength.s0_hi, Strength::kMedium);
   EXPECT_EQ(t->resolved_strength.s1_hi, Strength::kMedium);
   EXPECT_EQ(u->resolved_strength.s0_hi, Strength::kLarge);

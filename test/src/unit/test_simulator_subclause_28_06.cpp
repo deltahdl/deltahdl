@@ -361,7 +361,7 @@ std::string TristateTransitionsShown(const std::string& gate,
   const char* off = kActiveLow ? "1'b1" : "1'b0";
   std::string src = "module t;\n  logic d, c;\n  wire y;\n  ";
   src += gate;
-  src += " ";
+  src += ' ';
   src += delay;
   src +=
       " g(y, d, c);\n"

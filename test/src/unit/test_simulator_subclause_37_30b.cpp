@@ -28,7 +28,7 @@ class InterfaceTypespecsInEveryPlace : public VpiDesignRun {
     vpiHandle rhs = vpi_handle(vpiRhs, assign);
     std::string facts = " " + Text(vpiName, vpi_handle(vpiLhs, assign)) + "=";
     if (rhs == nullptr) {
-      facts += "-";
+      facts += '-';
     } else if (vpi_get(vpiType, rhs) == vpiConstant) {
       facts += std::to_string(IntegerOf(rhs));
     } else {

@@ -245,12 +245,12 @@ PLI_INT32 AfterTaskCalltf(PLI_BYTE8*) {
 }
 
 TEST_F(ThreadModelInARun, AForkBranchsThreadReachesItsParentOriginAndFrame) {
-  for (const auto& [name, calltf] : {std::pair{"$inside", &InsideTaskCalltf},
-                                     std::pair{"$after", &AfterTaskCalltf}}) {
+  for (const auto& [kName, kCalltf] : {std::pair{"$inside", &InsideTaskCalltf},
+                                       std::pair{"$after", &AfterTaskCalltf}}) {
     s_vpi_systf_data data = {};
     data.type = vpiSysTask;
-    data.tfname = VpiText(name);
-    data.calltf = calltf;
+    data.tfname = VpiText(kName);
+    data.calltf = kCalltf;
     ASSERT_NE(vpi_register_systf(&data), nullptr);
   }
   SimFixture f;

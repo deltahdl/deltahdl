@@ -116,8 +116,8 @@ class UdpDefnsOfARun : public VpiDesignRun {
     for (std::size_t k = 0; k < count; ++k) {
       const s_vpi_vecval& element = value.value.vector[k / 4];
       const PLI_UINT32 kHalf = k % 4 < 2 ? element.aval : element.bval;
-      const PLI_UINT32 kPair = (kHalf >> (k % 2 == 0 ? 16 : 0)) & 0xffffu;
-      std::string symbol(1, static_cast<char>(kPair >> 8));
+      const PLI_UINT32 kPair = (kHalf >> (k % 2 == 0 ? 16U : 0U)) & 0xffffu;
+      std::string symbol(1, static_cast<char>(kPair >> 8U));
       if ((kPair & 0xffu) != 0) symbol.push_back(static_cast<char>(kPair));
       symbols.push_back(symbol);
     }

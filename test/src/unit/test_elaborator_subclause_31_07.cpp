@@ -108,7 +108,7 @@ TEST(ConditionedTimingCheckElaboration,
 }
 
 TEST(ConditionedTimingCheckElaboration, NetConditioningSignalsAccepted) {
-  for (const auto& [decls, condition] :
+  for (const auto& [kDecls, kCondition] :
        std::vector<std::pair<std::string, std::string>>{
            {"wire w;", "w"},
            {"tri w;", "w"},
@@ -118,16 +118,16 @@ TEST(ConditionedTimingCheckElaboration, NetConditioningSignalsAccepted) {
            {"", "en"},
        }) {
     ElabFixture f;
-    ElaborateSrc(ModuleWithCheck(
-                     decls, "$setup(d, posedge clk &&& " + condition + ", 5);"),
+    ElaborateSrc(ModuleWithCheck(kDecls, "$setup(d, posedge clk &&& " +
+                                             kCondition + ", 5);"),
                  f);
-    EXPECT_FALSE(f.has_errors) << decls << " " << condition;
+    EXPECT_FALSE(f.has_errors) << kDecls << " " << kCondition;
   }
 }
 
 TEST(ConditionedTimingCheckElaboration,
      DISABLED_VariableConditioningSignalsRejected) {
-  for (const auto& [decls, condition] :
+  for (const auto& [kDecls, kCondition] :
        std::vector<std::pair<std::string, std::string>>{
            {"logic v;", "v"},
            {"reg v;", "v"},
@@ -138,14 +138,14 @@ TEST(ConditionedTimingCheckElaboration,
            {"logic [1:0] v;", "v"},
        }) {
     ElabFixture f;
-    ElaborateSrc(ModuleWithCheck(
-                     decls, "$setup(d, posedge clk &&& " + condition + ", 5);"),
+    ElaborateSrc(ModuleWithCheck(kDecls, "$setup(d, posedge clk &&& " +
+                                             kCondition + ", 5);"),
                  f);
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         "timing check conditioning signal 'v' is a variable, not a net", 4,
         "31.7"))
-        << decls << " " << condition;
+        << kDecls << " " << kCondition;
   }
 }
 

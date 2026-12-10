@@ -506,7 +506,7 @@ std::string MosTransitionsShown(const std::string& sw, const std::string& delay,
   const char* second = start_high ? "1'b0" : "1'b1";
   std::string src = "module t;\n  logic d, c;\n  wire y;\n  ";
   src += sw;
-  src += " ";
+  src += ' ';
   src += delay;
   src +=
       " g(y, d, c);\n"

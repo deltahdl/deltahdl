@@ -777,10 +777,10 @@ TEST(VariableKindModel, AModulesVariablesAreItsBodysAndItsVariablePorts) {
       {"u", DataTypeKind::kString},
       {"n", DataTypeKind::kLogic},
       {"f", DataTypeKind::kNamed}};
-  for (const auto& [name, kind] : kPorts) {
+  for (const auto& [kName, kKind] : kPorts) {
     RtlirPort& port = mod.ports.emplace_back();
-    port.name = name;
-    port.data_kind = kind;
+    port.name = kName;
+    port.data_kind = kKind;
   }
   mod.ports[3].net_type = NetType::kWire;
   mod.ports[4].is_interface_port = true;

@@ -146,15 +146,15 @@ TEST(ConditionedTimingCheckRun,
 TEST(ConditionedTimingCheckRun, TrueDataConditionLetsAHoldReport) {
   const std::string kStimulus =
       "d = 1'b0; clk = 1'b0; e = %; #26 clk = 1'b1; #5 d = 1'b1;";
-  for (const auto& [e, reports] :
+  for (const auto& [kE, kReports] :
        std::vector<std::pair<std::string, std::size_t>>{{"1'b1", 1},
                                                         {"1'b0", 0}}) {
     std::string stimulus = kStimulus;
-    stimulus.replace(stimulus.find('%'), 1, e);
+    stimulus.replace(stimulus.find('%'), 1, kE);
     EXPECT_EQ(ReportsOf(kScalarNet, "$hold(posedge clk, d &&& en, 67);",
                         stimulus, "$hold violation: data signal"),
-              reports)
-        << e;
+              kReports)
+        << kE;
   }
 }
 
@@ -165,13 +165,14 @@ struct GatedCheck {
 };
 
 void ExpectGatedByTheCondition(const GatedCheck& gated) {
-  for (const auto& [e, enabled] : std::vector<std::pair<std::string, bool>>{
+  for (const auto& [kE, kEnabled] : std::vector<std::pair<std::string, bool>>{
            {"1'b1", true}, {"1'b0", false}}) {
-    const std::size_t kReports = ReportsOf(
-        kScalarNet, gated.check,
-        "d = 1'b0; clk = 1'b0; e = " + e + "; " + gated.stimulus, gated.report);
+    const std::size_t kReports =
+        ReportsOf(kScalarNet, gated.check,
+                  "d = 1'b0; clk = 1'b0; e = " + kE + "; " + gated.stimulus,
+                  gated.report);
     ASSERT_NE(kReports, kNotRun) << gated.check;
-    if (enabled) {
+    if (kEnabled) {
       EXPECT_GE(kReports, 1u) << gated.check;
     } else {
       EXPECT_EQ(kReports, 0u) << gated.check;

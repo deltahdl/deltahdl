@@ -124,18 +124,18 @@ TEST(LocalNameHidingAWildcardName, ATypeParameterOfTheImportingElement) {
     const char* header;
     const char* body;
   };
-  for (const auto& [unit, header, body] :
+  for (const auto& [kUnit, kHeader, kBody] :
        {ImportPlace{"", " import pk::*;", ""},
         {"import pk::*;\n", "", ""},
         {"", "", "import pk::*; "}}) {
-    for (const auto& [keyword, end] :
+    for (const auto& [kKeyword, kEnd] :
          {std::pair<const char*, const char*>{"module", "endmodule"},
           {"interface", "endinterface"},
           {"program", "endprogram"}}) {
-      const std::string kHead = std::string(kConstants) + unit + keyword +
-                                " e" + header + " #(parameter type ";
+      const std::string kHead = std::string(kConstants) + kUnit + kKeyword +
+                                " e" + kHeader + " #(parameter type ";
       const std::string kTail =
-          std::string(" = logic [3:0]); ") + body + kTypeReads + end + "\n";
+          std::string(" = logic [3:0]); ") + kBody + kTypeReads + kEnd + "\n";
       ExpectOutput(ElementSource(kHead, "T", kTail, kOverridden), "6 6\n");
       ExpectOutput(ElementSource(kHead, "T", kTail, kDefaulted), "4 4\n");
       ExpectOutput(ElementSource(kHead, "U", kTail, kDefaulted), "2 2\n");
@@ -260,25 +260,25 @@ TEST(PackageScopeReference, AnElementBelowTheFirstIndexOfAScopedArrayIsRead) {
 }
 
 TEST(ImportIntoADesignElement, AnInterfaceProgramAndChecker) {
-  for (const auto& [import, value] :
+  for (const auto& [kImportText, kValue] :
        {std::pair<const char*, const char*>{"import pkg::*;", "99\n"},
         {"import pkg2::VAL;", "77\n"}}) {
-    const std::string kImport(import);
+    const std::string kImport(kImportText);
     ExpectOutput(kVal + ("interface ifc; " + kImport +
                          " int x = VAL; endinterface\n"
                          "module top; ifc i(); "
                          "initial #1 $display(\"%0d\", i.x); endmodule\n"),
-                 value);
+                 kValue);
     ExpectOutput(kVal + ("program pg; " + kImport +
                          " int x; initial begin x = VAL; "
                          "$display(\"%0d\", x); end endprogram\n"
                          "module top; pg u(); endmodule\n"),
-                 value);
+                 kValue);
     ExpectOutput(kVal + ("checker chk; " + kImport +
                          " int x = VAL; final $display(\"%0d\", x); "
                          "endchecker\n"
                          "module top; chk c(); endmodule\n"),
-                 value);
+                 kValue);
   }
 }
 

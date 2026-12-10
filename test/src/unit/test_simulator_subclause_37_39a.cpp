@@ -145,7 +145,7 @@ TEST_F(ModulePathsOfARun, APathsTermsAreWhatItWasWrittenWith) {
   const std::vector<vpiHandle> kPaths = ObjectsOf(vpiModPath, By("top.m1"));
   ASSERT_EQ(kPaths.size(), 3u);
   EXPECT_EQ(TermsOf(vpiModPathIn, kPaths[0]),
-            (std::vector<Term>{{"clk", vpiPosedge}}));
+            (std::vector<Term>{{"clk", kVpiPosedge}}));
   EXPECT_EQ(TermsOf(vpiModPathOut, kPaths[0]),
             (std::vector<Term>{{"q", vpiNoEdge}}));
   EXPECT_EQ(TermsOf(vpiModDataPathIn, kPaths[0]),
@@ -173,9 +173,9 @@ TEST_F(ModulePathsOfARun, APathTermReportsItsDirection) {
   const std::vector<vpiHandle> kPaths = ObjectsOf(vpiModPath, By("top.m1"));
   ASSERT_EQ(kPaths.size(), 2u);
   EXPECT_EQ(TermsOf(vpiModPathIn, kPaths[0]),
-            (std::vector<Term>{{"clk", vpiNegedge}}));
+            (std::vector<Term>{{"clk", kVpiNegedge}}));
   EXPECT_EQ(TermsOf(vpiModPathIn, kPaths[1]),
-            (std::vector<Term>{{"clk", vpiAnyEdge}}));
+            (std::vector<Term>{{"clk", kVpiAnyEdge}}));
   for (const int kRelation : {vpiModPathIn, vpiModDataPathIn}) {
     const std::vector<vpiHandle> kTerms = ObjectsOf(kRelation, kPaths[0]);
     ASSERT_EQ(kTerms.size(), 1u);

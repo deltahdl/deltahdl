@@ -257,17 +257,17 @@ TEST(UserNettypeStrength,
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  for (const auto& [name, value] :
+  for (const auto& [kName, kValue] :
        {std::pair<const char*, const char*>{"n", "1"}, {"k", "0"}}) {
-    auto* var = f.ctx.FindVariable(name);
-    ASSERT_NE(var, nullptr) << name;
-    EXPECT_EQ(var->value.ToString(), value) << name;
-    auto* net = f.ctx.FindNet(name);
-    ASSERT_NE(net, nullptr) << name;
-    EXPECT_EQ(net->resolved_strength.s0_hi, Strength::kHighz) << name;
-    EXPECT_EQ(net->resolved_strength.s0_lo, Strength::kHighz) << name;
-    EXPECT_EQ(net->resolved_strength.s1_hi, Strength::kHighz) << name;
-    EXPECT_EQ(net->resolved_strength.s1_lo, Strength::kHighz) << name;
+    auto* var = f.ctx.FindVariable(kName);
+    ASSERT_NE(var, nullptr) << kName;
+    EXPECT_EQ(var->value.ToString(), kValue) << kName;
+    auto* net = f.ctx.FindNet(kName);
+    ASSERT_NE(net, nullptr) << kName;
+    EXPECT_EQ(net->resolved_strength.s0_hi, Strength::kHighz) << kName;
+    EXPECT_EQ(net->resolved_strength.s0_lo, Strength::kHighz) << kName;
+    EXPECT_EQ(net->resolved_strength.s1_hi, Strength::kHighz) << kName;
+    EXPECT_EQ(net->resolved_strength.s1_lo, Strength::kHighz) << kName;
   }
 }
 

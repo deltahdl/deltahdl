@@ -168,13 +168,13 @@ class FramesOfARun : public VpiDesignRun {
     g_watch_name.clear();
     g_put_name.clear();
     g_put = AutomaticPut();
-    for (const auto& [name, calltf] :
+    for (const auto& [kName, kCalltf] :
          {std::pair{"$frame", &LookAtFrameCalltf},
           std::pair{"$putauto", &PutOnAnAutomaticCalltf}}) {
       s_vpi_systf_data data = {};
       data.type = vpiSysTask;
-      data.tfname = VpiText(name);
-      data.calltf = calltf;
+      data.tfname = VpiText(kName);
+      data.calltf = kCalltf;
       ASSERT_NE(vpi_register_systf(&data), nullptr);
     }
   }

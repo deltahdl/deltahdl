@@ -16,10 +16,10 @@ using GateTruthEntry = std::tuple<Val4, Val4, Val4>;
 static void RunGateTruthTable(GateKind kind,
                               std::initializer_list<GateTruthEntry> cases,
                               const char* label) {
-  for (auto& [a, b, expected] : cases) {
-    EXPECT_EQ(EvalNInputGate(kind, a, b), expected)
-        << label << " a=" << static_cast<int>(a)
-        << " b=" << static_cast<int>(b);
+  for (auto& [kA, kB, kExpected] : cases) {
+    EXPECT_EQ(EvalNInputGate(kind, kA, kB), kExpected)
+        << label << " a=" << static_cast<int>(kA)
+        << " b=" << static_cast<int>(kB);
   }
 }
 
@@ -458,8 +458,8 @@ TEST(NInputGateSim, EveryEntryOfEachTwoInputTable) {
                                                           "01xx"
                                                           "xxxx"
                                                           "xxxx"}};
-  for (const auto& [gate, rows] : kTables) {
-    EXPECT_EQ(TwoInputTableShown(gate), rows + "\n") << gate;
+  for (const auto& [kGate, kRows] : kTables) {
+    EXPECT_EQ(TwoInputTableShown(kGate), kRows + "\n") << kGate;
   }
 }
 
@@ -490,9 +490,9 @@ TEST(NInputGateSim, AGateWithThreeOrMoreInputsExtendsItsFunction) {
       {"nand", "1'bx, 1'b1, 1'b0", "1"},
       {"nor", "1'b0, 1'bx, 1'b0", "x"},
       {"nor", "1'bz, 1'b0, 1'b1", "0"}};
-  for (const auto& [gate, inputs, value] : kCases) {
-    EXPECT_EQ(ManyInputsShown(gate, inputs), value + "\n")
-        << gate << " " << inputs;
+  for (const auto& [kGate, kInputs, kValue] : kCases) {
+    EXPECT_EQ(ManyInputsShown(kGate, kInputs), kValue + "\n")
+        << kGate << " " << kInputs;
   }
 }
 
@@ -504,9 +504,9 @@ TEST(NInputGateSim, AnInvertingGateInvertsTheWholeReductionOnce) {
       {"nor", "1'b0, 1'b0, 1'b0, 1'b0", "1"},
       {"xnor", "1'b1, 1'b1, 1'b1", "0"},
       {"xnor", "1'b0, 1'b1, 1'b1, 1'b1", "0"}};
-  for (const auto& [gate, inputs, value] : kCases) {
-    EXPECT_EQ(ManyInputsShown(gate, inputs), value + "\n")
-        << gate << " " << inputs;
+  for (const auto& [kGate, kInputs, kValue] : kCases) {
+    EXPECT_EQ(ManyInputsShown(kGate, kInputs), kValue + "\n")
+        << kGate << " " << kInputs;
   }
 }
 
@@ -517,7 +517,7 @@ std::string TransitionsShown(const std::string& gate, const std::string& delay,
   src += kHeldHigh ? "1'b1" : "1'b0";
   src += ";\n  ";
   src += gate;
-  src += " ";
+  src += ' ';
   src += delay;
   src += " g(y, a";
   for (int i = 1; i < input_count; ++i) src += ", k";

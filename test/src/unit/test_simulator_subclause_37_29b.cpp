@@ -270,15 +270,15 @@ TEST_F(VirtualInterfaceVarsInEveryPlace,
 TEST_F(VirtualInterfaceVarsInEveryPlace,
        DISABLED_AFormalOrLocalOfAModportTypeIsAModport) {
   Run(kEveryPlace);
-  for (const auto& [var, is_modport] : {std::tuple{Formal(Tf("t"), "tb"), 0},
-                                        std::tuple{Formal(Tf("t"), "tp"), 1},
-                                        std::tuple{Local(Tf("t"), "tl"), 0},
-                                        std::tuple{Local(Tf("t"), "tlp"), 1},
-                                        std::tuple{Formal(Tf("f"), "fp"), 1},
-                                        std::tuple{Local(Tf("f"), "fl"), 0}}) {
-    ASSERT_NE(var, nullptr);
-    SCOPED_TRACE(vpi_get_str(vpiName, var));
-    EXPECT_EQ(vpi_get(vpiIsModPort, var), is_modport);
+  for (const auto& [kVar, kIsModport] : {std::tuple{Formal(Tf("t"), "tb"), 0},
+                                         std::tuple{Formal(Tf("t"), "tp"), 1},
+                                         std::tuple{Local(Tf("t"), "tl"), 0},
+                                         std::tuple{Local(Tf("t"), "tlp"), 1},
+                                         std::tuple{Formal(Tf("f"), "fp"), 1},
+                                         std::tuple{Local(Tf("f"), "fl"), 0}}) {
+    ASSERT_NE(kVar, nullptr);
+    SCOPED_TRACE(vpi_get_str(vpiName, kVar));
+    EXPECT_EQ(vpi_get(vpiIsModPort, kVar), kIsModport);
   }
 }
 
@@ -381,18 +381,18 @@ TEST_F(VirtualInterfaceVarsInEveryPlace,
 TEST_F(VirtualInterfaceVarsInEveryPlace,
        ASubroutineOrBlockVarsFullNameFollowsItsScope) {
   Run(kEveryPlace);
-  for (const auto& [var, name, full_name] :
+  for (const auto& [kVar, kName, kFullName] :
        {std::tuple{Formal(Tf("t"), "tb"), "tb", "top.t.tb"},
         std::tuple{Local(Tf("t"), "tl"), "tl", "top.t.tl"},
         std::tuple{Formal(Tf("f"), "fp"), "fp", "top.f.fp"},
         std::tuple{Local(Tf("f"), "fl"), "fl", "top.f.fl"},
         std::tuple{Formal(Method("C", "new"), "b"), "b", "top.C::new.b"},
         std::tuple{Local(By("top.blk"), "x"), "x", "top.blk.x"}}) {
-    SCOPED_TRACE(full_name);
-    ASSERT_NE(var, nullptr);
-    EXPECT_EQ(vpi_get(vpiType, var), vpiVirtualInterfaceVar);
-    EXPECT_STREQ(vpi_get_str(vpiName, var), name);
-    EXPECT_STREQ(vpi_get_str(vpiFullName, var), full_name);
+    SCOPED_TRACE(kFullName);
+    ASSERT_NE(kVar, nullptr);
+    EXPECT_EQ(vpi_get(vpiType, kVar), vpiVirtualInterfaceVar);
+    EXPECT_STREQ(vpi_get_str(vpiName, kVar), kName);
+    EXPECT_STREQ(vpi_get_str(vpiFullName, kVar), kFullName);
   }
 }
 

@@ -310,12 +310,12 @@ TEST(PackageImport, ImportedNettypeDeclaresANetOfThePackagesNettype) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-  for (const auto& [mod, name] :
+  for (const auto& [kMod, kName] :
        {std::pair<std::string_view, std::string_view>{"m", "n"}, {"e", "w"}}) {
-    const RtlirNet* net = FindNet(design, mod, name);
-    ASSERT_NE(net, nullptr) << name;
-    EXPECT_TRUE(net->is_user_nettype) << name;
-    EXPECT_EQ(net->resolve_func, "P::pres") << name;
+    const RtlirNet* net = FindNet(design, kMod, kName);
+    ASSERT_NE(net, nullptr) << kName;
+    EXPECT_TRUE(net->is_user_nettype) << kName;
+    EXPECT_EQ(net->resolve_func, "P::pres") << kName;
   }
 }
 

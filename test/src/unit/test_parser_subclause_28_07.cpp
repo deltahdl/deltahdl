@@ -169,7 +169,7 @@ TEST(MosSwitchParsing, EachSwitchTakesZeroToThreeDelays) {
     for (const std::string& delay : {"", "#5", "#(1, 2)", "#(1, 2, 3)"}) {
       std::string src = "module m;\n  ";
       src += sw;
-      src += " ";
+      src += ' ';
       src += delay;
       src += " n1(o, i, g);\nendmodule\n";
       EXPECT_FALSE(Parse(src).has_errors) << sw << " " << delay;
