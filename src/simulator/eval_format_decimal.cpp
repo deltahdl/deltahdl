@@ -30,7 +30,7 @@ std::vector<uint32_t> MagnitudeLimbs(const Logic4Vec& val, bool negative) {
     uint32_t mask = valid < 32 ? (uint32_t{1} << valid) - 1 : 0xFFFFFFFFu;
     uint64_t sum = static_cast<uint64_t>(~limbs[i] & mask) + carry;
     limbs[i] = static_cast<uint32_t>(sum) & mask;
-    carry = sum >> 32;
+    carry = sum >> 32U;
   }
   return limbs;
 }
@@ -41,7 +41,7 @@ constexpr uint32_t kChunkDigits = 9;
 uint32_t DivideLimbsByChunkBase(std::vector<uint32_t>& limbs) {
   uint64_t rem = 0;
   for (auto it = limbs.rbegin(); it != limbs.rend(); ++it) {
-    uint64_t cur = (rem << 32) | *it;
+    uint64_t cur = (rem << 32U) | *it;
     *it = static_cast<uint32_t>(cur / kChunkBase);
     rem = cur % kChunkBase;
   }

@@ -61,8 +61,10 @@ static Logic4Vec SliceField(const Logic4Vec& val, uint32_t offset,
     uint32_t sw = src / 64, sb = src % 64;
     if (sw >= val.nwords) continue;
     uint32_t dw = i / 64, db = i % 64;
-    if ((val.words[sw].aval >> sb) & 1) out.words[dw].aval |= uint64_t{1} << db;
-    if ((val.words[sw].bval >> sb) & 1) out.words[dw].bval |= uint64_t{1} << db;
+    if ((val.words[sw].aval >> sb) & 1U)
+      out.words[dw].aval |= uint64_t{1} << db;
+    if ((val.words[sw].bval >> sb) & 1U)
+      out.words[dw].bval |= uint64_t{1} << db;
   }
   out.is_signed = IsSignedIntegerKind(kind);
   return out;

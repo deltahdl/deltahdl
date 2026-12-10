@@ -188,9 +188,9 @@ ScanFieldResult ScanRealField(const ScanInputField& field, bool is_time,
 
 uint32_t ScanRead32(const ScanCursor& cur, size_t at) {
   uint32_t x = 0;
-  for (int b = 0; b < 4; ++b)
+  for (unsigned b = 0; b < 4U; ++b)
     x |= static_cast<uint32_t>(static_cast<uint8_t>(cur.input[at + b]))
-         << (8 * b);
+         << (8U * b);
   return x;
 }
 
@@ -274,8 +274,8 @@ ScanFieldResult ScanStrengthField(ScanCursor cur, Variable* var, Arena& arena) {
   cur.pos += 3;
   if (var) {
     auto vec = MakeLogic4VecVal(arena, var->value.width, 0);
-    if (a) vec.words[0].aval |= 1;
-    if (b) vec.words[0].bval |= 1;
+    if (a) vec.words[0].aval |= 1U;
+    if (b) vec.words[0].bval |= 1U;
     var->value = vec;
     var->NotifyWatchers();
   }
@@ -309,7 +309,8 @@ void WriteScannedDigitBits(const ScanDigit& d, uint32_t base,
   for (uint32_t b = 0; b < bits_per_digit; ++b) {
     uint32_t bit = base + b;
     if (bit >= vec.width) return;
-    bool a = d.is_x || (!d.is_z && (((d.val >> b) & 1) != 0));
+    bool a = d.is_x ||
+             (!d.is_z && (((static_cast<unsigned>(d.val) >> b) & 1U) != 0));
     bool bb = d.is_x || d.is_z;
     if (a) vec.words[bit / 64].aval |= uint64_t{1} << (bit % 64);
     if (bb) vec.words[bit / 64].bval |= uint64_t{1} << (bit % 64);
@@ -648,7 +649,7 @@ static bool ReadByteArrayText(std::string_view name, SimContext& ctx,
         ai->is_descending ? (ai->lo + ai->size - 1 - i) : (ai->lo + i);
     std::string ename = std::string(name) + "[" + std::to_string(idx) + "]";
     Variable* elem = ctx.FindVariable(ename);
-    char c = elem ? static_cast<char>(elem->value.ToUint64() & 0xFF) : '\0';
+    char c = elem ? static_cast<char>(elem->value.ToUint64() & 0xFFU) : '\0';
     out += c != 0 ? c : ' ';
   }
   return true;
@@ -663,7 +664,7 @@ static std::string PackedBytesToScanText(const Logic4Vec& val) {
     uint32_t word = (byte_idx * 8) / 64;
     uint32_t bit = (byte_idx * 8) % 64;
     if (word >= val.nwords) continue;
-    auto ch = static_cast<char>((val.words[word].aval >> bit) & 0xFF);
+    auto ch = static_cast<char>((val.words[word].aval >> bit) & 0xFFU);
     if (!started && ch == 0) continue;
     started = true;
     result += ch != 0 ? ch : ' ';

@@ -33,7 +33,7 @@ static std::string Vec2Str(const Logic4Vec& vec) {
     uint32_t byte_idx = i - 1;
     uint32_t word = (byte_idx * 8) / 64;
     uint32_t bit = (byte_idx * 8) % 64;
-    auto ch = static_cast<char>((vec.words[word].aval >> bit) & 0xFF);
+    auto ch = static_cast<char>((vec.words[word].aval >> bit) & 0xFFU);
     if (ch != 0) result.push_back(ch);
   }
   return result;

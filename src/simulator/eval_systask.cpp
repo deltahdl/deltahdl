@@ -40,7 +40,7 @@ static Logic4Vec EvalClog2(const Expr* expr, SimContext& ctx, Arena& arena) {
   int result = 0;
   uint64_t shifted = v - 1;
   while (shifted > 0) {
-    shifted >>= 1;
+    shifted >>= 1U;
     ++result;
   }
   return MakeLogic4VecVal(arena, 32, static_cast<uint64_t>(result));
@@ -192,7 +192,8 @@ static Logic4Vec PackPlusargDigits(Arena& arena,
     for (uint32_t b = 0; b < bits_per_digit; ++b) {
       uint32_t bit = static_cast<uint32_t>(i) * bits_per_digit + b;
       if (bit >= width) break;
-      bool a = d.is_x || (!d.is_z && (((d.val >> b) & 1) != 0));
+      bool a = d.is_x ||
+               (!d.is_z && (((static_cast<unsigned>(d.val) >> b) & 1U) != 0));
       bool bb = d.is_x || d.is_z;
       if (a) vec.words[bit / 64].aval |= uint64_t{1} << (bit % 64);
       if (bb) vec.words[bit / 64].bval |= uint64_t{1} << (bit % 64);
@@ -383,7 +384,7 @@ std::string EvalStringArg(const Expr* arg, SimContext& ctx, Arena& arena) {
     uint32_t word = (byte_idx * 8) / 64;
     uint32_t bit = (byte_idx * 8) % 64;
     if (word >= val.nwords) continue;
-    auto ch = static_cast<char>((val.words[word].aval >> bit) & 0xFF);
+    auto ch = static_cast<char>((val.words[word].aval >> bit) & 0xFFU);
     if (ch != 0) result += ch;
   }
   return result;
@@ -405,7 +406,7 @@ static bool TryFormatArgFromByteArray(const Expr* arg, SimContext& ctx,
         std::string(arg->text) + "[" + std::to_string(idx) + "]";
     Variable* elem = ctx.FindVariable(ename);
     if (elem == nullptr) continue;
-    char c = static_cast<char>(elem->value.ToUint64() & 0xFF);
+    char c = static_cast<char>(elem->value.ToUint64() & 0xFFU);
     if (c != 0) s += c;
   }
   out = s;
@@ -539,8 +540,8 @@ static Logic4Vec EvalCountbits(const Expr* expr, SimContext& ctx,
   bool match[4] = {};
   for (size_t i = 1; i < expr->args.size(); ++i) {
     auto pat = EvalExpr(expr->args[i], ctx, arena);
-    uint64_t a = pat.nwords > 0 ? pat.words[0].aval & 1 : 0;
-    uint64_t b = pat.nwords > 0 ? pat.words[0].bval & 1 : 0;
+    uint64_t a = pat.nwords > 0 ? pat.words[0].aval & 1U : 0;
+    uint64_t b = pat.nwords > 0 ? pat.words[0].bval & 1U : 0;
     match[a + b * 2] = true;
   }
   return MakeLogic4VecVal(arena, 32, CountMatchingBits(val, match));

@@ -56,7 +56,7 @@ std::string FormatValueAsString(const Logic4Vec& val) {
     uint32_t word = byte_offset / 64;
     uint32_t bit = byte_offset % 64;
     uint64_t aval = (word < val.nwords) ? val.words[word].aval : 0;
-    auto ch = static_cast<char>((aval >> bit) & 0xFF);
+    auto ch = static_cast<char>((aval >> bit) & 0xFFU);
     if (ch == 0 && result.empty()) continue;
     result += ch;
   }
@@ -164,8 +164,8 @@ static std::string FormatUnformatted2Value(const Logic4Vec& val) {
     uint64_t bval = (w < val.nwords) ? val.words[w].bval : 0;
     auto two = static_cast<uint32_t>((aval & ~bval) >> (off % 64));
     two &= ChunkMask(val.width, off);
-    for (int b = 0; b < 4; ++b)
-      out += static_cast<char>((two >> (b * 8)) & 0xFF);
+    for (unsigned b = 0; b < 4U; ++b)
+      out += static_cast<char>((two >> (b * 8U)) & 0xFFU);
   }
   return out;
 }
@@ -175,7 +175,8 @@ static std::string FormatUnformatted4Value(const Logic4Vec& val) {
   uint32_t nchunks = (val.width + 31) / 32;
   if (nchunks == 0) nchunks = 1;
   auto emit32 = [&out](uint32_t x) {
-    for (int b = 0; b < 4; ++b) out += static_cast<char>((x >> (b * 8)) & 0xFF);
+    for (unsigned b = 0; b < 4U; ++b)
+      out += static_cast<char>((x >> (b * 8U)) & 0xFFU);
   };
   for (uint32_t k = 0; k < nchunks; ++k) {
     uint32_t off = k * 32;
@@ -233,7 +234,7 @@ std::string FormatArg(const Logic4Vec& val, char spec) {
     case 'b':
       return val.ToString();
     case 'c':
-      return std::string(1, static_cast<char>(v & 0xFF));
+      return std::string(1, static_cast<char>(v & 0xFFU));
     case 't':
       std::snprintf(buf, sizeof(buf), "%llu",
                     static_cast<unsigned long long>(v));
@@ -257,7 +258,7 @@ std::string FormatArg(const Logic4Vec& val, char spec) {
 static const char* StrengthMnemonic(uint8_t level) {
   static const char* k_mnemonics[8] = {"Hi", "Sm", "Me", "We",
                                        "La", "Pu", "St", "Su"};
-  return k_mnemonics[level & 0x7];
+  return k_mnemonics[level & 0x7U];
 }
 
 std::string FormatStrength(const NetStrength& ns) {

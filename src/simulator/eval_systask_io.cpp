@@ -200,7 +200,8 @@ static void WriteFileOutputText(FILE* fp, const std::string& output,
     if (is_display_family) ctx.Log().Copy("\n");
   }
   int fd_flags = fcntl(fileno(fp), F_GETFL);
-  bool is_append = fd_flags != -1 && (fd_flags & O_APPEND) != 0;
+  bool is_append = fd_flags != -1 && (static_cast<unsigned>(fd_flags) &
+                                      static_cast<unsigned>(O_APPEND)) != 0;
   if (fp == stdout || fp == stderr || is_append) std::fflush(fp);
 }
 

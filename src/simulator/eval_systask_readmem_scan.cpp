@@ -49,15 +49,16 @@ bool DecodeMemNumberChar(char c, bool is_hex, uint8_t& aval, uint8_t& bval) {
 Logic4Vec ParseMemNumber(Arena& arena, const std::string& tok, bool is_hex,
                          uint32_t width) {
   std::vector<std::pair<bool, bool>> bits;
-  int per_char = is_hex ? 4 : 1;
+  unsigned per_char = is_hex ? 4U : 1U;
   for (auto it = tok.rbegin(); it != tok.rend(); ++it) {
     char c = *it;
     if (c == '_') continue;
     uint8_t aval = 0;
     uint8_t bval = 0;
     if (!DecodeMemNumberChar(c, is_hex, aval, bval)) continue;
-    for (int b = 0; b < per_char; ++b) {
-      bits.push_back({(aval >> b) & 1, (bval >> b) & 1});
+    for (unsigned b = 0; b < per_char; ++b) {
+      bits.push_back({(static_cast<unsigned>(aval) >> b) & 1U,
+                      (static_cast<unsigned>(bval) >> b) & 1U});
     }
   }
   auto vec = MakeLogic4Vec(arena, width);

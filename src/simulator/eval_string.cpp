@@ -36,7 +36,7 @@ static uint8_t ByteAtChar(const Logic4Vec& packed, uint32_t i) {
   uint32_t word = (byte_idx * 8) / 64;
   uint32_t bit = (byte_idx * 8) % 64;
   if (word >= packed.nwords) return 0;
-  return static_cast<uint8_t>((packed.words[word].aval >> bit) & 0xFF);
+  return static_cast<uint8_t>((packed.words[word].aval >> bit) & 0xFFU);
 }
 
 static Logic4Vec PackBytes(const std::vector<uint8_t>& bytes, Arena& arena) {
@@ -86,7 +86,7 @@ std::string Logic4VecToString(const Logic4Vec& vec) {
     uint32_t word = (byte_idx * 8) / 64;
     uint32_t bit = (byte_idx * 8) % 64;
     if (word >= vec.nwords) continue;
-    auto ch = static_cast<char>((vec.words[word].aval >> bit) & 0xFF);
+    auto ch = static_cast<char>((vec.words[word].aval >> bit) & 0xFFU);
     if (ch != 0) result += ch;
   }
   return result;
@@ -138,10 +138,10 @@ static void StringPutc(const StringMethodArgs& a) {
   if (a.call_expr->args.size() < 2) return;
   auto idx = EvalExpr(a.call_expr->args[0], a.ctx, a.arena).ToUint64();
   auto ch = EvalExpr(a.call_expr->args[1], a.ctx, a.arena).ToUint64();
-  if ((ch & 0xFF) == 0) return;
+  if ((ch & 0xFFU) == 0) return;
   std::string copy = a.str;
   if (idx < copy.size()) {
-    copy[idx] = static_cast<char>(ch & 0xFF);
+    copy[idx] = static_cast<char>(ch & 0xFFU);
     StoreString(a, copy);
   }
 }
@@ -289,8 +289,8 @@ static void StringXtoa(const StringMethodArgs& a, int base) {
       result = "0";
     } else {
       while (val > 0) {
-        result += static_cast<char>('0' + (val & 1));
-        val >>= 1;
+        result += static_cast<char>('0' + (val & 1U));
+        val >>= 1U;
       }
       std::reverse(result.begin(), result.end());
     }
@@ -686,7 +686,7 @@ bool TryWriteStringPropertyChar(const Expr* lhs, const Logic4Vec& rhs_val,
   if (HasUnknownBits(idx)) return true;
   std::string text = StringPropertyText(target, arena);
   auto i = idx.ToUint64();
-  auto byte = static_cast<uint8_t>(rhs_val.ToUint64() & 0xFF);
+  auto byte = static_cast<uint8_t>(rhs_val.ToUint64() & 0xFFU);
   if (i >= text.size() || byte == 0) return true;
   text[i] = static_cast<char>(byte);
   WriteResolvedField(target, StringToLogic4Vec(arena, text), ctx, arena);

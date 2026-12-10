@@ -614,7 +614,7 @@ static Logic4Vec EvalStringByteSelect(const Logic4Vec& base_val, uint64_t idx,
   uint32_t word = (byte_idx * 8) / 64;
   uint32_t bit = (byte_idx * 8) % 64;
   uint64_t ch =
-      (word < base_val.nwords) ? (base_val.words[word].aval >> bit) & 0xFF : 0;
+      (word < base_val.nwords) ? (base_val.words[word].aval >> bit) & 0xFFU : 0;
   return MakeLogic4VecVal(arena, 8, ch);
 }
 

@@ -352,8 +352,8 @@ static Logic4Vec EvalDefaultSampledArg(const Expr* arg, SimContext& ctx,
 
 static bool LsbIs(const Logic4Vec& v, bool one) {
   if (v.nwords == 0) return false;
-  if ((v.words[0].bval & 1) != 0) return false;
-  return ((v.words[0].aval & 1) != 0) == one;
+  if ((v.words[0].bval & 1U) != 0) return false;
+  return ((v.words[0].aval & 1U) != 0) == one;
 }
 
 static bool SampledValuesDiffer(const Logic4Vec& a, const Logic4Vec& b) {

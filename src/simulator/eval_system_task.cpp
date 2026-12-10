@@ -187,7 +187,7 @@ static char DefaultRadixForDisplayWriteTask(std::string_view callee) {
 static std::string ByteArrayText(std::string_view name, SimContext& ctx) {
   std::string out;
   auto add = [&out](const Logic4Vec& v) {
-    char c = static_cast<char>(v.ToUint64() & 0xFF);
+    char c = static_cast<char>(v.ToUint64() & 0xFFU);
     if (c != 0) out += c;
   };
   if (const QueueObject* q = ctx.FindQueue(name)) {
@@ -251,9 +251,9 @@ static Logic4Vec UnformattedLayout(const Logic4Vec& val,
       uint32_t to = base + k;
       if (from / 64 >= val.nwords) break;
       uint64_t bit = uint64_t{1} << (to % 64);
-      if ((val.words[from / 64].aval >> (from % 64)) & 1)
+      if ((val.words[from / 64].aval >> (from % 64)) & 1U)
         out.words[to / 64].aval |= bit;
-      if ((val.words[from / 64].bval >> (from % 64)) & 1)
+      if ((val.words[from / 64].bval >> (from % 64)) & 1U)
         out.words[to / 64].bval |= bit;
     }
     base += units_of(field.width);
