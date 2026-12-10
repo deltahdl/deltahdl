@@ -281,13 +281,13 @@ static void RaiseControlCallbacks(const AssertControlCall& call,
     return;
   }
   AssertionApi& api = GetGlobalAssertionApi();
-  for (const auto& [name, target] : api.ControlTargets()) {
-    if (!CallSelects(call, {target.type_bit, target.directive_bit, target.scope,
-                            target.full_name})) {
+  for (const auto& [kName, kTarget] : api.ControlTargets()) {
+    if (!CallSelects(call, {kTarget.type_bit, kTarget.directive_bit,
+                            kTarget.scope, kTarget.full_name})) {
       continue;
     }
     for (int reason : {raised.first, raised.second}) {
-      if (reason != 0) RaiseAssertionControlCallback(name, reason, ctx);
+      if (reason != 0) RaiseAssertionControlCallback(kName, reason, ctx);
     }
   }
 }

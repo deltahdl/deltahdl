@@ -561,11 +561,11 @@ void ExecConcurrentAssertionTick(const Stmt* stmt,
 
 static void FlushKilledQueues(Process& proc,
                               const std::function<bool(const Stmt*)>& selects) {
-  for (auto& [stmt, queued] : proc.queued_deferred_reports) {
-    if (selects(stmt)) queued.flushed_through = queued.latest;
+  for (auto& [kStmt, queued] : proc.queued_deferred_reports) {
+    if (selects(kStmt)) queued.flushed_through = queued.latest;
   }
-  for (auto& [stmt, state] : proc.procedural_assertions) {
-    if (selects(stmt)) state->pending.clear();
+  for (auto& [kStmt, state] : proc.procedural_assertions) {
+    if (selects(kStmt)) state->pending.clear();
   }
 }
 
@@ -584,14 +584,14 @@ static void AbortProcessAttempts(Process& proc, const AssertControlCall& call,
     proc.active = false;
     NoteAttemptsKilled(proc.future_gclk_attempt_of, proc, 1, ctx);
   }
-  for (auto& [stmt, state] : proc.property_tree_states) {
-    if (state != nullptr && selects(stmt)) {
-      NoteAttemptsKilled(stmt, proc, AbortPropertyTreeAttempts(*state), ctx);
+  for (auto& [kStmt, state] : proc.property_tree_states) {
+    if (state != nullptr && selects(kStmt)) {
+      NoteAttemptsKilled(kStmt, proc, AbortPropertyTreeAttempts(*state), ctx);
     }
   }
-  for (auto& [stmt, state] : proc.sequence_property_states) {
-    if (state != nullptr && selects(stmt)) {
-      NoteAttemptsKilled(stmt, proc, AbortSequencePropertyAttempts(*state),
+  for (auto& [kStmt, state] : proc.sequence_property_states) {
+    if (state != nullptr && selects(kStmt)) {
+      NoteAttemptsKilled(kStmt, proc, AbortSequencePropertyAttempts(*state),
                          ctx);
     }
   }

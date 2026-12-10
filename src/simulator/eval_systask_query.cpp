@@ -187,8 +187,8 @@ static std::vector<PackedRange> TypeNameDims(std::string_view name,
       dims.push_back(
           {bound(type->packed_dim_left), bound(type->packed_dim_right)});
     }
-    for (const auto& [left, right] : type->extra_packed_dims) {
-      dims.push_back({bound(left), bound(right)});
+    for (const auto& [kLeft, kRight] : type->extra_packed_dims) {
+      dims.push_back({bound(kLeft), bound(kRight)});
     }
     if (!dims.empty()) return dims;
     if (type->kind != DataTypeKind::kNamed) {

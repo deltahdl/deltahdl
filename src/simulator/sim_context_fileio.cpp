@@ -477,8 +477,8 @@ static ClassTypeInfo* NestedClassOf(
 
 void SimContext::RegisterClassType(std::string_view name, ClassTypeInfo* info) {
   if (info != nullptr) {
-    for (const auto& [method_name, method] : info->methods) {
-      method_classes_.try_emplace(method, info);
+    for (const auto& [kMethodName, kMethod] : info->methods) {
+      method_classes_.try_emplace(kMethod, info);
     }
   }
   if (class_scope_.empty()) {
@@ -548,8 +548,9 @@ ClassTypeInfo* SimContext::FindClassType(std::string_view name) const {
 
 std::vector<ClassTypeInfo*> SimContext::RegisteredClassTypes(bool all) const {
   std::vector<ClassTypeInfo*> classes;
-  for (const auto& [key, info] : class_types_) {
-    if (info != nullptr && (all || key == info->name)) classes.push_back(info);
+  for (const auto& [kKey, kInfo] : class_types_) {
+    if (kInfo != nullptr && (all || kKey == kInfo->name))
+      classes.push_back(kInfo);
   }
   if (!all) return classes;
   std::ranges::sort(classes);

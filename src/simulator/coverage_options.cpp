@@ -99,10 +99,10 @@ void AccumulateMergedBin(std::map<std::string, MergedBin>& bins,
 
 void TallyMergedBins(const std::map<std::string, MergedBin>& bins,
                      uint32_t& total, uint32_t& covered) {
-  for (const auto& [name, m] : bins) {
-    (void)name;
+  for (const auto& [kName, kM] : bins) {
+    (void)kName;
     ++total;
-    if (m.hits >= CoverageDB::CumulativeAtLeast(m.at_least)) ++covered;
+    if (kM.hits >= CoverageDB::CumulativeAtLeast(kM.at_least)) ++covered;
   }
 }
 
@@ -136,16 +136,16 @@ double WeighMergedItems(const std::map<std::string, MergedItem>& items) {
   double sum = 0.0;
   int64_t total_weight = 0;
   bool any = false;
-  for (const auto& [name, item] : items) {
-    (void)name;
+  for (const auto& [kName, kItem] : items) {
+    (void)kName;
     uint32_t total = 0;
     uint32_t covered = 0;
-    TallyMergedBins(item.bins, total, covered);
+    TallyMergedBins(kItem.bins, total, covered);
     if (total == 0) continue;
     any = true;
     sum += 100.0 * static_cast<double>(covered) / static_cast<double>(total) *
-           item.weight;
-    total_weight += item.weight;
+           kItem.weight;
+    total_weight += kItem.weight;
   }
   if (!any) return 100.0;
   if (total_weight == 0) return 0.0;

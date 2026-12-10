@@ -54,7 +54,8 @@ CovergroupFrame::CovergroupFrame(const CovergroupInstance& inst,
   if (inst.gen_consts != nullptr) {
     BindGenBlockConstVars(*inst.gen_consts, ctx, arena);
   }
-  for (const auto& [name, var] : inst.formals) ctx.BindLocalVariable(name, var);
+  for (const auto& [kName, kVar] : inst.formals)
+    ctx.BindLocalVariable(kName, kVar);
   if (inst.owner != nullptr) {
     ctx.PushThis(inst.owner);
     ctx.PushMethodClass(inst.owner->type);
@@ -217,18 +218,18 @@ void SetGuards(CovergroupInstance& inst, SimContext& ctx, Arena& arena) {
   for (SampledCoverpoint& point : inst.points) {
     CoverPoint* cp = point.point;
     SetGuard(point.iff, cp->has_iff_guard, cp->iff_guard_value, ctx, arena);
-    for (const auto& [index, guard] : point.bin_guards) {
-      CoverBin& bin = cp->bins[index];
-      SetGuard(guard, bin.has_iff_guard, bin.iff_guard_value, ctx, arena);
+    for (const auto& [kIndex, kGuard] : point.bin_guards) {
+      CoverBin& bin = cp->bins[kIndex];
+      SetGuard(kGuard, bin.has_iff_guard, bin.iff_guard_value, ctx, arena);
     }
   }
   for (SampledCross& sampled : inst.crosses) {
     CrossCover& cross = inst.group->crosses[sampled.index];
     SetGuard(sampled.iff, cross.has_iff_guard, cross.iff_guard_value, ctx,
              arena);
-    for (const auto& [index, guard] : sampled.bin_guards) {
-      CrossBin& bin = cross.bins[index];
-      SetGuard(guard, bin.has_iff_guard, bin.iff_guard_value, ctx, arena);
+    for (const auto& [kIndex, kGuard] : sampled.bin_guards) {
+      CrossBin& bin = cross.bins[kIndex];
+      SetGuard(kGuard, bin.has_iff_guard, bin.iff_guard_value, ctx, arena);
     }
   }
 }
@@ -238,11 +239,11 @@ struct SampledValues {
   std::vector<std::pair<std::string, double>> real;
 
   std::string Of(const std::string& name) const {
-    for (const auto& [n, v] : integral) {
-      if (n == name) return std::to_string(v);
+    for (const auto& [kN, kV] : integral) {
+      if (kN == name) return std::to_string(kV);
     }
-    for (const auto& [n, v] : real) {
-      if (n == name) return std::format("{}", v);
+    for (const auto& [kN, kV] : real) {
+      if (kN == name) return std::format("{}", kV);
     }
     return {};
   }
@@ -632,8 +633,8 @@ const CovergroupDecl* CovergroupTable::Embedded(const ClassTypeInfo* type,
                                                 std::string_view name) {
   auto [it, inserted] = embedded_.try_emplace(type);
   if (inserted) it->second = EmbeddedCovergroups(type, composed_);
-  for (const auto& [embedded, decl] : it->second) {
-    if (embedded == name) return decl;
+  for (const auto& [kEmbedded, kDecl] : it->second) {
+    if (kEmbedded == name) return kDecl;
   }
   return nullptr;
 }

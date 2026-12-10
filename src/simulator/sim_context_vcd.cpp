@@ -111,30 +111,30 @@ void SimContext::RegisterVcdSignalsOf(VcdWriter& vcd, bool packages) {
   std::sort(vars.begin(), vars.end(),
             [](const auto& a, const auto& b) { return a.first < b.first; });
   std::vector<std::string_view> open_scopes;
-  for (const auto& [name, var] : vars) {
-    if (IsUndumpableVcdName(name) || IsVcdPackageVariable(name) != packages)
+  for (const auto& [kName, kVar] : vars) {
+    if (IsUndumpableVcdName(kName) || IsVcdPackageVariable(kName) != packages)
       continue;
-    if (vcd_.GetVcdVarKind(name) == DataTypeKind::kString) continue;
+    if (vcd_.GetVcdVarKind(kName) == DataTypeKind::kString) continue;
     std::string_view ref_name =
-        EnterVcdInstanceScope(vcd, vcd_, open_scopes, name);
-    if (const StructTypeInfo* sinfo = GetVariableStructType(name);
+        EnterVcdInstanceScope(vcd, vcd_, open_scopes, kName);
+    if (const StructTypeInfo* sinfo = GetVariableStructType(kName);
         sinfo != nullptr && !sinfo->is_packed && !sinfo->fields.empty()) {
-      RegisterVcdStructScope(vcd, ref_name, {var, VcdDataTypeForDeclKind},
+      RegisterVcdStructScope(vcd, ref_name, {kVar, VcdDataTypeForDeclKind},
                              sinfo, 0);
       continue;
     }
     VcdSignalSpec spec;
-    spec.name = name;
+    spec.name = kName;
     spec.ref_name = ref_name;
-    spec.width = var->value.width;
-    spec.var = var;
-    spec.data_type = DeclaredVcdDataType(vcd_, name, IsRealVariable(name));
-    spec.direction = vcd_.GetVcdPortDirection(name);
-    if (const Net* net = FindNet(name)) {
+    spec.width = kVar->value.width;
+    spec.var = kVar;
+    spec.data_type = DeclaredVcdDataType(vcd_, kName, IsRealVariable(kName));
+    spec.direction = vcd_.GetVcdPortDirection(kName);
+    if (const Net* net = FindNet(kName)) {
       spec.net_type = net->type;
       spec.net = net;
     }
-    if (std::string_view source = vcd_.GetVcdPortSource(name); !source.empty())
+    if (std::string_view source = vcd_.GetVcdPortSource(kName); !source.empty())
       spec.source_net = FindNet(source);
     SetVcdPortRange(spec);
     vcd.RegisterSignal(spec);

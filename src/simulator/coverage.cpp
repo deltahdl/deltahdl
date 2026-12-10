@@ -30,9 +30,9 @@ static bool MatchesBin(const CoverBin& bin, int64_t value) {
 static bool FindSampleValue(
     const std::vector<std::pair<std::string, int64_t>>& vals,
     const std::string& cp_name, int64_t& out) {
-  for (const auto& [name, val] : vals) {
-    if (name == cp_name) {
-      out = val;
+  for (const auto& [kName, kVal] : vals) {
+    if (kName == cp_name) {
+      out = kVal;
       return true;
     }
   }
@@ -160,11 +160,11 @@ void CoverageDB::AutoCreateEnumBins(
     CoverPoint* cp,
     const std::vector<std::pair<std::string_view, int64_t>>& members) {
   if (!ShouldAutoCreateBins(cp)) return;
-  for (const auto& [name, value] : members) {
+  for (const auto& [kName, kValue] : members) {
     CoverBin bin;
     bin.kind = CoverBinKind::kAuto;
-    bin.name = AutoEnumBinName(name);
-    bin.values.push_back(value);
+    bin.name = AutoEnumBinName(kName);
+    bin.values.push_back(kValue);
     cp->bins.push_back(std::move(bin));
   }
 }
@@ -526,15 +526,15 @@ void CoverageDB::Sample(
   ++group->sample_count;
   for (auto& cp : group->coverpoints) {
     cp.sampled_bins.clear();
-    for (const auto& [name, val] : values) {
-      if (name == cp.name) {
-        SampleCoverPoint(&cp, val);
+    for (const auto& [kName, kVal] : values) {
+      if (kName == cp.name) {
+        SampleCoverPoint(&cp, kVal);
         break;
       }
     }
-    for (const auto& [name, val] : real_values) {
-      if (name == cp.name) {
-        SampleRealCoverPoint(&cp, val);
+    for (const auto& [kName, kVal] : real_values) {
+      if (kName == cp.name) {
+        SampleRealCoverPoint(&cp, kVal);
         break;
       }
     }

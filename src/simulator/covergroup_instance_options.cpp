@@ -141,19 +141,20 @@ constexpr OptionFields<CrossTypeOption> kCrossTypeFields = {
 template <typename Options>
 void SetOptionValue(Options& options, const OptionFields<Options>& fields,
                     std::string_view member, const Logic4Vec& value) {
-  for (const auto& [name, field] : fields.ints) {
-    if (name == member) {
-      options.*field = static_cast<int32_t>(CovergroupIntOf(value));
+  for (const auto& entry : fields.ints) {
+    if (entry.first == member) {
+      options.*entry.second = static_cast<int32_t>(CovergroupIntOf(value));
     }
   }
-  for (const auto& [name, field] : fields.bits) {
-    if (name == member) options.*field = CovergroupIntOf(value) != 0;
+  for (const auto& entry : fields.bits) {
+    if (entry.first == member)
+      options.*entry.second = CovergroupIntOf(value) != 0;
   }
-  for (const auto& [name, field] : fields.strings) {
-    if (name == member) options.*field = Logic4VecToString(value);
+  for (const auto& entry : fields.strings) {
+    if (entry.first == member) options.*entry.second = Logic4VecToString(value);
   }
-  for (const auto& [name, field] : fields.reals) {
-    if (name == member) options.*field = CovergroupRealOf(value);
+  for (const auto& entry : fields.reals) {
+    if (entry.first == member) options.*entry.second = CovergroupRealOf(value);
   }
 }
 
@@ -179,28 +180,29 @@ bool ProcedurallyAssignable(std::string_view member) {
 template <typename Options>
 bool ReadOption(const Options& options, const OptionFields<Options>& fields,
                 std::string_view member, Arena& arena, Logic4Vec& out) {
-  for (const auto& [name, field] : fields.ints) {
-    if (name == member) {
-      out = MakeLogic4VecVal(arena, 32, static_cast<uint32_t>(options.*field));
+  for (const auto& entry : fields.ints) {
+    if (entry.first == member) {
+      out = MakeLogic4VecVal(arena, 32,
+                             static_cast<uint32_t>(options.*entry.second));
       out.is_signed = true;
       return true;
     }
   }
-  for (const auto& [name, field] : fields.bits) {
-    if (name == member) {
-      out = MakeLogic4VecVal(arena, 1, options.*field ? 1 : 0);
+  for (const auto& entry : fields.bits) {
+    if (entry.first == member) {
+      out = MakeLogic4VecVal(arena, 1, options.*entry.second ? 1 : 0);
       return true;
     }
   }
-  for (const auto& [name, field] : fields.strings) {
-    if (name == member) {
-      out = StringToLogic4Vec(arena, options.*field);
+  for (const auto& entry : fields.strings) {
+    if (entry.first == member) {
+      out = StringToLogic4Vec(arena, options.*entry.second);
       return true;
     }
   }
-  for (const auto& [name, field] : fields.reals) {
-    if (name == member) {
-      out = MakeRealVec(arena, options.*field, 64);
+  for (const auto& entry : fields.reals) {
+    if (entry.first == member) {
+      out = MakeRealVec(arena, options.*entry.second, 64);
       return true;
     }
   }
@@ -443,8 +445,8 @@ bool ReadTypeOption(const CovergroupInstance& inst, std::string_view item,
 }
 
 void CovergroupTable::WriteTypeOption(TypeOptionWrite write) {
-  for (auto& [key, inst] : instances_) {
-    (void)key;
+  for (auto& [kKey, inst] : instances_) {
+    (void)kKey;
     if (inst.decl == write.decl) SetTypeOption(inst, write);
   }
   type_option_writes_.push_back(std::move(write));
@@ -458,9 +460,9 @@ void CovergroupTable::TakeTypeOptionWrites(CovergroupInstance& inst) const {
 
 const CovergroupInstance* CovergroupTable::AnyOf(
     const CovergroupDecl* decl) const {
-  for (const auto& [key, inst] : instances_) {
-    (void)key;
-    if (inst.decl == decl) return &inst;
+  for (const auto& [kKey, kInst] : instances_) {
+    (void)kKey;
+    if (kInst.decl == decl) return &kInst;
   }
   return nullptr;
 }

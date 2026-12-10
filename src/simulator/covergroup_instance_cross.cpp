@@ -279,8 +279,8 @@ std::set<Tuple> WithSelections(const SelectExpression& select,
   if (!policy.has_value()) return chosen;
   ctx.PushScope();
   WithEvaluation evaluation(select.expr, *policy, selector, ctx, arena);
-  for (const auto& [tuple, spans] : candidates) {
-    if (evaluation.Selects(spans)) chosen.insert(*tuple);
+  for (const auto& [kTuple, kSpans] : candidates) {
+    if (evaluation.Selects(kSpans)) chosen.insert(*kTuple);
   }
   ctx.PopScope();
   return chosen;

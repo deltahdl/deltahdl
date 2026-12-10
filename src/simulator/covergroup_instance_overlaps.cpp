@@ -28,14 +28,15 @@ std::set<BinPair> SweepOverlaps(std::vector<std::pair<Span, size_t>> spans,
                     [&low](const auto& span) { return low(span.first); });
   std::set<BinPair> pairs;
   std::vector<std::pair<Span, size_t>> open;
-  for (const auto& [span, bin] : spans) {
-    std::erase_if(open, [&reaches, &span](const auto& held) {
-      return !reaches(held.first, span);
+  for (const auto& entry : spans) {
+    std::erase_if(open, [&reaches, &entry](const auto& held) {
+      return !reaches(held.first, entry.first);
     });
     for (const auto& held : open) {
-      if (held.second != bin) pairs.insert(std::minmax(held.second, bin));
+      if (held.second != entry.second)
+        pairs.insert(std::minmax(held.second, entry.second));
     }
-    open.emplace_back(span, bin);
+    open.emplace_back(entry.first, entry.second);
   }
   return pairs;
 }
@@ -75,9 +76,9 @@ std::set<BinPair> TransitionListOverlaps(const std::deque<CoverBin>& bins) {
       holders[sequence].insert(i);
   }
   std::set<BinPair> pairs;
-  for (const auto& [sequence, held] : holders) {
-    for (auto a = held.begin(); a != held.end(); ++a) {
-      for (auto b = std::next(a); b != held.end(); ++b) pairs.insert({*a, *b});
+  for (const auto& [kSequence, kHeld] : holders) {
+    for (auto a = kHeld.begin(); a != kHeld.end(); ++a) {
+      for (auto b = std::next(a); b != kHeld.end(); ++b) pairs.insert({*a, *b});
     }
   }
   return pairs;
@@ -86,13 +87,13 @@ std::set<BinPair> TransitionListOverlaps(const std::deque<CoverBin>& bins) {
 void WarnOfOverlaps(const CoverPoint& cp, const std::set<BinPair>& pairs,
                     std::string_view lists,
                     const std::vector<SourceLoc>& origins, DiagEngine& diag) {
-  for (const auto& [first, second] : pairs) {
-    diag.Warning(
-        origins[second],
-        std::format("bins '{}' and '{}' of coverpoint '{}' overlap "
-                    "in their {} lists",
-                    cp.bins[first].name, cp.bins[second].name, cp.name, lists),
-        Subclause("19.7"));
+  for (const auto& [kFirst, kSecond] : pairs) {
+    diag.Warning(origins[kSecond],
+                 std::format("bins '{}' and '{}' of coverpoint '{}' overlap "
+                             "in their {} lists",
+                             cp.bins[kFirst].name, cp.bins[kSecond].name,
+                             cp.name, lists),
+                 Subclause("19.7"));
   }
 }
 

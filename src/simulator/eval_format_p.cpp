@@ -291,12 +291,13 @@ static std::optional<std::string> BuildFormatPAssoc(std::string_view name,
     out += key + ":" + value;
   };
   if (aa->is_string_key) {
-    for (const auto& [k, v] : aa->str_data)
-      add_item("\"" + k + "\"", value_of(aa->str_element_queues, k, v));
+    for (const auto& [kKey, kValue] : aa->str_data)
+      add_item("\"" + kKey + "\"",
+               value_of(aa->str_element_queues, kKey, kValue));
   } else {
-    for (const auto& [k, v] : aa->int_data)
-      add_item(FormatDecimalDigits(k.ToSignedVec(ctx.GetArena())),
-               value_of(aa->int_element_queues, k, v));
+    for (const auto& [kKey, kValue] : aa->int_data)
+      add_item(FormatDecimalDigits(kKey.ToSignedVec(ctx.GetArena())),
+               value_of(aa->int_element_queues, kKey, kValue));
   }
   out += '}';
   return out;
