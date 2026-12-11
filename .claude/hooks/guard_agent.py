@@ -4,8 +4,7 @@ from pathlib import Path
 import guard_bash
 import rules
 
-AGENT_TYPE = "researcher"
-AGENT_TOOLS = {"Read", "Grep", "Glob", "Bash"}
+AGENT_TOOLS = {"Read", "Grep", "Glob", "Bash", "WebFetch"}
 READ_COMMANDS = {
     "[", "basename", "cat", "cd", "cmp", "column", "comm", "cut", "diff", "dirname", "done", "du", "echo", "egrep",
     "esac", "false", "fgrep", "fi", "find", "for", "grep", "head", "jq", "ls", "nl", "popd", "printf", "pushd", "pwd", "read",
@@ -131,25 +130,22 @@ def bash_problems(command):
 
 
 def agent_call_problems(tool_input):
-    problems = []
-    if tool_input.get("subagent_type") != AGENT_TYPE:
-        problems.append(f"Only the {AGENT_TYPE} agent may be started (subagent_type \"{AGENT_TYPE}\"), for read-only "
-                        "research; every edit, commit, push and gh write stays in this session.")
     if tool_input.get("isolation"):
-        problems.append("A research agent runs here, without isolation, so that these hooks hold it to reading.")
-    return problems
+        return ["An agent runs here, without isolation, so that these hooks hold it to reading."]
+    return []
 
 
 def agent_tool_problems(data):
     tool = data.get("tool_name") or ""
     if tool not in AGENT_TOOLS:
-        return [f"A research agent may only read: {tool} is not one of {', '.join(sorted(AGENT_TOOLS))}."]
+        return [f"An agent may only read: {tool} is not one of {', '.join(sorted(AGENT_TOOLS))}; every edit, commit, "
+                "push and gh write stays in the main session."]
     if tool != "Bash":
         return []
     found = bash_problems((data.get("tool_input") or {}).get("command") or "")
     if not found:
         return []
-    return [f"A research agent runs only read-only commands, and this one has: {'; '.join(found)}. Find a "
+    return [f"An agent runs only read-only commands, and this one has: {'; '.join(found)}. Find a "
             "read-only way, or report what could not be checked."]
 
 

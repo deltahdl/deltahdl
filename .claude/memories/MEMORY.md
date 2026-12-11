@@ -60,7 +60,7 @@ session and the files are recalled by relevance.
 - [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, with only read-only work meanwhile; only a quick one whose output the next call needs stays in the foreground.
 - [gh run list --commit takes a full SHA](gh-run-list-commit-takes-a-full-sha.md) — pass `$(git rev-parse HEAD)`; a short SHA lists no run.
 - [A skipped test job shows nothing](a-skipped-test-job-shows-nothing.md) — a lint failure skips the unit-test jobs, so a verdict naming no failed test proves nothing; check the test jobs ran.
-- [A research agent only reads](research-agents-only-read.md) — read-only research may go to the `researcher` agent, which the hooks hold to reading; what it reports is a lead, so open each place and show each clause here before anything rests on it.
+- [An agent only reads](research-agents-only-read.md) — read-only work may go to an agent of any type, which the hooks hold to reading (Read, Grep, Glob, WebFetch, read-only Bash); what it reports is a lead, so open each place and show each clause here before anything rests on it.
 - [Fetching a large job log](fetching-a-large-job-log.md) — when `gh` returns nothing for a job log, curl `actions/jobs/<id>/logs` with `gh auth token` and read it with `grep -a`.
 
 ## Scripts and CI configuration
