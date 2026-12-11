@@ -273,14 +273,19 @@ def comment_problems(path, content, added):
 
 
 def format_problems(root, path, content):
-    binary = shutil.which("clang-format")
-    if binary is None or not path.startswith(SIZED_SCOPE) or not path.endswith(SIZED_SUFFIXES):
+    if not path.startswith(SIZED_SCOPE) or not path.endswith(SIZED_SUFFIXES):
         return []
+    binary = shutil.which("clang-format")
+    if binary is None:
+        return [f"{path} cannot be checked for format: clang-format is not on the PATH; install it, then commit."]
     result = subprocess.run(
         [binary, "--style=google", f"--assume-filename={path}"],
         input=content, capture_output=True, text=True, errors="replace", cwd=root, check=False,
     )
-    if result.returncode != 0 or result.stdout == content:
+    if result.returncode != 0:
+        return [f"{path} cannot be checked for format: clang-format exited with status {result.returncode}: "
+                f"{result.stderr.strip()[:300]}"]
+    if result.stdout == content:
         return []
     return [f"{path} is not formatted: run clang-format --style=google -i on it."]
 
