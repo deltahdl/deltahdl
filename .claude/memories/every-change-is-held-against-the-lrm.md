@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 060165e7-f747-4824-8da3-e8782842efbd
-  modified: 2026-12-10T13:45:00.000Z
+  modified: 2026-12-11T03:01:17.018Z
 ---
 
 # Every change is held against the LRM
@@ -20,6 +20,7 @@ Adherence to IEEE 1800-2023 is a property of the change itself, not of what is s
 - A point no sentence settles is filed as 'needs decision' and left unchanged.
 - A change that rests on no clause, and is purely mechanical, is declared with `python3 .claude/scripts/lrm.py work --none "<reason>"` instead of citing a clause it does not rest on. Its commit carries the line `No clause: <reason>`. At the commit, `.claude/hooks/mechanical.py` compares every staged file under `src/`, `test/` and `lib/` with HEAD token by token and refuses the commit unless each difference is: a local name renamed the same way everywhere in the function that declares it; a `U` suffix or an unsigned cast on an operand of a bitwise or shift operator; a one-character string becoming the same char; whitespace; an `#include` line; or the removal of a whole definition at namespace scope whose name occurs nowhere else in the repository. A new, deleted or non-C++ file is never mechanical. The list is closed: only the user adds to it or takes from it. The removal kind was added for a helper wrongly thought unused; asked on 2026-12-10 whether to drop it once no case needed it, the user kept it. Decided on #5531 on 2026-12-10, because the only way through before was to cite a clause the change did not rest on, a false record the [[rules-are-weighed-in-three-tiers]] memory counts against adherence.
 - The hooks enforce this. `guard_edit.py` refuses an edit under `src/`, `test/` or `lib/`, and `guard_bash.py` refuses a shell write there, until a declaration exists whose clauses have all been shown whole since the last compaction. A commit touching those paths must cite every declared clause, and a successful commit uses the declaration up. A compaction clears it too.
+- Git commands that rewrite tracked files without naming a path (`git reset --hard`, `git stash` and `git stash pop`, `git cherry-pick`, `git revert`, `git merge`, `git pull`, `git rebase`, `git switch`, `git checkout <branch>`) are not counted as writes, and `guard_bash.py` lets them through with nothing declared. They bring back content already committed or set aside, which met the gate when it was first written, and blocking them would stop routine steps such as `git pull --rebase` before a push. Decided by the user on #9324 on 2026-12-10; do not file it again.
 - Tooling, CI and docs outside those paths need no declaration, because the standard says nothing about them. That includes `scripts/` (the sv-tests runner and the subclause-citation check): asked on 2026-12-06 whether to gate it as well, the user chose to keep the gate on `src/`, `test/` and `lib/` alone.
 
 Related: [[lrm-source-of-truth]], [[adherence-is-the-goal]], [[rules-arrive-through-hooks]].
