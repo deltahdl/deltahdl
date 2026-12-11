@@ -187,13 +187,17 @@ def status_paths(root, argument):
     return {line[3:].split(" -> ")[-1].strip('"') for line in listing.splitlines() if len(line) > 3}
 
 
+class UnreadAdd(ValueError):
+    pass
+
+
 def added_paths(command, root):
     paths = set()
     for found in ADD.finditer(command):
         try:
             arguments = shlex.split(found.group(1))
-        except ValueError:
-            continue
+        except ValueError as error:
+            raise UnreadAdd(f"git add {found.group(1).strip()} ({error})") from error
         for argument in arguments:
             if argument in ("-A", "--all", "-u", "--update"):
                 paths |= status_paths(root, ".")
@@ -347,22 +351,30 @@ def no_clause_problems(visible, root):
     ]
 
 
+def commit_findings(data, command, visible, root):
+    problems = []
+    message = commit_message(command, visible, root)
+    entries = commit_entries(visible, root)
+    if message is not None:
+        problems += message_problems("The commit message", message)
+        if any(path.startswith(citations.MESSAGE_SCOPE) for path, _, _, _ in entries):
+            problems += citations.text_problems(data, "The commit message", message, normative=True)
+            problems += citations.behaviour_problems("The commit message", message)
+    found, notes = tree_findings(root, entries)
+    problems += found + citations.diff_problems(data, entries)
+    problems += scope_commit_problems(data, message, entries, visible, root)
+    return problems, notes, touches_scope(entries)
+
+
 def change_findings(data, command, root):
     problems, notes, scoped = [], [], False
     visible = outside_heredocs(command)
     if COMMIT.search(visible):
-        message = commit_message(command, visible, root)
-        entries = commit_entries(visible, root)
-        if message is not None:
-            problems += message_problems("The commit message", message)
-            if any(path.startswith(citations.MESSAGE_SCOPE) for path, _, _, _ in entries):
-                problems += citations.text_problems(data, "The commit message", message, normative=True)
-                problems += citations.behaviour_problems("The commit message", message)
-        found, noted = tree_findings(root, entries)
-        problems += found + citations.diff_problems(data, entries)
-        problems += scope_commit_problems(data, message, entries, visible, root)
-        scoped = touches_scope(entries)
-        notes += noted
+        try:
+            problems, notes, scoped = commit_findings(data, command, visible, root)
+        except UnreadAdd as error:
+            problems = [f"The hook cannot split the arguments of {error}, so it cannot tell which files the commit "
+                        "holds: stage them in a call of their own first, then commit."]
     if PUSH.search(visible):
         entries, messages = push_entries(root)
         for short, message in messages:
