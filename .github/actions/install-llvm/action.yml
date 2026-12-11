@@ -1,7 +1,9 @@
 ---
 description: >-
   Install a Clang/LLVM toolchain from apt.llvm.org and symlink unversioned
-  binary names so callers never name a version. Which packages arrive is the
+  binary names so callers never name a version. A listed tool the install
+  does not ship loses the unversioned name the runner image gave it, so a job
+  never runs an older major unawares. Which packages arrive is the
   caller's choice and defaults to the whole toolchain (clang, clang-tidy,
   clang-format, lld, llvm-cov, llvm-profdata) plus the compiler-rt profile
   runtime. A caller that passes no major gets the newest stable release,
@@ -65,18 +67,10 @@ runs:
               "failed; retrying in $(( attempt * 5 ))s"
             sleep $(( attempt * 5 ))
           done
-          if ! echo "${major}" | grep -qE '^[0-9]+$'; then
-            echo "::warning::releases API discovery failed; falling back to" \
-              "apt.llvm.org repo listing"
-            major=$(curl -fSL --connect-timeout 10 --max-time 60 \
-              "http://apt.llvm.org/${VERSION_CODENAME}/dists/" |
-              tee /dev/stderr |
-              grep -oE "llvm-toolchain-${VERSION_CODENAME}-[0-9]+" |
-              sed -E 's/.*-([0-9]+)$/\1/' | sort -n | tail -1)
-          fi
         fi
         if ! echo "${major}" | grep -qE '^[0-9]+$'; then
-          echo "::error::could not resolve latest LLVM stable major"
+          echo "::error::could not resolve the latest LLVM stable major from" \
+            "GitHub's releases API in 5 tries; the last try's error is above"
           exit 1
         fi
         echo "major=${major}" >>"${GITHUB_OUTPUT}"
@@ -120,12 +114,32 @@ runs:
         RETRY_TIMEOUT=900
         retry sudo apt-get "${apt_opts[@]}" install -y \
           --no-install-recommends ${packages}
-        for tool in clang clang++ clang-cpp clang-tidy clang-format \
-          clang-apply-replacements clang-include-cleaner run-clang-tidy lld \
-          ld.lld llvm-cov llvm-profdata; do
+        tools="clang clang++ clang-cpp clang-tidy clang-format
+          clang-apply-replacements clang-include-cleaner run-clang-tidy lld
+          ld.lld llvm-cov llvm-profdata"
+        for tool in ${tools}; do
           if [ -x "/usr/bin/${tool}-${major}" ]; then
             sudo ln -sf "/usr/bin/${tool}-${major}" "/usr/bin/${tool}"
+          elif [ -e "/usr/bin/${tool}" ] || [ -L "/usr/bin/${tool}" ]; then
+            echo "LLVM ${major} as installed here has no ${tool}; removing" \
+              "/usr/bin/${tool}, which ran $(readlink -f "/usr/bin/${tool}")"
+            sudo rm "/usr/bin/${tool}"
           fi
         done
+        stale=""
+        for tool in ${tools}; do
+          if path=$(command -v "${tool}"); then
+            real=$(readlink -f "${path}")
+            case "${real}" in
+              "/usr/lib/llvm-${major}/"*) ;;
+              *) stale="${stale} ${tool} at ${path} runs ${real};" ;;
+            esac
+          fi
+        done
+        if [ -n "${stale}" ]; then
+          echo "::error::these LLVM tools are not LLVM ${major}'s:${stale}" \
+            "install the package that ships each, or stop using it"
+          exit 1
+        fi
       shell: bash
   using: composite
