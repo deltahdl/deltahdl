@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -78,6 +79,19 @@ A command now runs in the background:
 - Act on its result only when its notification arrives; never sleep, poll its output file or wait in the foreground.
 - Until then do only read-only work that does not depend on it, such as tracing the next issue, planning its tests and filing findings, or what the user asks.
 - Once nothing independent is left, end the turn."""
+
+
+class GitFailed(RuntimeError):
+    pass
+
+
+def git(root, *args, no=None):
+    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, errors="replace", check=False)
+    if result.returncode == 0:
+        return result.stdout
+    if result.returncode == no:
+        return None
+    raise GitFailed(f"git {' '.join(args)} exited with status {result.returncode}: {result.stderr.strip()[:300]}")
 
 
 def read_input():

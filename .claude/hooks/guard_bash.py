@@ -101,11 +101,6 @@ NAMED_FILE = re.compile(r"[\w./-]+\.(?:cpp|h|py|yml|yaml|sv|svh|v|txt|md|json|cm
 SHOWN_TAKEOVERS = 8
 
 
-def git(root, *args):
-    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, errors="replace", check=False)
-    return result.stdout if result.returncode == 0 else None
-
-
 def parse_added(diff):
     added = set()
     for found in HUNK.finditer(diff or ""):
@@ -183,7 +178,7 @@ def short_sha_problems(command):
 
 
 def status_paths(root, argument):
-    listing = git(root, "status", "--porcelain", "--untracked-files=all", "--", argument) or ""
+    listing = rules.git(root, "status", "--porcelain", "--untracked-files=all", "--", argument)
     return {line[3:].split(" -> ")[-1].strip('"') for line in listing.splitlines() if len(line) > 3}
 
 
@@ -222,34 +217,34 @@ def worktree_entry(root, path):
     content = full.read_text(errors="replace") if full.is_file() else None
     if content is None:
         return (path, None, set(), "")
-    if git(root, "ls-files", "--error-unmatch", "--", path) is None:
+    if rules.git(root, "ls-files", "--error-unmatch", "--", path, no=1) is None:
         diff = "".join("+" + line + "\n" for line in content.splitlines())
         return (path, content, set(range(1, content.count("\n") + 2)), diff)
-    diff = git(root, "diff", "-U0", "HEAD", "--", path) or ""
+    diff = rules.git(root, "diff", "-U0", "HEAD", "--", path)
     return (path, content, parse_added(diff), diff)
 
 
 def commit_entries(command, root):
-    staged = set((git(root, "diff", "--cached", "--name-only", "--diff-filter=ACMR") or "").splitlines())
+    staged = set(rules.git(root, "diff", "--cached", "--name-only", "--diff-filter=ACMR").splitlines())
     adding = added_paths(command, root)
     entries = []
     for path in sorted(staged | adding):
         if path in adding:
             entries.append(worktree_entry(root, path))
             continue
-        diff = git(root, "diff", "-U0", "--cached", "--", path) or ""
-        entries.append((path, git(root, "show", f":{path}"), parse_added(diff), diff))
+        diff = rules.git(root, "diff", "-U0", "--cached", "--", path)
+        entries.append((path, rules.git(root, "show", f":{path}"), parse_added(diff), diff))
     return entries
 
 
 def push_entries(root):
-    base = "@{u}" if git(root, "rev-parse", "--verify", "-q", "@{u}") else "origin/main"
+    base = "@{u}" if rules.git(root, "rev-parse", "--verify", "-q", "@{u}", no=1) is not None else "origin/main"
     span = f"{base}..HEAD"
     entries = []
-    for path in (git(root, "diff", "--name-only", "--diff-filter=ACMR", span) or "").splitlines():
-        diff = git(root, "diff", "-U0", span, "--", path) or ""
-        entries.append((path, git(root, "show", f"HEAD:{path}"), parse_added(diff), diff))
-    log = git(root, "log", "--format=%h%x00%B%x1e", span) or ""
+    for path in rules.git(root, "diff", "--name-only", "--diff-filter=ACMR", span).splitlines():
+        diff = rules.git(root, "diff", "-U0", span, "--", path)
+        entries.append((path, rules.git(root, "show", f"HEAD:{path}"), parse_added(diff), diff))
+    log = rules.git(root, "log", "--format=%h%x00%B%x1e", span)
     messages = [record.strip("\n").split("\x00", 1) for record in log.split("\x1e") if "\x00" in record]
     return entries, messages
 

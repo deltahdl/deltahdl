@@ -15,8 +15,9 @@ Anything else is not, and needs clauses declared.
 
 import difflib
 import re
-import subprocess
 import sys
+
+import rules
 
 SCOPE = ("src/", "test/", "lib/")
 CPP_SUFFIXES = (".cpp", ".h")
@@ -377,16 +378,12 @@ def problems(old_text, new_text, path="file", referenced=lambda name: True):
     return found + rename_problems(old, stacks, renames, path)
 
 
-def git(root, *args):
-    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, errors="replace", check=False)
-    return result.stdout if result.returncode == 0 else None
-
-
 def staged_problems(root):
-    status = git(root, "diff", "--cached", "--name-status", "--no-renames") or ""
+    status = rules.git(root, "diff", "--cached", "--name-status", "--no-renames")
 
     def referenced(name):
-        return bool((git(root, "grep", "--cached", "-w", "-F", "-l", "-e", name) or "").strip())
+        found = rules.git(root, "grep", "--cached", "-w", "-F", "-l", "-e", name, no=1)
+        return found is not None and bool(found.strip())
 
     found = []
     for line in status.splitlines():
@@ -400,11 +397,8 @@ def staged_problems(root):
         if not path.endswith(CPP_SUFFIXES):
             found.append(f"{path}: only C++ sources and headers can change mechanically")
             continue
-        old_text = git(root, "show", f"HEAD:{path}")
-        new_text = git(root, "show", f":{path}")
-        if old_text is None or new_text is None:
-            found.append(f"{path}: its committed or staged text could not be read")
-            continue
+        old_text = rules.git(root, "show", f"HEAD:{path}")
+        new_text = rules.git(root, "show", f":{path}")
         found += problems(old_text, new_text, path, referenced)
     return found
 
