@@ -1,6 +1,6 @@
 ---
 name: a-question-the-rules-answer-is-not-a-decision
-description: "Before labelling an issue 'needs decision', check whether the rules the hooks show, the issue or the standards (1800-2023 and 1800.2-2020, and the clauses that cite, parallel or are named by the rule) already answer the question; if one does, act on it"
+description: "Before labelling an issue 'needs decision', check whether the rules the hooks show, the issue or the standard (1800-2023, plus 1800.2-2020 for a question about UVM, and the clauses that cite, parallel or are named by the rule) already answer the question; if one does, act on it"
 metadata:
   node_type: memory
   type: feedback
@@ -10,11 +10,11 @@ metadata:
 
 # A question the rules answer is not a decision
 
-An issue is labelled 'needs decision' only for a question that the rules the hooks show ([rules-arrive-through-hooks](rules-arrive-through-hooks.md)), the issue itself, the linked issues and the standards all leave open. A question they answer is acted on, with its answer and what the answer rests on written into the issue.
+An issue is labelled 'needs decision' only for a question that the rules the hooks show ([rules-arrive-through-hooks](rules-arrive-through-hooks.md)), the issue itself, the linked issues and the standard all leave open. A question they answer is acted on, with its answer and what the answer rests on written into the issue.
 
 **Why:** A question the rules already answer has its answer; labelled 'needs decision', it parks the issue on a person who can only restate that answer. Questions of order are the usual case, between issues the loop selects as much as anywhere: the rule to solve whatever issues the original one depends on answers them.
 
-**How to apply:** Test the question against each of those rules and against the blocked-by links. For a question of what the language allows, read the rule in both `~/IEEE 1800-2023.pdf` and `~/IEEE 1800.2-2020.pdf` and write what each says into the issue, pages included; the 2017 edition is no source of truth ([single-edition-1800-2023](single-edition-1800-2023.md)), and a library's code is not one either. Then read the standard these ways before calling anything open, each followed by a clause where it settled a question:
+**How to apply:** Test the question against each of those rules and against the blocked-by links. For a question of what the language allows, read the rule in `~/IEEE 1800-2023.pdf`, and for a question about UVM read `~/IEEE 1800.2-2020.pdf` as well, writing what each read says into the issue, pages included. 1800.2-2020 defines the UVM class library rather than the language's rules, so reading it for a language question settles nothing (the user's decision on #5542, 2026-12-11); the 2017 edition is no source of truth ([single-edition-1800-2023](single-edition-1800-2023.md)), and a library's code is not one either. Then read the standard these ways before calling anything open, each followed by a clause where it settled a question:
 
 - **Beyond the clause.** The clause stating the parallel rule for a sibling construct, every clause that cites this one and every clause it names often settle what it leaves open (§16.3 and §17.3 make §16.14's list of places the whole grant).
 - **A list is a summary.** When a rule lists constructs that have subclauses of their own, read each listed subclause before weighing readings of the list's wording (§34.5.10 to §34.5.14 and §34.5.20.2 fill in §34.5.27.2's list).

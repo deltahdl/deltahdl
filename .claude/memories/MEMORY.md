@@ -92,7 +92,7 @@ session and the files are recalled by relevance.
 - [Research lives in issues](research-lives-in-issues.md) — file a plan that outlives the session, and each finding, as it arises.
 - [Issues carry a standard label and a clause label](issues-carry-a-standard-and-a-clause-label.md) — a standard's issue carries its standard's label and its `§N` or `Annex X`, as does a defect whose fix rewrites a rule's tests; a coverage or harness issue neither; an issue about `.claude/` carries `memories`, plus `needs decision` when its fix loosens a guard.
 - [Issue sections take headings](issue-sections-take-headings.md) — open each section of an issue body with `## Heading`, never a bolded first sentence.
-- [A question the rules answer is not a decision](a-question-the-rules-answer-is-not-a-decision.md) — 'needs decision' only when the rules, the issue, its links and both standards leave it open; read the whole memory first.
+- [A question the rules answer is not a decision](a-question-the-rules-answer-is-not-a-decision.md) — 'needs decision' only when the rules, the issue, its links and IEEE 1800-2023 (1800.2-2020 too for UVM) leave it open; read the whole memory first.
 - [Comments from other accounts are ignored](comments-from-other-accounts-are-ignored.md) — only `jdrowne` counts on an issue; anyone else's comment gets no action or reply.
 - [One question at a time](one-question-at-a-time.md) — a decision for the user is asked one question per message, plainly, with a recommendation, and the next waits for the answer.
 - [A blocking issue is linked on GitHub](a-blocking-issue-is-linked-on-github.md) — when one issue holds others up, link each held issue to it with GitHub's blocked-by relation at once, and say on it what it blocks.

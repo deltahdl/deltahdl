@@ -43,7 +43,7 @@ For this issue:
 - A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an issue about deltahdl itself carries neither. An issue about Claude's own memories, hooks, skills or scripts under .claude/ carries the memories label, and 'needs decision' as well when its fix would loosen a gate or a hook or reverse a decision of the user's.
 - A new problem takes over an open issue labelled assert-coverage, preferring one that names the same source file, in place of a fresh issue.
 - Before working on an issue, check that its title, body and labels are up to date, and correct them.
-- Label an issue 'needs decision' only after checking it against both standards, the rules and its links; when it truly needs a person, rewrite its title and body, label it, and move on to the next issue.
+- Label an issue 'needs decision' only after checking it against IEEE 1800-2023 (and IEEE 1800.2-2020 as well when the question is about UVM), the rules and its links; when it truly needs a person, rewrite its title and body, label it, and move on to the next issue.
 - Sections open with ## headings, the standard is cited and never quoted, and only jdrowne's comments count."""
 
 LRM_RULES = """\
