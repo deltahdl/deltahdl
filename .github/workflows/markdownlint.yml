@@ -2,6 +2,9 @@
 concurrency:
   cancel-in-progress: true
   group: markdownlint-${{ github.ref }}
+defaults:
+  run:
+    shell: bash
 jobs:
   assert-no-comments:
     runs-on: ubuntu-latest

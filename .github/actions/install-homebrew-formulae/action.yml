@@ -22,7 +22,13 @@ runs:
         "${brew}" install ${INPUT_FORMULAE}
         for formula in ${INPUT_FORMULAE}; do
           "${brew}" list --versions "${formula}"
-          for tool in "$("${brew}" --prefix "${formula}")"/bin/*; do
+          prefix=$("${brew}" --prefix "${formula}")
+          if [ -z "${prefix}" ] || ! compgen -G "${prefix}/bin/*"; then
+            echo "::error::${formula} installed no program under" \
+              "its prefix (${prefix:-none named})"
+            exit 1
+          fi
+          for tool in "${prefix}"/bin/*; do
             sudo ln -sf "${tool}" "/usr/local/bin/$(basename "${tool}")"
             echo "linked /usr/local/bin/$(basename "${tool}") to ${tool}"
           done

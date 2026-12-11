@@ -2,6 +2,9 @@
 concurrency:
   cancel-in-progress: true
   group: jsonlint-${{ github.ref }}
+defaults:
+  run:
+    shell: bash
 jobs:
   assert-no-comments:
     runs-on: ubuntu-latest
