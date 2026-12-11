@@ -69,4 +69,11 @@ Checks: >-
   readability-simplify-boolean-expr,
   clang-diagnostic-unused-function
 ExcludeHeaderFilterRegex: 'src/simulator/(vpi_user|sv_vpi_user|vpi_compatibility|svdpi|svdpi_src|svdpi_sv31a)\.h$'
+ExtraArgs:
+  - --system-header-prefix=simulator/vpi_user.h
+  - --system-header-prefix=simulator/sv_vpi_user.h
+  - --system-header-prefix=simulator/vpi_compatibility.h
+  - --system-header-prefix=simulator/svdpi.h
+  - --system-header-prefix=simulator/svdpi_src.h
+  - --system-header-prefix=simulator/svdpi_sv31a.h
 HeaderFilterRegex: '(src|test|lib/cpp)/.*\.h$'
