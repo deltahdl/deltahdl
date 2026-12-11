@@ -286,6 +286,13 @@ def hook_stop():
         )}))
         return
     if held:
+        state_path(scratch).unlink(missing_ok=True)
+        waits = "; ".join(f"{item} blocked by {', '.join(by)}" for item, by in held.items())
+        block(
+            f"Autopilot ({state['form']}) has stopped: every issue left waits on a person ({waits}). It takes on no "
+            f"new issue. {rules.REMINDER_OFF_RULES} Report what the run finished and what each issue it left open "
+            "waits on, then wait for the user."
+        )
         return
     if left:
         shown = ", ".join(left[:12]) + (" …" if len(left) > 12 else "")
