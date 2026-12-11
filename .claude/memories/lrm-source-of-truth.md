@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: b425c181-0dc9-4105-9628-ad8462acdd57
-  modified: 2026-12-11T04:39:55.766Z
+  modified: 2026-12-11T05:07:16.416Z
 ---
 
 # The LRM is the source of truth
@@ -21,6 +21,8 @@ Read the clause as well before stating what it allows, forbids or leaves open, w
 Nothing about the standard is inferred. Every claim of what it requires, allows or forbids, in a commit, an issue, a test's expectation or an answer, rests on a sentence or syntax rule read in the session and cited by clause. deltahdl's own diagnostics, comments and code are never the source of a rule: they are what is being judged. When no sentence settles a point, as when a general rule would have to be stretched to a case it does not name, say the standard is silent there and file the point as an issue labelled 'needs decision', naming the clauses read, rather than reasoning out what it probably means or asking in the session.
 
 **Why:** On 2026-12-06 a red-run fix went out resting on readings the text never states. It took §6.24.3's rules from deltahdl's error message, cited §27.4 for a sentence it does not contain, assumed that §10.8's default-correspondence rule governs an associative literal's `default:`, and treated a typed associative pattern as legal. That happened although this rule was already here, because recalling the rule was not the same as opening the clause.
+
+Such a case is filed even when the user is in the session. Asked on 2026-12-11 (#5570) whether it should go to them in the conversation instead, the user kept filing: the wait for a person is what the label is for, the issue already carries the clauses read, and the number open is only a queue. Do not raise it again.
 
 A finding is the gap between what deltahdl does and what a clause says, so state both, every time: in a summary, an issue title, a commit or a table row. "X is reported" or "X is checked as Y" says nothing until the cited sentence shows why that outcome is wrong, and a behaviour seen only by reading the code is called traced, not observed.
 
