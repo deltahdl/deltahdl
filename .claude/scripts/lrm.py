@@ -52,7 +52,9 @@ def ensure_text(doc):
     if path.is_file():
         return path
     CACHE.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["pdftotext", "-layout", str(DOCS[doc]), str(path)], check=True)
+    partial = path.with_name(path.name + ".partial")
+    subprocess.run(["pdftotext", "-layout", str(DOCS[doc]), str(partial)], check=True)
+    partial.replace(path)
     return path
 
 
