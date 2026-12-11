@@ -131,27 +131,22 @@ def work_path(data):
     return stamps / WORK if stamps is not None else None
 
 
-def declared(data):
+def work_items(data):
     path = work_path(data)
     if path is None or not path.is_file():
-        return set()
-    try:
-        items = json.loads(path.read_text())
-    except ValueError:
-        return set()
-    if isinstance(items, dict):
+        return None
+    return json.loads(path.read_text())
+
+
+def declared(data):
+    items = work_items(data)
+    if items is None or isinstance(items, dict):
         return set()
     return {(DEFAULT_DOC, item) if isinstance(item, str) else tuple(item) for item in items}
 
 
 def none_reason(data):
-    path = work_path(data)
-    if path is None or not path.is_file():
-        return None
-    try:
-        items = json.loads(path.read_text())
-    except ValueError:
-        return None
+    items = work_items(data)
     return items.get("none") if isinstance(items, dict) else None
 
 
