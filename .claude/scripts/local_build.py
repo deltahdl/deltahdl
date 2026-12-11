@@ -7,8 +7,8 @@ python3 .claude/scripts/local_build.py run [ARG ...]
 
 sync    points the worktree build-local/tree at REV (HEAD by default), discards every
         change in it, then copies each FILE over REPO_PATH. --stage DIR copies every file
-        of DIR over the tracked path that has the same base name, and fails when a base
-        name matches no tracked file or more than one.
+        of DIR over the tracked path that has the same base name, and fails when DIR holds
+        anything but files or a base name matches no tracked file or more than one.
 build   configures build-local/out (Debug, as CI's unit builds, with the clang++ of
         Homebrew's plain llvm formula, the newest LLVM release, which CI's
         install-llvm also installs; later runs regenerate it so a synced
@@ -72,7 +72,8 @@ def overlays(args, rev):
         names = tracked_by_name(rev)
         for src in sorted(Path(stage).iterdir()):
             if not src.is_file():
-                continue
+                sys.exit(f"{src} is not a file; --stage lays only the files of {stage} over the tree, so give "
+                         "each file under it with --file REPO_PATH=FILE instead")
             matches = names.get(src.name, [])
             if len(matches) != 1:
                 sys.exit(f"{src} matches {len(matches)} tracked files ({', '.join(matches) or 'none'}); "
