@@ -103,7 +103,7 @@ def from_agent(data):
 
 
 def project_dir(data):
-    return Path(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ".")
+    return Path(os.environ.get("CLAUDE_PROJECT_DIR") or data["cwd"])
 
 
 def scratch_dir(data):
