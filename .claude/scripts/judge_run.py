@@ -33,6 +33,10 @@ NOT_FUNCTIONS = {"if", "for", "while", "switch", "catch", "sizeof", "alignof", "
 COMPILER = re.compile(r"\S+\.(?:c|cc|cpp|h|hpp|py|sv):\d+(?::\d+)?: (?:fatal error|error|warning):")
 TEST_BLOCK_LINES = 40
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+WORKFLOWS = ".github/workflows"
+TRACKING = "refs/remotes/origin/main"
+BRANCH = "main"
+UNREAD_GLOB = re.compile(r"[?+\[\]!]|\s#")
 
 
 def say(text):
@@ -50,7 +54,11 @@ def run(arguments, check=True):
 
 
 def gh_json(arguments):
-    return json.loads(run(["gh", *arguments]) or "null")
+    text = run(["gh", *arguments])
+    try:
+        return json.loads(text)
+    except ValueError as error:
+        raise RuntimeError(f"gh {' '.join(arguments[:3])} printed what is not JSON ({error}): {text[:200]!r}") from error
 
 
 def attempt(arguments):
@@ -84,18 +92,109 @@ def job_log(slug, job_id):
 
 def runs_of(sha):
     return gh_json(["run", "list", "--commit", sha, "--limit", "50",
-                    "--json", "databaseId,workflowName,status,conclusion"]) or []
+                    "--json", "databaseId,workflowName,status,conclusion"])
 
 
-def wait_for_runs(sha):
+def indent(line):
+    return len(line) - len(line.lstrip())
+
+
+def mapping(lines):
+    lines = [line for line in lines if line.strip() and not line.lstrip().startswith("#") and line.strip() != "---"]
+    depth = min((indent(line) for line in lines), default=0)
+    found, key = {}, None
+    for line in lines:
+        if indent(line) > depth:
+            found[key][1].append(line)
+            continue
+        name, colon, value = line.strip().partition(":")
+        if not colon:
+            raise RuntimeError(f"the line {line.strip()!r} is not a key, which judge_run.py does not read")
+        key = name.strip().strip("'\"")
+        found[key] = (value.strip(), [])
+    return found
+
+
+def patterns(entry, what):
+    value, nested = entry
+    if value:
+        raise RuntimeError(f"its push {what} are written inline ({value}), which judge_run.py does not read")
+    found = []
+    for line in nested:
+        text = line.strip()
+        if not text.startswith("- "):
+            raise RuntimeError(f"its push {what} hold {text!r}, which is not a list item")
+        found.append(text[2:].strip().strip("'\""))
+    unread = [pattern for pattern in found if UNREAD_GLOB.search(pattern)]
+    if unread:
+        raise RuntimeError(f"its push {what} hold {', '.join(unread)}, a form judge_run.py does not read")
+    return found
+
+
+def push_filter(text, path):
+    top = mapping(text.splitlines())
+    if "on" not in top or top["on"][0]:
+        raise RuntimeError("it has no on: block of events, the only form judge_run.py reads")
+    title = top["name"][0].strip("'\"") if "name" in top else path
+    events = mapping(top["on"][1])
+    if "push" not in events:
+        return title, None
+    if events["push"][0]:
+        raise RuntimeError(f"its push trigger is written inline ({events['push'][0]}), which judge_run.py does not read")
+    filters = mapping(events["push"][1])
+    unread = sorted(set(filters) - {"branches", "paths"})
+    if unread:
+        raise RuntimeError(f"its push trigger has {', '.join(unread)}, which judge_run.py does not read")
+    branches = patterns(filters["branches"], "branches") if "branches" in filters else ["**"]
+    paths = patterns(filters["paths"], "paths") if "paths" in filters else ["**"]
+    return title, (branches, paths)
+
+
+def glob_regex(pattern):
+    parts = re.split(r"(\*\*/|\*\*|\*)", pattern)
+    table = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*"}
+    return re.compile("".join(table.get(part, re.escape(part)) for part in parts) + r"\Z")
+
+
+def pushed_files(sha):
+    pushed = run(["git", "reflog", "show", "--format=%H", TRACKING]).split()
+    if sha not in pushed:
+        raise RuntimeError(f"{sha} is not in the reflog of {TRACKING}, so the files its push changed are unknown")
+    position = pushed.index(sha)
+    if position + 1 == len(pushed):
+        raise RuntimeError(f"the reflog of {TRACKING} holds nothing from before {sha}, so the files its push changed "
+                           "are unknown")
+    return run(["git", "diff", "--name-only", "--no-renames", pushed[position + 1], sha]).splitlines()
+
+
+def watching(sha):
+    files = pushed_files(sha)
+    found = {}
+    for name in run(["git", "ls-tree", "--name-only", f"{sha}:{WORKFLOWS}"]).split():
+        if not name.endswith((".yml", ".yaml")):
+            continue
+        path = f"{WORKFLOWS}/{name}"
+        try:
+            title, push = push_filter(run(["git", "show", f"{sha}:{path}"]), path)
+        except RuntimeError as error:
+            raise RuntimeError(f"{path} at {sha[:9]}: {error}") from error
+        if push is None or not any(glob_regex(pattern).match(BRANCH) for pattern in push[0]):
+            continue
+        matched = [file for file in files if any(glob_regex(pattern).match(file) for pattern in push[1])]
+        if matched:
+            found[title] = matched
+    return found
+
+
+def wait_for_runs(sha, expected):
     waited = 0
-    while waited <= FIRST_RUN_SECONDS:
+    while True:
         runs = runs_of(sha)
-        if runs:
-            return runs
+        missing = sorted(set(expected) - {entry["workflowName"] for entry in runs})
+        if (runs and not missing) or waited >= FIRST_RUN_SECONDS:
+            return runs, missing
         time.sleep(20)
         waited += 20
-    return []
 
 
 def is_ancestor(older, newer):
@@ -104,7 +203,7 @@ def is_ancestor(older, newer):
 
 def earlier_runs(sha):
     runs = gh_json(["run", "list", "--branch", "main", "--workflow", "deltahdl", "--status", "completed",
-                    "--limit", "40", "--json", "databaseId,headSha,conclusion"]) or []
+                    "--limit", "40", "--json", "databaseId,headSha,conclusion"])
     return [entry for entry in runs if entry["headSha"] != sha and entry["conclusion"] in ("success", "failure")
             and is_ancestor(entry["headSha"], sha)]
 
@@ -385,6 +484,16 @@ def untested(run_ids, watch, unpassed):
     return 4
 
 
+def no_run(sha, expected, missing):
+    for title in missing:
+        say(f"{title} watches {', '.join(expected[title][:5])}, which this push changed, and started no run of {sha} "
+            "within five minutes.")
+    say(f"VERDICT: NO RUN ({', '.join(missing)})")
+    say(f"Next: close no issue on this push. While main is still at {sha}, start each workflow above with gh workflow "
+        f"run <its file> --ref main and judge {sha} again; if it still starts no run, report that to the user.")
+    return 5
+
+
 def early_red(sha, watch):
     say(f"VERDICT: RED, EARLY ({len(watch.failed)} job(s) failed while the run goes on)")
     say("Next: trace each failure above now. Before pushing the fix, judge the whole run with "
@@ -403,15 +512,21 @@ def main():
         return 2
     slug = run(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).strip()
     say(f"Watching the runs of {sha}.")
-    runs = wait_for_runs(sha)
+    expected = watching(sha)
+    runs, missing = wait_for_runs(sha, expected)
+    if missing:
+        return no_run(sha, expected, missing)
     if not runs:
-        say("No workflow started within five minutes: the push touched no path a workflow watches.")
+        say("No workflow watches a file this push changed, and none started within five minutes.")
         say("VERDICT: CLEAN (no run)")
         return 0
+    seen = ", ".join(str(entry["databaseId"]) for entry in runs)
     earlier = earlier_runs(sha)
     watch = Watch(slug, lambda: preexisting(slug, earlier))
     while True:
         runs = runs_of(sha)
+        if not runs:
+            raise RuntimeError(f"gh run list printed no run of {sha} after runs {seen} had started")
         watch.sweep(runs)
         if all(entry["status"] == "completed" for entry in runs):
             break
