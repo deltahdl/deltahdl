@@ -9,7 +9,7 @@ POLL_SECONDS = 60
 FIRST_RUN_SECONDS = 300
 HISTORY = 5
 RETRIES = 4
-JOB_PAGE = 100
+JOB_PAGES = (100, 50, 25, 5, 1)
 DETAIL_LINES = 80
 FAILED = {"failure", "timed_out", "startup_failure", "action_required"}
 TIERS = ("assert-coverage-unit-tests", "assert-coverage-integration-tests", "assert-coverage-e2e-tests")
@@ -53,15 +53,26 @@ def gh_json(arguments):
     return json.loads(run(["gh", *arguments]) or "null")
 
 
+def attempt(arguments):
+    result = subprocess.run(arguments, capture_output=True, text=True, errors="replace", check=False)
+    return result.stdout if result.returncode == 0 else None
+
+
 def jobs_of(slug, run_id):
-    jobs, page = [], 1
+    jobs, sizes = [], list(JOB_PAGES)
     while True:
-        listing = gh_json(["api", f"repos/{slug}/actions/runs/{run_id}/jobs?per_page={JOB_PAGE}&page={page}",
-                           "--jq", "[.jobs[] | {id, name, status, conclusion}]"])
-        jobs.extend(listing)
-        if len(listing) < JOB_PAGE:
+        size = sizes[0]
+        arguments = ["gh", "api", f"repos/{slug}/actions/runs/{run_id}/jobs?per_page={size}&page={len(jobs) // size + 1}",
+                     "--jq", "[.jobs[] | {id, name, status, conclusion}]"]
+        listing = run(arguments) if len(sizes) == 1 else attempt(arguments)
+        if listing is None:
+            sizes.pop(0)
+            say(f"GitHub refused a page of {size} jobs of run {run_id}; asking for {sizes[0]} at a time.")
+            continue
+        page = json.loads(listing or "null") or []
+        jobs.extend(page)
+        if len(page) < size:
             return jobs
-        page += 1
 
 
 def job_log(slug, job_id):
