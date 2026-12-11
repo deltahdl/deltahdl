@@ -452,11 +452,11 @@ def open_takeovers(root):
         cwd=root, capture_output=True, text=True, check=False,
     )
     if listing.returncode != 0:
-        return None
+        return None, f"gh exited with status {listing.returncode}: {listing.stderr.strip()[:300]}"
     try:
-        return sorted(json.loads(listing.stdout or "[]"), key=lambda issue: issue["number"])
-    except ValueError:
-        return None
+        return sorted(json.loads(listing.stdout), key=lambda issue: issue["number"]), None
+    except ValueError as error:
+        return None, f"gh printed what is not JSON ({error}): {listing.stdout[:200]!r}"
 
 
 def names_file(title, names):
@@ -464,10 +464,10 @@ def names_file(title, names):
 
 
 def takeover_problems(root, texts):
-    issues = open_takeovers(root)
-    if issues is None:
-        return [f"The hook could not list the open {TAKEOVER_LABEL} issues with gh, so it cannot tell whether one "
-                "must take this problem over; run the command again once gh works."]
+    issues, failure = open_takeovers(root)
+    if failure is not None:
+        return [f"The hook could not list the open {TAKEOVER_LABEL} issues with gh ({failure}), so it cannot tell "
+                "whether one must take this problem over; run the command again once gh works."]
     if not issues:
         return []
     names = {Path(name).name for _, text in texts for name in NAMED_FILE.findall(text)}
