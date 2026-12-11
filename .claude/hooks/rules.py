@@ -81,10 +81,7 @@ A command now runs in the background:
 
 
 def read_input():
-    try:
-        return json.load(sys.stdin)
-    except ValueError:
-        return {}
+    return json.load(sys.stdin)
 
 
 def from_agent(data):
