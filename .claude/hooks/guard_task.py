@@ -3,6 +3,12 @@ import sys
 
 import rules
 
+NO_SCRATCHPAD = (
+    "The finished-task check cannot run: this event names no scratchpad, so guard_task.py has nowhere to record "
+    "a task marked completed and cannot hold the turn open while one is left in the list. Delete each completed task "
+    "yourself."
+)
+
 
 def pending_path(data):
     scratch = rules.scratch_dir(data)
@@ -10,14 +16,12 @@ def pending_path(data):
 
 
 def load(path):
-    if path is None or not path.is_file():
+    if not path.is_file():
         return []
     return list(json.loads(path.read_text()))
 
 
 def save(path, ids):
-    if path is None:
-        return
     if ids:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(sorted(set(ids))))
@@ -39,20 +43,21 @@ def hook_post():
     if not task or status not in ("completed", "deleted"):
         return
     path = pending_path(data)
-    ids = [i for i in load(path) if i != task]
     if status == "completed":
-        ids.append(task)
-        rules.emit_context(
-            "PostToolUse",
-            [f'Task #{task} is completed. Now delete it: call TaskUpdate on #{task} with status "deleted", '
-             "so the task list shows only the work that is left."],
-        )
-    save(path, ids)
+        told = [f'Task #{task} is completed. Now delete it: call TaskUpdate on #{task} with status "deleted", '
+                "so the task list shows only the work that is left."]
+        rules.emit_context("PostToolUse", told + ([NO_SCRATCHPAD] if path is None else []))
+    if path is not None:
+        save(path, [i for i in load(path) if i != task] + ([task] if status == "completed" else []))
 
 
 def hook_stop():
     data = rules.read_input()
-    ids = load(pending_path(data))
+    path = pending_path(data)
+    if path is None:
+        print(json.dumps({"systemMessage": NO_SCRATCHPAD}))
+        return
+    ids = load(path)
     if ids:
         reason = (
             f"Task {describe(ids)} is marked completed but not deleted. Call TaskUpdate with status "
