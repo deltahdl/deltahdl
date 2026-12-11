@@ -91,14 +91,18 @@ def c_comment_lines(text, cpp):
     return lines
 
 
+class Unreadable(ValueError):
+    pass
+
+
 def python_comment_lines(text):
     lines = set()
     try:
         for token in tokenize.generate_tokens(io.StringIO(text).readline):
             if token.type == tokenize.COMMENT and not (token.start[0] == 1 and token.string.startswith("#!")):
                 lines.add(token.start[0])
-    except (tokenize.TokenError, SyntaxError):
-        pass
+    except (tokenize.TokenError, SyntaxError) as error:
+        raise Unreadable(f"Python's tokenize stopped: {error}") from error
     return lines
 
 

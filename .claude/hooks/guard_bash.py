@@ -263,7 +263,10 @@ def comment_problems(path, content, added):
     in_scope = path.startswith(COMMENT_SCOPE) or path in COMMENT_FILES
     if not in_scope or Path(path).name in COMMENT_EXEMPT or path in COMMENT_EXEMPT_PATHS:
         return []
-    found = sorted(comments.comment_lines(path, content) & added)
+    try:
+        found = sorted(comments.comment_lines(path, content) & added)
+    except comments.Unreadable as error:
+        return [f"{path} cannot be read for comments ({error}); fix it so that it parses, then commit."]
     if not found:
         return []
     shown = ", ".join(str(number) for number in found[:10])
