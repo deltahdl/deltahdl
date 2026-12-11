@@ -6,6 +6,7 @@ import sys
 import time
 
 POLL_SECONDS = 60
+FIRST_RETRY_SECONDS = 15
 FIRST_RUN_SECONDS = 300
 HISTORY = 5
 RETRIES = 4
@@ -43,27 +44,33 @@ def say(text):
     print(text, flush=True)
 
 
-def run(arguments, check=True):
-    for attempt in range(RETRIES):
-        result = subprocess.run(arguments, capture_output=True, text=True, errors="replace", check=False)
-        if result.returncode == 0 or not check:
+def run(arguments, stdin=None):
+    for number in range(RETRIES):
+        result = subprocess.run(arguments, input=stdin, capture_output=True, text=True, errors="replace", check=False)
+        if result.returncode == 0:
             return result.stdout
-        if attempt + 1 < RETRIES:
-            time.sleep(15)
-    raise RuntimeError(f"{' '.join(arguments[:4])} failed: {result.stderr.strip()[:300]}")
+        if number + 1 < RETRIES:
+            time.sleep(FIRST_RETRY_SECONDS * 2 ** number)
+    raise RuntimeError(f"{' '.join(arguments[:4])} failed {RETRIES} times, the last with exit status "
+                       f"{result.returncode}: {result.stderr.strip()[:300]}")
 
 
-def gh_json(arguments):
-    text = run(["gh", *arguments])
+def parsed(text, what):
     try:
         return json.loads(text)
     except ValueError as error:
-        raise RuntimeError(f"gh {' '.join(arguments[:3])} printed what is not JSON ({error}): {text[:200]!r}") from error
+        raise RuntimeError(f"{what} printed what is not JSON ({error}): {text[:200]!r}") from error
+
+
+def gh_json(arguments):
+    return parsed(run(["gh", *arguments]), f"gh {' '.join(arguments[:3])}")
 
 
 def attempt(arguments):
     result = subprocess.run(arguments, capture_output=True, text=True, errors="replace", check=False)
-    return result.stdout if result.returncode == 0 else None
+    if result.returncode == 0:
+        return result.stdout, None
+    return None, f"exit status {result.returncode}: {result.stderr.strip()[:300]}"
 
 
 def jobs_of(slug, run_id):
@@ -72,12 +79,12 @@ def jobs_of(slug, run_id):
         size = sizes[0]
         arguments = ["gh", "api", f"repos/{slug}/actions/runs/{run_id}/jobs?per_page={size}&page={len(jobs) // size + 1}",
                      "--jq", "[.jobs[] | {id, name, status, conclusion}]"]
-        listing = run(arguments) if len(sizes) == 1 else attempt(arguments)
+        listing, failure = (run(arguments), None) if len(sizes) == 1 else attempt(arguments)
         if listing is None:
             sizes.pop(0)
-            say(f"GitHub refused a page of {size} jobs of run {run_id}; asking for {sizes[0]} at a time.")
+            say(f"GitHub refused a page of {size} jobs of run {run_id} ({failure}); asking for {sizes[0]} at a time.")
             continue
-        page = json.loads(listing or "null") or []
+        page = parsed(listing, f"the page of {size} jobs of run {run_id} after {len(jobs)}")
         jobs.extend(page)
         if len(page) < size:
             return jobs
@@ -85,8 +92,8 @@ def jobs_of(slug, run_id):
 
 def job_log(slug, job_id):
     token = run(["gh", "auth", "token"]).strip()
-    text = run(["curl", "-sL", "-H", f"Authorization: Bearer {token}",
-                f"https://api.github.com/repos/{slug}/actions/jobs/{job_id}/logs"], check=False)
+    text = run(["curl", "-sSfL", "-H", "@-", f"https://api.github.com/repos/{slug}/actions/jobs/{job_id}/logs"],
+               stdin=f"Authorization: Bearer {token}\n")
     return [STAMP.sub("", line) for line in text.splitlines()]
 
 
@@ -237,7 +244,7 @@ def coverage_base(slug, sha, earlier):
 
 
 def added_lines(base, sha):
-    diff = run(["git", "diff", "-U0", base, sha], check=False)
+    diff = run(["git", "diff", "-U0", base, sha])
     added, text, path = {}, {}, None
     for line in diff.splitlines():
         if line.startswith("+++ "):
@@ -341,7 +348,7 @@ class Push:
 
     def source(self, path):
         if path not in self.sources:
-            self.sources[path] = run(["git", "show", f"{self.sha}:{path}"], check=False)
+            self.sources[path] = run(["git", "show", f"{self.sha}:{path}"])
         return self.sources[path]
 
     def gap_file(self, number, signature):
