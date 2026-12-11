@@ -265,7 +265,17 @@ def hook_stop():
     state = load(scratch)
     if state is None:
         return
-    if any((task.get("status") or "").lower() not in TERMINAL for task in data.get("background_tasks") or []):
+    tasks = data.get("background_tasks")
+    if not isinstance(tasks, list) or not all(isinstance(task, dict) and isinstance(task.get("status"), str)
+                                              for task in tasks):
+        print(json.dumps({"systemMessage": (
+            f"Autopilot's Stop hook cannot tell whether a background command runs: the event's background_tasks is "
+            f"{json.dumps(tasks)[:200]}, not a list of tasks that each carry a status. Claude Code leaves the field "
+            "out when it cannot reach its task registry. The turn ends here rather than looping; the check runs again "
+            "at the end of the next turn."
+        )}))
+        return
+    if any(task["status"].lower() not in TERMINAL for task in tasks):
         return
     try:
         left, held = end_check_with_retries(state)
