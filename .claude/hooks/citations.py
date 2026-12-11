@@ -10,6 +10,7 @@ CACHE = Path.home() / ".cache" / "deltahdl-lrm"
 LEDGER = "lrm_read.txt"
 WORK = "lrm_work.json"
 CHANGE_SCOPE = ("src/", "test/", "lib/")
+MESSAGE_SCOPE = ("src/", "lib/cpp/", "test/src/")
 SHOWN_LIMIT = 25000
 DEFAULT_DOC = "1800-2023"
 UVM_DOC = "1800.2-2020"
@@ -44,7 +45,6 @@ BEHAVIOUR = re.compile(
     r"counts?|counted|assigns?|assigned|builds?|built|walks?|walked|expects?)\b",
     re.I,
 )
-CASE_ITEM = re.compile(r"[-*]\s+\[[ xX]\]\s")
 REQUIREMENT = re.compile(
     r"\b(?:requires?|required|requiring|forbids?|forbidden|allows?|allowed|permits?|permitted|demands?|"
     r"asks? for|says?|states?|defines?|makes?|bars?|is due|are due)\b",
@@ -305,16 +305,11 @@ def uncited_problems(label, text):
     return problems
 
 
-def behaviour_problems(label, text, issue=False):
-    problems, section = [], ""
+def behaviour_problems(label, text):
+    problems = []
     for block in BLOCK_END.split(text):
         block = " ".join(block.split())
-        if block.startswith("#"):
-            section = block.lstrip("#").strip().lower()
-            continue
-        if issue and (CASE_ITEM.match(block) or section == "where it is tested"):
-            continue
-        if not block:
+        if not block or block.startswith("#"):
             continue
         if LABEL.match(block):
             problems.append(
@@ -373,39 +368,6 @@ def diff_problems(data, entries):
     return problems
 
 
-def last_answer(transcript):
-    entries = []
-    for line in Path(transcript).read_text(errors="replace").splitlines():
-        try:
-            entries.append(json.loads(line))
-        except ValueError:
-            continue
-    texts = []
-    for entry in reversed(entries):
-        message = entry.get("message") or {}
-        content = message.get("content")
-        if entry.get("type") == "system" and entry.get("subtype") in ("stop_hook_summary", "compact_boundary"):
-            break
-        if entry.get("type") == "user" and not entry.get("isMeta"):
-            if isinstance(content, str) or any(isinstance(b, dict) and b.get("type") == "text" for b in content or []):
-                break
-            continue
-        if entry.get("type") == "assistant" and isinstance(content, list):
-            texts += [b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"]
-    return "\n\n".join(reversed(texts))
-
-
-def hook_stop():
-    data = rules.read_input()
-    transcript = data.get("transcript_path")
-    if not transcript or not Path(transcript).is_file():
-        return
-    answer = last_answer(transcript)
-    problems = text_problems(data, "The answer", answer, normative=True) + behaviour_problems("The answer", answer)
-    if problems:
-        print(json.dumps({"decision": "block", "reason": "\n".join(problems + [rules.LRM_RULES])}))
-
-
 def hook_record():
     data = rules.read_input()
     if rules.from_agent(data):
@@ -424,4 +386,4 @@ def hook_prompt():
 
 
 if __name__ == "__main__":
-    {"hook-stop": hook_stop, "hook-record": hook_record, "hook-prompt": hook_prompt}[sys.argv[1]]()
+    {"hook-record": hook_record, "hook-prompt": hook_prompt}[sys.argv[1]]()

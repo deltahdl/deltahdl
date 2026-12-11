@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: b425c181-0dc9-4105-9628-ad8462acdd57
-  modified: 2026-12-08T01:38:03.463Z
+  modified: 2026-12-11T04:04:38.057Z
 ---
 
 # The LRM is the source of truth
@@ -38,4 +38,8 @@ A clause number set beside a claim, as in "§26.3: the name binds to base::row_t
 
 **Why:** On 2026-12-08, minutes after the note above was saved, the user saw the next explanation still written as clause-labelled lines, "§6.18 and §6.22.1 (b): …", and said such a sentence means nothing; what counts is a sentence saying deltahdl does Y against a subclause that says to do X.
 
-**How to apply:** Before writing a claim about the standard, print the clause with `python3 .claude/scripts/lrm.py show <clause>` (`--doc 1800.2-2020` for UVM; `search <regex>` finds where a term appears) and find the sentence. If it is not there, write that the standard does not say, and stop there. Hooks enforce this, since a memory is not always recalled: the rule's text arrives with every prompt, commit, gh issue command, first edit and compaction, and a commit message, issue text, new `Subclause("…")` or answer that cites a clause not printed whole since the last compaction is refused, as is a sentence stating a requirement with no clause, and, through `behaviour_problems` in `.claude/hooks/citations.py`, an answer, commit or issue block that says what deltahdl, a test or a run does without all three parts of the comparison (a clause, what it requires, a verdict), or any line that opens with a clause as its label. Since 2026-12-08 `LRM_RULES` in `.claude/hooks/rules.py` states the comparison form and that it holds in the reasoning, so it arrives after every compaction whether or not this file is recalled.
+**How to apply:** Before writing a claim about the standard, print the clause with `python3 .claude/scripts/lrm.py show <clause>` (`--doc 1800.2-2020` for UVM; `search <regex>` finds where a term appears) and find the sentence. If it is not there, write that the standard does not say, and stop there. The rule's text arrives with every prompt, commit, gh issue command, first edit and compaction, since a memory is not always recalled, and a new `Subclause("…")` citing a clause not printed whole since the last compaction is refused. The text checks in `.claude/hooks/citations.py` run only on the message of a commit that changes `src/`, `lib/cpp/` or `test/src/`. In that message the hook refuses a clause not printed whole, a sentence stating a requirement with no clause, a block that says what deltahdl, a test or a run does without all three parts of the comparison (`behaviour_problems`), and a line that opens with a clause as its label. Answers and issue text still follow this rule, but no hook checks them.
+
+**Why:** On 2026-12-10 the checks refused text about Claude's own hooks and scripts five times, in answers and issue bodies, and each refusal cleared by rewording alone (#9312). The user decided the checks belong only where deltahdl's code changes, and removed them from answers and issues. Widening them again is the user's call ([[rules-are-weighed-in-three-tiers]]).
+
+Since 2026-12-08 `LRM_RULES` in `.claude/hooks/rules.py` states the comparison form and that it holds in the reasoning, so it arrives after every compaction whether or not this file is recalled.

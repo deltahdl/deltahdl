@@ -26,7 +26,6 @@ COMMIT = re.compile(GIT + r"commit\b", re.M)
 PUSH = re.compile(GIT + r"push\b", re.M)
 ADD = re.compile(GIT + r"add\s+([^;&|\n<>]+)", re.M)
 GH_ISSUE = re.compile(COMMAND_START + r"gh\s+issue\s+(create|edit|view|close|reopen|comment)\b([^;&|\n]*)", re.M)
-ISSUE_TEXT_VERBS = {"create", "edit", "comment", "close", "reopen"}
 TEXT_OPTIONS = {"--body": "body", "-b": "body", "--title": "title", "-t": "title", "--comment": "comment", "-c": "comment"}
 FILE_OPTIONS = {"--body-file", "-F"}
 CONTROL = {";", "&&", "||", "|", "&", "<<", "<<-", "(", ")"}
@@ -350,11 +349,12 @@ def change_findings(data, command, root):
     visible = outside_heredocs(command)
     if COMMIT.search(visible):
         message = commit_message(command, visible, root)
+        entries = commit_entries(visible, root)
         if message is not None:
             problems += message_problems("The commit message", message)
-            problems += citations.text_problems(data, "The commit message", message, normative=True)
-            problems += citations.behaviour_problems("The commit message", message)
-        entries = commit_entries(visible, root)
+            if any(path.startswith(citations.MESSAGE_SCOPE) for path, _, _, _ in entries):
+                problems += citations.text_problems(data, "The commit message", message, normative=True)
+                problems += citations.behaviour_problems("The commit message", message)
         found, noted = tree_findings(root, entries)
         problems += found + citations.diff_problems(data, entries)
         problems += scope_commit_problems(data, message, entries, visible, root)
@@ -483,11 +483,11 @@ def create_problems(command, root):
     return takeover_problems(root, [("body", command)]) if creates_issue(command) else []
 
 
-def issue_text_problems(data, command, root):
+def issue_create_problems(data, command, root):
     problems = []
     visible = outside_heredocs(command)
     for found in GH_ISSUE.finditer(visible):
-        if found.group(1) not in ISSUE_TEXT_VERBS:
+        if found.group(1) != "create":
             continue
         start = visible.find("gh", found.start())
         lexer = shlex.shlex(command[start:], posix=True, punctuation_chars=";&|<>()")
@@ -504,13 +504,7 @@ def issue_text_problems(data, command, root):
             continue
         prior = prior_writes(command, start, Path(data.get("cwd") or root), root)
         texts, unread = option_texts(command, start, tokens, stop, prior)
-        problems += unread
-        if found.group(1) == "create":
-            problems += takeover_problems(root, texts)
-        for kind, text in texts:
-            problems += citations.text_problems(data, f"The issue {kind}", text, normative=kind != "title")
-            if kind in ("body", "comment"):
-                problems += citations.behaviour_problems(f"The issue {kind}", text, issue=True)
+        problems += unread + takeover_problems(root, texts)
     return problems
 
 
@@ -865,7 +859,7 @@ def main():
     root = rules.project_dir(data)
     problems = short_sha_problems(command)
     found, blocks, scoped = change_findings(data, command, root)
-    problems += found + issue_text_problems(data, command, root) + write_problems(data, command)
+    problems += found + issue_create_problems(data, command, root) + write_problems(data, command)
     problems += create_problems(command, root)
     problems = list(dict.fromkeys(problems))
     blocks += issue_blocks(data, command) + touch_blocks(data, command)

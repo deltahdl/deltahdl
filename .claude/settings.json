@@ -97,11 +97,6 @@
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/citations.py\" hook-stop",
-            "timeout": 60
-          },
-          {
-            "type": "command",
             "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_task.py\" hook-stop",
             "timeout": 30
           }

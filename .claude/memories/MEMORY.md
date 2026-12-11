@@ -81,7 +81,7 @@ session and the files are recalled by relevance.
 
 ## Rules delivery
 
-- [Rules arrive through hooks](rules-arrive-through-hooks.md) — a checkable rule is blocked, and every other rule's text is shown at its commit, push, gh issue command, first edit, background command or compaction; nothing is left to memory or a timed reminder.
+- [Rules arrive through hooks](rules-arrive-through-hooks.md) — a checkable rule is blocked, save the citation checks, which by the user's choice run only on the message of a commit changing src/, lib/cpp/ or test/src/; every other rule's text is shown at its commit, push, gh issue command, first edit, background command or compaction; nothing is left to memory or a timed reminder.
 - [A continue reminder runs only with autopilot](a-continue-reminder-runs-only-with-autopilot.md) — while autopilot is on keep one recurring cron saying to carry on, because a broken-off response runs no Stop hook; stopping autopilot deletes it, and none is scheduled while autopilot is off.
 
 ## Issues
