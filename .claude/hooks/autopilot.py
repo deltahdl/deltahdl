@@ -2,6 +2,7 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import rules
@@ -9,6 +10,9 @@ import rules
 STATE_NAME = "autopilot.json"
 TERMINAL = {"completed", "failed", "killed", "stopped", "cancelled", "canceled", "error"}
 WAITING_LABELS = {"needs decision"}
+RETRY_DELAYS = (2, 4, 8, 16, 32)
+END_CHECK_BUDGET = 100
+END_CHECK_ERRORS = (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError, KeyError)
 
 GROUPING = (
     "Before solving, group the listed issues: a group holds the first issue, the other issues of its subclause, "
@@ -93,8 +97,12 @@ def save(scratch, state):
     state_path(scratch).write_text(json.dumps(state, indent=2) + "\n")
 
 
-def gh(arguments):
-    return subprocess.run(["gh", *arguments], capture_output=True, text=True, check=True).stdout
+def gh(arguments, deadline=None):
+    command = ["gh", *arguments]
+    timeout = None if deadline is None else deadline - time.monotonic()
+    if timeout is not None and timeout <= 0:
+        raise subprocess.TimeoutExpired(command, 0)
+    return subprocess.run(command, capture_output=True, text=True, check=True, timeout=timeout).stdout
 
 
 def list_command(form, args):
@@ -145,19 +153,19 @@ def add_group(args):
     print(json.dumps(state["group"]))
 
 
-def group_left(state):
+def group_left(state, deadline=None):
     left = []
     skip = set(state.get("skip_labels", []))
     for number in state["group"]:
-        info = json.loads(gh(["issue", "view", str(number), "--json", "state,labels"]))
+        info = json.loads(gh(["issue", "view", str(number), "--json", "state,labels"], deadline))
         labels = {label["name"] for label in info["labels"]}
         if info["state"] != "CLOSED" and not labels & skip:
             left.append(f"#{number}")
     return left
 
 
-def list_left(state):
-    output = gh(state["list_command"]).strip()
+def list_left(state, deadline=None):
+    output = gh(state["list_command"], deadline).strip()
     try:
         parsed = json.loads(output) if output else None
     except ValueError:
@@ -169,26 +177,26 @@ def list_left(state):
     return [] if parsed is None else [str(parsed)]
 
 
-def remaining(state):
+def remaining(state, deadline=None):
     if state.get("group"):
-        return group_left(state)
-    return list_left(state)
+        return group_left(state, deadline)
+    return list_left(state, deadline)
 
 
-def blockers(number, waiting):
+def blockers(number, waiting, deadline=None):
     listing = json.loads(gh(["api", f"repos/{{owner}}/{{repo}}/issues/{number}/dependencies/blocked_by",
-                             "--jq", "[.[] | {number, state, labels: [.labels[].name]}]"]) or "[]")
+                             "--jq", "[.[] | {number, state, labels: [.labels[].name]}]"], deadline) or "[]")
     return [f"#{entry['number']}" for entry in listing if entry["state"] == "open" and set(entry["labels"]) & waiting]
 
 
-def held_for_a_person(state, left):
+def held_for_a_person(state, left, deadline=None):
     waiting = WAITING_LABELS | set(state.get("skip_labels", []))
     held = {}
     for item in left:
         number = item.lstrip("#")
         if not number.isdigit():
             return {}
-        found = blockers(number, waiting)
+        found = blockers(number, waiting, deadline)
         if not found:
             return {}
         held[item] = found
@@ -218,11 +226,38 @@ def block(reason):
     print(json.dumps({"decision": "block", "reason": reason}))
 
 
+def describe(error):
+    if isinstance(error, subprocess.CalledProcessError):
+        detail = (error.stderr or "").strip() or f"exit status {error.returncode}"
+        return f"{' '.join(error.cmd)}: {detail}"
+    if isinstance(error, subprocess.TimeoutExpired):
+        return f"{' '.join(error.cmd)}: no answer before the end check's {END_CHECK_BUDGET}-second budget ran out"
+    return f"{type(error).__name__}: {error}"
+
+
+class EndCheckFailed(Exception):
+    def __init__(self, attempts, error):
+        super().__init__(f"{attempts} {'try' if attempts == 1 else 'tries'}; the last failed with {describe(error)}")
+
+
+def end_check(state, deadline):
+    left = remaining(state, deadline)
+    return left, (held_for_a_person(state, left, deadline) if left else {})
+
+
+def end_check_with_retries(state):
+    deadline = time.monotonic() + END_CHECK_BUDGET
+    for attempt, delay in enumerate((*RETRY_DELAYS, None), start=1):
+        try:
+            return end_check(state, deadline)
+        except END_CHECK_ERRORS as error:
+            if delay is None or time.monotonic() + delay >= deadline:
+                raise EndCheckFailed(attempt, error) from error
+        time.sleep(delay)
+
+
 def hook_stop():
-    try:
-        data = json.load(sys.stdin)
-    except ValueError:
-        return
+    data = json.load(sys.stdin)
     scratch = data.get("scratchpad_dir")
     state = load(scratch)
     if state is None:
@@ -230,13 +265,12 @@ def hook_stop():
     if any((task.get("status") or "").lower() not in TERMINAL for task in data.get("background_tasks") or []):
         return
     try:
-        left = remaining(state)
-        held = held_for_a_person(state, left) if left else {}
-    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
-        block(
-            f"Autopilot's end check failed ({error}). Run python3 .claude/hooks/autopilot.py show --scratch {scratch}, "
-            "then continue with the next step."
-        )
+        left, held = end_check_with_retries(state)
+    except EndCheckFailed as failure:
+        print(json.dumps({"systemMessage": (
+            f"Autopilot's end check failed after {failure}. The turn ends here rather than looping. Autopilot stays "
+            "on, and the check runs again at the end of the next turn, whether the continue reminder or you start it."
+        )}))
         return
     if held:
         return
