@@ -205,7 +205,12 @@ def wait_for_runs(sha, expected):
 
 
 def is_ancestor(older, newer):
-    return subprocess.run(["git", "merge-base", "--is-ancestor", older, newer], capture_output=True, check=False).returncode == 0
+    result = subprocess.run(["git", "merge-base", "--is-ancestor", older, newer],
+                            capture_output=True, text=True, errors="replace", check=False)
+    if result.returncode in (0, 1):
+        return result.returncode == 0
+    raise RuntimeError(f"git merge-base --is-ancestor {older} {newer} exited with status {result.returncode}: "
+                       f"{result.stderr.strip()[:300]}")
 
 
 def earlier_runs(sha):
