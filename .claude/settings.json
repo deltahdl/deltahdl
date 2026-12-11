@@ -102,17 +102,6 @@
           }
         ]
       }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/citations.py\" hook-prompt",
-            "timeout": 30
-          }
-        ]
-      }
     ]
   },
   "permissions": {

@@ -381,9 +381,5 @@ def hook_record():
         rules.emit_context("PostToolUse", notes)
 
 
-def hook_prompt():
-    rules.emit_context("UserPromptSubmit", [rules.LRM_RULES])
-
-
 if __name__ == "__main__":
-    {"hook-record": hook_record, "hook-prompt": hook_prompt}[sys.argv[1]]()
+    {"hook-record": hook_record}[sys.argv[1]]()
