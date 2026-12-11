@@ -13,6 +13,7 @@ Before this commit or push goes out:
 - Every case the issue lists has its test in this push, each forbidden form reported beside its nearest allowed form accepted without a report.
 - A test deleted or weakened: the commit says what it asserted, what the standard requires and which remaining test shows each of its correct cases.
 - Every branch the change adds has a test that takes it, and a guard is removed only after every caller of it has been read.
+- Nothing in the change hides a failure, wherever it sits in the repository: a failure ends in a raise, a non-zero exit or a report that reaches whoever must act, after at most a bounded retry with backoff; never a swallowed error, a fallback value, a skipped item, or a detour to another command that depends on the same broken thing.
 - One issue per push, together with the issues whose fixes edit the same function.
 - A commit touching src/, test/ or lib/ cites every clause declared with lrm.py work for it, each shown whole since the last compaction; the commit uses the declaration up, so the next change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: <reason>' instead, and every difference in it must be mechanical.
 - Read the whole change before it goes, and run its tests locally with python3 .claude/scripts/local_build.py (sync --stage <dir>, then test <target> --filter <case>) in the background; CI's run still gives the verdict.

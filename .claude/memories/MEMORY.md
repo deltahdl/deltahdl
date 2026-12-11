@@ -7,6 +7,10 @@ session and the files are recalled by relevance.
 
 - [Rules are weighed in three tiers](rules-are-weighed-in-three-tiers.md) — LRM adherence is the goal; the verbatim, copyright and gate rules are never weighed; everything else is method kept only while it serves the goal, and loosening any gate or hook is the user's call.
 
+## Failures
+
+- [Failures are never hidden](failures-are-never-hidden.md) — everywhere in the repository, hooks and scripts included, a failure ends in a raise, a non-zero exit or a report to whoever must act, after at most a bounded retry with backoff; never a swallowed error, a fallback value, a skipped item or a detour to another command that fails the same way.
+
 ## Commits and pushes
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking.
@@ -65,7 +69,6 @@ session and the files are recalled by relevance.
 
 ## Scripts and CI configuration
 
-- [Failing loudly in orchestrators](failing-loudly-in-orchestrators.md) — an orchestrator under `scripts/` raises or exits non-zero; it never skips and carries on.
 - [CI shows all output](ci-shows-all-output.md) — every step prints all its tools say: no quiet flags, no /dev/null.
 - [CI toolchain versions](ci-toolchain-versions.md) — every tool deltahdl.yml uses is the newest release, always, and every job runs on a `-latest` label, its name free of any OS version; what a new release turns red waits for a later session, never holds the version back.
 - [Never weakening a gate](never-weakening-a-gate.md) — fix a red gate in the code: no lowered threshold, disabled check, exempted name or `continue-on-error`.
