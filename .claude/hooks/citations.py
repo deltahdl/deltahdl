@@ -79,10 +79,7 @@ def ledger_path(data):
 def known_clauses():
     known = {}
     for path in CACHE.glob("*.index.json"):
-        try:
-            known[path.name.removesuffix(".index.json")] = set(json.loads(path.read_text()))
-        except ValueError:
-            continue
+        known[path.name.removesuffix(".index.json")] = set(json.loads(path.read_text()))
     return known
 
 
