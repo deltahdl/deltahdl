@@ -1,5 +1,6 @@
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
@@ -12,6 +13,7 @@ TERMINAL = {"completed", "failed", "killed", "stopped", "cancelled", "canceled",
 WAITING_LABELS = {"needs decision"}
 RETRY_DELAYS = (2, 4, 8, 16, 32)
 END_CHECK_BUDGET = 100
+ITEM_NUMBER = re.compile(r"#(\d+)$")
 END_CHECK_ERRORS = (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError, KeyError)
 
 GROUPING = (
@@ -166,15 +168,16 @@ def group_left(state, deadline=None):
 
 def list_left(state, deadline=None):
     output = gh(state["list_command"], deadline).strip()
-    try:
-        parsed = json.loads(output) if output else None
-    except ValueError:
+    if state["form"] == "bysubclause":
         return output.splitlines()
-    if isinstance(parsed, dict):
-        parsed = parsed.get("issues") or []
-    if isinstance(parsed, list):
-        return [f"#{entry['number']}" if isinstance(entry, dict) else str(entry) for entry in parsed]
-    return [] if parsed is None else [str(parsed)]
+    parsed = json.loads(output)
+    if parsed is None:
+        return []
+    if isinstance(parsed, dict) and isinstance(parsed.get("issues"), list):
+        parsed = parsed["issues"]
+    if not isinstance(parsed, list) or not all(isinstance(entry, dict) and "number" in entry for entry in parsed):
+        raise ValueError(f"the {state['form']} list printed {output[:200]!r}, which is not a list of issues")
+    return [f"#{entry['number']}" for entry in parsed]
 
 
 def remaining(state, deadline=None):
@@ -185,7 +188,7 @@ def remaining(state, deadline=None):
 
 def blockers(number, waiting, deadline=None):
     listing = json.loads(gh(["api", f"repos/{{owner}}/{{repo}}/issues/{number}/dependencies/blocked_by",
-                             "--jq", "[.[] | {number, state, labels: [.labels[].name]}]"], deadline) or "[]")
+                             "--jq", "[.[] | {number, state, labels: [.labels[].name]}]"], deadline))
     return [f"#{entry['number']}" for entry in listing if entry["state"] == "open" and set(entry["labels"]) & waiting]
 
 
@@ -193,10 +196,10 @@ def held_for_a_person(state, left, deadline=None):
     waiting = WAITING_LABELS | set(state.get("skip_labels", []))
     held = {}
     for item in left:
-        number = item.lstrip("#")
-        if not number.isdigit():
-            return {}
-        found = blockers(number, waiting, deadline)
+        number = ITEM_NUMBER.search(item)
+        if number is None:
+            raise ValueError(f"the work-left item {item!r} names no issue number")
+        found = blockers(number.group(1), waiting, deadline)
         if not found:
             return {}
         held[item] = found
