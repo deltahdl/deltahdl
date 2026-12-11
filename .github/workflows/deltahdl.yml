@@ -2626,7 +2626,7 @@ jobs:
       - name: Integration tests
         run: >-
           ctest --test-dir build/test/src/integration --verbose --timeout 60
-          --exclude-regex '_NOT_BUILT'
+          --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
       matrix:
@@ -2695,7 +2695,7 @@ jobs:
           -exec chmod +x {} +
       - name: Integration tests
         run: >-
-          ctest --test-dir build/test/src/integration --verbose --timeout 60
+          ctest --test-dir build/test/src/integration --verbose --timeout 60 --no-tests=error
   integration-test-tsan:
     env:
       TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
@@ -2717,7 +2717,7 @@ jobs:
       - name: Integration tests
         run: >-
           ctest --test-dir build/test/src/integration --verbose --timeout 60
-          --exclude-regex '_NOT_BUILT'
+          --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
       matrix:
@@ -2781,7 +2781,7 @@ jobs:
       - name: Integration tests
         run: >-
           ctest --test-dir build/test/src/integration --verbose --timeout 60
-          --exclude-regex '_NOT_BUILT'
+          --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
       matrix:
@@ -2845,7 +2845,7 @@ jobs:
       - name: Integration tests
         run: >-
           ctest --test-dir build/test/src/integration --verbose --timeout 60
-          --exclude-regex '_NOT_BUILT'
+          --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
       matrix:
@@ -3739,7 +3739,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
-          --tests-from-file "$RUNNER_TEMP/cases"
+          --tests-from-file "$RUNNER_TEMP/cases" --no-tests=error
       - if: always()
         name: Report free space after tests
         run: df -h /
@@ -4105,7 +4105,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
-          --exclude-regex '_NOT_BUILT'
+          --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
       matrix:
@@ -4174,7 +4174,7 @@ jobs:
           -exec chmod +x {} +
       - name: Unit tests
         run: >-
-          ctest --test-dir build/test/src/unit --verbose --timeout 60
+          ctest --test-dir build/test/src/unit --verbose --timeout 60 --no-tests=error
   unit-test-tsan:
     env:
       TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
@@ -4196,7 +4196,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
-          --exclude-regex '_NOT_BUILT'
+          --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
       matrix:
@@ -4260,7 +4260,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
-          --exclude-regex '_NOT_BUILT'
+          --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
       matrix:
@@ -4324,7 +4324,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
-          --exclude-regex '_NOT_BUILT'
+          --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
       matrix:
