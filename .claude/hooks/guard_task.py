@@ -12,10 +12,7 @@ def pending_path(data):
 def load(path):
     if path is None or not path.is_file():
         return []
-    try:
-        return list(json.loads(path.read_text()))
-    except ValueError:
-        return []
+    return list(json.loads(path.read_text()))
 
 
 def save(path, ids):
