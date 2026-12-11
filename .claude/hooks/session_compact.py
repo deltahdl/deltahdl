@@ -23,7 +23,13 @@ def main():
         )
     if scratch is not None and (scratch / PUSH_STATE).is_file():
         text = (scratch / PUSH_STATE).read_text(errors="replace")
-        parts.append(f"The per-push state file {scratch / PUSH_STATE} reads:\n{text[:PUSH_STATE_LIMIT]}")
+        shown = text[:PUSH_STATE_LIMIT]
+        if len(text) > PUSH_STATE_LIMIT:
+            shown += (
+                f"\n[Cut: these are the first {PUSH_STATE_LIMIT} of its {len(text)} characters. "
+                f"Read {scratch / PUSH_STATE} whole before acting on it.]"
+            )
+        parts.append(f"The per-push state file {scratch / PUSH_STATE} reads:\n{shown}")
     parts.append(rules.LRM_RULES)
     parts.append(
         "The rules for commits, pushes, issues and each file arrive again at the commit, push, gh issue command "
