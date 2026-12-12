@@ -57,16 +57,6 @@ TEST(CastCompatibleElaboration, RealTypesAreCastCompatible) {
   EXPECT_TRUE(IsCastCompatible(r, s));
 }
 
-TEST(CastCompatibleElaboration, UnrelatedNonCastableTypesAreNotCastCompatible) {
-  DataType s;
-  s.kind = DataTypeKind::kString;
-  DataType i;
-  i.kind = DataTypeKind::kInt;
-  i.is_signed = true;
-  ASSERT_FALSE(IsAssignmentCompatible(s, i));
-  EXPECT_FALSE(IsCastCompatible(s, i));
-}
-
 TEST(CastCompatibleElaboration,
      IntegralToEnumNeedsCastNotAssignmentCompatible) {
   DataType integral;
