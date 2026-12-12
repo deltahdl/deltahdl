@@ -15,9 +15,9 @@ runs:
         export GIT_HTTP_LOW_SPEED_TIME=30
         repo=https://github.com/matus-chochlik/ctcache.git
         for n in 1 2 3 4 5; do
-          tag=$(timeout -k 30 60 git ls-remote --tags --refs "${repo}" |
-            sed 's#.*refs/tags/##' | sort -V | tail -1)
-          if [ -n "${tag}" ]; then
+          if tag=$(timeout -k 30 60 git ls-remote --tags --refs "${repo}" |
+            sed 's#.*refs/tags/##' | sort -V | tail -1) &&
+            [ -n "${tag}" ]; then
             echo "Installing ctcache ${tag}"
             if timeout -k 30 300 pip install "git+${repo}@${tag}"; then
               exit 0
