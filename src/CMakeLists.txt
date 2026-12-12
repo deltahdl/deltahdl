@@ -563,7 +563,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     synthesizer/liberty.cpp
     synthesizer/cell_map.cpp
     synthesizer/netlist_writer.cpp
-    synthesizer/adv_synth.cpp
     synthesizer/mem_infer.cpp
     elaborator/elaborator_bind.cpp
     elaborator/elaborator_bind_params.cpp

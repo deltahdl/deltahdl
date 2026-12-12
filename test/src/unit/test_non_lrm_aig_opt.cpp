@@ -1,9 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <cstdint>
 
-#include "synthesizer/adv_synth.h"
 #include "synthesizer/aig.h"
 #include "synthesizer/aig_opt.h"
 
@@ -113,60 +111,6 @@ TEST(AigOpt, RewritePreservesConstants) {
   g.AddOutput(AigGraph::kConstTrue);
   Rewrite(g);
   EXPECT_EQ(g.outputs[0], AigGraph::kConstTrue);
-}
-
-TEST(AdvSynth, RetimeForwardMovesLatch) {
-  AigGraph g;
-  auto a = g.AddInput();
-  auto b = g.AddInput();
-  auto and_lit = g.AddAnd(a, b);
-  g.AddLatch(and_lit);
-
-  ASSERT_EQ(g.latches.size(), 1);
-  size_t latch_count_before = g.latches.size();
-
-  uint32_t moved = RetimeForward(g);
-
-  EXPECT_GT(moved, 0u);
-  EXPECT_GT(g.latches.size(), latch_count_before);
-}
-
-TEST(AdvSynth, RetimeForwardNoOpWhenNoLatches) {
-  AigGraph g;
-  auto a = g.AddInput();
-  auto b = g.AddInput();
-  auto c = g.AddAnd(a, b);
-  g.AddOutput(c);
-
-  uint32_t moved = RetimeForward(g);
-  EXPECT_EQ(moved, 0u);
-  EXPECT_TRUE(g.latches.empty());
-}
-
-TEST(AdvSynth, RetimeForwardSkipsNonAndNextState) {
-  AigGraph g;
-  auto a = g.AddInput();
-  g.AddLatch(a);
-
-  ASSERT_EQ(g.latches.size(), 1);
-  uint32_t moved = RetimeForward(g);
-
-  EXPECT_EQ(moved, 0u);
-  EXPECT_EQ(g.latches.size(), 1);
-}
-
-TEST(AdvSynth, RetimeBackwardPreservesOutputs) {
-  AigGraph g;
-  auto a = g.AddInput();
-  auto b = g.AddInput();
-  auto c = g.AddAnd(a, b);
-  g.AddOutput(c);
-  g.AddLatch(c);
-
-  size_t output_count = g.outputs.size();
-  RetimeBackward(g);
-
-  EXPECT_EQ(g.outputs.size(), output_count);
 }
 
 }  // namespace
