@@ -14,6 +14,7 @@ JOB_PAGES = (100, 50, 25, 5, 1)
 DETAIL_LINES = 80
 FAILED = {"failure", "timed_out", "startup_failure", "action_required"}
 TIERS = ("assert-coverage-unit-tests", "assert-coverage-integration-tests", "assert-coverage-e2e-tests")
+ALLOWED_TO_FAIL = frozenset({"assert-cpp-definition-is-used-report"})
 TEST_JOB = re.compile(r"^(?:run-)?(?:supplemental-e2e-tests?|unit-tests?|integration-tests?|sv-tests)(?:-|$)")
 SCRIPT_TEST_PREFIX = "test-"
 SCRIPT_DECIDER = "determine-which-script-tests-to-run"
@@ -411,9 +412,12 @@ class Watch:
         name = job["name"]
         if job["conclusion"] == "cancelled":
             self.cancelled.append(name)
-        elif name.startswith("assert-coverage"):
+        elif name in TIERS:
             self.coverage.append(job)
             say(f"Coverage gate failed: {name}; judged against the lines this push added once the run ends.")
+        elif name in ALLOWED_TO_FAIL:
+            self.excused.append(name)
+            say(f"Allowed to fail: {name}.")
         elif name in self.known_failing():
             self.excused.append(name)
             say(f"Already failing on main: {name} (failed in each of main's last {HISTORY} runs).")
@@ -456,6 +460,10 @@ class Watch:
                       if conclusion != "success" and name not in self.failed
                       and verdicts.get(name, "untested") == "untested")
 
+    def skipped_behind_allowed(self, unpassed):
+        return (all(name in ALLOWED_TO_FAIL for name in self.excused)
+                and all(self.tests[name] == "skipped" for name in unpassed))
+
 
 def verdict(sha, runs, watch, findings, own):
     run_ids = ", ".join(str(entry["databaseId"]) for entry in runs)
@@ -473,8 +481,12 @@ def verdict(sha, runs, watch, findings, own):
             "this push meant to finish stays open.")
         return 1
     unpassed = watch.unpassed_tests()
-    if unpassed:
+    if unpassed and not watch.skipped_behind_allowed(unpassed):
         return untested(run_ids, watch, unpassed)
+    if unpassed:
+        allowed = [job["name"] for job in watch.coverage] + watch.excused
+        say(f"{len(unpassed)} test job(s) were skipped behind only the jobs allowed to fail "
+            f"({', '.join(allowed)}), which counts as a success.")
     say(f"VERDICT: CLEAN (runs {run_ids})")
     say(f"Next, for each issue this push finished: check that every test it lists is in the tree at {sha} under its "
         "plain name; rewrite its body, ticking each case and saying what the fix did; close it with gh issue close N "

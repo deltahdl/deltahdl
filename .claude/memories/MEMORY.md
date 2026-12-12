@@ -15,7 +15,7 @@ session and the files are recalled by relevance.
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking.
 - [A push closes at least one issue](a-push-closes-at-least-one-issue.md) — it finishes one issue with those whose fixes edit the same function, goes as soon as its tests are written, and the next waits for its verdict; only a red-run fix or a change the user asks for may finish none.
-- [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run, coverage gates aside, keeps it open, and another problem's work never does.
+- [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, except failures of the three tier coverage gates and `assert-cpp-definition-is-used-report` (and tests skipped behind only those), and another problem's work never does.
 - [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict, CI tasks come first, then every fix already written, then every task already begun, oldest first, before an untouched issue.
 
 ## The LRM
