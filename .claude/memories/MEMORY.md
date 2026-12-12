@@ -72,7 +72,7 @@ session and the files are recalled by relevance.
 
 - [CI shows all output](ci-shows-all-output.md) — every step prints all its tools say: no quiet flags, no /dev/null.
 - [CI toolchain versions](ci-toolchain-versions.md) — every tool deltahdl.yml uses is the newest release, always, and every job runs on a `-latest` label, its name free of any OS version; what a new release turns red waits for a later session, never holds the version back.
-- [Platform builds wait on the coverage gates](platform-builds-wait-on-the-coverage-gates.md) — the five platform and sanitizer builds run only once their coverage gates pass, even while those fail on every run; the user kept this on #2940 and #9112, so it is not asked again.
+- [Platform builds wait on the coverage gates](platform-builds-wait-on-the-coverage-gates.md) — the five platform and sanitizer builds run only once their coverage gates pass, even while those fail on every run; the user kept this on #2940 and #9112, so it is not asked again; nothing else waits on those jobs, and an issue whose cases sit in them closes on a CLEAN run.
 - [Never weakening a gate](never-weakening-a-gate.md) — fix a red gate in the code: no lowered threshold, disabled check, exempted name or `continue-on-error`.
 - [The test clang-tidy config mirrors the source one](clang-tidy-test-config-mirrors-src.md) — change `etc/clang_tidy/src.yml` and `test_src.yml` together.
 - [Local tidy naming warnings](local-tidy-naming-warnings.md) — since LLVM 23 every "local constant" naming warning, structured bindings included, fails CI; none is local noise, and only the user exempts a name in the config.
