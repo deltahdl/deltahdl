@@ -254,17 +254,6 @@ bool TryEvalQueueMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
   return false;
 }
 
-bool TryExecQueueMethodStmt(const Expr* expr, SimContext& ctx, Arena& arena) {
-  QueueCall call = ResolveQueueCall(expr, ctx, arena);
-  if (call.queue == nullptr) return false;
-  if (DispatchQueuePush(call.method, call.queue, expr, ctx, arena) ||
-      DispatchQueueDelete(call.method, call.queue, expr, ctx, arena)) {
-    AnnounceQueueChange(call.receiver, call.owner, ctx);
-    return true;
-  }
-  return false;
-}
-
 bool TryEvalQueueProperty(std::string_view var_name, std::string_view prop,
                           SimContext& ctx, Arena& arena, Logic4Vec& out) {
   auto* q = FindQueueOfName(var_name, ctx);

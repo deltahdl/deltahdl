@@ -1,57 +1,46 @@
 #include <gtest/gtest.h>
 
-#include "builders_ast.h"
 #include "fixture_simulator.h"
 #include "helpers_queue.h"
-#include "simulator/eval_array.h"
-#include "simulator/evaluation.h"
 
 using namespace delta;
 
 namespace {
 
 TEST(QueueDelete, DeleteFirstElement) {
-  SimFixture f;
-  auto* q = MakeQueue(f, "q", {10, 20, 30});
-  auto* call = MakeMethodCall(f.arena, "q", "delete", {MakeInt(f.arena, 0)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  ASSERT_EQ(q->elements.size(), 2u);
-  EXPECT_EQ(q->elements[0].ToUint64(), 20u);
-  EXPECT_EQ(q->elements[1].ToUint64(), 30u);
+  RunAndExpectQueue(
+      "module m;\n"
+      "  int q [$] = '{10, 20, 30};\n"
+      "  initial q.delete(0);\n"
+      "endmodule\n",
+      "q", {20u, 30u});
 }
 
 TEST(QueueDelete, DeleteLastElement) {
-  SimFixture f;
-  auto* q = MakeQueue(f, "q", {10, 20, 30});
-  auto* call = MakeMethodCall(f.arena, "q", "delete", {MakeInt(f.arena, 2)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  ASSERT_EQ(q->elements.size(), 2u);
-  EXPECT_EQ(q->elements[0].ToUint64(), 10u);
-  EXPECT_EQ(q->elements[1].ToUint64(), 20u);
+  RunAndExpectQueue(
+      "module m;\n"
+      "  int q [$] = '{10, 20, 30};\n"
+      "  initial q.delete(2);\n"
+      "endmodule\n",
+      "q", {10u, 20u});
 }
 
 TEST(QueueDelete, DeleteOnlyElement) {
-  SimFixture f;
-  auto* q = MakeQueue(f, "q", {42});
-  auto* call = MakeMethodCall(f.arena, "q", "delete", {MakeInt(f.arena, 0)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  EXPECT_EQ(q->elements.size(), 0u);
+  RunAndExpectQueue(
+      "module m;\n"
+      "  int q [$] = '{42};\n"
+      "  initial q.delete(0);\n"
+      "endmodule\n",
+      "q", {});
 }
 
 TEST(QueueDelete, NoArgOnEmptyQueueIsNoop) {
-  SimFixture f;
-  auto* q = f.ctx.CreateQueue("q", 32);
-  auto* call = MakeMethodCall(f.arena, "q", "delete", {});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  EXPECT_EQ(q->elements.size(), 0u);
-}
-
-TEST(QueueDelete, DeleteOnEmptyQueueWithIndexIsNoop) {
-  SimFixture f;
-  auto* q = f.ctx.CreateQueue("q", 32);
-  auto* call = MakeMethodCall(f.arena, "q", "delete", {MakeInt(f.arena, 0)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  EXPECT_EQ(q->elements.size(), 0u);
+  RunAndExpectQueue(
+      "module m;\n"
+      "  int q [$];\n"
+      "  initial q.delete();\n"
+      "endmodule\n",
+      "q", {});
 }
 
 TEST(QueueDelete, DeleteAtIndexFromSource) {

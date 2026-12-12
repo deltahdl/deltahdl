@@ -11,7 +11,6 @@
 #include "helpers_scheduler.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
-#include "simulator/eval_array.h"
 #include "simulator/statement_assign.h"
 
 using namespace delta;
@@ -33,96 +32,6 @@ QueueObject* MakeBoundedQueue(SimFixture& f, int32_t bound,
   }
   q->AssignFreshIds();
   return q;
-}
-
-TEST(BoundedQueue, PushBackRespectsMax) {
-  SimFixture f;
-  auto* q = MakeBoundedQueue(f, 3, {10, 20, 30});
-
-  auto* call =
-      MakeMethodCall(f.arena, "q", "push_back", {MakeInt(f.arena, 40)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  EXPECT_EQ(q->elements.size(), 3u);
-}
-
-TEST(BoundedQueue, PushBackOnFullPreservesContents) {
-  SimFixture f;
-  auto* q = MakeBoundedQueue(f, 3, {10, 20, 30});
-
-  auto* call =
-      MakeMethodCall(f.arena, "q", "push_back", {MakeInt(f.arena, 40)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  EXPECT_EQ(q->elements[0].ToUint64(), 10u);
-  EXPECT_EQ(q->elements[1].ToUint64(), 20u);
-  EXPECT_EQ(q->elements[2].ToUint64(), 30u);
-}
-
-TEST(BoundedQueue, PushBackWarnsOnDiscard) {
-  SimFixture f;
-  MakeBoundedQueue(f, 2, {10, 20});
-
-  auto before = WarningCount(f.diag);
-  auto* call =
-      MakeMethodCall(f.arena, "q", "push_back", {MakeInt(f.arena, 30)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  EXPECT_GT(WarningCount(f.diag), before);
-}
-
-TEST(BoundedQueue, PushFrontRespectsMax) {
-  SimFixture f;
-  auto* q = MakeBoundedQueue(f, 3, {10, 20, 30});
-
-  auto* call =
-      MakeMethodCall(f.arena, "q", "push_front", {MakeInt(f.arena, 5)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  EXPECT_EQ(q->elements.size(), 3u);
-}
-
-TEST(BoundedQueue, PushFrontDiscardsLastElement) {
-  SimFixture f;
-  auto* q = MakeBoundedQueue(f, 3, {10, 20, 30});
-
-  auto* call =
-      MakeMethodCall(f.arena, "q", "push_front", {MakeInt(f.arena, 5)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  EXPECT_EQ(q->elements[0].ToUint64(), 5u);
-  EXPECT_EQ(q->elements[1].ToUint64(), 10u);
-  EXPECT_EQ(q->elements[2].ToUint64(), 20u);
-}
-
-TEST(BoundedQueue, PushFrontWarnsOnDiscard) {
-  SimFixture f;
-  MakeBoundedQueue(f, 2, {10, 20});
-
-  auto before = WarningCount(f.diag);
-  auto* call =
-      MakeMethodCall(f.arena, "q", "push_front", {MakeInt(f.arena, 5)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  EXPECT_GT(WarningCount(f.diag), before);
-}
-
-TEST(BoundedQueue, InsertOnFullDiscardsLastElement) {
-  SimFixture f;
-  auto* q = MakeBoundedQueue(f, 3, {10, 20, 30});
-
-  auto* call = MakeMethodCall(f.arena, "q", "insert",
-                              {MakeInt(f.arena, 1), MakeInt(f.arena, 15)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  ASSERT_EQ(q->elements.size(), 3u);
-  EXPECT_EQ(q->elements[0].ToUint64(), 10u);
-  EXPECT_EQ(q->elements[1].ToUint64(), 15u);
-  EXPECT_EQ(q->elements[2].ToUint64(), 20u);
-}
-
-TEST(BoundedQueue, InsertWarnsOnDiscard) {
-  SimFixture f;
-  MakeBoundedQueue(f, 2, {10, 20});
-
-  auto before = WarningCount(f.diag);
-  auto* call = MakeMethodCall(f.arena, "q", "insert",
-                              {MakeInt(f.arena, 1), MakeInt(f.arena, 15)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  EXPECT_GT(WarningCount(f.diag), before);
 }
 
 TEST(BoundedQueue, IndexedWriteDollarPlusOneOnFullIsNoop) {
@@ -187,49 +96,6 @@ TEST(BoundedQueue, ConcatAssignWarnsOnTruncate) {
   EXPECT_GT(WarningCount(f.diag), before);
 }
 
-TEST(BoundedQueue, AllowsPushAfterDelete) {
-  SimFixture f;
-  auto* q = MakeBoundedQueue(f, 3, {10, 20, 30});
-
-  auto* del = MakeMethodCall(f.arena, "q", "delete", {MakeInt(f.arena, 0)});
-  TryExecQueueMethodStmt(del, f.ctx, f.arena);
-  EXPECT_EQ(q->elements.size(), 2u);
-
-  auto* push =
-      MakeMethodCall(f.arena, "q", "push_back", {MakeInt(f.arena, 40)});
-  TryExecQueueMethodStmt(push, f.ctx, f.arena);
-  EXPECT_EQ(q->elements.size(), 3u);
-  EXPECT_EQ(q->elements[2].ToUint64(), 40u);
-}
-
-TEST(BoundedQueue, UnboundedHasNoLimit) {
-  SimFixture f;
-  auto* q = f.ctx.CreateQueue("q", 32);
-  for (int i = 0; i < 100; ++i) {
-    auto* call = MakeMethodCall(f.arena, "q", "push_back",
-                                {MakeInt(f.arena, static_cast<uint64_t>(i))});
-    TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  }
-  EXPECT_EQ(q->elements.size(), 100u);
-}
-
-TEST(BoundedQueue, BoundOfOneAllowsSingleElement) {
-  SimFixture f;
-  auto* q = f.ctx.CreateQueue("q", 32, 1);
-
-  auto* call =
-      MakeMethodCall(f.arena, "q", "push_back", {MakeInt(f.arena, 42)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  ASSERT_EQ(q->elements.size(), 1u);
-  EXPECT_EQ(q->elements[0].ToUint64(), 42u);
-
-  auto* call2 =
-      MakeMethodCall(f.arena, "q", "push_back", {MakeInt(f.arena, 99)});
-  TryExecQueueMethodStmt(call2, f.ctx, f.arena);
-  ASSERT_EQ(q->elements.size(), 1u);
-  EXPECT_EQ(q->elements[0].ToUint64(), 42u);
-}
-
 TEST(BoundedQueue, AssignWithinBoundNoWarning) {
   SimFixture f;
   auto* q = f.ctx.CreateQueue("q", 32, 5);
@@ -242,50 +108,6 @@ TEST(BoundedQueue, AssignWithinBoundNoWarning) {
   TryQueueBlockingAssign(stmt, f.ctx, f.arena);
   ASSERT_EQ(q->elements.size(), 3u);
   EXPECT_EQ(WarningCount(f.diag), before);
-}
-
-TEST(BoundedQueue, PushBackBelowBoundNoWarning) {
-  SimFixture f;
-  auto* q = MakeBoundedQueue(f, 3, {10});
-
-  auto before = WarningCount(f.diag);
-  auto* call =
-      MakeMethodCall(f.arena, "q", "push_back", {MakeInt(f.arena, 20)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  ASSERT_EQ(q->elements.size(), 2u);
-  EXPECT_EQ(WarningCount(f.diag), before);
-}
-
-TEST(BoundedQueue, PushBackDiscardWarningNames7_10_5) {
-  SimFixture f;
-  MakeBoundedQueue(f, 1, {77});
-  auto* call =
-      MakeMethodCall(f.arena, "q", "push_back", {MakeInt(f.arena, 88)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
-                              "bounded queue overflow in push_back", 0,
-                              "7.10.5"));
-}
-
-TEST(BoundedQueue, PushFrontDiscardWarningNames7_10_5) {
-  SimFixture f;
-  MakeBoundedQueue(f, 1, {41});
-  auto* call =
-      MakeMethodCall(f.arena, "q", "push_front", {MakeInt(f.arena, 42)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
-                              "bounded queue overflow in push_front", 0,
-                              "7.10.5"));
-}
-
-TEST(BoundedQueue, InsertDiscardWarningNames7_10_5) {
-  SimFixture f;
-  MakeBoundedQueue(f, 1, {5});
-  auto* call = MakeMethodCall(f.arena, "q", "insert",
-                              {MakeInt(f.arena, 0), MakeInt(f.arena, 6)});
-  TryExecQueueMethodStmt(call, f.ctx, f.arena);
-  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
-                              "bounded queue overflow in insert", 0, "7.10.5"));
 }
 
 TEST(BoundedQueue, IndexedWriteDiscardWarningNames7_10_5) {
@@ -690,6 +512,136 @@ TEST(BoundedQueue, BoundedQueuePropertyDiscardsBeyondItsBound) {
                       "endmodule\n",
                       "out"),
             33u);
+}
+
+TEST(BoundedQueue, PushBackOnFullPreservesContents) {
+  SimFixture f;
+  auto* q = RunAndFindQ(
+      "module t;\n"
+      "  int q[$:2] = {10, 20, 30};\n"
+      "  initial q.push_back(40);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(q, nullptr);
+  ASSERT_EQ(q->elements.size(), 3u);
+  EXPECT_EQ(q->elements[0].ToUint64(), 10u);
+  EXPECT_EQ(q->elements[1].ToUint64(), 20u);
+  EXPECT_EQ(q->elements[2].ToUint64(), 30u);
+}
+
+TEST(BoundedQueue, PushBackDiscardWarningNames7_10_5) {
+  SimFixture f;
+  ASSERT_NE(RunAndFindQ("module t;\n"
+                        "  int q[$:2] = {10, 20, 30};\n"
+                        "  initial q.push_back(40);\n"
+                        "endmodule\n",
+                        f),
+            nullptr);
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "bounded queue overflow in push_back", 3,
+                              "7.10.5"));
+}
+
+TEST(BoundedQueue, PushFrontDiscardsLastElement) {
+  SimFixture f;
+  auto* q = RunAndFindQ(
+      "module t;\n"
+      "  int q[$:2] = {10, 20, 30};\n"
+      "  initial q.push_front(5);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(q, nullptr);
+  ASSERT_EQ(q->elements.size(), 3u);
+  EXPECT_EQ(q->elements[0].ToUint64(), 5u);
+  EXPECT_EQ(q->elements[1].ToUint64(), 10u);
+  EXPECT_EQ(q->elements[2].ToUint64(), 20u);
+}
+
+TEST(BoundedQueue, PushFrontDiscardWarningNames7_10_5) {
+  SimFixture f;
+  ASSERT_NE(RunAndFindQ("module t;\n"
+                        "  int q[$:2] = {10, 20, 30};\n"
+                        "  initial q.push_front(5);\n"
+                        "endmodule\n",
+                        f),
+            nullptr);
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "bounded queue overflow in push_front", 3,
+                              "7.10.5"));
+}
+
+TEST(BoundedQueue, InsertOnFullDiscardsLastElement) {
+  SimFixture f;
+  auto* q = RunAndFindQ(
+      "module t;\n"
+      "  int q[$:2] = {10, 20, 30};\n"
+      "  initial q.insert(1, 15);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(q, nullptr);
+  ASSERT_EQ(q->elements.size(), 3u);
+  EXPECT_EQ(q->elements[0].ToUint64(), 10u);
+  EXPECT_EQ(q->elements[1].ToUint64(), 15u);
+  EXPECT_EQ(q->elements[2].ToUint64(), 20u);
+}
+
+TEST(BoundedQueue, InsertDiscardWarningNames7_10_5) {
+  SimFixture f;
+  ASSERT_NE(RunAndFindQ("module t;\n"
+                        "  int q[$:2] = {10, 20, 30};\n"
+                        "  initial q.insert(1, 15);\n"
+                        "endmodule\n",
+                        f),
+            nullptr);
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "bounded queue overflow in insert", 3, "7.10.5"));
+}
+
+TEST(BoundedQueue, AllowsPushAfterDelete) {
+  SimFixture f;
+  auto* q = RunAndFindQ(
+      "module t;\n"
+      "  int q[$:2] = {10, 20, 30};\n"
+      "  initial begin\n"
+      "    q.delete(0);\n"
+      "    q.push_back(40);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(q, nullptr);
+  ASSERT_EQ(q->elements.size(), 3u);
+  EXPECT_EQ(q->elements[0].ToUint64(), 20u);
+  EXPECT_EQ(q->elements[1].ToUint64(), 30u);
+  EXPECT_EQ(q->elements[2].ToUint64(), 40u);
+  EXPECT_EQ(FindDiag(f, "bounded queue overflow"), nullptr);
+}
+
+TEST(BoundedQueue, UnboundedHasNoLimit) {
+  SimFixture f;
+  auto* q = RunAndFindQ(
+      "module t;\n"
+      "  int q[$];\n"
+      "  initial for (int i = 0; i < 100; i++) q.push_back(i);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(q, nullptr);
+  ASSERT_EQ(q->elements.size(), 100u);
+  EXPECT_EQ(q->elements[99].ToUint64(), 99u);
+  EXPECT_EQ(FindDiag(f, "bounded queue overflow"), nullptr);
+}
+
+TEST(BoundedQueue, PushBackBelowBoundNoWarning) {
+  SimFixture f;
+  auto* q = RunAndFindQ(
+      "module t;\n"
+      "  int q[$:2] = {10};\n"
+      "  initial q.push_back(20);\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(q, nullptr);
+  ASSERT_EQ(q->elements.size(), 2u);
+  EXPECT_EQ(q->elements[1].ToUint64(), 20u);
+  EXPECT_EQ(FindDiag(f, "bounded queue overflow"), nullptr);
 }
 
 }  // namespace

@@ -36,7 +36,6 @@ bool TryExecArrayPropertyStmt(std::string_view var_name, std::string_view prop,
 
 bool TryEvalQueueMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
                             Logic4Vec& out);
-bool TryExecQueueMethodStmt(const Expr* expr, SimContext& ctx, Arena& arena);
 bool TryEvalQueueProperty(std::string_view var_name, std::string_view prop,
                           SimContext& ctx, Arena& arena, Logic4Vec& out);
 bool TryExecQueuePropertyStmt(std::string_view var_name, std::string_view prop,
