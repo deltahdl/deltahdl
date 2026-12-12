@@ -18,8 +18,10 @@ END_CHECK_ERRORS = (subprocess.CalledProcessError, subprocess.TimeoutExpired, OS
 
 GROUPING = (
     "Before solving, group the listed issues: a group holds the first issue, the other issues of its subclause, "
-    "and every issue whose fix goes through code the first issue's fix changes; a finding beyond that is filed, "
-    "not joined. Take the first group."
+    "and every issue whose fix goes through code the first issue's fix changes. When the first issue is labelled "
+    "'dead code', every open 'dead code' issue with the same clause label (§N or Annex X) takes the place of the "
+    "issues of its subclause, or every open 'dead code' issue with no clause label when the first has none. A "
+    "finding beyond that is filed, not joined. Take the first group."
 )
 PUSHING = (
     "Push the whole group at once, each issue's work in commits of its own naming it with Refs #N, as soon as every "
@@ -77,8 +79,9 @@ DESCRIPTIONS = {
     ),
     "byissue": (
         "Work issue #{X}: as a Reconcile issue when it is one, and otherwise as one group holding #{X}, the open issues "
-        "of its subclause, and the open issues whose fix goes through code #{X}'s fix changes; a finding beyond that is "
-        "filed, not joined. No other issue is this loop's work."
+        "of its subclause (or, when #{X} is labelled 'dead code', the open 'dead code' issues with its clause label, "
+        "or with none when it has none), and the open issues whose fix goes through code #{X}'s fix changes; a finding "
+        "beyond that is filed, not joined. No other issue is this loop's work."
     ),
 }
 

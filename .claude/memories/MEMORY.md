@@ -14,7 +14,7 @@ session and the files are recalled by relevance.
 ## Commits and pushes
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking.
-- [A push closes at least one issue](a-push-closes-at-least-one-issue.md) — it carries one whole group, each issue in commits of its own, goes once every issue in it has its fix and tests, and the next waits for its verdict; only a red-run fix or a change the user asks for may finish none.
+- [A push closes at least one issue](a-push-closes-at-least-one-issue.md) — it carries one whole group, each issue in commits of its own, goes once every issue in it has its fix and tests, and the next waits for its verdict; a 'dead code' group takes every open 'dead code' issue of its clause label, or of none; only a red-run fix or a change the user asks for may finish none.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, except failures of the three tier coverage gates and `assert-cpp-definition-is-used-report` (and tests skipped behind only those), and another problem's work never does.
 - [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict, CI tasks come first, then every fix already written, then every task already begun, oldest first, before an untouched issue.
 
@@ -88,9 +88,9 @@ session and the files are recalled by relevance.
 
 ## Issues
 
-- [A finding joins the push or is filed](a-finding-joins-the-push-or-is-filed.md) — a finding under the named issue's subclause, or through code that issue's fix changes, joins its group, as its own issue when another problem; every other finding is filed.
+- [A finding joins the push or is filed](a-finding-joins-the-push-or-is-filed.md) — a finding under the named issue's subclause (for dead code, its clause label), or through code that issue's fix changes, joins its group, as its own issue when another problem; every other finding is filed.
 - [Searching for an existing report before filing](searching-for-an-existing-report-before-filing.md) — grep all of src/ and test/ for the rule's own words before filing "not reported".
-- [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, every case listed; a rule can hold several; split two, merge repeats; issues of one subclause or code path share a group.
+- [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, every case listed; a rule can hold several; split two, merge repeats; issues of one subclause or code path share a group, as do dead-code issues of one clause label.
 - [Research lives in issues](research-lives-in-issues.md) — file a plan that outlives the session, and each finding, as it arises.
 - [Issues carry a standard label and a clause label](issues-carry-a-standard-and-a-clause-label.md) — a standard's issue carries its standard's label and its `§N` or `Annex X`, as does a defect whose fix rewrites a rule's tests; a coverage or harness issue neither; an issue about `.claude/` carries `memories`, plus `needs decision` when its fix loosens a guard.
 - [Issue sections take headings](issue-sections-take-headings.md) — open each section of an issue body with `## Heading`, never a bolded first sentence.
