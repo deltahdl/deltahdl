@@ -8,6 +8,7 @@ _CITATION_RE = re.compile(r'Subclause\("([^"]*)"\)')
 _CALL_RE = re.compile(r"\b(?:Error|Warning)\s*\(")
 _STRING_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _NESTING_RE = re.compile(r""""(?:[^"\\]|\\.)*"|'(?:\\.|[^'\\])'|[()]""")
+_CHAR_LITERAL_RE = re.compile(r"'(?:\\.|[^'\\\n])'")
 
 
 def strip_cpp_comments(text: str) -> str:
@@ -24,6 +25,11 @@ def strip_cpp_comments(text: str) -> str:
             close = text.find("*/", i + 2)
             i = end if close == -1 else close + 2
             out.append(" ")
+        elif text[i] == "'":
+            literal = _CHAR_LITERAL_RE.match(text, i)
+            j = i + 1 if literal is None else literal.end()
+            out.append(text[i:j])
+            i = j
         elif text[i] == '"':
             j = i + 1
             while j < end and text[j] != '"':
