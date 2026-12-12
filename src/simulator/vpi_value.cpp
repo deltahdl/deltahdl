@@ -454,8 +454,6 @@ static void PutValueWriteBits(VpiHandle obj, const s_vpi_value* value) {
 
 static bool PutValueResolveWritableTarget(VpiHandle obj, Scheduler* scheduler,
                                           SimContext* sim) {
-  if (!obj->var && !obj->net) return true;
-
   if (!obj->var) return true;
 
   if (obj->var->is_event) {
