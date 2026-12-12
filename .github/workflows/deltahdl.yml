@@ -3141,7 +3141,19 @@ jobs:
           failed=""
           for key in ${keys}; do
             echo "Deleting superseded cache entry: ${key}"
-            if ! gh cache delete "${key}"; then
+            deleted=""
+            for attempt in 1 2 3 4; do
+              if gh cache delete "${key}"; then
+                deleted=1
+                break
+              fi
+              if [ "${attempt}" -lt 4 ]; then
+                wait_s=$(( 5 * 2 ** (attempt - 1) ))
+                echo "Delete attempt ${attempt} failed; retrying in ${wait_s}s"
+                sleep "${wait_s}"
+              fi
+            done
+            if [ -z "${deleted}" ]; then
               failed="${failed} ${key}"
             fi
           done
