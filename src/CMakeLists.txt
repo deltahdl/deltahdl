@@ -559,7 +559,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     synthesizer/synth_lower_unary.cpp
     synthesizer/synth_pattern.cpp
     synthesizer/aig_opt.cpp
-    synthesizer/lut_map.cpp
     synthesizer/liberty.cpp
     synthesizer/cell_map.cpp
     synthesizer/netlist_writer.cpp
