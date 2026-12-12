@@ -479,6 +479,7 @@ def _run_all(
             file=sys.stderr,
             flush=True,
         )
+        sys.exit(1)
     return results, ok_flags
 
 

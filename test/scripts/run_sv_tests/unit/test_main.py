@@ -279,11 +279,20 @@ def test_a_suite_revision_git_cannot_read_stops_the_run_before_any_file(
     assert _pools_made_when_git_cannot_read_the_suite_revision(rst) == 0
 
 
-def test_pool_map_exception_still_exits(
+def test_pool_map_exception_exits_one(
     rst: ModuleType,
     get_exit_code: Callable[[Callable[[], object]], int | str | None],
 ) -> None:
-    assert get_exit_code(_run_with_a_failing_pool(rst)) == 0
+    assert get_exit_code(_run_with_a_failing_pool(rst)) == 1
+
+
+def test_pool_map_exception_prints_no_summary_over_the_partial_results(
+    rst: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    get_exit_code: Callable[[Callable[[], object]], int | str | None],
+) -> None:
+    get_exit_code(_run_with_a_failing_pool(rst))
+    assert "sv-tests summary" not in capsys.readouterr().out
 
 
 def test_pool_map_exception_prints_a_diagnostic(
