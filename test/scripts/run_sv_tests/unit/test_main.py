@@ -130,6 +130,7 @@ def _main_over_one_file(rst: ModuleType, **patches: Any) -> Callable[[], None]:
         with patch("sys.argv", ["run_sv_tests.py"]), \
              patch.object(rst, "check_binary"), \
              patch.object(rst.glob, "glob", return_value=["/tests/chapter-5/a.sv"]), \
+             patch.object(rst, "suite_revision", return_value="c0ffee"), \
              patch.multiple(rst, **patches):
             rst.main()
     return run
@@ -174,6 +175,7 @@ def _events_of_a_run_over_two_files(rst: ModuleType) -> list[str]:
              return_value=["/tests/chapter-5/a.sv", "/tests/chapter-5/b.sv"],
          ), \
          patch.object(rst, "load_libraries", return_value={}), \
+         patch.object(rst, "suite_revision", return_value="c0ffee"), \
          patch.object(rst, "build_result", build), \
          patch.object(rst, "print_status", show), \
          patch.object(rst, "ThreadPoolExecutor", _pool_mapping_as_consumed()), \
@@ -257,6 +259,24 @@ def test_a_library_not_checked_out_stops_the_run_before_any_file(
     mock_pool_cls = MagicMock()
     get_exit_code(_run_with_a_library_not_checked_out(rst, mock_pool_cls))
     assert mock_pool_cls.call_count == 0
+
+
+def _pools_made_when_git_cannot_read_the_suite_revision(rst: ModuleType) -> int:
+    mock_pool_cls = MagicMock()
+    run = _main_over_one_file(
+        rst, load_libraries=MagicMock(return_value={}),
+        suite_revision=MagicMock(side_effect=RuntimeError("rev-parse failed")),
+        ThreadPoolExecutor=mock_pool_cls,
+    )
+    with pytest.raises(RuntimeError, match="^rev-parse failed$"):
+        run()
+    return mock_pool_cls.call_count
+
+
+def test_a_suite_revision_git_cannot_read_stops_the_run_before_any_file(
+    rst: ModuleType,
+) -> None:
+    assert _pools_made_when_git_cannot_read_the_suite_revision(rst) == 0
 
 
 def test_pool_map_exception_still_exits(

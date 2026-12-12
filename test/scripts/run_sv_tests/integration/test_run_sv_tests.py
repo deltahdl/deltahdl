@@ -109,7 +109,7 @@ def _head_commit(tmp_path: Path) -> str:
 
 
 def _make_sv_tree(
-    tmp_path: Path, metadata: str = "", git_init: bool = False,
+    tmp_path: Path, metadata: str = "", git_init: bool = True,
 ) -> Path:
     test_dir = _sv_tree_path(tmp_path)
     ch5 = test_dir / "chapter-5"
@@ -330,13 +330,32 @@ def test_a_library_the_suite_names_but_lacks_stops_the_run(
 
 def test_summary_names_the_suite_commit(tmp_path: Path) -> None:
     binary = _make_stub_binary(tmp_path, exit_code=0)
-    test_dir = _make_sv_tree(tmp_path, git_init=True)
+    test_dir = _make_sv_tree(tmp_path)
     result = _run_over_tree(test_dir, binary)
     assert _head_commit(tmp_path) in result.stdout
 
 
-def test_summary_reports_an_unknown_suite_revision_outside_a_repository(
+def _run_outside_a_repository(tmp_path: Path) -> subprocess.CompletedProcess[str]:
+    binary = _make_stub_binary(tmp_path, exit_code=0)
+    test_dir = _make_sv_tree(tmp_path, git_init=False)
+    return _run_over_tree(test_dir, binary)
+
+
+def test_a_suite_outside_a_repository_ends_the_run_with_a_failure(
     tmp_path: Path,
 ) -> None:
-    result = _run_sv_tests(tmp_path, exit_code=0)
-    assert "sv-tests revision: unknown" in result.stdout
+    assert _run_outside_a_repository(tmp_path).returncode == 1
+
+
+def test_a_suite_outside_a_repository_names_the_git_command_that_failed(
+    tmp_path: Path,
+) -> None:
+    result = _run_outside_a_repository(tmp_path)
+    assert (
+        f"RuntimeError: git -C {_sv_tree_path(tmp_path)} rev-parse HEAD exited 128:"
+        in result.stderr
+    )
+
+
+def test_a_suite_outside_a_repository_runs_no_file(tmp_path: Path) -> None:
+    assert "PASS" not in _run_outside_a_repository(tmp_path).stdout

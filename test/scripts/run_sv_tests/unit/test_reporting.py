@@ -1,4 +1,5 @@
 import io
+import re
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
@@ -227,6 +228,7 @@ class TestMainBrokenPipe:
              patch.object(rst, "check_binary"), \
              patch.object(rst.glob, "glob", return_value=["/x/a.sv"]), \
              patch.object(rst, "load_libraries", return_value={}), \
+             patch.object(rst, "suite_revision", return_value="c0ffee"), \
              patch.object(rst, "build_result", return_value=self._FAKE_RESULT), \
              patch.object(rst, "print_status", side_effect=BrokenPipeError), \
              patch.object(rst.os, "open", return_value=99), \
@@ -285,16 +287,26 @@ class TestSuiteRevision:
             "git", "-C", str(rst.TEST_DIR), "rev-parse", "HEAD",
         ]
 
-    def test_returns_unknown_when_git_fails(self, rst: ModuleType) -> None:
-        stub = MagicMock(returncode=128, stdout="")
-        with patch.object(rst.subprocess, "run", return_value=stub):
-            assert rst.suite_revision() == "unknown"
+    def test_raises_naming_the_command_and_what_git_printed_when_git_fails(
+        self, rst: ModuleType,
+    ) -> None:
+        stub = MagicMock(
+            returncode=128, stdout="",
+            stderr="fatal: not a git repository\n",
+        )
+        message = (
+            f"git -C {rst.TEST_DIR} rev-parse HEAD exited 128:"
+            " fatal: not a git repository"
+        )
+        with patch.object(rst.subprocess, "run", return_value=stub), \
+             pytest.raises(RuntimeError, match=f"^{re.escape(message)}$"):
+            rst.suite_revision()
 
-    def test_returns_unknown_when_git_is_absent(self, rst: ModuleType) -> None:
+    def test_raises_when_git_cannot_be_started(self, rst: ModuleType) -> None:
         with patch.object(
-            rst.subprocess, "run", side_effect=FileNotFoundError,
-        ):
-            assert rst.suite_revision() == "unknown"
+            rst.subprocess, "run", side_effect=FileNotFoundError("git"),
+        ), pytest.raises(FileNotFoundError):
+            rst.suite_revision()
 
     def test_reports_the_output_of_git(
         self, rst: ModuleType, capsys: pytest.CaptureFixture[str],

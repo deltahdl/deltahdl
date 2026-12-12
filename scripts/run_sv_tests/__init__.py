@@ -3,6 +3,7 @@ import glob
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -440,14 +441,13 @@ def print_status(result: dict[str, Any], ok_int: int) -> None:
 
 
 def suite_revision() -> str:
-    try:
-        result = run_reported(
-            ["git", "-C", str(TEST_DIR), "rev-parse", "HEAD"], timeout=30,
-        )
-    except OSError:
-        return "unknown"
+    command = ["git", "-C", str(TEST_DIR), "rev-parse", "HEAD"]
+    result = run_reported(command, timeout=30)
     if result.returncode != 0:
-        return "unknown"
+        raise RuntimeError(
+            f"{shlex.join(command)} exited {result.returncode}:"
+            f" {result.stderr.strip()}",
+        )
     return result.stdout.strip()
 
 
@@ -482,11 +482,13 @@ def _run_all(
     return results, ok_flags
 
 
-def _print_summary(results: list[dict[str, Any]], passed: int) -> None:
+def _print_summary(
+    results: list[dict[str, Any]], passed: int, revision: str,
+) -> None:
     failed = len(results) - passed
     pct = 100.0 * passed / len(results) if results else 0.0
     print(
-        f"\nsv-tests revision: {suite_revision()}"
+        f"\nsv-tests revision: {revision}"
         f"\nsv-tests summary: {passed}/{len(results)} passed ({pct:.1f}%), "
         f"{failed} failed",
         flush=True,
@@ -528,12 +530,13 @@ def main() -> None:
         sys.exit(1)
 
     build = partial(build_result, libraries=_libraries_or_exit())
+    revision = suite_revision()
     suite_start = time.monotonic()
 
     try:
         results, ok_flags = _run_all(build, tests)
         passed = sum(ok_flags)
-        _print_summary(results, passed)
+        _print_summary(results, passed, revision)
     except BrokenPipeError:
         _report_broken_pipe()
         sys.exit(1)
