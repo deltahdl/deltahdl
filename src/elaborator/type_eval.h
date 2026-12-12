@@ -198,8 +198,6 @@ bool IsAssignmentCompatible(const DataType& a, const DataType& b);
 
 bool IsCastCompatible(const DataType& a, const DataType& b);
 
-bool IsTypeIncompatible(const DataType& a, const DataType& b);
-
 uint32_t CastTargetWidth(std::string_view type_name);
 
 uint32_t InferExprWidth(const Expr* expr, const TypedefMap& typedefs);

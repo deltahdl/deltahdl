@@ -248,14 +248,4 @@ bool IsCastCompatible(const DataType& a, const DataType& b) {
   return false;
 }
 
-static bool IsHandleType(const DataType& dtype) {
-  return dtype.kind == DataTypeKind::kChandle;
-}
-
-bool IsTypeIncompatible(const DataType& a, const DataType& b) {
-  if (IsHandleType(a) || IsHandleType(b)) return !TypesMatch(a, b);
-
-  return !IsCastCompatible(a, b);
-}
-
 }  // namespace delta
