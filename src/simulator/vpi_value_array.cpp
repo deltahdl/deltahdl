@@ -238,15 +238,10 @@ void DecodePutSourceValue(const s_vpi_arrayvalue* arrayvalue_p,
   }
 }
 
-bool IsArrayElement(const VpiObject& child) {
-  return child.type != vpiRange && child.type != vpiConstant &&
-         !VpiIsTypespecType(child.type);
-}
-
 void AppendElementsInOrder(const VpiObject& obj, std::vector<VpiObject*>& out) {
   for (VpiObject* child : obj.children) {
-    if (!IsArrayElement(*child)) continue;
-    if (child->array_member && VpiIsArrayVarType(child->type)) {
+    if (!child->array_member) continue;
+    if (VpiIsArrayVarType(child->type)) {
       AppendElementsInOrder(*child, out);
     } else {
       out.push_back(child);

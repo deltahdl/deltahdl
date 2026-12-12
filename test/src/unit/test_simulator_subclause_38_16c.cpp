@@ -99,6 +99,42 @@ TEST_F(ArrayRefusalsOfARun, TheShortFormatIsRefusedOutsideItsTwoKinds) {
   EXPECT_FALSE(RefusedByName("top.h", vpiShortIntVal));
 }
 
+TEST_F(ArrayRefusalsOfARun, AFormatIsJudgedByTheElementsNotByTheArraysUses) {
+  Run("module top;\n"
+      "  shortint nh[2]; byte ny[2]; longint nl[2]; shortreal nf[2];\n"
+      "  int ni[2];\n"
+      "  wire [15:0] wh = nh[0]; wire [7:0] wy = ny[0];\n"
+      "  wire [63:0] wl = nl[0]; wire [31:0] wf = nf[0], wi = ni[0];\n"
+      "  shortint ah[2]; byte ay[2]; longint al[2]; shortreal af[2];\n"
+      "  int ai[2];\n"
+      "  shortint ch; byte cy; longint cl; shortreal cf; int ci;\n"
+      "  assign ch = ah[0]; assign cy = ay[0]; assign cl = al[0];\n"
+      "  assign cf = af[0]; assign ci = ai[0];\n"
+      "  shortint vh[2]; byte vy[2]; longint vl[2]; shortreal vf[2];\n"
+      "  int vi[2];\n"
+      "  initial foreach (vh[k]) begin\n"
+      "    vh[k] = 1; vy[k] = 1; vl[k] = 1; vf[k] = 1.0; vi[k] = 1;\n"
+      "  end\n"
+      "endmodule\n");
+  for (const char* name :
+       {"top.nh", "top.ny", "top.ah", "top.ay", "top.vh", "top.vy"}) {
+    EXPECT_FALSE(RefusedByName(name, vpiShortIntVal)) << name;
+  }
+  for (const char* name : {"top.nl", "top.nh", "top.ny", "top.al", "top.ah",
+                           "top.ay", "top.vl", "top.vh", "top.vy"}) {
+    EXPECT_FALSE(RefusedByName(name, vpiLongIntVal)) << name;
+  }
+  for (const char* name : {"top.nf", "top.af", "top.vf"}) {
+    EXPECT_FALSE(RefusedByName(name, vpiShortRealVal)) << name;
+  }
+  for (const char* name : {"top.ni", "top.ai", "top.vi"}) {
+    for (const PLI_UINT32 kFormat :
+         {vpiShortIntVal, vpiLongIntVal, vpiShortRealVal}) {
+      EXPECT_TRUE(RefusedByName(name, kFormat)) << name << " " << kFormat;
+    }
+  }
+}
+
 TEST_F(ArrayRefusalsOfARun, DISABLED_AnElementOfUnpackedTypeIsRefused) {
   Run("module top;\n"
       "  typedef struct { int x; } s_t; s_t s[4];\n"
