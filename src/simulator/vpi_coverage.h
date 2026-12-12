@@ -51,13 +51,6 @@ enum class CoverageHandleKind : std::uint8_t {
   kAggregate,
 };
 
-struct InstanceCoverage {
-  EntityCoverage assertions;
-  EntityCoverage fsm_states;
-  EntityCoverage statements;
-  EntityCoverage toggles;
-};
-
 inline std::uint64_t AssertAttemptCovered(const AssertionCoverageCounters& c) {
   return c.attempts;
 }
@@ -85,19 +78,6 @@ inline std::uint64_t AssertFailureCovered(const AssertionCoverageCounters& c) {
 
 inline bool AssertionCovered(const AssertionCoverageCounters& c) {
   return c.attempts > 0 && c.successes > 0 && c.failures == 0;
-}
-
-inline std::optional<std::uint64_t> AssertInProgress(
-    const AssertionCoverageCounters& c) {
-  if (c.is_cover_sequence) {
-    return std::nullopt;
-  }
-  std::uint64_t resolved =
-      c.successes + c.vacuous_successes + c.disabled + c.killed + c.failures;
-  if (resolved >= c.attempts) {
-    return std::uint64_t{0};
-  }
-  return c.attempts - resolved;
 }
 
 inline std::uint64_t AssertionStatusQuery(CoverageProperty property,
@@ -138,22 +118,6 @@ inline std::uint64_t CoveredMax(CoverageHandleKind kind,
       return e.total;
   }
   return e.total;
-}
-
-inline std::uint64_t InstanceCoverageCount(CoverageProperty property,
-                                           const InstanceCoverage& inst) {
-  switch (property) {
-    case CoverageProperty::kAssertCoverage:
-      return CoveredEntityCount(inst.assertions);
-    case CoverageProperty::kFsmStateCoverage:
-      return CoveredEntityCount(inst.fsm_states);
-    case CoverageProperty::kStatementCoverage:
-      return CoveredEntityCount(inst.statements);
-    case CoverageProperty::kToggleCoverage:
-      return CoveredEntityCount(inst.toggles);
-    default:
-      return 0;
-  }
 }
 
 }  // namespace delta

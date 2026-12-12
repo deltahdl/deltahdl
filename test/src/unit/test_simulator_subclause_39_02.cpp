@@ -39,12 +39,6 @@ TEST_F(AssertionCapabilities, CoverageToolsReadTheAssertionTallies) {
   EXPECT_EQ(
       AssertionStatusQuery(CoverageProperty::kAssertFailureCovered, counters),
       1u);
-
-  InstanceCoverage instance;
-  instance.assertions.total = 3;
-  instance.assertions.covered = 2;
-  EXPECT_EQ(InstanceCoverageCount(CoverageProperty::kAssertCoverage, instance),
-            2u);
 }
 
 TEST_F(AssertionCapabilities, DebugToolsFollowAnAttemptStepByStep) {

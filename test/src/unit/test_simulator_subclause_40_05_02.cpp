@@ -1,8 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -109,48 +107,6 @@ TEST(CoverageInformationQueries, WorkedExampleAssertionCoverageResults) {
   EXPECT_EQ(AssertFailureCovered(apass), 0U);
 }
 
-TEST(CoverageInformationQueries,
-     InProgressDerivesFromAttemptsMinusConclusions) {
-  AssertionCoverageCounters c;
-  c.attempts = 10;
-  c.successes = 3;
-  c.vacuous_successes = 1;
-  c.disabled = 1;
-  c.killed = 1;
-  c.failures = 2;
-  const std::optional<std::uint64_t> kInProgress = AssertInProgress(c);
-  ASSERT_TRUE(kInProgress.has_value());
-  if (!kInProgress.has_value()) return;
-  EXPECT_EQ(kInProgress.value(), 2U);
-
-  AssertionCoverageCounters all_concluded;
-  all_concluded.attempts = 4;
-  all_concluded.successes = 4;
-  const std::optional<std::uint64_t> kNone = AssertInProgress(all_concluded);
-  ASSERT_TRUE(kNone.has_value());
-  if (!kNone.has_value()) return;
-  EXPECT_EQ(kNone.value(), 0U);
-}
-
-TEST(CoverageInformationQueries, InProgressClampsWhenOutcomesExceedAttempts) {
-  AssertionCoverageCounters c;
-  c.attempts = 2;
-  c.successes = 3;
-  c.failures = 2;
-  const std::optional<std::uint64_t> kInProgress = AssertInProgress(c);
-  ASSERT_TRUE(kInProgress.has_value());
-  if (!kInProgress.has_value()) return;
-  EXPECT_EQ(kInProgress.value(), 0U);
-}
-
-TEST(CoverageInformationQueries, InProgressUndefinedForCoverSequence) {
-  AssertionCoverageCounters seq;
-  seq.is_cover_sequence = true;
-  seq.attempts = 3;
-  seq.successes = 7;
-  EXPECT_FALSE(AssertInProgress(seq).has_value());
-}
-
 TEST(CoverageInformationQueries, CoveredEntityCountReportsCoveredEntities) {
   EntityCoverage e;
   e.total = 8;
@@ -179,22 +135,6 @@ TEST(CoverageInformationQueries, CoveredMaxIsOneForAssertionAndFsmStateHandle) {
   e.covered = 5;
   EXPECT_EQ(CoveredMax(CoverageHandleKind::kAssertion, e), 1U);
   EXPECT_EQ(CoveredMax(CoverageHandleKind::kFsmState, e), 1U);
-}
-
-TEST(CoverageInformationQueries, InstanceCoverageSelectsByCoverageType) {
-  InstanceCoverage inst;
-  inst.assertions.covered = 1;
-  inst.fsm_states.covered = 2;
-  inst.statements.covered = 3;
-  inst.toggles.covered = 4;
-
-  EXPECT_EQ(InstanceCoverageCount(CoverageProperty::kAssertCoverage, inst), 1U);
-  EXPECT_EQ(InstanceCoverageCount(CoverageProperty::kFsmStateCoverage, inst),
-            2U);
-  EXPECT_EQ(InstanceCoverageCount(CoverageProperty::kStatementCoverage, inst),
-            3U);
-  EXPECT_EQ(InstanceCoverageCount(CoverageProperty::kToggleCoverage, inst), 4U);
-  EXPECT_EQ(InstanceCoverageCount(CoverageProperty::kCovered, inst), 0U);
 }
 
 using ItemCoverageRun = VpiDesignRun;
@@ -498,6 +438,20 @@ TEST_F(ItemCoverageRun, AnInstanceAnswersItsToggledBitCount) {
       "  end\n"
       "endmodule\n");
   EXPECT_EQ(vpi_get(vpiToggleCoverage, By("top")), 2);
+}
+
+TEST_F(ItemCoverageRun, AnInstanceAnswersItsCoveredStatementCount) {
+  Run("module dut;\n"
+      "  int x, y, z;\n"
+      "  initial x = 1;\n"
+      "  initial if (x == 5) y = 2; else z = 3;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  int w;\n"
+      "  dut d();\n"
+      "  initial w = 4;\n"
+      "endmodule\n");
+  EXPECT_EQ(vpi_get(vpiStatementCoverage, By("top.d")), 3);
 }
 
 TEST_F(ItemCoverageRun, ASimpleStatementHandleAnswersWhetherItRan) {
