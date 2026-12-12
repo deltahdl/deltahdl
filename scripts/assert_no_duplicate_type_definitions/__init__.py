@@ -80,6 +80,8 @@ def definitions(text: str) -> list[tuple[str, str, int]]:
 
 def headers(roots: Iterable[Path]) -> Iterator[Path]:
     for root in roots:
+        if not root.is_dir():
+            raise NotADirectoryError(f"{root} is not a directory")
         yield from sorted(root.rglob(f"*{HEADER_SUFFIX}"))
 
 

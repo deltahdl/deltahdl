@@ -1,3 +1,4 @@
+import re
 import runpy
 from collections.abc import Callable
 from pathlib import Path
@@ -257,3 +258,34 @@ def test_running_the_module_exits_with_the_status_main_returned(
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit, match="^0$"):
         runpy.run_module("assert_no_duplicate_type_definitions")
+
+
+def test_a_root_that_does_not_exist_is_named_in_a_raise(
+    andt: ModuleType, tmp_path: Path,
+) -> None:
+    absent = tmp_path / "absent"
+    with pytest.raises(
+        NotADirectoryError, match=f"^{re.escape(str(absent))} is not a directory$",
+    ):
+        andt.main([absent])
+
+
+def test_a_root_that_does_not_exist_after_one_that_does_is_named_in_a_raise(
+    andt: ModuleType, header_tree: Callable[..., Path], tmp_path: Path,
+) -> None:
+    absent = tmp_path / "absent"
+    with pytest.raises(
+        NotADirectoryError, match=f"^{re.escape(str(absent))} is not a directory$",
+    ):
+        andt.main([header_tree(**{"a.h": "class F {\n};\n"}), absent])
+
+
+def test_a_root_that_is_a_file_is_named_in_a_raise(
+    andt: ModuleType, tmp_path: Path,
+) -> None:
+    header = tmp_path / "a.h"
+    header.write_text("class F {\n};\n")
+    with pytest.raises(
+        NotADirectoryError, match=f"^{re.escape(str(header))} is not a directory$",
+    ):
+        andt.main([header])

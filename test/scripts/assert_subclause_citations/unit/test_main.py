@@ -1,3 +1,4 @@
+import re
 import runpy
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -64,3 +65,11 @@ def test_running_the_package_as_a_module_exits_zero(
     monkeypatch.chdir(repo_root)
     with pytest.raises(SystemExit, match="^0$"):
         runpy.run_module("assert_subclause_citations")
+
+
+def test_a_root_that_does_not_exist_is_named_in_a_raise(tmp_path: Path) -> None:
+    absent = tmp_path / "absent"
+    with pytest.raises(
+        NotADirectoryError, match=f"^{re.escape(str(absent))} is not a directory$",
+    ):
+        main(absent)

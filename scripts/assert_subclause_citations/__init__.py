@@ -71,11 +71,18 @@ def message_subclause_pairs(text: str) -> set[tuple[str, str]]:
     return pairs
 
 
+def cpp_sources(root: Path) -> list[Path]:
+    if not root.is_dir():
+        raise NotADirectoryError(f"{root} is not a directory")
+    return [
+        path for path in sorted(root.rglob("*"))
+        if path.suffix in (".cpp", ".h")
+    ]
+
+
 def messages_citing_two_subclauses(root: Path) -> dict[str, set[str]]:
     cited: dict[str, set[str]] = {}
-    for path in sorted(root.rglob("*")):
-        if path.suffix not in (".cpp", ".h"):
-            continue
+    for path in cpp_sources(root):
         text = path.read_text(encoding="utf-8")
         for message, subclause in message_subclause_pairs(text):
             cited.setdefault(message, set()).add(subclause)
@@ -94,9 +101,7 @@ def known_subclauses(clauses_file: Path = CLAUSES_FILE) -> set[str]:
 
 def citations_in_tree(root: Path) -> dict[str, set[str]]:
     found: dict[str, set[str]] = {}
-    for path in sorted(root.rglob("*")):
-        if path.suffix not in (".cpp", ".h"):
-            continue
+    for path in cpp_sources(root):
         cited = cited_subclauses(path.read_text(encoding="utf-8"))
         if cited:
             found[str(path)] = cited

@@ -1,5 +1,8 @@
+import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
+
+import pytest
 
 from assert_subclause_citations import citations_in_tree
 
@@ -40,3 +43,20 @@ def test_a_source_citing_nothing_is_left_out(
 ) -> None:
     root = make_tree({"quiet.cpp": "int main() { return 0; }"})
     assert not citations_in_tree(root)
+
+
+def test_a_root_that_does_not_exist_is_named_in_a_raise(tmp_path: Path) -> None:
+    absent = tmp_path / "absent"
+    with pytest.raises(
+        NotADirectoryError, match=f"^{re.escape(str(absent))} is not a directory$",
+    ):
+        citations_in_tree(absent)
+
+
+def test_a_root_that_is_a_file_is_named_in_a_raise(tmp_path: Path) -> None:
+    source = tmp_path / "a.cpp"
+    source.write_text('Subclause("11.4.14")')
+    with pytest.raises(
+        NotADirectoryError, match=f"^{re.escape(str(source))} is not a directory$",
+    ):
+        citations_in_tree(source)

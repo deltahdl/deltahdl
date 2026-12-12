@@ -1,5 +1,8 @@
+import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
+
+import pytest
 
 from assert_subclause_citations import messages_citing_two_subclauses
 
@@ -57,3 +60,11 @@ def test_a_header_is_read_as_a_source_is(make_tree: TreeBuilder) -> None:
     assert messages_citing_two_subclauses(root)["in a header"] == {
         "30.4.1", "31.2",
     }
+
+
+def test_a_root_that_does_not_exist_is_named_in_a_raise(tmp_path: Path) -> None:
+    absent = tmp_path / "absent"
+    with pytest.raises(
+        NotADirectoryError, match=f"^{re.escape(str(absent))} is not a directory$",
+    ):
+        messages_citing_two_subclauses(absent)
