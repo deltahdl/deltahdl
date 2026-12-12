@@ -5,14 +5,14 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 27e0be22-8d03-49f3-9685-98b0b82cf6ca
-  modified: 2026-11-30T07:57:13.412Z
+  modified: 2026-12-12T17:01:05.410Z
 ---
 
 # Commands run in the background
 
 Run as many commands as possible in the background: use a `Bash` call with `run_in_background: true`, or use `Monitor` when the events along the way matter more than the result. Keep a command in the foreground only when it is quick and the very next call needs its output, such as a `git status` or a file read. Installs, builds, sweeps of `gh` calls, long `grep` or `find` runs and every watch of a CI run go in the background.
 
-**Why:** The user asked for it. A foreground command holds the turn for as long as it runs, so the user cannot type, and the hooks' rules and notifications due in that time wait behind it. A background command frees the turn as soon as it starts.
+**Why:** The user wants it. A foreground command holds the turn for as long as it runs, so the user cannot type, and the hooks' rules and notifications due in that time wait behind it. A background command frees the turn as soon as it starts.
 
 **How to apply:**
 

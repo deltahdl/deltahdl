@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: e10149e7-3409-4014-9cb5-13a14e355d4b
-  modified: 2026-12-11T03:32:45.303Z
+  modified: 2026-12-12T16:59:13.451Z
 ---
 
 # Failures are never hidden
@@ -14,7 +14,7 @@ The rule covers every program in the repository: deltahdl under `src/`, the test
 
 A transient failure may be retried, but only within a bound: a fixed number of tries with exponential backoff, kept inside any timeout the caller sets. When the last try fails, the failure is reported like any other.
 
-**Why:** The rule began with the orchestrators under `scripts/`: a run that skips what failed and ends green disguises the failure and leaves it unclear whether the run finished at all. On 2026-12-10, reviewing #5580, the user saw that autopilot's Stop hook answered a failed `gh` call, with no retry and no bound, by telling the session to run another command that needed GitHub too, so an outage became a loop of wasted turns lasting as long as the outage. They extended the rule to the whole repository.
+**Why:** A run that skips what failed and ends green disguises the failure and leaves it unclear whether the run finished at all. A failure answered by another command that depends on the same broken thing, with no retry bound, turns an outage into a loop of wasted turns lasting as long as the outage. Both hold for any program, so the rule covers the whole repository.
 
 **How to apply:**
 

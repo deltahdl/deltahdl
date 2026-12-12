@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 44db8656-0feb-4e4a-ac75-00c18d8bd050
-  modified: 2026-12-11T00:19:18.651Z
+  modified: 2026-12-12T17:00:08.415Z
 ---
 
 # An agent only reads
@@ -19,7 +19,7 @@ The main session may hand read-only work to an agent of any type. Examples: the 
 
 The other hooks ignore an agent's calls. So an agent's `lrm.py show` does not count as read in this session's citation ledger.
 
-**Why:** On 2026-12-09 the user decided #5532 and allowed the Agent tool for read-only research. Before that, large searches filled the main context and brought compaction sooner, and each compaction clears the ledger and the declarations. On 2026-12-10 the user had the researcher-only limit lifted after it kept the web-fetch agent from opening clang-tidy's documentation, the only way this session can read a web page.
+**Why:** Large searches fill the main context and bring compaction sooner, and each compaction clears the ledger and the declarations; an agent's reading stays out of the main context (#5532). Any agent type may read, so the web-fetch agent can open a documentation page, the only way this session reads one.
 
 **How to apply:**
 

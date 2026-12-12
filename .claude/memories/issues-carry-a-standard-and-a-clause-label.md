@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 0ce081b6-fd14-4da5-87da-08ca53aae436
-  modified: 2026-12-12T02:11:17.387Z
+  modified: 2026-12-12T16:59:27.313Z
 ---
 
 # Issues carry a standard label and a clause label
@@ -28,8 +28,8 @@ the rule's two labels.
 An issue about Claude's own memories, hooks, skills or scripts under
 `.claude/` carries the `memories` label, and `needs decision` as well when its
 fix would loosen a gate or a hook or reverse a decision of the user's
-([[rules-are-weighed-in-three-tiers]]). The user set this up on 2026-12-09 so
-autopilot can work the `memories` label while skipping `needs decision`.
+([[rules-are-weighed-in-three-tiers]]). This lets autopilot work the
+`memories` label while skipping `needs decision`.
 
 **Why:** the `§N` and `Annex X` labels are shared by the three standards, and
 each label's description says only that it is that clause of the standard the

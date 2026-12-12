@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 7185dab7-66d2-4db8-afc7-88db6a3bea7a
-  modified: 2026-11-28T13:44:40.555Z
+  modified: 2026-12-12T17:00:48.525Z
 ---
 
 # A push closes at least one issue
@@ -14,7 +14,7 @@ Every push finishes at least one issue, closed by hand once the push's runs are 
 
 A push carries one commit or several, as the session chooses. A commit may finish an issue or only move one forward; it is the push, taken as a whole, that has to finish at least one. It goes as soon as its issue's tests are written. At most that one push's changes stay unpushed in the tree, and the next push goes only once `.claude/scripts/judge_run.py` has judged this one's runs.
 
-**Why:** CI checks a push at its head, so the push is what lands on `main` checked. A string of pushes that each work on an issue and none finishes it leaves an issue half fixed on `main`, its cases never tested together as [fixing-a-problem-in-full](fixing-a-problem-in-full.md) asks, and the open issue list stops saying what is still wrong. Inside one push that risk does not arise, since all its commits land and are checked together. Pushing a whole group at once let changes for about ten issues pile up unpushed; splitting them into pushes by hand caused several of a night's red runs, and twenty of its thirty pushes went red, so runs are saved by fewer red runs, not by bigger pushes.
+**Why:** CI checks a push at its head, so the push is what lands on `main` checked. A string of pushes that each work on an issue and none finishes it leaves an issue half fixed on `main`, its cases never tested together as [fixing-a-problem-in-full](fixing-a-problem-in-full.md) asks, and the open issue list stops saying what is still wrong. Inside one push that risk does not arise, since all its commits land and are checked together. Pushing a whole group at once lets changes for many issues pile up unpushed, and splitting them into pushes by hand afterwards brings red runs, so runs are saved by fewer red runs, not by bigger pushes.
 
 Two kinds of push may finish nothing:
 

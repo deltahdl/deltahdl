@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 71fdefb1-3397-48b8-838f-7c5e17be7223
-  modified: 2026-12-12T02:11:03.924Z
+  modified: 2026-12-12T16:59:42.070Z
 ---
 
 # Never weakening a gate
@@ -23,4 +23,4 @@ When a gate reports a breach, the code changes and the gate stays as it is.
 
 A check is disabled, or a name exempted, only where a standard mandates exactly what the check forbids. The C++ standard's own names and the names IEEE 1800-2023 prints are examples, and the commit that does it names the clause. When a rule looks wrong, read the Google C++ Style Guide before touching the configuration.
 
-Retiring a gate the user has deprecated is not weakening one. #12999 removed `assert-coverage`, which merged every suite's profile over the program and the library, on the user's decision of 2026-11-30 ([[assert-coverage-was-removed]]); the three tier gates report every line and branch side it did, and judge more.
+Retiring a gate the user has deprecated is not weakening one. #12999 removed `assert-coverage`, which merged every suite's profile over the program and the library, on the user's decision ([[assert-coverage-was-removed]]); the three tier gates report every line and branch side it did, and judge more.
