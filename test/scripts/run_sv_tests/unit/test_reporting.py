@@ -158,6 +158,64 @@ def test_prints_the_exit_code_when_the_tagged_clause_was_named(
     assert "-11" in capsys.readouterr().out
 
 
+def _print_status_for_a_rejection_naming_no_clause(
+    rst: ModuleType, clause: str, returncode: int = 1,
+) -> None:
+    rst.print_status(
+        {"name": "w.sv", "status": "fail", "should_fail": True,
+         "stderr": "w.sv:2:1: error: cannot find include file 'x.svh'",
+         "returncode": returncode, "clause": clause},
+        0,
+    )
+
+
+def test_says_the_rejection_named_no_clause(
+    rst: ModuleType, capsys: pytest.CaptureFixture[str],
+) -> None:
+    _print_status_for_a_rejection_naming_no_clause(rst, "6.19")
+    assert (
+        "    deltahdl rejected the code without naming a clause, and no severity"
+        " task in the test failed the run, so nothing shows the rejection is"
+        " under §6.19\n"
+        in capsys.readouterr().out
+    )
+
+
+def test_says_nothing_about_the_exit_code_when_the_rejection_named_no_clause(
+    rst: ModuleType, capsys: pytest.CaptureFixture[str],
+) -> None:
+    _print_status_for_a_rejection_naming_no_clause(rst, "6.19")
+    assert "exited" not in capsys.readouterr().out
+
+
+def test_says_a_test_naming_no_clause_needs_one(
+    rst: ModuleType, capsys: pytest.CaptureFixture[str],
+) -> None:
+    _print_status_for_a_rejection_naming_no_clause(rst, "")
+    assert (
+        "    the test names no clause to hold its rejection to: give it one in"
+        " _CLAUSE_OF_MISTAGGED_FILE or _RULE_OF_FILE_TAGGED_BY_FEATURE\n"
+        in capsys.readouterr().out
+    )
+
+
+def test_says_nothing_about_the_exit_code_when_a_test_naming_no_clause_was_rejected(
+    rst: ModuleType, capsys: pytest.CaptureFixture[str],
+) -> None:
+    _print_status_for_a_rejection_naming_no_clause(rst, "")
+    assert "exited" not in capsys.readouterr().out
+
+
+def test_prints_the_exit_code_when_a_test_naming_no_clause_crashed(
+    rst: ModuleType, capsys: pytest.CaptureFixture[str],
+) -> None:
+    _print_status_for_a_rejection_naming_no_clause(rst, "", returncode=-11)
+    assert (
+        "    deltahdl exited -11 without rejecting the code\n"
+        in capsys.readouterr().out
+    )
+
+
 def test_prints_what_the_tool_said_before_a_timeout(
     rst: ModuleType, capsys: pytest.CaptureFixture[str],
 ) -> None:

@@ -422,14 +422,6 @@ class TestBuildResult:
             result, ok = rst.build_result(str(sv))
         assert (ok, result["status"]) == (0, "timeout")
 
-    def test_clean_rejection_still_evaluates_as_a_pass_for_an_expected_rejection(
-        self, rst: ModuleType, tmp_path: Path,
-    ) -> None:
-        result, ok = _evaluate_expected_rejection(
-            rst, tmp_path, 1, "xfail.sv:1:1: error: redeclaration of 'v'\n",
-        )
-        assert (ok, result["status"]) == (1, "pass")
-
     def test_signal_death_does_not_evaluate_as_a_pass_for_an_expected_rejection(
         self, rst: ModuleType, tmp_path: Path,
     ) -> None:
@@ -612,16 +604,18 @@ def test_rejection_naming_a_different_clause_does_not_evaluate_as_a_pass(
     assert (ok, result["status"]) == (0, "fail")
 
 
-def test_rejection_naming_no_clause_evaluates_as_a_pass(rst: ModuleType, tmp_path: Path) -> None:
+def test_rejection_naming_no_clause_does_not_evaluate_as_a_pass(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
     result, ok = _evaluate_expected_rejection(
         rst, tmp_path, 1,
         "xfail.sv:1:1: error: cannot open include file 'x.svh'\n",
         "6.19",
     )
-    assert (ok, result["status"]) == (1, "pass")
+    assert (ok, result["status"]) == (0, "fail")
 
 
-def test_rejection_for_a_file_with_no_clause_tag_evaluates_as_a_pass(
+def test_rejection_for_a_file_with_no_clause_does_not_evaluate_as_a_pass(
     rst: ModuleType, tmp_path: Path,
 ) -> None:
     result, ok = _evaluate_expected_rejection(
@@ -629,7 +623,7 @@ def test_rejection_for_a_file_with_no_clause_tag_evaluates_as_a_pass(
         "xfail.sv:1:1: error: net type mismatch (§7.3)\n",
         "",
     )
-    assert (ok, result["status"]) == (1, "pass")
+    assert (ok, result["status"]) == (0, "fail")
 
 
 def test_rejection_naming_the_clause_the_file_name_opens_with_evaluates_as_a_pass(

@@ -315,12 +315,22 @@ def subclause_of_tag(tag: str) -> str:
     return _SUBCLAUSE_OF_TAG.get(tag, tag)
 
 
-def _rejection_matches_tag(stderr: str, tag: str) -> bool:
+def _failed_by_a_severity_task_of_the_test(stderr: str, path: str) -> bool:
+    header = re.compile(
+        rf"^\[\d+\] (?:FATAL|ERROR)(?: \S+)? \({re.escape(path)}:\d+\)",
+        re.MULTILINE,
+    )
+    return bool(header.search(stderr))
+
+
+def _rejection_matches_tag(
+    stderr: str, tag: str, path: str, simulated: bool,
+) -> bool:
     if not tag:
-        return True
+        return False
     reported = reported_subclauses(stderr)
     if not reported:
-        return True
+        return simulated and _failed_by_a_severity_task_of_the_test(stderr, path)
     clause = subclause_of_tag(tag)
     return any(subclause_is_within(r, clause) for r in reported)
 
@@ -328,9 +338,10 @@ def _rejection_matches_tag(stderr: str, tag: str) -> bool:
 def _run_and_evaluate(
     path: str, metadata: dict[str, str], library: Library,
 ) -> tuple[str, str, int, int]:
+    mode = run_mode(metadata)
     ok, stderr, returncode = run_test(
         path,
-        mode=run_mode(metadata),
+        mode=mode,
         defines=metadata.get("defines", "").split(),
         library=library,
     )
@@ -339,7 +350,10 @@ def _run_and_evaluate(
         ok = (
             returncode == 1
             and bool(stderr.strip())
-            and _rejection_matches_tag(stderr, tagged_clause(metadata, name))
+            and _rejection_matches_tag(
+                stderr, tagged_clause(metadata, name), path,
+                mode == "simulation",
+            )
         )
     return "pass" if ok else "fail", stderr, int(ok), returncode
 
@@ -405,6 +419,38 @@ def build_result(
     }, ok_int
 
 
+def _why_the_rejection_failed(result: dict[str, Any]) -> list[str]:
+    tag = result.get("clause", "")
+    stderr = result.get("stderr", "")
+    reasons = [] if tag else [
+        "the test names no clause to hold its rejection to: give it one in"
+        " _CLAUSE_OF_MISTAGGED_FILE or _RULE_OF_FILE_TAGGED_BY_FEATURE",
+    ]
+    clause = subclause_of_tag(tag)
+    reported = reported_subclauses(stderr)
+    if tag and reported and not any(
+        subclause_is_within(r, clause) for r in reported
+    ):
+        named = f"tag {tag} names" if clause != tag else "tag names"
+        return [
+            f"deltahdl rejected the code under §{', §'.join(reported)}, but the"
+            f" test's {named} §{clause}",
+        ]
+    if result.get("returncode") == 1 and stderr.strip():
+        if tag:
+            reasons.append(
+                "deltahdl rejected the code without naming a clause, and no"
+                " severity task in the test failed the run, so nothing shows"
+                f" the rejection is under §{clause}",
+            )
+        return reasons
+    if result.get("returncode") not in (0, None):
+        reasons.append(
+            f"deltahdl exited {result['returncode']} without rejecting the code",
+        )
+    return reasons
+
+
 def print_reason(result: dict[str, Any]) -> None:
     if result["status"] == "pass" and not result.get("should_fail"):
         return
@@ -412,24 +458,8 @@ def print_reason(result: dict[str, Any]) -> None:
         print(f"    {line}", flush=True)
     if not result.get("should_fail") or result["status"] != "fail":
         return
-    tag = result.get("clause", "")
-    clause = subclause_of_tag(tag)
-    reported = reported_subclauses(result.get("stderr", ""))
-    if tag and reported and not any(
-        subclause_is_within(r, clause) for r in reported
-    ):
-        named = f"tag {tag} names" if clause != tag else "tag names"
-        print(
-            f"    deltahdl rejected the code under §{', §'.join(reported)}, but the"
-            f" test's {named} §{clause}",
-            flush=True,
-        )
-        return
-    if result.get("returncode") not in (0, None):
-        print(
-            f"    deltahdl exited {result['returncode']} without rejecting the code",
-            flush=True,
-        )
+    for reason in _why_the_rejection_failed(result):
+        print(f"    {reason}", flush=True)
 
 
 def print_status(result: dict[str, Any], ok_int: int) -> None:
