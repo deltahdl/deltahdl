@@ -22,8 +22,9 @@ GROUPING = (
     "not joined. Take the first group."
 )
 PUSHING = (
-    "Push one issue at a time, together with the issues whose fixes edit the same function, as soon as its tests "
-    "are written; watch each push with .claude/scripts/judge_run.py and push the next only once that run is judged. "
+    "Push the whole group at once, each issue's work in commits of its own naming it with Refs #N, as soon as every "
+    "issue of the group has its fix and tests written; watch each push with .claude/scripts/judge_run.py and push "
+    "the next group only once that run is judged. "
     "Close each finished issue once its run is judged clean."
 )
 RECONCILE = "Work each Reconcile issue first, by reading and filing only, as the autopilot skill's section on Reconcile issues says."

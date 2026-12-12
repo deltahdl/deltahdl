@@ -44,9 +44,9 @@ An issue titled `Reconcile deltahdl against <section> of IEEE 1800-2023 (<title>
 
 They are never solved alongside a Reconcile issue. A group holds its first issue, the other open issues of that issue's subclause, and every open issue whose fix goes through code the first issue's fix changes; a finding beyond that is filed, not joined (`.claude/memories/a-finding-joins-the-push-or-is-filed.md`).
 
-Fix each issue for every case of its problem, test first (`fixing-a-problem-in-full.md`, `searching-for-a-test-before-adding-one.md`). Push one issue at a time, together with the issues whose fixes edit the same function, as soon as its tests are written, with `Refs #N` and no closing keyword (`a-push-closes-at-least-one-issue.md`). Keep at most that one push's changes unpushed in the tree.
+Fix each issue of the group for every case of its problem, test first (`fixing-a-problem-in-full.md`, `searching-for-a-test-before-adding-one.md`), each issue's work in commits of its own naming it with `Refs #N` and no closing keyword. Push the whole group at once, as soon as every issue in it has its fix and tests written (`a-push-closes-at-least-one-issue.md`). Keep at most that one group's changes unpushed in the tree.
 
-Watch each push with `python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)"` in the background, as the last call of the turn, and push the next issue only once its verdict is in. While it runs, do only read-only work: trace the next issue, plan its tests, file findings.
+Watch each push with `python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)"` in the background, as the last call of the turn, and push the next group only once its verdict is in. While it runs, do only read-only work: trace the next issue, plan its tests, file findings.
 
 - **CLEAN**: tick and close each finished issue (`closing-an-issue-once-its-run-is-clean.md`).
 - **RED, EARLY**: trace each failure at once, then judge the whole run with `judge_run.py --whole <sha>` before pushing the fix.
