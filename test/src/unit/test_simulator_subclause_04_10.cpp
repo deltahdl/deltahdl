@@ -24,7 +24,7 @@ TEST(PliCallbackTaxonomy, RegisteredEvaluationCallbacksAreOneShot) {
 }
 
 TEST(PliCallbackTaxonomy, ValueChangeIsImmediate) {
-  EXPECT_FALSE(IsOneShotPliCallback(kCbValueChange));
+  EXPECT_FALSE(IsOneShotPliCallback(cbValueChange));
 }
 
 TEST(PliCallbackTaxonomy, UnknownReasonIsNotOneShot) {
@@ -64,8 +64,8 @@ TEST(PliCallbackRegion, CbReadOnlySynchMapsToPostponed) {
 }
 
 TEST(PliCallbackRegion, NonOneShotCallbackHasNoAssignedRegion) {
-  EXPECT_EQ(RegionForPliCallback(kCbValueChange), Region::kCOUNT);
-  EXPECT_EQ(RegionForPliCallback(kCbStmt), Region::kCOUNT);
+  EXPECT_EQ(RegionForPliCallback(cbValueChange), Region::kCOUNT);
+  EXPECT_EQ(RegionForPliCallback(cbStmt), Region::kCOUNT);
   EXPECT_EQ(RegionForPliCallback(kCbEndOfSimulation), Region::kCOUNT);
   EXPECT_EQ(RegionForPliCallback(0), Region::kCOUNT);
   EXPECT_EQ(RegionForPliCallback(9999), Region::kCOUNT);
@@ -82,7 +82,7 @@ TEST(PliCallbackConstants, OneShotCallbackReasonsAreDistinct) {
   EXPECT_NE(kCbAfterDelay, kCbReadWriteSynch);
   EXPECT_NE(kCbAfterDelay, kCbAtStartOfSimTime);
   EXPECT_NE(kCbAfterDelay, kCbReadOnlySynch);
-  EXPECT_NE(kCbAfterDelay, kCbValueChange);
+  EXPECT_NE(kCbAfterDelay, cbValueChange);
 }
 
 namespace {

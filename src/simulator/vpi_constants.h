@@ -16,7 +16,6 @@ constexpr int kVpiModule = vpiModule;
 constexpr int kVpiNet = vpiNet;
 constexpr int kVpiReg = vpiReg;
 constexpr int kVpiPort = vpiPort;
-constexpr int kVpiParameter = vpiParameter;
 constexpr int kVpiCallback = vpiCallback;
 
 constexpr int kVpiTimeQueue = vpiTimeQueue;
@@ -54,10 +53,8 @@ constexpr int kVpiAnyEdge = kVpiPosedge + kVpiNegedge;
 constexpr int kVpiSimTime = vpiSimTime;
 constexpr int kVpiScaledRealTime = vpiScaledRealTime;
 
-constexpr int kCbValueChange = cbValueChange;
 constexpr int kCbReadWriteSynch = cbReadWriteSynch;
 constexpr int kCbEndOfSimulation = cbEndOfSimulation;
-constexpr int kCbStmt = cbStmt;
 constexpr int kCbAtStartOfSimTime = cbAtStartOfSimTime;
 constexpr int kCbReadOnlySynch = cbReadOnlySynch;
 
@@ -70,16 +67,10 @@ constexpr int kCbEndOfCompile = cbEndOfCompile;
 constexpr int kCbStartOfSimulation = cbStartOfSimulation;
 constexpr int kCbError = cbError;
 constexpr int kCbPLIError = cbPLIError;
-constexpr int kCbTchkViolation = cbTchkViolation;
-constexpr int kCbSignal = cbSignal;
 constexpr int kCbStartOfSave = cbStartOfSave;
 constexpr int kCbEndOfSave = cbEndOfSave;
 constexpr int kCbStartOfRestart = cbStartOfRestart;
 constexpr int kCbEndOfRestart = cbEndOfRestart;
-constexpr int kCbStartOfReset = cbStartOfReset;
-constexpr int kCbEndOfReset = cbEndOfReset;
-constexpr int kCbEnterInteractive = cbEnterInteractive;
-constexpr int kCbExitInteractive = cbExitInteractive;
 constexpr int kCbInteractiveScopeChange = cbInteractiveScopeChange;
 constexpr int kCbUnresolvedSystf = cbUnresolvedSystf;
 
@@ -113,14 +104,8 @@ constexpr int kVpiInput = vpiInput;
 constexpr int kVpiOutput = vpiOutput;
 constexpr int kVpiInout = vpiInout;
 
-constexpr int kVpiNoDelay = vpiNoDelay;
-constexpr int kVpiInertialDelay = vpiInertialDelay;
-constexpr int kVpiTransportDelay = vpiTransportDelay;
-constexpr int kVpiPureTransportDelay = vpiPureTransportDelay;
-
 constexpr int kVpiFinish = vpiFinish;
 constexpr int kVpiStop = vpiStop;
-constexpr int kVpiReset = vpiReset;
 constexpr int kVpiSetInteractiveScope = vpiSetInteractiveScope;
 
 constexpr int kVpi0 = vpi0;
@@ -128,17 +113,12 @@ constexpr int kVpi1 = vpi1;
 constexpr int kVpiX = vpiX;
 constexpr int kVpiZ = vpiZ;
 
-constexpr int kVpiNotice = vpiNotice;
 constexpr int kVpiWarning = vpiWarning;
 constexpr int kVpiError = vpiError;
-constexpr int kVpiSystem = vpiSystem;
-constexpr int kVpiInternal = vpiInternal;
 
 constexpr int kVpiRunSaveRestartId = 1;
 
-constexpr int kVpiCompile = vpiCompile;
 constexpr int kVpiPLI = vpiPLI;
-constexpr int kVpiRun = vpiRun;
 
 struct VpiDelayInfo {
   double delay = 0.0;
