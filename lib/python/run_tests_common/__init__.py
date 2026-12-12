@@ -199,11 +199,13 @@ def try_string_equality(expr: str) -> bool | None:
     return None
 
 
-def check_assertions(stdout: str) -> tuple[bool, str]:
+def check_assertions(stdout: str, required: int) -> tuple[bool, str]:
+    printed = 0
     for line in stdout.splitlines():
         match = re.search(r":assert:\s*(.*)", line)
         if not match:
             continue
+        printed += 1
         expr = match.group(1).strip().replace("\0", "")
         try:
             tree = ast.parse(expr, mode="eval")
@@ -215,6 +217,11 @@ def check_assertions(stdout: str) -> tuple[bool, str]:
                 return False, f"Assertion parse error: {expr}"
             if not result:
                 return False, f"Assertion failed: {expr}"
+    if printed < required:
+        return False, (
+            f"The run printed {printed} :assert: line(s),"
+            f" but its source must print at least {required}"
+        )
     return True, ""
 
 

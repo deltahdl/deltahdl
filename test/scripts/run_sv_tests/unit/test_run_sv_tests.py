@@ -16,13 +16,17 @@ def _d_flag_values(cmd: list[str]) -> list[str]:
     ]
 
 
-def _simulate_over_a_failing_assertion(rst: ModuleType) -> tuple[bool, str, int]:
+def _simulate_over_a_failing_assertion(
+    rst: ModuleType, tmp_path: Path,
+) -> tuple[bool, str, int]:
+    source = tmp_path / "test.sv"
+    source.write_text('module top; initial $display(":assert: (%d == 2)", 1); endmodule\n')
     mock_result = MagicMock(
         returncode=0, stdout=":assert: (1 == 2)\n", stderr=""
     )
     with patch.object(rst.subprocess, "run", return_value=mock_result):
         outcome: tuple[bool, str, int] = rst.run_test(
-            "/fake/test.sv", mode="simulation",
+            str(source), mode="simulation",
         )
     return outcome
 
@@ -84,20 +88,22 @@ def test_timeout_propagates(rst: ModuleType) -> None:
     assert raised
 
 
-def test_simulate_pass_with_assertions(rst: ModuleType) -> None:
+def test_simulate_pass_with_assertions(rst: ModuleType, tmp_path: Path) -> None:
+    source = tmp_path / "test.sv"
+    source.write_text('module top; initial $display(":assert: (True)"); endmodule\n')
     mock_result = MagicMock(returncode=0, stdout=":assert: (True)\n", stderr="")
     with patch.object(rst.subprocess, "run", return_value=mock_result):
-        actual = rst.run_test("/fake/test.sv", mode="simulation")
+        actual = rst.run_test(str(source), mode="simulation")
     assert actual == (True, "", 0)
 
 
-def test_simulate_fail_on_assertion(rst: ModuleType) -> None:
-    ok, _, _ = _simulate_over_a_failing_assertion(rst)
+def test_simulate_fail_on_assertion(rst: ModuleType, tmp_path: Path) -> None:
+    ok, _, _ = _simulate_over_a_failing_assertion(rst, tmp_path)
     assert ok is False
 
 
-def test_simulate_names_the_failed_assertion(rst: ModuleType) -> None:
-    _, detail, _ = _simulate_over_a_failing_assertion(rst)
+def test_simulate_names_the_failed_assertion(rst: ModuleType, tmp_path: Path) -> None:
+    _, detail, _ = _simulate_over_a_failing_assertion(rst, tmp_path)
     assert "Assertion failed" in detail
 
 
@@ -187,12 +193,14 @@ def test_run_test_passes_the_option_that_stops_at_its_mode(
 
 
 def test_run_test_in_simulation_mode_passes_no_stage_option(
-    rst: ModuleType, capture_run_cmd: CaptureRunCmd,
+    rst: ModuleType, capture_run_cmd: CaptureRunCmd, tmp_path: Path,
 ) -> None:
+    source = tmp_path / "test.sv"
+    source.write_text("module top; endmodule\n")
     cmd = capture_run_cmd(
-        rst, lambda: rst.run_test("/fake/test.sv", mode="simulation"),
+        rst, lambda: rst.run_test(str(source), mode="simulation"),
     )
-    assert cmd[1:] == ["/fake/test.sv"]
+    assert cmd[1:] == [str(source)]
 
 
 def test_run_test_in_a_parsing_mode_judges_by_the_exit_status_alone(

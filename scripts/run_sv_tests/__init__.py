@@ -113,6 +113,24 @@ def run_mode(metadata: dict[str, str]) -> str:
     raise ValueError(f"no run mode among {features}")
 
 
+_PRINTING_TASK_RE = re.compile(r"\$(?:display|write)[bho]?\b")
+_FALSE_ASSERTION_RE = re.compile(r"\s*\(?\s*False\s*\)?\s*\"")
+
+
+def required_assertions(source: str) -> int:
+    count = 0
+    for line in source.splitlines():
+        before, found, after = line.partition(":assert:")
+        if (
+            found
+            and "//" not in before
+            and _PRINTING_TASK_RE.search(before)
+            and not _FALSE_ASSERTION_RE.match(after)
+        ):
+            count += 1
+    return count
+
+
 def run_test(
     path: str,
     mode: str = "elaboration",
@@ -132,7 +150,8 @@ def run_test(
         return result.returncode == 0, result.stderr, result.returncode
     if result.returncode != 0:
         return False, result.stderr, result.returncode
-    ok, detail = check_assertions(result.stdout)
+    required = required_assertions(Path(path).read_text(encoding="utf-8"))
+    ok, detail = check_assertions(result.stdout, required)
     return ok, detail, result.returncode
 
 
