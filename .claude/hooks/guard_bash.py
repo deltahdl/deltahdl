@@ -1,4 +1,3 @@
-import json
 import os
 import re
 import shlex
@@ -26,9 +25,6 @@ COMMIT = re.compile(GIT + r"commit\b", re.M)
 PUSH = re.compile(GIT + r"push\b", re.M)
 ADD = re.compile(GIT + r"add\s+([^;&|\n<>]+)", re.M)
 GH_ISSUE = re.compile(COMMAND_START + r"gh\s+issue\s+(create|edit|view|close|reopen|comment)\b([^;&|\n]*)", re.M)
-TEXT_OPTIONS = {"--body": "body", "-b": "body", "--title": "title", "-t": "title", "--comment": "comment", "-c": "comment"}
-FILE_OPTIONS = {"--body-file", "-F"}
-CONTROL = {";", "&&", "||", "|", "&", "<<", "<<-", "(", ")"}
 HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\2[ \t]*(?:\n|$)", re.S)
 HEREDOC_START = re.compile(r"(?<!<)<<-?(?!<)\s*(['\"]?)([A-Za-z_]\w*)\1")
 HEREDOC = re.compile(r"\bcommit\b[^\n]*?-F\s*-[^\n]*?<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\2[ \t]*(?:\n|$)", re.S)
@@ -86,19 +82,6 @@ SIZED_SCOPE = ("src/", "test/", "lib/cpp/")
 SIZED_SUFFIXES = (".cpp", ".h")
 SIZE_EXEMPT = {"src/simulator/vpi_user.h"}
 LINE_LIMIT = 1000
-TAKEOVER_LABEL = "assert-coverage"
-GH_API = re.compile(COMMAND_START + r"gh\s+api\b([^;&|\n]*)", re.M)
-API_ISSUES = re.compile(r"(?:^|[\s\"'/])repos/[^\s/\"']+/[^\s/\"']+/issues/?(?=[\s\"'?]|$)")
-API_WRITE = re.compile(r"(?:^|\s)(?:-f|-F|--field|--raw-field|--input|-X\s*POST|--method[=\s]*POST)(?=\s|=|$)", re.I)
-API_CREATE_MUTATION = re.compile(r"\bcreateIssue\b")
-CREATE_ANYWHERE = re.compile(r"\bgh\b[\"',\s]+issue[\"',\s]+create\b")
-API_ANYWHERE = re.compile(r"\bgh\b[\"',\s]+api\b")
-RUNNER = re.compile(
-    r"(?:^|[;&|(`\s])(?:env|sudo|command|time|nohup|nice|exec|builtin|xargs|python3?|perl|ruby|node|sh|bash|zsh|"
-    r"eval|source)\b"
-)
-NAMED_FILE = re.compile(r"[\w./-]+\.(?:cpp|h|py|yml|yaml|sv|svh|v|txt|md|json|cmake)\b")
-SHOWN_TAKEOVERS = 8
 
 
 def parse_added(diff):
@@ -384,143 +367,6 @@ def change_findings(data, command, root):
         notes += [note for note in noted if note not in notes]
     blocks = [rules.COMMIT_RULES, rules.LRM_RULES] + notes if COMMIT.search(visible) or PUSH.search(visible) else []
     return problems, blocks, scoped
-
-
-def prior_writes(command, start, cwd, root):
-    prefix = command[:start]
-    shell = Shell(prefix, cwd, root)
-    if any(mark in HEREDOC_BODY.sub(unexpanded, prefix) for mark in OPAQUE_TEXT):
-        return shell, None
-    try:
-        tokens = shell_tokens(prefix)
-    except ValueError:
-        return shell, None
-    written = set()
-    for found in segments(shell, tokens):
-        resolved = None if found is None or any("$" in path for path in found) else shell.resolved(found)
-        if resolved is None:
-            return shell, None
-        written |= resolved
-    return shell, written
-
-
-def body_file_text(value, shell, written):
-    if "$" in value:
-        return "", (f"The issue body file {value} holds a shell variable, which the hook cannot expand to read the "
-                    "file; spell the path out, one gh call per file.")
-    cwds = {cwd for cwd, _ in shell.running()}
-    target = Path(value).expanduser()
-    if not target.is_absolute() and (len(cwds) != 1 or None in cwds):
-        return "", (f"The issue body file {value} is a relative path and the folder this gh command runs in is not "
-                    "certain; pass an absolute path.")
-    path = Path(os.path.normpath(target if target.is_absolute() else next(iter(cwds)) / target))
-    if written is None:
-        return "", (f"An earlier command in this call is one the hook cannot read, so it may write {value} after the "
-                    "hook has read it; write the body file in a call of its own first.")
-    if any(path == place or place in path.parents for place in written):
-        return "", (f"This call writes {value} before gh reads it, but the hook reads it before the call runs; write "
-                    "the body file in a call of its own first.")
-    if not path.is_file():
-        return "", f"The issue body file {value} does not exist yet; write it in a call of its own first."
-    return path.read_text(errors="replace"), None
-
-
-def option_texts(command, start, tokens, stop, prior):
-    texts, problems = [], []
-    for position, token in enumerate(tokens):
-        name, _, inline = token.partition("=") if token.startswith("--") else (token, "", "")
-        value = inline or (tokens[position + 1] if position + 1 < len(tokens) else "")
-        if name in TEXT_OPTIONS:
-            texts.append((TEXT_OPTIONS[name], value))
-        elif name in FILE_OPTIONS and value == "-" and stop in ("<<", "<<-"):
-            found = HEREDOC_BODY.search(command, start)
-            texts.append(("body", found.group(3) if found else ""))
-        elif name in FILE_OPTIONS and value == "-":
-            problems.append("The issue body comes from standard input, which the hook cannot read; pass it in a heredoc "
-                            "on the gh command or with --body-file.")
-        elif name in FILE_OPTIONS and value:
-            text, problem = body_file_text(value, *prior)
-            texts.append(("body", text))
-            problems += [problem] if problem else []
-    return texts, problems
-
-
-def open_takeovers(root):
-    listing = subprocess.run(
-        ["gh", "issue", "list", "--label", TAKEOVER_LABEL, "--state", "open", "--limit", "1000",
-         "--json", "number,title"],
-        cwd=root, capture_output=True, text=True, check=False,
-    )
-    if listing.returncode != 0:
-        return None, f"gh exited with status {listing.returncode}: {listing.stderr.strip()[:300]}"
-    try:
-        return sorted(json.loads(listing.stdout), key=lambda issue: issue["number"]), None
-    except ValueError as error:
-        return None, f"gh printed what is not JSON ({error}): {listing.stdout[:200]!r}"
-
-
-def names_file(title, names):
-    return any(re.search(r"(?<![\w.-])" + re.escape(name) + r"(?![\w.-])", title) for name in names)
-
-
-def takeover_problems(root, texts):
-    issues, failure = open_takeovers(root)
-    if failure is not None:
-        return [f"The hook could not list the open {TAKEOVER_LABEL} issues with gh ({failure}), so it cannot tell "
-                "whether one must take this problem over; run the command again once gh works."]
-    if not issues:
-        return []
-    names = {Path(name).name for _, text in texts for name in NAMED_FILE.findall(text)}
-    matching = [issue for issue in issues if names_file(issue["title"], names)]
-    shown = (matching or issues)[:SHOWN_TAKEOVERS]
-    listed = "; ".join(f"#{issue['number']} {issue['title']}" for issue in shown)
-    which = "Those whose titles name a file this issue names" if matching else "The oldest of them"
-    return [
-        f"{len(issues)} open issues carry the {TAKEOVER_LABEL} label. That job is deprecated, and a new problem "
-        f"takes one of its issues over in place of a fresh issue, preferring one that names the same source file "
-        f"(.claude/memories/assert-coverage-is-deprecated.md). {which}: {listed}. Give one a new title, body and "
-        f"labels with gh issue edit N --title ... --body-file ... --remove-label {TAKEOVER_LABEL} --add-label ...; "
-        f"no issue is created while one of them is open."
-    ]
-
-
-def creates_issue(command):
-    visible = outside_heredocs(command)
-    wrapped = RUNNER.search(visible)
-    if wrapped and CREATE_ANYWHERE.search(command):
-        return not any(verb == "create" for verb, _ in GH_ISSUE.findall(visible))
-    calls = GH_API.findall(visible) + ([command] if wrapped and API_ANYWHERE.search(command) else [])
-    return any((API_ISSUES.search(call) and API_WRITE.search(call)) or API_CREATE_MUTATION.search(command)
-               for call in calls)
-
-
-def create_problems(command, root):
-    return takeover_problems(root, [("body", command)]) if creates_issue(command) else []
-
-
-def issue_create_problems(data, command, root):
-    problems = []
-    visible = outside_heredocs(command)
-    for found in GH_ISSUE.finditer(visible):
-        if found.group(1) != "create":
-            continue
-        start = visible.find("gh", found.start())
-        lexer = shlex.shlex(command[start:], posix=True, punctuation_chars=";&|<>()")
-        lexer.whitespace_split = True
-        tokens, stop = [], ""
-        try:
-            for token in lexer:
-                if token in CONTROL:
-                    stop = token
-                    break
-                tokens.append(token)
-        except ValueError:
-            problems.append("The gh issue command could not be read for its text; write the body to a file and pass --body-file.")
-            continue
-        prior = prior_writes(command, start, Path(data.get("cwd") or root), root)
-        texts, unread = option_texts(command, start, tokens, stop, prior)
-        problems += unread + takeover_problems(root, texts)
-    return problems
 
 
 def issue_blocks(data, command):
@@ -874,8 +720,7 @@ def main():
     root = rules.project_dir(data)
     problems = short_sha_problems(command)
     found, blocks, scoped = change_findings(data, command, root)
-    problems += found + issue_create_problems(data, command, root) + write_problems(data, command)
-    problems += create_problems(command, root)
+    problems += found + write_problems(data, command)
     problems = list(dict.fromkeys(problems))
     blocks += issue_blocks(data, command) + touch_blocks(data, command)
     if problems:
