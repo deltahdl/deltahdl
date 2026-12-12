@@ -176,7 +176,8 @@ def record_work(data, output):
             "Declared that the next change to src/, test/src/ or lib/cpp/ rests on no clause. Its commit carries the line "
             f"'No clause: {nothing[-1].strip()}', and the commit is refused unless every difference in it is "
             "mechanical: a local rename, a U suffix or unsigned cast on a bitwise or shift operand, a one-character "
-            "string becoming a char, whitespace, an #include line, or the removal of a definition nothing names."
+            "string becoming a char, whitespace, an #include line, the removal of a definition or gtest case nothing "
+            "names, or the deletion of a whole C++ file nothing kept names, with the build lines that name it."
         ]
     found = WORK_MARKER.findall(output)
     if path is None or not found:

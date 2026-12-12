@@ -9,11 +9,18 @@ A difference is mechanical when it is one of:
 - a one-character string literal becoming the same character literal;
 - whitespace and line breaks;
 - an #include line added or removed;
-- a whole definition at namespace scope removed when its name occurs nowhere else in the repository.
+- a whole definition at namespace scope removed when its name occurs nowhere else in the repository;
+- a whole gtest case (TEST, TEST_F or TEST_P) removed, since it defines nothing another file can name;
+- a whole .cpp or .h file deleted when no C++ or build file the commit keeps names it, and no C++ file the
+  commit keeps uses a name it defines with external linkage, a member defined outside its class counting as
+  its class's name and a forward declaration as no name (#13008);
+- a line removed from a CMakeLists.txt when all it names is files the same commit deletes, by their path from
+  that directory or, beside it, by their stem (#13008).
 Anything else is not, and needs clauses declared.
 """
 
 import difflib
+import posixpath
 import re
 import sys
 
@@ -21,6 +28,8 @@ import citations
 import rules
 
 CPP_SUFFIXES = (".cpp", ".h")
+CPP_PATHS = ("*.cpp", "*.h")
+BUILD_PATHS = ("*CMakeLists.txt", "*.cmake")
 PUNCTUATORS = sorted(
     [
         "...", "<<=", ">>=", "->*", "<=>", "::", "->", ".*", "++", "--", "<<", ">>", "<=", ">=", "==", "!=",
@@ -42,6 +51,8 @@ SCANNERS = [
 ]
 DIRECTIVE = re.compile(r"#(?:\\\n|[^\n])*")
 INCLUDE = re.compile(r"#\s*include\b")
+BUILD_COMMAND = re.compile(r"^\s*[A-Za-z_]\w*\s*\(")
+GTEST_MACROS = {"TEST", "TEST_F", "TEST_P"}
 BITWISE = {"<<", ">>", "&", "|", "^", "~", "<<=", ">>=", "&=", "|=", "^="}
 UNSIGNED_TYPES = {
     "unsigned", "unsigned int", "unsigned long", "unsigned long long", "unsigned short", "unsigned char",
@@ -299,6 +310,10 @@ def defined_name(definition):
     return None
 
 
+def gtest_case(definition):
+    return len(definition) > 1 and definition[0].text in GTEST_MACROS and definition[1].text == "("
+
+
 def removal_problems(old, stacks, start, end, path, referenced):
     tried = []
     for shift_start, shift_end in slides(old, start, end):
@@ -329,6 +344,8 @@ def removal_at(old, stacks, start, end, path, referenced):
         return [f"{where}: removes tokens that are not whole definitions"]
     problems = []
     for definition in found:
+        if gtest_case(definition):
+            continue
         name = defined_name(definition)
         if name is None:
             problems.append(f"{where}: removes a definition whose name cannot be read")
@@ -378,17 +395,104 @@ def problems(old_text, new_text, path="file", referenced=lambda name: True):
     return found + rename_problems(old, stacks, renames, path)
 
 
+def file_definitions(span, internal=False):
+    found, rest = definitions(span)
+    flat = []
+    for definition in found:
+        texts = [token.text for token in definition]
+        if texts[:2] == ["using", "namespace"]:
+            continue
+        if texts[0] == "namespace" and texts[-1] == "}" and "{" in texts:
+            opening = texts.index("{")
+            inner, inner_rest = file_definitions(definition[opening + 1:-1], internal or opening == 1)
+            flat += inner
+            rest += inner_rest
+            continue
+        flat.append((definition, internal or texts[0] == "static"))
+    return flat, rest
+
+
+def forward_declaration(definition):
+    texts = [token.text for token in definition]
+    return texts[0] in TYPE_KEYWORDS and texts[-1] == ";" and "{" not in texts
+
+
+def named_through(definition, name):
+    for index in range(1, len(definition)):
+        if definition[index].text == name and definition[index - 1].text == "::":
+            qualifier = definition[index - 2] if index > 1 else None
+            return qualifier.text if qualifier is not None and qualifier.kind == "ident" else None
+    return name
+
+
+def deletion_problems(path, text, named_in):
+    found = []
+    if named_in(posixpath.basename(path), *CPP_PATHS, *BUILD_PATHS):
+        found.append(f"{path}: the commit deletes the file, but a file it keeps still names {posixpath.basename(path)}")
+    toks = [token for token in tokens(text) if token.kind not in ("comment", "directive")]
+    held, rest = file_definitions(toks)
+    if rest:
+        found.append(f"{path}:{rest[0].line}: the commit deletes the file, which holds tokens that are not whole definitions")
+    for definition, internal in held:
+        if internal or gtest_case(definition) or forward_declaration(definition):
+            continue
+        name = defined_name(definition)
+        name = named_through(definition, name) if name is not None else None
+        where = f"{path}:{definition[0].line}"
+        if name is None:
+            found.append(f"{where}: the commit deletes the file, which holds a definition whose name cannot be read")
+        elif named_in(name, *CPP_PATHS):
+            found.append(f"{where}: the commit deletes the file, which defines {name}, a name a C++ file it keeps still uses")
+    return found
+
+
+def build_line_problems(path, old_text, new_text, deleted):
+    base = posixpath.dirname(path)
+    named = set()
+    for gone in deleted:
+        named.add(posixpath.relpath(gone, base))
+        if posixpath.dirname(gone) == base:
+            named.add(posixpath.splitext(posixpath.basename(gone))[0])
+    old, new = old_text.splitlines(), new_text.splitlines()
+    found = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if tag == "equal":
+            continue
+        if tag != "delete":
+            found.append(f"{path}:{i1 + 1}: changes or adds {' | '.join(new[j1:j2])[:120]}, not only a line naming a deleted file")
+            continue
+        for index in range(i1, i2):
+            line = old[index]
+            body = BUILD_COMMAND.sub("", line, count=1) if line.rstrip().endswith(")") else line
+            words = body.strip().removesuffix(")").split()
+            if not words or not all(word in named for word in words):
+                found.append(f"{path}:{index + 1}: removes {line.strip()!r}, which names more than files the commit deletes")
+    return found
+
+
 def staged_problems(root):
     status = rules.git(root, "diff", "--cached", "--name-status", "--no-renames")
 
-    def referenced(name):
-        found = rules.git(root, "grep", "--cached", "-w", "-F", "-l", "-e", name, no=1)
+    def named_in(name, *pathspecs):
+        found = rules.git(root, "grep", "--cached", "-w", "-F", "-l", "-e", name, "--", *pathspecs, no=1)
         return found is not None and bool(found.strip())
 
+    def referenced(name):
+        return named_in(name)
+
+    entries = [line.partition("\t") for line in status.splitlines()]
+    deleted = {path for state, _, path in entries if state == "D"}
     found = []
-    for line in status.splitlines():
-        state, _, path = line.partition("\t")
+    for state, _, path in entries:
         if not path.startswith(citations.CHANGE_SCOPE):
+            continue
+        if state == "D" and path.endswith(CPP_SUFFIXES):
+            found += deletion_problems(path, rules.git(root, "show", f"HEAD:{path}"), named_in)
+            continue
+        if state == "M" and posixpath.basename(path) == "CMakeLists.txt":
+            old_text = rules.git(root, "show", f"HEAD:{path}")
+            new_text = rules.git(root, "show", f":{path}")
+            found += build_line_problems(path, old_text, new_text, deleted)
             continue
         if state != "M":
             verb = {"A": "adds", "D": "deletes"}.get(state, "changes the mode or type of")
