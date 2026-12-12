@@ -560,7 +560,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     synthesizer/synth_pattern.cpp
     synthesizer/aig_opt.cpp
     synthesizer/liberty.cpp
-    synthesizer/cell_map.cpp
     synthesizer/netlist_writer.cpp
     synthesizer/mem_infer.cpp
     elaborator/elaborator_bind.cpp
