@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 7185dab7-66d2-4db8-afc7-88db6a3bea7a
-  modified: 2026-12-12T02:11:15.783Z
+  modified: 2026-12-12T02:42:58.045Z
 ---
 
 # Closing an issue once its run is clean
@@ -23,4 +23,4 @@ An issue is closed by hand, and its cases ticked, as soon as CI has shown the pr
 
 Only its own problem holds an issue open. Work left once that problem is solved, such as filing the gaps a new gate reports, is another problem. It goes on the issue of that problem, filed if there is none, and a closing condition in the body that names such work is cut when the issue is closed. An open issue found with its problem already shown solved is closed then and there, its comment naming the commits that solved it and the run that showed it.
 
-When a run is red because of the issue's own problem, or when a job that would show its cases solved was skipped or failed, every issue the push meant to finish stays open and unticked. A red run whose every failure is on lines another open issue already lists does not hold an issue whose own cases the run did check: on 2026-12-10 the user asked why #5531 was still open when the run's only failures were #9314's, and it was closed then. The push that fixes the run also finishes them, and they are closed once its own runs are clean, the comment naming the commits of both pushes. An issue already closed whose test a later run shows failing is reopened with `gh issue reopen N` and a comment naming the run.
+When a run is red because of the issue's own problem, or when a job that would show its cases solved was skipped or failed, every issue the push meant to finish stays open and unticked. A red run whose every failure is on lines another open issue already lists does not hold an issue whose own cases the run did check: on 2026-12-10 the user asked why #5531 was still open when the run's only failures were #9314's, and it was closed then. The push that fixes the run also finishes them, and they are closed once its own runs are clean, the comment naming the commits of both pushes. An issue already closed whose test a later run shows failing is reopened with `gh issue reopen N` and a comment naming the run. On 2026-12-11 the user had #12999 closed on a run the judge called TESTS DID NOT PASS. That issue changed the workflow's job order itself, which the run showed, and the platform test jobs skipped behind the coverage gates could show nothing about it; they had been skipped the same way before the push.
