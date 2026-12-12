@@ -18,7 +18,7 @@ def main():
     problems = new_citation_problems(data, relative, Path(path), tool_input)
     if relative.startswith(citations.CHANGE_SCOPE):
         problems = citations.change_problems(data, f"This edit of {relative}") + problems
-    if relative.startswith("test/"):
+    if relative.startswith("test/src/"):
         block = rules.TEST_RULES
     elif relative.startswith("src/"):
         block = rules.SRC_RULES
@@ -32,7 +32,7 @@ def main():
 
 
 def new_citation_problems(data, relative, full, tool_input):
-    if not relative.startswith(("src/", "test/", "lib/")) or not relative.endswith((".cpp", ".h")):
+    if not relative.startswith(citations.CHANGE_SCOPE) or not relative.endswith((".cpp", ".h")):
         return []
     if "content" in tool_input:
         before = full.read_text(errors="replace") if full.is_file() else ""

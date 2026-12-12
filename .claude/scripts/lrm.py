@@ -10,7 +10,7 @@ python3 .claude/scripts/lrm.py work --none "<reason>"  the next change rests on 
 A clause's own text runs from its heading to the next heading of any level.
 Each part printed ends with a marker line that the hooks record as read.
 work prints a marker line that the hooks record as the clauses declared for
-the next change to src/, test/ or lib/, once each has been shown whole.
+the next change to src/, test/src/ or lib/cpp/, once each has been shown whole.
 work --none declares instead that the next change rests on no clause: its commit
 carries the line "No clause: <reason>", and the hooks refuse that commit unless
 every difference in it is mechanical (.claude/hooks/mechanical.py lists the kinds).
@@ -200,7 +200,7 @@ def work(doc, clauses):
             return 1
         if clause not in chosen:
             chosen.append(clause)
-    print(f"Declaring from IEEE {doc} for the next change to src/, test/ or lib/: {', '.join('§' + c for c in chosen)}.")
+    print(f"Declaring from IEEE {doc} for the next change to src/, test/src/ or lib/cpp/: {', '.join('§' + c for c in chosen)}.")
     print(WORK_MARKER.format(doc=doc, clauses=",".join(chosen)))
     return 0
 
@@ -211,7 +211,7 @@ def work_none(reason):
         print("work --none needs a reason, which the commit repeats; nothing is declared.", file=sys.stderr)
         return 1
     print(
-        "Declaring that the next change to src/, test/ or lib/ rests on no clause. Its commit carries the line "
+        "Declaring that the next change to src/, test/src/ or lib/cpp/ rests on no clause. Its commit carries the line "
         f"'No clause: {reason}', and is refused unless every difference in it is mechanical."
     )
     print(NONE_MARKER.format(reason=reason))

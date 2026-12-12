@@ -9,8 +9,7 @@ LRM_SCRIPT = "python3 .claude/scripts/lrm.py"
 CACHE = Path.home() / ".cache" / "deltahdl-lrm"
 LEDGER = "lrm_read.txt"
 WORK = "lrm_work.json"
-CHANGE_SCOPE = ("src/", "test/", "lib/")
-MESSAGE_SCOPE = ("src/", "lib/cpp/", "test/src/")
+CHANGE_SCOPE = ("src/", "test/src/", "lib/cpp/")
 SHOWN_LIMIT = 25000
 DEFAULT_DOC = "1800-2023"
 UVM_DOC = "1800.2-2020"
@@ -174,7 +173,7 @@ def record_work(data, output):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"none": nothing[-1].strip()}))
         return [
-            "Declared that the next change to src/, test/ or lib/ rests on no clause. Its commit carries the line "
+            "Declared that the next change to src/, test/src/ or lib/cpp/ rests on no clause. Its commit carries the line "
             f"'No clause: {nothing[-1].strip()}', and the commit is refused unless every difference in it is "
             "mechanical: a local rename, a U suffix or unsigned cast on a bitwise or shift operand, a one-character "
             "string becoming a char, whitespace, an #include line, or the removal of a definition nothing names."
@@ -196,7 +195,7 @@ def record_work(data, output):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(clauses))
     return [
-        f"Declared for the next change to src/, test/ or lib/: {listed(clauses)}. Every edit there is held "
+        f"Declared for the next change to src/, test/src/ or lib/cpp/: {listed(clauses)}. Every edit there is held "
         f"against these sentences, and the change's commit cites each of them. {CITE_FORM}"
     ]
 
@@ -347,7 +346,7 @@ def text_problems(data, label, text, normative):
 def diff_problems(data, entries):
     ids, where = set(), {}
     for path, _, _, diff in entries:
-        if not path.startswith(("src/", "test/", "lib/")) or not path.endswith((".cpp", ".h")):
+        if not path.startswith(CHANGE_SCOPE) or not path.endswith((".cpp", ".h")):
             continue
         for line in (diff or "").splitlines():
             if line.startswith("+") and not line.startswith("+++"):

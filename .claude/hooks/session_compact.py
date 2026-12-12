@@ -34,7 +34,7 @@ def main():
     parts.append(
         "The rules for commits, pushes, issues and each file arrive again at the commit, push, gh issue command "
         "or first edit of a file they govern; no clause counts as shown any more, so show each again before citing it, "
-        "and no clause is declared for a change, so declare again with lrm.py work before changing src/, test/ or lib/."
+        "and no clause is declared for a change, so declare again with lrm.py work before changing src/, test/src/ or lib/cpp/."
     )
     if reminder is not None:
         parts.append(reminder)

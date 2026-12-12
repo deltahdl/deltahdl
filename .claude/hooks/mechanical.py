@@ -17,9 +17,9 @@ import difflib
 import re
 import sys
 
+import citations
 import rules
 
-SCOPE = ("src/", "test/", "lib/")
 CPP_SUFFIXES = (".cpp", ".h")
 PUNCTUATORS = sorted(
     [
@@ -388,7 +388,7 @@ def staged_problems(root):
     found = []
     for line in status.splitlines():
         state, _, path = line.partition("\t")
-        if not path.startswith(SCOPE):
+        if not path.startswith(citations.CHANGE_SCOPE):
             continue
         if state != "M":
             verb = {"A": "adds", "D": "deletes"}.get(state, "changes the mode or type of")

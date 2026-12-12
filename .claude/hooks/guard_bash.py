@@ -35,10 +35,9 @@ WRITE_HINT = re.compile(
     r"|\bgit\s+(?:checkout|restore|apply|update-index)\b|\bpatch\s"
 )
 REDIRECT = re.compile(r">>?\s*[\"']?([^\s\"';&|]+)")
-TOUCHED = re.compile(r"(?:^|[\s\"'=/])((?:src|test)/[\w./+-]+\.\w+)")
+TOUCHED = re.compile(r"(?:^|[\s\"'=/])((?:src|test/src)/[\w./+-]+\.\w+)")
 DELETE_HINT = re.compile(r"\brm\s|\bgit\s+rm\b|\bunlink\b")
-SCOPED = re.compile(r"(?:^|[\s\"'=/:])((?:src|test|lib)/[\w./+-]+\.\w+)")
-SCOPE_ROOTS = ("src", "test", "lib")
+SCOPED = re.compile(r"(?:^|[\s\"'=/:])((?:src|test/src|lib/cpp)/[\w./+-]+\.\w+)")
 OPAQUE = {"python", "python3", "perl", "ruby", "node", "sh", "bash", "zsh", "awk", "gawk", "xargs", "find", "eval",
           "source", "."}
 FOLDER_CHANGES = {"cd", "pushd", "popd"}
@@ -340,7 +339,7 @@ def commit_findings(data, command, visible, root):
     entries = commit_entries(visible, root)
     if message is not None:
         problems += message_problems("The commit message", message)
-        if any(path.startswith(citations.MESSAGE_SCOPE) for path, _, _, _ in entries):
+        if any(path.startswith(citations.CHANGE_SCOPE) for path, _, _, _ in entries):
             problems += citations.text_problems(data, "The commit message", message, normative=True)
             problems += citations.behaviour_problems("The commit message", message)
     found, notes = tree_findings(root, entries)
@@ -390,7 +389,7 @@ def touch_blocks(data, command):
     blocks = []
     for path in sorted(paths):
         if rules.first_time(data, "file-" + path):
-            blocks.append(rules.TEST_RULES if path.startswith("test/") else rules.SRC_RULES)
+            blocks.append(rules.TEST_RULES if path.startswith("test/src/") else rules.SRC_RULES)
     return list(dict.fromkeys(blocks))
 
 
@@ -668,7 +667,10 @@ def scope_path(path, cwd, root):
         parts = full.relative_to(Path(os.path.normpath(root))).parts
     except ValueError:
         return None
-    return "/".join(parts) if parts and parts[0] in SCOPE_ROOTS else None
+    joined = "/".join(parts) + "/"
+    if parts and any(joined.startswith(scope) or scope.startswith(joined) for scope in citations.CHANGE_SCOPE):
+        return joined[:-1]
+    return None
 
 
 def segments(shell, tokens):
