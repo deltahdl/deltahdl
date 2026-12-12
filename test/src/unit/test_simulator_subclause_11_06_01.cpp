@@ -574,4 +574,17 @@ TEST(ExpressionBitLengthSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ExpressionBitLength, UnsizedOperandsWidenToASixtyFourBitLhs) {
+  SimFixture f;
+  auto* var = RunAndFindVar(
+      "module t;\n"
+      "  logic [63:0] r;\n"
+      "  initial r = 'hFFFF_FFFF + 1;\n"
+      "endmodule\n",
+      f, "r");
+  ASSERT_NE(var, nullptr);
+
+  EXPECT_EQ(var->value.ToUint64(), 0x100000000u);
+}
+
 }  // namespace

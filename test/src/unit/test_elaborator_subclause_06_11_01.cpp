@@ -1,11 +1,34 @@
 #include <gtest/gtest.h>
 
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include "elaborator/net_data_type.h"
+#include "elaborator/simple_bit_vector.h"
 #include "elaborator/type_eval.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 
 using namespace delta;
 
 namespace {
+
+bool IsSimpleBitVector(const DataType& type) {
+  const TypedefMap kTypedefs;
+  const std::unordered_map<std::string_view, std::vector<Expr*>> kDims;
+  const std::unordered_set<std::string_view> kClasses;
+  return IsSimpleBitVectorType(
+      type,
+      {.typedefs = kTypedefs, .typedef_dims = kDims, .class_names = kClasses});
+}
+
+bool IsSimpleBitVector(DataTypeKind kind) {
+  DataType type;
+  type.kind = kind;
+  return IsSimpleBitVector(type);
+}
 
 TEST(IntegralType, IntegerTypesAreIntegral) {
   EXPECT_TRUE(IsIntegralType(DataTypeKind::kBit));
@@ -38,52 +61,57 @@ TEST(IntegralType, ImplicitTypeIsIntegral) {
 }
 
 TEST(SimpleBitVectorType, BuiltInIntegerKindsAreSimpleBitVectorTypes) {
-  EXPECT_TRUE(IsSimpleBitVectorType(DataTypeKind::kBit));
-  EXPECT_TRUE(IsSimpleBitVectorType(DataTypeKind::kLogic));
-  EXPECT_TRUE(IsSimpleBitVectorType(DataTypeKind::kReg));
-  EXPECT_TRUE(IsSimpleBitVectorType(DataTypeKind::kByte));
-  EXPECT_TRUE(IsSimpleBitVectorType(DataTypeKind::kShortint));
-  EXPECT_TRUE(IsSimpleBitVectorType(DataTypeKind::kInt));
-  EXPECT_TRUE(IsSimpleBitVectorType(DataTypeKind::kLongint));
-  EXPECT_TRUE(IsSimpleBitVectorType(DataTypeKind::kInteger));
-  EXPECT_TRUE(IsSimpleBitVectorType(DataTypeKind::kTime));
+  EXPECT_TRUE(IsSimpleBitVector(DataTypeKind::kBit));
+  EXPECT_TRUE(IsSimpleBitVector(DataTypeKind::kLogic));
+  EXPECT_TRUE(IsSimpleBitVector(DataTypeKind::kReg));
+  EXPECT_TRUE(IsSimpleBitVector(DataTypeKind::kByte));
+  EXPECT_TRUE(IsSimpleBitVector(DataTypeKind::kShortint));
+  EXPECT_TRUE(IsSimpleBitVector(DataTypeKind::kInt));
+  EXPECT_TRUE(IsSimpleBitVector(DataTypeKind::kLongint));
+  EXPECT_TRUE(IsSimpleBitVector(DataTypeKind::kInteger));
+  EXPECT_TRUE(IsSimpleBitVector(DataTypeKind::kTime));
 }
 
 TEST(SimpleBitVectorType, NonIntegerKindsAreNotSimpleBitVectorTypes) {
-  EXPECT_FALSE(IsSimpleBitVectorType(DataTypeKind::kReal));
-  EXPECT_FALSE(IsSimpleBitVectorType(DataTypeKind::kShortreal));
-  EXPECT_FALSE(IsSimpleBitVectorType(DataTypeKind::kString));
-  EXPECT_FALSE(IsSimpleBitVectorType(DataTypeKind::kVoid));
-  EXPECT_FALSE(IsSimpleBitVectorType(DataTypeKind::kEnum));
-  EXPECT_FALSE(IsSimpleBitVectorType(DataTypeKind::kChandle));
+  EXPECT_FALSE(IsSimpleBitVector(DataTypeKind::kReal));
+  EXPECT_FALSE(IsSimpleBitVector(DataTypeKind::kShortreal));
+  EXPECT_FALSE(IsSimpleBitVector(DataTypeKind::kString));
+  EXPECT_FALSE(IsSimpleBitVector(DataTypeKind::kVoid));
+  EXPECT_FALSE(IsSimpleBitVector(DataTypeKind::kEnum));
+  EXPECT_FALSE(IsSimpleBitVector(DataTypeKind::kChandle));
 }
 
 TEST(SimpleBitVectorType, PackedStructIsNotSimpleBitVectorType) {
   DataType packed_struct;
   packed_struct.kind = DataTypeKind::kStruct;
   packed_struct.is_packed = true;
-  EXPECT_FALSE(IsSimpleBitVectorType(packed_struct));
+  EXPECT_FALSE(IsSimpleBitVector(packed_struct));
 }
 
 TEST(SimpleBitVectorType, PackedUnionIsNotSimpleBitVectorType) {
   DataType packed_union;
   packed_union.kind = DataTypeKind::kUnion;
   packed_union.is_packed = true;
-  EXPECT_FALSE(IsSimpleBitVectorType(packed_union));
+  EXPECT_FALSE(IsSimpleBitVector(packed_union));
 }
 
 TEST(SimpleBitVectorType, MultidimensionalPackedArrayIsNotSimpleBitVectorType) {
+  Expr bound;
   DataType multidim;
   multidim.kind = DataTypeKind::kLogic;
-  multidim.extra_packed_dims.push_back({nullptr, nullptr});
-  EXPECT_FALSE(IsSimpleBitVectorType(multidim));
+  multidim.packed_dim_left = &bound;
+  multidim.packed_dim_right = &bound;
+  multidim.extra_packed_dims.emplace_back(&bound, &bound);
+  EXPECT_FALSE(IsSimpleBitVector(multidim));
 }
 
 TEST(SimpleBitVectorType, OneDimensionalPackedLogicIsSimpleBitVectorType) {
+  Expr bound;
   DataType v;
   v.kind = DataTypeKind::kLogic;
-
-  EXPECT_TRUE(IsSimpleBitVectorType(v));
+  v.packed_dim_left = &bound;
+  v.packed_dim_right = &bound;
+  EXPECT_TRUE(IsSimpleBitVector(v));
 }
 
 }  // namespace

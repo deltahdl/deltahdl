@@ -59,21 +59,6 @@ TEST(Elaboration, ConcatenationWidthIsSumOfElements) {
   EXPECT_EQ(InferExprWidth(&concat, typedefs), 64);
 }
 
-TEST(Elaboration, ContextWidthMaxOfSelfAndContext) {
-  TypedefMap typedefs;
-  Expr a;
-  a.kind = ExprKind::kIntegerLiteral;
-  a.int_val = 0;
-
-  EXPECT_EQ(InferExprWidth(&a, typedefs), 32u);
-
-  EXPECT_EQ(ContextWidth(&a, 16, typedefs), 32u);
-
-  EXPECT_EQ(ContextWidth(&a, 64, typedefs), 64u);
-
-  EXPECT_EQ(ContextWidth(&a, 32, typedefs), 32u);
-}
-
 TEST(Elaboration, AssignmentWiderLhsElaborates) {
   ElabFixture f;
   auto* design = ElaborateSrc(
@@ -312,14 +297,6 @@ TEST(Elaboration, ReplicationWidthIsCountTimesInner) {
 TEST(Elaboration, NullExpressionWidthIsZero) {
   TypedefMap typedefs;
   EXPECT_EQ(InferExprWidth(nullptr, typedefs), 0u);
-}
-
-TEST(Elaboration, ContextWidthZeroReturnsSelfDetermined) {
-  TypedefMap typedefs;
-  Expr lit;
-  lit.kind = ExprKind::kIntegerLiteral;
-  lit.int_val = 0;
-  EXPECT_EQ(ContextWidth(&lit, 0, typedefs), 32u);
 }
 
 TEST(ExpressionBitLength, ShiftAndPowerFoldAtTheLeftOperandsWidth) {

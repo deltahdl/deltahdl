@@ -99,9 +99,6 @@ uint32_t EvalStructOrUnionWidth(const DataType& dtype,
 uint32_t FoldedMembersWidth(const DataType& dtype, const TypedefMap& typedefs,
                             const ScopeMap& scope);
 
-uint32_t TaggedUnionTagWidth(const DataType& dtype);
-uint32_t TaggedUnionTagBitOffset(const DataType& dtype);
-
 std::vector<std::string_view> OuterScopePrefixes(const DataType& dt);
 
 std::string TypeChainKey(const DataType& type);
@@ -162,12 +159,6 @@ bool IsSignedType(const DataType& dtype, const TypedefMap& typedefs);
 
 struct Expr;
 
-bool IsVector(const DataType& dtype);
-
-bool IsVector(const DataType& dtype, const TypedefMap& typedefs);
-
-bool IsSingularType(const DataType& dtype);
-
 bool IsAggregateType(const DataType& dtype);
 
 bool IsSingularType(const DataType& dtype, const TypedefMap& typedefs);
@@ -183,10 +174,6 @@ bool IsIntegralType(DataTypeKind kind);
 bool IsMemberlessKind(DataTypeKind kind);
 
 bool IsNetTypeKind(DataTypeKind kind);
-
-bool IsSimpleBitVectorType(DataTypeKind kind);
-
-bool IsSimpleBitVectorType(const DataType& dtype);
 
 bool IsUnpackedAggregateType(const DataType& type);
 
@@ -216,8 +203,5 @@ bool IsTypeIncompatible(const DataType& a, const DataType& b);
 uint32_t CastTargetWidth(std::string_view type_name);
 
 uint32_t InferExprWidth(const Expr* expr, const TypedefMap& typedefs);
-
-uint32_t ContextWidth(const Expr* expr, uint32_t ctx_width,
-                      const TypedefMap& typedefs);
 
 }  // namespace delta

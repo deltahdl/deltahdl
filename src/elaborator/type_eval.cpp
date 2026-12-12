@@ -233,20 +233,6 @@ uint32_t EvalStructOrUnionWidth(const DataType& dtype,
   });
 }
 
-uint32_t TaggedUnionTagWidth(const DataType& dtype) {
-  if (dtype.kind != DataTypeKind::kUnion) return 0;
-  if (!dtype.is_tagged || !dtype.is_packed) return 0;
-  if (dtype.struct_members.empty()) return 0;
-  return TagBitWidth(static_cast<uint32_t>(dtype.struct_members.size()));
-}
-
-uint32_t TaggedUnionTagBitOffset(const DataType& dtype) {
-  uint32_t tag_w = TaggedUnionTagWidth(dtype);
-  if (tag_w == 0) return 0;
-  uint32_t total = EvalTypeWidth(dtype);
-  return total - tag_w;
-}
-
 static uint32_t EvalRangeWidth(const Expr* left_expr, const Expr* right_expr) {
   auto left = ConstEvalInt(left_expr);
   auto right = ConstEvalInt(right_expr);
@@ -546,32 +532,11 @@ bool IsSignedType(const DataType& dtype, const TypedefMap& typedefs) {
   return dtype.is_signed;
 }
 
-bool IsVector(const DataType& dtype) {
-  if (!dtype.packed_dim_left || !dtype.packed_dim_right) return false;
-  if (!dtype.extra_packed_dims.empty()) return false;
-  switch (dtype.kind) {
-    case DataTypeKind::kLogic:
-    case DataTypeKind::kReg:
-    case DataTypeKind::kBit:
-    case DataTypeKind::kImplicit:
-      return true;
-    default:
-      return false;
-  }
-}
-
-bool IsVector(const DataType& dtype, const TypedefMap& typedefs) {
-  const auto* resolved = FindNamedType(dtype, typedefs);
-  return resolved ? IsVector(*resolved, typedefs) : IsVector(dtype);
-}
-
 bool IsAggregateType(const DataType& dtype) {
   if (dtype.kind == DataTypeKind::kStruct || dtype.kind == DataTypeKind::kUnion)
     return !(dtype.is_packed || dtype.is_soft);
   return false;
 }
-
-bool IsSingularType(const DataType& dtype) { return !IsAggregateType(dtype); }
 
 bool IsAggregateType(const DataType& dtype, const TypedefMap& typedefs) {
   const auto* resolved = FindNamedType(dtype, typedefs);
@@ -640,33 +605,6 @@ bool IsNetTypeKind(DataTypeKind kind) {
     default:
       return false;
   }
-}
-
-bool IsSimpleBitVectorType(DataTypeKind kind) {
-  switch (kind) {
-    case DataTypeKind::kBit:
-    case DataTypeKind::kLogic:
-    case DataTypeKind::kReg:
-    case DataTypeKind::kByte:
-    case DataTypeKind::kShortint:
-    case DataTypeKind::kInt:
-    case DataTypeKind::kLongint:
-    case DataTypeKind::kInteger:
-    case DataTypeKind::kTime:
-      return true;
-    default:
-      return false;
-  }
-}
-
-bool IsSimpleBitVectorType(const DataType& dtype) {
-  if ((dtype.kind == DataTypeKind::kStruct ||
-       dtype.kind == DataTypeKind::kUnion) &&
-      (dtype.is_packed || dtype.is_soft))
-    return false;
-
-  if (!dtype.extra_packed_dims.empty()) return false;
-  return IsSimpleBitVectorType(dtype.kind);
 }
 
 bool IsUnpackedAggregateType(const DataType& type) {
@@ -840,12 +778,6 @@ uint32_t InferExprWidth(const Expr* expr, const TypedefMap& typedefs) {
       return InferExprWidth(SelectMinTypMaxMember(expr), typedefs);
   }
   return 0;
-}
-
-uint32_t ContextWidth(const Expr* expr, uint32_t ctx_width,
-                      const TypedefMap& typedefs) {
-  uint32_t self_width = InferExprWidth(expr, typedefs);
-  return std::max(self_width, ctx_width);
 }
 
 }  // namespace delta

@@ -1,28 +1,14 @@
 #include <gtest/gtest.h>
 
-#include "elaborator/type_eval.h"
 #include "fixture_parser.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_module.h"
+#include "parser/ast_type.h"
 
 using namespace delta;
 
 namespace {
-
-static const ModuleItem* CollectTypedefsAndVar(ParseResult& r,
-                                               TypedefMap& typedefs) {
-  auto& items = r.cu->modules[0]->items;
-  const ModuleItem* var = nullptr;
-  for (auto* it : items) {
-    if (it->kind == ModuleItemKind::kTypedef) {
-      typedefs.emplace(it->name, it->typedef_type);
-    } else if (it->kind == ModuleItemKind::kVarDecl) {
-      var = it;
-    }
-  }
-  return var;
-}
 
 TEST(ScalarAndVectorDeclaration, ScalarNoRange) {
   auto r = Parse(
@@ -132,120 +118,6 @@ TEST(ScalarAndVectorDeclaration, ImplicitLogicVectorHasPackedDims) {
   ASSERT_NE(item, nullptr);
   EXPECT_NE(item->data_type.packed_dim_left, nullptr);
   EXPECT_NE(item->data_type.packed_dim_right, nullptr);
-}
-
-TEST(ScalarAndVectorDeclaration, VectorIsRecognisedByIsVector) {
-  auto r = Parse("module t; logic [7:0] v; endmodule\n");
-  ASSERT_NE(r.cu, nullptr);
-  EXPECT_FALSE(r.has_errors);
-  auto* item = FirstItem(r);
-  ASSERT_NE(item, nullptr);
-  EXPECT_TRUE(IsVector(item->data_type));
-}
-
-TEST(ScalarAndVectorDeclaration, ScalarIsNotRecognisedByIsVector) {
-  auto r = Parse("module t; logic v; endmodule\n");
-  ASSERT_NE(r.cu, nullptr);
-  EXPECT_FALSE(r.has_errors);
-  auto* item = FirstItem(r);
-  ASSERT_NE(item, nullptr);
-  EXPECT_FALSE(IsVector(item->data_type));
-}
-
-TEST(ScalarAndVectorDeclaration, RegVectorIsRecognisedByIsVector) {
-  auto r = Parse("module t; reg [3:0] r; endmodule\n");
-  ASSERT_NE(r.cu, nullptr);
-  EXPECT_FALSE(r.has_errors);
-  auto* item = FirstItem(r);
-  ASSERT_NE(item, nullptr);
-  EXPECT_TRUE(IsVector(item->data_type));
-}
-
-TEST(ScalarAndVectorDeclaration, BitVectorIsRecognisedByIsVector) {
-  auto r = Parse("module t; bit [3:0] b; endmodule\n");
-  ASSERT_NE(r.cu, nullptr);
-  EXPECT_FALSE(r.has_errors);
-  auto* item = FirstItem(r);
-  ASSERT_NE(item, nullptr);
-  EXPECT_TRUE(IsVector(item->data_type));
-}
-
-TEST(ScalarAndVectorDeclaration, ImplicitLogicVectorIsRecognisedByIsVector) {
-  auto r = Parse("module t; var [7:0] v; endmodule\n");
-  ASSERT_NE(r.cu, nullptr);
-  EXPECT_FALSE(r.has_errors);
-  auto* item = FirstItem(r);
-  ASSERT_NE(item, nullptr);
-  EXPECT_TRUE(IsVector(item->data_type));
-}
-
-TEST(ScalarAndVectorDeclaration, MatchingUserDefinedTypeVectorIsVector) {
-  auto r = Parse(
-      "module t;\n"
-      "  typedef logic [7:0] byte_t;\n"
-      "  byte_t v;\n"
-      "endmodule\n");
-  ASSERT_NE(r.cu, nullptr);
-  EXPECT_FALSE(r.has_errors);
-  TypedefMap typedefs;
-  const ModuleItem* var = CollectTypedefsAndVar(r, typedefs);
-  ASSERT_NE(var, nullptr);
-  EXPECT_EQ(var->data_type.kind, DataTypeKind::kNamed);
-  EXPECT_FALSE(IsVector(var->data_type));
-  EXPECT_TRUE(IsVector(var->data_type, typedefs));
-}
-
-TEST(ScalarAndVectorDeclaration, BitTypedefVectorIsVector) {
-  auto r = Parse(
-      "module t;\n"
-      "  typedef bit [3:0] nibble_t;\n"
-      "  nibble_t v;\n"
-      "endmodule\n");
-  ASSERT_NE(r.cu, nullptr);
-  EXPECT_FALSE(r.has_errors);
-  TypedefMap typedefs;
-  const ModuleItem* var = CollectTypedefsAndVar(r, typedefs);
-  ASSERT_NE(var, nullptr);
-  EXPECT_TRUE(IsVector(var->data_type, typedefs));
-}
-
-TEST(ScalarAndVectorDeclaration, RegTypedefVectorIsVector) {
-  auto r = Parse(
-      "module t;\n"
-      "  typedef reg [3:0] nibble_t;\n"
-      "  nibble_t v;\n"
-      "endmodule\n");
-  ASSERT_NE(r.cu, nullptr);
-  EXPECT_FALSE(r.has_errors);
-  TypedefMap typedefs;
-  const ModuleItem* var = CollectTypedefsAndVar(r, typedefs);
-  ASSERT_NE(var, nullptr);
-  EXPECT_TRUE(IsVector(var->data_type, typedefs));
-}
-
-TEST(ScalarAndVectorDeclaration, MatchingUserDefinedTypeScalarIsNotVector) {
-  auto r = Parse(
-      "module t;\n"
-      "  typedef logic my_logic_t;\n"
-      "  my_logic_t v;\n"
-      "endmodule\n");
-  ASSERT_NE(r.cu, nullptr);
-  EXPECT_FALSE(r.has_errors);
-  TypedefMap typedefs;
-  const ModuleItem* var = CollectTypedefsAndVar(r, typedefs);
-  ASSERT_NE(var, nullptr);
-  EXPECT_FALSE(IsVector(var->data_type, typedefs));
-}
-
-TEST(ScalarAndVectorDeclaration, MultidimensionalPackedArrayIsNotAVector) {
-  auto r = Parse("module t; logic [3:0][7:0] m; endmodule\n");
-  ASSERT_NE(r.cu, nullptr);
-  EXPECT_FALSE(r.has_errors);
-  auto* item = FirstItem(r);
-  ASSERT_NE(item, nullptr);
-  ASSERT_NE(item->data_type.packed_dim_left, nullptr);
-  EXPECT_FALSE(item->data_type.extra_packed_dims.empty());
-  EXPECT_FALSE(IsVector(item->data_type));
 }
 
 TEST(DataType, MalformedVectorRangeNamesThePackedArrayClause) {

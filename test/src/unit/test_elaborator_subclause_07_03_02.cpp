@@ -156,39 +156,23 @@ TEST(TaggedUnionPackedRepr, VoidOnlyTaggedUnionHasOnlyTagBits) {
   EXPECT_EQ(EvalTypeWidth(dt), 1u);
 }
 
-TEST(TaggedUnionPackedRepr, TagBitsAreLeftJustified) {
-  auto dt = MakePackedTaggedUnion(2);
-  EXPECT_EQ(TaggedUnionTagWidth(dt), 1u);
-  EXPECT_EQ(TaggedUnionTagBitOffset(dt), 32u);
-}
-
-TEST(TaggedUnionPackedRepr, MemberBitsAreRightJustified) {
-  auto dt = MakePackedTaggedUnion(5);
-  EXPECT_EQ(TaggedUnionTagWidth(dt), 3u);
-  EXPECT_EQ(TaggedUnionTagBitOffset(dt), 32u);
-}
-
 TEST(TaggedUnionPackedRepr, SingleMemberTaggedUnionHasZeroTagBits) {
   auto dt = MakePackedTaggedUnion(1);
-  EXPECT_EQ(TaggedUnionTagWidth(dt), 0u);
   EXPECT_EQ(EvalTypeWidth(dt), 32u);
 }
 
 TEST(TaggedUnionPackedRepr, FourMemberTagIsTwoBits) {
   auto dt = MakePackedTaggedUnion(4);
-  EXPECT_EQ(TaggedUnionTagWidth(dt), 2u);
   EXPECT_EQ(EvalTypeWidth(dt), 34u);
 }
 
 TEST(TaggedUnionPackedRepr, EightMemberTagIsThreeBits) {
   auto dt = MakePackedTaggedUnion(8);
-  EXPECT_EQ(TaggedUnionTagWidth(dt), 3u);
   EXPECT_EQ(EvalTypeWidth(dt), 35u);
 }
 
 TEST(TaggedUnionPackedRepr, NineMemberTagIsFourBits) {
   auto dt = MakePackedTaggedUnion(9);
-  EXPECT_EQ(TaggedUnionTagWidth(dt), 4u);
   EXPECT_EQ(EvalTypeWidth(dt), 36u);
 }
 

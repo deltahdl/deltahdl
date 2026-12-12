@@ -312,5 +312,20 @@ TEST_F(
   EXPECT_STREQ(vpi_get_str(vpiFullName, through_obj), "top.Packet::Id");
 }
 
+TEST_F(VariablePropertiesOfARun,
+       ABitLogicOrRegVarIsAVectorOnlyWithAPackedRange) {
+  Run("module top;\n"
+      "  typedef bit [3:0] bv_t; typedef reg [3:0] rv_t; typedef logic ls_t;\n"
+      "  reg [3:0] rv; bit [3:0] bv; var [7:0] iv; bv_t tb; rv_t tr;\n"
+      "  reg rs; bit bs; var vs; ls_t tl;\n"
+      "endmodule\n");
+  for (const char* name : {"top.rv", "top.bv", "top.iv", "top.tb", "top.tr"}) {
+    EXPECT_EQ(ShapeOf(By(name)), (std::vector<int>{0, 1})) << name;
+  }
+  for (const char* name : {"top.rs", "top.bs", "top.vs", "top.tl"}) {
+    EXPECT_EQ(ShapeOf(By(name)), (std::vector<int>{1, 0})) << name;
+  }
+}
+
 }  // namespace
 }  // namespace delta

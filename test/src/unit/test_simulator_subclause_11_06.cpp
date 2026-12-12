@@ -208,4 +208,22 @@ TEST(AdditionBitLength, ClassMethodTaskWiderLhsPreservesCarry) {
   EXPECT_EQ(var->value.ToUint64(), 0x10000u);
 }
 
+TEST(AdditionBitLength, NarrowerLhsEvaluatesAtTheWidestOperand) {
+  SimFixture f;
+  auto* var = RunAndFindVar(
+      "module m;\n"
+      "  logic [15:0] a, b;\n"
+      "  logic [7:0] high;\n"
+      "  initial begin\n"
+      "    a = 16'h1200;\n"
+      "    b = 16'h0300;\n"
+      "    high = (a + b) >> 8;\n"
+      "  end\n"
+      "endmodule\n",
+      f, "high");
+  ASSERT_NE(var, nullptr);
+
+  EXPECT_EQ(var->value.ToUint64(), 0x15u);
+}
+
 }  // namespace
