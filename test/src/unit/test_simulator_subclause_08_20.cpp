@@ -118,27 +118,6 @@ TEST(ClassSim, VirtualMethodThreeLevelHierarchy) {
   EXPECT_EQ(obj->ResolveVirtualMethod("action"), leaf_method);
 }
 
-TEST(ClassSim, NonVirtualMethodUsesResolveMethod) {
-  SimFixture f;
-  auto* base = MakeClassType(f, "Base", {});
-  auto* derived = MakeClassType(f, "Derived", {});
-  derived->parent = base;
-
-  auto* base_method = f.arena.Create<ModuleItem>();
-  base_method->kind = ModuleItemKind::kFunctionDecl;
-  base_method->name = "printA";
-  base->methods["printA"] = base_method;
-
-  auto* derived_method = f.arena.Create<ModuleItem>();
-  derived_method->kind = ModuleItemKind::kFunctionDecl;
-  derived_method->name = "printA";
-  derived->methods["printA"] = derived_method;
-
-  auto [handle, obj] = MakeObj(f, derived);
-
-  EXPECT_EQ(obj->ResolveMethod("printA"), derived_method);
-}
-
 TEST(ClassSim, MethodFinalFlag) {
   SimFixture f;
   auto* method = f.arena.Create<ModuleItem>();

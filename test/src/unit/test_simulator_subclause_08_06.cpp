@@ -3,47 +3,12 @@
 #include <string>
 #include <string_view>
 
-#include "builders_ast.h"
-#include "builders_systask.h"
-#include "common/types.h"
 #include "fixture_simulator.h"
-#include "helpers_class_object.h"
 #include "helpers_scheduler.h"
-#include "parser/ast_module.h"
-#include "simulator/class_object.h"
-#include "simulator/evaluation.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(ObjectMethodSim, SimpleMethodCall) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "Counter", {"count"});
-
-  auto* method = f.arena.Create<ModuleItem>();
-  method->kind = ModuleItemKind::kFunctionDecl;
-  method->name = "get_count";
-  method->func_body_stmts.push_back(
-      MakeReturn(f.arena, MkId(f.arena, "count")));
-  type->methods["get_count"] = method;
-
-  auto [handle, obj] = MakeObj(f, type);
-  obj->SetProperty("count", MakeLogic4VecVal(f.arena, 32, 99));
-
-  auto* resolved = obj->ResolveMethod("get_count");
-  EXPECT_NE(resolved, nullptr);
-  EXPECT_EQ(resolved->name, "get_count");
-}
-
-TEST(ObjectMethodSim, MethodNotFound) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "Simple", {});
-  auto [handle, obj] = MakeObj(f, type);
-
-  auto* resolved = obj->ResolveMethod("nonexistent");
-  EXPECT_EQ(resolved, nullptr);
-}
 
 TEST(ObjectMethodSim, MethodCallReturnValue) {
   SimFixture f;

@@ -1,6 +1,5 @@
 #include "simulator/class_object.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -129,14 +128,6 @@ ModuleItem* ClassObject::ResolveVirtualMethod(
     const auto& entry = type->vtable[static_cast<size_t>(idx)];
     if (owner_out) *owner_out = entry.owner;
     return entry.method;
-  }
-  return nullptr;
-}
-
-ModuleItem* ClassObject::ResolveMethod(std::string_view name) const {
-  for (const auto* t = type; t != nullptr; t = t->parent) {
-    auto it = t->methods.find(std::string(name));
-    if (it != t->methods.end()) return it->second;
   }
   return nullptr;
 }
@@ -271,48 +262,6 @@ ClassObject* ClassObject::ShallowCopy(Arena& arena) const {
   return copy;
 }
 
-bool VpiClassTypespecSupportsMembers(const ClassTypespecInfo& ts) {
-  return ts.kind == ClassTypespecKind::kSpecialization;
-}
-
-bool VpiClassTypespecNameValid(const ClassTypespecInfo& ts) {
-  if (ts.kind != ClassTypespecKind::kSpecialization) return true;
-  return !ts.name.empty();
-}
-
-const ClassTypeInfo* VpiClassDefnOf(const ClassTypeInfo& cls) {
-  if (cls.is_builtin) return nullptr;
-  return &cls;
-}
-
-const ClassTypespecInfo* VpiExtendsOf(const ClassTypespecInfo& ts) {
-  return ts.extends;
-}
-
-bool VpiClassTypespecBaseIsSpecialization(const ClassTypespecInfo& ts) {
-  if (ts.kind != ClassTypespecKind::kSpecialization) return true;
-  if (ts.extends == nullptr) return true;
-  return ts.extends->kind == ClassTypespecKind::kSpecialization;
-}
-
-std::vector<ClassTypespecMethod> VpiClassTypespecMethods(
-    const ClassTypespecInfo& ts) {
-  std::vector<ClassTypespecMethod> result;
-  if (ts.kind != ClassTypespecKind::kSpecialization) return result;
-  for (const ClassTypespecMethod& m : ts.methods) {
-    if (m.has_explicit_decl) result.push_back(m);
-  }
-  return result;
-}
-
-bool VpiClassTypespecParamIsLocal(const ClassTypespecParam& param) {
-  return param.is_local_param;
-}
-
-std::string_view VpiClassTypespecParamRhs(const ClassTypespecParamAssign& pa) {
-  return pa.has_explicit_arg ? pa.explicit_rhs : pa.default_rhs;
-}
-
 ClassTypespecInfo VpiClassTypespecOf(const ClassTypeInfo* type) {
   ClassTypespecInfo ts;
   if (type == nullptr || type->decl == nullptr) return ts;
@@ -339,44 +288,6 @@ ClassTypespecInfo VpiClassTypespecOf(const ClassTypeInfo* type) {
     }
   }
   return ts;
-}
-
-bool VpiClassTypespecValueAccessAllowed(bool obtained_from_class_typespec,
-                                        bool is_static) {
-  return !obtained_from_class_typespec || is_static;
-}
-
-std::vector<ClassTypespecConstraint> VpiClassTypespecConstraints(
-    const ClassTypespecInfo& ts) {
-  std::vector<ClassTypespecConstraint> result;
-  for (const ClassTypespecConstraint& c : ts.constraints) {
-    if (!c.is_inline) result.push_back(c);
-  }
-  std::stable_sort(
-      result.begin(), result.end(),
-      [](const ClassTypespecConstraint& a, const ClassTypespecConstraint& b) {
-        int ea = a.is_extern ? a.prototype_order : a.decl_order;
-        int eb = b.is_extern ? b.prototype_order : b.decl_order;
-        return ea < eb;
-      });
-  return result;
-}
-
-int VpiClassTypespecVirtualInterfaceVarCount(const ClassTypespecInfo& ts) {
-  int total = 0;
-  for (const ClassTypespecVifVar& v : ts.vif_vars) {
-    total += (v.array_size > 0) ? v.array_size : 1;
-  }
-  return total;
-}
-
-int VpiClassTypespecArrayVarCount(const ClassTypespecInfo& ts) {
-  return static_cast<int>(ts.vif_vars.size());
-}
-
-std::vector<const ClassTypespecInfo*> VpiClassDefnSpecializations(
-    const ClassTypeInfo& cls) {
-  return cls.direct_specializations;
 }
 
 std::string_view MemberClassTypeName(const ClassTypeInfo* type,

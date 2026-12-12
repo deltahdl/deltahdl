@@ -11,7 +11,7 @@ using namespace delta;
 
 namespace {
 
-TEST(ClassSim, NonVirtualFallbackToStaticResolution) {
+TEST(ClassSim, NonVirtualMethodHasNoVtableEntry) {
   SimFixture f;
   auto* type = MakeClassType(f, "Foo", {});
 
@@ -23,8 +23,6 @@ TEST(ClassSim, NonVirtualFallbackToStaticResolution) {
   auto [handle, obj] = MakeObj(f, type);
 
   EXPECT_EQ(obj->ResolveVirtualMethod("bar"), nullptr);
-
-  EXPECT_EQ(obj->ResolveMethod("bar"), method);
 }
 
 TEST(ClassSim, PolymorphicUnknownMethodReturnsNull) {
@@ -32,7 +30,6 @@ TEST(ClassSim, PolymorphicUnknownMethodReturnsNull) {
   auto* type = MakeClassType(f, "Foo", {});
   auto [handle, obj] = MakeObj(f, type);
   EXPECT_EQ(obj->ResolveVirtualMethod("nonexistent"), nullptr);
-  EXPECT_EQ(obj->ResolveMethod("nonexistent"), nullptr);
 }
 
 TEST(ClassSim, E2eVirtualDispatchThroughBaseVariable) {

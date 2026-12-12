@@ -4,7 +4,6 @@
 #include "fixture_simulator.h"
 #include "helpers_class_object.h"
 #include "helpers_scheduler.h"
-#include "parser/ast_module.h"
 #include "simulator/class_object.h"
 #include "simulator/evaluation.h"
 
@@ -38,24 +37,6 @@ TEST(InheritanceSimulation, InheritanceChainPropertyAccess) {
   EXPECT_EQ(obj->GetProperty("a", f.arena).ToUint64(), 1u);
   EXPECT_EQ(obj->GetProperty("b", f.arena).ToUint64(), 2u);
   EXPECT_EQ(obj->GetProperty("c", f.arena).ToUint64(), 3u);
-}
-
-TEST(InheritanceSimulation, MethodResolutionWalksChain) {
-  SimFixture f;
-  auto* base = MakeClassType(f, "Base", {});
-  auto* mid = MakeClassType(f, "Mid", {});
-  mid->parent = base;
-  auto* leaf = MakeClassType(f, "Leaf", {});
-  leaf->parent = mid;
-
-  auto* m = f.arena.Create<ModuleItem>();
-  m->kind = ModuleItemKind::kFunctionDecl;
-  m->name = "deep_method";
-  base->methods["deep_method"] = m;
-
-  auto [handle, obj] = MakeObj(f, leaf);
-  auto* resolved = obj->ResolveMethod("deep_method");
-  EXPECT_EQ(resolved, m);
 }
 
 TEST(InheritanceSimulation, IsAReflexive) {
@@ -145,16 +126,6 @@ TEST(InheritanceSimulation, DerivedMethodOverridesBaseFullPipeline) {
       "endmodule\n",
       f);
   LowerRunAndCheck(f, design, {{"r", 2u}});
-}
-
-TEST(InheritanceSimulation, MethodNotFoundReturnsNull) {
-  SimFixture f;
-  auto* base = MakeClassType(f, "Base", {});
-  auto* derived = MakeClassType(f, "Derived", {});
-  derived->parent = base;
-
-  auto [handle, obj] = MakeObj(f, derived);
-  EXPECT_EQ(obj->ResolveMethod("nonexistent"), nullptr);
 }
 
 TEST(InheritanceSimulation, DerivedInheritsBaseTask) {

@@ -55,24 +55,6 @@ TEST(ClassSim, E2eOutOfBlockTaskBodyExecutes) {
             7u);
 }
 
-TEST(ClassSim, ExternMethodRegisteredSeparately) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "MyClass", {"val"});
-
-  auto* extern_method = f.arena.Create<ModuleItem>();
-  extern_method->kind = ModuleItemKind::kFunctionDecl;
-  extern_method->name = "get_val";
-  extern_method->func_body_stmts.push_back(
-      MakeReturn(f.arena, MkId(f.arena, "val")));
-
-  type->methods["get_val"] = extern_method;
-
-  auto [handle, obj] = MakeObj(f, type);
-  auto* resolved = obj->ResolveMethod("get_val");
-  EXPECT_NE(resolved, nullptr);
-  EXPECT_EQ(resolved->name, "get_val");
-}
-
 TEST(ClassSim, OutOfBlockBodyReplacesPrototype) {
   SimFixture f;
   auto* type = MakeClassType(f, "Packet", {});
@@ -96,21 +78,6 @@ TEST(ClassSim, OutOfBlockBodyReplacesPrototype) {
   EXPECT_FALSE(resolved->func_body_stmts.empty());
 }
 
-TEST(ClassSim, OutOfBlockMethodResolvedViaResolveMethod) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "C", {"x"});
-
-  auto* method = f.arena.Create<ModuleItem>();
-  method->kind = ModuleItemKind::kFunctionDecl;
-  method->name = "foo";
-  method->method_class = "C";
-  type->methods["foo"] = method;
-
-  auto [handle, obj] = MakeObj(f, type);
-  auto* resolved = obj->ResolveMethod("foo");
-  EXPECT_EQ(resolved, method);
-}
-
 TEST(ClassSim, OutOfBlockConstructor) {
   SimFixture f;
   auto* type = MakeClassType(f, "C", {});
@@ -126,45 +93,29 @@ TEST(ClassSim, OutOfBlockConstructor) {
   EXPECT_EQ(it->second->method_class, "C");
 }
 
-TEST(ClassSim, OutOfBlockTaskResolvedViaResolveMethod) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "C", {});
-
-  auto* task = f.arena.Create<ModuleItem>();
-  task->kind = ModuleItemKind::kTaskDecl;
-  task->name = "run";
-  task->method_class = "C";
-  type->methods["run"] = task;
-
-  auto [handle, obj] = MakeObj(f, type);
-  auto* resolved = obj->ResolveMethod("run");
-  EXPECT_NE(resolved, nullptr);
-  EXPECT_EQ(resolved->name, "run");
-  EXPECT_EQ(resolved->kind, ModuleItemKind::kTaskDecl);
-}
-
 TEST(ClassSim, MultipleOutOfBlockMethodsLinked) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "C", {"x"});
-
-  auto* func = f.arena.Create<ModuleItem>();
-  func->kind = ModuleItemKind::kFunctionDecl;
-  func->name = "get";
-  func->method_class = "C";
-  func->func_body_stmts.push_back(MakeReturn(f.arena, MkInt(f.arena, 1)));
-  type->methods["get"] = func;
-
-  auto* task = f.arena.Create<ModuleItem>();
-  task->kind = ModuleItemKind::kTaskDecl;
-  task->name = "set";
-  task->method_class = "C";
-  type->methods["set"] = task;
-
-  auto [handle, obj] = MakeObj(f, type);
-  EXPECT_NE(obj->ResolveMethod("get"), nullptr);
-  EXPECT_NE(obj->ResolveMethod("set"), nullptr);
-  EXPECT_EQ(obj->ResolveMethod("get")->kind, ModuleItemKind::kFunctionDecl);
-  EXPECT_EQ(obj->ResolveMethod("set")->kind, ModuleItemKind::kTaskDecl);
+  EXPECT_EQ(RunAndGet("class C;\n"
+                      "  int x;\n"
+                      "  extern function int get();\n"
+                      "  extern task set(input int v);\n"
+                      "endclass\n"
+                      "function int C::get();\n"
+                      "  return x + 1;\n"
+                      "endfunction\n"
+                      "task C::set(input int v);\n"
+                      "  x = v;\n"
+                      "endtask\n"
+                      "module t;\n"
+                      "  int r;\n"
+                      "  initial begin\n"
+                      "    C c;\n"
+                      "    c = new;\n"
+                      "    c.set(5);\n"
+                      "    r = c.get();\n"
+                      "  end\n"
+                      "endmodule\n",
+                      "r"),
+            6u);
 }
 
 TEST(ClassSim, PackageOutOfBlockStaticFunctionAfterWildcardImport) {
@@ -334,13 +285,6 @@ TEST(ClassSim, OutOfBlockMethodTakesPrototypeDefaultsAfterFirstGiven) {
                       "endmodule\n",
                       "r"),
             325u);
-}
-
-TEST(ClassSim, UnresolvedMethodReturnsNull) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "C", {});
-  auto [handle, obj] = MakeObj(f, type);
-  EXPECT_EQ(obj->ResolveMethod("nonexistent"), nullptr);
 }
 
 TEST(ClassSim, OutOfBlockBodiesAmongModuleItemsAreTheClassMethods) {

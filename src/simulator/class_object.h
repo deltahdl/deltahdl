@@ -29,7 +29,6 @@ struct ModuleItem;
 class Arena;
 
 struct ClassTypeInfo;
-struct ClassTypespecInfo;
 
 struct VTableEntry {
   std::string_view method_name;
@@ -43,7 +42,6 @@ struct ClassTypeInfo {
   const ClassDecl* decl = nullptr;
   bool is_abstract = false;
   bool is_interface = false;
-  bool is_builtin = false;
   std::vector<const ClassTypeInfo*> extended_interfaces;
   const ClassTypeInfo* enclosing = nullptr;
   std::string_view package;
@@ -56,9 +54,6 @@ struct ClassTypeInfo {
     std::string_view name;
     uint32_t width = 32;
     bool is_static = false;
-    bool is_local = false;
-    bool is_protected = false;
-    bool is_const = false;
     Expr* init_expr = nullptr;
     bool is_4state = false;
     bool width_is_declared = false;
@@ -117,8 +112,6 @@ struct ClassTypeInfo {
       foreach_instances;
 
   mutable std::unordered_map<const Expr*, Expr*> size_resolved_relations;
-
-  std::vector<const ClassTypespecInfo*> direct_specializations;
 
   mutable std::vector<std::function<bool()>> static_watchers;
 
@@ -217,8 +210,6 @@ struct ClassObject {
   ModuleItem* ResolveVirtualMethod(
       std::string_view name, const ClassTypeInfo** owner_out = nullptr) const;
 
-  ModuleItem* ResolveMethod(std::string_view name) const;
-
   ModuleItem* ResolveMethodForType(
       std::string_view name, const ClassTypeInfo* from_type,
       const ClassTypeInfo** defining_type_out = nullptr) const;
@@ -241,12 +232,6 @@ enum class ClassTypespecKind : std::uint8_t {
   kSpecialization,
 };
 
-struct ClassTypespecMethod {
-  std::string_view name;
-  bool is_static = false;
-  bool has_explicit_decl = true;
-};
-
 struct ClassTypespecParam {
   std::string_view name;
   bool is_local_param = false;
@@ -254,74 +239,21 @@ struct ClassTypespecParam {
 
 struct ClassTypespecParamAssign {
   std::string_view name;
-  bool has_explicit_arg = false;
-  std::string_view explicit_rhs;
-  std::string_view default_rhs;
   bool has_bound_value = false;
   Logic4Vec bound_value;
-};
-
-struct ClassTypespecConstraint {
-  std::string_view name;
-  bool is_inline = false;
-  bool is_extern = false;
-  int decl_order = 0;
-  int prototype_order = 0;
-};
-
-struct ClassTypespecVifVar {
-  std::string_view name;
-  int array_size = 0;
 };
 
 struct ClassTypespecInfo {
   std::string_view name;
   ClassTypespecKind kind = ClassTypespecKind::kLexical;
 
-  bool automatic = false;
-
   const ClassTypeInfo* class_defn = nullptr;
 
-  const ClassTypespecInfo* extends = nullptr;
-
-  std::vector<ClassTypespecMethod> methods;
   std::vector<ClassTypespecParam> params;
-  std::vector<ClassTypespecConstraint> constraints;
-  std::vector<ClassTypespecVifVar> vif_vars;
   std::vector<ClassTypespecParamAssign> param_assigns;
 };
 
-bool VpiClassTypespecSupportsMembers(const ClassTypespecInfo& ts);
-
-bool VpiClassTypespecNameValid(const ClassTypespecInfo& ts);
-
-const ClassTypeInfo* VpiClassDefnOf(const ClassTypeInfo& cls);
-
-const ClassTypespecInfo* VpiExtendsOf(const ClassTypespecInfo& ts);
-
-bool VpiClassTypespecBaseIsSpecialization(const ClassTypespecInfo& ts);
-
-std::vector<ClassTypespecMethod> VpiClassTypespecMethods(
-    const ClassTypespecInfo& ts);
-
-bool VpiClassTypespecParamIsLocal(const ClassTypespecParam& param);
-
-std::string_view VpiClassTypespecParamRhs(const ClassTypespecParamAssign& pa);
-
 ClassTypespecInfo VpiClassTypespecOf(const ClassTypeInfo* type);
-
-bool VpiClassTypespecValueAccessAllowed(bool obtained_from_class_typespec,
-                                        bool is_static);
-
-std::vector<ClassTypespecConstraint> VpiClassTypespecConstraints(
-    const ClassTypespecInfo& ts);
-
-int VpiClassTypespecVirtualInterfaceVarCount(const ClassTypespecInfo& ts);
-
-int VpiClassTypespecArrayVarCount(const ClassTypespecInfo& ts);
-
-std::vector<const ClassTypespecInfo*> VpiClassDefnSpecializations(
-    const ClassTypeInfo& cls);
 
 std::string_view MemberClassTypeName(const ClassTypeInfo* type,
                                      std::string_view field);

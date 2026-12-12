@@ -1,57 +1,11 @@
 #include <gtest/gtest.h>
 
-#include "common/types.h"
 #include "fixture_simulator.h"
-#include "helpers_class_object.h"
 #include "helpers_scheduler.h"
-#include "simulator/class_object.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(ConstantClassPropertySim, PropertyInfoConst) {
-  SimFixture f;
-  auto* info = f.arena.Create<ClassTypeInfo>();
-  info->name = "Jumbo";
-  info->properties.push_back({"max_size", 32, false, false, false, true});
-  f.ctx.RegisterClassType("Jumbo", info);
-
-  EXPECT_TRUE(info->properties[0].is_const);
-}
-
-TEST(ConstantClassPropertySim, PropertyInfoNotConstByDefault) {
-  SimFixture f;
-  auto* type = MakeClassType(f, "Packet", {"x"});
-  EXPECT_FALSE(type->properties[0].is_const);
-}
-
-TEST(ConstantClassPropertySim, GlobalConstantValue) {
-  SimFixture f;
-  auto* info = f.arena.Create<ClassTypeInfo>();
-  info->name = "Config";
-  info->properties.push_back({"VERSION", 32, true, false, false, true});
-  info->static_properties["VERSION"] = MakeLogic4VecVal(f.arena, 32, 3);
-  f.ctx.RegisterClassType("Config", info);
-
-  EXPECT_EQ(info->static_properties["VERSION"].ToUint64(), 3u);
-  EXPECT_TRUE(info->properties[0].is_const);
-  EXPECT_TRUE(info->properties[0].is_static);
-}
-
-TEST(ConstantClassPropertySim, InstanceConstantSetOnObject) {
-  SimFixture f;
-  auto* info = f.arena.Create<ClassTypeInfo>();
-  info->name = "Big_Packet";
-  info->properties.push_back({"size", 32, false, false, false, true});
-  f.ctx.RegisterClassType("Big_Packet", info);
-
-  auto* obj = f.arena.Create<ClassObject>();
-  obj->type = info;
-  obj->properties["size"] = MakeLogic4VecVal(f.arena, 32, 4096);
-
-  EXPECT_EQ(obj->GetProperty("size", f.arena).ToUint64(), 4096u);
-}
 
 TEST(ConstantClassPropertySim, GlobalConstantReadBack) {
   EXPECT_EQ(RunAndGet("class Jumbo_Packet;\n"
@@ -156,27 +110,6 @@ TEST(ConstantClassPropertySim, InstanceConstantDifferentPerObject) {
       "endmodule\n",
       f);
   LowerRunAndCheck(f, design, {{"r1", 10u}, {"r2", 20u}});
-}
-
-TEST(ConstantClassPropertySim, ConstPropertyInitExprTracked) {
-  SimFixture f;
-  auto* info = f.arena.Create<ClassTypeInfo>();
-  info->name = "Mix";
-
-  info->properties.push_back({"MAX", 32, true, false, false, true});
-
-  ClassTypeInfo::PropertyInfo inst_prop;
-  inst_prop.name = "val";
-  inst_prop.width = 32;
-  inst_prop.is_const = true;
-  inst_prop.init_expr = nullptr;
-  info->properties.push_back(inst_prop);
-  f.ctx.RegisterClassType("Mix", info);
-
-  EXPECT_TRUE(info->properties[0].is_const);
-  EXPECT_TRUE(info->properties[0].is_static);
-  EXPECT_TRUE(info->properties[1].is_const);
-  EXPECT_FALSE(info->properties[1].is_static);
 }
 
 }  // namespace

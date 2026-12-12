@@ -53,7 +53,6 @@ TEST(OverriddenMemberSimulation, VirtualMethodDispatchesThroughVtable) {
 
   auto [handle, obj] = MakeObj(f, derived);
   EXPECT_EQ(obj->ResolveVirtualMethod("get"), derived_get);
-  EXPECT_EQ(obj->ResolveMethod("get"), nullptr);
 }
 
 TEST(OverriddenMemberSimulation, E2eSubclassHandleAssignedToBaseVariable) {
