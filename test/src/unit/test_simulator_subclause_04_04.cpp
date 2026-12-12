@@ -13,7 +13,6 @@ TEST(StratifiedEventSchedulerSim,
      SchedulerScheduledExecutedAndRemovedEventsThroughDataStructure) {
   Arena arena;
   Scheduler sched(arena);
-  EXPECT_EQ(sched.GetEventPool().FreeCount(), 0u);
 
   int executed = 0;
   for (int i = 0; i < 5; ++i) {
@@ -21,12 +20,12 @@ TEST(StratifiedEventSchedulerSim,
     ev->callback = [&executed]() { ++executed; };
     sched.ScheduleEvent({0}, Region::kActive, ev);
   }
-  EXPECT_TRUE(sched.HasEvents());
 
   sched.Run();
   EXPECT_EQ(executed, 5);
-  EXPECT_FALSE(sched.HasEvents());
-  EXPECT_EQ(sched.GetEventPool().FreeCount(), 5u);
+
+  sched.Run();
+  EXPECT_EQ(executed, 5);
 }
 
 TEST(StratifiedEventSchedulerSim,

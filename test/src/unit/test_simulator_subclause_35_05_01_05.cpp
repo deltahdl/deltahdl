@@ -50,7 +50,6 @@ TEST(DpiReentrancy,
     resume_time = sched.CurrentTime().ticks;
   });
 
-  bool had_future_work_after_call = false;
   uint64_t horizon_after_call = 0;
   DpiExportCallStatus status = DpiExportCallStatus::kNoncontextChain;
 
@@ -60,14 +59,12 @@ TEST(DpiReentrancy,
     DpiArgValue result;
     status = rt.CallExportFromImport("exported_wait", {}, &result);
     rt.LeaveImportCall();
-    had_future_work_after_call = sched.HasEvents();
     horizon_after_call = sched.NextEventTime().ticks;
   };
   sched.ScheduleEvent({kCallTime}, Region::kActive, ev);
   sched.Run();
 
   EXPECT_EQ(status, DpiExportCallStatus::kOk);
-  EXPECT_TRUE(had_future_work_after_call);
   EXPECT_EQ(horizon_after_call, kCallTime + kResumeDelay);
   EXPECT_TRUE(resumed);
   EXPECT_EQ(resume_time, kCallTime + kResumeDelay);

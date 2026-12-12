@@ -6,7 +6,6 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "helpers_scheduler_event.h"
-#include "simulator/net.h"
 #include "simulator/scheduler.h"
 #include "simulator/variable.h"
 #include "simulator/vpi_constants.h"
@@ -133,109 +132,21 @@ TEST(PliPreObservedSim, PreObservedReadsFullyStabilizedActiveSetState) {
   EXPECT_EQ(sampled, 99);
 }
 
-TEST(PliPreObservedSim, ScheduleIntoCurrentTimeSlotFromPreObservedIsFlagged) {
-  Arena arena;
-  Scheduler sched(arena);
-
-  auto* pre_obs = sched.GetEventPool().Acquire();
-  pre_obs->callback = [&]() {
-    auto* ev = sched.GetEventPool().Acquire();
-    ev->callback = []() {};
-    sched.ScheduleEvent(sched.CurrentTime(), Region::kObserved, ev);
-  };
-  sched.ScheduleEvent({0}, Region::kPreObserved, pre_obs);
-
-  EXPECT_EQ(sched.IllegalPreObservedScheduleCount(), 0u);
-  sched.Run();
-  EXPECT_EQ(sched.IllegalPreObservedScheduleCount(), 1u);
-}
-
-TEST(PliPreObservedSim, MultipleIllegalSchedulesFromPreObservedAreEachCounted) {
-  Arena arena;
-  Scheduler sched(arena);
-
-  auto* pre_obs = sched.GetEventPool().Acquire();
-  pre_obs->callback = [&]() {
-    for (int i = 0; i < 3; ++i) {
-      auto* ev = sched.GetEventPool().Acquire();
-      ev->callback = []() {};
-      sched.ScheduleEvent(sched.CurrentTime(), Region::kObserved, ev);
-    }
-  };
-  sched.ScheduleEvent({0}, Region::kPreObserved, pre_obs);
-
-  sched.Run();
-  EXPECT_EQ(sched.IllegalPreObservedScheduleCount(), 3u);
-}
-
 TEST(PliPreObservedSim, FutureScheduleFromPreObservedIsNotFlagged) {
   Arena arena;
   Scheduler sched(arena);
+  std::vector<uint64_t> ran_at;
 
   auto* pre_obs = sched.GetEventPool().Acquire();
   pre_obs->callback = [&]() {
     auto* future = sched.GetEventPool().Acquire();
-    future->callback = []() {};
+    future->callback = [&]() { ran_at.push_back(sched.CurrentTime().ticks); };
     sched.ScheduleEvent({1}, Region::kActive, future);
   };
   sched.ScheduleEvent({0}, Region::kPreObserved, pre_obs);
 
   sched.Run();
-  EXPECT_EQ(sched.IllegalPreObservedScheduleCount(), 0u);
-}
-
-TEST(PliPreObservedSim, ScheduleFromActiveIsNotFlaggedAgainstPreObserved) {
-  VerifyScheduleFromActiveIsNotFlagged(
-      [](Scheduler& s) { return s.IllegalPreObservedScheduleCount(); });
-}
-
-TEST(PliPreObservedSim, VpiPutValueFromPreObservedRecordsWriteViolation) {
-  Arena arena;
-  Scheduler sched(arena);
-  VpiContext vpi;
-  vpi.SetScheduler(&sched);
-
-  Logic4Word storage{};
-  Variable var{};
-  VpiObject obj = IntegerVarObject(var, storage);
-
-  auto* pre_obs = sched.GetEventPool().Acquire();
-  pre_obs->callback = [&]() {
-    s_vpi_value value{};
-    value.format = kVpiIntVal;
-    value.value.integer = 42;
-    vpi.PutValue(&obj, &value, nullptr, 0);
-  };
-  sched.ScheduleEvent({0}, Region::kPreObserved, pre_obs);
-
-  EXPECT_EQ(sched.IllegalPreObservedWriteCount(), 0u);
-  sched.Run();
-  EXPECT_EQ(sched.IllegalPreObservedWriteCount(), 1u);
-}
-
-TEST(PliPreObservedSim, MultipleIllegalWritesFromPreObservedAreEachCounted) {
-  Arena arena;
-  Scheduler sched(arena);
-  VpiContext vpi;
-  vpi.SetScheduler(&sched);
-
-  Logic4Word storage{};
-  Variable var{};
-  VpiObject obj = IntegerVarObject(var, storage);
-
-  auto* pre_obs = sched.GetEventPool().Acquire();
-  pre_obs->callback = [&]() {
-    for (int i = 0; i < 4; ++i) {
-      s_vpi_value value{};
-      value.format = kVpiIntVal;
-      value.value.integer = i;
-      vpi.PutValue(&obj, &value, nullptr, 0);
-    }
-  };
-  sched.ScheduleEvent({0}, Region::kPreObserved, pre_obs);
-
-  sched.Run();
-  EXPECT_EQ(sched.IllegalPreObservedWriteCount(), 4u);
+  EXPECT_EQ(ran_at, std::vector<uint64_t>{1});
 }
 
 TEST(PliPreObservedSim, VpiPutValueFromPostNbaIsNotFlaggedAgainstPreObserved) {
@@ -258,49 +169,5 @@ TEST(PliPreObservedSim, VpiPutValueFromPostNbaIsNotFlaggedAgainstPreObserved) {
   sched.ScheduleEvent({0}, Region::kPostNBA, post_nba);
 
   sched.Run();
-  EXPECT_EQ(sched.IllegalPreObservedWriteCount(), 0u);
-}
-
-TEST(PliPreObservedSim,
-     ScheduleIntoSamePreObservedRegionAtCurrentTimeIsFlagged) {
-  Arena arena;
-  Scheduler sched(arena);
-  bool inner_ran = false;
-
-  auto* pre_obs = sched.GetEventPool().Acquire();
-  pre_obs->callback = [&]() {
-    auto* inner = sched.GetEventPool().Acquire();
-    inner->callback = [&]() { inner_ran = true; };
-    sched.ScheduleEvent(sched.CurrentTime(), Region::kPreObserved, inner);
-  };
-  sched.ScheduleEvent({0}, Region::kPreObserved, pre_obs);
-
-  sched.Run();
-  EXPECT_TRUE(inner_ran);
-  EXPECT_EQ(sched.IllegalPreObservedScheduleCount(), 1u);
-}
-
-TEST(PliPreObservedSim, VpiPutValueOnNetFromPreObservedRecordsWriteViolation) {
-  Arena arena;
-  Scheduler sched(arena);
-  VpiContext vpi;
-  vpi.SetScheduler(&sched);
-
-  Net net{};
-  VpiObject obj{};
-  obj.type = vpiNet;
-  obj.net = &net;
-
-  auto* pre_obs = sched.GetEventPool().Acquire();
-  pre_obs->callback = [&]() {
-    s_vpi_value value{};
-    value.format = kVpiIntVal;
-    value.value.integer = 1;
-    vpi.PutValue(&obj, &value, nullptr, 0);
-  };
-  sched.ScheduleEvent({0}, Region::kPreObserved, pre_obs);
-
-  EXPECT_EQ(sched.IllegalPreObservedWriteCount(), 0u);
-  sched.Run();
-  EXPECT_EQ(sched.IllegalPreObservedWriteCount(), 1u);
+  EXPECT_EQ(var.value.words[0].aval, 7u);
 }

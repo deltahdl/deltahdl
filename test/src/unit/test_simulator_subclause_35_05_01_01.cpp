@@ -67,24 +67,18 @@ TEST(DpiInstantCompletion,
   Scheduler sched(arena);
   DpiRuntime rt = MakeDoublingImport();
 
-  size_t scheduled_before = 0;
-  size_t scheduled_after = 0;
   uint64_t horizon_after = 0;
 
   Event* ev = sched.GetEventPool().Acquire();
   ev->callback = [&]() {
-    scheduled_before = sched.EvaluationEventScheduledCount();
     std::vector<DpiArgValue> actuals = {DpiArgValue::FromInt(5)};
     rt.CallImportWithArgs("twice", actuals);
-    scheduled_after = sched.EvaluationEventScheduledCount();
     horizon_after = sched.NextEventTime().ticks;
   };
   sched.ScheduleEvent({kCallTime}, Region::kActive, ev);
   sched.Run();
 
-  EXPECT_EQ(scheduled_after, scheduled_before);
   EXPECT_EQ(horizon_after, kCallTime);
-  EXPECT_FALSE(sched.HasEvents());
   EXPECT_EQ(sched.CurrentTime().ticks, kCallTime);
 }
 
@@ -95,27 +89,22 @@ TEST(DpiInstantCompletion, MultipleImportedCallsInOneSlotConsumeZeroTime) {
 
   uint64_t time_before = 0;
   uint64_t time_after = 0;
-  size_t scheduled_before = 0;
-  size_t scheduled_after = 0;
   int32_t last = 0;
 
   Event* ev = sched.GetEventPool().Acquire();
   ev->callback = [&]() {
     time_before = sched.CurrentTime().ticks;
-    scheduled_before = sched.EvaluationEventScheduledCount();
     for (int32_t i = 0; i < 5; ++i) {
       std::vector<DpiArgValue> actuals = {DpiArgValue::FromInt(i)};
       last = rt.CallImportWithArgs("twice", actuals).AsInt();
     }
     time_after = sched.CurrentTime().ticks;
-    scheduled_after = sched.EvaluationEventScheduledCount();
   };
   sched.ScheduleEvent({kCallTime}, Region::kActive, ev);
   sched.Run();
 
   EXPECT_EQ(time_before, kCallTime);
   EXPECT_EQ(time_after, kCallTime);
-  EXPECT_EQ(scheduled_after, scheduled_before);
   EXPECT_EQ(last, 8);
 }
 
@@ -162,22 +151,18 @@ TEST(DpiInstantCompletion, ChangeDetectingImportCallConsumesZeroTime) {
 
   uint64_t time_before = 0;
   uint64_t time_after = 0;
-  size_t scheduled_before = 0;
-  size_t scheduled_after = 0;
   size_t change_count = 0;
   int32_t new_value = 0;
 
   Event* ev = sched.GetEventPool().Acquire();
   ev->callback = [&]() {
     time_before = sched.CurrentTime().ticks;
-    scheduled_before = sched.EvaluationEventScheduledCount();
     std::vector<DpiArgValue> actuals = {DpiArgValue::FromInt(41)};
     std::vector<DpiArgValueChange> changes;
     rt.CallImportDetectingChanges("bump", actuals, changes);
     change_count = changes.size();
     if (!changes.empty()) new_value = changes[0].new_value.AsInt();
     time_after = sched.CurrentTime().ticks;
-    scheduled_after = sched.EvaluationEventScheduledCount();
   };
   sched.ScheduleEvent({kCallTime}, Region::kActive, ev);
   sched.Run();
@@ -186,8 +171,6 @@ TEST(DpiInstantCompletion, ChangeDetectingImportCallConsumesZeroTime) {
   EXPECT_EQ(new_value, 42);
   EXPECT_EQ(time_before, kCallTime);
   EXPECT_EQ(time_after, kCallTime);
-  EXPECT_EQ(scheduled_after, scheduled_before);
-  EXPECT_FALSE(sched.HasEvents());
   EXPECT_EQ(sched.CurrentTime().ticks, kCallTime);
 }
 
@@ -225,7 +208,6 @@ TEST(DpiInstantCompletion, ADesignsOutputArgumentIsWrittenInTheCallsOwnSlot) {
 
 TEST(DpiInstantCompletion, ADesignsImportedCallDefersNothingToALaterSlot) {
   CallingFromAnEvent run(Direction::kOutput, 77);
-  EXPECT_FALSE(run.f.scheduler.HasEvents());
   EXPECT_EQ(run.f.scheduler.CurrentTime().ticks, kCallTime);
 }
 

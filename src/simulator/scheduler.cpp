@@ -18,7 +18,6 @@ Event* EventPool::Acquire() {
   if (free_list_) {
     Event* event = free_list_;
     free_list_ = event->next;
-    --free_count_;
     event->next = nullptr;
     return event;
   }
@@ -32,7 +31,6 @@ void EventPool::Release(Event* event) {
   event->superseded = nullptr;
   event->next = free_list_;
   free_list_ = event;
-  ++free_count_;
 }
 
 void EventQueue::Push(Event* event) {
@@ -56,11 +54,6 @@ Event* EventQueue::Pop() {
   }
   event->next = nullptr;
   return event;
-}
-
-void EventQueue::Clear() {
-  head = nullptr;
-  tail = nullptr;
 }
 
 bool TimeSlot::AnyNonemptyIn(Region first, Region last) const {
@@ -110,30 +103,10 @@ void Scheduler::ScheduleEvent(SimTime time, Region region, Event* event) {
   }
 
   if (event->kind == EventKind::kPli && region == Region::kObserved) {
-    ++illegal_observed_pli_count_;
     pool_.Release(event);
     return;
   }
 
-  if (current_region_ == Region::kPreponed && time == current_time_ &&
-      region != Region::kPreponed) {
-    ++illegal_preponed_schedule_count_;
-  }
-
-  if (current_region_ == Region::kPostponed && time == current_time_ &&
-      region != Region::kPostponed) {
-    ++illegal_postponed_schedule_count_;
-  }
-
-  if (current_region_ == Region::kPreObserved && time == current_time_) {
-    ++illegal_pre_observed_schedule_count_;
-  }
-
-  if (event->kind == EventKind::kUpdate) {
-    ++update_events_scheduled_count_;
-  } else {
-    ++evaluation_events_scheduled_count_;
-  }
   auto idx = static_cast<size_t>(region);
   event_calendar_[time].regions[idx].Push(event);
 }

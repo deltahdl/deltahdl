@@ -1,17 +1,15 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <string>
 #include <vector>
 
 #include "common/arena.h"
 #include "common/types.h"
 #include "helpers_scheduler_event.h"
 #include "simulator/scheduler.h"
-#include "simulator/variable.h"
 #include "simulator/vpi_constants.h"
-#include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
-#include "simulator/vpi_user.h"
 
 using namespace delta;
 
@@ -37,77 +35,38 @@ TEST(PliPostponedSim, ReadOnlySynchCallbackMapsToPostponedRegion) {
   EXPECT_EQ(RegionForPliCallback(kCbReadOnlySynch), Region::kPostponed);
 }
 
-TEST(PliPostponedSim, PliWriteFromPostponedRecordsWriteViolation) {
-  Arena arena;
-  Scheduler sched(arena);
-  VpiContext vpi;
-  vpi.SetScheduler(&sched);
-
-  Logic4Word storage{};
-  Variable var{};
-  VpiObject obj = IntegerVarObject(var, storage);
-
-  auto* pli_cb = sched.GetEventPool().Acquire();
-  pli_cb->callback = [&]() {
-    s_vpi_value value{};
-    value.format = kVpiIntVal;
-    value.value.integer = 7;
-    vpi.PutValue(&obj, &value, nullptr, 0);
-  };
-  sched.ScheduleEvent({0}, Region::kPostponed, pli_cb);
-
-  EXPECT_EQ(sched.IllegalPostponedWriteCount(), 0u);
-  sched.Run();
-  EXPECT_EQ(sched.IllegalPostponedWriteCount(), 1u);
-}
-
-TEST(PliPostponedSim, PliScheduleIntoEarlierRegionIsFlagged) {
-  Arena arena;
-  Scheduler sched(arena);
-
-  auto* pli_cb = sched.GetEventPool().Acquire();
-  pli_cb->callback = [&]() {
-    auto* offender = sched.GetEventPool().Acquire();
-    offender->callback = []() {};
-    sched.ScheduleEvent(sched.CurrentTime(), Region::kPrePostponed, offender);
-  };
-  sched.ScheduleEvent({0}, Region::kPostponed, pli_cb);
-
-  EXPECT_EQ(sched.IllegalPostponedScheduleCount(), 0u);
-  sched.Run();
-  EXPECT_EQ(sched.IllegalPostponedScheduleCount(), 1u);
-}
-
 TEST(PliPostponedSim, PliScheduleIntoFutureTimeSlotIsNotFlagged) {
   Arena arena;
   Scheduler sched(arena);
+  std::vector<uint64_t> ran_at;
 
   auto* pli_cb = sched.GetEventPool().Acquire();
   pli_cb->callback = [&]() {
     auto* future = sched.GetEventPool().Acquire();
-    future->callback = []() {};
+    future->callback = [&]() { ran_at.push_back(sched.CurrentTime().ticks); };
     sched.ScheduleEvent({1}, Region::kActive, future);
   };
   sched.ScheduleEvent({0}, Region::kPostponed, pli_cb);
 
   sched.Run();
-  EXPECT_EQ(sched.IllegalPostponedScheduleCount(), 0u);
+  EXPECT_EQ(ran_at, std::vector<uint64_t>{1});
 }
 
 TEST(PliPostponedSim, PliScheduleIntoSameRegionAtCurrentTimeIsNotFlagged) {
   Arena arena;
   Scheduler sched(arena);
+  std::vector<Region> ran_in;
 
   auto* pli_cb = sched.GetEventPool().Acquire();
   pli_cb->callback = [&]() {
     auto* same_region = sched.GetEventPool().Acquire();
-    same_region->callback = []() {};
+    same_region->callback = [&]() { ran_in.push_back(sched.CurrentRegion()); };
     sched.ScheduleEvent(sched.CurrentTime(), Region::kPostponed, same_region);
   };
   sched.ScheduleEvent({0}, Region::kPostponed, pli_cb);
 
   sched.Run();
-  EXPECT_EQ(sched.IllegalPostponedScheduleCount(), 0u);
+  EXPECT_EQ(ran_in, std::vector<Region>{Region::kPostponed});
 }
 
 TEST(PliPostponedSim, PostponedInfrastructureWithFullRegionChain) {

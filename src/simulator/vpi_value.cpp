@@ -456,10 +456,7 @@ static bool PutValueResolveWritableTarget(VpiHandle obj, Scheduler* scheduler,
                                           SimContext* sim) {
   if (!obj->var && !obj->net) return true;
 
-  if (!obj->var) {
-    if (scheduler) scheduler->NoteWriteAttempt();
-    return true;
-  }
+  if (!obj->var) return true;
 
   if (obj->var->is_event) {
     if (scheduler != nullptr && sim != nullptr) {
@@ -473,9 +470,7 @@ static bool PutValueResolveWritableTarget(VpiHandle obj, Scheduler* scheduler,
 }
 
 static void PutValueApplyWriteAndForce(VpiHandle obj, const s_vpi_value* value,
-                                       int mode, Scheduler* scheduler) {
-  if (scheduler) scheduler->NoteWriteAttempt();
-
+                                       int mode) {
   PutValueWriteBits(obj, value);
   obj->var->NotifyWatchers();
 
@@ -600,7 +595,7 @@ static VpiHandle PutValueWrite(VpiObject* obj, s_vpi_value* value,
     return kReturnEvent ? event : nullptr;
   }
 
-  PutValueApplyWriteAndForce(obj, value, kMode, run.scheduler);
+  PutValueApplyWriteAndForce(obj, value, kMode);
   if (!kHasDelay) VpiStoreElementCopy(*obj);
   if (obj->property_of != nullptr) {
     NotifyPropertyWrite(*obj, *run.sim);

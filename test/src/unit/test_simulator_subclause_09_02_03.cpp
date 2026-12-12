@@ -174,23 +174,16 @@ TEST(FinalProcedureSimulation, ExecutesInZeroSimulationTime) {
   EXPECT_EQ(time_before, time_after);
 }
 
-TEST(FinalProcedureSimulation, NoEventsRemainAfterFinals) {
-  LowerFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  logic [31:0] x;\n"
-      "  initial x = 5;\n"
-      "  final x = 10;\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  f.ctx.RunFinalBlocks();
-
-  EXPECT_FALSE(f.scheduler.HasEvents());
+TEST(FinalProcedureSimulation, NoPendingEventRunsAfterTheFinalProcedures) {
+  SimFixture f;
+  EXPECT_EQ(RunCaptureThroughFinals(ElaborateSrc,
+                                    "module t;\n"
+                                    "  initial #5 $finish(0);\n"
+                                    "  initial #10 $display(\"pending\");\n"
+                                    "  final $display(\"final\");\n"
+                                    "endmodule\n",
+                                    f),
+            "final\n");
 }
 
 TEST(FinalProcedureSimulation, TriggeredByFinish) {

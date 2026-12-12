@@ -154,8 +154,3 @@ TEST(ReNbaRegionSim,
   EXPECT_EQ(f.ctx.FindVariable("a")->value.ToUint64(), 0xABu);
   EXPECT_EQ(f.ctx.FindVariable("b")->value.ToUint64(), 0xCDu);
 }
-
-TEST(ReNbaRegionSim, ReNBAIsReactiveSetDualOfNBA) {
-  EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kNBA), Region::kReNBA);
-  EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kReNBA), Region::kCOUNT);
-}

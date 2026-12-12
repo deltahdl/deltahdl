@@ -104,12 +104,6 @@ TEST(ReInactiveRegionSim, ReInactiveRegionHoldsMultipleEvents) {
   EXPECT_EQ(count, 5);
 }
 
-TEST(ReInactiveRegionSim, ReInactiveIsReactiveSetDualOfInactive) {
-  EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kInactive),
-            Region::kReInactive);
-  EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kReInactive), Region::kCOUNT);
-}
-
 TEST(ReInactiveRegionSim,
      ZeroDelayFromReactiveContextRoutesToReInactiveAndResumesInSameSlot) {
   SimFixture f;

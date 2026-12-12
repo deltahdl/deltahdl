@@ -38,7 +38,6 @@ struct EventQueue {
   void Push(Event* event);
   Event* Pop();
   bool empty() const { return head == nullptr; }
-  void Clear();
 };
 
 struct PendingTimeSlot {
@@ -66,12 +65,9 @@ class EventPool {
 
   void Release(Event* event);
 
-  size_t FreeCount() const { return free_count_; }
-
  private:
   Arena& arena_;
   Event* free_list_ = nullptr;
-  size_t free_count_ = 0;
 };
 
 class Scheduler {
@@ -120,7 +116,6 @@ class Scheduler {
   }
 
   Region CurrentRegion() const { return current_region_; }
-  bool HasEvents() const { return !event_calendar_.empty(); }
   std::vector<PendingTimeSlot> PendingTimeSlots() const;
 
   void SetContext(SimContext* ctx) { ctx_ = ctx; }
@@ -141,76 +136,8 @@ class Scheduler {
     time_slot_start_cbs_.push_back(std::move(cb));
   }
 
-  size_t IllegalPreponedScheduleCount() const {
-    return illegal_preponed_schedule_count_;
-  }
-
-  size_t IllegalPreponedWriteCount() const {
-    return illegal_preponed_write_count_;
-  }
-
-  size_t IllegalPostponedScheduleCount() const {
-    return illegal_postponed_schedule_count_;
-  }
-
-  size_t IllegalPostponedWriteCount() const {
-    return illegal_postponed_write_count_;
-  }
-
-  size_t IllegalObservedPliCount() const { return illegal_observed_pli_count_; }
-
-  size_t IllegalPreObservedScheduleCount() const {
-    return illegal_pre_observed_schedule_count_;
-  }
-
-  size_t IllegalPreObservedWriteCount() const {
-    return illegal_pre_observed_write_count_;
-  }
-
-  size_t UpdateEventScheduledCount() const {
-    return update_events_scheduled_count_;
-  }
-
-  size_t EvaluationEventScheduledCount() const {
-    return evaluation_events_scheduled_count_;
-  }
-
-  void NoteWriteAttempt() {
-    if (current_region_ == Region::kPreponed) {
-      ++illegal_preponed_write_count_;
-    } else if (current_region_ == Region::kPostponed) {
-      ++illegal_postponed_write_count_;
-    } else if (current_region_ == Region::kPreObserved) {
-      ++illegal_pre_observed_write_count_;
-    }
-  }
-
-  static bool IsAnyOrderRegion(Region r) {
-    return r == Region::kActive || r == Region::kReactive;
-  }
-
-  static constexpr bool AllowsUserOrderControl() { return false; }
-
-  void NoteMidStatementSuspension() { ++mid_statement_suspension_count_; }
-  size_t MidStatementSuspensionCount() const {
-    return mid_statement_suspension_count_;
-  }
-
   static constexpr Region HomeRegionForReactiveBlockingAssign() {
     return Region::kReactive;
-  }
-
-  static constexpr Region ReactiveSetDualOf(Region active) {
-    switch (active) {
-      case Region::kActive:
-        return Region::kReactive;
-      case Region::kInactive:
-        return Region::kReInactive;
-      case Region::kNBA:
-        return Region::kReNBA;
-      default:
-        return Region::kCOUNT;
-    }
   }
 
  private:
@@ -240,16 +167,6 @@ class Scheduler {
 
   SimTime current_time_{0};
   Region current_region_ = Region::kCOUNT;
-  size_t illegal_preponed_schedule_count_ = 0;
-  size_t illegal_preponed_write_count_ = 0;
-  size_t illegal_postponed_schedule_count_ = 0;
-  size_t illegal_postponed_write_count_ = 0;
-  size_t illegal_observed_pli_count_ = 0;
-  size_t illegal_pre_observed_schedule_count_ = 0;
-  size_t illegal_pre_observed_write_count_ = 0;
-  size_t update_events_scheduled_count_ = 0;
-  size_t evaluation_events_scheduled_count_ = 0;
-  size_t mid_statement_suspension_count_ = 0;
   bool stop_requested_ = false;
   NbaCapture* nba_capture_ = nullptr;
 };

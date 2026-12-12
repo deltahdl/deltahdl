@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -82,8 +81,6 @@ TEST(PreponedRegionSim, PreponedPLIEventsExecuteInRegion) {
   Scheduler sched(arena);
   std::vector<std::string> order;
 
-  size_t pli_before = sched.IllegalObservedPliCount();
-
   auto* pli_ev = sched.GetEventPool().Acquire();
   pli_ev->kind = EventKind::kPli;
   pli_ev->callback = [&order]() { order.push_back("pli"); };
@@ -98,7 +95,6 @@ TEST(PreponedRegionSim, PreponedPLIEventsExecuteInRegion) {
   ASSERT_EQ(order.size(), 2u);
   EXPECT_EQ(order[0], "pli");
   EXPECT_EQ(order[1], "sim");
-  EXPECT_EQ(sched.IllegalObservedPliCount(), pli_before);
 }
 
 TEST(PreponedRegionSim, PreponedRunsOncePerTimeSlot) {

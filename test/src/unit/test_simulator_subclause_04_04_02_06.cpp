@@ -91,9 +91,7 @@ TEST(ReactiveRegionSim, CurrentRegionIsReactiveDuringReactiveEventEvaluation) {
   EXPECT_EQ(observed, Region::kReactive);
 }
 
-TEST(ReactiveRegionSim, ReactiveEventsAllProcessedAndAnyOrderIsAttested) {
-  EXPECT_TRUE(Scheduler::IsAnyOrderRegion(Region::kReactive));
-
+TEST(ReactiveRegionSim, ReactiveEventsAreEachProcessedOnce) {
   Arena arena;
   Scheduler sched(arena);
   std::vector<int> observed;
@@ -117,17 +115,6 @@ TEST(ReactiveRegionSim, ReactiveEventsAllProcessedAndAnyOrderIsAttested) {
   for (int i = 0; i < kN; ++i) {
     EXPECT_TRUE(seen[i]) << "missing Reactive event id " << i;
   }
-}
-
-TEST(ReactiveRegionSim, ReactiveIsReactiveSetDualOfActive) {
-  EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kActive), Region::kReactive);
-  EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kInactive),
-            Region::kReInactive);
-  EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kNBA), Region::kReNBA);
-  EXPECT_EQ(Scheduler::ReactiveSetDualOf(Region::kReactive), Region::kCOUNT);
-
-  EXPECT_TRUE(Scheduler::IsAnyOrderRegion(Region::kActive));
-  EXPECT_TRUE(Scheduler::IsAnyOrderRegion(Region::kReactive));
 }
 
 TEST(ReactiveRegionSim, ProgramBlockBlockingAssignRunsInReactiveRegion) {

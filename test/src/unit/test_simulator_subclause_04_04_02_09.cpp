@@ -12,12 +12,8 @@
 #include "helpers_scheduler_event.h"
 #include "simulator/lowerer.h"
 #include "simulator/scheduler.h"
-#include "simulator/variable.h"
 #include "simulator/vpi_constants.h"
-#include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
-#include "simulator/vpi_object.h"
-#include "simulator/vpi_user.h"
 
 using namespace delta;
 
@@ -163,117 +159,24 @@ TEST(PostponedRegionSim, PostponedEventsAcrossMultipleTimeSlots) {
   VerifyEventsAcrossTimeSlots(Region::kPostponed);
 }
 
-TEST(PostponedRegionSim, IllegalScheduleIntoPreviousRegionInCurrentTimeSlot) {
-  Arena arena;
-  Scheduler sched(arena);
-
-  auto* postponed = sched.GetEventPool().Acquire();
-  postponed->callback = [&]() {
-    auto* offender = sched.GetEventPool().Acquire();
-    offender->callback = []() {};
-    sched.ScheduleEvent(sched.CurrentTime(), Region::kActive, offender);
-  };
-  sched.ScheduleEvent({0}, Region::kPostponed, postponed);
-
-  EXPECT_EQ(sched.IllegalPostponedScheduleCount(), 0u);
-  sched.Run();
-  EXPECT_EQ(sched.IllegalPostponedScheduleCount(), 1u);
-}
-
 TEST(PostponedRegionSim, LegalSchedulesFromPostponedAreNotFlagged) {
   Arena arena;
   Scheduler sched(arena);
+  std::vector<std::string> ran;
 
   auto* postponed = sched.GetEventPool().Acquire();
   postponed->callback = [&]() {
     auto* future = sched.GetEventPool().Acquire();
-    future->callback = []() {};
+    future->callback = [&]() { ran.emplace_back("future"); };
     sched.ScheduleEvent({1}, Region::kActive, future);
     auto* same_region = sched.GetEventPool().Acquire();
-    same_region->callback = []() {};
+    same_region->callback = [&]() { ran.emplace_back("same_region"); };
     sched.ScheduleEvent(sched.CurrentTime(), Region::kPostponed, same_region);
   };
   sched.ScheduleEvent({0}, Region::kPostponed, postponed);
 
   sched.Run();
-  EXPECT_EQ(sched.IllegalPostponedScheduleCount(), 0u);
-}
-
-TEST(PostponedRegionSim, MultipleIllegalSchedulesAreEachCounted) {
-  Arena arena;
-  Scheduler sched(arena);
-
-  auto* postponed = sched.GetEventPool().Acquire();
-  postponed->callback = [&]() {
-    for (int i = 0; i < 3; ++i) {
-      auto* ev = sched.GetEventPool().Acquire();
-      ev->callback = []() {};
-      sched.ScheduleEvent(sched.CurrentTime(), Region::kPrePostponed, ev);
-    }
-  };
-  sched.ScheduleEvent({0}, Region::kPostponed, postponed);
-
-  sched.Run();
-  EXPECT_EQ(sched.IllegalPostponedScheduleCount(), 3u);
-}
-
-TEST(PostponedRegionSim, ScheduleFromActiveIntoEarlierRegionIsNotFlagged) {
-  VerifyScheduleFromActiveIsNotFlagged(
-      [](Scheduler& s) { return s.IllegalPostponedScheduleCount(); });
-}
-
-TEST(PostponedRegionSim, VpiPutValueFromPostponedRecordsWriteViolation) {
-  Arena arena;
-  Scheduler sched(arena);
-  VpiContext vpi;
-  vpi.SetScheduler(&sched);
-
-  Logic4Word storage{};
-  Variable var{};
-  VpiObject obj = IntegerVarObject(var, storage);
-
-  auto* postponed = sched.GetEventPool().Acquire();
-  postponed->callback = [&]() {
-    s_vpi_value value{};
-    value.format = kVpiIntVal;
-    value.value.integer = 42;
-    vpi.PutValue(&obj, &value, nullptr, 0);
-  };
-  sched.ScheduleEvent({0}, Region::kPostponed, postponed);
-
-  EXPECT_EQ(sched.IllegalPostponedWriteCount(), 0u);
-  sched.Run();
-  EXPECT_EQ(sched.IllegalPostponedWriteCount(), 1u);
-}
-
-TEST(PostponedRegionSim, MultipleIllegalWritesAreEachCounted) {
-  Arena arena;
-  Scheduler sched(arena);
-  VpiContext vpi;
-  vpi.SetScheduler(&sched);
-
-  Logic4Word storage{};
-  Variable var{};
-  VpiObject obj = IntegerVarObject(var, storage);
-
-  auto* postponed = sched.GetEventPool().Acquire();
-  postponed->callback = [&]() {
-    for (int i = 0; i < 4; ++i) {
-      s_vpi_value value{};
-      value.format = kVpiIntVal;
-      value.value.integer = i;
-      vpi.PutValue(&obj, &value, nullptr, 0);
-    }
-  };
-  sched.ScheduleEvent({0}, Region::kPostponed, postponed);
-
-  sched.Run();
-  EXPECT_EQ(sched.IllegalPostponedWriteCount(), 4u);
-}
-
-TEST(PostponedRegionSim, VpiPutValueOutsidePostponedDoesNotRecordViolation) {
-  VerifyVpiWriteFromActiveIsNotFlagged(
-      [](Scheduler& s) { return s.IllegalPostponedWriteCount(); });
+  EXPECT_EQ(ran, (std::vector<std::string>{"same_region", "future"}));
 }
 
 TEST(PostponedRegionSim, StrobeIsScheduledIntoPostponedRegion) {

@@ -47,8 +47,6 @@ TEST(SimulationAlgorithmSim, ExecuteSimulationStopsWhenAllTimeSlotsEmpty) {
 
   sched.Run();
   EXPECT_EQ(count, 1);
-
-  EXPECT_FALSE(sched.HasEvents());
 }
 
 TEST(SimulationAlgorithmSim, ExecuteTimeSlotFullRegionOrdering) {

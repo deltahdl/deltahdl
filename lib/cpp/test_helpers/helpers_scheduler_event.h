@@ -2,9 +2,7 @@
 
 #include <gtest/gtest.h>
 
-#include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -13,8 +11,6 @@
 #include "common/types.h"
 #include "simulator/scheduler.h"
 #include "simulator/variable.h"
-#include "simulator/vpi_constants.h"
-#include "simulator/vpi_context.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
@@ -213,23 +209,6 @@ inline void VerifyAllRegionOrder() {
   EXPECT_EQ(order, expected);
 }
 
-inline void VerifyScheduleFromActiveIsNotFlagged(
-    const std::function<size_t(Scheduler&)>& illegal_schedule_count) {
-  Arena arena;
-  Scheduler sched(arena);
-
-  auto* active = sched.GetEventPool().Acquire();
-  active->callback = [&]() {
-    auto* nba = sched.GetEventPool().Acquire();
-    nba->callback = []() {};
-    sched.ScheduleEvent(sched.CurrentTime(), Region::kNBA, nba);
-  };
-  sched.ScheduleEvent({0}, Region::kActive, active);
-
-  sched.Run();
-  EXPECT_EQ(illegal_schedule_count(sched), 0u);
-}
-
 inline VpiObject IntegerVarObject(Variable& var, Logic4Word& storage) {
   var.value.width = 32;
   var.value.nwords = 1;
@@ -238,29 +217,4 @@ inline VpiObject IntegerVarObject(Variable& var, Logic4Word& storage) {
   obj.type = vpiIntegerVar;
   obj.var = &var;
   return obj;
-}
-
-inline void VerifyVpiWriteFromActiveIsNotFlagged(
-    const std::function<size_t(Scheduler&)>& illegal_write_count) {
-  Arena arena;
-  Scheduler sched(arena);
-  VpiContext vpi;
-  vpi.SetScheduler(&sched);
-
-  Logic4Word storage{};
-  Variable var{};
-  VpiObject obj = IntegerVarObject(var, storage);
-
-  auto* active = sched.GetEventPool().Acquire();
-  active->callback = [&]() {
-    s_vpi_value value{};
-    value.format = kVpiIntVal;
-    value.value.integer = 42;
-    vpi.PutValue(&obj, &value, nullptr, 0);
-  };
-  sched.ScheduleEvent({0}, Region::kActive, active);
-
-  sched.Run();
-  EXPECT_EQ(illegal_write_count(sched), 0u);
-  EXPECT_EQ(var.value.words[0].aval, 42u);
 }

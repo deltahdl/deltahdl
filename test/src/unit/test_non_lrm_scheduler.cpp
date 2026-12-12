@@ -18,26 +18,10 @@ TEST(EventPool, AcquireCreatesNew) {
   EXPECT_EQ(ev->next, nullptr);
 }
 
-TEST(EventPool, FreeCount) {
-  Arena arena;
-  EventPool pool(arena);
-  EXPECT_EQ(pool.FreeCount(), 0);
-
-  Event* ev1 = pool.Acquire();
-  Event* ev2 = pool.Acquire();
-  pool.Release(ev1);
-  pool.Release(ev2);
-  EXPECT_EQ(pool.FreeCount(), 2);
-
-  pool.Acquire();
-  EXPECT_EQ(pool.FreeCount(), 1);
-}
-
 TEST(Scheduler, EventPoolIntegration) {
   Arena arena;
   Scheduler sched(arena);
   auto& pool = sched.GetEventPool();
-  EXPECT_EQ(pool.FreeCount(), 0);
 
   auto* ev = pool.Acquire();
   bool ran = false;
@@ -47,7 +31,7 @@ TEST(Scheduler, EventPoolIntegration) {
   sched.Run();
   EXPECT_TRUE(ran);
 
-  EXPECT_EQ(pool.FreeCount(), 1);
+  EXPECT_EQ(pool.Acquire(), ev);
 }
 
 TEST(EventPool, ReleaseAndReuse) {
@@ -57,12 +41,10 @@ TEST(EventPool, ReleaseAndReuse) {
   ev->callback = []() {};
   ev->target = reinterpret_cast<void*>(0x1234);
   pool.Release(ev);
-  EXPECT_EQ(pool.FreeCount(), 1);
 
   Event* reused = pool.Acquire();
   EXPECT_EQ(reused, ev);
   EXPECT_EQ(reused->target, nullptr);
-  EXPECT_EQ(pool.FreeCount(), 0);
 }
 
 TEST(DesignBuildingBlockParsing, SimTimeOperations) {

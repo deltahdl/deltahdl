@@ -10,21 +10,6 @@ using namespace delta;
 
 namespace {
 
-TEST(InitialProcedureSimulation, InitialBlockSchedulesEvent) {
-  LowerFixture f;
-  auto* design = ElaborateSrc(
-      "module t;\n"
-      "  initial begin end\n"
-      "endmodule\n",
-      f);
-  ASSERT_NE(design, nullptr);
-
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-
-  EXPECT_TRUE(f.scheduler.HasEvents());
-}
-
 TEST(InitialProcedureSimulation, InitialBlockExecutes) {
   LowerFixture f;
   auto* var = RunAndFindVar(

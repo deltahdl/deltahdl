@@ -143,26 +143,6 @@ TEST(PliPreActiveSim, PreActiveCreatedPreActiveEventRunsBeforeActive) {
   EXPECT_EQ(order[2], "active");
 }
 
-TEST(PliPreActiveSim, PreActiveWritesAndSchedulingAreNotFlaggedIllegal) {
-  Arena arena;
-  Scheduler sched(arena);
-
-  auto* pre_active = sched.GetEventPool().Acquire();
-  pre_active->callback = [&]() {
-    sched.NoteWriteAttempt();
-    auto* ev = sched.GetEventPool().Acquire();
-    ev->callback = []() {};
-    sched.ScheduleEvent(sched.CurrentTime(), Region::kActive, ev);
-  };
-  sched.ScheduleEvent({0}, Region::kPreActive, pre_active);
-
-  sched.Run();
-  EXPECT_EQ(sched.IllegalPreponedWriteCount(), 0u);
-  EXPECT_EQ(sched.IllegalPostponedWriteCount(), 0u);
-  EXPECT_EQ(sched.IllegalPreponedScheduleCount(), 0u);
-  EXPECT_EQ(sched.IllegalPostponedScheduleCount(), 0u);
-}
-
 TEST(PliPreActiveSim, VpiPutValueFromPreActiveTakesEffectAndIsNotFlagged) {
   Arena arena;
   Scheduler sched(arena);
@@ -195,9 +175,6 @@ TEST(PliPreActiveSim, VpiPutValueFromPreActiveTakesEffectAndIsNotFlagged) {
   sched.Run();
 
   EXPECT_EQ(seen_in_active, 77);
-  EXPECT_EQ(sched.IllegalPreponedWriteCount(), 0u);
-  EXPECT_EQ(sched.IllegalPostponedWriteCount(), 0u);
-  EXPECT_EQ(sched.IllegalPreObservedWriteCount(), 0u);
 }
 
 namespace {

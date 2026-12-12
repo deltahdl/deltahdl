@@ -1,10 +1,8 @@
 #include <gtest/gtest.h>
 
-#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "fixture_simulator.h"
 #include "simulator/lowerer.h"
@@ -192,28 +190,19 @@ TEST(NonblockingAssignSchedulingSim,
   EXPECT_EQ(f.ctx.FindVariable("q")->value.ToUint64(), 0xABu);
 }
 
-static void ExpectSelectNbaWritesNothingAndKeepsItsEvent(const std::string& src,
-                                                         SimFixture& f) {
+static void ExpectSelectNbaWritesNothing(const std::string& src,
+                                         SimFixture& f) {
   auto* design = ElaborateSrc(src, f);
   ASSERT_NE(design, nullptr);
-  auto& pool = f.scheduler.GetEventPool();
-  constexpr size_t kPrimedEvents = 32;
-  std::vector<Event*> primed;
-  primed.reserve(kPrimedEvents);
-  for (size_t n = 0; n < kPrimedEvents; ++n) primed.push_back(pool.Acquire());
-  for (auto* e : primed) pool.Release(e);
-  ASSERT_EQ(pool.FreeCount(), kPrimedEvents);
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
   EXPECT_EQ(f.ctx.FindVariable("x")->value.ToUint64(), 0x00u);
-  EXPECT_EQ(pool.FreeCount(), kPrimedEvents);
 }
 
-TEST(NonblockingAssignSchedulingSim,
-     DroppedUnknownIndexSelectNbaReturnsItsEvent) {
+TEST(NonblockingAssignSchedulingSim, UnknownIndexSelectNbaWritesNothing) {
   SimFixture f;
-  ExpectSelectNbaWritesNothingAndKeepsItsEvent(
+  ExpectSelectNbaWritesNothing(
       "module t;\n"
       "  logic [7:0] x;\n"
       "  logic [2:0] i;\n"
@@ -226,10 +215,9 @@ TEST(NonblockingAssignSchedulingSim,
       f);
 }
 
-TEST(NonblockingAssignSchedulingSim,
-     DroppedOutOfRangePartSelectNbaReturnsItsEvent) {
+TEST(NonblockingAssignSchedulingSim, OutOfRangePartSelectNbaWritesNothing) {
   SimFixture f;
-  ExpectSelectNbaWritesNothingAndKeepsItsEvent(
+  ExpectSelectNbaWritesNothing(
       "module t;\n"
       "  logic [7:0] x;\n"
       "  initial begin\n"

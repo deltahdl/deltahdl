@@ -111,7 +111,6 @@ TEST(ObservedRegionSim, PliCallbackScheduledIntoObservedIsRejected) {
   sched.ScheduleEvent({0}, Region::kObserved, pli);
 
   sched.Run();
-  EXPECT_EQ(sched.IllegalObservedPliCount(), 1u);
   EXPECT_FALSE(ran);
 }
 
@@ -126,7 +125,6 @@ TEST(ObservedRegionSim, PliCallbackInPreObservedIsNotRejected) {
   sched.ScheduleEvent({0}, Region::kPreObserved, pli);
 
   sched.Run();
-  EXPECT_EQ(sched.IllegalObservedPliCount(), 0u);
   EXPECT_TRUE(ran);
 }
 
@@ -141,23 +139,23 @@ TEST(ObservedRegionSim, EvaluationEventInObservedIsAllowed) {
   sched.ScheduleEvent({0}, Region::kObserved, eval);
 
   sched.Run();
-  EXPECT_EQ(sched.IllegalObservedPliCount(), 0u);
   EXPECT_TRUE(ran);
 }
 
-TEST(ObservedRegionSim, EveryAttemptedPliInObservedIsCounted) {
+TEST(ObservedRegionSim, EveryAttemptedPliInObservedIsRejected) {
   Arena arena;
   Scheduler sched(arena);
+  int ran = 0;
 
   for (int i = 0; i < 4; ++i) {
     auto* pli = sched.GetEventPool().Acquire();
     pli->kind = EventKind::kPli;
-    pli->callback = []() {};
+    pli->callback = [&ran]() { ++ran; };
     sched.ScheduleEvent({0}, Region::kObserved, pli);
   }
 
   sched.Run();
-  EXPECT_EQ(sched.IllegalObservedPliCount(), 4u);
+  EXPECT_EQ(ran, 0);
 }
 
 TEST(ObservedRegionSim, ObservedEventsAcrossMultipleTimeSlots) {
