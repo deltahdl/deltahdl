@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -262,28 +263,26 @@ bool HoldsDynamicElements(const VpiObject& obj) {
   return false;
 }
 
-VpiObject* ElementAtOrdinal(const std::vector<VpiObject*>& elements,
-                            long long ordinal) {
-  if (ordinal >= static_cast<long long>(elements.size())) return nullptr;
-  return elements[static_cast<std::size_t>(ordinal)];
+std::size_t PresentInSection(const std::vector<VpiObject*>& elements,
+                             std::size_t start, unsigned int num) {
+  return std::min<std::size_t>(
+      num, elements.size() - std::min(start, elements.size()));
 }
 
-Variable* PutValueArrayElement(VpiObject* element,
+Variable* PutValueArrayElement(const VpiObject& element,
                                const s_vpi_arrayvalue* arrayvalue_p,
                                unsigned int src) {
-  if (!element) return nullptr;
-
-  Logic4Vec& ev = element->var->value;
+  Logic4Vec& ev = element.var->value;
   for (uint32_t i = 0; i < ev.nwords; ++i) ev.words[i] = Logic4Word{};
-  DecodePutSourceValue(arrayvalue_p, src, ev, element->var->is_4state,
-                       IsRealElement(*element));
+  DecodePutSourceValue(arrayvalue_p, src, ev, element.var->is_4state,
+                       IsRealElement(element));
   const uint32_t kTopBits = ev.width % 64;
   if (kTopBits != 0) {
     const uint64_t kMask = (uint64_t{1} << kTopBits) - 1;
     ev.words[ev.nwords - 1].aval &= kMask;
     ev.words[ev.nwords - 1].bval &= kMask;
   }
-  return element->var;
+  return element.var;
 }
 
 bool VpiArrayFormatSuitsElementType(int fmt, int elem_type) {
@@ -350,15 +349,6 @@ bool ValidateGetValueArrayRequest(VpiHandle obj, s_vpi_arrayvalue* arrayvalue_p,
     return false;
   }
   return true;
-}
-
-void CollectGetValueArraySection(VpiHandle obj, long long start_ordinal,
-                                 unsigned int num,
-                                 std::vector<VpiObject*>* section) {
-  const std::vector<VpiObject*> kElements = ElementsInOrder(*obj);
-  for (unsigned int rel = 0; rel < num; ++rel) {
-    (*section)[rel] = ElementAtOrdinal(kElements, start_ordinal + rel);
-  }
 }
 
 size_t ComputeGetValueArrayBytes(int fmt, int ngroups, int words_per_elem,
@@ -509,13 +499,14 @@ void VpiContext::PutValueArray(VpiHandle obj, s_vpi_arrayvalue* arrayvalue_p,
 
   bool one_value = (arrayvalue_p->flags & kVpiOneValue) != 0;
   const std::vector<VpiObject*> kElements = ElementsInOrder(*obj);
+  const auto kStart = static_cast<std::size_t>(start_ordinal);
+  const std::size_t kPresent = PresentInSection(kElements, kStart, num);
   std::vector<Variable*> written;
-  for (unsigned int k = 0; k < num; ++k) {
-    long long ordinal = start_ordinal + static_cast<long long>(k);
-    unsigned int src = one_value ? 0u : k;
-    Variable* var = PutValueArrayElement(ElementAtOrdinal(kElements, ordinal),
-                                         arrayvalue_p, src);
-    if (var) written.push_back(var);
+  written.reserve(kPresent);
+  for (std::size_t k = 0; k < kPresent; ++k) {
+    const unsigned int kSrc = one_value ? 0U : static_cast<unsigned int>(k);
+    written.push_back(
+        PutValueArrayElement(*kElements[kStart + k], arrayvalue_p, kSrc));
   }
 
   if ((arrayvalue_p->flags & kVpiPropagateOff) == 0) {
@@ -542,14 +533,12 @@ void VpiContext::GetValueArray(VpiHandle obj, s_vpi_arrayvalue* arrayvalue_p,
     return;
   }
 
-  std::vector<VpiObject*> section(num, nullptr);
-  CollectGetValueArraySection(obj, start_ordinal, num, &section);
+  const std::vector<VpiObject*> kElements = ElementsInOrder(*obj);
+  const auto kStart = static_cast<std::size_t>(start_ordinal);
+  const std::size_t kPresent = PresentInSection(kElements, kStart, num);
   uint32_t width = 0;
-  for (auto* el : section) {
-    if (el) {
-      width = el->var->value.width;
-      break;
-    }
+  for (std::size_t k = 0; k < kPresent; ++k) {
+    width = std::max(width, kElements[kStart + k]->var->value.width);
   }
   int ngroups = (static_cast<int>(width) + 7) / 8;
   int words_per_elem = (static_cast<int>(width) + 31) / 32;
@@ -564,14 +553,19 @@ void VpiContext::GetValueArray(VpiHandle obj, s_vpi_arrayvalue* arrayvalue_p,
   }
 
   const std::vector<Logic4Word> kZeros((width + 63) / 64 + 1);
+  std::vector<ElementWords> values(num, ElementWords{.words = kZeros.data(),
+                                                     .is_4state = false,
+                                                     .var = nullptr,
+                                                     .is_real = false});
+  for (std::size_t k = 0; k < kPresent; ++k) {
+    const VpiObject& element = *kElements[kStart + k];
+    values[k] = ElementWords{.words = element.var->value.words,
+                             .is_4state = element.var->is_4state,
+                             .var = element.var,
+                             .is_real = IsRealElement(element)};
+  }
   for (unsigned int k = 0; k < num; ++k) {
-    const VpiObject* element = section[k];
-    ElementWords value{kZeros.data(), false};
-    if (element != nullptr) {
-      value = {element->var->value.words, element->var->is_4state, element->var,
-               IsRealElement(*element)};
-    }
-    EncodeGetElementValue(arrayvalue_p, k, width, value);
+    EncodeGetElementValue(arrayvalue_p, k, width, values[k]);
   }
 }
 
