@@ -257,7 +257,7 @@ std::vector<VpiObject*> ElementsInOrder(const VpiObject& obj) {
 
 bool HoldsDynamicElements(const VpiObject& obj) {
   for (const VpiObject* element : ElementsInOrder(obj)) {
-    if (element->var != nullptr && element->var->is_string) return true;
+    if (element->var->is_string) return true;
   }
   return false;
 }
@@ -271,7 +271,7 @@ VpiObject* ElementAtOrdinal(const std::vector<VpiObject*>& elements,
 Variable* PutValueArrayElement(VpiObject* element,
                                const s_vpi_arrayvalue* arrayvalue_p,
                                unsigned int src) {
-  if (!element || !element->var) return nullptr;
+  if (!element) return nullptr;
 
   Logic4Vec& ev = element->var->value;
   for (uint32_t i = 0; i < ev.nwords; ++i) ev.words[i] = Logic4Word{};
@@ -546,7 +546,7 @@ void VpiContext::GetValueArray(VpiHandle obj, s_vpi_arrayvalue* arrayvalue_p,
   CollectGetValueArraySection(obj, start_ordinal, num, &section);
   uint32_t width = 0;
   for (auto* el : section) {
-    if (el && el->var) {
+    if (el) {
       width = el->var->value.width;
       break;
     }
@@ -567,7 +567,7 @@ void VpiContext::GetValueArray(VpiHandle obj, s_vpi_arrayvalue* arrayvalue_p,
   for (unsigned int k = 0; k < num; ++k) {
     const VpiObject* element = section[k];
     ElementWords value{kZeros.data(), false};
-    if (element != nullptr && element->var != nullptr) {
+    if (element != nullptr) {
       value = {element->var->value.words, element->var->is_4state, element->var,
                IsRealElement(*element)};
     }
