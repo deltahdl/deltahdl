@@ -13,92 +13,6 @@ env:
     h = (h * 31 + ord[substr($0, i, 1)]) % 1000003;
     if (h % n == s + 0) print }
 jobs:
-  assert-coverage:
-    if: ${{ !cancelled() && !failure() }}
-    needs:
-      - determine-testing-tier-of-source-code
-      - run-integration-tests-for-coverage
-      - run-supplemental-e2e-tests-for-coverage
-      - run-sv-tests-for-coverage
-      - run-unit-tests-for-coverage
-    permissions:
-      id-token: write
-      pages: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Download simulator
-        uses: actions/download-artifact@v8
-        with:
-          name: coverage-simulator
-          path: build/src/
-      - name: Download unit profdata
-        uses: actions/download-artifact@v8
-        with:
-          merge-multiple: true
-          path: profdata/unit/
-          pattern: profdata-unit-shard-*
-      - name: Download integration profdata
-        uses: actions/download-artifact@v8
-        with:
-          name: profdata-integration
-          path: profdata/integration/
-      - name: Download supplemental e2e profraw
-        uses: actions/download-artifact@v8
-        with:
-          name: profraw-supplemental-e2e
-          path: profraw/supplemental-e2e/
-      - name: Download sv-tests profraw
-        uses: actions/download-artifact@v8
-        with:
-          name: profraw-sv-tests
-          path: profraw/sv-tests/
-      - name: Install LLVM
-        uses: ./.github/actions/install-llvm
-      - name: Merge profiles
-        uses: ./.github/actions/merge-profiles
-        with:
-          output: merged.profdata
-          paths: >-
-            profdata/unit/*.profdata
-            profdata/integration/*.profdata
-            profraw/supplemental-e2e/*.profraw
-            profraw/sv-tests/*.profraw
-      - name: Generate coverage report
-        run: |
-          llvm-cov show build/src/deltahdl \
-            -object build/src/libdeltahdl.so \
-            -instr-profile=merged.profdata \
-            --ignore-filename-regex='test/|third_party/' \
-            --format=html \
-            -output-dir=coverage-html
-      - name: Enforce 100% coverage
-        run: |
-          llvm-cov report build/src/deltahdl \
-            -object build/src/libdeltahdl.so \
-            -instr-profile=merged.profdata \
-            --ignore-filename-regex='test/|third_party/'
-          llvm-cov export build/src/deltahdl \
-            -object build/src/libdeltahdl.so \
-            -instr-profile=merged.profdata \
-            --ignore-filename-regex='test/|third_party/' \
-            --summary-only \
-            | jq -e '.data[0].totals |
-              .lines.covered == .lines.count and
-              .branches.covered == .branches.count' \
-            || { echo "FAIL: coverage must be 100%"; exit 1; }
-      - if: >-
-          github.ref_name == 'main'
-          && github.event_name == 'push'
-        name: Upload pages artifact
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: coverage-html/
-      - if: >-
-          github.ref_name == 'main'
-          && github.event_name == 'push'
-        name: Publish to GitHub Pages
-        uses: actions/deploy-pages@v5
   assert-coverage-e2e-tests:
     if: ${{ !cancelled() && !failure() }}
     needs:
@@ -1295,7 +1209,9 @@ jobs:
     if: ${{ !cancelled() && !failure() }}
     name: build-asan-ubsan-shard-${{ matrix.shard }}
     needs:
-      - assert-coverage
+      - assert-coverage-e2e-tests
+      - assert-coverage-integration-tests
+      - assert-coverage-unit-tests
       - cache-googletest
     runs-on: ubuntu-latest
     steps:
@@ -1647,7 +1563,9 @@ jobs:
       CCACHE_MAXSIZE: '0'
     if: ${{ !cancelled() && !failure() }}
     needs:
-      - assert-coverage
+      - assert-coverage-e2e-tests
+      - assert-coverage-integration-tests
+      - assert-coverage-unit-tests
       - cache-googletest
     runs-on: macos-latest
     steps:
@@ -1712,7 +1630,9 @@ jobs:
     if: ${{ !cancelled() && !failure() }}
     name: build-tsan-shard-${{ matrix.shard }}
     needs:
-      - assert-coverage
+      - assert-coverage-e2e-tests
+      - assert-coverage-integration-tests
+      - assert-coverage-unit-tests
       - cache-googletest
     runs-on: ubuntu-latest
     steps:
@@ -1831,7 +1751,9 @@ jobs:
     if: ${{ !cancelled() && !failure() }}
     name: build-ubuntu-x86-64-clang-shard-${{ matrix.shard }}
     needs:
-      - assert-coverage
+      - assert-coverage-e2e-tests
+      - assert-coverage-integration-tests
+      - assert-coverage-unit-tests
       - cache-googletest
     runs-on: ubuntu-latest
     steps:
@@ -1947,7 +1869,9 @@ jobs:
     if: ${{ !cancelled() && !failure() }}
     name: build-ubuntu-x86-64-gcc-shard-${{ matrix.shard }}
     needs:
-      - assert-coverage
+      - assert-coverage-e2e-tests
+      - assert-coverage-integration-tests
+      - assert-coverage-unit-tests
       - cache-googletest
     runs-on: ubuntu-latest
     steps:

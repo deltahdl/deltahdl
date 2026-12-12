@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 0ce081b6-fd14-4da5-87da-08ca53aae436
-  modified: 2026-12-09T10:34:57.744Z
+  modified: 2026-12-12T02:11:17.387Z
 ---
 
 # Issues carry a standard label and a clause label
@@ -15,8 +15,8 @@ filed: the label of the standard it falls under, `IEEE 1800-2023`,
 `IEEE 1800.2-2020` or `IEEE 1735-2023`, and the label of its clause in that
 standard, `§N` or `Annex X`. All three standards are divided into numbered
 clauses and lettered annexes, so the same rule holds for each. An issue about
-deltahdl itself rather than a standard's rule, such as an `assert-coverage`
-gap in one file or a defect in the test harness, falls under no standard and
+deltahdl itself rather than a standard's rule, such as a coverage gate's gap
+in one file or a defect in the test harness, falls under no standard and
 carries neither.
 
 A defect in deltahdl's own code still concerns a rule when the tests of that

@@ -32,6 +32,7 @@ session and the files are recalled by relevance.
 
 - [The standard's wording belongs to IEEE](lrm-text-is-copyrighted.md) — cite the clause number and paraphrase; never quote the standard's sentences verbatim.
 - [The user's words are restated, never copied](user-words-are-never-recorded-verbatim.md) — everything written carries the user's point in fresh words, never their sentences.
+- [Explanations are plain prose](explanations-are-plain-prose.md) — explain in paragraphs that say what each term is where it first appears, in exact words (Claude Code runs hooks on events); no glossary, no unexplained internal names.
 
 ## Tests
 
@@ -54,9 +55,9 @@ session and the files are recalled by relevance.
 ## Coverage
 
 - [A braced case leaves an uncovered brace](a-braced-case-leaves-an-uncovered-brace.md) — `case X: { …; break; }` leaves a `}` llvm-cov counts and nothing runs; move the work into a helper.
-- [Header templates are covered through the library](header-templates-are-covered-through-the-library.md) — drive one library caller through every branch; a test's own instantiation earns none.
+- [Header templates are covered through the library](header-templates-are-covered-through-the-library.md) — reach a header template's branches through a library caller; a test's own instantiation earns none.
 - [A switch needs a reachable default](switch-needs-a-reachable-default.md) — make one real case the `default`, or llvm-cov counts the implicit one as missed.
-- [assert-coverage is deprecated](assert-coverage-is-deprecated.md) — its open issues no longer matter; repurpose one in place of filing a new issue, preferring one that names the same file; `guard_bash.py` refuses any issue creation while one is open.
+- [assert-coverage is deprecated](assert-coverage-is-deprecated.md) — #12999 removed the job and re-used its open issues for unit-gate gaps; should one labelled `assert-coverage` be open, a new problem takes it over, and `guard_bash.py` refuses any issue creation meanwhile.
 
 ## Verification
 

@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 060165e7-f747-4824-8da3-e8782842efbd
-  modified: 2026-12-09T10:48:35.954Z
+  modified: 2026-12-12T02:11:21.240Z
 ---
 
 # A skipped test job shows nothing
@@ -16,4 +16,4 @@ In deltahdl.yml the unit-test, coverage and sanitizer jobs wait on the lint jobs
 
 **How to apply:** Before saying a test passed, or that a case conforms ([[a-rule-conforms-only-when-tests-show-it]]), check that the run's unit-test jobs ran rather than being skipped. Take the verdict on a red-on-lint push's cases from the run of its fix push ([[verifying-through-ci]]).
 
-The same hole reached `judge_run.py` through the failures it excuses: the deprecated `assert-coverage` job sits in the `needs` of all five platform builds, so when it failed every platform and sanitizer test shard was skipped and the judge, excusing it as a coverage gate, still said CLEAN (run 48267101108 of 407f11913 on 2026-12-09). Since #5515 the judge says TESTS DID NOT PASS whenever a test job was skipped or failed behind an excused failure, and no issue closes on such a run.
+The same hole reached `judge_run.py` through the failures it excuses: the coverage gates sit in the `needs` of all five platform builds, so when one fails every platform and sanitizer test shard is skipped. On 2026-12-09, when the gate there was the deprecated `assert-coverage` job, the judge excused its failure as a coverage gate and still said CLEAN (run 48267101108 of 407f11913). Since #5515 the judge says TESTS DID NOT PASS whenever a test job was skipped or failed behind an excused failure, and no issue closes on such a run. Since #12999 removed `assert-coverage`, the builds wait on the three tier gates instead ([[platform-builds-wait-on-the-coverage-gates]]), and the same holds when any of them fails.
