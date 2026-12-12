@@ -129,24 +129,12 @@ int ReasonReporting(int operation) {
   return found == std::end(kControlActions) ? 0 : found->reason;
 }
 
-std::uint64_t ControlTime() {
-  s_vpi_time now = {};
-  now.type = vpiSimTime;
-  GetGlobalVpiContext().GetTime(nullptr, &now);
-  return (static_cast<std::uint64_t>(now.high) << 32U) | now.low;
-}
-
 PLI_INT32 ReportAssertionControl(bool applied, int operation,
                                  std::string_view name) {
   if (!applied) return 0;
   int reason = ReasonReporting(operation);
   if (reason == 0) return 1;
-  if (SimContext* run = GetGlobalVpiContext().Run()) {
-    RaiseAssertionControlCallback(name, reason, *run);
-  } else {
-    GetGlobalAssertionApi().DeliverAssertionEvent(name, reason, ControlTime(),
-                                                  {});
-  }
+  RaiseAssertionControlCallback(name, reason, *GetGlobalVpiContext().Run());
   return 1;
 }
 
