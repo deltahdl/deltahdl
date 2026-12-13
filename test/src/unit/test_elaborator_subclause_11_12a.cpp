@@ -211,45 +211,16 @@ TEST(LetConstructRules, TypedFormalMustBeEventOrAllowedDataType) {
   EXPECT_FALSE(IsLetFormalTypeAllowed(LetFormalTypeKind::kForbidden));
 }
 
-TEST(LetConstructRules, EventFormalRequiresEventExpressionActual) {
-  EXPECT_TRUE(IsLetEventFormalActualLegal(true));
-  EXPECT_FALSE(IsLetEventFormalActualLegal(false));
-}
-
-TEST(LetConstructRules, EventTypedFormalReferenceMustBeEventExpressionPlace) {
-  EXPECT_TRUE(IsLetEventTypedFormalRefLegal(true));
-  EXPECT_FALSE(IsLetEventTypedFormalRefLegal(false));
-}
-
-TEST(LetConstructRules, NonEventFormalRequiresCastCompatibleActual) {
-  EXPECT_TRUE(IsLetNonEventFormalActualLegal(true));
-  EXPECT_FALSE(IsLetNonEventFormalActualLegal(false));
-}
-
-TEST(LetConstructRules, SubstitutionCastsOnlyNonEventFormals) {
-  EXPECT_EQ(LetTypedFormalSubstitution(true),
-            LetTypedFormalSubstitutionMode::kEventExpressionSubstitution);
-  EXPECT_EQ(LetTypedFormalSubstitution(false),
-            LetTypedFormalSubstitutionMode::kCastBeforeSubstitution);
-}
-
-TEST(LetConstructRules, BodyMustBeDefinedBeforeUse) {
-  EXPECT_TRUE(IsLetUseAfterDeclarationLegal(true));
-  EXPECT_FALSE(IsLetUseAfterDeclarationLegal(false));
-}
-
-TEST(LetConstructRules, HierarchicalReferenceToLetIsIllegal) {
-  EXPECT_TRUE(IsLetReferenceLegal(false));
-  EXPECT_FALSE(IsLetReferenceLegal(true));
-}
-
-TEST(LetConstructRules, SampledValueClockMustBeResolvableInContext) {
-  EXPECT_TRUE(
-      IsLetSampledValueClockResolved(LetSampledValueClockStatus::kExplicit));
-  EXPECT_TRUE(IsLetSampledValueClockResolved(
-      LetSampledValueClockStatus::kInferredFromContext));
-  EXPECT_FALSE(IsLetSampledValueClockResolved(
-      LetSampledValueClockStatus::kRequiredButNotInferable));
+TEST(LetDeclElaboration, AnEventFormalTakesAnExpressionAsItsActual) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m(input clock);\n"
+      "  logic a;\n"
+      "  let rose_on(x, event e) = $rose(x, @(e));\n"
+      "  always_comb a1: assert (rose_on(a, clock));\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
 }
 
 TEST(LetDeclElaboration, LetFormalWithChandleTypeIsRejected) {

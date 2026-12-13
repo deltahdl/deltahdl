@@ -39,42 +39,4 @@ bool IsLetFormalTypeAllowed(LetFormalTypeKind kind) {
   return false;
 }
 
-bool IsLetEventFormalActualLegal(bool actual_is_event_expression) {
-  return actual_is_event_expression;
-}
-
-bool IsLetEventTypedFormalRefLegal(bool in_event_expression_position) {
-  return in_event_expression_position;
-}
-
-bool IsLetNonEventFormalActualLegal(bool self_determined_type_cast_compatible) {
-  return self_determined_type_cast_compatible;
-}
-
-LetTypedFormalSubstitutionMode LetTypedFormalSubstitution(
-    bool formal_is_event) {
-  return formal_is_event
-             ? LetTypedFormalSubstitutionMode::kEventExpressionSubstitution
-             : LetTypedFormalSubstitutionMode::kCastBeforeSubstitution;
-}
-
-bool IsLetUseAfterDeclarationLegal(bool declared_before_use) {
-  return declared_before_use;
-}
-
-bool IsLetReferenceLegal(bool is_hierarchical_reference) {
-  return !is_hierarchical_reference;
-}
-
-bool IsLetSampledValueClockResolved(LetSampledValueClockStatus status) {
-  switch (status) {
-    case LetSampledValueClockStatus::kExplicit:
-    case LetSampledValueClockStatus::kInferredFromContext:
-      return true;
-    case LetSampledValueClockStatus::kRequiredButNotInferable:
-      return false;
-  }
-  return false;
-}
-
 }  // namespace delta
