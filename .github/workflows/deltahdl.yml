@@ -156,11 +156,12 @@ jobs:
         with:
           name: coverage-simulator
           path: build/src/
-      - name: Download the unit profdata
+      - name: Download every shard's unit profdata
         uses: actions/download-artifact@v8
         with:
-          name: profdata-unit
+          merge-multiple: true
           path: profdata/
+          pattern: profdata-unit-shard-*
       - name: Download the bodies that reach outside the process
         uses: actions/download-artifact@v8
         with:
@@ -3462,6 +3463,7 @@ jobs:
   run-unit-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    name: run-unit-tests-for-coverage-shard-${{ matrix.shard }}
     needs: build-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
@@ -3484,10 +3486,12 @@ jobs:
             tar -C build --zstd -xf "$archive"
             rm "$archive"
           done
-      - name: List the unit tests and their cases
+      - name: Choose the shard's unit tests and their cases
         run: |
           grep -oP 'add_unit_test\(\K[^)]+' \
-            test/src/unit/CMakeLists.txt > "$RUNNER_TEMP/programs"
+            test/src/unit/CMakeLists.txt \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" > "$RUNNER_TEMP/programs"
           wc -l < "$RUNNER_TEMP/programs"
           sed 's|^|build/test/|' "$RUNNER_TEMP/programs" \
             > "$RUNNER_TEMP/images"
@@ -3500,7 +3504,8 @@ jobs:
               | .name' > "$RUNNER_TEMP/cases"
           wc -l < "$RUNNER_TEMP/cases"
           if [ ! -s "$RUNNER_TEMP/cases" ]; then
-            echo "::error::CTest lists no case of the unit test programs"
+            echo "::error::CTest lists no case of the programs shard" \
+              "${{ matrix.shard }} runs"
             exit 1
           fi
       - name: Report free space before tests
@@ -3520,14 +3525,22 @@ jobs:
       - name: Merge profraw
         uses: ./.github/actions/merge-profiles
         with:
-          output: unit.profdata
+          output: unit-shard-${{ matrix.shard }}.profdata
           paths: profraw/*.profraw
       - name: Upload profdata
         uses: actions/upload-artifact@v7
         with:
-          name: profdata-unit
-          path: unit.profdata
+          name: profdata-unit-shard-${{ matrix.shard }}
+          path: unit-shard-${{ matrix.shard }}.profdata
           retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
+          - '03'
   summarize-commits:
     if: github.event_name == 'push'
     permissions:
