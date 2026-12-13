@@ -229,11 +229,25 @@ jobs:
           pattern: cpp-definition-scan-shard-*
       - name: List the scans
         run: ls -l cpp-definition-scans
+      - name: Download every shard's cache of unit scans
+        uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: cpp-definition-cache
+          pattern: cpp-definition-cache-shard-*
+      - name: Count the unit scans the shards kept
+        run: |
+          find cpp-definition-cache/units -name '*.json' | wc -l
+          find cpp-definition-cache/parts -name '*.json' | wc -l
+      - name: Keep the unit scans for later runs
+        uses: actions/cache/save@v6
+        with:
+          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cpp-definition-cache
       - name: Assert every src definition is reached from main or the C interface
         run: >-
           assert-cpp-definition-is-used
           --verbose
-          --libclang /usr/lib/llvm-${{ needs.assert-cpp-definition-is-used-scan.outputs.llvm-major }}/lib/libclang-${{ needs.assert-cpp-definition-is-used-scan.outputs.llvm-major }}.so.1
           --roots-declared-in src/simulator/vpi_user.h
           --roots-declared-in src/simulator/sv_vpi_user.h
           --roots-declared-in src/simulator/svdpi.h
@@ -243,8 +257,6 @@ jobs:
           --merge cpp-definition-scans/*.json
   assert-cpp-definition-is-used-scan:
     name: assert-cpp-definition-is-used-scan-shard-${{ matrix.shard }}
-    outputs:
-      llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -275,6 +287,13 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
+      - name: Restore the unit scans earlier runs kept
+        uses: actions/cache/restore@v6
+        with:
+          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cpp-definition-cache
+          restore-keys: |
+            cpp-definition-cache-
       - name: >-
           Scan the shard's translation units (shard ${{ matrix.shard }}/${{
           strategy.job-total }})
@@ -289,6 +308,7 @@ jobs:
           --roots-declared-in src/simulator/svdpi_sv31a.h
           --roots-declared-in src/simulator/vpi_compatibility_routines.h
           --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+          --cache cpp-definition-cache
           --save cpp-definition-scan-shard-${{ matrix.shard }}.json
           src
       - name: Upload the shard's scan
@@ -297,6 +317,13 @@ jobs:
           if-no-files-found: error
           name: cpp-definition-scan-shard-${{ matrix.shard }}
           path: cpp-definition-scan-shard-${{ matrix.shard }}.json
+          retention-days: 1
+      - name: Upload the shard's cache of unit scans
+        uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: cpp-definition-cache-shard-${{ matrix.shard }}
+          path: cpp-definition-cache/
           retention-days: 1
     strategy:
       fail-fast: false
@@ -2961,7 +2988,7 @@ jobs:
         name: Delete superseded cache entries
         run: |
           keys=$(gh cache list --limit 1000 --json createdAt,key \
-            --jq '.[] | select(.key | test("^(ccache-build-|ctcache-|unit-results-)"))
+            --jq '.[] | select(.key | test("^(ccache-build-|cpp-definition-cache-|ctcache-|unit-results-)"))
               | "\(.createdAt)\t\(.key)"' \
             | sort -r \
             | awk -F'\t' '{
