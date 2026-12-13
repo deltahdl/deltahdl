@@ -232,6 +232,7 @@ jobs:
         run: >-
           assert-cpp-definition-is-used
           --verbose
+          --libclang /usr/lib/llvm-${{ needs.assert-cpp-definition-is-used-scan.outputs.llvm-major }}/lib/libclang-${{ needs.assert-cpp-definition-is-used-scan.outputs.llvm-major }}.so.1
           --roots-declared-in src/simulator/vpi_user.h
           --roots-declared-in src/simulator/sv_vpi_user.h
           --roots-declared-in src/simulator/svdpi.h
@@ -241,6 +242,8 @@ jobs:
           --merge cpp-definition-scans/*.json
   assert-cpp-definition-is-used-scan:
     name: assert-cpp-definition-is-used-scan-shard-${{ matrix.shard }}
+    outputs:
+      llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -301,11 +304,6 @@ jobs:
           - '1'
           - '2'
           - '3'
-          - '4'
-          - '5'
-          - '6'
-          - '7'
-          - '8'
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -2889,7 +2887,6 @@ jobs:
           - '00'
           - '01'
           - '02'
-          - '03'
   mypy-src:
     runs-on: ubuntu-latest
     steps:
