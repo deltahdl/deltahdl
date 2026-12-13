@@ -7,126 +7,12 @@
 #include <vector>
 
 #include "common/diagnostic.h"
-#include "elaborator/sampled_value.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SampledValueFunctions, RecognizesEveryProvidedFunction) {
-  SampledValueFunction fn{};
-  EXPECT_TRUE(ClassifySampledValueFunction("$sampled", fn));
-  EXPECT_EQ(fn, SampledValueFunction::kSampled);
-  EXPECT_TRUE(ClassifySampledValueFunction("$rose", fn));
-  EXPECT_EQ(fn, SampledValueFunction::kRose);
-  EXPECT_TRUE(ClassifySampledValueFunction("$fell", fn));
-  EXPECT_EQ(fn, SampledValueFunction::kFell);
-  EXPECT_TRUE(ClassifySampledValueFunction("$stable", fn));
-  EXPECT_EQ(fn, SampledValueFunction::kStable);
-  EXPECT_TRUE(ClassifySampledValueFunction("$changed", fn));
-  EXPECT_EQ(fn, SampledValueFunction::kChanged);
-  EXPECT_TRUE(ClassifySampledValueFunction("$past", fn));
-  EXPECT_EQ(fn, SampledValueFunction::kPast);
-}
-
-TEST(SampledValueFunctions, RejectsNonSampledValueNames) {
-  EXPECT_FALSE(IsSampledValueFunction("$display"));
-  EXPECT_FALSE(IsSampledValueFunction("$rose_gclk"));
-  EXPECT_FALSE(IsSampledValueFunction("rose"));
-}
-
-TEST(SampledValueFunctions, ValueChangeFunctionsAreRoseFellStableChanged) {
-  EXPECT_TRUE(IsValueChangeFunction(SampledValueFunction::kRose));
-  EXPECT_TRUE(IsValueChangeFunction(SampledValueFunction::kFell));
-  EXPECT_TRUE(IsValueChangeFunction(SampledValueFunction::kStable));
-  EXPECT_TRUE(IsValueChangeFunction(SampledValueFunction::kChanged));
-  EXPECT_FALSE(IsValueChangeFunction(SampledValueFunction::kSampled));
-  EXPECT_FALSE(IsValueChangeFunction(SampledValueFunction::kPast));
-}
-
-TEST(SampledValueFunctions, OnlySampledOmitsTheClockingEvent) {
-  EXPECT_FALSE(
-      SampledValueFunctionUsesClockingEvent(SampledValueFunction::kSampled));
-  EXPECT_TRUE(
-      SampledValueFunctionUsesClockingEvent(SampledValueFunction::kRose));
-  EXPECT_TRUE(
-      SampledValueFunctionUsesClockingEvent(SampledValueFunction::kFell));
-  EXPECT_TRUE(
-      SampledValueFunctionUsesClockingEvent(SampledValueFunction::kStable));
-  EXPECT_TRUE(
-      SampledValueFunctionUsesClockingEvent(SampledValueFunction::kChanged));
-  EXPECT_TRUE(
-      SampledValueFunctionUsesClockingEvent(SampledValueFunction::kPast));
-}
-
-TEST(SampledValueFunctions, ValueChangeResultsAreBoolean) {
-  EXPECT_TRUE(SampledValueFunctionResultIsBoolean(SampledValueFunction::kRose));
-  EXPECT_TRUE(
-      SampledValueFunctionResultIsBoolean(SampledValueFunction::kChanged));
-  EXPECT_FALSE(
-      SampledValueFunctionResultIsBoolean(SampledValueFunction::kSampled));
-  EXPECT_FALSE(
-      SampledValueFunctionResultIsBoolean(SampledValueFunction::kPast));
-}
-
-TEST(SampledValueFunctions, LocalVariableAndMatchedAreRejectedInArguments) {
-  EXPECT_TRUE(SampledValueArgumentIsLegal(false, false));
-  EXPECT_FALSE(SampledValueArgumentIsLegal(true, false));
-  EXPECT_FALSE(SampledValueArgumentIsLegal(false, true));
-  EXPECT_FALSE(SampledValueArgumentIsLegal(true, true));
-}
-
-TEST(SampledValueFunctions, PastNumberOfTicksMustBeOneOrGreater) {
-  EXPECT_FALSE(IsPastNumberOfTicksWellFormed(0));
-  EXPECT_FALSE(IsPastNumberOfTicksWellFormed(-3));
-  EXPECT_TRUE(IsPastNumberOfTicksWellFormed(1));
-  EXPECT_TRUE(IsPastNumberOfTicksWellFormed(7));
-}
-
-TEST(SampledValueFunctions, PastFallsBackToDefaultSampledValue) {
-  EXPECT_TRUE(PastUsesDefaultSampledValue(1, 0));
-  EXPECT_TRUE(PastUsesDefaultSampledValue(2, 0));
-  EXPECT_TRUE(PastUsesDefaultSampledValue(2, 1));
-  EXPECT_FALSE(PastUsesDefaultSampledValue(2, 2));
-  EXPECT_FALSE(PastUsesDefaultSampledValue(1, 5));
-}
-
-TEST(SampledValueFunctions, PastArgumentsHaveStandardDefaults) {
-  EXPECT_EQ(kDefaultPastNumberOfTicks, 1);
-  EXPECT_EQ(kDefaultPastGatingExpression, 1u);
-}
-
-TEST(SampledValueFunctions, AutomaticVariablesIllegalInClockAndGating) {
-  EXPECT_TRUE(PastArgumentMayReferenceAutomaticVariable(
-      PastArgumentRole::kExpression1));
-  EXPECT_FALSE(PastArgumentMayReferenceAutomaticVariable(
-      PastArgumentRole::kGatingExpression));
-  EXPECT_FALSE(PastArgumentMayReferenceAutomaticVariable(
-      PastArgumentRole::kClockingEvent));
-}
-
-TEST(SampledValueFunctions, ClockInferenceFollowsCallingContext) {
-  EXPECT_EQ(InferSampledValueClockingEvent(
-                SampledValueClockContext::kAssertionSequenceOrProperty),
-            SampledValueClockInference::kFromClockFlow);
-  EXPECT_EQ(
-      InferSampledValueClockingEvent(SampledValueClockContext::kActionBlock),
-      SampledValueClockInference::kFromLeadingClock);
-  EXPECT_EQ(
-      InferSampledValueClockingEvent(SampledValueClockContext::kProcedure),
-      SampledValueClockInference::kFromProceduralContext);
-  EXPECT_EQ(InferSampledValueClockingEvent(
-                SampledValueClockContext::kOutsideAssertion),
-            SampledValueClockInference::kFromDefaultClocking);
-}
-
-TEST(SampledValueFunctions, DisableConditionAndClockExprRequireExplicitClock) {
-  EXPECT_EQ(InferSampledValueClockingEvent(
-                SampledValueClockContext::kDisableConditionOrClockExpression),
-            SampledValueClockInference::kRequiresExplicitClock);
-}
 
 TEST(SampledValueRules, ALocalOrMatchedInAnArgumentIsReported) {
   const char* const kReport =

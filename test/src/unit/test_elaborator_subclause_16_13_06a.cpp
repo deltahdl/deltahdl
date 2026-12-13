@@ -5,7 +5,6 @@
 #include <utility>
 #include <vector>
 
-#include "elaborator/sampled_value.h"
 #include "elaborator/sequence_method.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -134,20 +133,9 @@ TEST(SequenceMethods, InferredClockDefaultAppliesWhenNoActualArgument) {
   EXPECT_FALSE(InferredClockDefaultUsesSampledValueRules(true));
 }
 
-TEST(SequenceMethods, MatchedInSampledValueFunctionIsError) {
-  EXPECT_FALSE(SampledValueArgumentIsLegal(false, true));
-  EXPECT_TRUE(SampledValueArgumentIsLegal(false, false));
-}
-
 TEST(SequenceMethods, GeneralClockInferenceReusesSampledValueRules) {
   EXPECT_TRUE(SequenceMethodClockIsInferredFromContext(
       SequenceMethodClockContext::kInferredFromSurroundingContext));
-  EXPECT_EQ(InferSampledValueClockingEvent(
-                SampledValueClockContext::kOutsideAssertion),
-            SampledValueClockInference::kFromDefaultClocking);
-  EXPECT_EQ(InferSampledValueClockingEvent(
-                SampledValueClockContext::kAssertionSequenceOrProperty),
-            SampledValueClockInference::kFromClockFlow);
 }
 
 TEST(SequenceMethods, TriggeredOfAnUnclockedSequenceInADisableIsReported) {

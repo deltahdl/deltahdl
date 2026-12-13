@@ -221,7 +221,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/disable_iff_resolution.cpp
     elaborator/inferred_clock_disable.cpp
     elaborator/sequence_match_attach.cpp
-    elaborator/sampled_value.cpp
     elaborator/separate_compilation_bind.cpp
     elaborator/command_line_bind.cpp
     elaborator/overridden_sample_method.cpp
