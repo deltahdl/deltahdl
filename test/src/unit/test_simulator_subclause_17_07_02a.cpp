@@ -5,7 +5,6 @@
 
 #include "common/types.h"
 #include "fixture_simulator.h"
-#include "simulator/checker_instance_scheduling.h"
 #include "simulator/checker_variable_randomization.h"
 
 using namespace delta;
@@ -60,11 +59,6 @@ TEST(CheckerVariableRandomization, RandomInitialValueUnlessDeclared) {
 TEST(CheckerVariableRandomization, OneAssumeSetPerInstanceMaybeEmpty) {
   EXPECT_EQ(AssumeSetsPerCheckerInstance(), 1);
   EXPECT_TRUE(AssumeSetMayBeEmpty());
-}
-
-TEST(CheckerVariableRandomization, AssumeSetExistsForStaticAndProcedural) {
-  EXPECT_TRUE(AssumeSetExistsAtEveryTimeStep(CheckerInstanceKind::kStatic));
-  EXPECT_TRUE(AssumeSetExistsAtEveryTimeStep(CheckerInstanceKind::kProcedural));
 }
 
 TEST(CheckerVariableRandomization, AssumeSetOriginContribution) {

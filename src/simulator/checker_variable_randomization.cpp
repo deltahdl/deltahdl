@@ -1,7 +1,6 @@
 #include "simulator/checker_variable_randomization.h"
 
 #include "common/types.h"
-#include "simulator/checker_instance_scheduling.h"
 
 namespace delta {
 
@@ -45,15 +44,6 @@ bool FreeCheckerVariableTakesRandomInitialValue(
 int AssumeSetsPerCheckerInstance() { return 1; }
 
 bool AssumeSetMayBeEmpty() { return true; }
-
-bool AssumeSetExistsAtEveryTimeStep(CheckerInstanceKind kind) {
-  switch (kind) {
-    case CheckerInstanceKind::kStatic:
-    case CheckerInstanceKind::kProcedural:
-      return true;
-  }
-  return true;
-}
 
 bool AssumeStatementOriginContributesToAssumeSet(AssumeStatementOrigin origin) {
   switch (origin) {

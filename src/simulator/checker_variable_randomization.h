@@ -4,7 +4,6 @@
 #include <cstdint>
 
 #include "common/types.h"
-#include "simulator/checker_instance_scheduling.h"
 
 namespace delta {
 
@@ -50,8 +49,6 @@ bool FreeCheckerVariableTakesRandomInitialValue(
 int AssumeSetsPerCheckerInstance();
 
 bool AssumeSetMayBeEmpty();
-
-bool AssumeSetExistsAtEveryTimeStep(CheckerInstanceKind kind);
 
 enum class AssumeStatementOrigin : uint8_t {
   kOwnChecker,
