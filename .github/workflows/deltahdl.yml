@@ -2982,11 +2982,6 @@ jobs:
           - '09'
           - '10'
           - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
   mypy-src:
     runs-on: ubuntu-latest
     steps:
