@@ -1,44 +1,16 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <initializer_list>
 #include <string>
 #include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
-#include "simulator/coverage.h"
-#include "simulator/coverage_types.h"
 
 using namespace delta;
 
 namespace {
-
-void ExpectIllegalTransitionOutcome(std::initializer_list<int64_t> values,
-                                    uint32_t violations, uint32_t hits) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "s");
-  CoverBin bad;
-  bad.name = "bad_trans";
-  bad.kind = CoverBinKind::kIllegal;
-  bad.transitions = {{4, 5, 6}};
-  CoverageDB::AddBin(cp, bad);
-
-  for (int64_t v : values) db.Sample(g, {{"s", v}});
-
-  EXPECT_EQ(cp->illegal_violations, violations);
-  EXPECT_EQ(cp->bins[0].hit_count, hits);
-}
-
-TEST(Coverage, IllegalTransitionOccurrenceIssuesRuntimeError) {
-  ExpectIllegalTransitionOutcome({4, 5, 6}, 1u, 0u);
-}
-
-TEST(Coverage, NonMatchingSequenceRaisesNoIllegalTransitionViolation) {
-  ExpectIllegalTransitionOutcome({4, 5, 9}, 0u, 0u);
-}
 
 TEST(CovergroupInstanceSim, IllegalBinHitIsRunTimeError) {
   SimFixture f;
@@ -389,6 +361,27 @@ TEST(IllegalBinsSim, IllegalValuesLeaveTheRestOfTheirBinAndAnEmptySetNothing) {
       "endmodule\n");
   EXPECT_EQ(run.out, "e 0 2\nf 0 2\n");
   EXPECT_TRUE(ReportsValueAt(run, "e", 7, 11));
+  EXPECT_EQ(run.errors, 1u);
+}
+
+TEST(IllegalBinsSim,
+     AnIllegalTransitionIsReportedOnlyOnceItsWholeSequenceOccurs) {
+  IllegalRun run = RunIllegal(
+      "module top;\n"
+      "  bit [3:0] v;\n"
+      "  covergroup cg;\n"
+      "    coverpoint v { bins o = {0}; illegal_bins bad = (4 => 5 => 6); }\n"
+      "  endgroup\n"
+      "  cg c = new;\n"
+      "  initial begin\n"
+      "    v = 4; c.sample(); v = 5; c.sample(); v = 9; c.sample();\n"
+      "    v = 4; c.sample(); v = 5; c.sample();\n"
+      "    v = 6; c.sample();\n"
+      "    $display(\"end\");\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_EQ(run.out, "end\n");
+  EXPECT_TRUE(ReportsValueAt(run, "v", 6, 10));
   EXPECT_EQ(run.errors, 1u);
 }
 
