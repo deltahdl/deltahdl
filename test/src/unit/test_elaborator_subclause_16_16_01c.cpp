@@ -157,6 +157,24 @@ TEST(UniqueLeadingClockElaboration, StrongAndWeakTakeTheSequencesClock) {
   });
 }
 
+TEST(UniqueLeadingClockElaboration,
+     StrongAndWeakOfAnUnclockedSequenceInheritTheClock) {
+  ExpectVerdicts({
+      {"assert property (@(posedge clk) strong(a ##1 b) "
+       "and @(posedge clk2) b);",
+       true},
+      {"assert property (@(posedge clk) weak(a ##1 b) "
+       "and @(posedge clk2) b);",
+       true},
+      {"assert property (@(posedge clk) strong(a ##1 b) "
+       "and @(posedge clk) b);",
+       false},
+      {"assert property (@(posedge clk) weak(a ##1 b) "
+       "and @(posedge clk) b);",
+       false},
+  });
+}
+
 TEST(UniqueLeadingClockElaboration, ASequenceOperandHasItsLeadingClock) {
   ExpectVerdicts({
       {"assert property (@(posedge clk) (@(posedge clk2) a ##1 b) "
