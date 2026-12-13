@@ -1047,19 +1047,25 @@ jobs:
         run: |
           filter=$(PYTHONPATH=.:scripts \
             python3 -m assert_tests_are_in_their_tier filter)
-          failed=0
-          while read -r name; do
-            trace="$RUNNER_TEMP/$name.trace"
-            if ! (cd build/test && strace -f -qq --seccomp-bpf -s 65536 \
-              -e signal=none -e trace="$filter" -o "$trace" \
-              "./$name"); then
-              echo "::error file=test/src/unit/$name.cpp::$name failed under the trace"
-              failed=1
-            fi
-            PYTHONPATH=.:scripts python3 -m assert_tests_are_in_their_tier \
-              unit "test/src/unit/$name.cpp" < "$trace" || failed=1
-          done < "$RUNNER_TEMP/tests"
-          exit "$failed"
+          export filter
+          mkdir -p "$RUNNER_TEMP/traces"
+          xargs -a "$RUNNER_TEMP/tests" -P "$(nproc)" -n 1 bash -c '
+            name=$1
+            trace="$RUNNER_TEMP/traces/$name.trace"
+            out="$RUNNER_TEMP/traces/$name.log"
+            failed=0
+            {
+              if ! (cd build/test && strace -f -qq --seccomp-bpf -s 65536 \
+                -e signal=none -e trace="$filter" -o "$trace" \
+                "./$name"); then
+                echo "::error file=test/src/unit/$name.cpp::$name failed under the trace"
+                failed=1
+              fi
+              PYTHONPATH=.:scripts python3 -m assert_tests_are_in_their_tier \
+                unit "test/src/unit/$name.cpp" < "$trace" || failed=1
+            } > "$out" 2>&1
+            flock "$RUNNER_TEMP/traces/print.lock" cat "$out"
+            exit "$failed"' trace-unit-test
   build-asan-ubsan:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
