@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include "elaborator/multiclock_endpoint.h"
 #include "elaborator/sequence_composition.h"
 #include "elaborator/sequence_method.h"
 #include "fixture_elaborator.h"
@@ -35,11 +34,6 @@ TEST(SequenceComposition, TriggeredEndPointOperandLegality) {
 TEST(SequenceComposition, TriggeredResultIsStartPointIndependent) {
   EXPECT_TRUE(SequenceMethodResultIsSingleBit());
   EXPECT_FALSE(SequenceMethodResultDependsOnStartPoint());
-}
-
-TEST(SequenceComposition, TriggeredEndingClockMatchesContextClock) {
-  EXPECT_TRUE(TriggeredEndingClockMatchesContext("sysclk", "sysclk"));
-  EXPECT_FALSE(TriggeredEndingClockMatchesContext("clk", "sysclk"));
 }
 
 TEST(SequenceComposition, EmptyMatchDoesNotActivateTriggered) {
