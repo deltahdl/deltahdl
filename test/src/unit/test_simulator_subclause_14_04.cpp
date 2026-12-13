@@ -81,7 +81,7 @@ TEST(ClockingSkewSim, OutputSkewDelaysDriveBySkewAmount) {
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&cmgr, &f]() {
-    DriveClockvar(cmgr, "cb", "data_out", 0x77, f.ctx, f.scheduler);
+    DriveClockvar(f, cmgr, "cb", "data_out", 0x77);
   };
   f.scheduler.ScheduleEvent(SimTime{10}, Region::kActive, ev);
 
@@ -136,7 +136,7 @@ TEST(ClockingSkewSim, ZeroOutputSkewDrivesInReNbaRegion) {
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&cmgr, &f]() {
-    DriveClockvar(cmgr, "cb", "data_out", 0x42, f.ctx, f.scheduler);
+    DriveClockvar(f, cmgr, "cb", "data_out", 0x42);
   };
   f.scheduler.ScheduleEvent(SimTime{10}, Region::kActive, ev);
   f.scheduler.Run();

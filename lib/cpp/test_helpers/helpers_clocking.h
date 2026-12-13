@@ -12,8 +12,6 @@
 #include "parser/ast_stmt.h"
 #include "simulator/clocking.h"
 #include "simulator/evaluation.h"
-#include "simulator/scheduler.h"
-#include "simulator/sim_context.h"
 #include "simulator/variable.h"
 
 using namespace delta;
@@ -30,12 +28,13 @@ inline uint64_t SampledValueOf(const ClockingManager& cmgr,
   return held->words[0].aval & ~held->words[0].bval;
 }
 
-inline void DriveClockvar(ClockingManager& cmgr, std::string_view block_name,
-                          std::string_view signal_name, uint64_t value,
-                          SimContext& ctx, Scheduler& sched) {
+template <typename Fixture>
+inline void DriveClockvar(Fixture& f, ClockingManager& cmgr,
+                          std::string_view block_name,
+                          std::string_view signal_name, uint64_t value) {
   cmgr.ScheduleOutputDrive(ClockvarDrive{block_name, signal_name,
                                          KnownClockingValue(value), 0, nullptr},
-                           ctx, sched);
+                           f.ctx, f.scheduler);
 }
 
 inline void CallOnEveryClockingEvent(ClockingManager& cmgr,
@@ -118,7 +117,7 @@ inline void TestOutputSkewDrive(Fixture& f, ClockingManager& cmgr,
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&cmgr, &f, drive_val]() {
-    DriveClockvar(cmgr, "cb", "data_out", drive_val, f.ctx, f.scheduler);
+    DriveClockvar(f, cmgr, "cb", "data_out", drive_val);
   };
   f.scheduler.ScheduleEvent(SimTime{10}, Region::kActive, ev);
   f.scheduler.Run();

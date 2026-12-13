@@ -39,7 +39,7 @@ TEST(SyncDriveSim, OutputDriveZeroSkewSchedulesReNBA) {
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&cmgr, &f]() {
-    DriveClockvar(cmgr, "cb", "out_data", 0xFE, f.ctx, f.scheduler);
+    DriveClockvar(f, cmgr, "cb", "out_data", 0xFE);
   };
   f.scheduler.ScheduleEvent(SimTime{5}, Region::kActive, ev);
   f.scheduler.Run();
@@ -65,7 +65,7 @@ TEST(SyncDriveSim, OutputDriveWithNonzeroSkew) {
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&cmgr, &f]() {
-    DriveClockvar(cmgr, "cb", "data_out", 0x55, f.ctx, f.scheduler);
+    DriveClockvar(f, cmgr, "cb", "data_out", 0x55);
   };
   f.scheduler.ScheduleEvent(SimTime{10}, Region::kActive, ev);
   f.scheduler.Run();
@@ -97,8 +97,8 @@ TEST(SyncDriveSim, LastDriveWinsInSameTimestep) {
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&cmgr, &f]() {
-    DriveClockvar(cmgr, "cb", "nibble", 0x05, f.ctx, f.scheduler);
-    DriveClockvar(cmgr, "cb", "nibble", 0x03, f.ctx, f.scheduler);
+    DriveClockvar(f, cmgr, "cb", "nibble", 0x05);
+    DriveClockvar(f, cmgr, "cb", "nibble", 0x03);
   };
   f.scheduler.ScheduleEvent(SimTime{5}, Region::kActive, ev);
   f.scheduler.Run();

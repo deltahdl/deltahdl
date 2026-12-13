@@ -56,9 +56,7 @@ TEST(ClockingHierExprSim, InoutHierSignalBidirectional) {
   EXPECT_EQ(SampledValueOf(cmgr, "cb", "bidir"), 0xEEu);
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
-  ev->callback = [&cmgr, &f]() {
-    DriveClockvar(cmgr, "cb", "bidir", 0x11, f.ctx, f.scheduler);
-  };
+  ev->callback = [&cmgr, &f]() { DriveClockvar(f, cmgr, "cb", "bidir", 0x11); };
   f.scheduler.ScheduleEvent(SimTime{20}, Region::kActive, ev);
   f.scheduler.Run();
   EXPECT_EQ(bidir->value.ToUint64(), 0x11u);

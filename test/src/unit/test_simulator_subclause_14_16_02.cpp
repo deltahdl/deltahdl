@@ -33,8 +33,8 @@ TEST(SyncDriveSignals, LastDriveInSameReNBAWinsAtClockingEvent) {
       {"pe", Edge::kPosedge, {0}, {0}, "nibble", ClockingDir::kOutput});
 
   CallOnEveryClockingEvent(cmgr, "pe", [&]() {
-    DriveClockvar(cmgr, "pe", "nibble", 0x5, f.ctx, f.scheduler);
-    DriveClockvar(cmgr, "pe", "nibble", 0x3, f.ctx, f.scheduler);
+    DriveClockvar(f, cmgr, "pe", "nibble", 0x5);
+    DriveClockvar(f, cmgr, "pe", "nibble", 0x3);
   });
 
   SchedulePosedge(f, clk, 10);
@@ -57,8 +57,8 @@ TEST(SyncDriveSignals, LastDriveInSameReNBAWinsBetweenClockingEvents) {
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&]() {
-    DriveClockvar(cmgr, "pe", "nibble", 0x5, f.ctx, f.scheduler);
-    DriveClockvar(cmgr, "pe", "nibble", 0x3, f.ctx, f.scheduler);
+    DriveClockvar(f, cmgr, "pe", "nibble", 0x5);
+    DriveClockvar(f, cmgr, "pe", "nibble", 0x3);
   };
   f.scheduler.ScheduleEvent(SimTime{7}, Region::kActive, ev);
   f.scheduler.Run();
@@ -81,9 +81,9 @@ TEST(SyncDriveSignals, DrivesAtDifferentCyclesMatureIndependently) {
   CallOnEveryClockingEvent(cmgr, "cb", [&]() {
     ++events;
     if (events == 1)
-      DriveClockvar(cmgr, "cb", "v", 0xAA, f.ctx, f.scheduler);
+      DriveClockvar(f, cmgr, "cb", "v", 0xAA);
     else if (events == 2)
-      DriveClockvar(cmgr, "cb", "v", 0xBB, f.ctx, f.scheduler);
+      DriveClockvar(f, cmgr, "cb", "v", 0xBB);
   });
 
   uint64_t after_first = 0;
@@ -130,12 +130,10 @@ TEST(SyncDriveSignals, SharedOutputAcrossBlocksTakesMostRecentDrive) {
 
   cmgr.Attach(f.ctx, f.scheduler);
 
-  CallOnEveryClockingEvent(cmgr, "pe", [&]() {
-    DriveClockvar(cmgr, "pe", "j", 0x11, f.ctx, f.scheduler);
-  });
-  CallOnEveryClockingEvent(cmgr, "ne", [&]() {
-    DriveClockvar(cmgr, "ne", "j", 0x22, f.ctx, f.scheduler);
-  });
+  CallOnEveryClockingEvent(cmgr, "pe",
+                           [&]() { DriveClockvar(f, cmgr, "pe", "j", 0x11); });
+  CallOnEveryClockingEvent(cmgr, "ne",
+                           [&]() { DriveClockvar(f, cmgr, "ne", "j", 0x22); });
 
   uint64_t after_posedge = 0;
   uint64_t after_negedge = 0;
@@ -160,9 +158,8 @@ TEST(SyncDriveSignals, ProceduralValueHeldUntilSynchronousDrive) {
   SetupClockingBlock(
       f, cmgr, {"cb", Edge::kPosedge, {0}, {0}, "v", ClockingDir::kOutput});
 
-  CallOnEveryClockingEvent(cmgr, "cb", [&]() {
-    DriveClockvar(cmgr, "cb", "v", 0x77, f.ctx, f.scheduler);
-  });
+  CallOnEveryClockingEvent(cmgr, "cb",
+                           [&]() { DriveClockvar(f, cmgr, "cb", "v", 0x77); });
 
   auto* proc = f.scheduler.GetEventPool().Acquire();
   proc->callback = [&]() { v->value = MakeLogic4VecVal(f.arena, 8, 0x33); };
@@ -192,7 +189,7 @@ TEST(SyncDriveSignals, DriveAndNonblockingAssignToSameVariableBothApply) {
 
   bool nba_ran = false;
   CallOnEveryClockingEvent(cmgr, "cb", [&]() {
-    DriveClockvar(cmgr, "cb", "v", 0x55, f.ctx, f.scheduler);
+    DriveClockvar(f, cmgr, "cb", "v", 0x55);
     auto* nba = f.scheduler.GetEventPool().Acquire();
     nba->callback = [&]() {
       nba_ran = true;
