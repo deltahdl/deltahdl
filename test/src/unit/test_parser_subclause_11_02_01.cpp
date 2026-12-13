@@ -187,7 +187,7 @@ TEST(ConstExpr, Clog2NonConstantArgNotConstant) {
 TEST(ConstEvalReal, NonConstantReturnsNullopt) {
   EvalFixture f;
   auto* e = ParseExprFrom("x", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   EXPECT_FALSE(val.has_value());
 }
 
@@ -341,7 +341,7 @@ TEST(ConstExpr, NullExprNotConstant) {
 
 TEST(ConstEval, NullExprReturnsNullopt) {
   EXPECT_EQ(ConstEvalInt(nullptr), std::nullopt);
-  EXPECT_EQ(ConstEvalReal(nullptr), std::nullopt);
+  EXPECT_EQ(ConstEvalReal(nullptr, {}), std::nullopt);
 }
 
 TEST(ConstExpr, NonVoidFunctionCallWithConstantArgsIsConstant) {

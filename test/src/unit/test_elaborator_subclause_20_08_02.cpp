@@ -12,7 +12,7 @@ using namespace delta;
 namespace {
 
 double FoldReal(const char* text, EvalFixture& f) {
-  return ConstEvalReal(ParseExprFrom(text, f))
+  return ConstEvalReal(ParseExprFrom(text, f), {})
       .value_or(std::numeric_limits<double>::quiet_NaN());
 }
 
@@ -54,9 +54,9 @@ TEST(ConstEvalRealMath, IntegerArgumentsAndNestingFold) {
 
 TEST(ConstEvalRealMath, AnUnfoldableArgumentLeavesTheCallUnfolded) {
   EvalFixture f;
-  EXPECT_FALSE(ConstEvalReal(ParseExprFrom("$sqrt(v)", f)).has_value());
-  EXPECT_FALSE(ConstEvalReal(ParseExprFrom("$pow(2.0, v)", f)).has_value());
-  EXPECT_FALSE(ConstEvalReal(ParseExprFrom("$sqrt()", f)).has_value());
+  EXPECT_FALSE(ConstEvalReal(ParseExprFrom("$sqrt(v)", f), {}).has_value());
+  EXPECT_FALSE(ConstEvalReal(ParseExprFrom("$pow(2.0, v)", f), {}).has_value());
+  EXPECT_FALSE(ConstEvalReal(ParseExprFrom("$sqrt()", f), {}).has_value());
 }
 
 }  // namespace

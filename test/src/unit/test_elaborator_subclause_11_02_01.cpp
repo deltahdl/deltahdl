@@ -107,7 +107,7 @@ TEST(ConstEval, ScopedSysFuncEvaluation) {
 
 TEST(ConstEvalReal, RealLiteralEvaluation) {
   EvalFixture f;
-  auto val = ConstEvalReal(ParseExprFrom("3.14", f));
+  auto val = ConstEvalReal(ParseExprFrom("3.14", f), {});
   ASSERT_TRUE(val.has_value());
   if (val.has_value()) {
     EXPECT_DOUBLE_EQ(*val, 3.14);
@@ -116,7 +116,7 @@ TEST(ConstEvalReal, RealLiteralEvaluation) {
 
 TEST(ConstEvalReal, RealBinaryEvaluation) {
   EvalFixture f;
-  auto val = ConstEvalReal(ParseExprFrom("1.5 + 2.5", f));
+  auto val = ConstEvalReal(ParseExprFrom("1.5 + 2.5", f), {});
   ASSERT_TRUE(val.has_value());
   if (val.has_value()) {
     EXPECT_DOUBLE_EQ(*val, 4.0);
@@ -125,7 +125,7 @@ TEST(ConstEvalReal, RealBinaryEvaluation) {
 
 TEST(ConstEvalReal, IntPromotesToReal) {
   EvalFixture f;
-  auto val = ConstEvalReal(ParseExprFrom("42", f));
+  auto val = ConstEvalReal(ParseExprFrom("42", f), {});
   ASSERT_TRUE(val.has_value());
   if (val.has_value()) {
     EXPECT_DOUBLE_EQ(*val, 42.0);
@@ -134,7 +134,7 @@ TEST(ConstEvalReal, IntPromotesToReal) {
 
 TEST(ConstEvalReal, DivisionByZeroReturnsNullopt) {
   EvalFixture f;
-  auto val = ConstEvalReal(ParseExprFrom("1.0 / 0.0", f));
+  auto val = ConstEvalReal(ParseExprFrom("1.0 / 0.0", f), {});
   EXPECT_FALSE(val.has_value());
 }
 

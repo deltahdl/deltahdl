@@ -229,7 +229,7 @@ TEST(OperatorElaboration, GenvarOperandControlsGenerateUnroll) {
 TEST(ConstEvalReal, SubtractReals) {
   EvalFixture f;
   auto* e = ParseExprFrom("5.0 - 2.0", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_DOUBLE_EQ(val.value_or(0.0), 3.0);
 }
@@ -237,7 +237,7 @@ TEST(ConstEvalReal, SubtractReals) {
 TEST(ConstEvalReal, DivideReals) {
   EvalFixture f;
   auto* e = ParseExprFrom("7.0 / 2.0", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_DOUBLE_EQ(val.value_or(0.0), 3.5);
 }
@@ -245,7 +245,7 @@ TEST(ConstEvalReal, DivideReals) {
 TEST(ConstEvalReal, PowerReals) {
   EvalFixture f;
   auto* e = ParseExprFrom("9.0 ** 0.5", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_NEAR(val.value_or(0.0), 3.0, 1e-9);
 }
@@ -253,7 +253,7 @@ TEST(ConstEvalReal, PowerReals) {
 TEST(ConstEvalReal, UnaryMinusOnReal) {
   EvalFixture f;
   auto* e = ParseExprFrom("-3.14", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_NEAR(val.value_or(0.0), -3.14, 1e-6);
 }
@@ -261,7 +261,7 @@ TEST(ConstEvalReal, UnaryMinusOnReal) {
 TEST(ConstEvalReal, BinaryAddReals) {
   EvalFixture f;
   auto* e = ParseExprFrom("1.5 + 2.5", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_DOUBLE_EQ(val.value_or(0.0), 4.0);
 }
@@ -269,7 +269,7 @@ TEST(ConstEvalReal, BinaryAddReals) {
 TEST(ConstEvalReal, BinaryMulReals) {
   EvalFixture f;
   auto* e = ParseExprFrom("2.0 * 3.0", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_DOUBLE_EQ(val.value_or(0.0), 6.0);
 }

@@ -241,9 +241,4 @@ std::optional<double> ConstEvalReal(const Expr* expr, const ScopeMap& scope) {
   }
 }
 
-std::optional<double> ConstEvalReal(const Expr* expr) {
-  static const ScopeMap kEmptyScope;
-  return ConstEvalReal(expr, kEmptyScope);
-}
-
 }  // namespace delta

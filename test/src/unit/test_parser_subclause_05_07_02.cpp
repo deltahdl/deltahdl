@@ -93,7 +93,7 @@ TEST(RealLiteralParsing, ExponentOnlyValue) {
 TEST(ConstEvalReal, RealLiteralEval) {
   EvalFixture f;
   auto* e = ParseExprFrom("3.14", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_NEAR(val.value_or(0.0), 3.14, 1e-6);
 }
@@ -101,7 +101,7 @@ TEST(ConstEvalReal, RealLiteralEval) {
 TEST(ConstEvalReal, ScientificNotation) {
   EvalFixture f;
   auto* e = ParseExprFrom("1.5e3", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_DOUBLE_EQ(val.value_or(0.0), 1500.0);
 }
@@ -109,7 +109,7 @@ TEST(ConstEvalReal, ScientificNotation) {
 TEST(ConstEvalReal, ExponentOnly) {
   EvalFixture f;
   auto* e = ParseExprFrom("39e8", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_DOUBLE_EQ(val.value_or(0.0), 39e8);
 }

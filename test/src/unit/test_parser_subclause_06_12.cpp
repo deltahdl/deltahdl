@@ -96,7 +96,7 @@ TEST(RealDataType, ShortrealInFunctionArg) {
 TEST(RealDataType, DivByZeroReturnsNullopt) {
   EvalFixture f;
   auto* e = ParseExprFrom("1.0 / 0.0", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   EXPECT_FALSE(val.has_value());
 }
 

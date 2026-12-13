@@ -155,7 +155,6 @@ struct ParamStorageShape {
 };
 ParamStorageShape ParamStorageShapeOf(const RtlirParamDecl& param);
 
-std::optional<double> ConstEvalReal(const Expr* expr);
 std::optional<double> ConstEvalReal(const Expr* expr, const ScopeMap& scope);
 
 std::optional<std::string> ConstEvalString(const Expr* expr);

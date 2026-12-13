@@ -10,7 +10,7 @@ namespace {
 TEST(ConstEvalSteps, IntegerOperandPromotedToRealInMixedAddition) {
   EvalFixture f;
   auto* e = ParseExprFrom("2 + 3.5", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_DOUBLE_EQ(val.value_or(0.0), 5.5);
 }
@@ -18,7 +18,7 @@ TEST(ConstEvalSteps, IntegerOperandPromotedToRealInMixedAddition) {
 TEST(ConstEvalSteps, IntegerOperandPromotedToRealInMixedMultiplication) {
   EvalFixture f;
   auto* e = ParseExprFrom("3 * 2.5", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_DOUBLE_EQ(val.value_or(0.0), 7.5);
 }
@@ -26,7 +26,7 @@ TEST(ConstEvalSteps, IntegerOperandPromotedToRealInMixedMultiplication) {
 TEST(ConstEvalSteps, RealOperandPromotedThroughUnaryNegation) {
   EvalFixture f;
   auto* e = ParseExprFrom("-4.25", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_DOUBLE_EQ(val.value_or(0.0), -4.25);
 }
@@ -34,7 +34,7 @@ TEST(ConstEvalSteps, RealOperandPromotedThroughUnaryNegation) {
 TEST(ConstEvalSteps, IntegerOperandUnderUnaryMinusConvertsToRealValue) {
   EvalFixture f;
   auto* e = ParseExprFrom("-5", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_DOUBLE_EQ(val.value_or(0.0), -5.0);
 }
@@ -42,7 +42,7 @@ TEST(ConstEvalSteps, IntegerOperandUnderUnaryMinusConvertsToRealValue) {
 TEST(ConstEvalSteps, IntegerDividendConvertsToRealForRealDivision) {
   EvalFixture f;
   auto* e = ParseExprFrom("10 / 4.0", f);
-  auto val = ConstEvalReal(e);
+  auto val = ConstEvalReal(e, {});
   ASSERT_TRUE(val.has_value());
   EXPECT_DOUBLE_EQ(val.value_or(0.0), 2.5);
 }
