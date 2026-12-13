@@ -19,37 +19,6 @@
 
 namespace delta {
 
-bool IsSequenceFormalTypeAllowed(SequenceFormalTypeKind kind) {
-  switch (kind) {
-    case SequenceFormalTypeKind::kUntyped:
-    case SequenceFormalTypeKind::kSequence:
-    case SequenceFormalTypeKind::kEvent:
-    case SequenceFormalTypeKind::kIntegralOrUserType:
-      return true;
-    case SequenceFormalTypeKind::kForbidden:
-      return false;
-  }
-  return false;
-}
-
-bool IsSequenceTypedFormalRefLegal(SequenceTypedFormalRefPlace where) {
-  switch (where) {
-    case SequenceTypedFormalRefPlace::kSequenceExprPosition:
-    case SequenceTypedFormalRefPlace::kTriggeredMethodOperand:
-    case SequenceTypedFormalRefPlace::kMatchedMethodOperand:
-      return true;
-    case SequenceTypedFormalRefPlace::kOtherPosition:
-      return false;
-  }
-  return false;
-}
-
-bool IsEventTypedFormalRefLegal(bool in_event_expression_position) {
-  return in_event_expression_position;
-}
-
-bool IsSequenceTypedFormalAllowedAsGotoOperand() { return false; }
-
 bool IsTypedFormalAllowedAsMatchItemLvalue(bool is_local_var_formal) {
   return is_local_var_formal;
 }
@@ -64,23 +33,6 @@ bool IsDelayOrRepetitionIndexTypeAllowed(SequenceFormalIntegralType t) {
       return false;
   }
   return false;
-}
-
-TypedFormalSubstitutionMode TypedFormalSubstitution(
-    bool actual_is_variable_lvalue) {
-  return actual_is_variable_lvalue
-             ? TypedFormalSubstitutionMode::kAssignBackAfterUpdate
-             : TypedFormalSubstitutionMode::kCastBeforeSubstitution;
-}
-
-bool IsUntypedKeywordRequired(bool prev_formal_in_list_was_typed,
-                              bool this_formal_intended_untyped) {
-  return prev_formal_in_list_was_typed && this_formal_intended_untyped;
-}
-
-bool IsEventTypedFormalCompatibleWithEdgeIdentifierUse(
-    bool formal_typed_event, bool actual_combined_with_edge_identifier) {
-  return !(formal_typed_event && actual_combined_with_edge_identifier);
 }
 
 namespace {

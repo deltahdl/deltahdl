@@ -22,38 +22,6 @@ using namespace delta;
 
 namespace {
 
-TEST(TypedSequenceFormal, AllowedTypeKindsIncludeUntypedSequenceEventIntegral) {
-  EXPECT_TRUE(IsSequenceFormalTypeAllowed(SequenceFormalTypeKind::kUntyped));
-  EXPECT_TRUE(IsSequenceFormalTypeAllowed(SequenceFormalTypeKind::kSequence));
-  EXPECT_TRUE(IsSequenceFormalTypeAllowed(SequenceFormalTypeKind::kEvent));
-  EXPECT_TRUE(
-      IsSequenceFormalTypeAllowed(SequenceFormalTypeKind::kIntegralOrUserType));
-}
-
-TEST(TypedSequenceFormal, ForbiddenTypeKindRejected) {
-  EXPECT_FALSE(IsSequenceFormalTypeAllowed(SequenceFormalTypeKind::kForbidden));
-}
-
-TEST(TypedSequenceFormal, SequenceTypedRefLegalPlaces) {
-  EXPECT_TRUE(IsSequenceTypedFormalRefLegal(
-      SequenceTypedFormalRefPlace::kSequenceExprPosition));
-  EXPECT_TRUE(IsSequenceTypedFormalRefLegal(
-      SequenceTypedFormalRefPlace::kTriggeredMethodOperand));
-  EXPECT_TRUE(IsSequenceTypedFormalRefLegal(
-      SequenceTypedFormalRefPlace::kMatchedMethodOperand));
-  EXPECT_FALSE(IsSequenceTypedFormalRefLegal(
-      SequenceTypedFormalRefPlace::kOtherPosition));
-}
-
-TEST(TypedSequenceFormal, EventTypedRefRequiresEventExpressionPosition) {
-  EXPECT_TRUE(IsEventTypedFormalRefLegal(true));
-  EXPECT_FALSE(IsEventTypedFormalRefLegal(false));
-}
-
-TEST(TypedSequenceFormal, SequenceTypedFormalForbiddenAsGotoOperand) {
-  EXPECT_FALSE(IsSequenceTypedFormalAllowedAsGotoOperand());
-}
-
 TEST(TypedSequenceFormal, TypedFormalLvalueInMatchItemOnlyForLocalVar) {
   EXPECT_FALSE(IsTypedFormalAllowedAsMatchItemLvalue(false));
   EXPECT_TRUE(IsTypedFormalAllowedAsMatchItemLvalue(true));
@@ -68,25 +36,6 @@ TEST(TypedSequenceFormal, DelayAndRepetitionIndexTypeRestricted) {
       SequenceFormalIntegralType::kLongint));
   EXPECT_FALSE(IsDelayOrRepetitionIndexTypeAllowed(
       SequenceFormalIntegralType::kOtherIntegral));
-}
-
-TEST(TypedSequenceFormal, SubstitutionModePicksLvalueVsCast) {
-  EXPECT_EQ(TypedFormalSubstitution(true),
-            TypedFormalSubstitutionMode::kAssignBackAfterUpdate);
-  EXPECT_EQ(TypedFormalSubstitution(false),
-            TypedFormalSubstitutionMode::kCastBeforeSubstitution);
-}
-
-TEST(TypedSequenceFormal, UntypedKeywordRequiredAfterTypedFormal) {
-  EXPECT_TRUE(IsUntypedKeywordRequired(true, true));
-  EXPECT_FALSE(IsUntypedKeywordRequired(false, true));
-  EXPECT_FALSE(IsUntypedKeywordRequired(true, false));
-}
-
-TEST(TypedSequenceFormal, EventTypedFormalRejectsEdgeIdentifierActual) {
-  EXPECT_FALSE(IsEventTypedFormalCompatibleWithEdgeIdentifierUse(true, true));
-  EXPECT_TRUE(IsEventTypedFormalCompatibleWithEdgeIdentifierUse(true, false));
-  EXPECT_TRUE(IsEventTypedFormalCompatibleWithEdgeIdentifierUse(false, true));
 }
 
 std::string EventText(const EventExpr& ev) {
