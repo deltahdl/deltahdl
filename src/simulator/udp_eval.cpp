@@ -61,10 +61,6 @@ static bool MatchEdge(char symbol, char prev, char curr) {
   return false;
 }
 
-void UdpEvalState::SetInputs(const std::vector<char>& inputs) {
-  prev_inputs_ = CoerceUdpInputs(inputs);
-}
-
 static bool MatchAllLevels(const UdpTableRow& row,
                            const std::vector<char>& inputs) {
   if (row.inputs.size() != inputs.size()) return false;

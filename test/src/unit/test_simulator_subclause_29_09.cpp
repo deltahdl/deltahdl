@@ -44,7 +44,6 @@ TEST(MixedUdpEvaluation, LevelSensitiveCaseDominatesConflictingEdge) {
   const UdpDecl& udp = ParseSingleUdp(r);
 
   UdpEvalState state(udp);
-  state.SetInputs({'0', '1'});
   EXPECT_EQ(state.EvaluateWithEdge({'1', '1'}, 0, '0'), '0');
 }
 
@@ -54,7 +53,6 @@ TEST(MixedUdpEvaluation, EdgeCaseDrivesOutputWhenNoLevelCaseMatches) {
   const UdpDecl& udp = ParseSingleUdp(r);
 
   UdpEvalState state(udp);
-  state.SetInputs({'0', '0'});
   EXPECT_EQ(state.EvaluateWithEdge({'1', '0'}, 0, '0'), '1');
 }
 
@@ -64,7 +62,6 @@ TEST(MixedUdpEvaluation, LevelDominanceIndependentOfTableOrder) {
   const UdpDecl& udp = ParseSingleUdp(r);
 
   UdpEvalState state(udp);
-  state.SetInputs({'0', '1'});
   EXPECT_EQ(state.EvaluateWithEdge({'1', '1'}, 0, '0'), '0');
 }
 
@@ -89,7 +86,6 @@ TEST(MixedUdpEvaluation, LevelPresetDrivesOutputInMixedTable) {
   const UdpDecl& udp = ParseSingleUdp(r);
 
   UdpEvalState state(udp);
-  state.SetInputs({'1', '0', '0', '1', '1'});
   EXPECT_EQ(state.EvaluateWithEdge({'1', '0', '0', '0', '1'}, 3, '1'), '1');
 }
 
@@ -99,7 +95,6 @@ TEST(MixedUdpEvaluation, LevelClearDrivesOutputInMixedTable) {
   const UdpDecl& udp = ParseSingleUdp(r);
 
   UdpEvalState state(udp);
-  state.SetInputs({'1', '0', '0', '1', '1'});
   EXPECT_EQ(state.EvaluateWithEdge({'1', '0', '0', '1', '0'}, 4, '1'), '0');
 }
 
@@ -119,7 +114,6 @@ TEST(MixedUdpEvaluation, LevelDominatesEdgeExpressedAsParenthesizedTransition) {
   const UdpDecl& udp = ParseSingleUdp(r);
 
   UdpEvalState state(udp);
-  state.SetInputs({'0', '1'});
   EXPECT_EQ(state.EvaluateWithEdge({'1', '1'}, 0, '0'), '0');
 }
 
@@ -140,7 +134,6 @@ TEST(MixedUdpEvaluation, LevelNoChangeOutputHoldsAgainstConflictingEdge) {
   const UdpDecl& udp = ParseSingleUdp(r);
 
   UdpEvalState state(udp);
-  state.SetInputs({'1', '0'});
   EXPECT_EQ(state.EvaluateWithEdge({'0', '0'}, 0, '1'), '0');
   EXPECT_EQ(state.EvaluateWithEdge({'0', '1'}, 1, '0'), '0');
   EXPECT_EQ(state.EvaluateWithEdge({'1', '1'}, 0, '0'), '0');
@@ -161,7 +154,6 @@ char EdgeAgainstLevelRow(const char* edge_row, char from, char to) {
   const UdpDecl& udp = ParseSingleUdp(r);
   UdpEvalState state(udp);
   state.SetOutput('1');
-  state.SetInputs({from, '1'});
   return state.EvaluateWithEdge({to, '1'}, 0, from);
 }
 
@@ -194,7 +186,6 @@ TEST(MixedUdpEvaluation, EdgeAbbreviationDrivesOutputWithoutALevelMatch) {
   const UdpDecl& udp = ParseSingleUdp(r);
   UdpEvalState state(udp);
   state.SetOutput('0');
-  state.SetInputs({'0', '0'});
   EXPECT_EQ(state.EvaluateWithEdge({'1', '0'}, 0, '0'), '1');
 }
 
@@ -212,7 +203,6 @@ TEST(MixedUdpEvaluation, LevelRowNamingTheEdgeInputsNewValueDominates) {
   const UdpDecl& udp = ParseSingleUdp(r);
   UdpEvalState state(udp);
   state.SetOutput('1');
-  state.SetInputs({'0', '1'});
   EXPECT_EQ(state.EvaluateWithEdge({'1', '1'}, 0, '0'), '0');
 }
 
@@ -243,7 +233,6 @@ TEST(MixedUdpEvaluation, ClauseTablePresetDominatesFallingClockHold) {
   const UdpDecl& udp = ParseSingleUdp(r);
   UdpEvalState state(udp);
   state.SetOutput('0');
-  state.SetInputs({'1', '0', '0', '0', '1'});
   EXPECT_EQ(state.EvaluateWithEdge({'0', '0', '0', '0', '1'}, 0, '1'), '1');
 }
 
@@ -253,7 +242,6 @@ TEST(MixedUdpEvaluation, ClauseTableFallingClockHoldsWithoutALevelMatch) {
   const UdpDecl& udp = ParseSingleUdp(r);
   UdpEvalState state(udp);
   state.SetOutput('0');
-  state.SetInputs({'1', '0', '0', '1', '1'});
   EXPECT_EQ(state.EvaluateWithEdge({'0', '0', '0', '1', '1'}, 0, '1'), '0');
 }
 

@@ -224,7 +224,6 @@ TEST(UdpBodyGrammar, EdgeSymbol_SimR) {
   ASSERT_NE(r.cu, nullptr);
   auto* udp = r.cu->udps[0];
   UdpEvalState eval(*udp);
-  eval.SetInputs({'1', '0'});
 
   EXPECT_EQ(eval.EvaluateWithEdge({'1', '1'}, 1, '0'), '1');
 }
@@ -242,7 +241,6 @@ TEST(UdpBodyGrammar, EdgeSymbol_SimF) {
   ASSERT_NE(r.cu, nullptr);
   auto* udp = r.cu->udps[0];
   UdpEvalState eval(*udp);
-  eval.SetInputs({'1', '0'});
   eval.EvaluateWithEdge({'1', '1'}, 1, '0');
   EXPECT_EQ(eval.GetOutput(), '1');
 
@@ -261,7 +259,6 @@ TEST(UdpBodyGrammar, EdgeSymbol_SimP) {
   auto* udp = r.cu->udps[0];
   UdpEvalState eval(*udp);
 
-  eval.SetInputs({'0'});
   EXPECT_EQ(eval.EvaluateWithEdge({'1'}, 0, '0'), '1');
 }
 
@@ -277,7 +274,6 @@ TEST(UdpBodyGrammar, EdgeSymbol_SimN) {
   auto* udp = r.cu->udps[0];
   UdpEvalState eval(*udp);
 
-  eval.SetInputs({'1'});
   EXPECT_EQ(eval.EvaluateWithEdge({'0'}, 0, '1'), '0');
 }
 
@@ -293,7 +289,6 @@ TEST(UdpBodyGrammar, EdgeSymbol_SimStar) {
   auto* udp = r.cu->udps[0];
   UdpEvalState eval(*udp);
 
-  eval.SetInputs({'0'});
   EXPECT_EQ(eval.EvaluateWithEdge({'1'}, 0, '0'), '1');
 
   EXPECT_EQ(eval.EvaluateWithEdge({'0'}, 0, '1'), '1');

@@ -28,9 +28,7 @@ const UdpDecl& ParseSingleUdp(const ParseResult& r) {
 
 char FallingClockUnderAssertedPreset(const UdpDecl& udp) {
   UdpEvalState state(udp);
-  state.SetInputs({'1', '0', '0', '1', '1'});
   EXPECT_EQ(state.EvaluateWithEdge({'1', '0', '0', '1', '0'}, 4, '1'), '0');
-  state.SetInputs({'1', '0', '0', '0', '1'});
   return state.EvaluateWithEdge({'0', '0', '0', '0', '1'}, 0, '1');
 }
 
@@ -48,9 +46,7 @@ TEST(LevelSensitiveDominance, FallingClockHoldsWhenNoLevelRowMatches) {
   const UdpDecl& udp = ParseSingleUdp(r);
 
   UdpEvalState state(udp);
-  state.SetInputs({'1', '0', '0', '1', '1'});
   EXPECT_EQ(state.EvaluateWithEdge({'1', '0', '0', '1', '0'}, 4, '1'), '0');
-  state.SetInputs({'1', '0', '0', '1', '1'});
 
   EXPECT_EQ(state.EvaluateWithEdge({'0', '0', '0', '1', '1'}, 0, '1'), '0');
 }
@@ -62,9 +58,7 @@ TEST(LevelSensitiveDominance,
   const UdpDecl& udp = ParseSingleUdp(r);
 
   UdpEvalState state(udp);
-  state.SetInputs({'0', '0', '0', '1', '1'});
   EXPECT_EQ(state.EvaluateWithEdge({'0', '0', '0', '1', '0'}, 4, '1'), '0');
-  state.SetInputs({'0', '0', '0', '1', '1'});
 
   EXPECT_EQ(state.EvaluateWithEdge({'0', '0', '0', '0', '1'}, 3, '1'), '1');
 }

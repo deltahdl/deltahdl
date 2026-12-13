@@ -36,7 +36,6 @@ TEST(UdpEdgeSeq, RisingClockEdgeCapturesDataParenthesized) {
   EXPECT_TRUE(r.cu->udps[0]->is_sequential);
 
   UdpEvalState state(*r.cu->udps[0]);
-  state.SetInputs({'0', '1'});
   EXPECT_EQ(state.GetOutput(), 'x');
 
   EXPECT_EQ(state.EvaluateWithEdge({'1', '1'}, 0, '0'), '1');
@@ -55,7 +54,6 @@ TEST(UdpEdgeSeq, UnspecifiedClockToXTransitionYieldsX) {
   ASSERT_EQ(r.cu->udps.size(), 1u);
 
   UdpEvalState state(*r.cu->udps[0]);
-  state.SetInputs({'0', '1'});
   EXPECT_EQ(state.EvaluateWithEdge({'1', '1'}, 0, '0'), '1');
 
   EXPECT_EQ(state.EvaluateWithEdge({'x', '0'}, 0, '0'), 'x');
@@ -82,7 +80,6 @@ TEST(UdpEdgeSeq, RisingClockEdgeCapturesDataLetterSymbols) {
   EXPECT_TRUE(r.cu->udps[0]->is_sequential);
 
   UdpEvalState state(*r.cu->udps[0]);
-  state.SetInputs({'0', '1'});
 
   EXPECT_EQ(state.EvaluateWithEdge({'1', '1'}, 0, '0'), '1');
   EXPECT_EQ(state.EvaluateWithEdge({'0', '1'}, 0, '1'), '1');

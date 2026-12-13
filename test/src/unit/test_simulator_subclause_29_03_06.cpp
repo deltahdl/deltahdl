@@ -13,7 +13,6 @@ namespace {
 
 char EvaluateEdgeOnFirstInput(const UdpDecl& decl, char from, char to) {
   UdpEvalState s(decl);
-  s.SetInputs({from, '1'});
   return s.EvaluateWithEdge({to, '1'}, 0, from);
 }
 
@@ -95,12 +94,10 @@ TEST(UdpSymbolSemantics, StarMatchesAnyInputChange) {
   ASSERT_FALSE(r.cu->udps.empty());
   {
     UdpEvalState s(*r.cu->udps[0]);
-    s.SetInputs({'0', '0'});
     EXPECT_EQ(s.EvaluateWithEdge({'1', '0'}, 0, '0'), '1');
   }
   {
     UdpEvalState s(*r.cu->udps[0]);
-    s.SetInputs({'1', '0'});
     EXPECT_EQ(s.EvaluateWithEdge({'1', '0'}, 0, '1'), 'x');
   }
 }
@@ -123,16 +120,12 @@ TEST(UdpSymbolSemantics, RisingEdgeEquivalentToParen01) {
   {
     UdpEvalState a(*shorthand.cu->udps[0]);
     UdpEvalState b(*paren.cu->udps[0]);
-    a.SetInputs({'0', '1'});
-    b.SetInputs({'0', '1'});
     EXPECT_EQ(a.EvaluateWithEdge({'1', '1'}, 0, '0'), '1');
     EXPECT_EQ(b.EvaluateWithEdge({'1', '1'}, 0, '0'), '1');
   }
   {
     UdpEvalState a(*shorthand.cu->udps[0]);
     UdpEvalState b(*paren.cu->udps[0]);
-    a.SetInputs({'1', '1'});
-    b.SetInputs({'1', '1'});
     EXPECT_EQ(a.EvaluateWithEdge({'0', '1'}, 0, '1'), 'x');
     EXPECT_EQ(b.EvaluateWithEdge({'0', '1'}, 0, '1'), 'x');
   }
@@ -156,16 +149,12 @@ TEST(UdpSymbolSemantics, FallingEdgeEquivalentToParen10) {
   {
     UdpEvalState a(*shorthand.cu->udps[0]);
     UdpEvalState b(*paren.cu->udps[0]);
-    a.SetInputs({'1', '1'});
-    b.SetInputs({'1', '1'});
     EXPECT_EQ(a.EvaluateWithEdge({'0', '1'}, 0, '1'), '0');
     EXPECT_EQ(b.EvaluateWithEdge({'0', '1'}, 0, '1'), '0');
   }
   {
     UdpEvalState a(*shorthand.cu->udps[0]);
     UdpEvalState b(*paren.cu->udps[0]);
-    a.SetInputs({'0', '1'});
-    b.SetInputs({'0', '1'});
     EXPECT_EQ(a.EvaluateWithEdge({'1', '1'}, 0, '0'), 'x');
     EXPECT_EQ(b.EvaluateWithEdge({'1', '1'}, 0, '0'), 'x');
   }
@@ -188,7 +177,6 @@ TEST(UdpSymbolSemantics, PMatchesPotentialPositiveEdges) {
       {'0', '1', '1'}, {'0', 'x', '1'}, {'x', '1', '1'}, {'1', '0', 'x'}};
   for (const auto& c : kCases) {
     UdpEvalState s(decl);
-    s.SetInputs({c.from, '1'});
     EXPECT_EQ(s.EvaluateWithEdge({c.to, '1'}, 0, c.from), c.expected)
         << c.from << "->" << c.to;
   }
@@ -211,7 +199,6 @@ TEST(UdpSymbolSemantics, NMatchesPotentialNegativeEdges) {
       {'1', '0', '0'}, {'1', 'x', '0'}, {'x', '0', '0'}, {'0', '1', 'x'}};
   for (const auto& c : kCases) {
     UdpEvalState s(decl);
-    s.SetInputs({c.from, '1'});
     EXPECT_EQ(s.EvaluateWithEdge({c.to, '1'}, 0, c.from), c.expected)
         << c.from << "->" << c.to;
   }

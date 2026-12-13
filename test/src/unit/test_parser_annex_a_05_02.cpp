@@ -227,7 +227,6 @@ TEST(UdpPortGrammar, SimStandaloneRegSequential) {
   UdpEvalState state(*udp);
   EXPECT_EQ(state.GetOutput(), '0');
 
-  state.SetInputs({'1', '0'});
   state.EvaluateWithEdge({'1', '1'}, 1, '0');
   EXPECT_EQ(state.GetOutput(), '1');
 }

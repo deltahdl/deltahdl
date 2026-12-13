@@ -54,7 +54,6 @@ TEST(UdpInputZAsX, SequentialEdgeZTreatedAsX) {
 
   UdpEvalState state(*r.cu->udps[0]);
   EXPECT_EQ(state.GetOutput(), '0');
-  state.SetInputs({'0', '0'});
   state.EvaluateWithEdge({'z', '0'}, 0, '0');
   EXPECT_EQ(state.GetOutput(), '1');
 }
@@ -73,7 +72,6 @@ TEST(UdpInputZAsX, SequentialPreviousZTreatedAsX) {
 
   UdpEvalState state(*r.cu->udps[0]);
   EXPECT_EQ(state.GetOutput(), '1');
-  state.SetInputs({'z', '1'});
   state.EvaluateWithEdge({'0', '1'}, 0, 'z');
   EXPECT_EQ(state.GetOutput(), '0');
 }

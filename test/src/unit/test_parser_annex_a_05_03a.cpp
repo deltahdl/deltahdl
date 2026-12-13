@@ -545,12 +545,10 @@ TEST(UdpBodyGrammar, EdgeIndicator_SimParen01) {
   UdpEvalState eval(*udp);
   EXPECT_EQ(eval.GetOutput(), '0');
 
-  eval.SetInputs({'1', '0'});
   EXPECT_EQ(eval.EvaluateWithEdge({'1', '1'}, 1, '0'), '1');
 
   EXPECT_EQ(eval.EvaluateWithEdge({'1', '0'}, 1, '1'), '1');
 
-  eval.SetInputs({'0', '0'});
   EXPECT_EQ(eval.EvaluateWithEdge({'0', '1'}, 1, '0'), '0');
 }
 
