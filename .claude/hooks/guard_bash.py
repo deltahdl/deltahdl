@@ -20,7 +20,11 @@ SHORT_SHA = (
     re.compile(r"\bgh\s+run\s+list\b[^;&|\n]*?\s-c\s+[\"']?([0-9a-fA-F]{6,39})(?![0-9a-zA-Z])"),
 )
 COMMAND_START = r"(?:^|[;&|(`]|\b(?:do|then|else)\s)\s*"
-LOCAL_BUILD = re.compile(r"local_build\.py[\"']?\s+(test|build)\b")
+LOCAL_BUILD = re.compile(
+    r"(?:(?:^|[;&|(`]|\b(?:do|then|else)\s)\s*|\bpython3?(?:\.\d+)?\s+)"
+    r"[\w./-]*local_build\.py[\"']?\s+(test|build)\b",
+    re.M,
+)
 REPEATER = re.compile(r"[;\n]\s*do\b|\bxargs\b|\bparallel\s")
 GIT = COMMAND_START + r"git\s+(?:-[Cc]\s+\S+\s+)*"
 COMMIT = re.compile(GIT + r"commit\b", re.M)
