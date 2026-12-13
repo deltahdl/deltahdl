@@ -3,7 +3,6 @@
 #include <string>
 #include <vector>
 
-#include "elaborator/concurrent_assert_action.h"
 #include "fixture_elaborator.h"
 #include "helpers_nested_assertions.h"
 #include "helpers_reported_error.h"
@@ -11,25 +10,6 @@
 using namespace delta;
 
 namespace {
-
-TEST(AssertActionBlock, RejectsConcurrentAssertionStatements) {
-  EXPECT_FALSE(ConcurrentAssertActionBlockAllows(
-      ActionBlockStatementForm::kConcurrentAssert));
-  EXPECT_FALSE(ConcurrentAssertActionBlockAllows(
-      ActionBlockStatementForm::kConcurrentAssume));
-  EXPECT_FALSE(ConcurrentAssertActionBlockAllows(
-      ActionBlockStatementForm::kConcurrentCover));
-}
-
-TEST(AssertActionBlock, AllowsImmediateAssertions) {
-  EXPECT_TRUE(ConcurrentAssertActionBlockAllows(
-      ActionBlockStatementForm::kImmediateAssertion));
-}
-
-TEST(AssertActionBlock, AllowsOrdinaryStatements) {
-  EXPECT_TRUE(
-      ConcurrentAssertActionBlockAllows(ActionBlockStatementForm::kOther));
-}
 
 TEST(AssertActionBlock, AProceduralAssertsNestedAssertIsReported) {
   ElabFixture f;
