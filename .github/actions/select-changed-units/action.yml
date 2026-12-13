@@ -1,0 +1,175 @@
+---
+description: >-
+  Split the translation units of a compile database into those an earlier run
+  already has a result for and those still to run, by a key that changes
+  whenever anything the unit's result could depend on changes. clang-scan-deps
+  lists every file each unit reads. The key of a unit is the SHA-256 of its
+  compile command, its directory, the path and SHA-256 of each file it reads
+  inside the workspace, and a salt: the identity text and identity files the
+  caller names, which name the tool, its version and every setting it runs
+  with, and the path and SHA-256 of every file outside the workspace that any
+  unit reads, so a changed system header gives every unit a new key. An entry
+  is a file named by its key in the entries directory, restored by the caller
+  from the Actions cache. Every unit is listed in the log as unchanged or to
+  run. A unit clang-scan-deps cannot read, a database clang-scan-deps reports
+  in another order or number, or an empty database fails the step. Expects jq,
+  sha256sum and the clang-scan-deps program named.
+inputs:
+  database:
+    description: The compile_commands.json listing every unit to consider.
+    required: true
+  entries:
+    description: >-
+      The directory of entries an earlier run kept, each a file named by the
+      key of the unit it holds the result of. A missing directory has none.
+    required: true
+  identity:
+    description: >-
+      Text naming the tool and every option it runs with, its version among
+      them, so that a change to any of them gives every unit a new key.
+    required: true
+  identity-files:
+    description: >-
+      Whitespace-separated paths of the files the tool reads besides the
+      units, such as its configuration, whose content enters every key.
+    required: false
+  output:
+    description: >-
+      The directory to write into: keys, every unit's key and source file
+      separated by a tab; hits, the lines of keys whose entry exists; and
+      todo/compile_commands.json, the database entries of every other unit.
+    required: true
+  scan-deps:
+    description: The clang-scan-deps program to run.
+    required: true
+name: Select changed units
+outputs:
+  to-run:
+    description: How many units have no entry and are to run.
+    value: ${{ steps.select.outputs.to-run }}
+runs:
+  steps:
+    - env:
+        INPUT_DATABASE: ${{ inputs.database }}
+        INPUT_ENTRIES: ${{ inputs.entries }}
+        INPUT_IDENTITY: ${{ inputs.identity }}
+        INPUT_IDENTITY_FILES: ${{ inputs.identity-files }}
+        INPUT_OUTPUT: ${{ inputs.output }}
+        INPUT_SCAN_DEPS: ${{ inputs.scan-deps }}
+      id: select
+      name: Select changed units
+      run: |
+        workspace="${GITHUB_WORKSPACE:-${PWD}}/"
+        out="${INPUT_OUTPUT}"
+        units=$(jq length "${INPUT_DATABASE}")
+        if [ "${units}" -eq 0 ]; then
+          echo "::error title=No units::${INPUT_DATABASE} lists no unit"
+          exit 1
+        fi
+        rm -rf "${out}"
+        mkdir -p "${out}/scan" "${out}/manifests" "${out}/todo"
+        jobs=$(getconf _NPROCESSORS_ONLN)
+        chunk=500
+        : > "${out}/units.tsv"
+        : > "${out}/external"
+        for (( first = 0; first < units; first += chunk )); do
+          last=$(( first + chunk < units ? first + chunk : units ))
+          echo "Finding the files units $(( first + 1 )) to ${last} of" \
+            "${units} read"
+          jq ".[${first}:${last}]" "${INPUT_DATABASE}" \
+            > "${out}/scan/database.json"
+          if ! "${INPUT_SCAN_DEPS}" \
+            -compilation-database="${out}/scan/database.json" \
+            -format=experimental-full -j "${jobs}" \
+            > "${out}/scan/deps.json"; then
+            echo "::error title=clang-scan-deps::could not list the files" \
+              "units $(( first + 1 )) to ${last} of ${units} read; its" \
+              "errors above name each unit"
+            exit 1
+          fi
+          jq -r --arg ws "${workspace}" '
+            .["translation-units"][].commands[]
+            | [.["input-file"],
+               (.["file-deps"][] | select(startswith($ws)))]
+            | @tsv' "${out}/scan/deps.json" >> "${out}/units.tsv"
+          jq -r --arg ws "${workspace}" '
+            .["translation-units"][].commands[]["file-deps"][]
+            | select(startswith($ws) | not)' "${out}/scan/deps.json" \
+            >> "${out}/external"
+        done
+        jq -r '.[].file' "${INPUT_DATABASE}" > "${out}/files"
+        if ! cut -f1 "${out}/units.tsv" | cmp -s - "${out}/files"; then
+          echo "::error title=clang-scan-deps::reported $(wc -l \
+            < "${out}/units.tsv") units, not the ${units} of" \
+            "${INPUT_DATABASE} in its order"
+          exit 1
+        fi
+        cut -f2- "${out}/units.tsv" | tr '\t' '\n' | sort -u \
+          > "${out}/workspace-files"
+        sort -u "${out}/external" > "${out}/external-files"
+        tr '\n' '\0' < "${out}/workspace-files" |
+          xargs -0 sha256sum > "${out}/workspace.sha"
+        tr '\n' '\0' < "${out}/external-files" |
+          xargs -0 sha256sum > "${out}/external.sha"
+        echo "The units read $(wc -l < "${out}/workspace-files") files in" \
+          "the workspace and $(wc -l < "${out}/external-files") outside it"
+        identity_files=()
+        read -r -a identity_files <<< "${INPUT_IDENTITY_FILES}"
+        salt=$(
+          {
+            printf 'identity %s\n' "${INPUT_IDENTITY}"
+            if [ "${#identity_files[@]}" -ne 0 ]; then
+              sha256sum "${identity_files[@]}"
+            fi
+            cat "${out}/external.sha"
+          } | sha256sum | cut -c1-64
+        )
+        echo "Salt from the identity, its files and the files outside the" \
+          "workspace: ${salt}"
+        jq -r '.[] | [.directory, (.command // (.arguments | @sh))] | @tsv' \
+          "${INPUT_DATABASE}" > "${out}/commands"
+        awk -F'\t' -v salt="${salt}" -v dir="${out}/manifests" '
+          FILENAME == ARGV[1] { sha[substr($0, 67)] = substr($0, 1, 64); next }
+          FILENAME == ARGV[2] { command[FNR] = $0; next }
+          {
+            manifest = dir "/" FNR
+            print salt > manifest
+            print command[FNR] > manifest
+            for (i = 2; i <= NF; i++) {
+              if (!($i in sha)) {
+                print "::error title=No hash::" $i " was not hashed"
+                failed = 1
+                exit 1
+              }
+              print $i, sha[$i] > manifest
+            }
+            close(manifest)
+          }
+          END { exit failed }' \
+          "${out}/workspace.sha" "${out}/commands" "${out}/units.tsv"
+        seq 1 "${units}" | sed "s|^|${out}/manifests/|" | tr '\n' '\0' |
+          xargs -0 sha256sum | cut -c1-64 > "${out}/key-column"
+        paste "${out}/key-column" "${out}/files" > "${out}/keys"
+        : > "${out}/hits"
+        : > "${out}/todo-files"
+        while IFS=$'\t' read -r key file; do
+          if [ -e "${INPUT_ENTRIES}/${key}" ]; then
+            printf '%s\t%s\n' "${key}" "${file}" >> "${out}/hits"
+            echo "Unchanged since an earlier run: ${file#"${workspace}"}"
+          else
+            printf '%s\n' "${file}" >> "${out}/todo-files"
+            echo "To run: ${file#"${workspace}"}"
+          fi
+        done < "${out}/keys"
+        jq --rawfile todo "${out}/todo-files" '
+          ($todo | split("\n") | map(select(. != ""))
+            | map({key: ., value: true}) | from_entries) as $chosen
+          | [.[] | select($chosen[.file])]' "${INPUT_DATABASE}" \
+          > "${out}/todo/compile_commands.json"
+        hits=$(( $(wc -l < "${out}/hits") ))
+        to_run=$(( $(wc -l < "${out}/todo-files") ))
+        echo "${units} units: ${hits} unchanged since an earlier run," \
+          "${to_run} to run"
+        echo "to-run=${to_run}" >> "${GITHUB_OUTPUT}"
+      shell: bash
+  using: composite

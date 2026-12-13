@@ -117,8 +117,8 @@ runs:
         retry sudo apt-get "${apt_opts[@]}" install -y \
           --no-install-recommends ${packages}
         tools="clang clang++ clang-cpp clang-tidy clang-format
-          clang-apply-replacements clang-include-cleaner run-clang-tidy lld
-          ld.lld llvm-cov llvm-profdata"
+          clang-apply-replacements clang-include-cleaner clang-scan-deps
+          run-clang-tidy lld ld.lld llvm-cov llvm-profdata"
         for tool in ${tools}; do
           if [ -x "/usr/bin/${tool}-${major}" ]; then
             sudo ln -sf "/usr/bin/${tool}-${major}" "/usr/bin/${tool}"

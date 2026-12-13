@@ -1987,8 +1987,35 @@ jobs:
             --args $headers \
             > build/headers/compile_commands.json
           jq length build/headers/compile_commands.json
+      - name: Write the checker's version
+        run: clang-include-cleaner --version | tee "$RUNNER_TEMP/cleaner-version"
+      - id: entries
+        name: Restore the headers earlier runs found clean
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            unit-results-headers-${{
+            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
+            github.sha }}
+          path: .unit-results
+          restore-keys: |
+            unit-results-headers-${{
+              hashFiles('.github/actions/select-changed-units/action.yml') }}-
+      - name: Select the headers not found clean
+        uses: ./.github/actions/select-changed-units
+        with:
+          database: build/headers/compile_commands.json
+          entries: .unit-results
+          identity: clang-include-cleaner -p build/headers --print=changes
+          identity-files: ${{ runner.temp }}/cleaner-version
+          output: ${{ runner.temp }}/select
+          scan-deps: clang-scan-deps
       - name: Check every header includes what it uses and only that
         run: |
+          jq -r --arg ws "$PWD/" '.[].file | ltrimstr($ws)' \
+            "$RUNNER_TEMP/select/todo/compile_commands.json" \
+            > "$RUNNER_TEMP/todo-headers"
+          echo "Checking $(wc -l < "$RUNNER_TEMP/todo-headers") headers"
           xargs -r -P "$(nproc)" -n 1 sh -c '
             out=$(clang-include-cleaner -p build/headers --print=changes "$0" 2>&1)
             status=$?
@@ -1997,7 +2024,16 @@ jobs:
               echo "::error file=$0::$0: includes do not match uses"
               exit 1
             fi
-            echo "$0: includes match uses"' < "$RUNNER_TEMP/headers"
+            echo "$0: includes match uses"' < "$RUNNER_TEMP/todo-headers"
+          rm -rf .unit-results
+          mkdir .unit-results
+          cut -f1 "$RUNNER_TEMP/select/keys" | sed 's|^|.unit-results/|' \
+            | xargs touch
+      - name: Keep the clean headers for later runs
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.entries.outputs.cache-primary-key }}
+          path: .unit-results
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
@@ -2142,23 +2178,65 @@ jobs:
           PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier query \
             > "$RUNNER_TEMP/query"
           cat "$RUNNER_TEMP/query"
-      - name: Find the bodies that reach outside the process
+          clang-query-${{ steps.llvm.outputs.major }} --version \
+            | tee "$RUNNER_TEMP/clang-query-version"
+      - name: List the source files
         run: |
-          jq -r --arg src "$GITHUB_WORKSPACE/src/" \
-            '.[].file | select(startswith($src))' build/compile_commands.json \
-            | grep '\.cpp$' \
-            | sort > "$RUNNER_TEMP/files"
-          wc -l < "$RUNNER_TEMP/files"
-          if [ ! -s "$RUNNER_TEMP/files" ]; then
+          jq --arg src "$GITHUB_WORKSPACE/src/" \
+            '[.[] | select((.file | startswith($src))
+                           and (.file | endswith(".cpp")))]' \
+            build/compile_commands.json > "$RUNNER_TEMP/units.json"
+          jq length "$RUNNER_TEMP/units.json"
+          if [ "$(jq length "$RUNNER_TEMP/units.json")" -eq 0 ]; then
             echo "::error::src holds no source file"
             exit 1
           fi
+      - id: entries
+        name: Restore the bodies earlier runs found
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            unit-results-tier-${{
+            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
+            github.sha }}
+          path: .unit-results
+          restore-keys: |
+            unit-results-tier-${{
+              hashFiles('.github/actions/select-changed-units/action.yml') }}-
+      - name: Select the source files whose bodies are not kept
+        uses: ./.github/actions/select-changed-units
+        with:
+          database: ${{ runner.temp }}/units.json
+          entries: .unit-results
+          identity: clang-query -p build -f query
+          identity-files: >-
+            ${{ runner.temp }}/query ${{ runner.temp }}/clang-query-version
+          output: ${{ runner.temp }}/select
+          scan-deps: clang-scan-deps-${{ steps.llvm.outputs.major }}
+      - name: Find the bodies that reach outside the process
+        run: |
+          jq -r '.[].file' "$RUNNER_TEMP/select/todo/compile_commands.json" \
+            > "$RUNNER_TEMP/files"
+          echo "Querying $(wc -l < "$RUNNER_TEMP/files") source files"
           mkdir -p bodies
           xargs -a "$RUNNER_TEMP/files" -P "$(nproc)" -I '{}' sh -c \
             'clang-query-"$1" -p build -f "$2" "$3" \
               > "bodies/$(printf %s "$3" | tr / _).out"' \
             sh "${{ steps.llvm.outputs.major }}" "$RUNNER_TEMP/query" '{}'
+          while IFS=$'\t' read -r key file; do
+            cp ".unit-results/$key" "bodies/$(printf %s "$file" | tr / _).out"
+          done < "$RUNNER_TEMP/select/hits"
+          rm -rf .unit-results
+          mkdir .unit-results
+          while IFS=$'\t' read -r key file; do
+            cp "bodies/$(printf %s "$file" | tr / _).out" ".unit-results/$key"
+          done < "$RUNNER_TEMP/select/keys"
           cat bodies/*.out
+      - name: Keep the bodies for later runs
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.entries.outputs.cache-primary-key }}
+          path: .unit-results
       - name: Upload the bodies
         uses: actions/upload-artifact@v7
         with:
@@ -2612,6 +2690,10 @@ jobs:
           python-version: '3.x'
       - name: Install LLVM
         uses: ./.github/actions/install-llvm
+        with:
+          packages: >-
+            clang-@MAJOR@ clang-tidy-@MAJOR@ clang-format-@MAJOR@ lld-@MAJOR@
+            llvm-@MAJOR@ libclang-rt-@MAJOR@-dev clang-tools-@MAJOR@
       - name: Install ctcache
         uses: ./.github/actions/install-ctcache
       - name: Create clang-tidy wrapper
@@ -2650,15 +2732,54 @@ jobs:
             echo "::error::test/src and lib/cpp hold no test file to lint"
             exit 1
           fi
-      - name: Run clang-tidy (test)
+      - name: Write clang-tidy's version
+        run: clang-tidy --version | tee "$RUNNER_TEMP/clang-tidy-version"
+      - id: entries
+        name: Restore the test files earlier runs found clean
+        uses: actions/cache/restore@v6
+        with:
+          key: >-
+            unit-results-tidy-test-${{
+            hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
+            github.sha }}
+          path: .unit-results
+          restore-keys: |
+            unit-results-tidy-test-${{
+              hashFiles('.github/actions/select-changed-units/action.yml') }}-
+      - id: select
+        name: Select the test files not found clean
+        uses: ./.github/actions/select-changed-units
+        with:
+          database: build/tidy/compile_commands.json
+          entries: .unit-results
+          identity: >-
+            run-clang-tidy -config-file=etc/clang_tidy/test_src.yml
+            -extra-arg=-ferror-limit=0 -extra-arg=-w -warnings-as-errors='*'
+          identity-files: >-
+            etc/clang_tidy/test_src.yml ${{ runner.temp }}/clang-tidy-version
+          output: ${{ runner.temp }}/select
+          scan-deps: clang-scan-deps
+      - if: steps.select.outputs.to-run != '0'
+        name: Run clang-tidy (test)
         run: |
-          run-clang-tidy -p build/tidy \
+          run-clang-tidy -p "$RUNNER_TEMP/select/todo" \
             -j "$(nproc)" \
             -clang-tidy-binary /usr/local/bin/clang-tidy-cached \
             -config-file=etc/clang_tidy/test_src.yml \
             -extra-arg=-ferror-limit=0 \
             -extra-arg=-w \
             -warnings-as-errors='*'
+      - name: Mark every test file clean for later runs
+        run: |
+          rm -rf .unit-results
+          mkdir .unit-results
+          cut -f1 "$RUNNER_TEMP/select/keys" | sed 's|^|.unit-results/|' \
+            | xargs touch
+      - name: Keep the clean test files for later runs
+        uses: actions/cache/save@v6
+        with:
+          key: ${{ steps.entries.outputs.cache-primary-key }}
+          path: .unit-results
   mypy-src:
     runs-on: ubuntu-latest
     steps:
@@ -2718,6 +2839,8 @@ jobs:
       - build-tsan
       - build-ubuntu-x86-64-clang
       - build-ubuntu-x86-64-gcc
+      - clang-include-cleaner-headers
+      - determine-testing-tier-of-source-code
       - lint-src-with-clang-tidy
       - lint-tests-with-clang-tidy
     permissions:
@@ -2730,7 +2853,7 @@ jobs:
         name: Delete superseded cache entries
         run: |
           keys=$(gh cache list --limit 1000 --json createdAt,key \
-            --jq '.[] | select(.key | test("^(ccache-build-|ctcache-)"))
+            --jq '.[] | select(.key | test("^(ccache-build-|ctcache-|unit-results-)"))
               | "\(.createdAt)\t\(.key)"' \
             | sort -r \
             | awk -F'\t' '{
