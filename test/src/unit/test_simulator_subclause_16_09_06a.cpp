@@ -7,62 +7,10 @@
 #include "fixture_simulator.h"
 #include "helpers_sequence_ticks.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_sequences.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SvaEngine, IntersectRequiresBothOperandsToMatch) {
-  EXPECT_TRUE(EvalSequenceIntersect(true, true, 5, 5));
-
-  EXPECT_FALSE(EvalSequenceIntersect(true, false, 5, 5));
-  EXPECT_FALSE(EvalSequenceIntersect(false, true, 5, 5));
-  EXPECT_FALSE(EvalSequenceIntersect(false, false, 5, 5));
-}
-
-TEST(SvaEngine, IntersectRequiresEqualMatchLengths) {
-  EXPECT_TRUE(EvalSequenceAnd(true, true));
-  EXPECT_FALSE(EvalSequenceIntersect(true, true, 4, 6));
-  EXPECT_FALSE(EvalSequenceIntersect(true, true, 6, 4));
-
-  EXPECT_TRUE(EvalSequenceIntersect(true, true, 1, 1));
-}
-
-TEST(SvaEngine, IntersectPairsEqualLengthOperandMatches) {
-  std::vector<IntersectOperandMatch> a = {
-      {1, 9}, {2, 10}, {3, 11}, {4, 12}, {5, 13}};
-  std::vector<IntersectOperandMatch> b = {{5, 13}};
-
-  auto matches = EvalSequenceIntersectMatches(a, b);
-
-  ASSERT_EQ(matches.size(), 1u);
-  EXPECT_EQ(matches[0].length, 5u);
-  EXPECT_EQ(matches[0].match_point, 13u);
-}
-
-TEST(SvaEngine, IntersectYieldsOneCompositeMatchPerEqualLengthPair) {
-  std::vector<IntersectOperandMatch> a = {{2, 5}, {3, 6}};
-  std::vector<IntersectOperandMatch> b = {{2, 5}, {3, 6}, {4, 7}};
-
-  auto matches = EvalSequenceIntersectMatches(a, b);
-
-  ASSERT_EQ(matches.size(), 2u);
-  EXPECT_EQ(matches[0].length, 2u);
-  EXPECT_EQ(matches[0].match_point, 5u);
-  EXPECT_EQ(matches[1].length, 3u);
-  EXPECT_EQ(matches[1].match_point, 6u);
-}
-
-TEST(SvaEngine, IntersectHasNoMatchWithoutAnEqualLengthPair) {
-  std::vector<IntersectOperandMatch> a = {{2, 5}, {3, 6}};
-  std::vector<IntersectOperandMatch> b = {{4, 7}, {5, 8}};
-
-  EXPECT_TRUE(EvalSequenceIntersectMatches(a, b).empty());
-
-  EXPECT_TRUE(EvalSequenceIntersectMatches(a, {}).empty());
-  EXPECT_TRUE(EvalSequenceIntersectMatches({}, b).empty());
-}
 
 TEST(SequenceIntersect, PairsTheOperandMatchesOfTheSameLength) {
   SimFixture f;

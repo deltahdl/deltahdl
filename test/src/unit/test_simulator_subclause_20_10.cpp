@@ -13,25 +13,10 @@
 #include "simulator/lowerer.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_sequences.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SeveritySystemTaskSim, SeverityLevelValues) {
-  EXPECT_EQ(static_cast<int>(AssertionSeverity::kInfo), 0);
-  EXPECT_EQ(static_cast<int>(AssertionSeverity::kWarning), 1);
-  EXPECT_EQ(static_cast<int>(AssertionSeverity::kError), 2);
-  EXPECT_EQ(static_cast<int>(AssertionSeverity::kFatal), 3);
-}
-
-TEST(SeveritySystemTaskSim, SeverityToString) {
-  EXPECT_EQ(SeverityToString(AssertionSeverity::kInfo), "INFO");
-  EXPECT_EQ(SeverityToString(AssertionSeverity::kWarning), "WARNING");
-  EXPECT_EQ(SeverityToString(AssertionSeverity::kError), "ERROR");
-  EXPECT_EQ(SeverityToString(AssertionSeverity::kFatal), "FATAL");
-}
 
 TEST(SeveritySystemTaskSim, FatalAllValidFinishNumbersStop) {
   for (int fn = 0; fn <= 2; ++fn) {

@@ -826,7 +826,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/stmt_exec_class_task.cpp
     simulator/stmt_exec_wait.cpp
     simulator/sva_engine_sampling.cpp
-    simulator/sva_engine_sequences.cpp
     simulator/vlog_startup_routines.cpp
     simulator/vpi_access_by_index.cpp
     simulator/vpi_assertion_cb.cpp

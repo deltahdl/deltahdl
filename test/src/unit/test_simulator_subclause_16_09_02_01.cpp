@@ -1,96 +1,19 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <cstdint>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_tick_bench.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SvaEngine, RepetitionZeroMin) {
-  SvaSequence seq;
-  seq.kind = SvaSequenceKind::kConsecutiveRepetition;
-  seq.rep_min = 0;
-  seq.rep_max = 2;
-  seq.expr_check = [](uint64_t v) { return v == 1; };
-
-  EXPECT_TRUE(MatchRepetition(seq, {}));
-  EXPECT_TRUE(MatchRepetition(seq, {1}));
-  EXPECT_TRUE(MatchRepetition(seq, {1, 1}));
-}
-
-TEST(SvaEngine, EmptyConcatZeroDelayLeftNoMatch) {
-  EmptyConcatResult r = ConcatEmptyMatch(EmptyConcatSide::kEmptyLeft, 0);
-  EXPECT_FALSE(r.matchable);
-}
-
-TEST(SvaEngine, EmptyConcatZeroDelayRightNoMatch) {
-  EmptyConcatResult r = ConcatEmptyMatch(EmptyConcatSide::kEmptyRight, 0);
-  EXPECT_FALSE(r.matchable);
-}
-
-TEST(SvaEngine, EmptyConcatLeftCollapsesDelay) {
-  EmptyConcatResult r = ConcatEmptyMatch(EmptyConcatSide::kEmptyLeft, 2);
-  EXPECT_TRUE(r.matchable);
-  EXPECT_EQ(r.effective_delay, 1u);
-  EXPECT_FALSE(r.append_true);
-}
-
-TEST(SvaEngine, EmptyConcatRightCollapsesDelayWithTrue) {
-  EmptyConcatResult r = ConcatEmptyMatch(EmptyConcatSide::kEmptyRight, 2);
-  EXPECT_TRUE(r.matchable);
-  EXPECT_EQ(r.effective_delay, 1u);
-  EXPECT_TRUE(r.append_true);
-}
-
-TEST(SvaEngine, EmptyAtZeroDelayNeverMatchesButFusionDoes) {
-  EXPECT_FALSE(ConcatEmptyMatch(EmptyConcatSide::kEmptyRight, 0).matchable);
-
-  SvaSequence b;
-  b.kind = SvaSequenceKind::kDelay;
-  b.delay_cycles = 0;
-  b.expr_check = [](uint64_t v) { return v == 1; };
-  EXPECT_TRUE(MatchDelaySequence(b, {1}));
-  EXPECT_FALSE(MatchDelaySequence(b, {0}));
-}
-
-TEST(SvaEngine, RangeAdmittingEmptyIsOrOfCases) {
-  EXPECT_TRUE(MatchEmptyOrNonempty(0, true, false));
-  EXPECT_TRUE(MatchEmptyOrNonempty(0, false, true));
-  EXPECT_FALSE(MatchEmptyOrNonempty(0, false, false));
-
-  EXPECT_FALSE(MatchEmptyOrNonempty(1, true, false));
-  EXPECT_TRUE(MatchEmptyOrNonempty(1, false, true));
-}
-
-TEST(SvaEngine, EmptyConcatRightMinimalDelayStillAppendsTrue) {
-  EmptyConcatResult r = ConcatEmptyMatch(EmptyConcatSide::kEmptyRight, 1);
-  EXPECT_TRUE(r.matchable);
-  EXPECT_EQ(r.effective_delay, 0u);
-  EXPECT_TRUE(r.append_true);
-}
-
-TEST(SvaEngine, RangeAdmittingEmptyBothCasesMatch) {
-  EXPECT_TRUE(MatchEmptyOrNonempty(0, true, true));
-}
-
-TEST(SvaEngine, EmptyConcatLeftMinimalDelayDoesNotAppendTrue) {
-  EmptyConcatResult r = ConcatEmptyMatch(EmptyConcatSide::kEmptyLeft, 1);
-  EXPECT_TRUE(r.matchable);
-  EXPECT_EQ(r.effective_delay, 0u);
-  EXPECT_FALSE(r.append_true);
-}
 
 std::string EmptyMatchSource(const std::string& body,
                              const std::string& drive) {

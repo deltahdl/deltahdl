@@ -322,6 +322,18 @@ TEST(GotoRepetitionRun, AnUnboundedMaximumMatchesFromTheMinimumUp) {
   ExpectCoveredRuns({{"a ##1 b[->2:$] ##1 c", FourGotoRounds(), {55, 75, 95}}});
 }
 
+TEST(GotoRepetitionRun, AGapBeforeTheFirstMatchIsAllowed) {
+  ExpectCoveredRuns(
+      {{"a ##1 b[->2] ##1 c", {"", "a", "", "b", "", "b", "c"}, {65}}});
+}
+
+TEST(ConsecutiveRepetitionRun, AnUnboundedMaximumMatchesFromAMinimumAboveOne) {
+  ExpectCoveredRuns(
+      {{"a ##1 b[*2:$] ##1 c", {"", "a", "b", "c"}, {}},
+       {"a ##1 b[*2:$] ##1 c", {"", "a", "b", "b", "c"}, {45}},
+       {"a ##1 b[*2:$] ##1 c", {"", "a", "b", "b", "b", "c"}, {55}}});
+}
+
 TEST(GotoRepetitionRun, TheClausesEquivalentFormMatchesAlike) {
   ExpectCoveredRuns({{"a ##1 b[->2:10] ##1 c", FourGotoRounds(), {55, 75, 95}},
                      {"a ##1 ((!b[*0:$] ##1 b)[*2:10]) ##1 c",

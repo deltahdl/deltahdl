@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -9,51 +8,10 @@
 #include "fixture_simulator.h"
 #include "helpers_sequence_ticks.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_sequences.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SvaEngine, NonConsecutiveRepetition) {
-  SvaSequence seq;
-  seq.kind = SvaSequenceKind::kNonConsecutiveRepetition;
-  seq.rep_min = 2;
-  seq.rep_max = 2;
-  seq.expr_check = [](uint64_t v) { return v == 1; };
-
-  EXPECT_TRUE(MatchNonConsecutiveRepetition(seq, {0, 1, 0, 1, 0}));
-  EXPECT_TRUE(MatchNonConsecutiveRepetition(seq, {1, 0, 1}));
-  EXPECT_FALSE(MatchNonConsecutiveRepetition(seq, {1, 0, 0}));
-}
-
-TEST(SvaEngine, AndRequiresBothOperandsToMatch) {
-  EXPECT_TRUE(EvalSequenceAnd(true, true));
-  EXPECT_FALSE(EvalSequenceAnd(true, false));
-  EXPECT_FALSE(EvalSequenceAnd(false, true));
-  EXPECT_FALSE(EvalSequenceAnd(false, false));
-}
-
-TEST(SvaEngine, AndEndTimeIsTheLaterOperandEndTime) {
-  SequenceAndMatch m = EvalSequenceAndMatch(true, 10, true, 12);
-  EXPECT_TRUE(m.matched);
-  EXPECT_EQ(m.end_time, 12u);
-
-  SequenceAndMatch swapped = EvalSequenceAndMatch(true, 12, true, 10);
-  EXPECT_TRUE(swapped.matched);
-  EXPECT_EQ(swapped.end_time, 12u);
-
-  SequenceAndMatch boolean = EvalSequenceAndMatch(true, 1, true, 1);
-  EXPECT_TRUE(boolean.matched);
-  EXPECT_EQ(boolean.end_time, 1u);
-
-  EXPECT_FALSE(EvalSequenceAndMatch(true, 10, false, 12).matched);
-  EXPECT_FALSE(EvalSequenceAndMatch(false, 10, true, 12).matched);
-}
-
-TEST(SvaEngine, AndFailsWhenNeitherOperandMatches) {
-  EXPECT_FALSE(EvalSequenceAndMatch(false, 10, false, 12).matched);
-}
 
 TEST(SequenceAnd, EndsWhereTheLaterOperandEnds) {
   SimFixture f;

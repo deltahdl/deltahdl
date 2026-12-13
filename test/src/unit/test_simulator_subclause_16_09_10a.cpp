@@ -8,48 +8,10 @@
 #include "fixture_simulator.h"
 #include "helpers_sequence_ticks.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_sequences.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SvaEngine, WithinContainedSubintervalMatches) {
-  auto m = EvalSequenceWithin(SequenceMatchSpan{true, 4, 10},
-                              SequenceMatchSpan{true, 3, 11});
-  EXPECT_TRUE(m.matched);
-  EXPECT_EQ(m.end_time, 11u);
-}
-
-TEST(SvaEngine, WithinRequiresBothOperandsToMatch) {
-  EXPECT_FALSE(EvalSequenceWithin(SequenceMatchSpan{false, 4, 10},
-                                  SequenceMatchSpan{true, 3, 11})
-                   .matched);
-  EXPECT_FALSE(EvalSequenceWithin(SequenceMatchSpan{true, 4, 10},
-                                  SequenceMatchSpan{false, 3, 11})
-                   .matched);
-  EXPECT_FALSE(EvalSequenceWithin(SequenceMatchSpan{false, 4, 10},
-                                  SequenceMatchSpan{false, 3, 11})
-                   .matched);
-}
-
-TEST(SvaEngine, WithinStartNoEarlierThanOuterStart) {
-  EXPECT_FALSE(EvalSequenceWithin(SequenceMatchSpan{true, 2, 10},
-                                  SequenceMatchSpan{true, 3, 11})
-                   .matched);
-  EXPECT_TRUE(EvalSequenceWithin(SequenceMatchSpan{true, 3, 10},
-                                 SequenceMatchSpan{true, 3, 11})
-                  .matched);
-}
-
-TEST(SvaEngine, WithinEndNoLaterThanOuterEnd) {
-  EXPECT_FALSE(EvalSequenceWithin(SequenceMatchSpan{true, 4, 12},
-                                  SequenceMatchSpan{true, 3, 11})
-                   .matched);
-  EXPECT_TRUE(EvalSequenceWithin(SequenceMatchSpan{true, 4, 11},
-                                 SequenceMatchSpan{true, 3, 11})
-                  .matched);
-}
 
 TEST(SequenceWithin, MatchesWhereTheInnerLiesInsideTheOuter) {
   SimFixture f;

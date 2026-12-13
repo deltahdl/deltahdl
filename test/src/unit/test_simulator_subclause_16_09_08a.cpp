@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -9,50 +8,10 @@
 #include "fixture_simulator.h"
 #include "helpers_sequence_ticks.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_sequences.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SvaEngine, SequenceOperatorIntersect) {
-  EXPECT_TRUE(EvalSequenceIntersect(true, true, 3, 3));
-
-  EXPECT_FALSE(EvalSequenceIntersect(true, true, 3, 4));
-  EXPECT_FALSE(EvalSequenceIntersect(true, false, 3, 3));
-}
-
-TEST(SvaEngine, FirstMatchHasNoMatchWhenOperandDoesNotMatch) {
-  auto fm = EvalFirstMatch({});
-  EXPECT_FALSE(fm.matched);
-  EXPECT_TRUE(fm.end_times.empty());
-}
-
-TEST(SvaEngine, FirstMatchKeepsOnlyEarliestEndingMatch) {
-  auto fm = EvalFirstMatch({5, 3, 4, 2});
-  EXPECT_TRUE(fm.matched);
-  EXPECT_EQ(fm.end_times, std::vector<uint32_t>{2});
-}
-
-TEST(SvaEngine, FirstMatchKeepsAllMatchesSharingEarliestEndTick) {
-  auto fm = EvalFirstMatch({4, 4, 6});
-  EXPECT_TRUE(fm.matched);
-  std::vector<uint32_t> expected{4, 4};
-  EXPECT_EQ(fm.end_times, expected);
-}
-
-TEST(SvaEngine, FirstMatchKeepsSingleOperandMatch) {
-  auto fm = EvalFirstMatch({7});
-  EXPECT_TRUE(fm.matched);
-  EXPECT_EQ(fm.end_times, std::vector<uint32_t>{7});
-}
-
-TEST(SvaEngine, FirstMatchRetainsAllWhenEveryMatchTiesOnSameTick) {
-  auto fm = EvalFirstMatch({3, 3, 3});
-  EXPECT_TRUE(fm.matched);
-  std::vector<uint32_t> expected{3, 3, 3};
-  EXPECT_EQ(fm.end_times, expected);
-}
 
 TEST(SequenceFirstMatch, KeepsTheEarliestEndingMatchOfAnAttempt) {
   const std::string kDrive = DriveTicks({{1}, {3, 4, 5, 6}, {}, {}, {}});

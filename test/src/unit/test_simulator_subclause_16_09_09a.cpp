@@ -9,38 +9,10 @@
 #include "fixture_simulator.h"
 #include "helpers_sequence_ticks.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_sequences.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SvaEngine, SequenceThroughout) {
-  auto check = [](uint64_t v) { return v == 1; };
-
-  std::vector<uint64_t> values = {1, 1, 1, 1};
-  EXPECT_TRUE(EvalThroughout(check, values));
-
-  values = {1, 1, 0, 1};
-  EXPECT_FALSE(EvalThroughout(check, values));
-
-  values = {0, 1, 1, 1};
-  EXPECT_FALSE(EvalThroughout(check, values));
-  values = {1, 1, 1, 0};
-  EXPECT_FALSE(EvalThroughout(check, values));
-
-  values = {1};
-  EXPECT_TRUE(EvalThroughout(check, values));
-
-  values = {0};
-  EXPECT_FALSE(EvalThroughout(check, values));
-}
-
-TEST(SvaEngine, SequenceThroughoutEmpty) {
-  std::vector<uint64_t> values;
-  auto check = [](uint64_t v) { return v == 1; };
-  EXPECT_TRUE(EvalThroughout(check, values));
-}
 
 TEST(SequenceThroughout, ConditionMustHoldAtEveryTickOfTheMatch) {
   const std::string kBody = "te1 throughout (te2 ##2 te3)";
