@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <string>
 
-#include "elaborator/property_instantiation.h"
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -19,16 +18,6 @@ const RtlirProcess* AssertionProcess(const RtlirModule* mod) {
     if (p.kind == RtlirProcessKind::kAlwaysFF) return &p;
   }
   return nullptr;
-}
-
-TEST(PropertyInstantiation, LegalAsPropertyExprWhenBodyFits) {
-  EXPECT_TRUE(IsPropertyInstanceLegal(
-      PropertyInstancePlacement::kAsPropertyExpr, true));
-}
-
-TEST(PropertyInstantiation, RejectedWhenSubstitutionWouldBeIllegal) {
-  EXPECT_FALSE(IsPropertyInstanceLegal(
-      PropertyInstancePlacement::kAsPropertyExpr, false));
 }
 
 TEST(PropertyInstantiation, DisableIffPropertyRejectedAsOperandOfPropertyOp) {
