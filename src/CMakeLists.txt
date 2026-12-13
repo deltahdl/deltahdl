@@ -215,7 +215,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/always_range.cpp
     elaborator/clock_flow.cpp
     elaborator/clock_resolution.cpp
-    elaborator/multiclock_property.cpp
     elaborator/multiclock_sequence.cpp
     elaborator/sequence_method.cpp
     elaborator/semantic_leading_clock.cpp
