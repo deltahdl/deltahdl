@@ -200,6 +200,47 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-cpp-definition-is-used:
+    needs: assert-cpp-definition-is-used-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - name: Download every shard's scan
+        uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: cpp-definition-scans
+          pattern: cpp-definition-scan-shard-*
+      - name: List the scans
+        run: ls -l cpp-definition-scans
+      - name: Assert every src definition is reached from main or the C interface
+        run: >-
+          assert-cpp-definition-is-used
+          --verbose
+          --roots-declared-in src/simulator/vpi_user.h
+          --roots-declared-in src/simulator/sv_vpi_user.h
+          --roots-declared-in src/simulator/svdpi.h
+          --roots-declared-in src/simulator/svdpi_sv31a.h
+          --roots-declared-in src/simulator/vpi_compatibility_routines.h
+          src
+          --merge cpp-definition-scans/*.json
+  assert-cpp-definition-is-used-scan:
+    name: assert-cpp-definition-is-used-scan-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -230,7 +271,9 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - name: Assert every src definition is reached from main or the C interface
+      - name: >-
+          Scan the shard's translation units (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
         run: >-
           assert-cpp-definition-is-used
           --verbose
@@ -241,7 +284,28 @@ jobs:
           --roots-declared-in src/simulator/svdpi.h
           --roots-declared-in src/simulator/svdpi_sv31a.h
           --roots-declared-in src/simulator/vpi_compatibility_routines.h
+          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+          --save cpp-definition-scan-shard-${{ matrix.shard }}.json
           src
+      - name: Upload the shard's scan
+        uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: cpp-definition-scan-shard-${{ matrix.shard }}
+          path: cpp-definition-scan-shard-${{ matrix.shard }}.json
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '1'
+          - '2'
+          - '3'
+          - '4'
+          - '5'
+          - '6'
+          - '7'
+          - '8'
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -1018,16 +1082,19 @@ jobs:
         uses: ./.github/actions/install-homebrew-formulae
         with:
           formulae: strace
-      - name: Download the unit tests
+      - name: Download every shard's unit tests
         uses: actions/download-artifact@v8
         with:
-          name: build-unit-tests-for-coverage
-          path: .
-      - name: Unpack the build tree
+          path: unit-test-builds
+          pattern: build-unit-tests-for-coverage-shard-*
+      - name: Unpack the build trees
         run: |
           mkdir -p build
-          tar -C build --zstd -xf build.tar.zst
-          rm build.tar.zst
+          ls unit-test-builds | wc -l
+          for archive in unit-test-builds/*/build.tar.zst; do
+            tar -C build --zstd -xf "$archive"
+            rm "$archive"
+          done
       - name: List the unit tests
         run: |
           grep -oP 'add_unit_test\(\K[^)]+' \
@@ -1796,6 +1863,7 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    name: build-unit-tests-for-coverage-shard-${{ matrix.shard }}
     needs: build-libdeltahdl-for-coverage-testing
     outputs:
       llvm-major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
@@ -1832,25 +1900,33 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            ccache-build-coverage-unit-tests-${{
+            ccache-build-coverage-unit-tests-shard-${{
+            matrix.shard }}-${{
             hashFiles('**/CMakeLists.txt') }}-${{
             github.sha }}
           path: .ccache
           restore-keys: |
-            ccache-build-coverage-unit-tests-${{
-              hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-unit-tests-shard-${{
+              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-unit-tests-shard-${{
+              matrix.shard }}-
             ccache-build-coverage-unit-tests-
       - name: Reset ccache statistics
         run: |
           ccache --zero-stats
           date +%s > "$RUNNER_TEMP/ccache-epoch"
-      - name: Build the unit tests
+      - name: >-
+          Build the shard's unit tests (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
         run: |
           targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
-            test/src/unit/CMakeLists.txt)
+            test/src/unit/CMakeLists.txt \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE")
           printf '%s\n' $targets | wc -l
           if [ -z "$targets" ]; then
-            echo "::error::test/src/unit/CMakeLists.txt adds no unit test"
+            echo "::error::shard ${{ matrix.shard }} holds no unit test" \
+              "test/src/unit/CMakeLists.txt adds"
             exit 1
           fi
           cmake --build build --parallel 4 --target $targets
@@ -1884,9 +1960,21 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           compression-level: 0
-          name: build-unit-tests-for-coverage
+          name: build-unit-tests-for-coverage-shard-${{ matrix.shard }}
           path: build.tar.zst
           retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
+          - '03'
+          - '04'
+          - '05'
+          - '06'
+          - '07'
   cache-googletest:
     outputs:
       archive-sha256: ${{ steps.googletest.outputs.sha256 }}
@@ -2680,6 +2768,7 @@ jobs:
   lint-tests-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
+    name: lint-tests-with-clang-tidy-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2707,12 +2796,15 @@ jobs:
         uses: actions/cache@v6
         with:
           key: >-
-            ctcache-test-${{
+            ctcache-test-shard-${{ matrix.shard }}-${{
             hashFiles('etc/clang_tidy/test_src.yml') }}-${{
             github.sha }}
           path: .ctcache
           restore-keys: |
-            ctcache-test-
+            ctcache-test-shard-${{ matrix.shard }}-${{
+              hashFiles('etc/clang_tidy/test_src.yml') }}-
+            ctcache-test-${{
+              hashFiles('etc/clang_tidy/test_src.yml') }}-
       - name: Resolve googletest
         uses: ./.github/actions/resolve-googletest
       - name: Generate compile_commands.json
@@ -2720,16 +2812,24 @@ jobs:
           cmake -B build \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: Write a compile command for every test file to lint
+      - name: Write a compile command for each of the shard's test files
         run: |
           mkdir -p build/tidy
-          jq '[.[] | select(.file | test(
-                "/(test/src/(unit|integration)|lib/cpp/test_case_markers)/.*\\.cpp$"))]' \
+          jq -r '.[] | .file | select(test(
+                "/(test/src/(unit|integration)|lib/cpp/test_case_markers)/.*\\.cpp$"))' \
+            build/compile_commands.json \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" > "$RUNNER_TEMP/shard-files"
+          jq --rawfile files "$RUNNER_TEMP/shard-files" '
+              ($files | split("\n") | map(select(. != ""))
+                | map({key: ., value: true}) | from_entries) as $chosen
+              | [.[] | select($chosen[.file])]' \
             build/compile_commands.json > build/tidy/compile_commands.json
           count=$(jq length build/tidy/compile_commands.json)
           echo "${count}"
           if [ "${count}" -eq 0 ]; then
-            echo "::error::test/src and lib/cpp hold no test file to lint"
+            echo "::error::shard ${{ matrix.shard }} holds no test file" \
+              "of test/src or lib/cpp to lint"
             exit 1
           fi
       - name: Write clang-tidy's version
@@ -2739,11 +2839,13 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            unit-results-tidy-test-${{
+            unit-results-tidy-test-shard-${{ matrix.shard }}-${{
             hashFiles('.github/actions/select-changed-units/action.yml') }}-${{
             github.sha }}
           path: .unit-results
           restore-keys: |
+            unit-results-tidy-test-shard-${{ matrix.shard }}-${{
+              hashFiles('.github/actions/select-changed-units/action.yml') }}-
             unit-results-tidy-test-${{
               hashFiles('.github/actions/select-changed-units/action.yml') }}-
       - id: select
@@ -2780,6 +2882,14 @@ jobs:
         with:
           key: ${{ steps.entries.outputs.cache-primary-key }}
           path: .unit-results
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
+          - '03'
   mypy-src:
     runs-on: ubuntu-latest
     steps:
@@ -3364,16 +3474,19 @@ jobs:
         with:
           major: ${{ needs.build-unit-tests-for-coverage.outputs.llvm-major }}
           packages: llvm-@MAJOR@
-      - name: Download the unit tests
+      - name: Download every shard's unit tests
         uses: actions/download-artifact@v8
         with:
-          name: build-unit-tests-for-coverage
-          path: .
-      - name: Unpack the build tree
+          path: unit-test-builds
+          pattern: build-unit-tests-for-coverage-shard-*
+      - name: Unpack the build trees
         run: |
           mkdir -p build
-          tar -C build --zstd -xf build.tar.zst
-          rm build.tar.zst
+          ls unit-test-builds | wc -l
+          for archive in unit-test-builds/*/build.tar.zst; do
+            tar -C build --zstd -xf "$archive"
+            rm "$archive"
+          done
       - name: List the unit tests and their cases
         run: |
           grep -oP 'add_unit_test\(\K[^)]+' \
