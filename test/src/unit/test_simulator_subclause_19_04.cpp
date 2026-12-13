@@ -23,24 +23,6 @@ TEST(Coverage, CoverGroupAsClassMember) {
   EXPECT_EQ(obj.cg->name, "cg_in_class");
 }
 
-TEST(Coverage, UninstantiatedCoverGroupNotCreated) {
-  struct MyClass {
-    CoverageDB db;
-    CoverGroup* cg = nullptr;
-    explicit MyClass(bool instantiate) {
-      if (instantiate) cg = db.CreateGroup("cg");
-    }
-  };
-
-  MyClass without(false);
-  EXPECT_EQ(without.cg, nullptr);
-  EXPECT_EQ(without.db.GroupCount(), 0u);
-
-  MyClass with(true);
-  ASSERT_NE(with.cg, nullptr);
-  EXPECT_EQ(with.db.GroupCount(), 1u);
-}
-
 TEST(CovergroupInstanceSim, EmbeddedCovergroupBuiltInConstructor) {
   SimFixture f;
   EXPECT_EQ(

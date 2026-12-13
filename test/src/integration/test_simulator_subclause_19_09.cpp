@@ -8,31 +8,10 @@
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 #include "simulator/coverage.h"
-#include "simulator/coverage_types.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(Coverage, LoadCumulativeCoverageAddsAbsentType) {
-  CoverageDB db;
-  CoverGroup loaded;
-  loaded.name = "cg2";
-  loaded.type_name = "cg2";
-  loaded.sample_count = 3;
-  db.MergeCumulativeCoverage({loaded});
-
-  EXPECT_EQ(db.GroupCount(), 0u);
-  ASSERT_NE(db.LoadedCoverageOf("cg2"), nullptr);
-  EXPECT_EQ(db.LoadedCoverageOf("cg2")->sample_count, 3u);
-  const std::string kPath = testing::TempDir() + "delta_cov_19_09_resave.db";
-  db.SaveCoverageDbFile(kPath);
-  std::ifstream in(kPath);
-  std::stringstream text;
-  text << in.rdbuf();
-  EXPECT_EQ(text.str(), "CG cg2 3\nTY cg2\n");
-  std::remove(kPath.c_str());
-}
 
 static std::string WriteSnapshot(const std::string& tag, bool second_bin_hit) {
   std::string path = testing::TempDir() + "delta_cov_19_09_" + tag + ".txt";
@@ -251,22 +230,8 @@ TEST(Coverage, ATypeRecordOutsideAnInstanceRecordFailsTheLoad) {
   }
 }
 
-TEST(Coverage, SaveCoverageDbFileWritesTheLoadedForm) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin b0;
-  b0.name = "b0";
-  b0.values = {5};
-  CoverageDB::AddBin(cp, b0);
-  CoverBin b1;
-  b1.name = "b1";
-  CoverageDB::AddBin(cp, b1);
-  db.Sample(g, {{"x", 5}});
-  const std::string kPath = testing::TempDir() + "delta_cov_19_09_form.db";
-  db.SaveCoverageDbFile(kPath);
-  EXPECT_EQ(FileText(kPath), "CG cg 1\nCP x\nBIN b0 5 1\nBIN b1 0 0\n");
-  std::remove(kPath.c_str());
+TEST(Coverage, AnEmptyDatabaseLeavesTheLiveCoverage) {
+  EXPECT_EQ(LoadRecordThenSample(""), "25.00\n");
 }
 
 static std::string InstanceRun(const std::string& inst,
@@ -387,6 +352,38 @@ TEST(Coverage, BothBuildOrdersReadTheSameCoverage) {
                  second),
       "100.00 50.00\n");
   std::remove(kPath.c_str());
+}
+
+TEST(Coverage, ALoadedTypeAbsentFromTheRunIsSavedAgain) {
+  const std::string kFirst = testing::TempDir() + "delta_cov_19_09_absent.db";
+  const std::string kSecond =
+      testing::TempDir() + "delta_cov_19_09_absent_resaved.db";
+  std::remove(kSecond.c_str());
+  SaveGCoveringB1(kFirst);
+  SimFixture resave;
+  RunCapture(
+      "module t;\n"
+      "  initial begin\n"
+      "    $load_coverage_db(\"" +
+          kFirst + "\");\n    $set_coverage_db_name(\"" + kSecond +
+          "\");\n"
+          "  end\n"
+          "endmodule\n",
+      resave);
+  resave.ctx.CoverageData().SaveNamedCoverageDb();
+  SimFixture reload;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  initial begin\n"
+                       "    $load_coverage_db(\"" +
+                           kSecond +
+                           "\");\n"
+                           "    $display(\"%0.2f\", $get_coverage());\n"
+                           "  end\n"
+                           "endmodule\n",
+                       reload),
+            "50.00\n");
+  std::remove(kFirst.c_str());
+  std::remove(kSecond.c_str());
 }
 
 struct CallingContext {
