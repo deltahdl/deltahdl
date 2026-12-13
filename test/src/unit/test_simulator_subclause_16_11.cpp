@@ -5,7 +5,6 @@
 #include <utility>
 #include <vector>
 
-#include "elaborator/sequence_match_attach.h"
 #include "fixture_simulator.h"
 #include "helpers_final_output.h"
 #include "helpers_sequence_ticks.h"
@@ -13,23 +12,6 @@
 using namespace delta;
 
 namespace {
-
-TEST(AttachedSubroutineScheduling, RegionIsReactive) {
-  EXPECT_EQ(AttachedSubroutineRegion(),
-            AttachedSubroutineSchedulingRegion::kReactive);
-}
-
-TEST(AttachedSubroutineScheduling, EvaluationDoesNotAwaitCallReturn) {
-  EXPECT_FALSE(AssertionEvalWaitsForAttachedSubroutine());
-}
-
-TEST(AttachedSubroutineScheduling, ByValueArgumentUsesSampledValues) {
-  EXPECT_TRUE(ByValueArgumentUsesSampledValuesOfUnderlying());
-}
-
-TEST(AttachedSubroutineScheduling, ByValueArgumentMatchesSequenceEvaluation) {
-  EXPECT_TRUE(ByValueArgumentValueIsConsistentWithSequenceMatch());
-}
 
 TEST(AttachedSubroutine, RunsAtTheMatchWithTheLocalsAssigned) {
   SimFixture f;

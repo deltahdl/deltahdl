@@ -1,15 +1,6 @@
 #include "elaborator/sequence_match_attach.h"
 
-#include "elaborator/sequence_degeneracy.h"
-
 namespace delta {
-
-bool IsAttachableSubroutineKind(AttachableSubroutineKind) { return true; }
-
-bool IsSequenceMatchItemAttachLegal(SequenceMatchClass seq_class) {
-  return seq_class != SequenceMatchClass::kAdmitsOnlyEmpty &&
-         seq_class != SequenceMatchClass::kAdmitsNoMatch;
-}
 
 bool IsArgPassingAllowedForAttachedCall(SubroutineArgPassing kind) {
   return kind != SubroutineArgPassing::kCopiedOut &&
@@ -33,22 +24,8 @@ bool IsLocalVarArgPassingLegal(bool local_var_in_arg_expr,
   return kind == SubroutineArgPassing::kByValueInput;
 }
 
-AttachedSubroutineSchedulingRegion AttachedSubroutineRegion() {
-  return AttachedSubroutineSchedulingRegion::kReactive;
-}
-
-bool AssertionEvalWaitsForAttachedSubroutine() { return false; }
-
-bool AttachedSubroutineRunsAtEveryEndPoint() { return true; }
-
-bool AttachedSubroutineCallsExecuteInListOrder() { return true; }
-
 bool IsByValueInputArgumentTypeAllowed(bool type_allowed_in_16_6) {
   return type_allowed_in_16_6;
 }
-
-bool ByValueArgumentUsesSampledValuesOfUnderlying() { return true; }
-
-bool ByValueArgumentValueIsConsistentWithSequenceMatch() { return true; }
 
 }  // namespace delta

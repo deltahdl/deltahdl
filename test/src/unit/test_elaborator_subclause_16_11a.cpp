@@ -5,7 +5,6 @@
 #include <string>
 #include <vector>
 
-#include "elaborator/sequence_degeneracy.h"
 #include "elaborator/sequence_match_attach.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -13,21 +12,6 @@
 using namespace delta;
 
 namespace {
-
-TEST(AttachSubroutineCall, EmptyMatchSequenceRejectsAttachment) {
-  EXPECT_FALSE(
-      IsSequenceMatchItemAttachLegal(SequenceMatchClass::kAdmitsOnlyEmpty));
-}
-
-TEST(AttachSubroutineCall, NondegenerateSequenceAcceptsAttachment) {
-  EXPECT_TRUE(IsSequenceMatchItemAttachLegal(
-      SequenceMatchClass::kAdmitsAtLeastOneNonempty));
-}
-
-TEST(AttachSubroutineCall, DISABLED_NoMatchSequenceAcceptsAttachment) {
-  EXPECT_TRUE(
-      IsSequenceMatchItemAttachLegal(SequenceMatchClass::kAdmitsNoMatch));
-}
 
 TEST(AttachSubroutineCall, AutomaticByReferenceForbidden) {
   EXPECT_FALSE(
@@ -61,23 +45,6 @@ TEST(AttachSubroutineCall, NonLocalVarArgumentAllowsAnyPassingMode) {
       IsLocalVarArgPassingLegal(false, SubroutineArgPassing::kByConstRef));
   EXPECT_TRUE(
       IsLocalVarArgPassingLegal(false, SubroutineArgPassing::kByValueInput));
-}
-
-TEST(AttachSubroutineCall, RunsAtEveryEndPointInListOrder) {
-  EXPECT_TRUE(AttachedSubroutineRunsAtEveryEndPoint());
-  EXPECT_TRUE(AttachedSubroutineCallsExecuteInListOrder());
-}
-
-TEST(AttachSubroutineCall, AllFiveCallableKindsAreAttachable) {
-  EXPECT_TRUE(IsAttachableSubroutineKind(AttachableSubroutineKind::kTask));
-  EXPECT_TRUE(
-      IsAttachableSubroutineKind(AttachableSubroutineKind::kTaskMethod));
-  EXPECT_TRUE(
-      IsAttachableSubroutineKind(AttachableSubroutineKind::kVoidFunction));
-  EXPECT_TRUE(IsAttachableSubroutineKind(
-      AttachableSubroutineKind::kVoidFunctionMethod));
-  EXPECT_TRUE(
-      IsAttachableSubroutineKind(AttachableSubroutineKind::kSystemTask));
 }
 
 TEST(AttachSubroutineCall, EachArgIsByValueOrByReference) {
