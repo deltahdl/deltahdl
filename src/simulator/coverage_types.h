@@ -136,11 +136,6 @@ struct CrossCover {
   bool excluded_from_coverage = false;
 };
 
-struct CrossWithMatchPolicy {
-  bool require_all = false;
-  uint64_t min_count = 1;
-};
-
 struct CoverOptions {
   int32_t at_least = 1;
   int32_t weight = 1;
@@ -190,42 +185,6 @@ struct CoverGroup {
   bool collecting = true;
   CoverGroupTypeOption type_option = {};
   std::string type_name;
-};
-
-enum class TypeOptionKind : uint8_t {
-  kWeight,
-  kGoal,
-  kComment,
-  kStrobe,
-  kMergeInstances,
-  kDistributeFirst,
-  kRealInterval,
-};
-
-enum class CoverSyntacticLevel : uint8_t {
-  kCovergroup,
-  kCoverpoint,
-  kCross,
-};
-
-enum class InstanceOptionKind : uint8_t {
-  kName,
-  kWeight,
-  kGoal,
-  kComment,
-  kAtLeast,
-  kAutoBinMax,
-  kCrossNumPrintMissing,
-  kCrossRetainAutoBins,
-  kDetectOverlap,
-  kPerInstance,
-  kGetInstCoverage,
-};
-
-enum class CrossSampleOutcome : uint8_t {
-  kCounted,
-  kIgnored,
-  kIllegalError,
 };
 
 }  // namespace delta
