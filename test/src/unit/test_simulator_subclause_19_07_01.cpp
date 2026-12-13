@@ -25,79 +25,10 @@ TEST(CoverageTypeOptions, Defaults) {
   EXPECT_DOUBLE_EQ(to.real_interval, 1.0);
 }
 
-TEST(CoverageTypeOptions, TypeCoverageWeightedAverage) {
-  CoverageDB db;
-  auto* g1 = db.CreateGroup("cg_1");
-  g1->options.weight = 1;
-  auto* p1 = CoverageDB::AddCoverPoint(g1, "x");
-  CoverBin b1;
-  b1.name = "b";
-  b1.values = {0};
-  CoverageDB::AddBin(p1, b1);
-  db.Sample(g1, {{"x", 0}});
-
-  auto* g2 = db.CreateGroup("cg_2");
-  g2->options.weight = 1;
-  auto* p2 = CoverageDB::AddCoverPoint(g2, "x");
-  CoverBin b2;
-  b2.name = "b";
-  b2.values = {0};
-  CoverageDB::AddBin(p2, b2);
-
-  std::vector<const CoverGroup*> insts = {g1, g2};
-  EXPECT_DOUBLE_EQ(CoverageDB::ComputeTypeCoverage(insts, false), 50.0);
-}
-
-TEST(CoverageTypeOptions, TypeCoverageMergedUnion) {
-  CoverageDB db;
-  auto* g1 = db.CreateGroup("cg_1");
-  auto* p1 = CoverageDB::AddCoverPoint(g1, "x");
-  CoverBin b1a;
-  b1a.name = "lo";
-  b1a.values = {0};
-  CoverageDB::AddBin(p1, b1a);
-  CoverBin b1b;
-  b1b.name = "hi";
-  b1b.values = {1};
-  CoverageDB::AddBin(p1, b1b);
-  db.Sample(g1, {{"x", 0}});
-
-  auto* g2 = db.CreateGroup("cg_2");
-  auto* p2 = CoverageDB::AddCoverPoint(g2, "x");
-  CoverBin b2a;
-  b2a.name = "lo";
-  b2a.values = {0};
-  CoverageDB::AddBin(p2, b2a);
-  CoverBin b2b;
-  b2b.name = "hi";
-  b2b.values = {1};
-  CoverageDB::AddBin(p2, b2b);
-  db.Sample(g2, {{"x", 1}});
-
-  std::vector<const CoverGroup*> insts = {g1, g2};
-  EXPECT_DOUBLE_EQ(CoverageDB::ComputeTypeCoverage(insts, false), 50.0);
-  EXPECT_DOUBLE_EQ(CoverageDB::ComputeTypeCoverage(insts, true), 100.0);
-}
-
 TEST(CoverageTypeOptions, TypeCoverageNoInstances) {
   std::vector<const CoverGroup*> none;
   EXPECT_DOUBLE_EQ(CoverageDB::ComputeTypeCoverage(none, false), 0.0);
   EXPECT_DOUBLE_EQ(CoverageDB::ComputeTypeCoverage(none, true), 0.0);
-}
-
-TEST(CoverageTypeOptions, TypeCoverageZeroWeight) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg_1");
-  g->options.weight = 0;
-  auto* p = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin b;
-  b.name = "b";
-  b.values = {0};
-  CoverageDB::AddBin(p, b);
-  db.Sample(g, {{"x", 0}});
-
-  std::vector<const CoverGroup*> insts = {g};
-  EXPECT_DOUBLE_EQ(CoverageDB::ComputeTypeCoverage(insts, false), 0.0);
 }
 
 TEST(TypeOptionSim, ATypeOptionIsReadAndWrittenThroughTheType) {

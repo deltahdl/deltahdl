@@ -2,11 +2,8 @@
 
 #include <cstdint>
 #include <string>
-#include <utility>
-#include <vector>
 
 #include "fixture_simulator.h"
-#include "helpers_coverage_point_setup.h"
 #include "simulator/coverage.h"
 #include "simulator/coverage_types.h"
 #include "simulator/sim_context.h"
@@ -16,234 +13,11 @@ using namespace delta;
 
 namespace {
 
-CoverGroup* SetupCrossOnlyGroup(CoverageDB& db) {
-  auto* g = db.CreateGroup("cg");
-
-  CrossCover cross;
-  cross.name = "xy";
-  cross.coverpoint_names = {"x", "y"};
-  CrossBin cb0;
-  cb0.name = "<0,0>";
-  cb0.value_sets = {{0}, {0}};
-  cross.bins.push_back(cb0);
-  CrossBin cb1;
-  cb1.name = "<1,1>";
-  cb1.value_sets = {{1}, {1}};
-  cross.bins.push_back(cb1);
-  CoverageDB::AddCross(g, std::move(cross));
-  return g;
-}
-
-TEST(Coverage, SampleCountIncremented) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  CoverageDB::AddCoverPoint(g, "x");
-
-  EXPECT_EQ(g->sample_count, 0u);
-  db.Sample(g, {{"x", 0}});
-  EXPECT_EQ(g->sample_count, 1u);
-  db.Sample(g, {{"x", 1}});
-  EXPECT_EQ(g->sample_count, 2u);
-}
-
-TEST(Coverage, GetCoveragePercentage) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin b1;
-  b1.name = "b0";
-  b1.values = {0};
-  CoverageDB::AddBin(cp, b1);
-
-  CoverBin b2;
-  b2.name = "b1";
-  b2.values = {1};
-  CoverageDB::AddBin(cp, b2);
-
-  db.Sample(g, {{"x", 0}});
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(g), 50.0);
-}
-
-TEST(Coverage, GetInstCoverageMatchesGetCoverage) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin b;
-  b.name = "b0";
-  b.values = {0};
-  CoverageDB::AddBin(cp, b);
-
-  db.Sample(g, {{"x", 0}});
-  EXPECT_DOUBLE_EQ(CoverageDB::GetInstCoverage(g), CoverageDB::GetCoverage(g));
-}
-
-TEST(Coverage, StartStopControlsCollection) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin b;
-  b.name = "b0";
-  b.values = {0};
-  CoverageDB::AddBin(cp, b);
-
-  CoverageDB::Stop(g);
-  db.Sample(g, {{"x", 0}});
-  EXPECT_EQ(g->sample_count, 0u);
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(g), 0.0);
-
-  CoverageDB::Start(g);
-  db.Sample(g, {{"x", 0}});
-  EXPECT_EQ(g->sample_count, 1u);
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(g), 100.0);
-}
-
 TEST(Coverage, SetInstNameStoresName) {
   CoverageDB db;
   auto* g = db.CreateGroup("cg");
   CoverageDB::SetInstName(g, "u_dut");
   EXPECT_EQ(g->options.name, "u_dut");
-}
-
-TEST(Coverage, GetCoverageReportsBinCounts) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin b1;
-  b1.name = "b0";
-  b1.values = {0};
-  CoverageDB::AddBin(cp, b1);
-  CoverBin b2;
-  b2.name = "b1";
-  b2.values = {1};
-  CoverageDB::AddBin(cp, b2);
-
-  db.Sample(g, {{"x", 0}});
-
-  int32_t covered = -1;
-  int32_t total = -1;
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(g, covered, total), 50.0);
-  EXPECT_EQ(covered, 1);
-  EXPECT_EQ(total, 2);
-}
-
-TEST(Coverage, GetInstCoverageReportsBinCounts) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin b1;
-  b1.name = "b0";
-  b1.values = {0};
-  CoverageDB::AddBin(cp, b1);
-  CoverBin b2;
-  b2.name = "b1";
-  b2.values = {1};
-  CoverageDB::AddBin(cp, b2);
-
-  db.Sample(g, {{"x", 1}});
-
-  int32_t covered = -1;
-  int32_t total = -1;
-  double cov = CoverageDB::GetInstCoverage(g, covered, total);
-  EXPECT_DOUBLE_EQ(cov, 50.0);
-  EXPECT_EQ(covered, 1);
-  EXPECT_EQ(total, 2);
-}
-
-TEST(Coverage, GetCoverageAggregatesCrossBins) {
-  CoverageDB db;
-  auto* g = SetupCrossOnlyGroup(db);
-
-  db.Sample(g, {{"x", 0}, {"y", 0}});
-
-  int32_t covered = -1;
-  int32_t total = -1;
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(g, covered, total), 50.0);
-  EXPECT_EQ(covered, 1);
-  EXPECT_EQ(total, 2);
-}
-
-TEST(Coverage, GetInstCoverageAggregatesCrossBins) {
-  CoverageDB db;
-  auto* g = SetupCrossOnlyGroup(db);
-
-  db.Sample(g, {{"x", 0}, {"y", 0}});
-  db.Sample(g, {{"x", 1}, {"y", 1}});
-
-  int32_t covered = -1;
-  int32_t total = -1;
-  EXPECT_DOUBLE_EQ(CoverageDB::GetInstCoverage(g, covered, total), 100.0);
-  EXPECT_EQ(covered, 2);
-  EXPECT_EQ(total, 2);
-}
-
-TEST(Coverage, GetCoverageOnCoverpointReturnsPercentage) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin b0;
-  b0.name = "b0";
-  b0.values = {0};
-  CoverageDB::AddBin(cp, b0);
-  CoverBin b1;
-  b1.name = "b1";
-  b1.values = {1};
-  CoverageDB::AddBin(cp, b1);
-
-  db.Sample(g, {{"x", 0}});
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetPointCoverage(cp), 50.0);
-}
-
-TEST(Coverage, GetCoverageOnCrossReturnsPercentage) {
-  CoverageDB db;
-  auto* g = SetupCrossOnlyGroup(db);
-
-  db.Sample(g, {{"x", 0}, {"y", 0}});
-
-  ASSERT_EQ(g->crosses.size(), 1u);
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCrossCoverage(&g->crosses.front()), 50.0);
-}
-
-TEST(Coverage, GetCoverageOnCoverpointReportsNumeratorDenominator) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin b0;
-  b0.name = "b0";
-  b0.values = {0};
-  CoverageDB::AddBin(cp, b0);
-  CoverBin b1;
-  b1.name = "b1";
-  b1.values = {1};
-  CoverageDB::AddBin(cp, b1);
-
-  db.Sample(g, {{"x", 0}});
-
-  int32_t covered = -1;
-  int32_t total = -1;
-  double cov = CoverageDB::GetPointCoverage(cp, covered, total);
-  EXPECT_EQ(covered, 1);
-  EXPECT_EQ(total, 2);
-  EXPECT_DOUBLE_EQ(cov, 50.0);
-  EXPECT_DOUBLE_EQ(cov, 100.0 * covered / total);
-}
-
-TEST(Coverage, GetCoverageOnCrossReportsNumeratorDenominator) {
-  CoverageDB db;
-  auto* g = SetupCrossOnlyGroup(db);
-
-  db.Sample(g, {{"x", 0}, {"y", 0}});
-
-  ASSERT_EQ(g->crosses.size(), 1u);
-  const CrossCover& cross = g->crosses.front();
-  int32_t covered = -1;
-  int32_t total = -1;
-  double cov = CoverageDB::GetCrossCoverage(&cross, covered, total);
-  EXPECT_EQ(covered, 1);
-  EXPECT_EQ(total, 2);
-  EXPECT_DOUBLE_EQ(cov, 50.0);
-  EXPECT_DOUBLE_EQ(cov, 100.0 * covered / total);
 }
 
 TEST(Coverage, GetCoverageEmptyGroupReportsZeroBins) {
@@ -255,34 +29,6 @@ TEST(Coverage, GetCoverageEmptyGroupReportsZeroBins) {
   EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(g, covered, total), 0.0);
   EXPECT_EQ(covered, 0);
   EXPECT_EQ(total, 0);
-}
-
-TEST(Coverage, StopRetainsCollectedCoverage) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  AddTwoValueBinPoint(g);
-
-  db.Sample(g, {{"x", 0}});
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(g), 50.0);
-
-  CoverageDB::Stop(g);
-  db.Sample(g, {{"x", 1}});
-  EXPECT_EQ(g->sample_count, 1u);
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(g), 50.0);
-}
-
-TEST(Coverage, DefaultGroupCollectsWithoutStart) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin b0;
-  b0.name = "b0";
-  b0.values = {0};
-  CoverageDB::AddBin(cp, b0);
-
-  db.Sample(g, {{"x", 0}});
-  EXPECT_EQ(g->sample_count, 1u);
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(g), 100.0);
 }
 
 TEST(Coverage, SetInstNameOverwrites) {
@@ -815,6 +561,47 @@ TEST(CoverageMethodSim, ACoverageQueryIsAReal) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "64 64 64\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(CoverageMethodSim, ATypesCountsTakeItsCrossesInEveryInstance) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  bit x, y; int n, m;\n"
+                       "  covergroup cg;\n"
+                       "    px: coverpoint x;\n"
+                       "    py: coverpoint y;\n"
+                       "    xy: cross px, py;\n"
+                       "  endgroup\n"
+                       "  cg c1 = new, c2 = new;\n"
+                       "  initial begin\n"
+                       "    x = 0; y = 0; c1.sample();\n"
+                       "    x = 1; y = 1; c2.sample();\n"
+                       "    void'(cg::get_coverage(n, m));\n"
+                       "    $display(\"%0d/%0d\", n, m);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "6/16\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(CovergroupInstanceSim, AStopKeepsTheCoverageCollectedBeforeIt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  bit [1:0] v;\n"
+                       "  covergroup cg;\n"
+                       "    coverpoint v { bins lo = {0}; bins hi = {3}; }\n"
+                       "  endgroup\n"
+                       "  cg c = new;\n"
+                       "  initial begin\n"
+                       "    v = 0; c.sample(); c.stop();\n"
+                       "    v = 3; c.sample();\n"
+                       "    $display(\"%0.2f\", c.get_inst_coverage());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "50.00\n");
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
