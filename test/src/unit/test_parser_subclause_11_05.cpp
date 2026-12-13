@@ -150,7 +150,6 @@ TEST(OperatorAndExpressionParsing, SimpleOperandIdentifier) {
   EXPECT_FALSE(r.has_errors);
   auto* rhs = FirstInitialRHS(r);
   ASSERT_NE(rhs, nullptr);
-  EXPECT_TRUE(IsSimpleOperand(rhs));
   EXPECT_FALSE(rhs->is_parenthesized);
 }
 
@@ -163,7 +162,7 @@ TEST(OperatorAndExpressionParsing, SimpleOperandBitSelect) {
   auto* rhs = FirstInitialRHS(r);
   ASSERT_NE(rhs, nullptr);
   EXPECT_EQ(rhs->kind, ExprKind::kSelect);
-  EXPECT_TRUE(IsSimpleOperand(rhs));
+  EXPECT_FALSE(rhs->is_parenthesized);
 }
 
 TEST(OperatorAndExpressionParsing, SimpleOperandPartSelect) {
@@ -175,7 +174,7 @@ TEST(OperatorAndExpressionParsing, SimpleOperandPartSelect) {
   auto* rhs = FirstInitialRHS(r);
   ASSERT_NE(rhs, nullptr);
   EXPECT_EQ(rhs->kind, ExprKind::kSelect);
-  EXPECT_TRUE(IsSimpleOperand(rhs));
+  EXPECT_FALSE(rhs->is_parenthesized);
 }
 
 TEST(OperatorAndExpressionParsing, SimpleOperandUnpackedArrayElement) {
@@ -186,7 +185,8 @@ TEST(OperatorAndExpressionParsing, SimpleOperandUnpackedArrayElement) {
       "endmodule\n");
   auto* rhs = FirstInitialRHS(r);
   ASSERT_NE(rhs, nullptr);
-  EXPECT_TRUE(IsSimpleOperand(rhs));
+  EXPECT_EQ(rhs->kind, ExprKind::kSelect);
+  EXPECT_FALSE(rhs->is_parenthesized);
 }
 
 TEST(OperatorAndExpressionParsing, SimpleOperandConcatenation) {
@@ -198,7 +198,7 @@ TEST(OperatorAndExpressionParsing, SimpleOperandConcatenation) {
   auto* rhs = FirstInitialRHS(r);
   ASSERT_NE(rhs, nullptr);
   EXPECT_EQ(rhs->kind, ExprKind::kConcatenation);
-  EXPECT_TRUE(IsSimpleOperand(rhs));
+  EXPECT_FALSE(rhs->is_parenthesized);
 }
 
 TEST(OperatorAndExpressionParsing, SimpleOperandFunctionCall) {
@@ -209,7 +209,7 @@ TEST(OperatorAndExpressionParsing, SimpleOperandFunctionCall) {
   auto* rhs = FirstInitialRHS(r);
   ASSERT_NE(rhs, nullptr);
   EXPECT_EQ(rhs->kind, ExprKind::kCall);
-  EXPECT_TRUE(IsSimpleOperand(rhs));
+  EXPECT_FALSE(rhs->is_parenthesized);
 }
 
 TEST(OperatorAndExpressionParsing, SimpleOperandIntegerLiteral) {
@@ -220,7 +220,7 @@ TEST(OperatorAndExpressionParsing, SimpleOperandIntegerLiteral) {
   auto* rhs = FirstInitialRHS(r);
   ASSERT_NE(rhs, nullptr);
   EXPECT_EQ(rhs->kind, ExprKind::kIntegerLiteral);
-  EXPECT_TRUE(IsSimpleOperand(rhs));
+  EXPECT_FALSE(rhs->is_parenthesized);
 }
 
 TEST(OperatorAndExpressionParsing, ParenthesizedExpressionIsNotSimpleOperand) {
@@ -234,7 +234,6 @@ TEST(OperatorAndExpressionParsing, ParenthesizedExpressionIsNotSimpleOperand) {
   ASSERT_NE(rhs, nullptr);
   EXPECT_EQ(rhs->kind, ExprKind::kBinary);
   EXPECT_TRUE(rhs->is_parenthesized);
-  EXPECT_FALSE(IsSimpleOperand(rhs));
 }
 
 TEST(OperatorAndExpressionParsing, BinaryExpressionIsNotSimpleOperand) {
@@ -246,7 +245,6 @@ TEST(OperatorAndExpressionParsing, BinaryExpressionIsNotSimpleOperand) {
   ASSERT_NE(rhs, nullptr);
   EXPECT_EQ(rhs->kind, ExprKind::kBinary);
   EXPECT_FALSE(rhs->is_parenthesized);
-  EXPECT_FALSE(IsSimpleOperand(rhs));
 }
 
 TEST(OperatorAndExpressionParsing, ParenthesizedPrimaryIsNotSimpleOperand) {
@@ -259,7 +257,6 @@ TEST(OperatorAndExpressionParsing, ParenthesizedPrimaryIsNotSimpleOperand) {
   ASSERT_NE(rhs, nullptr);
   EXPECT_EQ(rhs->kind, ExprKind::kIdentifier);
   EXPECT_TRUE(rhs->is_parenthesized);
-  EXPECT_FALSE(IsSimpleOperand(rhs));
 }
 
 TEST(OperatorAndExpressionParsing,
@@ -274,10 +271,8 @@ TEST(OperatorAndExpressionParsing,
   ASSERT_NE(rhs->lhs, nullptr);
   ASSERT_NE(rhs->rhs, nullptr);
   EXPECT_EQ(rhs->lhs->kind, ExprKind::kBinary);
-  EXPECT_FALSE(IsSimpleOperand(rhs->lhs));
   EXPECT_EQ(rhs->rhs->kind, ExprKind::kBinary);
   EXPECT_TRUE(rhs->rhs->is_parenthesized);
-  EXPECT_FALSE(IsSimpleOperand(rhs->rhs));
 }
 
 TEST(OperatorAndExpressionParsing, PartSelectOfPackedArrayAsOperand) {
@@ -303,7 +298,7 @@ TEST(OperatorAndExpressionParsing, SimpleOperandReplication) {
   auto* rhs = FirstInitialRHS(r);
   ASSERT_NE(rhs, nullptr);
   EXPECT_EQ(rhs->kind, ExprKind::kReplicate);
-  EXPECT_TRUE(IsSimpleOperand(rhs));
+  EXPECT_FALSE(rhs->is_parenthesized);
 }
 
 TEST(OperatorAndExpressionParsing, SimpleOperandSystemFunctionCallPrimary) {
@@ -314,7 +309,7 @@ TEST(OperatorAndExpressionParsing, SimpleOperandSystemFunctionCallPrimary) {
   auto* rhs = FirstInitialRHS(r);
   ASSERT_NE(rhs, nullptr);
   EXPECT_EQ(rhs->kind, ExprKind::kSystemCall);
-  EXPECT_TRUE(IsSimpleOperand(rhs));
+  EXPECT_FALSE(rhs->is_parenthesized);
 }
 
 }  // namespace

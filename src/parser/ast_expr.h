@@ -135,39 +135,6 @@ inline std::string EnclosingScopedName(const Expr& id) {
   return name;
 }
 
-inline bool IsSimpleOperand(const Expr* e) {
-  if (e == nullptr) return false;
-  if (e->is_parenthesized) return false;
-  switch (e->kind) {
-    case ExprKind::kIntegerLiteral:
-    case ExprKind::kRealLiteral:
-    case ExprKind::kTimeLiteral:
-    case ExprKind::kStringLiteral:
-    case ExprKind::kUnbasedUnsizedLiteral:
-    case ExprKind::kIdentifier:
-    case ExprKind::kSelect:
-    case ExprKind::kMemberAccess:
-    case ExprKind::kCall:
-    case ExprKind::kSystemCall:
-    case ExprKind::kConcatenation:
-    case ExprKind::kReplicate:
-    case ExprKind::kAssignmentPattern:
-    case ExprKind::kCast:
-    case ExprKind::kStreamingConcat:
-    case ExprKind::kTypeRef:
-    case ExprKind::kTagged:
-      return true;
-    case ExprKind::kUnary:
-    case ExprKind::kBinary:
-    case ExprKind::kTernary:
-    case ExprKind::kPostfixUnary:
-    case ExprKind::kInside:
-    case ExprKind::kMinTypMax:
-      return false;
-  }
-  return false;
-}
-
 inline bool IsSignedLiteral(std::string_view text) {
   auto tick = text.find('\'');
   if (tick == std::string_view::npos) return true;
