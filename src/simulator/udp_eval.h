@@ -23,7 +23,6 @@ class UdpEvalState {
  private:
   const UdpDecl& decl_;
   char output_;
-  std::vector<char> prev_inputs_;
 };
 
 }  // namespace delta

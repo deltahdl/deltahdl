@@ -3,7 +3,6 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
-#include <utility>
 #include <vector>
 
 #include "parser/ast_specify.h"
@@ -87,11 +86,9 @@ char UdpEvalState::Evaluate(const std::vector<char>& inputs) {
     if (!MatchAllLevels(row, coerced)) continue;
     if (!MatchState(decl_, row, output_)) continue;
     output_ = ResolveOutput(row.output, output_);
-    prev_inputs_ = std::move(coerced);
     return output_;
   }
   output_ = 'x';
-  prev_inputs_ = std::move(coerced);
   return output_;
 }
 
@@ -151,7 +148,6 @@ char UdpEvalState::EvaluateWithEdge(const std::vector<char>& new_inputs,
     output_ = 'x';
   }
 
-  prev_inputs_ = std::move(coerced_new);
   return output_;
 }
 
