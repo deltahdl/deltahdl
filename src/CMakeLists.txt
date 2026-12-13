@@ -213,7 +213,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/checker_procedures.cpp
     elaborator/nexttime_index.cpp
     elaborator/always_range.cpp
-    elaborator/eventually_range.cpp
     elaborator/clock_flow.cpp
     elaborator/clock_resolution.cpp
     elaborator/multiclock_property.cpp

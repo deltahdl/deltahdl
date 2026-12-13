@@ -2,7 +2,6 @@
 
 #include <string>
 
-#include "elaborator/eventually_range.h"
 #include "fixture_elaborator.h"
 #include "helpers_bracketed_operand_places.h"
 #include "helpers_reported_error.h"
@@ -10,18 +9,6 @@
 using namespace delta;
 
 namespace {
-
-TEST(EventuallyRange, WeakEventuallyAllowsBoundedRange) {
-  EXPECT_TRUE(IsEventuallyRangeWellFormed(MakeEventuallyBound(5), false));
-}
-
-TEST(EventuallyRange, WeakEventuallyRejectsUnboundedMaximum) {
-  EXPECT_FALSE(IsEventuallyRangeWellFormed(MakeEventuallyDollar(), false));
-}
-
-TEST(EventuallyRange, StrongEventuallyAllowsUnboundedMaximum) {
-  EXPECT_TRUE(IsEventuallyRangeWellFormed(MakeEventuallyDollar(), true));
-}
 
 TEST(EventuallyRangeElaboration, ANegativeParameterBoundIsReported) {
   const char* const kReport =
