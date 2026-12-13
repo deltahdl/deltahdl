@@ -12,76 +12,6 @@ namespace delta {
 
 bool CoverageDB::OptionWeightValid(int32_t weight) { return weight >= 0; }
 
-bool CoverageDB::OptionSpecifiedMoreThanOnce(
-    const std::vector<InstanceOptionKind>& assigned) {
-  for (size_t i = 0; i < assigned.size(); ++i) {
-    for (size_t j = i + 1; j < assigned.size(); ++j) {
-      if (assigned[i] == assigned[j]) return true;
-    }
-  }
-  return false;
-}
-
-bool CoverageDB::OptionAllowedAt(InstanceOptionKind kind,
-                                 CoverSyntacticLevel level) {
-  switch (kind) {
-    case InstanceOptionKind::kWeight:
-    case InstanceOptionKind::kGoal:
-    case InstanceOptionKind::kComment:
-    case InstanceOptionKind::kAtLeast:
-      return true;
-    case InstanceOptionKind::kAutoBinMax:
-    case InstanceOptionKind::kDetectOverlap:
-      return level != CoverSyntacticLevel::kCross;
-    case InstanceOptionKind::kCrossNumPrintMissing:
-    case InstanceOptionKind::kCrossRetainAutoBins:
-      return level != CoverSyntacticLevel::kCoverpoint;
-    case InstanceOptionKind::kName:
-    case InstanceOptionKind::kPerInstance:
-    case InstanceOptionKind::kGetInstCoverage:
-      return level == CoverSyntacticLevel::kCovergroup;
-  }
-  return false;
-}
-
-bool CoverageDB::OptionDefaultsToLowerLevels(InstanceOptionKind kind) {
-  switch (kind) {
-    case InstanceOptionKind::kAtLeast:
-    case InstanceOptionKind::kAutoBinMax:
-    case InstanceOptionKind::kCrossNumPrintMissing:
-    case InstanceOptionKind::kCrossRetainAutoBins:
-    case InstanceOptionKind::kDetectOverlap:
-      return true;
-    case InstanceOptionKind::kName:
-    case InstanceOptionKind::kWeight:
-    case InstanceOptionKind::kGoal:
-    case InstanceOptionKind::kComment:
-    case InstanceOptionKind::kPerInstance:
-    case InstanceOptionKind::kGetInstCoverage:
-      return false;
-  }
-  return false;
-}
-
-bool CoverageDB::OptionSettableProcedurally(InstanceOptionKind kind) {
-  switch (kind) {
-    case InstanceOptionKind::kPerInstance:
-    case InstanceOptionKind::kGetInstCoverage:
-    case InstanceOptionKind::kAutoBinMax:
-    case InstanceOptionKind::kDetectOverlap:
-    case InstanceOptionKind::kCrossRetainAutoBins:
-      return false;
-    case InstanceOptionKind::kName:
-    case InstanceOptionKind::kWeight:
-    case InstanceOptionKind::kGoal:
-    case InstanceOptionKind::kComment:
-    case InstanceOptionKind::kAtLeast:
-    case InstanceOptionKind::kCrossNumPrintMissing:
-      return true;
-  }
-  return false;
-}
-
 namespace {
 
 struct MergedBin {
@@ -234,32 +164,6 @@ double CoverageDB::ComputeCrossTypeCoverage(
   TallyMergedBins(bins, total, covered);
   if (total == 0) return 100.0;
   return 100.0 * static_cast<double>(covered) / static_cast<double>(total);
-}
-
-bool CoverageDB::TypeOptionAllowedAt(TypeOptionKind kind,
-                                     CoverSyntacticLevel level) {
-  switch (kind) {
-    case TypeOptionKind::kWeight:
-    case TypeOptionKind::kGoal:
-    case TypeOptionKind::kComment:
-      return true;
-    case TypeOptionKind::kStrobe:
-    case TypeOptionKind::kMergeInstances:
-    case TypeOptionKind::kDistributeFirst:
-      return level == CoverSyntacticLevel::kCovergroup;
-    case TypeOptionKind::kRealInterval:
-      return level != CoverSyntacticLevel::kCross;
-  }
-  return false;
-}
-
-bool CoverageDB::TypeOptionDefaultsToLowerLevels(TypeOptionKind kind) {
-  return kind == TypeOptionKind::kRealInterval;
-}
-
-bool CoverageDB::TypeOptionSettableProcedurally(TypeOptionKind kind) {
-  return kind != TypeOptionKind::kStrobe &&
-         kind != TypeOptionKind::kRealInterval;
 }
 
 }  // namespace delta

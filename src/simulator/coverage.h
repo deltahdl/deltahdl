@@ -291,25 +291,8 @@ class CoverageDB {
 
   static bool OptionWeightValid(int32_t weight);
 
-  static bool OptionSpecifiedMoreThanOnce(
-      const std::vector<InstanceOptionKind>& assigned);
-
-  static bool OptionAllowedAt(InstanceOptionKind kind,
-                              CoverSyntacticLevel level);
-
-  static bool OptionDefaultsToLowerLevels(InstanceOptionKind kind);
-
-  static bool OptionSettableProcedurally(InstanceOptionKind kind);
-
   static double ComputeTypeCoverage(
       const std::vector<const CoverGroup*>& instances, bool merge_instances);
-
-  static bool TypeOptionAllowedAt(TypeOptionKind kind,
-                                  CoverSyntacticLevel level);
-
-  static bool TypeOptionDefaultsToLowerLevels(TypeOptionKind kind);
-
-  static bool TypeOptionSettableProcedurally(TypeOptionKind kind);
 
   static bool CovergroupCoverageDenominatorZero(const CoverGroup* group);
 

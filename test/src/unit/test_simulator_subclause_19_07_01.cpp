@@ -79,48 +79,6 @@ TEST(CoverageTypeOptions, TypeCoverageMergedUnion) {
   EXPECT_DOUBLE_EQ(CoverageDB::ComputeTypeCoverage(insts, true), 100.0);
 }
 
-TEST(CoverageTypeOptions, AllowedSyntacticLevels) {
-  using K = TypeOptionKind;
-  using L = CoverSyntacticLevel;
-
-  for (K k : {K::kWeight, K::kGoal, K::kComment}) {
-    EXPECT_TRUE(CoverageDB::TypeOptionAllowedAt(k, L::kCovergroup));
-    EXPECT_TRUE(CoverageDB::TypeOptionAllowedAt(k, L::kCoverpoint));
-    EXPECT_TRUE(CoverageDB::TypeOptionAllowedAt(k, L::kCross));
-  }
-
-  for (K k : {K::kStrobe, K::kMergeInstances, K::kDistributeFirst}) {
-    EXPECT_TRUE(CoverageDB::TypeOptionAllowedAt(k, L::kCovergroup));
-    EXPECT_FALSE(CoverageDB::TypeOptionAllowedAt(k, L::kCoverpoint));
-    EXPECT_FALSE(CoverageDB::TypeOptionAllowedAt(k, L::kCross));
-  }
-
-  EXPECT_TRUE(
-      CoverageDB::TypeOptionAllowedAt(K::kRealInterval, L::kCovergroup));
-  EXPECT_TRUE(
-      CoverageDB::TypeOptionAllowedAt(K::kRealInterval, L::kCoverpoint));
-  EXPECT_FALSE(CoverageDB::TypeOptionAllowedAt(K::kRealInterval, L::kCross));
-}
-
-TEST(CoverageTypeOptions, OnlyRealIntervalDefaultsDown) {
-  using K = TypeOptionKind;
-  EXPECT_TRUE(CoverageDB::TypeOptionDefaultsToLowerLevels(K::kRealInterval));
-  for (K k : {K::kWeight, K::kGoal, K::kComment, K::kStrobe, K::kMergeInstances,
-              K::kDistributeFirst}) {
-    EXPECT_FALSE(CoverageDB::TypeOptionDefaultsToLowerLevels(k));
-  }
-}
-
-TEST(CoverageTypeOptions, ProceduralSettability) {
-  using K = TypeOptionKind;
-  EXPECT_FALSE(CoverageDB::TypeOptionSettableProcedurally(K::kStrobe));
-  EXPECT_FALSE(CoverageDB::TypeOptionSettableProcedurally(K::kRealInterval));
-  for (K k : {K::kWeight, K::kGoal, K::kComment, K::kMergeInstances,
-              K::kDistributeFirst}) {
-    EXPECT_TRUE(CoverageDB::TypeOptionSettableProcedurally(k));
-  }
-}
-
 TEST(CoverageTypeOptions, TypeCoverageNoInstances) {
   std::vector<const CoverGroup*> none;
   EXPECT_DOUBLE_EQ(CoverageDB::ComputeTypeCoverage(none, false), 0.0);
