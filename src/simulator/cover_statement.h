@@ -3,8 +3,6 @@
 #include <cstdint>
 #include <vector>
 
-#include "common/types.h"
-
 namespace delta {
 
 enum class CoverStatementCategory : uint8_t {
@@ -33,12 +31,6 @@ inline std::uint64_t CoverPropertyVacuousSuccessDelta(
   return (!outcome.disabled && outcome.vacuous_success) ? 1 : 0;
 }
 
-inline std::uint64_t CoverPropertyPassExecutions(
-    const CoverPropertyAttemptOutcome& outcome) {
-  if (outcome.disabled) return 0;
-  return (outcome.nonvacuous_success || outcome.vacuous_success) ? 1 : 0;
-}
-
 inline std::uint64_t CoverSequenceAttemptDelta() { return 1; }
 
 inline bool CoverSequenceMatchCounts(bool disable_iff_occurred) {
@@ -53,12 +45,5 @@ inline std::uint64_t CoverSequenceMatchDelta(
   }
   return matched;
 }
-
-inline std::uint64_t CoverSequencePassExecutions(
-    const std::vector<bool>& completed_match_disable_iff_occurred) {
-  return CoverSequenceMatchDelta(completed_match_disable_iff_occurred);
-}
-
-inline Region CoverPassStatementRegion() { return Region::kReactive; }
 
 }  // namespace delta
