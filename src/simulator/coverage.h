@@ -150,9 +150,6 @@ class CoverageDB {
       const std::vector<std::vector<size_t>>& ignored,
       bool also_in_other_cross_bin);
 
-  static std::vector<std::vector<int64_t>> DistributeValues(
-      const std::vector<int64_t>& values, uint32_t num_bins);
-
   static std::string StateBinName(std::string_view base, int64_t index);
 
   static std::vector<CoverBin> OpenArrayValueBins(
@@ -170,46 +167,15 @@ class CoverageDB {
   static std::vector<RealInterval> MergeIdenticalIntervals(
       const std::vector<RealInterval>& intervals);
 
-  static bool RealDefaultBinMayBeArray();
-
   static std::pair<double, double> ToleranceRange(double value,
                                                   double tolerance,
                                                   bool is_percent);
 
-  static std::vector<int64_t> ApplyWithExpression(
-      const std::vector<int64_t>& candidates,
-      const std::function<bool(int64_t)>& pred);
-
-  static std::vector<std::vector<int64_t>> ApplyWithAndDistribute(
-      const std::vector<int64_t>& candidates,
-      const std::function<bool(int64_t)>& pred, uint32_t num_bins,
-      bool distribute_first);
-
-  static bool WithExpressionAllowed(const CoverPoint* cp);
-
-  static bool WithRangeReferenceAllowed(std::string_view self_name,
-                                        std::string_view referenced_name);
-
-  static uint64_t SetExpressionEvaluationCount(uint64_t sample_count);
-
-  static bool TransitionBinAllowed(const CoverPoint* cp);
-
-  static bool TransitionLengthLegal(size_t sample_points);
-
   static std::vector<std::vector<int64_t>> ExpandSetTransition(
       const std::vector<std::vector<int64_t>>& steps);
 
-  static std::vector<std::vector<int64_t>> ExpandConsecutiveRepeat(
-      const std::vector<int64_t>& item, uint32_t lo, uint32_t hi);
-
   static std::string TransitionArrayBinName(
       std::string_view base, const std::vector<int64_t>& transition);
-
-  static bool TransitionRepeatBounded(TransitionRepeatKind kind);
-
-  static bool MultipleBinsAllowsTransition(bool sequence_bounded);
-
-  static bool DefaultSequenceAllowsMultipleBins();
 
   static bool DefaultSequenceTransitionIncrements(
       bool any_nondefault_incremented, bool any_pending);
@@ -232,44 +198,9 @@ class CoverageDB {
                                                   uint64_t care_mask,
                                                   uint32_t width);
 
-  static bool WildcardSampleIncluded(bool sample_has_xz);
-
-  static bool WildcardBinsAllowed(const CoverPoint* cp);
-
-  static std::vector<int64_t> RemoveIgnoredValues(
-      const std::vector<int64_t>& bin_values,
-      const std::vector<int64_t>& ignored_values);
-
-  static bool CoveredTransitionIsIgnored(const std::vector<int64_t>& covered,
-                                         const std::vector<int64_t>& ignored);
-
-  static bool IgnoredValueAffectsTransition(
-      int64_t ignored_value, const std::vector<int64_t>& transition);
-
-  static bool IgnoreTransitionLengthLegal(bool sequence_bounded);
-
-  static std::vector<int64_t> RemoveIllegalValues(
-      const std::vector<int64_t>& bin_values,
-      const std::vector<int64_t>& illegal_values);
-
-  static bool CoveredTransitionIsIllegal(const std::vector<int64_t>& covered,
-                                         const std::vector<int64_t>& illegal);
-
-  static bool IllegalValueAffectsTransition(
-      int64_t illegal_value, const std::vector<int64_t>& transition);
-
-  static bool IllegalTransitionLengthLegal(bool sequence_bounded);
-
-  static bool IllegalTakesPrecedence(bool also_in_other_bin);
-
-  static CoverpointEffectiveType EffectiveCoverpointType(
-      bool has_coverpoint_type, CoverpointEffectiveType coverpoint_type,
-      CoverpointEffectiveType self_determined_type);
-
   static int64_t CastToEffectiveType(int64_t value,
                                      CoverpointEffectiveType eff);
 
-  static int64_t EffectiveTypeMin(CoverpointEffectiveType eff);
   static int64_t EffectiveTypeMax(CoverpointEffectiveType eff);
 
   static BinValueResolution ResolveBinValue(int64_t value, bool value_is_signed,
@@ -277,17 +208,6 @@ class CoverageDB {
                                             CoverpointEffectiveType eff);
 
   static bool SingletonValueParticipates(BinValueResolution resolution);
-
-  struct BinRangeSpec {
-    int64_t low = 0;
-    int64_t high = 0;
-    bool low_has_xz = false;
-    bool high_has_xz = false;
-    bool is_wildcard = false;
-  };
-
-  static std::vector<int64_t> ResolveBinRange(const BinRangeSpec& range,
-                                              CoverpointEffectiveType eff);
 
   static bool OptionWeightValid(int32_t weight);
 

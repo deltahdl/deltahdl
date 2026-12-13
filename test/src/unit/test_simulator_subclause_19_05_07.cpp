@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <initializer_list>
 #include <utility>
-#include <vector>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
@@ -16,21 +15,6 @@ namespace {
 
 CoverpointEffectiveType Unsigned(uint32_t width) { return {width, false}; }
 CoverpointEffectiveType Signed(uint32_t width) { return {width, true}; }
-
-TEST(ValueResolution, EffectiveTypeSelectsCoverpointTypeWhenPresent) {
-  CoverpointEffectiveType self = Signed(8);
-  CoverpointEffectiveType cp_type = Unsigned(3);
-
-  CoverpointEffectiveType no_type =
-      CoverageDB::EffectiveCoverpointType(false, cp_type, self);
-  EXPECT_EQ(no_type.width, 8u);
-  EXPECT_TRUE(no_type.is_signed);
-
-  CoverpointEffectiveType with_type =
-      CoverageDB::EffectiveCoverpointType(true, cp_type, self);
-  EXPECT_EQ(with_type.width, 3u);
-  EXPECT_FALSE(with_type.is_signed);
-}
 
 TEST(ValueResolution, StaticCastToEffectiveType) {
   EXPECT_EQ(CoverageDB::CastToEffectiveType(15, Unsigned(3)), 7);
@@ -75,83 +59,6 @@ TEST(ValueResolution, WarnedSingletonDoesNotParticipate) {
       BinValueResolution::kValueChanged));
   EXPECT_FALSE(
       CoverageDB::SingletonValueParticipates(BinValueResolution::kUnknownBits));
-}
-
-TEST(ValueResolution, RangeDropsWhenEndpointUnknownOrAllValuesWarn) {
-  EXPECT_TRUE(
-      CoverageDB::ResolveBinRange({2, 5, false, true, false}, Unsigned(3))
-          .empty());
-  EXPECT_TRUE(
-      CoverageDB::ResolveBinRange({6, 10, false, false, false}, Signed(3))
-          .empty());
-}
-
-TEST(ValueResolution, RangeBecomesIntersectionWithEffectiveDomain) {
-  EXPECT_EQ(
-      CoverageDB::ResolveBinRange({6, 10, false, false, false}, Unsigned(3)),
-      (std::vector<int64_t>{6, 7}));
-  EXPECT_EQ(
-      CoverageDB::ResolveBinRange({1, 10, false, false, false}, Unsigned(3)),
-      (std::vector<int64_t>{1, 2, 3, 4, 5, 6, 7}));
-  EXPECT_EQ(CoverageDB::ResolveBinRange({2, 5, false, false, false}, Signed(3)),
-            (std::vector<int64_t>{2, 3}));
-}
-
-TEST(ValueResolution, UnsignedThreeBitBinClampsTheRangePastSeven) {
-  CoverpointEffectiveType eff = Unsigned(3);
-  EXPECT_TRUE(CoverageDB::SingletonValueParticipates(
-      CoverageDB::ResolveBinValue(1, false, false, false, eff)));
-  EXPECT_EQ(CoverageDB::ResolveBinRange({2, 5, false, false, false}, eff),
-            (std::vector<int64_t>{2, 3, 4, 5}));
-  EXPECT_EQ(CoverageDB::ResolveBinRange({6, 10, false, false, false}, eff),
-            (std::vector<int64_t>{6, 7}));
-}
-
-TEST(ValueResolution,
-     UnsignedThreeBitBinDropsMinusOneAndFifteenAndClampsItsRange) {
-  CoverpointEffectiveType eff = Unsigned(3);
-  EXPECT_FALSE(CoverageDB::SingletonValueParticipates(
-      CoverageDB::ResolveBinValue(-1, true, false, false, eff)));
-  EXPECT_FALSE(CoverageDB::SingletonValueParticipates(
-      CoverageDB::ResolveBinValue(15, false, false, false, eff)));
-  EXPECT_EQ(CoverageDB::ResolveBinRange({1, 10, false, false, false}, eff),
-            (std::vector<int64_t>{1, 2, 3, 4, 5, 6, 7}));
-}
-
-TEST(ValueResolution,
-     SignedThreeBitBinClampsOneRangeAndDropsTheRangeAboveThree) {
-  CoverpointEffectiveType eff = Signed(3);
-  EXPECT_TRUE(CoverageDB::SingletonValueParticipates(
-      CoverageDB::ResolveBinValue(1, false, false, false, eff)));
-  EXPECT_EQ(CoverageDB::ResolveBinRange({2, 5, false, false, false}, eff),
-            (std::vector<int64_t>{2, 3}));
-  EXPECT_TRUE(
-      CoverageDB::ResolveBinRange({6, 10, false, false, false}, eff).empty());
-}
-
-TEST(ValueResolution, SignedThreeBitBinKeepsMinusOneAndDropsFifteen) {
-  CoverpointEffectiveType eff = Signed(3);
-  EXPECT_TRUE(CoverageDB::SingletonValueParticipates(
-      CoverageDB::ResolveBinValue(-1, true, false, false, eff)));
-  EXPECT_FALSE(CoverageDB::SingletonValueParticipates(
-      CoverageDB::ResolveBinValue(15, false, false, false, eff)));
-  EXPECT_EQ(CoverageDB::ResolveBinRange({1, 10, false, false, false}, eff),
-            (std::vector<int64_t>{1, 2, 3}));
-}
-
-TEST(ValueResolution, WildcardRangeEndpointDoesNotDropRange) {
-  EXPECT_TRUE(
-      CoverageDB::ResolveBinRange({2, 5, false, true, false}, Unsigned(3))
-          .empty());
-  EXPECT_EQ(CoverageDB::ResolveBinRange({2, 5, false, true, true}, Unsigned(3)),
-            (std::vector<int64_t>{2, 3, 4, 5}));
-}
-
-TEST(ValueResolution, ExpressibleDomainBoundsByEffectiveType) {
-  EXPECT_EQ(CoverageDB::EffectiveTypeMin(Unsigned(3)), 0);
-  EXPECT_EQ(CoverageDB::EffectiveTypeMax(Unsigned(3)), 7);
-  EXPECT_EQ(CoverageDB::EffectiveTypeMin(Signed(3)), -4);
-  EXPECT_EQ(CoverageDB::EffectiveTypeMax(Signed(3)), 3);
 }
 
 TEST(CovergroupInstanceSim, BinValuesTheTypeCannotExpressLeaveTheBin) {

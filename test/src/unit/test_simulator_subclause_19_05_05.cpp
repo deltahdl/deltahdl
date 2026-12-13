@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -28,68 +27,6 @@ TEST(Coverage, WildcardBinMatchesValues) {
 
   db.Sample(g, {{"data", 3}});
   EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 1u);
-}
-
-TEST(Coverage, IgnoredValuesRemovedFromStateBin) {
-  std::vector<int64_t> bin_values = {5, 7, 8, 7, 9};
-  std::vector<int64_t> ignored = {7, 8};
-  EXPECT_EQ(CoverageDB::RemoveIgnoredValues(bin_values, ignored),
-            (std::vector<int64_t>{5, 9}));
-
-  EXPECT_EQ(CoverageDB::RemoveIgnoredValues({1, 2, 3}, {4}),
-            (std::vector<int64_t>{1, 2, 3}));
-}
-
-TEST(Coverage, IgnoredValuesRemovedAfterDistribution) {
-  std::vector<int64_t> values = {1, 2, 3, 4, 5, 6};
-  auto distributed = CoverageDB::DistributeValues(values, 3);
-  std::vector<int64_t> ignored = {3, 4};
-  std::vector<std::vector<int64_t>> remaining;
-  remaining.reserve(distributed.size());
-  for (const auto& bin : distributed) {
-    remaining.push_back(CoverageDB::RemoveIgnoredValues(bin, ignored));
-  }
-  EXPECT_EQ(remaining, (std::vector<std::vector<int64_t>>{{1, 2}, {}, {5, 6}}));
-}
-
-TEST(Coverage, CoveredTransitionRemovedWhenContainsIgnored) {
-  EXPECT_TRUE(CoverageDB::CoveredTransitionIsIgnored({1, 2, 3, 4}, {2, 3}));
-  EXPECT_TRUE(CoverageDB::CoveredTransitionIsIgnored({2, 3}, {2, 3}));
-  EXPECT_FALSE(CoverageDB::CoveredTransitionIsIgnored({2, 9, 3}, {2, 3}));
-  EXPECT_FALSE(CoverageDB::CoveredTransitionIsIgnored({1, 2, 3, 4}, {5, 6}));
-}
-
-TEST(Coverage, IgnoreTransitionMustBeBounded) {
-  EXPECT_TRUE(CoverageDB::IgnoreTransitionLengthLegal(
-      CoverageDB::TransitionRepeatBounded(TransitionRepeatKind::kConsecutive)));
-  EXPECT_FALSE(CoverageDB::IgnoreTransitionLengthLegal(
-      CoverageDB::TransitionRepeatBounded(TransitionRepeatKind::kGoto)));
-  EXPECT_FALSE(CoverageDB::IgnoreTransitionLengthLegal(
-      CoverageDB::TransitionRepeatBounded(
-          TransitionRepeatKind::kNonconsecutive)));
-}
-
-TEST(Coverage, IgnoringEveryValueEmptiesStateBin) {
-  EXPECT_TRUE(CoverageDB::RemoveIgnoredValues({1, 2, 3}, {3, 1, 2}).empty());
-  EXPECT_TRUE(CoverageDB::RemoveIgnoredValues({}, {5}).empty());
-}
-
-TEST(Coverage, EmptyIgnoreSetLeavesStateBinUnchanged) {
-  EXPECT_EQ(CoverageDB::RemoveIgnoredValues({4, 2, 4, 6}, {}),
-            (std::vector<int64_t>{4, 2, 4, 6}));
-}
-
-TEST(Coverage, LongerIgnoredSequenceDoesNotRemoveTransition) {
-  EXPECT_FALSE(CoverageDB::CoveredTransitionIsIgnored({2, 3}, {1, 2, 3, 4}));
-}
-
-TEST(Coverage, EmptyIgnoredSequenceDoesNotRemoveTransition) {
-  EXPECT_FALSE(CoverageDB::CoveredTransitionIsIgnored({1, 2, 3}, {}));
-}
-
-TEST(Coverage, IgnoredSequenceMatchedAtTransitionBoundaries) {
-  EXPECT_TRUE(CoverageDB::CoveredTransitionIsIgnored({2, 3, 4}, {2, 3}));
-  EXPECT_TRUE(CoverageDB::CoveredTransitionIsIgnored({1, 2, 3}, {2, 3}));
 }
 
 TEST(Coverage, IgnoreBinExcludedFromCoverage) {

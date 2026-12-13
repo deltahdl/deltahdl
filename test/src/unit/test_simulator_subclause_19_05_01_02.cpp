@@ -1,20 +1,10 @@
 #include <gtest/gtest.h>
 
 #include "fixture_simulator.h"
-#include "simulator/coverage.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(CoverageSetExpression, EvaluatedOnceAtConstruction) {
-  EXPECT_EQ(CoverageDB::SetExpressionEvaluationCount(0), 1u);
-}
-
-TEST(CoverageSetExpression, NotReevaluatedPerSample) {
-  EXPECT_EQ(CoverageDB::SetExpressionEvaluationCount(1), 1u);
-  EXPECT_EQ(CoverageDB::SetExpressionEvaluationCount(100), 1u);
-}
 
 TEST(CovergroupInstanceSim, SetExpressionBinsTakeArrayElements) {
   SimFixture f;

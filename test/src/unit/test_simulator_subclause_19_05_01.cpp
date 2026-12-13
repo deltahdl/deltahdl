@@ -68,41 +68,6 @@ TEST(Coverage, AutoBinSmallRange) {
   EXPECT_EQ(cp->bins[0].ranges, (std::vector<CoverValueRange>{{0, 0}}));
 }
 
-TEST(Coverage, IntegralFixedBinDistribution) {
-  std::vector<int64_t> values;
-  for (int64_t v = 1; v <= 10; ++v) values.push_back(v);
-  values.push_back(1);
-  values.push_back(4);
-  values.push_back(7);
-
-  auto bins = CoverageDB::DistributeValues(values, 4);
-  ASSERT_EQ(bins.size(), 4u);
-  EXPECT_EQ(bins[0], (std::vector<int64_t>{1, 2, 3}));
-  EXPECT_EQ(bins[1], (std::vector<int64_t>{4, 5, 6}));
-  EXPECT_EQ(bins[2], (std::vector<int64_t>{7, 8, 9}));
-  EXPECT_EQ(bins[3], (std::vector<int64_t>{10, 1, 4, 7}));
-}
-
-TEST(Coverage, IntegralFixedBinMoreBinsThanValues) {
-  auto bins = CoverageDB::DistributeValues({1, 4, 7}, 5);
-  ASSERT_EQ(bins.size(), 5u);
-  EXPECT_EQ(bins[0], (std::vector<int64_t>{1}));
-  EXPECT_EQ(bins[1], (std::vector<int64_t>{4}));
-  EXPECT_EQ(bins[2], (std::vector<int64_t>{7}));
-  EXPECT_TRUE(bins[3].empty());
-  EXPECT_TRUE(bins[4].empty());
-}
-
-TEST(Coverage, RealFixedBinItemDistribution) {
-  std::vector<int64_t> items{0, 1, 2, 3, 4, 5, 6, 7, 8};
-  auto bins = CoverageDB::DistributeValues(items, 4);
-  ASSERT_EQ(bins.size(), 4u);
-  EXPECT_EQ(bins[0], (std::vector<int64_t>{0, 1}));
-  EXPECT_EQ(bins[1], (std::vector<int64_t>{2, 3}));
-  EXPECT_EQ(bins[2], (std::vector<int64_t>{4, 5}));
-  EXPECT_EQ(bins[3], (std::vector<int64_t>{6, 7, 8}));
-}
-
 TEST(Coverage, StateBinNaming) {
   EXPECT_EQ(CoverageDB::StateBinName("c", 200), "c[200]");
   EXPECT_EQ(CoverageDB::StateBinName("c", 202), "c[202]");
@@ -185,10 +150,6 @@ TEST(Coverage, RealIdenticalIntervalsMerged) {
   ASSERT_EQ(merged.size(), 3u);
   EXPECT_FALSE(merged[1].high_inclusive);
   EXPECT_TRUE(merged[2].high_inclusive);
-}
-
-TEST(Coverage, RealDefaultBinCannotBeArray) {
-  EXPECT_FALSE(CoverageDB::RealDefaultBinMayBeArray());
 }
 
 TEST(Coverage, AbsoluteToleranceDefinesRange) {

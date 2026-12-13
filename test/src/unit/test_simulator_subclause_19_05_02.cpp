@@ -12,24 +12,6 @@ using namespace delta;
 
 namespace {
 
-TEST(CoverageTransitionBins, TransitionBinRejectedForRealCoverpoint) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* integral = CoverageDB::AddCoverPoint(g, "v");
-  auto* real_cp = CoverageDB::AddCoverPoint(g, "r");
-  real_cp->is_real = true;
-
-  EXPECT_TRUE(CoverageDB::TransitionBinAllowed(integral));
-  EXPECT_FALSE(CoverageDB::TransitionBinAllowed(real_cp));
-}
-
-TEST(CoverageTransitionBins, LengthZeroTransitionIllegal) {
-  EXPECT_FALSE(CoverageDB::TransitionLengthLegal(0));
-  EXPECT_FALSE(CoverageDB::TransitionLengthLegal(1));
-  EXPECT_TRUE(CoverageDB::TransitionLengthLegal(2));
-  EXPECT_TRUE(CoverageDB::TransitionLengthLegal(5));
-}
-
 TEST(CoverageTransitionBins, SetTransitionExpandsToProduct) {
   auto seqs = CoverageDB::ExpandSetTransition({{1, 5}, {6, 7}});
   ASSERT_EQ(seqs.size(), 4u);
@@ -45,39 +27,9 @@ TEST(CoverageTransitionBins, SetTransitionThreeSteps) {
   EXPECT_EQ(seqs[0], (std::vector<int64_t>{1, 3, 5}));
 }
 
-TEST(CoverageTransitionBins, ConsecutiveRepeatFixedCount) {
-  auto seqs = CoverageDB::ExpandConsecutiveRepeat({3}, 5, 5);
-  ASSERT_EQ(seqs.size(), 1u);
-  EXPECT_EQ(seqs[0], (std::vector<int64_t>{3, 3, 3, 3, 3}));
-}
-
-TEST(CoverageTransitionBins, ConsecutiveRepeatRange) {
-  auto seqs = CoverageDB::ExpandConsecutiveRepeat({3}, 3, 5);
-  ASSERT_EQ(seqs.size(), 3u);
-  EXPECT_EQ(seqs[0], (std::vector<int64_t>{3, 3, 3}));
-  EXPECT_EQ(seqs[1], (std::vector<int64_t>{3, 3, 3, 3}));
-  EXPECT_EQ(seqs[2], (std::vector<int64_t>{3, 3, 3, 3, 3}));
-}
-
 TEST(CoverageTransitionBins, ArrayBinNamesEmbedTransition) {
   EXPECT_EQ(CoverageDB::TransitionArrayBinName("sb", {4, 5, 6}), "sb[4=>5=>6]");
   EXPECT_EQ(CoverageDB::TransitionArrayBinName("sb", {10, 12}), "sb[10=>12]");
-}
-
-TEST(CoverageTransitionBins, UnboundedRepeatRejectedForMultipleBins) {
-  EXPECT_TRUE(
-      CoverageDB::TransitionRepeatBounded(TransitionRepeatKind::kConsecutive));
-  EXPECT_FALSE(
-      CoverageDB::TransitionRepeatBounded(TransitionRepeatKind::kGoto));
-  EXPECT_FALSE(CoverageDB::TransitionRepeatBounded(
-      TransitionRepeatKind::kNonconsecutive));
-
-  EXPECT_TRUE(CoverageDB::MultipleBinsAllowsTransition(true));
-  EXPECT_FALSE(CoverageDB::MultipleBinsAllowsTransition(false));
-}
-
-TEST(CoverageTransitionBins, DefaultSequenceRejectsMultipleBins) {
-  EXPECT_FALSE(CoverageDB::DefaultSequenceAllowsMultipleBins());
 }
 
 TEST(CoverageTransitionBins, DefaultSequenceIncrementCondition) {
@@ -110,11 +62,6 @@ TEST(CoverageTransitionBins, SetTransitionWithNoStepsYieldsNothing) {
   EXPECT_TRUE(seqs.empty());
 }
 
-TEST(CoverageTransitionBins, ConsecutiveRepeatInvertedRangeYieldsNothing) {
-  auto seqs = CoverageDB::ExpandConsecutiveRepeat({3}, 5, 3);
-  EXPECT_TRUE(seqs.empty());
-}
-
 TEST(CoverageTransitionBins, MultiStepSequenceIncrementsWhenCompleted) {
   CoverageDB db;
   auto* g = db.CreateGroup("cg");
@@ -136,22 +83,6 @@ TEST(CoverageTransitionBins, MultiStepSequenceIncrementsWhenCompleted) {
   EXPECT_EQ(b->hit_count, 0u);
   db.Sample(g, {{"v", 5}});
   EXPECT_EQ(b->hit_count, 1u);
-}
-
-TEST(CoverageTransitionBins, OverlappingConsecutiveMatchesEachIncrement) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "v");
-  CoverBin bin;
-  bin.name = "b5";
-  bin.kind = CoverBinKind::kTransition;
-  bin.transitions = CoverageDB::ExpandConsecutiveRepeat({5}, 3, 3);
-  ASSERT_EQ(bin.transitions.size(), 1u);
-  ASSERT_EQ(bin.transitions[0], (std::vector<int64_t>{5, 5, 5}));
-  auto* b = CoverageDB::AddBin(cp, bin);
-
-  for (int i = 0; i < 6; ++i) db.Sample(g, {{"v", 5}});
-  EXPECT_EQ(b->hit_count, 4u);
 }
 
 TEST(CoverageTransitionBins, SetTransitionProductDrivesSingleBin) {
@@ -197,13 +128,6 @@ TEST(CoverageTransitionBins, ArrayElementBinsTrackOwnTransition) {
   EXPECT_EQ(elems[1]->hit_count, 0u);
   EXPECT_EQ(elems[2]->hit_count, 0u);
   EXPECT_EQ(elems[3]->hit_count, 1u);
-}
-
-TEST(CoverageTransitionBins, RepeatOnceProducesIllegalLengthZeroSpec) {
-  auto seqs = CoverageDB::ExpandConsecutiveRepeat({0}, 1, 1);
-  ASSERT_EQ(seqs.size(), 1u);
-  EXPECT_EQ(seqs[0], (std::vector<int64_t>{0}));
-  EXPECT_FALSE(CoverageDB::TransitionLengthLegal(seqs[0].size()));
 }
 
 TEST(CoverageTransitionBins, SetTransitionRangeStepExpandsToProduct) {
@@ -253,24 +177,6 @@ TEST(CoverageTransitionBins, MultiSetTransListFeedsSingleBin) {
   db.Sample(g, {{"v", 8}});
   db.Sample(g, {{"v", 12}});
   EXPECT_EQ(b->hit_count, 2u);
-}
-
-TEST(CoverageTransitionBins, SingleRangeTransitionSpecIsIllegalLengthZero) {
-  auto seqs = CoverageDB::ExpandSetTransition({{0, 1}});
-  ASSERT_EQ(seqs.size(), 2u);
-  for (const auto& seq : seqs) {
-    EXPECT_EQ(seq.size(), 1u);
-    EXPECT_FALSE(CoverageDB::TransitionLengthLegal(seq.size()));
-  }
-}
-
-TEST(CoverageTransitionBins, RangeRepeatedOnceIsIllegalLengthZero) {
-  for (int64_t value : {int64_t{0}, int64_t{1}}) {
-    auto seqs = CoverageDB::ExpandConsecutiveRepeat({value}, 1, 1);
-    ASSERT_EQ(seqs.size(), 1u);
-    EXPECT_EQ(seqs[0], (std::vector<int64_t>{value}));
-    EXPECT_FALSE(CoverageDB::TransitionLengthLegal(seqs[0].size()));
-  }
 }
 
 static TransitionPatternElement PatValue(int64_t value) {
@@ -336,56 +242,6 @@ TEST(CoverageTransitionBins,
   }
   EXPECT_EQ(gb->hit_count, 0u);
   EXPECT_EQ(nb->hit_count, 1u);
-}
-
-TEST(CoverageTransitionBins, WorkedExampleReproducesStandardBinCounts) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("sg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "v");
-
-  CoverBin b2;
-  b2.name = "b2";
-  b2.kind = CoverBinKind::kTransition;
-  b2.transition_patterns = {{PatRepeat(2, TransitionRepeatKind::kGoto, 3, 5)}};
-  auto* pb2 = CoverageDB::AddBin(cp, b2);
-
-  CoverBin b3;
-  b3.name = "b3";
-  b3.kind = CoverBinKind::kTransition;
-  b3.transition_patterns = {{PatRepeat(3, TransitionRepeatKind::kGoto, 3, 5)}};
-  auto* pb3 = CoverageDB::AddBin(cp, b3);
-
-  CoverBin b5;
-  b5.name = "b5";
-  b5.kind = CoverBinKind::kTransition;
-  b5.transitions = CoverageDB::ExpandConsecutiveRepeat({5}, 3, 3);
-  auto* pb5 = CoverageDB::AddBin(cp, b5);
-
-  CoverBin b6;
-  b6.name = "b6";
-  b6.kind = CoverBinKind::kTransition;
-  b6.transition_patterns = {{PatValue(1),
-                             PatRepeat(3, TransitionRepeatKind::kGoto, 4, 6),
-                             PatValue(1)}};
-  auto* pb6 = CoverageDB::AddBin(cp, b6);
-
-  CoverBin b7;
-  b7.name = "b7";
-  b7.kind = CoverBinKind::kTransition;
-  b7.transition_patterns = {
-      {PatValue(1), PatRepeat(2, TransitionRepeatKind::kNonconsecutive, 3, 6),
-       PatValue(5)}};
-  auto* pb7 = CoverageDB::AddBin(cp, b7);
-
-  const std::vector<int64_t> kStream = {1, 4, 3, 2, 3, 3, 2, 2, 3,
-                                        2, 3, 1, 5, 5, 5, 5, 5, 5};
-  for (int64_t v : kStream) db.Sample(g, {{"v", v}});
-
-  EXPECT_EQ(pb2->hit_count, 2u);
-  EXPECT_EQ(pb3->hit_count, 3u);
-  EXPECT_EQ(pb5->hit_count, 4u);
-  EXPECT_EQ(pb6->hit_count, 1u);
-  EXPECT_EQ(pb7->hit_count, 1u);
 }
 
 TEST(CovergroupInstanceSim, TransitionBinCountsItsSequence) {

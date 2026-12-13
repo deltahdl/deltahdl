@@ -36,64 +36,6 @@ TEST(Coverage, IllegalBinsExcludedFromCoverage) {
   EXPECT_DOUBLE_EQ(CoverageDB::GetPointCoverage(cp), 100.0);
 }
 
-TEST(Coverage, IllegalValuesRemovedFromStateBin) {
-  EXPECT_EQ(CoverageDB::RemoveIllegalValues({5, 7, 8, 7, 9}, {7, 8}),
-            (std::vector<int64_t>{5, 9}));
-  EXPECT_EQ(CoverageDB::RemoveIllegalValues({1, 2, 3}, {4}),
-            (std::vector<int64_t>{1, 2, 3}));
-}
-
-TEST(Coverage, IllegalValuesRemovedAfterDistribution) {
-  auto distributed = CoverageDB::DistributeValues({1, 2, 3, 4, 5, 6}, 3);
-  std::vector<int64_t> illegal = {3, 4};
-  std::vector<std::vector<int64_t>> remaining;
-  remaining.reserve(distributed.size());
-  for (const auto& bin : distributed) {
-    remaining.push_back(CoverageDB::RemoveIllegalValues(bin, illegal));
-  }
-  EXPECT_EQ(remaining, (std::vector<std::vector<int64_t>>{{1, 2}, {}, {5, 6}}));
-}
-
-TEST(Coverage, IllegalRemovalCanEmptyStateBin) {
-  EXPECT_TRUE(CoverageDB::RemoveIllegalValues({1, 2, 3}, {3, 1, 2}).empty());
-}
-
-TEST(Coverage, EmptyIllegalSetLeavesStateBinUnchanged) {
-  EXPECT_EQ(CoverageDB::RemoveIllegalValues({4, 2, 4, 6}, {}),
-            (std::vector<int64_t>{4, 2, 4, 6}));
-}
-
-TEST(Coverage, CoveredTransitionRemovedWhenContainsIllegal) {
-  EXPECT_TRUE(CoverageDB::CoveredTransitionIsIllegal({1, 2, 3, 4}, {2, 3}));
-  EXPECT_TRUE(CoverageDB::CoveredTransitionIsIllegal({2, 3, 4}, {2, 3}));
-  EXPECT_TRUE(CoverageDB::CoveredTransitionIsIllegal({1, 2, 3}, {2, 3}));
-  EXPECT_TRUE(CoverageDB::CoveredTransitionIsIllegal({2, 3}, {2, 3}));
-  EXPECT_FALSE(CoverageDB::CoveredTransitionIsIllegal({2, 9, 3}, {2, 3}));
-  EXPECT_FALSE(CoverageDB::CoveredTransitionIsIllegal({1, 2, 3, 4}, {5, 6}));
-  EXPECT_FALSE(CoverageDB::CoveredTransitionIsIllegal({2, 3}, {1, 2, 3, 4}));
-  EXPECT_FALSE(CoverageDB::CoveredTransitionIsIllegal({1, 2, 3}, {}));
-}
-
-TEST(Coverage, IllegalValueDoesNotAffectTransition) {
-  EXPECT_FALSE(CoverageDB::IllegalValueAffectsTransition(3, {1, 2, 3, 4}));
-  EXPECT_FALSE(CoverageDB::IllegalValueAffectsTransition(7, {7, 7}));
-}
-
-TEST(Coverage, IllegalTransitionMustBeBounded) {
-  EXPECT_TRUE(CoverageDB::IllegalTransitionLengthLegal(
-      CoverageDB::TransitionRepeatBounded(TransitionRepeatKind::kConsecutive)));
-  EXPECT_FALSE(CoverageDB::IllegalTransitionLengthLegal(
-      CoverageDB::TransitionRepeatBounded(TransitionRepeatKind::kGoto)));
-  EXPECT_FALSE(CoverageDB::IllegalTransitionLengthLegal(
-      CoverageDB::TransitionRepeatBounded(
-          TransitionRepeatKind::kNonconsecutive)));
-}
-
-TEST(Coverage, IllegalTakesPrecedenceOverOtherBins) {
-  EXPECT_TRUE(CoverageDB::IllegalTakesPrecedence(true));
-  EXPECT_TRUE(CoverageDB::IllegalTakesPrecedence(false));
-}
-
 TEST(Coverage, IllegalValueOccurrenceIssuesRuntimeError) {
   CoverageDB db;
   auto* g = db.CreateGroup("cg");

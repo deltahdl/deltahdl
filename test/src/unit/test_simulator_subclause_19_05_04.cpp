@@ -136,21 +136,6 @@ TEST(Coverage, WildcardTransitionArrayBinPerSequence) {
   }
 }
 
-TEST(Coverage, WildcardExcludesUnknownSamples) {
-  EXPECT_TRUE(CoverageDB::WildcardSampleIncluded(false));
-  EXPECT_FALSE(CoverageDB::WildcardSampleIncluded(true));
-}
-
-TEST(Coverage, WildcardBinsForbiddenOnRealCoverpoint) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* integral_cp = CoverageDB::AddCoverPoint(g, "i");
-  auto* real_cp = CoverageDB::AddCoverPoint(g, "r");
-  real_cp->is_real = true;
-  EXPECT_TRUE(CoverageDB::WildcardBinsAllowed(integral_cp));
-  EXPECT_FALSE(CoverageDB::WildcardBinsAllowed(real_cp));
-}
-
 TEST(CovergroupInstanceSim, WildcardBinMatchesUnknownBitsBothWays) {
   SimFixture f;
   EXPECT_EQ(

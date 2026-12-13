@@ -1,9 +1,7 @@
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <functional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -109,77 +107,12 @@ std::vector<RealInterval> CoverageDB::MergeIdenticalIntervals(
   return merged;
 }
 
-bool CoverageDB::RealDefaultBinMayBeArray() { return false; }
-
 std::pair<double, double> CoverageDB::ToleranceRange(double value,
                                                      double tolerance,
                                                      bool is_percent) {
   double delta = is_percent ? std::fabs(value) * tolerance / 100.0 : tolerance;
   if (delta < 0.0) delta = -delta;
   return {value - delta, value + delta};
-}
-
-std::vector<int64_t> CoverageDB::ApplyWithExpression(
-    const std::vector<int64_t>& candidates,
-    const std::function<bool(int64_t)>& pred) {
-  std::vector<int64_t> selected;
-  for (int64_t value : candidates) {
-    if (pred(value)) selected.push_back(value);
-  }
-  return selected;
-}
-
-std::vector<std::vector<int64_t>> CoverageDB::DistributeValues(
-    const std::vector<int64_t>& values, uint32_t num_bins) {
-  std::vector<std::vector<int64_t>> bins;
-  if (num_bins == 0) return bins;
-  bins.resize(num_bins);
-  auto total = static_cast<int64_t>(values.size());
-  int64_t per_bin = total / static_cast<int64_t>(num_bins);
-  if (per_bin < 1) per_bin = 1;
-  size_t cursor = 0;
-  for (uint32_t i = 0; i < num_bins && cursor < values.size(); ++i) {
-    int64_t take = per_bin;
-    if (i + 1 == num_bins) take = total - static_cast<int64_t>(cursor);
-    for (int64_t j = 0; j < take && cursor < values.size(); ++j) {
-      bins[i].push_back(values[cursor++]);
-    }
-  }
-  return bins;
-}
-
-std::vector<std::vector<int64_t>> CoverageDB::ApplyWithAndDistribute(
-    const std::vector<int64_t>& candidates,
-    const std::function<bool(int64_t)>& pred, uint32_t num_bins,
-    bool distribute_first) {
-  if (!distribute_first) {
-    return DistributeValues(ApplyWithExpression(candidates, pred), num_bins);
-  }
-  std::vector<std::vector<int64_t>> distributed =
-      DistributeValues(candidates, num_bins);
-  for (auto& bin : distributed) {
-    bin = ApplyWithExpression(bin, pred);
-  }
-  return distributed;
-}
-
-bool CoverageDB::WithExpressionAllowed(const CoverPoint* cp) {
-  return !cp->is_real;
-}
-
-bool CoverageDB::WithRangeReferenceAllowed(std::string_view self_name,
-                                           std::string_view referenced_name) {
-  return self_name == referenced_name;
-}
-
-uint64_t CoverageDB::SetExpressionEvaluationCount(uint64_t) { return 1; }
-
-bool CoverageDB::TransitionBinAllowed(const CoverPoint* cp) {
-  return !cp->is_real;
-}
-
-bool CoverageDB::TransitionLengthLegal(size_t sample_points) {
-  return sample_points >= 2;
 }
 
 std::vector<std::vector<int64_t>> CoverageDB::ExpandSetTransition(
@@ -201,21 +134,6 @@ std::vector<std::vector<int64_t>> CoverageDB::ExpandSetTransition(
   return result;
 }
 
-std::vector<std::vector<int64_t>> CoverageDB::ExpandConsecutiveRepeat(
-    const std::vector<int64_t>& item, uint32_t lo, uint32_t hi) {
-  std::vector<std::vector<int64_t>> result;
-  if (hi < lo) return result;
-  for (uint32_t n = lo; n <= hi; ++n) {
-    std::vector<int64_t> seq;
-    seq.reserve(item.size() * n);
-    for (uint32_t r = 0; r < n; ++r) {
-      seq.insert(seq.end(), item.begin(), item.end());
-    }
-    result.push_back(std::move(seq));
-  }
-  return result;
-}
-
 std::string CoverageDB::TransitionArrayBinName(
     std::string_view base, const std::vector<int64_t>& transition) {
   std::string name(base);
@@ -227,16 +145,6 @@ std::string CoverageDB::TransitionArrayBinName(
   name += ']';
   return name;
 }
-
-bool CoverageDB::TransitionRepeatBounded(TransitionRepeatKind kind) {
-  return kind == TransitionRepeatKind::kConsecutive;
-}
-
-bool CoverageDB::MultipleBinsAllowsTransition(bool sequence_bounded) {
-  return sequence_bounded;
-}
-
-bool CoverageDB::DefaultSequenceAllowsMultipleBins() { return false; }
 
 bool CoverageDB::DefaultSequenceTransitionIncrements(
     bool any_nondefault_incremented, bool any_pending) {
@@ -266,110 +174,6 @@ std::vector<int64_t> CoverageDB::ExpandWildcardValue(int64_t pattern,
   return out;
 }
 
-bool CoverageDB::WildcardSampleIncluded(bool sample_has_xz) {
-  return !sample_has_xz;
-}
-
-bool CoverageDB::WildcardBinsAllowed(const CoverPoint* cp) {
-  return !cp->is_real;
-}
-
-std::vector<int64_t> CoverageDB::RemoveIgnoredValues(
-    const std::vector<int64_t>& bin_values,
-    const std::vector<int64_t>& ignored_values) {
-  std::vector<int64_t> result;
-  result.reserve(bin_values.size());
-  for (int64_t value : bin_values) {
-    bool ignored = false;
-    for (int64_t ig : ignored_values) {
-      if (ig == value) {
-        ignored = true;
-        break;
-      }
-    }
-    if (!ignored) result.push_back(value);
-  }
-  return result;
-}
-
-bool CoverageDB::CoveredTransitionIsIgnored(
-    const std::vector<int64_t>& covered, const std::vector<int64_t>& ignored) {
-  if (ignored.empty()) return false;
-  if (ignored.size() > covered.size()) return false;
-  for (size_t start = 0; start + ignored.size() <= covered.size(); ++start) {
-    bool match = true;
-    for (size_t i = 0; i < ignored.size(); ++i) {
-      if (covered[start + i] != ignored[i]) {
-        match = false;
-        break;
-      }
-    }
-    if (match) return true;
-  }
-  return false;
-}
-
-bool CoverageDB::IgnoredValueAffectsTransition(int64_t,
-                                               const std::vector<int64_t>&) {
-  return false;
-}
-
-bool CoverageDB::IgnoreTransitionLengthLegal(bool sequence_bounded) {
-  return sequence_bounded;
-}
-
-std::vector<int64_t> CoverageDB::RemoveIllegalValues(
-    const std::vector<int64_t>& bin_values,
-    const std::vector<int64_t>& illegal_values) {
-  std::vector<int64_t> result;
-  result.reserve(bin_values.size());
-  for (int64_t value : bin_values) {
-    bool illegal = false;
-    for (int64_t bad : illegal_values) {
-      if (bad == value) {
-        illegal = true;
-        break;
-      }
-    }
-    if (!illegal) result.push_back(value);
-  }
-  return result;
-}
-
-bool CoverageDB::CoveredTransitionIsIllegal(
-    const std::vector<int64_t>& covered, const std::vector<int64_t>& illegal) {
-  if (illegal.empty()) return false;
-  if (illegal.size() > covered.size()) return false;
-  for (size_t start = 0; start + illegal.size() <= covered.size(); ++start) {
-    bool match = true;
-    for (size_t i = 0; i < illegal.size(); ++i) {
-      if (covered[start + i] != illegal[i]) {
-        match = false;
-        break;
-      }
-    }
-    if (match) return true;
-  }
-  return false;
-}
-
-bool CoverageDB::IllegalValueAffectsTransition(int64_t,
-                                               const std::vector<int64_t>&) {
-  return false;
-}
-
-bool CoverageDB::IllegalTransitionLengthLegal(bool sequence_bounded) {
-  return sequence_bounded;
-}
-
-bool CoverageDB::IllegalTakesPrecedence(bool) { return true; }
-
-CoverpointEffectiveType CoverageDB::EffectiveCoverpointType(
-    bool has_coverpoint_type, CoverpointEffectiveType coverpoint_type,
-    CoverpointEffectiveType self_determined_type) {
-  return has_coverpoint_type ? coverpoint_type : self_determined_type;
-}
-
 int64_t CoverageDB::CastToEffectiveType(int64_t value,
                                         CoverpointEffectiveType eff) {
   if (eff.width == 0) return 0;
@@ -378,12 +182,6 @@ int64_t CoverageDB::CastToEffectiveType(int64_t value,
   uint64_t bits = static_cast<uint64_t>(value) & mask;
   if (eff.is_signed && (bits & (uint64_t{1} << (eff.width - 1)))) bits |= ~mask;
   return static_cast<int64_t>(bits);
-}
-
-int64_t CoverageDB::EffectiveTypeMin(CoverpointEffectiveType eff) {
-  if (eff.width == 0 || !eff.is_signed) return 0;
-  if (eff.width >= 64) return INT64_MIN;
-  return -static_cast<int64_t>(uint64_t{1} << (eff.width - 1));
 }
 
 int64_t CoverageDB::EffectiveTypeMax(CoverpointEffectiveType eff) {
@@ -411,25 +209,6 @@ BinValueResolution CoverageDB::ResolveBinValue(int64_t value,
 
 bool CoverageDB::SingletonValueParticipates(BinValueResolution resolution) {
   return resolution == BinValueResolution::kOk;
-}
-
-static std::vector<int64_t> EnumerateInclusiveRange(int64_t lo, int64_t hi) {
-  std::vector<int64_t> out;
-  for (int64_t v = lo;; ++v) {
-    out.push_back(v);
-    if (v == hi) break;
-  }
-  return out;
-}
-
-std::vector<int64_t> CoverageDB::ResolveBinRange(const BinRangeSpec& range,
-                                                 CoverpointEffectiveType eff) {
-  if (!range.is_wildcard && (range.low_has_xz || range.high_has_xz)) return {};
-  if (range.low > range.high) return {};
-  int64_t lo = std::max(range.low, EffectiveTypeMin(eff));
-  int64_t hi = std::min(range.high, EffectiveTypeMax(eff));
-  if (lo > hi) return {};
-  return EnumerateInclusiveRange(lo, hi);
 }
 
 }  // namespace delta
