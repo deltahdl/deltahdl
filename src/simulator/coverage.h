@@ -39,7 +39,6 @@ class CoverageDB {
   double GetGlobalCoverage() const;
 
   void SetCoverageDbName(std::string filename);
-  const std::string& CoverageDbName() const;
 
   void MergeCumulativeCoverage(const std::vector<CoverGroup>& cumulative);
 
@@ -162,16 +161,6 @@ class CoverageDB {
 
   static double ComputeCrossTypeCoverage(
       const std::vector<const CrossCover*>& instances, bool merge_instances);
-
-  static void ApplyDerivedCoverpointOverrides(
-      CoverGroup* base,
-      const std::vector<std::string>& derived_coverpoint_names);
-
-  static void ApplyDerivedCrossOverrides(
-      CoverGroup* base, const std::vector<std::string>& derived_cross_names);
-
-  static bool CovergroupTypesAggregate(std::string_view type_a,
-                                       std::string_view type_b);
 
  private:
   void SampleCoverPoint(CoverPoint* cp, int64_t value);

@@ -1,91 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <string>
-#include <vector>
 
 #include "fixture_simulator.h"
-#include "simulator/coverage.h"
-#include "simulator/coverage_types.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(Coverage, DerivedOverridesBaseCoverpoint) {
-  CoverageDB db;
-  CoverGroup* base = db.CreateGroup("base_cg");
-
-  CoverPoint* a = CoverageDB::AddCoverPoint(base, "a");
-  CoverBin a_bin;
-  a_bin.name = "a0";
-  a_bin.values = {0};
-  a_bin.hit_count = 0;
-  CoverageDB::AddBin(a, a_bin);
-
-  CoverPoint* b = CoverageDB::AddCoverPoint(base, "b");
-  CoverBin b_bin;
-  b_bin.name = "b0";
-  b_bin.values = {1};
-  b_bin.hit_count = 1;
-  CoverageDB::AddBin(b, b_bin);
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(base), 50.0);
-
-  CoverageDB::ApplyDerivedCoverpointOverrides(base, {"a"});
-  EXPECT_TRUE(base->coverpoints[0].excluded_from_coverage);
-  EXPECT_FALSE(base->coverpoints[1].excluded_from_coverage);
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(base), 100.0);
-}
-
-TEST(Coverage, BaseCrossStillContributesAfterCoverpointOverride) {
-  CoverageDB db;
-  CoverGroup* base = db.CreateGroup("base_cg");
-
-  CoverPoint* a = CoverageDB::AddCoverPoint(base, "a");
-  CoverBin a_bin;
-  a_bin.name = "a0";
-  a_bin.hit_count = 0;
-  CoverageDB::AddBin(a, a_bin);
-
-  CrossCover cross;
-  cross.name = "x1";
-  cross.coverpoint_names = {"a"};
-  CrossBin xb;
-  xb.name = "xb0";
-  xb.hit_count = 1;
-  cross.bins.push_back(xb);
-  CoverageDB::AddCross(base, cross);
-
-  CoverageDB::ApplyDerivedCoverpointOverrides(base, {"a"});
-  CoverageDB::ApplyDerivedCrossOverrides(base, {});
-
-  EXPECT_TRUE(base->coverpoints[0].excluded_from_coverage);
-  EXPECT_FALSE(base->crosses[0].excluded_from_coverage);
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(base), 100.0);
-}
-
-TEST(Coverage, DerivedCrossWithSameNameOverridesBaseCross) {
-  CoverageDB db;
-  CoverGroup* base = db.CreateGroup("base_cg");
-
-  CrossCover cross;
-  cross.name = "x1";
-  CrossBin xb;
-  xb.name = "xb0";
-  xb.hit_count = 1;
-  cross.bins.push_back(xb);
-  CoverageDB::AddCross(base, cross);
-
-  CoverageDB::ApplyDerivedCrossOverrides(base, {"x1"});
-  EXPECT_TRUE(base->crosses[0].excluded_from_coverage);
-}
-
-TEST(Coverage, DerivedAndBaseAreSeparateTypesForGetCoverage) {
-  EXPECT_FALSE(CoverageDB::CovergroupTypesAggregate("base_cg", "derived_cg"));
-  EXPECT_TRUE(CoverageDB::CovergroupTypesAggregate("base_cg", "base_cg"));
-}
 
 TEST(DerivedCovergroupSim, EachDerivedCovergroupAddsItsItemsToTheBases) {
   SimFixture f;

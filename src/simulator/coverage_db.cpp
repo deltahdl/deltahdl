@@ -19,10 +19,6 @@ void CoverageDB::SetCoverageDbName(std::string filename) {
   coverage_db_name_ = std::move(filename);
 }
 
-const std::string& CoverageDB::CoverageDbName() const {
-  return coverage_db_name_;
-}
-
 template <typename Bins>
 static void AddBinCounts(Bins& into, const Bins& from, bool unite) {
   for (const auto& bin : from) {
@@ -222,33 +218,6 @@ double CoverageDB::ComputeOverallCoverage(
   }
   if (denominator == 0) return 100.0;
   return numerator / static_cast<double>(denominator);
-}
-
-void CoverageDB::ApplyDerivedCoverpointOverrides(
-    CoverGroup* base,
-    const std::vector<std::string>& derived_coverpoint_names) {
-  for (CoverPoint& cp : base->coverpoints) {
-    if (std::find(derived_coverpoint_names.begin(),
-                  derived_coverpoint_names.end(),
-                  cp.name) != derived_coverpoint_names.end()) {
-      cp.excluded_from_coverage = true;
-    }
-  }
-}
-
-void CoverageDB::ApplyDerivedCrossOverrides(
-    CoverGroup* base, const std::vector<std::string>& derived_cross_names) {
-  for (CrossCover& cross : base->crosses) {
-    if (std::find(derived_cross_names.begin(), derived_cross_names.end(),
-                  cross.name) != derived_cross_names.end()) {
-      cross.excluded_from_coverage = true;
-    }
-  }
-}
-
-bool CoverageDB::CovergroupTypesAggregate(std::string_view type_a,
-                                          std::string_view type_b) {
-  return type_a == type_b;
 }
 
 }  // namespace delta

@@ -3,11 +3,9 @@
 #include <string>
 #include <vector>
 
-#include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 #include "simulator/coverage.h"
 #include "simulator/coverage_types.h"
-#include "simulator/lowerer.h"
 
 using namespace delta;
 
@@ -93,40 +91,6 @@ TEST(Coverage, GetCoverageSyscallEmptyDesignReturnsOneHundred) {
       "  initial cov = $get_coverage();\n"
       "endmodule\n";
   EXPECT_DOUBLE_EQ(RunAndGetReal(kSrc, "cov"), 100.0);
-}
-
-TEST(Coverage, SetCoverageDbNameSyscallRecordsName) {
-  const std::string kSrc =
-      "module t;\n"
-      "  initial $set_coverage_db_name(\"cov_out.dat\");\n"
-      "endmodule\n";
-  SimFixture f;
-  auto* design = ElaborateSrc(kSrc, f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  f.ctx.RunFinalBlocks();
-  EXPECT_EQ(f.ctx.CoverageData().CoverageDbName(), "cov_out.dat");
-}
-
-TEST(Coverage, SetCoverageDbNameSyscallFileNameFromStringVar) {
-  const std::string kSrc =
-      "module t;\n"
-      "  string f;\n"
-      "  initial begin\n"
-      "    f = \"cov_var.dat\";\n"
-      "    $set_coverage_db_name(f);\n"
-      "  end\n"
-      "endmodule\n";
-  SimFixture f;
-  auto* design = ElaborateSrc(kSrc, f);
-  ASSERT_NE(design, nullptr);
-  Lowerer lowerer(f.ctx, f.arena, f.diag);
-  lowerer.Lower(design);
-  f.scheduler.Run();
-  f.ctx.RunFinalBlocks();
-  EXPECT_EQ(f.ctx.CoverageData().CoverageDbName(), "cov_var.dat");
 }
 
 TEST(Coverage, GetCoverageOfLiveTypesHittingNoBinIsZero) {
