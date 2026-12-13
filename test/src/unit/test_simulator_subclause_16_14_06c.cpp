@@ -98,6 +98,13 @@ TEST(ProceduralClockInferenceRun,
 }
 
 TEST(ProceduralClockInferenceRun,
+     AWrittenClockSupersedesTheInferredClockAndTheDefault) {
+  ExpectFailuresAt(
+      {"always @(posedge clk) begin x1: assert property (@(ev) a); end",
+       "x1 10\nx1 20\n"});
+}
+
+TEST(ProceduralClockInferenceRun,
      WhatInfersNoClockIsEvaluatedAtTheDefaultClockingsTicks) {
   for (const InferenceRunRow& row : kDefaultRuns) ExpectFailuresAt(row);
 }
