@@ -310,6 +310,26 @@ TEST(SequenceMethodResult, TriggeredIsOneBitThatLastsTheRestOfItsTimeStep) {
   EXPECT_EQ(CountedLines(out, "FAIL"), 0u) << out;
 }
 
+TEST(SequenceMethodResult, MatchedIsOneBitAndAnEmptyMatchSetsNone) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  logic clk = 0, clk2 = 0, a = 0;\n"
+      "  always #5 clk = ~clk;\n"
+      "  always #7 clk2 = ~clk2;\n"
+      "  sequence z; @(posedge clk) a[*0]; endsequence\n"
+      "  sequence zr; @(posedge clk) a[*0:1]; endsequence\n"
+      "  c1: cover property (@(posedge clk2) z.matched) $display(\"EMPTY\");\n"
+      "  c2: cover property (@(posedge clk2) {2{zr.matched}} == 2'b11)\n"
+      "    if ($time == 35) $display(\"END\"); else $display(\"LATE\");\n"
+      "  initial begin #22 a = 1; #10 a = 0; #40 $finish; end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(CountedLines(out, "END"), 1u) << out;
+  EXPECT_EQ(CountedLines(out, "LATE"), 0u) << out;
+  EXPECT_EQ(CountedLines(out, "EMPTY"), 0u) << out;
+}
+
 std::string ProgramCheckSource(const std::string& delay) {
   return "module t;\n"
          "  logic sysclk = 0;\n"

@@ -1,21 +1,11 @@
 #include <gtest/gtest.h>
 
-#include "elaborator/sequence_method.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SequenceComposition, TriggeredResultIsStartPointIndependent) {
-  EXPECT_TRUE(SequenceMethodResultIsSingleBit());
-  EXPECT_FALSE(SequenceMethodResultDependsOnStartPoint());
-}
-
-TEST(SequenceComposition, EmptyMatchDoesNotActivateTriggered) {
-  EXPECT_FALSE(EmptyMatchActivatesSequenceMethod());
-}
 
 TEST(TriggeredEndingClock, AnEndingClockOtherThanTheContextsIsReported) {
   ElabFixture f;

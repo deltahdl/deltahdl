@@ -3,37 +3,12 @@
 #include <initializer_list>
 #include <string>
 
-#include "elaborator/sequence_method.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(MulticlockEndPoint, MatchedOperandMustBeNamedInstanceOrSequenceFormal) {
-  EXPECT_TRUE(IsSequenceMethodOperandLegal(
-      SequenceMethodOperandKind::kNamedSequenceInstance));
-  EXPECT_TRUE(IsSequenceMethodOperandLegal(
-      SequenceMethodOperandKind::kUntypedFormalArgument));
-  EXPECT_TRUE(IsSequenceMethodOperandLegal(
-      SequenceMethodOperandKind::kSequenceTypedFormalArgument));
-  EXPECT_FALSE(IsSequenceMethodOperandLegal(SequenceMethodOperandKind::kOther));
-}
-
-TEST(MulticlockEndPoint, MatchedResultIsSingleBitAndStartPointIndependent) {
-  EXPECT_TRUE(SequenceMethodResultIsSingleBit());
-  EXPECT_FALSE(SequenceMethodResultDependsOnStartPoint());
-}
-
-TEST(MulticlockEndPoint, MatchedConfinedToSequenceExpressions) {
-  EXPECT_TRUE(IsSequenceMethodContextLegal(
-      SequenceMethod::kMatched, SequenceMethodContext::kSequenceExpression,
-      false));
-  EXPECT_FALSE(IsSequenceMethodContextLegal(
-      SequenceMethod::kMatched,
-      SequenceMethodContext::kBooleanExpressionOutsideSequence, false));
-}
 
 constexpr const char* kEndingClockSequences =
     "  sequence s0; @(posedge clk0) a ##1 b; endsequence\n"

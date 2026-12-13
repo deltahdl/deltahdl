@@ -1,19 +1,10 @@
 #include <gtest/gtest.h>
 
-#include "elaborator/sequence_method.h"
 #include "fixture_elaborator.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SequenceTriggeredElaboration, TriggeredIsLegalInWaitContext) {
-  EXPECT_TRUE(IsSequenceMethodContextLegal(
-      SequenceMethod::kTriggered, SequenceMethodContext::kWaitStatement,
-      false));
-  EXPECT_TRUE(SequenceMethodResultIsSingleBit());
-  EXPECT_FALSE(SequenceMethodResultDependsOnStartPoint());
-}
 
 TEST(SequenceTriggeredElaboration, WaitSequenceTriggeredElaborates) {
   ElabFixture f;
