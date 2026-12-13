@@ -200,7 +200,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/checker_instance_binding.cpp
     elaborator/procedural_checker_instance.cpp
     elaborator/cross_bin_with_covergroup.cpp
-    elaborator/cross_automatic_types.cpp
     elaborator/cross_set_expression.cpp
     elaborator/coverpoint_bin_set_expression.cpp
     elaborator/concurrent_assertion_expr.cpp
