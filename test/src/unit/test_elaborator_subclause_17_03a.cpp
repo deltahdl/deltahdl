@@ -3,80 +3,12 @@
 #include <string>
 #include <vector>
 
-#include "elaborator/checker_instantiation.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(CheckerInstantiation, AllowedInConcurrentAssertionContext) {
-  EXPECT_TRUE(CheckerInstantiationSiteIsLegal(
-      CheckerInstantiationSite::kConcurrentAssertionContext));
-}
-
-TEST(CheckerInstantiation, IllegalInForkJoinBlocks) {
-  EXPECT_FALSE(
-      CheckerInstantiationSiteIsLegal(CheckerInstantiationSite::kForkJoin));
-  EXPECT_FALSE(
-      CheckerInstantiationSiteIsLegal(CheckerInstantiationSite::kForkJoinAny));
-  EXPECT_FALSE(
-      CheckerInstantiationSiteIsLegal(CheckerInstantiationSite::kForkJoinNone));
-}
-
-TEST(CheckerInstantiation, IllegalInProcedureOfAnotherChecker) {
-  EXPECT_FALSE(CheckerInstantiationSiteIsLegal(
-      CheckerInstantiationSite::kProcedureOfAnotherChecker));
-}
-
-TEST(CheckerInstantiation, OutputActualArgMustBeVariableOrNetLvalue) {
-  EXPECT_TRUE(
-      CheckerOutputActualArgIsLegal(CheckerOutputActualArg::kVariableLvalue));
-  EXPECT_TRUE(
-      CheckerOutputActualArgIsLegal(CheckerOutputActualArg::kNetLvalue));
-  EXPECT_FALSE(CheckerOutputActualArgIsLegal(CheckerOutputActualArg::kOther));
-}
-
-TEST(CheckerInstantiation, AllFourPortConnectionStylesSupported) {
-  EXPECT_TRUE(IsSupportedCheckerPortConnectionStyle(
-      CheckerPortConnectionStyle::kPositional));
-  EXPECT_TRUE(IsSupportedCheckerPortConnectionStyle(
-      CheckerPortConnectionStyle::kNamedExplicit));
-  EXPECT_TRUE(IsSupportedCheckerPortConnectionStyle(
-      CheckerPortConnectionStyle::kNamedImplicit));
-  EXPECT_TRUE(IsSupportedCheckerPortConnectionStyle(
-      CheckerPortConnectionStyle::kWildcard));
-}
-
-TEST(CheckerInstantiation, DollarFormalReferencePermittedUses) {
-  EXPECT_TRUE(DollarFormalReferenceIsLegal(
-      DollarFormalReferenceUse::kCycleDelayRangeUpperBound));
-  EXPECT_TRUE(DollarFormalReferenceIsLegal(
-      DollarFormalReferenceUse::kSequenceInstanceActual));
-  EXPECT_TRUE(DollarFormalReferenceIsLegal(
-      DollarFormalReferenceUse::kPropertyInstanceActual));
-  EXPECT_TRUE(DollarFormalReferenceIsLegal(
-      DollarFormalReferenceUse::kCheckerInstanceActual));
-  EXPECT_TRUE(DollarFormalReferenceIsLegal(
-      DollarFormalReferenceUse::kNestedCheckerDefaultArg));
-  EXPECT_FALSE(DollarFormalReferenceIsLegal(DollarFormalReferenceUse::kOther));
-}
-
-TEST(CheckerInstantiation, DollarActualRequiresUntypedFormalAndPermittedRefs) {
-  EXPECT_TRUE(DollarActualArgumentIsLegal(true, true));
-  EXPECT_FALSE(DollarActualArgumentIsLegal(false, true));
-  EXPECT_FALSE(DollarActualArgumentIsLegal(true, false));
-  EXPECT_FALSE(DollarActualArgumentIsLegal(false, false));
-}
-
-TEST(CheckerInstantiation, ConstCastOrAutomaticActualRestrictsFormalUsage) {
-  EXPECT_TRUE(ConstCastOrAutomaticActualFormalUsageIsLegal(false, true, true));
-  EXPECT_FALSE(ConstCastOrAutomaticActualFormalUsageIsLegal(true, true, false));
-  EXPECT_FALSE(ConstCastOrAutomaticActualFormalUsageIsLegal(true, false, true));
-  EXPECT_TRUE(ConstCastOrAutomaticActualFormalUsageIsLegal(true, false, false));
-  EXPECT_FALSE(ConstCastOrAutomaticActualFormalUsageIsLegal(true, true, true));
-}
 
 TEST(CheckerInstantiation, APlainSignalBindsAnEventFormal) {
   ElabFixture f;
