@@ -6,7 +6,6 @@
 #include <iosfwd>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -169,7 +168,6 @@ class CoverageDB {
                    const std::vector<std::pair<std::string, int64_t>>& vals);
 
   std::deque<CoverGroup> groups_;
-  std::unordered_map<std::string, size_t> name_index_;
   std::deque<CoverGroup> loaded_;
   std::string coverage_db_name_;
 };

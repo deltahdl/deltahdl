@@ -63,7 +63,6 @@ CoverGroup* CoverageDB::CreateGroup(std::string name) {
   CoverGroup group;
   group.name = std::move(name);
   groups_.push_back(std::move(group));
-  name_index_[groups_[idx].name] = idx;
   return &groups_[idx];
 }
 
