@@ -28,6 +28,23 @@ TEST(AssertScopeControlSim, ALockedAssertionIgnoresAnActionControl) {
   EXPECT_EQ(r.out, "task\ncontrol\n");
 }
 
+TEST(AssertScopeControlSim, ALockedAssertionIgnoresAPassActionControl) {
+  ControlRun r = RunControlled(
+      "module t;\n"
+      "  initial begin\n"
+      "    $assertcontrol(1);\n"
+      "    $assertpassoff;\n"
+      "    assert (1) $display(\"task\");\n"
+      "    $assertcontrol(7);\n"
+      "    assert (1) $display(\"control\");\n"
+      "    $assertcontrol(2);\n"
+      "    $assertpassoff;\n"
+      "    assert (1) $display(\"unlocked\");\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_EQ(r.out, "task\ncontrol\n");
+}
+
 TEST(AssertScopeControlSim, ALockedAssertionIgnoresKillAndOn) {
   ControlRun r = RunControlled(
       "module t;\n"

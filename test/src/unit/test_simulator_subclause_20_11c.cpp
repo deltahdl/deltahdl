@@ -77,21 +77,29 @@ TEST(AssertActionControlSim, PassOffAndPassOnActOnExpect) {
             "on 15\n");
 }
 
+constexpr const char* kVacuousOffThenPassOn[] = {
+    "    #10 $assertvacuousoff;\n"
+    "    #20 $assertpasson;\n",
+    "    #10 $assertcontrol(11);\n"
+    "    #20 $assertcontrol(6);\n"};
+
 TEST(AssertActionControlSim, VacuousOffStopsOnlyTheVacuousPassUntilPassOn) {
-  EXPECT_EQ(ControlledOutput("module t;\n"
-                             "  logic clk = 0;\n"
-                             "  initial repeat (8) #5 clk = ~clk;\n"
-                             "  bit a = 0, b = 1;\n"
-                             "  av: assert property (@(posedge clk) a |-> b) "
-                             "$display(\"v %0t\", $time);\n"
-                             "  an: assert property (@(posedge clk) b |-> b) "
-                             "$display(\"n %0t\", $time);\n"
-                             "  initial begin\n"
-                             "    #10 $assertvacuousoff;\n"
-                             "    #20 $assertpasson;\n"
-                             "  end\n"
-                             "endmodule\n"),
-            "v 5\nn 5\nn 15\nn 25\nv 35\nn 35\n");
+  for (const char* controls : kVacuousOffThenPassOn) {
+    std::string src =
+        "module t;\n"
+        "  logic clk = 0;\n"
+        "  initial repeat (8) #5 clk = ~clk;\n"
+        "  bit a = 0, b = 1;\n"
+        "  av: assert property (@(posedge clk) a |-> b) $display(\"v %0t\", "
+        "$time);\n"
+        "  an: assert property (@(posedge clk) b |-> b) $display(\"n %0t\", "
+        "$time);\n"
+        "  initial begin\n";
+    src += controls;
+    src += "  end\nendmodule\n";
+    EXPECT_EQ(ControlledOutput(src), "v 5\nn 5\nn 15\nn 25\nv 35\nn 35\n")
+        << controls;
+  }
 }
 
 constexpr const char* kPassOffThenNonvacuousOn[] = {
@@ -375,12 +383,12 @@ TEST_F(AssertActionControlTallies, FailOffAndFailOnLeaveEveryFailureCounted) {
   }
 }
 
-constexpr const char* kPassOffForms[] = {
-    "$assertpassoff;", "$assertcontrol(7);", "$assertvacuousoff;",
-    "$assertcontrol(11);"};
+constexpr const char* kPassActionForms[] = {
+    "$assertpassoff;",     "$assertcontrol(7);", "$assertvacuousoff;",
+    "$assertcontrol(11);", "$assertpasson;",     "$assertcontrol(6);"};
 
 TEST(AssertActionControlSim, ACoverIsStillCountedUnderAPassActionControl) {
-  for (const char* control : kPassOffForms) {
+  for (const char* control : kPassActionForms) {
     std::string src =
         "module t;\n"
         "  logic clk = 0;\n"

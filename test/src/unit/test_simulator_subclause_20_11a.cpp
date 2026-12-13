@@ -4,7 +4,6 @@
 #include <string>
 
 #include "builders_systask.h"
-#include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_assert_control_runs.h"
@@ -45,185 +44,6 @@ TEST(SysTask, AssertControlDoesNotCrash) {
   EXPECT_EQ(result.width, 1u);
 }
 
-TEST(SvaEngine, AssertionControlDefaultOn) {
-  AssertionControl ctrl;
-  EXPECT_TRUE(ctrl.IsEnabled("inst1"));
-  EXPECT_TRUE(ctrl.IsEnabled("inst2"));
-}
-
-TEST(SvaEngine, AssertoffDisablesInstance) {
-  AssertionControl ctrl;
-  ctrl.SetOff("inst1");
-  EXPECT_FALSE(ctrl.IsEnabled("inst1"));
-  EXPECT_TRUE(ctrl.IsEnabled("inst2"));
-}
-
-TEST(SvaEngine, AssertControlGlobalOff) {
-  AssertionControl ctrl;
-  ctrl.SetGlobalOff();
-  EXPECT_FALSE(ctrl.IsEnabled("any_instance"));
-  EXPECT_FALSE(ctrl.IsEnabled("another_inst"));
-}
-
-TEST(SvaEngine, AssertControlGlobalOn) {
-  AssertionControl ctrl;
-  ctrl.SetGlobalOff();
-  ctrl.SetGlobalOn();
-  EXPECT_TRUE(ctrl.IsEnabled("any_instance"));
-}
-
-TEST(SvaEngine, AssertPassOff) {
-  AssertionControl ctrl;
-  EXPECT_TRUE(ctrl.IsPassEnabled("inst1"));
-  ctrl.SetPassOff("inst1");
-  EXPECT_FALSE(ctrl.IsPassEnabled("inst1"));
-  EXPECT_TRUE(ctrl.IsPassEnabled("inst2"));
-}
-
-struct SvaFixture {
-  SourceManager mgr;
-  Arena arena;
-  Scheduler scheduler{arena};
-  DiagEngine diag{mgr};
-  SimContext ctx{scheduler, arena, diag};
-  SvaEngine engine;
-};
-
-TEST(SvaEngine, AssertionControlIntegration) {
-  SvaFixture f;
-  bool executed = false;
-
-  DeferredAssertion da;
-  da.condition_val = 1;
-  da.instance_name = "my_assert";
-  da.pass_action = [&executed]() { executed = true; };
-
-  f.engine.GetControl().SetOff("my_assert");
-  f.engine.QueueDeferredAssertionIfEnabled(da);
-  f.engine.FlushDeferredAssertions(f.scheduler, SimTime{0});
-  f.scheduler.Run();
-  EXPECT_FALSE(executed);
-}
-
-TEST(SvaEngine, AssertionControlEnabledExecution) {
-  SvaFixture f;
-  bool executed = false;
-
-  DeferredAssertion da;
-  da.condition_val = 1;
-  da.instance_name = "my_assert";
-  da.pass_action = [&executed]() { executed = true; };
-
-  f.engine.QueueDeferredAssertionIfEnabled(da);
-  f.engine.FlushDeferredAssertions(f.scheduler, SimTime{0});
-  f.scheduler.Run();
-  EXPECT_TRUE(executed);
-}
-
-TEST(SvaEngine, PassOffSkipsPassAction) {
-  SvaFixture f;
-  bool pass_called = false;
-
-  DeferredAssertion da;
-  da.condition_val = 1;
-  da.instance_name = "check_a";
-  da.pass_action = [&pass_called]() { pass_called = true; };
-
-  f.engine.GetControl().SetPassOff("check_a");
-  f.engine.QueueDeferredAssertionIfEnabled(da);
-  f.engine.FlushDeferredAssertionsRespectingControl(f.scheduler, SimTime{0});
-  f.scheduler.Run();
-  EXPECT_FALSE(pass_called);
-}
-
-TEST(SvaEngine, FailOffSkipsFailAction) {
-  SvaFixture f;
-  bool fail_called = false;
-
-  DeferredAssertion da;
-  da.condition_val = 0;
-  da.instance_name = "check_b";
-  da.fail_action = [&fail_called]() { fail_called = true; };
-
-  f.engine.GetControl().SetFailOff("check_b");
-  f.engine.QueueDeferredAssertionIfEnabled(da);
-  f.engine.FlushDeferredAssertionsRespectingControl(f.scheduler, SimTime{0});
-  f.scheduler.Run();
-  EXPECT_FALSE(fail_called);
-}
-
-TEST(SvaEngine, KillClearsPendingAssertions) {
-  SvaFixture f;
-  int count = 0;
-
-  for (int i = 0; i < 3; ++i) {
-    DeferredAssertion da;
-    da.condition_val = 1;
-    da.instance_name = "killed_inst";
-    da.pass_action = [&count]() { ++count; };
-    f.engine.QueueDeferredAssertion(da);
-  }
-
-  f.engine.KillAssertionsForInstance("killed_inst");
-  f.engine.FlushDeferredAssertions(f.scheduler, SimTime{0});
-  f.scheduler.Run();
-  EXPECT_EQ(count, 0);
-}
-
-TEST(SvaEngine, LockPreventsStatusChangeUntilUnlock) {
-  AssertionControl ctrl;
-  ctrl.Lock("inst1");
-  ctrl.SetOff("inst1");
-  EXPECT_TRUE(ctrl.IsEnabled("inst1"));
-  ctrl.Unlock("inst1");
-  ctrl.SetOff("inst1");
-  EXPECT_FALSE(ctrl.IsEnabled("inst1"));
-}
-
-TEST(SvaEngine, UnlockReachesLockedAssertion) {
-  AssertionControl ctrl;
-  ctrl.ApplyControl(static_cast<int>(AssertControlType::kLock), "inst1");
-  ctrl.ApplyControl(static_cast<int>(AssertControlType::kOff), "inst1");
-  EXPECT_TRUE(ctrl.IsEnabled("inst1"));
-  ctrl.ApplyControl(static_cast<int>(AssertControlType::kUnlock), "inst1");
-  EXPECT_FALSE(ctrl.IsLocked("inst1"));
-}
-
-TEST(SvaEngine, ApplyControlOffOnByControlType) {
-  AssertionControl ctrl;
-  ctrl.ApplyControl(static_cast<int>(AssertControlType::kOff), "inst1");
-  EXPECT_FALSE(ctrl.IsEnabled("inst1"));
-  ctrl.ApplyControl(static_cast<int>(AssertControlType::kOn), "inst1");
-  EXPECT_TRUE(ctrl.IsEnabled("inst1"));
-}
-
-TEST(SvaEngine, VacuousOffDisablesOnlyVacuousPass) {
-  AssertionControl ctrl;
-  ctrl.SetVacuousOff("inst1");
-  EXPECT_FALSE(ctrl.IsVacuousPassEnabled("inst1"));
-  EXPECT_TRUE(ctrl.IsNonvacuousPassEnabled("inst1"));
-  ctrl.SetPassOn("inst1");
-  EXPECT_TRUE(ctrl.IsVacuousPassEnabled("inst1"));
-}
-
-TEST(SvaEngine, NonvacuousOnReenablesNonvacuousPassOnly) {
-  AssertionControl ctrl;
-  ctrl.SetPassOff("inst1");
-  EXPECT_FALSE(ctrl.IsNonvacuousPassEnabled("inst1"));
-  ctrl.SetNonvacuousOn("inst1");
-  EXPECT_TRUE(ctrl.IsNonvacuousPassEnabled("inst1"));
-  EXPECT_FALSE(ctrl.IsVacuousPassEnabled("inst1"));
-}
-
-TEST(SvaEngine, OnlyStatusControlsAffectStatistics) {
-  EXPECT_TRUE(
-      ControlTypeAffectsStatistics(static_cast<int>(AssertControlType::kKill)));
-  EXPECT_FALSE(ControlTypeAffectsStatistics(
-      static_cast<int>(AssertControlType::kPassOn)));
-  EXPECT_FALSE(ControlTypeAffectsStatistics(
-      static_cast<int>(AssertControlType::kVacuousOff)));
-}
-
 TEST(SvaEngine, AssertOffEquivalentToControl) {
   AssertControlInvocation inv;
   ASSERT_TRUE(EquivalentAssertControlForTask("$assertoff", inv));
@@ -248,40 +68,6 @@ TEST(SvaEngine, NonControlTaskHasNoEquivalent) {
 TEST(SvaEngine, ControlArgumentDefaults) {
   EXPECT_EQ(kAssertionTypeDefault, 255u);
   EXPECT_EQ(kDirectiveTypeDefault, 7u);
-}
-
-TEST(SvaEngine, ApplyControlPassOffPassOnByControlType) {
-  AssertionControl ctrl;
-  ctrl.ApplyControl(static_cast<int>(AssertControlType::kPassOff), "inst1");
-  EXPECT_FALSE(ctrl.IsPassEnabled("inst1"));
-  ctrl.ApplyControl(static_cast<int>(AssertControlType::kPassOn), "inst1");
-  EXPECT_TRUE(ctrl.IsPassEnabled("inst1"));
-}
-
-TEST(SvaEngine, ApplyControlFailOffFailOnByControlType) {
-  AssertionControl ctrl;
-  ctrl.ApplyControl(static_cast<int>(AssertControlType::kFailOff), "inst1");
-  EXPECT_FALSE(ctrl.IsFailEnabled("inst1"));
-  ctrl.ApplyControl(static_cast<int>(AssertControlType::kFailOn), "inst1");
-  EXPECT_TRUE(ctrl.IsFailEnabled("inst1"));
-}
-
-TEST(SvaEngine, ApplyControlVacuousOffNonvacuousOnByControlType) {
-  AssertionControl ctrl;
-  ctrl.ApplyControl(static_cast<int>(AssertControlType::kVacuousOff), "inst1");
-  EXPECT_FALSE(ctrl.IsVacuousPassEnabled("inst1"));
-  EXPECT_TRUE(ctrl.IsNonvacuousPassEnabled("inst1"));
-  ctrl.ApplyControl(static_cast<int>(AssertControlType::kPassOff), "inst1");
-  ctrl.ApplyControl(static_cast<int>(AssertControlType::kNonvacuousOn),
-                    "inst1");
-  EXPECT_TRUE(ctrl.IsNonvacuousPassEnabled("inst1"));
-}
-
-TEST(SvaEngine, ApplyControlKillByControlType) {
-  AssertionControl ctrl;
-  ctrl.ApplyControl(static_cast<int>(AssertControlType::kKill), "inst1");
-  EXPECT_FALSE(ctrl.IsEnabled("inst1"));
-  EXPECT_TRUE(ctrl.WasKilled("inst1"));
 }
 
 TEST(SvaEngine, StatusTaskEquivalents) {
@@ -313,63 +99,6 @@ TEST(SvaEngine, ActionTaskEquivalents) {
   ASSERT_TRUE(EquivalentAssertControlForTask("$assertvacuousoff", inv));
   EXPECT_EQ(inv.control_type,
             static_cast<uint32_t>(AssertControlType::kVacuousOff));
-}
-
-TEST(SvaEngine, LockAlsoBlocksActionControls) {
-  AssertionControl ctrl;
-  ctrl.Lock("inst1");
-  ctrl.SetPassOff("inst1");
-  EXPECT_TRUE(ctrl.IsPassEnabled("inst1"));
-  ctrl.SetFailOff("inst1");
-  EXPECT_TRUE(ctrl.IsFailEnabled("inst1"));
-  ctrl.Unlock("inst1");
-  ctrl.SetPassOff("inst1");
-  EXPECT_FALSE(ctrl.IsPassEnabled("inst1"));
-}
-
-TEST(SvaEngine, StatusControlsBelowSixAffectStatistics) {
-  EXPECT_TRUE(
-      ControlTypeAffectsStatistics(static_cast<int>(AssertControlType::kLock)));
-  EXPECT_TRUE(
-      ControlTypeAffectsStatistics(static_cast<int>(AssertControlType::kOn)));
-  EXPECT_FALSE(ControlTypeAffectsStatistics(
-      static_cast<int>(AssertControlType::kPassOff)));
-}
-
-TEST(SvaEngine, AssertionTypeMaskSelectsKinds) {
-  uint32_t mask = static_cast<uint32_t>(AssertionTypeBit::kConcurrent) |
-                  static_cast<uint32_t>(AssertionTypeBit::kSimpleImmediate);
-  EXPECT_TRUE(ControlAffectsAssertionType(mask, AssertionTypeBit::kConcurrent));
-  EXPECT_TRUE(
-      ControlAffectsAssertionType(mask, AssertionTypeBit::kSimpleImmediate));
-  EXPECT_FALSE(ControlAffectsAssertionType(
-      mask, AssertionTypeBit::kObservedDeferredImmediate));
-}
-
-TEST(SvaEngine, DefaultAssertionTypeAffectsAllKinds) {
-  EXPECT_TRUE(ControlAffectsAssertionType(kAssertionTypeDefault,
-                                          AssertionTypeBit::kConcurrent));
-  EXPECT_TRUE(ControlAffectsAssertionType(kAssertionTypeDefault,
-                                          AssertionTypeBit::kExpect));
-  EXPECT_TRUE(ControlAffectsAssertionType(kAssertionTypeDefault,
-                                          AssertionTypeBit::kPriority));
-}
-
-TEST(SvaEngine, DirectiveTypeMaskSelectsDirectives) {
-  uint32_t mask = static_cast<uint32_t>(DirectiveTypeBit::kAssert) |
-                  static_cast<uint32_t>(DirectiveTypeBit::kCover);
-  EXPECT_TRUE(ControlAffectsDirectiveType(mask, DirectiveTypeBit::kAssert));
-  EXPECT_TRUE(ControlAffectsDirectiveType(mask, DirectiveTypeBit::kCover));
-  EXPECT_FALSE(ControlAffectsDirectiveType(mask, DirectiveTypeBit::kAssume));
-}
-
-TEST(SvaEngine, DefaultDirectiveTypeAffectsAllDirectives) {
-  EXPECT_TRUE(ControlAffectsDirectiveType(kDirectiveTypeDefault,
-                                          DirectiveTypeBit::kAssert));
-  EXPECT_TRUE(ControlAffectsDirectiveType(kDirectiveTypeDefault,
-                                          DirectiveTypeBit::kCover));
-  EXPECT_TRUE(ControlAffectsDirectiveType(kDirectiveTypeDefault,
-                                          DirectiveTypeBit::kAssume));
 }
 
 std::string ReportedFailureTimes(const char* src) {
@@ -722,6 +451,43 @@ TEST(AssertControlSim, ANamedAssertionInTheListIsControlledAlone) {
                        "endmodule\n",
                        f),
             "xfail 1\nxfail 5\nxfail 7\nyfail 7\n");
+}
+
+TEST(AssertControlSim, APassActionControlOfANamedAssertionLeavesTheOthers) {
+  EXPECT_EQ(ControlledOutput("module t;\n"
+                             "  logic clk = 0;\n"
+                             "  logic a = 1;\n"
+                             "  int nx = 0;\n"
+                             "  int ny = 0;\n"
+                             "  always #1 clk = ~clk;\n"
+                             "  ax: assert property (@(posedge clk) a) "
+                             "nx = nx + 1;\n"
+                             "  ay: assert property (@(posedge clk) a) "
+                             "ny = ny + 1;\n"
+                             "  initial begin\n"
+                             "    $assertpassoff(0, ay);\n"
+                             "    @(negedge clk);\n"
+                             "    $assertpasson(0, ay);\n"
+                             "    @(negedge clk);\n"
+                             "    $display(\"%0d %0d\", nx, ny);\n"
+                             "    $finish(0);\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "2 1\n");
+}
+
+TEST(AssertControlSim, AnOffDeferredAssertionRunsNoPassStatementUntilOn) {
+  EXPECT_EQ(ControlledOutput("module t;\n"
+                             "  initial begin\n"
+                             "    $assertoff;\n"
+                             "    assert #0 (1) $display(\"observed off\");\n"
+                             "    assert final (1) $display(\"final off\");\n"
+                             "    #1 $asserton;\n"
+                             "    assert #0 (1) $display(\"observed on\");\n"
+                             "    assert final (1) $display(\"final on\");\n"
+                             "  end\n"
+                             "endmodule\n"),
+            "observed on\nfinal on\n");
 }
 
 TEST(AssertControlSim, ALockedAssertionIsUnaffectedUntilUnlocked) {

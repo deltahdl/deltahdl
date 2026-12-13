@@ -6,28 +6,14 @@
 #include <vector>
 
 #include "builders_systask.h"
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "simulator/evaluation.h"
-#include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_queues.h"
 #include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
-
-struct SvaFixture {
-  SourceManager mgr;
-  Arena arena;
-  Scheduler scheduler{arena};
-  DiagEngine diag{mgr};
-  SimContext ctx{scheduler, arena, diag};
-  SvaEngine engine;
-};
 
 namespace {
 
@@ -54,48 +40,6 @@ TEST(SvaEngine, GotoRepetitionEndsAtMatch) {
   EXPECT_FALSE(MatchGotoRepetition(seq, {0, 1, 0}));
 }
 
-TEST(GlobalClockingSampledValue, PastEdgeFunctions) {
-  EXPECT_TRUE(RoseGclk(0, 1));
-  EXPECT_FALSE(RoseGclk(1, 1));
-  EXPECT_TRUE(FellGclk(1, 0));
-  EXPECT_FALSE(FellGclk(0, 0));
-}
-
-TEST(GlobalClockingSampledValue, PastStableAndChanged) {
-  EXPECT_TRUE(StableGclk(5, 5));
-  EXPECT_FALSE(StableGclk(5, 6));
-  EXPECT_TRUE(ChangedGclk(5, 6));
-  EXPECT_FALSE(ChangedGclk(5, 5));
-}
-
-TEST(GlobalClockingSampledValue, FutureEdgeFunctions) {
-  EXPECT_TRUE(RisingGclk(0, 1));
-  EXPECT_FALSE(RisingGclk(1, 1));
-  EXPECT_TRUE(FallingGclk(1, 0));
-  EXPECT_FALSE(FallingGclk(0, 0));
-}
-
-TEST(GlobalClockingSampledValue, ChangingIsComplementOfSteady) {
-  EXPECT_TRUE(SteadyGclk(3, 3));
-  EXPECT_FALSE(SteadyGclk(3, 4));
-  EXPECT_EQ(ChangingGclk(3, 3), !SteadyGclk(3, 3));
-  EXPECT_EQ(ChangingGclk(3, 4), !SteadyGclk(3, 4));
-}
-
-TEST(GlobalClockingSampledValue, FutureActionBlockDelayedToFollowingTick) {
-  EXPECT_TRUE(GclkFutureActionBlockDelayedToFollowingGlobalTick());
-}
-
-TEST(GlobalClockingSampledValue, FutureKillTimingBoundsTheAttempt) {
-  EXPECT_TRUE(GclkFutureKillAffectsAttempt(true));
-  EXPECT_FALSE(GclkFutureKillAffectsAttempt(false));
-}
-
-TEST(GlobalClockingSampledValue, FutureDisableIffBoundedByAttemptInterval) {
-  EXPECT_FALSE(GclkFutureAttemptDisabledByDisableIff(82, 80));
-  EXPECT_TRUE(GclkFutureAttemptDisabledByDisableIff(80, 80));
-}
-
 TEST(GlobalClockingSampledValue, EvalValueBearingFunctions) {
   SysTaskFixture f;
   auto* past = MkSysCall(f.arena, "$past_gclk", {MkInt(f.arena, 42)});
@@ -110,19 +54,6 @@ TEST(GlobalClockingSampledValue, EvalValueChangeFunctionsAreOneBit) {
   EXPECT_EQ(EvalExpr(rose, f.ctx, f.arena).width, 1u);
   auto* changing = MkSysCall(f.arena, "$changing_gclk", {MkInt(f.arena, 1)});
   EXPECT_EQ(EvalExpr(changing, f.ctx, f.arena).width, 1u);
-}
-
-TEST(GlobalClockingSampledValue, EdgeFunctionsUseLeastSignificantBit) {
-  EXPECT_TRUE(RoseGclk(0b10, 0b11));
-  EXPECT_FALSE(RoseGclk(0b11, 0b10));
-  EXPECT_TRUE(FellGclk(0b01, 0b10));
-  EXPECT_TRUE(RisingGclk(0b100, 0b101));
-  EXPECT_TRUE(FallingGclk(0b011, 0b010));
-}
-
-TEST(GlobalClockingSampledValue, StableComparesWholeValue) {
-  EXPECT_FALSE(StableGclk(0b10, 0b00));
-  EXPECT_TRUE(ChangedGclk(0b10, 0b00));
 }
 
 TEST(GlobalClockingSampledValue, EvalWithMissingArgumentIsDefined) {

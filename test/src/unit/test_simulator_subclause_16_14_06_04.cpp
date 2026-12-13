@@ -196,6 +196,18 @@ TEST(DisablingProceduralAssertionsRun,
 }
 
 TEST(DisablingProceduralAssertionsRun,
+     ADisableOfAnAssertionWithNoPendingInstanceLeavesTheOthers) {
+  ExpectDisableInEachPlace(
+      "  always @(go) begin : b1\n"
+      "    if (go == 2)\n" +
+          Asserted("a1", "const'(a)") + Asserted("a2", "const'(b)") +
+          "    if (go == 1) disable a1;\n"
+          "  end\n",
+      "a2 passed at 15\na1 passed at 25\n"
+      "a2 passed at 25\n");
+}
+
+TEST(DisablingProceduralAssertionsRun,
      ASpecificDisableClearsEveryPendingInstanceOfTheAssertion) {
   ExpectDisableInEachPlace(
       "  always @(go) begin : b1\n"

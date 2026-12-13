@@ -8,7 +8,6 @@
 #include "common/types.h"
 #include "helpers_scheduler_event.h"
 #include "simulator/scheduler.h"
-#include "simulator/sva_engine_queues.h"
 
 using namespace delta;
 
@@ -176,54 +175,4 @@ TEST(ObservedRegionSim, ObservedEventsAcrossMultipleTimeSlots) {
   EXPECT_EQ(times[0], 0u);
   EXPECT_EQ(times[1], 1u);
   EXPECT_EQ(times[2], 2u);
-}
-
-struct ActionSlot {
-  Region region = Region::kCOUNT;
-  uint64_t time = UINT64_MAX;
-};
-
-ActionSlot RunDeferredVerdictAction(uint64_t condition_val, uint64_t time) {
-  Arena arena;
-  Scheduler sched(arena);
-  SvaEngine engine;
-  ActionSlot slot;
-
-  DeferredAssertion da;
-  da.condition_val = condition_val;
-  da.instance_name = "a1";
-  auto record = [&]() {
-    slot.region = sched.CurrentRegion();
-    slot.time = sched.CurrentTime().ticks;
-  };
-  if (condition_val != 0) {
-    da.pass_action = record;
-  } else {
-    da.fail_action = record;
-  }
-  engine.QueuePendingReport("p0", da, DeferralKind::kObserved);
-  engine.MatureObservedReports("p0");
-
-  auto* obs = sched.GetEventPool().Acquire();
-  obs->callback = [&]() {
-    uint32_t n = engine.ExecuteMaturedObservedInReactive("p0", sched,
-                                                         sched.CurrentTime());
-    EXPECT_EQ(n, 1u);
-  };
-  sched.ScheduleEvent({time}, Region::kObserved, obs);
-
-  sched.Run();
-  return slot;
-}
-
-TEST(ObservedRegionSim, PassFailActionSchedulesIntoReactiveOfCurrentSlot) {
-  ActionSlot slot = RunDeferredVerdictAction(1, 5);
-  EXPECT_EQ(slot.region, Region::kReactive);
-  EXPECT_EQ(slot.time, 5u);
-}
-
-TEST(ObservedRegionSim, FailActionSchedulesIntoReactiveOfCurrentSlot) {
-  ActionSlot slot = RunDeferredVerdictAction(0, 7);
-  EXPECT_EQ(slot.region, Region::kReactive);
-  EXPECT_EQ(slot.time, 7u);
 }

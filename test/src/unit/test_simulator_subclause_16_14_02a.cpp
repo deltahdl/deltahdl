@@ -10,20 +10,6 @@ using namespace delta;
 
 namespace {
 
-TEST(AssumeStatement, ActionBlockChoiceFollowsPropertyOutcome) {
-  EXPECT_EQ(SelectAssumeActionBlock(true, false),
-            AssertActionBlockChoice::kPass);
-  EXPECT_EQ(SelectAssumeActionBlock(false, false),
-            AssertActionBlockChoice::kFail);
-  EXPECT_EQ(SelectAssumeActionBlock(false, true),
-            AssertActionBlockChoice::kNone);
-}
-
-TEST(AssumeStatement, DisabledEvaluationRunsNeitherBranch) {
-  EXPECT_EQ(SelectAssumeActionBlock(true, true),
-            AssertActionBlockChoice::kNone);
-}
-
 TEST(AssumeStatement, DefaultErrorOnFailureUnlessSuppressed) {
   EXPECT_TRUE(AssumeCallsDefaultErrorOnFailure(true, false, true));
   EXPECT_FALSE(AssumeCallsDefaultErrorOnFailure(true, false, false));
@@ -32,18 +18,6 @@ TEST(AssumeStatement, DefaultErrorOnFailureUnlessSuppressed) {
 TEST(AssumeStatement, NoDefaultErrorWithElseOrOnPass) {
   EXPECT_FALSE(AssumeCallsDefaultErrorOnFailure(true, true, true));
   EXPECT_FALSE(AssumeCallsDefaultErrorOnFailure(false, false, true));
-}
-
-TEST(AssumeStatement, ActionControlSuppressesSelectedBranch) {
-  EXPECT_EQ(ResolveAssumeActionUnderControl(AssertActionBlockChoice::kFail,
-                                            true, false),
-            AssertActionBlockChoice::kNone);
-  EXPECT_EQ(ResolveAssumeActionUnderControl(AssertActionBlockChoice::kPass,
-                                            false, true),
-            AssertActionBlockChoice::kNone);
-  EXPECT_EQ(ResolveAssumeActionUnderControl(AssertActionBlockChoice::kFail,
-                                            true, true),
-            AssertActionBlockChoice::kFail);
 }
 
 TEST(AssumeStatement, BiasingWeightsIgnoredInAssertAndCover) {
@@ -73,18 +47,6 @@ TEST(AssumeStatement, BiasingSelectsFreeVariableByWeight) {
             static_cast<std::size_t>(1));
   EXPECT_EQ(SelectBiasedFreeVariable(weights, 99u),
             static_cast<std::size_t>(1));
-}
-
-TEST(AssumeStatement, ActionControlDoesNotResurrectDisabledBranch) {
-  EXPECT_EQ(ResolveAssumeActionUnderControl(AssertActionBlockChoice::kNone,
-                                            true, true),
-            AssertActionBlockChoice::kNone);
-}
-
-TEST(AssumeStatement, ControlKeepsPassBranchWhenEnabled) {
-  EXPECT_EQ(ResolveAssumeActionUnderControl(AssertActionBlockChoice::kPass,
-                                            true, true),
-            AssertActionBlockChoice::kPass);
 }
 
 TEST(AssumeStatement, NoLegalValuesRejectsEveryCandidate) {

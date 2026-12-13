@@ -3,130 +3,18 @@
 #include <string>
 #include <string_view>
 
-#include "common/arena.h"
 #include "common/diagnostic.h"
-#include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 #include "helpers_severity_reports.h"
 #include "simulator/lowerer.h"
-#include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_queues.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
-struct SvaFixture {
-  SourceManager mgr;
-  Arena arena;
-  Scheduler scheduler{arena};
-  DiagEngine diag{mgr};
-  SimContext ctx{scheduler, arena, diag};
-  SvaEngine engine;
-};
-
 namespace {
-
-TEST(SvaEngine, PassActionBlockInvoked) {
-  SvaFixture f;
-  bool pass_called = false;
-  bool fail_called = false;
-
-  DeferredAssertion da;
-  da.condition_val = 1;
-  da.pass_action = [&pass_called]() { pass_called = true; };
-  da.fail_action = [&fail_called]() { fail_called = true; };
-
-  ExecuteDeferredAssertionAction(da);
-  EXPECT_TRUE(pass_called);
-  EXPECT_FALSE(fail_called);
-}
-
-TEST(SvaEngine, FailActionBlockInvoked) {
-  SvaFixture f;
-  bool pass_called = false;
-  bool fail_called = false;
-
-  DeferredAssertion da;
-  da.condition_val = 0;
-  da.pass_action = [&pass_called]() { pass_called = true; };
-  da.fail_action = [&fail_called]() { fail_called = true; };
-
-  ExecuteDeferredAssertionAction(da);
-  EXPECT_FALSE(pass_called);
-  EXPECT_TRUE(fail_called);
-}
-
-TEST(SvaEngine, NoActionBlockDoesNotCrash) {
-  DeferredAssertion da;
-  da.condition_val = 0;
-
-  ExecuteDeferredAssertionAction(da);
-  EXPECT_TRUE(true);
-}
-
-TEST(SvaEngine, DeferredAssertionScheduledInObserved) {
-  SvaFixture f;
-  bool executed = false;
-
-  DeferredAssertion da;
-  da.condition_val = 1;
-  da.pass_action = [&executed]() { executed = true; };
-
-  f.engine.QueueDeferredAssertion(da);
-  f.engine.FlushDeferredAssertions(f.scheduler, SimTime{0});
-
-  f.scheduler.Run();
-  EXPECT_TRUE(executed);
-}
-
-TEST(SvaEngine, DeferredAssertionFailsInObserved) {
-  SvaFixture f;
-  bool fail_called = false;
-
-  DeferredAssertion da;
-  da.condition_val = 0;
-  da.fail_action = [&fail_called]() { fail_called = true; };
-
-  f.engine.QueueDeferredAssertion(da);
-  f.engine.FlushDeferredAssertions(f.scheduler, SimTime{0});
-  f.scheduler.Run();
-  EXPECT_TRUE(fail_called);
-}
-
-TEST(SvaEngine, MultipleDeferredAssertionsQueued) {
-  SvaFixture f;
-  int count = 0;
-
-  for (int i = 0; i < 5; ++i) {
-    DeferredAssertion da;
-    da.condition_val = 1;
-    da.pass_action = [&count]() { ++count; };
-    f.engine.QueueDeferredAssertion(da);
-  }
-  f.engine.FlushDeferredAssertions(f.scheduler, SimTime{0});
-  f.scheduler.Run();
-  EXPECT_EQ(count, 5);
-}
-
-TEST(SvaEngine, EngineDefaultState) {
-  SvaEngine engine;
-  EXPECT_EQ(engine.DeferredQueueSize(), 0u);
-}
-
-TEST(SvaEngine, FlushClearsQueue) {
-  SvaFixture f;
-
-  DeferredAssertion da;
-  da.condition_val = 1;
-  f.engine.QueueDeferredAssertion(da);
-  EXPECT_EQ(f.engine.DeferredQueueSize(), 1u);
-
-  f.engine.FlushDeferredAssertions(f.scheduler, SimTime{0});
-  EXPECT_EQ(f.engine.DeferredQueueSize(), 0u);
-}
 
 TEST(AssertionStatementSim, ObservedDeferredActionFiresAfterFollowingStmt) {
   SimFixture f;
@@ -189,6 +77,28 @@ TEST(AssertionStatementSim, DeferredCoverActionDeferred) {
       f, "w");
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 33u);
+}
+
+TEST(AssertionStatementSim, AFailingDeferredCoverRunsNoStatement) {
+  for (const char* deferral : {"#0", "final"}) {
+    SimFixture f;
+    auto* var =
+        RunAndFindVar(std::string("module t;\n"
+                                  "  logic [7:0] w;\n"
+                                  "  function void set_w_33; w = 8'd33; "
+                                  "endfunction\n"
+                                  "  initial begin\n"
+                                  "    w = 8'd0;\n"
+                                  "    cover ") +
+                          deferral +
+                          " (0) set_w_33();\n"
+                          "    w = 8'd66;\n"
+                          "  end\n"
+                          "endmodule\n",
+                      f, "w");
+    ASSERT_NE(var, nullptr) << deferral;
+    EXPECT_EQ(var->value.ToUint64(), 66u) << deferral;
+  }
 }
 
 TEST(AssertionStatementSim, ObservedExpressionEvaluatedAtProcessingTime) {

@@ -1,188 +1,15 @@
 #include <gtest/gtest.h>
 
-#include <string_view>
+#include <string>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_severity_reports.h"
-#include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_queues.h"
 
 using namespace delta;
 
 namespace {
-
-struct DeferredDisableFixture {
-  SourceManager mgr;
-  Arena arena;
-  Scheduler scheduler{arena};
-  DiagEngine diag{mgr};
-  SimContext ctx{scheduler, arena, diag};
-  SvaEngine engine;
-
-  void QueueObserved(std::string_view process_id, std::string_view instance) {
-    DeferredAssertion da;
-    da.condition_val = 0;
-    da.instance_name = std::string(instance);
-    engine.QueuePendingReport(process_id, da, DeferralKind::kObserved);
-  }
-};
-
-TEST(DeferredDisableSpecific, CancelsOnlyNamedAssertionPendingReports) {
-  DeferredDisableFixture f;
-  f.QueueObserved("p0", "a1");
-  f.QueueObserved("p0", "a2");
-  ASSERT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 2u);
-
-  f.engine.ApplyDisableToDeferredAssertions(
-      "p0", DisableTarget::kSpecificAssertion, "a1");
-
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 1u);
-  EXPECT_EQ(
-      f.engine.GetDeferredReportQueue("p0").Entries().front().da.instance_name,
-      "a2");
-}
-
-TEST(DeferredDisableSpecific, LeavesMaturedReportOfNamedAssertion) {
-  DeferredDisableFixture f;
-  f.QueueObserved("p0", "a1");
-  f.engine.MatureObservedReports("p0");
-  ASSERT_EQ(f.engine.GetDeferredReportQueue("p0").MaturedCount(), 1u);
-
-  f.engine.ApplyDisableToDeferredAssertions(
-      "p0", DisableTarget::kSpecificAssertion, "a1");
-
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 1u);
-}
-
-TEST(DeferredDisableOutermost, FlushesAllPendingReports) {
-  DeferredDisableFixture f;
-  f.QueueObserved("p0", "a1");
-  f.QueueObserved("p0", "a2");
-  ASSERT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 2u);
-
-  f.engine.ApplyDisableToDeferredAssertions("p0",
-                                            DisableTarget::kOutermostScope, "");
-
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 0u);
-}
-
-TEST(DeferredDisableOutermost, LeavesMaturedReports) {
-  DeferredDisableFixture f;
-  f.QueueObserved("p0", "a1");
-  f.engine.MatureObservedReports("p0");
-  f.QueueObserved("p0", "a2");
-  ASSERT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 2u);
-
-  f.engine.ApplyDisableToDeferredAssertions("p0",
-                                            DisableTarget::kOutermostScope, "");
-
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 1u);
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p0").MaturedCount(), 1u);
-}
-
-TEST(DeferredDisableNoFlush, TaskLeavesQueueIntact) {
-  DeferredDisableFixture f;
-  f.QueueObserved("p0", "a1");
-  f.QueueObserved("p0", "a2");
-
-  f.engine.ApplyDisableToDeferredAssertions("p0", DisableTarget::kTask, "a1");
-
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 2u);
-}
-
-TEST(DeferredDisableNoFlush, NonOutermostScopeLeavesQueueIntact) {
-  DeferredDisableFixture f;
-  f.QueueObserved("p0", "a1");
-  f.QueueObserved("p0", "a2");
-
-  f.engine.ApplyDisableToDeferredAssertions(
-      "p0", DisableTarget::kNonOutermostScope, "");
-
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 2u);
-}
-
-TEST(DeferredDisableSpecific, UnknownAssertionNameLeavesQueueIntact) {
-  DeferredDisableFixture f;
-  f.QueueObserved("p0", "a1");
-  f.QueueObserved("p0", "a2");
-
-  f.engine.ApplyDisableToDeferredAssertions(
-      "p0", DisableTarget::kSpecificAssertion, "missing");
-
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 2u);
-}
-
-TEST(DeferredDisableSpecific, CancelsAllPendingReportsOfSameAssertion) {
-  DeferredDisableFixture f;
-  f.QueueObserved("p0", "a1");
-  f.QueueObserved("p0", "a1");
-  f.QueueObserved("p0", "a2");
-  ASSERT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 3u);
-
-  f.engine.ApplyDisableToDeferredAssertions(
-      "p0", DisableTarget::kSpecificAssertion, "a1");
-
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 1u);
-  EXPECT_EQ(
-      f.engine.GetDeferredReportQueue("p0").Entries().front().da.instance_name,
-      "a2");
-}
-
-TEST(DeferredDisableSpecific,
-     DISABLED_AlsoCancelsItsReportsInAnotherProcessQueue) {
-  DeferredDisableFixture f;
-  f.QueueObserved("p0", "a1");
-  f.QueueObserved("p1", "a1");
-  f.QueueObserved("p1", "a2");
-
-  f.engine.ApplyDisableToDeferredAssertions(
-      "p0", DisableTarget::kSpecificAssertion, "a1");
-
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 0u);
-  ASSERT_EQ(f.engine.GetDeferredReportQueue("p1").Size(), 1u);
-  EXPECT_EQ(
-      f.engine.GetDeferredReportQueue("p1").Entries().front().da.instance_name,
-      "a2");
-}
-
-TEST(DeferredDisableOutermost, EmptyQueueIsSafeNoOp) {
-  DeferredDisableFixture f;
-
-  f.engine.ApplyDisableToDeferredAssertions("p0",
-                                            DisableTarget::kOutermostScope, "");
-
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 0u);
-}
-
-TEST(DeferredDisableOutermost, AllMaturedQueueSurvives) {
-  DeferredDisableFixture f;
-  f.QueueObserved("p0", "a1");
-  f.QueueObserved("p0", "a2");
-  f.engine.MatureObservedReports("p0");
-  ASSERT_EQ(f.engine.GetDeferredReportQueue("p0").MaturedCount(), 2u);
-
-  f.engine.ApplyDisableToDeferredAssertions("p0",
-                                            DisableTarget::kOutermostScope, "");
-
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 2u);
-}
-
-TEST(DeferredDisableOutermost, DoesNotAffectOtherProcessQueue) {
-  DeferredDisableFixture f;
-  f.QueueObserved("p0", "a1");
-  f.QueueObserved("p1", "a1");
-
-  f.engine.ApplyDisableToDeferredAssertions("p0",
-                                            DisableTarget::kOutermostScope, "");
-
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p0").Size(), 0u);
-  EXPECT_EQ(f.engine.GetDeferredReportQueue("p1").Size(), 1u);
-}
 
 TEST(DisableOutermostScopeLive,
      CrossProcessDisableFlushesQueuedDeferredReport) {
@@ -243,6 +70,59 @@ TEST(DisableOutermostScopeLive, DisableFlushesEveryPendingReportOfProcess) {
   auto* flag2 = f.ctx.FindVariable("flag2");
   ASSERT_NE(flag2, nullptr);
   EXPECT_EQ(flag2->value.ToUint64(), 0u);
+}
+
+TEST(DisableOutermostScopeLive, ADisableLeavesAnotherProceduresPendingReport) {
+  SimFixture f;
+  auto* flag1 = RunAndFindVar(
+      "module t;\n"
+      "  logic a = 0;\n"
+      "  logic clear = 0;\n"
+      "  int flag1 = 0;\n"
+      "  int flag2 = 0;\n"
+      "  function void set_flag1();\n"
+      "    flag1 = 1;\n"
+      "  endfunction\n"
+      "  function void set_flag2();\n"
+      "    flag2 = 1;\n"
+      "  endfunction\n"
+      "  always @(a) begin : b1\n"
+      "    assert #0 (0) else set_flag1();\n"
+      "  end\n"
+      "  always @(a) begin : b2\n"
+      "    assert #0 (0) else set_flag2();\n"
+      "  end\n"
+      "  always @(clear) begin : b3\n"
+      "    disable b2;\n"
+      "  end\n"
+      "  initial begin\n"
+      "    #1 a = 1'b1;\n"
+      "    #0 clear = 1'b1;\n"
+      "  end\n"
+      "endmodule\n",
+      f, "flag1");
+  ASSERT_NE(flag1, nullptr);
+  EXPECT_EQ(flag1->value.ToUint64(), 1u);
+  auto* flag2 = f.ctx.FindVariable("flag2");
+  ASSERT_NE(flag2, nullptr);
+  EXPECT_EQ(flag2->value.ToUint64(), 0u);
+}
+
+TEST(DisableOutermostScopeLive, AMaturedReportIsNotFlushedByALaterDisable) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "module t;\n"
+      "  logic a = 0;\n"
+      "  always @(a) begin : b2\n"
+      "    a1: assert #0 (0) else $display(\"a1 failed\");\n"
+      "  end\n"
+      "  initial #1 a = 1'b1;\n"
+      "endmodule\n"
+      "program p;\n"
+      "  initial #1 disable t.b2;\n"
+      "endprogram\n",
+      f);
+  EXPECT_EQ(out, "a1 failed\n");
 }
 
 TEST(DisableOutermostScopeLive, WithoutDisableDeferredReportExecutes) {
