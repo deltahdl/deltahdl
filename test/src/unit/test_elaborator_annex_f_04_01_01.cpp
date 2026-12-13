@@ -2,9 +2,7 @@
 
 #include <optional>
 
-#include "elaborator/property_rewrite.h"
 #include "elaborator/rewrite_algorithm.h"
-#include "parser/ast_module.h"
 
 using namespace delta;
 
@@ -38,21 +36,6 @@ TEST(RewriteAlgorithm, ActualIsTheBoundOneElseTheDeclaredDefault) {
   EXPECT_EQ(ActualArgumentFor(false, true),
             ActualArgumentSource::kDeclaredDefault);
   EXPECT_EQ(ActualArgumentFor(false, false), std::nullopt);
-}
-
-TEST(RewriteAlgorithm, UnboundFormalTakesItsDeclaredDefault) {
-  PropertyRegistry reg;
-  ModuleItem decl;
-  decl.kind = ModuleItemKind::kPropertyDecl;
-  decl.name = "p";
-  decl.prop_formals = {"a", "b", "c"};
-  decl.prop_formal_has_default = {false, false, true};
-  reg.Register(&decl);
-
-  EXPECT_TRUE(reg.Flatten("p", 2).legal);
-  EXPECT_FALSE(reg.Flatten("p", 1).legal);
-  EXPECT_TRUE(reg.Flatten("p", 3).legal);
-  EXPECT_FALSE(reg.Flatten("p", 4).legal);
 }
 
 TEST(RewriteAlgorithm, UntypedFormalSubstitution) {

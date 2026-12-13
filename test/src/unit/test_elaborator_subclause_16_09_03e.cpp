@@ -86,6 +86,26 @@ TEST(SampledValueClockReports, AnUnclockedCallInAClockExpressionIsReported) {
   }
 }
 
+constexpr const char* kDisableConditionPlaces[] = {
+    "  assert property (@(posedge clk) disable iff (%s) a);\n",
+    "  property p;\n    @(posedge clk) disable iff (%s) a;\n  endproperty\n",
+};
+
+TEST(SampledValueClockReports, EachUnclockedCallInADisableConditionIsReported) {
+  for (const char* place : kDisableConditionPlaces) {
+    for (const char* call : {"$rose(rst)", "$fell(rst)", "$stable(rst)",
+                             "$changed(rst)", "$past(rst)"}) {
+      ExpectReported(InModule(Placed(place, call)), kExplicitOnly, call);
+    }
+    for (const char* call :
+         {"$rose(rst, @(posedge gclk))", "$fell(rst, @(posedge gclk))",
+          "$stable(rst, @(posedge gclk))", "$changed(rst, @(posedge gclk))",
+          "$past(rst, 1, 1, @(posedge gclk))", "$sampled(rst)"}) {
+      ExpectAccepted(InModule(Placed(place, call)));
+    }
+  }
+}
+
 std::string WithDefaultClocking(const std::string& items) {
   return InModule("  default clocking @(posedge clk); endclocking\n" + items);
 }

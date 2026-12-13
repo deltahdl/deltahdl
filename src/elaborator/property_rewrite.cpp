@@ -1,6 +1,5 @@
 #include "elaborator/property_rewrite.h"
 
-#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -10,7 +9,6 @@
 #include <vector>
 
 #include "elaborator/elaborator_validate_internal.h"
-#include "elaborator/sampled_value.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -75,19 +73,6 @@ void ForEachTreeExpr(const PropertyExprNode* node, const Fn& fn) {
 }
 
 }  // namespace
-
-bool DisableConditionSampledValueRequiresExplicitClock(
-    SampledValueFunction fn) {
-  return fn != SampledValueFunction::kSampled;
-}
-
-bool DisableConditionSampledValueClockIsWellFormed(
-    SampledValueFunction fn, bool clock_explicitly_specified) {
-  if (DisableConditionSampledValueRequiresExplicitClock(fn)) {
-    return clock_explicitly_specified;
-  }
-  return true;
-}
 
 void PropertyRegistry::Register(const ModuleItem* decl) {
   if (decl == nullptr) return;
@@ -164,34 +149,6 @@ int PropertyRegistry::FlattenedDisableIffCount(const ModuleItem* decl) const {
     }
   }
   return total;
-}
-
-FlattenedProperty PropertyRegistry::Flatten(
-    std::string_view name, std::size_t actual_arg_count) const {
-  FlattenedProperty fp;
-  fp.name = name;
-  const ModuleItem* decl = Find(name);
-  if (decl == nullptr) {
-    fp.legal = false;
-    return fp;
-  }
-  fp.formal_count = decl->prop_formals.size();
-  fp.disable_iff_count = FlattenedDisableIffCount(decl);
-  fp.remaining_instances = 0;
-  bool args_ok = actual_arg_count <= fp.formal_count;
-  for (size_t i = actual_arg_count; i < fp.formal_count; ++i) {
-    bool has_default = i < decl->prop_formal_has_default.size() &&
-                       decl->prop_formal_has_default[i];
-    args_ok = args_ok && has_default;
-  }
-  bool no_disable_iff_nesting = fp.disable_iff_count <= 1;
-  fp.legal = args_ok && no_disable_iff_nesting;
-  return fp;
-}
-
-bool PropertyRegistry::IsAcceptableAsTopLevelConcurrent(
-    const FlattenedProperty& fp) {
-  return fp.legal && fp.remaining_instances == 0;
 }
 
 bool PropertyRegistry::HasCyclicSequenceDependency(

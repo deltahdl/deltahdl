@@ -5,46 +5,12 @@
 #include <vector>
 
 #include "common/diagnostic.h"
-#include "elaborator/property_rewrite.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
-#include "parser/ast_module.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(PropertyRewrite, UnknownNameNotLegal) {
-  PropertyRegistry reg;
-  auto fp = reg.Flatten("missing", 0);
-  EXPECT_FALSE(fp.legal);
-}
-
-TEST(PropertyRewrite, LegalFlattenAcceptsAsTopLevel) {
-  PropertyRegistry reg;
-  ModuleItem decl;
-  decl.kind = ModuleItemKind::kPropertyDecl;
-  decl.name = "p";
-  reg.Register(&decl);
-
-  auto fp = reg.Flatten("p", 0);
-  EXPECT_TRUE(fp.legal);
-  EXPECT_EQ(fp.remaining_instances, 0);
-  EXPECT_TRUE(PropertyRegistry::IsAcceptableAsTopLevelConcurrent(fp));
-}
-
-TEST(PropertyRewrite, ArgArityMismatchSurfacesAsNotLegal) {
-  PropertyRegistry reg;
-  ModuleItem decl;
-  decl.kind = ModuleItemKind::kPropertyDecl;
-  decl.name = "p";
-  decl.prop_formals = {"a", "b", "c"};
-  reg.Register(&decl);
-
-  EXPECT_FALSE(reg.Flatten("p", 0).legal);
-  EXPECT_FALSE(reg.Flatten("p", 2).legal);
-  EXPECT_TRUE(reg.Flatten("p", 3).legal);
-}
 
 TEST(PropertyRewrite, FlattenedFormIllegalMakesSourceIllegalFromSource) {
   ElabFixture f;

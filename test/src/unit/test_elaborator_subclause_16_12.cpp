@@ -9,7 +9,6 @@
 
 #include "common/diagnostic.h"
 #include "elaborator/property_rewrite.h"
-#include "elaborator/sampled_value.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_expr.h"
@@ -142,51 +141,6 @@ TEST(PropertyDeclarationElaboration, SingleDisableIffViaInstantiationAccepted) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-}
-
-TEST(PropertyDeclarationElaboration, DisableConditionSampledValueNeedsClock) {
-  EXPECT_TRUE(DisableConditionSampledValueClockIsWellFormed(
-      SampledValueFunction::kSampled, false));
-  EXPECT_TRUE(DisableConditionSampledValueClockIsWellFormed(
-      SampledValueFunction::kSampled, true));
-  EXPECT_FALSE(DisableConditionSampledValueRequiresExplicitClock(
-      SampledValueFunction::kSampled));
-
-  for (SampledValueFunction fn :
-       {SampledValueFunction::kRose, SampledValueFunction::kFell,
-        SampledValueFunction::kStable, SampledValueFunction::kChanged,
-        SampledValueFunction::kPast}) {
-    EXPECT_TRUE(DisableConditionSampledValueRequiresExplicitClock(fn));
-    EXPECT_FALSE(DisableConditionSampledValueClockIsWellFormed(fn, false));
-    EXPECT_TRUE(DisableConditionSampledValueClockIsWellFormed(fn, true));
-  }
-}
-
-TEST(PropertyDeclarationElaboration, FlattenRejectsArgCountMismatch) {
-  PropertyRegistry reg;
-  ModuleItem decl;
-  decl.kind = ModuleItemKind::kPropertyDecl;
-  decl.name = "p";
-  decl.prop_formals = {"a", "b"};
-  reg.Register(&decl);
-
-  auto fp = reg.Flatten("p", 1);
-  EXPECT_FALSE(fp.legal);
-}
-
-TEST(PropertyDeclarationElaboration, FlattenAcceptsWellFormedProperty) {
-  PropertyRegistry reg;
-  ModuleItem decl;
-  decl.kind = ModuleItemKind::kPropertyDecl;
-  decl.name = "p";
-  decl.prop_formals = {"x"};
-  decl.prop_disable_iff_count = 1;
-  reg.Register(&decl);
-
-  auto fp = reg.Flatten("p", 1);
-  EXPECT_TRUE(fp.legal);
-  EXPECT_EQ(fp.disable_iff_count, 1);
-  EXPECT_TRUE(PropertyRegistry::IsAcceptableAsTopLevelConcurrent(fp));
 }
 
 TEST(PropertyDependencyGraph, DefaultsAndActualsAreEdges) {

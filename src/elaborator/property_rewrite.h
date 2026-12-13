@@ -1,29 +1,14 @@
 #pragma once
 
-#include <cstddef>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
-#include "elaborator/sampled_value.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 
 namespace delta {
-
-bool DisableConditionSampledValueRequiresExplicitClock(SampledValueFunction fn);
-
-bool DisableConditionSampledValueClockIsWellFormed(
-    SampledValueFunction fn, bool clock_explicitly_specified);
-
-struct FlattenedProperty {
-  std::string_view name;
-  std::size_t formal_count = 0;
-  int disable_iff_count = 0;
-  bool legal = false;
-  int remaining_instances = 0;
-};
 
 class PropertyRegistry {
  public:
@@ -40,11 +25,6 @@ class PropertyRegistry {
   const ModuleItem* FindInstance(const Expr* instance) const;
 
   int FlattenedDisableIffCount(const ModuleItem* decl) const;
-
-  FlattenedProperty Flatten(std::string_view name,
-                            std::size_t actual_arg_count) const;
-
-  static bool IsAcceptableAsTopLevelConcurrent(const FlattenedProperty& fp);
 
   bool HasCyclicSequenceDependency(const ModuleItem* decl) const;
 
