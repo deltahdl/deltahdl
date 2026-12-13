@@ -16,8 +16,6 @@ struct AlwaysRange {
 
 bool IsAlwaysRangeWellFormed(const AlwaysRange& range, bool strong);
 
-AlwaysRangeBound MakeAlwaysBound(std::int64_t value);
-
 AlwaysRangeBound MakeAlwaysDollar();
 
 }  // namespace delta

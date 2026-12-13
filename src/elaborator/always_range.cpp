@@ -1,7 +1,5 @@
 #include "elaborator/always_range.h"
 
-#include <cstdint>
-
 namespace delta {
 
 namespace {
@@ -23,10 +21,6 @@ bool IsAlwaysRangeWellFormed(const AlwaysRange& range, bool strong) {
     return false;
   }
   return range.min.value <= range.max.value;
-}
-
-AlwaysRangeBound MakeAlwaysBound(std::int64_t value) {
-  return AlwaysRangeBound{true, true, false, value};
 }
 
 AlwaysRangeBound MakeAlwaysDollar() {

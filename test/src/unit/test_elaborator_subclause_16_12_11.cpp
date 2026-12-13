@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 
 #include "elaborator/always_range.h"
@@ -11,43 +12,50 @@ using namespace delta;
 
 namespace {
 
+AlwaysRangeBound ConstantBound(std::int64_t value) {
+  return AlwaysRangeBound{.is_constant = true,
+                          .is_integer = true,
+                          .is_dollar = false,
+                          .value = value};
+}
+
 TEST(AlwaysRange, BoundedNonNegativeRangeIsWellFormed) {
-  AlwaysRange range{MakeAlwaysBound(0), MakeAlwaysBound(3)};
+  AlwaysRange range{ConstantBound(0), ConstantBound(3)};
   EXPECT_TRUE(IsAlwaysRangeWellFormed(range, false));
 }
 
 TEST(AlwaysRange, EqualBoundsAreWellFormed) {
-  AlwaysRange range{MakeAlwaysBound(2), MakeAlwaysBound(2)};
+  AlwaysRange range{ConstantBound(2), ConstantBound(2)};
   EXPECT_TRUE(IsAlwaysRangeWellFormed(range, false));
 }
 
 TEST(AlwaysRange, WeakAlwaysAllowsUnboundedMaximum) {
-  AlwaysRange range{MakeAlwaysBound(1), MakeAlwaysDollar()};
+  AlwaysRange range{ConstantBound(1), MakeAlwaysDollar()};
   EXPECT_TRUE(IsAlwaysRangeWellFormed(range, false));
 }
 
 TEST(AlwaysRange, StrongAlwaysRejectsUnboundedMaximum) {
-  AlwaysRange range{MakeAlwaysBound(1), MakeAlwaysDollar()};
+  AlwaysRange range{ConstantBound(1), MakeAlwaysDollar()};
   EXPECT_FALSE(IsAlwaysRangeWellFormed(range, true));
 }
 
 TEST(AlwaysRange, StrongAlwaysAcceptsBoundedRange) {
-  AlwaysRange range{MakeAlwaysBound(0), MakeAlwaysBound(4)};
+  AlwaysRange range{ConstantBound(0), ConstantBound(4)};
   EXPECT_TRUE(IsAlwaysRangeWellFormed(range, true));
 }
 
 TEST(AlwaysRange, MinimumGreaterThanMaximumIsRejected) {
-  AlwaysRange range{MakeAlwaysBound(5), MakeAlwaysBound(2)};
+  AlwaysRange range{ConstantBound(5), ConstantBound(2)};
   EXPECT_FALSE(IsAlwaysRangeWellFormed(range, false));
 }
 
 TEST(AlwaysRange, NegativeMinimumIsRejected) {
-  AlwaysRange range{MakeAlwaysBound(-1), MakeAlwaysBound(3)};
+  AlwaysRange range{ConstantBound(-1), ConstantBound(3)};
   EXPECT_FALSE(IsAlwaysRangeWellFormed(range, false));
 }
 
 TEST(AlwaysRange, NegativeMaximumIsRejected) {
-  AlwaysRange range{MakeAlwaysBound(0), MakeAlwaysBound(-2)};
+  AlwaysRange range{ConstantBound(0), ConstantBound(-2)};
   EXPECT_FALSE(IsAlwaysRangeWellFormed(range, false));
 }
 
@@ -56,7 +64,7 @@ TEST(AlwaysRange, NonConstantBoundIsRejected) {
   non_constant.is_constant = false;
   non_constant.is_integer = true;
   non_constant.value = 2;
-  AlwaysRange range{non_constant, MakeAlwaysBound(4)};
+  AlwaysRange range{non_constant, ConstantBound(4)};
   EXPECT_FALSE(IsAlwaysRangeWellFormed(range, false));
 }
 
@@ -65,7 +73,7 @@ TEST(AlwaysRange, NonIntegerBoundIsRejected) {
   non_integer.is_constant = true;
   non_integer.is_integer = false;
   non_integer.value = 1;
-  AlwaysRange range{MakeAlwaysBound(0), non_integer};
+  AlwaysRange range{ConstantBound(0), non_integer};
   EXPECT_FALSE(IsAlwaysRangeWellFormed(range, false));
 }
 
