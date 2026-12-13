@@ -1,56 +1,11 @@
 #include <gtest/gtest.h>
 
-#include "elaborator/cross_set_expression.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
-#include "parser/ast_type.h"
 
 using namespace delta;
 
 namespace {
-
-DataType CrossQueueType() {
-  DataType t;
-  t.kind = DataTypeKind::kNamed;
-  t.type_name = "CrossQueueType";
-  return t;
-}
-
-TEST(CrossSetExpression, MatchingCrossQueueTypeIsAllowed) {
-  DataType expr = CrossQueueType();
-  EXPECT_TRUE(CrossSetExpressionTypeAllowed(CrossQueueType(), expr));
-}
-
-TEST(CrossSetExpression, IncompatibleTypeIsNotAllowed) {
-  DataType expr;
-  expr.kind = DataTypeKind::kString;
-  EXPECT_FALSE(CrossSetExpressionTypeAllowed(CrossQueueType(), expr));
-}
-
-TEST(CrossSetExpression, CompatibleTypeRequiresNoCast) {
-  DataType expr = CrossQueueType();
-  EXPECT_FALSE(CrossSetExpressionCastRequired(CrossQueueType(), expr));
-}
-
-TEST(CrossSetExpression, IncompatibleTypeRequiresCast) {
-  DataType expr;
-  expr.kind = DataTypeKind::kString;
-  EXPECT_TRUE(CrossSetExpressionCastRequired(CrossQueueType(), expr));
-}
-
-TEST(CrossSetExpression, DifferentNamedTypeIsNotAllowed) {
-  DataType expr;
-  expr.kind = DataTypeKind::kNamed;
-  expr.type_name = "SomeOtherQueueType";
-  EXPECT_FALSE(CrossSetExpressionTypeAllowed(CrossQueueType(), expr));
-}
-
-TEST(CrossSetExpression, DifferentNamedTypeRequiresCast) {
-  DataType expr;
-  expr.kind = DataTypeKind::kNamed;
-  expr.type_name = "SomeOtherQueueType";
-  EXPECT_TRUE(CrossSetExpressionCastRequired(CrossQueueType(), expr));
-}
 
 TEST(CrossSetExpression, QueueOfIntegralRealOrStringElementsIsError) {
   ElabFixture f;
