@@ -560,4 +560,29 @@ TEST(TransitionRepetitionSim, ABinArrayHoldsOneBinPerBoundedSequence) {
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(TransitionRepetitionSim, ARepeatRangeHoldsOneSequenceForEachCount) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  bit [2:0] v; int n, t;\n"
+                       "  covergroup cg;\n"
+                       "    coverpoint v { bins r[] = (3 [* 3:5]); }\n"
+                       "  endgroup\n"
+                       "  cg c = new;\n"
+                       "  initial begin\n"
+                       "    v = 3; c.sample(); c.sample();\n"
+                       "    void'(c.get_inst_coverage(n, t));\n"
+                       "    $display(\"%0d %0d\", n, t);\n"
+                       "    c.sample(); c.sample();\n"
+                       "    void'(c.get_inst_coverage(n, t));\n"
+                       "    $display(\"%0d %0d\", n, t);\n"
+                       "    c.sample();\n"
+                       "    void'(c.get_inst_coverage(n, t));\n"
+                       "    $display(\"%0d %0d\", n, t);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 3\n2 3\n3 3\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 }  // namespace

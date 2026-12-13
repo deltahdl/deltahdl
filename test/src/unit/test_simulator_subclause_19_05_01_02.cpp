@@ -84,4 +84,28 @@ TEST(SetExpressionSim, DISABLED_AFormalArrayIsReadWhenTheInstanceIsBuilt) {
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(SetExpressionSim, AQueueChangedAfterNewLeavesTheBinsAsBuilt) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  bit [2:0] v; int n, t;\n"
+                       "  int q[$] = '{1, 3, 5};\n"
+                       "  covergroup cg;\n"
+                       "    coverpoint v { bins s[] = q; }\n"
+                       "  endgroup\n"
+                       "  cg c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    q.push_back(6);\n"
+                       "    q.delete(0);\n"
+                       "    v = 6; c.sample();\n"
+                       "    v = 1; c.sample();\n"
+                       "    void'(c.get_inst_coverage(n, t));\n"
+                       "    $display(\"n=%0d t=%0d\", n, t);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "n=1 t=3\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 }  // namespace

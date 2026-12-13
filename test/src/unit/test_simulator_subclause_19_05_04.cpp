@@ -246,4 +246,28 @@ TEST(WildcardBinSim, AWildcardTransitionMatchesEachExpandedSequence) {
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(WildcardBinSim, ASampleWithXOrZBitsCountsInNoWildcardBin) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  logic [3:0] v; int n, t;\n"
+                       "  covergroup cg;\n"
+                       "    coverpoint v { wildcard bins g = {4'b11??};\n"
+                       "      wildcard bins h[] = {4'b0?1?}; }\n"
+                       "  endgroup\n"
+                       "  cg c = new;\n"
+                       "  initial begin\n"
+                       "    v = 4'b11x0; c.sample(); v = 4'b1z11; c.sample();\n"
+                       "    v = 4'b0x10; c.sample();\n"
+                       "    void'(c.get_inst_coverage(n, t));\n"
+                       "    $display(\"%0d %0d\", n, t);\n"
+                       "    v = 4'b1101; c.sample(); v = 4'b0110; c.sample();\n"
+                       "    void'(c.get_inst_coverage(n, t));\n"
+                       "    $display(\"%0d %0d\", n, t);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 5\n2 5\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 }  // namespace

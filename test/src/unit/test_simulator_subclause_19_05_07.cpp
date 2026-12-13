@@ -387,4 +387,117 @@ TEST(ValueResolutionSim, ADeclaredCoverpointTypeIsTheEffectiveType) {
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
+TEST(ValueResolutionSim, TheStandardsExampleBinsHoldTheValuesTheTypesExpress) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module top;\n"
+                 "  bit [2:0] p1; bit signed [2:0] p2; int n, t;\n"
+                 "  covergroup cg;\n"
+                 "    a: coverpoint p1 { bins b1[] = { 1, [2:5], [6:10]}; }\n"
+                 "    b: coverpoint p1 { bins b2[] = {-1, [1:10], 15}; }\n"
+                 "    c: coverpoint p2 { bins b3[] = { 1, [2:5], [6:10]}; }\n"
+                 "    d: coverpoint p2 { bins b4[] = {-1, [1:10], 15}; }\n"
+                 "  endgroup\n"
+                 "  cg g = new;\n"
+                 "  initial begin\n"
+                 "    p1 = 7; p2 = -4; g.sample(); p2 = 3; g.sample();\n"
+                 "    void'(g.a.get_inst_coverage(n, t));\n"
+                 "    $display(\"a %0d %0d\", n, t);\n"
+                 "    void'(g.b.get_inst_coverage(n, t));\n"
+                 "    $display(\"b %0d %0d\", n, t);\n"
+                 "    void'(g.c.get_inst_coverage(n, t));\n"
+                 "    $display(\"c %0d %0d\", n, t);\n"
+                 "    void'(g.d.get_inst_coverage(n, t));\n"
+                 "    $display(\"d %0d %0d\", n, t);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "a 1 7\nb 1 7\nc 1 3\nd 1 4\n");
+  EXPECT_EQ(WarningCount(f.diag), 8u);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(ValueResolutionSim, ARangeOnASignedTypeKeepsTheNegativeValuesItExpresses) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  bit signed [2:0] p; int n, t;\n"
+                       "  covergroup cg;\n"
+                       "    coverpoint p { bins lo[] = {[-10:-3]}; }\n"
+                       "  endgroup\n"
+                       "  cg c = new;\n"
+                       "  initial begin\n"
+                       "    p = -4; c.sample();\n"
+                       "    void'(c.get_inst_coverage(n, t));\n"
+                       "    $display(\"%0d %0d\", n, t);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2\n");
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "bin range [-10:-3] holds values the "
+                              "coverpoint's type cannot express; only [-4:-3] "
+                              "takes part in its bin",
+                              4, "19.5.7"));
+  EXPECT_EQ(WarningCount(f.diag), 1u);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(ValueResolutionSim, ARangeWithAnXBoundLeavesABinThatIsNotWildcard) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  logic [3:0] v; int n, t;\n"
+                       "  covergroup cg;\n"
+                       "    coverpoint v { bins rx = {[4'b00x0:4'b0011]}; "
+                       "bins ok = {3}; }\n"
+                       "  endgroup\n"
+                       "  cg c = new;\n"
+                       "  initial begin\n"
+                       "    v = 1; c.sample(); v = 3; c.sample();\n"
+                       "    void'(c.get_inst_coverage(n, t));\n"
+                       "    $display(\"%0d %0d\", n, t);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 1\n");
+  EXPECT_TRUE(ReportedWarning(
+      f.diag.Diagnostics(),
+      "a bin range with an x or z bound takes no part in its bin", 4,
+      "19.5.7"));
+  EXPECT_EQ(WarningCount(f.diag), 1u);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(WildcardRangeSim, DISABLED_AnXZOrQuestionBoundKeepsTheRangeInTheBin) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module top;\n"
+          "  bit [3:0] v; int n1, t1, n2, t2, n3, t3, n4, t4;\n"
+          "  covergroup cg;\n"
+          "    a: coverpoint v { wildcard bins w = {[4'b000x:4'b0011]};\n"
+          "      bins o = {9}; }\n"
+          "    b: coverpoint v { wildcard bins w = {[4'b0000:4'b001z]};\n"
+          "      bins o = {9}; }\n"
+          "    c: coverpoint v { wildcard bins w = {[4'b00?0:4'b0011]};\n"
+          "      bins o = {9}; }\n"
+          "    d: coverpoint v { wildcard bins w = ([4'b000x:4'b0001] => 3);\n"
+          "      bins o = {9}; }\n"
+          "  endgroup\n"
+          "  cg g = new;\n"
+          "  initial begin\n"
+          "    v = 1; g.sample(); v = 3; g.sample(); v = 2; g.sample();\n"
+          "    void'(g.a.get_inst_coverage(n1, t1));\n"
+          "    void'(g.b.get_inst_coverage(n2, t2));\n"
+          "    void'(g.c.get_inst_coverage(n3, t3));\n"
+          "    void'(g.d.get_inst_coverage(n4, t4));\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", n1, t1, n2, t2, "
+          "n3, t3, n4, t4);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 2 1 2 1 2 1 2\n");
+  EXPECT_EQ(WarningCount(f.diag), 0u);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
 }  // namespace

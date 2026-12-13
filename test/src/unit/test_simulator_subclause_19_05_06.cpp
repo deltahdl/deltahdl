@@ -521,4 +521,59 @@ TEST(IllegalBinsSim, IllegalBinsReportInEveryPlace) {
   EXPECT_EQ(run.errors, 6u);
 }
 
+TEST(IllegalBinsSim, AnIllegalTransitionRemovesOnlySequencesHoldingItUnbroken) {
+  IllegalRun run = RunIllegal(
+      "module top;\n"
+      "  bit [3:0] v; int n, t;\n"
+      "  covergroup cg;\n"
+      "    a: coverpoint v {\n"
+      "      bins s[] = (1 => 2 => 3), (2 => 9 => 3), (4 => 5 => 6);\n"
+      "      illegal_bins x = (2 => 3); }\n"
+      "    b: coverpoint v { bins s[] = (1 => 2 => 3), (7 => 8);\n"
+      "      illegal_bins x = (1 => 2); }\n"
+      "    d: coverpoint v { bins s = (2 => 3); bins k = {0};\n"
+      "      illegal_bins x = (1 => 2 => 3 => 4); }\n"
+      "    g: coverpoint v { bins s[] = (1 => 2), (2 => 3);\n"
+      "      illegal_bins x = (2 => 3); }\n"
+      "  endgroup\n"
+      "  cg c = new;\n"
+      "  initial begin\n"
+      "    void'(c.a.get_inst_coverage(n, t));\n"
+      "    $display(\"a %0d %0d\", n, t);\n"
+      "    void'(c.b.get_inst_coverage(n, t));\n"
+      "    $display(\"b %0d %0d\", n, t);\n"
+      "    void'(c.d.get_inst_coverage(n, t));\n"
+      "    $display(\"d %0d %0d\", n, t);\n"
+      "    void'(c.g.get_inst_coverage(n, t));\n"
+      "    $display(\"g %0d %0d\", n, t);\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_EQ(run.out, "a 0 2\nb 0 1\nd 0 2\ng 0 1\n");
+  EXPECT_EQ(run.errors, 0u);
+}
+
+TEST(IllegalBinsSim, IllegalValuesLeaveTheRestOfTheirBinAndAnEmptySetNothing) {
+  IllegalRun run = RunIllegal(
+      "module top;\n"
+      "  bit [3:0] v; int n, t;\n"
+      "  int none[$];\n"
+      "  covergroup cg;\n"
+      "    e: coverpoint v { bins s = {5, 7, 8, 9}; bins o = {1};\n"
+      "      illegal_bins x = {7, 8}; }\n"
+      "    f: coverpoint v { bins s[] = {1, 2}; illegal_bins x = none; }\n"
+      "  endgroup\n"
+      "  cg c = new;\n"
+      "  initial begin\n"
+      "    v = 7; c.sample();\n"
+      "    void'(c.e.get_inst_coverage(n, t));\n"
+      "    $display(\"e %0d %0d\", n, t);\n"
+      "    void'(c.f.get_inst_coverage(n, t));\n"
+      "    $display(\"f %0d %0d\", n, t);\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_EQ(run.out, "e 0 2\nf 0 2\n");
+  EXPECT_TRUE(ReportsValueAt(run, "e", 7, 11));
+  EXPECT_EQ(run.errors, 1u);
+}
+
 }  // namespace

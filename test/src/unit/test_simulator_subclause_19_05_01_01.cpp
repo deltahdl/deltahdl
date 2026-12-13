@@ -193,4 +193,20 @@ TEST(BinWithSim, TheFilterKeepsDuplicateCandidates) {
       "2 2\n");
 }
 
+TEST(BinWithSim, TheFilterKeepsTheCandidatesInTheirOrder) {
+  EXPECT_EQ(
+      OnePoint("  bit [3:0] v;\n",
+               "coverpoint v { bins f[2] = {6, 0, 2, 2} with (item > 1); }",
+               "    v = 2; c.sample();\n"),
+      "1 2\n");
+}
+
+TEST(BinWithSim, AFilterMatchingNoValueLeavesItsBinsOutOfTheCoverage) {
+  EXPECT_EQ(OnePoint("  bit [3:0] v;\n",
+                     "coverpoint v { bins b[] = {[0:3]} with (item > 10);\n"
+                     "      bins s = {[0:3]} with (item > 10); bins c = {1}; }",
+                     "    v = 1; c.sample();\n"),
+            "1 1\n");
+}
+
 }  // namespace
