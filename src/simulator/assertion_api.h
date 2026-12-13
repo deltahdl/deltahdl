@@ -9,8 +9,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "simulator/sva_engine_sequences.h"
-
 namespace delta {
 
 enum class AssertionAction : uint8_t {
@@ -25,7 +23,6 @@ enum class AssertionAction : uint8_t {
 
 struct AssertionCbData {
   int reason = 0;
-  AssertionSeverity severity = AssertionSeverity::kError;
   AssertionAction action = AssertionAction::kNone;
   std::string_view assertion_name;
   void* user_data = nullptr;
@@ -210,7 +207,6 @@ class AssertionApi {
   std::vector<uint64_t> global_clock_ticks_;
   std::unordered_set<std::string> global_clocking_future_assertions_;
 
-  std::unordered_map<std::string, AssertionSeverity> severity_map_;
   std::unordered_map<std::string, AssertionAction> action_map_;
 
   bool started_ = true;
