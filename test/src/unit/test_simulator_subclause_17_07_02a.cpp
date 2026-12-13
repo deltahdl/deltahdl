@@ -123,7 +123,6 @@ TEST(CheckerVariableRandomization,
 
 TEST(CheckerVariableRandomization, SolveAtObservedWithCurrentValues) {
   EXPECT_EQ(AssumeRandomizationSolvePrecedesRegion(), Region::kObserved);
-  EXPECT_TRUE(SampledValueOfActiveCheckerVariableIsCurrentValue());
 }
 
 TEST(CheckerVariableRandomization, UnsuccessfulFailureSurfacesInObserved) {

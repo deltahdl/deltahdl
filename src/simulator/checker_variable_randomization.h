@@ -100,8 +100,6 @@ bool ActiveVariableAbsentFromNonemptyAssumeSetIsConstrained();
 
 Region AssumeRandomizationSolvePrecedesRegion();
 
-bool SampledValueOfActiveCheckerVariableIsCurrentValue();
-
 Region AssumptionFailureRegionAfterUnsuccessfulSolve();
 
 }  // namespace delta

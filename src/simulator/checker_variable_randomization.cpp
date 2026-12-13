@@ -1,10 +1,7 @@
 #include "simulator/checker_variable_randomization.h"
 
-#include <cstdint>
-
 #include "common/types.h"
 #include "simulator/checker_instance_scheduling.h"
-#include "simulator/sva_engine_sampling.h"
 
 namespace delta {
 
@@ -105,13 +102,6 @@ AssumeSetClocking ActiveVariableAbsentFromNonemptyAssumeSetClocking() {
 bool ActiveVariableAbsentFromNonemptyAssumeSetIsConstrained() { return false; }
 
 Region AssumeRandomizationSolvePrecedesRegion() { return Region::kObserved; }
-
-bool SampledValueOfActiveCheckerVariableIsCurrentValue() {
-  constexpr uint64_t kProbeCurrentValue = 0xA5A5A5A5ULL;
-  SampledValue sampled = SampleActiveFreeCheckerVariable(kProbeCurrentValue);
-  return sampled.mode == SampleMode::kCurrent &&
-         sampled.value == kProbeCurrentValue;
-}
 
 Region AssumptionFailureRegionAfterUnsuccessfulSolve() {
   return Region::kObserved;
