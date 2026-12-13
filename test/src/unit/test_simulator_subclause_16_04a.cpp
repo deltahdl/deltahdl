@@ -3,7 +3,6 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
