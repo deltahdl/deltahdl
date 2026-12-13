@@ -3,12 +3,9 @@
 #include <cstdint>
 #include <initializer_list>
 #include <string>
-#include <vector>
 
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
-#include "simulator/sva_engine_properties.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
@@ -99,110 +96,6 @@ TEST(MulticlockedProperty, IfElseReadsEachBranchAtItsClocksNearestTick) {
   EXPECT_EQ(counts.passes, 4u);
   EXPECT_EQ(counts.fails, 4u);
   EXPECT_EQ(counts.pass_sum, 147u);
-}
-
-TEST(MulticlockedProperty, SequenceAsPropertyIsTrueIffMatch) {
-  EXPECT_EQ(EvalMulticlockedSequenceAsProperty(true), PropertyResult::kPass);
-  EXPECT_EQ(EvalMulticlockedSequenceAsProperty(false), PropertyResult::kFail);
-
-  EXPECT_NE(EvalMulticlockedSequenceAsProperty(true), PropertyResult::kPending);
-  EXPECT_NE(EvalMulticlockedSequenceAsProperty(false),
-            PropertyResult::kPending);
-}
-
-TEST(MulticlockedProperty, BooleanAndRequiresBothOperandMatches) {
-  EXPECT_EQ(EvalMulticlockedAnd(true, true), PropertyResult::kPass);
-  EXPECT_EQ(EvalMulticlockedAnd(true, false), PropertyResult::kFail);
-  EXPECT_EQ(EvalMulticlockedAnd(false, true), PropertyResult::kFail);
-  EXPECT_EQ(EvalMulticlockedAnd(false, false), PropertyResult::kFail);
-}
-
-TEST(MulticlockedProperty, NonOverlappingAdvancesToStrictlyFutureTick) {
-  const std::vector<uint64_t> kConsequentTicks = {10, 20, 30};
-  EXPECT_EQ(MulticlockedConsequentEvalTick(20, kConsequentTicks, false), 30u);
-  EXPECT_FALSE(
-      MulticlockedImplicationChecksImmediately(20, kConsequentTicks, false));
-}
-
-TEST(MulticlockedProperty, NonOverlappingHasNoTickPastTheEnd) {
-  const std::vector<uint64_t> kConsequentTicks = {10, 20};
-  EXPECT_EQ(MulticlockedConsequentEvalTick(20, kConsequentTicks, false),
-            kNoMulticlockTick);
-}
-
-TEST(MulticlockedProperty, OverlappingChecksImmediatelyOnCoincidentTick) {
-  const std::vector<uint64_t> kConsequentTicks = {10, 20, 30};
-  EXPECT_EQ(MulticlockedConsequentEvalTick(20, kConsequentTicks, true), 20u);
-  EXPECT_TRUE(
-      MulticlockedImplicationChecksImmediately(20, kConsequentTicks, true));
-}
-
-TEST(MulticlockedProperty, OverlappingWithoutCoincidentTickActsNonOverlapping) {
-  const std::vector<uint64_t> kConsequentTicks = {10, 25, 30};
-  EXPECT_EQ(MulticlockedConsequentEvalTick(20, kConsequentTicks, true), 25u);
-  EXPECT_FALSE(
-      MulticlockedImplicationChecksImmediately(20, kConsequentTicks, true));
-}
-
-TEST(MulticlockedProperty, ImplicationConsequentIsMulticlockedAnd) {
-  const std::vector<uint64_t> kClk1Ticks = {15, 25};
-  const uint64_t kEvalTick =
-      MulticlockedConsequentEvalTick(10, kClk1Ticks, false);
-  EXPECT_EQ(kEvalTick, 15u);
-
-  EXPECT_EQ(EvalMulticlockedAnd(true, true), PropertyResult::kPass);
-  EXPECT_EQ(EvalMulticlockedAnd(true, false), PropertyResult::kFail);
-}
-
-TEST(MulticlockedProperty, IfThenBranchAllowsOverlappingTick) {
-  const std::vector<uint64_t> kThenTicks = {12, 18, 24};
-  EXPECT_EQ(MulticlockedIfBranchEvalTick(12, kThenTicks), 12u);
-}
-
-TEST(MulticlockedProperty, IfElseBranchTakesNearestNonStrictlySubsequentTick) {
-  const std::vector<uint64_t> kElseTicks = {10, 22, 33};
-  EXPECT_EQ(MulticlockedIfBranchEvalTick(15, kElseTicks), 22u);
-}
-
-TEST(MulticlockedProperty, IfElseBranchAdmitsCoincidentTick) {
-  const std::vector<uint64_t> kElseTicks = {15, 22, 33};
-  EXPECT_EQ(MulticlockedIfBranchEvalTick(15, kElseTicks), 15u);
-}
-
-TEST(MulticlockedProperty, IfElseRoutesByCondition) {
-  EXPECT_EQ(EvalPropertyIfElse(true, PropertyResult::kPass, true,
-                               PropertyResult::kFail),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalPropertyIfElse(false, PropertyResult::kPass, true,
-                               PropertyResult::kFail),
-            PropertyResult::kFail);
-}
-
-TEST(MulticlockedProperty, NoClockTicksYieldsSentinel) {
-  const std::vector<uint64_t> kNoTicks = {};
-  EXPECT_EQ(NearestClockTickAtOrAfter(0, kNoTicks, true), kNoMulticlockTick);
-  EXPECT_EQ(NearestClockTickAtOrAfter(0, kNoTicks, false), kNoMulticlockTick);
-}
-
-TEST(MulticlockedProperty, ConsequentTickWhenAntecedentEndsBeforeFirstTick) {
-  const std::vector<uint64_t> kConsequentTicks = {10, 20};
-  EXPECT_EQ(MulticlockedConsequentEvalTick(3, kConsequentTicks, false), 10u);
-  EXPECT_EQ(MulticlockedConsequentEvalTick(3, kConsequentTicks, true), 10u);
-  EXPECT_FALSE(
-      MulticlockedImplicationChecksImmediately(3, kConsequentTicks, true));
-}
-
-TEST(MulticlockedProperty, OverlappingImplicationHasNoTickFromTheEnd) {
-  const std::vector<uint64_t> kConsequentTicks = {5, 10};
-  EXPECT_EQ(MulticlockedConsequentEvalTick(15, kConsequentTicks, true),
-            kNoMulticlockTick);
-  EXPECT_FALSE(
-      MulticlockedImplicationChecksImmediately(15, kConsequentTicks, true));
-}
-
-TEST(MulticlockedProperty, IfBranchHasNoTickFromCondition) {
-  const std::vector<uint64_t> kBranchTicks = {10, 20, 30};
-  EXPECT_EQ(MulticlockedIfBranchEvalTick(40, kBranchTicks), kNoMulticlockTick);
 }
 
 constexpr const char* kMulticlockStimulus =

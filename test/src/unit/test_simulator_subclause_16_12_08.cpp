@@ -3,84 +3,16 @@
 #include <string>
 #include <string_view>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_properties.h"
-#include "simulator/sva_engine_queues.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
-struct SvaFixture {
-  SourceManager mgr;
-  Arena arena;
-  Scheduler scheduler{arena};
-  DiagEngine diag{mgr};
-  SimContext ctx{scheduler, arena, diag};
-  SvaEngine engine;
-};
-
 namespace {
-
-TEST(SvaEngine, PropertyNot) {
-  EXPECT_EQ(EvalPropertyNot(PropertyResult::kPass), PropertyResult::kFail);
-  EXPECT_EQ(EvalPropertyNot(PropertyResult::kFail), PropertyResult::kPass);
-  EXPECT_EQ(EvalPropertyNot(PropertyResult::kVacuousPass),
-            PropertyResult::kFail);
-}
-
-TEST(SvaEngine, PropertyImplies) {
-  EXPECT_EQ(EvalPropertyImplies(PropertyResult::kPass, PropertyResult::kPass),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalPropertyImplies(PropertyResult::kPass, PropertyResult::kFail),
-            PropertyResult::kFail);
-  EXPECT_EQ(EvalPropertyImplies(PropertyResult::kFail, PropertyResult::kFail),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalPropertyImplies(PropertyResult::kFail, PropertyResult::kPass),
-            PropertyResult::kPass);
-}
-
-TEST(SvaEngine, PropertyIff) {
-  EXPECT_EQ(EvalPropertyIff(PropertyResult::kPass, PropertyResult::kPass),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalPropertyIff(PropertyResult::kFail, PropertyResult::kFail),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalPropertyIff(PropertyResult::kPass, PropertyResult::kFail),
-            PropertyResult::kFail);
-  EXPECT_EQ(EvalPropertyIff(PropertyResult::kFail, PropertyResult::kPass),
-            PropertyResult::kFail);
-}
-
-TEST(SvaEngine, ImpliesIffTreatVacuousPassAsHolding) {
-  EXPECT_EQ(
-      EvalPropertyImplies(PropertyResult::kVacuousPass, PropertyResult::kFail),
-      PropertyResult::kFail);
-  EXPECT_EQ(
-      EvalPropertyImplies(PropertyResult::kPass, PropertyResult::kVacuousPass),
-      PropertyResult::kPass);
-  EXPECT_EQ(
-      EvalPropertyImplies(PropertyResult::kFail, PropertyResult::kVacuousPass),
-      PropertyResult::kPass);
-  EXPECT_EQ(
-      EvalPropertyIff(PropertyResult::kVacuousPass, PropertyResult::kPass),
-      PropertyResult::kPass);
-  EXPECT_EQ(
-      EvalPropertyIff(PropertyResult::kVacuousPass, PropertyResult::kFail),
-      PropertyResult::kFail);
-  EXPECT_EQ(
-      EvalPropertyIff(PropertyResult::kPass, PropertyResult::kVacuousPass),
-      PropertyResult::kPass);
-  EXPECT_EQ(
-      EvalPropertyIff(PropertyResult::kFail, PropertyResult::kVacuousPass),
-      PropertyResult::kFail);
-}
 
 std::string ImpliesSource(const std::string& items) {
   return "module t;\n"
@@ -160,7 +92,10 @@ const PlacedProperty kPlacedProperties[] = {{"a implies c", {2, 2}, 2},
                                             {"(a |-> b) iff d", {2, 2}, 2},
                                             {"q(d, b) implies c", {3, 1}, 3},
                                             {"a iff q(d, b)", {1, 3}, 1},
-                                            {"a ##1 b iff b ##1 c", {2, 2}, 2}};
+                                            {"a ##1 b iff b ##1 c", {2, 2}, 2},
+                                            {"q(c, a) implies b", {3, 1}, 3},
+                                            {"b implies q(a, d)", {4, 0}, 4},
+                                            {"d iff q(c, a)", {3, 1}, 3}};
 
 TEST(ImpliesIffProperty, ImpliesAndIffCountInEachPlace) {
   for (const char* place : kPropertyPlaces) {

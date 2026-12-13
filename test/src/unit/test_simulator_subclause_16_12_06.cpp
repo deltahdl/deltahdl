@@ -4,67 +4,11 @@
 
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
-#include "simulator/sva_engine_properties.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(PropertyIfElse, SingleBranchGuardTrueTakesThen) {
-  EXPECT_EQ(EvalPropertyIfElse(true, PropertyResult::kPass, false,
-                               PropertyResult::kFail),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalPropertyIfElse(true, PropertyResult::kFail, false,
-                               PropertyResult::kPass),
-            PropertyResult::kFail);
-}
-
-TEST(PropertyIfElse, SingleBranchGuardFalseHoldsVacuously) {
-  EXPECT_EQ(EvalPropertyIfElse(false, PropertyResult::kFail, false,
-                               PropertyResult::kPass),
-            PropertyResult::kVacuousPass);
-  EXPECT_EQ(EvalPropertyIfElse(false, PropertyResult::kPass, false,
-                               PropertyResult::kPass),
-            PropertyResult::kVacuousPass);
-}
-
-TEST(PropertyIfElse, TwoBranchGuardTrueTakesThen) {
-  EXPECT_EQ(EvalPropertyIfElse(true, PropertyResult::kPass, true,
-                               PropertyResult::kFail),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalPropertyIfElse(true, PropertyResult::kFail, true,
-                               PropertyResult::kPass),
-            PropertyResult::kFail);
-}
-
-TEST(PropertyIfElse, TwoBranchGuardFalseTakesElse) {
-  EXPECT_EQ(EvalPropertyIfElse(false, PropertyResult::kFail, true,
-                               PropertyResult::kPass),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalPropertyIfElse(false, PropertyResult::kPass, true,
-                               PropertyResult::kFail),
-            PropertyResult::kFail);
-}
-
-TEST(PropertyIfElse, SelectedBranchVacuousResultPropagates) {
-  EXPECT_EQ(EvalPropertyIfElse(true, PropertyResult::kVacuousPass, true,
-                               PropertyResult::kFail),
-            PropertyResult::kVacuousPass);
-  EXPECT_EQ(EvalPropertyIfElse(false, PropertyResult::kFail, true,
-                               PropertyResult::kVacuousPass),
-            PropertyResult::kVacuousPass);
-}
-
-TEST(PropertyIfElse, SelectedBranchPendingResultPropagates) {
-  EXPECT_EQ(EvalPropertyIfElse(true, PropertyResult::kPending, true,
-                               PropertyResult::kPass),
-            PropertyResult::kPending);
-  EXPECT_EQ(EvalPropertyIfElse(false, PropertyResult::kPass, true,
-                               PropertyResult::kPending),
-            PropertyResult::kPending);
-}
 
 std::string IfElseSource(const std::string& items) {
   return "module t;\n"
@@ -147,6 +91,8 @@ const PlacedProperty kPlacedProperties[] = {
     {"if (a) q(c, b) else not c", {3, 1}, 3},
     {"if (a && !b) c else d", {2, 2}, 2},
     {"if (b dist {1 := 1}) a else d", {2, 2}, 2},
+    {"if (a) b else (c |-> d)", {3, 1}, 3},
+    {"if (a) b else !d ##1 c", {2, 2}, 2},
 };
 
 TEST(PropertyIfElse, AnIfElseCountsInEachPlace) {

@@ -3,85 +3,16 @@
 #include <string>
 #include <string_view>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_properties.h"
-#include "simulator/sva_engine_queues.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
-struct SvaFixture {
-  SourceManager mgr;
-  Arena arena;
-  Scheduler scheduler{arena};
-  DiagEngine diag{mgr};
-  SimContext ctx{scheduler, arena, diag};
-  SvaEngine engine;
-};
-
 namespace {
-
-TEST(SvaEngine, OverlappingFollowedBy) {
-  EXPECT_EQ(EvalFollowedBy(true, true, false), PropertyResult::kPass);
-  EXPECT_EQ(EvalFollowedBy(true, false, false), PropertyResult::kFail);
-}
-
-TEST(SvaEngine, FollowedByRequiresAntecedentMatch) {
-  EXPECT_EQ(EvalFollowedBy(false, true, false), PropertyResult::kFail);
-  EXPECT_EQ(EvalFollowedBy(false, false, false), PropertyResult::kFail);
-  EXPECT_EQ(EvalFollowedBy(false, true, true), PropertyResult::kFail);
-  EXPECT_EQ(EvalFollowedBy(false, false, true), PropertyResult::kFail);
-}
-
-TEST(SvaEngine, NonOverlappingFollowedByDefers) {
-  EXPECT_EQ(EvalFollowedBy(true, true, true), PropertyResult::kPending);
-  EXPECT_EQ(EvalFollowedBy(true, false, true), PropertyResult::kPending);
-}
-
-TEST(SvaEngine, NonOverlappingFollowedByEmptyMatchSettlesImmediately) {
-  EXPECT_EQ(EvalFollowedBy(true, true, true, true), PropertyResult::kPass);
-  EXPECT_EQ(EvalFollowedBy(true, false, true, true), PropertyResult::kFail);
-  EXPECT_EQ(EvalFollowedBy(true, true, true, false), PropertyResult::kPending);
-}
-
-TEST(SvaEngine, NonOverlappingFollowedByResolvesPass) {
-  EXPECT_EQ(EvalFollowedBy(true, false, true), PropertyResult::kPending);
-  EXPECT_EQ(ResolveFollowedByNonOverlapping(true), PropertyResult::kPass);
-}
-
-TEST(SvaEngine, NonOverlappingFollowedByResolvesFail) {
-  EXPECT_EQ(EvalFollowedBy(true, false, true), PropertyResult::kPending);
-  EXPECT_EQ(ResolveFollowedByNonOverlapping(false), PropertyResult::kFail);
-}
-
-TEST(SvaEngine, OverlappingFollowedByMatchesImplicationDual) {
-  for (bool a : {false, true}) {
-    for (bool c : {false, true}) {
-      PropertyResult dual = EvalPropertyNot(EvalImplication(a, !c, false));
-      EXPECT_EQ(EvalFollowedBy(a, c, false), dual);
-    }
-  }
-}
-
-TEST(SvaEngine, NonOverlappingFollowedByMatchesImplicationDual) {
-  for (bool a : {false, true}) {
-    for (bool c : {false, true}) {
-      PropertyResult implied = EvalImplication(a, !c, true);
-      PropertyResult dual = (implied == PropertyResult::kPending)
-                                ? PropertyResult::kPending
-                                : EvalPropertyNot(implied);
-      EXPECT_EQ(EvalFollowedBy(a, c, true), dual);
-    }
-  }
-}
 
 std::string FollowedBySource(const std::string& items) {
   return "module t;\n"

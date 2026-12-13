@@ -825,7 +825,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/stmt_exec_randsequence_values.cpp
     simulator/stmt_exec_class_task.cpp
     simulator/stmt_exec_wait.cpp
-    simulator/sva_engine_properties.cpp
     simulator/sva_engine_sampling.cpp
     simulator/sva_engine_sequences.cpp
     simulator/vlog_startup_routines.cpp

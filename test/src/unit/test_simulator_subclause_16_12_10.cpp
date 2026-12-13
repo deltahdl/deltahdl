@@ -3,93 +3,16 @@
 #include <string>
 #include <string_view>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_properties.h"
-#include "simulator/sva_engine_queues.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
-struct SvaFixture {
-  SourceManager mgr;
-  Arena arena;
-  Scheduler scheduler{arena};
-  DiagEngine diag{mgr};
-  SimContext ctx{scheduler, arena, diag};
-  SvaEngine engine;
-};
-
 namespace {
-
-TEST(SvaEngine, WeakNexttimeTakesInnerVerdictAtNextTick) {
-  EXPECT_EQ(EvalNexttime(false, true, PropertyResult::kPass),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalNexttime(false, true, PropertyResult::kFail),
-            PropertyResult::kFail);
-}
-
-TEST(SvaEngine, WeakNexttimePassesWhenNoFurtherTick) {
-  EXPECT_EQ(EvalNexttime(false, false, PropertyResult::kFail),
-            PropertyResult::kPass);
-}
-
-TEST(SvaEngine, StrongNexttimeTakesInnerVerdictAtNextTick) {
-  EXPECT_EQ(EvalNexttime(true, true, PropertyResult::kPass),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalNexttime(true, true, PropertyResult::kFail),
-            PropertyResult::kFail);
-}
-
-TEST(SvaEngine, StrongNexttimeFailsWhenNoFurtherTick) {
-  EXPECT_EQ(EvalNexttime(true, false, PropertyResult::kPass),
-            PropertyResult::kFail);
-}
-
-TEST(SvaEngine, NexttimeIndexCountsFromCurrentStep) {
-  EXPECT_TRUE(NexttimeTargetReachable(2, 2));
-  EXPECT_TRUE(NexttimeTargetReachable(2, 3));
-  EXPECT_FALSE(NexttimeTargetReachable(2, 1));
-}
-
-TEST(SvaEngine, NexttimeZeroIndexIsAlignmentOperator) {
-  EXPECT_TRUE(NexttimeTargetReachable(0, 0));
-  EXPECT_TRUE(NexttimeTargetReachable(0, 5));
-}
-
-TEST(SvaEngine, NexttimeIndexOneMatchesNextTick) {
-  EXPECT_TRUE(NexttimeTargetReachable(1, 1));
-  EXPECT_TRUE(NexttimeTargetReachable(1, 4));
-  EXPECT_FALSE(NexttimeTargetReachable(1, 0));
-}
-
-TEST(SvaEngine, IndexedNexttimeComposesReachabilityWithStrength) {
-  bool reachable = NexttimeTargetReachable(3, 1);
-  EXPECT_EQ(EvalNexttime(false, reachable, PropertyResult::kFail),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalNexttime(true, reachable, PropertyResult::kPass),
-            PropertyResult::kFail);
-
-  reachable = NexttimeTargetReachable(3, 3);
-  EXPECT_EQ(EvalNexttime(false, reachable, PropertyResult::kPass),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalNexttime(true, reachable, PropertyResult::kFail),
-            PropertyResult::kFail);
-}
-
-TEST(SvaEngine, ReachableNexttimePassesInnerVacuousVerdictThrough) {
-  EXPECT_EQ(EvalNexttime(false, true, PropertyResult::kVacuousPass),
-            PropertyResult::kVacuousPass);
-  EXPECT_EQ(EvalNexttime(true, true, PropertyResult::kVacuousPass),
-            PropertyResult::kVacuousPass);
-}
 
 std::string NexttimeSource(const std::string& items) {
   return "module t;\n"
@@ -189,7 +112,8 @@ const PlacedProperty kPlacedProperties[] = {
     {"s_nexttime s_eventually b", {2, 2}, 2},
     {"a |-> s_nexttime [2] b", {3, 1}, 3},
     {"nexttime (b |-> c)", {3, 1}, 3},
-    {"nexttime q(b, c)", {3, 1}, 3}};
+    {"nexttime q(b, c)", {3, 1}, 3},
+    {"s_nexttime (b |-> c)", {2, 2}, 2}};
 
 TEST(NexttimeProperty, ANexttimeCountsInEachPlace) {
   for (const char* place : kPropertyPlaces) {

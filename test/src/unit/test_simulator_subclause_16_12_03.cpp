@@ -5,31 +5,12 @@
 
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
-#include "simulator/sva_engine_properties.h"
 #include "simulator/sva_engine_sampling.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(NegationProperty, NotOfTrueIsFalse) {
-  EXPECT_EQ(EvalPropertyNot(PropertyResult::kPass), PropertyResult::kFail);
-}
-
-TEST(NegationProperty, NotOfFalseIsTrue) {
-  EXPECT_EQ(EvalPropertyNot(PropertyResult::kFail), PropertyResult::kPass);
-}
-
-TEST(NegationProperty, ComplementOfEveryUnderlyingVerdict) {
-  EXPECT_EQ(EvalPropertyNot(EvalPropertyNot(PropertyResult::kPass)),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalPropertyNot(EvalPropertyNot(PropertyResult::kFail)),
-            PropertyResult::kFail);
-  EXPECT_EQ(EvalPropertyNot(PropertyResult::kVacuousPass),
-            PropertyResult::kFail);
-}
 
 TEST(NegationProperty, NegationMakesWeakStrong) {
   EXPECT_EQ(NegatePropertyStrength(SequencePropertyStrength::kWeak),

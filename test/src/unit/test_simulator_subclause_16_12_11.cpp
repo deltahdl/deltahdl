@@ -4,63 +4,11 @@
 
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
-#include "simulator/sva_engine_properties.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SvaEngine, WeakAlwaysTakesInnerVerdictOverPresentTicks) {
-  EXPECT_EQ(EvalAlways(false, true, true), PropertyResult::kPass);
-  EXPECT_EQ(EvalAlways(false, true, false), PropertyResult::kFail);
-}
-
-TEST(SvaEngine, WeakAlwaysIgnoresMissingCoveredTicks) {
-  EXPECT_EQ(EvalAlways(false, false, true), PropertyResult::kPass);
-}
-
-TEST(SvaEngine, StrongAlwaysRequiresPresentTicksAndInnerVerdict) {
-  EXPECT_EQ(EvalAlways(true, true, true), PropertyResult::kPass);
-  EXPECT_EQ(EvalAlways(true, true, false), PropertyResult::kFail);
-}
-
-TEST(SvaEngine, StrongAlwaysFailsWhenCoveredTickMissing) {
-  EXPECT_EQ(EvalAlways(true, false, true), PropertyResult::kFail);
-}
-
-TEST(SvaEngine, NonRangedAlwaysCoversEveryFutureTick) {
-  EXPECT_TRUE(AlwaysRangeCovers(0, 0, kAlwaysUnboundedMax));
-  EXPECT_TRUE(AlwaysRangeCovers(9, 0, kAlwaysUnboundedMax));
-}
-
-TEST(SvaEngine, BoundedRangeCoversInclusiveSpan) {
-  EXPECT_FALSE(AlwaysRangeCovers(1, 2, 4));
-  EXPECT_TRUE(AlwaysRangeCovers(2, 2, 4));
-  EXPECT_TRUE(AlwaysRangeCovers(4, 2, 4));
-  EXPECT_FALSE(AlwaysRangeCovers(5, 2, 4));
-}
-
-TEST(SvaEngine, UnboundedRangeCoversFromMinimumOnward) {
-  EXPECT_FALSE(AlwaysRangeCovers(2, 3, kAlwaysUnboundedMax));
-  EXPECT_TRUE(AlwaysRangeCovers(3, 3, kAlwaysUnboundedMax));
-  EXPECT_TRUE(AlwaysRangeCovers(100, 3, kAlwaysUnboundedMax));
-}
-
-TEST(SvaEngine, StrongAlwaysTicksPresentWhenEnoughFutureTicks) {
-  EXPECT_TRUE(AlwaysStrongTicksAllPresent(3, 3));
-  EXPECT_TRUE(AlwaysStrongTicksAllPresent(3, 5));
-  EXPECT_FALSE(AlwaysStrongTicksAllPresent(3, 2));
-}
-
-TEST(SvaEngine, StrongAlwaysComposesPresenceWithInnerVerdict) {
-  bool present = AlwaysStrongTicksAllPresent(4, 2);
-  EXPECT_EQ(EvalAlways(true, present, true), PropertyResult::kFail);
-
-  present = AlwaysStrongTicksAllPresent(4, 4);
-  EXPECT_EQ(EvalAlways(true, present, true), PropertyResult::kPass);
-}
 
 std::string AlwaysSource(const std::string& items) {
   return "module t;\n"

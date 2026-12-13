@@ -4,63 +4,11 @@
 
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
-#include "simulator/sva_engine_properties.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(PropertyConjunction, BothOperandsPass) {
-  EXPECT_EQ(EvalPropertyAnd(PropertyResult::kPass, PropertyResult::kPass),
-            PropertyResult::kPass);
-}
-
-TEST(PropertyConjunction, VacuousOperandStillHolds) {
-  EXPECT_EQ(
-      EvalPropertyAnd(PropertyResult::kPass, PropertyResult::kVacuousPass),
-      PropertyResult::kPass);
-}
-
-TEST(PropertyConjunction, LeftOperandFails) {
-  EXPECT_EQ(EvalPropertyAnd(PropertyResult::kFail, PropertyResult::kPass),
-            PropertyResult::kFail);
-}
-
-TEST(PropertyConjunction, RightOperandFails) {
-  EXPECT_EQ(EvalPropertyAnd(PropertyResult::kPass, PropertyResult::kFail),
-            PropertyResult::kFail);
-}
-
-TEST(PropertyConjunction, BothOperandsFail) {
-  EXPECT_EQ(EvalPropertyAnd(PropertyResult::kFail, PropertyResult::kFail),
-            PropertyResult::kFail);
-}
-
-TEST(PropertyConjunction, BothOperandsVacuous) {
-  EXPECT_EQ(EvalPropertyAnd(PropertyResult::kVacuousPass,
-                            PropertyResult::kVacuousPass),
-            PropertyResult::kPass);
-}
-
-TEST(PropertyConjunction, FailDominatesVacuousLeft) {
-  EXPECT_EQ(
-      EvalPropertyAnd(PropertyResult::kFail, PropertyResult::kVacuousPass),
-      PropertyResult::kFail);
-}
-
-TEST(PropertyConjunction, FailDominatesVacuousRight) {
-  EXPECT_EQ(
-      EvalPropertyAnd(PropertyResult::kVacuousPass, PropertyResult::kFail),
-      PropertyResult::kFail);
-}
-
-TEST(PropertyConjunction, VacuousWithPassHolds) {
-  EXPECT_EQ(
-      EvalPropertyAnd(PropertyResult::kVacuousPass, PropertyResult::kPass),
-      PropertyResult::kPass);
-}
 
 std::string ConjunctionSource(const std::string& items) {
   return "module t;\n"
@@ -150,6 +98,8 @@ const PlacedProperty kPlacedProperties[] = {
     {"(a ##1 c) and d", {2, 2}, 1},
     {"strong(a ##1 c) and d", {1, 3}, 1},
     {"q(b, c) and (a or c)", {3, 1}, 3},
+    {"(a or c) and (b |-> c)", {3, 1}, 3},
+    {"(b |-> c) and (c |-> a)", {1, 3}, 1},
 };
 
 TEST(PropertyConjunction, AConjunctionCountsInEachPlace) {

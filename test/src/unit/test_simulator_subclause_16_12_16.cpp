@@ -3,85 +3,14 @@
 #include <cstdint>
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
-#include "simulator/sva_engine_properties.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(PropertyCase, FirstMatchingItemSelectedAndSearchTerminates) {
-  std::vector<PropertyCaseBranch> branches = {
-      {false, PropertyResult::kFail},
-      {true, PropertyResult::kPass},
-      {true, PropertyResult::kFail},
-  };
-  EXPECT_EQ(EvalPropertyCase(branches, false, PropertyResult::kFail),
-            PropertyResult::kPass);
-}
-
-TEST(PropertyCase, SelectedItemVerdictPropagates) {
-  std::vector<PropertyCaseBranch> branches = {
-      {false, PropertyResult::kPass},
-      {true, PropertyResult::kFail},
-  };
-  EXPECT_EQ(EvalPropertyCase(branches, false, PropertyResult::kPass),
-            PropertyResult::kFail);
-
-  std::vector<PropertyCaseBranch> vacuous = {
-      {true, PropertyResult::kVacuousPass},
-  };
-  EXPECT_EQ(EvalPropertyCase(vacuous, false, PropertyResult::kFail),
-            PropertyResult::kVacuousPass);
-
-  std::vector<PropertyCaseBranch> pending = {
-      {true, PropertyResult::kPending},
-  };
-  EXPECT_EQ(EvalPropertyCase(pending, false, PropertyResult::kPass),
-            PropertyResult::kPending);
-}
-
-TEST(PropertyCase, DefaultIgnoredDuringLinearSearch) {
-  std::vector<PropertyCaseBranch> branches = {
-      {false, PropertyResult::kFail},
-      {true, PropertyResult::kPass},
-  };
-  EXPECT_EQ(EvalPropertyCase(branches, true, PropertyResult::kFail),
-            PropertyResult::kPass);
-}
-
-TEST(PropertyCase, DefaultExecutedWhenAllComparisonsFail) {
-  std::vector<PropertyCaseBranch> branches = {
-      {false, PropertyResult::kPass},
-      {false, PropertyResult::kPass},
-  };
-  EXPECT_EQ(EvalPropertyCase(branches, true, PropertyResult::kFail),
-            PropertyResult::kFail);
-  EXPECT_EQ(EvalPropertyCase(branches, true, PropertyResult::kPass),
-            PropertyResult::kPass);
-}
-
-TEST(PropertyCase, NoDefaultAllComparisonsFailSucceedsVacuously) {
-  std::vector<PropertyCaseBranch> branches = {
-      {false, PropertyResult::kFail},
-      {false, PropertyResult::kFail},
-  };
-  EXPECT_EQ(EvalPropertyCase(branches, false, PropertyResult::kFail),
-            PropertyResult::kVacuousPass);
-}
-
-TEST(PropertyCase, EmptyItemListWithDefaultExecutesDefault) {
-  std::vector<PropertyCaseBranch> branches;
-  EXPECT_EQ(EvalPropertyCase(branches, true, PropertyResult::kFail),
-            PropertyResult::kFail);
-  EXPECT_EQ(EvalPropertyCase(branches, true, PropertyResult::kPass),
-            PropertyResult::kPass);
-}
 
 std::string CaseSource(const std::string& items) {
   return "module t;\n"
@@ -195,7 +124,9 @@ const PlacedProperty kPlacedCases[] = {
     {"case (1'bz) 1'bx: 0; 1'bz: d; endcase", {3, 1}, 3},
     {"case (a + a) 2'd2: d; default: c; endcase", {4, 0}, 4},
     {"case (2'sb11) 4'sb1111: d; default: 0; endcase", {3, 1}, 3},
-    {"case (2'sb11) 4'b1111: 0; default: d; endcase", {3, 1}, 3}};
+    {"case (2'sb11) 4'b1111: 0; default: d; endcase", {3, 1}, 3},
+    {"case (a) 1'b1: (b |-> c); default: c; endcase", {3, 1}, 3},
+    {"case (a) default: c; endcase", {2, 2}, 2}};
 
 TEST(PropertyCase, ACaseCountsInEachPlace) {
   for (const char* place : kPropertyPlaces) {

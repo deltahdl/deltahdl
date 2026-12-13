@@ -6,34 +6,11 @@
 
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
-#include "simulator/sva_engine_properties.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(PropertyEvaluation, PropertyEvaluationResultIsBoolean) {
-  auto pass = EvalImplication(true, true, false);
-  auto fail = EvalImplication(true, false, false);
-  EXPECT_EQ(pass, PropertyResult::kPass);
-  EXPECT_EQ(fail, PropertyResult::kFail);
-  EXPECT_NE(pass, PropertyResult::kPending);
-  EXPECT_NE(fail, PropertyResult::kPending);
-}
-
-TEST(PropertyEvaluation, VacuousResolvesToTrue) {
-  auto v = EvalImplication(false, false, false);
-  EXPECT_EQ(v, PropertyResult::kVacuousPass);
-}
-
-TEST(PropertyEvaluation, DisableIffPreemptsToVacuousPass) {
-  auto inner = EvalImplication(true, false, false);
-  EXPECT_EQ(inner, PropertyResult::kFail);
-  auto preempted = EvalWithDisableIff(true, inner);
-  EXPECT_EQ(preempted, PropertyResult::kVacuousPass);
-}
 
 std::string PropertySource(const std::string& items) {
   return "module t;\n"

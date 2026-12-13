@@ -4,42 +4,11 @@
 
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
-#include "simulator/sva_engine_properties.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SvaEngineEventually, StrongHoldsWithWitness) {
-  EXPECT_EQ(EvalEventually(true, true, true), PropertyResult::kPass);
-}
-
-TEST(SvaEngineEventually, StrongFailsWithoutWitness) {
-  EXPECT_EQ(EvalEventually(true, false, true), PropertyResult::kFail);
-  EXPECT_EQ(EvalEventually(true, false, false), PropertyResult::kFail);
-}
-
-TEST(SvaEngineEventually, WeakHoldsWithWitness) {
-  EXPECT_EQ(EvalEventually(false, true, true), PropertyResult::kPass);
-}
-
-TEST(SvaEngineEventually, WeakFailsWhenRangeFullyObservedWithoutWitness) {
-  EXPECT_EQ(EvalEventually(false, false, true), PropertyResult::kFail);
-}
-
-TEST(SvaEngineEventually, WeakHoldsWhenRangeTicksMissing) {
-  EXPECT_EQ(EvalEventually(false, false, false), PropertyResult::kPass);
-}
-
-TEST(SvaEngineEventually, WeakHoldsWithWitnessWhenRangeTicksMissing) {
-  EXPECT_EQ(EvalEventually(false, true, false), PropertyResult::kPass);
-}
-
-TEST(SvaEngineEventually, NonRangedStrongTakesWitness) {
-  EXPECT_EQ(EvalEventually(true, true, false), PropertyResult::kPass);
-}
 
 std::string EventuallySource(const std::string& items) {
   return "module t;\n"

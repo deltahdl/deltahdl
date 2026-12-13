@@ -4,78 +4,11 @@
 
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
-#include "simulator/sva_engine_properties.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SvaEngineUntil, NonOverlappingExcludesRhsTick) {
-  EXPECT_TRUE(UntilLeftHoldsRequired(false, 2, 2, 5));
-  EXPECT_FALSE(UntilLeftHoldsRequired(false, 1, 2, 5));
-}
-
-TEST(SvaEngineUntil, OverlappingIncludesRhsTick) {
-  EXPECT_FALSE(UntilLeftHoldsRequired(true, 2, 2, 5));
-  EXPECT_TRUE(UntilLeftHoldsRequired(true, 3, 2, 5));
-}
-
-TEST(SvaEngineUntil, NonOverlappingRhsAtStartRequiresNothing) {
-  EXPECT_TRUE(UntilLeftHoldsRequired(false, 0, 0, 4));
-}
-
-TEST(SvaEngineUntil, OverlappingRhsAtStartRequiresLhsThere) {
-  EXPECT_FALSE(UntilLeftHoldsRequired(true, 0, 0, 4));
-  EXPECT_TRUE(UntilLeftHoldsRequired(true, 1, 0, 4));
-}
-
-TEST(SvaEngineUntil, RhsNeverRequiresLhsEverywhere) {
-  EXPECT_TRUE(UntilLeftHoldsRequired(false, 3, kUntilRhsNever, 3));
-  EXPECT_TRUE(UntilLeftHoldsRequired(true, 3, kUntilRhsNever, 3));
-  EXPECT_FALSE(UntilLeftHoldsRequired(false, 2, kUntilRhsNever, 3));
-}
-
-TEST(SvaEngineUntil, WeakHoldsRegardlessOfRhsPresence) {
-  EXPECT_EQ(EvalUntil(false, false, true), PropertyResult::kPass);
-  EXPECT_EQ(EvalUntil(false, true, true), PropertyResult::kPass);
-}
-
-TEST(SvaEngineUntil, FailsWhenLeftOperandDidNotHold) {
-  EXPECT_EQ(EvalUntil(false, true, false), PropertyResult::kFail);
-  EXPECT_EQ(EvalUntil(true, true, false), PropertyResult::kFail);
-}
-
-TEST(SvaEngineUntil, StrongRequiresRhsToHold) {
-  EXPECT_EQ(EvalUntil(true, false, true), PropertyResult::kFail);
-  EXPECT_EQ(EvalUntil(true, true, true), PropertyResult::kPass);
-}
-
-TEST(SvaEngineUntil, ComposesWeakNonOverlapping) {
-  bool lhs = UntilLeftHoldsRequired(false, 2, 2, 5);
-  EXPECT_EQ(EvalUntil(false, true, lhs), PropertyResult::kPass);
-}
-
-TEST(SvaEngineUntil, ComposesStrongNonOverlappingFailsWithoutRhs) {
-  bool lhs = UntilLeftHoldsRequired(false, 3, kUntilRhsNever, 3);
-  EXPECT_EQ(EvalUntil(true, false, lhs), PropertyResult::kFail);
-}
-
-TEST(SvaEngineUntil, ComposesStrongOverlapping) {
-  bool lhs = UntilLeftHoldsRequired(true, 3, 2, 5);
-  EXPECT_EQ(EvalUntil(true, true, lhs), PropertyResult::kPass);
-}
-
-TEST(SvaEngineUntil, ComposesWeakOverlapping) {
-  bool lhs = UntilLeftHoldsRequired(true, 3, kUntilRhsNever, 3);
-  EXPECT_EQ(EvalUntil(false, false, lhs), PropertyResult::kPass);
-}
-
-TEST(SvaEngineUntil, ComposesWeakOverlappingFailsAtRhsTick) {
-  bool lhs = UntilLeftHoldsRequired(true, 2, 2, 5);
-  EXPECT_EQ(EvalUntil(false, true, lhs), PropertyResult::kFail);
-}
 
 std::string UntilSource(const std::string& items) {
   return "module t;\n"

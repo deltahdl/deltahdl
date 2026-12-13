@@ -2,89 +2,17 @@
 
 #include <string>
 #include <string_view>
-#include <vector>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_properties.h"
-#include "simulator/sva_engine_queues.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
-struct SvaFixture {
-  SourceManager mgr;
-  Arena arena;
-  Scheduler scheduler{arena};
-  DiagEngine diag{mgr};
-  SimContext ctx{scheduler, arena, diag};
-  SvaEngine engine;
-};
-
 namespace {
-
-TEST(SvaEngine, OverlappingImplication) {
-  EXPECT_EQ(EvalImplication(true, true, false), PropertyResult::kPass);
-  EXPECT_EQ(EvalImplication(true, false, false), PropertyResult::kFail);
-
-  EXPECT_EQ(EvalImplication(false, false, false), PropertyResult::kVacuousPass);
-}
-
-TEST(SvaEngine, NonOverlappingImplication) {
-  EXPECT_EQ(EvalImplication(true, true, true), PropertyResult::kPending);
-  EXPECT_EQ(EvalImplication(false, false, true), PropertyResult::kVacuousPass);
-}
-
-TEST(SvaEngine, PropertyPendingResolvesPass) {
-  auto r1 = EvalImplication(true, false, true);
-  EXPECT_EQ(r1, PropertyResult::kPending);
-
-  auto resolved = ResolveNonOverlapping(true);
-  EXPECT_EQ(resolved, PropertyResult::kPass);
-}
-
-TEST(SvaEngine, PropertyPendingResolvesFail) {
-  auto r1 = EvalImplication(true, false, true);
-  EXPECT_EQ(r1, PropertyResult::kPending);
-
-  auto resolved = ResolveNonOverlapping(false);
-  EXPECT_EQ(resolved, PropertyResult::kFail);
-}
-
-TEST(SvaEngine, NonOverlappingEmptyAntecedentMatchResolvesImmediately) {
-  EXPECT_EQ(EvalImplication(true, true, true, true), PropertyResult::kPass);
-  EXPECT_EQ(EvalImplication(true, false, true, true), PropertyResult::kFail);
-  EXPECT_EQ(EvalImplication(true, true, true, false), PropertyResult::kPending);
-}
-
-TEST(SvaEngine, ImplicationHoldsOnlyIfEveryAntecedentMatchConsequentHolds) {
-  EXPECT_EQ(EvalImplicationOverMatches({}), PropertyResult::kVacuousPass);
-
-  EXPECT_EQ(EvalImplicationOverMatches({PropertyResult::kPass}),
-            PropertyResult::kPass);
-
-  EXPECT_EQ(EvalImplicationOverMatches({PropertyResult::kPass,
-                                        PropertyResult::kVacuousPass,
-                                        PropertyResult::kPass}),
-            PropertyResult::kPass);
-
-  EXPECT_EQ(
-      EvalImplicationOverMatches({PropertyResult::kPass, PropertyResult::kFail,
-                                  PropertyResult::kPass}),
-      PropertyResult::kFail);
-}
-
-TEST(SvaEngine, NoAntecedentMatchHoldsVacuouslyRegardlessOfConsequent) {
-  EXPECT_EQ(EvalImplication(false, true, false), PropertyResult::kVacuousPass);
-  EXPECT_EQ(EvalImplication(false, true, true), PropertyResult::kVacuousPass);
-}
 
 std::string ImplicationSource(const std::string& items) {
   return "module t;\n"

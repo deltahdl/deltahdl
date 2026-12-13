@@ -86,6 +86,7 @@ TEST(NonvacuousEvaluationRun, AnIfIsAsNonvacuousAsTheBranchTaken) {
   EXPECT_EQ(counts.attempted, 6u);
   EXPECT_EQ(counts.succeeded, 1u);
   EXPECT_EQ(counts.vacuous, 2u);
+  ExpectEachRow({{"if (en) c else (a |-> b)", 4, 1}});
 }
 
 TEST(NonvacuousEvaluationRun, ANexttimeNeedsANextTickAndANonvacuousAttempt) {

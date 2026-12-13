@@ -11,7 +11,6 @@
 #include "common/types.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
-#include "simulator/sva_engine_properties.h"
 #include "simulator/sva_engine_queues.h"
 #include "simulator/sva_engine_sequences.h"
 
@@ -146,43 +145,6 @@ TEST(ConcurrentAssertionSim, CoverPropertyNoMatchNoAction) {
   EXPECT_FALSE(action_called);
 }
 
-TEST(ConcurrentAssertionSim, AssertPropertyOverlappingImplication) {
-  EXPECT_EQ(EvalImplication(true, true, false), PropertyResult::kPass);
-  EXPECT_EQ(EvalImplication(true, false, false), PropertyResult::kFail);
-}
-
-TEST(ConcurrentAssertionSim, AssertPropertyNonOverlappingImplication) {
-  auto result = EvalImplication(true, false, true);
-  EXPECT_EQ(result, PropertyResult::kPending);
-
-  EXPECT_EQ(ResolveNonOverlapping(true), PropertyResult::kPass);
-
-  EXPECT_EQ(ResolveNonOverlapping(false), PropertyResult::kFail);
-}
-
-TEST(ConcurrentAssertionSim, AssertPropertyVacuousPassAntecedentFalse) {
-  EXPECT_EQ(EvalImplication(false, false, false), PropertyResult::kVacuousPass);
-  EXPECT_EQ(EvalImplication(false, true, false), PropertyResult::kVacuousPass);
-  EXPECT_EQ(EvalImplication(false, false, true), PropertyResult::kVacuousPass);
-  EXPECT_EQ(EvalImplication(false, true, true), PropertyResult::kVacuousPass);
-}
-
-TEST(ConcurrentAssertionSim, AssertPropertyDisableIffConditionTrue) {
-  EXPECT_EQ(EvalWithDisableIff(true, PropertyResult::kFail),
-            PropertyResult::kVacuousPass);
-  EXPECT_EQ(EvalWithDisableIff(true, PropertyResult::kPass),
-            PropertyResult::kVacuousPass);
-}
-
-TEST(ConcurrentAssertionSim, AssertPropertyDisableIffConditionFalse) {
-  EXPECT_EQ(EvalWithDisableIff(false, PropertyResult::kPass),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalWithDisableIff(false, PropertyResult::kFail),
-            PropertyResult::kFail);
-  EXPECT_EQ(EvalWithDisableIff(false, PropertyResult::kVacuousPass),
-            PropertyResult::kVacuousPass);
-}
-
 TEST(ConcurrentAssertionSim, AssertPropertySequenceDelay) {
   SvaSequence seq;
   seq.kind = SvaSequenceKind::kDelay;
@@ -235,36 +197,6 @@ TEST(ConcurrentAssertionSim, AssertPropertyNonConsecutiveRepetition) {
   EXPECT_TRUE(MatchNonConsecutiveRepetition(seq, {1, 1, 1}));
 
   EXPECT_FALSE(MatchNonConsecutiveRepetition(seq, {1, 0, 1, 0, 0}));
-}
-
-TEST(ConcurrentAssertionSim, PropertyNotOperator) {
-  EXPECT_EQ(EvalPropertyNot(PropertyResult::kPass), PropertyResult::kFail);
-  EXPECT_EQ(EvalPropertyNot(PropertyResult::kFail), PropertyResult::kPass);
-
-  EXPECT_EQ(EvalPropertyNot(PropertyResult::kVacuousPass),
-            PropertyResult::kFail);
-}
-
-TEST(ConcurrentAssertionSim, PropertyAndOperator) {
-  EXPECT_EQ(EvalPropertyAnd(PropertyResult::kPass, PropertyResult::kPass),
-            PropertyResult::kPass);
-
-  EXPECT_EQ(EvalPropertyAnd(PropertyResult::kPass, PropertyResult::kFail),
-            PropertyResult::kFail);
-  EXPECT_EQ(EvalPropertyAnd(PropertyResult::kFail, PropertyResult::kFail),
-            PropertyResult::kFail);
-}
-
-TEST(ConcurrentAssertionSim, PropertyOrOperator) {
-  EXPECT_EQ(EvalPropertyOr(PropertyResult::kPass, PropertyResult::kFail),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalPropertyOr(PropertyResult::kFail, PropertyResult::kPass),
-            PropertyResult::kPass);
-
-  EXPECT_EQ(EvalPropertyOr(PropertyResult::kFail, PropertyResult::kFail),
-            PropertyResult::kFail);
-  EXPECT_EQ(EvalPropertyOr(PropertyResult::kPass, PropertyResult::kPass),
-            PropertyResult::kPass);
 }
 
 TEST(ConcurrentAssertionSim, SequenceAndOperator) {

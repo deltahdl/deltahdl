@@ -5,108 +5,12 @@
 #include "fixture_simulator.h"
 #include "helpers_counter_property_counts.h"
 #include "helpers_property_places.h"
-#include "simulator/sva_engine_properties.h"
 #include "simulator/sva_engine_sampling.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SvaEngineAbort, AcceptForcesTrueOnConditionElseInner) {
-  EXPECT_EQ(EvalAbortAccept(true, PropertyResult::kFail),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalAbortAccept(false, PropertyResult::kFail),
-            PropertyResult::kFail);
-  EXPECT_EQ(EvalAbortAccept(false, PropertyResult::kPass),
-            PropertyResult::kPass);
-}
-
-TEST(SvaEngineAbort, RejectForcesFalseOnConditionElseInner) {
-  EXPECT_EQ(EvalAbortReject(true, PropertyResult::kPass),
-            PropertyResult::kFail);
-  EXPECT_EQ(EvalAbortReject(false, PropertyResult::kPass),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalAbortReject(false, PropertyResult::kFail),
-            PropertyResult::kFail);
-}
-
-TEST(SvaEngineAbort, RejectIsDualOfAccept) {
-  for (bool cond : {false, true}) {
-    for (PropertyResult inner :
-         {PropertyResult::kPass, PropertyResult::kFail}) {
-      PropertyResult dual =
-          EvalPropertyNot(EvalAbortAccept(cond, EvalPropertyNot(inner)));
-      EXPECT_EQ(EvalAbortReject(cond, inner), dual);
-    }
-  }
-}
-
-TEST(SvaEngineAbort, NotInvertsAbortOperatorEffect) {
-  EXPECT_EQ(EvalPropertyNot(EvalAbortAccept(true, PropertyResult::kFail)),
-            PropertyResult::kFail);
-  EXPECT_EQ(EvalPropertyNot(EvalAbortAccept(false, PropertyResult::kPass)),
-            PropertyResult::kFail);
-  EXPECT_EQ(EvalPropertyNot(EvalAbortAccept(false, PropertyResult::kFail)),
-            PropertyResult::kPass);
-}
-
-TEST(SvaEngineAbort, NestedOutermostOperatorTakesPrecedence) {
-  EXPECT_EQ(EvalNestedAbort(true, true, false, true, PropertyResult::kPass),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalNestedAbort(true, false, false, true, PropertyResult::kPass),
-            PropertyResult::kFail);
-}
-
-TEST(SvaEngineAbort, AbortConditionUsesSampledValuesUnlikeDisableIff) {
-  EXPECT_TRUE(AbortConditionUsesSampledValues());
-  EXPECT_TRUE(DisableConditionUsesCurrentValues());
-}
-
-TEST(SvaEngineAbort, SynchronousAbortEvaluatesOnlyAtClockingEvent) {
-  EXPECT_FALSE(AbortConditionEvaluatedAtClockingEventOnly(false));
-  EXPECT_TRUE(AbortConditionEvaluatedAtClockingEventOnly(true));
-}
-
-TEST(SvaEngineAbort, AbortPreservesVacuousInnerWhenConditionFalse) {
-  EXPECT_EQ(EvalAbortAccept(false, PropertyResult::kVacuousPass),
-            PropertyResult::kVacuousPass);
-  EXPECT_EQ(EvalAbortReject(false, PropertyResult::kVacuousPass),
-            PropertyResult::kVacuousPass);
-}
-
-TEST(SvaEngineAbort, NestedAbortWithNeitherConditionYieldsInnerProperty) {
-  EXPECT_EQ(EvalNestedAbort(true, false, false, false, PropertyResult::kPass),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalNestedAbort(true, false, false, false, PropertyResult::kFail),
-            PropertyResult::kFail);
-}
-
-TEST(SvaEngineAbort, AbortTakesPrecedenceUnderConjunction) {
-  EXPECT_EQ(EvalPropertyAnd(EvalAbortAccept(true, PropertyResult::kFail),
-                            EvalAbortReject(false, PropertyResult::kPass)),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalPropertyAnd(EvalAbortAccept(false, PropertyResult::kPass),
-                            EvalAbortReject(true, PropertyResult::kPass)),
-            PropertyResult::kFail);
-}
-
-TEST(SvaEngineAbort, AbortTakesPrecedenceUnderDisjunction) {
-  EXPECT_EQ(EvalPropertyOr(EvalAbortAccept(true, PropertyResult::kFail),
-                           EvalAbortReject(false, PropertyResult::kFail)),
-            PropertyResult::kPass);
-  EXPECT_EQ(EvalPropertyOr(EvalAbortAccept(false, PropertyResult::kPass),
-                           EvalAbortReject(true, PropertyResult::kPass)),
-            PropertyResult::kPass);
-}
-
-TEST(SvaEngineAbort, NestedRejectOuterOverridesAcceptInner) {
-  EXPECT_EQ(EvalNestedAbort(false, true, true, true, PropertyResult::kPass),
-            PropertyResult::kFail);
-  EXPECT_EQ(EvalNestedAbort(false, false, true, true, PropertyResult::kFail),
-            PropertyResult::kPass);
-}
 
 std::string AbortSource(const std::string& items) {
   return "module t;\n"
@@ -233,7 +137,10 @@ const PlacedProperty kPlacedProperties[] = {
     {"a |-> reject_on (b) c", {2, 2}, 2},
     {"accept_on (b) q(a, c)", {3, 1}, 3},
     {"accept_on ($sampled(b)) c", {3, 1}, 3},
-    {"accept_on (b dist {1 := 1}) c", {3, 1}, 3}};
+    {"accept_on (b dist {1 := 1}) c", {3, 1}, 3},
+    {"reject_on (b) q(a, c)", {1, 3}, 1},
+    {"accept_on (a) reject_on (b) !c", {2, 2}, 2},
+    {"(accept_on (a) c) or (reject_on (b) d)", {4, 0}, 4}};
 
 TEST(AbortProperty, AnAbortCountsInEachPlace) {
   for (const char* place : kPropertyPlaces) {

@@ -4,43 +4,11 @@
 
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
-#include "simulator/sva_engine_properties.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(PropertyDisjunction, BothOperandsPass) {
-  EXPECT_EQ(EvalPropertyOr(PropertyResult::kPass, PropertyResult::kPass),
-            PropertyResult::kPass);
-}
-
-TEST(PropertyDisjunction, LeftOperandPasses) {
-  EXPECT_EQ(EvalPropertyOr(PropertyResult::kPass, PropertyResult::kFail),
-            PropertyResult::kPass);
-}
-
-TEST(PropertyDisjunction, RightOperandPasses) {
-  EXPECT_EQ(EvalPropertyOr(PropertyResult::kFail, PropertyResult::kPass),
-            PropertyResult::kPass);
-}
-
-TEST(PropertyDisjunction, BothOperandsFail) {
-  EXPECT_EQ(EvalPropertyOr(PropertyResult::kFail, PropertyResult::kFail),
-            PropertyResult::kFail);
-}
-
-TEST(PropertyDisjunction, VacuousLeftStillHolds) {
-  EXPECT_EQ(EvalPropertyOr(PropertyResult::kVacuousPass, PropertyResult::kFail),
-            PropertyResult::kPass);
-}
-
-TEST(PropertyDisjunction, VacuousRightStillHolds) {
-  EXPECT_EQ(EvalPropertyOr(PropertyResult::kFail, PropertyResult::kVacuousPass),
-            PropertyResult::kPass);
-}
 
 std::string DisjunctionSource(const std::string& items) {
   return "module t;\n"
@@ -120,6 +88,7 @@ const PlacedProperty kPlacedProperties[] = {
     {"a or b", {3, 1}, 3},         {"(a |-> b) or c", {2, 2}, 2},
     {"(a ##1 b) or c", {3, 1}, 2}, {"strong(a ##1 b) or c", {2, 2}, 2},
     {"not a or b", {2, 2}, 2},     {"q(a, b) or c", {2, 2}, 2},
+    {"c or (a |-> b)", {2, 2}, 2},
 };
 
 TEST(PropertyDisjunction, ADisjunctionCountsInEachPlace) {
