@@ -20,6 +20,8 @@ SHORT_SHA = (
     re.compile(r"\bgh\s+run\s+list\b[^;&|\n]*?\s-c\s+[\"']?([0-9a-fA-F]{6,39})(?![0-9a-zA-Z])"),
 )
 COMMAND_START = r"(?:^|[;&|(`]|\b(?:do|then|else)\s)\s*"
+LOCAL_BUILD = re.compile(r"local_build\.py[\"']?\s+(test|build)\b")
+REPEATER = re.compile(r"[;\n]\s*do\b|\bxargs\b|\bparallel\s")
 GIT = COMMAND_START + r"git\s+(?:-[Cc]\s+\S+\s+)*"
 COMMIT = re.compile(GIT + r"commit\b", re.M)
 PUSH = re.compile(GIT + r"push\b", re.M)
@@ -144,6 +146,24 @@ def message_problems(label, message):
     if ISSUE_NUMBER.search(message) and not any(REFS_EXACT.match(line) for line in refs):
         problems.append(f"{label}: it names an issue but has no line 'Refs #N'.")
     return problems
+
+
+def local_build_problems(command):
+    visible = outside_heredocs(command)
+    calls = LOCAL_BUILD.findall(visible)
+    if not calls:
+        return []
+    kinds = ", ".join(sorted(set(calls)))
+    if len(calls) > 1:
+        return [f"This command calls local_build.py {kinds} {len(calls)} times. Name every target in one call "
+                "instead: local_build.py test T1 T2 ... builds them all in one parallel build and runs their "
+                "binaries as many at a time as there are cores, and local_build.py build T1 T2 ... builds them in "
+                "one parallel build; separate calls build and run them one after another."]
+    if REPEATER.search(visible):
+        return [f"This command calls local_build.py {kinds} from a loop or xargs, which builds and runs the targets "
+                "one after another. Name every target in one call instead: local_build.py test T1 T2 ... builds "
+                "them in one parallel build and runs their binaries as many at a time as there are cores."]
+    return []
 
 
 def short_sha_problems(command):
@@ -720,7 +740,7 @@ def main():
         return
     command = (data.get("tool_input") or {}).get("command") or ""
     root = rules.project_dir(data)
-    problems = short_sha_problems(command)
+    problems = short_sha_problems(command) + local_build_problems(command)
     found, blocks, scoped = change_findings(data, command, root)
     problems += found + write_problems(data, command)
     problems = list(dict.fromkeys(problems))

@@ -2,7 +2,8 @@
 
 python3 .claude/scripts/local_build.py sync [--rev REV] [--file REPO_PATH=FILE ...] [--stage DIR]
 python3 .claude/scripts/local_build.py build TARGET ...
-python3 .claude/scripts/local_build.py test TARGET [--filter GTEST_PATTERN]
+python3 .claude/scripts/local_build.py test TARGET ... [--filter GTEST_PATTERN]
+python3 .claude/scripts/local_build.py tidy [--since REV] [PATH ...]
 python3 .claude/scripts/local_build.py run [ARG ...]
 
 sync    points the worktree build-local/tree at REV (HEAD by default), discards every
@@ -11,14 +12,25 @@ sync    points the worktree build-local/tree at REV (HEAD by default), discards 
         anything but files or a base name matches no tracked file or more than one.
 build   configures build-local/out (Debug, as CI's unit builds, with the clang++ of
         Homebrew's plain llvm formula, the newest LLVM release, which CI's
-        install-llvm also installs; later runs regenerate it so a synced
+        install-llvm also installs, and with Ninja, so that every target named
+        builds in one parallel build; later runs regenerate it so a synced
         CMakeLists.txt takes effect, and configure it afresh when the compiler
-        changes) and builds the named CMake targets, such as deltahdl or
-        test_simulator_subclause_07_04_04d. googletest comes from its latest
-        release, resolved with gh as CI's resolve-googletest does, unless
-        DELTAHDL_GOOGLETEST_URL is set.
-test    builds one unit or integration test target and runs its binary, passing
-        --gtest_filter when a pattern is given.
+        changes or when it was made with another generator) and builds the named
+        CMake targets, such as deltahdl or test_simulator_subclause_07_04_04d.
+        googletest comes from its latest release, resolved with gh as CI's
+        resolve-googletest does, unless DELTAHDL_GOOGLETEST_URL is set.
+test    builds every unit or integration test target named in one parallel
+        build, then runs their binaries as many at a time as there are cores,
+        passing --gtest_filter to each when a pattern is given. With one target
+        its output is shown as it runs; with more, each target's output goes to
+        build-local/logs/TARGET.log, a line reports each target as it ends, and
+        a failing target's last lines are shown. It fails when any target fails.
+tidy    runs clang-tidy, as many files at a time as there are cores, over the
+        PATHs given or, without any, over every file of src/, test/ and lib/cpp/
+        that build-local/tree changes from REV (origin/main by default), with
+        CI's options: etc/clang_tidy/src.yml for src/ and test_src.yml for the
+        rest. A changed header is linted through its own .cpp, or else through
+        the first file that includes it.
 run     builds the deltahdl binary and runs it with the arguments given.
 
 The main working tree is never built: it may hold changes that are not HEAD.
@@ -27,20 +39,28 @@ DELTAHDL_LOCAL_SANITIZERS=ON to build with ASan and UBSan as CI's test shards do
 """
 
 import argparse
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / "build-local"
 TREE = ROOT / "tree"
 OUT = ROOT / "out"
+LOGS = ROOT / "logs"
 CXX = os.environ.get("DELTAHDL_LOCAL_CXX", "/opt/homebrew/opt/llvm/bin/clang++")
 CC = os.environ.get("DELTAHDL_LOCAL_CC", "/opt/homebrew/opt/llvm/bin/clang")
+LLVM_BIN = Path(CXX).parent
 SANITIZERS = os.environ.get("DELTAHDL_LOCAL_SANITIZERS", "OFF")
 JOBS = str(os.cpu_count() or 4)
+FAILED_LINES = 40
+LINTED = ("src/", "test/", "lib/cpp/")
+TIDY_ARGS = ["-extra-arg=-ferror-limit=0", "-extra-arg=-w", "-warnings-as-errors=*", "-quiet"]
 
 
 def run(cmd, cwd=None):
@@ -101,9 +121,9 @@ def sync(args):
     print(f"build-local/tree is {rev} with {len(laid)} file(s) laid over it", flush=True)
 
 
-def cached_compiler():
+def cached(key):
     for line in (OUT / "CMakeCache.txt").read_text().splitlines():
-        if line.startswith("CMAKE_CXX_COMPILER:"):
+        if line.startswith(f"{key}:"):
             return line.split("=", 1)[1]
     return None
 
@@ -123,15 +143,16 @@ def configure():
     if "DELTAHDL_GOOGLETEST_URL" not in os.environ:
         os.environ["DELTAHDL_GOOGLETEST_URL"] = latest_googletest_url()
     print(f"googletest from {os.environ['DELTAHDL_GOOGLETEST_URL']}", flush=True)
+    generator = "Ninja" if shutil.which("ninja") else "Unix Makefiles"
     if (OUT / "CMakeCache.txt").exists():
-        cached = cached_compiler()
-        if cached == CXX:
+        compiler, made_with = cached("CMAKE_CXX_COMPILER"), cached("CMAKE_GENERATOR")
+        if compiler == CXX and made_with == generator:
             run(["cmake", "-S", TREE, "-B", OUT])
             return
-        print(f"build-local/out was configured with {cached}; configuring it afresh with {CXX}", flush=True)
+        print(f"build-local/out was configured with {compiler} and {made_with}; configuring it afresh with "
+              f"{CXX} and {generator}", flush=True)
         shutil.rmtree(OUT)
-    generator = ["-G", "Ninja"] if shutil.which("ninja") else []
-    run(["cmake", "-S", TREE, "-B", OUT, *generator,
+    run(["cmake", "-S", TREE, "-B", OUT, "-G", generator,
          f"-DCMAKE_CXX_COMPILER={CXX}", f"-DCMAKE_C_COMPILER={CC}",
          "-DCMAKE_BUILD_TYPE=Debug",
          "-DCMAKE_CXX_FLAGS_DEBUG=-gline-tables-only",
@@ -151,12 +172,111 @@ def binary(target):
     return found[0]
 
 
+def gtest_command(target, pattern):
+    path = binary(target)
+    return [path, f"--gtest_filter={pattern}"] if pattern else [path]
+
+
+def run_logged(target, cmd):
+    log = LOGS / f"{target}.log"
+    with log.open("w") as out:
+        result = subprocess.run([str(part) for part in cmd], cwd=cmd[0].parent, stdout=out,
+                                stderr=subprocess.STDOUT)
+    return target, result.returncode, log
+
+
+def report(target, code, log):
+    lines = log.read_text(errors="replace").splitlines()
+    if code == 0:
+        summary = next((line for line in reversed(lines) if "[  PASSED  ]" in line), "no PASSED line")
+        print(f"passed: {target} {summary}", flush=True)
+        return True
+    print(f"FAILED: {target} (exit code {code}); its last {FAILED_LINES} lines, all of them in {log}:", flush=True)
+    for line in lines[-FAILED_LINES:]:
+        print(f"  {line}", flush=True)
+    return False
+
+
 def test(args):
-    build([args.target])
-    cmd = [binary(args.target)]
-    if args.filter:
-        cmd.append(f"--gtest_filter={args.filter}")
-    run(cmd, cwd=binary(args.target).parent)
+    targets = list(dict.fromkeys(args.targets))
+    build(targets)
+    commands = {target: gtest_command(target, args.filter) for target in targets}
+    if len(targets) == 1:
+        cmd = commands[targets[0]]
+        run(cmd, cwd=cmd[0].parent)
+        return
+    LOGS.mkdir(parents=True, exist_ok=True)
+    print(f"running {len(targets)} test binaries, {JOBS} at a time", flush=True)
+    failed = []
+    with ThreadPoolExecutor(max_workers=int(JOBS)) as pool:
+        futures = [pool.submit(run_logged, target, cmd) for target, cmd in commands.items()]
+        for future in as_completed(futures):
+            target, code, log = future.result()
+            if not report(target, code, log):
+                failed.append(target)
+    if failed:
+        sys.exit(f"{len(failed)} of {len(targets)} test targets failed: {', '.join(sorted(failed))}")
+    print(f"all {len(targets)} test targets passed", flush=True)
+
+
+def changed_paths(since):
+    rev = git("rev-parse", since).strip()
+    changed = git("diff", "--name-only", rev, cwd=TREE).splitlines()
+    changed += git("ls-files", "--others", "--exclude-standard", cwd=TREE).splitlines()
+    return sorted({path for path in changed if path.startswith(LINTED) and (TREE / path).is_file()})
+
+
+def including_unit(header, units):
+    spelled = re.compile(r'^\s*#\s*include\s+"(?:[\w./-]*/)?' + re.escape(Path(header).name) + '"', re.M)
+    for unit in units:
+        if spelled.search((TREE / unit).read_text(errors="replace")):
+            return unit
+    return None
+
+
+def tidy_units(paths):
+    database = json.loads((OUT / "compile_commands.json").read_text())
+    units = sorted({str(Path(entry["file"]).resolve().relative_to(TREE.resolve())) for entry in database
+                    if Path(entry["file"]).resolve().is_relative_to(TREE.resolve())})
+    known = set(units)
+    chosen = set()
+    for path in paths:
+        if path.endswith(".cpp"):
+            if path not in known:
+                sys.exit(f"{path} has no compile command in build-local/out, so clang-tidy cannot lint it")
+            chosen.add(path)
+        elif path.endswith(".h"):
+            sibling = path[:-2] + ".cpp"
+            unit = sibling if sibling in known else including_unit(path, units)
+            if unit is None:
+                sys.exit(f"no file with a compile command includes {path}, so clang-tidy cannot lint it")
+            print(f"{path} is linted through {unit}", flush=True)
+            chosen.add(unit)
+    return sorted(chosen)
+
+
+def tidy(args):
+    configure()
+    paths = sorted(set(args.paths)) if args.paths else changed_paths(args.since)
+    units = tidy_units(paths)
+    if not units:
+        sys.exit("no .cpp or .h file of src/, test/ or lib/cpp/ to lint")
+    groups = {"etc/clang_tidy/src.yml": [u for u in units if u.startswith("src/")],
+              "etc/clang_tidy/test_src.yml": [u for u in units if not u.startswith("src/")]}
+    failed = []
+    for config, group in groups.items():
+        if not group:
+            continue
+        print(f"clang-tidy with {config} over {len(group)} file(s), {JOBS} at a time: {', '.join(group)}", flush=True)
+        cmd = [LLVM_BIN / "run-clang-tidy", "-p", OUT, "-j", JOBS, "-clang-tidy-binary", LLVM_BIN / "clang-tidy",
+               f"-config-file={TREE / config}", *TIDY_ARGS,
+               *[re.escape(str((TREE / unit).resolve())) + "$" for unit in group]]
+        print("+ " + " ".join(str(part) for part in cmd), flush=True)
+        if subprocess.run([str(part) for part in cmd]).returncode != 0:
+            failed.append(config)
+    if failed:
+        sys.exit(f"clang-tidy reported findings under {' and '.join(failed)}")
+    print(f"clang-tidy found nothing in {len(units)} file(s)", flush=True)
 
 
 def deltahdl(args):
@@ -174,8 +294,11 @@ def main():
     p_build = sub.add_parser("build")
     p_build.add_argument("targets", nargs="+")
     p_test = sub.add_parser("test")
-    p_test.add_argument("target")
+    p_test.add_argument("targets", nargs="+")
     p_test.add_argument("--filter")
+    p_tidy = sub.add_parser("tidy")
+    p_tidy.add_argument("--since", default="origin/main")
+    p_tidy.add_argument("paths", nargs="*")
     p_run = sub.add_parser("run")
     p_run.add_argument("args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -185,6 +308,8 @@ def main():
         build(args.targets)
     elif args.command == "test":
         test(args)
+    elif args.command == "tidy":
+        tidy(args)
     else:
         deltahdl(args)
 
