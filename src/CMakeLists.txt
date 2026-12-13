@@ -212,7 +212,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/sequence_match_attach.cpp
     elaborator/separate_compilation_bind.cpp
     elaborator/command_line_bind.cpp
-    elaborator/overridden_sample_method.cpp
     elaborator/global_clocking_sampled_value.cpp
     elaborator/global_clock_assertion_event.cpp
     elaborator/typed_sequence_formal.cpp
