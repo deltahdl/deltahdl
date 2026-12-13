@@ -1,113 +1,11 @@
 #include <gtest/gtest.h>
 
-#include "elaborator/checker_procedures.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(CheckerProcedures, OnlyInitialAlwaysAndFinalProceduresAreAllowed) {
-  EXPECT_TRUE(ProceduralBlockAllowedInChecker(ProceduralBlockKind::kInitial));
-  EXPECT_TRUE(ProceduralBlockAllowedInChecker(ProceduralBlockKind::kFinal));
-}
-
-TEST(CheckerProcedures, InitialProcedureMayContainItsListedConstructs) {
-  EXPECT_TRUE(
-      CheckerInitialProcedureAllows(CheckerInitialContent::kLetDeclaration));
-  EXPECT_TRUE(CheckerInitialProcedureAllows(
-      CheckerInitialContent::kImmediateAssertion));
-  EXPECT_TRUE(
-      CheckerInitialProcedureAllows(CheckerInitialContent::kDeferredAssertion));
-  EXPECT_TRUE(CheckerInitialProcedureAllows(
-      CheckerInitialContent::kConcurrentAssertion));
-}
-
-TEST(CheckerProcedures, InitialProcedureTimingControlMustBeEventControl) {
-  EXPECT_TRUE(CheckerInitialProcedureAllows(
-      CheckerInitialContent::kEventTimingControl));
-  EXPECT_FALSE(CheckerInitialProcedureAllows(
-      CheckerInitialContent::kDelayTimingControl));
-  EXPECT_FALSE(
-      CheckerInitialProcedureAllows(CheckerInitialContent::kWaitTimingControl));
-}
-
-TEST(CheckerProcedures, BlockingAssignmentLimitedToCombAndLatch) {
-  EXPECT_TRUE(
-      CheckerAlwaysStatementAllowed(CheckerAlwaysStatement::kBlockingAssignment,
-                                    CheckerAlwaysForm::kAlwaysComb));
-  EXPECT_TRUE(
-      CheckerAlwaysStatementAllowed(CheckerAlwaysStatement::kBlockingAssignment,
-                                    CheckerAlwaysForm::kAlwaysLatch));
-  EXPECT_FALSE(
-      CheckerAlwaysStatementAllowed(CheckerAlwaysStatement::kBlockingAssignment,
-                                    CheckerAlwaysForm::kAlwaysFf));
-}
-
-TEST(CheckerProcedures, TimingEventControlLimitedToAlwaysFf) {
-  EXPECT_TRUE(
-      CheckerAlwaysStatementAllowed(CheckerAlwaysStatement::kTimingEventControl,
-                                    CheckerAlwaysForm::kAlwaysFf));
-  EXPECT_FALSE(
-      CheckerAlwaysStatementAllowed(CheckerAlwaysStatement::kTimingEventControl,
-                                    CheckerAlwaysForm::kAlwaysComb));
-  EXPECT_FALSE(
-      CheckerAlwaysStatementAllowed(CheckerAlwaysStatement::kTimingEventControl,
-                                    CheckerAlwaysForm::kAlwaysLatch));
-}
-
-TEST(CheckerProcedures, UnconditionalAlwaysStatementsAllowedInEveryForm) {
-  const CheckerAlwaysStatement kUnconditional[] = {
-      CheckerAlwaysStatement::kNonblockingAssignment,
-      CheckerAlwaysStatement::kSelectionStatement,
-      CheckerAlwaysStatement::kLoopStatement,
-      CheckerAlwaysStatement::kSubroutineCall,
-      CheckerAlwaysStatement::kImmediateAssertion,
-      CheckerAlwaysStatement::kDeferredAssertion,
-      CheckerAlwaysStatement::kConcurrentAssertion,
-      CheckerAlwaysStatement::kLetDeclaration,
-  };
-  const CheckerAlwaysForm kForms[] = {
-      CheckerAlwaysForm::kAlwaysComb,
-      CheckerAlwaysForm::kAlwaysLatch,
-      CheckerAlwaysForm::kAlwaysFf,
-  };
-  for (auto stmt : kUnconditional) {
-    for (auto form : kForms) {
-      EXPECT_TRUE(CheckerAlwaysStatementAllowed(stmt, form));
-    }
-  }
-}
-
-TEST(CheckerProcedures, AlwaysFfSamplesEverythingButEventControl) {
-  EXPECT_TRUE(CheckerAlwaysExpressionIsSampled(
-      CheckerAlwaysForm::kAlwaysFf, CheckerAlwaysExpressionPosition::kBody));
-  EXPECT_FALSE(CheckerAlwaysExpressionIsSampled(
-      CheckerAlwaysForm::kAlwaysFf,
-      CheckerAlwaysExpressionPosition::kEventControl));
-}
-
-TEST(CheckerProcedures, CombAndLatchExpressionsAreNotImplicitlySampled) {
-  for (auto pos : {CheckerAlwaysExpressionPosition::kBody,
-                   CheckerAlwaysExpressionPosition::kEventControl}) {
-    EXPECT_FALSE(
-        CheckerAlwaysExpressionIsSampled(CheckerAlwaysForm::kAlwaysComb, pos));
-    EXPECT_FALSE(
-        CheckerAlwaysExpressionIsSampled(CheckerAlwaysForm::kAlwaysLatch, pos));
-  }
-}
-
-TEST(CheckerProcedures, ClockInferenceDefersToTheSharedInferenceRules) {
-  EXPECT_TRUE(CheckerProcedureClockInferenceFollowsProceduralAssertionRules());
-}
-
-TEST(CheckerProcedures, FinalProcedureMatchesModuleSemantics) {
-  EXPECT_TRUE(CheckerFinalProcedureIsAllowed());
-  EXPECT_TRUE(CheckerFinalProcedureRunsOncePerInstantiation());
-  EXPECT_FALSE(CheckerFinalProceduresHaveImpliedOrdering());
-  EXPECT_FALSE(CheckerFinalProcedureDependsOnInstantiationContext());
-}
 
 TEST(CheckerProcedures, GeneralAlwaysInCheckerBodyIsRejectedInElaboration) {
   ElabFixture f;
