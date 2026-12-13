@@ -123,9 +123,6 @@ class AssertionApi {
 
   uint32_t PendingGlobalClockingCallbackCount() const;
 
-  void SetSeverity(std::string_view name, AssertionSeverity sev);
-  AssertionSeverity GetSeverity(std::string_view name) const;
-
   void SetAction(std::string_view name, AssertionAction action);
   AssertionAction GetAction(std::string_view name) const;
 

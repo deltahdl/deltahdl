@@ -6,7 +6,6 @@
 
 #include "simulator/assertion_api.h"
 #include "simulator/sv_vpi_user.h"
-#include "simulator/sva_engine_sequences.h"
 
 namespace delta {
 
@@ -249,16 +248,6 @@ uint32_t AssertionApi::AdvanceGlobalClockTick(uint64_t tick_time) {
 
 uint32_t AssertionApi::PendingGlobalClockingCallbackCount() const {
   return static_cast<uint32_t>(pending_global_clocking_cbs_.size());
-}
-
-void AssertionApi::SetSeverity(std::string_view name, AssertionSeverity sev) {
-  severity_map_[std::string(name)] = sev;
-}
-
-AssertionSeverity AssertionApi::GetSeverity(std::string_view name) const {
-  auto it = severity_map_.find(std::string(name));
-  if (it == severity_map_.end()) return AssertionSeverity::kError;
-  return it->second;
 }
 
 void AssertionApi::SetAction(std::string_view name, AssertionAction action) {
