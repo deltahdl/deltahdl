@@ -89,12 +89,6 @@ struct SdfInterconnectOutcome {
   std::vector<std::string> warnings;
 };
 
-struct InterconnectReferenceRead {
-  bool delayed = false;
-  uint64_t delay = 0;
-  std::string load_port;
-};
-
 struct SdfTcAnnotation {
   TimingCheckKind kind = TimingCheckKind::kSetup;
   std::string ref_signal;
