@@ -206,6 +206,10 @@ TEST(PropertyInitializer, ANonoverlappingAntecedentThatCannotBeEmpty) {
   ExpectProperty("@(posedge clk1) o |=> CHECK", 17);
 }
 
+TEST(PropertyInitializer, ADeclarationWithoutAnInitializerPassesItOn) {
+  ExpectProperty("int w; @(posedge clk1) o |=> CHECK", 17);
+}
+
 TEST(PropertyInitializer, AnOverlappingAntecedentThatCanBeEmpty) {
   ExpectProperty("@(posedge clk1) o[*0:1] |-> CHECK", 17);
 }

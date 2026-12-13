@@ -216,7 +216,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/clock_flow.cpp
     elaborator/multiclock_sequence.cpp
     elaborator/sequence_method.cpp
-    elaborator/sequence_admits_empty.cpp
     elaborator/sequence_degeneracy.cpp
     elaborator/sequence_match_class.cpp
     elaborator/multiclock_sequence_rules.cpp
