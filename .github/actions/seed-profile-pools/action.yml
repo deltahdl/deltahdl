@@ -20,13 +20,21 @@ inputs:
       Whitespace-separated glob patterns naming the instrumented executables to
       seed. Only the executable files a pattern matches are seeded, and any
       other file it matches is passed over. Each pattern has to match at least
-      one executable file.
-    required: true
+      one executable file. Give either this or images-file.
+    required: false
+  images-file:
+    description: >-
+      A file holding the same patterns as images, separated by spaces or
+      newlines, for a list too long for images: an input reaches the step
+      through an environment variable, and Linux refuses to start a program
+      given one longer than 128 KiB. Give either this or images.
+    required: false
 name: Seed profile pools
 runs:
   steps:
     - env:
         INPUT_IMAGES: ${{ inputs.images }}
+        INPUT_IMAGES_FILE: ${{ inputs.images-file }}
       name: Seed profile pools
       run: |
         if [[ "${LLVM_PROFILE_FILE:-}" != *%m* ]]; then
@@ -39,9 +47,29 @@ runs:
         echo "Compiling ${GITHUB_ACTION_PATH}/skip_main.c into ${shim}"
         cc -shared -fPIC -O2 -o "${shim}" \
           "${GITHUB_ACTION_PATH}/skip_main.c" -ldl
+        if [ -n "${INPUT_IMAGES}" ] && [ -n "${INPUT_IMAGES_FILE}" ]; then
+          echo "::error title=Two image lists::both images and images-file" \
+            "are given; give one"
+          exit 1
+        fi
+        if [ -n "${INPUT_IMAGES_FILE}" ]; then
+          if [ ! -f "${INPUT_IMAGES_FILE}" ]; then
+            echo "::error title=No image list::images-file" \
+              "${INPUT_IMAGES_FILE} is not a file"
+            exit 1
+          fi
+          listed=$(tr '\n' ' ' < "${INPUT_IMAGES_FILE}")
+        else
+          listed="${INPUT_IMAGES}"
+        fi
+        if [ -z "${listed//[[:space:]]/}" ]; then
+          echo "::error title=No images to seed::neither images nor" \
+            "images-file names a pattern"
+          exit 1
+        fi
         shopt -s nullglob
         set -f
-        read -r -a patterns <<< "${INPUT_IMAGES}"
+        read -r -a patterns <<< "${listed}"
         set +f
         images=()
         unmatched=0

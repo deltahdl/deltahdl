@@ -159,9 +159,8 @@ jobs:
       - name: Download the unit profdata
         uses: actions/download-artifact@v8
         with:
-          merge-multiple: true
+          name: profdata-unit
           path: profdata/
-          pattern: profdata-unit-shard-*
       - name: Download the bodies that reach outside the process
         uses: actions/download-artifact@v8
         with:
@@ -324,19 +323,16 @@ jobs:
         uses: ./.github/actions/install-homebrew-formulae
         with:
           formulae: strace
-      - name: Download every shard's integration tests
+      - name: Download the integration tests
         uses: actions/download-artifact@v8
         with:
-          path: integration-test-builds
-          pattern: build-integration-tests-for-coverage-shard-*
-      - name: Unpack the build trees
+          name: build-integration-tests-for-coverage
+          path: .
+      - name: Unpack the build tree
         run: |
           mkdir -p build
-          ls integration-test-builds | wc -l
-          for archive in integration-test-builds/*/build.tar.zst; do
-            tar -C build --zstd -xf "$archive"
-            rm "$archive"
-          done
+          tar -C build --zstd -xf build.tar.zst
+          rm build.tar.zst
       - name: List the integration tests
         run: |
           grep -oP 'add_integration_test\(\K[^)]+' \
@@ -1009,7 +1005,6 @@ jobs:
     if: >-
       !cancelled()
       && needs.build-unit-tests-for-coverage.result == 'success'
-    name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
     needs: build-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
@@ -1023,25 +1018,20 @@ jobs:
         uses: ./.github/actions/install-homebrew-formulae
         with:
           formulae: strace
-      - name: Download every shard's unit tests
+      - name: Download the unit tests
         uses: actions/download-artifact@v8
         with:
-          path: unit-test-builds
-          pattern: build-unit-tests-for-coverage-shard-*
-      - name: Unpack the build trees
+          name: build-unit-tests-for-coverage
+          path: .
+      - name: Unpack the build tree
         run: |
           mkdir -p build
-          ls unit-test-builds | wc -l
-          for archive in unit-test-builds/*/build.tar.zst; do
-            tar -C build --zstd -xf "$archive"
-            rm "$archive"
-          done
-      - name: Choose the shard's unit tests
+          tar -C build --zstd -xf build.tar.zst
+          rm build.tar.zst
+      - name: List the unit tests
         run: |
           grep -oP 'add_unit_test\(\K[^)]+' \
-            test/src/unit/CMakeLists.txt \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/tests"
+            test/src/unit/CMakeLists.txt > "$RUNNER_TEMP/tests"
           wc -l < "$RUNNER_TEMP/tests"
       - name: Prove the trace sees a file, a program, a library and a socket
         run: |
@@ -1053,7 +1043,7 @@ jobs:
           PYTHONPATH=.:scripts python3 -m assert_tests_are_in_their_tier \
             proof lib/cpp/test_case_markers/outside_use_proof.cpp \
             < "$RUNNER_TEMP/proof.trace"
-      - name: Trace every case of the shard's unit tests
+      - name: Trace every case of the unit tests
         run: |
           filter=$(PYTHONPATH=.:scripts \
             python3 -m assert_tests_are_in_their_tier filter)
@@ -1070,15 +1060,6 @@ jobs:
               unit "test/src/unit/$name.cpp" < "$trace" || failed=1
           done < "$RUNNER_TEMP/tests"
           exit "$failed"
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
   build-asan-ubsan:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -1206,7 +1187,6 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    name: build-integration-tests-for-coverage-shard-${{ matrix.shard }}
     needs: build-libdeltahdl-for-coverage-testing
     outputs:
       llvm-major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
@@ -1243,31 +1223,28 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            ccache-build-coverage-integration-tests-shard-${{
-            matrix.shard }}-${{
+            ccache-build-coverage-integration-tests-${{
             hashFiles('**/CMakeLists.txt') }}-${{
             github.sha }}
           path: .ccache
           restore-keys: |
-            ccache-build-coverage-integration-tests-shard-${{
-              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
-            ccache-build-coverage-integration-tests-shard-${{
-              matrix.shard }}-
+            ccache-build-coverage-integration-tests-${{
+              hashFiles('**/CMakeLists.txt') }}-
             ccache-build-coverage-integration-tests-
       - name: Reset ccache statistics
         run: |
           ccache --zero-stats
           date +%s > "$RUNNER_TEMP/ccache-epoch"
-      - name: >-
-          Build the shard's integration tests (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: Build the integration tests
         run: |
           targets=$(grep -oP 'add_integration_test\(\K[^)]+' \
             test/src/integration/CMakeLists.txt \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" \
             | sed 's/^/integration_/')
           printf '%s\n' $targets | wc -l
+          if [ -z "$targets" ]; then
+            echo "::error::test/src/integration/CMakeLists.txt adds no integration test"
+            exit 1
+          fi
           cmake --build build --parallel 4 --target $targets
       - name: Report free space after the build
         run: df -h /
@@ -1299,18 +1276,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           compression-level: 0
-          name: build-integration-tests-for-coverage-shard-${{ matrix.shard }}
+          name: build-integration-tests-for-coverage
           path: build.tar.zst
           retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
   build-libdeltahdl-for-coverage-testing:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -1822,7 +1790,6 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    name: build-unit-tests-for-coverage-shard-${{ matrix.shard }}
     needs: build-libdeltahdl-for-coverage-testing
     outputs:
       llvm-major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
@@ -1859,30 +1826,27 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            ccache-build-coverage-unit-tests-shard-${{
-            matrix.shard }}-${{
+            ccache-build-coverage-unit-tests-${{
             hashFiles('**/CMakeLists.txt') }}-${{
             github.sha }}
           path: .ccache
           restore-keys: |
-            ccache-build-coverage-unit-tests-shard-${{
-              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
-            ccache-build-coverage-unit-tests-shard-${{
-              matrix.shard }}-
+            ccache-build-coverage-unit-tests-${{
+              hashFiles('**/CMakeLists.txt') }}-
             ccache-build-coverage-unit-tests-
       - name: Reset ccache statistics
         run: |
           ccache --zero-stats
           date +%s > "$RUNNER_TEMP/ccache-epoch"
-      - name: >-
-          Build the shard's unit tests (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: Build the unit tests
         run: |
           targets=$(grep -oP 'add_unit_test\(\K[^)]+' \
-            test/src/unit/CMakeLists.txt \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
+            test/src/unit/CMakeLists.txt)
           printf '%s\n' $targets | wc -l
+          if [ -z "$targets" ]; then
+            echo "::error::test/src/unit/CMakeLists.txt adds no unit test"
+            exit 1
+          fi
           cmake --build build --parallel 4 --target $targets
       - name: Report free space after the build
         run: df -h /
@@ -1914,21 +1878,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           compression-level: 0
-          name: build-unit-tests-for-coverage-shard-${{ matrix.shard }}
+          name: build-unit-tests-for-coverage
           path: build.tar.zst
           retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
   cache-googletest:
     outputs:
       archive-sha256: ${{ steps.googletest.outputs.sha256 }}
@@ -2977,19 +2929,16 @@ jobs:
         with:
           major: ${{ needs.build-integration-tests-for-coverage.outputs.llvm-major }}
           packages: llvm-@MAJOR@
-      - name: Download every shard's integration tests
+      - name: Download the integration tests
         uses: actions/download-artifact@v8
         with:
-          path: integration-test-builds
-          pattern: build-integration-tests-for-coverage-shard-*
-      - name: Unpack the build trees
+          name: build-integration-tests-for-coverage
+          path: .
+      - name: Unpack the build tree
         run: |
           mkdir -p build
-          ls integration-test-builds | wc -l
-          for archive in integration-test-builds/*/build.tar.zst; do
-            tar -C build --zstd -xf "$archive"
-            rm "$archive"
-          done
+          tar -C build --zstd -xf build.tar.zst
+          rm build.tar.zst
       - id: programs
         name: List the integration test programs
         run: |
@@ -3277,7 +3226,6 @@ jobs:
   run-unit-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    name: run-unit-tests-for-coverage-shard-${{ matrix.shard }}
     needs: build-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
@@ -3287,29 +3235,23 @@ jobs:
         with:
           major: ${{ needs.build-unit-tests-for-coverage.outputs.llvm-major }}
           packages: llvm-@MAJOR@
-      - name: Download every shard's unit tests
+      - name: Download the unit tests
         uses: actions/download-artifact@v8
         with:
-          path: unit-test-builds
-          pattern: build-unit-tests-for-coverage-shard-*
-      - name: Unpack the build trees
+          name: build-unit-tests-for-coverage
+          path: .
+      - name: Unpack the build tree
         run: |
           mkdir -p build
-          ls unit-test-builds | wc -l
-          for archive in unit-test-builds/*/build.tar.zst; do
-            tar -C build --zstd -xf "$archive"
-            rm "$archive"
-          done
-      - id: shard
-        name: Choose the shard's unit tests and their cases
+          tar -C build --zstd -xf build.tar.zst
+          rm build.tar.zst
+      - name: List the unit tests and their cases
         run: |
           grep -oP 'add_unit_test\(\K[^)]+' \
-            test/src/unit/CMakeLists.txt \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/programs"
+            test/src/unit/CMakeLists.txt > "$RUNNER_TEMP/programs"
           wc -l < "$RUNNER_TEMP/programs"
-          images=$(sed 's|^|build/test/|' "$RUNNER_TEMP/programs" | tr '\n' ' ')
-          echo "images=${images}" >> "$GITHUB_OUTPUT"
+          sed 's|^|build/test/|' "$RUNNER_TEMP/programs" \
+            > "$RUNNER_TEMP/images"
           ctest --test-dir build/test/src/unit --show-only=json-v1 \
             | jq -r --rawfile programs "$RUNNER_TEMP/programs" '
               ($programs | split("\n") | map(select(. != ""))
@@ -3319,8 +3261,7 @@ jobs:
               | .name' > "$RUNNER_TEMP/cases"
           wc -l < "$RUNNER_TEMP/cases"
           if [ ! -s "$RUNNER_TEMP/cases" ]; then
-            echo "::error::CTest lists no case of the programs shard" \
-              "${{ matrix.shard }} runs"
+            echo "::error::CTest lists no case of the unit test programs"
             exit 1
           fi
       - name: Report free space before tests
@@ -3328,7 +3269,7 @@ jobs:
       - name: Seed profile pools
         uses: ./.github/actions/seed-profile-pools
         with:
-          images: ${{ steps.shard.outputs.images }}
+          images-file: ${{ runner.temp }}/images
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
@@ -3339,26 +3280,14 @@ jobs:
       - name: Merge profraw
         uses: ./.github/actions/merge-profiles
         with:
-          output: unit-shard-${{ matrix.shard }}.profdata
+          output: unit.profdata
           paths: profraw/*.profraw
       - name: Upload profdata
         uses: actions/upload-artifact@v7
         with:
-          name: profdata-unit-shard-${{ matrix.shard }}
-          path: unit-shard-${{ matrix.shard }}.profdata
+          name: profdata-unit
+          path: unit.profdata
           retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
   summarize-commits:
     if: github.event_name == 'push'
     permissions:
