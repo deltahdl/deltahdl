@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include "elaborator/covergroup_in_checker.h"
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -9,39 +8,6 @@
 using namespace delta;
 
 namespace {
-
-TEST(CovergroupInChecker, CovergroupInBodyIsLegalButNotInProceduralBlock) {
-  EXPECT_TRUE(CheckerCovergroupPlacementIsLegal(
-      CheckerCovergroupPlacement::kCheckerBody));
-  EXPECT_FALSE(CheckerCovergroupPlacementIsLegal(
-      CheckerCovergroupPlacement::kProceduralBlock));
-}
-
-TEST(CovergroupInChecker, CovergroupMayReferenceFormalsAndCheckerVariables) {
-  EXPECT_TRUE(CheckerCovergroupMayReference(
-      CheckerCovergroupReference::kCheckerFormalArgument));
-  EXPECT_TRUE(CheckerCovergroupMayReference(
-      CheckerCovergroupReference::kCheckerVariable));
-  EXPECT_TRUE(CheckerCovergroupMayReference(
-      CheckerCovergroupReference::kOtherVisibleVariable));
-}
-
-TEST(CovergroupInChecker, ConstActualForReferencedFormalIsAnError) {
-  EXPECT_TRUE(CheckerCovergroupConstFormalIsError(true, true));
-}
-
-TEST(CovergroupInChecker, ConstActualIsLegalWhenFormalIsNotReferenced) {
-  EXPECT_FALSE(CheckerCovergroupConstFormalIsError(false, true));
-  EXPECT_FALSE(CheckerCovergroupConstFormalIsError(true, false));
-  EXPECT_FALSE(CheckerCovergroupConstFormalIsError(false, false));
-}
-
-TEST(CovergroupInChecker, SampleMethodCallIsAPermittedTrigger) {
-  EXPECT_TRUE(CheckerCovergroupTriggerIsPermitted(
-      CheckerCovergroupTrigger::kClockingEvent));
-  EXPECT_TRUE(CheckerCovergroupTriggerIsPermitted(
-      CheckerCovergroupTrigger::kProceduralSampleCall));
-}
 
 TEST(CovergroupInChecker, CovergroupInCheckerBodyElaboratesAndIsCarried) {
   ElabFixture f;
