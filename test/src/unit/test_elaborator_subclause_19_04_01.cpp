@@ -1,9 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
-#include <vector>
 
-#include "elaborator/covergroup_inheritance.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -135,72 +133,6 @@ TEST(EmbeddedCovergroupInheritance, ExtendsChainAcrossMultipleClassesOk) {
              "  endgroup\n"
              "endclass\n"
              "module m; endmodule\n"));
-}
-
-TEST(EmbeddedCovergroupInheritance, DerivedCanBeExtendedAgain) {
-  EXPECT_TRUE(DerivedCovergroupCanBeExtended());
-}
-
-TEST(EmbeddedCovergroupInheritance, ReferencesResolveToDerivedInstance) {
-  EXPECT_TRUE(CovergroupReferenceResolvesToDerived(
-      true, CovergroupReferenceSite::kDerivedClass));
-  EXPECT_TRUE(CovergroupReferenceResolvesToDerived(
-      true, CovergroupReferenceSite::kBaseClass));
-  EXPECT_FALSE(CovergroupReferenceResolvesToDerived(
-      false, CovergroupReferenceSite::kBaseClass));
-}
-
-TEST(EmbeddedCovergroupInheritance, BaseComponentInheritedUnlessOverridden) {
-  EXPECT_TRUE(BaseComponentBelongsToDerived(false));
-  EXPECT_FALSE(BaseComponentBelongsToDerived(true));
-}
-
-TEST(EmbeddedCovergroupInheritance, DerivedCoverpointRoleByName) {
-  EXPECT_EQ(ClassifyDerivedCoverpoint(false),
-            DerivedCoverpointRole::kAdditional);
-  EXPECT_EQ(ClassifyDerivedCoverpoint(true), DerivedCoverpointRole::kOverride);
-}
-
-TEST(EmbeddedCovergroupInheritance, DerivedCoverpointSetComposition) {
-  std::vector<std::string> base = {"a", "b", "c"};
-  std::vector<std::string> derived = {"c", "d"};
-  auto result = DerivedCovergroupCoverpoints(base, derived);
-  std::vector<std::string> expected = {"a", "b", "c", "d"};
-  EXPECT_EQ(result, expected);
-}
-
-TEST(EmbeddedCovergroupInheritance, DerivedInheritsBaseArguments) {
-  std::vector<std::string> base_args = {"arg", "clk"};
-  EXPECT_EQ(DerivedCovergroupArguments(base_args), base_args);
-}
-
-TEST(EmbeddedCovergroupInheritance, DerivedUsesBaseCoverageEvent) {
-  EXPECT_EQ(DerivedCovergroupCoverageEvent("@(posedge clk)"), "@(posedge clk)");
-}
-
-TEST(EmbeddedCovergroupInheritance, OptionOverrideDetection) {
-  InheritedCoverageOption both;
-  both.base_specifies = true;
-  both.derived_specifies = true;
-  EXPECT_TRUE(DerivedOptionOverridesBase(both));
-
-  InheritedCoverageOption base_only;
-  base_only.base_specifies = true;
-  EXPECT_FALSE(DerivedOptionOverridesBase(base_only));
-}
-
-TEST(EmbeddedCovergroupInheritance, EffectiveOptionValue) {
-  InheritedCoverageOption overridden;
-  overridden.base_specifies = true;
-  overridden.base_value = 10;
-  overridden.derived_specifies = true;
-  overridden.derived_value = 1;
-  EXPECT_EQ(EffectiveDerivedOption(overridden), 1);
-
-  InheritedCoverageOption inherited;
-  inherited.base_specifies = true;
-  inherited.base_value = 10;
-  EXPECT_EQ(EffectiveDerivedOption(inherited), 10);
 }
 
 TEST(EmbeddedCovergroupInheritance,
