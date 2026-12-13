@@ -67,16 +67,6 @@ CoverGroup* CoverageDB::CreateGroup(std::string name) {
   return &groups_[idx];
 }
 
-CoverGroup* CoverageDB::FindGroup(std::string_view name) {
-  auto it = name_index_.find(std::string(name));
-  if (it == name_index_.end()) return nullptr;
-  return &groups_[it->second];
-}
-
-uint32_t CoverageDB::GroupCount() const {
-  return static_cast<uint32_t>(groups_.size());
-}
-
 CoverPoint* CoverageDB::AddCoverPoint(CoverGroup* group, std::string name) {
   CoverPoint cp;
   cp.name = std::move(name);
@@ -101,17 +91,6 @@ bool CoverageDB::ShouldAutoCreateBins(const CoverPoint* cp) {
     }
   }
   return true;
-}
-
-uint64_t CoverageDB::AutoBinCount(uint32_t coverpoint_bits,
-                                  uint64_t auto_bin_max) {
-  uint64_t two_pow_m =
-      coverpoint_bits >= 64 ? UINT64_MAX : (uint64_t{1} << coverpoint_bits);
-  return std::min(two_pow_m, auto_bin_max);
-}
-
-uint64_t CoverageDB::AutoBinCountEnum(uint64_t enum_cardinality) {
-  return enum_cardinality;
 }
 
 bool CoverageDB::AutoBinSampleIncluded(bool sample_has_xz) {
@@ -514,12 +493,6 @@ static void SampleCrossBinTuples(const CoverGroup& group, CrossCover& cross) {
 
 void CoverageDB::Sample(
     CoverGroup* group,
-    const std::vector<std::pair<std::string, int64_t>>& values) {
-  Sample(group, values, {});
-}
-
-void CoverageDB::Sample(
-    CoverGroup* group,
     const std::vector<std::pair<std::string, int64_t>>& values,
     const std::vector<std::pair<std::string, double>>& real_values) {
   if (!group->collecting) return;
@@ -619,10 +592,6 @@ double CoverageDB::GetCoverage(const CoverGroup* group) {
   return numerator / static_cast<double>(denominator);
 }
 
-double CoverageDB::GetInstCoverage(const CoverGroup* group) {
-  return GetCoverage(group);
-}
-
 void CoverageDB::Start(CoverGroup* group) { group->collecting = true; }
 
 void CoverageDB::Stop(CoverGroup* group) { group->collecting = false; }
@@ -690,24 +659,6 @@ uint32_t CoverageDB::CumulativeAtLeast(
     result = std::max(result, v);
   }
   return result;
-}
-
-uint64_t CoverageDB::CrossAutoBinCount(
-    const std::vector<uint64_t>& per_point_bin_counts,
-    uint64_t user_defined_cross_products) {
-  uint64_t total_products = 1;
-  for (uint64_t b_j : per_point_bin_counts) {
-    total_products *= b_j;
-  }
-  if (user_defined_cross_products > total_products) return 0;
-  return total_products - user_defined_cross_products;
-}
-
-uint64_t CoverageDB::CrossCoverageDenominator(
-    const std::vector<uint64_t>& per_point_bin_counts,
-    uint64_t user_defined_cross_products, uint64_t significant_user_bins) {
-  return CrossAutoBinCount(per_point_bin_counts, user_defined_cross_products) +
-         significant_user_bins;
 }
 
 bool CoverageDB::CrossCoverageDenominatorZero(const CrossCover* cross) {

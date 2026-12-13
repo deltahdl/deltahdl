@@ -17,8 +17,6 @@ namespace delta {
 class CoverageDB {
  public:
   CoverGroup* CreateGroup(std::string name);
-  CoverGroup* FindGroup(std::string_view name);
-  uint32_t GroupCount() const;
 
   static CoverPoint* AddCoverPoint(CoverGroup* group, std::string name);
   static CoverBin* AddBin(CoverPoint* cp, CoverBin bin);
@@ -31,13 +29,10 @@ class CoverageDB {
   static CrossCover* AddCross(CoverGroup* group, CrossCover cross);
 
   void Sample(CoverGroup* group,
-              const std::vector<std::pair<std::string, int64_t>>& values);
-  void Sample(CoverGroup* group,
               const std::vector<std::pair<std::string, int64_t>>& values,
               const std::vector<std::pair<std::string, double>>& real_values);
 
   static double GetCoverage(const CoverGroup* group);
-  static double GetInstCoverage(const CoverGroup* group);
   static double GetPointCoverage(const CoverPoint* cp);
   static double GetCrossCoverage(const CrossCover* cross);
 
@@ -118,10 +113,6 @@ class CoverageDB {
 
   static bool ShouldAutoCreateBins(const CoverPoint* cp);
 
-  static uint64_t AutoBinCount(uint32_t coverpoint_bits, uint64_t auto_bin_max);
-
-  static uint64_t AutoBinCountEnum(uint64_t enum_cardinality);
-
   static bool AutoBinSampleIncluded(bool sample_has_xz);
 
   static std::string AutoBinName(int64_t low, int64_t high);
@@ -160,14 +151,6 @@ class CoverageDB {
 
   static uint32_t CumulativeAtLeast(
       const std::vector<uint32_t>& at_least_values);
-
-  static uint64_t CrossAutoBinCount(
-      const std::vector<uint64_t>& per_point_bin_counts,
-      uint64_t user_defined_cross_products);
-
-  static uint64_t CrossCoverageDenominator(
-      const std::vector<uint64_t>& per_point_bin_counts,
-      uint64_t user_defined_cross_products, uint64_t significant_user_bins);
 
   static bool CrossCoverageDenominatorZero(const CrossCover* cross);
 
