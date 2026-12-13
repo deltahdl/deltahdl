@@ -344,16 +344,19 @@ jobs:
         uses: ./.github/actions/install-homebrew-formulae
         with:
           formulae: strace
-      - name: Download the integration tests
+      - name: Download every shard's integration tests
         uses: actions/download-artifact@v8
         with:
-          name: build-integration-tests-for-coverage
-          path: .
-      - name: Unpack the build tree
+          path: integration-test-builds
+          pattern: build-integration-tests-for-coverage-shard-*
+      - name: Unpack the build trees
         run: |
           mkdir -p build
-          tar -C build --zstd -xf build.tar.zst
-          rm build.tar.zst
+          ls integration-test-builds | wc -l
+          for archive in integration-test-builds/*/build.tar.zst; do
+            tar -C build --zstd -xf "$archive"
+            rm "$archive"
+          done
       - name: List the integration tests
         run: |
           grep -oP 'add_integration_test\(\K[^)]+' \
@@ -1231,6 +1234,7 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
+    name: build-integration-tests-for-coverage-shard-${{ matrix.shard }}
     needs: build-libdeltahdl-for-coverage-testing
     outputs:
       llvm-major: ${{ needs.build-libdeltahdl-for-coverage-testing.outputs.llvm-major }}
@@ -1267,26 +1271,34 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           key: >-
-            ccache-build-coverage-integration-tests-${{
+            ccache-build-coverage-integration-tests-shard-${{
+            matrix.shard }}-${{
             hashFiles('**/CMakeLists.txt') }}-${{
             github.sha }}
           path: .ccache
           restore-keys: |
-            ccache-build-coverage-integration-tests-${{
-              hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-integration-tests-shard-${{
+              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
+            ccache-build-coverage-integration-tests-shard-${{
+              matrix.shard }}-
             ccache-build-coverage-integration-tests-
       - name: Reset ccache statistics
         run: |
           ccache --zero-stats
           date +%s > "$RUNNER_TEMP/ccache-epoch"
-      - name: Build the integration tests
+      - name: >-
+          Build the shard's integration tests (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
         run: |
           targets=$(grep -oP 'add_integration_test\(\K[^)]+' \
             test/src/integration/CMakeLists.txt \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" \
             | sed 's/^/integration_/')
           printf '%s\n' $targets | wc -l
           if [ -z "$targets" ]; then
-            echo "::error::test/src/integration/CMakeLists.txt adds no integration test"
+            echo "::error::shard ${{ matrix.shard }} holds no integration test" \
+              "test/src/integration/CMakeLists.txt adds"
             exit 1
           fi
           cmake --build build --parallel 4 --target $targets
@@ -1320,9 +1332,16 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           compression-level: 0
-          name: build-integration-tests-for-coverage
+          name: build-integration-tests-for-coverage-shard-${{ matrix.shard }}
           path: build.tar.zst
           retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
   build-libdeltahdl-for-coverage-testing:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -3157,16 +3176,19 @@ jobs:
         with:
           major: ${{ needs.build-integration-tests-for-coverage.outputs.llvm-major }}
           packages: llvm-@MAJOR@
-      - name: Download the integration tests
+      - name: Download every shard's integration tests
         uses: actions/download-artifact@v8
         with:
-          name: build-integration-tests-for-coverage
-          path: .
-      - name: Unpack the build tree
+          path: integration-test-builds
+          pattern: build-integration-tests-for-coverage-shard-*
+      - name: Unpack the build trees
         run: |
           mkdir -p build
-          tar -C build --zstd -xf build.tar.zst
-          rm build.tar.zst
+          ls integration-test-builds | wc -l
+          for archive in integration-test-builds/*/build.tar.zst; do
+            tar -C build --zstd -xf "$archive"
+            rm "$archive"
+          done
       - id: programs
         name: List the integration test programs
         run: |
