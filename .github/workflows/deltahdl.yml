@@ -102,9 +102,8 @@ jobs:
       - name: Download the bodies that reach outside the process
         uses: actions/download-artifact@v8
         with:
-          merge-multiple: true
+          name: bodies-reaching-outside
           path: bodies/
-          pattern: bodies-reaching-outside-shard-*
       - id: llvm
         name: Install LLVM
         uses: ./.github/actions/install-llvm
@@ -166,9 +165,8 @@ jobs:
       - name: Download the bodies that reach outside the process
         uses: actions/download-artifact@v8
         with:
-          merge-multiple: true
+          name: bodies-reaching-outside
           path: bodies/
-          pattern: bodies-reaching-outside-shard-*
       - id: llvm
         name: Install LLVM
         uses: ./.github/actions/install-llvm
@@ -1344,7 +1342,6 @@ jobs:
       CCACHE_COMPRESSLEVEL: '10'
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
-    name: build-libdeltahdl-for-coverage-testing-shard-${{ matrix.shard }}
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -1363,16 +1360,12 @@ jobs:
         uses: actions/cache@v6
         with:
           key: >-
-            ccache-build-lib-coverage-shard-${{
-            matrix.shard }}-${{
+            ccache-build-lib-coverage-${{
             hashFiles('**/CMakeLists.txt') }}-${{
             github.sha }}
           path: .ccache
           restore-keys: |
-            ccache-build-lib-coverage-shard-${{
-              matrix.shard }}-${{ hashFiles('**/CMakeLists.txt') }}-
-            ccache-build-lib-coverage-shard-${{
-              matrix.shard }}-
+            ccache-build-lib-coverage-${{ hashFiles('**/CMakeLists.txt') }}-
             ccache-build-lib-coverage-
       - name: Reset ccache statistics
         run: |
@@ -1390,14 +1383,14 @@ jobs:
             -DCMAKE_CXX_FLAGS_DEBUG=-g0 \
             -DCMAKE_C_FLAGS_DEBUG=-g0 \
             -DDELTAHDL_COVERAGE=ON
-      - name: >-
-          Compile the shard's library objects (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: Compile the library objects
         run: |
           objects=$(ninja -C build -t targets all \
-            | grep -oP '^src/CMakeFiles/[^:]+\.o(?=:)' \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE")
+            | grep -oP '^src/CMakeFiles/[^:]+\.o(?=:)')
+          if [ -z "${objects}" ]; then
+            echo "::error::the library build lists no object to compile"
+            exit 1
+          fi
           printf '%s\n' $objects | wc -l
           cmake --build build --parallel 4 --target $objects
       - name: Report free space after the build
@@ -1419,32 +1412,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           compression-level: 0
-          name: ccache-coverage-lib-shard-${{ matrix.shard }}
+          name: ccache-coverage-lib
           path: ccache.tar
           retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
   build-macos-arm64-clang:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -2223,7 +2193,6 @@ jobs:
           jscpd --pattern "**/*.py" --threshold 0
           --reporters console lib/python/ test/scripts/ test/lib/python/
   determine-testing-tier-of-source-code:
-    name: determine-testing-tier-of-source-code-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2248,19 +2217,15 @@ jobs:
           PYTHONPATH=.:scripts python3 -m assert_coverage_of_each_tier query \
             > "$RUNNER_TEMP/query"
           cat "$RUNNER_TEMP/query"
-      - name: >-
-          Find the bodies that reach outside the process (shard ${{
-          matrix.shard }}/${{ strategy.job-total }})
+      - name: Find the bodies that reach outside the process
         run: |
           jq -r --arg src "$GITHUB_WORKSPACE/src/" \
             '.[].file | select(startswith($src))' build/compile_commands.json \
             | grep '\.cpp$' \
-            | sort \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" > "$RUNNER_TEMP/files"
+            | sort > "$RUNNER_TEMP/files"
           wc -l < "$RUNNER_TEMP/files"
           if [ ! -s "$RUNNER_TEMP/files" ]; then
-            echo "::error::shard ${{ matrix.shard }} has no source file"
+            echo "::error::src holds no source file"
             exit 1
           fi
           mkdir -p bodies
@@ -2272,32 +2237,9 @@ jobs:
       - name: Upload the bodies
         uses: actions/upload-artifact@v7
         with:
-          name: bodies-reaching-outside-shard-${{ matrix.shard }}
+          name: bodies-reaching-outside
           path: bodies/
           retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
   determine-which-script-tests-to-run:
     outputs:
       assert-coverage-of-each-tier: ${{ steps.find.outputs.assert-coverage-of-each-tier }}
@@ -2700,19 +2642,16 @@ jobs:
         uses: ./.github/actions/install-homebrew-formulae
         with:
           formulae: ccache ninja
-      - name: Download every shard's compiler cache
+      - name: Download the library's compiler cache
         uses: actions/download-artifact@v8
         with:
+          name: ccache-coverage-lib
           path: ccache-coverage-lib
-          pattern: ccache-coverage-lib-shard-*
       - name: Unpack the library's compiler cache
         run: |
           mkdir -p "$CCACHE_DIR"
-          ls ccache-coverage-lib | wc -l
-          for archive in ccache-coverage-lib/*/ccache.tar; do
-            tar -C "$CCACHE_DIR" -xf "$archive"
-            rm "$archive"
-          done
+          tar -C "$CCACHE_DIR" -xf ccache-coverage-lib/ccache.tar
+          rm ccache-coverage-lib/ccache.tar
           ccache --zero-stats
       - name: Fetch googletest
         uses: ./.github/actions/fetch-googletest
