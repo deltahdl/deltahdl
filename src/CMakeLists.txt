@@ -184,7 +184,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/rewrite_algorithm.cpp
     elaborator/checker_rewrite.cpp
     elaborator/checker_rewrite_algorithm.cpp
-    elaborator/checker_context_inference.cpp
     elaborator/covergroup_in_checker.cpp
     elaborator/covergroup_rules.cpp
     elaborator/covergroup_expression_rules.cpp
