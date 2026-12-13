@@ -2,8 +2,6 @@
 
 #include <cstddef>
 #include <string>
-#include <utility>
-#include <vector>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
