@@ -769,32 +769,6 @@ TEST(SdfInterconnectAnnotation, EachTransitionCarriesItsOwnPulseLimits) {
   }
 }
 
-TEST(SdfInterconnectAnnotation, ReferenceToTheLoadReadsTheDelayedValue) {
-  Design d;
-  ASSERT_TRUE(d.Build(kPairSrc));
-  d.Annotate(SdfDelay("(INTERCONNECT u1/q u2/d (3) (7))"));
-  const auto kAtLoad = d.mgr.ReadInterconnectReference("u2/d");
-  EXPECT_TRUE(kAtLoad.delayed);
-  EXPECT_EQ(kAtLoad.delay, 3u);
-  EXPECT_EQ(kAtLoad.load_port, "u2/d");
-}
-
-TEST(SdfInterconnectAnnotation, ReferenceToTheSourceReadsTheUndelayedValue) {
-  Design d;
-  ASSERT_TRUE(d.Build(kPairSrc));
-  d.Annotate(SdfDelay("(INTERCONNECT u1/q u2/d (3) (7))"));
-  EXPECT_FALSE(d.mgr.ReadInterconnectReference("u1/q").delayed);
-  EXPECT_FALSE(d.mgr.ReadInterconnectReference("n").delayed);
-}
-
-TEST(SdfInterconnectAnnotation, ReferencesBeforeAndAfterTheLoadDiffer) {
-  Design d;
-  ASSERT_TRUE(d.Build(kDeepSrc));
-  d.Annotate(SdfDelay("(INTERCONNECT u1/b/a/q u2/m2/d (5))"));
-  EXPECT_TRUE(d.mgr.ReadInterconnectReference("u2/m2/m1/d").delayed);
-  EXPECT_FALSE(d.mgr.ReadInterconnectReference("u1/b/q").delayed);
-}
-
 TEST(SdfInterconnectAnnotation, SingleValueEntryBroadcastsAcrossAllSlots) {
   Design d;
   ASSERT_TRUE(d.Build(kPairSrc));

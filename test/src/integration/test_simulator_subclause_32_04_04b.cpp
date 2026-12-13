@@ -541,6 +541,43 @@ TEST(InterconnectDelaySim, MonitorReportsTheLoadAtTheEndOfTheDelay) {
             "0 00\n15 a5\n");
 }
 
+TEST(InterconnectDelaySim,
+     APortBelowTheLoadReadsDelayedAndOneAboveTheSourceDoesNot) {
+  const std::string kSdf =
+      WriteSdfFile("deep.sdf", DelayFile("(INTERCONNECT u1/d/o u2/i (5))"));
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module drv(output logic [7:0] o);\n"
+                 "  logic [7:0] r = 8'h01;\n"
+                 "  assign o = r;\n"
+                 "  initial #5 r = 8'hA5;\n"
+                 "endmodule\n"
+                 "module wrap(output logic [7:0] o);\n"
+                 "  drv d(.o(o));\n"
+                 "endmodule\n"
+                 "module sink(input logic [7:0] din);\n"
+                 "endmodule\n"
+                 "module mid(input logic [7:0] i);\n"
+                 "  sink c(.din(i));\n"
+                 "endmodule\n"
+                 "module top;\n"
+                 "  wire [7:0] w;\n"
+                 "  wrap u1(.o(w));\n"
+                 "  mid u2(.i(w));\n"
+                 "  initial begin\n"
+                 "    #1 $sdf_annotate(\"" +
+                     kSdf +
+                     "\");\n"
+                     "    #7 $display(\"%h %h %h %h %h\", u1.d.o, u1.o, w, "
+                     "u2.i, u2.c.din);\n"
+                     "    #4 $display(\"%h %h %h %h %h\", u1.d.o, u1.o, w, "
+                     "u2.i, u2.c.din);\n"
+                     "  end\n"
+                     "endmodule\n",
+                 f),
+      "a5 a5 a5 01 01\na5 a5 a5 a5 a5\n");
+}
+
 std::string SourceDesign(const std::string& sdf_path,
                          const std::string& driver) {
   return driver +

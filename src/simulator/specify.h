@@ -120,9 +120,6 @@ class SpecifyManager {
       const InterconnectTerminal* source,
       std::vector<const InterconnectTerminal*>& loads) const;
   std::string InterconnectNetIdOf(std::string_view name) const;
-  bool DelayLoadCoversReference(const InterconnectDelay& delay,
-                                const std::string& net_id,
-                                std::string_view name) const;
   std::string AskedSourceNet(std::string_view source) const;
   enum class SourceMatch : uint8_t { kNone, kSameNet, kNamed };
   SourceMatch CoveredSourceMatch(const InterconnectDelay& delay,
@@ -137,9 +134,6 @@ class SpecifyManager {
 
   const InterconnectDelay* FindInterconnectDelay(std::string_view source,
                                                  std::string_view load) const;
-
-  InterconnectReferenceRead ReadInterconnectReference(
-      std::string_view name) const;
 
   void BindDesignSpecparams(std::vector<std::string> names, SimContext& ctx,
                             Arena& arena, std::string_view inst_prefix = {});

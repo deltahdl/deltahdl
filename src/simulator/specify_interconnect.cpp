@@ -665,30 +665,4 @@ std::string SpecifyManager::InterconnectNetIdOf(std::string_view name) const {
   return {};
 }
 
-bool SpecifyManager::DelayLoadCoversReference(const InterconnectDelay& delay,
-                                              const std::string& net_id,
-                                              std::string_view name) const {
-  const auto* load = FindInterconnectTerminal(topology_, delay.dst_port);
-  if (load == nullptr || load->net != net_id) return false;
-  const std::string kLoadScope = InterconnectScopeOf(load->name);
-  return !kLoadScope.empty() && IsWithinInterconnectScope(name, kLoadScope);
-}
-
-InterconnectReferenceRead SpecifyManager::ReadInterconnectReference(
-    std::string_view name) const {
-  for (const auto& delay : interconnect_delays_) {
-    if (InterconnectNameEq(delay.dst_port, name)) {
-      return {true, delay.delays[0], delay.dst_port};
-    }
-  }
-  const std::string kNetId = InterconnectNetIdOf(name);
-  if (!kNetId.empty()) {
-    for (const auto& delay : interconnect_delays_) {
-      if (!DelayLoadCoversReference(delay, kNetId, name)) continue;
-      return {true, delay.delays[0], delay.dst_port};
-    }
-  }
-  return {};
-}
-
 }  // namespace delta
