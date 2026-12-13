@@ -11,14 +11,18 @@ using namespace delta;
 
 namespace {
 
+NexttimeIndex ConstantIndex(long long value) {
+  return NexttimeIndex{.is_constant = true, .is_integer = true, .value = value};
+}
+
 TEST(NexttimeIndex, NonNegativeConstantIsWellFormed) {
-  EXPECT_TRUE(IsNexttimeIndexWellFormed(MakeNexttimeIndex(0)));
-  EXPECT_TRUE(IsNexttimeIndexWellFormed(MakeNexttimeIndex(1)));
-  EXPECT_TRUE(IsNexttimeIndexWellFormed(MakeNexttimeIndex(7)));
+  EXPECT_TRUE(IsNexttimeIndexWellFormed(ConstantIndex(0)));
+  EXPECT_TRUE(IsNexttimeIndexWellFormed(ConstantIndex(1)));
+  EXPECT_TRUE(IsNexttimeIndexWellFormed(ConstantIndex(7)));
 }
 
 TEST(NexttimeIndex, NegativeConstantIsRejected) {
-  EXPECT_FALSE(IsNexttimeIndexWellFormed(MakeNexttimeIndex(-1)));
+  EXPECT_FALSE(IsNexttimeIndexWellFormed(ConstantIndex(-1)));
 }
 
 TEST(NexttimeIndex, NonConstantIsRejected) {
