@@ -198,8 +198,9 @@ TEST(Keywords, UnderscoreContainingKeywordRecognized) {
 
 TEST(Keywords, UppercaseUnderscoreKeywordIsIdentifier) {
   const char* const kSamples[] = {
-      "ALWAYS_COMB", "ALWAYS_FF",    "ALWAYS_LATCH", "JOIN_ANY",
-      "JOIN_NONE",   "S_UNTIL_WITH", "WAIT_ORDER",   "UNIQUE0",
+      "ALWAYS_COMB", "ALWAYS_FF",    "ALWAYS_LATCH",   "JOIN_ANY",
+      "JOIN_NONE",   "S_UNTIL_WITH", "WAIT_ORDER",     "UNIQUE0",
+      "ACCEPT_ON",   "REJECT_ON",    "SYNC_ACCEPT_ON", "SYNC_REJECT_ON",
   };
   for (const char* upper : kSamples) {
     auto tokens = Lex(upper);
@@ -210,8 +211,9 @@ TEST(Keywords, UppercaseUnderscoreKeywordIsIdentifier) {
 
 TEST(Keywords, MixedCaseUnderscoreKeywordIsIdentifier) {
   const char* const kSamples[] = {
-      "Always_Comb", "Always_FF",    "Always_Latch", "Join_Any",
-      "Join_None",   "S_Until_With", "Wait_Order",
+      "Always_Comb", "Always_FF",      "Always_Latch",   "Join_Any",
+      "Join_None",   "S_Until_With",   "Wait_Order",     "Accept_On",
+      "Reject_On",   "Sync_Accept_On", "Sync_Reject_On",
   };
   for (const char* mixed : kSamples) {
     auto tokens = Lex(mixed);
