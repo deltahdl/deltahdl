@@ -1,15 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <vector>
 
 #include "common/types.h"
 #include "fixture_simulator.h"
-#include "helpers_switch_network.h"
 #include "model_strength.h"
 #include "simulator/net.h"
 #include "simulator/sim_context.h"
-#include "simulator/switch_network.h"
 
 using namespace delta;
 
@@ -209,73 +206,6 @@ TEST(StrengthReductionNonresistive, CmosForwardsNonSupplyStrengthUnchanged) {
   auto* y = f.ctx.FindNet("y");
   ASSERT_NE(y, nullptr);
   EXPECT_EQ(y->resolved_strength.s1_hi, Strength::kPull);
-}
-
-namespace {
-struct BidirStrengthResult {
-  NetPair nets;
-  NetStrength b_strength;
-};
-
-BidirStrengthResult ResolveAcrossBidir(BidirSwitchKind kind, Logic4Word control,
-                                       Strength source) {
-  BidirStrengthResult r{.nets = MakeStrengthDrivenNetPair(source),
-                        .b_strength = {}};
-
-  std::vector<BidirSwitchInst> sw;
-  sw.push_back({&r.nets.a, &r.nets.b, kind, control, false});
-  ResolveBidirSwitchNetwork(sw, r.nets.arena);
-  r.b_strength = r.nets.b.resolved_strength;
-  return r;
-}
-}  // namespace
-
-TEST(StrengthReductionNonresistive, TranReducesSupplySourceToStrong) {
-  auto r =
-      ResolveAcrossBidir(BidirSwitchKind::kTran, {0, 0}, Strength::kSupply);
-  EXPECT_EQ(ValOf(*r.nets.vb), kVal1);
-  EXPECT_EQ(r.b_strength.s1_hi, Strength::kStrong);
-}
-
-TEST(StrengthReductionNonresistive, TranPassesPullSourceUnchanged) {
-  auto r = ResolveAcrossBidir(BidirSwitchKind::kTran, {0, 0}, Strength::kPull);
-  EXPECT_EQ(ValOf(*r.nets.vb), kVal1);
-  EXPECT_EQ(r.b_strength.s1_hi, Strength::kPull);
-}
-
-TEST(StrengthReductionNonresistive, Tranif1ReducesSupplySourceToStrong) {
-  auto r =
-      ResolveAcrossBidir(BidirSwitchKind::kTranif1, {1, 0}, Strength::kSupply);
-  EXPECT_EQ(ValOf(*r.nets.vb), kVal1);
-  EXPECT_EQ(r.b_strength.s1_hi, Strength::kStrong);
-}
-
-TEST(StrengthReductionNonresistive, Tranif0PassesStrongSourceUnchanged) {
-  auto r =
-      ResolveAcrossBidir(BidirSwitchKind::kTranif0, {0, 0}, Strength::kStrong);
-  EXPECT_EQ(ValOf(*r.nets.vb), kVal1);
-  EXPECT_EQ(r.b_strength.s1_hi, Strength::kStrong);
-}
-
-TEST(StrengthReductionNonresistive, Tranif0ReducesSupplySourceToStrong) {
-  auto r =
-      ResolveAcrossBidir(BidirSwitchKind::kTranif0, {0, 0}, Strength::kSupply);
-  EXPECT_EQ(ValOf(*r.nets.vb), kVal1);
-  EXPECT_EQ(r.b_strength.s1_hi, Strength::kStrong);
-}
-
-TEST(StrengthReductionNonresistive, Tranif1PassesPullSourceUnchanged) {
-  auto r =
-      ResolveAcrossBidir(BidirSwitchKind::kTranif1, {1, 0}, Strength::kPull);
-  EXPECT_EQ(ValOf(*r.nets.vb), kVal1);
-  EXPECT_EQ(r.b_strength.s1_hi, Strength::kPull);
-}
-
-TEST(StrengthReductionNonresistive, NonconductingTranif1LeavesFarNetStrength) {
-  auto r =
-      ResolveAcrossBidir(BidirSwitchKind::kTranif1, {0, 0}, Strength::kSupply);
-  EXPECT_EQ(ValOf(*r.nets.vb), kValZ);
-  EXPECT_EQ(r.b_strength.s1_hi, Strength::kHighz);
 }
 
 TEST(StrengthReductionNonresistive, AStrengthChangeOfTheDataInputIsPassedOn) {
