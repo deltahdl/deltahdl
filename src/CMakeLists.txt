@@ -205,7 +205,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/cross_set_expression.cpp
     elaborator/coverpoint_bin_set_expression.cpp
     elaborator/concurrent_assertion_expr.cpp
-    elaborator/function_in_checker.cpp
     elaborator/nexttime_index.cpp
     elaborator/always_range.cpp
     elaborator/multiclock_sequence.cpp

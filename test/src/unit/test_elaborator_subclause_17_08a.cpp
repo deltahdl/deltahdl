@@ -1,25 +1,11 @@
 #include <gtest/gtest.h>
 
-#include "elaborator/concurrent_assertion_expr.h"
-#include "elaborator/function_in_checker.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(FunctionInChecker, FormalAndInternalVariablesCannotBeFreeVariables) {
-  EXPECT_FALSE(CheckerFunctionFreeVariableAllowed(
-      CheckerFunctionFreeVariablePosition::kFormalArgument));
-  EXPECT_FALSE(CheckerFunctionFreeVariableAllowed(
-      CheckerFunctionFreeVariablePosition::kInternalVariable));
-}
-
-TEST(FunctionInChecker, FreeVariableMayBePassedAsActualArgument) {
-  EXPECT_TRUE(CheckerFunctionFreeVariableAllowed(
-      CheckerFunctionFreeVariablePosition::kActualArgument));
-}
 
 TEST(FunctionInChecker, FreeVariableAsActualArgumentElaboratesCleanly) {
   ElabFixture f;
@@ -34,29 +20,6 @@ TEST(FunctionInChecker, FreeVariableAsActualArgumentElaboratesCleanly) {
       "endchecker\n",
       f, "chk");
   EXPECT_FALSE(f.has_errors);
-}
-
-TEST(FunctionInChecker, AssignmentRhsCallAllowedWhenAssertionRestrictionsMet) {
-  EXPECT_TRUE(CheckerVariableAssignmentFunctionCallAllowed(
-      FunctionArgKind::kInput, true, false, true));
-  EXPECT_TRUE(CheckerVariableAssignmentFunctionCallAllowed(
-      FunctionArgKind::kConstRef, false, true, true));
-}
-
-TEST(FunctionInChecker, AssignmentRhsCallRejectedOnArgKindViolation) {
-  EXPECT_FALSE(CheckerVariableAssignmentFunctionCallAllowed(
-      FunctionArgKind::kOutput, true, false, true));
-  EXPECT_FALSE(CheckerVariableAssignmentFunctionCallAllowed(
-      FunctionArgKind::kInout, true, false, true));
-  EXPECT_FALSE(CheckerVariableAssignmentFunctionCallAllowed(
-      FunctionArgKind::kRef, true, false, true));
-}
-
-TEST(FunctionInChecker, AssignmentRhsCallRejectedOnEligibilityViolation) {
-  EXPECT_FALSE(CheckerVariableAssignmentFunctionCallAllowed(
-      FunctionArgKind::kInput, false, false, true));
-  EXPECT_FALSE(CheckerVariableAssignmentFunctionCallAllowed(
-      FunctionArgKind::kInput, true, false, false));
 }
 
 TEST(FunctionInChecker, WritingArgumentCallOnAssignmentRhsRejected) {
