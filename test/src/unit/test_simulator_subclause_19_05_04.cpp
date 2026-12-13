@@ -6,25 +6,10 @@
 
 #include "fixture_simulator.h"
 #include "simulator/coverage.h"
-#include "simulator/coverage_types.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(Coverage, TransitionBinNotMatchedByScalar) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "sig");
-  CoverBin tbin;
-  tbin.name = "t_01";
-  tbin.kind = CoverBinKind::kTransition;
-  tbin.transitions = {{0, 1}};
-  CoverageDB::AddBin(cp, tbin);
-
-  db.Sample(g, {{"sig", 1}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 0u);
-}
 
 TEST(Coverage, WildcardValueExpandsToContiguousGroup) {
   auto values = CoverageDB::ExpandWildcardValue(0b1100, 0b1100, 4);
@@ -56,47 +41,6 @@ TEST(Coverage, WildcardTransitionExpandsLikeRangeList) {
   auto transitions = CoverageDB::ExpandSetTransition({from, to});
   EXPECT_EQ(transitions, (std::vector<std::vector<int64_t>>{
                              {0, 2}, {0, 3}, {1, 2}, {1, 3}}));
-}
-
-TEST(Coverage, WildcardTransitionBinCounts) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "s");
-  auto from = CoverageDB::ExpandWildcardValue(0b00, 0b10, 2);
-  auto to = CoverageDB::ExpandWildcardValue(0b10, 0b10, 2);
-  CoverBin bin;
-  bin.name = "T0_3";
-  bin.kind = CoverBinKind::kTransition;
-  bin.transitions = CoverageDB::ExpandSetTransition({from, to});
-  CoverageDB::AddBin(cp, bin);
-
-  db.Sample(g, {{"s", 1}});
-  db.Sample(g, {{"s", 3}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 1u);
-}
-
-TEST(Coverage, WildcardTransitionArrayBinPerSequence) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "s");
-  auto from = CoverageDB::ExpandWildcardValue(0b00, 0b10, 2);
-  auto to = CoverageDB::ExpandWildcardValue(0b10, 0b10, 2);
-  auto transitions = CoverageDB::ExpandSetTransition({from, to});
-  ASSERT_EQ(transitions.size(), 4u);
-  for (const auto& seq : transitions) {
-    CoverBin bin;
-    bin.name = "T0_3_array";
-    bin.kind = CoverBinKind::kTransition;
-    bin.transitions = {seq};
-    CoverageDB::AddBin(cp, bin);
-  }
-
-  db.Sample(g, {{"s", 0}});
-  db.Sample(g, {{"s", 3}});
-  for (const auto& bin : g->coverpoints[0].bins) {
-    bool is_zero_three = bin.transitions.front() == std::vector<int64_t>{0, 3};
-    EXPECT_EQ(bin.hit_count, is_zero_three ? 1u : 0u);
-  }
 }
 
 TEST(CovergroupInstanceSim, WildcardBinMatchesUnknownBitsBothWays) {

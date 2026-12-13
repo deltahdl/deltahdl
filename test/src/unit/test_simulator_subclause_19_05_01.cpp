@@ -28,25 +28,6 @@ TEST(Coverage, ExplicitBinCreation) {
   EXPECT_EQ(b->values.size(), 4u);
 }
 
-TEST(Coverage, SampleHitsExplicitBin) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "val");
-  CoverBin bin;
-  bin.name = "ones";
-  bin.values = {1};
-  CoverageDB::AddBin(cp, bin);
-
-  db.Sample(g, {{"val", 1}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 1u);
-
-  db.Sample(g, {{"val", 2}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 1u);
-
-  db.Sample(g, {{"val", 1}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 2u);
-}
-
 TEST(Coverage, AutoBinCreation) {
   CoverageDB db;
   auto* g = db.CreateGroup("cg");
@@ -176,25 +157,6 @@ TEST(Coverage, ToleranceRangeObeysIntervalDivision) {
       CoverageDB::RealRangeIntervals(wide.first, wide.second, 1.0, false);
   EXPECT_EQ(wide_ivs.size(), 2u);
   EXPECT_TRUE(wide_ivs.back().high_inclusive);
-}
-
-TEST(Coverage, PerBinIffGuard) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "v");
-  CoverBin bin;
-  bin.name = "guarded";
-  bin.values = {5};
-  bin.has_iff_guard = true;
-  bin.iff_guard_value = false;
-  CoverageDB::AddBin(cp, bin);
-
-  db.Sample(g, {{"v", 5}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 0u);
-
-  g->coverpoints[0].bins[0].iff_guard_value = true;
-  db.Sample(g, {{"v", 5}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 1u);
 }
 
 TEST(CovergroupInstanceSim, ArrayAndFixedCountBinsFromDeclaration) {
@@ -520,6 +482,25 @@ TEST(BinsForValuesSim, DISABLED_ANonIntegralCountFromAFormalIsReported) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "the number of bins of bins 'b' is not integral", 5,
                             "19.5.1"));
+}
+
+TEST(CovergroupInstanceSim, ASingleBinCountsEachSampleOfAnyOfItsValues) {
+  SimFixture f;
+  RunCapture(
+      "module top;\n"
+      "  bit [2:0] v;\n"
+      "  covergroup cg;\n"
+      "    coverpoint v { bins a = {1, 3}; bins b = {6}; }\n"
+      "  endgroup\n"
+      "  cg c = new;\n"
+      "  initial begin\n"
+      "    v = 1; c.sample(); v = 2; c.sample();\n"
+      "    v = 3; c.sample(); v = 1; c.sample();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+  EXPECT_EQ(FirstCoverpointHits(f.ctx, "c"), "a=3 b=0 ");
 }
 
 }  // namespace

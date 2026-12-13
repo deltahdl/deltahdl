@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 #include "simulator/coverage.h"
@@ -17,6 +18,17 @@ inline const CoverGroup* CoverGroupHeldBy(SimContext& ctx,
   const CovergroupInstance* inst =
       ctx.Covergroups().Held(handle->value.ToUint64());
   return inst == nullptr ? nullptr : inst->group;
+}
+
+inline std::string FirstCoverpointHits(SimContext& ctx,
+                                       std::string_view variable) {
+  const CoverGroup* group = CoverGroupHeldBy(ctx, variable);
+  if (group == nullptr || group->coverpoints.empty()) return "no coverpoint";
+  std::string hits;
+  for (const CoverBin& bin : group->coverpoints[0].bins) {
+    hits += bin.name + "=" + std::to_string(bin.hit_count) + " ";
+  }
+  return hits;
 }
 
 inline CoverGroup* SetupTwoPointCross(CoverageDB& db) {

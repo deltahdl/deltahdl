@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_coverage.h"
 #include "helpers_reported_error.h"
 #include "simulator/coverage.h"
 #include "simulator/coverage_types.h"
@@ -19,155 +20,6 @@ TEST(Coverage, AddCoverPointToGroup) {
   ASSERT_NE(cp, nullptr);
   EXPECT_EQ(cp->name, "addr");
   EXPECT_EQ(g->coverpoints.size(), 1u);
-}
-
-TEST(Coverage, IffGuardBlocksSampling) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  cp->has_iff_guard = true;
-  cp->iff_guard_value = false;
-
-  CoverBin b;
-  b.name = "b0";
-  b.values = {0};
-  CoverageDB::AddBin(cp, b);
-
-  db.Sample(g, {{"x", 0}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 0u);
-}
-
-TEST(Coverage, IffGuardAllowsSampling) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  cp->has_iff_guard = true;
-  cp->iff_guard_value = true;
-
-  CoverBin b;
-  b.name = "b0";
-  b.values = {0};
-  CoverageDB::AddBin(cp, b);
-
-  db.Sample(g, {{"x", 0}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 1u);
-}
-
-TEST(Coverage, ValueBinCountIncrementsOnEachMatch) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-
-  CoverBin b;
-  b.name = "set";
-  b.values = {0, 1, 2};
-  CoverageDB::AddBin(cp, b);
-
-  db.Sample(g, {{"x", 1}});
-  db.Sample(g, {{"x", 2}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 2u);
-}
-
-TEST(Coverage, ValueBinCountUnchangedOnMiss) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-
-  CoverBin b;
-  b.name = "set";
-  b.values = {0, 1, 2};
-  CoverageDB::AddBin(cp, b);
-
-  db.Sample(g, {{"x", 9}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 0u);
-}
-
-TEST(Coverage, TransitionBinCountsOnSequenceMatch) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-
-  CoverBin t;
-  t.name = "t01";
-  t.kind = CoverBinKind::kTransition;
-  t.transitions = {{0, 1}};
-  CoverageDB::AddBin(cp, t);
-
-  db.Sample(g, {{"x", 0}});
-  db.Sample(g, {{"x", 1}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 1u);
-}
-
-TEST(Coverage, TransitionBinDoesNotCountWithoutSequence) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-
-  CoverBin t;
-  t.name = "t01";
-  t.kind = CoverBinKind::kTransition;
-  t.transitions = {{0, 1}};
-  CoverageDB::AddBin(cp, t);
-
-  db.Sample(g, {{"x", 0}});
-  db.Sample(g, {{"x", 2}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 0u);
-}
-
-TEST(Coverage, TransitionBinCountsOnMultiStepSequence) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-
-  CoverBin t;
-  t.name = "t012";
-  t.kind = CoverBinKind::kTransition;
-  t.transitions = {{0, 1, 2}};
-  CoverageDB::AddBin(cp, t);
-
-  db.Sample(g, {{"x", 0}});
-  db.Sample(g, {{"x", 1}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 0u);
-  db.Sample(g, {{"x", 2}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 1u);
-}
-
-TEST(Coverage, DefaultBinCatchesUnmatchedValue) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-
-  CoverBin defined;
-  defined.name = "lo";
-  defined.values = {0, 1};
-  CoverageDB::AddBin(cp, defined);
-
-  CoverBin def;
-  def.name = "others";
-  def.kind = CoverBinKind::kDefault;
-  CoverageDB::AddBin(cp, def);
-
-  db.Sample(g, {{"x", 7}});
-  EXPECT_EQ(g->coverpoints[0].bins[1].hit_count, 1u);
-}
-
-TEST(Coverage, DefaultBinSkipsDefinedValue) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-
-  CoverBin defined;
-  defined.name = "lo";
-  defined.values = {0, 1};
-  CoverageDB::AddBin(cp, defined);
-
-  CoverBin def;
-  def.name = "others";
-  def.kind = CoverBinKind::kDefault;
-  CoverageDB::AddBin(cp, def);
-
-  db.Sample(g, {{"x", 0}});
-  EXPECT_EQ(g->coverpoints[0].bins[1].hit_count, 0u);
 }
 
 TEST(Coverage, AutoBinMaxControlsAutoBinCount) {
@@ -200,25 +52,6 @@ TEST(Coverage, NoAutoBinsForRealCoverpoint) {
   EXPECT_FALSE(CoverageDB::AutoBinsAllowed(cp));
   CoverageDB::AutoCreateBins(cp, 0, 15);
   EXPECT_TRUE(cp->bins.empty());
-}
-
-TEST(Coverage, DefaultBinExcludedFromCoverage) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-
-  CoverBin defined;
-  defined.name = "lo";
-  defined.values = {0};
-  CoverageDB::AddBin(cp, defined);
-
-  CoverBin def;
-  def.name = "others";
-  def.kind = CoverBinKind::kDefault;
-  CoverageDB::AddBin(cp, def);
-
-  db.Sample(g, {{"x", 0}});
-  EXPECT_DOUBLE_EQ(CoverageDB::GetPointCoverage(&g->coverpoints[0]), 100.0);
 }
 
 TEST(CovergroupInstanceSim, DefaultBinFromDeclarationNotCounted) {
@@ -611,6 +444,25 @@ TEST(InferredCoverpointTypeSim,
           "  end\n"
           "endmodule\n"),
       "i 8\npp 8\nmp 8\ng 8\nx 8\np 8\n");
+}
+
+TEST(CovergroupInstanceSim, ADefaultBinCountsOnlyValuesNoOtherBinHolds) {
+  SimFixture f;
+  RunCapture(
+      "module top;\n"
+      "  bit [2:0] v;\n"
+      "  covergroup cg;\n"
+      "    coverpoint v { bins lo = {[0:1]}; bins others = default; }\n"
+      "  endgroup\n"
+      "  cg c = new;\n"
+      "  initial begin\n"
+      "    v = 7; c.sample(); v = 0; c.sample();\n"
+      "    v = 1; c.sample(); v = 5; c.sample();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+  EXPECT_EQ(FirstCoverpointHits(f.ctx, "c"), "lo=2 others=2 ");
 }
 
 }  // namespace

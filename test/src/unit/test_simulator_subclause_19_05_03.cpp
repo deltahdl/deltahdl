@@ -30,27 +30,6 @@ TEST(AutoBinCreation, RealCoverpointGetsNoAutoBins) {
   EXPECT_TRUE(cp->bins.empty());
 }
 
-TEST(AutoBinCreation, CountIsMinOfTwoPowMAndAutoBinMax) {
-  EXPECT_EQ(CoverageDB::AutoBinCount(8, 64), 64u);
-  EXPECT_EQ(CoverageDB::AutoBinCount(2, 64), 4u);
-  EXPECT_EQ(CoverageDB::AutoBinCount(6, 64), 64u);
-}
-
-TEST(AutoBinCreation, EnumCountIsCardinality) {
-  EXPECT_EQ(CoverageDB::AutoBinCountEnum(3), 3u);
-  EXPECT_EQ(CoverageDB::AutoBinCountEnum(257), 257u);
-}
-
-TEST(AutoBinCreation, BinCountMatchesAutoBinCount) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  cp->auto_bin_count = 4;
-
-  CoverageDB::AutoCreateBins(cp, 0, 3);
-  EXPECT_EQ(cp->bins.size(), CoverageDB::AutoBinCount(2, 4));
-}
-
 TEST(AutoBinCreation, LastBinAbsorbsRemainder) {
   CoverageDB db;
   auto* g = db.CreateGroup("cg");
@@ -127,11 +106,6 @@ TEST(AutoBinCreation, BinCountClampedToValueCountWhenCapExceedsRange) {
   ASSERT_EQ(cp->bins.size(), 4u);
   EXPECT_EQ(cp->bins[0].ranges, (std::vector<CoverValueRange>{{0, 0}}));
   EXPECT_EQ(cp->bins[3].ranges, (std::vector<CoverValueRange>{{3, 3}}));
-}
-
-TEST(AutoBinCreation, WideCoverpointCountCappedByAutoBinMax) {
-  EXPECT_EQ(CoverageDB::AutoBinCount(64, 100), 100u);
-  EXPECT_EQ(CoverageDB::AutoBinCount(63, 100), 100u);
 }
 
 TEST(AutoBinCreation, IgnoreAndIllegalBinsDoNotSuppressAutoBins) {
@@ -365,6 +339,52 @@ TEST(AutoBinCreationSim,
                        "endmodule\n",
                        f),
             "1 4\n1 4\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(AutoBinCreationSim, AnEnumGetsABinPerConstantWhateverAutoBinMax) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  typedef enum {RED, GREEN, BLUE} color_t;\n"
+                       "  color_t col; int n, t;\n"
+                       "  covergroup cg;\n"
+                       "    option.auto_bin_max = 2;\n"
+                       "    coverpoint col;\n"
+                       "  endgroup\n"
+                       "  cg c = new;\n"
+                       "  initial begin\n"
+                       "    col = GREEN; c.sample();\n"
+                       "    void'(c.get_inst_coverage(n, t));\n"
+                       "    $display(\"%0d %0d\", n, t);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 3\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(AutoBinCreationSim, WideCoverpointsTakeAutoBinMaxBins) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  bit [5:0] s; bit [62:0] w; bit [63:0] d; int n, t;\n"
+                       "  covergroup cg;\n"
+                       "    ps: coverpoint s;\n"
+                       "    pw: coverpoint w { option.auto_bin_max = 100; }\n"
+                       "    pd: coverpoint d { option.auto_bin_max = 100; }\n"
+                       "  endgroup\n"
+                       "  cg c = new;\n"
+                       "  initial begin\n"
+                       "    c.sample();\n"
+                       "    void'(c.ps.get_inst_coverage(n, t)); "
+                       "$display(\"%0d %0d\", n, t);\n"
+                       "    void'(c.pw.get_inst_coverage(n, t)); "
+                       "$display(\"%0d %0d\", n, t);\n"
+                       "    void'(c.pd.get_inst_coverage(n, t)); "
+                       "$display(\"%0d %0d\", n, t);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 64\n1 100\n1 100\n");
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 

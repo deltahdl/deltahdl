@@ -15,109 +15,6 @@ using namespace delta;
 
 namespace {
 
-TEST(Coverage, IllegalBinsExcludedFromCoverage) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-
-  CoverBin good;
-  good.name = "valid";
-  good.values = {1};
-  CoverageDB::AddBin(cp, good);
-
-  CoverBin bad;
-  bad.name = "illegal";
-  bad.kind = CoverBinKind::kIllegal;
-  bad.values = {0xFF};
-  CoverageDB::AddBin(cp, bad);
-
-  db.Sample(g, {{"x", 1}});
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetPointCoverage(cp), 100.0);
-}
-
-TEST(Coverage, IllegalValueOccurrenceIssuesRuntimeError) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "addr");
-  CoverBin ib;
-  ib.name = "bad";
-  ib.kind = CoverBinKind::kIllegal;
-  ib.values = {0xFF};
-  CoverageDB::AddBin(cp, ib);
-
-  db.Sample(g, {{"addr", 0xFF}});
-
-  EXPECT_EQ(cp->illegal_violations, 1u);
-  EXPECT_EQ(cp->bins[0].hit_count, 0u);
-}
-
-TEST(Coverage, LegalValueRaisesNoIllegalViolation) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin legal;
-  legal.name = "legal";
-  legal.values = {1};
-  CoverageDB::AddBin(cp, legal);
-  CoverBin bad;
-  bad.name = "bad";
-  bad.kind = CoverBinKind::kIllegal;
-  bad.values = {0xFF};
-  CoverageDB::AddBin(cp, bad);
-
-  db.Sample(g, {{"x", 1}});
-
-  EXPECT_EQ(cp->illegal_violations, 0u);
-  EXPECT_EQ(cp->bins[0].hit_count, 1u);
-}
-
-TEST(Coverage, IllegalValueInAnotherBinStillErrorsAndIsNotCounted) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin legal;
-  legal.name = "legal";
-  legal.values = {7};
-  CoverageDB::AddBin(cp, legal);
-  CoverBin bad;
-  bad.name = "bad";
-  bad.kind = CoverBinKind::kIllegal;
-  bad.values = {7};
-  CoverageDB::AddBin(cp, bad);
-
-  db.Sample(g, {{"x", 7}});
-
-  EXPECT_EQ(cp->illegal_violations, 1u);
-  EXPECT_EQ(cp->bins[0].hit_count, 0u);
-}
-
-TEST(Coverage, IllegalStateValueDoesNotSuppressTransitionThroughIt) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "s");
-
-  CoverBin trans;
-  trans.name = "seq";
-  trans.kind = CoverBinKind::kTransition;
-  trans.transitions = {{1, 2, 3, 4}};
-  CoverageDB::AddBin(cp, trans);
-
-  CoverBin bad;
-  bad.name = "bad_state";
-  bad.kind = CoverBinKind::kIllegal;
-  bad.values = {3};
-  CoverageDB::AddBin(cp, bad);
-
-  db.Sample(g, {{"s", 1}});
-  db.Sample(g, {{"s", 2}});
-  db.Sample(g, {{"s", 3}});
-  db.Sample(g, {{"s", 4}});
-
-  EXPECT_EQ(cp->illegal_violations, 1u);
-  EXPECT_EQ(cp->bins[0].hit_count, 1u);
-}
-
 void ExpectIllegalTransitionOutcome(std::initializer_list<int64_t> values,
                                     uint32_t violations, uint32_t hits) {
   CoverageDB db;
@@ -137,29 +34,6 @@ void ExpectIllegalTransitionOutcome(std::initializer_list<int64_t> values,
 
 TEST(Coverage, IllegalTransitionOccurrenceIssuesRuntimeError) {
   ExpectIllegalTransitionOutcome({4, 5, 6}, 1u, 0u);
-}
-
-TEST(Coverage, IllegalTransitionBinExcludedFromCoverage) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "s");
-
-  CoverBin good;
-  good.name = "good_trans";
-  good.kind = CoverBinKind::kTransition;
-  good.transitions = {{1, 2}};
-  CoverageDB::AddBin(cp, good);
-
-  CoverBin bad;
-  bad.name = "bad_trans";
-  bad.kind = CoverBinKind::kIllegal;
-  bad.transitions = {{7, 8}};
-  CoverageDB::AddBin(cp, bad);
-
-  db.Sample(g, {{"s", 1}});
-  db.Sample(g, {{"s", 2}});
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetPointCoverage(cp), 100.0);
 }
 
 TEST(Coverage, NonMatchingSequenceRaisesNoIllegalTransitionViolation) {

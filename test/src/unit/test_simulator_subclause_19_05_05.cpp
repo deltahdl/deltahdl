@@ -1,125 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <string>
-#include <vector>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
-#include "simulator/coverage.h"
-#include "simulator/coverage_types.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(Coverage, IgnoreBinExcludedFromCoverage) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-
-  CoverBin good;
-  good.name = "valid";
-  good.values = {1};
-  CoverageDB::AddBin(cp, good);
-
-  CoverBin ign;
-  ign.name = "ignore";
-  ign.kind = CoverBinKind::kIgnore;
-  ign.values = {7, 8};
-  CoverageDB::AddBin(cp, ign);
-
-  db.Sample(g, {{"x", 1}});
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetPointCoverage(cp), 100.0);
-}
-
-TEST(Coverage, IgnoredValueRecordsNoHitAtSampleTime) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-
-  CoverBin ign;
-  ign.name = "ignore";
-  ign.kind = CoverBinKind::kIgnore;
-  ign.values = {7};
-  CoverageDB::AddBin(cp, ign);
-
-  db.Sample(g, {{"x", 7}});
-
-  EXPECT_EQ(cp->bins[0].hit_count, 0u);
-}
-
-TEST(Coverage, IgnoredStateValueDoesNotSuppressTransitionThroughIt) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "s");
-
-  CoverBin trans;
-  trans.name = "seq";
-  trans.kind = CoverBinKind::kTransition;
-  trans.transitions = {{1, 2, 3, 4}};
-  CoverageDB::AddBin(cp, trans);
-
-  CoverBin ign;
-  ign.name = "ign_state";
-  ign.kind = CoverBinKind::kIgnore;
-  ign.values = {3};
-  CoverageDB::AddBin(cp, ign);
-
-  db.Sample(g, {{"s", 1}});
-  db.Sample(g, {{"s", 2}});
-  db.Sample(g, {{"s", 3}});
-  db.Sample(g, {{"s", 4}});
-
-  EXPECT_EQ(cp->bins[0].hit_count, 1u);
-  EXPECT_EQ(cp->bins[1].hit_count, 0u);
-}
-
-TEST(Coverage, IgnoredValueInAnotherBinIsNotCounted) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-
-  CoverBin ord;
-  ord.name = "ordinary";
-  ord.values = {5, 6};
-  CoverageDB::AddBin(cp, ord);
-
-  CoverBin ign;
-  ign.name = "ignore";
-  ign.kind = CoverBinKind::kIgnore;
-  ign.values = {5};
-  CoverageDB::AddBin(cp, ign);
-
-  db.Sample(g, {{"x", 5}});
-  EXPECT_EQ(cp->bins[0].hit_count, 0u);
-
-  db.Sample(g, {{"x", 6}});
-  EXPECT_EQ(cp->bins[0].hit_count, 1u);
-}
-
-TEST(Coverage, IgnoreTransitionBinExcludedFromCoverage) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "s");
-
-  CoverBin good;
-  good.name = "good_trans";
-  good.kind = CoverBinKind::kTransition;
-  good.transitions = {{1, 2}};
-  CoverageDB::AddBin(cp, good);
-
-  CoverBin ign;
-  ign.name = "ign_trans";
-  ign.kind = CoverBinKind::kIgnore;
-  ign.transitions = {{7, 8}};
-  CoverageDB::AddBin(cp, ign);
-
-  db.Sample(g, {{"s", 1}});
-  db.Sample(g, {{"s", 2}});
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetPointCoverage(cp), 100.0);
-}
 
 TEST(CovergroupInstanceSim, IgnoreBinsFromDeclarationRemoveValues) {
   SimFixture f;
