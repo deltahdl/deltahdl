@@ -76,22 +76,6 @@ bool IsGlobalClockingFutureFunction(GlobalClockingSampledFunction fn) {
   return !IsGlobalClockingPastFunction(fn);
 }
 
-bool GlobalClockingFutureFunctionAllowedIn(GlobalClockingFunctionPlace place) {
-  return place == GlobalClockingFunctionPlace::kPropertyExpr ||
-         place == GlobalClockingFunctionPlace::kSequenceExpr;
-}
-
-bool GlobalClockingPastFunctionAllowedIn(GlobalClockingFunctionPlace place) {
-  switch (place) {
-    case GlobalClockingFunctionPlace::kPropertyExpr:
-    case GlobalClockingFunctionPlace::kSequenceExpr:
-    case GlobalClockingFunctionPlace::kActionBlock:
-    case GlobalClockingFunctionPlace::kProceduralCode:
-      return true;
-  }
-  return false;
-}
-
 bool GlobalClockingFutureFunctionNestingAllowed(
     bool nested_in_future_function) {
   return !nested_in_future_function;

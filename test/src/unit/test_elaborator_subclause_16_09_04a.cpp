@@ -51,24 +51,6 @@ TEST(GlobalClockingSampledFunctions, PartitionsPastAndFuture) {
       IsGlobalClockingPastFunction(GlobalClockingSampledFunction::kRisingGclk));
 }
 
-TEST(GlobalClockingSampledFunctions, FutureFunctionsLimitedToAssertionExprs) {
-  EXPECT_TRUE(GlobalClockingFutureFunctionAllowedIn(
-      GlobalClockingFunctionPlace::kPropertyExpr));
-  EXPECT_TRUE(GlobalClockingFutureFunctionAllowedIn(
-      GlobalClockingFunctionPlace::kSequenceExpr));
-  EXPECT_FALSE(GlobalClockingFutureFunctionAllowedIn(
-      GlobalClockingFunctionPlace::kActionBlock));
-  EXPECT_FALSE(GlobalClockingFutureFunctionAllowedIn(
-      GlobalClockingFunctionPlace::kProceduralCode));
-}
-
-TEST(GlobalClockingSampledFunctions, PastFunctionsUsableInActionBlocks) {
-  EXPECT_TRUE(GlobalClockingPastFunctionAllowedIn(
-      GlobalClockingFunctionPlace::kActionBlock));
-  EXPECT_TRUE(GlobalClockingPastFunctionAllowedIn(
-      GlobalClockingFunctionPlace::kProceduralCode));
-}
-
 TEST(GlobalClockingSampledFunctions, FutureFunctionsMayNotNest) {
   EXPECT_TRUE(GlobalClockingFutureFunctionNestingAllowed(false));
   EXPECT_FALSE(GlobalClockingFutureFunctionNestingAllowed(true));
