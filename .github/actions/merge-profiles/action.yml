@@ -1,8 +1,10 @@
 ---
 description: >-
   Merge LLVM instrumentation profiles into one indexed .profdata with
-  llvm-profdata merge -sparse, one input at a time with a line for each, and say so
-  in an annotation whenever the merge is not clean. llvm-profdata reports on standard error alone, where a warning
+  llvm-profdata merge -sparse: the inputs are split into batches of 100, the
+  batches are merged at once on every processor, each input announced with a
+  line as its batch starts, and the batches are then merged into the output.
+  Say so in an annotation whenever the merge is not clean. llvm-profdata reports on standard error alone, where a warning
   on a step that goes on to succeed is read by nobody, and it passes some
   inputs without a word at all. Each such case is named here and either fails
   the step or annotates it: a pattern that matches no file fails it, an empty
@@ -57,34 +59,63 @@ runs:
             "${empty[0]} among them; the step log lists them all"
         fi
         log=$(mktemp)
-        partial=$(mktemp)
+        batches_dir=$(mktemp -d)
         rm -f "${INPUT_OUTPUT}"
         start=${SECONDS}
+        batch_size=100
+        total=${#files[@]}
+        batches=$(( (total + batch_size - 1) / batch_size ))
+        for (( batch = 0; batch < batches; batch++ )); do
+          printf '%s\n' "${files[@]:batch * batch_size:batch_size}" \
+            > "${batches_dir}/${batch}.list"
+        done
+        export batches_dir batch_size total batches log
         status=0
-        count=0
-        for file in "${files[@]}"; do
-          count=$(( count + 1 ))
-          size=$(wc -c < "${file}")
-          echo "Merging ${count}/${#files[@]} ${file} ($(( size )) bytes)" \
-            "into ${INPUT_OUTPUT}"
-          accumulated=()
-          if [ -e "${INPUT_OUTPUT}" ]; then
-            accumulated=( "${INPUT_OUTPUT}" )
-          fi
+        if ! seq 0 $(( batches - 1 )) |
+          xargs -P "$(getconf _NPROCESSORS_ONLN)" -n 1 bash -c '
+            batch=$1
+            first=$(( batch * batch_size + 1 ))
+            count=$(( first - 1 ))
+            inputs=()
+            while IFS= read -r file; do
+              count=$(( count + 1 ))
+              inputs+=( "${file}" )
+              echo "Merging ${count}/${total} ${file}" \
+                "($(wc -c < "${file}") bytes) into batch" \
+                "$(( batch + 1 ))/${batches}"
+            done < "${batches_dir}/${batch}.list"
+            if llvm-profdata merge -sparse --failure-mode=any \
+              "${inputs[@]}" -o "${batches_dir}/${batch}.profdata" \
+              2> >(tee -a "${log}" >&2); then
+              wait $!
+            else
+              batch_status=$?
+              wait $!
+              echo "::error title=llvm-profdata merge::exited ${batch_status}" \
+                "merging batch $(( batch + 1 ))/${batches}, profiles" \
+                "${first} to ${count} of ${total}"
+              exit 1
+            fi' merge-batch; then
+          status=1
+        fi
+        if [ "${status}" -eq 0 ]; then
+          merged=()
+          for (( batch = 0; batch < batches; batch++ )); do
+            merged+=( "${batches_dir}/${batch}.profdata" )
+          done
+          echo "Merging the ${batches} batches into ${INPUT_OUTPUT}"
           if llvm-profdata merge -sparse --failure-mode=any \
-            "${accumulated[@]}" "${file}" -o "${partial}" \
+            --num-threads="$(getconf _NPROCESSORS_ONLN)" \
+            "${merged[@]}" -o "${INPUT_OUTPUT}" \
             2> >(tee -a "${log}" >&2); then
             wait $!
-            mv "${partial}" "${INPUT_OUTPUT}"
           else
             status=$?
             wait $!
             echo "::error title=llvm-profdata merge::exited ${status}" \
-              "merging ${file}, profile ${count} of ${#files[@]}, into" \
-              "${INPUT_OUTPUT}"
-            break
+              "merging the ${batches} batches into ${INPUT_OUTPUT}"
           fi
-        done
+        fi
         seconds=$(( SECONDS - start ))
         awk -v out="${INPUT_OUTPUT}" '
           function esc(s) {

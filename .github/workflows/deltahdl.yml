@@ -3273,6 +3273,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
+          --parallel "$(getconf _NPROCESSORS_ONLN)"
           --tests-from-file "$RUNNER_TEMP/cases" --no-tests=error
       - if: always()
         name: Report free space after tests
@@ -3603,6 +3604,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
+          --parallel "$(getconf _NPROCESSORS_ONLN)"
           --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
@@ -3672,7 +3674,8 @@ jobs:
           -exec chmod +x {} +
       - name: Unit tests
         run: >-
-          ctest --test-dir build/test/src/unit --verbose --timeout 60 --no-tests=error
+          ctest --test-dir build/test/src/unit --verbose --timeout 60
+          --parallel "$(getconf _NPROCESSORS_ONLN)" --no-tests=error
   unit-test-tsan:
     env:
       TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1
@@ -3694,6 +3697,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
+          --parallel "$(getconf _NPROCESSORS_ONLN)"
           --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
@@ -3758,6 +3762,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
+          --parallel "$(getconf _NPROCESSORS_ONLN)"
           --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
@@ -3822,6 +3827,7 @@ jobs:
       - name: Unit tests
         run: >-
           ctest --test-dir build/test/src/unit --verbose --timeout 60
+          --parallel "$(getconf _NPROCESSORS_ONLN)"
           --exclude-regex '_NOT_BUILT' --no-tests=error
     strategy:
       fail-fast: false
