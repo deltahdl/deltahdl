@@ -5,22 +5,11 @@
 
 #include "fixture_simulator.h"
 #include "helpers_property_places.h"
-#include "simulator/sva_engine_sampling.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(NegationProperty, NegationMakesWeakStrong) {
-  EXPECT_EQ(NegatePropertyStrength(SequencePropertyStrength::kWeak),
-            SequencePropertyStrength::kStrong);
-}
-
-TEST(NegationProperty, NegationMakesStrongWeak) {
-  EXPECT_EQ(NegatePropertyStrength(SequencePropertyStrength::kStrong),
-            SequencePropertyStrength::kWeak);
-}
 
 std::string NegationSource(const std::string& items) {
   return "module t;\n"

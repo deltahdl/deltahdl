@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "common/types.h"
-#include "simulator/sva_engine_sequences.h"
 
 namespace delta {
 
@@ -19,40 +18,9 @@ struct InstanceBindings;
 struct QueueObject;
 struct Variable;
 
-enum class AssertionKind : uint8_t {
-  kAssert = 0,
-  kAssume = 1,
-  kCover = 2,
-  kRestrict = 3,
-};
-
-enum class SequencePropertyStrength : uint8_t {
-  kWeak = 0,
-  kStrong = 1,
-};
-
-SequencePropertyStrength DefaultSequencePropertyStrength(AssertionKind stmt);
-
-PropertyResult EvalStrongSequenceProperty(bool has_nonempty_match);
-
-PropertyResult EvalWeakSequenceProperty(bool finite_prefix_witnesses_inability);
-
-SequencePropertyStrength NegatePropertyStrength(SequencePropertyStrength inner);
-
-bool IsImmediateAssertionKindAllowed(AssertionKind kind);
-
-enum class AssertionTiming : uint8_t {
-  kImmediate = 0,
-  kConcurrent = 1,
-};
-
-bool ConcurrentTimingUsesSampledValues(AssertionTiming timing);
-
 enum class SampleMode : uint8_t {
   kPreponed = 0,
-  kCurrent = 1,
   kDefault = 2,
-  kPostponed = 3,
 };
 
 struct SampledValue {
@@ -62,80 +30,6 @@ struct SampledValue {
 
 SampledValue SampleStaticVariable(uint64_t preponed_value, SimTime t,
                                   uint64_t type_default);
-
-SampledValue SampleAutomaticVariable(uint64_t current_value);
-
-SampledValue SampleLocalVariable(uint64_t current_value);
-
-SampledValue SampleActiveFreeCheckerVariable(uint64_t current_value);
-
-SampledValue SampleActiveFreeCheckerVarPastFuture(uint64_t postponed_value);
-
-SampledValue SampleAutomaticVarPastFuture(uint64_t current_value);
-
-SampledValue DefaultSampledValueOfTriggered();
-SampledValue DefaultSampledValueOfMatched();
-
-SampledValue SampleSingleVariableExpression(SampledValue var_sample);
-
-SampledValue SampleConstCastExpression(uint64_t argument_current_value);
-
-SampledValue SampleProceduralAssertionArgument(uint64_t current_value);
-
-SampledValue ProceduralArgumentValueAfterMature(
-    SampledValue captured, uint64_t later_underlying_value);
-
-enum class ProceduralExecutionEffect : uint8_t {
-  kActivation = 0,
-  kCompletion = 1,
-};
-
-bool ProceduralExecutionAffects(ProceduralExecutionEffect effect,
-                                bool already_matured);
-
-SampledValue SampleProceduralAssertionActionBlockArgument(
-    uint64_t current_value);
-
-bool ActionBlockMayModifyArgument();
-
-uint64_t ReadProceduralConditionalGuard(uint64_t current_value,
-                                        uint64_t sampled_value);
-
-SampledValue SampledValueOfTriggered(bool current_returned);
-SampledValue SampledValueOfMatched(bool current_returned);
-
-SampledValue SampleRecursiveExpression(SampledValue a, SampledValue b,
-                                       uint64_t (*combinator)(uint64_t,
-                                                              uint64_t));
-
-SampledValue DefaultSampledValueOfVariableOrNet(uint64_t type_default);
-
-struct SampledArrayElement {
-  uint64_t value = 0;
-  bool live = true;
-};
-SampledArrayElement SampleArrayElementForAssertion(uint64_t element_value);
-SampledArrayElement ArrayElementAfterArrayMutation(SampledArrayElement sampled);
-bool SampledArrayElementStillReadable(const SampledArrayElement& sampled);
-
-enum class BooleanExprPlace : uint8_t {
-  kSequenceOrPropertyExpr = 0,
-  kClockingEvent = 1,
-  kDisableCondition = 2,
-};
-bool BooleanExprUsesSampledValues(BooleanExprPlace place);
-
-bool DisableConditionUsesCurrentValues();
-bool DisableConditionAllowsTriggeredMethod();
-bool DisableConditionAllowsMatchedMethod();
-bool DisableConditionAllowsLocalVariableReference();
-
-enum class ClockingInputSkew : uint8_t {
-  kStep1 = 0,
-  kOther = 1,
-};
-
-bool IsClockingBlockInputSamplingValid(ClockingInputSkew skew);
 
 struct SampleSite {
   const Expr* site = nullptr;

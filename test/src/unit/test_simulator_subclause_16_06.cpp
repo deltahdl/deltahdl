@@ -5,45 +5,10 @@
 
 #include "fixture_simulator.h"
 #include "helpers_sampling_bench.h"
-#include "simulator/sva_engine_sampling.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(AssertionSampledArrayElement, SurvivesArrayMutationDuringEvaluationScope) {
-  SampledArrayElement s = SampleArrayElementForAssertion(0xABCD);
-  EXPECT_TRUE(SampledArrayElementStillReadable(s));
-
-  SampledArrayElement after = ArrayElementAfterArrayMutation(s);
-  EXPECT_TRUE(SampledArrayElementStillReadable(after));
-  EXPECT_EQ(after.value, 0xABCDu);
-}
-
-TEST(AssertionSampledArrayElement,
-     SurvivesRepeatedMutationsUntilEvaluationCompletes) {
-  SampledArrayElement s = SampleArrayElementForAssertion(0x1234);
-  for (int i = 0; i < 16; ++i) {
-    s = ArrayElementAfterArrayMutation(s);
-    EXPECT_TRUE(SampledArrayElementStillReadable(s));
-    EXPECT_EQ(s.value, 0x1234u);
-  }
-}
-
-TEST(AssertionBooleanExprPlace, SequenceOrPropertyExpressionsUseSampledValues) {
-  EXPECT_TRUE(
-      BooleanExprUsesSampledValues(BooleanExprPlace::kSequenceOrPropertyExpr));
-}
-
-TEST(AssertionBooleanExprPlace, ClockingEventIsExceptedFromSampledRule) {
-  EXPECT_FALSE(BooleanExprUsesSampledValues(BooleanExprPlace::kClockingEvent));
-}
-
-TEST(AssertionBooleanExprPlace, DisableConditionUsesCurrentValuesNotSampled) {
-  EXPECT_FALSE(
-      BooleanExprUsesSampledValues(BooleanExprPlace::kDisableCondition));
-  EXPECT_TRUE(DisableConditionUsesCurrentValues());
-}
 
 TEST(AssertionSampledArrayElement, QueueHeadSampledForTheTickOutlivesThePop) {
   SimFixture f;

@@ -7,65 +7,13 @@
 #include <sstream>
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "fixture_simulator.h"
-#include "simulator/sva_engine_sampling.h"
-#include "simulator/sva_engine_sequences.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(SequenceProperty, BareSequenceIsWeakUnderAssertAndAssume) {
-  EXPECT_EQ(DefaultSequencePropertyStrength(AssertionKind::kAssert),
-            SequencePropertyStrength::kWeak);
-  EXPECT_EQ(DefaultSequencePropertyStrength(AssertionKind::kAssume),
-            SequencePropertyStrength::kWeak);
-}
-
-TEST(SequenceProperty, BareSequenceIsStrongOtherwise) {
-  EXPECT_EQ(DefaultSequencePropertyStrength(AssertionKind::kCover),
-            SequencePropertyStrength::kStrong);
-  EXPECT_EQ(DefaultSequencePropertyStrength(AssertionKind::kRestrict),
-            SequencePropertyStrength::kStrong);
-}
-
-TEST(SequenceProperty, StrongHoldsExactlyWhenNonemptyMatchExists) {
-  EXPECT_EQ(EvalStrongSequenceProperty(true), PropertyResult::kPass);
-  EXPECT_EQ(EvalStrongSequenceProperty(false), PropertyResult::kFail);
-}
-
-TEST(SequenceProperty, WeakFailsOnlyWhenAPrefixWitnessesInability) {
-  EXPECT_EQ(EvalWeakSequenceProperty(false), PropertyResult::kPass);
-  EXPECT_EQ(EvalWeakSequenceProperty(true), PropertyResult::kFail);
-}
-
-const std::vector<std::vector<uint32_t>>& OperandMatchSets() {
-  static const std::vector<std::vector<uint32_t>> kSets = {
-      {}, {7}, {5, 3, 4, 2}, {4, 4, 6}, {3, 3, 3},
-  };
-  return kSets;
-}
-
-TEST(SequenceProperty, StrongEqualsStrongOfFirstMatch) {
-  for (const auto& match_set : OperandMatchSets()) {
-    bool seq_has_match = !match_set.empty();
-    bool first_match_has_match = EvalFirstMatch(match_set).matched;
-    EXPECT_EQ(EvalStrongSequenceProperty(seq_has_match),
-              EvalStrongSequenceProperty(first_match_has_match));
-  }
-}
-
-TEST(SequenceProperty, WeakEqualsWeakOfFirstMatch) {
-  for (const auto& match_set : OperandMatchSets()) {
-    bool seq_prefix_inability = match_set.empty();
-    bool first_match_prefix_inability = !EvalFirstMatch(match_set).matched;
-    EXPECT_EQ(EvalWeakSequenceProperty(seq_prefix_inability),
-              EvalWeakSequenceProperty(first_match_prefix_inability));
-  }
-}
 
 std::string SequencePropertySource(const std::string& items) {
   return "module t;\n"
