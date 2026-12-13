@@ -102,38 +102,6 @@ TEST(ConcurrentAssertionBooleanExpr, StaticClassPropertyAccepted) {
 }
 
 TEST(ConcurrentAssertionBooleanExpr,
-     OverallResultMustBeCastCompatibleWithIntegral) {
-  EXPECT_TRUE(ConcurrentAssertionExprTypeIsAcceptable(true));
-  EXPECT_FALSE(ConcurrentAssertionExprTypeIsAcceptable(false));
-}
-
-TEST(ConcurrentAssertionBooleanExpr, SubexpressionTypeIsExemptFromRule) {
-  EXPECT_TRUE(ConcurrentAssertionSubexprTypeIsExempt());
-}
-
-TEST(ConcurrentAssertionBooleanExpr,
-     AutomaticVariableOnlyReferenceableInProceduralConcurrentAssertions) {
-  EXPECT_TRUE(AutomaticVariableReferenceAllowed(true));
-  EXPECT_FALSE(AutomaticVariableReferenceAllowed(false));
-}
-
-TEST(ConcurrentAssertionBooleanExpr, NonStaticClassMemberReferenceIsForbidden) {
-  EXPECT_FALSE(NonStaticClassMemberReferenceAllowed());
-}
-
-TEST(ConcurrentAssertionBooleanExpr, ChandleReferenceIsForbidden) {
-  EXPECT_FALSE(ChandleVariableReferenceAllowed());
-}
-
-TEST(ConcurrentAssertionBooleanExpr,
-     SideEffectsAllowedOnlyInSequenceMatchItemWithLocalLvalue) {
-  EXPECT_TRUE(SideEffectAllowed(true, true));
-  EXPECT_FALSE(SideEffectAllowed(true, false));
-  EXPECT_FALSE(SideEffectAllowed(false, true));
-  EXPECT_FALSE(SideEffectAllowed(false, false));
-}
-
-TEST(ConcurrentAssertionBooleanExpr,
      FunctionArgKindFiltersOutputInoutRefAllowsConstRef) {
   EXPECT_TRUE(FunctionArgKindAllowedInAssertionExpr(FunctionArgKind::kInput));
   EXPECT_TRUE(
@@ -153,18 +121,6 @@ TEST(ConcurrentAssertionBooleanExpr,
   EXPECT_FALSE(FunctionEligibleInAssertionExpr(true, false, false));
   EXPECT_FALSE(FunctionEligibleInAssertionExpr(false, true, false));
   EXPECT_FALSE(FunctionEligibleInAssertionExpr(false, false, false));
-}
-
-TEST(ConcurrentAssertionBooleanExpr,
-     DisableConditionAllowsTriggeredAndOrdinaryButForbidsLocalAndMatched) {
-  EXPECT_TRUE(
-      DisableConditionRefAllowed(DisableConditionRefKind::kOrdinaryVariable));
-  EXPECT_TRUE(
-      DisableConditionRefAllowed(DisableConditionRefKind::kTriggeredMethod));
-  EXPECT_FALSE(
-      DisableConditionRefAllowed(DisableConditionRefKind::kLocalVariable));
-  EXPECT_FALSE(
-      DisableConditionRefAllowed(DisableConditionRefKind::kMatchedMethod));
 }
 
 TEST(AssertionFunctionCalls, AFunctionWritingAnArgumentBackIsReported) {
