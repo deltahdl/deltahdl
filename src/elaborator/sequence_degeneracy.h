@@ -11,7 +11,6 @@ enum class SequenceMatchClass : uint8_t {
   kAdmitsBothEmptyAndNonempty,
 };
 
-bool IsDegenerate(SequenceMatchClass m);
 bool IsNondegenerate(SequenceMatchClass m);
 bool AdmitsAnyEmptyMatch(SequenceMatchClass m);
 

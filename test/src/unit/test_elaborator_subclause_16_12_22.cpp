@@ -89,9 +89,6 @@ TEST(Nondegeneracy, TheUsesTheRestrictionsAllowAreNotReported) {
 }
 
 TEST(Nondegeneracy, DegeneracyClassifications) {
-  EXPECT_TRUE(IsDegenerate(SequenceMatchClass::kAdmitsNoMatch));
-  EXPECT_TRUE(IsDegenerate(SequenceMatchClass::kAdmitsOnlyEmpty));
-  EXPECT_FALSE(IsDegenerate(SequenceMatchClass::kAdmitsAtLeastOneNonempty));
   EXPECT_TRUE(IsNondegenerate(SequenceMatchClass::kAdmitsAtLeastOneNonempty));
   EXPECT_FALSE(IsNondegenerate(SequenceMatchClass::kAdmitsNoMatch));
   EXPECT_FALSE(IsNondegenerate(SequenceMatchClass::kAdmitsOnlyEmpty));
@@ -139,7 +136,6 @@ TEST(Nondegeneracy, RuleCNonoverlappingAntecedentAllowsEmptyOnly) {
 }
 
 TEST(Nondegeneracy, MixedEmptyAndNonemptyIsNondegenerateButAdmitsEmpty) {
-  EXPECT_FALSE(IsDegenerate(SequenceMatchClass::kAdmitsBothEmptyAndNonempty));
   EXPECT_TRUE(IsNondegenerate(SequenceMatchClass::kAdmitsBothEmptyAndNonempty));
   EXPECT_TRUE(
       AdmitsAnyEmptyMatch(SequenceMatchClass::kAdmitsBothEmptyAndNonempty));

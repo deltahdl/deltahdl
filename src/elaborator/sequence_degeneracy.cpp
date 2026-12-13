@@ -2,11 +2,6 @@
 
 namespace delta {
 
-bool IsDegenerate(SequenceMatchClass m) {
-  return m == SequenceMatchClass::kAdmitsNoMatch ||
-         m == SequenceMatchClass::kAdmitsOnlyEmpty;
-}
-
 bool IsNondegenerate(SequenceMatchClass m) {
   return m == SequenceMatchClass::kAdmitsAtLeastOneNonempty ||
          m == SequenceMatchClass::kAdmitsBothEmptyAndNonempty;
