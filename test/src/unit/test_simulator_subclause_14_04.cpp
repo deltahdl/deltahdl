@@ -15,26 +15,6 @@ using namespace delta;
 
 namespace {
 
-TEST(ClockingSkewSim, PerSignalSkewOverride) {
-  ClockingManager cmgr;
-  ClockingBlock block;
-  block.name = "cb";
-  block.clock_signal = "clk";
-  block.clock_edge = Edge::kPosedge;
-  block.default_input_skew = SimTime{10};
-  block.default_output_skew = SimTime{10};
-
-  ClockingSignal sig;
-  sig.signal_name = "fast_in";
-  sig.direction = ClockingDir::kInput;
-  sig.skew = SimTime{2};
-  block.signals.push_back(sig);
-  cmgr.Register(block);
-
-  EXPECT_EQ(cmgr.GetInputSkew("cb", "fast_in").ticks, 2u);
-  EXPECT_EQ(cmgr.GetInputSkew("cb", "other").ticks, 10u);
-}
-
 TEST(ClockingSkewSim, InoutSignalDirection) {
   ClockingManager cmgr;
   ClockingBlock block;
@@ -50,7 +30,6 @@ TEST(ClockingSkewSim, InoutSignalDirection) {
   block.signals.push_back(sig);
   cmgr.Register(block);
 
-  EXPECT_EQ(cmgr.GetInputSkew("cb", "bidir").ticks, 2u);
   EXPECT_EQ(cmgr.GetOutputSkew("cb", "bidir").ticks, 3u);
 }
 
@@ -80,7 +59,7 @@ TEST(ClockingSkewSim, InputSkewSamplesBeforeClockEdge) {
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
 
-  auto sampled = cmgr.GetSampledValue("cb", "data_in");
+  auto sampled = SampledValueOf(cmgr, "cb", "data_in");
   EXPECT_EQ(sampled, 0xABu);
 }
 
@@ -102,7 +81,7 @@ TEST(ClockingSkewSim, OutputSkewDelaysDriveBySkewAmount) {
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&cmgr, &f]() {
-    cmgr.ScheduleOutputDrive("cb", "data_out", 0x77, f.ctx, f.scheduler);
+    DriveClockvar(cmgr, "cb", "data_out", 0x77, f.ctx, f.scheduler);
   };
   f.scheduler.ScheduleEvent(SimTime{10}, Region::kActive, ev);
 
@@ -157,7 +136,7 @@ TEST(ClockingSkewSim, ZeroOutputSkewDrivesInReNbaRegion) {
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&cmgr, &f]() {
-    cmgr.ScheduleOutputDrive("cb", "data_out", 0x42, f.ctx, f.scheduler);
+    DriveClockvar(cmgr, "cb", "data_out", 0x42, f.ctx, f.scheduler);
   };
   f.scheduler.ScheduleEvent(SimTime{10}, Region::kActive, ev);
   f.scheduler.Run();
@@ -203,7 +182,7 @@ TEST(ClockingSkewSim, OneStepInputSkewSamplesPreEdgeValue) {
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb", "step_in"), 0x11u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb", "step_in"), 0x11u);
   EXPECT_EQ(data->value.ToUint64(), 0x22u);
 }
 
@@ -235,7 +214,7 @@ TEST(ClockingSkewSim, ExplicitZeroInputSkewSampledAtClockEvent) {
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb", "z_in"), 0xCDu);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb", "z_in"), 0xCDu);
 }
 
 TEST(ClockingSkewSim, DefaultSkewValues) {
@@ -254,7 +233,6 @@ TEST(ClockingSkewSim, DefaultSkewValues) {
   block.signals.push_back(sig);
   cmgr.Register(block);
 
-  EXPECT_EQ(cmgr.GetInputSkew("cb", "data").ticks, 0u);
   EXPECT_EQ(cmgr.GetOutputSkew("cb", "data").ticks, 0u);
 }
 

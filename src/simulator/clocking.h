@@ -12,7 +12,6 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
-#include "simulator/net.h"
 
 namespace delta {
 
@@ -27,18 +26,12 @@ Region SynchronousDriveRegion();
 SimTime SynchronousDriveEffectiveTime(SimTime now, bool event_now,
                                       SimTime next_event_time, SimTime skew);
 
-DriverStrength ClockvarNetDriverStrength();
-
-Logic4Vec MakeClockvarNetDriverInit(Arena& arena, uint32_t width);
-
 struct ClockingValue {
   uint32_t width = 0;
   std::vector<Logic4Word> words;
 
   static ClockingValue Of(const Logic4Vec& v);
-  static ClockingValue Known(uint64_t value);
   Logic4Vec ToVec(Arena& arena) const;
-  uint64_t Low() const;
 };
 
 struct ClockvarDrive {
@@ -103,15 +96,8 @@ class ClockingManager {
   const ClockingBlock* Find(std::string_view name) const;
   const ClockingBlock* FindInScope(std::string_view name,
                                    const SimContext& ctx) const;
-  SimTime GetInputSkew(std::string_view block_name,
-                       std::string_view signal_name) const;
   SimTime GetOutputSkew(std::string_view block_name,
                         std::string_view signal_name) const;
-  uint64_t GetSampledValue(std::string_view block_name,
-                           std::string_view signal_name) const;
-  void ScheduleOutputDrive(std::string_view block_name,
-                           std::string_view signal_name, uint64_t value,
-                           SimContext& ctx, Scheduler& sched);
   void ScheduleOutputDrive(const ClockvarDrive& drive, SimContext& ctx,
                            Scheduler& sched);
   void ScheduleCycleDelayedDrive(const ClockvarDrive& drive, SimContext& ctx,
@@ -121,8 +107,6 @@ class ClockingManager {
     return "$clockvar." + std::string(block_name) + "." +
            std::string(signal_name);
   }
-  void SampleInput(std::string_view block_name, std::string_view signal_name,
-                   uint64_t value);
   void SampleInputValue(std::string_view block_name,
                         std::string_view signal_name, ClockingValue value);
   const ClockingValue* GetSampledVec(std::string_view block_name,
@@ -133,10 +117,8 @@ class ClockingManager {
   }
   static Logic4Vec EvalClockvarExpr(const ClockingBlock& block,
                                     const ClockingSignal& sig, SimContext& ctx);
-  uint32_t Count() const { return static_cast<uint32_t>(blocks_.size()); }
 
   void SetDefaultClocking(std::string_view name) { default_clocking_ = name; }
-  std::string_view GetDefaultClocking() const { return default_clocking_; }
   void SetScopeDefaultClocking(std::string_view inst_prefix,
                                std::string_view name) {
     scope_default_clocking_[std::string(inst_prefix)] = name;
@@ -144,16 +126,12 @@ class ClockingManager {
   std::string_view DefaultClockingFor(const SimContext& ctx) const;
 
   void SetGlobalClocking(std::string_view name) { global_clocking_ = name; }
-  std::string_view GetGlobalClocking() const { return global_clocking_; }
 
   void SetBlockEventVar(std::string_view block_name, Variable* var);
   bool IsBlockEventVar(const Variable* var) const;
 
   using EdgeCallback = std::function<bool()>;
   void RegisterEdgeWait(std::string_view block_name, EdgeCallback wait);
-
-  void RegisterEdgeCallback(std::string_view block_name, SimContext& ctx,
-                            Scheduler& sched, std::function<void()> cb);
 
   void NotifyBlockEvent(std::string_view block_name);
   void InvokeEdgeCallbacks(std::string_view block_name);
@@ -164,9 +142,6 @@ class ClockingManager {
 
   bool ZeroCycleDelayProceeds(std::string_view block_name, SimTime now) const;
 
-  Variable* ResolveClockingMember(std::string_view block_name,
-                                  std::string_view signal_name,
-                                  SimContext& ctx) const;
   Variable* ClockvarVariable(const ClockingBlock& block,
                              std::string_view signal_name,
                              SimContext& ctx) const;

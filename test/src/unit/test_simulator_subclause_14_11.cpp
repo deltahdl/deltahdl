@@ -35,7 +35,7 @@ struct DefaultClockingOnClk {
 
 TEST(CycleDelaySim, EdgeCallbackCountsThreeEdges) {
   DefaultClockingOnClk run;
-  EXPECT_EQ(run.cmgr.GetDefaultClocking(), "cb");
+  EXPECT_EQ(run.cmgr.DefaultClockingFor(run.f.ctx), "cb");
 
   SchedulePosedge(run.f, run.clk, 10);
   ScheduleNegedge(run.f, run.clk, 15);
@@ -44,8 +44,7 @@ TEST(CycleDelaySim, EdgeCallbackCountsThreeEdges) {
   SchedulePosedge(run.f, run.clk, 30);
 
   uint32_t edge_count = 0;
-  run.cmgr.RegisterEdgeCallback("cb", run.f.ctx, run.f.scheduler,
-                                [&edge_count]() { edge_count++; });
+  CallOnEveryClockingEvent(run.cmgr, "cb", [&edge_count]() { edge_count++; });
 
   run.cmgr.Attach(run.f.ctx, run.f.scheduler);
   run.f.scheduler.Run();
@@ -53,6 +52,7 @@ TEST(CycleDelaySim, EdgeCallbackCountsThreeEdges) {
 }
 
 TEST(CycleDelaySim, DefaultClockingRegistered) {
+  ClockingSimFixture f;
   ClockingManager cmgr;
   ClockingBlock block;
   block.name = "bus";
@@ -61,7 +61,7 @@ TEST(CycleDelaySim, DefaultClockingRegistered) {
   cmgr.Register(block);
 
   cmgr.SetDefaultClocking("bus");
-  EXPECT_EQ(cmgr.GetDefaultClocking(), "bus");
+  EXPECT_EQ(cmgr.DefaultClockingFor(f.ctx), "bus");
   EXPECT_NE(cmgr.Find("bus"), nullptr);
 }
 

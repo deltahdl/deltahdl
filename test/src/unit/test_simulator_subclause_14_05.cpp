@@ -28,7 +28,7 @@ TEST(ClockingHierExprSim, HierarchicalSignalSampled) {
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
 
-  auto sampled = cmgr.GetSampledValue("cb", "data_in");
+  auto sampled = SampledValueOf(cmgr, "cb", "data_in");
   EXPECT_EQ(sampled, 0xCCu);
 }
 
@@ -53,11 +53,11 @@ TEST(ClockingHierExprSim, InoutHierSignalBidirectional) {
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb", "bidir"), 0xEEu);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb", "bidir"), 0xEEu);
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&cmgr, &f]() {
-    cmgr.ScheduleOutputDrive("cb", "bidir", 0x11, f.ctx, f.scheduler);
+    DriveClockvar(cmgr, "cb", "bidir", 0x11, f.ctx, f.scheduler);
   };
   f.scheduler.ScheduleEvent(SimTime{20}, Region::kActive, ev);
   f.scheduler.Run();

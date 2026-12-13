@@ -30,7 +30,6 @@ TEST(SignalMultiBlockSim, TwoBlocksRegistered) {
   block2.default_output_skew = SimTime{5};
   cmgr.Register(block2);
 
-  EXPECT_EQ(cmgr.Count(), 2u);
   EXPECT_NE(cmgr.Find("cb_fast"), nullptr);
   EXPECT_NE(cmgr.Find("cb_slow"), nullptr);
   EXPECT_EQ(cmgr.Find("cb_fast")->clock_edge, Edge::kPosedge);
@@ -75,8 +74,8 @@ TEST(SignalMultiBlockSim, SameSignalInTwoBlocksSampled) {
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb1", "data"), 0xAAu);
-  EXPECT_EQ(cmgr.GetSampledValue("cb2", "data"), 0xAAu);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb1", "data"), 0xAAu);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb2", "data"), 0xAAu);
 }
 
 TEST(SignalMultiBlockSim, SharedClockBothBlocksTriggered) {
@@ -119,8 +118,8 @@ TEST(SignalMultiBlockSim, SharedClockBothBlocksTriggered) {
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb1", "sig_a"), 0x11u);
-  EXPECT_EQ(cmgr.GetSampledValue("cb2", "sig_b"), 0x22u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb1", "sig_a"), 0x11u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb2", "sig_b"), 0x22u);
 }
 
 TEST(SignalMultiBlockSim, SharedNegedgeClockBothBlocksTriggered) {
@@ -163,8 +162,8 @@ TEST(SignalMultiBlockSim, SharedNegedgeClockBothBlocksTriggered) {
   ScheduleNegedge(f, clk, 10);
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb1", "sig_a"), 0x11u);
-  EXPECT_EQ(cmgr.GetSampledValue("cb2", "sig_b"), 0x22u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb1", "sig_a"), 0x11u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb2", "sig_b"), 0x22u);
 }
 
 TEST(SignalMultiBlockSim, DifferentClockBlockNotSynchronized) {
@@ -223,9 +222,9 @@ TEST(SignalMultiBlockSim, DifferentClockBlockNotSynchronized) {
   SchedulePosedge(f, clk_a, 10);
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb1", "sig_a"), 0x11u);
-  EXPECT_EQ(cmgr.GetSampledValue("cb2", "sig_b"), 0x22u);
-  EXPECT_EQ(cmgr.GetSampledValue("cb3", "sig_c"), 0u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb1", "sig_a"), 0x11u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb2", "sig_b"), 0x22u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb3", "sig_c"), 0u);
 }
 
 TEST(SignalMultiBlockSim, SameClockSignalOppositeEdgesNotShared) {
@@ -268,8 +267,8 @@ TEST(SignalMultiBlockSim, SameClockSignalOppositeEdgesNotShared) {
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb_pos", "sig_p"), 0x44u);
-  EXPECT_EQ(cmgr.GetSampledValue("cb_neg", "sig_n"), 0u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb_pos", "sig_p"), 0x44u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb_neg", "sig_n"), 0u);
 }
 
 TEST(SignalMultiBlockSim, BlocksOnOneClockShareItsEventsFromSource) {

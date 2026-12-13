@@ -24,13 +24,13 @@ TEST(ClockingScopeSim, BlockPersistsAcrossClockEdges) {
 
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
-  EXPECT_EQ(cmgr.GetSampledValue("cb", "data"), 0x10u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb", "data"), 0x10u);
 
   data->value = MakeLogic4VecVal(f.arena, 8, 0x20);
   ScheduleNegedge(f, clk, 15);
   SchedulePosedge(f, clk, 20);
   f.scheduler.Run();
-  EXPECT_EQ(cmgr.GetSampledValue("cb", "data"), 0x20u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb", "data"), 0x20u);
 }
 
 TEST(ClockingScopeSim, ABlockOfAnAutomaticModuleKeepsItsSamplesStatically) {

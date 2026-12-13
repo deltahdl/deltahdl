@@ -141,7 +141,7 @@ TEST(ClockingConcurrentAssertion, AllNamingsObserveTheSameBlockSample) {
 
   EXPECT_EQ(naming1.ToUint64(), 1u);
   EXPECT_EQ(naming2.ToUint64(), naming1.ToUint64());
-  EXPECT_EQ(naming1.ToUint64(), mgr->GetSampledValue("cb", "a"));
+  EXPECT_EQ(naming1.ToUint64(), SampledValueOf(*mgr, "cb", "a"));
 }
 
 TEST(ClockingConcurrentAssertion, ZeroBlockSampleInAssertionOverridesLive) {

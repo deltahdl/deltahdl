@@ -27,9 +27,9 @@ TEST(SyncEventSim, SampledValueUsedInSyncContext) {
 
   uint64_t sampled_at_event = 0;
   uint64_t live_at_event = 0;
-  cmgr.RegisterEdgeCallback("cb", f.ctx, f.scheduler, [&]() {
+  CallOnEveryClockingEvent(cmgr, "cb", [&]() {
     data->value = MakeLogic4VecVal(f.arena, 8, 0xFF);
-    sampled_at_event = cmgr.GetSampledValue("cb", "data");
+    sampled_at_event = SampledValueOf(cmgr, "cb", "data");
     live_at_event = data->value.ToUint64();
   });
 
@@ -58,7 +58,9 @@ TEST(SyncEventSim, ResolveClockingMemberVariable) {
   block.signals.push_back(sig);
   cmgr.Register(block);
 
-  auto* resolved = cmgr.ResolveClockingMember("cb", "data", f.ctx);
+  const auto* found = cmgr.FindInScope("cb", f.ctx);
+  ASSERT_NE(found, nullptr);
+  auto* resolved = cmgr.ClockvarVariable(*found, "data", f.ctx);
   ASSERT_NE(resolved, nullptr);
   EXPECT_EQ(resolved->value.ToUint64(), 0x55u);
 }
@@ -66,8 +68,7 @@ TEST(SyncEventSim, ResolveClockingMemberVariable) {
 TEST(SyncEventSim, ResolveClockingMemberUnknownBlock) {
   ClockingSimFixture f;
   ClockingManager cmgr;
-  auto* resolved = cmgr.ResolveClockingMember("nonexistent", "data", f.ctx);
-  EXPECT_EQ(resolved, nullptr);
+  EXPECT_EQ(cmgr.FindInScope("nonexistent", f.ctx), nullptr);
 }
 
 TEST(SyncEventSim, ResolveClockingMemberUnknownSignal) {
@@ -79,8 +80,9 @@ TEST(SyncEventSim, ResolveClockingMemberUnknownSignal) {
   block.clock_edge = Edge::kPosedge;
   cmgr.Register(block);
 
-  auto* resolved = cmgr.ResolveClockingMember("cb", "nonexistent", f.ctx);
-  EXPECT_EQ(resolved, nullptr);
+  const auto* found = cmgr.FindInScope("cb", f.ctx);
+  ASSERT_NE(found, nullptr);
+  EXPECT_EQ(cmgr.ClockvarVariable(*found, "nonexistent", f.ctx), nullptr);
 }
 
 TEST(SyncEventSim, SlicedClockingInputUsesSynchronousBitAtFixedIndex) {
@@ -100,13 +102,13 @@ TEST(SyncEventSim, SlicedClockingInputUsesSynchronousBitAtFixedIndex) {
   ScheduleNegedge(f, clk, 10);
   f.scheduler.Run();
 
-  uint64_t snapshot = cmgr.GetSampledValue("dom", "sign");
+  uint64_t snapshot = SampledValueOf(cmgr, "dom", "sign");
   uint64_t sync_bit = (snapshot >> kCapturedIndex) & 1U;
 
   sign->value = MakeLogic4VecVal(f.arena, 4, 0b0000);
   const uint32_t kReindexed = 3;
 
-  EXPECT_EQ(cmgr.GetSampledValue("dom", "sign"), 0b1010u);
+  EXPECT_EQ(SampledValueOf(cmgr, "dom", "sign"), 0b1010u);
   EXPECT_EQ(sync_bit, 1u);
   uint64_t live_reindexed_bit = (sign->value.ToUint64() >> kReindexed) & 1U;
   EXPECT_NE(sync_bit, live_reindexed_bit);
@@ -125,8 +127,9 @@ TEST(SyncEventSim, ResolveClockingMemberMissingBackingVariable) {
   block.signals.push_back(sig);
   cmgr.Register(block);
 
-  auto* resolved = cmgr.ResolveClockingMember("cb", "data", f.ctx);
-  EXPECT_EQ(resolved, nullptr);
+  const auto* found = cmgr.FindInScope("cb", f.ctx);
+  ASSERT_NE(found, nullptr);
+  EXPECT_EQ(cmgr.ClockvarVariable(*found, "data", f.ctx), nullptr);
 }
 
 TEST(SyncEventSim, InoutClockingSignalSampledAsSynchronousValue) {
@@ -143,7 +146,7 @@ TEST(SyncEventSim, InoutClockingSignalSampledAsSynchronousValue) {
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb", "data"), 0x3Cu);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb", "data"), 0x3Cu);
 }
 
 TEST(SyncEventSim, OutputClockingSignalHasNoSynchronousValue) {
@@ -160,7 +163,7 @@ TEST(SyncEventSim, OutputClockingSignalHasNoSynchronousValue) {
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb", "data"), 0u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb", "data"), 0u);
 }
 
 TEST(ClockvarEventSim, EventControlOnAClockvarWakesAtItsSample) {

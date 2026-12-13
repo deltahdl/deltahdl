@@ -27,7 +27,7 @@ TEST(InputSamplingSim, PosedgeSamplesCurrentValue) {
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb", "data_in"), 0xABu);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb", "data_in"), 0xABu);
 }
 
 TEST(InputSamplingSim, NegedgeSamplesCurrentValue) {
@@ -53,7 +53,7 @@ TEST(InputSamplingSim, SampledValueUpdatesAcrossEdges) {
   SchedulePosedge(f, clk, 20);
 
   f.scheduler.Run();
-  EXPECT_EQ(cmgr.GetSampledValue("cb", "data"), 0x22u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb", "data"), 0x22u);
 }
 
 TEST(InputSamplingSim, ZeroSkewInputSamplesInObservedRegion) {
@@ -71,7 +71,7 @@ TEST(InputSamplingSim, ZeroSkewInputSamplesInObservedRegion) {
 
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb", "data"), 0x20u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb", "data"), 0x20u);
 }
 
 TEST(InputSamplingSim, NonZeroSkewInputDoesNotSampleSameStepActiveUpdate) {
@@ -101,7 +101,7 @@ TEST(InputSamplingSim, NonZeroSkewInputDoesNotSampleSameStepActiveUpdate) {
 
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb", "data"), 0x10u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb", "data"), 0x10u);
 }
 
 TEST(InputSamplingSim, ClockvarReadStaysFrozenBetweenEdges) {
@@ -168,8 +168,8 @@ TEST(InputSamplingSim, SameSignalInMultipleBlocks) {
 
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb1", "data"), 0x11u);
-  EXPECT_EQ(cmgr.GetSampledValue("cb2", "data"), 0x22u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb1", "data"), 0x11u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb2", "data"), 0x22u);
 }
 
 TEST(InputSamplingSim, InoutSignalSampledAsInput) {
@@ -183,7 +183,7 @@ TEST(InputSamplingSim, InoutSignalSampledAsInput) {
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();
 
-  EXPECT_EQ(cmgr.GetSampledValue("cb", "data"), 0x55u);
+  EXPECT_EQ(SampledValueOf(cmgr, "cb", "data"), 0x55u);
 }
 
 TEST(InputSamplingSim, SampledBeforeBlockEventFires) {
@@ -195,10 +195,9 @@ TEST(InputSamplingSim, SampledBeforeBlockEventFires) {
       f, cmgr, {"cb", Edge::kPosedge, {0}, {0}, "data", ClockingDir::kInput});
 
   uint64_t value_seen_in_callback = 0;
-  cmgr.RegisterEdgeCallback(
-      "cb", f.ctx, f.scheduler, [&cmgr, &value_seen_in_callback]() {
-        value_seen_in_callback = cmgr.GetSampledValue("cb", "data");
-      });
+  CallOnEveryClockingEvent(cmgr, "cb", [&cmgr, &value_seen_in_callback]() {
+    value_seen_in_callback = SampledValueOf(cmgr, "cb", "data");
+  });
 
   SchedulePosedge(f, clk, 10);
   f.scheduler.Run();

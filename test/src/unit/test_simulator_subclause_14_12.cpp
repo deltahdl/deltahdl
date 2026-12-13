@@ -12,8 +12,9 @@ using namespace delta;
 namespace {
 
 TEST(DefaultClockingSim, SetAndGetDefaultClocking) {
+  ClockingSimFixture f;
   ClockingManager cmgr;
-  EXPECT_TRUE(cmgr.GetDefaultClocking().empty());
+  EXPECT_TRUE(cmgr.DefaultClockingFor(f.ctx).empty());
 
   ClockingBlock block;
   block.name = "sys_cb";
@@ -24,7 +25,7 @@ TEST(DefaultClockingSim, SetAndGetDefaultClocking) {
   cmgr.Register(block);
 
   cmgr.SetDefaultClocking("sys_cb");
-  EXPECT_EQ(cmgr.GetDefaultClocking(), "sys_cb");
+  EXPECT_EQ(cmgr.DefaultClockingFor(f.ctx), "sys_cb");
 
   const auto* found = cmgr.Find("sys_cb");
   ASSERT_NE(found, nullptr);

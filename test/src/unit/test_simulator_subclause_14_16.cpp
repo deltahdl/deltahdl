@@ -9,7 +9,6 @@
 #include "helpers_reported_error.h"
 #include "parser/ast_stmt.h"
 #include "simulator/clocking.h"
-#include "simulator/net.h"
 #include "simulator/variable.h"
 
 using namespace delta;
@@ -40,7 +39,7 @@ TEST(SyncDriveSim, OutputDriveZeroSkewSchedulesReNBA) {
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&cmgr, &f]() {
-    cmgr.ScheduleOutputDrive("cb", "out_data", 0xFE, f.ctx, f.scheduler);
+    DriveClockvar(cmgr, "cb", "out_data", 0xFE, f.ctx, f.scheduler);
   };
   f.scheduler.ScheduleEvent(SimTime{5}, Region::kActive, ev);
   f.scheduler.Run();
@@ -66,7 +65,7 @@ TEST(SyncDriveSim, OutputDriveWithNonzeroSkew) {
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&cmgr, &f]() {
-    cmgr.ScheduleOutputDrive("cb", "data_out", 0x55, f.ctx, f.scheduler);
+    DriveClockvar(cmgr, "cb", "data_out", 0x55, f.ctx, f.scheduler);
   };
   f.scheduler.ScheduleEvent(SimTime{10}, Region::kActive, ev);
   f.scheduler.Run();
@@ -98,8 +97,8 @@ TEST(SyncDriveSim, LastDriveWinsInSameTimestep) {
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&cmgr, &f]() {
-    cmgr.ScheduleOutputDrive("cb", "nibble", 0x05, f.ctx, f.scheduler);
-    cmgr.ScheduleOutputDrive("cb", "nibble", 0x03, f.ctx, f.scheduler);
+    DriveClockvar(cmgr, "cb", "nibble", 0x05, f.ctx, f.scheduler);
+    DriveClockvar(cmgr, "cb", "nibble", 0x03, f.ctx, f.scheduler);
   };
   f.scheduler.ScheduleEvent(SimTime{5}, Region::kActive, ev);
   f.scheduler.Run();
@@ -121,19 +120,26 @@ TEST(SyncDriveSim, NonCoincidentDriveDefersToNextClockingEvent) {
             uint64_t{22});
 }
 
-TEST(SyncDriveSim, ClockvarNetDriverHasStrongStrength) {
-  DriverStrength ds = ClockvarNetDriverStrength();
-  EXPECT_EQ(ds.s0, Strength::kStrong);
-  EXPECT_EQ(ds.s1, Strength::kStrong);
-}
-
-TEST(SyncDriveSim, ClockvarNetDriverInitIsHighZ) {
-  ClockingSimFixture f;
-  Logic4Vec v = MakeClockvarNetDriverInit(f.arena, 8);
-  ASSERT_GT(v.nwords, 0u);
-  EXPECT_FALSE(v.IsKnown());
-  EXPECT_EQ(v.words[0].aval, 0u);
-  EXPECT_EQ(v.words[0].bval, 0xFFu);
+TEST(SyncDriveSim, AClockvarsNetDriverStartsAtZAndDrivesWithStrongStrength) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module m;\n"
+                       "  logic clk = 0;\n"
+                       "  always #5 clk = ~clk;\n"
+                       "  tri1 w;\n"
+                       "  clocking cb @(posedge clk);\n"
+                       "    output w;\n"
+                       "  endclocking\n"
+                       "  initial begin\n"
+                       "    #1 $display(\"%b\", w);\n"
+                       "    @(cb);\n"
+                       "    cb.w <= 1'b0;\n"
+                       "    #1 $display(\"%b\", w);\n"
+                       "    $finish;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n0\n$finish at time 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 TEST(SyncDriveSim, SynchronousDriveFromSourceDrivesTheSignal) {

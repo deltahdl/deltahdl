@@ -105,7 +105,7 @@ TEST(ClockingBlockEventSim, EdgeCallbackInvokedOnPosedge) {
   RegisterClockBlock(cmgr, "cb", "clk", Edge::kPosedge);
 
   uint32_t count = 0;
-  cmgr.RegisterEdgeCallback("cb", f.ctx, f.scheduler, [&count]() { count++; });
+  CallOnEveryClockingEvent(cmgr, "cb", [&count]() { count++; });
   cmgr.Attach(f.ctx, f.scheduler);
 
   SchedulePosedge(f, clk, 10);
@@ -267,7 +267,7 @@ TEST(ClockingEventSim, PosedgeBlockFiresOncePerPosedgeOnAnUnwatchedClock) {
   cmgr.Attach(f.ctx, f.scheduler);
 
   int fired = 0;
-  cmgr.RegisterEdgeCallback("cb", f.ctx, f.scheduler, [&fired]() { ++fired; });
+  CallOnEveryClockingEvent(cmgr, "cb", [&fired]() { ++fired; });
 
   ScheduleClockValue(f, clk, 1, 10);
   ScheduleClockValue(f, clk, 0, 20);
@@ -287,7 +287,7 @@ TEST(ClockingEventSim, NegedgeBlockFiresOnTheFallOfAnUnwatchedClock) {
   cmgr.Attach(f.ctx, f.scheduler);
 
   int fired = 0;
-  cmgr.RegisterEdgeCallback("cb", f.ctx, f.scheduler, [&fired]() { ++fired; });
+  CallOnEveryClockingEvent(cmgr, "cb", [&fired]() { ++fired; });
 
   ScheduleClockValue(f, clk, 1, 10);
   ScheduleClockValue(f, clk, 0, 20);
@@ -357,7 +357,6 @@ TEST(ClockingBlockEventSim, ClockingManagerIsInstalledForADesignWithABlock) {
   ASSERT_NE(design, nullptr);
   LowerAndRun(design, f);
   ASSERT_NE(f.ctx.GetClockingManager(), nullptr);
-  EXPECT_EQ(f.ctx.GetClockingManager()->Count(), 1u);
   EXPECT_NE(f.ctx.GetClockingManager()->Find("cb"), nullptr);
 }
 

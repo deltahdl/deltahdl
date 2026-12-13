@@ -17,7 +17,6 @@
 #include "parser/ast_stmt.h"
 #include "simulator/evaluation.h"
 #include "simulator/instance_prefix_override.h"
-#include "simulator/net.h"
 #include "simulator/process.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
@@ -36,34 +35,10 @@ SimTime SynchronousDriveEffectiveTime(SimTime now, bool event_now,
   return governing_event + skew;
 }
 
-DriverStrength ClockvarNetDriverStrength() {
-  return DriverStrength{Strength::kStrong, Strength::kStrong};
-}
-
-Logic4Vec MakeClockvarNetDriverInit(Arena& arena, uint32_t width) {
-  Logic4Vec v = MakeLogic4Vec(arena, width);
-  uint32_t remaining = width;
-  for (uint32_t i = 0; i < v.nwords; ++i) {
-    uint32_t bits = remaining >= 64 ? 64 : remaining;
-    uint64_t mask = (bits == 64) ? ~uint64_t{0} : ((uint64_t{1} << bits) - 1);
-    v.words[i].aval = 0;
-    v.words[i].bval = mask;
-    remaining -= bits;
-  }
-  return v;
-}
-
 ClockingValue ClockingValue::Of(const Logic4Vec& v) {
   ClockingValue held;
   held.width = v.width;
   held.words.assign(v.words, v.words + v.nwords);
-  return held;
-}
-
-ClockingValue ClockingValue::Known(uint64_t value) {
-  ClockingValue held;
-  held.width = 64;
-  held.words.push_back(Logic4Word{value, 0});
   return held;
 }
 
@@ -72,10 +47,6 @@ Logic4Vec ClockingValue::ToVec(Arena& arena) const {
   for (uint32_t i = 0; i < v.nwords && i < words.size(); ++i)
     v.words[i] = words[i];
   return v;
-}
-
-uint64_t ClockingValue::Low() const {
-  return words.empty() ? 0 : words[0].aval & ~words[0].bval;
 }
 
 std::string ClockingSignalName(std::string_view inst_prefix,
@@ -136,15 +107,6 @@ const ClockingBlock* ClockingManager::FindInScope(std::string_view name,
   if (const auto* block = Find(kInstPrefix + std::string(name))) return block;
   if (const auto* block = Find(name)) return block;
   return Find(ctx.RootedStorageKey(name));
-}
-
-SimTime ClockingManager::GetInputSkew(std::string_view block_name,
-                                      std::string_view signal_name) const {
-  const auto* block = Find(block_name);
-  if (block == nullptr) return SimTime{0};
-  const auto* sig = FindSignal(*block, signal_name);
-  if (sig != nullptr && sig->skew.ticks != 0) return sig->skew;
-  return block->default_input_skew;
 }
 
 SimTime ClockingManager::GetOutputSkew(std::string_view block_name,
@@ -392,12 +354,6 @@ const ClockingValue* ClockingManager::EdgeSample(
   return it != edge_samples_.end() ? &it->second : nullptr;
 }
 
-void ClockingManager::SampleInput(std::string_view block_name,
-                                  std::string_view signal_name,
-                                  uint64_t value) {
-  SampleInputValue(block_name, signal_name, ClockingValue::Known(value));
-}
-
 static bool WriteDrivenValue(Variable* var, const ClockingValue& held) {
   bool changed = false;
   for (uint32_t i = 0; i < var->value.nwords; ++i) {
@@ -430,21 +386,6 @@ const ClockingValue* ClockingManager::GetSampledVec(
   auto it =
       sampled_values_.find({std::string(block_name), std::string(signal_name)});
   return it != sampled_values_.end() ? &it->second : nullptr;
-}
-
-uint64_t ClockingManager::GetSampledValue(std::string_view block_name,
-                                          std::string_view signal_name) const {
-  const ClockingValue* held = GetSampledVec(block_name, signal_name);
-  return held != nullptr ? held->Low() : 0;
-}
-
-void ClockingManager::ScheduleOutputDrive(std::string_view block_name,
-                                          std::string_view signal_name,
-                                          uint64_t value, SimContext& ctx,
-                                          Scheduler& sched) {
-  ScheduleOutputDrive(
-      ClockvarDrive{block_name, signal_name, ClockingValue::Known(value)}, ctx,
-      sched);
 }
 
 void ClockingManager::ScheduleOutputDrive(const ClockvarDrive& drive,
@@ -552,15 +493,6 @@ void ClockingManager::RegisterEdgeWait(std::string_view block_name,
   edge_callbacks_[std::string(block_name)].push_back(std::move(wait));
 }
 
-void ClockingManager::RegisterEdgeCallback(std::string_view block_name,
-                                           SimContext&, Scheduler&,
-                                           std::function<void()> cb) {
-  RegisterEdgeWait(block_name, [cb = std::move(cb)]() {
-    cb();
-    return true;
-  });
-}
-
 void ClockingManager::MarkBlockEventTime(std::string_view block_name,
                                          SimTime t) {
   last_event_time_[std::string(block_name)] = t;
@@ -599,14 +531,6 @@ const ClockingSignal* ClockingManager::FindSignal(
     if (sig.signal_name == signal_name) return &sig;
   }
   return nullptr;
-}
-
-Variable* ClockingManager::ResolveClockingMember(std::string_view block_name,
-                                                 std::string_view signal_name,
-                                                 SimContext& ctx) const {
-  const auto* block = FindInScope(block_name, ctx);
-  return block != nullptr ? ClockvarVariable(*block, signal_name, ctx)
-                          : nullptr;
 }
 
 Variable* ClockingManager::ClockvarVariable(const ClockingBlock& block,

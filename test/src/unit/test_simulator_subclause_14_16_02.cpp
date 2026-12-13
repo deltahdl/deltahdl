@@ -7,7 +7,6 @@
 #include "helpers_clocking.h"
 #include "parser/ast_stmt.h"
 #include "simulator/clocking.h"
-#include "simulator/net.h"
 #include "simulator/variable.h"
 
 using namespace delta;
@@ -33,9 +32,9 @@ TEST(SyncDriveSignals, LastDriveInSameReNBAWinsAtClockingEvent) {
       f, cmgr,
       {"pe", Edge::kPosedge, {0}, {0}, "nibble", ClockingDir::kOutput});
 
-  cmgr.RegisterEdgeCallback("pe", f.ctx, f.scheduler, [&]() {
-    cmgr.ScheduleOutputDrive("pe", "nibble", 0x5, f.ctx, f.scheduler);
-    cmgr.ScheduleOutputDrive("pe", "nibble", 0x3, f.ctx, f.scheduler);
+  CallOnEveryClockingEvent(cmgr, "pe", [&]() {
+    DriveClockvar(cmgr, "pe", "nibble", 0x5, f.ctx, f.scheduler);
+    DriveClockvar(cmgr, "pe", "nibble", 0x3, f.ctx, f.scheduler);
   });
 
   SchedulePosedge(f, clk, 10);
@@ -58,8 +57,8 @@ TEST(SyncDriveSignals, LastDriveInSameReNBAWinsBetweenClockingEvents) {
 
   auto* ev = f.scheduler.GetEventPool().Acquire();
   ev->callback = [&]() {
-    cmgr.ScheduleOutputDrive("pe", "nibble", 0x5, f.ctx, f.scheduler);
-    cmgr.ScheduleOutputDrive("pe", "nibble", 0x3, f.ctx, f.scheduler);
+    DriveClockvar(cmgr, "pe", "nibble", 0x5, f.ctx, f.scheduler);
+    DriveClockvar(cmgr, "pe", "nibble", 0x3, f.ctx, f.scheduler);
   };
   f.scheduler.ScheduleEvent(SimTime{7}, Region::kActive, ev);
   f.scheduler.Run();
@@ -79,12 +78,12 @@ TEST(SyncDriveSignals, DrivesAtDifferentCyclesMatureIndependently) {
       f, cmgr, {"cb", Edge::kPosedge, {0}, {0}, "v", ClockingDir::kOutput});
 
   int events = 0;
-  cmgr.RegisterEdgeCallback("cb", f.ctx, f.scheduler, [&]() {
+  CallOnEveryClockingEvent(cmgr, "cb", [&]() {
     ++events;
     if (events == 1)
-      cmgr.ScheduleOutputDrive("cb", "v", 0xAA, f.ctx, f.scheduler);
+      DriveClockvar(cmgr, "cb", "v", 0xAA, f.ctx, f.scheduler);
     else if (events == 2)
-      cmgr.ScheduleOutputDrive("cb", "v", 0xBB, f.ctx, f.scheduler);
+      DriveClockvar(cmgr, "cb", "v", 0xBB, f.ctx, f.scheduler);
   });
 
   uint64_t after_first = 0;
@@ -131,11 +130,11 @@ TEST(SyncDriveSignals, SharedOutputAcrossBlocksTakesMostRecentDrive) {
 
   cmgr.Attach(f.ctx, f.scheduler);
 
-  cmgr.RegisterEdgeCallback("pe", f.ctx, f.scheduler, [&]() {
-    cmgr.ScheduleOutputDrive("pe", "j", 0x11, f.ctx, f.scheduler);
+  CallOnEveryClockingEvent(cmgr, "pe", [&]() {
+    DriveClockvar(cmgr, "pe", "j", 0x11, f.ctx, f.scheduler);
   });
-  cmgr.RegisterEdgeCallback("ne", f.ctx, f.scheduler, [&]() {
-    cmgr.ScheduleOutputDrive("ne", "j", 0x22, f.ctx, f.scheduler);
+  CallOnEveryClockingEvent(cmgr, "ne", [&]() {
+    DriveClockvar(cmgr, "ne", "j", 0x22, f.ctx, f.scheduler);
   });
 
   uint64_t after_posedge = 0;
@@ -161,8 +160,8 @@ TEST(SyncDriveSignals, ProceduralValueHeldUntilSynchronousDrive) {
   SetupClockingBlock(
       f, cmgr, {"cb", Edge::kPosedge, {0}, {0}, "v", ClockingDir::kOutput});
 
-  cmgr.RegisterEdgeCallback("cb", f.ctx, f.scheduler, [&]() {
-    cmgr.ScheduleOutputDrive("cb", "v", 0x77, f.ctx, f.scheduler);
+  CallOnEveryClockingEvent(cmgr, "cb", [&]() {
+    DriveClockvar(cmgr, "cb", "v", 0x77, f.ctx, f.scheduler);
   });
 
   auto* proc = f.scheduler.GetEventPool().Acquire();
@@ -180,29 +179,6 @@ TEST(SyncDriveSignals, ProceduralValueHeldUntilSynchronousDrive) {
   EXPECT_EQ(after_drive, 0x77u);
 }
 
-TEST(SyncDriveSignals, MultipleClockingOutputsOnNetResolveByNetType) {
-  ClockingSimFixture f;
-  auto* n = f.ctx.CreateVariable("n", 4);
-  n->value = MakeLogic4VecVal(f.arena, 4, 0);
-
-  Net net;
-  net.resolved = n;
-  net.drivers.push_back(MakeLogic4VecVal(f.arena, 4, 0b0001));
-  net.drivers.push_back(MakeLogic4VecVal(f.arena, 4, 0b0001));
-  net.drivers.push_back(MakeLogic4VecVal(f.arena, 4, 0b0000));
-  net.driver_strengths.push_back(ClockvarNetDriverStrength());
-  net.driver_strengths.push_back(ClockvarNetDriverStrength());
-  net.driver_strengths.push_back(ClockvarNetDriverStrength());
-
-  net.type = NetType::kWand;
-  net.Resolve(f.arena);
-  EXPECT_EQ(n->value.ToUint64() & 0xFu, 0b0000u);
-
-  net.type = NetType::kWor;
-  net.Resolve(f.arena);
-  EXPECT_EQ(n->value.ToUint64() & 0xFu, 0b0001u);
-}
-
 TEST(SyncDriveSignals, DriveAndNonblockingAssignToSameVariableBothApply) {
   ClockingSimFixture f;
   auto* clk = f.ctx.CreateVariable("clk", 1);
@@ -215,8 +191,8 @@ TEST(SyncDriveSignals, DriveAndNonblockingAssignToSameVariableBothApply) {
       f, cmgr, {"cb", Edge::kPosedge, {0}, {0}, "v", ClockingDir::kOutput});
 
   bool nba_ran = false;
-  cmgr.RegisterEdgeCallback("cb", f.ctx, f.scheduler, [&]() {
-    cmgr.ScheduleOutputDrive("cb", "v", 0x55, f.ctx, f.scheduler);
+  CallOnEveryClockingEvent(cmgr, "cb", [&]() {
+    DriveClockvar(cmgr, "cb", "v", 0x55, f.ctx, f.scheduler);
     auto* nba = f.scheduler.GetEventPool().Acquire();
     nba->callback = [&]() {
       nba_ran = true;

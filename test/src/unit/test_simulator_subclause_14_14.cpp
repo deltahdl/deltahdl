@@ -13,9 +13,8 @@ using namespace delta;
 
 namespace {
 
-TEST(GlobalClockingSim, SetAndGetGlobalClocking) {
+TEST(GlobalClockingSim, SetGlobalClockingKeepsTheBlockMarkedGlobal) {
   ClockingManager cmgr;
-  EXPECT_TRUE(cmgr.GetGlobalClocking().empty());
 
   ClockingBlock block;
   block.name = "gclk";
@@ -27,7 +26,6 @@ TEST(GlobalClockingSim, SetAndGetGlobalClocking) {
   cmgr.Register(block);
 
   cmgr.SetGlobalClocking("gclk");
-  EXPECT_EQ(cmgr.GetGlobalClocking(), "gclk");
 
   const auto* found = cmgr.Find("gclk");
   ASSERT_NE(found, nullptr);
@@ -35,6 +33,7 @@ TEST(GlobalClockingSim, SetAndGetGlobalClocking) {
 }
 
 TEST(GlobalClockingSim, GlobalAndDefaultCoexist) {
+  ClockingSimFixture f;
   ClockingManager cmgr;
 
   ClockingBlock gblock;
@@ -52,8 +51,7 @@ TEST(GlobalClockingSim, GlobalAndDefaultCoexist) {
   cmgr.Register(dblock);
   cmgr.SetDefaultClocking("dclk");
 
-  EXPECT_EQ(cmgr.GetGlobalClocking(), "gclk");
-  EXPECT_EQ(cmgr.GetDefaultClocking(), "dclk");
+  EXPECT_EQ(cmgr.DefaultClockingFor(f.ctx), "dclk");
   EXPECT_NE(cmgr.Find("gclk"), nullptr);
   EXPECT_NE(cmgr.Find("dclk"), nullptr);
 }
