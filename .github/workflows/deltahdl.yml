@@ -201,62 +201,6 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-cpp-definition-is-used:
-    needs: assert-cpp-definition-is-used-scan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install the newest Python
-        uses: actions/setup-python@v7
-        with:
-          check-latest: true
-          python-version: '3.x'
-      - name: Restore pip cache
-        uses: actions/cache@v6
-        with:
-          key: >-
-            pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/deltahdl.yml') }}
-          path: ~/.cache/pip
-          restore-keys: |
-            pip-${{ github.job }}-
-      - name: Install assert-cpp-definition-is-used
-        run: pip install assert-cpp-definition-is-used
-      - name: Download every shard's scan
-        uses: actions/download-artifact@v8
-        with:
-          merge-multiple: true
-          path: cpp-definition-scans
-          pattern: cpp-definition-scan-shard-*
-      - name: List the scans
-        run: ls -l cpp-definition-scans
-      - name: Download every shard's cache of unit scans
-        uses: actions/download-artifact@v8
-        with:
-          merge-multiple: true
-          path: cpp-definition-cache
-          pattern: cpp-definition-cache-shard-*
-      - name: Count the unit scans the shards kept
-        run: |
-          find cpp-definition-cache/units -name '*.json' | wc -l
-          find cpp-definition-cache/parts -name '*.json' | wc -l
-      - name: Keep the unit scans for later runs
-        uses: actions/cache/save@v6
-        with:
-          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
-          path: cpp-definition-cache
-      - name: Assert every src definition is reached from main or the C interface
-        run: >-
-          assert-cpp-definition-is-used
-          --verbose
-          --roots-declared-in src/simulator/vpi_user.h
-          --roots-declared-in src/simulator/sv_vpi_user.h
-          --roots-declared-in src/simulator/svdpi.h
-          --roots-declared-in src/simulator/svdpi_sv31a.h
-          --roots-declared-in src/simulator/vpi_compatibility_routines.h
-          src
-          --merge cpp-definition-scans/*.json
-  assert-cpp-definition-is-used-scan:
-    name: assert-cpp-definition-is-used-scan-shard-${{ matrix.shard }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -294,9 +238,8 @@ jobs:
           path: cpp-definition-cache
           restore-keys: |
             cpp-definition-cache-
-      - name: >-
-          Scan the shard's translation units (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - id: scan
+        name: Assert every src definition is reached from main or the C interface
         run: >-
           assert-cpp-definition-is-used
           --verbose
@@ -307,31 +250,19 @@ jobs:
           --roots-declared-in src/simulator/svdpi.h
           --roots-declared-in src/simulator/svdpi_sv31a.h
           --roots-declared-in src/simulator/vpi_compatibility_routines.h
-          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
           --cache cpp-definition-cache
-          --save cpp-definition-scan-shard-${{ matrix.shard }}.json
           src
-      - name: Upload the shard's scan
-        uses: actions/upload-artifact@v7
+      - if: ${{ !cancelled() && steps.scan.outcome != 'skipped' }}
+        name: Count the unit scans the run kept
+        run: |
+          find cpp-definition-cache/units -name '*.json' | wc -l
+          find cpp-definition-cache/parts -name '*.json' | wc -l
+      - if: ${{ !cancelled() && steps.scan.outcome != 'skipped' }}
+        name: Keep the unit scans for later runs
+        uses: actions/cache/save@v6
         with:
-          if-no-files-found: error
-          name: cpp-definition-scan-shard-${{ matrix.shard }}
-          path: cpp-definition-scan-shard-${{ matrix.shard }}.json
-          retention-days: 1
-      - name: Upload the shard's cache of unit scans
-        uses: actions/upload-artifact@v7
-        with:
-          if-no-files-found: error
-          name: cpp-definition-cache-shard-${{ matrix.shard }}
-          path: cpp-definition-cache/
-          retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '1'
-          - '2'
-          - '3'
+          key: cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: cpp-definition-cache
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
