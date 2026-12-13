@@ -91,7 +91,7 @@ std::string CrossBinHits(const std::string& body, const std::string& samples) {
           "endmodule\n",
       f);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  const CoverGroup* group = f.ctx.CoverageData().FindGroup("c");
+  const CoverGroup* group = CoverGroupHeldBy(f.ctx, "c");
   if (group == nullptr || group->crosses.empty()) return "no cross";
   std::string hits;
   for (const CrossBin& bin : group->crosses[0].bins) {

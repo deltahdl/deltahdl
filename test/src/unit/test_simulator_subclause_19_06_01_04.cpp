@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
-#include "simulator/coverage.h"
+#include "helpers_coverage.h"
 #include "simulator/coverage_types.h"
 
 using namespace delta;
@@ -109,7 +109,7 @@ std::string SetBinTuples(const char* group_name) {
       "endmodule\n",
       f);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  const CoverGroup* group = f.ctx.CoverageData().FindGroup(group_name);
+  const CoverGroup* group = CoverGroupHeldBy(f.ctx, group_name);
   if (group == nullptr || group->crosses.empty()) return "no cross";
   std::string tuples;
   for (const CrossBin& bin : group->crosses[0].bins) {

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_coverage.h"
 #include "helpers_reported_error.h"
 #include "simulator/coverage.h"
 #include "simulator/coverage_types.h"
@@ -312,7 +313,7 @@ TEST(CovergroupInstanceSim, DefaultBinIffGuardSuppressesItsCount) {
       "endmodule\n",
       f);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  const CoverGroup* group = f.ctx.CoverageData().FindGroup("c");
+  const CoverGroup* group = CoverGroupHeldBy(f.ctx, "c");
   ASSERT_NE(group, nullptr);
   const CoverBin& other = group->coverpoints[0].bins.back();
   EXPECT_EQ(other.name, "other");

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_coverage.h"
 #include "simulator/coverage.h"
 #include "simulator/coverage_types.h"
 
@@ -289,7 +290,7 @@ TEST(CovergroupInstanceSim, DefaultSequenceBinCountsTransitionsNoBinTakes) {
                        f),
             "n=2 t=2\n");
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  const CoverGroup* group = f.ctx.CoverageData().FindGroup("c");
+  const CoverGroup* group = CoverGroupHeldBy(f.ctx, "c");
   ASSERT_NE(group, nullptr);
   const CoverBin& allother = group->coverpoints[0].bins.back();
   EXPECT_EQ(allother.name, "allother");
@@ -313,7 +314,7 @@ TEST(CovergroupInstanceSim, DefaultSequenceBinIffGuardSuppressesItsCount) {
       "endmodule\n",
       f);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  const CoverGroup* group = f.ctx.CoverageData().FindGroup("c");
+  const CoverGroup* group = CoverGroupHeldBy(f.ctx, "c");
   ASSERT_NE(group, nullptr);
   EXPECT_EQ(group->coverpoints[0].bins[1].name, "d");
   EXPECT_EQ(group->coverpoints[0].bins[1].hit_count, 1u);
@@ -360,7 +361,7 @@ std::string Hits(const std::string& bins, const std::vector<int>& stream) {
           "endmodule\n",
       f);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  const CoverGroup* group = f.ctx.CoverageData().FindGroup("c");
+  const CoverGroup* group = CoverGroupHeldBy(f.ctx, "c");
   if (group == nullptr) return "no group";
   std::string out;
   for (const CoverBin& bin : group->coverpoints[0].bins) {

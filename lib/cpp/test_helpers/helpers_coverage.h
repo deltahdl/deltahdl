@@ -1,9 +1,23 @@
 #pragma once
 
+#include <string_view>
+
 #include "simulator/coverage.h"
 #include "simulator/coverage_types.h"
+#include "simulator/covergroup_instance.h"
+#include "simulator/sim_context.h"
+#include "simulator/variable.h"
 
 using namespace delta;
+
+inline const CoverGroup* CoverGroupHeldBy(SimContext& ctx,
+                                          std::string_view variable) {
+  const Variable* handle = ctx.FindVariable(variable);
+  if (handle == nullptr) return nullptr;
+  const CovergroupInstance* inst =
+      ctx.Covergroups().Held(handle->value.ToUint64());
+  return inst == nullptr ? nullptr : inst->group;
+}
 
 inline CoverGroup* SetupTwoPointCross(CoverageDB& db) {
   auto* g = db.CreateGroup("cg");

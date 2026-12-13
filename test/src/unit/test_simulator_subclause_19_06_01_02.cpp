@@ -4,8 +4,8 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_coverage.h"
 #include "helpers_reported_error.h"
-#include "simulator/coverage.h"
 #include "simulator/coverage_types.h"
 
 using namespace delta;
@@ -83,7 +83,7 @@ std::string TupleCounts(const std::string& design, const char* group_name) {
   SimFixture f;
   RunCapture(design, f);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
-  const CoverGroup* group = f.ctx.CoverageData().FindGroup(group_name);
+  const CoverGroup* group = CoverGroupHeldBy(f.ctx, group_name);
   if (group == nullptr || group->crosses.empty()) return "no cross";
   std::string counts;
   for (const CrossBin& bin : group->crosses[0].bins) {
