@@ -4,13 +4,13 @@ description: "When one issue holds others up, link each held issue to it with Gi
 metadata:
   node_type: memory
   type: feedback
-  modified: 2026-12-12T16:57:53.574Z
+  modified: 2026-12-13T01:31:20.854Z
   originSessionId: dca5b477-160a-4bf3-977f-99df9161fdf5
 ---
 
 # A blocking issue is linked on GitHub
 
-When one issue holds others up, every issue it holds is linked to it with GitHub's blocked-by relation the moment that is known. An example is a 'needs decision' issue whose red lint keeps CI from running the tests that other pushed fixes wait on. The blocking issue's body or a comment also says what it blocks and why.
+When one issue holds others up, every issue it holds is linked to it with GitHub's blocked-by relation the moment that is known. An example is a 'needs decision' issue whose failing build keeps CI from running the tests that other pushed fixes wait on. The blocking issue's body or a comment also says what it blocks and why.
 
 **Why:** A claim of blocking that lives only in a chat answer cannot be checked by the user and is lost with the session; a blocked-by link shows it on GitHub, where it stays.
 

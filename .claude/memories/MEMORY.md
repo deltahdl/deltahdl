@@ -15,7 +15,7 @@ session and the files are recalled by relevance.
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking.
 - [A push closes at least one issue](a-push-closes-at-least-one-issue.md) — it carries one whole group, each issue in commits of its own, goes once every issue in it has its fix and tests, and the next waits for its verdict; a 'dead code' group is sized by tracing, adding issues while it stays cheap and safe, growing after clean runs and shrinking after red ones; only a red-run fix or a change the user asks for may finish none.
-- [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, except failures of the three tier coverage gates and `assert-cpp-definition-is-used-report` (and tests skipped behind only those), and another problem's work never does.
+- [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, except failures of the three tier coverage gates and `assert-cpp-definition-is-used` (and tests skipped behind only those), and another problem's work never does.
 - [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict, CI tasks come first, then every fix already written, then every task already begun, oldest first, before an untouched issue.
 
 ## The LRM
@@ -64,7 +64,7 @@ session and the files are recalled by relevance.
 - [Verifying locally, then through CI](verifying-through-ci.md) — build and run tests with `.claude/scripts/local_build.py` on a clean HEAD worktree with stage copies laid over it; CI's run of the push still gives the verdict.
 - [Commands run in the background](commands-run-in-the-background.md) — every command that can go to the background goes there, with only read-only work meanwhile; only a quick one whose output the next call needs stays in the foreground.
 - [gh run list --commit takes a full SHA](gh-run-list-commit-takes-a-full-sha.md) — pass `$(git rev-parse HEAD)`; a short SHA lists no run.
-- [A skipped test job shows nothing](a-skipped-test-job-shows-nothing.md) — a lint failure skips the unit-test jobs, so a verdict naming no failed test proves nothing; check the test jobs ran.
+- [A skipped test job shows nothing](a-skipped-test-job-shows-nothing.md) — a failed build skips every test job that reads what it builds, so a verdict naming no failed test proves nothing; check the test jobs ran.
 - [An agent only reads](research-agents-only-read.md) — read-only work may go to an agent of any type, which the hooks hold to reading (Read, Grep, Glob, WebFetch, read-only Bash); what it reports is a lead, so open each place and show each clause here before anything rests on it.
 - [Fetching a large job log](fetching-a-large-job-log.md) — when `gh` returns nothing for a job log, curl `actions/jobs/<id>/logs` with `gh auth token` and read it with `grep -a`.
 

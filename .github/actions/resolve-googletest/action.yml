@@ -7,9 +7,8 @@ description: >-
   runs it once and hands its outputs to the jobs after the coverage library
   through fetch-googletest; lint-tests-with-clang-tidy and
   clang-include-cleaner-headers need no job, so they cannot read
-  cache-googletest's outputs, and clang-include-cleaner-headers and each
-  shard of lint-tests-with-clang-tidy run it themselves, downloading only a
-  release the cache does not yet hold.
+  cache-googletest's outputs, and both run it themselves, downloading only
+  a release the cache does not yet hold.
 name: Resolve googletest
 outputs:
   sha256:

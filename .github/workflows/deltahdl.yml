@@ -16,7 +16,6 @@ jobs:
   assert-coverage-e2e-tests:
     if: ${{ !cancelled() && !failure() }}
     needs:
-      - determine-testing-tier-of-source-code
       - link-libdeltahdl-for-coverage
       - run-supplemental-e2e-tests-for-coverage
       - run-sv-tests-for-coverage
@@ -204,39 +203,6 @@ jobs:
             | "llvm-cxxfilt-${{ steps.llvm.outputs.major }}"
         shell: bash
   assert-cpp-definition-is-used:
-    name: assert-cpp-definition-is-used-shard-${{ matrix.shard }}
-    needs:
-      - assert-every-dataclass-field-is-read
-      - assert-file-and-registration-sets-agree
-      - assert-lrm-mandated-files
-      - assert-no-comments
-      - assert-no-duplicate-test-names
-      - assert-no-duplicate-type-definitions
-      - assert-no-empty-test-files
-      - assert-no-hand-written-stmt-link-lists
-      - assert-no-inline-directives
-      - assert-no-linter-config-files
-      - assert-no-oversized-source-files
-      - assert-no-pytest-plugin-declarations
-      - assert-no-repeated-subclause
-      - assert-no-unlocated-diagnostics
-      - assert-no-unnamed-rejections
-      - assert-one-assert-per-pytest
-      - assert-pytest-class-holds-state
-      - assert-pytest-fixture-name-is-needed
-      - assert-python-definition-is-used
-      - assert-subclause-citations
-      - clang-format
-      - copy-paste-src
-      - copy-paste-test
-      - determine-which-script-tests-to-run
-      - mypy-src
-      - mypy-test
-      - pylint-src
-      - pylint-test
-      - yamllint
-    outputs:
-      llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -267,9 +233,7 @@ jobs:
             pip-${{ github.job }}-
       - name: Install assert-cpp-definition-is-used
         run: pip install assert-cpp-definition-is-used
-      - name: >-
-          Scan the shard's src units for definitions and their uses (shard
-          ${{ matrix.shard }}/${{ strategy.job-total }})
+      - name: Assert every src definition is reached from main or the C interface
         run: >-
           assert-cpp-definition-is-used
           --verbose
@@ -280,77 +244,7 @@ jobs:
           --roots-declared-in src/simulator/svdpi.h
           --roots-declared-in src/simulator/svdpi_sv31a.h
           --roots-declared-in src/simulator/vpi_compatibility_routines.h
-          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
-          --save scan-${{ matrix.shard }}.json
           src
-      - name: Upload the shard's scan
-        uses: actions/upload-artifact@v7
-        with:
-          name: cpp-definition-scan-${{ matrix.shard }}
-          path: scan-${{ matrix.shard }}.json
-          retention-days: 1
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
-          - '19'
-  assert-cpp-definition-is-used-report:
-    needs: assert-cpp-definition-is-used
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install the newest Python
-        uses: actions/setup-python@v7
-        with:
-          check-latest: true
-          python-version: '3.x'
-      - name: Restore pip cache
-        uses: actions/cache@v6
-        with:
-          key: >-
-            pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/deltahdl.yml') }}
-          path: ~/.cache/pip
-          restore-keys: |
-            pip-${{ github.job }}-
-      - name: Install assert-cpp-definition-is-used
-        run: pip install assert-cpp-definition-is-used
-      - name: Download every shard's scan
-        uses: actions/download-artifact@v8
-        with:
-          merge-multiple: true
-          path: scans
-          pattern: cpp-definition-scan-*
-      - name: Assert every src definition is reached from main or the C interface
-        run: >-
-          assert-cpp-definition-is-used
-          --verbose
-          --libclang /usr/lib/llvm-${{ needs.assert-cpp-definition-is-used.outputs.llvm-major }}/lib/libclang-${{ needs.assert-cpp-definition-is-used.outputs.llvm-major }}.so.1
-          --roots-declared-in src/simulator/vpi_user.h
-          --roots-declared-in src/simulator/sv_vpi_user.h
-          --roots-declared-in src/simulator/svdpi.h
-          --roots-declared-in src/simulator/svdpi_sv31a.h
-          --roots-declared-in src/simulator/vpi_compatibility_routines.h
-          src
-          --merge scans/scan-*.json
   assert-every-dataclass-field-is-read:
     runs-on: ubuntu-latest
     steps:
@@ -1076,11 +970,8 @@ jobs:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: >-
       !cancelled()
-      && needs.build-integration-tests-for-coverage.result == 'success'
       && needs.link-libdeltahdl-for-coverage.result == 'success'
-    needs:
-      - build-integration-tests-for-coverage
-      - link-libdeltahdl-for-coverage
+    needs: link-libdeltahdl-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1119,9 +1010,9 @@ jobs:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     if: >-
       !cancelled()
-      && needs.build-integration-tests-for-coverage.result == 'success'
+      && needs.build-unit-tests-for-coverage.result == 'success'
     name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
-    needs: build-integration-tests-for-coverage
+    needs: build-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -1330,9 +1221,7 @@ jobs:
       CCACHE_MAXSIZE: '0'
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     name: build-integration-tests-for-coverage-shard-${{ matrix.shard }}
-    needs:
-      - build-unit-tests-for-coverage
-      - link-libdeltahdl-for-coverage
+    needs: link-libdeltahdl-for-coverage
     outputs:
       llvm-major: ${{ needs.link-libdeltahdl-for-coverage.outputs.llvm-major }}
     runs-on: ubuntu-latest
@@ -1456,7 +1345,6 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: '0'
     name: build-libdeltahdl-for-coverage-testing-shard-${{ matrix.shard }}
-    needs: clang-include-cleaner-headers
     outputs:
       llvm-major: ${{ steps.llvm.outputs.major }}
     runs-on: ubuntu-latest
@@ -2166,10 +2054,6 @@ jobs:
             xargs clang-format \
             --dry-run --Werror --style=google
   clang-include-cleaner-headers:
-    name: clang-include-cleaner-headers-shard-${{ matrix.shard }}
-    needs:
-      - lint-src-with-clang-tidy
-      - lint-tests-with-clang-tidy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2184,20 +2068,15 @@ jobs:
           cmake -B build \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: >-
-          List the headers (shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: List the headers
         run: |
           find src lib/cpp -name '*.h' -not -path src/simulator/vpi_user.h |
-            sort > "$RUNNER_TEMP/all-headers"
-          wc -l < "$RUNNER_TEMP/all-headers"
-          if [ ! -s "$RUNNER_TEMP/all-headers" ]; then
+            sort > "$RUNNER_TEMP/headers"
+          wc -l < "$RUNNER_TEMP/headers"
+          if [ ! -s "$RUNNER_TEMP/headers" ]; then
             echo "::error::src and lib/cpp hold no header to check"
             exit 1
           fi
-          awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-            "$SHARD_SLICE" "$RUNNER_TEMP/all-headers" > "$RUNNER_TEMP/headers"
-          wc -l < "$RUNNER_TEMP/headers"
       - name: Write a compile command for every header
         run: |
           mkdir -p build/headers
@@ -2224,29 +2103,6 @@ jobs:
               exit 1
             fi
             echo "$0: includes match uses"' < "$RUNNER_TEMP/headers"
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
   copy-paste-src:
     runs-on: ubuntu-latest
     steps:
@@ -2368,7 +2224,6 @@ jobs:
           --reporters console lib/python/ test/scripts/ test/lib/python/
   determine-testing-tier-of-source-code:
     name: determine-testing-tier-of-source-code-shard-${{ matrix.shard }}
-    needs: run-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2900,8 +2755,6 @@ jobs:
   lint-src-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: lint-src-with-clang-tidy-shard-${{ matrix.shard }}
-    needs: assert-cpp-definition-is-used
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -2925,62 +2778,42 @@ jobs:
         uses: actions/cache@v6
         with:
           key: >-
-            ctcache-src-${{ matrix.shard }}-${{
+            ctcache-src-${{
             hashFiles('etc/clang_tidy/src.yml') }}-${{
             github.sha }}
           path: .ctcache
           restore-keys: |
-            ctcache-src-${{ matrix.shard }}-
+            ctcache-src-
       - name: Generate compile_commands.json
         run: |
           cmake -B build \
             -DBUILD_TESTING=OFF \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: >-
-          Run clang-tidy (src, shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: Write a compile command for every source file to lint
         run: |
-          regex=$(jq -r '.[].file' build/compile_commands.json \
-            | grep -v '/test/' \
-            | grep '\.cpp$' \
-            | sort \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" \
-            | sed 's/\./\\./g' \
-            | sed 's/$/$/' \
-            | paste -sd'|')
-          if [ -z "$regex" ]; then
-            echo "Shard ${{ matrix.shard }} has no source files to lint."
-            exit 0
+          mkdir -p build/tidy
+          jq '[.[] | select((.file | test("/test/") | not)
+                            and (.file | test("\\.cpp$")))]' \
+            build/compile_commands.json > build/tidy/compile_commands.json
+          count=$(jq length build/tidy/compile_commands.json)
+          echo "${count}"
+          if [ "${count}" -eq 0 ]; then
+            echo "::error::src holds no source file to lint"
+            exit 1
           fi
-          run-clang-tidy -p build \
+      - name: Run clang-tidy (src)
+        run: |
+          run-clang-tidy -p build/tidy \
             -j "$(nproc)" \
             -clang-tidy-binary /usr/local/bin/clang-tidy-cached \
             -config-file=etc/clang_tidy/src.yml \
             -extra-arg=-ferror-limit=0 \
             -extra-arg=-w \
-            -warnings-as-errors='*' \
-            "($regex)"
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
+            -warnings-as-errors='*'
   lint-tests-with-clang-tidy:
     env:
       CTCACHE_DIR: ${{ github.workspace }}/.ctcache
-    name: lint-tests-with-clang-tidy-shard-${{ matrix.shard }}
-    needs: lint-src-with-clang-tidy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3004,12 +2837,12 @@ jobs:
         uses: actions/cache@v6
         with:
           key: >-
-            ctcache-test-${{ matrix.shard }}-${{
+            ctcache-test-${{
             hashFiles('etc/clang_tidy/test_src.yml') }}-${{
             github.sha }}
           path: .ctcache
           restore-keys: |
-            ctcache-test-${{ matrix.shard }}-
+            ctcache-test-
       - name: Resolve googletest
         uses: ./.github/actions/resolve-googletest
       - name: Generate compile_commands.json
@@ -3017,53 +2850,27 @@ jobs:
           cmake -B build \
             -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - name: >-
-          Run clang-tidy (test, shard ${{ matrix.shard }}/${{
-          strategy.job-total }})
+      - name: Write a compile command for every test file to lint
         run: |
-          regex=$(jq -r '.[].file' build/compile_commands.json \
-            | grep -E '/(test/src/(unit|integration)|lib/cpp/test_case_markers)/.*\.cpp$' \
-            | sort \
-            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
-              "$SHARD_SLICE" \
-            | sed 's/\./\\./g' \
-            | sed 's/$/$/' \
-            | paste -sd'|')
-          if [ -z "$regex" ]; then
-            echo "Shard ${{ matrix.shard }} has no unit test files to lint."
-            exit 0
+          mkdir -p build/tidy
+          jq '[.[] | select(.file | test(
+                "/(test/src/(unit|integration)|lib/cpp/test_case_markers)/.*\\.cpp$"))]' \
+            build/compile_commands.json > build/tidy/compile_commands.json
+          count=$(jq length build/tidy/compile_commands.json)
+          echo "${count}"
+          if [ "${count}" -eq 0 ]; then
+            echo "::error::test/src and lib/cpp hold no test file to lint"
+            exit 1
           fi
-          run-clang-tidy -p build \
+      - name: Run clang-tidy (test)
+        run: |
+          run-clang-tidy -p build/tidy \
             -j "$(nproc)" \
             -clang-tidy-binary /usr/local/bin/clang-tidy-cached \
             -config-file=etc/clang_tidy/test_src.yml \
             -extra-arg=-ferror-limit=0 \
             -extra-arg=-w \
-            -warnings-as-errors='*' \
-            "($regex)"
-    strategy:
-      fail-fast: false
-      matrix:
-        shard:
-          - '00'
-          - '01'
-          - '02'
-          - '03'
-          - '04'
-          - '05'
-          - '06'
-          - '07'
-          - '08'
-          - '09'
-          - '10'
-          - '11'
-          - '12'
-          - '13'
-          - '14'
-          - '15'
-          - '16'
-          - '17'
-          - '18'
+            -warnings-as-errors='*'
   mypy-src:
     runs-on: ubuntu-latest
     steps:
@@ -3123,6 +2930,8 @@ jobs:
       - build-tsan
       - build-ubuntu-x86-64-clang
       - build-ubuntu-x86-64-gcc
+      - lint-src-with-clang-tidy
+      - lint-tests-with-clang-tidy
     permissions:
       actions: write
     runs-on: ubuntu-latest
@@ -3232,9 +3041,39 @@ jobs:
       - assert-coverage-e2e-tests
       - assert-coverage-integration-tests
       - assert-coverage-unit-tests
-      - assert-cpp-definition-is-used-report
+      - assert-cpp-definition-is-used
+      - assert-every-dataclass-field-is-read
+      - assert-file-and-registration-sets-agree
+      - assert-integration-tests-are-integration-tests
+      - assert-lrm-mandated-files
+      - assert-no-comments
+      - assert-no-duplicate-test-names
+      - assert-no-duplicate-type-definitions
+      - assert-no-empty-test-files
+      - assert-no-hand-written-stmt-link-lists
+      - assert-no-inline-directives
+      - assert-no-linter-config-files
+      - assert-no-oversized-source-files
+      - assert-no-pytest-plugin-declarations
+      - assert-no-repeated-subclause
+      - assert-no-unlocated-diagnostics
+      - assert-no-unnamed-rejections
+      - assert-one-assert-per-pytest
+      - assert-pytest-class-holds-state
+      - assert-pytest-fixture-name-is-needed
+      - assert-python-definition-is-used
+      - assert-subclause-citations
+      - assert-supplemental-e2e-tests-are-e2e-tests
+      - assert-unit-tests-are-unit-tests
+      - clang-format
       - clang-include-cleaner-headers
+      - copy-paste-src
+      - copy-paste-test
+      - mypy-src
+      - mypy-test
       - prune-ccache
+      - pylint-src
+      - pylint-test
       - supplemental-e2e-test-asan-ubsan
       - supplemental-e2e-test-macos-arm64-clang
       - supplemental-e2e-test-tsan
@@ -3248,6 +3087,7 @@ jobs:
       - test-lib-test-utils
       - test-run-supplemental-e2e-tests
       - test-run-sv-tests
+      - yamllint
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -3298,11 +3138,7 @@ jobs:
   run-integration-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    needs:
-      - assert-integration-tests-are-integration-tests
-      - assert-supplemental-e2e-tests-are-e2e-tests
-      - assert-unit-tests-are-unit-tests
-      - build-integration-tests-for-coverage
+    needs: build-integration-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3360,13 +3196,7 @@ jobs:
   run-supplemental-e2e-tests-for-coverage:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
-    needs:
-      - assert-integration-tests-are-integration-tests
-      - assert-supplemental-e2e-tests-are-e2e-tests
-      - assert-unit-tests-are-unit-tests
-      - build-integration-tests-for-coverage
-      - build-unit-tests-for-coverage
-      - link-libdeltahdl-for-coverage
+    needs: link-libdeltahdl-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3442,9 +3272,6 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     needs:
-      - assert-integration-tests-are-integration-tests
-      - assert-supplemental-e2e-tests-are-e2e-tests
-      - assert-unit-tests-are-unit-tests
       - cache-sv-tests
       - link-libdeltahdl-for-coverage
     runs-on: ubuntu-latest
@@ -3621,11 +3448,7 @@ jobs:
     env:
       LLVM_PROFILE_FILE: ${{ github.workspace }}/profraw/%m.profraw
     name: run-unit-tests-for-coverage-shard-${{ matrix.shard }}
-    needs:
-      - assert-integration-tests-are-integration-tests
-      - assert-supplemental-e2e-tests-are-e2e-tests
-      - assert-unit-tests-are-unit-tests
-      - build-unit-tests-for-coverage
+    needs: build-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3852,9 +3675,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.assert-coverage-of-each-tier == 'untested'
-    needs:
-      - assert-cpp-definition-is-used
-      - determine-which-script-tests-to-run
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3874,9 +3695,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.assert-no-duplicate-type-definitions == 'untested'
-    needs:
-      - assert-cpp-definition-is-used
-      - determine-which-script-tests-to-run
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3896,9 +3715,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.assert-subclause-citations == 'untested'
-    needs:
-      - assert-cpp-definition-is-used
-      - determine-which-script-tests-to-run
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3918,9 +3735,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier == 'untested'
-    needs:
-      - assert-cpp-definition-is-used
-      - determine-which-script-tests-to-run
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3940,9 +3755,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.lib-run-tests-common == 'untested'
-    needs:
-      - assert-cpp-definition-is-used
-      - determine-which-script-tests-to-run
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3962,9 +3775,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.lib-test-utils == 'untested'
-    needs:
-      - assert-cpp-definition-is-used
-      - determine-which-script-tests-to-run
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -3984,9 +3795,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests == 'untested'
-    needs:
-      - assert-cpp-definition-is-used
-      - determine-which-script-tests-to-run
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -4006,9 +3815,7 @@ jobs:
       !cancelled()
       && !failure()
       && needs.determine-which-script-tests-to-run.outputs.run-sv-tests == 'untested'
-    needs:
-      - assert-cpp-definition-is-used
-      - determine-which-script-tests-to-run
+    needs: determine-which-script-tests-to-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
