@@ -474,7 +474,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/vcd_writer_port.cpp
     simulator/vpi.cpp
     simulator/clocking.cpp
-    simulator/checker_variable_randomization.cpp
     simulator/assert_control_log.cpp
     simulator/assertion_attempt_events.cpp
     simulator/sva_engine.cpp
