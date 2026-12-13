@@ -210,4 +210,55 @@ TEST(BidirectionalSwitchNetwork, UserDefinedNetSwitchWithKnownControlConducts) {
   EXPECT_EQ(RunSwitch(kOredNets, "tranif0", "1"), "a=1 b=0\n");
 }
 
+TEST(BidirectionalSwitchNetwork,
+     BuiltinNetSwitchWithUnknownControlKeepsALevelBothSidesShare) {
+  for (const char* kind : {"tranif1", "tranif0", "rtranif1", "rtranif0"}) {
+    for (const char* control : {"x", "z"}) {
+      EXPECT_EQ(RunSwitch("  wire a, b;\n  assign b = 1'b1;\n", kind, control),
+                "a=1 b=1\n")
+          << kind << " " << control;
+    }
+  }
+}
+
+struct EnabledSwitch {
+  const char* kind;
+  const char* off;
+  const char* on;
+};
+
+std::string ChainThroughASwitchShown(const EnabledSwitch& sw) {
+  SimFixture f;
+  return RunCapture(
+      "module top;\n"
+      "  wire a, b, c;\n"
+      "  logic g = 1'b" +
+          std::string(sw.off) +
+          ";\n"
+          "  assign a = 1'b1;\n"
+          "  tran t1 (a, b);\n"
+          "  " +
+          sw.kind +
+          " t2 (b, c, g);\n"
+          "  initial begin\n"
+          "    #1 $display(\"b=%b c=%b\", b, c);\n"
+          "    g = 1'b" +
+          sw.on +
+          ";\n"
+          "    #1 $display(\"b=%b c=%b\", b, c);\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(BidirectionalSwitchNetwork, ASignalCrossesAChainUpToAnOffSwitch) {
+  const EnabledSwitch kSwitches[] = {{"tranif1", "0", "1"},
+                                     {"tranif0", "1", "0"},
+                                     {"rtranif1", "0", "1"},
+                                     {"rtranif0", "1", "0"}};
+  for (const EnabledSwitch& sw : kSwitches) {
+    EXPECT_EQ(ChainThroughASwitchShown(sw), "b=1 c=z\nb=1 c=1\n") << sw.kind;
+  }
+}
+
 }  // namespace

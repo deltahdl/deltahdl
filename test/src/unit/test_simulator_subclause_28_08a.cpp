@@ -308,6 +308,28 @@ TEST(BidirSwitchRun, EnabledSwitchesConductFromTheSecondTerminal) {
             "HiZ HiZ\n");
 }
 
+TEST(BidirSwitchRun, Tranif1AndRtranif0ConductFromTheSecondTerminal) {
+  SimFixture f;
+  auto out = RunCapture(
+      "module top;\n"
+      "  wire a1, b1, a0, b0;\n"
+      "  logic c1 = 1, c0 = 0;\n"
+      "  assign b1 = 1'b0;\n"
+      "  assign b0 = 1'b1;\n"
+      "  tranif1 t1 (a1, b1, c1);\n"
+      "  rtranif0 t0 (a0, b0, c0);\n"
+      "  initial begin\n"
+      "    #1 $display(\"%v %v\", a1, a0);\n"
+      "    c1 = 0; c0 = 1;\n"
+      "    #1 $display(\"%v %v\", a1, a0);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_EQ(out,
+            "St0 Pu1\n"
+            "HiZ HiZ\n");
+}
+
 TEST(BidirSwitchRun, RtranConductsBothWaysAtReducedStrength) {
   SimFixture f;
   auto out = RunCapture(
