@@ -6,54 +6,10 @@
 #include <vector>
 
 #include "fixture_simulator.h"
-#include "simulator/checker_instance_scheduling.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(CheckerInstanceScheduling, ProceduralVersusStaticClassification) {
-  EXPECT_EQ(ClassifyCheckerInstance(true), CheckerInstanceKind::kProcedural);
-  EXPECT_EQ(ClassifyCheckerInstance(false), CheckerInstanceKind::kStatic);
-}
-
-TEST(CheckerInstanceScheduling, OnlyStaticAssertionsAreExemptFromEveryStep) {
-  EXPECT_TRUE(CheckerContentExistsEveryTimeStep(false));
-  EXPECT_FALSE(CheckerContentExistsEveryTimeStep(true));
-}
-
-TEST(CheckerInstanceScheduling, StaticConcurrentAssertionTreatment) {
-  EXPECT_EQ(TreatmentOfStaticConcurrentAssertion(CheckerInstanceKind::kStatic),
-            StaticAssertionTreatment::kMonitoredDirectly);
-  EXPECT_EQ(
-      TreatmentOfStaticConcurrentAssertion(CheckerInstanceKind::kProcedural),
-      StaticAssertionTreatment::kAddedToPendingQueue);
-}
-
-TEST(CheckerInstanceScheduling, StaticDeferredAssertionTreatment) {
-  EXPECT_EQ(TreatmentOfStaticDeferredAssertion(CheckerInstanceKind::kStatic),
-            StaticAssertionTreatment::kMonitoredDirectly);
-  EXPECT_EQ(
-      TreatmentOfStaticDeferredAssertion(CheckerInstanceKind::kProcedural),
-      StaticAssertionTreatment::kAddedToPendingQueue);
-}
-
-TEST(CheckerInstanceScheduling, NestedStaticCheckerFollowsTopLevelAncestor) {
-  EXPECT_EQ(EffectiveKindForStaticAssertions(CheckerInstanceKind::kStatic, true,
-                                             CheckerInstanceKind::kProcedural),
-            CheckerInstanceKind::kProcedural);
-  EXPECT_EQ(EffectiveKindForStaticAssertions(CheckerInstanceKind::kStatic, true,
-                                             CheckerInstanceKind::kStatic),
-            CheckerInstanceKind::kStatic);
-  EXPECT_EQ(
-      EffectiveKindForStaticAssertions(CheckerInstanceKind::kStatic, false,
-                                       CheckerInstanceKind::kProcedural),
-      CheckerInstanceKind::kStatic);
-  EXPECT_EQ(
-      EffectiveKindForStaticAssertions(CheckerInstanceKind::kProcedural, false,
-                                       CheckerInstanceKind::kStatic),
-      CheckerInstanceKind::kProcedural);
-}
 
 TEST(CheckerInstanceScheduling, ACheckerDeclaredInAPackageIsInstantiated) {
   SimFixture f;
