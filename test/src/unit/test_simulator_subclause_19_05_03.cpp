@@ -206,15 +206,6 @@ TEST(AutoBinCreation, IllegalOnlyBinsDoNotSuppressAutoBins) {
   EXPECT_TRUE(CoverageDB::ShouldAutoCreateBins(&cp));
 }
 
-TEST(AutoBinCreation, WildcardBinSuppressesAutoBins) {
-  CoverPoint cp;
-  CoverBin wildcard;
-  wildcard.kind = CoverBinKind::kWildcard;
-  wildcard.values = {1};
-  cp.bins.push_back(wildcard);
-  EXPECT_FALSE(CoverageDB::ShouldAutoCreateBins(&cp));
-}
-
 TEST(AutoBinCreation, TransitionBinSuppressesAutoBins) {
   CoverPoint cp;
   CoverBin transition;

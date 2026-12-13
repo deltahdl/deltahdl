@@ -47,43 +47,6 @@ TEST(Coverage, WildcardValueZeroWidthYieldsNothing) {
   EXPECT_TRUE(CoverageDB::ExpandWildcardValue(0, 0, 0).empty());
 }
 
-TEST(Coverage, WildcardSingleBinCountsEveryMatch) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "v");
-  CoverBin bin;
-  bin.name = "g12_15";
-  bin.kind = CoverBinKind::kWildcard;
-  bin.values = CoverageDB::ExpandWildcardValue(0b1100, 0b1100, 4);
-  CoverageDB::AddBin(cp, bin);
-
-  db.Sample(g, {{"v", 13}});
-  db.Sample(g, {{"v", 15}});
-  db.Sample(g, {{"v", 11}});
-  EXPECT_EQ(g->coverpoints[0].bins[0].hit_count, 2u);
-}
-
-TEST(Coverage, WildcardArrayBinPerValue) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "v");
-  auto values = CoverageDB::ExpandWildcardValue(0b1100, 0b1100, 4);
-  ASSERT_EQ(values.size(), 4u);
-  for (int64_t val : values) {
-    CoverBin bin;
-    bin.name = "g12_15_array[" + std::to_string(val) + "]";
-    bin.kind = CoverBinKind::kWildcard;
-    bin.values = {val};
-    CoverageDB::AddBin(cp, bin);
-  }
-
-  db.Sample(g, {{"v", 14}});
-  for (const auto& bin : g->coverpoints[0].bins) {
-    uint64_t expect = (bin.values.front() == 14) ? 1u : 0u;
-    EXPECT_EQ(bin.hit_count, expect);
-  }
-}
-
 TEST(Coverage, WildcardTransitionExpandsLikeRangeList) {
   auto from = CoverageDB::ExpandWildcardValue(0b00, 0b10, 2);
   auto to = CoverageDB::ExpandWildcardValue(0b10, 0b10, 2);
@@ -252,6 +215,29 @@ TEST(WildcardBinSim, ASampleWithXOrZBitsCountsInNoWildcardBin) {
                        "endmodule\n",
                        f),
             "0 5\n2 5\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(WildcardBinSim, EachMatchingSampleAddsToTheBinsCount) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  bit [3:0] v; real r1, r2;\n"
+                       "  covergroup cg;\n"
+                       "    cv: coverpoint v { option.at_least = 2;\n"
+                       "      wildcard bins g = {4'b11??}; }\n"
+                       "  endgroup\n"
+                       "  cg c1 = new;\n"
+                       "  cg c2 = new;\n"
+                       "  initial begin\n"
+                       "    v = 13; c1.sample(); v = 15; c1.sample();\n"
+                       "    v = 13; c2.sample(); v = 11; c2.sample();\n"
+                       "    r1 = c1.cv.get_inst_coverage();\n"
+                       "    r2 = c2.cv.get_inst_coverage();\n"
+                       "    $display(\"%0.2f %0.2f\", r1, r2);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "100.00 0.00\n");
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 

@@ -13,7 +13,6 @@ enum class CoverBinKind : uint8_t {
   kExplicit,
   kAuto,
   kTransition,
-  kWildcard,
   kIllegal,
   kIgnore,
   kDefault,
