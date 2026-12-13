@@ -1,8 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
 #include <string>
-#include <utility>
 
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
@@ -12,21 +10,6 @@
 using namespace delta;
 
 namespace {
-
-TEST(Coverage, AutoBinSampleAndCoverage) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  cp->auto_bin_count = 4;
-  CoverageDB::AutoCreateBins(cp, 0, 3);
-
-  db.Sample(g, {{"x", 0}});
-  db.Sample(g, {{"x", 1}});
-  db.Sample(g, {{"x", 2}});
-  db.Sample(g, {{"x", 3}});
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetPointCoverage(cp), 100.0);
-}
 
 TEST(Coverage, EmptyGroupCoverageIsZero) {
   CoverageDB db;
@@ -38,107 +21,6 @@ TEST(Coverage, PointCoverageWithNoBinsIs100) {
   CoverPoint cp;
   cp.name = "empty_cp";
   EXPECT_DOUBLE_EQ(CoverageDB::GetPointCoverage(&cp), 100.0);
-}
-
-TEST(Coverage, CovergroupCoverageIsItemWeightedAverage) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-
-  auto* full = CoverageDB::AddCoverPoint(g, "full");
-  full->weight = 3;
-  CoverBin fb;
-  fb.name = "b0";
-  fb.values = {0};
-  CoverageDB::AddBin(full, fb);
-
-  auto* empty = CoverageDB::AddCoverPoint(g, "empty");
-  empty->weight = 1;
-  CoverBin eb;
-  eb.name = "b0";
-  eb.values = {0};
-  CoverageDB::AddBin(empty, eb);
-
-  db.Sample(g, {{"full", 0}});
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(g), 75.0);
-}
-
-TEST(Coverage, CovergroupCoverageWeightsCrossItems) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-
-  auto* cp = CoverageDB::AddCoverPoint(g, "z");
-  cp->weight = 1;
-  CoverBin zb;
-  zb.name = "b0";
-  zb.values = {0};
-  CoverageDB::AddBin(cp, zb);
-
-  CrossCover cross;
-  cross.name = "xy";
-  cross.coverpoint_names = {"x", "y"};
-  cross.option.weight = 3;
-  CrossBin cb;
-  cb.name = "<0,0>";
-  cb.value_sets = {{0}, {0}};
-  cross.bins.push_back(cb);
-  CoverageDB::AddCross(g, std::move(cross));
-
-  db.Sample(g, {{"x", 0}, {"y", 0}});
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(g), 75.0);
-}
-
-TEST(Coverage, ExcludedItemDropsFromBothNumeratorAndDenominator) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-
-  auto* keep = CoverageDB::AddCoverPoint(g, "keep");
-  CoverBin kb;
-  kb.name = "b0";
-  kb.values = {0};
-  CoverageDB::AddBin(keep, kb);
-
-  auto* drop = CoverageDB::AddCoverPoint(g, "drop");
-  CoverBin db0;
-  db0.name = "b0";
-  db0.values = {0};
-  CoverageDB::AddBin(drop, db0);
-  drop->excluded_from_coverage = true;
-
-  db.Sample(g, {{"keep", 0}});
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(g), 100.0);
-}
-
-TEST(Coverage, AllItemWeightsZeroMakesDenominatorZero) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  cp->weight = 0;
-  CoverBin b;
-  b.name = "b0";
-  b.values = {0};
-  CoverageDB::AddBin(cp, b);
-
-  db.Sample(g, {{"x", 0}});
-
-  EXPECT_TRUE(CoverageDB::CovergroupCoverageDenominatorZero(g));
-}
-
-TEST(Coverage, AllItemsExcludedMakesDenominatorZero) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin b;
-  b.name = "b0";
-  b.values = {0};
-  CoverageDB::AddBin(cp, b);
-  cp->excluded_from_coverage = true;
-
-  db.Sample(g, {{"x", 0}});
-
-  EXPECT_TRUE(CoverageDB::CovergroupCoverageDenominatorZero(g));
 }
 
 TEST(Coverage, NoItemsMakesDenominatorZero) {
@@ -156,25 +38,6 @@ TEST(Coverage, ZeroDenominatorZeroWeightCovergroupReports100) {
   EXPECT_DOUBLE_EQ(CoverageDB::GetCoverage(g), 100.0);
 }
 
-TEST(Coverage, ZeroDenominatorTwoArgFormReportsZeroCounts) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  cp->weight = 0;
-  CoverBin b;
-  b.name = "b0";
-  b.values = {0};
-  CoverageDB::AddBin(cp, b);
-
-  db.Sample(g, {{"x", 0}});
-
-  int32_t covered = -1;
-  int32_t total = -1;
-  CoverageDB::GetCoverage(g, covered, total);
-  EXPECT_EQ(covered, 0);
-  EXPECT_EQ(total, 0);
-}
-
 TEST(Coverage, GetCoverageSyscallNoInstancesReturns100) {
   const std::string kSrc =
       "module t;\n"
@@ -182,35 +45,6 @@ TEST(Coverage, GetCoverageSyscallNoInstancesReturns100) {
       "  initial cov = $get_coverage();\n"
       "endmodule\n";
   EXPECT_DOUBLE_EQ(RunAndGetReal(kSrc, "cov"), 100.0);
-}
-
-TEST(Coverage, OverallCoverageSkipsZeroDenominatorCovergroups) {
-  CoverageDB db;
-  auto* good = db.CreateGroup("good");
-  auto* cp = CoverageDB::AddCoverPoint(good, "x");
-  CoverBin b;
-  b.name = "b0";
-  b.values = {0};
-  CoverageDB::AddBin(cp, b);
-  db.Sample(good, {{"x", 0}});
-
-  db.CreateGroup("empty");
-
-  EXPECT_DOUBLE_EQ(db.GetGlobalCoverage(), 100.0);
-}
-
-TEST(Coverage, OverallCoverageAllZeroWeightIs100) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("g");
-  auto* cp = CoverageDB::AddCoverPoint(g, "x");
-  CoverBin b;
-  b.name = "b0";
-  b.values = {0};
-  CoverageDB::AddBin(cp, b);
-  db.Sample(g, {{"x", 0}});
-  g->options.weight = 0;
-
-  EXPECT_DOUBLE_EQ(db.GetGlobalCoverage(), 100.0);
 }
 
 TEST(TypeCoverageSim,
@@ -461,6 +295,23 @@ TEST(CovergroupCoverageSim, OverallCoverageIsFullWhenEveryGroupWeighsZero) {
                       "  end\n"
                       "endmodule\n"),
             "100.00\n");
+}
+
+TEST(CovergroupCoverageSim, ACrossIsWeighedByItsOptionWeight) {
+  EXPECT_EQ(RunSource("module t;\n"
+                      "  bit x, y;\n"
+                      "  covergroup cg;\n"
+                      "    px: coverpoint x { bins a = {0}; bins b = {1}; }\n"
+                      "    py: coverpoint y { bins a = {0}; bins b = {1}; }\n"
+                      "    xy: cross px, py { option.weight = 3; }\n"
+                      "  endgroup\n"
+                      "  cg c = new;\n"
+                      "  initial begin\n"
+                      "    x = 0; y = 0; c.sample();\n"
+                      "    $display(\"%0.2f\", c.get_inst_coverage());\n"
+                      "  end\n"
+                      "endmodule\n"),
+            "35.00\n");
 }
 
 }  // namespace
