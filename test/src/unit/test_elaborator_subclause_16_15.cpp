@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <initializer_list>
 
-#include "elaborator/disable_iff_resolution.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -118,68 +117,6 @@ TEST(DisableIffResolution, SeparateGenerateBlocksAreNotDuplicates) {
       f);
   ASSERT_NE(design, nullptr);
   EXPECT_FALSE(f.has_errors);
-}
-
-TEST(DisableIffResolution, DeclarationSitesAreLegal) {
-  EXPECT_TRUE(DefaultDisableIffAllowedInScope(DisableIffScopeKind::kModule));
-  EXPECT_TRUE(DefaultDisableIffAllowedInScope(DisableIffScopeKind::kInterface));
-  EXPECT_TRUE(DefaultDisableIffAllowedInScope(DisableIffScopeKind::kProgram));
-  EXPECT_TRUE(
-      DefaultDisableIffAllowedInScope(DisableIffScopeKind::kGenerateBlock));
-}
-
-TEST(DisableIffResolution, ExtendsIntoNestedDeclarationsAndGenerateBlocks) {
-  EXPECT_TRUE(
-      DefaultDisablePropagatesAcross(ScopeBoundaryKind::kNestedModuleDecl));
-  EXPECT_TRUE(
-      DefaultDisablePropagatesAcross(ScopeBoundaryKind::kNestedInterfaceDecl));
-  EXPECT_TRUE(
-      DefaultDisablePropagatesAcross(ScopeBoundaryKind::kNestedProgramDecl));
-  EXPECT_TRUE(
-      DefaultDisablePropagatesAcross(ScopeBoundaryKind::kNestedGenerateBlock));
-}
-
-TEST(DisableIffResolution, DoesNotExtendIntoInstances) {
-  EXPECT_FALSE(
-      DefaultDisablePropagatesAcross(ScopeBoundaryKind::kModuleInstance));
-  EXPECT_FALSE(
-      DefaultDisablePropagatesAcross(ScopeBoundaryKind::kInterfaceInstance));
-  EXPECT_FALSE(
-      DefaultDisablePropagatesAcross(ScopeBoundaryKind::kProgramInstance));
-}
-
-TEST(DisableIffResolution, NestedDeclarationOverridesOuter) {
-  EXPECT_TRUE(NestedDefaultOverridesOuter(true));
-  EXPECT_FALSE(NestedDefaultOverridesOuter(false));
-}
-
-TEST(DisableIffResolution, SignalsResolveInDeclaringScope) {
-  EXPECT_EQ(DefaultDisableSignalResolutionScope(),
-            DisableSignalScope::kDeclaringScope);
-}
-
-TEST(DisableIffResolution, RuleAExplicitClauseWins) {
-  EXPECT_EQ(ResolveDisableConditionSource(true, true),
-            DisableConditionSource::kExplicitClause);
-  EXPECT_EQ(ResolveDisableConditionSource(true, false),
-            DisableConditionSource::kExplicitClause);
-}
-
-TEST(DisableIffResolution, RuleBInheritsDefaultInScope) {
-  EXPECT_EQ(ResolveDisableConditionSource(false, true),
-            DisableConditionSource::kInheritedDefault);
-}
-
-TEST(DisableIffResolution, RuleCNoInferenceEquivalentToFalse) {
-  EXPECT_EQ(ResolveDisableConditionSource(false, false),
-            DisableConditionSource::kNoneEquivalentToFalse);
-}
-
-TEST(DisableIffResolution, EffectIndependentOfDeclarationPosition) {
-  EXPECT_TRUE(AssertionGovernedBySameScopeDefault(
-      DeclarationPosition::kBeforeAssertion));
-  EXPECT_TRUE(AssertionGovernedBySameScopeDefault(
-      DeclarationPosition::kAfterAssertion));
 }
 
 TEST(DisableIffResolution, DuplicateDefaultDisableIffNames16_15) {

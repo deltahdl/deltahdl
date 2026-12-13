@@ -52,59 +52,6 @@ void Elaborator::ValidateDuplicateDefaultDisableIff(const ModuleDecl* decl) {
   CheckDefaultDisableInScope(decl->items, diag_);
 }
 
-bool DefaultDisableIffAllowedInScope(DisableIffScopeKind scope) {
-  switch (scope) {
-    case DisableIffScopeKind::kModule:
-    case DisableIffScopeKind::kInterface:
-    case DisableIffScopeKind::kProgram:
-    case DisableIffScopeKind::kGenerateBlock:
-      return true;
-  }
-  return false;
-}
-
-bool DefaultDisablePropagatesAcross(ScopeBoundaryKind boundary) {
-  switch (boundary) {
-    case ScopeBoundaryKind::kNestedModuleDecl:
-    case ScopeBoundaryKind::kNestedInterfaceDecl:
-    case ScopeBoundaryKind::kNestedProgramDecl:
-    case ScopeBoundaryKind::kNestedGenerateBlock:
-      return true;
-    case ScopeBoundaryKind::kModuleInstance:
-    case ScopeBoundaryKind::kInterfaceInstance:
-    case ScopeBoundaryKind::kProgramInstance:
-      return false;
-  }
-  return false;
-}
-
-bool NestedDefaultOverridesOuter(bool nested_scope_has_own_default) {
-  return nested_scope_has_own_default;
-}
-
-DisableSignalScope DefaultDisableSignalResolutionScope() {
-  return DisableSignalScope::kDeclaringScope;
-}
-
-bool AssertionGovernedBySameScopeDefault(DeclarationPosition position) {
-  switch (position) {
-    case DeclarationPosition::kBeforeAssertion:
-    case DeclarationPosition::kAfterAssertion:
-      return true;
-  }
-  return false;
-}
-
-DisableConditionSource ResolveDisableConditionSource(
-    bool assertion_has_explicit_disable_iff,
-    bool within_default_disable_scope) {
-  if (assertion_has_explicit_disable_iff)
-    return DisableConditionSource::kExplicitClause;
-  if (within_default_disable_scope)
-    return DisableConditionSource::kInheritedDefault;
-  return DisableConditionSource::kNoneEquivalentToFalse;
-}
-
 Expr* DeclaredDefaultDisableIff(const std::vector<ModuleItem*>& items) {
   for (const ModuleItem* item : items) {
     if (item->kind == ModuleItemKind::kDefaultDisableIff) {
