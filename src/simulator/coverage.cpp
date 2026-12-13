@@ -573,13 +573,11 @@ double CoverageDB::GetCoverage(const CoverGroup* group) {
   double numerator = 0.0;
   int64_t denominator = 0;
   for (const auto& cp : group->coverpoints) {
-    if (cp.excluded_from_coverage) continue;
     if (PointCoverageDenominatorZero(&cp)) continue;
     numerator += static_cast<double>(cp.weight) * GetPointCoverage(&cp);
     denominator += cp.weight;
   }
   for (const auto& cross : group->crosses) {
-    if (cross.excluded_from_coverage) continue;
     if (CrossCoverageDenominatorZero(&cross)) continue;
     numerator +=
         static_cast<double>(cross.option.weight) * GetCrossCoverage(&cross);

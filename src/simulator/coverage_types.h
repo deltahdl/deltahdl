@@ -91,7 +91,6 @@ struct CoverPoint {
   std::vector<int64_t> sample_history = {};
   int32_t weight = 1;
   int32_t type_weight = 1;
-  bool excluded_from_coverage = false;
   uint64_t illegal_violations = 0;
   std::vector<size_t> sampled_bins;
   bool sample_has_xz = false;
@@ -132,7 +131,6 @@ struct CrossCover {
   bool iff_guard_value = true;
   CrossOption option;
   CrossTypeOption type_option;
-  bool excluded_from_coverage = false;
 };
 
 struct CoverOptions {

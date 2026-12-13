@@ -43,7 +43,6 @@ struct MergedItem {
 void AccumulateInstanceItems(const CoverGroup* g,
                              std::map<std::string, MergedItem>& items) {
   for (const CoverPoint& cp : g->coverpoints) {
-    if (cp.excluded_from_coverage) continue;
     MergedItem& item = items[cp.name];
     item.weight = cp.type_weight;
     for (const CoverBin& bin : cp.bins) {
@@ -52,7 +51,6 @@ void AccumulateInstanceItems(const CoverGroup* g,
     }
   }
   for (const CrossCover& cross : g->crosses) {
-    if (cross.excluded_from_coverage) continue;
     MergedItem& item = items[cross.name];
     item.weight = cross.type_option.weight;
     for (const CrossBin& bin : cross.bins) {

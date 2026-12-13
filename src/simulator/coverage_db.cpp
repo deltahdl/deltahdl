@@ -197,11 +197,9 @@ void CoverageDB::SaveNamedCoverageDb() const {
 bool CoverageDB::CovergroupCoverageDenominatorZero(const CoverGroup* group) {
   int64_t denominator = 0;
   for (const auto& cp : group->coverpoints) {
-    if (cp.excluded_from_coverage) continue;
     denominator += cp.weight;
   }
   for (const auto& cross : group->crosses) {
-    if (cross.excluded_from_coverage) continue;
     denominator += cross.option.weight;
   }
   return denominator == 0;
