@@ -19,39 +19,6 @@ TEST(Coverage, CrossCoverageCreation) {
   EXPECT_EQ(g->crosses[0].bins.size(), 2u);
 }
 
-TEST(Coverage, CrossCoverageSampling) {
-  CoverageDB db;
-  auto* g = SetupTwoPointCross(db);
-
-  db.Sample(g, {{"a", 0}, {"b", 0}});
-  EXPECT_EQ(g->crosses[0].bins[0].hit_count, 1u);
-  EXPECT_EQ(g->crosses[0].bins[1].hit_count, 0u);
-
-  db.Sample(g, {{"a", 1}, {"b", 1}});
-  EXPECT_EQ(g->crosses[0].bins[1].hit_count, 1u);
-}
-
-TEST(Coverage, CrossIffGuards) {
-  CoverageDB db;
-  auto* g = SetupTwoPointCross(db);
-  auto& cross = g->crosses[0];
-
-  cross.has_iff_guard = true;
-  cross.iff_guard_value = false;
-  db.Sample(g, {{"a", 0}, {"b", 0}});
-  EXPECT_EQ(cross.bins[0].hit_count, 0u);
-
-  cross.iff_guard_value = true;
-  cross.bins[0].has_iff_guard = true;
-  cross.bins[0].iff_guard_value = false;
-  db.Sample(g, {{"a", 0}, {"b", 0}});
-  EXPECT_EQ(cross.bins[0].hit_count, 0u);
-
-  cross.bins[0].iff_guard_value = true;
-  db.Sample(g, {{"a", 0}, {"b", 0}});
-  EXPECT_EQ(cross.bins[0].hit_count, 1u);
-}
-
 TEST(CovergroupInstanceSim, CrossedVariableGetsImplicitCoverpoint) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module top;\n"

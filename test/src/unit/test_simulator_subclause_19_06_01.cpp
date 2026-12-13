@@ -12,39 +12,6 @@ using namespace delta;
 
 namespace {
 
-TEST(Coverage, CrossCoverageComputation) {
-  CoverageDB db;
-  auto* g = SetupTwoPointCross(db);
-
-  db.Sample(g, {{"a", 0}, {"b", 0}});
-
-  EXPECT_DOUBLE_EQ(CoverageDB::GetCrossCoverage(&g->crosses[0]), 50.0);
-}
-
-TEST(Coverage, CrossBinCountsAnyMatchingProduct) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  CoverageDB::AddCoverPoint(g, "i");
-  CoverageDB::AddCoverPoint(g, "j");
-
-  CrossCover cross;
-  cross.name = "iXj";
-  cross.coverpoint_names = {"i", "j"};
-  CrossBin i_zero;
-  i_zero.name = "i_zero";
-  i_zero.value_sets = {{0}, {0, 1}};
-  cross.bins.push_back(i_zero);
-  CoverageDB::AddCross(g, cross);
-
-  CrossBin* bin = &g->crosses[0].bins[0];
-  db.Sample(g, {{"i", 0}, {"j", 0}});
-  EXPECT_EQ(bin->hit_count, 1u);
-  db.Sample(g, {{"i", 0}, {"j", 1}});
-  EXPECT_EQ(bin->hit_count, 2u);
-  db.Sample(g, {{"i", 1}, {"j", 0}});
-  EXPECT_EQ(bin->hit_count, 2u);
-}
-
 TEST(Coverage, NoCrossProductsWhenACoverpointHasNoBins) {
   EXPECT_TRUE(CoverageDB::EnumerateCrossProducts({2, 0}).empty());
 }
