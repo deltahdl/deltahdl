@@ -22,9 +22,6 @@ class ImmediateCoverResults {
 
   const std::vector<ImmediateCoverResult>& Results() const { return results_; }
 
-  uint64_t Evaluated() const;
-  uint64_t Succeeded() const;
-
  private:
   std::vector<ImmediateCoverResult> results_;
 };

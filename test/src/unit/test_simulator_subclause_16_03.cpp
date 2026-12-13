@@ -299,7 +299,7 @@ TEST(ImmediateAssertSim, AssertZValueIsFalse) {
   EXPECT_EQ(var->value.ToUint64(), 44u);
 }
 
-TEST(ImmediateAssertSim, CoverEvaluationAndSuccessCountsTracked) {
+TEST(ImmediateAssertSim, EachCoverCountsItsOwnEvaluationsAndSuccesses) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "module t;\n"
@@ -314,8 +314,17 @@ TEST(ImmediateAssertSim, CoverEvaluationAndSuccessCountsTracked) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.ctx.ImmediateCovers().Evaluated(), 3u);
-  EXPECT_EQ(f.ctx.ImmediateCovers().Succeeded(), 2u);
+  const auto& results = f.ctx.ImmediateCovers().Results();
+  ASSERT_EQ(results.size(), 3u);
+  EXPECT_EQ(results[0].line, 3u);
+  EXPECT_EQ(results[0].evaluated, 1u);
+  EXPECT_EQ(results[0].succeeded, 1u);
+  EXPECT_EQ(results[1].line, 4u);
+  EXPECT_EQ(results[1].evaluated, 1u);
+  EXPECT_EQ(results[1].succeeded, 0u);
+  EXPECT_EQ(results[2].line, 5u);
+  EXPECT_EQ(results[2].evaluated, 1u);
+  EXPECT_EQ(results[2].succeeded, 1u);
 }
 
 TEST(ImmediateAssertSim, TheDefaultErrorIsPrintedAsAnErrorSeverityReport) {

@@ -30,8 +30,10 @@ inline ControlRun RunControlled(const std::string& src, SimFixture& f) {
   std::cerr.rdbuf(old);
   run.err = err.str();
   run.warnings = WarningCount(f.diag);
-  run.cover_succeeded = f.ctx.ImmediateCovers().Succeeded();
-  run.cover_evaluated = f.ctx.ImmediateCovers().Evaluated();
+  for (const auto& r : f.ctx.ImmediateCovers().Results()) {
+    run.cover_succeeded += r.succeeded;
+    run.cover_evaluated += r.evaluated;
+  }
   for (const auto& d : f.diag.Diagnostics()) {
     if (d.severity != DiagSeverity::kWarning) continue;
     if (!run.warning_lines.empty()) run.warning_lines += ' ';

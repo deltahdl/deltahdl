@@ -556,7 +556,7 @@ TEST(AssertControlSim, DirectiveMaskStopsCoverImmediate) {
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   f.scheduler.Run();
-  EXPECT_EQ(f.ctx.ImmediateCovers().Evaluated(), 0u);
+  EXPECT_TRUE(f.ctx.ImmediateCovers().Results().empty());
 }
 
 TEST(AssertControlSim, AssertKillAbortsAnImplicationInFlight) {

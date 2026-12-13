@@ -21,18 +21,6 @@ void ImmediateCoverResults::Record(std::string scope, uint32_t line,
   results_.push_back({std::move(scope), line, 1, succeeded ? 1u : 0u});
 }
 
-uint64_t ImmediateCoverResults::Evaluated() const {
-  uint64_t total = 0;
-  for (const ImmediateCoverResult& result : results_) total += result.evaluated;
-  return total;
-}
-
-uint64_t ImmediateCoverResults::Succeeded() const {
-  uint64_t total = 0;
-  for (const ImmediateCoverResult& result : results_) total += result.succeeded;
-  return total;
-}
-
 void ReportImmediateCoverResults(const ImmediateCoverResults& results,
                                  std::ostream& os) {
   for (const ImmediateCoverResult& result : results.Results()) {
