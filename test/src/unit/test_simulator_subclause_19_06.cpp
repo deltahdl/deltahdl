@@ -1,8 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "fixture_simulator.h"
@@ -33,94 +31,6 @@ TEST(Coverage, CrossCoverageSampling) {
   EXPECT_EQ(g->crosses[0].bins[1].hit_count, 1u);
 }
 
-static CoverPoint* AddPointWithBins(CoverGroup* g, const std::string& name,
-                                    const std::vector<int64_t>& bin_values) {
-  auto* cp = CoverageDB::AddCoverPoint(g, name);
-  for (int64_t v : bin_values) {
-    CoverBin b;
-    b.name = "b" + std::to_string(v);
-    b.values = {v};
-    CoverageDB::AddBin(cp, b);
-  }
-  return cp;
-}
-
-TEST(Coverage, CrossCartesianProduct) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  AddPointWithBins(g, "a", {0, 1});
-  AddPointWithBins(g, "b", {0, 1, 2});
-
-  CrossCover cross;
-  cross.name = "aXb";
-  cross.coverpoint_names = {"a", "b"};
-  auto* xc = CoverageDB::AddCross(g, std::move(cross));
-
-  CoverageDB::AutoCreateCrossBins(g, xc);
-  EXPECT_EQ(xc->bins.size(), 6u);
-
-  db.Sample(g, {{"a", 1}, {"b", 2}});
-  uint64_t total_hits = 0;
-  for (const auto& cb : xc->bins) total_hits += cb.hit_count;
-  EXPECT_EQ(total_hits, 1u);
-}
-
-TEST(Coverage, CrossExcludesDefaultIgnoreIllegalBins) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* a = AddPointWithBins(g, "a", {0});
-  CoverBin def;
-  def.name = "rest";
-  def.kind = CoverBinKind::kDefault;
-  CoverageDB::AddBin(a, def);
-  CoverBin ign;
-  ign.name = "skip";
-  ign.kind = CoverBinKind::kIgnore;
-  ign.values = {9};
-  CoverageDB::AddBin(a, ign);
-
-  AddPointWithBins(g, "b", {0, 1});
-
-  CrossCover cross;
-  cross.name = "aXb";
-  cross.coverpoint_names = {"a", "b"};
-  auto* xc = CoverageDB::AddCross(g, std::move(cross));
-
-  CoverageDB::AutoCreateCrossBins(g, xc);
-  EXPECT_EQ(xc->bins.size(), 2u);
-}
-
-TEST(Coverage, CrossCreatesImplicitCoverpoint) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  AddPointWithBins(g, "a", {0, 1});
-
-  CoverageDB::EnsureCrossCoverPoints(g, {"a", "v"});
-  EXPECT_EQ(g->coverpoints.size(), 2u);
-  EXPECT_EQ(g->coverpoints.back().name, "v");
-}
-
-TEST(Coverage, CrossItemsMustBeInSameGroup) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  AddPointWithBins(g, "a", {0});
-  AddPointWithBins(g, "b", {0});
-
-  EXPECT_TRUE(CoverageDB::CrossItemsInSameGroup(g, {"a", "b"}));
-  EXPECT_FALSE(CoverageDB::CrossItemsInSameGroup(g, {"a", "elsewhere"}));
-}
-
-TEST(Coverage, CrossRejectsBareRealVariable) {
-  EXPECT_TRUE(CoverageDB::CrossBareVariableAllowed(false));
-  EXPECT_FALSE(CoverageDB::CrossBareVariableAllowed(true));
-
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* rp = CoverageDB::AddCoverPoint(g, "rexpr");
-  rp->is_real = true;
-  EXPECT_TRUE(CoverageDB::CrossItemsInSameGroup(g, {"rexpr"}));
-}
-
 TEST(Coverage, CrossIffGuards) {
   CoverageDB db;
   auto* g = SetupTwoPointCross(db);
@@ -140,58 +50,6 @@ TEST(Coverage, CrossIffGuards) {
   cross.bins[0].iff_guard_value = true;
   db.Sample(g, {{"a", 0}, {"b", 0}});
   EXPECT_EQ(cross.bins[0].hit_count, 1u);
-}
-
-TEST(Coverage, CrossLabelNamesAndScopesBins) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  AddPointWithBins(g, "a", {0, 1});
-  AddPointWithBins(g, "b", {0, 1});
-
-  CrossCover cross;
-  cross.name = "aXb";
-  cross.coverpoint_names = {"a", "b"};
-  auto* xc = CoverageDB::AddCross(g, std::move(cross));
-  CoverageDB::AutoCreateCrossBins(g, xc);
-
-  EXPECT_EQ(xc->name, "aXb");
-  EXPECT_EQ(g->crosses.size(), 1u);
-  EXPECT_EQ(g->crosses[0].name, "aXb");
-  EXPECT_FALSE(g->crosses[0].bins.empty());
-}
-
-TEST(Coverage, CrossCartesianProductThreeWay) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  AddPointWithBins(g, "a", {0, 1});
-  AddPointWithBins(g, "b", {0, 1, 2});
-  AddPointWithBins(g, "c", {0, 1});
-
-  CrossCover cross;
-  cross.name = "aXbXc";
-  cross.coverpoint_names = {"a", "b", "c"};
-  auto* xc = CoverageDB::AddCross(g, std::move(cross));
-  CoverageDB::AutoCreateCrossBins(g, xc);
-  EXPECT_EQ(xc->bins.size(), 12u);
-}
-
-TEST(Coverage, CrossEmptyWhenCoverpointHasNoEligibleBins) {
-  CoverageDB db;
-  auto* g = db.CreateGroup("cg");
-  auto* a = CoverageDB::AddCoverPoint(g, "a");
-  CoverBin bad;
-  bad.name = "bad";
-  bad.kind = CoverBinKind::kIllegal;
-  bad.values = {0};
-  CoverageDB::AddBin(a, bad);
-  AddPointWithBins(g, "b", {0, 1});
-
-  CrossCover cross;
-  cross.name = "aXb";
-  cross.coverpoint_names = {"a", "b"};
-  auto* xc = CoverageDB::AddCross(g, std::move(cross));
-  CoverageDB::AutoCreateCrossBins(g, xc);
-  EXPECT_TRUE(xc->bins.empty());
 }
 
 TEST(CovergroupInstanceSim, CrossedVariableGetsImplicitCoverpoint) {
@@ -337,6 +195,29 @@ TEST(CovergroupInstanceSim, ImportedFormalAndPropertyCrossItemsGetCoverpoints) {
                "  end\n"
                "endmodule\n"),
       "2 6\n1 6\n1 4\n");
+}
+
+TEST(CovergroupInstanceSim,
+     ACrossOfACoverpointWithOnlyADefaultBinHasNoProduct) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module top;\n"
+                 "  bit [1:0] a, b; int n, t; real r;\n"
+                 "  covergroup cg;\n"
+                 "    ca: coverpoint a { bins d = default; }\n"
+                 "    cb: coverpoint b { bins b0 = {0}; bins b1 = {1}; }\n"
+                 "    X: cross ca, cb;\n"
+                 "  endgroup\n"
+                 "  cg c = new;\n"
+                 "  initial begin\n"
+                 "    a = 0; b = 0; c.sample();\n"
+                 "    r = c.X.get_inst_coverage(n, t);\n"
+                 "    $display(\"%0.2f %0d %0d\", r, n, t);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "0.00 0 0\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 
 }  // namespace

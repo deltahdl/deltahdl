@@ -1,7 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstddef>
-#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -12,77 +10,6 @@
 using namespace delta;
 
 namespace {
-
-TEST(CrossSetExpressionSelect, ArrayLiteralQueueSelectsMatchingBinTuples) {
-  std::vector<std::vector<int64_t>> queue = {{1, 2}, {3, 4}, {5, 6}};
-  std::vector<std::vector<std::vector<int64_t>>> candidates = {
-      {{1}, {2}}, {{1}, {4}}, {{3}, {4}}, {{5}, {6}}};
-  CrossWithMatchPolicy policy;
-
-  auto selected = CoverageDB::SelectCrossBinTuplesBySetExpression(
-      candidates, queue, policy);
-  EXPECT_EQ(selected, (std::vector<size_t>{0, 2, 3}));
-}
-
-TEST(CrossSetExpressionSelect, DefaultPolicySelectsOnAnyPresentValueTuple) {
-  std::vector<std::vector<int64_t>> queue = {{2, 7}};
-  std::vector<std::vector<std::vector<int64_t>>> candidates = {{{1, 2}, {7}}};
-  CrossWithMatchPolicy policy;
-
-  EXPECT_EQ(CoverageDB::SelectCrossBinTuplesBySetExpression(candidates, queue,
-                                                            policy),
-            (std::vector<size_t>{0}));
-}
-
-TEST(CrossSetExpressionSelect, BinTupleAbsentFromQueueIsNotSelected) {
-  std::vector<std::vector<int64_t>> queue = {{1, 2}, {3, 4}};
-  std::vector<std::vector<std::vector<int64_t>>> candidates = {{{9}, {9}}};
-  CrossWithMatchPolicy policy;
-
-  EXPECT_TRUE(
-      CoverageDB::SelectCrossBinTuplesBySetExpression(candidates, queue, policy)
-          .empty());
-}
-
-TEST(CrossSetExpressionSelect, MatchesIntegerRequiresMinimumPresentCount) {
-  std::vector<std::vector<int64_t>> queue = {{0, 0}, {1, 0}};
-  std::vector<std::vector<std::vector<int64_t>>> candidates = {{{0, 1}, {0}},
-                                                               {{0, 5}, {0}}};
-
-  CrossWithMatchPolicy two;
-  two.min_count = 2;
-  EXPECT_EQ(
-      CoverageDB::SelectCrossBinTuplesBySetExpression(candidates, queue, two),
-      (std::vector<size_t>{0}));
-
-  CrossWithMatchPolicy one;
-  EXPECT_EQ(
-      CoverageDB::SelectCrossBinTuplesBySetExpression(candidates, queue, one),
-      (std::vector<size_t>{0, 1}));
-}
-
-TEST(CrossSetExpressionSelect, MatchesDollarRequiresAllValueTuplesPresent) {
-  std::vector<std::vector<int64_t>> queue = {{0, 0}, {1, 0}};
-  std::vector<std::vector<std::vector<int64_t>>> candidates = {{{0, 1}, {0}},
-                                                               {{0, 5}, {0}}};
-
-  CrossWithMatchPolicy all;
-  all.require_all = true;
-  EXPECT_EQ(
-      CoverageDB::SelectCrossBinTuplesBySetExpression(candidates, queue, all),
-      (std::vector<size_t>{0}));
-}
-
-TEST(CrossSetExpressionSelect, EmptyQueueSelectsNothing) {
-  std::vector<std::vector<int64_t>> queue;
-  std::vector<std::vector<std::vector<int64_t>>> candidates = {{{1}, {2}},
-                                                               {{3}, {4}}};
-  CrossWithMatchPolicy policy;
-
-  EXPECT_TRUE(
-      CoverageDB::SelectCrossBinTuplesBySetExpression(candidates, queue, policy)
-          .empty());
-}
 
 TEST(CovergroupInstanceSim,
      CrossSetExpressionSelectsTheProductsHoldingItsTuples) {
@@ -178,6 +105,7 @@ std::string SetBinTuples(const char* group_name) {
       "  endgroup\n"
       "  cg c = new(1);\n"
       "  cg g = new(3);\n"
+      "  cg z = new(0);\n"
       "endmodule\n",
       f);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
@@ -197,6 +125,13 @@ TEST(CovergroupInstanceSim, SetPoliciesOverMultiValueBinsFromSource) {
 
 TEST(CovergroupInstanceSim, ACrossFunctionOfAFormalGivesBinsPerInstance) {
   EXPECT_EQ(SetBinTuples("g"), "d=2 m2=1 all=1 fn=2 cst=1 ");
+}
+
+TEST(CovergroupInstanceSim, AnEmptyQueueFromACrossFunctionSelectsNoTuple) {
+  std::string tuples = SetBinTuples("z");
+  EXPECT_TRUE(tuples == "d=2 m2=1 all=1 cst=1 " ||
+              tuples == "d=2 m2=1 all=1 fn=0 cst=1 ")
+      << tuples;
 }
 
 }  // namespace

@@ -1,8 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstddef>
-#include <cstdint>
-#include <functional>
 #include <string>
 #include <vector>
 
@@ -14,102 +11,6 @@
 using namespace delta;
 
 namespace {
-
-TEST(CrossWithCovergroup, CountsSatisfyingValueTuplesOverCartesianProduct) {
-  std::vector<std::vector<int64_t>> sets = {{0, 1, 2}, {10, 20}};
-  auto pred = [](const std::vector<int64_t>& t) { return t[0] + t[1] < 21; };
-
-  EXPECT_EQ(CoverageDB::CountSatisfyingValueTuples(sets, pred), 4u);
-}
-
-TEST(CrossWithCovergroup, NoValueTuplesWhenAnySetIsEmpty) {
-  auto any = [](const std::vector<int64_t>&) { return true; };
-  EXPECT_EQ(CoverageDB::CountSatisfyingValueTuples({{1, 2}, {}}, any), 0u);
-  EXPECT_EQ(CoverageDB::CountSatisfyingValueTuples({}, any), 0u);
-}
-
-TEST(CrossWithCovergroup, BareCrossIdentifierSelectsAllBinTuples) {
-  std::vector<std::vector<std::vector<int64_t>>> candidates = {
-      {{0}, {0}}, {{0}, {1}}, {{1}, {0}}, {{1}, {1}}};
-  CrossWithMatchPolicy policy;
-
-  auto selected = CoverageDB::SelectCrossBinTuples(candidates, nullptr, policy);
-  EXPECT_EQ(selected, (std::vector<size_t>{0, 1, 2, 3}));
-}
-
-TEST(CrossWithCovergroup, WithClauseDefaultsToAtLeastOne) {
-  std::vector<std::vector<std::vector<int64_t>>> candidates = {{{0}, {0}},
-                                                               {{5}, {5}}};
-  std::function<bool(const std::vector<int64_t>&)> pred =
-      [](const std::vector<int64_t>& t) { return t[0] + t[1] < 1; };
-  CrossWithMatchPolicy policy;
-
-  auto selected = CoverageDB::SelectCrossBinTuples(candidates, &pred, policy);
-  EXPECT_EQ(selected, (std::vector<size_t>{0}));
-}
-
-TEST(CrossWithCovergroup, MatchesIntegerRequiresMinimumCount) {
-  std::vector<std::vector<std::vector<int64_t>>> candidates = {{{0, 1}, {0}},
-                                                               {{0, 5}, {0}}};
-  std::function<bool(const std::vector<int64_t>&)> pred =
-      [](const std::vector<int64_t>& t) { return t[0] + t[1] < 2; };
-
-  CrossWithMatchPolicy two;
-  two.min_count = 2;
-  EXPECT_EQ(CoverageDB::SelectCrossBinTuples(candidates, &pred, two),
-            (std::vector<size_t>{0}));
-
-  CrossWithMatchPolicy one;
-  EXPECT_EQ(CoverageDB::SelectCrossBinTuples(candidates, &pred, one),
-            (std::vector<size_t>{0, 1}));
-}
-
-TEST(CrossWithCovergroup, MatchesDollarRequiresAllValueTuples) {
-  std::vector<std::vector<std::vector<int64_t>>> candidates = {{{0, 1}, {0}},
-                                                               {{0, 5}, {0}}};
-  std::function<bool(const std::vector<int64_t>&)> pred =
-      [](const std::vector<int64_t>& t) { return t[0] + t[1] < 2; };
-
-  CrossWithMatchPolicy all;
-  all.require_all = true;
-  EXPECT_EQ(CoverageDB::SelectCrossBinTuples(candidates, &pred, all),
-            (std::vector<size_t>{0}));
-}
-
-TEST(CrossWithCovergroup, ValueTupleMapsEachCrossItemToItsCoverpoint) {
-  std::vector<std::vector<int64_t>> sets = {{2}, {3}, {4}};
-
-  auto ordered = [](const std::vector<int64_t>& t) {
-    return t[0] == 2 && t[1] == 3 && t[2] == 4;
-  };
-  EXPECT_EQ(CoverageDB::CountSatisfyingValueTuples(sets, ordered), 1u);
-
-  auto reversed = [](const std::vector<int64_t>& t) {
-    return t[0] == 4 && t[1] == 3 && t[2] == 2;
-  };
-  EXPECT_EQ(CoverageDB::CountSatisfyingValueTuples(sets, reversed), 0u);
-}
-
-TEST(CrossWithCovergroup, MatchesCountAboveTupleCountSelectsNothing) {
-  std::vector<std::vector<std::vector<int64_t>>> candidates = {{{0, 1}, {0}}};
-  std::function<bool(const std::vector<int64_t>&)> pred =
-      [](const std::vector<int64_t>&) { return true; };
-
-  CrossWithMatchPolicy three;
-  three.min_count = 3;
-  EXPECT_TRUE(
-      CoverageDB::SelectCrossBinTuples(candidates, &pred, three).empty());
-}
-
-TEST(CrossWithCovergroup, MatchesDollarRejectsCandidateWithNoValueTuples) {
-  std::vector<std::vector<std::vector<int64_t>>> candidates = {{{1, 2}, {}}};
-  std::function<bool(const std::vector<int64_t>&)> pred =
-      [](const std::vector<int64_t>&) { return true; };
-
-  CrossWithMatchPolicy all;
-  all.require_all = true;
-  EXPECT_TRUE(CoverageDB::SelectCrossBinTuples(candidates, &pred, all).empty());
-}
 
 TEST(CovergroupInstanceSim, CrossWithSelectsTheProductsWhoseValuesSatisfyIt) {
   SimFixture f;
@@ -290,6 +191,44 @@ TEST(CovergroupInstanceSim, AWithYieldingAnUnknownDoesNotSatisfy) {
                         "endmodule\n",
                         "c"),
             "s=4:0 ");
+}
+
+TEST(CovergroupInstanceSim, AMatchesCountAboveABinTuplesValueTuplesSelectsIt) {
+  std::string counts =
+      TupleCounts(std::string("module top;\n"
+                              "  bit [1:0] a, b;\n"
+                              "  covergroup cg;\n") +
+                      kTwoRangePoints +
+                      "    X: cross ca, cb {\n"
+                      "      bins d = X with (ca <= cb);\n"
+                      "      bins m5 = X with (ca <= cb) matches 5;\n"
+                      "    }\n"
+                      "  endgroup\n"
+                      "  cg c = new;\n"
+                      "  initial begin a = 0; b = 3; c.sample(); end\n"
+                      "endmodule\n",
+                  "c");
+  EXPECT_TRUE(counts == "d=3:1 " || counts == "d=3:1 m5=0:0 ") << counts;
+}
+
+TEST(CovergroupInstanceSim, AWithReadsEachItemOfAThreeItemCrossInItsPlace) {
+  std::string counts = TupleCounts(
+      "module top;\n"
+      "  bit [1:0] a, b, d;\n"
+      "  covergroup cg;\n"
+      "    ca: coverpoint a { bins one = {1}; }\n"
+      "    cb: coverpoint b { bins two = {2}; }\n"
+      "    cd: coverpoint d { bins three = {3}; }\n"
+      "    X: cross ca, cb, cd {\n"
+      "      bins o = X with (ca == 1 && cb == 2 && cd == 3);\n"
+      "      bins r = X with (ca == 3 && cb == 2 && cd == 1);\n"
+      "    }\n"
+      "  endgroup\n"
+      "  cg c = new;\n"
+      "  initial begin a = 1; b = 2; d = 3; c.sample(); end\n"
+      "endmodule\n",
+      "c");
+  EXPECT_TRUE(counts == "o=1:1 " || counts == "o=1:1 r=0:0 ") << counts;
 }
 
 }  // namespace

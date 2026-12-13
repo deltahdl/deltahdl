@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
-#include <functional>
 #include <iosfwd>
 #include <string>
 #include <string_view>
@@ -71,13 +70,6 @@ class CoverageDB {
   static double GetInstCoverage(const CoverGroup* group, int32_t& covered_bins,
                                 int32_t& total_bins);
 
-  static void EnsureCrossCoverPoints(CoverGroup* group,
-                                     const std::vector<std::string>& names);
-
-  static bool CrossItemsInSameGroup(const CoverGroup* group,
-                                    const std::vector<std::string>& names);
-
-  static void AutoCreateCrossBins(CoverGroup* group, CrossCover* cross);
   static std::vector<std::vector<size_t>> CrossProductTuples(
       const CoverGroup* group, const CrossCover* cross);
   static std::string CrossProductName(const CoverGroup* group,
@@ -87,68 +79,10 @@ class CoverageDB {
                                 const CrossCover* cross,
                                 const std::vector<size_t>& tuple);
 
-  static bool CrossBareVariableAllowed(bool variable_is_real);
-
-  static std::vector<std::vector<int64_t>> BinsofYield(const CoverPoint* cp,
-                                                       int64_t bin_index = -1);
-
-  static std::vector<size_t> SelectBinsByIntersect(
-      const std::vector<std::vector<int64_t>>& bins,
-      const std::vector<int64_t>& values, bool negate);
-
   static std::vector<std::vector<size_t>> EnumerateCrossProducts(
       const std::vector<size_t>& per_point_bin_counts);
 
-  static std::vector<std::vector<size_t>> SelectProductsByPointBins(
-      const std::vector<size_t>& per_point_bin_counts, size_t point,
-      const std::vector<size_t>& selected_point_bins);
-
-  static std::vector<std::vector<size_t>> AndCrossSelections(
-      const std::vector<std::vector<size_t>>& lhs,
-      const std::vector<std::vector<size_t>>& rhs);
-
-  static std::vector<std::vector<size_t>> OrCrossSelections(
-      const std::vector<std::vector<size_t>>& lhs,
-      const std::vector<std::vector<size_t>>& rhs);
-
-  static std::vector<std::vector<size_t>> RetainedAutoCrossProducts(
-      const std::vector<size_t>& per_point_bin_counts,
-      const std::vector<std::vector<size_t>>& user_selected_products,
-      bool retain_auto_bins);
-
   static std::vector<int64_t> BinsofBinValues(const CoverBin& bin);
-
-  static uint64_t CountSatisfyingValueTuples(
-      const std::vector<std::vector<int64_t>>& bin_tuple_value_sets,
-      const std::function<bool(const std::vector<int64_t>&)>& pred);
-
-  static std::vector<size_t> SelectCrossBinTuples(
-      const std::vector<std::vector<std::vector<int64_t>>>&
-          candidate_bin_tuples,
-      const std::function<bool(const std::vector<int64_t>&)>* pred,
-      const CrossWithMatchPolicy& policy);
-
-  static std::vector<size_t> SelectCrossBinTuplesBySetExpression(
-      const std::vector<std::vector<std::vector<int64_t>>>&
-          candidate_bin_tuples,
-      const std::vector<std::vector<int64_t>>& set_expression_elements,
-      const CrossWithMatchPolicy& policy);
-
-  static std::vector<std::vector<size_t>> ExcludeIgnoredCrossProducts(
-      const std::vector<std::vector<size_t>>& products,
-      const std::vector<std::vector<size_t>>& ignored);
-
-  static bool IgnoredCrossProductRetained(bool also_in_other_cross_bin);
-
-  static std::vector<std::vector<size_t>> ExcludeIllegalCrossProducts(
-      const std::vector<std::vector<size_t>>& products,
-      const std::vector<std::vector<size_t>>& illegal);
-
-  static CrossSampleOutcome ClassifyCrossSample(
-      const std::vector<size_t>& product,
-      const std::vector<std::vector<size_t>>& illegal,
-      const std::vector<std::vector<size_t>>& ignored,
-      bool also_in_other_cross_bin);
 
   static std::string StateBinName(std::string_view base, int64_t index);
 

@@ -1,7 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstddef>
-#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -21,72 +19,6 @@ TEST(Coverage, CrossCoverageComputation) {
   db.Sample(g, {{"a", 0}, {"b", 0}});
 
   EXPECT_DOUBLE_EQ(CoverageDB::GetCrossCoverage(&g->crosses[0]), 50.0);
-}
-
-CoverPoint MakeTwoBinPoint(const std::string& name) {
-  CoverPoint cp;
-  cp.name = name;
-  CoverBin b0;
-  b0.name = name + "[0]";
-  b0.values = {0};
-  CoverBin b1;
-  b1.name = name + "[1]";
-  b1.values = {1};
-  cp.bins = {b0, b1};
-  return cp;
-}
-
-TEST(Coverage, BinsofYieldsCoverpointOrSingleBin) {
-  CoverPoint i = MakeTwoBinPoint("i");
-
-  auto all = CoverageDB::BinsofYield(&i);
-  ASSERT_EQ(all.size(), 2u);
-  EXPECT_EQ(all[0], (std::vector<int64_t>{0}));
-  EXPECT_EQ(all[1], (std::vector<int64_t>{1}));
-
-  auto one = CoverageDB::BinsofYield(&i, 0);
-  ASSERT_EQ(one.size(), 1u);
-  EXPECT_EQ(one[0], (std::vector<int64_t>{0}));
-}
-
-TEST(Coverage, IntersectSelectsBinsByValueOverlap) {
-  CoverPoint i = MakeTwoBinPoint("i");
-  auto bins = CoverageDB::BinsofYield(&i);
-
-  auto included = CoverageDB::SelectBinsByIntersect(bins, {0}, false);
-  EXPECT_EQ(included, (std::vector<size_t>{0}));
-
-  auto excluded = CoverageDB::SelectBinsByIntersect(bins, {0}, true);
-  EXPECT_EQ(excluded, (std::vector<size_t>{1}));
-}
-
-TEST(Coverage, UserCrossBinAndRetainedAutoBins) {
-  CoverPoint i = MakeTwoBinPoint("i");
-  std::vector<size_t> counts = {2, 2};
-
-  auto i_bins = CoverageDB::BinsofYield(&i);
-  auto i_sel = CoverageDB::SelectBinsByIntersect(i_bins, {0}, false);
-  auto user = CoverageDB::SelectProductsByPointBins(counts, 0, i_sel);
-
-  EXPECT_EQ(user, (std::vector<std::vector<size_t>>{{0, 0}, {0, 1}}));
-
-  auto retained = CoverageDB::RetainedAutoCrossProducts(counts, user, true);
-  EXPECT_EQ(retained, (std::vector<std::vector<size_t>>{{1, 0}, {1, 1}}));
-
-  auto none = CoverageDB::RetainedAutoCrossProducts(counts, user, false);
-  EXPECT_TRUE(none.empty());
-}
-
-TEST(Coverage, SelectionsCombineWithAndOr) {
-  std::vector<size_t> counts = {2, 2};
-  auto sel_i0 = CoverageDB::SelectProductsByPointBins(counts, 0, {0});
-  auto sel_j1 = CoverageDB::SelectProductsByPointBins(counts, 1, {1});
-
-  auto both = CoverageDB::AndCrossSelections(sel_i0, sel_j1);
-  EXPECT_EQ(both, (std::vector<std::vector<size_t>>{{0, 1}}));
-
-  auto either = CoverageDB::OrCrossSelections(sel_i0, sel_j1);
-  EXPECT_EQ(either, (std::vector<std::vector<size_t>>{{0, 0}, {0, 1}, {1, 1}}));
 }
 
 TEST(Coverage, CrossBinCountsAnyMatchingProduct) {
@@ -113,52 +45,8 @@ TEST(Coverage, CrossBinCountsAnyMatchingProduct) {
   EXPECT_EQ(bin->hit_count, 2u);
 }
 
-TEST(Coverage, BinsofYieldHandlesEmptyAndOutOfRange) {
-  EXPECT_TRUE(CoverageDB::BinsofYield(nullptr).empty());
-
-  CoverPoint i = MakeTwoBinPoint("i");
-  EXPECT_TRUE(CoverageDB::BinsofYield(&i, 2).empty());
-
-  CoverPoint empty;
-  empty.name = "empty";
-  EXPECT_TRUE(CoverageDB::BinsofYield(&empty).empty());
-}
-
-TEST(Coverage, IntersectMatchesOnAnyValueOverlap) {
-  std::vector<std::vector<int64_t>> bins = {{2, 3, 4}, {6, 7}};
-
-  auto included = CoverageDB::SelectBinsByIntersect(bins, {4, 5}, false);
-  EXPECT_EQ(included, (std::vector<size_t>{0}));
-
-  auto excluded = CoverageDB::SelectBinsByIntersect(bins, {4, 5}, true);
-  EXPECT_EQ(excluded, (std::vector<size_t>{1}));
-
-  EXPECT_TRUE(CoverageDB::SelectBinsByIntersect(bins, {}, false).empty());
-  EXPECT_EQ(CoverageDB::SelectBinsByIntersect(bins, {}, true),
-            (std::vector<size_t>{0, 1}));
-}
-
 TEST(Coverage, NoCrossProductsWhenACoverpointHasNoBins) {
   EXPECT_TRUE(CoverageDB::EnumerateCrossProducts({2, 0}).empty());
-}
-
-TEST(Coverage, EmptyAndDisjointSelectionsDenoteNoProducts) {
-  std::vector<size_t> counts = {2, 2};
-
-  EXPECT_TRUE(CoverageDB::SelectProductsByPointBins(counts, 0, {}).empty());
-
-  auto i0 = CoverageDB::SelectProductsByPointBins(counts, 0, {0});
-  auto i1 = CoverageDB::SelectProductsByPointBins(counts, 0, {1});
-  EXPECT_TRUE(CoverageDB::AndCrossSelections(i0, i1).empty());
-}
-
-TEST(Coverage, NoAutoBinsRetainedWhenUserBinsCoverAll) {
-  std::vector<size_t> counts = {2, 2};
-  auto all = CoverageDB::EnumerateCrossProducts(counts);
-  ASSERT_EQ(all.size(), 4u);
-
-  auto retained = CoverageDB::RetainedAutoCrossProducts(counts, all, true);
-  EXPECT_TRUE(retained.empty());
 }
 
 TEST(CovergroupInstanceSim, UserCrossBinReplacesTheProductsItSelects) {
@@ -336,6 +224,43 @@ TEST(CovergroupInstanceSim, AutomaticCrossBinsStayForProductsNoUserBinSelects) {
                  f),
       "0 1 1 4 1 3\n");
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(CovergroupInstanceSim, UserBinsHoldingEveryProductLeaveNoAutomaticBin) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module top;\n"
+                 "  bit [1:0] a, b; int n, t;\n"
+                 "  covergroup cg;\n"
+                 "    ca: coverpoint a { bins a0 = {0}; bins a1 = {1}; }\n"
+                 "    cb: coverpoint b { bins b0 = {0}; bins b1 = {1}; }\n"
+                 "    X: cross ca, cb { bins all = binsof(ca); }\n"
+                 "    Y: cross ca, cb {\n"
+                 "      bins lo = binsof(ca.a0); bins hi = binsof(ca.a1);\n"
+                 "    }\n"
+                 "  endgroup\n"
+                 "  cg c = new;\n"
+                 "  initial begin\n"
+                 "    a = 0; b = 1; c.sample();\n"
+                 "    void'(c.X.get_inst_coverage(n, t));\n"
+                 "    $display(\"%0d %0d\", n, t);\n"
+                 "    void'(c.Y.get_inst_coverage(n, t));\n"
+                 "    $display(\"%0d %0d\", n, t);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 1\n1 2\n");
+  EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(CovergroupInstanceSim, ASelectionMatchingNoBinHoldsNoProduct) {
+  std::string hits = CrossBinHits(
+      "      option.cross_retain_auto_bins = 0;\n"
+      "      bins s = binsof(cx.b0);\n"
+      "      bins e = binsof(cx.b0) && binsof(cx.b1);\n"
+      "      bins m = binsof(cy) intersect {3};\n",
+      "    x = 0; y = 0; c.sample();\n");
+  EXPECT_TRUE(hits == "s=3:1 " || hits == "s=3:1 e=0:0 m=0:0 ") << hits;
 }
 
 }  // namespace

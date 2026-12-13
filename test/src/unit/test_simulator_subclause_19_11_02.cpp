@@ -39,7 +39,12 @@ CrossCover* BuildTwoByTwoCross(CoverageDB& db, CoverGroup*& out_group) {
   cross.name = "ab";
   cross.coverpoint_names = {"a", "b"};
   auto* xc = CoverageDB::AddCross(g, std::move(cross));
-  CoverageDB::AutoCreateCrossBins(g, xc);
+  for (auto& tuple : CoverageDB::CrossProductTuples(g, xc)) {
+    CrossBin cbin;
+    cbin.name = CoverageDB::CrossProductName(g, xc, tuple);
+    cbin.bin_tuples.push_back(std::move(tuple));
+    xc->bins.push_back(std::move(cbin));
+  }
 
   out_group = g;
   return xc;
