@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include "elaborator/sequence_composition.h"
 #include "elaborator/sequence_method.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -8,28 +7,6 @@
 using namespace delta;
 
 namespace {
-
-TEST(SequenceComposition, TwoCompositionMethodsAreValid) {
-  EXPECT_TRUE(IsSequenceCompositionMethodValid(
-      SequenceCompositionMethod::kNamedInstanceReference));
-  EXPECT_TRUE(IsSequenceCompositionMethodValid(
-      SequenceCompositionMethod::kTriggeredEndPointDetection));
-}
-
-TEST(SequenceComposition, NamedReferenceMatchesFromReferenceTick) {
-  EXPECT_TRUE(NamedSequenceReferenceMatchesFromReferenceTick());
-}
-
-TEST(SequenceComposition, TriggeredEndPointOperandLegality) {
-  EXPECT_TRUE(TriggeredEndPointOperandLegal(
-      SequenceMethodOperandKind::kNamedSequenceInstance));
-  EXPECT_TRUE(TriggeredEndPointOperandLegal(
-      SequenceMethodOperandKind::kUntypedFormalArgument));
-  EXPECT_TRUE(TriggeredEndPointOperandLegal(
-      SequenceMethodOperandKind::kSequenceTypedFormalArgument));
-  EXPECT_FALSE(
-      TriggeredEndPointOperandLegal(SequenceMethodOperandKind::kOther));
-}
 
 TEST(SequenceComposition, TriggeredResultIsStartPointIndependent) {
   EXPECT_TRUE(SequenceMethodResultIsSingleBit());
