@@ -228,7 +228,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/global_clock_assertion_event.cpp
     elaborator/concurrent_assert_action.cpp
     elaborator/typed_sequence_formal.cpp
-    elaborator/typed_property_formal.cpp
     elaborator/let_construct.cpp
     elaborator/rewrite_item.cpp
     elaborator/annex_f_notation.cpp

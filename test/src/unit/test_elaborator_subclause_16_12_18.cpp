@@ -4,7 +4,6 @@
 #include <string>
 
 #include "elaborator/rtlir.h"
-#include "elaborator/typed_property_formal.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_expr.h"
@@ -40,48 +39,6 @@ TEST(TypedPropertyFormal, AnEventActualSuppliesTheInstancesClock) {
   EXPECT_EQ(p->sensitivity[0].edge, Edge::kNegedge);
   ASSERT_NE(p->sensitivity[0].signal, nullptr);
   EXPECT_EQ(p->sensitivity[0].signal->text, "clk");
-}
-
-TEST(TypedPropertyFormal, SequenceRulesCarryOverExceptOverriddenAspects) {
-  EXPECT_TRUE(PropertyFormalInheritsSequenceRule(
-      PropertyFormalRuleAspect::kActualArgumentSubstitution));
-  EXPECT_FALSE(PropertyFormalInheritsSequenceRule(
-      PropertyFormalRuleAspect::kAllowedTypeList));
-  EXPECT_FALSE(PropertyFormalInheritsSequenceRule(
-      PropertyFormalRuleAspect::kTypedReferencePlacement));
-}
-
-TEST(TypedPropertyFormal,
-     AllowedTypeKindsIncludePropertySequenceEventOrDataType) {
-  EXPECT_TRUE(IsPropertyFormalTypeAllowed(PropertyFormalTypeKind::kProperty));
-  EXPECT_TRUE(IsPropertyFormalTypeAllowed(PropertyFormalTypeKind::kSequence));
-  EXPECT_TRUE(IsPropertyFormalTypeAllowed(PropertyFormalTypeKind::kEvent));
-  EXPECT_TRUE(IsPropertyFormalTypeAllowed(
-      PropertyFormalTypeKind::kAssertionExpressionType));
-}
-
-TEST(TypedPropertyFormal, ForbiddenTypeKindRejected) {
-  EXPECT_FALSE(IsPropertyFormalTypeAllowed(PropertyFormalTypeKind::kForbidden));
-}
-
-TEST(TypedPropertyFormal, PropertyTypedActualMustBePropertyExpr) {
-  EXPECT_TRUE(IsPropertyTypedFormalActualLegal(
-      PropertyTypedFormalActualKind::kPropertyExpr));
-  EXPECT_TRUE(IsPropertyTypedFormalActualLegal(
-      PropertyTypedFormalActualKind::kBooleanExpression));
-  EXPECT_TRUE(IsPropertyTypedFormalActualLegal(
-      PropertyTypedFormalActualKind::kSequenceExpr));
-  EXPECT_FALSE(IsPropertyTypedFormalActualLegal(
-      PropertyTypedFormalActualKind::kNotAPropertyExpr));
-}
-
-TEST(TypedPropertyFormal, PropertyTypedRefLegalOnlyWherePropertyExprAllowed) {
-  EXPECT_TRUE(IsPropertyTypedFormalRefLegal(
-      PropertyTypedFormalRefPlace::kPropertyExprPosition));
-  EXPECT_FALSE(IsPropertyTypedFormalRefLegal(
-      PropertyTypedFormalRefPlace::kImplicationAntecedent));
-  EXPECT_FALSE(IsPropertyTypedFormalRefLegal(
-      PropertyTypedFormalRefPlace::kOtherPosition));
 }
 
 TEST(TypedPropertyFormal, ATreeActualGivesABooleanBodysInstanceATree) {
