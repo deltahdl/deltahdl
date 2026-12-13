@@ -1095,6 +1095,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.build-unit-tests-for-coverage.result == 'success'
+    name: assert-unit-tests-are-unit-tests-shard-${{ matrix.shard }}
     needs: build-unit-tests-for-coverage
     runs-on: ubuntu-latest
     steps:
@@ -1121,11 +1122,17 @@ jobs:
             tar -C build --zstd -xf "$archive"
             rm "$archive"
           done
-      - name: List the unit tests
+      - name: List the shard's unit tests
         run: |
           grep -oP 'add_unit_test\(\K[^)]+' \
-            test/src/unit/CMakeLists.txt > "$RUNNER_TEMP/tests"
+            test/src/unit/CMakeLists.txt \
+            | awk -v n=${{ strategy.job-total }} -v s=${{ matrix.shard }} \
+              "$SHARD_SLICE" > "$RUNNER_TEMP/tests"
           wc -l < "$RUNNER_TEMP/tests"
+          if [ ! -s "$RUNNER_TEMP/tests" ]; then
+            echo "::error::shard ${{ matrix.shard }} holds no unit test"
+            exit 1
+          fi
       - name: Prove the trace sees a file, a program, a library and a socket
         run: |
           filter=$(PYTHONPATH=.:scripts \
@@ -1159,6 +1166,13 @@ jobs:
             } > "$out" 2>&1
             flock "$RUNNER_TEMP/traces/print.lock" cat "$out"
             exit "$failed"' trace-unit-test
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '00'
+          - '01'
+          - '02'
   build-asan-ubsan:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
