@@ -61,15 +61,6 @@ TEST(CrossCoverage, DenominatorIsAutoBinsPlusUserBins) {
   EXPECT_EQ(CoverageDB::CrossCoverageDenominator({3, 2}, 0, 0), 6u);
 }
 
-TEST(CrossCoverage, OnlyCountingBinsContributeToUserBinCount) {
-  EXPECT_TRUE(
-      CoverageDB::CrossBinCountsTowardCoverage(CrossSampleOutcome::kCounted));
-  EXPECT_FALSE(
-      CoverageDB::CrossBinCountsTowardCoverage(CrossSampleOutcome::kIgnored));
-  EXPECT_FALSE(CoverageDB::CrossBinCountsTowardCoverage(
-      CrossSampleOutcome::kIllegalError));
-}
-
 TEST(CrossCoverage, AutoCreatedBinDenominatorMatchesFormula) {
   CoverageDB db;
   CoverGroup* g = nullptr;

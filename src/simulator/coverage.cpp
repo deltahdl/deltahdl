@@ -710,10 +710,6 @@ uint64_t CoverageDB::CrossCoverageDenominator(
          significant_user_bins;
 }
 
-bool CoverageDB::CrossBinCountsTowardCoverage(CrossSampleOutcome outcome) {
-  return outcome == CrossSampleOutcome::kCounted;
-}
-
 bool CoverageDB::CrossCoverageDenominatorZero(const CrossCover* cross) {
   return cross->bins.empty();
 }

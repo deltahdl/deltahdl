@@ -169,8 +169,6 @@ class CoverageDB {
       const std::vector<uint64_t>& per_point_bin_counts,
       uint64_t user_defined_cross_products, uint64_t significant_user_bins);
 
-  static bool CrossBinCountsTowardCoverage(CrossSampleOutcome outcome);
-
   static bool CrossCoverageDenominatorZero(const CrossCover* cross);
 
   static double GetCrossCoverage(const CrossCover* cross, int32_t& covered_bins,
