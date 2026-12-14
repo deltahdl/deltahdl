@@ -66,7 +66,7 @@ inline std::string ProbeEnvelopeLeavingOut(std::string_view directive) {
   return LeavingOutEvery(ProbeEnvelope(), directive);
 }
 
-inline std::string KeyBlockProbeEnvelope() {
+inline std::string KeyBlockProbeEnvelope(std::string_view described = "") {
   ProtectKeyList keys;
   keys.Add({std::string(kProbeOwner), std::string(kProbeKeyName),
             std::string(kProbeKey)});
@@ -77,6 +77,7 @@ inline std::string KeyBlockProbeEnvelope() {
   region.append("`pragma protect key_keyname=\"")
       .append(kProbeKeyName)
       .append("\"\n");
+  region.append(described);
   region.append(kProbeDesign).append("\n`pragma protect end\n");
   return LeavingOutEvery(LeavingOutEvery(EncryptingRun(region, "", keys),
                                          "`pragma protect key_keyowner="),

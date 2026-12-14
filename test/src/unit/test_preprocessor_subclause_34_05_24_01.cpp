@@ -7,12 +7,12 @@
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
 #include "helpers_encrypting_run.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_protect_keys.h"
 #include "helpers_protect_keyword_value.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_key_method.h"
 #include "preprocessor/protect_keywords.h"
 
 using namespace delta;
@@ -61,13 +61,34 @@ std::string StatesMethod(std::string_view value) {
 
 constexpr std::string_view kSealedDesign = "module sealed_m; endmodule\n";
 
-ProtectKeywordValue MethodAfter(const std::string& src) {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp(mgr, diag, PreprocConfig{});
-  pp.Preprocess(mgr.AddFile("<test>", src));
-  EXPECT_FALSE(diag.HasErrors()) << src;
-  return ProtectKeyMethodInEffect(pp.ProtectKeywords());
+std::string KeyNames() {
+  std::string names = "`pragma protect key_keyowner=\"";
+  names.append(kProbeOwner).append("\", key_keyname=\"");
+  names.append(kProbeKeyName).append("\"\n");
+  return names;
+}
+
+std::string KeyBlockUnderDesCbc() {
+  return LeavingOutEvery(KeyBlockProbeEnvelope(StatesMethod(InQuotes(kStated))),
+                         "`pragma protect key_method=");
+}
+
+bool DesCbcKeyBlockOpensAfter(const std::string& described) {
+  KeywordProbe probe(HoldingTheProbeKeyAs(kProbeOwner, kProbeKeyName));
+  probe.Read(KeyNames() + described);
+  EXPECT_FALSE(probe.diag.HasErrors()) << described;
+  return probe.Opens(KeyBlockUnderDesCbc());
+}
+
+void ExpectDesCbcInEffectAfter(const std::string& described) {
+  EXPECT_TRUE(DesCbcKeyBlockOpensAfter(described)) << described;
+}
+
+void ExpectNoAlgorithmInEffectAfter(const std::string& described) {
+  EXPECT_FALSE(DesCbcKeyBlockOpensAfter(described)) << described;
+  EXPECT_TRUE(
+      DesCbcKeyBlockOpensAfter(described + StatesMethod(InQuotes(kStated))))
+      << described;
 }
 
 constexpr std::string_view kBlockProvider = "orrery-labs";
@@ -95,52 +116,38 @@ std::string SignedRegionStating(const std::string& described) {
 }
 
 TEST(ProtectKeyMethodSyntax, TheStringAgainstTheKeywordStatesTheAlgorithm) {
-  EXPECT_EQ(MethodAfter(StatesMethod(InQuotes(kStated))).value, kStated);
+  ExpectDesCbcInEffectAfter(StatesMethod(InQuotes(kStated)));
 }
 
-TEST(ProtectKeyMethodSyntax, AStatedAlgorithmIsNotADefaultedOne) {
-  EXPECT_FALSE(MethodAfter(StatesMethod(InQuotes(kStated))).defaulted);
+TEST(ProtectKeyMethodSyntax, ABareIdentifierDisplacesTheAlgorithmBefore) {
+  ExpectNoAlgorithmInEffectAfter(StatesMethod(InQuotes(kStated)) +
+                                 StatesMethod(kIdentifierStated));
 }
 
-TEST(ProtectKeyMethodSyntax, ABareIdentifierIsOneWrittenThingToo) {
-  EXPECT_EQ(MethodAfter(StatesMethod(kIdentifierStated)).value,
-            kIdentifierStated);
-}
-
-TEST(ProtectKeyMethodSyntax, TheWholeOfASpaceBearingStringStandsInEffect) {
-  EXPECT_EQ(MethodAfter(StatesMethod(InQuotes("des cbc variant"))).value,
-            "des cbc variant");
+TEST(ProtectKeyMethodSyntax, ASpaceBearingStringDisplacesTheAlgorithmBefore) {
+  ExpectNoAlgorithmInEffectAfter(StatesMethod(InQuotes(kStated)) +
+                                 StatesMethod(InQuotes("des cbc variant")));
 }
 
 TEST(ProtectKeyMethodSyntax, TheDataCipherDoesNotFillThePlaceLeftEmpty) {
-  ProtectKeywordValue method =
-      MethodAfter("`pragma protect data_method=\"des-cbc\"\n");
-  EXPECT_TRUE(method.defaulted);
-  EXPECT_TRUE(method.value.empty());
+  ExpectNoAlgorithmInEffectAfter("`pragma protect data_method=\"des-cbc\"\n");
 }
 
 TEST(ProtectKeyMethodSyntax, AListLeavesTheAlgorithmAlreadyStated) {
-  std::string src = StatesMethod(InQuotes(kStated));
-  src += StatesMethod("(padding=\"pss\")");
-  EXPECT_EQ(MethodAfter(src).value, kStated);
+  ExpectDesCbcInEffectAfter(StatesMethod(InQuotes(kStated)) +
+                            StatesMethod("(padding=\"pss\")"));
 }
 
 TEST(ProtectKeyMethodSyntax, AListOnItsOwnStatesNoAlgorithm) {
-  ProtectKeywordValue method = MethodAfter(StatesMethod("(padding=\"pss\")"));
-  EXPECT_TRUE(method.defaulted);
-  EXPECT_TRUE(method.value.empty());
+  ExpectNoAlgorithmInEffectAfter(StatesMethod("(padding=\"pss\")"));
 }
 
 TEST(ProtectKeyMethodSyntax, TheKeywordStandingAloneStatesNoAlgorithm) {
-  ProtectKeywordValue method = MethodAfter("`pragma protect key_method\n");
-  EXPECT_TRUE(method.defaulted);
-  EXPECT_TRUE(method.value.empty());
+  ExpectNoAlgorithmInEffectAfter("`pragma protect key_method\n");
 }
 
 TEST(ProtectKeyMethodSyntax, AnEmptyStringStatesNoAlgorithm) {
-  ProtectKeywordValue method = MethodAfter(StatesMethod("\"\""));
-  EXPECT_TRUE(method.defaulted);
-  EXPECT_TRUE(method.value.empty());
+  ExpectNoAlgorithmInEffectAfter(StatesMethod("\"\""));
 }
 
 TEST(ProtectKeyMethodSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
@@ -152,8 +159,7 @@ TEST(ProtectKeyMethodSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
 }
 
 TEST(ProtectKeyMethodSyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
-  EXPECT_TRUE(
-      MethodAfter("`pragma protect key_methods=\"des-cbc\"\n").defaulted);
+  ExpectNoAlgorithmInEffectAfter("`pragma protect key_methods=\"des-cbc\"\n");
 }
 
 TEST(ProtectKeyMethodSyntax, TheAlgorithmStatedInThatSpellingIsHonoured) {
