@@ -8,7 +8,6 @@
 #include "helpers_protect_directives.h"
 #include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -99,8 +98,8 @@ TEST(ToolVendorSecretKeyOutput,
   EXPECT_FALSE(Holds(written, "lic.so"));
   EXPECT_FALSE(Holds(written, "result = 42"));
   std::string cleartext;
-  ASSERT_TRUE(DecryptProtectedRegion(LineBeneath(written, "data_block"),
-                                     kVendorKey, &cleartext));
+  ASSERT_TRUE(OpenProtectedBlock(LineBeneath(written, "data_block"), kVendorKey,
+                                 &cleartext));
   std::string composed(kDecryptLicense);
   composed.append(kRuntimeLicense).append(kDesign);
   EXPECT_EQ(cleartext, composed);
@@ -168,8 +167,8 @@ TEST(ToolVendorSecretKeyOutput, WithoutLicencesTheDataAreTheTextAlone) {
   std::string written =
       Sealed("`pragma protect data_keyname=\"vendor-2026\"\n", kDesign);
   std::string cleartext;
-  ASSERT_TRUE(DecryptProtectedRegion(LineBeneath(written, "data_block"),
-                                     kVendorKey, &cleartext));
+  ASSERT_TRUE(OpenProtectedBlock(LineBeneath(written, "data_block"), kVendorKey,
+                                 &cleartext));
   EXPECT_EQ(cleartext, kDesign);
 }
 

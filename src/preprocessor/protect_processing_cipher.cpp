@@ -134,12 +134,4 @@ bool DecryptProtectedBlock(std::string_view block, std::string_view key,
   return true;
 }
 
-bool DecryptProtectedRegion(std::string_view data_block, std::string_view key,
-                            std::string* cleartext, std::string_view enctype,
-                            std::string_view method) {
-  std::string block;
-  if (!DecodeProtectBlock(data_block, enctype, &block)) return false;
-  return DecryptProtectedBlock(block, key, cleartext, method);
-}
-
 }  // namespace delta

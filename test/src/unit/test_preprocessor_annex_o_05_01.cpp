@@ -12,7 +12,6 @@
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -145,8 +144,8 @@ TEST(DigitalEnvelopeInput, TheOptionalPragmasMayBeIncluded) {
 std::string SealedKeyBlock(const std::string& envelope,
                            std::string_view enctype) {
   std::string buffer;
-  EXPECT_TRUE(DecryptProtectedRegion(ProtectBlockBeneath(envelope, "key_block"),
-                                     kRecipientsKey, &buffer, enctype))
+  EXPECT_TRUE(OpenProtectedBlock(ProtectBlockBeneath(envelope, "key_block"),
+                                 kRecipientsKey, &buffer, enctype))
       << envelope;
   return buffer;
 }
@@ -161,9 +160,8 @@ std::string RecoveredData(const std::string& envelope,
       ProtectBlockBeneath(buffer, "data_decrypt_key"), stated, &key))
       << buffer;
   std::string cleartext;
-  EXPECT_TRUE(
-      DecryptProtectedRegion(ProtectBlockBeneath(envelope, "data_block"), key,
-                             &cleartext, enctype, method))
+  EXPECT_TRUE(OpenProtectedBlock(ProtectBlockBeneath(envelope, "data_block"),
+                                 key, &cleartext, enctype, method))
       << buffer;
   return cleartext;
 }

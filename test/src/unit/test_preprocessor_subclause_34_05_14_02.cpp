@@ -12,7 +12,6 @@
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -144,8 +143,8 @@ TEST(ProtectDataDecryptKeyDescription, AKeyTheAuthorMadeSealsTheData) {
   ASSERT_NE(envelope.find("`pragma protect key_block"), std::string::npos)
       << envelope;
   std::string recovered;
-  ASSERT_TRUE(DecryptProtectedRegion(LineBeneath(envelope, "data_block"),
-                                     kAuthorsKey, &recovered))
+  ASSERT_TRUE(OpenProtectedBlock(LineBeneath(envelope, "data_block"),
+                                 kAuthorsKey, &recovered))
       << envelope;
   EXPECT_NE(recovered.find(kSealedDesign), std::string::npos) << recovered;
   EXPECT_EQ(recovered.find("data_decrypt_key"), std::string::npos) << recovered;
@@ -161,8 +160,8 @@ TEST(ProtectDataDecryptKeyDescription, ALineTheSchemeNeverWroteIsNoKey) {
   ASSERT_NE(envelope.find("`pragma protect key_block"), std::string::npos)
       << envelope;
   std::string recovered;
-  EXPECT_FALSE(DecryptProtectedRegion(LineBeneath(envelope, "data_block"),
-                                      "not a key!", &recovered))
+  EXPECT_FALSE(OpenProtectedBlock(LineBeneath(envelope, "data_block"),
+                                  "not a key!", &recovered))
       << envelope;
 }
 

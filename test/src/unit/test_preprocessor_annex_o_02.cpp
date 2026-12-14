@@ -6,7 +6,6 @@
 
 #include "helpers_encrypting_run.h"
 #include "preprocessor/protect_flow.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -50,8 +49,8 @@ TEST(EncryptionFlowOverview, WhatIsPlacedWithinTheBlockIsWhatIsProtected) {
   EXPECT_TRUE(Holds(written, "endmodule\n"));
   EXPECT_FALSE(Holds(written, "localparam SECRET"));
   std::string cleartext;
-  ASSERT_TRUE(DecryptProtectedRegion(TheRecordedBlock(written), kExchangeKey,
-                                     &cleartext));
+  ASSERT_TRUE(
+      OpenProtectedBlock(TheRecordedBlock(written), kExchangeKey, &cleartext));
   EXPECT_EQ(cleartext, "  localparam SECRET = 42;\n");
 }
 
@@ -67,12 +66,12 @@ TEST(EncryptionFlowOverview, InformationInTheBlockIsProtectedOnceEncrypted) {
   EXPECT_FALSE(Holds(written, "lic.so"));
   EXPECT_FALSE(Holds(written, "gain schedule"));
   std::string cleartext;
-  ASSERT_TRUE(DecryptProtectedRegion(TheRecordedBlock(written), kExchangeKey,
-                                     &cleartext));
+  ASSERT_TRUE(
+      OpenProtectedBlock(TheRecordedBlock(written), kExchangeKey, &cleartext));
   EXPECT_TRUE(Holds(cleartext, "library=\"lic.so\""));
   EXPECT_TRUE(Holds(cleartext, "gain schedule"));
-  EXPECT_FALSE(DecryptProtectedRegion(TheRecordedBlock(written),
-                                      "not-the-authors-key", &cleartext));
+  EXPECT_FALSE(OpenProtectedBlock(TheRecordedBlock(written),
+                                  "not-the-authors-key", &cleartext));
 }
 
 TEST(EncryptionFlowOverview, AModifiedBlockIsNotRecovered) {
@@ -84,10 +83,10 @@ TEST(EncryptionFlowOverview, AModifiedBlockIsNotRecovered) {
   std::string block = TheRecordedBlock(written);
   ASSERT_FALSE(block.empty());
   std::string cleartext;
-  EXPECT_TRUE(DecryptProtectedRegion(block, kExchangeKey, &cleartext));
+  EXPECT_TRUE(OpenProtectedBlock(block, kExchangeKey, &cleartext));
   char& touched = block[block.size() / 2];
   touched = touched == 'A' ? 'B' : 'A';
-  EXPECT_FALSE(DecryptProtectedRegion(block, kExchangeKey, &cleartext));
+  EXPECT_FALSE(OpenProtectedBlock(block, kExchangeKey, &cleartext));
 }
 
 }  // namespace

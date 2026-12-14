@@ -10,7 +10,6 @@
 #include "helpers_envelope_probe.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -94,7 +93,7 @@ inline std::string DataBlockOf(std::string_view envelope) {
 
 inline std::string OpenedBlockOf(std::string_view envelope) {
   std::string recovered;
-  if (!DecryptProtectedRegion(DataBlockOf(envelope), kRegionKey, &recovered)) {
+  if (!OpenProtectedBlock(DataBlockOf(envelope), kRegionKey, &recovered)) {
     return {};
   }
   return recovered;

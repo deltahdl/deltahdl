@@ -12,7 +12,6 @@
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -332,7 +331,7 @@ TEST(ProtectBeginEncryptionOutput, ALicenceOnADelimitingLineIsEncrypted) {
   size_t from = at + kBlockLine.size();
   std::string block = run.text.substr(from, run.text.find('\n', from) - from);
   std::string recovered;
-  ASSERT_TRUE(DecryptProtectedRegion(block, kAuthorKey, &recovered));
+  ASSERT_TRUE(OpenProtectedBlock(block, kAuthorKey, &recovered));
   EXPECT_TRUE(Holds(recovered, kRuntime)) << recovered;
   EXPECT_TRUE(Holds(recovered, kDecrypt)) << recovered;
 }

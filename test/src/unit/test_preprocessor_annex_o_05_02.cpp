@@ -12,7 +12,6 @@
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -136,8 +135,8 @@ TEST(DigitalEnvelopeOutput, TheCleartextIsCopiedAndTheExpressionsGenerated) {
 TEST(DigitalEnvelopeOutput, TheKeyBlockAndTheDataBlockHoldWhatTheAnnexSays) {
   std::string envelope = TheEnvelope();
   std::string key_block;
-  ASSERT_TRUE(DecryptProtectedRegion(BlockBeneath(envelope, "key_block"),
-                                     kRecipientsKey, &key_block))
+  ASSERT_TRUE(OpenProtectedBlock(BlockBeneath(envelope, "key_block"),
+                                 kRecipientsKey, &key_block))
       << envelope;
   EXPECT_TRUE(Holds(key_block, "`pragma protect data_keyowner=\"halo-ip\""));
   EXPECT_TRUE(Holds(key_block, "`pragma protect data_method="));

@@ -62,13 +62,13 @@ uint32_t LineOfTheBlock(std::string_view written) {
 
 std::string Recovered(const std::string& region, std::string_view key) {
   std::string cleartext;
-  if (!DecryptProtectedRegion(region, key, &cleartext)) return "";
+  if (!OpenProtectedBlock(region, key, &cleartext)) return "";
   return cleartext;
 }
 
 bool Recoverable(const std::string& region, std::string_view key) {
   std::string cleartext;
-  return DecryptProtectedRegion(region, key, &cleartext);
+  return OpenProtectedBlock(region, key, &cleartext);
 }
 
 std::string OneRegion(const std::string& src) {

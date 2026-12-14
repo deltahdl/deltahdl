@@ -17,7 +17,6 @@
 #include "preprocessor/protect_digest_block.h"
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_key_method.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -92,8 +91,8 @@ TEST(ProtectDataBlockDescription, TheBlockStandsOnTheLineBeneathTheKeyword) {
   ASSERT_EQ(envelope.find("`pragma protect data_block=\""), std::string::npos)
       << envelope;
   std::string cleartext;
-  ASSERT_TRUE(DecryptProtectedRegion(BlockLinesBeneathTheKeyword(envelope),
-                                     kRegionKey, &cleartext, kNamedScheme))
+  ASSERT_TRUE(OpenProtectedBlock(BlockLinesBeneathTheKeyword(envelope),
+                                 kRegionKey, &cleartext, kNamedScheme))
       << envelope;
   EXPECT_NE(cleartext.find(kSealedDesign), std::string::npos) << cleartext;
 }

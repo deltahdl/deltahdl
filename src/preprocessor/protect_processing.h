@@ -27,11 +27,6 @@ bool DecryptProtectedBlock(std::string_view block, std::string_view key,
                            std::string* cleartext,
                            std::string_view method = {});
 
-bool DecryptProtectedRegion(std::string_view data_block, std::string_view key,
-                            std::string* cleartext,
-                            std::string_view enctype = kBlockEnctype,
-                            std::string_view method = {});
-
 struct EnvelopeEncryptionState;
 
 class EnvelopeEncryptor {

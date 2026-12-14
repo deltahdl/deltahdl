@@ -12,7 +12,6 @@
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -138,8 +137,8 @@ TEST(IpAuthorSecretKeyOutput, TheDigestAndTheDataStandBeneathTheirKeywords) {
   std::string region =
       written.substr(ProtectDirectiveAt(written, "begin_protected"));
   std::string cleartext;
-  EXPECT_TRUE(DecryptProtectedRegion(ProtectBlockBeneath(region, "data_block"),
-                                     kAuthorsKey, &cleartext));
+  EXPECT_TRUE(OpenProtectedBlock(ProtectBlockBeneath(region, "data_block"),
+                                 kAuthorsKey, &cleartext));
   EXPECT_EQ(cleartext, kInsideTheBlock);
   std::string digest = ProtectBlockBeneath(region, "digest_block");
   EXPECT_FALSE(digest.empty());

@@ -52,13 +52,13 @@ std::vector<std::string> RecordedBlocks(std::string_view text) {
 
 std::string Recovered(const std::string& block, std::string_view key) {
   std::string cleartext;
-  if (!DecryptProtectedRegion(block, key, &cleartext)) return "";
+  if (!OpenProtectedBlock(block, key, &cleartext)) return "";
   return cleartext;
 }
 
 bool Recoverable(const std::string& block, std::string_view key) {
   std::string cleartext;
-  return DecryptProtectedRegion(block, key, &cleartext);
+  return OpenProtectedBlock(block, key, &cleartext);
 }
 
 std::string OneBlock(std::string_view src) {

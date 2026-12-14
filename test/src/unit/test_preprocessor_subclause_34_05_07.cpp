@@ -101,8 +101,8 @@ std::string OpenedBlockOf(const std::string& envelope) {
   size_t end = envelope.find('\n', start);
   if (end == std::string::npos) return {};
   std::string cleartext;
-  if (!DecryptProtectedRegion(envelope.substr(start, end - start), kRegionKey,
-                              &cleartext)) {
+  if (!OpenProtectedBlock(envelope.substr(start, end - start), kRegionKey,
+                          &cleartext)) {
     return {};
   }
   return cleartext;

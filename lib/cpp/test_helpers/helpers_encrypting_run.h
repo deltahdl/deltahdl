@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_keywords.h"
 #include "preprocessor/protect_processing.h"
 
@@ -27,4 +28,18 @@ inline std::string EncryptingRun(std::string_view source_text,
   std::string written = encryptor.Encrypt(source_text, file_id);
   written.append(encryptor.Finish());
   return written;
+}
+
+inline bool OpenProtectedBlock(std::string_view text, std::string_view key,
+                               std::string* cleartext,
+                               std::string_view enctype = kBlockEnctype,
+                               std::string_view method = {}) {
+  ProtectEncoding encoding;
+  encoding.enctype = std::string(enctype);
+  std::string block;
+  if (ReadProtectEncodedValue(text, encoding, &block) !=
+      ProtectEncodedValueRead::kRead) {
+    return false;
+  }
+  return DecryptProtectedBlock(block, key, cleartext, method);
 }

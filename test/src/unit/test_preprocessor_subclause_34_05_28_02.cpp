@@ -14,7 +14,6 @@
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
 #include "preprocessor/protect_license.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -92,8 +91,8 @@ ProtectLicenseAnswer Returning(int64_t value) {
 
 uint32_t LicenceLine(const std::string& envelope, std::string_view license) {
   std::string cleartext;
-  EXPECT_TRUE(DecryptProtectedRegion(EncodingDataBlockOf(envelope), kTheKey,
-                                     &cleartext));
+  EXPECT_TRUE(
+      OpenProtectedBlock(EncodingDataBlockOf(envelope), kTheKey, &cleartext));
   return LineHolding(cleartext, license);
 }
 
@@ -106,8 +105,8 @@ TEST(ProtectDecryptLicenseDescription, TheLicenceIsNowhereInTheClear) {
 TEST(ProtectDecryptLicenseDescription,
      TheBlockRecoversToTheLicenceAndTheDesign) {
   std::string cleartext;
-  ASSERT_TRUE(DecryptProtectedRegion(EncodingDataBlockOf(EnvelopeOf(kLicense)),
-                                     kTheKey, &cleartext));
+  ASSERT_TRUE(OpenProtectedBlock(EncodingDataBlockOf(EnvelopeOf(kLicense)),
+                                 kTheKey, &cleartext));
   EXPECT_TRUE(Holds(cleartext, kLicense)) << cleartext;
   EXPECT_TRUE(Holds(cleartext, kEncodingSealedDesign)) << cleartext;
 }

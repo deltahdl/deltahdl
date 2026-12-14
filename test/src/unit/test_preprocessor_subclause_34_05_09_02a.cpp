@@ -235,8 +235,8 @@ TEST(ProtectEncodingEncryptionOutput, AKeyBlockAndTheKeyInItAreUnderTheScheme) {
   ASSERT_TRUE(DecodeProtectBlock(LineAfter(carried, kDataDecryptKeyLine),
                                  kBase64Enctype, &region_key));
   std::string design;
-  EXPECT_TRUE(DecryptProtectedRegion(EncodingDataBlockLinesOf(envelope),
-                                     region_key, &design, kBase64Enctype));
+  EXPECT_TRUE(OpenProtectedBlock(EncodingDataBlockLinesOf(envelope), region_key,
+                                 &design, kBase64Enctype));
   EXPECT_TRUE(Holds(design, kEncodingSealedDesign));
 }
 
@@ -279,7 +279,7 @@ TEST(ProtectEncodingEncryptionOutput, TheBlockHoldsOnlyWhatASourceLineCarries) {
   }
   EXPECT_TRUE(text_only);
   std::string recovered;
-  EXPECT_TRUE(DecryptProtectedRegion(block, kEncodingExchangeKey, &recovered));
+  EXPECT_TRUE(OpenProtectedBlock(block, kEncodingExchangeKey, &recovered));
   EXPECT_TRUE(Holds(recovered, kAwkwardDesign));
 }
 

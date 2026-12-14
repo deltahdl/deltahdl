@@ -11,7 +11,6 @@
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -78,8 +77,7 @@ std::string EnvelopeStatingTheLicence() {
 TEST(ProtectRuntimeLicenseDescription, TheLicenceIsRecordedForTheRun) {
   std::string envelope = EnvelopeStatingTheLicence();
   std::string cleartext;
-  ASSERT_TRUE(
-      DecryptProtectedRegion(DataBlockOf(envelope), kTheKey, &cleartext));
+  ASSERT_TRUE(OpenProtectedBlock(DataBlockOf(envelope), kTheKey, &cleartext));
   ReadSource run(envelope, ReadSource::KeysConfig(TheKey()));
   ASSERT_EQ(run.pp.RuntimeLicenses().size(), 1U);
   const ProtectRuntimeLicense& recorded = run.pp.RuntimeLicenses()[0];

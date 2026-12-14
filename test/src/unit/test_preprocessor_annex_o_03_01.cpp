@@ -11,7 +11,6 @@
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -147,8 +146,8 @@ void ExpectsSealedAs(std::string_view method, std::string_view enctype) {
   chosen.append(enctype).append("\"");
   EXPECT_TRUE(Holds(encoding, chosen)) << encoding;
   std::string cleartext;
-  EXPECT_TRUE(DecryptProtectedRegion(ProtectBlockBeneath(region, "data_block"),
-                                     kVendorKey, &cleartext, enctype, method))
+  EXPECT_TRUE(OpenProtectedBlock(ProtectBlockBeneath(region, "data_block"),
+                                 kVendorKey, &cleartext, enctype, method))
       << region;
   EXPECT_EQ(cleartext, kDesign);
 }
