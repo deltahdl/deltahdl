@@ -430,10 +430,11 @@ TEST(CompilationUnitPreprocessing, DelayModeStaysInItsUnit) {
 }
 
 TEST(CompilationUnitPreprocessing, NewUnitRestoresPragmaKeywordDefaults) {
-  KeywordProbe probe(ProbeNames());
-  ASSERT_TRUE(probe.ProbeOpens());
-  probe.pp.BeginCompilationUnit();
-  EXPECT_FALSE(probe.ProbeOpens());
+  KeywordProbe same_unit(ProbeNames());
+  EXPECT_TRUE(same_unit.ProbeOpens());
+  KeywordProbe next_unit(ProbeNames());
+  next_unit.pp.BeginCompilationUnit();
+  EXPECT_FALSE(next_unit.ProbeOpens());
 }
 
 TEST(CompilationUnitPreprocessing, KeywordRegionOpenAtUnitEndIsReported) {
