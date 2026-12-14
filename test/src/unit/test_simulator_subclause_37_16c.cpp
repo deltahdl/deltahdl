@@ -54,6 +54,23 @@ TEST_F(NetDetailsOfARun, ANetReachesTheRangesItDeclares) {
   EXPECT_EQ(BoundsOf(b0), (std::vector<int>{2, 1}));
 }
 
+TEST_F(NetDetailsOfARun, ANetWithTwoUnpackedRangesIsAnArrayNet) {
+  Run("module top; wire n [0:2][4:5]; wire [3:0] m [1:0][2:0]; endmodule\n");
+  EXPECT_EQ(vpi_get(vpiType, By("top.n")), vpiNetArray);
+  EXPECT_EQ(vpi_get(vpiType, By("top.m")), vpiNetArray);
+}
+
+TEST_F(NetDetailsOfARun, EachRangeOfANetReportsItsSize) {
+  Run("module top; wire [3:0][1:2] p; wire [7:0] a [5:4][6:8]; endmodule\n");
+  std::vector<int> sizes;
+  for (const char* name : {"top.p", "top.a"}) {
+    for (vpiHandle range : ObjectsOf(vpiRange, By(name))) {
+      sizes.push_back(vpi_get(vpiSize, range));
+    }
+  }
+  EXPECT_EQ(sizes, (std::vector<int>{4, 2, 2, 3}));
+}
+
 TEST_F(NetDetailsOfARun, ANetIsItsOwnSimulatedNet) {
   Run("module leaf(input wire [1:0] p); endmodule\n"
       "module top; wire [1:0] w; wire a [0:1]; leaf u(w); endmodule\n");

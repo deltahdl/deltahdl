@@ -298,6 +298,15 @@ TEST_F(NetShapesOfARun, AStructMembersNamesCarryItsPrefixesButItsNameDoesNot) {
   EXPECT_STREQ(vpi_get_str(vpiName, i1), "i1");
 }
 
+TEST_F(NetShapesOfARun, ANestedMembersNamesCarryEveryPrefixButItsNameDoesNot) {
+  Run(NamesDesign());
+  vpiHandle j1 = By("top.str1.inner1.j1");
+  ASSERT_NE(j1, nullptr);
+  EXPECT_STREQ(vpi_get_str(vpiFullName, j1), "top.str1.inner1.j1");
+  EXPECT_STREQ(vpi_get_str(vpiDecompile, j1), "str1.inner1.j1");
+  EXPECT_STREQ(vpi_get_str(vpiName, j1), "j1");
+}
+
 TEST_F(NetShapesOfARun, AMemberIsFoundByItsDecompileOrItsFullName) {
   Run(NamesDesign());
   vpiHandle j1 = By("top.str1.inner1.j1");

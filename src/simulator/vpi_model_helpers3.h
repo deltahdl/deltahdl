@@ -52,16 +52,11 @@ VpiHandle VpiClockingBlockClockingEvent(VpiHandle block);
 
 bool VpiIsIoDeclExprType(int type);
 
-int VpiIoDeclExprType(bool passed_by_reference, bool is_interface_or_modport,
-                      bool is_virtual_interface, int default_expr_type);
-
 int VpiIoDeclDirection(int declared_direction, bool passed_by_reference,
                        bool expr_is_ref_obj_to_interface_or_modport,
                        bool expr_is_virtual_interface_var);
 
 VpiHandle VpiIoDeclExpr(VpiHandle io_decl);
-
-bool VpiIsValidPortType(int port_type);
 
 int VpiPortTypeFromFormal(bool formal_is_interface, bool formal_is_modport);
 
@@ -71,8 +66,6 @@ VpiHandle VpiHighConn(VpiHandle obj);
 
 VpiHandle VpiLowConn(VpiHandle obj);
 
-bool VpiPortLowConnSatisfiesInterfaceRule(VpiHandle port);
-
 bool VpiPortScalar(int port_width);
 
 bool VpiPortVector(int port_width);
@@ -80,8 +73,6 @@ bool VpiPortVector(int port_width);
 inline bool VpiScalarVectorAppliesTo(int type) {
   return type == kVpiPort || type == vpiIODecl;
 }
-
-bool VpiPortIndexAndNameApply(int type);
 
 const char* VpiPortName(bool explicitly_named, std::string_view explicit_name,
                         std::string_view inferred_name);
@@ -99,17 +90,9 @@ VpiHandle VpiRefObjParent(VpiHandle ref_obj);
 bool VpiIsRefObjPortRelation(int type);
 std::vector<VpiHandle> VpiRefObjPorts(int type, VpiHandle ref_obj);
 
-bool VpiIsArrayNet(int unpacked_range_count);
-
-bool VpiIsPackedArrayNet(int net_type, int explicit_packed_range_count);
-
 bool VpiNetIsArrayMember(VpiHandle net);
 
 bool VpiNetIsPackedArrayMember(VpiHandle net);
-
-bool VpiNetBitIteratorApplies(int net_type);
-
-bool VpiNetTerminalAccessAllowed(bool is_scalar_net_or_bit_select);
 
 enum class VpiPortGranularity : std::uint8_t {
   kPortBits,
@@ -165,22 +148,11 @@ std::vector<VpiHandle> VpiModPathTerms(int type, VpiHandle path);
 
 bool VpiHasLocationProperties(int type);
 
-VpiHandle VpiNetBitIndex(const std::vector<VpiHandle>& indices_inner_to_outer);
-
-std::vector<VpiHandle> VpiNetBitIndicesOutward(
-    const std::vector<VpiHandle>& indices_inner_to_outer);
-
 int VpiNetNettypeValue(bool is_part_of_nettype_net);
 
 bool VpiNetDriverIterationSupported(int nettype_value);
 
 std::vector<VpiHandle> VpiNetContAssigns(VpiHandle net);
-
-int VpiInterconnectNetType();
-
-int VpiInterconnectResolvedNetType(int simulated_resolved_type);
-
-VpiHandle VpiNetTypespec(VpiHandle net);
 
 bool VpiNetBitExpanded(VpiHandle net_bit);
 
@@ -199,16 +171,6 @@ struct VpiNetSizeQuery {
 
 int VpiNetSize(const VpiNetSizeQuery& query);
 
-std::vector<VpiHandle> VpiNetIndicesOutward(
-    bool is_array_member, const std::vector<VpiHandle>& indices_inner_to_outer);
-
-std::vector<VpiRangeDesc> VpiNetRanges(
-    const std::vector<VpiArrayDimension>& dims);
-
-VpiHandle VpiNetLeftRange(const std::vector<VpiArrayDimension>& dims);
-
-VpiHandle VpiNetRightRange(const std::vector<VpiArrayDimension>& dims);
-
 struct VpiNetScalarVectorQuery {
   int net_type = 0;
   bool has_packed_dimension = false;
@@ -223,27 +185,15 @@ bool VpiNetScalar(const VpiNetScalarVectorQuery& query);
 
 bool VpiNetVector(const VpiNetScalarVectorQuery& query);
 
-bool VpiNetHasValueProperty(int net_type, bool packed_struct_union);
-
-VpiHandle VpiNetParent(const std::vector<VpiParentPrefix>& prefixes);
-
 bool VpiNetElementIteratorApplies(int net_type);
 
 bool VpiIsPackedArrayNetElementType(int type);
-
-std::vector<VpiHandle> VpiPackedArrayNetElements(VpiHandle packed_array_net);
 
 bool VpiNetStructUnionMember(VpiHandle net);
 
 bool VpiNetIsScalarOrVector(bool scalar, VpiHandle net);
 
 int VpiAggregateNetSize(VpiHandle net);
-
-std::string VpiNetName(const VpiVariableNameParts& parts);
-
-std::string VpiNetDecompile(const VpiVariableNameParts& parts);
-
-std::string VpiNetFullName(const VpiVariableNameParts& parts);
 
 bool VpiIsInterconnectSubelementType(int type);
 
@@ -258,16 +208,6 @@ bool VpiIsPrimitiveArrayType(int type);
 bool VpiIsInstanceArrayType(int type);
 
 VpiHandle VpiInstanceArrayConnections(VpiHandle instance_array);
-
-bool VpiInstanceArrayConnectionsIsListOp(VpiHandle expr);
-
-std::vector<VpiRangeDesc> VpiInstanceArrayRanges(
-    const std::vector<VpiArrayDimension>& dims);
-
-VpiHandle VpiInstanceArrayLeftRange(const std::vector<VpiArrayDimension>& dims);
-
-VpiHandle VpiInstanceArrayRightRange(
-    const std::vector<VpiArrayDimension>& dims);
 
 std::vector<const UdpDecl*> VpiDesignUdpDecls(const RtlirDesign* design);
 

@@ -5,11 +5,9 @@
 #include <vector>
 
 #include "fixture_vpi_run.h"
-#include "helpers_vpi_two_fixed_unpacked_dims.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
-#include "simulator/vpi_model_helpers2.h"
 #include "simulator/vpi_model_helpers3.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
@@ -71,22 +69,6 @@ TEST(InstanceArrayModel, ConnectionsSkipNonOperationChildren) {
   EXPECT_EQ(VpiInstanceArrayConnections(&array), &op);
 }
 
-TEST(InstanceArrayModel, ConnectionExprIsListOperation) {
-  VpiObject list_op;
-  list_op.type = vpiOperation;
-  list_op.op_type = vpiListOp;
-  EXPECT_TRUE(VpiInstanceArrayConnectionsIsListOp(&list_op));
-
-  VpiObject other_op;
-  other_op.type = vpiOperation;
-  other_op.op_type = vpiConcatOp;
-  EXPECT_FALSE(VpiInstanceArrayConnectionsIsListOp(&other_op));
-  VpiObject constant;
-  constant.type = vpiConstant;
-  EXPECT_FALSE(VpiInstanceArrayConnectionsIsListOp(&constant));
-  EXPECT_FALSE(VpiInstanceArrayConnectionsIsListOp(nullptr));
-}
-
 TEST(InstanceArrayPublic, HandleExprReturnsListOperation) {
   VpiContext ctx;
   const VpiContextInstallation kInstalled(ctx);
@@ -102,7 +84,6 @@ TEST(InstanceArrayPublic, HandleExprReturnsListOperation) {
   ASSERT_EQ(expr, &op);
   EXPECT_EQ(ctx.Get(vpiType, expr), vpiOperation);
   EXPECT_EQ(ctx.Get(vpiOpType, expr), vpiListOp);
-  EXPECT_TRUE(VpiInstanceArrayConnectionsIsListOp(expr));
 
   VpiObject single;
   single.type = vpiModule;
@@ -123,54 +104,6 @@ TEST(InstanceArrayPublic, HandleExprDivertsForPrimitiveArray) {
 
   VpiHandle expr = ctx.Handle(vpiExpr, &gate_array);
   ASSERT_EQ(expr, &op);
-  EXPECT_TRUE(VpiInstanceArrayConnectionsIsListOp(expr));
-}
-
-TEST(InstanceArrayModel, RangesRunLeftmostToRightmost) {
-  VpiObject l0, r0, l1, r1;
-  std::vector<VpiArrayDimension> dims =
-      MakeTwoFixedUnpackedDims({&l0, &r0, 4}, {&l1, &r1, 2});
-
-  std::vector<VpiRangeDesc> ranges = VpiInstanceArrayRanges(dims);
-  ASSERT_EQ(ranges.size(), 2u);
-  EXPECT_EQ(ranges[0].left_expr, &l0);
-  EXPECT_EQ(ranges[0].right_expr, &r0);
-  EXPECT_EQ(ranges[1].left_expr, &l1);
-  EXPECT_EQ(ranges[1].right_expr, &r1);
-
-  EXPECT_TRUE(VpiInstanceArrayRanges({}).empty());
-}
-
-TEST(InstanceArrayModel, LeftRightRangeReportLeftmostDimension) {
-  VpiObject l0, r0, l1, r1;
-  std::vector<VpiArrayDimension> dims(2);
-  dims[0].kind = VpiDimensionKind::kFixedUnpacked;
-  dims[0].left_expr = &l0;
-  dims[0].right_expr = &r0;
-  dims[1].kind = VpiDimensionKind::kFixedUnpacked;
-  dims[1].left_expr = &l1;
-  dims[1].right_expr = &r1;
-
-  EXPECT_EQ(VpiInstanceArrayLeftRange(dims), &l0);
-  EXPECT_EQ(VpiInstanceArrayRightRange(dims), &r0);
-
-  EXPECT_EQ(VpiInstanceArrayLeftRange({}), nullptr);
-  EXPECT_EQ(VpiInstanceArrayRightRange({}), nullptr);
-}
-
-TEST(InstanceArrayModel, EmptyLeftmostRangeReportsNullBounds) {
-  VpiObject l1, r1;
-  std::vector<VpiArrayDimension> dims(2);
-  dims[0].kind = VpiDimensionKind::kQueue;
-  dims[1].kind = VpiDimensionKind::kFixedUnpacked;
-  dims[1].left_expr = &l1;
-  dims[1].right_expr = &r1;
-
-  std::vector<VpiRangeDesc> ranges = VpiInstanceArrayRanges(dims);
-  ASSERT_EQ(ranges.size(), 2u);
-  EXPECT_TRUE(ranges[0].empty);
-  EXPECT_EQ(VpiInstanceArrayLeftRange(dims), nullptr);
-  EXPECT_EQ(VpiInstanceArrayRightRange(dims), nullptr);
 }
 
 TEST(InstanceArrayPublic, AModuleIteratesTheInstanceArraysItHolds) {

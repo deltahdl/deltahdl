@@ -27,14 +27,6 @@ TEST(IoDeclModel, ExprTargetTypeClassification) {
   EXPECT_FALSE(VpiIsIoDeclExprType(vpiExpr));
 }
 
-TEST(IoDeclModel, ExprTargetKindFollowsPassingMode) {
-  EXPECT_EQ(VpiIoDeclExprType(true, false, false, kVpiNet), vpiRefObj);
-  EXPECT_EQ(VpiIoDeclExprType(false, true, false, kVpiNet), vpiRefObj);
-  EXPECT_EQ(VpiIoDeclExprType(true, true, true, kVpiNet),
-            vpiVirtualInterfaceVar);
-  EXPECT_EQ(VpiIoDeclExprType(false, false, false, kVpiNet), kVpiNet);
-}
-
 TEST(IoDeclPublic, HandleExprReturnsConnectionChild) {
   VpiContext ctx;
   const VpiContextInstallation kInstalled(ctx);

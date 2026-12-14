@@ -171,6 +171,22 @@ TEST_F(NetPropertiesOfARun, APackedStructNetGivesItsValue) {
   EXPECT_EQ(kRead.value, 22);
 }
 
+TEST_F(NetPropertiesOfARun, APackedUnionNetGivesItsValue) {
+  Run("typedef union packed { logic [4:0] a; logic [4:0] b; } p_t;\n"
+      "module top; wire p_t n = 5'b10110; endmodule\n");
+  const ValueRead kRead = ReadValue(By("top.n"));
+  EXPECT_EQ(kRead.level, 0);
+  EXPECT_EQ(kRead.value, 22);
+}
+
+TEST_F(NetPropertiesOfARun, ABitNetGivesItsValue) {
+  Run("nettype bit [3:0] bit_net;\n"
+      "module top; bit_net b; assign b = 4'b0110; endmodule\n");
+  const ValueRead kRead = ReadValue(By("top.b"));
+  EXPECT_EQ(kRead.level, 0);
+  EXPECT_EQ(kRead.value, 6);
+}
+
 TEST_F(NetPropertiesOfARun,
        DISABLED_OnlyActiveForcesAndAssignsAreLoadsAndDrivers) {
   Counts().clear();

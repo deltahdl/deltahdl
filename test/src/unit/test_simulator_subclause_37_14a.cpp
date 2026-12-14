@@ -29,11 +29,6 @@ class PortContext : public ::testing::Test {
 };
 
 TEST(PortModel, PortTypeValuesAndFormalDerivation) {
-  EXPECT_TRUE(VpiIsValidPortType(vpiPort));
-  EXPECT_TRUE(VpiIsValidPortType(vpiInterfacePort));
-  EXPECT_TRUE(VpiIsValidPortType(vpiModportPort));
-  EXPECT_FALSE(VpiIsValidPortType(vpiRefObj));
-
   EXPECT_EQ(VpiPortTypeFromFormal(false, false), vpiPort);
   EXPECT_EQ(VpiPortTypeFromFormal(true, false), vpiInterfacePort);
   EXPECT_EQ(VpiPortTypeFromFormal(true, true), vpiModportPort);
@@ -88,31 +83,6 @@ TEST_F(PortContext, HighConnAndLowConnReachDesignatedConnections) {
   EXPECT_EQ(VpiLowConn(&null_port), nullptr);
 }
 
-TEST(PortModel, InterfacePortLowConnIsRefObj) {
-  VpiObject ref_obj;
-  ref_obj.type = vpiRefObj;
-
-  VpiObject iface_port;
-  iface_port.type = vpiPort;
-  iface_port.port_type = vpiInterfacePort;
-  iface_port.low_conn = &ref_obj;
-  EXPECT_TRUE(VpiPortLowConnSatisfiesInterfaceRule(&iface_port));
-
-  VpiObject net;
-  net.type = vpiNet;
-  iface_port.low_conn = &net;
-  EXPECT_FALSE(VpiPortLowConnSatisfiesInterfaceRule(&iface_port));
-
-  iface_port.low_conn = nullptr;
-  EXPECT_FALSE(VpiPortLowConnSatisfiesInterfaceRule(&iface_port));
-
-  VpiObject ordinary;
-  ordinary.type = vpiPort;
-  ordinary.port_type = vpiPort;
-  ordinary.low_conn = &net;
-  EXPECT_TRUE(VpiPortLowConnSatisfiesInterfaceRule(&ordinary));
-}
-
 TEST_F(PortContext, ScalarAndVectorFollowPortWidth) {
   EXPECT_TRUE(VpiPortScalar(1));
   EXPECT_FALSE(VpiPortScalar(8));
@@ -133,9 +103,6 @@ TEST_F(PortContext, ScalarAndVectorFollowPortWidth) {
 }
 
 TEST_F(PortContext, PortIndexAndNameDoNotApplyToPortBit) {
-  EXPECT_TRUE(VpiPortIndexAndNameApply(vpiPort));
-  EXPECT_FALSE(VpiPortIndexAndNameApply(vpiPortBit));
-
   VpiObject port_bit;
   port_bit.type = vpiPortBit;
   port_bit.index = 3;
@@ -344,10 +311,6 @@ TEST_F(PortsOfARun, AConnectionInAGenerateBlockNamesItsVariable) {
   ASSERT_NE(high, nullptr);
   EXPECT_NE(VpiObjectOf(high), VpiObjectOf(By("top.v")));
   EXPECT_STREQ(vpi_get_str(vpiName, high), "v");
-}
-
-TEST(PortModel, NoPortSatisfiesTheInterfaceLowConnRule) {
-  EXPECT_TRUE(VpiPortLowConnSatisfiesInterfaceRule(nullptr));
 }
 
 TEST(PortModel, AnEmptyExplicitNameFallsBackToTheInferredName) {

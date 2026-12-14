@@ -105,13 +105,6 @@ bool VpiIsIoDeclExprType(int type) {
          type == kVpiReg;
 }
 
-int VpiIoDeclExprType(bool passed_by_reference, bool is_interface_or_modport,
-                      bool is_virtual_interface, int default_expr_type) {
-  if (is_virtual_interface) return vpiVirtualInterfaceVar;
-  if (passed_by_reference || is_interface_or_modport) return vpiRefObj;
-  return default_expr_type;
-}
-
 int VpiIoDeclDirection(int declared_direction, bool passed_by_reference,
                        bool expr_is_ref_obj_to_interface_or_modport,
                        bool expr_is_virtual_interface_var) {
@@ -132,11 +125,6 @@ VpiHandle VpiIoDeclExpr(VpiHandle io_decl) {
   return nullptr;
 }
 
-bool VpiIsValidPortType(int port_type) {
-  return port_type == vpiPort || port_type == vpiInterfacePort ||
-         port_type == vpiModportPort;
-}
-
 int VpiPortTypeFromFormal(bool formal_is_interface, bool formal_is_modport) {
   if (formal_is_modport) return vpiModportPort;
   if (formal_is_interface) return vpiInterfacePort;
@@ -154,16 +142,9 @@ VpiHandle VpiLowConn(VpiHandle obj) {
   return obj->low_conn;
 }
 
-bool VpiPortLowConnSatisfiesInterfaceRule(VpiHandle port) {
-  if (!port || port->port_type != vpiInterfacePort) return true;
-  return port->low_conn != nullptr && port->low_conn->type == vpiRefObj;
-}
-
 bool VpiPortScalar(int port_width) { return port_width == 1; }
 
 bool VpiPortVector(int port_width) { return port_width > 1; }
-
-bool VpiPortIndexAndNameApply(int type) { return type != vpiPortBit; }
 
 const char* VpiPortName(bool explicitly_named, std::string_view explicit_name,
                         std::string_view inferred_name) {
@@ -193,16 +174,6 @@ static bool VpiIsIntegralTypedNet(int net_type) {
   }
 }
 
-bool VpiIsArrayNet(int unpacked_range_count) {
-  return unpacked_range_count >= 1;
-}
-
-bool VpiIsPackedArrayNet(int net_type, int explicit_packed_range_count) {
-  if (explicit_packed_range_count < 1) return false;
-  return net_type == vpiStructNet || net_type == vpiUnionNet ||
-         net_type == vpiEnumNet;
-}
-
 bool VpiNetIsArrayMember(VpiHandle net) {
   return net != nullptr && net->parent != nullptr &&
          net->parent->type == vpiNetArray;
@@ -221,14 +192,6 @@ bool VpiNetIsPackedArrayMember(VpiHandle net) {
     default:
       return false;
   }
-}
-
-bool VpiNetBitIteratorApplies(int net_type) {
-  return net_type == vpiNet || net_type == vpiBitNet;
-}
-
-bool VpiNetTerminalAccessAllowed(bool is_scalar_net_or_bit_select) {
-  return is_scalar_net_or_bit_select;
 }
 
 VpiPortGranularity VpiPortsReferenceGranularity(int ref_type) {
@@ -271,16 +234,6 @@ bool VpiHasLocationProperties(int type) {
   }
 }
 
-VpiHandle VpiNetBitIndex(const std::vector<VpiHandle>& indices_inner_to_outer) {
-  if (indices_inner_to_outer.empty()) return nullptr;
-  return indices_inner_to_outer.front();
-}
-
-std::vector<VpiHandle> VpiNetBitIndicesOutward(
-    const std::vector<VpiHandle>& indices_inner_to_outer) {
-  return indices_inner_to_outer;
-}
-
 int VpiNetNettypeValue(bool is_part_of_nettype_net) {
   return is_part_of_nettype_net ? vpiNettypeNetSelect : vpiNettypeNet;
 }
@@ -305,20 +258,6 @@ std::vector<VpiHandle> VpiNetContAssigns(VpiHandle net) {
     }
   }
   return assigns;
-}
-
-int VpiInterconnectNetType() { return vpiInterconnect; }
-
-int VpiInterconnectResolvedNetType(int simulated_resolved_type) {
-  return simulated_resolved_type;
-}
-
-VpiHandle VpiNetTypespec(VpiHandle net) {
-  if (!net || net->type == vpiInterconnectArray) return nullptr;
-  for (auto* child : net->children) {
-    if (child->type == vpiTypespec) return child;
-  }
-  return nullptr;
 }
 
 bool VpiNetBitExpanded(VpiHandle net_bit) {
@@ -355,47 +294,6 @@ int VpiNetSize(const VpiNetSizeQuery& query) {
   return 0;
 }
 
-std::vector<VpiHandle> VpiNetIndicesOutward(
-    bool is_array_member,
-    const std::vector<VpiHandle>& indices_inner_to_outer) {
-  if (!is_array_member) return {};
-  return indices_inner_to_outer;
-}
-
-std::vector<VpiRangeDesc> VpiNetRanges(
-    const std::vector<VpiArrayDimension>& dims) {
-  std::vector<VpiRangeDesc> ranges;
-  for (const auto& dim : dims) {
-    if (dim.implicit_element_range) continue;
-    VpiRangeDesc range;
-    range.empty = VpiDimensionRangeIsEmpty(dim.kind);
-    range.left_expr = dim.left_expr;
-    range.right_expr = dim.right_expr;
-    range.size = dim.size;
-    ranges.push_back(range);
-  }
-  return ranges;
-}
-
-static VpiRangeDesc LeftmostNetRange(
-    const std::vector<VpiArrayDimension>& dims) {
-  std::vector<VpiRangeDesc> ranges = VpiNetRanges(dims);
-  if (ranges.empty()) {
-    VpiRangeDesc empty;
-    empty.empty = true;
-    return empty;
-  }
-  return ranges.front();
-}
-
-VpiHandle VpiNetLeftRange(const std::vector<VpiArrayDimension>& dims) {
-  return VpiRangeLeftRange(LeftmostNetRange(dims));
-}
-
-VpiHandle VpiNetRightRange(const std::vector<VpiArrayDimension>& dims) {
-  return VpiRangeRightRange(LeftmostNetRange(dims));
-}
-
 bool VpiNetScalar(const VpiNetScalarVectorQuery& query) {
   if (query.net_type == vpiNet || query.net_type == vpiBitNet) {
     return !query.has_packed_dimension;
@@ -419,56 +317,13 @@ bool VpiNetVector(const VpiNetScalarVectorQuery& query) {
   return VpiIsIntegralTypedNet(query.net_type);
 }
 
-bool VpiNetHasValueProperty(int net_type, bool packed_struct_union) {
-  if (net_type == vpiNetArray || net_type == vpiInterconnectArray) return false;
-  if ((net_type == vpiStructNet || net_type == vpiUnionNet) &&
-      !packed_struct_union) {
-    return false;
-  }
-  return true;
-}
-
-VpiHandle VpiNetParent(const std::vector<VpiParentPrefix>& prefixes) {
-  for (const auto& prefix : prefixes) {
-    if (prefix.qualifies) return prefix.handle;
-  }
-  return nullptr;
-}
-
 bool VpiNetElementIteratorApplies(int net_type) {
   return net_type == vpiPackedArrayNet;
-}
-
-std::vector<VpiHandle> VpiPackedArrayNetElements(VpiHandle packed_array_net) {
-  if (!packed_array_net ||
-      !VpiNetElementIteratorApplies(packed_array_net->type)) {
-    return {};
-  }
-  return packed_array_net->children;
 }
 
 bool VpiNetStructUnionMember(VpiHandle net) {
   if (net->type == vpiNetBit || !net->parent) return false;
   return net->parent->type == vpiStructNet || net->parent->type == vpiUnionNet;
-}
-
-std::string VpiNetName(const VpiVariableNameParts& parts) {
-  return parts.member + parts.index_suffix;
-}
-
-std::string VpiNetDecompile(const VpiVariableNameParts& parts) {
-  std::string result;
-  for (const auto& prefix : parts.member_prefixes) {
-    result += prefix + ".";
-  }
-  result += parts.member + parts.index_suffix;
-  return result;
-}
-
-std::string VpiNetFullName(const VpiVariableNameParts& parts) {
-  std::string decompile = VpiNetDecompile(parts);
-  if (parts.top_scope.empty()) return decompile;
-  return parts.top_scope + "." + decompile;
 }
 
 bool VpiIsInterconnectSubelementType(int type) {
@@ -576,45 +431,6 @@ VpiHandle VpiInstanceArrayConnections(VpiHandle instance_array) {
     if (child->type == vpiOperation) return child;
   }
   return nullptr;
-}
-
-bool VpiInstanceArrayConnectionsIsListOp(VpiHandle expr) {
-  return expr && expr->type == vpiOperation && expr->op_type == vpiListOp;
-}
-
-std::vector<VpiRangeDesc> VpiInstanceArrayRanges(
-    const std::vector<VpiArrayDimension>& dims) {
-  std::vector<VpiRangeDesc> ranges;
-  for (const auto& dim : dims) {
-    VpiRangeDesc range;
-    range.empty = VpiDimensionRangeIsEmpty(dim.kind);
-    range.left_expr = dim.left_expr;
-    range.right_expr = dim.right_expr;
-    range.size = dim.size;
-    ranges.push_back(range);
-  }
-  return ranges;
-}
-
-static VpiRangeDesc LeftmostInstanceArrayRange(
-    const std::vector<VpiArrayDimension>& dims) {
-  std::vector<VpiRangeDesc> ranges = VpiInstanceArrayRanges(dims);
-  if (ranges.empty()) {
-    VpiRangeDesc empty;
-    empty.empty = true;
-    return empty;
-  }
-  return ranges.front();
-}
-
-VpiHandle VpiInstanceArrayLeftRange(
-    const std::vector<VpiArrayDimension>& dims) {
-  return VpiRangeLeftRange(LeftmostInstanceArrayRange(dims));
-}
-
-VpiHandle VpiInstanceArrayRightRange(
-    const std::vector<VpiArrayDimension>& dims) {
-  return VpiRangeRightRange(LeftmostInstanceArrayRange(dims));
 }
 
 }  // namespace delta

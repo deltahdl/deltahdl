@@ -9,25 +9,12 @@
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_model_helpers2.h"
 #include "simulator/vpi_model_helpers3.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {
-
-TEST(NetModel, ArrayNetAndPackedArrayNetClassification) {
-  EXPECT_TRUE(VpiIsArrayNet(1));
-  EXPECT_TRUE(VpiIsArrayNet(2));
-  EXPECT_FALSE(VpiIsArrayNet(0));
-
-  EXPECT_TRUE(VpiIsPackedArrayNet(vpiStructNet, 1));
-  EXPECT_TRUE(VpiIsPackedArrayNet(vpiUnionNet, 2));
-  EXPECT_TRUE(VpiIsPackedArrayNet(vpiEnumNet, 1));
-  EXPECT_FALSE(VpiIsPackedArrayNet(vpiStructNet, 0));
-  EXPECT_FALSE(VpiIsPackedArrayNet(vpiNet, 1));
-}
 
 TEST(NetModel, ArrayMemberReadsArrayNetParent) {
   VpiObject array_net;
@@ -83,18 +70,6 @@ TEST(NetModel, PackedArrayMemberReadsPackedArrayNetParent) {
   EXPECT_FALSE(VpiNetIsPackedArrayMember(nullptr));
 }
 
-TEST(NetModel, NetBitsAvailableForLogicAndBitNets) {
-  EXPECT_TRUE(VpiNetBitIteratorApplies(vpiNet));
-  EXPECT_TRUE(VpiNetBitIteratorApplies(vpiBitNet));
-  EXPECT_FALSE(VpiNetBitIteratorApplies(vpiStructNet));
-  EXPECT_FALSE(VpiNetBitIteratorApplies(vpiNetArray));
-}
-
-TEST(NetModel, TerminalAccessRequiresScalarNetOrBitSelect) {
-  EXPECT_TRUE(VpiNetTerminalAccessAllowed(true));
-  EXPECT_FALSE(VpiNetTerminalAccessAllowed(false));
-}
-
 TEST(NetModel, PortsGranularityByReferenceKind) {
   EXPECT_EQ(VpiPortsReferenceGranularity(vpiNetBit),
             VpiPortGranularity::kPortBits);
@@ -143,17 +118,6 @@ TEST_F(NetContext, ImplicitNetDeclarationAndLineNumber) {
   EXPECT_EQ(VpiNetLineNo(false, 42), 42);
 }
 
-TEST(NetModel, NetBitIndexAndMultidimIndices) {
-  VpiObject i0, i1, i2;
-  EXPECT_EQ(VpiNetBitIndex({&i0, &i1, &i2}), &i0);
-  EXPECT_EQ(VpiNetBitIndex({}), nullptr);
-
-  std::vector<VpiHandle> outward = VpiNetBitIndicesOutward({&i0, &i1, &i2});
-  ASSERT_EQ(outward.size(), 3u);
-  EXPECT_EQ(outward[0], &i0);
-  EXPECT_EQ(outward[2], &i2);
-}
-
 TEST(NetModel, NettypeValueAndDriverIterationGate) {
   EXPECT_EQ(VpiNetNettypeValue(false), vpiNettypeNet);
   EXPECT_EQ(VpiNetNettypeValue(true), vpiNettypeNetSelect);
@@ -186,27 +150,6 @@ TEST_F(NetContext, APartOfANettypeNetIsANettypeNetSelect) {
   EXPECT_EQ(vpi_iterate(vpiDriver, VpiHandleOf(&bit)), nullptr);
   EXPECT_EQ(vpi_iterate(vpiLocalDriver, VpiHandleOf(&bit)), nullptr);
   EXPECT_NE(vpi_iterate(vpiDriver, VpiHandleOf(&net)), nullptr);
-}
-
-TEST(NetModel, InterconnectNetTypeAndResolvedType) {
-  EXPECT_EQ(VpiInterconnectNetType(), vpiInterconnect);
-  EXPECT_EQ(VpiInterconnectResolvedNetType(vpiWand), vpiWand);
-  EXPECT_EQ(VpiInterconnectResolvedNetType(vpiTri), vpiTri);
-}
-
-TEST(NetModel, TypespecNullForInterconnectArray) {
-  VpiObject typespec;
-  typespec.type = vpiTypespec;
-
-  VpiObject net;
-  net.type = vpiNet;
-  net.children.push_back(&typespec);
-  EXPECT_EQ(VpiNetTypespec(&net), &typespec);
-
-  VpiObject interconnect_array;
-  interconnect_array.type = vpiInterconnectArray;
-  interconnect_array.children.push_back(&typespec);
-  EXPECT_EQ(VpiNetTypespec(&interconnect_array), nullptr);
 }
 
 TEST_F(NetContext, ExpandedOnNetBitReadsParentNet) {
@@ -297,42 +240,6 @@ TEST(NetModel, SizeByNetKind) {
   q.net_type = vpiRealNet;
   q.bit_width = 64;
   EXPECT_EQ(VpiNetSize(q), 0);
-}
-
-TEST(NetModel, IndexIterationOnlyForArrayNetElement) {
-  VpiObject i0, i1;
-  std::vector<VpiHandle> indices = {&i0, &i1};
-
-  std::vector<VpiHandle> member = VpiNetIndicesOutward(true, indices);
-  ASSERT_EQ(member.size(), 2u);
-  EXPECT_EQ(member[0], &i0);
-
-  EXPECT_TRUE(VpiNetIndicesOutward(false, indices).empty());
-}
-
-TEST(NetModel, RangeIterationAndLeftRightRange) {
-  VpiObject lo, hi;
-
-  VpiArrayDimension packed;
-  packed.kind = VpiDimensionKind::kPacked;
-  packed.left_expr = &hi;
-  packed.right_expr = &lo;
-  packed.size = 4;
-
-  VpiArrayDimension implicit_elem;
-  implicit_elem.kind = VpiDimensionKind::kPacked;
-  implicit_elem.implicit_element_range = true;
-
-  std::vector<VpiArrayDimension> dims = {packed, implicit_elem};
-  std::vector<VpiRangeDesc> ranges = VpiNetRanges(dims);
-  ASSERT_EQ(ranges.size(), 1u);
-  EXPECT_EQ(ranges[0].size, 4);
-
-  EXPECT_EQ(VpiNetLeftRange(dims), &hi);
-  EXPECT_EQ(VpiNetRightRange(dims), &lo);
-
-  EXPECT_EQ(VpiNetLeftRange({}), nullptr);
-  EXPECT_EQ(VpiNetRightRange({}), nullptr);
 }
 
 TEST_F(NetContext, TypeStringForAliasedNetKinds) {
@@ -427,46 +334,9 @@ TEST(NetModel, ScalarAndVectorRules) {
   EXPECT_FALSE(VpiNetVector(q));
 }
 
-TEST(NetModel, ValuePropertyAvailability) {
-  EXPECT_FALSE(VpiNetHasValueProperty(vpiNetArray, false));
-  EXPECT_FALSE(VpiNetHasValueProperty(vpiInterconnectArray, false));
-  EXPECT_FALSE(VpiNetHasValueProperty(vpiStructNet, false));
-  EXPECT_TRUE(VpiNetHasValueProperty(vpiStructNet, true));
-  EXPECT_FALSE(VpiNetHasValueProperty(vpiUnionNet, false));
-  EXPECT_TRUE(VpiNetHasValueProperty(vpiUnionNet, true));
-  EXPECT_TRUE(VpiNetHasValueProperty(vpiNet, false));
-  EXPECT_TRUE(VpiNetHasValueProperty(vpiBitNet, false));
-}
-
-TEST(NetModel, ParentReturnsFirstQualifyingPrefix) {
-  VpiObject struct_net, array_net;
-  std::vector<VpiParentPrefix> prefixes = {
-      {false, nullptr},
-      {true, &struct_net},
-      {true, &array_net},
-  };
-  EXPECT_EQ(VpiNetParent(prefixes), &struct_net);
-
-  std::vector<VpiParentPrefix> none = {{false, nullptr}, {false, nullptr}};
-  EXPECT_EQ(VpiNetParent(none), nullptr);
-}
-
 TEST(NetModel, ElementIterationForPackedArrayNet) {
   EXPECT_TRUE(VpiNetElementIteratorApplies(vpiPackedArrayNet));
   EXPECT_FALSE(VpiNetElementIteratorApplies(vpiNetArray));
-
-  VpiObject e0, e1;
-  VpiObject packed_array_net;
-  packed_array_net.type = vpiPackedArrayNet;
-  packed_array_net.children = {&e0, &e1};
-  std::vector<VpiHandle> elems = VpiPackedArrayNetElements(&packed_array_net);
-  ASSERT_EQ(elems.size(), 2u);
-  EXPECT_EQ(elems[0], &e0);
-
-  VpiObject plain_net;
-  plain_net.type = vpiNet;
-  plain_net.children = {&e0};
-  EXPECT_TRUE(VpiPackedArrayNetElements(&plain_net).empty());
 }
 
 TEST(NetModel, StructUnionMemberRule) {
@@ -499,39 +369,6 @@ TEST(NetModel, StructUnionMemberRule) {
   array_net.type = vpiNetArray;
   member_net.parent = &array_net;
   EXPECT_FALSE(VpiNetStructUnionMember(&member_net));
-}
-
-TEST(NetModel, MemberNetNameForms) {
-  VpiVariableNameParts parts;
-  parts.top_scope = "top";
-  parts.member_prefixes = {"str1"};
-  parts.member = "vec";
-  parts.index_suffix = "[5]";
-
-  EXPECT_EQ(VpiNetName(parts), "vec[5]");
-  EXPECT_EQ(VpiNetDecompile(parts), "str1.vec[5]");
-  EXPECT_EQ(VpiNetFullName(parts), "top.str1.vec[5]");
-
-  VpiVariableNameParts top_level;
-  top_level.top_scope = "top";
-  top_level.member = "warr1";
-  top_level.index_suffix = "[1][9]";
-  EXPECT_EQ(VpiNetName(top_level), "warr1[1][9]");
-  EXPECT_EQ(VpiNetDecompile(top_level), "warr1[1][9]");
-  EXPECT_EQ(VpiNetFullName(top_level), "top.warr1[1][9]");
-
-  VpiVariableNameParts nested;
-  nested.top_scope = "top";
-  nested.member_prefixes = {"str1", "inner1"};
-  nested.member = "j1";
-  EXPECT_EQ(VpiNetName(nested), "j1");
-  EXPECT_EQ(VpiNetDecompile(nested), "str1.inner1.j1");
-  EXPECT_EQ(VpiNetFullName(nested), "top.str1.inner1.j1");
-
-  VpiVariableNameParts no_scope;
-  no_scope.member = "w";
-  EXPECT_EQ(VpiNetFullName(no_scope), VpiNetDecompile(no_scope));
-  EXPECT_EQ(VpiNetFullName(no_scope), "w");
 }
 
 class NetBitsOfARun : public VpiDesignRun {
@@ -706,21 +543,6 @@ TEST(NetModel, AnyOtherReferenceSelectsTheWholePort) {
             VpiPortGranularity::kEntirePort);
 }
 
-TEST(NetModel, TheNetTypespecIsFoundAmongOtherChildren) {
-  VpiObject bit;
-  bit.type = vpiNetBit;
-  VpiObject typespec;
-  typespec.type = vpiTypespec;
-  VpiObject net;
-  net.type = vpiNet;
-  net.children = {&bit, &typespec};
-  EXPECT_EQ(VpiNetTypespec(&net), &typespec);
-
-  net.children = {&bit};
-  EXPECT_EQ(VpiNetTypespec(&net), nullptr);
-  EXPECT_EQ(VpiNetTypespec(nullptr), nullptr);
-}
-
 TEST_F(NetContext, ANetBitWithNoParentIsExpanded) {
   VpiObject bit;
   bit.type = vpiNetBit;
@@ -738,10 +560,6 @@ TEST(NetModel, EveryIntegralTypedNetIsAVectorSizedInBits) {
     shape.net_type = kind;
     EXPECT_TRUE(VpiNetVector(shape)) << kind;
   }
-}
-
-TEST(NetModel, NoHandleHasPackedArrayElements) {
-  EXPECT_TRUE(VpiPackedArrayNetElements(nullptr).empty());
 }
 
 TEST(NetModel, EveryKindTheNetsClassGroupsIsANet) {
