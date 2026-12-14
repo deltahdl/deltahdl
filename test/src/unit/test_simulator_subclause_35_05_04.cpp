@@ -7,6 +7,7 @@
 #include "helpers_reported_error.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
+#include "simulator/dpi_binding.h"
 #include "simulator/dpi_runtime.h"
 
 using namespace delta;
@@ -233,6 +234,30 @@ TEST(DpiImportLowering, AnImportDeclaredInTheCompilationUnitIsRegistered) {
       f.diag.Diagnostics(),
       "imported subroutine 'unit_add' is bound to no foreign implementation", 4,
       "35.5.4"));
+}
+
+int ReportsADisableOnSeven(int a) { return a == 7 ? 1 : 0; }
+
+void CallsAnIntFunctionOfAnInt(void (*symbol)(), void** args, void* result) {
+  auto function = reinterpret_cast<int (*)(int)>(symbol);
+  *static_cast<int*>(result) = function(*static_cast<int*>(args[0]));
+}
+
+TEST(DpiImportBinding, ABoundImportedTaskReturnsTheIntItsCFunctionReturns) {
+  DpiRtFunction task;
+  task.sv_name = "t";
+  task.c_name = "t";
+  task.is_task = true;
+  task.return_type = DataTypeKind::kVoid;
+  DpiArg formal;
+  formal.name = "a";
+  formal.type = DataTypeKind::kInt;
+  task.args.push_back(formal);
+  BindImport(task, reinterpret_cast<void*>(&ReportsADisableOnSeven),
+             reinterpret_cast<void*>(&CallsAnIntFunctionOfAnInt));
+  ASSERT_TRUE(task.impl);
+  EXPECT_EQ(task.impl({DpiArgValue::FromInt(7)}).AsInt(), 1);
+  EXPECT_EQ(task.impl({DpiArgValue::FromInt(3)}).AsInt(), 0);
 }
 
 }  // namespace

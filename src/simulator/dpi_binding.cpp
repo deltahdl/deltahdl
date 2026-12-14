@@ -23,8 +23,6 @@
 
 namespace delta {
 
-namespace {
-
 void BindImport(DpiRtFunction& import, void* symbol, void* trampoline) {
   auto function = std::make_shared<const DpiCFunction>(DpiCFunction{
       import.args, import.return_type, reinterpret_cast<void (*)()>(symbol),
@@ -37,6 +35,8 @@ void BindImport(DpiRtFunction& import, void* symbol, void* trampoline) {
     return CallDpiCFunction(*function, copy);
   };
 }
+
+namespace {
 
 struct DpiExportBinding {
   DpiRuntime* dpi = nullptr;

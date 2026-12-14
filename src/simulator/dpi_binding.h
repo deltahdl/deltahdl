@@ -13,6 +13,8 @@ namespace delta {
 
 using DpiSymbolLookup = std::function<void*(const std::string&)>;
 
+void BindImport(DpiRtFunction& import, void* symbol, void* trampoline);
+
 void BindDpiImports(DpiRuntime& dpi, const DpiSymbolLookup& lookup,
                     const std::filesystem::path& work_dir,
                     const std::string& compiler, DiagEngine& diag);
