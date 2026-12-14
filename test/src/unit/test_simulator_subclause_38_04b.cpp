@@ -13,7 +13,6 @@
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
@@ -22,11 +21,12 @@ namespace {
 int control_op = vpiFinish;
 int control_level = 0;
 int armed_reason = cbAfterDelay;
+int control_returned = -1;
 SimContext* looked_at_run = nullptr;
 bool ending_seen_in_routine = true;
 
 PLI_INT32 ControlThenWriteCalltf(PLI_BYTE8*) {
-  vpi_control(control_op, control_level);
+  control_returned = vpi_control(control_op, control_level);
   vpi_printf(VpiText("written after the call\n"));
   return 0;
 }
@@ -75,6 +75,7 @@ class ControlOfARun : public VpiDesignRun {
   std::string OutputOfControl(int op, int level) {
     control_op = op;
     control_level = level;
+    control_returned = -1;
     RegisterProbe(&ControlThenWriteCalltf);
     vpi_.ConnectOutputChannel(&f_.ctx.Log().Out());
     CaptureStdout();
@@ -95,6 +96,7 @@ class ControlOfARun : public VpiDesignRun {
     const std::string kControlled = OutputOfControl(op, level);
     const std::string kTask =
         OutputOfTask(task + "(" + std::to_string(level) + ")");
+    EXPECT_EQ(control_returned, 1);
     EXPECT_EQ(kControlled, "written after the call\n" + kTask);
   }
 
@@ -169,26 +171,21 @@ TEST_F(ControlOfARun, AStopFromAValueChangeCallbackStopsTheRunOnItsReturn) {
   EXPECT_FALSE(ending_seen_in_routine);
 }
 
-VpiHandle scope_seen_in_routine = nullptr;
 std::string run_scope_seen_in_routine;
 
 PLI_INT32 ScopeThenLookCalltf(PLI_BYTE8*) {
   vpi_control(vpiSetInteractiveScope,
               vpi_handle_by_name(VpiText("top.u"), nullptr));
-  scope_seen_in_routine = GetGlobalVpiContext().InteractiveScope();
   run_scope_seen_in_routine = looked_at_run->InteractiveScope();
   return 0;
 }
 
 TEST_F(ControlOfARun, TheScopeChangesBeforeTheRoutineReturns) {
   looked_at_run = &f_.ctx;
-  scope_seen_in_routine = nullptr;
   run_scope_seen_in_routine.clear();
   RegisterProbe(&ScopeThenLookCalltf);
   Run("module sub; endmodule\n"
       "module top; sub u(); initial #5 $probe; endmodule\n");
-  ASSERT_NE(scope_seen_in_routine, nullptr);
-  EXPECT_EQ(scope_seen_in_routine, VpiObjectOf(By("top.u")));
   EXPECT_EQ(run_scope_seen_in_routine, "top.u");
 }
 
@@ -247,7 +244,6 @@ TEST_F(ControlOfARun, EveryScopeClassKindBecomesTheScope) {
   for (const auto& [kKind, kScope] : kScopes) {
     ASSERT_NE(kScope, nullptr) << kKind;
     EXPECT_EQ(vpi_control(vpiSetInteractiveScope, kScope), 1) << kKind;
-    EXPECT_EQ(vpi_.InteractiveScope(), VpiObjectOf(kScope)) << kKind;
     EXPECT_EQ(f_.ctx.InteractiveScope(), vpi_get_str(vpiFullName, kScope))
         << kKind;
   }

@@ -11,7 +11,6 @@
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
@@ -29,33 +28,22 @@ class VpiSimControlSim : public ::testing::Test {
 };
 
 TEST_F(VpiSimControlSim, ControlFinishCarriesDiagLevel) {
-  EXPECT_FALSE(vpi_ctx_.FinishRequested());
   int result = vpi_control(vpiFinish, 2);
   EXPECT_EQ(result, 1);
-  EXPECT_TRUE(vpi_ctx_.FinishRequested());
-  EXPECT_EQ(vpi_ctx_.FinishDiagLevel(), 2);
 }
 
 TEST_F(VpiSimControlSim, ControlStopCarriesDiagLevel) {
-  EXPECT_FALSE(vpi_ctx_.StopRequested());
   int result = vpi_control(vpiStop, 1);
   EXPECT_EQ(result, 1);
-  EXPECT_TRUE(vpi_ctx_.StopRequested());
-  EXPECT_EQ(vpi_ctx_.StopDiagLevel(), 1);
 }
 
 TEST_F(VpiSimControlSim, ControlResetFails) {
   EXPECT_EQ(vpi_control(vpiReset, 4, 5, 6), 0);
-  EXPECT_FALSE(vpi_ctx_.StopRequested());
-  EXPECT_FALSE(vpi_ctx_.FinishRequested());
 }
 
 TEST_F(VpiSimControlSim, ControlUnknownOpIsInert) {
   int result = vpi_control(12345, 0);
   EXPECT_EQ(result, 0);
-  EXPECT_FALSE(vpi_ctx_.StopRequested());
-  EXPECT_FALSE(vpi_ctx_.FinishRequested());
-  EXPECT_EQ(vpi_ctx_.InteractiveScope(), nullptr);
 }
 
 PLI_INT32 FinishCalltf(PLI_BYTE8*) {
@@ -155,7 +143,6 @@ TEST_F(FinishOfARun, SetInteractiveScopeRefusesWhatIsNoScope) {
   EXPECT_EQ(
       vpi_control(vpiSetInteractiveScope, static_cast<vpiHandle>(nullptr)), 0);
   EXPECT_EQ(vpi_control(vpiSetInteractiveScope, w), 0);
-  EXPECT_EQ(vpi_.InteractiveScope(), VpiObjectOf(u));
   EXPECT_EQ(f_.ctx.InteractiveScope(), "top.u");
 }
 

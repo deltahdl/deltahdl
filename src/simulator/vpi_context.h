@@ -226,11 +226,6 @@ class VpiContext {
   }
   bool AtReadOnlySynchTime() const { return at_read_only_synch_time_; }
 
-  bool StopRequested() const { return control_.stop_requested; }
-  bool FinishRequested() const { return control_.finish_requested; }
-  int StopDiagLevel() const { return control_.stop_diag_level; }
-  int FinishDiagLevel() const { return control_.finish_diag_level; }
-  VpiHandle InteractiveScope() const { return control_.interactive_scope; }
   void EnterApplicationRoutine() { ++control_.routines_running; }
   void LeaveApplicationRoutine();
   void NoteInteractiveScope(VpiHandle scope);

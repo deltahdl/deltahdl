@@ -53,8 +53,6 @@ void VpiContext::LeaveApplicationRoutine() {
 int VpiContext::Control(int operation, int arg0, VpiHandle scope) {
   if (operation == kVpiFinish || operation == kVpiStop) {
     const bool kFinish = operation == kVpiFinish;
-    (kFinish ? control_.finish_requested : control_.stop_requested) = true;
-    (kFinish ? control_.finish_diag_level : control_.stop_diag_level) = arg0;
     OnRoutineReturn(control_, [this, kFinish, arg0] {
       EndRunAsRequested(sim_ctx_, kFinish, arg0);
     });
@@ -69,7 +67,6 @@ int VpiContext::Control(int operation, int arg0, VpiHandle scope) {
 }
 
 void VpiContext::NoteInteractiveScope(VpiHandle scope) {
-  control_.interactive_scope = scope;
   if (sim_ctx_ != nullptr) sim_ctx_->SetInteractiveScope(scope->full_name);
   DispatchCallbacks(kCbInteractiveScopeChange, scope);
 }
