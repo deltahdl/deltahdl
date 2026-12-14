@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -25,8 +24,6 @@
 #include "preprocessor/protect_viewport.h"
 
 namespace delta {
-
-using FileResolver = std::function<std::string(std::string_view)>;
 
 struct PragmaKeywordExpression {
   std::string_view keyword;
@@ -294,7 +291,6 @@ class Preprocessor {
   MacroTable macros_;
   MacroTable initial_macros_;
   std::vector<CondState> cond_stack_;
-  int include_depth_ = 0;
   static constexpr int kMaxIncludeDepth = 15;
 
   std::vector<OutputLineOrigin> line_origins_;
