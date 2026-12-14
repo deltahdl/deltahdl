@@ -63,6 +63,7 @@ inline EnvelopeDepths OpenEnvelopesAfter(const std::string& src,
                                          const std::string& path = "<test>") {
   SourceManager mgr;
   DiagEngine diag{mgr};
+  diag.SetQuiet(true);
   Preprocessor pp{mgr, diag, config};
   pp.Preprocess(mgr.AddFile(path, src));
   uint32_t probe_id = mgr.AddFile("<probe>", EnvelopeProbe());

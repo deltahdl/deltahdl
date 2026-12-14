@@ -6,8 +6,8 @@
 
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
+#include "helpers_envelope_probe.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_envelope.h"
 #include "preprocessor/protect_keywords.h"
 #include "preprocessor/protect_processing.h"
 
@@ -57,26 +57,28 @@ struct ReadSource {
   SourceManager mgr;
   ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
+  PreprocConfig config;
   Preprocessor pp;
+  std::string source;
   std::string text;
 
   explicit ReadSource(const std::string& src, std::string_view key = {})
-      : pp(mgr, diag, KeyConfig(key)) {
+      : config(KeyConfig(key)), pp(mgr, diag, config), source(src) {
     text = pp.Preprocess(mgr.AddFile("<test>", src));
   }
 
-  ReadSource(const std::string& src, const PreprocConfig& config)
-      : pp(mgr, diag, config) {
+  ReadSource(const std::string& src, const PreprocConfig& read_config)
+      : config(read_config), pp(mgr, diag, config), source(src) {
     text = pp.Preprocess(mgr.AddFile("<test>", src));
   }
 
   size_t OpenEncryptionEnvelopes() const {
-    return pp.ProtectEnvelopes().EncryptionEnvelopeDepth();
+    return OpenEnvelopesAfter(source, config).encryption;
   }
 
   size_t OpenDecryptionEnvelopes() const {
-    return pp.ProtectEnvelopes().DecryptionEnvelopeDepth();
+    return OpenEnvelopesAfter(source, config).decryption;
   }
 
-  bool Protected() const { return pp.ProtectEnvelopes().InProtectedRegion(); }
+  bool Protected() const { return OpenDecryptionEnvelopes() > 0; }
 };

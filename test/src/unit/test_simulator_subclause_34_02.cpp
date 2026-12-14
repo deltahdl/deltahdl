@@ -25,10 +25,6 @@ struct EnvelopeSimRun {
   }
 
   EnvelopeDepths Open() const { return OpenEnvelopesAfter(source); }
-
-  const ProtectEnvelopeState& Envelopes() const {
-    return pp.ProtectEnvelopes();
-  }
 };
 
 TEST(ProtectedEnvelopeRegionSimulation, EncryptionEnvelopeRegionStillRuns) {
@@ -54,7 +50,7 @@ TEST(ProtectedEnvelopeRegionSimulation, DecryptionEnvelopeRegionStillRuns) {
       "endmodule\n");
   EXPECT_FALSE(run.f.diag.HasErrors());
   EXPECT_EQ(run.result, 17U);
-  EXPECT_FALSE(run.Envelopes().InProtectedRegion());
+  EXPECT_EQ(run.Open().decryption, 0U);
 }
 
 TEST(ProtectedEnvelopeRegionSimulation, EnvelopeKeywordLeavesTheDesignAlone) {
@@ -119,14 +115,12 @@ TEST(ProtectedEnvelopeRegionSimulation, EightNestedSealedEnvelopesStillRun) {
   PreprocConfig config;
   config.protect_key = kNestingKey;
   Preprocessor pp{f.mgr, f.diag, config};
+  std::string src = "module t;\n  int result;\n" + sealed + "endmodule\n";
   uint64_t result =
-      RunPreprocessedSim(f,
-                         f.mgr.AddFile("<test>", "module t;\n  int result;\n" +
-                                                     sealed + "endmodule\n"),
-                         "result", pp);
+      RunPreprocessedSim(f, f.mgr.AddFile("<test>", src), "result", pp);
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(result, 88U);
-  EXPECT_EQ(pp.ProtectEnvelopes().DecryptionEnvelopeDepth(), 0U);
+  EXPECT_EQ(OpenEnvelopesAfter(src, config).decryption, 0U);
 }
 
 }  // namespace

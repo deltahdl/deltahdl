@@ -6,6 +6,7 @@
 
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
+#include "helpers_envelope_probe.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
 #include "preprocessor/protect_processing.h"
@@ -113,15 +114,16 @@ struct ReadWithTheKeys {
   ReadTrackedDiagEngine diags{sources};
   Diagnosed diagnosed{diags};
   Preprocessor reader;
+  std::string source;
   std::string produced;
 
   explicit ReadWithTheKeys(const std::string& src)
-      : reader(sources, diags, ConfigHoldingTheKeys()) {
+      : reader(sources, diags, ConfigHoldingTheKeys()), source(src) {
     produced = reader.Preprocess(sources.AddFile("<test>", src));
   }
 
   size_t StillOpen() const {
-    return reader.ProtectEnvelopes().DecryptionEnvelopeDepth();
+    return OpenEnvelopesAfter(source, ConfigHoldingTheKeys()).decryption;
   }
 
   bool Produced(std::string_view what) const {

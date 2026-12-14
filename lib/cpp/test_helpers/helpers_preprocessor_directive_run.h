@@ -7,7 +7,6 @@
 #include "common/source_mgr.h"
 #include "helpers_envelope_probe.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_envelope.h"
 #include "preprocessor/protect_keywords.h"
 
 using namespace delta;
@@ -39,9 +38,5 @@ struct DirectiveRun {
 
   ProtectKeywordValue ValueOf(std::string_view keyword) const {
     return pp.ProtectKeywords().ValueOf(keyword);
-  }
-
-  const ProtectEnvelopeState& Envelopes() const {
-    return pp.ProtectEnvelopes();
   }
 };

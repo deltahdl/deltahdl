@@ -7,6 +7,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_envelope_probe.h"
 #include "helpers_protect_region.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
@@ -21,14 +22,13 @@ struct EnvelopeRun {
   SourceManager mgr;
   DiagEngine diag{mgr};
   Preprocessor pp{mgr, diag, {}};
+  std::string source;
 
-  explicit EnvelopeRun(const std::string& src) {
+  explicit EnvelopeRun(const std::string& src) : source(src) {
     pp.Preprocess(mgr.AddFile("<test>", src));
   }
 
-  const ProtectEnvelopeState& Envelopes() const {
-    return pp.ProtectEnvelopes();
-  }
+  EnvelopeDepths Open() const { return OpenEnvelopesAfter(source); }
 };
 
 std::string RepeatDirective(const std::string& keyword, size_t count) {
@@ -42,7 +42,7 @@ std::string RepeatDirective(const std::string& keyword, size_t count) {
 TEST(ProtectedEnvelopeOverview, ProtectPragmaOpensEncryptionEnvelope) {
   EnvelopeRun run("`pragma protect begin\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().EncryptionEnvelopeDepth(), 1U);
+  EXPECT_EQ(run.Open().encryption, 1U);
 }
 
 TEST(ProtectedEnvelopeOverview, OtherPragmaNameOpensNoEnvelope) {
@@ -50,43 +50,42 @@ TEST(ProtectedEnvelopeOverview, OtherPragmaNameOpensNoEnvelope) {
       "`pragma acme_tool begin\n"
       "`pragma acme_tool begin_protected\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().EncryptionEnvelopeDepth(), 0U);
-  EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(), 0U);
+  EXPECT_EQ(run.Open().encryption, 0U);
+  EXPECT_EQ(run.Open().decryption, 0U);
 }
 
 TEST(ProtectedEnvelopeOverview, EscapedIdentifierOpensNoEnvelope) {
   EnvelopeRun run("`pragma protect \\begin\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().EncryptionEnvelopeDepth(), 0U);
+  EXPECT_EQ(run.Open().encryption, 0U);
 }
 
 TEST(ProtectedEnvelopeOverview, KeywordNestedInsideAValueOpensNoEnvelope) {
   EnvelopeRun run("`pragma protect encoding = ( begin )\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().EncryptionEnvelopeDepth(), 0U);
+  EXPECT_EQ(run.Open().encryption, 0U);
 }
 
 TEST(ProtectedEnvelopeOverview, EndClosesTheEncryptionEnvelope) {
   EnvelopeRun run("`pragma protect begin\n`pragma protect end\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().EncryptionEnvelopeDepth(), 0U);
+  EXPECT_EQ(run.Open().encryption, 0U);
 }
 
 TEST(ProtectedEnvelopeOverview, EndWithNothingOpenClosesNoEnvelope) {
   EnvelopeRun run("`pragma protect end\n");
-  EXPECT_EQ(run.Envelopes().EncryptionEnvelopeDepth(), 0U);
+  EXPECT_EQ(run.Open().encryption, 0U);
 }
 
 TEST(ProtectedEnvelopeOverview, BeginProtectedOpensADecryptionEnvelope) {
   EnvelopeRun run("`pragma protect begin_protected\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(), 1U);
-  EXPECT_TRUE(run.Envelopes().InProtectedRegion());
+  EXPECT_EQ(run.Open().decryption, 1U);
 }
 
 TEST(ProtectedEnvelopeOverview, EncryptionEnvelopeDoesNotProtectItsCode) {
   EnvelopeRun run("`pragma protect begin\n");
-  EXPECT_FALSE(run.Envelopes().InProtectedRegion());
+  EXPECT_EQ(run.Open().decryption, 0U);
 }
 
 TEST(ProtectedEnvelopeOverview, EndProtectedEndsTheProtectedRegion) {
@@ -94,14 +93,14 @@ TEST(ProtectedEnvelopeOverview, EndProtectedEndsTheProtectedRegion) {
       "`pragma protect begin_protected\n"
       "`pragma protect end_protected\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.Envelopes().InProtectedRegion());
+  EXPECT_EQ(run.Open().decryption, 0U);
 }
 
 TEST(ProtectedEnvelopeOverview, ClosingExpressionsDoNotCrossModes) {
   EnvelopeRun run(
       "`pragma protect begin_protected\n"
       "`pragma protect end\n");
-  EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(), 1U);
+  EXPECT_EQ(run.Open().decryption, 1U);
 }
 
 TEST(ProtectedEnvelopeOverview, EndProtectedPairsWithTheInnermostOpenEnvelope) {
@@ -111,12 +110,12 @@ TEST(ProtectedEnvelopeOverview, EndProtectedPairsWithTheInnermostOpenEnvelope) {
       "`pragma protect end_protected\n"
       "`pragma protect end_protected\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(), 0U);
+  EXPECT_EQ(run.Open().decryption, 0U);
 }
 
 TEST(ProtectedEnvelopeOverview, EndProtectedWithNothingOpenClosesNoEnvelope) {
   EnvelopeRun run("`pragma protect end_protected\n");
-  EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(), 0U);
+  EXPECT_EQ(run.Open().decryption, 0U);
 }
 
 TEST(ProtectedEnvelopeOverview, CodeStaysProtectedWhileAnOuterEnvelopeIsOpen) {
@@ -125,8 +124,7 @@ TEST(ProtectedEnvelopeOverview, CodeStaysProtectedWhileAnOuterEnvelopeIsOpen) {
       "`pragma protect begin_protected\n"
       "`pragma protect end_protected\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.Envelopes().InProtectedRegion());
-  EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(), 1U);
+  EXPECT_EQ(run.Open().decryption, 1U);
 }
 
 TEST(ProtectedEnvelopeOverview, NestedEncryptionEnvelopeKeepsCodeProtected) {
@@ -134,16 +132,15 @@ TEST(ProtectedEnvelopeOverview, NestedEncryptionEnvelopeKeepsCodeProtected) {
       "`pragma protect begin_protected\n"
       "`pragma protect begin\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.Envelopes().InProtectedRegion());
-  EXPECT_EQ(run.Envelopes().EncryptionEnvelopeDepth(), 1U);
-  EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(), 1U);
+  EXPECT_EQ(run.Open().encryption, 1U);
+  EXPECT_EQ(run.Open().decryption, 1U);
 }
 
 TEST(ProtectedEnvelopeOverview, EightNestedDecryptionEnvelopesAreProcessed) {
   EnvelopeRun run(RepeatDirective(
       "begin_protected", ProtectEnvelopeState::kMinNestedDecryptionEnvelopes));
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(),
+  EXPECT_EQ(run.Open().decryption,
             ProtectEnvelopeState::kMinNestedDecryptionEnvelopes);
 }
 
@@ -152,7 +149,7 @@ TEST(ProtectedEnvelopeOverview, EightNestedDecryptionEnvelopesAllClose) {
   EnvelopeRun run(RepeatDirective("begin_protected", kDepth) +
                   RepeatDirective("end_protected", kDepth));
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(), 0U);
+  EXPECT_EQ(run.Open().decryption, 0U);
 }
 
 TEST(ProtectedEnvelopeOverview, NestingBeyondTheSupportedDepthIsReported) {
@@ -166,15 +163,15 @@ TEST(ProtectedEnvelopeOverview, NestingBeyondTheSupportedDepthIsReported) {
       static_cast<uint32_t>(
           ProtectEnvelopeState::kNestedDecryptionEnvelopeLimit + 1),
       ""));
-  EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(),
+  EXPECT_EQ(run.Open().decryption,
             ProtectEnvelopeState::kNestedDecryptionEnvelopeLimit);
 }
 
 TEST(ProtectedEnvelopeOverview, SplittingASequenceKeepsThePairing) {
   EnvelopeRun joined("`pragma protect begin, end\n");
   EnvelopeRun split("`pragma protect begin\n`pragma protect end\n");
-  EXPECT_EQ(joined.Envelopes().EncryptionEnvelopeDepth(), 0U);
-  EXPECT_EQ(split.Envelopes().EncryptionEnvelopeDepth(), 0U);
+  EXPECT_EQ(joined.Open().encryption, 0U);
+  EXPECT_EQ(split.Open().encryption, 0U);
 }
 
 TEST(ProtectEnvelopeEncryptionOrder, TheLaterOfTwoValuesInOneDirectiveStands) {
@@ -221,7 +218,7 @@ TEST(ProtectedEnvelopeOverview,
   const std::string kLoose = "`pragma protect end\nmodule loose_m; endmodule\n";
   EnvelopeRun run(kLoose);
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().EncryptionEnvelopeDepth(), 0U);
+  EXPECT_EQ(run.Open().encryption, 0U);
   std::string written = Encrypted(ReachesTheKey() + kLoose);
   EXPECT_FALSE(Holds(written, kBeginProtected)) << written;
   EXPECT_TRUE(Holds(written, "module loose_m; endmodule\n")) << written;
@@ -231,9 +228,8 @@ TEST(ProtectedEnvelopeOverview, EndLeavesAnOpenDecryptionEnvelopeProtecting) {
   EnvelopeRun run(
       "`pragma protect begin_protected\n"
       "`pragma protect end\n");
-  EXPECT_EQ(run.Envelopes().EncryptionEnvelopeDepth(), 0U);
-  EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(), 1U);
-  EXPECT_TRUE(run.Envelopes().InProtectedRegion());
+  EXPECT_EQ(run.Open().encryption, 0U);
+  EXPECT_EQ(run.Open().decryption, 1U);
 }
 
 TEST(ProtectedEnvelopeOverview,
@@ -252,14 +248,13 @@ TEST(ProtectedEnvelopeOverview, EndProtectedLeavesAnOpenBeginOpen) {
   EnvelopeRun open(
       "`pragma protect begin\n"
       "`pragma protect end_protected\n");
-  EXPECT_EQ(open.Envelopes().EncryptionEnvelopeDepth(), 1U);
-  EXPECT_EQ(open.Envelopes().DecryptionEnvelopeDepth(), 0U);
-  EXPECT_FALSE(open.Envelopes().InProtectedRegion());
+  EXPECT_EQ(open.Open().encryption, 1U);
+  EXPECT_EQ(open.Open().decryption, 0U);
   EnvelopeRun closed(
       "`pragma protect begin\n"
       "`pragma protect end_protected\n"
       "`pragma protect end\n");
-  EXPECT_EQ(closed.Envelopes().EncryptionEnvelopeDepth(), 0U);
+  EXPECT_EQ(closed.Open().encryption, 0U);
 }
 
 TEST(ProtectedEnvelopeOverview, InnerEncryptionEnvelopeClosesBeforeTheOuter) {
@@ -268,16 +263,14 @@ TEST(ProtectedEnvelopeOverview, InnerEncryptionEnvelopeClosesBeforeTheOuter) {
       "`pragma protect begin\n"
       "`pragma protect end\n");
   EXPECT_FALSE(inner_closed.diag.HasErrors());
-  EXPECT_EQ(inner_closed.Envelopes().EncryptionEnvelopeDepth(), 0U);
-  EXPECT_EQ(inner_closed.Envelopes().DecryptionEnvelopeDepth(), 1U);
-  EXPECT_TRUE(inner_closed.Envelopes().InProtectedRegion());
+  EXPECT_EQ(inner_closed.Open().encryption, 0U);
+  EXPECT_EQ(inner_closed.Open().decryption, 1U);
   EnvelopeRun both_closed(
       "`pragma protect begin_protected\n"
       "`pragma protect begin\n"
       "`pragma protect end\n"
       "`pragma protect end_protected\n");
-  EXPECT_EQ(both_closed.Envelopes().DecryptionEnvelopeDepth(), 0U);
-  EXPECT_FALSE(both_closed.Envelopes().InProtectedRegion());
+  EXPECT_EQ(both_closed.Open().decryption, 0U);
 }
 
 TEST(ProtectedEnvelopeOverview,
@@ -287,9 +280,8 @@ TEST(ProtectedEnvelopeOverview,
       "`pragma protect begin_protected\n"
       "`pragma protect end_protected\n");
   EXPECT_FALSE(joined.diag.HasErrors());
-  EXPECT_EQ(joined.Envelopes().DecryptionEnvelopeDepth(), 0U);
-  EXPECT_EQ(split.Envelopes().DecryptionEnvelopeDepth(), 0U);
-  EXPECT_FALSE(joined.Envelopes().InProtectedRegion());
+  EXPECT_EQ(joined.Open().decryption, 0U);
+  EXPECT_EQ(split.Open().decryption, 0U);
 }
 
 TEST(ProtectedEnvelopeOverview,

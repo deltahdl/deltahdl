@@ -7,11 +7,11 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_envelope_probe.h"
 #include "helpers_protect_region.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_envelope.h"
 #include "preprocessor/protect_keywords.h"
 
 using namespace delta;
@@ -48,14 +48,16 @@ struct ReadSource {
   SourceManager mgr;
   DiagEngine diag{mgr};
   Preprocessor pp;
+  std::string source;
   std::string text;
 
-  explicit ReadSource(const std::string& src) : pp(mgr, diag, KeyConfig()) {
+  explicit ReadSource(const std::string& src)
+      : pp(mgr, diag, KeyConfig()), source(src) {
     text = pp.Preprocess(mgr.AddFile("<test>", src));
   }
 
   size_t OpenEnvelopes() const {
-    return pp.ProtectEnvelopes().DecryptionEnvelopeDepth();
+    return OpenEnvelopesAfter(source, KeyConfig()).decryption;
   }
 
   bool Holds(std::string_view needle) const {
