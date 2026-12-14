@@ -228,34 +228,16 @@ bool VpiVarSelectConstantSelectOf(VpiHandle select);
 
 bool VpiIsTypespecType(int type);
 
-const char* VpiTypespecName(int ts_type, bool denotes_user_typedef,
-                            const char* typedef_name, const char* class_name);
-
 VpiHandle VpiTypespecTypedefAlias(bool is_alias, VpiHandle aliased_typedef);
 
 VpiHandle VpiTypespecIndexTypespec(bool is_assoc_array_typespec,
                                    bool wildcard_index, VpiHandle key_typespec);
 
-std::vector<VpiHandle> VpiTypespecMembers(
-    int ts_type, const std::vector<VpiHandle>& members);
-
 VpiHandle VpiTypespecChild(VpiHandle obj);
-
-const char* VpiTypespecMemberName(VpiHandle member);
 
 VpiHandle VpiTypespecMemberDefaultExpr(VpiHandle member);
 
 VpiHandle VpiTypespecElemTypespec(bool has_ranges, VpiHandle element_typespec);
-
-std::vector<VpiRangeDesc> VpiTypespecRanges(
-    const std::vector<VpiArrayDimension>& dims);
-
-VpiHandle VpiTypespecLeftRange(const std::vector<VpiArrayDimension>& dims);
-
-VpiHandle VpiTypespecRightRange(const std::vector<VpiArrayDimension>& dims);
-
-VpiHandle VpiTypespecForTypeParameter(VpiHandle type_parameter,
-                                      VpiHandle resolved_typespec);
 
 bool TryResolveTypespecRelation(int type, VpiHandle ref, VpiHandle& out);
 

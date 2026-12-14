@@ -6,7 +6,6 @@
 #include "elaborator/rtlir.h"
 #include "fixture_simulator.h"
 #include "fixture_vpi_run.h"
-#include "helpers_vpi_two_fixed_unpacked_dims.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
@@ -42,26 +41,6 @@ TEST(Typespec, TypespecClassAdmitsEveryFigureNode) {
   for (int node : kFigureNodes) {
     EXPECT_TRUE(VpiIsTypespecType(node)) << "figure typespec node " << node;
   }
-}
-
-TEST(Typespec, NameOfUserDefinedTypedef) {
-  EXPECT_STREQ(VpiTypespecName(vpiEnumTypespec, true, "colors", nullptr),
-               "colors");
-}
-
-TEST(Typespec, NameOfBuiltInTypeIsNull) {
-  EXPECT_EQ(VpiTypespecName(vpiIntTypespec, false, nullptr, nullptr), nullptr);
-}
-
-TEST(Typespec, NameOfClassTypespecIsClassName) {
-  EXPECT_STREQ(VpiTypespecName(vpiClassTypespec, false, nullptr, "my_class"),
-               "my_class");
-}
-
-TEST(Typespec, NameOfInlineFieldMayBeEmpty) {
-  const char* name = VpiTypespecName(vpiStructTypespec, true, "", nullptr);
-  ASSERT_NE(name, nullptr);
-  EXPECT_STREQ(name, "");
 }
 
 TEST(Typespec, TypedefAliasChain) {
@@ -113,20 +92,6 @@ TEST(Typespec, IndexTypespecNullForNonAssociativeTypespec) {
   EXPECT_EQ(VpiTypespecIndexTypespec(false, false, &key), nullptr);
 }
 
-TEST(Typespec, StructAndUnionExposeMembers) {
-  VpiObject a;
-  VpiObject b;
-  std::vector<VpiHandle> members = {&a, &b};
-  EXPECT_EQ(VpiTypespecMembers(vpiStructTypespec, members).size(), 2u);
-  EXPECT_EQ(VpiTypespecMembers(vpiUnionTypespec, members).size(), 2u);
-}
-
-TEST(Typespec, NonStructTypespecHasNoMembers) {
-  VpiObject a;
-  std::vector<VpiHandle> members = {&a};
-  EXPECT_TRUE(VpiTypespecMembers(vpiEnumTypespec, members).empty());
-}
-
 TEST(Typespec, MemberTypespecIsTheTypespecChild) {
   VpiObject member;
   VpiObject member_type;
@@ -136,12 +101,6 @@ TEST(Typespec, MemberTypespecIsTheTypespecChild) {
   member.children = {&default_value, &member_type};
 
   EXPECT_EQ(VpiTypespecChild(&member), &member_type);
-}
-
-TEST(Typespec, MemberNameIsTheMembersOwnName) {
-  VpiObject member;
-  member.name = "a";
-  EXPECT_STREQ(VpiTypespecMemberName(&member), "a");
 }
 
 TEST(Typespec, MemberDefaultExprIsTheExprChild) {
@@ -175,7 +134,6 @@ TEST(Typespec, MemberTypespecNullWhenNoTypespecChild) {
 
 TEST(Typespec, MemberRelationsNullHandleSafe) {
   EXPECT_EQ(VpiTypespecChild(nullptr), nullptr);
-  EXPECT_EQ(VpiTypespecMemberName(nullptr), nullptr);
   EXPECT_EQ(VpiTypespecMemberDefaultExpr(nullptr), nullptr);
 }
 
@@ -186,87 +144,6 @@ TEST(Typespec, ElemTypespecUnwindsUntilNoRangesRemain) {
   EXPECT_EQ(VpiTypespecElemTypespec(true, &after_first_unwind),
             &after_first_unwind);
   EXPECT_EQ(VpiTypespecElemTypespec(false, &base_struct), nullptr);
-}
-
-TEST(Typespec, RangeIterationYieldsOneRangePerDimension) {
-  VpiObject l0, r0, l1, r1;
-  std::vector<VpiArrayDimension> dims =
-      MakeTwoFixedUnpackedDims({&l0, &r0, 4}, {&l1, &r1, 3});
-
-  std::vector<VpiRangeDesc> ranges = VpiTypespecRanges(dims);
-  ASSERT_EQ(ranges.size(), 2u);
-  EXPECT_EQ(VpiRangeLeftRange(ranges[0]), &l0);
-  EXPECT_EQ(VpiRangeRightRange(ranges[1]), &r1);
-}
-
-TEST(Typespec, RangeIterationGivesEmptyRangeForUnboundedDimension) {
-  VpiObject l, r;
-  std::vector<VpiArrayDimension> dims(1);
-  dims[0].kind = VpiDimensionKind::kAssoc;
-  dims[0].left_expr = &l;
-  dims[0].right_expr = &r;
-  dims[0].size = 7;
-
-  std::vector<VpiRangeDesc> ranges = VpiTypespecRanges(dims);
-  ASSERT_EQ(ranges.size(), 1u);
-  EXPECT_EQ(VpiRangeSize(ranges[0]), 0);
-  EXPECT_EQ(VpiRangeLeftRange(ranges[0]), nullptr);
-}
-
-TEST(Typespec, LeftAndRightRangeUseLeftmostDimension) {
-  VpiObject l0, r0, l1, r1;
-  std::vector<VpiArrayDimension> dims(2);
-  dims[0].left_expr = &l0;
-  dims[0].right_expr = &r0;
-  dims[1].left_expr = &l1;
-  dims[1].right_expr = &r1;
-
-  EXPECT_EQ(VpiTypespecLeftRange(dims), &l0);
-  EXPECT_EQ(VpiTypespecRightRange(dims), &r0);
-}
-
-TEST(Typespec, LeftAndRightRangeNullForEmptyLeftmostDimension) {
-  VpiObject l, r;
-  std::vector<VpiArrayDimension> dims(1);
-  dims[0].kind = VpiDimensionKind::kDynamic;
-  dims[0].left_expr = &l;
-  dims[0].right_expr = &r;
-
-  EXPECT_EQ(VpiTypespecLeftRange(dims), nullptr);
-  EXPECT_EQ(VpiTypespecRightRange(dims), nullptr);
-}
-
-TEST(Typespec, LeftAndRightRangeNullWhenNoDimensions) {
-  std::vector<VpiArrayDimension> dims;
-  EXPECT_EQ(VpiTypespecLeftRange(dims), nullptr);
-  EXPECT_EQ(VpiTypespecRightRange(dims), nullptr);
-}
-
-TEST(Typespec, UnresolvedTypeParameterActsAsTypespec) {
-  VpiObject type_parameter;
-  type_parameter.type = vpiTypeParameter;
-  VpiObject resolved;
-  resolved.type = vpiIntTypespec;
-
-  EXPECT_EQ(VpiTypespecForTypeParameter(&type_parameter, nullptr),
-            &type_parameter);
-  EXPECT_EQ(VpiTypespecForTypeParameter(&type_parameter, &resolved), &resolved);
-}
-
-TEST(TypespecModel, AnImplicitElementRangeIsNoDeclaredDimension) {
-  VpiObject left;
-  left.type = vpiConstant;
-  VpiArrayDimension implicit;
-  implicit.implicit_element_range = true;
-  VpiArrayDimension declared;
-  declared.kind = VpiDimensionKind::kPacked;
-  declared.left_expr = &left;
-  declared.size = 4;
-  const std::vector<VpiArrayDimension> kDims = {implicit, declared};
-  const std::vector<VpiRangeDesc> kRanges = VpiTypespecRanges(kDims);
-  ASSERT_EQ(kRanges.size(), 1u);
-  EXPECT_EQ(kRanges[0].size, 4);
-  EXPECT_EQ(VpiTypespecLeftRange(kDims), &left);
 }
 
 TEST(TypespecModel, AttachToleratesAnEnumWithoutConstantsAndAnUnbuiltVariable) {

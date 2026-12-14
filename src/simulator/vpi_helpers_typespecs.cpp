@@ -1,5 +1,4 @@
 #include <cstddef>
-#include <vector>
 
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_model_helpers1.h"
@@ -42,13 +41,6 @@ bool VpiIsTypespecType(int type) {
   }
 }
 
-const char* VpiTypespecName(int ts_type, bool denotes_user_typedef,
-                            const char* typedef_name, const char* class_name) {
-  if (ts_type == vpiClassTypespec) return class_name;
-  if (denotes_user_typedef) return typedef_name;
-  return nullptr;
-}
-
 VpiHandle VpiTypespecTypedefAlias(bool is_alias, VpiHandle aliased_typedef) {
   return is_alias ? aliased_typedef : nullptr;
 }
@@ -60,25 +52,12 @@ VpiHandle VpiTypespecIndexTypespec(bool is_assoc_array_typespec,
   return key_typespec;
 }
 
-std::vector<VpiHandle> VpiTypespecMembers(
-    int ts_type, const std::vector<VpiHandle>& members) {
-  if (ts_type == vpiStructTypespec || ts_type == vpiUnionTypespec) {
-    return members;
-  }
-  return {};
-}
-
 VpiHandle VpiTypespecChild(VpiHandle obj) {
   if (!obj) return nullptr;
   for (auto* child : obj->children) {
     if (VpiIsTypespecType(child->type)) return child;
   }
   return nullptr;
-}
-
-const char* VpiTypespecMemberName(VpiHandle member) {
-  if (!member) return nullptr;
-  return member->name.data();
 }
 
 VpiHandle VpiTypespecMemberDefaultExpr(VpiHandle member) {
@@ -91,50 +70,6 @@ VpiHandle VpiTypespecMemberDefaultExpr(VpiHandle member) {
 
 VpiHandle VpiTypespecElemTypespec(bool has_ranges, VpiHandle element_typespec) {
   return has_ranges ? element_typespec : nullptr;
-}
-
-std::vector<VpiRangeDesc> VpiTypespecRanges(
-    const std::vector<VpiArrayDimension>& dims) {
-  std::vector<VpiRangeDesc> ranges;
-  for (const auto& dim : dims) {
-    if (dim.implicit_element_range) continue;
-    VpiRangeDesc range;
-    range.empty = VpiDimensionRangeIsEmpty(dim.kind);
-    range.left_expr = dim.left_expr;
-    range.right_expr = dim.right_expr;
-    range.size = dim.size;
-    ranges.push_back(range);
-  }
-  return ranges;
-}
-
-static VpiRangeDesc LeftmostTypespecRange(
-    const std::vector<VpiArrayDimension>& dims) {
-  for (const auto& dim : dims) {
-    if (dim.implicit_element_range) continue;
-    VpiRangeDesc range;
-    range.empty = VpiDimensionRangeIsEmpty(dim.kind);
-    range.left_expr = dim.left_expr;
-    range.right_expr = dim.right_expr;
-    range.size = dim.size;
-    return range;
-  }
-  VpiRangeDesc empty;
-  empty.empty = true;
-  return empty;
-}
-
-VpiHandle VpiTypespecLeftRange(const std::vector<VpiArrayDimension>& dims) {
-  return VpiRangeLeftRange(LeftmostTypespecRange(dims));
-}
-
-VpiHandle VpiTypespecRightRange(const std::vector<VpiArrayDimension>& dims) {
-  return VpiRangeRightRange(LeftmostTypespecRange(dims));
-}
-
-VpiHandle VpiTypespecForTypeParameter(VpiHandle type_parameter,
-                                      VpiHandle resolved_typespec) {
-  return resolved_typespec ? resolved_typespec : type_parameter;
 }
 
 static bool VpiTypespecUnwinds(int type) {

@@ -566,6 +566,30 @@ TEST_F(TypespecsOfARun, AnUnboundedArrayTypespecHasNoBounds) {
   }
 }
 
+TEST_F(TypespecsOfARun, AnUnboundedDimensionsRangeIsEmpty) {
+  Run("module top; typedef int my_t;\n"
+      "  typedef int aa_t [string]; typedef bit ab_t [my_t];\n"
+      "  typedef byte aw_t [*]; typedef int q_t [$];\n"
+      "  typedef int bq_t [$:4]; typedef int da_t [];\n"
+      "  typedef int f_t [3:1];\n"
+      "endmodule\n");
+  vpiHandle top = By("top");
+  for (const char* name : {"aa_t", "ab_t", "aw_t", "q_t", "bq_t", "da_t"}) {
+    const std::vector<vpiHandle> kRanges =
+        ObjectsOf(vpiRange, Named(vpiTypedef, top, name));
+    ASSERT_EQ(kRanges.size(), 1U) << name;
+    EXPECT_EQ(vpi_get(vpiSize, kRanges[0]), 0) << name;
+    EXPECT_EQ(vpi_handle(vpiLeftRange, kRanges[0]), nullptr) << name;
+    EXPECT_EQ(vpi_handle(vpiRightRange, kRanges[0]), nullptr) << name;
+  }
+  const std::vector<vpiHandle> kFixed =
+      ObjectsOf(vpiRange, Named(vpiTypedef, top, "f_t"));
+  ASSERT_EQ(kFixed.size(), 1U);
+  EXPECT_EQ(vpi_get(vpiSize, kFixed[0]), 3);
+  EXPECT_EQ(IntegerOf(vpi_handle(vpiLeftRange, kFixed[0])), 3);
+  EXPECT_EQ(IntegerOf(vpi_handle(vpiRightRange, kFixed[0])), 1);
+}
+
 TEST_F(TypespecsOfARun, AMixedArrayTypespecRangesEachDimension) {
   Run("module top; typedef int dm_t [][3]; typedef int "
       "qm_t [3][$];\n"
@@ -638,6 +662,24 @@ TEST_F(TypespecsOfARun, APlainUnionTypespecIsNotPackedTaggedOrSoft) {
   EXPECT_EQ(vpi_get(vpiTagged, u), 0);
   EXPECT_EQ(vpi_get(vpiSoft, u), 0);
   EXPECT_EQ(vpi_get(vpiTagged, Named(vpiTypedef, By("top"), "tu_t")), 1);
+}
+
+TEST_F(TypespecsOfARun, OnlyAStructOrUnionTypespecIteratesMembers) {
+  Run("module top; typedef struct { int a; bit b; } s_t;\n"
+      "  typedef union { int i; bit [31:0] w; } u_t;\n"
+      "  typedef enum { R, G } e_t; typedef int i_t;\n"
+      "  typedef logic [3:0] l_t; typedef s_t sa_t [2];\n"
+      "endmodule\n");
+  vpiHandle top = By("top");
+  EXPECT_EQ(NamesOf(vpiTypespecMember, Named(vpiTypedef, top, "s_t")),
+            (std::vector<std::string>{"a", "b"}));
+  EXPECT_EQ(NamesOf(vpiTypespecMember, Named(vpiTypedef, top, "u_t")),
+            (std::vector<std::string>{"i", "w"}));
+  for (const char* name : {"e_t", "i_t", "l_t", "sa_t"}) {
+    vpiHandle typespec = Named(vpiTypedef, top, name);
+    ASSERT_NE(typespec, nullptr) << name;
+    EXPECT_EQ(vpi_iterate(vpiTypespecMember, typespec), nullptr) << name;
+  }
 }
 
 TEST_F(TypespecsOfARun, APackedOrUnionMemberReachesNoDefault) {
