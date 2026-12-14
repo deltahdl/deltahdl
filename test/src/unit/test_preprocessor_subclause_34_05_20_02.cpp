@@ -4,14 +4,12 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
 #include "fixture_protect_encoding.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_keyword_probe.h"
 #include "helpers_protect_keys.h"
 #include "helpers_protect_keyword_value.h"
-#include "preprocessor/preprocessor.h"
+#include "helpers_read_under_keys.h"
 #include "preprocessor/protect_digest.h"
 #include "preprocessor/protect_digest_block.h"
 #include "preprocessor/protect_digest_key.h"
@@ -135,30 +133,6 @@ std::string EnvelopeAlteringADigestTheBlockSendsToDesCbc() {
                           DigestSealedUnder(kDigestSessionKey, kDesCbcMethod),
                           content + "altered after sealing\n");
 }
-
-struct ReadUnderKeys {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp;
-  std::string text;
-
-  ReadUnderKeys(const std::string& src, const ProtectKeyList& keys)
-      : pp(mgr, diag, KeysConfig(keys)) {
-    text = pp.Preprocess(mgr.AddFile("<test>", src));
-  }
-
-  static PreprocConfig KeysConfig(const ProtectKeyList& keys) {
-    PreprocConfig config;
-    config.protect_keys = keys;
-    return config;
-  }
-
-  ProtectDigestCheck DigestCheck() const { return pp.LastDigestBlockCheck(); }
-
-  bool Holds(std::string_view needle) const {
-    return text.find(needle) != std::string::npos;
-  }
-};
 
 TEST(ProtectDigestDecryptKeyDescription, TheKeyTheBlockCarriesOpensTheDigest) {
   ReadUnderKeys run(

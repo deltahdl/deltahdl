@@ -11,6 +11,7 @@
 #include "helpers_protect_block_lines.h"
 #include "helpers_protect_keys.h"
 #include "helpers_protect_keyword_value.h"
+#include "helpers_read_under_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
@@ -114,26 +115,6 @@ std::string UnsignedEnvelope(const std::string& described) {
   EXPECT_TRUE(CarriesAGeneratedDigestBlock(envelope)) << envelope;
   return envelope;
 }
-
-struct ReadUnderKeys {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp;
-  std::string text;
-
-  ReadUnderKeys(const std::string& src, const ProtectKeyList& keys)
-      : pp(mgr, diag, KeysConfig(keys)) {
-    text = pp.Preprocess(mgr.AddFile("<test>", src));
-  }
-
-  static PreprocConfig KeysConfig(const ProtectKeyList& keys) {
-    PreprocConfig config;
-    config.protect_keys = keys;
-    return config;
-  }
-
-  ProtectDigestCheck DigestCheck() const { return pp.LastDigestBlockCheck(); }
-};
 
 TEST(ProtectDigestMethodTable, TheTableRequiresTheFirstTwoIdentifiers) {
   EXPECT_TRUE(IsRequiredProtectDigestAlgorithm("sha1"));
