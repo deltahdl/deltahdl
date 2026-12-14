@@ -102,17 +102,23 @@ TEST(DpiTwoLayers, ExportedSvBodyIsUnchangedByWhichForeignEntryCallsIt) {
   };
   rt.RegisterExport(exp);
 
-  const DpiArgValue kDirect =
-      rt.CallExport("sv_scale", {DpiArgValue::FromInt(14)});
-
   DpiScope scope;
   scope.name = "top";
   rt.EnterContextImportCall("ctx_import", scope);
   DpiArgValue from_import;
   rt.CallExportFromImport("sv_scale", {DpiArgValue::FromInt(14)}, &from_import);
+  rt.LeaveImportCall();
 
-  EXPECT_EQ(kDirect.AsInt(), 42);
+  DpiScope other;
+  other.name = "top.u_other";
+  rt.EnterContextImportCall("other_ctx_import", other);
+  DpiArgValue from_other_import;
+  rt.CallExportFromImport("sv_scale", {DpiArgValue::FromInt(14)},
+                          &from_other_import);
+  rt.LeaveImportCall();
+
   EXPECT_EQ(from_import.AsInt(), 42);
+  EXPECT_EQ(from_other_import.AsInt(), 42);
 }
 
 }  // namespace

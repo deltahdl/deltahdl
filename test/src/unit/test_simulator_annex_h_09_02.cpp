@@ -73,11 +73,6 @@ struct ExportedGInScope {
   }
 };
 
-TEST(DpiSubroutineContext, ANativeFunctionCallingTheExportReachesIt) {
-  ExportedGInScope design;
-  EXPECT_EQ(design.rt.CallExport("g", {}).AsInt(), 7);
-}
-
 TEST(DpiSubroutineContext, AContextImportInTheSameScopeCallsTheExportAlike) {
   ExportedGInScope design;
   DpiScope decl_scope;
@@ -86,7 +81,7 @@ TEST(DpiSubroutineContext, AContextImportInTheSameScopeCallsTheExportAlike) {
   DpiArgValue result = DpiArgValue::FromInt(-1);
   EXPECT_EQ(design.rt.CallExportFromImport("g", {}, &result),
             DpiExportCallStatus::kOk);
-  EXPECT_EQ(result.AsInt(), design.rt.CallExport("g", {}).AsInt());
+  EXPECT_EQ(result.AsInt(), 7);
   design.rt.LeaveImportCall();
 }
 

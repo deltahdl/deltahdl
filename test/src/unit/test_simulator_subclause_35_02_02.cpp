@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "helpers_dpi_export_from_import.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
@@ -49,7 +50,7 @@ TEST(DpiBoundaryDataTypes, ExportActualReachesSvBodyAsItsFormalsType) {
       ReportingExport({DpiArg{"x", DataTypeKind::kShortint, Direction::kInput}},
                       DataTypeKind::kVoid, &observed));
 
-  rt.CallExport("sv_report", {DpiArgValue::FromInt(70000)});
+  CalledFromAContextImport(rt, "sv_report", {DpiArgValue::FromInt(70000)});
 
   EXPECT_EQ(observed.AsInt(), 4464);
 }
@@ -78,7 +79,8 @@ TEST(DpiBoundaryDataTypes, ExportResultLeavesAsItsDeclaredType) {
       ReportingExport({DpiArg{"x", DataTypeKind::kInt, Direction::kInput}},
                       DataTypeKind::kByte, &observed));
 
-  DpiArgValue result = rt.CallExport("sv_report", {DpiArgValue::FromInt(258)});
+  DpiArgValue result =
+      CalledFromAContextImport(rt, "sv_report", {DpiArgValue::FromInt(258)});
 
   EXPECT_EQ(result.AsInt(), 2);
 }
@@ -88,7 +90,7 @@ TEST(DpiBoundaryDataTypes, ExportWithNoDeclaredFormalTypesLeavesActualsAlone) {
   DpiArgValue observed;
   rt.RegisterExport(ReportingExport({}, DataTypeKind::kVoid, &observed));
 
-  rt.CallExport("sv_report", {DpiArgValue::FromReal(3.75)});
+  CalledFromAContextImport(rt, "sv_report", {DpiArgValue::FromReal(3.75)});
 
   EXPECT_DOUBLE_EQ(observed.AsReal(), 3.75);
 }

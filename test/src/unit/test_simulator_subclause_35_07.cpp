@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_dpi_export_from_import.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
 
@@ -33,14 +34,9 @@ TEST(DpiRuntime, RegisterExportAndCall) {
   EXPECT_EQ(rt.Exports().size(), 1u);
   EXPECT_NE(rt.FindExport("sv_callback"), nullptr);
 
-  auto result = rt.CallExport("sv_callback", {DpiArgValue::FromInt(21)});
+  DpiArgValue result =
+      CalledFromAContextImport(rt, "sv_callback", {DpiArgValue::FromInt(21)});
   EXPECT_EQ(result.AsInt(), 42);
-}
-
-TEST(DpiRuntime, CallMissingExportReturnsZero) {
-  DpiRuntime rt;
-  auto result = rt.CallExport("nonexistent", {});
-  EXPECT_EQ(result.AsInt(), 0);
 }
 
 TEST(DpiRuntime, RegisteredExportIsAlwaysContext) {
