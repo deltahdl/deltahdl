@@ -35,7 +35,6 @@ TEST(SourceDelayModel, SingleDelayReachesConstantExpression) {
   net.delay_expr = &delay;
 
   EXPECT_EQ(VpiSourceDelayExpr(&net), &delay);
-  EXPECT_FALSE(VpiSourceDelayExprIsListOp(VpiSourceDelayExpr(&net)));
 }
 
 TEST(SourceDelayModel, NoDelayExpressionReachesNull) {
@@ -54,23 +53,6 @@ TEST(SourceDelayModel, NoDelayExpressionReachesNull) {
   EXPECT_EQ(VpiSourceDelayExpr(&net), nullptr);
 }
 
-TEST(SourceDelayModel, MultipleDelaysAreListOperation) {
-  VpiObject list_op;
-  list_op.type = vpiOperation;
-  list_op.op_type = vpiListOp;
-  EXPECT_TRUE(VpiSourceDelayExprIsListOp(&list_op));
-
-  VpiObject constant;
-  constant.type = vpiConstant;
-  EXPECT_FALSE(VpiSourceDelayExprIsListOp(&constant));
-
-  VpiObject other_op;
-  other_op.type = vpiOperation;
-  other_op.op_type = vpiConcatOp;
-  EXPECT_FALSE(VpiSourceDelayExprIsListOp(&other_op));
-  EXPECT_FALSE(VpiSourceDelayExprIsListOp(nullptr));
-}
-
 TEST(SourceDelayPublic, HandleDelayReturnsSingleConstantExpression) {
   VpiContext ctx;
   const VpiContextInstallation kInstalled(ctx);
@@ -84,7 +66,6 @@ TEST(SourceDelayPublic, HandleDelayReturnsSingleConstantExpression) {
   VpiHandle expr = ctx.Handle(vpiDelay, &cont_assign);
   ASSERT_EQ(expr, &delay);
   EXPECT_EQ(ctx.Get(vpiType, expr), vpiConstant);
-  EXPECT_FALSE(VpiSourceDelayExprIsListOp(expr));
 }
 
 TEST(SourceDelayPublic, HandleDelayReturnsListOperationForMultipleDelays) {
@@ -102,7 +83,6 @@ TEST(SourceDelayPublic, HandleDelayReturnsListOperationForMultipleDelays) {
   ASSERT_EQ(expr, &op);
   EXPECT_EQ(ctx.Get(vpiType, expr), vpiOperation);
   EXPECT_EQ(ctx.Get(vpiOpType, expr), vpiListOp);
-  EXPECT_TRUE(VpiSourceDelayExprIsListOp(expr));
 }
 
 TEST(SourceDelayPublic, HandleDelayNotDivertedForNonDelayObject) {

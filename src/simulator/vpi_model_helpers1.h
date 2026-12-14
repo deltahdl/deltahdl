@@ -238,8 +238,6 @@ bool VpiObjectCarriesSourceDelay(int type);
 
 VpiHandle VpiSourceDelayExpr(VpiHandle obj);
 
-bool VpiSourceDelayExprIsListOp(VpiHandle expr);
-
 bool VpiIsAtomicStmtType(int type);
 
 int VpiAssignmentOpType(std::string_view assign_operator);

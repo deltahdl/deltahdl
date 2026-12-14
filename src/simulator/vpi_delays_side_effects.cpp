@@ -32,10 +32,6 @@ VpiHandle VpiSourceDelayExpr(VpiHandle obj) {
   return obj->delay_expr;
 }
 
-bool VpiSourceDelayExprIsListOp(VpiHandle expr) {
-  return expr && expr->type == vpiOperation && expr->op_type == vpiListOp;
-}
-
 bool VpiExpressionHasSideEffects(const VpiObject* obj) {
   return obj && obj->has_side_effects;
 }
