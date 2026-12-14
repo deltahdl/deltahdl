@@ -1,12 +1,14 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
-#include "helpers_protect_keyword_value.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
@@ -85,40 +87,54 @@ std::string StatesLicense(std::string_view list) {
   return directive;
 }
 
-ProtectKeywordValue LicenseAfter(const std::string& src) {
-  return ReadKeywordScope(src).ValueOf("runtime_license");
+std::vector<ProtectLicense> LicensesAfter(const std::string& described) {
+  KeywordProbe probe(HoldingTheProbeKeyAlone());
+  EXPECT_TRUE(probe.Opens(ProbeEnvelope(described))) << described;
+  EXPECT_FALSE(probe.diag.HasErrors()) << described;
+  std::vector<ProtectLicense> recorded;
+  for (const ProtectRuntimeLicense& found : probe.pp.RuntimeLicenses()) {
+    recorded.push_back(found.license);
+  }
+  return recorded;
+}
+
+void ExpectTheLicense(const std::vector<ProtectLicense>& found,
+                      std::string_view exit, uint64_t match) {
+  ASSERT_EQ(found.size(), 1U);
+  EXPECT_EQ(found[0].library, "liblic.so");
+  EXPECT_EQ(found[0].entry, "checkout");
+  EXPECT_EQ(found[0].feature, "simulate");
+  EXPECT_EQ(found[0].has_exit, !exit.empty());
+  EXPECT_EQ(found[0].exit, exit);
+  EXPECT_EQ(found[0].has_match, match != 0);
+  EXPECT_EQ(found[0].match, match);
 }
 
 TEST(ProtectRuntimeLicenseSyntax, TheValueIsTheListTheSubclauseSpells) {
-  EXPECT_EQ(LicenseAfter(StatesLicense(LicenseList(""))).value,
-            LicenseList(""));
+  ExpectTheLicense(LicensesAfter(StatesLicense(LicenseList(""))), "", 0);
 }
 
 TEST(ProtectRuntimeLicenseSyntax, EitherOptionalNameMayStandAlone) {
-  EXPECT_EQ(
-      LicenseAfter(StatesLicense(LicenseList(", exit=\"release\""))).value,
-      LicenseList(", exit=\"release\""));
-  EXPECT_EQ(LicenseAfter(StatesLicense(LicenseList(", match=1"))).value,
-            LicenseList(", match=1"));
-  EXPECT_EQ(
-      LicenseAfter(StatesLicense(LicenseList(", exit=\"release\", match=1")))
-          .value,
-      LicenseList(", exit=\"release\", match=1"));
+  ExpectTheLicense(
+      LicensesAfter(StatesLicense(LicenseList(", exit=\"release\""))),
+      "release", 0);
+  ExpectTheLicense(LicensesAfter(StatesLicense(LicenseList(", match=1"))), "",
+                   1);
+  ExpectTheLicense(
+      LicensesAfter(StatesLicense(LicenseList(", exit=\"release\", match=1"))),
+      "release", 1);
 }
 
 TEST(ProtectRuntimeLicenseSyntax, TheCommasInsideTheListAreTheValuesOwn) {
   std::string src = "`pragma protect runtime_license=";
   src.append(LicenseList(", match=1")).append(", author=\"acme\"\n");
-  ReadKeywordScope run(src);
-  EXPECT_EQ(run.ValueOf("runtime_license").value, LicenseList(", match=1"));
-  EXPECT_EQ(run.ValueOf("author").value, "acme");
+  ExpectTheLicense(LicensesAfter(src), "", 1);
 }
 
 TEST(ProtectRuntimeLicenseSyntax, TheListReadsTheSameWrittenLast) {
   std::string src = "`pragma protect author=\"acme\", runtime_license=";
   src.append(LicenseList("")).append("\n");
-  EXPECT_EQ(ReadKeywordScope(src).ValueOf("runtime_license").value,
-            LicenseList(""));
+  ExpectTheLicense(LicensesAfter(src), "", 0);
 }
 
 TEST(ProtectRuntimeLicenseSyntax, AStringAgainstTheKeywordIsNotTheList) {
@@ -157,16 +173,15 @@ TEST(ProtectRuntimeLicenseSyntax, AListLeftUnclosedIsNoValue) {
 }
 
 TEST(ProtectRuntimeLicenseSyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
-  EXPECT_TRUE(LicenseAfter("`pragma protect runtime_licenses=(library=\"l\")\n")
-                  .defaulted);
+  EXPECT_TRUE(
+      LicensesAfter("`pragma protect runtime_licenses=(library=\"l\")\n")
+          .empty());
 }
 
 TEST(ProtectRuntimeLicenseSyntax, EveryNameOfTheListSurvivesTheKeywordArray) {
-  constexpr std::string_view kSpelledOut =
-      "(library=\"libgrant.so\", entry=\"acquire\", feature=\"execute\", "
-      "exit=\"surrender\", match=9)";
-  EXPECT_EQ(LicenseAfter(StatesLicense(kSpelledOut)).value, kSpelledOut);
-  EXPECT_FALSE(LicenseAfter(StatesLicense(kSpelledOut)).defaulted);
+  ExpectTheLicense(
+      LicensesAfter(StatesLicense(LicenseList(", exit=\"revoke\", match=7"))),
+      "revoke", 7);
 }
 
 TEST(ProtectRuntimeLicenseSyntax, TheFiveNamesAreReadOutOfTheList) {

@@ -1,12 +1,14 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
-#include "helpers_protect_keyword_value.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
@@ -95,40 +97,59 @@ std::string StatesLicense(std::string_view list) {
   return directive;
 }
 
-ProtectKeywordValue LicenseAfter(const std::string& src) {
-  return ReadKeywordScope(src).ValueOf("decrypt_license");
+std::vector<ProtectLicense> LicensesAfter(const std::string& described) {
+  std::vector<ProtectLicense> asked;
+  PreprocConfig config = HoldingTheProbeKeyAlone();
+  config.ask_license = [&asked](const ProtectLicense& license) {
+    asked.push_back(license);
+    ProtectLicenseAnswer answer;
+    answer.called = true;
+    answer.returned = static_cast<int64_t>(license.match);
+    return answer;
+  };
+  KeywordProbe probe(config);
+  EXPECT_TRUE(probe.Opens(ProbeEnvelope(described))) << described;
+  EXPECT_FALSE(probe.diag.HasErrors()) << described;
+  return asked;
+}
+
+void ExpectTheLicense(const std::vector<ProtectLicense>& found,
+                      std::string_view exit, uint64_t match) {
+  ASSERT_EQ(found.size(), 1U);
+  EXPECT_EQ(found[0].library, "liblic.so");
+  EXPECT_EQ(found[0].entry, "checkout");
+  EXPECT_EQ(found[0].feature, "decrypt");
+  EXPECT_EQ(found[0].has_exit, !exit.empty());
+  EXPECT_EQ(found[0].exit, exit);
+  EXPECT_EQ(found[0].has_match, match != 0);
+  EXPECT_EQ(found[0].match, match);
 }
 
 TEST(ProtectDecryptLicenseSyntax, TheValueIsTheListTheSubclauseSpells) {
-  EXPECT_EQ(LicenseAfter(StatesLicense(LicenseList(""))).value,
-            LicenseList(""));
+  ExpectTheLicense(LicensesAfter(StatesLicense(LicenseList(""))), "", 0);
 }
 
 TEST(ProtectDecryptLicenseSyntax, EitherOptionalNameMayStandAlone) {
-  EXPECT_EQ(
-      LicenseAfter(StatesLicense(LicenseList(", exit=\"release\""))).value,
-      LicenseList(", exit=\"release\""));
-  EXPECT_EQ(LicenseAfter(StatesLicense(LicenseList(", match=1"))).value,
-            LicenseList(", match=1"));
-  EXPECT_EQ(
-      LicenseAfter(StatesLicense(LicenseList(", exit=\"release\", match=1")))
-          .value,
-      LicenseList(", exit=\"release\", match=1"));
+  ExpectTheLicense(
+      LicensesAfter(StatesLicense(LicenseList(", exit=\"release\""))),
+      "release", 0);
+  ExpectTheLicense(LicensesAfter(StatesLicense(LicenseList(", match=1"))), "",
+                   1);
+  ExpectTheLicense(
+      LicensesAfter(StatesLicense(LicenseList(", exit=\"release\", match=1"))),
+      "release", 1);
 }
 
 TEST(ProtectDecryptLicenseSyntax, TheCommasInsideTheListAreTheValuesOwn) {
   std::string src = "`pragma protect decrypt_license=";
   src.append(LicenseList(", match=1")).append(", author=\"acme\"\n");
-  ReadKeywordScope run(src);
-  EXPECT_EQ(run.ValueOf("decrypt_license").value, LicenseList(", match=1"));
-  EXPECT_EQ(run.ValueOf("author").value, "acme");
+  ExpectTheLicense(LicensesAfter(src), "", 1);
 }
 
 TEST(ProtectDecryptLicenseSyntax, TheListReadsTheSameWrittenLast) {
   std::string src = "`pragma protect author=\"acme\", decrypt_license=";
   src.append(LicenseList("")).append("\n");
-  EXPECT_EQ(ReadKeywordScope(src).ValueOf("decrypt_license").value,
-            LicenseList(""));
+  ExpectTheLicense(LicensesAfter(src), "", 0);
 }
 
 TEST(ProtectDecryptLicenseSyntax, AStringAgainstTheKeywordIsNotTheList) {
@@ -167,15 +188,15 @@ TEST(ProtectDecryptLicenseSyntax, AListLeftUnclosedIsNoValue) {
 }
 
 TEST(ProtectDecryptLicenseSyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
-  EXPECT_TRUE(LicenseAfter("`pragma protect decrypt_licenses=(library=\"l\")\n")
-                  .defaulted);
+  EXPECT_TRUE(
+      LicensesAfter("`pragma protect decrypt_licenses=(library=\"l\")\n")
+          .empty());
 }
 
 TEST(ProtectDecryptLicenseSyntax, TheFullListOutlivesTheStringValuedArray) {
-  const std::string kFiveNames = LicenseList(", exit=\"revoke\", match=7");
-  const ProtectKeywordValue kRecorded = LicenseAfter(StatesLicense(kFiveNames));
-  EXPECT_FALSE(kRecorded.defaulted);
-  EXPECT_EQ(kRecorded.value, kFiveNames);
+  ExpectTheLicense(
+      LicensesAfter(StatesLicense(LicenseList(", exit=\"revoke\", match=7"))),
+      "revoke", 7);
 }
 
 TEST(ProtectDecryptLicenseSyntax, TheFiveNamesAreReadOutOfTheList) {

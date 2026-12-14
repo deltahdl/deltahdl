@@ -41,8 +41,9 @@ inline std::string ProbeNames() {
   return ProbeNamesWriting(quoted);
 }
 
-inline std::string ProbeEnvelope() {
+inline std::string ProbeEnvelope(std::string_view inside = "") {
   std::string region = "`pragma protect begin\n";
+  region.append(inside);
   region.append(kProbeDesign).append("\n`pragma protect end\n");
   return EncryptingRun(region, kProbeKey);
 }
