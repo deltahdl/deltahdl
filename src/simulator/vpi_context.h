@@ -79,8 +79,6 @@ class VpiContext {
   void SetSimTimeUnit(int exponent) { sim_time_unit_ = exponent; }
   int SimTimeUnit() const { return sim_time_unit_; }
 
-  VpiHandle CreateTimeQueue();
-
   void SetTimeQueueSlots(std::vector<VpiTimeQueueSlot> slots) {
     time_queue_slots_ = std::move(slots);
   }

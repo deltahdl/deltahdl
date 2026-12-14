@@ -85,8 +85,6 @@ struct VpiObject {
 
   uint64_t time_queue_time = 0;
 
-  bool has_scheduled_time = false;
-
   std::string library_name;
   std::string cell_name;
   std::string config_name;

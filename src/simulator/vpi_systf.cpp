@@ -159,21 +159,13 @@ void VpiContext::GetCbInfo(VpiHandle obj, s_cb_data* cb_data_p) {
   *cb_data_p = callbacks_[static_cast<std::size_t>(obj->index)];
 }
 
-VpiHandle VpiContext::CreateTimeQueue() {
-  auto* obj = AllocObject();
-  obj->type = kVpiTimeQueue;
-  return obj;
-}
-
 void VpiContext::GetTime(VpiHandle obj, s_vpi_time* time_p) {
   if (time_p == nullptr) return;
 
   uint64_t ticks = 0;
   bool use_sim_time_unit = (obj == nullptr);
   if (obj != nullptr && obj->type == kVpiTimeQueue) {
-    ticks = obj->has_scheduled_time
-                ? obj->time_queue_time
-                : (scheduler_ ? scheduler_->NextEventTime().ticks : 0);
+    ticks = obj->time_queue_time;
     use_sim_time_unit = true;
   } else {
     ticks = scheduler_ ? scheduler_->CurrentTime().ticks : 0;

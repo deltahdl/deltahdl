@@ -9,7 +9,6 @@
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
@@ -73,48 +72,6 @@ TEST_F(VpiGetTimeSim, NullObjectUsesSimulationTimeUnit) {
   s_vpi_time out = {};
   out.type = vpiScaledRealTime;
   vpi_get_time(nullptr, &out);
-
-  EXPECT_DOUBLE_EQ(out.real, 1000.0);
-}
-
-TEST_F(VpiGetTimeSim, TimeQueueReportsNextFutureEvent) {
-  SchedulePendingAt(50);
-
-  s_vpi_time now = {};
-  now.type = vpiSimTime;
-  vpi_get_time(nullptr, &now);
-  EXPECT_EQ(now.low, 0u);
-
-  VpiHandle tq = vpi_ctx_.CreateTimeQueue();
-  ASSERT_NE(tq, nullptr);
-
-  s_vpi_time future = {};
-  future.type = vpiSimTime;
-  vpi_get_time(VpiHandleOf(tq), &future);
-  EXPECT_EQ(future.low, 50u);
-}
-
-TEST_F(VpiGetTimeSim, ATimeQueueWithNoSchedulerReadsZero) {
-  VpiContext bare;
-  const VpiContextInstallation kInstalled(bare);
-  VpiHandle tq = bare.CreateTimeQueue();
-  s_vpi_time future = {};
-  future.type = vpiSimTime;
-  future.low = 9;
-  vpi_get_time(VpiHandleOf(tq), &future);
-  EXPECT_EQ(future.low, 0u);
-}
-
-TEST_F(VpiGetTimeSim, TimeQueueUsesSimulationTimeUnit) {
-  vpi_ctx_.SetSimTimeUnit(-12);
-  SchedulePendingAt(1000);
-
-  VpiHandle tq = vpi_ctx_.CreateTimeQueue();
-  ASSERT_NE(tq, nullptr);
-
-  s_vpi_time out = {};
-  out.type = vpiScaledRealTime;
-  vpi_get_time(VpiHandleOf(tq), &out);
 
   EXPECT_DOUBLE_EQ(out.real, 1000.0);
 }

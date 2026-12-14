@@ -340,7 +340,6 @@ void CollectTimeQueueSlots(
     all_objects.push_back(tq);
     tq->type = kVpiTimeQueue;
     tq->time_queue_time = slot.time;
-    tq->has_scheduled_time = true;
     iter->children.push_back(tq);
   }
 }
