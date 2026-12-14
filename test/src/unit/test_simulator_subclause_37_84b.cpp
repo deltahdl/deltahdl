@@ -28,6 +28,46 @@ PLI_INT32 LookAtFrameUseCalltf(PLI_BYTE8*) {
   return 0;
 }
 
+struct TimeQueueUse {
+  int calls = 0;
+  int queue_iterator_type = 0;
+  bool queue_use_is_null = false;
+  int callback_iterator_type = 0;
+  int callback_use_is_slot = 0;
+};
+
+TimeQueueUse g_time_queue_use;
+
+PLI_INT32 NothingAtTheSlot(p_cb_data) { return 0; }
+
+void LookAtTheSlotsCallbacks(vpiHandle slot) {
+  s_vpi_time at = {};
+  at.type = vpiSimTime;
+  vpi_get_time(slot, &at);
+  s_cb_data cb = {};
+  cb.reason = cbAtStartOfSimTime;
+  cb.cb_rtn = &NothingAtTheSlot;
+  cb.obj = slot;
+  cb.time = &at;
+  if (vpi_register_cb(&cb) == nullptr) return;
+  vpiHandle callbacks = vpi_iterate(vpiCallback, slot);
+  if (callbacks == nullptr) return;
+  g_time_queue_use.callback_iterator_type = vpi_get(vpiIteratorType, callbacks);
+  g_time_queue_use.callback_use_is_slot =
+      vpi_compare_objects(vpi_handle(vpiUse, callbacks), slot);
+}
+
+PLI_INT32 LookAtTimeQueueUseCalltf(PLI_BYTE8*) {
+  ++g_time_queue_use.calls;
+  vpiHandle queue = vpi_iterate(vpiTimeQueue, nullptr);
+  if (queue == nullptr) return 0;
+  g_time_queue_use.queue_iterator_type = vpi_get(vpiIteratorType, queue);
+  g_time_queue_use.queue_use_is_null = vpi_handle(vpiUse, queue) == nullptr;
+  vpiHandle slot = vpi_scan(queue);
+  if (slot != nullptr) LookAtTheSlotsCallbacks(slot);
+  return 0;
+}
+
 class IteratorReference : public VpiDesignRun {
  protected:
   static void ExpectUseIsTheReference(int type, vpiHandle ref) {
@@ -70,11 +110,22 @@ TEST_F(IteratorReference, EachDesignWideWalkAnswersUseWithNull) {
   ExpectUseIsNull(vpiCallback);
 }
 
-TEST_F(IteratorReference, TheTimeQueueWalkAnswersUseWithNull) {
-  vpi_.SetTimeQueueSlots({{10, false, false}, {20, false, false}});
-  ExpectUseIsNull(vpiTimeQueue);
-  vpiHandle slot = FirstOf(vpiTimeQueue, nullptr);
-  ExpectUseIsTheReference(vpiCallback, Watched(slot));
+TEST_F(IteratorReference, TheTimeQueueWalksOfARunAnswerUse) {
+  g_time_queue_use = {};
+  s_vpi_systf_data data = {};
+  data.type = vpiSysTask;
+  data.tfname = VpiText("$time_queue_use");
+  data.calltf = &LookAtTimeQueueUseCalltf;
+  ASSERT_NE(vpi_register_systf(&data), nullptr);
+  Run("module top; logic x;\n"
+      "  initial #5 $time_queue_use;\n"
+      "  initial #20 x = 0;\n"
+      "endmodule\n");
+  ASSERT_EQ(g_time_queue_use.calls, 1);
+  EXPECT_EQ(g_time_queue_use.queue_iterator_type, vpiTimeQueue);
+  EXPECT_TRUE(g_time_queue_use.queue_use_is_null);
+  EXPECT_EQ(g_time_queue_use.callback_iterator_type, vpiCallback);
+  EXPECT_EQ(g_time_queue_use.callback_use_is_slot, 1);
 }
 
 TEST_F(IteratorReference, InstanceKindsAnswerUseWithTheirReference) {

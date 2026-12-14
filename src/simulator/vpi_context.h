@@ -79,10 +79,6 @@ class VpiContext {
   void SetSimTimeUnit(int exponent) { sim_time_unit_ = exponent; }
   int SimTimeUnit() const { return sim_time_unit_; }
 
-  void SetTimeQueueSlots(std::vector<VpiTimeQueueSlot> slots) {
-    time_queue_slots_ = std::move(slots);
-  }
-
   VpiHandle HandleByName(const char* name, VpiHandle scope);
   VpiHandle HandleByIndex(int index, VpiHandle parent);
 
@@ -246,7 +242,6 @@ class VpiContext {
   VpiHandle CurrentSystfCall() const { return current_systf_call_; }
 
   void NoteTimeFormatCall(const Expr* call_site, SimContext& ctx);
-  VpiHandle ActiveTimeFormatCall() const { return active_time_format_call_; }
 
   void SetSaveRestartLocation(std::string path) {
     save_restart_location_ = std::move(path);
