@@ -8,7 +8,6 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
-#include <utility>
 #include <vector>
 
 #include "common/types.h"
@@ -243,13 +242,6 @@ class VpiContext {
 
   void NoteTimeFormatCall(const Expr* call_site, SimContext& ctx);
 
-  void SetSaveRestartLocation(std::string path) {
-    save_restart_location_ = std::move(path);
-  }
-  const std::string& SaveRestartLocation() const {
-    return save_restart_location_;
-  }
-
   const s_vpi_error_info& LastError() const { return last_error_; }
 
   void ResetErrorStatus() { last_error_ = {}; }
@@ -356,8 +348,6 @@ class VpiContext {
   std::unordered_map<const void*, VpiObject*> run_objects_;
 
   std::string get_str_buffer_;
-
-  std::string save_restart_location_;
 
   std::vector<unsigned char> value_array_storage_;
 };

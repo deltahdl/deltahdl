@@ -13,38 +13,6 @@ namespace {
 
 using VpiPutDataSim = VpiSaveRestoreSim;
 
-std::string g_location_in_save;
-bool g_location_read_in_save = false;
-
-int ReadLocationCb(s_cb_data*) {
-  const char* path = vpi_get_str(vpiSaveRestartLocation, nullptr);
-  g_location_read_in_save = path != nullptr;
-  if (path != nullptr) g_location_in_save = path;
-  return 0;
-}
-
-TEST_F(VpiPutDataSim, TheSaveRestartLocationIsReadableFromASaveRoutine) {
-  g_location_in_save.clear();
-  g_location_read_in_save = false;
-  vpi_ctx_.SetSaveRestartLocation("run.save");
-
-  DispatchWith(cbStartOfSave, ReadLocationCb, nullptr);
-
-  ASSERT_TRUE(g_location_read_in_save);
-  EXPECT_EQ(g_location_in_save, "run.save");
-}
-
-TEST_F(VpiPutDataSim, TheSaveRestartLocationIsReadableAtTheEndOfASave) {
-  g_location_in_save.clear();
-  g_location_read_in_save = false;
-  vpi_ctx_.SetSaveRestartLocation("end.save");
-
-  DispatchWith(cbEndOfSave, ReadLocationCb, nullptr);
-
-  ASSERT_TRUE(g_location_read_in_save);
-  EXPECT_EQ(g_location_in_save, "end.save");
-}
-
 constexpr const char* kRefusal =
     "vpi_put_data() may only be called from a cbStartOfSave or "
     "cbEndOfSave application routine";

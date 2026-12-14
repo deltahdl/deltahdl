@@ -451,11 +451,6 @@ static const char* VpiDecompileStr(VpiHandle obj) {
   return obj->decompile.empty() ? nullptr : obj->decompile.c_str();
 }
 
-static bool VpiSaveRestartReasonAllowsLocation(int reason) {
-  return reason == kCbStartOfSave || reason == kCbEndOfSave ||
-         reason == kCbStartOfRestart || reason == kCbEndOfRestart;
-}
-
 static const char* VpiGetStrRawProperty(int property, VpiHandle obj) {
   switch (property) {
     case kVpiType:
@@ -503,14 +498,7 @@ PLI_BYTE8* VpiContext::GetStr(int property, VpiHandle obj) {
 }
 
 const char* VpiContext::GetStrRaw(int property, VpiHandle obj) {
-  if (!obj) {
-    if (property == vpiSaveRestartLocation &&
-        VpiSaveRestartReasonAllowsLocation(current_callback_reason_) &&
-        !save_restart_location_.empty()) {
-      return save_restart_location_.c_str();
-    }
-    return nullptr;
-  }
+  if (!obj) return nullptr;
   if (VpiReadSealed(*obj) && property != kVpiType &&
       property != vpiIsProtected) {
     last_error_.state = kVpiPLI;
