@@ -64,17 +64,21 @@ PreprocConfig HoldingEveryList() {
   return config;
 }
 
+PreprocConfig HoldingBothNamesForTheDataParty() {
+  PreprocConfig config = HoldingEveryList();
+  config.protect_keys.Add({std::string(kDataParty), std::string(kProviderName),
+                           std::string(kProviderKey)});
+  return config;
+}
+
 struct ReadingOf {
   SourceManager mgr;
   DiagEngine diag{mgr};
-  Preprocessor pp{mgr, diag, HoldingEveryList()};
+  Preprocessor pp{mgr, diag, HoldingBothNamesForTheDataParty()};
 
   explicit ReadingOf(const std::string& src) {
-    pp.Preprocess(mgr.AddFile("<test>", src));
-  }
-
-  ProtectKeywordValue NameInEffect() const {
-    return pp.ProtectKeywords().DigestKeynameInEffect();
+    pp.Preprocess(
+        mgr.AddFile("<test>", Written("data_keyowner", kDataParty) + src));
   }
 
   std::string_view DigestKey() const { return pp.DigestKeyInEffect(); }
@@ -135,54 +139,48 @@ TEST(ProtectDigestKeynameDescription, AnEntityWithNoListDrawsNoReport) {
 
 TEST(ProtectDigestKeynameDefault, TheDataNameFillsThePlaceLeftEmpty) {
   ReadingOf run(Written("data_keyname", kDataName));
-  EXPECT_EQ(run.NameInEffect().value, kDataName);
-}
-
-TEST(ProtectDigestKeynameDefault, ThePlaceFilledFromTheDataNameIsADefault) {
-  ReadingOf run(Written("data_keyname", kDataName));
-  EXPECT_TRUE(run.NameInEffect().defaulted);
-}
-
-TEST(ProtectDigestKeynameDefault, ANameSpecifiedForTheDigestIsNoDefault) {
-  ReadingOf run(Written("data_keyname", kDataName) +
-                Written("digest_keyname", kProviderName));
-  EXPECT_FALSE(run.NameInEffect().defaulted);
+  EXPECT_FALSE(run.diag.HasErrors());
+  EXPECT_EQ(run.DigestKey(), kDataKey);
 }
 
 TEST(ProtectDigestKeynameDefault, ANameSpecifiedForTheDigestIsWhatStands) {
   ReadingOf run(Written("data_keyname", kDataName) +
                 Written("digest_keyname", kProviderName));
-  EXPECT_EQ(run.NameInEffect().value, kProviderName);
+  EXPECT_FALSE(run.diag.HasErrors());
+  EXPECT_EQ(run.DigestKey(), kProviderKey);
 }
 
 TEST(ProtectDigestKeynameDefault, ALaterDataNameLeavesTheDigestsAlone) {
   ReadingOf run(Written("digest_keyname", kProviderName) +
                 Written("data_keyname", kDataName));
-  EXPECT_EQ(run.NameInEffect().value, kProviderName);
+  EXPECT_FALSE(run.diag.HasErrors());
+  EXPECT_EQ(run.DigestKey(), kProviderKey);
 }
 
 TEST(ProtectDigestKeynameDefault, TheNameFilledInIsTheOneCurrentlyInEffect) {
   ReadingOf run(Written("data_keyname", kProviderName) +
                 Written("data_keyname", kDataName));
-  EXPECT_EQ(run.NameInEffect().value, kDataName);
+  EXPECT_FALSE(run.diag.HasErrors());
+  EXPECT_EQ(run.DigestKey(), kDataKey);
 }
 
 TEST(ProtectDigestKeynameDefault, TheKeywordWithNothingAgainstItSpecifiesNone) {
   ReadingOf run(Written("data_keyname", kDataName) +
                 "`pragma protect digest_keyname\n");
-  EXPECT_EQ(run.NameInEffect().value, kDataName);
+  EXPECT_FALSE(run.diag.HasErrors());
+  EXPECT_EQ(run.DigestKey(), kDataKey);
 }
 
 TEST(ProtectDigestKeynameDefault, AnEmptyStringSpecifiesNone) {
   ReadingOf run(Written("data_keyname", kDataName) +
                 Written("digest_keyname", ""));
-  EXPECT_EQ(run.NameInEffect().value, kDataName);
-  EXPECT_TRUE(run.NameInEffect().defaulted);
+  EXPECT_FALSE(run.diag.HasErrors());
+  EXPECT_EQ(run.DigestKey(), kDataKey);
 }
 
 TEST(ProtectDigestKeynameDefault, WithNeitherNameWrittenNoNameStands) {
   ReadingOf run(Written("digest_keyowner", kProvider));
-  EXPECT_TRUE(run.NameInEffect().value.empty());
+  EXPECT_TRUE(run.DigestKey().empty());
 }
 
 TEST(ProtectDigestKeynameEncryptionOutput,

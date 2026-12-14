@@ -53,14 +53,10 @@ TEST_F(ProtectDigestKeynameSyntaxTest,
   EXPECT_EQ(result.find("project alpha key"), std::string::npos);
 }
 
-ProtectKeywordValue DigestKeynameAfter(const std::string& src) {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp(mgr, diag, PreprocConfig{});
-  pp.Preprocess(mgr.AddFile("<test>", src));
-  EXPECT_FALSE(diag.HasErrors()) << src;
-  return pp.ProtectKeywords().ValueOf(kDigestKeynameKeyword);
-}
+constexpr std::string_view kOwnerLine =
+    "`pragma protect digest_keyowner=\"sigil-guild\"\n";
+constexpr std::string_view kDigestKey = "the-sigil-signing-key";
+constexpr std::string_view kDecoyKey = "the-decoy-signing-key";
 
 std::string NamesDigestKey(std::string_view value) {
   std::string directive = "`pragma protect digest_keyname=";
@@ -68,32 +64,58 @@ std::string NamesDigestKey(std::string_view value) {
   return directive;
 }
 
+std::string DigestKeyChosen(const std::string& src,
+                            std::string_view held_name) {
+  PreprocConfig config;
+  config.protect_keys.Add(
+      {"sigil-guild", std::string(held_name), std::string(kDigestKey)});
+  config.protect_keys.Add({"sigil-guild", "sigil-8", std::string(kDecoyKey)});
+  SourceManager mgr;
+  DiagEngine diag{mgr};
+  Preprocessor pp(mgr, diag, config);
+  pp.Preprocess(mgr.AddFile("<test>", src));
+  EXPECT_FALSE(diag.HasErrors()) << src;
+  return std::string(pp.DigestKeyInEffect());
+}
+
 TEST(ProtectDigestKeynameSyntax, TheStringAgainstTheKeywordNamesTheKey) {
-  EXPECT_EQ(DigestKeynameAfter(NamesDigestKey("\"sigil-7\"")).value, "sigil-7");
+  EXPECT_EQ(
+      DigestKeyChosen(std::string(kOwnerLine) + NamesDigestKey("\"sigil-7\""),
+                      "sigil-7"),
+      kDigestKey);
 }
 
 TEST(ProtectDigestKeynameSyntax, TheStringAgainstTheKeywordIsNoDefault) {
-  EXPECT_FALSE(DigestKeynameAfter(NamesDigestKey("\"sigil-7\"")).defaulted);
+  std::string src = "`pragma protect data_keyname=\"sigil-8\"\n";
+  src += kOwnerLine;
+  src += NamesDigestKey("\"sigil-7\"");
+  EXPECT_EQ(DigestKeyChosen(src, "sigil-7"), kDigestKey);
 }
 
 TEST(ProtectDigestKeynameSyntax, ANameHoldingSpacesIsOneValue) {
-  EXPECT_EQ(DigestKeynameAfter(NamesDigestKey("\"the winter sigil\"")).value,
-            "the winter sigil");
+  EXPECT_EQ(DigestKeyChosen(std::string(kOwnerLine) +
+                                NamesDigestKey("\"the winter sigil\""),
+                            "the winter sigil"),
+            kDigestKey);
 }
 
 TEST(ProtectDigestKeynameSyntax, ABareIdentifierIsOneWrittenThingToo) {
-  EXPECT_EQ(DigestKeynameAfter(NamesDigestKey("sigil_7")).value, "sigil_7");
+  EXPECT_EQ(DigestKeyChosen(std::string(kOwnerLine) + NamesDigestKey("sigil_7"),
+                            "sigil_7"),
+            kDigestKey);
 }
 
 TEST(ProtectDigestKeynameSyntax, AListLeavesTheNameAlreadyWrittenStanding) {
   std::string src = NamesDigestKey("\"sigil-7\"");
   src += NamesDigestKey("(held_by=\"acme\")");
-  EXPECT_EQ(DigestKeynameAfter(src).value, "sigil-7");
+  src += kOwnerLine;
+  EXPECT_EQ(DigestKeyChosen(src, "sigil-7"), kDigestKey);
 }
 
 TEST(ProtectDigestKeynameSyntax, AListOnItsOwnNamesNoKey) {
-  EXPECT_TRUE(
-      DigestKeynameAfter(NamesDigestKey("(held_by=\"acme\")")).defaulted);
+  std::string src = NamesDigestKey("(held_by=\"acme\")");
+  src += kOwnerLine;
+  EXPECT_TRUE(DigestKeyChosen(src, "(held_by=\"acme\")").empty());
 }
 
 TEST(ProtectDigestKeynameSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
