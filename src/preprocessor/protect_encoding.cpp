@@ -1,8 +1,8 @@
 #include "preprocessor/protect_encoding.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,14 +13,8 @@
 namespace delta {
 namespace {
 
-constexpr ProtectEncodingAlgorithm kProtectEncodingAlgorithms[] = {
-    {kUuencodeEnctype, true, "IEEE Std 1003.1, the historical uuencode"},
-    {kBase64Enctype, true, "IETF RFC 2045, also IEEE Std 1003.1 uuencode -m"},
-    {kQuotedPrintableEnctype, false, "IETF RFC 2045"},
-    {kRawEnctype, false,
-     "the identity transformation, which performs no encoding and leaves the "
-     "data free to hold characters that cannot be printed"},
-};
+constexpr std::string_view kProtectEncodingAlgorithms[] = {
+    kUuencodeEnctype, kBase64Enctype, kQuotedPrintableEnctype, kRawEnctype};
 
 std::string_view TrimSpace(std::string_view text) {
   size_t begin = 0;
@@ -125,28 +119,10 @@ std::string WithoutLineBreaks(std::string_view text) {
   return joined;
 }
 
-const ProtectEncodingAlgorithm* FindProtectEncodingAlgorithm(
-    std::string_view enctype) {
-  for (const ProtectEncodingAlgorithm& algorithm : kProtectEncodingAlgorithms) {
-    if (algorithm.enctype == enctype) return &algorithm;
-  }
-  return nullptr;
-}
-
 }  // namespace
 
-std::span<const ProtectEncodingAlgorithm> ProtectEncodingAlgorithms() {
-  return kProtectEncodingAlgorithms;
-}
-
 bool IsProtectEncodingAlgorithm(std::string_view enctype) {
-  return FindProtectEncodingAlgorithm(enctype) != nullptr;
-}
-
-bool IsRequiredProtectEncodingAlgorithm(std::string_view enctype) {
-  const ProtectEncodingAlgorithm* algorithm =
-      FindProtectEncodingAlgorithm(enctype);
-  return algorithm != nullptr && algorithm->required;
+  return std::ranges::contains(kProtectEncodingAlgorithms, enctype);
 }
 
 bool ProtectEncodingIsAvailable(std::string_view enctype) {

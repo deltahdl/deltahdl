@@ -85,32 +85,9 @@ TEST(ProtectEncodingEncryptionInput,
   EXPECT_FALSE(Holds(read, "module sealed_m"));
 }
 
-TEST(ProtectEncodingTable, TheTableSetsFourIdentifiersAside) {
-  auto rows = ProtectEncodingAlgorithms();
-  ASSERT_EQ(rows.size(), 4U);
-  EXPECT_EQ(rows[0].enctype, "uuencode");
-  EXPECT_EQ(rows[1].enctype, "base64");
-  EXPECT_EQ(rows[2].enctype, "quoted-printable");
-  EXPECT_EQ(rows[3].enctype, "raw");
-}
-
-TEST(ProtectEncodingTable, EachRowNamesAnAlgorithmOfItsOwn) {
-  auto rows = ProtectEncodingAlgorithms();
-  ASSERT_EQ(rows.size(), 4U);
-  for (size_t row = 0; row < rows.size(); ++row) {
-    EXPECT_FALSE(rows[row].algorithm.empty());
-    for (size_t other = row + 1; other < rows.size(); ++other) {
-      EXPECT_NE(rows[row].algorithm, rows[other].algorithm);
-    }
-  }
-}
-
 TEST(ProtectEncodingTable, TheRequiredIdentifiersAreProvidedAndSoAreTheRest) {
-  EXPECT_TRUE(IsRequiredProtectEncodingAlgorithm(kUuencodeEnctype));
-  EXPECT_TRUE(IsRequiredProtectEncodingAlgorithm(kBase64Enctype));
-  EXPECT_FALSE(IsRequiredProtectEncodingAlgorithm(kQuotedPrintableEnctype));
-  EXPECT_FALSE(IsRequiredProtectEncodingAlgorithm(kRawEnctype));
-  EXPECT_FALSE(IsRequiredProtectEncodingAlgorithm(kUnprovidedEnctype));
+  EXPECT_TRUE(ProtectEncodingIsAvailable(kUuencodeEnctype));
+  EXPECT_TRUE(ProtectEncodingIsAvailable(kBase64Enctype));
   EXPECT_TRUE(ProtectEncodingIsAvailable(kQuotedPrintableEnctype));
   EXPECT_TRUE(ProtectEncodingIsAvailable(kRawEnctype));
 }

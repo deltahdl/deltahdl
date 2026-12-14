@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -22,17 +21,7 @@ inline constexpr std::string_view kRawEnctype = "raw";
 
 inline constexpr std::string_view kBlockEnctype = "x-deltahdl-block";
 
-struct ProtectEncodingAlgorithm {
-  std::string_view enctype;
-  bool required;
-  std::string_view algorithm;
-};
-
-std::span<const ProtectEncodingAlgorithm> ProtectEncodingAlgorithms();
-
 bool IsProtectEncodingAlgorithm(std::string_view enctype);
-
-bool IsRequiredProtectEncodingAlgorithm(std::string_view enctype);
 
 bool ProtectEncodingFitsOneLine(std::string_view enctype);
 
@@ -48,8 +37,6 @@ struct ProtectEncoding {
 ProtectEncoding DefaultProtectEncoding();
 
 struct ProtectEnvelopeEncodings {
-  ProtectEnvelopeEncodings(const ProtectEncoding& both)
-      : blocks(both), one_line(both) {}
   ProtectEnvelopeEncodings(ProtectEncoding block_scheme,
                            ProtectEncoding one_line_scheme)
       : blocks(std::move(block_scheme)), one_line(std::move(one_line_scheme)) {}

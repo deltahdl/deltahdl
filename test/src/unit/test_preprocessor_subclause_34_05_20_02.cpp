@@ -98,8 +98,9 @@ std::string EnvelopeSealingItsDigestUnder(std::string_view digest_key,
   policy.method = std::string(kDefaultDigestMethod);
   policy.key = std::string(sealed_under);
   std::string text = "`pragma protect begin_protected\n";
-  text.append(
-      ProtectKeyBlockDirectives(request, content, kBlockKey, encoding, {}));
+  text.append(ProtectKeyBlockDirectives(
+      request, content, kBlockKey, ProtectEnvelopeEncodings(encoding, encoding),
+      {}));
   text.append(ProtectDigestBlockDirectives(content, policy, encoding));
   text.append("`pragma protect end_protected\n");
   return text;
