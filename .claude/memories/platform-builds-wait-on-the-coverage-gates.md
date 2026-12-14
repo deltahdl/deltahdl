@@ -1,22 +1,20 @@
 ---
 name: platform-builds-wait-on-the-coverage-gates
-description: "The five platform and sanitizer builds run only once the coverage gates they need pass, even while those gates fail on every run; #2940 and #9112 record this ordering, so it is not raised again; nothing else waits on those jobs, and an issue whose cases sit in them closes on a CLEAN run like any other."
+description: "The platform and sanitizer jobs and release no longer run: on 2026-12-13 the user parked them in .github/workflows/deltahdl.yml.bak (19de74257); before that they waited on the coverage gates (#2940, #9112); an issue whose cases sit only in them closes on a CLEAN run like any other."
 metadata:
   node_type: memory
   type: project
-  modified: 2026-12-12T17:00:06.113Z
+  modified: 2026-12-14T02:13:23.167Z
   originSessionId: 99517675-84d0-421a-930e-bc5ff6159df4
 ---
 
-# Platform builds wait on the coverage gates
+# Platform and release jobs are parked
 
-In `.github/workflows/deltahdl.yml`, `build-asan-ubsan`, `build-tsan`, `build-macos-arm64-clang`, `build-ubuntu-x86-64-clang` and `build-ubuntu-x86-64-gcc` need the three tier coverage gates, `assert-coverage-unit-tests`, `assert-coverage-integration-tests` and `assert-coverage-e2e-tests`, as well as `cache-googletest`. Every platform unit, integration, end-to-end and sv-tests job, and `release`, waits on those builds. The ordering stays even while the coverage gates are red on every run, so that no sanitizer, gcc or macOS test runs at all.
+On 2026-12-13 the user had the five platform and sanitizer builds (`build-asan-ubsan`, `build-tsan`, `build-macos-arm64-clang`, `build-ubuntu-x86-64-clang`, `build-ubuntu-x86-64-gcc`), every unit, integration, sv-tests and supplemental end-to-end job that runs on them, and `release` moved out of `.github/workflows/deltahdl.yml` into `.github/workflows/deltahdl.yml.bak` (commit 19de74257). GitHub runs only `.yml` and `.yaml` workflow files, so none of those jobs runs; `prune-ccache` stopped waiting on the builds. Before the move they ran only once the three tier coverage gates passed, an ordering the user kept on #2940 and #9112.
 
-**Why:** The platform runs are worth their cost only once coverage is complete. The user's decision to keep this ordering is recorded on #2940 and #9112.
+**Why:** It was the user's call to stop running them; restoring them is theirs too.
 
 **How to apply:**
 
-- Do not propose, file or ask about running the platform builds ahead of the coverage gates, or about dropping a gate from their `needs`. This memory answers that question ([[a-question-the-rules-answer-is-not-a-decision]]).
-- Gate nothing else on those jobs. An issue whose cases sit in a platform job skipped behind the gates is closed on a run the judge calls CLEAN, like any other ([[closing-an-issue-once-its-run-is-clean]]); it is not held open, linked as blocked, or left waiting for the gates to pass. If a later run in which the platform jobs do run shows one of its cases failing, the issue is reopened.
-
-**Why nothing else waits on them:** An issue whose fix has landed, and whose every case in a job that ran has passed, has no work left. Holding it open for jobs that cannot run until every gate passes only makes the loop prompt on it again and again, and a run whose only failures are the three tier gates and `assert-cpp-definition-is-used` is a success.
+- Do not move the jobs back, or propose doing so, unless the user asks. Do not ask about the old ordering behind the coverage gates either ([[a-question-the-rules-answer-is-not-a-decision]]).
+- Gate nothing on those jobs. An issue whose cases sit only in a parked job closes on a run the judge calls CLEAN, like any other ([[closing-an-issue-once-its-run-is-clean]]); if the jobs return and a run shows one of its cases failing, the issue is reopened.

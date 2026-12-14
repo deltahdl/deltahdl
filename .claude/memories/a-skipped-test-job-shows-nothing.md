@@ -5,7 +5,7 @@ metadata:
   node_type: memory
   type: project
   originSessionId: 060165e7-f747-4824-8da3-e8782842efbd
-  modified: 2026-12-13T01:31:11.480Z
+  modified: 2026-12-14T02:13:32.595Z
 ---
 
 # A skipped test job shows nothing
@@ -16,4 +16,4 @@ In deltahdl.yml a job waits only on the jobs whose artifacts or outputs it reads
 
 **How to apply:** Before saying a test passed, or that a case conforms ([[a-rule-conforms-only-when-tests-show-it]]), check that the run's unit-test jobs ran rather than being skipped. Take the verdict on the cases of a push whose build failed from the run of its fix push ([[verifying-through-ci]]).
 
-The same hole reaches `judge_run.py` through the failures it excuses: the three tier coverage gates sit in the `needs` of all five platform builds, so when one fails every platform and sanitizer test shard is skipped ([[platform-builds-wait-on-the-coverage-gates]]). A run whose only failures are those three gates and `assert-cpp-definition-is-used` is a success, so the judge says CLEAN when the test jobs are skipped behind those four alone; a test job that failed, or one skipped behind any other excused failure, gives TESTS DID NOT PASS, and no issue closes on such a run. No rule gates anything on the platform builds, so a platform job skipped behind those four holds no issue open: an issue whose cases sit in it closes on such a run, and is reopened if a later run of that job shows a case failing.
+The same hole reached `judge_run.py` through the failures it excuses while the three tier coverage gates sat in the `needs` of all five platform builds; since 2026-12-13 those builds and their test jobs are parked in `deltahdl.yml.bak` and do not run at all ([[platform-builds-wait-on-the-coverage-gates]]). A run whose only failures are those three gates and `assert-cpp-definition-is-used` is a success, so the judge says CLEAN when the test jobs are skipped behind those four alone; a test job that failed, or one skipped behind any other excused failure, gives TESTS DID NOT PASS, and no issue closes on such a run. No rule gates anything on the platform builds, so a platform job skipped behind those four holds no issue open: an issue whose cases sit in it closes on such a run, and is reopened if a later run of that job shows a case failing.
