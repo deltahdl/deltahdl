@@ -5,7 +5,6 @@
 
 #include "preprocessor/protect_digest.h"
 #include "preprocessor/protect_encoding.h"
-#include "preprocessor/protect_key_method.h"
 #include "preprocessor/protect_keywords.h"
 
 namespace delta {
@@ -18,10 +17,6 @@ void AppendDirectiveAsWritten(std::string& text, std::string_view keyword,
 }
 
 }  // namespace
-
-bool IsProtectDigestKeyMethodIdentifier(std::string_view identifier) {
-  return IsProtectKeyMethodIdentifier(identifier);
-}
 
 ProtectKeywordValue ProtectDigestKeyMethodInEffect(
     const ProtectKeywordScope& scope) {

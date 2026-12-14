@@ -78,12 +78,6 @@ TEST(ProtectDigestKeyMethodDescription, StatingNeitherLeavesNoCipher) {
   EXPECT_TRUE(method.value.empty());
 }
 
-TEST(ProtectDigestKeyMethodDescription, TheValuesAreTheOtherKeywordsValues) {
-  EXPECT_TRUE(IsProtectDigestKeyMethodIdentifier("des-cbc"));
-  EXPECT_TRUE(IsProtectDigestKeyMethodIdentifier("aes256-cbc"));
-  EXPECT_FALSE(IsProtectDigestKeyMethodIdentifier("a-cipher-nobody-tabulated"));
-}
-
 constexpr std::string_view kSealedCore = "module ferrite_m; endmodule\n";
 
 constexpr std::string_view kAuthorsExchangeKey = "the-authors-own-exchange-key";

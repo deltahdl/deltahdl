@@ -15,7 +15,6 @@
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_des.h"
 #include "preprocessor/protect_digest_algorithms.h"
-#include "preprocessor/protect_digest_key.h"
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_envelope_output.h"
 #include "preprocessor/protect_key_method.h"
@@ -212,11 +211,8 @@ TEST(ProtectKeyMethodDescription,
 TEST(ProtectKeyMethodDescription, TheIdentifiersAreTheOnesTheOtherCiphersUse) {
   for (const ProtectEncryptionAlgorithm& row : ProtectEncryptionAlgorithms()) {
     EXPECT_TRUE(IsProtectKeyMethodIdentifier(row.identifier)) << row.identifier;
-    EXPECT_TRUE(IsProtectDigestKeyMethodIdentifier(row.identifier))
-        << row.identifier;
   }
-  EXPECT_EQ(IsProtectKeyMethodIdentifier("a-cipher-nobody-tabulated"),
-            IsProtectDigestKeyMethodIdentifier("a-cipher-nobody-tabulated"));
+  EXPECT_FALSE(IsProtectKeyMethodIdentifier("a-cipher-nobody-tabulated"));
 }
 
 TEST(ProtectKeyMethodDescription,

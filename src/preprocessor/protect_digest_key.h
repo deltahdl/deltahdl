@@ -13,8 +13,6 @@ inline constexpr std::string_view kDigestKeyMethodKeyword = "digest_key_method";
 inline constexpr std::string_view kDigestDecryptKeyKeyword =
     "digest_decrypt_key";
 
-bool IsProtectDigestKeyMethodIdentifier(std::string_view identifier);
-
 ProtectKeywordValue ProtectDigestKeyMethodInEffect(
     const ProtectKeywordScope& scope);
 
