@@ -112,9 +112,6 @@ class DpiRuntime {
       std::string_view sv_name, std::vector<DpiArgValue>& actuals,
       std::vector<DpiArgValueChange>& changes) const;
 
-  DpiArgValue CallExport(std::string_view sv_name,
-                         const std::vector<DpiArgValue>& args) const;
-
   DpiArgValue CallImportReusingPureResult(std::string_view sv_name,
                                           const std::vector<DpiArgValue>& args);
 

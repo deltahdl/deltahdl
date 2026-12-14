@@ -42,13 +42,6 @@ DpiArgValue CallExportBody(const DpiRtExport& exp,
 
 }  // namespace
 
-DpiArgValue DpiRuntime::CallExport(std::string_view sv_name,
-                                   const std::vector<DpiArgValue>& args) const {
-  const auto* exp = FindExport(sv_name);
-  if (!exp || !exp->impl) return DpiArgValue::FromInt(0);
-  return CallExportBody(*exp, args);
-}
-
 DpiExportCallStatus DpiRuntime::CheckExportCallPermitted(
     const DpiRtExport* exp, std::string_view sv_name) {
   if (DpiCurrentDisabledState()) {
