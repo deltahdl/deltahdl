@@ -59,14 +59,7 @@ TEST_F(TaskFuncDeclaration, VisibilityFallsBackToPublic) {
   EXPECT_EQ(VpiTaskFuncVisibility(true, vpiPublicVis), vpiPublicVis);
 }
 
-TEST_F(TaskFuncDeclaration, FullNameQualifiedByPackageOrClass) {
-  VpiObject pkg_fn;
-  pkg_fn.type = vpiFunction;
-  pkg_fn.name = "crc";
-  pkg_fn.full_name = VpiPackageMemberFullName("pkg", "crc");
-  EXPECT_EQ(std::string(vpi_get_str(vpiFullName, VpiHandleOf(&pkg_fn))),
-            "pkg::crc");
-
+TEST_F(TaskFuncDeclaration, FullNameQualifiedByClass) {
   VpiObject class_fn;
   class_fn.type = vpiFunction;
   class_fn.name = "run";

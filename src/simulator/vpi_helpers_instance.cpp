@@ -64,27 +64,6 @@ int VpiAllocSchemeFor(VpiAllocKind kind) {
   }
 }
 
-static std::vector<const VpiTypeDeclEntry*> FilterDeclaredUserEntries(
-    const std::vector<VpiTypeDeclEntry>& entries) {
-  std::vector<const VpiTypeDeclEntry*> visible;
-  for (const auto& entry : entries) {
-    if (entry.user_defined && entry.declared_in_instance) {
-      visible.push_back(&entry);
-    }
-  }
-  return visible;
-}
-
-std::vector<const VpiTypeDeclEntry*> VpiInstanceTypedefs(
-    const std::vector<VpiTypeDeclEntry>& entries) {
-  return FilterDeclaredUserEntries(entries);
-}
-
-std::vector<const VpiTypeDeclEntry*> VpiInstanceNetTypedefs(
-    const std::vector<VpiTypeDeclEntry>& entries) {
-  return FilterDeclaredUserEntries(entries);
-}
-
 bool VpiIsInstanceType(int type) {
   return type == kVpiModule || type == vpiPackage || type == vpiInterface ||
          type == vpiProgram;
@@ -181,19 +160,6 @@ int VpiMemoryIterationItemType() { return vpiRegArray; }
 
 std::string VpiCompilationUnitFullName(std::string_view object_path) {
   return "$unit::" + std::string(object_path);
-}
-
-std::string VpiPackageFullName(std::string_view package_name) {
-  return std::string(package_name) + "::";
-}
-
-std::string VpiPackageMemberFullName(std::string_view package_name,
-                                     std::string_view member_path) {
-  return std::string(package_name) + "::" + std::string(member_path);
-}
-
-std::string_view VpiNameSeparator(bool package_or_class_defn_boundary) {
-  return package_or_class_defn_boundary ? "::" : ".";
 }
 
 bool VpiHandleByNameAccessible(const VpiObject& obj) {

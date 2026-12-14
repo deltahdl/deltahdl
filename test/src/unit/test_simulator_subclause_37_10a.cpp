@@ -24,33 +24,6 @@
 namespace delta {
 namespace {
 
-TEST(InstanceModel, TypedefIterationReturnsDeclaredUserTypedefs) {
-  std::vector<VpiTypeDeclEntry> entries = {
-      {"my_word_t", true, true},
-      {"int", false, true},
-      {"imported_t", true, false},
-      {"my_flag_t", true, true},
-  };
-
-  std::vector<const VpiTypeDeclEntry*> visible = VpiInstanceTypedefs(entries);
-  ASSERT_EQ(visible.size(), 2u);
-  EXPECT_EQ(visible[0]->name, "my_word_t");
-  EXPECT_EQ(visible[1]->name, "my_flag_t");
-}
-
-TEST(InstanceModel, NetTypedefIterationReturnsDeclaredUserNettypes) {
-  std::vector<VpiTypeDeclEntry> entries = {
-      {"wire", false, true},
-      {"my_net_t", true, true},
-      {"elsewhere_net_t", true, false},
-  };
-
-  std::vector<const VpiTypeDeclEntry*> visible =
-      VpiInstanceNetTypedefs(entries);
-  ASSERT_EQ(visible.size(), 1u);
-  EXPECT_EQ(visible[0]->name, "my_net_t");
-}
-
 TEST(InstanceModel, InstanceTypesAreTheFourScopeKinds) {
   EXPECT_TRUE(VpiIsInstanceType(vpiModule));
   EXPECT_TRUE(VpiIsInstanceType(vpiPackage));
@@ -146,20 +119,6 @@ TEST(InstanceModel, AScopedFullNameJoinsTheScopesOwn) {
   EXPECT_EQ(VpiScopedFullName(nullptr, "x"), "$unit::x");
 }
 
-TEST(InstanceModel, PackageFullNameEndsWithDoubleColon) {
-  EXPECT_EQ(VpiPackageFullName("my_pkg"), "my_pkg::");
-  EXPECT_NE(VpiPackageFullName("my_pkg"), "my_pkg");
-}
-
-TEST(InstanceModel, PackageMemberFullNameUsesDoubleColonSeparator) {
-  EXPECT_EQ(VpiPackageMemberFullName("my_pkg", "CONST"), "my_pkg::CONST");
-}
-
-TEST(InstanceModel, NameSeparatorChoosesColonsOnlyForPackageOrClassDefn) {
-  EXPECT_EQ(VpiNameSeparator(true), "::");
-  EXPECT_EQ(VpiNameSeparator(false), ".");
-}
-
 TEST(InstanceModel, HandleByNameRejectsImportedAndCompilationUnitObjects) {
   VpiObject ordinary;
   VpiObject imported;
@@ -175,23 +134,6 @@ TEST(InstanceModel, HandleByNameRejectsImportedAndCompilationUnitObjects) {
 TEST(InstanceModel, SmallestTimePrecisionIsTheMinimum) {
   EXPECT_EQ(VpiSmallestTimePrecision({-9, -12, -6}), -12);
   EXPECT_EQ(VpiSmallestTimePrecision({}), 0);
-}
-
-TEST(InstanceModel, TypedefIterationOfEmptyInstanceIsEmpty) {
-  EXPECT_TRUE(VpiInstanceTypedefs({}).empty());
-}
-
-TEST(InstanceModel, TypedefIterationDropsBuiltinAndUndeclaredEntries) {
-  std::vector<VpiTypeDeclEntry> entries = {
-      {"builtin_undeclared", false, false},
-      {"builtin_declared", false, true},
-      {"user_undeclared", true, false},
-  };
-  EXPECT_TRUE(VpiInstanceTypedefs(entries).empty());
-}
-
-TEST(InstanceModel, NetTypedefIterationOfEmptyInstanceIsEmpty) {
-  EXPECT_TRUE(VpiInstanceNetTypedefs({}).empty());
 }
 
 TEST(InstanceModel, ModuleOfNullHandleIsNull) {
@@ -242,7 +184,6 @@ TEST(InstanceModel, InstanceOfResolvesPackageAndProgramInstances) {
 }
 
 TEST(InstanceModel, FullNameBoundariesHoldForEmptyComponents) {
-  EXPECT_EQ(VpiPackageMemberFullName("pkg", ""), "pkg::");
   EXPECT_EQ(VpiCompilationUnitFullName(""), "$unit::");
 }
 
@@ -583,6 +524,7 @@ TEST_F(InstanceObjectsOfARun, AnInstanceReachesTheNettypesItDeclares) {
       "  nettype bnt alias_nt;\n"
       "  nettype nib_t nnt;\n"
       "  pk::pnt n;\n"
+      "  wire w;\n"
       "endmodule\n");
   vpiHandle top = By("top");
   ASSERT_NE(top, nullptr);

@@ -16,12 +16,6 @@ struct VpiTypeDeclEntry {
   bool declared_in_instance = false;
 };
 
-std::vector<const VpiTypeDeclEntry*> VpiInstanceTypedefs(
-    const std::vector<VpiTypeDeclEntry>& entries);
-
-std::vector<const VpiTypeDeclEntry*> VpiInstanceNetTypedefs(
-    const std::vector<VpiTypeDeclEntry>& entries);
-
 bool VpiIsInstanceType(int type);
 
 VpiHandle VpiInstanceOf(VpiHandle obj);
@@ -31,13 +25,6 @@ VpiHandle VpiModuleOf(VpiHandle obj);
 int VpiMemoryIterationItemType();
 
 std::string VpiCompilationUnitFullName(std::string_view object_path);
-
-std::string VpiPackageFullName(std::string_view package_name);
-
-std::string VpiPackageMemberFullName(std::string_view package_name,
-                                     std::string_view member_path);
-
-std::string_view VpiNameSeparator(bool package_or_class_defn_boundary);
 
 bool VpiHandleByNameAccessible(const VpiObject& obj);
 
