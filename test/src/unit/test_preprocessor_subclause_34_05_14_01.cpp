@@ -5,8 +5,8 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_keyword_probe.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -41,34 +41,27 @@ TEST_F(ProtectDataDecryptKeySyntaxTest,
   EXPECT_NE(result.find("endmodule"), std::string::npos);
 }
 
-ProtectKeywordValue ScopeAfter(const std::string& src,
-                               std::string_view keyword) {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp(mgr, diag, PreprocConfig{});
-  pp.Preprocess(mgr.AddFile("<test>", src));
-  EXPECT_FALSE(diag.HasErrors()) << src;
-  return pp.ProtectKeywords().ValueOf(keyword);
+void ExpectTheHeldKeyStillChosen(const std::string& src) {
+  KeywordProbe probe(HoldingTheProbeKeyAlone());
+  probe.Read(src);
+  EXPECT_FALSE(probe.diag.HasErrors()) << src;
+  EXPECT_TRUE(probe.ProbeOpens()) << src;
 }
 
 TEST(ProtectDataDecryptKeySyntax, TheKeywordAloneCarriesNoKey) {
-  EXPECT_TRUE(
-      ScopeAfter("`pragma protect data_decrypt_key\n", "data_decrypt_key")
-          .value.empty());
+  ExpectTheHeldKeyStillChosen("`pragma protect data_decrypt_key\n");
 }
 
 TEST(ProtectDataDecryptKeySyntax, TheKeywordAloneEndsAtTheComma) {
-  EXPECT_EQ(
-      ScopeAfter("`pragma protect data_decrypt_key, data_method=\"des-cbc\"\n",
-                 "data_method")
-          .value,
-      "des-cbc");
+  ExpectTheBlockReadUnderMethod(
+      "`pragma protect data_decrypt_key, data_method=\"aes192-cbc\"\n",
+      "aes192-cbc");
 }
 
 TEST(ProtectDataDecryptKeySyntax, ALongerNameOpeningWithItIsADifferentName) {
-  EXPECT_TRUE(ScopeAfter("`pragma protect data_decrypt_key_theirs=\"k\"\n",
-                         "data_decrypt_key")
-                  .defaulted);
+  ExpectTheHeldKeyStillChosen(
+      "`pragma protect data_keyname=\"k\"\n"
+      "`pragma protect data_decrypt_key_theirs=\"k\"\n");
 }
 
 TEST(ProtectDataDecryptKeySyntax, TheKeywordCarryingAValueSpeaksForNoLine) {

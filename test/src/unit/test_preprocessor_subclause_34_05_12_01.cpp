@@ -88,7 +88,7 @@ TEST(ProtectDataKeynameSyntax, AListLeavesTheKeyAlreadyNamedStanding) {
 }
 
 TEST(ProtectDataKeynameSyntax, AListOnItsOwnNamesNoKey) {
-  KeywordProbe probe(HoldingTheProbeKeyAs(kProbeOwner, "acme-2026"));
+  KeywordProbe probe(HoldingTheProbeKeyAs(kProbeOwner, "(held_by=\"acme\")"));
   probe.Read(
       "`pragma protect data_keyname=(held_by=\"acme\")\n"
       "`pragma protect data_keyowner=\"probe-owner\"\n");

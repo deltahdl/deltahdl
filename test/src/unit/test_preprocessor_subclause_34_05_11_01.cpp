@@ -59,43 +59,23 @@ std::string StatesMethod(std::string_view value) {
   return directive;
 }
 
-std::string ProbeWithoutItsMethod() {
-  return ProbeEnvelopeLeavingOut("`pragma protect data_method=");
-}
-
-void ExpectTheBlockReadUnder(const std::string& src, std::string_view method) {
-  KeywordProbe probe(HoldingTheProbeKeyAlone());
-  probe.Read(src);
-  EXPECT_FALSE(probe.diag.HasErrors()) << src;
-  std::string envelope = ProbeWithoutItsMethod();
-  EXPECT_FALSE(probe.Opens(envelope)) << src;
-  std::string message =
-      "protect pragma data block states an encryption algorithm this "
-      "implementation does not provide: ";
-  message.append(method);
-  EXPECT_TRUE(ReportedError(
-      probe.diag.Diagnostics(), message,
-      LineHolding(envelope, "`pragma protect data_block") + 1, "34.5.11.2"))
-      << src;
-}
-
 TEST(ProtectDataMethodSyntax, TheStringAgainstTheKeywordStatesTheAlgorithm) {
-  ExpectTheBlockReadUnder(StatesMethod("\"aes128-cbc\""), "aes128-cbc");
+  ExpectTheBlockReadUnderMethod(StatesMethod("\"aes128-cbc\""), "aes128-cbc");
 }
 
 TEST(ProtectDataMethodSyntax, AnAlgorithmNameHoldingSpacesIsOneValue) {
-  ExpectTheBlockReadUnder(StatesMethod("\"my custom cipher\""),
-                          "my custom cipher");
+  ExpectTheBlockReadUnderMethod(StatesMethod("\"my custom cipher\""),
+                                "my custom cipher");
 }
 
 TEST(ProtectDataMethodSyntax, ABareIdentifierIsOneWrittenThingToo) {
-  ExpectTheBlockReadUnder(StatesMethod("aes128_cbc"), "aes128_cbc");
+  ExpectTheBlockReadUnderMethod(StatesMethod("aes128_cbc"), "aes128_cbc");
 }
 
 TEST(ProtectDataMethodSyntax, AListLeavesTheAlgorithmAlreadyStatedStanding) {
   std::string src = StatesMethod("\"aes128-cbc\"");
   src += StatesMethod("(enctype=\"base64\")");
-  ExpectTheBlockReadUnder(src, "aes128-cbc");
+  ExpectTheBlockReadUnderMethod(src, "aes128-cbc");
 }
 
 TEST(ProtectDataMethodSyntax, AListOnItsOwnStatesNoAlgorithm) {

@@ -9,6 +9,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "helpers_encrypting_run.h"
+#include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
 
@@ -104,3 +105,24 @@ struct KeywordProbe {
 
   bool ProbeOpens() { return Opens(ProbeEnvelope()); }
 };
+
+inline std::string ProbeWithoutItsMethod() {
+  return ProbeEnvelopeLeavingOut("`pragma protect data_method=");
+}
+
+inline void ExpectTheBlockReadUnderMethod(const std::string& src,
+                                          std::string_view method) {
+  KeywordProbe probe(HoldingTheProbeKeyAlone());
+  probe.Read(src);
+  EXPECT_FALSE(probe.diag.HasErrors()) << src;
+  std::string envelope = ProbeWithoutItsMethod();
+  EXPECT_FALSE(probe.Opens(envelope)) << src;
+  std::string message =
+      "protect pragma data block states an encryption algorithm this "
+      "implementation does not provide: ";
+  message.append(method);
+  EXPECT_TRUE(ReportedError(
+      probe.diag.Diagnostics(), message,
+      LineHolding(envelope, "`pragma protect data_block") + 1, "34.5.11.2"))
+      << src;
+}
