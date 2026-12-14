@@ -8,6 +8,7 @@
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
 #include "helpers_encrypting_run.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
@@ -146,15 +147,14 @@ TEST(ProtectKeyPublicKeyDescription, AValueOutsideTheSchemeInEffectIsReported) {
 }
 
 TEST(ProtectKeyPublicKeyDescription, AValueOutsideTheSchemeDesignatesNothing) {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp(mgr, diag, PreprocConfig{});
-  pp.Preprocess(mgr.AddFile(
-      "<test>",
-      EnvelopeCarrying("`pragma protect encoding=(enctype=\"base64\")\n"
-                       "`pragma protect key_public_key\n"
-                       "not base64!\n")));
-  EXPECT_TRUE(pp.ProtectKeywords().ValueOf(kKeyPublicKeyKeyword).value.empty());
+  constexpr std::string_view kUnencoded = "not base64!";
+  PreprocConfig config;
+  config.protect_keys.Add(KeyOf(kEntity, kUnencoded, kProbeKey));
+  std::string described = Writes("key_keyowner", kEntity);
+  described.append("`pragma protect encoding=(enctype=\"base64\")\n");
+  described.append("`pragma protect key_public_key\n");
+  described.append(kUnencoded).append("\n");
+  EXPECT_FALSE(KeyBlockOpensAfter(EnvelopeCarrying(described), config));
 }
 
 TEST(ProtectKeyPublicKeyDescription, TheDesignationHeadsTheBlockItWasUsedFor) {

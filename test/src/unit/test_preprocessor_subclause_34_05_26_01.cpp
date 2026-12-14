@@ -6,6 +6,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_protect_keys.h"
 #include "helpers_protect_keyword_value.h"
 #include "helpers_reported_error.h"
@@ -57,7 +58,6 @@ TEST_F(ProtectKeyPublicKeySyntaxTest,
 
 constexpr std::string_view kDesignatedKey = "acme-public-key-of-2027";
 constexpr std::string_view kEntity = "meridian-trust";
-constexpr std::string_view kKeyItReaches = "meridian-trust-wrapping-key";
 
 std::string Encoded(std::string_view key) {
   return EncodeProtectBlock(key, DefaultProtectEncoding());
@@ -82,50 +82,67 @@ std::string AnnouncesTheKey() {
   return text;
 }
 
+PreprocConfig ProbeKeyUnder(std::string_view public_key,
+                            std::string_view decoy_public_key = "",
+                            std::string_view decoy_entity = kEntity) {
+  PreprocConfig config;
+  config.protect_keys.Add(KeyOf(kEntity, public_key, kProbeKey));
+  if (!decoy_public_key.empty()) {
+    config.protect_keys.Add(KeyOf(decoy_entity, decoy_public_key, kDecoyKey));
+  }
+  return config;
+}
+
 TEST(ProtectKeyPublicKeySyntax, TheKeywordSpeaksForTheLineBeneathIt) {
-  EXPECT_EQ(ReadKeywordScope(EnvelopeCarrying(AnnouncesTheKey()))
-                .ValueOf(kKeyPublicKeyKeyword)
-                .value,
-            kDesignatedKey);
+  EXPECT_TRUE(
+      KeyBlockOpensAfter(EnvelopeCarrying(NamesTheEntity() + AnnouncesTheKey()),
+                         ProbeKeyUnder(kDesignatedKey)));
 }
 
 TEST(ProtectKeyPublicKeySyntax, TheLineTheKeywordSpokeForIsNotDesignText) {
-  ReadKeywordScope run(EnvelopeCarrying(AnnouncesTheKey()));
-  EXPECT_FALSE(Holds(run.text, Encoded(kDesignatedKey))) << run.text;
+  KeywordProbe probe(PreprocConfig{});
+  probe.Read(EnvelopeCarrying(AnnouncesTheKey()));
+  EXPECT_FALSE(probe.diag.HasErrors()) << probe.text;
+  EXPECT_FALSE(Holds(probe.text, Encoded(kDesignatedKey))) << probe.text;
 }
 
 TEST(ProtectKeyPublicKeySyntax, TheKeywordCarryingAValueSpeaksForNoLine) {
-  std::string described = "`pragma protect key_public_key=\"stated-here\"\n";
+  std::string described = NamesTheEntity();
+  described.append("`pragma protect key_public_key=\"stated-here\"\n");
   described.append(Encoded(kDesignatedKey)).append("\n");
-  ReadKeywordScope run(EnvelopeCarrying(described));
-  EXPECT_EQ(run.ValueOf(kKeyPublicKeyKeyword).value, "stated-here");
-  EXPECT_TRUE(Holds(run.text, Encoded(kDesignatedKey))) << run.text;
+  KeywordProbe probe(ProbeKeyUnder("stated-here", kDesignatedKey));
+  probe.Read(EnvelopeCarrying(described));
+  EXPECT_TRUE(probe.KeyBlockProbeOpens());
+  EXPECT_TRUE(Holds(probe.text, Encoded(kDesignatedKey))) << probe.text;
 }
 
 TEST(ProtectKeyPublicKeySyntax, AListAgainstTheKeywordSpeaksForNoLine) {
-  std::string described =
-      "`pragma protect key_public_key=(held_by=\"meridian-trust\")\n";
+  std::string described = NamesTheEntity();
+  described.append(
+      "`pragma protect key_public_key=(held_by=\"meridian-trust\")\n");
   described.append(Encoded(kDesignatedKey)).append("\n");
-  ReadKeywordScope run(EnvelopeCarrying(described));
-  EXPECT_TRUE(Holds(run.text, Encoded(kDesignatedKey))) << run.text;
+  KeywordProbe probe(ProbeKeyUnder(kDesignatedKey));
+  probe.Read(EnvelopeCarrying(described));
+  EXPECT_FALSE(probe.KeyBlockProbeOpens());
+  EXPECT_TRUE(Holds(probe.text, Encoded(kDesignatedKey))) << probe.text;
 }
 
 TEST(ProtectKeyPublicKeySyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
-  std::string described = "`pragma protect key_public_key_of_theirs\n";
+  std::string described = NamesTheEntity();
+  described.append("`pragma protect key_public_key_of_theirs\n");
   described.append(Encoded(kDesignatedKey)).append("\n");
-  ReadKeywordScope run(EnvelopeCarrying(described));
-  EXPECT_TRUE(run.ValueOf(kKeyPublicKeyKeyword).defaulted);
-  EXPECT_TRUE(Holds(run.text, Encoded(kDesignatedKey))) << run.text;
+  KeywordProbe probe(ProbeKeyUnder(kDesignatedKey));
+  probe.Read(EnvelopeCarrying(described));
+  EXPECT_FALSE(probe.KeyBlockProbeOpens());
+  EXPECT_TRUE(Holds(probe.text, Encoded(kDesignatedKey))) << probe.text;
 }
 
 TEST(ProtectKeyPublicKeySyntax, TheKeywordStandsAloneAmongOtherExpressions) {
   std::string described =
       "`pragma protect key_keyowner=\"meridian-trust\", key_public_key\n";
   described.append(Encoded(kDesignatedKey)).append("\n");
-  EXPECT_EQ(ReadKeywordScope(EnvelopeCarrying(described))
-                .ValueOf(kKeyPublicKeyKeyword)
-                .value,
-            kDesignatedKey);
+  EXPECT_TRUE(KeyBlockOpensAfter(EnvelopeCarrying(described),
+                                 ProbeKeyUnder(kDesignatedKey)));
 }
 
 TEST(ProtectKeyPublicKeySyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
@@ -137,18 +154,22 @@ TEST(ProtectKeyPublicKeySyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
 }
 
 TEST(ProtectKeyPublicKeySyntax, TheAnnouncementIsReadOnlyInsideAnEnvelope) {
-  ReadKeywordScope run(AnnouncesTheKey());
-  EXPECT_TRUE(run.ValueOf(kKeyPublicKeyKeyword).value.empty());
-  EXPECT_TRUE(Holds(run.text, Encoded(kDesignatedKey))) << run.text;
+  KeywordProbe probe(ProbeKeyUnder(kDesignatedKey));
+  probe.Read(NamesTheEntity() + AnnouncesTheKey());
+  EXPECT_FALSE(probe.KeyBlockProbeOpens());
+  EXPECT_TRUE(Holds(probe.text, Encoded(kDesignatedKey))) << probe.text;
 }
 
 TEST(ProtectKeyPublicKeySyntax, TheDesignationReachesTheKeyItNames) {
-  ProtectKeyList keys;
-  keys.Add(KeyOf(kEntity, kDesignatedKey, kKeyItReaches));
-  EXPECT_EQ(
-      ReadKeywordScope(EnvelopeCarrying(NamesTheEntity() + AnnouncesTheKey()))
-          .KeyBlockKeyReached(keys),
-      kKeyItReaches);
+  constexpr std::string_view kOtherEntity = "cerulean-vault";
+  std::string other = "`pragma protect key_keyowner=\"";
+  other.append(kOtherEntity).append("\"\n");
+  PreprocConfig config =
+      ProbeKeyUnder(kDesignatedKey, kDesignatedKey, kOtherEntity);
+  EXPECT_TRUE(KeyBlockOpensAfter(
+      EnvelopeCarrying(NamesTheEntity() + AnnouncesTheKey()), config));
+  EXPECT_FALSE(
+      KeyBlockOpensAfter(EnvelopeCarrying(other + AnnouncesTheKey()), config));
 }
 
 }  // namespace
