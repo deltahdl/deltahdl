@@ -6,9 +6,9 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -43,39 +43,35 @@ TEST_F(ProtectDataPublicKeySyntaxTest,
   EXPECT_NE(result.find("endmodule"), std::string::npos);
 }
 
-struct ReadPublicKey {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp{mgr, diag, PreprocConfig{}};
-  std::string text;
+constexpr std::string_view kOwnerLine =
+    "`pragma protect data_keyowner=\"probe-owner\"\n";
 
-  explicit ReadPublicKey(const std::string& src) {
-    text = pp.Preprocess(mgr.AddFile("<test>", src));
-  }
-
-  ProtectKeywordValue ValueOf(std::string_view keyword) const {
-    return pp.ProtectKeywords().ValueOf(keyword);
-  }
-};
+void ExpectTheNameAfterTheOwnerRead(const std::string& directive) {
+  KeywordProbe probe(HoldingTheProbeKeyAs(kProbeOwner, "acme-2026"));
+  probe.Read(std::string(kOwnerLine) + directive);
+  EXPECT_TRUE(ReportedError(
+      probe.diag.Diagnostics(),
+      "protect pragma data_keyname names no key held by the data_keyowner in "
+      "effect",
+      2, "34.5.12"))
+      << directive;
+}
 
 TEST(ProtectDataPublicKeySyntax, TheKeywordStandsAloneAndDesignatesNothing) {
-  ReadPublicKey run("`pragma protect data_public_key\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.ValueOf("data_public_key").value.empty());
+  PreprocFixture f;
+  std::string read = Preprocess("`pragma protect data_public_key\n", f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(read.find("data_public_key"), std::string::npos);
 }
 
 TEST(ProtectDataPublicKeySyntax, TheKeywordStandsAloneAmongOtherExpressions) {
-  ReadPublicKey run(
-      "`pragma protect data_public_key, data_keyname=\"acme-2026\"\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.ValueOf("data_keyname").value, "acme-2026");
+  ExpectTheNameAfterTheOwnerRead(
+      "`pragma protect data_public_key, data_keyname=\"unheld\"\n");
 }
 
 TEST(ProtectDataPublicKeySyntax, TheKeywordStandsAloneLastInAList) {
-  ReadPublicKey run(
-      "`pragma protect data_keyname=\"acme-2026\", data_public_key\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.ValueOf("data_keyname").value, "acme-2026");
+  ExpectTheNameAfterTheOwnerRead(
+      "`pragma protect data_keyname=\"unheld\", data_public_key\n");
 }
 
 TEST(ProtectDataPublicKeySyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
@@ -87,9 +83,11 @@ TEST(ProtectDataPublicKeySyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
 }
 
 TEST(ProtectDataPublicKeySyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
-  ReadPublicKey run("`pragma protect data_public_key_of_theirs=\"k\"\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.ValueOf("data_public_key").defaulted);
+  KeywordProbe probe(HoldingTheProbeKeyAs(kProbeOwner, "k"));
+  probe.Read(std::string(kOwnerLine) +
+             "`pragma protect data_public_key_of_theirs=\"k\"\n");
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_FALSE(probe.ProbeOpens());
 }
 
 TEST(ProtectDataPublicKeySyntax, TheKeywordCarryingAValueSpeaksForNoLine) {
