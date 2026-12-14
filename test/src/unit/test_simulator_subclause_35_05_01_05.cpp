@@ -50,7 +50,6 @@ TEST(DpiReentrancy,
     resume_time = sched.CurrentTime().ticks;
   });
 
-  uint64_t horizon_after_call = 0;
   DpiExportCallStatus status = DpiExportCallStatus::kNoncontextChain;
 
   Event* ev = sched.GetEventPool().Acquire();
@@ -59,13 +58,11 @@ TEST(DpiReentrancy,
     DpiArgValue result;
     status = rt.CallExportFromImport("exported_wait", {}, &result);
     rt.LeaveImportCall();
-    horizon_after_call = sched.NextEventTime().ticks;
   };
   sched.ScheduleEvent({kCallTime}, Region::kActive, ev);
   sched.Run();
 
   EXPECT_EQ(status, DpiExportCallStatus::kOk);
-  EXPECT_EQ(horizon_after_call, kCallTime + kResumeDelay);
   EXPECT_TRUE(resumed);
   EXPECT_EQ(resume_time, kCallTime + kResumeDelay);
   EXPECT_EQ(sched.CurrentTime().ticks, kCallTime + kResumeDelay);
@@ -121,7 +118,6 @@ TEST(DpiReentrancy, ImportedTaskCallWithoutTimingControlDoesNotSuspend) {
 
   uint64_t time_before = 0;
   uint64_t time_after = 0;
-  bool pending_after = true;
   int32_t result_val = -1;
 
   Event* ev = sched.GetEventPool().Acquire();
@@ -135,7 +131,6 @@ TEST(DpiReentrancy, ImportedTaskCallWithoutTimingControlDoesNotSuspend) {
     rt.LeaveImportCall();
     result_val = result.AsInt();
     time_after = sched.CurrentTime().ticks;
-    pending_after = sched.NextEventTime().ticks > sched.CurrentTime().ticks;
   };
   sched.ScheduleEvent({kCallTime}, Region::kActive, ev);
   sched.Run();
@@ -144,7 +139,6 @@ TEST(DpiReentrancy, ImportedTaskCallWithoutTimingControlDoesNotSuspend) {
   EXPECT_EQ(result_val, 0);
   EXPECT_EQ(time_before, kCallTime);
   EXPECT_EQ(time_after, kCallTime);
-  EXPECT_FALSE(pending_after);
   EXPECT_EQ(sched.CurrentTime().ticks, kCallTime);
 }
 

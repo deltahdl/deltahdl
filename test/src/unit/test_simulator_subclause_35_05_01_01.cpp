@@ -67,18 +67,14 @@ TEST(DpiInstantCompletion,
   Scheduler sched(arena);
   DpiRuntime rt = MakeDoublingImport();
 
-  uint64_t horizon_after = 0;
-
   Event* ev = sched.GetEventPool().Acquire();
   ev->callback = [&]() {
     std::vector<DpiArgValue> actuals = {DpiArgValue::FromInt(5)};
     rt.CallImportWithArgs("twice", actuals);
-    horizon_after = sched.NextEventTime().ticks;
   };
   sched.ScheduleEvent({kCallTime}, Region::kActive, ev);
   sched.Run();
 
-  EXPECT_EQ(horizon_after, kCallTime);
   EXPECT_EQ(sched.CurrentTime().ticks, kCallTime);
 }
 

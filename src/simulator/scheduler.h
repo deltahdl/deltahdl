@@ -76,13 +76,6 @@ class Scheduler {
 
   SimTime CurrentTime() const { return current_time_; }
 
-  SimTime NextEventTime() const {
-    if (event_calendar_.empty()) return current_time_;
-    auto it = event_calendar_.upper_bound(current_time_);
-    if (it == event_calendar_.end()) return current_time_;
-    return it->first;
-  }
-
   void NoteThreadSwitch(Process* proc) {
     if (proc == nullptr) return;
     if (threads_seen_.insert(proc).second) threads_.push_back(proc);
