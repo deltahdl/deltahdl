@@ -133,8 +133,6 @@ VpiHandle VpiCaseConditionExpr(VpiHandle case_stmt);
 
 bool VpiIsCaseItemConditionType(int type);
 
-std::vector<VpiHandle> VpiCaseItemMatchExprs(VpiHandle case_item);
-
 bool VpiIsDisableConditionType(int type);
 
 VpiHandle VpiClockingEvent(VpiHandle obj);
@@ -287,34 +285,11 @@ bool VpiIsTaskFuncType(int type);
 
 VpiHandle VpiTaskFuncStmt(VpiHandle task_func);
 
-std::vector<VpiHandle> VpiMultiConcatOperands(
-    VpiHandle multiplier, const std::vector<VpiHandle>& concat_exprs);
-
-std::vector<VpiHandle> VpiMultiAssignmentPatternOperands(
-    VpiHandle multiplier, const std::vector<VpiHandle>& pattern_exprs);
-
-std::vector<VpiHandle> VpiCastOpOperands(VpiHandle cast_expr);
-
-struct VpiAssignmentPatternEntry {
-  int position = 0;
-  VpiHandle value = nullptr;
-};
-
-std::vector<VpiHandle> VpiAssignmentPatternPositionalOperands(
-    int slots, const std::vector<VpiAssignmentPatternEntry>& positioned,
-    VpiHandle default_value);
-
-bool VpiTypespecAlwaysAvailable(int op_type, bool is_simple_expr,
-                                bool assignment_pattern_has_type_prefix);
-
 struct VpiPartSelectConstantSelectQuery {
   bool parent_constant_select = false;
   bool parent_array_has_static_bounds = false;
   bool all_range_exprs_constant = false;
 };
-bool VpiPartSelectConstantSelect(const VpiPartSelectConstantSelectQuery& query);
-
-std::string VpiPartSelectParentExpr(std::string_view select_expr);
 
 std::string VpiDecompileJoin(const std::vector<std::string>& pieces);
 

@@ -50,25 +50,6 @@ TEST_F(CasePattern, CaseItemConditionTypesAreClassified) {
   EXPECT_FALSE(VpiIsCaseItemConditionType(vpiModule));
 }
 
-TEST_F(CasePattern, CaseItemGroupsConditionsBranchingToOneStatement) {
-  VpiObject item;
-  item.type = vpiCaseItem;
-  VpiObject c0;
-  c0.type = vpiExpr;
-  VpiObject c1;
-  c1.type = vpiTaggedPattern;
-  VpiObject stmt;
-  stmt.type = vpiStmt;
-  item.children = {&c0, &c1, &stmt};
-
-  auto conditions = VpiCaseItemMatchExprs(&item);
-  ASSERT_EQ(conditions.size(), 2u);
-  EXPECT_EQ(conditions[0], &c0);
-  EXPECT_EQ(conditions[1], &c1);
-
-  EXPECT_EQ(VpiObjectOf(vpi_handle(vpiStmt, VpiHandleOf(&item))), &stmt);
-}
-
 TEST_F(CasePattern, CaseItemMatchExprIterationReachesPatternsAndExprs) {
   VpiObject item;
   item.type = vpiCaseItem;
@@ -87,7 +68,7 @@ TEST_F(CasePattern, CaseItemMatchExprIterationReachesPatternsAndExprs) {
   EXPECT_EQ(ctx_.Scan(it), nullptr);
 }
 
-TEST_F(CasePattern, DefaultCaseItemIteratesToNullAndGroupsNothing) {
+TEST_F(CasePattern, DefaultCaseItemIteratesToNull) {
   VpiObject default_item;
   default_item.type = vpiCaseItem;
   default_item.default_case_item = true;
@@ -95,7 +76,6 @@ TEST_F(CasePattern, DefaultCaseItemIteratesToNullAndGroupsNothing) {
   stray.type = vpiExpr;
   default_item.children = {&stray};
 
-  EXPECT_TRUE(VpiCaseItemMatchExprs(&default_item).empty());
   EXPECT_EQ(ctx_.Iterate(vpiExpr, &default_item), nullptr);
 
   VpiObject item;
@@ -238,6 +218,29 @@ class CaseStatementsOfARun : public VpiDesignRun {
   }
 };
 
+TEST_F(CaseStatementsOfARun, AnItemsCallStatementIsNoneOfItsConditions) {
+  Run("module top; int s;\n"
+      "  function int f(); return 1; endfunction\n"
+      "  function void g(); endfunction\n"
+      "  initial case (s) f(): g(); endcase\n"
+      "endmodule\n");
+  const std::vector<vpiHandle> kProcs =
+      Scanned(vpi_iterate(vpiProcess, By("top")));
+  ASSERT_EQ(kProcs.size(), 1U);
+  const std::vector<vpiHandle> kItems =
+      Scanned(vpi_iterate(vpiCaseItem, vpi_handle(vpiStmt, kProcs[0])));
+  ASSERT_EQ(kItems.size(), 1U);
+  const std::vector<vpiHandle> kConditions =
+      Scanned(vpi_iterate(vpiExpr, kItems[0]));
+  ASSERT_EQ(kConditions.size(), 1U);
+  EXPECT_EQ(vpi_get(vpiType, kConditions[0]), vpiFuncCall);
+  EXPECT_STREQ(vpi_get_str(vpiName, kConditions[0]), "f");
+  vpiHandle action = vpi_handle(vpiStmt, kItems[0]);
+  ASSERT_NE(action, nullptr);
+  EXPECT_EQ(vpi_get(vpiType, action), vpiFuncCall);
+  EXPECT_STREQ(vpi_get_str(vpiName, action), "g");
+}
+
 TEST_F(CaseStatementsOfARun, ACaseIsAnObjectOfTheRun) {
   Run("module top; int a, b;\n"
       "  initial casez (a) 1, 2: b = 1; default: b = 0; endcase\n"
@@ -296,17 +299,9 @@ TEST_F(CaseStatementsOfARun, AUnique0CaseReportsTheUniqueQualifier) {
             vpiUniqueQualifier + vpiInsideQualifier);
 }
 
-TEST(CaseModel, NoObjectAndStatementChildrenReachNoConditions) {
+TEST(CaseModel, NoObjectReachesNoPatternOrCondition) {
   EXPECT_EQ(VpiPatternOf(nullptr), nullptr);
   EXPECT_EQ(VpiCaseConditionExpr(nullptr), nullptr);
-  EXPECT_TRUE(VpiCaseItemMatchExprs(nullptr).empty());
-  VpiObject stmt;
-  stmt.type = vpiOperation;
-  stmt.written_as_stmt = true;
-  VpiObject item;
-  item.type = vpiCaseItem;
-  item.children = {&stmt};
-  EXPECT_TRUE(VpiCaseItemMatchExprs(&item).empty());
 }
 
 TEST_F(CaseStatementsOfARun, ACaseMatchesItemReachesItsPatterns) {

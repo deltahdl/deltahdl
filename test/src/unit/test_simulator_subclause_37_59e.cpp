@@ -138,6 +138,20 @@ TEST_F(ExpressionsEverywhere, ASliceOfAnArrayHasTheArrayAsParent) {
             VpiObjectOf(By("top.r")));
 }
 
+TEST_F(ExpressionsEverywhere, ASliceOfAQueueIsNoConstantSelect) {
+  Run("module top; logic [7:0] r [0:3]; logic [7:0] q [$];\n"
+      "  logic [7:0] s [0:1]; logic [7:0] t [$];\n"
+      "  initial begin s = r[0:1]; t = q[0:1]; end\n"
+      "endmodule\n");
+  const std::vector<vpiHandle> kSides = InitialRightSides();
+  ASSERT_EQ(kSides.size(), 2U);
+  const int kConstant[] = {1, 0};
+  for (std::size_t n = 0; n < kSides.size(); ++n) {
+    EXPECT_EQ(vpi_get(vpiType, kSides[n]), vpiPartSelect) << n;
+    EXPECT_EQ(vpi_get(vpiConstantSelect, kSides[n]), kConstant[n]) << n;
+  }
+}
+
 constexpr std::string_view kExprKey = "expression-exchange-key";
 
 TEST_F(ExpressionsEverywhere, DISABLED_AProtectedExpressionReportsItsSize) {

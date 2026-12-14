@@ -1,4 +1,3 @@
-#include <cctype>
 #include <cstddef>
 #include <cstdio>
 #include <string>
@@ -117,17 +116,6 @@ VpiHandle VpiCaseConditionExpr(VpiHandle case_stmt) {
     if (VpiIsOperandObject(child)) return child;
   }
   return nullptr;
-}
-
-std::vector<VpiHandle> VpiCaseItemMatchExprs(VpiHandle case_item) {
-  std::vector<VpiHandle> conditions;
-  if (!case_item || case_item->default_case_item) return conditions;
-  for (auto* child : case_item->children) {
-    if (VpiIsCaseItemConditionType(child->type) && !child->written_as_stmt) {
-      conditions.push_back(child);
-    }
-  }
-  return conditions;
 }
 
 int VpiAssignmentOpType(std::string_view assign_operator) {
@@ -355,82 +343,6 @@ VpiHandle VpiTaskFuncStmt(VpiHandle task_func) {
     if (VpiIsScopeBodyStmtObject(child)) return child;
   }
   return nullptr;
-}
-
-std::vector<VpiHandle> VpiMultiConcatOperands(
-    VpiHandle multiplier, const std::vector<VpiHandle>& concat_exprs) {
-  std::vector<VpiHandle> operands;
-  operands.reserve(concat_exprs.size() + 1);
-  operands.push_back(multiplier);
-  operands.insert(operands.end(), concat_exprs.begin(), concat_exprs.end());
-  return operands;
-}
-
-std::vector<VpiHandle> VpiMultiAssignmentPatternOperands(
-    VpiHandle multiplier, const std::vector<VpiHandle>& pattern_exprs) {
-  std::vector<VpiHandle> operands;
-  operands.reserve(pattern_exprs.size() + 1);
-  operands.push_back(multiplier);
-  operands.insert(operands.end(), pattern_exprs.begin(), pattern_exprs.end());
-  return operands;
-}
-
-std::vector<VpiHandle> VpiCastOpOperands(VpiHandle cast_expr) {
-  return {cast_expr};
-}
-
-std::vector<VpiHandle> VpiAssignmentPatternPositionalOperands(
-    int slots, const std::vector<VpiAssignmentPatternEntry>& positioned,
-    VpiHandle default_value) {
-  size_t count = slots > 0 ? static_cast<size_t>(slots) : 0;
-  std::vector<VpiHandle> operands(count, default_value);
-  for (const auto& entry : positioned) {
-    if (entry.position >= 0 && entry.position < slots) {
-      operands[static_cast<size_t>(entry.position)] = entry.value;
-    }
-  }
-  return operands;
-}
-
-bool VpiTypespecAlwaysAvailable(int op_type, bool is_simple_expr,
-                                bool assignment_pattern_has_type_prefix) {
-  if (is_simple_expr) return true;
-  if (op_type == vpiCastOp) return true;
-  if (op_type == vpiAssignmentPatternOp ||
-      op_type == vpiMultiAssignmentPatternOp) {
-    return assignment_pattern_has_type_prefix;
-  }
-  return false;
-}
-
-bool VpiPartSelectConstantSelect(
-    const VpiPartSelectConstantSelectQuery& query) {
-  return query.parent_constant_select && query.parent_array_has_static_bounds &&
-         query.all_range_exprs_constant;
-}
-
-std::string VpiPartSelectParentExpr(std::string_view select_expr) {
-  size_t end = select_expr.size();
-  while (end > 0 &&
-         std::isspace(static_cast<unsigned char>(select_expr[end - 1]))) {
-    --end;
-  }
-  if (end == 0 || select_expr[end - 1] != ']') {
-    return std::string(select_expr.substr(0, end));
-  }
-  int depth = 0;
-  size_t i = end;
-  while (i > 0) {
-    --i;
-    char c = select_expr[i];
-    if (c == ']') {
-      ++depth;
-    } else if (c == '[') {
-      --depth;
-      if (depth == 0) break;
-    }
-  }
-  return std::string(select_expr.substr(0, i));
 }
 
 std::string VpiDecompileJoin(const std::vector<std::string>& pieces) {
