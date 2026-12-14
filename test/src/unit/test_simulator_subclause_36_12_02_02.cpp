@@ -31,11 +31,11 @@ class VpiDefaultCompatibilityMode : public ::testing::Test {
 };
 
 TEST_F(VpiDefaultCompatibilityMode, SettingDefaultModeMakesItCurrent) {
-  EXPECT_EQ(vpi_ctx_.DefaultCompatibilityMode(), 0);
+  EXPECT_EQ(vpi_ctx_.EffectiveCompatibilityMode(false, 0), 0);
 
   EXPECT_TRUE(vpi_ctx_.SetDefaultCompatibilityMode(vpiMode1364v2001));
 
-  EXPECT_EQ(vpi_ctx_.DefaultCompatibilityMode(), vpiMode1364v2001);
+  EXPECT_EQ(vpi_ctx_.EffectiveCompatibilityMode(false, 0), vpiMode1364v2001);
 }
 
 TEST_F(VpiDefaultCompatibilityMode, SecondDifferentSelectionIsRefused) {
@@ -43,7 +43,7 @@ TEST_F(VpiDefaultCompatibilityMode, SecondDifferentSelectionIsRefused) {
 
   EXPECT_FALSE(vpi_ctx_.SetDefaultCompatibilityMode(vpiMode1800v2009));
 
-  EXPECT_EQ(vpi_ctx_.DefaultCompatibilityMode(), vpiMode1364v2001);
+  EXPECT_EQ(vpi_ctx_.EffectiveCompatibilityMode(false, 0), vpiMode1364v2001);
 }
 
 TEST_F(VpiDefaultCompatibilityMode, ReselectingSameModeIsAccepted) {
@@ -51,7 +51,7 @@ TEST_F(VpiDefaultCompatibilityMode, ReselectingSameModeIsAccepted) {
 
   EXPECT_TRUE(vpi_ctx_.SetDefaultCompatibilityMode(vpiMode1800v2005));
 
-  EXPECT_EQ(vpi_ctx_.DefaultCompatibilityMode(), vpiMode1800v2005);
+  EXPECT_EQ(vpi_ctx_.EffectiveCompatibilityMode(false, 0), vpiMode1800v2005);
 }
 
 TEST_F(VpiDefaultCompatibilityMode, SelectingNativeModeStillLocksTheRun) {
@@ -59,7 +59,7 @@ TEST_F(VpiDefaultCompatibilityMode, SelectingNativeModeStillLocksTheRun) {
 
   EXPECT_FALSE(vpi_ctx_.SetDefaultCompatibilityMode(vpiMode1364v2001));
 
-  EXPECT_EQ(vpi_ctx_.DefaultCompatibilityMode(), 0);
+  EXPECT_EQ(vpi_ctx_.EffectiveCompatibilityMode(false, 0), 0);
 }
 
 TEST_F(VpiDefaultCompatibilityMode,

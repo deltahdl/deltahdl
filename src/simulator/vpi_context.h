@@ -202,8 +202,6 @@ class VpiContext {
 
   bool SetDefaultCompatibilityMode(int mode);
 
-  int DefaultCompatibilityMode() const { return default_compat_mode_; }
-
   int EffectiveCompatibilityMode(bool uses_mechanism1,
                                  int mechanism1_mode) const;
 
