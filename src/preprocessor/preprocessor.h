@@ -311,9 +311,6 @@ class Preprocessor {
     return cell_module_names_;
   }
   NetType UnconnectedDrive() const { return unconnected_drive_; }
-  const std::vector<ProtectViewport>& ProtectViewports() const {
-    return protect_viewports_;
-  }
   const std::vector<ProtectRuntimeLicense>& RuntimeLicenses() const {
     return runtime_licenses_;
   }
