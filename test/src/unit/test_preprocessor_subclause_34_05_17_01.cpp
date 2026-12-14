@@ -5,9 +5,8 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_keyword_probe.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_digest_key.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -52,38 +51,49 @@ TEST_F(ProtectDigestKeyMethodSyntaxTest,
   EXPECT_EQ(result.find("rsa pss sha512"), std::string::npos);
 }
 
-ProtectKeywordValue MethodAfter(const std::string& src) {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp(mgr, diag, PreprocConfig{});
-  pp.Preprocess(mgr.AddFile("<test>", src));
-  EXPECT_FALSE(diag.HasErrors()) << src;
-  return pp.ProtectKeywords().ValueOf(kDigestKeyMethodKeyword);
-}
-
 std::string StatesKeyMethod(std::string_view value) {
   std::string directive = "`pragma protect digest_key_method=";
   directive.append(value).append("\n");
   return directive;
 }
 
+std::string UnderDesCbcStatingNoKeyMethod() {
+  return LeavingOutEvery(
+      AlteredDigestEnvelope(StatesKeyMethod("\"des-cbc\""), "des-cbc"),
+      "`pragma protect digest_key_method=");
+}
+
+void ExpectTheDigestReadUnderDesCbc(const std::string& src,
+                                    const std::string& envelope) {
+  KeywordProbe probe(HoldingTheProbeKeyAlone());
+  probe.Read(src);
+  EXPECT_TRUE(probe.Opens(envelope)) << src;
+  EXPECT_TRUE(ReportsTheDigestAltered(probe.diag, envelope)) << src;
+}
+
 TEST(ProtectDigestKeyMethodSyntax,
      TheStringAgainstTheKeywordStatesTheAlgorithm) {
-  EXPECT_EQ(MethodAfter(StatesKeyMethod("\"rsa\"")).value, "rsa");
+  ExpectTheDigestReadUnderDesCbc(StatesKeyMethod("\"des-cbc\""),
+                                 UnderDesCbcStatingNoKeyMethod());
 }
 
 TEST(ProtectDigestKeyMethodSyntax, ABareIdentifierIsOneWrittenThingToo) {
-  EXPECT_EQ(MethodAfter(StatesKeyMethod("rsa")).value, "rsa");
+  KeywordProbe probe(StatesKeyMethod("rsa"));
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_EQ(probe.text.find("rsa"), std::string::npos) << probe.text;
 }
 
 TEST(ProtectDigestKeyMethodSyntax, AListLeavesTheAlgorithmAlreadyStated) {
-  std::string src = StatesKeyMethod("\"rsa\"");
+  std::string src = StatesKeyMethod("\"des-cbc\"");
   src += StatesKeyMethod("(padding=\"pss\")");
-  EXPECT_EQ(MethodAfter(src).value, "rsa");
+  ExpectTheDigestReadUnderDesCbc(src, UnderDesCbcStatingNoKeyMethod());
 }
 
 TEST(ProtectDigestKeyMethodSyntax, AListOnItsOwnStatesNoAlgorithm) {
-  EXPECT_TRUE(MethodAfter(StatesKeyMethod("(padding=\"pss\")")).defaulted);
+  ExpectTheDigestReadUnderDesCbc(
+      StatesKeyMethod("(padding=\"pss\")"),
+      AlteredDigestEnvelope("`pragma protect data_method=\"des-cbc\"\n",
+                            "des-cbc"));
 }
 
 }  // namespace

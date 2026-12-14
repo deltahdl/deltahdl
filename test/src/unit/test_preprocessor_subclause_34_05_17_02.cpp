@@ -7,6 +7,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "helpers_encrypting_run.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
@@ -23,15 +24,6 @@ using namespace delta;
 
 namespace {
 
-ProtectKeywordValue InEffectAfter(const std::string& src) {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp(mgr, diag, PreprocConfig{});
-  pp.Preprocess(mgr.AddFile("<test>", src));
-  EXPECT_FALSE(diag.HasErrors()) << src;
-  return ProtectDigestKeyMethodInEffect(pp.ProtectKeywords());
-}
-
 std::string StatesDataMethod(std::string_view value) {
   std::string text = "`pragma protect data_method=\"";
   text.append(value).append("\"\n");
@@ -44,39 +36,49 @@ std::string StatesDigestKeyMethod(std::string_view value) {
   return text;
 }
 
+void ExpectTheAlterationFound(const std::string& src,
+                              const std::string& envelope) {
+  KeywordProbe probe(HoldingTheProbeKeyAlone());
+  probe.Read(src);
+  EXPECT_TRUE(probe.Opens(envelope)) << src;
+  EXPECT_TRUE(ReportsTheDigestAltered(probe.diag, envelope)) << src;
+}
+
+std::string SealedUnderDesCbcByTheDataCipher() {
+  return AlteredDigestEnvelope(StatesDataMethod("des-cbc"), "des-cbc");
+}
+
 TEST(ProtectDigestKeyMethodDescription, TheStatedAlgorithmStandsInEffect) {
-  ProtectKeywordValue method = InEffectAfter(StatesDigestKeyMethod("rsa"));
-  EXPECT_FALSE(method.defaulted);
-  EXPECT_EQ(method.value, "rsa");
+  ExpectTheAlterationFound(
+      "", AlteredDigestEnvelope(StatesDigestKeyMethod("des-cbc"), "des-cbc"));
 }
 
 TEST(ProtectDigestKeyMethodDescription, TheDataCipherFillsThePlaceLeftEmpty) {
-  ProtectKeywordValue method = InEffectAfter(StatesDataMethod("des-cbc"));
-  EXPECT_TRUE(method.defaulted);
-  EXPECT_EQ(method.value, "des-cbc");
+  ExpectTheAlterationFound("", SealedUnderDesCbcByTheDataCipher());
 }
 
 TEST(ProtectDigestKeyMethodDescription, AnEmptyStringLeavesThePlaceEmpty) {
-  std::string src = StatesDataMethod("des-cbc");
-  src += StatesDigestKeyMethod("");
-  ProtectKeywordValue method = InEffectAfter(src);
-  EXPECT_TRUE(method.defaulted);
-  EXPECT_EQ(method.value, "des-cbc");
+  ExpectTheAlterationFound(StatesDigestKeyMethod(""),
+                           SealedUnderDesCbcByTheDataCipher());
 }
 
 TEST(ProtectDigestKeyMethodDescription,
      TheDataCipherDoesNotDisplaceAStatedOne) {
-  std::string src = StatesDataMethod("des-cbc");
-  src += StatesDigestKeyMethod("rsa");
-  ProtectKeywordValue method = InEffectAfter(src);
-  EXPECT_FALSE(method.defaulted);
-  EXPECT_EQ(method.value, "rsa");
+  ExpectTheAlterationFound(
+      "", AlteredDigestEnvelope(
+              StatesDataMethod("des-cbc") + StatesDigestKeyMethod(kDataMethod),
+              kDataMethod));
 }
 
 TEST(ProtectDigestKeyMethodDescription, StatingNeitherLeavesNoCipher) {
-  ProtectKeywordValue method = InEffectAfter("`pragma protect author=\"a\"\n");
-  EXPECT_TRUE(method.defaulted);
-  EXPECT_TRUE(method.value.empty());
+  std::string envelope = LeavingOutEvery(
+      LeavingOutEvery(
+          AlteredDigestEnvelope(StatesDigestKeyMethod("des-cbc"), "des-cbc"),
+          "`pragma protect digest_key_method="),
+      "`pragma protect data_method=");
+  KeywordProbe probe(HoldingTheProbeKeyAlone());
+  probe.Opens(envelope);
+  EXPECT_FALSE(probe.diag.HasErrors()) << envelope;
 }
 
 constexpr std::string_view kSealedCore = "module ferrite_m; endmodule\n";

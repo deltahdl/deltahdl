@@ -9,9 +9,12 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "helpers_encrypting_run.h"
+#include "helpers_protect_block_lines.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
+#include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_keywords.h"
+#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -44,16 +47,60 @@ inline std::string ProbeEnvelope() {
   return EncryptingRun(region, kProbeKey);
 }
 
-inline std::string ProbeEnvelopeLeavingOut(std::string_view directive) {
-  std::string envelope = ProbeEnvelope();
-  size_t at = envelope.find(directive);
+inline std::string LeavingOutEvery(std::string text,
+                                   std::string_view directive) {
+  size_t at = text.find(directive);
   if (at == std::string::npos) {
-    ADD_FAILURE() << "the probe envelope writes no " << directive;
+    ADD_FAILURE() << "no " << directive << " is written in " << text;
+    return text;
+  }
+  while (at != std::string::npos) {
+    size_t ends = text.find('\n', at);
+    text.erase(at, ends == std::string::npos ? ends : ends + 1 - at);
+    at = text.find(directive, at);
+  }
+  return text;
+}
+
+inline std::string ProbeEnvelopeLeavingOut(std::string_view directive) {
+  return LeavingOutEvery(ProbeEnvelope(), directive);
+}
+
+inline constexpr std::string_view kDigestBlockRequest =
+    "`pragma protect digest_block\n";
+
+inline std::string AlteredDigestEnvelope(std::string_view described,
+                                         std::string_view sealed_under) {
+  std::string region(described);
+  region.append("`pragma protect begin\n").append(kDigestBlockRequest);
+  region.append(kProbeDesign).append("\n`pragma protect end\n");
+  std::string envelope = EncryptingRun(region, kProbeKey);
+  ProtectBlockLine line = ProtectBlockLineAfter(envelope, kDigestBlockRequest);
+  std::string bytes;
+  std::string digest;
+  if (line.from == std::string::npos ||
+      !DecodeProtectBlock(
+          std::string_view(envelope).substr(line.from, line.size),
+          kBlockEnctype, &bytes) ||
+      !DecryptProtectedBlock(bytes, kProbeKey, &digest, sealed_under) ||
+      digest.empty()) {
+    ADD_FAILURE() << "no digest block opens under " << sealed_under << " in "
+                  << envelope;
     return envelope;
   }
-  size_t ends = envelope.find('\n', at);
-  envelope.erase(at, ends == std::string::npos ? ends : ends + 1 - at);
+  digest[0] = static_cast<char>(digest[0] ^ 1);
+  envelope.replace(
+      line.from, line.size,
+      EncryptProtectedRegion(digest, kProbeKey, kBlockEnctype, sealed_under));
   return envelope;
+}
+
+inline ::testing::AssertionResult ReportsTheDigestAltered(
+    const DiagEngine& diag, std::string_view envelope) {
+  return ReportedError(
+      diag.Diagnostics(),
+      "protect pragma digest block disagrees with the block it follows",
+      LineHolding(envelope, "`pragma protect digest_block") + 1, "34.5.22");
 }
 
 inline PreprocConfig HoldingTheProbeKeyAlone() {
