@@ -67,10 +67,6 @@ constexpr int kCbEndOfCompile = cbEndOfCompile;
 constexpr int kCbStartOfSimulation = cbStartOfSimulation;
 constexpr int kCbError = cbError;
 constexpr int kCbPLIError = cbPLIError;
-constexpr int kCbStartOfSave = cbStartOfSave;
-constexpr int kCbEndOfSave = cbEndOfSave;
-constexpr int kCbStartOfRestart = cbStartOfRestart;
-constexpr int kCbEndOfRestart = cbEndOfRestart;
 constexpr int kCbInteractiveScopeChange = cbInteractiveScopeChange;
 constexpr int kCbUnresolvedSystf = cbUnresolvedSystf;
 
