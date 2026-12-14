@@ -10,7 +10,6 @@
 
 #include "common/types.h"
 #include "simulator/vpi_constants.h"
-#include "simulator/vpi_model_helpers2.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
