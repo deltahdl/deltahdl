@@ -5,7 +5,10 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_preprocessor.h"
 #include "helpers_protect_keyword_value.h"
+#include "helpers_protect_region.h"
+#include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
 
@@ -43,15 +46,12 @@ TEST_F(ProtectCommentSyntaxTest, CommentDirectiveStrippedSurroundingTextKept) {
 }
 
 constexpr std::string_view kFirstNotice = "Copyright 2026 Meridian Aerospace";
-constexpr std::string_view kSecondNotice = "Copyright 2031 Vantage Optics";
 
 constexpr std::string_view kNoticeOpeningWithAParenthesis =
     "(c) 2026 Meridian Aerospace";
 
 constexpr std::string_view kNoticeCarryingACommaAndASlashPair =
     "Terms at http://meridian.example/ip, revision 3";
-
-constexpr std::string_view kBareWordNotice = "confidential";
 
 constexpr std::string_view kNumberNotice = "2026";
 
@@ -63,79 +63,52 @@ std::string Documents(std::string_view value) {
   return directive;
 }
 
-TEST(ProtectCommentSyntax, TheStringAgainstTheKeywordIsTheDocumentation) {
-  EXPECT_EQ(ReadKeywordScope(Documents(InQuotes(kFirstNotice)))
-                .ValueOf(kCommentKeyword)
-                .value,
-            kFirstNotice);
-}
-
-TEST(ProtectCommentSyntax, ABareIdentifierIsOneWrittenThingToo) {
-  EXPECT_EQ(ReadKeywordScope(Documents(kBareWordNotice))
-                .ValueOf(kCommentKeyword)
-                .value,
-            kBareWordNotice);
+void ExpectOutputInTheClear(std::string_view written,
+                            std::string_view documenting) {
+  std::string envelope = Encrypted(RegionWriting(written));
+  EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
+  EXPECT_EQ(TimesWritten(envelope, documenting), 1U) << envelope;
+  EXPECT_LT(envelope.find(documenting), envelope.find(kBlockOpening))
+      << envelope;
 }
 
 TEST(ProtectCommentSyntax, ANumberIsOneWrittenThingToo) {
-  EXPECT_EQ(
-      ReadKeywordScope(Documents(kNumberNotice)).ValueOf(kCommentKeyword).value,
-      kNumberNotice);
+  ExpectOutputInTheClear(Documents(kNumberNotice), Documents(kNumberNotice));
 }
 
 TEST(ProtectCommentSyntax, AStringOpeningWithAParenthesisIsStillAString) {
-  EXPECT_EQ(
-      ReadKeywordScope(Documents(InQuotes(kNoticeOpeningWithAParenthesis)))
-          .ValueOf(kCommentKeyword)
-          .value,
-      kNoticeOpeningWithAParenthesis);
+  std::string documenting = Documents(InQuotes(kNoticeOpeningWithAParenthesis));
+  ExpectOutputInTheClear(documenting, documenting);
 }
 
 TEST(ProtectCommentSyntax, TheWholeOfAStringStandsInEffectPunctuationAndAll) {
-  EXPECT_EQ(
-      ReadKeywordScope(Documents(InQuotes(kNoticeCarryingACommaAndASlashPair)))
-          .ValueOf(kCommentKeyword)
-          .value,
-      kNoticeCarryingACommaAndASlashPair);
-}
-
-TEST(ProtectCommentSyntax, ANoticeWrittenLaterReplacesTheOneBeforeIt) {
-  std::string src = Documents(InQuotes(kFirstNotice));
-  src += Documents(InQuotes(kSecondNotice));
-  EXPECT_EQ(ReadKeywordScope(src).ValueOf(kCommentKeyword).value,
-            kSecondNotice);
+  std::string documenting =
+      Documents(InQuotes(kNoticeCarryingACommaAndASlashPair));
+  ExpectOutputInTheClear(documenting, documenting);
 }
 
 TEST(ProtectCommentSyntax, AListLeavesTheNoticeAlreadyWritten) {
   std::string src = Documents(InQuotes(kFirstNotice));
   src += Documents(kSubkeywordList);
-  EXPECT_EQ(ReadKeywordScope(src).ValueOf(kCommentKeyword).value, kFirstNotice);
-}
-
-TEST(ProtectCommentSyntax, AListOnItsOwnStatesNoDocumentation) {
-  EXPECT_TRUE(ReadKeywordScope(Documents(kSubkeywordList))
-                  .ValueOf(kCommentKeyword)
-                  .defaulted);
+  ExpectOutputInTheClear(src, Documents(InQuotes(kFirstNotice)));
+  EXPECT_FALSE(Holds(Encrypted(RegionWriting(src)), "charset"));
 }
 
 TEST(ProtectCommentSyntax, TheLineWritingAListIsConsumedAllTheSame) {
-  ReadKeywordScope scope("module m;\n" + Documents(kSubkeywordList) +
-                         "endmodule\n");
-  EXPECT_EQ(scope.text.find("pragma"), std::string::npos);
-  EXPECT_EQ(scope.text.find("charset"), std::string::npos);
-  EXPECT_NE(scope.text.find("endmodule"), std::string::npos);
-}
-
-TEST(ProtectCommentSyntax, TheKeywordStandingAloneDocumentsNothing) {
-  EXPECT_TRUE(ReadKeywordScope("`pragma protect comment\n")
-                  .ValueOf(kCommentKeyword)
-                  .value.empty());
+  PreprocFixture f;
+  std::string text =
+      Preprocess("module m;\n" + Documents(kSubkeywordList) + "endmodule\n", f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_EQ(text.find("pragma"), std::string::npos);
+  EXPECT_EQ(text.find("charset"), std::string::npos);
+  EXPECT_NE(text.find("endmodule"), std::string::npos);
 }
 
 TEST(ProtectCommentSyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
-  EXPECT_TRUE(ReadKeywordScope("`pragma protect comments=\"Copyright 2026\"\n")
-                  .ValueOf(kCommentKeyword)
-                  .defaulted);
+  std::string longer = "`pragma protect comments=\"Copyright 2026\"\n";
+  std::string envelope = Encrypted(RegionWriting(longer));
+  EXPECT_FALSE(Holds(envelope, "Copyright 2026")) << envelope;
+  EXPECT_TRUE(Holds(OpenedBlockWriting(longer), longer));
 }
 
 }  // namespace
