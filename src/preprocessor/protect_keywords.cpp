@@ -15,40 +15,39 @@
 namespace delta {
 namespace {
 
-constexpr ProtectPragmaKeyword kProtectPragmaKeywords[] = {
-    {"begin", "starts an envelope for encryption"},
-    {"end", "finishes an envelope for encryption"},
-    {"begin_protected", "starts an envelope for decryption"},
-    {"end_protected", "finishes an envelope for decryption"},
-    {"author", "names who wrote the design an envelope carries"},
-    {"author_info", "carries anything further about that author"},
-    {"encrypt_agent", "names the service that performed the encryption"},
-    {"encrypt_agent_info", "carries anything further about that service"},
-    {"encoding", "gives the coding scheme the encrypted data are written in"},
-    {"data_keyowner", "names who holds the key that encrypts the data"},
-    {"data_method", "names the algorithm that encrypts the data"},
-    {"data_keyname", "names the key that encrypts the data"},
-    {"data_public_key", "gives the public key that encrypts the data"},
-    {"data_decrypt_key", "gives the session key for the data"},
-    {"data_block", "starts an encoded block holding the encrypted data"},
-    {"digest_keyowner", "names who holds the key that encrypts the digest"},
-    {"digest_key_method", "names the algorithm that encrypts the digest key"},
-    {"digest_keyname", "names the key that encrypts the digest"},
-    {"digest_public_key", "gives the public key that encrypts the digest"},
-    {"digest_decrypt_key", "gives the session key for the digest"},
-    {"digest_method", "names the algorithm that computes the digest"},
-    {"digest_block", "gives a digest the data can be checked against"},
-    {"key_keyowner", "names who holds the key that encrypts the keys"},
-    {"key_method", "names the algorithm that encrypts the keys"},
-    {"key_keyname", "names the key that encrypts the keys"},
-    {"key_public_key", "gives the public key that encrypts the keys"},
-    {"key_block", "starts an encoded block holding the key data"},
-    {kDecryptLicenseKeyword, "states what a decryption is licensed on"},
-    {kRuntimeLicenseKeyword, "states what a simulation is licensed on"},
-    {kCommentKeyword,
-     "carries documentation that nothing goes on to interpret"},
-    {kResetKeyword, "puts the protect pragma keywords back to their defaults"},
-    {"viewport", "widens the access a decryption envelope allows into itself"},
+constexpr std::string_view kProtectPragmaKeywords[] = {
+    "begin",
+    "end",
+    "begin_protected",
+    "end_protected",
+    "author",
+    "author_info",
+    "encrypt_agent",
+    "encrypt_agent_info",
+    "encoding",
+    "data_keyowner",
+    "data_method",
+    "data_keyname",
+    "data_public_key",
+    "data_decrypt_key",
+    "data_block",
+    "digest_keyowner",
+    "digest_key_method",
+    "digest_keyname",
+    "digest_public_key",
+    "digest_decrypt_key",
+    "digest_method",
+    "digest_block",
+    "key_keyowner",
+    "key_method",
+    "key_keyname",
+    "key_public_key",
+    "key_block",
+    kDecryptLicenseKeyword,
+    kRuntimeLicenseKeyword,
+    kCommentKeyword,
+    kResetKeyword,
+    "viewport",
 };
 
 constexpr std::string_view kKeyDesignationKeywords[] = {
@@ -94,18 +93,7 @@ ProtectKeyAgreement DesignationsAgree(const ProtectKeyList& keys,
   return ProtectKeyAgreement::kDifferentKeys;
 }
 
-const ProtectPragmaKeyword* FindProtectPragmaKeyword(std::string_view name) {
-  for (const ProtectPragmaKeyword& keyword : kProtectPragmaKeywords) {
-    if (keyword.name == name) return &keyword;
-  }
-  return nullptr;
-}
-
 }  // namespace
-
-std::span<const ProtectPragmaKeyword> ProtectPragmaKeywords() {
-  return kProtectPragmaKeywords;
-}
 
 constexpr std::string_view kStringValuedKeywords[] = {
     kAuthorKeyword,           kAuthorInfoKeyword,     kEncryptAgentKeyword,
@@ -130,13 +118,7 @@ bool IsProtectStringValuedKeyword(std::string_view name) {
 }
 
 bool IsProtectPragmaKeyword(std::string_view name) {
-  return FindProtectPragmaKeyword(name) != nullptr;
-}
-
-std::string_view ProtectPragmaKeywordDescription(std::string_view name) {
-  const ProtectPragmaKeyword* keyword = FindProtectPragmaKeyword(name);
-  if (keyword == nullptr) return {};
-  return keyword->description;
+  return IsOneOf(kProtectPragmaKeywords, name);
 }
 
 std::string_view ProtectPragmaValueBody(std::string_view value) {

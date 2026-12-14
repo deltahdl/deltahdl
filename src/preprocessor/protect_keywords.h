@@ -8,18 +8,9 @@
 
 namespace delta {
 
-struct ProtectPragmaKeyword {
-  std::string_view name;
-  std::string_view description;
-};
-
-std::span<const ProtectPragmaKeyword> ProtectPragmaKeywords();
-
 bool IsProtectPragmaKeyword(std::string_view name);
 
 bool IsProtectStringValuedKeyword(std::string_view name);
-
-std::string_view ProtectPragmaKeywordDescription(std::string_view name);
 
 std::string_view ProtectPragmaValueBody(std::string_view value);
 

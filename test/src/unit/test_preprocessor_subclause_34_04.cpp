@@ -15,14 +15,38 @@
 using namespace delta;
 namespace {
 
-std::string TabulatedNames() {
-  std::string names;
-  for (const ProtectPragmaKeyword& keyword : ProtectPragmaKeywords()) {
-    if (!names.empty()) names += ' ';
-    names.append(keyword.name);
-  }
-  return names;
-}
+constexpr std::string_view kTabulatedNames[] = {"begin",
+                                                "end",
+                                                "begin_protected",
+                                                "end_protected",
+                                                "author",
+                                                "author_info",
+                                                "encrypt_agent",
+                                                "encrypt_agent_info",
+                                                "encoding",
+                                                "data_keyowner",
+                                                "data_method",
+                                                "data_keyname",
+                                                "data_public_key",
+                                                "data_decrypt_key",
+                                                "data_block",
+                                                "digest_keyowner",
+                                                "digest_key_method",
+                                                "digest_keyname",
+                                                "digest_public_key",
+                                                "digest_decrypt_key",
+                                                "digest_method",
+                                                "digest_block",
+                                                "key_keyowner",
+                                                "key_method",
+                                                "key_keyname",
+                                                "key_public_key",
+                                                "key_block",
+                                                "decrypt_license",
+                                                "runtime_license",
+                                                "comment",
+                                                "reset",
+                                                "viewport"};
 
 constexpr std::string_view kAuthorKey = "acme-exchange-key";
 
@@ -62,22 +86,9 @@ struct ReadBackWithKey {
   }
 };
 
-TEST(ProtectPragmaDirectives, TheTabulatedNamesAreTheOnesTheTableLists) {
-  EXPECT_EQ(TabulatedNames(),
-            "begin end begin_protected end_protected author author_info "
-            "encrypt_agent encrypt_agent_info encoding data_keyowner "
-            "data_method data_keyname data_public_key data_decrypt_key "
-            "data_block digest_keyowner digest_key_method digest_keyname "
-            "digest_public_key digest_decrypt_key digest_method digest_block "
-            "key_keyowner key_method key_keyname key_public_key key_block "
-            "decrypt_license runtime_license comment reset viewport");
-}
-
-TEST(ProtectPragmaDirectives, EveryTabulatedNameCarriesWhatItDoes) {
-  for (const ProtectPragmaKeyword& keyword : ProtectPragmaKeywords()) {
-    EXPECT_TRUE(IsProtectPragmaKeyword(keyword.name)) << keyword.name;
-    EXPECT_FALSE(ProtectPragmaKeywordDescription(keyword.name).empty())
-        << keyword.name;
+TEST(ProtectPragmaDirectives, EveryNameTheTableListsIsAKeyword) {
+  for (std::string_view name : kTabulatedNames) {
+    EXPECT_TRUE(IsProtectPragmaKeyword(name)) << name;
   }
 }
 
@@ -109,12 +120,10 @@ std::string SourceWriting(std::string_view keyword) {
 }
 
 TEST(ProtectPragmaDirectives, EveryTabulatedNameIsAppliedFromASource) {
-  for (const ProtectPragmaKeyword& keyword : ProtectPragmaKeywords()) {
-    DirectiveRun run(SourceWriting(keyword.name));
-    EXPECT_FALSE(run.diag.HasErrors()) << keyword.name;
-    EXPECT_EQ(run.ValueOf(keyword.name).defaulted,
-              !WrittenWithAValue(keyword.name))
-        << keyword.name;
+  for (std::string_view name : kTabulatedNames) {
+    DirectiveRun run(SourceWriting(name));
+    EXPECT_FALSE(run.diag.HasErrors()) << name;
+    EXPECT_EQ(run.ValueOf(name).defaulted, !WrittenWithAValue(name)) << name;
   }
 }
 
@@ -202,7 +211,6 @@ TEST(ProtectPragmaDirectives, AValuesOwnNameIsNotAppliedAsAKeyword) {
 TEST(ProtectPragmaDirectives, ThePragmaNameIsNotOneOfTheKeywords) {
   EXPECT_FALSE(IsProtectPragmaKeyword("protect"));
   EXPECT_FALSE(IsProtectPragmaKeyword("pragma"));
-  EXPECT_TRUE(ProtectPragmaKeywordDescription("protect").empty());
 }
 
 TEST(ProtectPragmaDirectives, OneNameWithTwoExpressionsDoesTwoThings) {
@@ -402,12 +410,10 @@ TEST(ProtectPragmaDirectives, EveryKeywordNeverWrittenHasItsDefault) {
       "  wire w;\n"
       "`pragma protect end_protected\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  for (const ProtectPragmaKeyword& keyword : ProtectPragmaKeywords()) {
-    if (keyword.name == "begin_protected" || keyword.name == "end_protected") {
-      continue;
-    }
-    EXPECT_TRUE(run.ValueOf(keyword.name).defaulted) << keyword.name;
-    EXPECT_EQ(run.ValueOf(keyword.name).value, "") << keyword.name;
+  for (std::string_view name : kTabulatedNames) {
+    if (name == "begin_protected" || name == "end_protected") continue;
+    EXPECT_TRUE(run.ValueOf(name).defaulted) << name;
+    EXPECT_EQ(run.ValueOf(name).value, "") << name;
   }
 }
 
