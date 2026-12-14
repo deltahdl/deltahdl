@@ -32,7 +32,7 @@ struct EnvelopeEncryptionState;
 class EnvelopeEncryptor {
  public:
   EnvelopeEncryptor(std::string_view exchange_key, const ProtectKeyList& keys,
-                    DiagEngine* diag);
+                    DiagEngine& diag);
   ~EnvelopeEncryptor();
   EnvelopeEncryptor(const EnvelopeEncryptor&) = delete;
   EnvelopeEncryptor& operator=(const EnvelopeEncryptor&) = delete;

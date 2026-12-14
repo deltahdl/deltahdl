@@ -372,7 +372,7 @@ TEST(EnvelopeEncryption, TheKeywordScopeCarriesFromOneTextToTheNext) {
   keys.Add({"acme", "k1", "acme-key-one"});
   SourceManager mgr;
   DiagEngine diag(mgr);
-  EnvelopeEncryptor encryptor("", keys, &diag);
+  EnvelopeEncryptor encryptor("", keys, diag);
   const std::string kNames =
       "`pragma protect data_keyowner=\"acme\", data_keyname=\"k1\"\n";
   const std::string kRegion =
@@ -390,7 +390,7 @@ TEST(EnvelopeEncryption, TheKeywordScopeCarriesFromOneTextToTheNext) {
 TEST(EnvelopeEncryption, ARegionOpenedInOneTextClosesInTheNext) {
   SourceManager mgr;
   DiagEngine diag(mgr);
-  EnvelopeEncryptor encryptor("exchange", ProtectKeyList(), &diag);
+  EnvelopeEncryptor encryptor("exchange", ProtectKeyList(), diag);
   const std::string kOpens = "`pragma protect begin\n  initial secret = 1;\n";
   const std::string kCloses =
       "`pragma protect end\nmodule after_m; endmodule\n";
@@ -407,7 +407,7 @@ TEST(EnvelopeEncryption, ARegionOpenedInOneTextClosesInTheNext) {
 TEST(EnvelopeEncryption, ARegionLeftOpenGoesBackWhenTheRunFinishes) {
   SourceManager mgr;
   DiagEngine diag(mgr);
-  EnvelopeEncryptor encryptor("exchange", ProtectKeyList(), &diag);
+  EnvelopeEncryptor encryptor("exchange", ProtectKeyList(), diag);
   const std::string kOpens = "`pragma protect begin\n  initial secret = 1;\n";
   EXPECT_EQ(encryptor.Encrypt(kOpens, mgr.AddFile("a.sv", kOpens)), "");
   EXPECT_EQ(encryptor.Finish(), kOpens);

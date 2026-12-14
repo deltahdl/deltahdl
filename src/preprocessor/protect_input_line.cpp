@@ -155,32 +155,32 @@ bool PreviouslyProtectedBlock::Contains(std::string_view line) {
   return depth_ > 0;
 }
 
-void ReportNestedRegion(const DelimiterMatch& delimiter, DiagEngine* diag,
+void ReportNestedRegion(const DelimiterMatch& delimiter, DiagEngine& diag,
                         SourceLoc loc) {
-  if (diag != nullptr && delimiter.kind == EnvelopeDelimiter::kBegin) {
-    diag->Error(loc,
-                "protect pragma begin expression opens a region inside a "
-                "begin-end block that is still open",
-                Subclause("34.5.1"));
+  if (delimiter.kind == EnvelopeDelimiter::kBegin) {
+    diag.Error(loc,
+               "protect pragma begin expression opens a region inside a "
+               "begin-end block that is still open",
+               Subclause("34.5.1"));
   }
 }
 
 InputLine ReadInputLine(std::string_view line, PreviouslyProtectedBlock* block,
-                        DiagEngine* diag, SourceLoc loc) {
+                        DiagEngine& diag, SourceLoc loc) {
   if (block->Contains(line)) {
     return {true, {EnvelopeDelimiter::kNone, {}}};
   }
-  if (diag != nullptr && NamesKeyword(line, kDataBlockKeyword)) {
-    diag->Error(loc,
-                "protect pragma data_block is written where no previously "
-                "generated begin_protected-end_protected block contains it",
-                Subclause("34.5.15"));
+  if (NamesKeyword(line, kDataBlockKeyword)) {
+    diag.Error(loc,
+               "protect pragma data_block is written where no previously "
+               "generated begin_protected-end_protected block contains it",
+               Subclause("34.5.15"));
   }
-  if (diag != nullptr && NamesKeyword(line, kKeyBlockKeyword)) {
-    diag->Error(loc,
-                "protect pragma key_block is written where no previously "
-                "generated begin_protected-end_protected block contains it",
-                Subclause("34.5.27"));
+  if (NamesKeyword(line, kKeyBlockKeyword)) {
+    diag.Error(loc,
+               "protect pragma key_block is written where no previously "
+               "generated begin_protected-end_protected block contains it",
+               Subclause("34.5.27"));
   }
   return {false, DelimiterOfLine(line)};
 }

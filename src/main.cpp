@@ -376,7 +376,7 @@ int RunEnvelopeEncryption(const delta::CliOptions& opts,
                           delta::SourceManager& src_mgr,
                           delta::DiagEngine& diag) {
   delta::EnvelopeEncryptor encryptor(opts.protect.exchange_key,
-                                     opts.protect.keys, &diag);
+                                     opts.protect.keys, diag);
   for (const auto& path : opts.source_files) {
     std::optional<std::string> content = delta::ReadSource(path);
     if (!content) return 1;

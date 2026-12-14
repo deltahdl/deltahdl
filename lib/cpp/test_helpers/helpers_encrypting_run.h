@@ -24,7 +24,7 @@ inline std::string EncryptingRun(std::string_view source_text,
     diag = &own_diag;
     file_id = own_mgr.AddFile("<test>", std::string(source_text));
   }
-  EnvelopeEncryptor encryptor(exchange_key, keys, diag);
+  EnvelopeEncryptor encryptor(exchange_key, keys, *diag);
   std::string written = encryptor.Encrypt(source_text, file_id);
   written.append(encryptor.Finish());
   return written;

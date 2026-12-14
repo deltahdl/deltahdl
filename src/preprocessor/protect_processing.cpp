@@ -37,8 +37,7 @@ struct ReadRegion {
 namespace {
 
 void ReportUnprovidedDataMethod(const RegionKeyReader& in_effect,
-                                DiagEngine* diag, uint32_t file_id) {
-  if (diag == nullptr) return;
+                                DiagEngine& diag, uint32_t file_id) {
   std::string_view stated = ProtectPragmaValueBody(in_effect.data_method);
   if (stated.empty() || stated == kDataMethod || stated == kDesCbcMethod) {
     return;
@@ -50,8 +49,8 @@ void ReportUnprovidedDataMethod(const RegionKeyReader& in_effect,
   message.append(
       ", which IEEE 1800-2023 Table 34-3 does not require of every "
       "implementation");
-  diag->Error(LineOf(file_id, in_effect.data_method_line), message,
-              Subclause("34.5.11.2"));
+  diag.Error(LineOf(file_id, in_effect.data_method_line), message,
+             Subclause("34.5.11.2"));
 }
 
 bool LiftedIntoTheClear(std::string_view line, bool previously_protected) {
@@ -157,8 +156,8 @@ ProtectKeyBlockRequests DesignatedKeyBlocks(const RegionKeyNames& names,
 }
 
 void ReportUnavailableDigestMethod(const RegionKeyReader& in_effect,
-                                   DiagEngine* diag, uint32_t file_id) {
-  if (diag == nullptr || !in_effect.digest_requested) return;
+                                   DiagEngine& diag, uint32_t file_id) {
+  if (!in_effect.digest_requested) return;
   std::string_view stated = ProtectPragmaValueBody(in_effect.digest_method);
   if (stated.empty() || ProtectDigestIsAvailable(stated)) return;
   std::string message(
@@ -168,14 +167,14 @@ void ReportUnavailableDigestMethod(const RegionKeyReader& in_effect,
   message.append(
       ", which IEEE 1800-2023 Table 34-4 does not require of every "
       "implementation");
-  diag->Error(LineOf(file_id, in_effect.digest_method_line), message,
-              Subclause("34.5.21.2"));
+  diag.Error(LineOf(file_id, in_effect.digest_method_line), message,
+             Subclause("34.5.21.2"));
 }
 
 void ReportUnprovidedKeyMethod(const RegionKeyReader& in_effect,
-                               const RegionEncryption& how, DiagEngine* diag,
+                               const RegionEncryption& how, DiagEngine& diag,
                                uint32_t file_id) {
-  if (diag == nullptr || how.key_blocks.directives.empty()) return;
+  if (how.key_blocks.directives.empty()) return;
   std::string_view stated = ProtectPragmaValueBody(in_effect.key_method);
   if (stated.empty() || stated == kDataMethod || stated == kDesCbcMethod) {
     return;
@@ -187,39 +186,38 @@ void ReportUnprovidedKeyMethod(const RegionKeyReader& in_effect,
   message.append(
       ", which IEEE 1800-2023 Table 34-3 does not require of every "
       "implementation");
-  diag->Error(LineOf(file_id, in_effect.key_method_line), message,
-              Subclause("34.5.24.2"));
+  diag.Error(LineOf(file_id, in_effect.key_method_line), message,
+             Subclause("34.5.24.2"));
 }
 
 void ReportKeynamesReachingNoKey(const RegionKeyReader& in_effect,
-                                 const ProtectKeyList& keys, DiagEngine* diag,
+                                 const ProtectKeyList& keys, DiagEngine& diag,
                                  uint32_t file_id) {
-  if (diag == nullptr) return;
   const RegionKeyNames& names = in_effect.names;
   std::string_view data_owner = ProtectPragmaValueBody(names.data_keyowner);
   if (ProtectKeynameReachesNoKey(keys, data_owner,
                                  ProtectPragmaValueBody(names.data_keyname))) {
-    diag->Error(LineOf(file_id, in_effect.data_keyname_line),
-                "protect pragma data_keyname names no key held by the "
-                "data_keyowner in effect",
-                Subclause("34.5.12"));
+    diag.Error(LineOf(file_id, in_effect.data_keyname_line),
+               "protect pragma data_keyname names no key held by the "
+               "data_keyowner in effect",
+               Subclause("34.5.12"));
   }
   std::string_view digest_owner = ProtectPragmaValueBody(names.digest_keyowner);
   if (digest_owner.empty()) digest_owner = data_owner;
   if (ProtectKeynameReachesNoKey(
           keys, digest_owner, ProtectPragmaValueBody(names.digest_keyname))) {
-    diag->Error(LineOf(file_id, in_effect.digest_keyname_line),
-                "protect pragma digest_keyname names no key held by the "
-                "digest_keyowner in effect",
-                Subclause("34.5.18"));
+    diag.Error(LineOf(file_id, in_effect.digest_keyname_line),
+               "protect pragma digest_keyname names no key held by the "
+               "digest_keyowner in effect",
+               Subclause("34.5.18"));
   }
   if (ProtectKeynameReachesNoKey(keys,
                                  ProtectPragmaValueBody(names.key_keyowner),
                                  ProtectPragmaValueBody(names.key_keyname))) {
-    diag->Error(LineOf(file_id, in_effect.key_keyname_line),
-                "protect pragma key_keyname names no key held by the "
-                "key_keyowner in effect",
-                Subclause("34.5.25"));
+    diag.Error(LineOf(file_id, in_effect.key_keyname_line),
+               "protect pragma key_keyname names no key held by the "
+               "key_keyowner in effect",
+               Subclause("34.5.25"));
   }
 }
 
@@ -314,41 +312,38 @@ std::string ClosedRegionText(const ReadRegion& region,
 
 void ReportClosedRegion(const RegionKeyReader& in_effect,
                         const RegionEncryption& how, const ProtectKeyList& keys,
-                        DiagEngine* diag, SourceLoc opened) {
-  if (diag != nullptr && how.key.empty()) {
-    diag->Error(opened,
-                "protect pragma encryption envelope has no key to be "
-                "encrypted under, so it is written out unencrypted",
-                Subclause("34.3.1"));
+                        DiagEngine& diag, SourceLoc opened) {
+  if (how.key.empty()) {
+    diag.Error(opened,
+               "protect pragma encryption envelope has no key to be "
+               "encrypted under, so it is written out unencrypted",
+               Subclause("34.3.1"));
   }
   uint32_t file_id = opened.file_id;
-  if (diag != nullptr && how.key_blocks.data_changed_line != 0) {
-    diag->Error(LineOf(file_id, how.key_blocks.data_changed_line),
-                "protect pragma data decryption expressions change value "
-                "between the key_block pragma expressions of one encryption "
-                "envelope",
-                Subclause("34.5.27"));
+  if (how.key_blocks.data_changed_line != 0) {
+    diag.Error(LineOf(file_id, how.key_blocks.data_changed_line),
+               "protect pragma data decryption expressions change value "
+               "between the key_block pragma expressions of one encryption "
+               "envelope",
+               Subclause("34.5.27"));
   }
   ReportUnprovidedDataMethod(in_effect, diag, file_id);
   ReportUnavailableDigestMethod(in_effect, diag, file_id);
   ReportUnprovidedKeyMethod(in_effect, how, diag, file_id);
   ReportKeynamesReachingNoKey(in_effect, keys, diag, file_id);
-  if (diag == nullptr) return;
-  ReportRepeatedDesignations(in_effect, diag, opened);
-  ReportDisagreeingDesignations(in_effect.names, keys, diag, opened);
+  ReportRepeatedDesignations(in_effect, &diag, opened);
+  ReportDisagreeingDesignations(in_effect.names, keys, &diag, opened);
 }
 
 bool SetAsideRejectedPragmaLine(std::string_view line, SourceLoc loc,
-                                bool in_envelope, DiagEngine* diag,
+                                bool in_envelope, DiagEngine& diag,
                                 std::string* transformed) {
   std::string_view body;
   if (!ProtectPragmaLine(line, &body) || body.contains('`')) return false;
   std::string text = std::string(kProtectPragmaName) + " " + std::string(body);
   std::string_view error = ReadPragmaDirective(text).error;
   if (error.empty()) return false;
-  if (diag != nullptr) {
-    diag->Error(loc, std::string(error), Subclause("22.11"));
-  }
+  diag.Error(loc, std::string(error), Subclause("22.11"));
   if (!in_envelope) transformed->append(line);
   return true;
 }
@@ -358,7 +353,7 @@ bool SetAsideRejectedPragmaLine(std::string_view line, SourceLoc loc,
 struct EnvelopeEncryptionState {
   std::string exchange_key;
   ProtectKeyList keys;
-  DiagEngine* diag = nullptr;
+  DiagEngine& diag;
   ReadRegion region;
   RegionKeyReader in_effect;
   PreviouslyProtectedBlock previously_protected;
@@ -448,12 +443,16 @@ void EncryptLine(EnvelopeEncryptionState& state, std::string_view line,
 
 EnvelopeEncryptor::EnvelopeEncryptor(std::string_view exchange_key,
                                      const ProtectKeyList& keys,
-                                     DiagEngine* diag)
-    : state_(std::make_unique<EnvelopeEncryptionState>()) {
-  state_->exchange_key = std::string(exchange_key);
-  state_->keys = keys;
-  state_->diag = diag;
-}
+                                     DiagEngine& diag)
+    : state_(std::make_unique<EnvelopeEncryptionState>(
+          EnvelopeEncryptionState{.exchange_key = std::string(exchange_key),
+                                  .keys = keys,
+                                  .diag = diag,
+                                  .region = {},
+                                  .in_effect = {},
+                                  .previously_protected = {},
+                                  .in_envelope = false,
+                                  .in_block_comment = false})) {}
 
 EnvelopeEncryptor::~EnvelopeEncryptor() = default;
 

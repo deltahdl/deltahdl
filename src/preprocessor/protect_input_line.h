@@ -53,10 +53,10 @@ struct InputLine {
   DelimiterMatch delimiter;
 };
 
-void ReportNestedRegion(const DelimiterMatch& delimiter, DiagEngine* diag,
+void ReportNestedRegion(const DelimiterMatch& delimiter, DiagEngine& diag,
                         SourceLoc loc);
 
 InputLine ReadInputLine(std::string_view line, PreviouslyProtectedBlock* block,
-                        DiagEngine* diag, SourceLoc loc);
+                        DiagEngine& diag, SourceLoc loc);
 
 }  // namespace delta
