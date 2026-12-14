@@ -105,33 +105,6 @@ TEST(ThreadModel, AnotherRelationIsNotTheThreadsToResolve) {
   EXPECT_EQ(out, &before);
 }
 
-TEST(ThreadModel, ThreadIterationYieldsSpawnedThreads) {
-  VpiObject origin;
-  origin.type = vpiStmt;
-  VpiObject frame;
-  frame.type = vpiFrame;
-  VpiObject child0;
-  child0.type = vpiThread;
-  VpiObject child1;
-  child1.type = vpiThread;
-
-  VpiObject thread;
-  thread.type = vpiThread;
-  thread.children = {&child0, &origin, &child1, &frame};
-
-  std::vector<VpiHandle> spawned = VpiThreadThreads(&thread);
-  ASSERT_EQ(spawned.size(), 2u);
-  EXPECT_EQ(spawned[0], &child0);
-  EXPECT_EQ(spawned[1], &child1);
-}
-
-TEST(ThreadModel, ThreadIterationIsEmptyWhenNoneSpawned) {
-  VpiObject thread;
-  thread.type = vpiThread;
-  EXPECT_TRUE(VpiThreadThreads(&thread).empty());
-  EXPECT_TRUE(VpiThreadThreads(nullptr).empty());
-}
-
 int g_threads_seen = 0;
 int g_non_threads_seen = 0;
 int g_threads_with_a_parent = 0;
@@ -144,8 +117,9 @@ PLI_INT32 InspectThreadsCalltf(PLI_BYTE8*) {
     ++g_threads_seen;
     if (vpi_get(vpiType, t) != vpiThread) ++g_non_threads_seen;
     if (VpiThreadParent(VpiObjectOf(t)) != nullptr) ++g_threads_with_a_parent;
-    g_spawned_total +=
-        static_cast<int>(VpiThreadThreads(VpiObjectOf(t)).size());
+    if (vpiHandle spawned = vpi_iterate(vpiThread, t)) {
+      while (vpi_scan(spawned) != nullptr) ++g_spawned_total;
+    }
   }
   return 0;
 }

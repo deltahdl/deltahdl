@@ -60,13 +60,4 @@ bool VpiCollectFrameAutomatics(int type, VpiHandle ref, VpiHandle iter) {
   return true;
 }
 
-std::vector<VpiHandle> VpiThreadThreads(VpiHandle thread) {
-  std::vector<VpiHandle> threads;
-  if (!thread) return threads;
-  for (auto* child : thread->children) {
-    if (child->type == vpiThread) threads.push_back(child);
-  }
-  return threads;
-}
-
 }  // namespace delta

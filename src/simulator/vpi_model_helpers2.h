@@ -32,8 +32,6 @@ bool VpiTryResolveFrameRelation(int type, VpiHandle ref, VpiHandle& out);
 
 bool VpiCollectFrameAutomatics(int type, VpiHandle ref, VpiHandle iter);
 
-std::vector<VpiHandle> VpiThreadThreads(VpiHandle thread);
-
 struct VpiRangeDesc {
   bool empty = false;
   VpiHandle left_expr = nullptr;

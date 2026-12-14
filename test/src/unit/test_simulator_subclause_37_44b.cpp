@@ -192,6 +192,23 @@ TEST_F(ThreadsOfARun, AForkingThreadIteratesExactlyItsBranches) {
   EXPECT_TRUE(forking->spawned_name_it_as_parent);
 }
 
+TEST_F(ThreadsOfARun, AThreadForkingInsideATaskIteratesOnlyItsBranches) {
+  Run("module top;\n"
+      "  task automatic tk();\n"
+      "    fork\n"
+      "      begin #5 $threads; end\n"
+      "      begin #10; end\n"
+      "    join\n"
+      "  endtask\n"
+      "  initial tk();\n"
+      "endmodule\n");
+  const ThreadView* forking = ThreadFrom(SnapshotFrom(4), 8);
+  ASSERT_NE(forking, nullptr);
+  EXPECT_EQ(forking->spawned_lines, (std::vector<int>{4, 5}));
+  EXPECT_TRUE(forking->spawned_are_threads);
+  EXPECT_TRUE(forking->spawned_name_it_as_parent);
+}
+
 TEST_F(ThreadsOfARun, AThreadSpawningNothingIteratesToNone) {
   Run(kForkOfTwoBranches);
   const ThreadView* branch = ThreadFrom(SnapshotFrom(5), 4);
