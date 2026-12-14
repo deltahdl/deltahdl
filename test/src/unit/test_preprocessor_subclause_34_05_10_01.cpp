@@ -6,9 +6,9 @@
 #include <string_view>
 
 #include "common/diagnostic.h"
-#include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
 #include "helpers_encrypting_run.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
@@ -82,20 +82,15 @@ PreprocConfig HoldingTheKey() {
   return config;
 }
 
-struct ReadUnderKeys {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp;
-  std::string text;
+std::string NamesTheKey() { return Writes("data_keyname", kKeyName); }
 
-  explicit ReadUnderKeys(const std::string& src) : pp(mgr, diag, KeysConfig()) {
-    text = pp.Preprocess(mgr.AddFile("<test>", src));
-  }
-
-  ProtectKeywordValue ValueOf(std::string_view keyword) const {
-    return pp.ProtectKeywords().ValueOf(keyword);
-  }
-};
+void ExpectTheNamesToChooseTheKey(std::string_view owner,
+                                  const std::string& src) {
+  KeywordProbe probe(HoldingTheProbeKeyAs(owner, kKeyName));
+  probe.Read(src);
+  EXPECT_FALSE(probe.diag.HasErrors()) << src;
+  EXPECT_TRUE(probe.ProbeOpens()) << src;
+}
 
 std::string EnvelopeUnderNames(const std::string& described) {
   std::string envelope =
@@ -123,16 +118,14 @@ uint32_t WhereTheNamedBlockIsRead(std::string_view envelope) {
 }
 
 TEST(ProtectDataKeyownerSyntax, TheStringAgainstTheKeywordNamesTheEntity) {
-  ReadUnderKeys run(Writes("data_keyowner", kOwner));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, kOwner);
+  ExpectTheNamesToChooseTheKey(kOwner,
+                               Writes("data_keyowner", kOwner) + NamesTheKey());
 }
 
 TEST(ProtectDataKeyownerSyntax, AnEntityNameHoldingACommaIsOneValue) {
-  ReadUnderKeys run(Writes("data_keyowner", "Acme, Incorporated"));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "Acme, Incorporated");
+  ExpectTheNamesToChooseTheKey(
+      "Acme, Incorporated",
+      Writes("data_keyowner", "Acme, Incorporated") + NamesTheKey());
 }
 
 TEST(ProtectDataKeyownerSyntax,
@@ -140,79 +133,58 @@ TEST(ProtectDataKeyownerSyntax,
   std::string src = "`pragma protect data_keyowner=";
   src.append("\"\"\"Acme \"the\" Corp\"\"\"");
   src.append(", data_keyname=\"").append(kKeyName).append("\"\n");
-  ReadUnderKeys run(src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.ValueOf("data_keyname").value, kKeyName);
+  ExpectTheNamesToChooseTheKey(kOwner, src + Writes("data_keyowner", kOwner));
 }
 
 TEST(ProtectDataKeyownerSyntax, AnEntityNameHoldingAnEscapedQuoteIsOneValue) {
   std::string src = "`pragma protect data_keyowner=\"Acme \\\"the\\\" Corp\"";
   src.append(", data_keyname=\"").append(kKeyName).append("\"\n");
-  ReadUnderKeys run(src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "Acme \\\"the\\\" Corp");
-  EXPECT_EQ(run.ValueOf("data_keyname").value, kKeyName);
+  ExpectTheNamesToChooseTheKey(kOwner, src + Writes("data_keyowner", kOwner));
 }
 
 TEST(ProtectDataKeyownerSyntax, AnEmptyEntityNameIsAString) {
-  ReadUnderKeys run(Writes("data_keyowner", ""));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "");
+  ExpectTheNamesToChooseTheKey("", Writes("data_keyowner", "") + NamesTheKey());
 }
 
 TEST(ProtectDataKeyownerSyntax, ABareIdentifierIsOneWrittenThingToo) {
-  ReadUnderKeys run(NamesOwner("acme_semiconductor"));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme_semiconductor");
+  ExpectTheNamesToChooseTheKey(
+      "acme_semiconductor", NamesOwner("acme_semiconductor") + NamesTheKey());
 }
 
 TEST(ProtectDataKeyownerSyntax, ANumberIsOneWrittenThingToo) {
-  ReadUnderKeys run(NamesOwner("1997"));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "1997");
+  ExpectTheNamesToChooseTheKey("1997", NamesOwner("1997") + NamesTheKey());
 }
 
 TEST(ProtectDataKeyownerSyntax, AnEscapedIdentifierIsOneWrittenThingToo) {
-  ReadUnderKeys run(NamesOwner("\\acme-semiconductor "));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "\\acme-semiconductor");
+  ExpectTheNamesToChooseTheKey(
+      "\\acme-semiconductor",
+      NamesOwner("\\acme-semiconductor ") + NamesTheKey());
 }
 
 TEST(ProtectDataKeyownerSyntax, PaddingAroundThePunctuationLeavesTheValue) {
-  ReadUnderKeys run("`pragma protect data_keyowner = \"acme-semiconductor\"\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, kOwner);
+  ExpectTheNamesToChooseTheKey(
+      kOwner, "`pragma protect data_keyowner = \"acme-semiconductor\"\n" +
+                  NamesTheKey());
 }
 
 TEST(ProtectDataKeyownerSyntax, TheExpressionFirstInADirectiveListIsRead) {
   std::string src = "`pragma protect data_keyowner=\"";
   src.append(kOwner).append("\", data_keyname=\"").append(kKeyName);
   src.append("\"\n");
-  ReadUnderKeys run(src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, kOwner);
-  EXPECT_EQ(run.ValueOf("data_keyname").value, kKeyName);
+  ExpectTheNamesToChooseTheKey(kOwner, src);
 }
 
 TEST(ProtectDataKeyownerSyntax, TheExpressionLastInADirectiveListIsRead) {
   std::string src = "`pragma protect data_keyname=\"";
   src.append(kKeyName).append("\", data_keyowner=\"").append(kOwner);
   src.append("\"\n");
-  ReadUnderKeys run(src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, kOwner);
+  ExpectTheNamesToChooseTheKey(kOwner, src);
 }
 
 TEST(ProtectDataKeyownerSyntax, AMacroExpandingToTheWholeExpressionIsRead) {
   std::string src = "`define WHOSE_KEYS data_keyowner=\"";
   src.append(kOwner).append("\"\n`pragma protect `WHOSE_KEYS\n");
-  ReadUnderKeys run(src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, kOwner);
+  ExpectTheNamesToChooseTheKey(kOwner, src + NamesTheKey());
 }
 
 TEST(ProtectDataKeyownerSyntax, TheEntityARegionNamesReachesItsEnvelope) {
@@ -249,9 +221,7 @@ TEST(ProtectDataKeyownerSyntax,
 TEST(ProtectDataKeyownerSyntax, AListLeavesTheEntityAlreadyNamedStanding) {
   std::string src = Writes("data_keyowner", kOwner);
   src += NamesOwnerInAList(kOtherOwner);
-  ReadUnderKeys run(src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, kOwner);
+  ExpectTheNamesToChooseTheKey(kOwner, src + NamesTheKey());
 }
 
 TEST(ProtectDataKeyownerSyntax, AListAheadOfABlockLeavesTheEnvelopesOwnEntity) {

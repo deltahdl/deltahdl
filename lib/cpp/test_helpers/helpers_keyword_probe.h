@@ -51,13 +51,24 @@ inline PreprocConfig HoldingTheProbeKey(PreprocConfig config = {}) {
   return config;
 }
 
+inline PreprocConfig HoldingTheProbeKeyAs(std::string_view owner,
+                                          std::string_view name) {
+  PreprocConfig config;
+  config.protect_keys.Add(
+      {std::string(owner), std::string(name), std::string(kProbeKey)});
+  return config;
+}
+
 struct KeywordProbe {
   SourceManager mgr;
   DiagEngine diag{mgr};
-  Preprocessor pp{mgr, diag, HoldingTheProbeKey()};
+  Preprocessor pp;
   std::string text;
 
-  KeywordProbe() { diag.SetQuiet(true); }
+  explicit KeywordProbe(const PreprocConfig& config = HoldingTheProbeKey())
+      : pp(mgr, diag, config) {
+    diag.SetQuiet(true);
+  }
 
   explicit KeywordProbe(const std::string& src) : KeywordProbe() { Read(src); }
 
