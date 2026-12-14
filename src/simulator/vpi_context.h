@@ -220,7 +220,6 @@ class VpiContext {
   const std::vector<s_cb_data>& RegisteredCallbacks() const;
 
   void MarkElaborationStarted() { elaboration_started_ = true; }
-  bool ElaborationStarted() const { return elaboration_started_; }
 
   void SetToolPhase(VpiToolPhase phase) { tool_phase_ = phase; }
   VpiToolPhase ToolPhase() const { return tool_phase_; }

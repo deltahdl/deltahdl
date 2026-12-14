@@ -581,6 +581,7 @@ void Lowerer::Lower(const RtlirDesign* design) {
   if (design->simulation_blocked) return;
   design_ = design;
   VpiContext& vpi = GetGlobalVpiContext();
+  vpi.MarkElaborationStarted();
   interconnect_annotatable_ = DesignCallsSdfAnnotate(*design) ||
                               !vpi.RegisteredSystfs().empty() ||
                               !vpi.RegisteredCallbacks().empty();

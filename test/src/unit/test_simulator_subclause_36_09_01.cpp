@@ -258,30 +258,28 @@ class LateSystfRegistration : public ::testing::Test {
   VpiContextInstallation installed_{vpi_ctx_};
 };
 
-TEST_F(LateSystfRegistration, DISABLED_ARegistrationFromASizetfIsRefused) {
+TEST_F(LateSystfRegistration, ARegistrationFromASizetfIsRefused) {
   RunWith(&LateFromASizetf, nullptr, nullptr);
   ExpectTheLateRegistrationRefused();
 }
 
-TEST_F(LateSystfRegistration, DISABLED_ARegistrationFromACompiletfIsRefused) {
+TEST_F(LateSystfRegistration, ARegistrationFromACompiletfIsRefused) {
   RunWith(nullptr, &LateFromARoutine, nullptr);
   ExpectTheLateRegistrationRefused();
 }
 
-TEST_F(LateSystfRegistration, DISABLED_ARegistrationFromACalltfIsRefused) {
+TEST_F(LateSystfRegistration, ARegistrationFromACalltfIsRefused) {
   RunWith(nullptr, nullptr, &LateFromARoutine);
   ExpectTheLateRegistrationRefused();
 }
 
-TEST_F(LateSystfRegistration,
-       DISABLED_ARegistrationAtTheEndOfCompileIsRefused) {
+TEST_F(LateSystfRegistration, ARegistrationAtTheEndOfCompileIsRefused) {
   RegisterTheCallback(cbEndOfCompile);
   RunWith(nullptr, nullptr, nullptr);
   ExpectTheLateRegistrationRefused();
 }
 
-TEST_F(LateSystfRegistration,
-       DISABLED_ARegistrationAtTheStartOfSimulationIsRefused) {
+TEST_F(LateSystfRegistration, ARegistrationAtTheStartOfSimulationIsRefused) {
   RegisterTheCallback(cbStartOfSimulation);
   RunWith(nullptr, nullptr, nullptr);
   ExpectTheLateRegistrationRefused();

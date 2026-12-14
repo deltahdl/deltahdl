@@ -89,7 +89,7 @@ TEST_F(VpiFromADesignsImport, DISABLED_AskingForTheCallSiteIsAnError) {
   EXPECT_EQ(SeenInC(), (std::vector<long long>{1, 1}));
 }
 
-TEST_F(VpiFromADesignsImport, DISABLED_ASystemTaskIsNotRegisteredFromAnImport) {
+TEST_F(VpiFromADesignsImport, ASystemTaskIsNotRegisteredFromAnImport) {
   RunImport("context", &RegisterASystemTask);
   EXPECT_EQ(SeenInC(), (std::vector<long long>{1, 1}));
 }
