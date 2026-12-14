@@ -1,6 +1,5 @@
 #pragma once
 
-#include <span>
 #include <string>
 #include <string_view>
 
@@ -18,12 +17,7 @@ inline constexpr std::string_view kRipemd160DigestMethod = "ripemd-160";
 struct ProtectDigestAlgorithm {
   std::string_view identifier;
   bool required;
-  std::string_view algorithm;
 };
-
-std::span<const ProtectDigestAlgorithm> ProtectDigestAlgorithms();
-
-bool IsProtectDigestAlgorithm(std::string_view identifier);
 
 bool IsRequiredProtectDigestAlgorithm(std::string_view identifier);
 

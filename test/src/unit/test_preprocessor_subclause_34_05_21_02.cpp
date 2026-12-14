@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <span>
 #include <string>
 #include <string_view>
 
@@ -139,43 +138,17 @@ struct ReadUnderKeys {
   ProtectDigestCheck DigestCheck() const { return pp.LastDigestBlockCheck(); }
 };
 
-TEST(ProtectDigestMethodTable, TheTableIsFourIdentifiersInTheOrderListed) {
-  std::span<const ProtectDigestAlgorithm> rows = ProtectDigestAlgorithms();
-  ASSERT_EQ(rows.size(), 4U);
-  EXPECT_EQ(rows[0].identifier, "sha1");
-  EXPECT_EQ(rows[1].identifier, "md5");
-  EXPECT_EQ(rows[2].identifier, "md2");
-  EXPECT_EQ(rows[3].identifier, "ripemd-160");
-}
-
 TEST(ProtectDigestMethodTable, TheTableRequiresTheFirstTwoIdentifiers) {
   EXPECT_TRUE(IsRequiredProtectDigestAlgorithm("sha1"));
   EXPECT_TRUE(IsRequiredProtectDigestAlgorithm("md5"));
 }
 
 TEST(ProtectDigestMethodTable, TheOtherTwoAreTabulatedWithoutBeingRequired) {
-  EXPECT_TRUE(IsProtectDigestAlgorithm("md2"));
   EXPECT_FALSE(IsRequiredProtectDigestAlgorithm("md2"));
-  EXPECT_TRUE(IsProtectDigestAlgorithm("ripemd-160"));
   EXPECT_FALSE(IsRequiredProtectDigestAlgorithm("ripemd-160"));
 }
 
-TEST(ProtectDigestMethodTable, EachRowNamesThePublishedAlgorithm) {
-  std::span<const ProtectDigestAlgorithm> rows = ProtectDigestAlgorithms();
-  ASSERT_EQ(rows.size(), 4U);
-  EXPECT_NE(rows[0].algorithm.find("FIPS 180-2"), std::string_view::npos);
-  EXPECT_NE(rows[1].algorithm.find("RFC 1321"), std::string_view::npos);
-  EXPECT_NE(rows[2].algorithm.find("RFC 1319"), std::string_view::npos);
-  EXPECT_NE(rows[3].algorithm.find("ISO/IEC 10118-3:2004"),
-            std::string_view::npos);
-}
-
-TEST(ProtectDigestMethodTable, AnIdentifierOutsideTheTableIsNotTabulated) {
-  EXPECT_FALSE(IsProtectDigestAlgorithm("sha256"));
-}
-
 TEST(ProtectDigestMethodTable, BeingTabulatedIsNotBeingProvided) {
-  EXPECT_TRUE(IsProtectDigestAlgorithm("md2"));
   EXPECT_FALSE(ProtectDigestIsAvailable("md2"));
   EXPECT_TRUE(ProtectDigestIsAvailable("sha1"));
 }

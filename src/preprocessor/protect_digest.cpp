@@ -1,6 +1,5 @@
 #include "preprocessor/protect_digest.h"
 
-#include <span>
 #include <string>
 #include <string_view>
 
@@ -11,10 +10,10 @@ namespace delta {
 namespace {
 
 constexpr ProtectDigestAlgorithm kProtectDigestAlgorithms[] = {
-    {kSha1DigestMethod, true, "Secure Hash Algorithm 1, see FIPS 180-2"},
-    {kMd5DigestMethod, true, "Message Digest Algorithm 5, see IETF RFC 1321"},
-    {kMd2DigestMethod, false, "Message Digest Algorithm 2, see IETF RFC 1319"},
-    {kRipemd160DigestMethod, false, "RIPEMD-160, see ISO/IEC 10118-3:2004"},
+    {kSha1DigestMethod, true},
+    {kMd5DigestMethod, true},
+    {kMd2DigestMethod, false},
+    {kRipemd160DigestMethod, false},
 };
 
 const ProtectDigestAlgorithm* RowOfDigestTable(std::string_view identifier) {
@@ -25,14 +24,6 @@ const ProtectDigestAlgorithm* RowOfDigestTable(std::string_view identifier) {
 }
 
 }  // namespace
-
-std::span<const ProtectDigestAlgorithm> ProtectDigestAlgorithms() {
-  return kProtectDigestAlgorithms;
-}
-
-bool IsProtectDigestAlgorithm(std::string_view identifier) {
-  return RowOfDigestTable(identifier) != nullptr;
-}
 
 bool IsRequiredProtectDigestAlgorithm(std::string_view identifier) {
   const ProtectDigestAlgorithm* row = RowOfDigestTable(identifier);
