@@ -23,7 +23,6 @@ std::string DpiCTrampolineSource(
 struct DpiCFunction {
   std::vector<DpiArg> formals;
   DataTypeKind result = DataTypeKind::kVoid;
-  bool is_task = false;
   void (*symbol)() = nullptr;
   DpiCTrampoline trampoline = nullptr;
 };

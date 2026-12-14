@@ -26,10 +26,9 @@ namespace delta {
 namespace {
 
 void BindImport(DpiRtFunction& import, void* symbol, void* trampoline) {
-  auto function = std::make_shared<const DpiCFunction>(
-      DpiCFunction{import.args, import.return_type, import.is_task,
-                   reinterpret_cast<void (*)()>(symbol),
-                   reinterpret_cast<DpiCTrampoline>(trampoline)});
+  auto function = std::make_shared<const DpiCFunction>(DpiCFunction{
+      import.args, import.return_type, reinterpret_cast<void (*)()>(symbol),
+      reinterpret_cast<DpiCTrampoline>(trampoline)});
   import.arg_impl = [function](std::vector<DpiArgValue>& args) {
     return CallDpiCFunction(*function, args);
   };
