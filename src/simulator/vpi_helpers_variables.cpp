@@ -15,29 +15,6 @@
 
 namespace delta {
 
-bool VpiDimensionRangeIsEmpty(VpiDimensionKind kind) {
-  switch (kind) {
-    case VpiDimensionKind::kDynamic:
-    case VpiDimensionKind::kQueue:
-    case VpiDimensionKind::kAssoc:
-      return true;
-    default:
-      return false;
-  }
-}
-
-int VpiRangeSize(const VpiRangeDesc& range) {
-  return range.empty ? 0 : range.size;
-}
-
-VpiHandle VpiRangeLeftRange(const VpiRangeDesc& range) {
-  return range.empty ? nullptr : range.left_expr;
-}
-
-VpiHandle VpiRangeRightRange(const VpiRangeDesc& range) {
-  return range.empty ? nullptr : range.right_expr;
-}
-
 bool VpiIsVariablesType(int type) {
   if (VpiIsLogicVarType(type) || VpiIsArrayVarType(type)) return true;
   switch (type) {
@@ -68,10 +45,6 @@ bool VpiIsVariablesType(int type) {
 bool VpiIsLogicVarType(int type) { return type == vpiLogicVar; }
 
 bool VpiIsArrayVarType(int type) { return type == vpiArrayVar; }
-
-bool VpiIsArrayVar(int unpacked_range_count) {
-  return unpacked_range_count >= 1;
-}
 
 bool VpiVariableIsArrayMember(VpiHandle var) {
   return var != nullptr && var->parent != nullptr &&
@@ -192,96 +165,6 @@ VpiHandle VpiVariableInitExpr(VpiHandle var) {
   return var != nullptr ? var->decl_facts.init_expr : nullptr;
 }
 
-bool VpiSizeChangeCallbackApplies(int array_type, bool is_string_var) {
-  if (is_string_var) return true;
-  return array_type == vpiDynamicArray || array_type == vpiAssocArray ||
-         array_type == vpiQueueArray;
-}
-
-std::vector<VpiRangeDesc> VpiArrayVarRanges(
-    const std::vector<VpiArrayDimension>& dims) {
-  std::vector<VpiRangeDesc> ranges;
-  for (const auto& dim : dims) {
-    if (dim.implicit_element_range) continue;
-    VpiRangeDesc range;
-    range.empty = VpiDimensionRangeIsEmpty(dim.kind);
-    range.left_expr = dim.left_expr;
-    range.right_expr = dim.right_expr;
-    range.size = dim.size;
-    ranges.push_back(range);
-  }
-  return ranges;
-}
-
-static VpiRangeDesc LeftmostVariableRange(
-    const std::vector<VpiArrayDimension>& dims, bool has_members) {
-  if (!has_members || dims.empty()) {
-    VpiRangeDesc empty;
-    empty.empty = true;
-    return empty;
-  }
-  const VpiArrayDimension& dim = dims.front();
-  VpiRangeDesc range;
-  range.empty = VpiDimensionRangeIsEmpty(dim.kind);
-  range.left_expr = dim.left_expr;
-  range.right_expr = dim.right_expr;
-  range.size = dim.size;
-  return range;
-}
-
-VpiHandle VpiVariableLeftRange(const std::vector<VpiArrayDimension>& dims,
-                               bool has_members) {
-  return VpiRangeLeftRange(LeftmostVariableRange(dims, has_members));
-}
-
-VpiHandle VpiVariableRightRange(const std::vector<VpiArrayDimension>& dims,
-                                bool has_members) {
-  return VpiRangeRightRange(LeftmostVariableRange(dims, has_members));
-}
-
-VpiHandle VpiSelectSingleIndex(
-    const std::vector<VpiHandle>& indices_inner_to_outer) {
-  if (indices_inner_to_outer.empty()) return nullptr;
-  return indices_inner_to_outer.front();
-}
-
-std::vector<VpiHandle> VpiSelectIndicesOutward(
-    const std::vector<VpiHandle>& indices_inner_to_outer) {
-  return indices_inner_to_outer;
-}
-
-int VpiVariableSize(const VpiVariableSizeQuery& query) {
-  if (VpiIsArrayVarType(query.var_type)) {
-    return query.array_element_count;
-  }
-  if (VpiIsLogicVarType(query.var_type)) {
-    return query.bit_width;
-  }
-  switch (query.var_type) {
-    case vpiByteVar:
-    case vpiShortIntVar:
-    case vpiIntVar:
-    case vpiLongIntVar:
-    case vpiIntegerVar:
-    case vpiTimeVar:
-    case vpiBitVar:
-    case vpiEnumVar:
-    case vpiPackedArrayVar:
-      return query.bit_width;
-    case vpiStructVar:
-    case vpiUnionVar:
-      return query.packed ? query.bit_width : query.field_count;
-    case vpiStringVar:
-      return query.string_length;
-    case vpiVarBit:
-      return 1;
-    case vpiVarSelect:
-      return query.bit_width;
-    default:
-      return 0;
-  }
-}
-
 int VpiFunctionSize(bool is_void_function, bool return_size_defined,
                     int return_var_size) {
   if (is_void_function) return 0;
@@ -298,21 +181,6 @@ bool VpiVariableHasValueProperty(int var_type, bool vpi_vector) {
     return false;
   }
   return true;
-}
-
-bool VpiBitIteratorApplies(int var_type, bool packed) {
-  if (VpiIsLogicVarType(var_type) || var_type == vpiBitVar ||
-      var_type == vpiPackedArrayVar) {
-    return true;
-  }
-  if (var_type == vpiStructVar || var_type == vpiUnionVar) {
-    return packed;
-  }
-  return false;
-}
-
-bool VpiIsRandTypeValue(int value) {
-  return value == vpiRand || value == vpiRandC || value == vpiNotRand;
 }
 
 bool VpiIsRandomized(bool active_for_randomization) {
@@ -333,11 +201,6 @@ bool VpiVariableIsRandomized(VpiHandle var) {
                            : holder->type->static_rand_active;
   const auto kState = states.find(std::string(var->name));
   return VpiIsRandomized(kState == states.end() || kState->second);
-}
-
-bool VpiIsArrayTypeValue(int value) {
-  return value == vpiStaticArray || value == vpiDynamicArray ||
-         value == vpiAssocArray || value == vpiQueueArray;
 }
 
 bool VpiVariableScalar(const VpiScalarVectorQuery& query) {
@@ -446,26 +309,9 @@ bool VpiIsNonStaticClassDataMember(VpiHandle obj) {
          obj->full_name.empty();
 }
 
-VpiHandle VpiVariableParent(const std::vector<VpiParentPrefix>& prefixes) {
-  for (const auto& prefix : prefixes) {
-    if (prefix.qualifies) return prefix.handle;
-  }
-  return nullptr;
-}
-
-VpiHandle VpiLargestContainingArray(
-    const std::vector<VpiHandle>& nested_innermost_first) {
-  if (nested_innermost_first.empty()) return nullptr;
-  return nested_innermost_first.back();
-}
-
 bool VpiConstantSelect(const VpiConstantSelectQuery& query) {
   if (query.has_static_lifetime && !query.has_parent) return true;
   return query.all_indices_constant && query.all_elements_static_members;
-}
-
-std::string VpiVariableName(const VpiVariableNameParts& parts) {
-  return parts.member + parts.index_suffix;
 }
 
 std::string VpiVariableDecompile(const VpiVariableNameParts& parts) {
@@ -489,12 +335,6 @@ std::string VpiStructMemberDecompileOf(VpiHandle var) {
                                  std::string(holder->name));
   }
   return VpiVariableDecompile(parts);
-}
-
-std::string VpiVariableFullName(const VpiVariableNameParts& parts) {
-  std::string decompile = VpiVariableDecompile(parts);
-  if (parts.top_scope.empty()) return decompile;
-  return parts.top_scope + "." + decompile;
 }
 
 bool VpiIsStructOrUnionType(int type) {

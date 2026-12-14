@@ -47,14 +47,6 @@ enum class VpiDimensionKind : std::uint8_t {
   kAssoc,
 };
 
-bool VpiDimensionRangeIsEmpty(VpiDimensionKind kind);
-
-int VpiRangeSize(const VpiRangeDesc& range);
-
-VpiHandle VpiRangeLeftRange(const VpiRangeDesc& range);
-
-VpiHandle VpiRangeRightRange(const VpiRangeDesc& range);
-
 bool VpiIsVariablesType(int type);
 
 bool VpiIsExprOperandType(int type);
@@ -87,15 +79,11 @@ bool VpiIsLogicVarType(int type);
 
 bool VpiIsArrayVarType(int type);
 
-bool VpiIsArrayVar(int unpacked_range_count);
-
 bool VpiVariableIsArrayMember(VpiHandle var);
 
 bool VpiVariableIsStructUnionMember(VpiHandle var);
 
 VpiHandle VpiVariableInitExpr(VpiHandle var);
-
-bool VpiSizeChangeCallbackApplies(int array_type, bool is_string_var);
 
 struct VpiArrayDimension {
   VpiDimensionKind kind = VpiDimensionKind::kFixedUnpacked;
@@ -104,21 +92,6 @@ struct VpiArrayDimension {
   int size = 0;
   bool implicit_element_range = false;
 };
-
-std::vector<VpiRangeDesc> VpiArrayVarRanges(
-    const std::vector<VpiArrayDimension>& dims);
-
-VpiHandle VpiVariableLeftRange(const std::vector<VpiArrayDimension>& dims,
-                               bool has_members);
-
-VpiHandle VpiVariableRightRange(const std::vector<VpiArrayDimension>& dims,
-                                bool has_members);
-
-VpiHandle VpiSelectSingleIndex(
-    const std::vector<VpiHandle>& indices_inner_to_outer);
-
-std::vector<VpiHandle> VpiSelectIndicesOutward(
-    const std::vector<VpiHandle>& indices_inner_to_outer);
 
 struct VpiVariableSizeQuery {
   int var_type = 0;
@@ -129,24 +102,16 @@ struct VpiVariableSizeQuery {
   int field_count = 0;
 };
 
-int VpiVariableSize(const VpiVariableSizeQuery& query);
-
 int VpiFunctionSize(bool is_void_function, bool return_size_defined,
                     int return_var_size);
 
 bool VpiVariableHasValueProperty(int var_type, bool vpi_vector);
-
-bool VpiBitIteratorApplies(int var_type, bool packed);
-
-bool VpiIsRandTypeValue(int value);
 
 bool VpiIsRandomized(bool active_for_randomization);
 
 int VpiRandTypeOf(VpiHandle obj);
 
 bool VpiVariableIsRandomized(VpiHandle var);
-
-bool VpiIsArrayTypeValue(int value);
 
 struct VpiScalarVectorQuery {
   int var_type = 0;
@@ -183,11 +148,6 @@ struct VpiParentPrefix {
   VpiHandle handle = nullptr;
 };
 
-VpiHandle VpiVariableParent(const std::vector<VpiParentPrefix>& prefixes);
-
-VpiHandle VpiLargestContainingArray(
-    const std::vector<VpiHandle>& nested_innermost_first);
-
 struct VpiConstantSelectQuery {
   bool has_static_lifetime = false;
   bool has_parent = false;
@@ -204,13 +164,9 @@ struct VpiVariableNameParts {
   std::string index_suffix;
 };
 
-std::string VpiVariableName(const VpiVariableNameParts& parts);
-
 std::string VpiStructMemberDecompileOf(VpiHandle var);
 
 std::string VpiVariableDecompile(const VpiVariableNameParts& parts);
-
-std::string VpiVariableFullName(const VpiVariableNameParts& parts);
 
 bool VpiIsPackedArrayVarElementType(int type);
 

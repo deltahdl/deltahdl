@@ -7,65 +7,11 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_dynamic_ranges.h"
-#include "simulator/vpi_model_helpers2.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {
-
-TEST(ObjectRange, EmptyRangeStandsForDynamicQueueAndAssociativeDimensions) {
-  EXPECT_TRUE(VpiDimensionRangeIsEmpty(VpiDimensionKind::kAssoc));
-  EXPECT_TRUE(VpiDimensionRangeIsEmpty(VpiDimensionKind::kDynamic));
-  EXPECT_TRUE(VpiDimensionRangeIsEmpty(VpiDimensionKind::kQueue));
-}
-
-TEST(ObjectRange, FixedDimensionsAreNotEmptyRanges) {
-  EXPECT_FALSE(VpiDimensionRangeIsEmpty(VpiDimensionKind::kPacked));
-  EXPECT_FALSE(VpiDimensionRangeIsEmpty(VpiDimensionKind::kFixedUnpacked));
-}
-
-TEST(ObjectRange, EmptyRangeHasZeroSizeAndNullBounds) {
-  VpiObject left;
-  VpiObject right;
-  VpiRangeDesc range;
-  range.empty = true;
-  range.left_expr = &left;
-  range.right_expr = &right;
-  range.size = 7;
-
-  EXPECT_EQ(VpiRangeSize(range), 0);
-  EXPECT_EQ(VpiRangeLeftRange(range), nullptr);
-  EXPECT_EQ(VpiRangeRightRange(range), nullptr);
-}
-
-TEST(ObjectRange, NonEmptyRangeReportsSizeAndBoundExpressions) {
-  VpiObject left;
-  VpiObject right;
-  VpiRangeDesc range;
-  range.empty = false;
-  range.left_expr = &left;
-  range.right_expr = &right;
-  range.size = 10;
-
-  EXPECT_EQ(VpiRangeSize(range), 10);
-  EXPECT_EQ(VpiRangeLeftRange(range), &left);
-  EXPECT_EQ(VpiRangeRightRange(range), &right);
-}
-
-TEST(ObjectRange, NonEmptyRangeWithZeroCountStillReportsBounds) {
-  VpiObject left;
-  VpiObject right;
-  VpiRangeDesc range;
-  range.empty = false;
-  range.left_expr = &left;
-  range.right_expr = &right;
-  range.size = 0;
-
-  EXPECT_EQ(VpiRangeSize(range), 0);
-  EXPECT_EQ(VpiRangeLeftRange(range), &left);
-  EXPECT_EQ(VpiRangeRightRange(range), &right);
-}
 
 using Ranges = std::vector<std::string>;
 

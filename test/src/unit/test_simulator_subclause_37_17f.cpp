@@ -386,5 +386,31 @@ TEST_F(VariableRelationsOfARun,
   EXPECT_EQ(BoundOf(vpiRightRange, By("top.nd")), 1);
 }
 
+TEST_F(VariableRelationsOfARun, APackedArraysBoundsAreItsLeftmostPackedOnes) {
+  Run("module top; logic [1:0][3:0] m; bit [5:2][0:1] b; endmodule\n");
+  EXPECT_EQ(BoundOf(vpiLeftRange, By("top.m")), 1);
+  EXPECT_EQ(BoundOf(vpiRightRange, By("top.m")), 0);
+  EXPECT_EQ(BoundOf(vpiLeftRange, By("top.b")), 5);
+  EXPECT_EQ(BoundOf(vpiRightRange, By("top.b")), 2);
+}
+
+TEST_F(VariableRelationsOfARun,
+       AnUnpackedArraysBoundsAreItsLeftmostUnpackedOnes) {
+  Run("module top; int md [2:3][4:7]; logic [7:0] pu [3:1]; endmodule\n");
+  EXPECT_EQ(BoundOf(vpiLeftRange, By("top.md")), 2);
+  EXPECT_EQ(BoundOf(vpiRightRange, By("top.md")), 3);
+  EXPECT_EQ(BoundOf(vpiLeftRange, By("top.pu")), 3);
+  EXPECT_EQ(BoundOf(vpiRightRange, By("top.pu")), 1);
+}
+
+TEST_F(VariableRelationsOfARun, AnAssociativeArrayWithEntriesHasNoBounds) {
+  Run("module top; int ea[int];\n"
+      "  initial begin ea[3] = 1; ea[9] = 2; end\n"
+      "endmodule\n");
+  ASSERT_NE(By("top.ea"), nullptr);
+  EXPECT_EQ(vpi_handle(vpiLeftRange, By("top.ea")), nullptr);
+  EXPECT_EQ(vpi_handle(vpiRightRange, By("top.ea")), nullptr);
+}
+
 }  // namespace
 }  // namespace delta

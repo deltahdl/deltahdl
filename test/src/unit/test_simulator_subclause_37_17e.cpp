@@ -171,7 +171,7 @@ TEST_F(VariablePropertiesOfARun, AnUnshapedVariableIsNeitherScalarNorVector) {
 TEST_F(VariablePropertiesOfARun, AnIntegralVariablesSizeIsItsBitWidth) {
   Run("module top;\n"
       "  int i; integer g; byte b; time t; shortint s; longint l;\n"
-      "  logic [5:0] v; enum bit [2:0] { A, B } e;\n"
+      "  logic [5:0] v; enum bit [2:0] { A, B } e; bit [9:0] w;\n"
       "endmodule\n");
   EXPECT_EQ(vpi_get(vpiSize, By("top.i")), 32);
   EXPECT_EQ(vpi_get(vpiSize, By("top.g")), 32);
@@ -181,6 +181,7 @@ TEST_F(VariablePropertiesOfARun, AnIntegralVariablesSizeIsItsBitWidth) {
   EXPECT_EQ(vpi_get(vpiSize, By("top.l")), 64);
   EXPECT_EQ(vpi_get(vpiSize, By("top.v")), 6);
   EXPECT_EQ(vpi_get(vpiSize, By("top.e")), 3);
+  EXPECT_EQ(vpi_get(vpiSize, By("top.w")), 10);
 }
 
 TEST_F(VariablePropertiesOfARun, APackedStructOrUnionsSizeIsItsBitWidth) {

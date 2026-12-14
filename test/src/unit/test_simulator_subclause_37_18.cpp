@@ -169,14 +169,6 @@ TEST(PackedArrayVarModel, StructUnionMemberDistinguishesDirectMembersFromSubs) {
   EXPECT_FALSE(VpiVariableIsStructUnionMember(&subelement));
 }
 
-TEST(PackedArrayVarModel, SizeIsBitsNotElementCount) {
-  VpiVariableSizeQuery q;
-  q.var_type = vpiPackedArrayVar;
-  q.bit_width = 24;
-  q.array_element_count = 3;
-  EXPECT_EQ(VpiVariableSize(q), 24);
-}
-
 TEST(PackedArrayVarModel, VectorAlwaysTrueForPackedArrayVar) {
   VpiScalarVectorQuery q;
   q.var_type = vpiPackedArrayVar;
@@ -337,6 +329,18 @@ TEST_F(PackedArrayVarsOfARun, AnEnumOrUnionVarWithAPackedDimensionIsOne) {
   EXPECT_EQ(vpi_get(vpiType, kUnions[0]), vpiUnionVar);
   EXPECT_EQ(NamesOf(vpiMember, kUnions[0]),
             (std::vector<std::string>{"a", "b"}));
+}
+
+TEST_F(PackedArrayVarsOfARun, APackedArrayVarHasOneBitPerBit) {
+  Run("module top;\n"
+      "  typedef struct packed { logic [1:0] a; } st;\n"
+      "  st [2:0] pav;\n"
+      "endmodule\n");
+  vpiHandle pav = By("top.pav");
+  ASSERT_NE(pav, nullptr);
+  EXPECT_EQ(vpi_get(vpiType, pav), vpiPackedArrayVar);
+  EXPECT_EQ(vpi_get(vpiSize, pav), 6);
+  EXPECT_EQ(ObjectsOf(vpiBit, pav).size(), 6U);
 }
 
 TEST_F(PackedArrayVarsOfARun, APackageStructsPackedArrayVarHasMembers) {
