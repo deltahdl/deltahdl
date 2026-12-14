@@ -1,5 +1,8 @@
 #pragma once
 
+#include <gtest/gtest.h>
+
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -38,6 +41,24 @@ inline std::string ProbeEnvelope() {
   std::string region = "`pragma protect begin\n";
   region.append(kProbeDesign).append("\n`pragma protect end\n");
   return EncryptingRun(region, kProbeKey);
+}
+
+inline std::string ProbeEnvelopeLeavingOut(std::string_view directive) {
+  std::string envelope = ProbeEnvelope();
+  size_t at = envelope.find(directive);
+  if (at == std::string::npos) {
+    ADD_FAILURE() << "the probe envelope writes no " << directive;
+    return envelope;
+  }
+  size_t ends = envelope.find('\n', at);
+  envelope.erase(at, ends == std::string::npos ? ends : ends + 1 - at);
+  return envelope;
+}
+
+inline PreprocConfig HoldingTheProbeKeyAlone() {
+  PreprocConfig config;
+  config.protect_key = std::string(kProbeKey);
+  return config;
 }
 
 inline PreprocConfig HoldingTheProbeKey(PreprocConfig config = {}) {

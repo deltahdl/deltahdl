@@ -6,9 +6,9 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -53,58 +53,56 @@ TEST_F(ProtectDataMethodSyntaxTest,
   EXPECT_EQ(result.find("my custom cipher"), std::string::npos);
 }
 
-struct ReadMethod {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp{mgr, diag, PreprocConfig{}};
-  std::string text;
-
-  explicit ReadMethod(const std::string& src) {
-    text = pp.Preprocess(mgr.AddFile("<test>", src));
-  }
-
-  ProtectKeywordValue Method() const {
-    return pp.ProtectKeywords().ValueOf(kDataMethodKeyword);
-  }
-};
-
 std::string StatesMethod(std::string_view value) {
   std::string directive = "`pragma protect data_method=";
   directive.append(value).append("\n");
   return directive;
 }
 
+std::string ProbeWithoutItsMethod() {
+  return ProbeEnvelopeLeavingOut("`pragma protect data_method=");
+}
+
+void ExpectTheBlockReadUnder(const std::string& src, std::string_view method) {
+  KeywordProbe probe(HoldingTheProbeKeyAlone());
+  probe.Read(src);
+  EXPECT_FALSE(probe.diag.HasErrors()) << src;
+  std::string envelope = ProbeWithoutItsMethod();
+  EXPECT_FALSE(probe.Opens(envelope)) << src;
+  std::string message =
+      "protect pragma data block states an encryption algorithm this "
+      "implementation does not provide: ";
+  message.append(method);
+  EXPECT_TRUE(ReportedError(
+      probe.diag.Diagnostics(), message,
+      LineHolding(envelope, "`pragma protect data_block") + 1, "34.5.11.2"))
+      << src;
+}
+
 TEST(ProtectDataMethodSyntax, TheStringAgainstTheKeywordStatesTheAlgorithm) {
-  ReadMethod run(StatesMethod("\"aes128-cbc\""));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.Method().defaulted);
-  EXPECT_EQ(run.Method().value, "aes128-cbc");
+  ExpectTheBlockReadUnder(StatesMethod("\"aes128-cbc\""), "aes128-cbc");
 }
 
 TEST(ProtectDataMethodSyntax, AnAlgorithmNameHoldingSpacesIsOneValue) {
-  ReadMethod run(StatesMethod("\"my custom cipher\""));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Method().value, "my custom cipher");
+  ExpectTheBlockReadUnder(StatesMethod("\"my custom cipher\""),
+                          "my custom cipher");
 }
 
 TEST(ProtectDataMethodSyntax, ABareIdentifierIsOneWrittenThingToo) {
-  ReadMethod run(StatesMethod("aes128_cbc"));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Method().value, "aes128_cbc");
+  ExpectTheBlockReadUnder(StatesMethod("aes128_cbc"), "aes128_cbc");
 }
 
 TEST(ProtectDataMethodSyntax, AListLeavesTheAlgorithmAlreadyStatedStanding) {
   std::string src = StatesMethod("\"aes128-cbc\"");
   src += StatesMethod("(enctype=\"base64\")");
-  ReadMethod run(src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Method().value, "aes128-cbc");
+  ExpectTheBlockReadUnder(src, "aes128-cbc");
 }
 
 TEST(ProtectDataMethodSyntax, AListOnItsOwnStatesNoAlgorithm) {
-  ReadMethod run(StatesMethod("(enctype=\"base64\")"));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.Method().defaulted);
+  KeywordProbe probe(HoldingTheProbeKeyAlone());
+  probe.Read(StatesMethod("(enctype=\"base64\")"));
+  EXPECT_TRUE(probe.Opens(ProbeWithoutItsMethod()));
+  EXPECT_FALSE(probe.diag.HasErrors());
 }
 
 TEST(ProtectDataMethodSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {

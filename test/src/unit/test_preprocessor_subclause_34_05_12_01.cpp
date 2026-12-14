@@ -6,9 +6,9 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -52,58 +52,48 @@ TEST_F(ProtectDataKeynameSyntaxTest,
   EXPECT_EQ(result.find("my key name"), std::string::npos);
 }
 
-struct ReadKeyname {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp{mgr, diag, PreprocConfig{}};
-  std::string text;
-
-  explicit ReadKeyname(const std::string& src) {
-    text = pp.Preprocess(mgr.AddFile("<test>", src));
-  }
-
-  ProtectKeywordValue Keyname() const {
-    return pp.ProtectKeywords().ValueOf(kDataKeynameKeyword);
-  }
-};
-
 std::string NamesKey(std::string_view value) {
-  std::string directive = "`pragma protect data_keyname=";
-  directive.append(value).append("\n");
+  std::string directive = "`pragma protect data_keyowner=\"probe-owner\"\n";
+  directive.append("`pragma protect data_keyname=").append(value).append("\n");
   return directive;
 }
 
+void ExpectTheNameToChooseTheKey(std::string_view name,
+                                 const std::string& src) {
+  KeywordProbe probe(HoldingTheProbeKeyAs(kProbeOwner, name));
+  probe.Read(src);
+  EXPECT_FALSE(probe.diag.HasErrors()) << src;
+  EXPECT_TRUE(probe.ProbeOpens()) << src;
+}
+
 TEST(ProtectDataKeynameSyntax, TheStringAgainstTheKeywordNamesTheKey) {
-  ReadKeyname run(NamesKey("\"acme-2026\""));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.Keyname().defaulted);
-  EXPECT_EQ(run.Keyname().value, "acme-2026");
+  ExpectTheNameToChooseTheKey("acme-2026", NamesKey("\"acme-2026\""));
 }
 
 TEST(ProtectDataKeynameSyntax, AKeyNameHoldingSpacesIsOneValue) {
-  ReadKeyname run(NamesKey("\"the 2026 signing key\""));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Keyname().value, "the 2026 signing key");
+  ExpectTheNameToChooseTheKey("the 2026 signing key",
+                              NamesKey("\"the 2026 signing key\""));
 }
 
 TEST(ProtectDataKeynameSyntax, ABareIdentifierIsOneWrittenThingToo) {
-  ReadKeyname run(NamesKey("acme_2026"));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Keyname().value, "acme_2026");
+  ExpectTheNameToChooseTheKey("acme_2026", NamesKey("acme_2026"));
 }
 
 TEST(ProtectDataKeynameSyntax, AListLeavesTheKeyAlreadyNamedStanding) {
-  std::string src = NamesKey("\"acme-2026\"");
-  src += NamesKey("(held_by=\"acme\")");
-  ReadKeyname run(src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Keyname().value, "acme-2026");
+  std::string src =
+      "`pragma protect data_keyname=\"acme-2026\"\n"
+      "`pragma protect data_keyname=(held_by=\"acme\")\n"
+      "`pragma protect data_keyowner=\"probe-owner\"\n";
+  ExpectTheNameToChooseTheKey("acme-2026", src);
 }
 
 TEST(ProtectDataKeynameSyntax, AListOnItsOwnNamesNoKey) {
-  ReadKeyname run(NamesKey("(held_by=\"acme\")"));
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.Keyname().defaulted);
+  KeywordProbe probe(HoldingTheProbeKeyAs(kProbeOwner, "acme-2026"));
+  probe.Read(
+      "`pragma protect data_keyname=(held_by=\"acme\")\n"
+      "`pragma protect data_keyowner=\"probe-owner\"\n");
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_FALSE(probe.ProbeOpens());
 }
 
 TEST(ProtectDataKeynameSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
