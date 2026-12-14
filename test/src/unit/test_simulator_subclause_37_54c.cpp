@@ -163,6 +163,16 @@ TEST_F(SequenceInstsEverywhere, ANamedEventArgumentIsTheEvent) {
   EXPECT_EQ(NameOf(argument), "ev");
 }
 
+TEST_F(SequenceInstsEverywhere, AConstantArgumentIsTheConstant) {
+  Run("module top; logic clk, c;\n"
+      "  sequence s(x, y); x ##1 y; endsequence\n"
+      "  k5: assert property (@(posedge clk) s(1'b1, c));\n"
+      "endmodule\n");
+  vpiHandle argument = FirstArgumentOf("k5");
+  ASSERT_NE(argument, nullptr);
+  EXPECT_EQ(vpi_get(vpiType, argument), vpiConstant);
+}
+
 TEST_F(SequenceInstsEverywhere, DISABLED_ASequenceArgumentIsAnInstOfItsDecl) {
   Run(kArgumentKinds);
   vpiHandle argument = FirstArgumentOf("k3");

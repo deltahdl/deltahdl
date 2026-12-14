@@ -151,6 +151,16 @@ TEST_F(MulticlockSequencesEverywhere, ADistributionIsHeldAsTheDistribution) {
   EXPECT_NE(vpi_handle(vpiDistribution, kClocked[1]), nullptr);
 }
 
+TEST_F(MulticlockSequencesEverywhere, AConstantIsHeldAsTheConstant) {
+  Run("module top; logic c1, c2, a;\n"
+      "  h4: assert property (@(posedge c1) a ##1 @(posedge c2) 1'b1);\n"
+      "endmodule\n");
+  const std::vector<vpiHandle> kClocked = ClockedOf("h4");
+  ASSERT_EQ(kClocked.size(), 2u);
+  EXPECT_NE(vpi_handle(vpiConstant, kClocked[1]), nullptr);
+  EXPECT_EQ(vpi_handle(vpiOperation, kClocked[1]), nullptr);
+}
+
 constexpr const char* kTwoClocks = "@(posedge c1) a ##1 @(posedge c2) b";
 
 std::string Directives(const char* prefix) {

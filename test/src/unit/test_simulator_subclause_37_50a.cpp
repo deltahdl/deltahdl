@@ -154,16 +154,6 @@ TEST(ConcurrentAssertionModel, AssertReachesPassAndElseStatements) {
   EXPECT_EQ(VpiConcurrentAssertionElseStmt(nullptr), nullptr);
 }
 
-TEST(ConcurrentAssertionModel, RestrictIsNotSimulated) {
-  EXPECT_FALSE(VpiConcurrentAssertionIsSimulated(vpiRestrict));
-
-  EXPECT_TRUE(VpiConcurrentAssertionIsSimulated(vpiAssert));
-  EXPECT_TRUE(VpiConcurrentAssertionIsSimulated(vpiAssume));
-  EXPECT_TRUE(VpiConcurrentAssertionIsSimulated(vpiCover));
-
-  EXPECT_FALSE(VpiConcurrentAssertionIsSimulated(vpiModule));
-}
-
 TEST(ConcurrentAssertionModel, AssertionReportsNameAndFullName) {
   VpiContext ctx;
   std::string name = "req_ack";

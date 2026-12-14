@@ -55,31 +55,6 @@ TEST(AssertionModel, IterateAssertionClassUnderScopeFiltersChildren) {
   EXPECT_EQ(seen[1], &seq_child);
 }
 
-TEST(AssertionModel, ClockingBlockRelationFindsAssociatedBlock) {
-  VpiObject assertion;
-  assertion.type = vpiAssert;
-  VpiObject clk;
-  clk.type = vpiClockingBlock;
-  assertion.children = {&clk};
-
-  EXPECT_EQ(VpiAssertionClockingBlock(&assertion), &clk);
-
-  VpiObject unclocked;
-  unclocked.type = vpiAssert;
-  EXPECT_EQ(VpiAssertionClockingBlock(&unclocked), nullptr);
-}
-
-TEST(AssertionModel, ClockingBlockRelationRejectsNullAndOtherChildren) {
-  EXPECT_EQ(VpiAssertionClockingBlock(nullptr), nullptr);
-
-  VpiObject assertion;
-  assertion.type = vpiAssert;
-  VpiObject net_child;
-  net_child.type = vpiNet;
-  assertion.children = {&net_child};
-  EXPECT_EQ(VpiAssertionClockingBlock(&assertion), nullptr);
-}
-
 TEST(AssertionModel, AssertionResolvesEnclosingInstance) {
   VpiObject program;
   program.type = vpiProgram;

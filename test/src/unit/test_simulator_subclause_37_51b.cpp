@@ -314,5 +314,43 @@ TEST_F(PropertyDeclsEverywhere, FormalTypespecsOfARun) {
   EXPECT_EQ(vpi_get(vpiType, n), vpiIntTypespec);
 }
 
+constexpr const char* kPropertyActuals =
+    "module top; logic clk, a, b, sel;\n"
+    "  default clocking cb @(posedge clk); endclocking\n"
+    "  property p0; a; endproperty\n"
+    "  property q(property r); r; endproperty\n"
+    "  c1: assert property (q(@(posedge clk) (a |-> b)));\n"
+    "  c2: assert property (q(p0));\n"
+    "  c3: assert property (q(case (sel) 1'b1: a; default: b; endcase));\n"
+    "endmodule\n";
+
+TEST_F(PropertyDeclsEverywhere,
+       DISABLED_AClockedPropertyActualIsAClockedProperty) {
+  Run(kPropertyActuals);
+  ASSERT_NE(InstOf("c1"), nullptr);
+  const std::vector<vpiHandle> kArguments = ArgumentsOf("c1");
+  ASSERT_EQ(kArguments.size(), 1U);
+  EXPECT_EQ(vpi_get(vpiType, kArguments[0]), vpiClockedProp);
+}
+
+TEST_F(PropertyDeclsEverywhere, DISABLED_APropertyInstanceActualIsTheInstance) {
+  Run(kPropertyActuals);
+  ASSERT_NE(InstOf("c2"), nullptr);
+  const std::vector<vpiHandle> kArguments = ArgumentsOf("c2");
+  ASSERT_EQ(kArguments.size(), 1U);
+  EXPECT_EQ(vpi_get(vpiType, kArguments[0]), vpiPropertyInst);
+  vpiHandle decl = vpi_handle(vpiPropertyDecl, kArguments[0]);
+  ASSERT_NE(decl, nullptr);
+  EXPECT_STREQ(vpi_get_str(vpiName, decl), "p0");
+}
+
+TEST_F(PropertyDeclsEverywhere, DISABLED_ACasePropertyActualIsACaseProperty) {
+  Run(kPropertyActuals);
+  ASSERT_NE(InstOf("c3"), nullptr);
+  const std::vector<vpiHandle> kArguments = ArgumentsOf("c3");
+  ASSERT_EQ(kArguments.size(), 1U);
+  EXPECT_EQ(vpi_get(vpiType, kArguments[0]), vpiCaseProperty);
+}
+
 }  // namespace
 }  // namespace delta

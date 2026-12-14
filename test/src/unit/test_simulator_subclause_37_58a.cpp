@@ -20,20 +20,6 @@
 namespace delta {
 namespace {
 
-TEST(SimpleExpressionModel, VectorUseReachesVectorPartSelectsAndBitSelects) {
-  EXPECT_TRUE(VpiSimpleExprVectorUseAccessesUse(true, false, false));
-  EXPECT_TRUE(VpiSimpleExprVectorUseAccessesUse(false, true, false));
-  EXPECT_TRUE(VpiSimpleExprVectorUseAccessesUse(false, false, true));
-  EXPECT_FALSE(VpiSimpleExprVectorUseAccessesUse(false, false, false));
-}
-
-TEST(SimpleExpressionModel, BitSelectUseReachesBitParentAndContainingSelect) {
-  EXPECT_TRUE(VpiSimpleExprBitSelectUseAccessesUse(true, false, false));
-  EXPECT_TRUE(VpiSimpleExprBitSelectUseAccessesUse(false, true, false));
-  EXPECT_TRUE(VpiSimpleExprBitSelectUseAccessesUse(false, false, true));
-  EXPECT_FALSE(VpiSimpleExprBitSelectUseAccessesUse(false, false, false));
-}
-
 TEST(SimpleExpressionModel, BitSelectConstantSelectRequiresBothConditions) {
   EXPECT_TRUE(VpiSimpleExprBitSelectConstantSelect(true, true));
 

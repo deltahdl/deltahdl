@@ -15,39 +15,6 @@
 namespace delta {
 namespace {
 
-TEST(MulticlockSequenceExprModel, ClockedSeqsCollectClockedSeqMembersInOrder) {
-  VpiObject multiclock;
-  multiclock.type = vpiMulticlockSequenceExpr;
-  VpiObject first;
-  first.type = vpiClockedSeq;
-  VpiObject second;
-  second.type = vpiClockedSeq;
-  multiclock.children = {&first, &second};
-
-  auto seqs = VpiMulticlockSequenceClockedSeqs(&multiclock);
-  ASSERT_EQ(seqs.size(), 2u);
-  EXPECT_EQ(seqs[0], &first);
-  EXPECT_EQ(seqs[1], &second);
-
-  EXPECT_TRUE(VpiMulticlockSequenceClockedSeqs(nullptr).empty());
-}
-
-TEST(MulticlockSequenceExprModel, ClockedSeqsSkipNonClockedSeqChildren) {
-  VpiObject multiclock;
-  multiclock.type = vpiMulticlockSequenceExpr;
-  VpiObject ev;
-  ev.type = vpiEventControl;
-  VpiObject seq;
-  seq.type = vpiClockedSeq;
-  VpiObject other;
-  other.type = vpiOperation;
-  multiclock.children = {&ev, &seq, &other};
-
-  auto seqs = VpiMulticlockSequenceClockedSeqs(&multiclock);
-  ASSERT_EQ(seqs.size(), 1u);
-  EXPECT_EQ(seqs[0], &seq);
-}
-
 TEST(MulticlockSequenceExprModel, ClockedSeqReachesItsClockingEvent) {
   VpiObject clocked;
   clocked.type = vpiClockedSeq;
@@ -59,66 +26,6 @@ TEST(MulticlockSequenceExprModel, ClockedSeqReachesItsClockingEvent) {
   VpiObject unclocked;
   unclocked.type = vpiClockedSeq;
   EXPECT_EQ(VpiClockingEvent(&unclocked), nullptr);
-}
-
-TEST(MulticlockSequenceExprModel, ClockedSeqReachesItsSequenceExpr) {
-  VpiObject clocked;
-  clocked.type = vpiClockedSeq;
-  VpiObject seq_expr;
-  seq_expr.type = vpiOperation;
-  clocked.children = {&seq_expr};
-  EXPECT_EQ(VpiClockedSeqSequenceExpr(&clocked), &seq_expr);
-
-  VpiObject empty;
-  empty.type = vpiClockedSeq;
-  EXPECT_EQ(VpiClockedSeqSequenceExpr(&empty), nullptr);
-  EXPECT_EQ(VpiClockedSeqSequenceExpr(nullptr), nullptr);
-
-  VpiObject paired;
-  paired.type = vpiClockedSeq;
-  VpiObject primary;
-  primary.type = vpiOperation;
-  VpiObject later;
-  later.type = vpiSequenceInst;
-  paired.children = {&primary, &later};
-  EXPECT_EQ(VpiClockedSeqSequenceExpr(&paired), &primary);
-}
-
-TEST(MulticlockSequenceExprModel, ClockedSeqSequenceExprAcceptsDistribution) {
-  VpiObject clocked;
-  clocked.type = vpiClockedSeq;
-  VpiObject dist;
-  dist.type = vpiDistribution;
-  clocked.children = {&dist};
-  EXPECT_EQ(VpiClockedSeqSequenceExpr(&clocked), &dist);
-}
-
-TEST(MulticlockSequenceExprModel, ClockedSeqSequenceExprAcceptsConstantExpr) {
-  VpiObject clocked;
-  clocked.type = vpiClockedSeq;
-  VpiObject constant;
-  constant.type = vpiConstant;
-  clocked.children = {&constant};
-  EXPECT_EQ(VpiClockedSeqSequenceExpr(&clocked), &constant);
-}
-
-TEST(MulticlockSequenceExprModel, ClockedSeqSequenceExprAcceptsReference) {
-  VpiObject clocked;
-  clocked.type = vpiClockedSeq;
-  VpiObject ref;
-  ref.type = vpiRefObj;
-  clocked.children = {&ref};
-  EXPECT_EQ(VpiClockedSeqSequenceExpr(&clocked), &ref);
-}
-
-TEST(MulticlockSequenceExprModel,
-     ClockedSeqSequenceExprRejectsNonSequenceChild) {
-  VpiObject clocked;
-  clocked.type = vpiClockedSeq;
-  VpiObject ev;
-  ev.type = vpiEventControl;
-  clocked.children = {&ev};
-  EXPECT_EQ(VpiClockedSeqSequenceExpr(&clocked), nullptr);
 }
 
 TEST(MulticlockSequenceExprModel, IterateClockedSeqsThroughVpiDispatch) {
@@ -196,9 +103,7 @@ TEST(MulticlockSequenceExprModel, MulticlockTraversalResolvesPerClockedSeq) {
   ASSERT_EQ(m1, &clocked_b);
 
   EXPECT_EQ(ctx.Handle(vpiClockingEvent, m0), &clock_a);
-  EXPECT_EQ(VpiClockedSeqSequenceExpr(m0), &seq_a);
   EXPECT_EQ(ctx.Handle(vpiClockingEvent, m1), &clock_b);
-  EXPECT_EQ(VpiClockedSeqSequenceExpr(m1), &seq_b);
 }
 
 TEST(MulticlockSequenceExprModel, IterateClockedSeqsEmptyWhenNonePresent) {

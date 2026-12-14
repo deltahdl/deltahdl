@@ -25,15 +25,6 @@ TEST(SequenceExprModel, ClassGroupsItsMemberKinds) {
   EXPECT_FALSE(VpiIsSequenceExprType(vpiClockingBlock));
 }
 
-TEST(SequenceExprModel, OpTypeSetCoversTheElevenSequenceOperators) {
-  for (int op :
-       {vpiCompAndOp, vpiIntersectOp, vpiCompOrOp, vpiFirstMatchOp,
-        vpiThroughoutOp, vpiWithinOp, vpiUnaryCycleDelayOp, vpiCycleDelayOp,
-        vpiRepeatOp, vpiConsecutiveRepeatOp, vpiGotoRepeatOp}) {
-    EXPECT_TRUE(VpiIsSequenceExprOpType(op)) << "op=" << op;
-  }
-}
-
 TEST(SequenceExprModel, OperationReportsItsOpTypeProperty) {
   VpiContext ctx;
   VpiObject op;
@@ -41,83 +32,10 @@ TEST(SequenceExprModel, OperationReportsItsOpTypeProperty) {
   op.op_type = vpiThroughoutOp;
 
   EXPECT_EQ(ctx.Get(vpiOpType, &op), vpiThroughoutOp);
-  EXPECT_TRUE(VpiIsSequenceExprOpType(ctx.Get(vpiOpType, &op)));
 
   VpiObject unset;
   unset.type = vpiOperation;
   EXPECT_EQ(ctx.Get(vpiOpType, &unset), 0);
-}
-
-TEST(SequenceExprModel, OpTypeSetRejectsNonSequenceOperators) {
-  EXPECT_FALSE(VpiIsSequenceExprOpType(vpiAddOp));
-  EXPECT_FALSE(VpiIsSequenceExprOpType(vpiLogAndOp));
-  EXPECT_FALSE(VpiIsSequenceExprOpType(vpiImplyOp));
-  EXPECT_FALSE(VpiIsSequenceExprOpType(vpiUntilOp));
-}
-
-TEST(SequenceExprModel, UnaryCycleDelayOperandOrderAndRangeOmission) {
-  VpiObject seq;
-  VpiObject lo;
-  VpiObject hi;
-
-  auto with_range = VpiUnaryCycleDelayOperands(&seq, &lo, &hi);
-  ASSERT_EQ(with_range.size(), 3u);
-  EXPECT_EQ(with_range[0], &seq);
-  EXPECT_EQ(with_range[1], &lo);
-  EXPECT_EQ(with_range[2], &hi);
-
-  auto eq_range = VpiUnaryCycleDelayOperands(&seq, &lo, &lo);
-  ASSERT_EQ(eq_range.size(), 2u);
-  EXPECT_EQ(eq_range[0], &seq);
-  EXPECT_EQ(eq_range[1], &lo);
-
-  auto no_right = VpiUnaryCycleDelayOperands(&seq, &lo, nullptr);
-  ASSERT_EQ(no_right.size(), 2u);
-  EXPECT_EQ(no_right[1], &lo);
-}
-
-TEST(SequenceExprModel, CycleDelayOperandOrderAndRangeOmission) {
-  VpiObject lhs;
-  VpiObject rhs;
-  VpiObject lo;
-  VpiObject hi;
-
-  auto full = VpiCycleDelayOperands(&lhs, &rhs, &lo, &hi);
-  ASSERT_EQ(full.size(), 4u);
-  EXPECT_EQ(full[0], &lhs);
-  EXPECT_EQ(full[1], &rhs);
-  EXPECT_EQ(full[2], &lo);
-  EXPECT_EQ(full[3], &hi);
-
-  auto eq = VpiCycleDelayOperands(&lhs, &rhs, &lo, &lo);
-  ASSERT_EQ(eq.size(), 3u);
-  EXPECT_EQ(eq[0], &lhs);
-  EXPECT_EQ(eq[1], &rhs);
-  EXPECT_EQ(eq[2], &lo);
-
-  auto no_right = VpiCycleDelayOperands(&lhs, &rhs, &lo, nullptr);
-  ASSERT_EQ(no_right.size(), 3u);
-  EXPECT_EQ(no_right[2], &lo);
-}
-
-TEST(SequenceExprModel, RepeatOperandOrderAndBoundOmission) {
-  VpiObject seq;
-  VpiObject lo;
-  VpiObject hi;
-
-  auto full = VpiRepeatOperands(&seq, &lo, &hi);
-  ASSERT_EQ(full.size(), 3u);
-  EXPECT_EQ(full[0], &seq);
-  EXPECT_EQ(full[1], &lo);
-  EXPECT_EQ(full[2], &hi);
-
-  auto single = VpiRepeatOperands(&seq, &lo, &lo);
-  ASSERT_EQ(single.size(), 2u);
-  EXPECT_EQ(single[0], &seq);
-  EXPECT_EQ(single[1], &lo);
-
-  auto no_right = VpiRepeatOperands(&seq, &lo, nullptr);
-  ASSERT_EQ(no_right.size(), 2u);
 }
 
 TEST(SequenceExprModel, ArgumentsFollowFormalOrderAndFillDefaults) {
@@ -176,16 +94,6 @@ TEST(SequenceExprModel, TrailingFormalsBeyondProvidedUseDefaults) {
   ASSERT_EQ(args.size(), 2u);
   EXPECT_EQ(args[0], &a0);
   EXPECT_EQ(args[1], &def1);
-}
-
-TEST(SequenceExprModel, SequenceArgumentKindsAreNamedEventOrSequenceExpr) {
-  EXPECT_TRUE(VpiIsSequenceArgumentType(vpiNamedEvent));
-  EXPECT_TRUE(VpiIsSequenceArgumentType(vpiSequenceInst));
-  EXPECT_TRUE(VpiIsSequenceArgumentType(vpiOperation));
-  EXPECT_TRUE(VpiIsSequenceArgumentType(vpiConstant));
-
-  EXPECT_FALSE(VpiIsSequenceArgumentType(vpiNet));
-  EXPECT_FALSE(VpiIsSequenceArgumentType(vpiModule));
 }
 
 TEST(SequenceExprModel, SequenceInstResolvesItsDeclaration) {

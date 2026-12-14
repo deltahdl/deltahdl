@@ -38,8 +38,6 @@ bool VpiIsClassMethodType(int type);
 
 bool VpiIsClassMemberValueType(int type);
 
-VpiHandle VpiAssertionClockingBlock(VpiHandle assertion);
-
 bool VpiIsConcurrentAssertionType(int type);
 
 bool VpiIsConcurrentAssertionPropertyType(int type);
@@ -56,8 +54,6 @@ VpiHandle VpiConcurrentAssertionStmt(VpiHandle assertion);
 
 VpiHandle VpiConcurrentAssertionElseStmt(VpiHandle assertion);
 
-bool VpiConcurrentAssertionIsSimulated(int type);
-
 bool VpiIsImmediateAssertionType(int type);
 
 bool VpiImmediateAssertionHasElseStmt(int type);
@@ -70,21 +66,6 @@ VpiHandle VpiImmediateAssertionElseStmt(VpiHandle assertion);
 
 bool VpiIsSequenceExprType(int type);
 
-bool VpiIsSequenceExprOpType(int op);
-
-std::vector<VpiHandle> VpiUnaryCycleDelayOperands(VpiHandle sequence,
-                                                  VpiHandle left_range,
-                                                  VpiHandle right_range);
-
-std::vector<VpiHandle> VpiCycleDelayOperands(VpiHandle lhs_sequence,
-                                             VpiHandle rhs_sequence,
-                                             VpiHandle left_range,
-                                             VpiHandle right_range);
-
-std::vector<VpiHandle> VpiRepeatOperands(VpiHandle sequence,
-                                         VpiHandle left_bound,
-                                         VpiHandle right_bound);
-
 struct VpiSequenceFormal {
   VpiHandle default_value = nullptr;
 };
@@ -92,8 +73,6 @@ struct VpiSequenceFormal {
 std::vector<VpiHandle> VpiSequenceInstArguments(
     const std::vector<VpiSequenceFormal>& formals,
     const std::vector<VpiHandle>& provided);
-
-bool VpiIsSequenceArgumentType(int type);
 
 VpiHandle VpiSequenceInstDecl(VpiHandle sequence_inst);
 
@@ -103,8 +82,6 @@ std::vector<VpiHandle> VpiExprMatchItems(VpiHandle expr);
 
 bool VpiIsPropertyExprType(int type);
 
-bool VpiIsPropertyExprOpType(int op);
-
 std::vector<VpiHandle> VpiNexttimeOperands(VpiHandle property,
                                            VpiHandle constant,
                                            bool constant_differs_from_one);
@@ -112,10 +89,6 @@ std::vector<VpiHandle> VpiNexttimeOperands(VpiHandle property,
 std::vector<VpiHandle> VpiAlwaysEventuallyOperands(VpiHandle property,
                                                    VpiHandle left_range,
                                                    VpiHandle right_range);
-
-bool VpiIsOpStrongValidOp(int op);
-
-bool VpiIsPropertyVariableValueAccessible();
 
 std::vector<VpiHandle> VpiCaseItemConditions(VpiHandle case_item);
 
@@ -127,19 +100,13 @@ VpiHandle VpiCaseConditionExpr(VpiHandle case_stmt);
 
 bool VpiIsCaseItemConditionType(int type);
 
-bool VpiIsDisableConditionType(int type);
-
 VpiHandle VpiClockingEvent(VpiHandle obj);
-
-VpiHandle VpiPropertyExprChild(VpiHandle obj);
 
 VpiHandle VpiCasePropertyConditionExpr(VpiHandle case_property);
 
 std::vector<VpiHandle> VpiPropFormals(VpiHandle property_decl);
 
 int VpiPropFormalDirection(bool is_local_variable_argument);
-
-VpiHandle VpiPropFormalTypespec(VpiHandle formal);
 
 VpiHandle VpiPropFormalInitExpr(VpiHandle formal);
 
@@ -151,22 +118,11 @@ std::vector<VpiHandle> VpiPropertyInstArguments(
     const std::vector<VpiPropertyFormal>& formals,
     const std::vector<VpiHandle>& provided);
 
-bool VpiIsPropertyArgumentType(int type);
-
 VpiHandle VpiPropertyInstDecl(VpiHandle property_inst);
-
-std::vector<VpiHandle> VpiMulticlockSequenceClockedSeqs(
-    VpiHandle multiclock_seq);
-
-VpiHandle VpiClockedSeqSequenceExpr(VpiHandle clocked_seq);
 
 std::vector<VpiHandle> VpiSeqFormals(VpiHandle sequence_decl);
 
 VpiHandle VpiSeqDeclBodyExpr(VpiHandle sequence_decl);
-
-int VpiSeqFormalDirection(bool is_local_variable_argument, int local_direction);
-
-VpiHandle VpiSeqFormalTypespec(VpiHandle formal);
 
 VpiHandle VpiSeqFormalInitExpr(VpiHandle formal);
 
@@ -189,14 +145,6 @@ bool VpiIsTfCallArgumentType(int type);
 void VpiMakeEmptyArgument(VpiHandle arg);
 
 void VpiMakeNullArgument(VpiHandle arg);
-
-bool VpiSimpleExprVectorUseAccessesUse(bool references_vector,
-                                       bool references_part_select_of_vector,
-                                       bool references_bit_select_of_vector);
-
-bool VpiSimpleExprBitSelectUseAccessesUse(
-    bool references_this_bit, bool references_parent_vector,
-    bool references_part_select_containing_bit);
 
 bool VpiSimpleExprBitSelectConstantSelect(bool all_indices_constant,
                                           bool parent_constant_select);

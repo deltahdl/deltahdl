@@ -90,14 +90,6 @@ bool VpiIsClassMemberValueType(int type) {
          type == vpiNamedEventArray;
 }
 
-VpiHandle VpiAssertionClockingBlock(VpiHandle assertion) {
-  if (!assertion) return nullptr;
-  for (auto* child : assertion->children) {
-    if (child->type == vpiClockingBlock) return child;
-  }
-  return nullptr;
-}
-
 bool VpiIsConcurrentAssertionType(int type) {
   switch (type) {
     case vpiAssert:
@@ -175,10 +167,6 @@ VpiHandle VpiConcurrentAssertionElseStmt(VpiHandle assertion) {
   return ElseAction(assertion);
 }
 
-bool VpiConcurrentAssertionIsSimulated(int type) {
-  return VpiIsConcurrentAssertionType(type) && type != vpiRestrict;
-}
-
 bool VpiIsImmediateAssertionType(int type) {
   switch (type) {
     case vpiImmediateAssert:
@@ -225,60 +213,6 @@ bool VpiIsSequenceExprType(int type) {
   }
 }
 
-bool VpiIsSequenceExprOpType(int op) {
-  switch (op) {
-    case vpiCompAndOp:
-    case vpiIntersectOp:
-    case vpiCompOrOp:
-    case vpiFirstMatchOp:
-    case vpiThroughoutOp:
-    case vpiWithinOp:
-    case vpiUnaryCycleDelayOp:
-    case vpiCycleDelayOp:
-    case vpiRepeatOp:
-    case vpiConsecutiveRepeatOp:
-    case vpiGotoRepeatOp:
-      return true;
-    default:
-      return false;
-  }
-}
-
-static bool VpiRangeUpperDiffers(VpiHandle lower, VpiHandle upper) {
-  return upper != nullptr && upper != lower;
-}
-
-std::vector<VpiHandle> VpiUnaryCycleDelayOperands(VpiHandle sequence,
-                                                  VpiHandle left_range,
-                                                  VpiHandle right_range) {
-  std::vector<VpiHandle> operands = {sequence, left_range};
-  if (VpiRangeUpperDiffers(left_range, right_range)) {
-    operands.push_back(right_range);
-  }
-  return operands;
-}
-
-std::vector<VpiHandle> VpiCycleDelayOperands(VpiHandle lhs_sequence,
-                                             VpiHandle rhs_sequence,
-                                             VpiHandle left_range,
-                                             VpiHandle right_range) {
-  std::vector<VpiHandle> operands = {lhs_sequence, rhs_sequence, left_range};
-  if (VpiRangeUpperDiffers(left_range, right_range)) {
-    operands.push_back(right_range);
-  }
-  return operands;
-}
-
-std::vector<VpiHandle> VpiRepeatOperands(VpiHandle sequence,
-                                         VpiHandle left_bound,
-                                         VpiHandle right_bound) {
-  std::vector<VpiHandle> operands = {sequence, left_bound};
-  if (VpiRangeUpperDiffers(left_bound, right_bound)) {
-    operands.push_back(right_bound);
-  }
-  return operands;
-}
-
 std::vector<VpiHandle> VpiSequenceInstArguments(
     const std::vector<VpiSequenceFormal>& formals,
     const std::vector<VpiHandle>& provided) {
@@ -289,10 +223,6 @@ std::vector<VpiHandle> VpiSequenceInstArguments(
     arguments.push_back(actual != nullptr ? actual : formals[i].default_value);
   }
   return arguments;
-}
-
-bool VpiIsSequenceArgumentType(int type) {
-  return type == vpiNamedEvent || VpiIsSequenceExprType(type);
 }
 
 VpiHandle VpiSequenceInstDecl(VpiHandle sequence_inst) {
@@ -332,34 +262,6 @@ bool VpiIsPropertyExprType(int type) {
   }
 }
 
-bool VpiIsPropertyExprOpType(int op) {
-  switch (op) {
-    case vpiAcceptOnOp:
-    case vpiAlwaysOp:
-    case vpiCompAndOp:
-    case vpiCompOrOp:
-    case vpiEventuallyOp:
-    case vpiIfElseOp:
-    case vpiIfOp:
-    case vpiIffOp:
-    case vpiImpliesOp:
-    case vpiNexttimeOp:
-    case vpiNonOverlapFollowedByOp:
-    case vpiNonOverlapImplyOp:
-    case vpiNotOp:
-    case vpiOverlapFollowedByOp:
-    case vpiOverlapImplyOp:
-    case vpiRejectOnOp:
-    case vpiSyncAcceptOnOp:
-    case vpiSyncRejectOnOp:
-    case vpiUntilOp:
-    case vpiUntilWithOp:
-      return true;
-    default:
-      return false;
-  }
-}
-
 std::vector<VpiHandle> VpiNexttimeOperands(VpiHandle property,
                                            VpiHandle constant,
                                            bool constant_differs_from_one) {
@@ -379,21 +281,6 @@ std::vector<VpiHandle> VpiAlwaysEventuallyOperands(VpiHandle property,
   return operands;
 }
 
-bool VpiIsOpStrongValidOp(int op) {
-  switch (op) {
-    case vpiNexttimeOp:
-    case vpiAlwaysOp:
-    case vpiEventuallyOp:
-    case vpiUntilOp:
-    case vpiUntilWithOp:
-      return true;
-    default:
-      return false;
-  }
-}
-
-bool VpiIsPropertyVariableValueAccessible() { return false; }
-
 std::vector<VpiHandle> VpiCaseItemConditions(VpiHandle case_item) {
   if (!case_item) return {};
   return case_item->children;
@@ -411,32 +298,11 @@ VpiHandle VpiCasePropertyConditionExpr(VpiHandle case_property) {
   return nullptr;
 }
 
-bool VpiIsDisableConditionType(int type) {
-  switch (type) {
-    case vpiDistribution:
-    case vpiExpr:
-    case vpiOperation:
-    case vpiConstant:
-    case vpiRefObj:
-      return true;
-    default:
-      return false;
-  }
-}
-
 VpiHandle VpiClockingEvent(VpiHandle obj) {
   if (!obj) return nullptr;
   if (obj->clocking_event != nullptr) return obj->clocking_event;
   for (auto* child : obj->children) {
     if (child->type == vpiEventControl) return child;
-  }
-  return nullptr;
-}
-
-VpiHandle VpiPropertyExprChild(VpiHandle obj) {
-  if (!obj) return nullptr;
-  for (auto* child : obj->children) {
-    if (VpiIsPropertyExprType(child->type)) return child;
   }
   return nullptr;
 }
@@ -452,14 +318,6 @@ std::vector<VpiHandle> VpiPropFormals(VpiHandle property_decl) {
 
 int VpiPropFormalDirection(bool is_local_variable_argument) {
   return is_local_variable_argument ? vpiInput : vpiNoDirection;
-}
-
-VpiHandle VpiPropFormalTypespec(VpiHandle formal) {
-  if (!formal) return nullptr;
-  for (auto* child : formal->children) {
-    if (child->type == vpiTypespec) return child;
-  }
-  return nullptr;
 }
 
 VpiHandle VpiPropFormalInitExpr(VpiHandle formal) {
@@ -485,30 +343,8 @@ std::vector<VpiHandle> VpiPropertyInstArguments(
   return arguments;
 }
 
-bool VpiIsPropertyArgumentType(int type) {
-  return type == vpiNamedEvent || VpiIsPropertyExprType(type);
-}
-
 VpiHandle VpiPropertyInstDecl(VpiHandle property_inst) {
   return property_inst == nullptr ? nullptr : property_inst->property_decl;
-}
-
-std::vector<VpiHandle> VpiMulticlockSequenceClockedSeqs(
-    VpiHandle multiclock_seq) {
-  std::vector<VpiHandle> clocked_seqs;
-  if (!multiclock_seq) return clocked_seqs;
-  for (auto* child : multiclock_seq->children) {
-    if (child->type == vpiClockedSeq) clocked_seqs.push_back(child);
-  }
-  return clocked_seqs;
-}
-
-VpiHandle VpiClockedSeqSequenceExpr(VpiHandle clocked_seq) {
-  if (!clocked_seq) return nullptr;
-  for (auto* child : clocked_seq->children) {
-    if (VpiIsSequenceExprType(child->type)) return child;
-  }
-  return nullptr;
 }
 
 std::vector<VpiHandle> VpiSeqFormals(VpiHandle sequence_decl) {
@@ -522,19 +358,6 @@ std::vector<VpiHandle> VpiSeqFormals(VpiHandle sequence_decl) {
 
 VpiHandle VpiSeqDeclBodyExpr(VpiHandle sequence_decl) {
   return sequence_decl == nullptr ? nullptr : sequence_decl->body;
-}
-
-int VpiSeqFormalDirection(bool is_local_variable_argument,
-                          int local_direction) {
-  return is_local_variable_argument ? local_direction : vpiNoDirection;
-}
-
-VpiHandle VpiSeqFormalTypespec(VpiHandle formal) {
-  if (!formal) return nullptr;
-  for (auto* child : formal->children) {
-    if (child->type == vpiTypespec) return child;
-  }
-  return nullptr;
 }
 
 VpiHandle VpiSeqFormalInitExpr(VpiHandle formal) {
@@ -566,20 +389,6 @@ std::vector<VpiHandle> VpiLetExprArguments(
     arguments.push_back(actual != nullptr ? actual : formals[i].default_value);
   }
   return arguments;
-}
-
-bool VpiSimpleExprVectorUseAccessesUse(bool references_vector,
-                                       bool references_part_select_of_vector,
-                                       bool references_bit_select_of_vector) {
-  return references_vector || references_part_select_of_vector ||
-         references_bit_select_of_vector;
-}
-
-bool VpiSimpleExprBitSelectUseAccessesUse(
-    bool references_this_bit, bool references_parent_vector,
-    bool references_part_select_containing_bit) {
-  return references_this_bit || references_parent_vector ||
-         references_part_select_containing_bit;
 }
 
 bool VpiSimpleExprBitSelectConstantSelect(bool all_indices_constant,

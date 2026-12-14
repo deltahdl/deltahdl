@@ -29,42 +29,6 @@ TEST(PropertySpecModel, PropertyExprClassSelectorIsNotItselfAMemberKind) {
   EXPECT_FALSE(VpiIsPropertyExprType(vpiPropertyExpr));
 }
 
-TEST(PropertySpecModel, PropertyVariableValueCannotBeAccessed) {
-  EXPECT_FALSE(VpiIsPropertyVariableValueAccessible());
-}
-
-TEST(PropertySpecModel, OpTypeSetCoversTheTwentyPropertyOperators) {
-  for (int op : {vpiAcceptOnOp,
-                 vpiAlwaysOp,
-                 vpiCompAndOp,
-                 vpiCompOrOp,
-                 vpiEventuallyOp,
-                 vpiIfElseOp,
-                 vpiIfOp,
-                 vpiIffOp,
-                 vpiImpliesOp,
-                 vpiNexttimeOp,
-                 vpiNonOverlapFollowedByOp,
-                 vpiNonOverlapImplyOp,
-                 vpiNotOp,
-                 vpiOverlapFollowedByOp,
-                 vpiOverlapImplyOp,
-                 vpiRejectOnOp,
-                 vpiSyncAcceptOnOp,
-                 vpiSyncRejectOnOp,
-                 vpiUntilOp,
-                 vpiUntilWithOp}) {
-    EXPECT_TRUE(VpiIsPropertyExprOpType(op)) << "op=" << op;
-  }
-}
-
-TEST(PropertySpecModel, OpTypeSetRejectsNonPropertyOperators) {
-  EXPECT_FALSE(VpiIsPropertyExprOpType(vpiAddOp));
-  EXPECT_FALSE(VpiIsPropertyExprOpType(vpiLogAndOp));
-  EXPECT_FALSE(VpiIsPropertyExprOpType(vpiThroughoutOp));
-  EXPECT_FALSE(VpiIsPropertyExprOpType(vpiIntersectOp));
-}
-
 TEST(PropertySpecModel, OperationReportsItsPropertyOpType) {
   VpiContext ctx;
   VpiObject op;
@@ -72,7 +36,6 @@ TEST(PropertySpecModel, OperationReportsItsPropertyOpType) {
   op.op_type = vpiUntilOp;
 
   EXPECT_EQ(ctx.Get(vpiOpType, &op), vpiUntilOp);
-  EXPECT_TRUE(VpiIsPropertyExprOpType(ctx.Get(vpiOpType, &op)));
 }
 
 TEST(PropertySpecModel, NexttimeOperandOrderAndConstantOmission) {
@@ -117,17 +80,6 @@ TEST(PropertySpecModel, AlwaysEventuallyOperandOrderAndRangeOmission) {
   ASSERT_EQ(right_only.size(), 2u);
   EXPECT_EQ(right_only[0], &prop);
   EXPECT_EQ(right_only[1], &hi);
-}
-
-TEST(PropertySpecModel, OpStrongIsValidOnlyForTheStrongCapableOperators) {
-  for (int op : {vpiNexttimeOp, vpiAlwaysOp, vpiEventuallyOp, vpiUntilOp,
-                 vpiUntilWithOp}) {
-    EXPECT_TRUE(VpiIsOpStrongValidOp(op)) << "op=" << op;
-  }
-
-  EXPECT_FALSE(VpiIsOpStrongValidOp(vpiImpliesOp));
-  EXPECT_FALSE(VpiIsOpStrongValidOp(vpiNotOp));
-  EXPECT_FALSE(VpiIsOpStrongValidOp(vpiAcceptOnOp));
 }
 
 TEST(PropertySpecModel, OperationReportsOpStrongProperty) {
@@ -240,32 +192,6 @@ TEST(PropertySpecModel, ARecordedClockIsTheClockingEvent) {
   EXPECT_EQ(VpiClockingEvent(&spec), &clock);
 }
 
-TEST(PropertySpecModel, PropertySpecReachesItsPropertyExpr) {
-  VpiObject spec;
-  spec.type = vpiPropertySpec;
-  VpiObject pe;
-  pe.type = vpiOperation;
-  spec.children = {&pe};
-  EXPECT_EQ(VpiPropertyExprChild(&spec), &pe);
-
-  VpiObject empty;
-  empty.type = vpiPropertySpec;
-  EXPECT_EQ(VpiPropertyExprChild(&empty), nullptr);
-}
-
-TEST(PropertySpecModel, ClockedPropertyReachesItsPropertyExpr) {
-  VpiObject clocked;
-  clocked.type = vpiClockedProp;
-  VpiObject pe;
-  pe.type = vpiOperation;
-  clocked.children = {&pe};
-  EXPECT_EQ(VpiPropertyExprChild(&clocked), &pe);
-
-  VpiObject empty;
-  empty.type = vpiClockedProp;
-  EXPECT_EQ(VpiPropertyExprChild(&empty), nullptr);
-}
-
 TEST(PropertySpecModel, CasePropertyIteratesToItsCasePropertyItems) {
   VpiContext ctx;
   VpiObject case_prop;
@@ -285,15 +211,6 @@ TEST(PropertySpecModel, CasePropertyIteratesToItsCasePropertyItems) {
   ASSERT_EQ(seen.size(), 2u);
   EXPECT_EQ(seen[0], &item0);
   EXPECT_EQ(seen[1], &item1);
-}
-
-TEST(PropertySpecModel, DisableConditionReachesExpressionOrDistribution) {
-  EXPECT_TRUE(VpiIsDisableConditionType(vpiExpr));
-  EXPECT_TRUE(VpiIsDisableConditionType(vpiDistribution));
-  EXPECT_TRUE(VpiIsDisableConditionType(vpiOperation));
-
-  EXPECT_FALSE(VpiIsDisableConditionType(vpiModule));
-  EXPECT_FALSE(VpiIsDisableConditionType(vpiNet));
 }
 
 constexpr const char* kPropertyOperators =
@@ -468,6 +385,26 @@ TEST_F(PropertyExprsOfARun, ADisableConditionWrittenAsADistIsADistribution) {
   EXPECT_EQ(vpi_get(vpiType, vpi_handle(vpiValueRange, kEntries[1])), vpiRange);
 }
 
+TEST_F(PropertyExprsOfARun, ADisableConditionWrittenAsAnExpressionIsThatExpr) {
+  Run("module top; logic clk, a, b, r, s;\n"
+      "  d1: assert property (@(posedge clk) disable iff (r && s) a |-> b);\n"
+      "  d2: assert property (@(posedge clk) disable iff (1'b0) a |-> b);\n"
+      "endmodule\n");
+  const auto kConditionOf = [](const char* name) -> vpiHandle {
+    vpiHandle assertion = Named(vpiAssertion, By("top"), name);
+    if (assertion == nullptr) return nullptr;
+    vpiHandle spec = vpi_handle(vpiProperty, assertion);
+    return spec == nullptr ? nullptr : vpi_handle(vpiDisableCondition, spec);
+  };
+  vpiHandle both = kConditionOf("d1");
+  ASSERT_NE(both, nullptr);
+  EXPECT_EQ(vpi_get(vpiType, both), vpiOperation);
+  EXPECT_EQ(vpi_get(vpiOpType, both), vpiLogAndOp);
+  vpiHandle never = kConditionOf("d2");
+  ASSERT_NE(never, nullptr);
+  EXPECT_EQ(vpi_get(vpiType, never), vpiConstant);
+}
+
 TEST_F(PropertyExprsOfARun, ANamedPropertyOperandIsAPropertyInst) {
   Run("module top; logic clk, a, b;\n"
       "  property p1(x); x; endproperty\n"
@@ -584,15 +521,6 @@ TEST(PropertySpecificationModel, ConditionsAndPropertyExpressionLookups) {
   case_property.type = vpiCaseProperty;
   case_property.children = {&attribute, &item, &operation};
   EXPECT_EQ(VpiCasePropertyConditionExpr(&case_property), &operation);
-
-  EXPECT_TRUE(VpiIsDisableConditionType(vpiConstant));
-  EXPECT_TRUE(VpiIsDisableConditionType(vpiRefObj));
-
-  EXPECT_EQ(VpiPropertyExprChild(nullptr), nullptr);
-  VpiObject spec;
-  spec.type = vpiPropertySpec;
-  spec.children = {&attribute};
-  EXPECT_EQ(VpiPropertyExprChild(&spec), nullptr);
 }
 
 TEST(PropertySpecModel, PropertyExprOfASpecAndTagsItDoesNotDraw) {

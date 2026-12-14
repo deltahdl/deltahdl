@@ -80,20 +80,6 @@ TEST(PropertyDeclModel, ArgumentsPreferActualsAndDefaultTrailingFormals) {
   EXPECT_EQ(trailing[1], &def1);
 }
 
-TEST(PropertyDeclModel, FormalTypespecReportsNullWhenUntyped) {
-  VpiObject typed;
-  typed.type = vpiPropFormalDecl;
-  VpiObject ts;
-  ts.type = vpiTypespec;
-  typed.children = {&ts};
-  EXPECT_EQ(VpiPropFormalTypespec(&typed), &ts);
-
-  VpiObject untyped;
-  untyped.type = vpiPropFormalDecl;
-  EXPECT_EQ(VpiPropFormalTypespec(&untyped), nullptr);
-  EXPECT_EQ(VpiPropFormalTypespec(nullptr), nullptr);
-}
-
 TEST(PropertyDeclModel, FormalInitExprReachesNamedEventOrPropertyExpr) {
   VpiObject with_event;
   with_event.type = vpiPropFormalDecl;
@@ -134,22 +120,6 @@ TEST(PropertyDeclModel, PropertyInstResolvesItsDeclaration) {
   lone.type = vpiPropertyInst;
   EXPECT_EQ(VpiPropertyInstDecl(&lone), nullptr);
   EXPECT_EQ(VpiPropertyInstDecl(nullptr), nullptr);
-}
-
-TEST(PropertyDeclModel, PropertyArgumentKindsAreNamedEventOrPropertyExpr) {
-  EXPECT_TRUE(VpiIsPropertyArgumentType(vpiNamedEvent));
-  EXPECT_TRUE(VpiIsPropertyArgumentType(vpiClockedProp));
-  EXPECT_TRUE(VpiIsPropertyArgumentType(vpiCaseProperty));
-  EXPECT_TRUE(VpiIsPropertyArgumentType(vpiPropertyInst));
-
-  EXPECT_FALSE(VpiIsPropertyArgumentType(vpiNet));
-  EXPECT_FALSE(VpiIsPropertyArgumentType(vpiModule));
-}
-
-TEST(PropertyDeclModel, PropertyInstDisableConditionReachesAnExpression) {
-  EXPECT_TRUE(VpiIsDisableConditionType(vpiExpr));
-  EXPECT_TRUE(VpiIsDisableConditionType(vpiOperation));
-  EXPECT_FALSE(VpiIsDisableConditionType(vpiModule));
 }
 
 TEST(PropertyDeclModel, PropertyDeclReachesItsSpecification) {
@@ -344,6 +314,24 @@ TEST_F(PropertyDeclsOfARun, ATypedFormalReachesItsTypespec) {
   EXPECT_EQ(kTypespecOf("s"), vpiSequenceTypespec);
   EXPECT_EQ(kTypespecOf("q"), vpiPropertyTypespec);
   EXPECT_EQ(kTypespecOf("t"), vpiRealTypespec);
+}
+
+TEST_F(PropertyDeclsOfARun, ATypedFormalWithAnAttributeReachesItsTypespec) {
+  Run("module top; logic clk;\n"
+      "  property p((* mark *) bit x, (* mark *) untyped y);\n"
+      "    @(posedge clk) x;\n"
+      "  endproperty\n"
+      "endmodule\n");
+  vpiHandle decl = Named(vpiPropertyDecl, By("top"), "p");
+  ASSERT_NE(decl, nullptr);
+  vpiHandle x = Named(vpiPropFormalDecl, decl, "x");
+  vpiHandle y = Named(vpiPropFormalDecl, decl, "y");
+  ASSERT_NE(x, nullptr);
+  ASSERT_NE(y, nullptr);
+  vpiHandle typespec = vpi_handle(vpiTypespec, x);
+  ASSERT_NE(typespec, nullptr);
+  EXPECT_EQ(vpi_get(vpiType, typespec), vpiBitTypespec);
+  EXPECT_EQ(vpi_handle(vpiTypespec, y), nullptr);
 }
 
 TEST_F(PropertyDeclsOfARun, ALocalVariableFormalIsAnInput) {
@@ -759,7 +747,6 @@ TEST(PropertyFormal, TypespecFoundPastOtherChildrenAndNullHasNoInit) {
   VpiObject formal;
   formal.type = vpiPropFormalDecl;
   formal.children = {&attribute, &typespec};
-  EXPECT_EQ(VpiPropFormalTypespec(&formal), &typespec);
   EXPECT_EQ(VpiPropFormalInitExpr(nullptr), nullptr);
 }
 

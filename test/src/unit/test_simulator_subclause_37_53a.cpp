@@ -67,20 +67,6 @@ TEST(SequenceDeclModel, BodyExprReachesSequenceExprOrMulticlock) {
   EXPECT_EQ(VpiSeqDeclBodyExpr(nullptr), nullptr);
 }
 
-TEST(SequenceDeclModel, FormalTypespecReportsNullWhenUntyped) {
-  VpiObject typed;
-  typed.type = vpiSeqFormalDecl;
-  VpiObject ts;
-  ts.type = vpiTypespec;
-  typed.children = {&ts};
-  EXPECT_EQ(VpiSeqFormalTypespec(&typed), &ts);
-
-  VpiObject untyped;
-  untyped.type = vpiSeqFormalDecl;
-  EXPECT_EQ(VpiSeqFormalTypespec(&untyped), nullptr);
-  EXPECT_EQ(VpiSeqFormalTypespec(nullptr), nullptr);
-}
-
 TEST(SequenceDeclModel, FormalInitExprReachesNamedEventOrSequenceExpr) {
   VpiObject with_event;
   with_event.type = vpiSeqFormalDecl;
@@ -105,16 +91,6 @@ TEST(SequenceDeclModel, FormalInitExprReachesNamedEventOrSequenceExpr) {
   EXPECT_EQ(VpiSeqFormalInitExpr(nullptr), nullptr);
 }
 
-TEST(SequenceDeclModel, FormalDirectionSpansInputOutputInoutForLocalVariables) {
-  EXPECT_EQ(VpiSeqFormalDirection(false, vpiInput), vpiNoDirection);
-  EXPECT_EQ(VpiSeqFormalDirection(false, vpiOutput), vpiNoDirection);
-  EXPECT_EQ(VpiSeqFormalDirection(false, vpiInout), vpiNoDirection);
-
-  EXPECT_EQ(VpiSeqFormalDirection(true, vpiInput), vpiInput);
-  EXPECT_EQ(VpiSeqFormalDirection(true, vpiOutput), vpiOutput);
-  EXPECT_EQ(VpiSeqFormalDirection(true, vpiInout), vpiInout);
-}
-
 TEST(SequenceDeclModel, SequenceDeclAndFormalReportTheirNames) {
   VpiContext ctx;
   VpiObject decl;
@@ -129,17 +105,6 @@ TEST(SequenceDeclModel, SequenceDeclAndFormalReportTheirNames) {
   formal.name = "win";
   EXPECT_STREQ(ctx.GetStr(vpiName, &formal), "win");
   EXPECT_STREQ(ctx.GetStr(vpiFullName, &formal), "win");
-}
-
-TEST(SequenceFormal, TypespecFoundPastOtherChildren) {
-  VpiObject attribute;
-  attribute.type = vpiAttribute;
-  VpiObject typespec;
-  typespec.type = vpiTypespec;
-  VpiObject formal;
-  formal.type = vpiSeqFormalDecl;
-  formal.children = {&attribute, &typespec};
-  EXPECT_EQ(VpiSeqFormalTypespec(&formal), &typespec);
 }
 
 class SequenceDeclsOfARun : public VpiDesignRun {
@@ -537,6 +502,22 @@ TEST_F(SequenceDeclsOfARun, APackageReachesTheSequenceItDeclares) {
   EXPECT_TRUE(vpi_compare_objects(vpi_handle(vpiSequenceDecl, called),
                                   Named(vpiSequenceDecl, pkg, "pc")));
   EXPECT_EQ(NamesOf(vpiArgument, called), (std::vector<std::string>{"x"}));
+}
+
+TEST_F(SequenceDeclsOfARun, ATypedFormalWithAnAttributeReachesItsTypespec) {
+  Run("module top; logic a;\n"
+      "  sequence s((* mark *) bit x, (* mark *) untyped y);\n"
+      "    x ##1 y;\n"
+      "  endsequence\n"
+      "endmodule\n");
+  vpiHandle decl = Named(vpiSequenceDecl, By("top"), "s");
+  ASSERT_NE(decl, nullptr);
+  vpiHandle x = Named(vpiSeqFormalDecl, decl, "x");
+  vpiHandle y = Named(vpiSeqFormalDecl, decl, "y");
+  ASSERT_NE(x, nullptr);
+  ASSERT_NE(y, nullptr);
+  EXPECT_EQ(KindReached(vpiTypespec, x), vpiBitTypespec);
+  EXPECT_EQ(KindReached(vpiTypespec, y), 0);
 }
 
 }  // namespace
