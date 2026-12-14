@@ -3,12 +3,11 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "fixture_protect_read.h"
+#include "helpers_envelope_probe.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
-#include "preprocessor/protect_envelope.h"
 
 using namespace delta;
 
@@ -76,9 +75,8 @@ std::string RegionAroundNestedSealedModels() {
 TEST(ProtectEndProtectedSyntax, TheWordAloneClosesTheEnvelopeThatWasOpen) {
   ReadSource run(RegionClosedWith("`pragma protect end_protected\n"));
   EXPECT_FALSE(run.diag.HasErrors());
+  EXPECT_EQ(OpenEnvelopesAfter(RegionClosedWith("")).decryption, 1U);
   EXPECT_EQ(run.OpenDecryptionEnvelopes(), 0U);
-  ASSERT_EQ(run.Closed().size(), 1U);
-  EXPECT_EQ(run.Closed().front().mode, EnvelopeMode::kDecryption);
 }
 
 TEST(ProtectEndProtectedSyntax, TheDirectiveCarryingTheWordContributesNoText) {
@@ -150,7 +148,6 @@ TEST(ProtectEndProtectedSyntax, TheWordClosesOneOfTwoNestedEnvelopes) {
       "`pragma protect end_protected\n");
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_EQ(run.OpenDecryptionEnvelopes(), 1U);
-  EXPECT_EQ(run.Closed().size(), 1U);
 }
 
 TEST(ProtectEndProtectedSyntax, TextAfterTheWordIsOutsideTheRegionItClosed) {
@@ -245,7 +242,6 @@ TEST(ProtectEndProtectedSyntax, AStringWrittenAgainstTheWordIsReported) {
       2, "34.5.4.1"));
   EXPECT_EQ(run.OpenDecryptionEnvelopes(), 1U);
   EXPECT_TRUE(run.Protected());
-  EXPECT_TRUE(run.Closed().empty());
 }
 
 TEST(ProtectEndProtectedSyntax, AParenthesizedValueAgainstTheWordIsReported) {
@@ -259,17 +255,6 @@ TEST(ProtectEndProtectedSyntax, AParenthesizedValueAgainstTheWordIsReported) {
   EXPECT_EQ(run.OpenDecryptionEnvelopes(), 1U);
 }
 
-TEST(ProtectEndProtectedSyntax,
-     TheValuedWordDescribesNothingAboutTheOpenEnvelope) {
-  ReadSource run(RegionClosedWith("`pragma protect end_protected=\"1\"\n"));
-  ASSERT_EQ(run.Open().size(), 1U);
-  EXPECT_TRUE(run.Open().front().content_keywords.empty());
-  EXPECT_TRUE(ReportedError(run.diag.Diagnostics(),
-                            "protect pragma end_protected keyword is written "
-                            "on its own and takes no pragma_value",
-                            2, "34.5.4.1"));
-}
-
 TEST(ProtectEndProtectedSyntax, AWordWrittenProperlyAfterAReportedOneCloses) {
   std::string closing = "`pragma protect end_protected=\"1\"\n";
   closing.append("`pragma protect end_protected\n");
@@ -280,7 +265,6 @@ TEST(ProtectEndProtectedSyntax, AWordWrittenProperlyAfterAReportedOneCloses) {
       "no pragma_value",
       2, "34.5.4.1"));
   EXPECT_EQ(run.OpenDecryptionEnvelopes(), 0U);
-  EXPECT_EQ(run.Closed().size(), 1U);
 }
 
 TEST(ProtectEndProtectedSyntax, TextAfterAValuedWordIsStillReadAsProtected) {

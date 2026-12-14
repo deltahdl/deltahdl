@@ -4,6 +4,7 @@
 #include <fstream>
 #include <string>
 
+#include "helpers_envelope_probe.h"
 #include "helpers_preprocessor_directive_run.h"
 
 using namespace delta;
@@ -69,8 +70,7 @@ TEST(ProtectPragmaDirectives, AnEnvelopeOpenedBeforeAnIncludeClosesInsideIt) {
 
   DirectiveRun run(tmp.TopPath(), src);
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.Envelopes().OpenEnvelopes().empty());
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
+  EXPECT_EQ(run.Open().encryption, 0U);
 }
 
 TEST(ProtectPragmaDirectives, AnEnvelopeOpenedInsideAnIncludeClosesAfterIt) {
@@ -85,8 +85,10 @@ TEST(ProtectPragmaDirectives, AnEnvelopeOpenedInsideAnIncludeClosesAfterIt) {
 
   DirectiveRun run(tmp.TopPath(), src);
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.Envelopes().OpenEnvelopes().empty());
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
+  EXPECT_EQ(OpenEnvelopesAfter("`include \"body.svh\"\n", {}, tmp.TopPath())
+                .encryption,
+            1U);
+  EXPECT_EQ(run.Open().encryption, 0U);
 }
 
 TEST(ProtectPragmaDirectives, AKeywordFromAFileIncludedTwoDeepSurvives) {

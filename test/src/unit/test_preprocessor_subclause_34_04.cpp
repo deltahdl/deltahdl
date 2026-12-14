@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_envelope_probe.h"
 #include "helpers_preprocessor_directive_run.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
@@ -216,9 +217,10 @@ TEST(ProtectPragmaDirectives, ThePragmaNameIsNotOneOfTheKeywords) {
 TEST(ProtectPragmaDirectives, OneNameWithTwoExpressionsDoesTwoThings) {
   DirectiveRun delimits("`pragma protect begin\n");
   DirectiveRun describes("`pragma protect data_method=\"des-cbc\"\n");
-  EXPECT_EQ(delimits.Envelopes().OpenEnvelopes().size(), 1U);
+  EXPECT_EQ(delimits.Open().encryption, 1U);
   EXPECT_TRUE(delimits.ValueOf("data_method").defaulted);
-  EXPECT_TRUE(describes.Envelopes().OpenEnvelopes().empty());
+  EXPECT_EQ(describes.Open().encryption, 0U);
+  EXPECT_EQ(describes.Open().decryption, 0U);
   EXPECT_FALSE(describes.ValueOf("data_method").defaulted);
 }
 
@@ -245,18 +247,17 @@ TEST(ProtectPragmaDirectives, AKeywordWrittenInsideAModuleOutlivesIt) {
 }
 
 TEST(ProtectPragmaDirectives, AnEnvelopeSpansTheDeclarationsBetweenItsEnds) {
-  DirectiveRun run(
+  const std::string kOpened =
       "module m;\n"
       "`pragma protect begin\n"
       "  wire w;\n"
       "endmodule\n"
       "module n;\n"
-      "  wire x;\n"
-      "`pragma protect end\n"
-      "endmodule\n");
+      "  wire x;\n";
+  DirectiveRun run(kOpened + "`pragma protect end\nendmodule\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.Envelopes().OpenEnvelopes().empty());
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
+  EXPECT_EQ(OpenEnvelopesAfter(kOpened).encryption, 1U);
+  EXPECT_EQ(run.Open().encryption, 0U);
 }
 
 TEST(ProtectPragmaDirectives, AKeywordWrittenInsideAPackageOutlivesIt) {
@@ -363,17 +364,16 @@ TEST(ProtectPragmaDirectives, AKeywordWrittenInsideAGenerateBlockOutlivesIt) {
 }
 
 TEST(ProtectPragmaDirectives, AnEnvelopeSpansAPackageAndAModule) {
-  DirectiveRun run(
+  const std::string kOpened =
       "package p;\n"
       "`pragma protect begin\n"
       "  parameter int W = 8;\n"
       "endpackage\n"
-      "module m;\n"
-      "`pragma protect end\n"
-      "endmodule\n");
+      "module m;\n";
+  DirectiveRun run(kOpened + "`pragma protect end\nendmodule\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.Envelopes().OpenEnvelopes().empty());
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
+  EXPECT_EQ(OpenEnvelopesAfter(kOpened).encryption, 1U);
+  EXPECT_EQ(run.Open().encryption, 0U);
 }
 
 TEST(ProtectPragmaDirectives, AKeywordFromOneInputFileIsInEffectInTheNext) {
@@ -436,7 +436,7 @@ TEST(ProtectPragmaDirectives, AKeywordOfOneEnvelopeIsInEffectForTheNext) {
       "  wire w;\n"
       "`pragma protect end_protected\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes().size(), 2U);
+  EXPECT_EQ(run.Open().decryption, 0U);
   EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
   EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
 }
@@ -450,7 +450,7 @@ TEST(ProtectPragmaDirectives, AKeywordWrittenBetweenEnvelopesIsInEffect) {
       "  wire w;\n"
       "`pragma protect end_protected\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes().size(), 2U);
+  EXPECT_EQ(run.Open().decryption, 0U);
   EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
   EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
 }
@@ -484,7 +484,7 @@ TEST(ProtectPragmaDirectives, ABareEnvelopeDelimiterStatesNoValue) {
       "  wire w;\n"
       "`pragma protect end_protected\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
+  EXPECT_EQ(run.Open().decryption, 0U);
   EXPECT_TRUE(run.ValueOf("begin_protected").defaulted);
   EXPECT_TRUE(run.ValueOf("end_protected").defaulted);
 }

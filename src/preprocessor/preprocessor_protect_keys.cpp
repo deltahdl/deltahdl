@@ -170,7 +170,7 @@ void Preprocessor::ApplyProtectKeywords(
       protect_keywords_.Apply(
           expr.keyword, expr.value.empty() ? expr.value_list : expr.value);
     }
-    if (!protect_envelopes_.Apply(expr.keyword, loc)) {
+    if (!protect_envelopes_.Apply(expr.keyword)) {
       diag_.Error(loc,
                   "protect pragma nests decryption envelopes more deeply than "
                   "this implementation processes",

@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "fixture_protect_read.h"
 #include "helpers_protect_keys.h"
@@ -242,7 +241,6 @@ TEST(ProtectEndProtectedDescription, AWordWithNoPreviousRegionClosesNothing) {
   src.append(EncryptedByTheAuthor(Design(kOuterStatement)));
   ReadSource run(src, ReadSource::KeyConfig(kReadingExchangeKey));
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Closed().size(), 1U);
   EXPECT_EQ(run.OpenDecryptionEnvelopes(), 0U);
   EXPECT_TRUE(Holds(run.text, kOuterStatement));
 }
@@ -274,7 +272,7 @@ TEST(ProtectEndProtectedDescription, TheSealedModelsNamesSelectNoKeyForIt) {
       "protect pragma data block cannot be decrypted with the key supplied",
       TheBlocksLineIn(written), "34.3.2"));
   EXPECT_FALSE(Holds(run.text, kOuterStatement));
-  EXPECT_EQ(run.Closed().size(), 1U);
+  EXPECT_EQ(run.OpenDecryptionEnvelopes(), 0U);
 }
 
 TEST(ProtectEndProtectedDescription,
@@ -339,7 +337,7 @@ TEST(ProtectEndProtectedDescription, TheWordComesBackOutOfTheBlockAndEnds) {
       EncryptedUnderNames(RegionNamingItsKeyPastTheWord(kWordDirective)),
       ReadSource::KeyConfig(kAuthorKey));
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Closed().size(), 2U);
+  EXPECT_TRUE(Holds(run.text, kOuterStatement)) << run.text;
   EXPECT_EQ(run.OpenDecryptionEnvelopes(), 0U);
 }
 
@@ -408,7 +406,6 @@ TEST(ProtectEndProtectedDescription, TheWordAnswersAKeyLeftAwaitingItsLine) {
                  ReadSource::KeyConfig(kReadingExchangeKey));
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_EQ(run.OpenDecryptionEnvelopes(), 0U);
-  EXPECT_EQ(run.Closed().size(), 1U);
 }
 
 TEST(ProtectEndProtectedDescription,
@@ -417,7 +414,6 @@ TEST(ProtectEndProtectedDescription,
                  ReadSource::KeyConfig(kReadingExchangeKey));
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_EQ(run.OpenDecryptionEnvelopes(), 0U);
-  EXPECT_EQ(run.Closed().size(), 1U);
 }
 
 TEST(ProtectEndProtectedDescription,
@@ -426,7 +422,6 @@ TEST(ProtectEndProtectedDescription,
                  ReadSource::KeyConfig(kReadingExchangeKey));
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_EQ(run.OpenDecryptionEnvelopes(), 0U);
-  EXPECT_EQ(run.Closed().size(), 1U);
 }
 
 TEST(ProtectEndProtectedDescription, TheWordEndsTheRunItsOwnDirectiveOpened) {

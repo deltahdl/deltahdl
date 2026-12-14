@@ -82,7 +82,6 @@ TEST(ProtectResetDescription, AKeywordWrittenAfterItIsInEffect) {
 TEST(ProtectResetDescription, ADecryptionEnvelopeIsNeitherOpenedNorClosed) {
   ReadWithTheKeys reading(std::string(kBeginProtected) + Restores());
   EXPECT_EQ(reading.StillOpen(), 1U);
-  EXPECT_EQ(reading.Closed(), 0U);
 }
 
 TEST(ProtectResetDescription, AnEnvelopeThisToolWroteDescribesNothingAfterIt) {

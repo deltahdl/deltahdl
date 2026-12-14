@@ -123,9 +123,6 @@ struct ReadWithTheKeys {
   size_t StillOpen() const {
     return reader.ProtectEnvelopes().DecryptionEnvelopeDepth();
   }
-  size_t Closed() const {
-    return reader.ProtectEnvelopes().ClosedEnvelopes().size();
-  }
 
   bool Produced(std::string_view what) const {
     return produced.find(what) != std::string::npos;

@@ -2,12 +2,11 @@
 
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "fixture_protect_read.h"
+#include "helpers_envelope_probe.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
-#include "preprocessor/protect_envelope.h"
 
 using namespace delta;
 
@@ -23,9 +22,8 @@ std::string RegionClosedWith(std::string_view closing) {
 TEST(ProtectEndSyntax, TheWordAloneClosesTheEnvelopeThatWasOpen) {
   ReadSource run(RegionClosedWith("`pragma protect end\n"));
   EXPECT_FALSE(run.diag.HasErrors());
+  EXPECT_EQ(OpenEnvelopesAfter(RegionClosedWith("")).encryption, 1U);
   EXPECT_EQ(run.OpenEncryptionEnvelopes(), 0U);
-  ASSERT_EQ(run.Closed().size(), 1U);
-  EXPECT_EQ(run.Closed().front().mode, EnvelopeMode::kEncryption);
 }
 
 TEST(ProtectEndSyntax, TheDirectiveCarryingTheWordContributesNoText) {
@@ -112,7 +110,6 @@ TEST(ProtectEndSyntax, AStringWrittenAgainstTheWordIsReported) {
       "pragma_value",
       3, "34.5.2.1"));
   EXPECT_EQ(run.OpenEncryptionEnvelopes(), 1U);
-  EXPECT_TRUE(run.Closed().empty());
 }
 
 TEST(ProtectEndSyntax, AParenthesizedValueAgainstTheWordIsReported) {
@@ -136,7 +133,6 @@ TEST(ProtectEndSyntax, AWordWrittenProperlyAfterAReportedOneStillCloses) {
       "pragma_value",
       3, "34.5.2.1"));
   EXPECT_EQ(run.OpenEncryptionEnvelopes(), 0U);
-  EXPECT_EQ(run.Closed().size(), 1U);
 }
 
 TEST(ProtectEndSyntax, TheValuedWordDelimitsNothingForTheEncryptingHalf) {
@@ -199,7 +195,6 @@ TEST(ProtectEndSyntax, TheWordInAnotherCaseDelimitsNothing) {
 TEST(ProtectEndSyntax, ALongerReservedNameSharingItsLettersIsNotTheWord) {
   ReadSource run(RegionClosedWith("`pragma protect end_protected\n"));
   EXPECT_EQ(run.OpenEncryptionEnvelopes(), 1U);
-  EXPECT_TRUE(run.Closed().empty());
 }
 
 TEST(ProtectEndSyntax, ALongerReservedNameSharingItsLettersDelimitsNothing) {

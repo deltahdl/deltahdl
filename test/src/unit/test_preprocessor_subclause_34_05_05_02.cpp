@@ -57,9 +57,6 @@ struct ReadSource {
   size_t OpenEnvelopes() const {
     return pp.ProtectEnvelopes().DecryptionEnvelopeDepth();
   }
-  size_t ClosedEnvelopes() const {
-    return pp.ProtectEnvelopes().ClosedEnvelopes().size();
-  }
 
   bool Holds(std::string_view needle) const {
     return text.find(needle) != std::string::npos;
@@ -288,7 +285,6 @@ TEST(ProtectAuthorDescription, AnEnvelopeStatingOnlyANameIsReadAndClosed) {
   envelope.append(NamesAuthor(kAuthorName)).append(kEndProtected);
   ReadSource read("module m;\n" + envelope + "endmodule\n");
   EXPECT_FALSE(read.diag.HasErrors());
-  EXPECT_EQ(read.ClosedEnvelopes(), 1U);
   EXPECT_EQ(read.OpenEnvelopes(), 0U);
   EXPECT_FALSE(read.Holds(kAuthorName));
   EXPECT_TRUE(read.Holds("endmodule"));

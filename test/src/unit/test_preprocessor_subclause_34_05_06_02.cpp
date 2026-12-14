@@ -271,7 +271,6 @@ TEST(ProtectAuthorInfoDescription, AnEnvelopeStatingOnlyAnOfferingIsClosed) {
   envelope.append(StatesFurther(kFurtherWord)).append(kEndProtected);
   ReadWithTheKeys read("module m;\n" + envelope + "endmodule\n");
   EXPECT_FALSE(read.diags.HasErrors());
-  EXPECT_EQ(read.Closed(), 1U);
   EXPECT_EQ(read.StillOpen(), 0U);
   EXPECT_FALSE(read.Produced(kFurtherWord));
   EXPECT_TRUE(read.Produced("endmodule"));

@@ -3,12 +3,11 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "fixture_protect_read.h"
+#include "helpers_envelope_probe.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
-#include "preprocessor/protect_envelope.h"
 
 using namespace delta;
 
@@ -82,9 +81,9 @@ TEST(ProtectBeginProtectedSyntax, TheEnvelopeTheWordOpenedIsWhatCloses) {
   ReadSource run(
       "`pragma protect begin_protected\n"
       "`pragma protect end_protected\n");
+  EXPECT_EQ(OpenEnvelopesAfter("`pragma protect begin_protected\n").decryption,
+            1U);
   EXPECT_EQ(run.OpenDecryptionEnvelopes(), 0U);
-  ASSERT_EQ(run.Closed().size(), 1U);
-  EXPECT_EQ(run.Closed().front().mode, EnvelopeMode::kDecryption);
 }
 
 TEST(ProtectBeginProtectedSyntax, TheWordLastAfterValuedExpressionsStillOpens) {
@@ -188,15 +187,6 @@ TEST(ProtectBeginProtectedSyntax, AParenthesizedValueAgainstTheWordIsReported) {
       "no pragma_value",
       1, "34.5.3.1"));
   EXPECT_EQ(run.OpenDecryptionEnvelopes(), 0U);
-}
-
-TEST(ProtectBeginProtectedSyntax, TheValuedWordDescribesNoEnvelopeEither) {
-  ReadSource run("`pragma protect begin_protected=\"1\"\n");
-  EXPECT_TRUE(run.Pending().empty());
-  EXPECT_TRUE(ReportedError(run.diag.Diagnostics(),
-                            "protect pragma begin_protected keyword is written "
-                            "on its own and takes no pragma_value",
-                            1, "34.5.3.1"));
 }
 
 TEST(ProtectBeginProtectedSyntax, AWordWrittenProperlyAfterAReportedOneOpens) {

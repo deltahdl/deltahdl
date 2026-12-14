@@ -2,7 +2,6 @@
 
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "fixture_protect_read.h"
 #include "helpers_protect_sealed_model.h"
@@ -71,7 +70,7 @@ TEST(ProtectBeginProtectedDescription,
   ReadSource run(EncryptedByTheAuthor(UnnamedRegionAround(
                      EncryptedByTheAuthor(Design(kInnerStatement)))),
                  ReadSource::KeyConfig(kReadingExchangeKey));
-  EXPECT_EQ(run.Closed().size(), 2U);
+  EXPECT_TRUE(Holds(run.text, kInnerStatement)) << run.text;
   EXPECT_EQ(run.OpenDecryptionEnvelopes(), 0U);
 }
 

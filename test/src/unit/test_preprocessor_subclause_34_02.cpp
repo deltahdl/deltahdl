@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
@@ -71,27 +70,11 @@ TEST(ProtectedEnvelopeOverview, EndClosesTheEncryptionEnvelope) {
   EnvelopeRun run("`pragma protect begin\n`pragma protect end\n");
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_EQ(run.Envelopes().EncryptionEnvelopeDepth(), 0U);
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].mode,
-            EnvelopeMode::kEncryption);
-}
-
-TEST(ProtectedEnvelopeOverview, EndPairsWithTheMostRecentBegin) {
-  EnvelopeRun run(
-      "`pragma protect begin\n"
-      "`pragma protect begin\n"
-      "`pragma protect end\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].begin_loc.line, 2U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].end_loc.line, 3U);
-  EXPECT_EQ(run.Envelopes().EncryptionEnvelopeDepth(), 1U);
 }
 
 TEST(ProtectedEnvelopeOverview, EndWithNothingOpenClosesNoEnvelope) {
   EnvelopeRun run("`pragma protect end\n");
   EXPECT_EQ(run.Envelopes().EncryptionEnvelopeDepth(), 0U);
-  EXPECT_TRUE(run.Envelopes().ClosedEnvelopes().empty());
 }
 
 TEST(ProtectedEnvelopeOverview, BeginProtectedOpensADecryptionEnvelope) {
@@ -112,9 +95,6 @@ TEST(ProtectedEnvelopeOverview, EndProtectedEndsTheProtectedRegion) {
       "`pragma protect end_protected\n");
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_FALSE(run.Envelopes().InProtectedRegion());
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].mode,
-            EnvelopeMode::kDecryption);
 }
 
 TEST(ProtectedEnvelopeOverview, ClosingExpressionsDoNotCrossModes) {
@@ -122,7 +102,6 @@ TEST(ProtectedEnvelopeOverview, ClosingExpressionsDoNotCrossModes) {
       "`pragma protect begin_protected\n"
       "`pragma protect end\n");
   EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(), 1U);
-  EXPECT_TRUE(run.Envelopes().ClosedEnvelopes().empty());
 }
 
 TEST(ProtectedEnvelopeOverview, EndProtectedPairsWithTheInnermostOpenEnvelope) {
@@ -132,32 +111,12 @@ TEST(ProtectedEnvelopeOverview, EndProtectedPairsWithTheInnermostOpenEnvelope) {
       "`pragma protect end_protected\n"
       "`pragma protect end_protected\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 2U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].begin_loc.line, 2U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[1].begin_loc.line, 1U);
   EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(), 0U);
 }
 
 TEST(ProtectedEnvelopeOverview, EndProtectedWithNothingOpenClosesNoEnvelope) {
   EnvelopeRun run("`pragma protect end_protected\n");
   EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(), 0U);
-  EXPECT_TRUE(run.Envelopes().ClosedEnvelopes().empty());
-}
-
-TEST(ProtectedEnvelopeOverview, EncryptionEnvelopeNestsInsideADecryptionOne) {
-  EnvelopeRun run(
-      "`pragma protect begin_protected\n"
-      "`pragma protect begin\n"
-      "`pragma protect end\n"
-      "`pragma protect end_protected\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 2U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].mode,
-            EnvelopeMode::kEncryption);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].begin_loc.line, 2U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[1].mode,
-            EnvelopeMode::kDecryption);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[1].begin_loc.line, 1U);
 }
 
 TEST(ProtectedEnvelopeOverview, CodeStaysProtectedWhileAnOuterEnvelopeIsOpen) {
@@ -193,9 +152,7 @@ TEST(ProtectedEnvelopeOverview, EightNestedDecryptionEnvelopesAllClose) {
   EnvelopeRun run(RepeatDirective("begin_protected", kDepth) +
                   RepeatDirective("end_protected", kDepth));
   EXPECT_FALSE(run.diag.HasErrors());
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), kDepth);
   EXPECT_EQ(run.Envelopes().DecryptionEnvelopeDepth(), 0U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes().back().begin_loc.line, 1U);
 }
 
 TEST(ProtectedEnvelopeOverview, NestingBeyondTheSupportedDepthIsReported) {
@@ -213,149 +170,9 @@ TEST(ProtectedEnvelopeOverview, NestingBeyondTheSupportedDepthIsReported) {
             ProtectEnvelopeState::kNestedDecryptionEnvelopeLimit);
 }
 
-TEST(ProtectedEnvelopeOverview, ExpressionsBeforeBeginDescribeTheEnvelope) {
-  EnvelopeRun run(
-      "`pragma protect data_method = \"aes128-cbc\"\n"
-      "`pragma protect begin\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  ASSERT_EQ(run.Envelopes().OpenEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().OpenEnvelopes()[0].envelope_keywords,
-            std::vector<std::string>{"data_method"});
-  EXPECT_TRUE(run.Envelopes().OpenEnvelopes()[0].content_keywords.empty());
-  EXPECT_TRUE(run.Envelopes().PendingEnvelopeKeywords().empty());
-}
-
-TEST(ProtectedEnvelopeOverview, ExpressionsInsideAnEnvelopeDescribeItsContent) {
-  EnvelopeRun run(
-      "`pragma protect begin\n"
-      "`pragma protect key_keyname = \"acme-key\"\n"
-      "`pragma protect end\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].content_keywords,
-            std::vector<std::string>{"key_keyname"});
-  EXPECT_TRUE(run.Envelopes().ClosedEnvelopes()[0].envelope_keywords.empty());
-}
-
-TEST(ProtectedEnvelopeOverview, ExpressionsAfterEndDescribeTheNextEnvelope) {
-  EnvelopeRun run(
-      "`pragma protect begin\n"
-      "`pragma protect end\n"
-      "`pragma protect encrypt_agent = \"AcmeCrypt\"\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Envelopes().PendingEnvelopeKeywords(),
-            std::vector<std::string>{"encrypt_agent"});
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-  EXPECT_TRUE(run.Envelopes().ClosedEnvelopes()[0].content_keywords.empty());
-  EXPECT_TRUE(run.Envelopes().ClosedEnvelopes()[0].envelope_keywords.empty());
-}
-
-TEST(ProtectedEnvelopeOverview, KeywordWithANumberValueTakesTheSameRole) {
-  EnvelopeRun run(
-      "`pragma protect begin\n"
-      "`pragma protect bytes = 4096\n"
-      "`pragma protect end\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].content_keywords,
-            std::vector<std::string>{"bytes"});
-  EXPECT_TRUE(run.Envelopes().ClosedEnvelopes()[0].envelope_keywords.empty());
-}
-
-TEST(ProtectedEnvelopeOverview, ParenthesizedValueKeywordTakesTheSameRole) {
-  EnvelopeRun run(
-      "`pragma protect encoding = ( enctype = \"base64\", line_length = 64 )\n"
-      "`pragma protect begin\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  ASSERT_EQ(run.Envelopes().OpenEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().OpenEnvelopes()[0].envelope_keywords,
-            std::vector<std::string>{"encoding"});
-  EXPECT_TRUE(run.Envelopes().OpenEnvelopes()[0].content_keywords.empty());
-}
-
-TEST(ProtectedEnvelopeOverview, BeginProtectedSplitsTheSameTwoRoles) {
-  EnvelopeRun run(
-      "`pragma protect key_keyowner = \"Acme Corp\"\n"
-      "`pragma protect begin_protected\n"
-      "`pragma protect data_block\n"
-      "`pragma protect end_protected\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].envelope_keywords,
-            std::vector<std::string>{"key_keyowner"});
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].content_keywords,
-            std::vector<std::string>{"data_block"});
-}
-
-TEST(ProtectedEnvelopeOverview, EachEnvelopeKeepsItsOwnKeywords) {
-  EnvelopeRun run(
-      "`pragma protect data_method = \"aes128-cbc\"\n"
-      "`pragma protect begin\n"
-      "`pragma protect key_keyname = \"first-key\"\n"
-      "`pragma protect end\n"
-      "`pragma protect encrypt_agent = \"AcmeCrypt\"\n"
-      "`pragma protect begin_protected\n"
-      "`pragma protect data_block\n"
-      "`pragma protect end_protected\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 2U);
-  const auto& first = run.Envelopes().ClosedEnvelopes()[0];
-  const auto& second = run.Envelopes().ClosedEnvelopes()[1];
-  EXPECT_EQ(first.envelope_keywords, std::vector<std::string>{"data_method"});
-  EXPECT_EQ(first.content_keywords, std::vector<std::string>{"key_keyname"});
-  EXPECT_EQ(second.envelope_keywords,
-            std::vector<std::string>{"encrypt_agent"});
-  EXPECT_EQ(second.content_keywords, std::vector<std::string>{"data_block"});
-}
-
-TEST(ProtectedEnvelopeOverview, NestedEnvelopesKeepTheirKeywordsApart) {
-  EnvelopeRun run(
-      "`pragma protect begin_protected\n"
-      "`pragma protect key_keyowner = \"Acme Corp\"\n"
-      "`pragma protect begin\n"
-      "`pragma protect data_keyname = \"inner-region-key\"\n"
-      "`pragma protect end\n"
-      "`pragma protect end_protected\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 2U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].mode,
-            EnvelopeMode::kEncryption);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].content_keywords,
-            std::vector<std::string>{"data_keyname"});
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[1].content_keywords,
-            std::vector<std::string>{"key_keyowner"});
-}
-
-TEST(ProtectedEnvelopeOverview, ExpressionsOfOneDirectiveAreReadLeftToRight) {
-  EnvelopeRun run(
-      "`pragma protect encrypt_agent = \"AcmeCrypt\", begin, "
-      "key_keyname = \"acme-key\"\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  ASSERT_EQ(run.Envelopes().OpenEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().OpenEnvelopes()[0].envelope_keywords,
-            std::vector<std::string>{"encrypt_agent"});
-  EXPECT_EQ(run.Envelopes().OpenEnvelopes()[0].content_keywords,
-            std::vector<std::string>{"key_keyname"});
-}
-
-TEST(ProtectedEnvelopeOverview, SplittingASequenceOverDirectivesKeepsTheRoles) {
-  EnvelopeRun run(
-      "`pragma protect encrypt_agent = \"AcmeCrypt\"\n"
-      "`pragma protect begin\n"
-      "`pragma protect key_keyname = \"acme-key\"\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  ASSERT_EQ(run.Envelopes().OpenEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().OpenEnvelopes()[0].envelope_keywords,
-            std::vector<std::string>{"encrypt_agent"});
-  EXPECT_EQ(run.Envelopes().OpenEnvelopes()[0].content_keywords,
-            std::vector<std::string>{"key_keyname"});
-}
-
 TEST(ProtectedEnvelopeOverview, SplittingASequenceKeepsThePairing) {
   EnvelopeRun joined("`pragma protect begin, end\n");
   EnvelopeRun split("`pragma protect begin\n`pragma protect end\n");
-  EXPECT_EQ(joined.Envelopes().ClosedEnvelopes().size(), 1U);
-  EXPECT_EQ(split.Envelopes().ClosedEnvelopes().size(), 1U);
   EXPECT_EQ(joined.Envelopes().EncryptionEnvelopeDepth(), 0U);
   EXPECT_EQ(split.Envelopes().EncryptionEnvelopeDepth(), 0U);
 }
@@ -482,6 +299,39 @@ TEST(ProtectedEnvelopeOverview,
   ASSERT_TRUE(Holds(written, kAuthorLine)) << written;
   EXPECT_LT(written.find(kAuthorLine), written.find(kBeginProtected));
   EXPECT_EQ(OpenedBlockOf(written), std::string(kSealedDesign));
+}
+
+TEST(ProtectedEnvelopeOverview, KeywordWithANumberValueTakesTheSameRole) {
+  std::string src = ReachesTheKey();
+  src.append("`pragma protect bytes = 4096\n`pragma protect begin\n");
+  src.append("`pragma protect bytes = 2048\n").append(kSealedDesign);
+  src.append("`pragma protect end\n");
+  std::string written = Encrypted(src);
+  ASSERT_TRUE(Holds(written, "bytes = 4096")) << written;
+  EXPECT_LT(written.find("bytes = 4096"), written.find(kBeginProtected));
+  EXPECT_FALSE(Holds(written, "bytes = 2048")) << written;
+  EXPECT_TRUE(Holds(OpenedBlockOf(written), "bytes = 2048")) << written;
+}
+
+TEST(ProtectedEnvelopeOverview, ParenthesizedValueKeywordTakesTheSameRole) {
+  std::string src = ReachesTheKey();
+  src.append(kLicenseLine).append("`pragma protect begin\n");
+  src.append(kLicenseLine).append(kSealedDesign);
+  src.append("`pragma protect end\n");
+  std::string written = Encrypted(src);
+  ASSERT_EQ(TimesWritten(written, "runtime_license=("), 1U) << written;
+  EXPECT_LT(written.find("runtime_license=("), written.find(kBeginProtected));
+  EXPECT_TRUE(Holds(OpenedBlockOf(written), "runtime_license=(")) << written;
+}
+
+TEST(ProtectedEnvelopeOverview, NestedEnvelopesKeepTheirKeywordsApart) {
+  std::string inside(kBeginProtected);
+  inside.append("`pragma protect data_keyname=\"no-such-key\"\n");
+  inside.append(kEndProtected).append(kSealedDesign);
+  std::string written = Encrypted(ReachesTheKey() + RegionAround(inside));
+  EXPECT_EQ(TimesWritten(written, kBlockOpening), 1U) << written;
+  EXPECT_FALSE(Holds(written, "no-such-key")) << written;
+  EXPECT_EQ(OpenedBlockOf(written), inside);
 }
 
 std::string OneDirectiveSequence() {

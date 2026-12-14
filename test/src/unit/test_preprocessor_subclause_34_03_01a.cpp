@@ -9,7 +9,6 @@
 #include "common/source_mgr.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_envelope.h"
 #include "preprocessor/protect_keywords.h"
 #include "preprocessor/protect_processing.h"
 
@@ -71,13 +70,9 @@ struct ReadBack {
   DiagEngine diag{mgr};
   Preprocessor pp;
   std::string text;
-  ProtectedEnvelope envelope{};
 
   explicit ReadBack(const std::string& src) : pp(mgr, diag, KeyConfig()) {
     text = pp.Preprocess(mgr.AddFile("<test>", src));
-    if (!pp.ProtectEnvelopes().ClosedEnvelopes().empty()) {
-      envelope = pp.ProtectEnvelopes().ClosedEnvelopes().front();
-    }
   }
 
   static PreprocConfig KeyConfig() {
@@ -87,11 +82,10 @@ struct ReadBack {
   }
 };
 
-bool Names(const std::vector<std::string>& keywords, std::string_view keyword) {
-  for (const std::string& name : keywords) {
-    if (name == keyword) return true;
-  }
-  return false;
+bool Precedes(std::string_view text, std::string_view first,
+              std::string_view second) {
+  size_t at = text.find(first);
+  return at != std::string_view::npos && at < text.find(second);
 }
 
 TEST(EnvelopeEncryption, SpecifyingExpressionsAreCarriedOntoTheNewEnvelope) {
@@ -104,10 +98,12 @@ TEST(EnvelopeEncryption, SpecifyingExpressionsAreCarriedOntoTheNewEnvelope) {
 }
 
 TEST(EnvelopeEncryption, CarriedExpressionsSpecifyTheDecryptionEnvelope) {
-  ReadBack run(Encrypted(kSpecifiedEnvelope));
+  std::string written = Encrypted(kSpecifiedEnvelope);
+  ReadBack run(written);
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(Names(run.envelope.envelope_keywords, "data_method"));
-  EXPECT_TRUE(Names(run.envelope.envelope_keywords, "data_keyname"));
+  EXPECT_TRUE(Precedes(written, "data_method=", "begin_protected")) << written;
+  EXPECT_TRUE(Precedes(written, "data_keyname=", "begin_protected")) << written;
+  EXPECT_TRUE(Holds(run.text, "initial result = 42;"));
 }
 
 TEST(EnvelopeEncryption, TheRecordedBlockIsAContentExpressionOfTheEnvelope) {
@@ -115,10 +111,12 @@ TEST(EnvelopeEncryption, TheRecordedBlockIsAContentExpressionOfTheEnvelope) {
       "`pragma protect data_method=\"x-caesar\", begin\n"
       "  initial result = 42;\n"
       "`pragma protect end\n";
-  ReadBack run(Encrypted(src));
+  std::string written = Encrypted(src);
+  ReadBack run(written);
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(Names(run.envelope.content_keywords, "data_block"));
-  EXPECT_FALSE(Names(run.envelope.envelope_keywords, "data_block"));
+  EXPECT_TRUE(Precedes(written, "begin_protected", "data_block")) << written;
+  EXPECT_TRUE(Precedes(written, "data_block", "end_protected")) << written;
+  EXPECT_TRUE(Holds(run.text, "initial result = 42;"));
 }
 
 TEST(EnvelopeEncryption, EachEnvelopeKeepsTheExpressionsThatSpecifiedIt) {
@@ -143,10 +141,12 @@ TEST(EnvelopeEncryption, AnExpressionBesideTheClosingDelimiterStaysInside) {
       "`pragma protect begin\n"
       "  initial result = 42;\n"
       "`pragma protect comment=\"end of the region\", end\n";
-  ReadBack run(Encrypted(src));
+  std::string written = Encrypted(src);
+  ReadBack run(written);
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(Names(run.envelope.content_keywords, "comment"));
-  EXPECT_FALSE(Names(run.envelope.envelope_keywords, "comment"));
+  EXPECT_TRUE(Precedes(written, "begin_protected", "comment=")) << written;
+  EXPECT_TRUE(Precedes(written, "comment=", "data_block")) << written;
+  EXPECT_TRUE(Holds(run.text, "initial result = 42;"));
 }
 
 TEST(EnvelopeEncryption, AnExpressionOnItsOwnDirectiveStillSpecifies) {
@@ -155,15 +155,18 @@ TEST(EnvelopeEncryption, AnExpressionOnItsOwnDirectiveStillSpecifies) {
       "`pragma protect begin\n"
       "  initial result = 42;\n"
       "`pragma protect end\n";
-  ReadBack run(Encrypted(src));
+  std::string written = Encrypted(src);
+  ReadBack run(written);
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(Names(run.envelope.envelope_keywords, "author"));
+  EXPECT_TRUE(Precedes(written, "author=", "begin_protected")) << written;
+  EXPECT_TRUE(Holds(run.text, "initial result = 42;"));
 }
 
 TEST(EnvelopeEncryption, TheDescriptionWrittenWithTheBlockGovernsIt) {
-  ReadBack run(Encrypted(kSpecifiedEnvelope));
+  std::string written = Encrypted(kSpecifiedEnvelope);
+  ReadBack run(written);
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(Names(run.envelope.envelope_keywords, "data_method"));
+  EXPECT_TRUE(Precedes(written, "data_method=", "begin_protected")) << written;
   EXPECT_TRUE(Holds(run.text, "initial result = 42;"));
 }
 
@@ -178,7 +181,6 @@ TEST(EnvelopeEncryption, ACommentOnADelimiterIsNotACarriedExpression) {
   ReadBack run(written);
   EXPECT_TRUE(Holds(written, opening));
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(Names(run.envelope.envelope_keywords, "author"));
   EXPECT_TRUE(Holds(run.text, "initial result = 42;"));
 }
 

@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
@@ -80,16 +79,4 @@ struct ReadSource {
   }
 
   bool Protected() const { return pp.ProtectEnvelopes().InProtectedRegion(); }
-
-  const std::vector<ProtectedEnvelope>& Closed() const {
-    return pp.ProtectEnvelopes().ClosedEnvelopes();
-  }
-
-  const std::vector<ProtectedEnvelope>& Open() const {
-    return pp.ProtectEnvelopes().OpenEnvelopes();
-  }
-
-  const std::vector<std::string>& Pending() const {
-    return pp.ProtectEnvelopes().PendingEnvelopeKeywords();
-  }
 };

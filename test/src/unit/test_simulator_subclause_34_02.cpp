@@ -4,9 +4,9 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_envelope_probe.h"
 #include "helpers_preprocess_and_get.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_envelope.h"
@@ -18,10 +18,13 @@ struct EnvelopeSimRun {
   SimFixture f;
   Preprocessor pp{f.mgr, f.diag, {}};
   uint64_t result = 0;
+  std::string source;
 
-  explicit EnvelopeSimRun(const std::string& src) {
+  explicit EnvelopeSimRun(const std::string& src) : source(src) {
     result = RunPreprocessedSim(f, f.mgr.AddFile("<test>", src), "result", pp);
   }
+
+  EnvelopeDepths Open() const { return OpenEnvelopesAfter(source); }
 
   const ProtectEnvelopeState& Envelopes() const {
     return pp.ProtectEnvelopes();
@@ -38,9 +41,7 @@ TEST(ProtectedEnvelopeRegionSimulation, EncryptionEnvelopeRegionStillRuns) {
       "endmodule\n");
   EXPECT_FALSE(run.f.diag.HasErrors());
   EXPECT_EQ(run.result, 42U);
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].mode,
-            EnvelopeMode::kEncryption);
+  EXPECT_EQ(run.Open().encryption, 0U);
 }
 
 TEST(ProtectedEnvelopeRegionSimulation, DecryptionEnvelopeRegionStillRuns) {
@@ -54,9 +55,6 @@ TEST(ProtectedEnvelopeRegionSimulation, DecryptionEnvelopeRegionStillRuns) {
   EXPECT_FALSE(run.f.diag.HasErrors());
   EXPECT_EQ(run.result, 17U);
   EXPECT_FALSE(run.Envelopes().InProtectedRegion());
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].mode,
-            EnvelopeMode::kDecryption);
 }
 
 TEST(ProtectedEnvelopeRegionSimulation, EnvelopeKeywordLeavesTheDesignAlone) {
@@ -70,9 +68,7 @@ TEST(ProtectedEnvelopeRegionSimulation, EnvelopeKeywordLeavesTheDesignAlone) {
       "endmodule\n");
   EXPECT_FALSE(run.f.diag.HasErrors());
   EXPECT_EQ(run.result, 7U);
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].envelope_keywords,
-            std::vector<std::string>{"data_method"});
+  EXPECT_EQ(run.Open().decryption, 0U);
 }
 
 TEST(ProtectedEnvelopeRegionSimulation, NestedEnvelopeRegionsStillRun) {
@@ -87,11 +83,8 @@ TEST(ProtectedEnvelopeRegionSimulation, NestedEnvelopeRegionsStillRun) {
       "endmodule\n");
   EXPECT_FALSE(run.f.diag.HasErrors());
   EXPECT_EQ(run.result, 9U);
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 2U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].mode,
-            EnvelopeMode::kEncryption);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[1].mode,
-            EnvelopeMode::kDecryption);
+  EXPECT_EQ(run.Open().encryption, 0U);
+  EXPECT_EQ(run.Open().decryption, 0U);
 }
 
 TEST(ProtectedEnvelopeRegionSimulation, OneDirectiveCarriesBothExpressions) {
@@ -104,10 +97,7 @@ TEST(ProtectedEnvelopeRegionSimulation, OneDirectiveCarriesBothExpressions) {
       "endmodule\n");
   EXPECT_FALSE(run.f.diag.HasErrors());
   EXPECT_EQ(run.result, 7U);
-  ASSERT_EQ(run.Envelopes().ClosedEnvelopes().size(), 1U);
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].envelope_keywords,
-            std::vector<std::string>{"data_method"});
-  EXPECT_EQ(run.Envelopes().ClosedEnvelopes()[0].begin_loc.line, 3U);
+  EXPECT_EQ(run.Open().decryption, 0U);
 }
 
 constexpr std::string_view kNestingKey = "acme-nesting-exchange-key";

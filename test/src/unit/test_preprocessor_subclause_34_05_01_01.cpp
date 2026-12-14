@@ -2,12 +2,11 @@
 
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "fixture_protect_read.h"
+#include "helpers_envelope_probe.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
-#include "preprocessor/protect_envelope.h"
 
 using namespace delta;
 
@@ -20,14 +19,13 @@ TEST(ProtectBeginSyntax, TheWordAloneOpensAnEncryptionEnvelope) {
 }
 
 TEST(ProtectBeginSyntax, TheEnvelopeItOpenedIsTheOneThatWasClosed) {
-  ReadSource run(
+  const std::string kOpened =
       "`pragma protect begin\n"
-      "  initial result = 42;\n"
-      "`pragma protect end\n");
+      "  initial result = 42;\n";
+  ReadSource run(kOpened + "`pragma protect end\n");
   EXPECT_FALSE(run.diag.HasErrors());
+  EXPECT_EQ(OpenEnvelopesAfter(kOpened).encryption, 1U);
   EXPECT_EQ(run.OpenEncryptionEnvelopes(), 0U);
-  ASSERT_EQ(run.Closed().size(), 1U);
-  EXPECT_EQ(run.Closed().front().mode, EnvelopeMode::kEncryption);
 }
 
 TEST(ProtectBeginSyntax, TheDirectiveCarryingTheWordContributesNoText) {
