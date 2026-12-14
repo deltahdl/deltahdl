@@ -6,7 +6,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
-#include "helpers_protect_keyword_value.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_protect_region.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
@@ -21,15 +21,7 @@ using namespace delta;
 
 namespace {
 
-constexpr std::string_view kProvider = "Meridian Aerospace";
-constexpr std::string_view kProvidersKey = "meridian-2031";
-constexpr std::string_view kDigestAlgorithm = "sha256";
-constexpr std::string_view kKeyCipher = "rsa";
-
-constexpr std::string_view kDigestMethodKeyword = "digest_method";
-constexpr std::string_view kKeyMethodKeyword = "key_method";
-
-constexpr std::string_view kSecondProvider = "Vantage Optics";
+constexpr std::string_view kStatedDigest = "md5";
 
 std::string Restores() { return "`pragma protect reset\n"; }
 
@@ -44,39 +36,57 @@ std::string Writes(std::string_view keyword, std::string_view value) {
 }
 
 std::string StatesFour() {
-  std::string written = Writes(kDataKeyownerKeyword, kProvider);
-  written.append(Writes(kDataKeynameKeyword, kProvidersKey));
-  written.append(Writes(kDigestMethodKeyword, kDigestAlgorithm));
-  written.append(Writes(kKeyMethodKeyword, kKeyCipher));
+  std::string written = Writes(kDataKeyownerKeyword, kProbeOwner);
+  written.append(Writes(kDataKeynameKeyword, kProbeKeyName));
+  written.append(Writes("digest_method", kStatedDigest));
+  written.append(Writes("key_method", "des-cbc"));
   return written;
 }
 
-bool AllFourAreBack(const ReadKeywordScope& scope) {
-  return scope.ValueOf(kDataKeyownerKeyword).defaulted &&
-         scope.ValueOf(kDataKeynameKeyword).defaulted &&
-         scope.ValueOf(kDigestMethodKeyword).defaulted &&
-         scope.ValueOf(kKeyMethodKeyword).defaulted;
+bool TheDataNamesStand(const std::string& written) {
+  KeywordProbe probe;
+  probe.Read(written);
+  return probe.ProbeOpens();
+}
+
+bool TheDigestMethodStands(const std::string& written) {
+  KeywordProbe probe(HoldingTheProbeKeyAlone());
+  probe.Read(written);
+  std::string envelope = DigestedStatingNoMethod(kStatedDigest);
+  EXPECT_TRUE(probe.Opens(envelope)) << written;
+  return !ReportsTheDigestAltered(probe.diag, envelope);
+}
+
+bool TheKeyMethodStands(const std::string& written) {
+  KeywordProbe probe(HoldingTheProbeKeyAs(kProbeOwner, kProbeKeyName));
+  probe.Read(written + ProbeKeyNames());
+  return probe.Opens(KeyBlockUnderDesCbc());
+}
+
+bool AllFourAreBack(const std::string& written) {
+  return !TheDataNamesStand(written) && !TheDigestMethodStands(written) &&
+         !TheKeyMethodStands(written);
+}
+
+bool AllFourStand(const std::string& written) {
+  return TheDataNamesStand(written) && TheDigestMethodStands(written) &&
+         TheKeyMethodStands(written);
 }
 
 TEST(ProtectResetDescription, EveryKeywordTheTextWroteStandsAtItsDefault) {
-  EXPECT_TRUE(AllFourAreBack(ReadKeywordScope(StatesFour() + Restores())));
+  EXPECT_TRUE(AllFourAreBack(StatesFour() + Restores()));
 }
 
 TEST(ProtectResetDescription, WithoutItThoseKeywordsAreStillStanding) {
-  ReadKeywordScope scope(StatesFour());
-  EXPECT_EQ(scope.ValueOf(kDataKeyownerKeyword).value, kProvider);
-  EXPECT_EQ(scope.ValueOf(kKeyMethodKeyword).value, kKeyCipher);
+  EXPECT_TRUE(AllFourStand(StatesFour()));
 }
 
 TEST(ProtectResetDescription, ItRestoresWhatTheResetPragmaDirectiveRestores) {
-  EXPECT_EQ(AllFourAreBack(ReadKeywordScope(StatesFour() + Restores())),
-            AllFourAreBack(ReadKeywordScope(StatesFour() + ResetPragma())));
+  EXPECT_TRUE(AllFourAreBack(StatesFour() + ResetPragma()));
 }
 
 TEST(ProtectResetDescription, AKeywordWrittenAfterItIsInEffect) {
-  ReadKeywordScope scope(StatesFour() + Restores() +
-                         Writes(kDataKeyownerKeyword, kSecondProvider));
-  EXPECT_EQ(scope.ValueOf(kDataKeyownerKeyword).value, kSecondProvider);
+  EXPECT_TRUE(AllFourStand(StatesFour() + Restores() + StatesFour()));
 }
 
 TEST(ProtectResetDescription, ADecryptionEnvelopeIsNeitherOpenedNorClosed) {
@@ -85,9 +95,19 @@ TEST(ProtectResetDescription, ADecryptionEnvelopeIsNeitherOpenedNorClosed) {
 }
 
 TEST(ProtectResetDescription, AnEnvelopeThisToolWroteDescribesNothingAfterIt) {
-  ReadWithTheKeys reading(Encrypted(RegionWriting("")));
-  EXPECT_TRUE(
-      reading.reader.ProtectKeywords().ValueOf(kDataMethodKeyword).defaulted);
+  std::string first = Encrypted(RegionWriting(""));
+  std::string second = ReachesTheKey();
+  second.append(kProbeDesign).append("\n");
+  std::string unnamed =
+      LeavingOutEvery(LeavingOutEvery(Encrypted(RegionAround(second)),
+                                      "`pragma protect data_keyowner="),
+                      "`pragma protect data_keyname=");
+  KeywordProbe with_its_reset(ReadWithTheKeys::ConfigHoldingTheKeys());
+  with_its_reset.Read(first);
+  EXPECT_FALSE(with_its_reset.Opens(unnamed));
+  KeywordProbe without_it(ReadWithTheKeys::ConfigHoldingTheKeys());
+  without_it.Read(LeavingOutEvery(first, kResetExpression));
+  EXPECT_TRUE(without_it.Opens(unnamed));
 }
 
 TEST(ProtectResetDescription, ARegionAfterItReachesNoNameWrittenBeforeIt) {

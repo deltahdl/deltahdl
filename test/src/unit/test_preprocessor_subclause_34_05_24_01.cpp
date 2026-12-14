@@ -61,21 +61,9 @@ std::string StatesMethod(std::string_view value) {
 
 constexpr std::string_view kSealedDesign = "module sealed_m; endmodule\n";
 
-std::string KeyNames() {
-  std::string names = "`pragma protect key_keyowner=\"";
-  names.append(kProbeOwner).append("\", key_keyname=\"");
-  names.append(kProbeKeyName).append("\"\n");
-  return names;
-}
-
-std::string KeyBlockUnderDesCbc() {
-  return LeavingOutEvery(KeyBlockProbeEnvelope(StatesMethod(InQuotes(kStated))),
-                         "`pragma protect key_method=");
-}
-
 bool DesCbcKeyBlockOpensAfter(const std::string& described) {
   KeywordProbe probe(HoldingTheProbeKeyAs(kProbeOwner, kProbeKeyName));
-  probe.Read(KeyNames() + described);
+  probe.Read(ProbeKeyNames() + described);
   EXPECT_FALSE(probe.diag.HasErrors()) << described;
   return probe.Opens(KeyBlockUnderDesCbc());
 }

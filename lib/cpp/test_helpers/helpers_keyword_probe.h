@@ -85,6 +85,19 @@ inline std::string KeyBlockProbeEnvelope(std::string_view described = "") {
                          "`pragma protect key_keyname=");
 }
 
+inline std::string ProbeKeyNames() {
+  std::string names = "`pragma protect key_keyowner=\"";
+  names.append(kProbeOwner).append("\", key_keyname=\"");
+  names.append(kProbeKeyName).append("\"\n");
+  return names;
+}
+
+inline std::string KeyBlockUnderDesCbc() {
+  return LeavingOutEvery(
+      KeyBlockProbeEnvelope("`pragma protect key_method=\"des-cbc\"\n"),
+      "`pragma protect key_method=");
+}
+
 inline constexpr std::string_view kDigestBlockRequest =
     "`pragma protect digest_block\n";
 
@@ -93,6 +106,13 @@ inline std::string DigestedProbeEnvelope(std::string_view described) {
   region.append("`pragma protect begin\n").append(kDigestBlockRequest);
   region.append(kProbeDesign).append("\n`pragma protect end\n");
   return EncryptingRun(region, kProbeKey);
+}
+
+inline std::string DigestedStatingNoMethod(std::string_view method) {
+  std::string described = "`pragma protect digest_method=\"";
+  described.append(method).append("\"\n");
+  return LeavingOutEvery(DigestedProbeEnvelope(described),
+                         "`pragma protect digest_method=");
 }
 
 inline std::string AlteredDigestEnvelope(std::string_view described,

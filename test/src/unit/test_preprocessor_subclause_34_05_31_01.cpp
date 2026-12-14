@@ -5,7 +5,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
-#include "helpers_protect_keyword_value.h"
+#include "helpers_keyword_probe.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
 
@@ -41,63 +41,48 @@ TEST_F(ProtectResetSyntaxTest, ResetDirectiveStrippedSurroundingTextKept) {
   EXPECT_NE(result.find("endmodule"), std::string::npos);
 }
 
-constexpr std::string_view kProvider = "Meridian Aerospace";
-
-constexpr std::string_view kProvidersKey = "meridian-2031";
-
 std::string Directive(std::string_view expressions) {
   std::string text = "`pragma protect ";
   text.append(expressions).append("\n");
   return text;
 }
 
-std::string NamesTheProvider() {
-  std::string expression = "data_keyowner=\"";
-  expression.append(kProvider).append("\"");
-  return Directive(expression);
+bool ProbeOpensAfterItsNamesAnd(const std::string& written) {
+  KeywordProbe probe;
+  probe.Read(ProbeNames() + written);
+  EXPECT_FALSE(probe.diag.HasErrors()) << written;
+  return probe.ProbeOpens();
 }
 
 TEST(ProtectResetSyntax, TheKeywordStandingAloneIsTheSpellingThatRestores) {
-  EXPECT_TRUE(ReadKeywordScope(NamesTheProvider() + Directive(kResetKeyword))
-                  .ValueOf(kDataKeyownerKeyword)
-                  .defaulted);
+  EXPECT_TRUE(ProbeOpensAfterItsNamesAnd(""));
+  EXPECT_FALSE(ProbeOpensAfterItsNamesAnd(Directive(kResetKeyword)));
 }
 
 TEST(ProtectResetSyntax, AValueWrittenAgainstTheKeywordRestoresNothing) {
-  EXPECT_EQ(ReadKeywordScope(NamesTheProvider() + Directive("reset=\"now\""))
-                .ValueOf(kDataKeyownerKeyword)
-                .value,
-            kProvider);
+  EXPECT_TRUE(ProbeOpensAfterItsNamesAnd(Directive("reset=\"now\"")));
 }
 
 TEST(ProtectResetSyntax, AListWrittenAgainstTheKeywordRestoresNothing) {
-  EXPECT_EQ(
-      ReadKeywordScope(NamesTheProvider() + Directive("reset=(all=\"yes\")"))
-          .ValueOf(kDataKeyownerKeyword)
-          .value,
-      kProvider);
+  EXPECT_TRUE(ProbeOpensAfterItsNamesAnd(Directive("reset=(all=\"yes\")")));
 }
 
 TEST(ProtectResetSyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
-  EXPECT_EQ(ReadKeywordScope(NamesTheProvider() + Directive("resets"))
-                .ValueOf(kDataKeyownerKeyword)
-                .value,
-            kProvider);
+  EXPECT_TRUE(ProbeOpensAfterItsNamesAnd(Directive("resets")));
 }
 
 TEST(ProtectResetSyntax, AnEscapedSpellingOfTheKeywordIsNotIt) {
-  EXPECT_EQ(ReadKeywordScope(NamesTheProvider() + Directive("\\reset"))
-                .ValueOf(kDataKeyownerKeyword)
-                .value,
-            kProvider);
+  EXPECT_TRUE(ProbeOpensAfterItsNamesAnd(Directive("\\reset")));
 }
 
 TEST(ProtectResetSyntax, TheKeywordIsStillItselfBesideAnotherExpression) {
-  std::string expressions = "reset, data_keyname=\"";
-  expressions.append(kProvidersKey).append("\"");
-  ReadKeywordScope scope(NamesTheProvider() + Directive(expressions));
-  EXPECT_TRUE(scope.ValueOf(kDataKeyownerKeyword).defaulted);
-  EXPECT_EQ(scope.ValueOf(kDataKeynameKeyword).value, kProvidersKey);
+  std::string beside = "reset, data_keyowner=\"";
+  beside.append(kProbeOwner).append("\"");
+  std::string name_after = "data_keyname=\"";
+  name_after.append(kProbeKeyName).append("\"");
+  EXPECT_FALSE(ProbeOpensAfterItsNamesAnd(Directive(beside)));
+  EXPECT_TRUE(
+      ProbeOpensAfterItsNamesAnd(Directive(beside) + Directive(name_after)));
 }
 
 }  // namespace
