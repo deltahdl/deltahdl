@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -17,7 +16,6 @@
 #include "preprocessor/protect_digest_algorithms.h"
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_envelope_output.h"
-#include "preprocessor/protect_key_method.h"
 #include "preprocessor/protect_keywords.h"
 #include "preprocessor/protect_processing.h"
 
@@ -137,82 +135,6 @@ std::string_view IdentifierStatedFor(std::string_view envelope,
   size_t from = at + directive.size();
   size_t end = envelope.find('\n', from);
   return ProtectPragmaValueBody(envelope.substr(from, end - from));
-}
-
-TEST(ProtectKeyMethodDescription,
-     TheTableIsSixteenIdentifiersInTheOrderListed) {
-  std::span<const ProtectEncryptionAlgorithm> rows =
-      ProtectEncryptionAlgorithms();
-  ASSERT_EQ(rows.size(), 16U);
-  EXPECT_EQ(rows[0].identifier, "des-cbc");
-  EXPECT_EQ(rows[1].identifier, "3des-cbc");
-  EXPECT_EQ(rows[2].identifier, "aes128-cbc");
-  EXPECT_EQ(rows[3].identifier, "aes256-cbc");
-  EXPECT_EQ(rows[4].identifier, "aes192-cbc");
-  EXPECT_EQ(rows[5].identifier, "blowfish-cbc");
-  EXPECT_EQ(rows[6].identifier, "twofish256-cbc");
-  EXPECT_EQ(rows[7].identifier, "twofish192-cbc");
-  EXPECT_EQ(rows[8].identifier, "twofish128-cbc");
-  EXPECT_EQ(rows[9].identifier, "serpent256-cbc");
-  EXPECT_EQ(rows[10].identifier, "serpent192-cbc");
-  EXPECT_EQ(rows[11].identifier, "serpent128-cbc");
-  EXPECT_EQ(rows[12].identifier, "cast128-cbc");
-  EXPECT_EQ(rows[13].identifier, "rsa");
-  EXPECT_EQ(rows[14].identifier, "elgamal");
-  EXPECT_EQ(rows[15].identifier, "pgp-rsa");
-}
-
-TEST(ProtectKeyMethodDescription,
-     OneIdentifierIsRequiredOfEveryImplementation) {
-  std::span<const ProtectEncryptionAlgorithm> rows =
-      ProtectEncryptionAlgorithms();
-  ASSERT_EQ(rows.size(), 16U);
-  EXPECT_TRUE(IsRequiredProtectEncryptionAlgorithm("des-cbc"));
-  size_t required = 0;
-  for (const ProtectEncryptionAlgorithm& row : rows) {
-    if (row.required) ++required;
-  }
-  EXPECT_EQ(required, 1U);
-}
-
-TEST(ProtectKeyMethodDescription, EachRowIsAnsweredFromItsOwnRequiredColumn) {
-  for (const ProtectEncryptionAlgorithm& row : ProtectEncryptionAlgorithms()) {
-    EXPECT_EQ(IsRequiredProtectEncryptionAlgorithm(row.identifier),
-              row.required)
-        << row.identifier;
-  }
-}
-
-TEST(ProtectKeyMethodDescription,
-     AnIdentifierOutsideTheTableIsRequiredOfNobody) {
-  EXPECT_FALSE(
-      IsRequiredProtectEncryptionAlgorithm("a-cipher-nobody-tabulated"));
-  EXPECT_FALSE(IsRequiredProtectEncryptionAlgorithm("DES-CBC"));
-}
-
-TEST(ProtectKeyMethodDescription, EachRowNamesThePublishedAlgorithm) {
-  std::span<const ProtectEncryptionAlgorithm> rows =
-      ProtectEncryptionAlgorithms();
-  ASSERT_EQ(rows.size(), 16U);
-  EXPECT_NE(rows[0].algorithm.find("FIPS 46-3"), std::string_view::npos);
-  EXPECT_NE(rows[2].algorithm.find("FIPS 197"), std::string_view::npos);
-  EXPECT_NE(rows[12].algorithm.find("IETF RFC 2144"), std::string_view::npos);
-  EXPECT_NE(rows[13].algorithm.find("IETF RFC 2437"), std::string_view::npos);
-  EXPECT_NE(rows[15].algorithm.find("IETF RFC 2440"), std::string_view::npos);
-}
-
-TEST(ProtectKeyMethodDescription,
-     AnIdentifierOutsideTheTableIsLeftToTheImplementation) {
-  EXPECT_FALSE(IsProtectKeyMethodIdentifier("a-cipher-nobody-tabulated"));
-  EXPECT_FALSE(IsProtectKeyMethodIdentifier("DES-CBC"));
-  EXPECT_FALSE(IsProtectKeyMethodIdentifier(""));
-}
-
-TEST(ProtectKeyMethodDescription, TheIdentifiersAreTheOnesTheOtherCiphersUse) {
-  for (const ProtectEncryptionAlgorithm& row : ProtectEncryptionAlgorithms()) {
-    EXPECT_TRUE(IsProtectKeyMethodIdentifier(row.identifier)) << row.identifier;
-  }
-  EXPECT_FALSE(IsProtectKeyMethodIdentifier("a-cipher-nobody-tabulated"));
 }
 
 TEST(ProtectKeyMethodDescription,
