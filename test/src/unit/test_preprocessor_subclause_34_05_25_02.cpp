@@ -6,6 +6,7 @@
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
 #include "helpers_encrypting_run.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_protect_keys.h"
 #include "helpers_protect_keyword_value.h"
 #include "helpers_reported_error.h"
@@ -116,21 +117,34 @@ TEST(ProtectKeyKeynameDescription, AnEntityWithNoListDrawsNoReport) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+PreprocConfig ProbeKeyUnder(std::string_view entity, std::string_view name,
+                            std::string_view decoy_entity,
+                            std::string_view decoy_name) {
+  PreprocConfig config;
+  config.protect_keys.Add(KeyOf(entity, name, kProbeKey));
+  config.protect_keys.Add(KeyOf(decoy_entity, decoy_name, kDecoyKey));
+  return config;
+}
+
 TEST(ProtectKeyKeynameDescription, ThePairSelectsTheKeyTheBlockIsOpenedWith) {
-  ProtectKeyList keys = KeysOfBothEntities();
-  EXPECT_EQ(ReadKeywordScope(Designates(kEntity, kEntitysKeyName))
-                .KeyBlockKeyReached(keys),
-            kEntitysKey);
-  EXPECT_EQ(ReadKeywordScope(Designates(kOtherEntity, kOtherEntitysKeyName))
-                .KeyBlockKeyReached(keys),
-            kOtherEntitysKey);
+  PreprocConfig entitys = ProbeKeyUnder(kEntity, kEntitysKeyName, kOtherEntity,
+                                        kOtherEntitysKeyName);
+  PreprocConfig others = ProbeKeyUnder(kOtherEntity, kOtherEntitysKeyName,
+                                       kEntity, kEntitysKeyName);
+  EXPECT_TRUE(
+      KeyBlockOpensAfter(Designates(kEntity, kEntitysKeyName), entitys));
+  EXPECT_FALSE(KeyBlockOpensAfter(
+      Designates(kOtherEntity, kOtherEntitysKeyName), entitys));
+  EXPECT_TRUE(KeyBlockOpensAfter(Designates(kOtherEntity, kOtherEntitysKeyName),
+                                 others));
 }
 
 TEST(ProtectKeyKeynameDescription, TheHalvesOfOnePairReachNothingCrossed) {
-  ProtectKeyList keys = KeysOfBothEntities();
-  EXPECT_TRUE(ReadKeywordScope(Designates(kEntity, kOtherEntitysKeyName))
-                  .KeyBlockKeyReached(keys)
-                  .empty());
+  PreprocConfig both = ProbeKeyUnder(kEntity, kEntitysKeyName, kOtherEntity,
+                                     kOtherEntitysKeyName);
+  both.protect_keys.Add(KeyOf(kOtherEntity, kOtherEntitysKeyName, kProbeKey));
+  EXPECT_FALSE(
+      KeyBlockOpensAfter(Designates(kEntity, kOtherEntitysKeyName), both));
 }
 
 TEST(ProtectKeyKeynameDescription, TheNameStandsAsCleartextOnTheEnvelope) {

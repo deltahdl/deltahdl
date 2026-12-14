@@ -73,12 +73,6 @@ PreprocConfig ProbeKeyUnder(std::string_view entity,
   return config;
 }
 
-bool KeyBlockOpensAfter(const std::string& src, const PreprocConfig& config) {
-  KeywordProbe probe(config);
-  probe.Read(src);
-  return probe.KeyBlockProbeOpens();
-}
-
 TEST(ProtectKeyKeyownerSyntax, TheStringAgainstTheKeywordNamesTheEntity) {
   EXPECT_TRUE(
       KeyBlockOpensAfter(NamesEntity(InQuotes(kFirstEntity)) + NamesTheKey(),

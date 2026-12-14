@@ -197,3 +197,10 @@ inline void ExpectTheBlockReadUnderMethod(const std::string& src,
       LineHolding(envelope, "`pragma protect data_block") + 1, "34.5.11.2"))
       << src;
 }
+
+inline bool KeyBlockOpensAfter(const std::string& src,
+                               const PreprocConfig& config) {
+  KeywordProbe probe(config);
+  probe.Read(src);
+  return probe.KeyBlockProbeOpens();
+}
