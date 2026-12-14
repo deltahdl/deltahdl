@@ -2,11 +2,9 @@
 
 #include <cstdint>
 
-#include "common/arena.h"
-#include "common/types.h"
+#include "fixture_vpi_on_a_scheduler.h"
 #include "fixture_vpi_run.h"
 #include "simulator/dpi_runtime.h"
-#include "simulator/scheduler.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_user.h"
@@ -23,22 +21,7 @@ namespace {
 constexpr int kSvScaledRealTime = vpiScaledRealTime;
 constexpr int kSvSimTime = vpiSimTime;
 
-class SvGetTimeSim : public ::testing::Test {
- protected:
-  void SetUp() override { vpi_ctx_.SetScheduler(&scheduler_); }
-
-  void AdvanceTo(uint64_t t) {
-    auto* ev = scheduler_.GetEventPool().Acquire();
-    ev->callback = []() {};
-    scheduler_.ScheduleEvent(SimTime{t}, Region::kActive, ev);
-    scheduler_.Run();
-  }
-
-  Arena arena_;
-  Scheduler scheduler_{arena_};
-  VpiContext vpi_ctx_;
-  VpiContextInstallation installed_{vpi_ctx_};
-};
+using SvGetTimeSim = VpiOnAScheduler;
 
 TEST_F(SvGetTimeSim, NullScopeRetrievesCurrentSimulationTime) {
   const uint64_t kTicks = (static_cast<uint64_t>(3U) << 32U) | 5u;
