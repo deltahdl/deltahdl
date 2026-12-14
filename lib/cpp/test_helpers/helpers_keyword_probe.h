@@ -66,6 +66,23 @@ inline std::string ProbeEnvelopeLeavingOut(std::string_view directive) {
   return LeavingOutEvery(ProbeEnvelope(), directive);
 }
 
+inline std::string KeyBlockProbeEnvelope() {
+  ProtectKeyList keys;
+  keys.Add({std::string(kProbeOwner), std::string(kProbeKeyName),
+            std::string(kProbeKey)});
+  std::string region = "`pragma protect begin\n";
+  region.append("`pragma protect key_keyowner=\"")
+      .append(kProbeOwner)
+      .append("\"\n");
+  region.append("`pragma protect key_keyname=\"")
+      .append(kProbeKeyName)
+      .append("\"\n");
+  region.append(kProbeDesign).append("\n`pragma protect end\n");
+  return LeavingOutEvery(LeavingOutEvery(EncryptingRun(region, "", keys),
+                                         "`pragma protect key_keyowner="),
+                         "`pragma protect key_keyname=");
+}
+
 inline constexpr std::string_view kDigestBlockRequest =
     "`pragma protect digest_block\n";
 
@@ -155,6 +172,8 @@ struct KeywordProbe {
   }
 
   bool ProbeOpens() { return Opens(ProbeEnvelope()); }
+
+  bool KeyBlockProbeOpens() { return Opens(KeyBlockProbeEnvelope()); }
 };
 
 inline std::string ProbeWithoutItsMethod() {

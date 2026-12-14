@@ -6,6 +6,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_protect_keys.h"
 #include "helpers_protect_keyword_value.h"
 #include "helpers_reported_error.h"
@@ -49,17 +50,8 @@ TEST_F(ProtectKeyKeyownerSyntaxTest,
 constexpr std::string_view kFirstEntity = "meridian-trust";
 constexpr std::string_view kSecondEntity = "cerulean-vault";
 constexpr std::string_view kSharedKeyName = "wrapping-2027";
-constexpr std::string_view kFirstEntityKey = "meridian-trust-wrapping-key";
-constexpr std::string_view kSecondEntityKey = "cerulean-vault-wrapping-key";
 
 constexpr std::string_view kIdentifierEntity = "meridiantrust";
-
-ProtectKeyList KeysOfBothEntities() {
-  ProtectKeyList keys;
-  keys.Add(KeyOf(kFirstEntity, kSharedKeyName, kFirstEntityKey));
-  keys.Add(KeyOf(kSecondEntity, kSharedKeyName, kSecondEntityKey));
-  return keys;
-}
 
 std::string NamesEntity(std::string_view value) {
   std::string directive = "`pragma protect key_keyowner=";
@@ -72,52 +64,61 @@ std::string NamesTheKey() {
   directive.append(kSharedKeyName).append("\"\n");
   return directive;
 }
+
+PreprocConfig ProbeKeyUnder(std::string_view entity,
+                            std::string_view other_entity = kSecondEntity) {
+  PreprocConfig config;
+  config.protect_keys.Add(KeyOf(entity, kSharedKeyName, kProbeKey));
+  config.protect_keys.Add(KeyOf(other_entity, kSharedKeyName, kDecoyKey));
+  return config;
+}
+
+bool KeyBlockOpensAfter(const std::string& src, const PreprocConfig& config) {
+  KeywordProbe probe(config);
+  probe.Read(src);
+  return probe.KeyBlockProbeOpens();
+}
+
 TEST(ProtectKeyKeyownerSyntax, TheStringAgainstTheKeywordNamesTheEntity) {
-  EXPECT_EQ(ReadKeywordScope(NamesEntity(InQuotes(kFirstEntity)))
-                .ValueOf(kKeyKeyownerKeyword)
-                .value,
-            kFirstEntity);
+  EXPECT_TRUE(
+      KeyBlockOpensAfter(NamesEntity(InQuotes(kFirstEntity)) + NamesTheKey(),
+                         ProbeKeyUnder(kFirstEntity)));
 }
 
 TEST(ProtectKeyKeyownerSyntax, ABareIdentifierIsOneWrittenThingToo) {
-  EXPECT_EQ(ReadKeywordScope(NamesEntity(kIdentifierEntity))
-                .ValueOf(kKeyKeyownerKeyword)
-                .value,
-            kIdentifierEntity);
+  EXPECT_TRUE(KeyBlockOpensAfter(NamesEntity(kIdentifierEntity) + NamesTheKey(),
+                                 ProbeKeyUnder(kIdentifierEntity)));
 }
 
 TEST(ProtectKeyKeyownerSyntax, TheWholeOfASpaceBearingStringStandsInEffect) {
-  EXPECT_EQ(ReadKeywordScope(NamesEntity(InQuotes("Acme Corp")))
-                .ValueOf(kKeyKeyownerKeyword)
-                .value,
-            "Acme Corp");
+  EXPECT_TRUE(
+      KeyBlockOpensAfter(NamesEntity(InQuotes("Acme Corp")) + NamesTheKey(),
+                         ProbeKeyUnder("Acme Corp")));
 }
 
 TEST(ProtectKeyKeyownerSyntax, TheDataEntityDoesNotFillThePlaceLeftEmpty) {
-  ProtectKeywordValue entity =
-      ReadKeywordScope("`pragma protect data_keyowner=\"meridian-trust\"\n")
-          .ValueOf(kKeyKeyownerKeyword);
-  EXPECT_TRUE(entity.defaulted);
-  EXPECT_TRUE(entity.value.empty());
+  EXPECT_FALSE(KeyBlockOpensAfter(
+      "`pragma protect data_keyowner=\"meridian-trust\"\n" + NamesTheKey(),
+      ProbeKeyUnder(kFirstEntity)));
 }
 
 TEST(ProtectKeyKeyownerSyntax, AListLeavesTheEntityAlreadyNamed) {
   std::string src = NamesEntity(InQuotes(kFirstEntity));
   src += NamesEntity("(held_by=\"cerulean-vault\")");
-  EXPECT_EQ(ReadKeywordScope(src).ValueOf(kKeyKeyownerKeyword).value,
-            kFirstEntity);
+  src += NamesTheKey();
+  EXPECT_TRUE(KeyBlockOpensAfter(src, ProbeKeyUnder(kFirstEntity)));
 }
 
 TEST(ProtectKeyKeyownerSyntax, AListOnItsOwnNamesNoEntity) {
-  EXPECT_TRUE(ReadKeywordScope(NamesEntity("(held_by=\"cerulean-vault\")"))
-                  .ValueOf(kKeyKeyownerKeyword)
-                  .defaulted);
+  constexpr std::string_view kList = "(held_by=\"cerulean-vault\")";
+  EXPECT_FALSE(KeyBlockOpensAfter(NamesEntity(kList) + NamesTheKey(),
+                                  ProbeKeyUnder(kList)));
 }
 
 TEST(ProtectKeyKeyownerSyntax, TheKeywordStandingAloneNamesNoEntity) {
-  EXPECT_TRUE(ReadKeywordScope("`pragma protect key_keyowner\n")
-                  .ValueOf(kKeyKeyownerKeyword)
-                  .value.empty());
+  EXPECT_FALSE(
+      KeyBlockOpensAfter("`pragma protect key_keyowner\n" + NamesTheKey(),
+                         ProbeKeyUnder(kFirstEntity)));
 }
 
 TEST(ProtectKeyKeyownerSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
@@ -129,30 +130,27 @@ TEST(ProtectKeyKeyownerSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
 }
 
 TEST(ProtectKeyKeyownerSyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
-  EXPECT_TRUE(
-      ReadKeywordScope("`pragma protect key_keyowners=\"meridian-trust\"\n")
-          .ValueOf(kKeyKeyownerKeyword)
-          .defaulted);
+  EXPECT_FALSE(KeyBlockOpensAfter(
+      "`pragma protect key_keyowners=\"meridian-trust\"\n" + NamesTheKey(),
+      ProbeKeyUnder(kFirstEntity)));
 }
 
 TEST(ProtectKeyKeyownerSyntax, TheEntityNamedDecidesWhichKeyIsReached) {
-  ProtectKeyList keys = KeysOfBothEntities();
-  EXPECT_EQ(
-      ReadKeywordScope(NamesEntity(InQuotes(kFirstEntity)) + NamesTheKey())
-          .KeyBlockKeyReached(keys),
-      kFirstEntityKey);
-  EXPECT_EQ(
-      ReadKeywordScope(NamesEntity(InQuotes(kSecondEntity)) + NamesTheKey())
-          .KeyBlockKeyReached(keys),
-      kSecondEntityKey);
+  std::string first = NamesEntity(InQuotes(kFirstEntity)) + NamesTheKey();
+  std::string second = NamesEntity(InQuotes(kSecondEntity)) + NamesTheKey();
+  EXPECT_TRUE(
+      KeyBlockOpensAfter(first, ProbeKeyUnder(kFirstEntity, kSecondEntity)));
+  EXPECT_FALSE(
+      KeyBlockOpensAfter(second, ProbeKeyUnder(kFirstEntity, kSecondEntity)));
+  EXPECT_TRUE(
+      KeyBlockOpensAfter(second, ProbeKeyUnder(kSecondEntity, kFirstEntity)));
 }
 
 TEST(ProtectKeyKeyownerSyntax, AListLeavesTheKeyTheEntityNamedReaches) {
-  ProtectKeyList keys = KeysOfBothEntities();
   std::string src = NamesEntity(InQuotes(kFirstEntity));
   src += NamesTheKey();
   src += NamesEntity("(held_by=\"cerulean-vault\")");
-  EXPECT_EQ(ReadKeywordScope(src).KeyBlockKeyReached(keys), kFirstEntityKey);
+  EXPECT_TRUE(KeyBlockOpensAfter(src, ProbeKeyUnder(kFirstEntity)));
 }
 
 }  // namespace
