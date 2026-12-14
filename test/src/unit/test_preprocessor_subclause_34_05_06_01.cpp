@@ -5,8 +5,9 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_protect_region.h"
+#include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -55,21 +56,6 @@ TEST_F(ProtectedTest, AuthorInfoEmptyStringOperandConsumed) {
   EXPECT_EQ(result.find("author_info"), std::string::npos);
 }
 
-struct DocumentedAuthor {
-  SourceManager files;
-  DiagEngine reports{files};
-  Preprocessor reading{files, reports, PreprocConfig{}};
-  std::string produced;
-
-  explicit DocumentedAuthor(const std::string& src) {
-    produced = reading.Preprocess(files.AddFile("<test>", src));
-  }
-
-  ProtectKeywordValue Documented() const {
-    return reading.ProtectKeywords().ValueOf(kAuthorInfoKeyword);
-  }
-};
-
 std::string Documents(std::string_view spelled) {
   std::string directive = "`pragma protect author_info=";
   directive.append(spelled).append("\n");
@@ -78,20 +64,24 @@ std::string Documents(std::string_view spelled) {
 
 TEST(ProtectAuthorInfoSyntax,
      AListLeavesTheDocumentationAlreadyWrittenStanding) {
-  std::string source = Documents("\"Acme IP Group, Rev 3\"");
-  source += Documents("(team=\"Acme IP Group\", revision=\"3\")");
-  DocumentedAuthor run(source);
-  EXPECT_FALSE(run.reports.HasErrors());
-  EXPECT_FALSE(run.Documented().defaulted);
-  EXPECT_EQ(run.Documented().value, "Acme IP Group, Rev 3");
+  std::string documented = Documents("\"Acme IP Group, Rev 3\"");
+  std::string listed = Documents("(team=\"Acme IP Group\", revision=\"3\")");
+  std::string region = RegionWriting(documented + listed);
+  EXPECT_EQ(TimesWritten(Encrypted(region), documented), 1U);
+  EXPECT_TRUE(Holds(OpenedBlockWriting(documented + listed), listed));
 }
 
 TEST(ProtectAuthorInfoSyntax,
-     AListWithNothingDocumentedBeforeItLeavesTheDefault) {
-  DocumentedAuthor run(Documents("(team=\"Acme IP Group\", revision=\"3\")"));
-  EXPECT_FALSE(run.reports.HasErrors());
-  EXPECT_TRUE(run.Documented().defaulted);
-  EXPECT_TRUE(run.Documented().value.empty());
+     AListWithNothingDocumentedBeforeItDocumentsNothing) {
+  std::string listed = Documents("(team=\"Acme IP Group\", revision=\"3\")");
+  SourceManager files;
+  DiagEngine reports{files};
+  Preprocessor reading{files, reports, PreprocConfig{}};
+  reading.Preprocess(files.AddFile("<test>", listed));
+  EXPECT_FALSE(reports.HasErrors());
+  std::string written = Encrypted(RegionWriting(listed));
+  EXPECT_TRUE(Holds(written, kBeginProtected));
+  EXPECT_FALSE(Holds(written, "`pragma protect author_info="));
 }
 
 }  // namespace

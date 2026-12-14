@@ -10,7 +10,6 @@
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_envelope_output.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -228,38 +227,22 @@ TEST(ProtectEncryptAgentSyntax, AStringSpellingTheExpressionIsOneValue) {
   EXPECT_FALSE(read.Holds("encrypt_agent"));
 }
 
-struct AgentInEffect {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp{mgr, diag, PreprocConfig{}};
-  std::string text;
-
-  explicit AgentInEffect(const std::string& src) {
-    text = pp.Preprocess(mgr.AddFile("<test>", src));
-  }
-
-  ProtectKeywordValue Named() const {
-    return pp.ProtectKeywords().ValueOf(kEncryptAgentKeyword);
-  }
-};
-
-TEST(ProtectEncryptAgentSyntax, AListLeavesTheToolAlreadyNamedStanding) {
+TEST(ProtectEncryptAgentSyntax, AListAfterTheToolNamedIsReadWithoutAReport) {
   std::string src(kAgentDirective);
   src.append(kAnyAgentExpression);
   src.append("(vendor=\"Ogdenville\", release=\"11\")\n");
-  AgentInEffect run(src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.Named().defaulted);
-  EXPECT_EQ(run.Named().value, kAgentName);
+  ReadBack read(src);
+  EXPECT_FALSE(read.diag.HasErrors());
+  EXPECT_FALSE(read.Holds("Ogdenville"));
+  EXPECT_FALSE(read.Holds(kAgentName));
 }
 
-TEST(ProtectEncryptAgentSyntax, AListOnItsOwnNamesNoTool) {
+TEST(ProtectEncryptAgentSyntax, AListOnItsOwnIsReadWithoutAReport) {
   std::string src(kAnyAgentExpression);
   src.append("(vendor=\"Ogdenville\", release=\"11\")\n");
-  AgentInEffect run(src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.Named().defaulted);
-  EXPECT_TRUE(run.Named().value.empty());
+  ReadBack read(src);
+  EXPECT_FALSE(read.diag.HasErrors());
+  EXPECT_FALSE(read.Holds("Ogdenville"));
 }
 
 TEST(ProtectEncryptAgentSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {

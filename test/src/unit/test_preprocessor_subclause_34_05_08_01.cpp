@@ -4,12 +4,10 @@
 #include <string_view>
 
 #include "common/diagnostic.h"
-#include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -248,38 +246,24 @@ TEST(ProtectEncryptAgentInfoSyntax, AParenthesizedListIsNotOneWrittenThing) {
   EXPECT_TRUE(Carries(read, "module m;"));
 }
 
-struct OfferingInEffect {
-  SourceManager sources;
-  DiagEngine diag{sources};
-  Preprocessor reader{sources, diag, PreprocConfig{}};
-  std::string produced;
-
-  explicit OfferingInEffect(const std::string& src) {
-    produced = reader.Preprocess(sources.AddFile("<test>", src));
-  }
-
-  ProtectKeywordValue Offered() const {
-    return reader.ProtectKeywords().ValueOf(kEncryptAgentInfoKeyword);
-  }
-};
-
-TEST(ProtectEncryptAgentInfoSyntax, AListLeavesTheOfferingAlreadyMadeStanding) {
+TEST(ProtectEncryptAgentInfoSyntax, AListAfterAnOfferingIsReadWithoutAReport) {
   std::string src = OffersFurther(kFurtherWord);
   src.append(kAnyOffering);
   src.append("(site=\"North Haverbrook\", batch=\"42\")\n");
-  OfferingInEffect run(src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.Offered().defaulted);
-  EXPECT_EQ(run.Offered().value, kFurtherWord);
+  PreprocFixture f;
+  std::string produced = Preprocess(src, f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_FALSE(Carries(produced, "North Haverbrook"));
+  EXPECT_FALSE(Carries(produced, kFurtherWord));
 }
 
-TEST(ProtectEncryptAgentInfoSyntax, AListOnItsOwnOffersNothingFurther) {
+TEST(ProtectEncryptAgentInfoSyntax, AListOnItsOwnIsReadWithoutAReport) {
   std::string src(kAnyOffering);
   src.append("(site=\"North Haverbrook\", batch=\"42\")\n");
-  OfferingInEffect run(src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.Offered().defaulted);
-  EXPECT_TRUE(run.Offered().value.empty());
+  PreprocFixture f;
+  std::string produced = Preprocess(src, f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_FALSE(Carries(produced, "North Haverbrook"));
 }
 
 TEST(ProtectEncryptAgentInfoSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {

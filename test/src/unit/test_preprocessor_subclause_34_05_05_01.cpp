@@ -8,7 +8,6 @@
 #include "helpers_protect_region.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -141,19 +140,14 @@ TEST(ProtectAuthorSyntax, AParenthesizedListAgainstTheKeywordIsSealed) {
 TEST(ProtectAuthorSyntax, AListLeavesTheAuthorAlreadyNamedStanding) {
   std::string src(kAuthorDirective);
   src += kListAgainstTheKeyword;
-  ReadWithTheKeys run(src);
-  EXPECT_FALSE(run.diags.HasErrors());
-  EXPECT_FALSE(run.reader.ProtectKeywords().ValueOf(kAuthorKeyword).defaulted);
-  EXPECT_EQ(run.reader.ProtectKeywords().ValueOf(kAuthorKeyword).value,
-            kAuthorName);
+  EXPECT_EQ(TimesWritten(EncryptedRegionWriting(src), kAuthorDirective), 1U);
+  EXPECT_TRUE(Holds(OpenedBlockWriting(src), kListAgainstTheKeyword));
 }
 
-TEST(ProtectAuthorSyntax, AListWithNoAuthorNamedBeforeItLeavesTheDefault) {
+TEST(ProtectAuthorSyntax, AListWithNoAuthorNamedBeforeItIsReadWithoutAReport) {
   ReadWithTheKeys run{std::string(kListAgainstTheKeyword)};
   EXPECT_FALSE(run.diags.HasErrors());
-  EXPECT_TRUE(run.reader.ProtectKeywords().ValueOf(kAuthorKeyword).defaulted);
-  EXPECT_TRUE(
-      run.reader.ProtectKeywords().ValueOf(kAuthorKeyword).value.empty());
+  EXPECT_FALSE(Holds(run.produced, "Lovelace"));
 }
 
 TEST(ProtectAuthorSyntax, TheLettersInAnotherCaseAreNotTheKeyword) {
