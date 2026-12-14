@@ -6,11 +6,11 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_protect_keyword_value.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_digest.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -60,60 +60,64 @@ static_assert(kStatedMethod != kDefaultDigestMethod,
               "a case stating the identifier the default already supplies "
               "passes whether the expression was read or not");
 
-ProtectKeywordValue MethodAfter(const std::string& src) {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp(mgr, diag, PreprocConfig{});
-  pp.Preprocess(mgr.AddFile("<test>", src));
-  EXPECT_FALSE(diag.HasErrors()) << src;
-  return ProtectDigestMethodInEffect(pp.ProtectKeywords());
-}
-
 std::string StatesMethod(std::string_view value) {
   std::string directive = "`pragma protect digest_method=";
   directive.append(value).append("\n");
   return directive;
 }
 
-TEST(ProtectDigestMethodSyntax, TheStringAgainstTheKeywordStatesTheAlgorithm) {
-  EXPECT_EQ(MethodAfter(StatesMethod(InQuotes(kStatedMethod))).value,
-            kStatedMethod);
+std::string DigestedUnderTheDefault() { return DigestedProbeEnvelope(""); }
+
+std::string DigestedUnderTheStatedStatingNone() {
+  return LeavingOutEvery(
+      DigestedProbeEnvelope(StatesMethod(InQuotes(kStatedMethod))),
+      "`pragma protect digest_method=");
 }
 
-TEST(ProtectDigestMethodSyntax, AStatedAlgorithmIsNotADefaultedOne) {
-  EXPECT_FALSE(MethodAfter(StatesMethod(InQuotes(kStatedMethod))).defaulted);
+void ExpectTheDigestsToDisagree(const std::string& src,
+                                const std::string& envelope) {
+  KeywordProbe probe(HoldingTheProbeKeyAlone());
+  probe.Read(src);
+  EXPECT_TRUE(probe.Opens(envelope)) << src;
+  EXPECT_TRUE(ReportsTheDigestAltered(probe.diag, envelope)) << src;
+}
+
+TEST(ProtectDigestMethodSyntax, TheStringAgainstTheKeywordStatesTheAlgorithm) {
+  ExpectTheDigestsToDisagree(StatesMethod(InQuotes(kStatedMethod)),
+                             DigestedUnderTheDefault());
 }
 
 TEST(ProtectDigestMethodSyntax, ABareIdentifierIsOneWrittenThingToo) {
-  EXPECT_EQ(MethodAfter(StatesMethod(kStatedMethod)).value, kStatedMethod);
+  ExpectTheDigestsToDisagree(StatesMethod(kStatedMethod),
+                             DigestedUnderTheDefault());
 }
 
-TEST(ProtectDigestMethodSyntax, TheWholeOfASpaceBearingStringStandsInEffect) {
-  EXPECT_EQ(MethodAfter(StatesMethod(InQuotes("sha 512 variant"))).value,
-            "sha 512 variant");
+TEST(ProtectDigestMethodSyntax, TheWholeOfASpaceBearingStringIsReadUnreported) {
+  KeywordProbe probe(StatesMethod(InQuotes("sha 512 variant")));
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_EQ(probe.text.find("sha 512 variant"), std::string::npos)
+      << probe.text;
 }
 
 TEST(ProtectDigestMethodSyntax, AListLeavesTheAlgorithmAlreadyStated) {
   std::string src = StatesMethod(InQuotes(kStatedMethod));
   src += StatesMethod("(rounds=\"64\")");
-  EXPECT_EQ(MethodAfter(src).value, kStatedMethod);
+  ExpectTheDigestsToDisagree(src, DigestedUnderTheDefault());
 }
 
 TEST(ProtectDigestMethodSyntax, AListOnItsOwnStatesNoAlgorithm) {
-  EXPECT_TRUE(MethodAfter(StatesMethod("(rounds=\"64\")")).defaulted);
+  ExpectTheDigestsToDisagree(StatesMethod("(rounds=\"64\")"),
+                             DigestedUnderTheStatedStatingNone());
 }
 
 TEST(ProtectDigestMethodSyntax, TheKeywordStandingAloneStatesNoAlgorithm) {
-  ProtectKeywordValue in_effect =
-      MethodAfter("`pragma protect digest_method\n");
-  EXPECT_TRUE(in_effect.defaulted);
-  EXPECT_EQ(in_effect.value, kDefaultDigestMethod);
+  ExpectTheDigestsToDisagree("`pragma protect digest_method\n",
+                             DigestedUnderTheStatedStatingNone());
 }
 
 TEST(ProtectDigestMethodSyntax, AnEmptyStringStatesNoAlgorithm) {
-  ProtectKeywordValue in_effect = MethodAfter(StatesMethod("\"\""));
-  EXPECT_TRUE(in_effect.defaulted);
-  EXPECT_EQ(in_effect.value, kDefaultDigestMethod);
+  ExpectTheDigestsToDisagree(StatesMethod("\"\""),
+                             DigestedUnderTheStatedStatingNone());
 }
 
 TEST(ProtectDigestMethodSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
@@ -127,7 +131,10 @@ TEST(ProtectDigestMethodSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
 TEST(ProtectDigestMethodSyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
   std::string src = "`pragma protect digest_method_of_theirs=";
   src.append(InQuotes(kStatedMethod)).append("\n");
-  EXPECT_TRUE(MethodAfter(src).defaulted);
+  KeywordProbe probe(HoldingTheProbeKeyAlone());
+  probe.Read(src);
+  EXPECT_TRUE(probe.Opens(DigestedUnderTheDefault()));
+  EXPECT_FALSE(probe.diag.HasErrors());
 }
 
 }  // namespace

@@ -69,12 +69,16 @@ inline std::string ProbeEnvelopeLeavingOut(std::string_view directive) {
 inline constexpr std::string_view kDigestBlockRequest =
     "`pragma protect digest_block\n";
 
-inline std::string AlteredDigestEnvelope(std::string_view described,
-                                         std::string_view sealed_under) {
+inline std::string DigestedProbeEnvelope(std::string_view described) {
   std::string region(described);
   region.append("`pragma protect begin\n").append(kDigestBlockRequest);
   region.append(kProbeDesign).append("\n`pragma protect end\n");
-  std::string envelope = EncryptingRun(region, kProbeKey);
+  return EncryptingRun(region, kProbeKey);
+}
+
+inline std::string AlteredDigestEnvelope(std::string_view described,
+                                         std::string_view sealed_under) {
+  std::string envelope = DigestedProbeEnvelope(described);
   ProtectBlockLine line = ProtectBlockLineAfter(envelope, kDigestBlockRequest);
   std::string bytes;
   std::string digest;

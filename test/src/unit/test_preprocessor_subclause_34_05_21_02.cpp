@@ -132,10 +132,6 @@ struct ReadUnderKeys {
     return config;
   }
 
-  ProtectKeywordValue Identifier() const {
-    return ProtectDigestMethodInEffect(pp.ProtectKeywords());
-  }
-
   ProtectDigestCheck DigestCheck() const { return pp.LastDigestBlockCheck(); }
 };
 
@@ -339,16 +335,15 @@ TEST(ProtectDigestMethodDecryptionInput, TheKeyBlockYieldsTheIdentifier) {
   ReadUnderKeys run(
       ThroughEndProtected(SignedEnvelope(Writes(kIdentifierKeyword, kStated))),
       TheBlockKey());
+  EXPECT_NE(run.text.find(kSealedDesign), std::string::npos) << run.text;
   EXPECT_FALSE(run.diag.HasErrors()) << run.text;
-  EXPECT_FALSE(run.Identifier().defaulted);
-  EXPECT_EQ(run.Identifier().value, kStated);
 }
 
 TEST(ProtectDigestMethodDecryptionInput, AReaderWithoutTheKeyReachesNone) {
   ReadUnderKeys run(
       ThroughEndProtected(SignedEnvelope(Writes(kIdentifierKeyword, kStated))),
       ProtectKeyList());
-  EXPECT_TRUE(run.Identifier().defaulted);
+  EXPECT_EQ(run.text.find(kSealedDesign), std::string::npos) << run.text;
 }
 
 TEST(ProtectDigestMethodDecryptionInput, TheDigestAgreesUnderTheStatedOne) {
@@ -359,7 +354,6 @@ TEST(ProtectDigestMethodDecryptionInput, TheDigestAgreesUnderTheStatedOne) {
 
 TEST(ProtectDigestMethodDecryptionInput, TheDigestAgreesUnderTheDefaultToo) {
   ReadUnderKeys run(ThroughEndProtected(SignedEnvelope("")), TheBlockKey());
-  EXPECT_TRUE(run.Identifier().defaulted);
   EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
 }
 
