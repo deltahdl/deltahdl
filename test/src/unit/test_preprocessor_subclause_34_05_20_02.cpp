@@ -8,6 +8,7 @@
 #include "common/source_mgr.h"
 #include "fixture_protect_encoding.h"
 #include "helpers_encrypting_run.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_protect_keys.h"
 #include "helpers_protect_keyword_value.h"
 #include "preprocessor/preprocessor.h"
@@ -17,6 +18,7 @@
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_envelope_output.h"
 #include "preprocessor/protect_key_block.h"
+#include "preprocessor/protect_key_method.h"
 #include "preprocessor/protect_keywords.h"
 #include "preprocessor/protect_processing.h"
 
@@ -86,25 +88,52 @@ std::string BlockContentCarrying(std::string_view digest_key) {
   return ProtectKeyBlockContent(data, digest, DefaultProtectEncoding());
 }
 
-std::string EnvelopeSealingItsDigestUnder(std::string_view digest_key,
-                                          std::string_view sealed_under) {
+ProtectDigestBlockPolicy DigestSealedUnder(std::string_view key,
+                                           std::string_view cipher) {
+  ProtectDigestBlockPolicy policy;
+  policy.requested = true;
+  policy.method = std::string(kDefaultDigestMethod);
+  policy.cipher = std::string(cipher);
+  policy.key = std::string(key);
+  return policy;
+}
+
+std::string KeyBlockEnvelope(const std::string& content,
+                             const ProtectDigestBlockPolicy& policy,
+                             std::string_view digested) {
   ProtectEncoding encoding = DefaultProtectEncoding();
-  std::string content = BlockContentCarrying(digest_key);
   ProtectKeyBlockRequest request;
   request.keyowner = std::string(kProvider);
   request.stated_keyowner = InQuotes(kProvider);
   request.keyname = std::string(kBlockKeyName);
-  ProtectDigestBlockPolicy policy;
-  policy.requested = true;
-  policy.method = std::string(kDefaultDigestMethod);
-  policy.key = std::string(sealed_under);
   std::string text = "`pragma protect begin_protected\n";
   text.append(ProtectKeyBlockDirectives(
       request, content, kBlockKey, ProtectEnvelopeEncodings(encoding, encoding),
       {}));
-  text.append(ProtectDigestBlockDirectives(content, policy, encoding));
+  text.append(ProtectDigestBlockDirectives(digested, policy, encoding));
   text.append("`pragma protect end_protected\n");
   return text;
+}
+
+std::string EnvelopeSealingItsDigestUnder(std::string_view digest_key,
+                                          std::string_view sealed_under) {
+  std::string content = BlockContentCarrying(digest_key);
+  return KeyBlockEnvelope(content, DigestSealedUnder(sealed_under, {}),
+                          content);
+}
+
+std::string EnvelopeAlteringADigestTheBlockSendsToDesCbc() {
+  ProtectDataDecryption data;
+  data.method = std::string(kDataMethod);
+  data.decrypt_key = std::string(kSessionKey);
+  ProtectDigestDecryption digest;
+  digest.key_method = InQuotes(kDesCbcMethod);
+  digest.decrypt_key = std::string(kDigestSessionKey);
+  std::string content =
+      ProtectKeyBlockContent(data, digest, DefaultProtectEncoding());
+  return KeyBlockEnvelope(content,
+                          DigestSealedUnder(kDigestSessionKey, kDesCbcMethod),
+                          content + "altered after sealing\n");
 }
 
 struct ReadUnderKeys {
@@ -125,10 +154,6 @@ struct ReadUnderKeys {
   }
 
   ProtectDigestCheck DigestCheck() const { return pp.LastDigestBlockCheck(); }
-
-  ProtectKeywordValue ValueOf(std::string_view keyword) const {
-    return pp.ProtectKeywords().ValueOf(keyword);
-  }
 
   bool Holds(std::string_view needle) const {
     return text.find(needle) != std::string::npos;
@@ -274,9 +299,9 @@ TEST(ProtectDigestDecryptKeyDecryptionInput, TheDigestOpensUnderTheCarriedKey) {
 }
 
 TEST(ProtectDigestDecryptKeyDecryptionInput, TheKeyBlockYieldsTheCipherToo) {
-  ReadUnderKeys run(ThroughEndProtected(EnvelopeWithASignedKeyBlock()),
-                    TheBlockKey());
-  EXPECT_EQ(run.ValueOf("digest_key_method").value, kDigestKeyMethod);
+  std::string envelope = EnvelopeAlteringADigestTheBlockSendsToDesCbc();
+  ReadUnderKeys run(envelope, TheBlockKey());
+  EXPECT_TRUE(ReportsTheDigestAltered(run.diag, envelope));
 }
 
 TEST(ProtectDigestDecryptKeyDecryptionInput, AReaderWithoutTheKeyReachesNone) {
