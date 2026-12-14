@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
@@ -96,7 +97,7 @@ std::string EnvelopeStating(const std::string& described) {
   std::string region = "`pragma protect begin\n";
   region.append(described).append(kSealedCore);
   region.append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(region, kAuthorsExchangeKey);
+  std::string envelope = EncryptingRun(region, kAuthorsExchangeKey);
   EXPECT_FALSE(Holds(envelope, kSealedCore)) << envelope;
   EXPECT_FALSE(Holds(envelope, "key_block")) << envelope;
   return envelope;
@@ -152,7 +153,7 @@ std::string SealedWithADigest(const std::string& described) {
   region.append("`pragma protect begin\n");
   region.append(kDigestBlockLine).append(kSealedCore);
   region.append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(region, kAuthorsExchangeKey);
+  std::string envelope = EncryptingRun(region, kAuthorsExchangeKey);
   EXPECT_FALSE(Holds(envelope, kSealedCore)) << envelope;
   return envelope;
 }

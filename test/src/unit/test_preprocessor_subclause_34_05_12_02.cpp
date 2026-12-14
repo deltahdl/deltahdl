@@ -5,12 +5,12 @@
 
 #include "fixture_preprocessor.h"
 #include "fixture_protect_read.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -103,8 +103,8 @@ TEST(ProtectDataKeynameDescription, AnEntityWithNoListDrawsNoReport) {
 }
 
 TEST(ProtectDataKeynameDescription, ThePairSelectsTheKeyTheBlockIsOpenedWith) {
-  std::string envelope = EncryptEnvelopes(Region(Names(kOwner, kOwnerKeyName)),
-                                          "", KeysOfBothParties());
+  std::string envelope = EncryptingRun(Region(Names(kOwner, kOwnerKeyName)), "",
+                                       KeysOfBothParties());
   EXPECT_EQ(envelope.find(kSealedDesign), std::string::npos) << envelope;
   PreprocFixture f;
   std::string read = Preprocess(envelope, f, HoldingBothLists());
@@ -113,8 +113,8 @@ TEST(ProtectDataKeynameDescription, ThePairSelectsTheKeyTheBlockIsOpenedWith) {
 }
 
 TEST(ProtectDataKeynameDescription, TheNameStandsInTheEnvelopeAsCleartext) {
-  std::string envelope = EncryptEnvelopes(Region(Names(kOwner, kOwnerKeyName)),
-                                          "", KeysOfBothParties());
+  std::string envelope = EncryptingRun(Region(Names(kOwner, kOwnerKeyName)), "",
+                                       KeysOfBothParties());
   EXPECT_NE(envelope.find(kOwnerKeyName), std::string::npos) << envelope;
 }
 
@@ -161,8 +161,8 @@ ProtectKeyList TheDataKeyAsWell() {
 
 TEST(ProtectDataKeynameEncryptionOutput,
      TheNameLeavesTheClearWhereAKeyBlockCarriesIt) {
-  std::string envelope = EncryptEnvelopes(RegionNamingBothProviders(), "",
-                                          OnlyTheBlockProvidersKey());
+  std::string envelope = EncryptingRun(RegionNamingBothProviders(), "",
+                                       OnlyTheBlockProvidersKey());
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockLine), 1U) << envelope;
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_FALSE(Holds(envelope, "data_keyname")) << envelope;
@@ -170,16 +170,16 @@ TEST(ProtectDataKeynameEncryptionOutput,
 
 TEST(ProtectDataKeynameEncryptionOutput,
      TheNameStandsInTheClearWhereNoKeyBlockCarriesIt) {
-  std::string envelope = EncryptEnvelopes(RegionNamingTheDataProviderAlone(),
-                                          "", TheDataKeyAsWell());
+  std::string envelope =
+      EncryptingRun(RegionNamingTheDataProviderAlone(), "", TheDataKeyAsWell());
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockLine), 0U) << envelope;
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, NamesTheDataKey(kOwnerKeyName))) << envelope;
 }
 
 TEST(ProtectDataKeynameEncryptionOutput, TheNameInTheBlockStillOpensTheRegion) {
-  std::string envelope = EncryptEnvelopes(RegionNamingBothProviders(), "",
-                                          OnlyTheBlockProvidersKey());
+  std::string envelope = EncryptingRun(RegionNamingBothProviders(), "",
+                                       OnlyTheBlockProvidersKey());
   ReadSource run(envelope, ReadSource::KeysConfig(OnlyTheBlockProvidersKey()));
   EXPECT_FALSE(run.diag.HasErrors()) << run.text;
   EXPECT_TRUE(Holds(run.text, kSealedDesign)) << run.text;
@@ -202,14 +202,14 @@ std::string WritesTheDataKeyname(std::string_view value) {
 
 TEST(ProtectDataKeynameEncryptionOutput, AListWritesNoNameIntoTheEnvelope) {
   std::string envelope =
-      EncryptEnvelopes(Region(WritesTheDataKeyname(kKeynameList)), kSealingKey);
+      EncryptingRun(Region(WritesTheDataKeyname(kKeynameList)), kSealingKey);
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_EQ(TimesWritten(envelope, kKeynameDirectiveHead), 0U) << envelope;
 }
 
 TEST(ProtectDataKeynameEncryptionOutput, AStringWritesItsNameIntoTheEnvelope) {
   std::string envelope =
-      EncryptEnvelopes(Region(NamesTheDataKey(kVaultedKeyName)), kSealingKey);
+      EncryptingRun(Region(NamesTheDataKey(kVaultedKeyName)), kSealingKey);
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, NamesTheDataKey(kVaultedKeyName))) << envelope;
 }
@@ -218,7 +218,7 @@ TEST(ProtectDataKeynameEncryptionOutput,
      AListLeavesTheNameTheEnvelopeCarriesStanding) {
   std::string described = NamesTheDataKey(kVaultedKeyName);
   described += WritesTheDataKeyname(kKeynameList);
-  std::string envelope = EncryptEnvelopes(Region(described), kSealingKey);
+  std::string envelope = EncryptingRun(Region(described), kSealingKey);
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_EQ(TimesWritten(envelope, kKeynameDirectiveHead), 1U) << envelope;
   EXPECT_TRUE(Holds(envelope, NamesTheDataKey(kVaultedKeyName))) << envelope;
@@ -229,8 +229,8 @@ struct SealingRun {
   std::string text;
 
   explicit SealingRun(const std::string& src)
-      : text(EncryptEnvelopes(src, {}, KeysOfBothParties(), &f.diag,
-                              f.mgr.AddFile("<test>", src))) {}
+      : text(EncryptingRun(src, {}, KeysOfBothParties(), &f.diag,
+                           f.mgr.AddFile("<test>", src))) {}
 };
 
 TEST(ProtectDataKeynameEncryptionInput,

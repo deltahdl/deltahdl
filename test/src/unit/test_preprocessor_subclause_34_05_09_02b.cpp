@@ -8,6 +8,7 @@
 
 #include "fixture_preprocessor.h"
 #include "fixture_protect_encoding.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
@@ -305,7 +306,7 @@ TEST(ProtectBase64Writing, EveryBlockOfAnEnvelopeIsRfc2045sText) {
   ProtectKeyList keys;
   keys.Add({std::string(kKeyProvider), std::string(kDesignatedKey),
             std::string(kProviderKey)});
-  std::string envelope = EncryptEnvelopes(RegionHolding(inside), "", keys);
+  std::string envelope = EncryptingRun(RegionHolding(inside), "", keys);
   ASSERT_FALSE(Holds(envelope, kEncodingSealedDesign)) << envelope;
   for (std::string_view keyword : {"key_block", "data_block", "digest_block"}) {
     ExpectTheBlockInRfc2045sBase64(envelope, keyword);

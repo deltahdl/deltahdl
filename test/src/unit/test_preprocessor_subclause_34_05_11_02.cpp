@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "fixture_preprocessor.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
@@ -32,7 +33,7 @@ std::string OurEnvelope() {
   std::string region = "`pragma protect begin\n";
   region.append(kSealedDesign);
   region += "`pragma protect end\n";
-  std::string envelope = EncryptEnvelopes(region, kRegionKey);
+  std::string envelope = EncryptingRun(region, kRegionKey);
   EXPECT_EQ(envelope.find(kSealedDesign), std::string::npos) << envelope;
   return envelope;
 }
@@ -43,7 +44,7 @@ std::string EnvelopeUnderDesCbc() {
   region.append(kDesCbcMethod).append("\"\n");
   region.append(kSealedDesign);
   region += "`pragma protect end\n";
-  std::string envelope = EncryptEnvelopes(region, kRegionKey);
+  std::string envelope = EncryptingRun(region, kRegionKey);
   EXPECT_EQ(envelope.find(kSealedDesign), std::string::npos) << envelope;
   return envelope;
 }
@@ -172,8 +173,8 @@ ProtectKeyList BothProvidersKeys() {
 
 TEST(ProtectDataMethodEncryptionOutput,
      TheCipherLeavesTheClearWhereAKeyBlockCarriesIt) {
-  std::string envelope = EncryptEnvelopes(RegionNamingBothProviders(), {},
-                                          OnlyTheBlockProvidersKey());
+  std::string envelope = EncryptingRun(RegionNamingBothProviders(), {},
+                                       OnlyTheBlockProvidersKey());
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockLine), 1U) << envelope;
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_FALSE(Holds(envelope, kMethodDirective)) << envelope;
@@ -181,8 +182,8 @@ TEST(ProtectDataMethodEncryptionOutput,
 
 TEST(ProtectDataMethodEncryptionOutput,
      TheCipherStandsInTheClearWhereNoKeyBlockCarriesIt) {
-  std::string envelope = EncryptEnvelopes(RegionNamingTheDataProviderAlone(),
-                                          {}, BothProvidersKeys());
+  std::string envelope = EncryptingRun(RegionNamingTheDataProviderAlone(), {},
+                                       BothProvidersKeys());
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockLine), 0U) << envelope;
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, StatesTheCipherWeProvide())) << envelope;
@@ -190,8 +191,8 @@ TEST(ProtectDataMethodEncryptionOutput,
 
 TEST(ProtectDataMethodEncryptionOutput,
      TheCipherInTheBlockStillOpensTheRegion) {
-  std::string envelope = EncryptEnvelopes(RegionNamingBothProviders(), {},
-                                          OnlyTheBlockProvidersKey());
+  std::string envelope = EncryptingRun(RegionNamingBothProviders(), {},
+                                       OnlyTheBlockProvidersKey());
   PreprocFixture f;
   PreprocConfig config;
   config.protect_keys = OnlyTheBlockProvidersKey();
@@ -223,8 +224,8 @@ struct SealingRun {
   std::string text;
 
   explicit SealingRun(const std::string& src)
-      : text(EncryptEnvelopes(src, kAskingKey, ProtectKeyList(), &f.diag,
-                              f.mgr.AddFile("<test>", src))) {}
+      : text(EncryptingRun(src, kAskingKey, ProtectKeyList(), &f.diag,
+                           f.mgr.AddFile("<test>", src))) {}
 
   bool Sealed(std::string_view design) const {
     return !Holds(text, design) && Holds(text, kDataBlockKeyword);

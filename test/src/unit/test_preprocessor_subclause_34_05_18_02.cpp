@@ -7,12 +7,12 @@
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
 #include "fixture_protect_read.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -95,7 +95,7 @@ std::string EnvelopeCarrying(const std::string& described) {
 }
 
 std::string WrittenOutOf(const std::string& src) {
-  return EncryptEnvelopes(src, kDataKey);
+  return EncryptingRun(src, kDataKey);
 }
 
 TEST(ProtectDigestKeynameDescription, ANameOutsideTheEntitysListIsReported) {
@@ -261,8 +261,8 @@ ProtectKeyList TheDataKeyAsWell() {
 
 TEST(ProtectDigestKeynameEncryptionOutput,
      TheDigestNameLeavesTheClearWhereAKeyBlockCarriesIt) {
-  std::string envelope = EncryptEnvelopes(RegionNamingBothProviders(), {},
-                                          OnlyTheBlockProvidersKey());
+  std::string envelope = EncryptingRun(RegionNamingBothProviders(), {},
+                                       OnlyTheBlockProvidersKey());
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockLine), 1U) << envelope;
   EXPECT_FALSE(Holds(envelope, kHiddenDesign)) << envelope;
   EXPECT_FALSE(Holds(envelope, "digest_keyname")) << envelope;
@@ -272,8 +272,8 @@ TEST(ProtectDigestKeynameEncryptionOutput,
 
 TEST(ProtectDigestKeynameEncryptionOutput,
      TheDigestNameStandsInTheClearWhereNoKeyBlockCarriesIt) {
-  std::string envelope = EncryptEnvelopes(RegionNamingTheDataProviderAlone(),
-                                          {}, TheDataKeyAsWell());
+  std::string envelope =
+      EncryptingRun(RegionNamingTheDataProviderAlone(), {}, TheDataKeyAsWell());
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockLine), 0U) << envelope;
   EXPECT_FALSE(Holds(envelope, kHiddenDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, Written("digest_keyname", kProviderName)))
@@ -282,8 +282,8 @@ TEST(ProtectDigestKeynameEncryptionOutput,
 
 TEST(ProtectDigestKeynameDecryptionInput,
      TheDigestNameInTheBlockStillOpensTheRegion) {
-  std::string envelope = EncryptEnvelopes(RegionNamingBothProviders(), {},
-                                          OnlyTheBlockProvidersKey());
+  std::string envelope = EncryptingRun(RegionNamingBothProviders(), {},
+                                       OnlyTheBlockProvidersKey());
   ReadSource run(envelope, ReadSource::KeysConfig(OnlyTheBlockProvidersKey()));
   EXPECT_FALSE(run.diag.HasErrors()) << run.text;
   EXPECT_TRUE(Holds(run.text, kHiddenDesign)) << run.text;
@@ -294,8 +294,8 @@ struct DigestSealingRun {
   std::string text;
 
   explicit DigestSealingRun(const std::string& src)
-      : text(EncryptEnvelopes(src, {}, KeysOfEveryParty(), &f.diag,
-                              f.mgr.AddFile("<test>", src))) {}
+      : text(EncryptingRun(src, {}, KeysOfEveryParty(), &f.diag,
+                           f.mgr.AddFile("<test>", src))) {}
 };
 
 TEST(ProtectDigestKeynameEncryptionInput,

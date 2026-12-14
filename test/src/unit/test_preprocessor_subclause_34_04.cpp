@@ -6,11 +6,11 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_envelope_probe.h"
 #include "helpers_preprocessor_directive_run.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 #include "preprocessor/protect_viewport.h"
 
 using namespace delta;
@@ -58,7 +58,7 @@ PreprocConfig KeyConfig(std::string_view key) {
 }
 
 std::string Encrypted(const std::string& src) {
-  return EncryptEnvelopes(src, kAuthorKey);
+  return EncryptingRun(src, kAuthorKey);
 }
 
 size_t Occurrences(std::string_view text, std::string_view needle) {

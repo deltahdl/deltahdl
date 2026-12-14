@@ -6,10 +6,10 @@
 #include <string>
 #include <string_view>
 
+#include "helpers_encrypting_run.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -95,7 +95,7 @@ inline PreprocConfig HoldingTheKey() {
 }
 
 inline std::string EnvelopeOf(const std::string& source) {
-  std::string envelope = EncryptEnvelopes(source, kEncodingExchangeKey);
+  std::string envelope = EncryptingRun(source, kEncodingExchangeKey);
   EXPECT_FALSE(Holds(envelope, kEncodingSealedDesign));
   return envelope;
 }
@@ -198,5 +198,5 @@ inline std::string SealedByDesignation(std::string_view enctype,
   ProtectKeyList keys;
   keys.Add({std::string(kKeyProvider), std::string(held),
             std::string(kProviderKey)});
-  return EncryptEnvelopes(RegionDesignating(enctype, encoded), "", keys);
+  return EncryptingRun(RegionDesignating(enctype, encoded), "", keys);
 }

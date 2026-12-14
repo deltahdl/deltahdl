@@ -7,6 +7,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
@@ -14,7 +15,6 @@
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_envelope_output.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -159,8 +159,8 @@ TEST(ProtectKeyPublicKeyDescription, AValueOutsideTheSchemeDesignatesNothing) {
 
 TEST(ProtectKeyPublicKeyDescription, TheDesignationHeadsTheBlockItWasUsedFor) {
   std::string envelope =
-      EncryptEnvelopes(RegionDesignating(DesignatesByPublicKey(kPublicKey)), {},
-                       HeldUnderThePublicKey());
+      EncryptingRun(RegionDesignating(DesignatesByPublicKey(kPublicKey)), {},
+                    HeldUnderThePublicKey());
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, "`pragma protect key_block")) << envelope;
   EXPECT_TRUE(Holds(envelope, "`pragma protect key_public_key")) << envelope;
@@ -172,7 +172,7 @@ TEST(ProtectKeyPublicKeyDescription, ADesignationAheadOfTheRegionIsUsedToo) {
   src.append("`pragma protect begin\n");
   src.append(Writes("data_keyname", kDataKeyName)).append(kSealedDesign);
   src.append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(src, {}, HeldUnderThePublicKey());
+  std::string envelope = EncryptingRun(src, {}, HeldUnderThePublicKey());
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, "`pragma protect key_block")) << envelope;
 }
@@ -180,7 +180,7 @@ TEST(ProtectKeyPublicKeyDescription, ADesignationAheadOfTheRegionIsUsedToo) {
 TEST(ProtectKeyPublicKeyDescription, ABlockReachedByNameCarriesNoPublicKey) {
   ProtectKeyList keys;
   keys.Add(KeyOf(kEntity, kKeyName, kTheKey));
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       RegionDesignating(Writes("key_keyname", kKeyName)), {}, keys);
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, "`pragma protect key_block")) << envelope;
@@ -202,7 +202,7 @@ struct LongPublicKeyRun {
     src.append(RegionDesignating(designation));
     ProtectKeyList keys;
     keys.Add(KeyOf(kEntity, kLongKey, kTheKey));
-    envelope = EncryptEnvelopes(src, {}, keys);
+    envelope = EncryptingRun(src, {}, keys);
   }
 };
 
@@ -223,14 +223,14 @@ TEST(ProtectKeyPublicKeyDescription, AStatedLineLengthLeavesTheValueWhole) {
 
 TEST(ProtectKeyPublicKeyDescription, ADesignationReachingNoKeyHeadsNoBlock) {
   std::string region = RegionDesignating(DesignatesByPublicKey(kPublicKey));
-  EXPECT_EQ(EncryptEnvelopes(region, {}, ProtectKeyList()), region);
+  EXPECT_EQ(EncryptingRun(region, {}, ProtectKeyList()), region);
 }
 
 TEST(ProtectKeyPublicKeyDescription, TheCipherNamedDecidesNothingAboutOpening) {
   std::string envelope =
-      EncryptEnvelopes(RegionDesignating(Writes("key_method", kDataMethod) +
-                                         DesignatesByPublicKey(kPublicKey)),
-                       {}, HeldUnderThePublicKey());
+      EncryptingRun(RegionDesignating(Writes("key_method", kDataMethod) +
+                                      DesignatesByPublicKey(kPublicKey)),
+                    {}, HeldUnderThePublicKey());
   EXPECT_TRUE(Holds(envelope, Writes("key_method", kDataMethod))) << envelope;
   SourceManager mgr;
   DiagEngine diag{mgr};

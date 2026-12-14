@@ -5,9 +5,9 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_preprocess_and_get.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_processing.h"
 
 namespace {
 
@@ -20,7 +20,7 @@ struct ProtectedDesignRun {
 
   explicit ProtectedDesignRun(const std::string& src)
       : pp(f.mgr, f.diag, ReadingKey()) {
-    auto fid = f.mgr.AddFile("<test>", EncryptEnvelopes(src, kAuthorKey));
+    auto fid = f.mgr.AddFile("<test>", EncryptingRun(src, kAuthorKey));
     result = RunPreprocessedSim(f, fid, "result", pp);
   }
 
@@ -81,7 +81,7 @@ TEST(ProtectEndDescriptionSimulation, ADoublySealedDesignReturnsEveryZone) {
   std::string src = "module t;\n";
   src.append("  int result = 1;\n");
   src.append("`pragma protect begin\n");
-  src.append(EncryptEnvelopes(sealed, kAuthorKey));
+  src.append(EncryptingRun(sealed, kAuthorKey));
   src.append("  int scale = 6;\n");
   src.append("`pragma protect end\n");
   src.append("  initial result = addend * scale;\n");

@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-#include "preprocessor/protect_processing.h"
+#include "helpers_encrypting_run.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_object.h"
@@ -110,7 +110,7 @@ inline std::string SealedProtectedDesignSource() {
       "  clear c(.a(a));\n"
       "  initial $probe;\n"
       "endmodule\n";
-  return EncryptEnvelopes(kAuthored, kProtectionExchangeKey);
+  return EncryptingRun(kAuthored, kProtectionExchangeKey);
 }
 
 inline void RegisterProtectionProbe() {

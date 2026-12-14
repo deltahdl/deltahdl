@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_directives.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_flow.h"
@@ -32,8 +33,7 @@ struct Encrypting {
 
   explicit Encrypting(const std::string& src) {
     uint32_t file_id = mgr.AddFile("<test>", src);
-    written =
-        EncryptEnvelopes(src, kVendorKey, ProtectKeyList(), &diag, file_id);
+    written = EncryptingRun(src, kVendorKey, ProtectKeyList(), &diag, file_id);
   }
 };
 

@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "fixture_vpi_run.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_sealed_design_run.h"
-#include "preprocessor/protect_processing.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
@@ -64,12 +64,12 @@ class IterationOfASealedRun : public VpiDesignRun {
  protected:
   void SetUp() override {
     VpiDesignRun::SetUp();
-    RunUnderKey(EncryptEnvelopes("`pragma protect begin\n"
-                                 "module secret; logic r0, r1; endmodule\n"
-                                 "`pragma protect end\n"
-                                 "module t; logic p0; secret u();\n"
-                                 "  initial $noop; endmodule\n",
-                                 kKey),
+    RunUnderKey(EncryptingRun("`pragma protect begin\n"
+                              "module secret; logic r0, r1; endmodule\n"
+                              "`pragma protect end\n"
+                              "module t; logic p0; secret u();\n"
+                              "  initial $noop; endmodule\n",
+                              kKey),
                 kKey, f_);
   }
 

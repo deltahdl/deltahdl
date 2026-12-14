@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
@@ -62,7 +63,7 @@ std::string DataBlockOf(const std::string& written) {
 }
 
 std::string Encrypted(const std::string& src) {
-  return EncryptEnvelopes(src, kAuthorKey);
+  return EncryptingRun(src, kAuthorKey);
 }
 
 std::string TwoSealedModels(std::string_view ahead,
@@ -97,8 +98,8 @@ struct EncryptionRun {
   std::string text;
 
   explicit EncryptionRun(const std::string& src)
-      : text(EncryptEnvelopes(src, kAuthorKey, ProtectKeyList(), &diag,
-                              mgr.AddFile("<test>", src))) {}
+      : text(EncryptingRun(src, kAuthorKey, ProtectKeyList(), &diag,
+                           mgr.AddFile("<test>", src))) {}
 };
 
 struct ReadSource {
@@ -226,8 +227,8 @@ TEST(ProtectBeginEncryptionInput, ANestedRegionIsReportedWithNoKeyToo) {
       "`pragma protect end\n";
   SourceManager mgr;
   DiagEngine diag(mgr);
-  EXPECT_EQ(EncryptEnvelopes(src, "", ProtectKeyList(), &diag,
-                             mgr.AddFile("<test>", src)),
+  EXPECT_EQ(EncryptingRun(src, "", ProtectKeyList(), &diag,
+                          mgr.AddFile("<test>", src)),
             src);
   EXPECT_TRUE(ReportedError(diag.Diagnostics(),
                             "opens a region inside a begin-end block", 3,
@@ -347,7 +348,7 @@ TEST(ProtectBeginEncryptionOutput, ACommentAfterTheDelimiterIsNotCarried) {
 
 TEST(ProtectBeginEncryptionOutput, WithNoKeyTheExpressionStandsAsWritten) {
   std::string src = Region("", kSealedDesign);
-  EXPECT_EQ(EncryptEnvelopes(src, ""), src);
+  EXPECT_EQ(EncryptingRun(src, ""), src);
 }
 
 TEST(ProtectBeginEncryptionOutput, TheRequiredExpressionsPrecedeTheClosing) {
@@ -385,7 +386,7 @@ TEST(ProtectBeginEncryptionOutput, TheTwoBlocksStandInsideTheWrittenEnvelope) {
   std::string described = Writes("key_keyowner", kKeyProvider);
   described += Writes("key_keyname", kKeyProviderKeyName);
   std::string written =
-      EncryptEnvelopes(Region(described, kSealedDesign), "", keys);
+      EncryptingRun(Region(described, kSealedDesign), "", keys);
   size_t opening = written.find("`pragma protect begin_protected");
   size_t closing = written.find("`pragma protect end_protected");
   size_t key_block = written.find("`pragma protect key_block");
@@ -409,7 +410,7 @@ TEST(ProtectBeginEncryptionOutput, EveryKeyBlockAskedForIsInsideTheEnvelope) {
   described += Writes("key_keyowner", kSecondProvider);
   described += Writes("key_keyname", kSecondProviderKeyName);
   std::string written =
-      EncryptEnvelopes(Region(described, kSealedDesign), "", keys);
+      EncryptingRun(Region(described, kSealedDesign), "", keys);
   size_t opening = written.find("`pragma protect begin_protected");
   size_t closing = written.find("`pragma protect end_protected");
   size_t last_block = written.rfind("`pragma protect key_block");

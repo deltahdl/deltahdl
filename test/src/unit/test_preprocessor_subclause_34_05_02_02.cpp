@@ -6,8 +6,8 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -40,7 +40,7 @@ size_t Occurrences(std::string_view text, std::string_view needle) {
 }
 
 std::string Encrypted(const std::string& src) {
-  return EncryptEnvelopes(src, kAuthorKey);
+  return EncryptingRun(src, kAuthorKey);
 }
 
 std::string DataBlockOf(const std::string& written) {
@@ -233,15 +233,15 @@ TEST(ProtectEndEncryptionOutput, EachRegionsWordIsReplacedWhereItStood) {
 
 TEST(ProtectEndEncryptionOutput, WithNoKeyTheExpressionStandsAsWritten) {
   std::string src = Region(kSealedDesign);
-  EXPECT_EQ(EncryptEnvelopes(src, ""), src);
+  EXPECT_EQ(EncryptingRun(src, ""), src);
 }
 
 TEST(ProtectEndEncryptionOutput, TheUnreplacedWordSurvivesTheReadingItself) {
   std::string src = Region(kSealedDesign);
   SourceManager mgr;
   DiagEngine diag(mgr);
-  EXPECT_EQ(EncryptEnvelopes(src, "", ProtectKeyList(), &diag,
-                             mgr.AddFile("<test>", src)),
+  EXPECT_EQ(EncryptingRun(src, "", ProtectKeyList(), &diag,
+                          mgr.AddFile("<test>", src)),
             src);
 }
 

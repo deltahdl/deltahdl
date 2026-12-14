@@ -5,10 +5,10 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_preprocess_and_get.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_processing.h"
 
 namespace {
 
@@ -28,7 +28,7 @@ std::string EnvelopeOf(const std::string& body) {
   std::string region = "`pragma protect begin\n";
   region += body;
   region += "`pragma protect end\n";
-  return EncryptEnvelopes(region, kExchangeKey);
+  return EncryptingRun(region, kExchangeKey);
 }
 
 struct RecoveredDesignRun {
@@ -109,7 +109,7 @@ TEST(EnvelopeDecryptionSimulation, AStringSpecifiedEnvelopeDeliversItsDesign) {
   authored += "  initial result = 99;\n";
   authored += "`pragma protect end\n";
   authored += "endmodule\n";
-  std::string src = EncryptEnvelopes(authored, kExchangeKey);
+  std::string src = EncryptingRun(authored, kExchangeKey);
   RecoveredDesignRun run(src, kExchangeKey);
   EXPECT_FALSE(run.f.diag.HasErrors());
   EXPECT_EQ(run.result, 99U);
@@ -123,7 +123,7 @@ TEST(EnvelopeDecryptionSimulation, AListSpecifiedEnvelopeDeliversItsDesign) {
   authored += "  initial result = 99;\n";
   authored += "`pragma protect end\n";
   authored += "endmodule\n";
-  std::string src = EncryptEnvelopes(authored, kExchangeKey);
+  std::string src = EncryptingRun(authored, kExchangeKey);
   RecoveredDesignRun run(src, kExchangeKey);
   EXPECT_FALSE(run.f.diag.HasErrors());
   EXPECT_EQ(run.result, 99U);

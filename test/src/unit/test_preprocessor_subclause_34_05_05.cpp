@@ -5,6 +5,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_region.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
@@ -42,7 +43,7 @@ std::string PreviouslyProtected(const std::string& enclosed) {
 }
 
 std::string EncryptedUnder(const std::string& src, const ProtectKeyList& keys) {
-  return EncryptEnvelopes(src, "", keys);
+  return EncryptingRun(src, "", keys);
 }
 
 struct ReadUnderRegionKeys {

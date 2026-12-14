@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_directives.h"
 #include "helpers_protect_license.h"
 #include "preprocessor/preprocessor.h"
@@ -48,7 +49,7 @@ std::string TheOutput() {
   src.append(kInsideTheBlock);
   src += "`pragma protect end\n";
   src += "endmodule\n";
-  return EncryptEnvelopes(src, "", TheAuthorsKeyInTheDatabase());
+  return EncryptingRun(src, "", TheAuthorsKeyInTheDatabase());
 }
 
 size_t Count(std::string_view written, std::string_view needle) {
@@ -126,7 +127,7 @@ TEST(IpAuthorSecretKeyOutput, ARegionOfAnUnnamedAuthorNamesNone) {
   std::string src(kAuthorsNames);
   src += "`pragma protect begin\n  initial result = 42;\n";
   src += "`pragma protect end\n";
-  std::string written = EncryptEnvelopes(src, "", TheAuthorsKeyInTheDatabase());
+  std::string written = EncryptingRun(src, "", TheAuthorsKeyInTheDatabase());
   EXPECT_EQ(ProtectDirectiveCount(written, "data_block"), 1u);
   EXPECT_EQ(ProtectDirectiveCount(written, "author"), 0u);
   EXPECT_EQ(ProtectDirectiveCount(written, "author_info"), 0u);
@@ -147,7 +148,7 @@ TEST(IpAuthorSecretKeyOutput, TheDigestAndTheDataStandBeneathTheirKeywords) {
 }
 
 TEST(IpAuthorSecretKeyOutput, EachBlockGetsARegionAroundTheCleartext) {
-  std::string written = EncryptEnvelopes(
+  std::string written = EncryptingRun(
       WithTwoProtectBlocks(kAuthorsNames, "  initial first = 42;\n",
                            "  initial second = 57;\n"),
       "", TheAuthorsKeyInTheDatabase());

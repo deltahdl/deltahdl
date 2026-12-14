@@ -5,10 +5,10 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_flow.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -39,7 +39,7 @@ TEST(ToolVendorSecretKeySystem, TheKeyIsTheVendorsEmbeddedAndSymmetric) {
 
 TEST(ToolVendorSecretKeySystem,
      TheSameKeyEncryptsForTheAuthorAndDecryptsForTheConsumer) {
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       "`pragma protect begin\n"
       "  initial result = 42;\n"
       "`pragma protect end\n",
@@ -52,7 +52,7 @@ TEST(ToolVendorSecretKeySystem,
 TEST(ToolVendorSecretKeySystem,
      ThisToolEmbedsNoKeyAndARunGivenNoneOpensNothing) {
   EXPECT_FALSE(ToolEmbedsAVendorSecretKey());
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       "`pragma protect begin\n"
       "  initial result = 42;\n"
       "`pragma protect end\n",
@@ -61,7 +61,7 @@ TEST(ToolVendorSecretKeySystem,
 }
 
 TEST(ToolVendorSecretKeySystem, ABlockAroundAWholeModuleIsSealedAndRecovered) {
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       "`pragma protect begin\n"
       "module sealed_whole;\n"
       "endmodule\n"

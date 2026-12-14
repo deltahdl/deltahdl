@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-#include "preprocessor/protect_processing.h"
+#include "helpers_encrypting_run.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
 
@@ -80,7 +80,7 @@ inline std::string SealedViewportDesignSource() {
       "  secret u();\n"
       "  initial $probe;\n"
       "endmodule\n";
-  return EncryptEnvelopes(kAuthored, kViewportExchangeKey);
+  return EncryptingRun(kAuthored, kViewportExchangeKey);
 }
 
 inline void RegisterViewportProbe() {

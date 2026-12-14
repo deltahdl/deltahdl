@@ -7,6 +7,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
@@ -45,7 +46,7 @@ std::string RegionEncodedIn(std::string_view scheme, std::string_view asks) {
 
 std::string EnvelopeOfRegion(std::string_view scheme, std::string_view asks) {
   std::string envelope =
-      EncryptEnvelopes(RegionEncodedIn(scheme, asks), kRegionKey);
+      EncryptingRun(RegionEncodedIn(scheme, asks), kRegionKey);
   EXPECT_EQ(envelope.find(kSealedDesign), std::string::npos) << envelope;
   return envelope;
 }
@@ -171,7 +172,7 @@ std::string EnvelopeOfARegionUnderDesCbc() {
   std::string region = "`pragma protect begin\n`pragma protect data_method=\"";
   region.append(kDesCbcMethod).append("\"\n");
   region.append(kSealedDesign).append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(region, kRegionKey);
+  std::string envelope = EncryptingRun(region, kRegionKey);
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   return envelope;
 }

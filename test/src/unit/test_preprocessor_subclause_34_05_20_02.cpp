@@ -7,6 +7,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_protect_encoding.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_protect_keyword_value.h"
 #include "preprocessor/preprocessor.h"
@@ -65,7 +66,7 @@ ProtectKeyList TheBlockKey() {
 }
 
 std::string EnvelopeWithASignedKeyBlock() {
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       RequestsDigest() + RegionUnderAKeyBlock(), {}, TheBlockKey());
   EXPECT_EQ(envelope.find(kSealedDesign), std::string::npos) << envelope;
   EXPECT_NE(envelope.find("`pragma protect key_block"), std::string::npos)
@@ -227,7 +228,7 @@ TEST(ProtectDigestDecryptKeyDescription, AKeyTheAuthorMadeSealsTheDigest) {
   region.append("`pragma protect digest_decrypt_key\n");
   region.append(EncodeProtectValue(kAuthorsKey, DefaultProtectEncoding()));
   region.append("\n").append(kSealedDesign).append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(region, {}, TheBlockKey());
+  std::string envelope = EncryptingRun(region, {}, TheBlockKey());
   size_t data_at = envelope.find("`pragma protect data_block\n");
   ASSERT_NE(data_at, std::string::npos) << envelope;
   constexpr std::string_view kDigestLine = "`pragma protect digest_block\n";

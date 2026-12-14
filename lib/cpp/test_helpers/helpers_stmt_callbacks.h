@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "fixture_vpi_run.h"
-#include "preprocessor/protect_processing.h"
+#include "helpers_encrypting_run.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
 
@@ -79,7 +79,7 @@ inline std::vector<int> StmtTypesCalledAmong(const std::set<int>& kept) {
 constexpr const char* kSealedStatementsKey = "statement-callback-key";
 
 inline std::string SealedStatementsDesign() {
-  return EncryptEnvelopes(
+  return EncryptingRun(
       "module t; int a, b;\n"
       "`pragma protect begin\n"
       "  initial begin : sealed a = 1; end\n"

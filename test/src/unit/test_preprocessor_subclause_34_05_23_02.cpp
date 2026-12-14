@@ -7,13 +7,13 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -130,13 +130,13 @@ TEST(ProtectKeyKeyownerDescription, DistinctValuesUnderOneEntityAreLeftAlone) {
 
 TEST(ProtectKeyKeyownerDescription, TheEntityGoesOutInTheSpellingItCameInWith) {
   std::string envelope =
-      EncryptEnvelopes(Region(NamesEntity(kEntity)), kAuthorsKey);
+      EncryptingRun(Region(NamesEntity(kEntity)), kAuthorsKey);
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, NamesEntity(kEntity))) << envelope;
 }
 
 TEST(ProtectKeyKeyownerDescription, TheEntityIsUnchangedInABlocksOwnDirective) {
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       Region(NamesEntity(kEntity) + Writes("key_keyname", kKeyName)), {},
       TheEntitysKey());
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
@@ -147,20 +147,20 @@ TEST(ProtectKeyKeyownerDescription, TheEntityIsUnchangedInABlocksOwnDirective) {
 
 TEST(ProtectKeyKeyownerDescription, AListLeavesNoEntityDirectiveOnTheEnvelope) {
   std::string envelope =
-      EncryptEnvelopes(Region(NamesEntity(kEntityList)), kAuthorsKey);
+      EncryptingRun(Region(NamesEntity(kEntityList)), kAuthorsKey);
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_EQ(TimesWritten(envelope, "key_keyowner="), 0U) << envelope;
 }
 
 TEST(ProtectKeyKeyownerDescription, AStringNamesTheEntityTheEnvelopeCarries) {
   std::string envelope =
-      EncryptEnvelopes(Region(Writes("key_keyowner", kEntity)), kAuthorsKey);
+      EncryptingRun(Region(Writes("key_keyowner", kEntity)), kAuthorsKey);
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, Writes("key_keyowner", kEntity))) << envelope;
 }
 
 TEST(ProtectKeyKeyownerDescription, AListLeavesTheStringNamedBeforeItStanding) {
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       Region(Writes("key_keyowner", kEntity) + NamesEntity(kEntityList)),
       kAuthorsKey);
   EXPECT_TRUE(Holds(envelope, Writes("key_keyowner", kEntity))) << envelope;
@@ -168,7 +168,7 @@ TEST(ProtectKeyKeyownerDescription, AListLeavesTheStringNamedBeforeItStanding) {
 }
 
 TEST(ProtectKeyKeyownerDescription, TheEntityAndTheNameOpenTheKeyBlock) {
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       Region(NamesEntity(kEntity) + Writes("key_keyname", kKeyName)), {},
       TheEntitysKey());
   SourceManager mgr;
@@ -182,7 +182,7 @@ TEST(ProtectKeyKeyownerDescription, TheEntityAndTheNameOpenTheKeyBlock) {
 }
 
 TEST(ProtectKeyKeyownerDescription, AnotherEntityHoldingTheKeyReachesNothing) {
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       Region(NamesEntity(kEntity) + Writes("key_keyname", kKeyName)), {},
       TheEntitysKey());
   ProtectKeyList held;

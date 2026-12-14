@@ -4,9 +4,9 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_simulator.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protection_probe.h"
 #include "helpers_sealed_design_run.h"
-#include "preprocessor/protect_processing.h"
 #include "simulator/sim_context.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
@@ -57,7 +57,7 @@ class MultiIndexOfASealedRun : public ::testing::Test {
     data.calltf = [](PLI_BYTE8*) -> PLI_INT32 { return 0; };
     ASSERT_NE(vpi_register_systf(&data), nullptr);
     RunUnderKey(
-        EncryptEnvelopes(kSealedAndCleartextVectors, kProtectionExchangeKey),
+        EncryptingRun(kSealedAndCleartextVectors, kProtectionExchangeKey),
         kProtectionExchangeKey, f_);
   }
 

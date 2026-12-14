@@ -477,17 +477,4 @@ std::string EnvelopeEncryptor::Finish() {
   return text;
 }
 
-std::string EncryptEnvelopes(std::string_view source_text,
-                             std::string_view exchange_key,
-                             const ProtectKeyList& keys, DiagEngine* diag,
-                             uint32_t file_id) {
-  if (diag == nullptr && exchange_key.empty() && keys.Empty()) {
-    return std::string(source_text);
-  }
-  EnvelopeEncryptor encryptor(exchange_key, keys, diag);
-  std::string transformed = encryptor.Encrypt(source_text, file_id);
-  transformed.append(encryptor.Finish());
-  return transformed;
-}
-
 }  // namespace delta

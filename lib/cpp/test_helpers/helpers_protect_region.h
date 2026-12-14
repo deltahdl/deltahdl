@@ -6,6 +6,7 @@
 
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_envelope_probe.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
@@ -75,11 +76,11 @@ inline std::string RegionWriting(std::string_view written) {
 }
 
 inline std::string Encrypted(std::string_view source) {
-  return EncryptEnvelopes(source, "", TheRegionsKey());
+  return EncryptingRun(source, "", TheRegionsKey());
 }
 
 inline std::string EncryptedWithoutTheKey(std::string_view source) {
-  return EncryptEnvelopes(source, "", AKeyUnderAnotherName());
+  return EncryptingRun(source, "", AKeyUnderAnotherName());
 }
 
 inline std::string DataBlockOf(std::string_view envelope) {

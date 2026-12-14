@@ -4,9 +4,9 @@
 #include <string>
 #include <string_view>
 
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -43,11 +43,11 @@ inline ProtectKeyList KeysUnderThePublicKey() {
 }
 
 inline std::string EncryptedUnderNames(const std::string& src) {
-  return EncryptEnvelopes(src, {}, BothEntitiesKeys());
+  return EncryptingRun(src, {}, BothEntitiesKeys());
 }
 
 inline std::string EncryptedUnderThePublicKey(const std::string& src) {
-  return EncryptEnvelopes(src, {}, KeysUnderThePublicKey());
+  return EncryptingRun(src, {}, KeysUnderThePublicKey());
 }
 
 inline std::string Design(std::string_view statement) {

@@ -6,8 +6,8 @@
 
 #include "fixture_simulator.h"
 #include "fixture_vpi_run.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_sealed_design_run.h"
-#include "preprocessor/protect_processing.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
@@ -284,13 +284,13 @@ class ProtectedSystemCalls : public ::testing::Test {
 };
 
 TEST_F(ProtectedSystemCalls, ASealedCallsArgumentsAreIterated) {
-  RunUnderKey(EncryptEnvelopes("`pragma protect begin\n"
-                               "module secret; int a;\n"
-                               "  initial $see(a, 3);\n"
-                               "endmodule\n"
-                               "`pragma protect end\n"
-                               "module t; secret u(); endmodule\n",
-                               kKey),
+  RunUnderKey(EncryptingRun("`pragma protect begin\n"
+                            "module secret; int a;\n"
+                            "  initial $see(a, 3);\n"
+                            "endmodule\n"
+                            "`pragma protect end\n"
+                            "module t; secret u(); endmodule\n",
+                            kKey),
               kKey, f_);
   EXPECT_EQ(g_seen.kinds.size(), 2U);
 }

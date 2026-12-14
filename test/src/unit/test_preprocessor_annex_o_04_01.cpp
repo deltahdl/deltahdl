@@ -6,12 +6,12 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_directives.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -42,7 +42,7 @@ struct Encrypting {
   explicit Encrypting(const std::string& src) {
     uint32_t file_id = mgr.AddFile("<test>", src);
     written =
-        EncryptEnvelopes(src, "", TheAuthorsKeyInTheDatabase(), &diag, file_id);
+        EncryptingRun(src, "", TheAuthorsKeyInTheDatabase(), &diag, file_id);
   }
 };
 

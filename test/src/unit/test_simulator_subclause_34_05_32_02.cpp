@@ -6,10 +6,10 @@
 #include "common/source_mgr.h"
 #include "elaborator/rtlir.h"
 #include "fixture_simulator.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_sealed_design_run.h"
 #include "helpers_viewport_probe.h"
 #include "parser/ast_design.h"
-#include "preprocessor/protect_processing.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
@@ -92,7 +92,7 @@ std::string PartiallyGrantedSource() {
       "  secret #(.P(1)) u1();\n"
       "  initial $probe;\n"
       "endmodule\n";
-  return EncryptEnvelopes(kAuthored, kViewportExchangeKey);
+  return EncryptingRun(kAuthored, kViewportExchangeKey);
 }
 
 class PartialViewportGrantInARun : public ::testing::Test {

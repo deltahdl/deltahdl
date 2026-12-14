@@ -5,8 +5,8 @@
 #include <vector>
 
 #include "fixture_vpi_run.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_sealed_design_run.h"
-#include "preprocessor/protect_processing.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
@@ -182,17 +182,17 @@ TEST_F(UdpRulesOfARun, ATableEntryRefusesEveryOtherValueFormat) {
 constexpr std::string_view kSealedKey = "udp-rules-exchange-key";
 
 TEST_F(UdpRulesOfARun, AProtectedUdpRefusesItsProtectedProperty) {
-  RunUnderKey(EncryptEnvelopes("`pragma protect begin\n"
-                               "primitive sealed_and(o, a, b);\n"
-                               "  output o; input a, b;\n"
-                               "  table 0 ? : 0; ? 0 : 0; 1 1 : 1; endtable\n"
-                               "endprimitive\n"
-                               "`pragma protect end\n"
-                               "module t;\n"
-                               "  wire o;\n"
-                               "  sealed_and u1(o, 1'b1, 1'b0);\n"
-                               "endmodule\n",
-                               kSealedKey),
+  RunUnderKey(EncryptingRun("`pragma protect begin\n"
+                            "primitive sealed_and(o, a, b);\n"
+                            "  output o; input a, b;\n"
+                            "  table 0 ? : 0; ? 0 : 0; 1 1 : 1; endtable\n"
+                            "endprimitive\n"
+                            "`pragma protect end\n"
+                            "module t;\n"
+                            "  wire o;\n"
+                            "  sealed_and u1(o, 1'b1, 1'b0);\n"
+                            "endmodule\n",
+                            kSealedKey),
               kSealedKey, f_);
   const std::vector<vpiHandle> kDefns = ObjectsOf(vpiUdpDefn, nullptr);
   ASSERT_EQ(kDefns.size(), 1u);

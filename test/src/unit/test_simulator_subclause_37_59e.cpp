@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "fixture_vpi_run.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_sealed_design_run.h"
-#include "preprocessor/protect_processing.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_model_helpers1.h"
 #include "simulator/vpi_object.h"
@@ -155,17 +155,16 @@ TEST_F(ExpressionsEverywhere, ASliceOfAQueueIsNoConstantSelect) {
 constexpr std::string_view kExprKey = "expression-exchange-key";
 
 TEST_F(ExpressionsEverywhere, DISABLED_AProtectedExpressionReportsItsSize) {
-  RunUnderKey(
-      EncryptEnvelopes("`pragma protect begin\n"
-                       "module sealed(input [3:0] a, b, output [3:0] y);\n"
-                       "  assign y = a & b;\n"
-                       "endmodule\n"
-                       "`pragma protect end\n"
-                       "module t; wire [3:0] a, b, y;\n"
-                       "  sealed s(a, b, y);\n"
-                       "endmodule\n",
-                       kExprKey),
-      kExprKey, f_);
+  RunUnderKey(EncryptingRun("`pragma protect begin\n"
+                            "module sealed(input [3:0] a, b, output [3:0] y);\n"
+                            "  assign y = a & b;\n"
+                            "endmodule\n"
+                            "`pragma protect end\n"
+                            "module t; wire [3:0] a, b, y;\n"
+                            "  sealed s(a, b, y);\n"
+                            "endmodule\n",
+                            kExprKey),
+              kExprKey, f_);
   ASSERT_FALSE(f_.has_errors);
   VpiObject* assign = nullptr;
   for (VpiObject* child : VpiObjectOf(By("t.s"))->children) {

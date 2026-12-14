@@ -8,8 +8,8 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -35,7 +35,7 @@ struct ReadEnvelope {
     PreprocConfig config;
     config.protect_key = std::string(kKey);
     Preprocessor pp(mgr, diag, config);
-    std::string envelope = EncryptEnvelopes(kAuthored, kKey);
+    std::string envelope = EncryptingRun(kAuthored, kKey);
     text = pp.Preprocess(mgr.AddFile("<test>", envelope));
     file_id = mgr.AddPreprocessedFile("<preprocessed>", text, pp.LineOrigins());
   }

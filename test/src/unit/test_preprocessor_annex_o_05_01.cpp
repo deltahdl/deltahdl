@@ -5,6 +5,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_directives.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
@@ -58,8 +59,8 @@ struct Sending {
   std::string envelope;
 
   explicit Sending(const std::string& src) {
-    envelope = EncryptEnvelopes(src, "", RecipientsKeys(), &diag,
-                                mgr.AddFile("<sender>", src));
+    envelope = EncryptingRun(src, "", RecipientsKeys(), &diag,
+                             mgr.AddFile("<sender>", src));
   }
 };
 

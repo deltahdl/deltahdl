@@ -6,6 +6,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_protect_keyword_value.h"
 #include "helpers_reported_error.h"
@@ -13,7 +14,6 @@
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_key_method.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -160,8 +160,8 @@ TEST(ProtectKeyMethodSyntax, TheAlgorithmStatedInThatSpellingIsHonoured) {
   SourceManager mgr;
   DiagEngine diag{mgr};
   std::string src = SignedRegionStating(StatesMethod(InQuotes(kStated)));
-  std::string envelope = EncryptEnvelopes(src, {}, TheBlockProvidersKey(),
-                                          &diag, mgr.AddFile("<test>", src));
+  std::string envelope = EncryptingRun(src, {}, TheBlockProvidersKey(), &diag,
+                                       mgr.AddFile("<test>", src));
   EXPECT_FALSE(diag.HasErrors()) << envelope;
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   std::string stated = "`pragma protect key_method=\"";
@@ -173,8 +173,8 @@ TEST(ProtectKeyMethodSyntax, AListAsksForNoAlgorithmAndIsRefusedNothing) {
   SourceManager mgr;
   DiagEngine diag{mgr};
   std::string src = SignedRegionStating(StatesMethod("(padding=\"pss\")"));
-  EncryptEnvelopes(src, {}, TheBlockProvidersKey(), &diag,
-                   mgr.AddFile("<test>", src));
+  EncryptingRun(src, {}, TheBlockProvidersKey(), &diag,
+                mgr.AddFile("<test>", src));
   EXPECT_FALSE(diag.HasErrors());
 }
 

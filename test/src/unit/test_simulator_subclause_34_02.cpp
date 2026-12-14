@@ -6,11 +6,11 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_envelope_probe.h"
 #include "helpers_preprocess_and_get.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_envelope.h"
-#include "preprocessor/protect_processing.h"
 
 namespace {
 
@@ -103,7 +103,7 @@ std::string SealedEightTimes(std::string body) {
        level < ProtectEnvelopeState::kMinNestedDecryptionEnvelopes; ++level) {
     std::string region = "`pragma protect begin\n";
     region.append(body).append("`pragma protect end\n");
-    body = EncryptEnvelopes(region, kNestingKey);
+    body = EncryptingRun(region, kNestingKey);
   }
   return body;
 }

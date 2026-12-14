@@ -7,6 +7,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
@@ -20,7 +21,7 @@ constexpr std::string_view kExchangeKey = "acme-exchange-key";
 constexpr std::string_view kOtherKey = "not-the-authors-key";
 
 std::string Encrypted(std::string_view src) {
-  return EncryptEnvelopes(src, kExchangeKey);
+  return EncryptingRun(src, kExchangeKey);
 }
 
 constexpr std::string_view kSpecifiedEnvelope =
@@ -336,8 +337,8 @@ TEST(EnvelopeEncryption, NoKeyToEncryptUnderLeavesTheTextAsItStands) {
       "  initial result = 42;\n"
       "`pragma protect end\n"
       "endmodule\n";
-  EXPECT_EQ(EncryptEnvelopes(src, ""), src);
-  EXPECT_TRUE(RecordedBlocks(EncryptEnvelopes(src, "")).empty());
+  EXPECT_EQ(EncryptingRun(src, ""), src);
+  EXPECT_TRUE(RecordedBlocks(EncryptingRun(src, "")).empty());
 }
 
 TEST(EnvelopeEncryption, AnEnvelopeFormedHereOpensAgainUnderTheSameKey) {
@@ -356,8 +357,8 @@ TEST(EnvelopeEncryption, ARegionWithNoKeyIsReportedWhereItOpens) {
       "  initial x = 1;\n"
       "`pragma protect end\n"
       "endmodule\n";
-  std::string out = EncryptEnvelopes(kSource, "", ProtectKeyList(), &diag,
-                                     mgr.AddFile("<test>", kSource));
+  std::string out = EncryptingRun(kSource, "", ProtectKeyList(), &diag,
+                                  mgr.AddFile("<test>", kSource));
   EXPECT_EQ(out, kSource);
   EXPECT_TRUE(ReportedError(diag.Diagnostics(),
                             "protect pragma encryption envelope has no key to "

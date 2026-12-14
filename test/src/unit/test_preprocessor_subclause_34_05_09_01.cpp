@@ -6,10 +6,10 @@
 #include <string_view>
 
 #include "fixture_preprocessor.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -57,7 +57,7 @@ PreprocConfig HoldingTheKey() {
 }
 
 std::string EnvelopeAround(std::string_view inside) {
-  std::string envelope = EncryptEnvelopes(RegionHolding(inside), kExchangeKey);
+  std::string envelope = EncryptingRun(RegionHolding(inside), kExchangeKey);
   EXPECT_FALSE(Carries(envelope, kSealedDesign));
   return envelope;
 }

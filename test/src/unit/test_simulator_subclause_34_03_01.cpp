@@ -5,10 +5,10 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_preprocess_and_get.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_processing.h"
 
 namespace {
 
@@ -29,7 +29,7 @@ struct SpecifiedDesignRun {
 
   SpecifiedDesignRun(const std::string& src, std::string_view key)
       : pp(f.mgr, f.diag, KeyConfig(key)),
-        written(EncryptEnvelopes(src, kExchangeKey)) {
+        written(EncryptingRun(src, kExchangeKey)) {
     auto fid = f.mgr.AddFile("<test>", written);
     result = RunPreprocessedSim(f, fid, "result", pp);
   }

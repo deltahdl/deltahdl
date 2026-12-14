@@ -5,10 +5,10 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -65,7 +65,7 @@ TEST(IpAuthorSecretKeySystem, TheKeyProvidedToTheToolsDatabaseOpensTheDesign) {
   EXPECT_TRUE(ToolsKeyDatabaseIsTheKeysGivenToTheRun());
   ProtectKeyList authors =
       DatabaseHolding(kAuthor, kAuthorsKeyName, kAuthorsKey);
-  std::string envelope = EncryptEnvelopes(TheAuthorsInput(), "", authors);
+  std::string envelope = EncryptingRun(TheAuthorsInput(), "", authors);
   EXPECT_FALSE(Holds(envelope, "result = 42"));
   EXPECT_TRUE(Holds(Produced(envelope, authors), "initial result = 42;"));
   ProtectKeyList others =
@@ -77,8 +77,8 @@ TEST(IpAuthorSecretKeySystem, TheKeyProvidedToTheToolsDatabaseOpensTheDesign) {
 TEST(IpAuthorSecretKeySystem, TheDatabaseHoldsTheKeyTheAuthorEncryptedUnder) {
   EXPECT_FALSE(ToolDerivesADecryptionKeyFromTheAuthorsEncryptionKey());
   std::string envelope =
-      EncryptEnvelopes(TheAuthorsInput(), "",
-                       DatabaseHolding(kAuthor, kAuthorsKeyName, kAuthorsKey));
+      EncryptingRun(TheAuthorsInput(), "",
+                    DatabaseHolding(kAuthor, kAuthorsKeyName, kAuthorsKey));
   ProtectKeyList another_under_the_authors_name =
       DatabaseHolding(kAuthor, kAuthorsKeyName, kOtherPartysKey);
   EXPECT_FALSE(

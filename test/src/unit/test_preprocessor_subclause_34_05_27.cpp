@@ -7,11 +7,11 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_protect_read.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -67,8 +67,8 @@ struct KeyedEncryptionRun {
   std::string text;
 
   explicit KeyedEncryptionRun(const std::string& src)
-      : text(EncryptEnvelopes(src, {}, KeysOfEveryProvider(), &diag,
-                              mgr.AddFile("<test>", src))) {}
+      : text(EncryptingRun(src, {}, KeysOfEveryProvider(), &diag,
+                           mgr.AddFile("<test>", src))) {}
 };
 
 void ExpectAnUnenvelopedBlockReportedUnder(const std::string& subclause) {

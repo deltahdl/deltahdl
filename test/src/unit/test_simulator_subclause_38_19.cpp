@@ -6,8 +6,8 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_vpi_run.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_sealed_design_run.h"
-#include "preprocessor/protect_processing.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/sv_vpi_user.h"
@@ -241,14 +241,14 @@ class HandleByIndexOfASealedRun : public VpiDesignRun {
  protected:
   void SetUp() override {
     VpiDesignRun::SetUp();
-    RunUnderKey(EncryptEnvelopes("`pragma protect begin\n"
-                                 "module secret; logic [3:0] r; endmodule\n"
-                                 "`pragma protect end\n"
-                                 "module clear; endmodule\n"
-                                 "module t; logic [3:0] p; secret u(); "
-                                 "clear c();\n"
-                                 "  initial $noop; endmodule\n",
-                                 kKey),
+    RunUnderKey(EncryptingRun("`pragma protect begin\n"
+                              "module secret; logic [3:0] r; endmodule\n"
+                              "`pragma protect end\n"
+                              "module clear; endmodule\n"
+                              "module t; logic [3:0] p; secret u(); "
+                              "clear c();\n"
+                              "  initial $noop; endmodule\n",
+                              kKey),
                 kKey, f_);
   }
 

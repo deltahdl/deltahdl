@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_digest_block.h"
@@ -46,7 +47,7 @@ std::string EnvelopeOf(const std::string& body,
   std::string region = "`pragma protect begin\n";
   region += body;
   region += "`pragma protect end\n";
-  return EncryptEnvelopes(region, key);
+  return EncryptingRun(region, key);
 }
 
 TEST(EnvelopeDecryption, TheRecoveredTextStandsWhereTheEnvelopeWas) {
@@ -89,7 +90,7 @@ TEST(EnvelopeDecryption, AnEnvelopeCarryingItsDescriptionIsStillReplaced) {
   authored += "data_keyname=\"rot13\", begin\n";
   authored += "initial sealed_value = 2;\n";
   authored += "`pragma protect end\n";
-  ProducedText run(EncryptEnvelopes(authored, kAuthorKey), kAuthorKey);
+  ProducedText run(EncryptingRun(authored, kAuthorKey), kAuthorKey);
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_TRUE(run.Holds("initial sealed_value = 2;"));
   EXPECT_FALSE(run.Holds("Acme Corp"));

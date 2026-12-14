@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "fixture_protect_read.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
@@ -49,7 +50,7 @@ TEST(ProtectRuntimeLicenseDescription,
   region.append(Writes("data_keyname", kKeyName));
   region.append(kLicense).append(Writes("author", kAuthor));
   region.append(kSealedDesign).append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(region, {}, TheKey());
+  std::string envelope = EncryptingRun(region, {}, TheKey());
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, kAuthor)) << envelope;
   EXPECT_FALSE(Holds(envelope, kLibrary)) << envelope;
@@ -69,7 +70,7 @@ std::string EnvelopeStatingTheLicence() {
   region.append(Writes("data_keyname", kKeyName));
   region.append(kLicense).append(kSealedDesign);
   region.append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(region, {}, TheKey());
+  std::string envelope = EncryptingRun(region, {}, TheKey());
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   return envelope;
 }

@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_directives.h"
 #include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
@@ -77,7 +78,7 @@ TEST(ToolVendorSecretKeyOutput, TheOutputIsAsTheAnnexHasIt) {
 
 TEST(ToolVendorSecretKeyOutput,
      TheRunGeneratesTheListedExpressionsForTheBlock) {
-  std::string written = EncryptEnvelopes(TheInput(), kVendorKey);
+  std::string written = EncryptingRun(TheInput(), kVendorKey);
   EXPECT_TRUE(Holds(written, "module m;\n"));
   EXPECT_TRUE(Holds(written, "endmodule\n"));
   EXPECT_TRUE(Holds(written, "`pragma protect begin_protected\n"));
@@ -94,7 +95,7 @@ TEST(ToolVendorSecretKeyOutput,
 
 TEST(ToolVendorSecretKeyOutput,
      TheDataAreTheLicencesAndTheTextBetweenBeginAndEnd) {
-  std::string written = EncryptEnvelopes(TheInput(), kVendorKey);
+  std::string written = EncryptingRun(TheInput(), kVendorKey);
   EXPECT_FALSE(Holds(written, "lic.so"));
   EXPECT_FALSE(Holds(written, "result = 42"));
   std::string cleartext;
@@ -109,11 +110,11 @@ std::string Sealed(std::string_view names, std::string_view inside) {
   std::string src = "module m;\n";
   src.append(names).append("`pragma protect begin\n").append(inside);
   src.append("`pragma protect end\nendmodule\n");
-  return EncryptEnvelopes(src, kVendorKey);
+  return EncryptingRun(src, kVendorKey);
 }
 
 TEST(ToolVendorSecretKeyOutput, TheCleartextKeepsItsPlaceAroundEachRegion) {
-  std::string written = EncryptEnvelopes(
+  std::string written = EncryptingRun(
       WithTwoProtectBlocks("`pragma protect data_keyname=\"vendor-2026\"\n",
                            kDesign, "  initial other = 57;\n"),
       kVendorKey);
@@ -142,7 +143,7 @@ TEST(ToolVendorSecretKeyOutput, ADigestIsWrittenOnlyWhereOneWasAskedFor) {
   std::string without =
       Sealed("`pragma protect data_keyname=\"vendor-2026\"\n", kDesign);
   EXPECT_EQ(ProtectDirectiveCount(without, "digest_block"), 0u);
-  std::string region = EncryptEnvelopes(TheInput(), kVendorKey);
+  std::string region = EncryptingRun(TheInput(), kVendorKey);
   region = region.substr(ProtectDirectiveAt(region, "begin_protected"));
   EXPECT_EQ(ProtectDirectiveCount(region, "digest_block"), 1u);
   EXPECT_TRUE(ProtectDirectivesInOrder(region, {"data_block", "digest_block"}));

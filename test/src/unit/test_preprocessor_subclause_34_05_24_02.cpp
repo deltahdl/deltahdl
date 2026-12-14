@@ -7,6 +7,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
@@ -17,7 +18,6 @@
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_envelope_output.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -80,7 +80,7 @@ std::string SignedRegion(const std::string& described) {
 
 std::string SignedEnvelope(const std::string& described) {
   std::string envelope =
-      EncryptEnvelopes(SignedRegion(described), {}, TheEntitysKey());
+      EncryptingRun(SignedRegion(described), {}, TheEntitysKey());
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, "`pragma protect key_block")) << envelope;
   return envelope;
@@ -122,8 +122,8 @@ struct AuthorsRun {
   std::string envelope;
 
   AuthorsRun(const std::string& source, const ProtectKeyList& keys)
-      : envelope(EncryptEnvelopes(source, {}, keys, &diag,
-                                  mgr.AddFile("<test>", source))) {}
+      : envelope(EncryptingRun(source, {}, keys, &diag,
+                               mgr.AddFile("<test>", source))) {}
 };
 
 std::string_view IdentifierStatedFor(std::string_view envelope,

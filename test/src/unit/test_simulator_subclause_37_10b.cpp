@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "fixture_vpi_run.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_sealed_design_run.h"
-#include "preprocessor/protect_processing.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_object.h"
@@ -154,12 +154,12 @@ TEST_F(InstanceItemsOfARun, InterfacesAndProgramsReachTheirNettypes) {
 constexpr std::string_view kInstanceKey = "instance-exchange-key";
 
 TEST_F(InstanceItemsOfARun, DISABLED_AnInstanceOfASealedModuleIsProtected) {
-  RunUnderKey(EncryptEnvelopes("`pragma protect begin\n"
-                               "module sealed; endmodule\n"
-                               "`pragma protect end\n"
-                               "module clear; endmodule\n"
-                               "module t; sealed s(); clear c(); endmodule\n",
-                               kInstanceKey),
+  RunUnderKey(EncryptingRun("`pragma protect begin\n"
+                            "module sealed; endmodule\n"
+                            "`pragma protect end\n"
+                            "module clear; endmodule\n"
+                            "module t; sealed s(); clear c(); endmodule\n",
+                            kInstanceKey),
               kInstanceKey, f_);
   EXPECT_EQ(vpi_get(vpiProtected, By("t.s")), 1);
   EXPECT_EQ(vpi_get(vpiProtected, By("t.c")), 0);

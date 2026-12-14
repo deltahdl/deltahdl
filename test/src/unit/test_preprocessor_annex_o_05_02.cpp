@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_directives.h"
 #include "helpers_protect_license.h"
 #include "preprocessor/preprocessor.h"
@@ -64,7 +65,7 @@ std::string TheSendersInput() {
 }
 
 std::string TheEnvelope() {
-  return EncryptEnvelopes(TheSendersInput(), "", RecipientsKeys());
+  return EncryptingRun(TheSendersInput(), "", RecipientsKeys());
 }
 
 std::string BlockBeneath(std::string_view envelope, std::string_view block) {
@@ -158,7 +159,7 @@ TEST(DigitalEnvelopeOutput, DISABLED_TheExpressionsStandInTheListedOrder) {
   src += "`pragma protect author_info=\"revision 7\"\n";
   src.append(kDesign);
   src += "`pragma protect end\n";
-  std::string envelope = EncryptEnvelopes(src, "", RecipientsKeys());
+  std::string envelope = EncryptingRun(src, "", RecipientsKeys());
   std::string region =
       envelope.substr(ProtectDirectiveAt(envelope, "begin_protected"));
   EXPECT_TRUE(ProtectDirectivesInOrder(
@@ -171,13 +172,13 @@ TEST(DigitalEnvelopeOutput, DISABLED_TheExpressionsStandInTheListedOrder) {
 }
 
 TEST(DigitalEnvelopeOutput, EachBlockGetsAnEnvelopeWithAKeyBlockOfItsOwn) {
-  std::string envelope = EncryptEnvelopes(
-      WithTwoProtectBlocks("`pragma protect key_keyowner=\"cygnus-eda\"\n"
-                           "`pragma protect key_keyname=\"cygnus-2026\"\n"
-                           "`pragma protect data_keyname=\"halo-2026\"\n",
-                           "  initial first = 42;\n",
-                           "  initial second = 57;\n"),
-      "", RecipientsKeys());
+  std::string envelope =
+      EncryptingRun(WithTwoProtectBlocks(
+                        "`pragma protect key_keyowner=\"cygnus-eda\"\n"
+                        "`pragma protect key_keyname=\"cygnus-2026\"\n"
+                        "`pragma protect data_keyname=\"halo-2026\"\n",
+                        "  initial first = 42;\n", "  initial second = 57;\n"),
+                    "", RecipientsKeys());
   EXPECT_FALSE(Holds(envelope, "initial"));
   EXPECT_TRUE(HoldsTwoRegionsAroundTheCleartext(envelope));
   EXPECT_EQ(ProtectDirectiveCount(envelope, "key_block"), 2u);

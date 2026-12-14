@@ -4,7 +4,7 @@
 #include <string_view>
 
 #include "common/diagnostic.h"
-#include "preprocessor/protect_processing.h"
+#include "helpers_encrypting_run.h"
 
 using namespace delta;
 
@@ -20,7 +20,7 @@ inline std::string ViewportLine(std::string_view object) {
 }
 
 inline std::string Sealed(const std::string& authored) {
-  return EncryptEnvelopes(authored, kViewportEnvelopeKey);
+  return EncryptingRun(authored, kViewportEnvelopeKey);
 }
 
 inline bool ContainsNothingReported(const DiagEngine& diag) {

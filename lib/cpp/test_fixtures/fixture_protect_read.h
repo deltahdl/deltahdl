@@ -6,17 +6,17 @@
 
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_envelope_probe.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
 inline constexpr std::string_view kReadingExchangeKey = "acme-exchange-key";
 
 inline std::string EncryptedByTheAuthor(const std::string& src) {
-  return EncryptEnvelopes(src, kReadingExchangeKey);
+  return EncryptingRun(src, kReadingExchangeKey);
 }
 
 struct EncryptionRun {
@@ -26,8 +26,8 @@ struct EncryptionRun {
   std::string text;
 
   explicit EncryptionRun(const std::string& src)
-      : text(EncryptEnvelopes(src, kReadingExchangeKey, ProtectKeyList(), &diag,
-                              mgr.AddFile("<test>", src))) {}
+      : text(EncryptingRun(src, kReadingExchangeKey, ProtectKeyList(), &diag,
+                           mgr.AddFile("<test>", src))) {}
 };
 
 struct KeylessEncryptionRun {
@@ -37,8 +37,8 @@ struct KeylessEncryptionRun {
   std::string text;
 
   explicit KeylessEncryptionRun(const std::string& src)
-      : text(EncryptEnvelopes(src, {}, ProtectKeyList(), &diag,
-                              mgr.AddFile("<test>", src))) {}
+      : text(EncryptingRun(src, {}, ProtectKeyList(), &diag,
+                           mgr.AddFile("<test>", src))) {}
 };
 
 struct ReadSource {

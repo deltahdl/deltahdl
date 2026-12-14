@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "fixture_protect_read.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
@@ -64,8 +65,7 @@ std::string Region(std::string_view described,
 
 std::string EnvelopeOf(std::string_view described,
                        std::string_view design = kEncodingSealedDesign) {
-  std::string envelope =
-      EncryptEnvelopes(Region(described, design), {}, TheKey());
+  std::string envelope = EncryptingRun(Region(described, design), {}, TheKey());
   EXPECT_FALSE(Holds(envelope, design)) << envelope;
   return envelope;
 }
@@ -122,7 +122,7 @@ TEST(ProtectDecryptLicenseDescription,
 
 TEST(ProtectDecryptLicenseDescription, ALicenceOutsideTheRegionStaysWhereItIs) {
   std::string source = std::string(kLicense).append(Region(""));
-  std::string envelope = EncryptEnvelopes(source, {}, TheKey());
+  std::string envelope = EncryptingRun(source, {}, TheKey());
   EXPECT_TRUE(Holds(envelope, kLibrary)) << envelope;
 }
 

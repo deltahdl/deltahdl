@@ -5,11 +5,11 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -130,7 +130,7 @@ struct ReadUnderKeys {
 };
 
 std::string WrittenOutOf(const std::string& src) {
-  return EncryptEnvelopes(src, kExchangeKey);
+  return EncryptingRun(src, kExchangeKey);
 }
 
 TEST(ProtectDigestPublicKeyDescription, TheLineBeneathTheKeywordIsTheValue) {

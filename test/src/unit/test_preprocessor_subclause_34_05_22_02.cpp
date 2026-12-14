@@ -8,6 +8,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_protect_encoding.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
@@ -61,7 +62,7 @@ std::string TwoKeyBlockEnvelope(std::string_view asked) {
   described.append(Designates(kFirstProvider, kFirstKeyName));
   described.append(Designates(kSecondProvider, kSecondKeyName));
   std::string envelope =
-      EncryptEnvelopes(RegionHolding(described), {}, KeysOfBothProviders());
+      EncryptingRun(RegionHolding(described), {}, KeysOfBothProviders());
   EXPECT_FALSE(Holds(envelope, kEncodingSealedDesign)) << envelope;
   return envelope;
 }
@@ -147,7 +148,7 @@ TEST(ProtectDigestBlockEncryptionInput, ARequestInsideAProtectedBlockAsksNot) {
   std::string source = EnvelopeCarrying(std::string(kDigestBlockLine));
   source.append(RegionHolding(Designates(kFirstProvider, kFirstKeyName) +
                               Designates(kSecondProvider, kSecondKeyName)));
-  std::string produced = EncryptEnvelopes(source, {}, KeysOfBothProviders());
+  std::string produced = EncryptingRun(source, {}, KeysOfBothProviders());
   EXPECT_FALSE(Holds(produced, kEncodingSealedDesign)) << produced;
   EXPECT_EQ(TimesWritten(produced, kDigestBlockLine), 1U) << produced;
 }
@@ -157,7 +158,7 @@ TEST(ProtectDigestBlockEncryptionInput, ARequestInsideTheRegionStaysOutOfIt) {
   std::string source = "`pragma protect begin\n";
   source.append(kDigestBlockLine).append(kDesign);
   source.append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(source, kEncodingExchangeKey);
+  std::string envelope = EncryptingRun(source, kEncodingExchangeKey);
   ReadEnvelope run(envelope);
   EXPECT_FALSE(run.diag.HasErrors()) << run.text;
   EXPECT_TRUE(Holds(run.text, kDesign)) << envelope;
@@ -176,7 +177,7 @@ TEST(ProtectDigestBlockEncryptionOutput, TheDigestIsUnderTheRegionsDataCipher) {
   std::string source = "`pragma protect data_method=\"des-cbc\"\n";
   source.append("`pragma protect digest_block\n`pragma protect begin\n");
   source.append(kDesign).append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(source, kEncodingExchangeKey);
+  std::string envelope = EncryptingRun(source, kEncodingExchangeKey);
   std::string after_data =
       envelope.substr(envelope.find(kEncodingBlockOpening));
   std::string digest_block;

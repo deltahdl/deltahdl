@@ -50,9 +50,4 @@ class EnvelopeEncryptor {
   std::unique_ptr<EnvelopeEncryptionState> state_;
 };
 
-std::string EncryptEnvelopes(std::string_view source_text,
-                             std::string_view exchange_key,
-                             const ProtectKeyList& keys = ProtectKeyList(),
-                             DiagEngine* diag = nullptr, uint32_t file_id = 0);
-
 }  // namespace delta

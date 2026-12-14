@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_preprocess_and_get.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
@@ -33,7 +34,7 @@ struct ProtectedDesignRun {
 
   explicit ProtectedDesignRun(const std::string& src)
       : pp(f.mgr, f.diag, KeyConfig(kAuthorKey)) {
-    auto fid = f.mgr.AddFile("<test>", EncryptEnvelopes(src, kAuthorKey));
+    auto fid = f.mgr.AddFile("<test>", EncryptingRun(src, kAuthorKey));
     result = RunPreprocessedSim(f, fid, "result", pp);
   }
 };
@@ -45,7 +46,7 @@ struct KeyBlockDesignRun {
 
   KeyBlockDesignRun(const std::string& src, const ProtectKeyList& keys)
       : pp(f.mgr, f.diag, ListConfig(keys)) {
-    auto fid = f.mgr.AddFile("<test>", EncryptEnvelopes(src, "", keys));
+    auto fid = f.mgr.AddFile("<test>", EncryptingRun(src, "", keys));
     result = RunPreprocessedSim(f, fid, "result", pp);
   }
 
@@ -90,7 +91,7 @@ TEST(ProtectBeginDescriptionSimulation, ADesignSealedTwiceOverStillRuns) {
   sealed += "`pragma protect end\n";
   std::string src = "module t;\n  int result = 1;\n";
   src += "`pragma protect begin\n";
-  src += EncryptEnvelopes(sealed, kAuthorKey);
+  src += EncryptingRun(sealed, kAuthorKey);
   src += "`pragma protect end\nendmodule\n";
   ProtectedDesignRun run(src);
   EXPECT_FALSE(run.f.diag.HasErrors());

@@ -6,13 +6,13 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_protect_read.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -133,7 +133,7 @@ TEST(ProtectDataKeyownerDescription,
   region += "`pragma protect data_keyowner=acme_semiconductor\n";
   region.append(kSealedDesign);
   region += "`pragma protect end\n";
-  std::string envelope = EncryptEnvelopes(region, "one-key-of-the-authors-own");
+  std::string envelope = EncryptingRun(region, "one-key-of-the-authors-own");
   EXPECT_EQ(envelope.find(kSealedDesign), std::string::npos) << envelope;
   EXPECT_NE(envelope.find("data_keyowner=acme_semiconductor"),
             std::string::npos)
@@ -192,8 +192,8 @@ ProtectKeyList BothProvidersKeys() {
 
 TEST(ProtectDataKeyownerEncryptionOutput,
      TheEntityLeavesTheClearWhereAKeyBlockCarriesIt) {
-  std::string envelope = EncryptEnvelopes(RegionNamingBothProviders(), {},
-                                          OnlyTheBlockProvidersKey());
+  std::string envelope = EncryptingRun(RegionNamingBothProviders(), {},
+                                       OnlyTheBlockProvidersKey());
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockLine), 1U) << envelope;
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_FALSE(Holds(envelope, "data_keyowner")) << envelope;
@@ -201,8 +201,8 @@ TEST(ProtectDataKeyownerEncryptionOutput,
 
 TEST(ProtectDataKeyownerEncryptionOutput,
      TheEntityStandsInTheClearWhereNoKeyBlockCarriesIt) {
-  std::string envelope = EncryptEnvelopes(RegionNamingTheDataProviderAlone(),
-                                          {}, BothProvidersKeys());
+  std::string envelope = EncryptingRun(RegionNamingTheDataProviderAlone(), {},
+                                       BothProvidersKeys());
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockLine), 0U) << envelope;
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, NamesKeyOwner(kDataProvider))) << envelope;
@@ -210,8 +210,8 @@ TEST(ProtectDataKeyownerEncryptionOutput,
 
 TEST(ProtectDataKeyownerEncryptionOutput,
      TheEntityInTheBlockStillOpensTheRegion) {
-  std::string envelope = EncryptEnvelopes(RegionNamingBothProviders(), {},
-                                          OnlyTheBlockProvidersKey());
+  std::string envelope = EncryptingRun(RegionNamingBothProviders(), {},
+                                       OnlyTheBlockProvidersKey());
   ReadSource run(envelope, ReadSource::KeysConfig(OnlyTheBlockProvidersKey()));
   EXPECT_FALSE(run.diag.HasErrors()) << run.text;
   EXPECT_TRUE(Holds(run.text, kSealedDesign)) << run.text;
@@ -226,8 +226,8 @@ TEST(ProtectDataKeyownerEncryptionInput, OneValueAgainstTwoNamesIsReported) {
   src.append("\nmodule sealed_m; endmodule\n`pragma protect end\n");
   SourceManager mgr;
   DiagEngine diag(mgr);
-  EncryptEnvelopes(src, "exchange", ProtectKeyList(), &diag,
-                   mgr.AddFile("<test>", src));
+  EncryptingRun(src, "exchange", ProtectKeyList(), &diag,
+                mgr.AddFile("<test>", src));
   EXPECT_TRUE(ReportedError(diag.Diagnostics(),
                             "protect pragma writes one value against two of "
                             "the names that designate a key of the "
@@ -244,8 +244,8 @@ TEST(ProtectDataKeyownerEncryptionInput, DistinctValuesAreNotReported) {
   src.append("\nmodule sealed_m; endmodule\n`pragma protect end\n");
   SourceManager mgr;
   DiagEngine diag(mgr);
-  EncryptEnvelopes(src, "exchange", ProtectKeyList(), &diag,
-                   mgr.AddFile("<test>", src));
+  EncryptingRun(src, "exchange", ProtectKeyList(), &diag,
+                mgr.AddFile("<test>", src));
   EXPECT_FALSE(ReportedError(diag.Diagnostics(),
                              "protect pragma writes one value against two of "
                              "the names that designate a key of the "

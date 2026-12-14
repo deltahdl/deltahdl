@@ -5,13 +5,13 @@
 
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_protect_keyword_value.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -134,7 +134,7 @@ TEST(ProtectKeyKeynameDescription, TheHalvesOfOnePairReachNothingCrossed) {
 }
 
 TEST(ProtectKeyKeynameDescription, TheNameStandsAsCleartextOnTheEnvelope) {
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       Region(Designates(kEntity, kEntitysKeyName)), {}, KeysOfBothEntities());
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, Writes("key_keyname", kEntitysKeyName)))
@@ -143,7 +143,7 @@ TEST(ProtectKeyKeynameDescription, TheNameStandsAsCleartextOnTheEnvelope) {
 
 TEST(ProtectKeyKeynameDescription,
      TheNameStandsAsCleartextInTheBlocksOwnDirective) {
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       Region(Designates(kEntity, kEntitysKeyName)), {}, KeysOfBothEntities());
   EXPECT_TRUE(Holds(envelope, "`pragma protect key_block")) << envelope;
   EXPECT_EQ(TimesWritten(envelope, Writes("key_keyname", kEntitysKeyName)), 2U)
@@ -152,18 +152,18 @@ TEST(ProtectKeyKeynameDescription,
 
 TEST(ProtectKeyKeynameDescription, ARegionNamingAKeyNobodyHoldsIsSealedByNone) {
   std::string region = Region(Designates(kEntity, kUnheldName));
-  EXPECT_EQ(EncryptEnvelopes(region, {}, KeysOfBothEntities()), region);
+  EXPECT_EQ(EncryptingRun(region, {}, KeysOfBothEntities()), region);
 }
 
 TEST(ProtectKeyKeynameDescription, AListPutsNoKeyNameOnTheEnvelope) {
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       Region(WritesAsSpelled("key_keyname", kNameList)), kAuthorsExchangeKey);
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_EQ(TimesWritten(envelope, "key_keyname="), 0U) << envelope;
 }
 
 TEST(ProtectKeyKeynameDescription, AStringNamesTheKeyTheEnvelopeOutputs) {
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       Region(Writes("key_keyname", kEntitysKeyName)), kAuthorsExchangeKey);
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, Writes("key_keyname", kEntitysKeyName)))
@@ -173,9 +173,9 @@ TEST(ProtectKeyKeynameDescription, AStringNamesTheKeyTheEnvelopeOutputs) {
 TEST(ProtectKeyKeynameDescription,
      AListLeavesTheStringWrittenBeforeItStanding) {
   std::string envelope =
-      EncryptEnvelopes(Region(Writes("key_keyname", kEntitysKeyName) +
-                              WritesAsSpelled("key_keyname", kNameList)),
-                       kAuthorsExchangeKey);
+      EncryptingRun(Region(Writes("key_keyname", kEntitysKeyName) +
+                           WritesAsSpelled("key_keyname", kNameList)),
+                    kAuthorsExchangeKey);
   EXPECT_TRUE(Holds(envelope, Writes("key_keyname", kEntitysKeyName)))
       << envelope;
   EXPECT_FALSE(Holds(envelope, kNameList)) << envelope;
@@ -192,14 +192,14 @@ TEST(ProtectKeyKeynameDescription, AListAsksForNoKeyBlock) {
   std::string region = Region(Writes("key_keyowner", kEntity) +
                               WritesAsSpelled("key_keyname", kNameList));
   std::string envelope =
-      EncryptEnvelopes(region, {}, KeysHeldUnderBothSpellings());
+      EncryptingRun(region, {}, KeysHeldUnderBothSpellings());
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockExpression), 0U) << envelope;
 }
 
 TEST(ProtectKeyKeynameDescription, AStringAsksForTheOneKeyBlock) {
   std::string region = Region(Designates(kEntity, kEntitysKeyName));
   std::string envelope =
-      EncryptEnvelopes(region, {}, KeysHeldUnderBothSpellings());
+      EncryptingRun(region, {}, KeysHeldUnderBothSpellings());
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockExpression), 1U) << envelope;
 }
 
@@ -208,7 +208,7 @@ TEST(ProtectKeyKeynameDescription, AHeldDataKeyTravelsInTheNamedKeysBlock) {
                        Writes("data_keyname", kOtherEntitysKeyName) +
                        Designates(kEntity, kEntitysKeyName) +
                        Writes("key_method", "des-cbc") + Region("");
-  std::string envelope = EncryptEnvelopes(region, {}, KeysOfBothEntities());
+  std::string envelope = EncryptingRun(region, {}, KeysOfBothEntities());
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockExpression), 1U) << envelope;
   EXPECT_NE(envelope.find("`pragma protect begin_protected\n"),
             std::string::npos)
@@ -223,8 +223,8 @@ struct SigningRun {
   std::string text;
 
   explicit SigningRun(const std::string& src)
-      : text(EncryptEnvelopes(src, {}, KeysOfBothEntities(), &f.diag,
-                              f.mgr.AddFile("<test>", src))) {}
+      : text(EncryptingRun(src, {}, KeysOfBothEntities(), &f.diag,
+                           f.mgr.AddFile("<test>", src))) {}
 };
 
 TEST(ProtectKeyKeynameEncryptionInput, AnUnheldNameIsReportedWhenSealing) {

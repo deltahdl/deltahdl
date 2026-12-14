@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_envelope_output.h"
 #include "preprocessor/protect_keywords.h"
@@ -86,7 +87,7 @@ std::string SealedModelNaming(std::string_view name) {
 }
 
 std::string EncryptedUnder(const std::string& src, std::string_view held_as) {
-  return EncryptEnvelopes(src, "", KeysHeldUnder(held_as));
+  return EncryptingRun(src, "", KeysHeldUnder(held_as));
 }
 
 std::string Encrypted(const std::string& src) {

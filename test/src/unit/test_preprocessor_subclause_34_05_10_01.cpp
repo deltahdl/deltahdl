@@ -8,10 +8,10 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -99,13 +99,13 @@ struct ReadUnderKeys {
 
 std::string EnvelopeUnderNames(const std::string& described) {
   std::string envelope =
-      EncryptEnvelopes(Region(described), "", KeysOfBothParties());
+      EncryptingRun(Region(described), "", KeysOfBothParties());
   EXPECT_FALSE(Carries(envelope, kSealedDesign));
   return envelope;
 }
 
 std::string EnvelopeUnderOneKey(const std::string& described) {
-  std::string envelope = EncryptEnvelopes(Region(described), kExchangeKey);
+  std::string envelope = EncryptingRun(Region(described), kExchangeKey);
   EXPECT_FALSE(Carries(envelope, kSealedDesign));
   return envelope;
 }

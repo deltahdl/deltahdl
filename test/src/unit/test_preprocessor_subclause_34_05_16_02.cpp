@@ -4,11 +4,11 @@
 #include <string_view>
 
 #include "fixture_preprocessor.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -81,7 +81,7 @@ ProtectKeyList KeysReachingTheDesignsOwnKey() {
 
 std::string EnvelopeUnder(const std::string& region,
                           const ProtectKeyList& held) {
-  std::string envelope = EncryptEnvelopes(region, {}, held);
+  std::string envelope = EncryptingRun(region, {}, held);
   EXPECT_FALSE(Holds(envelope, kVouchedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, kDigestBlockExpression)) << envelope;
   return envelope;

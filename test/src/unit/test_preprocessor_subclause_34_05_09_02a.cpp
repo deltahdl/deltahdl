@@ -6,6 +6,7 @@
 
 #include "fixture_preprocessor.h"
 #include "fixture_protect_encoding.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/protect_encoding.h"
@@ -249,7 +250,7 @@ TEST(ProtectEncodingEncryptionOutput, AnExpressionStandsAheadOfEveryField) {
 }
 
 TEST(ProtectEncodingEncryptionOutput, EachEnvelopeOfATextStatesItsWriting) {
-  std::string text = EncryptEnvelopes(TwoRegions(), kEncodingExchangeKey);
+  std::string text = EncryptingRun(TwoRegions(), kEncodingExchangeKey);
   EXPECT_FALSE(Holds(text, kEncodingSealedDesign));
   EXPECT_FALSE(Holds(text, kSecondDesign));
   size_t first = text.find(kProtectedOpening);
@@ -269,7 +270,7 @@ TEST(ProtectEncodingEncryptionOutput, TheBlockHoldsOnlyWhatASourceLineCarries) {
   std::string region = "`pragma protect begin\n";
   region.append(kAwkwardDesign).append("`pragma protect end\n");
   std::string block =
-      EncodingDataBlockOf(EncryptEnvelopes(region, kEncodingExchangeKey));
+      EncodingDataBlockOf(EncryptingRun(region, kEncodingExchangeKey));
   ASSERT_FALSE(block.empty());
   bool text_only = true;
   for (char c : block) {

@@ -7,6 +7,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_flow.h"
@@ -70,7 +71,7 @@ std::string TheSendersInput() {
 }
 
 std::string TheEnvelope() {
-  return EncryptEnvelopes(TheSendersInput(), "", Keys({kVendor, kUser}));
+  return EncryptingRun(TheSendersInput(), "", Keys({kVendor, kUser}));
 }
 
 std::string Produced(const std::string& envelope, const ProtectKeyList& keys) {

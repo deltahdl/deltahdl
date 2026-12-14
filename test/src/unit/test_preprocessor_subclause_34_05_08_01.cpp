@@ -6,10 +6,10 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -340,7 +340,7 @@ TEST(ProtectEncryptAgentInfoSyntax, TheKeywordAsAnEscapedIdentifierIsRejected) {
 
 TEST(ProtectEncryptAgentInfoSyntax, TheExpressionSealedIntoABlockIsReadBack) {
   std::string region = RegionHolding(OffersFurther(kFurtherWord));
-  std::string envelope = EncryptEnvelopes(region, kExchangeKey);
+  std::string envelope = EncryptingRun(region, kExchangeKey);
   ASSERT_FALSE(Carries(envelope, kSealedDesign));
   ASSERT_FALSE(Carries(envelope, kFurtherWord));
   PreprocFixture f;

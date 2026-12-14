@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "fixture_preprocessor.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
@@ -59,7 +60,7 @@ ProtectKeyList SomeoneElsesKey() {
 
 std::string EnvelopeWithAKeyBlock() {
   std::string envelope =
-      EncryptEnvelopes(RegionUnderAKeyBlock(), {}, TheBlockKey());
+      EncryptingRun(RegionUnderAKeyBlock(), {}, TheBlockKey());
   EXPECT_EQ(envelope.find(kSealedDesign), std::string::npos) << envelope;
   EXPECT_NE(envelope.find("`pragma protect key_block"), std::string::npos)
       << envelope;
@@ -109,7 +110,7 @@ TEST(ProtectDataDecryptKeyDescription,
   region.append(Writes("key_keyname", kBlockKeyName));
   region.append(kSealedDesign);
   region.append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(region, {}, TheBlockKey());
+  std::string envelope = EncryptingRun(region, {}, TheBlockKey());
   ASSERT_NE(envelope.find("`pragma protect key_block"), std::string::npos)
       << envelope;
   PreprocFixture f;
@@ -139,7 +140,7 @@ TEST(ProtectDataDecryptKeyDescription, AKeyTheAuthorMadeSealsTheData) {
   region.append("`pragma protect data_decrypt_key\n");
   region.append(EncodeProtectValue(kAuthorsKey, DefaultProtectEncoding()));
   region.append("\n").append(kSealedDesign).append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(region, {}, TheBlockKey());
+  std::string envelope = EncryptingRun(region, {}, TheBlockKey());
   ASSERT_NE(envelope.find("`pragma protect key_block"), std::string::npos)
       << envelope;
   std::string recovered;
@@ -156,7 +157,7 @@ TEST(ProtectDataDecryptKeyDescription, ALineTheSchemeNeverWroteIsNoKey) {
   region.append(Writes("key_keyname", kBlockKeyName));
   region.append("`pragma protect data_decrypt_key\nnot a key!\n");
   region.append(kSealedDesign).append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(region, {}, TheBlockKey());
+  std::string envelope = EncryptingRun(region, {}, TheBlockKey());
   ASSERT_NE(envelope.find("`pragma protect key_block"), std::string::npos)
       << envelope;
   std::string recovered;

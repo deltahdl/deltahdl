@@ -8,12 +8,12 @@
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
 #include "fixture_protect_read.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -91,7 +91,7 @@ std::string EnvelopeWithAKeyBlock() {
   region.append(Writes("data_keyname", kDataKeyName));
   region.append(kEncodingSealedDesign);
   region.append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(region, {}, TheEntitysKey());
+  std::string envelope = EncryptingRun(region, {}, TheEntitysKey());
   EXPECT_FALSE(Holds(envelope, kEncodingSealedDesign)) << envelope;
   EXPECT_TRUE(Holds(envelope, kKeyBlockLine)) << envelope;
   return envelope;

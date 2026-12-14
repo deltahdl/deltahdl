@@ -5,8 +5,8 @@
 
 #include "fixture_simulator.h"
 #include "fixture_vpi_run.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_sealed_design_run.h"
-#include "preprocessor/protect_processing.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
@@ -32,7 +32,7 @@ std::string SealedInstanceSource() {
       "  secret u();\n"
       "  initial $noop;\n"
       "endmodule\n";
-  return EncryptEnvelopes(kAuthored, kKey);
+  return EncryptingRun(kAuthored, kKey);
 }
 
 struct Lookup {

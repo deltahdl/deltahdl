@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "fixture_protect_read.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
@@ -71,9 +72,9 @@ std::string Region(const std::string& described) {
 
 std::string EnvelopeWithTwoBlocks() {
   std::string envelope =
-      EncryptEnvelopes(Region(Designates(kFirstEntity, kFirstKeyName) +
-                              Designates(kSecondEntity, kSecondKeyName)),
-                       {}, KeysOfBothEntities());
+      EncryptingRun(Region(Designates(kFirstEntity, kFirstKeyName) +
+                           Designates(kSecondEntity, kSecondKeyName)),
+                    {}, KeysOfBothEntities());
   EXPECT_FALSE(Holds(envelope, kEncodingSealedDesign)) << envelope;
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockLine), 2U) << envelope;
   return envelope;
@@ -81,8 +82,8 @@ std::string EnvelopeWithTwoBlocks() {
 
 std::string EnvelopeWithOneBlock() {
   std::string envelope =
-      EncryptEnvelopes(Region(Designates(kFirstEntity, kFirstKeyName)), {},
-                       OnlyTheFirstEntitysKey());
+      EncryptingRun(Region(Designates(kFirstEntity, kFirstKeyName)), {},
+                    OnlyTheFirstEntitysKey());
   EXPECT_FALSE(Holds(envelope, kEncodingSealedDesign)) << envelope;
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockLine), 1U) << envelope;
   return envelope;

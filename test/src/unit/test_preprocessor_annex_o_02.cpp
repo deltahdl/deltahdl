@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 
+#include "helpers_encrypting_run.h"
 #include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_processing.h"
 
@@ -38,7 +39,7 @@ TEST(EncryptionFlowOverview, TheDataIsPlacedWithinAProtectBeginEndBlock) {
 }
 
 TEST(EncryptionFlowOverview, WhatIsPlacedWithinTheBlockIsWhatIsProtected) {
-  std::string written = EncryptEnvelopes(
+  std::string written = EncryptingRun(
       "module m;\n"
       "`pragma protect begin\n"
       "  localparam SECRET = 42;\n"
@@ -55,7 +56,7 @@ TEST(EncryptionFlowOverview, WhatIsPlacedWithinTheBlockIsWhatIsProtected) {
 }
 
 TEST(EncryptionFlowOverview, InformationInTheBlockIsProtectedOnceEncrypted) {
-  std::string written = EncryptEnvelopes(
+  std::string written = EncryptingRun(
       "`pragma protect begin\n"
       "`pragma protect runtime_license=(library=\"lic.so\", "
       "entry=\"acquire\", feature=\"simulate\")\n"
@@ -75,7 +76,7 @@ TEST(EncryptionFlowOverview, InformationInTheBlockIsProtectedOnceEncrypted) {
 }
 
 TEST(EncryptionFlowOverview, AModifiedBlockIsNotRecovered) {
-  std::string written = EncryptEnvelopes(
+  std::string written = EncryptingRun(
       "`pragma protect begin\n"
       "  initial result = 42;\n"
       "`pragma protect end\n",

@@ -6,11 +6,11 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_envelope_output.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -59,7 +59,7 @@ std::string RegionAround(std::string_view written) {
 }
 
 std::string Encrypted(const std::string& src) {
-  return EncryptEnvelopes(src, kExchangeKey);
+  return EncryptingRun(src, kExchangeKey);
 }
 
 struct ReadBack {

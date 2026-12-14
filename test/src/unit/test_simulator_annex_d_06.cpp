@@ -9,9 +9,9 @@
 #include "fixture_simulator.h"
 #include "helpers_annex_d_call_forms.h"
 #include "helpers_captured_output.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "helpers_sealed_design_run.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -497,8 +497,7 @@ TEST(OptionalListSim, AProtectedModuleListsNoneOfItsText) {
   SimFixture f;
   std::ostringstream captured;
   std::streambuf* old_buf = std::cout.rdbuf(captured.rdbuf());
-  RunUnderKey(EncryptEnvelopes(kAuthored, kListExchangeKey), kListExchangeKey,
-              f);
+  RunUnderKey(EncryptingRun(kAuthored, kListExchangeKey), kListExchangeKey, f);
   std::cout.rdbuf(old_buf);
   EXPECT_EQ(captured.str(),
             "module t.u\n" + Listing("module t.c", kAuthored, 6, 8));

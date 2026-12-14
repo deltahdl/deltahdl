@@ -9,9 +9,9 @@
 #include "elaborator/rtlir.h"
 #include "fixture_simulator.h"
 #include "fixture_vpi_run.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_sealed_design_run.h"
 #include "parser/ast_specify.h"
-#include "preprocessor/protect_processing.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
@@ -240,22 +240,22 @@ TEST_F(UdpDefnsOfARun, AUdpsInitialAssignsItsOutput) {
 constexpr std::string_view kUdpKey = "udp-exchange-key";
 
 TEST_F(UdpDefnsOfARun, ASealedUdpIsProtected) {
-  RunUnderKey(EncryptEnvelopes("`pragma protect begin\n"
-                               "primitive sealed_and(o, a, b);\n"
-                               "  output o; input a, b;\n"
-                               "  table 0 ? : 0; ? 0 : 0; 1 1 : 1; endtable\n"
-                               "endprimitive\n"
-                               "`pragma protect end\n"
-                               "primitive clear_not(o, a);\n"
-                               "  output o; input a;\n"
-                               "  table 0 : 1; 1 : 0; endtable\n"
-                               "endprimitive\n"
-                               "module t;\n"
-                               "  wire o1, o2;\n"
-                               "  sealed_and u1(o1, 1'b1, 1'b0);\n"
-                               "  clear_not u2(o2, 1'b1);\n"
-                               "endmodule\n",
-                               kUdpKey),
+  RunUnderKey(EncryptingRun("`pragma protect begin\n"
+                            "primitive sealed_and(o, a, b);\n"
+                            "  output o; input a, b;\n"
+                            "  table 0 ? : 0; ? 0 : 0; 1 1 : 1; endtable\n"
+                            "endprimitive\n"
+                            "`pragma protect end\n"
+                            "primitive clear_not(o, a);\n"
+                            "  output o; input a;\n"
+                            "  table 0 : 1; 1 : 0; endtable\n"
+                            "endprimitive\n"
+                            "module t;\n"
+                            "  wire o1, o2;\n"
+                            "  sealed_and u1(o1, 1'b1, 1'b0);\n"
+                            "  clear_not u2(o2, 1'b1);\n"
+                            "endmodule\n",
+                            kUdpKey),
               kUdpKey, f_);
   std::vector<int> sealed;
   vpiHandle clear = nullptr;

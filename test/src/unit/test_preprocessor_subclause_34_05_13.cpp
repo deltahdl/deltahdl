@@ -8,12 +8,12 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_envelope_output.h"
 #include "preprocessor/protect_keywords.h"
-#include "preprocessor/protect_processing.h"
 
 using namespace delta;
 
@@ -114,11 +114,11 @@ std::string ForeignEnvelope(const std::string& described) {
 }
 
 std::string Encrypted(const std::string& src, const ProtectKeyList& keys) {
-  return EncryptEnvelopes(src, "", keys);
+  return EncryptingRun(src, "", keys);
 }
 
 std::string EncryptedUnderOneKey(const std::string& src, std::string_view key) {
-  return EncryptEnvelopes(src, key);
+  return EncryptingRun(src, key);
 }
 
 std::string EnvelopeFor(const std::string& described,
@@ -533,7 +533,7 @@ std::vector<Diagnostic> EncryptingReports(const ProtectKeyList& keys) {
              kSealedDesign);
   SourceManager mgr;
   DiagEngine diag(mgr);
-  EncryptEnvelopes(src, "", keys, &diag, mgr.AddFile("<test>", src));
+  EncryptingRun(src, "", keys, &diag, mgr.AddFile("<test>", src));
   return diag.Diagnostics();
 }
 

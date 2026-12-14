@@ -7,6 +7,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_protect_keys.h"
 #include "helpers_protect_keyword_value.h"
@@ -95,7 +96,7 @@ bool CarriesAGeneratedDigestBlock(const std::string& envelope) {
 }
 
 std::string SignedEnvelope(const std::string& described) {
-  std::string envelope = EncryptEnvelopes(
+  std::string envelope = EncryptingRun(
       RequestsDigest() + SignedRegion(described), {}, TheBlockKey());
   EXPECT_EQ(envelope.find(kSealedDesign), std::string::npos) << envelope;
   EXPECT_NE(envelope.find("`pragma protect key_block"), std::string::npos)
@@ -105,8 +106,8 @@ std::string SignedEnvelope(const std::string& described) {
 }
 
 std::string UnsignedEnvelope(const std::string& described) {
-  std::string envelope = EncryptEnvelopes(
-      RequestsDigest() + UnsignedRegion(described), kExchangeKey);
+  std::string envelope =
+      EncryptingRun(RequestsDigest() + UnsignedRegion(described), kExchangeKey);
   EXPECT_EQ(envelope.find(kSealedDesign), std::string::npos) << envelope;
   EXPECT_EQ(envelope.find("`pragma protect key_block"), std::string::npos)
       << envelope;
@@ -223,8 +224,8 @@ struct DigestingRun {
   std::string text;
 
   explicit DigestingRun(const std::string& src)
-      : text(EncryptEnvelopes(src, kExchangeKey, ProtectKeyList(), &f.diag,
-                              f.mgr.AddFile("<test>", src))) {}
+      : text(EncryptingRun(src, kExchangeKey, ProtectKeyList(), &f.diag,
+                           f.mgr.AddFile("<test>", src))) {}
 };
 
 TEST(ProtectDigestMethodEncryptionInput,
@@ -450,7 +451,7 @@ std::string DigestCarriedUnder(std::string_view identifier,
   region.append(identifier).append("\"\n`pragma protect begin\n");
   region.append("`pragma protect digest_block\n").append(kDigestedDesign);
   region.append("`pragma protect end\n");
-  std::string envelope = EncryptEnvelopes(region, kDigestingKey);
+  std::string envelope = EncryptingRun(region, kDigestingKey);
   EXPECT_FALSE(Holds(envelope, kDigestedDesign)) << envelope;
   *sealed = BytesOfTheBlockAfter(envelope, "data_block");
   EXPECT_TRUE(Holds(*sealed, kDigestedDesign)) << *sealed;
