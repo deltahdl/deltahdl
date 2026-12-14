@@ -1,13 +1,11 @@
 #pragma once
 
 #include <string>
-#include <string_view>
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "helpers_envelope_probe.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -34,9 +32,5 @@ struct DirectiveRun {
 
   void ReadNextFile(const std::string& path, const std::string& src) {
     text += pp.Preprocess(mgr.AddFile(path, src));
-  }
-
-  ProtectKeywordValue ValueOf(std::string_view keyword) const {
-    return pp.ProtectKeywords().ValueOf(keyword);
   }
 };
