@@ -29,7 +29,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     preprocessor/protect_flow.cpp
     preprocessor/protect_input_line.cpp
     preprocessor/protect_key_block.cpp
-    preprocessor/protect_key_method.cpp
     preprocessor/protect_keywords.cpp
     preprocessor/protect_license.cpp
     preprocessor/protect_pragma_line.cpp
