@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -24,4 +25,11 @@ inline ModuleDirectives NextModuleDirectives(Preprocessor& pp,
     return {};
   }
   return recorded.back();
+}
+
+inline bool NextModuleIsACell(Preprocessor& pp, SourceManager& mgr) {
+  size_t cells_before = pp.CellModuleNames().size();
+  NextModuleDirectives(pp, mgr);
+  const auto& cells = pp.CellModuleNames();
+  return cells.size() == cells_before + 1 && cells.back() == kNextModuleName;
 }

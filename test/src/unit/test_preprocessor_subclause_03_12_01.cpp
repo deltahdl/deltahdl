@@ -345,7 +345,7 @@ TEST(CompilationUnitPreprocessing, NewUnitResetsDirectivesButKeepsPrecision) {
   pp.BeginCompilationUnit();
   EXPECT_FALSE(NextModuleDirectives(pp, f.mgr).has_timescale);
   EXPECT_EQ(pp.DefaultNetType(), NetType::kWire);
-  EXPECT_FALSE(pp.InCelldefine());
+  EXPECT_FALSE(NextModuleIsACell(pp, f.mgr));
   EXPECT_TRUE(pp.HasGlobalPrecision());
   EXPECT_EQ(pp.GlobalPrecision(), TimeUnit::kPs);
 }

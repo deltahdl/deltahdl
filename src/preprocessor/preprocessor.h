@@ -304,7 +304,6 @@ class Preprocessor {
   int GlobalPrecisionMagnitude() const { return global_precision_magnitude_; }
   bool HasGlobalPrecision() const { return has_global_precision_; }
   NetType DefaultNetType() const { return default_net_type_; }
-  bool InCelldefine() const { return in_celldefine_; }
   const std::vector<ModuleDirectives>& ModuleDirectivesList() const {
     return module_directives_;
   }

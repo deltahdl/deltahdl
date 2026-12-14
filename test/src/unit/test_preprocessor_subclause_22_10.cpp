@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "fixture_preprocessor.h"
+#include "helpers_next_module_directives.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 
@@ -257,7 +258,7 @@ TEST(CelldefinePreprocessing, UnmatchedCelldefineKeepsTaggingToEnd) {
       "endmodule\n",
       f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.InCelldefine());
+  EXPECT_TRUE(NextModuleIsACell(pp, f.mgr));
   EXPECT_TRUE(IsTaggedAsCell(pp, "first_cell"));
   EXPECT_TRUE(IsTaggedAsCell(pp, "last_cell"));
 }
@@ -314,7 +315,7 @@ TEST(CelldefinePreprocessing, MultiplePairsEachTagOnlyTheirOwnModules) {
       "endmodule\n",
       f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_FALSE(pp.InCelldefine());
+  EXPECT_FALSE(NextModuleIsACell(pp, f.mgr));
   EXPECT_TRUE(IsTaggedAsCell(pp, "cell_a"));
   EXPECT_TRUE(IsTaggedAsCell(pp, "cell_c"));
   EXPECT_FALSE(IsTaggedAsCell(pp, "plain_b"));
@@ -374,7 +375,7 @@ TEST(CelldefinePreprocessing, MultiplePairsSpanningTwoFiles) {
       "endmodule\n",
       f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_FALSE(pp.InCelldefine());
+  EXPECT_FALSE(NextModuleIsACell(pp, f.mgr));
   EXPECT_TRUE(IsTaggedAsCell(pp, "a_cell"));
   EXPECT_TRUE(IsTaggedAsCell(pp, "b_cell"));
   EXPECT_FALSE(IsTaggedAsCell(pp, "a_plain"));
@@ -384,15 +385,15 @@ TEST(CelldefinePreprocessing, MultiplePairsSpanningTwoFiles) {
 TEST(CelldefinePreprocessing, MostRecentOccurrenceCarriesAcrossFiles) {
   PreprocFixture f;
   Preprocessor pp(f.mgr, f.diag, {});
-  EXPECT_FALSE(pp.InCelldefine());
+  EXPECT_FALSE(NextModuleIsACell(pp, f.mgr));
   PreprocessWithPP("`celldefine\n", f, pp);
-  EXPECT_TRUE(pp.InCelldefine());
+  EXPECT_TRUE(NextModuleIsACell(pp, f.mgr));
   PreprocessWithPP(
       "module cross_file_cell;\n"
       "endmodule\n"
       "`endcelldefine\n",
       f, pp);
-  EXPECT_FALSE(pp.InCelldefine());
+  EXPECT_FALSE(NextModuleIsACell(pp, f.mgr));
   PreprocessWithPP(
       "module cross_file_plain;\n"
       "endmodule\n",
@@ -413,7 +414,7 @@ TEST(CelldefinePreprocessing, CelldefineInsideModuleIsAccepted) {
       "endmodule\n",
       f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.InCelldefine());
+  EXPECT_TRUE(NextModuleIsACell(pp, f.mgr));
   EXPECT_FALSE(IsTaggedAsCell(pp, "t"));
   EXPECT_TRUE(IsTaggedAsCell(pp, "after_t"));
 }
@@ -430,7 +431,7 @@ TEST(CelldefinePreprocessing, EndcelldefineInsideModuleIsAccepted) {
       "endmodule\n",
       f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_FALSE(pp.InCelldefine());
+  EXPECT_FALSE(NextModuleIsACell(pp, f.mgr));
   EXPECT_TRUE(IsTaggedAsCell(pp, "t"));
   EXPECT_FALSE(IsTaggedAsCell(pp, "after_t"));
 }
@@ -477,7 +478,7 @@ TEST(CelldefinePreprocessing, CelldefineOnFinalLineWithoutNewline) {
       "`celldefine",
       f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.InCelldefine());
+  EXPECT_TRUE(NextModuleIsACell(pp, f.mgr));
   EXPECT_FALSE(IsTaggedAsCell(pp, "plain"));
 }
 
@@ -545,7 +546,7 @@ TEST(CelldefinePreprocessing, ResetallEndsTheCellRegion) {
       "endmodule\n",
       f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_FALSE(pp.InCelldefine());
+  EXPECT_FALSE(NextModuleIsACell(pp, f.mgr));
   EXPECT_TRUE(IsTaggedAsCell(pp, "witness_cell"));
   EXPECT_FALSE(IsTaggedAsCell(pp, "afterreset"));
 }
@@ -563,7 +564,7 @@ TEST(CelldefinePreprocessing, CelldefineAfterResetallOpensNewRegion) {
       "endmodule\n",
       f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.InCelldefine());
+  EXPECT_TRUE(NextModuleIsACell(pp, f.mgr));
   EXPECT_TRUE(IsTaggedAsCell(pp, "reopened_cell"));
   EXPECT_FALSE(IsTaggedAsCell(pp, "afterreset"));
 }

@@ -103,9 +103,9 @@ TEST(Preprocessor, ResetAll_ResetsCelldefine) {
   PreprocFixture f;
   Preprocessor pp(f.mgr, f.diag, {});
   PreprocessWithPP("`celldefine\n", f, pp);
-  EXPECT_TRUE(pp.InCelldefine());
+  EXPECT_TRUE(NextModuleIsACell(pp, f.mgr));
   PreprocessWithPP("`resetall\n", f, pp);
-  EXPECT_FALSE(pp.InCelldefine());
+  EXPECT_FALSE(NextModuleIsACell(pp, f.mgr));
 }
 
 TEST(Preprocessor, ResetAll_ResetsUnconnectedDrive) {
@@ -275,7 +275,7 @@ TEST(Preprocessor, ResetAll_IdempotentWhenAlreadyAtDefaults) {
   PreprocessWithPP("`resetall\n", f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(pp.DefaultNetType(), NetType::kWire);
-  EXPECT_FALSE(pp.InCelldefine());
+  EXPECT_FALSE(NextModuleIsACell(pp, f.mgr));
   EXPECT_FALSE(NextModuleDirectives(pp, f.mgr).has_timescale);
   EXPECT_TRUE(pp.DefaultDecayTimeInfinite());
 }

@@ -435,7 +435,7 @@ TEST(Preprocessor, MultipleDirectivesAllInEffect) {
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(pp.DefaultNetType(), NetType::kNone);
-  EXPECT_TRUE(pp.InCelldefine());
+  EXPECT_TRUE(NextModuleIsACell(pp, f.mgr));
   EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
@@ -448,7 +448,7 @@ TEST(Preprocessor, DirectiveInRemainderOfAnotherDirective) {
                            "`endcelldefine\n");
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_FALSE(pp.InCelldefine());
+  EXPECT_FALSE(NextModuleIsACell(pp, f.mgr));
   EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
@@ -575,7 +575,7 @@ TEST(Preprocessor, EmptyLinesBetweenDirectives) {
                            "`timescale 1ns / 1ps\n");
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.InCelldefine());
+  EXPECT_TRUE(NextModuleIsACell(pp, f.mgr));
   EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
@@ -595,7 +595,7 @@ TEST(Preprocessor, DirectiveKeywordInStringAfterCodeNotProcessed) {
   auto fid = f.mgr.AddFile("<test>", "string s = \"x `celldefine y\";\n");
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_FALSE(pp.InCelldefine());
+  EXPECT_FALSE(NextModuleIsACell(pp, f.mgr));
 }
 
 TEST(Preprocessor, DirectiveInTrailingLineCommentAfterCodeIgnored) {
@@ -604,7 +604,7 @@ TEST(Preprocessor, DirectiveInTrailingLineCommentAfterCodeIgnored) {
   auto fid = f.mgr.AddFile("<test>", "int x = 1; // `celldefine\n");
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_FALSE(pp.InCelldefine());
+  EXPECT_FALSE(NextModuleIsACell(pp, f.mgr));
 }
 
 TEST(Preprocessor, LineOpeningWithASlashThatStartsNoComment) {

@@ -34,8 +34,8 @@ PragmaStateRun RunForState(const std::string& src, PreprocFixture& f) {
   run.output = pp.Preprocess(fid);
   run.default_nettype = pp.DefaultNetType();
   run.unconnected_drive = pp.UnconnectedDrive();
-  run.in_celldefine = pp.InCelldefine();
   run.cell_modules = pp.CellModuleNames();
+  run.in_celldefine = NextModuleIsACell(pp, f.mgr);
   run.has_timescale = NextModuleDirectives(pp, f.mgr).has_timescale;
   return run;
 }
