@@ -238,7 +238,7 @@ TEST_F(CaseStatementsOfARun, AnItemsCallStatementIsNoneOfItsConditions) {
   vpiHandle action = vpi_handle(vpiStmt, kItems[0]);
   ASSERT_NE(action, nullptr);
   EXPECT_EQ(vpi_get(vpiType, action), vpiFuncCall);
-  EXPECT_STREQ(vpi_get_str(vpiName, action), "g");
+  EXPECT_STREQ(vpi_get_str(vpiName, vpi_handle(vpiFunction, action)), "g");
 }
 
 TEST_F(CaseStatementsOfARun, ACaseIsAnObjectOfTheRun) {
