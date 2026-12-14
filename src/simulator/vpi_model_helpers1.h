@@ -10,12 +10,6 @@ namespace delta {
 
 struct Expr;
 
-struct VpiTypeDeclEntry {
-  std::string name;
-  bool user_defined = false;
-  bool declared_in_instance = false;
-};
-
 bool VpiIsInstanceType(int type);
 
 VpiHandle VpiInstanceOf(VpiHandle obj);
@@ -284,12 +278,6 @@ bool VpiIsJoinType(int join_type);
 bool VpiIsTaskFuncType(int type);
 
 VpiHandle VpiTaskFuncStmt(VpiHandle task_func);
-
-struct VpiPartSelectConstantSelectQuery {
-  bool parent_constant_select = false;
-  bool parent_array_has_static_bounds = false;
-  bool all_range_exprs_constant = false;
-};
 
 std::string VpiDecompileJoin(const std::vector<std::string>& pieces);
 
