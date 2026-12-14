@@ -120,38 +120,46 @@ struct ReadUnderKeys {
     return config;
   }
 
-  ProtectKeywordValue Designated() const {
-    return pp.ProtectKeywords().DigestPublicKeyInEffect();
-  }
-
   std::string_view DigestBlockKey() const {
     return pp.DigestBlockKeyInEffect();
   }
 };
+
+ProtectKeyList KeysUnderBothPublicKeys() {
+  ProtectKeyList keys;
+  keys.Add({std::string(kProvider), std::string(kPublicKey),
+            std::string(kDigestKey)});
+  keys.Add({std::string(kProvider), std::string(kDataPublicKey),
+            std::string(kOtherDigestKey)});
+  return keys;
+}
+
+std::string DigestBlockKeyOf(const std::string& described) {
+  ReadUnderKeys run(ForeignEnvelope(NamesProvider(kProvider) + described),
+                    KeysUnderBothPublicKeys());
+  return std::string(run.DigestBlockKey());
+}
 
 std::string WrittenOutOf(const std::string& src) {
   return EncryptingRun(src, kExchangeKey);
 }
 
 TEST(ProtectDigestPublicKeyDescription, TheLineBeneathTheKeywordIsTheValue) {
-  ReadUnderKeys run(
-      ForeignEnvelope(DigestPublicKeyDesignation(kPublicKey, PlainEncoding())),
-      ProtectKeyList());
-  EXPECT_EQ(run.Designated().value, kPublicKey);
+  EXPECT_EQ(
+      DigestBlockKeyOf(DigestPublicKeyDesignation(kPublicKey, PlainEncoding())),
+      kDigestKey);
 }
 
 TEST(ProtectDigestPublicKeyDescription, TheEncodingInEffectReadsTheLine) {
   std::string described = StatesEncoding(kBase64Enctype);
   described += DigestPublicKeyDesignation(kPublicKey, Base64Encoding());
-  ReadUnderKeys run(ForeignEnvelope(described), ProtectKeyList());
-  EXPECT_EQ(run.Designated().value, kPublicKey);
+  EXPECT_EQ(DigestBlockKeyOf(described), kDigestKey);
 }
 
 TEST(ProtectDigestPublicKeyDescription, ALineReadUnderAnotherSchemeIsNotIt) {
-  ReadUnderKeys run(
-      ForeignEnvelope(DigestPublicKeyDesignation(kPublicKey, Base64Encoding())),
-      ProtectKeyList());
-  EXPECT_NE(run.Designated().value, kPublicKey);
+  EXPECT_NE(DigestBlockKeyOf(
+                DigestPublicKeyDesignation(kPublicKey, Base64Encoding())),
+            kDigestKey);
 }
 
 TEST(ProtectDigestPublicKeyDescription, TheDesignationAndTheEntityReachOneKey) {
@@ -216,43 +224,32 @@ TEST(ProtectDigestPublicKeyAgreement,
 }
 
 TEST(ProtectDigestPublicKeyDefault, TheDataDesignationFillsThePlaceLeftEmpty) {
-  ReadUnderKeys run(ForeignEnvelope(DataPublicKeyDesignation(kDataPublicKey)),
-                    ProtectKeyList());
-  EXPECT_EQ(run.Designated().value, kDataPublicKey);
-}
-
-TEST(ProtectDigestPublicKeyDefault, ThePlaceFilledFromTheDataIsADefault) {
-  ReadUnderKeys run(ForeignEnvelope(DataPublicKeyDesignation(kDataPublicKey)),
-                    ProtectKeyList());
-  EXPECT_TRUE(run.Designated().defaulted);
-}
-
-TEST(ProtectDigestPublicKeyDefault, ADesignationForTheDigestIsNoDefault) {
-  std::string described = DataPublicKeyDesignation(kDataPublicKey);
-  described += DigestPublicKeyDesignation(kPublicKey, PlainEncoding());
-  ReadUnderKeys run(ForeignEnvelope(described), ProtectKeyList());
-  EXPECT_FALSE(run.Designated().defaulted);
+  EXPECT_EQ(DigestBlockKeyOf(DataPublicKeyDesignation(kDataPublicKey)),
+            kOtherDigestKey);
 }
 
 TEST(ProtectDigestPublicKeyDefault, ADesignationForTheDigestIsWhatStands) {
   std::string described = DataPublicKeyDesignation(kDataPublicKey);
   described += DigestPublicKeyDesignation(kPublicKey, PlainEncoding());
-  ReadUnderKeys run(ForeignEnvelope(described), ProtectKeyList());
-  EXPECT_EQ(run.Designated().value, kPublicKey);
+  EXPECT_EQ(DigestBlockKeyOf(described), kDigestKey);
+}
+
+TEST(ProtectDigestPublicKeyDefault,
+     ALaterDataDesignationLeavesTheDigestsAlone) {
+  std::string described =
+      DigestPublicKeyDesignation(kPublicKey, PlainEncoding());
+  described += DataPublicKeyDesignation(kDataPublicKey);
+  EXPECT_EQ(DigestBlockKeyOf(described), kDigestKey);
 }
 
 TEST(ProtectDigestPublicKeyDefault, AnEmptyLineDesignatesNone) {
   std::string described = DataPublicKeyDesignation(kDataPublicKey);
   described += DigestPublicKeyDesignation("", PlainEncoding());
-  ReadUnderKeys run(ForeignEnvelope(described), ProtectKeyList());
-  EXPECT_EQ(run.Designated().value, kDataPublicKey);
-  EXPECT_TRUE(run.Designated().defaulted);
+  EXPECT_EQ(DigestBlockKeyOf(described), kOtherDigestKey);
 }
 
 TEST(ProtectDigestPublicKeyDefault, WithNeitherDesignationWrittenNoneStands) {
-  ReadUnderKeys run(ForeignEnvelope(NamesProvider(kProvider)),
-                    ProtectKeyList());
-  EXPECT_TRUE(run.Designated().value.empty());
+  EXPECT_TRUE(DigestBlockKeyOf("").empty());
 }
 
 TEST(ProtectDigestPublicKeyEncryptionOutput, TheDesignationIsWrittenOut) {

@@ -55,18 +55,33 @@ TEST_F(ProtectDigestPublicKeySyntaxTest,
 
 constexpr std::string_view kDesignatedKey = "veritas-rsa-public-key";
 
+constexpr std::string_view kOwnerLine =
+    "`pragma protect digest_keyowner=\"veritas\"\n";
+constexpr std::string_view kDigestKey = "veritas-digest-signing-key";
+constexpr std::string_view kStatedKey = "veritas-key-stated-inline";
+constexpr std::string_view kLongerNamesKey = "veritas-key-of-the-longer-name";
+
+PreprocConfig HoldingVeritasKeys() {
+  PreprocConfig config;
+  config.protect_keys.Add(
+      {"veritas", std::string(kDesignatedKey), std::string(kDigestKey)});
+  config.protect_keys.Add({"veritas", "stated-here", std::string(kStatedKey)});
+  config.protect_keys.Add({"veritas", "k", std::string(kLongerNamesKey)});
+  return config;
+}
+
 struct ReadDigestPublicKey {
   SourceManager mgr;
   DiagEngine diag{mgr};
-  Preprocessor pp{mgr, diag, PreprocConfig{}};
+  Preprocessor pp{mgr, diag, HoldingVeritasKeys()};
   std::string text;
 
   explicit ReadDigestPublicKey(const std::string& src) {
     text = pp.Preprocess(mgr.AddFile("<test>", src));
   }
 
-  ProtectKeywordValue Designated() const {
-    return pp.ProtectKeywords().ValueOf(kDigestPublicKeyKeyword);
+  std::string_view DigestBlockKey() const {
+    return pp.DigestBlockKeyInEffect();
   }
 };
 
@@ -82,18 +97,20 @@ std::string EnvelopeCarrying(const std::string& described) {
 }
 
 TEST(ProtectDigestPublicKeySyntax, TheKeywordSpeaksForTheLineBeneathIt) {
-  std::string described = "`pragma protect digest_public_key\n";
+  std::string described(kOwnerLine);
+  described += "`pragma protect digest_public_key\n";
   described += Encoded(kDesignatedKey) + "\n";
   ReadDigestPublicKey run(EnvelopeCarrying(described));
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Designated().value, kDesignatedKey);
+  EXPECT_EQ(run.DigestBlockKey(), kDigestKey);
 }
 
 TEST(ProtectDigestPublicKeySyntax, TheKeywordCarryingAValueSpeaksForNoLine) {
-  std::string described = "`pragma protect digest_public_key=\"stated-here\"\n";
+  std::string described(kOwnerLine);
+  described += "`pragma protect digest_public_key=\"stated-here\"\n";
   described += Encoded(kDesignatedKey) + "\n";
   ReadDigestPublicKey run(EnvelopeCarrying(described));
-  EXPECT_EQ(run.Designated().value, "stated-here");
+  EXPECT_EQ(run.DigestBlockKey(), kStatedKey);
 }
 
 TEST(ProtectDigestPublicKeySyntax, TheKeywordStandsAloneAmongOtherExpressions) {
@@ -102,7 +119,7 @@ TEST(ProtectDigestPublicKeySyntax, TheKeywordStandsAloneAmongOtherExpressions) {
   described += Encoded(kDesignatedKey) + "\n";
   ReadDigestPublicKey run(EnvelopeCarrying(described));
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Designated().value, kDesignatedKey);
+  EXPECT_EQ(run.DigestBlockKey(), kDigestKey);
 }
 
 TEST(ProtectDigestPublicKeySyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
@@ -115,9 +132,10 @@ TEST(ProtectDigestPublicKeySyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
 
 TEST(ProtectDigestPublicKeySyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
   ReadDigestPublicKey run(
+      std::string(kOwnerLine) +
       "`pragma protect digest_public_key_of_theirs=\"k\"\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.Designated().defaulted);
+  EXPECT_TRUE(run.DigestBlockKey().empty());
 }
 
 }  // namespace
