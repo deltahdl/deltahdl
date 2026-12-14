@@ -8,11 +8,11 @@
 #include "common/types.h"
 #include "fixture_parser.h"
 #include "fixture_preprocessor.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_next_module_directives.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_module.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -430,12 +430,10 @@ TEST(CompilationUnitPreprocessing, DelayModeStaysInItsUnit) {
 }
 
 TEST(CompilationUnitPreprocessing, NewUnitRestoresPragmaKeywordDefaults) {
-  PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessFile("`pragma protect author=\"ada\"\n", f, pp);
-  ASSERT_FALSE(pp.ProtectKeywords().ValueOf("author").defaulted);
-  pp.BeginCompilationUnit();
-  EXPECT_TRUE(pp.ProtectKeywords().ValueOf("author").defaulted);
+  KeywordProbe probe(ProbeNames());
+  ASSERT_TRUE(probe.ProbeOpens());
+  probe.pp.BeginCompilationUnit();
+  EXPECT_FALSE(probe.ProbeOpens());
 }
 
 TEST(CompilationUnitPreprocessing, KeywordRegionOpenAtUnitEndIsReported) {

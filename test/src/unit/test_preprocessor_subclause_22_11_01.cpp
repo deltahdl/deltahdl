@@ -3,19 +3,13 @@
 #include <string>
 
 #include "fixture_preprocessor.h"
+#include "helpers_keyword_probe.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_keywords.h"
 #include "preprocessor/standard_pragmas.h"
 
 using namespace delta;
 
 namespace {
-
-std::string PreprocessWithPP(const std::string& src, PreprocFixture& f,
-                             Preprocessor& pp) {
-  auto fid = f.mgr.AddFile("<test>", src);
-  return pp.Preprocess(fid);
-}
 
 TEST(Preprocessor, Pragma_Reset_NoError) {
   PreprocFixture f;
@@ -72,69 +66,41 @@ TEST(Preprocessor, Pragma_Resetall_SurroundingCodePreserved) {
 }
 
 TEST(StandardPragmas, KeywordValueStandsWhenNothingResetsIt) {
-  PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP("`pragma protect author=\"ada\"\n", f, pp);
-  EXPECT_FALSE(f.diag.HasErrors());
-  ProtectKeywordValue author = pp.ProtectKeywords().ValueOf("author");
-  EXPECT_FALSE(author.defaulted);
-  EXPECT_EQ(author.value, "ada");
+  KeywordProbe probe(ProbeNames());
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_TRUE(probe.ProbeOpens());
 }
 
 TEST(StandardPragmas, ResetRestoresTheNamedPragmasKeywordDefaults) {
-  PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP(
-      "`pragma protect author=\"ada\"\n"
-      "`pragma reset protect\n",
-      f, pp);
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.ProtectKeywords().ValueOf("author").defaulted);
+  KeywordProbe probe(ProbeNames() + "`pragma reset protect\n");
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_FALSE(probe.ProbeOpens());
 }
 
 TEST(StandardPragmas, ResetallRestoresEveryRecognizedPragma) {
-  PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP(
-      "`pragma protect author=\"ada\"\n"
-      "`pragma resetall\n",
-      f, pp);
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.ProtectKeywords().ValueOf("author").defaulted);
+  KeywordProbe probe(ProbeNames() + "`pragma resetall\n");
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_FALSE(probe.ProbeOpens());
 }
 
 TEST(StandardPragmas, ResetNamingAnUnrecognizedPragmaRestoresNothing) {
-  PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP(
-      "`pragma protect author=\"ada\"\n"
-      "`pragma reset my_pragma\n",
-      f, pp);
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.ProtectKeywords().ValueOf("author").value, "ada");
+  KeywordProbe probe(ProbeNames() + "`pragma reset my_pragma\n");
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_TRUE(probe.ProbeOpens());
 }
 
 TEST(StandardPragmas, ResetNamingNoPragmaRestoresNothing) {
-  PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP(
-      "`pragma protect author=\"ada\"\n"
-      "`pragma reset\n",
-      f, pp);
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.ProtectKeywords().ValueOf("author").value, "ada");
+  KeywordProbe probe(ProbeNames() + "`pragma reset\n");
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_TRUE(probe.ProbeOpens());
 }
 
 TEST(StandardPragmas, KeywordWrittenAfterAResetTakesEffectAgain) {
-  PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP(
-      "`pragma protect author=\"ada\"\n"
-      "`pragma resetall\n"
-      "`pragma protect author=\"grace\"\n",
-      f, pp);
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.ProtectKeywords().ValueOf("author").value, "grace");
+  KeywordProbe probe(
+      "`pragma protect data_keyowner=\"nobody\", data_keyname=\"none\"\n"
+      "`pragma resetall\n" +
+      ProbeNames());
+  EXPECT_TRUE(probe.ProbeOpens());
 }
 
 TEST(StandardPragmas, RecognizedPragmaNamesAreWhatResetallReaches) {
@@ -145,26 +111,17 @@ TEST(StandardPragmas, RecognizedPragmaNamesAreWhatResetallReaches) {
 }
 
 TEST(StandardPragmas, ResetOfSeveralNamesIncludingProtectRestoresIt) {
-  PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP(
-      "`pragma protect author=\"ada\"\n"
-      "`pragma reset my_pragma, protect\n",
-      f, pp);
-  EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.ProtectKeywords().ValueOf("author").defaulted);
+  KeywordProbe probe(ProbeNames() + "`pragma reset my_pragma, protect\n");
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_FALSE(probe.ProbeOpens());
 }
 
 TEST(StandardPragmas, AResetCompiledAwayRestoresNothing) {
   for (const char* reset : {"`pragma reset protect\n", "`pragma resetall\n"}) {
-    PreprocFixture f;
-    Preprocessor pp(f.mgr, f.diag, {});
-    PreprocessWithPP(std::string("`pragma protect author=\"ada\"\n"
-                                 "`ifdef NEVER_DEFINED\n") +
-                         reset + "`endif\n",
-                     f, pp);
-    EXPECT_FALSE(f.diag.HasErrors()) << reset;
-    EXPECT_EQ(pp.ProtectKeywords().ValueOf("author").value, "ada") << reset;
+    KeywordProbe probe(ProbeNames() + "`ifdef NEVER_DEFINED\n" + reset +
+                       "`endif\n");
+    EXPECT_FALSE(probe.diag.HasErrors()) << reset;
+    EXPECT_TRUE(probe.ProbeOpens()) << reset;
   }
 }
 
