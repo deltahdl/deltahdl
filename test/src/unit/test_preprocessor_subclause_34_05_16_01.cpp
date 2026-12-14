@@ -43,14 +43,8 @@ TEST_F(ProtectDigestKeyownerSyntaxTest,
   EXPECT_NE(result.find("endmodule"), std::string::npos);
 }
 
-ProtectKeywordValue ScopeFor(const std::string& src, std::string_view keyword) {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp(mgr, diag, PreprocConfig{});
-  pp.Preprocess(mgr.AddFile("<test>", src));
-  EXPECT_FALSE(diag.HasErrors()) << src;
-  return pp.ProtectKeywords().ValueOf(keyword);
-}
+constexpr std::string_view kDigestKeyName = "digest-2026";
+constexpr std::string_view kDigestKey = "the-digest-signing-key";
 
 std::string NamesDigestEntity(std::string_view value) {
   std::string directive = "`pragma protect digest_keyowner=";
@@ -58,27 +52,44 @@ std::string NamesDigestEntity(std::string_view value) {
   return directive;
 }
 
+std::string DigestKeyChosen(const std::string& src, std::string_view owner) {
+  ProtectKeyList keys;
+  keys.Add({std::string(owner), std::string(kDigestKeyName),
+            std::string(kDigestKey)});
+  PreprocConfig config;
+  config.protect_keys = keys;
+  SourceManager mgr;
+  DiagEngine diag{mgr};
+  Preprocessor pp(mgr, diag, config);
+  std::string read = src;
+  read.append("`pragma protect digest_keyname=\"")
+      .append(kDigestKeyName)
+      .append("\"\n");
+  pp.Preprocess(mgr.AddFile("<test>", read));
+  EXPECT_FALSE(diag.HasErrors()) << src;
+  return std::string(pp.DigestKeyInEffect());
+}
+
 TEST(ProtectDigestKeyownerSyntax, TheStringAgainstTheKeywordNamesTheEntity) {
-  EXPECT_EQ(
-      ScopeFor(NamesDigestEntity("\"Acme Corp\""), "digest_keyowner").value,
-      "Acme Corp");
+  EXPECT_EQ(DigestKeyChosen(NamesDigestEntity("\"Acme Corp\""), "Acme Corp"),
+            kDigestKey);
 }
 
 TEST(ProtectDigestKeyownerSyntax, ABareIdentifierIsOneWrittenThingToo) {
-  EXPECT_EQ(ScopeFor(NamesDigestEntity("acme_corp"), "digest_keyowner").value,
-            "acme_corp");
+  EXPECT_EQ(DigestKeyChosen(NamesDigestEntity("acme_corp"), "acme_corp"),
+            kDigestKey);
 }
 
 TEST(ProtectDigestKeyownerSyntax, AListNamesNoEntityAndLeavesTheDefault) {
   std::string src = "`pragma protect data_keyowner=\"Acme Corp\"\n";
   src += NamesDigestEntity("(division=\"Widgets\")");
-  EXPECT_TRUE(ScopeFor(src, "digest_keyowner").defaulted);
+  EXPECT_EQ(DigestKeyChosen(src, "Acme Corp"), kDigestKey);
 }
 
 TEST(ProtectDigestKeyownerSyntax, AListOnItsOwnNamesNoEntity) {
-  EXPECT_TRUE(
-      ScopeFor(NamesDigestEntity("(division=\"Widgets\")"), "digest_keyowner")
-          .defaulted);
+  EXPECT_TRUE(DigestKeyChosen(NamesDigestEntity("(division=\"Widgets\")"),
+                              "(division=\"Widgets\")")
+                  .empty());
 }
 
 }  // namespace

@@ -108,10 +108,6 @@ struct ReadUnderKeys {
     text = pp.Preprocess(mgr.AddFile("<test>", src));
   }
 
-  ProtectKeywordValue ValueOf(std::string_view keyword) const {
-    return pp.ProtectKeywords().ValueOf(keyword);
-  }
-
   std::string_view DigestKey() const { return pp.DigestKeyInEffect(); }
 
   std::string_view DigestBlockKey() const {
@@ -148,30 +144,36 @@ size_t Occurrences(std::string_view text, std::string_view needle) {
 
 TEST(ProtectDigestKeyownerExpression,
      TheStringAgainstTheKeywordNamesTheEntity) {
-  ReadUnderKeys run(Writes("digest_keyowner", kDigestOwner), ProtectKeyList());
-  EXPECT_FALSE(run.ValueOf("digest_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("digest_keyowner").value, kDigestOwner);
+  std::string src = Writes("digest_keyowner", kDigestOwner);
+  src += Writes("digest_keyname", kDigestKeyName);
+  ReadUnderKeys run(src, KeyHeldUnder(kDigestOwner, kDigestKeyName));
+  EXPECT_FALSE(run.diag.HasErrors());
+  EXPECT_EQ(run.DigestKey(), kDigestKey);
 }
 
 TEST(ProtectDigestKeyownerExpression, ABareIdentifierNamesTheEntityItSpells) {
-  ReadUnderKeys run("`pragma protect digest_keyowner=veritas_signing\n",
-                    ProtectKeyList());
-  EXPECT_FALSE(run.ValueOf("digest_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("digest_keyowner").value, kBareDigestOwner);
+  std::string src = "`pragma protect digest_keyowner=veritas_signing\n";
+  src += Writes("digest_keyname", kDigestKeyName);
+  ReadUnderKeys run(src, KeyHeldUnder(kBareDigestOwner, kDigestKeyName));
+  EXPECT_FALSE(run.diag.HasErrors());
+  EXPECT_EQ(run.DigestKey(), kDigestKey);
 }
 
 TEST(ProtectDigestKeyownerExpression, TheKeywordStandsInAListOfExpressions) {
-  ReadUnderKeys run(
-      "`pragma protect data_method=\"des-cbc\", digest_keyowner=\"acme\"\n",
-      ProtectKeyList());
-  EXPECT_FALSE(run.ValueOf("digest_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("digest_keyowner").value, kDataOwner);
+  std::string src =
+      "`pragma protect data_method=\"des-cbc\", digest_keyowner=\"acme\"\n";
+  src += Writes("digest_keyname", kDigestKeyName);
+  ReadUnderKeys run(src, KeyHeldUnder(kDataOwner, kDigestKeyName));
+  EXPECT_FALSE(run.diag.HasErrors());
+  EXPECT_EQ(run.DigestKey(), kDigestKey);
 }
 
 TEST(ProtectDigestKeyownerExpression, ANumberIsAValueLikeTheOtherTwo) {
-  ReadUnderKeys run("`pragma protect digest_keyowner=1997\n", ProtectKeyList());
-  EXPECT_FALSE(run.ValueOf("digest_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("digest_keyowner").value, kNumericOwner);
+  std::string src = "`pragma protect digest_keyowner=1997\n";
+  src += Writes("digest_keyname", kDigestKeyName);
+  ReadUnderKeys run(src, KeyHeldUnder(kNumericOwner, kDigestKeyName));
+  EXPECT_FALSE(run.diag.HasErrors());
+  EXPECT_EQ(run.DigestKey(), kDigestKey);
 }
 
 TEST(ProtectDigestKeyownerExpression, ANameOneLetterOffNamesNoEntity) {
@@ -179,7 +181,6 @@ TEST(ProtectDigestKeyownerExpression, ANameOneLetterOffNamesNoEntity) {
   src += Writes("digest_keyownr", kOtherOwner);
   src += Writes("digest_keyname", kDigestKeyName);
   ReadUnderKeys run(src, KeyHeldUnder(kDataOwner, kDigestKeyName));
-  EXPECT_TRUE(run.ValueOf("digest_keyowner").defaulted);
   EXPECT_EQ(run.DigestKey(), kDigestKey);
 }
 
@@ -220,7 +221,6 @@ TEST(ProtectDigestKeyownerDefault, TheEntityFilledInIsTheOneCurrentlyInEffect) {
 TEST(ProtectDigestKeyownerDefault, WithNeitherNameWrittenNoEntityStands) {
   ReadUnderKeys run(Writes("digest_keyname", kDigestKeyName),
                     KeyHeldUnder(kDataOwner, kDigestKeyName));
-  EXPECT_TRUE(run.ValueOf("digest_keyowner").defaulted);
   EXPECT_TRUE(run.DigestKey().empty());
 }
 
