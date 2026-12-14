@@ -300,10 +300,8 @@ class Preprocessor {
   bool KeynameCarriedByKeyBlock(std::string_view owner, std::string_view name);
 
  public:
-  const TimeScale& CurrentTimescale() const { return current_timescale_; }
   TimeUnit GlobalPrecision() const { return global_precision_; }
   int GlobalPrecisionMagnitude() const { return global_precision_magnitude_; }
-  bool HasTimescale() const { return has_timescale_; }
   bool HasGlobalPrecision() const { return has_global_precision_; }
   NetType DefaultNetType() const { return default_net_type_; }
   bool InCelldefine() const { return in_celldefine_; }

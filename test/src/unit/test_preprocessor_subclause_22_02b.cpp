@@ -4,6 +4,7 @@
 
 #include "common/types.h"
 #include "fixture_preprocessor.h"
+#include "helpers_next_module_directives.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 
@@ -16,9 +17,14 @@ class DirectivePlacement : public ::testing::Test {
     return pp_.Preprocess(fid);
   }
 
-  bool TimescaleIs(TimeUnit unit, TimeUnit precision) const {
-    return pp_.HasTimescale() && pp_.CurrentTimescale().unit == unit &&
-           pp_.CurrentTimescale().precision == precision;
+  bool TimescaleIs(TimeUnit unit, TimeUnit precision) {
+    ModuleDirectives next = NextModuleDirectives(pp_, f_.mgr);
+    return next.has_timescale && next.timescale.unit == unit &&
+           next.timescale.precision == precision;
+  }
+
+  bool TimescaleInEffect() {
+    return NextModuleDirectives(pp_, f_.mgr).has_timescale;
   }
 
   PreprocFixture f_;
@@ -101,7 +107,7 @@ TEST_F(DirectivePlacement, ATimescaleDoesNotTakeThePrecisionFromTheNextLine) {
   EXPECT_TRUE(ReportedError(f_.diag.Diagnostics(),
                             "invalid `timescale format: missing '/'", 1,
                             "22.7"));
-  EXPECT_FALSE(pp_.HasTimescale());
+  EXPECT_FALSE(TimescaleInEffect());
 }
 
 TEST_F(DirectivePlacement, UnconnectedDriveDoesNotTakeTheNextLine) {
@@ -132,7 +138,7 @@ TEST_F(DirectivePlacement, AMacroUsedInAnIgnoredBlockAppliesNoDirective) {
       "`SET\n"
       "`endif\n");
   EXPECT_FALSE(f_.diag.HasErrors());
-  EXPECT_FALSE(pp_.HasTimescale());
+  EXPECT_FALSE(TimescaleInEffect());
 }
 
 TEST_F(DirectivePlacement, ADirectiveCommentedAfterAnotherHasNoEffect) {

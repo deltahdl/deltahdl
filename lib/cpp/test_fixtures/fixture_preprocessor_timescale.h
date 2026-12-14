@@ -6,6 +6,7 @@
 #include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_parser.h"
+#include "helpers_next_module_directives.h"
 #include "lexer/lexer.h"
 #include "parser/parser.h"
 #include "preprocessor/preprocessor.h"
@@ -24,9 +25,10 @@ inline PreprocTimescaleResult PreprocessTimescale(const std::string& src) {
   auto fid = result.mgr.AddFile("<test>", src);
   Preprocessor preproc(result.mgr, diag, {});
   preproc.Preprocess(fid);
-  result.timescale = preproc.CurrentTimescale();
+  ModuleDirectives next = NextModuleDirectives(preproc, result.mgr);
+  result.timescale = next.timescale;
   result.global_precision = preproc.GlobalPrecision();
-  result.has_timescale = preproc.HasTimescale();
+  result.has_timescale = next.has_timescale;
   RecordDiagnostics(diag, result);
   return result;
 }

@@ -4,6 +4,7 @@
 
 #include "common/types.h"
 #include "fixture_preprocessor.h"
+#include "helpers_next_module_directives.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 
@@ -120,9 +121,9 @@ TEST(Preprocessor, ResetAll_ResetsTimescale) {
   PreprocFixture f;
   Preprocessor pp(f.mgr, f.diag, {});
   PreprocessWithPP("`timescale 1ns / 1ps\n", f, pp);
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
   PreprocessWithPP("`resetall\n", f, pp);
-  EXPECT_FALSE(pp.HasTimescale());
+  EXPECT_FALSE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, ResetAll_DoesNotAffectLineDirective) {
@@ -275,7 +276,7 @@ TEST(Preprocessor, ResetAll_IdempotentWhenAlreadyAtDefaults) {
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(pp.DefaultNetType(), NetType::kWire);
   EXPECT_FALSE(pp.InCelldefine());
-  EXPECT_FALSE(pp.HasTimescale());
+  EXPECT_FALSE(NextModuleDirectives(pp, f.mgr).has_timescale);
   EXPECT_TRUE(pp.DefaultDecayTimeInfinite());
 }
 

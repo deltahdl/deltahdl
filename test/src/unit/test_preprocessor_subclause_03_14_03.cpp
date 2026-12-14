@@ -5,6 +5,7 @@
 #include "common/types.h"
 #include "fixture_preprocessor.h"
 #include "fixture_preprocessor_timescale.h"
+#include "helpers_next_module_directives.h"
 #include "helpers_reported_error.h"
 #include "parser/time_resolve.h"
 #include "preprocessor/preprocessor.h"
@@ -63,7 +64,7 @@ TEST(Preprocessor, GlobalPrecisionKeptAcrossResetall) {
       "module a; endmodule\n"
       "`resetall\n",
       f, pp);
-  EXPECT_FALSE(pp.HasTimescale());
+  EXPECT_FALSE(NextModuleDirectives(pp, f.mgr).has_timescale);
   EXPECT_TRUE(pp.HasGlobalPrecision());
   EXPECT_EQ(pp.GlobalPrecision(), TimeUnit::kPs);
 }
@@ -76,7 +77,7 @@ TEST(Preprocessor, CoarserTimescaleAfterResetallKeepsFinerPrecision) {
       "`resetall\n"
       "`timescale 1us / 1ns\n",
       f, pp);
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
   EXPECT_TRUE(pp.HasGlobalPrecision());
   EXPECT_EQ(pp.GlobalPrecision(), TimeUnit::kPs);
 }

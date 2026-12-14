@@ -7,6 +7,7 @@
 #include "fixture_parser.h"
 #include "fixture_preprocessor.h"
 #include "fixture_preprocessor_timescale.h"
+#include "helpers_next_module_directives.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 
@@ -25,10 +26,11 @@ TEST(Preprocessor, Timescale_ParseBasic) {
   Preprocessor pp(f.mgr, f.diag, {});
   PreprocessWithPP("`timescale 1ns / 1ps\n", f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.CurrentTimescale().unit, TimeUnit::kNs);
-  EXPECT_EQ(pp.CurrentTimescale().magnitude, 1);
-  EXPECT_EQ(pp.CurrentTimescale().precision, TimeUnit::kPs);
-  EXPECT_EQ(pp.CurrentTimescale().prec_magnitude, 1);
+  ModuleDirectives next = NextModuleDirectives(pp, f.mgr);
+  EXPECT_EQ(next.timescale.unit, TimeUnit::kNs);
+  EXPECT_EQ(next.timescale.magnitude, 1);
+  EXPECT_EQ(next.timescale.precision, TimeUnit::kPs);
+  EXPECT_EQ(next.timescale.prec_magnitude, 1);
 }
 
 TEST(Preprocessor, Timescale_ParseMagnitude) {
@@ -36,10 +38,11 @@ TEST(Preprocessor, Timescale_ParseMagnitude) {
   Preprocessor pp(f.mgr, f.diag, {});
   PreprocessWithPP("`timescale 100us / 10ns\n", f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.CurrentTimescale().unit, TimeUnit::kUs);
-  EXPECT_EQ(pp.CurrentTimescale().magnitude, 100);
-  EXPECT_EQ(pp.CurrentTimescale().precision, TimeUnit::kNs);
-  EXPECT_EQ(pp.CurrentTimescale().prec_magnitude, 10);
+  ModuleDirectives next = NextModuleDirectives(pp, f.mgr);
+  EXPECT_EQ(next.timescale.unit, TimeUnit::kUs);
+  EXPECT_EQ(next.timescale.magnitude, 100);
+  EXPECT_EQ(next.timescale.precision, TimeUnit::kNs);
+  EXPECT_EQ(next.timescale.prec_magnitude, 10);
 }
 
 TEST(Preprocessor, Timescale_InvalidUnit) {
@@ -150,7 +153,8 @@ TEST(Preprocessor, Timescale_UnitS) {
   Preprocessor pp(f.mgr, f.diag, {});
   PreprocessWithPP("`timescale 1s / 1s\n", f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.CurrentTimescale().unit, TimeUnit::kS);
+  ModuleDirectives next = NextModuleDirectives(pp, f.mgr);
+  EXPECT_EQ(next.timescale.unit, TimeUnit::kS);
 }
 
 TEST(Preprocessor, Timescale_UnitMs) {
@@ -158,7 +162,8 @@ TEST(Preprocessor, Timescale_UnitMs) {
   Preprocessor pp(f.mgr, f.diag, {});
   PreprocessWithPP("`timescale 1ms / 1ms\n", f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.CurrentTimescale().unit, TimeUnit::kMs);
+  ModuleDirectives next = NextModuleDirectives(pp, f.mgr);
+  EXPECT_EQ(next.timescale.unit, TimeUnit::kMs);
 }
 
 TEST(Preprocessor, Timescale_UnitPs) {
@@ -166,7 +171,8 @@ TEST(Preprocessor, Timescale_UnitPs) {
   Preprocessor pp(f.mgr, f.diag, {});
   PreprocessWithPP("`timescale 1ps / 1ps\n", f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.CurrentTimescale().unit, TimeUnit::kPs);
+  ModuleDirectives next = NextModuleDirectives(pp, f.mgr);
+  EXPECT_EQ(next.timescale.unit, TimeUnit::kPs);
 }
 
 TEST(Preprocessor, Timescale_UnitFs) {
@@ -174,7 +180,8 @@ TEST(Preprocessor, Timescale_UnitFs) {
   Preprocessor pp(f.mgr, f.diag, {});
   PreprocessWithPP("`timescale 1fs / 1fs\n", f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.CurrentTimescale().unit, TimeUnit::kFs);
+  ModuleDirectives next = NextModuleDirectives(pp, f.mgr);
+  EXPECT_EQ(next.timescale.unit, TimeUnit::kFs);
 }
 
 TEST(Preprocessor, Timescale_SpaceBetweenMagnitudeAndUnit) {
@@ -182,8 +189,9 @@ TEST(Preprocessor, Timescale_SpaceBetweenMagnitudeAndUnit) {
   Preprocessor pp(f.mgr, f.diag, {});
   PreprocessWithPP("`timescale 1 ns / 1 ps\n", f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.CurrentTimescale().unit, TimeUnit::kNs);
-  EXPECT_EQ(pp.CurrentTimescale().precision, TimeUnit::kPs);
+  ModuleDirectives next = NextModuleDirectives(pp, f.mgr);
+  EXPECT_EQ(next.timescale.unit, TimeUnit::kNs);
+  EXPECT_EQ(next.timescale.precision, TimeUnit::kPs);
 }
 
 TEST(Preprocessor, Timescale_LaterOverridesEarlier) {
@@ -191,8 +199,9 @@ TEST(Preprocessor, Timescale_LaterOverridesEarlier) {
   Preprocessor pp(f.mgr, f.diag, {});
   PreprocessWithPP("`timescale 1ns / 1ps\n`timescale 10us / 1us\n", f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.CurrentTimescale().unit, TimeUnit::kUs);
-  EXPECT_EQ(pp.CurrentTimescale().magnitude, 10);
+  ModuleDirectives next = NextModuleDirectives(pp, f.mgr);
+  EXPECT_EQ(next.timescale.unit, TimeUnit::kUs);
+  EXPECT_EQ(next.timescale.magnitude, 10);
 }
 
 TEST(Preprocessor, Timescale_IllegalInsideDesignElement) {
@@ -228,9 +237,10 @@ TEST(Preprocessor, Timescale_LegalAfterDesignElementCloses) {
   Preprocessor pp(f.mgr, f.diag, {});
   PreprocessWithPP("module foo;\nendmodule\n`timescale 1ns / 1ps\n", f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.HasTimescale());
-  EXPECT_EQ(pp.CurrentTimescale().unit, TimeUnit::kNs);
-  EXPECT_EQ(pp.CurrentTimescale().precision, TimeUnit::kPs);
+  ModuleDirectives next = NextModuleDirectives(pp, f.mgr);
+  EXPECT_TRUE(next.has_timescale);
+  EXPECT_EQ(next.timescale.unit, TimeUnit::kNs);
+  EXPECT_EQ(next.timescale.precision, TimeUnit::kPs);
 }
 
 TEST(Preprocessor, Timescale_IllegalInsideProgram) {
@@ -283,8 +293,9 @@ TEST(Preprocessor, Timescale_PrecisionMagnitude100) {
   Preprocessor pp(f.mgr, f.diag, {});
   PreprocessWithPP("`timescale 1us / 100ns\n", f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.CurrentTimescale().prec_magnitude, 100);
-  EXPECT_EQ(pp.CurrentTimescale().precision, TimeUnit::kNs);
+  ModuleDirectives next = NextModuleDirectives(pp, f.mgr);
+  EXPECT_EQ(next.timescale.prec_magnitude, 100);
+  EXPECT_EQ(next.timescale.precision, TimeUnit::kNs);
 }
 
 TEST(Preprocessor, Timescale_MissingSlash) {
@@ -359,9 +370,10 @@ TEST(Preprocessor, Timescale_ResetallThenTimescale) {
       "`timescale 1us / 1ns\n",
       f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.HasTimescale());
-  EXPECT_EQ(pp.CurrentTimescale().unit, TimeUnit::kUs);
-  EXPECT_EQ(pp.CurrentTimescale().precision, TimeUnit::kNs);
+  ModuleDirectives next = NextModuleDirectives(pp, f.mgr);
+  EXPECT_TRUE(next.has_timescale);
+  EXPECT_EQ(next.timescale.unit, TimeUnit::kUs);
+  EXPECT_EQ(next.timescale.precision, TimeUnit::kNs);
 }
 
 TEST(Preprocessor, Timescale_ResetallClearsTimescale) {
@@ -372,7 +384,7 @@ TEST(Preprocessor, Timescale_ResetallClearsTimescale) {
       "`resetall\n",
       f, pp);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_FALSE(pp.HasTimescale());
+  EXPECT_FALSE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, Timescale_RecordedUnderTheHeadersName) {
@@ -568,9 +580,10 @@ TEST(Preprocessor, Timescale_OperandsFromTextMacros) {
   Preprocessor pp(f.mgr, f.diag, {});
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  ASSERT_TRUE(pp.HasTimescale());
-  EXPECT_EQ(pp.CurrentTimescale().unit, TimeUnit::kUs);
-  EXPECT_EQ(pp.CurrentTimescale().precision, TimeUnit::kNs);
+  ModuleDirectives next = NextModuleDirectives(pp, f.mgr);
+  ASSERT_TRUE(next.has_timescale);
+  EXPECT_EQ(next.timescale.unit, TimeUnit::kUs);
+  EXPECT_EQ(next.timescale.precision, TimeUnit::kNs);
 }
 
 TEST(Preprocessor, Timescale_ReachingAModuleThroughAMacroIsRejected) {

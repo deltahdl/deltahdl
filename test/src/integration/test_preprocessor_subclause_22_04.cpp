@@ -8,6 +8,7 @@
 
 #include "common/types.h"
 #include "fixture_preprocessor.h"
+#include "helpers_next_module_directives.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 
@@ -485,7 +486,7 @@ TEST(Preprocessor, Include_DirectiveStatePersistsAcrossIncludes) {
   pp.Preprocess(fid);
 
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, Include_ResetallInIncludedFile) {

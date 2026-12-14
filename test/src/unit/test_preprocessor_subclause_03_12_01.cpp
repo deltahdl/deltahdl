@@ -8,6 +8,7 @@
 #include "common/types.h"
 #include "fixture_parser.h"
 #include "fixture_preprocessor.h"
+#include "helpers_next_module_directives.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_module.h"
 #include "preprocessor/preprocessor.h"
@@ -342,7 +343,7 @@ TEST(CompilationUnitPreprocessing, NewUnitResetsDirectivesButKeepsPrecision) {
       "module a; endmodule\n",
       f, pp);
   pp.BeginCompilationUnit();
-  EXPECT_FALSE(pp.HasTimescale());
+  EXPECT_FALSE(NextModuleDirectives(pp, f.mgr).has_timescale);
   EXPECT_EQ(pp.DefaultNetType(), NetType::kWire);
   EXPECT_FALSE(pp.InCelldefine());
   EXPECT_TRUE(pp.HasGlobalPrecision());

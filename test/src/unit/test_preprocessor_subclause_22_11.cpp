@@ -8,6 +8,7 @@
 #include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_preprocessor.h"
+#include "helpers_next_module_directives.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
@@ -34,8 +35,8 @@ PragmaStateRun RunForState(const std::string& src, PreprocFixture& f) {
   run.default_nettype = pp.DefaultNetType();
   run.unconnected_drive = pp.UnconnectedDrive();
   run.in_celldefine = pp.InCelldefine();
-  run.has_timescale = pp.HasTimescale();
   run.cell_modules = pp.CellModuleNames();
+  run.has_timescale = NextModuleDirectives(pp, f.mgr).has_timescale;
   return run;
 }
 

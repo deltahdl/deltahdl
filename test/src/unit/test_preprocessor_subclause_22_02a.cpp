@@ -5,6 +5,7 @@
 
 #include "common/types.h"
 #include "fixture_preprocessor.h"
+#include "helpers_next_module_directives.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 
@@ -94,7 +95,7 @@ TEST(Preprocessor, ResetallInBlockCommentIgnored) {
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
 
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, DirectiveInStringLiteralIgnored) {
@@ -151,7 +152,7 @@ TEST(Preprocessor, DirectiveInInactiveConditionalBlockSkipped) {
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
 
-  EXPECT_FALSE(pp.HasTimescale());
+  EXPECT_FALSE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, DirectiveInMacroTextProcessedOnExpansion) {
@@ -162,7 +163,7 @@ TEST(Preprocessor, DirectiveInMacroTextProcessedOnExpansion) {
                            "`SET_TIMESCALE\n");
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, DirectiveInUnusedMacroTextNotProcessed) {
@@ -172,7 +173,7 @@ TEST(Preprocessor, DirectiveInUnusedMacroTextNotProcessed) {
       f.mgr.AddFile("<test>", "`define SET_TIMESCALE `timescale 1ns / 1ps\n");
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_FALSE(pp.HasTimescale());
+  EXPECT_FALSE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, BlockCommentStartInStringNotAComment) {
@@ -287,7 +288,7 @@ TEST(Preprocessor, TimescaleOnSingleLine) {
   auto fid = f.mgr.AddFile("<test>", "`timescale 1ns / 1ps\n");
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, BlockCommentEndFollowedByDirective) {
@@ -296,7 +297,7 @@ TEST(Preprocessor, BlockCommentEndFollowedByDirective) {
   auto fid = f.mgr.AddFile("<test>", "/* comment */ `timescale 1ns / 1ps\n");
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, MultilineBlockCommentEndFollowedByDirective) {
@@ -308,7 +309,7 @@ TEST(Preprocessor, MultilineBlockCommentEndFollowedByDirective) {
                            "*/ `timescale 1ns / 1ps\n");
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, CodeAfterTimescaleOnSameLine) {
@@ -317,7 +318,7 @@ TEST(Preprocessor, CodeAfterTimescaleOnSameLine) {
   auto fid = f.mgr.AddFile("<test>", "`timescale 1ns / 1ps int x = 1;\n");
   auto result = pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
   EXPECT_NE(result.find("int x = 1"), std::string::npos);
 }
 
@@ -376,7 +377,7 @@ TEST(Preprocessor, MacroExpansionWithinTimescale) {
   auto fid = f.mgr.AddFile("<test>", "`timescale 1ns / `MY_PREC\n");
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, DirectiveInsideDirectiveArgIsError) {
@@ -435,7 +436,7 @@ TEST(Preprocessor, MultipleDirectivesAllInEffect) {
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_EQ(pp.DefaultNetType(), NetType::kNone);
   EXPECT_TRUE(pp.InCelldefine());
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, DirectiveInRemainderOfAnotherDirective) {
@@ -448,7 +449,7 @@ TEST(Preprocessor, DirectiveInRemainderOfAnotherDirective) {
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_FALSE(pp.InCelldefine());
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, DirectiveAtEndOfFileWithoutNewline) {
@@ -484,7 +485,7 @@ TEST(Preprocessor, DirectiveInNestedConditionalBlocks) {
                            "`endif\n");
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, DirectiveInNestedConditionalInnerUndefined) {
@@ -500,7 +501,7 @@ TEST(Preprocessor, DirectiveInNestedConditionalInnerUndefined) {
                            "`endif\n");
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_FALSE(pp.HasTimescale());
+  EXPECT_FALSE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, DirectiveInElseBranchProcessed) {
@@ -575,7 +576,7 @@ TEST(Preprocessor, EmptyLinesBetweenDirectives) {
   pp.Preprocess(fid);
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_TRUE(pp.InCelldefine());
-  EXPECT_TRUE(pp.HasTimescale());
+  EXPECT_TRUE(NextModuleDirectives(pp, f.mgr).has_timescale);
 }
 
 TEST(Preprocessor, LanguageElementBeforeDirectiveOnSameLine) {
