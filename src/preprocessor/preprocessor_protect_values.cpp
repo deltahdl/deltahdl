@@ -56,10 +56,10 @@ void Preprocessor::ReadProtectDigestBlock(std::string_view text,
   digest_target_ = ProtectDigestTarget();
   std::string block;
   if (!ReadEncodedProtectValue(text, loc, &block)) return;
-  last_digest_block_check_ = CheckProtectDigestBlock(
+  ProtectDigestCheck check = CheckProtectDigestBlock(
       block, target, DigestMethodInEffect(),
       ProtectDigestKeyMethodInEffect(protect_keywords_).value);
-  if (last_digest_block_check_ == ProtectDigestCheck::kAltered) {
+  if (check == ProtectDigestCheck::kAltered) {
     diag_.Error(loc,
                 "protect pragma digest block disagrees with the block it "
                 "follows, so one of the two was altered after encryption",

@@ -325,10 +325,6 @@ class Preprocessor {
 
   std::string_view DigestBlockKeyInEffect() const;
 
-  ProtectDigestCheck LastDigestBlockCheck() const {
-    return last_digest_block_check_;
-  }
-
   ProtectEncoding ProtectEncodingInEffect() const;
 
   uint64_t DefaultDecayTime() const { return default_decay_time_; }
@@ -404,7 +400,6 @@ class Preprocessor {
   std::string data_decrypt_key_;
   std::string digest_decrypt_key_;
   ProtectDigestTarget digest_target_;
-  ProtectDigestCheck last_digest_block_check_ = ProtectDigestCheck::kNotChecked;
 
   uint64_t default_decay_time_ = 0;
   double default_decay_time_real_ = 0.0;

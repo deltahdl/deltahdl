@@ -31,7 +31,6 @@ struct ProtectDigestTarget {
 };
 
 enum class ProtectDigestCheck : uint8_t {
-  kNotChecked,
   kMatched,
   kAltered,
   kUnreadable,
