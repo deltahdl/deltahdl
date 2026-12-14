@@ -178,31 +178,6 @@ TEST(FrameModel, AnotherRelationOrObjectIsNotTheFramesToResolve) {
   EXPECT_TRUE(iter.children.empty());
 }
 
-TEST(FrameModel, ActiveFrameReachedByNullFrameHandle) {
-  VpiContext ctx;
-  EXPECT_EQ(ctx.Handle(vpiFrame, nullptr), nullptr);
-
-  VpiObject frame;
-  frame.type = vpiFrame;
-  ctx.SetActiveFrame(&frame);
-  EXPECT_EQ(ctx.Handle(vpiFrame, nullptr), &frame);
-  EXPECT_EQ(ctx.ActiveFrame(), &frame);
-}
-
-TEST(FrameModel, OnlyOneFrameIsActiveAtATime) {
-  VpiContext ctx;
-
-  VpiObject first;
-  first.type = vpiFrame;
-  VpiObject second;
-  second.type = vpiFrame;
-
-  ctx.SetActiveFrame(&first);
-  ctx.SetActiveFrame(&second);
-
-  EXPECT_EQ(ctx.Handle(vpiFrame, nullptr), &second);
-}
-
 TEST(FrameModel, ValueChangeCallbackOnAutomaticVariableIsRejected) {
   VpiContext ctx;
 

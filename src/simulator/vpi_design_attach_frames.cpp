@@ -134,10 +134,6 @@ const void* FrameThreadOf(SimContext* sim_ctx) {
 
 }  // namespace
 
-void VpiContext::SetActiveFrame(VpiHandle frame) {
-  active_frames_[FrameThreadOf(sim_ctx_)] = frame;
-}
-
 VpiHandle VpiContext::ActiveFrame() const {
   auto found = active_frames_.find(FrameThreadOf(sim_ctx_));
   return found == active_frames_.end() ? nullptr : found->second;

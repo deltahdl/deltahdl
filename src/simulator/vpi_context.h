@@ -245,7 +245,6 @@ class VpiContext {
   void LeaveApplicationRoutine();
   void NoteInteractiveScope(VpiHandle scope);
 
-  void SetActiveFrame(VpiHandle frame);
   VpiHandle ActiveFrame() const;
 
   void SetCurrentSystfCall(VpiHandle call) { current_systf_call_ = call; }
