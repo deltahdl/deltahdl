@@ -61,13 +61,6 @@ int VpiIoDeclDirection(int declared_direction, bool passed_by_reference,
 
 VpiHandle VpiIoDeclExpr(VpiHandle io_decl);
 
-std::vector<VpiRangeDesc> VpiIoDeclRanges(
-    const std::vector<VpiArrayDimension>& dims);
-
-VpiHandle VpiIoDeclLeftRange(const std::vector<VpiArrayDimension>& dims);
-
-VpiHandle VpiIoDeclRightRange(const std::vector<VpiArrayDimension>& dims);
-
 bool VpiIsValidPortType(int port_type);
 
 int VpiPortTypeFromFormal(bool formal_is_interface, bool formal_is_modport);

@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -10,7 +9,6 @@
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_model_helpers2.h"
 #include "simulator/vpi_model_helpers3.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
@@ -72,49 +70,6 @@ TEST(IoDeclModel, InterfaceModportAndVirtualInterfaceHaveNoDirection) {
   EXPECT_EQ(VpiIoDeclDirection(vpiInput, false, false, true), vpiNoDirection);
 }
 
-TEST(IoDeclModel, RangesMatchCorrespondingTypespec) {
-  VpiObject l0, r0, l1, r1;
-  std::vector<VpiArrayDimension> dims(2);
-  dims[0].kind = VpiDimensionKind::kPacked;
-  dims[0].left_expr = &l0;
-  dims[0].right_expr = &r0;
-  dims[0].size = 8;
-  dims[1].kind = VpiDimensionKind::kAssoc;
-  dims[1].left_expr = &l1;
-  dims[1].right_expr = &r1;
-  dims[1].size = 0;
-
-  std::vector<VpiRangeDesc> io_ranges = VpiIoDeclRanges(dims);
-  std::vector<VpiRangeDesc> ts_ranges = VpiTypespecRanges(dims);
-  ASSERT_EQ(io_ranges.size(), ts_ranges.size());
-  for (size_t i = 0; i < io_ranges.size(); ++i) {
-    EXPECT_EQ(io_ranges[i].empty, ts_ranges[i].empty);
-    EXPECT_EQ(io_ranges[i].left_expr, ts_ranges[i].left_expr);
-    EXPECT_EQ(io_ranges[i].right_expr, ts_ranges[i].right_expr);
-    EXPECT_EQ(io_ranges[i].size, ts_ranges[i].size);
-  }
-  EXPECT_EQ(io_ranges[0].left_expr, &l0);
-  EXPECT_TRUE(io_ranges[1].empty);
-}
-
-TEST(IoDeclModel, LeftRightRangeMatchTypespec) {
-  VpiObject l0, r0;
-  std::vector<VpiArrayDimension> packed(1);
-  packed[0].kind = VpiDimensionKind::kPacked;
-  packed[0].left_expr = &l0;
-  packed[0].right_expr = &r0;
-  packed[0].size = 4;
-  EXPECT_EQ(VpiIoDeclLeftRange(packed), VpiTypespecLeftRange(packed));
-  EXPECT_EQ(VpiIoDeclRightRange(packed), VpiTypespecRightRange(packed));
-  EXPECT_EQ(VpiIoDeclLeftRange(packed), &l0);
-  EXPECT_EQ(VpiIoDeclRightRange(packed), &r0);
-
-  std::vector<VpiArrayDimension> dynamic(1);
-  dynamic[0].kind = VpiDimensionKind::kDynamic;
-  EXPECT_EQ(VpiIoDeclLeftRange(dynamic), nullptr);
-  EXPECT_EQ(VpiIoDeclRightRange(dynamic), VpiTypespecRightRange(dynamic));
-}
-
 TEST(IoDeclModel, ExprTraversalAppliesOnlyToIoDecl) {
   EXPECT_EQ(VpiIoDeclExpr(nullptr), nullptr);
 
@@ -124,16 +79,6 @@ TEST(IoDeclModel, ExprTraversalAppliesOnlyToIoDecl) {
   ref_obj.type = vpiRefObj;
   not_io_decl.children.push_back(&ref_obj);
   EXPECT_EQ(VpiIoDeclExpr(&not_io_decl), nullptr);
-}
-
-TEST(IoDeclModel, ScalarIoDeclHasNoRanges) {
-  std::vector<VpiArrayDimension> none;
-  EXPECT_TRUE(VpiIoDeclRanges(none).empty());
-  EXPECT_EQ(VpiIoDeclRanges(none).size(), VpiTypespecRanges(none).size());
-  EXPECT_EQ(VpiIoDeclLeftRange(none), nullptr);
-  EXPECT_EQ(VpiIoDeclRightRange(none), nullptr);
-  EXPECT_EQ(VpiIoDeclLeftRange(none), VpiTypespecLeftRange(none));
-  EXPECT_EQ(VpiIoDeclRightRange(none), VpiTypespecRightRange(none));
 }
 
 class ModportIoDeclsOfARun : public VpiDesignRun {

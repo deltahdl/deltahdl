@@ -132,19 +132,6 @@ VpiHandle VpiIoDeclExpr(VpiHandle io_decl) {
   return nullptr;
 }
 
-std::vector<VpiRangeDesc> VpiIoDeclRanges(
-    const std::vector<VpiArrayDimension>& dims) {
-  return VpiTypespecRanges(dims);
-}
-
-VpiHandle VpiIoDeclLeftRange(const std::vector<VpiArrayDimension>& dims) {
-  return VpiTypespecLeftRange(dims);
-}
-
-VpiHandle VpiIoDeclRightRange(const std::vector<VpiArrayDimension>& dims) {
-  return VpiTypespecRightRange(dims);
-}
-
 bool VpiIsValidPortType(int port_type) {
   return port_type == vpiPort || port_type == vpiInterfacePort ||
          port_type == vpiModportPort;
