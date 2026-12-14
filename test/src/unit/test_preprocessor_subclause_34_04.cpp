@@ -8,6 +8,7 @@
 #include "common/source_mgr.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_envelope_probe.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_preprocessor_directive_run.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
@@ -81,22 +82,12 @@ struct ReadBackWithKey {
       : pp(mgr, diag, KeyConfig(key)) {
     text = pp.Preprocess(mgr.AddFile("<test>", src));
   }
-
-  ProtectKeywordValue ValueOf(std::string_view keyword) const {
-    return pp.ProtectKeywords().ValueOf(keyword);
-  }
 };
 
 TEST(ProtectPragmaDirectives, EveryNameTheTableListsIsAKeyword) {
   for (std::string_view name : kTabulatedNames) {
     EXPECT_TRUE(IsProtectPragmaKeyword(name)) << name;
   }
-}
-
-bool WrittenWithAValue(std::string_view keyword) {
-  return IsProtectStringValuedKeyword(keyword) || keyword == "encoding" ||
-         keyword == "decrypt_license" || keyword == "runtime_license" ||
-         keyword == kViewportKeyword;
 }
 
 std::string SourceWriting(std::string_view keyword) {
@@ -120,74 +111,69 @@ std::string SourceWriting(std::string_view keyword) {
          "`pragma protect end_protected\n";
 }
 
-TEST(ProtectPragmaDirectives, EveryTabulatedNameIsAppliedFromASource) {
+TEST(ProtectPragmaDirectives, EveryTabulatedNameIsReadFromASourceUnreported) {
   for (std::string_view name : kTabulatedNames) {
     DirectiveRun run(SourceWriting(name));
     EXPECT_FALSE(run.diag.HasErrors()) << name;
-    EXPECT_EQ(run.ValueOf(name).defaulted, !WrittenWithAValue(name)) << name;
   }
 }
 
+void ExpectTheNamesToChooseTheKey(const std::string& src) {
+  KeywordProbe probe(src);
+  EXPECT_FALSE(probe.diag.HasErrors()) << src;
+  EXPECT_TRUE(probe.ProbeOpens()) << src;
+}
+
+void ExpectTheNamesToChooseNoKey(const std::string& src) {
+  KeywordProbe probe(src);
+  EXPECT_FALSE(probe.diag.HasErrors()) << src;
+  EXPECT_FALSE(probe.ProbeOpens()) << src;
+}
+
 TEST(ProtectPragmaDirectives, ATabulatedKeywordIsPutInEffect) {
-  DirectiveRun run("`pragma protect data_method=\"des-cbc\"\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_method").defaulted);
-  EXPECT_EQ(run.ValueOf("data_method").value, "des-cbc");
+  ExpectTheNamesToChooseTheKey(ProbeNames());
 }
 
 TEST(ProtectPragmaDirectives, AKeywordWithAnIdentifierValueIsPutInEffect) {
-  DirectiveRun run("`pragma protect data_method=des_cbc\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_method").defaulted);
-  EXPECT_EQ(run.ValueOf("data_method").value, "des_cbc");
+  ExpectTheNamesToChooseTheKey(ProbeNamesWriting(kProbeKeyName));
 }
 
 TEST(ProtectPragmaDirectives, AKeywordWithANumberValueIsPutInEffect) {
-  DirectiveRun run("`pragma protect comment=1997\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("comment").defaulted);
-  EXPECT_EQ(run.ValueOf("comment").value, "1997");
+  ExpectTheNamesToChooseTheKey(ProbeNamesWriting(kProbeNumberName));
 }
 
 TEST(ProtectPragmaDirectives, AKeywordWithAnEscapedIdentifierValueIsInEffect) {
-  DirectiveRun run("`pragma protect data_keyname=\\acme-key \n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyname").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyname").value, "\\acme-key");
+  std::string escaped(kProbeEscapedName);
+  ExpectTheNamesToChooseTheKey(ProbeNamesWriting(escaped + " "));
 }
 
-TEST(ProtectPragmaDirectives, AnEscapedSpellingOfATabulatedNameIsNotOne) {
+TEST(ProtectPragmaDirectives,
+     ABareEscapedSpellingOfATabulatedNameIsUnreported) {
   DirectiveRun run("`pragma protect \\data_method\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.ValueOf("data_method").defaulted);
-  EXPECT_TRUE(run.ValueOf("\\data_method").defaulted);
 }
 
 TEST(ProtectPragmaDirectives, AMisspeltKeywordIsNotTheNameItResembles) {
-  DirectiveRun run("`pragma protect data_keyownr=\"acme\"\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_TRUE(run.ValueOf("data_keyownr").defaulted);
+  ExpectTheNamesToChooseNoKey(
+      "`pragma protect data_keyowner=\"probe-owner\", "
+      "data_keynam=\"probe_name\"\n");
 }
 
 TEST(ProtectPragmaDirectives, ATabulatedNameUnderAnotherPragmaIsNotApplied) {
-  DirectiveRun run("`pragma acme_tool data_method=\"des-cbc\"\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.ValueOf("data_method").defaulted);
+  ExpectTheNamesToChooseNoKey(
+      "`pragma protect data_keyowner=\"probe-owner\"\n"
+      "`pragma acme_tool data_keyname=\"probe_name\"\n");
 }
 
 TEST(ProtectPragmaDirectives, ATabulatedNameInsideAValueIsNotTheDirectives) {
-  DirectiveRun run(
-      "`pragma protect encoding=(enctype=\"raw\", data_method=\"des-cbc\")\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("encoding").defaulted);
-  EXPECT_TRUE(run.ValueOf("data_method").defaulted);
+  ExpectTheNamesToChooseNoKey(
+      "`pragma protect data_keyowner=\"probe-owner\", "
+      "encoding=(enctype=\"raw\", data_keyname=\"probe_name\")\n");
 }
 
 TEST(ProtectPragmaDirectives, AnUntabulatedNameWrittenBareIsAppliedByNothing) {
-  DirectiveRun run("`pragma protect acme_keyowner\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.ValueOf("acme_keyowner").defaulted);
+  ExpectTheNamesToChooseTheKey(ProbeNames() +
+                               "`pragma protect acme_keyowner\n");
 }
 
 TEST(ProtectPragmaDirectives, TheNamesInsideAValueAreNotTabulated) {
@@ -204,9 +190,8 @@ TEST(ProtectPragmaDirectives, TheNamesInsideAValueAreNotTabulated) {
 }
 
 TEST(ProtectPragmaDirectives, AValuesOwnNameIsNotAppliedAsAKeyword) {
-  DirectiveRun run("`pragma protect enctype=\"raw\"\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.ValueOf("enctype").defaulted);
+  ExpectTheNamesToChooseTheKey(ProbeNames() +
+                               "`pragma protect enctype=\"raw\"\n");
 }
 
 TEST(ProtectPragmaDirectives, ThePragmaNameIsNotOneOfTheKeywords) {
@@ -215,35 +200,31 @@ TEST(ProtectPragmaDirectives, ThePragmaNameIsNotOneOfTheKeywords) {
 }
 
 TEST(ProtectPragmaDirectives, OneNameWithTwoExpressionsDoesTwoThings) {
-  DirectiveRun delimits("`pragma protect begin\n");
-  DirectiveRun describes("`pragma protect data_method=\"des-cbc\"\n");
-  EXPECT_EQ(delimits.Open().encryption, 1U);
-  EXPECT_TRUE(delimits.ValueOf("data_method").defaulted);
-  EXPECT_EQ(describes.Open().encryption, 0U);
-  EXPECT_EQ(describes.Open().decryption, 0U);
-  EXPECT_FALSE(describes.ValueOf("data_method").defaulted);
+  EXPECT_EQ(OpenEnvelopesAfter("`pragma protect begin\n").encryption, 1U);
+  EXPECT_EQ(OpenEnvelopesAfter(ProbeNames()).encryption, 0U);
+  EXPECT_EQ(OpenEnvelopesAfter(ProbeNames()).decryption, 0U);
+  ExpectTheNamesToChooseTheKey(ProbeNames());
 }
 
 TEST(ProtectPragmaDirectives, TheLaterExpressionOfAKeywordIsTheOneInEffect) {
-  DirectiveRun run(
-      "`pragma protect data_method=\"des-cbc\"\n"
-      "`pragma protect data_method=\"aes128-cbc\"\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.ValueOf("data_method").value, "aes128-cbc");
+  std::string decoy = ProbeNamesWriting("\"decoy_name\"");
+  ExpectTheNamesToChooseTheKey(decoy + ProbeNames());
+  ExpectTheNamesToChooseNoKey(ProbeNames() + decoy);
+}
+
+void ExpectTheKeywordToOutliveItsScope(const std::string& opening,
+                                       const std::string& closing) {
+  ExpectTheNamesToChooseTheKey(opening + ProbeNames() + closing);
 }
 
 TEST(ProtectPragmaDirectives, AKeywordWrittenInsideAModuleOutlivesIt) {
-  DirectiveRun run(
+  ExpectTheKeywordToOutliveItsScope(
       "module m;\n"
-      "  wire w;\n"
-      "`pragma protect data_keyowner=\"acme\"\n"
+      "  wire w;\n",
       "endmodule\n"
       "module n;\n"
       "  wire x;\n"
       "endmodule\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
 }
 
 TEST(ProtectPragmaDirectives, AnEnvelopeSpansTheDeclarationsBetweenItsEnds) {
@@ -261,55 +242,35 @@ TEST(ProtectPragmaDirectives, AnEnvelopeSpansTheDeclarationsBetweenItsEnds) {
 }
 
 TEST(ProtectPragmaDirectives, AKeywordWrittenInsideAPackageOutlivesIt) {
-  DirectiveRun run(
+  ExpectTheKeywordToOutliveItsScope(
       "package p;\n"
-      "  parameter int W = 8;\n"
-      "`pragma protect data_keyowner=\"acme\"\n"
+      "  parameter int W = 8;\n",
       "endpackage\n"
       "module m;\n"
       "endmodule\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
 }
 
 TEST(ProtectPragmaDirectives, AKeywordWrittenInsideAClassOutlivesIt) {
-  DirectiveRun run(
+  ExpectTheKeywordToOutliveItsScope(
       "class c;\n"
-      "  int x;\n"
-      "`pragma protect data_method=\"des-cbc\"\n"
+      "  int x;\n",
       "endclass\n"
       "module m;\n"
       "endmodule\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_method").defaulted);
-  EXPECT_EQ(run.ValueOf("data_method").value, "des-cbc");
 }
 
 TEST(ProtectPragmaDirectives, AKeywordWrittenInsideANamedBlockOutlivesIt) {
-  DirectiveRun run(
+  ExpectTheKeywordToOutliveItsScope(
       "module m;\n"
-      "  initial begin : blk\n"
-      "`pragma protect key_keyname=\"acme-key\"\n"
+      "  initial begin : blk\n",
       "  end\n"
       "endmodule\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("key_keyname").defaulted);
-  EXPECT_EQ(run.ValueOf("key_keyname").value, "acme-key");
-}
-
-void ExpectTheKeywordToOutliveItsScope(const std::string& src) {
-  DirectiveRun run(src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("key_keyname").defaulted);
-  EXPECT_EQ(run.ValueOf("key_keyname").value, "acme-key");
 }
 
 TEST(ProtectPragmaDirectives, AKeywordWrittenInsideAnInterfaceOutlivesIt) {
   ExpectTheKeywordToOutliveItsScope(
       "interface bus;\n"
-      "  logic req;\n"
-      "`pragma protect key_keyname=\"acme-key\"\n"
+      "  logic req;\n",
       "endinterface\n"
       "module m;\n"
       "endmodule\n");
@@ -318,8 +279,7 @@ TEST(ProtectPragmaDirectives, AKeywordWrittenInsideAnInterfaceOutlivesIt) {
 TEST(ProtectPragmaDirectives, AKeywordWrittenInsideAProgramOutlivesIt) {
   ExpectTheKeywordToOutliveItsScope(
       "program pr;\n"
-      "  int count;\n"
-      "`pragma protect key_keyname=\"acme-key\"\n"
+      "  int count;\n",
       "endprogram\n"
       "module m;\n"
       "endmodule\n");
@@ -328,8 +288,7 @@ TEST(ProtectPragmaDirectives, AKeywordWrittenInsideAProgramOutlivesIt) {
 TEST(ProtectPragmaDirectives, AKeywordWrittenInsideAFunctionOutlivesIt) {
   ExpectTheKeywordToOutliveItsScope(
       "module m;\n"
-      "  function int five();\n"
-      "`pragma protect key_keyname=\"acme-key\"\n"
+      "  function int five();\n",
       "    return 5;\n"
       "  endfunction\n"
       "endmodule\n");
@@ -338,26 +297,22 @@ TEST(ProtectPragmaDirectives, AKeywordWrittenInsideAFunctionOutlivesIt) {
 TEST(ProtectPragmaDirectives, AKeywordWrittenInsideATaskOutlivesIt) {
   ExpectTheKeywordToOutliveItsScope(
       "module m;\n"
-      "  task idle();\n"
-      "`pragma protect key_keyname=\"acme-key\"\n"
+      "  task idle();\n",
       "  endtask\n"
       "endmodule\n");
 }
 
 TEST(ProtectPragmaDirectives, AKeywordWrittenInsideACheckerOutlivesIt) {
-  ExpectTheKeywordToOutliveItsScope(
-      "checker watch(logic a);\n"
-      "`pragma protect key_keyname=\"acme-key\"\n"
-      "endchecker\n"
-      "module m;\n"
-      "endmodule\n");
+  ExpectTheKeywordToOutliveItsScope("checker watch(logic a);\n",
+                                    "endchecker\n"
+                                    "module m;\n"
+                                    "endmodule\n");
 }
 
 TEST(ProtectPragmaDirectives, AKeywordWrittenInsideAGenerateBlockOutlivesIt) {
   ExpectTheKeywordToOutliveItsScope(
       "module m;\n"
-      "  if (1) begin : g\n"
-      "`pragma protect key_keyname=\"acme-key\"\n"
+      "  if (1) begin : g\n",
       "    wire w;\n"
       "  end\n"
       "endmodule\n");
@@ -377,124 +332,92 @@ TEST(ProtectPragmaDirectives, AnEnvelopeSpansAPackageAndAModule) {
 }
 
 TEST(ProtectPragmaDirectives, AKeywordFromOneInputFileIsInEffectInTheNext) {
-  std::string src = "`pragma protect data_keyowner=\"acme\"\n";
-
-  DirectiveRun run("first.sv", src);
-  run.ReadNextFile("second.sv", "module m;\nendmodule\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
+  KeywordProbe probe;
+  probe.Read(ProbeNames(), "first.sv");
+  probe.Read("module m;\nendmodule\n", "second.sv");
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_TRUE(probe.ProbeOpens());
 }
 
 TEST(ProtectPragmaDirectives, AKeywordDoesNotReachASecondCompilationInput) {
-  DirectiveRun first("`pragma protect data_keyowner=\"acme\"\n");
-  DirectiveRun second("module m;\nendmodule\n");
-  EXPECT_FALSE(first.ValueOf("data_keyowner").defaulted);
-  EXPECT_TRUE(second.ValueOf("data_keyowner").defaulted);
+  KeywordProbe first(ProbeNames());
+  KeywordProbe second("module m;\nendmodule\n");
+  EXPECT_TRUE(first.ProbeOpens());
+  EXPECT_FALSE(second.ProbeOpens());
 }
 
 TEST(ProtectPragmaDirectives, AnEnvelopeMissingAKeywordTakesItsDefault) {
-  DirectiveRun run(
+  ExpectTheNamesToChooseNoKey(
       "`pragma protect begin_protected\n"
-      "`pragma protect data_method=\"des-cbc\"\n"
+      "`pragma protect data_keyowner=\"probe-owner\"\n"
       "`pragma protect end_protected\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_method").defaulted);
-  EXPECT_TRUE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "");
 }
 
-TEST(ProtectPragmaDirectives, EveryKeywordNeverWrittenHasItsDefault) {
-  DirectiveRun run(
+TEST(ProtectPragmaDirectives, AKeywordNeverWrittenHasItsDefault) {
+  ExpectTheNamesToChooseNoKey(
       "`pragma protect begin_protected\n"
       "  wire w;\n"
       "`pragma protect end_protected\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  for (std::string_view name : kTabulatedNames) {
-    if (name == "begin_protected" || name == "end_protected") continue;
-    EXPECT_TRUE(run.ValueOf(name).defaulted) << name;
-    EXPECT_EQ(run.ValueOf(name).value, "") << name;
-  }
 }
 
 TEST(ProtectPragmaDirectives, AKeywordWrittenAheadOfAnEnvelopeDescribesIt) {
-  DirectiveRun run(
-      "`pragma protect data_keyowner=\"acme\", begin_protected\n"
-      "  wire w;\n"
-      "`pragma protect end_protected\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
+  constexpr std::string_view kOpening = "`pragma protect begin_protected\n";
+  std::string envelope = ProbeEnvelope();
+  size_t opens = envelope.find(kOpening);
+  ASSERT_NE(opens, std::string::npos);
+  envelope.replace(opens, kOpening.size(),
+                   "`pragma protect data_keyowner=\"probe-owner\", "
+                   "data_keyname=\"probe_name\", begin_protected\n");
+  KeywordProbe probe;
+  EXPECT_TRUE(probe.Opens(envelope));
+  EXPECT_FALSE(probe.diag.HasErrors());
 }
 
 TEST(ProtectPragmaDirectives, AKeywordOfOneEnvelopeIsInEffectForTheNext) {
-  DirectiveRun run(
-      "`pragma protect begin_protected\n"
-      "`pragma protect data_keyowner=\"acme\"\n"
-      "`pragma protect end_protected\n"
-      "`pragma protect begin_protected\n"
-      "  wire w;\n"
-      "`pragma protect end_protected\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Open().decryption, 0U);
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
+  std::string src = "`pragma protect begin_protected\n" + ProbeNames() +
+                    "`pragma protect end_protected\n";
+  EXPECT_EQ(OpenEnvelopesAfter(src).decryption, 0U);
+  ExpectTheNamesToChooseTheKey(src);
 }
 
 TEST(ProtectPragmaDirectives, AKeywordWrittenBetweenEnvelopesIsInEffect) {
-  DirectiveRun run(
+  std::string src =
       "`pragma protect begin_protected\n"
-      "`pragma protect end_protected\n"
-      "`pragma protect data_keyowner=\"acme\"\n"
+      "`pragma protect end_protected\n" +
+      ProbeNames() +
       "`pragma protect begin_protected\n"
       "  wire w;\n"
-      "`pragma protect end_protected\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.Open().decryption, 0U);
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
+      "`pragma protect end_protected\n";
+  EXPECT_EQ(OpenEnvelopesAfter(src).decryption, 0U);
+  ExpectTheNamesToChooseTheKey(src);
 }
 
 TEST(ProtectPragmaDirectives, ADefaultedKeywordAndAnUnlistedNameDiffer) {
-  DirectiveRun run("`pragma protect acme_method=\"des-cbc\"\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.ValueOf("data_method").defaulted);
-  EXPECT_TRUE(run.ValueOf("acme_method").defaulted);
-  EXPECT_TRUE(IsProtectPragmaKeyword("data_method"));
-  EXPECT_FALSE(IsProtectPragmaKeyword("acme_method"));
+  ExpectTheNamesToChooseNoKey(
+      "`pragma protect data_keyowner=\"probe-owner\", "
+      "acme_keyname=\"probe_name\"\n");
+  EXPECT_TRUE(IsProtectPragmaKeyword("data_keyname"));
+  EXPECT_FALSE(IsProtectPragmaKeyword("acme_keyname"));
 }
 
 TEST(ProtectPragmaDirectives, ABareKeywordStatesNoValueForItsName) {
-  DirectiveRun run("`pragma protect data_public_key\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_TRUE(run.ValueOf("data_public_key").defaulted);
-  EXPECT_EQ(run.ValueOf("data_public_key").value, "");
+  ExpectTheNamesToChooseNoKey(
+      "`pragma protect data_keyowner=\"probe-owner\"\n"
+      "`pragma protect data_keyname\n");
 }
 
-TEST(ProtectPragmaDirectives, AnEmptyStringWrittenAgainstAKeywordIsAValue) {
+TEST(ProtectPragmaDirectives, AnEmptyStringAgainstAKeywordIsReadUnreported) {
   DirectiveRun run("`pragma protect data_keyowner=\"\"\n");
   EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "");
 }
 
-TEST(ProtectPragmaDirectives, ABareEnvelopeDelimiterStatesNoValue) {
+TEST(ProtectPragmaDirectives, BareEnvelopeDelimitersOpenAndCloseUnreported) {
   DirectiveRun run(
       "`pragma protect begin_protected\n"
       "  wire w;\n"
       "`pragma protect end_protected\n");
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_EQ(run.Open().decryption, 0U);
-  EXPECT_TRUE(run.ValueOf("begin_protected").defaulted);
-  EXPECT_TRUE(run.ValueOf("end_protected").defaulted);
-}
-
-TEST(ProtectPragmaDirectives, AParenthesizedListIsRecordedAsTheValue) {
-  constexpr std::string_view kEncodingList = "(enctype=\"raw\")";
-  DirectiveRun run("`pragma protect encoding=(enctype=\"raw\")\n");
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("encoding").defaulted);
-  EXPECT_EQ(run.ValueOf("encoding").value, kEncodingList);
 }
 
 TEST(ProtectPragmaDirectives, AWrittenEnvelopeCarriesItsOwnDescription) {

@@ -5,6 +5,7 @@
 #include <string>
 
 #include "helpers_envelope_probe.h"
+#include "helpers_keyword_probe.h"
 #include "helpers_preprocessor_directive_run.h"
 
 using namespace delta;
@@ -32,30 +33,30 @@ struct IncludeTestDir {
 
 TEST(ProtectPragmaDirectives, AKeywordFromAnIncludedFileSurvivesTheInclude) {
   IncludeTestDir tmp("keyword_from_include");
-  tmp.WriteFile("keys.svh", "`pragma protect data_keyowner=\"acme\"\n");
+  tmp.WriteFile("keys.svh", ProbeNames());
   std::string src =
       "`include \"keys.svh\"\n"
       "module m;\n"
       "endmodule\n";
 
-  DirectiveRun run(tmp.TopPath(), src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
-  EXPECT_NE(run.text.find("module m;"), std::string::npos);
+  KeywordProbe probe;
+  probe.Read(src, tmp.TopPath());
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_NE(probe.text.find("module m;"), std::string::npos);
+  EXPECT_TRUE(probe.ProbeOpens());
 }
 
 TEST(ProtectPragmaDirectives, AKeywordReachesIntoTheFileItIncludes) {
   IncludeTestDir tmp("keyword_into_include");
-  tmp.WriteFile("keys.svh", "`pragma protect data_method=\"des-cbc\"\n");
+  tmp.WriteFile("keys.svh", "`pragma protect data_keyname=\"probe_name\"\n");
   std::string src =
-      "`pragma protect data_keyowner=\"acme\"\n"
+      "`pragma protect data_keyowner=\"probe-owner\"\n"
       "`include \"keys.svh\"\n";
 
-  DirectiveRun run(tmp.TopPath(), src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
-  EXPECT_EQ(run.ValueOf("data_method").value, "des-cbc");
+  KeywordProbe probe;
+  probe.Read(src, tmp.TopPath());
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_TRUE(probe.ProbeOpens());
 }
 
 TEST(ProtectPragmaDirectives, AnEnvelopeOpenedBeforeAnIncludeClosesInsideIt) {
@@ -93,17 +94,17 @@ TEST(ProtectPragmaDirectives, AnEnvelopeOpenedInsideAnIncludeClosesAfterIt) {
 
 TEST(ProtectPragmaDirectives, AKeywordFromAFileIncludedTwoDeepSurvives) {
   IncludeTestDir tmp("keyword_two_deep");
-  tmp.WriteFile("leaf.svh", "`pragma protect data_keyowner=\"acme\"\n");
+  tmp.WriteFile("leaf.svh", ProbeNames());
   tmp.WriteFile("mid.svh", "`include \"leaf.svh\"\n");
   std::string src =
       "`include \"mid.svh\"\n"
       "module m;\n"
       "endmodule\n";
 
-  DirectiveRun run(tmp.TopPath(), src);
-  EXPECT_FALSE(run.diag.HasErrors());
-  EXPECT_FALSE(run.ValueOf("data_keyowner").defaulted);
-  EXPECT_EQ(run.ValueOf("data_keyowner").value, "acme");
+  KeywordProbe probe;
+  probe.Read(src, tmp.TopPath());
+  EXPECT_FALSE(probe.diag.HasErrors());
+  EXPECT_TRUE(probe.ProbeOpens());
 }
 
 }  // namespace

@@ -12,16 +12,26 @@
 using namespace delta;
 
 inline constexpr std::string_view kProbeOwner = "probe-owner";
-inline constexpr std::string_view kProbeKeyName = "probe-name";
+inline constexpr std::string_view kProbeKeyName = "probe_name";
+inline constexpr std::string_view kProbeNumberName = "1997";
+inline constexpr std::string_view kProbeEscapedName = "\\probe-esc";
+inline constexpr std::string_view kDecoyKeyName = "decoy_name";
 inline constexpr std::string_view kProbeKey = "probe-key-7f31c";
+inline constexpr std::string_view kDecoyKey = "decoy-key-55e1d";
 inline constexpr std::string_view kProbeDesign =
     "module keyword_probe_m; endmodule";
 
-inline std::string ProbeNames() {
+inline std::string ProbeNamesWriting(std::string_view written_name) {
   std::string names = "`pragma protect data_keyowner=\"";
-  names.append(kProbeOwner).append("\", data_keyname=\"");
-  names.append(kProbeKeyName).append("\"\n");
+  names.append(kProbeOwner).append("\", data_keyname=");
+  names.append(written_name).append("\n");
   return names;
+}
+
+inline std::string ProbeNames() {
+  std::string quoted = "\"";
+  quoted.append(kProbeKeyName).append("\"");
+  return ProbeNamesWriting(quoted);
 }
 
 inline std::string ProbeEnvelope() {
@@ -31,8 +41,13 @@ inline std::string ProbeEnvelope() {
 }
 
 inline PreprocConfig HoldingTheProbeKey(PreprocConfig config = {}) {
-  config.protect_keys.Add({std::string(kProbeOwner), std::string(kProbeKeyName),
-                           std::string(kProbeKey)});
+  for (std::string_view name :
+       {kProbeKeyName, kProbeNumberName, kProbeEscapedName}) {
+    config.protect_keys.Add(
+        {std::string(kProbeOwner), std::string(name), std::string(kProbeKey)});
+  }
+  config.protect_keys.Add({std::string(kProbeOwner), std::string(kDecoyKeyName),
+                           std::string(kDecoyKey)});
   return config;
 }
 
@@ -46,12 +61,14 @@ struct KeywordProbe {
 
   explicit KeywordProbe(const std::string& src) : KeywordProbe() { Read(src); }
 
-  void Read(const std::string& src) {
-    text += pp.Preprocess(mgr.AddFile("<test>", src));
+  void Read(const std::string& src, const std::string& path = "<test>") {
+    text += pp.Preprocess(mgr.AddFile(path, src));
   }
 
-  bool ProbeOpens() {
-    std::string opened = pp.Preprocess(mgr.AddFile("<probe>", ProbeEnvelope()));
+  bool Opens(const std::string& envelope) {
+    std::string opened = pp.Preprocess(mgr.AddFile("<probe>", envelope));
     return opened.find(kProbeDesign) != std::string::npos;
   }
+
+  bool ProbeOpens() { return Opens(ProbeEnvelope()); }
 };
