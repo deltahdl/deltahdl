@@ -106,6 +106,22 @@ std::string SignedEnvelope(const std::string& described) {
   return envelope;
 }
 
+std::string CarriesTheDigestKey() {
+  std::string text = "`pragma protect digest_decrypt_key\n";
+  text.append(EncodeProtectValue(kDigestKey, DefaultProtectEncoding()));
+  text.append("\n");
+  return text;
+}
+
+void ExpectTheDigestToAgree(const std::string& envelope) {
+  ReadUnderKeys run(envelope, TheBlockKey());
+  EXPECT_TRUE(run.Holds(kSealedDesign)) << run.text;
+  EXPECT_FALSE(ReportsAnAlteredDigest(run.diag)) << envelope;
+  std::string altered = WithItsLastDigestAltered(envelope, kDigestKey);
+  ReadUnderKeys altered_run(altered, TheBlockKey());
+  EXPECT_TRUE(ReportsTheLastDigestAltered(altered_run.diag, altered));
+}
+
 std::string UnsignedEnvelope(const std::string& described) {
   std::string envelope =
       EncryptingRun(RequestsDigest() + UnsignedRegion(described), kExchangeKey);
@@ -328,14 +344,13 @@ TEST(ProtectDigestMethodDecryptionInput, AReaderWithoutTheKeyReachesNone) {
 }
 
 TEST(ProtectDigestMethodDecryptionInput, TheDigestAgreesUnderTheStatedOne) {
-  ReadUnderKeys run(SignedEnvelope(Writes(kIdentifierKeyword, kStated)),
-                    TheBlockKey());
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
+  ExpectTheDigestToAgree(SignedEnvelope(Writes(kIdentifierKeyword, kStated) +
+                                        CarriesTheDigestKey()));
 }
 
 TEST(ProtectDigestMethodDecryptionInput, TheDigestAgreesUnderTheDefaultToo) {
-  ReadUnderKeys run(ThroughEndProtected(SignedEnvelope("")), TheBlockKey());
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
+  ExpectTheDigestToAgree(
+      ThroughEndProtected(SignedEnvelope(CarriesTheDigestKey())));
 }
 
 TEST(ProtectDigestMethodDecryptionInput, AnUnprovidedOneRegeneratesNoDigest) {
