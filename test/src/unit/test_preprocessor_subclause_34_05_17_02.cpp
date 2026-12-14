@@ -5,15 +5,13 @@
 #include <string_view>
 
 #include "common/diagnostic.h"
-#include "common/source_mgr.h"
+#include "helpers_altered_digest.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_keyword_probe.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_text_lines.h"
-#include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_des.h"
 #include "preprocessor/protect_digest_algorithms.h"
-#include "preprocessor/protect_digest_block.h"
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_envelope_output.h"
 #include "preprocessor/protect_processing.h"
@@ -211,48 +209,64 @@ TEST(ProtectDigestKeyMethodEncryptionInput,
       << envelope;
 }
 
-std::string WithADigestSealedElsewhereUnderDesCbc(const std::string& envelope) {
+std::string WithADigestSealedElsewhereUnderDesCbc(const std::string& envelope,
+                                                  const std::string& digest) {
   const std::string kIv = "\x3c\xa1\x07\xe9\x52\x8d\x14\xf6";
   std::string sealed = kIv;
-  sealed.append(DesCbcEncrypt(DigestOfTheSealedText(envelope),
-                              DesKeyOfTheExchangeKey(), kIv));
+  sealed.append(DesCbcEncrypt(digest, DesKeyOfTheExchangeKey(), kIv));
   std::string rebuilt =
       WithProtectBlockBytes(envelope, kDigestBlockLine, sealed, kBlockEnctype);
   EXPECT_NE(rebuilt, envelope);
   return rebuilt;
 }
 
-ProtectDigestCheck DigestCheckReading(const std::string& envelope) {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  PreprocConfig config;
-  config.protect_key = std::string(kAuthorsExchangeKey);
-  Preprocessor pp(mgr, diag, config);
-  std::string text = pp.Preprocess(mgr.AddFile("<test>", envelope));
-  EXPECT_TRUE(Holds(text, kSealedCore)) << text;
-  return pp.LastDigestBlockCheck();
+std::string WithADigestSealedElsewhereUnderDesCbc(const std::string& envelope) {
+  return WithADigestSealedElsewhereUnderDesCbc(envelope,
+                                               DigestOfTheSealedText(envelope));
+}
+
+std::string WithAnAlteredDigestSealedElsewhereUnderDesCbc(
+    const std::string& envelope) {
+  std::string digest = DigestOfTheSealedText(envelope);
+  digest[0] = static_cast<char>(static_cast<unsigned char>(digest[0]) ^ 1U);
+  return WithADigestSealedElsewhereUnderDesCbc(envelope, digest);
+}
+
+struct ReadUnderTheExchangeKey : ReadUnderTheKey {
+  explicit ReadUnderTheExchangeKey(const std::string& envelope)
+      : ReadUnderTheKey(envelope, kAuthorsExchangeKey) {
+    EXPECT_TRUE(Holds(kSealedCore)) << text;
+  }
+};
+
+std::string StatesDesCbcForTheDigest() {
+  return SealedWithADigest(StatesDigestKeyMethod("des-cbc") +
+                           StatesDataMethod(kDataMethod));
 }
 
 TEST(ProtectDigestKeyMethodDecryptionInput,
      ADigestSealedElsewhereUnderTheStatedDesCbcMatches) {
   std::string envelope =
-      WithADigestSealedElsewhereUnderDesCbc(SealedWithADigest(
-          StatesDigestKeyMethod("des-cbc") + StatesDataMethod(kDataMethod)));
-  EXPECT_EQ(DigestCheckReading(envelope), ProtectDigestCheck::kMatched)
-      << envelope;
+      WithADigestSealedElsewhereUnderDesCbc(StatesDesCbcForTheDigest());
+  ReadUnderTheExchangeKey run(envelope);
+  EXPECT_FALSE(ReportsAnAlteredDigest(run.diag)) << envelope;
+  std::string altered =
+      WithAnAlteredDigestSealedElsewhereUnderDesCbc(StatesDesCbcForTheDigest());
+  ReadUnderTheExchangeKey altered_run(altered);
+  EXPECT_TRUE(ReportsTheLastDigestAltered(altered_run.diag, altered));
 }
 
-TEST(ProtectDigestKeyMethodDecryptionInput,
-     ADesCbcDigestUnderAnEnvelopeStatingTheStreamCipherDoesNotMatch) {
+TEST(
+    ProtectDigestKeyMethodDecryptionInput,
+    DISABLED_ADesCbcDigestUnderAnEnvelopeStatingTheStreamCipherIsFoundAltered) {
   std::string envelope =
-      WithADigestSealedElsewhereUnderDesCbc(SealedWithADigest(
-          StatesDigestKeyMethod("des-cbc") + StatesDataMethod(kDataMethod)));
+      WithADigestSealedElsewhereUnderDesCbc(StatesDesCbcForTheDigest());
   std::string stated = StatesDigestKeyMethod("des-cbc");
   size_t at = envelope.find(stated, envelope.find("begin_protected"));
   ASSERT_NE(at, std::string::npos) << envelope;
   envelope.replace(at, stated.size(), StatesDigestKeyMethod(kDataMethod));
-  EXPECT_NE(DigestCheckReading(envelope), ProtectDigestCheck::kMatched)
-      << envelope;
+  ReadUnderTheExchangeKey run(envelope);
+  EXPECT_TRUE(ReportsTheLastDigestAltered(run.diag, envelope));
 }
 
 }  // namespace

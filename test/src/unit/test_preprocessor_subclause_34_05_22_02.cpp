@@ -8,6 +8,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_protect_encoding.h"
+#include "helpers_altered_digest.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_protect_keys.h"
@@ -136,9 +137,15 @@ struct ReadEnvelope {
   explicit ReadEnvelope(const std::string& src) {
     text = pp.Preprocess(mgr.AddFile("<test>", src));
   }
-
-  ProtectDigestCheck DigestCheck() const { return pp.LastDigestBlockCheck(); }
 };
+
+::testing::AssertionResult ReportsItsLastDigestAltered(
+    const std::string& envelope, std::string_view cipher = {}) {
+  std::string altered =
+      WithItsLastDigestAltered(envelope, kEncodingExchangeKey, cipher);
+  ReadEnvelope run(altered);
+  return ReportsTheLastDigestAltered(run.diag, altered);
+}
 
 TEST(ProtectDigestBlockEncryptionInput, ARequestOutsideAProtectedBlockAsks) {
   EXPECT_TRUE(Holds(TwoKeyBlockEnvelope(kDigestBlockLine), kDigestBlockLine));
@@ -163,7 +170,7 @@ TEST(ProtectDigestBlockEncryptionInput, ARequestInsideTheRegionStaysOutOfIt) {
   EXPECT_FALSE(run.diag.HasErrors()) << run.text;
   EXPECT_TRUE(Holds(run.text, kDesign)) << envelope;
   EXPECT_FALSE(Holds(run.text, kDigestBlockLine)) << run.text;
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched) << envelope;
+  EXPECT_TRUE(ReportsItsLastDigestAltered(envelope));
 }
 
 TEST(ProtectDigestBlockEncryptionOutput, EachBlockGeneratedGetsItsOwnDigest) {
@@ -190,7 +197,8 @@ TEST(ProtectDigestBlockEncryptionOutput, TheDigestIsUnderTheRegionsDataCipher) {
       << envelope;
   EXPECT_EQ(carried, DigestOf(kDesign));
   ReadEnvelope run(envelope);
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
+  EXPECT_FALSE(ReportsAnAlteredDigest(run.diag)) << run.text;
+  EXPECT_TRUE(ReportsItsLastDigestAltered(envelope, kDesCbcMethod));
 }
 
 TEST(ProtectDigestBlockEncryptionOutput, ARegionAskingForNoneGetsNoneAtAll) {
@@ -223,11 +231,12 @@ TEST(ProtectDigestBlockEncryptionOutput, TheDigestIsCountedAsAValueOfItsOwn) {
 }
 
 TEST(ProtectDigestBlockDecryptionInput, ADigestOfTheBlockItFollowsAgrees) {
-  ReadEnvelope run(
+  std::string src =
       EnvelopeCarrying(DataBlockHolding(kEncodingSealedDesign) +
-                       DigestBlockVouchingFor(kEncodingSealedDesign)));
+                       DigestBlockVouchingFor(kEncodingSealedDesign));
+  ReadEnvelope run(src);
   EXPECT_FALSE(run.diag.HasErrors()) << run.text;
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
+  EXPECT_TRUE(ReportsItsLastDigestAltered(src));
 }
 
 TEST(ProtectDigestBlockDecryptionInput, ADigestOnSeveralLinesStillAgrees) {
@@ -239,14 +248,16 @@ TEST(ProtectDigestBlockDecryptionInput, ADigestOnSeveralLinesStillAgrees) {
 
   ReadEnvelope run(broken);
   EXPECT_FALSE(run.diag.HasErrors()) << run.text;
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
+  std::string altered = WithBlockBrokenIntoLines(
+      WithItsLastDigestAltered(src, kEncodingExchangeKey), kDigestBlockLine, 3);
+  ReadEnvelope altered_run(altered);
+  EXPECT_TRUE(ReportsTheLastDigestAltered(altered_run.diag, altered));
 }
 
 TEST(ProtectDigestBlockDecryptionInput, ADigestOfOtherTextIsReported) {
   std::string src = EnvelopeCarrying(DataBlockHolding(kEncodingSealedDesign) +
                                      DigestBlockVouchingFor(kSecondDesign));
   ReadEnvelope run(src);
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kAltered);
   EXPECT_TRUE(ReportedError(run.diag.Diagnostics(),
                             "digest block disagrees with the block it follows",
                             LineHolding(src, LineAfter(src, kDigestBlockLine)),
@@ -258,7 +269,7 @@ TEST(ProtectDigestBlockDecryptionInput, ADigestNotInTheSchemeChecksNothing) {
       EnvelopeCarrying(DataBlockHolding(kEncodingSealedDesign) +
                        std::string(kDigestBlockLine) + "not a block\n");
   ReadEnvelope run(src);
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kNotChecked);
+  EXPECT_FALSE(ReportsAnAlteredDigest(run.diag)) << run.text;
   EXPECT_TRUE(ReportedError(
       run.diag.Diagnostics(),
       "protect pragma value is not written in the encoding in effect",
@@ -270,7 +281,6 @@ TEST(ProtectDigestBlockDecryptionInput, ADirectiveAfterTheKeywordIsNoDigest) {
                                     std::string(kDigestBlockLine) +
                                     "`pragma protect author=\"after\"\n"));
   EXPECT_FALSE(run.diag.HasErrors()) << run.text;
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kNotChecked);
   EXPECT_TRUE(Holds(run.text, kEncodingSealedDesign)) << run.text;
 }
 
@@ -280,15 +290,13 @@ TEST(ProtectDigestBlockDecryptionInput, ASecondDigestFollowsNoBlockOfItsOwn) {
                        DigestBlockVouchingFor(kEncodingSealedDesign) +
                        DigestBlockVouchingFor(kSecondDesign)));
   EXPECT_FALSE(run.diag.HasErrors()) << run.text;
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
 }
 
 TEST(ProtectDigestBlockDecryptionInput,
      ADigestReachesNoBlockOfAnotherEnvelope) {
-  ReadEnvelope run(
-      EnvelopeCarrying(DataBlockHolding(kEncodingSealedDesign)) +
-      EnvelopeCarrying(DigestBlockVouchingFor(kEncodingSealedDesign)));
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kNotChecked);
+  ReadEnvelope run(EnvelopeCarrying(DataBlockHolding(kEncodingSealedDesign)) +
+                   EnvelopeCarrying(DigestBlockVouchingFor(kSecondDesign)));
+  EXPECT_FALSE(ReportsAnAlteredDigest(run.diag)) << run.text;
 }
 
 TEST(ProtectDigestBlockDecryptionInput,

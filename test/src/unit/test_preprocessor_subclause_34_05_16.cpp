@@ -6,10 +6,10 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_altered_digest.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_digest_block.h"
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_keywords.h"
 
@@ -114,8 +114,6 @@ struct ReadUnderKeys {
     return pp.DigestBlockKeyInEffect();
   }
 
-  ProtectDigestCheck DigestCheck() const { return pp.LastDigestBlockCheck(); }
-
   bool Holds(std::string_view needle) const {
     return text.find(needle) != std::string::npos;
   }
@@ -127,6 +125,17 @@ std::string EncryptedUnderNames(const std::string& src,
 }
 
 std::string RequestsDigest() { return "`pragma protect digest_block\n"; }
+
+void ExpectTheDigestCheckedUnder(const std::string& encrypted,
+                                 const ProtectKeyList& keys,
+                                 std::string_view sealed_under) {
+  ReadUnderKeys run(encrypted, keys);
+  EXPECT_TRUE(run.Holds("module sealed_m")) << run.text;
+  EXPECT_FALSE(ReportsAnAlteredDigest(run.diag)) << encrypted;
+  std::string altered = WithItsLastDigestAltered(encrypted, sealed_under);
+  ReadUnderKeys altered_run(altered, keys);
+  EXPECT_TRUE(ReportsTheLastDigestAltered(altered_run.diag, altered));
+}
 
 std::string Encrypted(const std::string& src) {
   return EncryptingRun(src, kDataKey);
@@ -445,9 +454,7 @@ TEST(ProtectDigestKeyownerEncryptionInput, TheEntityNamedSelectsTheDigestKey) {
   std::string encrypted =
       EncryptedUnderNames(RequestsDigest() + Region(described, kSealedDesign),
                           KeysForDataAndDigest());
-  ReadUnderKeys run(encrypted, KeysForDataAndDigest());
-  EXPECT_TRUE(run.Holds("module sealed_m"));
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
+  ExpectTheDigestCheckedUnder(encrypted, KeysForDataAndDigest(), kDigestKey);
 }
 
 TEST(ProtectDigestKeyownerEncryptionInput, ARegionNamingNoneKeepsTheDataKey) {
@@ -456,9 +463,7 @@ TEST(ProtectDigestKeyownerEncryptionInput, ARegionNamingNoneKeepsTheDataKey) {
   std::string encrypted =
       EncryptedUnderNames(RequestsDigest() + Region(described, kSealedDesign),
                           KeysForDataAndDigest());
-  ReadUnderKeys run(encrypted, KeysForDataAndDigest());
-  EXPECT_TRUE(run.Holds("module sealed_m"));
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
+  ExpectTheDigestCheckedUnder(encrypted, KeysForDataAndDigest(), kDataKey);
 }
 
 TEST(ProtectDigestKeyownerEncryptionInput, AnEmptyStringNamesNoPartyEither) {
@@ -469,9 +474,8 @@ TEST(ProtectDigestKeyownerEncryptionInput, AnEmptyStringNamesNoPartyEither) {
   std::string encrypted =
       EncryptedUnderNames(RequestsDigest() + Region(described, kSealedDesign),
                           KeysBothUnderTheDataParty());
-  ReadUnderKeys run(encrypted, KeysBothUnderTheDataParty());
-  EXPECT_TRUE(run.Holds("module sealed_m"));
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
+  ExpectTheDigestCheckedUnder(encrypted, KeysBothUnderTheDataParty(),
+                              kDigestKey);
 }
 
 TEST(ProtectDigestKeyownerEncryptionInput, AnEntityWithNoKeysSelectsNothing) {
@@ -482,9 +486,7 @@ TEST(ProtectDigestKeyownerEncryptionInput, AnEntityWithNoKeysSelectsNothing) {
   std::string encrypted =
       EncryptedUnderNames(RequestsDigest() + Region(described, kSealedDesign),
                           KeysForDataAndDigest());
-  ReadUnderKeys run(encrypted, KeysForDataAndDigest());
-  EXPECT_TRUE(run.Holds("module sealed_m"));
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
+  ExpectTheDigestCheckedUnder(encrypted, KeysForDataAndDigest(), kDataKey);
 }
 
 std::string Announces(std::string_view keyword, std::string_view value) {

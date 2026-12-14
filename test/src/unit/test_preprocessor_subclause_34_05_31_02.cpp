@@ -6,6 +6,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_altered_digest.h"
 #include "helpers_keyword_probe.h"
 #include "helpers_protect_region.h"
 #include "helpers_reported_error.h"
@@ -226,7 +227,8 @@ constexpr std::string_view kDataBlockKey = "opens-the-data-of-this-one";
 
 constexpr std::string_view kVouchedDesign = "module vouched_m; endmodule\n";
 
-std::string VouchedForUnderTheDigestKey(std::string_view between) {
+std::string VouchedFor(std::string_view between,
+                       std::string_view sealed_under) {
   ProtectEncoding encoding = DefaultProtectEncoding();
   std::string text = "`pragma protect begin_protected\n";
   text.append("`pragma protect digest_decrypt_key\n");
@@ -238,7 +240,7 @@ std::string VouchedForUnderTheDigestKey(std::string_view between) {
   ProtectDigestBlockPolicy policy;
   policy.requested = true;
   policy.method = std::string(kDefaultDigestMethod);
-  policy.key = std::string(kDigestSessionKey);
+  policy.key = std::string(sealed_under);
   text.append(ProtectDigestBlockDirectives(kVouchedDesign, policy, encoding));
   text.append("`pragma protect end_protected\n");
   return text;
@@ -260,19 +262,25 @@ struct ReadHoldingTheBlockKey {
     config.protect_key = std::string(kDataBlockKey);
     return config;
   }
-
-  ProtectDigestCheck DigestCheck() const { return pp.LastDigestBlockCheck(); }
 };
 
+void ExpectTheDigestCheckedUnder(std::string_view between,
+                                 std::string_view sealed_under) {
+  std::string envelope = VouchedFor(between, sealed_under);
+  ReadHoldingTheBlockKey run(envelope);
+  EXPECT_TRUE(Holds(run.text, kVouchedDesign)) << run.text;
+  EXPECT_FALSE(ReportsAnAlteredDigest(run.diag)) << envelope;
+  std::string altered = WithItsLastDigestAltered(envelope, sealed_under);
+  ReadHoldingTheBlockKey altered_run(altered);
+  EXPECT_TRUE(ReportsTheLastDigestAltered(altered_run.diag, altered));
+}
+
 TEST(ProtectResetDescription, TheDigestSessionKeyGoesBackToo) {
-  ReadHoldingTheBlockKey run(
-      VouchedForUnderTheDigestKey("`pragma protect reset\n"));
-  EXPECT_NE(run.DigestCheck(), ProtectDigestCheck::kMatched);
+  ExpectTheDigestCheckedUnder("`pragma protect reset\n", kDataBlockKey);
 }
 
 TEST(ProtectResetDescription, WithoutItThatDigestKeyOpensTheDigest) {
-  ReadHoldingTheBlockKey run(VouchedForUnderTheDigestKey(""));
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
+  ExpectTheDigestCheckedUnder("", kDigestSessionKey);
 }
 
 TEST(ProtectResetDescription, TheResetPragmasTakeTheNamesAwayWhenEncrypting) {

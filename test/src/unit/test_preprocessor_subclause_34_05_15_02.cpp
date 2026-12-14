@@ -7,6 +7,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_altered_digest.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_reported_error.h"
@@ -139,7 +140,10 @@ TEST(ProtectDataBlockDescription, TheDirectiveEndingABlockStillTakesEffect) {
   ReadKeepingTheComparison run(broken);
   EXPECT_FALSE(run.diag.HasErrors()) << run.text;
   EXPECT_NE(run.text.find(kSealedDesign), std::string::npos) << run.text;
-  EXPECT_EQ(run.pp.LastDigestBlockCheck(), ProtectDigestCheck::kMatched);
+  std::string altered =
+      WithItsLastDigestAltered(broken, kRegionKey, {}, kNamedScheme);
+  ReadKeepingTheComparison altered_run(altered);
+  EXPECT_TRUE(ReportsTheLastDigestAltered(altered_run.diag, altered));
 }
 
 TEST(ProtectDataBlockDescription, TheEncodedCharactersAreWhatIsReversed) {

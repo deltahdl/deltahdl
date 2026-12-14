@@ -8,10 +8,10 @@
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
 #include "fixture_protect_encoding.h"
+#include "helpers_altered_digest.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_digest_block.h"
 
 using namespace delta;
 
@@ -46,13 +46,18 @@ TEST_F(ProtectDigestBlockSyntaxTest,
   EXPECT_NE(result.find("endmodule"), std::string::npos);
 }
 
-std::string EnvelopeAnnouncing(std::string_view announced) {
-  std::string envelope = EnvelopeAround(kDigestBlockLine);
-  size_t at = envelope.find(kDigestBlockLine);
+std::string Announcing(std::string envelope, std::string_view announced) {
+  size_t at = envelope.rfind(kDigestBlockLine);
   EXPECT_NE(at, std::string::npos) << envelope;
-  std::string rewritten = envelope;
-  rewritten.replace(at, kDigestBlockLine.size(), announced);
-  return rewritten;
+  if (at == std::string::npos) return envelope;
+  envelope.replace(at, kDigestBlockLine.size(), announced);
+  return envelope;
+}
+
+std::string AlteredEnvelopeAnnouncing(std::string_view announced) {
+  return Announcing(WithItsLastDigestAltered(EnvelopeAround(kDigestBlockLine),
+                                             kEncodingExchangeKey),
+                    announced);
 }
 
 struct ReadEnvelope {
@@ -64,38 +69,48 @@ struct ReadEnvelope {
   explicit ReadEnvelope(const std::string& src) {
     text = pp.Preprocess(mgr.AddFile("<test>", src));
   }
-
-  ProtectDigestCheck DigestCheck() const { return pp.LastDigestBlockCheck(); }
 };
+
+::testing::AssertionResult ReportsTheDigestBeneathAltered(
+    std::string_view announced) {
+  std::string envelope = AlteredEnvelopeAnnouncing(announced);
+  ReadEnvelope run(envelope);
+  return ReportsTheDigestAlteredAt(run.diag,
+                                   LineHolding(envelope, announced) + 1);
+}
+
+bool ChecksTheLineBeneath(std::string_view announced) {
+  ReadEnvelope run(AlteredEnvelopeAnnouncing(announced));
+  return ReportsAnAlteredDigest(run.diag);
+}
 
 TEST(ProtectDigestBlockSyntax, TheKeywordSpeaksForTheLineBeneathIt) {
   ReadEnvelope run(EnvelopeAround(kDigestBlockLine));
   EXPECT_FALSE(run.diag.HasErrors()) << run.text;
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
+  EXPECT_TRUE(ReportsTheDigestBeneathAltered(kDigestBlockLine));
 }
 
 TEST(ProtectDigestBlockSyntax, TheKeywordCarryingAValueSpeaksForNoLine) {
-  ReadEnvelope run(EnvelopeAnnouncing(
+  EXPECT_FALSE(ChecksTheLineBeneath(
       "`pragma protect digest_block=\"a-value-of-its-own\"\n"));
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kNotChecked);
 }
 
 TEST(ProtectDigestBlockSyntax, AListAgainstTheKeywordSpeaksForNoLine) {
-  ReadEnvelope run(
-      EnvelopeAnnouncing("`pragma protect digest_block=(bytes=\"20\")\n"));
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kNotChecked);
+  EXPECT_FALSE(
+      ChecksTheLineBeneath("`pragma protect digest_block=(bytes=\"20\")\n"));
 }
 
 TEST(ProtectDigestBlockSyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
-  ReadEnvelope run(
-      EnvelopeAnnouncing("`pragma protect digest_block_of_theirs\n"));
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kNotChecked);
+  EXPECT_FALSE(
+      ChecksTheLineBeneath("`pragma protect digest_block_of_theirs\n"));
 }
 
 TEST(ProtectDigestBlockSyntax, TheKeywordStandsAloneAmongOtherExpressions) {
-  ReadEnvelope run(EnvelopeAnnouncing(
-      "`pragma protect comment=\"stands beside it\", digest_block\n"));
-  EXPECT_EQ(run.DigestCheck(), ProtectDigestCheck::kMatched);
+  constexpr std::string_view kBeside =
+      "`pragma protect comment=\"stands beside it\", digest_block\n";
+  ReadEnvelope run(Announcing(EnvelopeAround(kDigestBlockLine), kBeside));
+  EXPECT_FALSE(ReportsAnAlteredDigest(run.diag)) << run.text;
+  EXPECT_TRUE(ReportsTheDigestBeneathAltered(kBeside));
 }
 
 TEST(ProtectDigestBlockSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {

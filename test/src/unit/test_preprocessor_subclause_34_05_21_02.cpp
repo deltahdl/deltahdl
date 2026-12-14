@@ -7,6 +7,7 @@
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
+#include "helpers_altered_digest.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_protect_keys.h"
@@ -14,7 +15,6 @@
 #include "helpers_read_under_keys.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
-#include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_digest.h"
 #include "preprocessor/protect_digest_algorithms.h"
 #include "preprocessor/protect_digest_block.h"
@@ -353,19 +353,25 @@ TEST(ProtectDigestMethodDecryptionInput, TheDigestAgreesUnderTheDefaultToo) {
       ThroughEndProtected(SignedEnvelope(CarriesTheDigestKey())));
 }
 
-TEST(ProtectDigestMethodDecryptionInput, AnUnprovidedOneRegeneratesNoDigest) {
-  std::string envelope = UnsignedEnvelope("");
+std::string StatingBeforeTheDigest(std::string envelope,
+                                   std::string_view method) {
   size_t block = envelope.find("`pragma protect digest_block",
                                envelope.find("`pragma protect data_block\n"));
-  ASSERT_NE(block, std::string::npos);
-  envelope.insert(block, Writes(kIdentifierKeyword, "md2"));
-  PreprocConfig config;
-  config.protect_key = std::string(kExchangeKey);
-  SourceManager mgr;
-  DiagEngine diag{mgr};
-  Preprocessor pp(mgr, diag, config);
-  pp.Preprocess(mgr.AddFile("<test>", envelope));
-  EXPECT_EQ(pp.LastDigestBlockCheck(), ProtectDigestCheck::kUnreadable);
+  EXPECT_NE(block, std::string::npos) << envelope;
+  if (block == std::string::npos) return envelope;
+  envelope.insert(block, Writes(kIdentifierKeyword, method));
+  return envelope;
+}
+
+TEST(ProtectDigestMethodDecryptionInput, AnUnprovidedOneRegeneratesNoDigest) {
+  std::string altered =
+      WithItsLastDigestAltered(UnsignedEnvelope(""), kExchangeKey);
+  ReadUnderTheKey by_default(altered, kExchangeKey);
+  EXPECT_TRUE(ReportsTheLastDigestAltered(by_default.diag, altered));
+  std::string under_md2 = StatingBeforeTheDigest(altered, "md2");
+  ReadUnderTheKey run(under_md2, kExchangeKey);
+  EXPECT_TRUE(run.Holds(kSealedDesign)) << run.text;
+  EXPECT_FALSE(ReportsAnAlteredDigest(run.diag)) << under_md2;
 }
 
 std::string LowercaseHex(std::string_view digest) {

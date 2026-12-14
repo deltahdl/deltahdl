@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "fixture_protect_encoding.h"
+#include "helpers_altered_digest.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_keyword_probe.h"
 #include "helpers_protect_keys.h"
