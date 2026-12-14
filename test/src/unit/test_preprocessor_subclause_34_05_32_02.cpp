@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "helpers_protect_viewport.h"
 #include "helpers_reported_error.h"
@@ -21,35 +22,47 @@ constexpr std::string_view kOpensDecryption =
     "`pragma protect begin_protected\n";
 constexpr std::string_view kOpensEncryption = "`pragma protect begin\n";
 
-constexpr std::string_view kClosesDecryption =
-    "`pragma protect end_protected\n";
-
 constexpr std::string_view kNoEnvelope =
     "viewport expression stands in no protected envelope";
 
 constexpr std::string_view kGrantsNothing = "is not one this tool defines";
 
+std::string NestedEnvelopes(const std::string& outer_header,
+                            const std::string& inner_header) {
+  return SealedEnvelopeHeadedBy(
+      outer_header,
+      "module outer_m; endmodule\n" + SealedEnvelopeHeadedBy(inner_header));
+}
+
+std::vector<std::string> Only(std::string_view object) {
+  return {std::string(object)};
+}
+
 TEST(ProtectViewportDescription, ADecryptionEnvelopeIsDescribedByOneInside) {
-  ReadingViewports reading(std::string(kOpensDecryption) +
-                           ViewportOf(kObject, kAccess));
-  ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().object, kObject);
+  ReadingViewports reading(
+      SealedEnvelopeHeadedBy(ViewportOf(kObject, kAccess)));
+  ASSERT_EQ(reading.EnvelopeSources().size(), 1U) << reading.text;
+  EXPECT_EQ(reading.ObjectsFrom(reading.EnvelopeSources().front()),
+            Only(kObject));
 }
 
 TEST(ProtectViewportDescription, AnEncryptionRegionIsDescribedByOneInside) {
   ReadingViewports reading(std::string(kOpensEncryption) +
-                           ViewportOf(kObject, kAccess));
+                           ViewportOf(kObject, kAccess) +
+                           "module region_m; endmodule\n"
+                           "`pragma protect end\n");
   ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().object, kObject);
+  EXPECT_EQ(reading.Recorded().front().object, kObject);
+  EXPECT_EQ(reading.Recorded().front().first_line, 1U);
+  EXPECT_EQ(reading.Recorded().front().last_line, 4U);
 }
 
 TEST(ProtectViewportDescription, TwoObjectsAreDescribedInTheOrderWritten) {
-  ReadingViewports reading(std::string(kOpensDecryption) +
-                           ViewportOf(kObject, kAccess) +
-                           ViewportOf(kOtherObject, kAccess));
+  ReadingViewports reading(SealedEnvelopeHeadedBy(
+      ViewportOf(kObject, kAccess) + ViewportOf(kOtherObject, kAccess)));
   ASSERT_EQ(reading.Count(), 2U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().object, kObject);
-  EXPECT_EQ(reading.Viewports().back().object, kOtherObject);
+  EXPECT_EQ(reading.Recorded().front().object, kObject);
+  EXPECT_EQ(reading.Recorded().back().object, kOtherObject);
 }
 
 TEST(ProtectViewportDescription, AnExpressionInNoEnvelopeIsReported) {
@@ -59,7 +72,8 @@ TEST(ProtectViewportDescription, AnExpressionInNoEnvelopeIsReported) {
 }
 
 TEST(ProtectViewportDescription, AnExpressionInNoEnvelopeDescribesNothing) {
-  ReadingViewports reading(ViewportOf(kObject, kAccess));
+  ReadingViewports reading(ViewportOf(kObject, kAccess) +
+                           SealedEnvelopeHeadedBy(""));
   EXPECT_EQ(reading.Count(), 0U) << reading.text;
   EXPECT_TRUE(
       ReportedError(reading.diag.Diagnostics(),
@@ -69,47 +83,49 @@ TEST(ProtectViewportDescription, AnExpressionInNoEnvelopeDescribesNothing) {
 }
 
 TEST(ProtectViewportDescription, TheDescriptionEndsWithTheEnvelopeItWasIn) {
-  ReadingViewports reading(std::string(kOpensDecryption) +
-                           ViewportOf(kObject, kAccess) +
-                           std::string(kClosesDecryption));
-  EXPECT_EQ(reading.Count(), 0U) << reading.text;
+  ReadingViewports reading(
+      SealedEnvelopeHeadedBy(ViewportOf(kObject, kAccess)) +
+      SealedEnvelopeHeadedBy(""));
+  ASSERT_EQ(reading.EnvelopeSources().size(), 2U) << reading.text;
+  ASSERT_EQ(reading.Count(), 1U) << reading.text;
+  EXPECT_LT(reading.Recorded().front().last_source,
+            reading.EnvelopeSources().back());
+  EXPECT_TRUE(reading.ObjectsFrom(reading.EnvelopeSources().back()).empty());
 }
 
 TEST(ProtectViewportDescription, AnEnvelopeOpeningInsideOneDescribesNothing) {
-  ReadingViewports reading(std::string(kOpensDecryption) +
-                           ViewportOf(kObject, kAccess) +
-                           std::string(kOpensDecryption));
-  EXPECT_EQ(reading.Count(), 0U) << reading.text;
+  ReadingViewports reading(NestedEnvelopes(ViewportOf(kObject, kAccess), ""));
+  ASSERT_EQ(reading.EnvelopeSources().size(), 2U) << reading.text;
+  EXPECT_TRUE(reading.ObjectsFrom(reading.EnvelopeSources().back()).empty());
 }
 
 TEST(ProtectViewportDescription, TheInnerEnvelopeIsDescribedByItsOwn) {
-  ReadingViewports reading(
-      std::string(kOpensDecryption) + ViewportOf(kObject, kAccess) +
-      std::string(kOpensDecryption) + ViewportOf(kOtherObject, kAccess));
-  ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().object, kOtherObject);
+  ReadingViewports reading(NestedEnvelopes(ViewportOf(kObject, kAccess),
+                                           ViewportOf(kOtherObject, kAccess)));
+  ASSERT_EQ(reading.EnvelopeSources().size(), 2U) << reading.text;
+  EXPECT_EQ(reading.ObjectsFrom(reading.EnvelopeSources().back()),
+            Only(kOtherObject));
 }
 
 TEST(ProtectViewportDescription, AResetLeavesWhatTheEnvelopeWasDescribedBy) {
-  ReadingViewports reading(std::string(kOpensDecryption) +
-                           ViewportOf(kObject, kAccess) +
-                           "`pragma protect reset\n");
+  ReadingViewports reading(SealedEnvelopeHeadedBy(ViewportOf(kObject, kAccess) +
+                                                  "`pragma protect reset\n"));
   ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().object, kObject);
+  EXPECT_EQ(reading.Recorded().front().object, kObject);
 }
 
 TEST(ProtectViewportDescription, TheAccessIsCarriedAsWritten) {
-  ReadingViewports reading(std::string(kOpensDecryption) +
-                           ViewportOf(kObject, kAccess));
+  ReadingViewports reading(
+      SealedEnvelopeHeadedBy(ViewportOf(kObject, kAccess)));
   ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().access, kAccess);
+  EXPECT_EQ(reading.Recorded().front().access, kAccess);
 }
 
 TEST(ProtectViewportDescription, AnAccessTheStandardNeverNamesIsCarriedToo) {
-  ReadingViewports reading(std::string(kOpensDecryption) +
-                           ViewportOf(kObject, kOwnAccess));
+  ReadingViewports reading(
+      SealedEnvelopeHeadedBy(ViewportOf(kObject, kOwnAccess)));
   ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().access, kOwnAccess);
+  EXPECT_EQ(reading.Recorded().front().access, kOwnAccess);
 }
 
 TEST(ProtectViewportDescription, AReadAccessDrawsNoReport) {
@@ -132,8 +148,8 @@ TEST(ProtectViewportDescription, AnUndefinedAccessIsReportedAsGrantingNothing) {
 }
 
 TEST(ProtectViewportDescription, TheReportLeavesTheViewportGathered) {
-  ReadingViewports reading(std::string(kOpensDecryption) +
-                           ViewportOf(kObject, kOwnAccess));
+  ReadingViewports reading(
+      SealedEnvelopeHeadedBy(ViewportOf(kObject, kOwnAccess)));
   ASSERT_EQ(reading.Count(), 1U) << reading.text;
   EXPECT_FALSE(reading.diag.HasErrors());
 }
@@ -161,28 +177,27 @@ TEST(ProtectViewportDescription, AnExpressionInNoEnvelopeIsNotAnsweredTwice) {
 }
 
 TEST(ProtectViewportDescription, AnInnerEnvelopeDoesNotWipeTheOuters) {
-  ReadingViewports reading(
-      std::string(kOpensDecryption) + ViewportOf(kObject, kAccess) +
-      std::string(kOpensDecryption) + std::string(kClosesDecryption));
-  ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().object, kObject);
+  ReadingViewports reading(NestedEnvelopes(ViewportOf(kObject, kAccess), ""));
+  ASSERT_EQ(reading.EnvelopeSources().size(), 2U) << reading.text;
+  EXPECT_EQ(reading.ObjectsFrom(reading.EnvelopeSources().front()),
+            Only(kObject));
 }
 
 TEST(ProtectViewportDescription, AnInnerEnvelopeIsDescribedByItsOwnAlone) {
-  ReadingViewports reading(
-      std::string(kOpensDecryption) + ViewportOf(kObject, kAccess) +
-      std::string(kOpensDecryption) + ViewportOf(kOtherObject, kAccess));
-  ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().object, kOtherObject);
+  ReadingViewports reading(NestedEnvelopes(ViewportOf(kObject, kAccess),
+                                           ViewportOf(kOtherObject, kAccess)));
+  ASSERT_EQ(reading.EnvelopeSources().size(), 2U) << reading.text;
+  EXPECT_EQ(reading.ObjectsFrom(reading.EnvelopeSources().back()),
+            Only(kOtherObject));
+  EXPECT_EQ(reading.Count(), 2U) << reading.text;
 }
 
 TEST(ProtectViewportDescription, TheOutersViewportsReturnWhenTheInnerCloses) {
-  ReadingViewports reading(
-      std::string(kOpensDecryption) + ViewportOf(kObject, kAccess) +
-      std::string(kOpensDecryption) + ViewportOf(kOtherObject, kAccess) +
-      std::string(kClosesDecryption));
-  ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().object, kObject);
+  ReadingViewports reading(NestedEnvelopes(ViewportOf(kObject, kAccess),
+                                           ViewportOf(kOtherObject, kAccess)));
+  ASSERT_EQ(reading.EnvelopeSources().size(), 2U) << reading.text;
+  EXPECT_EQ(reading.ObjectsFrom(reading.EnvelopeSources().front()),
+            Only(kObject));
 }
 
 }  // namespace

@@ -38,9 +38,7 @@ constexpr std::string_view kNotTheSpelling =
 constexpr uint32_t kDirectiveLine = 2;
 
 std::string InsideAnEnvelope(std::string_view expressions) {
-  std::string src(kOpensEnvelope);
-  src.append(ProtectDirective(expressions));
-  return src;
+  return SealedEnvelopeHeadedBy(ProtectDirective(expressions));
 }
 
 std::string ViewportWriting(std::string_view items) {
@@ -64,8 +62,8 @@ std::string BothNames() {
 TEST(ProtectViewportSyntax, TheParenthesizedObjectAndAccessIsTheSpelling) {
   ReadingViewports reading(InsideAnEnvelope(ViewportWriting(BothNames())));
   ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().object, kObject);
-  EXPECT_EQ(reading.Viewports().front().access, kAccess);
+  EXPECT_EQ(reading.Recorded().front().object, kObject);
+  EXPECT_EQ(reading.Recorded().front().access, kAccess);
 }
 
 TEST_F(ProtectViewportSyntaxTest,
@@ -85,7 +83,7 @@ TEST(ProtectViewportSyntax, TheSpellingIsItselfBesideAnotherExpression) {
   ReadingViewports reading(
       InsideAnEnvelope("author=\"acme\", " + ViewportWriting(BothNames())));
   ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().object, kObject);
+  EXPECT_EQ(reading.Recorded().front().object, kObject);
 }
 
 TEST(ProtectViewportSyntax, TheTwoNamesAreReadInEitherOrder) {
@@ -93,36 +91,35 @@ TEST(ProtectViewportSyntax, TheTwoNamesAreReadInEitherOrder) {
   items.append(kAccess).append("\" , object = \"").append(kObject).append("\"");
   ReadingViewports reading(InsideAnEnvelope(ViewportWriting(items)));
   ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().object, kObject);
-  EXPECT_EQ(reading.Viewports().front().access, kAccess);
+  EXPECT_EQ(reading.Recorded().front().object, kObject);
+  EXPECT_EQ(reading.Recorded().front().access, kAccess);
 }
 
 TEST(ProtectViewportSyntax, AThirdNameLeavesTheTwoTheSubclauseWrites) {
   ReadingViewports reading(InsideAnEnvelope(
       ViewportWriting(BothNames() + " , retention = \"forever\"")));
   ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().access, kAccess);
+  EXPECT_EQ(reading.Recorded().front().access, kAccess);
 }
 
 TEST(ProtectViewportSyntax, AValueHoldingASpaceIsOneValue) {
-  ReadingViewports reading(std::string(kOpensEnvelope) +
-                           ViewportOf("top.dut.mem array", kAccess));
+  ReadingViewports reading(
+      SealedEnvelopeHeadedBy(ViewportOf("top.dut.mem array", kAccess)));
   ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().object, "top.dut.mem array");
+  EXPECT_EQ(reading.Recorded().front().object, "top.dut.mem array");
 }
 
 TEST(ProtectViewportSyntax, AValueHoldingACommaIsStillOneValue) {
-  ReadingViewports reading(std::string(kOpensEnvelope) +
-                           ViewportOf(kObject, "read, write"));
+  ReadingViewports reading(
+      SealedEnvelopeHeadedBy(ViewportOf(kObject, "read, write")));
   ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_EQ(reading.Viewports().front().access, "read, write");
+  EXPECT_EQ(reading.Recorded().front().access, "read, write");
 }
 
 TEST(ProtectViewportSyntax, AnEmptyStringIsAValueTheSpellingAdmits) {
-  ReadingViewports reading(std::string(kOpensEnvelope) +
-                           ViewportOf("", kAccess));
+  ReadingViewports reading(SealedEnvelopeHeadedBy(ViewportOf("", kAccess)));
   ASSERT_EQ(reading.Count(), 1U) << reading.text;
-  EXPECT_TRUE(reading.Viewports().front().object.empty());
+  EXPECT_TRUE(reading.Recorded().front().object.empty());
 }
 
 TEST(ProtectViewportSyntax, TheKeywordStandingAloneIsReported) {
