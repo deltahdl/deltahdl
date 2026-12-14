@@ -128,11 +128,13 @@ TEST(Preprocessor, ResetAll_ResetsTimescale) {
 
 TEST(Preprocessor, ResetAll_DoesNotAffectLineDirective) {
   PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP("`line 42 \"foo.sv\" 0\n", f, pp);
-  EXPECT_TRUE(pp.HasLineOverride());
-  PreprocessWithPP("`resetall\n", f, pp);
-  EXPECT_TRUE(pp.HasLineOverride());
+  auto out = Preprocess(
+      "`line 42 \"foo.sv\" 0\n"
+      "`resetall\n"
+      "at `__FILE__ `__LINE__\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_NE(out.find("at \"foo.sv\" 43"), std::string::npos) << out;
 }
 
 TEST(Preprocessor, ResetAll_DoesNotAffectBeginKeywordsStack) {

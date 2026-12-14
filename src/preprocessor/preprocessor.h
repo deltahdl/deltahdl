@@ -311,9 +311,6 @@ class Preprocessor {
     return cell_module_names_;
   }
   NetType UnconnectedDrive() const { return unconnected_drive_; }
-  uint32_t LineOffset() const { return line_offset_; }
-  bool HasLineOverride() const { return has_line_override_; }
-  const std::string& LineFile() const { return line_file_override_; }
   const ProtectEnvelopeState& ProtectEnvelopes() const {
     return protect_envelopes_;
   }

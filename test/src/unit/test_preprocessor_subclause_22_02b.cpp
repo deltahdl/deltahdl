@@ -159,10 +159,9 @@ TEST_F(DirectivePlacement, AMacroInDefineTextExpandsAtItsUse) {
 }
 
 TEST_F(DirectivePlacement, DISABLED_AMacroInALineNumberIsExpanded) {
-  Run("`define L 40\n`line `L \"f.sv\" 0\n");
+  auto out = Run("`define L 40\n`line `L \"f.sv\" 0\nat `__FILE__ `__LINE__\n");
   EXPECT_FALSE(f_.diag.HasErrors());
-  EXPECT_TRUE(pp_.HasLineOverride());
-  EXPECT_EQ(pp_.LineFile(), "f.sv");
+  EXPECT_NE(out.find("at \"f.sv\" 40"), std::string::npos) << out;
 }
 
 TEST_F(DirectivePlacement, DISABLED_AMacroInAVersionSpecifierIsExpanded) {

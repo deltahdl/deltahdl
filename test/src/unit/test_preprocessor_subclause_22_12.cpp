@@ -11,43 +11,34 @@
 
 using namespace delta;
 
-static std::string PreprocessWithPP(const std::string& src, PreprocFixture& f,
-                                    Preprocessor& pp) {
-  auto fid = f.mgr.AddFile("<test>", src);
-  return pp.Preprocess(fid);
-}
-
 TEST(Preprocessor, Line_OverridesLineNumber) {
   PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP("`line 42 \"foo.sv\" 0\n", f, pp);
+  auto out = Preprocess("`line 42 \"foo.sv\" 0\nat `__LINE__\n", f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.HasLineOverride());
-  EXPECT_EQ(pp.LineOffset(), 42u);
+  EXPECT_NE(out.find("at 42"), std::string::npos) << out;
 }
 
 TEST(Preprocessor, Line_OverridesFileName) {
   PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP("`line 10 \"original.sv\" 0\n", f, pp);
+  auto out = Preprocess("`line 10 \"original.sv\" 0\nat `__FILE__\n", f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.LineFile(), "original.sv");
+  EXPECT_NE(out.find("at \"original.sv\""), std::string::npos) << out;
 }
 
 TEST(Preprocessor, Line_FullPathFilename) {
   PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP("`line 1 \"/home/user/src/design.sv\" 0\n", f, pp);
+  auto out =
+      Preprocess("`line 1 \"/home/user/src/design.sv\" 0\nat `__FILE__\n", f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.LineFile(), "/home/user/src/design.sv");
+  EXPECT_NE(out.find("at \"/home/user/src/design.sv\""), std::string::npos)
+      << out;
 }
 
 TEST(Preprocessor, Line_RelativePathFilename) {
   PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP("`line 5 \"../lib/pkg.sv\" 1\n", f, pp);
+  auto out = Preprocess("`line 5 \"../lib/pkg.sv\" 1\nat `__FILE__\n", f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.LineFile(), "../lib/pkg.sv");
+  EXPECT_NE(out.find("at \"../lib/pkg.sv\""), std::string::npos) << out;
 }
 
 TEST(Preprocessor, Line_Level0_NoError) {
@@ -182,15 +173,13 @@ TEST(Preprocessor, Line_NoOutput) {
 
 TEST(Preprocessor, Line_ResetallDoesNotAffect) {
   PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP("`line 42 \"override.sv\" 0\n", f, pp);
-  EXPECT_TRUE(pp.HasLineOverride());
-  EXPECT_EQ(pp.LineOffset(), 42u);
-  EXPECT_EQ(pp.LineFile(), "override.sv");
-  PreprocessWithPP("`resetall\n", f, pp);
-  EXPECT_TRUE(pp.HasLineOverride());
-  EXPECT_EQ(pp.LineOffset(), 42u);
-  EXPECT_EQ(pp.LineFile(), "override.sv");
+  auto out = Preprocess(
+      "`line 42 \"override.sv\" 0\n"
+      "`resetall\n"
+      "at `__FILE__ `__LINE__\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_NE(out.find("at \"override.sv\" 43"), std::string::npos) << out;
 }
 
 TEST(Preprocessor, Line_AffectsUnderscoreLineMacro) {
@@ -215,40 +204,39 @@ TEST(Preprocessor, Line_InsideModule_NoError) {
 
 TEST(Preprocessor, Line_InsideIfdef_Active) {
   PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP(
-      "`define HAS_LINE\n`ifdef HAS_LINE\n`line 99 \"cond.sv\" 0\n`endif\n", f,
-      pp);
+  auto out = Preprocess(
+      "`define HAS_LINE\n`ifdef HAS_LINE\n`line 99 \"cond.sv\" 0\n`endif\n"
+      "at `__FILE__ `__LINE__\n",
+      f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_TRUE(pp.HasLineOverride());
-  EXPECT_EQ(pp.LineOffset(), 99u);
+  EXPECT_NE(out.find("at \"cond.sv\" 100"), std::string::npos) << out;
 }
 
 TEST(Preprocessor, Line_InsideIfdef_Inactive) {
   PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP("`ifdef UNDEF_FLAG\n`line 99 \"cond.sv\" 0\n`endif\n", f,
-                   pp);
+  auto out = Preprocess(
+      "`ifdef UNDEF_FLAG\n`line 99 \"cond.sv\" 0\n`endif\n"
+      "at `__FILE__ `__LINE__\n",
+      f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_FALSE(pp.HasLineOverride());
+  EXPECT_NE(out.find("at \"<test>\" 4"), std::string::npos) << out;
 }
 
 TEST(Preprocessor, Line_MultipleOverrides_LastWins) {
   PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP("`line 10 \"first.sv\" 0\n`line 20 \"second.sv\" 0\n", f,
-                   pp);
+  auto out = Preprocess(
+      "`line 10 \"first.sv\" 0\n`line 20 \"second.sv\" 0\n"
+      "at `__FILE__ `__LINE__\n",
+      f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.LineOffset(), 20u);
-  EXPECT_EQ(pp.LineFile(), "second.sv");
+  EXPECT_NE(out.find("at \"second.sv\" 20"), std::string::npos) << out;
 }
 
 TEST(Preprocessor, Line_LargeLineNumber) {
   PreprocFixture f;
-  Preprocessor pp(f.mgr, f.diag, {});
-  PreprocessWithPP("`line 999999 \"big.sv\" 0\n", f, pp);
+  auto out = Preprocess("`line 999999 \"big.sv\" 0\nat `__LINE__\n", f);
   EXPECT_FALSE(f.diag.HasErrors());
-  EXPECT_EQ(pp.LineOffset(), 999999u);
+  EXPECT_NE(out.find("at 999999"), std::string::npos) << out;
 }
 
 TEST(Preprocessor, Line_TrailingWhitespaceAfterLevel_NoError) {
