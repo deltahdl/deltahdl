@@ -153,22 +153,6 @@ class VpiContext {
 
   PLI_UINT32 McdClose(PLI_UINT32 mcd);
 
-  void RegisterFopenMcdFile(const std::string& filename, PLI_UINT32 mcd) {
-    channels_.mcd_open_files[filename] = mcd;
-    channels_.mcd_allocated_channels |= mcd;
-  }
-  PLI_UINT32 McdForFile(const std::string& filename) const {
-    auto it = channels_.mcd_open_files.find(filename);
-    return it == channels_.mcd_open_files.end() ? 0u : it->second;
-  }
-  bool IsMcdFileOpen(const std::string& filename) const {
-    return channels_.mcd_open_files.find(filename) !=
-           channels_.mcd_open_files.end();
-  }
-  void SetMcdOpenShouldFail(bool fail) {
-    channels_.mcd_open_should_fail = fail;
-  }
-
   PLI_INT32 McdFlush(PLI_UINT32 mcd);
 
   PLI_BYTE8* McdName(PLI_UINT32 cd);

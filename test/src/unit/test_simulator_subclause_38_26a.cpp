@@ -23,8 +23,6 @@ class VpiMcdNameSim : public ::testing::Test {
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
   VpiContextInstallation installed_{vpi_ctx_};
-
-  static constexpr PLI_UINT32 kMsbChannel = 0x80000000u;
 };
 
 TEST_F(VpiMcdNameSim, ReturnsNameOfFileNamedByDescriptor) {
@@ -35,15 +33,6 @@ TEST_F(VpiMcdNameSim, ReturnsNameOfFileNamedByDescriptor) {
   PLI_BYTE8* reported = vpi_mcd_name(mcd);
   ASSERT_NE(reported, nullptr);
   EXPECT_STREQ(reported, "trace.log");
-}
-
-TEST_F(VpiMcdNameSim, ReportsNameOfFopenFileIncludingFdWithMsbSet) {
-  PLI_UINT32 fd = kMsbChannel | 0x5u;
-  vpi_ctx_.RegisterFopenMcdFile("from_fopen.log", fd);
-
-  PLI_BYTE8* reported = vpi_mcd_name(fd);
-  ASSERT_NE(reported, nullptr);
-  EXPECT_STREQ(reported, "from_fopen.log");
 }
 
 TEST_F(VpiMcdNameSim, ReturnsNullOnError) {

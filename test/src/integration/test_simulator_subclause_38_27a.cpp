@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <bit>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -115,11 +116,13 @@ TEST_F(ChannelsSharedWithFopen, EachSideWritesThroughTheOthersMcd) {
 }
 
 PLI_UINT32 beside_fd = 0;
+PLI_UINT32 beside_fd_again = 0;
 
 class ChannelBesideAnFd : public RunFilesRun {
  protected:
   static PLI_INT32 OpenTheFdsFile(PLI_BYTE8*) {
     beside_fd = vpi_mcd_open(VpiText("as_fd.txt"));
+    beside_fd_again = vpi_mcd_open(VpiText("as_fd.txt"));
     return 0;
   }
 };
@@ -133,8 +136,21 @@ TEST_F(ChannelBesideAnFd, AnFdsFileIsOpenedOnAChannelOfItsOwn) {
       "  end\n"
       "endmodule\n");
   EXPECT_NE(beside_fd, 0u);
-  EXPECT_EQ(beside_fd & SimContext::kFdMsb, 0u);
+  EXPECT_TRUE(std::has_single_bit(beside_fd));
+  EXPECT_EQ(beside_fd & (SimContext::kFdMsb | 1u), 0u);
   EXPECT_NE(beside_fd, DescriptorIn("top.fd"));
+}
+
+TEST_F(ChannelBesideAnFd, AReopenOfAnFdsFileGivesItsChannelAgain) {
+  RegisterTask("$open_fds_file", &OpenTheFdsFile);
+  Run("module top; integer fd;\n"
+      "  initial begin\n"
+      "    fd = $fopen(\"as_fd.txt\", \"w\");\n"
+      "    $open_fds_file;\n"
+      "  end\n"
+      "endmodule\n");
+  ASSERT_NE(beside_fd, 0u);
+  EXPECT_EQ(beside_fd_again, beside_fd);
 }
 
 }  // namespace

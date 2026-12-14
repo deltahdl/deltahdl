@@ -358,11 +358,7 @@ PLI_UINT32 VpiContext::McdOpen(const std::string& filename) {
   if (sim_ctx_ != nullptr) return VpiRunMcdOpen(*sim_ctx_, filename);
 
   auto existing = channels_.mcd_open_files.find(filename);
-  const bool kOpenAsMcd = existing != channels_.mcd_open_files.end() &&
-                          (existing->second & kVpiFdDescriptorChannel) == 0;
-  if (kOpenAsMcd) return existing->second;
-
-  if (channels_.mcd_open_should_fail) return 0;
+  if (existing != channels_.mcd_open_files.end()) return existing->second;
 
   for (int bit = 1; bit <= 30; ++bit) {
     PLI_UINT32 channel = PLI_UINT32{1} << static_cast<unsigned>(bit);
@@ -406,25 +402,12 @@ bool CloseMcdChannelBit(int bit, PLI_UINT32 mcd, VpiChannelState& channels) {
   return false;
 }
 
-PLI_UINT32 CloseMcdFd(PLI_UINT32 fd,
-                      std::unordered_map<std::string, PLI_UINT32>& open_files) {
-  for (auto it = open_files.begin(); it != open_files.end(); ++it) {
-    if (it->second == fd) {
-      open_files.erase(it);
-      return 0;
-    }
-  }
-  return fd;
-}
-
 }  // namespace
 
 PLI_UINT32 VpiContext::McdClose(PLI_UINT32 mcd) {
   if (sim_ctx_ != nullptr) return VpiRunMcdClose(*sim_ctx_, mcd);
 
-  if ((mcd & kVpiFdDescriptorChannel) != 0) {
-    return CloseMcdFd(mcd, channels_.mcd_open_files);
-  }
+  if ((mcd & kVpiFdDescriptorChannel) != 0) return mcd;
 
   PLI_UINT32 unclosed = 0;
   for (int bit = 0; bit < 32; ++bit) {

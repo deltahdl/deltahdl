@@ -83,6 +83,12 @@ class McdOpenInARun : public RunFilesRun {
     return 0;
   }
 
+  static PLI_INT32 OpenWithNoName(PLI_BYTE8*) {
+    results.first = vpi_mcd_open(nullptr);
+    results.second = vpi_mcd_open(VpiText("named.txt"));
+    return 0;
+  }
+
   static PLI_INT32 OpenAnExistingFile(PLI_BYTE8*) {
     results.first = vpi_mcd_open(VpiText("e.txt"));
     vpi_mcd_printf(results.first, VpiText("new\n"));
@@ -130,6 +136,12 @@ TEST_F(McdOpenInARun, AnOpenTheFileSystemRefusesReturnsZero) {
   EXPECT_EQ(results.second, 0u);
   EXPECT_NE(results.third, 0u);
   EXPECT_TRUE(std::filesystem::is_directory("a_directory"));
+}
+
+TEST_F(McdOpenInARun, AnOpenWithNoNameReturnsZero) {
+  RunTask(&OpenWithNoName);
+  EXPECT_EQ(results.first, 0u);
+  EXPECT_NE(results.second, 0u);
 }
 
 TEST_F(McdOpenInARun, AnExistingFilesContentsAreReplaced) {

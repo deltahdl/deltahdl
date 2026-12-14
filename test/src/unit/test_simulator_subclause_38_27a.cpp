@@ -39,8 +39,6 @@ TEST_F(VpiMcdOpenSim, OpensFileForWritingAndReturnsMcd) {
   PLI_UINT32 mcd = vpi_mcd_open(name);
 
   EXPECT_NE(mcd, 0u);
-  EXPECT_TRUE(vpi_ctx_.IsMcdFileOpen("trace.log"));
-  EXPECT_EQ(vpi_ctx_.McdForFile("trace.log"), mcd);
 }
 
 TEST_F(VpiMcdOpenSim, FreshDescriptorsAvoidReservedLsbAndMsbChannels) {
@@ -58,11 +56,6 @@ TEST_F(VpiMcdOpenSim, FreshDescriptorsAvoidReservedLsbAndMsbChannels) {
 }
 
 TEST_F(VpiMcdOpenSim, ReturnsZeroOnError) {
-  vpi_ctx_.SetMcdOpenShouldFail(true);
-  char name[] = "denied.log";
-  EXPECT_EQ(vpi_mcd_open(name), 0u);
-  EXPECT_FALSE(vpi_ctx_.IsMcdFileOpen("denied.log"));
-
   EXPECT_EQ(vpi_mcd_open(nullptr), 0u);
 }
 
@@ -80,18 +73,6 @@ TEST_F(VpiMcdOpenSim, ReopeningSameFileReturnsExistingDescriptor) {
   EXPECT_EQ(ChannelCount(third), 1);
 }
 
-TEST_F(VpiMcdOpenSim, FileOpenedByFopenSharesDescriptorNamespace) {
-  PLI_UINT32 fopen_mcd = 0x00000004u;
-  vpi_ctx_.RegisterFopenMcdFile("from_fopen.log", fopen_mcd);
-
-  char name[] = "from_fopen.log";
-  EXPECT_EQ(vpi_mcd_open(name), fopen_mcd);
-
-  char fresh[] = "fresh.log";
-  PLI_UINT32 mcd = vpi_mcd_open(fresh);
-  EXPECT_EQ(mcd & fopen_mcd, 0u);
-}
-
 TEST_F(VpiMcdOpenSim, ExhaustedChannelsReturnZero) {
   PLI_UINT32 used = 0;
   for (int i = 0; i < 30; ++i) {
@@ -104,20 +85,6 @@ TEST_F(VpiMcdOpenSim, ExhaustedChannelsReturnZero) {
 
   char overflow[] = "overflow.log";
   EXPECT_EQ(vpi_mcd_open(overflow), 0u);
-}
-
-TEST_F(VpiMcdOpenSim, AnFdFromFopenIsNotADescriptorThisRoutineHandsBack) {
-  PLI_UINT32 fopen_fd = 0x80000005u;
-  vpi_ctx_.RegisterFopenMcdFile("opened_as_fd.log", fopen_fd);
-
-  char name[] = "opened_as_fd.log";
-  PLI_UINT32 mcd = vpi_mcd_open(name);
-
-  EXPECT_NE(mcd, fopen_fd);
-  EXPECT_EQ(mcd & 0x80000001u, 0u);
-  EXPECT_NE(mcd, 0u);
-
-  EXPECT_EQ(vpi_mcd_open(name), mcd);
 }
 
 }  // namespace

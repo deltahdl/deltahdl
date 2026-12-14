@@ -64,6 +64,31 @@ class McdCloseInARun : public RunFilesRun {
     return 0;
   }
 
+  static PLI_INT32 CloseTwoVpiChannels(PLI_BYTE8*) {
+    results.opened = OpenAndPrint("v.txt") | OpenAndPrint("w.txt");
+    results.first = vpi_mcd_close(results.opened);
+    vpi_mcd_printf(results.opened, VpiText("after\n"));
+    return 0;
+  }
+
+  static PLI_INT32 CloseALiveChannelBesideTwoThatStay(PLI_BYTE8*) {
+    results.opened = OpenAndPrint("v.txt");
+    results.first = vpi_mcd_close(results.opened | kNoFileChannel | 1u);
+    vpi_mcd_printf(results.opened, VpiText("after\n"));
+    return 0;
+  }
+
+  static PLI_INT32 FillEveryChannelThenCloseOne(PLI_BYTE8*) {
+    results.first = 1;
+    for (int i = 0; i < 32 && results.first != 0; ++i) {
+      const std::string kName = "c" + std::to_string(i) + ".txt";
+      results.first = vpi_mcd_open(VpiText(kName.c_str()));
+      if (results.first != 0) results.opened = results.first;
+    }
+    results.second = vpi_mcd_close(results.opened);
+    return 0;
+  }
+
   static PLI_INT32 CloseWhatIsAlreadyClosed(PLI_BYTE8*) {
     results.first = vpi_mcd_close(DescriptorIn("top.fd"));
     results.second = vpi_mcd_close(DescriptorIn("top.mcd"));
@@ -124,6 +149,36 @@ TEST_F(McdCloseInARun, OnlyTheChannelWithoutAFileComesBack) {
   Run("module top; initial $close; endmodule\n");
   EXPECT_EQ(results.first, kNoFileChannel);
   EXPECT_EQ(FileText("v.txt"), "before\n");
+}
+
+TEST_F(McdCloseInARun, OneCallClosesTwoVpiChannels) {
+  RegisterTask("$close", &CloseTwoVpiChannels);
+  Run("module top; initial $close; endmodule\n");
+  EXPECT_EQ(results.first, 0u);
+  EXPECT_EQ(FileText("v.txt"), "before\n");
+  EXPECT_EQ(FileText("w.txt"), "before\n");
+}
+
+TEST_F(McdCloseInARun, ALiveChannelClosesWhileTheOthersComeBack) {
+  RegisterTask("$close", &CloseALiveChannelBesideTwoThatStay);
+  Run("module top; initial $close; endmodule\n");
+  ASSERT_EQ(results.opened & (kNoFileChannel | 1u), 0u);
+  EXPECT_EQ(results.first, kNoFileChannel | 1u);
+  EXPECT_EQ(FileText("v.txt"), "before\n");
+}
+
+TEST_F(McdCloseInARun, TheDesignsFopenReusesTheChannelTheApplicationClosed) {
+  RegisterTask("$fill", &FillEveryChannelThenCloseOne);
+  Run("module top; integer mcd;\n"
+      "  initial begin\n"
+      "    $fill;\n"
+      "    mcd = $fopen(\"d.txt\");\n"
+      "  end\n"
+      "endmodule\n");
+  ASSERT_EQ(results.first, 0u);
+  ASSERT_NE(results.opened, 0u);
+  EXPECT_EQ(results.second, 0u);
+  EXPECT_EQ(DescriptorIn("top.mcd"), results.opened);
 }
 
 TEST_F(McdCloseInARun, AChannelAlreadyClosedComesBack) {

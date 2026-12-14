@@ -29,10 +29,8 @@ TEST_F(VpiMcdCloseSim, ClosesFileAndReturnsZeroOnSuccess) {
   char name[] = "trace.log";
   PLI_UINT32 mcd = vpi_mcd_open(name);
   ASSERT_NE(mcd, 0u);
-  ASSERT_TRUE(vpi_ctx_.IsMcdFileOpen("trace.log"));
 
   EXPECT_EQ(vpi_mcd_close(mcd), 0u);
-  EXPECT_FALSE(vpi_ctx_.IsMcdFileOpen("trace.log"));
 
   char again[] = "again.log";
   EXPECT_EQ(vpi_mcd_open(again), mcd);
@@ -47,8 +45,6 @@ TEST_F(VpiMcdCloseSim, ClosesSeveralChannelsSimultaneously) {
   ASSERT_NE(mcd_b, 0u);
 
   EXPECT_EQ(vpi_mcd_close(mcd_a | mcd_b), 0u);
-  EXPECT_FALSE(vpi_ctx_.IsMcdFileOpen("a.txt"));
-  EXPECT_FALSE(vpi_ctx_.IsMcdFileOpen("b.txt"));
 }
 
 TEST_F(VpiMcdCloseSim, ReturnsUnclosedChannelsOnError) {
@@ -60,7 +56,6 @@ TEST_F(VpiMcdCloseSim, ReturnsUnclosedChannelsOnError) {
   ASSERT_EQ(open_mcd & stale, 0u);
 
   EXPECT_EQ(vpi_mcd_close(open_mcd | stale), stale);
-  EXPECT_FALSE(vpi_ctx_.IsMcdFileOpen("open.log"));
 }
 
 TEST_F(VpiMcdCloseSim, PredefinedDescriptorOneCannotBeClosed) {
@@ -70,7 +65,6 @@ TEST_F(VpiMcdCloseSim, PredefinedDescriptorOneCannotBeClosed) {
   PLI_UINT32 mcd = vpi_mcd_open(name);
   ASSERT_NE(mcd, 0u);
   EXPECT_EQ(vpi_mcd_close(mcd | kLsbChannel), kLsbChannel);
-  EXPECT_FALSE(vpi_ctx_.IsMcdFileOpen("real.log"));
 }
 
 TEST_F(VpiMcdCloseSim, ReportsAllUnclosedChannelsWhileClosingTheRest) {
@@ -83,7 +77,6 @@ TEST_F(VpiMcdCloseSim, ReportsAllUnclosedChannelsWhileClosingTheRest) {
 
   PLI_UINT32 result = vpi_mcd_close(live | stale | kLsbChannel);
   EXPECT_EQ(result, stale | kLsbChannel);
-  EXPECT_FALSE(vpi_ctx_.IsMcdFileOpen("live.log"));
 }
 
 TEST_F(VpiMcdCloseSim, AnEmptyDescriptorLeavesNothingUnclosed) {
@@ -97,34 +90,6 @@ TEST_F(VpiMcdCloseSim, AChannelAlreadyClosedIsReportedBack) {
   ASSERT_EQ(vpi_mcd_close(mcd), 0u);
 
   EXPECT_EQ(vpi_mcd_close(mcd), mcd);
-}
-
-TEST_F(VpiMcdCloseSim, ClosesDescriptorOpenedByFopen) {
-  PLI_UINT32 fopen_mcd = 0x00000004u;
-  vpi_ctx_.RegisterFopenMcdFile("from_fopen.log", fopen_mcd);
-  ASSERT_TRUE(vpi_ctx_.IsMcdFileOpen("from_fopen.log"));
-
-  EXPECT_EQ(vpi_mcd_close(fopen_mcd), 0u);
-  EXPECT_FALSE(vpi_ctx_.IsMcdFileOpen("from_fopen.log"));
-
-  char filler[] = "filler.log";
-  EXPECT_EQ(vpi_mcd_open(filler), 0x00000002u);
-  char fresh[] = "fresh.log";
-  EXPECT_EQ(vpi_mcd_open(fresh), fopen_mcd);
-}
-
-TEST_F(VpiMcdCloseSim, ClosesAnFdOpenedByFopen) {
-  PLI_UINT32 fopen_fd = 0x80000005u;
-  vpi_ctx_.RegisterFopenMcdFile("opened_as_fd.log", fopen_fd);
-
-  char other[] = "channel_three.log";
-  PLI_UINT32 other_mcd = vpi_mcd_open(other);
-  ASSERT_NE(other_mcd, 0u);
-
-  EXPECT_EQ(vpi_mcd_close(fopen_fd), 0u);
-  EXPECT_FALSE(vpi_ctx_.IsMcdFileOpen("opened_as_fd.log"));
-
-  EXPECT_TRUE(vpi_ctx_.IsMcdFileOpen("channel_three.log"));
 }
 
 TEST_F(VpiMcdCloseSim, AnFdNamingNoOpenFileIsReportedBack) {
