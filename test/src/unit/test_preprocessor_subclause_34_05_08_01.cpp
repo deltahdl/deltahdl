@@ -3,7 +3,6 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "fixture_preprocessor.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"

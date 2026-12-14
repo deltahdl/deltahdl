@@ -10,7 +10,6 @@
 #include "helpers_protect_region.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 

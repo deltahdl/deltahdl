@@ -14,10 +14,8 @@
 #include "preprocessor/protect_des.h"
 #include "preprocessor/protect_digest_algorithms.h"
 #include "preprocessor/protect_digest_block.h"
-#include "preprocessor/protect_digest_key.h"
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_envelope_output.h"
-#include "preprocessor/protect_keywords.h"
 #include "preprocessor/protect_processing.h"
 
 using namespace delta;

@@ -4,7 +4,6 @@
 
 #include "fixture_preprocessor.h"
 #include "helpers_keyword_probe.h"
-#include "preprocessor/preprocessor.h"
 #include "preprocessor/standard_pragmas.h"
 
 using namespace delta;

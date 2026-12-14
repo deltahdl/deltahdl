@@ -11,7 +11,6 @@
 #include "helpers_keyword_probe.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_keywords.h"
 #include "preprocessor/protect_license.h"
 
 using namespace delta;

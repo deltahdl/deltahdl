@@ -8,7 +8,6 @@
 #include "fixture_preprocessor.h"
 #include "helpers_keyword_probe.h"
 #include "helpers_protect_keys.h"
-#include "helpers_protect_keyword_value.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"

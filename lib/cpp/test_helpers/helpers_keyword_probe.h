@@ -131,7 +131,7 @@ inline std::string AlteredDigestEnvelope(std::string_view described,
                   << envelope;
     return envelope;
   }
-  digest[0] = static_cast<char>(digest[0] ^ 1);
+  digest[0] = static_cast<char>(static_cast<unsigned char>(digest[0]) ^ 1U);
   envelope.replace(
       line.from, line.size,
       EncryptProtectedRegion(digest, kProbeKey, kBlockEnctype, sealed_under));
