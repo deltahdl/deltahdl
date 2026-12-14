@@ -32,21 +32,6 @@ bool VpiTryResolveFrameRelation(int type, VpiHandle ref, VpiHandle& out);
 
 bool VpiCollectFrameAutomatics(int type, VpiHandle ref, VpiHandle iter);
 
-struct VpiRangeDesc {
-  bool empty = false;
-  VpiHandle left_expr = nullptr;
-  VpiHandle right_expr = nullptr;
-  int size = 0;
-};
-
-enum class VpiDimensionKind : std::uint8_t {
-  kPacked,
-  kFixedUnpacked,
-  kDynamic,
-  kQueue,
-  kAssoc,
-};
-
 bool VpiIsVariablesType(int type);
 
 bool VpiIsExprOperandType(int type);
@@ -84,23 +69,6 @@ bool VpiVariableIsArrayMember(VpiHandle var);
 bool VpiVariableIsStructUnionMember(VpiHandle var);
 
 VpiHandle VpiVariableInitExpr(VpiHandle var);
-
-struct VpiArrayDimension {
-  VpiDimensionKind kind = VpiDimensionKind::kFixedUnpacked;
-  VpiHandle left_expr = nullptr;
-  VpiHandle right_expr = nullptr;
-  int size = 0;
-  bool implicit_element_range = false;
-};
-
-struct VpiVariableSizeQuery {
-  int var_type = 0;
-  bool packed = false;
-  int bit_width = 0;
-  int array_element_count = 0;
-  int string_length = 0;
-  int field_count = 0;
-};
 
 int VpiFunctionSize(bool is_void_function, bool return_size_defined,
                     int return_var_size);
@@ -143,11 +111,6 @@ std::string VpiClassMemberFullName(bool is_static, std::string_view scope_path,
 
 bool VpiIsNonStaticClassDataMember(VpiHandle obj);
 
-struct VpiParentPrefix {
-  bool qualifies = false;
-  VpiHandle handle = nullptr;
-};
-
 struct VpiConstantSelectQuery {
   bool has_static_lifetime = false;
   bool has_parent = false;
@@ -158,7 +121,6 @@ struct VpiConstantSelectQuery {
 bool VpiConstantSelect(const VpiConstantSelectQuery& query);
 
 struct VpiVariableNameParts {
-  std::string top_scope;
   std::vector<std::string> member_prefixes;
   std::string member;
   std::string index_suffix;
