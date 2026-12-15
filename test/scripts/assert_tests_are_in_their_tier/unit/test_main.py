@@ -1,6 +1,9 @@
 from collections.abc import Callable
+from unittest.mock import patch
 
 import pytest
+
+import assert_tests_are_in_their_tier
 
 from .strace_lines import OPEN_A_FILE, START_DELTAHDL, case_lines, ran
 
@@ -50,6 +53,20 @@ def test_a_case_run_without_a_marker_is_annotated(
     run_main(["unit", "t.cpp"], [ran("S.B")])
     assert "::error file=t.cpp::S.B ran without a case marker" in (
         capsys.readouterr().out
+    )
+
+
+def test_a_case_pytest_ran_unmarked_is_annotated_on_the_tests(
+    run_main: Runner, capsys: pytest.CaptureFixture[str],
+) -> None:
+    report = '<testsuites><testcase name="a"/><testcase name="b"/></testsuites>'
+    with patch.object(
+        assert_tests_are_in_their_tier, "read_report", return_value=report,
+    ):
+        run_main(["unit", "tests/unit", "junit.xml"], case_lines("a"))
+    assert (
+        "::error file=tests/unit::pytest ran 2 cases, but the trace marks 1"
+        in capsys.readouterr().out
     )
 
 

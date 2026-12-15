@@ -286,16 +286,6 @@ def test_an_artifact_file_not_naming_one_file_is_named_in_the_detail(
         rst.artifact_name(CASE)
 
 
-def test_a_case_marker_is_written_to_no_descriptor(rst: ModuleType) -> None:
-    with patch.object(rst.os, "write") as write:
-        rst.write_case_marker("start", "alu")
-    assert write.call_args.args == (-1, b"deltahdl-case-start alu\n")
-
-
-def test_a_case_marker_nothing_receives_raises_nothing(rst: ModuleType) -> None:
-    assert rst.write_case_marker("end", "alu") is None
-
-
 def test_a_shared_library_on_macos_is_a_dylib(rst: ModuleType) -> None:
     with patch.object(rst.sys, "platform", "darwin"):
         assert rst.shared_library_extension() == ".dylib"

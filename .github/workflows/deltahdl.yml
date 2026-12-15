@@ -1022,6 +1022,75 @@ jobs:
           --search-in ${{ github.workspace }}/test/lib/python/
           --search-in ${{ github.workspace }}/test/scripts/
           ${{ github.workspace }}/scripts/
+  assert-python-tests-are-in-their-tier:
+    env:
+      PYTHONPATH: .:scripts
+      TIER: ${{ matrix.tier }}
+    name: assert-python-${{ matrix.tier }}-tests-are-${{ matrix.tier }}-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install pytest
+        run: pip install pytest
+      - name: Install strace
+        uses: ./.github/actions/install-homebrew-formulae
+        with:
+          formulae: strace
+      - name: Prove the trace sees a file, a path, a program, a library and a socket
+        run: |
+          filter=$(python3 -m assert_tests_are_in_their_tier filter)
+          proof=test/scripts/assert_tests_are_in_their_tier/outside_use_proof.py
+          strace -f -qq --seccomp-bpf -s 65536 -e signal=none \
+            -e trace="$filter" -o "$RUNNER_TEMP/proof.trace" \
+            python3 -m pytest "$proof" -v \
+            -p assert_tests_are_in_their_tier.pytest_case_markers \
+            --junit-xml="$RUNNER_TEMP/proof.xml"
+          for tier in proof integration; do
+            python3 -m assert_tests_are_in_their_tier "$tier" "$proof" \
+              "$RUNNER_TEMP/proof.xml" < "$RUNNER_TEMP/proof.trace"
+          done
+      - name: Trace every case of the tier's tests
+        run: |
+          filter=$(python3 -m assert_tests_are_in_their_tier filter)
+          shopt -s nullglob
+          directories=(test/lib/python/*/"$TIER" test/scripts/*/"$TIER")
+          if [ "${#directories[@]}" -eq 0 ]; then
+            echo "::error::no Python module has a $TIER directory"
+            exit 1
+          fi
+          failed=0
+          for tests in "${directories[@]}"; do
+            if ! strace -f -qq --seccomp-bpf -s 65536 -e signal=none \
+              -e trace="$filter" -o "$RUNNER_TEMP/tests.trace" \
+              python3 -m pytest "$tests" -v \
+              -p assert_tests_are_in_their_tier.pytest_case_markers \
+              --junit-xml="$RUNNER_TEMP/tests.xml"; then
+              echo "::error file=$tests::the tests failed under the trace"
+              failed=1
+            fi
+            python3 -m assert_tests_are_in_their_tier "$TIER" "$tests" \
+              "$RUNNER_TEMP/tests.xml" < "$RUNNER_TEMP/tests.trace" || failed=1
+          done
+          exit "$failed"
+    strategy:
+      fail-fast: false
+      matrix:
+        tier:
+          - unit
   assert-subclause-citations:
     runs-on: ubuntu-latest
     steps:

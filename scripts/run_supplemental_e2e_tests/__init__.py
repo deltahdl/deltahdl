@@ -9,6 +9,7 @@ from pathlib import Path
 
 from lib.python.run_tests_common import (
     BINARY, REPO_ROOT, check_binary, print_result, run_reported,
+    write_case_marker,
 )
 
 TEST_DIR = REPO_ROOT / "test" / "src" / "e2e"
@@ -27,13 +28,6 @@ ARTIFACT_SUFFIX = ".artifact"
 ARTIFACT_RECORD_SUFFIX = ".artifact.expected"
 
 VCD_DATE_SECTION = re.compile(r"\$date\b.*?\$end\b", re.DOTALL)
-
-CASE_MARKER_DESCRIPTOR = -1
-
-
-def write_case_marker(event: str, name: str) -> None:
-    with contextlib.suppress(OSError):
-        os.write(CASE_MARKER_DESCRIPTOR, f"deltahdl-case-{event} {name}\n".encode())
 
 
 def visible_output(result: subprocess.CompletedProcess[str]) -> str:

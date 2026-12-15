@@ -1,4 +1,8 @@
+import pytest
+
 from assert_tests_are_in_their_tier import (
+    cases_run,
+    count_findings,
     e2e_findings,
     first_path,
     integration_findings,
@@ -42,6 +46,29 @@ def test_an_integration_case_calling_nothing_outside_is_reported() -> None:
     trace = read_trace([*case_lines("S.A", OPEN_A_FILE), *case_lines("S.B")])
     assert integration_findings(trace) == [
         "S.B uses nothing outside its process"
+    ]
+
+
+def test_the_cases_pytest_ran_leave_out_the_skipped_ones() -> None:
+    assert cases_run(
+        '<testsuites><testsuite tests="3"><testcase name="a"/>'
+        '<testcase name="b"><skipped/></testcase>'
+        '<testcase name="c"><failure/></testcase></testsuite></testsuites>'
+    ) == 2
+
+
+def test_a_trace_marking_every_case_pytest_ran_has_no_findings() -> None:
+    assert not count_findings(read_trace(case_lines("a")), 1)
+
+
+@pytest.mark.parametrize(("lines", "count", "marked"), [
+    (case_lines("a"), 2, 1), ([], 0, 0),
+])
+def test_a_trace_marking_fewer_cases_than_pytest_ran_or_none_is_reported(
+    lines: list[str], count: int, marked: int,
+) -> None:
+    assert count_findings(read_trace(lines), count) == [
+        f"pytest ran {count} cases, but the trace marks {marked}",
     ]
 
 

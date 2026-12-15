@@ -2,6 +2,8 @@ import re
 import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
+from pathlib import Path
+from xml.etree import ElementTree
 
 from lib.python.run_tests_common import BINARY, REPO_ROOT
 
@@ -70,10 +72,12 @@ def read_trace(lines: Iterable[str]) -> Trace:
         name, args = match.group("name"), match.group("args")
         marker = _MARKER_RE.match(args) if name == "write" else None
         if marker is not None:
-            start = marker.group("event") == "start"
-            current = marker.group("case") if start else ""
-            if start:
-                cases.append(current)
+            case = marker.group("case")
+            if marker.group("event") == "end":
+                current = "" if case == current else current
+            elif not current:
+                current = case
+                cases.append(case)
         elif name == "write":
             ran.extend(m.group("case") for m in _RUN_RE.finditer(args))
         elif current and not asks_about_a_descriptor(name, args):
@@ -83,6 +87,23 @@ def read_trace(lines: Iterable[str]) -> Trace:
 
 def unmarked_cases(trace: Trace) -> list[str]:
     return [case for case in trace.ran if case not in trace.cases]
+
+
+def cases_run(junit_xml: str) -> int:
+    return sum(
+        case.find("skipped") is None
+        for case in ElementTree.fromstring(junit_xml).iter("testcase")
+    )
+
+
+def count_findings(trace: Trace, ran: int) -> list[str]:
+    if ran and len(trace.cases) == ran:
+        return []
+    return [f"pytest ran {ran} cases, but the trace marks {len(trace.cases)}"]
+
+
+def read_report(path: str) -> str:
+    return Path(path).read_text(encoding="utf-8")
 
 
 def unit_findings(trace: Trace) -> list[str]:
@@ -152,14 +173,18 @@ def main() -> int:
     if argv == ["filter"]:
         print(strace_filter())
         return 0
-    if len(argv) != 2 or argv[0] not in TIER_FINDINGS:
+    if len(argv) not in (2, 3) or argv[0] not in TIER_FINDINGS:
         print("usage: assert_tests_are_in_their_tier filter | "
-              "(unit | integration | e2e | proof) <test source> < <strace output>")
+              "(unit | integration | e2e | proof) <test source> "
+              "[<pytest's JUnit report>] < <strace output>")
         return 2
-    tier, source = argv
+    tier, source, *reports = argv
     trace = read_trace(sys.stdin)
     findings = [
         f"{case} ran without a case marker" for case in unmarked_cases(trace)
+    ] + [
+        finding for report in reports
+        for finding in count_findings(trace, cases_run(read_report(report)))
     ] + TIER_FINDINGS[tier](trace)
     for finding in findings:
         print(f"::error file={source}::{finding}")

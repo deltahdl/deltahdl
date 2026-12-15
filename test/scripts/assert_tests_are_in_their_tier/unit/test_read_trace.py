@@ -17,6 +17,17 @@ def test_a_call_between_the_markers_is_charged_to_the_case() -> None:
     )
 
 
+def test_a_case_marked_inside_another_is_part_of_it() -> None:
+    lines = case_lines("outer", *case_lines("inner"))
+    assert read_trace(lines).cases == ("outer",)
+
+
+def test_a_call_after_a_case_marked_inside_another_is_charged_to_the_outer(
+) -> None:
+    lines = case_lines("outer", *case_lines("inner"), OPEN_A_FILE)
+    assert [call.case for call in read_trace(lines).calls] == ["outer"]
+
+
 def test_a_call_before_the_first_case_starts_is_not_charged() -> None:
     assert not read_trace([OPEN_A_FILE, *case_lines("S.A")]).calls
 

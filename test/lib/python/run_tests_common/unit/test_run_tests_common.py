@@ -26,6 +26,19 @@ def test_ci_env_enables_colors_on_tty(reload_with_colors: ModuleType) -> None:
     )
 
 
+def test_a_case_marker_is_written_to_no_descriptor() -> None:
+    with patch("os.write") as write:
+        run_tests_common.write_case_marker("start", "alu")
+    assert write.call_args.args == (-1, b"deltahdl-case-start alu\n")
+
+
+def test_a_case_marker_nothing_receives_raises_nothing(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_tests_common.write_case_marker("end", "alu")
+    assert capsys.readouterr() == ("", "")
+
+
 def test_exits_when_binary_missing() -> None:
     mock_binary = MagicMock(spec=Path)
     mock_binary.exists.return_value = False

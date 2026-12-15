@@ -1,4 +1,5 @@
 import ast
+import contextlib
 import operator
 import os
 import re
@@ -10,6 +11,8 @@ from typing import Any, Callable
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 BINARY = REPO_ROOT / "build" / "src" / "deltahdl"
+
+CASE_MARKER_DESCRIPTOR = -1
 
 _NO_COLOR = (
     not sys.stdout.isatty() and not os.environ.get("CI")
@@ -24,6 +27,11 @@ def check_binary() -> None:
     if not BINARY.exists():
         print(f"error: binary not found at {BINARY}", file=sys.stderr)
         sys.exit(1)
+
+
+def write_case_marker(event: str, name: str) -> None:
+    with contextlib.suppress(OSError):
+        os.write(CASE_MARKER_DESCRIPTOR, f"deltahdl-case-{event} {name}\n".encode())
 
 
 def print_result(passed: bool, name: str) -> None:
