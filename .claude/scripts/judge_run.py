@@ -461,7 +461,8 @@ class Watch:
                       and verdicts.get(name, "untested") == "untested")
 
     def skipped_behind_allowed(self, unpassed):
-        return (all(name in ALLOWED_TO_FAIL for name in self.excused)
+        return (bool(self.excused or self.coverage)
+                and all(name in ALLOWED_TO_FAIL for name in self.excused)
                 and all(self.tests[name] == "skipped" for name in unpassed))
 
 

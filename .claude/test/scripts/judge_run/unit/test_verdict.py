@@ -119,6 +119,7 @@ CASES = [
     ([("old", "failure"), (TEST, "success")], {"known": ["old"]}, 0, "VERDICT: CLEAN (runs 7, 8)"),
     ([("old", "failure"), (TEST, "skipped")], {"known": ["old"]}, 4, "VERDICT: TESTS DID NOT PASS (runs 7, 8)"),
     ([(TEST, "failure")], {"known": [TEST]}, 4, "VERDICT: TESTS DID NOT PASS (runs 7, 8)"),
+    ([(TEST, "skipped"), ("build", "success")], {}, 4, "VERDICT: TESTS DID NOT PASS (runs 7, 8)"),
     ([(EXCUSED, "failure"), (TEST, "neutral")], {}, 4, "VERDICT: TESTS DID NOT PASS (runs 7, 8)"),
     ([("build", "failure"), (TEST, "skipped")], {}, 1, "VERDICT: RED (runs 7, 8)"),
     ([("build", "failure"), ("b", "cancelled")], {}, 1, "VERDICT: RED (runs 7, 8)"),
