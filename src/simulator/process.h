@@ -2,7 +2,6 @@
 
 #include <coroutine>
 #include <cstdint>
-#include <exception>
 #include <functional>
 #include <random>
 #include <string>
@@ -30,9 +29,7 @@ struct SimCoroutine {
     std::suspend_always initial_suspend() noexcept { return {}; }
     std::suspend_always final_suspend() noexcept { return {}; }
     void return_void() {}
-    void unhandled_exception() { exception = std::current_exception(); }
-
-    std::exception_ptr exception = nullptr;
+    void unhandled_exception() { throw; }
   };
 
   using HandleType = std::coroutine_handle<promise_type>;

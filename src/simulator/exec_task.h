@@ -42,7 +42,7 @@ struct ExecTask {
     }
 
     void return_value(StmtResult r) { result = r; }
-    void unhandled_exception() {}
+    void unhandled_exception() { throw; }
   };
 
   using Handle = std::coroutine_handle<promise_type>;
@@ -92,7 +92,7 @@ struct ExecTask {
     return handle_.promise().result;
   }
 
-  StmtResult RunToCompletion() noexcept {
+  StmtResult RunToCompletion() {
     handle_.resume();
     return handle_.promise().result;
   }
@@ -123,7 +123,7 @@ struct WakeRelay {
     std::suspend_always initial_suspend() noexcept { return {}; }
     std::suspend_never final_suspend() noexcept { return {}; }
     void return_void() noexcept {}
-    void unhandled_exception() noexcept {}
+    void unhandled_exception() { throw; }
   };
   std::coroutine_handle<promise_type> handle;
 };
