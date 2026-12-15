@@ -82,7 +82,7 @@ TEST(AssignmentPatternElaboration, LhsPositionalPatternElaborates) {
 TEST(AssignmentPatternElaboration, TypedPatternExpressionInPortIsAccepted) {
   ElabFixture f;
   ElaborateSrc(
-      "module sub(input int a);\n"
+      "module sub(input var int a);\n"
       "endmodule\n"
       "module top;\n"
       "  sub u(.a(int'{42}));\n"

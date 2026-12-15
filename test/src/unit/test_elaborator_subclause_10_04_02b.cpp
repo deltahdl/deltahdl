@@ -52,7 +52,7 @@ TEST(NonblockingAutomaticTarget, StaticFunctionLocalElaborates) {
       "  endfunction\n"
       "endmodule\n",
       f);
-  EXPECT_EQ(FindDiag(f, "in nonblocking assignment"), nullptr);
+  EXPECT_FALSE(f.has_errors);
 }
 
 TEST(NonblockingAutomaticTarget, SelectMemberAndConcatenationAreErrors) {
@@ -101,7 +101,7 @@ TEST(NonblockingAutomaticTarget, WritesThroughHandlesElaborate) {
       "  endtask\n"
       "endmodule\n",
       f, "m");
-  EXPECT_EQ(FindDiag(f, "in nonblocking assignment"), nullptr);
+  EXPECT_FALSE(f.has_errors);
 }
 
 TEST(NonblockingAutomaticTarget, ForLoopVariableIsError) {
@@ -131,7 +131,7 @@ TEST(NonblockingAutomaticTarget, OuterVariableOfNestedBlockNameElaborates) {
       "  end\n"
       "endmodule\n",
       f);
-  EXPECT_EQ(FindDiag(f, "in nonblocking assignment"), nullptr);
+  EXPECT_FALSE(f.has_errors);
 }
 
 TEST(NonblockingDynamicElement, LocalFixedArrayShadowingQueueElaborates) {
@@ -142,7 +142,7 @@ TEST(NonblockingDynamicElement, LocalFixedArrayShadowingQueueElaborates) {
       "  task t(); int q[4]; q[0] <= 1; endtask\n"
       "endmodule\n",
       f);
-  EXPECT_EQ(FindDiag(f, "element of dynamically sized array"), nullptr);
+  EXPECT_FALSE(f.has_errors);
 }
 
 TEST(NonblockingDynamicElement, QueuePropertyInClassMethodIsError) {

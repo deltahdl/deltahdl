@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 
+#include "common/diagnostic.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -410,13 +411,10 @@ TEST(ParallelBlockElaboration,
 }
 
 size_t CountReports(const ElabFixture& f, std::string_view needle) {
-  size_t n = 0;
-  for (const auto& d : f.diag.Diagnostics()) {
-    if (d.subclause == "9.3.2" && d.message.find(needle) != std::string::npos) {
-      ++n;
-    }
-  }
-  return n;
+  return f.diag.Diagnostics().Count([needle](const Diagnostic& d) {
+    return d.subclause == "9.3.2" &&
+           d.message.find(needle) != std::string::npos;
+  });
 }
 
 TEST(ParallelBlockElaboration, ReturnInNestedForksIsReportedOnce) {

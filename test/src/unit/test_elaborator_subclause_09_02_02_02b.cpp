@@ -221,6 +221,10 @@ TEST(AlwaysCombLatchWarning, ForkJoinNoneArmAssignmentInfersLatch) {
       "  always_comb fork y = a; join_none\n"
       "endmodule\n",
       f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "always_comb shall not contain fork-join "
+                            "statements",
+                            3, "9.2.2.2.2"));
   EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
                               "always_comb may infer latched behavior", 3,
                               "9.2.2.2"));

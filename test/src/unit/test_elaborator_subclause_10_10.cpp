@@ -546,7 +546,7 @@ TEST(UnpackedArrayConcatElaboration, AssocDeclInitializedByConcatIsError) {
   ElaborateSrc(
       "module m;\n"
       "  int aa[string] = {1, 2};\n"
-      "  initial begin int bb[int] = {3}; end\n"
+      "  initial begin automatic int bb[int] = {3}; end\n"
       "  int d[] = {1, 2}; int q[$] = {1, 2};\n"
       "endmodule\n",
       f);

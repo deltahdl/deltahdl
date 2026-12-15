@@ -1,8 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
-
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
@@ -429,11 +426,7 @@ TEST(StatementLabelParsing, LabelBeforeEndReportsExactlyOneError) {
       "    a = 1;\n"
       "    tail: end\n"
       "endmodule\n");
-  uint32_t errors = 0;
-  for (const auto& d : r.diags) {
-    if (d.severity == DiagSeverity::kError) errors++;
-  }
-  EXPECT_EQ(errors, 1U);
+  EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 
 TEST(StatementLabelParsing, LabelBeforeJoinIsError) {

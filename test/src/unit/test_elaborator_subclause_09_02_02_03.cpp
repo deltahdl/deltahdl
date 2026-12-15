@@ -442,6 +442,10 @@ TEST(AlwaysLatchElaboration, ForkJoinArmAssignmentLeavesNothingLatched) {
       "  end\n"
       "endmodule\n",
       f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "always_latch shall not contain fork-join "
+                            "statements",
+                            3, "9.2.2.3"));
   EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
                               "always_latch does not infer latched behavior", 3,
                               "9.2.2.3"));
