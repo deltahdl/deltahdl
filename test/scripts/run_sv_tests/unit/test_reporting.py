@@ -1,13 +1,14 @@
 import io
 import re
 from collections.abc import Callable
-from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest.mock import MagicMock, patch
 from xml.etree import ElementTree as ET
 
 import pytest
+
+from ..command_line import command_line
 
 CaptureRunCmd = Callable[[ModuleType, Callable[[], Any]], list[str]]
 
@@ -226,7 +227,7 @@ def test_prints_what_the_tool_said_before_a_timeout(
     assert "elaborating top" in capsys.readouterr().out
 
 
-class TestWriteJunitXml:
+class TestJunitXml:
     def _make_results(self) -> list[dict[str, Any]]:
         return [
             {"name": "a.sv", "chapter": "chapter-5", "status": "pass",
@@ -237,13 +238,11 @@ class TestWriteJunitXml:
              "time": 30.0, "stderr": ""},
         ]
 
-    def test_correct_suite_attributes(self, rst: ModuleType, tmp_path: Path) -> None:
-        results = self._make_results()
-        filepath = str(tmp_path / "report.xml")
-        rst.write_junit_xml(results, 5.0, filepath)
+    def _root(self, rst: ModuleType) -> ET.Element:
+        return ET.fromstring(rst.junit_xml(self._make_results(), 5.0))
 
-        tree = ET.parse(filepath)
-        root = tree.getroot()
+    def test_correct_suite_attributes(self, rst: ModuleType) -> None:
+        root = self._root(rst)
         assert (
             root.tag,
             root.attrib["tests"],
@@ -251,24 +250,14 @@ class TestWriteJunitXml:
             root.attrib["errors"],
         ) == ("testsuite", "3", "1", "1")
 
-    def test_failure_elements_present(self, rst: ModuleType, tmp_path: Path) -> None:
-        results = self._make_results()
-        filepath = str(tmp_path / "report.xml")
-        rst.write_junit_xml(results, 5.0, filepath)
-
-        tree = ET.parse(filepath)
-        failures = tree.findall(".//failure")
+    def test_failure_elements_present(self, rst: ModuleType) -> None:
+        failures = self._root(rst).findall(".//failure")
         assert [(f.attrib["message"], f.text) for f in failures] == [
             ("b.sv failed lint", "error msg"),
         ]
 
-    def test_error_elements_present(self, rst: ModuleType, tmp_path: Path) -> None:
-        results = self._make_results()
-        filepath = str(tmp_path / "report.xml")
-        rst.write_junit_xml(results, 5.0, filepath)
-
-        tree = ET.parse(filepath)
-        errors = tree.findall(".//error")
+    def test_error_elements_present(self, rst: ModuleType) -> None:
+        errors = self._root(rst).findall(".//error")
         assert [(e.attrib["message"], e.text) for e in errors] == [
             ("c.sv timed out", "Process exceeded 30s timeout."),
         ]
@@ -281,9 +270,10 @@ class TestMainBrokenPipe:
         1,
     )
 
-    def _run_with_broken_pipe(self, rst: ModuleType, argv: list[str]) -> None:
-        with patch("sys.argv", argv), \
+    def _run_with_broken_pipe(self, rst: ModuleType, *options: str) -> None:
+        with command_line(*options), \
              patch.object(rst, "check_binary"), \
+             patch.object(rst, "worker_count", return_value=1), \
              patch.object(rst.glob, "glob", return_value=["/x/a.sv"]), \
              patch.object(rst, "load_libraries", return_value={}), \
              patch.object(rst, "suite_revision", return_value="c0ffee"), \
@@ -300,7 +290,7 @@ class TestMainBrokenPipe:
         get_exit_code: Callable[[Callable[[], object]], int | str | None],
     ) -> None:
         assert get_exit_code(
-            lambda: self._run_with_broken_pipe(rst, ["run_sv_tests.py"])
+            lambda: self._run_with_broken_pipe(rst)
         ) == 1
 
     def test_main_prints_diagnostic_on_broken_pipe(
@@ -311,23 +301,22 @@ class TestMainBrokenPipe:
         stderr = io.StringIO()
         with patch("sys.stderr", stderr):
             get_exit_code(
-                lambda: self._run_with_broken_pipe(rst, ["run_sv_tests.py"])
+                lambda: self._run_with_broken_pipe(rst)
             )
         assert "actions/runner/issues/2684" in stderr.getvalue()
 
     def test_main_skips_junit_xml_on_broken_pipe(
         self,
         rst: ModuleType,
-        tmp_path: Path,
         get_exit_code: Callable[[Callable[[], object]], int | str | None],
     ) -> None:
-        xml_path = str(tmp_path / "pipe-report.xml")
-        get_exit_code(
-            lambda: self._run_with_broken_pipe(
-                rst, ["run_sv_tests.py", "--junit-xml", xml_path]
+        with patch.object(rst, "write_junit_xml") as write:
+            get_exit_code(
+                lambda: self._run_with_broken_pipe(
+                    rst, "--junit-xml", "pipe-report.xml",
+                )
             )
-        )
-        assert not tmp_path.joinpath("pipe-report.xml").exists()
+        assert not write.called
 
 
 class TestSuiteRevision:

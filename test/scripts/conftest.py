@@ -1,11 +1,11 @@
-import runpy
+import importlib
 import stat
 import subprocess
 import sys
 import textwrap
 from collections.abc import Callable
 from pathlib import Path
-from types import ModuleType
+from types import FunctionType, ModuleType
 
 import pytest
 
@@ -26,17 +26,19 @@ def module_loader() -> Callable[[str, Path], ModuleType]:
 
 
 @pytest.fixture()
-def calls_made_by_running_as_a_module(
-    monkeypatch: pytest.MonkeyPatch,
-) -> Callable[[ModuleType], list[str]]:
-    def run(module: ModuleType) -> list[str]:
-        calls: list[str] = []
-        monkeypatch.setattr(module, "main", lambda: calls.append("main"))
-        runpy.run_path(
-            str(Path(module.__file__ or "").with_name("__main__.py")),
-            run_name=f"{module.__name__}.__main__",
-        )
-        return calls
+def exit_code_of_the_package(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch,
+) -> Callable[[Callable[[], object]], int | str | None]:
+    package = request.path.parents[1].name
+    path = SCRIPTS_DIR / package / "__main__.py"
+    code = compile(path.read_text(encoding="utf-8"), str(path), "exec")
+    module = importlib.import_module(package)
+
+    def run(main: Callable[[], object]) -> int | str | None:
+        monkeypatch.setattr(module, "main", main)
+        with pytest.raises(SystemExit) as raised:
+            FunctionType(code, {"__name__": f"{package}.__main__"})()
+        return raised.value.code
 
     return run
 

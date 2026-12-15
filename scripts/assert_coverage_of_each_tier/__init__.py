@@ -321,6 +321,20 @@ def judge(
     return findings
 
 
+def read_bodies(root: str, matches: str) -> frozenset[Position]:
+    with open(matches, encoding="utf-8") as lines:
+        return bodies_reaching_outside(root, lines)
+
+
+def read_records(binary: str) -> Mapping[int, bytes]:
+    return records(section_contents(Path(binary).read_bytes(), COVFUN))
+
+
+def read_exports(mapping_export: str) -> Exports:
+    with open(mapping_export, encoding="utf-8") as mapped:
+        return Exports(json.load(sys.stdin), json.load(mapped))
+
+
 def main() -> int:
     argv = sys.argv[1:]
     if argv == ["query"]:
@@ -331,8 +345,7 @@ def main() -> int:
         tier, root, binary, mapping_export = argv
     elif len(argv) == 5 and argv[0] in TIERS_THE_SORT_DIVIDES:
         tier, root, matches, binary, mapping_export = argv
-        with open(matches, encoding="utf-8") as lines:
-            bodies = bodies_reaching_outside(root, lines)
+        bodies = read_bodies(root, matches)
     else:
         print("usage: assert_coverage_of_each_tier query | "
               "(unit | integration) <root> <clang-query output> <library> "
@@ -340,10 +353,9 @@ def main() -> int:
               "e2e <root> <program> <llvm-cov export --empty-profile> "
               "< <llvm-cov export>")
         return 2
-    kept = records(section_contents(Path(binary).read_bytes(), COVFUN))
-    with open(mapping_export, encoding="utf-8") as mapped:
-        exports = Exports(json.load(sys.stdin), json.load(mapped))
-    findings = judge(exports, root, bodies, kept, tier)
+    findings = judge(
+        read_exports(mapping_export), root, bodies, read_records(binary), tier,
+    )
     for finding in findings:
         print(finding)
     return 1 if findings else 0

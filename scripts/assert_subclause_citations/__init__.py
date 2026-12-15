@@ -1,4 +1,5 @@
 import re
+from collections.abc import Mapping
 from pathlib import Path
 
 CLAUSES_FILE = Path(__file__).parent / "clauses.txt"
@@ -77,49 +78,56 @@ def message_subclause_pairs(text: str) -> set[tuple[str, str]]:
     return pairs
 
 
-def cpp_sources(root: Path) -> list[Path]:
+def cpp_sources(root: Path) -> dict[str, str]:
     if not root.is_dir():
         raise NotADirectoryError(f"{root} is not a directory")
-    return [
-        path for path in sorted(root.rglob("*"))
+    return {
+        str(path): path.read_text(encoding="utf-8")
+        for path in sorted(root.rglob("*"))
         if path.suffix in (".cpp", ".h")
-    ]
+    }
 
 
-def messages_citing_two_subclauses(root: Path) -> dict[str, set[str]]:
+def messages_citing_two_subclauses(
+    sources: Mapping[str, str],
+) -> dict[str, set[str]]:
     cited: dict[str, set[str]] = {}
-    for path in cpp_sources(root):
-        text = path.read_text(encoding="utf-8")
+    for text in sources.values():
         for message, subclause in message_subclause_pairs(text):
             cited.setdefault(message, set()).add(subclause)
     return {msg: subs for msg, subs in cited.items() if len(subs) > 1}
 
 
-def known_subclauses(clauses_file: Path = CLAUSES_FILE) -> set[str]:
-    lines = clauses_file.read_text(encoding="utf-8").splitlines()
+def clause_identifiers(text: str, name: str) -> set[str]:
+    lines = text.splitlines()
     for number, line in enumerate(lines, start=1):
         if not _CLAUSE_RE.fullmatch(line):
             raise ValueError(
-                f"{clauses_file}:{number}: {line!r} is not a clause identifier"
+                f"{name}:{number}: {line!r} is not a clause identifier"
             )
     return set(lines)
 
 
-def citations_in_tree(root: Path) -> dict[str, set[str]]:
+def known_subclauses() -> set[str]:
+    return clause_identifiers(
+        CLAUSES_FILE.read_text(encoding="utf-8"), str(CLAUSES_FILE),
+    )
+
+
+def citations_by_file(sources: Mapping[str, str]) -> dict[str, set[str]]:
     found: dict[str, set[str]] = {}
-    for path in cpp_sources(root):
-        cited = cited_subclauses(path.read_text(encoding="utf-8"))
+    for path, text in sources.items():
+        cited = cited_subclauses(text)
         if cited:
-            found[str(path)] = cited
+            found[path] = cited
     return found
 
 
 def invalid_citations(
-    root: Path, clauses_file: Path = CLAUSES_FILE
+    sources: Mapping[str, str], known: set[str],
 ) -> dict[str, set[str]]:
-    known = known_subclauses(clauses_file)
     bad: dict[str, set[str]] = {}
-    for path, cited in citations_in_tree(root).items():
+    for path, cited in citations_by_file(sources).items():
         unknown = cited - known
         if unknown:
             bad[path] = unknown
@@ -127,14 +135,15 @@ def invalid_citations(
 
 
 def main(root: Path = Path("src")) -> int:
-    bad = invalid_citations(root)
+    sources = cpp_sources(root)
+    bad = invalid_citations(sources, known_subclauses())
     for path in sorted(bad):
         for cited in sorted(bad[path]):
             print(
                 f"::error file={path}::{path} cites {cited}, which is not a"
                 " clause of IEEE 1800-2023; cite the clause stating the rule"
             )
-    shared = messages_citing_two_subclauses(root)
+    shared = messages_citing_two_subclauses(sources)
     for message in sorted(shared):
         named = ", ".join(f"§{s}" for s in sorted(shared[message]))
         print(

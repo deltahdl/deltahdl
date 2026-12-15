@@ -78,20 +78,21 @@ def definitions(text: str) -> list[tuple[str, str, int]]:
     return found
 
 
-def headers(roots: Iterable[Path]) -> Iterator[Path]:
+def headers(roots: Iterable[Path]) -> Iterator[tuple[Path, str]]:
     for root in roots:
         if not root.is_dir():
             raise NotADirectoryError(f"{root} is not a directory")
-        yield from sorted(root.rglob(f"*{HEADER_SUFFIX}"))
+        for path in sorted(root.rglob(f"*{HEADER_SUFFIX}")):
+            yield path, path.read_text()
 
 
 def duplicate_definitions(
-    roots: Iterable[Path] = ROOTS,
+    texts: Iterable[tuple[Path, str]],
 ) -> dict[tuple[str, str], list[tuple[Path, int]]]:
     sites: dict[tuple[str, str], list[tuple[Path, int]]] = {}
-    for path in headers(roots):
+    for path, text in texts:
         seen: set[tuple[str, str]] = set()
-        for namespace, name, line in definitions(path.read_text()):
+        for namespace, name, line in definitions(text):
             key = (namespace, name)
             if key in seen:
                 continue
@@ -101,7 +102,7 @@ def duplicate_definitions(
 
 
 def main(roots: Iterable[Path] = ROOTS) -> int:
-    duplicates = duplicate_definitions(roots)
+    duplicates = duplicate_definitions(headers(roots))
     for (namespace, name), sites in sorted(duplicates.items()):
         scoped = f"{namespace}::{name}" if namespace else name
         where = ", ".join(f"{path}:{line}" for path, line in sites)

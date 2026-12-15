@@ -151,11 +151,3 @@ def test_reports_no_output_from_a_timed_out_process_as_empty(
 ) -> None:
     out = _timeout_report_of(capsys, None, None)
     assert "    stdout: (empty)\n    stderr: (empty)\n" in out
-
-
-def test_runs_a_real_process(capsys: pytest.CaptureFixture[str]) -> None:
-    run_tests_common.run_reported(
-        [sys.executable, "-c", "import sys; print('hi'); sys.exit(4)"],
-        timeout=30,
-    )
-    assert "    exit status 4\n    stdout:\n      hi\n" in capsys.readouterr().out

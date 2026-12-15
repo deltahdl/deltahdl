@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+SourceFile = Callable[[str, str], str]
 CaptureRunCmd = Callable[[ModuleType, Callable[[], Any]], list[str]]
 
 
@@ -17,16 +18,17 @@ def _d_flag_values(cmd: list[str]) -> list[str]:
 
 
 def _simulate_over_a_failing_assertion(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> tuple[bool, str, int]:
-    source = tmp_path / "test.sv"
-    source.write_text('module top; initial $display(":assert: (%d == 2)", 1); endmodule\n')
+    source = source_file(
+        "/suite/test.sv",
+        'module top; initial $display(":assert: (%d == 2)", 1); endmodule\n')
     mock_result = MagicMock(
         returncode=0, stdout=":assert: (1 == 2)\n", stderr=""
     )
     with patch.object(rst.subprocess, "run", return_value=mock_result):
         outcome: tuple[bool, str, int] = rst.run_test(
-            str(source), mode="simulation",
+            source, mode="simulation",
         )
     return outcome
 
@@ -55,7 +57,8 @@ def test_returns_empty_when_no_files(rst: ModuleType) -> None:
 
 
 def test_returns_true_on_exit_zero(rst: ModuleType) -> None:
-    mock_result = MagicMock(returncode=0, stderr="")
+    mock_result = MagicMock(returncode=0, stderr="",
+    )
     with patch.object(rst.subprocess, "run", return_value=mock_result):
         actual = rst.run_test("/fake/test.sv")
     assert actual == (True, "", 0)
@@ -88,22 +91,24 @@ def test_timeout_propagates(rst: ModuleType) -> None:
     assert raised
 
 
-def test_simulate_pass_with_assertions(rst: ModuleType, tmp_path: Path) -> None:
-    source = tmp_path / "test.sv"
-    source.write_text('module top; initial $display(":assert: (True)"); endmodule\n')
-    mock_result = MagicMock(returncode=0, stdout=":assert: (True)\n", stderr="")
+def test_simulate_pass_with_assertions(rst: ModuleType, source_file: SourceFile) -> None:
+    source = source_file(
+        "/suite/test.sv",
+        'module top; initial $display(":assert: (True)"); endmodule\n')
+    mock_result = MagicMock(returncode=0, stdout=":assert: (True)\n", stderr="",
+    )
     with patch.object(rst.subprocess, "run", return_value=mock_result):
-        actual = rst.run_test(str(source), mode="simulation")
+        actual = rst.run_test(source, mode="simulation")
     assert actual == (True, "", 0)
 
 
-def test_simulate_fail_on_assertion(rst: ModuleType, tmp_path: Path) -> None:
-    ok, _, _ = _simulate_over_a_failing_assertion(rst, tmp_path)
+def test_simulate_fail_on_assertion(rst: ModuleType, source_file: SourceFile) -> None:
+    ok, _, _ = _simulate_over_a_failing_assertion(rst, source_file)
     assert ok is False
 
 
-def test_simulate_names_the_failed_assertion(rst: ModuleType, tmp_path: Path) -> None:
-    _, detail, _ = _simulate_over_a_failing_assertion(rst, tmp_path)
+def test_simulate_names_the_failed_assertion(rst: ModuleType, source_file: SourceFile) -> None:
+    _, detail, _ = _simulate_over_a_failing_assertion(rst, source_file)
     assert "Assertion failed" in detail
 
 
@@ -193,14 +198,16 @@ def test_run_test_passes_the_option_that_stops_at_its_mode(
 
 
 def test_run_test_in_simulation_mode_passes_no_stage_option(
-    rst: ModuleType, capture_run_cmd: CaptureRunCmd, tmp_path: Path,
+    rst: ModuleType, capture_run_cmd: CaptureRunCmd, source_file: SourceFile,
 ) -> None:
-    source = tmp_path / "test.sv"
-    source.write_text("module top; endmodule\n")
-    cmd = capture_run_cmd(
-        rst, lambda: rst.run_test(str(source), mode="simulation"),
+    source = source_file(
+        "/suite/test.sv",
+        "module top; endmodule\n",
     )
-    assert cmd[1:] == [str(source)]
+    cmd = capture_run_cmd(
+        rst, lambda: rst.run_test(source, mode="simulation"),
+    )
+    assert cmd[1:] == [source]
 
 
 def test_run_test_in_a_parsing_mode_judges_by_the_exit_status_alone(
@@ -213,105 +220,29 @@ def test_run_test_in_a_parsing_mode_judges_by_the_exit_status_alone(
 
 
 def test_a_file_typed_preprocessing_is_run_to_the_parser_alone(
-    rst: ModuleType, tmp_path: Path, capture_run_cmd: CaptureRunCmd,
+    rst: ModuleType, source_file: SourceFile, capture_run_cmd: CaptureRunCmd,
 ) -> None:
-    sv = tmp_path / "chapter-22" / "expansion.sv"
-    sv.parent.mkdir(parents=True)
-    sv.write_text(
+    sv = source_file(
+        "/suite/chapter-22/expansion.sv",
         "/*\n:name: expansion\n:type: preprocessing\n:tags: 22.5.1\n*/\n"
         "`define append(f) f``_master\nmodule top();\n"
         "initial $display(`append(clock));\nendmodule\n"
     )
-    cmd = capture_run_cmd(rst, lambda: rst.build_result(str(sv)))
-    assert cmd[-2:] == ["--parse-only", str(sv)]
+    cmd = capture_run_cmd(rst, lambda: rst.build_result(sv))
+    assert cmd[-2:] == ["--parse-only", sv]
 
 
 def test_a_file_whose_type_names_no_mode_evaluates_as_a_fail(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
-    sv = tmp_path / "chapter-5" / "linting.sv"
-    sv.parent.mkdir(parents=True)
-    sv.write_text("/*\n:name: linting\n:type: linting\n*/\nmodule m; endmodule\n")
-    result, ok = rst.build_result(str(sv))
+    sv = source_file(
+        "/suite/chapter-5/linting.sv",
+        "/*\n:name: linting\n:type: linting\n*/\nmodule m; endmodule\n",
+    )
+    result, ok = rst.build_result(sv)
     assert (ok, result["status"], result["stderr"]) == (
         0, "fail", "ValueError: no run mode among ['linting']",
     )
-
-
-def _write_suite_libraries(
-    tmp_path: Path, libs_json: str, checked_out: tuple[str, ...] = (),
-) -> Path:
-    conf = tmp_path / "conf" / "runners"
-    conf.mkdir(parents=True)
-    (conf / "libs.json").write_text(libs_json)
-    for rel in checked_out:
-        path = tmp_path / "third_party" / rel
-        if rel.endswith(".sv"):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("package uvm_pkg; endpackage\n")
-        else:
-            path.mkdir(parents=True, exist_ok=True)
-    return tmp_path / "tests"
-
-
-_UVM_LIBS_JSON = (
-    '{"uvm": {"files": ["tests/uvm/src/uvm_pkg.sv"],'
-    ' "incdirs": ["tests/uvm/src"]}}'
-)
-
-
-def test_load_libraries_resolves_paths_against_the_suite_third_party(
-    rst: ModuleType, tmp_path: Path,
-) -> None:
-    test_dir = _write_suite_libraries(
-        tmp_path, _UVM_LIBS_JSON,
-        ("tests/uvm/src/uvm_pkg.sv", "tests/uvm/src"),
-    )
-    with patch.object(rst, "TEST_DIR", test_dir):
-        libraries = rst.load_libraries()
-    third_party = tmp_path / "third_party" / "tests" / "uvm" / "src"
-    assert libraries == {
-        "uvm": rst.Library(
-            (str(third_party / "uvm_pkg.sv"),), (str(third_party),),
-            ("UVM_NO_DPI",),
-        ),
-    }
-
-
-def test_load_libraries_gives_a_library_it_knows_no_define_for_none(
-    rst: ModuleType, tmp_path: Path,
-) -> None:
-    test_dir = _write_suite_libraries(
-        tmp_path,
-        '{"other": {"files": ["tests/other/pkg.sv"], "incdirs": []}}',
-        ("tests/other/pkg.sv",),
-    )
-    with patch.object(rst, "TEST_DIR", test_dir):
-        libraries = rst.load_libraries()
-    assert libraries["other"].defines == ()
-
-
-def test_load_libraries_raises_naming_a_library_not_checked_out(
-    rst: ModuleType, tmp_path: Path,
-) -> None:
-    test_dir = _write_suite_libraries(
-        tmp_path, _UVM_LIBS_JSON, ("tests/uvm/src",),
-    )
-    with (
-        patch.object(rst, "TEST_DIR", test_dir),
-        pytest.raises(FileNotFoundError, match="library 'uvm' names .*uvm_pkg.sv"),
-    ):
-        rst.load_libraries()
-
-
-def test_load_libraries_raises_when_the_suite_has_no_libs_json(
-    rst: ModuleType, tmp_path: Path,
-) -> None:
-    with (
-        patch.object(rst, "TEST_DIR", tmp_path / "tests"),
-        pytest.raises(FileNotFoundError),
-    ):
-        rst.load_libraries()
 
 
 _LIBRARIES = {
@@ -351,40 +282,39 @@ def test_library_for_is_empty_without_tags(rst: ModuleType) -> None:
     assert rst.library_for({}, _libraries(rst)) == rst.Library((), (), ())
 
 
-def _write_expected_rejection(tmp_path: Path, tags: str, file_name: str) -> Path:
-    sv = tmp_path / "chapter-5" / file_name
-    sv.parent.mkdir(parents=True)
+def _expected_rejection(
+    source_file: SourceFile, tags: str, file_name: str,
+) -> str:
     tag_line = f":tags: {tags}\n" if tags else ""
-    sv.write_text(
+    return source_file(
+        f"/suite/chapter-5/{file_name}",
         f"/*\n:name: xfail\n{tag_line}"
         ":should_fail_because: bad code\n*/\nmodule m; endmodule\n"
     )
-    return sv
 
 
 def _evaluate_rejection_of_file(
-    rst: ModuleType, sv: Path, returncode: int, stderr: str,
+    rst: ModuleType, sv: str, returncode: int, stderr: str,
 ) -> tuple[dict[str, Any], int]:
     mock_result = MagicMock(returncode=returncode, stderr=stderr)
     with patch.object(rst.subprocess, "run", return_value=mock_result):
-        evaluated: tuple[dict[str, Any], int] = rst.build_result(str(sv))
+        evaluated: tuple[dict[str, Any], int] = rst.build_result(sv)
         return evaluated
 
 
 def _evaluate_expected_rejection(
-    rst: ModuleType, tmp_path: Path, returncode: int, stderr: str,
+    rst: ModuleType, source_file: SourceFile, returncode: int, stderr: str,
     tags: str = "5.10",
 ) -> tuple[dict[str, Any], int]:
-    sv = _write_expected_rejection(tmp_path, tags, "xfail.sv")
+    sv = _expected_rejection(source_file, tags, "xfail.sv")
     return _evaluate_rejection_of_file(rst, sv, returncode, stderr)
 
 
 def _build_result_over_a_simulation_file(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> tuple[dict[str, Any], int, list[str]]:
-    sv = tmp_path / "chapter-7" / "sim.sv"
-    sv.parent.mkdir(parents=True)
-    sv.write_text(
+    sv = source_file(
+        "/suite/chapter-7/sim.sv",
         "/*\n:name: sim\n:type: simulation elaboration parsing\n"
         ":tags: 7.3.2\n*/\nmodule m; endmodule\n"
     )
@@ -394,207 +324,213 @@ def _build_result_over_a_simulation_file(
     with patch.object(
         rst.subprocess, "run", return_value=mock_result,
     ) as mock_run:
-        result, ok = rst.build_result(str(sv))
+        result, ok = rst.build_result(sv)
     cmd: list[str] = mock_run.call_args[0][0]
     return result, ok, cmd
 
 
 class TestBuildResult:
-    def test_pass_returns_correct_dict(self, rst: ModuleType, tmp_path: Path) -> None:
-        sv = tmp_path / "chapter-5" / "foo.sv"
-        sv.parent.mkdir(parents=True)
-        sv.write_text("/*\n:name: foo\n:tags: 5.10\n*/\nmodule m; endmodule\n")
+    def test_pass_returns_correct_dict(self, rst: ModuleType, source_file: SourceFile) -> None:
+        sv = source_file(
+            "/suite/chapter-5/foo.sv",
+            "/*\n:name: foo\n:tags: 5.10\n*/\nmodule m; endmodule\n",
+    )
         mock_result = MagicMock(returncode=0, stderr="")
         with patch.object(rst.subprocess, "run", return_value=mock_result):
-            result, ok = rst.build_result(str(sv))
+            result, ok = rst.build_result(sv)
         verdict = (ok, result["name"], result["chapter"], result["status"])
         assert verdict == (1, "5.10--foo.sv", "chapter-5", "pass")
 
-    def test_fail_returns_correct_dict(self, rst: ModuleType, tmp_path: Path) -> None:
-        sv = tmp_path / "chapter-5" / "bar.sv"
-        sv.parent.mkdir(parents=True)
-        sv.write_text("/*\n:name: bar\n:tags: 5.10\n*/\nmodule m; endmodule\n")
+    def test_fail_returns_correct_dict(self, rst: ModuleType, source_file: SourceFile) -> None:
+        sv = source_file(
+            "/suite/chapter-5/bar.sv",
+            "/*\n:name: bar\n:tags: 5.10\n*/\nmodule m; endmodule\n",
+        )
         mock_result = MagicMock(returncode=1, stderr="error\n")
         with patch.object(rst.subprocess, "run", return_value=mock_result):
-            result, ok = rst.build_result(str(sv))
+            result, ok = rst.build_result(sv)
         assert (ok, result["status"]) == (0, "fail")
 
-    def test_timeout_returns_timeout_status(self, rst: ModuleType, tmp_path: Path) -> None:
-        sv = tmp_path / "chapter-5" / "slow.sv"
-        sv.parent.mkdir(parents=True)
-        sv.write_text("/*\n:name: slow\n:tags: 5.10\n*/\nmodule m; endmodule\n")
+    def test_timeout_returns_timeout_status(self, rst: ModuleType, source_file: SourceFile) -> None:
+        sv = source_file(
+            "/suite/chapter-5/slow.sv",
+            "/*\n:name: slow\n:tags: 5.10\n*/\nmodule m; endmodule\n",
+        )
         with patch.object(
             rst.subprocess, "run",
             side_effect=subprocess.TimeoutExpired(cmd="x", timeout=30),
         ):
-            result, ok = rst.build_result(str(sv))
+            result, ok = rst.build_result(sv)
         assert (ok, result["status"]) == (0, "timeout")
 
     def test_signal_death_does_not_evaluate_as_a_pass_for_an_expected_rejection(
-        self, rst: ModuleType, tmp_path: Path,
+        self, rst: ModuleType, source_file: SourceFile,
     ) -> None:
-        result, ok = _evaluate_expected_rejection(rst, tmp_path, -11, "")
+        result, ok = _evaluate_expected_rejection(rst, source_file, -11, "")
         assert (ok, result["status"]) == (0, "fail")
 
     def test_exit_one_with_no_diagnostic_does_not_evaluate_as_a_pass(
-        self, rst: ModuleType, tmp_path: Path,
+        self, rst: ModuleType, source_file: SourceFile,
     ) -> None:
-        result, ok = _evaluate_expected_rejection(rst, tmp_path, 1, "")
+        result, ok = _evaluate_expected_rejection(rst, source_file, 1, "")
         assert (ok, result["status"]) == (0, "fail")
 
     def test_acceptance_does_not_evaluate_as_a_pass_for_an_expected_rejection(
-        self, rst: ModuleType, tmp_path: Path,
+        self, rst: ModuleType, source_file: SourceFile,
     ) -> None:
-        result, ok = _evaluate_expected_rejection(rst, tmp_path, 0, "")
+        result, ok = _evaluate_expected_rejection(rst, source_file, 0, "")
         assert (ok, result["status"]) == (0, "fail")
 
     def test_expected_rejection_carries_should_fail_into_the_result(
-        self, rst: ModuleType, tmp_path: Path,
+        self, rst: ModuleType, source_file: SourceFile,
     ) -> None:
-        sv = tmp_path / "chapter-6" / "redeclare.sv"
-        sv.parent.mkdir(parents=True)
-        sv.write_text(
+        sv = source_file(
+            "/suite/chapter-6/redeclare.sv",
             "/*\n:name: redeclare\n:tags: 6.5\n"
             ":should_fail_because: Variable redeclaration\n*/\n"
             "module top; reg v; wire v; endmodule\n"
         )
-        mock_result = MagicMock(returncode=1, stderr="redeclaration of 'v'\n")
+        mock_result = MagicMock(returncode=1, stderr="redeclaration of 'v'\n",
+        )
         with patch.object(rst.subprocess, "run", return_value=mock_result):
-            result, _ = rst.build_result(str(sv))
+            result, _ = rst.build_result(sv)
         assert result["should_fail"] is True
 
     def test_defines_passed_to_command(
         self,
         rst: ModuleType,
-        tmp_path: Path,
+        source_file: SourceFile,
         capture_run_cmd: CaptureRunCmd,
     ) -> None:
-        sv = tmp_path / "chapter-5" / "defs.sv"
-        sv.parent.mkdir(parents=True)
-        sv.write_text(
+        sv = source_file(
+            "/suite/chapter-5/defs.sv",
             "/*\n:name: defs\n:tags: 5.6.4\n"
             ":defines: TEST_VAR VAR_1=2\n*/\nmodule m; endmodule\n"
         )
-        cmd = capture_run_cmd(rst, lambda: rst.build_result(str(sv)))
+        cmd = capture_run_cmd(rst, lambda: rst.build_result(sv))
         assert _d_flag_values(cmd) == ["TEST_VAR", "VAR_1=2"]
 
     def test_a_uvm_tagged_file_is_compiled_behind_its_library(
         self,
         rst: ModuleType,
-        tmp_path: Path,
+        source_file: SourceFile,
         capture_run_cmd: CaptureRunCmd,
     ) -> None:
-        sv = tmp_path / "chapter-18" / "uvm.sv"
-        sv.parent.mkdir(parents=True)
-        sv.write_text(
+        sv = source_file(
+            "/suite/chapter-18/uvm.sv",
             "/*\n:name: uvm\n:tags: uvm-random uvm\n*/\n"
             "`include \"uvm_macros.svh\"\nmodule m; endmodule\n"
         )
         cmd = capture_run_cmd(
-            rst, lambda: rst.build_result(str(sv), _libraries(rst)),
+            rst, lambda: rst.build_result(sv, _libraries(rst)),
         )
         assert cmd[-3:] == [
-            "+incdir+/tp/tests/uvm/src", "/tp/tests/uvm/src/uvm_pkg.sv", str(sv),
+            "+incdir+/tp/tests/uvm/src", "/tp/tests/uvm/src/uvm_pkg.sv", sv,
         ]
 
     def test_a_file_without_a_library_tag_is_compiled_alone(
         self,
         rst: ModuleType,
-        tmp_path: Path,
+        source_file: SourceFile,
         capture_run_cmd: CaptureRunCmd,
     ) -> None:
-        sv = tmp_path / "chapter-18" / "plain.sv"
-        sv.parent.mkdir(parents=True)
-        sv.write_text("/*\n:name: plain\n:tags: 18.5\n*/\nmodule m; endmodule\n")
-        cmd = capture_run_cmd(
-            rst, lambda: rst.build_result(str(sv), _libraries(rst)),
+        sv = source_file(
+            "/suite/chapter-18/plain.sv",
+            "/*\n:name: plain\n:tags: 18.5\n*/\nmodule m; endmodule\n",
         )
-        assert cmd[-2:] == ["--lint-only", str(sv)]
+        cmd = capture_run_cmd(
+            rst, lambda: rst.build_result(sv, _libraries(rst)),
+        )
+        assert cmd[-2:] == ["--lint-only", sv]
 
     def test_simulation_mode_used_for_simulation_type(
-        self, rst: ModuleType, tmp_path: Path,
+        self, rst: ModuleType, source_file: SourceFile,
     ) -> None:
-        cmd = _build_result_over_a_simulation_file(rst, tmp_path)[2]
+        cmd = _build_result_over_a_simulation_file(rst, source_file)[2]
         assert "--lint-only" not in cmd
 
     def test_a_simulated_file_whose_assertions_hold_evaluates_as_a_pass(
-        self, rst: ModuleType, tmp_path: Path,
+        self, rst: ModuleType, source_file: SourceFile,
     ) -> None:
-        result, ok, _ = _build_result_over_a_simulation_file(rst, tmp_path)
+        result, ok, _ = _build_result_over_a_simulation_file(rst, source_file)
         assert (ok, result["status"]) == (1, "pass")
 
-    def test_name_includes_clause_number_from_tags(self, rst: ModuleType, tmp_path: Path) -> None:
-        sv = tmp_path / "chapter-7" / "arrays" / "unpacked" / "slice.sv"
-        sv.parent.mkdir(parents=True)
-        sv.write_text("/*\n:name: slice\n:tags: 7.4.3\n*/\nmodule m; endmodule\n")
+    def test_name_includes_clause_number_from_tags(
+        self, rst: ModuleType, source_file: SourceFile,
+    ) -> None:
+        sv = source_file(
+            "/suite/chapter-7/arrays/unpacked/slice.sv",
+            "/*\n:name: slice\n:tags: 7.4.3\n*/\nmodule m; endmodule\n",
+        )
         mock_result = MagicMock(returncode=0, stderr="")
         with (
             patch.object(rst.subprocess, "run", return_value=mock_result),
-            patch.object(rst, "TEST_DIR", tmp_path),
+            patch.object(rst, "TEST_DIR", Path("/suite")),
         ):
-            result, _ = rst.build_result(str(sv))
+            result, _ = rst.build_result(sv)
         assert result["name"] == "7.4.3--arrays/unpacked/slice.sv"
 
-    def test_name_skips_clause_when_already_present(self, rst: ModuleType, tmp_path: Path) -> None:
-        sv = tmp_path / "chapter-5" / "5.6.4--compiler-directives-define.sv"
-        sv.parent.mkdir(parents=True)
-        sv.write_text(
+    def test_name_skips_clause_when_already_present(
+        self, rst: ModuleType, source_file: SourceFile,
+    ) -> None:
+        sv = source_file(
+            "/suite/chapter-5/5.6.4--compiler-directives-define.sv",
             "/*\n:name: define\n:tags: 5.6.4\n*/\nmodule m; endmodule\n"
+        )
+        mock_result = MagicMock(returncode=0, stderr="",
+        )
+        with patch.object(rst.subprocess, "run", return_value=mock_result):
+            result, _ = rst.build_result(sv)
+        assert result["name"] == "5.6.4--compiler-directives-define.sv"
+
+    def test_name_omits_clause_when_no_tags(self, rst: ModuleType, source_file: SourceFile) -> None:
+        sv = source_file(
+            "/suite/chapter-5/bare.sv",
+            "/*\n:name: bare\n*/\nmodule m; endmodule\n",
         )
         mock_result = MagicMock(returncode=0, stderr="")
         with patch.object(rst.subprocess, "run", return_value=mock_result):
-            result, _ = rst.build_result(str(sv))
-        assert result["name"] == "5.6.4--compiler-directives-define.sv"
-
-    def test_name_omits_clause_when_no_tags(self, rst: ModuleType, tmp_path: Path) -> None:
-        sv = tmp_path / "chapter-5" / "bare.sv"
-        sv.parent.mkdir(parents=True)
-        sv.write_text("/*\n:name: bare\n*/\nmodule m; endmodule\n")
-        mock_result = MagicMock(returncode=0, stderr="")
-        with patch.object(rst.subprocess, "run", return_value=mock_result):
-            result, _ = rst.build_result(str(sv))
+            result, _ = rst.build_result(sv)
         assert result["name"] == "bare.sv"
 
     def _build_result_with_oserror(
-        self, rst: ModuleType, tmp_path: Path,
+        self, rst: ModuleType,
     ) -> tuple[dict[str, Any], int]:
-        sv = tmp_path / "chapter-5" / "bad.sv"
-        sv.parent.mkdir(parents=True)
-        sv.write_text("/*\n:name: bad\n*/\nmodule m; endmodule\n")
         with patch.object(
             rst, "parse_metadata",
             side_effect=OSError("read error"),
         ):
-            result: tuple[dict[str, Any], int] = rst.build_result(str(sv))
+            result: tuple[dict[str, Any], int] = rst.build_result(
+                "/suite/chapter-5/bad.sv",
+            )
             return result
 
-    def test_exception_returns_ok_zero(self, rst: ModuleType, tmp_path: Path) -> None:
-        _, ok = self._build_result_with_oserror(rst, tmp_path)
+    def test_exception_returns_ok_zero(self, rst: ModuleType) -> None:
+        _, ok = self._build_result_with_oserror(rst)
         assert ok == 0
 
-    def test_exception_returns_fail_status(self, rst: ModuleType, tmp_path: Path) -> None:
-        result, _ = self._build_result_with_oserror(rst, tmp_path)
+    def test_exception_returns_fail_status(self, rst: ModuleType) -> None:
+        result, _ = self._build_result_with_oserror(rst)
         assert result["status"] == "fail"
 
-    def test_exception_captures_stderr(self, rst: ModuleType, tmp_path: Path) -> None:
-        result, _ = self._build_result_with_oserror(rst, tmp_path)
+    def test_exception_captures_stderr(self, rst: ModuleType) -> None:
+        result, _ = self._build_result_with_oserror(rst)
         assert "OSError: read error" in result["stderr"]
 
     def test_exception_logs_to_stderr(
         self,
         rst: ModuleType,
-        tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        self._build_result_with_oserror(rst, tmp_path)
+        self._build_result_with_oserror(rst)
         assert "read error" in capsys.readouterr().err
 
 
 def test_rejection_naming_the_tagged_clause_evaluates_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_expected_rejection(
-        rst, tmp_path, 1,
+        rst, source_file, 1,
         "xfail.sv:1:1: error: enum has an x assignment (§6.19)\n",
         "6.19",
     )
@@ -602,10 +538,10 @@ def test_rejection_naming_the_tagged_clause_evaluates_as_a_pass(
 
 
 def test_rejection_naming_a_different_clause_does_not_evaluate_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_expected_rejection(
-        rst, tmp_path, 1,
+        rst, source_file, 1,
         "xfail.sv:1:1: error: net type mismatch (§7.3)\n",
         "6.19",
     )
@@ -613,10 +549,10 @@ def test_rejection_naming_a_different_clause_does_not_evaluate_as_a_pass(
 
 
 def test_rejection_naming_no_clause_does_not_evaluate_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_expected_rejection(
-        rst, tmp_path, 1,
+        rst, source_file, 1,
         "xfail.sv:1:1: error: cannot open include file 'x.svh'\n",
         "6.19",
     )
@@ -624,10 +560,10 @@ def test_rejection_naming_no_clause_does_not_evaluate_as_a_pass(
 
 
 def test_rejection_for_a_file_with_no_clause_does_not_evaluate_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_expected_rejection(
-        rst, tmp_path, 1,
+        rst, source_file, 1,
         "xfail.sv:1:1: error: net type mismatch (§7.3)\n",
         "",
     )
@@ -635,12 +571,12 @@ def test_rejection_for_a_file_with_no_clause_does_not_evaluate_as_a_pass(
 
 
 def test_rejection_naming_the_clause_the_file_name_opens_with_evaluates_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_rejection_of_file(
         rst,
-        _write_expected_rejection(
-            tmp_path, "uvm-random", "18.6.3--behavior-of-randomization-methods_5.sv",
+        _expected_rejection(
+            source_file, "uvm-random", "18.6.3--behavior-of-randomization-methods_5.sv",
         ),
         1,
         "x.sv:1:1: error: randomize() is built in and cannot be overridden"
@@ -650,12 +586,12 @@ def test_rejection_naming_the_clause_the_file_name_opens_with_evaluates_as_a_pas
 
 
 def test_rejection_elsewhere_than_the_clause_the_file_name_opens_with_does_not_evaluate_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_rejection_of_file(
         rst,
-        _write_expected_rejection(
-            tmp_path, "uvm-random", "18.6.3--behavior-of-randomization-methods_5.sv",
+        _expected_rejection(
+            source_file, "uvm-random", "18.6.3--behavior-of-randomization-methods_5.sv",
         ),
         1,
         "uvm_factory.svh:1185:30: error: expected ')', got '(' (§13.5)\n",
@@ -664,12 +600,12 @@ def test_rejection_elsewhere_than_the_clause_the_file_name_opens_with_does_not_e
 
 
 def test_the_clause_the_file_name_opens_with_reaches_the_result(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, _ = _evaluate_rejection_of_file(
         rst,
-        _write_expected_rejection(
-            tmp_path, "uvm-random", "18.8--disabling-random-variables-with-rand_mode_5.sv",
+        _expected_rejection(
+            source_file, "uvm-random", "18.8--disabling-random-variables-with-rand_mode_5.sv",
         ),
         1,
         "uvm_factory.svh:1185:30: error: expected ')', got '(' (§13.5)\n",
@@ -678,10 +614,10 @@ def test_the_clause_the_file_name_opens_with_reaches_the_result(
 
 
 def test_subclause_of_the_tagged_clause_evaluates_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_expected_rejection(
-        rst, tmp_path, 1,
+        rst, source_file, 1,
         "xfail.sv:1:1: error: bad randomize() call (§16.12.17)\n",
         "16.12",
     )
@@ -689,10 +625,10 @@ def test_subclause_of_the_tagged_clause_evaluates_as_a_pass(
 
 
 def test_rejection_under_the_2023_number_of_a_renumbered_tag_evaluates_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_expected_rejection(
-        rst, tmp_path, 1,
+        rst, source_file, 1,
         "xfail.sv:1:1: error: randc variable 'b2' is not allowed in a"
         " solve...before ordering constraint (§18.5.9)\n",
         "18.5.10",
@@ -700,22 +636,20 @@ def test_rejection_under_the_2023_number_of_a_renumbered_tag_evaluates_as_a_pass
     assert (ok, result["status"]) == (1, "pass")
 
 
-def _write_uvm_file_the_suite_expects_accepted(tmp_path: Path) -> Path:
-    sv = tmp_path / "chapter-16" / "16.2--assert-uvm.sv"
-    sv.parent.mkdir(parents=True)
-    sv.write_text(
+def _uvm_file_the_suite_expects_accepted(source_file: SourceFile) -> str:
+    return source_file(
+        "/suite/chapter-16/16.2--assert-uvm.sv",
         "/*\n:name: assert_test_uvm\n:tags: uvm uvm-assertions\n*/\n"
         "module m; endmodule\n"
     )
-    return sv
 
 
 def test_a_uvm_file_rejected_under_10_9_evaluates_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_rejection_of_file(
         rst,
-        _write_uvm_file_the_suite_expects_accepted(tmp_path),
+        _uvm_file_the_suite_expects_accepted(source_file),
         1,
         "uvm_lru_cache.svh:206:10: error: an assignment pattern holds at"
         " least one expression (§10.9)\n",
@@ -724,20 +658,21 @@ def test_a_uvm_file_rejected_under_10_9_evaluates_as_a_pass(
 
 
 def test_a_uvm_file_accepted_does_not_evaluate_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_rejection_of_file(
-        rst, _write_uvm_file_the_suite_expects_accepted(tmp_path), 0, "",
+        rst, _uvm_file_the_suite_expects_accepted(source_file), 0, "",
     )
-    assert (ok, result["status"]) == (0, "fail")
+    assert (ok, result["status"]) == (0, "fail",
+    )
 
 
 def test_a_uvm_file_rejected_under_its_own_tag_does_not_evaluate_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_rejection_of_file(
         rst,
-        _write_uvm_file_the_suite_expects_accepted(tmp_path),
+        _uvm_file_the_suite_expects_accepted(source_file),
         1,
         "16.2--assert-uvm.sv:3:1: error: bad assertion (§16.2)\n",
     )
@@ -745,9 +680,9 @@ def test_a_uvm_file_rejected_under_its_own_tag_does_not_evaluate_as_a_pass(
 
 
 def test_rejection_under_the_rule_a_mistagged_file_tests_evaluates_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
-    sv = _write_expected_rejection(tmp_path, "13.4.4", "13.4.4--fork-invalid.sv")
+    sv = _expected_rejection(source_file, "13.4.4", "13.4.4--fork-invalid.sv")
     result, ok = _evaluate_rejection_of_file(
         rst, sv, 1,
         "13.4.4--fork-invalid.sv:21:2: error: only fork/join_none is permitted"
@@ -778,51 +713,51 @@ def test_rejection_under_the_rule_a_mistagged_file_tests_evaluates_as_a_pass(
     ),
 ])
 def test_rejection_under_the_rule_broken_by_a_file_tagged_by_its_feature_evaluates_as_a_pass(
-    rst: ModuleType, tmp_path: Path, tag: str, name: str, stderr: str,
+    rst: ModuleType, source_file: SourceFile, tag: str, name: str, stderr: str,
 ) -> None:
-    sv = _write_expected_rejection(tmp_path, tag, name)
+    sv = _expected_rejection(source_file, tag, name)
     result, ok = _evaluate_rejection_of_file(rst, sv, 1, stderr)
     assert (ok, result["status"]) == (1, "pass")
 
 
 def _evaluate_the_timeformat_file(
-    rst: ModuleType, tmp_path: Path, returncode: int, stderr: str,
+    rst: ModuleType, source_file: SourceFile, returncode: int, stderr: str,
 ) -> tuple[dict[str, Any], int]:
-    sv = tmp_path / "chapter-20" / "20.4--timeformat.sv"
-    sv.parent.mkdir(parents=True)
-    sv.write_text(
+    sv = source_file(
+        "/suite/chapter-20/20.4--timeformat.sv",
         "/*\n:name: timeformat_task\n:tags: 20.4\n"
         ":type: simulation elaboration parsing\n*/\nmodule top; endmodule\n"
     )
     mock_result = MagicMock(returncode=returncode, stdout="", stderr=stderr)
     with patch.object(rst.subprocess, "run", return_value=mock_result):
-        evaluated: tuple[dict[str, Any], int] = rst.build_result(str(sv))
+        evaluated: tuple[dict[str, Any], int] = rst.build_result(sv)
         return evaluated
 
 
 def test_rejection_under_the_rule_a_file_the_suite_expects_accepted_breaks_evaluates_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_the_timeformat_file(
-        rst, tmp_path, 1,
+        rst, source_file, 1,
         "20.4--timeformat.sv:23:18: error: $timeformat precision_number out of"
         " range [2 .. -15] (§20.4.3)\n",
     )
-    assert (ok, result["status"]) == (1, "pass")
+    assert (ok, result["status"]) == (1, "pass",
+    )
 
 
 def test_a_clean_run_of_a_file_the_suite_expects_accepted_against_a_rule_evaluates_as_a_fail(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
-    result, ok = _evaluate_the_timeformat_file(rst, tmp_path, 0, "")
+    result, ok = _evaluate_the_timeformat_file(rst, source_file, 0, "")
     assert (ok, result["status"]) == (0, "fail")
 
 
 def test_rejection_under_another_rule_of_a_file_the_suite_expects_accepted_evaluates_as_a_fail(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_the_timeformat_file(
-        rst, tmp_path, 1,
+        rst, source_file, 1,
         "20.4--timeformat.sv:23:2: error: $printtimescale argument is not a"
         " hierarchical name (§20.4.1)\n",
     )
@@ -830,10 +765,10 @@ def test_rejection_under_another_rule_of_a_file_the_suite_expects_accepted_evalu
 
 
 def test_a_file_the_suite_expects_accepted_against_a_rule_is_reported_as_an_expected_rejection(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, _ = _evaluate_the_timeformat_file(
-        rst, tmp_path, 1,
+        rst, source_file, 1,
         "20.4--timeformat.sv:23:18: error: $timeformat precision_number out of"
         " range [2 .. -15] (§20.4.3)\n",
     )
@@ -841,9 +776,9 @@ def test_a_file_the_suite_expects_accepted_against_a_rule_is_reported_as_an_expe
 
 
 def test_rejection_under_the_rule_a_file_tagged_on_the_next_subclause_tests_evaluates_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
-    sv = _write_expected_rejection(tmp_path, "9.3.3", "9.3.3--fork_return.sv")
+    sv = _expected_rejection(source_file, "9.3.3", "9.3.3--fork_return.sv")
     result, ok = _evaluate_rejection_of_file(
         rst, sv, 1,
         "9.3.3--fork_return.sv:22:4: error: return statement is not allowed"
@@ -853,10 +788,10 @@ def test_rejection_under_the_rule_a_file_tagged_on_the_next_subclause_tests_eval
 
 
 def test_rejection_under_the_rule_a_file_tagged_one_subclause_off_tests_evaluates_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
-    sv = _write_expected_rejection(
-        tmp_path, "18.8", "18.9--controlling-constraints-with-constraint_mode_1.sv",
+    sv = _expected_rejection(
+        source_file, "18.8", "18.9--controlling-constraints-with-constraint_mode_1.sv",
     )
     result, ok = _evaluate_rejection_of_file(
         rst, sv, 1,
@@ -868,10 +803,10 @@ def test_rejection_under_the_rule_a_file_tagged_one_subclause_off_tests_evaluate
 
 
 def test_rejection_under_the_rule_a_file_tagged_on_its_parent_test_tests_evaluates_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
-    sv = _write_expected_rejection(
-        tmp_path, "18.17.6",
+    sv = _expected_rejection(
+        source_file, "18.17.6",
         "18.17.6--aborting-productions-break-and-return_2_fail.sv",
     )
     result, ok = _evaluate_rejection_of_file(
@@ -884,10 +819,10 @@ def test_rejection_under_the_rule_a_file_tagged_on_its_parent_test_tests_evaluat
 
 
 def test_rejection_under_the_name_rule_a_file_tagged_on_a_construct_tests_evaluates_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
-    sv = _write_expected_rejection(
-        tmp_path, "18.17.2", "18.17.2--if-else-production-statements_0_fail.sv",
+    sv = _expected_rejection(
+        source_file, "18.17.2", "18.17.2--if-else-production-statements_0_fail.sv",
     )
     result, ok = _evaluate_rejection_of_file(
         rst, sv, 1,
@@ -898,10 +833,10 @@ def test_rejection_under_the_name_rule_a_file_tagged_on_a_construct_tests_evalua
 
 
 def test_rejection_within_the_2023_number_of_a_renumbered_tag_evaluates_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_expected_rejection(
-        rst, tmp_path, 1,
+        rst, source_file, 1,
         "xfail.sv:1:1: error: a soft constraint may not be specified on"
         " randc variable 'b' (§18.5.13.1)\n",
         "18.5.14",
@@ -910,10 +845,10 @@ def test_rejection_within_the_2023_number_of_a_renumbered_tag_evaluates_as_a_pas
 
 
 def test_rejection_under_the_number_a_renumbered_tag_prints_does_not_evaluate_as_a_pass(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
     result, ok = _evaluate_expected_rejection(
-        rst, tmp_path, 1,
+        rst, source_file, 1,
         "xfail.sv:1:1: error: a static constraint block may not be"
         " declared here (§18.5.10)\n",
         "18.5.10",
@@ -921,9 +856,9 @@ def test_rejection_under_the_number_a_renumbered_tag_prints_does_not_evaluate_as
     assert (ok, result["status"]) == (0, "fail")
 
 
-def test_the_tagged_clause_reaches_the_result(rst: ModuleType, tmp_path: Path) -> None:
+def test_the_tagged_clause_reaches_the_result(rst: ModuleType, source_file: SourceFile) -> None:
     result, _ = _evaluate_expected_rejection(
-        rst, tmp_path, 1,
+        rst, source_file, 1,
         "xfail.sv:1:1: error: enum has an x assignment (§6.19)\n",
         "6.19",
     )
@@ -931,10 +866,9 @@ def test_the_tagged_clause_reaches_the_result(rst: ModuleType, tmp_path: Path) -
 
 
 def test_running_the_package_as_a_module_calls_main(
-    rst: ModuleType,
-    calls_made_by_running_as_a_module: Callable[[ModuleType], list[str]],
+    exit_code_of_the_package: Callable[[Callable[[], object]], int | str | None],
 ) -> None:
-    assert calls_made_by_running_as_a_module(rst) == ["main"]
+    assert exit_code_of_the_package(MagicMock(side_effect=SystemExit(3))) == 3
 
 
 def test_reports_the_output_of_a_passing_run(

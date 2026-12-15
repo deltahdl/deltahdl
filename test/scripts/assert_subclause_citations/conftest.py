@@ -10,13 +10,6 @@ def repo_root() -> Path:
 
 
 @pytest.fixture()
-def clauses_file(tmp_path: Path) -> Path:
-    path = tmp_path / "clauses.txt"
-    path.write_text("11.4.14\nA.10\n")
-    return path
-
-
-@pytest.fixture()
 def make_tree(tmp_path: Path) -> Callable[[Mapping[str, str]], Path]:
     def _make(files: Mapping[str, str]) -> Path:
         root = tmp_path / "tree"

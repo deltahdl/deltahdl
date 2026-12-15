@@ -1,8 +1,10 @@
-from pathlib import Path
+from collections.abc import Callable
 from types import ModuleType
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+SourceFile = Callable[[str, str], str]
 
 
 @pytest.mark.parametrize("line", [
@@ -40,9 +42,11 @@ def test_a_line_no_correct_run_prints_need_not_be_printed(
     assert rst.required_assertions(line) == 0
 
 
-def _simulate(rst: ModuleType, tmp_path: Path, stdout: str) -> tuple[bool, str, int]:
-    source = tmp_path / "test.sv"
-    source.write_text(
+def _simulate(
+    rst: ModuleType, source_file: SourceFile, stdout: str,
+) -> tuple[bool, str, int]:
+    source = source_file(
+        "/suite/test.sv",
         "module top;\n"
         "initial begin\n"
         '\t$display(":assert: (%d == 1)", 1);\n'
@@ -52,20 +56,20 @@ def _simulate(rst: ModuleType, tmp_path: Path, stdout: str) -> tuple[bool, str, 
     )
     mock_result = MagicMock(returncode=0, stdout=stdout, stderr="")
     with patch.object(rst.subprocess, "run", return_value=mock_result):
-        outcome: tuple[bool, str, int] = rst.run_test(str(source), mode="simulation")
+        outcome: tuple[bool, str, int] = rst.run_test(source, mode="simulation")
     return outcome
 
 
 def test_a_simulation_printing_none_of_its_assertions_fails(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
-    assert _simulate(rst, tmp_path, "")[0] is False
+    assert _simulate(rst, source_file, "")[0] is False
 
 
 def test_a_simulation_printing_fewer_assertions_than_its_source_must_print_fails(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
-    assert _simulate(rst, tmp_path, ":assert: (1 == 1)\n") == (
+    assert _simulate(rst, source_file, ":assert: (1 == 1)\n") == (
         False,
         "The run printed 1 :assert: line(s), but its source must print at least 2",
         0,
@@ -73,8 +77,8 @@ def test_a_simulation_printing_fewer_assertions_than_its_source_must_print_fails
 
 
 def test_a_simulation_printing_every_assertion_of_its_source_passes(
-    rst: ModuleType, tmp_path: Path,
+    rst: ModuleType, source_file: SourceFile,
 ) -> None:
-    assert _simulate(rst, tmp_path, ":assert: (1 == 1)\n:assert: (2 == 2)\n") == (
+    assert _simulate(rst, source_file, ":assert: (1 == 1)\n:assert: (2 == 2)\n") == (
         True, "", 0,
     )

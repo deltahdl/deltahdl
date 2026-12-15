@@ -1,5 +1,3 @@
-import runpy
-import sys
 from collections.abc import Callable
 
 import pytest
@@ -65,8 +63,6 @@ def test_the_summary_counts_cases_calls_and_findings(
 
 
 def test_running_the_package_exits_with_the_status_main_returned(
-    monkeypatch: pytest.MonkeyPatch,
+    exit_code_of_the_package: Callable[[Callable[[], object]], int | str | None],
 ) -> None:
-    monkeypatch.setattr(sys, "argv", ["prog", "system"])
-    with pytest.raises(SystemExit, match="^2$"):
-        runpy.run_module("assert_tests_are_in_their_tier", run_name="__main__")
+    assert exit_code_of_the_package(lambda: 2) == 2

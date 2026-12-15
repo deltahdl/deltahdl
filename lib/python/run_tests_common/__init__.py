@@ -121,9 +121,12 @@ def print_clause_breakdown(failed_by_clause: dict[str, int]) -> None:
     print(_border("└", "┴", "┘"))
 
 
+def source_text(path: str) -> str:
+    return Path(path).read_text(encoding="utf-8")
+
+
 def parse_metadata(path: str) -> dict[str, str]:
-    text = Path(path).read_text(encoding="utf-8")
-    match = re.search(r"/\*(.*?)\*/", text, re.DOTALL)
+    match = re.search(r"/\*(.*?)\*/", source_text(path), re.DOTALL)
     if not match:
         return {}
     metadata: dict[str, str] = {}

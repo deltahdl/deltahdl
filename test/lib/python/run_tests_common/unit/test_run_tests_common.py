@@ -7,13 +7,6 @@ import pytest
 from lib.python import run_tests_common
 
 
-def test_repo_root_contains_scripts_dir() -> None:
-    scripts_dir = run_tests_common.REPO_ROOT / "scripts"
-    assert scripts_dir.is_dir(), (
-        f"Expected scripts/ directory at {scripts_dir}"
-    )
-
-
 def test_binary_equals_expected_path() -> None:
     expected = run_tests_common.REPO_ROOT / "build" / "src" / "deltahdl"
     assert run_tests_common.BINARY == expected

@@ -7,6 +7,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from ..command_line import command_line
+
 
 def _execute_one_test(rst: ModuleType, path: str, run: MagicMock) -> tuple[dict[str, object], int]:
     with patch.object(rst.subprocess, "run", run), \
@@ -114,21 +116,22 @@ def test_pipeline_carries_the_diagnostic_of_an_expected_rejection(
 
 
 def test_junit_xml_flag(rst: ModuleType) -> None:
-    with patch("sys.argv", ["run_sv_tests.py", "--junit-xml", "out.xml"]):
+    with command_line("--junit-xml", "out.xml"):
         args = rst.parse_args()
     assert args.junit_xml == "out.xml"
 
 
 def test_no_flags_defaults_to_none(rst: ModuleType) -> None:
-    with patch("sys.argv", ["run_sv_tests.py"]):
+    with command_line():
         args = rst.parse_args()
     assert args.junit_xml is None
 
 
 def _main_over_one_file(rst: ModuleType, **patches: Any) -> Callable[[], None]:
     def run() -> None:
-        with patch("sys.argv", ["run_sv_tests.py"]), \
+        with command_line(), \
              patch.object(rst, "check_binary"), \
+             patch.object(rst, "worker_count", return_value=1), \
              patch.object(rst.glob, "glob", return_value=["/tests/chapter-5/a.sv"]), \
              patch.object(rst, "suite_revision", return_value="c0ffee"), \
              patch.multiple(rst, **patches):
@@ -168,8 +171,9 @@ def _events_of_a_run_over_two_files(rst: ModuleType) -> list[str]:
         del ok
         events.append(f"print {result['name']}")
 
-    with patch("sys.argv", ["run_sv_tests.py"]), \
+    with command_line(), \
          patch.object(rst, "check_binary"), \
+         patch.object(rst, "worker_count", return_value=1), \
          patch.object(
              rst.glob, "glob",
              return_value=["/tests/chapter-5/a.sv", "/tests/chapter-5/b.sv"],
@@ -208,17 +212,41 @@ def test_all_pass_summary_gives_the_percentage(
     assert "100.0%" in capsys.readouterr().out
 
 
+def test_the_results_go_to_the_junit_file_the_command_line_names(
+    rst: ModuleType,
+    run_main_over_one_passing_file: Callable[[ModuleType, list[str]], None],
+    get_exit_code: Callable[[Callable[[], object]], int | str | None],
+) -> None:
+    with patch.object(rst, "write_junit_xml") as write:
+        get_exit_code(lambda: run_main_over_one_passing_file(
+            rst, ["--junit-xml", "out.xml"],
+        ))
+    results, _, filepath = write.call_args.args
+    assert ([r["name"] for r in results], filepath) == (["a.sv"], "out.xml")
+
+
 def test_no_tests_exits_one(
     rst: ModuleType,
     get_exit_code: Callable[[Callable[[], object]], int | str | None],
 ) -> None:
     def run() -> None:
-        with patch("sys.argv", ["run_sv_tests.py"]), \
+        with command_line(), \
              patch.object(rst, "check_binary"), \
              patch.object(rst.glob, "glob", return_value=[]):
             rst.main()
 
     assert get_exit_code(run) == 1
+
+
+def test_the_files_run_on_as_many_threads_as_there_are_processors(
+    rst: ModuleType,
+    get_exit_code: Callable[[Callable[[], object]], int | str | None],
+) -> None:
+    pool = MagicMock(side_effect=OSError("too many open files"))
+    get_exit_code(_main_over_one_file(
+        rst, load_libraries=MagicMock(return_value={}), ThreadPoolExecutor=pool,
+    ))
+    assert pool.call_args.kwargs == {"max_workers": 1}
 
 
 def _run_with_a_library_not_checked_out(

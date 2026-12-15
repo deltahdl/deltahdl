@@ -41,23 +41,23 @@ def visible_output(result: subprocess.CompletedProcess[str]) -> str:
     return combined.replace(f"{REPO_ROOT}{os.sep}", "")
 
 
-def case_arguments(sv_path: Path) -> list[str]:
-    args_path = sv_path.with_suffix(".args")
-    if not args_path.exists():
-        return []
-    return [line for line in args_path.read_text().splitlines() if line]
+def text_of(path: Path) -> str | None:
+    if not path.exists():
+        return None
+    return path.read_text()
+
+
+def lines_of(path: Path) -> list[str] | None:
+    text = text_of(path)
+    if text is None:
+        return None
+    return [line for line in text.splitlines() if line]
 
 
 def command_line(sv_path: Path) -> list[str]:
-    source = [] if sv_path.with_suffix(NO_SOURCE_SUFFIX).exists() else [str(sv_path)]
-    return [str(BINARY), *source, *case_arguments(sv_path)]
-
-
-def before_arguments(sv_path: Path) -> list[str] | None:
-    before_path = sv_path.with_suffix(BEFORE_SUFFIX)
-    if not before_path.exists():
-        return None
-    return [line for line in before_path.read_text().splitlines() if line]
+    bare = text_of(sv_path.with_suffix(NO_SOURCE_SUFFIX)) is not None
+    source = [] if bare else [str(sv_path)]
+    return [str(BINARY), *source, *(lines_of(sv_path.with_suffix(".args")) or [])]
 
 
 def run_before(
@@ -80,20 +80,21 @@ def run_before(
 
 def expected_status(sv_path: Path) -> int:
     status_path = sv_path.with_suffix(".exit")
-    if not status_path.exists():
+    text = text_of(status_path)
+    if text is None:
         return 0
-    text = status_path.read_text().strip()
-    if not STATUS_TEXT.fullmatch(text):
-        msg = f"{status_path}: expected an exit status, got {text!r}"
+    status = text.strip()
+    if not STATUS_TEXT.fullmatch(status):
+        msg = f"{status_path}: expected an exit status, got {status!r}"
         raise ValueError(msg)
-    return int(text)
+    return int(status)
 
 
 def artifact_name(sv_path: Path) -> Path | None:
     named = sv_path.with_suffix(ARTIFACT_SUFFIX)
-    if not named.exists():
+    lines = lines_of(named)
+    if lines is None:
         return None
-    lines = [line for line in named.read_text().splitlines() if line]
     if len(lines) != 1:
         msg = f"{named}: expected one file name, got {len(lines)}"
         raise ValueError(msg)
@@ -106,13 +107,14 @@ def normalise_artifact(text: str) -> str:
 
 def compare_artifact(sv_path: Path, artifact: Path, work_dir: str) -> str | None:
     record = sv_path.with_name(sv_path.stem + ARTIFACT_RECORD_SUFFIX)
-    if not record.exists():
+    record_text = text_of(record)
+    if record_text is None:
         return f"{record.name}: no recorded contents for {artifact}"
-    written = Path(work_dir) / artifact
-    if not written.exists():
+    written = text_of(Path(work_dir) / artifact)
+    if written is None:
         return f"{artifact}: the run wrote no such file"
-    actual = normalise_artifact(written.read_text())
-    recorded = normalise_artifact(record.read_text())
+    actual = normalise_artifact(written)
+    recorded = normalise_artifact(record_text)
     if actual.rstrip("\n") == recorded.rstrip("\n"):
         return None
     return f"{artifact} expected:\n{recorded}got:\n{actual}"
@@ -209,7 +211,7 @@ def run_test(sv_path: Path, expected_path: Path) -> tuple[bool, str]:
     except ValueError as exc:
         return False, str(exc)
 
-    before = before_arguments(sv_path)
+    before = lines_of(sv_path.with_suffix(BEFORE_SUFFIX))
     artifact_detail: str | None = None
     with contextlib.ExitStack() as stack:
         work_dir = ""

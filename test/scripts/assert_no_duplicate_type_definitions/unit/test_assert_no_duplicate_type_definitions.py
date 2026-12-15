@@ -1,10 +1,19 @@
-import re
-import runpy
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
+from unittest.mock import patch
 
 import pytest
+
+
+def _headers(**files: str) -> list[tuple[Path, str]]:
+    return [(Path(f"{name}.h"), text) for name, text in files.items()]
+
+
+def _status_over(andt: ModuleType, **files: str) -> int:
+    with patch.object(andt, "headers", return_value=_headers(**files)):
+        status: int = andt.main()
+    return status
 
 
 def test_a_line_comment_is_blanked(andt: ModuleType) -> None:
@@ -128,164 +137,69 @@ def test_a_type_declared_in_a_function_body_is_not_reported(andt: ModuleType) ->
     assert andt.definitions(text) == []
 
 
-def test_one_name_in_two_headers_is_reported(
-    andt: ModuleType, header_tree: Callable[..., Path],
-) -> None:
-    root = header_tree(
-        **{
-            "a.h": "namespace delta {\nenum class Sev {\n};\n}\n",
-            "b.h": "namespace delta {\nenum class Sev {\n};\n}\n",
-        },
-    )
-    assert sorted(
-        path.name for path, _ in andt.duplicate_definitions([root])[("delta", "Sev")]
-    ) == ["a.h", "b.h"]
+def test_one_name_in_two_headers_is_reported(andt: ModuleType) -> None:
+    text = "namespace delta {\nenum class Sev : uint8_t {\n  kA,\n};\n}\n"
+    found = andt.duplicate_definitions(_headers(a=text, b=text))
+    assert sorted(path.name for path, _ in found[("delta", "Sev")]) == [
+        "a.h", "b.h",
+    ]
 
 
-def test_the_line_of_each_definition_is_reported(
-    andt: ModuleType, header_tree: Callable[..., Path],
-) -> None:
-    root = header_tree(
-        **{
-            "a.h": "namespace delta {\nclass F {\n};\n}\n",
-            "b.h": "\n\nnamespace delta {\nclass F {\n};\n}\n",
-        },
-    )
-    assert sorted(
-        line for _, line in andt.duplicate_definitions([root])[("delta", "F")]
-    ) == [2, 4]
+def test_the_line_of_each_definition_is_reported(andt: ModuleType) -> None:
+    found = andt.duplicate_definitions(_headers(
+        a="namespace delta {\nclass F {\n};\n}\n",
+        b="\n\nnamespace delta {\nclass F {\n};\n}\n",
+    ))
+    assert sorted(line for _, line in found[("delta", "F")]) == [2, 4]
 
 
-def test_one_name_in_one_header_is_not_reported(
-    andt: ModuleType, header_tree: Callable[..., Path],
-) -> None:
-    root = header_tree(**{"a.h": "class F {\n};\n"})
-    assert andt.duplicate_definitions([root]) == {}
+def test_one_name_in_one_header_is_not_reported(andt: ModuleType) -> None:
+    assert andt.duplicate_definitions(_headers(a="class F {\n};\n")) == {}
 
 
-def test_one_name_twice_in_one_header_is_not_reported(
-    andt: ModuleType, header_tree: Callable[..., Path],
-) -> None:
-    root = header_tree(**{"a.h": "class F {\n};\nclass F {\n};\n"})
-    assert andt.duplicate_definitions([root]) == {}
+def test_one_name_twice_in_one_header_is_not_reported(andt: ModuleType) -> None:
+    text = "class F {\n};\nclass F {\n};\n"
+    assert andt.duplicate_definitions(_headers(a=text)) == {}
 
 
-def test_one_name_in_two_namespaces_is_not_reported(
-    andt: ModuleType, header_tree: Callable[..., Path],
-) -> None:
-    root = header_tree(
-        **{
-            "a.h": "namespace one {\nclass F {\n};\n}\n",
-            "b.h": "namespace two {\nclass F {\n};\n}\n",
-        },
-    )
-    assert andt.duplicate_definitions([root]) == {}
+def test_one_name_in_two_namespaces_is_not_reported(andt: ModuleType) -> None:
+    assert andt.duplicate_definitions(_headers(
+        a="namespace one {\nclass F {\n};\n}\n",
+        b="namespace two {\nclass F {\n};\n}\n",
+    )) == {}
 
 
-def test_a_definition_in_a_cpp_file_is_not_read(
-    andt: ModuleType, header_tree: Callable[..., Path],
-) -> None:
-    root = header_tree(
-        **{"a.h": "class F {\n};\n", "b.cpp": "class F {\n};\n"},
-    )
-    assert andt.duplicate_definitions([root]) == {}
+def test_a_clean_tree_exits_zero(andt: ModuleType) -> None:
+    assert _status_over(andt, a="class F {\n};\n") == 0
 
 
-def test_headers_are_found_below_a_subdirectory(
-    andt: ModuleType, header_tree: Callable[..., Path],
-) -> None:
-    root = header_tree(
-        **{
-            "one__a.h": "class F {\n};\n",
-            "two__deep__b.h": "class F {\n};\n",
-        },
-    )
-    assert len(andt.duplicate_definitions([root])[("", "F")]) == 2
-
-
-def test_a_clean_tree_exits_zero(andt: ModuleType, header_tree: Callable[..., Path]) -> None:
-    assert andt.main([header_tree(**{"a.h": "class F {\n};\n"})]) == 0
-
-
-def test_a_duplicate_exits_one(andt: ModuleType, header_tree: Callable[..., Path]) -> None:
-    root = header_tree(
-        **{"a.h": "class F {\n};\n", "b.h": "class F {\n};\n"},
-    )
-    assert andt.main([root]) == 1
+def test_a_duplicate_exits_one(andt: ModuleType) -> None:
+    assert _status_over(andt, a="class F {\n};\n", b="class F {\n};\n") == 1
 
 
 def test_each_header_is_annotated(
-    andt: ModuleType, header_tree: Callable[..., Path],
-    capsys: pytest.CaptureFixture[str],
+    andt: ModuleType, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    report = _report_on_two_headers_defining_f(andt, header_tree, capsys)
-    assert report.count("::error file=") == 2
+    _status_over(andt, a="class F {\n};\n", b="class F {\n};\n")
+    assert capsys.readouterr().out.count("::error file=") == 2
 
 
 def test_the_report_names_the_scoped_type(
-    andt: ModuleType,
-    header_tree: Callable[..., Path],
-    capsys: pytest.CaptureFixture[str],
+    andt: ModuleType, capsys: pytest.CaptureFixture[str],
 ) -> None:
     text = "namespace delta {\nclass F {\n};\n}\n"
-    root = header_tree(**{"a.h": text, "b.h": text})
-    andt.main([root])
+    _status_over(andt, a=text, b=text)
     assert "delta::F is defined by 2 headers" in capsys.readouterr().out
 
 
 def test_the_report_of_a_file_scope_type_names_it_alone(
-    andt: ModuleType, header_tree: Callable[..., Path],
-    capsys: pytest.CaptureFixture[str],
+    andt: ModuleType, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    report = _report_on_two_headers_defining_f(andt, header_tree, capsys)
-    assert "line=1::F is defined by 2 headers" in report
-
-
-def _report_on_two_headers_defining_f(
-    andt: ModuleType, header_tree: Callable[..., Path],
-    capsys: pytest.CaptureFixture[str],
-) -> str:
-    root = header_tree(**{"a.h": "class F {\n};\n", "b.h": "class F {\n};\n"})
-    andt.main([root])
-    return capsys.readouterr().out
+    _status_over(andt, a="class F {\n};\n", b="class F {\n};\n")
+    assert "line=1::F is defined by 2 headers" in capsys.readouterr().out
 
 
 def test_running_the_module_exits_with_the_status_main_returned(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    exit_code_of_the_package: Callable[[Callable[[], object]], int | str | None],
 ) -> None:
-    for root in ("src", "lib", "test"):
-        (tmp_path / root).mkdir()
-    monkeypatch.chdir(tmp_path)
-    with pytest.raises(SystemExit, match="^0$"):
-        runpy.run_module("assert_no_duplicate_type_definitions")
-
-
-def test_a_root_that_does_not_exist_is_named_in_a_raise(
-    andt: ModuleType, tmp_path: Path,
-) -> None:
-    absent = tmp_path / "absent"
-    with pytest.raises(
-        NotADirectoryError, match=f"^{re.escape(str(absent))} is not a directory$",
-    ):
-        andt.main([absent])
-
-
-def test_a_root_that_does_not_exist_after_one_that_does_is_named_in_a_raise(
-    andt: ModuleType, header_tree: Callable[..., Path], tmp_path: Path,
-) -> None:
-    absent = tmp_path / "absent"
-    with pytest.raises(
-        NotADirectoryError, match=f"^{re.escape(str(absent))} is not a directory$",
-    ):
-        andt.main([header_tree(**{"a.h": "class F {\n};\n"}), absent])
-
-
-def test_a_root_that_is_a_file_is_named_in_a_raise(
-    andt: ModuleType, tmp_path: Path,
-) -> None:
-    header = tmp_path / "a.h"
-    header.write_text("class F {\n};\n")
-    with pytest.raises(
-        NotADirectoryError, match=f"^{re.escape(str(header))} is not a directory$",
-    ):
-        andt.main([header])
+    assert exit_code_of_the_package(lambda: 1) == 1

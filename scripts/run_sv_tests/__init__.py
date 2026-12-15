@@ -17,7 +17,7 @@ from xml.etree import ElementTree as ET
 from lib.python.run_tests_common import (
     BINARY, RED, REPO_ROOT, RESET, check_assertions, check_binary,
     natural_sort_key, parse_metadata, print_clause_breakdown, print_result,
-    reported_subclauses, run_reported, subclause_is_within,
+    reported_subclauses, run_reported, source_text, subclause_is_within,
 )
 
 TEST_DIR = REPO_ROOT / "third_party" / "sv-tests" / "tests"
@@ -150,7 +150,7 @@ def run_test(
         return result.returncode == 0, result.stderr, result.returncode
     if result.returncode != 0:
         return False, result.stderr, result.returncode
-    required = required_assertions(Path(path).read_text(encoding="utf-8"))
+    required = required_assertions(source_text(path))
     ok, detail = check_assertions(result.stdout, required)
     return ok, detail, result.returncode
 
@@ -169,9 +169,7 @@ def failed_by_clause(results: list[dict[str, Any]]) -> dict[str, int]:
     return dict(failed)
 
 
-def write_junit_xml(
-    results: list[dict[str, Any]], elapsed: float, filepath: str,
-) -> None:
+def junit_xml(results: list[dict[str, Any]], elapsed: float) -> str:
     total = len(results)
     failures = sum(1 for r in results if r["status"] == "fail")
     errors = sum(1 for r in results if r["status"] == "timeout")
@@ -206,9 +204,14 @@ def write_junit_xml(
                 message=f"{r['name']} timed out",
             ).text = "Process exceeded 30s timeout."
 
-    tree = ET.ElementTree(suite)
-    ET.indent(tree, space="  ")
-    tree.write(filepath, xml_declaration=True, encoding="unicode")
+    ET.indent(suite, space="  ")
+    return ET.tostring(suite, encoding="unicode", xml_declaration=True)
+
+
+def write_junit_xml(
+    results: list[dict[str, Any]], elapsed: float, filepath: str,
+) -> None:
+    Path(filepath).write_text(junit_xml(results, elapsed), encoding="utf-8")
 
 
 _CLAUSE_PREFIX_RE = re.compile(r"(\d+(?:\.\d+)*)--")
@@ -508,13 +511,17 @@ def _libraries_or_exit() -> dict[str, Library]:
         sys.exit(1)
 
 
+def worker_count() -> int | None:
+    return os.cpu_count()
+
+
 def _run_all(
     build: Callable[[str], tuple[dict[str, Any], int]], tests: list[str],
 ) -> tuple[list[dict[str, Any]], list[int]]:
     results: list[dict[str, Any]] = []
     ok_flags: list[int] = []
     try:
-        with ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
+        with ThreadPoolExecutor(max_workers=worker_count()) as pool:
             for result, ok in pool.map(build, tests):
                 results.append(result)
                 ok_flags.append(ok)

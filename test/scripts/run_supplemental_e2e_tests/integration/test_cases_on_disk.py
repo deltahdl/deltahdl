@@ -1,0 +1,364 @@
+import subprocess
+from pathlib import Path
+from types import ModuleType
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+
+def test_finds_sv_expected_pairs(rst: ModuleType, e2e_test_tree: Path) -> None:
+    with patch.object(rst, "TEST_DIR", e2e_test_tree):
+        pairs = rst.collect_tests()
+    names = [sv.stem for sv, _ in pairs]
+    assert {"hello", "fail"} <= set(names)
+
+
+def test_ignores_sv_without_expected(rst: ModuleType, e2e_test_tree: Path) -> None:
+    with patch.object(rst, "TEST_DIR", e2e_test_tree):
+        pairs = rst.collect_tests()
+    names = [sv.stem for sv, _ in pairs]
+    assert "orphan" not in names
+
+
+def test_returns_empty_list_when_no_pairs(rst: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / "readme.txt").write_text("nothing here\n")
+    with patch.object(rst, "TEST_DIR", tmp_path):
+        pairs = rst.collect_tests()
+    assert not pairs
+
+
+def test_every_e2e_source_has_an_expected_file(rst: ModuleType) -> None:
+    unpaired = [
+        sv.name for sv in sorted(rst.TEST_DIR.glob("*.sv"))
+        if not sv.with_suffix(".expected").exists()
+    ]
+    assert not unpaired
+
+
+def _run_over_case(
+    rst: ModuleType, tmp_path: Path, stem: str, returncode: int,
+) -> tuple[list[str], tuple[bool, str]]:
+    sv = tmp_path / f"{stem}.sv"
+    sv.write_text("module m; endmodule\n")
+    expected_path = tmp_path / f"{stem}.expected"
+    expected_path.write_text("ran\n")
+
+    seen: list[str] = []
+
+    def fake_run(cmd: list[str], **_: object) -> MagicMock:
+        seen.extend(cmd)
+        stub = MagicMock()
+        stub.stdout = "ran\n"
+        stub.stderr = ""
+        stub.returncode = returncode
+        return stub
+
+    with patch.object(rst.subprocess, "run", side_effect=fake_run):
+        outcome: tuple[bool, str] = rst.run_test(sv, expected_path)
+    return seen, outcome
+
+
+def test_returns_timeout_on_timeout_expired(rst: ModuleType, tmp_path: Path) -> None:
+    sv = tmp_path / "test.sv"
+    sv.write_text("module test; endmodule\n")
+    expected = tmp_path / "test.expected"
+    expected.write_text("output\n")
+
+    with patch.object(
+        rst.subprocess, "run",
+        side_effect=subprocess.TimeoutExpired(cmd="deltahdl", timeout=30),
+    ):
+        result = rst.run_test(sv, expected)
+    assert result == (False, "TIMEOUT")
+
+
+def test_passes_the_named_arguments_after_the_source_path(rst: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / "opt.args").write_text("--lint-only\n--top\nm\n")
+    cmd, _ = _run_over_case(rst, tmp_path, "opt", 0)
+    assert cmd == [
+        str(rst.BINARY), str(tmp_path / "opt.sv"),
+        "--lint-only", "--top", "m",
+    ]
+
+
+def test_a_matching_status_passes_the_case(rst: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / "refused.exit").write_text("2\n")
+    _, outcome = _run_over_case(rst, tmp_path, "refused", 2)
+    assert outcome == (True, "")
+
+
+def test_a_malformed_exit_file_fails_the_case_rather_than_raising(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    (tmp_path / "bogus.exit").write_text("yes\n")
+    assert not _run_over_case(rst, tmp_path, "bogus", 0)[1][0]
+
+
+def test_the_output_of_a_passing_run_is_reported(
+    rst: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    _run_over_case(rst, tmp_path, "shown", 0)
+    assert "    exit status 0\n    stdout:\n      ran\n" in capsys.readouterr().out
+
+
+def _run_over_two_invocations(
+    rst: ModuleType, tmp_path: Path, before_text: str, before_code: int | None,
+) -> tuple[list[tuple[list[str], str]], tuple[bool, str]]:
+    sv = tmp_path / "two.sv"
+    sv.write_text("module two; endmodule\n")
+    (tmp_path / "two.before").write_text(before_text)
+    (tmp_path / "two.args").write_text("--under-test\n")
+    expected_path = tmp_path / "two.expected"
+    expected_path.write_text("bound\n")
+
+    calls: list[tuple[list[str], str]] = []
+
+    def fake_run(cmd: list[str], **kwargs: object) -> MagicMock:
+        calls.append((cmd, str(kwargs["cwd"])))
+        first = len(calls) == 1
+        if first and before_code is None:
+            raise subprocess.TimeoutExpired(cmd="deltahdl", timeout=30)
+        stub = MagicMock()
+        stub.returncode = before_code if first else 0
+        stub.stdout = "compiled\n" if first else "bound\n"
+        stub.stderr = ""
+        return stub
+
+    with patch.object(rst.subprocess, "run", side_effect=fake_run):
+        outcome: tuple[bool, str] = rst.run_test(sv, expected_path)
+    return calls, outcome
+
+
+def test_runs_the_named_invocation_before_the_one_under_test(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    calls, _ = _run_over_two_invocations(
+        rst, tmp_path, "--precompile-into\ncells\n", 0,
+    )
+    source = str(tmp_path / "two.sv")
+    assert [cmd for cmd, _ in calls] == [
+        [str(rst.BINARY), source, "--precompile-into", "cells"],
+        [str(rst.BINARY), source, "--under-test"],
+    ]
+
+
+def test_both_invocations_run_in_one_directory(rst: ModuleType, tmp_path: Path) -> None:
+    calls, _ = _run_over_two_invocations(
+        rst, tmp_path, "--precompile-into\ncells\n", 0,
+    )
+    directories = [work_dir for _, work_dir in calls]
+    assert directories[0] == directories[1]
+
+
+def test_the_invocations_run_outside_the_repository(rst: ModuleType, tmp_path: Path) -> None:
+    calls, _ = _run_over_two_invocations(
+        rst, tmp_path, "--precompile-into\ncells\n", 0,
+    )
+    work_dir = calls[0][1]
+    assert rst.REPO_ROOT not in Path(work_dir).parents
+
+
+def test_only_the_invocation_under_test_is_compared_to_expected(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    _, outcome = _run_over_two_invocations(
+        rst, tmp_path, "--precompile-into\ncells\n", 0,
+    )
+    assert outcome == (True, "")
+
+
+def test_a_failing_earlier_invocation_fails_the_case(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    _, (ok, _) = _run_over_two_invocations(
+        rst, tmp_path, "--precompile-into\ncells\n", 1,
+    )
+    assert not ok
+
+
+def test_the_invocation_under_test_does_not_run_after_a_failure(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    calls, _ = _run_over_two_invocations(
+        rst, tmp_path, "--precompile-into\ncells\n", 1,
+    )
+    assert len(calls) == 1
+
+
+def _run_over_artifact(
+    rst: ModuleType,
+    tmp_path: Path,
+    named: str,
+    written: str | None,
+    recorded: str | None,
+) -> tuple[list[str], tuple[bool, str]]:
+    sv = tmp_path / "artifact.sv"
+    sv.write_text("module artifact; endmodule\n")
+    (tmp_path / "artifact.artifact").write_text(named)
+    if recorded is not None:
+        (tmp_path / "artifact.artifact.expected").write_text(recorded)
+    expected_path = tmp_path / "artifact.expected"
+    expected_path.write_text("ran\n")
+
+    directories: list[str] = []
+
+    def fake_run(cmd: list[str], **kwargs: object) -> MagicMock:
+        del cmd
+        work_dir = str(kwargs["cwd"])
+        directories.append(work_dir)
+        if written is not None:
+            (Path(work_dir) / named.strip()).write_text(written)
+        stub = MagicMock()
+        stub.stdout = "ran\n"
+        stub.stderr = ""
+        stub.returncode = 0
+        return stub
+
+    with patch.object(rst.subprocess, "run", side_effect=fake_run):
+        outcome: tuple[bool, str] = rst.run_test(sv, expected_path)
+    return directories, outcome
+
+
+def test_a_matching_artifact_passes_the_case(rst: ModuleType, tmp_path: Path) -> None:
+    _, outcome = _run_over_artifact(
+        rst, tmp_path, "dump.vcd\n", "same\n", "same\n",
+    )
+    assert outcome == (True, "")
+
+
+def test_a_differing_artifact_fails_the_case(rst: ModuleType, tmp_path: Path) -> None:
+    _, outcome = _run_over_artifact(
+        rst, tmp_path, "dump.vcd\n", "written\n", "recorded\n",
+    )
+    assert outcome[0] is False
+
+
+def test_an_artifact_file_naming_no_file_fails_the_case(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    _, outcome = _run_over_artifact(rst, tmp_path, "\n", None, "recorded\n")
+    assert outcome[0] is False
+
+
+def test_the_run_writes_its_artifact_outside_the_repository(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    directories, _ = _run_over_artifact(
+        rst, tmp_path, "dump.vcd\n", "same\n", "same\n",
+    )
+    assert rst.REPO_ROOT not in Path(directories[0]).parents
+
+
+def _run_with_case_files(
+    rst: ModuleType, tmp_path: Path,
+) -> tuple[tuple[bool, str], dict[str, str]]:
+    supplied = tmp_path / "supplied.files"
+    (supplied / "nested").mkdir(parents=True)
+    (supplied / "lib.map").write_text("library rtlLib *.v;\n")
+    (supplied / "nested" / "leaf.v").write_text("module leaf; endmodule\n")
+    seen: dict[str, str] = {}
+
+    def fake_run(_cmd: list[str], **kwargs: object) -> MagicMock:
+        work_dir = Path(str(kwargs["cwd"]))
+        seen["cwd"] = str(work_dir)
+        seen["map"] = (work_dir / "lib.map").read_text()
+        seen["leaf"] = (work_dir / "nested" / "leaf.v").read_text()
+        stub = MagicMock()
+        stub.stdout = "ran\n"
+        stub.stderr = ""
+        stub.returncode = 0
+        return stub
+
+    sv = tmp_path / "supplied.sv"
+    sv.write_text("module supplied; endmodule\n")
+    expected_path = tmp_path / "supplied.expected"
+    expected_path.write_text("ran\n")
+    with patch.object(rst.subprocess, "run", side_effect=fake_run):
+        outcome: tuple[bool, str] = rst.run_test(sv, expected_path)
+    return outcome, seen
+
+
+def test_a_case_with_case_files_passes(rst: ModuleType, tmp_path: Path) -> None:
+    assert _run_with_case_files(rst, tmp_path)[0] == (True, "")
+
+
+def test_copies_a_case_file_into_the_working_directory(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    assert _run_with_case_files(rst, tmp_path)[1]["map"] == "library rtlLib *.v;\n"
+
+
+def test_copies_a_nested_case_file_into_the_working_directory(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    seen = _run_with_case_files(rst, tmp_path)[1]
+    assert seen["leaf"] == "module leaf; endmodule\n"
+
+
+def test_the_working_directory_holding_case_files_is_removed(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    assert not Path(_run_with_case_files(rst, tmp_path)[1]["cwd"]).exists()
+
+
+def _run_with_library(
+    rst: ModuleType, tmp_path: Path, cc_returncode: int,
+) -> tuple[tuple[bool, str], list[list[str]]]:
+    (tmp_path / "linked.c").write_text("int linked(void) { return 1; }\n")
+    sv = tmp_path / "linked.sv"
+    sv.write_text("module linked; endmodule\n")
+    expected_path = tmp_path / "linked.expected"
+    expected_path.write_text("ran\n")
+    calls: list[list[str]] = []
+
+    def fake_run(cmd: list[str], **_: object) -> MagicMock:
+        calls.append(list(cmd))
+        stub = MagicMock()
+        compiling = cmd[0] == "cc"
+        stub.stdout = "" if compiling else "ran\n"
+        stub.stderr = "cc said no\n" if compiling else ""
+        stub.returncode = cc_returncode if compiling else 0
+        return stub
+
+    with patch.object(rst.subprocess, "run", side_effect=fake_run):
+        outcome: tuple[bool, str] = rst.run_test(sv, expected_path)
+    return outcome, calls
+
+
+def test_a_case_with_a_library_source_passes(rst: ModuleType, tmp_path: Path) -> None:
+    assert _run_with_library(rst, tmp_path, 0)[0] == (True, "")
+
+
+def test_the_library_is_built_before_the_run(rst: ModuleType, tmp_path: Path) -> None:
+    assert _run_with_library(rst, tmp_path, 0)[1][0][0] == "cc"
+
+
+def test_the_library_is_built_in_the_working_directory_of_the_run(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    command = _run_with_library(rst, tmp_path, 0)[1][0]
+    output = Path(command[command.index("-o") + 1])
+    assert output.parent != tmp_path
+
+
+def test_a_library_that_does_not_build_fails_the_case(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    assert not _run_with_library(rst, tmp_path, 1)[0][0]
+
+
+def test_the_case_does_not_run_after_its_library_fails_to_build(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    assert len(_run_with_library(rst, tmp_path, 1)[1]) == 1
+
+
+def test_a_file_beside_a_case_is_read(rst: ModuleType, tmp_path: Path) -> None:
+    (tmp_path / "opt.args").write_text("--lint-only\n")
+    assert rst.text_of(tmp_path / "opt.args") == "--lint-only\n"
+
+
+def test_a_file_a_case_does_not_have_gives_no_text(
+    rst: ModuleType, tmp_path: Path,
+) -> None:
+    assert rst.text_of(tmp_path / "opt.args") is None
