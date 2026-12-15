@@ -115,6 +115,28 @@ TEST_F(MultiIndexOfARun, AVectorTakesItsSoleIndexAsABitSelect) {
   EXPECT_EQ(Select(v, {8}), nullptr);
 }
 
+TEST_F(MultiIndexOfARun, APackedStructOrUnionTakesItsSoleIndexAsABitSelect) {
+  Run("module top;\n"
+      "  struct packed { logic [3:0] a; logic [3:0] b; } ps = 8'b0010_0010;\n"
+      "  union packed { logic [7:0] w; logic [7:0] v; } pu = 8'b0010_0010;\n"
+      "  initial $noop;\n"
+      "endmodule\n");
+  for (const char* name : {"top.ps", "top.pu"}) {
+    vpiHandle var = By(name);
+    ASSERT_NE(var, nullptr);
+    vpiHandle bit = Select(var, {5});
+    ASSERT_NE(bit, nullptr);
+    EXPECT_EQ(vpi_get(vpiType, bit), vpiVarBit);
+    EXPECT_EQ(vpi_compare_objects(bit, vpi_handle_by_index(var, 5)), 1);
+    EXPECT_EQ(vpi_get(vpiType, Select(var, {0})), vpiVarBit);
+    EXPECT_EQ(ValueOf(var, {5}), 1);
+    EXPECT_EQ(ValueOf(var, {1}), 1);
+    EXPECT_EQ(ValueOf(var, {0}), 0);
+    EXPECT_EQ(ValueOf(var, {4}), 0);
+    EXPECT_EQ(Select(var, {8}), nullptr);
+  }
+}
+
 TEST_F(MultiIndexOfARun, ABitSelectOutsideTheElementsRangeNamesNothing) {
   Run("module top; logic [7:0] mem [0:3]; initial $noop; endmodule\n");
   vpiHandle mem = By("top.mem");
@@ -133,7 +155,7 @@ TEST_F(MultiIndexOfARun, AScalarElementTakesNoBitSelect) {
   EXPECT_EQ(Select(s, {2, 0}), nullptr);
 }
 
-TEST_F(MultiIndexOfARun, DISABLED_AnUnpackedStructElementTakesNoBitSelect) {
+TEST_F(MultiIndexOfARun, AnUnpackedStructElementTakesNoBitSelect) {
   Run("module top; typedef struct { logic a; logic b; } st;\n"
       "  st us [0:1]; initial $noop; endmodule\n");
   vpiHandle us = By("top.us");
@@ -141,6 +163,47 @@ TEST_F(MultiIndexOfARun, DISABLED_AnUnpackedStructElementTakesNoBitSelect) {
   EXPECT_NE(Select(us, {1}), nullptr);
   EXPECT_EQ(Select(us, {1, 0}), nullptr);
   EXPECT_EQ(Select(us, {1, 1}), nullptr);
+}
+
+TEST_F(MultiIndexOfARun, DISABLED_APackedStructOrUnionElementTakesABitSelect) {
+  Run("module top;\n"
+      "  typedef struct packed { logic [3:0] a; logic [3:0] b; } ps;\n"
+      "  typedef union packed { logic [7:0] w; logic [7:0] v; } pu;\n"
+      "  ps p [0:1]; pu u [0:1];\n"
+      "  initial begin p[1] = 8'b0010_0010; u[1] = 8'b0010_0010; end\n"
+      "endmodule\n");
+  for (const char* name : {"top.p", "top.u"}) {
+    vpiHandle array = By(name);
+    ASSERT_NE(array, nullptr);
+    vpiHandle bit = Select(array, {1, 0});
+    ASSERT_NE(bit, nullptr);
+    EXPECT_EQ(vpi_get(vpiType, bit), vpiVarBit);
+    EXPECT_EQ(ValueOf(array, {1, 0}), 0);
+    EXPECT_EQ(ValueOf(array, {1, 1}), 1);
+    EXPECT_EQ(ValueOf(array, {1, 5}), 1);
+    EXPECT_EQ(ValueOf(array, {1, 4}), 0);
+    EXPECT_EQ(Select(array, {1, 8}), nullptr);
+  }
+}
+
+TEST_F(MultiIndexOfARun, AnIndexPastAGenerateBlockArraysDimensionNamesNothing) {
+  Run("module leaf(input wire a, output wire b); assign b = a; endmodule\n"
+      "module top;\n"
+      "  for (genvar i = 0; i < 2; i++) begin : g\n"
+      "    wire x, y; leaf u(.a(x), .b(y));\n"
+      "  end\n"
+      "  initial $noop;\n"
+      "endmodule\n");
+  vpiHandle first = By("top.g[0]");
+  ASSERT_NE(first, nullptr);
+  vpiHandle g = vpi_handle(vpiGenScopeArray, first);
+  ASSERT_NE(g, nullptr);
+  vpiHandle scope = Select(g, {1});
+  ASSERT_NE(scope, nullptr);
+  EXPECT_STREQ(vpi_get_str(vpiFullName, scope), "top.g[1]");
+  EXPECT_EQ(Select(g, {1, 0}), nullptr);
+  EXPECT_EQ(Select(g, {1, 1}), nullptr);
+  EXPECT_EQ(Select(g, {1, 0, 0}), nullptr);
 }
 
 TEST_F(MultiIndexOfARun, ABitSelectGivenTooEarlyIsReadAsAnArrayIndex) {

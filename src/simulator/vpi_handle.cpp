@@ -146,7 +146,9 @@ VpiHandle VpiContext::HandleByMultiIndex(int num_index, const int* index_array,
     return nullptr;
   }
 
-  if (!VpiHasAccessByIndex(parent->type)) return nullptr;
+  if (!VpiHasAccessByIndex(parent->type) && !VpiIndexesItsVarBits(*parent)) {
+    return nullptr;
+  }
 
   if (num_index <= 0 || index_array == nullptr) return nullptr;
 

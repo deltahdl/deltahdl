@@ -28,6 +28,7 @@
 #include "simulator/vpi_alloc_scheme.h"
 #include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
+#include "simulator/vpi_data_structs.h"
 #include "simulator/vpi_delay_devices.h"
 #include "simulator/vpi_design_attach_build.h"
 #include "simulator/vpi_design_walk.h"
@@ -125,6 +126,15 @@ VpiHandle InstanceArrayElementAt(const VpiObject& array,
   return nullptr;
 }
 
+VpiHandle SubobjectAtIndex(const VpiObject& holder, int index) {
+  if (VpiIndexesItsVarBits(holder)) return VpiVarBitAt(holder, index);
+  if (!VpiHasAccessByIndex(holder.type)) return nullptr;
+  for (auto* child : holder.children) {
+    if (VpiIndexSelects(holder, *child, index)) return child;
+  }
+  return nullptr;
+}
+
 }  // namespace
 
 VpiHandle VpiSubobjectByIndices(VpiHandle parent,
@@ -134,15 +144,8 @@ VpiHandle VpiSubobjectByIndices(VpiHandle parent,
   }
   VpiHandle current = parent;
   for (const int kIndex : indices) {
-    VpiHandle next = nullptr;
-    for (auto* child : current->children) {
-      if (VpiIndexSelects(*current, *child, kIndex)) {
-        next = child;
-        break;
-      }
-    }
-    if (!next) return nullptr;
-    current = next;
+    current = SubobjectAtIndex(*current, kIndex);
+    if (current == nullptr) return nullptr;
   }
   return current;
 }
