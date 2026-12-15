@@ -18,6 +18,7 @@ def test_all_pass_scenario(rst: ModuleType, e2e_test_tree: Path) -> None:
     for sv, expected_path in pairs:
         expected_text = expected_path.read_text().rstrip("\n")
         mock_result = MagicMock()
+        mock_result.returncode = 0
         mock_result.stdout = expected_text + "\n"
         mock_result.stderr = ""
         with patch.object(
@@ -37,6 +38,7 @@ def test_mixed_pass_fail_scenario(rst: ModuleType, e2e_test_tree: Path) -> None:
     fail_count = 0
     for sv, expected_path in pairs:
         mock_result = MagicMock()
+        mock_result.returncode = 0
         mock_result.stderr = ""
         if sv.stem == "hello":
             mock_result.stdout = "Hello, World!\n"
@@ -73,6 +75,7 @@ def test_all_passing_exits_zero(
         expected_path = sv_path.replace(".sv", ".expected")
         with open(expected_path, encoding="utf-8") as f:
             mock = MagicMock()
+            mock.returncode = 0
             mock.stdout = f.read()
             mock.stderr = ""
         return mock
@@ -104,6 +107,7 @@ def test_prints_detail_on_failure(
 ) -> None:
     def fake_run(_cmd: list[str], **_: Any) -> MagicMock:
         mock = MagicMock()
+        mock.returncode = 0
         mock.stdout = "wrong output\n"
         mock.stderr = ""
         return mock
@@ -129,6 +133,7 @@ def test_a_malformed_exit_file_does_not_stop_the_later_cases(
 
     def fake_run(_cmd: list[str], **_: Any) -> MagicMock:
         mock = MagicMock()
+        mock.returncode = 0
         mock.stdout = "good output\n"
         mock.stderr = ""
         return mock
@@ -150,6 +155,7 @@ def test_each_case_runs_between_its_start_and_end_markers(
     def fake_run(cmd: list[str], **_: Any) -> MagicMock:
         events.append(("run", Path(cmd[1]).stem))
         mock = MagicMock()
+        mock.returncode = 0
         mock.stdout = ""
         mock.stderr = ""
         return mock

@@ -78,10 +78,10 @@ def run_before(
     )
 
 
-def expected_status(sv_path: Path) -> int | None:
+def expected_status(sv_path: Path) -> int:
     status_path = sv_path.with_suffix(".exit")
     if not status_path.exists():
-        return None
+        return 0
     text = status_path.read_text().strip()
     if not STATUS_TEXT.fullmatch(text):
         msg = f"{status_path}: expected an exit status, got {text!r}"
@@ -188,13 +188,13 @@ def collect_tests() -> list[tuple[Path, Path]]:
 def case_outcome(
     expected_text: str,
     result: subprocess.CompletedProcess[str],
-    status: int | None,
+    status: int,
     artifact_detail: str | None,
 ) -> tuple[bool, str]:
     actual = visible_output(result)
     if actual.rstrip("\n") != expected_text.rstrip("\n"):
         return False, f"expected:\n{expected_text}got:\n{actual}"
-    if status is not None and result.returncode != status:
+    if result.returncode != status:
         return False, f"expected exit status {status}, got {result.returncode}"
     if artifact_detail is not None:
         return False, artifact_detail

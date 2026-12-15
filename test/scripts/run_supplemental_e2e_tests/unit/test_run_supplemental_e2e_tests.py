@@ -16,6 +16,7 @@ def _run_over_streams(
     expected_path.write_text(expected)
 
     stub = MagicMock()
+    stub.returncode = 0
     stub.stdout = out
     stub.stderr = err
     with patch.object(rst.subprocess, "run", return_value=stub):
@@ -82,6 +83,7 @@ def test_returns_true_on_matching_output(rst: ModuleType, tmp_path: Path) -> Non
     expected.write_text("Hello, World!\n")
 
     mock_result = MagicMock()
+    mock_result.returncode = 0
     mock_result.stdout = "Hello, World!\n"
     mock_result.stderr = ""
     with patch.object(rst.subprocess, "run", return_value=mock_result):
@@ -112,6 +114,7 @@ def test_strips_trailing_newlines_before_comparing(rst: ModuleType, tmp_path: Pa
     expected.write_text("output\n\n\n")
 
     mock_result = MagicMock()
+    mock_result.returncode = 0
     mock_result.stdout = "output\n"
     mock_result.stderr = ""
     with patch.object(rst.subprocess, "run", return_value=mock_result):
@@ -217,9 +220,16 @@ def test_a_differing_status_is_named_in_the_detail(rst: ModuleType, tmp_path: Pa
     assert "expected exit status 1, got 0" in detail
 
 
-def test_a_case_without_an_exit_file_judges_the_text_alone(rst: ModuleType, tmp_path: Path) -> None:
-    _, outcome = _run_over_case(rst, tmp_path, "loose", 3)
-    assert outcome == (True, "")
+def test_a_case_without_an_exit_file_passes_on_status_zero(rst: ModuleType, tmp_path: Path) -> None:
+    assert _run_over_case(rst, tmp_path, "quiet", 0)[1] == (True, "")
+
+
+@pytest.mark.parametrize("status", [3, -11])
+def test_a_case_without_an_exit_file_fails_on_any_other_status(
+    rst: ModuleType, tmp_path: Path, status: int,
+) -> None:
+    _, outcome = _run_over_case(rst, tmp_path, "loose", status)
+    assert outcome == (False, f"expected exit status 0, got {status}")
 
 
 def test_a_malformed_exit_file_fails_the_case_rather_than_raising(
