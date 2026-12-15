@@ -42,6 +42,27 @@ TEST(SharedLibraryBuild, SourceTheCompilerRejectsReportsWhatItPrinted) {
   EXPECT_NE(load.error.find("generated.c"), std::string::npos) << load.error;
 }
 
+TEST(SharedLibraryBuild, NamesAreLookedUpInTheOrderGiven) {
+  const SharedLibraryLoad kLoad = BuildAndLoadCSharedLibrary(
+      "int deltahdl_first(void) { return 1; }\n"
+      "int deltahdl_second(void) { return 2; }\n",
+      WorkDir("shared_library_names"), "cc",
+      {"deltahdl_second", "deltahdl_first"});
+  EXPECT_EQ(kLoad.error, "");
+  ASSERT_EQ(kLoad.symbols.size(), 2U);
+  EXPECT_EQ(reinterpret_cast<int (*)()>(kLoad.symbols[0])(), 2);
+  EXPECT_EQ(reinterpret_cast<int (*)()>(kLoad.symbols[1])(), 1);
+}
+
+TEST(SharedLibraryBuild, TheFirstNameTheLibraryLacksIsReported) {
+  const SharedLibraryLoad kLoad = BuildAndLoadCSharedLibrary(
+      "int deltahdl_held(void) { return 1; }\n",
+      WorkDir("shared_library_missing_name"), "cc",
+      {"deltahdl_held", "deltahdl_lacked", "deltahdl_lacked_too"});
+  EXPECT_EQ(kLoad.handle, nullptr);
+  EXPECT_EQ(kLoad.error, "the library built defines no deltahdl_lacked");
+}
+
 TEST(SharedLibraryBuild, CompilerThatCannotBeRunIsReported) {
   SharedLibraryLoad load = BuildAndLoadCSharedLibrary(
       "int deltahdl_shared_library_unbuilt(void) { return 1; }\n",

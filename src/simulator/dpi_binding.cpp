@@ -122,76 +122,44 @@ std::vector<const DpiRtExport*> CallableExports(DpiRuntime& dpi) {
   return exports;
 }
 
-std::vector<std::string> GeneratedNames(std::size_t imports, bool exports) {
-  std::vector<std::string> names;
-  names.reserve(imports + 1);
-  for (std::size_t i = 0; i < imports; ++i) {
-    names.push_back(DpiCTrampolineName(i));
-  }
-  if (exports) names.push_back(DpiCExportEntrySetterName());
-  return names;
-}
-
-struct DpiCCalls {
-  std::vector<void*> symbols;
-  std::string error;
-};
-
-DpiCCalls BuildDpiCCalls(const std::string& source,
-                         const std::vector<std::string>& names,
-                         const DpiWorkDir& work_dir,
-                         const std::string& compiler) {
-  DpiCCalls calls;
-  std::error_code ec;
-  const std::filesystem::path kWorkDir = work_dir(ec);
-  if (ec) {
-    calls.error = "cannot find the folder for temporary files: " + ec.message();
-    return calls;
-  }
-  const SharedLibraryLoad kLibrary =
-      BuildAndLoadCSharedLibrary(source, kWorkDir, compiler);
-  calls.error = kLibrary.error;
-  if (!calls.error.empty()) return calls;
-  calls.symbols.reserve(names.size());
-  for (const std::string& name : names) {
-    void* symbol = SharedLibrarySymbol(kLibrary.handle, name);
-    if (symbol == nullptr) {
-      calls.error = "the library built defines no " + name;
-      return calls;
-    }
-    calls.symbols.push_back(symbol);
-  }
-  return calls;
-}
-
 }  // namespace
 
 void BindDpiImports(DpiRuntime& dpi, const DpiSymbolLookup& lookup,
-                    const DpiWorkDir& work_dir, const std::string& compiler,
-                    DiagEngine& diag) {
+                    const std::filesystem::path& work_dir,
+                    const std::string& compiler, DiagEngine& diag) {
   ExportBinding() = DpiExportBinding{};
   std::vector<DpiRtFunction*> callable;
-  std::vector<const DpiRtFunction*> declarations;
   std::vector<void*> symbols;
+  std::vector<std::string> names;
   for (DpiRtFunction& import : dpi.Imports()) {
     void* symbol = lookup(std::string(DpiGlobalName(import)));
     if (symbol == nullptr) continue;
     import.unbound_reason = DpiImportNotCallableInC(import);
     if (!import.unbound_reason.empty()) continue;
+    names.push_back(DpiCTrampolineName(callable.size()));
     callable.push_back(&import);
-    declarations.push_back(&import);
     symbols.push_back(symbol);
   }
   std::vector<const DpiRtExport*> exports = CallableExports(dpi);
   if (callable.empty() && exports.empty()) return;
-  const DpiCCalls kCalls = BuildDpiCCalls(
-      DpiCTrampolineSource(declarations) + DpiCForwarderSource(exports),
-      GeneratedNames(callable.size(), !exports.empty()), work_dir, compiler);
-  if (!kCalls.error.empty()) {
+  if (!exports.empty()) names.push_back(DpiCExportEntrySetterName());
+  SharedLibraryLoad calls;
+  std::error_code ec;
+  const std::filesystem::path kTemporary =
+      std::filesystem::temp_directory_path(ec);
+  if (ec) {
+    calls.error = "cannot find the folder for temporary files: " + ec.message();
+  } else {
+    calls = BuildAndLoadCSharedLibrary(
+        DpiCTrampolineSource({callable.begin(), callable.end()}) +
+            DpiCForwarderSource(exports),
+        kTemporary / work_dir, compiler, names);
+  }
+  if (!calls.error.empty()) {
     diag.Error(SourceLoc::None(),
                "the calls into C of the design's imported subroutines could "
                "not be built: " +
-                   kCalls.error,
+                   calls.error,
                Subclause::None());
     for (DpiRtFunction* import : callable) {
       import->unbound_reason = "its call into C could not be built";
@@ -199,23 +167,19 @@ void BindDpiImports(DpiRuntime& dpi, const DpiSymbolLookup& lookup,
     return;
   }
   for (std::size_t i = 0; i < callable.size(); ++i) {
-    BindImport(*callable[i], symbols[i], kCalls.symbols[i]);
+    BindImport(*callable[i], symbols[i], calls.symbols[i]);
   }
   if (exports.empty()) return;
   ExportBinding() = DpiExportBinding{&dpi, std::move(exports), &diag};
-  auto* install =
-      reinterpret_cast<void (*)(DpiCExportEntry)>(kCalls.symbols.back());
-  install(&DpiExportEntry);
+  reinterpret_cast<void (*)(DpiCExportEntry)>(calls.symbols.back())(
+      &DpiExportEntry);
 }
 
 void BindDesignDpiImports(SimContext& ctx) {
   DpiRuntime* dpi = ctx.GetDpiRuntime();
   if (dpi == nullptr) return;
-  const auto kWorkDir = [](std::error_code& ec) {
-    return std::filesystem::temp_directory_path(ec) /
-           ("deltahdl-dpi-" + std::to_string(getpid()));
-  };
-  BindDpiImports(*dpi, GlobalSymbol, kWorkDir, "cc", ctx.GetDiag());
+  BindDpiImports(*dpi, GlobalSymbol, "deltahdl-dpi-" + std::to_string(getpid()),
+                 "cc", ctx.GetDiag());
 }
 
 }  // namespace delta

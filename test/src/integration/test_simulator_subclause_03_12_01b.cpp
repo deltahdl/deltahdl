@@ -42,7 +42,7 @@ TEST(SeparateUnitsSim, EachUnitsDpiImportIsItsOwn) {
           {{"add_one", reinterpret_cast<void*>(&SeparateUnitsAddOne)},
            {"add_two", reinterpret_cast<void*>(&SeparateUnitsAddTwo)},
            {"add_three", reinterpret_cast<void*>(&SeparateUnitsAddThree)}}),
-      BuildIn("separate_units_dpi"), "cc", f.diag);
+      CallBuildDir("separate_units_dpi"), "cc", f.diag);
   f.scheduler.Run();
   EXPECT_EQ(ValueOf(f, "a"), 11u);
   EXPECT_EQ(ValueOf(f, "c.b"), 12u);

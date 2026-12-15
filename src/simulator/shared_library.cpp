@@ -11,7 +11,6 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
-#include <functional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -36,10 +35,6 @@ char** ProcessEnvironment() {
 #endif
 }
 
-std::string SystemReason(int error) {
-  return std::generic_category().message(error);
-}
-
 std::string FailureToRun(const std::vector<std::string>& argv,
                          const std::string& log) {
   std::vector<char*> args;
@@ -50,30 +45,22 @@ std::string FailureToRun(const std::vector<std::string>& argv,
   posix_spawn_file_actions_t actions{};
   pid_t pid = 0;
   int status = 0;
-  const std::function<int()> kSteps[] = {
-      [&] { return posix_spawn_file_actions_init(&actions); },
-      [&] {
-        return posix_spawn_file_actions_addopen(
-            &actions, STDOUT_FILENO, log.c_str(), O_WRONLY | O_CREAT | O_TRUNC,
-            0644);
-      },
-      [&] {
-        return posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO,
-                                                STDERR_FILENO);
-      },
-      [&] {
-        return posix_spawnp(&pid, args[0], &actions, nullptr, args.data(),
-                            ProcessEnvironment());
-      },
-      [&] { return waitpid(pid, &status, 0) == pid ? 0 : errno; },
-  };
-  int error = 0;
-  for (const auto& step : kSteps) {
-    if (error == 0) error = step();
+  std::vector<int> errors = {
+      posix_spawn_file_actions_init(&actions),
+      posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, log.c_str(),
+                                       O_WRONLY | O_CREAT | O_TRUNC, 0644),
+      posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO),
+      posix_spawnp(&pid, args[0], &actions, nullptr, args.data(),
+                   ProcessEnvironment())};
+  if (errors.back() == 0 && waitpid(pid, &status, 0) != pid) {
+    errors.push_back(errno);
   }
-  const int kDestroyed = posix_spawn_file_actions_destroy(&actions);
-  if (error == 0) error = kDestroyed;
-  if (error != 0) return "it could not be run: " + SystemReason(error);
+  errors.push_back(posix_spawn_file_actions_destroy(&actions));
+  for (int error : errors) {
+    if (error != 0) {
+      return "it could not be run: " + std::generic_category().message(error);
+    }
+  }
   if (status == 0) return "";
   const WholeFile kPrinted = ReadWholeFile(std::fopen(log.c_str(), "rb"));
   return "it ended with wait status " + std::to_string(status) + ": " +
@@ -108,7 +95,8 @@ std::string BuildCSharedLibrary(std::string_view c_source,
   source << c_source;
   source.close();
   if (source.fail()) {
-    return "cannot write " + kSource + ": " + SystemReason(errno);
+    return "cannot write " + kSource + ": " +
+           std::generic_category().message(errno);
   }
   const std::string kFailure = FailureToRun(
       {compiler, "-shared", "-fPIC", "-o",
@@ -120,7 +108,7 @@ std::string BuildCSharedLibrary(std::string_view c_source,
 
 SharedLibraryLoad BuildAndLoadCSharedLibrary(
     std::string_view c_source, const std::filesystem::path& work_dir,
-    const std::string& compiler) {
+    const std::string& compiler, const std::vector<std::string>& names) {
   std::error_code ec;
   SharedLibraryLoad load;
   std::filesystem::create_directories(work_dir, ec);
@@ -133,6 +121,14 @@ SharedLibraryLoad BuildAndLoadCSharedLibrary(
   load.error = BuildCSharedLibrary(c_source, kPath, compiler);
   if (load.error.empty())
     load = LoadSharedLibrary(ForeignCodeSharedLibraryFileName(kPath));
+  for (const std::string& name : names) {
+    if (!load.error.empty()) break;
+    load.symbols.push_back(SharedLibrarySymbol(load.handle, name));
+    if (load.symbols.back() == nullptr) {
+      load.handle = nullptr;
+      load.error = "the library built defines no " + name;
+    }
+  }
   std::filesystem::remove_all(work_dir, ec);
   if (ec) {
     load.handle = nullptr;

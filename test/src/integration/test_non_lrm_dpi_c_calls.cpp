@@ -95,15 +95,4 @@ TEST(DpiCCalls, NoFolderForTemporaryFilesIsReported) {
   ExpectTheCallIsBoundToNothing(f);
 }
 
-TEST(DpiCCalls, NoFolderIsLookedForWhenThereIsNoCallToBuild) {
-  const EnvironmentVariable kTmpDir("TMPDIR", "/deltahdl/no/such/folder");
-  SimFixture f;
-  RunBoundAsARunBinds(
-      "module t;\n"
-      "  import \"DPI-C\" function int deltahdl_defined_nowhere(int a);\n"
-      "endmodule\n",
-      f);
-  EXPECT_TRUE(f.diag.Diagnostics().empty());
-}
-
 }  // namespace

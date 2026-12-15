@@ -10,7 +10,6 @@
 #include <memory>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -42,10 +41,6 @@ inline std::filesystem::path CallBuildDir(const std::string& name) {
   return dir / (std::string(test->test_suite_name()) + "." + test->name());
 }
 
-inline DpiWorkDir BuildIn(const std::string& name) {
-  return [dir = CallBuildDir(name)](std::error_code&) { return dir; };
-}
-
 inline void RunDesignWithImportsBound(
     const RtlirDesign* design, SimFixture& f,
     const std::map<std::string, void*>& functions, const std::string& dir_name,
@@ -54,8 +49,8 @@ inline void RunDesignWithImportsBound(
   Lowerer lowerer(f.ctx, f.arena, f.diag);
   lowerer.Lower(design);
   ASSERT_NE(f.ctx.GetDpiRuntime(), nullptr);
-  BindDpiImports(*f.ctx.GetDpiRuntime(), LookupIn(functions), BuildIn(dir_name),
-                 compiler, f.diag);
+  BindDpiImports(*f.ctx.GetDpiRuntime(), LookupIn(functions),
+                 CallBuildDir(dir_name), compiler, f.diag);
   f.scheduler.Run();
 }
 
@@ -141,7 +136,8 @@ struct DpiCBinding {
 
   void Bind(const std::map<std::string, void*>& functions,
             const std::string& dir_name) {
-    BindDpiImports(dpi, LookupIn(functions), BuildIn(dir_name), "cc", diag);
+    BindDpiImports(dpi, LookupIn(functions), CallBuildDir(dir_name), "cc",
+                   diag);
   }
 
   DpiArgValue Call(std::string_view name, std::vector<DpiArgValue>& args) {

@@ -4,11 +4,13 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace delta {
 
 struct SharedLibraryLoad {
   void* handle = nullptr;
+  std::vector<void*> symbols;
   std::string error;
 };
 
@@ -24,7 +26,7 @@ std::string BuildCSharedLibrary(std::string_view c_source,
 
 SharedLibraryLoad BuildAndLoadCSharedLibrary(
     std::string_view c_source, const std::filesystem::path& work_dir,
-    const std::string& compiler);
+    const std::string& compiler, const std::vector<std::string>& names = {});
 
 }  // namespace delta
 
