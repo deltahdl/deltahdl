@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <ostream>
 #include <sstream>
@@ -145,6 +146,10 @@ class VcdWriter {
 
   void Flush();
 
+  void SetFailureHandler(std::function<void(std::string_view)> handler) {
+    on_failure_ = std::move(handler);
+  }
+
   void SetSizeLimit(uint64_t limit_bytes) { size_limit_ = limit_bytes; }
 
   void SetExtended() { extended_ = true; }
@@ -169,6 +174,8 @@ class VcdWriter {
   void WriteSignalChange(VcdSignal& sig);
   void WriteSignalAllX(const VcdSignal& sig);
   bool AtSizeLimit();
+  void ReportFailure(std::string_view failure);
+  void ReportFailedWrite();
 
   std::ostream& Out() {
     return buffer_decls_ ? static_cast<std::ostream&>(decl_buf_)
@@ -187,6 +194,7 @@ class VcdWriter {
   std::string SelectedDeclarations(const std::string& text) const;
 
   std::ofstream ofs_;
+  std::function<void(std::string_view)> on_failure_;
   std::ostringstream decl_buf_;
   bool buffer_decls_ = false;
   std::vector<HeldDecl> held_decls_;

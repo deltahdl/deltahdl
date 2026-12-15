@@ -61,6 +61,17 @@ VcdWriter::VcdWriter(const std::string& filename) : ofs_(filename) {}
 VcdWriter::~VcdWriter() {
   FlushDeclarations();
   if (ofs_.is_open()) ofs_.close();
+  ReportFailedWrite();
+}
+
+void VcdWriter::ReportFailure(std::string_view failure) {
+  if (const auto kReport = std::exchange(on_failure_, nullptr)) {
+    kReport(failure);
+  }
+}
+
+void VcdWriter::ReportFailedWrite() {
+  if (ofs_.fail()) ReportFailure("was not written in full");
 }
 
 void VcdWriter::BufferDeclarations() { buffer_decls_ = true; }
@@ -313,7 +324,11 @@ bool VcdWriter::AtSizeLimit() {
   if (limit_reached_) return true;
   if (!ofs_.is_open()) return false;
   std::streampos pos = ofs_.tellp();
-  if (pos == std::streampos(-1)) return false;
+  if (pos == std::streampos(-1)) {
+    ReportFailedWrite();
+    ReportFailure("gives no size to hold to its limit");
+    return false;
+  }
   auto size = static_cast<uint64_t>(pos);
   if (buffer_decls_) size += static_cast<uint64_t>(decl_buf_.tellp());
   if (size < size_limit_) return false;
@@ -601,6 +616,7 @@ void VcdWriter::Flush() {
   FlushDeclarations();
   if (!ofs_.is_open()) return;
   ofs_.flush();
+  ReportFailedWrite();
 }
 
 void VcdWriter::WriteVcdClose(uint64_t final_time) {
