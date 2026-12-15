@@ -3,6 +3,7 @@
 #include <ios>
 #include <iostream>
 
+#include "helpers_captured_output.h"
 #include "simulator/output_log.h"
 
 using namespace delta;
@@ -11,10 +12,10 @@ namespace {
 
 TEST(OutputLogStream, StaysGoodWhileStandardOutputIsWritten) {
   OutputLog log;
-  testing::internal::CaptureStdout();
+  CaptureStdout();
   log.Out() << "text" << 'c';
   log.Out().put('d');
-  EXPECT_EQ(testing::internal::GetCapturedStdout(), "textcd");
+  EXPECT_EQ(GetCapturedStdout(), "textcd");
   EXPECT_TRUE(log.Out().good());
 }
 
