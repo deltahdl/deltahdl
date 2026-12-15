@@ -1,0 +1,283 @@
+import re
+
+import judge_run
+import pytest
+
+SHA = "a" * 40
+UNIT, INTEGRATION, E2E = judge_run.TIERS
+SOURCE = """namespace delta {
+
+class Box {
+ public:
+  int Size() const {
+    return size_;
+  }
+  int size_ = 0;
+};
+
+int Count(int a) {
+  // one way out
+  if (a) {
+    return 1;
+  }
+
+  do while (a) {
+    --a;
+  }
+  return 2;
+}
+
+static const int kTable[] = {
+  1,
+};
+int total = 0;
+}
+"""
+DIFF = """diff --git a/src/a.cpp b/src/a.cpp
+--- a/src/a.cpp
++++ b/src/a.cpp
+@@ -1 +1,2 @@
+-old
++new
++more
+@@ -5,0 +7 @@ void f()
++seven
+@@ -9,2 +10,0 @@
+-nine
+-ten
+diff --git a/gone.cpp b/gone.cpp
+--- a/gone.cpp
++++ /dev/null
+@@ -1 +0,0 @@
+-gone
+diff --git a/b.h b/b.h
+--- a/b.h
++++ b/b.h
+@@ -3 +3 @@
+-a
++int Added(int a);
+"""
+
+
+def gtest(name, ending, lines=()):
+    return [f"[ RUN      ] {name}", *lines, f"[{ending}] {name} (3 ms)"]
+
+
+@pytest.fixture()
+def diffed(monkeypatch):
+    def push(diff=DIFF, source=SOURCE):
+        asked = []
+
+        def answer(arguments):
+            asked.append(arguments[1:])
+            return diff if arguments[1] == "diff" else source
+
+        monkeypatch.setattr(judge_run, "run", answer)
+        return judge_run.Push(SHA, "base"), asked
+
+    return push
+
+
+@pytest.fixture()
+def history(monkeypatch):
+    def serve(*runs):
+        jobs = {number: [{"name": name, "conclusion": conclusion} for name, conclusion in run.items()] for number, run in enumerate(runs)}
+        monkeypatch.setattr(judge_run, "finished_jobs", lambda slug, run_id: jobs[run_id])
+        return [{"databaseId": number, "headSha": f"sha{number}"} for number in jobs]
+
+    return serve
+
+
+@pytest.fixture()
+def findings(monkeypatch, diffed):
+    def read(name, *lines):
+        monkeypatch.setattr(judge_run, "job_log", lambda slug, job_id: list(lines))
+        return judge_run.coverage_findings("owner/name", diffed()[0], {"id": 5, "name": name})
+
+    return read
+
+
+def test_the_lines_a_push_added_are_read_from_its_diff(diffed):
+    assert diffed()[0].added == {"src/a.cpp": {1, 2, 7}, "b.h": {3}}
+
+
+def test_the_text_a_push_added_is_read_from_its_diff(diffed):
+    assert diffed()[0].text == {"src/a.cpp": ["new", "more", "seven"], "b.h": ["int Added(int a);"]}
+
+
+def test_a_file_is_read_once_at_the_pushed_commit(diffed):
+    push, asked = diffed()
+    assert (push.source("a.h"), push.source("a.h"), asked[1:]) == (SOURCE, SOURCE, [["show", f"{SHA}:a.h"]])
+
+
+@pytest.mark.parametrize(("name", "expected"), [
+    ("Added", True), ("seven", False), ("Add", False), ("gone", False),
+])
+def test_a_function_is_added_when_the_push_wrote_its_name_with_a_call_bracket(diffed, name, expected):
+    assert diffed()[0].adds_function(name) is expected
+
+
+@pytest.mark.parametrize(("signature", "expected"), [
+    ("delta::Box::Size() const", "Size"), ("delta::(anonymous namespace)::Count(int)", "Count"), ("Make[abi:cxx11](int)", "Make"), ("main", "main"),
+])
+def test_a_signature_is_cut_down_to_the_name_of_its_function(signature, expected):
+    assert judge_run.bare_name(signature) == expected
+
+
+@pytest.mark.parametrize(("line", "expected"), [
+    ("int Count(int a) {", "Count"), ("void Box::Fill(int a) {", "Fill"), ("  std::vector<int> *Make(", "Make"), ("int Count(int a);", None),
+    ("return Count(a)", None), ("  } else if (a) {", None), ("  do while (a) {", None), ("int total = 0", None),
+])
+def test_a_line_that_starts_a_function_names_it(line, expected):
+    assert judge_run.header_name(line) == expected
+
+
+@pytest.mark.parametrize(("number", "expected"), [
+    (5, "Size"), (6, "Size"), (7, "Size"), (8, ""), (11, "Count"), (12, "Count"), (14, "Count"), (15, "Count"), (16, "Count"), (18, "Count"),
+    (20, "Count"), (21, "Count"), (24, None), (26, None), (99, None), (2, None),
+])
+def test_the_function_around_a_line_is_found_by_its_indentation(number, expected):
+    assert judge_run.enclosing_function(SOURCE, number) == expected
+
+
+def test_what_stands_at_the_margin_inside_a_function_does_not_end_it():
+    assert judge_run.enclosing_function("int Count(int a) {\n#ifdef A\n// why\n  a;\n}\n", 4) == "Count"
+
+
+def test_a_line_with_only_blank_ones_above_is_in_no_function():
+    assert judge_run.enclosing_function("\n\n", 2) is None
+
+
+@pytest.mark.parametrize(("source", "number", "expected"), [
+    ("int Count(\n    int a) {\n  return 1;\n}\n", 3, True),
+    ("int Other(\n    int a) {\n  return Count(1);\n}\n", 3, False),
+    ("class Box {\n  int a;\n  int Count(int a);\n};\n", 2, True),
+    ("class alignas(8) Box {\n  int a;\n  int Count(int a);\n};\n", 2, True),
+    ("struct alignas(8) Box {\n  int a;\n  int Count(int a);\n};\n", 2, True),
+    ("template <int N = F(1)>\n  int a;\n  int Count(int a);\n", 2, True),
+    ("template <class T>\nint\n  a;\n", 3, False),
+    ("int\nCount(int a)\n{\n  a;\n}\n", 4, True),
+    ("  int a;\n  Count(a);\n", 1, True),
+    ("int total\n  = 1;\n", 2, False),
+    ("# define A\n\n/* Count(a) */\n  a;\n}\n", 4, True),
+])
+def test_a_line_outside_any_header_is_tied_to_a_function_by_what_stands_above_it(source, number, expected):
+    assert judge_run.encloses(source, number, re.compile(r"\bCount\s*\(")) is expected
+
+
+@pytest.mark.parametrize(("number", "signature", "expected"), [
+    (14, "delta::Count(int)", "a.cpp"), (14, "Count(int)", "a.cpp"), (14, "delta::Recount(int)", None), (14, "delta::Box::Size() const", None),
+    (6, "delta::Box::Size() const", "a.cpp"), (8, "delta::Box::Size() const", None), (26, "delta::Recount(int)", None), (9, "delta::Count(int)", None),
+])
+def test_a_gap_belongs_to_the_push_when_the_push_wrote_that_line_of_that_function(diffed, number, signature, expected):
+    push = diffed("+++ b/a.cpp\n@@ -0,0 +10,99 @@\n@@ -0,0 +6 @@\n@@ -0,0 +8 @@\n")[0]
+    assert push.gap_file(number, signature) == expected
+
+
+def test_a_gap_outside_any_function_belongs_to_the_push_when_its_header_names_the_function(diffed):
+    push = diffed("+++ b/a.cpp\n@@ -0,0 +3 @@\n", "int Count(\n    int a) {\nint b = 1;\n}\n")[0]
+    assert push.gap_file(3, "delta::Count(int)") == "a.cpp"
+
+
+@pytest.mark.parametrize(("line", "expected"), [
+    ("##[error]line 7 of delta::Count(int) is reached by no unit test", []),
+    ("##[error]line 3 of Added(int) is reached by no unit test", ["gate: line 3 of Added(int) is reached by no unit test [b.h]"]),
+    ("##[error]the condition at 3:9 in Added(int) is never true under the unit tests",
+     ["gate: the condition at 3:9 in Added(int) is never true under the unit tests [b.h]"]),
+    ("##[error]the unit export leaves out Added, which the binary maps", ["gate: the unit export leaves out Added, which the binary maps"]),
+    ("##[error]the unit export leaves out Count, which the binary maps", []),
+    ("line 3 of Added(int) is reached by no unit test", []),
+    ("##[error]something else", []),
+])
+def test_a_gap_is_reported_when_it_is_on_what_the_push_added(findings, monkeypatch, line, expected):
+    monkeypatch.setattr(judge_run, "enclosing_function", lambda source, number: "Added")
+    assert findings("gate", line) == (expected, [])
+
+
+@pytest.mark.parametrize(("name", "line", "expected"), [
+    (UNIT, "##[error]the coverage report lists no file", [f"{UNIT}: the coverage report lists no file"]),
+    (UNIT, "##[error]Process completed with exit code 1.", []),
+    ("another", "##[error]the coverage report lists no file", []),
+])
+def test_a_tier_gate_that_fails_for_another_reason_is_reported(findings, name, line, expected):
+    assert findings(name, line) == ([], expected)
+
+
+@pytest.mark.parametrize(("runs", "expected"), [
+    ([{"a": "failure"}] * 5, {"a"}),
+    ([{"a": "failure"}] * 4, set()),
+    ([{"a": "failure"}] * 4 + [{"a": "success"}], set()),
+    ([{"a": "failure"}] * 4 + [{"a": "skipped"}], {"a"}),
+    ([{"a": "skipped"}] * 5, set()),
+    ([{"a": "timed_out", "b": "failure"}] * 4 + [{"a": "startup_failure", "b": "success"}], {"a"}),
+    ([{"a": "failure"}] * 5 + [{"a": "success"}], {"a"}),
+    ([{"a": "success"}] * 5, set()),
+])
+def test_a_job_already_fails_on_main_when_none_of_the_last_five_runs_passed_it(history, runs, expected):
+    assert judge_run.preexisting("owner/name", history(*runs)) == expected
+
+
+@pytest.mark.parametrize(("runs", "expected"), [
+    ([{UNIT: "success"}, {UNIT: "success"}], "sha0"),
+    ([{UNIT: "failure"}], "sha0"),
+    ([{UNIT: "skipped"}, {E2E: "skipped"}, {INTEGRATION: "failure"}], "sha2"),
+    ([{"another": "skipped"}], "sha0"),
+    ([{UNIT: "skipped"}], f"{SHA}~1"),
+    ([], f"{SHA}~1"),
+])
+def test_coverage_is_judged_against_the_last_run_that_measured_it(history, runs, expected):
+    assert judge_run.coverage_base("owner/name", SHA, history(*runs)) == expected
+
+
+def test_the_jobs_of_a_finished_run_are_asked_for_once(monkeypatch):
+    asked = []
+    monkeypatch.setattr(judge_run, "jobs_of", lambda slug, run_id: asked.append(run_id) or [f"a job of {run_id}"])
+    listed = [judge_run.finished_jobs("owner/name", run_id)[0] for run_id in ("first", "second", "first")]
+    assert (listed, asked) == (["a job of first", "a job of second", "a job of first"], ["first", "second"])
+
+
+def test_a_failed_test_is_shown_with_what_it_printed():
+    log = [*gtest("A.Passes", "       OK "), *gtest("A.Fails", "  FAILED  ", ["expected 1", "actual 2"]), "[  FAILED  ] A.Fails"]
+    assert judge_run.failure_details(log) == ["1 failed test(s), every one listed:", "  A.Fails", *gtest("A.Fails", "  FAILED  ", ["expected 1", "actual 2"])]
+
+
+def test_a_long_failure_is_cut_but_keeps_its_ending():
+    log = gtest("A.Fails", "  FAILED  ", [f"line {number}" for number in range(100)])
+    assert judge_run.failure_details(log)[2:] == [*log[:39], "    …", log[-1]]
+
+
+def test_a_failure_of_forty_lines_is_shown_whole():
+    log = gtest("A.Fails", "  FAILED  ", [f"line {number}" for number in range(38)])
+    assert judge_run.failure_details(log)[2:] == log
+
+
+def test_each_of_many_failures_is_shown_by_at_least_its_first_lines():
+    log = [line for number in range(10) for line in gtest(f"A.Fails{number}", "  FAILED  ", ["a"] * 20)]
+    assert judge_run.failure_details(log)[11:25] == [*log[:11], "    …", log[21], log[22]]
+
+
+def test_every_failed_test_is_named_however_many_there_are():
+    log = [line for number in range(90) for line in gtest(f"A.Fails{number}", "  FAILED  ", ["a"] * 20)]
+    assert judge_run.failure_details(log)[1:91] == [f"  A.Fails{number}" for number in range(90)]
+
+
+def test_the_output_of_many_failures_is_held_to_eighty_lines():
+    log = [line for number in range(90) for line in gtest(f"A.Fails{number}", "  FAILED  ", ["a"] * 20)]
+    assert len(judge_run.failure_details(log)) == 1 + 90 + 80
+
+
+def test_a_failure_whose_start_is_not_in_the_log_is_left_to_the_error_lines():
+    assert judge_run.failure_details(["[  FAILED  ] A.Fails (3 ms)", "##[error]Process completed with exit code 1."]) == [
+        "##[error]Process completed with exit code 1."]
+
+
+@pytest.mark.parametrize(("line", "shown"), [
+    ("##[error]bad", True), ("src/a.cpp:3:4: error: bad", True), ("src/a.h:3: warning: bad", True), ("a.py:3: error: bad", True),
+    ("/x/a.cc:1:1: fatal error: bad", True), ("src/a.cpp:3:4: note: why", False), ("Building a.cpp", False),
+])
+def test_a_job_that_ran_no_test_is_shown_by_its_error_lines(line, shown):
+    assert judge_run.failure_details([line]) == ([line] if shown else [])
+
+
+def test_the_error_lines_are_held_to_eighty():
+    assert len(judge_run.failure_details(["##[error]bad"] * 90)) == 80

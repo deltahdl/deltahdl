@@ -1,0 +1,196 @@
+---
+concurrency:
+  cancel-in-progress: true
+  group: claude_scripts-${{ github.ref }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  assert-no-comments:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-no-comments
+        run: pip install assert-no-comments
+      - name: Assert no comments
+        run: >-
+          assert-no-comments
+          --verbose
+          ${{ github.workspace }}/.claude/test/scripts/
+          ${{ github.workspace }}/.github/workflows/claude_scripts.yml
+  assert-one-assert-per-pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-one-assert-per-pytest
+        run: pip install assert-one-assert-per-pytest
+      - name: Assert one assert per pytest
+        run: >-
+          assert-one-assert-per-pytest
+          --verbose
+          ${{ github.workspace }}/.claude/test/scripts/
+  list-scripts:
+    outputs:
+      scripts: ${{ steps.list.outputs.scripts }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .claude/scripts
+      - id: list
+        name: List the programs in .claude/scripts/
+        run: |
+          scripts=$(basename -s .py .claude/scripts/*.py | jq -Rnc '[inputs]')
+          echo "scripts=$scripts" | tee -a "$GITHUB_OUTPUT"
+  summarize-commits:
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions/summarize-commits
+      - name: Summarize pushed commits
+        uses: ./.github/actions/summarize-commits
+  test-script:
+    name: test-${{ matrix.script }}
+    needs: list-scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - if: matrix.script == 'lrm'
+        name: Install pdftotext
+        run: |
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 install -y poppler-utils
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: pip install pytest pytest-cov
+      - name: Run the unit tests
+        run: >-
+          python3 -m pytest
+          .claude/test/scripts/${{ matrix.script }}/unit -v
+          --import-mode=importlib
+          --cov=.claude/scripts
+          --cov-branch
+          --cov-report=
+      - name: Run the integration tests
+        run: >-
+          python3 -m pytest
+          .claude/test/scripts/${{ matrix.script }}/integration -v
+          --import-mode=importlib
+          --cov=.claude/scripts
+          --cov-append
+          --cov-branch
+          --cov-report=
+      - name: Require 100% coverage from the unit and integration tests
+        run: >-
+          python3 -m coverage report
+          --fail-under=100
+          --include=.claude/scripts/${{ matrix.script }}.py
+          --show-missing
+      - name: Run the end-to-end tests
+        run: >-
+          python3 -m pytest
+          .claude/test/scripts/${{ matrix.script }}/e2e -v
+          --import-mode=importlib
+    strategy:
+      fail-fast: false
+      matrix:
+        script: ${{ fromJSON(needs.list-scripts.outputs.scripts) }}
+  yamllint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: >-
+          pip install
+          assert-no-inline-directives
+          yamllint
+      - if: ${{ !cancelled() }}
+        name: Assert no inline yamllint disables
+        run: >-
+          assert-no-inline-directives
+          --tools yamllint
+          --verbose
+          .github/workflows/claude_scripts.yml
+      - if: ${{ !cancelled() }}
+        name: Lint YAML
+        run: |
+          EMPTY='empty-lines: {max: 0, max-start: 0, max-end: 1}'
+          KEY='key-ordering: enable'
+          LL='line-length: disable'
+          NL='new-line-at-end-of-file: enable'
+          TR='truthy: {allowed-values: ["true", "false", "on"]}'
+          RULES="$EMPTY, $KEY, $LL, $NL, $TR"
+          yamllint --strict \
+            --config-data \
+            "{extends: default, rules: {$RULES}}" \
+            .github/workflows/claude_scripts.yml
+name: claude_scripts
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .claude/scripts/**
+      - .claude/test/scripts/**
+      - .github/actions/summarize-commits/**
+      - .github/workflows/claude_scripts.yml
+  workflow_dispatch: {}
