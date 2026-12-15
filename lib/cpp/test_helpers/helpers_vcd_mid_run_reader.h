@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "helpers_text_section.h"
+
 inline std::string VcdFileReaderSnippet(const std::string& tag,
                                         const std::string& file) {
   return "$display(\"" + tag + "-BEGIN\");\n" + "rfd = $fopen(\"" + file +
@@ -13,12 +15,5 @@ inline std::string VcdFileReaderSnippet(const std::string& tag,
 
 inline std::string VcdMidRunSnapshot(const std::string& output,
                                      const std::string& tag) {
-  const std::string kBeginMarker = tag + "-BEGIN\n";
-  auto b = output.find(kBeginMarker);
-  auto e = output.find(tag + "-END");
-  if (b == std::string::npos || e == std::string::npos) {
-    return "<no-snapshot>";
-  }
-  b += kBeginMarker.size();
-  return output.substr(b, e - b);
+  return TextBetween(output, tag + "-BEGIN\n", tag + "-END");
 }

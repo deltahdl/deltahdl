@@ -6,6 +6,7 @@
 
 #include "fixture_simulator.h"
 #include "fixture_vcd_dump_run.h"
+#include "helpers_text_section.h"
 #include "simulator/vcd_writer.h"
 
 namespace delta {
@@ -17,21 +18,7 @@ class FourStateVcdExampleE2E : public VcdDumpRunTestBase {
 };
 
 std::string Section(const std::string& content, std::string_view keyword) {
-  auto start = content.find(keyword);
-  if (start == std::string::npos) return {};
-  auto end = content.find("$end", start);
-  if (end == std::string::npos) return content.substr(start);
-  return content.substr(start, end - start);
-}
-
-std::string Between(const std::string& content, std::string_view a,
-                    std::string_view b) {
-  auto pa = content.find(a);
-  if (pa == std::string::npos) return "<bound-missing>";
-  auto from = pa + a.size();
-  auto pb = content.find(b, from);
-  if (pb == std::string::npos) return "<bound-missing>";
-  return content.substr(from, pb - from);
+  return std::string(keyword) + TextBetween(content, keyword, "$end");
 }
 
 size_t CountOccurrences(const std::string& content, std::string_view needle) {
@@ -74,7 +61,8 @@ TEST_F(FourStateVcdExampleE2E, DumpvarsSectionFollowsItsTimeMarker) {
       "    #5 begin a = 1'b0; acc = 32'h1e; end\n"
       "  end\n"
       "endmodule\n");
-  EXPECT_EQ(Between(content, "$enddefinitions $end\n", "#500"), "") << content;
+  EXPECT_EQ(TextBetween(content, "$enddefinitions $end\n", "#500"), "")
+      << content;
   EXPECT_NE(content.find("#500\n$dumpvars\n"), std::string::npos) << content;
   auto dumpvars = Section(content, "$dumpvars");
   ASSERT_FALSE(dumpvars.empty()) << content;
@@ -140,7 +128,7 @@ TEST_F(FourStateVcdExampleE2E, ContinuousAssignDrivenNetJoinsChangedGroups) {
       "    #10 d = 1'b0;\n"
       "  end\n"
       "endmodule\n");
-  auto at10 = Between(content, "#10\n", "#20");
+  auto at10 = TextBetween(content, "#10\n", "#20");
   EXPECT_NE(at10.find("1\""), std::string::npos) << content;
   auto from20 = content.substr(content.find("#20"));
   EXPECT_NE(from20.find("0\""), std::string::npos) << from20;
@@ -179,7 +167,7 @@ TEST_F(FourStateVcdExampleE2E, NbaProducedChangesListInTheirOwnGroupOnly) {
       "    #10 v <= 8'h22;\n"
       "  end\n"
       "endmodule\n");
-  EXPECT_EQ(Between(content, "#10\n", "#20"), "1!\n") << content;
+  EXPECT_EQ(TextBetween(content, "#10\n", "#20"), "1!\n") << content;
   auto from20 = content.find("#20");
   ASSERT_NE(from20, std::string::npos) << content;
   auto after20 = content.substr(from20);
@@ -200,13 +188,13 @@ TEST_F(FourStateVcdExampleE2E, LaterTimeUnitsListOnlyChangedVariables) {
       "    #10 n3 = 0;\n"
       "  end\n"
       "endmodule\n");
-  auto at505 = Between(content, "#505\n", "#510");
+  auto at505 = TextBetween(content, "#505\n", "#510");
   EXPECT_NE(at505.find("0\""), std::string::npos) << at505;
   EXPECT_NE(at505.find("1#"), std::string::npos) << at505;
   EXPECT_NE(at505.find("1$"), std::string::npos) << at505;
   EXPECT_NE(at505.find("b11110 !"), std::string::npos) << at505;
-  EXPECT_EQ(Between(content, "#510\n", "#520"), "0$\n") << content;
-  EXPECT_EQ(Between(content, "#520\n", "#530"), "1$\n") << content;
+  EXPECT_EQ(TextBetween(content, "#510\n", "#520"), "0$\n") << content;
+  EXPECT_EQ(TextBetween(content, "#520\n", "#530"), "1$\n") << content;
 }
 
 TEST_F(FourStateVcdExampleE2E, DumpallCheckpointFollowsItsOwnTimeMarker) {
@@ -222,7 +210,7 @@ TEST_F(FourStateVcdExampleE2E, DumpallCheckpointFollowsItsOwnTimeMarker) {
       "  end\n"
       "endmodule\n");
   EXPECT_NE(content.find("#20\n$dumpall\n"), std::string::npos) << content;
-  EXPECT_EQ(Between(content, "#10\n", "#20"), "b100010 !\n") << content;
+  EXPECT_EQ(TextBetween(content, "#10\n", "#20"), "b100010 !\n") << content;
   EXPECT_EQ(CountOccurrences(content, "#20\n"), 1u) << content;
   auto dumpall = Section(content, "$dumpall");
   EXPECT_NE(dumpall.find("b100010 !"), std::string::npos) << dumpall;
@@ -266,7 +254,7 @@ TEST_F(FourStateVcdExampleE2E, DumpoffFollowsItsMarkerAndSilencesTheWindow) {
   EXPECT_NE(dumpoff.find("x!"), std::string::npos) << dumpoff;
   EXPECT_NE(dumpoff.find("bx \""), std::string::npos) << dumpoff;
   EXPECT_EQ(content.find("#30"), std::string::npos) << content;
-  EXPECT_EQ(Between(content, "$dumpoff\nx!\nbx \"\n$end\n", "#40"), "")
+  EXPECT_EQ(TextBetween(content, "$dumpoff\nx!\nbx \"\n$end\n", "#40"), "")
       << content;
 }
 
@@ -388,8 +376,8 @@ TEST_F(FourStateVcdExampleE2E, NestedAndSiblingScopesComposeDefinitions) {
   }
   EXPECT_EQ(CountOccurrences(content, "$scope "), 3u);
   EXPECT_EQ(CountOccurrences(content, "$upscope $end"), 3u);
-  EXPECT_EQ(Between(content, "$scope module top $end\n", "$scope module m1"),
-            "")
+  EXPECT_EQ(
+      TextBetween(content, "$scope module top $end\n", "$scope module m1"), "")
       << content;
 }
 

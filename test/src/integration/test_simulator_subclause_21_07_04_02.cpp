@@ -86,7 +86,9 @@ class ExtendedVcdNodeInfoSim : public ExtendedVcdFromSource {
         return toks[1];
       }
     }
-    return "<undeclared>";
+    ADD_FAILURE() << "no port " << name << " declared in scope u in:\n"
+                  << content;
+    return "";
   }
 };
 

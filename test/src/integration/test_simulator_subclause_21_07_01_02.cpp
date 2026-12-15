@@ -10,6 +10,7 @@
 #include "fixture_vcd_dump_run.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
+#include "helpers_text_section.h"
 #include "simulator/variable.h"
 #include "simulator/vcd_writer.h"
 
@@ -196,12 +197,7 @@ TEST_F(DumpvarsSysTask, MayBeInvokedRepeatedly) {
 class DumpvarsTopModuleScope : public VcdDumpFromSourceTestBase {
  protected:
   std::string CheckpointSection(const std::string& content) const {
-    auto begin = content.find("$dumpvars\n");
-    if (begin == std::string::npos) return "<no-checkpoint>";
-    begin += std::string("$dumpvars\n").size();
-    auto end = content.find("$end", begin);
-    if (end == std::string::npos) return "<unterminated-checkpoint>";
-    return content.substr(begin, end - begin);
+    return TextBetween(content, "$dumpvars\n", "$end");
   }
 
   static std::string Design(const std::string& dumpvars_args) {

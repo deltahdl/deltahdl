@@ -22,7 +22,10 @@ class VcdMappingOfComposedTypes : public VcdDumpRunTestBase {
 
   static std::string Mapped(const std::string& content, std::string_view name) {
     auto decl = VarDecl(content, name);
-    if (decl.empty()) return "<not dumped>";
+    if (decl.empty()) {
+      ADD_FAILURE() << "no variable " << name << " declared in:\n" << content;
+      return "";
+    }
     return decl[1] + " " + decl[2];
   }
 };
@@ -42,7 +45,7 @@ TEST_F(VcdMappingOfComposedTypes, APackedStructOfPackedPartsIsOneVector) {
       "    struct packed { bit x; byte y; } inner;\n"
       "  } s;\n");
   EXPECT_EQ(Mapped(content, "s"), "reg 17") << content;
-  EXPECT_EQ(Mapped(content, "inner"), "<not dumped>") << content;
+  EXPECT_FALSE(HasVar(content, "inner")) << content;
 }
 
 TEST_F(VcdMappingOfComposedTypes, AnEnumIsDumpedAsItsBaseType) {
@@ -98,13 +101,13 @@ TEST_F(VcdMappingOfComposedTypes, ANestedUnpackedStructIsANestedForkScope) {
   EXPECT_LT(outer, inner) << content;
   EXPECT_LT(inner, member) << content;
   EXPECT_EQ(Mapped(content, "b"), "reg 8") << content;
-  EXPECT_EQ(Mapped(content, "inner"), "<not dumped>") << content;
+  EXPECT_FALSE(HasVar(content, "inner")) << content;
 }
 
 TEST_F(VcdMappingOfComposedTypes, DISABLED_AnUnpackedArrayMemberIsNotDumped) {
   auto content = Dump("  struct { int a; int arr [2]; } s;\n");
   EXPECT_EQ(Mapped(content, "a"), "integer 32") << content;
-  EXPECT_EQ(Mapped(content, "arr"), "<not dumped>") << content;
+  EXPECT_FALSE(HasVar(content, "arr")) << content;
 }
 
 TEST_F(VcdMappingOfComposedTypes, UnpackedArraysOfEveryKindAreNotDumped) {
@@ -116,7 +119,7 @@ TEST_F(VcdMappingOfComposedTypes, UnpackedArraysOfEveryKindAreNotDumped) {
       "  struct { int a; } recs [2];\n");
   EXPECT_EQ(Mapped(content, "kept"), "integer 32") << content;
   for (const char* name : {"dyn", "assoc", "grid", "recs", "a"}) {
-    EXPECT_EQ(Mapped(content, name), "<not dumped>") << name << "\n" << content;
+    EXPECT_FALSE(HasVar(content, name)) << name << "\n" << content;
   }
   EXPECT_EQ(content.find("$scope fork recs"), std::string::npos) << content;
 }
@@ -126,7 +129,7 @@ TEST_F(VcdMappingOfComposedTypes, DISABLED_AQueueIsNotDumped) {
       "  int kept;\n"
       "  int q [$];\n");
   EXPECT_EQ(Mapped(content, "kept"), "integer 32") << content;
-  EXPECT_EQ(Mapped(content, "q"), "<not dumped>") << content;
+  EXPECT_FALSE(HasVar(content, "q")) << content;
 }
 
 TEST_F(VcdMappingOfComposedTypes, DISABLED_AutomaticVariablesAreNotDumped) {
@@ -141,8 +144,8 @@ TEST_F(VcdMappingOfComposedTypes, DISABLED_AutomaticVariablesAreNotDumped) {
       "    tk();\n"
       "  end\n");
   EXPECT_EQ(Mapped(content, "kept"), "integer 32") << content;
-  EXPECT_EQ(Mapped(content, "task_local"), "<not dumped>") << content;
-  EXPECT_EQ(Mapped(content, "block_local"), "<not dumped>") << content;
+  EXPECT_FALSE(HasVar(content, "task_local")) << content;
+  EXPECT_FALSE(HasVar(content, "block_local")) << content;
 }
 
 }  // namespace

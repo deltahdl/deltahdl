@@ -298,8 +298,6 @@ TEST_F(ExtendedVcdSyntaxSim, DataAreCaseSensitive) {
                         "    #10 lo = 1'b1;\n");
   auto upper = PortCode(content, "u", "sigA");
   auto lower = PortCode(content, "u", "siga");
-  ASSERT_NE(upper, "<undeclared>") << content;
-  ASSERT_NE(lower, "<undeclared>") << content;
   EXPECT_NE(upper, lower) << content;
   EXPECT_EQ(StatesFor(content, upper), "U") << content;
   EXPECT_EQ(StatesFor(content, lower), "DU") << content;

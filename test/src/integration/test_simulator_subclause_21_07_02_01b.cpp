@@ -5,12 +5,24 @@
 
 #include "fixture_vcd_dump_from_source.h"
 #include "helpers_text_lines.h"
+#include "helpers_text_section.h"
 #include "simulator/sim_context.h"
 #include "simulator/variable.h"
 
 using namespace delta;
 
 namespace {
+
+std::string CodeOf(const std::string& content, const std::string& name) {
+  for (const auto& line : AllLines(content)) {
+    auto toks = Tokens(line);
+    if (toks.size() == 6 && toks[0] == "$var" && toks[4] == name) {
+      return toks[3];
+    }
+  }
+  ADD_FAILURE() << "no variable " << name << " declared in:\n" << content;
+  return "";
+}
 
 class VcdChangeDetectionFromSource : public VcdDumpFromSourceTestBase {
  protected:
@@ -40,9 +52,7 @@ class VcdChangeDetectionFromSource : public VcdDumpFromSourceTestBase {
                                 const std::string& name) {
     RunSource(src);
     std::string content = DumpFile(kDumpName);
-    std::string code = IdentCodeFor(content, name);
-    if (code.empty()) return "<not-declared>";
-    return ScalarChanges(content, code);
+    return ScalarChanges(content, CodeOf(content, name));
   }
 
   uint64_t WaiterResumes() {
@@ -51,17 +61,6 @@ class VcdChangeDetectionFromSource : public VcdDumpFromSourceTestBase {
   }
 
  private:
-  static std::string IdentCodeFor(const std::string& content,
-                                  const std::string& name) {
-    for (const auto& line : AllLines(content)) {
-      auto toks = Tokens(line);
-      if (toks.size() == 6 && toks[0] == "$var" && toks[4] == name) {
-        return toks[3];
-      }
-    }
-    return std::string();
-  }
-
   static bool IsValueCharacter(char c) {
     return c == '0' || c == '1' || c == 'x' || c == 'X' || c == 'z' || c == 'Z';
   }
@@ -129,23 +128,9 @@ class VcdValueFormsFromSource : public VcdDumpFromSourceTestBase {
     return DumpFile("forms.vcd");
   }
 
-  static std::string CodeOf(const std::string& content,
-                            const std::string& name) {
-    for (const auto& line : AllLines(content)) {
-      auto toks = Tokens(line);
-      if (toks.size() == 6 && toks[0] == "$var" && toks[4] == name) {
-        return toks[3];
-      }
-    }
-    return "<not-declared>";
-  }
-
   static std::string Checkpoint(const std::string& content,
                                 const std::string& keyword) {
-    auto start = content.find("\n" + keyword + "\n");
-    if (start == std::string::npos) return "<no-" + keyword + ">";
-    auto end = content.find("$end", start);
-    return content.substr(start, end - start);
+    return TextBetween(content, "\n" + keyword + "\n", "$end");
   }
 };
 

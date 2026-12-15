@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_extended_vcd_from_source.h"
+#include "helpers_text_section.h"
 
 namespace delta {
 namespace {
@@ -190,7 +191,8 @@ TEST_F(DumpportsOffOn, OnNamingAnotherFileResumesNothing) {
           "    #1 a = 1'b1;\n"
           "    #1;\n");
   EXPECT_EQ(CountSections(content, "$dumpportson"), 0u) << content;
-  EXPECT_EQ(StatesFor(After(content, "#3"), PortCode(content, "u", "a")), "")
+  auto off = TextFrom(content, "\n$dumpportsoff\n");
+  EXPECT_EQ(StatesFor(TextFrom(off, "$end"), PortCode(content, "u", "a")), "")
       << content;
 }
 

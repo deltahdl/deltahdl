@@ -81,21 +81,26 @@ std::string LibraryBoundUnder(const char* liblist) {
                            "  default liblist ") +
                    liblist + ";\nendconfig\n"},
   };
-  if (!AssembleMapped(tmp, d, files)) return "<not assembled>";
+  if (!AssembleMapped(tmp, d, files)) {
+    ADD_FAILURE() << "the mapped files were not assembled";
+    return "";
+  }
   Elaborator elab(d.arena, d.diag, d.unit);
   std::vector<std::string> order;
   for (auto name : d.map.LibraryDeclarationOrder()) order.emplace_back(name);
   elab.SetLibraryDeclarationOrder(order);
   auto* design = elab.Elaborate(d.unit->configs.front());
   if (design == nullptr || design->top_modules.size() != 1u) {
-    return "<not elaborated>";
+    ADD_FAILURE() << "configuration cfg gave no single top module";
+    return "";
   }
   for (const auto& child : design->top_modules[0]->children) {
     if (child.inst_name == "u" && child.resolved != nullptr) {
       return std::string(child.resolved->library);
     }
   }
-  return "<unbound>";
+  ADD_FAILURE() << "instance u is bound to no module";
+  return "";
 }
 
 TEST(LineDirectiveElaboration, AFileKeepsItsMappedLibraryUnderAnOverride) {

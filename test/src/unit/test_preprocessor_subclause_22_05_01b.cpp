@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
 
-#include <cstddef>
 #include <string>
 
 #include "fixture_preprocessor.h"
 #include "helpers_reported_error.h"
+#include "helpers_text_section.h"
 #include "preprocessor/preprocessor.h"
 
 using namespace delta;
@@ -654,9 +654,7 @@ TEST(Preprocessor, ElsifInMacroTextSelectsItsGroup) {
       f);
   EXPECT_FALSE(f.diag.HasErrors());
   auto line_of = [&out](const std::string& name) {
-    size_t at = out.find(name + " =");
-    return at == std::string::npos ? std::string("<missing>")
-                                   : out.substr(at, out.find(';', at) - at);
+    return TextBetween(out, name + " =", ";");
   };
   EXPECT_NE(line_of("a").find("(10)*3"), std::string::npos) << out;
   EXPECT_NE(line_of("b").find('3'), std::string::npos) << out;

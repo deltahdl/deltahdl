@@ -1,5 +1,7 @@
 #pragma once
 
+#include <gtest/gtest.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -7,6 +9,7 @@
 
 #include "fixture_vcd_dump_from_source.h"
 #include "helpers_text_lines.h"
+#include "helpers_text_section.h"
 #include "simulator/sim_context.h"
 #include "simulator/variable.h"
 
@@ -177,22 +180,21 @@ class ExtendedVcdFromSource : public VcdDumpFromSourceTestBase {
         return toks[3];
       }
     }
-    return "<undeclared>";
+    ADD_FAILURE() << "no port " << name << " declared in scope " << scope
+                  << " in:\n"
+                  << content;
+    return "";
   }
 
   static std::string Section(const std::string& content,
                              const std::string& keyword) {
-    auto start = content.find("\n" + keyword + "\n");
-    if (start == std::string::npos) return "<no " + keyword + ">";
-    auto end = content.find("$end", start);
-    return content.substr(start, end - start);
+    const std::string kOpening = "\n" + keyword + "\n";
+    return kOpening + TextBetween(content, kOpening, "$end");
   }
 
   static std::string After(const std::string& content,
                            const std::string& time) {
-    auto at = content.find("\n" + time + "\n");
-    if (at == std::string::npos) return "<no " + time + ">";
-    return content.substr(at);
+    return TextFrom(content, "\n" + time + "\n");
   }
 
   static size_t CountSections(const std::string& content,
