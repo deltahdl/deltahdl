@@ -371,7 +371,7 @@ def commit_findings(data, command, visible, root):
     if message is not None:
         problems += message_problems("The commit message", message)
         if any(path.startswith(citations.CHANGE_SCOPE) for path, _, _, _ in entries):
-            problems += citations.text_problems(data, "The commit message", message, normative=True)
+            problems += citations.text_problems(data, "The commit message", message)
             problems += citations.behaviour_problems("The commit message", message)
     found, notes = tree_findings(root, entries)
     problems += found + citations.diff_problems(data, entries)
@@ -544,15 +544,6 @@ class Shell:
         if cwd is None and not Path(text).expanduser().is_absolute():
             return path + UNRESOLVED
         return scope_path(text, cwd or self.root, self.root)
-
-    def resolved(self, written):
-        paths = set()
-        for path in filter(None, written):
-            for cwd in self.cwds:
-                if path == UNREAD_PATCH or cwd is None and not Path(path).expanduser().is_absolute():
-                    return None
-                paths.add(Path(os.path.normpath((cwd or self.root) / Path(path).expanduser())))
-        return paths
 
 
 def path_suffixes(name):

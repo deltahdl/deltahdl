@@ -1,0 +1,173 @@
+---
+concurrency:
+  cancel-in-progress: true
+  group: hooks-${{ github.ref }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  assert-no-comments:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/hooks.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-no-comments
+        run: pip install assert-no-comments
+      - name: Assert no comments
+        run: >-
+          assert-no-comments
+          --verbose
+          ${{ github.workspace }}/.claude/test/hooks/
+          ${{ github.workspace }}/.github/workflows/hooks.yml
+  assert-one-assert-per-pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/hooks.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-one-assert-per-pytest
+        run: pip install assert-one-assert-per-pytest
+      - name: Assert one assert per pytest
+        run: >-
+          assert-one-assert-per-pytest
+          --verbose
+          ${{ github.workspace }}/.claude/test/hooks/
+  summarize-commits:
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions/summarize-commits
+      - name: Summarize pushed commits
+        uses: ./.github/actions/summarize-commits
+  test-hooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Install clang-format
+        uses: ./.github/actions/install-llvm
+        with:
+          packages: clang-format-@MAJOR@
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/hooks.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: pip install pytest pytest-cov
+      - name: Run the unit tests
+        run: >-
+          python3 -m pytest
+          .claude/test/hooks/unit -v
+          --import-mode=importlib
+          --cov=.claude/hooks
+          --cov-branch
+          --cov-report=term-missing
+      - name: Run the integration tests and require 100% coverage from both
+        run: >-
+          python3 -m pytest
+          .claude/test/hooks/integration -v
+          --import-mode=importlib
+          --cov=.claude/hooks
+          --cov-append
+          --cov-branch
+          --cov-report=term-missing
+          --cov-fail-under=100
+      - name: Run the end-to-end tests
+        run: >-
+          python3 -m pytest
+          .claude/test/hooks/e2e -v
+          --import-mode=importlib
+  yamllint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/hooks.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: >-
+          pip install
+          assert-no-inline-directives
+          yamllint
+      - if: ${{ !cancelled() }}
+        name: Assert no inline yamllint disables
+        run: >-
+          assert-no-inline-directives
+          --tools yamllint
+          --verbose
+          .github/workflows/hooks.yml
+      - if: ${{ !cancelled() }}
+        name: Lint YAML
+        run: |
+          EMPTY='empty-lines: {max: 0, max-start: 0, max-end: 1}'
+          KEY='key-ordering: enable'
+          LL='line-length: disable'
+          NL='new-line-at-end-of-file: enable'
+          TR='truthy: {allowed-values: ["true", "false", "on"]}'
+          RULES="$EMPTY, $KEY, $LL, $NL, $TR"
+          yamllint --strict \
+            --config-data \
+            "{extends: default, rules: {$RULES}}" \
+            .github/workflows/hooks.yml
+name: hooks
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .claude/hooks/**
+      - .claude/settings.json
+      - .claude/test/hooks/**
+      - .github/actions/install-llvm/**
+      - .github/actions/summarize-commits/**
+      - .github/workflows/hooks.yml
+  workflow_dispatch: {}

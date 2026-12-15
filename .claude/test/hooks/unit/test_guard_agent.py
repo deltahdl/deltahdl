@@ -1,0 +1,77 @@
+import pytest
+
+import guard_agent
+
+
+@pytest.mark.parametrize("command", [
+    "grep '>' src/main.cpp", "grep -n foo src/main.cpp # note", "echo a#b; cat src/main.cpp", "cat src/main.cpp 2>/dev/null",
+    "cat a 2>&1 | head", "for f in a b; do cat $f; done", "echo hi > /dev/null", "> /dev/null", "ls &",
+    "git log -1", "git -C src --no-pager diff HEAD~1", "git show HEAD:src/main.cpp",
+    "gh issue view 5", "gh search issues x", "gh api repos/o/r/issues", "gh api repos/o/r -X GET", "gh api x --method=GET", "gh api x -XGET",
+    "python3 .claude/scripts/lrm.py show 6.18", "python3 .claude/scripts/lrm.py --doc 1800.2-2020 search x", "python3.15 lrm.py -v show 6.18", "python lrm.py show 6.18",
+    "find src -name '*.cpp'", "sort a", "sort -r a", "rg x", "uniq a", "cat <<'EOF'\n$(date)\nEOF", "",
+])
+def test_an_agent_may_read(command):
+    assert guard_agent.bash_problems(command) == []
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("rm x", "rm"),
+    ("echo a # note\nrm x", "rm"),
+    ("env rm x", "rm"),
+    ("sudo -n rm x", "rm"),
+    ("if true; then rm x; fi", "rm"),
+    ("$C x", "a command named by a variable (${C})"),
+    ("echo x > y", "output written to y"),
+    ("X=1 ls", "the environment setting X=1"),
+    ("git push", "git push"),
+    ("git", "git with no subcommand"),
+    ("git -C src", "git with no subcommand"),
+    ("git -C", "git -C"),
+    ("git --exec-path=x log", "git --exec-path=x"),
+    ("git diff --output=x", "git diff --output=x"),
+    ("gh issue close 5", "gh issue close"),
+    ("gh issue", "gh issue"),
+    ("gh issue view 5 --web", "gh with --web"),
+    ("gh api x -f a=b", "gh api -f"),
+    ("gh api x --field=a", "gh api --field=a"),
+    ("gh api x -X POST", "gh api -X POST"),
+    ("gh api x -X", "gh api -X"),
+    ("gh api x --method=DELETE", "gh api --method=DELETE DELETE"),
+    ("python3 x.py", "python3 with anything but .claude/scripts/lrm.py"),
+    ("python3", "python3 with anything but .claude/scripts/lrm.py"),
+    ("python3 lrm.py work 6.18", "lrm.py work"),
+    ("python3 lrm.py", "lrm.py with no subcommand"),
+    ("python3 lrm.py --doc", "lrm.py with no subcommand"),
+    ("find src -delete", "find with an action that runs or writes"),
+    ("sort a -o b", "sort with an output file"),
+    ("sort --output=b a", "sort with an output file"),
+    ("rg --pre x y", "rg with a preprocessor command"),
+    ("uniq a b", "uniq with an output file"),
+    ("echo 'a", "a command the hook cannot parse"),
+])
+def test_an_agent_may_not_run_anything_else(command, expected):
+    assert guard_agent.bash_problems(command) == [expected]
+
+
+def test_every_problem_in_a_command_is_named():
+    assert guard_agent.bash_problems("sudo A=1 rm x > y") == ["output written to y", "the environment setting A=1", "rm"]
+
+
+@pytest.mark.parametrize("command", ["echo $(date)", "echo `date`", "cat <(date)", "cat <<EOF\n$(date)\nEOF"])
+def test_an_agent_may_not_nest_a_command(command):
+    assert guard_agent.bash_problems(command)[0].startswith("a command substitution or process substitution")
+
+
+@pytest.mark.parametrize(("data", "refused"), [
+    ({"tool_name": "Read"}, False), ({"tool_name": "Edit"}, True), ({}, True),
+    ({"tool_name": "Bash", "tool_input": {"command": "ls"}}, False), ({"tool_name": "Bash", "tool_input": {"command": "rm x"}}, True),
+    ({"tool_name": "Bash"}, False),
+])
+def test_an_agent_is_held_to_the_reading_tools(data, refused):
+    assert bool(guard_agent.agent_tool_problems(data)) is refused
+
+
+@pytest.mark.parametrize(("tool_input", "refused"), [({}, False), ({"isolation": "worktree"}, True)])
+def test_an_agent_is_started_only_where_the_hooks_hold_it(tool_input, refused):
+    assert bool(guard_agent.agent_call_problems(tool_input)) is refused

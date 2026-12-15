@@ -1,0 +1,141 @@
+from pathlib import Path
+
+import pytest
+
+import guard_bash
+import rules
+
+ROOT = Path("/repository")
+SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+@pytest.mark.parametrize("message", [
+    "Say what changed", "Say what changed\n\nRefs #12\n", "Say what changed\n\nRefs #12\nRefs #13\n", "Use &#35 in HTML",
+])
+def test_a_message_that_names_its_issues_on_refs_lines_passes(message):
+    assert guard_bash.message_problems("It", message) == []
+
+
+@pytest.mark.parametrize(("message", "expected"), [
+    ("Fixes #12\n\nRefs #12", "closes issue #12 by keyword"),
+    ("closed: owner/name#12\n\nRefs #12", "closes issue #12 by keyword"),
+    ("Change it\n\nRefs #12, #13", "is not of the form 'Refs #N'"),
+    ("Change it for #12", "has no line 'Refs #N'"),
+])
+def test_a_message_that_closes_or_hides_an_issue_is_reported(message, expected):
+    assert expected in "\n".join(guard_bash.message_problems("It", message))
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("git commit -F - <<'EOF'\nA title\n\nA body\nEOF", "A title\n\nA body"),
+    ("git commit -m 'A title' -m \"A \\\"body\\\" \\\\\"", 'A title\n\nA "body" \\'),
+    ("git commit --amend", None),
+    ("git commit -F /no/such/file", None),
+])
+def test_the_commit_message_is_read_from_the_command(command, expected):
+    assert guard_bash.commit_message(command, guard_bash.outside_heredocs(command), ROOT) == expected
+
+
+def test_heredoc_bodies_are_blanked_and_every_other_line_kept():
+    assert guard_bash.outside_heredocs("cat <<A\nrm\nA\nls\ncat <<B\nrm") == "cat <<A\n  \nA\nls\ncat <<B\n  "
+
+
+@pytest.mark.parametrize("command", [
+    "python3 local_build.py test a b", "grep 'local_build.py test' x", "python3 local_build.py sync; python3 local_build.py test a",
+    "cat <<EOF\nlocal_build.py test a\nlocal_build.py test b\nEOF", "ls",
+])
+def test_one_local_build_call_passes(command):
+    assert guard_bash.local_build_problems(command) == []
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("python3 local_build.py build a; python3 local_build.py test a", "local_build.py build, test 2 times"),
+    ("for t in a b; do python3 local_build.py test $t; done", "from a loop or xargs"),
+])
+def test_local_builds_run_one_after_another_are_reported(command, expected):
+    assert expected in guard_bash.local_build_problems(command)[0]
+
+
+@pytest.mark.parametrize("command", [
+    "git show 0123456", f"gh run list --commit {SHA}", 'gh run list --commit "$(git rev-parse HEAD)"', "gh issue list",
+])
+def test_a_full_sha_or_none_passes(command):
+    assert guard_bash.short_sha_problems(command) == []
+
+
+@pytest.mark.parametrize("command", [
+    "gh run list --commit 0123456", "gh run list -c 0123456", "curl https://api.github.com/x?head_sha=0123456",
+])
+def test_a_short_sha_is_reported(command):
+    assert "'0123456' is a short SHA" in guard_bash.short_sha_problems(command)[0]
+
+
+@pytest.mark.parametrize(("path", "lines", "reported"), [
+    ("src/a.cpp", 1000, False), ("src/a.cpp", 1001, True), ("lib/cpp/a.h", 1001, True), ("src/a.txt", 1001, False),
+    ("scripts/a.cpp", 1001, False), ("src/simulator/vpi_user.h", 1001, False),
+])
+def test_a_long_c_file_is_reported(path, lines, reported):
+    assert bool(guard_bash.size_problems(path, "\n" * lines)) is reported
+
+
+@pytest.mark.parametrize(("path", "content", "added", "expected"), [
+    ("src/a.cpp", "int a;\n// why\n", {2}, "adds comments on line(s) 2;"),
+    ("scripts/a.py", "a = (\n", {1}, "cannot be read for comments"),
+    ("src/a.cpp", "int a;\n// why\n", {1}, ""),
+    ("src/simulator/vpi_user.h", "// why\n", {1}, ""),
+    ("test/src/e2e/source_text_comments_only.sv", "// why\n", {1}, ""),
+    ("README.md", "// why\n", {1}, ""),
+    ("CMakeLists.txt", "# why\n", {1}, "adds comments on line(s) 1;"),
+])
+def test_an_added_comment_is_reported(path, content, added, expected):
+    assert expected in "".join(guard_bash.comment_problems(path, content, added))
+
+
+@pytest.mark.parametrize(("path", "content", "added", "reported"), [
+    ("src/a.cpp", "// why\n", {1}, True), ("README.md", "// why\n", {1}, False),
+])
+def test_only_a_watched_file_is_read_for_comments(path, content, added, reported):
+    assert bool(guard_bash.comment_problems(path, content, added)) is reported
+
+
+@pytest.mark.parametrize(("diff", "expected"), [
+    (None, set()), ("@@ -1,2 +3,2 @@\n", {3, 4}), ("@@ -1 +3 @@\n@@ -9,0 +12,0 @@\n", {3}),
+])
+def test_the_added_lines_are_read_from_a_diff(diff, expected):
+    assert guard_bash.parse_added(diff) == expected
+
+
+@pytest.mark.parametrize(("path", "diff", "expected"), [
+    ("test/a.cpp", "-TEST(A, B) {\n", "test/a.cpp loses test(s) A.B"),
+    ("test/a.cpp", "+TEST(A, DISABLED_B) {\n", "test/a.cpp adds DISABLED_B"),
+])
+def test_a_lost_or_disabled_test_is_noted(path, diff, expected):
+    assert guard_bash.test_notes(path, diff)[0].startswith(expected)
+
+
+@pytest.mark.parametrize(("path", "diff"), [
+    ("test/a.cpp", "-TEST(A, B) {\n+TEST(A, B) {\n"), ("test/a.cpp", ""), ("src/a.cpp", "-TEST(A, B) {\n"),
+])
+def test_a_test_that_moved_or_a_file_of_no_tests_needs_no_note(path, diff):
+    assert guard_bash.test_notes(path, diff) == []
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("gh issue close 5", [rules.CLOSE_RULES]),
+    ("gh issue view 5", [rules.ISSUE_RULES]),
+    ("gh issue view --help", []),
+    ("gh issue edit 5; gh issue comment 5", [rules.ISSUE_RULES, rules.LRM_RULES]),
+    ("gh run list", []),
+])
+def test_an_issue_command_shows_its_rules(command, expected):
+    assert guard_bash.issue_blocks({}, command) == expected
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("sed -i s/a/b/ src/a.cpp", [rules.SRC_RULES]),
+    ("echo x > test/src/unit/a.cpp", [rules.TEST_RULES]),
+    ("cp a src/a.cpp; cp a src/b.cpp", [rules.SRC_RULES]),
+    ("cat src/a.cpp", []),
+])
+def test_a_write_to_a_source_file_shows_its_rules(command, expected):
+    assert guard_bash.touch_blocks({}, command) == expected

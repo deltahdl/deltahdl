@@ -337,11 +337,8 @@ def behaviour_problems(label, text):
     return problems
 
 
-def text_problems(data, label, text, normative):
-    problems = unread_problems(data, label, citations_in(text, bare=True))
-    if normative:
-        problems += uncited_problems(label, text)
-    return problems
+def text_problems(data, label, text):
+    return unread_problems(data, label, citations_in(text, bare=True)) + uncited_problems(label, text)
 
 
 def diff_problems(data, entries):

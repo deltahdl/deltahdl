@@ -257,13 +257,14 @@ def end_check(state, deadline):
 
 def end_check_with_retries(state):
     deadline = time.monotonic() + END_CHECK_BUDGET
-    for attempt, delay in enumerate((*RETRY_DELAYS, None), start=1):
+    delays = list(RETRY_DELAYS)
+    while True:
         try:
             return end_check(state, deadline)
         except END_CHECK_ERRORS as error:
-            if delay is None or time.monotonic() + delay >= deadline:
-                raise EndCheckFailed(attempt, error) from error
-        time.sleep(delay)
+            if not delays or time.monotonic() + delays[0] >= deadline:
+                raise EndCheckFailed(len(RETRY_DELAYS) - len(delays) + 1, error) from error
+        time.sleep(delays.pop(0))
 
 
 def hook_stop():

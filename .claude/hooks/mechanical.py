@@ -383,8 +383,6 @@ def problems(old_text, new_text, path="file", referenced=lambda name: True):
         for index, j in zip(range(i1, i2), added):
             before, after = old[index], new[j]
             here = f"{path}:{before.line}"
-            if before.key() == after.key():
-                continue
             if before.kind == "ident" and after.kind == "ident" and before.text not in KEYWORDS and after.text not in KEYWORDS:
                 renames.append((index, after.text))
             elif suffixed(before, after):
