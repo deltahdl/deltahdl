@@ -218,18 +218,25 @@ def test_a_line_with_only_blank_ones_above_is_in_no_function() -> None:
 
 @pytest.mark.parametrize(("source", "number", "expected"), [
     ("int Count(\n    int a) {\n  return 1;\n}\n", 3, True),
-    ("int Other(\n    int a) {\n  return Count(1);\n}\n", 3, False),
-    ("class Box {\n  int a;\n  int Count(int a);\n};\n", 2, True),
-    ("class alignas(8) Box {\n  int a;\n  int Count(int a);\n};\n", 2, True),
-    ("struct alignas(8) Box {\n  int a;\n  int Count(int a);\n};\n", 2, True),
-    ("template <int N = F(1)>\n  int a;\n  int Count(int a);\n", 2, True),
-    ("template <class T>\nint\n  a;\n", 3, False),
+    ("int Count(\n    int a) {\n  return 1;\n}\n", 2, True),
+    ("int Count(\n    int a) {\n  return 1;\n}\n", 4, True),
+    ("int Count(\n    int a) {\n  return 1;\n}\n\n", 5, False),
     ("int\nCount(int a)\n{\n  a;\n}\n", 4, True),
-    ("  int a;\n  Count(a);\n", 1, True),
-    ("int total\n  = 1;\n", 2, False),
-    ("# define A\n\n/* Count(a) */\n  a;\n}\n", 4, True),
+    ("int Count(int a) {\n  if (a) {\n  }\nint b;\n}\n", 4, True),
+    ("int Other(\n    int a) {\n  return Count(1);\n}\n", 3, False),
+    ("int Other() {\n  if (Count(1)) {\n    a;\n  }\n}\n", 3, False),
+    ("int Other() {\n  } else if (Count(1)) {\n    a;\n  }\n}\n", 3, False),
+    ("int Count(int a);\n\nint Other() {\n  a;\n}\n", 2, False),
+    ("int Count(int a);\n\nint Other() {\n  a;\n}\n", 4, False),
+    ("class Box {\n  int a;\n  int Count(int a);\n};\n", 2, False),
+    ("namespace {\n\nint Other() { return Count(1); }\n}\n", 2, False),
+    ("// int Count(int a) {\n\nint b;\n", 2, False),
+    ("/* int Count(int a) {\n */\nint b;\n", 3, False),
+    ("#define A int Count(int a) {\n\nint b;\n", 2, False),
+    ("int Count(int a) {\n  b = \"}\";\n  c = '}';\n  a;\n}\n", 4, True),
+    ("}\nint Count(int a)\n{\n  a;\n}\n", 4, True),
 ])
-def test_a_line_outside_any_header_is_tied_to_a_function_by_what_stands_above_it(
+def test_a_line_is_tied_to_a_function_only_when_its_body_spans_the_line(
     source: str, number: int, expected: bool
 ) -> None:
     assert judge_run.encloses(source, number, re.compile(r"\bCount\s*\(")) is expected
@@ -263,6 +270,15 @@ def test_a_gap_outside_any_function_belongs_to_the_push_when_its_header_names_th
 ) -> None:
     push = diffed("+++ b/a.cpp\n@@ -0,0 +3 @@\n", "int Count(\n    int a) {\nint b = 1;\n}\n")[0]
     assert push.gap_file(3, "delta::Count(int)") == "a.cpp"
+
+
+@pytest.mark.parametrize("added", ["", "using delta::Count;", '#include "count.h"'])
+def test_a_gap_on_a_line_outside_every_body_belongs_to_no_file_that_calls_the_function(
+    diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]], added: str
+) -> None:
+    source = f"namespace {{\n{added}\nint Other() {{\n  return Count(1);\n}}\n}}\n"
+    push = diffed("+++ b/a.cpp\n@@ -0,0 +2 @@\n", source)[0]
+    assert push.gap_file(2, "delta::Count(int)") is None
 
 
 @pytest.mark.parametrize(

@@ -431,16 +431,32 @@ def enclosing_function(source: str, number: int) -> str | None:
     return None
 
 
+NOT_CODE = re.compile(
+    r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|//[^\n]*|/\*.*?\*/|^[ \t]*#[^\n]*",
+    re.DOTALL | re.MULTILINE,
+)
+STATEMENT = re.compile(r"\s*(?:else\s+)?(?:if|for|while|switch|catch)\b")
+
+
+def open_bodies(source: str, number: int) -> list[str]:
+    code = NOT_CODE.sub(lambda found: re.sub(r"[^\n]", " ", found.group()), source)
+    opened: list[str] = []
+    header = ""
+    for index, line in enumerate(code.splitlines(keepends=True)[:number], start=1):
+        for letter in line:
+            if letter == "{":
+                opened.append(header)
+            elif letter == "}" and opened and index < number:
+                opened.pop()
+            header = "" if letter in "{};" else header + letter
+    return opened
+
+
 def encloses(source: str, number: int, pattern: re.Pattern[str]) -> bool:
-    lines = source.splitlines()
-    for line in reversed(lines[:number]):
-        if not line or line[0].isspace() or line[0] in "}#/":
-            continue
-        if line.startswith(("class ", "struct ", "namespace", "template")):
-            return bool(pattern.search(source))
-        if "(" in line:
-            return bool(pattern.search(line))
-    return bool(pattern.search(source))
+    return any(
+        pattern.search(header) and not STATEMENT.match(header)
+        for header in open_bodies(source, number)
+    )
 
 
 class Push:
