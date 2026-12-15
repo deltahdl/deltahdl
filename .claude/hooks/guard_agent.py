@@ -3,6 +3,7 @@ from pathlib import Path
 
 import guard_bash
 import rules
+import shell_reader
 
 AGENT_TOOLS = {"Read", "Grep", "Glob", "Bash", "WebFetch"}
 READ_COMMANDS = {
@@ -111,14 +112,14 @@ def bash_problems(command):
         return ["a command substitution or process substitution, whose command the hook cannot check: "
                 "run the inner command on its own first"]
     try:
-        tokens = guard_bash.shell_tokens(command)
+        tokens = shell_reader.read(command)
     except ValueError:
         return ["a command the hook cannot parse"]
     problems = []
-    for item in guard_bash.shell_items(tokens):
+    for item in shell_reader.items(tokens):
         if isinstance(item, str) or not item:
             continue
-        args, targets, _ = guard_bash.split_redirects(item)
+        args, targets, _ = shell_reader.split_redirects(item)
         problems += [f"output written to {target}" for target in targets if target != QUIET]
         words = guard_bash.command_words(args)
         problems += [f"the environment setting {arg}" for arg in args[:len(args) - len(words)]

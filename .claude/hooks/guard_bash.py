@@ -9,6 +9,7 @@ import citations
 import comments
 import mechanical
 import rules
+import shell_reader
 
 CLOSING = re.compile(r"(?i)\b(fix(?:e[sd])?|close[sd]?|resolve[sd]?)\b:?\s+(?:[\w.-]+/[\w.-]+)?#(\d+)")
 ISSUE_NUMBER = re.compile(r"(?<![\w&])#\d+\b")
@@ -64,13 +65,7 @@ PATCH_VALUES = {"-p": "strip", "-i": "input", "-o": "output", "-d": "directory",
                 "-g": "get", "-x": "debug"}
 OPAQUE_TEXT = ("$(", "`", ">(", "<(")
 WRAPPERS = {"env", "sudo", "command", "time", "nohup", "nice", "exec", "builtin"}
-KEYWORDS = {"{", "}", "!", "if", "then", "else", "elif", "do", "while", "until"}
-SEPARATORS = {";", "&&", "||", "|", "&", "(", ")", "|&", ";;", ";&", ";;&"}
-REDIRECTS = {">", ">>", "&>", "&>>", ">|"}
-INPUTS = {"<", "<<", "<<-", "<<<"}
 ASSIGNMENT = re.compile(r"^\w+=")
-FD_DUP = re.compile(r"\d*>&(?:\d+|-)")
-FD_NUMBER = re.compile(r"(^|\s)\d+(?=>)")
 SED_IN_PLACE = re.compile(r"^-(?:i|-in-place|[a-zA-Z]*i)")
 SED_SCRIPTS = {"-e", "-f", "--expression", "--file"}
 WHOLE_PATH = {"mv", "tee", "rm", "unlink"}
@@ -425,41 +420,8 @@ def text_scope_paths(command):
     return sorted(paths)
 
 
-def shell_tokens(command):
-    text = HEREDOC_BODY.sub(lambda match: match.group(0).split("\n", 1)[0] + "\n", command)
-    text = FD_NUMBER.sub(r"\1", FD_DUP.sub(" ", text.replace("\\\n", " "))).replace("\n", " ; ")
-    lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    return list(lexer)
-
-
-def shell_items(tokens):
-    current = []
-    for token in tokens:
-        if token in SEPARATORS:
-            yield current
-            yield token
-            current = []
-        else:
-            current.append(token)
-    yield current
-
-
-def split_redirects(tokens):
-    args, targets, inputs = [], [], []
-    stream = iter(tokens)
-    for token in stream:
-        if token in REDIRECTS:
-            targets.append(next(stream, ""))
-        elif token in INPUTS:
-            inputs.append((token, next(stream, "")))
-        else:
-            args.append(token)
-    return args, targets, inputs
-
-
 def command_words(args):
-    while args and (args[0] in KEYWORDS or ASSIGNMENT.match(args[0])):
+    while args and (args[0] in shell_reader.KEYWORDS or ASSIGNMENT.match(args[0])):
         args = args[1:]
     while args and os.path.basename(args[0]) in WRAPPERS:
         args = args[1:]
@@ -698,11 +660,11 @@ def scope_path(path, cwd, root):
 
 
 def segments(shell, tokens):
-    for item in shell_items(tokens):
+    for item in shell_reader.items(tokens):
         if isinstance(item, str):
             shell.follow(item)
         elif item:
-            args, targets, inputs = split_redirects(item)
+            args, targets, inputs = shell_reader.split_redirects(item)
             words = command_words(args)
             shell.step(words, inputs, "!" in args)
             yield destinations(words, targets, shell)
@@ -716,7 +678,7 @@ def written_scope_paths(command, cwd, root):
     if any(mark in HEREDOC_BODY.sub(unexpanded, command) for mark in OPAQUE_TEXT):
         return text_scope_paths(command)
     try:
-        tokens = shell_tokens(command)
+        tokens = shell_reader.read(command)
     except ValueError:
         return text_scope_paths(command)
     shell = Shell(command, cwd, root)
