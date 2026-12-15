@@ -394,6 +394,23 @@ def test_a_label_is_listed_bare_issues_first_then_by_clause(
     ] == [4, 6, 3, 2, 1, 5, 7]
 
 
+@pytest.mark.parametrize(
+    ("unlabelled", "numbers"), [([issue(9), issue(8)], [8, 9]), ([], [])]
+)
+def test_only_the_issues_without_a_label_are_listed(
+    autopilot_command: Callable[..., str],
+    scratch: Path,
+    jq: Callable[[str, list[dict[str, Any]]], str],
+    unlabelled: list[dict[str, Any]],
+    numbers: list[int],
+) -> None:
+    autopilot_command("start", "--form", "bynolabel")
+    program = (autopilot.load(scratch) or {})["list_command"][-1]
+    assert [
+        found["number"] for found in json.loads(jq(program, [*unlabelled, *ISSUES]))
+    ] == numbers
+
+
 def test_a_floor_leaves_out_the_issues_at_or_below_it(
     jq: Callable[[str, list[dict[str, Any]]], str],
 ) -> None:

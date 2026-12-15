@@ -1,6 +1,6 @@
 ---
 name: autopilot
-description: Start, restart or stop the loop that works through open issues. Use when the user says "start autopilot", "go autonomous on the subclauses", "go autonomous on issues above N", "go autonomous on the §5 issues", "go autonomous clause by clause", "go autonomous on issue N", "finish issue N", "stop autopilot", or asks to switch forms ("restart autopilot") or to finish the work in hand and take no more ("no loop", "finish this group and stop"). Takes "start bysubclause", "start byclause", "start byissuefloor <issue-number>", "start bylabel <label>", "start byissue <issue-number>", the same five after "restart", or "stop"; every form takes `--skip-label <label>`, repeatable, and every form but `byissue` takes `--no-loop`.
+description: Start, restart or stop the loop that works through open issues. Use when the user says "start autopilot", "go autonomous on the subclauses", "go autonomous on issues above N", "go autonomous on the §5 issues", "go autonomous on the issues without labels", "go autonomous clause by clause", "go autonomous on issue N", "finish issue N", "stop autopilot", or asks to switch forms ("restart autopilot") or to finish the work in hand and take no more ("no loop", "finish this group and stop"). Takes "start bysubclause", "start byclause", "start byissuefloor <issue-number>", "start bylabel <label>", "start bynolabel", "start byissue <issue-number>", the same six after "restart", or "stop"; every form takes `--skip-label <label>`, repeatable, and every form but `byissue` takes `--no-loop`.
 ---
 
 # Autopilot
@@ -21,7 +21,7 @@ Keep `<scratchpad>/push_state.md` current: what each pending push holds (its fil
 
 ## Start and restart
 
-`start` alone is `bysubclause`, `start <issue-number>` is `byissuefloor`, and `start §5` is `bylabel`. `restart` takes the same forms and flags and replaces the state.
+`start` alone is `bysubclause`, `start <issue-number>` is `byissuefloor`, `start §5` is `bylabel`, and `start` on the issues without labels is `bynolabel`, which ends once no open issue is without one. `restart` takes the same forms and flags and replaces the state.
 
 1. Under `byissue`, read its issue's state with `gh issue view <issue-number> --json state`; when it is closed, report that and stop.
 2. Write the state: `python3 .claude/hooks/autopilot.py start --scratch <scratchpad> --form <form>`, with `--issue N` for `byissue`, `--floor N` for `byissuefloor`, `--label L` for `bylabel`, one `--skip-label L` per skipped label, and `--no-loop`. Schedule the continue reminder its output describes, unless `CronList` already shows it.

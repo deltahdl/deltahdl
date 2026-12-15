@@ -83,6 +83,7 @@ FLOOR_JQ = r"map(select(.number > {X}) | {number, title, labels: [.labels[].name
 LABEL_JQ = r"map({number, title, labels: [.labels[].name]}) | " + ORDER_JQ.replace(
     'if .labels == [] then 0', 'if .labels == ["{L}"] then 0'
 )
+NO_LABEL_JQ = r"map(select(.labels == []) | {number, title, labels}) | " + ORDER_JQ
 
 DESCRIPTIONS = {
     "bysubclause": (
@@ -106,6 +107,10 @@ DESCRIPTIONS = {
         "The list holds the open issues labelled '{L}', those with no other label first, then"
         " ordered as the byissuefloor form orders them. Work them in that order. Issues without the"
         " label are not this loop's work."
+    ),
+    "bynolabel": (
+        "The list holds the open issues carrying no label, ordered as the byissuefloor form orders"
+        " them. Work them in that order. An issue that carries any label is not this loop's work."
     ),
     "byissue": (
         "Work issue #{X}: as a Reconcile issue when it is one, and otherwise as one group holding"
@@ -154,6 +159,7 @@ def list_command(form: str, args: argparse.Namespace) -> list[str]:
         "byclause": CLAUSE_JQ,
         "byissuefloor": FLOOR_JQ,
         "bylabel": LABEL_JQ,
+        "bynolabel": NO_LABEL_JQ,
     }[form]
     program = program.replace("{X}", str(args.floor or "")).replace("{L}", args.label or "")
     for label in args.skip_label:

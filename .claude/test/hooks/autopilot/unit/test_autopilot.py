@@ -18,6 +18,7 @@ def options(**given: Any) -> argparse.Namespace:
     ("byclause", {}, "lowest numbered clause"),
     ("byissuefloor", {"floor": 7}, "open issues above #7"),
     ("bylabel", {"label": "memories"}, "labelled 'memories'"),
+    ("bynolabel", {}, "An issue that carries any label is not this loop's work"),
     ("byissue", {"issue": 7}, "Work issue #7"),
     ("bylabel", {"label": "a", "skip_label": ["b"]}, "An issue labelled 'b' is left to a person"),
     ("bylabel", {"label": "a", "no_loop": True}, "Autopilot has dropped its loop"),
