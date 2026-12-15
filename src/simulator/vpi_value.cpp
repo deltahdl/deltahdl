@@ -452,19 +452,11 @@ static void PutValueWriteBits(VpiHandle obj, const s_vpi_value* value) {
   }
 }
 
-static bool PutValueResolveWritableTarget(VpiHandle obj, Scheduler* scheduler,
-                                          SimContext* sim) {
+static bool PutValueResolveWritableTarget(VpiHandle obj, SimContext* sim) {
   if (!obj->var) return true;
-
-  if (obj->var->is_event) {
-    if (scheduler != nullptr && sim != nullptr) {
-      TriggerEvent(obj->var, *sim);
-    } else if (scheduler) {
-      obj->var->triggered_ticks = scheduler->CurrentTime().ticks;
-    }
-    return true;
-  }
-  return false;
+  if (!obj->var->is_event) return false;
+  TriggerEvent(obj->var, *sim);
+  return true;
 }
 
 static void PutValueApplyWriteAndForce(VpiHandle obj, const s_vpi_value* value,
@@ -560,16 +552,6 @@ static bool PutValueRefusedInReadOnlySynch(bool at_read_only_synch, int flags,
   return true;
 }
 
-static void PutValueRelease(VpiObject& obj, SimContext* sim) {
-  if (sim != nullptr) {
-    ReleaseForcedTarget(obj.var, obj.net, *sim, sim->GetArena());
-  } else {
-    obj.var->is_forced = false;
-    obj.var->force_active = false;
-    obj.var->held_parts.clear();
-  }
-}
-
 struct PutValueRun {
   Scheduler* scheduler;
   SimContext* sim;
@@ -584,8 +566,7 @@ static VpiHandle PutValueWrite(VpiObject* obj, s_vpi_value* value,
       (static_cast<unsigned>(flags) & kVpiReturnEventFlag) != 0;
   const int kMode =
       static_cast<int>(static_cast<unsigned>(flags) & ~kVpiReturnEventFlag);
-  const bool kHasDelay = PutValueHasDelay(kMode, time);
-  if (kHasDelay && run.scheduler != nullptr) {
+  if (PutValueHasDelay(kMode, time)) {
     VpiObject* event = run.alloc();
     event->event_time = run.scheduler->CurrentTime().ticks +
                         VpiPutDelayTicks(*obj, *time, run.sim_time_unit);
@@ -594,16 +575,11 @@ static VpiHandle PutValueWrite(VpiObject* obj, s_vpi_value* value,
   }
 
   PutValueApplyWriteAndForce(obj, value, kMode);
-  if (!kHasDelay) VpiStoreElementCopy(*obj);
+  VpiStoreElementCopy(*obj);
   if (obj->property_of != nullptr) {
     NotifyPropertyWrite(*obj, *run.sim);
   }
-
-  if (!kReturnEvent || !kHasDelay) return nullptr;
-  VpiObject* ev = run.alloc();
-  ev->type = vpiSchedEvent;
-  ev->scheduled = true;
-  return ev;
+  return nullptr;
 }
 
 VpiHandle VpiContext::PutValue(VpiHandle obj, s_vpi_value* value,
@@ -636,14 +612,14 @@ VpiHandle VpiContext::PutValue(VpiHandle obj, s_vpi_value* value,
   }
 
   BindRunStorage(*obj, sim_ctx_);
-  if (PutValueResolveWritableTarget(obj, scheduler_, sim_ctx_)) return nullptr;
+  if (PutValueResolveWritableTarget(obj, sim_ctx_)) return nullptr;
 
   if (!value || PutValueFormatIsRejected(obj, value, last_error_)) {
     return nullptr;
   }
 
   if (mode == vpiReleaseFlag) {
-    PutValueRelease(*obj, sim_ctx_);
+    ReleaseForcedTarget(obj->var, obj->net, *sim_ctx_, sim_ctx_->GetArena());
     GetValue(obj, value);
     return nullptr;
   }

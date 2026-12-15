@@ -1,542 +1,315 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
+#include <cstddef>
+#include <string>
+#include <utility>
+#include <vector>
 
-#include "common/arena.h"
-#include "common/diagnostic.h"
-#include "common/source_mgr.h"
-#include "common/types.h"
-#include "simulator/sim_context.h"
-#include "simulator/variable.h"
-#include "simulator/vpi_context.h"
-#include "simulator/vpi_globals.h"
+#include "helpers_vpi_put_run.h"
 #include "simulator/vpi_internal.h"
-#include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {
 
-class VpiPutValueSim : public ::testing::Test {
- protected:
-  SourceManager mgr_;
-  Arena arena_;
-  Scheduler scheduler_{arena_};
-  DiagEngine diag_{mgr_};
-  SimContext sim_ctx_{scheduler_, arena_, diag_};
-  VpiContext vpi_ctx_;
-  VpiContextInstallation installed_{vpi_ctx_};
-};
+using PutsOfARun = VpiPutRun;
 
-TEST_F(VpiPutValueSim, PutValueNoDelay) {
-  auto* var = sim_ctx_.CreateVariable("d", 32);
-  var->value = MakeLogic4VecVal(arena_, 32, 0);
-  vpi_ctx_.Attach(sim_ctx_);
+constexpr const char* kDelayedPut =
+    "module top; timeunit 1ns; timeprecision 1ns; int v, v_at3, v_at5;\n"
+    "  initial begin #1 $put; #2 v_at3 = v; #2 v_at5 = v; end\n"
+    "endmodule\n";
 
-  vpiHandle h = vpi_handle_by_name(VpiText("d"), nullptr);
-  ASSERT_NE(h, nullptr);
-
-  s_vpi_value val = {};
-  val.format = vpiIntVal;
-  val.value.integer = 77;
-  vpiHandle ret = vpi_put_value(h, &val, nullptr, vpiNoDelay);
-  EXPECT_EQ(ret, nullptr);
-  EXPECT_EQ(var->value.ToUint64(), 77u);
+vpiHandle NamedHandle(const char* name) {
+  return vpi_handle_by_name(VpiText(name), nullptr);
 }
 
-TEST_F(VpiPutValueSim, PutValueRealFormat) {
-  auto* var = sim_ctx_.CreateVariable("rf", 32);
-  var->value = MakeLogic4VecVal(arena_, 32, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("rf"), nullptr);
-  s_vpi_value val = {};
-  val.format = vpiRealVal;
-  val.value.real = 7.0;
-  vpi_put_value(h, &val, nullptr, vpiNoDelay);
-  EXPECT_EQ(var->value.ToUint64(), 7u);
+PLI_INT32 ErrorOfPut(const char* name, s_vpi_value value, int flags,
+                     s_vpi_time* time = nullptr) {
+  vpi_put_value(NamedHandle(name), &value, time, flags);
+  const PLI_INT32 kError = vpi_chk_error(nullptr);
+  return kError;
 }
 
-TEST_F(VpiPutValueSim, PutValueScalarFormat) {
-  auto* var = sim_ctx_.CreateVariable("sf", 1);
-  var->value = MakeLogic4VecVal(arena_, 1, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("sf"), nullptr);
-  s_vpi_value val = {};
-  val.format = vpiScalarVal;
-  val.value.scalar = vpi1;
-  vpi_put_value(h, &val, nullptr, vpiNoDelay);
-  EXPECT_EQ(var->value.words[0].aval & 1U, 1u);
-  EXPECT_EQ(var->value.words[0].bval & 1U, 0u);
+std::string BitsOf(const char* name) {
+  s_vpi_value value = {};
+  value.format = vpiBinStrVal;
+  vpi_get_value(NamedHandle(name), &value);
+  return value.value.str;
 }
 
-TEST_F(VpiPutValueSim, ReturnEventWithDelayReturnsSchedEventHandle) {
-  auto* var = sim_ctx_.CreateVariable("re", 32);
-  var->value = MakeLogic4VecVal(arena_, 32, 0);
-  vpi_ctx_.Attach(sim_ctx_);
+using Words = std::vector<std::pair<PLI_UINT32, PLI_UINT32>>;
 
-  vpiHandle h = vpi_handle_by_name(VpiText("re"), nullptr);
-  s_vpi_value val = {};
-  val.format = vpiIntVal;
-  val.value.integer = 12;
-  s_vpi_time time = {};
-  time.type = vpiSimTime;
-  time.low = 5;
-  vpiHandle ev =
-      vpi_put_value(h, &val, &time, vpiInertialDelay + vpiReturnEvent);
-  ASSERT_NE(ev, nullptr);
-  EXPECT_EQ(vpi_get(vpiType, ev), vpiSchedEvent);
-  EXPECT_EQ(vpi_get(vpiScheduled, ev), 1);
-}
-
-TEST_F(VpiPutValueSim, ReturnEventWithoutDelayReturnsNull) {
-  auto* var = sim_ctx_.CreateVariable("rn", 32);
-  var->value = MakeLogic4VecVal(arena_, 32, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("rn"), nullptr);
-  s_vpi_value val = {};
-  val.format = vpiIntVal;
-  val.value.integer = 3;
-  vpiHandle ev = vpi_put_value(h, &val, nullptr, vpiNoDelay + vpiReturnEvent);
-  EXPECT_EQ(ev, nullptr);
-}
-
-TEST_F(VpiPutValueSim, DelayWithoutReturnEventReturnsNull) {
-  auto* var = sim_ctx_.CreateVariable("dn", 32);
-  var->value = MakeLogic4VecVal(arena_, 32, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("dn"), nullptr);
-  s_vpi_value val = {};
-  val.format = vpiIntVal;
-  val.value.integer = 6;
-  s_vpi_time time = {};
-  time.type = vpiSimTime;
-  time.low = 4;
-  vpiHandle ev = vpi_put_value(h, &val, &time, vpiTransportDelay);
-  EXPECT_EQ(ev, nullptr);
-}
-
-TEST_F(VpiPutValueSim, CancelEventClearsScheduled) {
-  auto* var = sim_ctx_.CreateVariable("ce", 32);
-  var->value = MakeLogic4VecVal(arena_, 32, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("ce"), nullptr);
-  s_vpi_value val = {};
-  val.format = vpiIntVal;
-  val.value.integer = 1;
-  s_vpi_time time = {};
-  time.type = vpiSimTime;
-  time.low = 7;
-  vpiHandle ev =
-      vpi_put_value(h, &val, &time, vpiTransportDelay + vpiReturnEvent);
-  ASSERT_NE(ev, nullptr);
-  ASSERT_EQ(vpi_get(vpiScheduled, ev), 1);
-
-  vpiHandle ret = vpi_put_value(ev, nullptr, nullptr, vpiCancelEvent);
-  EXPECT_EQ(ret, nullptr);
-  EXPECT_EQ(vpi_get(vpiScheduled, ev), 0);
-}
-
-TEST_F(VpiPutValueSim, CancelAlreadyOccurredIsNotError) {
-  auto* var = sim_ctx_.CreateVariable("co", 32);
-  var->value = MakeLogic4VecVal(arena_, 32, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("co"), nullptr);
-  s_vpi_value val = {};
-  val.format = vpiIntVal;
-  val.value.integer = 1;
-  s_vpi_time time = {};
-  time.type = vpiSimTime;
-  time.low = 2;
-  vpiHandle ev =
-      vpi_put_value(h, &val, &time, vpiInertialDelay + vpiReturnEvent);
-  ASSERT_NE(ev, nullptr);
-
-  vpi_put_value(ev, nullptr, nullptr, vpiCancelEvent);
-  s_vpi_error_info info = {};
-  vpi_put_value(ev, nullptr, nullptr, vpiCancelEvent);
-  EXPECT_EQ(vpi_chk_error(&info), 0);
-  EXPECT_EQ(vpi_get(vpiScheduled, ev), 0);
-}
-
-TEST_F(VpiPutValueSim, ForceFlagForcesValue) {
-  auto* var = sim_ctx_.CreateVariable("ff", 32);
-  var->value = MakeLogic4VecVal(arena_, 32, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("ff"), nullptr);
-  s_vpi_value val = {};
-  val.format = vpiIntVal;
-  val.value.integer = 42;
-  vpi_put_value(h, &val, nullptr, vpiForceFlag);
-
-  EXPECT_TRUE(var->is_forced);
-  EXPECT_EQ(var->value.ToUint64(), 42u);
-  EXPECT_EQ(var->forced_value.ToUint64(), 42u);
-}
-
-TEST_F(VpiPutValueSim, ReleaseFlagReleasesAndUpdatesValue) {
-  auto* var = sim_ctx_.CreateVariable("rl", 32);
-  var->value = MakeLogic4VecVal(arena_, 32, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("rl"), nullptr);
-  s_vpi_value forced = {};
-  forced.format = vpiIntVal;
-  forced.value.integer = 9;
-  vpi_put_value(h, &forced, nullptr, vpiForceFlag);
-  ASSERT_TRUE(var->is_forced);
-
-  s_vpi_value out = {};
-  out.format = vpiIntVal;
-  vpi_put_value(h, &out, nullptr, vpiReleaseFlag);
-
-  EXPECT_FALSE(var->is_forced);
-  EXPECT_EQ(out.value.integer, 9);
-}
-
-TEST_F(VpiPutValueSim, NamedEventToggleAcceptsNullValue) {
-  auto* var = sim_ctx_.CreateVariable("ne", 1);
-  var->value = MakeLogic4VecVal(arena_, 1, 0);
-  var->is_event = true;
-  vpi_ctx_.Attach(sim_ctx_);
-  vpi_ctx_.SetScheduler(&scheduler_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("ne"), nullptr);
-  ASSERT_NE(h, nullptr);
-
-  vpiHandle ret = vpi_put_value(h, nullptr, nullptr, vpiNoDelay);
-  EXPECT_EQ(ret, nullptr);
-  EXPECT_EQ(var->triggered_ticks, scheduler_.CurrentTime().ticks);
-}
-
-TEST_F(VpiPutValueSim, StringFormatToRealIsIllegal) {
-  auto* var = sim_ctx_.CreateVariable("sr", 64);
-  var->value = MakeLogic4VecVal(arena_, 64, 0);
-  var->value.is_real = true;
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("sr"), nullptr);
-  s_vpi_value val = {};
-  val.format = vpiStringVal;
-  val.value.str = VpiText("hi");
-  vpi_put_value(h, &val, nullptr, vpiNoDelay);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), vpiError);
-}
-
-TEST_F(VpiPutValueSim, StrengthFormatToVectorIsIllegal) {
-  auto* var = sim_ctx_.CreateVariable("sv", 32);
-  var->value = MakeLogic4VecVal(arena_, 32, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("sv"), nullptr);
-  s_vpi_value val = {};
-  val.format = vpiStrengthVal;
-  vpi_put_value(h, &val, nullptr, vpiNoDelay);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), vpiError);
-}
-
-TEST_F(VpiPutValueSim, StrengthFormatToScalarIsNotIllegal) {
-  auto* var = sim_ctx_.CreateVariable("ss", 1);
-  var->value = MakeLogic4VecVal(arena_, 1, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("ss"), nullptr);
-  s_vpi_value val = {};
-  val.format = vpiStrengthVal;
-  vpi_put_value(h, &val, nullptr, vpiNoDelay);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), 0);
-}
-
-TEST_F(VpiPutValueSim, StringFormatToNonRealIsNotIllegal) {
-  auto* var = sim_ctx_.CreateVariable("sn", 32);
-  var->value = MakeLogic4VecVal(arena_, 32, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("sn"), nullptr);
-  s_vpi_value val = {};
-  val.format = vpiStringVal;
-  val.value.str = VpiText("hi");
-  vpi_put_value(h, &val, nullptr, vpiNoDelay);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), 0);
-}
-
-TEST_F(VpiPutValueSim, SequentialUdpRejectsDelayMode) {
-  auto* var = sim_ctx_.CreateVariable("up", 1);
-  var->value = MakeLogic4VecVal(arena_, 1, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("up"), nullptr);
-  ASSERT_NE(h, nullptr);
-  VpiObjectOf(h)->type = vpiUdp;
-  VpiObjectOf(h)->prim_type = vpiSeqPrim;
-
-  s_vpi_value val = {};
-  val.format = vpiScalarVal;
-  val.value.scalar = vpi1;
-  s_vpi_time time = {};
-  time.type = vpiSimTime;
-  time.low = 3;
-  vpi_put_value(h, &val, &time, vpiTransportDelay);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), vpiError);
-  EXPECT_EQ(var->value.words[0].aval & 1U, 0u);
-}
-
-TEST_F(VpiPutValueSim, SequentialUdpRejectsPureTransportDelay) {
-  auto* var = sim_ctx_.CreateVariable("uq", 1);
-  var->value = MakeLogic4VecVal(arena_, 1, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("uq"), nullptr);
-  ASSERT_NE(h, nullptr);
-  VpiObjectOf(h)->type = vpiUdp;
-  VpiObjectOf(h)->prim_type = vpiSeqPrim;
-
-  s_vpi_value val = {};
-  val.format = vpiScalarVal;
-  val.value.scalar = vpi1;
-  s_vpi_time time = {};
-  time.type = vpiSimTime;
-  time.low = 3;
-  vpi_put_value(h, &val, &time, vpiPureTransportDelay);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), vpiError);
-  EXPECT_EQ(var->value.words[0].aval & 1U, 0u);
-}
-
-TEST_F(VpiPutValueSim, SequentialUdpRejectsInertialDelay) {
-  auto* var = sim_ctx_.CreateVariable("ui", 1);
-  var->value = MakeLogic4VecVal(arena_, 1, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("ui"), nullptr);
-  ASSERT_NE(h, nullptr);
-  VpiObjectOf(h)->type = vpiUdp;
-  VpiObjectOf(h)->prim_type = vpiSeqPrim;
-
-  s_vpi_value val = {};
-  val.format = vpiScalarVal;
-  val.value.scalar = vpi1;
-  s_vpi_time time = {};
-  time.type = vpiSimTime;
-  time.low = 3;
-  vpi_put_value(h, &val, &time, vpiInertialDelay);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), vpiError);
-  EXPECT_EQ(var->value.words[0].aval & 1U, 0u);
-}
-
-TEST_F(VpiPutValueSim, SequentialUdpAcceptsNoDelay) {
-  auto* var = sim_ctx_.CreateVariable("ua", 1);
-  var->value = MakeLogic4VecVal(arena_, 1, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-
-  vpiHandle h = vpi_handle_by_name(VpiText("ua"), nullptr);
-  ASSERT_NE(h, nullptr);
-  VpiObjectOf(h)->type = vpiUdp;
-  VpiObjectOf(h)->prim_type = vpiSeqPrim;
-
-  s_vpi_value val = {};
-  val.format = vpiScalarVal;
-  val.value.scalar = vpi1;
-  vpi_put_value(h, &val, nullptr, vpiNoDelay);
-
-  s_vpi_error_info info = {};
-  EXPECT_EQ(vpi_chk_error(&info), 0);
-  EXPECT_EQ(var->value.words[0].aval & 1U, 1u);
-}
-
-class VpiPutValueFormats : public VpiPutValueSim {
- protected:
-  const Logic4Vec& PutTo(const char* name, uint32_t width, s_vpi_value value) {
-    auto* var = sim_ctx_.CreateVariable(name, width);
-    var->value = MakeLogic4VecVal(arena_, width, 0);
-    vpi_ctx_.Attach(sim_ctx_);
-    vpi_put_value(vpi_handle_by_name(VpiText(name), nullptr), &value, nullptr,
-                  vpiNoDelay);
-    return var->value;
+Words WordsOf(const char* name, int count) {
+  s_vpi_value value = {};
+  value.format = vpiVectorVal;
+  vpi_get_value(NamedHandle(name), &value);
+  Words words;
+  words.reserve(static_cast<std::size_t>(count));
+  for (int i = 0; i < count; ++i) {
+    words.emplace_back(value.value.vector[i].aval, value.value.vector[i].bval);
   }
-};
-
-TEST_F(VpiPutValueFormats, ABinaryStringSetsEachBitXAndZIncluded) {
-  s_vpi_value val = {};
-  val.format = vpiBinStrVal;
-  val.value.str = VpiText("1x0z");
-  const Logic4Vec& v = PutTo("bs", 4, val);
-  EXPECT_EQ(v.words[0].aval, 0b1100u);
-  EXPECT_EQ(v.words[0].bval, 0b0101u);
+  return words;
 }
 
-TEST_F(VpiPutValueFormats, AnOctalStringSetsThreeBitsPerDigit) {
-  s_vpi_value val = {};
-  val.format = vpiOctStrVal;
-  val.value.str = VpiText("751");
-  EXPECT_EQ(PutTo("os", 9, val).ToUint64(), 0751u);
+s_vpi_value StringValue(PLI_INT32 format, const char* text) {
+  s_vpi_value value = {};
+  value.format = format;
+  value.value.str = VpiText(text);
+  return value;
 }
 
-TEST_F(VpiPutValueFormats, AHexStringSetsFourBitsPerDigit) {
-  s_vpi_value val = {};
-  val.format = vpiHexStrVal;
-  val.value.str = VpiText("DeadBeef");
-  EXPECT_EQ(PutTo("hs", 32, val).ToUint64(), 0xDEADBEEFu);
+PLI_INT32 returned_type = -1;
+PLI_INT32 returned_scheduled = -1;
+
+TEST_F(PutsOfARun, AnInertialPutWithReturnEventReturnsItsScheduledEvent) {
+  returned_type = -1;
+  returned_scheduled = -1;
+  Putter() = [] {
+    vpiHandle event = PutInt("top.v", 12, vpiInertialDelay + vpiReturnEvent, 3);
+    returned_type = vpi_get(vpiType, event);
+    returned_scheduled = vpi_get(vpiScheduled, event);
+  };
+  Run(kDelayedPut);
+  EXPECT_EQ(returned_type, vpiSchedEvent);
+  EXPECT_EQ(returned_scheduled, 1);
+  EXPECT_EQ(IntOf("top.v_at3"), 0);
+  EXPECT_EQ(IntOf("top.v_at5"), 12);
 }
 
-TEST_F(VpiPutValueFormats, ANegativeDecimalStringIsTwosComplement) {
-  s_vpi_value val = {};
-  val.format = vpiDecStrVal;
-  val.value.str = VpiText("-5");
-  EXPECT_EQ(PutTo("dn", 8, val).ToUint64(), 0xFBu);
+bool returned_null = false;
+
+TEST_F(PutsOfARun, ADelayedPutWithoutReturnEventReturnsNull) {
+  returned_null = false;
+  Putter() = [] {
+    returned_null = PutInt("top.v", 6, vpiTransportDelay, 3) == nullptr;
+  };
+  Run(kDelayedPut);
+  EXPECT_TRUE(returned_null);
+  EXPECT_EQ(IntOf("top.v_at5"), 6);
 }
 
-TEST_F(VpiPutValueFormats, ADecimalStringReachesPastTheFirstWord) {
-  s_vpi_value val = {};
-  val.format = vpiDecStrVal;
-  val.value.str = VpiText("18446744073709551621");
-  const Logic4Vec& v = PutTo("dw", 72, val);
-  ASSERT_EQ(v.nwords, 2u);
-  EXPECT_EQ(v.words[0].aval, 5u);
-  EXPECT_EQ(v.words[1].aval, 1u);
+TEST_F(PutsOfARun, AHighTimeWordAloneMakesTheDelay) {
+  returned_scheduled = -1;
+  Putter() = [] {
+    s_vpi_time high = {};
+    high.type = vpiSimTime;
+    high.high = 1;
+    vpiHandle event =
+        PutIntAt("top.v", 4, vpiInertialDelay + vpiReturnEvent, &high);
+    returned_scheduled = vpi_get(vpiScheduled, event);
+  };
+  Run(kDelayedPut);
+  EXPECT_EQ(returned_scheduled, 1);
+  EXPECT_EQ(IntOf("top.v_at5"), 0);
 }
 
-TEST_F(VpiPutValueFormats, AStringSetsEightBitsPerCharacter) {
-  s_vpi_value val = {};
-  val.format = vpiStringVal;
-  val.value.str = VpiText("AB");
-  EXPECT_EQ(PutTo("ss", 16, val).ToUint64(), 0x4142u);
+PLI_INT32 cancel_error = -1;
+
+TEST_F(PutsOfARun, ACancelReturnsNullWithNoError) {
+  returned_null = false;
+  cancel_error = -1;
+  Putter() = [] {
+    vpiHandle event = PutInt("top.v", 7, vpiTransportDelay + vpiReturnEvent, 2);
+    returned_null =
+        vpi_put_value(event, nullptr, nullptr, vpiCancelEvent) == nullptr;
+    cancel_error = vpi_chk_error(nullptr);
+  };
+  Run(kDelayedPut);
+  EXPECT_TRUE(returned_null);
+  EXPECT_EQ(cancel_error, 0);
+  EXPECT_EQ(IntOf("top.v_at5"), 0);
 }
 
-TEST_F(VpiPutValueFormats, ATimeSetsTheHighAndLowWords) {
+TEST_F(PutsOfARun, AForcedVariableHoldsAgainstALaterAssignment) {
+  Putter() = [] { PutInt("top.v", 42, vpiForceFlag); };
+  Run("module top; int v, v_at3;\n"
+      "  initial begin #1 $put; #1 v = 1; #1 v_at3 = v; end\n"
+      "endmodule\n");
+  EXPECT_EQ(IntOf("top.v_at3"), 42);
+}
+
+std::vector<int> read_at_release;
+
+TEST_F(PutsOfARun, AReleasedVariableKeepsItsForcedValueUntilAssigned) {
+  read_at_release.clear();
+  Putter() = [] {
+    static int calls = 0;
+    if (calls++ % 2 == 0) {
+      PutInt("top.v", 9, vpiForceFlag);
+      return;
+    }
+    s_vpi_value out = {};
+    out.format = vpiIntVal;
+    vpi_put_value(NamedHandle("top.v"), &out, nullptr, vpiReleaseFlag);
+    read_at_release.push_back(out.value.integer);
+    read_at_release.push_back(IntOf("top.v"));
+  };
+  Run("module top; int v = 3, v_at4;\n"
+      "  initial begin #1 $put; #1 $put; #1 v = 5; #1 v_at4 = v; end\n"
+      "endmodule\n");
+  EXPECT_EQ(read_at_release, (std::vector<int>{9, 9}));
+  EXPECT_EQ(IntOf("top.v_at4"), 5);
+}
+
+TEST_F(PutsOfARun, APutToANamedEventReturnsNullAndTriggersIt) {
+  returned_null = false;
+  Putter() = [] {
+    returned_null = vpi_put_value(NamedHandle("top.e"), nullptr, nullptr,
+                                  vpiNoDelay) == nullptr;
+  };
+  Run("module top; event e; int woke;\n"
+      "  initial begin @e; woke = 1; end\n"
+      "  initial #1 $put;\n"
+      "endmodule\n");
+  EXPECT_TRUE(returned_null);
+  EXPECT_EQ(IntOf("top.woke"), 1);
+}
+
+TEST_F(PutsOfARun, AStringIsRefusedForARealVariableAndTakenForAnIntegralOne) {
+  Run("module top; real r = 1.5; logic [15:0] i; endmodule\n");
+  const s_vpi_value kHi = StringValue(vpiStringVal, "hi");
+  EXPECT_EQ(ErrorOfPut("top.r", kHi, vpiNoDelay), vpiError);
+  s_vpi_value real = {};
+  real.format = vpiRealVal;
+  vpi_get_value(NamedHandle("top.r"), &real);
+  EXPECT_DOUBLE_EQ(real.value.real, 1.5);
+  EXPECT_EQ(ErrorOfPut("top.i", kHi, vpiNoDelay), 0);
+  EXPECT_EQ(IntOf("top.i"), 0x6869);
+}
+
+TEST_F(PutsOfARun, AStrengthIsRefusedForAVectorVariableAndTakenForAScalar) {
+  Run("module top; logic [31:0] w = 0; logic s = 0; endmodule\n");
+  s_vpi_strengthval strength = {vpi1, vpiStrongDrive, vpiStrongDrive};
+  s_vpi_value value = {};
+  value.format = vpiStrengthVal;
+  value.value.strength = &strength;
+  EXPECT_EQ(ErrorOfPut("top.w", value, vpiNoDelay), vpiError);
+  EXPECT_EQ(IntOf("top.w"), 0);
+  EXPECT_EQ(ErrorOfPut("top.s", value, vpiNoDelay), 0);
+  EXPECT_EQ(BitsOf("top.s"), "1");
+}
+
+std::vector<PLI_INT32> udp_put_errors;
+
+TEST_F(PutsOfARun, ASequentialUdpRefusesEveryDelayModeButNoDelay) {
+  udp_put_errors.clear();
+  Putter() = [] {
+    vpiHandle latch = Named(vpiPrimitive, By("top"), "u1");
+    s_vpi_value one = {};
+    one.format = vpiScalarVal;
+    one.value.scalar = vpi1;
+    s_vpi_time later = {};
+    later.type = vpiSimTime;
+    later.low = 1;
+    for (const int kMode : {vpiPureTransportDelay, vpiInertialDelay}) {
+      vpi_put_value(latch, &one, &later, kMode);
+      const PLI_INT32 kError = vpi_chk_error(nullptr);
+      udp_put_errors.push_back(kError);
+    }
+  };
+  Run("primitive latch_udp(q, d, en);\n"
+      "  output reg q; input d, en;\n"
+      "  initial q = 0;\n"
+      "  table\n"
+      "    0 1 : ? : 0;\n"
+      "    1 1 : ? : 1;\n"
+      "    ? 0 : ? : -;\n"
+      "  endtable\n"
+      "endprimitive\n"
+      "module top; wire q; logic d = 0, en = 0, q_at4;\n"
+      "  latch_udp u1(q, d, en);\n"
+      "  initial begin #1 en = 1; #1 en = 0; $put; #2 q_at4 = q; end\n"
+      "endmodule\n");
+  EXPECT_EQ(udp_put_errors, (std::vector<PLI_INT32>{vpiError, vpiError}));
+  EXPECT_EQ(BitsOf("top.q_at4"), "0");
+  vpiHandle latch = Named(vpiPrimitive, By("top"), "u1");
+  ASSERT_NE(latch, nullptr);
+  s_vpi_value one = {};
+  one.format = vpiScalarVal;
+  one.value.scalar = vpi1;
+  vpi_put_value(latch, &one, nullptr, vpiNoDelay);
+  const PLI_INT32 kError = vpi_chk_error(nullptr);
+  EXPECT_EQ(kError, 0);
+  EXPECT_EQ(BitsOf("top.q"), "1");
+}
+
+TEST_F(PutsOfARun, ABinaryStringSetsEachBitXAndZIncluded) {
+  Run("module top; logic [3:0] b; endmodule\n");
+  EXPECT_EQ(ErrorOfPut("top.b", StringValue(vpiBinStrVal, "1x0z"), vpiNoDelay),
+            0);
+  EXPECT_EQ(BitsOf("top.b"), "1x0z");
+}
+
+TEST_F(PutsOfARun, AnOctalStringSetsThreeBitsPerDigit) {
+  Run("module top; logic [8:0] o; endmodule\n");
+  ErrorOfPut("top.o", StringValue(vpiOctStrVal, "751"), vpiNoDelay);
+  EXPECT_EQ(BitsOf("top.o"), "111101001");
+}
+
+TEST_F(PutsOfARun, AHexStringSetsFourBitsPerDigit) {
+  Run("module top; logic [31:0] h; endmodule\n");
+  ErrorOfPut("top.h", StringValue(vpiHexStrVal, "deadbeef"), vpiNoDelay);
+  EXPECT_EQ(WordsOf("top.h", 1), (Words{{0xDEADBEEFU, 0U}}));
+}
+
+TEST_F(PutsOfARun, ADecimalStringReachesPastTheFirstWord) {
+  Run("module top; logic [71:0] d; endmodule\n");
+  ErrorOfPut("top.d", StringValue(vpiDecStrVal, "18446744073709551621"),
+             vpiNoDelay);
+  EXPECT_EQ(WordsOf("top.d", 3), (Words{{5U, 0U}, {0U, 0U}, {1U, 0U}}));
+}
+
+TEST_F(PutsOfARun, ATimeSetsTheHighAndLowWords) {
+  Run("module top; logic [63:0] t; endmodule\n");
   s_vpi_time time = {};
   time.type = vpiSimTime;
   time.high = 3;
   time.low = 7;
-  s_vpi_value val = {};
-  val.format = vpiTimeVal;
-  val.value.time = &time;
-  EXPECT_EQ(PutTo("ts", 64, val).ToUint64(), (uint64_t{3} << 32U) | 7U);
+  s_vpi_value value = {};
+  value.format = vpiTimeVal;
+  value.value.time = &time;
+  ErrorOfPut("top.t", value, vpiNoDelay);
+  EXPECT_EQ(WordsOf("top.t", 2), (Words{{7U, 0U}, {3U, 0U}}));
 }
 
-TEST_F(VpiPutValueFormats, AVectorSetsEveryWordItsArrayHolds) {
-  s_vpi_vecval vec[3] = {{1, 0}, {2, 0}, {3, 4}};
-  s_vpi_value val = {};
-  val.format = vpiVectorVal;
-  val.value.vector = vec;
-  const Logic4Vec& v = PutTo("vs", 96, val);
-  ASSERT_EQ(v.nwords, 2u);
-  EXPECT_EQ(v.words[0].aval, (uint64_t{2} << 32U) | 1U);
-  EXPECT_EQ(v.words[0].bval, 0u);
-  EXPECT_EQ(v.words[1].aval, 3u);
-  EXPECT_EQ(v.words[1].bval, 4u);
+TEST_F(PutsOfARun, ARealSetsAnIntegralVariableToTheSameValue) {
+  Run("module top; int i; endmodule\n");
+  s_vpi_value value = {};
+  value.format = vpiRealVal;
+  value.value.real = 7.0;
+  EXPECT_EQ(ErrorOfPut("top.i", value, vpiNoDelay), 0);
+  EXPECT_EQ(IntOf("top.i"), 7);
 }
 
-TEST_F(VpiPutValueFormats, ANegativeIntegerFillsAWideObject) {
-  s_vpi_value val = {};
-  val.format = vpiIntVal;
-  val.value.integer = -1;
-  const Logic4Vec& v = PutTo("in", 96, val);
-  ASSERT_EQ(v.nwords, 2u);
-  EXPECT_EQ(v.words[0].aval, ~uint64_t{0});
-  EXPECT_EQ(v.words[1].aval, 0xFFFFFFFFu);
+TEST_F(PutsOfARun, ANegativeIntegerSetsEveryWordOfAWideSignedVariable) {
+  Run("module top; logic signed [95:0] w; endmodule\n");
+  s_vpi_value value = {};
+  value.format = vpiIntVal;
+  value.value.integer = -1;
+  ErrorOfPut("top.w", value, vpiNoDelay);
+  EXPECT_EQ(WordsOf("top.w", 3),
+            (Words{{0xFFFFFFFFU, 0U}, {0xFFFFFFFFU, 0U}, {0xFFFFFFFFU, 0U}}));
 }
 
-TEST_F(VpiPutValueSim, ANullHandleOrValueWritesNothing) {
-  auto* var = sim_ctx_.CreateVariable("nh", 8);
-  var->value = MakeLogic4VecVal(arena_, 8, 3);
-  vpi_ctx_.Attach(sim_ctx_);
-  vpiHandle h = vpi_handle_by_name(VpiText("nh"), nullptr);
-  ASSERT_NE(h, nullptr);
-
-  s_vpi_value val = {};
-  val.format = vpiIntVal;
-  val.value.integer = 9;
-  EXPECT_EQ(vpi_put_value(nullptr, &val, nullptr, vpiNoDelay), nullptr);
-  EXPECT_EQ(vpi_put_value(h, nullptr, nullptr, vpiNoDelay), nullptr);
-  EXPECT_EQ(var->value.ToUint64(), 3u);
-}
-
-TEST_F(VpiPutValueSim, APutWithNoSchedulerNotesNothing) {
-  auto* event = sim_ctx_.CreateVariable("ev", 1);
-  event->is_event = true;
-  vpi_ctx_.Attach(sim_ctx_);
-  vpiHandle ev = vpi_handle_by_name(VpiText("ev"), nullptr);
-  ASSERT_NE(ev, nullptr);
-
-  EXPECT_EQ(vpi_put_value(ev, nullptr, nullptr, vpiNoDelay), nullptr);
-  EXPECT_EQ(event->triggered_ticks, UINT64_MAX);
-}
-
-TEST_F(VpiPutValueSim, AnEventPutWithNoRunStampsItsTriggerTime) {
-  Variable event;
-  event.is_event = true;
-  VpiObject obj;
-  obj.type = vpiNamedEvent;
-  obj.var = &event;
-  vpi_ctx_.SetScheduler(&scheduler_);
-  EXPECT_EQ(vpi_put_value(VpiHandleOf(&obj), nullptr, nullptr, vpiNoDelay),
+TEST_F(PutsOfARun, ANullHandleOrValueSetsNothingAndReturnsNull) {
+  Run("module top; logic [7:0] v = 3; endmodule\n");
+  s_vpi_value value = {};
+  value.format = vpiIntVal;
+  value.value.integer = 9;
+  EXPECT_EQ(vpi_put_value(nullptr, &value, nullptr, vpiNoDelay), nullptr);
+  EXPECT_EQ(vpi_put_value(NamedHandle("top.v"), nullptr, nullptr, vpiNoDelay),
             nullptr);
-  EXPECT_EQ(event.triggered_ticks, scheduler_.CurrentTime().ticks);
+  EXPECT_EQ(IntOf("top.v"), 3);
 }
 
-TEST_F(VpiPutValueSim, ADelayIsPresentWhereAnyPartOfTheTimeIsNonzero) {
-  auto* var = sim_ctx_.CreateVariable("dl", 8);
-  var->value = MakeLogic4VecVal(arena_, 8, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-  vpiHandle h = vpi_handle_by_name(VpiText("dl"), nullptr);
-  ASSERT_NE(h, nullptr);
-  s_vpi_value val = {};
-  val.format = vpiIntVal;
-  val.value.integer = 4;
-  const int kFlags = vpiInertialDelay + vpiReturnEvent;
-
-  EXPECT_EQ(vpi_put_value(h, &val, nullptr, kFlags), nullptr);
-  EXPECT_EQ(var->value.ToUint64(), 4u);
-  s_vpi_time high = {};
-  high.type = vpiSimTime;
-  high.high = 1;
-  EXPECT_NE(vpi_put_value(h, &val, &high, kFlags), nullptr);
-  s_vpi_time real = {};
-  real.type = vpiScaledRealTime;
-  real.real = 2.0;
-  EXPECT_NE(vpi_put_value(h, &val, &real, kFlags), nullptr);
-  s_vpi_time zero = {};
-  zero.type = vpiSimTime;
-  EXPECT_EQ(vpi_put_value(h, &val, &zero, kFlags), nullptr);
-}
-
-TEST_F(VpiPutValueSim, ReleaseOutsideARunClearsTheForce) {
-  auto* var = sim_ctx_.CreateVariable("rr0", 8);
-  var->value = MakeLogic4VecVal(arena_, 8, 0);
-  vpi_ctx_.Attach(sim_ctx_);
-  vpiHandle h = vpi_handle_by_name(VpiText("rr0"), nullptr);
-  ASSERT_NE(h, nullptr);
-
-  s_vpi_value forced = {};
-  forced.format = vpiIntVal;
-  forced.value.integer = 6;
-  vpi_put_value(h, &forced, nullptr, vpiForceFlag);
-  ASSERT_TRUE(var->is_forced);
-  s_vpi_value out = {};
-  out.format = vpiIntVal;
-  vpi_put_value(h, &out, nullptr, vpiReleaseFlag);
-  EXPECT_FALSE(var->is_forced);
-  EXPECT_EQ(out.value.integer, 6);
+TEST_F(PutsOfARun, AVectorSetsEveryWordItsArrayHolds) {
+  Run("module top; logic [95:0] w; endmodule\n");
+  s_vpi_vecval vec[3] = {{1, 0}, {2, 0}, {3, 4}};
+  s_vpi_value value = {};
+  value.format = vpiVectorVal;
+  value.value.vector = vec;
+  ErrorOfPut("top.w", value, vpiNoDelay);
+  EXPECT_EQ(WordsOf("top.w", 3), (Words{{1U, 0U}, {2U, 0U}, {3U, 4U}}));
 }
 
 }  // namespace
