@@ -5,8 +5,8 @@
 #include <string_view>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
 #include "lexer/token.h"
@@ -584,13 +584,7 @@ TEST(AssertionVariableType, DISABLED_AnEventIsReported) {
   }
 }
 
-size_t ErrorCount(const std::vector<Diagnostic>& diags) {
-  size_t n = 0;
-  for (const Diagnostic& diag : diags) {
-    if (diag.severity == DiagSeverity::kError) ++n;
-  }
-  return n;
-}
+size_t ErrorCount(const DiagnosticView& diags) { return diags.ErrorCount(); }
 
 TEST(AssertionVariableType, AnIntegralLocalBesideAChandleGoesUnreported) {
   auto r = Parse(Filled(kTypedefBodies, "int n; chandle h; bit b;"));

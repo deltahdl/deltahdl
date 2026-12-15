@@ -4,10 +4,10 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -284,16 +284,13 @@ TEST(CycleDelayConstant, DISABLED_EveryUnitReportsAVariableOrRealDelay) {
   ExpectDelayReported(DelayBench(kDelayGenerate), "a ##R b", kNotInteger);
 }
 
-bool NegativeReported(const std::vector<Diagnostic>& diags, uint32_t line) {
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError && diag.loc.line == line &&
-        diag.subclause == "16.7" &&
-        (diag.message.find("0 or greater") != std::string::npos ||
-         diag.message.find("cannot be negative") != std::string::npos)) {
-      return true;
-    }
-  }
-  return false;
+bool NegativeReported(const DiagnosticView& diags, uint32_t line) {
+  return diags.Any([&](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError && diag.loc.line == line &&
+           diag.subclause == "16.7" &&
+           (diag.message.find("0 or greater") != std::string::npos ||
+            diag.message.find("cannot be negative") != std::string::npos);
+  });
 }
 
 void ExpectNegativeReported(const std::string& marked, const std::string& form,
@@ -437,17 +434,13 @@ TEST(CycleDelayNonNegative, DISABLED_EveryUnitReportsANegativeDelay) {
   ExpectNegativeReported(DelayBench(kDelayGenerate), "a ##NEG b");
 }
 
-int InvertedReports(const std::vector<Diagnostic>& diags, uint32_t line) {
-  int count = 0;
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError && diag.loc.line == line &&
-        diag.subclause == "16.7" &&
-        (diag.message.find("at least the lower") != std::string::npos ||
-         diag.message.find("no less than its minimum") != std::string::npos)) {
-      ++count;
-    }
-  }
-  return count;
+int InvertedReports(const DiagnosticView& diags, uint32_t line) {
+  return static_cast<int>(diags.Count([&](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError && diag.loc.line == line &&
+           diag.subclause == "16.7" &&
+           (diag.message.find("at least the lower") != std::string::npos ||
+            diag.message.find("no less than its minimum") != std::string::npos);
+  }));
 }
 
 void ExpectInvertedOnce(const std::string& marked, const std::string& form,

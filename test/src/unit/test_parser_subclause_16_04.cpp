@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_design.h"
@@ -376,11 +376,7 @@ TEST(DeferredAssertionParsing, ModuleLevelFinalCoverWithPassStatementParses) {
               "endmodule\n"));
 }
 
-size_t ErrorCount(const std::vector<Diagnostic>& diags) {
-  size_t n = 0;
-  for (const auto& d : diags) n += d.severity == DiagSeverity::kError;
-  return n;
-}
+size_t ErrorCount(const DiagnosticView& diags) { return diags.ErrorCount(); }
 
 TEST(DeferredAssertionParsing, AProgramsGenerateBlockRefusesAStaticForm) {
   auto r = Parse(

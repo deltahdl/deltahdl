@@ -39,17 +39,14 @@ std::string InSequence(const std::string& body) {
 void ExpectReports(size_t expected, const std::string& src) {
   ElabFixture f;
   ElaborateSrc(src, f);
-  size_t count = 0;
-  std::string all;
-  for (const Diagnostic& diag : f.diag.Diagnostics()) {
-    all += std::to_string(diag.loc.line) + ": " + diag.message + "\n";
-    if (diag.severity == DiagSeverity::kError &&
-        diag.message.find(kReport) != std::string::npos &&
-        diag.subclause == "16.16") {
-      ++count;
-    }
-  }
-  EXPECT_EQ(count, expected) << src << all;
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_EQ(diags.Count([](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError &&
+           diag.message.find(kReport) != std::string::npos &&
+           diag.subclause == "16.16";
+  }),
+            expected)
+      << src << diags.Listed();
 }
 
 std::string Seq(const char* name, const std::string& body) {

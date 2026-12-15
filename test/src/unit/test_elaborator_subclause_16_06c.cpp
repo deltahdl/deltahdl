@@ -4,10 +4,10 @@
 #include <cstdint>
 #include <initializer_list>
 #include <string>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -104,17 +104,13 @@ std::string StateBench(const std::string& items,
          items + "\nendmodule\n";
 }
 
-int ReportsAt(const std::vector<Diagnostic>& diags, const char* message,
+int ReportsAt(const DiagnosticView& diags, const char* message,
               const char* subclause, uint32_t line) {
-  int count = 0;
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError &&
-        diag.message.find(message) != std::string::npos &&
-        diag.loc.line == line && diag.subclause == subclause) {
-      ++count;
-    }
-  }
-  return count;
+  return static_cast<int>(diags.Count([&](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError &&
+           diag.message.find(message) != std::string::npos &&
+           diag.loc.line == line && diag.subclause == subclause;
+  }));
 }
 
 void ExpectStatefulOnce(const std::string& marked, const std::string& form) {

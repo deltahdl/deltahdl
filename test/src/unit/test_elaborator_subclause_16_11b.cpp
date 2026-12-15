@@ -7,6 +7,7 @@
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -16,16 +17,13 @@ namespace {
 constexpr const char* kPassingReport =
     "an actual shall be passed by value as an input or by reference";
 
-bool PassingReportedAt(const std::vector<Diagnostic>& diags, uint32_t line,
+bool PassingReportedAt(const DiagnosticView& diags, uint32_t line,
                        uint32_t column) {
-  for (const Diagnostic& d : diags) {
-    if (d.severity == DiagSeverity::kError && d.loc.line == line &&
-        d.loc.column == column &&
-        d.message.find(kPassingReport) != std::string::npos) {
-      return true;
-    }
-  }
-  return false;
+  return diags.Any([&](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError && diag.loc.line == line &&
+           diag.loc.column == column &&
+           diag.message.find(kPassingReport) != std::string::npos;
+  });
 }
 
 void ExpectPassingReported(const std::string& src, const std::string& call) {

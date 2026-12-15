@@ -10,6 +10,7 @@
 #include "common/diagnostic.h"
 #include "elaborator/multiclock_sequence.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -330,19 +331,15 @@ std::string BodyInEachForm(const std::string& place, const std::string& body) {
       "  assert property (@(posedge clk0) " + body + ");\n");
 }
 
-size_t ErrorsAt(const std::vector<Diagnostic>& diags, uint32_t line) {
-  size_t count = 0;
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError && diag.loc.line == line) {
-      ++count;
-    }
-  }
-  return count;
+size_t ErrorsAt(const DiagnosticView& diags, uint32_t line) {
+  return diags.Count([&](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError && diag.loc.line == line;
+  });
 }
 
-::testing::AssertionResult ReportedOnlyOnce(
-    const std::vector<Diagnostic>& diags, const std::string& message,
-    uint32_t line) {
+::testing::AssertionResult ReportedOnlyOnce(const DiagnosticView& diags,
+                                            const std::string& message,
+                                            uint32_t line) {
   ::testing::AssertionResult reported =
       ReportedError(diags, message, line, "16.13.1");
   if (!reported) return reported;

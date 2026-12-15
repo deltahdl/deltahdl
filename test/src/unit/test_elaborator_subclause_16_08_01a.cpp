@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -13,6 +12,7 @@
 #include "elaborator/typed_sequence_formal.h"
 #include "fixture_elaborator.h"
 #include "fixture_parser.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -122,13 +122,13 @@ TEST(TypedSequenceFormal, AListBoundToTheBooleanFormalTakesTheTree) {
   }
 }
 
-std::ptrdiff_t ReportsOnLine(const std::vector<Diagnostic>& diags,
-                             uint32_t line, std::string_view message) {
-  return std::ranges::count_if(diags, [&](const Diagnostic& d) {
-    return d.severity == DiagSeverity::kError && d.loc.line == line &&
-           d.subclause == "16.8.1" &&
-           d.message.find(message) != std::string::npos;
-  });
+std::ptrdiff_t ReportsOnLine(const DiagnosticView& diags, uint32_t line,
+                             std::string_view message) {
+  return static_cast<std::ptrdiff_t>(diags.Count([&](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError && diag.loc.line == line &&
+           diag.subclause == "16.8.1" &&
+           diag.message.find(message) != std::string::npos;
+  }));
 }
 
 TEST(TypedSequenceFormal, ATypedFormalAssignedInAMatchItemIsReported) {

@@ -1,8 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
+#include "fixture_elaborator.h"
+#include "helpers_reported_error.h"
 #include "helpers_sequence_formal_bench.h"
 
 using namespace delta;
@@ -96,11 +99,15 @@ TEST(LocalFormalMethod, AMethodOfAnInstanceWithNoInputLocalIsAccepted) {
 }
 
 TEST(LocalFormalMethod, AnOutputOnlyInstanceInProceduralCodeIsNotCited) {
-  ExpectReportedAs(MethodBench(), "int w;\n  initial wait (s3(w).triggered);",
-                   {.message = kMethod.message,
-                    .subclause = "16.8.2",
-                    .at = "initial wait",
-                    .times = 0});
+  const std::string kSrc =
+      FilledForm(MethodBench(), "int w;\n  initial wait (s3(w).triggered);");
+  const uint32_t kLine = LineHolding(kSrc, "initial wait");
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "shall be a reference to a local variable in scope",
+                            kLine, "16.8.2"));
+  EXPECT_EQ(FormalReportsAt(f.diag.Diagnostics(), kMethod, kLine), 0);
 }
 
 const char kMethodPair[] =

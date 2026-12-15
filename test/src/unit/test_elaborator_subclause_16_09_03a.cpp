@@ -1,13 +1,12 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -136,12 +135,11 @@ TEST(SampledValueRules, AnUnclockedCallInADisableConditionIsReported) {
 constexpr const char* kTicksReport =
     "the number_of_ticks of $past shall be 1 or greater";
 
-std::ptrdiff_t TicksReportsOn(const std::vector<Diagnostic>& diags,
-                              uint32_t line) {
-  return std::ranges::count_if(diags, [line](const Diagnostic& d) {
-    return d.loc.line == line &&
-           d.message.find(kTicksReport) != std::string::npos;
-  });
+std::ptrdiff_t TicksReportsOn(const DiagnosticView& diags, uint32_t line) {
+  return static_cast<std::ptrdiff_t>(diags.Count([&](const Diagnostic& diag) {
+    return diag.loc.line == line &&
+           diag.message.find(kTicksReport) != std::string::npos;
+  }));
 }
 
 TEST(SampledValueRules, APastInsideAnOrGroupIsHeldToTheTicksRule) {

@@ -1,9 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <string>
-#include <vector>
 
-#include "common/diagnostic.h"
+#include "fixture_diagnosed.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -17,10 +16,10 @@ constexpr const char* kNoneInEffect =
 constexpr const char* kGlobal =
     "  global clocking @(posedge clk); endclocking\n";
 
-std::vector<Diagnostic> Elaborated(const std::string& src) {
+HandedOverDiagnostics Elaborated(const std::string& src) {
   ElabFixture f;
   ElaborateSrc(src, f);
-  return f.diag.Diagnostics();
+  return {f.diag, src};
 }
 
 void ExpectReported(const std::string& src, const char* report,

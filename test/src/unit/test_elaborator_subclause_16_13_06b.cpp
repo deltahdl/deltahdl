@@ -2,10 +2,10 @@
 
 #include <cstddef>
 #include <string>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -23,21 +23,12 @@ std::string InferenceDesign(const std::string& items) {
          items + "endmodule\n";
 }
 
-size_t ErrorCount(const std::vector<Diagnostic>& diags) {
-  size_t n = 0;
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError) ++n;
-  }
-  return n;
-}
+size_t ErrorCount(const DiagnosticView& diags) { return diags.ErrorCount(); }
 
-size_t CountHolding(const std::vector<Diagnostic>& diags,
-                    const std::string& text) {
-  size_t n = 0;
-  for (const auto& diag : diags) {
-    if (diag.message.find(text) != std::string::npos) ++n;
-  }
-  return n;
+size_t CountHolding(const DiagnosticView& diags, const std::string& text) {
+  return diags.Count([&](const Diagnostic& diag) {
+    return diag.message.find(text) != std::string::npos;
+  });
 }
 
 void ExpectAccepted(const std::string& items) {

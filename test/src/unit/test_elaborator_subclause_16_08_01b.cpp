@@ -190,7 +190,8 @@ TEST(SequenceFormalMatchItem, ACarriedOrLaterTypedFormalIsReported) {
   ExpectFormReported(MatchBench("int x, y"), "y = 1", "'y' of");
   const std::string kAfterLocal = MatchBench("local inout int x, int y");
   ExpectFormReported(kAfterLocal, "y += 1, x += 1", "'y' of");
-  ExpectFormReported(kAfterLocal, "y += 1, x += 1", "'x' of", "@@", 0);
+  ExpectFormReported(kAfterLocal, "y += 1, x += 1",
+                     "is assigned in a sequence match item", "@@", 1);
 }
 
 TEST(SequenceFormalMatchItem, TwoItemsWritingOneFormalReportTwice) {

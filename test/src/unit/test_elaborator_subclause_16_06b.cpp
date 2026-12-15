@@ -3,10 +3,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -180,17 +180,12 @@ std::string SideBench(const std::string& items,
          items + "\nendmodule\n";
 }
 
-int ReportsAt(const std::vector<Diagnostic>& diags, const char* message,
-              uint32_t line) {
-  int count = 0;
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError &&
-        diag.message.find(message) != std::string::npos &&
-        diag.loc.line == line && diag.subclause == "16.6") {
-      ++count;
-    }
-  }
-  return count;
+int ReportsAt(const DiagnosticView& diags, const char* message, uint32_t line) {
+  return static_cast<int>(diags.Count([&](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError &&
+           diag.message.find(message) != std::string::npos &&
+           diag.loc.line == line && diag.subclause == "16.6";
+  }));
 }
 
 void ExpectReportedOnce(const char* message, const std::string& marked,

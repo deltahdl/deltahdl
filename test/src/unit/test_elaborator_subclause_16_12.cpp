@@ -10,6 +10,7 @@
 #include "common/diagnostic.h"
 #include "elaborator/property_rewrite.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -356,29 +357,25 @@ DollarSource DollarIn(const std::string& place, const DollarForm& form) {
   return {std::move(src), kLine};
 }
 
-::testing::AssertionResult NoErrorReported(
-    const std::vector<Diagnostic>& diags) {
-  ::testing::AssertionResult result = ::testing::AssertionSuccess();
-  bool clean = true;
-  for (const auto& diag : diags) {
-    if (diag.severity != DiagSeverity::kError) continue;
-    if (clean) result = ::testing::AssertionFailure();
-    clean = false;
-    result << "\n  error at line " << diag.loc.line << " under §"
-           << diag.subclause << ": " << diag.message;
+::testing::AssertionResult NoErrorReported(const DiagnosticView& diags) {
+  const std::vector<size_t> kErrors =
+      diags.Matching([](const Diagnostic& diag) {
+        return diag.severity == DiagSeverity::kError;
+      });
+  if (kErrors.empty()) return ::testing::AssertionSuccess();
+  ::testing::AssertionResult result = ::testing::AssertionFailure();
+  for (const size_t kIndex : kErrors) {
+    result << "\n  error at line " << diags[kIndex].loc.line << " under §"
+           << diags[kIndex].subclause << ": " << diags[kIndex].message;
   }
   return result;
 }
 
-size_t DollarReports(const std::vector<Diagnostic>& diags) {
-  size_t count = 0;
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError &&
-        diag.message.find("$ binds the formal") != std::string::npos) {
-      ++count;
-    }
-  }
-  return count;
+size_t DollarReports(const DiagnosticView& diags) {
+  return diags.Count([](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError &&
+           diag.message.find("$ binds the formal") != std::string::npos;
+  });
 }
 
 void ExpectDollarAcceptedIn(const std::string& place, const DollarForm& form) {

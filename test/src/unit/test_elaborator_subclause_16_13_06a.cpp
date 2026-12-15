@@ -59,6 +59,16 @@ TEST(SequenceMethods, TriggeredOutsideASequenceOnAnAssigningOneIsReported) {
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kReport, 9, "16.13.6"));
 }
 
+std::string CycleReport(const std::string& name) {
+  return "the sequence '" + name +
+         "' depends on its own end point through "
+         "triggered";
+}
+
+std::string InstanceCycleReport(const std::string& name) {
+  return "cyclic dependency among named sequences involving \"" + name + "\"";
+}
+
 TEST(SequenceMethods, ACycleThroughTriggeredIsReported) {
   ElabFixture f;
   ElaborateSrc(
@@ -85,6 +95,10 @@ TEST(SequenceMethods, ACycleThroughTriggeredIsReported) {
                             "the sequence 's1' depends on its own end point "
                             "through triggered",
                             3, "16.13.6"));
+  EXPECT_TRUE(
+      ReportedError(f.diag.Diagnostics(), CycleReport("s2"), 6, "16.13.6"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), InstanceCycleReport("s2"), 6,
+                            "16.8"));
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
                              "the sequence 's3' depends on its own end point",
                              9, "16.13.6"));
@@ -326,13 +340,8 @@ struct TriggeredCycle {
   const char* declarations;
   const char* reported[3];
   const char* accepted[4];
+  const char* instantiates_a_cycle = nullptr;
 };
-
-std::string CycleReport(const std::string& name) {
-  return "the sequence '" + name +
-         "' depends on its own end point through "
-         "triggered";
-}
 
 void ExpectCyclesJudgedIn(const std::string& place,
                           const TriggeredCycle& cycle) {
@@ -345,6 +354,11 @@ void ExpectCyclesJudgedIn(const std::string& place,
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), CycleReport(name),
                               LineHolding(src, "sequence " + std::string(name)),
                               "16.13.6"));
+  }
+  if (cycle.instantiates_a_cycle != nullptr) {
+    const std::string kName = cycle.instantiates_a_cycle;
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), InstanceCycleReport(kName),
+                              LineHolding(src, "sequence " + kName), "16.8"));
   }
   for (const char* name : cycle.accepted) {
     if (name == nullptr) break;
@@ -379,7 +393,8 @@ constexpr TriggeredCycle kModuleCycles[] = {
      "  sequence r7; @(posedge clk) a ##1 a; endsequence\n"
      "  sequence r8; @(posedge clk) a ##1 r7.triggered; endsequence\n",
      {"s8"},
-     {"r7", "r8"}},
+     {"r7", "r8"},
+     "s7"},
     {"  sequence d1; @(posedge clk) a ##1 a; endsequence\n"
      "  sequence d2; @(posedge clk) a ##1 d1.triggered; endsequence\n"
      "  sequence d3; @(posedge clk) a ##2 d1.triggered; endsequence\n"

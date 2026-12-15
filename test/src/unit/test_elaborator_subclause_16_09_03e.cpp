@@ -1,13 +1,13 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <vector>
 
 #include "common/diagnostic.h"
+#include "fixture_diagnosed.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -18,10 +18,10 @@ constexpr const char* kExplicitOnly =
     "shall have its clocking event specified explicitly";
 constexpr const char* kNoClock = "has no clocking event";
 
-std::vector<Diagnostic> Elaborated(const std::string& src) {
+HandedOverDiagnostics Elaborated(const std::string& src) {
   ElabFixture f;
   ElaborateSrc(src, f);
-  return f.diag.Diagnostics();
+  return {f.diag, src};
 }
 
 void ExpectReported(const std::string& src, const char* report,
@@ -35,11 +35,12 @@ void ExpectAccepted(const std::string& src) {
   EXPECT_TRUE(Elaborated(src).empty()) << src;
 }
 
-std::ptrdiff_t ReportsOn(const std::vector<Diagnostic>& diags,
-                         const char* report, uint32_t line) {
-  return std::ranges::count_if(diags, [&](const Diagnostic& d) {
-    return d.loc.line == line && d.message.find(report) != std::string::npos;
-  });
+std::ptrdiff_t ReportsOn(const DiagnosticView& diags, const char* report,
+                         uint32_t line) {
+  return static_cast<std::ptrdiff_t>(diags.Count([&](const Diagnostic& diag) {
+    return diag.loc.line == line &&
+           diag.message.find(report) != std::string::npos;
+  }));
 }
 
 TEST(SampledValueClockReports,

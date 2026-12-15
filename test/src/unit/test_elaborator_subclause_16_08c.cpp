@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -216,12 +217,10 @@ std::string FormSource(const InstanceForm& form) {
                 FormUse(form.call));
 }
 
-size_t CountReports(const std::vector<Diagnostic>& diags, const char* message) {
-  size_t count = 0;
-  for (const auto& diag : diags) {
-    if (diag.message.find(message) != std::string::npos) ++count;
-  }
-  return count;
+size_t CountReports(const DiagnosticView& diags, const char* message) {
+  return diags.Count([&](const Diagnostic& diag) {
+    return diag.message.find(message) != std::string::npos;
+  });
 }
 
 const InstanceForm kDollarForbidden[] = {

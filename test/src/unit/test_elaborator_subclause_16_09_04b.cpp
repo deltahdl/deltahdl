@@ -3,10 +3,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_marked_reports.h"
 #include "helpers_reported_error.h"
 
@@ -30,14 +30,10 @@ std::string GlobalModule(const std::string& items) {
          items + "endmodule\n";
 }
 
-size_t ErrorsOnLine(const std::vector<Diagnostic>& diags, uint32_t line) {
-  size_t count = 0;
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError && diag.loc.line == line) {
-      ++count;
-    }
-  }
-  return count;
+size_t ErrorsOnLine(const DiagnosticView& diags, uint32_t line) {
+  return diags.Count([&](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError && diag.loc.line == line;
+  });
 }
 
 TEST(FutureGclkNesting, EachFutureFunctionIsNamedAsTheOuterOne) {

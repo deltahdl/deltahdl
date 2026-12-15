@@ -52,11 +52,9 @@ TEST(PastTicksCount, AConstantNamedCountIsJudgedByItsValue) {
 TEST(PastTicksCount, ACountInAProcedureOrFunctionIsHeldToTheRule) {
   const char* const kSrc =
       "module m;\n"
-      "  logic clk, a, x, y, z, c0, c2, i0, i2;\n"
-      "  int k;\n"
+      "  logic clk, a, x, z, c0, c2, i0, i2;\n"
       "  default clocking @(posedge clk); endclocking\n"
       "  always @(posedge clk) x <= $past(a, 0);\n"
-      "  always @(posedge clk) y <= $past(a, k);\n"
       "  always @(posedge clk) z <= $past(a, 2);\n"
       "  always_comb c0 = $past(a, 0);\n"
       "  always_comb c2 = $past(a, 2);\n"
@@ -70,7 +68,15 @@ TEST(PastTicksCount, ACountInAProcedureOrFunctionIsHeldToTheRule) {
        kSrc,
        {"x <= $past(a, 0)", "c0 = $past(a, 0)", "i0 = $past(a, 0)", "f1();"},
        {"z <= $past(a, 2)", "c2 = $past(a, 2)", "i2 = $past(a, 2)", "f2();"}});
-  ExpectMarkedReports({"a variable count", kSrc, {"y <= $past(a, k)"}, {}},
+  ExpectMarkedReports({"a variable count",
+                       "module m;\n"
+                       "  logic clk, a, y, z;\n"
+                       "  int k;\n"
+                       "  always @(posedge clk) y <= $past(a, k);\n"
+                       "  always @(posedge clk) z <= $past(a, 2);\n"
+                       "endmodule\n",
+                       {"y <= $past(a, k)"},
+                       {"z <= $past(a, 2)"}},
                       kNotConstant, "16.9.3");
 }
 

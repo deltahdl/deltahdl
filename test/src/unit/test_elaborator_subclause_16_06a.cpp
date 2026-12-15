@@ -158,7 +158,7 @@ TEST(AssertionFunctionCalls, AFunctionWithStateOrASideEffectIsReported) {
       "    return x;\n"
       "  endfunction\n"
       "  function bit keep(bit x);\n"
-      "    int n = 0;\n"
+      "    static int n = 0;\n"
       "    return x;\n"
       "  endfunction\n"
       "  function automatic bit clean(bit x);\n"
