@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 import guard_bash
@@ -21,6 +22,9 @@ GH_READS = {"issue": {"view", "list", "status"}, "pr": {"view", "list", "diff", 
 GH_API_WRITES = ("-f", "-F", "--field", "--raw-field", "--input")
 LRM_READS = {"show", "search"}
 QUIET = "/dev/null"
+WRAPPERS = {"env", "sudo", "command", "time", "nohup", "nice", "exec", "builtin"}
+HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\2[ \t]*(?:\n|$)", re.S)
+OPAQUE_TEXT = ("$(", "`", ">(", "<(")
 
 
 def option_problem(name, words):
@@ -107,8 +111,22 @@ def word_problem(words):
     return option_problem(name, rest)
 
 
+def command_words(args):
+    while args and (args[0] in shell_reader.KEYWORDS or guard_bash.ASSIGNMENT.match(args[0])):
+        args = args[1:]
+    while args and os.path.basename(args[0]) in WRAPPERS:
+        args = args[1:]
+        while args and (args[0].startswith("-") or guard_bash.ASSIGNMENT.match(args[0])):
+            args = args[1:]
+    return args
+
+
+def unexpanded(match):
+    return match.group(0).split("\n", 1)[0] + "\n" if match.group(1) else match.group(0)
+
+
 def bash_problems(command):
-    if any(mark in guard_bash.HEREDOC_BODY.sub(guard_bash.unexpanded, command) for mark in guard_bash.OPAQUE_TEXT):
+    if any(mark in HEREDOC_BODY.sub(unexpanded, command) for mark in OPAQUE_TEXT):
         return ["a command substitution or process substitution, whose command the hook cannot check: "
                 "run the inner command on its own first"]
     try:
@@ -121,7 +139,7 @@ def bash_problems(command):
             continue
         args, targets, _ = shell_reader.split_redirects(item)
         problems += [f"output written to {target}" for target in targets if target != QUIET]
-        words = guard_bash.command_words(args)
+        words = command_words(args)
         problems += [f"the environment setting {arg}" for arg in args[:len(args) - len(words)]
                      if guard_bash.ASSIGNMENT.match(arg)]
         problem = word_problem(words)

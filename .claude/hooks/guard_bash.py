@@ -32,7 +32,6 @@ COMMIT = re.compile(GIT + r"commit\b", re.M)
 PUSH = re.compile(GIT + r"push\b", re.M)
 ADD = re.compile(GIT + r"add\s+([^;&|\n<>]+)", re.M)
 GH_ISSUE = re.compile(COMMAND_START + r"gh\s+issue\s+(create|edit|view|close|reopen|comment)\b([^;&|\n]*)", re.M)
-HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\2[ \t]*(?:\n|$)", re.S)
 HEREDOC_START = re.compile(r"(?<!<)<<-?(?!<)\s*(['\"]?)([A-Za-z_]\w*)\1")
 HEREDOC = re.compile(r"\bcommit\b[^\n]*?-F\s*-[^\n]*?<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\2[ \t]*(?:\n|$)", re.S)
 MESSAGE_ARG = re.compile(r"\s-m\s*(\"(?:\\.|[^\"\\])*\"|'[^']*')")
@@ -43,7 +42,7 @@ WRITE_HINT = re.compile(
 )
 REDIRECT = re.compile(r">>?\s*[\"']?([^\s\"';&|]+)")
 TOUCHED = re.compile(r"(?:^|[\s\"'=/])((?:src|test/src)/[\w./+-]+\.\w+)")
-DELETE_HINT = re.compile(r"\brm\s|\bgit\s+rm\b|\bunlink\b")
+DELETE_HINT = re.compile(r"(?<![-\w])rm\s|\bgit\s+rm\b|\bunlink\b")
 SCOPED = re.compile(r"(?:^|[\s\"'=/:])((?:src|test/src|lib/cpp)/[\w./+-]+\.\w+)")
 OPAQUE = {"python", "python3", "perl", "ruby", "node", "sh", "bash", "zsh", "awk", "gawk", "xargs", "find", "eval",
           "source", "."}
@@ -63,13 +62,20 @@ PATCH_VALUES = {"-p": "strip", "-i": "input", "-o": "output", "-d": "directory",
                 "--input": "input", "--output": "output", "--directory": "directory", "--reject-file": "reject",
                 "-B": "prefix", "-D": "define", "-F": "fuzz", "-V": "version", "-Y": "basename", "-z": "suffix",
                 "-g": "get", "-x": "debug"}
-OPAQUE_TEXT = ("$(", "`", ">(", "<(")
-WRAPPERS = {"env", "sudo", "command", "time", "nohup", "nice", "exec", "builtin"}
 ASSIGNMENT = re.compile(r"^\w+=")
+UNKNOWN = "$"
+RUNNERS = {
+    "env": ({"-u", "-C", "-P"}, 0), "sudo": ({"-u", "-g", "-C", "-D", "-h", "-p", "-R", "-T", "-U"}, 0),
+    "command": (set(), 0), "builtin": (set(), 0), "nohup": (set(), 0), "setsid": (set(), 0),
+    "time": ({"-f", "-o"}, 0), "nice": ({"-n"}, 0), "exec": ({"-a"}, 0), "caffeinate": ({"-t", "-w"}, 0),
+    "stdbuf": ({"-i", "-o", "-e"}, 0), "timeout": ({"-k", "-s"}, 1), "gtimeout": ({"-k", "-s"}, 1),
+}
+CONTAINERS = {"docker", "podman"}
 SED_IN_PLACE = re.compile(r"^-(?:i|-in-place|[a-zA-Z]*i)")
 SED_SCRIPTS = {"-e", "-f", "--expression", "--file"}
 WHOLE_PATH = {"mv", "tee", "rm", "unlink"}
 GIT_WHOLE_PATH = {"mv", "rm", "checkout", "restore", "update-index"}
+WRITERS = WHOLE_PATH | OPAQUE | {"git", "patch", "cp", "sed", "clang-format"}
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.M)
 REMOVED_TEST = re.compile(r"^-\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,\s*(\w+)", re.M)
 ADDED_TEST = re.compile(r"^\+\s*TEST(?:_F|_P)?\(\s*(\w+)\s*,\s*(\w+)", re.M)
@@ -420,13 +426,15 @@ def text_scope_paths(command):
     return sorted(paths)
 
 
-def command_words(args):
+def program_words(args):
     while args and (args[0] in shell_reader.KEYWORDS or ASSIGNMENT.match(args[0])):
         args = args[1:]
-    while args and os.path.basename(args[0]) in WRAPPERS:
+    while args and os.path.basename(args[0]) in RUNNERS:
+        valued, positional = RUNNERS[os.path.basename(args[0])]
         args = args[1:]
         while args and (args[0].startswith("-") or ASSIGNMENT.match(args[0])):
-            args = args[1:]
+            args = args[2 if args[0] in valued else 1:]
+        args = args[positional:]
     return args
 
 
@@ -447,15 +455,17 @@ def moved(cwd, target):
 
 
 class Shell:
-    def __init__(self, command, cwd, root):
-        self.root = Path(os.path.normpath(root))
-        self.states = {(Path(os.path.normpath(cwd)), "any")}
-        self.seen = {cwd for cwd, _ in self.states}
+    def __init__(self, cwds, seen, root):
+        self.root = root
+        self.states = {(cwd, "any") for cwd in cwds}
+        self.seen = set(seen)
         self.groups = []
         self.operator = ";"
         self.cwds = set()
         self.fed = []
-        self.bodies = iter([match.group(3) for match in HEREDOC_BODY.finditer(command)])
+
+    def inside(self):
+        return Shell({cwd for cwd, _ in self.running()}, self.seen, self.root)
 
     def running(self):
         return {state for state in self.states if state[1] != GATES.get(self.operator)}
@@ -475,8 +485,9 @@ class Shell:
     def step(self, words, inputs, negated):
         running = self.running()
         self.cwds = {cwd for cwd, _ in running}
-        self.fed = [("text", next(self.bodies, None)) if operator in ("<<", "<<-") else
-                    ("text" if operator == "<<<" else "file", word) for operator, word in inputs]
+        self.fed = [("text", None if word.nested else word.body) if operator in shell_reader.HEREDOCS else
+                    ("text", None if "$" in word else word) if operator == "<<<" else
+                    ("file", word) for operator, word in inputs]
         name = os.path.basename(words[0]) if words else ""
         after = {(cwd, "any") for cwd in self.cwds}
         if name in SHELL_CHANGES and self.cwds:
@@ -630,8 +641,10 @@ def destinations(words, targets, shell):
         return targets
     name, rest = os.path.basename(words[0]), words[1:]
     paths = [word for word in rest if not word.startswith("-")]
-    if name in OPAQUE:
-        return None
+    if name in OPAQUE or "$" in words[0]:
+        return targets + [UNKNOWN]
+    if name in CONTAINERS:
+        return targets + [UNKNOWN for word in rest if os.path.basename(word) in WRITERS]
     if name == "git":
         return targets + git_destinations(rest, shell)
     if name == "patch":
@@ -659,35 +672,32 @@ def scope_path(path, cwd, root):
     return None
 
 
-def segments(shell, tokens):
+def writes(shell, tokens):
     for item in shell_reader.items(tokens):
         if isinstance(item, str):
             shell.follow(item)
         elif item:
+            for inner in [tokens for word in item for tokens in word.nested]:
+                yield from writes(shell.inside(), inner)
             args, targets, inputs = shell_reader.split_redirects(item)
-            words = command_words(args)
+            words = program_words(args)
             shell.step(words, inputs, "!" in args)
-            yield destinations(words, targets, shell)
-
-
-def unexpanded(match):
-    return match.group(0).split("\n", 1)[0] + "\n" if match.group(1) else match.group(0)
+            yield shell, destinations(words, targets, shell)
 
 
 def written_scope_paths(command, cwd, root):
-    if any(mark in HEREDOC_BODY.sub(unexpanded, command) for mark in OPAQUE_TEXT):
-        return text_scope_paths(command)
+    reader, guessed = shell_reader.Reader(command), False
     try:
-        tokens = shell_reader.read(command)
+        reader.tokens()
     except ValueError:
-        return text_scope_paths(command)
-    shell = Shell(command, cwd, root)
-    found, guessed = set(), False
-    for written in segments(shell, tokens):
-        if written is None or any("$" in path for path in written):
-            guessed = True
-            written = [path for path in written or [] if "$" not in path]
-        found |= shell.scoped(written)
+        guessed = True
+    start, found = Path(os.path.normpath(cwd)), set()
+    for shell, written in writes(Shell({start}, {start}, Path(os.path.normpath(root))), reader.outer):
+        guessed = guessed or any("$" in path for path in written)
+        found |= shell.scoped([path for path in written if "$" not in path])
+    unresolved = {path for path in found if path.endswith(UNRESOLVED)}
+    if unresolved and any(token.nested for token in reader.outer):
+        found, guessed = found - unresolved, True
     return sorted(found | set(text_scope_paths(command)) if guessed else found, key=lambda path: (len(path), path))
 
 
