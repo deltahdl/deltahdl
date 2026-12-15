@@ -5,8 +5,10 @@
 #include <vector>
 
 #include "fixture_vpi_run.h"
+#include "helpers_captured_output.h"
 #include "helpers_dpi_c_binding.h"
 #include "helpers_dpi_scope_names.h"
+#include "simulator/sim_context.h"
 #include "simulator/vpi_user.h"
 
 using namespace delta;
@@ -146,9 +148,13 @@ int ReadTheVlogInfo() {
 }
 
 TEST_F(VpiFromADesignsImport, ANoncontextImportPrintsAndFlushes) {
+  vpi_.ConnectOutputChannel(&f_.ctx.Log().Out());
+  CaptureStdout();
   RunImport("", &PrintAndFlush);
+  vpi_.ConnectOutputChannel(nullptr);
+  const std::string kOut = GetCapturedStdout();
   EXPECT_EQ(SeenInC(), (std::vector<long long>{2, 4, 0}));
-  EXPECT_EQ(vpi_.LogFileFlushed(), "a5b12;");
+  EXPECT_NE(kOut.find("a5b12;"), std::string::npos);
 }
 
 TEST_F(VpiFromADesignsImport, ANoncontextImportUsesAChannel) {

@@ -14,7 +14,6 @@ struct VpiChannelState {
   std::string log_file_buffer;
   std::string log_file_flushed;
   std::ostream* run_output = nullptr;
-  bool flush_should_fail = false;
 
   std::unordered_map<std::string, PLI_UINT32> mcd_open_files;
   PLI_UINT32 mcd_allocated_channels = 0;

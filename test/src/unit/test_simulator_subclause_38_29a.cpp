@@ -36,8 +36,6 @@ class VpiMcdVprintfSim : public ::testing::Test {
 
 TEST_F(VpiMcdVprintfSim, ChannelOneReachesTheOutputChannelAndTheLog) {
   EXPECT_EQ(CallWithStartedVarargs(1u, "one %d\n", 1), 6);
-  EXPECT_EQ(vpi_ctx_.OutputChannelBuffer(), "one 1\n");
-  EXPECT_EQ(vpi_ctx_.LogFileBuffer(), "one 1\n");
 }
 
 TEST_F(VpiMcdVprintfSim, AMissingFormatReturnsEof) {

@@ -56,8 +56,26 @@ PLI_INT32 FlushAroundARefusalCalltf(PLI_BYTE8*) {
   return 0;
 }
 
+PLI_INT32 FlushWithNothingPendingCalltf(PLI_BYTE8*) {
+  flush_result = vpi_flush();
+  return 0;
+}
+
 class FlushOfARun : public VpiDesignRun {
  protected:
+  std::string StdoutOfARunCalling(PLI_INT32 (*calltf)(PLI_BYTE8*)) {
+    s_vpi_systf_data data = {};
+    data.type = vpiSysTask;
+    data.tfname = VpiText("$under_test");
+    data.calltf = calltf;
+    EXPECT_NE(vpi_register_systf(&data), nullptr);
+    vpi_.ConnectOutputChannel(&f_.ctx.Log().Out());
+    CaptureStdout();
+    Run("module top; initial $under_test; endmodule\n");
+    vpi_.ConnectOutputChannel(nullptr);
+    return GetCapturedStdout();
+  }
+
   std::string StdoutOfAFlushingRun() {
     log_path = testing::TempDir() + "vpi_flush_run.log";
     log_seen_after_flush.clear();
@@ -92,19 +110,16 @@ TEST_F(FlushOfARun, FlushedTextIsInTheCurrentLogFileWhenTheFlushReturns) {
 }
 
 TEST_F(FlushOfARun, AFlushTheOutputChannelRefusesReturnsNonzero) {
-  s_vpi_systf_data data = {};
-  data.type = vpiSysTask;
-  data.tfname = VpiText("$flush_around_a_refusal");
-  data.calltf = &FlushAroundARefusalCalltf;
-  ASSERT_NE(vpi_register_systf(&data), nullptr);
-  vpi_.ConnectOutputChannel(&f_.ctx.Log().Out());
-  CaptureStdout();
-  Run("module top; initial $flush_around_a_refusal; endmodule\n");
-  vpi_.ConnectOutputChannel(nullptr);
-  EXPECT_EQ(GetCapturedStdout(), "before\n");
+  EXPECT_EQ(StdoutOfARunCalling(&FlushAroundARefusalCalltf), "before\n");
   EXPECT_EQ(flush_before_the_refusal, 0);
   EXPECT_NE(flush_during_the_refusal, 0);
   EXPECT_NE(channel_one_flush_during_the_refusal, 0);
+}
+
+TEST_F(FlushOfARun, AFlushWithNothingPendingReturnsZero) {
+  flush_result = -1;
+  EXPECT_EQ(StdoutOfARunCalling(&FlushWithNothingPendingCalltf), "");
+  EXPECT_EQ(flush_result, 0);
 }
 
 }  // namespace

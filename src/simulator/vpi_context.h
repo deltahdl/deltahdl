@@ -137,17 +137,6 @@ class VpiContext {
   void WriteLogFile(std::string_view text);
 
   void ConnectOutputChannel(std::ostream* out);
-  const std::string& OutputChannelBuffer() const {
-    return channels_.output_channel_buffer;
-  }
-  const std::string& LogFileBuffer() const { return channels_.log_file_buffer; }
-  const std::string& OutputChannelFlushed() const {
-    return channels_.output_channel_flushed;
-  }
-  const std::string& LogFileFlushed() const {
-    return channels_.log_file_flushed;
-  }
-  void SetFlushShouldFail(bool fail) { channels_.flush_should_fail = fail; }
 
   PLI_UINT32 McdOpen(const std::string& filename);
 

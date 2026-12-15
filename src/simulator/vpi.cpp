@@ -330,7 +330,6 @@ void VpiContext::ConnectOutputChannel(std::ostream* out) {
 }
 
 int VpiContext::Flush() {
-  if (channels_.flush_should_fail) return 1;
   if (channels_.run_output != nullptr) {
     channels_.run_output->flush();
     if (channels_.run_output->fail()) {

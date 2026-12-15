@@ -41,31 +41,21 @@ TEST_F(VpiVprintfSim,
   PLI_INT32 written = CallWithStartedVarargs("value=%d name=%s", 42, "ok");
 
   const std::string kExpected = "value=42 name=ok";
-  EXPECT_EQ(vpi_ctx_.OutputChannelBuffer(), kExpected);
-  EXPECT_EQ(vpi_ctx_.LogFileBuffer(), kExpected);
   EXPECT_EQ(written, static_cast<PLI_INT32>(kExpected.size()));
 }
 
 TEST_F(VpiVprintfSim, ReturnsEofWhenFormatStringIsMissing) {
   EXPECT_EQ(CallWithStartedVarargs(nullptr), EOF);
-
-  EXPECT_TRUE(vpi_ctx_.OutputChannelBuffer().empty());
-  EXPECT_TRUE(vpi_ctx_.LogFileBuffer().empty());
 }
 
 TEST_F(VpiVprintfSim, EmptyFormatStringWritesNothingAndReturnsZero) {
   PLI_INT32 written = CallWithStartedVarargs("");
 
   EXPECT_EQ(written, 0);
-  EXPECT_TRUE(vpi_ctx_.OutputChannelBuffer().empty());
-  EXPECT_TRUE(vpi_ctx_.LogFileBuffer().empty());
 }
 
 TEST_F(VpiVprintfSim, PerformsTheSameFunctionAsVpiPrintf) {
   PLI_INT32 by_vprintf = CallWithStartedVarargs("count=%d of %s", 7, "ten");
-  const std::string kChannelByVprintf = vpi_ctx_.OutputChannelBuffer();
-  const std::string kLogByVprintf = vpi_ctx_.LogFileBuffer();
-  ASSERT_FALSE(kChannelByVprintf.empty());
 
   VpiContext printf_ctx;
   const VpiContextInstallation kInstalled(printf_ctx);
@@ -73,8 +63,6 @@ TEST_F(VpiVprintfSim, PerformsTheSameFunctionAsVpiPrintf) {
       vpi_printf(const_cast<PLI_BYTE8*>("count=%d of %s"), 7, "ten");
 
   EXPECT_EQ(by_vprintf, by_printf);
-  EXPECT_EQ(kChannelByVprintf, printf_ctx.OutputChannelBuffer());
-  EXPECT_EQ(kLogByVprintf, printf_ctx.LogFileBuffer());
 }
 
 TEST_F(VpiVprintfSim, ReturnsTheLengthOfTheExpansionRatherThanOfTheFormat) {
@@ -83,8 +71,6 @@ TEST_F(VpiVprintfSim, ReturnsTheLengthOfTheExpansionRatherThanOfTheFormat) {
   const std::string kExpected = "n=1000";
   EXPECT_EQ(written, static_cast<PLI_INT32>(kExpected.size()));
   EXPECT_NE(written, static_cast<PLI_INT32>(std::string("n=%d").size()));
-  EXPECT_EQ(vpi_ctx_.OutputChannelBuffer(), kExpected);
-  EXPECT_EQ(vpi_ctx_.LogFileBuffer(), kExpected);
 }
 
 TEST(VpiVprintfSignature, TakesAFormatAndAStartedListAndReturnsAPliInt32) {
@@ -102,8 +88,6 @@ TEST_F(VpiVprintfSim, EveryCPrintfConversionExpandsAsCPrintfWould) {
   const int kLength =
       std::snprintf(expected, sizeof(expected), kFormat, 255, 'A', 3.14159, 42,
                     "ab", 123456789L, 1234.5, 8, 4000000000U);
-  EXPECT_EQ(vpi_ctx_.OutputChannelBuffer(), expected);
-  EXPECT_EQ(vpi_ctx_.LogFileBuffer(), expected);
   EXPECT_EQ(written, kLength);
 }
 

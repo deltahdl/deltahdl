@@ -4,6 +4,7 @@
 
 #include "helpers_captured_output.h"
 #include "helpers_run_files.h"
+#include "simulator/sim_context.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
 
@@ -129,19 +130,18 @@ TEST_F(McdCloseInARun, OneCallClosesAVpiChannelAndADesignChannel) {
 
 TEST_F(McdCloseInARun, ChannelOneStaysOpenAndWorking) {
   RegisterTask("$close", &CloseWithChannelOne);
+  vpi_.ConnectOutputChannel(&f_.ctx.Log().Out());
   CaptureStdout();
-  Run("module top; initial begin $close; $display(\"display-after\"); end\n"
-      "endmodule\n");
+  Run("module top; initial begin\n"
+      "  $log(\"run.log\"); $close; $display(\"display-after\");\n"
+      "end endmodule\n");
+  vpi_.ConnectOutputChannel(nullptr);
   const std::string kOut = GetCapturedStdout();
   EXPECT_EQ(results.first, 1u);
   EXPECT_EQ(results.second, 1u);
   EXPECT_EQ(FileText("v.txt"), "before\n");
-  EXPECT_NE(kOut.find("display-after"), std::string::npos);
-  EXPECT_NE((vpi_.OutputChannelBuffer() + vpi_.OutputChannelFlushed())
-                .find("one-after"),
-            std::string::npos);
-  EXPECT_NE((vpi_.LogFileBuffer() + vpi_.LogFileFlushed()).find("one-after"),
-            std::string::npos);
+  EXPECT_EQ(kOut, "one-after\ndisplay-after\n");
+  EXPECT_EQ(FileText("run.log"), "one-after\ndisplay-after\n");
 }
 
 TEST_F(McdCloseInARun, OnlyTheChannelWithoutAFileComesBack) {

@@ -5,7 +5,9 @@
 #include <sstream>
 #include <string>
 
+#include "helpers_captured_output.h"
 #include "helpers_run_files.h"
+#include "simulator/sim_context.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
 
@@ -44,6 +46,7 @@ class FlushOfAFopenedFile : public RunFilesRun {
     vpi_mcd_printf(1u, VpiText("tool\n"));
     run_flush_result = vpi_mcd_flush(1u | kMcd);
     vpi_text_after_flush = TextNow("v.txt");
+    text_after_flush = TextNow("run.log");
     return 0;
   }
 
@@ -83,12 +86,15 @@ TEST_F(FlushOfAFopenedFile, ItsTextIsInTheFile) {
 
 TEST_F(FlushOfAFopenedFile, ChannelOneAndAUserChannelAreFlushedInOneCall) {
   RegisterTask("$flush_both", &FlushWithChannelOne);
-  Run("module top; initial $flush_both; endmodule\n");
+  vpi_.ConnectOutputChannel(&f_.ctx.Log().Out());
+  CaptureStdout();
+  Run("module top; initial begin $log(\"run.log\"); $flush_both; end\n"
+      "endmodule\n");
+  vpi_.ConnectOutputChannel(nullptr);
+  EXPECT_EQ(GetCapturedStdout(), "tool\n");
   EXPECT_EQ(run_flush_result, 0);
   EXPECT_EQ(vpi_text_after_flush, "user");
-  EXPECT_TRUE(vpi_.OutputChannelBuffer().empty());
-  EXPECT_TRUE(vpi_.LogFileBuffer().empty());
-  EXPECT_NE(vpi_.OutputChannelFlushed().find("tool"), std::string::npos);
+  EXPECT_EQ(text_after_flush, "tool\n");
 }
 
 TEST_F(FlushOfAFopenedFile, OneCallFlushesEveryFileItsDescriptorNames) {

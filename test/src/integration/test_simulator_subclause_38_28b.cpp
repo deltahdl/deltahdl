@@ -140,22 +140,22 @@ TEST_F(PrintInARun, ADesignMcdOredWithAVpiMcdWritesBothFiles) {
 
 TEST_F(PrintInARun, AnFdFromTheDesignIsWrittenNowhere) {
   RegisterTask("$print", &PrintToAnFd);
+  vpi_.ConnectOutputChannel(&f_.ctx.Log().Out());
   CaptureStdout();
   Run("module top; integer fd;\n"
       "  initial begin\n"
+      "    $log(\"run.log\");\n"
       "    fd = $fopen(\"fd.txt\", \"w\");\n"
       "    $print;\n"
       "    $fclose(fd);\n"
       "  end\n"
       "endmodule\n");
+  vpi_.ConnectOutputChannel(nullptr);
   const std::string kOut = GetCapturedStdout();
   EXPECT_EQ(FileText("fd.txt"), "");
   EXPECT_EQ(FileText("v.txt"), "");
   EXPECT_EQ(kOut.find("stray-fd"), std::string::npos);
-  EXPECT_EQ((vpi_.OutputChannelBuffer() + vpi_.OutputChannelFlushed() +
-             vpi_.LogFileBuffer() + vpi_.LogFileFlushed())
-                .find("stray-fd"),
-            std::string::npos);
+  EXPECT_EQ(FileText("run.log").find("stray-fd"), std::string::npos);
 }
 
 TEST_F(PrintInARun, ChannelOneReachesTheCurrentLogFile) {
