@@ -34,14 +34,14 @@ caller of it has been read.
 raise, a non-zero exit or a report that reaches whoever must act, after at most a bounded retry \
 with backoff; never a swallowed error, a fallback value, a skipped item, or a detour to another \
 command that depends on the same broken thing.
-- One whole group per push: its first issue, the other open issues of its subclause and every open \
-issue whose fix goes through code the first issue's fix changes, each issue's work in commits of \
-its own naming it with Refs #N. A group whose first issue is labelled 'dead code' is sized by \
-tracing rather than bounded by a subclause or clause label: open 'dead code' issues join in list \
-order while the group stays cheap and safe, those deleting definitions only tests use joining \
-freely and those editing code deltahdl still runs or needing new tests that run a design weighing \
-heavily; it grows after a clean run and shrinks after a red one, and push_state.md records its \
-issues and why.
+- One whole group per push, as many issues as it can safely hold, each issue's work in commits of \
+its own naming it with Refs #N. Every group is sized by tracing, whatever its issues' labels, and \
+no subclause or clause label bounds it: beside its first issue and every open issue of the run \
+whose fix goes through code the first issue's fix changes, the run's other open issues join in \
+list order while the group stays cheap and safe, those whose fix changes no code deltahdl runs \
+joining freely and those editing code deltahdl still runs or needing new tests that run a design \
+weighing heavily; it grows after a clean run and shrinks after a red one, and push_state.md \
+records its issues and why.
 - A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
 it, each shown whole since the last compaction; the commit uses the declaration up, so the next \
 change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: \
@@ -105,8 +105,8 @@ For this issue:
 corrects, listing every case that fix corrects. Split an issue holding two, so that together they \
 list every case; merge one that repeats another open issue.
 - A case of the rule in hand goes on the issue of its problem. A finding joins the push only when \
-it falls under the named issue's subclause or its fix goes through code the named issue's fix \
-changes; every other finding is filed.
+its fix goes through code the fixes of the group's chosen issues change; every other finding is \
+filed.
 - A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE \
 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an \
 issue about deltahdl itself carries neither. An issue about Claude's own memories, hooks, skills \

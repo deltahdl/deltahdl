@@ -27,16 +27,19 @@ END_CHECK_ERRORS = (
 )
 
 GROUPING = (
-    "Before solving, group the listed issues: a group holds the first issue, the other issues of"
-    " its subclause, and every issue whose fix goes through code the first issue's fix changes."
-    " When the first issue is labelled 'dead code', no subclause or clause label bounds its group:"
-    " trace the open 'dead code' issues in list order and add each while the group stays cheap and"
-    " safe. One whose definitions only tests use, those tests deleted or switched to a function"
-    " deltahdl calls, joins freely; one whose fix edits code deltahdl still runs, or needs new"
-    " tests that run a design, weighs heavily; one sharing source or test files with the group is"
-    " preferred. Let the next group grow after a clean run and shrink after a red one, and write"
-    " each group's issues and the reason for its size in push_state.md. A finding beyond that is"
-    " filed, not joined. Take the first group."
+    "Before solving, choose the group: as many issues as one push can safely hold, whatever their"
+    " labels. It holds the first issue, every listed issue whose fix goes through code the first"
+    " issue's fix changes, and every other listed issue that tracing shows it has room for: trace"
+    " them in list order and add each while the group stays cheap and safe. No subclause or clause"
+    " label bounds it, so where the list shows one clause at a time, trace on into the clauses it"
+    " will show next, leaving out a clause with an open Reconcile issue. An issue whose fix changes"
+    " no code deltahdl runs, because it removes definitions only tests use (those tests deleted or"
+    " switched to a function deltahdl calls) or touches only scripts or prose, joins freely; one"
+    " whose fix edits code deltahdl still runs, or needs new tests that run a design, weighs"
+    " heavily; one sharing source or test files with the group is preferred. Let the next group"
+    " grow after a clean run and shrink after a red one, and write each group's issues and the"
+    " reason for its size in push_state.md. A finding joins only when its fix goes through code the"
+    " group's fixes change, and is otherwise filed."
 )
 PUSHING = (
     "Push the whole group at once, each issue's work in commits of its own naming it with Refs #N,"
@@ -113,11 +116,12 @@ DESCRIPTIONS = {
         " them. Work them in that order. An issue that carries any label is not this loop's work."
     ),
     "byissue": (
-        "Work issue #{X}: as a Reconcile issue when it is one, and otherwise as one group holding"
-        " #{X}, the open issues of its subclause (or, when #{X} is labelled 'dead code', the open"
-        " 'dead code' issues traced and chosen as a dead-code group is sized), and the open issues"
-        " whose fix goes through code #{X}'s fix changes; a finding beyond that is filed, not"
-        " joined. No other issue is this loop's work."
+        "Work issue #{X}: as a Reconcile issue when it is one, and otherwise as the first issue of"
+        " one group. The list that group is chosen from holds the open issues that carry every"
+        " label #{X} does, clause labels (§N or Annex X) aside, or no label when #{X} carries none,"
+        " ordered as the byissuefloor form orders them. Record each issue chosen with python3"
+        " .claude/hooks/autopilot.py group. Once the group is closed, no other issue is this loop's"
+        " work."
     ),
 }
 
@@ -185,8 +189,8 @@ def loop_text(form: str, args: argparse.Namespace) -> str:
     number = args.issue if form == "byissue" else args.floor
     parts = [DESCRIPTIONS[form].replace("{X}", str(number or "")).replace("{L}", args.label or "")]
     if form != "byissue":
-        parts += [RECONCILE, GROUPING]
-    parts.append(PUSHING)
+        parts.append(RECONCILE)
+    parts += [GROUPING, PUSHING]
     parts += [
         f"An issue labelled '{label}' is left to a person, whatever else it carries."
         for label in args.skip_label

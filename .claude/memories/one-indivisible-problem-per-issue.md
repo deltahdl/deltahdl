@@ -1,11 +1,11 @@
 ---
 name: one-indivisible-problem-per-issue
-description: "An issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix corrects, listing every case that fix corrects. A problem is not a rule, and one rule can hold several. An issue holding two problems is split, and issues holding one problem are merged. Separate issues of one subclause or one code path still share a group, and 'dead code' issues are grouped by tracing."
+description: "An issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix corrects, listing every case that fix corrects. A problem is not a rule, and one rule can hold several. An issue holding two problems is split, and issues holding one problem are merged. Separate issues still share a push, in a group sized by tracing."
 metadata:
   node_type: memory
   type: feedback
   originSessionId: 86699205-8167-4d43-95d1-668dd7cf1a13
-  modified: 2026-12-12T18:21:07.922Z
+  modified: 2026-12-15T10:21:51.000Z
 ---
 
 # One indivisible problem per issue
@@ -23,8 +23,8 @@ This holds when filing and when reading:
 - Open issues found holding one problem are merged into the lowest-numbered of them, and the others are closed as duplicates of it.
 - The tracker that counts them (#3640 and its like) is adjusted to match.
 
-An issue holds one problem, and a push carries one whole group of issues ([a-push-closes-at-least-one-issue](a-push-closes-at-least-one-issue.md)). An issue split off from the work in hand, or filed during it, stays in the group when it falls under the named issue's subclause (never the test for a `dead code` group, which is chosen by tracing) or its fix goes through code the named issue's fix changes ([a-finding-joins-the-push-or-is-filed](a-finding-joins-the-push-or-is-filed.md)). Splitting divides the tracker's records, never the work.
+An issue holds one problem, and a push carries one whole group of issues ([a-push-closes-at-least-one-issue](a-push-closes-at-least-one-issue.md)). An issue split off from the work in hand, or filed during it, stays in the group when its fix goes through code the fixes of the group's chosen issues change ([a-finding-joins-the-push-or-is-filed](a-finding-joins-the-push-or-is-filed.md)). Splitting divides the tracker's records, never the work.
 
 **Why:** An issue holding two problems never closes cleanly: it sits open while one is fixed, its title says less than its body, and nothing in the tracker says which is left. An issue holding one case of a problem closes too soon: its fix reaches that case, and the other cases the same fix should reach, on record nowhere, surface later as a chain of issues. Measuring an issue by the rule mixes the two: a rule holding several problems becomes an issue that never closes cleanly, and cutting it down to what fits in a push divides it by size rather than by what is wrong.
 
-**How to apply:** Ask of each finding what deltahdl gets wrong and which fix corrects it. Where an open issue holds that problem, add the finding to it as a case. Where none does, list every case of the rule, see which problem each falls in, and open an issue for each problem not yet on record. Two symptoms of one defect stay together: a split divides problems, not file lists. When splitting or filing during the work, a new issue related to the group's named issue stays in the group, its fix and tests going in the group's push in commits of its own; any other is worked in a group of its own.
+**How to apply:** Ask of each finding what deltahdl gets wrong and which fix corrects it. Where an open issue holds that problem, add the finding to it as a case. Where none does, list every case of the rule, see which problem each falls in, and open an issue for each problem not yet on record. Two symptoms of one defect stay together: a split divides problems, not file lists. When splitting or filing during the work, a new issue related to the group stays in it, its fix and tests going in the group's push in commits of its own; any other is worked in a group of its own.

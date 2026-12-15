@@ -29,6 +29,12 @@ def test_the_loop_says_which_issues_it_works(
     assert expected in autopilot.loop_text(form, options(**given))
 
 
+@pytest.mark.parametrize("form", sorted(autopilot.DESCRIPTIONS))
+def test_every_form_sizes_its_groups_by_tracing(form: str) -> None:
+    given = options(issue=7, floor=7, label="memories")
+    assert autopilot.GROUPING in autopilot.loop_text(form, given)
+
+
 def test_one_named_issue_has_no_loop_to_drop() -> None:
     assert "dropped its loop" not in autopilot.loop_text("byissue", options(issue=7, no_loop=True))
 

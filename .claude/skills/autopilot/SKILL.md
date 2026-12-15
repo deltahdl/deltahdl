@@ -28,7 +28,7 @@ Keep `<scratchpad>/push_state.md` current: what each pending push holds (its fil
 3. Run `python3 .claude/hooks/autopilot.py show --scratch <scratchpad>`. When it reports no work left, run its `stop` and report that autopilot ended.
 4. Begin the first issue the form names, or under `byissue` its issue.
 
-When an issue joins a `byissue` group, or a `--no-loop` run chooses its group, record it with `python3 .claude/hooks/autopilot.py group --scratch <scratchpad> N…`. The end check then waits until every recorded issue is closed or carries a skipped label.
+When a `byissue` or `--no-loop` run chooses its group, or an issue joins that group later, record each issue with `python3 .claude/hooks/autopilot.py group --scratch <scratchpad> N…`. The end check then waits until every recorded issue is closed or carries a skipped label.
 
 ## Reconcile issues
 
@@ -42,7 +42,11 @@ An issue titled `Reconcile deltahdl against <section> of IEEE 1800-2023 (<title>
 
 ## Other issues
 
-They are never solved alongside a Reconcile issue. A group holds its first issue, the other open issues of that issue's subclause, and every open issue whose fix goes through code the first issue's fix changes; a finding beyond that is filed, not joined (`.claude/memories/a-finding-joins-the-push-or-is-filed.md`). When the first issue is labelled `dead code`, no subclause or clause label bounds the group; it is sized by tracing. Trace the open `dead code` issues in list order and add each while the group stays cheap and safe: one whose definitions only tests use, those tests deleted or switched to a function deltahdl calls, joins freely; one whose fix edits code deltahdl still runs, or needs new tests that run a design, weighs heavily; one sharing source or test files with the group is preferred. The next group grows after a clean run and shrinks after a red one. Write each group's issues and the reason for its size in `<scratchpad>/push_state.md`; under a looping form do not record it with `autopilot.py group`, whose end check would then stop the loop once that group closes.
+They are never solved alongside a Reconcile issue. Every form groups them the same way, whatever their labels: a group takes as many issues as one push can safely hold, and it is sized by tracing, never bounded by a subclause or a clause label. It holds its first issue and every issue of the form's list whose fix goes through code the first issue's fix changes. Then trace the rest of the list in order and add each while the group stays cheap and safe: one whose fix changes no code deltahdl runs, because it removes definitions only tests use (those tests deleted or switched to a function deltahdl calls) or touches only scripts or prose, joins freely; one whose fix edits code deltahdl still runs, or needs new tests that run a design, weighs heavily; one sharing source or test files with the group is preferred. The next group grows after a clean run and shrinks after a red one.
+
+Two forms need more than their list shows. `bysubclause` and `byclause` list one clause at a time, so the tracing goes on into the clauses they will list next, leaving out a clause with an open Reconcile issue. `byissue` has no list, so its group is chosen from the open issues that carry every label its issue does, clause labels aside, or no label when its issue has none, ordered as `byissuefloor` orders them.
+
+A finding joins the group only when its fix goes through code the fixes of the group's chosen issues change, and is otherwise filed (`.claude/memories/a-finding-joins-the-push-or-is-filed.md`). Write each group's issues and the reason for its size in `<scratchpad>/push_state.md`; under a looping form do not record it with `autopilot.py group`, whose end check would then stop the loop once that group closes.
 
 Fix each issue of the group for every case of its problem, test first (`fixing-a-problem-in-full.md`, `searching-for-a-test-before-adding-one.md`), each issue's work in commits of its own naming it with `Refs #N` and no closing keyword. Push the whole group at once, as soon as every issue in it has its fix and tests written (`a-push-closes-at-least-one-issue.md`). Keep at most that one group's changes unpushed in the tree.
 
