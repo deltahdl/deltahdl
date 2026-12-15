@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -43,7 +44,8 @@ class LibraryMap {
   bool TagCompilationUnit(
       CompilationUnit& cu,
       const std::function<std::string_view(SourceLoc)>& file_holding,
-      const std::function<std::string(std::string_view)>& canonical,
+      const std::function<std::string(std::string_view, std::error_code&)>&
+          canonical,
       DiagEngine& diag) const;
 
   std::vector<std::string_view> LibraryDeclarationOrder() const;
@@ -81,6 +83,6 @@ class LibraryMap {
                                std::vector<std::string>* errors);
 };
 
-std::string CanonicalSourcePath(std::string_view file);
+std::string CanonicalSourcePath(std::string_view file, std::error_code& ec);
 
 }  // namespace delta

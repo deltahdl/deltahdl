@@ -144,10 +144,7 @@ void ForeignCodeLocator::SetRoot(std::string_view directory) {
 bool ForeignCodeLocator::HasRoot() const { return !root_.empty(); }
 
 std::string ForeignCodeLocator::Root() const {
-  if (HasRoot()) return root_;
-  std::error_code ec;
-  const std::filesystem::path kCwd = std::filesystem::current_path(ec);
-  return ec ? std::string(".") : kCwd.string();
+  return HasRoot() ? root_ : std::filesystem::current_path().string();
 }
 
 std::string ForeignCodeLocator::Resolve(std::string_view path) const {

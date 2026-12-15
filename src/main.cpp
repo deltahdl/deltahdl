@@ -8,14 +8,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -25,6 +23,7 @@
 #include "common/source_mgr.h"
 #include "common/whole_file.h"
 #include "driver/cli_options.h"
+#include "driver/library_maps.h"
 #include "driver/precompile_run.h"
 #include "driver/protect_license_libraries.h"
 #include "driver/source_units.h"
@@ -168,24 +167,6 @@ void DumpIr(const delta::RtlirDesign* design) {
               << " assigns, " << mod->processes.size() << " processes, "
               << mod->children.size() << " children\n";
   }
-}
-
-bool LoadLibraryMaps(const delta::CliOptions& opts,
-                     delta::SourceManager& src_mgr,
-                     delta::LibraryMap& lib_map) {
-  lib_map.ResolvePositionsAgainst(src_mgr);
-  std::vector<std::string> map_files = opts.library_map_files;
-  std::error_code ec;
-  if (map_files.empty() && std::filesystem::is_regular_file("lib.map", ec)) {
-    map_files.emplace_back("lib.map");
-  }
-  for (const auto& map_file : map_files) {
-    std::vector<std::string> errors;
-    bool loaded = lib_map.LoadMapFile(map_file, &errors);
-    for (const auto& err : errors) std::cerr << "error: " << err << "\n";
-    if (!loaded) return false;
-  }
-  return true;
 }
 
 bool TagDesignElementLibraries(delta::CompilationUnit& cu,
@@ -587,7 +568,7 @@ int main(int argc, char* argv[]) {
   if (RanStandaloneMode(opts, src_mgr, diag, mode_status)) return mode_status;
 
   delta::LibraryMap lib_map;
-  if (!LoadLibraryMaps(opts, src_mgr, lib_map)) return 1;
+  if (!delta::LoadLibraryMaps(opts, src_mgr, lib_map)) return 1;
 
   delta::ProtectLicenseLibraries licenses;
   if (opts.compilation_unit_per_file) {

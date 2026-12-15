@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -48,6 +49,9 @@ struct MappedUnit {
     return map.TagCompilationUnit(
         *unit,
         [this](SourceLoc loc) { return SourceFileHoldingLine(pp, loc.line); },
-        [](std::string_view file) { return "rtl/" + std::string(file); }, diag);
+        [](std::string_view file, std::error_code&) {
+          return "rtl/" + std::string(file);
+        },
+        diag);
   }
 };

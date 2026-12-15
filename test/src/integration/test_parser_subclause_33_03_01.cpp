@@ -11,8 +11,17 @@
 #include <system_error>
 #include <vector>
 
+#include "common/arena.h"
+#include "common/diagnostic.h"
+#include "common/source_loc.h"
+#include "common/source_mgr.h"
+#include "fixture_scratch_dir.h"
+#include "helpers_reported_error.h"
+#include "lexer/lexer.h"
+#include "parser/ast_design.h"
 #include "parser/ast_specify.h"
 #include "parser/library_map.h"
+#include "parser/parser.h"
 
 using namespace delta;
 namespace fs = std::filesystem;
@@ -36,6 +45,7 @@ struct ScratchMapDir {
           ("delta_lm3301_" + std::to_string(::getpid()) + "_" +
            std::to_string(counter.fetch_add(1)));
     fs::create_directories(dir);
+    dir = fs::weakly_canonical(dir);
   }
 
   ~ScratchMapDir() {
@@ -334,7 +344,10 @@ TEST(LibraryMapFileReading, SourceNamedThroughASymbolicLinkMatches) {
 
   LibraryMap direct;
   ASSERT_TRUE(direct.LoadMapFile(real / "lib.map"));
-  EXPECT_EQ(direct.LibraryForFile((link / "top.v").string()), "rtlLib");
+  EXPECT_EQ(
+      direct.LibraryForFile(CanonicalSourcePath((link / "top.v").string(), ec)),
+      "rtlLib");
+  EXPECT_FALSE(ec) << ec.message();
 }
 
 TEST(LibraryMapFileReading, SpecNamingItsDirectoryThroughASymbolicLinkMatches) {
@@ -348,7 +361,83 @@ TEST(LibraryMapFileReading, SpecNamingItsDirectoryThroughASymbolicLinkMatches) {
 
   LibraryMap m;
   ASSERT_TRUE(m.LoadMapFile(tmp.dir / "lib.map"));
-  EXPECT_EQ(m.LibraryForFile((link / "a.v").string()), "L");
+  EXPECT_EQ(m.LibraryForFile(CanonicalSourcePath((link / "a.v").string(), ec)),
+            "L");
+  EXPECT_FALSE(ec) << ec.message();
+}
+
+constexpr std::string_view kLoop = "Too many levels of symbolic links";
+
+fs::path LinkToItself(const fs::path& link) {
+  fs::create_symlink(link.filename(), link);
+  return link;
+}
+
+TEST(LibraryMapFileReading, MapFileWhosePathCannotBeResolvedIsReported) {
+  ScratchMapDir tmp;
+  const fs::path kMap = LinkToItself(tmp.dir / "lib.map");
+  LibraryMap m;
+  std::vector<std::string> errors;
+  EXPECT_FALSE(m.LoadMapFile(kMap, &errors));
+  EXPECT_EQ(errors, std::vector<std::string>{
+                        "cannot resolve library map file " + kMap.string() +
+                        ": " + std::string(kLoop)});
+}
+
+TEST(LibraryMapFileReading, SpecWhoseDirectoriesCannotBeResolvedIsReported) {
+  ScratchMapDir tmp;
+  const fs::path kLink = LinkToItself(tmp.dir / "rtl");
+  const std::string kSpec = (kLink / "*.v").string();
+  const fs::path kMap = tmp.Write("lib.map", "library L " + kSpec + ";\n");
+  LibraryMap m;
+  std::vector<std::string> errors;
+  EXPECT_FALSE(m.LoadMapFile(kMap, &errors));
+  EXPECT_EQ(errors, std::vector<std::string>{
+                        "cannot resolve the directories of " + kSpec +
+                        " in library map file " + kMap.string() + ": " +
+                        std::string(kLoop)});
+  EXPECT_FALSE(LibraryMap::PathMatches(kSpec, "", (kLink / "a.v").string()));
+}
+
+TEST(LibraryMapFileReading, SpecWhoseDirectoryIsNotThereLoads) {
+  ScratchMapDir tmp;
+  const fs::path kMap = tmp.Write(
+      "lib.map", "library L " + (tmp.dir / "absent/*.v").string() + ";\n");
+  LibraryMap m;
+  std::vector<std::string> errors;
+  EXPECT_TRUE(m.LoadMapFile(kMap, &errors));
+  EXPECT_TRUE(errors.empty());
+  EXPECT_EQ(m.LibraryForFile((tmp.dir / "absent/a.v").string()), "L");
+}
+
+TEST(LibraryMapSourcePath, SourceWhosePathCannotBeResolvedIsReported) {
+  ScratchMapDir tmp;
+  const std::string kSource = LinkToItself(tmp.dir / "top.v").string();
+  SourceManager mgr;
+  DiagEngine diag(mgr);
+  Arena arena;
+  const uint32_t kText = mgr.AddFile("top.v", "\nmodule top;\nendmodule\n");
+  Lexer lexer(mgr.FileContent(kText), kText, diag);
+  Parser parser(lexer, arena, diag);
+  CompilationUnit* unit = parser.Parse();
+  ASSERT_NE(unit, nullptr);
+  EXPECT_FALSE(LibraryMap().TagCompilationUnit(
+      *unit, [&](SourceLoc) -> std::string_view { return kSource; },
+      CanonicalSourcePath, diag));
+  EXPECT_TRUE(ReportedError(diag.Diagnostics(),
+                            "cannot resolve the path of source file '" +
+                                kSource + "': " + std::string(kLoop),
+                            2, ""));
+}
+
+TEST(LibraryMapSourcePath, RelativeSourceNeedsAWorkingDirectory) {
+  const ScratchWorkingDir kTmp;
+  std::error_code ec;
+  EXPECT_EQ(CanonicalSourcePath("top.v", ec), (kTmp.dir / "top.v").string());
+  EXPECT_FALSE(ec) << ec.message();
+  fs::remove(kTmp.dir);
+  EXPECT_EQ(CanonicalSourcePath("top.v", ec), "");
+  EXPECT_EQ(ec, std::errc::no_such_file_or_directory);
 }
 
 }  // namespace

@@ -204,7 +204,8 @@ bool IsWildSegment(std::string_view seg) {
          seg.find("...") != std::string_view::npos;
 }
 
-std::string ResolveFixedDirectories(const std::string& resolved) {
+std::string ResolveFixedDirectories(const std::string& resolved,
+                                    std::error_code& ec) {
   bool absolute = false;
   auto segs = SplitSegments(resolved, absolute);
   if (!absolute) return resolved;
@@ -213,10 +214,9 @@ std::string ResolveFixedDirectories(const std::string& resolved) {
   if (fixed == 0) return resolved;
   std::vector<std::string_view> head(
       segs.begin(), segs.begin() + static_cast<std::ptrdiff_t>(fixed));
-  std::error_code ec;
   const std::filesystem::path kCanon =
       std::filesystem::weakly_canonical(Join(head, true), ec);
-  if (ec) return resolved;
+  if (ec) return {};
   std::string out = kCanon.string();
   for (std::size_t i = fixed; i < segs.size(); ++i) {
     out += '/';
@@ -250,8 +250,10 @@ std::string LibraryMap::ResolveSpec(std::string_view raw_spec,
 bool LibraryMap::PathMatches(std::string_view spec, std::string_view base_dir,
                              std::string_view path) {
   if (UnquoteSpec(spec).empty() || path.empty()) return false;
+  std::error_code ec;
   std::string resolved_pat =
-      ResolveFixedDirectories(ResolveSpec(spec, base_dir));
+      ResolveFixedDirectories(ResolveSpec(spec, base_dir), ec);
+  if (ec) return false;
 
   bool pat_abs = false, path_abs = false;
   auto pat_segs = SplitSegments(resolved_pat, pat_abs);
@@ -272,23 +274,13 @@ void LibraryMap::AddDeclaration(const LibraryDecl& decl,
   }
 }
 
-static std::string ComparedSourcePath(std::string_view path) {
-  namespace fs = std::filesystem;
-  fs::path written{std::string(path)};
-  if (!written.is_absolute()) return std::string(path);
-  std::error_code ec;
-  fs::path canon = fs::weakly_canonical(written, ec);
-  return ec ? std::string(path) : canon.string();
-}
-
 std::vector<const LibraryMap::Entry*> LibraryMap::EntriesClaiming(
     std::string_view path) const {
   SpecKind best = SpecKind::kDirectory;
   std::vector<const Entry*> claimants;
-  const std::string kCompared = ComparedSourcePath(path);
 
   for (const auto& e : entries_) {
-    if (!PathMatches(e.spec, e.base_dir, kCompared)) continue;
+    if (!PathMatches(e.spec, e.base_dir, path)) continue;
     SpecKind kind = ClassifySpec(e.spec);
     if (claimants.empty() || static_cast<int>(kind) < static_cast<int>(best)) {
       best = kind;
@@ -370,12 +362,22 @@ std::vector<std::string> LibraryMap::ResolveSearchOrder(
 bool LibraryMap::TagCompilationUnit(
     CompilationUnit& cu,
     const std::function<std::string_view(SourceLoc)>& file_holding,
-    const std::function<std::string(std::string_view)>& canonical,
+    const std::function<std::string(std::string_view, std::error_code&)>&
+        canonical,
     DiagEngine& diag) const {
   bool ok = true;
   auto library_of = [&](SourceLoc loc) -> std::string_view {
     std::string_view file = file_holding(loc);
-    std::string path = canonical(file);
+    std::error_code ec;
+    std::string path = canonical(file, ec);
+    if (ec) {
+      diag.Error(loc,
+                 "cannot resolve the path of source file '" +
+                     std::string(file) + "': " + ec.message(),
+                 Subclause::None());
+      ok = false;
+      return {};
+    }
     std::string_view library = LibraryForFile(path);
     if (!library.empty()) return library;
     std::string claimants;
@@ -405,11 +407,11 @@ bool LibraryMap::TagCompilationUnit(
   return ok;
 }
 
-std::string CanonicalSourcePath(std::string_view file) {
-  std::error_code ec;
-  auto path = std::filesystem::weakly_canonical(
-      std::filesystem::absolute(std::filesystem::path(file), ec), ec);
-  return path.string();
+std::string CanonicalSourcePath(std::string_view file, std::error_code& ec) {
+  const std::filesystem::path kAbsolute =
+      std::filesystem::absolute(std::filesystem::path(file), ec);
+  if (ec) return {};
+  return std::filesystem::weakly_canonical(kAbsolute, ec).string();
 }
 
 bool LibraryMap::LoadMapFile(const std::filesystem::path& map_file,
@@ -424,7 +426,13 @@ bool LibraryMap::LoadMapFileImpl(const std::filesystem::path& map_file,
   namespace fs = std::filesystem;
   std::error_code ec;
   fs::path canon = fs::weakly_canonical(map_file, ec);
-  if (ec) canon = map_file;
+  if (ec) {
+    if (errors) {
+      errors->push_back("cannot resolve library map file " + map_file.string() +
+                        ": " + ec.message());
+    }
+    return false;
+  }
 
   if (StackContainsPath(stack, canon, errors)) return false;
 
@@ -448,6 +456,25 @@ bool LibraryMap::LoadMapFileImpl(const std::filesystem::path& map_file,
   return kOk;
 }
 
+static bool FixedDirectoriesResolve(const LibraryDecl& decl,
+                                    std::string_view base_dir,
+                                    const std::filesystem::path& map_file,
+                                    std::vector<std::string>* errors) {
+  bool resolved = true;
+  for (std::string_view spec : decl.file_paths) {
+    std::error_code ec;
+    ResolveFixedDirectories(LibraryMap::ResolveSpec(spec, base_dir), ec);
+    if (!ec) continue;
+    resolved = false;
+    if (errors) {
+      errors->push_back("cannot resolve the directories of " +
+                        std::string(spec) + " in library map file " +
+                        map_file.string() + ": " + ec.message());
+    }
+  }
+  return resolved;
+}
+
 bool LibraryMap::LoadDescriptionsInOrder(
     const CompilationUnit& cu, const std::filesystem::path& canon,
     std::vector<std::filesystem::path>& stack,
@@ -458,19 +485,21 @@ bool LibraryMap::LoadDescriptionsInOrder(
   const std::string kBaseDir = canon.parent_path().string();
   std::size_t lib = 0;
   bool ok = true;
+  const auto kDeclare = [&](const LibraryDecl& decl) {
+    if (!FixedDirectoriesResolve(decl, kBaseDir, canon, errors)) ok = false;
+    AddDeclaration(decl, kBaseDir);
+  };
   for (const IncludeStmt* inc : cu.lib_includes) {
     while (lib < cu.libraries.size() &&
            kBefore(cu.libraries[lib]->range.start, inc->loc)) {
-      AddDeclaration(*cu.libraries[lib++], kBaseDir);
+      kDeclare(*cu.libraries[lib++]);
     }
     if (!LoadMapFileImpl(ResolveIncludePath(inc->file_path, canon), stack,
                          errors)) {
       ok = false;
     }
   }
-  while (lib < cu.libraries.size()) {
-    AddDeclaration(*cu.libraries[lib++], kBaseDir);
-  }
+  while (lib < cu.libraries.size()) kDeclare(*cu.libraries[lib++]);
   return ok;
 }
 
