@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "fixture_vpi_run.h"
@@ -347,6 +348,100 @@ TEST_F(NetDetailsOfARun, AnImplicitNetReportsItsFirstReferencesFileAtLineZero) {
   EXPECT_EQ(vpi_get(vpiLineNo, y), 0);
   EXPECT_STREQ(vpi_get_str(vpiFile, y), "<test>");
   EXPECT_EQ(vpi_get(vpiLineNo, By("top.w")), 3);
+}
+
+TEST_F(NetDetailsOfARun, AnElementOfATwoDimensionalNetArrayHasItsNetBits) {
+  Run("module top; wire [7:0] v [0:1]; wire [7:0] w [1:2][3:5];\n"
+      "  assign v[1] = 8'b0000_1000; assign w[2][4] = 8'b0000_1000;\n"
+      "  initial $noop; endmodule\n");
+  for (const char* name : {"top.v[1]", "top.w[2][4]"}) {
+    vpiHandle element = By(name);
+    ASSERT_NE(element, nullptr);
+    EXPECT_EQ(ObjectsOf(vpiBit, element).size(), 8U);
+    vpiHandle bit = vpi_handle_by_index(element, 3);
+    ASSERT_NE(bit, nullptr);
+    EXPECT_EQ(vpi_get(vpiType, bit), vpiNetBit);
+    EXPECT_EQ(IntegerOf(bit), 1);
+    EXPECT_EQ(IntegerOf(vpi_handle_by_index(element, 2)), 0);
+  }
+}
+
+TEST_F(NetDetailsOfARun, AnElementOfATwoDimensionalNetArrayHasItsPackedRange) {
+  Run("module top; wire [7:0] v [0:1]; wire [7:0] w [1:2][3:5];\n"
+      "endmodule\n");
+  for (const char* name : {"top.v[1]", "top.w[2][4]"}) {
+    vpiHandle element = By(name);
+    ASSERT_NE(element, nullptr);
+    EXPECT_EQ(BoundsOf(element), (std::vector<int>{7, 0}));
+    EXPECT_EQ(IntegerOf(vpi_handle(vpiLeftRange, element)), 7);
+    EXPECT_EQ(IntegerOf(vpi_handle(vpiRightRange, element)), 0);
+  }
+}
+
+TEST_F(NetDetailsOfARun, AnElementOfATwoDimensionalNetArrayIsANetOfItsType) {
+  Run("module top;\n"
+      "  typedef struct packed { logic [3:0] a; logic [3:0] b; } st;\n"
+      "  typedef union packed { logic [3:0] a; logic [3:0] b; } ut;\n"
+      "  typedef enum logic [1:0] { A, B } et;\n"
+      "  wire st s1 [0:1]; wire st s2 [0:1][0:1];\n"
+      "  wire ut u1 [0:1]; wire ut u2 [0:1][0:1];\n"
+      "  wire et e1 [0:1]; wire et e2 [0:1][0:1];\n"
+      "  wire integer i1 [0:1]; wire integer i2 [0:1][0:1];\n"
+      "  wire time t1 [0:1]; wire time t2 [0:1][0:1];\n"
+      "endmodule\n");
+  const std::vector<std::pair<const char*, int>> kKinds = {{"s", vpiStructNet},
+                                                           {"u", vpiUnionNet},
+                                                           {"e", vpiEnumNet},
+                                                           {"i", vpiIntegerNet},
+                                                           {"t", vpiTimeNet}};
+  for (const auto& entry : kKinds) {
+    const std::string kName = std::string("top.") + entry.first;
+    vpiHandle one = By((kName + "1[1]").c_str());
+    vpiHandle two = By((kName + "2[1][0]").c_str());
+    ASSERT_NE(one, nullptr);
+    ASSERT_NE(two, nullptr);
+    EXPECT_EQ(vpi_get(vpiType, one), entry.second);
+    EXPECT_EQ(vpi_get(vpiType, two), entry.second);
+  }
+}
+
+TEST_F(NetDetailsOfARun,
+       AnElementOfATwoDimensionalArrayOfPackedArrayNetsHasSubelements) {
+  Run("module top;\n"
+      "  typedef struct packed { logic [1:0] v; integer i; } st;\n"
+      "  wire st [3:0][2:1] one [5:4]; wire st [3:0][2:1] two [5:4][6:8];\n"
+      "endmodule\n");
+  for (const char* name : {"top.one[5]", "top.two[5][6]"}) {
+    vpiHandle element = By(name);
+    ASSERT_NE(element, nullptr);
+    EXPECT_EQ(vpi_get(vpiType, element), vpiPackedArrayNet);
+    const std::vector<vpiHandle> kRows = ObjectsOf(vpiElement, element);
+    ASSERT_EQ(kRows.size(), 4U);
+    EXPECT_EQ(vpi_get(vpiType, kRows[0]), vpiPackedArrayNet);
+    const std::vector<vpiHandle> kLeaves = ObjectsOf(vpiElement, kRows[0]);
+    ASSERT_EQ(kLeaves.size(), 2U);
+    EXPECT_EQ(vpi_get(vpiType, kLeaves[0]), vpiStructNet);
+  }
+}
+
+TEST_F(NetDetailsOfARun,
+       AnElementOfATwoDimensionalNetArrayReportsTheScalaredOrVectoredKeyword) {
+  Run("module top;\n"
+      "  wire vectored [3:0] v1 [0:1]; wire vectored [3:0] v2 [0:1][0:1];\n"
+      "  wire scalared [3:0] s1 [0:1]; wire scalared [3:0] s2 [0:1][0:1];\n"
+      "endmodule\n");
+  for (const char* name : {"top.v1[1]", "top.v2[1][0]"}) {
+    vpiHandle element = By(name);
+    ASSERT_NE(element, nullptr);
+    EXPECT_EQ(vpi_get(vpiExplicitVectored, element), 1);
+    EXPECT_EQ(vpi_get(vpiExplicitScalared, element), 0);
+  }
+  for (const char* name : {"top.s1[1]", "top.s2[1][0]"}) {
+    vpiHandle element = By(name);
+    ASSERT_NE(element, nullptr);
+    EXPECT_EQ(vpi_get(vpiExplicitScalared, element), 1);
+    EXPECT_EQ(vpi_get(vpiExplicitVectored, element), 0);
+  }
 }
 
 }  // namespace

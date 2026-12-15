@@ -74,13 +74,20 @@ std::vector<RtlirVariable> VpiDeclaredVariables(const RtlirModule& mod) {
 
 std::vector<std::string> VpiDeclaredNetKeys(const RtlirNet& net,
                                             const std::string& prefix) {
-  const std::string kKey = VpiFlatName(prefix, net.name);
-  if (net.num_unpacked_dims == 0) return {kKey};
-  std::vector<std::string> keys;
-  if (net.unpacked_dims.size() != 1) return keys;
-  const RtlirUnpackedDim& dim = net.unpacked_dims.front();
-  for (int64_t i = dim.Low(); i < dim.Low() + dim.Size(); ++i) {
-    keys.push_back(kKey + "[" + std::to_string(i) + "]");
+  std::vector<std::string> keys{VpiFlatName(prefix, net.name)};
+  for (const RtlirUnpackedDim& dim : net.unpacked_dims) {
+    std::vector<std::string> elements;
+    elements.reserve(keys.size() * static_cast<std::size_t>(dim.Size()));
+    for (const std::string& outer : keys) {
+      for (int64_t i = dim.Low(); i < dim.Low() + dim.Size(); ++i) {
+        std::string element = outer;
+        element += '[';
+        element += std::to_string(i);
+        element += ']';
+        elements.push_back(std::move(element));
+      }
+    }
+    keys = std::move(elements);
   }
   return keys;
 }

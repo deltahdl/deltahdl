@@ -60,8 +60,7 @@ TEST_F(MultiIndexOfARun, ANetArraysIndicesAreDeclaredValues) {
   EXPECT_EQ(Select(w, {4, 2}), nullptr);
 }
 
-TEST_F(MultiIndexOfARun,
-       DISABLED_ANetArraysIndicesDescendOnToABitOfTheElement) {
+TEST_F(MultiIndexOfARun, ANetArraysIndicesDescendOnToABitOfTheElement) {
   Run("module top; wire [7:0] w [1:2][3:5];\n"
       "  assign w[2][4] = 8'b0001_1000; initial $noop; endmodule\n");
   vpiHandle w = By("top.w");
