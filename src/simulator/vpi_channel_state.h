@@ -11,8 +11,6 @@ namespace delta {
 struct VpiChannelState {
   std::string output_channel_buffer;
   std::string output_channel_flushed;
-  std::string log_file_buffer;
-  std::string log_file_flushed;
   std::ostream* run_output = nullptr;
 
   std::unordered_map<std::string, PLI_UINT32> mcd_open_files;

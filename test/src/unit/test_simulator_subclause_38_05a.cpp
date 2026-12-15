@@ -31,9 +31,8 @@ class VpiFlushSim : public ::testing::Test {
   VpiContextInstallation installed_{vpi_ctx_};
 };
 
-TEST_F(VpiFlushSim, FlushCommitsOutputChannelAndLogFile) {
+TEST_F(VpiFlushSim, FlushCommitsWhatIsPendingOnTheOutputChannel) {
   vpi_ctx_.WriteOutputChannel("channel-pending");
-  vpi_ctx_.WriteLogFile("log-pending");
 
   EXPECT_EQ(vpi_flush(), 0);
 }

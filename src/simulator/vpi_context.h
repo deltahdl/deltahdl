@@ -134,7 +134,6 @@ class VpiContext {
   int Flush();
 
   void WriteOutputChannel(std::string_view text);
-  void WriteLogFile(std::string_view text);
 
   void ConnectOutputChannel(std::ostream* out);
 

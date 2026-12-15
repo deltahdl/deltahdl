@@ -314,19 +314,12 @@ void VpiContext::WriteOutputChannel(std::string_view text) {
   channels_.output_channel_buffer.append(text);
 }
 
-void VpiContext::WriteLogFile(std::string_view text) {
-  if (channels_.run_output != nullptr) return;
-  channels_.log_file_buffer.append(text);
-}
-
 void VpiContext::ConnectOutputChannel(std::ostream* out) {
   channels_.run_output = out;
   if (out == nullptr) return;
   *out << channels_.output_channel_flushed << channels_.output_channel_buffer;
   channels_.output_channel_flushed.clear();
   channels_.output_channel_buffer.clear();
-  channels_.log_file_flushed.clear();
-  channels_.log_file_buffer.clear();
 }
 
 int VpiContext::Flush() {
@@ -339,8 +332,6 @@ int VpiContext::Flush() {
   }
   channels_.output_channel_flushed.append(channels_.output_channel_buffer);
   channels_.output_channel_buffer.clear();
-  channels_.log_file_flushed.append(channels_.log_file_buffer);
-  channels_.log_file_buffer.clear();
   return 0;
 }
 
@@ -351,7 +342,6 @@ constexpr PLI_UINT32 kVpiToolOutputChannel = 1;
 void VpiContext::WriteMcdChannel(PLI_UINT32 channel, std::string_view text) {
   if (channel == kVpiToolOutputChannel) {
     WriteOutputChannel(text);
-    WriteLogFile(text);
     return;
   }
   if (sim_ctx_ != nullptr) {
@@ -476,7 +466,6 @@ PLI_INT32 VpiContext::McdPrintf(PLI_UINT32 mcd, std::string_view text) {
 
 PLI_INT32 VpiContext::Printf(std::string_view text) {
   WriteOutputChannel(text);
-  WriteLogFile(text);
 
   return static_cast<PLI_INT32>(text.size());
 }
