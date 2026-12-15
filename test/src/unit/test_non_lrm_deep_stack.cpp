@@ -5,6 +5,7 @@
 #include <string>
 
 #include "driver/deep_stack.h"
+#include "helpers_captured_output.h"
 
 using namespace delta;
 
@@ -18,12 +19,12 @@ struct StackRun {
   std::string err;
 
   explicit StackRun(std::size_t stack_bytes) {
-    testing::internal::CaptureStderr();
+    CaptureStderr();
     status = RunOnStackOf(stack_bytes, [this] {
       ran = true;
       return 7;
     });
-    err = testing::internal::GetCapturedStderr();
+    err = GetCapturedStderr();
   }
 };
 

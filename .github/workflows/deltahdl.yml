@@ -2426,11 +2426,12 @@ jobs:
         run: PYTHONPATH=.:scripts python3 -m run_supplemental_e2e_tests
       - name: Supplemental E2E test with no room for the simulation thread's stack
         run: |
-          expected=$(cat test/src/e2e/hello.expected)
-          actual=$(ulimit -v 786432 && build/src/deltahdl test/src/e2e/hello.sv 2>&1)
-          printf "%s\n" "$actual"
-          if [ "$actual" != "$expected" ]; then
-            printf 'expected:\n%s\ngot:\n%s\n' "$expected" "$actual"
+          status=0
+          actual=$(ulimit -v 786432 && build/src/deltahdl test/src/e2e/hello.sv 2>&1) || status=$?
+          printf '%s\nexit status %s\n' "$actual" "$status"
+          report='error: cannot run the simulation on a stack of 1073741824 bytes: '
+          if [ "$status" -ne 1 ] || [ "${actual#"$report"}" = "$actual" ] || [ "$(wc -l <<< "$actual")" -ne 1 ]; then
+            echo "::error::expected exit status 1 and one line opening with '$report'"
             exit 1
           fi
       - name: Upload profraw
