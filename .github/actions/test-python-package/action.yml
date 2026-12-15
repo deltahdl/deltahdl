@@ -1,10 +1,12 @@
 ---
 description: >-
-  Run the tests of one Python package of the repository under a gate of 100%
-  line and branch coverage, then record the pass in the Actions cache under
-  the key given, so that a later run whose determine-which-script-tests-to-run
-  job finds the record on the same code leaves the tests alone. A failed run
-  records nothing. Expects the repository checked out.
+  Run the unit tests and the integration tests of one Python package of the
+  repository, each tier alone, under a gate of 100% line and branch coverage of
+  the functions that belong to the tier, then record the pass in the Actions
+  cache under the key given, so that a later run whose
+  determine-which-script-tests-to-run job finds the record on the same code
+  leaves the tests alone. A failed run records nothing. Expects the repository
+  checked out.
 inputs:
   package:
     description: >-
@@ -14,8 +16,13 @@ inputs:
   record-key:
     description: The Actions cache key under which the pass is recorded.
     required: true
+  sources:
+    description: The directory that holds the package's own sources.
+    required: true
   tests:
-    description: The directory of tests pytest runs.
+    description: >-
+      The directory that holds the package's tests, in a unit and an
+      integration directory.
     required: true
 name: Test Python package
 runs:
@@ -34,15 +41,29 @@ runs:
       shell: bash
     - env:
         INPUT_PACKAGE: ${{ inputs.package }}
+        INPUT_SOURCES: ${{ inputs.sources }}
         INPUT_TESTS: ${{ inputs.tests }}
-      name: Run tests with 100% coverage gate
-      run: >-
-        PYTHONPATH=.:scripts python3 -m pytest
-        "$INPUT_TESTS" -v
-        --cov="$INPUT_PACKAGE"
-        --cov-branch
-        --cov-report=term-missing
-        --cov-fail-under=100
+        PYTHONPATH: .:scripts
+      name: Run each tier's tests with a 100% coverage gate on its functions
+      run: |
+        failed=0
+        mkdir "$RUNNER_TEMP/tier-coverage"
+        for tier in unit integration; do
+          if [ ! -d "$INPUT_TESTS/$tier" ]; then
+            echo "$INPUT_TESTS has no $tier directory"
+            continue
+          fi
+          python3 -m pytest "$INPUT_TESTS/$tier" -v \
+            --cov="$INPUT_PACKAGE" \
+            --cov-branch \
+            --cov-report=term-missing \
+            --cov-report="json:$RUNNER_TEMP/tier-coverage/$tier.json" \
+            || failed=1
+        done
+        python3 -m assert_python_coverage_of_each_tier \
+          "$INPUT_SOURCES" "$INPUT_TESTS" "$RUNNER_TEMP/tier-coverage" \
+          || failed=1
+        exit "$failed"
       shell: bash
     - name: Write the record that the tests passed on this code
       run: echo "$GITHUB_SHA" | tee "$RUNNER_TEMP/script-tests-passed"

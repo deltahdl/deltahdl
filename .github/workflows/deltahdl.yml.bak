@@ -880,6 +880,7 @@ jobs:
       - supplemental-e2e-test-ubuntu-x86-64-gcc
       - test-assert-coverage-of-each-tier
       - test-assert-no-duplicate-type-definitions
+      - test-assert-python-coverage-of-each-tier
       - test-assert-subclause-citations
       - test-assert-tests-are-in-their-tier
       - test-lib-run-tests-common

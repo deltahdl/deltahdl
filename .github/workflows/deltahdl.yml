@@ -1842,6 +1842,8 @@ jobs:
       assert-coverage-of-each-tier-key: ${{ steps.find.outputs.assert-coverage-of-each-tier-key }}
       assert-no-duplicate-type-definitions: ${{ steps.find.outputs.assert-no-duplicate-type-definitions }}
       assert-no-duplicate-type-definitions-key: ${{ steps.find.outputs.assert-no-duplicate-type-definitions-key }}
+      assert-python-coverage-of-each-tier: ${{ steps.find.outputs.assert-python-coverage-of-each-tier }}
+      assert-python-coverage-of-each-tier-key: ${{ steps.find.outputs.assert-python-coverage-of-each-tier-key }}
       assert-subclause-citations: ${{ steps.find.outputs.assert-subclause-citations }}
       assert-subclause-citations-key: ${{ steps.find.outputs.assert-subclause-citations-key }}
       assert-tests-are-in-their-tier: ${{ steps.find.outputs.assert-tests-are-in-their-tier }}
@@ -1872,8 +1874,8 @@ jobs:
         name: Find the scripts whose tests have not passed on their current code
         run: |
           set -euo pipefail
-          shared_by_lib_tests='.github/actions/test-python-package/ lib/__init__.py lib/python/__init__.py test/lib/python/conftest.py'
-          shared_by_script_tests='.github/actions/test-python-package/ lib/__init__.py lib/python/__init__.py lib/python/test_utils/ test/scripts/__init__.py test/scripts/conftest.py'
+          shared_by_lib_tests='.github/actions/test-python-package/ scripts/assert_python_coverage_of_each_tier/ lib/__init__.py lib/python/__init__.py test/lib/python/conftest.py'
+          shared_by_script_tests='.github/actions/test-python-package/ scripts/assert_python_coverage_of_each_tier/ lib/__init__.py lib/python/__init__.py lib/python/test_utils/ test/scripts/__init__.py test/scripts/conftest.py'
           untested_code=' '
           while read -r name code others; do
             case "$code" in
@@ -1916,6 +1918,7 @@ jobs:
             fi
             printf '%s=%s\n%s-key=%s\n' "$name" "$verdict" "$name" "$key" | tee -a "$GITHUB_OUTPUT"
           done <<'SCRIPTS'
+          assert-python-coverage-of-each-tier scripts/assert_python_coverage_of_each_tier/ test/scripts/assert_python_coverage_of_each_tier/
           lib-run-tests-common lib/python/run_tests_common/ test/lib/python/run_tests_common/
           lib-test-utils lib/python/test_utils/ test/lib/python/test_utils/
           assert-coverage-of-each-tier scripts/assert_coverage_of_each_tier/ test/scripts/assert_coverage_of_each_tier/
@@ -2598,7 +2601,8 @@ jobs:
         with:
           package: assert_coverage_of_each_tier
           record-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-coverage-of-each-tier-key }}
-          tests: test/scripts/assert_coverage_of_each_tier/
+          sources: scripts/assert_coverage_of_each_tier
+          tests: test/scripts/assert_coverage_of_each_tier
   test-assert-no-duplicate-type-definitions:
     if: >-
       !cancelled()
@@ -2618,7 +2622,29 @@ jobs:
         with:
           package: assert_no_duplicate_type_definitions
           record-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-no-duplicate-type-definitions-key }}
-          tests: test/scripts/assert_no_duplicate_type_definitions/unit/
+          sources: scripts/assert_no_duplicate_type_definitions
+          tests: test/scripts/assert_no_duplicate_type_definitions
+  test-assert-python-coverage-of-each-tier:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-script-tests-to-run.outputs.assert-python-coverage-of-each-tier == 'untested'
+    needs: determine-which-script-tests-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Run the tests under a 100% coverage gate and record the pass
+        uses: ./.github/actions/test-python-package
+        with:
+          package: assert_python_coverage_of_each_tier
+          record-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-python-coverage-of-each-tier-key }}
+          sources: scripts/assert_python_coverage_of_each_tier
+          tests: test/scripts/assert_python_coverage_of_each_tier
   test-assert-subclause-citations:
     if: >-
       !cancelled()
@@ -2638,7 +2664,8 @@ jobs:
         with:
           package: assert_subclause_citations
           record-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-subclause-citations-key }}
-          tests: test/scripts/assert_subclause_citations/unit/
+          sources: scripts/assert_subclause_citations
+          tests: test/scripts/assert_subclause_citations
   test-assert-tests-are-in-their-tier:
     if: >-
       !cancelled()
@@ -2658,7 +2685,8 @@ jobs:
         with:
           package: assert_tests_are_in_their_tier
           record-key: ${{ needs.determine-which-script-tests-to-run.outputs.assert-tests-are-in-their-tier-key }}
-          tests: test/scripts/assert_tests_are_in_their_tier/unit/
+          sources: scripts/assert_tests_are_in_their_tier
+          tests: test/scripts/assert_tests_are_in_their_tier
   test-lib-run-tests-common:
     if: >-
       !cancelled()
@@ -2678,7 +2706,8 @@ jobs:
         with:
           package: lib.python.run_tests_common
           record-key: ${{ needs.determine-which-script-tests-to-run.outputs.lib-run-tests-common-key }}
-          tests: test/lib/python/run_tests_common/
+          sources: lib/python/run_tests_common
+          tests: test/lib/python/run_tests_common
   test-lib-test-utils:
     if: >-
       !cancelled()
@@ -2698,7 +2727,8 @@ jobs:
         with:
           package: lib.python.test_utils
           record-key: ${{ needs.determine-which-script-tests-to-run.outputs.lib-test-utils-key }}
-          tests: test/lib/python/test_utils/unit/
+          sources: lib/python/test_utils
+          tests: test/lib/python/test_utils
   test-run-supplemental-e2e-tests:
     if: >-
       !cancelled()
@@ -2718,7 +2748,8 @@ jobs:
         with:
           package: run_supplemental_e2e_tests
           record-key: ${{ needs.determine-which-script-tests-to-run.outputs.run-supplemental-e2e-tests-key }}
-          tests: test/scripts/run_supplemental_e2e_tests/
+          sources: scripts/run_supplemental_e2e_tests
+          tests: test/scripts/run_supplemental_e2e_tests
   test-run-sv-tests:
     if: >-
       !cancelled()
@@ -2738,7 +2769,8 @@ jobs:
         with:
           package: run_sv_tests
           record-key: ${{ needs.determine-which-script-tests-to-run.outputs.run-sv-tests-key }}
-          tests: test/scripts/run_sv_tests/
+          sources: scripts/run_sv_tests
+          tests: test/scripts/run_sv_tests
   yamllint:
     runs-on: ubuntu-latest
     steps:
