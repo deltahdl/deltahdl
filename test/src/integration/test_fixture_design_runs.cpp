@@ -7,6 +7,7 @@
 #include "fixture_scratch_dir.h"
 #include "fixture_simulator.h"
 #include "fixture_vcd_dump_run.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -31,7 +32,8 @@ TEST(ConfiguredDesignRun, ASourceThatIsNotAddedFailsTheCase) {
   EXPECT_NONFATAL_FAILURE(
       RunConfiguredDesign(tmp, design, "config cfg\nendconfig\n", "cfg"),
       "config cfg\nendconfig\n");
-  EXPECT_TRUE(design.diag.HasErrors());
+  EXPECT_TRUE(ReportedError(design.diag.Diagnostics(),
+                            "expected ';', got 'endconfig'", 2, "33.4.1"));
 }
 
 TEST(ConfiguredDesignRun, AConfigurationOfAnotherNameFailsTheCase) {
@@ -52,7 +54,9 @@ TEST(ConfiguredDesignRun, AConfigurationThatDoesNotElaborateFailsTheCase) {
       RunConfiguredDesign(tmp, design,
                           "config cfg;\n  design nowhere;\nendconfig\n", "cfg"),
       "the source gave no design to run");
-  EXPECT_TRUE(design.diag.HasErrors());
+  EXPECT_TRUE(ReportedError(design.diag.Diagnostics(),
+                            "design cell 'nowhere' not found in library", 2,
+                            "33.4.1.1"));
 }
 
 }  // namespace

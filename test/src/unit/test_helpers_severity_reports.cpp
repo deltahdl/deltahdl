@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_severity_reports.h"
 
 using namespace delta;
@@ -48,7 +49,8 @@ TEST(SeverityReports, TheEnginesOwnReportsAreNotTakenForTheRuns) {
       "endmodule\n",
       f);
 
-  EXPECT_TRUE(f.diag.HasErrors());
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "expected ';', got 'endmodule'", 4, "12.3"));
   EXPECT_TRUE(run.reports.empty());
 }
 
