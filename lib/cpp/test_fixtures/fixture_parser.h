@@ -36,7 +36,9 @@ inline ParseResult Parse(const std::string& src) {
   return result;
 }
 
-inline bool ParseOk(const std::string& src) { return !Parse(src).has_errors; }
+[[nodiscard]] inline bool ParseOk(const std::string& src) {
+  return !Parse(src).has_errors;
+}
 
 inline ParseResult ParseLibrary(const std::string& src) {
   ParseResult result;
@@ -81,6 +83,6 @@ inline ParseResult ParseWithPreprocessor(const std::string& src) {
   return result;
 }
 
-inline bool ParseWithPreprocessorOk(const std::string& src) {
+[[nodiscard]] inline bool ParseWithPreprocessorOk(const std::string& src) {
   return !ParseWithPreprocessor(src).has_errors;
 }

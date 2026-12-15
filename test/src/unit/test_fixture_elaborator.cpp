@@ -50,7 +50,7 @@ TEST(ElaboratorFixture, ElaborateSrcAllowingParseErrorsReportsWithoutFailing) {
 
 TEST(ElaboratorFixture, ElabOkAlreadyFailsTheTestWhenTheSourceDoesNotParse) {
   ElabFixture f;
-  EXPECT_NONFATAL_FAILURE(ElabOk(kUnparseableSrc, f),
+  EXPECT_NONFATAL_FAILURE(static_cast<void>(ElabOk(kUnparseableSrc, f)),
                           "the source did not parse");
 }
 

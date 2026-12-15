@@ -33,9 +33,11 @@ struct LibraryDesign {
   LibraryMap map;
   CompilationUnit* unit = nullptr;
 
-  bool AddFile(const std::filesystem::path& path, const std::string& text);
+  [[nodiscard]] bool AddFile(const std::filesystem::path& path,
+                             const std::string& text);
 
-  bool Add(ScratchDir& tmp, const std::string& name, const std::string& text);
+  [[nodiscard]] bool Add(ScratchDir& tmp, const std::string& name,
+                         const std::string& text);
 
   const ConfigDecl* ConfigNamed(std::string_view name) const;
 };
@@ -81,10 +83,11 @@ inline const ConfigDecl* LibraryDesign::ConfigNamed(
   return nullptr;
 }
 
-inline bool BuildTwoLibraryDesign(ScratchDir& tmp, LibraryDesign& design,
-                                  const std::string& base,
-                                  const std::string& text,
-                                  const std::string& top) {
+[[nodiscard]] inline bool BuildTwoLibraryDesign(ScratchDir& tmp,
+                                                LibraryDesign& design,
+                                                const std::string& base,
+                                                const std::string& text,
+                                                const std::string& top) {
   std::string map_text = "library rtlLib top.v;\n";
   map_text += "library gateLib " + base + ".vg;\n";
   if (!design.map.LoadMapFile(tmp.Write("lib.map", map_text))) return false;

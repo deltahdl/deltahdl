@@ -26,7 +26,7 @@ struct ConfigUnit {
   Diagnosed diagnosed{diag};
   CompilationUnit* cu = nullptr;
 
-  bool Parse(const std::string& src) {
+  [[nodiscard]] bool Parse(const std::string& src) {
     auto fid = mgr.AddFile("<test>", src);
     Lexer lexer(mgr.FileContent(fid), fid, diag);
     Parser parser(lexer, arena, diag);
@@ -83,8 +83,9 @@ struct MappedConfigUnit : ConfigUnit {
   LibraryMap lib_map;
 
   template <typename ScratchDirT>
-  bool ParseUnderMap(ScratchDirT& dir, const std::string& map_text,
-                     const std::string& src) {
+  [[nodiscard]] bool ParseUnderMap(ScratchDirT& dir,
+                                   const std::string& map_text,
+                                   const std::string& src) {
     auto map_file = dir.Write("lib.map", map_text);
     auto path = dir.Write("top.v", src);
     if (!lib_map.LoadMapFile(map_file)) return false;

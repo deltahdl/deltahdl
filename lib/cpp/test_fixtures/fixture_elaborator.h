@@ -155,7 +155,7 @@ inline RtlirDesign* ElaborateWithPreprocessorAllowingParseErrors(
                                                  parse_failed);
 }
 
-inline bool ElabOk(const std::string& src, ElabFixture& f) {
+[[nodiscard]] inline bool ElabOk(const std::string& src, ElabFixture& f) {
   auto fid = f.mgr.AddFile("<test>", src);
   Preprocessor preproc(f.mgr, f.diag, {});
   auto* cu = PreprocessAndParseCu(f, fid, preproc);
@@ -175,7 +175,7 @@ inline bool ElabOk(const std::string& src, ElabFixture& f) {
   return !f.has_errors;
 }
 
-inline bool ElabOk(const std::string& src) {
+[[nodiscard]] inline bool ElabOk(const std::string& src) {
   ElabFixture f;
   return ElabOk(src, f);
 }
