@@ -172,8 +172,11 @@ int RunPrecompile(const CliOptions& opts, SourceManager& src_mgr,
       return 1;
     }
     WarnRecompiledInThisInvocation(source, opts, written, diag);
+    std::string error;
     if (!PrecompiledLibrary::Save(source.text, opts.precompile_library,
-                                  opts.precompile_output, source.directives)) {
+                                  opts.precompile_output, source.directives,
+                                  &error)) {
+      if (!error.empty()) std::cerr << "error: " << error << "\n";
       std::cerr << "could not precompile " << source.path << " into "
                 << opts.precompile_output << "\n";
       return 1;

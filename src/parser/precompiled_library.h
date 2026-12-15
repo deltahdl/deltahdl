@@ -36,7 +36,8 @@ class PrecompiledLibrary {
  public:
   static bool Save(std::string_view source, std::string_view library,
                    const std::filesystem::path& path,
-                   const PrecompiledDirectives& directives = {});
+                   const PrecompiledDirectives& directives = {},
+                   std::string* error = nullptr);
 
   static std::vector<std::string> CellNames(std::string_view source);
 

@@ -1,15 +1,21 @@
+#include <fcntl.h>
 #include <gtest/gtest.h>
+#include <sys/resource.h>
+#include <unistd.h>
 
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <ios>
+#include <iterator>
+#include <string>
 #include <system_error>
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "common/types.h"
+#include "fixture_file_size_limit.h"
 #include "fixture_scratch_dir.h"
 #include "parser/ast_design.h"
 #include "parser/precompiled_library.h"
@@ -46,6 +52,63 @@ TEST(SeparateCompilationTool, SaveFailsWhenLocationUnwritable) {
                                "rtlLib", path));
   std::error_code ec;
   EXPECT_FALSE(fs::exists(path, ec));
+}
+
+std::string Bytes(const fs::path& path) {
+  std::ifstream in(path, std::ios::binary);
+  return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+constexpr const char* kLeaf = "module leaf;\nendmodule\n";
+
+bool SaveLeafWithinBytes(const fs::path& path, rlim_t bytes,
+                         std::string& error) {
+  const FileSizeLimit kLimit(bytes);
+  return PrecompiledLibrary::Save(kLeaf, "rtlLib", path, {}, &error);
+}
+
+TEST(SeparateCompilationTool, SaveFailsWhenTheFileHeldCannotBeMeasured) {
+  ScratchDir tmp;
+  auto path = tmp.dir / "rtlLib.dpl";
+  fs::create_symlink(path.filename(), path);
+  std::string error;
+  EXPECT_FALSE(PrecompiledLibrary::Save(kLeaf, "rtlLib", path, {}, &error));
+  EXPECT_EQ(error, "cannot read the size of " + path.string() +
+                       ": Too many levels of symbolic links");
+  EXPECT_FALSE(PrecompiledLibrary::Save(kLeaf, "rtlLib", path));
+}
+
+TEST(SeparateCompilationTool, FailedFirstSaveLeavesNoFile) {
+  ScratchDir tmp;
+  auto path = tmp.dir / "rtlLib.dpl";
+  std::string error;
+  EXPECT_FALSE(SaveLeafWithinBytes(path, 4, error));
+  EXPECT_EQ(error, "");
+  EXPECT_FALSE(fs::exists(path));
+}
+
+TEST(SeparateCompilationTool, FailedLaterSaveKeepsWhatTheFileHeld) {
+  ScratchDir tmp;
+  auto path = tmp.dir / "rtlLib.dpl";
+  ASSERT_TRUE(PrecompiledLibrary::Save(kLeaf, "rtlLib", path));
+  const std::string kHeld = Bytes(path);
+  std::string error;
+  EXPECT_FALSE(SaveLeafWithinBytes(path, kHeld.size() + 4, error));
+  EXPECT_EQ(error, "");
+  EXPECT_EQ(Bytes(path), kHeld);
+}
+
+TEST(SeparateCompilationTool, RecordThatCannotBeTakenBackOutIsReported) {
+  ScratchDir tmp;
+  const int kOpen =
+      ::open((tmp.dir / "rtlLib.dpl").c_str(), O_RDWR | O_CREAT, 0600);
+  ASSERT_GE(kOpen, 0);
+  const std::string kPath = "/dev/fd/" + std::to_string(kOpen);
+  std::string error;
+  EXPECT_FALSE(SaveLeafWithinBytes(kPath, 4, error));
+  EXPECT_EQ(error, "cannot take a partial record out of " + kPath +
+                       ": Operation not permitted");
+  ::close(kOpen);
 }
 
 TEST(SeparateCompilationTool, AllCellKindsRoundTrip) {

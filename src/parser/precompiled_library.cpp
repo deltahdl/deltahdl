@@ -263,14 +263,22 @@ bool AppendRecord(std::string_view source, std::string_view library,
   return os.good();
 }
 
-void DiscardPartialRecord(const std::filesystem::path& path,
-                          std::uintmax_t previous_size) {
+std::error_code DiscardPartialRecord(const std::filesystem::path& path,
+                                     std::uintmax_t previous_size) {
   std::error_code ec;
   if (previous_size == 0) {
     std::filesystem::remove(path, ec);
-    return;
+  } else {
+    std::filesystem::resize_file(path, previous_size, ec);
   }
-  std::filesystem::resize_file(path, previous_size, ec);
+  return ec;
+}
+
+void DescribeFailure(std::string_view failed, const std::filesystem::path& path,
+                     const std::error_code& ec, std::string* error) {
+  if (error == nullptr) return;
+  *error = "cannot " + std::string(failed) + " " + path.string() + ": " +
+           ec.message();
 }
 
 void TagCells(CompilationUnit& cu, std::string_view library, Arena& arena) {
@@ -430,22 +438,24 @@ bool OpenRecords(const std::filesystem::path& path, std::ifstream& is) {
 
 bool PrecompiledLibrary::Save(std::string_view source, std::string_view library,
                               const std::filesystem::path& path,
-                              const PrecompiledDirectives& directives) {
+                              const PrecompiledDirectives& directives,
+                              std::string* error) {
   if (library.empty()) return false;
   if (!ParsesCleanly(source)) return false;
 
   std::error_code ec;
-  std::uintmax_t held = 0;
-  if (std::filesystem::exists(path, ec)) {
-    held = std::filesystem::file_size(path, ec);
-    if (ec) return false;
-  }
-
-  if (!AppendRecord(source, library, path, held == 0, directives)) {
-    DiscardPartialRecord(path, held);
+  std::uintmax_t held = std::filesystem::file_size(path, ec);
+  if (ec == std::errc::no_such_file_or_directory) {
+    held = 0;
+  } else if (ec) {
+    DescribeFailure("read the size of", path, ec, error);
     return false;
   }
-  return true;
+
+  if (AppendRecord(source, library, path, held == 0, directives)) return true;
+  ec = DiscardPartialRecord(path, held);
+  if (ec) DescribeFailure("take a partial record out of", path, ec, error);
+  return false;
 }
 
 std::vector<std::string> PrecompiledLibrary::CellNames(
