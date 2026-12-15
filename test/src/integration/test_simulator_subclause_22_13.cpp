@@ -2,24 +2,22 @@
 
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 
 #include "fixture_simulator.h"
 #include "helpers_preprocess_and_get.h"
+#include "helpers_temp_file.h"
 #include "preprocessor/preprocessor.h"
 
 TEST(FileAndLineMacroSimulation, IncludedFileLineValueEndToEnd) {
   std::string tmp_dir = "/tmp/dhl_22_13_sim_include";
   std::string inc_path = tmp_dir + "/incline.svh";
   std::filesystem::create_directories(tmp_dir);
-  {
-    std::ofstream ofs(inc_path);
-    ofs << "// pad a\n"
-        << "// pad b\n"
-        << "// pad c\n"
-        << "// pad d\n"
-        << "initial result = `__LINE__;\n";
-  }
+  SeedFile(inc_path,
+           "// pad a\n"
+           "// pad b\n"
+           "// pad c\n"
+           "// pad d\n"
+           "initial result = `__LINE__;\n");
 
   SimFixture f;
   auto fid = f.mgr.AddFile("<test>",

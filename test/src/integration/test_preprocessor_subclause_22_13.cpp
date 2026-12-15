@@ -2,7 +2,6 @@
 
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 #include "common/diagnostic.h"
@@ -13,6 +12,7 @@
 #include "fixture_preprocessor.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_include_test_dir.h"
+#include "helpers_temp_file.h"
 #include "preprocessor/preprocessor.h"
 
 using namespace delta;
@@ -21,10 +21,7 @@ TEST(FileAndLineMacroPreprocessing, Include_ChangesFileAndLine) {
   std::string tmp_dir = "/tmp/deltahdl_test_22_13";
   std::string inc_path = tmp_dir + "/inc.svh";
   std::filesystem::create_directories(tmp_dir);
-  {
-    std::ofstream ofs(inc_path);
-    ofs << "`__FILE__\n`__LINE__\n";
-  }
+  SeedFile(inc_path, "`__FILE__\n`__LINE__\n");
 
   PreprocFixture f;
   PreprocConfig cfg;
@@ -45,10 +42,7 @@ TEST(FileAndLineMacroPreprocessing, Include_RevertsAfterInclude) {
   std::string tmp_dir = "/tmp/deltahdl_test_22_13_revert";
   std::string inc_path = tmp_dir + "/empty.svh";
   std::filesystem::create_directories(tmp_dir);
-  {
-    std::ofstream ofs(inc_path);
-    ofs << "// included\n";
-  }
+  SeedFile(inc_path, "// included\n");
 
   PreprocFixture f;
   PreprocConfig cfg;
@@ -71,10 +65,7 @@ TEST(FileAndLineMacroPreprocessing, File_IncludeShowsResolvedNotShortName) {
   std::string tmp_dir = "/tmp/deltahdl_test_22_13_resolved";
   std::string inc_path = tmp_dir + "/short.svh";
   std::filesystem::create_directories(tmp_dir);
-  {
-    std::ofstream ofs(inc_path);
-    ofs << "`__FILE__\n";
-  }
+  SeedFile(inc_path, "`__FILE__\n");
 
   PreprocFixture f;
   PreprocConfig cfg;
@@ -92,11 +83,10 @@ TEST(FileAndLineMacroPreprocessing, Include_LineExpandsToIncludedFileLine) {
   std::string tmp_dir = "/tmp/dhl_22_13_inner_line";
   std::string inc_path = tmp_dir + "/x.svh";
   std::filesystem::create_directories(tmp_dir);
-  {
-    std::ofstream ofs(inc_path);
-    for (int i = 0; i < 6; ++i) ofs << "// pad\n";
-    ofs << "`__LINE__\n";
-  }
+  std::string padded;
+  for (int i = 0; i < 6; ++i) padded += "// pad\n";
+  padded += "`__LINE__\n";
+  SeedFile(inc_path, padded);
 
   PreprocFixture f;
   PreprocConfig cfg;
@@ -114,10 +104,13 @@ TEST(FileAndLineMacroPreprocessing, Include_LineRevertsWithLongInclude) {
   std::string tmp_dir = "/tmp/deltahdl_test_22_13_revert_long";
   std::string inc_path = tmp_dir + "/long.svh";
   std::filesystem::create_directories(tmp_dir);
-  {
-    std::ofstream ofs(inc_path);
-    for (int i = 0; i < 50; ++i) ofs << "// padding " << i << "\n";
+  std::string padded;
+  for (int i = 0; i < 50; ++i) {
+    padded += "// padding ";
+    padded += std::to_string(i);
+    padded += '\n';
   }
+  SeedFile(inc_path, padded);
 
   PreprocFixture f;
   PreprocConfig cfg;

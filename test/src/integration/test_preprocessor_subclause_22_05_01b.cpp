@@ -1,11 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 #include "fixture_preprocessor.h"
 #include "helpers_reported_error.h"
+#include "helpers_temp_file.h"
 #include "preprocessor/preprocessor.h"
 
 using namespace delta;
@@ -15,7 +15,7 @@ class OneIncludeFile {
   OneIncludeFile(const char* dir, const char* name, const char* text)
       : dir_(std::filesystem::temp_directory_path() / dir) {
     std::filesystem::create_directories(dir_);
-    std::ofstream(dir_ / name) << text;
+    SeedFile((dir_ / name).string(), text);
   }
   ~OneIncludeFile() { std::filesystem::remove_all(dir_); }
   OneIncludeFile(const OneIncludeFile&) = delete;

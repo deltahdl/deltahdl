@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <fstream>
 #include <string>
 
 #include "fixture_preprocessor.h"
@@ -40,10 +39,7 @@ const DirectiveUse kEveryDirectiveTheClauseDescribes[] = {
 
 TEST(CompilerDirectiveSet, EveryListedDirectiveIsProcessedAsADirective) {
   ScratchWorkingDir scratch;
-  {
-    std::ofstream inc(scratch.dir / "listed.svh");
-    inc << "\n";
-  }
+  scratch.Write("listed.svh", "\n");
   for (const auto& use : kEveryDirectiveTheClauseDescribes) {
     PreprocFixture f;
     auto out = Preprocess(use.text, f);

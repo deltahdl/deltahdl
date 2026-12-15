@@ -2,7 +2,6 @@
 #include <unistd.h>
 
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 #include "common/diagnostic.h"
@@ -10,6 +9,7 @@
 #include "fixture_preprocessor.h"
 #include "helpers_lex_all.h"
 #include "helpers_preprocessed_token_kinds.h"
+#include "helpers_temp_file.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 #include "preprocessor/preprocessor.h"
@@ -33,8 +33,7 @@ struct KeywordIncludeDir {
 
   fs::path Write(const std::string& name, const std::string& content) {
     auto full = dir / name;
-    std::ofstream ofs(full);
-    ofs << content;
+    SeedFile(full.string(), content);
     return full;
   }
 };

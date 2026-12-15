@@ -2,12 +2,12 @@
 #include <unistd.h>
 
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <utility>
 
 #include "fixture_simulator.h"
 #include "helpers_preprocess_and_get.h"
+#include "helpers_temp_file.h"
 #include "preprocessor/preprocessor.h"
 
 namespace fs = std::filesystem;
@@ -24,8 +24,7 @@ struct KeywordSimIncludeDir {
   ~KeywordSimIncludeDir() { fs::remove_all(dir); }
 
   void Write(const std::string& name, const std::string& content) {
-    std::ofstream ofs(dir / name);
-    ofs << content;
+    SeedFile((dir / name).string(), content);
   }
 };
 

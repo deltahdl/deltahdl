@@ -2,7 +2,6 @@
 
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 #include "common/arena.h"
@@ -10,6 +9,7 @@
 #include "helpers_include_test_dir.h"
 #include "helpers_preprocess_and_parse_under_path.h"
 #include "helpers_reported_error.h"
+#include "helpers_temp_file.h"
 #include "preprocessor/preprocessor.h"
 
 using namespace delta;
@@ -18,10 +18,7 @@ TEST(Preprocessor, Line_IncludeSavesAndRestores) {
   std::string tmp_dir = "/tmp/deltahdl_test_22_12_save";
   std::string inc_path = tmp_dir + "/stub.svh";
   std::filesystem::create_directories(tmp_dir);
-  {
-    std::ofstream ofs(inc_path);
-    ofs << "// included\n";
-  }
+  SeedFile(inc_path, "// included\n");
 
   PreprocFixture f;
   PreprocConfig cfg;
@@ -43,10 +40,7 @@ TEST(Preprocessor, Line_IncludeFileResetsLineCountToOne) {
   std::string tmp_dir = "/tmp/deltahdl_test_22_12_reset";
   std::string inc_path = tmp_dir + "/counted.svh";
   std::filesystem::create_directories(tmp_dir);
-  {
-    std::ofstream ofs(inc_path);
-    ofs << "// pad a\n// pad b\n`__LINE__\n";
-  }
+  SeedFile(inc_path, "// pad a\n// pad b\n`__LINE__\n");
 
   PreprocFixture f;
   PreprocConfig cfg;
@@ -67,10 +61,7 @@ TEST(Preprocessor, Line_LibrarySearchUnaffectedByOverride) {
   std::string tmp_dir = "/tmp/deltahdl_test_22_12_lib";
   std::string inc_path = tmp_dir + "/real.svh";
   std::filesystem::create_directories(tmp_dir);
-  {
-    std::ofstream ofs(inc_path);
-    ofs << "wire from_real_file;\n";
-  }
+  SeedFile(inc_path, "wire from_real_file;\n");
 
   PreprocFixture f;
   PreprocConfig cfg;
@@ -90,10 +81,7 @@ TEST(Preprocessor, ReportBelowAnIncludeStandsAtTheIncludingFilesOwnLine) {
   std::string tmp_dir = "/tmp/deltahdl_test_22_12_origin";
   std::string inc_path = tmp_dir + "/pad.svh";
   std::filesystem::create_directories(tmp_dir);
-  {
-    std::ofstream ofs(inc_path);
-    ofs << "// pad a\n// pad b\n// pad c\n";
-  }
+  SeedFile(inc_path, "// pad a\n// pad b\n// pad c\n");
 
   PreprocFixture f;
   Arena arena;

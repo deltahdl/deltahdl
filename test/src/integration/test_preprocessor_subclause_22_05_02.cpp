@@ -2,10 +2,10 @@
 #include <unistd.h>
 
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 #include "fixture_preprocessor.h"
+#include "helpers_temp_file.h"
 #include "preprocessor/preprocessor.h"
 
 using namespace delta;
@@ -24,8 +24,7 @@ struct UndefIncludeDir {
   ~UndefIncludeDir() { std::filesystem::remove_all(dir); }
 
   void WriteFile(const std::string& rel_path, const std::string& content) {
-    std::ofstream ofs(dir / rel_path);
-    ofs << content;
+    SeedFile((dir / rel_path).string(), content);
   }
 };
 

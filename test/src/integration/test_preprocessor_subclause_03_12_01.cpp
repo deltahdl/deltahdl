@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,6 +20,7 @@
 #include "helpers_reported_error.h"
 #include "helpers_rtlir_lookup.h"
 #include "helpers_separate_units.h"
+#include "helpers_temp_file.h"
 #include "lexer/lexer.h"
 #include "parser/ast_module.h"
 #include "parser/parser.h"
@@ -36,8 +36,8 @@ TEST(CompilationUnitPreprocessing, IncludeDirectiveContentBecomesPartOfCu) {
   fs::path dir = fs::temp_directory_path() /
                  ("delta_test_cu_include_" + std::to_string(getpid()));
   fs::create_directories(dir);
-  std::ofstream(dir / "shared.svh")
-      << "function int helper(int x); return x; endfunction\n";
+  SeedFile((dir / "shared.svh").string(),
+           "function int helper(int x); return x; endfunction\n");
 
   SourceManager mgr;
   Arena arena;
@@ -67,7 +67,7 @@ static fs::path WriteHeader(const std::string& text) {
   fs::path dir = fs::temp_directory_path() /
                  ("delta_test_cu_header_" + std::to_string(getpid()));
   fs::create_directories(dir);
-  std::ofstream(dir / "h.svh") << text;
+  SeedFile((dir / "h.svh").string(), text);
   return dir;
 }
 
@@ -181,7 +181,7 @@ static std::vector<std::string> ModuleNamesOfEachUnit(
   for (const auto& src : srcs) {
     auto path =
         dir / ("unit" + std::to_string(opts.source_files.size()) + ".sv");
-    std::ofstream(path) << src;
+    SeedFile(path.string(), src);
     opts.source_files.push_back(path.string());
   }
   SourceManager mgr;

@@ -2,10 +2,10 @@
 #include <unistd.h>
 
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 #include "fixture_preprocessor.h"
+#include "helpers_temp_file.h"
 #include "preprocessor/preprocessor.h"
 
 using namespace delta;
@@ -25,8 +25,7 @@ struct UndefineAllUnitDir {
   void WriteFile(const std::string& rel_path, const std::string& content) {
     auto full = dir / rel_path;
     fs::create_directories(full.parent_path());
-    std::ofstream ofs(full);
-    ofs << content;
+    SeedFile(full.string(), content);
   }
 };
 
