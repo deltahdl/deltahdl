@@ -2,8 +2,6 @@
 
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
-#include <ios>
 #include <string>
 
 #include "builders_systask.h"
@@ -20,10 +18,7 @@ namespace {
 TEST(FileReadFunctions, FgetsReadsLine) {
   SysTaskFixture f;
   std::string tmp = "/tmp/deltahdl_test_fgets.txt";
-  {
-    std::ofstream ofs(tmp);
-    ofs << "hello world\n";
-  }
+  SeedFile(tmp, "hello world\n");
 
   auto* open_expr =
       MkSysCall(f.arena, "$fopen", {MkStr(f.arena, tmp), MkStr(f.arena, "r")});
@@ -48,10 +43,7 @@ TEST(FileReadFunctions, FgetsReadsLine) {
 TEST(FileReadFunctions, UngetcPushesBack) {
   SysTaskFixture f;
   std::string tmp = "/tmp/deltahdl_test_ungetc.txt";
-  {
-    std::ofstream ofs(tmp);
-    ofs << "XY";
-  }
+  SeedFile(tmp, "XY");
 
   auto* open_expr =
       MkSysCall(f.arena, "$fopen", {MkStr(f.arena, tmp), MkStr(f.arena, "r")});
@@ -79,10 +71,7 @@ TEST(FileReadFunctions, UngetcPushesBack) {
 TEST(FileReadFunctions, FscanfReadsFormatted) {
   SysTaskFixture f;
   std::string tmp = "/tmp/deltahdl_test_fscanf.txt";
-  {
-    std::ofstream ofs(tmp);
-    ofs << "42 ff";
-  }
+  SeedFile(tmp, "42 ff");
 
   auto* open_expr =
       MkSysCall(f.arena, "$fopen", {MkStr(f.arena, tmp), MkStr(f.arena, "r")});
@@ -430,11 +419,7 @@ TEST(FileReadFunctions, ReadUpdateTypeFamilyAllowsReading) {
 TEST(FileReadFunctions, FreadReadsBinary) {
   SysTaskFixture f;
   std::string tmp = "/tmp/deltahdl_test_fread.txt";
-  {
-    std::ofstream ofs(tmp, std::ios::binary);
-    char data[] = {'\xDE', '\xAD', '\xBE', '\xEF'};
-    ofs.write(data, 4);
-  }
+  SeedFile(tmp, "\xDE\xAD\xBE\xEF");
 
   auto* open_expr =
       MkSysCall(f.arena, "$fopen", {MkStr(f.arena, tmp), MkStr(f.arena, "rb")});

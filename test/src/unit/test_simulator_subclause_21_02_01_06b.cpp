@@ -1,12 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <cstdio>
-#include <fstream>
-#include <iterator>
 #include <string>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -272,9 +271,7 @@ TEST(AssignmentPatternFormat,
           "  end\n"
           "endmodule\n",
       f);
-  std::ifstream ifs(path);
-  std::string text((std::istreambuf_iterator<char>(ifs)),
-                   std::istreambuf_iterator<char>());
+  std::string text = SlurpFile(path);
   std::remove(path.c_str());
   EXPECT_EQ(text, "'{a:1, b:2}\n");
 }

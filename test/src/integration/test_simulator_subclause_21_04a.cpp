@@ -1,12 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <cstdio>
-#include <fstream>
 #include <string>
 
 #include "fixture_scratch_dir.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -14,9 +14,7 @@ namespace {
 
 std::string WriteData(const std::string& tag, const std::string& data) {
   std::string path = "/tmp/deltahdl_t2104_" + tag + ".mem";
-  std::ofstream ofs(path);
-  ofs << data;
-  ofs.close();
+  SeedFile(path, data);
   return path;
 }
 

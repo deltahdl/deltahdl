@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <fstream>
 #include <string>
 #include <string_view>
 
@@ -9,6 +8,7 @@
 #include "fixture_vcd_dump_from_source.h"
 #include "fixture_vcd_dump_run.h"
 #include "helpers_reported_error.h"
+#include "helpers_temp_file.h"
 #include "helpers_text_lines.h"
 
 namespace delta {
@@ -175,10 +175,7 @@ TEST_F(DumpportsSysTask, UnwritablePathReportedAsError) {
 }
 
 TEST_F(DumpportsSysTask, ExistingFileSilentlyOverwritten) {
-  {
-    std::ofstream stale("dump2.dump");
-    stale << "STALE-CONTENT\n";
-  }
+  SeedFile("dump2.dump", "STALE-CONTENT\n");
   SimFixture f;
   auto content = RunVcd(f,
                         "module t;\n"
@@ -555,10 +552,7 @@ TEST_F(DumpportsSelection,
 }
 
 TEST_F(DumpportsSelection, AnExistingFileIsOverwrittenSilently) {
-  {
-    std::ofstream stale(scratch_.dir / "one.vcd");
-    stale << "stale contents\n";
-  }
+  scratch_.Write("one.vcd", "stale contents\n");
   auto content =
       Run("    $dumpports(u, \"one.vcd\");\n"
           "    #1 a = 1'b1;\n");

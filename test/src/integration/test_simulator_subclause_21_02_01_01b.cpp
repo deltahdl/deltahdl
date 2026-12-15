@@ -1,12 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <cstdio>
-#include <fstream>
-#include <ios>
-#include <iterator>
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -28,9 +26,7 @@ std::string UnformattedBytes(const std::string& tag, const std::string& decl,
                  "  end\n"
                  "endmodule\n",
              f);
-  std::ifstream ifs(path, std::ios::binary);
-  std::string bytes((std::istreambuf_iterator<char>(ifs)),
-                    std::istreambuf_iterator<char>());
+  std::string bytes = SlurpFile(path);
   std::remove(path.c_str());
   return bytes;
 }

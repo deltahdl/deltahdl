@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <cstdio>
-#include <fstream>
 #include <string>
 
 #include "fixture_simulator.h"
@@ -14,9 +13,7 @@ namespace {
 
 std::string WriteData(const std::string& tag, const std::string& data) {
   std::string path = "/tmp/deltahdl_t21403_" + tag + ".mem";
-  std::ofstream ofs(path);
-  ofs << data;
-  ofs.close();
+  SeedFile(path, data);
   return path;
 }
 

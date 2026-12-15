@@ -1,12 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <cstdio>
-#include <fstream>
-#include <ios>
 #include <string>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -15,10 +14,7 @@ namespace {
 std::string LoadWith(SimFixture& f, const std::string& tag,
                      const std::string& text, std::string src) {
   std::string path = "/tmp/deltahdl_t2104c_" + tag + ".mem";
-  {
-    std::ofstream ofs(path, std::ios::binary);
-    ofs << text;
-  }
+  SeedFile(path, text);
   for (size_t at = src.find("<F>"); at != std::string::npos;
        at = src.find("<F>")) {
     src.replace(at, 3, path);

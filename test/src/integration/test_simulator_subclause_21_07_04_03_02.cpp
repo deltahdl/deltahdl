@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <fstream>
 #include <string>
 #include <vector>
 
@@ -264,10 +263,7 @@ TEST_F(ConflictsOfRealPorts, DISABLED_AnInoutPortOnAConcatenation) {
 }
 
 TEST_F(ConflictsOfRealPorts, AnInoutPortLinkedForInterconnectDelays) {
-  {
-    std::ofstream sdf(scratch_.dir / "link.sdf");
-    sdf << "(DELAYFILE)\n";
-  }
+  scratch_.Write("link.sdf", "(DELAYFILE)\n");
   ExpectRecords(
       {{"inout", "assign @ = 1'b1", "assign @ = 1'b0"},
        {"inout", "assign (weak0, weak1) @ = 1'b0", "assign @ = 1'b0"}},

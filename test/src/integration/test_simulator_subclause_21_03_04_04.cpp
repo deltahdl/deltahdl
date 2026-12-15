@@ -2,12 +2,11 @@
 
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
-#include <ios>
 #include <string>
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -15,9 +14,7 @@ namespace {
 
 static void SeedBytes(const std::string& path,
                       const std::vector<uint8_t>& bytes) {
-  std::ofstream ofs(path, std::ios::binary);
-  ofs.write(reinterpret_cast<const char*>(bytes.data()),
-            static_cast<std::streamsize>(bytes.size()));
+  SeedFile(path, std::string(bytes.begin(), bytes.end()));
 }
 
 TEST(FreadBinary, IntegralVariantReadsBigEndian) {
@@ -567,10 +564,7 @@ TEST(FreadBinary, WindowedLoadOverReadmemSeededMemory) {
   std::string tmp = "/tmp/deltahdl_213404_window.bin";
   std::string mempath = "/tmp/deltahdl_213404_window.mem";
   SeedBytes(tmp, {0x0F, 0xF0});
-  {
-    std::ofstream ofs(mempath);
-    ofs << "11\n22\n33\n44\n";
-  }
+  SeedFile(mempath, "11\n22\n33\n44\n");
   std::string out = RunCapture(
       "module t;\n"
       "  integer fd, code;\n"

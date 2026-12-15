@@ -337,10 +337,7 @@ TEST(WritememAddressSim, TaskBodyCallWritesAddresses) {
 TEST(WritememAddressSim, StringIndexRejectedFileUntouched) {
   SimFixture f;
   std::string path = "/tmp/deltahdl_t210503_str.mem";
-  {
-    std::ofstream pre(path);
-    pre << "KEEP\n";
-  }
+  SeedFile(path, "KEEP\n");
   std::string out = RunCapture(
       "module t;\n"
       "  logic [7:0] aa [string];\n"

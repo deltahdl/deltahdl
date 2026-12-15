@@ -2,24 +2,16 @@
 
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
-#include <sstream>
 #include <string>
 
 #include "builders_ast.h"
 #include "builders_systask.h"
 #include "fixture_simulator.h"
+#include "helpers_temp_file.h"
 #include "simulator/evaluation.h"
 
 using namespace delta;
 namespace {
-
-static std::string ReadAll(const std::string& path) {
-  std::ifstream ifs(path);
-  std::stringstream ss;
-  ss << ifs.rdbuf();
-  return ss.str();
-}
 
 static void RunFullSource(const std::string& src, SimFixture& f) {
   auto* design = ElaborateSrc(src, f);
@@ -47,7 +39,7 @@ TEST(IoSystemTaskTest, FdisplayToFile) {
       MakeSysCall(f.arena, "$fclose", {MakeInt(f.arena, fd_val.ToUint64())});
   EvalExpr(close_expr, f.ctx, f.arena);
 
-  EXPECT_EQ(ReadAll(tmp_path), "value=99\n");
+  EXPECT_EQ(SlurpFile(tmp_path), "value=99\n");
   std::remove(tmp_path.c_str());
 }
 
@@ -68,7 +60,7 @@ TEST(IoSystemTaskTest, FwriteSuppressesNewline) {
 
   EvalExpr(MakeSysCall(f.arena, "$fclose", {MakeInt(f.arena, fd)}), f.ctx,
            f.arena);
-  EXPECT_EQ(ReadAll(path), "raw=7");
+  EXPECT_EQ(SlurpFile(path), "raw=7");
   std::remove(path.c_str());
 }
 
@@ -95,7 +87,7 @@ TEST(IoSystemTaskTest, FwriteRadixSuffixes) {
   EvalExpr(MakeSysCall(f.arena, "$fclose", {MakeInt(f.arena, fd)}), f.ctx,
            f.arena);
 
-  std::string contents = ReadAll(path);
+  std::string contents = SlurpFile(path);
   EXPECT_NE(contents.find("ab"), std::string::npos);
   EXPECT_NE(contents.find("10"), std::string::npos);
   EXPECT_NE(contents.find("101"), std::string::npos);
@@ -120,7 +112,7 @@ TEST(IoSystemTaskTest, FstrobeWritesToFile) {
 
   EvalExpr(MakeSysCall(f.arena, "$fclose", {MakeInt(f.arena, fd)}), f.ctx,
            f.arena);
-  EXPECT_EQ(ReadAll(path), "s=42\n");
+  EXPECT_EQ(SlurpFile(path), "s=42\n");
   std::remove(path.c_str());
 }
 
@@ -157,8 +149,8 @@ TEST(IoSystemTaskTest, FmonitorWritesToFile) {
   EvalExpr(MakeSysCall(f.arena, "$fclose", {MakeInt(f.arena, fdb)}), f.ctx,
            f.arena);
 
-  EXPECT_EQ(ReadAll(path_a), "a=1\n");
-  EXPECT_EQ(ReadAll(path_b), "b=2\n");
+  EXPECT_EQ(SlurpFile(path_a), "a=1\n");
+  EXPECT_EQ(SlurpFile(path_b), "b=2\n");
   std::remove(path_a.c_str());
   std::remove(path_b.c_str());
 }
@@ -191,8 +183,8 @@ TEST(IoSystemTaskTest, FstrobeAndFmonitorAcceptMcd) {
   EvalExpr(MakeSysCall(f.arena, "$fclose", {MakeInt(f.arena, combined)}), f.ctx,
            f.arena);
 
-  EXPECT_EQ(ReadAll(path_a), "x=4\ny=5\n");
-  EXPECT_EQ(ReadAll(path_b), "x=4\ny=5\n");
+  EXPECT_EQ(SlurpFile(path_a), "x=4\ny=5\n");
+  EXPECT_EQ(SlurpFile(path_b), "x=4\ny=5\n");
   std::remove(path_a.c_str());
   std::remove(path_b.c_str());
 }
@@ -229,7 +221,7 @@ TEST(IoSystemTaskTest, DisplayStrobeMonitorRadixSuffixesAllDispatch) {
     f.scheduler.Run();
     EvalExpr(MakeSysCall(f.arena, "$fclose", {MakeInt(f.arena, fd)}), f.ctx,
              f.arena);
-    EXPECT_EQ(ReadAll(path), c.expected) << "task=" << c.task;
+    EXPECT_EQ(SlurpFile(path), c.expected) << "task=" << c.task;
     std::remove(path.c_str());
   }
 }
@@ -250,7 +242,7 @@ TEST(IoSystemTaskTest, FdisplayMcdWithNoChannelsBitsWritesNothing) {
 
   EvalExpr(MakeSysCall(f.arena, "$fclose", {MakeInt(f.arena, mcd)}), f.ctx,
            f.arena);
-  EXPECT_EQ(ReadAll(path), "");
+  EXPECT_EQ(SlurpFile(path), "");
   std::remove(path.c_str());
 }
 
@@ -285,7 +277,7 @@ TEST(IoSystemTaskTest, FcloseCancelsActiveStrobeAndMonitor) {
                         MakeInt(f.arena, 9)}),
            f.ctx, f.arena);
 
-  EXPECT_EQ(ReadAll(path), "s=1\nm=2\n");
+  EXPECT_EQ(SlurpFile(path), "s=1\nm=2\n");
   std::remove(path.c_str());
 }
 
@@ -312,8 +304,8 @@ TEST(IoSystemTaskTest, FdisplayMcdFansOut) {
   EvalExpr(MakeSysCall(f.arena, "$fclose", {MakeInt(f.arena, mcd_combined)}),
            f.ctx, f.arena);
 
-  EXPECT_EQ(ReadAll(path_a), "hello=9\n");
-  EXPECT_EQ(ReadAll(path_b), "hello=9\n");
+  EXPECT_EQ(SlurpFile(path_a), "hello=9\n");
+  EXPECT_EQ(SlurpFile(path_b), "hello=9\n");
   std::remove(path_a.c_str());
   std::remove(path_b.c_str());
 }
@@ -334,7 +326,7 @@ TEST(IoSystemTaskTest, FdisplayThroughFdFromSource) {
           "  end\n"
           "endmodule\n",
       f);
-  EXPECT_EQ(ReadAll(kPath), "v=5\n");
+  EXPECT_EQ(SlurpFile(kPath), "v=5\n");
   std::remove(kPath.c_str());
 }
 
@@ -354,7 +346,7 @@ TEST(IoSystemTaskTest, FwriteThroughFdFromSource) {
           "  end\n"
           "endmodule\n",
       f);
-  EXPECT_EQ(ReadAll(kPath), "v=5");
+  EXPECT_EQ(SlurpFile(kPath), "v=5");
   std::remove(kPath.c_str());
 }
 
@@ -374,7 +366,7 @@ TEST(IoSystemTaskTest, FdisplayThroughMcdFromSource) {
           "  end\n"
           "endmodule\n",
       f);
-  EXPECT_EQ(ReadAll(kPath), "v=9\n");
+  EXPECT_EQ(SlurpFile(kPath), "v=9\n");
   std::remove(kPath.c_str());
 }
 
@@ -394,7 +386,7 @@ TEST(IoSystemTaskTest, FstrobeThroughFdFromSource) {
           "  end\n"
           "endmodule\n",
       f);
-  EXPECT_EQ(ReadAll(kPath), "s=3\n");
+  EXPECT_EQ(SlurpFile(kPath), "s=3\n");
   std::remove(kPath.c_str());
 }
 
@@ -414,7 +406,7 @@ TEST(IoSystemTaskTest, FmonitorThroughFdFromSource) {
           "  end\n"
           "endmodule\n",
       f);
-  EXPECT_EQ(ReadAll(kPath), "m=4\n");
+  EXPECT_EQ(SlurpFile(kPath), "m=4\n");
   std::remove(kPath.c_str());
 }
 
@@ -440,8 +432,8 @@ TEST(IoSystemTaskTest, McdFanoutViaBitwiseOrFromSource) {
           "  end\n"
           "endmodule\n",
       f);
-  EXPECT_EQ(ReadAll(kPathA), "fan=3\n");
-  EXPECT_EQ(ReadAll(kPathB), "fan=3\n");
+  EXPECT_EQ(SlurpFile(kPathA), "fan=3\n");
+  EXPECT_EQ(SlurpFile(kPathB), "fan=3\n");
   std::remove(kPathA.c_str());
   std::remove(kPathB.c_str());
 }
@@ -463,7 +455,7 @@ TEST(IoSystemTaskTest, FcloseCancelsFmonitorFromSource) {
           "  end\n"
           "endmodule\n",
       f);
-  EXPECT_EQ(ReadAll(kPath), "m=1\n");
+  EXPECT_EQ(SlurpFile(kPath), "m=1\n");
   std::remove(kPath.c_str());
 }
 
@@ -531,9 +523,9 @@ TEST(IoSystemTaskTest, FmonitorKeepsItsScopeAndItsChannels) {
           "  end\n"
           "endmodule\n",
       f);
-  EXPECT_EQ(ReadAll(sub_path), "x=1 t.u\nx=7 t.u\n");
-  EXPECT_EQ(ReadAll(mcd_path), "M 1\nM 2\n");
-  EXPECT_EQ(ReadAll(reuse_path), "");
+  EXPECT_EQ(SlurpFile(sub_path), "x=1 t.u\nx=7 t.u\n");
+  EXPECT_EQ(SlurpFile(mcd_path), "M 1\nM 2\n");
+  EXPECT_EQ(SlurpFile(reuse_path), "");
   std::remove(sub_path.c_str());
   std::remove(mcd_path.c_str());
   std::remove(reuse_path.c_str());
@@ -571,7 +563,7 @@ TEST(IoSystemTaskTest, FstrobeWritesAtTheEndOfTheTimeStep) {
           "endmodule\n",
       f);
   EXPECT_EQ(out, "w 1\ns 2\nw 3\n");
-  EXPECT_EQ(ReadAll(cancelled), "");
+  EXPECT_EQ(SlurpFile(cancelled), "");
   std::remove(path.c_str());
   std::remove(cancelled.c_str());
 }

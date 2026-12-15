@@ -2,9 +2,7 @@
 
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
 #include <iostream>
-#include <iterator>
 #include <sstream>
 #include <streambuf>
 #include <string>
@@ -39,10 +37,7 @@ TEST(IoSystemTaskTest, FopenFclose) {
   SimFixture f;
 
   std::string tmp_path = "/tmp/deltahdl_test_fopen.txt";
-  {
-    std::ofstream ofs(tmp_path);
-    ofs << "hello\n";
-  }
+  SeedFile(tmp_path, "hello\n");
   auto* open_expr =
       MakeSysCall(f.arena, "$fopen",
                   {MkStr(f.arena, tmp_path.c_str()), MkStr(f.arena, "r")});
@@ -172,9 +167,7 @@ TEST(IoSystemTaskTest, NoWritesAfterFcloseOnFd) {
                        {MakeInt(f.arena, fd), MkStr(f.arena, "after")}),
            f.ctx, f.arena);
 
-  std::ifstream ifs(path);
-  std::string contents((std::istreambuf_iterator<char>(ifs)),
-                       std::istreambuf_iterator<char>());
+  std::string contents = SlurpFile(path);
   EXPECT_EQ(contents, "before\n");
   std::remove(path.c_str());
 }
@@ -182,10 +175,7 @@ TEST(IoSystemTaskTest, NoWritesAfterFcloseOnFd) {
 TEST(IoSystemTaskTest, FopenAcceptsEveryDocumentedModeAtRuntime) {
   SimFixture f;
   std::string path = "/tmp/deltahdl_test_fopen_all_modes.txt";
-  {
-    std::ofstream seed(path);
-    seed << "seed\n";
-  }
+  SeedFile(path, "seed\n");
   for (const char* mode : {"r", "rb", "w", "wb", "a", "ab", "r+", "r+b", "rb+",
                            "w+", "w+b", "wb+", "a+", "a+b", "ab+"}) {
     auto fd =
@@ -251,10 +241,7 @@ TEST(IoSystemTaskTest, StdoutFdIsWritable) {
 TEST(IoSystemTaskTest, FopenAcceptsIntegralCharacterStringForFilename) {
   SimFixture f;
   const std::string kPath = "/tmp/x";
-  {
-    std::ofstream seed(kPath);
-    seed << "ok\n";
-  }
+  SeedFile(kPath, "ok\n");
 
   auto* fname_var = f.ctx.CreateVariable("fname", 48);
   uint64_t packed = 0;
@@ -367,9 +354,7 @@ TEST(IoSystemTaskTest, FmonitorAndFstrobeCancelledOnClose) {
            f.ctx, f.arena);
   f.scheduler.Run();
 
-  std::ifstream ifs(path);
-  std::string contents((std::istreambuf_iterator<char>(ifs)),
-                       std::istreambuf_iterator<char>());
+  std::string contents = SlurpFile(path);
   EXPECT_EQ(contents, "m=1\n");
   std::remove(path.c_str());
 }

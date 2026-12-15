@@ -138,10 +138,7 @@ TEST(WritememSim, DescendingDeclarationRoundTrip) {
 TEST(WritememSim, OverwritesPreexistingHostFile) {
   SimFixture f;
   std::string path = "/tmp/deltahdl_t2105_host.mem";
-  {
-    std::ofstream seed(path);
-    seed << "stale sentinel contents\n";
-  }
+  SeedFile(path, "stale sentinel contents\n");
   RunCapture(
       "module t;\n"
       "  logic [7:0] m [0:0];\n"
