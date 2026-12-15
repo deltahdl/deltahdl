@@ -1,10 +1,12 @@
 #pragma once
 
+#include <gtest/gtest.h>
 #include <unistd.h>
 
 #include <cerrno>
 #include <cstddef>
 #include <cstdio>
+#include <cstring>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -16,12 +18,19 @@ class CapturedOutput {
       : stream_(stream), descriptor_(descriptor) {
     Flush();
     int ends[2] = {-1, -1};
-    if (pipe(ends) != 0) return;
+    if (!Succeeds(pipe(ends), "make a pipe")) return;
     read_end_ = ends[0];
     saved_ = dup(descriptor_);
-    dup2(ends[1], descriptor_);
+    const bool kPointed = Succeeds(saved_, "save the descriptor") &&
+                          Succeeds(dup2(ends[1], descriptor_),
+                                   "point the descriptor at the pipe");
     close(ends[1]);
-    reader_ = std::thread([this] { Drain(); });
+    if (kPointed) {
+      reader_ = std::thread([this] { Drain(); });
+      return;
+    }
+    if (saved_ >= 0) close(saved_);
+    close(read_end_);
   }
 
   CapturedOutput(const CapturedOutput&) = delete;
@@ -34,7 +43,9 @@ class CapturedOutput {
   std::string Finish() {
     if (!reader_.joinable()) return text_;
     Flush();
-    dup2(saved_, descriptor_);
+    if (!Succeeds(dup2(saved_, descriptor_), "restore the descriptor")) {
+      close(descriptor_);
+    }
     close(saved_);
     reader_.join();
     close(read_end_);
@@ -42,6 +53,13 @@ class CapturedOutput {
   }
 
  private:
+  bool Succeeds(int result, const char* step) const {
+    const int kCause = errno;
+    EXPECT_GE(result, 0) << "cannot " << step << " while capturing descriptor "
+                         << descriptor_ << ": " << std::strerror(kCause);
+    return result >= 0;
+  }
+
   void Flush() {
     std::cout.flush();
     std::cerr.flush();
