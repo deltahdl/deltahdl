@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdio>
 #include <string>
 #include <string_view>
 
@@ -15,6 +16,6 @@ struct WholeFile {
   std::string Failure(std::string_view named) const;
 };
 
-WholeFile ReadWholeFile(const std::string& path);
+WholeFile ReadWholeFile(std::FILE* in);
 
 }  // namespace delta

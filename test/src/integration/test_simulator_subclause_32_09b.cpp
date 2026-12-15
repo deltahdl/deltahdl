@@ -593,6 +593,16 @@ TEST(SdfAnnotateTask, ConfigFileKeywordsTolerateQuotesEqualsAndComments) {
   EXPECT_EQ(config.scale_type, "FROM_TYPICAL");
 }
 
+TEST(SdfAnnotateTask, FileThatHoldsNoSdfIsReported) {
+  const std::string kSdf = WriteTempFile("not_sdf.sdf", "no delay file\n");
+  const std::string kSrc = OneCellDesign("\"" + kSdf + "\"");
+  SdfDesign d;
+  ASSERT_TRUE(BuildAndRun(d, kSrc));
+  EXPECT_TRUE(ReportedWarning(d.f.diag.Diagnostics(),
+                              "unable to read SDF file " + kSdf,
+                              LineHolding(kSrc, "$sdf_annotate"), "32.9"));
+}
+
 TEST(SdfAnnotateTask, ConfigFileThatCannotBeReadIsReported) {
   const std::string kSdf = WriteTempFile("cfg_unread.sdf", TripleSdf());
   const std::string kFolder = testing::TempDir();

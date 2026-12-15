@@ -659,7 +659,7 @@ Logic4Vec EvalReadmem(const Expr* expr, SimContext& ctx, Arena& arena,
   if (expr->args.size() < 2) return MakeLogic4VecVal(arena, 1, 0);
   std::string filename = EvalStringArg(expr->args[0], ctx, arena);
 
-  const WholeFile kFile = ReadWholeFile(filename);
+  const WholeFile kFile = ReadWholeFile(std::fopen(filename.c_str(), "rb"));
   if (!kFile.Read()) {
     ctx.GetDiag().Warning(expr->args[0]->range.start,
                           "$readmem" + std::string(is_hex ? "h" : "b") + ": " +

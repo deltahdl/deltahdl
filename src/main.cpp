@@ -410,7 +410,8 @@ bool BootstrapFilesAreWellFormed(const delta::CliOptions& opts,
                                  std::vector<std::string>& libraries) {
   bool ok = true;
   for (const auto& liblist : opts.sv_liblists) {
-    delta::WholeFile bootstrap = delta::ReadWholeFile(liblist.path);
+    delta::WholeFile bootstrap =
+        delta::ReadWholeFile(std::fopen(liblist.path.c_str(), "rb"));
     if (!bootstrap.Read()) {
       diag.Error(delta::SourceLoc::None(),
                  bootstrap.Failure("bootstrap file '" + liblist.path + "'"),

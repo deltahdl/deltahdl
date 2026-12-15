@@ -56,7 +56,8 @@ bool CoverageControlState::WriteDatabaseFile(const std::string& name) const {
 
 bool CoverageControlState::ReadDatabaseFile(const std::string& name) {
   if (database_directory_.empty()) return false;
-  const WholeFile kFile = ReadWholeFile(DatabasePath(name));
+  const WholeFile kFile =
+      ReadWholeFile(std::fopen(DatabasePath(name).c_str(), "rb"));
   if (!kFile.Read()) return false;
   std::istringstream in(kFile.text);
   std::string line;

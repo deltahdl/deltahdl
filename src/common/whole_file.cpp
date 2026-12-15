@@ -24,9 +24,8 @@ std::string WholeFile::Failure(std::string_view named) const {
   return "cannot " + failed_step + " " + std::string(named) + ": " + reason;
 }
 
-WholeFile ReadWholeFile(const std::string& path) {
+WholeFile ReadWholeFile(std::FILE* in) {
   WholeFile file;
-  std::FILE* in = std::fopen(path.c_str(), "rb");
   if (in == nullptr) {
     file.reason = LastError();
     file.failed_step = "open";

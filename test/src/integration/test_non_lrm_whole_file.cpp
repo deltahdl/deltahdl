@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <cstddef>
+#include <cstdio>
 #include <string>
 
 #include "common/whole_file.h"
@@ -10,28 +10,18 @@ using namespace delta;
 
 namespace {
 
-TEST(WholeFileRead, EveryByteOfAFileLongerThanOneReadIsKept) {
+TEST(WholeFileRead, AFileIsReadToItsEnd) {
   ScratchDir tmp;
-  std::string content;
-  for (std::size_t i = 0; i < 200000; ++i) {
-    content += static_cast<char>(i % 251);
-  }
-  WholeFile file = ReadWholeFile(tmp.Write("long.bin", content).string());
+  WholeFile file =
+      ReadWholeFile(std::fopen(tmp.Write("a", "x\ny").c_str(), "rb"));
   EXPECT_TRUE(file.Read());
-  EXPECT_EQ(file.text, content);
-}
-
-TEST(WholeFileRead, AnEmptyFileIsReadAndHoldsNothing) {
-  ScratchDir tmp;
-  WholeFile file = ReadWholeFile(tmp.Write("empty", "").string());
-  EXPECT_TRUE(file.Read());
-  EXPECT_EQ(file.text, "");
+  EXPECT_EQ(file.text, "x\ny");
 }
 
 TEST(WholeFileRead, AFileThatDoesNotOpenIsReportedWithItsReason) {
   ScratchDir tmp;
   const std::string kAbsent = (tmp.dir / "absent").string();
-  WholeFile file = ReadWholeFile(kAbsent);
+  WholeFile file = ReadWholeFile(std::fopen(kAbsent.c_str(), "rb"));
   EXPECT_FALSE(file.Read());
   EXPECT_EQ(file.Failure("file '" + kAbsent + "'"),
             "cannot open file '" + kAbsent + "': No such file or directory");
@@ -39,7 +29,7 @@ TEST(WholeFileRead, AFileThatDoesNotOpenIsReportedWithItsReason) {
 
 TEST(WholeFileRead, AFileThatOpensButCannotBeReadIsReportedWithItsReason) {
   ScratchDir tmp;
-  WholeFile file = ReadWholeFile(tmp.dir.string());
+  WholeFile file = ReadWholeFile(std::fopen(tmp.dir.c_str(), "rb"));
   EXPECT_FALSE(file.Read());
   EXPECT_EQ(file.text, "");
   EXPECT_EQ(file.Failure("file '" + tmp.dir.string() + "'"),

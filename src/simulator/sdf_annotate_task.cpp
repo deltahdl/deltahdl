@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <fstream>
 #include <ios>
 #include <optional>
@@ -306,7 +307,8 @@ ResolvedSdfAnnotateArgs ResolveSdfAnnotateArgs(
 
 bool ReadSdfFile(std::string_view path, SdfFile& out) {
   if (path.empty()) return false;
-  const WholeFile kFile = ReadWholeFile(std::string(path));
+  const WholeFile kFile =
+      ReadWholeFile(std::fopen(std::string(path).c_str(), "rb"));
   return kFile.Read() && ParseSdf(kFile.text, out);
 }
 
@@ -357,7 +359,8 @@ SdfConfigLine SplitSdfConfigLine(std::string_view line) {
 
 bool ReadSdfAnnotateConfigFile(std::string_view path, SdfAnnotateConfig& out) {
   if (path.empty()) return false;
-  const WholeFile kFile = ReadWholeFile(std::string(path));
+  const WholeFile kFile =
+      ReadWholeFile(std::fopen(std::string(path).c_str(), "rb"));
   if (!kFile.Read()) return false;
 
   std::istringstream lines(kFile.text);

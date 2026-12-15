@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -158,7 +159,7 @@ bool StackContainsPath(const std::vector<std::filesystem::path>& stack,
 
 bool ReadFileContent(const std::filesystem::path& canon, std::string& content,
                      std::vector<std::string>* errors) {
-  WholeFile file = ReadWholeFile(canon.string());
+  WholeFile file = ReadWholeFile(std::fopen(canon.c_str(), "rb"));
   if (!file.Read()) {
     if (errors) {
       errors->push_back(file.Failure("library map file " + canon.string()));

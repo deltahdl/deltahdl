@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -37,7 +38,7 @@ PreprocConfig PreprocConfigFor(const CliOptions& opts,
 }
 
 std::optional<std::string> ReadSource(const std::string& path) {
-  WholeFile file = ReadWholeFile(path);
+  WholeFile file = ReadWholeFile(std::fopen(path.c_str(), "rb"));
   if (!file.Read()) {
     std::cerr << "error: " << file.Failure("file '" + path + "'") << "\n";
     return std::nullopt;

@@ -2,12 +2,12 @@
 #include <cstdio>
 #include <functional>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "common/options_file_words.h"
 #include "common/types.h"
 #include "common/whole_file.h"
 #include "simulator/coverage_control.h"
@@ -180,23 +180,6 @@ struct VpiArgvArray {
   size_t offset = 0;
 };
 
-bool VpiAppendOptionsFileWords(const std::string& path,
-                               std::vector<std::string>* words) {
-  const WholeFile kFile = ReadWholeFile(path);
-  if (!kFile.Read()) return false;
-  std::istringstream lines(kFile.text);
-  std::string line;
-  while (std::getline(lines, line)) {
-    std::istringstream words_of_line(line);
-    std::string word;
-    while (words_of_line >> word) {
-      if (!word.empty() && word[0] == '#') break;
-      words->push_back(std::move(word));
-    }
-  }
-  return true;
-}
-
 bool VpiBuildArgvArray(const std::vector<std::string>& words, int depth,
                        std::vector<std::string>* pool,
                        std::vector<VpiArgvArray>* arrays) {
@@ -210,8 +193,16 @@ bool VpiBuildArgvArray(const std::vector<std::string>& words, int depth,
                             i + 1 < words.size() &&
                             depth < kVpiMaxOptionsFileDepth;
     if (!kNamesFile) continue;
+    const WholeFile kFile =
+        ReadWholeFile(std::fopen(words[i + 1].c_str(), "rb"));
+    if (!kFile.Read()) {
+      arrays->clear();
+      return false;
+    }
     std::vector<std::string> nested = {words[i + 1]};
-    if (!VpiAppendOptionsFileWords(words[i + 1], &nested)) return false;
+    for (OptionsFileWord& word : OptionsFileWords(kFile.text)) {
+      nested.push_back(std::move(word.text));
+    }
     const int kChild = static_cast<int>(arrays->size());
     if (!VpiBuildArgvArray(nested, depth + 1, pool, arrays)) return false;
     (*arrays)[static_cast<size_t>(self)].entries.push_back({0, kChild});
@@ -261,7 +252,8 @@ bool VpiContext::GetVlogInfo(s_vpi_vlog_info* info) {
 
   std::vector<std::string> pool;
   std::vector<VpiArgvArray> arrays;
-  if (!VpiBuildArgvArray(invocation_args_, 0, &pool, &arrays)) return false;
+  const bool kFilesRead =
+      VpiBuildArgvArray(invocation_args_, 0, &pool, &arrays);
   invocation_file_args_ = std::move(pool);
   VpiPlaceArgvArrays(invocation_file_args_, &arrays, &invocation_argv_);
   VpiLinkArgvArrays(arrays, &invocation_argv_);
@@ -270,7 +262,7 @@ bool VpiContext::GetVlogInfo(s_vpi_vlog_info* info) {
   info->argv = invocation_argv_.empty() ? nullptr : invocation_argv_.data();
   info->product = VpiText(product_.data());
   info->version = version_.data();
-  return true;
+  return kFilesRead;
 }
 
 namespace {

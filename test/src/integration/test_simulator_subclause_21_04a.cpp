@@ -667,6 +667,23 @@ TEST(ReadmemFileLoadSim, UnopenableFileStatesNoRuleOfTheStandard) {
   EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(), "cannot open file", 3, ""));
 }
 
+TEST(ReadmemFileLoadSim, ReadmembIsNamedWhenItsFileCannotBeRead) {
+  SimFixture f;
+  const ScratchDir kTmp;
+  RunCapture(
+      "module t;\n"
+      "  reg [7:0] mem [0:3];\n"
+      "  initial $readmemb(\"" +
+          kTmp.dir.string() +
+          "\", mem);\n"
+          "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedWarning(
+      f.diag.Diagnostics(),
+      "$readmemb: cannot read file '" + kTmp.dir.string() + "': Is a directory",
+      3, ""));
+}
+
 TEST(ReadmemFileLoadSim, FileThatCannotBeReadLoadsNothingAndIsReported) {
   SimFixture f;
   const ScratchDir kTmp;

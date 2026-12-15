@@ -2,9 +2,9 @@
 
 #include <charconv>
 #include <cstdint>
+#include <cstdio>
 #include <iostream>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "common/arg_origin.h"
+#include "common/options_file_words.h"
 #include "common/types.h"
 #include "common/whole_file.h"
 #include "preprocessor/protect_cli.h"
@@ -385,7 +386,7 @@ bool ReadOptionsFile(const std::string& path, CliOptions& opts, int depth) {
               << "'; one of them names another that leads back to it\n";
     return false;
   }
-  const WholeFile kFile = ReadWholeFile(path);
+  const WholeFile kFile = ReadWholeFile(std::fopen(path.c_str(), "rb"));
   if (!kFile.Read()) {
     std::cerr << "error: " << kFile.Failure("options file '" + path + "'")
               << "\n";
@@ -395,18 +396,9 @@ bool ReadOptionsFile(const std::string& path, CliOptions& opts, int depth) {
   ArgOrigins origins;
   origins.path = path;
   origins.lines.push_back(0);
-  std::istringstream lines(kFile.text);
-  std::string line;
-  int line_no = 0;
-  while (std::getline(lines, line)) {
-    ++line_no;
-    std::istringstream words_of_line(line);
-    std::string word;
-    while (words_of_line >> word) {
-      if (word.starts_with('#')) break;
-      words.push_back(std::move(word));
-      origins.lines.push_back(line_no);
-    }
+  for (OptionsFileWord& word : OptionsFileWords(kFile.text)) {
+    words.push_back(std::move(word.text));
+    origins.lines.push_back(word.line);
   }
   std::string program = "deltahdl";
   std::vector<char*> ptrs;

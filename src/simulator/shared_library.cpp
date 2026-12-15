@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -74,7 +75,7 @@ std::string FailureToRun(const std::vector<std::string>& argv,
   if (error == 0) error = kDestroyed;
   if (error != 0) return "it could not be run: " + SystemReason(error);
   if (status == 0) return "";
-  const WholeFile kPrinted = ReadWholeFile(log);
+  const WholeFile kPrinted = ReadWholeFile(std::fopen(log.c_str(), "rb"));
   return "it ended with wait status " + std::to_string(status) + ": " +
          (kPrinted.Read() ? kPrinted.text
                           : kPrinted.Failure("what it printed"));
