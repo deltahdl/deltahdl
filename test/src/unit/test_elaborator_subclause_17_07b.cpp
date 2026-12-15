@@ -16,10 +16,11 @@ void ExpectNets(const std::string& src) {
   ElabFixture f;
   ElaborateSrc(src, f, "top");
   const auto& diags = f.diag.Diagnostics();
-  for (uint32_t line : LinesHolding(src, "n_bad")) {
+  const MarkedLines kMarked = LinesMarked(src, "n_bad", "v_ok");
+  for (uint32_t line : kMarked.reported) {
     EXPECT_TRUE(ReportedError(diags, kNet, line, "17.7")) << line;
   }
-  for (uint32_t line : LinesHolding(src, "v_ok")) {
+  for (uint32_t line : kMarked.accepted) {
     EXPECT_FALSE(ErrorOnLine(diags, line)) << line;
   }
 }

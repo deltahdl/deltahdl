@@ -16,8 +16,10 @@ std::string Involving(const std::string& name) {
 }
 
 uint32_t DeclLine(const std::string& src, const std::string& name) {
-  uint32_t line = LineHolding(src, "sequence " + name + "(");
-  return line != 0 ? line : LineHolding(src, "sequence " + name + ";");
+  const std::string kWithPorts = "sequence " + name + "(";
+  return LineHolding(src, src.find(kWithPorts) != std::string::npos
+                              ? kWithPorts
+                              : "sequence " + name + ";");
 }
 
 struct CycleCase {

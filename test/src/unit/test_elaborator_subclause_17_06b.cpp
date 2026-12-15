@@ -38,12 +38,10 @@ void ExpectPlacement(const std::string& src) {
   ElabFixture f;
   ElaborateSrc(src, f, "top");
   const auto& diags = f.diag.Diagnostics();
-  const auto kReported = LinesHolding(src, "cg_p");
-  EXPECT_FALSE(kReported.empty());
-  for (uint32_t line : kReported) {
+  for (uint32_t line : LinesHolding(src, "cg_p")) {
     EXPECT_TRUE(ReportedError(diags, kReport, line, "17.6")) << line;
   }
-  for (uint32_t line : LinesHolding(src, "cg_b")) {
+  for (uint32_t line : LinesWith(src, "cg_b")) {
     EXPECT_FALSE(ErrorOnLine(diags, line)) << line;
   }
 }

@@ -16,7 +16,10 @@ using namespace delta;
 
 inline uint32_t LineHolding(std::string_view where, std::string_view what) {
   size_t at = where.find(what);
-  if (at == std::string_view::npos) return 0;
+  if (at == std::string_view::npos) {
+    ADD_FAILURE() << "no line holds \"" << what << "\" in:\n" << where;
+    return 0;
+  }
   uint32_t line = 1;
   for (size_t i = 0; i < at; ++i) {
     if (where[i] == '\n') ++line;
@@ -24,8 +27,8 @@ inline uint32_t LineHolding(std::string_view where, std::string_view what) {
   return line;
 }
 
-inline std::vector<uint32_t> LinesHolding(std::string_view where,
-                                          std::string_view what) {
+inline std::vector<uint32_t> LinesWith(std::string_view where,
+                                       std::string_view what) {
   std::vector<uint32_t> lines;
   for (size_t at = where.find(what); at != std::string_view::npos;
        at = where.find(what, at + 1)) {
@@ -35,6 +38,30 @@ inline std::vector<uint32_t> LinesHolding(std::string_view where,
     }
     lines.push_back(line);
   }
+  return lines;
+}
+
+inline std::vector<uint32_t> LinesHolding(std::string_view where,
+                                          std::string_view what) {
+  std::vector<uint32_t> lines = LinesWith(where, what);
+  EXPECT_FALSE(lines.empty()) << "no line holds \"" << what << "\" in:\n"
+                              << where;
+  return lines;
+}
+
+struct MarkedLines {
+  std::vector<uint32_t> reported;
+  std::vector<uint32_t> accepted;
+};
+
+inline MarkedLines LinesMarked(std::string_view where,
+                               std::string_view reported,
+                               std::string_view accepted) {
+  MarkedLines lines{.reported = LinesWith(where, reported),
+                    .accepted = LinesWith(where, accepted)};
+  EXPECT_FALSE(lines.reported.empty() && lines.accepted.empty())
+      << "no line holds \"" << reported << "\" or \"" << accepted << "\" in:\n"
+      << where;
   return lines;
 }
 

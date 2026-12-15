@@ -28,12 +28,10 @@ inline void ExpectMarkedReports(const MarkedSource& marked,
   const auto& diags = f.diag.Diagnostics();
   for (const std::string& text : marked.reported) {
     uint32_t line = LineHolding(marked.src, text);
-    EXPECT_NE(line, 0u) << text;
     EXPECT_TRUE(ReportedError(diags, message, line, subclause)) << text;
   }
   for (const std::string& text : marked.accepted) {
     uint32_t line = LineHolding(marked.src, text);
-    EXPECT_NE(line, 0u) << text;
     EXPECT_FALSE(ErrorOnLine(diags, line)) << text;
   }
 }

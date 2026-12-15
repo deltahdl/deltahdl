@@ -19,10 +19,11 @@ void ExpectConstActuals(const std::string& src) {
   ElabFixture f;
   ElaborateSrc(src, f, "top");
   const auto& diags = f.diag.Diagnostics();
-  for (uint32_t line : LinesHolding(src, "u_bad")) {
+  const MarkedLines kMarked = LinesMarked(src, "u_bad", "u_ok");
+  for (uint32_t line : kMarked.reported) {
     EXPECT_TRUE(ReportedError(diags, kReport, line, "17.6")) << line;
   }
-  for (uint32_t line : LinesHolding(src, "u_ok")) {
+  for (uint32_t line : kMarked.accepted) {
     EXPECT_FALSE(ReportedError(diags, kReport, line, "17.6")) << line;
   }
 }
@@ -300,9 +301,10 @@ TEST(CheckerCovergroupConstActual, ACustomSampleArgumentIsReportedOnce) {
       "  cg cg_1 = new();\n"
       "  always_ff @(posedge clk) cg_1.sample(mode);\n",
       "  c u_ok(clk, const'(x), y, en);\n");
-  ExpectConstActuals(kSrc);
   ElabFixture f;
   ElaborateSrc(kSrc, f, "top");
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kReport,
+                             LineHolding(kSrc, "u_ok"), "17.6"));
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "is used in a continuous assignment or procedural "
                             "code",
