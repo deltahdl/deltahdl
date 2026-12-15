@@ -1,4 +1,16 @@
-"""Build and run deltahdl locally from a clean checkout of a commit, with stage copies laid over it.
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from collections.abc import Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+USAGE = """Build and run deltahdl locally from a clean checkout of a commit, with stage copies \
+laid over it.
 
 python3 .claude/scripts/local_build.py sync [--rev REV] [--file REPO_PATH=FILE ...] [--stage DIR]
 python3 .claude/scripts/local_build.py build TARGET ...
@@ -48,16 +60,6 @@ Set DELTAHDL_LOCAL_CXX and DELTAHDL_LOCAL_CC to use another compiler, and
 DELTAHDL_LOCAL_SANITIZERS=ON to build with ASan and UBSan as CI's test shards do.
 """
 
-import argparse
-import json
-import os
-import re
-import shutil
-import subprocess
-import sys
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
-
 REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / "build-local"
 TREE = ROOT / "tree"
@@ -77,28 +79,33 @@ LINT_JOB_BYTES = 10**9
 LINTED = ("src/", "test/", "lib/cpp/")
 CLEANED = ("src/", "lib/cpp/")
 NOT_CLEANED = {"src/simulator/vpi_user.h"}
+Part = str | Path
 TIDY_ARGS = ["-extra-arg=-ferror-limit=0", "-extra-arg=-w", "-warnings-as-errors=*", "-quiet"]
 
 
-def run(cmd, cwd=None):
+def run(cmd: Sequence[Part], cwd: Path | None = None) -> None:
     print("+ " + " ".join(str(part) for part in cmd), flush=True)
-    result = subprocess.run([str(part) for part in cmd], cwd=cwd)
+    result = subprocess.run([str(part) for part in cmd], cwd=cwd, check=False)
     if result.returncode != 0:
-        sys.exit(f"command failed with exit code {result.returncode}: {' '.join(str(p) for p in cmd)}")
+        sys.exit(
+            f"command failed with exit code {result.returncode}: {' '.join(str(p) for p in cmd)}"
+        )
 
 
-def git(*args, cwd=REPO):
-    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
+def git(*args: str, cwd: Path = REPO) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+    ).stdout
 
 
-def tracked_by_name(rev):
-    names = {}
+def tracked_by_name(rev: str) -> dict[str, list[str]]:
+    names: dict[str, list[str]] = {}
     for path in git("ls-tree", "-r", "--name-only", rev).splitlines():
         names.setdefault(Path(path).name, []).append(path)
     return names
 
 
-def overlays(args, rev):
+def overlays(args: argparse.Namespace, rev: str) -> list[tuple[str, Path]]:
     pairs = []
     for item in args.file or []:
         if "=" not in item:
@@ -109,17 +116,21 @@ def overlays(args, rev):
         names = tracked_by_name(rev)
         for src in sorted(Path(stage).iterdir()):
             if not src.is_file():
-                sys.exit(f"{src} is not a file; --stage lays only the files of {stage} over the tree, so give "
-                         "each file under it with --file REPO_PATH=FILE instead")
+                sys.exit(
+                    f"{src} is not a file; --stage lays only the files of {stage} over the tree, so"
+                    " give each file under it with --file REPO_PATH=FILE instead"
+                )
             matches = names.get(src.name, [])
             if len(matches) != 1:
-                sys.exit(f"{src} matches {len(matches)} tracked files ({', '.join(matches) or 'none'}); "
-                         "give it with --file REPO_PATH=FILE instead")
+                sys.exit(
+                    f"{src} matches {len(matches)} tracked files ({', '.join(matches) or 'none'}); "
+                    "give it with --file REPO_PATH=FILE instead"
+                )
             pairs.append((matches[0], src))
     return pairs
 
 
-def sync(args):
+def sync(args: argparse.Namespace) -> None:
     rev = git("rev-parse", args.rev).strip()
     if not (TREE / ".git").exists():
         ROOT.mkdir(parents=True, exist_ok=True)
@@ -138,39 +149,43 @@ def sync(args):
     print(f"build-local/tree is {rev} with {len(laid)} file(s) laid over it", flush=True)
 
 
-def cached(key):
+def cached(key: str) -> str | None:
     for line in (OUT / "CMakeCache.txt").read_text().splitlines():
         if line.startswith(f"{key}:"):
             return line.split("=", 1)[1]
     return None
 
 
-def output_of(cmd, purpose):
-    result = subprocess.run([str(part) for part in cmd], capture_output=True, text=True)
+def output_of(cmd: Sequence[Part], purpose: str) -> str:
+    result = subprocess.run(
+        [str(part) for part in cmd], capture_output=True, text=True, check=False
+    )
     if result.returncode != 0 or not result.stdout.strip():
         sys.exit(f"could not {purpose}: {' '.join(str(part) for part in cmd)} exited with code "
                  f"{result.returncode}: {result.stderr.strip()}")
     return result.stdout
 
 
-def latest_release(repository):
+def latest_release(repository: str) -> str:
     return output_of(["gh", "api", f"repos/{repository}/releases/latest", "--jq", ".tag_name"],
                      f"resolve the latest release of {repository}").strip()
 
 
-def require_tree():
+def require_tree() -> None:
     if not (TREE / ".git").exists():
         sys.exit("build-local/tree does not exist yet: run sync first")
 
 
-def resolve_googletest():
+def resolve_googletest() -> None:
     if "DELTAHDL_GOOGLETEST_URL" not in os.environ:
         tag = latest_release("google/googletest")
-        os.environ["DELTAHDL_GOOGLETEST_URL"] = f"https://github.com/google/googletest/archive/refs/tags/{tag}.tar.gz"
+        os.environ["DELTAHDL_GOOGLETEST_URL"] = (
+            f"https://github.com/google/googletest/archive/refs/tags/{tag}.tar.gz"
+        )
     print(f"googletest from {os.environ['DELTAHDL_GOOGLETEST_URL']}", flush=True)
 
 
-def configure():
+def configure() -> None:
     require_tree()
     resolve_googletest()
     generator = "Ninja" if shutil.which("ninja") else "Unix Makefiles"
@@ -179,8 +194,11 @@ def configure():
         if compiler == CXX and made_with == generator:
             run(["cmake", "-S", TREE, "-B", OUT])
             return
-        print(f"build-local/out was configured with {compiler} and {made_with}; configuring it afresh with "
-              f"{CXX} and {generator}", flush=True)
+        print(
+            f"build-local/out was configured with {compiler} and {made_with}; configuring it afresh"
+            f" with {CXX} and {generator}",
+            flush=True,
+        )
         shutil.rmtree(OUT)
     run(["cmake", "-S", TREE, "-B", OUT, "-G", generator,
          f"-DCMAKE_CXX_COMPILER={CXX}", f"-DCMAKE_C_COMPILER={CC}",
@@ -190,50 +208,56 @@ def configure():
          f"-DDELTAHDL_SANITIZERS={SANITIZERS}"])
 
 
-def build(targets):
+def build(targets: Iterable[str]) -> None:
     configure()
     run(["cmake", "--build", OUT, "--parallel", JOBS, "--target", *targets])
 
 
-def binary(target):
+def binary(target: str) -> Path:
     found = [p for p in OUT.rglob(target) if p.is_file() and os.access(p, os.X_OK)]
     if len(found) != 1:
         sys.exit(f"found {len(found)} binaries named {target} under build-local/out")
     return found[0]
 
 
-def gtest_command(target, pattern):
+def gtest_command(target: str, pattern: str | None) -> list[Part]:
     path = binary(target)
     return [path, f"--gtest_filter={pattern}"] if pattern else [path]
 
 
-def run_logged(target, cmd):
+def run_logged(target: str, cmd: Sequence[Part]) -> tuple[str, int, Path]:
     log = LOGS / f"{target}.log"
     with log.open("w") as out:
-        result = subprocess.run([str(part) for part in cmd], cwd=cmd[0].parent, stdout=out,
-                                stderr=subprocess.STDOUT)
+        result = subprocess.run([str(part) for part in cmd], cwd=Path(cmd[0]).parent, stdout=out,
+                                stderr=subprocess.STDOUT, check=False)
     return target, result.returncode, log
 
 
-def report(target, code, log):
+def report(target: str, code: int, log: Path) -> bool:
     lines = log.read_text(errors="replace").splitlines()
     if code == 0:
-        summary = next((line for line in reversed(lines) if "[  PASSED  ]" in line), "no PASSED line")
+        summary = next(
+            (line for line in reversed(lines) if "[  PASSED  ]" in line), "no PASSED line"
+        )
         print(f"passed: {target} {summary}", flush=True)
         return True
-    print(f"FAILED: {target} (exit code {code}); its last {FAILED_LINES} lines, all of them in {log}:", flush=True)
+    print(
+        f"FAILED: {target} (exit code {code}); its last {FAILED_LINES} lines, all of them in"
+        f" {log}:",
+        flush=True,
+    )
     for line in lines[-FAILED_LINES:]:
         print(f"  {line}", flush=True)
     return False
 
 
-def test(args):
+def test(args: argparse.Namespace) -> None:
     targets = list(dict.fromkeys(args.targets))
     build(targets)
     commands = {target: gtest_command(target, args.filter) for target in targets}
     if len(targets) == 1:
         cmd = commands[targets[0]]
-        run(cmd, cwd=cmd[0].parent)
+        run(cmd, cwd=Path(cmd[0]).parent)
         return
     LOGS.mkdir(parents=True, exist_ok=True)
     print(f"running {len(targets)} test binaries, {JOBS} at a time", flush=True)
@@ -245,55 +269,97 @@ def test(args):
             if not report(target, code, log):
                 failed.append(target)
     if failed:
-        sys.exit(f"{len(failed)} of {len(targets)} test targets failed: {', '.join(sorted(failed))}")
+        sys.exit(
+            f"{len(failed)} of {len(targets)} test targets failed: {', '.join(sorted(failed))}"
+        )
     print(f"all {len(targets)} test targets passed", flush=True)
 
 
-def lint_jobs():
+def lint_jobs() -> int:
     answer = output_of(["docker", "info", "--format", "{{.NCPU}} {{.MemTotal}}"],
                        "reach Docker, which tidy lints in (docker desktop start starts it)")
     cores, memory = (int(part) for part in answer.split())
     if not cores or not memory:
-        sys.exit(f"Docker reports {cores} cores and {memory} bytes of memory, so it is not running; "
-                 "start it with: docker desktop start")
+        sys.exit(
+            f"Docker reports {cores} cores and {memory} bytes of memory, so it is not running; "
+            "start it with: docker desktop start"
+        )
     return max(1, min(cores, memory // LINT_JOB_BYTES))
 
 
-def runner_file(path):
+def runner_file(path: str) -> str:
     return output_of(["gh", "api", f"repos/actions/runner-images/{path}", "-H",
                       "Accept: application/vnd.github.raw+json"], "read what CI's runner holds")
 
 
-def runner_ubuntu():
-    named = re.findall(r"^\| Ubuntu (\d+\.\d+)<br>.*`ubuntu-latest`", runner_file("readme"), re.M)
+def runner_ubuntu() -> str:
+    named: list[str] = re.findall(
+        r"^\| Ubuntu (\d+\.\d+)<br>.*`ubuntu-latest`", runner_file("readme"), re.M
+    )
     if len(named) != 1:
-        sys.exit(f"the README of actions/runner-images names {len(named)} Ubuntu releases as ubuntu-latest, not one")
+        sys.exit(
+            f"the README of actions/runner-images names {len(named)} Ubuntu releases as"
+            " ubuntu-latest, not one"
+        )
     return named[0]
 
 
-def runner_gxx(ubuntu):
-    toolset = json.loads(runner_file(f"contents/images/ubuntu/toolsets/toolset-{ubuntu.replace('.', '')}.json"))
-    return max(toolset["gcc"]["versions"], key=lambda package: int(package.rsplit("-", 1)[1]))
+def runner_gxx(ubuntu: str) -> str:
+    toolset = json.loads(
+        runner_file(f"contents/images/ubuntu/toolsets/toolset-{ubuntu.replace('.', '')}.json")
+    )
+    versions: list[str] = toolset["gcc"]["versions"]
+    return max(versions, key=lambda package: int(package.rsplit("-", 1)[1]))
 
 
-def build_lint_stage(stage, arguments):
-    flags = [flag for name, value in arguments.items() for flag in ("--build-arg", f"{name}={value}")]
-    run(["docker", "build", "--pull", "--progress=plain", "--platform", LINT_PLATFORM, "--target", stage, *flags,
-         "-t", f"{LINT_IMAGE}:{stage}", "-f", LINT_DOCKERFILE, LINT_DOCKERFILE.parent])
+def build_lint_stage(stage: str, arguments: Mapping[str, str]) -> None:
+    flags = [
+        flag for name, value in arguments.items() for flag in ("--build-arg", f"{name}={value}")
+    ]
+    run([
+        "docker",
+        "build",
+        "--pull",
+        "--progress=plain",
+        "--platform",
+        LINT_PLATFORM,
+        "--target",
+        stage,
+        *flags,
+        "-t",
+        f"{LINT_IMAGE}:{stage}",
+        "-f",
+        LINT_DOCKERFILE,
+        LINT_DOCKERFILE.parent,
+    ])
 
 
-def served_llvm(major):
+def served_llvm(major: str) -> str:
     script = ("apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/llvm.list "
               "-o Dir::Etc::sourceparts=- >&2 && apt-cache policy \"$1\"")
-    policy = output_of(["docker", "run", "--rm", "--platform", LINT_PLATFORM, f"{LINT_IMAGE}:base",
-                        "sh", "-c", script, "sh", f"clang-tidy-{major}"], "ask apt.llvm.org for its LLVM build")
+    policy = output_of(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--platform",
+            LINT_PLATFORM,
+            f"{LINT_IMAGE}:base",
+            "sh",
+            "-c",
+            script,
+            "sh",
+            f"clang-tidy-{major}",
+        ],
+        "ask apt.llvm.org for its LLVM build",
+    )
     candidate = re.search(r"^  Candidate: (\d\S*)$", policy, re.M)
     if candidate is None:
         sys.exit(f"apt.llvm.org serves no clang-tidy-{major} for this Ubuntu: {policy.strip()}")
     return candidate.group(1)
 
 
-def build_lint_image():
+def build_lint_image() -> None:
     ubuntu = runner_ubuntu()
     release = latest_release("llvm/llvm-project")
     major = re.fullmatch(r"llvmorg-(\d+)\..*", release)
@@ -304,60 +370,106 @@ def build_lint_image():
     arguments["LLVM_VERSION"] = served_llvm(major.group(1))
     build_lint_stage("lint", arguments)
     run(["docker", "image", "prune", "--force", "--filter", f"label={LINT_LABEL}"])
-    print("linting with " + ", ".join(f"{name} {value}" for name, value in arguments.items()), flush=True)
+    print(
+        "linting with " + ", ".join(f"{name} {value}" for name, value in arguments.items()),
+        flush=True,
+    )
 
 
-def in_lint_image(*cmd):
-    return ["docker", "run", "--rm", "--init", "--platform", LINT_PLATFORM, "-v", f"{ROOT}:{ROOT}", "-w", TREE,
-            "-e", "DELTAHDL_GOOGLETEST_URL", f"{LINT_IMAGE}:lint", *cmd]
+def in_lint_image(*cmd: Part) -> list[Part]:
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--init",
+        "--platform",
+        LINT_PLATFORM,
+        "-v",
+        f"{ROOT}:{ROOT}",
+        "-w",
+        TREE,
+        "-e",
+        "DELTAHDL_GOOGLETEST_URL",
+        f"{LINT_IMAGE}:lint",
+        *cmd,
+    ]
 
 
-def configure_lint():
+def configure_lint() -> None:
     resolve_googletest()
-    run(in_lint_image("cmake", "--fresh", "-S", TREE, "-B", LINT, "-G", "Ninja", "-DCMAKE_CXX_COMPILER=clang++"))
+    run(
+        in_lint_image(
+            "cmake",
+            "--fresh",
+            "-S",
+            TREE,
+            "-B",
+            LINT,
+            "-G",
+            "Ninja",
+            "-DCMAKE_CXX_COMPILER=clang++",
+        )
+    )
 
 
-def changed_paths(since):
+def changed_paths(since: str) -> list[str]:
     rev = git("rev-parse", since).strip()
     changed = git("diff", "--name-only", rev, cwd=TREE).splitlines()
     changed += git("ls-files", "--others", "--exclude-standard", cwd=TREE).splitlines()
     return sorted({path for path in changed if path.startswith(LINTED) and (TREE / path).is_file()})
 
 
-def including_unit(header, units):
-    spelled = re.compile(r'^\s*#\s*include\s+"(?:[\w./-]*/)?' + re.escape(Path(header).name) + '"', re.M)
+def including_unit(header: str, units: Iterable[str]) -> str | None:
+    spelled = re.compile(
+        r'^\s*#\s*include\s+"(?:[\w./-]*/)?' + re.escape(Path(header).name) + '"', re.M
+    )
     for unit in units:
         if spelled.search((TREE / unit).read_text(errors="replace")):
             return unit
     return None
 
 
-def tidy_units(paths):
+def tidy_units(paths: Iterable[str]) -> list[str]:
     database = json.loads((LINT / "compile_commands.json").read_text())
-    units = sorted({str(Path(entry["file"]).resolve().relative_to(TREE.resolve())) for entry in database
-                    if Path(entry["file"]).resolve().is_relative_to(TREE.resolve())})
+    units = sorted({
+        str(Path(entry["file"]).resolve().relative_to(TREE.resolve()))
+        for entry in database
+        if Path(entry["file"]).resolve().is_relative_to(TREE.resolve())
+    })
     known = set(units)
     chosen = set()
     for path in paths:
         if path.endswith(".cpp"):
             if path not in known:
-                sys.exit(f"{path} has no compile command in build-local/lint, so clang-tidy cannot lint it")
+                sys.exit(
+                    f"{path} has no compile command in build-local/lint, so clang-tidy cannot"
+                    " lint it"
+                )
             chosen.add(path)
         elif path.endswith(".h"):
             sibling = path[:-2] + ".cpp"
             unit = sibling if sibling in known else including_unit(path, units)
             if unit is None:
-                sys.exit(f"no file with a compile command includes {path}, so clang-tidy cannot lint it")
+                sys.exit(
+                    f"no file with a compile command includes {path}, so clang-tidy cannot lint it"
+                )
             print(f"{path} is linted through {unit}", flush=True)
             chosen.add(unit)
     return sorted(chosen)
 
 
-def write_header_database(headers):
+def write_header_database(headers: Iterable[str]) -> None:
     database = json.loads((LINT / "compile_commands.json").read_text())
-    tests = [entry for entry in database if re.search(r"/test/src/(unit|integration)/.*\.cpp$", entry["file"])]
+    tests = [
+        entry
+        for entry in database
+        if re.search(r"/test/src/(unit|integration)/.*\.cpp$", entry["file"])
+    ]
     if not tests:
-        sys.exit("build-local/lint holds no compile command of a test, whose flags CI checks each header with")
+        sys.exit(
+            "build-local/lint holds no compile command of a test, whose flags CI checks each header"
+            " with"
+        )
     flags, found = re.subn(r" -o \S+ -c \S+$", "", tests[0]["command"])
     if found != 1:
         sys.exit(f"the compile command does not end in -o and -c: {tests[0]['command']}")
@@ -367,15 +479,26 @@ def write_header_database(headers):
     (LINT / "headers/compile_commands.json").write_text(json.dumps(entries, indent=2))
 
 
-def check_header(header):
-    cmd = in_lint_image("clang-include-cleaner", "-p", LINT / "headers", "--print=changes", TREE / header)
-    result = subprocess.run([str(part) for part in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+def check_header(header: str) -> tuple[str, int, str]:
+    cmd = in_lint_image(
+        "clang-include-cleaner", "-p", LINT / "headers", "--print=changes", TREE / header
+    )
+    result = subprocess.run(
+        [str(part) for part in cmd],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=False,
+    )
     return header, result.returncode, result.stdout.strip()
 
 
-def clean_headers(headers, jobs):
+def clean_headers(headers: Sequence[str], jobs: int) -> list[str]:
     write_header_database(headers)
-    print(f"clang-include-cleaner --print=changes over {len(headers)} header(s), {jobs} at a time", flush=True)
+    print(
+        f"clang-include-cleaner --print=changes over {len(headers)} header(s), {jobs} at a time",
+        flush=True,
+    )
     failed = []
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         for header, code, output in pool.map(check_header, headers):
@@ -387,7 +510,7 @@ def clean_headers(headers, jobs):
     return failed
 
 
-def tidy(args):
+def tidy(args: argparse.Namespace) -> None:
     require_tree()
     paths = sorted(set(args.paths)) if args.paths else changed_paths(args.since)
     jobs = lint_jobs()
@@ -402,13 +525,29 @@ def tidy(args):
     for config, group in groups.items():
         if not group:
             continue
-        print(f"clang-tidy with {config} over {len(group)} file(s), {jobs} at a time: {', '.join(group)}", flush=True)
-        cmd = in_lint_image("run-clang-tidy", "-p", LINT, "-j", jobs, f"-config-file={TREE / config}", *TIDY_ARGS,
-                            *[re.escape(str((TREE / unit).resolve())) + "$" for unit in group])
+        print(
+            f"clang-tidy with {config} over {len(group)} file(s), {jobs} at a time:"
+            f" {', '.join(group)}",
+            flush=True,
+        )
+        cmd = in_lint_image(
+            "run-clang-tidy",
+            "-p",
+            LINT,
+            "-j",
+            str(jobs),
+            f"-config-file={TREE / config}",
+            *TIDY_ARGS,
+            *[re.escape(str((TREE / unit).resolve())) + "$" for unit in group],
+        )
         print("+ " + " ".join(str(part) for part in cmd), flush=True)
-        if subprocess.run([str(part) for part in cmd]).returncode != 0:
+        if subprocess.run([str(part) for part in cmd], check=False).returncode != 0:
             failed.append(f"clang-tidy reported findings under {config}")
-    headers = [path for path in paths if path.endswith(".h") and path.startswith(CLEANED) and path not in NOT_CLEANED]
+    headers = [
+        path
+        for path in paths
+        if path.endswith(".h") and path.startswith(CLEANED) and path not in NOT_CLEANED
+    ]
     unclean = clean_headers(headers, jobs) if headers else []
     if unclean:
         failed.append(f"clang-include-cleaner would change the includes of {', '.join(unclean)}")
@@ -418,16 +557,18 @@ def tidy(args):
           f"{len(headers)} header(s)", flush=True)
 
 
-def deltahdl(arguments):
+def deltahdl(arguments: Iterable[str]) -> None:
     build(["deltahdl"])
     run([binary("deltahdl"), *arguments])
 
 
-def main():
+def main() -> None:
     if sys.argv[1:2] == ["run"]:
         deltahdl(sys.argv[2:])
         return
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     p_sync = sub.add_parser("sync")
     p_sync.add_argument("--rev", default="HEAD")

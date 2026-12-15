@@ -6,6 +6,31 @@ defaults:
   run:
     shell: bash
 jobs:
+  assert-every-dataclass-field-is-read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-every-dataclass-field-is-read
+        run: pip install assert-every-dataclass-field-is-read
+      - name: Assert every dataclass field is read
+        run: >-
+          assert-every-dataclass-field-is-read
+          --verbose
+          .claude/scripts/
   assert-no-comments:
     runs-on: ubuntu-latest
     steps:
@@ -30,8 +55,88 @@ jobs:
         run: >-
           assert-no-comments
           --verbose
-          ${{ github.workspace }}/.claude/test/scripts/
-          ${{ github.workspace }}/.github/workflows/claude_scripts.yml
+          .claude/scripts/
+          .claude/test/scripts/
+          .github/workflows/claude_scripts.yml
+  assert-no-inline-directives:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-no-inline-directives
+        run: pip install assert-no-inline-directives
+      - name: Assert no inline directives
+        run: >-
+          assert-no-inline-directives
+          --tools mypy,pylint,yamllint
+          --verbose
+          .claude/scripts/
+          .claude/test/scripts/
+          .github/workflows/claude_scripts.yml
+  assert-no-linter-config-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-no-linter-config-files
+        run: pip install assert-no-linter-config-files
+      - name: Assert no linter config files
+        run: >-
+          assert-no-linter-config-files
+          --linters mypy,pylint,yamllint
+          --verbose
+          .
+  assert-no-pytest-plugin-declarations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-no-pytest-plugin-declarations
+        run: pip install assert-no-pytest-plugin-declarations
+      - name: Assert no pytest plugin declarations
+        run: >-
+          assert-no-pytest-plugin-declarations
+          --verbose
+          .claude/test/scripts/
   assert-one-assert-per-pytest:
     runs-on: ubuntu-latest
     steps:
@@ -56,7 +161,154 @@ jobs:
         run: >-
           assert-one-assert-per-pytest
           --verbose
-          ${{ github.workspace }}/.claude/test/scripts/
+          .claude/test/scripts/
+  assert-pytest-class-holds-state:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-pytest-class-holds-state
+        run: pip install assert-pytest-class-holds-state
+      - name: Assert pytest class holds state
+        run: >-
+          assert-pytest-class-holds-state
+          --verbose
+          .claude/test/scripts/
+  assert-pytest-fixture-name-is-needed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-pytest-fixture-name-is-needed
+        run: pip install assert-pytest-fixture-name-is-needed
+      - name: Assert pytest fixture name is needed
+        run: >-
+          assert-pytest-fixture-name-is-needed
+          --verbose
+          .claude/test/scripts/
+  assert-pytest-test-can-fail:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-pytest-test-can-fail
+        run: pip install assert-pytest-test-can-fail
+      - name: Assert pytest test can fail
+        run: >-
+          assert-pytest-test-can-fail
+          --verbose
+          .claude/test/scripts/
+  assert-python-definition-is-used:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-python-definition-is-used
+        run: pip install assert-python-definition-is-used
+      - name: Assert every Python definition is used
+        run: >-
+          assert-python-definition-is-used
+          --verbose
+          --dont-search-in '.claude/test/scripts/{package}'
+          --search-in .claude/scripts/
+          --search-in .claude/test/scripts/
+          .claude/scripts/
+  assert-python-definition-is-used-in-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-python-definition-is-used
+        run: pip install assert-python-definition-is-used
+      - name: Assert every Python definition in the tests is used
+        run: >-
+          assert-python-definition-is-used
+          --verbose
+          --assume-used-decorated-with pytest.fixture
+          --assume-used-matching 'test_*,pytestmark'
+          --search-in .claude/test/scripts/
+          .claude/test/scripts/
+  copy-paste:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install jscpd
+        run: npm install -g jscpd
+      - if: ${{ !cancelled() }}
+        name: Detect copy-paste in the scripts
+        run: >-
+          jscpd --pattern "**/*.py" --threshold 0
+          --reporters console .claude/scripts/
+      - if: ${{ !cancelled() }}
+        name: Detect copy-paste in their tests
+        run: >-
+          jscpd --pattern "**/*.py" --threshold 0
+          --reporters console .claude/test/scripts/
   list-scripts:
     outputs:
       scripts: ${{ steps.list.outputs.scripts }}
@@ -64,12 +316,122 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: .claude/scripts
+          sparse-checkout: |
+            .claude/scripts
+            .claude/test/scripts
       - id: list
-        name: List the programs in .claude/scripts/
+        name: List the programs in .claude/scripts/ and the folders of their tests
         run: |
-          scripts=$(basename -s .py .claude/scripts/*.py | jq -Rnc '[inputs]')
+          scripts=$(basename -s .py .claude/scripts/*.py)
+          folders=$(basename -a .claude/test/scripts/*/)
+          scripts=$(sort -u <<<"$scripts"$'\n'"$folders" | jq -Rnc '[inputs]')
           echo "scripts=$scripts" | tee -a "$GITHUB_OUTPUT"
+  mypy-src:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: pip install mypy
+      - name: Run mypy on the scripts
+        run: >-
+          MYPYPATH=.claude/scripts
+          python3 -m mypy --strict
+          .claude/scripts/
+  mypy-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: pip install mypy pytest
+      - name: Run mypy on their tests
+        run: >-
+          MYPYPATH=.claude/scripts:.claude/test
+          python3 -m mypy --strict --explicit-package-bases
+          .claude/test/scripts/
+  pylint-src:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: pip install pylint
+      - name: Run pylint on the scripts
+        run: >-
+          PYTHONPATH=.claude/scripts
+          python3 -m pylint .claude/scripts/*.py
+          --disable=missing-class-docstring
+          --disable=missing-function-docstring
+          --disable=missing-module-docstring
+          --fail-on=C,R,W --fail-under=10.0
+  pylint-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: pip install pylint pytest
+      - name: Run pylint on their tests
+        run: >-
+          PYTHONPATH=.claude/scripts
+          python3 -m pylint --recursive=y .claude/test/scripts/
+          --disable=missing-class-docstring
+          --disable=missing-function-docstring
+          --disable=missing-module-docstring
+          --fail-on=C,R,W --fail-under=10.0
   summarize-commits:
     if: github.event_name == 'push'
     permissions:
@@ -158,20 +520,9 @@ jobs:
           path: ~/.cache/pip
           restore-keys: |
             pip-${{ github.job }}-
-      - name: Install tools
-        run: >-
-          pip install
-          assert-no-inline-directives
-          yamllint
-      - if: ${{ !cancelled() }}
-        name: Assert no inline yamllint disables
-        run: >-
-          assert-no-inline-directives
-          --tools yamllint
-          --verbose
-          .github/workflows/claude_scripts.yml
-      - if: ${{ !cancelled() }}
-        name: Lint YAML
+      - name: Install yamllint
+        run: pip install yamllint
+      - name: Lint YAML
         run: |
           EMPTY='empty-lines: {max: 0, max-start: 0, max-end: 1}'
           KEY='key-ordering: enable'

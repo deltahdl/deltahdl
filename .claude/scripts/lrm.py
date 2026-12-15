@@ -1,4 +1,13 @@
-"""Print a clause of an IEEE standard from its PDF, so a claim about it rests on its text.
+import argparse
+import json
+import re
+import subprocess
+import sys
+from collections.abc import Iterable, Mapping
+from pathlib import Path
+from typing import Any
+
+USAGE = """Print a clause of an IEEE standard from its PDF, so a claim about it rests on its text.
 
 python3 .claude/scripts/lrm.py show 10.9 7.9.11      the clauses' own text, in parts
 python3 .claude/scripts/lrm.py show 10.9.1 --part 2  a later part of a long clause
@@ -16,20 +25,15 @@ carries the line "No clause: <reason>", and the hooks refuse that commit unless
 every difference in it is mechanical (.claude/hooks/mechanical.py lists the kinds).
 """
 
-import argparse
-import json
-import re
-import subprocess
-import sys
-from pathlib import Path
-
 DOCS = {
     "1800-2023": Path.home() / "IEEE 1800-2023.pdf",
     "1800.2-2020": Path.home() / "IEEE 1800.2-2020.pdf",
 }
 CACHE = Path.home() / ".cache" / "deltahdl-lrm"
 PART_LINES = 180
-HEADING = re.compile(r"^ {4}(?:(\d+)\. (\S.*)|(\d+(?:\.\d+)+) (\S.*)|Annex ([A-Z])\s*$|([A-Z](?:\.\d+)+) (\S.*))$")
+HEADING = re.compile(
+    r"^ {4}(?:(\d+)\. (\S.*)|(\d+(?:\.\d+)+) (\S.*)|Annex ([A-Z])\s*$|([A-Z](?:\.\d+)+) (\S.*))$"
+)
 NOISE = re.compile(
     r"Copyright ©|Authorized licensed use|Downloaded IEEE|December +reserved|Restrictions apply"
     r"|^\s*IEEE Std 1800|^\s*IEEE Standard for|^\s*\d{1,4}\s*$"
@@ -37,17 +41,18 @@ NOISE = re.compile(
 MARKER = "[lrm-read {doc} {clause} part {part}/{parts} lines {lines}]"
 WORK_MARKER = "[lrm-work {doc} {clauses}]"
 NONE_MARKER = "[lrm-work-none] {reason}"
+Entry = dict[str, Any]
 
 
-def text_path(doc):
+def text_path(doc: str) -> Path:
     return CACHE / f"{doc}.txt"
 
 
-def index_path(doc):
+def index_path(doc: str) -> Path:
     return CACHE / f"{doc}.index.json"
 
 
-def ensure_text(doc):
+def ensure_text(doc: str) -> Path:
     path = text_path(doc)
     if path.is_file():
         return path
@@ -58,7 +63,7 @@ def ensure_text(doc):
     return path
 
 
-def heading_of(line):
+def heading_of(line: str) -> tuple[str, str] | None:
     found = HEADING.match(line)
     if not found:
         return None
@@ -71,15 +76,15 @@ def heading_of(line):
     return found.group(6), found.group(7).strip()
 
 
-def key_of(clause):
+def key_of(clause: str) -> list[str]:
     return clause.split(".")
 
 
-def bumped(part):
+def bumped(part: str) -> str:
     return str(int(part) + 1) if part.isdigit() else chr(ord(part) + 1)
 
 
-def follows(previous, clause):
+def follows(previous: str | None, clause: str) -> bool:
     if previous is None:
         return clause == "1"
     old, new = key_of(previous), key_of(clause)
@@ -90,7 +95,7 @@ def follows(previous, clause):
     return new == ["A"] and old[0].isdigit()
 
 
-def build_index(doc):
+def build_index(doc: str) -> dict[str, Entry]:
     lines = ensure_text(doc).read_text(errors="replace").splitlines()
     headings, previous = [], None
     for number, line in enumerate(lines):
@@ -110,25 +115,31 @@ def build_index(doc):
     return clauses
 
 
-def load_index(doc):
+def load_index(doc: str) -> dict[str, Entry]:
     path = index_path(doc)
     if path.is_file():
-        return json.loads(path.read_text())
+        clauses: dict[str, Entry] = json.loads(path.read_text())
+        return clauses
     return build_index(doc)
 
 
-def normalize(clause):
+def normalize(clause: str) -> str:
     clause = clause.strip().lstrip("§").rstrip(".")
     found = re.fullmatch(r"Annex\s+([A-Z])", clause)
     return found.group(1) if found else clause
 
 
-def own_lines(doc, entry):
+def own_lines(doc: str, entry: Entry) -> list[str]:
     lines = text_path(doc).read_text(errors="replace").splitlines()[entry["start"]:entry["end"]]
-    kept = [line.rstrip()[4:] if line.startswith("    ") else line.rstrip() for line in lines if not NOISE.search(line)]
+    kept = [
+        line.rstrip()[4:] if line.startswith("    ") else line.rstrip()
+        for line in lines
+        if not NOISE.search(line)
+    ]
     while kept and not kept[-1].strip():
         kept.pop()
-    squeezed, blank = [], False
+    squeezed: list[str] = []
+    blank = False
     for line in kept:
         if not line.strip():
             if not blank:
@@ -140,11 +151,13 @@ def own_lines(doc, entry):
     return squeezed
 
 
-def parts_of(lines):
-    return [lines[start:start + PART_LINES] for start in range(0, max(len(lines), 1), PART_LINES)] or [[]]
+def parts_of(lines: list[str]) -> list[list[str]]:
+    return [
+        lines[start : start + PART_LINES] for start in range(0, max(len(lines), 1), PART_LINES)
+    ] or [[]]
 
 
-def show(doc, clauses, part):
+def show(doc: str, clauses: Iterable[str], part: int) -> int:
     index = load_index(doc)
     status = 0
     for raw in clauses:
@@ -166,12 +179,15 @@ def show(doc, clauses, part):
             direct = [c for c in entry["children"] if c.count(".") == clause.count(".") + 1]
             print(f"--- subclauses: {', '.join(direct)}")
         if part < len(chunks):
-            print(f"--- continue with: python3 .claude/scripts/lrm.py --doc {doc} show {clause} --part {part + 1}")
+            print(
+                f"--- continue with: python3 .claude/scripts/lrm.py --doc {doc} show {clause}"
+                f" --part {part + 1}"
+            )
         print(MARKER.format(doc=doc, clause=clause, part=part, parts=len(chunks), lines=shown))
     return status
 
 
-def clause_at(index, number):
+def clause_at(index: Mapping[str, Entry], number: int) -> str | None:
     best = None
     for clause, entry in index.items():
         if entry["start"] <= number < entry["end"]:
@@ -179,7 +195,7 @@ def clause_at(index, number):
     return best
 
 
-def search(doc, pattern):
+def search(doc: str, pattern: str) -> int:
     index = load_index(doc)
     regex = re.compile(pattern, re.I)
     for number, line in enumerate(text_path(doc).read_text(errors="replace").splitlines()):
@@ -190,9 +206,9 @@ def search(doc, pattern):
     return 0
 
 
-def work(doc, clauses):
+def work(doc: str, clauses: Iterable[str]) -> int:
     index = load_index(doc)
-    chosen = []
+    chosen: list[str] = []
     for raw in clauses:
         clause = normalize(raw)
         if clause not in index:
@@ -200,26 +216,35 @@ def work(doc, clauses):
             return 1
         if clause not in chosen:
             chosen.append(clause)
-    print(f"Declaring from IEEE {doc} for the next change to src/, test/src/ or lib/cpp/: {', '.join('§' + c for c in chosen)}.")
+    print(
+        f"Declaring from IEEE {doc} for the next change to src/, test/src/ or lib/cpp/:"
+        f" {', '.join('§' + c for c in chosen)}."
+    )
     print(WORK_MARKER.format(doc=doc, clauses=",".join(chosen)))
     return 0
 
 
-def work_none(reason):
+def work_none(reason: str) -> int:
     reason = " ".join(reason.split())
     if not reason:
-        print("work --none needs a reason, which the commit repeats; nothing is declared.", file=sys.stderr)
+        print(
+            "work --none needs a reason, which the commit repeats; nothing is declared.",
+            file=sys.stderr,
+        )
         return 1
     print(
-        "Declaring that the next change to src/, test/src/ or lib/cpp/ rests on no clause. Its commit carries the line "
-        f"'No clause: {reason}', and is refused unless every difference in it is mechanical."
+        "Declaring that the next change to src/, test/src/ or lib/cpp/ rests on no clause. Its"
+        f" commit carries the line 'No clause: {reason}', and is refused unless every difference in"
+        " it is mechanical."
     )
     print(NONE_MARKER.format(reason=reason))
     return 0
 
 
-def main():
-    parser = argparse.ArgumentParser()
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=USAGE, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--doc", default="1800-2023", choices=sorted(DOCS))
     sub = parser.add_subparsers(dest="command", required=True)
     shown = sub.add_parser("show")
