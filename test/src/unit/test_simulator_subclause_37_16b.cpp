@@ -382,12 +382,15 @@ TEST(NetKindModel, AModulesNetsAreItsBodysAndItsNetPorts) {
   EXPECT_EQ(VpiNetObjectKind(kNets[1]), vpiStructNet);
 }
 
-TEST(NetKindModel, AMultidimensionalNetArrayHasNoNetKeys) {
+TEST(NetKindModel, AMultidimensionalNetArrayHasAKeyForEveryElement) {
   RtlirNet net;
   net.name = "n";
   net.num_unpacked_dims = 2;
-  net.unpacked_dims = {{0, 1}, {0, 2}};
-  EXPECT_TRUE(VpiDeclaredNetKeys(net, "top").empty());
+  net.unpacked_dims = {{0, 1}, {2, 0}};
+  EXPECT_EQ(
+      VpiDeclaredNetKeys(net, "top"),
+      (std::vector<std::string>{"top.n[0][0]", "top.n[0][1]", "top.n[0][2]",
+                                "top.n[1][0]", "top.n[1][1]", "top.n[1][2]"}));
 }
 
 TEST_F(ArrayNetsOfARun, ANetArrayBelowZeroIsAnArrayNet) {
