@@ -111,14 +111,20 @@ def word_problem(words):
     return option_problem(name, rest)
 
 
+def plain_option(word, valued):
+    return word == "--" or not word.startswith("--") and not set(word) & set(valued + "S")
+
+
 def command_words(args):
+    refused = []
     while args and (args[0] in shell_reader.KEYWORDS or guard_bash.ASSIGNMENT.match(args[0])):
         args = args[1:]
     while args and os.path.basename(args[0]) in WRAPPERS:
-        args = args[1:]
-        while args and (args[0].startswith("-") or guard_bash.ASSIGNMENT.match(args[0])):
-            args = args[1:]
-    return args
+        name, valued = os.path.basename(args[0]), guard_bash.RUNNERS[os.path.basename(args[0])][0]
+        start = 1 + guard_bash.program_starts(args[1:], valued)[-1]
+        refused += [f"{name} {word}" for word in args[1:start] if word.startswith("-") and not plain_option(word, valued)]
+        args = args[start:]
+    return args, refused
 
 
 def unexpanded(match):
@@ -139,9 +145,9 @@ def bash_problems(command):
             continue
         args, targets, _ = shell_reader.split_redirects(item)
         problems += [f"output written to {target}" for target in targets if target != QUIET]
-        words = command_words(args)
-        problems += [f"the environment setting {arg}" for arg in args[:len(args) - len(words)]
-                     if guard_bash.ASSIGNMENT.match(arg)]
+        words, refused = command_words(args)
+        problems += refused + [f"the environment setting {arg}" for arg in args[:len(args) - len(words)]
+                               if guard_bash.ASSIGNMENT.match(arg)]
         problem = word_problem(words)
         if problem:
             problems.append(problem)

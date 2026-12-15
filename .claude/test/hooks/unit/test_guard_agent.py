@@ -54,6 +54,35 @@ def test_an_agent_may_not_run_anything_else(command, expected):
     assert guard_agent.bash_problems(command) == [expected]
 
 
+@pytest.mark.parametrize("command", [
+    "env grep a b", "env -i grep a b", "env - grep a b", "time grep a b", "time -p grep a b", "nice grep a b", "command -v grep", "command -- grep a b",
+    "exec grep a b", "nohup grep a b", "builtin echo a", "sudo -n grep a b", "env",
+])
+def test_an_agent_may_start_a_reading_program_through_another(command):
+    assert guard_agent.bash_problems(command) == []
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("env -u grep rm x", ["env -u", "rm"]),
+    ("env -u X rm x", ["env -u", "rm"]),
+    ("env -iu grep rm x", ["env -iu", "rm"]),
+    ("env --unset grep rm x", ["env --unset", "rm"]),
+    ("env --unset=grep rm x", ["env --unset=grep", "rm"]),
+    ("env -u X grep a b", ["env -u"]),
+    ("env -S 'rm x' grep", ["env -S", "rm x"]),
+    ("env --split-string='rm x' grep", ["env --split-string=rm x"]),
+    ("sudo -u cat rm x", ["sudo -u", "rm"]),
+    ("sudo --user cat rm x", ["sudo --user", "rm"]),
+    ("exec -a cat rm x", ["exec -a", "rm"]),
+    ("time -o cat rm x", ["time -o", "rm"]),
+    ("time -o out grep a b", ["time -o"]),
+    ("nice -n 5 rm x", ["nice -n", "rm"]),
+    ("sudo env -u cat rm x", ["env -u", "rm"]),
+])
+def test_an_option_that_hides_the_program_is_refused(command, expected):
+    assert guard_agent.bash_problems(command) == expected
+
+
 def test_every_problem_in_a_command_is_named():
     assert guard_agent.bash_problems("sudo A=1 rm x > y") == ["output written to y", "the environment setting A=1", "rm"]
 
