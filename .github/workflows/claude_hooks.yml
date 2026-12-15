@@ -1,7 +1,7 @@
 ---
 concurrency:
   cancel-in-progress: true
-  group: hooks-${{ github.ref }}
+  group: claude_hooks-${{ github.ref }}
 defaults:
   run:
     shell: bash
@@ -20,7 +20,7 @@ jobs:
         with:
           key: >-
             pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/hooks.yml') }}
+            hashFiles('.github/workflows/claude_hooks.yml') }}
           path: ~/.cache/pip
           restore-keys: |
             pip-${{ github.job }}-
@@ -31,7 +31,7 @@ jobs:
           assert-no-comments
           --verbose
           ${{ github.workspace }}/.claude/test/hooks/
-          ${{ github.workspace }}/.github/workflows/hooks.yml
+          ${{ github.workspace }}/.github/workflows/claude_hooks.yml
   assert-one-assert-per-pytest:
     runs-on: ubuntu-latest
     steps:
@@ -46,7 +46,7 @@ jobs:
         with:
           key: >-
             pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/hooks.yml') }}
+            hashFiles('.github/workflows/claude_hooks.yml') }}
           path: ~/.cache/pip
           restore-keys: |
             pip-${{ github.job }}-
@@ -86,7 +86,7 @@ jobs:
         with:
           key: >-
             pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/hooks.yml') }}
+            hashFiles('.github/workflows/claude_hooks.yml') }}
           path: ~/.cache/pip
           restore-keys: |
             pip-${{ github.job }}-
@@ -129,7 +129,7 @@ jobs:
         with:
           key: >-
             pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/hooks.yml') }}
+            hashFiles('.github/workflows/claude_hooks.yml') }}
           path: ~/.cache/pip
           restore-keys: |
             pip-${{ github.job }}-
@@ -144,7 +144,7 @@ jobs:
           assert-no-inline-directives
           --tools yamllint
           --verbose
-          .github/workflows/hooks.yml
+          .github/workflows/claude_hooks.yml
       - if: ${{ !cancelled() }}
         name: Lint YAML
         run: |
@@ -157,8 +157,8 @@ jobs:
           yamllint --strict \
             --config-data \
             "{extends: default, rules: {$RULES}}" \
-            .github/workflows/hooks.yml
-name: hooks
+            .github/workflows/claude_hooks.yml
+name: claude_hooks
 on:
   push:
     branches:
@@ -169,5 +169,5 @@ on:
       - .claude/test/hooks/**
       - .github/actions/install-llvm/**
       - .github/actions/summarize-commits/**
-      - .github/workflows/hooks.yml
+      - .github/workflows/claude_hooks.yml
   workflow_dispatch: {}
