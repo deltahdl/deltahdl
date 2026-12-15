@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <ios>
@@ -80,6 +81,31 @@ inline std::vector<SeverityReport> SeverityReportsIn(
   return reports;
 }
 
+inline bool NamesASeverity(const std::string& line) {
+  std::string word;
+  for (size_t i = 0; i <= line.size(); ++i) {
+    const char kChar = i < line.size() ? line[i] : ' ';
+    if (kChar == '$' || std::isalnum(static_cast<unsigned char>(kChar)) != 0) {
+      word.push_back(
+          static_cast<char>(std::toupper(static_cast<unsigned char>(kChar))));
+      continue;
+    }
+    if (IsSeverityWord(word)) return true;
+    word.clear();
+  }
+  return false;
+}
+
+inline void ExpectEverySeverityParsed(const std::string& printed) {
+  std::istringstream lines(printed);
+  for (std::string line; std::getline(lines, line);) {
+    SeverityReport report;
+    EXPECT_TRUE(!NamesASeverity(line) || ParseSeverityReport(line, report))
+        << "a printed line names a severity but does not read as a report: "
+        << line;
+  }
+}
+
 inline std::string SeverityMessages(
     const std::vector<SeverityReport>& reports) {
   std::string text;
@@ -132,6 +158,7 @@ inline ReportedRun RunReported(const std::string& src, SimFixture& f,
   SeverityCapture err(run.err, run.printed);
   std::streambuf* old_out = std::cout.rdbuf(&out);
   std::streambuf* old_err = std::cerr.rdbuf(&err);
+  f.diag.Engine().SetQuiet(true);
   auto* design = ElaborateSrc(src, f);
   EXPECT_NE(design, nullptr);
   if (design != nullptr) {
@@ -140,6 +167,7 @@ inline ReportedRun RunReported(const std::string& src, SimFixture& f,
   }
   std::cerr.rdbuf(old_err);
   std::cout.rdbuf(old_out);
+  ExpectEverySeverityParsed(run.printed);
   run.reports = SeverityReportsIn(run.printed);
   return run;
 }
