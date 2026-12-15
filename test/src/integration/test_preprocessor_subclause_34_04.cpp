@@ -1,12 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 #include "helpers_envelope_probe.h"
 #include "helpers_keyword_probe.h"
 #include "helpers_preprocessor_directive_run.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 namespace fs = std::filesystem;
@@ -24,8 +24,7 @@ struct IncludeTestDir {
   ~IncludeTestDir() { fs::remove_all(dir); }
 
   void WriteFile(const std::string& rel_path, const std::string& content) {
-    std::ofstream ofs(dir / rel_path);
-    ofs << content;
+    SeedFile((dir / rel_path).string(), content);
   }
 
   std::string TopPath() const { return (dir / "top.sv").string(); }

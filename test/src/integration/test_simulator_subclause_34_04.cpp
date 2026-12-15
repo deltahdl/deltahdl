@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 #include "helpers_preprocessed_design_run.h"
+#include "helpers_temp_file.h"
 
 namespace fs = std::filesystem;
 
@@ -21,8 +21,7 @@ struct IncludeTestDir {
   ~IncludeTestDir() { fs::remove_all(dir); }
 
   std::string WriteBody(const std::string& content) {
-    std::ofstream ofs(dir / "body.svh");
-    ofs << content;
+    SeedFile((dir / "body.svh").string(), content);
     return (dir / "top.sv").string();
   }
 };

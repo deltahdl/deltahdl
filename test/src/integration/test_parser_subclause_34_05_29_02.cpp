@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -94,8 +93,7 @@ TEST(PrecompiledRuntimeLicense, AModelStatingNoneHasNone) {
 
 TEST(PrecompiledRuntimeLicense, AFileThisToolDidNotWriteHasNone) {
   ScratchDir tmp;
-  auto path = tmp.dir / "ip.dpl";
-  std::ofstream(path) << "not a compiled form\n";
+  auto path = tmp.Write("ip.dpl", "not a compiled form\n");
   EXPECT_TRUE(PrecompiledLibrary::RuntimeLicenses(path).empty());
 }
 

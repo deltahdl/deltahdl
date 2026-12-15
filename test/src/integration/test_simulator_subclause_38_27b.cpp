@@ -2,11 +2,10 @@
 
 #include <cstdarg>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
 
 #include "helpers_run_files.h"
+#include "helpers_temp_file.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
 
@@ -21,13 +20,6 @@ struct OpenResults {
 };
 
 OpenResults results;
-
-std::string TextNow(const std::string& name) {
-  std::ifstream file(name);
-  std::stringstream text;
-  text << file.rdbuf();
-  return text.str();
-}
 
 PLI_INT32 PrintThroughAList(PLI_UINT32 mcd, const char* format, ...) {
   va_list args{};
@@ -103,7 +95,7 @@ class McdOpenInARun : public RunFilesRun {
   }
 
   static PLI_INT32 ReadAfterTheFlush(PLI_BYTE8*) {
-    results.seen = TextNow("v.txt");
+    results.seen = SlurpFile("v.txt");
     return 0;
   }
 
@@ -130,7 +122,7 @@ TEST_F(McdOpenInARun, DISABLED_AnotherSpellingOfAnOpenFileGivesItsMcd) {
 
 TEST_F(McdOpenInARun, AnOpenTheFileSystemRefusesReturnsZero) {
   std::filesystem::create_directory("a_directory");
-  std::ofstream("writable.txt") << "";
+  SeedFile("writable.txt", "");
   RunTask(&OpenWhatTheFileSystemRefuses);
   EXPECT_EQ(results.first, 0u);
   EXPECT_EQ(results.second, 0u);
@@ -145,7 +137,7 @@ TEST_F(McdOpenInARun, AnOpenWithNoNameReturnsZero) {
 }
 
 TEST_F(McdOpenInARun, AnExistingFilesContentsAreReplaced) {
-  std::ofstream("e.txt") << "old contents\n";
+  SeedFile("e.txt", "old contents\n");
   RunTask(&OpenAnExistingFile);
   ASSERT_NE(results.first, 0u);
   EXPECT_EQ(FileText("e.txt"), "new\n");

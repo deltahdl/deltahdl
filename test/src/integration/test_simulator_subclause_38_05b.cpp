@@ -1,12 +1,10 @@
 #include <gtest/gtest.h>
 
-#include <fstream>
-#include <ios>
-#include <iterator>
 #include <string>
 
 #include "fixture_vpi_run.h"
 #include "helpers_captured_output.h"
+#include "helpers_temp_file.h"
 #include "simulator/sim_context.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
@@ -18,15 +16,10 @@ std::string log_path;
 std::string log_seen_after_flush;
 PLI_INT32 flush_result = -1;
 
-std::string ContentsOf(const std::string& path) {
-  std::ifstream in(path, std::ios::binary);
-  return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
 PLI_INT32 PrintThenFlushCalltf(PLI_BYTE8*) {
   vpi_printf(VpiText("flushed text\n"));
   flush_result = vpi_flush();
-  log_seen_after_flush = ContentsOf(log_path);
+  log_seen_after_flush = SlurpFile(log_path);
   return 0;
 }
 

@@ -1,12 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <cstdio>
-#include <fstream>
-#include <sstream>
 #include <string>
 
 #include "fixture_simulator.h"
 #include "helpers_scheduler.h"
+#include "helpers_temp_file.h"
 #include "simulator/coverage.h"
 
 using namespace delta;
@@ -15,11 +14,14 @@ namespace {
 
 static std::string WriteSnapshot(const std::string& tag, bool second_bin_hit) {
   std::string path = testing::TempDir() + "delta_cov_19_09_" + tag + ".txt";
-  std::ofstream out(path);
-  out << "CG cg 1\n"
-      << "CP x\n"
-      << "BIN b0 0 1\n"
-      << "BIN b1 1 " << (second_bin_hit ? "2" : "0") << "\n";
+  std::string text =
+      "CG cg 1\n"
+      "CP x\n"
+      "BIN b0 0 1\n"
+      "BIN b1 1 ";
+  text += second_bin_hit ? "2" : "0";
+  text += '\n';
+  SeedFile(path, text);
   return path;
 }
 
@@ -67,17 +69,15 @@ TEST(Coverage, LoadCoverageDbSyscallMissingFileIsNoOp) {
 
 TEST(Coverage, GetCoverageSyscallAggregatesAcrossLoadedTypes) {
   std::string path = testing::TempDir() + "delta_cov_19_09_two_types.txt";
-  {
-    std::ofstream out(path);
-    out << "CG cg_a 1\n"
-        << "CP x\n"
-        << "BIN a0 0 1\n"
-        << "BIN a1 1 2\n"
-        << "CG cg_b 1\n"
-        << "CP y\n"
-        << "BIN b0 0 1\n"
-        << "BIN b1 1 0\n";
-  }
+  SeedFile(path,
+           "CG cg_a 1\n"
+           "CP x\n"
+           "BIN a0 0 1\n"
+           "BIN a1 1 2\n"
+           "CG cg_b 1\n"
+           "CP y\n"
+           "BIN b0 0 1\n"
+           "BIN b1 1 0\n");
   const std::string kSrc =
       "module t;\n"
       "  real cov;\n"
@@ -110,10 +110,7 @@ TEST(Coverage, LoadCoverageDbSyscallFileNameFromStringVar) {
 
 TEST(Coverage, LoadCoverageDbSyscallMalformedFileIsNoOp) {
   std::string path = testing::TempDir() + "delta_cov_19_09_malformed.txt";
-  {
-    std::ofstream out(path);
-    out << "BIN orphan 0 1\n";
-  }
+  SeedFile(path, "BIN orphan 0 1\n");
   const std::string kSrc =
       "module t;\n"
       "  real cov;\n"
@@ -125,13 +122,6 @@ TEST(Coverage, LoadCoverageDbSyscallMalformedFileIsNoOp) {
       "  end\n"
       "endmodule\n";
   EXPECT_DOUBLE_EQ(RunAndGetReal(kSrc, "cov"), 100.0);
-}
-
-static std::string FileText(const std::string& path) {
-  std::ifstream in(path);
-  std::stringstream text;
-  text << in.rdbuf();
-  return text.str();
 }
 
 static std::string CovergroupRun(const std::string& items,
@@ -160,7 +150,7 @@ TEST(Coverage, TheRunSavesItsDatabaseForALaterRunToLoad) {
                                        "    c.sample(0, 0); c.sample(1, 0);\n"),
              first);
   first.ctx.CoverageData().SaveNamedCoverageDb();
-  const std::string kSaved = FileText(kPath);
+  const std::string kSaved = SlurpFile(kPath);
   SimFixture second;
   EXPECT_EQ(
       RunCapture(CovergroupRun(kItems, "    $load_coverage_db(\"" + kPath +
@@ -171,7 +161,7 @@ TEST(Coverage, TheRunSavesItsDatabaseForALaterRunToLoad) {
                  second),
       "87.50 87.50\n");
   second.ctx.CoverageData().SaveNamedCoverageDb();
-  EXPECT_EQ(FileText(kPath), kSaved);
+  EXPECT_EQ(SlurpFile(kPath), kSaved);
   std::remove(kPath.c_str());
 }
 
@@ -200,10 +190,7 @@ TEST(Coverage, TheSavedDatabaseCarriesCrossBinHits) {
 
 static std::string LoadRecordThenSample(const std::string& record) {
   const std::string kPath = testing::TempDir() + "delta_cov_19_09_bad.db";
-  {
-    std::ofstream out(kPath);
-    out << record;
-  }
+  SeedFile(kPath, record);
   SimFixture f;
   std::string printed =
       RunCapture(CovergroupRun("    cp: coverpoint a;\n",
@@ -299,7 +286,7 @@ TEST(Coverage, SavedInstanceRecordsItsCovergroupType) {
   SimFixture f;
   RunCapture(InstanceRun("g", "", "    x = 1; g.sample();\n"), f);
   f.ctx.CoverageData().SaveCoverageDbFile(kPath);
-  EXPECT_EQ(FileText(kPath).substr(0, 14), "CG g 1\nTY cg\nC");
+  EXPECT_EQ(SlurpFile(kPath).substr(0, 14), "CG g 1\nTY cg\nC");
   std::remove(kPath.c_str());
 }
 

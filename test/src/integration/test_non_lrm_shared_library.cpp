@@ -3,11 +3,11 @@
 
 #include <csignal>
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 #include "fixture_scratch_dir.h"
 #include "helpers_compiler_script.h"
+#include "helpers_temp_file.h"
 #include "simulator/shared_library.h"
 
 using namespace delta;
@@ -148,7 +148,7 @@ TEST(SharedLibraryBuild, FolderThatCannotBeRemovedIsReported) {
 
 TEST(SharedLibraryLoading, FileThatIsNoSharedLibraryCarriesTheLoadersAccount) {
   const std::filesystem::path kFile = WorkDir("shared_library_not_one.so");
-  std::ofstream(kFile) << "not object code\n";
+  SeedFile(kFile.string(), "not object code\n");
   SharedLibraryLoad load = LoadSharedLibrary(kFile.string());
   EXPECT_EQ(load.handle, nullptr);
   EXPECT_NE(load.error.find("shared_library_not_one.so"), std::string::npos)

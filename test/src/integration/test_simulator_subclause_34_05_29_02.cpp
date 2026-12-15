@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -17,6 +16,7 @@
 #include "helpers_encrypting_run.h"
 #include "helpers_license_library.h"
 #include "helpers_reported_error.h"
+#include "helpers_temp_file.h"
 #include "parser/precompiled_library.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_license.h"
@@ -144,7 +144,7 @@ TEST(ProtectRuntimeLicenseAsking, ThePrecompileKeepsTheLicenceItMet) {
   authored += "entry=\"checkout\", feature=\"simulate\", match=7)\n";
   authored += "  int result = 1;\n`pragma protect end\nendmodule\n";
   std::string source = (tmp.dir / "sealed.sv").string();
-  std::ofstream(source) << EncryptingRun(authored, kKey);
+  SeedFile(source, EncryptingRun(authored, kKey));
   CliOptions opts;
   opts.source_files = {source};
   opts.precompile_library = "ip";

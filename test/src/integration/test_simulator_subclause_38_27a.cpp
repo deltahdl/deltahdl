@@ -2,14 +2,13 @@
 
 #include <bit>
 #include <cstdio>
-#include <fstream>
-#include <sstream>
 #include <string>
 
 #include "elaborator/rtlir.h"
 #include "fixture_simulator.h"
 #include "fixture_vpi_run.h"
 #include "helpers_run_files.h"
+#include "helpers_temp_file.h"
 #include "simulator/sim_context.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
@@ -43,10 +42,7 @@ TEST_F(McdFilesOfARun, TextPrintedOnAnMcdReachesItsFile) {
   data.calltf = &WriteThroughAnMcd;
   ASSERT_NE(vpi_register_systf(&data), nullptr);
   Run("module top; initial $write_mcd; endmodule\n");
-  std::ifstream file(McdFilePath());
-  std::stringstream text;
-  text << file.rdbuf();
-  EXPECT_EQ(text.str(), "line 1\nline 2\n");
+  EXPECT_EQ(SlurpFile(McdFilePath()), "line 1\nline 2\n");
   std::remove(McdFilePath().c_str());
 }
 
@@ -73,10 +69,7 @@ TEST(McdFilesOfAContext, AFileLeftOpenIsClosedWithTheTool) {
     ASSERT_NE(design, nullptr);
     LowerAndRun(design, f);
   }
-  std::ifstream file(McdFilePath());
-  std::stringstream text;
-  text << file.rdbuf();
-  EXPECT_EQ(text.str(), "left open\n");
+  EXPECT_EQ(SlurpFile(McdFilePath()), "left open\n");
   std::remove(McdFilePath().c_str());
 }
 

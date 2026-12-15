@@ -4,7 +4,6 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -17,6 +16,7 @@
 #include "common/source_mgr.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_reported_error.h"
+#include "helpers_temp_file.h"
 #include "lexer/lexer.h"
 #include "parser/ast_design.h"
 #include "parser/ast_specify.h"
@@ -56,8 +56,7 @@ struct ScratchMapDir {
   fs::path Write(const std::string& rel, const std::string& content) {
     auto full = dir / rel;
     fs::create_directories(full.parent_path());
-    std::ofstream ofs(full);
-    ofs << content;
+    SeedFile(full.string(), content);
     return full;
   }
 };

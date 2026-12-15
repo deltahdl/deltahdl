@@ -1,12 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
 
 #include "helpers_captured_output.h"
 #include "helpers_run_files.h"
+#include "helpers_temp_file.h"
 #include "simulator/sim_context.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
@@ -17,13 +16,6 @@ namespace {
 PLI_INT32 run_flush_result = 1;
 std::string text_after_flush;
 std::string vpi_text_after_flush;
-
-std::string TextNow(const char* name) {
-  std::ifstream file(name);
-  std::stringstream text;
-  text << file.rdbuf();
-  return text.str();
-}
 
 class FlushOfAFopenedFile : public RunFilesRun {
  protected:
@@ -36,7 +28,7 @@ class FlushOfAFopenedFile : public RunFilesRun {
 
   static PLI_INT32 FlushIt(PLI_BYTE8*) {
     run_flush_result = vpi_mcd_flush(DescriptorIn("top.mcd"));
-    text_after_flush = TextNow("mcd.txt");
+    text_after_flush = SlurpFile("mcd.txt");
     return 0;
   }
 
@@ -45,8 +37,8 @@ class FlushOfAFopenedFile : public RunFilesRun {
     vpi_mcd_printf(kMcd, VpiText("user"));
     vpi_mcd_printf(1u, VpiText("tool\n"));
     run_flush_result = vpi_mcd_flush(1u | kMcd);
-    vpi_text_after_flush = TextNow("v.txt");
-    text_after_flush = TextNow("run.log");
+    vpi_text_after_flush = SlurpFile("v.txt");
+    text_after_flush = SlurpFile("run.log");
     return 0;
   }
 
@@ -56,8 +48,8 @@ class FlushOfAFopenedFile : public RunFilesRun {
     vpi_mcd_printf(kFirst, VpiText("first"));
     vpi_mcd_printf(kSecond, VpiText("second"));
     run_flush_result = vpi_mcd_flush(kFirst | kSecond);
-    text_after_flush = TextNow("first.txt");
-    vpi_text_after_flush = TextNow("second.txt");
+    text_after_flush = SlurpFile("first.txt");
+    vpi_text_after_flush = SlurpFile("second.txt");
     vpi_mcd_close(kFirst | kSecond);
     return 0;
   }

@@ -1,18 +1,19 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
-#include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
+
+#include "helpers_temp_file.h"
 
 namespace {
 
 TEST(SvdpiSrcIncludeFile, TheFileDefinesTheTwoMacrosAndItsGuardOnly) {
   std::filesystem::path root(__FILE__);
   for (int level = 0; level < 4; ++level) root = root.parent_path();
-  std::ifstream file(root / "src" / "simulator" / "svdpi_src.h");
-  ASSERT_TRUE(file.is_open());
+  std::istringstream file(
+      SlurpFile((root / "src" / "simulator" / "svdpi_src.h").string()));
   std::vector<std::string> defined;
   std::string line;
   while (std::getline(file, line)) {

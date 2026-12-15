@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <vector>
 
@@ -12,6 +11,7 @@
 #include "common/source_mgr.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
+#include "helpers_temp_file.h"
 #include "simulator/dpi_binding.h"
 #include "simulator/foreign_code.h"
 #include "simulator/lowerer.h"
@@ -62,8 +62,7 @@ struct ForeignCodeLibraryDir {
 
   std::string Library(const std::string& name) const {
     const fs::path kWithout = dir / name;
-    const std::ofstream kFile(
-        ForeignCodeSharedLibraryFileName(kWithout.string()));
+    SeedFile(ForeignCodeSharedLibraryFileName(kWithout.string()), "");
     return kWithout.string();
   }
 

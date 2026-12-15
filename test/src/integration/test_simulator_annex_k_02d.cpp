@@ -2,19 +2,20 @@
 
 #include <algorithm>
 #include <cctype>
-#include <fstream>
 #include <set>
 #include <sstream>
 #include <string>
 
 #include "helpers_c_compiler.h"
+#include "helpers_temp_file.h"
 
 namespace delta {
 namespace {
 
 std::set<std::string> NamesNumberedInTheBaseFilesRange() {
   std::set<std::string> names;
-  std::ifstream header(RepositoryRoot() / "src/simulator/sv_vpi_user.h");
+  std::istringstream header(
+      SlurpFile((RepositoryRoot() / "src/simulator/sv_vpi_user.h").string()));
   std::string line;
   while (std::getline(header, line)) {
     std::istringstream words(line);

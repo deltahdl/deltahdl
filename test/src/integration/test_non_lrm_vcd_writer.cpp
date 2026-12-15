@@ -4,14 +4,13 @@
 #include <unistd.h>
 
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
 
 #include "fixture_file_size_limit.h"
 #include "fixture_scratch_dir.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
+#include "helpers_temp_file.h"
 #include "simulator/vcd_writer.h"
 
 using namespace delta;
@@ -45,10 +44,7 @@ TEST_F(VcdDumpFile, IsWrittenWithoutAReport) {
   OpenReported();
   f.ctx.CloseVcdDump();
   EXPECT_TRUE(f.diag.Diagnostics().empty());
-  std::ifstream in(file);
-  std::ostringstream text;
-  text << in.rdbuf();
-  EXPECT_NE(text.str().find("$enddefinitions $end"), std::string::npos);
+  EXPECT_NE(SlurpFile(file).find("$enddefinitions $end"), std::string::npos);
 }
 
 TEST_F(VcdDumpFile, ThatCannotBeOpenedGivesNoWriter) {

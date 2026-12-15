@@ -2,11 +2,11 @@
 
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
 #include <string>
 
 #include "fixture_simulator.h"
 #include "helpers_lower_run.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -15,9 +15,7 @@ namespace {
 std::string WritePersonalityFile(const std::string& tag,
                                  const std::string& data) {
   std::string path = "/tmp/deltahdl_t201603_" + tag + ".mem";
-  std::ofstream ofs(path);
-  ofs << data;
-  ofs.close();
+  SeedFile(path, data);
   return path;
 }
 

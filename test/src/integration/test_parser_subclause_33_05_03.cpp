@@ -5,9 +5,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <ios>
-#include <iterator>
 #include <string>
 #include <system_error>
 
@@ -18,6 +15,7 @@
 #include "fixture_file_size_limit.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_captured_output.h"
+#include "helpers_temp_file.h"
 #include "parser/ast_design.h"
 #include "parser/precompiled_library.h"
 
@@ -53,11 +51,6 @@ TEST(SeparateCompilationTool, SaveFailsWhenLocationUnwritable) {
                                "rtlLib", path));
   std::error_code ec;
   EXPECT_FALSE(fs::exists(path, ec));
-}
-
-std::string Bytes(const fs::path& path) {
-  std::ifstream in(path, std::ios::binary);
-  return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
 constexpr const char* kLeaf = "module leaf;\nendmodule\n";
@@ -101,11 +94,11 @@ TEST(SeparateCompilationTool, FailedLaterSaveKeepsWhatTheFileHeld) {
   ScratchDir tmp;
   auto path = tmp.dir / "rtlLib.dpl";
   ASSERT_TRUE(PrecompiledLibrary::Save(kLeaf, "rtlLib", path));
-  const std::string kHeld = Bytes(path);
+  const std::string kHeld = SlurpFile(path.string());
   const LeafSave kSave = SaveLeafWithinBytes(path, kHeld.size() + 4);
   EXPECT_FALSE(kSave.saved);
   EXPECT_EQ(kSave.printed, "");
-  EXPECT_EQ(Bytes(path), kHeld);
+  EXPECT_EQ(SlurpFile(path.string()), kHeld);
 }
 
 TEST(SeparateCompilationTool, RecordThatCannotBeTakenBackOutIsReported) {
@@ -171,8 +164,7 @@ TEST(SeparateCompilationTool, AllCellKindsRoundTrip) {
 
 TEST(SeparateCompilationTool, LoadRejectsAlienFile) {
   ScratchDir tmp;
-  auto path = tmp.dir / "alien.bin";
-  std::ofstream(path) << "not a precompiled library";
+  auto path = tmp.Write("alien.bin", "not a precompiled library");
 
   SourceManager mgr;
   Arena arena;
@@ -218,13 +210,7 @@ TEST(SeparateCompilationTool, MultipleLibrariesPreserveTagsIndependently) {
 
 TEST(SeparateCompilationTool, LoadFailsOnTruncatedChunk) {
   ScratchDir tmp;
-  auto path = tmp.dir / "truncated.dpl";
-  std::ofstream os(path, std::ios::binary);
-  os.write("DPLIB006", 8);
-
-  unsigned char bad[4] = {0x10, 0x00, 0x00, 0x00};
-  os.write(reinterpret_cast<const char*>(bad), 4);
-  os.close();
+  auto path = tmp.Write("truncated.dpl", std::string("DPLIB006\x10\0\0\0", 12));
 
   SourceManager mgr;
   Arena arena;

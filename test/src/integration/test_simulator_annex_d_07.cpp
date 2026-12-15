@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <streambuf>
@@ -284,10 +283,7 @@ TEST(OptionalLogSim, SeverityAndFinishTextOnStandardOutputIsCopied) {
 
 TEST(OptionalLogSim, AnExistingFileIsCreatedAfresh) {
   std::string path = FreshLogPath("stale.log");
-  {
-    std::ofstream stale(path);
-    stale << "stale\n";
-  }
+  SeedFile(path, "stale\n");
   SimFixture f;
   RunCapture(WithLogPath("module t;\n"
                          "  initial begin\n"

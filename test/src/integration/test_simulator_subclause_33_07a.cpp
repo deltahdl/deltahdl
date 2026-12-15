@@ -1,13 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
 
 #include "fixture_config_run.h"
 #include "fixture_scratch_dir.h"
 #include "fixture_simulator.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -57,12 +56,6 @@ bool BuildExampleDesign(ScratchDir& tmp, BoundDesign& design) {
   if (!design.Add(tmp, "adder.v", kAdderSource)) return false;
   if (!design.Add(tmp, "adder.vg", kAdderSource)) return false;
   return design.Add(tmp, "top.v", kTopSource);
-}
-
-std::string FileContents(const std::filesystem::path& path) {
-  std::ifstream ifs(path);
-  return std::string((std::istreambuf_iterator<char>(ifs)),
-                     std::istreambuf_iterator<char>());
 }
 
 TEST(LibraryBindingDisplay, TopInstanceReportsItsDesignStatementBinding) {
@@ -144,7 +137,7 @@ TEST(LibraryBindingDisplay, FileOutputTaskExpandsTheSpecifier) {
       "endmodule\n";
   SimFixture f;
   auto out = RunCapture(src, f);
-  EXPECT_EQ(FileContents(path), "[work.t]\n");
+  EXPECT_EQ(SlurpFile(path.string()), "[work.t]\n");
   EXPECT_TRUE(out.empty());
 }
 
@@ -217,7 +210,7 @@ std::string LogWrittenBy(const std::string& leaf_body,
       "endmodule\n";
   SimFixture f;
   RunCapture(src, f);
-  return FileContents(path);
+  return SlurpFile(path.string());
 }
 
 TEST(LibraryBindingDisplay, FileStrobeInAChildNamesTheChild) {
