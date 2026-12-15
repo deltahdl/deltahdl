@@ -150,7 +150,7 @@ TEST(ForeachConstraintDimensions, RealArrayExceedsDimensionsRejected) {
 void ExpectTooManyLoopVariables(ItemPlace place, const std::string& decl,
                                 const std::string& item, const char* tail) {
   ElabFixture f;
-  ElabOk(ItemIn(place, decl, item), f);
+  ElaborateSrc(ItemIn(place, decl, item), f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), tail, 5, "18.5.7.1"))
       << ItemPlaceName(place) << ": " << item;
 }
@@ -223,7 +223,7 @@ TEST(ForeachConstraintDimensions, OneOverOneBeyondTheClassAccepted) {
 
 void ExpectLoopVariableUndeclared(const std::string& item) {
   ElabFixture f;
-  ElabOk(ItemIn(ItemPlace::kClassBlock, "rand bit [3:0] A[3];", item), f);
+  ElaborateSrc(ItemIn(ItemPlace::kClassBlock, "rand bit [3:0] A[3];", item), f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "undeclared identifier 'i'",
                             5, "23.9"))
       << item;

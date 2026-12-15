@@ -27,7 +27,7 @@ TEST(DataHidingElaboration, PublicMemberAccessOk) {
 
 TEST(DataHidingElaboration, LocalMemberAccessError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  local int secret;\n"
       "endclass\n"
@@ -46,7 +46,7 @@ TEST(DataHidingElaboration, LocalMemberAccessError) {
 
 TEST(DataHidingElaboration, ProtectedMemberAccessError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  protected int hidden;\n"
       "endclass\n"
@@ -65,7 +65,7 @@ TEST(DataHidingElaboration, ProtectedMemberAccessError) {
 
 TEST(DataHidingElaboration, LocalMethodAccessError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  local function int get_id();\n"
       "    return 0;\n"
@@ -100,7 +100,7 @@ TEST(DataHidingElaboration, PublicMethodAccessOk) {
 
 TEST(DataHidingElaboration, ProtectedMethodAccessError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  protected function void secret(); endfunction\n"
       "endclass\n"
@@ -141,7 +141,7 @@ TEST(DataHidingElaboration, ConstructorProtectedAllowed) {
 
 TEST(DataHidingElaboration, LocalNotVisibleViaDerivedHandle) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  local int secret;\n"
       "endclass\n"
@@ -220,7 +220,7 @@ TEST(DataHidingElaboration, SameClassInstanceProtectedAccessOk) {
 
 TEST(DataHidingElaboration, LocalMemberAccessInAForkArmIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  local int secret;\n"
       "endclass\n"
@@ -255,7 +255,7 @@ TEST(DataHidingElaboration, HandleRedeclaredInAForkArmChangesTheClassChecked) {
 
 TEST(DataHidingElaboration, LocalMemberAccessInAForInitializationIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  local int secret;\n"
       "endclass\n"
@@ -272,7 +272,7 @@ TEST(DataHidingElaboration, LocalMemberAccessInAForInitializationIsReported) {
 
 TEST(DataHidingElaboration, LocalMemberAccessInAForStepIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  local int secret;\n"
       "endclass\n"
@@ -289,7 +289,7 @@ TEST(DataHidingElaboration, LocalMemberAccessInAForStepIsReported) {
 
 TEST(DataHidingElaboration, LocalMemberAccessInAnAssertionPassStmtIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  local int secret;\n"
       "endclass\n"
@@ -323,7 +323,7 @@ TEST(DataHidingElaboration,
 
 TEST(DataHidingElaboration, LocalMemberAccessInAnAssertionFailStmtIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  local int secret;\n"
       "endclass\n"
@@ -357,7 +357,7 @@ TEST(DataHidingElaboration,
 
 TEST(DataHidingElaboration, LocalMemberAccessInARandcaseItemIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  local int secret;\n"
       "endclass\n"
@@ -400,7 +400,7 @@ TEST(DataHidingElaboration,
 TEST(DataHidingElaboration,
      LocalMemberAccessInARandsequenceCodeBlockIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  local int secret;\n"
       "endclass\n"
@@ -439,7 +439,7 @@ TEST(DataHidingElaboration,
 
 TEST(DataHidingElaboration, ABlockLocalHandleDoesNotRebindTheNameAfterIt) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  local int secret;\n"
       "endclass\n"
@@ -462,7 +462,7 @@ TEST(DataHidingElaboration, ABlockLocalHandleDoesNotRebindTheNameAfterIt) {
 
 TEST(DataHidingElaboration, ABlockLocalHandleDoesNotEarnTheNameAReport) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  local int secret;\n"
       "endclass\n"
@@ -482,7 +482,7 @@ TEST(DataHidingElaboration, ABlockLocalHandleDoesNotEarnTheNameAReport) {
 
 TEST(DataHidingElaboration, SiblingBlocksBindTheSameNameSeparately) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  local int secret;\n"
       "endclass\n"
@@ -518,7 +518,7 @@ std::string StaticHandleModuleSrc(const std::string& stmt) {
 void ExpectScopedAccessReported(const std::string& src,
                                 std::string_view message) {
   ElabFixture f;
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message,
                             LineHolding(src, "initial"), "8.18"));
 }
@@ -648,7 +648,7 @@ TEST(SiblingStaticHandleHiding, PublicMemberBehindThePublicStaticHandleIsOk) {
 
 TEST(DataHidingElaboration, ASubclassMethodReachesNoBaseLocalMember) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  local int secret;\n"
       "  protected int guarded;\n"
@@ -677,7 +677,7 @@ TEST(DataHidingElaboration, ASubclassMethodReachesNoBaseLocalMember) {
 
 TEST(DataHidingElaboration, HandleAccessFromMethodsAndSubroutinesIsChecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  local int secret;\n"
       "  protected int guarded;\n"
@@ -707,7 +707,7 @@ TEST(DataHidingElaboration, HandleAccessFromMethodsAndSubroutinesIsChecked) {
 
 TEST(DataHidingElaboration, ALocalOrProtectedConstructorIsReachedFromInside) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class L;\n"
       "  local function new(); endfunction\n"
       "  static function L make(); L l = new; return l; endfunction\n"
@@ -743,7 +743,7 @@ TEST(DataHidingElaboration, ALocalOrProtectedConstructorIsReachedFromInside) {
 TEST(DataHidingElaboration,
      DISABLED_AccessFromAPackageOrAGenerateBlockIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  local int s;\n"
       "  protected int g;\n"
@@ -798,7 +798,7 @@ TEST(DataHidingElaboration,
 
 TEST(DataHidingElaboration, AccessFromEveryOtherPlaceIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  local int s;\n"
       "  protected int g;\n"

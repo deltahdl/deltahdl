@@ -223,19 +223,19 @@ TEST(NetsAndVariables, SectionsStructExampleIsAccepted) {
 
 TEST(NetsAndVariables, SectionsStructExampleAdditionsAreReported) {
   ElabFixture second;
-  ElabOk(std::string(kAbcExampleHead) +
-             "  assign abc.C = sel ? 8'hDE : 8'hED;\n"
-             "endmodule\n",
-         second);
+  ElaborateSrc(std::string(kAbcExampleHead) +
+                   "  assign abc.C = sel ? 8'hDE : 8'hED;\n"
+                   "endmodule\n",
+               second);
   EXPECT_TRUE(ReportedError(
       second.diag.Diagnostics(),
       "multiple continuous assignments drive overlapping element 'abc.C'", 13,
       "6.5"));
   ElabFixture mixed;
-  ElabOk(std::string(kAbcExampleHead) +
-             "  always @(posedge clk) abc.A[7:3] <= !abc.B[7:3];\n"
-             "endmodule\n",
-         mixed);
+  ElaborateSrc(std::string(kAbcExampleHead) +
+                   "  always @(posedge clk) abc.A[7:3] <= !abc.B[7:3];\n"
+                   "endmodule\n",
+               mixed);
   EXPECT_TRUE(ReportedError(mixed.diag.Diagnostics(),
                             "element 'abc.A[3]' has both a continuous "
                             "assignment and a procedural assignment",
@@ -256,38 +256,38 @@ constexpr const char* kInverterUdp =
 
 TEST(NetsAndVariables, UdpOutputIsAContinuousWriterOfAVariable) {
   ElabFixture whole;
-  ElabOk(std::string(kInverterUdp) +
-             "module m;\n"
-             "  logic a, w;\n"
-             "  inv u(w, a);\n"
-             "  initial w = 1'b0;\n"
-             "endmodule\n",
-         whole);
+  ElaborateSrc(std::string(kInverterUdp) +
+                   "module m;\n"
+                   "  logic a, w;\n"
+                   "  inv u(w, a);\n"
+                   "  initial w = 1'b0;\n"
+                   "endmodule\n",
+               whole);
   EXPECT_TRUE(ReportedError(whole.diag.Diagnostics(),
                             "variable 'w' has both continuous and procedural "
                             "assignments",
                             9, "6.5"));
   ElabFixture twice;
-  ElabOk(std::string(kInverterUdp) +
-             "module m;\n"
-             "  logic a, w;\n"
-             "  inv u1(w, a);\n"
-             "  inv u2(w, a);\n"
-             "endmodule\n",
-         twice);
+  ElaborateSrc(std::string(kInverterUdp) +
+                   "module m;\n"
+                   "  logic a, w;\n"
+                   "  inv u1(w, a);\n"
+                   "  inv u2(w, a);\n"
+                   "endmodule\n",
+               twice);
   EXPECT_TRUE(ReportedError(twice.diag.Diagnostics(),
                             "variable 'w' is driven by more than one "
                             "continuous assignment or primitive output",
                             10, "10.3.2"));
   ElabFixture bit;
-  ElabOk(std::string(kInverterUdp) +
-             "module m;\n"
-             "  logic a;\n"
-             "  logic [1:0] v;\n"
-             "  inv u(v[0], a);\n"
-             "  initial v[0] = 1'b0;\n"
-             "endmodule\n",
-         bit);
+  ElaborateSrc(std::string(kInverterUdp) +
+                   "module m;\n"
+                   "  logic a;\n"
+                   "  logic [1:0] v;\n"
+                   "  inv u(v[0], a);\n"
+                   "  initial v[0] = 1'b0;\n"
+                   "endmodule\n",
+               bit);
   EXPECT_TRUE(ReportedError(bit.diag.Diagnostics(),
                             "element 'v[0]' has both a continuous assignment "
                             "and a procedural assignment",
@@ -302,7 +302,7 @@ TEST(NetsAndVariables, UdpOutputIsAContinuousWriterOfAVariable) {
 
 TEST(NetsAndVariables, ProceduralAssignIsAProceduralWriter) {
   ElabFixture module_level;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic a, b, v;\n"
       "  initial assign v = a;\n"
@@ -314,7 +314,7 @@ TEST(NetsAndVariables, ProceduralAssignIsAProceduralWriter) {
                             "assignments",
                             4, "6.5"));
   ElabFixture generated;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic a, b, v;\n"
       "  assign v = b;\n"
@@ -328,7 +328,7 @@ TEST(NetsAndVariables, ProceduralAssignIsAProceduralWriter) {
                             "assignments",
                             5, "6.5"));
   ElabFixture in_task;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic a, b, v;\n"
       "  task t;\n"
@@ -342,7 +342,7 @@ TEST(NetsAndVariables, ProceduralAssignIsAProceduralWriter) {
                             "assignments",
                             6, "6.5"));
   ElabFixture member;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  struct packed { logic p; logic q; } s;\n"
       "  assign s.p = 1'b0;\n"
@@ -430,7 +430,7 @@ void ExpectEachReportedOnce(std::span<const StaticDrivers> each,
     const std::string kSrc = WithStaticDrivers(drivers);
     SCOPED_TRACE(kSrc);
     ElabFixture f;
-    ElabOk(kSrc, f);
+    ElaborateSrc(kSrc, f);
     const std::string kMessage =
         std::string(report.before).append(drivers.element).append(report.after);
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kMessage, report.line,

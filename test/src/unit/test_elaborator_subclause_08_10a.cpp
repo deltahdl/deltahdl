@@ -9,7 +9,7 @@ namespace {
 
 TEST(StaticMethodElaboration, StaticMethodThisError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static function int get_x();\n"
@@ -27,7 +27,7 @@ TEST(StaticMethodElaboration, StaticMethodThisError) {
 
 TEST(StaticMethodElaboration, StaticMethodSuperError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function void foo(); endfunction\n"
       "endclass\n"
@@ -102,7 +102,7 @@ TEST(StaticMethodElaboration, StaticMethodCallsStaticMethodOk) {
 
 TEST(StaticMethodElaboration, StaticMethodThisInConditionError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static function int check();\n"
@@ -121,7 +121,7 @@ TEST(StaticMethodElaboration, StaticMethodThisInConditionError) {
 
 TEST(StaticMethodElaboration, StaticMethodThisInAssignmentError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static function void reset();\n"
@@ -139,7 +139,7 @@ TEST(StaticMethodElaboration, StaticMethodThisInAssignmentError) {
 
 TEST(StaticMethodElaboration, StaticTaskThisError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static task set_x();\n"
@@ -157,7 +157,7 @@ TEST(StaticMethodElaboration, StaticTaskThisError) {
 
 TEST(StaticMethodElaboration, UnqualifiedNonStaticPropertyError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static function void f();\n"
@@ -175,7 +175,7 @@ TEST(StaticMethodElaboration, UnqualifiedNonStaticPropertyError) {
 
 TEST(StaticMethodElaboration, UnqualifiedNonStaticMethodCallError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  function void helper(); endfunction\n"
       "  static function void f();\n"
@@ -220,7 +220,7 @@ TEST(StaticMethodElaboration, ParamShadowsNonStaticOk) {
 
 TEST(StaticMethodElaboration, StaticMethodThisInCallArgError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static function int id(int v);\n"
@@ -241,7 +241,7 @@ TEST(StaticMethodElaboration, StaticMethodThisInCallArgError) {
 
 TEST(StaticMethodElaboration, NonStaticPropertyWrittenInAForkArmIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static task t();\n"
@@ -278,7 +278,7 @@ TEST(StaticMethodElaboration, LocalDeclaredInAForkArmShadowsTheProperty) {
 TEST(StaticMethodElaboration,
      NonStaticPropertyWrittenInAForInitializationIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static task t();\n"
@@ -297,7 +297,7 @@ TEST(StaticMethodElaboration,
 
 TEST(StaticMethodElaboration, NonStaticPropertyWrittenInAForStepIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static task t();\n"
@@ -317,7 +317,7 @@ TEST(StaticMethodElaboration, NonStaticPropertyWrittenInAForStepIsReported) {
 TEST(StaticMethodElaboration,
      NonStaticPropertyWrittenInAnAssertionPassStmtIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static task t();\n"
@@ -353,7 +353,7 @@ TEST(StaticMethodElaboration,
 TEST(StaticMethodElaboration,
      NonStaticPropertyWrittenInAnAssertionFailStmtIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static task t();\n"
@@ -389,7 +389,7 @@ TEST(StaticMethodElaboration,
 TEST(StaticMethodElaboration,
      NonStaticPropertyWrittenInARandcaseItemIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static task t();\n"
@@ -428,7 +428,7 @@ TEST(StaticMethodElaboration, LocalDeclaredInARandcaseItemShadowsTheProperty) {
 TEST(StaticMethodElaboration,
      NonStaticPropertyWrittenInARandsequenceCodeBlockIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static task t();\n"
@@ -465,7 +465,7 @@ TEST(StaticMethodElaboration,
 TEST(StaticMethodElaboration,
      NonStaticPropertyWrittenInARandsequenceWeightCodeBlockIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static task t();\n"
@@ -517,7 +517,7 @@ TEST(StaticMethodElaboration, ForHeaderControlVariableShadowsTheProperty) {
 
 TEST(StaticMethodElaboration, UntypedForHeaderVariableIsStillTheProperty) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int i;\n"
       "  static function void f();\n"
@@ -537,7 +537,7 @@ TEST(StaticMethodElaboration, UntypedForHeaderVariableIsStillTheProperty) {
 TEST(StaticMethodElaboration,
      ForHeaderControlVariableIsOutOfScopeAfterTheLoop) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int i;\n"
       "  static function void f();\n"
@@ -557,7 +557,7 @@ TEST(StaticMethodElaboration,
 
 TEST(StaticMethodElaboration, BlockLocalIsOutOfScopeAfterTheBlock) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int i;\n"
       "  static function void f();\n"
@@ -641,7 +641,7 @@ TEST(StaticMethodClassScopeAccess,
 
 TEST(StaticMethodClassScopeAccess, TheOwnNonStaticMethodCalledBareIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Registry;\n"
       "  static function int get();\n"
       "    return 1;\n"
@@ -666,7 +666,7 @@ TEST(StaticMethodClassScopeAccess, TheOwnNonStaticMethodCalledBareIsReported) {
 
 TEST(StaticMethodElaboration, StaticMethodThisInAnInitializerError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int k;\n"
       "  static function int f();\n"

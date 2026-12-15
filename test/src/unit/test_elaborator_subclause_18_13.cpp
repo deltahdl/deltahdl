@@ -31,13 +31,13 @@ std::string InInitial(const std::string& stmt) {
 void ExpectReport(const std::string& stmt, const std::string& msg,
                   const char* subclause) {
   ElabFixture f;
-  ElabOk(InInitial(stmt), f);
+  ElaborateSrc(InInitial(stmt), f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), msg, 11, subclause)) << stmt;
 }
 
 void ExpectNoReportOnTheCall(const std::string& stmt) {
   ElabFixture f;
-  ElabOk(InInitial(stmt), f);
+  ElaborateSrc(InInitial(stmt), f);
   for (const auto& d : f.diag.Diagnostics()) {
     EXPECT_NE(d.loc.line, uint32_t{11}) << stmt << ": " << d.message;
   }

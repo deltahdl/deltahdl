@@ -324,7 +324,7 @@ TEST(CastOperatorSim, CastByteTruncate) {
 
 TEST(CastOperatorElaboration, SizeCastZeroWidthNames6_24_1) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic [7:0] x;\n"
       "  logic [7:0] r;\n"

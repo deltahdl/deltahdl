@@ -73,7 +73,7 @@ TEST(TypedConstructorCallElaboration, TypedConstructorInDeclarationElaborates) {
 
 TEST(TypedConstructorCallElaboration, IncompatibleTypedConstructorRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; endclass\n"
       "class U; endclass\n"
       "module m;\n"
@@ -89,7 +89,7 @@ TEST(TypedConstructorCallElaboration, IncompatibleTypedConstructorRejected) {
 TEST(TypedConstructorCallElaboration,
      IncompatibleTypedConstructorWithArgsRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; endclass\n"
       "class U;\n"
       "  function new(int x); endfunction\n"
@@ -107,7 +107,7 @@ TEST(TypedConstructorCallElaboration,
 TEST(TypedConstructorCallElaboration,
      BaseTypeConstructorToDerivedTargetRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; endclass\n"
       "class D extends C; endclass\n"
       "module m;\n"
@@ -122,7 +122,7 @@ TEST(TypedConstructorCallElaboration,
 
 TEST(TypedConstructorCallElaboration, IncompatibleModuleLevelDeclInitRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; endclass\n"
       "class U; endclass\n"
       "module m;\n"
@@ -147,7 +147,7 @@ TEST(TypedConstructorCallElaboration, BlockLocalDeclInitElaborates) {
 
 TEST(TypedConstructorCallElaboration, IncompatibleBlockLocalDeclInitRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; endclass\n"
       "class U; endclass\n"
       "module m;\n"
@@ -163,7 +163,7 @@ TEST(TypedConstructorCallElaboration, IncompatibleBlockLocalDeclInitRejected) {
 
 TEST(TypedConstructorCallElaboration, BaseToDerivedBlockLocalDeclInitRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; endclass\n"
       "class D extends C; endclass\n"
       "module m;\n"
@@ -195,7 +195,7 @@ constexpr const char* kNotCompatible =
 TEST(TypedConstructorCallElaboration,
      IncompatibleTypedConstructorIsReportedInEachProcedure) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; endclass\n"
       "class D extends C; endclass\n"
       "class U; endclass\n"
@@ -237,7 +237,7 @@ TEST(TypedConstructorCallElaboration,
 TEST(TypedConstructorCallElaboration,
      DISABLED_IncompatibleTypedConstructorInAPackageOrDeclarationIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package k;\n"
       "  class PC; endclass\n"
       "  class PD extends PC; endclass\n"
@@ -276,7 +276,7 @@ TEST(TypedConstructorCallElaboration,
 TEST(TypedConstructorCallElaboration,
      DISABLED_TypedConstructorIntoANonClassTargetIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; endclass\n"
       "module t;\n"
       "  int x;\n"

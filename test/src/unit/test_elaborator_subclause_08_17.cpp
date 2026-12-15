@@ -11,7 +11,7 @@ namespace {
 
 TEST(ChainedConstructorElaboration, ExtendsArgsAndSuperNewError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new(int x);\n"
       "  endfunction\n"
@@ -63,7 +63,7 @@ TEST(ChainedConstructorElaboration, SuperNewInConstructorOk) {
 
 TEST(ChainedConstructorElaboration, SuperNewNotFirstStatementError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -119,7 +119,7 @@ TEST(ChainedConstructorElaboration, SuperNewWithArgsOk) {
 
 TEST(ChainedConstructorElaboration, SuperNewInsideIfBlockError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -142,7 +142,7 @@ TEST(ChainedConstructorElaboration, SuperNewInsideIfBlockError) {
 
 TEST(ChainedConstructorElaboration, ExtendsDefaultAndSuperNewError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new(int x);\n"
       "  endfunction\n"
@@ -180,7 +180,7 @@ TEST(ChainedConstructorElaboration, ExtendsDefaultNoSuperNewOk) {
 
 TEST(ChainedConstructorElaboration, DefaultArgInNonSubclassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new(default);\n"
       "  endfunction\n"
@@ -196,7 +196,7 @@ TEST(ChainedConstructorElaboration, DefaultArgInNonSubclassError) {
 
 TEST(ChainedConstructorElaboration, DefaultArgNameCollidesWithSuperError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new(int x);\n"
       "  endfunction\n"
@@ -232,7 +232,7 @@ TEST(ChainedConstructorElaboration, DefaultArgNoNameCollisionOk) {
 
 TEST(ChainedConstructorElaboration, DefaultArgRefersToSuperLocalError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  local int m_id = 7;\n"
       "  function new(int x = m_id);\n"
@@ -269,7 +269,7 @@ TEST(ChainedConstructorElaboration, SuperNewDefaultWithDefaultArgOk) {
 
 TEST(ChainedConstructorElaboration, SuperNewDefaultWithoutDefaultArgError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new(int x);\n"
       "  endfunction\n"
@@ -292,7 +292,7 @@ TEST(ChainedConstructorElaboration, SuperNewDefaultWithoutDefaultArgError) {
 
 TEST(ChainedConstructorElaboration, ExtendsDefaultUserCtorMissingDefaultError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new(int x);\n"
       "  endfunction\n"
@@ -314,7 +314,7 @@ TEST(ChainedConstructorElaboration, ExtendsDefaultUserCtorMissingDefaultError) {
 
 TEST(ChainedConstructorElaboration, SuperNewInLoopBodyError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -336,7 +336,7 @@ TEST(ChainedConstructorElaboration, SuperNewInLoopBodyError) {
 
 TEST(ChainedConstructorElaboration, SuperNewInCaseItemError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -360,7 +360,7 @@ TEST(ChainedConstructorElaboration, SuperNewInCaseItemError) {
 
 TEST(ChainedConstructorElaboration, SuperNewInAForkArmError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -384,7 +384,7 @@ TEST(ChainedConstructorElaboration, SuperNewInAForkArmError) {
 
 TEST(ChainedConstructorElaboration, SuperNewInAForStepError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -406,7 +406,7 @@ TEST(ChainedConstructorElaboration, SuperNewInAForStepError) {
 
 TEST(ChainedConstructorElaboration, SuperNewInAnAssertionPassStmtError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -427,7 +427,7 @@ TEST(ChainedConstructorElaboration, SuperNewInAnAssertionPassStmtError) {
 }
 TEST(ChainedConstructorElaboration, SuperNewInAnAssertionFailStmtError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -449,7 +449,7 @@ TEST(ChainedConstructorElaboration, SuperNewInAnAssertionFailStmtError) {
 
 TEST(ChainedConstructorElaboration, SuperNewInARandcaseItemError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -473,7 +473,7 @@ TEST(ChainedConstructorElaboration, SuperNewInARandcaseItemError) {
 
 TEST(ChainedConstructorElaboration, SuperNewInARandsequenceCodeBlockError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -497,7 +497,7 @@ TEST(ChainedConstructorElaboration, SuperNewInARandsequenceCodeBlockError) {
 
 TEST(ChainedConstructorElaboration, SuperNewInAForkArmUnderAnIfError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -521,7 +521,7 @@ TEST(ChainedConstructorElaboration, SuperNewInAForkArmUnderAnIfError) {
 }
 TEST(ChainedConstructorElaboration, SuperNewInAForStepUnderAnIfError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -544,7 +544,7 @@ TEST(ChainedConstructorElaboration, SuperNewInAForStepUnderAnIfError) {
 TEST(ChainedConstructorElaboration,
      SuperNewInAnAssertionPassStmtUnderAnIfError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -567,7 +567,7 @@ TEST(ChainedConstructorElaboration,
 TEST(ChainedConstructorElaboration,
      SuperNewInAnAssertionFailStmtUnderAnIfError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -589,7 +589,7 @@ TEST(ChainedConstructorElaboration,
 }
 TEST(ChainedConstructorElaboration, SuperNewInARandcaseItemUnderAnIfError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -614,7 +614,7 @@ TEST(ChainedConstructorElaboration, SuperNewInARandcaseItemUnderAnIfError) {
 TEST(ChainedConstructorElaboration,
      SuperNewInARandsequenceCodeBlockUnderAnIfError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -659,7 +659,7 @@ TEST(ChainedConstructorElaboration, SuperNewFirstInABeginEndBlockOk) {
 
 TEST(ChainedConstructorElaboration, PackageClassSuperNewNotFirstIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  class B; function new(int a = 0); endfunction endclass\n"
       "  class D extends B;\n"
@@ -680,7 +680,7 @@ TEST(ChainedConstructorElaboration, PackageClassSuperNewNotFirstIsAnError) {
 
 TEST(ChainedConstructorElaboration, ADeclarationAheadOfSuperNewIsNoStatement) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class B; function new(int a = 0); endfunction endclass\n"
       "class D extends B;\n"
       "  int x;\n"
@@ -709,7 +709,7 @@ TEST(ChainedConstructorElaboration, ADeclarationAheadOfSuperNewIsNoStatement) {
 TEST(ChainedConstructorElaboration,
      DefaultKeywordRulesAreReportedInEveryPlace) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package pk;\n"
       "  class PQ; function new(int x = 1); endfunction endclass\n"
       "  class PB; local int m_id = 7; function new(int x = m_id); "

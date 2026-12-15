@@ -10,7 +10,7 @@ namespace {
 
 TEST(PackageImport, ExplicitImportCollidesWithLocalDecl) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package pkg;\n"
       "  int x;\n"
       "endpackage\n"
@@ -26,7 +26,7 @@ TEST(PackageImport, ExplicitImportCollidesWithLocalDecl) {
 
 TEST(PackageImport, ExplicitImportCollidesWithOtherExplicitImport) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p1;\n"
       "  int x;\n"
       "endpackage\n"
@@ -67,7 +67,7 @@ TEST(PackageImport, LocalDeclShadowsWildcardImport) {
 
 TEST(PackageImport, LocalDeclAfterWildcardReferenceIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package pkg;\n"
       "  int x;\n"
       "endpackage\n"
@@ -84,7 +84,7 @@ TEST(PackageImport, LocalDeclAfterWildcardReferenceIsIllegal) {
 
 TEST(PackageImport, AmbiguousWildcardImportIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p1;\n"
       "  int x;\n"
       "endpackage\n"
@@ -142,7 +142,7 @@ TEST(PackageImport, ExplicitImportWithWildcardFromOtherPackageAllowed) {
 
 TEST(PackageImport, ExplicitImportAfterWildcardReferenceIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package q;\n"
       "  int c;\n"
       "endpackage\n"
@@ -201,7 +201,7 @@ TEST(PackageImport, ExplicitImportResolvesWildcardAmbiguity) {
 
 TEST(PackageImport, AmbiguousWildcardImportOfEnumMemberIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p1;\n"
       "  typedef enum bit {FALSE, TRUE} b1_t;\n"
       "endpackage\n"
@@ -235,7 +235,7 @@ TEST(PackageImport, WildcardImportMakesEnumMemberVisible) {
 
 TEST(PackageImport, NetInitReferenceForcesWildcardThenExplicitImportConflicts) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package q;\n"
       "  int c;\n"
       "endpackage\n"
@@ -255,7 +255,7 @@ TEST(PackageImport, NetInitReferenceForcesWildcardThenExplicitImportConflicts) {
 
 TEST(PackageImport, AmbiguousWildcardReferenceViaNetInitIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p1;\n"
       "  int x;\n"
       "endpackage\n"
@@ -286,7 +286,7 @@ TEST(PackageImport, NetInitReferenceResolvesThroughSingleWildcard) {
 
 TEST(PackageImport, ExplicitImportOfTypedefCollidesWithLocalTypedef) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package pkg;\n"
       "  typedef logic [3:0] T;\n"
       "endpackage\n"
@@ -302,7 +302,7 @@ TEST(PackageImport, ExplicitImportOfTypedefCollidesWithLocalTypedef) {
 
 TEST(PackageImport, ExplicitImportOfParameterCollidesWithLocalParameter) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package pkg;\n"
       "  parameter int P = 1;\n"
       "endpackage\n"
@@ -318,7 +318,7 @@ TEST(PackageImport, ExplicitImportOfParameterCollidesWithLocalParameter) {
 
 TEST(PackageImport, ExplicitImportCollidesWithLocalEnumMember) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package pkg;\n"
       "  int X;\n"
       "endpackage\n"
@@ -334,7 +334,7 @@ TEST(PackageImport, ExplicitImportCollidesWithLocalEnumMember) {
 
 TEST(PackageImport, LocalEnumMemberDeclAfterWildcardReferenceIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package pkg;\n"
       "  int X;\n"
       "endpackage\n"
@@ -365,7 +365,7 @@ TEST(PackageImport, LocalEnumShadowsUnreferencedWildcardImport) {
 
 TEST(PackageImport, ExplicitImportOfConstFromTwoPackagesIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  const int c = 0;\n"
       "endpackage\n"

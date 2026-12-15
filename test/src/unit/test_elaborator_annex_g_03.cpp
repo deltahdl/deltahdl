@@ -136,7 +136,7 @@ TEST(SemaphoreStdPackageElaborator, ThePrototypeIsWrittenDown) {
 
 TEST(SemaphoreStdPackageElaborator, AMethodOutsideThePrototypeIsRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  semaphore sem;\n"
       "  initial begin\n"
@@ -153,7 +153,7 @@ TEST(SemaphoreStdPackageElaborator, AMethodOutsideThePrototypeIsRejected) {
 
 TEST(SemaphoreStdPackageElaborator, ACallWithMoreActualsThanFormalsIsRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  semaphore sem;\n"
       "  initial begin\n"
@@ -181,7 +181,7 @@ TEST(SemaphoreStdPackageElaborator, ACallWithMoreActualsThanFormalsIsRejected) {
 
 TEST(SemaphoreStdPackageElaborator, AContainerOfSemaphoresTakesItsOwnMethods) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  semaphore q[$];\n"
       "  semaphore a[];\n"
@@ -202,7 +202,7 @@ TEST(SemaphoreStdPackageElaborator, AContainerOfSemaphoresTakesItsOwnMethods) {
 void ExpectReported(const std::string& src, std::string_view message,
                     std::string_view at, std::string_view subclause) {
   ElabFixture f;
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, LineHolding(src, at),
                             subclause))
       << src;

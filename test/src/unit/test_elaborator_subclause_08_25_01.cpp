@@ -68,7 +68,7 @@ TEST(ParameterizedScopeResolutionElaboration, MultipleSpecializationsAccessOk) {
 
 TEST(ParameterizedScopeResolutionElaboration, UnadornedScopeOutsideIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "  parameter int q = 5;\n"
       "endclass\n"
@@ -85,7 +85,7 @@ TEST(ParameterizedScopeResolutionElaboration, UnadornedScopeOutsideIsError) {
 TEST(ParameterizedScopeResolutionElaboration,
      UnadornedScopeInContAssignIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "  parameter int q = 5;\n"
       "endclass\n"
@@ -102,7 +102,7 @@ TEST(ParameterizedScopeResolutionElaboration,
 TEST(ParameterizedScopeResolutionElaboration,
      UnadornedScopeInNestedExprIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "  parameter int q = 5;\n"
       "endclass\n"
@@ -119,7 +119,7 @@ TEST(ParameterizedScopeResolutionElaboration,
 TEST(ParameterizedScopeResolutionElaboration,
      UnadornedScopeInAlwaysCombIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "  parameter int q = 5;\n"
       "endclass\n"
@@ -168,7 +168,7 @@ TEST(ParameterizedScopeResolutionElaboration,
 
 TEST(ParameterizedScopeResolutionElaboration, UnadornedScopeInForkArmIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "  parameter int q = 5;\n"
       "endclass\n"
@@ -187,7 +187,7 @@ TEST(ParameterizedScopeResolutionElaboration, UnadornedScopeInForkArmIsError) {
 TEST(ParameterizedScopeResolutionElaboration,
      UnadornedScopeInForInitializationIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "  parameter int q = 5;\n"
       "endclass\n"
@@ -204,7 +204,7 @@ TEST(ParameterizedScopeResolutionElaboration,
 
 TEST(ParameterizedScopeResolutionElaboration, UnadornedScopeInForStepIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "  parameter int q = 5;\n"
       "endclass\n"
@@ -222,7 +222,7 @@ TEST(ParameterizedScopeResolutionElaboration, UnadornedScopeInForStepIsError) {
 TEST(ParameterizedScopeResolutionElaboration,
      UnadornedScopeInAssertionPassStmtIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "  parameter int q = 5;\n"
       "endclass\n"
@@ -239,7 +239,7 @@ TEST(ParameterizedScopeResolutionElaboration,
 TEST(ParameterizedScopeResolutionElaboration,
      UnadornedScopeInAssertionFailStmtIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "  parameter int q = 5;\n"
       "endclass\n"
@@ -256,7 +256,7 @@ TEST(ParameterizedScopeResolutionElaboration,
 TEST(ParameterizedScopeResolutionElaboration,
      UnadornedScopeInRandcaseItemIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "  parameter int q = 5;\n"
       "endclass\n"
@@ -277,7 +277,7 @@ TEST(ParameterizedScopeResolutionElaboration,
 TEST(ParameterizedScopeResolutionElaboration,
      UnadornedScopeInRandsequenceCodeBlockIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "  parameter int q = 5;\n"
       "endclass\n"
@@ -298,7 +298,7 @@ TEST(ParameterizedScopeResolutionElaboration,
 TEST(ParameterizedScopeResolutionElaboration,
      UnadornedScopeInAVariableDeclarationInitializerIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "endclass\n"
       "module m;\n"
@@ -313,7 +313,7 @@ TEST(ParameterizedScopeResolutionElaboration,
 TEST(ParameterizedScopeResolutionElaboration,
      ExplicitDefaultSpecializationInAVariableDeclarationInitializerOk) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "endclass\n"
       "module m;\n"
@@ -326,7 +326,7 @@ TEST(ParameterizedScopeResolutionElaboration,
 TEST(ParameterizedScopeResolutionElaboration,
      UnadornedPrefixOutsideTheClassIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "  static function int f(); return p; endfunction\n"
       "endclass\n"
@@ -363,7 +363,7 @@ TEST(ParameterizedScopeResolutionElaboration,
 TEST(ParameterizedScopeResolutionElaboration,
      ATypeBehindAnUnadornedPrefixOutsideTheClassIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int p = 1);\n"
       "  typedef int T;\n"
       "  C::T own;\n"

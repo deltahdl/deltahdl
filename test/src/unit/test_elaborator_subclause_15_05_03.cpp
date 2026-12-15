@@ -39,7 +39,7 @@ TEST(EventTriggeredElaborator, TriggeredCallFormElaborates) {
 
 TEST(EventTriggeredElaborator, AMemberOtherThanTriggeredIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  class C; event ev;\n"
       "    function void hold(); ev.rand_mode(0); endfunction\n"

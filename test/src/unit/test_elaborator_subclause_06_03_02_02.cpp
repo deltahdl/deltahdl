@@ -13,7 +13,7 @@ namespace {
 
 TEST(NetDeclDriveStrength, DeclaratorSharingAnAssignedStatementIsRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  wire (pull1, weak0) a = 1'b1, b;\n"
       "endmodule\n",
@@ -25,7 +25,7 @@ TEST(NetDeclDriveStrength, DeclaratorSharingAnAssignedStatementIsRejected) {
 
 TEST(NetDeclDriveStrength, GenerateBlockNetWithoutAssignmentIsRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m #(parameter N = 1) ();\n"
       "  generate\n"
       "    if (N == 1) begin : g\n"
@@ -68,7 +68,7 @@ TEST(NetDeclDriveStrength, EveryNetTypeIsHeldToTheRule) {
   for (const char* net_type : {"tri", "wand", "wor", "triand", "trior", "tri0",
                                "tri1", "uwire", "trireg"}) {
     ElabFixture f;
-    ElabOk(
+    ElaborateSrc(
         std::format("module m;\n  {} (pull1, weak0) w;\nendmodule\n", net_type),
         f);
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kStrengthNeedsAssignment, 2,
@@ -96,7 +96,7 @@ TEST(NetDeclDriveStrength, NetsNoStrengthAppliesToAreHeldToTheRule) {
         std::string("drive strength on continuous assignment ") +
         n.strength_rule;
     ElabFixture bare;
-    ElabOk(std::format("module m;\n  {};\nendmodule\n", n.decl), bare);
+    ElaborateSrc(std::format("module m;\n  {};\nendmodule\n", n.decl), bare);
     EXPECT_TRUE(ReportedError(bare.diag.Diagnostics(), kStrengthNeedsAssignment,
                               2, "6.3.2"))
         << n.decl;
@@ -104,8 +104,8 @@ TEST(NetDeclDriveStrength, NetsNoStrengthAppliesToAreHeldToTheRule) {
         ReportedError(bare.diag.Diagnostics(), kStrengthRule, 2, "10.3.4"))
         << n.decl;
     ElabFixture assigned;
-    ElabOk(std::format("module m;\n  {} = 1'b1;\nendmodule\n", n.decl),
-           assigned);
+    ElaborateSrc(std::format("module m;\n  {} = 1'b1;\nendmodule\n", n.decl),
+                 assigned);
     EXPECT_FALSE(ReportedError(assigned.diag.Diagnostics(),
                                kStrengthNeedsAssignment, 2, "6.3.2"))
         << n.decl;
@@ -130,7 +130,8 @@ TEST(NetDeclDriveStrength, EveryInstantiatedScopeIsHeldToTheRule) {
                  "  endmodule\n  inner u();\nendmodule\n", 3},
        }) {
     ElabFixture f;
-    ElabOk(std::format("{}  wire (pull1, weak0) w;\n{}", p.before, p.after), f);
+    ElaborateSrc(
+        std::format("{}  wire (pull1, weak0) w;\n{}", p.before, p.after), f);
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kStrengthNeedsAssignment,
                               p.line, "6.3.2"))
         << p.before;
@@ -142,7 +143,7 @@ TEST(NetDeclDriveStrength, EveryInstantiatedScopeIsHeldToTheRule) {
 
 TEST(NetDeclDriveStrength, CompilationUnitNetIsHeldToTheRule) {
   ElabFixture bare;
-  ElabOk(
+  ElaborateSrc(
       "wire (pull1, weak0) w;\n"
       "module m;\n"
       "endmodule\n",
@@ -150,7 +151,7 @@ TEST(NetDeclDriveStrength, CompilationUnitNetIsHeldToTheRule) {
   EXPECT_TRUE(ReportedError(bare.diag.Diagnostics(), kStrengthNeedsAssignment,
                             1, "6.3.2"));
   ElabFixture assigned;
-  ElabOk(
+  ElaborateSrc(
       "wire (pull1, weak0) w = 1'b1;\n"
       "module m;\n"
       "endmodule\n",
@@ -170,7 +171,7 @@ TEST(NetDeclDriveStrength, CompilationUnitNetIsHeldToTheRule) {
 
 TEST(NetDeclDriveStrength, PackageNetIsHeldToTheRule) {
   ElabFixture bare;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  wire (pull1, weak0) w;\n"
       "endpackage\n"
@@ -180,7 +181,7 @@ TEST(NetDeclDriveStrength, PackageNetIsHeldToTheRule) {
   EXPECT_TRUE(ReportedError(bare.diag.Diagnostics(), kStrengthNeedsAssignment,
                             2, "6.3.2"));
   ElabFixture assigned;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  wire (pull1, weak0) w = 1'b1;\n"
       "endpackage\n"

@@ -138,7 +138,7 @@ const char* const kRandcDecl =
 void ExpectRandcSoftReported(ItemPlace place, const std::string& item,
                              const std::string& name) {
   ElabFixture f;
-  ElabOk(ItemIn(place, kRandcDecl, item), f);
+  ElaborateSrc(ItemIn(place, kRandcDecl, item), f);
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "a soft constraint may not be specified on randc variable '" + name + "'",
@@ -183,9 +183,10 @@ TEST(SoftConstraintVariable, ASoftOnARandVariableIsAcceptedInEveryConstruct) {
 TEST(SoftConstraintVariable, DISABLED_ASoftOnARandcMemberOfAHandleIsRejected) {
   for (ItemPlace place : kClassPlaces) {
     ElabFixture f;
-    ElabOk(ItemIn(place, "rand D h; rand int z;", "soft h.x == 3;",
-                  "class D; randc bit [3:0] x; rand bit [3:0] w; endclass"),
-           f);
+    ElaborateSrc(
+        ItemIn(place, "rand D h; rand int z;", "soft h.x == 3;",
+               "class D; randc bit [3:0] x; rand bit [3:0] w; endclass"),
+        f);
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         "a soft constraint may not be specified on randc variable 'h.x'", 6,

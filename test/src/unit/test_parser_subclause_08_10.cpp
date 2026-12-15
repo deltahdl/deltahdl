@@ -9,27 +9,27 @@ using namespace delta;
 namespace {
 
 TEST(StaticMethodParsing, StaticMethodInstanceDotCall) {
-  ParseOk(
-      "class C;\n"
-      "  static function int helper();\n"
-      "    return 1;\n"
-      "  endfunction\n"
-      "endclass\n"
-      "module m;\n"
-      "  C c;\n"
-      "  initial begin\n"
-      "    automatic int x;\n"
-      "    x = c.helper();\n"
-      "  end\n"
-      "endmodule\n");
+  EXPECT_TRUE(
+      ParseOk("class C;\n"
+              "  static function int helper();\n"
+              "    return 1;\n"
+              "  endfunction\n"
+              "endclass\n"
+              "module m;\n"
+              "  C c;\n"
+              "  initial begin\n"
+              "    automatic int x;\n"
+              "    x = c.helper();\n"
+              "  end\n"
+              "endmodule\n"));
 }
 
 TEST(StaticMethodParsing, StaticQualifierAutoLifetimeLegal) {
-  ParseOk(
-      "class C;\n"
-      "  static function automatic void foo();\n"
-      "  endfunction\n"
-      "endclass\n");
+  EXPECT_TRUE(
+      ParseOk("class C;\n"
+              "  static function automatic void foo();\n"
+              "  endfunction\n"
+              "endclass\n"));
 }
 
 TEST(StaticMethodParsing, StaticFunctionDeclaration) {

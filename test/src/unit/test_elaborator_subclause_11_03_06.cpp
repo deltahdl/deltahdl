@@ -30,7 +30,7 @@ TEST(AssignmentWithinExpressionElaboration, CompoundAssignInExprInProcedural) {
 
 TEST(AssignmentWithinExpressionElaboration, AssignInContinuousAssignIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  logic a, b, c;\n"
       "  assign c = (a = b);\n"
@@ -44,7 +44,7 @@ TEST(AssignmentWithinExpressionElaboration, AssignInContinuousAssignIsIllegal) {
 TEST(AssignmentWithinExpressionElaboration,
      AssignInProceduralContinuousAssignIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  logic a, b, c;\n"
       "  initial assign c = (a = b);\n"

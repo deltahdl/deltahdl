@@ -107,7 +107,7 @@ TEST(ObjectPropertyElaboration, ParameterValueAccessViaInstanceElaborates) {
 
 TEST(ObjectPropertyElaboration, TypeParamAccessViaHandleIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class vector #(parameter width = 7, type T = int);\n"
       "  T data;\n"
       "endclass\n"
@@ -126,7 +126,7 @@ TEST(ObjectPropertyElaboration, TypeParamAccessViaHandleIsIllegal) {
 
 TEST(ObjectPropertyElaboration, InstanceParamAccessIsNotConstant) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class vector #(parameter width = 7);\n"
       "  bit [width:0] data;\n"
       "endclass\n"
@@ -184,7 +184,7 @@ TEST(ObjectPropertyElaboration, EnumConstantsAndParametersAreMembers) {
 
 TEST(ObjectPropertyElaboration, UndeclaredMemberOfAnArrayElementIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class H; int v; endclass\n"
       "module m;\n"
       "  H hs[];\n"
@@ -227,7 +227,7 @@ TEST(ObjectPropertyElaboration, TypesTheScopeDeclaresAreNotOuterClasses) {
 
 TEST(ObjectPropertyElaboration, BaseThroughATypeParameterLeavesSelects) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class B; int v; endclass\n"
       "class C #(type T = B) extends T;\n"
       "endclass\n"
@@ -242,7 +242,7 @@ TEST(ObjectPropertyElaboration, BaseThroughATypeParameterLeavesSelects) {
 
 TEST(ObjectPropertyElaboration, BaseParameterNamedLikeAClassLeavesSelects) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class T; endclass\n"
       "class B; int v; endclass\n"
       "class C #(type T = B) extends T;\n"
@@ -258,7 +258,7 @@ TEST(ObjectPropertyElaboration, BaseParameterNamedLikeAClassLeavesSelects) {
 
 TEST(ObjectPropertyElaboration, NumberedEnumConstantsAreMembers) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  typedef enum {S[2], T[3:4], U[1]} s_t;\n"
       "endclass\n"
@@ -282,7 +282,7 @@ TEST(ObjectPropertyElaboration, NumberedEnumConstantsAreMembers) {
 
 TEST(ObjectPropertyElaboration, ClassNameTwoScopesShareResolvesByScope) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module a;\n"
       "  class K; int x; endclass\n"
       "endmodule\n"
@@ -322,7 +322,7 @@ TEST(ObjectPropertyElaboration, SelectsFromNoHandleAreUnchecked) {
 TEST(ObjectPropertyElaboration,
      TypeReachedThroughAHandleIsReportedInEachPlace) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class V #(parameter int W = 7, type T = int);\n"
       "  typedef byte b_t;\n"
       "  function void m(V #(3) o);\n"
@@ -370,7 +370,7 @@ TEST(ObjectPropertyElaboration,
 TEST(ObjectPropertyElaboration,
      DISABLED_TypedefInheritedTypeOrPackageClassTypeViaHandle) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class V #(parameter int W = 7, type T = int);\n"
       "  typedef byte b_t;\n"
       "endclass\n"
@@ -407,7 +407,7 @@ TEST(ObjectPropertyElaboration,
 
 TEST(ObjectPropertyElaboration, ParameterReadThroughAHandleIsNotConstant) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class V #(parameter int W = 7);\n"
       "  localparam int L = 5;\n"
       "endclass\n"
@@ -463,7 +463,7 @@ TEST(ObjectPropertyElaboration, ParameterReadThroughAHandleIsNotConstant) {
 TEST(ObjectPropertyElaboration,
      DISABLED_ParameterReadThroughAHandleIsNotConstantInSubroutinesAndBlocks) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class V #(parameter int W = 7);\n"
       "  localparam int L = 5;\n"
       "endclass\n"
@@ -504,7 +504,7 @@ TEST(ObjectPropertyElaboration,
 TEST(ObjectPropertyElaboration,
      ParameterReadThroughAHandleInAnInstanceOverrideIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class V #(parameter int W = 7);\n"
       "endclass\n"
       "module sub #(parameter int P = 1);\n"

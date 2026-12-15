@@ -448,7 +448,7 @@ TEST(ConstraintInheritance, ExternalBlockSpecifierWithoutPrototypeRejected) {
 void ExpectInheritanceReport(const std::string& classes, const std::string& msg,
                              int line) {
   ElabFixture f;
-  ElabOk(classes + "module m;\nendmodule\n", f);
+  ElaborateSrc(classes + "module m;\nendmodule\n", f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), msg, line, "18.5.2"))
       << classes;
 }
@@ -725,7 +725,7 @@ TEST(PureConstraintObligation, AGrandchildThroughAnAbstractClassRejected) {
 
 TEST(PureConstraintObligation, OneOfTwoPureConstraintsMissingRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "virtual class B;\n"
       "  rand int x;\n"
       "  pure constraint c;\n"
@@ -784,7 +784,7 @@ TEST(PureConstraintPlacement, ANonAbstractClassExtendingAConcreteRejected) {
 
 TEST(PureConstraintPlacement, InAPackageAModuleAndANestedClassRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  class C;\n"
       "    rand int x;\n"

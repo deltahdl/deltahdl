@@ -72,7 +72,7 @@ TEST(ArraySubroutineArgValidation, FixedActualToDynamicFormalCallElaborates) {
 
 TEST(ArraySubroutineArgValidation, DpiOpenArrayOutputRejectsDynamicArray) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function void f(output int a[]);\n"
       "  int dyn[];\n"
@@ -85,7 +85,7 @@ TEST(ArraySubroutineArgValidation, DpiOpenArrayOutputRejectsDynamicArray) {
 
 TEST(ArraySubroutineArgValidation, DpiOpenArrayInoutRejectsDynamicArray) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function void f(inout int a[]);\n"
       "  int dyn[];\n"
@@ -98,7 +98,7 @@ TEST(ArraySubroutineArgValidation, DpiOpenArrayInoutRejectsDynamicArray) {
 
 TEST(ArraySubroutineArgValidation, DpiOpenArrayOutputRejectsQueue) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function void f(output int a[]);\n"
       "  int q[$];\n"
@@ -130,7 +130,7 @@ TEST(ArraySubroutineArgValidation, DpiOpenArrayOutputAcceptsFixedArray) {
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInForkBranch) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function void f(output int a[]);\n"
       "  int dyn[];\n"
@@ -146,7 +146,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInForInitialization) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -161,7 +161,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInForStep) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function void f(output int a[]);\n"
       "  int dyn[];\n"
@@ -176,7 +176,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInAssertionPassStatement) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function void f(output int a[]);\n"
       "  int dyn[];\n"
@@ -190,7 +190,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInAssertionFailStatement) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function void f(output int a[]);\n"
       "  int dyn[];\n"
@@ -204,7 +204,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandcaseItem) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function void f(output int a[]);\n"
       "  int dyn[];\n"
@@ -220,7 +220,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceCodeBlock) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function void f(output int a[]);\n"
       "  int dyn[];\n"
@@ -238,7 +238,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceWeightCodeBlock) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function void f(output int a[]);\n"
       "  int dyn[];\n"
@@ -258,7 +258,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInAssignmentLvalueSelect) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -273,7 +273,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInDelayControl) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -287,7 +287,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInCycleDelay) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -301,7 +301,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInForCondition) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -316,7 +316,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInAssertionExpression) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -330,7 +330,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRepeatEventCount) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -346,7 +346,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInBlockVariableInitializer) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -362,7 +362,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInEventExpression) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -376,7 +376,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInEventIffCondition) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -391,7 +391,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandcaseWeight) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -408,7 +408,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInCaseItemExpression) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -425,7 +425,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInUnpackedDimension) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -441,7 +441,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceWeightExpression) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -460,7 +460,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceRandJoinExpression) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -480,7 +480,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceRandJoinItemArgument) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -500,7 +500,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceItemArgument) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -519,7 +519,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceIfCondition) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -538,7 +538,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceIfBranchArgument) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -557,7 +557,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceElseBranchArgument) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -576,7 +576,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceRepeatCount) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -595,7 +595,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceRepeatItemArgument) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -614,7 +614,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceCaseExpression) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -633,7 +633,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceCaseItemExpression) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"
@@ -652,7 +652,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      DpiOpenArrayOutputRejectsDynamicArrayInRandsequenceCaseItemArgument) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  import \"DPI-C\" function int f(output int a[]);\n"
       "  int dyn[];\n"

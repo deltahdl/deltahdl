@@ -399,7 +399,7 @@ TEST(PackedArrayValidation, PackedDimLocalparamBoundWidth) {
 
 TEST(PackedArrayValidation, PackedDimOnIntNames7_4_1) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int [3:0] x;\n"
       "endmodule\n",

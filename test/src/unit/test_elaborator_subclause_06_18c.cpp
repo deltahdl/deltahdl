@@ -13,7 +13,7 @@ namespace {
 
 TEST(UserDefinedTypeElaboration, TypedefArrayIsNoElementForMemberChecks) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  typedef string sa_t [2];\n"
       "  typedef enum {A, B} e_t;\n"
@@ -39,7 +39,7 @@ TEST(UserDefinedTypeElaboration, TypedefArrayIsNoElementForMemberChecks) {
 
 TEST(UserDefinedTypeElaboration, ClassTypedefArrayIsAnArrayOfHandles) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; endclass\n"
       "module m;\n"
       "  typedef C ca_t [2];\n"

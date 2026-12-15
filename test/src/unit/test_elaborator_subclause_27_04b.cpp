@@ -30,7 +30,7 @@ TEST(GenerateElaboration, GenerateForSingleItemBodyWithoutBeginEnd) {
 
 TEST(GenerateElaboration, NestedLoopGenerateSameGenvarErrors) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module mod_a();\n"
       "  genvar i;\n"
       "  for (i = 0; i < 5; i = i + 1) begin : a\n"
@@ -182,7 +182,7 @@ TEST(GenerateElaboration, NestedLoopGenerateInnerBoundUsesOuterGenvar) {
 
 TEST(GenerateElaboration, GenerateForInitStepMismatchIncrementFormErrors) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module top();\n"
       "  genvar i, j;\n"
       "  generate\n"
@@ -263,7 +263,7 @@ TEST(GenerateElaboration, TwoInstancesOfOneNameInAModuleBodyIsRedeclaration) {
 
 TEST(GenerateElaboration, GenerateForInitReferencesOwnGenvarNames27_4) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module top();\n"
       "  generate\n"
       "    for (genvar i = i + 1; i < 3; i = i + 1) begin\n"
@@ -389,7 +389,7 @@ TEST(GenerateElaboration, ReportedHeaderElaboratesAsALoopThatBuildsNothing) {
 
 TEST(GenerateElaboration, GenvarReadOutsideALoopSchemeErrors) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module top;\n"
       "  genvar i;\n"
       "  int k;\n"
@@ -404,7 +404,7 @@ TEST(GenerateElaboration, GenvarReadOutsideALoopSchemeErrors) {
 
 TEST(GenerateElaboration, GenvarReadInItsLoopIsAccepted) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module top;\n"
       "  genvar i;\n"
       "  int k;\n"

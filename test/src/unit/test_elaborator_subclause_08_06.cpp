@@ -97,7 +97,7 @@ TEST(ObjectMethodElaboration, MultipleMethodCallsElaborate) {
 
 TEST(ObjectMethodElaboration, UndeclaredMemberAndMethodAreReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module top;\n"
       "  class H; task run(); endtask endclass\n"
       "  class B; H h = new; endclass\n"
@@ -155,7 +155,7 @@ TEST(ObjectMethodElaboration, MethodOfAnInterfaceClassIsAMember) {
 
 TEST(ObjectMethodElaboration, UndeclaredMethodThroughAPropertyIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class H; task run(); endtask endclass\n"
       "class B;\n"
       "  H h;\n"
@@ -183,7 +183,7 @@ TEST(ObjectMethodElaboration, SelectFromAMethodResultIsUnchecked) {
 
 TEST(ObjectMethodElaboration, BareTaskMethodEnableOutsideItsClassIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Packet;\n"
       "  integer status;\n"
       "  task clean(); status = 0; endtask\n"
@@ -224,7 +224,7 @@ TEST(ObjectMethodElaboration, BareTaskMethodEnableOutsideItsClassIsReported) {
 TEST(ObjectMethodElaboration,
      DISABLED_BareTaskMethodEnableInAPackageOrUnitTaskIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package k;\n"
       "  class PP; task clean(); endtask endclass\n"
       "  task pt(PP q); clean(q); endtask\n"
@@ -251,7 +251,7 @@ TEST(ObjectMethodElaboration,
 TEST(ObjectMethodElaboration,
      DISABLED_BareFunctionMethodCallOutsideItsClassIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package k;\n"
       "  class PP;\n"
       "    integer status;\n"

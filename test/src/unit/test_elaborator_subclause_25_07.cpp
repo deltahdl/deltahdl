@@ -73,7 +73,7 @@ TEST(InterfaceSubroutines, HierarchicalTaskBodyElaborates) {
 
 TEST(InterfaceSubroutines, HierarchicalTaskBodyWithoutExternPrototypeIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface ifc;\n"
       "endinterface\n"
       "task ifc.my_task(input int x);\n"
@@ -89,7 +89,7 @@ TEST(InterfaceSubroutines, HierarchicalTaskBodyWithoutExternPrototypeIsError) {
 
 TEST(InterfaceSubroutines, HierarchicalBodyArgumentCountMismatchIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface ifc;\n"
       "  extern task my_task(input int x);\n"
       "endinterface\n"
@@ -106,7 +106,7 @@ TEST(InterfaceSubroutines, HierarchicalBodyArgumentCountMismatchIsError) {
 
 TEST(InterfaceSubroutines, HierarchicalBodyArgumentTypeMismatchIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface ifc;\n"
       "  extern task my_task(input int x);\n"
       "endinterface\n"
@@ -123,7 +123,7 @@ TEST(InterfaceSubroutines, HierarchicalBodyArgumentTypeMismatchIsError) {
 
 TEST(InterfaceSubroutines, HierarchicalBodyArgumentDirectionMismatchIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface ifc;\n"
       "  extern task my_task(input int x);\n"
       "endinterface\n"
@@ -140,7 +140,7 @@ TEST(InterfaceSubroutines, HierarchicalBodyArgumentDirectionMismatchIsError) {
 
 TEST(InterfaceSubroutines, HierarchicalFunctionBodyReturnTypeMismatchIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface ifc;\n"
       "  extern function int my_func(input int a);\n"
       "endinterface\n"
@@ -158,7 +158,7 @@ TEST(InterfaceSubroutines, HierarchicalFunctionBodyReturnTypeMismatchIsError) {
 
 TEST(InterfaceSubroutines, HierarchicalBodyKindMismatchIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface ifc;\n"
       "  extern task my_task(input int x);\n"
       "endinterface\n"
@@ -195,7 +195,7 @@ TEST(ModportDeclarationElaboration,
 TEST(ModportDeclarationElaboration,
      ExportPrototypeMismatchedDefinitionIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface simple_bus(input logic clk);\n"
       "  modport target(input clk,\n"
       "                 export task Read(input logic [7:0] raddr));\n"
@@ -239,7 +239,7 @@ TEST(ModportDeclarationElaboration,
 TEST(ModportDeclarationElaboration,
      ExportFunctionPrototypeReturnMismatchIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface simple_bus(input logic clk);\n"
       "  modport target(input clk,\n"
       "                 export function int compute(input int a));\n"
@@ -265,7 +265,7 @@ TEST(ModportDeclarationElaboration,
 TEST(ModportDeclarationElaboration,
      ExportPrototypeUndefinedInConnectedModuleIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface simple_bus(input logic clk);\n"
       "  modport target(input clk,\n"
       "                 export task Read(input logic [7:0] raddr));\n"
@@ -289,7 +289,7 @@ TEST(ModportDeclarationElaboration,
 TEST(ModportDeclarationElaboration,
      ExportBareIdentifierUndefinedInConnectedModuleIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface simple_bus(input logic clk);\n"
       "  modport target(input clk, export Read);\n"
       "endinterface\n"
@@ -329,7 +329,7 @@ TEST(ModportDeclarationElaboration,
 TEST(ModportDeclarationElaboration,
      ExportPrototypeArgumentCountMismatchIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface simple_bus(input logic clk);\n"
       "  modport target(input clk,\n"
       "                 export task Read(input logic [7:0] raddr));\n"
@@ -354,7 +354,7 @@ TEST(ModportDeclarationElaboration,
 TEST(ModportDeclarationElaboration,
      ExportPrototypeArgumentDirectionMismatchIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface simple_bus(input logic clk);\n"
       "  modport target(input clk,\n"
       "                 export task Read(input logic [7:0] raddr));\n"
@@ -378,7 +378,7 @@ TEST(ModportDeclarationElaboration,
 
 TEST(ModportDeclarationElaboration, ExportPrototypeKindMismatchIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface simple_bus(input logic clk);\n"
       "  modport target(input clk,\n"
       "                 export task Read(input logic [7:0] raddr));\n"
@@ -416,7 +416,7 @@ TEST(InterfaceSubroutines, HierarchicalFunctionBodyElaborates) {
 TEST(ModportDeclarationElaboration,
      HierarchicalModuleBodyNotAnnouncedByInterfaceIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface simple_bus(input logic clk);\n"
       "  modport target(input clk);\n"
       "endinterface\n"

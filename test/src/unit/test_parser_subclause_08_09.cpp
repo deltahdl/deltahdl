@@ -8,30 +8,30 @@ using namespace delta;
 namespace {
 
 TEST(ClassObjectParsing, StaticPropertyAccessViaInstance) {
-  ParseOk(
-      "class Packet;\n"
-      "  static int fileID;\n"
-      "endclass\n"
-      "module m;\n"
-      "  Packet p;\n"
-      "  initial begin\n"
-      "    automatic int c;\n"
-      "    c = p.fileID;\n"
-      "  end\n"
-      "endmodule\n");
+  EXPECT_TRUE(
+      ParseOk("class Packet;\n"
+              "  static int fileID;\n"
+              "endclass\n"
+              "module m;\n"
+              "  Packet p;\n"
+              "  initial begin\n"
+              "    automatic int c;\n"
+              "    c = p.fileID;\n"
+              "  end\n"
+              "endmodule\n"));
 }
 
 TEST(ClassObjectParsing, StaticPropertyAccessViaScope) {
-  ParseOk(
-      "class Packet;\n"
-      "  static int fileID;\n"
-      "endclass\n"
-      "module m;\n"
-      "  initial begin\n"
-      "    automatic int c;\n"
-      "    c = Packet::fileID;\n"
-      "  end\n"
-      "endmodule\n");
+  EXPECT_TRUE(
+      ParseOk("class Packet;\n"
+              "  static int fileID;\n"
+              "endclass\n"
+              "module m;\n"
+              "  initial begin\n"
+              "    automatic int c;\n"
+              "    c = Packet::fileID;\n"
+              "  end\n"
+              "endmodule\n"));
 }
 
 TEST(ClassObjectParsing, StaticPropertyDeclaration) {
@@ -97,29 +97,29 @@ TEST(ClassObjectParsing, MultipleStaticDeclaratorsOnOneLine) {
 }
 
 TEST(ClassObjectParsing, StaticPropertyWriteViaInstance) {
-  ParseOk(
-      "class C;\n"
-      "  static int count;\n"
-      "endclass\n"
-      "module m;\n"
-      "  C c1;\n"
-      "  initial begin\n"
-      "    c1 = new;\n"
-      "    c1.count = 5;\n"
-      "  end\n"
-      "endmodule\n");
+  EXPECT_TRUE(
+      ParseOk("class C;\n"
+              "  static int count;\n"
+              "endclass\n"
+              "module m;\n"
+              "  C c1;\n"
+              "  initial begin\n"
+              "    c1 = new;\n"
+              "    c1.count = 5;\n"
+              "  end\n"
+              "endmodule\n"));
 }
 
 TEST(ClassObjectParsing, StaticPropertyWriteViaScope) {
-  ParseOk(
-      "class C;\n"
-      "  static int count;\n"
-      "endclass\n"
-      "module m;\n"
-      "  initial begin\n"
-      "    C::count = 10;\n"
-      "  end\n"
-      "endmodule\n");
+  EXPECT_TRUE(
+      ParseOk("class C;\n"
+              "  static int count;\n"
+              "endclass\n"
+              "module m;\n"
+              "  initial begin\n"
+              "    C::count = 10;\n"
+              "  end\n"
+              "endmodule\n"));
 }
 
 TEST(ClassObjectParsing, StaticPackedVectorProperty) {

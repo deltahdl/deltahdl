@@ -78,7 +78,7 @@ TEST(ArrayOrderingElaboration, SortOnQueueOk) {
 
 TEST(ArrayOrderingElaboration, ReverseWithClauseIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int arr [0:3];\n"
       "  initial arr.reverse() with (item);\n"
@@ -92,7 +92,7 @@ TEST(ArrayOrderingElaboration, ReverseWithClauseIsError) {
 
 TEST(ArrayOrderingElaboration, ShuffleWithClauseIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int arr [0:3];\n"
       "  initial arr.shuffle() with (item);\n"
@@ -106,7 +106,7 @@ TEST(ArrayOrderingElaboration, ShuffleWithClauseIsError) {
 
 TEST(ArrayOrderingElaboration, SortOnAssocArrayIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int arr [string];\n"
       "  initial arr.sort();\n"
@@ -120,7 +120,7 @@ TEST(ArrayOrderingElaboration, SortOnAssocArrayIsError) {
 
 TEST(ArrayOrderingElaboration, RsortOnAssocArrayIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int arr [string];\n"
       "  initial arr.rsort();\n"
@@ -134,7 +134,7 @@ TEST(ArrayOrderingElaboration, RsortOnAssocArrayIsError) {
 
 TEST(ArrayOrderingElaboration, ReverseOnAssocArrayIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int arr [string];\n"
       "  initial arr.reverse();\n"
@@ -148,7 +148,7 @@ TEST(ArrayOrderingElaboration, ReverseOnAssocArrayIsError) {
 
 TEST(ArrayOrderingElaboration, ShuffleOnAssocArrayIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int arr [int];\n"
       "  initial arr.shuffle();\n"
@@ -162,7 +162,7 @@ TEST(ArrayOrderingElaboration, ShuffleOnAssocArrayIsError) {
 
 TEST(ArrayOrderingElaboration, SortOnAssocArrayInForkArmIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int arr [string];\n"
       "  initial begin\n"
@@ -180,7 +180,7 @@ TEST(ArrayOrderingElaboration, SortOnAssocArrayInForkArmIsError) {
 
 TEST(ArrayOrderingElaboration, SortOnAssocArrayInForStepIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int arr [string];\n"
       "  integer i;\n"
@@ -195,7 +195,7 @@ TEST(ArrayOrderingElaboration, SortOnAssocArrayInForStepIsError) {
 
 TEST(ArrayOrderingElaboration, SortOnAssocArrayInAssertPassIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int arr [string];\n"
       "  initial assert (1) arr.sort();\n"
@@ -209,7 +209,7 @@ TEST(ArrayOrderingElaboration, SortOnAssocArrayInAssertPassIsError) {
 
 TEST(ArrayOrderingElaboration, SortOnAssocArrayInAssertFailIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int arr [string];\n"
       "  initial assert (1) else arr.sort();\n"
@@ -223,7 +223,7 @@ TEST(ArrayOrderingElaboration, SortOnAssocArrayInAssertFailIsError) {
 
 TEST(ArrayOrderingElaboration, SortOnAssocArrayInRandcaseItemIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int arr [string];\n"
       "  initial begin\n"
@@ -241,7 +241,7 @@ TEST(ArrayOrderingElaboration, SortOnAssocArrayInRandcaseItemIsError) {
 
 TEST(ArrayOrderingElaboration, SortOnAssocArrayInRandsequenceCodeBlockIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int arr [string];\n"
       "  initial begin\n"

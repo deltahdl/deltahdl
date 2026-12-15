@@ -32,7 +32,7 @@ TEST(StdClassBuiltInMethods, AHandleOfAStdClassCallsEveryClasssMethods) {
 
 TEST(StdClassBuiltInMethods, TheActualsAreThoseTheMethodTakes) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  mailbox #(int) mb = new;\n"
       "  semaphore sem = new;\n"

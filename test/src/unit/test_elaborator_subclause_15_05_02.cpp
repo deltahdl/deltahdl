@@ -34,7 +34,7 @@ TEST(EventWaitElaborator, BareWaitSyntaxElaborates) {
 
 TEST(EventWaitElaborator, WaitOnTaskCallRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  task t; endtask\n"
       "  initial @(t());\n"

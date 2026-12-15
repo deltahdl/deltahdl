@@ -13,7 +13,7 @@ namespace {
 
 TEST(ArraySubroutineArgValidation, ActualWithFewerUnpackedDimsIsRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  task automatic fun(int a[3:1][3:1]); endtask\n"
       "  int b[3:1];\n"
@@ -28,7 +28,7 @@ TEST(ArraySubroutineArgValidation, ActualWithFewerUnpackedDimsIsRejected) {
 
 TEST(ArraySubroutineArgValidation, ActualWithDifferentFasterDimSizeIsRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  task automatic fun(int a[3:1][3:1]); endtask\n"
       "  int b[3:1][4:1];\n"
@@ -44,7 +44,7 @@ TEST(ArraySubroutineArgValidation, ActualWithDifferentFasterDimSizeIsRejected) {
 TEST(ArraySubroutineArgValidation,
      ActualWithDifferentSlowestDimSizeIsRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  function automatic int g(int a[3][2]); return 0; endfunction\n"
       "  int b[4][2];\n"
@@ -79,7 +79,7 @@ TEST(ArraySubroutineArgValidation,
 
 TEST(ArraySubroutineArgValidation, DynamicOuterActualWithOtherDimIsRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  task automatic fun(int a[3:1][3:1]); endtask\n"
       "  int b[][4];\n"
@@ -94,7 +94,7 @@ TEST(ArraySubroutineArgValidation, DynamicOuterActualWithOtherDimIsRejected) {
 
 TEST(ArraySubroutineArgValidation, QueueActualForTwoDimFormalIsRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  task automatic fun(int a[3:1][3:1]); endtask\n"
       "  int q[$];\n"
@@ -110,7 +110,7 @@ TEST(ArraySubroutineArgValidation, QueueActualForTwoDimFormalIsRejected) {
 TEST(ArraySubroutineArgValidation,
      ActualOfLogicElementsForIntFormalIsRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  task automatic fun(int a[3:1][3:1]); endtask\n"
       "  logic b[3:1][3:1];\n"
@@ -126,7 +126,7 @@ TEST(ArraySubroutineArgValidation,
 TEST(ArraySubroutineArgValidation,
      ActualOfEventElementsForIntFormalIsRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  function automatic int g(int a[3]); return 0; endfunction\n"
       "  event b[3];\n"

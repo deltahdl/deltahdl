@@ -311,7 +311,7 @@ void ExpectEveryFormJudged(const SpecializationSite& site) {
     source.replace(source.find('@'), 1, form.text);
     SCOPED_TRACE(std::format("{}: {}{}", site.what, site.cls, form.text));
     ElabFixture f;
-    ElabOk(source, f);
+    ElaborateSrc(source, f);
     const auto& diags = f.diag.Diagnostics();
     if (!form.unset.empty()) {
       EXPECT_TRUE(
@@ -681,7 +681,7 @@ TEST(ClassParameterWithoutDefault, ScopePrefixInAStatement) {
 TEST(ClassParameterWithoutDefault,
      ParameterAfterADefaultedOneStillNeedsAValue) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class E #(int a = 1, int b);\n"
       "endclass\n"
       "module m;\n"
@@ -730,7 +730,7 @@ TEST(ClassParameterWithoutDefault, DefaultedParameterMayBeLeftOut) {
 
 TEST(ClassParameterWithoutDefault, LocalParameterTakesNoOrderedArgument) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class LP #(localparam int half = 2, parameter int b);\n"
       "endclass\n"
       "class Three #(int a = 1, int b, int c = 3);\n"
@@ -759,7 +759,7 @@ TEST(ClassParameterWithoutDefault, LocalParameterTakesNoOrderedArgument) {
 
 TEST(ClassParameterWithoutDefault, NestedClassBehindASpecializedScope) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Outer #(int a);\n"
       "  class Inner #(int b = 1);\n"
       "  endclass\n"
@@ -799,13 +799,13 @@ TEST(ClassParameterWithoutDefault, NestedClassBehindASpecializedScope) {
 
 TEST(ClassParameterWithoutDefault, BaseNamedByATypeParameter) {
   ElabFixture f;
-  ElabOk(InUnit("class ByDefault #(type P = Mem#(byte, 4)) extends P;\n"
-                "endclass\n"
-                "class Unset #(type P = Mem#(byte)) extends P;\n"
-                "endclass\n"
-                "module m;\n"
-                "endmodule\n"),
-         f);
+  ElaborateSrc(InUnit("class ByDefault #(type P = Mem#(byte, 4)) extends P;\n"
+                      "endclass\n"
+                      "class Unset #(type P = Mem#(byte)) extends P;\n"
+                      "endclass\n"
+                      "module m;\n"
+                      "endmodule\n"),
+               f);
   const auto& diags = f.diag.Diagnostics();
   const std::string kSource = InUnit(
       "class ByDefault #(type P = Mem#(byte, 4))"

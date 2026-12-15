@@ -22,7 +22,7 @@ std::string InInitial(const std::string& stmt) {
 
 TEST(ScopeRandomizeForms, DISABLED_ALiteralArgumentToTheBareFormIsRejected) {
   ElabFixture f;
-  ElabOk(InInitial("ok = randomize(5);"), f);
+  ElaborateSrc(InInitial("ok = randomize(5);"), f);
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "argument to a scope randomize call shall be a variable identifier", 4,
@@ -35,7 +35,7 @@ TEST(ScopeRandomizeForms, AVariableArgumentToTheBareFormIsAccepted) {
 
 TEST(ScopeRandomizeForms, AWithListInTheStdFormIsRejected) {
   ElabFixture f;
-  ElabOk(InInitial("ok = std::randomize(a) with (a) { a > 0; };"), f);
+  ElaborateSrc(InInitial("ok = std::randomize(a) with (a) { a > 0; };"), f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "scope randomize call cannot use a parenthesized "
                             "identifier list after 'with'",

@@ -115,7 +115,7 @@ TEST(OverriddenMemberElaboration, NonOverriddenMemberThroughBaseOk) {
 TEST(OverriddenMemberElaboration,
      ASubclassOnlyMemberThroughABaseHandleIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class P; int i; endclass\n"
       "class L extends P; int nxt; function void f(); endfunction endclass\n"
       "module m;\n"

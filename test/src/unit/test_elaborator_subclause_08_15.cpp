@@ -30,7 +30,7 @@ TEST(SuperElaboration, SuperInDerivedMethodOk) {
 
 TEST(SuperElaboration, SuperInModuleBlockError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  initial begin\n"
       "    automatic int x;\n"
@@ -46,7 +46,7 @@ TEST(SuperElaboration, SuperInModuleBlockError) {
 
 TEST(SuperElaboration, SuperInStaticMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  int x;\n"
       "endclass\n"
@@ -66,7 +66,7 @@ TEST(SuperElaboration, SuperInStaticMethodError) {
 
 TEST(SuperElaboration, SuperOutsideASubclassNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  int x;\n"
       "  function int get();\n"
@@ -115,7 +115,7 @@ TEST(SuperElaboration, SuperPropertyWriteInDerivedOk) {
 
 TEST(SuperElaboration, SuperNewMustBeFirstStatementError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -157,7 +157,7 @@ TEST(SuperElaboration, SuperNewFirstStatementOk) {
 
 TEST(SuperElaboration, SuperNewInsideConditionalError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function new();\n"
       "  endfunction\n"
@@ -180,7 +180,7 @@ TEST(SuperElaboration, SuperNewInsideConditionalError) {
 
 TEST(SuperElaboration, SuperValueParamNotConstantError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base #(parameter int P = 4);\n"
       "endclass\n"
       "class Derived extends Base;\n"
@@ -201,7 +201,7 @@ TEST(SuperElaboration, SuperValueParamNotConstantError) {
 
 TEST(SuperElaboration, SuperLocalValueParamNotConstantError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  localparam int LP = 4;\n"
       "endclass\n"
@@ -224,7 +224,7 @@ TEST(SuperElaboration, SuperLocalValueParamNotConstantError) {
 
 TEST(SuperElaboration, SuperValueParamInUnpackedDimensionNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base #(parameter int P = 4);\n"
       "endclass\n"
       "class Derived extends Base;\n"
@@ -274,7 +274,7 @@ TEST(SuperElaboration, StaticInitConstantOk) {
 
 TEST(SuperElaboration, SuperValueParamInAForkArmDeclarationNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base #(parameter int P = 4);\n"
       "endclass\n"
       "class Derived extends Base;\n"
@@ -297,7 +297,7 @@ TEST(SuperElaboration, SuperValueParamInAForkArmDeclarationNames8_15) {
 
 TEST(SuperElaboration, SuperValueParamInAnAssertionPassStmtNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base #(parameter int P = 4);\n"
       "endclass\n"
       "class Derived extends Base;\n"
@@ -320,7 +320,7 @@ TEST(SuperElaboration, SuperValueParamInAnAssertionPassStmtNames8_15) {
 
 TEST(SuperElaboration, SuperValueParamInAnAssertionFailStmtNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base #(parameter int P = 4);\n"
       "endclass\n"
       "class Derived extends Base;\n"
@@ -343,7 +343,7 @@ TEST(SuperElaboration, SuperValueParamInAnAssertionFailStmtNames8_15) {
 
 TEST(SuperElaboration, SuperValueParamInARandcaseItemNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base #(parameter int P = 4);\n"
       "endclass\n"
       "class Derived extends Base;\n"
@@ -368,7 +368,7 @@ TEST(SuperElaboration, SuperValueParamInARandcaseItemNames8_15) {
 
 TEST(SuperElaboration, SuperValueParamInARandsequenceCodeBlockNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base #(parameter int P = 4);\n"
       "endclass\n"
       "class Derived extends Base;\n"
@@ -391,7 +391,7 @@ TEST(SuperElaboration, SuperValueParamInARandsequenceCodeBlockNames8_15) {
 
 TEST(SuperElaboration, SuperValueParamInARandsequenceWeightCodeBlockNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base #(parameter int P = 4);\n"
       "endclass\n"
       "class Derived extends Base;\n"
@@ -415,7 +415,7 @@ TEST(SuperElaboration, SuperValueParamInARandsequenceWeightCodeBlockNames8_15) {
 
 TEST(SuperElaboration, SuperInAForkArmOutsideASubclassNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  int x;\n"
       "  int i;\n"
@@ -436,7 +436,7 @@ TEST(SuperElaboration, SuperInAForkArmOutsideASubclassNames8_15) {
 
 TEST(SuperElaboration, SuperInAForInitializationOutsideASubclassNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  int x;\n"
       "  int i;\n"
@@ -455,7 +455,7 @@ TEST(SuperElaboration, SuperInAForInitializationOutsideASubclassNames8_15) {
 
 TEST(SuperElaboration, SuperInAForStepOutsideASubclassNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  int x;\n"
       "  int i;\n"
@@ -474,7 +474,7 @@ TEST(SuperElaboration, SuperInAForStepOutsideASubclassNames8_15) {
 
 TEST(SuperElaboration, SuperInAnAssertionPassStmtOutsideASubclassNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  int x;\n"
       "  int i;\n"
@@ -492,7 +492,7 @@ TEST(SuperElaboration, SuperInAnAssertionPassStmtOutsideASubclassNames8_15) {
 }
 TEST(SuperElaboration, SuperInAnAssertionFailStmtOutsideASubclassNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  int x;\n"
       "  int i;\n"
@@ -511,7 +511,7 @@ TEST(SuperElaboration, SuperInAnAssertionFailStmtOutsideASubclassNames8_15) {
 
 TEST(SuperElaboration, SuperInARandcaseItemOutsideASubclassNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  int x;\n"
       "  int i;\n"
@@ -532,7 +532,7 @@ TEST(SuperElaboration, SuperInARandcaseItemOutsideASubclassNames8_15) {
 
 TEST(SuperElaboration, SuperInARandsequenceCodeBlockOutsideASubclassNames8_15) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  int x;\n"
       "  int i;\n"
@@ -553,7 +553,7 @@ TEST(SuperElaboration, SuperInARandsequenceCodeBlockOutsideASubclassNames8_15) {
 
 TEST(SuperElaboration, SuperInAModuleClassWithNoBaseIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  class C;\n"
       "    int k;\n"
@@ -568,7 +568,7 @@ TEST(SuperElaboration, SuperInAModuleClassWithNoBaseIsAnError) {
 
 TEST(SuperElaboration, SuperValueParamInAMethodArrayDimensionIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class B #(int P = 4);\n"
       "  localparam int LP = 5;\n"
       "endclass\n"
@@ -603,7 +603,7 @@ TEST(SuperElaboration, SuperValueParamInAMethodArrayDimensionIsReported) {
 TEST(SuperElaboration,
      DISABLED_SuperValueParamInAnyConstantContextOfAMethodIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class B #(int P = 4);\n"
       "  localparam int LP = 5;\n"
       "endclass\n"
@@ -642,7 +642,7 @@ TEST(SuperElaboration,
 
 TEST(SuperElaboration, SuperNewAfterAStatementIsReportedInEveryPlace) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class A; function new(); endfunction endclass\n"
       "class C extends A;\n"
       "  int y;\n"
@@ -684,7 +684,7 @@ TEST(SuperElaboration, SuperNewAfterAStatementIsReportedInEveryPlace) {
 
 TEST(SuperElaboration, DISABLED_ASecondSuperNewCallIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class A; function new(); endfunction endclass\n"
       "class G extends A;\n"
       "  function new();\n"
@@ -704,7 +704,7 @@ TEST(SuperElaboration, DISABLED_ASecondSuperNewCallIsReported) {
 
 TEST(SuperElaboration, DISABLED_SuperNamingAMemberTheBaseLacksIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class A #(int P = 2);\n"
       "  int count;\n"
       "  function void f(); endfunction\n"

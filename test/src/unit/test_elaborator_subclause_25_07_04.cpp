@@ -73,7 +73,7 @@ TEST(MultipleTaskExports,
 
 TEST(MultipleTaskExports, DuplicateNonForkjoinTaskExportFromTwoModulesIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface simple_bus (input logic clk);\n"
       "  extern task Read(input logic [7:0] raddr);\n"
       "  modport target(input clk,\n"
@@ -98,7 +98,7 @@ TEST(MultipleTaskExports, DuplicateNonForkjoinTaskExportFromTwoModulesIsError) {
 
 TEST(MultipleTaskExports, DifferentModuleTypesDuplicateTaskExportIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface simple_bus (input logic clk);\n"
       "  extern task Read(input logic [7:0] raddr);\n"
       "  modport target(input clk,\n"
@@ -145,7 +145,7 @@ TEST(MultipleTaskExports, SingleModuleExportOfTaskWithoutForkjoinElaborates) {
 
 TEST(MultipleTaskExports, DuplicateFunctionExportFromTwoModulesIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface simple_bus (input logic clk);\n"
       "  extern function int compute(input int a);\n"
       "  modport target(input clk,\n"
@@ -190,7 +190,7 @@ TEST(MultipleTaskExports, SingleModuleExportOfFunctionElaborates) {
 
 TEST(MultipleTaskExports, DifferentModuleTypesDuplicateFunctionExportIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface simple_bus (input logic clk);\n"
       "  extern function int compute(input int a);\n"
       "  modport target(input clk,\n"

@@ -62,7 +62,7 @@ TEST(StdPackageOverview, TheSystemTypesAreThePackagesClasses) {
 
 TEST(StdPackageOverview, ARejectedUseOfAStdTypeCitesTheDefiningSubclause) {
   ElabFixture process_fixture;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  initial begin\n"
       "    process p;\n"
@@ -76,7 +76,7 @@ TEST(StdPackageOverview, ARejectedUseOfAStdTypeCitesTheDefiningSubclause) {
   EXPECT_TRUE(StdPackageDefinesSemanticsIn(StdPackageMember::kProcess, "9.7"));
 
   ElabFixture weak_fixture;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  initial begin\n"
       "    weak_reference #(int) wr;\n"
@@ -90,7 +90,7 @@ TEST(StdPackageOverview, ARejectedUseOfAStdTypeCitesTheDefiningSubclause) {
       StdPackageDefinesSemanticsIn(StdPackageMember::kWeakReference, "8.30.1"));
 
   ElabFixture mailbox_fixture;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  mailbox #(int) mb;\n"
       "  string s;\n"

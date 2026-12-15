@@ -37,7 +37,7 @@ constexpr const char* kFunctionReadingK =
                                        const char* message, uint32_t line,
                                        const char* subclause) {
   ElabFixture f;
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   return ReportedError(f.diag.Diagnostics(), message, line, subclause);
 }
 
@@ -143,7 +143,7 @@ TEST(PackageBeforeReference, AnImportIsReportedOnceAsAnImport) {
     std::string element =
         std::string("module top;\n") + import + "\nendmodule\n";
     ElabFixture f;
-    ElabOk(element + kPackageP, f);
+    ElaborateSrc(element + kPackageP, f);
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         "import from package 'p', which is declared after the scope importing "
@@ -158,14 +158,14 @@ TEST(PackageBeforeReference, AnImportIsReportedOnceAsAnImport) {
 
 TEST(PackageBeforeReference, AClassOfTheNameIsNoPackageReference) {
   ElabFixture f;
-  ElabOk(std::string("module m;\n"
-                     "  class p;\n"
-                     "    static int K = 1;\n"
-                     "  endclass\n"
-                     "  int r = p::K;\n"
-                     "endmodule\n") +
-             kPackageP + kTop,
-         f);
+  ElaborateSrc(std::string("module m;\n"
+                           "  class p;\n"
+                           "    static int K = 1;\n"
+                           "  endclass\n"
+                           "  int r = p::K;\n"
+                           "endmodule\n") +
+                   kPackageP + kTop,
+               f);
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kLaterPackage, 5, "3.12"));
 }
 

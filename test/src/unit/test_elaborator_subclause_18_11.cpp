@@ -12,7 +12,7 @@ namespace {
 
 TEST(InlineRandomControlVisibility, LocalMemberArgRejectedFromOutside) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  local rand int x;\n"
       "endclass\n"
@@ -32,7 +32,7 @@ TEST(InlineRandomControlVisibility, LocalMemberArgRejectedFromOutside) {
 
 TEST(InlineRandomControlVisibility, ProtectedMemberArgRejectedFromOutside) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  protected rand int x;\n"
       "endclass\n"

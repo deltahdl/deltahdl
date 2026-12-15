@@ -134,7 +134,7 @@ TEST(ClassConstructorElaboration, ProtectedConstructorAccessibleToSubclass) {
 
 TEST(ClassConstructorElaboration, ConstructorWithTimingControlError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  function new();\n"
@@ -153,7 +153,7 @@ TEST(ClassConstructorElaboration, ConstructorWithTimingControlError) {
 
 TEST(ClassConstructorElaboration, ConstructorWithEventControlError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  int y;\n"
@@ -173,7 +173,7 @@ TEST(ClassConstructorElaboration, ConstructorWithEventControlError) {
 
 TEST(ClassConstructorElaboration, ConstructorStatementThatCanBlockIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x; event a, b, e;\n"
       "  function new();\n"
@@ -218,7 +218,7 @@ TEST(ClassConstructorElaboration, ConstructorStatementThatCanBlockIsReported) {
 TEST(ClassConstructorElaboration,
      ConstructorOfAPackageClassThatCanBlockIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package k;\n"
       "  class P;\n"
       "    int x, y;\n"
@@ -244,7 +244,7 @@ TEST(ClassConstructorElaboration,
 
 TEST(ClassConstructorElaboration, ConstructorEnablingATaskIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  task t(); endtask\n"
       "  function new();\n"
@@ -270,7 +270,7 @@ TEST(ClassConstructorElaboration, ConstructorEnablingATaskIsReported) {
 
 TEST(ClassConstructorElaboration, ConstructorReturningAValueIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  function new(int a);\n"

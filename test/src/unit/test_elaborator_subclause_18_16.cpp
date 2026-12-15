@@ -26,7 +26,7 @@ std::string WithWeight(const std::string& weight) {
 
 TEST(RandcaseWeights, DISABLED_ARealLiteralWeightIsRejected) {
   ElabFixture f;
-  ElabOk(WithWeight("2.5"), f);
+  ElaborateSrc(WithWeight("2.5"), f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "randcase weight shall be an integral expression",
                             6, "18.16"));
@@ -34,7 +34,7 @@ TEST(RandcaseWeights, DISABLED_ARealLiteralWeightIsRejected) {
 
 TEST(RandcaseWeights, DISABLED_ARealVariableWeightIsRejected) {
   ElabFixture f;
-  ElabOk(WithWeight("r"), f);
+  ElaborateSrc(WithWeight("r"), f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "randcase weight shall be an integral expression",
                             6, "18.16"));

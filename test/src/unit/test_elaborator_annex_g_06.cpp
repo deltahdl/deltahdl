@@ -68,7 +68,7 @@ TEST(ProcessStdPackageElaborator, StateEnumMembersElaborate) {
 
 TEST(ProcessStdPackageElaborator, FinalPrototypeCannotBeExtended) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C extends process;\n"
       "endclass\n"
       "module m;\n"
@@ -82,7 +82,7 @@ TEST(ProcessStdPackageElaborator, FinalPrototypeCannotBeExtended) {
 
 TEST(ProcessStdPackageElaborator, PrototypeHasNoNewConstructor) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  initial begin\n"
       "    process p;\n"
@@ -146,7 +146,7 @@ TEST(ProcessStdPackageElaborator, ThePrototypeIsWrittenDown) {
 
 TEST(ProcessStdPackageElaborator, CallsAreCheckedAgainstThePrototype) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  string st;\n"
       "  initial begin\n"
@@ -180,7 +180,7 @@ TEST(ProcessStdPackageElaborator, CallsAreCheckedAgainstThePrototype) {
 
 TEST(ProcessStdPackageElaborator, CallsWithoutParenthesesAreChecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  initial begin\n"
       "    static process p = process::self();\n"
@@ -202,7 +202,8 @@ TEST(ProcessStdPackageElaborator, CallsWithoutParenthesesAreChecked) {
 
 TEST(ProcessStdPackageElaborator, FinalityHoldsForTheScopedBase) {
   ElabFixture f;
-  ElabOk("class K extends std::process;\nendclass\nmodule m;\nendmodule\n", f);
+  ElaborateSrc(
+      "class K extends std::process;\nendclass\nmodule m;\nendmodule\n", f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "cannot extend a class declared ':final'", 1,
                             "8.13"));
@@ -217,7 +218,7 @@ std::string PackageExtending(const std::string& base) {
 TEST(ProcessStdPackageElaborator, FinalityHoldsInAPackage) {
   for (const std::string kBase : {"process", "std::process"}) {
     ElabFixture f;
-    ElabOk(PackageExtending(kBase), f);
+    ElaborateSrc(PackageExtending(kBase), f);
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               "cannot extend a class declared ':final'", 2,
                               "8.13"))
@@ -244,7 +245,7 @@ TEST(ProcessStdPackageElaborator, DISABLED_AnActualOfAnotherTypeIsRejected) {
   for (const std::string kCall :
        {"p.set_randstate(c);", "p.srandom(c);", "p.srandom(p);"}) {
     ElabFixture f;
-    ElabOk(
+    ElaborateSrc(
         "class C;\nendclass\nmodule m;\n  C c;\n  initial begin\n"
         "    static process p = process::self();\n    " +
             kCall + "\n  end\nendmodule\n",

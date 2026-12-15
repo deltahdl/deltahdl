@@ -13,7 +13,7 @@ namespace {
 
 TEST(ThisElaboration, ThisInModuleInitialBlockError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  initial begin\n"
       "    automatic int x;\n"
@@ -29,7 +29,7 @@ TEST(ThisElaboration, ThisInModuleInitialBlockError) {
 
 TEST(ThisElaboration, ThisInModuleAlwaysBlockError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic clk;\n"
       "  always @(posedge clk) begin\n"
@@ -46,7 +46,7 @@ TEST(ThisElaboration, ThisInModuleAlwaysBlockError) {
 
 TEST(ThisElaboration, ThisInModuleAlwaysCombBlockError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int y;\n"
       "  always_comb y = this.data;\n"
@@ -60,7 +60,7 @@ TEST(ThisElaboration, ThisInModuleAlwaysCombBlockError) {
 
 TEST(ThisElaboration, ThisInModuleFunctionError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  function int get_val();\n"
       "    return this.val;\n"
@@ -75,7 +75,7 @@ TEST(ThisElaboration, ThisInModuleFunctionError) {
 
 TEST(ThisElaboration, SuperCallInAModuleFunctionIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  task t; endtask\n"
       "  function void f();\n"
@@ -127,7 +127,7 @@ TEST(ThisElaboration, NoThisReferencesOk) {
 
 TEST(ThisElaboration, ThisInModuleTaskError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  task do_work();\n"
       "    automatic int x;\n"
@@ -156,7 +156,7 @@ TEST(ThisElaboration, ThisInClassTaskOk) {
 
 TEST(ThisElaboration, BareThisInModuleInitialError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  initial begin\n"
       "    automatic int x;\n"
@@ -198,7 +198,7 @@ TEST(ThisElaboration, TypeOfThisInStaticMethodBodyAllowed) {
 
 TEST(ThisElaboration, ThisInStaticMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  static function int f();\n"
@@ -241,7 +241,7 @@ TEST(ThisElaboration, ThisInClassConstraintBlockOk) {
 
 TEST(ThisElaboration, ThisInsideMemberAccessInsideTypeOpRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  static function int f();\n"
       "    int b;\n"
@@ -261,7 +261,7 @@ TEST(ThisElaboration, ThisInsideMemberAccessInsideTypeOpRejected) {
 
 TEST(ThisElaboration, ThisInAPackageOrUnitSubroutineIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  int x;\n"
       "  function void f(); this.x = 1; endfunction\n"
@@ -281,7 +281,7 @@ TEST(ThisElaboration, ThisInAPackageOrUnitSubroutineIsAnError) {
 
 TEST(ThisElaboration, ThisInAModuleItemsOwnExpressionIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int y;\n"
       "  logic q;\n"
@@ -302,7 +302,7 @@ TEST(ThisElaboration, ThisInAModuleItemsOwnExpressionIsAnError) {
 
 TEST(ThisElaboration, ThisInAnyExpressionOfAStatementIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int y;\n"
       "  initial begin\n"
@@ -323,7 +323,7 @@ TEST(ThisElaboration, ThisInAnyExpressionOfAStatementIsAnError) {
 
 TEST(ThisElaboration, ThisInAnyOperandOfAnExpressionIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic [7:0] v;\n"
       "  logic [3:0] x;\n"
@@ -346,7 +346,7 @@ constexpr const char* kNoObject =
 
 TEST(ThisElaboration, ThisInAnInterfaceOrProgramIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  typedef type(this) self_t;\n"
       "  function C self(); return this; endfunction\n"
@@ -370,7 +370,7 @@ TEST(ThisElaboration, ThisInAnInterfaceOrProgramIsAnError) {
 TEST(ThisElaboration,
      DISABLED_ThisInAGenerateBlockOrAPropertyInitializerIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x = 3;\n"
       "  int y = this.x;\n"
@@ -393,7 +393,7 @@ TEST(ThisElaboration,
 
 TEST(ThisElaboration, DISABLED_AssignmentToAParameterThroughThisIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int P = 3);\n"
       "  localparam int L = 2;\n"
       "  int x;\n"
@@ -415,7 +415,7 @@ TEST(ThisElaboration, DISABLED_AssignmentToAParameterThroughThisIsReported) {
 
 TEST(ThisElaboration, ParameterThroughThisInAStaticMethodIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int P = 3);\n"
       "  static function int s(); return this.P; endfunction\n"
       "  function int m(); return this.P; endfunction\n"

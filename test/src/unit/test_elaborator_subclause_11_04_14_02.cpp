@@ -136,7 +136,7 @@ TEST(StreamReorderingElaboration, LocalparamPositiveSliceSizeElaborates) {
 
 TEST(StreamReorderingElaboration, ZeroSliceSizeNames11_4_14_2) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic [7:0] a, b;\n"
       "  initial b = {<< 0 {a}};\n"

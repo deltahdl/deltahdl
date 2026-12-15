@@ -44,7 +44,7 @@ TEST(ClassObjectElaboration, ForwardTypedefInterfaceClassOk) {
 
 TEST(ClassObjectElaboration, UnresolvedForwardTypedefClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "typedef class C2;\n"
       "class C1;\n"
       "  C2 c;\n"
@@ -59,7 +59,7 @@ TEST(ClassObjectElaboration, UnresolvedForwardTypedefClassError) {
 
 TEST(ClassObjectElaboration, UnresolvedBareForwardTypedefClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "typedef C2;\n"
       "class C1;\n"
       "  C2 c;\n"

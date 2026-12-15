@@ -34,7 +34,7 @@ TEST(ArrayIndexingElaboration, IndexedPartSelectWidthLocalparamAccepted) {
 
 TEST(ArrayIndexingElaboration, NonConstantPartSelectWidthRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module t;\n"
       "  logic [31:0] vec;\n"
       "  logic [7:0] res;\n"

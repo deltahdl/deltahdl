@@ -83,7 +83,7 @@ std::string SideEffect(const std::string& name) {
 void ExpectCallReport(ItemPlace place, const std::string& item,
                       const std::string& message, const char* subclause) {
   ElabFixture f;
-  ElabOk(CallIn(place, item), f);
+  ElaborateSrc(CallIn(place, item), f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, 6, subclause))
       << ItemPlaceName(place) << ": " << item;
 }

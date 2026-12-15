@@ -53,7 +53,7 @@ TEST(ConstraintElaboration, ClassWithConstraintPrototype) {
 
 TEST(ConstraintElaboration, ClassWithExternConstraintPrototype) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  rand int x;\n"
       "  extern constraint c;\n"
@@ -69,7 +69,7 @@ TEST(ConstraintElaboration, ClassWithExternConstraintPrototype) {
 
 TEST(ConstraintElaboration, ClassWithPureConstraintPrototype) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  rand int x;\n"
       "  pure constraint c;\n"
@@ -127,7 +127,7 @@ constexpr const char* kNoArrayMethod =
 
 TEST(ConstraintElaboration, ParenthesesOnANonArrayMethodPrimaryAreErrors) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  rand int x, y;\n"
       "  rand int a [];\n"
@@ -157,7 +157,7 @@ TEST(ConstraintElaboration, ParenthesesOnANonArrayMethodPrimaryAreErrors) {
 
 TEST(ConstraintElaboration, ParenthesesOnAnArrayMethodPrimaryAreAccepted) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "typedef int arr_t [];\n"
       "class D;\n"
       "  rand int q [$];\n"
@@ -188,7 +188,7 @@ TEST(ConstraintElaboration, ParenthesesOnAnArrayMethodPrimaryAreAccepted) {
 
 TEST(ConstraintElaboration, ParenthesesOnAClassHandlePrimaryAreErrors) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class D;\n"
       "  function int size(); return 1; endfunction\n"
       "endclass\n"
@@ -205,7 +205,7 @@ TEST(ConstraintElaboration, ParenthesesOnAClassHandlePrimaryAreErrors) {
 
 TEST(ConstraintElaboration, ParenthesesOnAnInlineNonArrayPrimaryAreErrors) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  rand int x;\n"
       "  rand int a [];\n"
@@ -236,7 +236,7 @@ const char* const kArrayMethodPrimaries[] = {"solve a.size() before y;",
 void ExpectNoArrayMethodReport(const std::string& src, bool reported,
                                const std::string& item) {
   ElabFixture f;
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_EQ(static_cast<bool>(ReportedError(f.diag.Diagnostics(),
                                             kNoArrayMethod, 5, "A.1.10")),
             reported)

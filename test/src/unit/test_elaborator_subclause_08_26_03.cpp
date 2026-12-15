@@ -115,7 +115,7 @@ TEST(InterfaceClassTypeAccess,
 
 TEST(InterfaceClassTypeAccess, TypedefUnqualifiedInImplementingClassIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IntfC;\n"
       "  typedef enum {ONE, TWO, THREE} t1_t;\n"
       "  pure virtual function t1_t funcC();\n"
@@ -153,7 +153,7 @@ TEST(InterfaceClassTypeAccess, TypedefQualifiedMemberInImplementingClassOk) {
 TEST(InterfaceClassTypeAccess,
      PlainTypedefUnqualifiedInImplementingClassIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IntfC;\n"
       "  typedef int my_t;\n"
       "  pure virtual function my_t funcC();\n"
@@ -191,7 +191,7 @@ TEST(InterfaceClassTypeAccess, LocalTypedefShadowsInterfaceTypedef) {
 
 TEST(InterfaceClassTypeAccess, TypedefUnqualifiedInMethodArgumentIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IntfC;\n"
       "  typedef int int_t;\n"
       "  pure virtual function void hello(int_t val);\n"
@@ -210,7 +210,7 @@ TEST(InterfaceClassTypeAccess, TypedefUnqualifiedInMethodArgumentIsError) {
 
 TEST(InterfaceClassTypeAccess, TypedefUnqualifiedInMethodReturnTypeIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IntfC;\n"
       "  typedef int int_t;\n"
       "  pure virtual function int_t hello();\n"
@@ -246,7 +246,7 @@ TEST(InterfaceClassTypeAccess, TypedefQualifiedInMethodSignatureOk) {
 TEST(InterfaceClassTypeAccess,
      TypedefUnqualifiedInMethodArgumentInsideAModuleIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module class_tb;\n"
       "  interface class ihello;\n"
       "    typedef int int_t;\n"

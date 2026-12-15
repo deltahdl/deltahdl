@@ -79,7 +79,7 @@ TEST(ArrayAddressingElaboration, AscendingSliceOfAnAscendingDimensionIsLegal) {
 TEST(ArrayAddressingElaboration,
      DescendingSliceOfAnAscendingDimensionIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic [7:0] threed [0:3][0:3][0:7];\n"
       "  logic [31:0] result;\n"
@@ -104,7 +104,7 @@ TEST(ArrayAddressingElaboration, DescendingSliceOfADescendingDimensionIsLegal) {
 TEST(ArrayAddressingElaboration,
      AscendingSliceOfADescendingDimensionIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic [7:0] dthreed [0:3][0:3][7:0];\n"
       "  logic [31:0] result;\n"
@@ -138,7 +138,7 @@ TEST(ArrayAddressingElaboration, DescendingIndexedSliceOfADimensionIsLegal) {
 TEST(ArrayAddressingElaboration,
      DescendingSliceOfAnAscendingBitDimensionIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  wire threed_array [0:255][0:255][0:7];\n"
       "  wire [3:0] result;\n"
@@ -172,7 +172,7 @@ TEST(ArrayAddressingElaboration, IndexingAnUnpackedNetArrayIsLegal) {
 
 TEST(ArrayAddressingElaboration, IndexingAScalarNetIsStillIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  wire s;\n"
       "  wire x;\n"
@@ -204,7 +204,7 @@ TEST(ArrayAddressingElaboration, AscendingSliceOfASizedDimensionIsLegal) {
 
 TEST(ArrayAddressingElaboration, DescendingSliceOfASizedDimensionIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int A[2][3];\n"
       "  logic [63:0] r;\n"
@@ -230,7 +230,7 @@ TEST(ArrayAddressingElaboration,
 TEST(ArrayAddressingElaboration,
      DescendingPartSelectOfAnAscendingElementIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic [0:7] arr [0:3];\n"
       "  logic [3:0] result;\n"
@@ -256,7 +256,7 @@ TEST(ArrayAddressingElaboration,
 TEST(ArrayAddressingElaboration,
      AscendingPartSelectOfADescendingElementIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic [7:0] darr [0:3];\n"
       "  logic [3:0] result;\n"

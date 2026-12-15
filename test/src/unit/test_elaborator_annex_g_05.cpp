@@ -38,7 +38,7 @@ TEST(RandomizeStdPackageElaborator, TheFormsOfTheSummaryAreAccepted) {
 
 TEST(RandomizeStdPackageElaborator, AScopeArgumentShallBeAVariableIdentifier) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int a;\n"
       "  int arr [4];\n"

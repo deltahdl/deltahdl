@@ -17,7 +17,7 @@ void ExpectReportedIn(std::string_view body, std::string_view anchor) {
   ElabFixture f;
   std::string src = "module m;\n  int x;\n  initial begin\n" +
                     std::string(body) + "  end\nendmodule\n";
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kUnresolved,
                             LineHolding(src, anchor), "23.9"));
 }
@@ -78,7 +78,7 @@ TEST(ReadPositions, UndeclaredNameInAnRsCaseExpressionIsReported) {
 
 TEST(ReadPositions, UndeclaredNameInAUnitFunctionsCodeBlockIfIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "function int F();\n"
       "  int x;\n"
       "  randsequence( main )\n"

@@ -47,52 +47,52 @@ TEST(ObjectMethodParsing, TaskCallDotNotation) {
 }
 
 TEST(ObjectMethodParsing, MethodCallWithArgsDotNotation) {
-  ParseOk(
-      "class Adder;\n"
-      "  int total;\n"
-      "  function void add(int v);\n"
-      "    total = total + v;\n"
-      "  endfunction\n"
-      "endclass\n"
-      "module m;\n"
-      "  initial begin\n"
-      "    Adder a;\n"
-      "    a = new;\n"
-      "    a.add(5);\n"
-      "  end\n"
-      "endmodule\n");
+  EXPECT_TRUE(
+      ParseOk("class Adder;\n"
+              "  int total;\n"
+              "  function void add(int v);\n"
+              "    total = total + v;\n"
+              "  endfunction\n"
+              "endclass\n"
+              "module m;\n"
+              "  initial begin\n"
+              "    Adder a;\n"
+              "    a = new;\n"
+              "    a.add(5);\n"
+              "  end\n"
+              "endmodule\n"));
 }
 
 TEST(ObjectMethodParsing, MethodAutomaticLifetimeLegal) {
-  ParseOk(
-      "class C;\n"
-      "  function automatic void foo();\n"
-      "  endfunction\n"
-      "endclass\n");
+  EXPECT_TRUE(
+      ParseOk("class C;\n"
+              "  function automatic void foo();\n"
+              "  endfunction\n"
+              "endclass\n"));
 }
 
 TEST(ObjectMethodParsing, MethodNoLifetimeLegal) {
-  ParseOk(
-      "class C;\n"
-      "  function void foo();\n"
-      "  endfunction\n"
-      "endclass\n");
+  EXPECT_TRUE(
+      ParseOk("class C;\n"
+              "  function void foo();\n"
+              "  endfunction\n"
+              "endclass\n"));
 }
 
 TEST(ObjectMethodParsing, TaskAutomaticLifetimeLegal) {
-  ParseOk(
-      "class C;\n"
-      "  task automatic do_it();\n"
-      "  endtask\n"
-      "endclass\n");
+  EXPECT_TRUE(
+      ParseOk("class C;\n"
+              "  task automatic do_it();\n"
+              "  endtask\n"
+              "endclass\n"));
 }
 
 TEST(ObjectMethodParsing, TaskNoLifetimeLegal) {
-  ParseOk(
-      "class C;\n"
-      "  task do_it();\n"
-      "  endtask\n"
-      "endclass\n");
+  EXPECT_TRUE(
+      ParseOk("class C;\n"
+              "  task do_it();\n"
+              "  endtask\n"
+              "endclass\n"));
 }
 
 TEST(ObjectMethodParsing, FunctionStaticLifetimeError) {

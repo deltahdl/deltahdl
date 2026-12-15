@@ -21,7 +21,7 @@ TEST(InterfaceClassAllowedContent, InterfaceClassTypeAndParamOk) {
 
 TEST(InterfaceClassAllowedContent, InterfaceClassNonPureVirtualError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  virtual function void foo();\n"
       "  endfunction\n"
@@ -36,7 +36,7 @@ TEST(InterfaceClassAllowedContent, InterfaceClassNonPureVirtualError) {
 
 TEST(InterfaceClassAllowedContent, InterfaceClassDataMemberError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  int data;\n"
       "endclass\n"
@@ -49,7 +49,7 @@ TEST(InterfaceClassAllowedContent, InterfaceClassDataMemberError) {
 
 TEST(InterfaceClassAllowedContent, InterfaceClassStaticDataMemberError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class I;\n"
       "  static int n;\n"
       "endclass\n"
@@ -64,7 +64,7 @@ TEST(InterfaceClassAllowedContent, InterfaceClassStaticDataMemberError) {
 
 TEST(InterfaceClassAllowedContent, InterfaceClassConstDataMemberError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class I;\n"
       "  const int x = 1;\n"
       "endclass\n"
@@ -101,7 +101,7 @@ TEST(ClassImplementsInterface, ConcreteMethodSatisfiesPureVirtual) {
 
 TEST(ClassImplementsInterface, NonVirtualMethodDoesNotImplement) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -119,7 +119,7 @@ TEST(ClassImplementsInterface, NonVirtualMethodDoesNotImplement) {
 
 TEST(InterfaceClassImplements, MissingPureVirtualImplementation) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -171,7 +171,7 @@ TEST(InterfaceClassImplements, MultipleInterfacesAllMethodsImplemented) {
 
 TEST(InterfaceClassImplements, MultipleInterfacesMissingOneMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  pure virtual function void funcA();\n"
       "endclass\n"
@@ -202,7 +202,7 @@ TEST(InterfaceClassAllowedContent, ParameterDeclarationOk) {
 
 TEST(InterfaceClassAllowedContent, NestedClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "  class Nested;\n"
@@ -217,7 +217,7 @@ TEST(InterfaceClassAllowedContent, NestedClassError) {
 
 TEST(InterfaceClassAllowedContent, InterfaceClassNestedInInterfaceClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class Outer;\n"
       "  pure virtual function void foo();\n"
       "  interface class Inner;\n"
@@ -267,7 +267,7 @@ TEST(InterfaceClassHandleAssign, ImplementingClassAssignableToInterfaceHandle) {
 TEST(InterfaceClassHandleAssign,
      NonImplementingClassNotAssignableToInterfaceHandle) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void f();\n"
       "endclass\n"
@@ -303,7 +303,7 @@ TEST(InterfaceClassInheritance, InterfaceClassExtendsInterfaceClassOk) {
 
 TEST(InterfaceClassInheritance, InterfaceClassExtendsRegularClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class SomeRegularClass;\n"
       "endclass\n"
       "interface class IC extends SomeRegularClass;\n"
@@ -318,7 +318,7 @@ TEST(InterfaceClassInheritance, InterfaceClassExtendsRegularClassError) {
 
 TEST(InterfaceClassAllowedContent, InterfaceClassInsideAModuleDataMemberError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  interface class IC;\n"
       "    int data;\n"
@@ -332,7 +332,7 @@ TEST(InterfaceClassAllowedContent, InterfaceClassInsideAModuleDataMemberError) {
 TEST(InterfaceClassImplements,
      MissingPureVirtualImplementationInsideAModuleError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  interface class IC;\n"
       "    pure virtual function void foo();\n"

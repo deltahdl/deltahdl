@@ -30,7 +30,7 @@ std::string StaticMethodBodySrc(const std::string& stmt, bool declares_i) {
 void ExpectPropertyAccessReported(const std::string& stmt) {
   ElabFixture f;
   std::string src = StaticMethodBodySrc(stmt, false);
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "static method shall not access non-static members",
                             LineHolding(src, "static task"), "8.10"));
@@ -117,7 +117,7 @@ TEST(StaticMethodExprPositions, PropertyInAWaitOrderListIsReported) {
       "module m;\n"
       "  C c;\n"
       "endmodule\n";
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "static method shall not access non-static members",
                             LineHolding(src, "static task"), "8.10"));
@@ -199,7 +199,7 @@ std::string StaticMethodThisSrc(const std::string& stmt) {
 void ExpectThisReported(const std::string& stmt) {
   ElabFixture f;
   std::string src = StaticMethodThisSrc(stmt);
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(
       ReportedError(f.diag.Diagnostics(),
                     "'this' and 'super' shall not be used in a static method",
@@ -267,7 +267,7 @@ TEST(StaticMethodThisPositions, SuperInAForkArmIsReported) {
       "module m;\n"
       "  Derived d;\n"
       "endmodule\n";
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(
       ReportedError(f.diag.Diagnostics(),
                     "'this' and 'super' shall not be used in a static method",
@@ -304,7 +304,7 @@ void ExpectHandleAccessAccepted(const std::string& stmt) {
 
 void ExpectStaticFunctionFReported(const std::string& src) {
   ElabFixture f;
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "static method shall not access non-static members",
                             LineHolding(src, "static function int f"), "8.10"));

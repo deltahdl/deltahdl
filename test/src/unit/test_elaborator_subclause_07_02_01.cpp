@@ -250,7 +250,7 @@ TEST(PackedStructTyping, AnyFourStateMember_StructIsFourState) {
 
 TEST(PackedStructValidation, PackedStructRealMemberNames7_2_1) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module top;\n"
       "  struct packed { real r; logic [7:0] a; } s;\n"
       "endmodule\n",

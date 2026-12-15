@@ -28,7 +28,7 @@ TEST(EmbeddedCovergroupInheritance, ExtendsBaseDefinedInBaseClassOk) {
 
 TEST(EmbeddedCovergroupInheritance, ExtendsBaseNotInBaseClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class base;\n"
       "  bit a;\n"
       "endclass\n"
@@ -49,7 +49,7 @@ TEST(EmbeddedCovergroupInheritance, ExtendsBaseNotInBaseClassError) {
 
 TEST(EmbeddedCovergroupInheritance, ExtendsWithoutBaseClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class lonely;\n"
       "  bit d;\n"
       "  covergroup extends g1;\n"
@@ -67,7 +67,7 @@ TEST(EmbeddedCovergroupInheritance, ExtendsWithoutBaseClassError) {
 
 TEST(EmbeddedCovergroupInheritance, ExtendsBaseInUnrelatedClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class other; logic clk;\n"
       "  bit a;\n"
       "  covergroup g1 @(posedge clk);\n"
@@ -156,7 +156,7 @@ TEST(EmbeddedCovergroupInheritance,
 
 TEST(EmbeddedCovergroupInheritance, ADerivedCrossOfAnUnknownNameIsRefused) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class base;\n"
       "  bit a;\n"
       "  covergroup g1;\n"
@@ -182,7 +182,7 @@ const char* const kNoBase =
 
 TEST(EmbeddedCovergroupInheritance, ACovergroupOfTheEnclosingClassIsNoBase) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class b; endclass\n"
       "class d extends b;\n"
       "  bit x;\n"
@@ -196,7 +196,7 @@ TEST(EmbeddedCovergroupInheritance, ACovergroupOfTheEnclosingClassIsNoBase) {
 
 TEST(EmbeddedCovergroupInheritance, ABaseVariableOfTheNameIsNoBase) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class b; int g; endclass\n"
       "class d extends b;\n"
       "  bit x;\n"
@@ -227,7 +227,7 @@ TEST(EmbeddedCovergroupInheritance,
      DISABLED_ExtendingANameNoBaseDefinesIsErrorInAPackageOrModule) {
   for (const char* keyword : {"package", "module"}) {
     ElabFixture f;
-    ElabOk(ScopedClasses(keyword, ""), f);
+    ElaborateSrc(ScopedClasses(keyword, ""), f);
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNoBase, 5, "19.4.1"))
         << keyword;
   }
@@ -235,10 +235,10 @@ TEST(EmbeddedCovergroupInheritance,
 
 TEST(EmbeddedCovergroupInheritance, ExtendingABaseCovergroupInAPackageIsOk) {
   ElabFixture f;
-  ElabOk(ScopedClasses("package",
-                       "bit y; covergroup g; coverpoint y; endgroup "
-                       "function new(); g = new; endfunction"),
-         f);
+  ElaborateSrc(ScopedClasses("package",
+                             "bit y; covergroup g; coverpoint y; endgroup "
+                             "function new(); g = new; endfunction"),
+               f);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
 }
 

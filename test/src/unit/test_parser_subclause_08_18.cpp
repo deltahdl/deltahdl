@@ -227,19 +227,19 @@ TEST(DataHidingParsing, LocalMethodTask) {
 }
 
 TEST(DataHidingParsing, ConstructorLocalQualifierLegal) {
-  ParseOk(
-      "class C;\n"
-      "  local function new();\n"
-      "  endfunction\n"
-      "endclass\n");
+  EXPECT_TRUE(
+      ParseOk("class C;\n"
+              "  local function new();\n"
+              "  endfunction\n"
+              "endclass\n"));
 }
 
 TEST(DataHidingParsing, ConstructorProtectedQualifierLegal) {
-  ParseOk(
-      "class C;\n"
-      "  protected function new(int x);\n"
-      "  endfunction\n"
-      "endclass\n");
+  EXPECT_TRUE(
+      ParseOk("class C;\n"
+              "  protected function new(int x);\n"
+              "  endfunction\n"
+              "endclass\n"));
 }
 
 TEST(DataHidingParsing, ExternProtectedMethodPrototype) {

@@ -24,7 +24,7 @@ TEST(InheritanceElaboration, ClassExtendsOk) {
 
 TEST(InheritanceElaboration, ExtendFinalClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class :final TopPacket;\n"
       "endclass\n"
       "class BrokenPacket extends TopPacket;\n"
@@ -63,7 +63,7 @@ TEST(InheritanceElaboration, MultiLevelInheritanceOk) {
 
 TEST(InheritanceElaboration, ExtendFinalInChainError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class A;\n"
       "endclass\n"
       "class :final B extends A;\n"
@@ -110,7 +110,7 @@ TEST(InheritanceElaboration, FinalDerivedClassOk) {
 
 TEST(InheritanceElaboration, ClassExtendingItselfError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class A extends A;\n"
       "endclass\n"
       "module t;\n"
@@ -122,7 +122,7 @@ TEST(InheritanceElaboration, ClassExtendingItselfError) {
 
 TEST(InheritanceElaboration, MutualExtensionCycleReportedOnce) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class A extends B;\n"
       "endclass\n"
       "class B extends A;\n"
@@ -138,7 +138,7 @@ TEST(InheritanceElaboration, MutualExtensionCycleReportedOnce) {
 
 TEST(InheritanceElaboration, CycleReachedFromOutsideReportsItsOwnClass) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C extends A;\n"
       "endclass\n"
       "module t;\n"
@@ -156,7 +156,7 @@ TEST(InheritanceElaboration, CycleReachedFromOutsideReportsItsOwnClass) {
 
 TEST(InheritanceElaboration, NestedClassExtendingItselfError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Outer;\n"
       "  class In extends In;\n"
       "  endclass\n"
@@ -170,7 +170,7 @@ TEST(InheritanceElaboration, NestedClassExtendingItselfError) {
 
 TEST(InheritanceElaboration, ExtendFinalClassFromAnyScopeIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class :final F; endclass\n"
       "package p;\n"
       "  class P extends F; endclass\n"
@@ -193,7 +193,7 @@ TEST(InheritanceElaboration, ExtendFinalClassFromAnyScopeIsAnError) {
 
 TEST(InheritanceElaboration, ABaseIsTheClassItsOwnScopeResolves) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class :final J; endclass\n"
       "module a;\n"
       "  class :final K; endclass\n"
@@ -218,7 +218,7 @@ TEST(InheritanceElaboration, ABaseIsTheClassItsOwnScopeResolves) {
 
 TEST(InheritanceElaboration, ExtendFinalClassInEveryOtherPlaceIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class :final F; endclass\n"
       "class :final FP #(int N = 1); endclass\n"
       "class Open; endclass\n"
@@ -260,7 +260,7 @@ TEST(InheritanceElaboration, ExtendFinalClassInEveryOtherPlaceIsAnError) {
 TEST(InheritanceElaboration,
      DISABLED_ExtendFinalClassThroughATypedefOrANestedSiblingIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class :final F; endclass\n"
       "typedef F FT;\n"
       "package pk;\n"
@@ -291,7 +291,7 @@ TEST(InheritanceElaboration,
 TEST(InheritanceElaboration,
      DISABLED_ALocalparamNamingAnInheritedParameterIsConstant) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class D;\n"
       "  parameter int N = 5;\n"
       "  localparam int M = 7;\n"

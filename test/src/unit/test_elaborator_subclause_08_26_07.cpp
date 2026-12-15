@@ -49,7 +49,7 @@ TEST(InterfaceClassPartialImplementation, ConcreteClassCompletesPartialOk) {
 TEST(InterfaceClassPartialImplementation,
      VirtualClassNeitherImplNorRedeclarePureError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IntfClass;\n"
       "  pure virtual function bit funcA();\n"
       "endclass\n"
@@ -81,7 +81,7 @@ TEST(InterfaceClassPartialImplementation, VirtualClassRedeclaresAllPureOk) {
 TEST(InterfaceClassPartialImplementation,
      VirtualClassPartialLeavesPrototypeUnaddressedError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IntfClass;\n"
       "  pure virtual function bit funcA();\n"
       "  pure virtual function bit funcB();\n"
@@ -152,7 +152,7 @@ TEST(InterfaceClassPartialImplementation,
 TEST(InterfaceClassPartialImplementation,
      VirtualClassImplementsExtendedInterfaceMissingInheritedError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  pure virtual function bit funcA();\n"
       "endclass\n"
@@ -174,7 +174,7 @@ TEST(InterfaceClassPartialImplementation,
 TEST(InterfaceClassPartialImplementation,
      ConcreteClassFailsToCompletePartialError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IntfClass;\n"
       "  pure virtual function bit funcA();\n"
       "  pure virtual function bit funcB();\n"
@@ -198,7 +198,7 @@ TEST(InterfaceClassPartialImplementation,
 TEST(InterfaceClassPartialImplementation,
      ConcreteDirectImplementsMissingMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IntfClass;\n"
       "  pure virtual function bit funcA();\n"
       "  pure virtual function bit funcB();\n"
@@ -267,7 +267,7 @@ TEST(InterfaceClassPartialImplementation,
 TEST(InterfaceClassPartialImplementation,
      ChainedVirtualClassesStillIncompleteError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IntfClass;\n"
       "  pure virtual function bit funcA();\n"
       "  pure virtual function bit funcB();\n"
@@ -307,7 +307,7 @@ TEST(InterfaceClassPartialImplementation, VirtualClassAllMethodsImplOk) {
 TEST(InterfaceClassPartialImplementation,
      VirtualClassInsideAModuleLeavingAPrototypeUnaddressedError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  interface class IntfClass;\n"
       "    pure virtual function bit funcA();\n"

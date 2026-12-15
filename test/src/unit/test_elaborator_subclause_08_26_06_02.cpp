@@ -12,7 +12,7 @@ namespace {
 
 TEST(InterfaceClassParamTypeConflict, ParamCollisionFromTwoParentsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  parameter int P = 1;\n"
       "endclass\n"
@@ -32,7 +32,7 @@ TEST(InterfaceClassParamTypeConflict, ParamCollisionFromTwoParentsError) {
 
 TEST(InterfaceClassParamTypeConflict, TypedefCollisionFromTwoParentsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  typedef int T;\n"
       "endclass\n"
@@ -52,7 +52,7 @@ TEST(InterfaceClassParamTypeConflict, TypedefCollisionFromTwoParentsError) {
 
 TEST(InterfaceClassParamTypeConflict, ParamCollisionEvenWhenValuesMatchError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  parameter int P = 5;\n"
       "endclass\n"
@@ -73,7 +73,7 @@ TEST(InterfaceClassParamTypeConflict, ParamCollisionEvenWhenValuesMatchError) {
 TEST(InterfaceClassParamTypeConflict,
      PortListParamCollisionFromTwoParentsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA #(int W = 1);\n"
       "endclass\n"
       "interface class IB #(int W = 2);\n"
@@ -153,7 +153,7 @@ TEST(InterfaceClassParamTypeConflict, LrmExamplePutGetIntfResolvesCollision) {
 TEST(InterfaceClassParamTypeConflict,
      LrmExampleTypeParamCollisionUnresolvedError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class PutImp#(type T = logic);\n"
       "  pure virtual function void put(T a);\n"
       "endclass\n"
@@ -174,7 +174,7 @@ TEST(InterfaceClassParamTypeConflict,
 
 TEST(InterfaceClassParamTypeConflict, PartialOverrideStillError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  parameter int P = 1;\n"
       "  parameter int Q = 2;\n"
@@ -211,7 +211,7 @@ TEST(InterfaceClassParamTypeConflict, DistinctNamesNoCollision) {
 
 TEST(InterfaceClassParamTypeConflict, ParamVsTypedefCrossKindCollisionError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  parameter int N = 1;\n"
       "endclass\n"
@@ -231,7 +231,7 @@ TEST(InterfaceClassParamTypeConflict, ParamVsTypedefCrossKindCollisionError) {
 
 TEST(InterfaceClassParamTypeConflict, CollisionFromThreeParentsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  parameter int P = 1;\n"
       "endclass\n"
@@ -255,7 +255,7 @@ TEST(InterfaceClassParamTypeConflict, CollisionFromThreeParentsError) {
 TEST(InterfaceClassParamTypeConflict,
      TransitiveCollisionFromDistinctAncestorsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  parameter int P = 1;\n"
       "endclass\n"
@@ -341,7 +341,7 @@ TEST(InterfaceClassParamTypeConflict,
 
 TEST(InterfaceClassParamTypeConflict, ImplArgTypeMustMatchTheSubstitutedOne) {
   ElabFixture f;
-  ElabOk(FifoWithPutArg("string"), f);
+  ElaborateSrc(FifoWithPutArg("string"), f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "does not match signature of pure virtual method",
                             13, "8.26.6.1"));
@@ -349,7 +349,7 @@ TEST(InterfaceClassParamTypeConflict, ImplArgTypeMustMatchTheSubstitutedOne) {
 
 TEST(InterfaceClassParamTypeConflict, ParamCollisionInsideAModuleError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  interface class IA;\n"
       "    parameter int P = 1;\n"

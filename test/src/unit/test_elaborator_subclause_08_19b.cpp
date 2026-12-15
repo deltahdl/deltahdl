@@ -12,7 +12,7 @@ namespace {
 TEST(ConstantClassPropertyWriteForms,
      DISABLED_HandleWriteInAPackageOrUnitFunctionOrGenerateIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int k = 5;\n"
       "  const int id;\n"
@@ -55,7 +55,7 @@ TEST(ConstantClassPropertyWriteForms,
 
 TEST(ConstantClassPropertyWriteForms, WriteFromEveryOtherPlaceIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int k = 5;\n"
       "  const int id;\n"
@@ -117,7 +117,7 @@ TEST(ConstantClassPropertyWriteForms, WriteFromEveryOtherPlaceIsReported) {
 TEST(ConstantClassPropertyWriteForms,
      DISABLED_IncrementAndAssignmentExpressionWritesAreReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int k = 5;\n"
       "  const int id;\n"
@@ -173,7 +173,7 @@ TEST(ConstantClassPropertyWriteForms,
 TEST(ConstantClassPropertyWriteForms,
      DISABLED_OutputInoutAndRefArgumentWritesAreReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int k = 5;\n"
       "  const int id;\n"
@@ -219,7 +219,7 @@ TEST(ConstantClassPropertyWriteForms,
 TEST(ConstantClassPropertyWriteForms,
      DISABLED_SystemCallArgumentWritesAreReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int k = 5;\n"
       "  const string s = \"ab\";\n"
@@ -264,7 +264,7 @@ TEST(ConstantClassPropertyWriteForms,
 TEST(ConstantClassPropertyWriteForms,
      DISABLED_StringAndArrayMethodWritesAreReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const string s = \"ab\";\n"
       "  const int q[$] = '{3, 1};\n"
@@ -309,7 +309,7 @@ TEST(ConstantClassPropertyWriteForms,
 TEST(ConstantClassPropertyWriteForms,
      DISABLED_RandomizeArgumentWritesAreReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int k = 5;\n"
       "  rand int r;\n"
@@ -342,7 +342,7 @@ TEST(ConstantClassPropertyWriteForms,
 TEST(ConstantClassPropertyWriteForms,
      DISABLED_AWriteOfAnyFormIsTheConstructorsOneAssignment) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int a;\n"
       "  const int b;\n"

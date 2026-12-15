@@ -152,7 +152,7 @@ TEST(MailboxStdPackageElaborator, ThePrototypeIsWrittenDown) {
 
 TEST(MailboxStdPackageElaborator, CallsAreCheckedAgainstThePrototype) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  mailbox mbx;\n"
       "  mailbox #(int) pm;\n"
@@ -193,7 +193,7 @@ TEST(MailboxStdPackageElaborator, CallsAreCheckedAgainstThePrototype) {
 
 TEST(MailboxStdPackageElaborator, CallsWithoutParenthesesAreChecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  mailbox mb;\n"
       "  initial begin\n"
@@ -262,7 +262,7 @@ std::string ObjectCalling(const std::string& call) {
 void ExpectErrorAt(const std::string& src, std::string_view at,
                    std::string_view message, std::string_view subclause) {
   ElabFixture f;
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, LineHolding(src, at),
                             subclause))
       << src;
@@ -363,7 +363,7 @@ TEST(MailboxStdPackageElaborator, DISABLED_ASecondParameterValueIsRejected) {
        {"mailbox #(int, int)", "std::mailbox #(int, int)",
         "mailbox #(.T(int), .U(int))"}) {
     ElabFixture f;
-    ElabOk("module m;\n  " + kType + " mb;\nendmodule\n", f);
+    ElaborateSrc("module m;\n  " + kType + " mb;\nendmodule\n", f);
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "'mailbox'", 2, "G.4"))
         << kType;
   }
@@ -373,7 +373,7 @@ TEST(MailboxStdPackageElaborator, DISABLED_AParameterValueThatIsNoTypeIsError) {
   for (const std::string kType :
        {"mailbox #(5)", "std::mailbox #(5)", "mailbox #(.T(5))"}) {
     ElabFixture f;
-    ElabOk("module m;\n  " + kType + " mb;\nendmodule\n", f);
+    ElaborateSrc("module m;\n  " + kType + " mb;\nendmodule\n", f);
     EXPECT_TRUE(
         ReportedError(f.diag.Diagnostics(), "type parameter 'T'", 2, "G.4"))
         << kType;

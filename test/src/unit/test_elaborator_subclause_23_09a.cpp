@@ -11,7 +11,7 @@ namespace {
 
 void ExpectLoopArrayNameConflictsWith(const std::string& module_level_decl) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module child;\n"
       "endmodule\n"
       "module top;\n"
@@ -32,7 +32,7 @@ void ExpectLoopArrayNameConflictsWith(const std::string& module_level_decl) {
 
 TEST(ScopeRulesElaboration, DuplicateIdentifierInSameScopeRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  wire w;\n"
       "  wire w;\n"
@@ -44,7 +44,7 @@ TEST(ScopeRulesElaboration, DuplicateIdentifierInSameScopeRejected) {
 
 TEST(ScopeRulesElaboration, DuplicateVariableDeclarationInSameScopeRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int x;\n"
       "  int x;\n"
@@ -56,7 +56,7 @@ TEST(ScopeRulesElaboration, DuplicateVariableDeclarationInSameScopeRejected) {
 
 TEST(ScopeRulesElaboration, TaskNameMatchingVariableRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic foo;\n"
       "  task foo;\n"
@@ -69,7 +69,7 @@ TEST(ScopeRulesElaboration, TaskNameMatchingVariableRejected) {
 
 TEST(ScopeRulesElaboration, GateInstanceNameMatchingOutputNetRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  wire a, b;\n"
       "  and g1(g1, a, b);\n"
@@ -116,7 +116,7 @@ TEST(ScopeRulesElaboration, ConditionalGenerateBlocksAllowSameIdentifier) {
 
 TEST(ScopeRulesElaboration, DirectVariableReferenceStopsAtModuleBoundary) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module child;\n"
       "  initial outer_x = 1;\n"
       "endmodule\n"
@@ -152,7 +152,7 @@ TEST(ScopeRulesElaboration, DirectReferenceResolvesUpwardToEnclosingScope) {
 
 TEST(ScopeRulesElaboration, DuplicateNamedBlockLabelsInSameScopeRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  initial begin : b\n"
       "  end\n"
@@ -180,7 +180,7 @@ TEST(ScopeRulesElaboration, DuplicateIdentifierNames23_9) {
 
 TEST(ScopeRulesElaboration, FunctionBodyDuplicateLocalError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  function int f();\n"
       "    int x;\n"
@@ -195,7 +195,7 @@ TEST(ScopeRulesElaboration, FunctionBodyDuplicateLocalError) {
 
 TEST(ScopeRulesElaboration, TaskBodyDuplicateLocalError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  task t();\n"
       "    int y;\n"
@@ -210,7 +210,7 @@ TEST(ScopeRulesElaboration, TaskBodyDuplicateLocalError) {
 TEST(ScopeRulesElaboration,
      DuplicateLocalReportsOneSubclauseWhereverTheBlockSits) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  function int fn();\n"
       "    int fn_dup;\n"
@@ -231,7 +231,7 @@ TEST(ScopeRulesElaboration,
 
 TEST(ScopeRulesElaboration, DuplicateLocalInForkJoinError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  initial fork\n"
       "    int x;\n"
@@ -245,7 +245,7 @@ TEST(ScopeRulesElaboration, DuplicateLocalInForkJoinError) {
 
 TEST(ScopeRulesElaboration, DuplicateLocalInForkJoinInsideFunctionError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  function int fn();\n"
       "    fork\n"
@@ -275,7 +275,7 @@ TEST(ScopeRulesElaboration, SameLocalNameInForkAndEnclosingBlockOk) {
 TEST(ScopeRulesElaboration,
      DirectVariableReadInExpressionStopsAtModuleBoundary) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module child;\n"
       "  integer r;\n"
       "  initial begin\n"
@@ -294,7 +294,7 @@ TEST(ScopeRulesElaboration,
 TEST(ScopeRulesElaboration,
      DirectVariableReadInDeclarationInitializerStopsAtModuleBoundary) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module child;\n"
       "  int q = v;\n"
       "endmodule\n"
@@ -309,7 +309,7 @@ TEST(ScopeRulesElaboration,
 
 TEST(ScopeRulesElaboration, DirectVariableReadInTaskBodyStopsAtModuleBoundary) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module child;\n"
       "  integer r;\n"
       "  task t();\n"
@@ -328,7 +328,7 @@ TEST(ScopeRulesElaboration, DirectVariableReadInTaskBodyStopsAtModuleBoundary) {
 TEST(ScopeRulesElaboration,
      DirectVariableReadStopsAtModuleBoundaryInModuleHoldingGenerateFor) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module child;\n"
       "  integer r;\n"
       "  genvar i;\n"
@@ -461,7 +461,7 @@ TEST(ScopeRulesElaboration, LoopGenerateTaskNameRepeatsPerIteration) {
 
 TEST(ScopeRulesElaboration, DuplicateGateInstanceNamesInOneScopeRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  wire a, b, o1, o2;\n"
       "  and g (o1, a, b);\n"

@@ -134,7 +134,7 @@ TEST(BnfClarificationElaboration, BindModuleIntoInterfaceError) {
 
 TEST(BnfClarificationElaboration, DynamicOverrideOnStaticConstraintError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  rand int x;\n"
       "  static constraint :initial c { x > 0; }\n"
@@ -249,7 +249,7 @@ TEST(BnfClarificationElaboration, VoidMemberInUntaggedUnionError) {
 
 TEST(BnfClarificationElaboration, TypeRefArgHierarchicalRefError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module sub;\n"
       "  int q;\n"
       "endmodule\n"
@@ -267,7 +267,7 @@ TEST(BnfClarificationElaboration, TypeRefArgHierarchicalRefError) {
 
 TEST(BnfClarificationElaboration, TypeRefArgDynamicElementError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  int d[];\n"
       "  var type(d[0]) v;\n"

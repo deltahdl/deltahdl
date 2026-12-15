@@ -23,7 +23,7 @@ constexpr const char* kUnitNetInit =
                                        const char* message, uint32_t line,
                                        const char* subclause) {
   ElabFixture f;
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   return ReportedError(f.diag.Diagnostics(), message, line, subclause);
 }
 
@@ -54,7 +54,7 @@ TEST(UnitNetDeclarationAssignment, NettypeNetWithAnAssignment) {
 
 TEST(UnitNetDeclarationAssignment, OnlyTheAssignedNetOfTwo) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "wire a,\n"
       "     b = 1'b1;\n"
       "module m; endmodule\n",

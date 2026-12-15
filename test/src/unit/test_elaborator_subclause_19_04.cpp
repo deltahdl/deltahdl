@@ -42,7 +42,7 @@ TEST(EmbeddedCovergroup, ParameterizedInstantiatedInNewOk) {
 
 TEST(EmbeddedCovergroup, AssignOutsideNewMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; logic clk;\n"
       "  int x;\n"
       "  covergroup cg @(posedge clk);\n"
@@ -62,7 +62,7 @@ TEST(EmbeddedCovergroup, AssignOutsideNewMethodError) {
 
 TEST(EmbeddedCovergroup, NestedAssignOutsideNewMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; logic clk;\n"
       "  int x;\n"
       "  bit en;\n"
@@ -96,7 +96,7 @@ TEST(EmbeddedCovergroup, NoInstantiationOk) {
 
 TEST(EmbeddedCovergroup, AssignInSecondMethodAlongsideNewError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; logic clk;\n"
       "  int x;\n"
       "  covergroup cg @(posedge clk);\n"
@@ -119,7 +119,7 @@ TEST(EmbeddedCovergroup, AssignInSecondMethodAlongsideNewError) {
 
 TEST(EmbeddedCovergroup, AssignInLoopOutsideNewMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; logic clk;\n"
       "  int x;\n"
       "  covergroup cg @(posedge clk);\n"
@@ -139,7 +139,7 @@ TEST(EmbeddedCovergroup, AssignInLoopOutsideNewMethodError) {
 
 TEST(EmbeddedCovergroup, AssignInElseBranchOutsideNewMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; logic clk;\n"
       "  int x;\n"
       "  bit en;\n"
@@ -160,7 +160,7 @@ TEST(EmbeddedCovergroup, AssignInElseBranchOutsideNewMethodError) {
 
 TEST(EmbeddedCovergroup, AssignInWhileLoopOutsideNewMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; logic clk;\n"
       "  int x;\n"
       "  bit en;\n"
@@ -181,7 +181,7 @@ TEST(EmbeddedCovergroup, AssignInWhileLoopOutsideNewMethodError) {
 
 TEST(EmbeddedCovergroup, AssignInCaseItemOutsideNewMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; logic clk;\n"
       "  int x;\n"
       "  int mode;\n"
@@ -205,7 +205,7 @@ TEST(EmbeddedCovergroup, AssignInCaseItemOutsideNewMethodError) {
 
 TEST(EmbeddedCovergroup, AssignViaThisHandleOutsideNewMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; logic clk;\n"
       "  int x;\n"
       "  covergroup cg @(posedge clk);\n"
@@ -240,7 +240,7 @@ TEST(EmbeddedCovergroup, CoversLocalAndProtectedPropertiesOk) {
 
 TEST(EmbeddedCovergroup, AssignInAForkArmOutsideNewMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; logic clk;\n"
       "  int x;\n"
       "  covergroup cg @(posedge clk);\n"
@@ -262,7 +262,7 @@ TEST(EmbeddedCovergroup, AssignInAForkArmOutsideNewMethodError) {
 
 TEST(EmbeddedCovergroup, AssignInAnAssertionPassStmtOutsideNewMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; logic clk;\n"
       "  int x;\n"
       "  covergroup cg @(posedge clk);\n"
@@ -281,7 +281,7 @@ TEST(EmbeddedCovergroup, AssignInAnAssertionPassStmtOutsideNewMethodError) {
 }
 TEST(EmbeddedCovergroup, AssignInAnAssertionFailStmtOutsideNewMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; logic clk;\n"
       "  int x;\n"
       "  covergroup cg @(posedge clk);\n"
@@ -301,7 +301,7 @@ TEST(EmbeddedCovergroup, AssignInAnAssertionFailStmtOutsideNewMethodError) {
 
 TEST(EmbeddedCovergroup, AssignInARandcaseItemOutsideNewMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; logic clk;\n"
       "  int x;\n"
       "  covergroup cg @(posedge clk);\n"
@@ -323,7 +323,7 @@ TEST(EmbeddedCovergroup, AssignInARandcaseItemOutsideNewMethodError) {
 
 TEST(EmbeddedCovergroup, AssignInARandsequenceCodeBlockOutsideNewMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; logic clk;\n"
       "  int x;\n"
       "  covergroup cg @(posedge clk);\n"
@@ -345,7 +345,7 @@ TEST(EmbeddedCovergroup, AssignInARandsequenceCodeBlockOutsideNewMethodError) {
 
 TEST(EmbeddedCovergroup, AssignOutsideNewInScopedClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  class D;\n"
       "    bit w;\n"

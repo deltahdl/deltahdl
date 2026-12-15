@@ -20,7 +20,7 @@ TEST(InterfaceClassAllowedContent, NoConstraintsOk) {
 
 TEST(InterfaceClassAllowedContent, ConstraintBlockError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "  constraint c { }\n"
@@ -35,7 +35,7 @@ TEST(InterfaceClassAllowedContent, ConstraintBlockError) {
 
 TEST(InterfaceClassAllowedContent, CovergroupError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "  covergroup cg; endgroup\n"
@@ -49,7 +49,7 @@ TEST(InterfaceClassAllowedContent, CovergroupError) {
 
 TEST(InterfaceClassAllowedContent, ConstraintBlockInExtendedInterfaceError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class Base;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -66,7 +66,7 @@ TEST(InterfaceClassAllowedContent, ConstraintBlockInExtendedInterfaceError) {
 
 TEST(InterfaceClassAllowedContent, CovergroupInExtendedInterfaceError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class Base;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -121,7 +121,7 @@ TEST(InterfaceClassRandomize,
 
 TEST(InterfaceClassRandomize, RandModeOnInterfaceHandleError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -145,7 +145,7 @@ TEST(InterfaceClassRandomize, RandModeOnInterfaceHandleError) {
 
 TEST(InterfaceClassRandomize, ConstraintModeOnInterfaceHandleError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -247,7 +247,7 @@ TEST(InterfaceClassPrePostRandomize,
 TEST(InterfaceClassPrePostRandomize,
      OrdinaryMethodIncompatibleSignaturesAcrossExtendedInterfacesConflicts) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class A;\n"
       "  pure virtual function void fa();\n"
       "  pure virtual function void bar();\n"
@@ -291,7 +291,7 @@ TEST(InterfaceClassPrePostRandomize,
 
 TEST(InterfaceClassRandomize, RandModeOnAnInterfaceHandleInAForkArmIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -312,7 +312,7 @@ TEST(InterfaceClassRandomize, RandModeOnAnInterfaceHandleInAForkArmIsReported) {
 TEST(InterfaceClassRandomize,
      RandModeOnAnInterfaceHandleInAForInitializationIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -331,7 +331,7 @@ TEST(InterfaceClassRandomize,
 
 TEST(InterfaceClassRandomize, RandModeOnAnInterfaceHandleInAForStepIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -351,7 +351,7 @@ TEST(InterfaceClassRandomize, RandModeOnAnInterfaceHandleInAForStepIsReported) {
 TEST(InterfaceClassRandomize,
      RandModeOnAnInterfaceHandleInAnAssertionPassStmtIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -370,7 +370,7 @@ TEST(InterfaceClassRandomize,
 TEST(InterfaceClassRandomize,
      RandModeOnAnInterfaceHandleInAnAssertionFailStmtIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -389,7 +389,7 @@ TEST(InterfaceClassRandomize,
 TEST(InterfaceClassRandomize,
      RandModeOnAnInterfaceHandleInARandcaseItemIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -410,7 +410,7 @@ TEST(InterfaceClassRandomize,
 TEST(InterfaceClassRandomize,
      RandModeOnAnInterfaceHandleInARandsequenceCodeBlockIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"

@@ -10,7 +10,7 @@ namespace {
 
 TEST(ConfigDesignElementNameSpace, ConfigSharesAModulesName) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module foo; endmodule\n"
       "config foo;\n"
       "  design work.foo;\n"
@@ -21,7 +21,7 @@ TEST(ConfigDesignElementNameSpace, ConfigSharesAModulesName) {
 
 TEST(ConfigDesignElementNameSpace, ConfigSharesAModulesNameWrittenFirst) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "config foo;\n"
       "  design work.foo;\n"
       "endconfig\n"
@@ -32,7 +32,7 @@ TEST(ConfigDesignElementNameSpace, ConfigSharesAModulesNameWrittenFirst) {
 
 TEST(ConfigDesignElementNameSpace, DuplicateConfigNames) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m; endmodule\n"
       "config dup;\n"
       "  design work.m;\n"

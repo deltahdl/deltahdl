@@ -13,7 +13,7 @@ constexpr char kMessage[] =
 
 TEST(ConstraintOperandTypes, ANonIntegralSubexpressionOverARandomVariable) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  rand bit [7:0] b;\n"
       "  randc bit [1:0] r;\n"
@@ -47,7 +47,7 @@ TEST(ConstraintOperandTypes, ANonIntegralSubexpressionWithoutOne) {
 
 TEST(ConstraintOperandTypes, AnInlineConstraintBlockIsChecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  rand bit [7:0] b;\n"
       "endclass\n"
@@ -61,7 +61,7 @@ TEST(ConstraintOperandTypes, AnInlineConstraintBlockIsChecked) {
 
 TEST(ConstraintOperandTypes, DISABLED_ScopeRandomizeWithIsChecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  bit [7:0] b;\n"
       "  initial begin\n"
@@ -76,7 +76,7 @@ TEST(ConstraintOperandTypes, DISABLED_ScopeRandomizeWithIsChecked) {
 
 TEST(ConstraintOperandTypes, AnOutOfBlockConstraintIsChecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  rand bit [7:0] b;\n"
       "  extern constraint bad;\n"

@@ -463,7 +463,7 @@ TEST(SingularAggregateTypes, ClassHandlePortDefaultAcceptedOnEveryHeader) {
 
 TEST(SingularAggregateTypes, UnpackedArrayOfClassHandlesPortDefaultRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "endclass\n"
       "module t(input C hs [2] = '{null, null});\n"

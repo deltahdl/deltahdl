@@ -42,7 +42,7 @@ TEST(ConstantClassPropertyElaboration, InstanceConstantOk) {
 
 TEST(ConstantClassPropertyElaboration, InstanceConstStaticError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Bad;\n"
       "  static const int size;\n"
       "endclass\n"
@@ -124,7 +124,7 @@ TEST(ConstantClassPropertyElaboration, InstanceConstInSubclass) {
 
 TEST(ConstantClassPropertyElaboration, GlobalConstAssignInConstructorError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int MAX = 100;\n"
       "  function new();\n"
@@ -141,7 +141,7 @@ TEST(ConstantClassPropertyElaboration, GlobalConstAssignInConstructorError) {
 
 TEST(ConstantClassPropertyElaboration, GlobalConstAssignInMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int MAX = 100;\n"
       "  function void reset();\n"
@@ -158,7 +158,7 @@ TEST(ConstantClassPropertyElaboration, GlobalConstAssignInMethodError) {
 
 TEST(ConstantClassPropertyElaboration, InstanceConstAssignInMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int id;\n"
       "  function new();\n"
@@ -178,7 +178,7 @@ TEST(ConstantClassPropertyElaboration, InstanceConstAssignInMethodError) {
 
 TEST(ConstantClassPropertyElaboration, InstanceConstDoubleAssignInCtorError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int size;\n"
       "  function new();\n"
@@ -213,7 +213,7 @@ TEST(ConstantClassPropertyElaboration, InstanceConstBranchedSingleAssignOk) {
 
 TEST(ConstantClassPropertyElaboration, InstanceConstAssignInTaskError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int id;\n"
       "  function new();\n"
@@ -233,7 +233,7 @@ TEST(ConstantClassPropertyElaboration, InstanceConstAssignInTaskError) {
 
 TEST(ConstantClassPropertyElaboration, GlobalConstAssignInForkArmError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int MAX = 100;\n"
       "  task reset();\n"
@@ -253,7 +253,7 @@ TEST(ConstantClassPropertyElaboration, GlobalConstAssignInForkArmError) {
 TEST(ConstantClassPropertyElaboration,
      GlobalConstAssignInForInitializationError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int MAX = 100;\n"
       "  task reset();\n"
@@ -271,7 +271,7 @@ TEST(ConstantClassPropertyElaboration,
 
 TEST(ConstantClassPropertyElaboration, GlobalConstAssignInForStepError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int MAX = 100;\n"
       "  task reset();\n"
@@ -290,7 +290,7 @@ TEST(ConstantClassPropertyElaboration, GlobalConstAssignInForStepError) {
 TEST(ConstantClassPropertyElaboration,
      GlobalConstAssignInAssertionPassStmtError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int MAX = 100;\n"
       "  task reset();\n"
@@ -308,7 +308,7 @@ TEST(ConstantClassPropertyElaboration,
 TEST(ConstantClassPropertyElaboration,
      GlobalConstAssignInAssertionFailStmtError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int MAX = 100;\n"
       "  task reset();\n"
@@ -325,7 +325,7 @@ TEST(ConstantClassPropertyElaboration,
 
 TEST(ConstantClassPropertyElaboration, GlobalConstAssignInRandcaseItemError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int MAX = 100;\n"
       "  task reset();\n"
@@ -345,7 +345,7 @@ TEST(ConstantClassPropertyElaboration, GlobalConstAssignInRandcaseItemError) {
 TEST(ConstantClassPropertyElaboration,
      GlobalConstAssignInRandsequenceCodeBlockError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int MAX = 100;\n"
       "  task reset();\n"
@@ -364,7 +364,7 @@ TEST(ConstantClassPropertyElaboration,
 
 TEST(ConstantClassPropertyElaboration, ModuleClassGlobalConstAssignError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  class C;\n"
       "    const int k = 5;\n"
@@ -382,7 +382,7 @@ TEST(ConstantClassPropertyElaboration, ModuleClassGlobalConstAssignError) {
 
 TEST(ConstantClassPropertyElaboration, PackageClassGlobalConstAssignError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  class C;\n"
       "    const int k = 5;\n"
@@ -402,7 +402,7 @@ TEST(ConstantClassPropertyElaboration, PackageClassGlobalConstAssignError) {
 TEST(ConstantClassPropertyElaboration,
      ProgramClassInstanceConstAssignInMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "program pr;\n"
       "  class C;\n"
       "    const int id;\n"
@@ -421,7 +421,7 @@ TEST(ConstantClassPropertyElaboration,
 
 TEST(ConstantClassPropertyElaboration, InterfaceClassInstanceConstStaticError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface ifc;\n"
       "  class C;\n"
       "    static const int size;\n"
@@ -438,7 +438,7 @@ TEST(ConstantClassPropertyElaboration, InterfaceClassInstanceConstStaticError) {
 
 TEST(ConstantClassPropertyElaboration, NestedClassGlobalConstAssignError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Outer;\n"
       "  class Inner;\n"
       "    const int k = 5;\n"
@@ -471,7 +471,7 @@ TEST(ConstantClassPropertyElaboration, ModuleClassInstanceConstInCtorOk) {
 
 TEST(ConstantClassPropertyElaboration, GlobalConstAssignThroughThisError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int k = 5;\n"
       "  function void f();\n"
@@ -489,7 +489,7 @@ TEST(ConstantClassPropertyElaboration, GlobalConstAssignThroughThisError) {
 TEST(ConstantClassPropertyElaboration,
      InstanceConstAssignThroughThisOutsideCtorError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int id;\n"
       "  function new();\n"
@@ -524,7 +524,7 @@ TEST(ConstantClassPropertyElaboration, InstanceConstAssignThroughThisInCtorOk) {
 TEST(ConstantClassPropertyElaboration,
      GlobalConstAssignThroughClassScopeError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  static const int k = 5;\n"
       "  static function void f();\n"
@@ -540,7 +540,7 @@ TEST(ConstantClassPropertyElaboration,
 
 TEST(ConstantClassPropertyElaboration, GlobalConstAssignThroughHandleError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int k = 5;\n"
       "endclass\n"
@@ -558,7 +558,7 @@ TEST(ConstantClassPropertyElaboration, GlobalConstAssignThroughHandleError) {
 
 TEST(ConstantClassPropertyElaboration, InstanceConstAssignThroughHandleError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int id;\n"
       "  function new();\n"
@@ -580,7 +580,7 @@ TEST(ConstantClassPropertyElaboration, InstanceConstAssignThroughHandleError) {
 TEST(ConstantClassPropertyElaboration,
      StaticGlobalConstAssignThroughClassScopeFromModuleError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  static const int k = 5;\n"
       "endclass\n"
@@ -612,7 +612,7 @@ TEST(ConstantClassPropertyElaboration, NonConstPropertyAssignThroughHandleOk) {
 TEST(ConstantClassPropertyElaboration,
      InheritedGlobalConstAssignInDerivedMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class B;\n"
       "  const int k = 5;\n"
       "endclass\n"
@@ -632,7 +632,7 @@ TEST(ConstantClassPropertyElaboration,
 TEST(ConstantClassPropertyElaboration,
      InheritedInstanceConstAssignInDerivedCtorError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class B;\n"
       "  const int id;\n"
       "  function new();\n"
@@ -673,7 +673,7 @@ TEST(ConstantClassPropertyElaboration, ShadowingPropertyOfInheritedConstOk) {
 TEST(ConstantClassPropertyElaboration,
      GlobalConstAssignThroughFormalInOtherClassMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int k = 5;\n"
       "endclass\n"
@@ -693,7 +693,7 @@ TEST(ConstantClassPropertyElaboration,
 TEST(ConstantClassPropertyElaboration,
      GlobalConstAssignThroughPropertyHandleInOtherClassMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int k = 5;\n"
       "endclass\n"
@@ -714,7 +714,7 @@ TEST(ConstantClassPropertyElaboration,
 TEST(ConstantClassPropertyElaboration,
      GlobalConstAssignThroughFormalInModuleTaskError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int k = 5;\n"
       "endclass\n"
@@ -731,7 +731,7 @@ TEST(ConstantClassPropertyElaboration,
 TEST(ConstantClassPropertyElaboration,
      InstanceConstAssignThroughLocalInModuleFunctionError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  const int id;\n"
       "  function new();\n"

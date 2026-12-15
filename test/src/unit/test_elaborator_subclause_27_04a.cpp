@@ -123,7 +123,7 @@ TEST(GenerateElaboration, NestedGenerateForIf) {
 TEST(GenerateElaboration, GenerateForNonTerminatingLoopErrors) {
   ElabFixture f;
   f.configure = [](Elaborator& elab) { elab.SetMaxGenerateIterations(256); };
-  ElabOk(
+  ElaborateSrc(
       "module top();\n"
       "  generate\n"
       "    for (genvar i = 0; i >= 0; i = i + 1) begin\n"
@@ -186,7 +186,7 @@ TEST(GenerateElaboration, LoopGenerateBoundDecidesWhetherASchemeIsReported) {
 
 TEST(GenerateElaboration, GenerateForRepeatedGenvarValueErrors) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module top();\n"
       "  generate\n"
       "    for (genvar i = 5; i < 10; i = 5) begin\n"
@@ -203,7 +203,7 @@ TEST(GenerateElaboration, GenerateForRepeatedGenvarValueErrors) {
 
 TEST(GenerateElaboration, GenerateForInitStepDifferentVariablesErrors) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module top();\n"
       "  genvar i, j;\n"
       "  generate\n"
@@ -220,7 +220,7 @@ TEST(GenerateElaboration, GenerateForInitStepDifferentVariablesErrors) {
 
 TEST(GenerateElaboration, GenerateForInitReferencesOwnGenvarErrors) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module top();\n"
       "  generate\n"
       "    for (genvar i = i + 1; i < 3; i = i + 1) begin\n"
@@ -237,7 +237,7 @@ TEST(GenerateElaboration, GenerateForInitReferencesOwnGenvarErrors) {
 
 TEST(GenerateElaboration, GenerateForNamedBlockConflictsWithVariableErrors) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module top();\n"
       "  logic a;\n"
       "  genvar i;\n"
@@ -256,7 +256,7 @@ TEST(GenerateElaboration, GenerateForNamedBlockConflictsWithVariableErrors) {
 
 TEST(GenerateElaboration, GenerateForDuplicateBlockArrayNameErrors) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module top();\n"
       "  genvar i;\n"
       "  generate\n"
@@ -295,7 +295,7 @@ TEST(GenerateElaboration, NestedBlockArrayNameRepeatsPerOuterInstanceOk) {
 
 TEST(GenerateElaboration, SiblingBlockArrayNamesInsideOneBlockConflictErrors) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module top();\n"
       "  genvar i, j, k;\n"
       "  generate\n"

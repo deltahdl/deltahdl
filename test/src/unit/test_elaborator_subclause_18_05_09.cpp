@@ -203,7 +203,7 @@ std::string NotIntegral(const std::string& name) {
 void ExpectOrderingReport(const std::string& src, const std::string& message,
                           uint32_t line) {
   ElabFixture f;
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, line, "18.5.9"))
       << src;
 }

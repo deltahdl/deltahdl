@@ -12,7 +12,7 @@ namespace {
 
 TEST(CovergroupExtendsScope, ExtendsInModuleError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  covergroup extends base_cg;\n"
       "  endgroup\n"
@@ -156,7 +156,7 @@ TEST(CovergroupFormals, FormalReadThroughAnInstanceIsError) {
 
 TEST(CovergroupExtendsScope, ExtendsInAGenerateBlockIsError) {
   ElabFixture gen;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  if (1) begin : g\n"
       "    covergroup extends base_cg;\n"
@@ -172,20 +172,20 @@ TEST(CovergroupExtendsScope, ExtendsInAGenerateBlockIsError) {
 TEST(CovergroupExtendsScope, DISABLED_ExtendsInEveryOtherScopeIsError) {
   for (const char* scope : {"package", "program", "interface", "checker"}) {
     ElabFixture f;
-    ElabOk(std::string(scope) +
-               " s;\n"
-               "  covergroup extends base_cg;\n"
-               "  endgroup\n"
-               "end" +
-               scope + "\nmodule m; endmodule\n",
-           f);
+    ElaborateSrc(std::string(scope) +
+                     " s;\n"
+                     "  covergroup extends base_cg;\n"
+                     "  endgroup\n"
+                     "end" +
+                     scope + "\nmodule m; endmodule\n",
+                 f);
     EXPECT_TRUE(ReportedError(
         f.diag.Diagnostics(),
         "a covergroup may only use 'extends' inside a class", 2, "19.3"))
         << scope;
   }
   ElabFixture unit;
-  ElabOk(
+  ElaborateSrc(
       "covergroup extends base_cg;\n"
       "endgroup\n"
       "module m; endmodule\n",

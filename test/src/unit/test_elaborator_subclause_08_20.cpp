@@ -34,7 +34,7 @@ TEST(VirtualMethodElaboration, VirtualOverrideOk) {
 
 TEST(VirtualMethodElaboration, InitialOverridesVirtualError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  virtual function void f2(); endfunction\n"
       "endclass\n"
@@ -53,7 +53,7 @@ TEST(VirtualMethodElaboration, InitialOverridesVirtualError) {
 
 TEST(VirtualMethodElaboration, ExtendsNoVirtualBaseError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function void f1(); endfunction\n"
       "endclass\n"
@@ -72,7 +72,7 @@ TEST(VirtualMethodElaboration, ExtendsNoVirtualBaseError) {
 
 TEST(VirtualMethodElaboration, OverrideFinalError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  virtual function :final void f2(); endfunction\n"
       "endclass\n"
@@ -129,7 +129,7 @@ TEST(VirtualMethodElaboration, ExtendsWithoutVirtualKeywordOk) {
 
 TEST(VirtualMethodElaboration, FinalOnPureVirtualFunctionError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "virtual class Base;\n"
       "  pure virtual function :final void display();\n"
       "endclass\n"
@@ -143,7 +143,7 @@ TEST(VirtualMethodElaboration, FinalOnPureVirtualFunctionError) {
 
 TEST(VirtualMethodElaboration, FinalOnPureVirtualTaskError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "virtual class Base;\n"
       "  pure virtual task :final run();\n"
       "endclass\n"
@@ -166,7 +166,7 @@ TEST(VirtualMethodElaboration, FinalOnNonPureVirtualMethodOk) {
 
 TEST(VirtualMethodElaboration, InitialOverridesPureVirtualError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "virtual class Base;\n"
       "  pure virtual function void f3();\n"
       "endclass\n"
@@ -211,7 +211,7 @@ TEST(VirtualMethodElaboration, VirtualOverridesNonVirtualOk) {
 
 TEST(VirtualMethodElaboration, OverrideFinalNonVirtualError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function :final void f4(); endfunction\n"
       "endclass\n"
@@ -229,7 +229,7 @@ TEST(VirtualMethodElaboration, OverrideFinalNonVirtualError) {
 
 TEST(VirtualMethodElaboration, OverrideFinalWithVirtualError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  function :final void f4(); endfunction\n"
       "endclass\n"
@@ -247,7 +247,7 @@ TEST(VirtualMethodElaboration, OverrideFinalWithVirtualError) {
 
 TEST(VirtualMethodElaboration, OverrideMismatchedArgTypeError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  virtual function void foo(int a); endfunction\n"
       "endclass\n"
@@ -264,7 +264,7 @@ TEST(VirtualMethodElaboration, OverrideMismatchedArgTypeError) {
 
 TEST(VirtualMethodElaboration, OverrideMismatchedArgNameError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  virtual function void foo(int a); endfunction\n"
       "endclass\n"
@@ -282,7 +282,7 @@ TEST(VirtualMethodElaboration, OverrideMismatchedArgNameError) {
 
 TEST(VirtualMethodElaboration, OverrideMismatchedArgDirectionError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  virtual function void foo(input int a); endfunction\n"
       "endclass\n"
@@ -299,7 +299,7 @@ TEST(VirtualMethodElaboration, OverrideMismatchedArgDirectionError) {
 
 TEST(VirtualMethodElaboration, OverrideMismatchedReturnTypeError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  virtual function int foo(); return 0; endfunction\n"
       "endclass\n"
@@ -330,7 +330,7 @@ TEST(VirtualMethodElaboration, OverrideCovariantReturnTypeOk) {
 
 TEST(VirtualMethodElaboration, OverrideMismatchedArgCountError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  virtual function void foo(int a); endfunction\n"
       "endclass\n"
@@ -348,7 +348,7 @@ TEST(VirtualMethodElaboration, OverrideMismatchedArgCountError) {
 
 TEST(VirtualMethodElaboration, OverrideNonCovariantReturnTypeError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; endclass\n"
       "class U; endclass\n"
       "class Base;\n"
@@ -381,7 +381,7 @@ TEST(VirtualMethodElaboration, OverrideMatchingArgTypesOk) {
 
 TEST(VirtualMethodElaboration, OverrideDefaultPresenceMismatchError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  virtual function void foo(int a = 0); endfunction\n"
       "endclass\n"
@@ -399,7 +399,7 @@ TEST(VirtualMethodElaboration, OverrideDefaultPresenceMismatchError) {
 TEST(VirtualMethodElaboration,
      SignatureDiffersFromTheOverriddenMemberNames8_20) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "  virtual function void foo(int a); endfunction\n"
       "endclass\n"
@@ -429,7 +429,7 @@ TEST(VirtualMethodElaboration, OverrideDefaultValueDifferentOk) {
 
 TEST(VirtualMethodElaboration, ModuleClassOverrideArgumentNameIsChecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class B; virtual function void f(int a); endfunction endclass\n"
       "module m;\n"
       "  class D extends B;\n"
@@ -445,7 +445,7 @@ TEST(VirtualMethodElaboration, ModuleClassOverrideArgumentNameIsChecked) {
 
 TEST(VirtualMethodElaboration, OverrideQualifiersMatchTheOverriddenMethod) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class B;\n"
       "  protected virtual function void f(); endfunction\n"
       "  virtual function void g(); endfunction\n"
@@ -476,7 +476,7 @@ TEST(VirtualMethodElaboration, OverrideQualifiersMatchTheOverriddenMethod) {
 
 TEST(VirtualMethodElaboration, TypedefsMatchTheTypesTheyNameInAnOverride) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "typedef int T;\n"
       "typedef byte B8;\n"
       "class X; endclass\n"
@@ -519,7 +519,7 @@ TEST(VirtualMethodElaboration, TypedefsMatchTheTypesTheyNameInAnOverride) {
 TEST(VirtualMethodElaboration,
      AnOverrideInATypeParameterIsJudgedPerSpecialization) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  virtual function C some_method(int a); return null; endfunction\n"
       "  virtual function void g(int b, int c); endfunction endclass\n"
@@ -566,7 +566,7 @@ TEST(VirtualMethodElaboration,
 
 TEST(VirtualMethodElaboration, AnOverrideIsJudgedAgainstItsOwnScopesBase) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module a;\n"
       "  class K; endclass\n"
       "endmodule\n"
@@ -583,7 +583,7 @@ TEST(VirtualMethodElaboration, AnOverrideIsJudgedAgainstItsOwnScopesBase) {
 
 TEST(VirtualMethodElaboration, OverrideSpecifierRulesHoldInEveryPlace) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package pk;\n"
       "  class B; virtual task t(); endtask function void n(); endfunction "
       "function :final void q(); endfunction endclass\n"
@@ -662,7 +662,7 @@ TEST(VirtualMethodElaboration, OverrideSpecifierRulesHoldInEveryPlace) {
 
 TEST(VirtualMethodElaboration, TaskAndPlaceOverridesMatchTheirBaseSignature) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package pk;\n"
       "  class B;\n"
       "    virtual task t1(int a); endtask\n"
@@ -744,7 +744,7 @@ TEST(VirtualMethodElaboration, TaskAndPlaceOverridesMatchTheirBaseSignature) {
 TEST(VirtualMethodElaboration,
      DISABLED_OverrideWidthsNamingParametersAreCompared) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m #(int W = 4);\n"
       "  localparam int L = 3;\n"
       "  class B;\n"
@@ -816,7 +816,7 @@ TEST(VirtualMethodElaboration,
 
 TEST(VirtualMethodElaboration, DISABLED_OverrideUnpackedDimensionsAreCompared) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "typedef int A4[4];\n"
       "typedef int A5[5];\n"
       "class B;\n"

@@ -52,7 +52,7 @@ TEST(InterfaceClassMethodDefaults, MixedDefaultAndNonDefaultArgsOk) {
 
 TEST(InterfaceClassMethodDefaults, ImplementorMissingDefaultError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo(int a = 5);\n"
       "endclass\n"
@@ -70,7 +70,7 @@ TEST(InterfaceClassMethodDefaults, ImplementorMissingDefaultError) {
 
 TEST(InterfaceClassMethodDefaults, ImplementorAddsUnexpectedDefaultError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo(int a);\n"
       "endclass\n"
@@ -123,7 +123,7 @@ TEST(InterfaceClassMethodDefaults, InheritedInterfaceDefaultArgsOk) {
 
 TEST(InterfaceClassMethodDefaults, MismatchedDefaultValueError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo(int a = 5);\n"
       "endclass\n"
@@ -141,7 +141,7 @@ TEST(InterfaceClassMethodDefaults, MismatchedDefaultValueError) {
 
 TEST(InterfaceClassMethodDefaults, MismatchedSecondDefaultValueError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function int calc(int a = 0, int b = 1);\n"
       "endclass\n"
@@ -160,7 +160,7 @@ TEST(InterfaceClassMethodDefaults, MismatchedSecondDefaultValueError) {
 
 TEST(InterfaceClassMethodDefaults, NonConstantDefaultValueError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo(int a = x);\n"
       "endclass\n"
@@ -189,7 +189,7 @@ TEST(InterfaceClassMethodDefaults, ConstantExpressionDefaultValueOk) {
 
 TEST(InterfaceClassMethodDefaults, SecondImplementorMismatchedDefaultError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function int get(int a = 10);\n"
       "endclass\n"
@@ -228,7 +228,7 @@ TEST(InterfaceClassMethodDefaults, EquivalentConstantExpressionDefaultsOk) {
 TEST(InterfaceClassMethodDefaults,
      ConstantExpressionDefaultValueMismatchError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function int foo(int a = 5);\n"
       "endclass\n"
@@ -286,7 +286,7 @@ TEST(InterfaceClassMethodDefaults, ParameterConstantDefaultOk) {
 
 TEST(InterfaceClassMethodDefaults, LocalparamDefaultValueMismatchError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "localparam int K = 5;\n"
       "interface class IC;\n"
       "  pure virtual function int foo(int a = K);\n"

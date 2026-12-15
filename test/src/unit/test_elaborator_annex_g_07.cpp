@@ -26,7 +26,7 @@ TEST(WeakReferenceStdPackageElaborator, BuiltInClassNeedsNoUserDefinition) {
 
 TEST(WeakReferenceStdPackageElaborator, TypeParameterRejectsNonClassType) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  initial begin\n"
       "    weak_reference #(int) wr;\n"
@@ -40,7 +40,7 @@ TEST(WeakReferenceStdPackageElaborator, TypeParameterRejectsNonClassType) {
 
 TEST(WeakReferenceStdPackageElaborator, TypeParameterRejectsNamedNonClassType) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "typedef enum {A, B} my_enum;\n"
       "module m;\n"
       "  initial begin\n"
@@ -135,7 +135,7 @@ TEST(WeakReferenceStdPackageElaborator, ThePrototypeIsWrittenDown) {
 TEST(WeakReferenceStdPackageElaborator,
      ConstructionsAndCallsAreCheckedAgainstThePrototype) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class my_obj;\n"
       "  int x;\n"
       "endclass\n"
@@ -212,7 +212,7 @@ std::vector<std::string> InEveryScope(const std::string& call) {
 void ExpectReport(const std::string& src, std::string_view at,
                   std::string_view message, std::string_view subclause) {
   ElabFixture f;
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, LineHolding(src, at),
                             subclause))
       << src;

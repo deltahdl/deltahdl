@@ -482,7 +482,7 @@ TEST(ExternalConstraintBlocks, UncompletedImplicitPrototypeHasNoRelations) {
 void ExpectExternalReport(const std::string& src, const std::string& msg,
                           int line) {
   ElabFixture f;
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), msg, line, "18.5.1")) << src;
 }
 
@@ -638,7 +638,7 @@ TEST(ExternalConstraintBlocks,
 TEST(ExternalConstraintBlocks,
      DISABLED_BlocksWithoutPrototypesInAPackageAndAModuleRejected) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package pkg;\n"
       "  class C;\n"
       "    rand int x;\n"

@@ -109,7 +109,7 @@ TEST(InterfaceClassDiamondInheritance, ThreePathDiamondMergesOneCopy) {
 
 TEST(InterfaceClassDiamond, DifferentSpecializationsNotDiamondError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IntfBase #(type T = int);\n"
       "  pure virtual function bit funcBase();\n"
       "endclass\n"
@@ -151,7 +151,7 @@ TEST(InterfaceClassDiamond, DifferentSpecializationsWithOverrideOk) {
 
 TEST(InterfaceClassDiamond, DifferentSpecializationsMethodConflictError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module class_tb;\n"
       "  interface class ibase #(type T = logic);\n"
       "    pure virtual function void fn(T val);\n"
@@ -191,7 +191,7 @@ TEST(InterfaceClassDiamond, SameSpecializationIsDiamondMergesOneCopy) {
 
 TEST(InterfaceClassDiamond, DifferentValueSpecializationsNotDiamondError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IntfBase #(int P = 1);\n"
       "  parameter SIZE = 8;\n"
       "endclass\n"
@@ -231,7 +231,7 @@ TEST(InterfaceClassDiamond, SameValueSpecializationIsDiamondMergesOneCopy) {
 
 TEST(InterfaceClassDiamond, DifferentNamedTypeSpecializationsNotDiamondError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "typedef bit NameA;\n"
       "typedef logic NameB;\n"
       "interface class IntfBase #(type T = int);\n"
@@ -256,7 +256,7 @@ TEST(InterfaceClassDiamond, DifferentNamedTypeSpecializationsNotDiamondError) {
 
 TEST(InterfaceClassDiamond, DifferentSpecializationsInsideAModuleError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  interface class IBase #(type T = int);\n"
       "    pure virtual function void fb();\n"
@@ -299,7 +299,7 @@ TEST(InterfaceClassDiamond, SameSpecializationInsideAModuleOk) {
 TEST(InterfaceClassSpecialization,
      TwoModuleLocalparamArgumentsAreTwoSpecializations) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  localparam int A = 1;\n"
       "  localparam int B = 2;\n"
@@ -348,7 +348,7 @@ TEST(InterfaceClassSpecialization,
 TEST(InterfaceClassSpecialization,
      TwoLocalparamArgumentsAreTwoSpecializations) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "localparam int A = 1;\n"
       "localparam int B = 2;\n"
       "interface class IntfBase #(int P = 1);\n"

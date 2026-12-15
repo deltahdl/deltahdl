@@ -168,7 +168,7 @@ TEST(DistOnRandc, NestedClassRejected) {
 void ExpectDistReport(const std::string& src, const std::string& msg,
                       int line) {
   ElabFixture f;
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), msg, line, "18.5.3")) << src;
 }
 
@@ -309,7 +309,7 @@ TEST(RealDistRange, ASecondRangeWithoutAWeightIsReported) {
 
 TEST(RealDistRange, ClassesInAPackageAndAModuleAreChecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  class C;\n"
       "    rand real a;\n"

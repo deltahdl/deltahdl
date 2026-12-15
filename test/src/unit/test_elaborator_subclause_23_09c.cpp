@@ -9,7 +9,7 @@ namespace {
 
 TEST(UnitScopeSubroutineReads, UndeclaredNameInAUnitFunctionIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "function int f();\n"
       "  int x;\n"
       "  x = undeclared;\n"
@@ -26,7 +26,7 @@ TEST(UnitScopeSubroutineReads, UndeclaredNameInAUnitFunctionIsReported) {
 TEST(UnitScopeSubroutineReads,
      UndeclaredNameInAUnitFunctionsProductionCodeBlockIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "function int f();\n"
       "  int x;\n"
       "  randsequence( main )\n"
@@ -45,7 +45,7 @@ TEST(UnitScopeSubroutineReads,
 
 TEST(UnitScopeSubroutineReads, UndeclaredNameInAPackageFunctionIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  function int f();\n"
       "    int x;\n"

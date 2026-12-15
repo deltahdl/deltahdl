@@ -70,7 +70,7 @@ TEST(InterfaceClassCastingAndRefAssignment,
 
 TEST(InterfaceClassCastingAndRefAssignment, InterfaceClassNewError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -107,7 +107,7 @@ TEST(InterfaceClassCastingAndRefAssignment,
 TEST(InterfaceClassCastingAndRefAssignment,
      AssignUnimplementedHandleToIfaceVarError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -131,7 +131,7 @@ TEST(InterfaceClassCastingAndRefAssignment,
 
 TEST(InterfaceClassCastingAndRefAssignment, InterfaceClassNewDeclInitError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -149,7 +149,7 @@ TEST(InterfaceClassCastingAndRefAssignment, InterfaceClassNewDeclInitError) {
 TEST(InterfaceClassCastingAndRefAssignment,
      InterfaceClassNewModuleScopeDeclInitError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -222,7 +222,7 @@ TEST(InterfaceClassCastingAndRefAssignment,
 
 TEST(InterfaceClassCastingAndRefAssignment, ParamInterfaceClassNewError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class PutImp #(type T = logic);\n"
       "  pure virtual function void put();\n"
       "endclass\n"
@@ -241,7 +241,7 @@ TEST(InterfaceClassCastingAndRefAssignment, ParamInterfaceClassNewError) {
 TEST(InterfaceClassCastingAndRefAssignment,
      InterfaceClassNewInAForkArmIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -262,7 +262,7 @@ TEST(InterfaceClassCastingAndRefAssignment,
 TEST(InterfaceClassCastingAndRefAssignment,
      InterfaceClassNewInAnAssertionPassStmtIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -281,7 +281,7 @@ TEST(InterfaceClassCastingAndRefAssignment,
 TEST(InterfaceClassCastingAndRefAssignment,
      InterfaceClassNewInAnAssertionFailStmtIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -300,7 +300,7 @@ TEST(InterfaceClassCastingAndRefAssignment,
 TEST(InterfaceClassCastingAndRefAssignment,
      InterfaceClassNewInARandcaseItemIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -321,7 +321,7 @@ TEST(InterfaceClassCastingAndRefAssignment,
 TEST(InterfaceClassCastingAndRefAssignment,
      InterfaceClassNewInARandsequenceCodeBlockIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -342,7 +342,7 @@ TEST(InterfaceClassCastingAndRefAssignment,
 TEST(InterfaceClassCastingAndRefAssignment,
      InterfaceClassNewDeclInitInAForkArmIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -362,7 +362,7 @@ TEST(InterfaceClassCastingAndRefAssignment,
 TEST(InterfaceClassCastingAndRefAssignment,
      InterfaceClassNewDeclInitInARandsequenceCodeBlockIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
