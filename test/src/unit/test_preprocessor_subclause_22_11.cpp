@@ -4,9 +4,9 @@
 #include <string_view>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "common/types.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_next_module_directives.h"
@@ -781,25 +781,25 @@ TEST(Preprocessor, EncryptingHalfRefusesALineTheGrammarRejects) {
     std::string src = "`pragma protect begin\n";
     src.append(c.line).append("module m; endmodule\n`pragma protect end\n");
     SourceManager mgr;
-    DiagEngine diag(mgr);
-    std::string envelope = EncryptingRun(src, "k", ProtectKeyList(), &diag,
-                                         mgr.AddFile("<test>", src));
+    GuardedDiagEngine diag(mgr);
+    std::string envelope = EncryptingRun(
+        src, "k", ProtectKeyList(), &diag.Engine(), mgr.AddFile("<test>", src));
     EXPECT_TRUE(ReportedError(diag.Diagnostics(), c.message, 2, "22.11"))
         << c.line;
     EXPECT_EQ(envelope.find(c.stray), std::string::npos) << envelope;
   }
   std::string src = "`pragma protect data_keyowner=\"acme\n";
   SourceManager mgr;
-  DiagEngine diag(mgr);
-  EXPECT_EQ(EncryptingRun(src, "k", ProtectKeyList(), &diag,
+  GuardedDiagEngine diag(mgr);
+  EXPECT_EQ(EncryptingRun(src, "k", ProtectKeyList(), &diag.Engine(),
                           mgr.AddFile("<test>", src)),
             src);
   EXPECT_TRUE(ReportedError(diag.Diagnostics(),
                             "`pragma directive contains an illegal token", 1,
                             "22.11"));
   std::string usage = "`pragma protect `NAMES\n";
-  DiagEngine quiet(mgr);
-  EncryptingRun(usage, "k", ProtectKeyList(), &quiet,
+  GuardedDiagEngine quiet(mgr);
+  EncryptingRun(usage, "k", ProtectKeyList(), &quiet.Engine(),
                 mgr.AddFile("<usage>", usage));
   EXPECT_FALSE(quiet.HasErrors());
 }

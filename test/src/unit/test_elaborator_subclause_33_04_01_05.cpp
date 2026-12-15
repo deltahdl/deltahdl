@@ -12,6 +12,7 @@
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
+#include "fixture_diagnosed.h"
 #include "helpers_config_reports.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
@@ -62,7 +63,7 @@ RtlirModule* BindLeafUnderTop(SourceManager& mgr, Arena& arena,
 TEST(ConfigLiblistClause, UnselectedLiblistFallsBackToParentLibrary) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound =
       BindLeafUnderTop(mgr, arena, diag,
                        BindLeafParams{"config c; design top; endconfig\n",
@@ -74,7 +75,7 @@ TEST(ConfigLiblistClause, UnselectedLiblistFallsBackToParentLibrary) {
 TEST(ConfigLiblistClause, ParentLibraryFallbackTracksParent) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound =
       BindLeafUnderTop(mgr, arena, diag,
                        BindLeafParams{"config c; design top; endconfig\n",
@@ -86,7 +87,7 @@ TEST(ConfigLiblistClause, ParentLibraryFallbackTracksParent) {
 TEST(ConfigLiblistClause, EmptyDefaultLiblistFallsBackToParentLibrary) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindLeafUnderTop(
       mgr, arena, diag,
       BindLeafParams{"config c; design top; default liblist; endconfig\n",
@@ -98,7 +99,7 @@ TEST(ConfigLiblistClause, EmptyDefaultLiblistFallsBackToParentLibrary) {
 TEST(ConfigLiblistClause, ParentLibraryLackingTheCellLeavesItUnbound) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound =
       BindLeafUnderTop(mgr, arena, diag,
                        BindLeafParams{"config c; design top; endconfig\n",
@@ -114,7 +115,7 @@ TEST(ConfigLiblistClause, ParentLibraryLackingTheCellLeavesItUnbound) {
 TEST(ConfigLiblistClause, EmptyInstanceLiblistMeansTheParentsLibrary) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindLeafUnderTop(
       mgr, arena, diag,
       BindLeafParams{"config c; design top; default liblist L2 L1;\n"
@@ -127,7 +128,7 @@ TEST(ConfigLiblistClause, EmptyInstanceLiblistMeansTheParentsLibrary) {
 TEST(ConfigLiblistClause, EmptyCellLiblistMeansTheParentsLibrary) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindLeafUnderTop(
       mgr, arena, diag,
       BindLeafParams{"config c; design top; default liblist L2 L1;\n"
@@ -165,7 +166,7 @@ RtlirDesign* ElaborateCellListDesign(SourceManager& mgr, Arena& arena,
 TEST(ConfigLiblistClause, CellClauseListIsInheritedByTheCellsSubinstances) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* design = ElaborateCellListDesign(
       mgr, arena, diag,
       "  default liblist gateLib rtlLib;\n  cell adder liblist aLib;\n");
@@ -181,7 +182,7 @@ TEST(ConfigLiblistClause, CellClauseListIsInheritedByTheCellsSubinstances) {
 TEST(ConfigLiblistClause, LiblistExcludingAnInterfaceLeavesItUnbound) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   std::string src =
       "interface ifc; endinterface\n"
       "module top; ifc i(); endmodule\n"
@@ -209,7 +210,7 @@ TEST(ConfigLiblistClause, LiblistExcludingAnInterfaceLeavesItUnbound) {
 TEST(ConfigLiblistClause, NoParentLibraryContextSkipsFallback) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound =
       BindLeafUnderTop(mgr, arena, diag,
                        BindLeafParams{"config c; design top; endconfig\n",
@@ -221,7 +222,7 @@ TEST(ConfigLiblistClause, NoParentLibraryContextSkipsFallback) {
 TEST(ConfigLiblistClause, CellClauseSelectsLibraryListForCell) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindLeafUnderTop(
       mgr, arena, diag,
       BindLeafParams{
@@ -234,7 +235,7 @@ TEST(ConfigLiblistClause, CellClauseSelectsLibraryListForCell) {
 TEST(ConfigLiblistClause, SelectedListSearchedInOrderFirstWins) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindLeafUnderTop(
       mgr, arena, diag,
       BindLeafParams{
@@ -247,7 +248,7 @@ TEST(ConfigLiblistClause, SelectedListSearchedInOrderFirstWins) {
 TEST(ConfigLiblistClause, SelectedListOrderDrivesPrecedence) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindLeafUnderTop(
       mgr, arena, diag,
       BindLeafParams{
@@ -260,7 +261,7 @@ TEST(ConfigLiblistClause, SelectedListOrderDrivesPrecedence) {
 TEST(ConfigLiblistClause, SelectedListSkipsLibraryWithoutCell) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindLeafUnderTop(
       mgr, arena, diag,
       BindLeafParams{
@@ -273,7 +274,7 @@ TEST(ConfigLiblistClause, SelectedListSkipsLibraryWithoutCell) {
 TEST(ConfigLiblistClause, DefaultSelectedListSearchedInOrder) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindLeafUnderTop(
       mgr, arena, diag,
       BindLeafParams{
@@ -286,7 +287,7 @@ TEST(ConfigLiblistClause, DefaultSelectedListSearchedInOrder) {
 TEST(ConfigLiblistClause, LiblistInheritedBySubhierarchy) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>",
                          "module leaf; endmodule\n"
                          "module leaf; endmodule\n"
@@ -384,7 +385,7 @@ const RtlirModule* BoundM(const RtlirDesign* design, size_t adder) {
 TEST(ConfigLiblistClause, ACellClauseReplacesAListInheritedFromAnInstance) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* design = ElaborateTwoAdderDesign(mgr, arena, diag,
                                          "  default liblist gateLib rtlLib;\n"
                                          "  instance top.a2 liblist aLib;\n"
@@ -403,7 +404,7 @@ TEST(ConfigLiblistClause,
      AnInstanceClauseNamingTheInstanceOutranksACellClause) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* design = ElaborateTwoAdderDesign(mgr, arena, diag,
                                          "  default liblist gateLib rtlLib;\n"
                                          "  instance top.a2.f1 liblist aLib;\n"
@@ -416,7 +417,7 @@ TEST(ConfigLiblistClause,
 TEST(ConfigLiblistClause, ACellClauseListUnderAnInstanceClauseIsInherited) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* design = ElaborateTwoAdderDesign(mgr, arena, diag,
                                          "  default liblist gateLib rtlLib;\n"
                                          "  instance top.a2 liblist aLib;\n"
@@ -432,7 +433,7 @@ TEST(ConfigLiblistClause, ACellClauseListUnderAnInstanceClauseIsInherited) {
 TEST(ConfigLiblistClause, ACellClauseListHoldingNoCellUnderAnInstanceReports) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   ElaborateTwoAdderDesign(
       mgr, arena, diag,
       "  default liblist gateLib rtlLib;\n"
@@ -471,7 +472,7 @@ RtlirDesign* ElaborateTwoPrimitiveDesign(
 TEST(ConfigLiblistClause, ACellClauseOnAPrimitiveSelectsItsList) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* design = ElaborateTwoPrimitiveDesign(
       mgr, arena, diag,
       "module top; wire y, a; p u(y, a); endmodule\n"
@@ -487,7 +488,7 @@ TEST(ConfigLiblistClause, ACellClauseOnAPrimitiveSelectsItsList) {
 TEST(ConfigLiblistClause, APrimitiveInheritsTheListACellClauseGaveItsParent) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* design = ElaborateTwoPrimitiveDesign(
       mgr, arena, diag,
       "module wrap; wire y, a; p u(y, a); endmodule\n"

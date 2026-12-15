@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_protect_viewport.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
@@ -21,7 +21,7 @@ struct ProtectViewportSyntaxTest : ::testing::Test {
   }
 
   SourceManager mgr_;
-  DiagEngine diag_{mgr_};
+  GuardedDiagEngine diag_{mgr_};
   PreprocConfig config_;
 };
 

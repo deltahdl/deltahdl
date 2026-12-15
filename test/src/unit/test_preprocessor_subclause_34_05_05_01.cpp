@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_region.h"
 #include "helpers_text_lines.h"
@@ -35,7 +35,7 @@ struct ReadSource {
   }
 
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string text;
 
   explicit ReadSource(const std::string& src) {

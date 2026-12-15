@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_envelope_probe.h"
 #include "helpers_keyword_probe.h"
@@ -74,7 +74,7 @@ size_t Occurrences(std::string_view text, std::string_view needle) {
 
 struct ReadBackWithKey {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp;
   std::string text;
 

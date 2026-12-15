@@ -5,7 +5,6 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
@@ -154,7 +153,7 @@ std::string EnvelopeUnderOneKey(const std::string& described,
 
 struct ReadUnderKeys {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string text;
 
   ReadUnderKeys(const std::string& src, const ProtectKeyList& keys) {
@@ -460,6 +459,14 @@ TEST(ProtectDataPublicKeyDecryptionInput,
   ProtectKeyList keys = KeysUnderBothDesignations(kRegionKey, kSecondKey);
   ReadUnderKeys read(EnvelopeReportingADisagreement(described, keys), keys);
   EXPECT_TRUE(read.Holds("module sealed_m"));
+  for (uint32_t line : {10U, 2U, 4U}) {
+    EXPECT_TRUE(ReportedError(
+        read.diag.Diagnostics(),
+        "protect pragma data_public_key and data_keyname designate different "
+        "keys of the data_keyowner in effect",
+        line, "34.5.13"));
+  }
+  EXPECT_EQ(read.diag.ErrorCount(), 3U);
 }
 
 TEST(ProtectDataPublicKeyDecryptionInput,

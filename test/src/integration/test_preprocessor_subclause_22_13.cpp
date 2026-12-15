@@ -4,11 +4,11 @@
 #include <filesystem>
 #include <string>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "driver/cli_options.h"
 #include "driver/protect_license_libraries.h"
 #include "driver/source_units.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_include_test_dir.h"
@@ -130,7 +130,7 @@ static std::string PreprocessedFromTheCommandLine(const std::string& arg) {
   CliOptions opts;
   opts.source_files.push_back(arg);
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   ProtectLicenseLibraries licenses;
   return PreprocessSources(opts, mgr, diag, licenses).source;
 }

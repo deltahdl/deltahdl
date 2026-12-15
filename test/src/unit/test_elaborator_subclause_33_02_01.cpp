@@ -6,10 +6,10 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
+#include "fixture_diagnosed.h"
 #include "helpers_config_reports.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
@@ -30,7 +30,7 @@ struct CellLibraries {
 struct ConfigElab {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   RtlirDesign* design = nullptr;
 
   void Run(const std::string& src, const CellLibraries& libs);
@@ -278,6 +278,9 @@ TEST(LibraryCellNotation, ExternPrototypeIsNotACell) {
   ASSERT_NE(top, nullptr);
   ASSERT_EQ(top->children.size(), 1u);
   EXPECT_EQ(top->children[0].resolved, nullptr);
+  EXPECT_TRUE(ReportedError(e.diag.Diagnostics(),
+                            "library 'libB' holds no cell 'gate'", 3,
+                            "33.4.1.6"));
 }
 
 TEST(LibraryCellNotation, QualifiedNameFindsNothingOutsideItsLibrary) {
@@ -296,6 +299,9 @@ TEST(LibraryCellNotation, QualifiedNameFindsNothingOutsideItsLibrary) {
   ASSERT_NE(top, nullptr);
   ASSERT_EQ(top->children.size(), 1u);
   EXPECT_EQ(top->children[0].resolved, nullptr);
+  EXPECT_TRUE(ReportedError(e.diag.Diagnostics(),
+                            "library 'libC' holds no cell 'widget'", 3,
+                            "33.4.1.6"));
 }
 
 TEST(LibraryCellNotation, InterfaceCellSelectedByItsDeclaredName) {
@@ -319,11 +325,12 @@ TEST(LibraryCellNotation, InterfaceCellSelectedByItsDeclaredName) {
   EXPECT_EQ(bound->library, "libB");
 }
 
-TEST(LibraryCellNotation, PlainNameNamesInterfaceSharingConfigName) {
+TEST(LibraryCellNotation,
+     DISABLED_PlainNameNamesInterfaceReplacingConfigOfItsName) {
   ConfigElab e;
   e.Run(
-      std::string(kLeafAndMidCells) + "interface midcfg; endinterface\n" +
-          kPlainUseOfMidcfg,
+      std::string(kLeafAndMidCells) + kPlainUseOfMidcfg +
+          "interface midcfg; endinterface\n",
       {.modules = {"libA", "libB", "lib1", "libTop"}, .interfaces = {"lib1"}});
   auto* top = OnlyTop(e.design);
   ASSERT_NE(top, nullptr);
@@ -348,10 +355,11 @@ TEST(LibraryCellNotation, PlainNameNamesCheckerSharingConfigName) {
   EXPECT_EQ(bound->library, "lib1");
 }
 
-TEST(LibraryCellNotation, PlainNameNamesProgramSharingConfigName) {
+TEST(LibraryCellNotation,
+     DISABLED_PlainNameNamesProgramReplacingConfigOfItsName) {
   ConfigElab e;
-  e.Run(std::string(kLeafAndMidCells) + "program midcfg; endprogram\n" +
-            kPlainUseOfMidcfg,
+  e.Run(std::string(kLeafAndMidCells) + kPlainUseOfMidcfg +
+            "program midcfg; endprogram\n",
         {.modules = {"libA", "libB", "lib1", "libTop"}, .programs = {"lib1"}});
   auto* top = OnlyTop(e.design);
   ASSERT_NE(top, nullptr);

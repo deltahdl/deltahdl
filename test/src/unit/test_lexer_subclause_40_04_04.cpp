@@ -3,8 +3,8 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_fsm_pragma_lexing.h"
 #include "helpers_lex_all.h"
 #include "lexer/lexer.h"
@@ -35,7 +35,7 @@ TEST(FsmNextStatePragmaLexing, NextStateSignalSpecifiedByEnumPragma) {
   EXPECT_TRUE(pragmas[1].signal.empty());
 
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", kSrc);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   auto tokens = LexAll(lexer);

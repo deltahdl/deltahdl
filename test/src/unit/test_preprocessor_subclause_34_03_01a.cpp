@@ -5,8 +5,8 @@
 #include <string_view>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
@@ -73,7 +73,7 @@ std::string OneBlock(std::string_view src) {
 
 struct ReadBack {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp;
   std::string text;
 
@@ -358,14 +358,14 @@ TEST(EnvelopeEncryption, AnEnvelopeFormedHereOpensAgainUnderTheSameKey) {
 
 TEST(EnvelopeEncryption, ARegionWithNoKeyIsReportedWhereItOpens) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   const std::string kSource =
       "module m;\n"
       "`pragma protect begin\n"
       "  initial x = 1;\n"
       "`pragma protect end\n"
       "endmodule\n";
-  std::string out = EncryptingRun(kSource, "", ProtectKeyList(), &diag,
+  std::string out = EncryptingRun(kSource, "", ProtectKeyList(), &diag.Engine(),
                                   mgr.AddFile("<test>", kSource));
   EXPECT_EQ(out, kSource);
   EXPECT_TRUE(ReportedError(diag.Diagnostics(),
@@ -379,7 +379,7 @@ TEST(EnvelopeEncryption, TheKeywordScopeCarriesFromOneTextToTheNext) {
   ProtectKeyList keys;
   keys.Add({"acme", "k1", "acme-key-one"});
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   EnvelopeEncryptor encryptor("", keys, diag);
   const std::string kNames =
       "`pragma protect data_keyowner=\"acme\", data_keyname=\"k1\"\n";
@@ -397,7 +397,7 @@ TEST(EnvelopeEncryption, TheKeywordScopeCarriesFromOneTextToTheNext) {
 
 TEST(EnvelopeEncryption, ARegionOpenedInOneTextClosesInTheNext) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   EnvelopeEncryptor encryptor("exchange", ProtectKeyList(), diag);
   const std::string kOpens = "`pragma protect begin\n  initial secret = 1;\n";
   const std::string kCloses =
@@ -414,7 +414,7 @@ TEST(EnvelopeEncryption, ARegionOpenedInOneTextClosesInTheNext) {
 
 TEST(EnvelopeEncryption, ARegionLeftOpenGoesBackWhenTheRunFinishes) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   EnvelopeEncryptor encryptor("exchange", ProtectKeyList(), diag);
   const std::string kOpens = "`pragma protect begin\n  initial secret = 1;\n";
   EXPECT_EQ(encryptor.Encrypt(kOpens, mgr.AddFile("a.sv", kOpens)), "");

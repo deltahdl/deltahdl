@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <utility>
 
 #include "fixture_evaluator.h"
 #include "fixture_mapped_unit.h"
@@ -16,6 +17,7 @@
 #include "helpers_preprocessor_directive_run.h"
 #include "helpers_read_under_keys.h"
 #include "lexer/token.h"
+#include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
 
 using namespace delta;
@@ -109,6 +111,18 @@ TEST(GuardedSources, ASealingReportTheCaseDoesNotExpectFailsIt) {
   EXPECT_NONFATAL_FAILURE(
       EncryptingRunThatReports(kRegion, "", ProtectKeyList(), {}),
       "diag.ErrorCount()");
+}
+
+void ReadAnEnvelopeUnderItsOwnKey() {
+  PreprocConfig config;
+  config.protect_key = "key";
+  EXPECT_FALSE(StaysSealedUnder(EncryptingRun(kRegion, "key"),
+                                std::move(config), "module m"));
+}
+
+TEST(GuardedSources, AnEnvelopeExpectedSealedThatOpensFailsTheCase) {
+  EXPECT_NONFATAL_FAILURE(ReadAnEnvelopeUnderItsOwnKey(),
+                          "data block cannot be decrypted");
 }
 
 TEST(GuardedSources, AnEnvelopeThatOpensIsNotSealed) {

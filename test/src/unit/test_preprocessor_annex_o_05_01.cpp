@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_directives.h"
 #include "helpers_reported_error.h"
@@ -54,18 +54,18 @@ std::string ExpectedInput(std::string_view key_method) {
 
 struct Sending {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string envelope;
 
   explicit Sending(const std::string& src) {
-    envelope = EncryptingRun(src, "", RecipientsKeys(), &diag,
+    envelope = EncryptingRun(src, "", RecipientsKeys(), &diag.Engine(),
                              mgr.AddFile("<sender>", src));
   }
 };
 
 bool Opens(const std::string& envelope, const ProtectKeyList& keys) {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   PreprocConfig config;
   config.protect_keys = keys;
   Preprocessor pp(mgr, diag, config);
@@ -102,7 +102,7 @@ TEST(DigitalEnvelopeInput, TheExpectedPragmasFormAnEnvelopeTheRecipientOpens) {
   EXPECT_TRUE(Holds(run.envelope, "`pragma protect key_method=\"des-cbc\"\n"));
   EXPECT_FALSE(Holds(run.envelope, "result = 42"));
   EXPECT_TRUE(Opens(run.envelope, RecipientsKeys()));
-  EXPECT_FALSE(Opens(run.envelope, ProtectKeyList()));
+  EXPECT_TRUE(StaysSealedUnder(run.envelope, PreprocConfig{}, "result = 42"));
 }
 
 TEST(DigitalEnvelopeInput, AKeyMethodThisToolDoesNotProvideIsReported) {

@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
@@ -22,7 +22,7 @@ struct ProtectDigestPublicKeySyntaxTest : ::testing::Test {
   }
 
   SourceManager mgr_;
-  DiagEngine diag_{mgr_};
+  GuardedDiagEngine diag_{mgr_};
   PreprocConfig config_;
 };
 
@@ -72,7 +72,7 @@ PreprocConfig HoldingVeritasKeys() {
 
 struct ReadDigestPublicKey {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp{mgr, diag, HoldingVeritasKeys()};
   std::string text;
 

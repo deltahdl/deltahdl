@@ -5,8 +5,8 @@
 #include <string_view>
 #include <utility>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
@@ -80,7 +80,7 @@ ProtectKeyList TheEntitysKey() {
 
 struct Read {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
 
   explicit Read(const std::string& src) {
     Preprocessor pp(mgr, diag, PreprocConfig{});
@@ -172,7 +172,7 @@ TEST(ProtectKeyKeyownerDescription, TheEntityAndTheNameOpenTheKeyBlock) {
       Region(NamesEntity(kEntity) + Writes("key_keyname", kKeyName)), {},
       TheEntitysKey());
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   PreprocConfig config;
   config.protect_keys = TheEntitysKey();
   Preprocessor pp(mgr, diag, std::move(config));
@@ -188,12 +188,13 @@ TEST(ProtectKeyKeyownerDescription, AnotherEntityHoldingTheKeyReachesNothing) {
   ProtectKeyList held;
   held.Add(KeyOf(kOtherEntity, kKeyName, kEntityKey));
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   PreprocConfig config;
   config.protect_keys = held;
   Preprocessor pp(mgr, diag, std::move(config));
   std::string text = pp.Preprocess(mgr.AddFile("<test>", envelope));
   EXPECT_FALSE(Holds(text, kSealedDesign)) << text;
+  EXPECT_TRUE(ReportsTheDataBlockSealed(diag.Diagnostics(), envelope));
 }
 
 }  // namespace

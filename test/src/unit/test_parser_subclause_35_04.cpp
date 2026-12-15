@@ -3,8 +3,8 @@
 #include <string>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_parser.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
@@ -125,7 +125,7 @@ TEST(DpiGlobalNameParsing, EscapedNameStartingWithDigitIsRejected) {
                          "module m;\n"
                          "  import \"DPI-C\" \\1bad = function void f();\n"
                          "endmodule\n");
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   Parser parser(lexer, arena, diag);
   parser.Parse();

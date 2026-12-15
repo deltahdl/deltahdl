@@ -4,6 +4,7 @@
 
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
+#include "fixture_diagnosed.h"
 #include "fixture_parser.h"
 #include "fixture_program.h"
 #include "helpers_reported_error.h"
@@ -379,7 +380,7 @@ TEST(FunctionDeclParsing, DpiSpecStringInvalidIsError) {
                          "module m;\n"
                          "  import \"DPI-Q\" function void foo();\n"
                          "endmodule\n");
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   Parser parser(lexer, arena, diag);
   parser.Parse();
@@ -408,7 +409,7 @@ TEST(FunctionDeclParsing, DpiCanonicalStringEmitsNoWarning) {
                          "module m;\n"
                          "  import \"DPI-C\" function void foo();\n"
                          "endmodule\n");
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   Parser parser(lexer, arena, diag);
   parser.Parse();
@@ -423,7 +424,7 @@ TEST(FunctionDeclParsing, DpiImportRefArgumentIsError) {
                          "module m;\n"
                          "  import \"DPI-C\" function void f(ref int x);\n"
                          "endmodule\n");
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   Parser parser(lexer, arena, diag);
   parser.Parse();
@@ -439,7 +440,7 @@ TEST(FunctionDeclParsing, DpiCIdentifierWithDollarIsError) {
                          "module m;\n"
                          "  import \"DPI-C\" foo$bar = function void f();\n"
                          "endmodule\n");
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   Parser parser(lexer, arena, diag);
   parser.Parse();
@@ -455,7 +456,7 @@ TEST(FunctionDeclParsing, DpiExportCIdentifierWithDollarIsError) {
                          "module m;\n"
                          "  export \"DPI-C\" foo$bar = function sv_f;\n"
                          "endmodule\n");
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   Parser parser(lexer, arena, diag);
   parser.Parse();
@@ -610,7 +611,7 @@ void ExpectTwoDpiPropertiesReported(const std::string& properties) {
       mgr.AddFile("<test>", "module m;\n  import \"DPI-C\" " + properties +
                                 " function int f();\n"
                                 "endmodule\n");
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   Parser parser(lexer, arena, diag);
   parser.Parse();

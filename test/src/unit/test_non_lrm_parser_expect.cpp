@@ -6,6 +6,7 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
@@ -24,7 +25,7 @@ namespace {
 struct ExpectFixture {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   uint32_t file_id = mgr.AddFile("m.sv", "module m;\n");
   Lexer lexer{mgr.FileContent(file_id), file_id, diag};
   Parser parser{lexer, arena, diag};
@@ -39,7 +40,7 @@ TEST(ExpectWithASubclause, ReportsTheSubclauseTheCallerGave) {
   f.ExpectSemicolon(Subclause("23.2.2"));
 
   ASSERT_EQ(f.diag.Diagnostics().size(), 1u);
-  EXPECT_EQ(f.diag.Diagnostics().front().subclause, "23.2.2");
+  EXPECT_EQ(f.diag.Diagnostics().First().subclause, "23.2.2");
 }
 
 TEST(ExpectWithASubclause, MessageIsUnchanged) {
@@ -50,8 +51,8 @@ TEST(ExpectWithASubclause, MessageIsUnchanged) {
 
   ASSERT_EQ(named.diag.Diagnostics().size(), 1u);
   ASSERT_EQ(unnamed.diag.Diagnostics().size(), 1u);
-  EXPECT_EQ(named.diag.Diagnostics().front().message,
-            unnamed.diag.Diagnostics().front().message);
+  EXPECT_EQ(named.diag.Diagnostics().First().message,
+            unnamed.diag.Diagnostics().First().message);
 }
 
 TEST(ExpectStatingNoRuleOfTheStandard, RecordsAnEmptySubclause) {
@@ -59,7 +60,7 @@ TEST(ExpectStatingNoRuleOfTheStandard, RecordsAnEmptySubclause) {
   f.ExpectSemicolon(Subclause::None());
 
   ASSERT_EQ(f.diag.Diagnostics().size(), 1u);
-  EXPECT_EQ(f.diag.Diagnostics().front().subclause, "");
+  EXPECT_EQ(f.diag.Diagnostics().First().subclause, "");
 }
 
 TEST(ExpectNamingTheTokenItFound, ReportNamesTheKeywordItFound) {

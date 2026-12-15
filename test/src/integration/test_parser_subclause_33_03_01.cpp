@@ -11,9 +11,9 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_reported_error.h"
 #include "helpers_temp_file.h"
@@ -413,7 +413,7 @@ TEST(LibraryMapSourcePath, SourceWhosePathCannotBeResolvedIsReported) {
   ScratchMapDir tmp;
   const std::string kSource = LinkToItself(tmp.dir / "top.v").string();
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   Arena arena;
   const uint32_t kText = mgr.AddFile("top.v", "\nmodule top;\nendmodule\n");
   Lexer lexer(mgr.FileContent(kText), kText, diag);

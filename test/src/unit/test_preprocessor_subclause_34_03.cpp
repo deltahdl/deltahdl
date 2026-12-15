@@ -6,8 +6,8 @@
 #include <string_view>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
@@ -24,7 +24,7 @@ constexpr std::string_view kStrangerKey = "not-the-authors-key";
 
 struct ReadWithKey {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string text;
 
   ReadWithKey(const std::string& src, std::string_view key) {

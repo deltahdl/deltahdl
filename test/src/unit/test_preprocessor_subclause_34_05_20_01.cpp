@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
@@ -21,7 +21,7 @@ struct ProtectDigestDecryptKeySyntaxTest : ::testing::Test {
   }
 
   SourceManager mgr_;
-  DiagEngine diag_{mgr_};
+  GuardedDiagEngine diag_{mgr_};
   PreprocConfig config_;
 };
 
@@ -78,7 +78,7 @@ std::string EnvelopeCarrying(const std::string& described) {
 
 struct ReadEnvelope {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
 
   explicit ReadEnvelope(const std::string& src) {
     Preprocessor pp(mgr, diag, PreprocConfig{});

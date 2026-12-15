@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_simulator.h"
 #include "helpers_assert_control_runs.h"
 #include "simulator/lowerer.h"
@@ -19,7 +19,7 @@ TEST(ProgramSim, ReactiveContextFlag) {
   SourceManager mgr;
   Arena arena;
   Scheduler scheduler{arena};
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   SimContext ctx{scheduler, arena, diag};
 
   EXPECT_FALSE(ctx.IsReactiveContext());

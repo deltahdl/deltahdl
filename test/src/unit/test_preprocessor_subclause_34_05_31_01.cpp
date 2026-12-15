@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_keyword_probe.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
@@ -20,7 +20,7 @@ struct ProtectResetSyntaxTest : ::testing::Test {
   }
 
   SourceManager mgr_;
-  DiagEngine diag_{mgr_};
+  GuardedDiagEngine diag_{mgr_};
   PreprocConfig config_;
 };
 

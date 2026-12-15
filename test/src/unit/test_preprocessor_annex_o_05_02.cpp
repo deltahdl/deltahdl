@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_directives.h"
 #include "helpers_protect_license.h"
@@ -78,7 +78,7 @@ std::string BlockBeneath(std::string_view envelope, std::string_view block) {
 
 std::string TheRecipientGets(const std::string& envelope) {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   PreprocConfig config;
   config.protect_keys = RecipientsKeys();
   config.ask_license = GrantingEveryLicence();

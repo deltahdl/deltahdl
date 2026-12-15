@@ -3,8 +3,8 @@
 #include <string>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "lexer/lexer.h"
 #include "parser/ast_class.h"
 #include "parser/ast_design.h"
@@ -20,7 +20,7 @@ namespace {
 struct ParseFixture {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
 };
 
 static CompilationUnit* ParseSrc(const std::string& src, ParseFixture& f) {

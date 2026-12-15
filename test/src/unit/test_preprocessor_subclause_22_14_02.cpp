@@ -2,8 +2,8 @@
 
 #include <string>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "helpers_lex_all.h"
 #include "helpers_reported_error.h"
@@ -25,7 +25,7 @@ constexpr const char* kWordsAddedAfterVerilog1995[] = {
 
 TokenKind KindOfWordIn(const std::string& src, const std::string& word) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<preprocessed>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
   for (const auto& tok : LexAll(lexer)) {

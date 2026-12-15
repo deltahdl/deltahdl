@@ -4,8 +4,8 @@
 #include <string_view>
 #include <unordered_set>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_lexer.h"
 #include "helpers_lex_all.h"
 #include "helpers_reported_error.h"
@@ -241,7 +241,7 @@ TEST(LexicalConventionLexing, NonPrintableCharacterNames5_6_1) {
 
 TEST(LexicalConventionLexing, RecordsTheEscapedIdentifiersHoldingAPeriod) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", "\\a.b \\cd x.y \\e.f.g ");
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   LexAll(lexer);

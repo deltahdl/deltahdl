@@ -5,8 +5,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
@@ -76,7 +76,7 @@ std::string TheEnvelope() {
 
 std::string Produced(const std::string& envelope, const ProtectKeyList& keys) {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   PreprocConfig config;
   config.protect_keys = keys;
   Preprocessor pp(mgr, diag, config);
@@ -116,7 +116,7 @@ TEST(DigitalEnvelopes, EachRecipientOpensTheOneEnvelopeWithItsOwnKey) {
   EXPECT_TRUE(
       Holds(Produced(envelope, Keys({kVendor})), "initial result = 42;"));
   EXPECT_TRUE(Holds(Produced(envelope, Keys({kUser})), "initial result = 42;"));
-  EXPECT_FALSE(Holds(Produced(envelope, ProtectKeyList()), "result = 42"));
+  EXPECT_TRUE(StaysSealedUnder(envelope, PreprocConfig{}, "result = 42"));
 }
 
 TEST(DigitalEnvelopes,

@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_keyword_probe.h"
 #include "preprocessor/preprocessor.h"
 
@@ -19,7 +19,7 @@ struct ProtectDataDecryptKeySyntaxTest : ::testing::Test {
   }
 
   SourceManager mgr_;
-  DiagEngine diag_{mgr_};
+  GuardedDiagEngine diag_{mgr_};
   PreprocConfig config_;
 };
 
@@ -66,7 +66,7 @@ TEST(ProtectDataDecryptKeySyntax, ALongerNameOpeningWithItIsADifferentName) {
 
 TEST(ProtectDataDecryptKeySyntax, TheKeywordCarryingAValueSpeaksForNoLine) {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp(mgr, diag, PreprocConfig{});
   std::string read = pp.Preprocess(
       mgr.AddFile("<test>",

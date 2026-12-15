@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_protect_region.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
@@ -43,7 +43,7 @@ std::string PreviouslyProtected(const std::string& enclosed) {
 
 struct ReadUnderRegionKeys {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string text;
 
   explicit ReadUnderRegionKeys(const std::string& src) {

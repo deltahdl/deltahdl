@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
@@ -62,7 +62,7 @@ PreprocConfig ReadingKey(std::string_view key) {
 
 struct ReadSource {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp;
   std::string text;
 
@@ -241,10 +241,8 @@ TEST(ProtectEndEncryptionOutput, WithNoKeyTheExpressionStandsAsWritten) {
 
 TEST(ProtectEndEncryptionOutput, TheUnreplacedWordSurvivesTheReadingItself) {
   std::string src = Region(kSealedDesign);
-  SourceManager mgr;
-  DiagEngine diag(mgr);
-  EXPECT_EQ(EncryptingRun(src, "", ProtectKeyList(), &diag,
-                          mgr.AddFile("<test>", src)),
+  EXPECT_EQ(EncryptingRunThatReports(src, "", ProtectKeyList(),
+                                     {RegionLeftUnencrypted(1)}),
             src);
 }
 

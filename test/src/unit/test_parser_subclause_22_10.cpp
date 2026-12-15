@@ -5,6 +5,7 @@
 
 #include "common/diagnostic.h"
 #include "fixture_parser.h"
+#include "fixture_recorded_run.h"
 #include "lexer/lexer.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
@@ -27,7 +28,7 @@ ParseResult ParseAndTagCells(const std::string& src) {
   Parser parser(lexer, result.arena, diag);
   result.cu = parser.Parse();
   MarkCellModules(result.cu, preproc.CellModuleNames());
-  result.has_errors = diag.HasErrors();
+  RecordDiagnostics(diag, result);
   return result;
 }
 

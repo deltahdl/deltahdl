@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_scratch_dir.h"
 #include "simulator/foreign_code.h"
 #include "simulator/shared_library.h"
@@ -34,7 +34,7 @@ TEST(LoadedApplicationStartupRoutines, AreCalledWhenTheLibraryLoads) {
   const std::string kLibrary =
       BuiltLibrary(scratch, "deltahdl_startup_app", kStartupLibrary);
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   ASSERT_TRUE(ForeignCodeLoadLibraries({}, {kLibrary}, diag));
   auto* count =
       reinterpret_cast<int (*)()>(GlobalSymbol("deltahdl_startup_count"));
@@ -47,7 +47,7 @@ TEST(LoadedApplicationStartupRoutines, ALibraryWithoutTheArrayLoadsAsBefore) {
   const std::string kLibrary =
       BuiltLibrary(scratch, "deltahdl_plain_app", kPlainLibrary);
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   EXPECT_TRUE(ForeignCodeLoadLibraries({}, {kLibrary}, diag));
   EXPECT_TRUE(diag.Diagnostics().empty());
 }

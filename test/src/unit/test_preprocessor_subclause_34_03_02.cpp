@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
@@ -26,7 +26,7 @@ constexpr std::string_view kSealedBlockAnnouncement =
 
 struct ProducedText {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string text;
 
   ProducedText(const std::string& src, std::string_view key) {

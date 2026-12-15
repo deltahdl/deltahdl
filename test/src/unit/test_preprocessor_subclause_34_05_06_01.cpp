@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_protect_region.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
@@ -20,7 +20,7 @@ struct ProtectedTest : ::testing::Test {
   }
 
   SourceManager mgr_;
-  DiagEngine diag_{mgr_};
+  GuardedDiagEngine diag_{mgr_};
   PreprocConfig config_;
 };
 
@@ -75,7 +75,7 @@ TEST(ProtectAuthorInfoSyntax,
      AListWithNothingDocumentedBeforeItDocumentsNothing) {
   std::string listed = Documents("(team=\"Acme IP Group\", revision=\"3\")");
   SourceManager files;
-  DiagEngine reports{files};
+  GuardedDiagEngine reports{files};
   Preprocessor reading{files, reports, PreprocConfig{}};
   reading.Preprocess(files.AddFile("<test>", listed));
   EXPECT_FALSE(reports.HasErrors());

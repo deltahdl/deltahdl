@@ -1,9 +1,9 @@
 #include <gtest/gtest.h>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
+#include "fixture_diagnosed.h"
 #include "fixture_elaborator.h"
 #include "helpers_param_value.h"
 #include "helpers_reported_error.h"
@@ -25,7 +25,7 @@ TEST(NameSpaceElaboration, DistinctNamesInModuleScope) {
 TEST(NameSpaceElaboration, SameNameDifferentModulesElab) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>",
                          "module a; logic data; endmodule\n"
                          "module b; logic data; endmodule\n");

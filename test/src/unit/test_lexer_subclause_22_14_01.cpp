@@ -6,8 +6,8 @@
 #include <string_view>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "helpers_lex_all.h"
 #include "lexer/lexer.h"
@@ -24,7 +24,7 @@ std::vector<TokenKind> PreprocessAndLexKinds(
   EXPECT_FALSE(f.diag.HasErrors());
 
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<preprocessed>", out);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
   auto tokens = LexAll(lexer);
@@ -118,7 +118,7 @@ TEST(KeywordVersionExampleLexing, RegionDoesNotReachBackOverEarlierSource) {
   EXPECT_FALSE(f.diag.HasErrors());
 
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<preprocessed>", out);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
   auto tokens = LexAll(lexer);
@@ -141,7 +141,7 @@ TEST(KeywordVersionExampleLexing, DeclarationsKeepTheLineTheyWereWrittenOn) {
   EXPECT_FALSE(f.diag.HasErrors());
 
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<preprocessed>", out);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
   auto tokens = LexAll(lexer);

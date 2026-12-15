@@ -7,8 +7,8 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_mapped_unit.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
@@ -20,7 +20,7 @@ namespace {
 
 struct ParsedMap {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Arena arena;
   CompilationUnit* cu = nullptr;
 

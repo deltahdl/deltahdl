@@ -3,8 +3,8 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_fsm_pragma_lexing.h"
 #include "helpers_lex_all.h"
 #include "helpers_reported_error.h"
@@ -26,7 +26,7 @@ struct FsmPartSelectInfo {
 std::vector<FsmPartSelectInfo> CollectPartSelectPragmas(
     const std::string& src) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   LexAll(lexer);
@@ -46,7 +46,7 @@ struct FsmConcatInfo {
 
 std::vector<FsmConcatInfo> CollectConcatPragmas(const std::string& src) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   LexAll(lexer);
@@ -188,7 +188,7 @@ TEST(FsmOneLineCommentPragmaLexing,
       "endmodule\n";
 
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", kSrc);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   LexAll(lexer);

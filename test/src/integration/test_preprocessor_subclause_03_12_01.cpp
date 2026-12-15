@@ -9,13 +9,13 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "driver/cli_options.h"
 #include "driver/protect_license_libraries.h"
 #include "driver/source_units.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
+#include "fixture_diagnosed.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 #include "helpers_rtlir_lookup.h"
@@ -41,7 +41,7 @@ TEST(CompilationUnitPreprocessing, IncludeDirectiveContentBecomesPartOfCu) {
 
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile((dir / "top.sv").string(),
                          "`include \"shared.svh\"\nmodule m; endmodule\n");
   Preprocessor preproc(mgr, diag, {});
@@ -185,7 +185,7 @@ static std::vector<std::string> ModuleNamesOfEachUnit(
     opts.source_files.push_back(path.string());
   }
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   ProtectLicenseLibraries licenses;
   Arena arena;
   auto parsed = ParseSeparateUnits(opts, mgr, diag, licenses, arena);

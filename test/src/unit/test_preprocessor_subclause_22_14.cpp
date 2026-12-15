@@ -5,8 +5,8 @@
 #include <utility>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "helpers_lex_all.h"
 #include "helpers_preprocessed_token_kinds.h"
@@ -158,7 +158,7 @@ TEST(KeywordVersionPreprocessing, ResetallDoesNotAffectKeywordVersion) {
   EXPECT_FALSE(f.diag.HasErrors());
 
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", out);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
   auto tokens = LexAll(lexer);
@@ -197,7 +197,7 @@ TEST(KeywordVersionPreprocessing, LexerSeesKeywordAfterEndKeywords) {
   EXPECT_FALSE(f.diag.HasErrors());
 
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", out);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
   auto tokens = LexAll(lexer);
@@ -617,7 +617,7 @@ TEST(KeywordVersionPreprocessing, VersionDoesNotChangeOtherTokens) {
 
   auto kinds = [](const std::string& src) {
     SourceManager mgr;
-    DiagEngine diag(mgr);
+    GuardedDiagEngine diag(mgr);
     auto fid = mgr.AddFile("<test>", src);
     Lexer lexer(mgr.FileContent(fid), fid, diag,
                 TextOrigin::kPreprocessorOutput);

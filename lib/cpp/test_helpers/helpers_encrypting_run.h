@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/diagnostic.h"
@@ -12,6 +13,7 @@
 #include "fixture_diagnosed.h"
 #include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
+#include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
 #include "preprocessor/protect_keywords.h"
 #include "preprocessor/protect_processing.h"
@@ -104,6 +106,16 @@ inline ::testing::AssertionResult ReportsTheDataBlockSealed(
       diags,
       "protect pragma data block cannot be decrypted with the key supplied",
       LineHolding(envelope, "`pragma protect data_block") + 1, "34.3.2");
+}
+
+inline bool StaysSealedUnder(const std::string& envelope, PreprocConfig config,
+                             std::string_view cleartext) {
+  SourceManager mgr;
+  GuardedDiagEngine diag(mgr);
+  Preprocessor pp(mgr, diag, std::move(config));
+  const std::string kText = pp.Preprocess(mgr.AddFile("<envelope>", envelope));
+  EXPECT_TRUE(ReportsTheDataBlockSealed(diag.Diagnostics(), envelope));
+  return kText.find(cleartext) == std::string::npos;
 }
 
 inline bool OpenProtectedBlock(std::string_view text, std::string_view key,

@@ -4,8 +4,8 @@
 #include <utility>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_lex_all.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
@@ -22,7 +22,7 @@ struct ConcatPragmaInfo {
 
 std::vector<ConcatPragmaInfo> CollectConcatPragmas(const std::string& src) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   LexAll(lexer);
@@ -91,7 +91,7 @@ TEST(FsmConcatPragmaLexing, UnclosedBraceIsNotRecognized) {
 
 TEST(FsmConcatPragmaLexing, ConcatIsSeparateFromOtherFsmPragmas) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   const std::string kSrc = "/* tool state_vector {hi, lo} my_fsm enum e */";
   auto fid = mgr.AddFile("<test>", kSrc);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
@@ -126,7 +126,7 @@ void ExpectSelectReported(const std::string& member, bool one_line) {
       "endmodule\n";
 
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", kSrc);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   LexAll(lexer);
@@ -150,7 +150,7 @@ TEST(FsmConcatPragmaLexing, BitSelectMemberIsReportedInEitherCommentForm) {
 
 TEST(FsmConcatPragmaLexing, NothingIsReportedWhereNoSelectWasWritten) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>",
                          "/* tool state_vector {hi lo} my_fsm enum e */\n"
                          "/* an ordinary comment */\n");

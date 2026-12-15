@@ -9,9 +9,9 @@
 #include <system_error>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "common/types.h"
+#include "fixture_diagnosed.h"
 #include "fixture_file_size_limit.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_captured_output.h"
@@ -142,7 +142,7 @@ TEST(SeparateCompilationTool, AllCellKindsRoundTrip) {
 
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   CompilationUnit target;
   ASSERT_TRUE(PrecompiledLibrary::Load(path, target, mgr, arena, diag));
   ASSERT_FALSE(diag.HasErrors());
@@ -168,7 +168,7 @@ TEST(SeparateCompilationTool, LoadRejectsAlienFile) {
 
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   CompilationUnit target;
   EXPECT_FALSE(PrecompiledLibrary::Load(path, target, mgr, arena, diag));
 }
@@ -178,7 +178,7 @@ TEST(SeparateCompilationTool, LoadFailsForMissingFile) {
   auto path = tmp.dir / "does_not_exist.dpl";
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   CompilationUnit target;
   EXPECT_FALSE(PrecompiledLibrary::Load(path, target, mgr, arena, diag));
 }
@@ -197,7 +197,7 @@ TEST(SeparateCompilationTool, MultipleLibrariesPreserveTagsIndependently) {
 
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   CompilationUnit target;
   ASSERT_TRUE(PrecompiledLibrary::Load(path, target, mgr, arena, diag));
   ASSERT_FALSE(diag.HasErrors());
@@ -214,7 +214,7 @@ TEST(SeparateCompilationTool, LoadFailsOnTruncatedChunk) {
 
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   CompilationUnit target;
   EXPECT_FALSE(PrecompiledLibrary::Load(path, target, mgr, arena, diag));
 }
@@ -233,7 +233,7 @@ TEST(SeparateCompilationTool, RecompiledCellReplacesTheEarlierOne) {
 
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   CompilationUnit target;
   ASSERT_TRUE(PrecompiledLibrary::Load(path, target, mgr, arena, diag));
   ASSERT_EQ(target.modules.size(), 3u);
@@ -265,7 +265,7 @@ TEST(SeparateCompilationTool, LoadAppliesTheRecordedDirectiveState) {
 
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   CompilationUnit target;
   ASSERT_TRUE(PrecompiledLibrary::Load(path, target, mgr, arena, diag));
   ASSERT_EQ(target.modules.size(), 1u);
@@ -295,7 +295,7 @@ TEST(SeparateCompilationTool, LoadKeepsARealDefaultDecayTimeExact) {
 
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   CompilationUnit target;
   ASSERT_TRUE(PrecompiledLibrary::Load(path, target, mgr, arena, diag));
   ASSERT_EQ(target.modules.size(), 1u);
@@ -320,7 +320,7 @@ TEST(SeparateCompilationTool, LoadFailsOnARecordCutInsideTheDecayTime) {
 
     SourceManager mgr;
     Arena arena;
-    DiagEngine diag(mgr);
+    GuardedDiagEngine diag(mgr);
     CompilationUnit target;
     EXPECT_FALSE(PrecompiledLibrary::Load(path, target, mgr, arena, diag))
         << cut;

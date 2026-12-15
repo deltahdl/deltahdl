@@ -4,9 +4,9 @@
 #include <string>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
+#include "fixture_diagnosed.h"
 #include "helpers_reported_error.h"
 #include "helpers_viewport_envelopes.h"
 #include "lexer/lexer.h"
@@ -19,7 +19,7 @@ namespace {
 
 struct CompiledDesign {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Arena arena;
 
   explicit CompiledDesign(const std::string& source) {

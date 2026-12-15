@@ -5,10 +5,10 @@
 #include <string>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "driver/cli_options.h"
 #include "driver/precompile_run.h"
+#include "fixture_diagnosed.h"
 #include "fixture_library_command_line.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_reported_error.h"
@@ -238,7 +238,7 @@ TEST(LibraryMapAmbiguityReport, FileNoDeclarationClaimsHasNoDeclarationToName) {
 
 int PrecompileInItsOwnInvocation(const CliOptions& opts) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   int status = RunPrecompile(opts, mgr, diag);
   if (!diag.Diagnostics().empty()) return -1;
   return status;
@@ -262,7 +262,7 @@ TEST(PrecompileAcrossInvocations,
             "endmodule\n");
 
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   ASSERT_EQ(RunPrecompile(opts, mgr, diag), 0);
   EXPECT_TRUE(diag.Diagnostics().empty());
   Arena arena;

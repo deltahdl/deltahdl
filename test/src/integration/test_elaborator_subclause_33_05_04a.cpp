@@ -7,12 +7,12 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "elaborator/command_line_bind.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/separate_compilation_bind.h"
+#include "fixture_diagnosed.h"
 #include "fixture_library_command_line.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_reported_error.h"
@@ -468,7 +468,7 @@ TEST(CommandLineBinding, CellClauseOfTheConfigInForceBindsTheInstances) {
 struct ConfigBindHarness {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   SeparateCompilationBinder binder{mgr, arena, diag};
 };
 

@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_lexer.h"
 #include "fixture_preprocessor.h"
 #include "helpers_lex_all.h"
@@ -178,7 +178,7 @@ TEST(CommentLexing,
     auto out = Preprocess(src, f);
     EXPECT_FALSE(f.diag.HasErrors()) << src;
     SourceManager mgr;
-    DiagEngine diag(mgr);
+    GuardedDiagEngine diag(mgr);
     auto fid = mgr.AddFile("<preprocessed>", out);
     Lexer lexer(mgr.FileContent(fid), fid, diag,
                 TextOrigin::kPreprocessorOutput);

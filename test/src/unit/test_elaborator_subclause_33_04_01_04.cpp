@@ -10,6 +10,7 @@
 #include "elaborator/command_line_bind.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
+#include "fixture_diagnosed.h"
 #include "fixture_elaborator.h"
 #include "helpers_config_reports.h"
 #include "helpers_reported_error.h"
@@ -108,7 +109,7 @@ TEST(ConfigCellClause, LibQualifiedCellWithUseClauseAccepted) {
 TEST(ConfigCellClause, LibQualifiedCellClauseRebindsMatchingCell) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindAdderChild(
       {mgr, arena, diag,
        "config c; design top; cell rtlLib.adder use gateLib.alt; endconfig\n",
@@ -121,7 +122,7 @@ TEST(ConfigCellClause, LibQualifiedCellClauseRebindsMatchingCell) {
 TEST(ConfigCellClause, UnqualifiedCellClauseAppliesToNamedCell) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindAdderChild(
       {mgr, arena, diag,
        "config c; design top; cell adder use gateLib.alt; endconfig\n",
@@ -134,7 +135,7 @@ TEST(ConfigCellClause, UnqualifiedCellClauseAppliesToNamedCell) {
 TEST(ConfigCellClause, CellClauseDoesNotApplyToUnnamedCell) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindAdderChild(
       {mgr, arena, diag,
        "config c; design top; cell alt use gateLib.alt; endconfig\n", "rtlLib",
@@ -146,7 +147,7 @@ TEST(ConfigCellClause, CellClauseDoesNotApplyToUnnamedCell) {
 TEST(ConfigCellClause, LibQualifiedCellClauseDoesNotApplyToOtherLibraries) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindAdderChild(
       {mgr, arena, diag,
        "config c; design top; cell zzzLib.adder use gateLib.alt; endconfig\n",
@@ -184,7 +185,7 @@ TEST(ConfigCellClause, CellUseNamingAConfigBindsItsDesignCell) {
 TEST(ConfigCellClause, ConfigACellClauseNamesIsNotInForce) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", std::string(kCellClauseToAConfig));
   Lexer lex(mgr.FileContent(fid), fid, diag);
   Parser parser(lex, arena, diag);
@@ -255,7 +256,7 @@ TEST(ConfigCellClause, InstanceOverrideBeatsTheCellOverride) {
 TEST(ConfigCellClause, LibQualifiedCellSkipsAnInstanceBoundElsewhere) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   std::string src =
       "module adder; endmodule\n"
       "module adder; endmodule\n"

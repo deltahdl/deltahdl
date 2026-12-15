@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "fixture_protect_encoding.h"
 #include "helpers_altered_digest.h"
@@ -24,7 +24,7 @@ struct ProtectDigestBlockSyntaxTest : ::testing::Test {
   }
 
   SourceManager mgr_;
-  DiagEngine diag_{mgr_};
+  GuardedDiagEngine diag_{mgr_};
   PreprocConfig config_;
 };
 
@@ -62,7 +62,7 @@ std::string AlteredEnvelopeAnnouncing(std::string_view announced) {
 
 struct ReadEnvelope {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp{mgr, diag, HoldingTheKey()};
   std::string text;
 

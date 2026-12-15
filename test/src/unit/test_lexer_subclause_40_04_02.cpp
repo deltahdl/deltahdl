@@ -3,8 +3,8 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_lex_all.h"
 #include "lexer/lexer.h"
 
@@ -23,7 +23,7 @@ struct PartSelectPragmaInfo {
 std::vector<PartSelectPragmaInfo> CollectPartSelectPragmas(
     const std::string& src) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   LexAll(lexer);
@@ -99,7 +99,7 @@ TEST(FsmPartSelectPragmaLexing, RecognizedWithinModuleBody) {
 
 TEST(FsmPartSelectPragmaLexing, PartSelectIsSeparateFromSimpleSignalPragma) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   const std::string kSrc =
       "/* tool state_vector cur_state[3:0] my_fsm enum e */";
   auto fid = mgr.AddFile("<test>", kSrc);
@@ -109,7 +109,7 @@ TEST(FsmPartSelectPragmaLexing, PartSelectIsSeparateFromSimpleSignalPragma) {
   EXPECT_TRUE(lexer.FsmStatePragmas().empty());
 
   SourceManager mgr2;
-  DiagEngine diag2(mgr2);
+  GuardedDiagEngine diag2(mgr2);
   const std::string kSimple = "/* tool state_vector cur_state enum e */";
   auto fid2 = mgr2.AddFile("<test>", kSimple);
   Lexer lexer2(mgr2.FileContent(fid2), fid2, diag2);

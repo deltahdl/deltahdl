@@ -13,9 +13,9 @@
 #include <utility>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "common/types.h"
+#include "fixture_diagnosed.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_type.h"
 #include "simulator/variable.h"
@@ -155,7 +155,7 @@ TEST(VcdWriterInMemory, OnlyAnExtendedFileEndsWithItsCloseCommand) {
 
 struct ReportedVcd {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
 
   std::unique_ptr<VcdWriter> On(std::unique_ptr<std::ostream> out) {
     auto vcd = std::make_unique<VcdWriter>(std::move(out));

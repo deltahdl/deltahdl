@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_scratch_dir.h"
 #include "parser/ast_design.h"
 #include "parser/precompiled_library.h"
@@ -28,7 +28,7 @@ TEST(PrecompiledConfig, DesignCellsAndRulesSurviveTheCompiledForm) {
 
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   CompilationUnit target;
   ASSERT_TRUE(PrecompiledLibrary::Load(path, target, mgr, arena, diag));
   ASSERT_FALSE(diag.HasErrors());
@@ -61,7 +61,7 @@ TEST(PrecompiledConfig, ConfigCompiledSeparatelyIsHeldBesideTheCellsItNames) {
 
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   CompilationUnit target;
   ASSERT_TRUE(PrecompiledLibrary::Load(path, target, mgr, arena, diag));
   ASSERT_FALSE(diag.HasErrors());
@@ -89,7 +89,7 @@ TEST(PrecompiledConfig, InstanceClausesSurviveTheCompiledForm) {
 
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   CompilationUnit target;
   ASSERT_TRUE(PrecompiledLibrary::Load(path, target, mgr, arena, diag));
   ASSERT_FALSE(diag.HasErrors());
@@ -121,7 +121,7 @@ TEST(PrecompiledConfig, ConfigLocalParametersSurviveTheCompiledForm) {
 
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   CompilationUnit target;
   ASSERT_TRUE(PrecompiledLibrary::Load(path, target, mgr, arena, diag));
   ASSERT_FALSE(diag.HasErrors());

@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
@@ -21,7 +21,7 @@ struct ProtectDigestKeynameSyntaxTest : ::testing::Test {
   }
 
   SourceManager mgr_;
-  DiagEngine diag_{mgr_};
+  GuardedDiagEngine diag_{mgr_};
   PreprocConfig config_;
 };
 
@@ -71,7 +71,7 @@ std::string DigestKeyChosen(const std::string& src,
       {"sigil-guild", std::string(held_name), std::string(kDigestKey)});
   config.protect_keys.Add({"sigil-guild", "sigil-8", std::string(kDecoyKey)});
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp(mgr, diag, config);
   pp.Preprocess(mgr.AddFile("<test>", src));
   EXPECT_FALSE(diag.HasErrors()) << src;

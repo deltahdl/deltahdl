@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 #include "helpers_temp_file.h"
@@ -137,7 +137,7 @@ TEST(ForeignCodeObjectLoading, EachLibraryIsLoadedInTheOrderJ4Gives) {
   const std::string kEntry = kDir.Built(
       "entry_lib", OrderRecordingLibrary("e", "deltahdl_annex_j_04_entry"));
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   EXPECT_TRUE(ForeignCodeLoadLibraries({kEntry}, {kSwitch}, diag));
   EXPECT_TRUE(diag.Diagnostics().empty());
   EXPECT_EQ(RecordedOrder(), "es");
@@ -147,7 +147,7 @@ TEST(ForeignCodeObjectLoading, EachLibraryIsLoadedInTheOrderJ4Gives) {
 
 TEST(ForeignCodeObjectLoading, ALocationWithNoFileIsReported) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   EXPECT_FALSE(ForeignCodeLoadLibraries({}, {"/no/such/annex_j_04_lib"}, diag));
   EXPECT_TRUE(ReportedError(diag.Diagnostics(),
                             "object code file '/no/such/annex_j_04_lib', "
@@ -161,7 +161,7 @@ TEST(ForeignCodeObjectLoading, AFileTheLoaderRejectsIsReportedWithItsAccount) {
   const std::string kAfter = kDir.Built(
       "after_lib", OrderRecordingLibrary("a", "deltahdl_annex_j_04_after"));
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   EXPECT_FALSE(ForeignCodeLoadLibraries({kEmpty}, {kAfter}, diag));
   EXPECT_TRUE(ReportedError(diag.Diagnostics(),
                             "', named by a bootstrap entry, could not be "
@@ -218,7 +218,7 @@ TEST(ForeignCodeObjectLoading, ALibraryNamedSeveralTimesIsInitializedOnce) {
   const std::string kLast = kDir.Built(
       "last", OrderRecordingLibrary("l", "deltahdl_annex_j_04_last"));
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   EXPECT_TRUE(ForeignCodeLoadLibraries({kLib, kLib, kLink},
                                        {kLast, kLib, kLink, kLast}, diag));
   EXPECT_TRUE(diag.Diagnostics().empty());
@@ -232,7 +232,7 @@ TEST(ForeignCodeObjectLoading, ANameWrittenWithItsExtensionIsReported) {
   const std::string kWithExtension = ForeignCodeSharedLibraryFileName(kLib);
   ASSERT_TRUE(fs::exists(kWithExtension));
   SourceManager mgr;
-  DiagEngine with(mgr);
+  GuardedDiagEngine with(mgr);
   EXPECT_FALSE(ForeignCodeLoadLibraries({}, {kWithExtension}, with));
   EXPECT_TRUE(ReportedError(
       with.Diagnostics(),
@@ -240,12 +240,12 @@ TEST(ForeignCodeObjectLoading, ANameWrittenWithItsExtensionIsReported) {
           "', named by -sv_lib, is not there with the platform's shared "
           "library extension appended",
       0, "J.4"));
-  DiagEngine entry(mgr);
+  GuardedDiagEngine entry(mgr);
   EXPECT_FALSE(ForeignCodeLoadLibraries({kWithExtension}, {}, entry));
   EXPECT_TRUE(ReportedError(entry.Diagnostics(),
                             "', named by a bootstrap entry, is not there", 0,
                             "J.4"));
-  DiagEngine without(mgr);
+  GuardedDiagEngine without(mgr);
   EXPECT_TRUE(ForeignCodeLoadLibraries({}, {kLib}, without));
   EXPECT_TRUE(without.Diagnostics().empty());
 }
@@ -256,7 +256,7 @@ TEST(ForeignCodeObjectLoading, AFileWithAnotherExtensionIsNotTheLibrary) {
       "archived", OrderRecordingLibrary("v", "deltahdl_annex_j_04_archived"));
   fs::rename(ForeignCodeSharedLibraryFileName(kLib), kLib + ".a");
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   EXPECT_FALSE(ForeignCodeLoadLibraries({}, {kLib}, diag));
   EXPECT_TRUE(ReportedError(
       diag.Diagnostics(),
@@ -291,7 +291,7 @@ TEST(ForeignCodeObjectLoading, AnImportReachesAFunctionOfEitherMethodsLibrary) {
   const std::string kSwitch = kDir.Built(
       "square", "int deltahdl_annex_j_04_square(int a) { return a * a; }\n");
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   ASSERT_TRUE(ForeignCodeLoadLibraries({kEntry}, {kSwitch}, diag));
   EXPECT_EQ(ResultOfAnImportedCall("deltahdl_annex_j_04_triple"), 21U);
   EXPECT_EQ(ResultOfAnImportedCall("deltahdl_annex_j_04_square"), 49U);
@@ -314,7 +314,7 @@ TEST(ForeignCodeObjectLoading, AnImportReachesObjectCodeCompiledFromCxx) {
                 kLib, "c++"),
             "");
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   ASSERT_TRUE(ForeignCodeLoadLibraries({}, {kLib}, diag));
   EXPECT_EQ(ResultOfAnImportedCall("deltahdl_annex_j_04_from_cxx"), 107U);
 }

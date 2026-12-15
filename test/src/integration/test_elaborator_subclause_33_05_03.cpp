@@ -6,11 +6,12 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/separate_compilation_bind.h"
+#include "fixture_diagnosed.h"
 #include "fixture_scratch_dir.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 #include "parser/precompiled_library.h"
 
@@ -22,7 +23,7 @@ namespace {
 struct BindHarness {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   SeparateCompilationBinder binder{mgr, arena, diag};
 };
 
@@ -31,13 +32,8 @@ void Precompile(const std::string& source, const std::string& library,
   ASSERT_TRUE(PrecompiledLibrary::Save(source, library, path));
 }
 
-bool ReportsACellNotPrecompiled(const DiagEngine& diag) {
-  for (const auto& report : diag.Diagnostics()) {
-    if (report.message.find("was not precompiled") != std::string::npos) {
-      return true;
-    }
-  }
-  return false;
+bool ReportsACellNotPrecompiled(const DiagnosticView& diags) {
+  return FindMessage(diags, "was not precompiled") != nullptr;
 }
 
 constexpr const char* kLeaf =
@@ -520,15 +516,15 @@ bool BindsWithItsCellPrecompiled(const char* cell, const char* holder,
   return bound.empty() || design->all_modules.contains(bound);
 }
 
-std::vector<Diagnostic> BindWithItsCellMissing(const char* holder,
-                                               const char* top) {
+HandedOverDiagnostics BindWithItsCellMissing(const char* holder,
+                                             const char* top) {
   ScratchDir tmp;
   auto path = tmp.dir / "rtlLib.dpl";
   Precompile(holder, "rtlLib", path);
   BindHarness h;
   EXPECT_TRUE(h.binder.LoadLibrary(path));
   EXPECT_EQ(h.binder.Bind({top}), nullptr);
-  return h.diag.Diagnostics();
+  return {h.diag, holder};
 }
 
 TEST(SeparateCompilationBinding, InterfaceNeverCompiledStopsTheBind) {

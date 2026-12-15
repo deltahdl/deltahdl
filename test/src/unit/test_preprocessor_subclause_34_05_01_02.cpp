@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
@@ -93,17 +93,17 @@ WrittenEnvelopes EnvelopesOf(const std::string& written) {
 
 struct EncryptionRun {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string text;
 
   explicit EncryptionRun(const std::string& src)
-      : text(EncryptingRun(src, kAuthorKey, ProtectKeyList(), &diag,
+      : text(EncryptingRun(src, kAuthorKey, ProtectKeyList(), &diag.Engine(),
                            mgr.AddFile("<test>", src))) {}
 };
 
 struct ReadSource {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp;
   std::string text;
 
@@ -171,6 +171,9 @@ TEST(ProtectBeginEncryptionInput, TheReportedInputIsStillTransformed) {
       "`pragma protect begin\n"
       "  initial other = 7;\n"
       "`pragma protect end\n");
+  EXPECT_TRUE(ReportedError(run.diag.Diagnostics(),
+                            "opens a region inside a begin-end block", 3,
+                            "34.5.1"));
   EXPECT_TRUE(Holds(run.text, "`pragma protect begin_protected\n"));
   EXPECT_FALSE(Holds(run.text, kSealedStatement));
   EXPECT_FALSE(Holds(run.text, "initial other = 7;"));
@@ -225,8 +228,8 @@ TEST(ProtectBeginEncryptionInput, ANestedRegionIsReportedWithNoKeyToo) {
       "`pragma protect begin\n"
       "`pragma protect end\n";
   SourceManager mgr;
-  DiagEngine diag(mgr);
-  EXPECT_EQ(EncryptingRun(src, "", ProtectKeyList(), &diag,
+  GuardedDiagEngine diag(mgr);
+  EXPECT_EQ(EncryptingRun(src, "", ProtectKeyList(), &diag.Engine(),
                           mgr.AddFile("<test>", src)),
             src);
   EXPECT_TRUE(ReportedError(diag.Diagnostics(),

@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_directives.h"
 #include "helpers_protect_license.h"
@@ -62,7 +62,7 @@ size_t Count(std::string_view written, std::string_view needle) {
 
 std::string Recovered(const std::string& envelope) {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   PreprocConfig config;
   config.protect_keys = TheAuthorsKeyInTheDatabase();
   config.ask_license = GrantingEveryLicence();

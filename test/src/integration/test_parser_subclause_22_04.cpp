@@ -4,6 +4,7 @@
 
 #include "common/diagnostic.h"
 #include "fixture_parser.h"
+#include "fixture_recorded_run.h"
 #include "helpers_include_test_dir.h"
 #include "lexer/lexer.h"
 #include "parser/parser.h"
@@ -33,7 +34,7 @@ static ParseResult ParseWithIncludes(IncludeTestDir& tmp,
   result.cu->default_trireg_strength = preproc.DefaultTriregStrength();
   result.cu->has_default_trireg_strength = preproc.HasDefaultTriregStrength();
   result.cu->delay_mode_directive = preproc.DelayModeDirective();
-  result.has_errors = diag.HasErrors();
+  RecordDiagnostics(diag, result);
   return result;
 }
 

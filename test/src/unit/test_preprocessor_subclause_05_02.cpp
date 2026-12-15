@@ -4,8 +4,8 @@
 #include <string>
 #include <utility>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "helpers_lex_all.h"
 #include "helpers_reported_error.h"
@@ -143,9 +143,8 @@ TEST(LexicalConventionPreprocessor,
       0, "5.2"));
 }
 
-TokenKind KindOfWordIn(const std::string& src, const std::string& word) {
-  SourceManager mgr;
-  DiagEngine diag(mgr);
+TokenKind KindOfWordIn(const std::string& src, const std::string& word,
+                       SourceManager& mgr, GuardedDiagEngine& diag) {
   auto fid = mgr.AddFile("<preprocessed>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
   for (const auto& tok : LexAll(lexer)) {
@@ -167,7 +166,11 @@ TEST(LexicalConventionPreprocessor,
       "  logic [W-1:0] a;\n"
       "endmodule\n",
       f, std::move(cfg));
-  EXPECT_EQ(KindOfWordIn(out, "logic"), TokenKind::kKwLogic);
+  SourceManager mgr;
+  GuardedDiagEngine diag(mgr);
+  EXPECT_EQ(KindOfWordIn(out, "logic", mgr, diag), TokenKind::kKwLogic);
+  EXPECT_TRUE(
+      ReportedError(diag.Diagnostics(), "unexpected character 0x10", 2, "5.2"));
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "unexpected character 0x01 in the value of command-line define 'WIDTH'",

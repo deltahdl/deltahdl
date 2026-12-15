@@ -5,9 +5,9 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "elaborator/separate_compilation_bind.h"
+#include "fixture_diagnosed.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_bound_from_library.h"
 #include "helpers_reported_error.h"
@@ -19,7 +19,7 @@ namespace {
 
 struct BoundDesign {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Arena arena;
 
   explicit BoundDesign(const std::vector<std::string>& sources) {

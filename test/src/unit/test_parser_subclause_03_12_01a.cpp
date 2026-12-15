@@ -5,9 +5,9 @@
 #include <string>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "common/types.h"
+#include "fixture_diagnosed.h"
 #include "fixture_parser.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
@@ -760,36 +760,57 @@ TEST(CompilationUnitParsing, CuScopePackageScopedTypeDeclaration) {
   EXPECT_EQ(r.cu->cu_items[0]->data_type.type_name, "byte_t");
 }
 
-static bool EndsInsideDeclaration(const std::string& src) {
+struct FileParsedAlone {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag{mgr};
   Arena arena;
-  auto fid = mgr.AddFile("<file>", src);
-  Lexer lexer(mgr.FileContent(fid), fid, diag);
-  Parser parser(lexer, arena, diag);
-  parser.Parse();
-  return parser.EndedInsideDeclaration();
-}
+  bool ends_inside_declaration = false;
+
+  explicit FileParsedAlone(const std::string& src) {
+    auto fid = mgr.AddFile("<file>", src);
+    Lexer lexer(mgr.FileContent(fid), fid, diag);
+    Parser parser(lexer, arena, diag);
+    parser.Parse();
+    ends_inside_declaration = parser.EndedInsideDeclaration();
+  }
+};
 
 TEST(IncompleteDeclarationAtEnd, ModuleWithoutEndmodule) {
-  EXPECT_TRUE(EndsInsideDeclaration("module m;\n  logic a;\n"));
+  const FileParsedAlone kFile("module m;\n  logic a;\n");
+  EXPECT_TRUE(kFile.ends_inside_declaration);
+  EXPECT_TRUE(ReportedError(kFile.diag.Diagnostics(),
+                            "expected 'endmodule', got EOF", 3, "23.2"));
 }
 
 TEST(IncompleteDeclarationAtEnd, StructTypedefWithoutClosingBrace) {
-  EXPECT_TRUE(EndsInsideDeclaration("typedef struct {\n  int a;\n"));
+  const FileParsedAlone kFile("typedef struct {\n  int a;\n");
+  EXPECT_TRUE(kFile.ends_inside_declaration);
+  EXPECT_TRUE(ReportedError(kFile.diag.Diagnostics(), "expected '}', got EOF",
+                            3, "7.2"));
+  EXPECT_TRUE(ReportedError(kFile.diag.Diagnostics(),
+                            "expected identifier, got EOF", 3, "6.18"));
+  EXPECT_TRUE(ReportedError(kFile.diag.Diagnostics(), "expected ';', got EOF",
+                            3, "6.18"));
 }
 
 TEST(IncompleteDeclarationAtEnd, CompleteModuleIsNot) {
-  EXPECT_FALSE(EndsInsideDeclaration("module m;\n  logic a;\nendmodule\n"));
+  const FileParsedAlone kFile("module m;\n  logic a;\nendmodule\n");
+  EXPECT_FALSE(kFile.ends_inside_declaration);
 }
 
 TEST(IncompleteDeclarationAtEnd, ErrorBeforeTheEndIsNot) {
-  EXPECT_FALSE(
-      EndsInsideDeclaration("module top;\n"
-                            "  if (1) begin : g\n"
-                            "    timeunit 10ns;\n"
-                            "  end\n"
-                            "endmodule\n"));
+  const FileParsedAlone kFile(
+      "module top;\n"
+      "  if (1) begin : g\n"
+      "    timeunit 10ns;\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_FALSE(kFile.ends_inside_declaration);
+  EXPECT_TRUE(ReportedError(
+      kFile.diag.Diagnostics(),
+      "a timeunit or timeprecision declaration is not an item of a generate "
+      "block or region, which is no time scope",
+      3, "3.14.2.2"));
 }
 
 TEST(UnitScopeName, DollarUnitBeforeADot) {

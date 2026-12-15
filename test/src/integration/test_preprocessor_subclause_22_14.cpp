@@ -4,8 +4,8 @@
 #include <filesystem>
 #include <string>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "helpers_lex_all.h"
 #include "helpers_preprocessed_token_kinds.h"
@@ -52,7 +52,7 @@ TEST(KeywordVersionPreprocessing, EffectCrossesIncludeBoundary) {
   EXPECT_FALSE(f.diag.HasErrors());
 
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto out_fid = mgr.AddFile("<test>", out);
   Lexer lexer(mgr.FileContent(out_fid), out_fid, diag,
               TextOrigin::kPreprocessorOutput);

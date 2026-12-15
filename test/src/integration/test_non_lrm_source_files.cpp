@@ -4,12 +4,12 @@
 #include <string>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "driver/cli_options.h"
 #include "driver/precompile_run.h"
 #include "driver/protect_license_libraries.h"
 #include "driver/source_units.h"
+#include "fixture_diagnosed.h"
 #include "fixture_library_command_line.h"
 #include "fixture_scratch_dir.h"
 
@@ -52,7 +52,7 @@ TEST(SourceFileOnTheCommandLine, DirectoryStopsARunOfOneUnitPerFile) {
   CliOptions opts;
   opts.source_files = {first.string(), dir.string()};
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   ProtectLicenseLibraries licenses;
   Arena arena;
   testing::internal::CaptureStderr();
@@ -74,7 +74,7 @@ TEST(SourceFileOnTheCommandLine, DirectoryStopsAPrecompile) {
   opts.precompile_library = "L";
   opts.precompile_output = (tmp.dir / "L.dpl").string();
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   testing::internal::CaptureStderr();
   int status = RunPrecompile(opts, mgr, diag);
   std::string err = testing::internal::GetCapturedStderr();

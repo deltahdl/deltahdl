@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_directives.h"
 #include "preprocessor/preprocessor.h"
@@ -27,18 +27,19 @@ bool Holds(std::string_view text, std::string_view needle) {
 
 struct Encrypting {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string written;
 
   explicit Encrypting(const std::string& src) {
     uint32_t file_id = mgr.AddFile("<test>", src);
-    written = EncryptingRun(src, kVendorKey, ProtectKeyList(), &diag, file_id);
+    written = EncryptingRun(src, kVendorKey, ProtectKeyList(), &diag.Engine(),
+                            file_id);
   }
 };
 
 std::string Recovered(const std::string& envelope) {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   PreprocConfig config;
   config.protect_key = kVendorKey;
   Preprocessor pp(mgr, diag, config);

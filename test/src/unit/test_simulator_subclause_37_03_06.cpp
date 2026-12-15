@@ -3,9 +3,9 @@
 #include <string>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "common/types.h"
+#include "fixture_diagnosed.h"
 #include "fixture_simulator.h"
 #include "helpers_protection_probe.h"
 #include "helpers_sealed_design_run.h"
@@ -235,7 +235,7 @@ class VpiProtectedValueAccess : public ::testing::Test {
   SourceManager mgr_;
   Arena arena_;
   Scheduler scheduler_{arena_};
-  DiagEngine diag_{mgr_};
+  GuardedDiagEngine diag_{mgr_};
   SimContext sim_{scheduler_, arena_, diag_};
   VpiContext vpi_;
   VpiContextInstallation installed_{vpi_};

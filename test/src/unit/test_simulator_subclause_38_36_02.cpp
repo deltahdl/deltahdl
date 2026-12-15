@@ -6,9 +6,9 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "common/types.h"
+#include "fixture_diagnosed.h"
 #include "fixture_vpi_run.h"
 #include "simulator/net.h"
 #include "simulator/scheduler.h"
@@ -68,7 +68,7 @@ class VpiSimTimeCallbacks : public ::testing::Test {
   SourceManager mgr_;
   Arena arena_;
   Scheduler scheduler_{arena_};
-  DiagEngine diag_{mgr_};
+  GuardedDiagEngine diag_{mgr_};
   SimContext sim_ctx_{scheduler_, arena_, diag_};
   VpiContext vpi_ctx_;
   VpiContextInstallation installed_{vpi_ctx_};

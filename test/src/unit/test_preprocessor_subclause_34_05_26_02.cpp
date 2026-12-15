@@ -4,8 +4,8 @@
 #include <string_view>
 #include <utility>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_keyword_probe.h"
@@ -241,7 +241,7 @@ TEST(ProtectKeyPublicKeyDescription, TheCipherNamedDecidesNothingAboutOpening) {
                     {}, HeldUnderThePublicKey());
   EXPECT_TRUE(Holds(envelope, Writes("key_method", kDataMethod))) << envelope;
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   PreprocConfig config;
   config.protect_keys = HeldUnderThePublicKey();
   Preprocessor pp(mgr, diag, std::move(config));

@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "common/types.h"
+#include "fixture_diagnosed.h"
 #include "fixture_vpi_run.h"
 #include "parser/ast_class.h"
 #include "simulator/class_object.h"
@@ -297,7 +297,7 @@ TEST(ClassObjTypespec, AClassWithNoDefnHasATypespecOfItsOwn) {
   SourceManager mgr;
   Arena arena;
   Scheduler scheduler{arena};
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   SimContext ctx{scheduler, arena, diag};
   ClassDecl decl;
   decl.name = "C";

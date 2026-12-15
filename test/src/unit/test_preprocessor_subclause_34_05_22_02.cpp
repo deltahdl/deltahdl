@@ -5,8 +5,8 @@
 #include <string_view>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_protect_encoding.h"
 #include "helpers_altered_digest.h"
 #include "helpers_encrypting_run.h"
@@ -130,7 +130,7 @@ std::string EnvelopeCarrying(const std::string& described) {
 
 struct ReadEnvelope {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp{mgr, diag, HoldingTheKey()};
   std::string text;
 

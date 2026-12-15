@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
 
@@ -19,7 +19,7 @@ struct ProtectDigestKeyownerSyntaxTest : ::testing::Test {
   }
 
   SourceManager mgr_;
-  DiagEngine diag_{mgr_};
+  GuardedDiagEngine diag_{mgr_};
   PreprocConfig config_;
 };
 
@@ -59,7 +59,7 @@ std::string DigestKeyChosen(const std::string& src, std::string_view owner) {
   PreprocConfig config;
   config.protect_keys = keys;
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp(mgr, diag, config);
   std::string read = src;
   read.append("`pragma protect digest_keyname=\"")

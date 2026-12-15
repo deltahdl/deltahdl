@@ -5,8 +5,8 @@
 #include <string_view>
 #include <utility>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_protect_keys.h"
@@ -88,7 +88,7 @@ std::string SignedEnvelope(const std::string& described) {
 
 std::string ReadBack(const std::string& envelope) {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   PreprocConfig config;
   config.protect_keys = TheEntitysKey();
   Preprocessor pp(mgr, diag, std::move(config));
@@ -118,11 +118,11 @@ std::string DirectRegion(const std::string& described) {
 
 struct AuthorsRun {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string envelope;
 
   AuthorsRun(const std::string& source, const ProtectKeyList& keys)
-      : envelope(EncryptingRun(source, {}, keys, &diag,
+      : envelope(EncryptingRun(source, {}, keys, &diag.Engine(),
                                mgr.AddFile("<test>", source))) {}
 };
 
@@ -272,7 +272,7 @@ TEST(ProtectKeyMethodDecryptionInput,
   ASSERT_NE(rebuilt, run.envelope);
 
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   PreprocConfig config;
   config.protect_keys = TheEntitysKey();
   Preprocessor pp(mgr, diag, std::move(config));

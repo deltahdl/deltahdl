@@ -3,9 +3,9 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "common/types.h"
+#include "fixture_diagnosed.h"
 #include "fixture_parser.h"
 #include "fixture_preprocessor.h"
 #include "helpers_keyword_probe.h"
@@ -281,14 +281,14 @@ TEST(CompilationUnitPreprocessing, DirectiveDefinedBetweenModules) {
 TEST(CompilationUnitPreprocessing,
      MacroDefinitionDoesNotCrossCompilationUnits) {
   SourceManager mgr_a;
-  DiagEngine diag_a(mgr_a);
+  GuardedDiagEngine diag_a(mgr_a);
   auto fid_a =
       mgr_a.AddFile("<unit_a>", "`define WIDTH 8\nmodule a; endmodule\n");
   Preprocessor preproc_a(mgr_a, diag_a, {});
   (void)preproc_a.Preprocess(fid_a);
 
   SourceManager mgr_b;
-  DiagEngine diag_b(mgr_b);
+  GuardedDiagEngine diag_b(mgr_b);
   auto fid_b = mgr_b.AddFile("<unit_b>",
                              "module b;\n"
                              "  localparam int W = `WIDTH;\n"

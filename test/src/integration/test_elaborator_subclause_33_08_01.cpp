@@ -8,12 +8,13 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
+#include "fixture_diagnosed.h"
 #include "fixture_scratch_dir.h"
+#include "helpers_reported_error.h"
 #include "lexer/lexer.h"
 #include "parser/library_map.h"
 #include "parser/parser.h"
@@ -108,7 +109,7 @@ struct SourceFile {
 struct LibraryDesign {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   LibraryMap map;
   CompilationUnit* unit = nullptr;
 };
@@ -391,6 +392,9 @@ TEST(CommandLineLibrarySearchOrder,
   auto order = d.map.ResolveSearchOrder({"gateLib"});
   EXPECT_EQ(Joined(order), "gateLib rtlLib aLib");
   EXPECT_EQ(BoundLibrary(ElaborateConfigWithOrder(d, order), "a1"), "rtlLib");
+  EXPECT_TRUE(ReportedError(d.diag.Diagnostics(),
+                            "library (rtlLib) holds no cell 'm'", 3,
+                            "33.4.1.5"));
 }
 
 TEST(CommandLineLibrarySearchOrder,

@@ -5,9 +5,9 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
+#include "fixture_diagnosed.h"
 #include "fixture_simulator.h"
 #include "helpers_fork_urandom_programs.h"
 #include "helpers_scheduler.h"
@@ -28,7 +28,7 @@ uint64_t RunInitialUrandom(uint32_t seed) {
   SourceManager mgr;
   Arena arena;
   Scheduler scheduler(arena);
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   SimContext ctx(scheduler, arena, diag, seed);
   std::string src =
       "module t;\n"
@@ -61,7 +61,7 @@ TEST(RandomStabilityProperties, DistinctObjectsGetIndependentSeeds) {
   SourceManager mgr;
   Arena arena;
   Scheduler scheduler(arena);
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   SimContext ctx(scheduler, arena, diag, 42);
   auto* a = arena.Create<ClassObject>();
   auto* b = arena.Create<ClassObject>();
@@ -75,7 +75,7 @@ TEST(RandomStabilityProperties, StaticInitObjectSeededFromInitializationRng) {
     SourceManager mgr;
     Arena arena;
     Scheduler scheduler(arena);
-    DiagEngine diag(mgr);
+    GuardedDiagEngine diag(mgr);
     SimContext ctx(scheduler, arena, diag, seed);
     auto* o = arena.Create<ClassObject>();
     ctx.AllocateClassObject(o);
@@ -90,7 +90,7 @@ TEST(RandomStabilityProperties, ObjectSeedSequenceReplaysInSameOrder) {
     SourceManager mgr;
     Arena arena;
     Scheduler scheduler(arena);
-    DiagEngine diag(mgr);
+    GuardedDiagEngine diag(mgr);
     SimContext ctx(scheduler, arena, diag, seed);
     std::vector<uint32_t> out;
     for (int i = 0; i < 4; ++i) {
@@ -205,7 +205,7 @@ TEST(RandomStabilityProperties, ConsecutiveObjectsFollowCreatingThreadStream) {
   SourceManager mgr;
   Arena arena;
   Scheduler scheduler(arena);
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   SimContext ctx(scheduler, arena, diag, 99);
   auto* proc = arena.Create<Process>();
   proc->rng_seed = 777;

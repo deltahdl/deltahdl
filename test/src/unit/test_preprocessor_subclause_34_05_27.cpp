@@ -4,8 +4,8 @@
 #include <string_view>
 #include <utility>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_protect_read.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
@@ -63,11 +63,11 @@ std::string Region(std::string_view described) {
 
 struct KeyedEncryptionRun {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string text;
 
   explicit KeyedEncryptionRun(const std::string& src)
-      : text(EncryptingRun(src, {}, KeysOfEveryProvider(), &diag,
+      : text(EncryptingRun(src, {}, KeysOfEveryProvider(), &diag.Engine(),
                            mgr.AddFile("<test>", src))) {}
 };
 
@@ -157,6 +157,9 @@ TEST(ProtectKeyBlockEncryptionInput, TheReportedRegionIsStillGivenItsBlocks) {
   described.append(
       Designation(kSecondProvider, kSecondProviderKeyName, "design-2027"));
   KeyedEncryptionRun run(Region(described));
+  EXPECT_TRUE(ReportedError(run.diag.Diagnostics(),
+                            "data decryption expressions change value", 7,
+                            "34.5.27"));
   EXPECT_EQ(TimesWritten(run.text, "`pragma protect key_block"), 2U);
   EXPECT_FALSE(Holds(run.text, "initial result = 42;"));
 }

@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
@@ -106,7 +106,7 @@ ProtectKeyList KeysUnderBothDesignations(std::string_view under_public,
 
 struct ReadUnderKeys {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp;
 
   ReadUnderKeys(const std::string& src, const ProtectKeyList& keys)
@@ -157,9 +157,15 @@ TEST(ProtectDigestPublicKeyDescription, TheEncodingInEffectReadsTheLine) {
 }
 
 TEST(ProtectDigestPublicKeyDescription, ALineReadUnderAnotherSchemeIsNotIt) {
-  EXPECT_NE(DigestBlockKeyOf(
-                DigestPublicKeyDesignation(kPublicKey, Base64Encoding())),
-            kDigestKey);
+  ReadUnderKeys run(
+      ForeignEnvelope(NamesProvider(kProvider) +
+                      DigestPublicKeyDesignation(kPublicKey, Base64Encoding())),
+      KeysUnderBothPublicKeys());
+  EXPECT_NE(run.DigestBlockKey(), kDigestKey);
+  EXPECT_TRUE(ReportedError(
+      run.diag.Diagnostics(),
+      "protect pragma value is not written in the encoding in effect", 4,
+      "34.5.9.2"));
 }
 
 TEST(ProtectDigestPublicKeyDescription, TheDesignationAndTheEntityReachOneKey) {

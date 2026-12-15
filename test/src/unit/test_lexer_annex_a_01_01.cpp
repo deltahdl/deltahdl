@@ -1,10 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <string>
-#include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
@@ -13,209 +12,203 @@ using namespace delta;
 
 namespace {
 
-struct FilePathResult {
+struct LexedFilePathSpec {
   SourceManager mgr;
+  GuardedDiagEngine diag{mgr};
   Token token;
-  bool has_errors;
-  std::vector<Diagnostic> diags;
+
+  explicit LexedFilePathSpec(const std::string& src) {
+    auto fid = mgr.AddFile("<test>", src);
+    Lexer lexer(mgr.FileContent(fid), fid, diag);
+    token = lexer.NextFilePathSpec();
+  }
 };
 
-inline FilePathResult LexFilePathSpec(const std::string& src) {
-  FilePathResult r;
-  DiagEngine diag(r.mgr);
-  auto fid = r.mgr.AddFile("<test>", src);
-  Lexer lexer(r.mgr.FileContent(fid), fid, diag);
-  r.token = lexer.NextFilePathSpec();
-  r.has_errors = diag.HasErrors();
-  r.diags = diag.Diagnostics();
-  return r;
-}
-
 TEST(FilePathSpecLexing, SimpleFilename) {
-  auto r = LexFilePathSpec("file.v");
+  LexedFilePathSpec r("file.v");
   EXPECT_EQ(r.token.kind, TokenKind::kStringLiteral);
   EXPECT_EQ(r.token.text, "file.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, AbsolutePath) {
-  auto r = LexFilePathSpec("/proj/rtl/top.v");
+  LexedFilePathSpec r("/proj/rtl/top.v");
   EXPECT_EQ(r.token.kind, TokenKind::kStringLiteral);
   EXPECT_EQ(r.token.text, "/proj/rtl/top.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, RelativeDotSlash) {
-  auto r = LexFilePathSpec("./dir/file.v");
+  LexedFilePathSpec r("./dir/file.v");
   EXPECT_EQ(r.token.kind, TokenKind::kStringLiteral);
   EXPECT_EQ(r.token.text, "./dir/file.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, RelativeParentDir) {
-  auto r = LexFilePathSpec("../rtl/file.v");
+  LexedFilePathSpec r("../rtl/file.v");
   EXPECT_EQ(r.token.kind, TokenKind::kStringLiteral);
   EXPECT_EQ(r.token.text, "../rtl/file.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, WildcardStar) {
-  auto r = LexFilePathSpec("*.v");
+  LexedFilePathSpec r("*.v");
   EXPECT_EQ(r.token.kind, TokenKind::kStringLiteral);
   EXPECT_EQ(r.token.text, "*.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, WildcardQuestion) {
-  auto r = LexFilePathSpec("?.v");
+  LexedFilePathSpec r("?.v");
   EXPECT_EQ(r.token.kind, TokenKind::kStringLiteral);
   EXPECT_EQ(r.token.text, "?.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, HierarchicalWildcard) {
-  auto r = LexFilePathSpec(".../file.v");
+  LexedFilePathSpec r(".../file.v");
   EXPECT_EQ(r.token.kind, TokenKind::kStringLiteral);
   EXPECT_EQ(r.token.text, ".../file.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, DirectoryTrailingSlash) {
-  auto r = LexFilePathSpec("/proj/rtl/");
+  LexedFilePathSpec r("/proj/rtl/");
   EXPECT_EQ(r.token.kind, TokenKind::kStringLiteral);
   EXPECT_EQ(r.token.text, "/proj/rtl/");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, MultipleDots) {
-  auto r = LexFilePathSpec("file.name.ext.v");
+  LexedFilePathSpec r("file.name.ext.v");
   EXPECT_EQ(r.token.kind, TokenKind::kStringLiteral);
   EXPECT_EQ(r.token.text, "file.name.ext.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, QuotedPath) {
-  auto r = LexFilePathSpec("\"file.v\"");
+  LexedFilePathSpec r("\"file.v\"");
   EXPECT_EQ(r.token.kind, TokenKind::kStringLiteral);
   EXPECT_EQ(r.token.text, "\"file.v\"");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, EnvironmentVariable) {
-  auto r = LexFilePathSpec("$PROJ/rtl/*.v");
+  LexedFilePathSpec r("$PROJ/rtl/*.v");
   EXPECT_EQ(r.token.kind, TokenKind::kStringLiteral);
   EXPECT_EQ(r.token.text, "$PROJ/rtl/*.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, TildePath) {
-  auto r = LexFilePathSpec("~/proj/file.v");
+  LexedFilePathSpec r("~/proj/file.v");
   EXPECT_EQ(r.token.kind, TokenKind::kStringLiteral);
   EXPECT_EQ(r.token.text, "~/proj/file.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, StopsAtSpace) {
-  auto r = LexFilePathSpec("path.v rest");
+  LexedFilePathSpec r("path.v rest");
   EXPECT_EQ(r.token.text, "path.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, StopsAtTab) {
-  auto r = LexFilePathSpec("path.v\trest");
+  LexedFilePathSpec r("path.v\trest");
   EXPECT_EQ(r.token.text, "path.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, StopsAtNewline) {
-  auto r = LexFilePathSpec("path.v\nrest");
+  LexedFilePathSpec r("path.v\nrest");
   EXPECT_EQ(r.token.text, "path.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, StopsAtComma) {
-  auto r = LexFilePathSpec("path.v,rest");
+  LexedFilePathSpec r("path.v,rest");
   EXPECT_EQ(r.token.text, "path.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, StopsAtSemicolon) {
-  auto r = LexFilePathSpec("path.v;");
+  LexedFilePathSpec r("path.v;");
   EXPECT_EQ(r.token.text, "path.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, SkipsLeadingSpaces) {
-  auto r = LexFilePathSpec("   path.v");
+  LexedFilePathSpec r("   path.v");
   EXPECT_EQ(r.token.text, "path.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, SkipsLeadingLineComment) {
-  auto r = LexFilePathSpec("// comment\npath.v");
+  LexedFilePathSpec r("// comment\npath.v");
   EXPECT_EQ(r.token.text, "path.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, SkipsLeadingBlockComment) {
-  auto r = LexFilePathSpec("/* comment */path.v");
+  LexedFilePathSpec r("/* comment */path.v");
   EXPECT_EQ(r.token.text, "path.v");
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, SourceLocationAtStart) {
-  auto r = LexFilePathSpec("path.v");
+  LexedFilePathSpec r("path.v");
   EXPECT_EQ(r.token.loc.line, 1u);
   EXPECT_EQ(r.token.loc.column, 1u);
 }
 
 TEST(FilePathSpecLexing, SourceLocationAfterWhitespace) {
-  auto r = LexFilePathSpec("  path.v");
+  LexedFilePathSpec r("  path.v");
   EXPECT_EQ(r.token.loc.line, 1u);
   EXPECT_EQ(r.token.loc.column, 3u);
 }
 
 TEST(FilePathSpecLexing, SourceLocationAfterComment) {
-  auto r = LexFilePathSpec("// comment\npath.v");
+  LexedFilePathSpec r("// comment\npath.v");
   EXPECT_EQ(r.token.loc.line, 2u);
   EXPECT_EQ(r.token.loc.column, 1u);
 }
 
 TEST(FilePathSpecLexing, EmptyInput) {
-  auto r = LexFilePathSpec("");
+  LexedFilePathSpec r("");
   EXPECT_EQ(r.token.kind, TokenKind::kEof);
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, WhitespaceOnly) {
-  auto r = LexFilePathSpec("   ");
+  LexedFilePathSpec r("   ");
   EXPECT_EQ(r.token.kind, TokenKind::kEof);
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, CommentOnly) {
-  auto r = LexFilePathSpec("// just a comment\n");
+  LexedFilePathSpec r("// just a comment\n");
   EXPECT_EQ(r.token.kind, TokenKind::kEof);
-  EXPECT_FALSE(r.has_errors);
+  EXPECT_FALSE(r.diag.HasErrors());
 }
 
 TEST(FilePathSpecLexing, ErrorCommaImmediate) {
-  auto r = LexFilePathSpec(",rest");
+  LexedFilePathSpec r(",rest");
   EXPECT_EQ(r.token.kind, TokenKind::kEof);
-  EXPECT_TRUE(
-      ReportedError(r.diags, "expected file path specification", 1, "33.3.1"));
+  EXPECT_TRUE(ReportedError(r.diag.Diagnostics(),
+                            "expected file path specification", 1, "33.3.1"));
 }
 
 TEST(FilePathSpecLexing, MissingSpecificationNames33_3_1) {
-  auto r = LexFilePathSpec(";");
+  LexedFilePathSpec r(";");
   EXPECT_EQ(r.token.kind, TokenKind::kEof);
-  EXPECT_TRUE(
-      ReportedError(r.diags, "expected file path specification", 1, "33.3.1"));
+  EXPECT_TRUE(ReportedError(r.diag.Diagnostics(),
+                            "expected file path specification", 1, "33.3.1"));
 }
 
 TEST(FilePathSpecLexing, ConsecutiveCallsSeparatedByWhitespace) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   std::string src = "path1 path2";
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
@@ -228,7 +221,7 @@ TEST(FilePathSpecLexing, ConsecutiveCallsSeparatedByWhitespace) {
 
 TEST(FilePathSpecLexing, ConsecutiveCallsWithEof) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   std::string src = "only_path";
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);

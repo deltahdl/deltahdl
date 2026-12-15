@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_altered_digest.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
@@ -99,7 +99,7 @@ PreprocConfig KeysConfig(const ProtectKeyList& keys) {
 
 struct ReadUnderKeys {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp;
   std::string text;
 

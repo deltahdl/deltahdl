@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_include_test_dir.h"
 #include "helpers_reported_error.h"
@@ -35,7 +35,7 @@ uint32_t LineOfTheBlock(std::string_view written) {
 struct ReadThroughAnInclude {
   IncludeTestDir tmp;
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string text;
 
   ReadThroughAnInclude(const std::string& included, std::string_view key) {

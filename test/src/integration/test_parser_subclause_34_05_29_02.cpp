@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_scratch_dir.h"
 #include "parser/ast_design.h"
 #include "parser/precompiled_library.h"
@@ -112,7 +112,7 @@ TEST(PrecompiledRuntimeLicense, TheCellsBesideTheLicencesStillLoad) {
   Precompile(path, {Stating("emulate", 7)});
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   CompilationUnit unit;
   ASSERT_TRUE(PrecompiledLibrary::Load(path, unit, mgr, arena, diag));
   ASSERT_EQ(unit.modules.size(), 1u);

@@ -6,12 +6,12 @@
 #include <string_view>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
 #include "driver/cli_options.h"
 #include "driver/precompile_run.h"
 #include "driver/protect_license_libraries.h"
+#include "fixture_diagnosed.h"
 #include "fixture_scratch_dir.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_license_library.h"
@@ -25,10 +25,18 @@ using namespace delta;
 
 namespace {
 
+std::string RefusesToRun(const LicenseLibrary& library) {
+  return "protect pragma runtime_license entry function "
+         "\"deltahdl_license_check\" in \"" +
+         library.file +
+         "\" returned 5 for feature \"run\", not the match value 42, so this "
+         "tool is not licensed to execute the model";
+}
+
 struct RuntimeAsking {
   LicenseLibrary library;
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   ProtectLicenseLibraries libraries;
   std::vector<ProtectRuntimeLicense> licenses;
   uint32_t file_id = mgr.AddFile("<recovered>", "\n\n\n\n");
@@ -53,20 +61,16 @@ TEST(ProtectRuntimeLicenseAsking, AnotherAnswerKeepsExecutionFromBeginning) {
   asking.Met("open", 42, 2);
   asking.Met("run", 42, 3);
   EXPECT_FALSE(asking.Granted());
+  EXPECT_TRUE(ReportedError(asking.diag.Diagnostics(),
+                            RefusesToRun(asking.library), 3, "34.5.29.2"));
 }
 
 TEST(ProtectRuntimeLicenseAsking, AnotherAnswerIsReportedWithItsValue) {
   RuntimeAsking asking;
   asking.Met("run", 42, 3);
   asking.Granted();
-  EXPECT_TRUE(ReportedError(
-      asking.diag.Diagnostics(),
-      "protect pragma runtime_license entry function \"deltahdl_license_check\""
-      " in \"" +
-          asking.library.file +
-          "\" returned 5 for feature \"run\", not the match value 42, so this "
-          "tool is not licensed to execute the model",
-      3, "34.5.29.2"));
+  EXPECT_TRUE(ReportedError(asking.diag.Diagnostics(),
+                            RefusesToRun(asking.library), 3, "34.5.29.2"));
 }
 
 TEST(ProtectRuntimeLicenseAsking, EachLicenceIsReleased) {
@@ -76,12 +80,14 @@ TEST(ProtectRuntimeLicenseAsking, EachLicenceIsReleased) {
   asking.Granted();
   asking.libraries.Release();
   EXPECT_EQ(asking.library.Released(), 2);
+  EXPECT_TRUE(ReportedError(asking.diag.Diagnostics(),
+                            RefusesToRun(asking.library), 3, "34.5.29.2"));
 }
 
 struct BindAsking {
   LicenseLibrary library;
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   ProtectLicenseLibraries libraries;
   std::string dpl = (library.scratch.dir / "ip.dpl").string();
 
@@ -110,6 +116,8 @@ TEST(ProtectRuntimeLicenseAsking,
   asking.Precompiled("open");
   asking.Precompiled("run");
   EXPECT_FALSE(asking.Granted());
+  EXPECT_TRUE(ReportedError(asking.diag.Diagnostics(),
+                            RefusesToRun(asking.library), 0, "34.5.29.2"));
 }
 
 TEST(ProtectRuntimeLicenseAsking,
@@ -117,14 +125,8 @@ TEST(ProtectRuntimeLicenseAsking,
   BindAsking asking;
   asking.Precompiled("run");
   asking.Granted();
-  EXPECT_TRUE(ReportedError(
-      asking.diag.Diagnostics(),
-      "protect pragma runtime_license entry function \"deltahdl_license_check\""
-      " in \"" +
-          asking.library.file +
-          "\" returned 5 for feature \"run\", not the match value 42, so this "
-          "tool is not licensed to execute the model",
-      0, "34.5.29.2"));
+  EXPECT_TRUE(ReportedError(asking.diag.Diagnostics(),
+                            RefusesToRun(asking.library), 0, "34.5.29.2"));
 }
 
 TEST(ProtectRuntimeLicenseAsking, EachPrecompiledLicenceIsReleased) {
@@ -134,6 +136,8 @@ TEST(ProtectRuntimeLicenseAsking, EachPrecompiledLicenceIsReleased) {
   asking.Granted();
   asking.libraries.Release();
   EXPECT_EQ(asking.library.Released(), 2);
+  EXPECT_TRUE(ReportedError(asking.diag.Diagnostics(),
+                            RefusesToRun(asking.library), 0, "34.5.29.2"));
 }
 
 TEST(ProtectRuntimeLicenseAsking, ThePrecompileKeepsTheLicenceItMet) {
@@ -151,7 +155,7 @@ TEST(ProtectRuntimeLicenseAsking, ThePrecompileKeepsTheLicenceItMet) {
   opts.precompile_output = (tmp.dir / "ip.dpl").string();
   opts.protect.exchange_key = std::string(kKey);
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   ASSERT_EQ(RunPrecompile(opts, mgr, diag), 0);
   std::vector<ProtectLicense> kept =
       PrecompiledLibrary::RuntimeLicenses(opts.precompile_output);

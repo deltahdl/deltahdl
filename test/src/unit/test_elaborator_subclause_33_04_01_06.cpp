@@ -10,6 +10,7 @@
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
+#include "fixture_diagnosed.h"
 #include "helpers_config_reports.h"
 #include "helpers_reported_error.h"
 #include "lexer/lexer.h"
@@ -65,7 +66,7 @@ constexpr const char* kSubUsesWidget =
 TEST(ConfigUseClause, UseWithoutLibraryInheritsParentLibrary) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindOnlyChild(
       {mgr, arena, diag, kSubUsesWidget, "mainLib", "otherLib", "mainLib"});
   ASSERT_NE(bound, nullptr);
@@ -76,7 +77,7 @@ TEST(ConfigUseClause, UseWithoutLibraryInheritsParentLibrary) {
 TEST(ConfigUseClause, InheritedUseLibraryTracksParent) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto* bound = BindOnlyChild(
       {mgr, arena, diag, kSubUsesWidget, "mainLib", "otherLib", "otherLib"});
   ASSERT_NE(bound, nullptr);
@@ -87,7 +88,7 @@ TEST(ConfigUseClause, InheritedUseLibraryTracksParent) {
 TEST(ConfigUseClause, UseDoesNotAlterLibraryList) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>",
                          "module w2; endmodule\n"
                          "module other; endmodule\n"
@@ -112,12 +113,15 @@ TEST(ConfigUseClause, UseDoesNotAlterLibraryList) {
   EXPECT_EQ(w_bound->name, "w2");
   EXPECT_EQ(w_bound->library, "libB");
   EXPECT_EQ(top->children[1].resolved, nullptr);
+  EXPECT_TRUE(ReportedError(diag.Diagnostics(),
+                            "default library list (libA) holds no cell 'other'",
+                            3, "33.4.1.5"));
 }
 
 TEST(ConfigUseClause, UseToMissingTargetLeavesInstanceUnbound) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>",
                          "module top; sub u(); endmodule\n"
                          "config c; design top;"
@@ -134,12 +138,15 @@ TEST(ConfigUseClause, UseToMissingTargetLeavesInstanceUnbound) {
   auto* top = design->top_modules[0];
   ASSERT_EQ(top->children.size(), 1u);
   EXPECT_EQ(top->children[0].resolved, nullptr);
+  EXPECT_TRUE(ReportedError(diag.Diagnostics(),
+                            "library 'libB' holds no cell 'absent'", 1,
+                            "33.4.1.6"));
 }
 
 TEST(ConfigUseClause, ConfigSuffixSelectsConfigurationNotSameNamedModule) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>",
                          "module leaf; endmodule\n"
                          "module leaf; endmodule\n"
@@ -186,7 +193,7 @@ TEST(ConfigUseClause, ConfigSuffixSelectsConfigurationNotSameNamedModule) {
 TEST(ConfigUseClause, InstanceUseClauseBindsExactLibraryAndCell) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>",
                          "module widget; endmodule\n"
                          "module widget; endmodule\n"
@@ -216,7 +223,7 @@ TEST(ConfigUseClause, InstanceUseClauseBindsExactLibraryAndCell) {
 TEST(ConfigUseClause, InstanceUseWithoutLibraryInheritsParentLibrary) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>",
                          "module bar; endmodule\n"
                          "module foo; endmodule\n"

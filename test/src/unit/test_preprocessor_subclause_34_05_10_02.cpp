@@ -3,9 +3,10 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_protect_read.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_keys.h"
 #include "helpers_reported_error.h"
@@ -63,7 +64,7 @@ std::string ForeignEnvelope(const std::string& described) {
 
 struct Read {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string text;
 
   explicit Read(const std::string& src) {
@@ -72,10 +73,7 @@ struct Read {
   }
 
   bool Reported(std::string_view message) const {
-    for (const auto& d : diag.Diagnostics()) {
-      if (d.message.find(message) != std::string::npos) return true;
-    }
-    return false;
+    return FindMessage(diag.Diagnostics(), message) != nullptr;
   }
 };
 
@@ -225,8 +223,8 @@ TEST(ProtectDataKeyownerEncryptionInput, OneValueAgainstTwoNamesIsReported) {
   src.append(EncodeProtectValue("same-value", DefaultProtectEncoding()));
   src.append("\nmodule sealed_m; endmodule\n`pragma protect end\n");
   SourceManager mgr;
-  DiagEngine diag(mgr);
-  EncryptingRun(src, "exchange", ProtectKeyList(), &diag,
+  GuardedDiagEngine diag(mgr);
+  EncryptingRun(src, "exchange", ProtectKeyList(), &diag.Engine(),
                 mgr.AddFile("<test>", src));
   EXPECT_TRUE(ReportedError(diag.Diagnostics(),
                             "protect pragma writes one value against two of "
@@ -243,8 +241,8 @@ TEST(ProtectDataKeyownerEncryptionInput, DistinctValuesAreNotReported) {
   src.append(EncodeProtectValue("another-value", DefaultProtectEncoding()));
   src.append("\nmodule sealed_m; endmodule\n`pragma protect end\n");
   SourceManager mgr;
-  DiagEngine diag(mgr);
-  EncryptingRun(src, "exchange", ProtectKeyList(), &diag,
+  GuardedDiagEngine diag(mgr);
+  EncryptingRun(src, "exchange", ProtectKeyList(), &diag.Engine(),
                 mgr.AddFile("<test>", src));
   EXPECT_FALSE(ReportedError(diag.Diagnostics(),
                              "protect pragma writes one value against two of "

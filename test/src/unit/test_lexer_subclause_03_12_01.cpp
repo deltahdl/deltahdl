@@ -3,8 +3,8 @@
 #include <string>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 
@@ -15,7 +15,7 @@ namespace {
 TEST(CompilationUnitLexing, DollarUnitScopeResolution) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", "$unit::b");
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   auto t1 = lexer.Next();
@@ -31,7 +31,7 @@ TEST(CompilationUnitLexing, DollarUnitScopeResolution) {
 TEST(CompilationUnitLexing, DollarUnitNotScopeResolution) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", "$unit(arg)");
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   auto t1 = lexer.Next();
@@ -44,7 +44,7 @@ TEST(CompilationUnitLexing, DollarUnitNotScopeResolution) {
 TEST(CompilationUnitLexing, DollarUnitWithWhitespace) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", "$unit :: name");
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   auto t1 = lexer.Next();
@@ -60,7 +60,7 @@ TEST(CompilationUnitLexing, DollarUnitWithWhitespace) {
 TEST(CompilationUnitLexing, DollarUnitFollowedByDot) {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", "$unit.foo");
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   auto t1 = lexer.Next();

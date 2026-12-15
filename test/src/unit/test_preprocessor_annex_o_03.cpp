@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
@@ -17,12 +17,16 @@ namespace {
 constexpr std::string_view kVendorKey = "vendor-secret-key";
 constexpr std::string_view kOtherKey = "not-the-vendors-key";
 
-std::string Produced(const std::string& src, std::string_view key) {
-  SourceManager mgr;
-  DiagEngine diag{mgr};
+PreprocConfig HoldingKey(std::string_view key) {
   PreprocConfig config;
   config.protect_key = key;
-  Preprocessor pp(mgr, diag, config);
+  return config;
+}
+
+std::string Produced(const std::string& src, std::string_view key) {
+  SourceManager mgr;
+  GuardedDiagEngine diag{mgr};
+  Preprocessor pp(mgr, diag, HoldingKey(key));
   return pp.Preprocess(mgr.AddFile("<test>", src));
 }
 
@@ -46,7 +50,7 @@ TEST(ToolVendorSecretKeySystem,
       kVendorKey);
   EXPECT_FALSE(Holds(envelope, "result = 42"));
   EXPECT_TRUE(Holds(Produced(envelope, kVendorKey), "initial result = 42;"));
-  EXPECT_FALSE(Holds(Produced(envelope, kOtherKey), "result = 42"));
+  EXPECT_TRUE(StaysSealedUnder(envelope, HoldingKey(kOtherKey), "result = 42"));
 }
 
 TEST(ToolVendorSecretKeySystem,
@@ -57,7 +61,7 @@ TEST(ToolVendorSecretKeySystem,
       "  initial result = 42;\n"
       "`pragma protect end\n",
       kVendorKey);
-  EXPECT_FALSE(Holds(Produced(envelope, ""), "result = 42"));
+  EXPECT_TRUE(StaysSealedUnder(envelope, HoldingKey(""), "result = 42"));
 }
 
 TEST(ToolVendorSecretKeySystem, ABlockAroundAWholeModuleIsSealedAndRecovered) {
@@ -71,7 +75,7 @@ TEST(ToolVendorSecretKeySystem, ABlockAroundAWholeModuleIsSealedAndRecovered) {
   EXPECT_TRUE(Holds(Produced(envelope, kVendorKey),
                     "module sealed_whole;\nendmodule\n"));
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   PreprocConfig config;
   config.protect_key = kOtherKey;
   Preprocessor pp(mgr, diag, config);

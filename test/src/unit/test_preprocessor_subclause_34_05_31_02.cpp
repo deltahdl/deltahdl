@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "helpers_altered_digest.h"
 #include "helpers_encrypting_run.h"
@@ -260,7 +260,7 @@ std::string VouchedFor(std::string_view between,
 
 struct ReadHoldingTheBlockKey {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp;
   std::string text;
 

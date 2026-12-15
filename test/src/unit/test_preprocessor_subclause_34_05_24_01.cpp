@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_keyword_probe.h"
@@ -26,7 +26,7 @@ struct ProtectKeyMethodSyntaxTest : ::testing::Test {
   }
 
   SourceManager mgr_;
-  DiagEngine diag_{mgr_};
+  GuardedDiagEngine diag_{mgr_};
   PreprocConfig config_;
 };
 
@@ -155,10 +155,11 @@ TEST(ProtectKeyMethodSyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
 
 TEST(ProtectKeyMethodSyntax, TheAlgorithmStatedInThatSpellingIsHonoured) {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string src = SignedRegionStating(StatesMethod(InQuotes(kStated)));
-  std::string envelope = EncryptingRun(src, {}, TheBlockProvidersKey(), &diag,
-                                       mgr.AddFile("<test>", src));
+  std::string envelope =
+      EncryptingRun(src, {}, TheBlockProvidersKey(), &diag.Engine(),
+                    mgr.AddFile("<test>", src));
   EXPECT_FALSE(diag.HasErrors()) << envelope;
   EXPECT_FALSE(Holds(envelope, kSealedDesign)) << envelope;
   std::string stated = "`pragma protect key_method=\"";
@@ -168,9 +169,9 @@ TEST(ProtectKeyMethodSyntax, TheAlgorithmStatedInThatSpellingIsHonoured) {
 
 TEST(ProtectKeyMethodSyntax, AListAsksForNoAlgorithmAndIsRefusedNothing) {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string src = SignedRegionStating(StatesMethod("(padding=\"pss\")"));
-  EncryptingRun(src, {}, TheBlockProvidersKey(), &diag,
+  EncryptingRun(src, {}, TheBlockProvidersKey(), &diag.Engine(),
                 mgr.AddFile("<test>", src));
   EXPECT_FALSE(diag.HasErrors());
 }

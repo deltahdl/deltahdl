@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_directives.h"
 #include "helpers_reported_error.h"
@@ -36,19 +36,19 @@ ProtectKeyList TheAuthorsKeyInTheDatabase() {
 
 struct Encrypting {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   std::string written;
 
   explicit Encrypting(const std::string& src) {
     uint32_t file_id = mgr.AddFile("<test>", src);
-    written =
-        EncryptingRun(src, "", TheAuthorsKeyInTheDatabase(), &diag, file_id);
+    written = EncryptingRun(src, "", TheAuthorsKeyInTheDatabase(),
+                            &diag.Engine(), file_id);
   }
 };
 
 std::string Produced(const std::string& envelope) {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   PreprocConfig config;
   config.protect_keys = TheAuthorsKeyInTheDatabase();
   Preprocessor pp(mgr, diag, config);

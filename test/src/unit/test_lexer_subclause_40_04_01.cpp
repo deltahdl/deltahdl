@@ -3,8 +3,8 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_fsm_pragma_lexing.h"
 #include "helpers_lex_all.h"
 #include "helpers_reported_error.h"
@@ -67,7 +67,7 @@ TEST(FsmStatePragmaLexing, SeparatePragmaInDeclarationIsInvisibleToTokens) {
   const std::string kSrc = "logic [7:0] /* tool enum state_e */ cur_state;";
 
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", kSrc);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   auto tokens = LexAll(lexer);
@@ -158,7 +158,7 @@ TEST(FsmStatePragmaLexing, TwoPragmasOnOneLineAreBothRecorded) {
 
 TEST(FsmStatePragmaLexing, CommentReadAgainAfterARewindIsRecordedOnce) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid =
       mgr.AddFile("<test>",
                   "/* tool state_vector cur_state */\n"

@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "fixture_protect_read.h"
 #include "helpers_encrypting_run.h"
@@ -73,7 +73,7 @@ PreprocConfig HoldingBothNamesForTheDataParty() {
 
 struct ReadingOf {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp{mgr, diag, HoldingBothNamesForTheDataParty()};
 
   explicit ReadingOf(const std::string& src) {
@@ -220,6 +220,7 @@ TEST(ProtectDigestKeynameDecryptionInput,
      ThatNameUnderAnotherPartyReachesNone) {
   ReadingOf run(EnvelopeCarrying(Designates(kOtherProvider, kProviderName)));
   EXPECT_TRUE(run.DigestKey().empty());
+  EXPECT_TRUE(ReportedError(run.diag.Diagnostics(), kNoSuchKey, 4, "34.5.18"));
 }
 
 constexpr std::string_view kBlockProvider = "cerulean-vault";

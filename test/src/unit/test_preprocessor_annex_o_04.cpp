@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_flow.h"
@@ -45,13 +45,17 @@ std::string TheAuthorsInput() {
   return src;
 }
 
+PreprocConfig Consulting(const ProtectKeyList& database) {
+  PreprocConfig config;
+  config.protect_keys = database;
+  return config;
+}
+
 std::string Produced(const std::string& envelope,
                      const ProtectKeyList& database) {
   SourceManager mgr;
-  DiagEngine diag{mgr};
-  PreprocConfig config;
-  config.protect_keys = database;
-  Preprocessor pp(mgr, diag, config);
+  GuardedDiagEngine diag{mgr};
+  Preprocessor pp(mgr, diag, Consulting(database));
   return pp.Preprocess(mgr.AddFile("<envelope>", envelope));
 }
 
@@ -70,8 +74,8 @@ TEST(IpAuthorSecretKeySystem, TheKeyProvidedToTheToolsDatabaseOpensTheDesign) {
   EXPECT_TRUE(Holds(Produced(envelope, authors), "initial result = 42;"));
   ProtectKeyList others =
       DatabaseHolding(kOtherParty, kOtherPartysKeyName, kOtherPartysKey);
-  EXPECT_FALSE(Holds(Produced(envelope, others), "result = 42"));
-  EXPECT_FALSE(Holds(Produced(envelope, ProtectKeyList()), "result = 42"));
+  EXPECT_TRUE(StaysSealedUnder(envelope, Consulting(others), "result = 42"));
+  EXPECT_TRUE(StaysSealedUnder(envelope, PreprocConfig{}, "result = 42"));
 }
 
 TEST(IpAuthorSecretKeySystem, TheDatabaseHoldsTheKeyTheAuthorEncryptedUnder) {
@@ -81,8 +85,8 @@ TEST(IpAuthorSecretKeySystem, TheDatabaseHoldsTheKeyTheAuthorEncryptedUnder) {
                     DatabaseHolding(kAuthor, kAuthorsKeyName, kAuthorsKey));
   ProtectKeyList another_under_the_authors_name =
       DatabaseHolding(kAuthor, kAuthorsKeyName, kOtherPartysKey);
-  EXPECT_FALSE(
-      Holds(Produced(envelope, another_under_the_authors_name), "result = 42"));
+  EXPECT_TRUE(StaysSealedUnder(
+      envelope, Consulting(another_under_the_authors_name), "result = 42"));
 }
 
 }  // namespace
