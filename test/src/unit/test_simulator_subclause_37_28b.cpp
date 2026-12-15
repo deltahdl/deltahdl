@@ -6,6 +6,7 @@
 
 #include "fixture_vpi_parameters.h"
 #include "simulator/sv_vpi_user.h"
+#include "simulator/vpi_internal.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
@@ -205,7 +206,7 @@ TEST_F(ParameterPlacesOfARun, AnIfOrCaseGenerateBlocksParameterIsLocal) {
   }
   EXPECT_EQ(NamesOf(vpiParameter, By("top.c2")),
             std::vector<std::string>{"CP"});
-  EXPECT_EQ(By("top.c1"), nullptr);
+  EXPECT_EQ(vpi_handle_by_name(VpiText("top.c1"), nullptr), nullptr);
 }
 
 TEST_F(ParameterPlacesOfARun,

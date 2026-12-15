@@ -5,6 +5,7 @@
 
 #include "fixture_simulator.h"
 #include "fixture_vpi_run.h"
+#include "simulator/vpi_internal.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
@@ -374,8 +375,8 @@ TEST_F(GateArrayElementVpi, ARangeNotStartingAtZeroNamesItsOwnIndices) {
   EXPECT_EQ(vpi_get(vpiType, first), vpiGate);
   EXPECT_EQ(vpi_get(vpiType, last), vpiGate);
   EXPECT_NE(VpiObjectOf(first), VpiObjectOf(last));
-  EXPECT_EQ(By("top.nand_array[0]"), nullptr);
-  EXPECT_EQ(By("top.nand_array[5]"), nullptr);
+  EXPECT_EQ(vpi_handle_by_name(VpiText("top.nand_array[0]"), nullptr), nullptr);
+  EXPECT_EQ(vpi_handle_by_name(VpiText("top.nand_array[5]"), nullptr), nullptr);
 }
 
 TEST_F(GateArrayElementVpi, AnAscendingRangeSendsTheLsbToItsRightHandIndex) {

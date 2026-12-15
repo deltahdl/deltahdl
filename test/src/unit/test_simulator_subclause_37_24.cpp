@@ -390,7 +390,7 @@ TEST_F(InterconnectsOfARun,
   ASSERT_NE(n, nullptr);
   EXPECT_EQ(vpi_get(vpiType, n), vpiInterconnectArray);
   EXPECT_EQ(KindsOf(vpiElement, n), std::vector<int>(2, vpiInterconnectNet));
-  EXPECT_EQ(By("top.m.w"), nullptr);
+  EXPECT_EQ(vpi_handle_by_name(VpiText("top.m.w"), nullptr), nullptr);
 }
 
 TEST_F(InterconnectsOfARun, AnInterconnectNetHasTheElementsOrMembersOfItsType) {

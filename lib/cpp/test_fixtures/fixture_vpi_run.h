@@ -136,7 +136,9 @@ class VpiDesignRun : public ::testing::Test {
   }
 
   static vpiHandle By(const std::string& name) {
-    return vpi_handle_by_name(VpiText(name.c_str()), nullptr);
+    vpiHandle found = vpi_handle_by_name(VpiText(name.c_str()), nullptr);
+    EXPECT_NE(found, nullptr) << "nothing in the design is named " << name;
+    return found;
   }
 
   static vpiHandle SoleProcessOf(const std::string& instance) {

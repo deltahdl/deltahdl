@@ -11,6 +11,7 @@
 #include "simulator/vpi_constants.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
+#include "simulator/vpi_internal.h"
 #include "simulator/vpi_model_helpers1.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
@@ -225,7 +226,9 @@ TEST_F(ClassDefinition, ExtendsArgumentIterationReturnsChainingExpressions) {
 class ClassDefinitionsOfARun : public VpiDesignRun {
  protected:
   static vpiHandle DefnIn(vpiHandle scope, std::string_view name) {
-    return Named(vpiClassDefn, scope, name);
+    vpiHandle defn = Named(vpiClassDefn, scope, name);
+    EXPECT_NE(defn, nullptr) << "the scope declares no class " << name;
+    return defn;
   }
 };
 
@@ -310,7 +313,7 @@ TEST_F(ClassDefinitionsOfARun, ABaseClassDeclaresNoClassDerivedFromIt) {
   Run("module top; class Base; endclass class A extends Base; endclass\n"
       "endmodule\n");
   EXPECT_TRUE(NamesOf(vpiClassDefn, DefnIn(By("top"), "Base")).empty());
-  EXPECT_EQ(By("top.Base.A"), nullptr);
+  EXPECT_EQ(vpi_handle_by_name(VpiText("top.Base.A"), nullptr), nullptr);
 }
 
 constexpr const char* kPacket =

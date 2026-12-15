@@ -372,7 +372,7 @@ TEST_F(BlockScopesOfARun, ANestedNamedBlockIsNamedUnderTheBlockAroundIt) {
   ASSERT_NE(inner, nullptr);
   EXPECT_EQ(vpi_get(vpiType, inner), vpiNamedBegin);
   EXPECT_EQ(FullName(inner), "top.outer.inner");
-  EXPECT_EQ(By("top.inner"), nullptr);
+  EXPECT_EQ(vpi_handle_by_name(VpiText("top.inner"), nullptr), nullptr);
 }
 
 TEST_F(BlockScopesOfARun, ABlockInsideAnotherStatementIsAnObjectOfTheRun) {

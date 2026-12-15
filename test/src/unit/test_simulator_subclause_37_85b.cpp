@@ -5,6 +5,7 @@
 
 #include "fixture_vpi_run.h"
 #include "simulator/sv_vpi_user.h"
+#include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
@@ -123,7 +124,7 @@ TEST_F(GenScopeArrays, ALoopOfNoIterationsHoldsNoScope) {
     EXPECT_EQ(vpi_get(vpiSize, array), 0);
     EXPECT_EQ(vpi_iterate(vpiGenScope, array), nullptr);
   }
-  EXPECT_EQ(By("top.z[0]"), nullptr);
+  EXPECT_EQ(vpi_handle_by_name(VpiText("top.z[0]"), nullptr), nullptr);
 }
 
 TEST_F(GenScopeArrays, AnElementsIndexIsItsGenvarValue) {
@@ -149,7 +150,7 @@ TEST_F(GenScopeArrays, ACaseGenerateScopeIsNoArrayMember) {
   EXPECT_EQ(vpi_get(vpiArray, two), 0);
   EXPECT_EQ(vpi_get(vpiProtected, two), 0);
   EXPECT_EQ(vpi_handle(vpiGenScopeArray, two), nullptr);
-  EXPECT_EQ(By("top.one"), nullptr);
+  EXPECT_EQ(vpi_handle_by_name(VpiText("top.one"), nullptr), nullptr);
 }
 
 TEST_F(GenScopeArrays, AnElementIsSelectedByItsGenvarValue) {

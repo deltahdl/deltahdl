@@ -56,7 +56,7 @@ TEST_F(NamesOfARun, APackageMemberIsFoundByItsFullName) {
 TEST_F(NamesOfARun, ACompilationUnitItemIsNotFoundThroughItsScope) {
   Run("int g = 3;\n"
       "module top; int x = $unit::g; endmodule\n");
-  EXPECT_EQ(By("$unit::g"), nullptr);
+  EXPECT_EQ(vpi_handle_by_name(VpiText("$unit::g"), nullptr), nullptr);
 }
 
 TEST_F(NamesOfARun, AnEscapedComponentIsFoundByItsIdentifier) {

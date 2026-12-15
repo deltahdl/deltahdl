@@ -212,7 +212,7 @@ TEST_F(PrefixesEverywhere, APrefixedExpressionInAGenerateBlock) {
 
 TEST_F(PrefixesEverywhere, APrefixedExpressionInAClassMethod) {
   Run(kPrefixedInEachPlace);
-  ExpectPrefix(RhsOf(Named(vpiClassDefn, By("$unit"), "K"), "y"), vpiRefObj,
+  ExpectPrefix(RhsOf(Named(vpiClassDefn, nullptr, "K"), "y"), vpiRefObj,
                vpiClassVar, "c");
 }
 
@@ -305,7 +305,7 @@ TEST_F(PrefixesEverywhere, LexicalVariablesHaveNoActual) {
       "endmodule\n");
   vpiHandle top = By("top");
   vpiHandle defn_var =
-      Named(vpiVariables, Named(vpiClassDefn, By("$unit"), "C"), "x");
+      Named(vpiVariables, Named(vpiClassDefn, nullptr, "C"), "x");
   ASSERT_NE(defn_var, nullptr);
   EXPECT_EQ(vpi_get(vpiHasActual, defn_var), 0);
   vpiHandle typespec =

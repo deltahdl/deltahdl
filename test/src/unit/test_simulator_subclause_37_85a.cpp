@@ -8,6 +8,7 @@
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
+#include "simulator/vpi_internal.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
@@ -259,7 +260,7 @@ TEST_F(GeneratesOfARun, AnInstanceOfAGenerateBlockIsInItsGenScope) {
   vpiHandle d2 = By("top.g.d2");
   ASSERT_NE(d2, nullptr);
   EXPECT_STREQ(vpi_get_str(vpiFullName, d2), "top.g.d2");
-  EXPECT_EQ(By("top.g_d2"), nullptr);
+  EXPECT_EQ(vpi_handle_by_name(VpiText("top.g_d2"), nullptr), nullptr);
   vpiHandle b = By("top.g.d2.b");
   ASSERT_NE(b, nullptr);
   EXPECT_STREQ(vpi_get_str(vpiFullName, b), "top.g.d2.b");
@@ -374,7 +375,7 @@ TEST_F(GeneratesOfARun, AGenerateBlocksParameterIsALocalParameterOfItsScope) {
   vpi_get_value(p, &value);
   EXPECT_EQ(value.value.integer, 4);
   EXPECT_EQ(NamesOf(vpiVariables, By("top.g[1]")), std::vector<std::string>{});
-  EXPECT_EQ(By("top.g_1_P"), nullptr);
+  EXPECT_EQ(vpi_handle_by_name(VpiText("top.g_1_P"), nullptr), nullptr);
 }
 
 }  // namespace

@@ -10,6 +10,7 @@
 #include "simulator/variable.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
+#include "simulator/vpi_internal.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
 
@@ -265,7 +266,7 @@ TEST_F(AttributesOfARun, NoNameOrIndexReachesAnAttribute) {
       "endmodule\n");
   ASSERT_NE(Named(vpiAttribute, By("top"), "only"), nullptr);
   EXPECT_EQ(vpi_get(vpiType, By("top.w")), vpiNet);
-  EXPECT_EQ(By("top.only"), nullptr);
+  EXPECT_EQ(vpi_handle_by_name(VpiText("top.only"), nullptr), nullptr);
   EXPECT_EQ(vpi_handle_by_index(By("top.bus"), 0), nullptr);
 }
 

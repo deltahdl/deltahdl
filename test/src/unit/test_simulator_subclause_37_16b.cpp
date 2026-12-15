@@ -200,7 +200,9 @@ class NetPortsOfARun : public VpiDesignRun {
   }
 
   static vpiHandle BitOf(const char* name, int index) {
-    return vpi_handle_by_index(By(name), index);
+    vpiHandle bit = vpi_handle_by_index(By(name), index);
+    EXPECT_NE(bit, nullptr) << name << " has no bit " << index;
+    return bit;
   }
 };
 
@@ -431,7 +433,9 @@ class NetRelationsOfARun : public VpiDesignRun {
   }
 
   static vpiHandle BitOf(const char* name, int index) {
-    return vpi_handle_by_index(By(name), index);
+    vpiHandle bit = vpi_handle_by_index(By(name), index);
+    EXPECT_NE(bit, nullptr) << name << " has no bit " << index;
+    return bit;
   }
 
   static constexpr const char* kPortDesign =
