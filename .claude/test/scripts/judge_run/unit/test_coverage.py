@@ -235,6 +235,8 @@ def test_a_line_with_only_blank_ones_above_is_in_no_function() -> None:
     ("#define A int Count(int a) {\n\nint b;\n", 2, False),
     ("int Count(int a) {\n  b = \"}\";\n  c = '}';\n  a;\n}\n", 4, True),
     ("}\nint Count(int a)\n{\n  a;\n}\n", 4, True),
+    ("int Count(int a) {\n  return 1;\n} int Other() {\n  a;\n}\n", 3, True),
+    ("int Count(int a) {\n  return 1;\n} int Other() {\n  a;\n}\n", 4, False),
 ])
 def test_a_line_is_tied_to_a_function_only_when_its_body_spans_the_line(
     source: str, number: int, expected: bool
@@ -279,6 +281,29 @@ def test_a_gap_on_a_line_outside_every_body_belongs_to_no_file_that_calls_the_fu
     source = f"namespace {{\n{added}\nint Other() {{\n  return Count(1);\n}}\n}}\n"
     push = diffed("+++ b/a.cpp\n@@ -0,0 +2 @@\n", source)[0]
     assert push.gap_file(2, "delta::Count(int)") is None
+
+
+@pytest.mark.parametrize(("path", "expected"), [
+    ("src/a.cpp", "src/a.cpp"),
+    ("src/a.h", "src/a.h"),
+    ("src/simulator/latest/a.cpp", "src/simulator/latest/a.cpp"),
+    ("src/a.py", None),
+    ("test/src/unit/a.cpp", None),
+    (".claude/test/a.cpp", None),
+    ("third_party/a.cpp", None),
+])
+def test_a_gap_belongs_only_to_a_file_the_tier_gates_measure(
+    diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]], path: str, expected: str | None
+) -> None:
+    push = diffed(f"+++ b/{path}\n@@ -0,0 +2 @@\n", "int Count(int a) {\n  return 1;\n}\n")[0]
+    assert push.gap_file(2, "delta::Count(int)") == expected
+
+
+def test_the_bodies_of_a_file_are_found_once_however_many_lines_are_asked_about() -> None:
+    judge_run.open_bodies.cache_clear()
+    for number in (1, 2, 3):
+        judge_run.encloses("int Count(int a) {\n  return 1;\n}\n", number, re.compile("Count"))
+    assert judge_run.open_bodies.cache_info().misses == 1
 
 
 @pytest.mark.parametrize(

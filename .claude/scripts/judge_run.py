@@ -438,25 +438,33 @@ NOT_CODE = re.compile(
 STATEMENT = re.compile(r"\s*(?:else\s+)?(?:if|for|while|switch|catch)\b")
 
 
-def open_bodies(source: str, number: int) -> list[str]:
+@functools.cache
+def open_bodies(source: str) -> list[list[str]]:
     code = NOT_CODE.sub(lambda found: re.sub(r"[^\n]", " ", found.group()), source)
+    bodies: list[list[str]] = []
     opened: list[str] = []
     header = ""
-    for index, line in enumerate(code.splitlines(keepends=True)[:number], start=1):
+    for line in code.splitlines(keepends=True):
+        bodies.append(list(opened))
         for letter in line:
             if letter == "{":
                 opened.append(header)
-            elif letter == "}" and opened and index < number:
+                bodies[-1].append(header)
+            elif letter == "}" and opened:
                 opened.pop()
             header = "" if letter in "{};" else header + letter
-    return opened
+    return bodies
 
 
 def encloses(source: str, number: int, pattern: re.Pattern[str]) -> bool:
     return any(
         pattern.search(header) and not STATEMENT.match(header)
-        for header in open_bodies(source, number)
+        for header in open_bodies(source)[number - 1]
     )
+
+
+def measured(path: str) -> bool:
+    return path.endswith((".cpp", ".h")) and not re.search(r"\b(?:test|third_party)/", path)
 
 
 class Push:
@@ -473,7 +481,7 @@ class Push:
     def gap_file(self, number: int, signature: str) -> str | None:
         pattern = re.compile(rf"\b{re.escape(bare_name(signature))}\s*\(")
         for path, numbers in self.added.items():
-            if number not in numbers:
+            if number not in numbers or not measured(path):
                 continue
             found = enclosing_function(self.source(path), number)
             if found is None:
