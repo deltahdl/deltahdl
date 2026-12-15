@@ -12,6 +12,6 @@ metadata:
 
 LLVM 23's clang-tidy flags the names in a structured binding as local constants in the wrong case, both locally and in CI. That covers `for (const auto& [source, expected] : …)` and the non-const `auto& [a, b]` too. So no "invalid case style for local constant" warning is noise any more: each one fails a lint-with-clang-tidy job.
 
-**Why:** CI's clang-tidy and the local Homebrew build now flag structured bindings alike, so a binding warning seen locally is one CI will fail on. Filtering out some local-constant warnings as noise also hides the plain local constants among them, each of which fails the job.
+**Why:** CI's clang-tidy and the local one, which `local_build.py tidy` runs with CI's toolchain, flag structured bindings alike, so a binding warning seen locally is one CI will fail on. Filtering out some local-constant warnings as noise also hides the plain local constants among them, each of which fails the job.
 
 **How to apply:** When reading clang-tidy output, local or from CI, treat every local-constant naming warning as a CI failure. Renaming meets the check; exempting structured bindings in `etc/clang_tidy/src.yml` or `test_src.yml` would loosen a gate, which is the user's call ([[never-weakening-a-gate]], [[clang-tidy-test-config-mirrors-src]]). Related: [[a-skipped-test-job-shows-nothing]].

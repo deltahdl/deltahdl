@@ -25,12 +25,18 @@ test    builds every unit or integration test target named in one parallel
         its output is shown as it runs; with more, each target's output goes to
         build-local/logs/TARGET.log, a line reports each target as it ends, and
         a failing target's last lines are shown. It fails when any target fails.
-tidy    runs clang-tidy, as many files at a time as there are cores, over the
-        PATHs given or, without any, over every file of src/, test/ and lib/cpp/
-        that build-local/tree changes from REV (origin/main by default), with
-        CI's options: etc/clang_tidy/src.yml for src/ and test_src.yml for the
-        rest. A changed header is linted through its own .cpp, or else through
-        the first file that includes it.
+tidy    runs clang-tidy over the PATHs given or, without any, over every file of
+        src/, test/ and lib/cpp/ that build-local/tree changes from REV
+        (origin/main by default), with CI's options: etc/clang_tidy/src.yml for
+        src/ and test_src.yml for the rest. A changed header is linted through
+        its own .cpp, or else through the first file that includes it.
+        It lints with CI's toolchain, not this machine's, so that the two agree:
+        a container, built from lint.Dockerfile beside this script, holds the
+        Ubuntu release ubuntu-latest names, the newest g++ its runner carries
+        and the LLVM build apt.llvm.org serves, each looked up on every call, so
+        a newer one rebuilds the image. Docker must be running. As many files
+        are linted at a time as Docker has cores and memory for, a gigabyte
+        each. The compile commands are in build-local/lint.
 run     builds the deltahdl binary and runs it with the arguments given.
 
 The main working tree is never built: it may hold changes that are not HEAD.
@@ -52,13 +58,18 @@ REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / "build-local"
 TREE = ROOT / "tree"
 OUT = ROOT / "out"
+LINT = ROOT / "lint"
 LOGS = ROOT / "logs"
 CXX = os.environ.get("DELTAHDL_LOCAL_CXX", "/opt/homebrew/opt/llvm/bin/clang++")
 CC = os.environ.get("DELTAHDL_LOCAL_CC", "/opt/homebrew/opt/llvm/bin/clang")
-LLVM_BIN = Path(CXX).parent
 SANITIZERS = os.environ.get("DELTAHDL_LOCAL_SANITIZERS", "OFF")
 JOBS = str(os.cpu_count() or 4)
 FAILED_LINES = 40
+LINT_DOCKERFILE = Path(__file__).resolve().parent / "lint.Dockerfile"
+LINT_IMAGE = "deltahdl-lint"
+LINT_LABEL = "deltahdl-lint=image"
+LINT_PLATFORM = "linux/amd64"
+LINT_JOB_BYTES = 10**9
 LINTED = ("src/", "test/", "lib/cpp/")
 TIDY_ARGS = ["-extra-arg=-ferror-limit=0", "-extra-arg=-w", "-warnings-as-errors=*", "-quiet"]
 
@@ -128,21 +139,34 @@ def cached(key):
     return None
 
 
-def latest_googletest_url():
-    result = subprocess.run(["gh", "api", "repos/google/googletest/releases/latest", "--jq", ".tag_name"],
-                            capture_output=True, text=True)
-    tag = result.stdout.strip()
-    if result.returncode != 0 or not tag:
-        sys.exit(f"could not resolve googletest's latest release with gh: {result.stderr.strip()}")
-    return f"https://github.com/google/googletest/archive/refs/tags/{tag}.tar.gz"
+def output_of(cmd, purpose):
+    result = subprocess.run([str(part) for part in cmd], capture_output=True, text=True)
+    if result.returncode != 0 or not result.stdout.strip():
+        sys.exit(f"could not {purpose}: {' '.join(str(part) for part in cmd)} exited with code "
+                 f"{result.returncode}: {result.stderr.strip()}")
+    return result.stdout
+
+
+def latest_release(repository):
+    return output_of(["gh", "api", f"repos/{repository}/releases/latest", "--jq", ".tag_name"],
+                     f"resolve the latest release of {repository}").strip()
+
+
+def require_tree():
+    if not (TREE / ".git").exists():
+        sys.exit("build-local/tree does not exist yet: run sync first")
+
+
+def resolve_googletest():
+    if "DELTAHDL_GOOGLETEST_URL" not in os.environ:
+        tag = latest_release("google/googletest")
+        os.environ["DELTAHDL_GOOGLETEST_URL"] = f"https://github.com/google/googletest/archive/refs/tags/{tag}.tar.gz"
+    print(f"googletest from {os.environ['DELTAHDL_GOOGLETEST_URL']}", flush=True)
 
 
 def configure():
-    if not (TREE / ".git").exists():
-        sys.exit("build-local/tree does not exist yet: run sync first")
-    if "DELTAHDL_GOOGLETEST_URL" not in os.environ:
-        os.environ["DELTAHDL_GOOGLETEST_URL"] = latest_googletest_url()
-    print(f"googletest from {os.environ['DELTAHDL_GOOGLETEST_URL']}", flush=True)
+    require_tree()
+    resolve_googletest()
     generator = "Ninja" if shutil.which("ninja") else "Unix Makefiles"
     if (OUT / "CMakeCache.txt").exists():
         compiler, made_with = cached("CMAKE_CXX_COMPILER"), cached("CMAKE_GENERATOR")
@@ -219,6 +243,74 @@ def test(args):
     print(f"all {len(targets)} test targets passed", flush=True)
 
 
+def lint_jobs():
+    answer = output_of(["docker", "info", "--format", "{{.NCPU}} {{.MemTotal}}"],
+                       "reach Docker, which tidy lints in (docker desktop start starts it)")
+    cores, memory = (int(part) for part in answer.split())
+    if not cores or not memory:
+        sys.exit(f"Docker reports {cores} cores and {memory} bytes of memory, so it is not running; "
+                 "start it with: docker desktop start")
+    return max(1, min(cores, memory // LINT_JOB_BYTES))
+
+
+def runner_file(path):
+    return output_of(["gh", "api", f"repos/actions/runner-images/{path}", "-H",
+                      "Accept: application/vnd.github.raw+json"], "read what CI's runner holds")
+
+
+def runner_ubuntu():
+    named = re.findall(r"^\| Ubuntu (\d+\.\d+)<br>.*`ubuntu-latest`", runner_file("readme"), re.M)
+    if len(named) != 1:
+        sys.exit(f"the README of actions/runner-images names {len(named)} Ubuntu releases as ubuntu-latest, not one")
+    return named[0]
+
+
+def runner_gxx(ubuntu):
+    toolset = json.loads(runner_file(f"contents/images/ubuntu/toolsets/toolset-{ubuntu.replace('.', '')}.json"))
+    return max(toolset["gcc"]["versions"], key=lambda package: int(package.rsplit("-", 1)[1]))
+
+
+def build_lint_stage(stage, arguments):
+    flags = [flag for name, value in arguments.items() for flag in ("--build-arg", f"{name}={value}")]
+    run(["docker", "build", "--pull", "--progress=plain", "--platform", LINT_PLATFORM, "--target", stage, *flags,
+         "-t", f"{LINT_IMAGE}:{stage}", "-f", LINT_DOCKERFILE, LINT_DOCKERFILE.parent])
+
+
+def served_llvm(major):
+    script = ("apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/llvm.list "
+              "-o Dir::Etc::sourceparts=- >&2 && apt-cache policy \"$1\"")
+    policy = output_of(["docker", "run", "--rm", "--platform", LINT_PLATFORM, f"{LINT_IMAGE}:base",
+                        "sh", "-c", script, "sh", f"clang-tidy-{major}"], "ask apt.llvm.org for its LLVM build")
+    candidate = re.search(r"^  Candidate: (\d\S*)$", policy, re.M)
+    if candidate is None:
+        sys.exit(f"apt.llvm.org serves no clang-tidy-{major} for this Ubuntu: {policy.strip()}")
+    return candidate.group(1)
+
+
+def build_lint_image():
+    ubuntu = runner_ubuntu()
+    release = latest_release("llvm/llvm-project")
+    major = re.fullmatch(r"llvmorg-(\d+)\..*", release)
+    if major is None:
+        sys.exit(f"LLVM's latest release is tagged {release}, which names no major version")
+    arguments = {"UBUNTU": ubuntu, "GXX": runner_gxx(ubuntu), "LLVM_MAJOR": major.group(1)}
+    build_lint_stage("base", arguments)
+    arguments["LLVM_VERSION"] = served_llvm(major.group(1))
+    build_lint_stage("lint", arguments)
+    run(["docker", "image", "prune", "--force", "--filter", f"label={LINT_LABEL}"])
+    print("linting with " + ", ".join(f"{name} {value}" for name, value in arguments.items()), flush=True)
+
+
+def in_lint_image(*cmd):
+    return ["docker", "run", "--rm", "--init", "--platform", LINT_PLATFORM, "-v", f"{ROOT}:{ROOT}", "-w", TREE,
+            "-e", "DELTAHDL_GOOGLETEST_URL", f"{LINT_IMAGE}:lint", *cmd]
+
+
+def configure_lint():
+    resolve_googletest()
+    run(in_lint_image("cmake", "--fresh", "-S", TREE, "-B", LINT, "-G", "Ninja", "-DCMAKE_CXX_COMPILER=clang++"))
+
+
 def changed_paths(since):
     rev = git("rev-parse", since).strip()
     changed = git("diff", "--name-only", rev, cwd=TREE).splitlines()
@@ -235,7 +327,7 @@ def including_unit(header, units):
 
 
 def tidy_units(paths):
-    database = json.loads((OUT / "compile_commands.json").read_text())
+    database = json.loads((LINT / "compile_commands.json").read_text())
     units = sorted({str(Path(entry["file"]).resolve().relative_to(TREE.resolve())) for entry in database
                     if Path(entry["file"]).resolve().is_relative_to(TREE.resolve())})
     known = set(units)
@@ -243,7 +335,7 @@ def tidy_units(paths):
     for path in paths:
         if path.endswith(".cpp"):
             if path not in known:
-                sys.exit(f"{path} has no compile command in build-local/out, so clang-tidy cannot lint it")
+                sys.exit(f"{path} has no compile command in build-local/lint, so clang-tidy cannot lint it")
             chosen.add(path)
         elif path.endswith(".h"):
             sibling = path[:-2] + ".cpp"
@@ -256,8 +348,11 @@ def tidy_units(paths):
 
 
 def tidy(args):
-    configure()
+    require_tree()
     paths = sorted(set(args.paths)) if args.paths else changed_paths(args.since)
+    jobs = lint_jobs()
+    build_lint_image()
+    configure_lint()
     units = tidy_units(paths)
     if not units:
         sys.exit("no .cpp or .h file of src/, test/ or lib/cpp/ to lint")
@@ -267,10 +362,9 @@ def tidy(args):
     for config, group in groups.items():
         if not group:
             continue
-        print(f"clang-tidy with {config} over {len(group)} file(s), {JOBS} at a time: {', '.join(group)}", flush=True)
-        cmd = [LLVM_BIN / "run-clang-tidy", "-p", OUT, "-j", JOBS, "-clang-tidy-binary", LLVM_BIN / "clang-tidy",
-               f"-config-file={TREE / config}", *TIDY_ARGS,
-               *[re.escape(str((TREE / unit).resolve())) + "$" for unit in group]]
+        print(f"clang-tidy with {config} over {len(group)} file(s), {jobs} at a time: {', '.join(group)}", flush=True)
+        cmd = in_lint_image("run-clang-tidy", "-p", LINT, "-j", jobs, f"-config-file={TREE / config}", *TIDY_ARGS,
+                            *[re.escape(str((TREE / unit).resolve())) + "$" for unit in group])
         print("+ " + " ".join(str(part) for part in cmd), flush=True)
         if subprocess.run([str(part) for part in cmd]).returncode != 0:
             failed.append(config)
