@@ -40,13 +40,13 @@ TEST(KeywordVersionPreprocessing, SystemVerilog2005DirectiveEmitsItsOwnMarker) {
 
 TEST(KeywordVersionPreprocessing,
      SystemVerilog2005OnlyTheExactSpecifierSelectsIt) {
-  EXPECT_EQ(KindAfterSpecifier("1800-2005", "checker"), TokenKind::kIdentifier);
+  EXPECT_EQ(KindInRegion("1800-2005", "checker"), TokenKind::kIdentifier);
 
   const char* const kNearMisses[] = {
       "1800-2004", "1800-2006", "1800_2005", "18002005", "1800-05",
   };
   for (const char* spec : kNearMisses) {
-    EXPECT_EQ(KindAfterSpecifier(spec, "checker"), TokenKind::kKwChecker)
+    EXPECT_EQ(KindAfterUnknownSpecifier(spec, "checker"), TokenKind::kKwChecker)
         << spec << " names no version, so this list was never put in force";
   }
 }

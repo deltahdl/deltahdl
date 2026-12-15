@@ -11,6 +11,7 @@
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_digest_block.h"
 #include "preprocessor/protect_encoding.h"
+#include "preprocessor/protect_keywords.h"
 #include "preprocessor/protect_processing.h"
 
 using namespace delta;
@@ -90,7 +91,10 @@ TEST(EnvelopeDecryption, AnEnvelopeCarryingItsDescriptionIsStillReplaced) {
   authored += "data_keyname=\"rot13\", begin\n";
   authored += "initial sealed_value = 2;\n";
   authored += "`pragma protect end\n";
-  ProducedText run(EncryptingRun(authored, kAuthorKey), kAuthorKey);
+  ProducedText run(
+      EncryptingRunThatReports(authored, kAuthorKey, ProtectKeyList(),
+                               {CaesarIsNotProvided(2)}),
+      kAuthorKey);
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_TRUE(run.Holds("initial sealed_value = 2;"));
   EXPECT_FALSE(run.Holds("Acme Corp"));

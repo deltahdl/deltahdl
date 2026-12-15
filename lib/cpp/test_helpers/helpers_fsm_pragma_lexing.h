@@ -4,9 +4,9 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_lex_all.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
@@ -22,7 +22,7 @@ struct FsmPragmaInfo {
 
 inline std::vector<FsmPragmaInfo> CollectFsmPragmas(const std::string& src) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   LexAll(lexer);
@@ -38,7 +38,7 @@ inline std::vector<FsmPragmaInfo> CollectFsmPragmas(const std::string& src) {
 
 inline std::vector<std::string> CollectIdentifiers(const std::string& src) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   auto tokens = LexAll(lexer);
@@ -73,7 +73,7 @@ inline SourceLoc EnumPragmaLocAt(const Lexer& lexer, size_t index) {
 inline std::vector<std::string> NamesFollowingEnumPragma(const std::string& src,
                                                          size_t index = 0) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   auto tokens = LexAll(lexer);
@@ -98,7 +98,7 @@ inline std::vector<std::string> NamesFollowingEnumPragma(const std::string& src,
 inline TokenKind KindBeforeEnumPragma(const std::string& src,
                                       size_t index = 0) {
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", src);
   Lexer lexer(mgr.FileContent(fid), fid, diag);
   auto tokens = LexAll(lexer);

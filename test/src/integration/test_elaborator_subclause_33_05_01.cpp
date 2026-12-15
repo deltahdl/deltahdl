@@ -4,7 +4,6 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
 #include "fixture_library_command_line.h"
@@ -181,59 +180,68 @@ constexpr CellKindSource kPrimitiveCell{
     "endprimitive\n",
     "  wire y, a; prim p(y, a);\n"};
 
-std::vector<Diagnostic> BindCell(const CellKindSource& cell,
-                                 bool cell_on_this_line) {
+struct CellBinding {
+  LibraryCommandLine h;
+
+  CellBinding(const CellKindSource& cell, bool cell_on_this_line);
+};
+
+CellBinding::CellBinding(const CellKindSource& cell, bool cell_on_this_line) {
   ScratchDir tmp;
   tmp.Write("lib.map", "library rtlLib src/*.v;\n");
   auto decl = tmp.Write("src/cell.v", cell.declaration);
   auto top = tmp.Write("src/top.v", std::string("module top;\n") +
                                         cell.instantiation + "endmodule\n");
-  LibraryCommandLine h;
   std::vector<fs::path> line{top};
   if (cell_on_this_line) line.insert(line.begin(), decl);
   EXPECT_TRUE(h.CompileUnderMap(tmp.dir / "lib.map", line));
-  if (h.unit == nullptr) return h.Reports();
+  if (h.unit == nullptr) return;
   Elaborator elab(h.arena, h.diag, h.unit);
   elab.Elaborate("top");
-  return h.Reports();
 }
 
-bool HasAnError(const DiagnosticView& diags) { return diags.ErrorCount() != 0; }
-
 TEST(LibraryCommandLineBinding, InterfaceOffThisCommandLineCannotBind) {
-  EXPECT_TRUE(ReportedError(BindCell(kInterfaceCell, false),
-                            "unknown module 'ifc'", 2, "23.3.2"));
+  CellBinding run(kInterfaceCell, false);
+  EXPECT_TRUE(
+      ReportedError(run.h.Reports(), "unknown module 'ifc'", 2, "23.3.2"));
 }
 
 TEST(LibraryCommandLineBinding, InterfaceOnThisCommandLineBinds) {
-  EXPECT_FALSE(HasAnError(BindCell(kInterfaceCell, true)));
+  CellBinding run(kInterfaceCell, true);
+  EXPECT_FALSE(run.h.diag.HasErrors());
 }
 
 TEST(LibraryCommandLineBinding, ProgramOffThisCommandLineCannotBind) {
-  EXPECT_TRUE(ReportedError(BindCell(kProgramCell, false),
-                            "unknown module 'pgm'", 2, "23.3.2"));
+  CellBinding run(kProgramCell, false);
+  EXPECT_TRUE(
+      ReportedError(run.h.Reports(), "unknown module 'pgm'", 2, "23.3.2"));
 }
 
 TEST(LibraryCommandLineBinding, ProgramOnThisCommandLineBinds) {
-  EXPECT_FALSE(HasAnError(BindCell(kProgramCell, true)));
+  CellBinding run(kProgramCell, true);
+  EXPECT_FALSE(run.h.diag.HasErrors());
 }
 
 TEST(LibraryCommandLineBinding, CheckerOffThisCommandLineCannotBind) {
-  EXPECT_TRUE(ReportedError(BindCell(kCheckerCell, false),
-                            "unknown module 'chk'", 2, "23.3.2"));
+  CellBinding run(kCheckerCell, false);
+  EXPECT_TRUE(
+      ReportedError(run.h.Reports(), "unknown module 'chk'", 2, "23.3.2"));
 }
 
 TEST(LibraryCommandLineBinding, CheckerOnThisCommandLineBinds) {
-  EXPECT_FALSE(HasAnError(BindCell(kCheckerCell, true)));
+  CellBinding run(kCheckerCell, true);
+  EXPECT_FALSE(run.h.diag.HasErrors());
 }
 
 TEST(LibraryCommandLineBinding, PrimitiveOffThisCommandLineCannotBind) {
-  EXPECT_TRUE(ReportedError(BindCell(kPrimitiveCell, false),
-                            "unknown module 'prim'", 2, "23.3.2"));
+  CellBinding run(kPrimitiveCell, false);
+  EXPECT_TRUE(
+      ReportedError(run.h.Reports(), "unknown module 'prim'", 2, "23.3.2"));
 }
 
 TEST(LibraryCommandLineBinding, PrimitiveOnThisCommandLineBinds) {
-  EXPECT_FALSE(HasAnError(BindCell(kPrimitiveCell, true)));
+  CellBinding run(kPrimitiveCell, true);
+  EXPECT_FALSE(run.h.diag.HasErrors());
 }
 
 }  // namespace

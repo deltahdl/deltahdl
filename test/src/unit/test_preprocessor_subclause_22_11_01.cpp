@@ -73,13 +73,13 @@ TEST(StandardPragmas, KeywordValueStandsWhenNothingResetsIt) {
 TEST(StandardPragmas, ResetRestoresTheNamedPragmasKeywordDefaults) {
   KeywordProbe probe(ProbeNames() + "`pragma reset protect\n");
   EXPECT_FALSE(probe.diag.HasErrors());
-  EXPECT_FALSE(probe.ProbeOpens());
+  EXPECT_TRUE(probe.ProbeStaysSealed());
 }
 
 TEST(StandardPragmas, ResetallRestoresEveryRecognizedPragma) {
   KeywordProbe probe(ProbeNames() + "`pragma resetall\n");
   EXPECT_FALSE(probe.diag.HasErrors());
-  EXPECT_FALSE(probe.ProbeOpens());
+  EXPECT_TRUE(probe.ProbeStaysSealed());
 }
 
 TEST(StandardPragmas, ResetNamingAnUnrecognizedPragmaRestoresNothing) {
@@ -112,7 +112,7 @@ TEST(StandardPragmas, RecognizedPragmaNamesAreWhatResetallReaches) {
 TEST(StandardPragmas, ResetOfSeveralNamesIncludingProtectRestoresIt) {
   KeywordProbe probe(ProbeNames() + "`pragma reset my_pragma, protect\n");
   EXPECT_FALSE(probe.diag.HasErrors());
-  EXPECT_FALSE(probe.ProbeOpens());
+  EXPECT_TRUE(probe.ProbeStaysSealed());
 }
 
 TEST(StandardPragmas, AResetCompiledAwayRestoresNothing) {

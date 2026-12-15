@@ -93,7 +93,7 @@ TEST(ProtectDataKeynameSyntax, AListOnItsOwnNamesNoKey) {
       "`pragma protect data_keyname=(held_by=\"acme\")\n"
       "`pragma protect data_keyowner=\"probe-owner\"\n");
   EXPECT_FALSE(probe.diag.HasErrors());
-  EXPECT_FALSE(probe.ProbeOpens());
+  EXPECT_TRUE(probe.ProbeStaysSealed());
 }
 
 TEST(ProtectDataKeynameSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {

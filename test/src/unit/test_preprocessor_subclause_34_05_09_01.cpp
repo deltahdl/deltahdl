@@ -10,6 +10,7 @@
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
+#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -372,12 +373,15 @@ TEST(ProtectEncodingSyntax, ABareWordAmongTheSubkeywordsQualifiesNothing) {
       WhereTheEncodedBlockStands(src), "34.5.9.2"));
 }
 
-std::string StatedForARegionWriting(std::string_view list) {
-  std::string envelope = EnvelopeAround(StatesEncoding(list));
+std::string StatedIn(const std::string& envelope) {
   size_t at = envelope.find("`pragma protect encoding=");
   EXPECT_NE(at, std::string::npos) << envelope;
   size_t ends = envelope.find('\n', at);
   return envelope.substr(at, ends - at);
+}
+
+std::string StatedForARegionWriting(std::string_view list) {
+  return StatedIn(EnvelopeAround(StatesEncoding(list)));
 }
 
 constexpr std::string_view kStatesNothingTaken =
@@ -412,14 +416,25 @@ TEST(ProtectEncodingSyntax, ARegionsListNamingNoSchemeIsNotTaken) {
 }
 
 TEST(ProtectEncodingSyntax, AListTheGrammarRejectsStatesNothing) {
-  for (std::string_view list : {
-           "(enctype=\"base64\", line_length=)",
-           "(enctype=\"base64\", line_length=8))",
-           "(enctype=\"base64, line_length=8)",
-           "(enctype=\"base64\\",
-           "(enctype=\"base64\", line_length=8",
+  const DrawnReport kMalformed = MalformedPragmaExpression(2);
+  const DrawnReport kIllegalToken = {
+      "`pragma directive contains an illegal token", 2, "22.11"};
+  struct Rejected {
+    std::string_view list;
+    DrawnReport report;
+  };
+  for (const Rejected& rejected : {
+           Rejected{"(enctype=\"base64\", line_length=)", kMalformed},
+           Rejected{"(enctype=\"base64\", line_length=8))", kMalformed},
+           Rejected{"(enctype=\"base64, line_length=8)", kIllegalToken},
+           Rejected{"(enctype=\"base64\\", kIllegalToken},
+           Rejected{"(enctype=\"base64\", line_length=8", kMalformed},
        }) {
-    EXPECT_EQ(StatedForARegionWriting(list), kStatesNothingTaken) << list;
+    std::string envelope = EncryptingRunThatReports(
+        RegionHolding(StatesEncoding(rejected.list)), kExchangeKey,
+        ProtectKeyList(), {rejected.report});
+    EXPECT_FALSE(Carries(envelope, kSealedDesign)) << envelope;
+    EXPECT_EQ(StatedIn(envelope), kStatesNothingTaken) << rejected.list;
   }
 }
 

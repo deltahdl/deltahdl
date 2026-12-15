@@ -73,11 +73,15 @@ struct ReadSource {
   }
 
   size_t OpenEncryptionEnvelopes() const {
-    return OpenEnvelopesAfter(source, config).encryption;
+    return OpenEnvelopesAfter(source, config, "<test>",
+                              SourceErrors::kReadByTheCaller)
+        .encryption;
   }
 
   size_t OpenDecryptionEnvelopes() const {
-    return OpenEnvelopesAfter(source, config).decryption;
+    return OpenEnvelopesAfter(source, config, "<test>",
+                              SourceErrors::kReadByTheCaller)
+        .decryption;
   }
 
   bool Protected() const { return OpenDecryptionEnvelopes() > 0; }

@@ -454,4 +454,49 @@ TEST(HandedOverDiagnostics, TheCaseAnswersForTheErrorsInPlaceOfTheEngine) {
   EXPECT_NE(FindMessage(reports, "expected ';'"), nullptr);
 }
 
+struct GuardedRun {
+  SourceManager mgr;
+  uint32_t first = mgr.AddFile("<first>", "module first; endmodule\n");
+  uint32_t second = mgr.AddFile("<second>", kSource);
+  GuardedDiagEngine diag{mgr};
+
+  explicit GuardedRun(void (*then)(const GuardedRun&) = nullptr) {
+    diag.Engine().Error(SourceLoc{second, 3, 1}, "expected ';'",
+                        Subclause::None());
+    if (then != nullptr) then(*this);
+  }
+};
+
+TEST(GuardedDiagEngine, AnErrorNobodyReadFailsTheCaseWhereTheEngineEnds) {
+  EXPECT_NONFATAL_FAILURE(GuardedRun{}, kUnreadReport);
+  EXPECT_NONFATAL_FAILURE(GuardedRun{}, "line 3: expected ';'");
+}
+
+TEST(GuardedDiagEngine, TheReportShowsTheFileTheErrorStandsIn) {
+  EXPECT_NONFATAL_FAILURE(GuardedRun{}, kSource);
+}
+
+TEST(GuardedDiagEngine, AnErrorTheCaseReadsRaisesNothing) {
+  const GuardedRun kAsked{
+      [](const GuardedRun& run) { static_cast<void>(run.diag.HasErrors()); }};
+  const GuardedRun kMatched{[](const GuardedRun& run) {
+    EXPECT_TRUE(ReportedError(run.diag.Diagnostics(), "expected ';'", 3, ""));
+  }};
+}
+
+TEST(GuardedDiagEngine, AReadOfTheSameReportsElsewhereReadsItsOwn) {
+  const GuardedRun kRun{[](const GuardedRun& run) {
+    const std::vector<Diagnostic> kCopy = run.diag.Engine().Diagnostics();
+    EXPECT_NE(FindMessage(run.diag.ViewOf(kCopy), "expected ';'"), nullptr);
+  }};
+}
+
+TEST(GuardedDiagEngine, AWarningNobodyReadRaisesNothing) {
+  SourceManager mgr;
+  const uint32_t kFile = mgr.AddFile("<test>", kSource);
+  GuardedDiagEngine diag{mgr};
+  diag.Engine().Warning(SourceLoc{kFile, 1, 1}, "module has no ports",
+                        Subclause::None());
+}
+
 }  // namespace

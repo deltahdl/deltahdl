@@ -5,9 +5,11 @@
 #include <string_view>
 
 #include "fixture_protect_read.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_envelope_probe.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
+#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -235,8 +237,9 @@ TEST(ProtectBeginProtectedSyntax,
 
 TEST(ProtectBeginProtectedSyntax,
      TheValuedWordLetsTheOtherModelsAuthorOntoThisEnvelope) {
-  std::string written = EncryptedByTheAuthor(
-      RegionAroundSealedModel("`pragma protect begin_protected=\"1\"\n"));
+  std::string written = EncryptingRunThatReports(
+      RegionAroundSealedModel("`pragma protect begin_protected=\"1\"\n"),
+      kReadingExchangeKey, ProtectKeyList(), {DataBlockOutsideASealedModel(5)});
   EXPECT_TRUE(Holds(written, "author=\"Other Corp\""));
 }
 

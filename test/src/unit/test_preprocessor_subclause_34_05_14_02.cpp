@@ -109,7 +109,8 @@ TEST(ProtectDataDecryptKeyDescription,
   region.append(Writes("key_keyname", kBlockKeyName));
   region.append(kSealedDesign);
   region.append("`pragma protect end\n");
-  std::string envelope = EncryptingRun(region, {}, TheBlockKey());
+  std::string envelope = EncryptingRunThatReports(region, {}, TheBlockKey(),
+                                                  {DataKeynameReachesNoKey(3)});
   ASSERT_NE(envelope.find("`pragma protect key_block"), std::string::npos)
       << envelope;
   PreprocFixture f;

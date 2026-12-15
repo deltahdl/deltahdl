@@ -5,8 +5,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_envelope_probe.h"
 #include "helpers_protect_region.h"
 #include "helpers_reported_error.h"
@@ -46,7 +46,7 @@ struct ReadSource {
   }
 
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp;
   std::string source;
   std::string text;
@@ -57,7 +57,9 @@ struct ReadSource {
   }
 
   size_t OpenEnvelopes() const {
-    return OpenEnvelopesAfter(source, KeyConfig()).decryption;
+    return OpenEnvelopesAfter(source, KeyConfig(), "<test>",
+                              SourceErrors::kReadByTheCaller)
+        .decryption;
   }
 
   bool Holds(std::string_view needle) const {

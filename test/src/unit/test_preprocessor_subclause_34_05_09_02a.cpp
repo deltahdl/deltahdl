@@ -124,7 +124,7 @@ TEST(ProtectEncodingTable,
 TEST(ProtectEncodingTable, TheSameLineStandsForAnotherValueUnderRaw) {
   std::string as_written = SealedByDesignation(
       kRawEnctype, kDesignationInBase64, kDesignationInBase64);
-  std::string as_base64 = SealedByDesignation(
+  std::string as_base64 = LeftInCleartextByDesignation(
       kBase64Enctype, kDesignationInBase64, kDesignationInBase64);
   EXPECT_FALSE(Holds(as_written, kEncodingSealedDesign));
   EXPECT_TRUE(Holds(as_base64, kEncodingSealedDesign));
@@ -138,7 +138,7 @@ TEST(ProtectEncodingTable, ARawDesignationMayHoldAnUnprintableCharacter) {
 }
 
 TEST(ProtectEncodingTable, AnIdentifierNothingProvidesReadsNoDesignation) {
-  std::string untouched = SealedByDesignation(
+  std::string untouched = LeftInCleartextByDesignation(
       kUnprovidedEnctype, kDesignationInBase64, kDesignatedKey);
   EXPECT_TRUE(Holds(untouched, kEncodingSealedDesign));
   EXPECT_FALSE(Holds(untouched, kKeyBlockLine));

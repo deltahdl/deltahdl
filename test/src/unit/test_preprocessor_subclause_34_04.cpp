@@ -127,7 +127,7 @@ void ExpectTheNamesToChooseTheKey(const std::string& src) {
 void ExpectTheNamesToChooseNoKey(const std::string& src) {
   KeywordProbe probe(src);
   EXPECT_FALSE(probe.diag.HasErrors()) << src;
-  EXPECT_FALSE(probe.ProbeOpens()) << src;
+  EXPECT_TRUE(probe.ProbeStaysSealed()) << src;
 }
 
 TEST(ProtectPragmaDirectives, ATabulatedKeywordIsPutInEffect) {
@@ -343,7 +343,7 @@ TEST(ProtectPragmaDirectives, AKeywordDoesNotReachASecondCompilationInput) {
   KeywordProbe first(ProbeNames());
   KeywordProbe second("module m;\nendmodule\n");
   EXPECT_TRUE(first.ProbeOpens());
-  EXPECT_FALSE(second.ProbeOpens());
+  EXPECT_TRUE(second.ProbeStaysSealed());
 }
 
 TEST(ProtectPragmaDirectives, AnEnvelopeMissingAKeywordTakesItsDefault) {

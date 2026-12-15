@@ -254,7 +254,10 @@ TEST(ProtectEncryptAgentEncryptionOutput, TheDirectiveStandsAheadOfTheBlock) {
 
 TEST(ProtectEncryptAgentEncryptionOutput, ARegionWithNoKeyGetsNoExpression) {
   std::string src = Region(NamesTheKey() + NamesAgent(kInputAgent));
-  EXPECT_EQ(EncryptedUnder(src, kUnheldKeyName), src);
+  EXPECT_EQ(EncryptingRunThatReports(
+                src, "", KeysHeldUnder(kUnheldKeyName),
+                {RegionLeftUnencrypted(1), DataKeynameReachesNoKey(3)}),
+            src);
 }
 
 TEST(ProtectEncryptAgentEncryptionOutput, TheBlockIsTheOneTheRegionsTextGives) {

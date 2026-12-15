@@ -8,10 +8,10 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
 #include "driver/source_units.h"
+#include "fixture_diagnosed.h"
 #include "lexer/lexer.h"
 #include "parser/ast_design.h"
 #include "parser/ast_specify.h"
@@ -22,7 +22,7 @@ using namespace delta;
 
 struct MappedUnit {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Arena arena;
   LibraryMap map;
   PreprocResult pp;
@@ -46,7 +46,7 @@ struct MappedUnit {
     Lexer lexer(mgr.FileContent(fid), fid, diag);
     Parser parser(lexer, arena, diag);
     unit = parser.Parse();
-    if (unit == nullptr || diag.HasErrors()) return false;
+    if (unit == nullptr || diag.Engine().HasErrors()) return false;
     return map.TagCompilationUnit(
         *unit,
         [this](SourceLoc loc) { return SourceFileHoldingLine(pp, loc.line); },

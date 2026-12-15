@@ -8,6 +8,7 @@
 #include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_envelope_probe.h"
+#include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
 
@@ -78,8 +79,11 @@ inline std::string Encrypted(std::string_view source) {
   return EncryptingRun(source, "", TheRegionsKey());
 }
 
-inline std::string EncryptedWithoutTheKey(std::string_view source) {
-  return EncryptingRun(source, "", AKeyUnderAnotherName());
+inline std::string EncryptedWithoutTheKey(const std::string& source) {
+  return EncryptingRunThatReports(
+      source, "", AKeyUnderAnotherName(),
+      {RegionLeftUnencrypted(LineHolding(source, "`pragma protect begin\n")),
+       DataKeynameReachesNoKey(LineHolding(source, DesignatesTheKey()))});
 }
 
 inline std::string DataBlockOf(std::string_view envelope) {
@@ -123,7 +127,9 @@ struct ReadWithTheKeys {
   }
 
   size_t StillOpen() const {
-    return OpenEnvelopesAfter(source, ConfigHoldingTheKeys()).decryption;
+    return OpenEnvelopesAfter(source, ConfigHoldingTheKeys(), "<test>",
+                              SourceErrors::kReadByTheCaller)
+        .decryption;
   }
 
   bool Produced(std::string_view what) const {

@@ -24,7 +24,10 @@ struct EnvelopeSimRun {
     result = RunPreprocessedSim(f, f.mgr.AddFile("<test>", src), "result", pp);
   }
 
-  EnvelopeDepths Open() const { return OpenEnvelopesAfter(source); }
+  EnvelopeDepths Open() const {
+    return OpenEnvelopesAfter(source, {}, "<test>",
+                              SourceErrors::kReadByTheCaller);
+  }
 };
 
 TEST(ProtectedEnvelopeRegionSimulation, EncryptionEnvelopeRegionStillRuns) {

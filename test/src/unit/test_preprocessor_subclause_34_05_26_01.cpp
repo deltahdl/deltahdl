@@ -122,7 +122,7 @@ TEST(ProtectKeyPublicKeySyntax, AListAgainstTheKeywordSpeaksForNoLine) {
   described.append(Encoded(kDesignatedKey)).append("\n");
   KeywordProbe probe(ProbeKeyUnder(kDesignatedKey));
   probe.Read(EnvelopeCarrying(described));
-  EXPECT_FALSE(probe.KeyBlockProbeOpens());
+  EXPECT_TRUE(probe.KeyBlockProbeStaysSealed());
   EXPECT_TRUE(Holds(probe.text, Encoded(kDesignatedKey))) << probe.text;
 }
 
@@ -132,7 +132,7 @@ TEST(ProtectKeyPublicKeySyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
   described.append(Encoded(kDesignatedKey)).append("\n");
   KeywordProbe probe(ProbeKeyUnder(kDesignatedKey));
   probe.Read(EnvelopeCarrying(described));
-  EXPECT_FALSE(probe.KeyBlockProbeOpens());
+  EXPECT_TRUE(probe.KeyBlockProbeStaysSealed());
   EXPECT_TRUE(Holds(probe.text, Encoded(kDesignatedKey))) << probe.text;
 }
 
@@ -155,7 +155,7 @@ TEST(ProtectKeyPublicKeySyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
 TEST(ProtectKeyPublicKeySyntax, TheAnnouncementIsReadOnlyInsideAnEnvelope) {
   KeywordProbe probe(ProbeKeyUnder(kDesignatedKey));
   probe.Read(NamesTheEntity() + AnnouncesTheKey());
-  EXPECT_FALSE(probe.KeyBlockProbeOpens());
+  EXPECT_TRUE(probe.KeyBlockProbeStaysSealed());
   EXPECT_TRUE(Holds(probe.text, Encoded(kDesignatedKey))) << probe.text;
 }
 
@@ -167,8 +167,8 @@ TEST(ProtectKeyPublicKeySyntax, TheDesignationReachesTheKeyItNames) {
       ProbeKeyUnder(kDesignatedKey, kDesignatedKey, kOtherEntity);
   EXPECT_TRUE(KeyBlockOpensAfter(
       EnvelopeCarrying(NamesTheEntity() + AnnouncesTheKey()), config));
-  EXPECT_FALSE(
-      KeyBlockOpensAfter(EnvelopeCarrying(other + AnnouncesTheKey()), config));
+  EXPECT_TRUE(KeyBlockStaysSealedAfter(
+      EnvelopeCarrying(other + AnnouncesTheKey()), config));
 }
 
 }  // namespace

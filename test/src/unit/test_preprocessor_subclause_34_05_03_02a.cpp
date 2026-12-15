@@ -181,7 +181,7 @@ TEST(ProtectBeginProtectedDescription,
      AnAnnouncedKeyInsideTheSealedModelDesignatesNoKeyForTheRegion) {
   std::string src = RegionDesignatingItsKeyByPublicKey(
       SealedModelHoldingAPublicKeyDesignation());
-  std::string written = EncryptedUnderThePublicKey(src);
+  std::string written = LeftInCleartextUnderThePublicKey(src);
   EXPECT_TRUE(Holds(written, kOuterStatement));
   EXPECT_FALSE(Holds(written, kCurrentMethod));
 }
@@ -219,8 +219,8 @@ TEST(ProtectBeginProtectedDescription,
 
 TEST(ProtectBeginProtectedDescription,
      AnAnnouncementAheadOfASealedModelIsAnsweredByIt) {
-  std::string written =
-      EncryptedUnderThePublicKey(RegionAnnouncingAKeyAheadOfASealedModel());
+  std::string written = LeftInCleartextUnderThePublicKey(
+      RegionAnnouncingAKeyAheadOfASealedModel());
   EXPECT_TRUE(Holds(written, kOuterStatement));
   EXPECT_FALSE(Holds(written, kCurrentMethod));
 }

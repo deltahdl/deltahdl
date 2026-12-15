@@ -6,10 +6,11 @@
 #include <cstdint>
 #include <string>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "fixture_preprocessor.h"
 #include "helpers_lex_all.h"
+#include "helpers_reported_error.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 
@@ -61,7 +62,7 @@ inline TokenKind KindInRegion(const std::string& version,
   EXPECT_FALSE(f.diag.HasErrors()) << version << " / " << word;
 
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", out);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
   for (const auto& tok : LexAll(lexer)) {
@@ -71,15 +72,17 @@ inline TokenKind KindInRegion(const std::string& version,
   return TokenKind::kError;
 }
 
-inline TokenKind KindAfterSpecifier(const std::string& spec,
-                                    const std::string& word) {
+inline TokenKind KindAfterUnknownSpecifier(const std::string& spec,
+                                           const std::string& word) {
   PreprocFixture f;
   auto out = Preprocess(
       "`begin_keywords \"" + spec + "\"\n" + word + "\n`end_keywords\n", f);
-  static_cast<void>(f.diag.HasErrors());
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unrecognized version specifier: \"" + spec + "\"",
+                            1, "22.14"));
 
   SourceManager mgr;
-  DiagEngine diag(mgr);
+  GuardedDiagEngine diag(mgr);
   auto fid = mgr.AddFile("<test>", out);
   Lexer lexer(mgr.FileContent(fid), fid, diag, TextOrigin::kPreprocessorOutput);
   for (const auto& tok : LexAll(lexer)) {

@@ -5,8 +5,9 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_envelope_probe.h"
 #include "helpers_protect_region.h"
 #include "helpers_reported_error.h"
@@ -20,7 +21,7 @@ namespace {
 
 struct EnvelopeRun {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp{mgr, diag, {}};
   std::string source;
 
@@ -28,7 +29,10 @@ struct EnvelopeRun {
     pp.Preprocess(mgr.AddFile("<test>", src));
   }
 
-  EnvelopeDepths Open() const { return OpenEnvelopesAfter(source); }
+  EnvelopeDepths Open() const {
+    return OpenEnvelopesAfter(source, {}, "<test>",
+                              SourceErrors::kReadByTheCaller);
+  }
 };
 
 std::string RepeatDirective(const std::string& keyword, size_t count) {
@@ -184,7 +188,10 @@ TEST(ProtectEnvelopeEncryptionOrder, TheLaterOfTwoValuesInOneDirectiveStands) {
   earlier.append("`pragma protect data_keyname=\"");
   earlier.append(kKeyName).append("\", data_keyname=\"no-such-key\"\n");
   EXPECT_FALSE(
-      Holds(Encrypted(earlier + RegionAround(kSealedDesign)), kBlockOpening));
+      Holds(EncryptingRunThatReports(
+                earlier + RegionAround(kSealedDesign), "", TheRegionsKey(),
+                {DataKeynameReachesNoKey(2), RegionLeftUnencrypted(3)}),
+            kBlockOpening));
 }
 
 TEST(ProtectEnvelopeEncryptionOrder, ANameAfterTheClosingWordIsForWhatFollows) {
@@ -192,7 +199,9 @@ TEST(ProtectEnvelopeEncryptionOrder, ANameAfterTheClosingWordIsForWhatFollows) {
   source.append("`pragma protect begin\n").append(kSealedDesign);
   source.append("`pragma protect end, data_keyname=\"no-such-key\"\n");
   source.append(RegionAround("module next_m; endmodule\n"));
-  std::string written = Encrypted(source);
+  std::string written = EncryptingRunThatReports(
+      source, "", TheRegionsKey(),
+      {DataKeynameReachesNoKey(5), RegionLeftUnencrypted(6)});
   EXPECT_EQ(TimesWritten(written, kBlockOpening), 1U) << written;
   EXPECT_TRUE(Holds(written, "module next_m; endmodule\n")) << written;
 }

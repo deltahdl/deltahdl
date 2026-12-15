@@ -347,7 +347,9 @@ TEST(ProtectBeginEncryptionOutput, ACommentAfterTheDelimiterIsNotCarried) {
 
 TEST(ProtectBeginEncryptionOutput, WithNoKeyTheExpressionStandsAsWritten) {
   std::string src = Region("", kSealedDesign);
-  EXPECT_EQ(EncryptingRun(src, ""), src);
+  EXPECT_EQ(EncryptingRunThatReports(src, "", ProtectKeyList(),
+                                     {RegionLeftUnencrypted(1)}),
+            src);
 }
 
 TEST(ProtectBeginEncryptionOutput, TheRequiredExpressionsPrecedeTheClosing) {

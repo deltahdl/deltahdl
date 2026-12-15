@@ -5,9 +5,11 @@
 #include <string_view>
 
 #include "fixture_protect_read.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_envelope_probe.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
+#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -70,6 +72,12 @@ std::string RegionAroundNestedSealedModels() {
   text.append("`pragma protect author=\"Acme Corp\"\n");
   text.append("`pragma protect end\n");
   return text;
+}
+
+std::string AroundASealedModelAndAStrayBlock() {
+  return EncryptingRunThatReports(
+      RegionAroundSealedModel("`pragma protect end_protected\n"),
+      kReadingExchangeKey, ProtectKeyList(), {DataBlockOutsideASealedModel(7)});
 }
 
 TEST(ProtectEndProtectedSyntax, TheWordAloneClosesTheEnvelopeThatWasOpen) {
@@ -184,8 +192,7 @@ TEST(ProtectEndProtectedSyntax, TheWordAloneEndsASealedModelForEncrypting) {
 }
 
 TEST(ProtectEndProtectedSyntax, TheDesignPastTheWordIsThisEncryptionsOwn) {
-  std::string written = EncryptedByTheAuthor(
-      RegionAroundSealedModel("`pragma protect end_protected\n"));
+  std::string written = AroundASealedModelAndAStrayBlock();
   EXPECT_TRUE(Holds(written, "author=\"Acme Corp\""));
   EXPECT_FALSE(Holds(written, "not a block at all"));
   EXPECT_FALSE(Holds(written, "initial result = 42;"));
@@ -193,8 +200,7 @@ TEST(ProtectEndProtectedSyntax, TheDesignPastTheWordIsThisEncryptionsOwn) {
 
 TEST(ProtectEndProtectedSyntax,
      TheSealedModelsDescriptionStopsWhereTheWordStands) {
-  std::string written = EncryptedByTheAuthor(
-      RegionAroundSealedModel("`pragma protect end_protected\n"));
+  std::string written = AroundASealedModelAndAStrayBlock();
   EXPECT_FALSE(Holds(written, "author=\"Other Corp\""));
 }
 

@@ -108,14 +108,14 @@ TEST(ProtectKeyKeynameSyntax, AListLeavesTheKeyAlreadyNamed) {
 
 TEST(ProtectKeyKeynameSyntax, AListOnItsOwnNamesNoKey) {
   constexpr std::string_view kList = "(held_by=\"meridian-trust\")";
-  EXPECT_FALSE(KeyBlockOpensAfter(NamesTheEntity() + NamesKey(kList),
-                                  ProbeKeyNamed(kList)));
+  EXPECT_TRUE(KeyBlockStaysSealedAfter(NamesTheEntity() + NamesKey(kList),
+                                       ProbeKeyNamed(kList)));
 }
 
 TEST(ProtectKeyKeynameSyntax, TheKeywordStandingAloneNamesNoKey) {
-  EXPECT_FALSE(
-      KeyBlockOpensAfter(NamesTheEntity() + "`pragma protect key_keyname\n",
-                         ProbeKeyNamed(kFirstKeyName)));
+  EXPECT_TRUE(KeyBlockStaysSealedAfter(
+      NamesTheEntity() + "`pragma protect key_keyname\n",
+      ProbeKeyNamed(kFirstKeyName)));
 }
 
 TEST(ProtectKeyKeynameSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
@@ -127,7 +127,7 @@ TEST(ProtectKeyKeynameSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
 }
 
 TEST(ProtectKeyKeynameSyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
-  EXPECT_FALSE(KeyBlockOpensAfter(
+  EXPECT_TRUE(KeyBlockStaysSealedAfter(
       NamesTheEntity() + "`pragma protect key_keynames=\"wrapping-2026\"\n",
       ProbeKeyNamed(kFirstKeyName)));
 }
@@ -136,7 +136,7 @@ TEST(ProtectKeyKeynameSyntax, TheNameDecidesWhichKeyIsReached) {
   std::string first = NamesTheEntity() + NamesKey(InQuotes(kFirstKeyName));
   std::string second = NamesTheEntity() + NamesKey(InQuotes(kSecondKeyName));
   EXPECT_TRUE(KeyBlockOpensAfter(first, ProbeKeyNamed(kFirstKeyName)));
-  EXPECT_FALSE(KeyBlockOpensAfter(second, ProbeKeyNamed(kFirstKeyName)));
+  EXPECT_TRUE(KeyBlockStaysSealedAfter(second, ProbeKeyNamed(kFirstKeyName)));
   EXPECT_TRUE(
       KeyBlockOpensAfter(second, ProbeKeyNamed(kSecondKeyName, kFirstKeyName)));
 }

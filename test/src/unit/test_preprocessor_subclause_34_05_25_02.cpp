@@ -132,7 +132,7 @@ TEST(ProtectKeyKeynameDescription, ThePairSelectsTheKeyTheBlockIsOpenedWith) {
                                        kEntity, kEntitysKeyName);
   EXPECT_TRUE(
       KeyBlockOpensAfter(Designates(kEntity, kEntitysKeyName), entitys));
-  EXPECT_FALSE(KeyBlockOpensAfter(
+  EXPECT_TRUE(KeyBlockStaysSealedAfter(
       Designates(kOtherEntity, kOtherEntitysKeyName), entitys));
   EXPECT_TRUE(KeyBlockOpensAfter(Designates(kOtherEntity, kOtherEntitysKeyName),
                                  others));
@@ -142,8 +142,11 @@ TEST(ProtectKeyKeynameDescription, TheHalvesOfOnePairReachNothingCrossed) {
   PreprocConfig both = ProbeKeyUnder(kEntity, kEntitysKeyName, kOtherEntity,
                                      kOtherEntitysKeyName);
   both.protect_keys.Add(KeyOf(kOtherEntity, kOtherEntitysKeyName, kProbeKey));
-  EXPECT_FALSE(
-      KeyBlockOpensAfter(Designates(kEntity, kOtherEntitysKeyName), both));
+  KeywordProbe probe(both);
+  probe.Read(Designates(kEntity, kOtherEntitysKeyName));
+  EXPECT_TRUE(
+      ReportedError(probe.diag.Diagnostics(), kNoSuchKey, 2, "34.5.25"));
+  EXPECT_TRUE(probe.KeyBlockProbeStaysSealed());
 }
 
 TEST(ProtectKeyKeynameDescription, TheNameStandsAsCleartextOnTheEnvelope) {
@@ -165,7 +168,10 @@ TEST(ProtectKeyKeynameDescription,
 
 TEST(ProtectKeyKeynameDescription, ARegionNamingAKeyNobodyHoldsIsSealedByNone) {
   std::string region = Region(Designates(kEntity, kUnheldName));
-  EXPECT_EQ(EncryptingRun(region, {}, KeysOfBothEntities()), region);
+  EXPECT_EQ(EncryptingRunThatReports(
+                region, {}, KeysOfBothEntities(),
+                {RegionLeftUnencrypted(1), KeyKeynameReachesNoKey(3)}),
+            region);
 }
 
 TEST(ProtectKeyKeynameDescription, AListPutsNoKeyNameOnTheEnvelope) {
@@ -204,8 +210,8 @@ ProtectKeyList KeysHeldUnderBothSpellings() {
 TEST(ProtectKeyKeynameDescription, AListAsksForNoKeyBlock) {
   std::string region = Region(Writes("key_keyowner", kEntity) +
                               WritesAsSpelled("key_keyname", kNameList));
-  std::string envelope =
-      EncryptingRun(region, {}, KeysHeldUnderBothSpellings());
+  std::string envelope = EncryptingRunThatReports(
+      region, {}, KeysHeldUnderBothSpellings(), {RegionLeftUnencrypted(1)});
   EXPECT_EQ(TimesWritten(envelope, kKeyBlockExpression), 0U) << envelope;
 }
 

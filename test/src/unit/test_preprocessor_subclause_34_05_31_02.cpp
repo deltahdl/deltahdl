@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -7,6 +8,7 @@
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
 #include "helpers_altered_digest.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_keyword_probe.h"
 #include "helpers_protect_region.h"
 #include "helpers_reported_error.h"
@@ -64,9 +66,19 @@ bool TheKeyMethodStands(const std::string& written) {
   return probe.Opens(KeyBlockUnderDesCbc());
 }
 
-bool AllFourAreBack(const std::string& written) {
-  return !TheDataNamesStand(written) && !TheDigestMethodStands(written) &&
-         !TheKeyMethodStands(written);
+std::string LeftInCleartext(const std::string& source, uint32_t opening_line) {
+  return EncryptingRunThatReports(source, "", TheRegionsKey(),
+                                  {RegionLeftUnencrypted(opening_line)});
+}
+
+void ExpectAllFourBack(const std::string& written) {
+  KeywordProbe names;
+  names.Read(written);
+  EXPECT_TRUE(names.ProbeStaysSealed()) << written;
+  EXPECT_FALSE(TheDigestMethodStands(written)) << written;
+  KeywordProbe method(HoldingTheProbeKeyAs(kProbeOwner, kProbeKeyName));
+  method.Read(written + ProbeKeyNames());
+  EXPECT_TRUE(method.StaysSealed(KeyBlockUnderDesCbc())) << written;
 }
 
 bool AllFourStand(const std::string& written) {
@@ -75,7 +87,7 @@ bool AllFourStand(const std::string& written) {
 }
 
 TEST(ProtectResetDescription, EveryKeywordTheTextWroteStandsAtItsDefault) {
-  EXPECT_TRUE(AllFourAreBack(StatesFour() + Restores()));
+  ExpectAllFourBack(StatesFour() + Restores());
 }
 
 TEST(ProtectResetDescription, WithoutItThoseKeywordsAreStillStanding) {
@@ -83,7 +95,7 @@ TEST(ProtectResetDescription, WithoutItThoseKeywordsAreStillStanding) {
 }
 
 TEST(ProtectResetDescription, ItRestoresWhatTheResetPragmaDirectiveRestores) {
-  EXPECT_TRUE(AllFourAreBack(StatesFour() + ResetPragma()));
+  ExpectAllFourBack(StatesFour() + ResetPragma());
 }
 
 TEST(ProtectResetDescription, AKeywordWrittenAfterItIsInEffect) {
@@ -105,7 +117,7 @@ TEST(ProtectResetDescription, AnEnvelopeThisToolWroteDescribesNothingAfterIt) {
                       "`pragma protect data_keyname=");
   KeywordProbe with_its_reset(ReadWithTheKeys::ConfigHoldingTheKeys());
   with_its_reset.Read(first);
-  EXPECT_FALSE(with_its_reset.Opens(unnamed));
+  EXPECT_TRUE(with_its_reset.StaysSealed(unnamed));
   KeywordProbe without_it(ReadWithTheKeys::ConfigHoldingTheKeys());
   without_it.Read(LeavingOutEvery(first, kResetExpression));
   EXPECT_TRUE(without_it.Opens(unnamed));
@@ -114,7 +126,7 @@ TEST(ProtectResetDescription, AnEnvelopeThisToolWroteDescribesNothingAfterIt) {
 TEST(ProtectResetDescription, ARegionAfterItReachesNoNameWrittenBeforeIt) {
   std::string source = ReachesTheKey();
   source.append(Restores()).append(RegionAround(kSealedDesign));
-  EXPECT_FALSE(Holds(Encrypted(source), kBlockOpening));
+  EXPECT_FALSE(Holds(LeftInCleartext(source, 4), kBlockOpening));
 }
 
 TEST(ProtectResetDescription, WithoutItThoseNamesReachTheRegion) {
@@ -126,7 +138,7 @@ TEST(ProtectResetDescription, WithoutItThoseNamesReachTheRegion) {
 TEST(ProtectResetDescription, ARegionsOwnNamesGoBackWhenItResetsAfterThem) {
   std::string inside = ReachesTheKey();
   inside.append(Restores()).append(kSealedDesign);
-  EXPECT_FALSE(Holds(Encrypted(RegionAround(inside)), kBlockOpening));
+  EXPECT_FALSE(Holds(LeftInCleartext(RegionAround(inside), 1), kBlockOpening));
 }
 
 TEST(ProtectResetDescription, NamesWrittenAfterItInsideARegionReachTheKey) {
@@ -288,7 +300,7 @@ TEST(ProtectResetDescription, TheResetPragmasTakeTheNamesAwayWhenEncrypting) {
        {"`pragma reset protect\n", "`pragma resetall\n"}) {
     std::string source = ReachesTheKey();
     source.append(reset).append(RegionAround(kSealedDesign));
-    EXPECT_FALSE(Holds(Encrypted(source), kBlockOpening)) << reset;
+    EXPECT_FALSE(Holds(LeftInCleartext(source, 4), kBlockOpening)) << reset;
   }
 }
 
@@ -304,8 +316,8 @@ TEST(ProtectResetDescription, AResetUndoesOnlyWhatItsDirectiveWroteAheadOfIt) {
   names.append(kKeyOwner).append("\", data_keyname=\"");
   names.append(kKeyName).append("\"");
   std::string after = "`pragma protect " + names + ", reset\n";
-  EXPECT_FALSE(
-      Holds(Encrypted(after + RegionAround(kSealedDesign)), kBlockOpening));
+  EXPECT_FALSE(Holds(LeftInCleartext(after + RegionAround(kSealedDesign), 2),
+                     kBlockOpening));
   std::string ahead = "`pragma protect reset, " + names + "\n";
   EXPECT_TRUE(
       Holds(Encrypted(ahead + RegionAround(kSealedDesign)), kBlockOpening));

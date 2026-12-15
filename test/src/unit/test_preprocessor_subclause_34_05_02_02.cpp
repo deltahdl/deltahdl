@@ -8,6 +8,7 @@
 #include "common/source_mgr.h"
 #include "helpers_encrypting_run.h"
 #include "preprocessor/preprocessor.h"
+#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -233,7 +234,9 @@ TEST(ProtectEndEncryptionOutput, EachRegionsWordIsReplacedWhereItStood) {
 
 TEST(ProtectEndEncryptionOutput, WithNoKeyTheExpressionStandsAsWritten) {
   std::string src = Region(kSealedDesign);
-  EXPECT_EQ(EncryptingRun(src, ""), src);
+  EXPECT_EQ(EncryptingRunThatReports(src, "", ProtectKeyList(),
+                                     {RegionLeftUnencrypted(1)}),
+            src);
 }
 
 TEST(ProtectEndEncryptionOutput, TheUnreplacedWordSurvivesTheReadingItself) {

@@ -87,7 +87,7 @@ TEST(ProtectDataPublicKeySyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
   probe.Read(std::string(kOwnerLine) +
              "`pragma protect data_public_key_of_theirs=\"k\"\n");
   EXPECT_FALSE(probe.diag.HasErrors());
-  EXPECT_FALSE(probe.ProbeOpens());
+  EXPECT_TRUE(probe.ProbeStaysSealed());
 }
 
 TEST(ProtectDataPublicKeySyntax, TheKeywordCarryingAValueSpeaksForNoLine) {

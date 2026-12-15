@@ -7,6 +7,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_diagnostic_view.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_envelope.h"
@@ -55,14 +56,21 @@ inline std::string EnvelopeProbe() {
   return probe;
 }
 
-inline EnvelopeDepths OpenEnvelopesAfter(const std::string& src,
-                                         const PreprocConfig& config = {},
-                                         const std::string& path = "<test>") {
+enum class SourceErrors : uint8_t { kReadByNobodyElse, kReadByTheCaller };
+
+inline EnvelopeDepths OpenEnvelopesAfter(
+    const std::string& src, const PreprocConfig& config = {},
+    const std::string& path = "<test>",
+    SourceErrors errors = SourceErrors::kReadByNobodyElse) {
   SourceManager mgr;
-  DiagEngine diag{mgr};
-  diag.SetQuiet(true);
+  GuardedDiagEngine diag{mgr};
+  diag.Engine().SetQuiet(true);
   Preprocessor pp{mgr, diag, config};
   pp.Preprocess(mgr.AddFile(path, src));
+  if (errors == SourceErrors::kReadByTheCaller) {
+    diag.MarkFirst(diag.ReportCount());
+  }
+  diag.StartSource(diag.ReportCount());
   uint32_t probe_id = mgr.AddFile("<probe>", EnvelopeProbe());
   pp.Preprocess(probe_id);
   EnvelopeDepths open;

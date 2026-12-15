@@ -4,9 +4,11 @@
 #include <string_view>
 
 #include "fixture_protect_read.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_envelope_probe.h"
 #include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
+#include "preprocessor/protect_keywords.h"
 
 using namespace delta;
 
@@ -151,7 +153,9 @@ TEST(ProtectBeginSyntax, ADirectiveWithNoWordAheadOfItsValueDelimitsNothing) {
       "`pragma protect =\"now\"\n"
       "  initial result = 42;\n"
       "`pragma protect end\n";
-  EXPECT_EQ(EncryptedByTheAuthor(src), src);
+  EXPECT_EQ(EncryptingRunThatReports(src, kReadingExchangeKey, ProtectKeyList(),
+                                     {MalformedPragmaExpression(1)}),
+            src);
 }
 
 TEST(ProtectBeginSyntax, AValuedWordLeavesTheDesignUnprotectedEndToEnd) {

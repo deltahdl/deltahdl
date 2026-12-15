@@ -12,6 +12,7 @@
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
+#include "preprocessor/protect_keywords.h"
 #include "preprocessor/protect_processing.h"
 
 using namespace delta;
@@ -173,10 +174,11 @@ TEST(ProtectedEnvelopeProcessing, AnEmptyRegionAddsNoTextAndTakesNone) {
 }
 
 TEST(ProtectedEnvelopeProcessing, DelimiterBesideOtherExpressionsIsRecognized) {
-  std::string transformed = Encrypted(
+  std::string transformed = EncryptingRunThatReports(
       "`pragma protect data_method=\"x-caesar\", key_keyname=\"rot13\", begin\n"
       "  initial result = 42;\n"
-      "`pragma protect end\n");
+      "`pragma protect end\n",
+      kAuthorKey, ProtectKeyList(), {CaesarIsNotProvided(1)});
   ASSERT_EQ(RecordedRegions(transformed).size(), 1U);
   EXPECT_EQ(Recovered(RecordedRegions(transformed)[0], kAuthorKey),
             "  initial result = 42;\n");

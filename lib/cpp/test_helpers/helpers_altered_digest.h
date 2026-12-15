@@ -8,8 +8,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_diagnostic_view.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_reported_error.h"
@@ -22,7 +22,7 @@ inline constexpr std::string_view kDigestBlockOpening =
 
 struct ReadUnderTheKey {
   delta::SourceManager mgr;
-  delta::DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   delta::Preprocessor pp;
   std::string text;
 

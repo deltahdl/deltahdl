@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_region.h"
 #include "helpers_text_lines.h"
 
@@ -109,7 +110,9 @@ TEST(ProtectCommentDescription, TheCommentStandsImmediatelyPriorToTheBlock) {
 }
 
 TEST(ProtectCommentDescription, TheCommentFollowsTheKeyBlockOfItsEnvelope) {
-  std::string written = Encrypted(RegionBehindAKeyBlock(Documents(kNotice)));
+  std::string written =
+      EncryptingRunThatReports(RegionBehindAKeyBlock(Documents(kNotice)), "",
+                               TheRegionsKey(), {DataKeynameReachesNoKey(3)});
   ASSERT_TRUE(Holds(written, "`pragma protect key_block\n")) << written;
   EXPECT_LT(written.find("`pragma protect key_block\n"),
             written.find(Documents(kNotice)));

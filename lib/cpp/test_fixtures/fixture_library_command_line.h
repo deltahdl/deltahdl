@@ -12,6 +12,8 @@
 #include "driver/cli_options.h"
 #include "driver/protect_license_libraries.h"
 #include "driver/source_units.h"
+#include "fixture_diagnosed.h"
+#include "helpers_diagnostic_view.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
 #include "parser/ast_specify.h"
@@ -22,7 +24,7 @@ using namespace delta;
 struct LibraryCommandLine {
   SourceManager mgr;
   Arena arena;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   LibraryMap libs;
   CompilationUnit* unit = nullptr;
 
@@ -36,9 +38,9 @@ struct LibraryCommandLine {
     for (const auto& file : files) opts.source_files.push_back(file.string());
     ProtectLicenseLibraries licenses;
     PreprocResult pp = PreprocessSources(opts, mgr, diag, licenses);
-    if (pp.unreadable || diag.HasErrors()) return false;
+    if (pp.unreadable || diag.Engine().HasErrors()) return false;
     unit = ParseSource(pp, mgr, diag, arena);
-    if (unit == nullptr || diag.HasErrors()) return false;
+    if (unit == nullptr || diag.Engine().HasErrors()) return false;
     ApplyPreprocMetadata(unit, pp);
     auto file_holding = [&pp](SourceLoc loc) {
       return SourceFileHoldingLine(pp, loc.line);
@@ -72,9 +74,14 @@ struct LibraryCommandLine {
     return libraries;
   }
 
-  std::vector<Diagnostic> Reports() const {
-    std::vector<Diagnostic> reports = diag.Diagnostics();
-    for (auto& report : reports) report.loc = mgr.ResolveToOrigin(report.loc);
-    return reports;
+  DiagnosticView Reports() const {
+    located_ = diag.Engine().Diagnostics();
+    for (auto& report : located_) {
+      report.loc = mgr.ResolveToOrigin(report.loc);
+    }
+    return diag.ViewOf(located_);
   }
+
+ private:
+  mutable std::vector<Diagnostic> located_;
 };

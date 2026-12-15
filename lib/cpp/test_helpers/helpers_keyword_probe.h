@@ -6,8 +6,8 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_diagnostic_view.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_block_lines.h"
@@ -173,13 +173,13 @@ inline PreprocConfig HoldingTheProbeKeyAs(std::string_view owner,
 
 struct KeywordProbe {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp;
   std::string text;
 
   explicit KeywordProbe(const PreprocConfig& config = HoldingTheProbeKey())
       : pp(mgr, diag, config) {
-    diag.SetQuiet(true);
+    diag.Engine().SetQuiet(true);
   }
 
   explicit KeywordProbe(const std::string& src) : KeywordProbe() { Read(src); }
@@ -196,6 +196,21 @@ struct KeywordProbe {
   bool ProbeOpens() { return Opens(ProbeEnvelope()); }
 
   bool KeyBlockProbeOpens() { return Opens(KeyBlockProbeEnvelope()); }
+
+  ::testing::AssertionResult StaysSealed(const std::string& envelope) {
+    if (Opens(envelope)) {
+      return ::testing::AssertionFailure() << "opened:\n" << envelope;
+    }
+    return ReportsTheDataBlockSealed(diag.Diagnostics(), envelope);
+  }
+
+  ::testing::AssertionResult ProbeStaysSealed() {
+    return StaysSealed(ProbeEnvelope());
+  }
+
+  ::testing::AssertionResult KeyBlockProbeStaysSealed() {
+    return StaysSealed(KeyBlockProbeEnvelope());
+  }
 };
 
 inline std::string ProbeWithoutItsMethod() {
@@ -224,4 +239,11 @@ inline bool KeyBlockOpensAfter(const std::string& src,
   KeywordProbe probe(config);
   probe.Read(src);
   return probe.KeyBlockProbeOpens();
+}
+
+inline ::testing::AssertionResult KeyBlockStaysSealedAfter(
+    const std::string& src, const PreprocConfig& config) {
+  KeywordProbe probe(config);
+  probe.Read(src);
+  return probe.KeyBlockProbeStaysSealed();
 }

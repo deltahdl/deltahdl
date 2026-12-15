@@ -5,9 +5,9 @@
 #include <string>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "elaborator/const_eval.h"
+#include "fixture_diagnosed.h"
 #include "lexer/lexer.h"
 #include "parser/parser.h"
 
@@ -21,7 +21,7 @@ struct EvalFixture {
 inline Expr* ParseExprFrom(const std::string& src, EvalFixture& f) {
   std::string code = "module t #(parameter P = " + src + ") (); endmodule";
   auto fid = f.mgr.AddFile("<test>", code);
-  DiagEngine diag(f.mgr);
+  GuardedDiagEngine diag(f.mgr);
   Lexer lexer(f.mgr.FileContent(fid), fid, diag);
   Parser parser(lexer, f.arena, diag);
   auto* cu = parser.Parse();

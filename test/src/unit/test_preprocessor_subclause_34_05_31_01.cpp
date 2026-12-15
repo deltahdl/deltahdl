@@ -54,9 +54,16 @@ bool ProbeOpensAfterItsNamesAnd(const std::string& written) {
   return probe.ProbeOpens();
 }
 
+void ExpectTheProbeSealedAfterItsNamesAnd(const std::string& written) {
+  KeywordProbe probe;
+  probe.Read(ProbeNames() + written);
+  EXPECT_FALSE(probe.diag.HasErrors()) << written;
+  EXPECT_TRUE(probe.ProbeStaysSealed()) << written;
+}
+
 TEST(ProtectResetSyntax, TheKeywordStandingAloneIsTheSpellingThatRestores) {
   EXPECT_TRUE(ProbeOpensAfterItsNamesAnd(""));
-  EXPECT_FALSE(ProbeOpensAfterItsNamesAnd(Directive(kResetKeyword)));
+  ExpectTheProbeSealedAfterItsNamesAnd(Directive(kResetKeyword));
 }
 
 TEST(ProtectResetSyntax, AValueWrittenAgainstTheKeywordRestoresNothing) {
@@ -80,7 +87,7 @@ TEST(ProtectResetSyntax, TheKeywordIsStillItselfBesideAnotherExpression) {
   beside.append(kProbeOwner).append("\"");
   std::string name_after = "data_keyname=\"";
   name_after.append(kProbeKeyName).append("\"");
-  EXPECT_FALSE(ProbeOpensAfterItsNamesAnd(Directive(beside)));
+  ExpectTheProbeSealedAfterItsNamesAnd(Directive(beside));
   EXPECT_TRUE(
       ProbeOpensAfterItsNamesAnd(Directive(beside) + Directive(name_after)));
 }

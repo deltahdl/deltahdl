@@ -50,6 +50,11 @@ inline std::string EncryptedUnderThePublicKey(const std::string& src) {
   return EncryptingRun(src, {}, KeysUnderThePublicKey());
 }
 
+inline std::string LeftInCleartextUnderThePublicKey(const std::string& src) {
+  return EncryptingRunThatReports(src, {}, KeysUnderThePublicKey(),
+                                  {RegionLeftUnencrypted(1)});
+}
+
 inline std::string Design(std::string_view statement) {
   std::string text = "`pragma protect begin\n";
   text.append("  ").append(statement).append("\n");

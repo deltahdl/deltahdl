@@ -39,6 +39,10 @@ class ReadTrackedDiagEngine {
     return {engine_.Diagnostics(), &marks_};
   }
 
+  DiagnosticView ViewOf(const std::vector<Diagnostic>& same_reports) const {
+    return {same_reports, &marks_};
+  }
+
   size_t ReportCount() const { return engine_.Diagnostics().size(); }
   void MarkFirst(size_t count) const { marks_.MarkFirst(count); }
   void StartSource(size_t index) const { marks_.StartSource(index); }
@@ -64,6 +68,22 @@ inline void ReportUnreadErrors(const std::vector<const Diagnostic*>& unread,
   }
   ADD_FAILURE() << report << source;
 }
+
+class GuardedDiagEngine : public ReadTrackedDiagEngine {
+ public:
+  explicit GuardedDiagEngine(const SourceManager& src_mgr)
+      : ReadTrackedDiagEngine(src_mgr) {}
+  GuardedDiagEngine(const GuardedDiagEngine&) = delete;
+  GuardedDiagEngine& operator=(const GuardedDiagEngine&) = delete;
+
+  ~GuardedDiagEngine() {
+    const std::vector<const Diagnostic*> kUnread =
+        Diagnostics().UnaccountedErrors();
+    if (kUnread.empty()) return;
+    ReportUnreadErrors(
+        kUnread, Engine().Sources().FileContent(kUnread.front()->loc.file_id));
+  }
+};
 
 inline std::string NoDesignReport(const DiagnosticView& diags,
                                   std::string_view source) {

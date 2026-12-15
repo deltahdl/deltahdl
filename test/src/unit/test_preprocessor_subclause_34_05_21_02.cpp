@@ -4,7 +4,6 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "fixture_preprocessor.h"
 #include "helpers_altered_digest.h"
@@ -337,10 +336,11 @@ TEST(ProtectDigestMethodDecryptionInput, TheKeyBlockYieldsTheIdentifier) {
 }
 
 TEST(ProtectDigestMethodDecryptionInput, AReaderWithoutTheKeyReachesNone) {
-  ReadUnderKeys run(
-      ThroughEndProtected(SignedEnvelope(Writes(kIdentifierKeyword, kStated))),
-      ProtectKeyList());
+  std::string envelope =
+      ThroughEndProtected(SignedEnvelope(Writes(kIdentifierKeyword, kStated)));
+  ReadUnderKeys run(envelope, ProtectKeyList());
   EXPECT_EQ(run.text.find(kSealedDesign), std::string::npos) << run.text;
+  EXPECT_TRUE(ReportsTheDataBlockSealed(run.diag, envelope));
 }
 
 TEST(ProtectDigestMethodDecryptionInput, TheDigestAgreesUnderTheStatedOne) {

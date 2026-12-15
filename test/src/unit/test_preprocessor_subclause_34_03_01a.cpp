@@ -24,6 +24,11 @@ std::string Encrypted(std::string_view src) {
   return EncryptingRun(src, kExchangeKey);
 }
 
+std::string EncryptedForCaesar(const std::string& src) {
+  return EncryptingRunThatReports(src, kExchangeKey, ProtectKeyList(),
+                                  {CaesarIsNotProvided(1)});
+}
+
 constexpr std::string_view kSpecifiedEnvelope =
     "`pragma protect data_method=\"x-caesar\", "
     "data_keyname=\"rot13\", begin\n"
@@ -93,13 +98,13 @@ TEST(EnvelopeEncryption, SpecifyingExpressionsAreCarriedOntoTheNewEnvelope) {
   std::string opening =
       "`pragma protect data_method=\"x-caesar\", "
       "data_keyname=\"rot13\", begin_protected\n";
-  std::string written = Encrypted(kSpecifiedEnvelope);
+  std::string written = EncryptedForCaesar(std::string(kSpecifiedEnvelope));
   EXPECT_TRUE(Holds(written, opening));
   EXPECT_FALSE(Holds(written, "begin\n"));
 }
 
 TEST(EnvelopeEncryption, CarriedExpressionsSpecifyTheDecryptionEnvelope) {
-  std::string written = Encrypted(kSpecifiedEnvelope);
+  std::string written = EncryptedForCaesar(std::string(kSpecifiedEnvelope));
   ReadBack run(written);
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_TRUE(Precedes(written, "data_method=", "begin_protected")) << written;
@@ -112,7 +117,7 @@ TEST(EnvelopeEncryption, TheRecordedBlockIsAContentExpressionOfTheEnvelope) {
       "`pragma protect data_method=\"x-caesar\", begin\n"
       "  initial result = 42;\n"
       "`pragma protect end\n";
-  std::string written = Encrypted(src);
+  std::string written = EncryptedForCaesar(src);
   ReadBack run(written);
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_TRUE(Precedes(written, "begin_protected", "data_block")) << written;
@@ -164,7 +169,7 @@ TEST(EnvelopeEncryption, AnExpressionOnItsOwnDirectiveStillSpecifies) {
 }
 
 TEST(EnvelopeEncryption, TheDescriptionWrittenWithTheBlockGovernsIt) {
-  std::string written = Encrypted(kSpecifiedEnvelope);
+  std::string written = EncryptedForCaesar(std::string(kSpecifiedEnvelope));
   ReadBack run(written);
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_TRUE(Precedes(written, "data_method=", "begin_protected")) << written;
@@ -337,12 +342,15 @@ TEST(EnvelopeEncryption, NoKeyToEncryptUnderLeavesTheTextAsItStands) {
       "  initial result = 42;\n"
       "`pragma protect end\n"
       "endmodule\n";
-  EXPECT_EQ(EncryptingRun(src, ""), src);
-  EXPECT_TRUE(RecordedBlocks(EncryptingRun(src, "")).empty());
+  std::string written = EncryptingRunThatReports(
+      src, "", ProtectKeyList(),
+      {RegionLeftUnencrypted(2), CaesarIsNotProvided(2)});
+  EXPECT_EQ(written, src);
+  EXPECT_TRUE(RecordedBlocks(written).empty());
 }
 
 TEST(EnvelopeEncryption, AnEnvelopeFormedHereOpensAgainUnderTheSameKey) {
-  ReadBack run(Encrypted(kSpecifiedEnvelope));
+  ReadBack run(EncryptedForCaesar(std::string(kSpecifiedEnvelope)));
   EXPECT_FALSE(run.diag.HasErrors());
   EXPECT_TRUE(Holds(run.text, "initial result = 42;"));
   EXPECT_FALSE(Holds(run.text, "data_block"));

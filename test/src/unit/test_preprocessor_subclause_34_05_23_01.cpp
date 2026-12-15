@@ -91,7 +91,7 @@ TEST(ProtectKeyKeyownerSyntax, TheWholeOfASpaceBearingStringStandsInEffect) {
 }
 
 TEST(ProtectKeyKeyownerSyntax, TheDataEntityDoesNotFillThePlaceLeftEmpty) {
-  EXPECT_FALSE(KeyBlockOpensAfter(
+  EXPECT_TRUE(KeyBlockStaysSealedAfter(
       "`pragma protect data_keyowner=\"meridian-trust\"\n" + NamesTheKey(),
       ProbeKeyUnder(kFirstEntity)));
 }
@@ -105,14 +105,14 @@ TEST(ProtectKeyKeyownerSyntax, AListLeavesTheEntityAlreadyNamed) {
 
 TEST(ProtectKeyKeyownerSyntax, AListOnItsOwnNamesNoEntity) {
   constexpr std::string_view kList = "(held_by=\"cerulean-vault\")";
-  EXPECT_FALSE(KeyBlockOpensAfter(NamesEntity(kList) + NamesTheKey(),
-                                  ProbeKeyUnder(kList)));
+  EXPECT_TRUE(KeyBlockStaysSealedAfter(NamesEntity(kList) + NamesTheKey(),
+                                       ProbeKeyUnder(kList)));
 }
 
 TEST(ProtectKeyKeyownerSyntax, TheKeywordStandingAloneNamesNoEntity) {
-  EXPECT_FALSE(
-      KeyBlockOpensAfter("`pragma protect key_keyowner\n" + NamesTheKey(),
-                         ProbeKeyUnder(kFirstEntity)));
+  EXPECT_TRUE(
+      KeyBlockStaysSealedAfter("`pragma protect key_keyowner\n" + NamesTheKey(),
+                               ProbeKeyUnder(kFirstEntity)));
 }
 
 TEST(ProtectKeyKeyownerSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
@@ -124,7 +124,7 @@ TEST(ProtectKeyKeyownerSyntax, AnEqualsWithNoValueAfterItIsNoExpression) {
 }
 
 TEST(ProtectKeyKeyownerSyntax, ANameMerelyOpeningWithTheKeywordIsNotIt) {
-  EXPECT_FALSE(KeyBlockOpensAfter(
+  EXPECT_TRUE(KeyBlockStaysSealedAfter(
       "`pragma protect key_keyowners=\"meridian-trust\"\n" + NamesTheKey(),
       ProbeKeyUnder(kFirstEntity)));
 }
@@ -134,8 +134,8 @@ TEST(ProtectKeyKeyownerSyntax, TheEntityNamedDecidesWhichKeyIsReached) {
   std::string second = NamesEntity(InQuotes(kSecondEntity)) + NamesTheKey();
   EXPECT_TRUE(
       KeyBlockOpensAfter(first, ProbeKeyUnder(kFirstEntity, kSecondEntity)));
-  EXPECT_FALSE(
-      KeyBlockOpensAfter(second, ProbeKeyUnder(kFirstEntity, kSecondEntity)));
+  EXPECT_TRUE(KeyBlockStaysSealedAfter(
+      second, ProbeKeyUnder(kFirstEntity, kSecondEntity)));
   EXPECT_TRUE(
       KeyBlockOpensAfter(second, ProbeKeyUnder(kSecondEntity, kFirstEntity)));
 }

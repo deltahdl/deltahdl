@@ -3,12 +3,14 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "fixture_simulator.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_preprocess_and_get.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
+#include "preprocessor/protect_keywords.h"
 
 namespace {
 
@@ -26,9 +28,12 @@ struct ProtectedDesignRun {
   Preprocessor pp;
   uint64_t result = 0;
 
-  ProtectedDesignRun(const std::string& src, std::string_view key)
+  ProtectedDesignRun(const std::string& src, std::string_view key,
+                     const std::vector<DrawnReport>& sealing_reports = {})
       : pp(f.mgr, f.diag, KeyConfig(key)) {
-    auto fid = f.mgr.AddFile("<test>", EncryptingRun(src, kAuthorKey));
+    auto fid = f.mgr.AddFile(
+        "<test>", EncryptingRunThatReports(src, kAuthorKey, ProtectKeyList(),
+                                           sealing_reports));
     result = RunPreprocessedSim(f, fid, "result", pp);
   }
 };
@@ -119,7 +124,7 @@ TEST(ProtectedEnvelopeProcessingSimulation, DescribingExpressionsChangeNone) {
       "  initial result = 42;\n"
       "`pragma protect end\n"
       "endmodule\n",
-      kAuthorKey);
+      kAuthorKey, {CaesarIsNotProvided(4)});
   EXPECT_FALSE(run.f.diag.HasErrors());
   EXPECT_EQ(run.result, 42U);
 }

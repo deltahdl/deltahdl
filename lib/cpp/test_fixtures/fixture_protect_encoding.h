@@ -192,11 +192,24 @@ inline std::string RegionDesignating(std::string_view enctype,
   return RegionHolding(inside);
 }
 
-inline std::string SealedByDesignation(std::string_view enctype,
-                                       std::string_view encoded,
-                                       std::string_view held) {
+inline ProtectKeyList TheProvidersKeyHeldAs(std::string_view held) {
   ProtectKeyList keys;
   keys.Add({std::string(kKeyProvider), std::string(held),
             std::string(kProviderKey)});
-  return EncryptingRun(RegionDesignating(enctype, encoded), "", keys);
+  return keys;
+}
+
+inline std::string SealedByDesignation(std::string_view enctype,
+                                       std::string_view encoded,
+                                       std::string_view held) {
+  return EncryptingRun(RegionDesignating(enctype, encoded), "",
+                       TheProvidersKeyHeldAs(held));
+}
+
+inline std::string LeftInCleartextByDesignation(std::string_view enctype,
+                                                std::string_view encoded,
+                                                std::string_view held) {
+  return EncryptingRunThatReports(RegionDesignating(enctype, encoded), "",
+                                  TheProvidersKeyHeldAs(held),
+                                  {RegionLeftUnencrypted(1)});
 }

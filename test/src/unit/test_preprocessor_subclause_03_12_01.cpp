@@ -434,7 +434,7 @@ TEST(CompilationUnitPreprocessing, NewUnitRestoresPragmaKeywordDefaults) {
   EXPECT_TRUE(same_unit.ProbeOpens());
   KeywordProbe next_unit(ProbeNames());
   next_unit.pp.BeginCompilationUnit();
-  EXPECT_FALSE(next_unit.ProbeOpens());
+  EXPECT_TRUE(next_unit.ProbeStaysSealed());
 }
 
 TEST(CompilationUnitPreprocessing, KeywordRegionOpenAtUnitEndIsReported) {

@@ -133,9 +133,8 @@ std::string AuthorKeyedEnvelope() {
   return EncryptingRun(region, {}, TheBlockKey());
 }
 
-bool LeavesTheDigestsUnreported(const std::string& src,
-                                const ProtectKeyList& keys = TheBlockKey()) {
-  ReadUnderKeys run(src, keys);
+bool LeavesTheDigestsUnreported(const std::string& src) {
+  ReadUnderKeys run(src, TheBlockKey());
   return !ReportsAnAlteredDigest(run.diag);
 }
 
@@ -304,7 +303,8 @@ TEST(ProtectDigestDecryptKeyDecryptionInput, AReaderWithoutTheKeyReachesNone) {
       WithItsLastDigestAltered(AuthorKeyedEnvelope(), kAuthorsKey);
   ReadUnderKeys run(altered, strangers);
   EXPECT_FALSE(run.Holds("module sealed_m")) << run.text;
-  EXPECT_TRUE(LeavesTheDigestsUnreported(altered, strangers));
+  EXPECT_TRUE(ReportsTheDataBlockSealed(run.diag, altered));
+  EXPECT_FALSE(ReportsAnAlteredDigest(run.diag));
 }
 
 }  // namespace

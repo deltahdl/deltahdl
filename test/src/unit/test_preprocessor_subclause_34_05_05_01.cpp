@@ -5,6 +5,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_encrypting_run.h"
 #include "helpers_protect_region.h"
 #include "helpers_text_lines.h"
 #include "preprocessor/preprocessor.h"
@@ -158,8 +159,9 @@ TEST(ProtectAuthorSyntax, TheLettersInAnotherCaseAreNotTheKeyword) {
 }
 
 TEST(ProtectAuthorSyntax, TheLettersAsAnEscapedIdentifierAreNotTheKeyword) {
-  std::string written =
-      EncryptedRegionWriting("`pragma protect \\author =\"Ada Lovelace\"\n");
+  std::string written = EncryptingRunThatReports(
+      RegionWriting("`pragma protect \\author =\"Ada Lovelace\"\n"), "",
+      TheRegionsKey(), {MalformedPragmaExpression(4)});
   EXPECT_TRUE(Holds(written, kBeginProtected));
   EXPECT_FALSE(Holds(written, kAnyAuthorDirective));
 }

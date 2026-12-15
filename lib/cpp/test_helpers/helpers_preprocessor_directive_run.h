@@ -2,8 +2,8 @@
 
 #include <string>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_envelope_probe.h"
 #include "preprocessor/preprocessor.h"
 
@@ -11,7 +11,7 @@ using namespace delta;
 
 struct DirectiveRun {
   SourceManager mgr;
-  DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   Preprocessor pp{mgr, diag, {}};
   std::string text;
   std::string first_path = "<test>";
@@ -27,6 +27,7 @@ struct DirectiveRun {
   }
 
   EnvelopeDepths Open() const {
-    return OpenEnvelopesAfter(source, {}, first_path);
+    return OpenEnvelopesAfter(source, {}, first_path,
+                              SourceErrors::kReadByTheCaller);
   }
 };

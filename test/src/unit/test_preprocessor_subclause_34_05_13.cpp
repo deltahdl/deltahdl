@@ -128,6 +128,22 @@ std::string EnvelopeFor(const std::string& described,
   return envelope;
 }
 
+std::string LeftInCleartext(const std::string& src,
+                            const ProtectKeyList& keys) {
+  return EncryptingRunThatReports(src, "", keys, {RegionLeftUnencrypted(1)});
+}
+
+std::string EnvelopeReportingADisagreement(const std::string& described,
+                                           const ProtectKeyList& keys) {
+  std::string envelope = EncryptingRunThatReports(
+      Region(described, kSealedDesign), "", keys,
+      {{"protect pragma data_public_key and data_keyname designate different "
+        "keys of the data_keyowner in effect",
+        1, "34.5.13"}});
+  EXPECT_EQ(envelope.find(kSealedDesign), std::string::npos);
+  return envelope;
+}
+
 std::string EnvelopeUnderOneKey(const std::string& described,
                                 std::string_view key) {
   std::string envelope =
@@ -188,8 +204,8 @@ TEST(ProtectDataPublicKeyEncryptionInput,
      ALineTheSchemeNeverWroteDesignatesNothing) {
   std::string described = NamesKeyOwner(kKeyOwner);
   described += "`pragma protect data_public_key\n!! not an encoded value !!\n";
-  std::string encrypted = Encrypted(Region(described, kSealedDesign),
-                                    KeyHeldUnder(kKeyOwner, kPublicKey));
+  std::string encrypted = LeftInCleartext(Region(described, kSealedDesign),
+                                          KeyHeldUnder(kKeyOwner, kPublicKey));
   EXPECT_NE(encrypted.find(kSealedDesign), std::string::npos);
   EXPECT_EQ(encrypted.find("`pragma protect begin_protected"),
             std::string::npos);
@@ -201,8 +217,8 @@ TEST(ProtectDataPublicKeyEncryptionInput,
   described += "`pragma protect data_public_key=\"against-the-keyword\"\n";
   described += EncodeProtectBlock(kPublicKey, BlockEncoding());
   described += '\n';
-  std::string encrypted = Encrypted(Region(described, kSealedDesign),
-                                    KeyHeldUnder(kKeyOwner, kPublicKey));
+  std::string encrypted = LeftInCleartext(Region(described, kSealedDesign),
+                                          KeyHeldUnder(kKeyOwner, kPublicKey));
   EXPECT_NE(encrypted.find(kSealedDesign), std::string::npos);
   EXPECT_EQ(encrypted.find("`pragma protect begin_protected"),
             std::string::npos);
@@ -235,8 +251,8 @@ TEST(ProtectDataPublicKeyEncryptionInput,
      TheSameCharactersUnderAnotherSchemeDesignateNothing) {
   std::string described = NamesKeyOwner(kKeyOwner);
   described += PublicKeyDesignation(kPublicKey, Base64Encoding());
-  std::string encrypted = Encrypted(Region(described, kSealedDesign),
-                                    KeyHeldUnder(kKeyOwner, kPublicKey));
+  std::string encrypted = LeftInCleartext(Region(described, kSealedDesign),
+                                          KeyHeldUnder(kKeyOwner, kPublicKey));
   EXPECT_NE(encrypted.find(kSealedDesign), std::string::npos);
   EXPECT_EQ(encrypted.find("`pragma protect begin_protected"),
             std::string::npos);
@@ -247,8 +263,8 @@ TEST(ProtectDataPublicKeyEncryptionInput,
   std::string described = NamesKeyOwner(kKeyOwner);
   described += StatesEncoding(kUnavailableEnctype);
   described += PublicKeyDesignation(kPublicKey, BlockEncoding());
-  std::string encrypted = Encrypted(Region(described, kSealedDesign),
-                                    KeyHeldUnder(kKeyOwner, kPublicKey));
+  std::string encrypted = LeftInCleartext(Region(described, kSealedDesign),
+                                          KeyHeldUnder(kKeyOwner, kPublicKey));
   EXPECT_NE(encrypted.find(kSealedDesign), std::string::npos);
   EXPECT_EQ(encrypted.find("`pragma protect begin_protected"),
             std::string::npos);
@@ -412,7 +428,7 @@ TEST(ProtectDataPublicKeyDecryptionInput,
   described += NamesKeyName(kKeyName);
   described += PublicKeyDesignation(kPublicKey, BlockEncoding());
   ProtectKeyList keys = KeysUnderBothDesignations(kRegionKey, kSecondKey);
-  std::string envelope = EnvelopeFor(described, keys);
+  std::string envelope = EnvelopeReportingADisagreement(described, keys);
   ReadUnderKeys read(envelope, keys);
   EXPECT_TRUE(ReportedError(
       read.diag.Diagnostics(),
@@ -427,7 +443,7 @@ TEST(ProtectDataPublicKeyDecryptionInput,
   described += NamesKeyName(kKeyName);
   described += PublicKeyDesignation(kPublicKey, BlockEncoding());
   ProtectKeyList keys = KeysUnderBothDesignations(kRegionKey, kSecondKey);
-  std::string envelope = EnvelopeFor(described, keys);
+  std::string envelope = EnvelopeReportingADisagreement(described, keys);
   ReadUnderKeys read(envelope, keys);
   EXPECT_TRUE(ReportedError(
       read.diag.Diagnostics(),
@@ -442,7 +458,7 @@ TEST(ProtectDataPublicKeyDecryptionInput,
   described += NamesKeyName(kKeyName);
   described += PublicKeyDesignation(kPublicKey, BlockEncoding());
   ProtectKeyList keys = KeysUnderBothDesignations(kRegionKey, kSecondKey);
-  ReadUnderKeys read(EnvelopeFor(described, keys), keys);
+  ReadUnderKeys read(EnvelopeReportingADisagreement(described, keys), keys);
   EXPECT_TRUE(read.Holds("module sealed_m"));
 }
 

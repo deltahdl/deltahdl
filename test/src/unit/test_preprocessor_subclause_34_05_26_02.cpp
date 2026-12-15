@@ -154,7 +154,13 @@ TEST(ProtectKeyPublicKeyDescription, AValueOutsideTheSchemeDesignatesNothing) {
   described.append("`pragma protect encoding=(enctype=\"base64\")\n");
   described.append("`pragma protect key_public_key\n");
   described.append(kUnencoded).append("\n");
-  EXPECT_FALSE(KeyBlockOpensAfter(EnvelopeCarrying(described), config));
+  KeywordProbe probe(config);
+  probe.Read(EnvelopeCarrying(described));
+  EXPECT_TRUE(ReportedError(
+      probe.diag.Diagnostics(),
+      "protect pragma value is not written in the encoding in effect", 5,
+      "34.5.9.2"));
+  EXPECT_TRUE(probe.KeyBlockProbeStaysSealed());
 }
 
 TEST(ProtectKeyPublicKeyDescription, TheDesignationHeadsTheBlockItWasUsedFor) {
@@ -223,7 +229,9 @@ TEST(ProtectKeyPublicKeyDescription, AStatedLineLengthLeavesTheValueWhole) {
 
 TEST(ProtectKeyPublicKeyDescription, ADesignationReachingNoKeyHeadsNoBlock) {
   std::string region = RegionDesignating(DesignatesByPublicKey(kPublicKey));
-  EXPECT_EQ(EncryptingRun(region, {}, ProtectKeyList()), region);
+  EXPECT_EQ(EncryptingRunThatReports(region, {}, ProtectKeyList(),
+                                     {RegionLeftUnencrypted(1)}),
+            region);
 }
 
 TEST(ProtectKeyPublicKeyDescription, TheCipherNamedDecidesNothingAboutOpening) {

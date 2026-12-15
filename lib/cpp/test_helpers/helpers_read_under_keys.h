@@ -3,14 +3,14 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_keywords.h"
 
 struct ReadUnderKeys {
   delta::SourceManager mgr;
-  delta::DiagEngine diag{mgr};
+  GuardedDiagEngine diag{mgr};
   delta::Preprocessor pp;
   std::string text;
 

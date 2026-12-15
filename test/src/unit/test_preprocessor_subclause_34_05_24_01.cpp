@@ -73,7 +73,10 @@ void ExpectDesCbcInEffectAfter(const std::string& described) {
 }
 
 void ExpectNoAlgorithmInEffectAfter(const std::string& described) {
-  EXPECT_FALSE(DesCbcKeyBlockOpensAfter(described)) << described;
+  KeywordProbe probe(HoldingTheProbeKeyAs(kProbeOwner, kProbeKeyName));
+  probe.Read(ProbeKeyNames() + described);
+  EXPECT_FALSE(probe.diag.HasErrors()) << described;
+  EXPECT_TRUE(probe.StaysSealed(KeyBlockUnderDesCbc())) << described;
   EXPECT_TRUE(
       DesCbcKeyBlockOpensAfter(described + StatesMethod(InQuotes(kStated))))
       << described;
