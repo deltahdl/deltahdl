@@ -29,14 +29,18 @@ tidy    runs clang-tidy over the PATHs given or, without any, over every file of
         src/, test/ and lib/cpp/ that build-local/tree changes from REV
         (origin/main by default), with CI's options: etc/clang_tidy/src.yml for
         src/ and test_src.yml for the rest. A changed header is linted through
-        its own .cpp, or else through the first file that includes it.
+        its own .cpp, or else through the first file that includes it, which
+        does not check the header's own includes. So each changed header of src/
+        and lib/cpp/ is also checked as CI's clang-include-cleaner-headers job
+        checks it, and any include clang-include-cleaner would add or remove
+        fails.
         It lints with CI's toolchain, not this machine's, so that the two agree:
         a container, built from lint.Dockerfile beside this script, holds the
         Ubuntu release ubuntu-latest names, the newest g++ its runner carries
         and the LLVM build apt.llvm.org serves, each looked up on every call, so
         a newer one rebuilds the image. Docker must be running. As many files
-        are linted at a time as Docker has cores and memory for, a gigabyte
-        each. The compile commands are in build-local/lint.
+        and headers are checked at a time as Docker has cores and memory for, a
+        gigabyte each. The compile commands are in build-local/lint.
 run     builds the deltahdl binary and runs it with the arguments given.
 
 The main working tree is never built: it may hold changes that are not HEAD.
@@ -71,6 +75,8 @@ LINT_LABEL = "deltahdl-lint=image"
 LINT_PLATFORM = "linux/amd64"
 LINT_JOB_BYTES = 10**9
 LINTED = ("src/", "test/", "lib/cpp/")
+CLEANED = ("src/", "lib/cpp/")
+NOT_CLEANED = {"src/simulator/vpi_user.h"}
 TIDY_ARGS = ["-extra-arg=-ferror-limit=0", "-extra-arg=-w", "-warnings-as-errors=*", "-quiet"]
 
 
@@ -347,6 +353,40 @@ def tidy_units(paths):
     return sorted(chosen)
 
 
+def write_header_database(headers):
+    database = json.loads((LINT / "compile_commands.json").read_text())
+    tests = [entry for entry in database if re.search(r"/test/src/(unit|integration)/.*\.cpp$", entry["file"])]
+    if not tests:
+        sys.exit("build-local/lint holds no compile command of a test, whose flags CI checks each header with")
+    flags, found = re.subn(r" -o \S+ -c \S+$", "", tests[0]["command"])
+    if found != 1:
+        sys.exit(f"the compile command does not end in -o and -c: {tests[0]['command']}")
+    entries = [{"directory": tests[0]["directory"], "file": str(TREE / header),
+                "command": f"{flags} -x c++ -c {TREE / header}"} for header in headers]
+    (LINT / "headers").mkdir(exist_ok=True)
+    (LINT / "headers/compile_commands.json").write_text(json.dumps(entries, indent=2))
+
+
+def check_header(header):
+    cmd = in_lint_image("clang-include-cleaner", "-p", LINT / "headers", "--print=changes", TREE / header)
+    result = subprocess.run([str(part) for part in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return header, result.returncode, result.stdout.strip()
+
+
+def clean_headers(headers, jobs):
+    write_header_database(headers)
+    print(f"clang-include-cleaner --print=changes over {len(headers)} header(s), {jobs} at a time", flush=True)
+    failed = []
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        for header, code, output in pool.map(check_header, headers):
+            if code == 0 and not output:
+                print(f"{header}: includes match uses", flush=True)
+                continue
+            print(f"{header}: includes do not match uses (exit code {code}):\n{output}", flush=True)
+            failed.append(header)
+    return failed
+
+
 def tidy(args):
     require_tree()
     paths = sorted(set(args.paths)) if args.paths else changed_paths(args.since)
@@ -367,10 +407,15 @@ def tidy(args):
                             *[re.escape(str((TREE / unit).resolve())) + "$" for unit in group])
         print("+ " + " ".join(str(part) for part in cmd), flush=True)
         if subprocess.run([str(part) for part in cmd]).returncode != 0:
-            failed.append(config)
+            failed.append(f"clang-tidy reported findings under {config}")
+    headers = [path for path in paths if path.endswith(".h") and path.startswith(CLEANED) and path not in NOT_CLEANED]
+    unclean = clean_headers(headers, jobs) if headers else []
+    if unclean:
+        failed.append(f"clang-include-cleaner would change the includes of {', '.join(unclean)}")
     if failed:
-        sys.exit(f"clang-tidy reported findings under {' and '.join(failed)}")
-    print(f"clang-tidy found nothing in {len(units)} file(s)", flush=True)
+        sys.exit("; ".join(failed))
+    print(f"clang-tidy found nothing in {len(units)} file(s), and clang-include-cleaner nothing in "
+          f"{len(headers)} header(s)", flush=True)
 
 
 def deltahdl(args):
