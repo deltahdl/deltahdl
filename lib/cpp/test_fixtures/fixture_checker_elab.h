@@ -28,5 +28,7 @@ inline RtlirDesign* ElaborateSource(const std::string& src,
   Parser parser(lexer, f.arena, f.diag);
   auto* cu = parser.Parse();
   Elaborator elab(f.arena, f.diag, cu);
-  return elab.Elaborate(top_name);
+  auto* design = elab.Elaborate(top_name);
+  f.diagnosed.Record(src);
+  return design;
 }

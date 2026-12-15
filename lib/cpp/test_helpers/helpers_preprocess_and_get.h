@@ -41,6 +41,7 @@ inline uint64_t RunPreprocessedSim(SimFixture& f, uint32_t fid,
   }
   Elaborator elab(f.arena, f.diag, cu);
   auto* design = elab.Elaborate(cu->modules.back()->name);
+  f.has_errors.Record(preprocessed);
   EXPECT_NE(design, nullptr);
   if (!design) return 0;
   Lowerer lowerer(f.ctx, f.arena, f.diag);
@@ -78,6 +79,7 @@ inline std::string PreprocessAndCaptureTops(const std::string& src,
   std::streambuf* old_buf = std::cout.rdbuf(captured.rdbuf());
   Elaborator elab(f.arena, f.diag, cu);
   auto* design = elab.Elaborate(every_top ? std::string_view() : TopNameOf(cu));
+  f.has_errors.Record(src);
   if (design != nullptr) {
     Lowerer lowerer(f.ctx, f.arena, f.diag);
     lowerer.Lower(design);

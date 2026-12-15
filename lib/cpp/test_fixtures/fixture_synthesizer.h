@@ -27,17 +27,17 @@ inline const RtlirModule* ElaborateSrc(SynthFixture& f,
   Lexer lexer(f.src_mgr.FileContent(fid), fid, f.diag);
   Parser parser(lexer, f.arena, f.diag);
   auto* cu = parser.Parse();
+  f.diagnosed.Record(src);
   if (!cu || cu->modules.empty()) return nullptr;
   Elaborator elab(f.arena, f.diag, cu);
   auto* design = elab.Elaborate(cu->modules.back()->name);
+  f.diagnosed.Record(src);
   if (!design || design->top_modules.empty()) return nullptr;
   return design->top_modules[0];
 }
 
 inline const Diagnostic* FindDiag(const SynthFixture& f,
                                   std::string_view message) {
-  for (const auto& diag : f.diag.Diagnostics()) {
-    if (diag.message == message) return &diag;
-  }
-  return nullptr;
+  return f.diag.Diagnostics().Find(
+      [message](const Diagnostic& diag) { return diag.message == message; });
 }
