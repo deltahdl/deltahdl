@@ -18,7 +18,7 @@ using namespace delta;
 namespace {
 
 std::string DirectoryReport(const std::filesystem::path& dir) {
-  return "error: '" + dir.string() + "' is a directory, not a source file\n";
+  return "error: cannot read file '" + dir.string() + "': Is a directory\n";
 }
 
 TEST(SourceFileOnTheCommandLine, DirectoryStopsARunOfOneCompilationUnit) {

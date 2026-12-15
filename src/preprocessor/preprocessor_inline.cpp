@@ -2,14 +2,13 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "common/whole_file.h"
 #include "preprocessor/macro_table.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/preprocessor_internal.h"
@@ -661,12 +660,14 @@ void Preprocessor::ResolveAndReadInclude(std::string_view fn, SourceLoc loc,
                 Subclause::None());
     return;
   }
-  std::ifstream ifs(resolved);
-  std::ostringstream ss;
-  ss << ifs.rdbuf();
-  auto content = ss.str();
-  auto inc_id = src_mgr_.AddFile(resolved, content);
-  output.append(ProcessSource(content, inc_id, depth + 1));
+  const WholeFile kFile = ReadWholeFile(resolved);
+  if (!kFile.Read()) {
+    diag_.Error(loc, kFile.Failure("include file '" + resolved + "'"),
+                Subclause::None());
+    return;
+  }
+  auto inc_id = src_mgr_.AddFile(resolved, kFile.text);
+  output.append(ProcessSource(kFile.text, inc_id, depth + 1));
 }
 
 void Preprocessor::HandleInclude(std::string_view filename_raw, SourceLoc loc,

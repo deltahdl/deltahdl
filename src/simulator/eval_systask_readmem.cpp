@@ -3,8 +3,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <vector>
 
@@ -12,6 +10,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/types.h"
+#include "common/whole_file.h"
 #include "parser/ast_expr.h"
 #include "simulator/assoc_index.h"
 #include "simulator/eval_class_array.h"
@@ -660,16 +659,14 @@ Logic4Vec EvalReadmem(const Expr* expr, SimContext& ctx, Arena& arena,
   if (expr->args.size() < 2) return MakeLogic4VecVal(arena, 1, 0);
   std::string filename = EvalStringArg(expr->args[0], ctx, arena);
 
-  std::ifstream ifs(filename);
-  if (!ifs.is_open()) {
+  const WholeFile kFile = ReadWholeFile(filename);
+  if (!kFile.Read()) {
     ctx.GetDiag().Warning(expr->args[0]->range.start,
-                          "$readmem" + std::string(is_hex ? "h" : "b") +
-                              ": cannot open file: " + filename,
+                          "$readmem" + std::string(is_hex ? "h" : "b") + ": " +
+                              kFile.Failure("file '" + filename + "'"),
                           Subclause::None());
     return MakeLogic4VecVal(arena, 1, 0);
   }
-  std::string content((std::istreambuf_iterator<char>(ifs)),
-                      std::istreambuf_iterator<char>());
 
   bool has_start = expr->args.size() >= 3;
   bool has_finish = expr->args.size() >= 4;
@@ -683,7 +680,7 @@ Logic4Vec EvalReadmem(const Expr* expr, SimContext& ctx, Arena& arena,
           : 0;
 
   ReadmemEnv env{ctx, arena, is_hex, expr->range.start};
-  DoMemLoad(env, content, expr->args[1],
+  DoMemLoad(env, kFile.text, expr->args[1],
             {has_start, has_finish, start_arg, finish_arg});
   return MakeLogic4VecVal(arena, 1, 0);
 }

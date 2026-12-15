@@ -5,6 +5,7 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_scratch_dir.h"
 #include "helpers_temp_file.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
@@ -75,6 +76,35 @@ TEST_F(VpiVlogInfoSim, AnOptionsFileThatNamesAnotherNestsTheSameWay) {
   EXPECT_STREQ(inner_argv[1], "-Werror");
   EXPECT_EQ(inner_argv[2], nullptr);
   EXPECT_EQ(outer_argv[3], nullptr);
+}
+
+TEST_F(VpiVlogInfoSim, AnOptionsFileThatDoesNotOpenIsAFailure) {
+  const ScratchDir kTmp;
+  vpi_ctx_.SetInvocationArguments("deltahdl",
+                                  {"-f", (kTmp.dir / "absent.f").string()});
+
+  s_vpi_vlog_info info = {};
+  EXPECT_EQ(vpi_get_vlog_info(&info), 0);
+  EXPECT_EQ(info.argv, nullptr);
+}
+
+TEST_F(VpiVlogInfoSim, AnOptionsFileThatCannotBeReadIsAFailure) {
+  const ScratchDir kTmp;
+  vpi_ctx_.SetInvocationArguments("deltahdl", {"-f", kTmp.dir.string()});
+
+  s_vpi_vlog_info info = {};
+  EXPECT_EQ(vpi_get_vlog_info(&info), 0);
+}
+
+TEST_F(VpiVlogInfoSim, ANestedOptionsFileThatDoesNotOpenIsAFailure) {
+  ScratchDir tmp;
+  const std::string kOuter =
+      tmp.Write("outer.f", "-f " + (tmp.dir / "absent.f").string() + "\n")
+          .string();
+  vpi_ctx_.SetInvocationArguments("deltahdl", {"-f", kOuter});
+
+  s_vpi_vlog_info info = {};
+  EXPECT_EQ(vpi_get_vlog_info(&info), 0);
 }
 
 }  // namespace

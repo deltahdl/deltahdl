@@ -14,6 +14,7 @@
 
 #include "common/diagnostic.h"
 #include "common/types.h"
+#include "common/whole_file.h"
 #include "parser/ast_expr.h"
 #include "simulator/eval_systask_internal.h"
 #include "simulator/evaluation.h"
@@ -305,11 +306,8 @@ ResolvedSdfAnnotateArgs ResolveSdfAnnotateArgs(
 
 bool ReadSdfFile(std::string_view path, SdfFile& out) {
   if (path.empty()) return false;
-  std::ifstream in{std::string(path)};
-  if (!in.is_open()) return false;
-  std::stringstream buffer;
-  buffer << in.rdbuf();
-  return ParseSdf(buffer.str(), out);
+  const WholeFile kFile = ReadWholeFile(std::string(path));
+  return kFile.Read() && ParseSdf(kFile.text, out);
 }
 
 namespace {
@@ -359,11 +357,12 @@ SdfConfigLine SplitSdfConfigLine(std::string_view line) {
 
 bool ReadSdfAnnotateConfigFile(std::string_view path, SdfAnnotateConfig& out) {
   if (path.empty()) return false;
-  std::ifstream in{std::string(path)};
-  if (!in.is_open()) return false;
+  const WholeFile kFile = ReadWholeFile(std::string(path));
+  if (!kFile.Read()) return false;
 
+  std::istringstream lines(kFile.text);
   std::string line;
-  while (std::getline(in, line)) {
+  while (std::getline(lines, line)) {
     const SdfConfigLine kEntry = SplitSdfConfigLine(line);
     if (kEntry.keyword == "MTM_SPEC") {
       out.mtm_spec = kEntry.value;

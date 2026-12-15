@@ -2,13 +2,9 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <optional>
-#include <sstream>
 #include <string>
-#include <system_error>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -18,6 +14,7 @@
 #include "common/envelope_viewport.h"
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
+#include "common/whole_file.h"
 #include "driver/cli_options.h"
 #include "driver/protect_license_libraries.h"
 #include "lexer/lexer.h"
@@ -40,19 +37,12 @@ PreprocConfig PreprocConfigFor(const CliOptions& opts,
 }
 
 std::optional<std::string> ReadSource(const std::string& path) {
-  std::error_code ec;
-  if (std::filesystem::is_directory(path, ec)) {
-    std::cerr << "error: '" << path << "' is a directory, not a source file\n";
+  WholeFile file = ReadWholeFile(path);
+  if (!file.Read()) {
+    std::cerr << "error: " << file.Failure("file '" + path + "'") << "\n";
     return std::nullopt;
   }
-  std::ifstream ifs(path);
-  if (!ifs) {
-    std::cerr << "error: cannot open file '" << path << "'\n";
-    return std::nullopt;
-  }
-  std::ostringstream ss;
-  ss << ifs.rdbuf();
-  return ss.str();
+  return std::move(file.text);
 }
 
 namespace {

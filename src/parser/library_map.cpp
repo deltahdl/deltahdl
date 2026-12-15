@@ -4,10 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <functional>
 #include <memory>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -20,6 +18,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
+#include "common/whole_file.h"
 #include "lexer/lexer.h"
 #include "parser/ast_design.h"
 #include "parser/ast_specify.h"
@@ -159,16 +158,14 @@ bool StackContainsPath(const std::vector<std::filesystem::path>& stack,
 
 bool ReadFileContent(const std::filesystem::path& canon, std::string& content,
                      std::vector<std::string>* errors) {
-  std::ifstream ifs(canon);
-  if (!ifs.good()) {
+  WholeFile file = ReadWholeFile(canon.string());
+  if (!file.Read()) {
     if (errors) {
-      errors->push_back("cannot open library map file " + canon.string());
+      errors->push_back(file.Failure("library map file " + canon.string()));
     }
     return false;
   }
-  std::ostringstream buf;
-  buf << ifs.rdbuf();
-  content = buf.str();
+  content = std::move(file.text);
   return true;
 }
 

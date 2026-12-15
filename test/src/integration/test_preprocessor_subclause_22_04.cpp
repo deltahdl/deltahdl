@@ -609,6 +609,24 @@ TEST(Preprocessor,
   EXPECT_EQ(result.find("wire from_source_dir;"), std::string::npos);
 }
 
+TEST(Preprocessor, Include_FileThatCannotBeReadIsReported) {
+  IncludeTestDir tmp;
+  fs::create_directories(tmp.dir / "parts.svh");
+
+  PreprocFixture f;
+  auto fid = f.mgr.AddFile((tmp.dir / "top.sv").string(),
+                           "wire before;\n"
+                           "`include \"parts.svh\"\n");
+  Preprocessor pp(f.mgr, f.diag, {});
+  pp.Preprocess(fid);
+
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "cannot read include file '" +
+                                (tmp.dir / "parts.svh").string() +
+                                "': Is a directory",
+                            2, ""));
+}
+
 TEST(Preprocessor, Include_BothFormsInSameFile) {
   IncludeTestDir tmp;
   auto lib = tmp.dir / "lib";

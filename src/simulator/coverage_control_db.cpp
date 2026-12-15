@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "common/whole_file.h"
 #include "simulator/coverage_control.h"
 
 namespace delta {
@@ -55,7 +56,9 @@ bool CoverageControlState::WriteDatabaseFile(const std::string& name) const {
 
 bool CoverageControlState::ReadDatabaseFile(const std::string& name) {
   if (database_directory_.empty()) return false;
-  std::ifstream in(DatabasePath(name));
+  const WholeFile kFile = ReadWholeFile(DatabasePath(name));
+  if (!kFile.Read()) return false;
+  std::istringstream in(kFile.text);
   std::string line;
   if (!std::getline(in, line) || line != kHeader) return false;
   CoverageDatabase db;

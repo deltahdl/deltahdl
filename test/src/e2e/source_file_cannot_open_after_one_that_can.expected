@@ -1,1 +1,1 @@
-error: cannot open file 'nosuch.sv'
+error: cannot open file 'nosuch.sv': No such file or directory

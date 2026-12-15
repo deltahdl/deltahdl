@@ -25,6 +25,19 @@ TEST(OptionsFile, FileThatCannotBeOpenedStopsTheParse) {
   EXPECT_TRUE(opts.source_files.empty());
 }
 
+TEST(OptionsFile, FileThatCannotBeReadStopsTheParse) {
+  ScratchDir tmp;
+  const std::string kFolder = tmp.dir.string();
+
+  CliOptions opts;
+  std::string err;
+  EXPECT_FALSE(
+      ParseCommandLineCapturingStderr({"-f", kFolder, "m.sv"}, opts, err));
+  EXPECT_EQ(err, "error: cannot read options file '" + kFolder +
+                     "': Is a directory\n");
+  EXPECT_TRUE(opts.source_files.empty());
+}
+
 TEST(OptionsFile, HashWordCommentsOutTheRestOfItsLine) {
   ScratchDir tmp;
   const std::string kOptionsFile =

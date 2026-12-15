@@ -13,6 +13,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     common/diagnostic.cpp
     common/source_mgr.cpp
     common/system_functions.cpp
+    common/whole_file.cpp
     preprocessor/macro_table.cpp
     preprocessor/preprocessor_join.cpp
     preprocessor/protect_des.cpp

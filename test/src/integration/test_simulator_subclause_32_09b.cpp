@@ -593,6 +593,18 @@ TEST(SdfAnnotateTask, ConfigFileKeywordsTolerateQuotesEqualsAndComments) {
   EXPECT_EQ(config.scale_type, "FROM_TYPICAL");
 }
 
+TEST(SdfAnnotateTask, ConfigFileThatCannotBeReadIsReported) {
+  const std::string kSdf = WriteTempFile("cfg_unread.sdf", TripleSdf());
+  const std::string kFolder = testing::TempDir();
+  const std::string kSrc =
+      OneCellDesign("\"" + kSdf + "\", , \"" + kFolder + "\"");
+  SdfDesign d;
+  ASSERT_TRUE(BuildAndRun(d, kSrc));
+  EXPECT_TRUE(ReportedWarning(d.f.diag.Diagnostics(),
+                              "unable to read configuration file " + kFolder,
+                              LineHolding(kSrc, "$sdf_annotate"), "32.9"));
+}
+
 TEST(SdfAnnotateTask, UnknownScaleTypeNames32_9) {
   const std::string kSdf = WriteTempFile("st_named.sdf", TripleSdf());
   const std::string kSrc =

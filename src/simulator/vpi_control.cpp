@@ -1,6 +1,5 @@
 #include <cstddef>
 #include <cstdio>
-#include <fstream>
 #include <functional>
 #include <optional>
 #include <sstream>
@@ -10,6 +9,7 @@
 #include <vector>
 
 #include "common/types.h"
+#include "common/whole_file.h"
 #include "simulator/coverage_control.h"
 #include "simulator/eval_systask_internal.h"
 #include "simulator/sim_context.h"
@@ -180,25 +180,26 @@ struct VpiArgvArray {
   size_t offset = 0;
 };
 
-std::vector<std::string> VpiOptionsFileWords(const std::string& path) {
-  std::vector<std::string> words;
-  std::ifstream ifs(path);
-  if (!ifs) return words;
+bool VpiAppendOptionsFileWords(const std::string& path,
+                               std::vector<std::string>* words) {
+  const WholeFile kFile = ReadWholeFile(path);
+  if (!kFile.Read()) return false;
+  std::istringstream lines(kFile.text);
   std::string line;
-  while (std::getline(ifs, line)) {
+  while (std::getline(lines, line)) {
     std::istringstream words_of_line(line);
     std::string word;
     while (words_of_line >> word) {
       if (!word.empty() && word[0] == '#') break;
-      words.push_back(std::move(word));
+      words->push_back(std::move(word));
     }
   }
-  return words;
+  return true;
 }
 
-int VpiBuildArgvArray(const std::vector<std::string>& words, int depth,
-                      std::vector<std::string>* pool,
-                      std::vector<VpiArgvArray>* arrays) {
+bool VpiBuildArgvArray(const std::vector<std::string>& words, int depth,
+                       std::vector<std::string>* pool,
+                       std::vector<VpiArgvArray>* arrays) {
   int self = static_cast<int>(arrays->size());
   arrays->emplace_back();
   for (size_t i = 0; i < words.size(); ++i) {
@@ -210,14 +211,13 @@ int VpiBuildArgvArray(const std::vector<std::string>& words, int depth,
                             depth < kVpiMaxOptionsFileDepth;
     if (!kNamesFile) continue;
     std::vector<std::string> nested = {words[i + 1]};
-    for (std::string& word : VpiOptionsFileWords(words[i + 1])) {
-      nested.push_back(std::move(word));
-    }
-    int child = VpiBuildArgvArray(nested, depth + 1, pool, arrays);
-    (*arrays)[static_cast<size_t>(self)].entries.push_back({0, child});
+    if (!VpiAppendOptionsFileWords(words[i + 1], &nested)) return false;
+    const int kChild = static_cast<int>(arrays->size());
+    if (!VpiBuildArgvArray(nested, depth + 1, pool, arrays)) return false;
+    (*arrays)[static_cast<size_t>(self)].entries.push_back({0, kChild});
     ++i;
   }
-  return self;
+  return true;
 }
 
 void VpiPlaceArgvArrays(std::vector<std::string>& pool,
@@ -259,9 +259,10 @@ void VpiLinkArgvArrays(const std::vector<VpiArgvArray>& arrays,
 bool VpiContext::GetVlogInfo(s_vpi_vlog_info* info) {
   if (!info) return false;
 
-  invocation_file_args_.clear();
+  std::vector<std::string> pool;
   std::vector<VpiArgvArray> arrays;
-  VpiBuildArgvArray(invocation_args_, 0, &invocation_file_args_, &arrays);
+  if (!VpiBuildArgvArray(invocation_args_, 0, &pool, &arrays)) return false;
+  invocation_file_args_ = std::move(pool);
   VpiPlaceArgvArrays(invocation_file_args_, &arrays, &invocation_argv_);
   VpiLinkArgvArrays(arrays, &invocation_argv_);
 

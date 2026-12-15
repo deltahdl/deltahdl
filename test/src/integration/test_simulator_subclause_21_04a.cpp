@@ -4,6 +4,7 @@
 #include <fstream>
 #include <string>
 
+#include "fixture_scratch_dir.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 
@@ -664,6 +665,30 @@ TEST(ReadmemFileLoadSim, UnopenableFileStatesNoRuleOfTheStandard) {
       "endmodule\n",
       f);
   EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(), "cannot open file", 3, ""));
+}
+
+TEST(ReadmemFileLoadSim, FileThatCannotBeReadLoadsNothingAndIsReported) {
+  SimFixture f;
+  const ScratchDir kTmp;
+  auto* var = RunAndFindVar(
+      "module t;\n"
+      "  reg [7:0] mem [0:3];\n"
+      "  reg [7:0] kept;\n"
+      "  initial begin\n"
+      "    mem[0] = 8'h5A;\n"
+      "    $readmemh(\"" +
+          kTmp.dir.string() +
+          "\", mem);\n"
+          "    kept = mem[0];\n"
+          "  end\n"
+          "endmodule\n",
+      f, "kept");
+  ASSERT_NE(var, nullptr);
+  EXPECT_EQ(var->value.ToUint64(), 0x5Au);
+  EXPECT_TRUE(ReportedWarning(
+      f.diag.Diagnostics(),
+      "$readmemh: cannot read file '" + kTmp.dir.string() + "': Is a directory",
+      6, ""));
 }
 
 TEST(ReadmemFileLoadSim, LoadedElementReleasesAWaitOnIt) {

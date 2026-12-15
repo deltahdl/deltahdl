@@ -9,12 +9,10 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <functional>
 #include <iostream>
 #include <iterator>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -25,6 +23,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
+#include "common/whole_file.h"
 #include "driver/cli_options.h"
 #include "driver/precompile_run.h"
 #include "driver/protect_license_libraries.h"
@@ -459,19 +458,16 @@ bool BootstrapFilesAreWellFormed(const delta::CliOptions& opts,
                                  std::vector<std::string>& libraries) {
   bool ok = true;
   for (const auto& liblist : opts.sv_liblists) {
-    std::ifstream ifs(liblist.path);
-    if (!ifs) {
+    delta::WholeFile bootstrap = delta::ReadWholeFile(liblist.path);
+    if (!bootstrap.Read()) {
       diag.Error(delta::SourceLoc::None(),
-                 "cannot open bootstrap file '" + liblist.path + "'",
+                 bootstrap.Failure("bootstrap file '" + liblist.path + "'"),
                  delta::Subclause("J.4"));
       ok = false;
       continue;
     }
-    std::ostringstream ss;
-    ss << ifs.rdbuf();
-    std::string content = ss.str();
     delta::ForeignCodeBootstrap file =
-        delta::ParseForeignCodeBootstrap(content);
+        delta::ParseForeignCodeBootstrap(bootstrap.text);
     if (file.Ok()) {
       for (auto& entry :
            delta::ForeignCodeResolveBootstrapEntries(file, liblist.root)) {
@@ -484,7 +480,7 @@ bool BootstrapFilesAreWellFormed(const delta::CliOptions& opts,
     std::size_t colon = message.find(": ");
     std::from_chars(message.data() + 5, message.data() + colon, line);
     message = message.substr(colon + 2);
-    uint32_t file_id = src_mgr.AddFile(liblist.path, std::move(content));
+    uint32_t file_id = src_mgr.AddFile(liblist.path, std::move(bootstrap.text));
     diag.Error(delta::SourceLoc{file_id, line, 1}, message,
                delta::Subclause("J.4.1"));
     ok = false;

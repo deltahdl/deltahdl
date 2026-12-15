@@ -308,6 +308,17 @@ TEST(LibraryMapIncludeStatement, IncludeWithoutPathIsRejected) {
   EXPECT_FALSE(errors.empty());
 }
 
+TEST(LibraryMapFileReading, MapFileThatCannotBeReadIsReportedAndNotLoaded) {
+  ScratchMapDir tmp;
+  LibraryMap m;
+  std::vector<std::string> errors;
+  EXPECT_FALSE(m.LoadMapFile(tmp.dir, &errors));
+  EXPECT_EQ(errors,
+            std::vector<std::string>{"cannot read library map file " +
+                                     fs::weakly_canonical(tmp.dir).string() +
+                                     ": Is a directory"});
+}
+
 TEST(LibraryMapFileReading, SourceNamedThroughASymbolicLinkMatches) {
   ScratchMapDir tmp;
   tmp.Write("real/lib.map", "library rtlLib *.v;\n");

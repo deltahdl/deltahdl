@@ -2,7 +2,6 @@
 
 #include <charconv>
 #include <cstdint>
-#include <fstream>
 #include <iostream>
 #include <optional>
 #include <sstream>
@@ -14,6 +13,7 @@
 
 #include "common/arg_origin.h"
 #include "common/types.h"
+#include "common/whole_file.h"
 #include "preprocessor/protect_cli.h"
 #include "simulator/foreign_code.h"
 #include "simulator/specify.h"
@@ -385,18 +385,20 @@ bool ReadOptionsFile(const std::string& path, CliOptions& opts, int depth) {
               << "'; one of them names another that leads back to it\n";
     return false;
   }
-  std::ifstream ifs(path);
-  if (!ifs) {
-    std::cerr << "error: cannot open options file '" << path << "'\n";
+  const WholeFile kFile = ReadWholeFile(path);
+  if (!kFile.Read()) {
+    std::cerr << "error: " << kFile.Failure("options file '" + path + "'")
+              << "\n";
     return false;
   }
   std::vector<std::string> words;
   ArgOrigins origins;
   origins.path = path;
   origins.lines.push_back(0);
+  std::istringstream lines(kFile.text);
   std::string line;
   int line_no = 0;
-  while (std::getline(ifs, line)) {
+  while (std::getline(lines, line)) {
     ++line_no;
     std::istringstream words_of_line(line);
     std::string word;
