@@ -3,11 +3,7 @@ from pathlib import Path
 
 import pytest
 
-import guard_task
 import rules
-import run_guard
-
-CLAUDE = Path(rules.__file__).resolve().parents[1]
 
 
 @pytest.mark.parametrize(("data", "expected"), [({"agent_id": "a1"}, True), ({"agent_id": ""}, False), ({}, False)])
@@ -40,24 +36,3 @@ def test_a_refusal_gives_its_reasons_and_rules(capsys):
 def test_a_refusal_with_no_rules_gives_only_its_reasons(capsys):
     rules.deny(["one"], [])
     assert "additionalContext" not in json.loads(capsys.readouterr().out)["hookSpecificOutput"]
-
-
-@pytest.mark.parametrize(("event", "expected"), [
-    ({"tool_name": "Edit", "tool_input": {"file_path": f"{CLAUDE}/hooks/rules.py"}}, True),
-    ({"tool_name": "NotebookEdit", "tool_input": {"notebook_path": f"{CLAUDE}/a.ipynb"}}, True),
-    ({"tool_name": "Edit", "tool_input": {"file_path": f"{CLAUDE}/../src/main.cpp"}}, False),
-    ({"tool_name": "Edit", "tool_input": {}}, False),
-    ({"tool_name": "Edit"}, False),
-    ({"tool_name": "Bash", "tool_input": {"file_path": f"{CLAUDE}/hooks/rules.py"}}, False),
-    ({"tool_name": "Edit", "agent_id": "a1", "tool_input": {"file_path": f"{CLAUDE}/hooks/rules.py"}}, False),
-])
-def test_only_an_edit_of_claudes_own_files_repairs_a_hook(event, expected):
-    assert run_guard.repairs_tooling(json.dumps(event)) is expected
-
-
-def test_an_event_that_is_not_json_repairs_nothing():
-    assert run_guard.repairs_tooling("{") is False
-
-
-def test_tasks_are_named_by_their_numbers():
-    assert guard_task.describe(["1", "2"]) == "#1, #2"

@@ -57,6 +57,23 @@ jobs:
           assert-one-assert-per-pytest
           --verbose
           ${{ github.workspace }}/.claude/test/hooks/
+  list-hooks:
+    outputs:
+      hooks: ${{ steps.list.outputs.hooks }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .claude/hooks
+            .claude/test/hooks
+      - id: list
+        name: List the hooks in .claude/hooks/ and the folders of their tests
+        run: |
+          hooks=$(basename -s .py .claude/hooks/*.py)
+          folders=$(basename -a .claude/test/hooks/*/ | grep -vx e2e)
+          hooks=$(sort -u <<<"$hooks"$'\n'"$folders" | jq -Rnc '[inputs]')
+          echo "hooks=$hooks" | tee -a "$GITHUB_OUTPUT"
   summarize-commits:
     if: github.event_name == 'push'
     permissions:
@@ -68,7 +85,52 @@ jobs:
           sparse-checkout: .github/actions/summarize-commits
       - name: Summarize pushed commits
         uses: ./.github/actions/summarize-commits
-  test-hooks:
+  test-hook:
+    name: test-${{ matrix.hook }}
+    needs: list-hooks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - if: matrix.hook == 'guard_bash'
+        name: Install clang-format
+        uses: ./.github/actions/install-llvm
+        with:
+          packages: clang-format-@MAJOR@
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_hooks.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install tools
+        run: pip install pytest pytest-cov
+      - name: Run the unit and integration tests
+        run: >-
+          python3 -m pytest
+          .claude/test/hooks/${{ matrix.hook }} -v
+          --import-mode=importlib
+          --cov=.claude/hooks
+          --cov-branch
+          --cov-report=
+      - name: Require 100% coverage of the hook from its own tests
+        run: >-
+          python3 -m coverage report
+          --fail-under=100
+          --include=.claude/hooks/${{ matrix.hook }}.py
+          --show-missing
+    strategy:
+      fail-fast: false
+      matrix:
+        hook: ${{ fromJSON(needs.list-hooks.outputs.hooks) }}
+  test-settings:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -91,25 +153,7 @@ jobs:
           restore-keys: |
             pip-${{ github.job }}-
       - name: Install tools
-        run: pip install pytest pytest-cov
-      - name: Run the unit tests
-        run: >-
-          python3 -m pytest
-          .claude/test/hooks/unit -v
-          --import-mode=importlib
-          --cov=.claude/hooks
-          --cov-branch
-          --cov-report=term-missing
-      - name: Run the integration tests and require 100% coverage from both
-        run: >-
-          python3 -m pytest
-          .claude/test/hooks/integration -v
-          --import-mode=importlib
-          --cov=.claude/hooks
-          --cov-append
-          --cov-branch
-          --cov-report=term-missing
-          --cov-fail-under=100
+        run: pip install pytest
       - name: Run the end-to-end tests
         run: >-
           python3 -m pytest
