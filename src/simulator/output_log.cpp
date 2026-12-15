@@ -37,7 +37,7 @@ std::streamsize OutputLog::TeeBuf::xsputn(const char* s, std::streamsize n) {
 
 int OutputLog::TeeBuf::sync() {
   std::cout.flush();
-  return 0;
+  return std::cout.fail() ? -1 : 0;
 }
 
 }  // namespace delta

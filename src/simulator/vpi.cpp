@@ -331,7 +331,13 @@ void VpiContext::ConnectOutputChannel(std::ostream* out) {
 
 int VpiContext::Flush() {
   if (channels_.flush_should_fail) return 1;
-  if (channels_.run_output != nullptr) channels_.run_output->flush();
+  if (channels_.run_output != nullptr) {
+    channels_.run_output->flush();
+    if (channels_.run_output->fail()) {
+      channels_.run_output->clear();
+      return 1;
+    }
+  }
   channels_.output_channel_flushed.append(channels_.output_channel_buffer);
   channels_.output_channel_buffer.clear();
   channels_.log_file_flushed.append(channels_.log_file_buffer);
