@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
+#include <iostream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -274,13 +275,6 @@ std::error_code DiscardPartialRecord(const std::filesystem::path& path,
   return ec;
 }
 
-void DescribeFailure(std::string_view failed, const std::filesystem::path& path,
-                     const std::error_code& ec, std::string* error) {
-  if (error == nullptr) return;
-  *error = "cannot " + std::string(failed) + " " + path.string() + ": " +
-           ec.message();
-}
-
 void TagCells(CompilationUnit& cu, std::string_view library, Arena& arena) {
   auto* buf = static_cast<char*>(arena.Allocate(library.size(), 1));
   std::copy_n(library.data(), library.size(), buf);
@@ -438,8 +432,7 @@ bool OpenRecords(const std::filesystem::path& path, std::ifstream& is) {
 
 bool PrecompiledLibrary::Save(std::string_view source, std::string_view library,
                               const std::filesystem::path& path,
-                              const PrecompiledDirectives& directives,
-                              std::string* error) {
+                              const PrecompiledDirectives& directives) {
   if (library.empty()) return false;
   if (!ParsesCleanly(source)) return false;
 
@@ -448,13 +441,17 @@ bool PrecompiledLibrary::Save(std::string_view source, std::string_view library,
   if (ec == std::errc::no_such_file_or_directory) {
     held = 0;
   } else if (ec) {
-    DescribeFailure("read the size of", path, ec, error);
+    std::cerr << "error: cannot read the size of " << path.string() << ": "
+              << ec.message() << "\n";
     return false;
   }
 
   if (AppendRecord(source, library, path, held == 0, directives)) return true;
   ec = DiscardPartialRecord(path, held);
-  if (ec) DescribeFailure("take a partial record out of", path, ec, error);
+  if (ec) {
+    std::cerr << "error: cannot take a partial record out of " << path.string()
+              << ": " << ec.message() << "\n";
+  }
   return false;
 }
 
