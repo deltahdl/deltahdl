@@ -27,8 +27,8 @@ inline void PreprocessAndParseUnder(const std::string& path,
 }
 
 inline std::string FirstErrorLocation(PreprocFixture& f) {
-  for (const auto& d : f.diag.Diagnostics()) {
-    if (d.severity == DiagSeverity::kError) return f.mgr.FormatLoc(d.loc);
-  }
-  return "<no error was reported>";
+  const Diagnostic* first = f.diag.Diagnostics().Find(
+      [](const Diagnostic& d) { return d.severity == DiagSeverity::kError; });
+  return first == nullptr ? "<no error was reported>"
+                          : f.mgr.FormatLoc(first->loc);
 }

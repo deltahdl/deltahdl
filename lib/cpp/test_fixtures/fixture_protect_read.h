@@ -26,8 +26,8 @@ struct EncryptionRun {
   std::string text;
 
   explicit EncryptionRun(const std::string& src)
-      : text(EncryptingRun(src, kReadingExchangeKey, ProtectKeyList(), &diag,
-                           mgr.AddFile("<test>", src))) {}
+      : text(EncryptingRun(src, kReadingExchangeKey, ProtectKeyList(),
+                           &diag.Engine(), mgr.AddFile("<test>", src))) {}
 };
 
 struct KeylessEncryptionRun {
@@ -37,7 +37,7 @@ struct KeylessEncryptionRun {
   std::string text;
 
   explicit KeylessEncryptionRun(const std::string& src)
-      : text(EncryptingRun(src, {}, ProtectKeyList(), &diag,
+      : text(EncryptingRun(src, {}, ProtectKeyList(), &diag.Engine(),
                            mgr.AddFile("<test>", src))) {}
 };
 

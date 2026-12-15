@@ -3,9 +3,9 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "common/diagnostic.h"
+#include "helpers_diagnostic_view.h"
 
 namespace delta {
 
@@ -45,13 +45,11 @@ inline constexpr IndexSite kAssocNameSites[] = {
 inline constexpr IndexSite kAssocScopeSites[] = {
     {"// @01", "s"}, {"// @02", "us"}, {"// @03", "s"}};
 
-inline size_t ReportsUnder(const std::vector<Diagnostic>& diags,
+inline size_t ReportsUnder(const DiagnosticView& diags,
                            std::string_view subclause) {
-  size_t count = 0;
-  for (const auto& diag : diags) {
-    if (diag.subclause == subclause) ++count;
-  }
-  return count;
+  return diags.Count([subclause](const Diagnostic& diag) {
+    return diag.subclause == subclause;
+  });
 }
 
 inline constexpr std::string_view kReadsOutsideProcedures[] = {"// @16",

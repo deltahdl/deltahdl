@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "helpers_diagnostic_view.h"
 
 using namespace delta;
 
@@ -37,48 +38,40 @@ inline std::vector<uint32_t> LinesHolding(std::string_view where,
   return lines;
 }
 
-inline ::testing::AssertionResult ReportedAt(
-    const std::vector<Diagnostic>& diags, DiagSeverity severity,
-    std::string_view message, uint32_t line, std::string_view subclause) {
-  for (const auto& diag : diags) {
-    if (diag.severity == severity &&
-        diag.message.find(message) != std::string::npos &&
-        diag.loc.line == line && diag.subclause == subclause) {
-      return ::testing::AssertionSuccess();
-    }
+inline ::testing::AssertionResult ReportedAt(const DiagnosticView& diags,
+                                             DiagSeverity severity,
+                                             std::string_view message,
+                                             uint32_t line,
+                                             std::string_view subclause) {
+  if (diags.HoldsReport(message, line, [&](const Diagnostic& diag) {
+        return diag.severity == severity &&
+               diag.message.find(message) != std::string::npos &&
+               diag.loc.line == line && diag.subclause == subclause;
+      })) {
+    return ::testing::AssertionSuccess();
   }
   const char* what = severity == DiagSeverity::kError ? "error" : "warning";
-  ::testing::AssertionResult failure = ::testing::AssertionFailure();
-  failure << "no " << what << " containing \"" << message
-          << "\" stands at line " << line << " under §" << subclause
-          << "; the run reported";
-  if (diags.empty()) failure << " nothing";
-  for (const auto& diag : diags) {
-    failure << "\n  "
-            << (diag.severity == DiagSeverity::kError ? "error" : "warning")
-            << " at line " << diag.loc.line << " under §"
-            << (diag.subclause.empty() ? "(none)" : diag.subclause) << ": "
-            << diag.message;
-  }
-  return failure;
+  const std::string kListed = diags.Listed();
+  return ::testing::AssertionFailure()
+         << "no " << what << " containing \"" << message << "\" stands at line "
+         << line << " under §" << subclause << "; the run reported"
+         << (kListed.empty() ? " nothing" : kListed);
 }
 
-inline ::testing::AssertionResult ReportedError(
-    const std::vector<Diagnostic>& diags, std::string_view message,
-    uint32_t line, std::string_view subclause) {
+inline ::testing::AssertionResult ReportedError(const DiagnosticView& diags,
+                                                std::string_view message,
+                                                uint32_t line,
+                                                std::string_view subclause) {
   return ReportedAt(diags, DiagSeverity::kError, message, line, subclause);
 }
 
-inline bool ErrorOnLine(const std::vector<Diagnostic>& diags, uint32_t line) {
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError && diag.loc.line == line) {
-      return true;
-    }
-  }
-  return false;
+inline bool ErrorOnLine(const DiagnosticView& diags, uint32_t line) {
+  return diags.Any([line](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError && diag.loc.line == line;
+  });
 }
 
-inline void ExpectErrorsOn(const std::vector<Diagnostic>& diags,
+inline void ExpectErrorsOn(const DiagnosticView& diags,
                            std::string_view message,
                            std::initializer_list<uint32_t> lines,
                            std::string_view subclause) {
@@ -87,14 +80,15 @@ inline void ExpectErrorsOn(const std::vector<Diagnostic>& diags,
   }
 }
 
-inline void ExpectNoErrorOn(const std::vector<Diagnostic>& diags,
+inline void ExpectNoErrorOn(const DiagnosticView& diags,
                             std::initializer_list<uint32_t> lines) {
   for (uint32_t line : lines) EXPECT_FALSE(ErrorOnLine(diags, line)) << line;
 }
 
-inline ::testing::AssertionResult ReportedWarning(
-    const std::vector<Diagnostic>& diags, std::string_view message,
-    uint32_t line, std::string_view subclause) {
+inline ::testing::AssertionResult ReportedWarning(const DiagnosticView& diags,
+                                                  std::string_view message,
+                                                  uint32_t line,
+                                                  std::string_view subclause) {
   return ReportedAt(diags, DiagSeverity::kWarning, message, line, subclause);
 }
 

@@ -10,6 +10,7 @@
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -38,17 +39,13 @@ struct FormalReport {
   int times = 1;
 };
 
-inline int FormalReportsAt(const std::vector<Diagnostic>& diags,
+inline int FormalReportsAt(const DiagnosticView& diags,
                            const FormalReport& report, uint32_t line) {
-  int count = 0;
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError && diag.loc.line == line &&
-        diag.subclause == report.subclause &&
-        diag.message.find(report.message) != std::string::npos) {
-      ++count;
-    }
-  }
-  return count;
+  return static_cast<int>(diags.Count([&](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError && diag.loc.line == line &&
+           diag.subclause == report.subclause &&
+           diag.message.find(report.message) != std::string::npos;
+  }));
 }
 
 inline void ExpectFormAccepted(const std::string& marked,
@@ -65,9 +62,10 @@ inline void ExpectReportedAs(const std::string& marked, std::string_view form,
   const std::string kSrc = FilledForm(marked, form);
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(kSrc, f);
-  EXPECT_EQ(FormalReportsAt(f.diag.Diagnostics(), report,
-                            LineHolding(marked, report.at)),
-            report.times)
+  const uint32_t kLine = report.at.find("@@") != std::string_view::npos
+                             ? LineHolding(marked, report.at)
+                             : LineHolding(kSrc, report.at);
+  EXPECT_EQ(FormalReportsAt(f.diag.Diagnostics(), report, kLine), report.times)
       << kSrc;
 }
 

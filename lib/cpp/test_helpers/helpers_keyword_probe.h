@@ -8,6 +8,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_reported_error.h"
@@ -139,10 +140,9 @@ inline std::string AlteredDigestEnvelope(std::string_view described,
 }
 
 inline ::testing::AssertionResult ReportsTheDigestAltered(
-    const DiagEngine& diag, std::string_view envelope) {
+    const DiagnosticView& diags, std::string_view envelope) {
   return ReportedError(
-      diag.Diagnostics(),
-      "protect pragma digest block disagrees with the block it follows",
+      diags, "protect pragma digest block disagrees with the block it follows",
       LineHolding(envelope, "`pragma protect digest_block") + 1, "34.5.22");
 }
 

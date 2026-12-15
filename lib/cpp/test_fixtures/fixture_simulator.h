@@ -9,12 +9,14 @@
 #include <streambuf>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "common/types.h"
 #include "elaborator/elaborator.h"
 #include "fixture_diagnosed.h"
+#include "helpers_diagnostic_view.h"
 #include "lexer/lexer.h"
 #include "parser/ast_design.h"
 #include "parser/parser.h"
@@ -159,11 +161,7 @@ inline std::string RunCaptureAllTops(const std::string& src, SimFixture& f) {
 
 inline const Diagnostic* FindDiagFrom(const SimFixture& f, size_t from,
                                       std::string_view needle) {
-  const auto& diags = f.diag.Diagnostics();
-  for (size_t i = from; i < diags.size(); ++i) {
-    if (diags[i].message.find(needle) != std::string::npos) return &diags[i];
-  }
-  return nullptr;
+  return FindMessage(f.diag.Diagnostics(), needle, from);
 }
 
 inline const Diagnostic* FindDiag(const SimFixture& f,
@@ -173,11 +171,11 @@ inline const Diagnostic* FindDiag(const SimFixture& f,
 
 inline std::size_t PositionOfFirstDiag(const SimFixture& f,
                                        std::string_view needle) {
-  const auto& diags = f.diag.Diagnostics();
-  for (std::size_t i = 0; i < diags.size(); ++i) {
-    if (diags[i].message.find(needle) != std::string::npos) return i;
-  }
-  return diags.size();
+  const std::vector<size_t> kFound =
+      f.diag.Diagnostics().Matching([needle](const Diagnostic& diag) {
+        return diag.message.find(needle) != std::string::npos;
+      });
+  return kFound.empty() ? f.diag.ReportCount() : kFound.front();
 }
 
 inline Variable* MakeVar(SimFixture& f, std::string_view name, uint32_t width,

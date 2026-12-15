@@ -3,7 +3,7 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_encrypting_run.h"
 
 using namespace delta;
@@ -23,11 +23,8 @@ inline std::string Sealed(const std::string& authored) {
   return EncryptingRun(authored, kViewportEnvelopeKey);
 }
 
-inline bool ContainsNothingReported(const DiagEngine& diag) {
-  for (const auto& d : diag.Diagnostics()) {
-    if (d.message.find(kContainsNothing) != std::string::npos) return true;
-  }
-  return false;
+inline bool ContainsNothingReported(const DiagnosticView& diags) {
+  return FindMessage(diags, kContainsNothing) != nullptr;
 }
 
 inline std::string ModuleEnvelopeNaming(std::string_view object) {

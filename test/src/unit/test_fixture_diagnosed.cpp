@@ -1,13 +1,17 @@
 #include <gtest/gtest-spi.h>
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <utility>
+#include <vector>
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
+#include "helpers_diagnostic_view.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -23,8 +27,9 @@ struct Engine {
   uint32_t file_id = mgr.AddFile("<test>", kSource);
   ReadTrackedDiagEngine diag{mgr};
 
-  void ReportError() {
-    diag.Error(SourceLoc{file_id, 3, 1}, "expected ';'", Subclause::None());
+  void ReportError(const char* message = "expected ';'", uint32_t line = 3) {
+    diag.Engine().Error(SourceLoc{file_id, line, 1}, message,
+                        Subclause::None());
   }
 };
 
@@ -56,7 +61,7 @@ TEST(Diagnosed, ReadingTheAnswerAfterTheHandoverDischargesIt) {
   EXPECT_TRUE(outcome);
 }
 
-void HandOverThenQuery(void (*read)(const DiagEngine&)) {
+void HandOverThenQuery(void (*read)(const ReadTrackedDiagEngine&)) {
   Engine e;
   Diagnosed outcome{e.diag};
   e.ReportError();
@@ -64,30 +69,223 @@ void HandOverThenQuery(void (*read)(const DiagEngine&)) {
   read(e.diag);
 }
 
-TEST(Diagnosed, AnyQueryOfTheEngineAfterTheHandoverDischargesIt) {
+TEST(Diagnosed, AskingForTheErrorsAfterTheHandoverDischargesIt) {
   HandOverThenQuery(
-      [](const DiagEngine& d) { static_cast<void>(d.HasErrors()); });
+      [](const ReadTrackedDiagEngine& d) { EXPECT_TRUE(d.HasErrors()); });
   HandOverThenQuery(
-      [](const DiagEngine& d) { static_cast<void>(d.ErrorCount()); });
-  HandOverThenQuery(
-      [](const DiagEngine& d) { static_cast<void>(d.Diagnostics()); });
-  HandOverThenQuery(
-      [](const DiagEngine& d) { static_cast<void>(d.SuppressedErrorCount()); });
-  HandOverThenQuery([](const DiagEngine& d) {
-    static_cast<void>(d.LastSuppressedErrorLoc());
+      [](const ReadTrackedDiagEngine& d) { EXPECT_EQ(d.ErrorCount(), 1u); });
+  HandOverThenQuery([](const ReadTrackedDiagEngine& d) {
+    EXPECT_EQ(d.Diagnostics().size(), 1u);
   });
+  HandOverThenQuery([](const ReadTrackedDiagEngine& d) {
+    EXPECT_FALSE(d.Diagnostics().empty());
+  });
+  HandOverThenQuery([](const ReadTrackedDiagEngine& d) {
+    EXPECT_EQ(d.Diagnostics().ErrorCount(), 1u);
+  });
+}
+
+TEST(Diagnosed, NamingAReportByItsPlaceDischargesIt) {
+  HandOverThenQuery([](const ReadTrackedDiagEngine& d) {
+    EXPECT_EQ(d.Diagnostics()[0].message, "expected ';'");
+  });
+  HandOverThenQuery([](const ReadTrackedDiagEngine& d) {
+    EXPECT_EQ(d.Diagnostics().First().message, "expected ';'");
+  });
+  HandOverThenQuery([](const ReadTrackedDiagEngine& d) {
+    EXPECT_EQ(d.Diagnostics().Last().message, "expected ';'");
+  });
+}
+
+void LetDeltahdlReadTheErrors() {
+  HandOverThenQuery([](const ReadTrackedDiagEngine& d) {
+    const DiagEngine& own = d;
+    EXPECT_TRUE(own.HasErrors());
+    EXPECT_EQ(own.ErrorCount(), 1u);
+    EXPECT_EQ(own.Diagnostics().size(), 1u);
+  });
+}
+
+TEST(Diagnosed, AReadThroughTheEngineDeltahdlHoldsDoesNotDischargeIt) {
+  EXPECT_NONFATAL_FAILURE(LetDeltahdlReadTheErrors(), kUnreadReport);
+}
+
+void CheckThatAnotherMessageIsAbsent() {
+  HandOverThenQuery([](const ReadTrackedDiagEngine& d) {
+    EXPECT_EQ(FindMessage(d.Diagnostics(), "duplicate declaration"), nullptr);
+    EXPECT_FALSE(ReportedError(d.Diagnostics(), "expected ';'", 2, ""));
+    EXPECT_FALSE(ErrorOnLine(d.Diagnostics(), 2));
+  });
+}
+
+TEST(Diagnosed, AnAbsentMessageDoesNotDischargeAnotherError) {
+  EXPECT_NONFATAL_FAILURE(CheckThatAnotherMessageIsAbsent(),
+                          "line 3: expected ';'");
+}
+
+void LoopOverTheReports() {
+  HandOverThenQuery([](const ReadTrackedDiagEngine& d) {
+    for (const Diagnostic& report : d.Diagnostics()) {
+      EXPECT_NE(report.message, "duplicate declaration");
+    }
+  });
+}
+
+TEST(Diagnosed, ALoopOverTheReportsDoesNotDischargeThem) {
+  EXPECT_NONFATAL_FAILURE(LoopOverTheReports(), kUnreadReport);
+}
+
+TEST(Diagnosed, MatchingTheErrorsMessageDischargesIt) {
+  HandOverThenQuery([](const ReadTrackedDiagEngine& d) {
+    EXPECT_NE(FindMessage(d.Diagnostics(), "expected"), nullptr);
+  });
+  HandOverThenQuery([](const ReadTrackedDiagEngine& d) {
+    EXPECT_TRUE(ReportedError(d.Diagnostics(), "expected ';'", 3, ""));
+  });
+  HandOverThenQuery([](const ReadTrackedDiagEngine& d) {
+    EXPECT_TRUE(ErrorOnLine(d.Diagnostics(), 3));
+  });
+}
+
+void MatchOneErrorOfTwo(void (*then)(const DiagnosticView&),
+                        uint32_t other_line = 1) {
+  Engine e;
+  Diagnosed outcome{e.diag};
+  e.ReportError();
+  e.ReportError("unexpected token", other_line);
+  outcome.Record(kSource);
+
+  EXPECT_NE(FindMessage(e.diag.Diagnostics(), "expected ';'"), nullptr);
+  then(e.diag.Diagnostics());
+}
+
+bool ReportsMissingSemicolonOn(const DiagnosticView& diags, uint32_t line) {
+  return static_cast<bool>(ReportedError(diags, "expected ';'", line, ""));
+}
+
+void FindNoErrorOnLineTwo(const DiagnosticView& diags) {
+  EXPECT_FALSE(ErrorOnLine(diags, 2));
+}
+
+void FindNoMissingParenthesis(const DiagnosticView& diags) {
+  EXPECT_FALSE(ReportedError(diags, "expected ')'", 2, ""));
+}
+
+void FindNoMissingParenthesisOnLineThree(const DiagnosticView& diags) {
+  EXPECT_FALSE(ReportedError(diags, "expected ')'", 3, ""));
+}
+
+void FindNoMissingSemicolonOnLineOne(const DiagnosticView& diags) {
+  EXPECT_FALSE(ReportsMissingSemicolonOn(diags, 1));
+}
+
+void FindNoMissingSemicolonOnLineTwo(const DiagnosticView& diags) {
+  EXPECT_FALSE(ReportsMissingSemicolonOn(diags, 2));
+}
+
+void LoopOverEveryReport(const DiagnosticView& diags) {
+  for (const Diagnostic& diag : diags) EXPECT_NE(diag.loc.line, 2u);
+}
+
+void TakeThePlainVector(const DiagnosticView& diags) {
+  const std::vector<Diagnostic>& all = diags;
+  EXPECT_NE(&all, nullptr);
+}
+
+TEST(Diagnosed, ACaseThatOnlyMatchesErrorsNeedsOneOfItsSource) {
+  MatchOneErrorOfTwo([](const DiagnosticView&) {});
+}
+
+TEST(Diagnosed, ASearchInVainHoldsTheCaseToEveryError) {
+  EXPECT_NONFATAL_FAILURE(MatchOneErrorOfTwo(FindNoErrorOnLineTwo),
+                          kUnreadReport);
+  EXPECT_NONFATAL_FAILURE(MatchOneErrorOfTwo(FindNoErrorOnLineTwo),
+                          "  line 1: unexpected token\n");
+  EXPECT_NONFATAL_FAILURE(MatchOneErrorOfTwo(FindNoMissingParenthesis),
+                          "  line 1: unexpected token\n");
+  EXPECT_NONFATAL_FAILURE(MatchOneErrorOfTwo(LoopOverEveryReport),
+                          "  line 1: unexpected token\n");
+  EXPECT_NONFATAL_FAILURE(MatchOneErrorOfTwo(TakeThePlainVector),
+                          "  line 1: unexpected token\n");
+}
+
+TEST(Diagnosed, AReportFoundElsewhereAnswersForItsAbsenceOnALine) {
+  MatchOneErrorOfTwo(FindNoMissingSemicolonOnLineTwo);
+}
+
+TEST(Diagnosed, AnErrorOnTheSearchedLineIsStillToBeRead) {
+  EXPECT_NONFATAL_FAILURE(MatchOneErrorOfTwo(FindNoMissingSemicolonOnLineOne),
+                          "  line 1: unexpected token\n");
+}
+
+TEST(Diagnosed, AnErrorBesideAMatchedOneIsKnownToTheCase) {
+  MatchOneErrorOfTwo(FindNoErrorOnLineTwo, 3);
+  MatchOneErrorOfTwo(FindNoMissingParenthesis, 3);
+  MatchOneErrorOfTwo(LoopOverEveryReport, 3);
+}
+
+TEST(Diagnosed, AnErrorBesideAMatchedOneIsReadWhenItsLineWasSearchedInVain) {
+  EXPECT_NONFATAL_FAILURE(
+      MatchOneErrorOfTwo(FindNoMissingParenthesisOnLineThree, 3),
+      "  line 3: unexpected token\n");
+}
+
+void FindTheReportInOneSourceAndMissItInAnother() {
+  Engine e;
+  Diagnosed outcome{e.diag};
+  e.ReportError();
+  outcome.Record(kSource);
+  e.ReportError("unexpected token", 1);
+  e.ReportError("unknown module 'n'");
+  outcome.Record("module second; endmodule\n");
+
+  EXPECT_TRUE(ReportsMissingSemicolonOn(e.diag.Diagnostics(), 3));
+  EXPECT_NE(FindMessage(e.diag.Diagnostics(), "unknown module"), nullptr);
+  EXPECT_FALSE(ReportsMissingSemicolonOn(e.diag.Diagnostics(), 2));
+}
+
+TEST(Diagnosed, AReportFoundInOneSourceDoesNotAnswerForAnother) {
+  EXPECT_NONFATAL_FAILURE(FindTheReportInOneSourceAndMissItInAnother(),
+                          "  line 1: unexpected token\n");
+}
+
+void MatchOnlyTheFirstSourcesError() {
+  Engine e;
+  Diagnosed outcome{e.diag};
+  e.ReportError();
+  outcome.Record(kSource);
+  e.ReportError("unexpected token");
+  outcome.Record("module second; endmodule\n");
+
+  EXPECT_NE(FindMessage(e.diag.Diagnostics(), "expected ';'"), nullptr);
+}
+
+TEST(Diagnosed, AMatchInOneSourceDoesNotAccountForAnothersErrors) {
+  EXPECT_NONFATAL_FAILURE(MatchOnlyTheFirstSourcesError(),
+                          "  line 3: unexpected token\n"
+                          "module second; endmodule\n");
 }
 
 void QueryThenHandOver() {
   Engine e;
   Diagnosed outcome{e.diag};
   e.ReportError();
-  static_cast<void>(e.diag.Diagnostics());
+  EXPECT_TRUE(e.diag.HasErrors());
   outcome.Record(kSource);
 }
 
 TEST(Diagnosed, AQueryBeforeTheHandoverDoesNotDischargeIt) {
   EXPECT_NONFATAL_FAILURE(QueryThenHandOver(), kUnreadReport);
+}
+
+TEST(Diagnosed, ASecondHandoverLeavesTheFirstSourcesMatchedErrorRead) {
+  Engine e;
+  Diagnosed outcome{e.diag};
+  e.ReportError();
+  outcome.Record(kSource);
+  EXPECT_NE(FindMessage(e.diag.Diagnostics(), "expected ';'"), nullptr);
+
+  outcome.Record("module second; endmodule\n");
 }
 
 void ReportAnErrorNobodyQueries() {
@@ -129,8 +327,8 @@ TEST(Diagnosed, AnAcceptedSourceNeverReadRaisesNothing) {
 TEST(Diagnosed, AWarningNeverReadRaisesNothing) {
   Engine e;
   Diagnosed outcome{e.diag};
-  e.diag.Warning(SourceLoc{e.file_id, 1, 1}, "module has no ports",
-                 Subclause::None());
+  e.diag.Engine().Warning(SourceLoc{e.file_id, 1, 1}, "module has no ports",
+                          Subclause::None());
   outcome.Record(kSource);
 }
 
@@ -166,80 +364,93 @@ TEST(Diagnosed, AnAssignedAnswerIsAHandoverOfItsOwn) {
   EXPECT_NONFATAL_FAILURE(AssignAnAnswerNobodyReads(), kUnreadReport);
 }
 
-TEST(ReadTrackedDiagEngine, EveryQueryThroughThePlainEngineCountsAsARead) {
-  Engine e;
-  const DiagEngine& plain = e.diag;
-  static_cast<void>(plain.HasErrors());
-  static_cast<void>(plain.ErrorCount());
-  static_cast<void>(plain.Diagnostics());
-  static_cast<void>(plain.SuppressedErrorCount());
-  static_cast<void>(plain.LastSuppressedErrorLoc());
-
-  EXPECT_EQ(e.diag.ReadCount(), 5u);
+std::size_t UnreadIn(const Engine& e) {
+  return e.diag.Diagnostics().UnreadErrors().size();
 }
 
-TEST(ReadTrackedDiagEngine, AnErrorIsUnreadUntilTheRecordIsQueried) {
+TEST(ReadTrackedDiagEngine, AnErrorIsUnreadUntilTheErrorsAreAskedFor) {
   Engine e;
   e.ReportError();
-  EXPECT_TRUE(e.diag.HasUnreadError());
+  EXPECT_EQ(UnreadIn(e), 1u);
 
-  static_cast<void>(e.diag.Diagnostics());
+  EXPECT_TRUE(e.diag.HasErrors());
 
-  EXPECT_FALSE(e.diag.HasUnreadError());
+  EXPECT_EQ(UnreadIn(e), 0u);
 }
 
 TEST(ReadTrackedDiagEngine, AQueryBeforeAnErrorDoesNotReadIt) {
   Engine e;
-  static_cast<void>(e.diag.Diagnostics());
+  EXPECT_FALSE(e.diag.HasErrors());
   e.ReportError();
 
-  EXPECT_TRUE(e.diag.HasUnreadError());
+  EXPECT_EQ(UnreadIn(e), 1u);
 }
 
 TEST(ReadTrackedDiagEngine, AnErrorAfterTheLastQueryIsUnreadAgain) {
   Engine e;
   e.ReportError();
-  static_cast<void>(e.diag.Diagnostics());
-  e.diag.Error(SourceLoc{e.file_id, 2, 3}, "unexpected token in module body",
-               Subclause::None());
+  EXPECT_TRUE(e.diag.HasErrors());
+  e.ReportError("unexpected token in module body");
 
-  EXPECT_TRUE(e.diag.HasUnreadError());
+  ASSERT_EQ(UnreadIn(e), 1u);
+  EXPECT_EQ(e.diag.Diagnostics().UnreadErrors()[0]->message,
+            "unexpected token in module body");
 }
 
 TEST(ReadTrackedDiagEngine, AWarningLeavesNoErrorUnread) {
   Engine e;
-  e.diag.Warning(SourceLoc{e.file_id, 1, 1}, "module has no ports",
-                 Subclause::None());
+  e.diag.Engine().Warning(SourceLoc{e.file_id, 1, 1}, "module has no ports",
+                          Subclause::None());
 
-  EXPECT_FALSE(e.diag.HasUnreadError());
+  EXPECT_EQ(UnreadIn(e), 0u);
 }
 
 TEST(ReadTrackedDiagEngine, AWarningPromotedToAnErrorIsUnread) {
   Engine e;
-  e.diag.SetWarningsAsErrors(true);
-  e.diag.Warning(SourceLoc{e.file_id, 1, 1}, "module has no ports",
-                 Subclause::None());
+  e.diag.Engine().SetWarningsAsErrors(true);
+  e.diag.Engine().Warning(SourceLoc{e.file_id, 1, 1}, "module has no ports",
+                          Subclause::None());
 
-  EXPECT_TRUE(e.diag.HasUnreadError());
+  EXPECT_EQ(UnreadIn(e), 1u);
 }
 
 TEST(ReadTrackedDiagEngine, ASuppressedErrorLeavesNoErrorUnread) {
   Engine e;
-  e.diag.PushSuppress();
+  e.diag.Engine().PushSuppress();
   e.ReportError();
-  e.diag.PopSuppress();
+  e.diag.Engine().PopSuppress();
 
-  EXPECT_FALSE(e.diag.HasUnreadError());
+  EXPECT_EQ(UnreadIn(e), 0u);
 }
 
-TEST(ReadTrackedDiagEngine, AskingWhetherTheRecordWasReadIsNotItselfARead) {
+TEST(ReadTrackedDiagEngine, AskingWhichErrorsAreUnreadIsNotItselfARead) {
   Engine e;
   e.ReportError();
-  uint32_t reads_before = e.diag.ReadCount();
 
-  EXPECT_TRUE(e.diag.HasUnreadError());
-  EXPECT_TRUE(e.diag.HasUnreadError());
-  EXPECT_EQ(e.diag.ReadCount(), reads_before);
+  EXPECT_EQ(UnreadIn(e), 1u);
+  EXPECT_EQ(UnreadIn(e), 1u);
+  EXPECT_TRUE(e.diag.HasErrors());
+}
+
+void HandReportsToACaseThatReadsNone() {
+  Engine e;
+  e.ReportError();
+  HandedOverDiagnostics reports(e.diag, kSource);
+}
+
+TEST(HandedOverDiagnostics, AnErrorTheCaseNeverReadsFailsIt) {
+  EXPECT_NONFATAL_FAILURE(HandReportsToACaseThatReadsNone(), kUnreadReport);
+  EXPECT_NONFATAL_FAILURE(HandReportsToACaseThatReadsNone(), "  logic x\n");
+}
+
+TEST(HandedOverDiagnostics, TheCaseAnswersForTheErrorsInPlaceOfTheEngine) {
+  Engine e;
+  Diagnosed outcome{e.diag};
+  e.ReportError();
+  outcome.Record(kSource);
+  HandedOverDiagnostics reports(e.diag, kSource);
+
+  EXPECT_NE(FindMessage(reports, "expected ';'"), nullptr);
 }
 
 }  // namespace

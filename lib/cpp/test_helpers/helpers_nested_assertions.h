@@ -7,8 +7,8 @@
 #include <string_view>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -84,17 +84,14 @@ inline ::testing::AssertionResult NestingReportedAlone(
     std::string_view subclause) {
   ElabFixture f;
   ElaborateSrcAllowingParseErrors(src, f);
-  const std::vector<Diagnostic>& diags = f.diag.Diagnostics();
-  for (const Diagnostic& diag : diags) {
-    if (diag.message.find("always or an initial procedure") !=
-        std::string::npos) {
-      return ::testing::AssertionFailure()
-             << "the placement rule was reported beside the nesting rule:\n"
-             << src;
-    }
+  const DiagnosticView kDiags = f.diag.Diagnostics();
+  if (FindMessage(kDiags, "always or an initial procedure") != nullptr) {
+    return ::testing::AssertionFailure()
+           << "the placement rule was reported beside the nesting rule:\n"
+           << src;
   }
   ::testing::AssertionResult reported =
-      ReportedError(diags, report, LineHolding(src, "x1:"), subclause);
+      ReportedError(kDiags, report, LineHolding(src, "x1:"), subclause);
   if (!reported) reported << "\nin\n" << src;
   return reported;
 }

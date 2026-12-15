@@ -5,7 +5,6 @@
 #include <vector>
 
 #include "common/arena.h"
-#include "common/diagnostic.h"
 #include "common/source_mgr.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
@@ -46,9 +45,8 @@ inline void ElaborateUnderConfig(std::string_view src, ConfigElaboration& run) {
   run.design = elab.Elaborate(cu->configs[0]);
 }
 
-inline std::vector<delta::Diagnostic> ConfigElaborationReports(
-    std::string_view src) {
+inline HandedOverDiagnostics ConfigElaborationReports(std::string_view src) {
   ConfigElaboration run;
   ElaborateUnderConfig(src, run);
-  return run.diag.Diagnostics();
+  return {run.diag, src};
 }

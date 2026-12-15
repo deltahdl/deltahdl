@@ -18,8 +18,11 @@ using namespace delta;
 
 inline void ExpectRunReportedNoError(const SimFixture& f, size_t before) {
   const auto& diags = f.diag.Diagnostics();
-  for (size_t i = before; i < diags.size(); ++i) {
-    if (diags[i].severity != DiagSeverity::kError) continue;
+  for (size_t i : diags.Matching(
+           [](const Diagnostic& diag) {
+             return diag.severity == DiagSeverity::kError;
+           },
+           before)) {
     ADD_FAILURE() << "the run reported: " << diags[i].message;
   }
 }

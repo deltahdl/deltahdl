@@ -2,13 +2,12 @@
 
 #include <string>
 #include <string_view>
-#include <utility>
-#include <vector>
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
-#include "fixture_diagnosed.h"
+#include "fixture_recorded_run.h"
+#include "helpers_diagnostic_view.h"
 #include "lexer/lexer.h"
 #include "parser/ast_design.h"
 #include "parser/parser.h"
@@ -16,85 +15,14 @@
 
 using namespace delta;
 
-template <typename T>
-class Watched {
- public:
-  Watched() = default;
-  Watched(Watched&& other) noexcept
-      : value_(std::move(other.value_)), read_(other.read_) {
-    other.read_ = true;
-  }
-  Watched& operator=(Watched&& other) noexcept {
-    value_ = std::move(other.value_);
-    read_ = other.read_;
-    other.read_ = true;
-    return *this;
-  }
-  Watched(const Watched&) = delete;
-  Watched& operator=(const Watched&) = delete;
-  ~Watched() = default;
-
-  Watched& operator=(T value) {
-    value_ = std::move(value);
-    read_ = false;
-    return *this;
-  }
-
-  operator const T&() const { return Get(); }
-  auto size() const { return Get().size(); }
-  bool empty() const { return Get().empty(); }
-  auto begin() const { return Get().begin(); }
-  auto end() const { return Get().end(); }
-
-  void Excuse() { read_ = true; }
-
-  bool WasRead() const { return read_; }
-  const T& Peek() const { return value_; }
-
- private:
-  const T& Get() const {
-    read_ = true;
-    return value_;
-  }
-
-  T value_{};
-  mutable bool read_ = false;
-};
-
-struct RecordedRun {
-  SourceManager mgr;
-  Watched<bool> has_errors;
-  Watched<std::vector<Diagnostic>> diags;
-
-  RecordedRun() = default;
-  RecordedRun(RecordedRun&&) noexcept = default;
-  RecordedRun& operator=(RecordedRun&&) noexcept = default;
-  RecordedRun(const RecordedRun&) = delete;
-  RecordedRun& operator=(const RecordedRun&) = delete;
-
-  ~RecordedRun() {
-    if (!has_errors.Peek() || has_errors.WasRead() || diags.WasRead()) return;
-    ReportUnreadErrors(diags.Peek(), "read has_errors or diags",
-                       mgr.FileContent(1));
-  }
-};
-
 struct ParseResult : RecordedRun {
   Arena arena;
   CompilationUnit* cu = nullptr;
 };
 
-inline void RecordDiagnostics(const DiagEngine& diag, RecordedRun& result) {
-  result.has_errors = diag.HasErrors();
-  result.diags = diag.Diagnostics();
-}
-
 inline const Diagnostic* FindDiag(const ParseResult& result,
                                   std::string_view needle) {
-  for (const auto& diag : result.diags) {
-    if (diag.message.find(needle) != std::string::npos) return &diag;
-  }
-  return nullptr;
+  return FindMessage(result.diags, needle);
 }
 
 inline ParseResult Parse(const std::string& src) {

@@ -2,28 +2,26 @@
 #include <gtest/gtest.h>
 
 #include <string_view>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
 #include "fixture_parser.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
 
 namespace {
 
-bool Reported(const std::vector<Diagnostic>& diags, std::string_view message) {
-  for (const auto& diag : diags) {
-    if (diag.message == message) return true;
-  }
-  return false;
+bool Reported(const DiagnosticView& diags, std::string_view message) {
+  return diags.Any(
+      [message](const Diagnostic& diag) { return diag.message == message; });
 }
 
 TEST(ElaboratorHarness, ASourceThatDoesNotParseFailsTheCaseThatWroteIt) {
-  EXPECT_NONFATAL_FAILURE(ElabOk("module m;\n"
-                                 "  wire before;\n"
-                                 "endmodule\n"),
+  EXPECT_NONFATAL_FAILURE(static_cast<void>(ElabOk("module m;\n"
+                                                   "  wire before;\n"
+                                                   "endmodule\n")),
                           "did not parse");
 }
 

@@ -37,16 +37,15 @@ struct Diagnostic {
 class DiagEngine {
  public:
   explicit DiagEngine(const SourceManager& src_mgr) : src_mgr_(src_mgr) {}
-  virtual ~DiagEngine() = default;
 
   void Warning(SourceLoc loc, std::string msg, Subclause subclause);
   void Error(SourceLoc loc, std::string msg, Subclause subclause);
   void ErrorOnce(SourceLoc loc, std::string msg, Subclause subclause);
 
-  virtual bool HasErrors() const { return error_count_ > 0; }
-  virtual uint32_t ErrorCount() const { return error_count_; }
+  bool HasErrors() const { return error_count_ > 0; }
+  uint32_t ErrorCount() const { return error_count_; }
 
-  virtual const std::vector<Diagnostic>& Diagnostics() const { return diags_; }
+  const std::vector<Diagnostic>& Diagnostics() const { return diags_; }
 
   const SourceManager& Sources() const { return src_mgr_; }
 
@@ -54,10 +53,8 @@ class DiagEngine {
 
   void PushSuppress() { ++suppress_depth_; }
   void PopSuppress() { --suppress_depth_; }
-  virtual uint32_t SuppressedErrorCount() const {
-    return suppressed_error_count_;
-  }
-  virtual SourceLoc LastSuppressedErrorLoc() const {
+  uint32_t SuppressedErrorCount() const { return suppressed_error_count_; }
+  SourceLoc LastSuppressedErrorLoc() const {
     return last_suppressed_error_loc_;
   }
 

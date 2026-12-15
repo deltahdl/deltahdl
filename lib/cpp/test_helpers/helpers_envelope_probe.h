@@ -7,6 +7,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_diagnostic_view.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_envelope.h"
 
@@ -37,16 +38,12 @@ inline size_t LicensesRecordedIn(const Preprocessor& pp, uint32_t file_id) {
   return recorded;
 }
 
-inline size_t ViewportsOutsideEveryEnvelopeIn(const DiagEngine& diag,
+inline size_t ViewportsOutsideEveryEnvelopeIn(const DiagnosticView& diags,
                                               uint32_t file_id) {
-  size_t reported = 0;
-  for (const Diagnostic& d : diag.Diagnostics()) {
-    if (d.severity == DiagSeverity::kError && d.loc.file_id == file_id &&
-        d.subclause == "34.5.32.2") {
-      ++reported;
-    }
-  }
-  return reported;
+  return diags.Count([file_id](const Diagnostic& d) {
+    return d.severity == DiagSeverity::kError && d.loc.file_id == file_id &&
+           d.subclause == "34.5.32.2";
+  });
 }
 
 inline std::string EnvelopeProbe() {

@@ -12,6 +12,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/rtlir.h"
 #include "fixture_diagnosed.h"
+#include "helpers_diagnostic_view.h"
 #include "lexer/lexer.h"
 #include "parser/ast_design.h"
 #include "parser/parser.h"
@@ -181,8 +182,5 @@ inline bool ElabOk(const std::string& src) {
 
 inline const Diagnostic* FindDiag(const ElabFixture& f,
                                   std::string_view needle) {
-  for (const auto& diag : f.diag.Diagnostics()) {
-    if (diag.message.find(needle) != std::string::npos) return &diag;
-  }
-  return nullptr;
+  return FindMessage(f.diag.Diagnostics(), needle);
 }

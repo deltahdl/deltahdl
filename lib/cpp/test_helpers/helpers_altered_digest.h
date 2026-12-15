@@ -10,6 +10,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_protect_block_lines.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
@@ -73,13 +74,12 @@ inline std::string WithItsLastDigestAltered(
 }
 
 inline ::testing::AssertionResult ReportsTheDigestAlteredAt(
-    const delta::DiagEngine& diag, uint32_t block_line) {
-  return ReportedError(diag.Diagnostics(), kAlteredDigestReport, block_line,
-                       "34.5.22");
+    const DiagnosticView& diags, uint32_t block_line) {
+  return ReportedError(diags, kAlteredDigestReport, block_line, "34.5.22");
 }
 
 inline ::testing::AssertionResult ReportsTheLastDigestAltered(
-    const delta::DiagEngine& diag, std::string_view src) {
+    const DiagnosticView& diags, std::string_view src) {
   size_t opened = src.rfind(kDigestBlockOpening);
   if (opened == std::string_view::npos) {
     return ::testing::AssertionFailure() << "no digest block in " << src;
@@ -88,13 +88,9 @@ inline ::testing::AssertionResult ReportsTheLastDigestAltered(
       std::count(src.begin(), src.begin() + static_cast<std::ptrdiff_t>(opened),
                  '\n') +
       2);
-  return ReportsTheDigestAlteredAt(diag, block_line);
+  return ReportsTheDigestAlteredAt(diags, block_line);
 }
 
-inline bool ReportsAnAlteredDigest(const delta::DiagEngine& diag) {
-  return std::any_of(diag.Diagnostics().begin(), diag.Diagnostics().end(),
-                     [](const delta::Diagnostic& reported) {
-                       return reported.message.find(kAlteredDigestReport) !=
-                              std::string::npos;
-                     });
+inline bool ReportsAnAlteredDigest(const DiagnosticView& diags) {
+  return FindMessage(diags, kAlteredDigestReport) != nullptr;
 }

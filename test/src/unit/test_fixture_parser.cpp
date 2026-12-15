@@ -2,9 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <utility>
-#include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
 #include "fixture_preprocessor_timescale.h"
 #include "helpers_reported_error.h"
@@ -121,25 +119,36 @@ TEST(ParseResultRead, NamingTheReportDischargesIt) {
       ReportedError(r.diags, "expected ';', got 'endmodule'", 3, "6.8"));
 }
 
-TEST(ParseResultRead, AnyReadOfTheDiagnosticsDischargesIt) {
+TEST(ParseResultRead, CountingOrMatchingTheDiagnosticsDischargesIt) {
+  ParseThenRead([](const ParseResult& r) { EXPECT_GT(r.diags.size(), 0u); });
+  ParseThenRead([](const ParseResult& r) { EXPECT_FALSE(r.diags.empty()); });
   ParseThenRead(
-      [](const ParseResult& r) { static_cast<void>(r.diags.size()); });
-  ParseThenRead(
-      [](const ParseResult& r) { static_cast<void>(r.diags.empty()); });
+      [](const ParseResult& r) { EXPECT_GT(r.diags.ErrorCount(), 0u); });
   ParseThenRead([](const ParseResult& r) {
-    for (const auto& d : r.diags) static_cast<void>(d);
+    EXPECT_NE(FindDiag(r, "expected"), nullptr);
   });
+}
+
+void CheckThatAnotherMessageIsAbsent() {
   ParseThenRead([](const ParseResult& r) {
-    const std::vector<Diagnostic>& all = r.diags;
-    static_cast<void>(all);
+    EXPECT_EQ(FindDiag(r, "duplicate declaration"), nullptr);
   });
-  ParseThenRead(
-      [](const ParseResult& r) { static_cast<void>(FindDiag(r, "expected")); });
+}
+
+void LoopOverTheDiagnostics() {
+  ParseThenRead([](const ParseResult& r) {
+    for (const auto& d : r.diags) EXPECT_NE(d.message, "duplicate declaration");
+  });
+}
+
+TEST(ParseResultRead, AnAbsentMessageOrALoopDoesNotDischargeIt) {
+  EXPECT_NONFATAL_FAILURE(CheckThatAnotherMessageIsAbsent(), kUnreadReport);
+  EXPECT_NONFATAL_FAILURE(LoopOverTheDiagnostics(), kUnreadReport);
 }
 
 TEST(ParseResultRead, TheAcceptanceHelpersReadOnTheCallersBehalf) {
-  static_cast<void>(ParseOk(kRejectedSrc));
-  static_cast<void>(ParseWithPreprocessorOk(kRejectedSrc));
+  EXPECT_FALSE(ParseOk(kRejectedSrc));
+  EXPECT_FALSE(ParseWithPreprocessorOk(kRejectedSrc));
 }
 
 TEST(ParseResultRead, AnExcusedResultRaisesNothing) {
