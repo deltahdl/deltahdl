@@ -4,9 +4,9 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
-from assert_tests_are_in_their_tier import pytest_case_markers, read_trace
-from assert_tests_are_in_their_tier.pytest_case_markers import (
-    case_name, pytest_runtest_call,
+from assert_tests_are_in_their_tier import pytest_with_case_markers, read_trace
+from assert_tests_are_in_their_tier.pytest_with_case_markers import (
+    case_name, mark_call,
 )
 
 from .strace_lines import case_lines
@@ -17,8 +17,8 @@ NODE = "unit/test_a.py::test_b[x]"
 def _marks_around(
     end: Callable[[Generator[None, object, object]], object],
 ) -> list[Any]:
-    with patch.object(pytest_case_markers, "write_case_marker") as write:
-        hook = pytest_runtest_call(MagicMock(nodeid=NODE))
+    with patch.object(pytest_with_case_markers, "write_case_marker") as write:
+        hook = mark_call(MagicMock(nodeid=NODE))
         next(hook)
         end(hook)
         return list(write.call_args_list)

@@ -27,6 +27,7 @@ def _calls_in(source: str) -> list[str]:
      "tempfile.TemporaryDirectory"),
     ("import glob\nglob.glob('*')", "glob.glob"),
     ("import runpy\nrunpy.run_path('a')", "runpy.run_path"),
+    ("import pytest\npytest.main(['a'])", "pytest.main"),
 ])
 def test_a_listed_function_of_a_module_reaches_outside(
     source: str, call: str,

@@ -1,5 +1,7 @@
 import re
+import sys
 from collections.abc import Generator
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,10 +15,15 @@ def case_name(nodeid: str) -> str:
 
 
 @pytest.hookimpl(wrapper=True, trylast=True)
-def pytest_runtest_call(item: pytest.Item) -> Generator[None, object, object]:
+def mark_call(item: pytest.Item) -> Generator[None, object, object]:
     name = case_name(item.nodeid)
     write_case_marker("start", name)
     try:
         return (yield)
     finally:
         write_case_marker("end", name)
+
+
+def main() -> int:
+    marker = SimpleNamespace(pytest_runtest_call=mark_call)
+    return int(pytest.main(sys.argv[1:], plugins=[marker]))

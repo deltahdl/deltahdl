@@ -18,6 +18,7 @@ MODULE_CALLS: Mapping[str, frozenset[str]] = {
         "exists", "getmtime", "getsize", "isdir", "isfile", "islink",
         "lexists", "realpath", "samefile",
     }),
+    "pytest": frozenset({"main"}),
     "runpy": frozenset({"run_module", "run_path"}),
     "shutil": frozenset({
         "copy", "copy2", "copyfile", "copymode", "copystat", "copytree",
