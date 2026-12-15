@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -469,6 +470,12 @@ TEST(DollarClassParameterElaboration,
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kLoneDollar, 8, "6.20.7"));
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kLoneDollar, 9, "6.20.7"));
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kLoneDollar, 10, "6.20.7"));
+  for (const uint32_t kLine : {18u, 20u}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "reference to unresolved package or scope 'NoSuch'", kLine, "26.3"))
+        << kLine;
+  }
 }
 
 TEST(DollarClassParameterElaboration,
@@ -551,6 +558,10 @@ TEST(DollarClassParameterElaboration,
       "endmodule\n",
       f);
   ExpectDollarParamReportedOnlyOn(f, {29, 31, 33, 35}, {30, 32, 34, 36, 37});
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "cannot reach non-static member 'NN' through the "
+                            "class scope operator from outside its class",
+                            30, "8.23"));
 }
 
 TEST(DollarClassParameterElaboration,

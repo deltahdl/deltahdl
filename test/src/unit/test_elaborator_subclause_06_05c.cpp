@@ -565,6 +565,10 @@ TEST(DeclaredBeforeUse, DerivedClassUsesWhatItsBaseMayDeclare) {
       "module t;\n"
       "endmodule\n",
       unknown);
+  EXPECT_TRUE(ReportedError(unknown.diag.Diagnostics(),
+                            "class 'E' extends 'Missing', which nothing "
+                            "declares",
+                            1, "8.13"));
   EXPECT_FALSE(UsedBeforeDeclared(unknown, "z", 3));
 }
 

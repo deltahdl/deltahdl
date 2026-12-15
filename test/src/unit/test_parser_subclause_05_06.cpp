@@ -157,6 +157,10 @@ TEST(LexicalConventionParsing,
       ReportedError(r.diags, "shall not begin with a digit", 2, "5.6"));
   EXPECT_TRUE(ReportedError(r.diags, "expected identifier, got integer literal",
                             2, "6.8"));
+  EXPECT_TRUE(
+      ReportedError(r.diags, "expected ';', got integer literal", 2, "6.8"));
+  EXPECT_TRUE(
+      ReportedError(r.diags, "unexpected token in module body", 2, "23.2.4"));
 }
 
 TEST(LexicalConventionParsing,
@@ -166,13 +170,11 @@ TEST(LexicalConventionParsing,
       "  reg $dollar;\n"
       "  reg 0number;\n"
       "endmodule\n");
-  for (const auto& d : r.diags) {
-    EXPECT_EQ(d.message.find("expected identifier"), std::string::npos)
-        << d.message;
-    EXPECT_EQ(d.message.find("unexpected token in module body"),
-              std::string::npos)
-        << d.message;
-  }
+  EXPECT_TRUE(ReportedError(
+      r.diags, "identifier '$dollar' shall not begin with '$'", 2, "5.6"));
+  EXPECT_TRUE(ReportedError(
+      r.diags, "identifier '0number' shall not begin with a digit", 3, "5.6"));
+  EXPECT_EQ(r.diags.ErrorCount(), 2u) << r.diags.Listed();
 }
 
 }  // namespace

@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -42,12 +43,10 @@ std::vector<Place> NettypePlaces() {
   };
 }
 
-size_t ResolutionReports(const std::vector<Diagnostic>& diags) {
-  size_t count = 0;
-  for (const Diagnostic& diag : diags) {
-    if (diag.message.find("resolution function") != std::string::npos) ++count;
-  }
-  return count;
+size_t ResolutionReports(const DiagnosticView& diags) {
+  return diags.Count([](const Diagnostic& diag) {
+    return diag.message.find("resolution function") != std::string::npos;
+  });
 }
 
 TEST(NettypeWithClauseLookup, BareNameNamingNothingIsReportedInEveryPlace) {

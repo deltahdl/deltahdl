@@ -4,10 +4,10 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
 #include "fixture_program.h"
 #include "fixture_specify.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_module.h"
@@ -193,13 +193,7 @@ TEST(SpecparamParsing, SpecparamInTheModuleBodyAndASpecifyBlockIsAccepted) {
   EXPECT_FALSE(r.has_errors);
 }
 
-std::size_t ErrorsIn(const std::vector<Diagnostic>& diags) {
-  std::size_t errors = 0;
-  for (const Diagnostic& diag : diags) {
-    if (diag.severity == DiagSeverity::kError) ++errors;
-  }
-  return errors;
-}
+size_t ErrorsIn(const DiagnosticView& diags) { return diags.ErrorCount(); }
 
 TEST(SpecparamParsing, SpecparamInAClassOrTheCompilationUnitIsReported) {
   for (const char* src : {

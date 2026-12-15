@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <string_view>
@@ -7,6 +8,7 @@
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -19,18 +21,18 @@ constexpr std::string_view kRestricted =
 constexpr std::string_view kNotAClass =
     "used as a class scope resolution prefix does not resolve to a class";
 
-::testing::AssertionResult NoErrorAt(const std::vector<Diagnostic>& diags,
+::testing::AssertionResult NoErrorAt(const DiagnosticView& diags,
                                      uint32_t line) {
+  const std::vector<size_t> kFound =
+      diags.Matching([line](const Diagnostic& diag) {
+        return diag.severity == DiagSeverity::kError && diag.loc.line == line;
+      });
+  if (kFound.empty()) return ::testing::AssertionSuccess();
   ::testing::AssertionResult failure = ::testing::AssertionFailure();
-  bool any = false;
-  for (const auto& diag : diags) {
-    if (diag.severity != DiagSeverity::kError || diag.loc.line != line)
-      continue;
-    any = true;
-    failure << "\n  error at line " << line << " under §" << diag.subclause
-            << ": " << diag.message;
+  for (const size_t kIndex : kFound) {
+    failure << "\n  error at line " << line << " under §"
+            << diags[kIndex].subclause << ": " << diags[kIndex].message;
   }
-  if (!any) return ::testing::AssertionSuccess();
   return failure;
 }
 
@@ -900,6 +902,15 @@ TEST(TypeParameterElab,
       "endmodule\n",
       f);
   ExpectReportedOnlyOn(f, kNotAClass, {10}, {11});
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parameter value assignment for type parameter 'T' "
+                            "of 'W' does not name a type",
+                            12, "6.20.3"));
+  EXPECT_TRUE(ErrorOnLine(f.diag.Diagnostics(), 12));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parameterized class 'V' has no default "
+                            "specialization",
+                            13, "8.25"));
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kNotAClass, 12, "6.20.3"))
       << 12;
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kNotAClass, 13, "6.20.3"))

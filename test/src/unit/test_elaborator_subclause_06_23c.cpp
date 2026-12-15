@@ -1,15 +1,14 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <format>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -39,8 +38,8 @@ std::string ModuleWriting(std::string_view line) {
   return kPreamble + std::string(line) + "\nendmodule\n";
 }
 
-bool ReportsTheOperand(const std::vector<Diagnostic>& diags) {
-  return std::ranges::any_of(diags, [](const Diagnostic& diag) {
+bool ReportsTheOperand(const DiagnosticView& diags) {
+  return diags.Any([](const Diagnostic& diag) {
     return diag.severity == DiagSeverity::kError &&
            (diag.subclause == "6.23" ||
             diag.message.find("hierarchical") != std::string::npos);
@@ -148,7 +147,8 @@ constexpr const char* kValuePreamble =
     "module sub;\n"
     "  int q;\n"
     "endmodule\n"
-    "module m(input pk::pst ip, input pk::pe_t ep, input string sp);\n"
+    "module m(input var pk::pst ip, input var pk::pe_t ep, input var string "
+    "sp);\n"
     "  import pk::PP;\n"
     "  import pk::*;\n"
     "  sub s();\n"

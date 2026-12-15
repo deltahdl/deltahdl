@@ -8,6 +8,7 @@
 
 #include "common/diagnostic.h"
 #include "fixture_parser.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_class.h"
@@ -630,11 +631,7 @@ constexpr std::string_view kVarKeywordReport =
     "type_reference in a variable declaration must be preceded by the 'var' "
     "keyword";
 
-size_t ErrorCount(const std::vector<Diagnostic>& diags) {
-  return static_cast<size_t>(std::count_if(
-      diags.begin(), diags.end(),
-      [](const Diagnostic& d) { return d.severity == DiagSeverity::kError; }));
-}
+size_t ErrorCount(const DiagnosticView& diags) { return diags.ErrorCount(); }
 
 TEST(TypeOperatorParsing, TypeRefWithoutVarReportedInEveryPlace) {
   std::string src =

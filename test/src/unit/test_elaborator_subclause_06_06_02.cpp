@@ -643,6 +643,10 @@ TEST(UwireElaboration, NonConstantSelectDrivesNoCountedBit) {
                             "continuous assignment left-hand side requires a "
                             "constant select expression",
                             4, "10.3.2"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "non-indexed part-select bounds shall be constant expressions", 5,
+      "11.5.1"));
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
                              "uwire 'u' cannot have multiple drivers", 6,
                              "6.6.2"));

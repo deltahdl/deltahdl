@@ -1,13 +1,12 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
 #include "lexer/token.h"
@@ -304,10 +303,7 @@ std::vector<std::string> ExpressionPlaces(const std::string& expr) {
           "class c;\n  int v = " + expr + ";\nendclass\n"};
 }
 
-size_t ErrorsIn(const std::vector<Diagnostic>& diags) {
-  return static_cast<size_t>(
-      std::ranges::count(diags, DiagSeverity::kError, &Diagnostic::severity));
-}
+size_t ErrorsIn(const DiagnosticView& diags) { return diags.ErrorCount(); }
 
 constexpr std::array<const char*, 4> kUnaryOnlyOperators = {"!", "~", "~&",
                                                             "~|"};

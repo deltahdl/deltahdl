@@ -567,6 +567,32 @@ TEST(BuiltinMethodElaboration, AWithClauseOnNoMethodCallNamesNoIterator) {
       ReportedError(f.diag.Diagnostics(), kParenthesesRequired, 4, "5.13"));
 }
 
+struct OtherReport {
+  uint32_t line;
+  std::string_view message;
+  std::string_view subclause;
+};
+
+constexpr OtherReport kReportsOfReceiversOfNoKnownType[] = {
+    {2, "import from unknown package 'p'", "26.3"},
+    {4, "class 'A' inherits from itself", "8.13"},
+    {18, "bind target 'm.u' is neither a module or interface scope", "23.11"},
+    {24, "'this' has no object to refer to", "8.11"},
+    {25, "reference to unresolved package or scope 'nopkg'", "26.3"},
+    {29, "class 'A' has no member named 'q'", "8.5"},
+    {31, "'len' is not a built-in method of the event 'ev'", "15.5.3"},
+    {33, "'size' is not a built-in method of the integral or real value 'r'",
+     "23.7"},
+    {34, "class 'R' has no member named 'status'", "8.5"},
+    {42, "'len' is not a built-in method of the integral or real value",
+     "23.7"},
+    {43, "'len' is no member or built-in method of the integral value",
+     "11.4.12"},
+    {46, "'size' is not a built-in method of the string", "6.16"},
+    {48, "'find' is not a built-in method of the integral or real value 'v'",
+     "23.7"},
+};
+
 TEST(BuiltinMethodElaboration, ReceiversOfNoKnownTypeAreNotJudged) {
   ElabFixture f;
   ElaborateSrc(
@@ -622,6 +648,11 @@ TEST(BuiltinMethodElaboration, ReceiversOfNoKnownTypeAreNotJudged) {
       "  end\n"
       "endmodule\n",
       f);
+  for (const OtherReport& report : kReportsOfReceiversOfNoKnownType) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), report.message, report.line,
+                              report.subclause))
+        << report.line;
+  }
   for (uint32_t line = 1; line < 50; ++line) {
     EXPECT_FALSE(
         ReportedError(f.diag.Diagnostics(), kParenthesesRequired, line, "5.13"))

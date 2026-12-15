@@ -445,6 +445,9 @@ TEST(LifetimeElaboration, ContinuousWriteOfANonStaticPropertyRejected) {
                     kTarget),
         kLine, "6.21"));
   }
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "class 'C' has no member named 'nosuch'", 20,
+                            "8.5"));
   for (uint32_t line : {13U, 18U, 19U, 20U}) {
     EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
                                "is a non-static class property", line, "6.21"));

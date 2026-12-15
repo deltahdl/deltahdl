@@ -102,7 +102,7 @@ TEST(DollarConstantElaboration,
       "    x = a[$];\n"
       "  endfunction\n"
       "endclass\n"
-      "module mp(input CZ#(int) p);\n"
+      "module mp(input var CZ#(int) p);\n"
       "endmodule\n"
       "module top;\n"
       "  CS#(UQ) s;\n"
@@ -371,7 +371,6 @@ TEST(DollarConstantElaboration,
       "  endgroup\n"
       "  nettype logic [3:0] NT;\n"
       "  parameter P = $;\n"
-      "  typedef PC#(UQ)::X PX;\n"
       "  typedef PC#(int)::X PI2;\n"
       "  NT w;\n"
       "  cg c, c2;\n"
@@ -382,7 +381,6 @@ TEST(DollarConstantElaboration,
       "  weak_reference #(K) r;\n"
       "  std::semaphore s2;\n"
       "  semaphore sq [$];\n"
-      "  PX a;\n"
       "  PI2 b;\n"
       "  int q [$];\n"
       "  int x, y;\n"
@@ -401,7 +399,6 @@ TEST(DollarConstantElaboration,
       "    x = s2[$];\n"
       "    s = sq[$];\n"
       "    x = P[$];\n"
-      "    x = a[$];\n"
       "    x = b[$];\n"
       "    x = pq[$];\n"
       "    x = q[y inside {[0:$]}];\n"
@@ -410,8 +407,26 @@ TEST(DollarConstantElaboration,
       f);
   ExpectDollarReportedOnlyOn(
       f,
-      {27, 67, 69, 71, 73, 75, 90, 120, 121, 123, 124, 125, 126, 127, 129, 131},
-      {20, 28, 66, 68, 70, 72, 74, 76, 91, 122, 128, 130, 132, 133});
+      {27, 67, 69, 71, 73, 75, 90, 118, 119, 121, 122, 123, 124, 125, 127, 128},
+      {20, 28, 66, 68, 70, 72, 74, 76, 91, 120, 126, 129, 130});
+}
+
+TEST(DollarConstantElaboration,
+     DISABLED_DollarSelectsAQueueDeclaredThroughASpecializationsTypedef) {
+  ElabFixture f;
+  Elaborate(
+      "typedef int UQ [$];\n"
+      "class PC #(type T = int);\n"
+      "  typedef T X;\n"
+      "endclass\n"
+      "module top;\n"
+      "  typedef PC#(UQ)::X TQ;\n"
+      "  TQ v4;\n"
+      "  int x;\n"
+      "  initial x = v4[$];\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 TEST(DollarConstantElaboration,

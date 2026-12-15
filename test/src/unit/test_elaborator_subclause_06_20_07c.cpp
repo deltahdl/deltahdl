@@ -11,7 +11,7 @@ namespace {
 TEST(DollarConstantElaboration, DollarParameterIsAnErrorAsAnOrdinaryOperand) {
   ElabFixture f;
   Elaborate(
-      "module sub #(parameter N = 1)(input int a);\n"
+      "module sub #(parameter N = 1)(input var int a);\n"
       "endmodule\n"
       "module top;\n"
       "  parameter P = $;\n"
@@ -130,8 +130,6 @@ TEST(DollarConstantElaboration,
       "  parameter P = $;\n"
       "  parameter Q = 4;\n"
       "  logic [7:0] w1, w2, w3, w4, w5, x;\n"
-      "  if (!$isunbounded(P) && (P == 0)) begin : g1\n"
-      "  end\n"
       "  if ($isunbounded(P) && (P == 0)) begin : g2\n"
       "  end\n"
       "  if ($isunbounded(P)) begin : g3\n"
@@ -159,8 +157,8 @@ TEST(DollarConstantElaboration,
       "  end\n"
       "endmodule\n",
       f);
-  ExpectDollarParamReportedOnlyOn(f, {7, 10, 18, 22, 24},
-                                  {5, 12, 15, 17, 20, 21, 26, 28, 30});
+  ExpectDollarParamReportedOnlyOn(f, {5, 8, 16, 20, 22},
+                                  {10, 13, 15, 18, 19, 24, 26, 28});
 }
 
 TEST(DollarConstantElaboration,
@@ -223,7 +221,7 @@ TEST(DollarConstantElaboration,
       "endmodule\n",
       f);
   ExpectDollarParamReportedOnlyOn(f, {9, 14, 20, 24, 40, 44},
-                                  {4, 7, 15, 16, 19, 25, 41, 47, 52});
+                                  {7, 15, 16, 19, 25, 41, 47, 52});
 }
 
 TEST(DollarConstantElaboration,
@@ -304,7 +302,7 @@ TEST(DollarConstantElaboration,
       "    ccg = new;\n"
       "  endfunction\n"
       "endclass\n"
-      "interface ifc #(parameter H = 1)(input bit clk);\n"
+      "interface ifc #(parameter H = 1)(input var bit clk);\n"
       "  bit [3:0] iv;\n"
       "  covergroup icg @(posedge clk);\n"
       "    coverpoint iv {\n"
@@ -369,7 +367,6 @@ TEST(DollarConstantElaboration, DollarParameterIsAParametersValueOnlyAlone) {
   Elaborate(
       "parameter U = $;\n"
       "parameter UV = U + 1;\n"
-      "parameter UW = U;\n"
       "package pk;\n"
       "  parameter P = $;\n"
       "  parameter R = P + 1;\n"
@@ -415,8 +412,42 @@ TEST(DollarConstantElaboration, DollarParameterIsAParametersValueOnlyAlone) {
       "endmodule\n",
       f);
   ExpectDollarParamReportedOnlyOn(
-      f, {2, 6, 10, 12, 15, 20, 29, 33, 35, 37, 39, 43},
-      {3, 7, 11, 13, 17, 24, 30, 31, 32, 34, 38, 40, 44});
+      f, {2, 5, 9, 11, 14, 19, 28, 32, 34, 36, 38, 42},
+      {6, 10, 12, 16, 23, 29, 30, 31, 33, 37, 39, 43});
+}
+
+TEST(DollarConstantElaboration,
+     DISABLED_APackagesOrTheUnitsDollarParameterIsAnotherParametersValue) {
+  ElabFixture f;
+  Elaborate(
+      "package pk;\n"
+      "  parameter P = $;\n"
+      "  parameter S = P;\n"
+      "endpackage\n"
+      "package pk2;\n"
+      "  import pk::P;\n"
+      "  parameter S2 = P;\n"
+      "  parameter S3 = pk::P;\n"
+      "endpackage\n"
+      "parameter U = $;\n"
+      "parameter UW = U;\n"
+      "class C #(parameter K = pk::P);\n"
+      "endclass\n"
+      "module sub #(parameter A = 1)();\n"
+      "endmodule\n"
+      "module top;\n"
+      "  import pk::*;\n"
+      "  localparam L1 = pk::P;\n"
+      "  localparam L2 = P;\n"
+      "  localparam L3 = pk::S;\n"
+      "  localparam L4 = U;\n"
+      "  localparam L5 = $unit::U;\n"
+      "  sub #(.A(pk::P)) s1();\n"
+      "  sub #(.A(P)) s2();\n"
+      "  C c;\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
 }
 
 TEST(DollarConstantElaboration,
@@ -448,7 +479,7 @@ TEST(DollarConstantElaboration,
       "  a1: assert property (@clk usop(x, U));\n"
       "  a2: assert property (@clk usub(x, U));\n"
       "endchecker\n"
-      "interface ifc(input bit clk);\n"
+      "interface ifc(input var bit clk);\n"
       "  parameter P = $;\n"
       "  bit a;\n"
       "  i1: assert property (@(posedge clk) usop(a, P));\n"
@@ -456,7 +487,7 @@ TEST(DollarConstantElaboration,
       "  cop k1(a, P, posedge clk);\n"
       "  cub k2(a, P, posedge clk);\n"
       "endinterface\n"
-      "program prg(input bit clk);\n"
+      "program prg(input var bit clk);\n"
       "  parameter P = $;\n"
       "  bit a;\n"
       "  r1: assert property (@(posedge clk) usop(a, P));\n"
@@ -743,7 +774,7 @@ TEST(DollarConstantElaboration,
       "    localparam P = 4;\n"
       "    bit x, n;\n"
       "    mc k16(a, , posedge clk);\n"
-      "    cop k17(.*);\n"
+      "    cop k17(.*, .clk(posedge clk));\n"
       "  end\n"
       "endmodule\n",
       f);

@@ -37,7 +37,7 @@ TEST(DollarConstantElaboration,
      DollarAsACallArgumentAPortConnectionOrADefparamValueIsRejected) {
   ElabFixture f;
   Elaborate(
-      "module s #(parameter int N = 1)(input int a);\n"
+      "module s #(parameter int N = 1)(input var int a);\n"
       "endmodule\n"
       "checker c(a);\n"
       "endchecker\n"
@@ -578,7 +578,7 @@ TEST(
     DollarIsJudgedInTheAssertionsOfEveryDesignElementGenerateAndClockingBlock) {
   ElabFixture f;
   Elaborate(
-      "interface ifc(input bit clk);\n"
+      "interface ifc(input var bit clk);\n"
       "  bit a, b;\n"
       "  sequence si;\n"
       "    a ##[$:2] b;\n"
@@ -586,7 +586,7 @@ TEST(
       "  assert property (@(posedge clk) a[*$] ##1 b);\n"
       "  assert property (@(posedge clk) a[*1:$] ##1 b);\n"
       "endinterface\n"
-      "program prg(input bit clk);\n"
+      "program prg(input var bit clk);\n"
       "  bit a, b;\n"
       "  property pp;\n"
       "    @(posedge clk) always [$:3] a;\n"
@@ -697,7 +697,7 @@ TEST(DollarConstantElaboration,
       "    ccg = new;\n"
       "  endfunction\n"
       "endclass\n"
-      "interface ifc(input bit clk);\n"
+      "interface ifc(input var bit clk);\n"
       "  bit [3:0] iv;\n"
       "  covergroup icg @(posedge clk);\n"
       "    coverpoint iv {\n"
@@ -706,7 +706,7 @@ TEST(DollarConstantElaboration,
       "    }\n"
       "  endgroup\n"
       "endinterface\n"
-      "program prg(input bit clk);\n"
+      "program prg(input var bit clk);\n"
       "  bit [3:0] rv;\n"
       "  covergroup rcg @(posedge clk);\n"
       "    coverpoint rv {\n"

@@ -1,13 +1,11 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
-#include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_type.h"
@@ -132,10 +130,8 @@ TEST(DataTypeParsing, ChargeStrengthOnAVectorOrListOfOtherNetsIsReported) {
   EXPECT_FALSE(trireg.has_errors);
 }
 
-std::ptrdiff_t ErrorsIn(const std::vector<Diagnostic>& diags) {
-  return std::count_if(diags.begin(), diags.end(), [](const Diagnostic& d) {
-    return d.severity == DiagSeverity::kError;
-  });
+std::ptrdiff_t ErrorsIn(const DiagnosticView& diags) {
+  return static_cast<std::ptrdiff_t>(diags.ErrorCount());
 }
 
 TEST(DataTypeParsing, ChargeStrengthOnANettypeNetIsReported) {

@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -402,9 +401,8 @@ size_t ReportsAcrossTwoInstances(std::string_view body) {
                    "\nendmodule\n"
                    "module top;\n  m a();\n  m b();\nendmodule\n",
                f);
-  return static_cast<size_t>(std::ranges::count_if(
-      f.diag.Diagnostics(),
-      [](const Diagnostic& diag) { return diag.message == kReport; }));
+  return f.diag.Diagnostics().Count(
+      [](const Diagnostic& diag) { return diag.message == kReport; });
 }
 
 TEST(TypeRefDynamicElementElab, DeclarationReportedOnceForTwoInstances) {

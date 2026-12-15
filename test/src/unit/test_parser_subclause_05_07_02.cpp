@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "common/diagnostic.h"
 #include "elaborator/const_eval.h"
 #include "fixture_evaluator.h"
 #include "fixture_parser.h"
@@ -157,9 +158,10 @@ TEST(RealLiteralParsing, PointWithoutADigitLeavesNoLeftoverTokenReport) {
       "    a = .2e-7;\n"
       "  end\n"
       "endmodule\n");
-  for (const auto& d : r.diags) {
-    EXPECT_EQ(d.subclause, "5.7.2") << d.message;
-  }
+  EXPECT_EQ(
+      r.diags.Count([](const Diagnostic& d) { return d.subclause == "5.7.2"; }),
+      4u);
+  EXPECT_EQ(r.diags.size(), 4u) << r.diags.Listed();
 }
 
 }  // namespace

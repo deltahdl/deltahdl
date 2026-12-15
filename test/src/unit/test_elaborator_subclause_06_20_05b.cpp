@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -529,8 +528,6 @@ TEST(SpecparamUses, NameThatReachesNoSpecparamIsNotReported) {
         "interface o; i n(); endinterface\n"
         "module c; int v; specparam sp = 3; endmodule\n"
         "module top; c u(); o o1(); o o2(); i n(); endmodule\n",
-        "interface i; int x; initial x = top.u.sp; endinterface\n"
-        "module top; nowhere u(); i n(); endmodule\n",
         "struct { int sp; } top;\n"
         "interface i; int x; initial x = $unit::top.sp; endinterface\n"
         "module top; specparam sp = 3; i n(); endmodule\n",
@@ -541,19 +538,36 @@ TEST(SpecparamUses, NameThatReachesNoSpecparamIsNotReported) {
         "  function int f(); return g().sp; endfunction endclass\n"
         "module top; specparam sp = 3; endmodule\n",
         "class C; function int f(); return $root.top; endfunction endclass\n"
-        "module top; specparam top = 3; endmodule\n",
-        "interface i; int x; initial x = u.sp; endinterface\n"
-        "module c; specparam sp = 3; endmodule\n"
-        "module other; endmodule\n"
-        "module top; other o(); endmodule\n"
-        "bind nowhere i bi();\n"}) {
+        "module top; specparam top = 3; endmodule\n"}) {
     SCOPED_TRACE(src);
     ElabFixture f;
     ElaborateSrc(src, f, "top");
-    for (const Diagnostic& reported : f.diag.Diagnostics()) {
-      EXPECT_NE(reported.subclause, "6.20.5");
-    }
+    EXPECT_FALSE(f.diag.HasErrors());
   }
+}
+
+TEST(SpecparamUses, NameThroughAnUndefinedModuleIsReportedForThatAlone) {
+  ElabFixture instantiated;
+  ElaborateSrc(
+      "interface i; int x; initial x = top.u.sp; endinterface\n"
+      "module top; nowhere u(); i n(); endmodule\n",
+      instantiated, "top");
+  EXPECT_TRUE(ReportedError(instantiated.diag.Diagnostics(),
+                            "unknown module 'nowhere'", 2, "23.3.2"));
+  EXPECT_EQ(instantiated.diag.ErrorCount(), 1U);
+  ElabFixture bound;
+  ElaborateSrc(
+      "interface i; int x; initial x = u.sp; endinterface\n"
+      "module c; specparam sp = 3; endmodule\n"
+      "module other; endmodule\n"
+      "module top; other o(); endmodule\n"
+      "bind nowhere i bi();\n",
+      bound, "top");
+  EXPECT_TRUE(ReportedError(bound.diag.Diagnostics(),
+                            "bind target 'nowhere' is neither a module or "
+                            "interface scope nor an instance",
+                            5, "23.11"));
+  EXPECT_EQ(bound.diag.ErrorCount(), 1U);
 }
 
 TEST(SpecparamUses, SpecparamReadUpwardThroughAnEnclosingInterfaceIsReported) {

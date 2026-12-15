@@ -510,9 +510,8 @@ TEST(IntegerLiteralParsing, DigitsAgainstLettersLeaveNoLeftoverTokenReport) {
       "  logic [31:0] a;\n"
       "  initial a = 4af;\n"
       "endmodule\n");
-  for (const auto& d : r.diags) {
-    EXPECT_EQ(d.message.find("expected ';'"), std::string::npos) << d.message;
-  }
+  EXPECT_TRUE(ReportedError(r.diags, "integer literal '4af'", 3, "5.7.1"));
+  EXPECT_EQ(r.diags.ErrorCount(), 1u) << r.diags.Listed();
 }
 
 TEST(IntegerLiteralParsing,

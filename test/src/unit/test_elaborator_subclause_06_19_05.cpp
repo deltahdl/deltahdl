@@ -9,7 +9,7 @@ namespace {
 
 TEST(EnumMethodElaboration, NameNoEnumMethodIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  typedef enum {A, B} e_t;\n"
       "  e_t e;\n"
@@ -69,8 +69,8 @@ TEST(EnumMethodElaboration, RandModeOfAnEnumPropertyIsAccepted) {
 
 TEST(EnumMethodElaboration, PortsAreChecked) {
   ElabFixture f;
-  ElabOk(
-      "module m(input enum {A, B} e);\n"
+  ElaborateSrc(
+      "module m(input var enum {A, B} e);\n"
       "  initial e.foo();\n"
       "endmodule\n",
       f);
@@ -81,8 +81,8 @@ TEST(EnumMethodElaboration, PortsAreChecked) {
 
 TEST(EnumMethodElaboration, NameNoEnumMethodThroughAConstantIsReported) {
   ElabFixture f;
-  ElabOk(
-      "module m(input enum {P, Q} e);\n"
+  ElaborateSrc(
+      "module m(input var enum {P, Q} e);\n"
       "  typedef enum {A, B} e_t;\n"
       "  enum {C, D} v;\n"
       "  enum {R[2]} r;\n"
@@ -112,7 +112,7 @@ TEST(EnumMethodElaboration, NameNoEnumMethodThroughAConstantIsReported) {
 TEST(EnumMethodElaboration,
      NameNoEnumMethodThroughANumberedConstantIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  enum {R[2], S[3:4]} r;\n"
       "  initial begin\n"
@@ -141,7 +141,7 @@ TEST(EnumMethodElaboration, EnumMethodsThroughAConstantAreAccepted) {
 
 TEST(EnumMethodElaboration, MethodOfAnEnumerationACallReturnsIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class K;\n"
       "  typedef enum {C, D} s_t;\n"
       "  function s_t get(); return C; endfunction\n"
@@ -193,7 +193,7 @@ TEST(EnumMethodElaboration, MethodOfAnEnumerationACallReturnsIsReported) {
 
 TEST(EnumMethodElaboration, ClassMethodResultTypesAreReadInTheClass) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  typedef enum {P0, P1} pe_t;\n"
       "endpackage\n"
@@ -246,7 +246,7 @@ TEST(EnumMethodElaboration, ClassMethodResultTypesAreReadInTheClass) {
 
 TEST(EnumMethodElaboration, UnknownProcessMethodResultIsLeftUnchecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  process p;\n"
       "  function process getp(); return process::self(); endfunction\n"

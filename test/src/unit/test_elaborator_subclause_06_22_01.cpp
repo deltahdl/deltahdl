@@ -274,8 +274,11 @@ TEST(MatchingTypesElaboration, InstancesOfAnUndeclaredModuleAreNotJudged) {
       "  initial m1.x = m2.x;\n"
       "endmodule\n",
       f);
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "unknown module 'missing'", 2,
-                            "23.3.2"));
+  for (const uint32_t kLine : {2U, 3U}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "unknown module 'missing'",
+                              kLine, "23.3.2"))
+        << kLine;
+  }
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
                              "each declare for themselves", 4, "6.22"));
 }

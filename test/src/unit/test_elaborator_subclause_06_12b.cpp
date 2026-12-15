@@ -101,9 +101,10 @@ TEST(RealDataType,
       "  logic z, w;\n  always_ff @(posedge clk) z <= kv[2][1] > 0.0;\n"
       "  always_ff @(posedge clk) w <= kv[2][1][0];\nendchecker\n"
       "module t;\n  logic clk;\n  c u(clk);\nendmodule\n";
-  EXPECT_TRUE(RealUseReported(kSrc, "kv[2][1][0]", kBitSelect));
   ElabFixture f;
   ElaborateSrc(kSrc, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kBitSelect,
+                            LineHolding(kSrc, "kv[2][1][0]"), "6.12"));
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kBitSelect,
                              LineHolding(kSrc, "kv[2][1] > 0.0"), "6.12"));
 }

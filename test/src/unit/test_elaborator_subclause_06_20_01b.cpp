@@ -24,14 +24,10 @@ bool HasTopNamed(const RtlirDesign* design, std::string_view name) {
 }
 
 size_t CountReports(const ElabFixture& f, std::string_view message) {
-  size_t count = 0;
-  for (const auto& diag : f.diag.Diagnostics()) {
-    if (diag.severity == DiagSeverity::kError &&
-        diag.message.find(message) != std::string::npos) {
-      ++count;
-    }
-  }
-  return count;
+  return f.diag.Diagnostics().Count([message](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError &&
+           diag.message.find(message) != std::string::npos;
+  });
 }
 
 TEST(NoDefaultParameterElaboration,

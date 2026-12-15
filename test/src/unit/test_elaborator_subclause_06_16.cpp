@@ -202,7 +202,7 @@ TEST(Elaboration, UncastStringIntegralAssignmentOfAnyShapeReported) {
       "  endfunction\n"
       "  initial begin\n"
       "    string u;\n"
-      "    string w = n;\n"
+      "    automatic string w = n;\n"
       "    s = n + 1;\n"
       "    s <= 1.5;\n"
       "    s[0] = t;\n"
@@ -232,7 +232,7 @@ TEST(Elaboration, UncastStringIntegralAssignmentOfAnyShapeReported) {
 
 TEST(StringMethodElaboration, NameNoStringMethodIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  string s;\n"
       "  string sa [2];\n"
@@ -290,7 +290,7 @@ TEST(StringMethodElaboration, EveryStringMethodIsAccepted) {
 
 TEST(StringMethodElaboration, FormalsAndBlockVariablesAreChecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  function void g(string a);\n"
       "    a.foo();\n"
@@ -310,7 +310,7 @@ TEST(StringMethodElaboration, FormalsAndBlockVariablesAreChecked) {
 
 TEST(StringMethodElaboration, AnsiPortsAreChecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m(input string s, input string q [2]);\n"
       "  initial begin\n"
       "    s.foo();\n"
@@ -327,7 +327,7 @@ TEST(StringMethodElaboration, AnsiPortsAreChecked) {
 
 TEST(StringMethodElaboration, MethodOfAStringACallReturnsIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package q;\n"
       "  function string pf(); return \"q\"; endfunction\n"
       "endpackage\n"
@@ -366,7 +366,7 @@ TEST(StringMethodElaboration, MethodOfAStringACallReturnsIsReported) {
 
 TEST(StringMethodElaboration, NonAnsiPortsAreChecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m(s, .a(t));\n"
       "  input string s;\n"
       "  input string t;\n"
