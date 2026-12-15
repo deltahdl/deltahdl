@@ -637,6 +637,37 @@ TEST(FunctionReturnElaboration,
 }
 
 TEST(FunctionReturnElaboration,
+     APackageFunctionIsJudgedByItsOwnTypeBesideAMethodOfItsName) {
+  const char* const kSrc =
+      "package pk;\n"
+      "  class C;\n"
+      "    extern function void f();\n"
+      "    extern function int g();\n"
+      "  endclass\n"
+      "  function void C::f();\n"
+      "  endfunction\n"
+      "  function int C::g();\n"
+      "    return 1;\n"
+      "  endfunction\n"
+      "  function int f();\n"
+      "    return 1;\n"
+      "  endfunction\n"
+      "  function void g();\n"
+      "  endfunction\n"
+      "endpackage\n"
+      "module t;\n"
+      "  int x, y;\n"
+      "  initial x = pk::f();\n"
+      "  initial y = pk::g();\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kVoidOperand,
+                            LineHolding(kSrc, "pk::g()"), "13.4.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(FunctionReturnElaboration,
      AVoidCallInAnInitializerIsReportedInEveryPlace) {
   const std::string kClass = kVoidMethodClass;
   const std::pair<std::string, std::string_view> kReports[] = {

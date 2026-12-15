@@ -393,6 +393,20 @@ TEST(ParameterizedClassElaboration, ModuleLocalparamValueArgumentInExtendsOk) {
 }
 
 TEST(ParameterizedClassElaboration,
+     RealParameterSetFromAnotherIsAConstantArgumentInExtends) {
+  EXPECT_TRUE(
+      ElabOk("class C #(real R = 0.5);\n"
+             "  int data;\n"
+             "endclass\n"
+             "module m;\n"
+             "  parameter real A = 1.5;\n"
+             "  parameter real B = A;\n"
+             "  class D extends C#(B);\n"
+             "  endclass\n"
+             "endmodule\n"));
+}
+
+TEST(ParameterizedClassElaboration,
      ParameterThroughASpecializationFoldsWithItsParameters) {
   ElabFixture f;
   auto* design = ElaborateSrc(
