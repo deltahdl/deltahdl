@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 
+#include "fixture_diagnosed.h"
 #include "fixture_extended_vcd_from_source.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
@@ -31,8 +32,10 @@ class ExtendedVcdGeneralRules : public ExtendedVcdFromSource {
 
   std::string RunIn(SimFixture& f, const std::string& calls,
                     const std::string& file = "p.dump") {
-    auto* design = ElaborateSrc(Bus("", calls), f);
-    if (design == nullptr) return "<elaboration-failed>";
+    const std::string kSrc = Bus("", calls);
+    auto* design = ElaborateSrc(kSrc, f);
+    EXPECT_NE(design, nullptr) << NoDesignReport(f.diag, kSrc);
+    if (design == nullptr) return "";
     LowerAndRun(design, f);
     f.ctx.CloseVcdDump();
     return DumpFile(file);

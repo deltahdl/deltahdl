@@ -1,5 +1,7 @@
 #pragma once
 
+#include <gtest/gtest.h>
+
 #include <filesystem>
 #include <iostream>
 #include <sstream>
@@ -7,6 +9,7 @@
 #include <string>
 #include <string_view>
 
+#include "fixture_diagnosed.h"
 #include "fixture_simulator.h"
 #include "fixture_vcd.h"
 #include "helpers_temp_file.h"
@@ -25,11 +28,12 @@ struct VcdDumpRunOptions {
 
 class VcdDumpRunTestBase : public VcdTestBase {
  protected:
-  std::string RunVcdDump(SimFixture& f, const std::string& src,
-                         const VcdDumpRunOptions& opts = {}) {
+  bool RunDesign(SimFixture& f, const std::string& src,
+                 const VcdDumpRunOptions& opts = {}) {
     if (opts.captured_stdout != nullptr) opts.captured_stdout->clear();
     auto* design = ElaborateSrc(src, f);
-    if (design == nullptr) return "<elaboration-failed>";
+    EXPECT_NE(design, nullptr) << NoDesignReport(f.diag, src);
+    if (design == nullptr) return false;
     std::ostringstream captured;
     std::streambuf* old_buf = nullptr;
     if (opts.captured_stdout != nullptr) {
@@ -43,7 +47,12 @@ class VcdDumpRunTestBase : public VcdTestBase {
       FlushDumps(f);
     }
     if (opts.captured_stdout != nullptr) *opts.captured_stdout = captured.str();
-    return DumpFile(opts.file);
+    return true;
+  }
+
+  std::string RunVcdDump(SimFixture& f, const std::string& src,
+                         const VcdDumpRunOptions& opts = {}) {
+    return RunDesign(f, src, opts) ? DumpFile(opts.file) : "";
   }
 
   std::string RunVcdDump(const std::string& src,
