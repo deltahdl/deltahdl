@@ -902,6 +902,33 @@ jobs:
           --verbose
           ${{ github.workspace }}/test/lib/python/
           ${{ github.workspace }}/test/scripts/
+  assert-pytest-fixture-is-requested:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-pytest-fixture-is-requested
+        run: pip install assert-pytest-fixture-is-requested
+      - name: Assert every pytest fixture is requested
+        run: >-
+          PYTHONPATH=.:scripts assert-pytest-fixture-is-requested
+          --verbose
+          lib/python/
+          test/lib/python/
+          test/scripts/
   assert-pytest-fixture-name-is-needed:
     runs-on: ubuntu-latest
     steps:
@@ -927,6 +954,32 @@ jobs:
           assert-pytest-fixture-name-is-needed
           --verbose
           ${{ github.workspace }}/lib/python/
+          ${{ github.workspace }}/test/lib/python/
+          ${{ github.workspace }}/test/scripts/
+  assert-pytest-test-can-fail:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-pytest-test-can-fail
+        run: pip install assert-pytest-test-can-fail
+      - name: Assert every pytest test can fail
+        run: >-
+          assert-pytest-test-can-fail
+          --verbose
           ${{ github.workspace }}/test/lib/python/
           ${{ github.workspace }}/test/scripts/
   assert-python-definition-is-used:

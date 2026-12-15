@@ -43,17 +43,3 @@ def run_main_over_one_passing_file() -> Callable[[ModuleType, list[str]], None]:
             module.main()
 
     return run
-
-
-@pytest.fixture()
-def sv_test_tree(tmp_path: Path) -> Path:
-    ch5 = tmp_path / "chapter-5"
-    ch5.mkdir()
-    (ch5 / "alpha.sv").write_text("module alpha; endmodule\n")
-    (ch5 / "beta.sv").write_text("module beta; endmodule\n")
-
-    ch6 = tmp_path / "chapter-6"
-    ch6.mkdir()
-    (ch6 / "gamma.sv").write_text("module gamma; endmodule\n")
-
-    return tmp_path

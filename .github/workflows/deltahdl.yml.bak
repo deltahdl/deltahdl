@@ -857,7 +857,9 @@ jobs:
       - assert-no-unnamed-rejections
       - assert-one-assert-per-pytest
       - assert-pytest-class-holds-state
+      - assert-pytest-fixture-is-requested
       - assert-pytest-fixture-name-is-needed
+      - assert-pytest-test-can-fail
       - assert-python-definition-is-used
       - assert-subclause-citations
       - assert-supplemental-e2e-tests-are-e2e-tests
