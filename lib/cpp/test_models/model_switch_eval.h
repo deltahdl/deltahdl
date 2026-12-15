@@ -33,17 +33,6 @@ inline bool IsBidirectional(SwitchType type);
 inline bool AcceptsDelaySpec(SwitchType type);
 inline uint32_t MaxSwitchDelays(SwitchType type);
 
-struct PassSwitchDelaySpec {
-  bool has_first = false;
-  bool has_second = false;
-  uint64_t first = 0;
-  uint64_t second = 0;
-};
-
-inline uint64_t EffectiveTurnOnDelay(const PassSwitchDelaySpec& spec);
-inline uint64_t EffectiveTurnOffDelay(const PassSwitchDelaySpec& spec);
-inline uint64_t EffectiveBuiltinControlXZDelay(const PassSwitchDelaySpec& spec);
-
 inline Val4Ext EvalMosSwitch(SwitchType type, Val4 data, Val4 control) {
   if (data == Val4::kZ) return Val4Ext::kZ;
 
@@ -139,23 +128,5 @@ inline uint32_t MaxSwitchDelays(SwitchType type) {
     case SwitchType::kRcmos:
       return 3;
   }
-  return 0;
-}
-
-inline uint64_t EffectiveTurnOnDelay(const PassSwitchDelaySpec& spec) {
-  return spec.has_first ? spec.first : 0;
-}
-
-inline uint64_t EffectiveTurnOffDelay(const PassSwitchDelaySpec& spec) {
-  if (spec.has_second) return spec.second;
-  if (spec.has_first) return spec.first;
-  return 0;
-}
-
-inline uint64_t EffectiveBuiltinControlXZDelay(
-    const PassSwitchDelaySpec& spec) {
-  if (spec.has_second)
-    return spec.first < spec.second ? spec.first : spec.second;
-  if (spec.has_first) return spec.first;
   return 0;
 }

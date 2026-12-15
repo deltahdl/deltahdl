@@ -46,14 +46,11 @@ struct SimFixtureSeeded {
 
 using LowerFixture = SimFixture;
 using SysTaskFixture = SimFixture;
-using SysTaskMathFixture = SimFixture;
 using FuncFixture = SimFixture;
 using ExprFixture = SimFixture;
 using SyncFixture = SimFixtureSeeded;
 
 using SampledLetFixture = SimFixture;
-using DpiSimFixture = SimFixture;
-using AssertionSimFixture = SimFixture;
 using StmtFixture = SimFixtureSeeded;
 using ClockingSimFixture = SimFixtureSeeded;
 

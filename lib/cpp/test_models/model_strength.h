@@ -30,8 +30,6 @@ inline StrengthLevel MapStrengthKeyword(uint8_t keyword_index);
 
 inline bool ValidateStrengthPair(StrengthLevel s0, StrengthLevel s1);
 
-inline StrengthSignal CombineUnambiguous(StrengthSignal a, StrengthSignal b);
-
 inline StrengthSignal CombineWithWiredLogic(StrengthSignal a, StrengthSignal b,
                                             ModelWiredLogicKind logic);
 
@@ -64,43 +62,6 @@ inline StrengthLevel MapStrengthKeyword(uint8_t keyword_index) {
 
 inline bool ValidateStrengthPair(StrengthLevel s0, StrengthLevel s1) {
   return s0 != StrengthLevel::kHighz || s1 != StrengthLevel::kHighz;
-}
-
-inline StrengthSignal CombineUnambiguous(StrengthSignal a, StrengthSignal b) {
-  auto effective = [](const StrengthSignal& s) -> StrengthLevel {
-    return std::max(s.strength0_hi, s.strength1_hi);
-  };
-
-  StrengthLevel eff_a = effective(a);
-  StrengthLevel eff_b = effective(b);
-
-  if (a.value == b.value) {
-    StrengthSignal result;
-    result.value = a.value;
-    StrengthLevel max_str = std::max(eff_a, eff_b);
-    if (a.value == Val4::kV0) {
-      result.strength0_hi = max_str;
-      result.strength0_lo = max_str;
-    } else {
-      result.strength1_hi = max_str;
-      result.strength1_lo = max_str;
-    }
-    return result;
-  }
-
-  if (eff_a > eff_b) {
-    return a;
-  } else if (eff_b > eff_a) {
-    return b;
-  }
-
-  StrengthSignal result;
-  result.value = Val4::kX;
-  result.strength0_hi = eff_a;
-  result.strength0_lo = eff_a;
-  result.strength1_hi = eff_a;
-  result.strength1_lo = eff_a;
-  return result;
 }
 
 inline int ScalePositionOf(StrengthLevel level, bool side_is_1) {

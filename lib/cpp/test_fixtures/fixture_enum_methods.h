@@ -53,11 +53,4 @@ struct EnumFixture {
                            std::string_view method_name) {
     return MakeMethodCallExpr(arena, var_name, method_name);
   }
-
-  Expr* MakeIntLiteral(uint64_t val) {
-    auto* lit = arena.Create<Expr>();
-    lit->kind = ExprKind::kIntegerLiteral;
-    lit->int_val = val;
-    return lit;
-  }
 };

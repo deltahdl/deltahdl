@@ -253,21 +253,6 @@ inline ModuleItem* FindFunc(const std::vector<ModuleItem*>& items,
   return nullptr;
 }
 
-inline ModuleItem* FindClockingBlock(const std::vector<ModuleItem*>& items,
-                                     std::string_view name) {
-  for (auto* item : items) {
-    if (item->kind == ModuleItemKind::kClockingBlock && item->name == name)
-      return item;
-  }
-  return nullptr;
-}
-
-template <typename T>
-inline ModuleItem* FindClockingBlock(T& r, std::string_view name) {
-  if (!r.cu || r.cu->modules.empty()) return nullptr;
-  return FindClockingBlock(r.cu->modules[0]->items, name);
-}
-
 inline ModuleItem* FindSpecifyBlock(std::vector<ModuleItem*>& items) {
   return FindItemByKind(items, ModuleItemKind::kSpecifyBlock);
 }
@@ -552,15 +537,6 @@ template <typename T>
 inline ModuleItem* FindFunc(T& r, std::string_view name) {
   if (!r.cu || r.cu->modules.empty()) return nullptr;
   return FindMethodMember(r.cu->modules[0]->items, name);
-}
-
-inline ModuleItem* FindClassDeclItem(const std::vector<ModuleItem*>& items,
-                                     std::string_view name) {
-  for (auto* item : items) {
-    if (item->kind == ModuleItemKind::kClassDecl && item->name == name)
-      return item;
-  }
-  return nullptr;
 }
 
 inline ModuleItem* FindClassDeclItem(const std::vector<ModuleItem*>& items) {

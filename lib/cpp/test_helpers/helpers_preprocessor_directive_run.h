@@ -29,8 +29,4 @@ struct DirectiveRun {
   EnvelopeDepths Open() const {
     return OpenEnvelopesAfter(source, {}, first_path);
   }
-
-  void ReadNextFile(const std::string& path, const std::string& src) {
-    text += pp.Preprocess(mgr.AddFile(path, src));
-  }
 };

@@ -8,7 +8,6 @@
 #include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_diagnosed.h"
-#include "parser/ast_expr.h"
 #include "simulator/evaluation.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
@@ -30,13 +29,6 @@ struct RealFixture {
   ReadTrackedDiagEngine diag{mgr};
   Diagnosed diagnosed{diag};
   SimContext ctx{scheduler, arena, diag};
-
-  Expr* MakeIntLiteral(uint64_t val) {
-    auto* lit = arena.Create<Expr>();
-    lit->kind = ExprKind::kIntegerLiteral;
-    lit->int_val = val;
-    return lit;
-  }
 
   Variable* CreateRealVar(std::string_view name, double val) {
     auto* var = ctx.CreateVariable(name, 64);

@@ -14,7 +14,6 @@ inline Val4 EvalAnd(Val4 a, Val4 b);
 inline Val4 EvalOr(Val4 a, Val4 b);
 inline Val4 EvalXor(Val4 a, Val4 b);
 inline Val4 EvalNInputGate(GateKind kind, Val4 a, Val4 b);
-inline Val4 EvalNOutputGate(GateKind kind, Val4 input);
 inline void CheckInversion(GateKind base, GateKind inverted);
 inline uint64_t ComputeGateDelay(uint64_t d_rise, uint64_t d_fall, Val4 from,
                                  Val4 to);
@@ -65,18 +64,6 @@ inline Val4 EvalNInputGate(GateKind kind, Val4 a, Val4 b) {
       return InvertVal4(EvalOr(na, nb));
     case GateKind::kXnor:
       return InvertVal4(EvalXor(na, nb));
-    default:
-      return Val4::kX;
-  }
-}
-
-inline Val4 EvalNOutputGate(GateKind kind, Val4 input) {
-  Val4 ni = (input == Val4::kZ) ? Val4::kX : input;
-  switch (kind) {
-    case GateKind::kBuf:
-      return ni;
-    case GateKind::kNot:
-      return InvertVal4(ni);
     default:
       return Val4::kX;
   }

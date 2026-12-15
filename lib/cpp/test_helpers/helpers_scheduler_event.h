@@ -30,15 +30,6 @@ inline void ScheduleLabeled(Scheduler& sched, Region region,
   sched.ScheduleEvent({0}, region, ev);
 }
 
-inline void ScheduleLabeled(Scheduler& sched, uint64_t time, Region region,
-                            const std::string& label,
-                            std::vector<std::string>& order) {
-  auto* ev = sched.GetEventPool().Acquire();
-  auto text = std::make_shared<const std::string>(label);
-  ev->callback = [&order, text]() { order.push_back(*text); };
-  sched.ScheduleEvent({time}, region, ev);
-}
-
 inline void VerifyTwoRegionOrder(const RegionLabel& first,
                                  const RegionLabel& second) {
   Arena arena;

@@ -4,14 +4,11 @@
 #include <string>
 
 #include "fixture_vpi_run.h"
-#include "helpers_vpi_save_restore_probe.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
 
 namespace delta {
 namespace {
-
-using VpiPutDataSim = VpiSaveRestoreSim;
 
 constexpr const char* kRefusal =
     "vpi_put_data() may only be called from a cbStartOfSave or "
