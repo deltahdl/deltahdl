@@ -1,3 +1,4 @@
+import itertools
 import os
 import re
 import shlex
@@ -10,6 +11,7 @@ import comments
 import mechanical
 import rules
 import shell_reader
+import shell_variables
 
 CLOSING = re.compile(r"(?i)\b(fix(?:e[sd])?|close[sd]?|resolve[sd]?)\b:?\s+(?:[\w.-]+/[\w.-]+)?#(\d+)")
 ISSUE_NUMBER = re.compile(r"(?<![\w&])#\d+\b")
@@ -52,6 +54,10 @@ BACK = "-"
 GATES = {"&&": "fail", "||": "ok"}
 UNREAD_PATCH = "the files of a patch the hook cannot read"
 UNRESOLVED = " (from a folder the hook cannot resolve)"
+UNNAMED = " (a path the hook cannot resolve)"
+WRITE_IT_OUT = ("Write the path out in full, or in a variable that this command sets to one plain value, so that the "
+                "hook can tell which file it is. If it is a source file, show the clauses the change is held against "
+                "and declare them with python3 .claude/scripts/lrm.py work first.")
 SHOWN_PATHS = 6
 PATCH_HEADER = re.compile(r"^(?:diff --git (\S+) (\S+)|(?:---|\+\+\+) (\S+)|(?:rename|copy) (?:from|to) (.+))$", re.M)
 GIT_PATCHES = {"apply", "am"}
@@ -438,14 +444,20 @@ def program_words(args):
     return args
 
 
-def folder_target(words):
+def folder_targets(words, variables):
     name = os.path.basename(words[0])
     rest = [word for word in words[1:] if word == "-" or not word.startswith("-")]
     if name == "cd" and not rest:
-        return Path.home()
+        return {Path.home()}
     if name == "popd" or not rest or rest[0] == BACK or rest[0].startswith("+"):
-        return BACK
-    return None if "$" in rest[0] else Path(rest[0]).expanduser()
+        return {BACK}
+    return {folder_named(text, rest[0].quoted) for text in variables.expanded(rest[0])}
+
+
+def folder_named(text, quoted):
+    if not text and not quoted:
+        return Path.home()
+    return None if "$" in text else Path(text).expanduser()
 
 
 def moved(cwd, target):
@@ -455,8 +467,9 @@ def moved(cwd, target):
 
 
 class Shell:
-    def __init__(self, cwds, seen, root):
+    def __init__(self, cwds, seen, root, variables):
         self.root = root
+        self.variables = variables
         self.states = {(cwd, "any") for cwd in cwds}
         self.seen = set(seen)
         self.groups = []
@@ -465,7 +478,7 @@ class Shell:
         self.fed = []
 
     def inside(self):
-        return Shell({cwd for cwd, _ in self.running()}, self.seen, self.root)
+        return Shell({cwd for cwd, _ in self.running()}, self.seen, self.root, self.variables)
 
     def running(self):
         return {state for state in self.states if state[1] != GATES.get(self.operator)}
@@ -493,8 +506,9 @@ class Shell:
         if name in SHELL_CHANGES and self.cwds:
             after.add((None, "any"))
         if name in FOLDER_CHANGES:
-            target = folder_target(words)
-            landed = self.seen if target == BACK else {moved(cwd, target) for cwd in self.cwds}
+            targets = folder_targets(words, self.variables)
+            landed = {moved(cwd, target) for target in targets - {BACK} for cwd in self.cwds}
+            landed |= self.seen if BACK in targets else set()
             after = {(cwd, "fail") for cwd in self.cwds} | {(cwd, "ok") for cwd in landed if self.cwds}
         if negated:
             after = {(cwd, "any") for cwd, _ in after}
@@ -519,13 +533,17 @@ class Shell:
             if path == UNREAD_PATCH:
                 found.add(path)
                 continue
-            for cwd in self.cwds:
-                if cwd is None and not Path(path).expanduser().is_absolute():
-                    found.add(path + UNRESOLVED)
-                else:
-                    found.add(scope_path(path, cwd or self.root, self.root))
+            for text, cwd in itertools.product(self.variables.expanded(path), self.cwds):
+                found.add(self.scoped_text(path, text, cwd))
         found.discard(None)
         return found
+
+    def scoped_text(self, path, text, cwd):
+        if "$" in text:
+            return path + UNNAMED if may_reach_scope(text, cwd, self.root) else None
+        if cwd is None and not Path(text).expanduser().is_absolute():
+            return path + UNRESOLVED
+        return scope_path(text, cwd or self.root, self.root)
 
     def resolved(self, written):
         paths = set()
@@ -672,6 +690,17 @@ def scope_path(path, cwd, root):
     return None
 
 
+def may_reach_scope(text, cwd, root):
+    known, _, rest = text.partition("$")
+    folder, slash, start = known.rpartition("/")
+    folder = Path(folder + slash).expanduser()
+    if not known or ".." in rest.split("/") or cwd is None and not folder.is_absolute():
+        return True
+    reached = os.path.join(os.path.normpath((cwd or root) / folder), start)
+    scopes = [f"{root}/{scope}" for scope in citations.CHANGE_SCOPE]
+    return any(scope.startswith(reached) or reached.startswith(scope) for scope in scopes)
+
+
 def writes(shell, tokens):
     for item in shell_reader.items(tokens):
         if isinstance(item, str):
@@ -692,12 +721,10 @@ def written_scope_paths(command, cwd, root):
     except ValueError:
         guessed = True
     start, found = Path(os.path.normpath(cwd)), set()
-    for shell, written in writes(Shell({start}, {start}, Path(os.path.normpath(root))), reader.outer):
-        guessed = guessed or any("$" in path for path in written)
-        found |= shell.scoped([path for path in written if "$" not in path])
-    unresolved = {path for path in found if path.endswith(UNRESOLVED)}
-    if unresolved and any(token.nested for token in reader.outer):
-        found, guessed = found - unresolved, True
+    variables = shell_variables.Variables(reader.outer)
+    for shell, written in writes(Shell({start}, {start}, Path(os.path.normpath(root)), variables), reader.outer):
+        guessed = guessed or any("$" in text for path in written for text in variables.expanded(path))
+        found |= shell.scoped([path for path in written if path != UNKNOWN])
     return sorted(found | set(text_scope_paths(command)) if guessed else found, key=lambda path: (len(path), path))
 
 
@@ -707,7 +734,10 @@ def write_problems(data, command):
     if not written:
         return []
     more = f" and {len(written) - SHOWN_PATHS} more" if len(written) > SHOWN_PATHS else ""
-    return citations.change_problems(data, f"This command, which writes {', '.join(written[:SHOWN_PATHS])}{more},")
+    shown = ", ".join(written[:SHOWN_PATHS]) + more
+    if all(path.endswith((UNRESOLVED, UNNAMED)) for path in written) and citations.change_problems(data, "This command"):
+        return [f"This command writes {shown}, which may be one of deltahdl's source files. {WRITE_IT_OUT}"]
+    return citations.change_problems(data, f"This command, which writes {shown},")
 
 
 def main():

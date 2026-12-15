@@ -10,9 +10,12 @@ KEYWORDS = {"{", "}", "!", "if", "then", "else", "elif", "do", "while", "until"}
 PROCESS_OPENERS = ("<(", ">(")
 PROCESS_FILE = "/dev/fd/63"
 OUTPUT = "$()"
+QUOTES = ("'", '"')
+DOLLAR_QUOTES = ("$'", '$"')
 WORD_ENDS = " \t\r\n;&|()<>"
 COPIED_STREAM = re.compile(r"[ \t]*(?:\d+-?|-)(?=[\s;&|()<>]|$)")
 STREAM_NUMBER = re.compile(r"\d+(?=[<>](?!\())")
+VARIABLE = re.compile(r"\$([A-Za-z_]\w*)")
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
 
 
@@ -23,6 +26,7 @@ class Operator(str):
 class Word(str):
     nested = ()
     body = None
+    quoted = False
 
 
 class Reader:
@@ -144,9 +148,10 @@ class Reader:
                 self.at += 2 if self.ahead() == "\\" else 1
 
     def word(self):
-        parts, nested = [], []
+        parts, nested, quoted = [], [], False
         while self.ahead():
             char, pair = self.ahead(), self.ahead(2)
+            quoted = quoted or char in QUOTES or pair in DOLLAR_QUOTES
             if pair in PROCESS_OPENERS:
                 self.at += 2
                 nested.append(self.tokens(inner=True))
@@ -171,6 +176,7 @@ class Reader:
                 parts.append(self.take())
         word = Word("".join(parts))
         word.nested = nested
+        word.quoted = quoted
         return word
 
     def single_quoted(self):
@@ -222,6 +228,10 @@ class Reader:
             self.at += 2
             self.braced(nested, quoted)
             return self.text[start:self.at]
+        named = VARIABLE.match(self.text, self.at)
+        if named:
+            self.at = named.end()
+            return f"${{{named.group(1)}}}"
         return self.take()
 
     def backquoted(self, quoted):
