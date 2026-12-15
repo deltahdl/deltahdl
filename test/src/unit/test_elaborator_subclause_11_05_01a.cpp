@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include "common/diagnostic.h"
 #include "fixture_elaborator.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
@@ -63,7 +62,7 @@ TEST(ExpressionElaboration, GenvarExprElaborates) {
 
 TEST(SelectElaboration, ReversedPartSelectOfANonZeroBasedVectorNames11_5_1) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic [7:4] v;\n"
       "  logic [3:0] result;\n"
@@ -495,7 +494,7 @@ TEST(SelectElaboration, AscendingPartSelectOfAnAscendingPackedElementIsLegal) {
 TEST(SelectElaboration,
      DescendingPartSelectOfAnAscendingPackedElementIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic [1:0][0:7] arr;\n"
       "  logic [3:0] result;\n"
@@ -519,7 +518,7 @@ TEST(SelectElaboration, DescendingPartSelectOfADescendingPackedElementIsLegal) {
 TEST(SelectElaboration,
      AscendingPartSelectOfADescendingPackedElementIsIllegal) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  logic [1:0][7:0] darr;\n"
       "  logic [3:0] result;\n"
@@ -596,16 +595,9 @@ TEST(RealSelect, SelectOfARealDrawsOneReport) {
       "  assign b = a[2];\n"
       "endmodule\n",
       f);
-  int errors = 0;
-  std::string recorded;
-  for (const auto& diag : f.diag.Diagnostics()) {
-    if (diag.severity != DiagSeverity::kError) continue;
-    ++errors;
-    recorded += "\n  ";
-    recorded += diag.message;
-  }
-  EXPECT_EQ(errors, 1) << "one select of a real variable drew these errors:"
-                       << recorded;
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_EQ(diags.ErrorCount(), 1u)
+      << "one select of a real variable drew these errors:" << diags.Listed();
 }
 
 TEST(RealSelect, SelectOfARealInAProceduralStatementNamesTheRealRule) {
@@ -711,16 +703,9 @@ TEST(RealSelect, SelectOfARealParameterDrawsOneReport) {
       "  assign y = P[0];\n"
       "endmodule\n",
       f);
-  int errors = 0;
-  std::string recorded;
-  for (const auto& diag : f.diag.Diagnostics()) {
-    if (diag.severity != DiagSeverity::kError) continue;
-    ++errors;
-    recorded += "\n  ";
-    recorded += diag.message;
-  }
-  EXPECT_EQ(errors, 1) << "one select of a real parameter drew these errors:"
-                       << recorded;
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_EQ(diags.ErrorCount(), 1u)
+      << "one select of a real parameter drew these errors:" << diags.Listed();
 }
 
 TEST(RealSelect, BitSelectOfAScalarStillNamesTheScalarRule) {

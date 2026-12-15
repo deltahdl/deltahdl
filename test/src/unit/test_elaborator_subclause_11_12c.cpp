@@ -512,6 +512,9 @@ TEST(LetActualScopeElaboration, AnActualDeclaredNowhereIsNotJudged) {
       "  initial $display(\"%0d\", f(nope));\n"
       "endmodule\n",
       f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "reference to unresolved identifier 'nope'", 3,
+                            "23.9"));
   EXPECT_FALSE(
       ReportedError(f.diag.Diagnostics(), kNotCastCompatible, 3, "11.12"));
 }

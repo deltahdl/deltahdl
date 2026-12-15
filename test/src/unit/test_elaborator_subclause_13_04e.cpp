@@ -126,11 +126,19 @@ TEST(FunctionTaskEnableElaboration,
 }
 
 TEST(FunctionTaskEnableElaboration, AReceiverNamingNothingEnablesNoTask) {
-  const std::vector<std::string> kSources = {
+  const std::string kNoMember =
       ClassK() +
-          "typedef struct { int n; K h; } S;\nmodule m;\n  S st;\n"
-          "  function void f();\n    st.zz.t();\n  endfunction\n"
-          "endmodule\n",
+      "typedef struct { int n; K h; } S;\nmodule m;\n  S st;\n"
+      "  function void f();\n    st.zz.t();\n  endfunction\n"
+      "endmodule\n";
+  ElabFixture member;
+  ElaborateSrc(kNoMember, member);
+  EXPECT_TRUE(ReportedError(member.diag.Diagnostics(),
+                            "structure 'S' has no member named 'zz'",
+                            LineHolding(kNoMember, "st.zz.t();"), "23.7"));
+  EXPECT_FALSE(ReportedError(member.diag.Diagnostics(), kTaskEnableInFunction,
+                             LineHolding(kNoMember, "st.zz.t();"), "13.4"));
+  const std::vector<std::string> kSources = {
       ClassKStatic() +
           "class D;\nendclass\nmodule m;\n"
           "  function void f();\n    D::NOPE::t();\n"
@@ -663,6 +671,8 @@ TEST(FunctionRestrictedCallElaboration,
       {kSrc, "$unit::K::f(y)", kOutputInEventExpression});
   ElabFixture f;
   ElaborateSrc(kSrc, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kOutputInEventExpression,
+                            LineHolding(kSrc, "@($unit::K::f(y))"), "13.4"));
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kOutputInEventExpression,
                              LineHolding(kSrc, "@(K::f(y))"), "13.4"));
 }

@@ -168,6 +168,11 @@ TEST(StreamingUnpackElaboration, NetInContinuousStreamingTargetRejected) {
                             "a streaming concatenation written as a target "
                             "unpacks into variables, and 'n' is a net",
                             5, "11.4.14.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "a streaming concatenation written as a target "
+                            "holds no streaming concatenation among its "
+                            "stream expressions",
+                            5, "A.8.5"));
   EXPECT_FALSE(
       ReportedError(f.diag.Diagnostics(), "'v' is a net", 5, "11.4.14.3"));
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), "unpacks into variables", 6,

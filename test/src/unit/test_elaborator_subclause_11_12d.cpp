@@ -258,6 +258,9 @@ TEST(LetActualImplicitNetElaboration, NoImplicitNetUnderDefaultNettypeNone) {
   elab.Elaborate("m");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "implicit net 'w' forbidden by", 2, "22.8"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "reference to unresolved identifier 'w'", 4,
+                            "23.9"));
   EXPECT_FALSE(
       ReportedError(f.diag.Diagnostics(), kNotCastCompatible, 4, "11.12"));
 }

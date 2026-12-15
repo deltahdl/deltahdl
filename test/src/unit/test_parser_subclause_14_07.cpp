@@ -1,8 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
-
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
@@ -148,11 +145,7 @@ TEST(ClockingScopeParse, InFunctionReportsExactlyOneError) {
       "    endclocking\n"
       "  endfunction\n"
       "endmodule\n");
-  uint32_t errors = 0;
-  for (const auto& diag : r.diags) {
-    if (diag.severity == DiagSeverity::kError) ++errors;
-  }
-  EXPECT_EQ(errors, 1U);
+  EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 
 TEST(ClockingScopeParse, InTaskRejected) {
@@ -203,11 +196,7 @@ TEST(ClockingScopeParse, InClassReportsExactlyOneError) {
       "    input data;\n"
       "  endclocking\n"
       "endclass\n");
-  uint32_t errors = 0;
-  for (const auto& diag : r.diags) {
-    if (diag.severity == DiagSeverity::kError) ++errors;
-  }
-  EXPECT_EQ(errors, 1U);
+  EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 
 TEST(ClockingScopeParse, InProceduralBlockRejected) {

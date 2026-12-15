@@ -490,12 +490,10 @@ TEST(ConstantFunctionElaboration, EverySeverityTaskReportsWhileFolding) {
                               "elaboration WARNING: warning 2", 4, "20.10.1"));
   EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(), "elaboration INFO: info 3",
                               5, "20.10.1"));
-  int error5 = 0;
-  for (const auto& d : f.diag.Diagnostics()) {
-    if (d.message.find("error 5") != std::string::npos) ++error5;
-    EXPECT_EQ(d.message.find("ignored"), std::string::npos);
-  }
-  EXPECT_EQ(error5, 1);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "elaboration ERROR: error 5",
+                            7, "20.10.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2U);
+  EXPECT_EQ(FindDiag(f, "ignored"), nullptr);
   EXPECT_EQ(ResolvedParam(design, "D"), 4);
 }
 

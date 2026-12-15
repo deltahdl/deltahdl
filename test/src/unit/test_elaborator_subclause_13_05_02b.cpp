@@ -25,16 +25,6 @@ void ExpectEachReported(const std::string& src,
   }
 }
 
-void ExpectNoneOfTheseReported(const std::string& src,
-                               std::initializer_list<const char*> lines) {
-  ElabFixture f;
-  ElaborateSrc(src, f);
-  for (const char* text : lines) {
-    EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), LineHolding(src, text)))
-        << text;
-  }
-}
-
 void ExpectAccepted(const std::string& src) {
   ElabFixture f;
   ElaborateSrc(src, f);
@@ -43,7 +33,15 @@ void ExpectAccepted(const std::string& src) {
 
 constexpr const char* kNotEquivalent = "whose data type is not equivalent";
 
-std::string EquivalenceSrc(const std::string& callee) {
+constexpr const char* kNonEquivalentCalls =
+    "    s(b);\n"
+    "    s(l);\n"
+    "    s(ig);\n";
+constexpr const char* kEquivalentCalls =
+    "    s(bs);\n"
+    "    s(mi);\n";
+
+std::string EquivalenceSrc(const std::string& callee, const char* calls) {
   return "module m;\n"
          "  typedef int myint;\n"
          "  byte b;\n"
@@ -51,20 +49,15 @@ std::string EquivalenceSrc(const std::string& callee) {
          "  integer ig;\n"
          "  bit signed [31:0] bs;\n"
          "  myint mi;\n" +
-         callee +
-         "  initial begin\n"
-         "    s(b);\n"
-         "    s(l);\n"
-         "    s(ig);\n"
-         "    s(bs);\n"
-         "    s(mi);\n"
+         callee + "  initial begin\n" + calls +
          "  end\n"
          "endmodule\n";
 }
 
 TEST(PassByRefValidation, AFunctionRefActualOfEachNonEquivalentTypeIsReported) {
   ExpectEachReported(
-      EquivalenceSrc("  function automatic void s(ref int x); endfunction\n"),
+      EquivalenceSrc("  function automatic void s(ref int x); endfunction\n",
+                     kNonEquivalentCalls),
       {{"s(b);", kNotEquivalent},
        {"s(l);", kNotEquivalent},
        {"s(ig);", kNotEquivalent}},
@@ -72,17 +65,17 @@ TEST(PassByRefValidation, AFunctionRefActualOfEachNonEquivalentTypeIsReported) {
 }
 
 TEST(PassByRefValidation, AnEquivalentActualOfARefFormalIsAccepted) {
-  const char* function_callee =
-      "  function automatic void s(ref int x); endfunction\n";
-  const char* task_callee = "  task automatic s(ref int x); endtask\n";
-  ExpectNoneOfTheseReported(EquivalenceSrc(function_callee),
-                            {"s(bs);", "s(mi);"});
-  ExpectNoneOfTheseReported(EquivalenceSrc(task_callee), {"s(bs);", "s(mi);"});
+  for (const char* callee :
+       {"  function automatic void s(ref int x); endfunction\n",
+        "  task automatic s(ref int x); endtask\n"}) {
+    ExpectAccepted(EquivalenceSrc(callee, kEquivalentCalls));
+  }
 }
 
 TEST(PassByRefValidation,
      DISABLED_ATaskRefActualOfEachNonEquivalentTypeIsReported) {
-  ExpectEachReported(EquivalenceSrc("  task automatic s(ref int x); endtask\n"),
+  ExpectEachReported(EquivalenceSrc("  task automatic s(ref int x); endtask\n",
+                                    kNonEquivalentCalls),
                      {{"s(b);", kNotEquivalent},
                       {"s(l);", kNotEquivalent},
                       {"s(ig);", kNotEquivalent}},
@@ -129,7 +122,20 @@ TEST(PassByRefValidation, AnElementActualOfAnEquivalentTypeIsAccepted) {
       "endmodule\n");
 }
 
-std::string ActualKindSrc(const std::string& callee) {
+constexpr const char* kNoVariableCalls =
+    "    s(x + y);\n"
+    "    s(5);\n"
+    "    s(g());\n";
+constexpr const char* kVariableCalls =
+    "    s(x);\n"
+    "    s(c.p);\n"
+    "    s(us.a);\n"
+    "    s(ia[1]);\n";
+constexpr const char* kPackedMemberCalls =
+    "    s(ps.a);\n"
+    "    s(pu.b);\n";
+
+std::string ActualKindSrc(const std::string& callee, const char* calls) {
   return "class C;\n"
          "  int p;\n"
          "endclass\n"
@@ -144,17 +150,7 @@ std::string ActualKindSrc(const std::string& callee) {
          "  pu_t pu;\n"
          "  C c = new();\n"
          "  function int g(); return 1; endfunction\n" +
-         callee +
-         "  initial begin\n"
-         "    s(x + y);\n"
-         "    s(5);\n"
-         "    s(g());\n"
-         "    s(x);\n"
-         "    s(c.p);\n"
-         "    s(us.a);\n"
-         "    s(ia[1]);\n"
-         "    s(ps.a);\n"
-         "    s(pu.b);\n"
+         callee + "  initial begin\n" + calls +
          "  end\n"
          "endmodule\n";
 }
@@ -163,7 +159,7 @@ TEST(PassByRefValidation, AnExpressionLiteralOrCallResultRefActualIsReported) {
   for (const char* callee :
        {"  function automatic void s(ref int r); endfunction\n",
         "  task automatic s(ref int r); endtask\n"}) {
-    ExpectEachReported(ActualKindSrc(callee),
+    ExpectEachReported(ActualKindSrc(callee, kNoVariableCalls),
                        {{"s(x + y);",
                          "ref argument 'r' of 's' requires a "
                          "variable"},
@@ -182,15 +178,15 @@ TEST(PassByRefValidation,
   for (const char* callee :
        {"  function automatic void s(ref int r); endfunction\n",
         "  task automatic s(ref int r); endtask\n"}) {
-    ExpectNoneOfTheseReported(ActualKindSrc(callee),
-                              {"s(x);", "s(c.p);", "s(us.a);", "s(ia[1]);"});
+    ExpectAccepted(ActualKindSrc(callee, kVariableCalls));
   }
 }
 
 TEST(PassByRefValidation,
      DISABLED_APackedStructOrUnionMemberRefActualIsReported) {
   ExpectEachReported(
-      ActualKindSrc("  task automatic s(ref int r); endtask\n"),
+      ActualKindSrc("  task automatic s(ref int r); endtask\n",
+                    kPackedMemberCalls),
       {{"s(ps.a);", "cannot be passed by reference to argument 'r' of 's'"},
        {"s(pu.b);", "cannot be passed by reference to argument 'r' of 's'"}},
       "13.5.2");
@@ -343,8 +339,13 @@ TEST(PassByRefValidation, ARefFormalOfATaskIsReportedWhereAutomaticsAreBarred) {
 }
 
 TEST(PassByRefValidation, ADeassignOrReleaseOfARefFormalIsAccepted) {
-  ExpectNoneOfTheseReported(BarredContextTaskSrc("ref"),
-                            {"deassign r;", "release r;"});
+  ExpectAccepted(
+      "module m;\n"
+      "  task automatic t(ref logic [7:0] r);\n"
+      "    deassign r;\n"
+      "    release r;\n"
+      "  endtask\n"
+      "endmodule\n");
 }
 
 TEST(PassByRefValidation,
@@ -411,7 +412,37 @@ TEST(PassByRefValidation,
       "endmodule\n");
 }
 
-std::string RefStaticActualSrc(const std::string& callee) {
+constexpr const char* kStaticActuals =
+    "  task automatic tl;\n"
+    "    static int sl;\n"
+    "    s(sl);\n"
+    "  endtask\n"
+    "  initial begin\n"
+    "    s(C::sp);\n"
+    "    s(c.sp);\n"
+    "    s(fa[1]);\n"
+    "    s(ss.a);\n"
+    "    s(mv);\n"
+    "    s(pk::pv);\n"
+    "  end\n";
+constexpr const char* kRefStaticFormalActual =
+    "  task automatic trs(ref static int r); s(r); endtask\n";
+constexpr const char* kDynamicActuals =
+    "  initial begin\n"
+    "    s(da[0]);\n"
+    "    s(q[0]);\n"
+    "    s(aa[1]);\n"
+    "    s(c.p);\n"
+    "    s(sda[0].a);\n"
+    "  end\n";
+constexpr const char* kAutomaticActuals =
+    "  task automatic tr(ref int r); s(r); endtask\n"
+    "  task automatic tl;\n"
+    "    int al;\n"
+    "    s(al);\n"
+    "  endtask\n";
+
+std::string RefStaticActualSrc(const std::string& callee, const char* uses) {
   return "class C;\n"
          "  int p;\n"
          "  static int sp;\n"
@@ -429,29 +460,7 @@ std::string RefStaticActualSrc(const std::string& callee) {
          "  s_t ss;\n"
          "  int mv;\n"
          "  C c = new();\n" +
-         callee +
-         "  task automatic tr(ref int r); s(r); endtask\n"
-         "  task automatic trs(ref static int r); s(r); endtask\n"
-         "  task automatic tl;\n"
-         "    static int sl;\n"
-         "    int al;\n"
-         "    s(sl);\n"
-         "    s(al);\n"
-         "  endtask\n"
-         "  initial begin\n"
-         "    s(da[0]);\n"
-         "    s(q[0]);\n"
-         "    s(aa[1]);\n"
-         "    s(c.p);\n"
-         "    s(sda[0].a);\n"
-         "    s(C::sp);\n"
-         "    s(c.sp);\n"
-         "    s(fa[1]);\n"
-         "    s(ss.a);\n"
-         "    s(mv);\n"
-         "    s(pk::pv);\n"
-         "  end\n"
-         "endmodule\n";
+         callee + uses + "endmodule\n";
 }
 
 constexpr const char* kFunctionRefStatic =
@@ -462,24 +471,21 @@ constexpr const char* kNoStaticLifetime = "which has no static lifetime";
 
 TEST(PassByRefValidation, ARefStaticFormalAcceptsAnActualOfStaticLifetime) {
   for (const char* callee : {kFunctionRefStatic, kTaskRefStatic}) {
-    ExpectNoneOfTheseReported(RefStaticActualSrc(callee),
-                              {"s(sl);", "s(C::sp);", "s(c.sp);", "s(fa[1]);",
-                               "s(ss.a);", "s(mv);", "s(pk::pv);"});
+    ExpectAccepted(RefStaticActualSrc(callee, kStaticActuals));
   }
 }
 
 TEST(PassByRefValidation,
      DISABLED_ARefStaticFormalAcceptsAnotherRefStaticFormal) {
   for (const char* callee : {kFunctionRefStatic, kTaskRefStatic}) {
-    ExpectNoneOfTheseReported(RefStaticActualSrc(callee),
-                              {"task automatic trs("});
+    ExpectAccepted(RefStaticActualSrc(callee, kRefStaticFormalActual));
   }
 }
 
 TEST(PassByRefValidation,
      DISABLED_ARefStaticFormalRefusesADynamicElementOrInstanceProperty) {
   for (const char* callee : {kFunctionRefStatic, kTaskRefStatic}) {
-    ExpectEachReported(RefStaticActualSrc(callee),
+    ExpectEachReported(RefStaticActualSrc(callee, kDynamicActuals),
                        {{"s(da[0]);", kNoStaticLifetime},
                         {"s(q[0]);", kNoStaticLifetime},
                         {"s(aa[1]);", kNoStaticLifetime},
@@ -491,7 +497,7 @@ TEST(PassByRefValidation,
 
 TEST(PassByRefValidation,
      DISABLED_ATaskRefStaticFormalRefusesAnAutomaticActual) {
-  ExpectEachReported(RefStaticActualSrc(kTaskRefStatic),
+  ExpectEachReported(RefStaticActualSrc(kTaskRefStatic, kAutomaticActuals),
                      {{"s(al);", kNoStaticLifetime},
                       {"task automatic tr(", kNoStaticLifetime}},
                      "13.5.2");

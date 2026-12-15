@@ -119,6 +119,9 @@ TEST(InsideElaboration, UnpackedSubArrayOrMemberLeftOperandReported) {
                                "the left operand of inside shall be singular",
                                line, "11.4.13"));
   }
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the structure of 'st' has no member named 'zz'",
+                            20, "23.7"));
 }
 
 TEST(InsideOperatorElaboration,

@@ -420,6 +420,10 @@ TEST(ConcatenationSim, LhsConcatUnknownBoundPartSelectElementReportsNothing) {
       "endmodule\n",
       f, "mid");
   ASSERT_NE(mid, nullptr);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "non-indexed part-select bounds shall be constant "
+                            "expressions",
+                            7, "11.5.1"));
   EXPECT_EQ(FindDiag(f, "zero-width part-select"), nullptr);
   EXPECT_EQ(mid->value.ToUint64(), 0x6Cu);
   auto* hi = f.ctx.FindVariable("hi");
