@@ -187,6 +187,31 @@ jobs:
           assert-pytest-class-holds-state
           --verbose
           .claude/test/scripts/
+  assert-pytest-fixture-is-requested:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/claude_scripts.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-pytest-fixture-is-requested
+        run: pip install assert-pytest-fixture-is-requested
+      - name: Assert pytest fixture is requested
+        run: >-
+          assert-pytest-fixture-is-requested
+          --verbose
+          .claude/test/scripts/
   assert-pytest-fixture-name-is-needed:
     runs-on: ubuntu-latest
     steps:
