@@ -1,11 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <fstream>
-#include <ios>
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -17,9 +16,7 @@ constexpr uint64_t kNewValue = 0xA5;
 
 std::string WriteSdfFile(const std::string& name, const std::string& text) {
   const std::string kPath = std::string("/tmp/delta_c32_04_04_") + name;
-  std::ofstream out(kPath, std::ios::trunc);
-  out << text;
-  out.close();
+  SeedFile(kPath, text);
   return kPath;
 }
 

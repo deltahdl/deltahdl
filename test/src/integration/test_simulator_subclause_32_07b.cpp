@@ -1,10 +1,9 @@
 #include <gtest/gtest.h>
 
-#include <fstream>
-#include <ios>
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -13,11 +12,10 @@ namespace {
 std::string PulseThroughPath(const std::string& stem,
                              const std::string& pathpulse) {
   const std::string kPath = "/tmp/delta_c32_07b_" + stem + ".sdf";
-  std::ofstream out(kPath, std::ios::trunc);
-  out << "(DELAYFILE (CELL (CELLTYPE \"buf_cell\") (INSTANCE top/c) "
-         "(DELAY (ABSOLUTE (PATHPULSE a y " +
-             pathpulse + ")))))\n";
-  out.close();
+  SeedFile(kPath,
+           "(DELAYFILE (CELL (CELLTYPE \"buf_cell\") (INSTANCE top/c) "
+           "(DELAY (ABSOLUTE (PATHPULSE a y " +
+               pathpulse + ")))))\n");
   SimFixture f;
   return RunCapture(
       "module buf_cell(input a, output y);\n"

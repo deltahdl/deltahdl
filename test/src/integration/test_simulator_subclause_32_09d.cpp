@@ -1,11 +1,10 @@
 #include <gtest/gtest.h>
 
-#include <fstream>
-#include <ios>
 #include <string>
 #include <string_view>
 
 #include "fixture_sdf_design.h"
+#include "helpers_temp_file.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
 
@@ -15,9 +14,7 @@ namespace {
 
 std::string SdfFileNamed(const std::string& stem, const std::string& text) {
   const std::string kPath = "/tmp/delta_c32_09d_" + stem + ".sdf";
-  std::ofstream out(kPath, std::ios::trunc);
-  out << text;
-  out.close();
+  SeedFile(kPath, text);
   return kPath;
 }
 

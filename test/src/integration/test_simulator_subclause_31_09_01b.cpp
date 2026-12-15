@@ -1,11 +1,10 @@
 #include <gtest/gtest.h>
 
-#include <fstream>
-#include <ios>
 #include <string>
 
 #include "fixture_simulator.h"
 #include "helpers_preprocess_and_get.h"
+#include "helpers_temp_file.h"
 #include "simulator/sim_context.h"
 #include "simulator/specify.h"
 
@@ -26,10 +25,10 @@ std::string RunWithTheOption(const std::string& src) {
 std::string AnnotatedWindowDesign(const std::string& sdf_limits,
                                   const std::string& data_at) {
   const std::string kPath = "/tmp/delta_c31_09_01b_window.sdf";
-  std::ofstream(kPath, std::ios::trunc)
-      << "(DELAYFILE (TIMESCALE 1ns) (CELL (CELLTYPE \"top\") (INSTANCE top) "
-         "(TIMINGCHECK (SETUPHOLD d (posedge r) " +
-             sdf_limits + "))))";
+  SeedFile(kPath,
+           "(DELAYFILE (TIMESCALE 1ns) (CELL (CELLTYPE \"top\") (INSTANCE top) "
+           "(TIMINGCHECK (SETUPHOLD d (posedge r) " +
+               sdf_limits + "))))");
   return "`timescale 1ns/1ns\n"
          "module top(output reg r = 0, output reg d = 0);\n"
          "  reg n = 0; integer cnt = 0;\n"

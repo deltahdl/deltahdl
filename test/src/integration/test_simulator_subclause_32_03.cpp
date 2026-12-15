@@ -1,13 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <fstream>
-#include <ios>
 #include <string>
 
 #include "common/diagnostic.h"
 #include "fixture_sdf_design.h"
 #include "helpers_reported_error.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -15,7 +14,7 @@ namespace {
 
 std::string AnnotatedTop(const std::string& sdf_text) {
   const std::string kPath = "/tmp/delta_c32_03_annotated.sdf";
-  std::ofstream(kPath, std::ios::trunc) << sdf_text;
+  SeedFile(kPath, sdf_text);
   return "module t(input a, output y);\n"
          "  specify\n"
          "    (a => y) = 21;\n"

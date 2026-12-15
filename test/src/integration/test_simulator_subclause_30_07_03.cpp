@@ -1,10 +1,9 @@
 #include <gtest/gtest.h>
 
-#include <fstream>
-#include <ios>
 #include <string>
 
 #include "helpers_annotated_pulse_run.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -12,11 +11,10 @@ namespace {
 
 std::string WriteSdf(const std::string& stem, const std::string& entry) {
   const std::string kPath = "/tmp/delta_c30_07_03_" + stem + ".sdf";
-  std::ofstream out(kPath, std::ios::trunc);
-  out << "(DELAYFILE (CELL (CELLTYPE \"drive\") (INSTANCE top/c) "
-         "(DELAY (ABSOLUTE " +
-             entry + "))))\n";
-  out.close();
+  SeedFile(kPath,
+           "(DELAYFILE (CELL (CELLTYPE \"drive\") (INSTANCE top/c) "
+           "(DELAY (ABSOLUTE " +
+               entry + "))))\n");
   return kPath;
 }
 

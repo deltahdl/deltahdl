@@ -1,10 +1,9 @@
 #include <gtest/gtest.h>
 
-#include <fstream>
-#include <ios>
 #include <string>
 
 #include "fixture_simulator.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -13,10 +12,9 @@ namespace {
 std::string RunCellWithDevice(const std::string& stem,
                               const std::string& cell_body) {
   const std::string kPath = "/tmp/delta_c32_08_" + stem + ".sdf";
-  std::ofstream out(kPath, std::ios::trunc);
-  out << "(DELAYFILE (CELL (CELLTYPE \"dev_cell\") (INSTANCE top/c) "
-         "(DELAY (ABSOLUTE (DEVICE (5) (3) (2) (40) (50) (60))))))\n";
-  out.close();
+  SeedFile(kPath,
+           "(DELAYFILE (CELL (CELLTYPE \"dev_cell\") (INSTANCE top/c) "
+           "(DELAY (ABSOLUTE (DEVICE (5) (3) (2) (40) (50) (60))))))\n");
   SimFixture f;
   return RunCapture(
       "primitive ubuf(output y, input a);\n"

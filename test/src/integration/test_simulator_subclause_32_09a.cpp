@@ -1,10 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <cstdio>
-#include <fstream>
-#include <sstream>
 #include <string>
 
+#include "helpers_temp_file.h"
 #include "simulator/sdf_parser.h"
 
 using namespace delta;
@@ -32,11 +31,7 @@ TEST(SdfAnnotationLog, EveryBackannotationCategoryContributesAnEntry) {
   std::remove(log_path.c_str());
   EXPECT_TRUE(WriteSdfAnnotationLog(file, log_path));
 
-  std::ifstream in(log_path);
-  ASSERT_TRUE(in.is_open());
-  std::stringstream contents;
-  contents << in.rdbuf();
-  std::string text = contents.str();
+  std::string text = SlurpFile(log_path);
 
   EXPECT_NE(text.find("IOPATH"), std::string::npos);
   EXPECT_NE(text.find("INTERCONNECT"), std::string::npos);

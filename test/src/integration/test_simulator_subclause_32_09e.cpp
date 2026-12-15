@@ -2,15 +2,13 @@
 
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
-#include <ios>
-#include <sstream>
 #include <string>
 #include <string_view>
 
 #include "fixture_sdf_design.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
+#include "helpers_temp_file.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
 #include "simulator/specify_timing_check.h"
@@ -28,7 +26,7 @@ constexpr uint64_t kNothing = UINT64_MAX;
 std::string Stored(std::string_view stem, const std::string& text) {
   std::string path = "/tmp/delta_c32_09e_";
   path.append(stem).append(".sdf");
-  std::ofstream(path, std::ios::trunc) << text;
+  SeedFile(path, text);
   return path;
 }
 
@@ -346,13 +344,6 @@ TEST(SdfAnnotateStringOperands, ScaleTypeHeldInAStringVariableSelects) {
             40u);
 }
 
-std::string LogText(const std::string& path) {
-  std::ifstream in(path);
-  std::stringstream text;
-  text << in.rdbuf();
-  return text.str();
-}
-
 TEST(SdfAnnotateStringOperands, LogFileHeldInAStringVariableIsWritten) {
   const std::string kLog = "/tmp/delta_c32_09e_var.log";
   std::remove(kLog.c_str());
@@ -360,7 +351,7 @@ TEST(SdfAnnotateStringOperands, LogFileHeldInAStringVariableIsWritten) {
   ASSERT_TRUE(a.Run(
       PairBoard("  string lf = " + Quoted(kLog) + ";\n",
                 Call(Quoted(TripleFile("log_var")) + ", board.p, , lf"))));
-  EXPECT_NE(LogText(kLog).find("IOPATH"), std::string::npos);
+  EXPECT_NE(SlurpFile(kLog).find("IOPATH"), std::string::npos);
   std::remove(kLog.c_str());
 }
 
@@ -380,7 +371,7 @@ TEST(SdfAnnotateLog, EveryAnnotatingConstructGetsAnEntryThroughTheCall) {
   Annotation a;
   ASSERT_TRUE(
       a.Run(PairBoard("", Call(Quoted(kSdf) + ", , , " + Quoted(kLog)))));
-  const std::string kText = LogText(kLog);
+  const std::string kText = SlurpFile(kLog);
   for (const char* kind : {"IOPATH ", "INTERCONNECT ", "DEVICE ", "PATHPULSE ",
                            "TIMINGCHECK ", "SPECPARAM "}) {
     EXPECT_NE(kText.find(kind), std::string::npos) << kind;

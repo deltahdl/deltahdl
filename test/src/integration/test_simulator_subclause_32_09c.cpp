@@ -1,12 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <fstream>
-#include <ios>
 #include <string>
 
 #include "common/types.h"
 #include "fixture_sdf_design.h"
+#include "helpers_temp_file.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
 
@@ -31,10 +30,9 @@ std::string MtmDesign(const std::string& sdf_path) {
 
 uint64_t AnnotatedDelayUnderMode(const std::string& stem, DelayMode mode) {
   const std::string kSdfPath = "/tmp/delta_c32_09c_" + stem + ".sdf";
-  std::ofstream sdf(kSdfPath, std::ios::trunc);
-  sdf << "(DELAYFILE (CELL (CELLTYPE \"mtm_leaf\") (INSTANCE dut/u) "
-         "(DELAY (ABSOLUTE (IOPATH X Y (41:52:63))))))";
-  sdf.close();
+  SeedFile(kSdfPath,
+           "(DELAYFILE (CELL (CELLTYPE \"mtm_leaf\") (INSTANCE dut/u) "
+           "(DELAY (ABSOLUTE (IOPATH X Y (41:52:63))))))");
 
   SdfDesign under_test;
   if (!under_test.Lower(MtmDesign(kSdfPath))) {

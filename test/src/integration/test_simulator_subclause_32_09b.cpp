@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
-#include <ios>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -12,6 +11,7 @@
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
 #include "helpers_sdf_one_cell_design.h"
+#include "helpers_temp_file.h"
 #include "simulator/sdf_parser.h"
 
 using namespace delta;
@@ -19,10 +19,10 @@ using namespace delta;
 namespace {
 
 std::size_t LogEntryCount(const std::string& path) {
-  std::ifstream in(path);
+  std::istringstream log(SlurpFile(path));
   std::size_t lines = 0;
   std::string line;
-  while (std::getline(in, line)) {
+  while (std::getline(log, line)) {
     if (!line.empty()) ++lines;
   }
   return lines;
@@ -30,9 +30,7 @@ std::size_t LogEntryCount(const std::string& path) {
 
 std::string WriteTempFile(const std::string& name, const std::string& text) {
   const std::string kPath = std::string("/tmp/delta_c32_09_") + name;
-  std::ofstream out(kPath, std::ios::trunc);
-  out << text;
-  out.close();
+  SeedFile(kPath, text);
   return kPath;
 }
 
@@ -532,11 +530,7 @@ TEST(SdfAnnotateTask, LogFileRecordsOnlyAnnotationsInsideTheNamedRegion) {
   EXPECT_EQ(DelayIn(d, "a."), 10u);
   EXPECT_EQ(DelayIn(d, "b."), kDeclaredDelay);
 
-  std::ifstream in(kLog);
-  ASSERT_TRUE(in.is_open());
-  std::stringstream contents;
-  contents << in.rdbuf();
-  const std::string kText = contents.str();
+  const std::string kText = SlurpFile(kLog);
   EXPECT_NE(kText.find("top/a"), std::string::npos);
   EXPECT_EQ(kText.find("top/b"), std::string::npos);
   std::remove(kLog.c_str());

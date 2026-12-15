@@ -1,12 +1,11 @@
 #include <gtest/gtest.h>
 
-#include <fstream>
-#include <ios>
 #include <string>
 #include <string_view>
 
 #include "fixture_sdf_design.h"
 #include "helpers_captured_output.h"
+#include "helpers_temp_file.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
 
@@ -17,7 +16,7 @@ namespace {
 std::string SdfWrittenFor(std::string_view stem, const std::string& text) {
   std::string path = "/tmp/delta_c32_04_03b_";
   path.append(stem).append(".sdf");
-  std::ofstream(path, std::ios::trunc) << text;
+  SeedFile(path, text);
   return path;
 }
 

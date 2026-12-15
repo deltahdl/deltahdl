@@ -1,12 +1,11 @@
 #include <gtest/gtest.h>
 
-#include <fstream>
-#include <ios>
 #include <string>
 
 #include "fixture_sdf_design.h"
 #include "fixture_simulator.h"
 #include "helpers_sdf_primitive_drivers.h"
+#include "helpers_temp_file.h"
 #include "simulator/specify.h"
 #include "simulator/specify_path_delay.h"
 
@@ -22,9 +21,7 @@ const char* GateCellText() {
 
 std::string SavedSdf(const std::string& stem, const std::string& text) {
   const std::string kName = "/tmp/delta_c32_04_01b_" + stem + ".sdf";
-  std::ofstream sink(kName, std::ios::trunc);
-  sink << text;
-  sink.close();
+  SeedFile(kName, text);
   return kName;
 }
 
@@ -179,10 +176,10 @@ std::string AndCellRun(const std::string& sdf_path,
 std::string WriteAndCellSdf(const std::string& name,
                             const std::string& device) {
   const std::string kPath = "/tmp/delta_c32_04_01b_" + name + ".sdf";
-  std::ofstream out(kPath, std::ios::trunc);
-  out << "(DELAYFILE (CELL (CELLTYPE \"and_cell\") (INSTANCE top/u1) (DELAY "
-         "(ABSOLUTE "
-      << device << "))))";
+  SeedFile(kPath,
+           "(DELAYFILE (CELL (CELLTYPE \"and_cell\") (INSTANCE top/u1) (DELAY "
+           "(ABSOLUTE " +
+               device + "))))");
   return kPath;
 }
 
