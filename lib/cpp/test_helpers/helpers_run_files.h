@@ -2,12 +2,11 @@
 
 #include <gtest/gtest.h>
 
-#include <fstream>
-#include <sstream>
 #include <string>
 
 #include "fixture_scratch_dir.h"
 #include "fixture_vpi_run.h"
+#include "helpers_temp_file.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
 
@@ -29,10 +28,7 @@ class RunFilesRun : public delta::VpiDesignRun {
   }
 
   std::string FileText(const std::string& name) const {
-    std::ifstream file(scratch_.dir / name);
-    std::stringstream text;
-    text << file.rdbuf();
-    return text.str();
+    return SlurpFile((scratch_.dir / name).string());
   }
 
  private:

@@ -162,14 +162,14 @@ TEST_F(DumpportsSysTask, NamesFileIndependentlyOfDumpfileCall) {
 
 TEST_F(DumpportsSysTask, UnwritablePathReportedAsError) {
   SimFixture f;
-  RunVcd(f,
-         "module t;\n"
-         "  logic a;\n"
-         "  initial begin\n"
-         "    a = 1'b1;\n"
-         "    $dumpports(, \"no_such_dir_21731/f.vcd\");\n"
-         "  end\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module t;\n"
+            "  logic a;\n"
+            "  initial begin\n"
+            "    a = 1'b1;\n"
+            "    $dumpports(, \"no_such_dir_21731/f.vcd\");\n"
+            "  end\n"
+            "endmodule\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "cannot write dump file at path", 5, "21.7.3.1"));
 }
@@ -212,29 +212,29 @@ TEST_F(DumpportsSysTask, ScopeWithoutFilenameKeepsDefaultName) {
 
 TEST_F(DumpportsSysTask, StringLiteralScopeRejected) {
   SimFixture f;
-  RunVcd(f,
-         "module midA;\n"
-         "  logic [7:0] own;\n"
-         "  initial own = 8'hA5;\n"
-         "endmodule\n"
-         "module t;\n"
-         "  midA c1();\n"
-         "  initial $dumpports(\"c1\", \"dump2.dump\");\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module midA;\n"
+            "  logic [7:0] own;\n"
+            "  initial own = 8'hA5;\n"
+            "endmodule\n"
+            "module t;\n"
+            "  midA c1();\n"
+            "  initial $dumpports(\"c1\", \"dump2.dump\");\n"
+            "endmodule\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "must be a module, not a string", 7, "21.7.3.1"));
 }
 
 TEST_F(DumpportsSysTask, VariableScopeRejected) {
   SimFixture f;
-  RunVcd(f,
-         "module t;\n"
-         "  logic [7:0] v;\n"
-         "  initial begin\n"
-         "    v = 8'h01;\n"
-         "    $dumpports(v, \"dump2.dump\");\n"
-         "  end\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module t;\n"
+            "  logic [7:0] v;\n"
+            "  initial begin\n"
+            "    v = 8'h01;\n"
+            "    $dumpports(v, \"dump2.dump\");\n"
+            "  end\n"
+            "endmodule\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "scope_list entry must be a module, not a variable",
                             5, "21.7.3.1"));
@@ -242,15 +242,15 @@ TEST_F(DumpportsSysTask, VariableScopeRejected) {
 
 TEST_F(DumpportsSysTask, DuplicateScopeWithinCallRejected) {
   SimFixture f;
-  RunVcd(f,
-         "module midA;\n"
-         "  logic [7:0] own;\n"
-         "  initial own = 8'hA5;\n"
-         "endmodule\n"
-         "module t;\n"
-         "  midA c1();\n"
-         "  initial $dumpports(c1, c1, \"dump2.dump\");\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module midA;\n"
+            "  logic [7:0] own;\n"
+            "  initial own = 8'hA5;\n"
+            "endmodule\n"
+            "module t;\n"
+            "  midA c1();\n"
+            "  initial $dumpports(c1, c1, \"dump2.dump\");\n"
+            "endmodule\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "scope_list entries must be unique", 7,
                             "21.7.3.1"));
@@ -258,18 +258,18 @@ TEST_F(DumpportsSysTask, DuplicateScopeWithinCallRejected) {
 
 TEST_F(DumpportsSysTask, DuplicateScopeAcrossCallsRejected) {
   SimFixture f;
-  RunVcd(f,
-         "module midA;\n"
-         "  logic [7:0] own;\n"
-         "  initial own = 8'hA5;\n"
-         "endmodule\n"
-         "module t;\n"
-         "  midA c1();\n"
-         "  initial begin\n"
-         "    $dumpports(c1, \"f1.vcd\");\n"
-         "    $dumpports(c1, \"f2.vcd\");\n"
-         "  end\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module midA;\n"
+            "  logic [7:0] own;\n"
+            "  initial own = 8'hA5;\n"
+            "endmodule\n"
+            "module t;\n"
+            "  midA c1();\n"
+            "  initial begin\n"
+            "    $dumpports(c1, \"f1.vcd\");\n"
+            "    $dumpports(c1, \"f2.vcd\");\n"
+            "  end\n"
+            "endmodule\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "scope already named by an earlier call", 9,
                             "21.7.3.1"));
@@ -277,23 +277,23 @@ TEST_F(DumpportsSysTask, DuplicateScopeAcrossCallsRejected) {
 
 TEST_F(DumpportsSysTask, RepeatedFileNameAcrossCallsRejected) {
   SimFixture f;
-  RunVcd(f,
-         "module ma;\n"
-         "  logic [7:0] xa;\n"
-         "  initial xa = 8'h11;\n"
-         "endmodule\n"
-         "module mb;\n"
-         "  logic [7:0] xb;\n"
-         "  initial xb = 8'h22;\n"
-         "endmodule\n"
-         "module t;\n"
-         "  ma c1();\n"
-         "  mb c2();\n"
-         "  initial begin\n"
-         "    $dumpports(c1, \"same.vcd\");\n"
-         "    $dumpports(c2, \"same.vcd\");\n"
-         "  end\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module ma;\n"
+            "  logic [7:0] xa;\n"
+            "  initial xa = 8'h11;\n"
+            "endmodule\n"
+            "module mb;\n"
+            "  logic [7:0] xb;\n"
+            "  initial xb = 8'h22;\n"
+            "endmodule\n"
+            "module t;\n"
+            "  ma c1();\n"
+            "  mb c2();\n"
+            "  initial begin\n"
+            "    $dumpports(c1, \"same.vcd\");\n"
+            "    $dumpports(c2, \"same.vcd\");\n"
+            "  end\n"
+            "endmodule\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "may not name the same output file more than once",
                             14, "21.7.3.1"));
@@ -330,23 +330,23 @@ TEST_F(DumpportsSysTask, MultipleCallsAtSameTimeAllowed) {
 
 TEST_F(DumpportsSysTask, CallsAtDifferentTimesRejected) {
   SimFixture f;
-  RunVcd(f,
-         "module ma;\n"
-         "  logic [7:0] xa;\n"
-         "  initial xa = 8'h11;\n"
-         "endmodule\n"
-         "module mb;\n"
-         "  logic [7:0] xb;\n"
-         "  initial xb = 8'h22;\n"
-         "endmodule\n"
-         "module t;\n"
-         "  ma c1();\n"
-         "  mb c2();\n"
-         "  initial begin\n"
-         "    $dumpports(c1, \"f1.vcd\");\n"
-         "    #10 $dumpports(c2, \"f2.vcd\");\n"
-         "  end\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module ma;\n"
+            "  logic [7:0] xa;\n"
+            "  initial xa = 8'h11;\n"
+            "endmodule\n"
+            "module mb;\n"
+            "  logic [7:0] xb;\n"
+            "  initial xb = 8'h22;\n"
+            "endmodule\n"
+            "module t;\n"
+            "  ma c1();\n"
+            "  mb c2();\n"
+            "  initial begin\n"
+            "    $dumpports(c1, \"f1.vcd\");\n"
+            "    #10 $dumpports(c2, \"f2.vcd\");\n"
+            "  end\n"
+            "endmodule\n");
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "all $dumpports tasks must execute at the same simulation time", 14,
@@ -355,58 +355,58 @@ TEST_F(DumpportsSysTask, CallsAtDifferentTimesRejected) {
 
 TEST_F(DumpportsSysTask, UnwritablePathNames21_7_3_1) {
   SimFixture f;
-  RunVcd(f,
-         "module t;\n"
-         "  logic b;\n"
-         "  initial begin\n"
-         "    b = 1'b0;\n"
-         "    $dumpports(, \"absent_dir_217310/g.vcd\");\n"
-         "  end\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module t;\n"
+            "  logic b;\n"
+            "  initial begin\n"
+            "    b = 1'b0;\n"
+            "    $dumpports(, \"absent_dir_217310/g.vcd\");\n"
+            "  end\n"
+            "endmodule\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "cannot write dump file at path", 5, "21.7.3.1"));
 }
 
 TEST_F(DumpportsSysTask, StringLiteralScopeNames21_7_3_1) {
   SimFixture f;
-  RunVcd(f,
-         "module subA;\n"
-         "  logic [7:0] own;\n"
-         "  initial own = 8'h5A;\n"
-         "endmodule\n"
-         "module t;\n"
-         "  subA k1();\n"
-         "  initial $dumpports(\"k1\", \"lit.dump\");\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module subA;\n"
+            "  logic [7:0] own;\n"
+            "  initial own = 8'h5A;\n"
+            "endmodule\n"
+            "module t;\n"
+            "  subA k1();\n"
+            "  initial $dumpports(\"k1\", \"lit.dump\");\n"
+            "endmodule\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "not a string literal", 7,
                             "21.7.3.1"));
 }
 
 TEST_F(DumpportsSysTask, VariableScopeNames21_7_3_1) {
   SimFixture f;
-  RunVcd(f,
-         "module t;\n"
-         "  logic [7:0] w;\n"
-         "  initial begin\n"
-         "    w = 8'h02;\n"
-         "    $dumpports(w, \"var.dump\");\n"
-         "  end\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module t;\n"
+            "  logic [7:0] w;\n"
+            "  initial begin\n"
+            "    w = 8'h02;\n"
+            "    $dumpports(w, \"var.dump\");\n"
+            "  end\n"
+            "endmodule\n");
   EXPECT_TRUE(
       ReportedError(f.diag.Diagnostics(), "not a variable", 5, "21.7.3.1"));
 }
 
 TEST_F(DumpportsSysTask, DuplicateScopeWithinCallNames21_7_3_1) {
   SimFixture f;
-  RunVcd(f,
-         "module subB;\n"
-         "  logic [7:0] own;\n"
-         "  initial own = 8'h5B;\n"
-         "endmodule\n"
-         "module t;\n"
-         "  subB k2();\n"
-         "  initial $dumpports(k2, k2, \"dup.dump\");\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module subB;\n"
+            "  logic [7:0] own;\n"
+            "  initial own = 8'h5B;\n"
+            "endmodule\n"
+            "module t;\n"
+            "  subB k2();\n"
+            "  initial $dumpports(k2, k2, \"dup.dump\");\n"
+            "endmodule\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "scope_list entries must be unique", 7,
                             "21.7.3.1"));
@@ -414,18 +414,18 @@ TEST_F(DumpportsSysTask, DuplicateScopeWithinCallNames21_7_3_1) {
 
 TEST_F(DumpportsSysTask, DuplicateScopeAcrossCallsNames21_7_3_1) {
   SimFixture f;
-  RunVcd(f,
-         "module subC;\n"
-         "  logic [7:0] own;\n"
-         "  initial own = 8'h5C;\n"
-         "endmodule\n"
-         "module t;\n"
-         "  subC k3();\n"
-         "  initial begin\n"
-         "    $dumpports(k3, \"g1.vcd\");\n"
-         "    $dumpports(k3, \"g2.vcd\");\n"
-         "  end\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module subC;\n"
+            "  logic [7:0] own;\n"
+            "  initial own = 8'h5C;\n"
+            "endmodule\n"
+            "module t;\n"
+            "  subC k3();\n"
+            "  initial begin\n"
+            "    $dumpports(k3, \"g1.vcd\");\n"
+            "    $dumpports(k3, \"g2.vcd\");\n"
+            "  end\n"
+            "endmodule\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "scope already named by an earlier call", 9,
                             "21.7.3.1"));
@@ -433,23 +433,23 @@ TEST_F(DumpportsSysTask, DuplicateScopeAcrossCallsNames21_7_3_1) {
 
 TEST_F(DumpportsSysTask, RepeatedFileNameNames21_7_3_1) {
   SimFixture f;
-  RunVcd(f,
-         "module na;\n"
-         "  logic [7:0] ya;\n"
-         "  initial ya = 8'h31;\n"
-         "endmodule\n"
-         "module nb;\n"
-         "  logic [7:0] yb;\n"
-         "  initial yb = 8'h32;\n"
-         "endmodule\n"
-         "module t;\n"
-         "  na k4();\n"
-         "  nb k5();\n"
-         "  initial begin\n"
-         "    $dumpports(k4, \"twice.vcd\");\n"
-         "    $dumpports(k5, \"twice.vcd\");\n"
-         "  end\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module na;\n"
+            "  logic [7:0] ya;\n"
+            "  initial ya = 8'h31;\n"
+            "endmodule\n"
+            "module nb;\n"
+            "  logic [7:0] yb;\n"
+            "  initial yb = 8'h32;\n"
+            "endmodule\n"
+            "module t;\n"
+            "  na k4();\n"
+            "  nb k5();\n"
+            "  initial begin\n"
+            "    $dumpports(k4, \"twice.vcd\");\n"
+            "    $dumpports(k5, \"twice.vcd\");\n"
+            "  end\n"
+            "endmodule\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "may not name the same output file", 14,
                             "21.7.3.1"));
@@ -457,23 +457,23 @@ TEST_F(DumpportsSysTask, RepeatedFileNameNames21_7_3_1) {
 
 TEST_F(DumpportsSysTask, CallsAtDifferentTimesName21_7_3_1) {
   SimFixture f;
-  RunVcd(f,
-         "module nc;\n"
-         "  logic [7:0] yc;\n"
-         "  initial yc = 8'h41;\n"
-         "endmodule\n"
-         "module nd;\n"
-         "  logic [7:0] yd;\n"
-         "  initial yd = 8'h42;\n"
-         "endmodule\n"
-         "module t;\n"
-         "  nc k6();\n"
-         "  nd k7();\n"
-         "  initial begin\n"
-         "    $dumpports(k6, \"h1.vcd\");\n"
-         "    #20 $dumpports(k7, \"h2.vcd\");\n"
-         "  end\n"
-         "endmodule\n");
+  RunDesign(f,
+            "module nc;\n"
+            "  logic [7:0] yc;\n"
+            "  initial yc = 8'h41;\n"
+            "endmodule\n"
+            "module nd;\n"
+            "  logic [7:0] yd;\n"
+            "  initial yd = 8'h42;\n"
+            "endmodule\n"
+            "module t;\n"
+            "  nc k6();\n"
+            "  nd k7();\n"
+            "  initial begin\n"
+            "    $dumpports(k6, \"h1.vcd\");\n"
+            "    #20 $dumpports(k7, \"h2.vcd\");\n"
+            "  end\n"
+            "endmodule\n");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "at the same simulation time",
                             14, "21.7.3.1"));
 }

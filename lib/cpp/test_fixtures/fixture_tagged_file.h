@@ -2,8 +2,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <string_view>
 
@@ -11,18 +9,12 @@
 #include "common/source_loc.h"
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
+#include "helpers_temp_file.h"
 #include "lexer/lexer.h"
 #include "parser/library_map.h"
 #include "parser/parser.h"
 
 using namespace delta;
-
-inline std::string ReadFileText(const std::filesystem::path& path) {
-  std::ifstream ifs(path);
-  std::ostringstream buf;
-  buf << ifs.rdbuf();
-  return buf.str();
-}
 
 struct TaggedFile {
   SourceManager mgr;
@@ -32,7 +24,7 @@ struct TaggedFile {
   CompilationUnit* unit = nullptr;
 
   TaggedFile(const LibraryMap& map, const std::filesystem::path& path) {
-    uint32_t fid = mgr.AddFile(path.string(), ReadFileText(path));
+    uint32_t fid = mgr.AddFile(path.string(), SlurpFile(path.string()));
     Lexer lexer(mgr.FileContent(fid), fid, diag);
     Parser parser(lexer, arena, diag);
     unit = parser.Parse();

@@ -30,9 +30,7 @@ class VcdDumpFromSourceTestBase : public ::testing::Test {
   }
 
   std::string DumpFile(const std::string& name) const {
-    auto path = scratch_.dir / name;
-    if (!std::filesystem::exists(path)) return "<no-such-file>";
-    return SlurpFile(path.string());
+    return SlurpFile((scratch_.dir / name).string());
   }
 
   std::string NamesWritten() const {

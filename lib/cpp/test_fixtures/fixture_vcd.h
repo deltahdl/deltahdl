@@ -3,16 +3,18 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <memory>
 #include <ostream>
-#include <sstream>
 #include <string>
 
 #include "common/arena.h"
 #include "fixture_scratch_dir.h"
 #include "gtest/gtest.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -21,6 +23,7 @@ class VcdTestBase : public ::testing::Test {
   void SetUp() override {
     char tmpl[] = "/tmp/test_vcd_XXXXXX";
     int fd = mkstemp(tmpl);
+    ASSERT_NE(fd, -1) << "cannot make a VCD file: " << std::strerror(errno);
     close(fd);
     tmp_path_ = tmpl;
   }
@@ -31,12 +34,7 @@ class VcdTestBase : public ::testing::Test {
     return std::make_unique<std::ofstream>(tmp_path_);
   }
 
-  std::string ReadVcd() {
-    std::ifstream ifs(tmp_path_);
-    std::ostringstream ss;
-    ss << ifs.rdbuf();
-    return ss.str();
-  }
+  std::string ReadVcd() { return SlurpFile(tmp_path_); }
 
   ScratchWorkingDir working_dir_;
   std::string tmp_path_;

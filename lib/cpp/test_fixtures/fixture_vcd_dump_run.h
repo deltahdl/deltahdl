@@ -2,7 +2,6 @@
 
 #include <gtest/gtest.h>
 
-#include <filesystem>
 #include <iostream>
 #include <sstream>
 #include <streambuf>
@@ -62,9 +61,7 @@ class VcdDumpRunTestBase : public VcdTestBase {
   }
 
   static std::string DumpFile(std::string_view name) {
-    std::string path(name);
-    if (!std::filesystem::exists(path)) return "<no-such-file>";
-    return SlurpFile(path);
+    return SlurpFile(std::string(name));
   }
 
  private:

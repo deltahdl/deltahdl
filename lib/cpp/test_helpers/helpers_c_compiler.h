@@ -8,10 +8,10 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <string>
 #include <vector>
+
+#include "helpers_temp_file.h"
 
 extern char** environ;
 
@@ -62,16 +62,14 @@ inline CompilerResult CompileSource(const std::string& source,
   std::filesystem::path dir = CompilerWorkDir();
   std::string input = (dir / "source.txt").string();
   std::string log = (dir / "output.txt").string();
-  std::ofstream(input) << source;
+  SeedFile(input, source);
   std::vector<std::string> command = {"cc"};
   command.insert(command.end(), flags.begin(), flags.end());
   command.insert(command.end(),
                  {"-I", (RepositoryRoot() / "src").string(), input});
   CompilerResult result;
   result.succeeded = SpawnedCommandSucceeds(command, log);
-  std::ostringstream text;
-  text << std::ifstream(log).rdbuf();
-  result.output = text.str();
+  result.output = SlurpFile(log);
   std::filesystem::remove_all(dir);
   return result;
 }
@@ -93,7 +91,7 @@ inline std::string PreprocessedWithoutSpaces(const std::string& source,
   std::filesystem::create_directories(stubs / "sys");
   for (const char* header :
        {"stdint.h", "stdarg.h", "inttypes.h", "sys/types.h"}) {
-    std::ofstream(stubs / header) << "\n";
+    SeedFile((stubs / header).string(), "\n");
   }
   flags.insert(flags.end(), {"-E", "-P", "-nostdinc", "-I", stubs.string()});
   CompilerResult run = CompileSource(source, flags);

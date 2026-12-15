@@ -1,7 +1,6 @@
 #pragma once
 
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,6 +12,7 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/separate_compilation_bind.h"
 #include "fixture_scratch_dir.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -26,7 +26,7 @@ inline RtlirDesign* BoundFromALibrary(const ScratchDir& tmp,
         (tmp.dir /
          ("source" + std::to_string(opts.source_files.size()) + ".sv"))
             .string();
-    std::ofstream(kPath) << source;
+    SeedFile(kPath, source);
     opts.source_files.push_back(kPath);
   }
   opts.precompile_library = "ip";

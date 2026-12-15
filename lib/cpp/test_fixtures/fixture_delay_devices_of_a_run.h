@@ -3,12 +3,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <fstream>
-#include <ios>
 #include <string>
 #include <vector>
 
 #include "fixture_vpi_run.h"
+#include "helpers_temp_file.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
@@ -135,10 +134,10 @@ inline void RegisterPut(int kind) {
 inline std::string WriteSdf(const std::string& name,
                             const std::string& entries) {
   const std::string kPath = "/tmp/delta_c37_45_" + name + ".sdf";
-  std::ofstream out(kPath, std::ios::trunc);
-  out << "(DELAYFILE (CELL (CELLTYPE \"top\") (INSTANCE top) (DELAY "
-         "(ABSOLUTE "
-      << entries << "))))";
+  SeedFile(kPath,
+           "(DELAYFILE (CELL (CELLTYPE \"top\") (INSTANCE top) (DELAY "
+           "(ABSOLUTE " +
+               entries + "))))");
   return kPath;
 }
 

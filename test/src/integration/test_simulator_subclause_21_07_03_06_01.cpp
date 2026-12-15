@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <cstddef>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -273,7 +274,7 @@ TEST_F(VcdcloseKeyword, WithoutOpenFileIsHarmless) {
   ASSERT_NE(design, nullptr);
   LowerAndRun(design, f_);
   f_.ctx.CloseVcdDump();
-  EXPECT_EQ(DumpFile("no_such_dir/dump2.dump"), "<no-such-file>");
+  EXPECT_FALSE(std::filesystem::exists("no_such_dir/dump2.dump"));
   EXPECT_TRUE(ReportedError(f_.diag.Diagnostics(),
                             "$dumpports cannot write dump file at path: "
                             "no_such_dir/dump2.dump",

@@ -5,8 +5,8 @@
 #include <vector>
 
 #include "fixture_simulator.h"
-#include "fixture_tagged_file.h"
 #include "helpers_reported_error.h"
+#include "helpers_temp_file.h"
 #include "simulator/coverage.h"
 #include "simulator/coverage_types.h"
 
@@ -286,7 +286,7 @@ TEST(TypeOptionSim, DISABLED_ATypesGoalAndCommentAreSaved) {
       "endmodule\n",
       f);
   f.ctx.CoverageData().SaveCoverageDbFile(kPath);
-  const std::string kSaved = ReadFileText(kPath);
+  const std::string kSaved = SlurpFile(kPath);
   std::remove(kPath.c_str());
   for (const char* text : {"group note", "x type note", "cb type note",
                            "other type", " 73", " 64", " 52"}) {

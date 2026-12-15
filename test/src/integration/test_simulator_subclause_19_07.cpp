@@ -4,7 +4,7 @@
 #include <string>
 
 #include "fixture_simulator.h"
-#include "fixture_tagged_file.h"
+#include "helpers_temp_file.h"
 
 using namespace delta;
 
@@ -17,7 +17,7 @@ static std::string SavedDatabase(const std::string& src,
   RunCapture(src, f);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
   f.ctx.CoverageData().SaveCoverageDbFile(kPath);
-  std::string text = ReadFileText(kPath);
+  std::string text = SlurpFile(kPath);
   std::remove(kPath.c_str());
   return text;
 }

@@ -3,8 +3,9 @@
 #include <unistd.h>
 
 #include <filesystem>
-#include <fstream>
 #include <string>
+
+#include "helpers_temp_file.h"
 
 struct IncludeTestDir {
   std::filesystem::path dir;
@@ -18,8 +19,7 @@ struct IncludeTestDir {
                                   const std::string& content) {
     auto full = dir / rel;
     std::filesystem::create_directories(full.parent_path());
-    std::ofstream ofs(full);
-    ofs << content;
+    SeedFile(full.string(), content);
     return full;
   }
 };

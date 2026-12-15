@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -210,10 +211,10 @@ TEST_F(CreatingExtendedVcd, DeclarationInitializedVariablesDumpedThroughFlow) {
 }
 
 TEST_F(CreatingExtendedVcd, WithoutInsertedTaskNoFileIsWritten) {
-  auto content = RunVcd("",
-                        "    a = 1'b0;\n"
-                        "    #10 a = 1'b1;\n");
-  EXPECT_EQ(content, "<no-such-file>");
+  RunSource(Design("",
+                   "    a = 1'b0;\n"
+                   "    #10 a = 1'b1;\n"));
+  EXPECT_FALSE(std::filesystem::exists("dump2.dump"));
   EXPECT_EQ(NamesWritten(), "");
 }
 

@@ -156,8 +156,9 @@ TEST_F(DumpportsflushFiles, AFlushFromAnAlwaysProcessPutsRecordsOnDisk) {
 }
 
 TEST_F(DumpportsflushFiles, AFlushWithNoDumpportsFileIsHarmless) {
-  Run("    #1 $dumpportsflush;\n"
-      "    #1;\n");
+  RunSource(
+      Design("    #1 $dumpportsflush;\n"
+             "    #1;\n"));
   EXPECT_EQ(NamesWritten(), "");
 }
 
