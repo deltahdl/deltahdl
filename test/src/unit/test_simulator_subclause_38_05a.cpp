@@ -1,10 +1,15 @@
 #include <gtest/gtest.h>
 
 #include <cstdarg>
+#include <iostream>
+#include <streambuf>
+#include <string>
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_vpi_run.h"
+#include "helpers_captured_output.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
 #include "simulator/vpi_context.h"
@@ -71,6 +76,66 @@ TEST_F(VpiFlushSim, AFlushResetsThePendingErrorStatus) {
   EXPECT_EQ(vpi_flush(), 0);
 
   EXPECT_EQ(vpi_chk_error(nullptr), 0);
+}
+
+class BufferRefusingTheFlush : public std::streambuf {
+ protected:
+  int_type overflow(int_type ch) override { return traits_type::not_eof(ch); }
+  std::streamsize xsputn(const char*, std::streamsize n) override { return n; }
+  int sync() override { return -1; }
+};
+
+PLI_INT32 flush_before_the_refusal = -1;
+PLI_INT32 flush_during_the_refusal = -1;
+PLI_INT32 channel_one_flush_during_the_refusal = -1;
+
+PLI_INT32 FlushAroundARefusalCalltf(PLI_BYTE8*) {
+  vpi_printf(VpiText("before\n"));
+  flush_before_the_refusal = vpi_flush();
+  BufferRefusingTheFlush refusing;
+  std::streambuf* const kKept = std::cout.rdbuf(&refusing);
+  vpi_printf(VpiText("during\n"));
+  flush_during_the_refusal = vpi_flush();
+  channel_one_flush_during_the_refusal = vpi_mcd_flush(1);
+  std::cout.rdbuf(kKept);
+  std::cout.clear();
+  return 0;
+}
+
+PLI_INT32 nothing_pending_flush = -1;
+
+PLI_INT32 FlushWithNothingPendingCalltf(PLI_BYTE8*) {
+  nothing_pending_flush = vpi_flush();
+  return 0;
+}
+
+class FlushInARun : public VpiDesignRun {
+ protected:
+  std::string StdoutOfARunCalling(PLI_INT32 (*calltf)(PLI_BYTE8*)) {
+    s_vpi_systf_data data = {};
+    data.type = vpiSysTask;
+    data.tfname = VpiText("$under_test");
+    data.calltf = calltf;
+    EXPECT_NE(vpi_register_systf(&data), nullptr);
+    vpi_.ConnectOutputChannel(&f_.ctx.Log().Out());
+    CaptureStdout();
+    Run("module top; initial $under_test; endmodule\n");
+    vpi_.ConnectOutputChannel(nullptr);
+    return GetCapturedStdout();
+  }
+};
+
+TEST_F(FlushInARun, AFlushTheOutputChannelRefusesReturnsNonzero) {
+  EXPECT_EQ(StdoutOfARunCalling(&FlushAroundARefusalCalltf), "before\n");
+  EXPECT_EQ(flush_before_the_refusal, 0);
+  EXPECT_NE(flush_during_the_refusal, 0);
+  EXPECT_NE(channel_one_flush_during_the_refusal, 0);
+}
+
+TEST_F(FlushInARun, AFlushWithNothingPendingReturnsZero) {
+  nothing_pending_flush = -1;
+  EXPECT_EQ(StdoutOfARunCalling(&FlushWithNothingPendingCalltf), "");
+  EXPECT_EQ(nothing_pending_flush, 0);
 }
 
 }  // namespace
