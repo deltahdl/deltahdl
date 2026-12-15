@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -16,17 +16,18 @@ const char* const kDollarReport =
     "which shall be untyped and referenced only as the upper bound of a "
     "cycle delay range";
 
-size_t ErrorCount(const std::vector<Diagnostic>& diags) {
-  size_t count = 0;
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError) ++count;
-  }
-  return count;
-}
+size_t ErrorCount(const DiagnosticView& diags) { return diags.ErrorCount(); }
+
+struct BodyReport {
+  std::string marker;
+  std::string message;
+  const char* subclause;
+};
 
 void ExpectDollar(const std::string& src,
                   const std::vector<std::string>& reported,
-                  const std::vector<std::string>& accepted) {
+                  const std::vector<std::string>& accepted,
+                  const std::vector<BodyReport>& in_the_body = {}) {
   ElabFixture f;
   ElaborateSrc(src, f, "m");
   for (const auto& marker : reported) {
@@ -38,6 +39,12 @@ void ExpectDollar(const std::string& src,
   for (const auto& marker : accepted) {
     EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), LineHolding(src, marker)))
         << marker << "\n"
+        << src;
+  }
+  for (const auto& body : in_the_body) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), body.message,
+                              LineHolding(src, body.marker), body.subclause))
+        << body.marker << "\n"
         << src;
   }
 }
@@ -143,14 +150,17 @@ TEST(CheckerDollarActual,
 }
 
 TEST(CheckerDollarActual, AConstantRangeOrANexttimeIndexIsReported) {
-  ExpectDollar(Bound("ca", "s_always [1:k] 1") +
-                   Bound("ce", "eventually [1:k] 1") +
-                   Bound("cn", "nexttime [k] 1") + kUpperBoundChecker +
-                   InModule("  ca ua($, posedge clk);\n"
-                            "  ce ue($, posedge clk);\n"
-                            "  cn un($, posedge clk);\n"
-                            "  ok uo($, posedge clk);\n"),
-               {"ca ua(", "ce ue(", "cn un("}, {"ok uo("});
+  ExpectDollar(
+      Bound("ca", "s_always [1:k] 1") + Bound("ce", "eventually [1:k] 1") +
+          Bound("cn", "nexttime [k] 1") + kUpperBoundChecker +
+          InModule("  ca ua($, posedge clk);\n"
+                   "  ce ue($, posedge clk);\n"
+                   "  cn un($, posedge clk);\n"
+                   "  ok uo($, posedge clk);\n"),
+      {"ca ua(", "ce ue(", "cn un("}, {"ok uo("},
+      {{"s_always [1:k]", "always range bounds shall be", "16.12.11"},
+       {"eventually [1:k]", "eventually range bounds shall be", "16.12.13"},
+       {"nexttime [k]", "the index of nexttime shall be", "16.12.10"}});
 }
 
 TEST(CheckerDollarActual, DISABLED_ALetActualIsReported) {
@@ -169,7 +179,7 @@ TEST(CheckerDollarActual, AContinuousAssignmentOrAProcedureIsReported) {
           Checker("cc", "k, logic clk", "  int b;\n  always_comb b = k;\n") +
           Checker("cf", "k, logic clk",
                   "  int b;\n  always_ff @(posedge clk) b <= k;\n") +
-          Checker("ci", "k, logic clk", "  initial $display(k);\n") +
+          Checker("ci", "k, logic clk", "  initial assert (k);\n") +
           Checker("cn", "k, logic clk", "  final $display(k);\n") +
           Checker("ok", "k, logic clk",
                   "  a1: assert property (@(posedge clk) 1 ##[1:k] 1);\n") +

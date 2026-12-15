@@ -3,10 +3,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -27,15 +27,11 @@ const char* const kTop =
     "  chk c(clk, a);\n"
     "endmodule\n";
 
-size_t ReportsOnLine(const std::vector<Diagnostic>& diags, uint32_t line) {
-  size_t n = 0;
-  for (const auto& diag : diags) {
-    if (diag.loc.line == line &&
-        diag.message.find(kReport) != std::string::npos) {
-      ++n;
-    }
-  }
-  return n;
+size_t ReportsOnLine(const DiagnosticView& diags, uint32_t line) {
+  return diags.Count([&](const Diagnostic& diag) {
+    return diag.loc.line == line &&
+           diag.message.find(kReport) != std::string::npos;
+  });
 }
 
 void ExpectPlacement(const std::string& src) {

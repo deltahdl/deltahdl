@@ -5,9 +5,9 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
 #include "fixture_program.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_module.h"
@@ -452,12 +452,8 @@ TEST(CheckerDeclaration, ModulePortsOfTheseKindsAreNotReported) {
   EXPECT_FALSE(r.has_errors);
 }
 
-size_t ParseErrorCount(const std::vector<Diagnostic>& diags) {
-  size_t n = 0;
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError) ++n;
-  }
-  return n;
+size_t ParseErrorCount(const DiagnosticView& diags) {
+  return diags.ErrorCount();
 }
 
 TEST(CheckerClosing, ACheckerInACheckersGenerateBlockIsAccepted) {

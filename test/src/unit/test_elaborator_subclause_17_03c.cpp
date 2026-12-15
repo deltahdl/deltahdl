@@ -176,23 +176,27 @@ TEST(CheckerRestrictedActual,
 }
 
 TEST(CheckerRestrictedActual, ASubexpressionMakesTheWholeActualRestricted) {
-  std::string src = std::string(kAssignChecker) +
-                    "module m;\n"
-                    "  logic clk, x;\n"
-                    "  logic arr [4];\n"
-                    "  always @(posedge clk) begin\n"
-                    "    automatic int v;\n"
-                    "    v = 1;\n"
-                    "    c_as u1(x & v[0], clk);\n"
-                    "    c_as u2(arr[v], clk);\n"
-                    "    c_as u3(arr[1], clk);\n"
-                    "  end\n"
-                    "  c_as k1(x & const'(x), clk);\n"
-                    "  c_as k2(x & x, clk);\n"
-                    "endmodule\n";
-  ExpectReported(src, kAutomatic, {{"c_as u1(", "c_as"}, {"c_as u2(", "c_as"}},
+  ExpectReported(std::string(kAssignChecker) +
+                     "module m;\n"
+                     "  logic clk, x;\n"
+                     "  logic arr [4];\n"
+                     "  always @(posedge clk) begin\n"
+                     "    automatic int v;\n"
+                     "    v = 1;\n"
+                     "    c_as u1(x & v[0], clk);\n"
+                     "    c_as u2(arr[v], clk);\n"
+                     "    c_as u3(arr[1], clk);\n"
+                     "  end\n"
+                     "endmodule\n",
+                 kAutomatic, {{"c_as u1(", "c_as"}, {"c_as u2(", "c_as"}},
                  {"c_as u3("});
-  ExpectReported(src, kConstCast, {{"c_as k1(", "c_as"}}, {"c_as k2("});
+  ExpectReported(std::string(kAssignChecker) +
+                     "module m;\n"
+                     "  logic clk, x;\n"
+                     "  c_as k1(x & const'(x), clk);\n"
+                     "  c_as k2(x & x, clk);\n"
+                     "endmodule\n",
+                 kConstCast, {{"c_as k1(", "c_as"}}, {"c_as k2("});
 }
 
 TEST(CheckerRestrictedActual, DISABLED_ALoopVariableIsAnAutomaticValue) {

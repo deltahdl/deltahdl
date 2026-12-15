@@ -246,21 +246,18 @@ TEST(CheckerDeclaration, AnEnclosingForkBlocksElementIsReported) {
       "module m;\n"
       "  logic clk;\n"
       "  initial fork : f\n"
-      "    int v = 1;\n"
+      "    static int v = 1;\n"
       "  join\n"
-      "  initial begin : b\n"
-      "    int w = 1;\n"
-      "  end\n"
+      "  int w;\n"
       "  checker c;\n"
       "    a1: assert property (@(posedge clk) f.v == 1);\n"
-      "    a2: assert property (@(posedge clk) b.w == 1);\n"
+      "    a2: assert property (@(posedge clk) w == 1);\n"
       "  endchecker\n"
       "  c u();\n"
       "endmodule\n",
       f, "m");
-  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kReport, 10, "17.2"));
-  EXPECT_FALSE(
-      ReportedError(f.diag.Diagnostics(), "fork-join block", 11, "17.2"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kReport, 8, "17.2"));
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 9));
 }
 
 TEST(CheckerDeclaration, DISABLED_AnEnclosingNamedBlocksElementIsAccepted) {

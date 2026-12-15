@@ -132,13 +132,13 @@ TEST(CheckerActuals, AnOutputActualThatIsNoLvalueIsReported) {
       "  a1: assert property (@clk 1) failure = 1'b0; else failure = 1'b1;\n"
       "endchecker\n"
       "module m;\n"
-      "  logic clk, f, g, h;\n"
-      "  c u1(posedge clk, f & g, h);\n"
+      "  logic clk, f, g, h, k;\n"
+      "  c u1(posedge clk, f & g, k);\n"
       "  c u2(.clk(posedge clk), .failure(f), .both({g, h}));\n"
       "  logic arr [2];\n"
-      "  struct packed { logic x; logic y; } st;\n"
+      "  typedef struct packed { logic x; logic y; } s_t; s_t st, su;\n"
       "  c u3(posedge clk, arr[0], st);\n"
-      "  c u4(posedge clk, st.x);\n"
+      "  c u4(posedge clk, su.x);\n"
       "endmodule\n",
       f);
   EXPECT_FALSE(
@@ -148,6 +148,21 @@ TEST(CheckerActuals, AnOutputActualThatIsNoLvalueIsReported) {
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kReport, 6, "17.3"));
   EXPECT_FALSE(
       ReportedError(f.diag.Diagnostics(), "neither a variable", 7, "17.3"));
+}
+
+TEST(CheckerActuals, DISABLED_APackedStructureWrittenInPlaceIsAnOutputActual) {
+  ElabFixture f;
+  ElaborateSrc(
+      "checker c(event clk, output bit [1:0] both);\n"
+      "  a1: assert property (@clk 1) both = 2'b01; else both = 2'b10;\n"
+      "endchecker\n"
+      "module m;\n"
+      "  logic clk;\n"
+      "  struct packed { logic x; logic y; } st;\n"
+      "  c u(posedge clk, st);\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 TEST(CheckerActuals, ADollarActualOnATypedOrOperandFormalIsReported) {
@@ -290,10 +305,15 @@ TEST(ProceduralCheckerInstantiation, NotInACheckersGeneralAlways) {
       OuterHolding(
           "  always @(posedge clk) begin\n    inner i(a, clk);\n  end\n") +
       kOuterTop;
-  ExpectReportedBesideStatic(src, {"inner i("}, kInOtherChecker, "17.3");
   ElabFixture f;
   ElaborateSrc(src, f, "top");
-  EXPECT_TRUE(ErrorOnLine(f.diag.Diagnostics(), LineHolding(src, "always @")));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kInOtherChecker,
+                            LineHolding(src, "inner i("), "17.3"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "a general 'always' procedure cannot be used "
+                            "inside checker 'outer'",
+                            LineHolding(src, "always @"), "17.5"));
+  EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), LineHolding(src, "inner s(")));
 }
 
 TEST(ProceduralCheckerInstantiation, NotNestedInACheckersProcedure) {

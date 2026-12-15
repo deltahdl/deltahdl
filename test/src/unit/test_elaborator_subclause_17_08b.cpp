@@ -147,11 +147,11 @@ TEST(CheckerWritingArgumentCalls, AnEnclosingScopesFunctionInAProcedure) {
       "  prg p(clk, a);\n"
       "  outer o(clk, a);\n"
       "endmodule\n"
-      "interface ifc(input logic clk, input bit a);\n";
+      "interface ifc(input logic clk, input var bit a);\n";
   src += kModuleFunctions;
   src += kUser;
   src += "  inner n(clk, a);\nendinterface\nprogram prg(input logic clk, ";
-  src += "input bit a);\n";
+  src += "input var bit a);\n";
   src += kModuleFunctions;
   src += kUser;
   src += "  inner n(clk, a);\nendprogram\nchecker outer(logic clk, bit a);\n";

@@ -7,6 +7,7 @@
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -249,15 +250,12 @@ TEST(CheckerInitialContents, EachStatementOffTheListIsReported) {
       {"s00:"});
 }
 
-size_t CountOnLine(const std::vector<Diagnostic>& diags, const char* message,
+size_t CountOnLine(const DiagnosticView& diags, const char* message,
                    uint32_t line) {
-  size_t count = 0;
-  for (const auto& d : diags) {
-    if (d.loc.line == line && d.message.find(message) != std::string::npos) {
-      ++count;
-    }
-  }
-  return count;
+  return diags.Count([&](const Diagnostic& diag) {
+    return diag.loc.line == line &&
+           diag.message.find(message) != std::string::npos;
+  });
 }
 
 TEST(CheckerInitialContents, DISABLED_AForLoopIsReportedOnce) {

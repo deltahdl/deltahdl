@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_program.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
@@ -225,12 +225,8 @@ const char* const kPlacedChecker =
     "  a1: assert property (@(posedge clk) a);\n"
     "endchecker\n";
 
-size_t ParseErrorCount(const std::vector<Diagnostic>& diags) {
-  size_t count = 0;
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError) ++count;
-  }
-  return count;
+size_t ParseErrorCount(const DiagnosticView& diags) {
+  return diags.ErrorCount();
 }
 
 TEST_F(VerifyParseTest, ATaskAndAFinalBesideAnAlwaysAndAnInitial) {
