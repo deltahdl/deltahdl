@@ -62,11 +62,6 @@ struct ScratchMapDir {
   }
 };
 
-TEST(LibraryMapWorkDefault, UnmatchedFileFallsBackToWork) {
-  LibraryMap m;
-  EXPECT_EQ(m.LibraryForFile("/proj/rtl/top.v"), "work");
-}
-
 TEST(LibraryMapWorkDefault, UnmatchedAfterDeclarationsStillWork) {
   LibraryMap m;
   auto rtl = MakeDecl("rtlLib", {"*.v"});
@@ -202,9 +197,12 @@ TEST(LibraryMapRelativePath, DotDotResolvesToParent) {
   EXPECT_EQ(m.LibraryForFile("/proj/lib/local.v"), "work");
 }
 
-TEST(LibraryMapPathMatches, AbsoluteSpecMatchesAbsolutePath) {
-  EXPECT_TRUE(LibraryMap::PathMatches("/x/y.v", "/proj", "/x/y.v"));
-  EXPECT_FALSE(LibraryMap::PathMatches("/x/y.v", "/proj", "/x/z.v"));
+TEST(LibraryMapRelativePath, SpecWildcardedFromTheRootIgnoresTheMapDir) {
+  LibraryMap m;
+  auto decl = MakeDecl("rootLib", {"/*.v", "/proj/lib/*.sv"});
+  m.AddDeclaration(decl, "/proj/lib");
+  EXPECT_EQ(m.LibraryForFile("/a.v"), "rootLib");
+  EXPECT_EQ(m.LibraryForFile("/proj/lib/a.v"), "work");
 }
 
 TEST(LibraryMapFileReading, ReadsMappingFromPredefinedFile) {
@@ -382,6 +380,7 @@ TEST(LibraryMapFileReading, MapFileWhosePathCannotBeResolvedIsReported) {
   EXPECT_EQ(errors, std::vector<std::string>{
                         "cannot resolve library map file " + kMap.string() +
                         ": " + std::string(kLoop)});
+  EXPECT_FALSE(m.LoadMapFile(kMap));
 }
 
 TEST(LibraryMapFileReading, SpecWhoseDirectoriesCannotBeResolvedIsReported) {
@@ -396,7 +395,8 @@ TEST(LibraryMapFileReading, SpecWhoseDirectoriesCannotBeResolvedIsReported) {
                         "cannot resolve the directories of " + kSpec +
                         " in library map file " + kMap.string() + ": " +
                         std::string(kLoop)});
-  EXPECT_FALSE(LibraryMap::PathMatches(kSpec, "", (kLink / "a.v").string()));
+  EXPECT_EQ(m.LibraryForFile((kLink / "a.v").string()), "work");
+  EXPECT_FALSE(m.LoadMapFile(kMap));
 }
 
 TEST(LibraryMapFileReading, SpecWhoseDirectoryIsNotThereLoads) {

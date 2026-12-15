@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -16,13 +17,25 @@ namespace delta {
 class Arena;
 struct CompilationUnit;
 struct ConfigDecl;
+struct IncludeStmt;
 struct LibraryDecl;
 class DiagEngine;
 class SourceManager;
 
+struct LibraryDescription {
+  SourceLoc loc;
+  const LibraryDecl* library = nullptr;
+  const IncludeStmt* include = nullptr;
+};
+
+std::vector<LibraryDescription> LibraryDescriptionsInOrder(
+    const CompilationUnit& cu);
+
 class LibraryMap {
  public:
-  void AddDeclaration(const LibraryDecl& decl, std::string_view base_dir);
+  bool AddDeclaration(const LibraryDecl& decl, std::string_view base_dir,
+                      const std::filesystem::path& map_file = {},
+                      std::vector<std::string>* errors = nullptr);
 
   std::string_view LibraryForFile(std::string_view path) const;
 
@@ -30,8 +43,9 @@ class LibraryMap {
 
   SourceLoc FirstDeclarationClaiming(std::string_view path) const;
 
-  static bool PathMatches(std::string_view spec, std::string_view base_dir,
-                          std::string_view path);
+  static bool PathMatches(std::string_view pattern, std::string_view path);
+
+  static std::size_t FixedDirectories(std::string_view pattern);
 
   static std::string ResolveSpec(std::string_view raw_spec,
                                  std::string_view base_dir);
@@ -61,7 +75,7 @@ class LibraryMap {
  private:
   struct Entry {
     std::string library;
-    std::string base_dir;
+    std::string pattern;
     std::string spec;
     SourceLoc loc;
   };
@@ -76,11 +90,6 @@ class LibraryMap {
   bool LoadMapFileImpl(const std::filesystem::path& map_file,
                        std::vector<std::filesystem::path>& stack,
                        std::vector<std::string>* errors);
-
-  bool LoadDescriptionsInOrder(const CompilationUnit& cu,
-                               const std::filesystem::path& canon,
-                               std::vector<std::filesystem::path>& stack,
-                               std::vector<std::string>* errors);
 };
 
 std::string CanonicalSourcePath(std::string_view file, std::error_code& ec);

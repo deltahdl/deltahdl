@@ -27,6 +27,7 @@ struct MappedUnit {
   LibraryMap map;
   PreprocResult pp;
   CompilationUnit* unit = nullptr;
+  std::error_code lookup_failure;
 
   explicit MappedUnit(const std::string& map_text) {
     map.ResolvePositionsAgainst(mgr);
@@ -49,7 +50,8 @@ struct MappedUnit {
     return map.TagCompilationUnit(
         *unit,
         [this](SourceLoc loc) { return SourceFileHoldingLine(pp, loc.line); },
-        [](std::string_view file, std::error_code&) {
+        [this](std::string_view file, std::error_code& ec) {
+          ec = lookup_failure;
           return "rtl/" + std::string(file);
         },
         diag);

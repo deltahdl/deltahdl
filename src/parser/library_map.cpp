@@ -200,32 +200,6 @@ std::filesystem::path ResolveIncludePath(std::string_view file_path,
   return inc_path;
 }
 
-bool IsWildSegment(std::string_view seg) {
-  return seg.find_first_of("*?") != std::string_view::npos ||
-         seg.find("...") != std::string_view::npos;
-}
-
-std::string ResolveFixedDirectories(const std::string& resolved,
-                                    std::error_code& ec) {
-  bool absolute = false;
-  auto segs = SplitSegments(resolved, absolute);
-  if (!absolute) return resolved;
-  std::size_t fixed = 0;
-  while (fixed + 1 < segs.size() && !IsWildSegment(segs[fixed])) ++fixed;
-  if (fixed == 0) return resolved;
-  std::vector<std::string_view> head(
-      segs.begin(), segs.begin() + static_cast<std::ptrdiff_t>(fixed));
-  const std::filesystem::path kCanon =
-      std::filesystem::weakly_canonical(Join(head, true), ec);
-  if (ec) return {};
-  std::string out = kCanon.string();
-  for (std::size_t i = fixed; i < segs.size(); ++i) {
-    out += '/';
-    out.append(segs[i]);
-  }
-  return out;
-}
-
 }  // namespace
 
 std::string LibraryMap::ResolveSpec(std::string_view raw_spec,
@@ -248,16 +222,15 @@ std::string LibraryMap::ResolveSpec(std::string_view raw_spec,
   return Join(segs, absolute);
 }
 
-bool LibraryMap::PathMatches(std::string_view spec, std::string_view base_dir,
-                             std::string_view path) {
-  if (UnquoteSpec(spec).empty() || path.empty()) return false;
-  std::error_code ec;
-  std::string resolved_pat =
-      ResolveFixedDirectories(ResolveSpec(spec, base_dir), ec);
-  if (ec) return false;
+std::size_t LibraryMap::FixedDirectories(std::string_view pattern) {
+  if (!pattern.starts_with('/')) return 0;
+  return pattern.rfind(
+      '/', std::min(pattern.find_first_of("*?"), pattern.find("...")));
+}
 
+bool LibraryMap::PathMatches(std::string_view pattern, std::string_view path) {
   bool pat_abs = false, path_abs = false;
-  auto pat_segs = SplitSegments(resolved_pat, pat_abs);
+  auto pat_segs = SplitSegments(pattern, pat_abs);
   auto path_segs = SplitSegments(path, path_abs);
   path_segs = Normalize(path_segs);
   if (pat_abs != path_abs) return false;
@@ -266,13 +239,35 @@ bool LibraryMap::PathMatches(std::string_view spec, std::string_view base_dir,
 
 void LibraryMap::ResolvePositionsAgainst(SourceManager& mgr) { mgr_ = &mgr; }
 
-void LibraryMap::AddDeclaration(const LibraryDecl& decl,
-                                std::string_view base_dir) {
+bool LibraryMap::AddDeclaration(const LibraryDecl& decl,
+                                std::string_view base_dir,
+                                const std::filesystem::path& map_file,
+                                std::vector<std::string>* errors) {
   SourceLoc loc = mgr_ == nullptr ? SourceLoc::None() : decl.range.start;
+  bool resolved = true;
   for (auto path : decl.file_paths) {
-    entries_.push_back({std::string(decl.name), std::string(base_dir),
-                        std::string(path), loc});
+    std::string pattern = ResolveSpec(path, base_dir);
+    const std::size_t kFixed = FixedDirectories(pattern);
+    std::error_code ec;
+    if (kFixed != 0) {
+      pattern.replace(
+          0, kFixed,
+          std::filesystem::weakly_canonical(pattern.substr(0, kFixed), ec)
+              .string());
+    }
+    if (!ec) {
+      entries_.push_back(
+          {std::string(decl.name), pattern, std::string(path), loc});
+      continue;
+    }
+    resolved = false;
+    if (errors) {
+      errors->push_back("cannot resolve the directories of " +
+                        std::string(path) + " in library map file " +
+                        map_file.string() + ": " + ec.message());
+    }
   }
+  return resolved;
 }
 
 std::vector<const LibraryMap::Entry*> LibraryMap::EntriesClaiming(
@@ -281,7 +276,7 @@ std::vector<const LibraryMap::Entry*> LibraryMap::EntriesClaiming(
   std::vector<const Entry*> claimants;
 
   for (const auto& e : entries_) {
-    if (!PathMatches(e.spec, e.base_dir, path)) continue;
+    if (!PathMatches(e.pattern, path)) continue;
     SpecKind kind = ClassifySpec(e.spec);
     if (claimants.empty() || static_cast<int>(kind) < static_cast<int>(best)) {
       best = kind;
@@ -451,57 +446,38 @@ bool LibraryMap::LoadMapFileImpl(const std::filesystem::path& map_file,
   arenas_.push_back(arena);
   for (auto* cfg : cu->configs) map_configs_.emplace_back(cfg, canon.string());
 
-  stack.push_back(canon);
-  const bool kOk = LoadDescriptionsInOrder(*cu, canon, stack, errors);
-  stack.pop_back();
-  return kOk;
-}
-
-static bool FixedDirectoriesResolve(const LibraryDecl& decl,
-                                    std::string_view base_dir,
-                                    const std::filesystem::path& map_file,
-                                    std::vector<std::string>* errors) {
-  bool resolved = true;
-  for (std::string_view spec : decl.file_paths) {
-    std::error_code ec;
-    ResolveFixedDirectories(LibraryMap::ResolveSpec(spec, base_dir), ec);
-    if (!ec) continue;
-    resolved = false;
-    if (errors) {
-      errors->push_back("cannot resolve the directories of " +
-                        std::string(spec) + " in library map file " +
-                        map_file.string() + ": " + ec.message());
-    }
-  }
-  return resolved;
-}
-
-bool LibraryMap::LoadDescriptionsInOrder(
-    const CompilationUnit& cu, const std::filesystem::path& canon,
-    std::vector<std::filesystem::path>& stack,
-    std::vector<std::string>* errors) {
-  const auto kBefore = [](SourceLoc a, SourceLoc b) {
-    return std::tie(a.line, a.column) < std::tie(b.line, b.column);
-  };
   const std::string kBaseDir = canon.parent_path().string();
-  std::size_t lib = 0;
   bool ok = true;
-  const auto kDeclare = [&](const LibraryDecl& decl) {
-    if (!FixedDirectoriesResolve(decl, kBaseDir, canon, errors)) ok = false;
-    AddDeclaration(decl, kBaseDir);
-  };
-  for (const IncludeStmt* inc : cu.lib_includes) {
-    while (lib < cu.libraries.size() &&
-           kBefore(cu.libraries[lib]->range.start, inc->loc)) {
-      kDeclare(*cu.libraries[lib++]);
-    }
-    if (!LoadMapFileImpl(ResolveIncludePath(inc->file_path, canon), stack,
-                         errors)) {
-      ok = false;
-    }
+  stack.push_back(canon);
+  for (const LibraryDescription& next : LibraryDescriptionsInOrder(*cu)) {
+    const bool kLoaded =
+        next.include == nullptr
+            ? AddDeclaration(*next.library, kBaseDir, canon, errors)
+            : LoadMapFileImpl(
+                  ResolveIncludePath(next.include->file_path, canon), stack,
+                  errors);
+    if (!kLoaded) ok = false;
   }
-  while (lib < cu.libraries.size()) kDeclare(*cu.libraries[lib++]);
+  stack.pop_back();
   return ok;
+}
+
+std::vector<LibraryDescription> LibraryDescriptionsInOrder(
+    const CompilationUnit& cu) {
+  std::vector<LibraryDescription> descriptions;
+  descriptions.reserve(cu.libraries.size() + cu.lib_includes.size());
+  for (const LibraryDecl* library : cu.libraries) {
+    descriptions.push_back({library->range.start, library, nullptr});
+  }
+  for (const IncludeStmt* include : cu.lib_includes) {
+    descriptions.push_back({include->loc, nullptr, include});
+  }
+  std::sort(descriptions.begin(), descriptions.end(),
+            [](const LibraryDescription& a, const LibraryDescription& b) {
+              return std::tie(a.loc.line, a.loc.column) <
+                     std::tie(b.loc.line, b.loc.column);
+            });
+  return descriptions;
 }
 
 std::vector<ConfigDecl*> LibraryMap::DeclaredConfigs() const {
