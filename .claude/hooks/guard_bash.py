@@ -71,11 +71,12 @@ PATCH_VALUES = {"-p": "strip", "-i": "input", "-o": "output", "-d": "directory",
 ASSIGNMENT = re.compile(r"^\w+=")
 UNKNOWN = "$"
 RUNNERS = {
-    "env": ({"-u", "-C", "-P"}, 0), "sudo": ({"-u", "-g", "-C", "-D", "-h", "-p", "-R", "-T", "-U"}, 0),
-    "command": (set(), 0), "builtin": (set(), 0), "nohup": (set(), 0), "setsid": (set(), 0),
-    "time": ({"-f", "-o"}, 0), "nice": ({"-n"}, 0), "exec": ({"-a"}, 0), "caffeinate": ({"-t", "-w"}, 0),
-    "stdbuf": ({"-i", "-o", "-e"}, 0), "timeout": ({"-k", "-s"}, 1), "gtimeout": ({"-k", "-s"}, 1),
+    "env": ("aCPu", 0), "sudo": ("CDghpRrTtUu", 0), "command": ("", 0), "builtin": ("", 0), "nohup": ("", 0), "setsid": ("", 0),
+    "time": ("fo", 0), "nice": ("n", 0), "exec": ("a", 0), "caffeinate": ("tw", 0), "stdbuf": ("eio", 0),
+    "timeout": ("ks", 1), "gtimeout": ("ks", 1),
 }
+FOLDER_OPTION = re.compile(r"-[a-z0]*[CD]|--ch")
+SPLIT_OPTION = re.compile(r"-[0iv]*S|--s")
 CONTAINERS = {"docker", "podman"}
 SED_IN_PLACE = re.compile(r"^-(?:i|-in-place|[a-zA-Z]*i)")
 SED_SCRIPTS = {"-e", "-f", "--expression", "--file"}
@@ -432,16 +433,45 @@ def text_scope_paths(command):
     return sorted(paths)
 
 
-def program_words(args):
+def option_widths(word, valued):
+    if not word.startswith("-") or word == "--" or word.startswith("--") and "=" in word:
+        return (1,)
+    if word.startswith("--"):
+        return (1, 2)
+    at = next((at for at, letter in enumerate(word) if letter in valued), None)
+    return (2,) if at == len(word) - 1 else (1,)
+
+
+def program_starts(args, valued):
+    waiting, starts = {0}, set()
+    while waiting:
+        at = min(waiting)
+        waiting.remove(at)
+        if at < len(args) and (args[at].startswith("-") or ASSIGNMENT.match(args[at])):
+            waiting |= {at + width for width in option_widths(args[at], valued)}
+        else:
+            starts.add(min(at, len(args)))
+    return sorted(starts)
+
+
+def program_readings(args):
     while args and (args[0] in shell_reader.KEYWORDS or ASSIGNMENT.match(args[0])):
         args = args[1:]
-    while args and os.path.basename(args[0]) in RUNNERS:
-        valued, positional = RUNNERS[os.path.basename(args[0])]
-        args = args[1:]
-        while args and (args[0].startswith("-") or ASSIGNMENT.match(args[0])):
-            args = args[2 if args[0] in valued else 1:]
-        args = args[positional:]
-    return args
+    name = os.path.basename(args[0]) if args else ""
+    if name not in RUNNERS:
+        return [args]
+    valued, positional = RUNNERS[name]
+    readings = []
+    for start in program_starts(args[1:], valued):
+        if name == "env" and any(SPLIT_OPTION.match(word) for word in args[1:1 + start]):
+            readings.append([UNKNOWN])
+        else:
+            readings += program_readings(args[1 + start + positional:])
+    return readings
+
+
+def changes_folder(args, readings):
+    return any(FOLDER_OPTION.match(word) for word in args[:len(args) - min(map(len, readings))])
 
 
 def folder_targets(words, variables):
@@ -700,9 +730,12 @@ def writes(shell, tokens):
             for inner in [tokens for word in item for tokens in word.nested]:
                 yield from writes(shell.inside(), inner)
             args, targets, inputs = shell_reader.split_redirects(item)
-            words = program_words(args)
-            shell.step(words, inputs, "!" in args)
-            yield shell, destinations(words, targets, shell)
+            readings = program_readings(args)
+            shell.step(readings[0], inputs, "!" in args)
+            yield shell, targets
+            if changes_folder(args, readings):
+                shell.cwds = {None for _ in shell.cwds}
+            yield shell, [path for words in readings for path in destinations(words, [], shell)]
 
 
 def written_scope_paths(command, cwd, root):

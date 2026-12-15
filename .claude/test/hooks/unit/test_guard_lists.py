@@ -9,7 +9,7 @@ ROOT = Path("/repository")
 S = "src/main.cpp"
 PATCH = f"<<'EOF'\n--- a/{S}\n+++ b/{S}\nEOF"
 VALUED = {
-    "env": "-u -C -P", "sudo": "-u -g -C -D -h -p -R -T -U", "time": "-f -o", "nice": "-n", "exec": "-a", "caffeinate": "-t -w",
+    "env": "-u -P -a", "sudo": "-u -g -h -p -R -T -U -r -t", "time": "-f -o", "nice": "-n", "exec": "-a", "caffeinate": "-t -w",
     "stdbuf": "-i -o -e",
 }
 TIMED = {"timeout": "-k -s", "gtimeout": "-k -s"}
@@ -52,6 +52,42 @@ def test_the_value_of_an_option_is_not_the_program(program, option):
 @pytest.mark.parametrize(("program", "option"), [(program, option) for program, options in TIMED.items() for option in options.split()])
 def test_the_time_allowed_is_not_the_program(program, option):
     assert written(f"{program} {option} 1 5 rm {S}") == [S]
+
+
+@pytest.mark.parametrize("options", [
+    "env --unset 1", "env --unset=1", "env -iu 1", "env -iu1", "env -", "env --", "env --ignore-environment", "env --unset 1 X=1 -i", "env -i sudo --user 1",
+    "sudo --user 1", "sudo -nu 1", "sudo -n", "nice --adjustment 5", "nice --adjustment=5", "nice -5", "stdbuf --output L", "stdbuf -oL",
+    "timeout --signal KILL 5", "timeout --kill-after 3 5", "timeout --signal=KILL 5", "timeout --foreground 5", "timeout -k3 5",
+])
+def test_an_option_is_read_however_it_is_spelled(options):
+    assert written(f"{options} rm {S}") == [S]
+
+
+@pytest.mark.parametrize("command", [
+    f"env -S 'rm {S}'", f"env -iS 'rm {S}'", f"env -S'rm {S}'", f"env --split-string='rm {S}'", f"env --split-string 'rm {S}'",
+])
+def test_a_command_given_to_env_as_one_word_is_searched(command):
+    assert written(command) == [S]
+
+
+@pytest.mark.parametrize("command", [
+    "env -C src rm main.cpp", "env -iC src rm main.cpp", "env -Csrc rm main.cpp", "env --chdir=src rm main.cpp", "env --chdir src rm main.cpp",
+    "sudo -D src rm main.cpp", "sudo -C 3 rm main.cpp",
+])
+def test_a_program_started_in_another_folder_has_its_files_unresolved(command):
+    assert f"main.cpp{guard_bash.UNRESOLVED}" in written(command)
+
+
+@pytest.mark.parametrize("command", [
+    f"timeout 5 grep rm {S}", f"env -u X cat {S}", f"env --unset X cat {S}", "env -C src ls > out.txt", "env -C src rm /tmp/main.cpp",
+    "cd src || env -C /tmp ls", "sudo -S ls", "env", "env -i", "timeout 5", "env X=1",
+])
+def test_a_program_started_by_another_that_writes_nothing_names_nothing(command):
+    assert written(command) == []
+
+
+def test_many_options_are_read_at_once():
+    assert written(f"env {'--unset 1 ' * 200}rm {S}") == [S]
 
 
 @pytest.mark.parametrize("program", [
