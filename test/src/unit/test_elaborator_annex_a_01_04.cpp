@@ -96,10 +96,10 @@ TEST(ElaborationSeverityTaskElab, FatalWithAFinishNumberAndMessageIsValid) {
       "  $fatal(1, \"bad\");\n"
       "endmodule\n",
       f);
-  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
-                             "the first argument of $fatal is a "
-                             "finish_number, 0, 1 or 2",
-                             2, "A.1.4"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "elaboration FATAL in scope 'm': bad", 2,
+                            "20.10.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
 int BoundInIteration(const RtlirDesign* design, std::string_view simple,

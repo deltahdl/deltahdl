@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_expr.h"
@@ -612,13 +612,7 @@ std::string LoopGenerateWithHeader(const std::string& header) {
          "endmodule\n";
 }
 
-size_t ErrorCount(const std::vector<Diagnostic>& diags) {
-  size_t count = 0;
-  for (const auto& diag : diags) {
-    if (diag.severity == DiagSeverity::kError) ++count;
-  }
-  return count;
-}
+size_t ErrorCount(const DiagnosticView& diags) { return diags.ErrorCount(); }
 
 TEST(GenerateInstantiationGrammar, LoopGenerateOmittedInitializationRejected) {
   auto r = Parse(LoopGenerateWithHeader("; i < 4; i++"));

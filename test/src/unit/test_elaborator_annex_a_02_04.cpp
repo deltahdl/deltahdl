@@ -232,7 +232,7 @@ TEST(DeclarationAssignmentElaboration, ShallowCopyOfNoHandleIsReported) {
       "  C e = new x;\n"
       "  initial begin\n"
       "    C b;\n"
-      "    C d = new y;\n"
+      "    automatic C d = new y;\n"
       "    b = new w;\n"
       "    b = new W;\n"
       "    b = new P;\n"

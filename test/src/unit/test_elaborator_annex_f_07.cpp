@@ -7,7 +7,9 @@
 
 #include "common/diagnostic.h"
 #include "elaborator/property_rewrite.h"
+#include "fixture_diagnosed.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_module.h"
 
@@ -216,8 +218,8 @@ std::vector<std::string> WorkedExample(const std::string& implication,
   return {p1, p2, p3};
 }
 
-std::vector<Diagnostic> Diagnose(const std::vector<std::string>& lines,
-                                 const std::string& prefix = "") {
+HandedOverDiagnostics Diagnose(const std::vector<std::string>& lines,
+                               const std::string& prefix = "") {
   std::string src = prefix;
   src += "module m(input logic a, b, c, d);\n";
   for (const auto& line : lines) {
@@ -228,16 +230,17 @@ std::vector<Diagnostic> Diagnose(const std::vector<std::string>& lines,
   src += "endmodule\n";
   ElabFixture f;
   Elaborate(src, f);
-  return f.diag.Diagnostics();
+  return {f.diag, src};
 }
 
-std::string ErrorsOf(const std::vector<Diagnostic>& diags) {
+std::string ErrorsOf(const DiagnosticView& diags) {
   std::string out;
-  for (const auto& diag : diags) {
-    if (diag.severity != DiagSeverity::kError) continue;
-    out += std::to_string(diag.loc.line);
+  for (const size_t kIndex : diags.Matching([](const Diagnostic& diag) {
+         return diag.severity == DiagSeverity::kError;
+       })) {
+    out += std::to_string(diags[kIndex].loc.line);
     out += ": ";
-    out += diag.message;
+    out += diags[kIndex].message;
     out += '\n';
   }
   return out;
@@ -255,12 +258,8 @@ void ExpectReported(const std::vector<std::string>& lines,
       ReportedError(Diagnose(lines, prefix), message, line, "16.12.17"));
 }
 
-bool Mentions(const std::vector<Diagnostic>& diags,
-              const std::string& message) {
-  for (const auto& diag : diags) {
-    if (diag.message.find(message) != std::string::npos) return true;
-  }
-  return false;
+bool Mentions(const DiagnosticView& diags, const std::string& message) {
+  return FindMessage(diags, message) != nullptr;
 }
 
 TEST(RecursivePropertyActuals, AnActualOverModuleSignalsIsAccepted) {
@@ -360,6 +359,7 @@ TEST(RecursivePropertyDigraph, EveryPropertyOnAThreePropertyCycleIsRecursive) {
     EXPECT_TRUE(Mentions(diags, message)) << name;
   }
   EXPECT_FALSE(Mentions(diags, "\"top\" may not use disable iff"));
+  EXPECT_TRUE(Mentions(diags, "\"top\" nests disable iff clauses"));
 }
 
 TEST(RecursivePropertyDigraph, AnActualInstanceIsAnEdgeOfItsInstantiator) {

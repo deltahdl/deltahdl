@@ -60,6 +60,8 @@ TEST(CovergroupItemSyntax, ACrossListsItsItemsWithACommaBetweenEachTwo) {
   ExpectReportedAt(
       r, "a cross lists its items with one ',' between each two of them",
       {6, 7, 8}, {9, 10});
+  EXPECT_TRUE(ReportedError(
+      r.diags, "a cross shall list at least two coverage points", 10, "19.6"));
 }
 
 TEST(CovergroupItemSyntax, ACrossTakesNoDataType) {
@@ -113,6 +115,8 @@ TEST(CovergroupItemSyntax, TheEndOfTheFileIsNoTokenAfterAnItem) {
       "    coverpoint a");
   EXPECT_TRUE(
       ReportedError(r.diags, "expected 'endgroup', got EOF", 4, "19.3"));
+  EXPECT_TRUE(
+      ReportedError(r.diags, "expected 'endmodule', got EOF", 4, "23.2"));
   EXPECT_FALSE(ReportedError(r.diags, "a covergroup item is complete here", 4,
                              "A.2.11"));
 }

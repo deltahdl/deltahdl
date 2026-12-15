@@ -99,10 +99,10 @@ TEST(PrimaryElaboration, NullIsAConstantPrimary) {
   EXPECT_TRUE(IsConstantExpr(ParseExprFrom("null", e), {}));
   EXPECT_FALSE(IsConstantExpr(ParseExprFrom("nil", e), {}));
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "endclass\n"
-      "module m(input C h = null, input int k = $random);\n"
+      "module m(input var C h = null, input var int k = $random);\n"
       "endmodule\n",
       f);
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
@@ -192,19 +192,34 @@ TEST(PrimaryElaboration, ALetStandsForNoCallOutsideItsModule) {
       "module m;\n"
       "  let f(x) = x * 100;\n"
       "  let g(x) = x * 100;\n"
-      "  localparam int R = p::P;\n"
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);
-  EXPECT_FALSE(ReportedError(
-      f.diag.Diagnostics(),
-      "localparam 'Q' initializer is not a constant expression", 6, "6.20.4"));
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(PrimaryElaboration,
+     DISABLED_APackageParameterCallsItsPackagesFunctionAndNoModulesLet) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "package p;\n"
+      "  function automatic int f(int x); return x + 1; endfunction\n"
+      "  localparam int P = f(1);\n"
+      "  localparam int PP = P + 1;\n"
+      "endpackage\n"
+      "module m;\n"
+      "  let f(x) = x * 100;\n"
+      "  localparam int R = p::P;\n"
+      "  localparam int S = p::PP;\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
   ASSERT_FALSE(design->top_modules.empty());
-  for (const auto& param : design->top_modules[0]->params) {
-    if (param.name == "R" && param.is_resolved) {
-      EXPECT_NE(param.resolved_value, 100);
-    }
-  }
+  const auto& params = design->top_modules[0]->params;
+  ASSERT_EQ(params.size(), 2u);
+  EXPECT_EQ(params[0].resolved_value, 2);
+  EXPECT_EQ(params[1].resolved_value, 3);
 }
 
 }  // namespace

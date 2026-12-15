@@ -1,11 +1,14 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "fixture_diagnosed.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -165,23 +168,24 @@ std::string Instance(const Substitution& sub, Binding binding,
   return out;
 }
 
-std::vector<Diagnostic> DiagnoseModule(const std::string& items) {
+HandedOverDiagnostics DiagnoseModule(const std::string& items) {
   std::string src = "module m;\n";
   src += kSignals;
   src += items;
   src += "endmodule\n";
   ElabFixture f;
   Elaborate(src, f);
-  return f.diag.Diagnostics();
+  return {f.diag, src};
 }
 
-std::string ErrorsOf(const std::vector<Diagnostic>& diags) {
+std::string ErrorsOf(const DiagnosticView& diags) {
   std::string out;
-  for (const auto& diag : diags) {
-    if (diag.severity != DiagSeverity::kError) continue;
-    out += std::to_string(diag.loc.line);
+  for (const size_t kIndex : diags.Matching([](const Diagnostic& diag) {
+         return diag.severity == DiagSeverity::kError;
+       })) {
+    out += std::to_string(diags[kIndex].loc.line);
     out += ": ";
-    out += diag.message;
+    out += diags[kIndex].message;
     out += '\n';
   }
   return out;
@@ -382,10 +386,10 @@ std::string InPackage(const char* actual) {
   return src;
 }
 
-std::vector<Diagnostic> DiagnoseSource(const std::string& src) {
+HandedOverDiagnostics DiagnoseSource(const std::string& src) {
   ElabFixture f;
   Elaborate(src, f);
-  return f.diag.Diagnostics();
+  return {f.diag, src};
 }
 
 TEST(FlattenedSequence, DISABLED_AnIllegalSubstitutionIsReportedInEachPlace) {
