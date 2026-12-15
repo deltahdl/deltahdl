@@ -520,29 +520,6 @@ TEST_F(VpiPutValueSim, ADelayIsPresentWhereAnyPartOfTheTimeIsNonzero) {
   EXPECT_EQ(vpi_put_value(h, &val, &zero, kFlags), nullptr);
 }
 
-TEST_F(VpiPutValueSim, ACancelFromAReadOnlySynchCallbackIsNoError) {
-  auto* var = sim_ctx_.CreateVariable("cn", 8);
-  var->value = MakeLogic4VecVal(arena_, 8, 1);
-  vpi_ctx_.Attach(sim_ctx_);
-  vpiHandle h = vpi_handle_by_name(VpiText("cn"), nullptr);
-  ASSERT_NE(h, nullptr);
-  s_vpi_value val = {};
-  val.format = vpiIntVal;
-  val.value.integer = 2;
-  s_vpi_time time = {};
-  time.type = vpiSimTime;
-  time.low = 3;
-  vpiHandle ev =
-      vpi_put_value(h, &val, &time, vpiTransportDelay + vpiReturnEvent);
-  ASSERT_NE(ev, nullptr);
-  vpi_ctx_.SetAtReadOnlySynchTime(true);
-
-  EXPECT_EQ(vpi_put_value(ev, nullptr, nullptr, vpiCancelEvent), nullptr);
-  const PLI_INT32 kCancelError = vpi_chk_error(nullptr);
-  EXPECT_EQ(kCancelError, 0);
-  EXPECT_EQ(vpi_get(vpiScheduled, ev), 0);
-}
-
 TEST_F(VpiPutValueSim, ReleaseOutsideARunClearsTheForce) {
   auto* var = sim_ctx_.CreateVariable("rr0", 8);
   var->value = MakeLogic4VecVal(arena_, 8, 0);

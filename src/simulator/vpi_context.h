@@ -193,11 +193,6 @@ class VpiContext {
 
   bool RoutineIsUnavailableNow(VpiRoutine routine);
 
-  void SetAtReadOnlySynchTime(bool at_read_only) {
-    at_read_only_synch_time_ = at_read_only;
-  }
-  bool AtReadOnlySynchTime() const { return at_read_only_synch_time_; }
-
   void EnterApplicationRoutine() { ++control_.routines_running; }
   void LeaveApplicationRoutine();
   void NoteInteractiveScope(VpiHandle scope);

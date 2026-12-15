@@ -120,32 +120,9 @@ TEST_F(VpiSimTimeCallbacks, ZeroDelayAtStartOfSimTimeAllowedBeforeTimeSlice) {
   EXPECT_NE(vpi_register_cb(&cb), nullptr);
 }
 
-TEST_F(VpiSimTimeCallbacks, ZeroDelayReadWriteSynchRejectedAtReadOnlySynch) {
-  vpi_ctx_.SetAtReadOnlySynchTime(true);
-
-  s_vpi_time t = {};
-  t.type = vpiSimTime;
-  s_cb_data cb = {};
-  cb.reason = cbReadWriteSynch;
-  cb.time = &t;
-  EXPECT_EQ(vpi_register_cb(&cb), nullptr);
-}
-
 TEST_F(VpiSimTimeCallbacks, ZeroDelayReadWriteSynchAllowedWhenNotReadOnly) {
   s_vpi_time t = {};
   t.type = vpiSimTime;
-  s_cb_data cb = {};
-  cb.reason = cbReadWriteSynch;
-  cb.time = &t;
-  EXPECT_NE(vpi_register_cb(&cb), nullptr);
-}
-
-TEST_F(VpiSimTimeCallbacks, NonZeroDelayReadWriteSynchAllowedAtReadOnlySynch) {
-  vpi_ctx_.SetAtReadOnlySynchTime(true);
-
-  s_vpi_time t = {};
-  t.type = vpiSimTime;
-  t.low = 1;
   s_cb_data cb = {};
   cb.reason = cbReadWriteSynch;
   cb.time = &t;

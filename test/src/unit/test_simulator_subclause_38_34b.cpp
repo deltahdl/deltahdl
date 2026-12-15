@@ -92,6 +92,40 @@ TEST_F(PutsOfARun, ACancelledPutNeverTakesEffect) {
   EXPECT_EQ(IntOf("top.v_at5"), 0);
 }
 
+vpiHandle& EventToCancel() {
+  static vpiHandle event = nullptr;
+  return event;
+}
+
+PLI_INT32 scheduled_before_the_cancel = -1;
+PLI_INT32 error_of_the_cancel = -1;
+
+PLI_INT32 CancelFromReadOnlySynch(p_cb_data) {
+  scheduled_before_the_cancel = vpi_get(vpiScheduled, EventToCancel());
+  vpi_put_value(EventToCancel(), nullptr, nullptr, vpiCancelEvent);
+  error_of_the_cancel = vpi_chk_error(nullptr);
+  return 0;
+}
+
+TEST_F(PutsOfARun, ACancelFromAReadOnlySynchCallbackIsNoError) {
+  scheduled_before_the_cancel = -1;
+  error_of_the_cancel = -1;
+  Putter() = [] {
+    EventToCancel() = PutInt("top.v", 7, vpiTransportDelay + vpiReturnEvent, 2);
+    s_vpi_time now = {};
+    now.type = vpiSimTime;
+    s_cb_data data = {};
+    data.reason = cbReadOnlySynch;
+    data.cb_rtn = &CancelFromReadOnlySynch;
+    data.time = &now;
+    vpi_release_handle(vpi_register_cb(&data));
+  };
+  Run(kDelayedPut);
+  EXPECT_EQ(scheduled_before_the_cancel, 1);
+  EXPECT_EQ(error_of_the_cancel, 0);
+  EXPECT_EQ(IntOf("top.v_at5"), 0);
+}
+
 int& ReleasedValue() {
   static int released = -1;
   return released;
