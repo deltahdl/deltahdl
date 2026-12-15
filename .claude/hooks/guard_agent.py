@@ -17,9 +17,14 @@ GIT_GLOBALS = {"--no-pager", "-P", "--no-optional-locks", "--literal-pathspecs"}
 GIT_READS = {"blame", "cat-file", "describe", "diff", "for-each-ref", "grep", "log", "ls-files", "ls-tree",
              "merge-base", "name-rev", "rev-list", "rev-parse", "shortlog", "show"}
 GIT_WRITES = ("--output", "-O", "--open-files-in-pager")
+GIT_GREP_VALUED = "ABCefm"
 GH_READS = {"issue": {"view", "list", "status"}, "pr": {"view", "list", "diff", "checks", "status"},
             "run": {"view", "list"}, "repo": {"view"}, "release": {"view", "list"}, "label": {"list"}}
-GH_API_WRITES = ("-f", "-F", "--field", "--raw-field", "--input")
+GH_VALUED = "qtRLslaASBHjeubm"
+GH_API_WRITES = {"f", "F", "--field", "--raw-field", "--input"}
+GH_API_VALUED = "FHfqXpt"
+SORT_WRITES = ("--output", "--compress-program")
+RG_RUNS = ("--pre", "--hostname-bin")
 LRM_READS = {"show", "search"}
 QUIET = "/dev/null"
 WRAPPERS = {"env", "sudo", "command", "time", "nohup", "nice", "exec", "builtin"}
@@ -27,13 +32,24 @@ HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n\2[ \t]*(?:\n|$
 OPAQUE_TEXT = ("$(", "`", ">(", "<(")
 
 
+def shortened(word, options):
+    name = word.partition("=")[0]
+    return len(name) > 2 and any(option.startswith(name) for option in options if option.startswith("--"))
+
+
+def letters(word, valued):
+    if not word.startswith("-") or word.startswith("--"):
+        return ""
+    end = next((at for at, letter in enumerate(word) if letter in valued), len(word))
+    return word[1:end + 1]
+
+
 def option_problem(name, words):
     if name == "find" and FIND_WRITES & set(words):
         return "find with an action that runs or writes"
-    if name == "sort" and any(word.startswith(("--output", "--compress-program")) or (word[:2] != "--" and word.startswith("-") and "o" in word)
-                              for word in words):
+    if name == "sort" and any(word.startswith(SORT_WRITES) or shortened(word, SORT_WRITES) or "o" in letters(word, "") for word in words):
         return "sort with an output file"
-    if name == "rg" and any(word.startswith("--pre") for word in words):
+    if name == "rg" and any(word.startswith(RG_RUNS) for word in words):
         return "rg with a preprocessor command"
     if name == "uniq" and len([word for word in words if not word.startswith("-")]) > 1:
         return "uniq with an output file"
@@ -50,14 +66,15 @@ def git_problem(words):
             return f"git {option}"
     if not rest or rest[0] not in GIT_READS:
         return "git " + (rest[0] if rest else "with no subcommand")
-    writing = [word for word in rest[1:] if word.startswith(GIT_WRITES)]
+    writing = [word for word in rest[1:] if word.startswith(GIT_WRITES) or shortened(word, GIT_WRITES)
+               or rest[0] == "grep" and "O" in letters(word, GIT_GREP_VALUED)]
     return f"git {rest[0]} {writing[0]}" if writing else None
 
 
 def gh_problem(words):
     if words and words[0] == "api":
         return gh_api_problem(words[1:])
-    if {"--web", "-w"} & set(words):
+    if any(word.partition("=")[0] == "--web" or "w" in letters(word, GH_VALUED) for word in words):
         return "gh with --web"
     if words and words[0] == "search":
         return None
@@ -68,14 +85,15 @@ def gh_problem(words):
 
 def gh_api_problem(words):
     for index, word in enumerate(words):
-        if word in GH_API_WRITES or word.startswith(tuple(option + "=" for option in GH_API_WRITES)):
+        name, equals, value = word.partition("=")
+        read = letters(word, GH_API_VALUED)
+        if {name, read[-1:]} & GH_API_WRITES:
             return f"gh api {word}"
-        if word in ("-X", "--method"):
-            method = words[index + 1] if index + 1 < len(words) else ""
-        elif word.startswith(("-X", "--method=")):
-            method = word.split("=", 1)[1] if "=" in word else word[2:]
-        else:
+        if read[-1:] == "X":
+            equals = value = word[len(read) + 1:].removeprefix("=")
+        elif name != "--method":
             continue
+        method = value if equals else "".join(words[index + 1:index + 2])
         if method.upper() != "GET":
             return f"gh api {word} {method}".rstrip()
     return None

@@ -62,6 +62,28 @@ def test_an_agent_may_start_a_reading_program_through_another(command):
     assert guard_agent.bash_problems(command) == []
 
 
+@pytest.mark.parametrize("command", [
+    "gh api x -iq .f", "gh api x -q.f", "gh api x -qX", "gh api x -iXGET", "gh api x -X=GET", "gh api x -iX get", "gh api x -H Accept:f", "gh api x -HF",
+    "gh issue view 5 -c", "gh issue view 5 -q.w", "gh issue list -lweb", "gh issue view 5 --jq .w",
+    "git grep -n foo", "git grep -eO foo", "git grep -nA2 O", "git log --oneline", "git log -SOther", "git ls-files --others", "git log -- out",
+    "sort -rn a", "sort --check a", "sort --reverse a", "sort --key=2 a", "rg -n x", "rg --heading x", "git grep -e -- x",
+])
+def test_an_option_that_only_looks_like_one_that_writes_is_allowed(command):
+    assert guard_agent.bash_problems(command) == []
+
+
+@pytest.mark.parametrize("command", [
+    "gh api x -fa=b", "gh api x -Fa=b", "gh api x -if a=b", "gh api x -iFa=b", "gh api x -iXPOST", "gh api x -iX POST", "gh api x -X=POST",
+    "gh api x -XPATCH", "gh api graphql -fquery=x", "gh issue view 5 -cw", "gh issue view 5 -wc", "gh issue view 5 --web=true", "gh pr list -dw",
+    "git grep --open=cat x", "git grep --open-files=cat x", "git grep --op x", "git grep -nOcat x", "git grep -lO x", "git grep -Ocat x",
+    "git diff --outp=x", "git log --out x", "git shortlog --outp=x",
+    "sort --outputb a", "sort --out=b a", "sort --outp b a", "sort --o b a", "sort --comp=cat a", "sort --compress=cat a", "sort -ro b a", "sort -rob a",
+    "rg --hostname-bin=x y", "rg --hostname-bin x y", "rg --pre=x y",
+])
+def test_an_option_that_writes_is_refused_however_it_is_spelled(command):
+    assert guard_agent.bash_problems(command) != []
+
+
 @pytest.mark.parametrize(("command", "expected"), [
     ("env -u grep rm x", ["env -u", "rm"]),
     ("env -u X rm x", ["env -u", "rm"]),
