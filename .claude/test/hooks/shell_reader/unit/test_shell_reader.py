@@ -5,12 +5,16 @@ import pytest
 import shell_reader
 
 
-def words(command):
+def words(command: str) -> list[str]:
     return [str(token) for token in shell_reader.read(command)]
 
 
-def nested(command):
-    return [[str(word) for word in inner] for token in shell_reader.read(command) for inner in token.nested]
+def nested(command: str) -> list[list[str]]:
+    return [
+        [str(word) for word in inner]
+        for token in shell_reader.read(command)
+        for inner in token.nested
+    ]
 
 
 @pytest.mark.parametrize(("command", "expected"), [
@@ -30,7 +34,7 @@ def nested(command):
     ("echo $'it\\'s'", ["echo", "it's"]),
     ('echo $"a b"', ["echo", "a b"]),
 ])
-def test_words_are_split_as_the_shell_splits_them(command, expected):
+def test_words_are_split_as_the_shell_splits_them(command: str, expected: list[str]) -> None:
     assert words(command) == expected
 
 
@@ -41,7 +45,9 @@ def test_words_are_split_as_the_shell_splits_them(command, expected):
     ("echo ${x#y}; ls", ["echo", "${x#y}", ";", "ls"]),
     ("echo $#; ls", ["echo", "$#", ";", "ls"]),
 ])
-def test_a_comment_starts_only_at_a_hash_that_starts_a_word(command, expected):
+def test_a_comment_starts_only_at_a_hash_that_starts_a_word(
+    command: str, expected: list[str]
+) -> None:
     assert words(command) == expected
 
 
@@ -57,11 +63,11 @@ def test_a_comment_starts_only_at_a_hash_that_starts_a_word(command, expected):
     ("a <& f", ["a", "<", "f"]),
     ("a '>' f", ["a", ">", "f"]),
 ])
-def test_operators_stand_alone(command, expected):
+def test_operators_stand_alone(command: str, expected: list[str]) -> None:
     assert words(command) == expected
 
 
-def test_a_quoted_symbol_is_a_word_and_not_an_operator():
+def test_a_quoted_symbol_is_a_word_and_not_an_operator() -> None:
     assert not isinstance(shell_reader.read("grep '>' f")[1], shell_reader.Operator)
 
 
@@ -81,32 +87,44 @@ def test_a_quoted_symbol_is_a_word_and_not_an_operator():
     ("echo $((1 + 2))", "$()"),
     ("cat <(date)", "/dev/fd/63"),
 ])
-def test_an_expansion_keeps_a_mark_of_what_it_was(command, expected):
+def test_an_expansion_keeps_a_mark_of_what_it_was(command: str, expected: str) -> None:
     assert words(command)[1] == expected
 
 
-@pytest.mark.parametrize(("command", "expected"), [
-    ("echo $(rm x)", [["rm", "x"]]),
-    ('echo "$(rm x)"', [["rm", "x"]]),
-    ("echo `rm x`", [["rm", "x"]]),
-    ('echo "`rm \\"x\\"`"', [["rm", "x"]]),
-    ("echo `echo \\\\a`", [["echo", "a"]]),
-    ("echo `echo \\a`", [["echo", "a"]]),
-    ("cat <(rm x)", [["rm", "x"]]),
-    ("echo ${y:-$(rm x)}", [["rm", "x"]]),
-    ("echo $((1 + $(rm x)))", [["rm", "x"]]),
-    ("((y = $(rm x)))", [["rm", "x"]]),
-    ("echo $( (rm x) )", [["(", "rm", "x", ")"]]),
-    ("echo $((rm x); ls)", [["(", "rm", "x", ")", ";", "ls"]]),
-    ("echo $(case a in a) rm x;; esac)", [["case", "a", "in", "a", ";", "rm", "x", ";;", "esac"]]),
-    ("cat <<EOF\n$(rm x) \\$(ls)\nEOF", [["rm", "x"]]),
-    ("echo $( (case a in a) rm x;; esac) )", [["(", "case", "a", "in", "a", ";", "rm", "x", ";;", "esac", ")"]]),
-    ("cat <<'EOF'\n$(rm x)\nEOF", []),
-    ("cat <<EOF\n\\$$(rm x)\nEOF", [["rm", "x"]]),
-    ("echo $(case a in a) ls;; b) rm x;; esac)", [["case", "a", "in", "a", ";", "ls", ";;", "b", ";", "rm", "x", ";;", "esac"]]),
-    ("echo '$(rm x)'", []),
-])
-def test_a_nested_command_is_read_as_words_too(command, expected):
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("echo $(rm x)", [["rm", "x"]]),
+        ('echo "$(rm x)"', [["rm", "x"]]),
+        ("echo `rm x`", [["rm", "x"]]),
+        ('echo "`rm \\"x\\"`"', [["rm", "x"]]),
+        ("echo `echo \\\\a`", [["echo", "a"]]),
+        ("echo `echo \\a`", [["echo", "a"]]),
+        ("cat <(rm x)", [["rm", "x"]]),
+        ("echo ${y:-$(rm x)}", [["rm", "x"]]),
+        ("echo $((1 + $(rm x)))", [["rm", "x"]]),
+        ("((y = $(rm x)))", [["rm", "x"]]),
+        ("echo $( (rm x) )", [["(", "rm", "x", ")"]]),
+        ("echo $((rm x); ls)", [["(", "rm", "x", ")", ";", "ls"]]),
+        (
+            "echo $(case a in a) rm x;; esac)",
+            [["case", "a", "in", "a", ";", "rm", "x", ";;", "esac"]],
+        ),
+        ("cat <<EOF\n$(rm x) \\$(ls)\nEOF", [["rm", "x"]]),
+        (
+            "echo $( (case a in a) rm x;; esac) )",
+            [["(", "case", "a", "in", "a", ";", "rm", "x", ";;", "esac", ")"]],
+        ),
+        ("cat <<'EOF'\n$(rm x)\nEOF", []),
+        ("cat <<EOF\n\\$$(rm x)\nEOF", [["rm", "x"]]),
+        (
+            "echo $(case a in a) ls;; b) rm x;; esac)",
+            [["case", "a", "in", "a", ";", "ls", ";;", "b", ";", "rm", "x", ";;", "esac"]],
+        ),
+        ("echo '$(rm x)'", []),
+    ],
+)
+def test_a_nested_command_is_read_as_words_too(command: str, expected: list[list[str]]) -> None:
     assert nested(command) == expected
 
 
@@ -116,7 +134,9 @@ def test_a_nested_command_is_read_as_words_too(command, expected):
     ("((ls); pwd)", ["(", "(", "ls", ")", ";", "pwd", ")"]),
     ("((ls)", ["(", "(", "ls", ")"]),
 ])
-def test_double_parentheses_are_arithmetic_only_when_they_close_together(command, expected):
+def test_double_parentheses_are_arithmetic_only_when_they_close_together(
+    command: str, expected: list[str]
+) -> None:
     assert words(command) == expected
 
 
@@ -125,42 +145,67 @@ def test_double_parentheses_are_arithmetic_only_when_they_close_together(command
     ("cat <<-EOF\n\ta\n\tEOF\nls", "\ta\n"),
     ("echo $(cat <<EOF\na\nEOF)", "a\n"),
 ])
-def test_a_heredoc_keeps_its_body(command, expected):
+def test_a_heredoc_keeps_its_body(command: str, expected: str) -> None:
     tokens = shell_reader.read(command)
     inner = tokens[1].nested[0] if tokens[1].nested else tokens
     assert inner[2].body == expected
 
 
-@pytest.mark.parametrize("command", [
-    "echo 'a", 'echo "a', "echo $'a", "echo $(ls", "echo `ls", "echo ${D", "echo a\\", "echo ${ ls; }",
-    "cat <<EOF\na", "echo $(cat <<EOF)", "echo $((1 + 2",
-])
-def test_a_command_that_never_closes_is_an_error(command):
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo 'a",
+        'echo "a',
+        "echo $'a",
+        "echo $(ls",
+        "echo `ls",
+        "echo ${D",
+        "echo a\\",
+        "echo ${ ls; }",
+        "cat <<EOF\na",
+        "echo $(cat <<EOF)",
+        "echo $((1 + 2",
+    ],
+)
+def test_a_command_that_never_closes_is_an_error(command: str) -> None:
     with pytest.raises(ValueError):
         shell_reader.read(command)
 
 
-def test_the_words_before_an_error_are_kept():
+def test_the_words_before_an_error_are_kept() -> None:
     reader = shell_reader.Reader("rm x; echo 'a")
     with contextlib.suppress(ValueError):
         reader.tokens()
     assert [str(token) for token in reader.outer] == ["rm", "x", ";", "echo"]
 
 
-@pytest.mark.parametrize(("command", "expected"), [
-    ("cd ''", True), ('cd ""', True), ("cd $'a'", True), ('cd $"a"', True), ("cd a'b'", True), ("cd a", False), ("cd $D", False),
-])
-def test_a_word_knows_whether_any_of_it_was_quoted(command, expected):
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("cd ''", True),
+        ('cd ""', True),
+        ("cd $'a'", True),
+        ('cd $"a"', True),
+        ("cd a'b'", True),
+        ("cd a", False),
+        ("cd $D", False),
+    ],
+)
+def test_a_word_knows_whether_any_of_it_was_quoted(command: str, expected: bool) -> None:
     assert shell_reader.read(command)[1].quoted is expected
 
 
-def test_items_are_the_commands_and_the_separators_between_them():
+def test_items_are_the_commands_and_the_separators_between_them() -> None:
     assert list(shell_reader.items(shell_reader.read("a b; c"))) == [["a", "b"], ";", ["c"]]
 
 
-def test_redirects_are_told_from_arguments():
-    assert shell_reader.split_redirects(shell_reader.read("a b > c < d")) == (["a", "b"], ["c"], [("<", "d")])
+def test_redirects_are_told_from_arguments() -> None:
+    assert shell_reader.split_redirects(shell_reader.read("a b > c < d")) == (
+        ["a", "b"],
+        ["c"],
+        [("<", "d")],
+    )
 
 
-def test_a_redirect_with_no_file_after_it_names_an_empty_one():
+def test_a_redirect_with_no_file_after_it_names_an_empty_one() -> None:
     assert shell_reader.split_redirects(shell_reader.read("a >")) == (["a"], [""], [])

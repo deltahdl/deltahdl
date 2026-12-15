@@ -29,11 +29,11 @@ import comments
     ("a.yml", "key: value\n", set()),
     ("README.md", "# A title\n", set()),
 ])
-def test_the_lines_holding_a_comment_are_found(path, text, expected):
+def test_the_lines_holding_a_comment_are_found(path: str, text: str, expected: set[int]) -> None:
     assert comments.comment_lines(path, text) == expected
 
 
 @pytest.mark.parametrize("text", ["a = (\n", "if a:\n  b\n c\n"])
-def test_python_that_cannot_be_read_is_an_error(text):
+def test_python_that_cannot_be_read_is_an_error(text: str) -> None:
     with pytest.raises(comments.Unreadable):
         comments.comment_lines("a.py", text)

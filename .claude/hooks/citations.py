@@ -1,9 +1,14 @@
 import json
 import re
 import sys
+from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import Any
 
 import rules
+
+Clause = tuple[str, str]
+Entry = tuple[str, str | None, set[int], str]
 
 LRM_SCRIPT = "python3 .claude/scripts/lrm.py"
 CACHE = Path.home() / ".cache" / "deltahdl-lrm"
@@ -14,7 +19,10 @@ SHOWN_LIMIT = 25000
 DEFAULT_DOC = "1800-2023"
 UVM_DOC = "1800.2-2020"
 UVM_BEFORE = re.compile(r"(?:\b1800\.2(?:-2020)?|\bUVM)\s*$")
-CITE_FORM = "A plain § citation means IEEE 1800-2023; a 1800.2-2020 clause is cited as 1800.2-2020 §N or UVM §N."
+CITE_FORM = (
+    "A plain § citation means IEEE 1800-2023; a 1800.2-2020 clause is cited as 1800.2-2020 §N or"
+    " UVM §N."
+)
 MARKER = re.compile(r"^\[lrm-read (\S+) (\S+) part (\d+)/(\d+) lines (\d+)\]$", re.M)
 WORK_MARKER = re.compile(r"^\[lrm-work (\S+) (\S+)\]$", re.M)
 NONE_MARKER = re.compile(r"^\[lrm-work-none\] (.+)$", re.M)
@@ -22,79 +30,104 @@ NO_CLAUSE_LINE = re.compile(r"^No clause: (.+)$", re.M)
 SECTION = re.compile(r"§\s?((?:\d+|[A-Z])(?:\.\d+)*)")
 ANNEX = re.compile(r"\bAnnex ([A-Z](?:\.\d+)*)\b")
 BARE = re.compile(
-    r"(?:\(|\b(?:under|per|see|in|of|by|from|and|or|subclause|clause)\s+)(\d{1,2}(?:\.\d{1,3}){1,4})(?![\d.]*\d)",
+    r"(?:\(|\b(?:under|per|see|in|of|by|from|and|or|subclause|clause)\s+)"
+    r"(\d{1,2}(?:\.\d{1,3}){1,4})(?![\d.]*\d)",
     re.I,
 )
 SUBCLAUSE_ARG = re.compile(r'Subclause\("([^"]+)"\)')
 NORMATIVE = re.compile(
-    r"\b(shall|illegal|legal|forbids?|forbidden|permits?|permitted|is an error|mandatory|the (?:standard|LRM)(?!-)|IEEE 1800)\b",
+    r"\b(shall|illegal|legal|forbids?|forbidden|permits?|permitted|is an error|mandatory|"
+    r"the (?:standard|LRM)(?!-)|IEEE 1800)\b",
     re.I,
 )
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n\s*(?:[-*]|\d+\.)\s+|\n{2,}")
 CODE_SPAN = re.compile(r"`[^`\n]*`")
 BLOCK_END = re.compile(r"\n\s*\n|\n(?=\s*(?:[-*]|\d+\.)\s)")
-SUBJECT = re.compile(r"\bdeltahdl\b|`[^`\n]*`|\b[A-Z]\w+\.(?:DISABLED_)?[A-Z]\w+\b|\bsrc/|\btest/", re.I)
+SUBJECT = re.compile(
+    r"\bdeltahdl\b|`[^`\n]*`|\b[A-Z]\w+\.(?:DISABLED_)?[A-Z]\w+\b|\bsrc/|\btest/", re.I
+)
 BEHAVIOUR = re.compile(
-    r"\b(?:fails?|failed|failing|pass(?:es|ed)|prints?|printed|reads?|gives?|gave|returns?|returned|expected|due|"
-    r"taken as|takes?|treats?|treated|ignores?|ignored|accepts?|accepted|rejects?|rejected|refuses?|refused|"
-    r"reports?|reported|stores?|stored|fills?|filled|copies|copied|places?|placed|pads?|padded|drops?|dropped|"
-    r"evaluates?|evaluated|expands?|expanded|appends?|appended|matches|matched|keeps?|kept|leaves|"
-    r"creates?|created|writes?|wrote|finds?|found|resolves?|resolved|sets?|holds?|held|lands?|"
-    r"looks?|looked|uses?|used|binds?|bound|records?|recorded|registers?|registered|checks?|checked|"
-    r"counts?|counted|assigns?|assigned|builds?|built|walks?|walked|expects?)\b",
+    r"\b(?:fails?|failed|failing|pass(?:es|ed)|prints?|printed|reads?|gives?|gave|returns?|"
+    r"returned|expected|due|taken as|takes?|treats?|treated|ignores?|ignored|accepts?|accepted|"
+    r"rejects?|rejected|refuses?|refused|reports?|reported|stores?|stored|fills?|filled|copies|"
+    r"copied|places?|placed|pads?|padded|drops?|dropped|evaluates?|evaluated|expands?|expanded|"
+    r"appends?|appended|matches|matched|keeps?|kept|leaves|creates?|created|writes?|wrote|finds?|"
+    r"found|resolves?|resolved|sets?|holds?|held|lands?|looks?|looked|uses?|used|binds?|bound|"
+    r"records?|recorded|registers?|registered|checks?|checked|counts?|counted|assigns?|assigned|"
+    r"builds?|built|walks?|walked|expects?)\b",
     re.I,
 )
 REQUIREMENT = re.compile(
-    r"\b(?:requires?|required|requiring|forbids?|forbidden|allows?|allowed|permits?|permitted|demands?|"
-    r"asks? for|says?|states?|defines?|makes?|bars?|is due|are due)\b",
+    r"\b(?:requires?|required|requiring|forbids?|forbidden|allows?|allowed|permits?|permitted|"
+    r"demands?|asks? for|says?|states?|defines?|makes?|bars?|is due|are due)\b",
     re.I,
 )
 VERDICT = re.compile(
-    r"\b(?:meets?|met|breaks?|broke|broken|violates?|violated|conforms?|conformed|satisf(?:y|ies|ied)|contrary|"
-    r"goes against|went against|go against|untested|to be seen)\b"
-    r"|\bas (?:§\s?[\w.]+|it|that clause|the clause|the subclause) (?:requires|asks for|allows|permits)\b"
-    r"|\b(?:where|while|whereas|instead of)\b[^.]{0,160}\b(?:requires?|forbids?|allows?|is due|are due)\b",
+    r"\b(?:meets?|met|breaks?|broke|broken|violates?|violated|conforms?|conformed|"
+    r"satisf(?:y|ies|ied)|contrary|goes against|went against|go against|untested|to be seen)\b"
+    r"|\bas (?:§\s?[\w.]+|it|that clause|the clause|the subclause) "
+    r"(?:requires|asks for|allows|permits)\b"
+    r"|\b(?:where|while|whereas|instead of)\b[^.]{0,160}"
+    r"\b(?:requires?|forbids?|allows?|is due|are due)\b",
     re.I,
 )
 STANDARD_SUBJECT = re.compile(r"^(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?\s*(?:§|Annex [A-Z]|IEEE 1800)")
 DELTAHDL_SUBJECT = re.compile(r"\bdeltahdl\b|\b[A-Z]\w+\.(?:DISABLED_)?[A-Z]\w+\b|\bsrc/|\btest/")
 CLAUSE_REF = r"(?:§\s?(?:\d+|[A-Z])(?:\.\d+)*|Annex [A-Z](?:\.\d+)*)(?:\s*\([a-z]\))?"
 LABEL = re.compile(
-    rf"^(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?\s*{CLAUSE_REF}(?:\s*(?:,|and|&)\s*(?:{CLAUSE_REF}|[\d.]+(?:\s*\([a-z]\))?))*"
+    rf"^(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?\s*{CLAUSE_REF}"
+    rf"(?:\s*(?:,|and|&)\s*(?:{CLAUSE_REF}|[\d.]+(?:\s*\([a-z]\))?))*"
     r"\s*(?:\*\*)?\s*:"
 )
 TOOLING = re.compile(
-    r"\.claude/|\bhooks?\b|\bmemor(?:y|ies)\b|\breminders?\b|\bcron\b|task list|judge_run|push_state|lrm\.py|settings\.json|"
+    r"\.claude/|\bhooks?\b|\bmemor(?:y|ies)\b|\breminders?\b|\bcron\b|task list|judge_run|"
+    r"push_state|lrm\.py|settings\.json|"
     r"clang-tidy|clang-format|llvm-cov|include-cleaner|coverage gate",
     re.I,
 )
 
 
-def ledger_path(data):
+def ledger_path(data: rules.Event) -> Path | None:
     stamps = rules.stamp_dir(data)
     return stamps / LEDGER if stamps is not None else None
 
 
-def known_clauses():
-    known = {}
+def known_clauses() -> dict[str, set[str]]:
+    known: dict[str, set[str]] = {}
     for path in CACHE.glob("*.index.json"):
         known[path.name.removesuffix(".index.json")] = set(json.loads(path.read_text()))
     return known
 
 
-def read_clauses(data):
+def read_clauses(data: rules.Event) -> set[Clause]:
     path = ledger_path(data)
     if path is None or not path.is_file():
         return set()
-    parts = {}
+    parts: dict[tuple[str, str, int], set[int]] = {}
     for line in path.read_text().splitlines():
         fields = line.split()
         if len(fields) == 4:
             parts.setdefault((fields[0], fields[1], int(fields[3])), set()).add(int(fields[2]))
-    return {(doc, clause) for (doc, clause, total), seen in parts.items() if seen >= set(range(1, total + 1))}
+    return {
+        (doc, clause)
+        for (doc, clause, total), seen in parts.items()
+        if seen >= set(range(1, total + 1))
+    }
 
 
-def record(data, output):
+def shown_whole(lines: Sequence[str], marker: Sequence[str]) -> bool:
+    doc, clause, part, total, count = marker
+    end = lines.index(f"[lrm-read {doc} {clause} part {part}/{total} lines {count}]")
+    header = f"=== IEEE {doc} §{clause} "
+    starts = [
+        n
+        for n in range(end)
+        if lines[n].startswith(header) and f"(part {part} of {total})" in lines[n]
+    ]
+    return bool(starts) and end - starts[-1] - 1 >= int(count)
+
+
+def record(data: rules.Event, output: str) -> list[str]:
     path = ledger_path(data)
     found = MARKER.findall(output)
     if path is None or not found:
@@ -105,79 +138,83 @@ def record(data, output):
             "show one clause, or one part, per call."
         ]
     lines = output.splitlines()
-    whole = []
-    for doc, clause, part, total, count in found:
-        header = f"=== IEEE {doc} §{clause} "
-        marker = f"[lrm-read {doc} {clause} part {part}/{total} lines {count}]"
-        end = lines.index(marker)
-        starts = [n for n in range(end) if lines[n].startswith(header) and f"(part {part} of {total})" in lines[n]]
-        if starts and end - starts[-1] - 1 >= int(count):
-            whole.append((doc, clause, part, total))
+    whole = [marker for marker in found if shown_whole(lines, marker)]
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as ledger:
-        for doc, clause, part, total in whole:
-            ledger.write(f"{doc} {clause} {part} {total}\n")
+        ledger.writelines(
+            f"{doc} {clause} {part} {total}\n" for doc, clause, part, total, _ in whole
+        )
     if len(whole) < len(found):
-        return ["Part of that lrm.py output was cut, so only the parts shown whole count as read: show without head, tail or grep."]
+        return [
+            "Part of that lrm.py output was cut, so only the parts shown whole count as read: show"
+            " without head, tail or grep."
+        ]
     return []
 
 
-def work_path(data):
+def work_path(data: rules.Event) -> Path | None:
     stamps = rules.stamp_dir(data)
     return stamps / WORK if stamps is not None else None
 
 
-def work_items(data):
+def work_items(data: rules.Event) -> Any:
     path = work_path(data)
     if path is None or not path.is_file():
         return None
     return json.loads(path.read_text())
 
 
-def declared(data):
+def declared(data: rules.Event) -> set[Clause]:
     items = work_items(data)
     if items is None or isinstance(items, dict):
         return set()
-    return {(DEFAULT_DOC, item) if isinstance(item, str) else tuple(item) for item in items}
+    return {(DEFAULT_DOC, item) if isinstance(item, str) else (item[0], item[1]) for item in items}
 
 
-def none_reason(data):
+def none_reason(data: rules.Event) -> str | None:
     items = work_items(data)
-    return items.get("none") if isinstance(items, dict) else None
+    reason: str | None = items.get("none") if isinstance(items, dict) else None
+    return reason
 
 
-def clause_key(clause):
+def clause_key(clause: str) -> list[int]:
     return [int(part) if part.isdigit() else ord(part) - 1000 for part in clause.split(".")]
 
 
-def pair_key(pair):
+def pair_key(pair: Clause) -> tuple[bool, str, list[int]]:
     return (pair[0] != DEFAULT_DOC, pair[0], clause_key(pair[1]))
 
 
-def named(doc, clause):
+def named(doc: str, clause: str) -> str:
     return f"§{clause}" if doc == DEFAULT_DOC else f"{doc} §{clause}"
 
 
-def show_command(doc, clause):
-    return f"{LRM_SCRIPT} show {clause}" if doc == DEFAULT_DOC else f"{LRM_SCRIPT} --doc {doc} show {clause}"
+def show_command(doc: str, clause: str) -> str:
+    return (
+        f"{LRM_SCRIPT} show {clause}"
+        if doc == DEFAULT_DOC
+        else f"{LRM_SCRIPT} --doc {doc} show {clause}"
+    )
 
 
-def listed(pairs):
+def listed(pairs: Iterable[Clause]) -> str:
     return ", ".join(named(doc, clause) for doc, clause in sorted(pairs, key=pair_key))
 
 
-def record_work(data, output):
+def record_work(data: rules.Event, output: str) -> list[str]:
     path = work_path(data)
     nothing = NONE_MARKER.findall(output)
     if path is not None and nothing:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"none": nothing[-1].strip()}))
         return [
-            "Declared that the next change to src/, test/src/ or lib/cpp/ rests on no clause. Its commit carries the line "
-            f"'No clause: {nothing[-1].strip()}', and the commit is refused unless every difference in it is "
-            "mechanical: a local rename, a U suffix or unsigned cast on a bitwise or shift operand, a one-character "
-            "string becoming a char, whitespace, an #include line, the removal of a definition or gtest case nothing "
-            "names, or the deletion of a whole C++ file nothing kept names, with the build lines that name it."
+            "Declared that the next change to src/, test/src/ or lib/cpp/ rests on no clause. Its"
+            f" commit carries the line 'No clause: {nothing[-1].strip()}', and the commit is"
+            " refused unless every difference in it is mechanical: a local rename, a U suffix or"
+            " unsigned cast on a bitwise or shift operand, a one-character string becoming a char,"
+            " whitespace, an #include line, the removal of a definition or gtest case nothing"
+            " names, or the deletion of a whole C++ file nothing kept names, with the build lines"
+            " that name it."
         ]
     found = WORK_MARKER.findall(output)
     if path is None or not found:
@@ -185,10 +222,13 @@ def record_work(data, output):
     pairs = {(doc, clause) for doc, names in found for clause in names.split(",")}
     unread = pairs - read_clauses(data)
     if unread:
-        commands = "; ".join(show_command(doc, clause) for doc, clause in sorted(unread, key=pair_key))
+        commands = "; ".join(
+            show_command(doc, clause) for doc, clause in sorted(unread, key=pair_key)
+        )
         return [
-            f"Nothing is declared: {listed(unread)} has not been shown whole from its standard since the last "
-            f"compaction. Show it ({commands}), hold the change against its sentences, then declare again."
+            f"Nothing is declared: {listed(unread)} has not been shown whole from its standard"
+            f" since the last compaction. Show it ({commands}), hold the change against its"
+            " sentences, then declare again."
         ]
     redeclared = {doc for doc, _ in pairs}
     kept = {pair for pair in declared(data) if pair[0] not in redeclared}
@@ -196,56 +236,71 @@ def record_work(data, output):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(clauses))
     return [
-        f"Declared for the next change to src/, test/src/ or lib/cpp/: {listed(clauses)}. Every edit there is held "
-        f"against these sentences, and the change's commit cites each of them. {CITE_FORM}"
+        f"Declared for the next change to src/, test/src/ or lib/cpp/: {listed(clauses)}. Every"
+        " edit there is held against these sentences, and the change's commit cites each of them."
+        f" {CITE_FORM}"
     ]
 
 
-def change_problems(data, label):
+def change_problems(data: rules.Event, label: str) -> list[str]:
     if none_reason(data) is not None:
         return []
     clauses = declared(data)
     if not clauses:
         return [
-            f"{label} changes deltahdl, and no clause is declared for the change. Show each clause it is held "
-            f"against with {LRM_SCRIPT} show, check the change against its sentences, then declare them with "
-            f"{LRM_SCRIPT} work <clause> ...; a point no sentence settles is filed as 'needs decision' and left unchanged. "
-            f"A purely mechanical change that rests on no clause is declared with {LRM_SCRIPT} work --none \"<reason>\"."
+            f"{label} changes deltahdl, and no clause is declared for the change. Show each clause"
+            " it is held "
+            f"against with {LRM_SCRIPT} show, check the change against its sentences, then declare"
+            " them with "
+            f"{LRM_SCRIPT} work <clause> ...; a point no sentence settles is filed as 'needs"
+            " decision' and left unchanged. "
+            f"A purely mechanical change that rests on no clause is declared with {LRM_SCRIPT} work"
+            ' --none "<reason>".'
         ]
     unread = clauses - read_clauses(data)
     if unread:
         return [
-            f"{label} changes deltahdl, and the declared {listed(unread)} is no longer shown since the last "
-            "compaction: show it again, hold the change against it, and declare again."
+            f"{label} changes deltahdl, and the declared {listed(unread)} is no longer shown since"
+            " the last compaction: show it again, hold the change against it, and declare again."
         ]
     return []
 
 
-def uncited_work_problems(data, label, text):
+def uncited_work_problems(data: rules.Event, label: str, text: str) -> list[str]:
     reason = none_reason(data)
     if reason is not None:
         lines = [" ".join(found.split()) for found in NO_CLAUSE_LINE.findall(text)]
         if " ".join(reason.split()) in lines:
             return []
-        return [f"{label} does not carry the line 'No clause: {reason}', which the no-clause declaration requires."]
+        return [
+            f"{label} does not carry the line 'No clause: {reason}', which the no-clause"
+            " declaration requires."
+        ]
     missing = declared(data) - citations_in(text, bare=True)
     if not missing:
         return []
-    return [f"{label} does not cite the declared {listed(missing)}: say what the change does under each. {CITE_FORM}"]
+    return [
+        f"{label} does not cite the declared {listed(missing)}: say what the change does under"
+        f" each. {CITE_FORM}"
+    ]
 
 
-def clear_work(data):
+def clear_work(data: rules.Event) -> None:
     path = work_path(data)
     if path is not None:
         path.unlink(missing_ok=True)
 
 
-def citations_in(text, bare):
+def citations_in(text: str, bare: bool) -> set[Clause]:
     known = known_clauses() if bare else {}
     found = set()
     for pattern in (SECTION, ANNEX, BARE) if bare else (SECTION, ANNEX):
         for match in pattern.finditer(text):
-            doc = UVM_DOC if UVM_BEFORE.search(text[max(0, match.start() - 24):match.start()]) else DEFAULT_DOC
+            doc = (
+                UVM_DOC
+                if UVM_BEFORE.search(text[max(0, match.start() - 24) : match.start()])
+                else DEFAULT_DOC
+            )
             clause = match.group(1).rstrip(".")
             if pattern is BARE and clause not in known.get(doc, ()):
                 continue
@@ -253,15 +308,15 @@ def citations_in(text, bare):
     return found
 
 
-def cited(text, bare):
+def cited(text: str, bare: bool) -> set[str]:
     return {clause for _, clause in citations_in(text, bare)}
 
 
-def subclause_ids(clauses):
+def subclause_ids(clauses: Iterable[str]) -> set[Clause]:
     return {(DEFAULT_DOC, clause) for clause in clauses}
 
 
-def unread_problems(data, label, ids):
+def unread_problems(data: rules.Event, label: str, ids: set[Clause]) -> list[str]:
     if not ids:
         return []
     known = known_clauses()
@@ -271,33 +326,37 @@ def unread_problems(data, label, ids):
         if doc in known and clause not in known[doc]:
             others = [other for other in sorted(known) if other != doc and clause in known[other]]
             hint = (
-                f"IEEE {others[0]} has it: cite it as {named(others[0], clause)} if that is the one meant."
+                f"IEEE {others[0]} has it: cite it as {named(others[0], clause)} if that is the one"
+                " meant."
                 if others
                 else f"Check the number with {LRM_SCRIPT} search."
             )
-            problems.append(f"{label} cites {named(doc, clause)}, which IEEE {doc} does not have. {hint}")
+            problems.append(
+                f"{label} cites {named(doc, clause)}, which IEEE {doc} does not have. {hint}"
+            )
         elif (doc, clause) not in read:
             problems.append(
-                f"{label} cites {named(doc, clause)}, which has not been shown from IEEE {doc} since the last "
-                f"compaction: run {show_command(doc, clause)}, find the sentence that says it, and cite that, or "
-                f"drop the claim. {CITE_FORM}"
+                f"{label} cites {named(doc, clause)}, which has not been shown from IEEE {doc}"
+                f" since the last compaction: run {show_command(doc, clause)}, find the sentence"
+                f" that says it, and cite that, or drop the claim. {CITE_FORM}"
             )
     return problems
 
 
-def uncited_problems(label, text):
+def uncited_problems(label: str, text: str) -> list[str]:
     problems = []
     for sentence in SENTENCE_END.split(CODE_SPAN.sub("", text)):
         sentence = " ".join(sentence.split())
         if NORMATIVE.search(sentence) and not cited(sentence, bare=True):
             problems.append(
-                f"{label} states what the standard requires without a clause: '{sentence[:160]}'. "
-                "Cite the clause whose sentence says it, or, when none does, file the point as 'needs decision'."
+                f"{label} states what the standard requires without a clause: '{sentence[:160]}'."
+                " Cite the clause whose sentence says it, or, when none does, file the point as"
+                " 'needs decision'."
             )
     return problems
 
 
-def behaviour_problems(label, text):
+def behaviour_problems(label: str, text: str) -> list[str]:
     problems = []
     for block in BLOCK_END.split(text):
         block = " ".join(block.split())
@@ -305,9 +364,10 @@ def behaviour_problems(label, text):
             continue
         if LABEL.match(block):
             problems.append(
-                f"{label} opens a line with a clause as its label: '{block[:200]}'. A clause number set beside a "
-                "claim links nothing: write the comparison, deltahdl does Y, the subclause requires X, so deltahdl "
-                "meets or breaks it, or, for a requirement alone, a sentence whose subject is the clause."
+                f"{label} opens a line with a clause as its label: '{block[:200]}'. A clause number"
+                " set beside a claim links nothing: write the comparison, deltahdl does Y, the"
+                " subclause requires X, so deltahdl meets or breaks it, or, for a requirement"
+                " alone, a sentence whose subject is the clause."
             )
             continue
         if TOOLING.search(block):
@@ -328,36 +388,41 @@ def behaviour_problems(label, text):
         ]
         if missing:
             problems.append(
-                f"{label} says what deltahdl, a test or a run does without {', '.join(missing)}: "
-                f"'{block[:200]}'. Write that paragraph or item as a comparison: deltahdl does Y, traced or run; "
-                "the subclause, shown since the last compaction, requires X; so deltahdl meets it or breaks it, or "
-                "the case is untested. Where no sentence settles it, say the standard does not say and file it as "
-                "'needs decision'."
+                f"{label} says what deltahdl, a test or a run does without {', '.join(missing)}:"
+                f" '{block[:200]}'. Write that paragraph or item as a comparison: deltahdl does Y,"
+                " traced or run; the subclause, shown since the last compaction, requires X; so"
+                " deltahdl meets it or breaks it, or the case is untested. Where no sentence"
+                " settles it, say the standard does not say and file it as 'needs decision'."
             )
     return problems
 
 
-def text_problems(data, label, text):
-    return unread_problems(data, label, citations_in(text, bare=True)) + uncited_problems(label, text)
+def text_problems(data: rules.Event, label: str, text: str) -> list[str]:
+    return unread_problems(data, label, citations_in(text, bare=True)) + uncited_problems(
+        label, text
+    )
 
 
-def diff_problems(data, entries):
-    ids, where = set(), {}
+def diff_problems(data: rules.Event, entries: Iterable[Entry]) -> list[str]:
+    ids: set[str] = set()
+    where: dict[str, str] = {}
     for path, _, _, diff in entries:
         if not path.startswith(CHANGE_SCOPE) or not path.endswith((".cpp", ".h")):
             continue
-        for line in (diff or "").splitlines():
+        for line in diff.splitlines():
             if line.startswith("+") and not line.startswith("+++"):
                 for clause in SUBCLAUSE_ARG.findall(line):
                     ids.add(clause)
                     where.setdefault(clause, path)
-    problems = []
+    problems: list[str] = []
     for clause in sorted(ids, key=clause_key):
-        problems += unread_problems(data, f"{where[clause]} (Subclause(\"{clause}\"))", subclause_ids({clause}))
+        problems += unread_problems(
+            data, f'{where[clause]} (Subclause("{clause}"))', subclause_ids({clause})
+        )
     return problems
 
 
-def hook_record():
+def hook_record() -> None:
     data = rules.read_input()
     if rules.from_agent(data):
         return

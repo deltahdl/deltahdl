@@ -4,9 +4,13 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import rules
+
+State = rules.Event
+Held = dict[str, list[str]]
 
 STATE_NAME = "autopilot.json"
 TERMINAL = {"completed", "failed", "killed", "stopped", "cancelled", "canceled", "error"}
@@ -14,47 +18,66 @@ WAITING_LABELS = {"needs decision"}
 RETRY_DELAYS = (2, 4, 8, 16, 32)
 END_CHECK_BUDGET = 100
 ITEM_NUMBER = re.compile(r"#(\d+)$")
-END_CHECK_ERRORS = (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError, KeyError)
+END_CHECK_ERRORS = (
+    subprocess.CalledProcessError,
+    subprocess.TimeoutExpired,
+    OSError,
+    ValueError,
+    KeyError,
+)
 
 GROUPING = (
-    "Before solving, group the listed issues: a group holds the first issue, the other issues of its subclause, "
-    "and every issue whose fix goes through code the first issue's fix changes. When the first issue is labelled "
-    "'dead code', no subclause or clause label bounds its group: trace the open 'dead code' issues in list order and "
-    "add each while the group stays cheap and safe. One whose definitions only tests use, those tests deleted or "
-    "switched to a function deltahdl calls, joins freely; one whose fix edits code deltahdl still runs, or needs "
-    "new tests that run a design, weighs heavily; one sharing source or test files with the group is preferred. "
-    "Let the next group grow after a clean run and shrink after a red one, and write each group's issues and the "
-    "reason for its size in push_state.md. A finding beyond that is filed, not joined. Take the first group."
+    "Before solving, group the listed issues: a group holds the first issue, the other issues of"
+    " its subclause, and every issue whose fix goes through code the first issue's fix changes."
+    " When the first issue is labelled 'dead code', no subclause or clause label bounds its group:"
+    " trace the open 'dead code' issues in list order and add each while the group stays cheap and"
+    " safe. One whose definitions only tests use, those tests deleted or switched to a function"
+    " deltahdl calls, joins freely; one whose fix edits code deltahdl still runs, or needs new"
+    " tests that run a design, weighs heavily; one sharing source or test files with the group is"
+    " preferred. Let the next group grow after a clean run and shrink after a red one, and write"
+    " each group's issues and the reason for its size in push_state.md. A finding beyond that is"
+    " filed, not joined. Take the first group."
 )
 PUSHING = (
-    "Push the whole group at once, each issue's work in commits of its own naming it with Refs #N, as soon as every "
-    "issue of the group has its fix and tests written; watch each push with .claude/scripts/judge_run.py and push "
-    "the next group only once that run is judged. "
-    "Close each finished issue once its run is judged clean."
+    "Push the whole group at once, each issue's work in commits of its own naming it with Refs #N,"
+    " as soon as every issue of the group has its fix and tests written; watch each push with"
+    " .claude/scripts/judge_run.py and push the next group only once that run is judged. Close each"
+    " finished issue once its run is judged clean."
 )
-RECONCILE = "Work each Reconcile issue first, by reading and filing only, as the autopilot skill's section on Reconcile issues says."
+RECONCILE = (
+    "Work each Reconcile issue first, by reading and filing only, as the autopilot skill's section"
+    " on Reconcile issues says."
+)
 
 SUBCLAUSE_JQ = (
     r'map(select(.title | test("^Satisfy IEEE 1800-2023 §([A-Z]|[0-9]+)(\\.[0-9]+)*$")) | '
     r'.subclause = (.title | ltrimstr("Satisfy IEEE 1800-2023 §"))) | '
     r'sort_by((.subclause | split(".") | map(tonumber? // .)), .number) | '
-    r'(first.subclause // "" | split(".") | first) as $c | map(select(.subclause | split(".") | first == $c)) | '
+    r'(first.subclause // "" | split(".") | first) as $c | map(select(.subclause | split(".") |'
+    r" first == $c)) | "
     r'.[] | "§\(.subclause) #\(.number)"'
 )
 CLAUSE_JQ = (
-    r'map({number, title, labels: [.labels[].name]}) as $all | ($all | map(select(.labels == []))) as $bare | '
-    r'if ($bare | length) > 0 then {label: null, issues: $bare} else first(("IEEE 1800-2023", "IEEE 1800.2-2020", '
-    r'"IEEE 1735-2023") as $s | ($all | map(select(.labels | index([$s])))) as $std | ($std | map(.labels[] | '
-    r'select(test("^§[0-9]+$")) | ltrimstr("§") | tonumber) | min | if . then "§\(.)" else null end) as $c | '
-    r'($std | map(.labels[] | select(test("^Annex [A-Z]$"))) | min) as $a | ($c // $a) as $l | select($l) | '
-    r'{standard: $s, label: $l, issues: ($std | map(select(.labels | index([$l]))))}) // null end'
+    r"map({number, title, labels: [.labels[].name]}) as $all | ($all | map(select(.labels == [])))"
+    r" as $bare | "
+    r'if ($bare | length) > 0 then {label: null, issues: $bare} else first(("IEEE 1800-2023", "IEEE'
+    r' 1800.2-2020", '
+    r'"IEEE 1735-2023") as $s | ($all | map(select(.labels | index([$s])))) as $std | ($std |'
+    r" map(.labels[] | "
+    r'select(test("^§[0-9]+$")) | ltrimstr("§") | tonumber) | min | if . then "§\(.)" else null'
+    r" end) as $c | "
+    r'($std | map(.labels[] | select(test("^Annex [A-Z]$"))) | min) as $a | ($c // $a) as $l |'
+    r" select($l) | "
+    r"{standard: $s, label: $l, issues: ($std | map(select(.labels | index([$l]))))}) // null end"
 )
 ORDER_JQ = (
-    r'sort_by((if .labels == [] then 0 elif any(.labels[]; test("^(§[0-9]+|Annex [A-Z])$")) then 1 else 2 end), '
+    r'sort_by((if .labels == [] then 0 elif any(.labels[]; test("^(§[0-9]+|Annex [A-Z])$")) then 1'
+    r" else 2 end), "
     r'([.labels[] | select(test("^§[0-9]+$")) | ltrimstr("§") | tonumber] | min // 1000), '
-    r'([.labels[] | select(test("^Annex [A-Z]$"))] | min // ""), (.title | startswith("Reconcile ") | not), '
+    r'([.labels[] | select(test("^Annex [A-Z]$"))] | min // ""), (.title | startswith("Reconcile ")'
+    r" | not), "
     r'([.title | capture("^(§|Annex )(?<s>([A-Z]|[0-9]+)(\\.[0-9]+)*)").s | split(".") | '
-    r'map(tonumber? // explode[0])] | first // [1000000]), .number)'
+    r"map(tonumber? // explode[0])] | first // [1000000]), .number)"
 )
 FLOOR_JQ = r"map(select(.number > {X}) | {number, title, labels: [.labels[].name]}) | " + ORDER_JQ
 LABEL_JQ = r"map({number, title, labels: [.labels[].name]}) | " + ORDER_JQ.replace(
@@ -63,76 +86,105 @@ LABEL_JQ = r"map({number, title, labels: [.labels[].name]}) | " + ORDER_JQ.repla
 
 DESCRIPTIONS = {
     "bysubclause": (
-        "The list names the lowest subclause with an open 'Satisfy IEEE 1800-2023 §…' issue, then the other open "
-        "subclauses of its clause. Read the issue of every subclause it names and work the group holding the first."
+        "The list names the lowest subclause with an open 'Satisfy IEEE 1800-2023 §…' issue, then"
+        " the other open subclauses of its clause. Read the issue of every subclause it names and"
+        " work the group holding the first."
     ),
     "byclause": (
-        "The list holds the open issues carrying no label while any does, and otherwise the open issues of the first "
-        "standard, in the order IEEE 1800-2023, IEEE 1800.2-2020, IEEE 1735-2023, that carry a clause label, of its "
-        "lowest numbered clause, or of its first annex when no numbered clause labels one."
+        "The list holds the open issues carrying no label while any does, and otherwise the open"
+        " issues of the first standard, in the order IEEE 1800-2023, IEEE 1800.2-2020, IEEE"
+        " 1735-2023, that carry a clause label, of its lowest numbered clause, or of its first"
+        " annex when no numbered clause labels one."
     ),
     "byissuefloor": (
-        "The list holds the open issues above #{X}: those with no label first, then by lowest numbered clause and "
-        "annex letter, each clause's Reconcile issues ahead of its others and those others in the order of the "
-        "subclause their titles begin with. Work them in that order. The issues at or below #{X} are a person's."
+        "The list holds the open issues above #{X}: those with no label first, then by lowest"
+        " numbered clause and annex letter, each clause's Reconcile issues ahead of its others and"
+        " those others in the order of the subclause their titles begin with. Work them in that"
+        " order. The issues at or below #{X} are a person's."
     ),
     "bylabel": (
-        "The list holds the open issues labelled '{L}', those with no other label first, then ordered as the "
-        "byissuefloor form orders them. Work them in that order. Issues without the label are not this loop's work."
+        "The list holds the open issues labelled '{L}', those with no other label first, then"
+        " ordered as the byissuefloor form orders them. Work them in that order. Issues without the"
+        " label are not this loop's work."
     ),
     "byissue": (
-        "Work issue #{X}: as a Reconcile issue when it is one, and otherwise as one group holding #{X}, the open issues "
-        "of its subclause (or, when #{X} is labelled 'dead code', the open 'dead code' issues traced and chosen as a "
-        "dead-code group is sized), and the open issues whose fix goes through code #{X}'s fix changes; a finding "
-        "beyond that is filed, not joined. No other issue is this loop's work."
+        "Work issue #{X}: as a Reconcile issue when it is one, and otherwise as one group holding"
+        " #{X}, the open issues of its subclause (or, when #{X} is labelled 'dead code', the open"
+        " 'dead code' issues traced and chosen as a dead-code group is sized), and the open issues"
+        " whose fix goes through code #{X}'s fix changes; a finding beyond that is filed, not"
+        " joined. No other issue is this loop's work."
     ),
 }
 
 
-def state_path(scratch):
+def state_path(scratch: Path | str) -> Path:
     return Path(scratch) / STATE_NAME
 
 
-def load(scratch):
+def load(scratch: Path | str | None) -> State | None:
     if scratch is None:
         return None
     path = state_path(scratch)
     if not path.is_file():
         return None
-    return json.loads(path.read_text())
+    state: State = json.loads(path.read_text())
+    return state
 
 
-def save(scratch, state):
+def save(scratch: Path | str, state: State) -> None:
     state_path(scratch).write_text(json.dumps(state, indent=2) + "\n")
 
 
-def gh(arguments, deadline=None):
+def gh(arguments: Sequence[str], deadline: float | None = None) -> str:
     command = ["gh", *arguments]
     timeout = None if deadline is None else deadline - time.monotonic()
     if timeout is not None and timeout <= 0:
         raise subprocess.TimeoutExpired(command, 0)
-    return subprocess.run(command, capture_output=True, text=True, check=True, timeout=timeout).stdout
+    return subprocess.run(
+        command, capture_output=True, text=True, check=True, timeout=timeout
+    ).stdout
 
 
-def list_command(form, args):
-    fields = "number,title" if form == "bysubclause" and not args.skip_label else "number,title,labels"
-    program = {"bysubclause": SUBCLAUSE_JQ, "byclause": CLAUSE_JQ, "byissuefloor": FLOOR_JQ, "bylabel": LABEL_JQ}[form]
+def list_command(form: str, args: argparse.Namespace) -> list[str]:
+    fields = (
+        "number,title" if form == "bysubclause" and not args.skip_label else "number,title,labels"
+    )
+    program = {
+        "bysubclause": SUBCLAUSE_JQ,
+        "byclause": CLAUSE_JQ,
+        "byissuefloor": FLOOR_JQ,
+        "bylabel": LABEL_JQ,
+    }[form]
     program = program.replace("{X}", str(args.floor or "")).replace("{L}", args.label or "")
     for label in args.skip_label:
         program = f'map(select(all(.labels[]; .name != "{label}"))) | ' + program
-    command = ["issue", "list", "--state", "open", "--limit", "10000", "--json", fields, "--jq", program]
+    command = [
+        "issue",
+        "list",
+        "--state",
+        "open",
+        "--limit",
+        "10000",
+        "--json",
+        fields,
+        "--jq",
+        program,
+    ]
     if form == "bylabel":
         command[2:2] = ["--label", args.label]
     return command
 
 
-def loop_text(form, args):
+def loop_text(form: str, args: argparse.Namespace) -> str:
     number = args.issue if form == "byissue" else args.floor
     parts = [DESCRIPTIONS[form].replace("{X}", str(number or "")).replace("{L}", args.label or "")]
     if form != "byissue":
         parts += [RECONCILE, GROUPING]
     parts.append(PUSHING)
-    parts += [f"An issue labelled '{label}' is left to a person, whatever else it carries." for label in args.skip_label]
+    parts += [
+        f"An issue labelled '{label}' is left to a person, whatever else it carries."
+        for label in args.skip_label
+    ]
     if args.no_loop and form != "byissue":
         parts.append(
             "Autopilot has dropped its loop: once the first group is chosen, record it with "
@@ -141,8 +193,13 @@ def loop_text(form, args):
     return " ".join(parts)
 
 
-def start(args):
-    state = {"form": args.form, "loop": loop_text(args.form, args), "skip_labels": args.skip_label, "no_loop": args.no_loop}
+def start(args: argparse.Namespace) -> None:
+    state = {
+        "form": args.form,
+        "loop": loop_text(args.form, args),
+        "skip_labels": args.skip_label,
+        "no_loop": args.no_loop,
+    }
     if args.form == "byissue":
         state["group"] = [args.issue]
     else:
@@ -152,7 +209,7 @@ def start(args):
     print(rules.CONTINUE_RULES.format(scratch=Path(args.scratch)))
 
 
-def add_group(args):
+def add_group(args: argparse.Namespace) -> None:
     state = load(args.scratch)
     if state is None:
         sys.exit("autopilot is not on in this session")
@@ -162,7 +219,7 @@ def add_group(args):
     print(json.dumps(state["group"]))
 
 
-def group_left(state, deadline=None):
+def group_left(state: State, deadline: float | None = None) -> list[str]:
     left = []
     skip = set(state.get("skip_labels", []))
     for number in state["group"]:
@@ -173,7 +230,7 @@ def group_left(state, deadline=None):
     return left
 
 
-def list_left(state, deadline=None):
+def list_left(state: State, deadline: float | None = None) -> list[str]:
     output = gh(state["list_command"], deadline).strip()
     if state["form"] == "bysubclause":
         return output.splitlines()
@@ -182,26 +239,43 @@ def list_left(state, deadline=None):
         return []
     if isinstance(parsed, dict) and isinstance(parsed.get("issues"), list):
         parsed = parsed["issues"]
-    if not isinstance(parsed, list) or not all(isinstance(entry, dict) and "number" in entry for entry in parsed):
-        raise ValueError(f"the {state['form']} list printed {output[:200]!r}, which is not a list of issues")
+    if not isinstance(parsed, list) or not all(
+        isinstance(entry, dict) and "number" in entry for entry in parsed
+    ):
+        raise ValueError(
+            f"the {state['form']} list printed {output[:200]!r}, which is not a list of issues"
+        )
     return [f"#{entry['number']}" for entry in parsed]
 
 
-def remaining(state, deadline=None):
+def remaining(state: State, deadline: float | None = None) -> list[str]:
     if state.get("group"):
         return group_left(state, deadline)
     return list_left(state, deadline)
 
 
-def blockers(number, waiting, deadline=None):
-    listing = json.loads(gh(["api", f"repos/{{owner}}/{{repo}}/issues/{number}/dependencies/blocked_by",
-                             "--jq", "[.[] | {number, state, labels: [.labels[].name]}]"], deadline))
-    return [f"#{entry['number']}" for entry in listing if entry["state"] == "open" and set(entry["labels"]) & waiting]
+def blockers(number: str, waiting: set[str], deadline: float | None = None) -> list[str]:
+    listing = json.loads(
+        gh(
+            [
+                "api",
+                f"repos/{{owner}}/{{repo}}/issues/{number}/dependencies/blocked_by",
+                "--jq",
+                "[.[] | {number, state, labels: [.labels[].name]}]",
+            ],
+            deadline,
+        )
+    )
+    return [
+        f"#{entry['number']}"
+        for entry in listing
+        if entry["state"] == "open" and set(entry["labels"]) & waiting
+    ]
 
 
-def held_for_a_person(state, left, deadline=None):
+def held_for_a_person(state: State, left: Iterable[str], deadline: float | None = None) -> Held:
     waiting = WAITING_LABELS | set(state.get("skip_labels", []))
-    held = {}
+    held: Held = {}
     for item in left:
         number = ITEM_NUMBER.search(item)
         if number is None:
@@ -213,7 +287,7 @@ def held_for_a_person(state, left, deadline=None):
     return held
 
 
-def show(args):
+def show(args: argparse.Namespace) -> None:
     state = load(args.scratch)
     if state is None:
         print("autopilot is not on in this session")
@@ -223,39 +297,48 @@ def show(args):
     print("work left: " + (", ".join(left) or "none"))
     held = held_for_a_person(state, left) if left else {}
     if held:
-        print("all of it waits on a person: " + "; ".join(f"{item} blocked by {', '.join(by)}" for item, by in held.items()))
+        print(
+            "all of it waits on a person: "
+            + "; ".join(f"{item} blocked by {', '.join(by)}" for item, by in held.items())
+        )
 
 
-def stop(args):
+def stop(args: argparse.Namespace) -> None:
     state_path(args.scratch).unlink(missing_ok=True)
     print("autopilot is off")
     print(rules.REMINDER_OFF_RULES)
 
 
-def block(reason):
+def block(reason: str) -> None:
     print(json.dumps({"decision": "block", "reason": reason}))
 
 
-def describe(error):
+def describe(error: Exception) -> str:
     if isinstance(error, subprocess.CalledProcessError):
         detail = (error.stderr or "").strip() or f"exit status {error.returncode}"
         return f"{' '.join(error.cmd)}: {detail}"
     if isinstance(error, subprocess.TimeoutExpired):
-        return f"{' '.join(error.cmd)}: no answer before the end check's {END_CHECK_BUDGET}-second budget ran out"
+        return (
+            f"{' '.join(error.cmd)}: no answer before the end check's {END_CHECK_BUDGET}-second"
+            " budget ran out"
+        )
     return f"{type(error).__name__}: {error}"
 
 
 class EndCheckFailed(Exception):
-    def __init__(self, attempts, error):
-        super().__init__(f"{attempts} {'try' if attempts == 1 else 'tries'}; the last failed with {describe(error)}")
+    def __init__(self, attempts: int, error: Exception) -> None:
+        super().__init__(
+            f"{attempts} {'try' if attempts == 1 else 'tries'}; the last failed with"
+            f" {describe(error)}"
+        )
 
 
-def end_check(state, deadline):
+def end_check(state: State, deadline: float) -> tuple[list[str], Held]:
     left = remaining(state, deadline)
     return left, (held_for_a_person(state, left, deadline) if left else {})
 
 
-def end_check_with_retries(state):
+def end_check_with_retries(state: State) -> tuple[list[str], Held]:
     deadline = time.monotonic() + END_CHECK_BUDGET
     delays = list(RETRY_DELAYS)
     while True:
@@ -267,53 +350,68 @@ def end_check_with_retries(state):
         time.sleep(delays.pop(0))
 
 
-def hook_stop():
+def hook_stop() -> None:
     data = json.load(sys.stdin)
     scratch = data.get("scratchpad_dir")
     state = load(scratch)
     if state is None:
         return
     tasks = data.get("background_tasks")
-    if not isinstance(tasks, list) or not all(isinstance(task, dict) and isinstance(task.get("status"), str)
-                                              for task in tasks):
-        print(json.dumps({"systemMessage": (
-            f"Autopilot's Stop hook cannot tell whether a background command runs: the event's background_tasks is "
-            f"{json.dumps(tasks)[:200]}, not a list of tasks that each carry a status. Claude Code leaves the field "
-            "out when it cannot reach its task registry. The turn ends here rather than looping; the check runs again "
-            "at the end of the next turn."
-        )}))
+    if not isinstance(tasks, list) or not all(
+        isinstance(task, dict) and isinstance(task.get("status"), str) for task in tasks
+    ):
+        print(
+            json.dumps({
+                "systemMessage": (
+                    "Autopilot's Stop hook cannot tell whether a background command runs: the"
+                    f" event's background_tasks is {json.dumps(tasks)[:200]}, not a list of tasks"
+                    " that each carry a status. Claude Code leaves the field out when it cannot"
+                    " reach its task registry. The turn ends here rather than looping; the check"
+                    " runs again at the end of the next turn."
+                )
+            })
+        )
         return
     if any(task["status"].lower() not in TERMINAL for task in tasks):
         return
     try:
         left, held = end_check_with_retries(state)
     except EndCheckFailed as failure:
-        print(json.dumps({"systemMessage": (
-            f"Autopilot's end check failed after {failure}. The turn ends here rather than looping. Autopilot stays "
-            "on, and the check runs again at the end of the next turn, whether the continue reminder or you start it."
-        )}))
+        print(
+            json.dumps({
+                "systemMessage": (
+                    f"Autopilot's end check failed after {failure}. The turn ends here rather than"
+                    " looping. Autopilot stays on, and the check runs again at the end of the next"
+                    " turn, whether the continue reminder or you start it."
+                )
+            })
+        )
         return
     if held:
         state_path(scratch).unlink(missing_ok=True)
         waits = "; ".join(f"{item} blocked by {', '.join(by)}" for item, by in held.items())
         block(
-            f"Autopilot ({state['form']}) has stopped: every issue left waits on a person ({waits}). It takes on no "
-            f"new issue. {rules.REMINDER_OFF_RULES} Report what the run finished and what each issue it left open "
-            "waits on, then wait for the user."
+            f"Autopilot ({state['form']}) has stopped: every issue left waits on a person"
+            f" ({waits}). It takes on no new issue. {rules.REMINDER_OFF_RULES} Report what the run"
+            " finished and what each issue it left open waits on, then wait for the user."
         )
         return
     if left:
         shown = ", ".join(left[:12]) + (" …" if len(left) > 12 else "")
-        block(f"Autopilot ({state['form']}) has work left: {shown}. {state['loop']} Continue with the next step now.")
+        block(
+            f"Autopilot ({state['form']}) has work left: {shown}. {state['loop']} Continue with the"
+            " next step now."
+        )
         return
     state_path(scratch).unlink(missing_ok=True)
     block(
-        f"Autopilot ({state['form']}) is finished: nothing it covers is left open. It takes on no new issue. "
-        f"{rules.REMINDER_OFF_RULES} Report what the run finished and what it left open, then wait for the user."
+        f"Autopilot ({state['form']}) is finished: nothing it covers is left open. It takes on no"
+        f" new issue. {rules.REMINDER_OFF_RULES} Report what the run finished and what it left"
+        " open, then wait for the user."
     )
 
 
-def main():
+def main() -> None:
     if sys.argv[1:] == ["hook-stop"]:
         hook_stop()
         return
@@ -337,7 +435,9 @@ def main():
         sub.add_argument("--scratch", required=True)
         sub.set_defaults(handler=handler)
     args = parser.parse_args()
-    needed = {"byissue": "issue", "byissuefloor": "floor", "bylabel": "label"}.get(getattr(args, "form", ""), None)
+    needed = {"byissue": "issue", "byissuefloor": "floor", "bylabel": "label"}.get(
+        getattr(args, "form", ""), None
+    )
     if needed and getattr(args, needed) is None:
         parser.error(f"--form {args.form} needs --{needed}")
     args.handler(args)

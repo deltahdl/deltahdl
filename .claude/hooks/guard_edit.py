@@ -4,7 +4,7 @@ import citations
 import rules
 
 
-def main():
+def main() -> None:
     data = rules.read_input()
     if rules.from_agent(data):
         return
@@ -24,14 +24,18 @@ def main():
         block = rules.SRC_RULES
     else:
         block = None
-    blocks = [block, rules.LRM_RULES] if block and rules.first_time(data, "file-" + relative) else []
+    blocks = (
+        [block, rules.LRM_RULES] if block and rules.first_time(data, "file-" + relative) else []
+    )
     if problems:
         rules.deny(problems, blocks)
     elif blocks:
         rules.emit_context("PreToolUse", blocks)
 
 
-def new_citation_problems(data, relative, full, tool_input):
+def new_citation_problems(
+    data: rules.Event, relative: str, full: Path, tool_input: rules.Event
+) -> list[str]:
     if not relative.startswith(citations.CHANGE_SCOPE) or not relative.endswith((".cpp", ".h")):
         return []
     if "content" in tool_input:
@@ -40,8 +44,12 @@ def new_citation_problems(data, relative, full, tool_input):
     else:
         before = tool_input.get("old_string") or ""
         after = tool_input.get("new_string") or ""
-    fresh = set(citations.SUBCLAUSE_ARG.findall(after)) - set(citations.SUBCLAUSE_ARG.findall(before))
-    return citations.unread_problems(data, f"{relative} (a new Subclause citation)", citations.subclause_ids(fresh))
+    fresh = set(citations.SUBCLAUSE_ARG.findall(after)) - set(
+        citations.SUBCLAUSE_ARG.findall(before)
+    )
+    return citations.unread_problems(
+        data, f"{relative} (a new Subclause citation)", citations.subclause_ids(fresh)
+    )
 
 
 if __name__ == "__main__":

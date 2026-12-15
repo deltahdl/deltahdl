@@ -8,7 +8,7 @@ ROOT = Path("/repository")
 S = "src/main.cpp"
 
 
-def written(command, cwd=ROOT):
+def written(command: str, cwd: Path = ROOT) -> list[str]:
     return guard_bash.written_scope_paths(command, cwd, ROOT)
 
 
@@ -31,14 +31,14 @@ def written(command, cwd=ROOT):
     f"cat > /tmp/notes.md <<'EOF'\nrm {S} $(rm {S})\nEOF",
     f"git commit -m \"$(cat <<'EOF'\nrm {S}\nEOF\n)\"",
     f"git -C src diff {S}",
-    f"git checkout",
-    f"git",
+    "git checkout",
+    "git",
     f"cp {S}",
     f"cp {S} /tmp/a.cpp",
     f"cp -t /tmp {S}",
     f"cp --target-directory=/tmp {S}",
     f"sed s/a/b/ {S}",
-    f"sed -i s/a/b/ README.md",
+    "sed -i s/a/b/ README.md",
     f"clang-format {S}",
     "rm scripts/tool.py",
     "rm ../elsewhere/src/main.cpp",
@@ -48,7 +48,7 @@ def written(command, cwd=ROOT):
     "cd /tmp && cd - && ls",
     "env -u X",
 ])
-def test_a_command_that_changes_no_source_file_names_none(command):
+def test_a_command_that_changes_no_source_file_names_none(command: str) -> None:
     assert written(command) == []
 
 
@@ -60,12 +60,12 @@ def test_a_command_that_changes_no_source_file_names_none(command):
     f"r\"m\" {S}",
     f"unlink {S}",
     f"git rm {S}",
-    f"git -C src rm main.cpp",
+    "git -C src rm main.cpp",
     f"git -c a=b checkout HEAD -- {S}",
     f"mv {S} /tmp/a",
     f"cp /tmp/a {S}",
-    f"cp -t src /tmp/main.cpp",
-    f"cp --target-directory=src /tmp/main.cpp",
+    "cp -t src /tmp/main.cpp",
+    "cp --target-directory=src /tmp/main.cpp",
     f"echo x | tee {S}",
     f"sed -i '' s/a/b/ {S}",
     f"sed --in-place -e s/a/b/ {S}",
@@ -104,20 +104,28 @@ def test_a_command_that_changes_no_source_file_names_none(command):
     "cd ''; rm src/main.cpp",
     ") rm src/main.cpp",
 ])
-def test_a_command_that_changes_a_source_file_names_it(command):
+def test_a_command_that_changes_a_source_file_names_it(command: str) -> None:
     assert S in written(command) or "src" in written(command)
 
 
-@pytest.mark.parametrize(("command", "expected"), [
-    ("rm -r src", ["src"]),
-    ("rm -r .", []),
-    ("rm src/a.cpp lib/cpp/b.h test/src/unit/c.cpp", ["src/a.cpp", "lib/cpp/b.h", "test/src/unit/c.cpp"]),
-])
-def test_each_source_file_is_named_from_the_repository_folder(command, expected):
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("rm -r src", ["src"]),
+        ("rm -r .", []),
+        (
+            "rm src/a.cpp lib/cpp/b.h test/src/unit/c.cpp",
+            ["src/a.cpp", "lib/cpp/b.h", "test/src/unit/c.cpp"],
+        ),
+    ],
+)
+def test_each_source_file_is_named_from_the_repository_folder(
+    command: str, expected: list[str]
+) -> None:
     assert written(command) == expected
 
 
-def test_a_command_is_read_from_the_folder_it_starts_in():
+def test_a_command_is_read_from_the_folder_it_starts_in() -> None:
     assert written("rm main.cpp", ROOT / "src") == [S]
 
 
@@ -142,7 +150,9 @@ def test_a_command_is_read_from_the_folder_it_starts_in():
     ("cd $(mktemp -d); rm main.cpp", f"main.cpp{guard_bash.UNRESOLVED}"),
     ("source x; rm main.cpp", f"main.cpp{guard_bash.UNRESOLVED}"),
 ])
-def test_a_file_a_variable_names_is_found_or_reported_as_unknown(command, expected):
+def test_a_file_a_variable_names_is_found_or_reported_as_unknown(
+    command: str, expected: str
+) -> None:
     assert expected in written(command)
 
 
@@ -155,29 +165,35 @@ def test_a_file_a_variable_names_is_found_or_reported_as_unknown(command, expect
     "for n in 1 2; do echo hi > build/$n.log; done",
     "D=build; cd $D && rm -r src",
 ])
-def test_a_variable_that_leads_elsewhere_is_harmless(command):
+def test_a_variable_that_leads_elsewhere_is_harmless(command: str) -> None:
     assert written(command) == []
 
 
-@pytest.mark.parametrize(("command", "expected"), [
-    (f"git apply <<'EOF'\n--- a/{S}\n+++ b/{S}\nEOF", [S]),
-    (f"git apply --directory=src <<'EOF'\n--- a/main.cpp\n+++ b/main.cpp\nEOF", [S, "src/a/main.cpp", "src/b/main.cpp"]),
-    ("git apply --stat x.patch", []),
-    ("git am --show-current-patch", []),
-    ("git am --continue", [guard_bash.UNREAD_PATCH]),
-    ("git apply /no/such.patch", [guard_bash.UNREAD_PATCH]),
-    ("git apply < /no/such.patch", [guard_bash.UNREAD_PATCH]),
-    ("git apply <<< \"$(cat x)\"", [guard_bash.UNREAD_PATCH]),
-    (f"git apply <<< '--- a/{S}'", [S]),
-    ("git apply <<EOF\n$(cat x)\nEOF", [guard_bash.UNREAD_PATCH]),
-    ("git apply <<'EOF'\n--- /dev/null\n+++ b/README.md\nEOF", []),
-    ("patch --dry-run -p1 < x", []),
-    (f"patch {S} <<'EOF'\n--- a/x\n+++ b/x\nEOF", [S]),
-    (f"patch -p1 -o {S} <<'EOF'\n--- a/x\n+++ b/x\nEOF", [S]),
-    (f"patch -p1 --output={S} --verbose <<'EOF'\n--- a/x\n+++ b/x\nEOF", [S]),
-    (f"patch -d src -p1 <<'EOF'\nrename from main.cpp\nEOF", [S]),
-    ("patch -i /no/such.patch", [guard_bash.UNREAD_PATCH]),
-    ("cd $D; git apply x.patch", [guard_bash.UNREAD_PATCH]),
-])
-def test_a_patch_writes_the_files_it_names(command, expected):
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        (f"git apply <<'EOF'\n--- a/{S}\n+++ b/{S}\nEOF", [S]),
+        (
+            "git apply --directory=src <<'EOF'\n--- a/main.cpp\n+++ b/main.cpp\nEOF",
+            [S, "src/a/main.cpp", "src/b/main.cpp"],
+        ),
+        ("git apply --stat x.patch", []),
+        ("git am --show-current-patch", []),
+        ("git am --continue", [guard_bash.UNREAD_PATCH]),
+        ("git apply /no/such.patch", [guard_bash.UNREAD_PATCH]),
+        ("git apply < /no/such.patch", [guard_bash.UNREAD_PATCH]),
+        ('git apply <<< "$(cat x)"', [guard_bash.UNREAD_PATCH]),
+        (f"git apply <<< '--- a/{S}'", [S]),
+        ("git apply <<EOF\n$(cat x)\nEOF", [guard_bash.UNREAD_PATCH]),
+        ("git apply <<'EOF'\n--- /dev/null\n+++ b/README.md\nEOF", []),
+        ("patch --dry-run -p1 < x", []),
+        (f"patch {S} <<'EOF'\n--- a/x\n+++ b/x\nEOF", [S]),
+        (f"patch -p1 -o {S} <<'EOF'\n--- a/x\n+++ b/x\nEOF", [S]),
+        (f"patch -p1 --output={S} --verbose <<'EOF'\n--- a/x\n+++ b/x\nEOF", [S]),
+        ("patch -d src -p1 <<'EOF'\nrename from main.cpp\nEOF", [S]),
+        ("patch -i /no/such.patch", [guard_bash.UNREAD_PATCH]),
+        ("cd $D; git apply x.patch", [guard_bash.UNREAD_PATCH]),
+    ],
+)
+def test_a_patch_writes_the_files_it_names(command: str, expected: list[str]) -> None:
     assert written(command) == expected

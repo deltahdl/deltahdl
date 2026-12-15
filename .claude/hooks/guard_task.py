@@ -1,27 +1,29 @@
 import json
 import sys
+from collections.abc import Iterable
+from pathlib import Path
 
 import rules
 
 NO_SCRATCHPAD = (
-    "The finished-task check cannot run: this event names no scratchpad, so guard_task.py has nowhere to record "
-    "a task marked completed and cannot hold the turn open while one is left in the list. Delete each completed task "
-    "yourself."
+    "The finished-task check cannot run: this event names no scratchpad, so guard_task.py has"
+    " nowhere to record a task marked completed and cannot hold the turn open while one is left in"
+    " the list. Delete each completed task yourself."
 )
 
 
-def pending_path(data):
+def pending_path(data: rules.Event) -> Path | None:
     scratch = rules.scratch_dir(data)
     return scratch / "tasks_completed_not_deleted.json" if scratch else None
 
 
-def load(path):
+def load(path: Path) -> list[str]:
     if not path.is_file():
         return []
     return list(json.loads(path.read_text()))
 
 
-def save(path, ids):
+def save(path: Path, ids: Iterable[str]) -> None:
     if ids:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(sorted(set(ids))))
@@ -29,11 +31,11 @@ def save(path, ids):
         path.unlink(missing_ok=True)
 
 
-def describe(ids):
+def describe(ids: Iterable[str]) -> str:
     return ", ".join("#" + i for i in ids)
 
 
-def hook_post():
+def hook_post() -> None:
     data = rules.read_input()
     if rules.from_agent(data):
         return
@@ -44,14 +46,16 @@ def hook_post():
         return
     path = pending_path(data)
     if status == "completed":
-        told = [f'Task #{task} is completed. Now delete it: call TaskUpdate on #{task} with status "deleted", '
-                "so the task list shows only the work that is left."]
+        told = [
+            f"Task #{task} is completed. Now delete it: call TaskUpdate on #{task} with status"
+            ' "deleted", so the task list shows only the work that is left.'
+        ]
         rules.emit_context("PostToolUse", told + ([NO_SCRATCHPAD] if path is None else []))
     if path is not None:
         save(path, [i for i in load(path) if i != task] + ([task] if status == "completed" else []))
 
 
-def hook_stop():
+def hook_stop() -> None:
     data = rules.read_input()
     path = pending_path(data)
     if path is None:
@@ -60,13 +64,13 @@ def hook_stop():
     ids = load(path)
     if ids:
         reason = (
-            f"Task {describe(ids)} is marked completed but not deleted. Call TaskUpdate with status "
-            '"deleted" on each, then finish.'
+            f"Task {describe(ids)} is marked completed but not deleted. Call TaskUpdate with status"
+            ' "deleted" on each, then finish.'
         )
         print(json.dumps({"decision": "block", "reason": reason}))
 
 
-def main():
+def main() -> None:
     command = sys.argv[1:]
     if command == ["hook-post"]:
         hook_post()

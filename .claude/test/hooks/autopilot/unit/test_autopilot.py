@@ -1,13 +1,16 @@
+import argparse
 import subprocess
-from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 import autopilot
 
 
-def options(**given):
-    return SimpleNamespace(**{"issue": None, "floor": None, "label": None, "skip_label": [], "no_loop": False, **given})
+def options(**given: Any) -> argparse.Namespace:
+    return argparse.Namespace(
+        **{"issue": None, "floor": None, "label": None, "skip_label": [], "no_loop": False, **given}
+    )
 
 
 @pytest.mark.parametrize(("form", "given", "expected"), [
@@ -19,11 +22,13 @@ def options(**given):
     ("bylabel", {"label": "a", "skip_label": ["b"]}, "An issue labelled 'b' is left to a person"),
     ("bylabel", {"label": "a", "no_loop": True}, "Autopilot has dropped its loop"),
 ])
-def test_the_loop_says_which_issues_it_works(form, given, expected):
+def test_the_loop_says_which_issues_it_works(
+    form: str, given: dict[str, Any], expected: str
+) -> None:
     assert expected in autopilot.loop_text(form, options(**given))
 
 
-def test_one_named_issue_has_no_loop_to_drop():
+def test_one_named_issue_has_no_loop_to_drop() -> None:
     assert "dropped its loop" not in autopilot.loop_text("byissue", options(issue=7, no_loop=True))
 
 
@@ -32,40 +37,51 @@ def test_one_named_issue_has_no_loop_to_drop():
     ("bysubclause", {"skip_label": ["a"]}, "number,title,labels"),
     ("byclause", {}, "number,title,labels"),
 ])
-def test_the_list_command_asks_for_the_fields_it_reads(form, given, expected):
+def test_the_list_command_asks_for_the_fields_it_reads(
+    form: str, given: dict[str, Any], expected: str
+) -> None:
     command = autopilot.list_command(form, options(**given))
     assert command[command.index("--json") + 1] == expected
 
 
-def test_the_list_command_asks_for_every_open_issue():
+def test_the_list_command_asks_for_every_open_issue() -> None:
     assert autopilot.list_command("byclause", options())[:8] == [
         "issue", "list", "--state", "open", "--limit", "10000", "--json", "number,title,labels"]
 
 
-def test_the_list_command_for_a_label_asks_for_that_label():
-    assert autopilot.list_command("bylabel", options(label="memories"))[2:4] == ["--label", "memories"]
+def test_the_list_command_for_a_label_asks_for_that_label() -> None:
+    assert autopilot.list_command("bylabel", options(label="memories"))[2:4] == [
+        "--label",
+        "memories",
+    ]
 
 
-def test_the_list_command_leaves_out_a_skipped_label():
+def test_the_list_command_leaves_out_a_skipped_label() -> None:
     command = autopilot.list_command("bylabel", options(label="a", skip_label=["needs decision"]))
     assert command[-1].startswith('map(select(all(.labels[]; .name != "needs decision"))) | ')
 
 
-@pytest.mark.parametrize(("error", "expected"), [
-    (subprocess.CalledProcessError(1, ["gh", "x"], stderr="no network\n"), "gh x: no network"),
-    (subprocess.CalledProcessError(1, ["gh", "x"]), "gh x: exit status 1"),
-    (subprocess.TimeoutExpired(["gh", "x"], 5), "gh x: no answer before the end check's 100-second budget ran out"),
-    (ValueError("bad"), "ValueError: bad"),
-])
-def test_a_failure_is_described_by_its_cause(error, expected):
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (subprocess.CalledProcessError(1, ["gh", "x"], stderr="no network\n"), "gh x: no network"),
+        (subprocess.CalledProcessError(1, ["gh", "x"]), "gh x: exit status 1"),
+        (
+            subprocess.TimeoutExpired(["gh", "x"], 5),
+            "gh x: no answer before the end check's 100-second budget ran out",
+        ),
+        (ValueError("bad"), "ValueError: bad"),
+    ],
+)
+def test_a_failure_is_described_by_its_cause(error: Exception, expected: str) -> None:
     assert autopilot.describe(error) == expected
 
 
 @pytest.mark.parametrize(("attempts", "expected"), [(1, "1 try;"), (2, "2 tries;")])
-def test_a_failed_end_check_says_how_often_it_tried(attempts, expected):
+def test_a_failed_end_check_says_how_often_it_tried(attempts: int, expected: str) -> None:
     assert str(autopilot.EndCheckFailed(attempts, ValueError("bad"))).startswith(expected)
 
 
-def test_gh_is_not_started_once_the_time_is_up():
+def test_gh_is_not_started_once_the_time_is_up() -> None:
     with pytest.raises(subprocess.TimeoutExpired):
         autopilot.gh(["issue", "list"], deadline=0)

@@ -3,80 +3,193 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Container, Iterable
 from pathlib import Path
+from typing import Any
+
+Event = dict[str, Any]
 
 COMMIT_RULES = """\
 Before this commit or push goes out:
-- Read every function the change writes or grows against etc/clang_tidy/src.yml: at most 50 statements, 4 levels of nesting, 5 parameters, 200 lines and a cognitive complexity of 15.
-- Read it for the clang-tidy checks that failed recently: performance-unnecessary-value-param (take a std::function or other heavy object by const reference), performance-inefficient-vector-operation (reserve before a push_back loop), performance-inefficient-string-concatenation (build a string once, not with repeated + in a loop), bugprone-unchecked-optional-access (test an optional before reading it) and misc-include-cleaner (include what is used and nothing more).
-- Every brace initializer names every field; when a struct gains a field, every initializer of it gains it too (-Wmissing-field-initializers is an error).
-- Read each new test's SystemVerilog as a design IEEE 1800-2023 judges: it must be legal where the test expects acceptance (a variable declared with an initializer in a static block, for one, needs static or automatic).
-- Every case each issue of the push lists has its test in this push, each forbidden form reported beside its nearest allowed form accepted without a report.
-- A test deleted or weakened: the commit says what it asserted, what the standard requires and which remaining test shows each of its correct cases.
-- Every branch the change adds has a test that takes it, and a guard is removed only after every caller of it has been read.
-- Nothing in the change hides a failure, wherever it sits in the repository: a failure ends in a raise, a non-zero exit or a report that reaches whoever must act, after at most a bounded retry with backoff; never a swallowed error, a fallback value, a skipped item, or a detour to another command that depends on the same broken thing.
-- One whole group per push: its first issue, the other open issues of its subclause and every open issue whose fix goes through code the first issue's fix changes, each issue's work in commits of its own naming it with Refs #N. A group whose first issue is labelled 'dead code' is sized by tracing rather than bounded by a subclause or clause label: open 'dead code' issues join in list order while the group stays cheap and safe, those deleting definitions only tests use joining freely and those editing code deltahdl still runs or needing new tests that run a design weighing heavily; it grows after a clean run and shrinks after a red one, and push_state.md records its issues and why.
-- A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for it, each shown whole since the last compaction; the commit uses the declaration up, so the next change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: <reason>' instead, and every difference in it must be mechanical.
-- Read the whole change before it goes, and run its tests locally with python3 .claude/scripts/local_build.py (sync --stage <dir>, then one test call naming every target, test <target> <target> ... --filter <case>, which builds them in one parallel build and runs them as many at a time as there are cores, then tidy to lint the changed files and check the changed headers' includes with CI's own Linux toolchain, for which Docker must be running) in the background; CI's run still gives the verdict.
-- After the push, watch it with python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)" in the background, as the last call of the turn."""
+- Read every function the change writes or grows against etc/clang_tidy/src.yml: at most 50 \
+statements, 4 levels of nesting, 5 parameters, 200 lines and a cognitive complexity of 15.
+- Read it for the clang-tidy checks that failed recently: performance-unnecessary-value-param \
+(take a std::function or other heavy object by const reference), \
+performance-inefficient-vector-operation (reserve before a push_back loop), \
+performance-inefficient-string-concatenation (build a string once, not with repeated + in a loop), \
+bugprone-unchecked-optional-access (test an optional before reading it) and misc-include-cleaner \
+(include what is used and nothing more).
+- Every brace initializer names every field; when a struct gains a field, every initializer of it \
+gains it too (-Wmissing-field-initializers is an error).
+- Read each new test's SystemVerilog as a design IEEE 1800-2023 judges: it must be legal where the \
+test expects acceptance (a variable declared with an initializer in a static block, for one, needs \
+static or automatic).
+- Every case each issue of the push lists has its test in this push, each forbidden form reported \
+beside its nearest allowed form accepted without a report.
+- A test deleted or weakened: the commit says what it asserted, what the standard requires and \
+which remaining test shows each of its correct cases.
+- Every branch the change adds has a test that takes it, and a guard is removed only after every \
+caller of it has been read.
+- Nothing in the change hides a failure, wherever it sits in the repository: a failure ends in a \
+raise, a non-zero exit or a report that reaches whoever must act, after at most a bounded retry \
+with backoff; never a swallowed error, a fallback value, a skipped item, or a detour to another \
+command that depends on the same broken thing.
+- One whole group per push: its first issue, the other open issues of its subclause and every open \
+issue whose fix goes through code the first issue's fix changes, each issue's work in commits of \
+its own naming it with Refs #N. A group whose first issue is labelled 'dead code' is sized by \
+tracing rather than bounded by a subclause or clause label: open 'dead code' issues join in list \
+order while the group stays cheap and safe, those deleting definitions only tests use joining \
+freely and those editing code deltahdl still runs or needing new tests that run a design weighing \
+heavily; it grows after a clean run and shrinks after a red one, and push_state.md records its \
+issues and why.
+- A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
+it, each shown whole since the last compaction; the commit uses the declaration up, so the next \
+change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: \
+<reason>' instead, and every difference in it must be mechanical.
+- Read the whole change before it goes, and run its tests locally with python3 \
+.claude/scripts/local_build.py (sync --stage <dir>, then one test call naming every target, test \
+<target> <target> ... --filter <case>, which builds them in one parallel build and runs them as \
+many at a time as there are cores, then tidy to lint the changed files and check the changed \
+headers' includes with CI's own Linux toolchain, for which Docker must be running) in the \
+background; CI's run still gives the verdict.
+- After the push, watch it with python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD)" in \
+the background, as the last call of the turn."""
 
 TEST_RULES = """\
 Before writing in a test file:
-- Every change under src/, test/src/ or lib/cpp/ is held against the standard: show each clause it rests on with python3 .claude/scripts/lrm.py show, check the test's source and its expected outcome against those sentences, and declare them with python3 .claude/scripts/lrm.py work <clause> ... (add --doc 1800.2-2020 for UVM); edits there and the commit are refused until then, and the commit cites every declared clause.
-- Every section of IEEE 1800-2023 has been swept and each case already has a test under test/: a plain name passes, and DISABLED_ marks what deltahdl does not yet do. Start from that test.
-- Before adding a test, search all of test/ for one that shows the case, open it, trace the code it runs, and add yours only once you can name what it catches that the existing one does not.
-- Put the test in the lowest tier that can show it: a unit test unless it needs a real file, program, shared library or network connection (integration), and an end-to-end test only for a run of the deltahdl program from its command line.
-- Write each case's test before its fix and trace through the code why it fails: for the reason its issue names, or it has found another defect, which is filed before the fix is designed (and joins the push only when its fix goes through code the issue's fix changes).
+- Every change under src/, test/src/ or lib/cpp/ is held against the standard: show each clause it \
+rests on with python3 .claude/scripts/lrm.py show, check the test's source and its expected \
+outcome against those sentences, and declare them with python3 .claude/scripts/lrm.py work \
+<clause> ... (add --doc 1800.2-2020 for UVM); edits there and the commit are refused until then, \
+and the commit cites every declared clause.
+- Every section of IEEE 1800-2023 has been swept and each case already has a test under test/: a \
+plain name passes, and DISABLED_ marks what deltahdl does not yet do. Start from that test.
+- Before adding a test, search all of test/ for one that shows the case, open it, trace the code \
+it runs, and add yours only once you can name what it catches that the existing one does not.
+- Put the test in the lowest tier that can show it: a unit test unless it needs a real file, \
+program, shared library or network connection (integration), and an end-to-end test only for a run \
+of the deltahdl program from its command line.
+- Write each case's test before its fix and trace through the code why it fails: for the reason \
+its issue names, or it has found another defect, which is filed before the fix is designed (and \
+joins the push only when its fix goes through code the issue's fix changes).
 - No comments; a file holds at most 1000 lines, and a split family takes letter suffixes."""
 
 SRC_RULES = """\
 Before writing in deltahdl's source:
-- Every change under src/, test/src/ or lib/cpp/ is held against the standard: show each clause the code implements with python3 .claude/scripts/lrm.py show, check the change against those sentences, and declare them with python3 .claude/scripts/lrm.py work <clause> ... (add --doc 1800.2-2020 for UVM); edits there and the commit are refused until then, and the commit cites every declared clause. A refactor or lint fix names the clauses of the code it touches and keeps their behavior. A purely mechanical change that rests on no clause is declared instead with python3 .claude/scripts/lrm.py work --none "<reason>": its commit carries the line 'No clause: <reason>', and is refused unless every difference is a local rename, a U suffix or unsigned cast on a bitwise or shift operand, a one-character string becoming a char, whitespace, an #include line, the removal of a definition or gtest case nothing names, or the deletion of a whole C++ file nothing kept names, with the build lines that name it.
-- ~/IEEE 1800-2023.pdf is the source of truth for SystemVerilog and ~/IEEE 1800.2-2020.pdf for UVM; cite clauses and never quote their text.
-- sv-tests carries IEEE 1800-2017 clause numbers: resolve each to its 2023 clause, and let no 2017 number, wording or rule reach deltahdl.
-- Before fixing an issue of a standard, list every case of its rule: each form it allows and forbids, in every place the standard lets that form appear, with every operand or type it names, and in each way the construct and its type can be written (a keyword, a typedef, a type written in place, a parameter or a type reference, and a name reached directly, hierarchically, through a package or through a class handle).
-- No comments in src/, misc-include-cleaner applies, and every brace initializer names every field."""
+- Every change under src/, test/src/ or lib/cpp/ is held against the standard: show each clause \
+the code implements with python3 .claude/scripts/lrm.py show, check the change against those \
+sentences, and declare them with python3 .claude/scripts/lrm.py work <clause> ... (add --doc \
+1800.2-2020 for UVM); edits there and the commit are refused until then, and the commit cites \
+every declared clause. A refactor or lint fix names the clauses of the code it touches and keeps \
+their behavior. A purely mechanical change that rests on no clause is declared instead with \
+python3 .claude/scripts/lrm.py work --none "<reason>": its commit carries the line 'No clause: \
+<reason>', and is refused unless every difference is a local rename, a U suffix or unsigned cast \
+on a bitwise or shift operand, a one-character string becoming a char, whitespace, an #include \
+line, the removal of a definition or gtest case nothing names, or the deletion of a whole C++ file \
+nothing kept names, with the build lines that name it.
+- ~/IEEE 1800-2023.pdf is the source of truth for SystemVerilog and ~/IEEE 1800.2-2020.pdf for \
+UVM; cite clauses and never quote their text.
+- sv-tests carries IEEE 1800-2017 clause numbers: resolve each to its 2023 clause, and let no 2017 \
+number, wording or rule reach deltahdl.
+- Before fixing an issue of a standard, list every case of its rule: each form it allows and \
+forbids, in every place the standard lets that form appear, with every operand or type it names, \
+and in each way the construct and its type can be written (a keyword, a typedef, a type written in \
+place, a parameter or a type reference, and a name reached directly, hierarchically, through a \
+package or through a class handle).
+- No comments in src/, misc-include-cleaner applies, and every brace initializer names every \
+field."""
 
 ISSUE_RULES = """\
 For this issue:
-- One issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix corrects, listing every case that fix corrects. Split an issue holding two, so that together they list every case; merge one that repeats another open issue.
-- A case of the rule in hand goes on the issue of its problem. A finding joins the push only when it falls under the named issue's subclause or its fix goes through code the named issue's fix changes; every other finding is filed.
-- A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an issue about deltahdl itself carries neither. An issue about Claude's own memories, hooks, skills or scripts under .claude/ carries the memories label, and 'needs decision' as well when its fix would loosen a gate or a hook or reverse a decision of the user's.
-- Before working on an issue, check that its title, body and labels are up to date, and correct them.
-- Label an issue 'needs decision' only after checking it against IEEE 1800-2023 (and IEEE 1800.2-2020 as well when the question is about UVM), the rules and its links; when it truly needs a person, rewrite its title and body, label it, and move on to the next issue.
-- Sections open with ## headings, the standard is cited and never quoted, and only jdrowne's comments count."""
+- One issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix \
+corrects, listing every case that fix corrects. Split an issue holding two, so that together they \
+list every case; merge one that repeats another open issue.
+- A case of the rule in hand goes on the issue of its problem. A finding joins the push only when \
+it falls under the named issue's subclause or its fix goes through code the named issue's fix \
+changes; every other finding is filed.
+- A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE \
+1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an \
+issue about deltahdl itself carries neither. An issue about Claude's own memories, hooks, skills \
+or scripts under .claude/ carries the memories label, and 'needs decision' as well when its fix \
+would loosen a gate or a hook or reverse a decision of the user's.
+- Before working on an issue, check that its title, body and labels are up to date, and correct \
+them.
+- Label an issue 'needs decision' only after checking it against IEEE 1800-2023 (and IEEE \
+1800.2-2020 as well when the question is about UVM), the rules and its links; when it truly needs \
+a person, rewrite its title and body, label it, and move on to the next issue.
+- Sections open with ## headings, the standard is cited and never quoted, and only jdrowne's \
+comments count."""
 
 LRM_RULES = """\
 Claims about a standard:
-- Every change to deltahdl, anything under src/, test/src/ or lib/cpp/, is held against the standard, whether or not anything is claimed: before it, show the clauses it rests on and declare them with python3 .claude/scripts/lrm.py work <clause> ... (add --doc 1800.2-2020 for UVM); edits there and its commit are refused until then, and the commit cites each declared clause. A purely mechanical change that rests on no clause is declared instead with python3 .claude/scripts/lrm.py work --none "<reason>": its commit carries the line 'No clause: <reason>', and is refused unless every difference is a local rename, a U suffix or unsigned cast on a bitwise or shift operand, a one-character string becoming a char, whitespace, an #include line, the removal of a definition or gtest case nothing names, or the deletion of a whole C++ file nothing kept names, with the build lines that name it.
-- Before stating what IEEE 1800-2023 or IEEE 1800.2-2020 requires, allows or forbids, run python3 .claude/scripts/lrm.py show <clause> (add --doc 1800.2-2020 for UVM) and find the sentence or syntax rule that says it; cite that clause, a plain § meaning IEEE 1800-2023 and a UVM clause written 1800.2-2020 §N or UVM §N. A new Subclause("…") that cites a clause not shown whole since the last compaction is refused, and so is the message of a commit that changes src/, lib/cpp/ or test/src/ when it cites such a clause or states a requirement with no clause.
-- deltahdl's diagnostics, comments, code and tests are what is judged; they are never the source of a rule.
-- Every statement of what deltahdl, a test, a design or a CI run does, in an answer, a summary, an interim note, a commit or an issue, is a comparison written out in the same paragraph or item: deltahdl does Y (traced or run); the subclause, shown since the last compaction, requires X, paraphrased from its sentence; so deltahdl meets it or breaks it, or the case is untested. A clause number set beside a claim, as in '§26.3: the name binds to the import' or 'per §6.18', links nothing. The commit check refuses, in the message of a commit that changes src/, lib/cpp/ or test/src/, a block that states behaviour without all three parts, and any line that opens with a clause as its label; answers and issues are held to the same form, though no hook checks them.
-- The same holds in the reasoning, which no hook can read: each step that decides a fix, a test's expectation or a design's legality is thought as that comparison, with the clause opened first, never filled in afterwards.
-- Nothing is inferred. When no sentence settles a point, write that the standard does not say, and file the point as an issue labelled 'needs decision' naming the clauses read; it gets no test and no fix until decided.
-- deltahdl holds only code that directly supports a clause. Code no sentence backs, such as a report of a form no clause forbids, is never written. Code found unbacked, code that runs and does something no clause asks for, is filed as an issue labelled 'needs decision', naming the code, the tests that assert it and the clauses read; only a person decides whether it is removed. Dead code, which nothing in deltahdl reaches, is not unbacked code: its 'dead code' issues are fixed without asking."""
+- Every change to deltahdl, anything under src/, test/src/ or lib/cpp/, is held against the \
+standard, whether or not anything is claimed: before it, show the clauses it rests on and declare \
+them with python3 .claude/scripts/lrm.py work <clause> ... (add --doc 1800.2-2020 for UVM); edits \
+there and its commit are refused until then, and the commit cites each declared clause. A purely \
+mechanical change that rests on no clause is declared instead with python3 .claude/scripts/lrm.py \
+work --none "<reason>": its commit carries the line 'No clause: <reason>', and is refused unless \
+every difference is a local rename, a U suffix or unsigned cast on a bitwise or shift operand, a \
+one-character string becoming a char, whitespace, an #include line, the removal of a definition or \
+gtest case nothing names, or the deletion of a whole C++ file nothing kept names, with the build \
+lines that name it.
+- Before stating what IEEE 1800-2023 or IEEE 1800.2-2020 requires, allows or forbids, run python3 \
+.claude/scripts/lrm.py show <clause> (add --doc 1800.2-2020 for UVM) and find the sentence or \
+syntax rule that says it; cite that clause, a plain § meaning IEEE 1800-2023 and a UVM clause \
+written 1800.2-2020 §N or UVM §N. A new Subclause("…") that cites a clause not shown whole since \
+the last compaction is refused, and so is the message of a commit that changes src/, lib/cpp/ or \
+test/src/ when it cites such a clause or states a requirement with no clause.
+- deltahdl's diagnostics, comments, code and tests are what is judged; they are never the source \
+of a rule.
+- Every statement of what deltahdl, a test, a design or a CI run does, in an answer, a summary, an \
+interim note, a commit or an issue, is a comparison written out in the same paragraph or item: \
+deltahdl does Y (traced or run); the subclause, shown since the last compaction, requires X, \
+paraphrased from its sentence; so deltahdl meets it or breaks it, or the case is untested. A \
+clause number set beside a claim, as in '§26.3: the name binds to the import' or 'per §6.18', \
+links nothing. The commit check refuses, in the message of a commit that changes src/, lib/cpp/ or \
+test/src/, a block that states behaviour without all three parts, and any line that opens with a \
+clause as its label; answers and issues are held to the same form, though no hook checks them.
+- The same holds in the reasoning, which no hook can read: each step that decides a fix, a test's \
+expectation or a design's legality is thought as that comparison, with the clause opened first, \
+never filled in afterwards.
+- Nothing is inferred. When no sentence settles a point, write that the standard does not say, and \
+file the point as an issue labelled 'needs decision' naming the clauses read; it gets no test and \
+no fix until decided.
+- deltahdl holds only code that directly supports a clause. Code no sentence backs, such as a \
+report of a form no clause forbids, is never written. Code found unbacked, code that runs and does \
+something no clause asks for, is filed as an issue labelled 'needs decision', naming the code, the \
+tests that assert it and the clauses read; only a person decides whether it is removed. Dead code, \
+which nothing in deltahdl reaches, is not unbacked code: its 'dead code' issues are fixed without \
+asking."""
 
 CONTINUE_RULES = """\
-Autopilot is on, so check CronList for the continue reminder: one recurring CronCreate job every 15 minutes (cron \
-*/15 * * * *) whose prompt says to carry on with the work in hand: read {scratch}/push_state.md if it exists and the \
-task list, continue whatever is unfinished, and if nothing is in hand stay idle and take on nothing new. When CronList \
+Autopilot is on, so check CronList for the continue reminder: one recurring CronCreate job every \
+15 minutes (cron \
+*/15 * * * *) whose prompt says to carry on with the work in hand: read {scratch}/push_state.md if \
+it exists and the \
+task list, continue whatever is unfinished, and if nothing is in hand stay idle and take on \
+nothing new. When CronList \
 shows none, schedule it. It carries no rules, and it lives only while autopilot is on."""
 
 REMINDER_OFF_RULES = """\
-Autopilot is off: call CronList and CronDelete every job it shows, the continue reminder included, and schedule no \
+Autopilot is off: call CronList and CronDelete every job it shows, the continue reminder included, \
+and schedule no \
 reminder until autopilot starts again."""
 
 CLOSE_RULES = """\
 Before closing this issue:
 - The runs of the push that finished it are judged clean by .claude/scripts/judge_run.py.
-- Every test the issue lists is in the tree at the pushed commit under its plain name, with no DISABLED_ prefix.
+- Every test the issue lists is in the tree at the pushed commit under its plain name, with no \
+DISABLED_ prefix.
 - Rewrite the body, ticking each case and saying what the fix did.
-- Close it with gh issue close N --reason completed --comment naming each commit that fixed it and the run that showed it, then read the state back with gh issue view N --json state."""
+- Close it with gh issue close N --reason completed --comment naming each commit that fixed it and \
+the run that showed it, then read the state back with gh issue view N --json state."""
 
 BACKGROUND_RULES = """\
 A command now runs in the background:
-- Act on its result only when its notification arrives; never sleep, poll its output file or wait in the foreground.
-- Until then do only read-only work that does not depend on it, such as tracing the next issue, planning its tests and filing findings, or what the user asks.
+- Act on its result only when its notification arrives; never sleep, poll its output file or wait \
+in the foreground.
+- Until then do only read-only work that does not depend on it, such as tracing the next issue, \
+planning its tests and filing findings, or what the user asks.
 - Once nothing independent is left, end the turn."""
 
 
@@ -84,38 +197,56 @@ class GitFailed(RuntimeError):
     pass
 
 
-def git(root, *args, no=None):
-    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, errors="replace", check=False)
-    if result.returncode == 0:
-        return result.stdout
-    if result.returncode == no:
-        return None
-    raise GitFailed(f"git {' '.join(args)} exited with status {result.returncode}: {result.stderr.strip()[:300]}")
+def run_git(
+    root: Path, args: Iterable[str], fine: Container[int]
+) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(
+        ["git", "-C", str(root), *args],
+        capture_output=True,
+        text=True,
+        errors="replace",
+        check=False,
+    )
+    if result.returncode not in fine:
+        raise GitFailed(
+            f"git {' '.join(args)} exited with status {result.returncode}:"
+            f" {result.stderr.strip()[:300]}"
+        )
+    return result
 
 
-def read_input():
-    return json.load(sys.stdin)
+def git(root: Path, *args: str) -> str:
+    return run_git(root, args, (0,)).stdout
 
 
-def from_agent(data):
+def git_says(root: Path, *args: str) -> bool:
+    return run_git(root, args, (0, 1)).returncode == 0
+
+
+def read_input() -> Event:
+    data: Event = json.load(sys.stdin)
+    return data
+
+
+def from_agent(data: Event) -> bool:
     return bool(data.get("agent_id"))
 
 
-def project_dir(data):
+def project_dir(data: Event) -> Path:
     return Path(os.environ.get("CLAUDE_PROJECT_DIR") or data["cwd"])
 
 
-def scratch_dir(data):
+def scratch_dir(data: Event) -> Path | None:
     value = data.get("scratchpad_dir")
     return Path(value) if value else None
 
 
-def stamp_dir(data):
+def stamp_dir(data: Event) -> Path | None:
     scratch = scratch_dir(data)
     return scratch / "hook_stamps" if scratch else None
 
 
-def first_time(data, key):
+def first_time(data: Event, key: str) -> bool:
     stamps = stamp_dir(data)
     if stamps is None:
         return True
@@ -127,18 +258,18 @@ def first_time(data, key):
     return True
 
 
-def clear_stamps(data):
+def clear_stamps(data: Event) -> None:
     stamps = stamp_dir(data)
     if stamps is not None and stamps.is_dir():
         shutil.rmtree(stamps)
 
 
-def emit_context(event, blocks):
+def emit_context(event: str, blocks: Iterable[str]) -> None:
     output = {"hookEventName": event, "additionalContext": "\n\n".join(blocks)}
     print(json.dumps({"hookSpecificOutput": output}))
 
 
-def deny(reasons, blocks):
+def deny(reasons: Iterable[str], blocks: Iterable[str]) -> None:
     output = {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",

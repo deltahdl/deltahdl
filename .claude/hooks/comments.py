@@ -12,13 +12,13 @@ QUOTED = re.compile(r"\"(?:\\.|[^\"\\])*\"|'[^']*'")
 ALLOWED = re.compile(r"//\s*namespace\b|^\s*#!")
 
 
-def comment_lines(path, text):
+def comment_lines(path: str, text: str) -> set[int]:
     lines = text.splitlines()
     return {number for number in raw_comment_lines(path, text)
             if number > len(lines) or not ALLOWED.search(lines[number - 1])}
 
 
-def raw_comment_lines(path, text):
+def raw_comment_lines(path: str, text: str) -> set[int]:
     pure = PurePosixPath(path)
     suffix = pure.suffix.lower()
     if suffix in C_FAMILY:
@@ -32,14 +32,14 @@ def raw_comment_lines(path, text):
     return set()
 
 
-def identifier_before(text, index):
+def identifier_before(text: str, index: int) -> str:
     start = index
     while start > 0 and (text[start - 1].isalnum() or text[start - 1] == "_"):
         start -= 1
     return text[start:index]
 
 
-def skip_quoted(text, index, quote):
+def skip_quoted(text: str, index: int, quote: str) -> int:
     position = index + 1
     while position < len(text):
         char = text[position]
@@ -52,7 +52,7 @@ def skip_quoted(text, index, quote):
     return position
 
 
-def skip_raw(text, index):
+def skip_raw(text: str, index: int) -> int:
     open_paren = text.find("(", index + 2)
     if open_paren < 0:
         return index + 2
@@ -61,12 +61,12 @@ def skip_raw(text, index):
     return len(text) if end < 0 else end + len(closing)
 
 
-def block_end(text, index):
+def block_end(text: str, index: int) -> int:
     end = text.find("*/", index + 2)
     return len(text) if end < 0 else end + 2
 
 
-def c_comment_lines(text, cpp):
+def c_comment_lines(text: str, cpp: bool) -> set[int]:
     lines = set()
     index = 0
     while index < len(text):
@@ -80,7 +80,12 @@ def c_comment_lines(text, cpp):
             first = text.count("\n", 0, index) + 1
             lines.update(range(first, first + text.count("\n", index, end) + 1))
             index = end
-        elif cpp and char == "R" and text.startswith('"', index + 1) and identifier_before(text, index) in RAW_PREFIXES:
+        elif (
+            cpp
+            and char == "R"
+            and text.startswith('"', index + 1)
+            and identifier_before(text, index) in RAW_PREFIXES
+        ):
             index = skip_raw(text, index)
         elif char == '"':
             index = skip_quoted(text, index, '"')
@@ -95,18 +100,20 @@ class Unreadable(ValueError):
     pass
 
 
-def python_comment_lines(text):
+def python_comment_lines(text: str) -> set[int]:
     lines = set()
     try:
         for token in tokenize.generate_tokens(io.StringIO(text).readline):
-            if token.type == tokenize.COMMENT and not (token.start[0] == 1 and token.string.startswith("#!")):
+            if token.type == tokenize.COMMENT and not (
+                token.start[0] == 1 and token.string.startswith("#!")
+            ):
                 lines.add(token.start[0])
     except (tokenize.TokenError, SyntaxError) as error:
         raise Unreadable(f"Python's tokenize stopped: {error}") from error
     return lines
 
 
-def hash_comment_lines(text):
+def hash_comment_lines(text: str) -> set[int]:
     lines = set()
     for number, line in enumerate(text.splitlines(), start=1):
         if number == 1 and line.startswith("#!"):

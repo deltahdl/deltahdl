@@ -5,7 +5,7 @@ PUSH_STATE = "push_state.md"
 PUSH_STATE_LIMIT = 6000
 
 
-def main():
+def main() -> None:
     data = rules.read_input()
     scratch = rules.scratch_dir(data)
     state = autopilot.load(scratch)
@@ -18,8 +18,8 @@ def main():
     parts = []
     if state is not None:
         parts.append(
-            f"Autopilot is on ({state['form']}). {state['loop']} "
-            f"Its state and the work left: python3 .claude/hooks/autopilot.py show --scratch {scratch}"
+            f"Autopilot is on ({state['form']}). {state['loop']} Its state and the work left:"
+            f" python3 .claude/hooks/autopilot.py show --scratch {scratch}"
         )
     if scratch is not None and (scratch / PUSH_STATE).is_file():
         text = (scratch / PUSH_STATE).read_text(errors="replace")
@@ -32,9 +32,10 @@ def main():
         parts.append(f"The per-push state file {scratch / PUSH_STATE} reads:\n{shown}")
     parts.append(rules.LRM_RULES)
     parts.append(
-        "The rules for commits, pushes, issues and each file arrive again at the commit, push, gh issue command "
-        "or first edit of a file they govern; no clause counts as shown any more, so show each again before citing it, "
-        "and no clause is declared for a change, so declare again with lrm.py work before changing src/, test/src/ or lib/cpp/."
+        "The rules for commits, pushes, issues and each file arrive again at the commit, push, gh"
+        " issue command or first edit of a file they govern; no clause counts as shown any more, so"
+        " show each again before citing it, and no clause is declared for a change, so declare"
+        " again with lrm.py work before changing src/, test/src/ or lib/cpp/."
     )
     if reminder is not None:
         parts.append(reminder)

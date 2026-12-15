@@ -1,4 +1,5 @@
 import re
+from collections.abc import Iterable, Iterator, Sequence
 
 SEPARATORS = {";", "&&", "||", "|", "&", "(", ")", "|&", ";;", ";&", ";;&"}
 REDIRECTS = {">", ">>", "&>", "&>>", ">|", "<>"}
@@ -19,42 +20,48 @@ VARIABLE = re.compile(r"\$([A-Za-z_]\w*)")
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
 
 
-class Operator(str):
-    nested = ()
-
-
-class Word(str):
-    nested = ()
-    body = None
+class Token(str):
+    nested: Sequence[list[Token]] = ()
+    body: str | None = None
     quoted = False
 
 
+class Operator(Token):
+    pass
+
+
+class Word(Token):
+    pass
+
+
 class Reader:
-    def __init__(self, text):
+    def __init__(self, text: str) -> None:
         self.text = text
         self.at = 0
-        self.outer = []
+        self.outer: list[Token] = []
 
-    def ahead(self, count=1):
+    def ahead(self, count: int = 1) -> str:
         return self.text[self.at:self.at + count]
 
-    def take(self, count=1):
+    def take(self, count: int = 1) -> str:
         taken = self.ahead(count)
         if len(taken) < count:
             raise ValueError("the command ends inside a quote or a nested command")
         self.at += count
         return taken
 
-    def skip_blanks(self):
+    def skip_blanks(self) -> None:
         while self.ahead() in (" ", "\t", "\r") or self.ahead(2) == "\\\n":
             self.at += 2 if self.ahead() == "\\" else 1
 
-    def skip_comment(self):
+    def skip_comment(self) -> None:
         end = self.text.find("\n", self.at)
         self.at = len(self.text) if end < 0 else end
 
-    def tokens(self, inner=False):
-        tokens, groups, waiting = [] if inner else self.outer, [], []
+    def tokens(self, inner: bool = False) -> list[Token]:
+        tokens: list[Token] = [] if inner else self.outer
+        groups: list[str] = []
+        waiting: list[tuple[Token, bool, bool]] = []
         while True:
             self.skip_blanks()
             char = self.ahead()
@@ -78,11 +85,13 @@ class Reader:
             else:
                 self.read_token(tokens, groups, waiting)
 
-    def read_token(self, tokens, groups, waiting):
+    def read_token(
+        self, tokens: list[Token], groups: list[str], waiting: list[tuple[Token, bool, bool]]
+    ) -> None:
         number = STREAM_NUMBER.match(self.text, self.at)
         if number:
             self.at = number.end()
-        nested = []
+        nested: list[list[Token]] = []
         if self.ahead(2) == "((" and self.arithmetic(nested, 2):
             tokens.append(Word("(("))
             tokens[-1].nested = nested
@@ -108,14 +117,16 @@ class Reader:
         else:
             tokens.append(Operator(follow_group(operator, groups)))
 
-    def operator(self):
+    def operator(self) -> str | None:
         if self.ahead(2) in PROCESS_OPENERS:
             return None
-        found = next((operator for operator in OPERATORS if self.text.startswith(operator, self.at)), None)
+        found = next(
+            (operator for operator in OPERATORS if self.text.startswith(operator, self.at)), None
+        )
         self.at += len(found or "")
         return found
 
-    def read_bodies(self, waiting, inner):
+    def read_bodies(self, waiting: Iterable[tuple[Token, bool, bool]], inner: bool) -> None:
         ended = True
         for word, expanded, indented in waiting:
             lines = []
@@ -135,20 +146,23 @@ class Reader:
                 ended = False
             word.body = "".join(lines)
             if expanded:
-                word.nested = list(word.nested)
-                Reader(word.body).expansions(word.nested)
+                nested = list(word.nested)
+                Reader(word.body).expansions(nested)
+                word.nested = nested
         if not ended:
             raise ValueError("a heredoc never ends")
 
-    def expansions(self, nested):
+    def expansions(self, nested: list[list[Token]]) -> None:
         while self.ahead():
             if self.ahead() in ("$", "`"):
                 self.expansion(nested, True)
             else:
                 self.at += 2 if self.ahead() == "\\" else 1
 
-    def word(self):
-        parts, nested, quoted = [], [], False
+    def word(self) -> Word:
+        parts: list[str] = []
+        nested: list[list[Token]] = []
+        quoted = False
         while self.ahead():
             char, pair = self.ahead(), self.ahead(2)
             quoted = quoted or char in QUOTES or pair in DOLLAR_QUOTES
@@ -179,7 +193,7 @@ class Reader:
         word.quoted = quoted
         return word
 
-    def single_quoted(self):
+    def single_quoted(self) -> str:
         end = self.text.find("'", self.at)
         if end < 0:
             raise ValueError("a single quote never closes")
@@ -187,8 +201,8 @@ class Reader:
         self.at = end + 1
         return quoted
 
-    def escaped_quoted(self):
-        parts = []
+    def escaped_quoted(self) -> str:
+        parts: list[str] = []
         while True:
             char = self.take()
             if char == "'":
@@ -198,8 +212,8 @@ class Reader:
                 char = ESCAPES.get(char, char)
             parts.append(char)
 
-    def double_quoted(self, nested):
-        parts = []
+    def double_quoted(self, nested: list[list[Token]]) -> str:
+        parts: list[str] = []
         while True:
             char = self.ahead()
             if char and char in "$`":
@@ -213,7 +227,7 @@ class Reader:
                 char = "" if after == "\n" else after if after in '$`"\\' else char + after
             parts.append(char)
 
-    def expansion(self, nested, quoted):
+    def expansion(self, nested: list[list[Token]], quoted: bool) -> str:
         start = self.at
         if self.ahead() == "`":
             nested.append(Reader(self.backquoted(quoted)).tokens())
@@ -234,9 +248,9 @@ class Reader:
             return f"${{{named.group(1)}}}"
         return self.take()
 
-    def backquoted(self, quoted):
+    def backquoted(self, quoted: bool) -> str:
         self.at += 1
-        parts = []
+        parts: list[str] = []
         while True:
             char = self.take()
             if char == "`":
@@ -246,8 +260,9 @@ class Reader:
                 char = after if after in ("$`\\\"" if quoted else "$`\\") else char + after
             parts.append(char)
 
-    def arithmetic(self, nested, opener):
-        start, found = self.at, []
+    def arithmetic(self, nested: list[list[Token]], opener: int) -> bool:
+        start = self.at
+        found: list[list[Token]] = []
         self.at += opener
         try:
             closed = self.arithmetic_closes(found)
@@ -259,7 +274,7 @@ class Reader:
             self.at = start
         return closed
 
-    def arithmetic_closes(self, found):
+    def arithmetic_closes(self, found: list[list[Token]]) -> bool:
         depth = 0
         while True:
             char = self.ahead()
@@ -275,7 +290,7 @@ class Reader:
             elif char == "'":
                 self.single_quoted()
 
-    def braced(self, nested, quoted):
+    def braced(self, nested: list[list[Token]], quoted: bool) -> None:
         if self.ahead() in (" ", "\t", "\n", "|"):
             raise ValueError("a nested command in braces")
         while True:
@@ -294,11 +309,13 @@ class Reader:
                 self.single_quoted()
 
 
-def starts_command(tokens):
-    return not tokens or tokens[-1] in (SEPARATORS if isinstance(tokens[-1], Operator) else KEYWORDS)
+def starts_command(tokens: Sequence[Token]) -> bool:
+    return not tokens or tokens[-1] in (
+        SEPARATORS if isinstance(tokens[-1], Operator) else KEYWORDS
+    )
 
 
-def follow_case(word, tokens, groups):
+def follow_case(word: str, tokens: Sequence[Token], groups: list[str]) -> None:
     if not starts_command(tokens):
         return
     if word == "case":
@@ -307,7 +324,7 @@ def follow_case(word, tokens, groups):
         groups.pop()
 
 
-def follow_group(operator, groups):
+def follow_group(operator: str, groups: list[str]) -> str:
     if operator == "(":
         groups.append("(")
     elif operator == ")" and groups[-1:] == ["case"]:
@@ -317,12 +334,12 @@ def follow_group(operator, groups):
     return operator
 
 
-def read(command):
+def read(command: str) -> list[Token]:
     return Reader(command).tokens()
 
 
-def items(tokens):
-    current = []
+def items(tokens: Iterable[Token]) -> Iterator[Token | list[Token]]:
+    current: list[Token] = []
     for token in tokens:
         if isinstance(token, Operator) and token in SEPARATORS:
             yield current
@@ -333,8 +350,12 @@ def items(tokens):
     yield current
 
 
-def split_redirects(tokens):
-    args, targets, inputs = [], [], []
+def split_redirects(
+    tokens: Iterable[Token],
+) -> tuple[list[Token], list[Token], list[tuple[Token, Token]]]:
+    args: list[Token] = []
+    targets: list[Token] = []
+    inputs: list[tuple[Token, Token]] = []
     stream = iter(tokens)
     for token in stream:
         if not isinstance(token, Operator):

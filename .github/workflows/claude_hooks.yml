@@ -6,7 +6,8 @@ defaults:
   run:
     shell: bash
 jobs:
-  assert-no-comments:
+  check-python:
+    name: ${{ matrix.check }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -19,44 +20,143 @@ jobs:
         uses: actions/cache@v6
         with:
           key: >-
-            pip-${{ github.job }}-${{
+            pip-${{ matrix.check }}-${{
             hashFiles('.github/workflows/claude_hooks.yml') }}
           path: ~/.cache/pip
           restore-keys: |
-            pip-${{ github.job }}-
-      - name: Install assert-no-comments
-        run: pip install assert-no-comments
-      - name: Assert no comments
-        run: >-
-          assert-no-comments
-          --verbose
-          ${{ github.workspace }}/.claude/test/hooks/
-          ${{ github.workspace }}/.github/workflows/claude_hooks.yml
-  assert-one-assert-per-pytest:
+            pip-${{ matrix.check }}-
+      - name: Install tools
+        run: pip install ${{ matrix.packages }}
+      - name: Run the check
+        run: ${{ matrix.command }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: assert-every-dataclass-field-is-read
+            command: >-
+              assert-every-dataclass-field-is-read
+              --verbose
+              .claude/hooks/
+            packages: assert-every-dataclass-field-is-read
+          - check: assert-no-comments
+            command: >-
+              assert-no-comments
+              --verbose
+              .claude/hooks/
+              .claude/test/hooks/
+              .github/workflows/claude_hooks.yml
+            packages: assert-no-comments
+          - check: assert-no-inline-directives
+            command: >-
+              assert-no-inline-directives
+              --tools mypy,pylint,yamllint
+              --verbose
+              .claude/hooks/
+              .claude/test/hooks/
+              .github/workflows/claude_hooks.yml
+            packages: assert-no-inline-directives
+          - check: assert-no-linter-config-files
+            command: >-
+              assert-no-linter-config-files
+              --linters mypy,pylint,yamllint
+              --verbose
+              .
+            packages: assert-no-linter-config-files
+          - check: assert-no-pytest-plugin-declarations
+            command: >-
+              assert-no-pytest-plugin-declarations
+              --verbose
+              .claude/test/hooks/
+            packages: assert-no-pytest-plugin-declarations
+          - check: assert-one-assert-per-pytest
+            command: >-
+              assert-one-assert-per-pytest
+              --verbose
+              .claude/test/hooks/
+            packages: assert-one-assert-per-pytest
+          - check: assert-pytest-class-holds-state
+            command: >-
+              assert-pytest-class-holds-state
+              --verbose
+              .claude/test/hooks/
+            packages: assert-pytest-class-holds-state
+          - check: assert-pytest-fixture-name-is-needed
+            command: >-
+              assert-pytest-fixture-name-is-needed
+              --verbose
+              .claude/test/hooks/
+            packages: assert-pytest-fixture-name-is-needed
+          - check: assert-pytest-test-can-fail
+            command: >-
+              assert-pytest-test-can-fail
+              --verbose
+              .claude/test/hooks/
+            packages: assert-pytest-test-can-fail
+          - check: assert-python-definition-is-used
+            command: >-
+              assert-python-definition-is-used
+              --verbose
+              --dont-search-in '.claude/test/hooks/{package}'
+              --search-in .claude/hooks/
+              --search-in .claude/test/hooks/
+              .claude/hooks/
+            packages: assert-python-definition-is-used
+          - check: assert-python-definition-is-used-in-tests
+            command: >-
+              assert-python-definition-is-used
+              --verbose
+              --assume-used-decorated-with pytest.fixture
+              --assume-used-matching 'test_*,pytestmark'
+              --search-in .claude/test/hooks/
+              .claude/test/hooks/
+            packages: assert-python-definition-is-used
+          - check: mypy-src
+            command: >-
+              MYPYPATH=.claude/hooks
+              python3 -m mypy --strict
+              .claude/hooks/
+            packages: mypy
+          - check: mypy-test
+            command: >-
+              MYPYPATH=.claude/hooks:.claude/test
+              python3 -m mypy --strict --explicit-package-bases
+              .claude/test/hooks/
+            packages: mypy pytest
+          - check: pylint-src
+            command: >-
+              PYTHONPATH=.claude/hooks
+              python3 -m pylint .claude/hooks/*.py
+              --disable=missing-class-docstring
+              --disable=missing-function-docstring
+              --disable=missing-module-docstring
+              --fail-on=C,R,W --fail-under=10.0
+            packages: pylint
+          - check: pylint-test
+            command: >-
+              PYTHONPATH=.claude/hooks
+              python3 -m pylint --recursive=y .claude/test/hooks/
+              --disable=missing-class-docstring
+              --disable=missing-function-docstring
+              --disable=missing-module-docstring
+              --fail-on=C,R,W --fail-under=10.0
+            packages: pylint pytest
+  copy-paste:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Install the newest Python
-        uses: actions/setup-python@v7
-        with:
-          check-latest: true
-          python-version: '3.x'
-      - name: Restore pip cache
-        uses: actions/cache@v6
-        with:
-          key: >-
-            pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/claude_hooks.yml') }}
-          path: ~/.cache/pip
-          restore-keys: |
-            pip-${{ github.job }}-
-      - name: Install assert-one-assert-per-pytest
-        run: pip install assert-one-assert-per-pytest
-      - name: Assert one assert per pytest
+      - name: Install jscpd
+        run: npm install -g jscpd
+      - if: ${{ !cancelled() }}
+        name: Detect copy-paste in the hooks
         run: >-
-          assert-one-assert-per-pytest
-          --verbose
-          ${{ github.workspace }}/.claude/test/hooks/
+          jscpd --pattern "**/*.py" --threshold 0
+          --reporters console .claude/hooks/
+      - if: ${{ !cancelled() }}
+        name: Detect copy-paste in their tests
+        run: >-
+          jscpd --pattern "**/*.py" --threshold 0
+          --reporters console .claude/test/hooks/
   list-hooks:
     outputs:
       hooks: ${{ steps.list.outputs.hooks }}
@@ -177,20 +277,9 @@ jobs:
           path: ~/.cache/pip
           restore-keys: |
             pip-${{ github.job }}-
-      - name: Install tools
-        run: >-
-          pip install
-          assert-no-inline-directives
-          yamllint
-      - if: ${{ !cancelled() }}
-        name: Assert no inline yamllint disables
-        run: >-
-          assert-no-inline-directives
-          --tools yamllint
-          --verbose
-          .github/workflows/claude_hooks.yml
-      - if: ${{ !cancelled() }}
-        name: Lint YAML
+      - name: Install yamllint
+        run: pip install yamllint
+      - name: Lint YAML
         run: |
           EMPTY='empty-lines: {max: 0, max-start: 0, max-end: 1}'
           KEY='key-ordering: enable'

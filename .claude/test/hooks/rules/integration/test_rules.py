@@ -1,52 +1,81 @@
 import io
 import json
 import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
 import pytest
 
 import rules
 
 
-@pytest.fixture()
-def event(scratch):
+@pytest.fixture(name="event")
+def fixture_event(scratch: Path) -> dict[str, Any]:
     return {"scratchpad_dir": str(scratch)}
 
 
-def test_the_event_is_read_from_standard_input(monkeypatch):
+def test_the_event_is_read_from_standard_input(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "stdin", io.StringIO('{"tool_name": "Bash"}'))
     assert rules.read_input() == {"tool_name": "Bash"}
 
 
-def test_a_rule_is_shown_the_first_time_only(event):
-    assert [rules.first_time(event, "a b/c"), rules.first_time(event, "a b/c"), rules.first_time(event, "a")] == [True, False, True]
+def test_a_rule_is_shown_the_first_time_only(event: dict[str, Any]) -> None:
+    assert [
+        rules.first_time(event, "a b/c"),
+        rules.first_time(event, "a b/c"),
+        rules.first_time(event, "a"),
+    ] == [True, False, True]
 
 
-def test_the_rules_shown_are_forgotten_together(event):
+def test_the_rules_shown_are_forgotten_together(event: dict[str, Any]) -> None:
     rules.first_time(event, "a b/c")
     rules.clear_stamps(event)
     assert rules.first_time(event, "a b/c")
 
 
 @pytest.mark.parametrize("scratchpad", [True, False])
-def test_there_is_nothing_to_forget_before_a_rule_was_shown(event, scratch, scratchpad):
+def test_there_is_nothing_to_forget_before_a_rule_was_shown(
+    event: dict[str, Any], scratch: Path, scratchpad: bool
+) -> None:
     rules.clear_stamps(event if scratchpad else {})
-    assert list(scratch.iterdir()) == []
+    assert not list(scratch.iterdir())
 
 
-def test_rules_are_given_to_claude_under_the_name_of_their_event(capsys):
+def test_rules_are_given_to_claude_under_the_name_of_their_event(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     rules.emit_context("PostToolUse", ["one", "two"])
-    assert json.loads(capsys.readouterr().out) == {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "one\n\ntwo"}}
+    assert json.loads(capsys.readouterr().out) == {
+        "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "one\n\ntwo"}
+    }
 
 
-def test_git_answers_about_the_repository_it_is_given(repository):
-    assert rules.git(repository, "ls-files", "src") == "src/CMakeLists.txt\nsrc/main.cpp\nsrc/spare.cpp\n"
+def test_git_answers_about_the_repository_it_is_given(repository: Path) -> None:
+    assert (
+        rules.git(repository, "ls-files", "src")
+        == "src/CMakeLists.txt\nsrc/main.cpp\nsrc/spare.cpp\n"
+    )
 
 
-def test_a_status_that_means_no_is_not_a_failure(repository):
-    assert rules.git(repository, "diff", "--no-index", "--quiet", "README.md", "src/main.cpp", no=1) is None
+@pytest.mark.parametrize(("name", "expected"), [("README.md", True), ("src/main.cpp", False)])
+def test_git_answers_yes_or_no(repository: Path, name: str, expected: bool) -> None:
+    assert (
+        rules.git_says(repository, "diff", "--no-index", "--quiet", "README.md", name) is expected
+    )
 
 
-@pytest.mark.parametrize("no", [None, 1])
-def test_a_git_command_that_fails_is_reported_with_its_reason(repository, no):
-    with pytest.raises(rules.GitFailed, match="^git show no-such-name exited with status 128: fatal: .*no-such-name"):
-        rules.git(repository, "show", "no-such-name", no=no)
+@pytest.mark.parametrize("ask", [rules.git, rules.git_says])
+def test_a_git_command_that_fails_is_reported_with_its_reason(
+    repository: Path, ask: Callable[..., Any]
+) -> None:
+    with pytest.raises(
+        rules.GitFailed,
+        match="^git show no-such-name exited with status 128: fatal: .*no-such-name",
+    ):
+        ask(repository, "show", "no-such-name")
+
+
+def test_a_git_command_that_only_answers_is_not_expected_to_say_no(repository: Path) -> None:
+    with pytest.raises(rules.GitFailed, match="exited with status 1"):
+        rules.git(repository, "diff", "--no-index", "--quiet", "README.md", "src/main.cpp")

@@ -1,10 +1,13 @@
+import importlib
 import io
 import json
 import os
 import runpy
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -14,16 +17,18 @@ sys.path.insert(0, str(HOOKS))
 MAIN_TEXT = "int main() { return 0; }\n"
 
 
-@pytest.fixture()
-def scratch(tmp_path):
+@pytest.fixture(name="scratch")
+def fixture_scratch(tmp_path: Path) -> Path:
     folder = tmp_path / "scratch"
     folder.mkdir()
     return folder
 
 
-@pytest.fixture()
-def run_hook(monkeypatch, capsys):
-    def run(name, event, *arguments):
+@pytest.fixture(name="run_hook")
+def fixture_run_hook(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> Callable[..., str]:
+    def run(name: str, event: dict[str, Any], *arguments: str) -> str:
         monkeypatch.setattr(sys, "argv", [name, *arguments])
         monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(event)))
         runpy.run_path(str(HOOKS / name), run_name="__main__")
@@ -33,8 +38,8 @@ def run_hook(monkeypatch, capsys):
 
 
 @pytest.fixture()
-def exit_code(run_hook):
-    def run(name, *arguments):
+def exit_code(run_hook: Callable[..., str]) -> Callable[..., Any]:
+    def run(name: str, *arguments: str) -> Any:
         try:
             run_hook(name, {}, *arguments)
         except SystemExit as stop:
@@ -45,29 +50,31 @@ def exit_code(run_hook):
 
 
 @pytest.fixture()
-def answer(run_hook):
-    def run(name, event, *arguments):
+def answer(run_hook: Callable[..., str]) -> Callable[..., dict[str, Any]]:
+    def run(name: str, event: dict[str, Any], *arguments: str) -> dict[str, Any]:
         printed = run_hook(name, event, *arguments)
         return json.loads(printed)["hookSpecificOutput"] if printed.strip() else {}
 
     return run
 
 
-@pytest.fixture()
-def git(monkeypatch):
+@pytest.fixture(name="git")
+def fixture_git(monkeypatch: pytest.MonkeyPatch) -> Callable[..., str]:
     for name in [name for name in os.environ if name.startswith("GIT_")]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
 
-    def run(folder, *arguments):
-        return subprocess.run(["git", "-C", str(folder), *arguments], capture_output=True, text=True, check=True).stdout
+    def run(folder: Path, *arguments: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(folder), *arguments], capture_output=True, text=True, check=True
+        ).stdout
 
     return run
 
 
 @pytest.fixture()
-def repository(tmp_path, git, monkeypatch):
+def repository(tmp_path: Path, git: Callable[..., str], monkeypatch: pytest.MonkeyPatch) -> Path:
     origin, root = tmp_path / "origin.git", tmp_path / "repository"
     git(tmp_path, "init", "--quiet", "--bare", "--initial-branch=main", str(origin))
     git(tmp_path, "init", "--quiet", "--initial-branch=main", str(root))
@@ -93,12 +100,12 @@ def repository(tmp_path, git, monkeypatch):
 
 
 @pytest.fixture()
-def program(tmp_path, monkeypatch):
+def program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[str, str], Path]:
     folder = tmp_path / "programs"
     folder.mkdir()
     monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
 
-    def write(name, script):
+    def write(name: str, script: str) -> Path:
         path = folder / name
         path.write_text(f"#!{sys.executable}\nimport json\nimport os\nimport sys\n{script}\n")
         path.chmod(0o755)
@@ -107,27 +114,28 @@ def program(tmp_path, monkeypatch):
     return write
 
 
-@pytest.fixture()
-def clauses(tmp_path, monkeypatch):
-    import citations
-
+@pytest.fixture(name="clauses")
+def fixture_clauses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     cache = tmp_path / "cache"
     cache.mkdir()
-    (cache / "1800-2023.index.json").write_text(json.dumps({"6.18": 1, "11.4.14": 2, "26.3": 3, "A.10": 4}))
+    (cache / "1800-2023.index.json").write_text(
+        json.dumps({"6.18": 1, "11.4.14": 2, "26.3": 3, "A.10": 4})
+    )
     (cache / "1800.2-2020.index.json").write_text(json.dumps({"5.3": 1}))
-    monkeypatch.setattr(citations, "CACHE", cache)
+    monkeypatch.setattr(importlib.import_module("citations"), "CACHE", cache)
     return cache
 
 
 @pytest.fixture()
-def declare(scratch, clauses):
-    import citations
-    import rules
-
+def declare(scratch: Path, clauses: Path) -> Callable[..., dict[str, Any]]:
+    citations = importlib.import_module("citations")
+    known = json.loads((clauses / "1800-2023.index.json").read_text())
     event = {"scratchpad_dir": str(scratch)}
 
-    def record(*names, reason=None):
-        stamps = rules.stamp_dir(event)
+    def record(*names: str, reason: str | None = None) -> dict[str, Any]:
+        if not known.keys() >= set(names):
+            raise ValueError(f"the made-up index does not hold every one of {names}")
+        stamps = scratch / "hook_stamps"
         stamps.mkdir(parents=True, exist_ok=True)
         with (stamps / citations.LEDGER).open("a") as ledger:
             ledger.writelines(f"1800-2023 {name} 1 1\n" for name in names)

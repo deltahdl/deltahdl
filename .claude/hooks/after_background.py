@@ -1,7 +1,7 @@
 import rules
 
 
-def main():
+def main() -> None:
     data = rules.read_input()
     if rules.from_agent(data):
         return
