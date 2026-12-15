@@ -1091,6 +1091,7 @@ jobs:
       matrix:
         tier:
           - unit
+          - integration
   assert-subclause-citations:
     runs-on: ubuntu-latest
     steps:
