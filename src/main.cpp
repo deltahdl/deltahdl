@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cerrno>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -10,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -19,7 +21,6 @@
 #include "common/source_mgr.h"
 #include "common/whole_file.h"
 #include "driver/cli_options.h"
-#include "driver/command_line_vcd.h"
 #include "driver/deep_stack.h"
 #include "driver/library_maps.h"
 #include "driver/precompile_run.h"
@@ -45,6 +46,7 @@
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
 #include "simulator/specify.h"
+#include "simulator/vcd_writer.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
 #include "simulator/vpi_user.h"
@@ -135,6 +137,23 @@ void PrintHelp() {
             << "                       File the precompiled cells go to\n"
             << "  --no-opt             Skip optimization passes\n"
             << "  --dump-aig           Print AIG to stdout\n";
+}
+
+void SetupVcd(delta::SimContext& ctx, const std::string& top,
+              const std::string& vcd_file) {
+  ctx.Vcd().SetDumpFileName(vcd_file);
+  ctx.Vcd().SetDumpFileLiteral("\"" + vcd_file + "\"");
+  errno = 0;
+  delta::VcdWriter* writer =
+      ctx.OpenVcdDump(top, false, delta::VcdFileType::kFourState);
+  if (writer == nullptr) {
+    ctx.GetDiag().Error(delta::SourceLoc::None(),
+                        "cannot open VCD file '" + vcd_file +
+                            "': " + std::generic_category().message(errno),
+                        delta::Subclause::None());
+    return;
+  }
+  writer->ReportFailuresTo(ctx.GetDiag(), vcd_file);
 }
 
 void DumpAst(const delta::CompilationUnit* cu) {
@@ -294,9 +313,7 @@ int SimulateDesign(const delta::CliOptions& opts,
   lowerer.Lower(design);
   delta::BindDesignDpiImports(sim_ctx);
 
-  if (!opts.vcd_file.empty()) {
-    delta::OpenCommandLineVcd(sim_ctx, top, opts.vcd_file);
-  }
+  if (!opts.vcd_file.empty()) SetupVcd(sim_ctx, top, opts.vcd_file);
 
   scheduler.Run();
   scheduler.EndSimulation();

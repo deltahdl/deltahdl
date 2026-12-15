@@ -20,7 +20,7 @@ class VcdValueChangeSim : public VcdTestBase {};
 
 TEST_F(VcdValueChangeSim, ScalarValueChange) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.WriteHeader("1ns");
     auto* var = arena_.Create<Variable>();
     var->value = MakeLogic4VecVal(arena_, 1, 1);
@@ -36,7 +36,7 @@ TEST_F(VcdValueChangeSim, ScalarValueChange) {
 
 TEST_F(VcdValueChangeSim, VectorValueChange) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.WriteHeader("1ns");
     auto* var = arena_.Create<Variable>();
     var->value = MakeLogic4VecVal(arena_, 8, 0xA5);

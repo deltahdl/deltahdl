@@ -351,7 +351,7 @@ TEST_F(FourStateVcdExampleE2E, IntegratedExampleReplaysInOrder) {
 
 TEST_F(FourStateVcdExampleE2E, NestedAndSiblingScopesComposeDefinitions) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.WriteHeader("1ns");
     vcd.BeginScope("top");
     vcd.BeginScope("m1");
@@ -397,7 +397,7 @@ TEST_F(FourStateVcdExampleE2E, CommentMaySitBetweenDefinitionsAndFirstTime) {
   SimFixture f;
   auto* a = MakeVar(f, "a", 1, 0);
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.WriteHeader("1ns");
     vcd.BeginScope("top");
     vcd.RegisterSignal(VcdSignalSpec{"a", 1, a});

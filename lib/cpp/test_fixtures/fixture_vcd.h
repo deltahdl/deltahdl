@@ -5,6 +5,8 @@
 
 #include <cstdio>
 #include <fstream>
+#include <memory>
+#include <ostream>
 #include <sstream>
 #include <string>
 
@@ -24,6 +26,10 @@ class VcdTestBase : public ::testing::Test {
   }
 
   void TearDown() override { std::remove(tmp_path_.c_str()); }
+
+  std::unique_ptr<std::ostream> OpenVcd() const {
+    return std::make_unique<std::ofstream>(tmp_path_);
+  }
 
   std::string ReadVcd() {
     std::ifstream ifs(tmp_path_);

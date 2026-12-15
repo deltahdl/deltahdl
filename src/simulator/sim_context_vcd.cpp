@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -146,8 +147,10 @@ VcdWriter* SimContext::OpenVcdDump(std::string_view top_scope,
                                    bool wait_for_dumpvars, VcdFileType type) {
   VcdDump& dump = vcd_.Dump(type);
   if (dump.writer != nullptr) return dump.writer;
-  auto vcd = std::make_unique<VcdWriter>(dump.file_name);
-  if (!vcd->IsOpen()) return nullptr;
+  std::ofstream file(dump.file_name);
+  if (!file.is_open()) return nullptr;
+  auto vcd = std::make_unique<VcdWriter>(
+      std::make_unique<std::ofstream>(std::move(file)));
   vcd->SetSizeLimit(dump.size_limit);
   if (wait_for_dumpvars) vcd->BufferDeclarations();
   if (type == VcdFileType::kExtended) {

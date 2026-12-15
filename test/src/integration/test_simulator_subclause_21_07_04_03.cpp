@@ -132,7 +132,7 @@ class ExtendedVcdValueChangeWriter : public VcdTestBase {};
 
 TEST_F(ExtendedVcdValueChangeWriter, PortWithNoVariableHasNoValueChange) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.SetExtended();
     vcd.SetExtendedPortNodes();
     vcd.WriteHeader("1ns");

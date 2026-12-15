@@ -2,8 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <fstream>
-#include <functional>
 #include <memory>
 #include <ostream>
 #include <sstream>
@@ -16,6 +14,7 @@
 
 namespace delta {
 
+class DiagEngine;
 struct Net;
 struct Variable;
 enum class DataTypeKind : uint8_t;
@@ -103,13 +102,11 @@ void WritePortVarDecl(std::ostream& ofs, const VcdSignal& sig,
 
 class VcdWriter {
  public:
-  explicit VcdWriter(const std::string& filename);
+  explicit VcdWriter(std::unique_ptr<std::ostream> out);
   ~VcdWriter();
 
   VcdWriter(const VcdWriter&) = delete;
   VcdWriter& operator=(const VcdWriter&) = delete;
-
-  bool IsOpen() const { return ofs_.is_open(); }
 
   void WriteHeader(std::string_view timescale,
                    std::string_view dumpfile_literal = {});
@@ -146,9 +143,7 @@ class VcdWriter {
 
   void Flush();
 
-  void SetFailureHandler(std::function<void(std::string_view)> handler) {
-    on_failure_ = std::move(handler);
-  }
+  void ReportFailuresTo(DiagEngine& diag, std::string file_name);
 
   void SetSizeLimit(uint64_t limit_bytes) { size_limit_ = limit_bytes; }
 
@@ -193,8 +188,10 @@ class VcdWriter {
   std::vector<bool> KeptHeldDecls() const;
   std::string SelectedDeclarations(const std::string& text) const;
 
-  std::ofstream ofs_;
-  std::function<void(std::string_view)> on_failure_;
+  std::unique_ptr<std::ostream> out_;
+  std::ostream& ofs_;
+  DiagEngine* failures_to_ = nullptr;
+  std::string file_name_;
   std::ostringstream decl_buf_;
   bool buffer_decls_ = false;
   std::vector<HeldDecl> held_decls_;

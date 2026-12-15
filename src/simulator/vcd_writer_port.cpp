@@ -2,7 +2,6 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
-#include <fstream>
 #include <ostream>
 #include <string_view>
 
@@ -21,8 +20,8 @@ static char VcdUnresolvedStrengthDigit(bool driven) {
   return driven ? '6' : '0';
 }
 
-static void WritePortStrengthComponents(std::ofstream& ofs,
-                                        const VcdSignal& sig, bool driven) {
+static void WritePortStrengthComponents(std::ostream& ofs, const VcdSignal& sig,
+                                        bool driven) {
   if (sig.net != nullptr) {
     const NetStrength& resolved = sig.net->resolved_strength;
     if (resolved.s0_hi != Strength::kHighz ||

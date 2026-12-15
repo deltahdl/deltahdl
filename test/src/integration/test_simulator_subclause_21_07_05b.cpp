@@ -155,7 +155,7 @@ Variable* MakeVar(Arena& arena, uint32_t width) {
 
 TEST_F(VcdLogicTypeMapping, LogicVariableMapsToRegAtWriterStage) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.WriteHeader("1ns");
     vcd.RegisterSignal(VcdSignalSpec{"lv", 8, MakeVar(arena_, 8),
                                      NetType::kWire, -1, -1,

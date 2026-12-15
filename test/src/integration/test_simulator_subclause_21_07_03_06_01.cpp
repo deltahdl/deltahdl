@@ -2,14 +2,14 @@
 
 #include <cctype>
 #include <cstddef>
-#include <filesystem>
 #include <string>
 #include <vector>
 
+#include "fixture_simulator.h"
 #include "fixture_vcd_dump_from_source.h"
+#include "helpers_reported_error.h"
 #include "helpers_text_lines.h"
 #include "helpers_vcd_var_decl.h"
-#include "simulator/vcd_writer.h"
 
 namespace delta {
 namespace {
@@ -260,11 +260,24 @@ TEST_F(VcdcloseKeyword, NoKeywordWithoutCloseStep) {
 }
 
 TEST_F(VcdcloseKeyword, WithoutOpenFileIsHarmless) {
-  VcdWriter vcd((scratch_.dir / "no_such_dir" / "cannot_open.vcd").string());
-  ASSERT_FALSE(vcd.IsOpen());
-  vcd.SetExtended();
-  vcd.WriteVcdClose(13000);
-  EXPECT_FALSE(vcd.IsOpen());
+  auto* design = ElaborateSrc(
+      "module t;\n"
+      "  logic a;\n"
+      "  initial begin\n"
+      "    a = 1'b0;\n"
+      "    $dumpports(, \"no_such_dir/dump2.dump\");\n"
+      "    #10 a = 1'b1;\n"
+      "  end\n"
+      "endmodule\n",
+      f_);
+  ASSERT_NE(design, nullptr);
+  LowerAndRun(design, f_);
+  f_.ctx.CloseVcdDump();
+  EXPECT_EQ(DumpFile("no_such_dir/dump2.dump"), "<no-such-file>");
+  EXPECT_TRUE(ReportedError(f_.diag.Diagnostics(),
+                            "$dumpports cannot write dump file at path: "
+                            "no_such_dir/dump2.dump",
+                            5, "21.7.3.1"));
 }
 
 class VcdcloseFromSource : public VcdDumpFromSourceTestBase {

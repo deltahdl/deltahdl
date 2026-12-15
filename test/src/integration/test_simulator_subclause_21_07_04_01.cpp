@@ -333,7 +333,7 @@ class ExtendedVcdWriterSyntax : public VcdTestBase {};
 
 TEST_F(ExtendedVcdWriterSyntax, PortFormCheckpointUsesDumpportsKeyword) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.SetExtended();
     vcd.SetExtendedPortNodes();
     vcd.WriteHeader("1ns");
@@ -362,7 +362,7 @@ TEST_F(ExtendedVcdWriterSyntax, PortFormCheckpointUsesDumpportsKeyword) {
 
 TEST_F(ExtendedVcdWriterSyntax, PortFormControlSectionsUseDumpportsKeywords) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.SetExtended();
     vcd.SetExtendedPortNodes();
     vcd.WriteHeader("1ns");
@@ -385,7 +385,7 @@ TEST_F(ExtendedVcdWriterSyntax, PortFormControlSectionsUseDumpportsKeywords) {
 
 TEST_F(ExtendedVcdWriterSyntax, PortValuesCarryBinaryStateAndStrength) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.SetExtended();
     vcd.SetExtendedPortNodes();
     vcd.WriteHeader("1ns");

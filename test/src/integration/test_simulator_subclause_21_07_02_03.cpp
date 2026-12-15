@@ -62,7 +62,7 @@ TEST_F(VcdKeywordCommandsE2E, DeclarationSectionsEndAtEnddefinitions) {
 
 TEST_F(VcdKeywordCommandsE2E, DateSectionCarriesGenerationDate) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.WriteHeader("1ns");
     vcd.EndDefinitions();
   }
@@ -74,7 +74,7 @@ TEST_F(VcdKeywordCommandsE2E, DateSectionCarriesGenerationDate) {
 
 TEST_F(VcdKeywordCommandsE2E, ScopeKeywordIndicatesScopeKind) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.WriteHeader("1ns");
     vcd.BeginScope("m1", VcdScopeKind::kModule);
     vcd.BeginScope("t1", VcdScopeKind::kTask);
@@ -260,7 +260,7 @@ TEST_F(VcdVersionFromSource, VersionOmitsDumpfileWithoutCall) {
 
 TEST_F(VcdKeywordCommandsE2E, CommentSectionDelimitsSingleAndMultiLineText) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.WriteHeader("1ns");
     vcd.WriteComment("a single-line comment");
     vcd.WriteComment("first line\nsecond line");

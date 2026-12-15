@@ -533,7 +533,7 @@ TEST_F(VcdFileSyntaxSim, TimescaleSectionMatchesTimeNumberTimeUnit) {
   const char* combos[] = {"1s", "10ms", "100us", "1ns", "10ps", "100fs"};
   for (const char* ts : combos) {
     {
-      VcdWriter vcd(tmp_path_);
+      VcdWriter vcd(OpenVcd());
       vcd.WriteHeader(ts);
       vcd.EndDefinitions();
     }
@@ -633,7 +633,7 @@ TEST_F(VcdFileSyntaxSim, FileDataAreCaseSensitive) {
 
 TEST_F(VcdFileSyntaxSim, IdentifierCodesStayPrintablePastNinetyFour) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.WriteHeader("1ns");
     for (int i = 0; i < 94; ++i) {
       auto* var = arena_.Create<Variable>();

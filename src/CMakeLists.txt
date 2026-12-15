@@ -7,7 +7,6 @@ endif()
 add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     common/types.cpp
     driver/cli_options.cpp
-    driver/command_line_vcd.cpp
     driver/deep_stack.cpp
     driver/library_maps.cpp
     driver/precompile_run.cpp

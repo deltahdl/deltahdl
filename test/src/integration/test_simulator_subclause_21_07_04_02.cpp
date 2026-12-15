@@ -22,7 +22,7 @@ Logic4Vec MakeBits(Arena& arena, uint32_t width, uint64_t val) {
 
 TEST_F(ExtendedVcdNodeInfoWriter, MatchesNodeInformationExample) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.SetExtended();
     vcd.SetExtendedPortNodes();
     vcd.WriteHeader("1ns");
@@ -52,7 +52,7 @@ TEST_F(ExtendedVcdNodeInfoWriter, MatchesNodeInformationExample) {
 
 TEST_F(ExtendedVcdNodeInfoWriter, BusIndexRangePreservesDeclaredMsbLsbOrder) {
   {
-    VcdWriter vcd(tmp_path_);
+    VcdWriter vcd(OpenVcd());
     vcd.SetExtended();
     vcd.SetExtendedPortNodes();
     vcd.WriteHeader("1ns");

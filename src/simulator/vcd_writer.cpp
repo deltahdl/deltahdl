@@ -4,12 +4,17 @@
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
+#include <fstream>
 #include <iosfwd>
+#include <memory>
+#include <ostream>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "common/diagnostic.h"
+#include "common/source_loc.h"
 #include "common/types.h"
 #include "parser/ast_type.h"
 #include "simulator/evaluation.h"
@@ -56,18 +61,27 @@ static std::string CurrentDateText() {
   return buf;
 }
 
-VcdWriter::VcdWriter(const std::string& filename) : ofs_(filename) {}
+VcdWriter::VcdWriter(std::unique_ptr<std::ostream> out)
+    : out_(std::move(out)), ofs_(*out_) {}
 
 VcdWriter::~VcdWriter() {
   FlushDeclarations();
-  if (ofs_.is_open()) ofs_.close();
+  ofs_.flush();
+  if (auto* file = dynamic_cast<std::ofstream*>(&ofs_)) file->close();
   ReportFailedWrite();
 }
 
+void VcdWriter::ReportFailuresTo(DiagEngine& diag, std::string file_name) {
+  failures_to_ = &diag;
+  file_name_ = std::move(file_name);
+}
+
 void VcdWriter::ReportFailure(std::string_view failure) {
-  if (const auto kReport = std::exchange(on_failure_, nullptr)) {
-    kReport(failure);
-  }
+  if (failures_to_ == nullptr) return;
+  std::exchange(failures_to_, nullptr)
+      ->Error(SourceLoc::None(),
+              "VCD file '" + file_name_ + "' " + std::string(failure),
+              Subclause::None());
 }
 
 void VcdWriter::ReportFailedWrite() {
@@ -84,7 +98,6 @@ void VcdWriter::AddVersionCommand(std::string_view text) {
 void VcdWriter::FlushDeclarations() {
   if (!buffer_decls_) return;
   buffer_decls_ = false;
-  if (!ofs_.is_open()) return;
   std::string text = SelectedDeclarations(decl_buf_.str());
   decl_buf_.str(std::string());
   held_decls_.clear();
@@ -99,7 +112,6 @@ void VcdWriter::FlushDeclarations() {
 
 void VcdWriter::WriteHeader(std::string_view timescale,
                             std::string_view dumpfile_literal) {
-  if (!ofs_.is_open()) return;
   std::ostream& out = Out();
   out << "$date\n  " << CurrentDateText() << "\n$end\n";
   out << "$version\n  DeltaHDL 0.1.0\n";
@@ -131,14 +143,12 @@ static const char* VcdScopeKeyword(VcdScopeKind kind) {
 }
 
 void VcdWriter::BeginScope(std::string_view name, VcdScopeKind kind) {
-  if (!ofs_.is_open()) return;
   auto begin = static_cast<size_t>(decl_buf_.tellp());
   Out() << "$scope " << VcdScopeKeyword(kind) << " " << name << " $end\n";
   HoldDecl(begin, HeldDeclKind::kScope);
 }
 
 void VcdWriter::EndScope() {
-  if (!ofs_.is_open()) return;
   auto begin = static_cast<size_t>(decl_buf_.tellp());
   Out() << "$upscope $end\n";
   HoldDecl(begin, HeldDeclKind::kUpscope);
@@ -301,7 +311,6 @@ void VcdWriter::RegisterSignal(const VcdSignalSpec& spec) {
   if (spec.name.find('[') != std::string_view::npos) return;
   VcdSignal sig = MakeVcdSignal(spec, next_ident_, next_port_id_);
   signals_.push_back(sig);
-  if (!ofs_.is_open()) return;
   auto begin = static_cast<size_t>(decl_buf_.tellp());
   WriteSignalVarDecl(Out(), sig,
                      spec.ref_name.empty() ? spec.name : spec.ref_name,
@@ -310,19 +319,14 @@ void VcdWriter::RegisterSignal(const VcdSignalSpec& spec) {
 }
 
 void VcdWriter::WriteComment(std::string_view text) {
-  if (!ofs_.is_open()) return;
   Out() << "$comment\n  " << text << "\n$end\n";
 }
 
-void VcdWriter::EndDefinitions() {
-  if (!ofs_.is_open()) return;
-  Out() << "$enddefinitions $end\n";
-}
+void VcdWriter::EndDefinitions() { Out() << "$enddefinitions $end\n"; }
 
 bool VcdWriter::AtSizeLimit() {
   if (size_limit_ == 0) return false;
   if (limit_reached_) return true;
-  if (!ofs_.is_open()) return false;
   std::streampos pos = ofs_.tellp();
   if (pos == std::streampos(-1)) {
     ReportFailedWrite();
@@ -340,7 +344,7 @@ bool VcdWriter::AtSizeLimit() {
 
 void VcdWriter::WriteTimestamp(uint64_t time) {
   FlushDeclarations();
-  if (!ofs_.is_open() || !enabled_ || !dump_started_) return;
+  if (!enabled_ || !dump_started_) return;
   if (AtSizeLimit()) return;
   if (have_time_ && time == last_time_) return;
   Out() << "#" << time << "\n";
@@ -349,7 +353,6 @@ void VcdWriter::WriteTimestamp(uint64_t time) {
 }
 
 void VcdWriter::EnsureTimestamp(uint64_t time) {
-  if (!ofs_.is_open()) return;
   if (have_time_ && time == last_time_) return;
   Out() << "#" << time << "\n";
   last_time_ = time;
@@ -479,7 +482,7 @@ static bool HasValueChanged(const VcdSignal& sig) {
 }
 
 void VcdWriter::DumpAllValues() {
-  if (!ofs_.is_open() || !enabled_) return;
+  if (!enabled_) return;
   if (AtSizeLimit()) return;
   dump_started_ = true;
   var_selection_ = VcdVarSelection::kEveryObjectByTask;
@@ -532,7 +535,7 @@ static bool ScopeSelectsSignal(std::string_view sig_name,
 
 void VcdWriter::DumpScopeSelectedValues(
     const std::vector<std::string_view>& names, uint64_t level) {
-  if (!ofs_.is_open() || !enabled_) return;
+  if (!enabled_) return;
   if (AtSizeLimit()) return;
   dump_started_ = true;
   NarrowSelectionToListed();
@@ -546,7 +549,7 @@ void VcdWriter::DumpScopeSelectedValues(
 }
 
 void VcdWriter::DumpAllValues(uint64_t time) {
-  if (!ofs_.is_open() || !enabled_) return;
+  if (!enabled_) return;
   if (AtSizeLimit()) return;
   EnsureTimestamp(time);
   DumpAllValues();
@@ -554,33 +557,31 @@ void VcdWriter::DumpAllValues(uint64_t time) {
 
 void VcdWriter::DumpScopeSelectedValues(
     const std::vector<std::string_view>& names, uint64_t level, uint64_t time) {
-  if (!ofs_.is_open() || !enabled_) return;
+  if (!enabled_) return;
   if (AtSizeLimit()) return;
   EnsureTimestamp(time);
   DumpScopeSelectedValues(names, level);
 }
 
 void VcdWriter::DumpAll(uint64_t time) {
-  if (!ofs_.is_open() || !enabled_) return;
+  if (!enabled_) return;
   if (AtSizeLimit()) return;
   EnsureTimestamp(time);
   DumpAll();
 }
 
 void VcdWriter::DumpOff(uint64_t time) {
-  if (!ofs_.is_open()) return;
   EnsureTimestamp(time);
   DumpOff();
 }
 
 void VcdWriter::DumpOn(uint64_t time) {
-  if (!ofs_.is_open()) return;
   EnsureTimestamp(time);
   DumpOn();
 }
 
 void VcdWriter::DumpAll() {
-  if (!ofs_.is_open() || !enabled_) return;
+  if (!enabled_) return;
   if (AtSizeLimit()) return;
   Out() << CheckpointKeyword(port_nodes_, "$dumpall", "$dumpportsall") << "\n";
   for (auto& sig : signals_) {
@@ -591,7 +592,6 @@ void VcdWriter::DumpAll() {
 }
 
 void VcdWriter::DumpOff() {
-  if (!ofs_.is_open()) return;
   Out() << CheckpointKeyword(port_nodes_, "$dumpoff", "$dumpportsoff") << "\n";
   for (auto& sig : signals_) {
     if (!DumpsObject(sig)) continue;
@@ -602,7 +602,6 @@ void VcdWriter::DumpOff() {
 }
 
 void VcdWriter::DumpOn() {
-  if (!ofs_.is_open()) return;
   enabled_ = true;
   Out() << CheckpointKeyword(port_nodes_, "$dumpon", "$dumpportson") << "\n";
   for (auto& sig : signals_) {
@@ -614,14 +613,13 @@ void VcdWriter::DumpOn() {
 
 void VcdWriter::Flush() {
   FlushDeclarations();
-  if (!ofs_.is_open()) return;
   ofs_.flush();
   ReportFailedWrite();
 }
 
 void VcdWriter::WriteVcdClose(uint64_t final_time) {
   FlushDeclarations();
-  if (!ofs_.is_open() || !extended_) return;
+  if (!extended_) return;
   Out() << "$vcdclose #" << final_time << " $end\n";
 }
 
@@ -649,7 +647,7 @@ void VcdWriter::EmitPendingPortStartCheckpoint() {
     DumpAllValues(port_start_time_);
     return;
   }
-  if (!ofs_.is_open() || !enabled_ || AtSizeLimit()) return;
+  if (!enabled_ || AtSizeLimit()) return;
   EnsureTimestamp(port_start_time_);
   std::vector<std::string_view> names(port_scopes_.begin(), port_scopes_.end());
   DumpScopeSelectedValues(names, 1);
@@ -661,7 +659,7 @@ void VcdWriter::DumpChangedValues(uint64_t) {
     EmitPendingPortStartCheckpoint();
     return;
   }
-  if (!ofs_.is_open() || !enabled_ || !dump_started_) return;
+  if (!enabled_ || !dump_started_) return;
   if (AtSizeLimit()) return;
   std::vector<std::string_view> selected(port_scopes_.begin(),
                                          port_scopes_.end());
