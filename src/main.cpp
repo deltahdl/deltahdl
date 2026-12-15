@@ -1,8 +1,3 @@
-#include <pthread.h>
-#if __has_include(<bits/pthreadtypes.h>)
-#include <bits/pthreadtypes.h>
-#endif
-
 #include <algorithm>
 #include <charconv>
 #include <cstddef>
@@ -23,6 +18,7 @@
 #include "common/source_mgr.h"
 #include "common/whole_file.h"
 #include "driver/cli_options.h"
+#include "driver/deep_stack.h"
 #include "driver/library_maps.h"
 #include "driver/precompile_run.h"
 #include "driver/protect_license_libraries.h"
@@ -325,30 +321,7 @@ int RunSimulation(const delta::CliOptions& opts,
   return SimulateDesign(opts, design, diag, arena);
 }
 
-struct SimulationJob {
-  const std::function<int()>& run;
-  int status = 1;
-};
-
-void* RunSimulationJob(void* arg) {
-  auto* job = static_cast<SimulationJob*>(arg);
-  job->status = job->run();
-  return nullptr;
-}
-
-int RunOnDeepStack(const std::function<int()>& run) {
-  SimulationJob job{run};
-  constexpr std::size_t kStackBytes = std::size_t{1} << 30U;
-  pthread_attr_t attr;
-  pthread_attr_init(&attr);
-  pthread_attr_setstacksize(&attr, kStackBytes);
-  pthread_t thread{};
-  int created = pthread_create(&thread, &attr, RunSimulationJob, &job);
-  pthread_attr_destroy(&attr);
-  if (created != 0) return run();
-  pthread_join(thread, nullptr);
-  return job.status;
-}
+constexpr std::size_t kDeepStackBytes = std::size_t{1} << 30U;
 
 }  // namespace
 
@@ -400,8 +373,9 @@ int RunSeparateCompilationBind(const delta::CliOptions& opts,
                                                 diag)) {
     return 1;
   }
-  return RunOnDeepStack(
-      [&] { return SimulateDesign(opts, design, diag, arena); });
+  return delta::RunOnStackOf(kDeepStackBytes, [&] {
+    return SimulateDesign(opts, design, diag, arena);
+  });
 }
 
 bool RanStandaloneMode(const delta::CliOptions& opts,
@@ -499,8 +473,9 @@ int RunParsedUnit(const delta::CliOptions& opts,
   if (opts.synth_mode) {
     return RunSynthesis(opts, lib_map, units, diag, elab_arena);
   }
-  return RunOnDeepStack(
-      [&] { return RunSimulation(opts, lib_map, units, diag, elab_arena); });
+  return delta::RunOnStackOf(kDeepStackBytes, [&] {
+    return RunSimulation(opts, lib_map, units, diag, elab_arena);
+  });
 }
 
 int RunSeparateUnits(const delta::CliOptions& opts,
