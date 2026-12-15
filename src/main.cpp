@@ -2,6 +2,7 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <functional>
 #include <iostream>
@@ -23,6 +24,7 @@
 #include "driver/precompile_run.h"
 #include "driver/protect_license_libraries.h"
 #include "driver/source_units.h"
+#include "driver/standard_output.h"
 #include "elaborator/command_line_bind.h"
 #include "elaborator/compilation_unit_set.h"
 #include "elaborator/const_eval.h"
@@ -516,7 +518,7 @@ bool AnsweredWithoutADesign(const delta::CliOptions& opts, int& status) {
   return false;
 }
 
-int main(int argc, char* argv[]) {
+static int RunCommandLine(int argc, char* argv[]) {
   delta::VpiContext vpi;
   const delta::VpiContextInstallation kVpiInstalled(vpi);
   RecordInvocationCommandLine(argc, argv);
@@ -565,4 +567,9 @@ int main(int argc, char* argv[]) {
   return RunParsedUnit(opts, lib_map, ParsedUnits{cu, {}}, diag, [&] {
     return delta::RuntimeLicensesGranted(pp.runtime_licenses, licenses, diag);
   });
+}
+
+int main(int argc, char* argv[]) {
+  return delta::StatusAfterOutput(RunCommandLine(argc, argv), std::cout,
+                                  stdout);
 }

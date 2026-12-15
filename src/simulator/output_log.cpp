@@ -26,13 +26,13 @@ OutputLog::TeeBuf::int_type OutputLog::TeeBuf::overflow(int_type ch) {
   char c = traits_type::to_char_type(ch);
   std::cout.put(c);
   log_.Copy(std::string_view(&c, 1));
-  return traits_type::not_eof(ch);
+  return std::cout.fail() ? traits_type::eof() : traits_type::not_eof(ch);
 }
 
 std::streamsize OutputLog::TeeBuf::xsputn(const char* s, std::streamsize n) {
   std::cout.write(s, n);
   log_.Copy(std::string_view(s, static_cast<std::size_t>(n)));
-  return n;
+  return std::cout.fail() ? 0 : n;
 }
 
 int OutputLog::TeeBuf::sync() {

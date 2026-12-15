@@ -11,6 +11,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     driver/library_maps.cpp
     driver/precompile_run.cpp
     driver/source_units.cpp
+    driver/standard_output.cpp
     driver/protect_license_libraries.cpp
     common/diagnostic.cpp
     common/source_mgr.cpp
