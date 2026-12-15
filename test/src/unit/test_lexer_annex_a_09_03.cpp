@@ -126,7 +126,8 @@ TEST(IdentifierLexing, EscapedIdentifierTerminatedByNewline) {
 }
 
 TEST(IdentifierLexing, EscapedSystemTfIdentifierIsEscapedNotSystemIdent) {
-  auto tokens = Lex("\\$display ");
+  auto [tokens, errors] = LexWithDiag("\\$display ");
+  EXPECT_TRUE(errors);
   ASSERT_GE(tokens.size(), 2u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kEscapedIdentifier);
   EXPECT_NE(tokens[0].kind, TokenKind::kSystemIdentifier);

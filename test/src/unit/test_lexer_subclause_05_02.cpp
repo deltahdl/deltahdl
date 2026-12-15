@@ -319,7 +319,8 @@ TEST(LexicalConventionLexing,
   src += kKeywordMarker;
   src += static_cast<char>(static_cast<uint8_t>(KeywordVersion::kVer13641995));
   src += " logic";
-  auto tokens = Lex(src);
+  auto [tokens, errors] = LexWithDiag(src);
+  EXPECT_TRUE(errors);
   auto logic = std::find_if(tokens.begin(), tokens.end(), [](const Token& tok) {
     return tok.text == "logic";
   });
@@ -356,7 +357,8 @@ TEST(LexicalConventionLexing, ByteBeginningNoTokenIsReportedByItsValue) {
                               std::string("unexpected character ") + c.reported,
                               1, "5.2"))
         << c.reported;
-    auto tokens = Lex(kSrc);
+    auto [tokens, errors] = LexWithDiag(kSrc);
+    EXPECT_TRUE(errors);
     ASSERT_GE(tokens.size(), 2u) << c.reported;
     EXPECT_EQ(tokens[tokens.size() - 2].text, "last") << c.reported;
   }

@@ -424,7 +424,8 @@ TEST(NumberTokenLexing, BinaryValueWithQuestion) {
 }
 
 TEST(NumberTokenLexing, RealLeadingDotIsOneReportedRealToken) {
-  auto tokens = Lex(".12 ");
+  auto [tokens, errors] = LexWithDiag(".12 ");
+  EXPECT_TRUE(errors);
   ASSERT_GE(tokens.size(), 1u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kRealLiteral);
   EXPECT_EQ(tokens[0].text, ".12");
@@ -433,7 +434,8 @@ TEST(NumberTokenLexing, RealLeadingDotIsOneReportedRealToken) {
 }
 
 TEST(NumberTokenLexing, RealTrailingDotIsOneReportedRealToken) {
-  auto tokens = Lex("9.; ");
+  auto [tokens, errors] = LexWithDiag("9.; ");
+  EXPECT_TRUE(errors);
   ASSERT_GE(tokens.size(), 2u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kRealLiteral);
   EXPECT_EQ(tokens[0].text, "9.");
@@ -443,7 +445,8 @@ TEST(NumberTokenLexing, RealTrailingDotIsOneReportedRealToken) {
 }
 
 TEST(NumberTokenLexing, RealDotBeforeExponentIsOneReportedRealToken) {
-  auto tokens = Lex("4.E3 ");
+  auto [tokens, errors] = LexWithDiag("4.E3 ");
+  EXPECT_TRUE(errors);
   ASSERT_GE(tokens.size(), 1u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kRealLiteral);
   EXPECT_EQ(tokens[0].text, "4.E3");
@@ -452,7 +455,8 @@ TEST(NumberTokenLexing, RealDotBeforeExponentIsOneReportedRealToken) {
 }
 
 TEST(NumberTokenLexing, RealLeadingDotWithExponentIsOneReportedRealToken) {
-  auto tokens = Lex(".2e-7 ");
+  auto [tokens, errors] = LexWithDiag(".2e-7 ");
+  EXPECT_TRUE(errors);
   ASSERT_GE(tokens.size(), 1u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kRealLiteral);
   EXPECT_EQ(tokens[0].text, ".2e-7");

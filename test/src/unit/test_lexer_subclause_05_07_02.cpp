@@ -36,7 +36,8 @@ TEST(RealLiteralLexing, NoLeadingDigitIsReported) {
   EXPECT_TRUE(ReportedError(
       LexDiagnostics(".12 "),
       "real literal '.12' has no digit before its decimal point", 1, "5.7.2"));
-  auto tokens = Lex(".12 ");
+  auto [tokens, errors] = LexWithDiag(".12 ");
+  EXPECT_TRUE(errors);
   ASSERT_GE(tokens.size(), 1u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kRealLiteral);
   EXPECT_EQ(tokens[0].text, ".12");
@@ -46,7 +47,8 @@ TEST(RealLiteralLexing, NoTrailingDigitIsReported) {
   EXPECT_TRUE(ReportedError(
       LexDiagnostics("9. "),
       "real literal '9.' has no digit after its decimal point", 1, "5.7.2"));
-  auto tokens = Lex("9. ");
+  auto [tokens, errors] = LexWithDiag("9. ");
+  EXPECT_TRUE(errors);
   ASSERT_GE(tokens.size(), 1u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kRealLiteral);
   EXPECT_EQ(tokens[0].text, "9.");
@@ -56,7 +58,8 @@ TEST(RealLiteralLexing, PointBeforeExponentIsReported) {
   EXPECT_TRUE(ReportedError(
       LexDiagnostics("4.E3 "),
       "real literal '4.E3' has no digit after its decimal point", 1, "5.7.2"));
-  auto tokens = Lex("4.E3 ");
+  auto [tokens, errors] = LexWithDiag("4.E3 ");
+  EXPECT_TRUE(errors);
   ASSERT_GE(tokens.size(), 1u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kRealLiteral);
   EXPECT_EQ(tokens[0].text, "4.E3");
@@ -67,7 +70,8 @@ TEST(RealLiteralLexing, NoLeadingDigitWithExponentIsReported) {
       LexDiagnostics(".2e-7 "),
       "real literal '.2e-7' has no digit before its decimal point", 1,
       "5.7.2"));
-  auto tokens = Lex(".2e-7 ");
+  auto [tokens, errors] = LexWithDiag(".2e-7 ");
+  EXPECT_TRUE(errors);
   ASSERT_GE(tokens.size(), 1u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kRealLiteral);
   EXPECT_EQ(tokens[0].text, ".2e-7");
@@ -85,7 +89,8 @@ TEST(RealLiteralLexing, UnderscoresAmongExponentAndFractionDigits) {
   EXPECT_EQ(exponent[0].kind, TokenKind::kRealLiteral);
   EXPECT_EQ(exponent[0].text, "1e1_0");
 
-  auto no_leading_digit = Lex(".1_2");
+  auto [no_leading_digit, errors] = LexWithDiag(".1_2");
+  EXPECT_TRUE(errors);
   ASSERT_EQ(no_leading_digit.size(), 2u);
   EXPECT_EQ(no_leading_digit[0].kind, TokenKind::kRealLiteral);
   EXPECT_EQ(no_leading_digit[0].text, ".1_2");

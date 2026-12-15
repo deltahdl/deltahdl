@@ -16,7 +16,8 @@ TEST(BnfClarificationLexing, NoSpaceInRealNumber) {
 }
 
 TEST(BnfClarificationLexing, SpaceBreaksRealNumber) {
-  auto tokens = Lex("3 .14");
+  auto [tokens, errors] = LexWithDiag("3 .14");
+  EXPECT_TRUE(errors);
   ASSERT_GE(tokens.size(), 3u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kIntLiteral);
 }

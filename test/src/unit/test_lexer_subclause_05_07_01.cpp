@@ -40,7 +40,8 @@ TEST(IntegerLiteralLexing, RejectWhitespaceBetweenApostropheAndBaseAfterSign) {
 }
 
 TEST(IntegerLiteralLexing, WhitespaceBeforeBaseStillLexesOneIntLiteral) {
-  auto tokens = Lex("8' h99");
+  auto [tokens, errors] = LexWithDiag("8' h99");
+  EXPECT_TRUE(errors);
   ASSERT_GE(tokens.size(), 2u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kIntLiteral);
   EXPECT_EQ(tokens[1].kind, TokenKind::kEof);
@@ -80,7 +81,8 @@ TEST(IntegerLiteralLexing, RejectIllegalLowercaseHexDigit) {
 }
 
 TEST(IntegerLiteralLexing, IllegalHexDigitLexesOneIntLiteral) {
-  auto tokens = Lex("4'hG");
+  auto [tokens, errors] = LexWithDiag("4'hG");
+  EXPECT_TRUE(errors);
   ASSERT_GE(tokens.size(), 2u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kIntLiteral);
   EXPECT_EQ(tokens[0].text, "4'hG");
@@ -197,7 +199,8 @@ TEST(IntegerLiteralLexing,
 
 TEST(IntegerLiteralLexing,
      SizelessLiteralWithSpaceBeforeBaseLexesOneIntLiteral) {
-  auto tokens = Lex("' h99");
+  auto [tokens, errors] = LexWithDiag("' h99");
+  EXPECT_TRUE(errors);
   ASSERT_GE(tokens.size(), 2u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kIntLiteral);
   EXPECT_EQ(tokens[1].kind, TokenKind::kEof);

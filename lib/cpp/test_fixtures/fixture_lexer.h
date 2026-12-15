@@ -1,18 +1,20 @@
 #pragma once
 
+#include <gtest/gtest.h>
+
 #include <string>
 #include <vector>
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_recorded_run.h"
 #include "helpers_lex_all.h"
 #include "lexer/lexer.h"
 #include "lexer/token.h"
 
 using namespace delta;
 
-struct LexOneResult {
-  SourceManager mgr;
+struct LexOneResult : RecordedRun {
   Token token;
 };
 
@@ -22,6 +24,7 @@ inline LexOneResult LexOne(const std::string& src) {
   auto fid = result.mgr.AddFile("<test>", src);
   Lexer lexer(result.mgr.FileContent(fid), fid, diag);
   result.token = lexer.Next();
+  RecordDiagnostics(diag, result);
   return result;
 }
 
@@ -36,7 +39,12 @@ inline std::vector<Token> Lex(const std::string& src,
   auto fid = mgr.AddFile("<test>", src);
   DiagEngine diag(mgr);
   Lexer lexer(mgr.FileContent(fid), fid, diag, origin);
-  return LexAll(lexer);
+  std::vector<Token> tokens = LexAll(lexer);
+  EXPECT_FALSE(diag.HasErrors())
+      << "the source drew a lexical error, which a case that expects one reads "
+         "from LexDiagnostics or LexWithDiag:\n"
+      << src;
+  return tokens;
 }
 
 inline std::vector<Diagnostic> LexDiagnostics(const std::string& src) {

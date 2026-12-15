@@ -57,6 +57,7 @@ TEST(SystemNameLexing, EscapedNameIsNotSystemIdentifier) {
   auto r = LexOne("\\$display ");
   EXPECT_EQ(r.token.kind, TokenKind::kEscapedIdentifier);
   EXPECT_NE(r.token.kind, TokenKind::kSystemIdentifier);
+  EXPECT_TRUE(r.has_errors);
 }
 
 TEST(SystemNameLexing, EscapedSystemTfIdentifierIsRejected) {
