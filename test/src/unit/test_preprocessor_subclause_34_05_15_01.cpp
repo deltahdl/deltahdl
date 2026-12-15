@@ -123,10 +123,10 @@ std::string FirstErrorLocationOf(const std::string& src, PreprocFixture& f,
               TextOrigin::kPreprocessorOutput);
   Parser parser(lexer, arena, f.diag);
   parser.Parse();
-  for (const auto& d : f.diag.Diagnostics()) {
-    if (d.severity == DiagSeverity::kError) return f.mgr.FormatLoc(d.loc);
-  }
-  return "<no error was reported>";
+  const Diagnostic* error = f.diag.Diagnostics().Find(
+      [](const Diagnostic& d) { return d.severity == DiagSeverity::kError; });
+  return error == nullptr ? "<no error was reported>"
+                          : f.mgr.FormatLoc(error->loc);
 }
 
 std::string SourceWithEnvelope(std::string_view region) {

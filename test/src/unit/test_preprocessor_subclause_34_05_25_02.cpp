@@ -236,7 +236,7 @@ struct SigningRun {
   std::string text;
 
   explicit SigningRun(const std::string& src)
-      : text(EncryptingRun(src, {}, KeysOfBothEntities(), &f.diag,
+      : text(EncryptingRun(src, {}, KeysOfBothEntities(), &f.diag.Engine(),
                            f.mgr.AddFile("<test>", src))) {}
 };
 

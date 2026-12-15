@@ -292,7 +292,7 @@ struct DigestSealingRun {
   std::string text;
 
   explicit DigestSealingRun(const std::string& src)
-      : text(EncryptingRun(src, {}, KeysOfEveryParty(), &f.diag,
+      : text(EncryptingRun(src, {}, KeysOfEveryParty(), &f.diag.Engine(),
                            f.mgr.AddFile("<test>", src))) {}
 };
 

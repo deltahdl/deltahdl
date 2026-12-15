@@ -217,8 +217,8 @@ struct DigestingRun {
   std::string text;
 
   explicit DigestingRun(const std::string& src)
-      : text(EncryptingRun(src, kExchangeKey, ProtectKeyList(), &f.diag,
-                           f.mgr.AddFile("<test>", src))) {}
+      : text(EncryptingRun(src, kExchangeKey, ProtectKeyList(),
+                           &f.diag.Engine(), f.mgr.AddFile("<test>", src))) {}
 };
 
 TEST(ProtectDigestMethodEncryptionInput,

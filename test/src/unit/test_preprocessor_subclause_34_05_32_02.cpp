@@ -172,6 +172,8 @@ TEST(ProtectViewportDescription, EachUndefinedAccessIsReportedAtItsOwnLine) {
 
 TEST(ProtectViewportDescription, AnExpressionInNoEnvelopeIsNotAnsweredTwice) {
   ReadingViewports reading(ViewportOf(kObject, kOwnAccess));
+  EXPECT_TRUE(
+      ReportedError(reading.diag.Diagnostics(), kNoEnvelope, 1, "34.5.32.2"));
   EXPECT_FALSE(ReportedWarning(reading.diag.Diagnostics(), kGrantsNothing, 1,
                                "34.5.32.2"));
 }

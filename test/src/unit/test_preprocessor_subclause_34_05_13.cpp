@@ -4,10 +4,10 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "common/source_mgr.h"
+#include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
@@ -526,15 +526,15 @@ TEST(ProtectDataPublicKeyDecryptionInput,
   EXPECT_FALSE(read.diag.HasErrors());
 }
 
-std::vector<Diagnostic> EncryptingReports(const ProtectKeyList& keys) {
+HandedOverDiagnostics EncryptingReports(const ProtectKeyList& keys) {
   std::string src =
       Region(NamesKeyOwner(kKeyOwner) + NamesKeyName(kKeyName) +
                  PublicKeyDesignation(kPublicKey, DefaultProtectEncoding()),
              kSealedDesign);
   SourceManager mgr;
-  DiagEngine diag(mgr);
-  EncryptingRun(src, "", keys, &diag, mgr.AddFile("<test>", src));
-  return diag.Diagnostics();
+  ReadTrackedDiagEngine diag(mgr);
+  EncryptingRun(src, "", keys, &diag.Engine(), mgr.AddFile("<test>", src));
+  return {diag, src};
 }
 
 constexpr std::string_view kTwoKeysDesignated =
@@ -554,9 +554,13 @@ TEST(ProtectDataPublicKeyEncryptionInput, OneKeyOrAnUnheldOneIsNotReported) {
   EXPECT_FALSE(
       ReportedError(EncryptingReports(KeyHeldUnder(kKeyOwner, kKeyName)),
                     kTwoKeysDesignated, 1, "34.5.13"));
-  EXPECT_FALSE(
-      ReportedError(EncryptingReports(KeyHeldUnder(kKeyOwner, kPublicKey)),
-                    kTwoKeysDesignated, 1, "34.5.13"));
+  const HandedOverDiagnostics kUnheldName =
+      EncryptingReports(KeyHeldUnder(kKeyOwner, kPublicKey));
+  EXPECT_FALSE(ReportedError(kUnheldName, kTwoKeysDesignated, 1, "34.5.13"));
+  EXPECT_TRUE(ReportedError(kUnheldName,
+                            "data_keyname names no key held by the "
+                            "data_keyowner in effect",
+                            3, "34.5.12"));
 }
 
 }  // namespace

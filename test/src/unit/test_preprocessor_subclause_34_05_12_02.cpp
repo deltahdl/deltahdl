@@ -229,7 +229,7 @@ struct SealingRun {
   std::string text;
 
   explicit SealingRun(const std::string& src)
-      : text(EncryptingRun(src, {}, KeysOfBothParties(), &f.diag,
+      : text(EncryptingRun(src, {}, KeysOfBothParties(), &f.diag.Engine(),
                            f.mgr.AddFile("<test>", src))) {}
 };
 

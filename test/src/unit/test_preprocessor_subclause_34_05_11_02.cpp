@@ -224,7 +224,7 @@ struct SealingRun {
   std::string text;
 
   explicit SealingRun(const std::string& src)
-      : text(EncryptingRun(src, kAskingKey, ProtectKeyList(), &f.diag,
+      : text(EncryptingRun(src, kAskingKey, ProtectKeyList(), &f.diag.Engine(),
                            f.mgr.AddFile("<test>", src))) {}
 
   bool Sealed(std::string_view design) const {
