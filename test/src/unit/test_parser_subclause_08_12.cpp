@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <initializer_list>
 
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_class.h"
@@ -178,11 +177,7 @@ TEST(ClassAssignRenameParsing,
       "    c2 = C::new c1;\n"
       "  end\n"
       "endmodule\n");
-  uint32_t errors = 0;
-  for (const auto& d : r.diags) {
-    if (d.severity == DiagSeverity::kError) errors++;
-  }
-  EXPECT_EQ(errors, 1U);
+  EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 
 TEST(ClassAssignRenameParsing,

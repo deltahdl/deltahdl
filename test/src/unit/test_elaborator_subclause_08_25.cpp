@@ -213,7 +213,7 @@ TEST(ParameterizedClassElaboration, TypedefChainedSpecializationOk) {
 
 TEST(ParameterizedClassElaboration, NoDefaultSpecializationUnadornedIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class D #(int p);\n"
       "  int data;\n"
       "endclass\n"
@@ -296,7 +296,7 @@ TEST(ParameterizedClassElaboration,
 TEST(ParameterizedClassElaboration,
      NamedArgumentNamingNoClassParameterIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Buf #(type T1 = int, type T2 = bit);\n"
       "  typedef T2 elem_t;\n"
       "endclass\n"
@@ -311,7 +311,7 @@ TEST(ParameterizedClassElaboration,
 
 TEST(ParameterizedClassElaboration, NamedClassParameterAssignedTwiceIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Buf #(type T1 = int, type T2 = bit);\n"
       "  typedef T2 elem_t;\n"
       "endclass\n"
@@ -328,7 +328,7 @@ TEST(ParameterizedClassElaboration, NamedClassParameterAssignedTwiceIsError) {
 TEST(ParameterizedClassElaboration,
      NonConstantValueArgumentInDeclarationIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int P = 1);\n"
       "  int data;\n"
       "endclass\n"
@@ -356,7 +356,7 @@ TEST(ParameterizedClassElaboration,
 
 TEST(ParameterizedClassElaboration, NonConstantValueArgumentInExtendsIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(int P = 1);\n"
       "  int data;\n"
       "endclass\n"
@@ -418,7 +418,7 @@ TEST(ParameterizedClassElaboration,
 
 TEST(ParameterizedClassElaboration, ParameterArrayOfConstantsOk) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C #(parameter int P[2] = '{3, 4});\n"
       "  parameter int A[2] = '{1, 2};\n"
       "  localparam int M[2][2] = '{'{1, 2}, '{3, 4}};\n"
@@ -435,7 +435,7 @@ TEST(ParameterizedClassElaboration, ParameterArrayOfConstantsOk) {
 
 TEST(ParameterizedClassElaboration, ParameterArrayItemNotConstantIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "int g;\n"
       "class C;\n"
       "  parameter int A[2] = '{1, g};\n"
@@ -452,7 +452,7 @@ TEST(ParameterizedClassElaboration, ParameterArrayItemNotConstantIsError) {
 
 TEST(ParameterizedClassElaboration, TypeParameterWithoutDefaultHasNoDefault) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class D #(type T);\n"
       "  T x;\n"
       "endclass\n"
@@ -472,7 +472,7 @@ TEST(ParameterizedClassElaboration, TypeParameterWithoutDefaultHasNoDefault) {
 
 TEST(ParameterizedClassElaboration, NoDefaultSpecializationInEveryDeclaration) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class D #(int p);\n"
       "endclass\n"
       "class H;\n"
@@ -504,7 +504,7 @@ TEST(ParameterizedClassElaboration, NoDefaultSpecializationInEveryDeclaration) {
 
 TEST(ParameterizedClassElaboration, ABaseResolvingToNoClassIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "typedef int T;\n"
       "class B; endclass\n"
       "typedef B b_t;\n"
@@ -537,6 +537,9 @@ TEST(ParameterizedClassElaboration, ABaseResolvingToNoClassIsAnError) {
                             "specialization; parameter 'Q' has no default "
                             "value",
                             12, "8.25"));
+  EXPECT_TRUE(ReportedError(
+      diags, "declaration of type 'G' does not precede this reference to it",
+      12, "6.18"));
   EXPECT_FALSE(ReportedError(diags, "this specialization of 'G'", 12, "8.25"));
   for (const int kLine : {6, 7, 8}) {
     EXPECT_FALSE(ReportedError(diags, "extends", kLine, "8.13")) << kLine;

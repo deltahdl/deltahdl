@@ -38,22 +38,22 @@ TEST(ObjectPropertyParsing, PropertyAccessDotNotation) {
 }
 
 TEST(ObjectPropertyParsing, ParameterAccessViaInstance) {
-  ParseOk(
-      "class vector #(parameter width = 7, type T = int);\n"
-      "  T data;\n"
-      "endclass\n"
-      "module m;\n"
-      "  initial begin\n"
-      "    automatic int w;\n"
-      "    vector #(3) v;\n"
-      "    v = new;\n"
-      "    w = v.width;\n"
-      "  end\n"
-      "endmodule\n");
+  EXPECT_TRUE(
+      ParseOk("class vector #(parameter width = 7, type T = int);\n"
+              "  T data;\n"
+              "endclass\n"
+              "module m;\n"
+              "  initial begin\n"
+              "    automatic int w;\n"
+              "    vector #(3) v;\n"
+              "    v = new;\n"
+              "    w = v.width;\n"
+              "  end\n"
+              "endmodule\n"));
 }
 
 TEST(ObjectPropertyParsing, EnumAccessViaInstance) {
-  ParseOk(
+  EXPECT_TRUE(ParseOk(
       "class Packet;\n"
       "  typedef enum {ERR_OVERFLOW = 10, ERR_UNDERFLOW = 1123} PCKT_TYPE;\n"
       "endclass\n"
@@ -64,29 +64,29 @@ TEST(ObjectPropertyParsing, EnumAccessViaInstance) {
       "    p = new;\n"
       "    x = p.ERR_OVERFLOW;\n"
       "  end\n"
-      "endmodule\n");
+      "endmodule\n"));
 }
 
 TEST(ObjectPropertyParsing, PropertyReadAndWrite) {
-  ParseOk(
-      "class Packet;\n"
-      "  bit [3:0] command;\n"
-      "  bit [40:0] address;\n"
-      "  integer time_requested;\n"
-      "  const integer buffer_size = 100;\n"
-      "endclass\n"
-      "module m;\n"
-      "  initial begin\n"
-      "    Packet p;\n"
-      "    automatic int var1;\n"
-      "    automatic integer packet_time;\n"
-      "    p = new;\n"
-      "    p.command = 4'd0;\n"
-      "    p.address = 41'b0;\n"
-      "    packet_time = p.time_requested;\n"
-      "    var1 = p.buffer_size;\n"
-      "  end\n"
-      "endmodule\n");
+  EXPECT_TRUE(
+      ParseOk("class Packet;\n"
+              "  bit [3:0] command;\n"
+              "  bit [40:0] address;\n"
+              "  integer time_requested;\n"
+              "  const integer buffer_size = 100;\n"
+              "endclass\n"
+              "module m;\n"
+              "  initial begin\n"
+              "    Packet p;\n"
+              "    automatic int var1;\n"
+              "    automatic integer packet_time;\n"
+              "    p = new;\n"
+              "    p.command = 4'd0;\n"
+              "    p.address = 41'b0;\n"
+              "    packet_time = p.time_requested;\n"
+              "    var1 = p.buffer_size;\n"
+              "  end\n"
+              "endmodule\n"));
 }
 
 TEST(ObjectPropertyParsing, PackageScopedTypeDeclaresAProperty) {

@@ -34,7 +34,7 @@ TEST(OutOfBlockDeclElaboration, OutOfBlockTaskOk) {
 
 TEST(OutOfBlockDeclElaboration, UnknownClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "function int UnknownClass::foo();\n"
       "  return 0;\n"
       "endfunction\n"
@@ -48,7 +48,7 @@ TEST(OutOfBlockDeclElaboration, UnknownClassError) {
 
 TEST(OutOfBlockDeclElaboration, NoMatchingPrototypeNames8_24) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  function int bar(); endfunction\n"
       "endclass\n"
@@ -64,7 +64,7 @@ TEST(OutOfBlockDeclElaboration, NoMatchingPrototypeNames8_24) {
 
 TEST(OutOfBlockDeclElaboration, DuplicateOutOfBlockError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  extern function int foo();\n"
       "endclass\n"
@@ -104,7 +104,7 @@ TEST(OutOfBlockDeclElaboration, NoExternNoOutOfBlockOk) {
 
 TEST(OutOfBlockDeclElaboration, DuplicateOutOfBlockTaskError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  extern task run();\n"
       "endclass\n"
@@ -137,7 +137,7 @@ TEST(OutOfBlockDeclElaboration, MultipleExternMethodsOk) {
 
 TEST(OutOfBlockDeclElaboration, OutOfBlockForNonExternMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  function int foo();\n"
       "    return 0;\n"
@@ -181,7 +181,7 @@ TEST(OutOfBlockDeclElaboration, ReturnTypeClassScopeOk) {
 
 TEST(OutOfBlockDeclElaboration, UnknownClassTaskError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "task NoSuchClass::run();\n"
       "endtask\n"
       "module m;\n"
@@ -194,7 +194,7 @@ TEST(OutOfBlockDeclElaboration, UnknownClassTaskError) {
 
 TEST(OutOfBlockDeclElaboration, MismatchedArgCountError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  extern function int foo(int a);\n"
       "endclass\n"
@@ -212,7 +212,7 @@ TEST(OutOfBlockDeclElaboration, MismatchedArgCountError) {
 
 TEST(OutOfBlockDeclElaboration, MismatchedArgTypeError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  extern function int foo(int a);\n"
       "endclass\n"
@@ -230,7 +230,7 @@ TEST(OutOfBlockDeclElaboration, MismatchedArgTypeError) {
 
 TEST(OutOfBlockDeclElaboration, MismatchedReturnTypeError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  extern function int foo();\n"
       "endclass\n"
@@ -260,7 +260,7 @@ TEST(OutOfBlockDeclElaboration, MatchingSignatureOk) {
 
 TEST(OutOfBlockDeclElaboration, MismatchedArgDirectionError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  extern function void foo(input int a);\n"
       "endclass\n"
@@ -277,7 +277,7 @@ TEST(OutOfBlockDeclElaboration, MismatchedArgDirectionError) {
 
 TEST(OutOfBlockDeclElaboration, MismatchedMethodKindError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  extern function int foo();\n"
       "endclass\n"
@@ -318,7 +318,7 @@ TEST(OutOfBlockDeclElaboration, DefaultArgRepeatedIdenticalOk) {
 
 TEST(OutOfBlockDeclElaboration, DefaultArgRepeatedMismatchError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  extern function int foo(int a = 5);\n"
       "endclass\n"
@@ -335,7 +335,7 @@ TEST(OutOfBlockDeclElaboration, DefaultArgRepeatedMismatchError) {
 
 TEST(OutOfBlockDeclElaboration, DefaultArgOnlyInBodyError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  extern function int foo(int a);\n"
       "endclass\n"
@@ -364,7 +364,7 @@ TEST(OutOfBlockDeclElaboration, DefaultArgCompoundExprIdenticalOk) {
 
 TEST(OutOfBlockDeclElaboration, DefaultArgSameValueDifferentSyntaxError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  extern function int foo(int a = 2);\n"
       "endclass\n"
@@ -381,7 +381,7 @@ TEST(OutOfBlockDeclElaboration, DefaultArgSameValueDifferentSyntaxError) {
 
 TEST(OutOfBlockDeclElaboration, OutOfBlockBeforeClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "function int C::foo();\n"
       "  return 0;\n"
       "endfunction\n"
@@ -411,7 +411,7 @@ TEST(OutOfBlockDeclElaboration, ThisInModuleOutOfBlockMethodIsAccepted) {
 
 TEST(OutOfBlockDeclElaboration, ThisInModuleStaticOutOfBlockMethodIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  class C;\n"
       "    int x;\n"
@@ -428,7 +428,7 @@ TEST(OutOfBlockDeclElaboration, ThisInModuleStaticOutOfBlockMethodIsError) {
 
 TEST(OutOfBlockDeclElaboration, ThisInUnitStaticOutOfBlockMethodIsError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  int x;\n"
       "  extern static function void f();\n"
@@ -445,7 +445,7 @@ TEST(OutOfBlockDeclElaboration, ThisInUnitStaticOutOfBlockMethodIsError) {
 
 TEST(OutOfBlockDeclElaboration, AnOutOfBlockBodyIsHeldToTheMethodRules) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class B; int k; function new(int a = 0); endfunction endclass\n"
       "class C;\n"
       "  int k;\n"
@@ -484,7 +484,7 @@ TEST(OutOfBlockDeclElaboration, AnOutOfBlockBodyIsHeldToTheMethodRules) {
 
 TEST(OutOfBlockDeclElaboration, OutOfBlockDeclarationsInEveryScopeAreChecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  class C;\n"
       "    extern function int f(int a);\n"
@@ -515,7 +515,7 @@ TEST(OutOfBlockDeclElaboration, OutOfBlockDeclarationsInEveryScopeAreChecked) {
 
 TEST(OutOfBlockDeclElaboration, AModulesClassHasNoUnitOutOfBlockDeclaration) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  class C; extern function void f(); endclass\n"
       "endmodule\n"
@@ -528,7 +528,7 @@ TEST(OutOfBlockDeclElaboration, AModulesClassHasNoUnitOutOfBlockDeclaration) {
 
 TEST(OutOfBlockDeclElaboration, ATypeNameResolvingDifferentlyIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p; typedef int T; endpackage\n"
       "typedef int T;\n"
       "class C;\n"
@@ -565,7 +565,7 @@ TEST(OutOfBlockDeclElaboration, ATypeNameResolvingDifferentlyIsReported) {
 
 TEST(OutOfBlockDeclElaboration, ArgumentNamesMatchThePrototype) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  extern function void f(int a);\n"
       "  extern task t(input int x, output int y);\n"
@@ -740,6 +740,19 @@ TEST(OutOfBlockDeclElaboration,
   }
 }
 
+const char* const kSameNamedInTheUnitOrAPackageSrc =
+    "class UC; extern function int f(); extern task t(); endclass\n"
+    "function int UC::f(); return 2; endfunction\n"
+    "task UC::t(); endtask\n"
+    "function int f(); return 1; endfunction\n"
+    "task t(); endtask\n"
+    "package p;\n"
+    "  class PC; extern function int f(); endclass\n"
+    "  function int PC::f(); return 4; endfunction\n"
+    "  function int f(); return 3; endfunction\n"
+    "endpackage\n"
+    "module m; endmodule\n";
+
 const char* const kSameNamedSubroutineSrc =
     "class UC; extern function int f(); extern task t(); endclass\n"
     "function int UC::f(); return 2; endfunction\n"
@@ -775,11 +788,8 @@ const char* const kSameNamedSubroutineSrc =
 
 TEST(OutOfBlockDeclElaboration, UnitOrPackageSubroutineSharesAMethodsName) {
   ElabFixture f;
-  ElaborateSrc(kSameNamedSubroutineSrc, f);
-  const auto& diags = f.diag.Diagnostics();
-  for (const int kLine : {4, 5, 9}) {
-    EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
-  }
+  ElaborateSrc(kSameNamedInTheUnitOrAPackageSrc, f);
+  EXPECT_FALSE(f.has_errors);
 }
 
 TEST(OutOfBlockDeclElaboration,
@@ -853,6 +863,24 @@ TEST(OutOfBlockDeclElaboration,
   }
 }
 
+const char* const kForeignClassInTheUnitOrAPackageSrc =
+    "class Outer;\n"
+    "  class Inner; extern function void m(); extern function void k(); "
+    "endclass\n"
+    "  function void Inner::k(); endfunction\n"
+    "endclass\n"
+    "class UC; extern function void m(); endclass\n"
+    "function void Outer::Inner::m(); endfunction\n"
+    "package p;\n"
+    "  class PO; class PI; extern function void m(); endclass endclass\n"
+    "  function void NoClass::m(); endfunction\n"
+    "  function void PO::PI::m(); endfunction\n"
+    "endpackage\n"
+    "module m;\n"
+    "  class MC; extern function void f(); endclass\n"
+    "  function void MC::f(); endfunction\n"
+    "endmodule\n";
+
 const char* const kForeignClassOutOfBlockSrc =
     "class Outer;\n"
     "  class Inner; extern function void m(); extern function void k(); "
@@ -899,14 +927,14 @@ const char* const kForeignClassOutOfBlockSrc =
 
 TEST(OutOfBlockDeclElaboration, ForeignClassIsReportedInTheUnitAndAPackage) {
   ElabFixture f;
-  ElaborateSrc(kForeignClassOutOfBlockSrc, f);
+  ElaborateSrc(kForeignClassInTheUnitOrAPackageSrc, f);
   const auto& diags = f.diag.Diagnostics();
   for (const int kLine : {6, 9, 10}) {
     EXPECT_TRUE(ReportedError(
         diags, "out-of-block declaration for unknown class", kLine, "8.24"))
         << kLine;
   }
-  for (const int kLine : {3, 33}) {
+  for (const int kLine : {3, 14}) {
     EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
   }
 }

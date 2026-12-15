@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <initializer_list>
-#include <string>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -24,7 +23,7 @@ TEST(InterfaceClassInheritance, InterfaceExtendsInterface) {
 
 TEST(InterfaceClassImplements, InterfaceImplementsInterfaceError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class A;\n"
       "  pure virtual function void fa();\n"
       "endclass\n"
@@ -40,7 +39,7 @@ TEST(InterfaceClassImplements, InterfaceImplementsInterfaceError) {
 
 TEST(InterfaceClassImplements, InterfaceImplementsClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "endclass\n"
       "interface class IC implements Base;\n"
@@ -55,7 +54,7 @@ TEST(InterfaceClassImplements, InterfaceImplementsClassError) {
 
 TEST(InterfaceClassImplements, InterfaceImplementsVirtualClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "virtual class VBase;\n"
       "  pure virtual function void bar();\n"
       "endclass\n"
@@ -71,7 +70,7 @@ TEST(InterfaceClassImplements, InterfaceImplementsVirtualClassError) {
 
 TEST(InterfaceClassInheritance, InterfaceExtendsClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "endclass\n"
       "interface class IC extends Base;\n"
@@ -86,7 +85,7 @@ TEST(InterfaceClassInheritance, InterfaceExtendsClassError) {
 
 TEST(ExtendsVsImplementsRestrictions, ClassExtendsInterfaceClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -145,7 +144,7 @@ TEST(InterfaceClassImplements, ImplementsThroughAPackageIsThePackagesClass) {
 TEST(InterfaceClassImplements,
      ImplementsThroughAPackageNeedsThePackagesMethod) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  interface class I; pure virtual function void g(); endclass\n"
       "endpackage\n"
@@ -216,7 +215,7 @@ TEST(InterfaceClassExtends, MultipleBaseInterfaceClasses) {
 
 TEST(InterfaceClassImplements, NonVirtualMethodDoesNotSatisfyInterface) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -234,7 +233,7 @@ TEST(InterfaceClassImplements, NonVirtualMethodDoesNotSatisfyInterface) {
 
 TEST(InterfaceClassInheritance, InterfaceExtendsVirtualClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "virtual class VBase;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -250,7 +249,7 @@ TEST(InterfaceClassInheritance, InterfaceExtendsVirtualClassError) {
 
 TEST(ExtendsVsImplementsRestrictions, VirtualClassExtendsInterfaceClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -266,7 +265,7 @@ TEST(ExtendsVsImplementsRestrictions, VirtualClassExtendsInterfaceClassError) {
 
 TEST(ExtendsVsImplementsRestrictions, ClassImplementsNonInterfaceError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "endclass\n"
       "class C implements Base;\n"
@@ -293,7 +292,7 @@ TEST(InterfaceClassImplements, VirtualClassImplementsInterfaceOk) {
 
 TEST(ExtendsVsImplementsRestrictions, ClassImplementsVirtualClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "virtual class VBase;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -310,7 +309,7 @@ TEST(ExtendsVsImplementsRestrictions, ClassImplementsVirtualClassError) {
 TEST(ExtendsVsImplementsRestrictions,
      ImplementsNonInterfaceReportsOnlyTheImplementsRule) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "virtual class VBase;\n"
       "  pure virtual function void foo();\n"
       "endclass\n"
@@ -319,19 +318,15 @@ TEST(ExtendsVsImplementsRestrictions,
       "module m;\n"
       "endmodule\n",
       f);
-  bool claimed_unimplemented = false;
-  for (const auto& d : f.diag.Diagnostics()) {
-    if (d.message.find("does not implement pure virtual method") !=
-        std::string::npos) {
-      claimed_unimplemented = true;
-    }
-  }
-  EXPECT_FALSE(claimed_unimplemented);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "cannot implement non-interface class", 4,
+                            "8.26.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1U);
 }
 
 TEST(ExtendsVsImplementsRestrictions, VirtualClassImplementsNonInterfaceError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Base;\n"
       "endclass\n"
       "virtual class VC implements Base;\n"
@@ -346,7 +341,7 @@ TEST(ExtendsVsImplementsRestrictions, VirtualClassImplementsNonInterfaceError) {
 
 TEST(InterfaceClassImplements, InheritedNonVirtualFromBaseDoesNotSatisfy) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC;\n"
       "  pure virtual function void f();\n"
       "endclass\n"

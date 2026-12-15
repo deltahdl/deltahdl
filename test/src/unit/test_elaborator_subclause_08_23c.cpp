@@ -309,7 +309,21 @@ const char* const kInterfaceTypedefPrefixSrc =
 
 TEST(ClassScopeResolutionAccess, TypeThroughAnInterfaceTypedefIsRestricted) {
   ElabFixture f;
-  ElaborateSrc(kInterfaceTypedefPrefixSrc, f);
+  ElaborateSrc(
+      "interface ifc;\n"
+      "  class IC; typedef int T; static int n = 4; endclass\n"
+      "  typedef IC ict;\n"
+      "endinterface\n"
+      "module m(ifc i);\n"
+      "  typedef i.ict lt;\n"
+      "  lt::T a;\n"
+      "  typedef lt::T t2;\n"
+      "endmodule\n"
+      "module top;\n"
+      "  ifc i();\n"
+      "  m u(i);\n"
+      "endmodule\n",
+      f);
   const auto& diags = f.diag.Diagnostics();
   for (const int kLine : {7}) {
     EXPECT_TRUE(ReportedError(

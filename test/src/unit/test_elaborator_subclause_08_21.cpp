@@ -48,7 +48,7 @@ TEST(AbstractClassElaboration, OverrideWithoutVirtualKeywordImplementsPure) {
 
 TEST(AbstractClassElaboration, NonAbstractMissingPureVirtualError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "virtual class Shape;\n"
       "  pure virtual function int area();\n"
       "endclass\n"
@@ -77,7 +77,7 @@ TEST(AbstractClassElaboration, AbstractExtendsAbstractOk) {
 
 TEST(AbstractClassElaboration, NonAbstractMissingInheritedPureVirtualError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "virtual class Shape;\n"
       "  pure virtual function int area();\n"
       "endclass\n"
@@ -146,7 +146,7 @@ TEST(AbstractClassElaboration, AbstractClassNoPureVirtualsOk) {
 
 TEST(AbstractClassElaboration, PureVirtualTaskMustBeOverridden) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "virtual class Base;\n"
       "  pure virtual task run();\n"
       "endclass\n"
@@ -193,7 +193,7 @@ TEST(AbstractClassElaboration, AbstractClassAddsNewPureVirtuals) {
 TEST(AbstractClassElaboration,
      AbstractClassAddsNewPureVirtualsNotOverriddenError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class Concrete;\n"
       "  function void foo(); endfunction\n"
       "endclass\n"
@@ -213,7 +213,7 @@ TEST(AbstractClassElaboration,
 
 TEST(AbstractClassElaboration, BaseLessNonAbstractPureVirtualIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  pure virtual function void f();\n"
       "endclass\n"
@@ -235,14 +235,14 @@ TEST(AbstractClassElaboration, BaseLessNonAbstractPureVirtualIsAnError) {
 
 TEST(AbstractClassElaboration, ConstructingAnAbstractClassIsAnError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "virtual class B; endclass\n"
       "class D extends B; endclass\n"
       "module m;\n"
       "  B b0 = new;\n"
       "  B b1;\n"
       "  initial begin\n"
-      "    B b2 = B::new;\n"
+      "    automatic B b2 = B::new;\n"
       "    if (0) b1 = new;\n"
       "    b1 = B::new;\n"
       "    b1 = D::new;\n"
@@ -301,7 +301,7 @@ const char* const kConstructionSrc =
 
 TEST(AbstractClassElaboration, ConstructingAnAbstractClassIsReportedInPlace) {
   ElabFixture f;
-  ElabOk(kConstructionSrc, f);
+  ElaborateSrc(kConstructionSrc, f);
   const auto& diags = f.diag.Diagnostics();
   for (const int kLine : {12, 16, 20, 25, 26, 34}) {
     EXPECT_TRUE(ReportedError(
@@ -316,7 +316,7 @@ TEST(AbstractClassElaboration, ConstructingAnAbstractClassIsReportedInPlace) {
 TEST(AbstractClassElaboration,
      DISABLED_ConstructingAnAbstractClassInAPackageOrGenerateIsReported) {
   ElabFixture f;
-  ElabOk(kConstructionSrc, f);
+  ElaborateSrc(kConstructionSrc, f);
   const auto& diags = f.diag.Diagnostics();
   for (const int kLine : {8, 10, 31}) {
     EXPECT_TRUE(ReportedError(
@@ -361,7 +361,7 @@ const char* const kPureVirtualSrc =
 
 TEST(AbstractClassElaboration, PureVirtualRulesHoldInEveryPlace) {
   ElabFixture f;
-  ElabOk(kPureVirtualSrc, f);
+  ElaborateSrc(kPureVirtualSrc, f);
   const auto& diags = f.diag.Diagnostics();
   for (const int kLine : {2, 4, 9, 13, 15, 19, 23, 27}) {
     EXPECT_TRUE(ReportedError(diags, "does not implement pure virtual method",
@@ -376,7 +376,7 @@ TEST(AbstractClassElaboration, PureVirtualRulesHoldInEveryPlace) {
 TEST(AbstractClassElaboration,
      DISABLED_AGenerateBlockClassExtendingAnAbstractClassMustOverride) {
   ElabFixture f;
-  ElabOk(kPureVirtualSrc, f);
+  ElaborateSrc(kPureVirtualSrc, f);
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "non-abstract class 'D' does not implement pure virtual method 'f'", 26,

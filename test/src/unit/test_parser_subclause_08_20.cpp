@@ -1,8 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
-
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
 #include "helpers_reported_error.h"
 
@@ -59,11 +56,7 @@ TEST(VirtualMethodParsing, InitialAndExtendsTogetherReportsExactlyOneError) {
       "class C;\n"
       "  function :initial :extends void foo(); endfunction\n"
       "endclass\n");
-  uint32_t errors = 0;
-  for (const auto& d : r.diags) {
-    if (d.severity == DiagSeverity::kError) errors++;
-  }
-  EXPECT_EQ(errors, 1U);
+  EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 
 TEST(VirtualMethodParsing, InitialAndExtendsTogetherStoresOnlyTheFirst) {
@@ -234,11 +227,7 @@ TEST(VirtualMethodParsing, FinalBeforeExtendsStillReadsTheMethodAndItsFlags) {
   EXPECT_EQ(m->name, "f2");
   EXPECT_TRUE(m->is_method_extends);
   EXPECT_TRUE(m->is_method_final);
-  uint32_t errors = 0;
-  for (const auto& d : r.diags) {
-    if (d.severity == DiagSeverity::kError) errors++;
-  }
-  EXPECT_EQ(errors, 1U);
+  EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 
 TEST(VirtualMethodParsing, FinalTwiceIsRejected) {

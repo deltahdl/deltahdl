@@ -1,8 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
-
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_class.h"
@@ -162,11 +159,7 @@ TEST(PureVirtualMethodParsing, PureVirtualWithBodyReportsExactlyOneError) {
       "    return;\n"
       "  endfunction\n"
       "endclass\n");
-  uint32_t errors = 0;
-  for (const auto& d : r.diags) {
-    if (d.severity == DiagSeverity::kError) errors++;
-  }
-  EXPECT_EQ(errors, 1U);
+  EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 
 TEST(PureVirtualMethodParsing, PureVirtualTaskWithBodyRejected) {

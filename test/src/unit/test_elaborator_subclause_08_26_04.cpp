@@ -33,7 +33,7 @@ TEST(InterfaceClassTypeUsageRestrictions, ParameterizedInterfaceOk) {
 
 TEST(InterfaceClassTypeUsageRestrictions, ClassImplementsTypeParamError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class PutImp;\n"
       "  pure virtual function void put();\n"
       "endclass\n"
@@ -52,7 +52,7 @@ TEST(InterfaceClassTypeUsageRestrictions, ClassImplementsTypeParamError) {
 TEST(InterfaceClassTypeUsageRestrictions,
      VirtualClassImplementsTypeParamError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class PutImp;\n"
       "  pure virtual function void put();\n"
       "endclass\n"
@@ -70,7 +70,7 @@ TEST(InterfaceClassTypeUsageRestrictions,
 TEST(InterfaceClassTypeUsageRestrictions,
      ClassImplementsConcreteAndTypeParamError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class A;\n"
       "  pure virtual function void fa();\n"
       "endclass\n"
@@ -93,7 +93,7 @@ TEST(InterfaceClassTypeUsageRestrictions,
 
 TEST(InterfaceClassTypeUsageRestrictions, InterfaceExtendsTypeParamError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class PutImp;\n"
       "  pure virtual function void put();\n"
       "endclass\n"
@@ -111,7 +111,7 @@ TEST(InterfaceClassTypeUsageRestrictions, InterfaceExtendsTypeParamError) {
 TEST(InterfaceClassTypeUsageRestrictions,
      InterfaceExtendsConcreteAndTypeParamError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class A;\n"
       "  pure virtual function void fa();\n"
       "endclass\n"
@@ -132,7 +132,7 @@ TEST(InterfaceClassTypeUsageRestrictions,
 TEST(InterfaceClassTypeUsageRestrictions,
      ClassInsideAModuleImplementsTypeParamError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  interface class PutImp;\n"
       "    pure virtual function void put();\n"
@@ -151,7 +151,7 @@ TEST(InterfaceClassTypeUsageRestrictions,
 TEST(InterfaceClassTypeUsageRestrictions,
      ClassInsideAModuleImplementsForwardTypedefError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  typedef interface class IC;\n"
       "  class C implements IC;\n"
@@ -186,7 +186,7 @@ TEST(InterfaceClassTypeUsageRestrictions,
 TEST(InterfaceClassTypeUsageRestrictions,
      ClassInsideAPackageImplementsTypeParamError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "package p;\n"
       "  interface class PutImp;\n"
       "    pure virtual function void put();\n"
@@ -207,7 +207,7 @@ TEST(InterfaceClassTypeUsageRestrictions,
 TEST(InterfaceClassTypeUsageRestrictions,
      ClassInsideAnInterfaceImplementsTypeParamError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface intf;\n"
       "  interface class PutImp;\n"
       "    pure virtual function void put();\n"
@@ -228,7 +228,7 @@ TEST(InterfaceClassTypeUsageRestrictions,
 TEST(InterfaceClassTypeUsageRestrictions,
      ClassInsideAProgramImplementsTypeParamError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "program prog;\n"
       "  interface class PutImp;\n"
       "    pure virtual function void put();\n"
@@ -249,7 +249,7 @@ TEST(InterfaceClassTypeUsageRestrictions,
 TEST(InterfaceClassTypeUsageRestrictions,
      ClassNestedInAClassImplementsTypeParamError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class PutImp;\n"
       "  pure virtual function void put();\n"
       "endclass\n"
@@ -285,7 +285,7 @@ TEST(InterfaceClassTypeUsageRestrictions,
 
 TEST(InterfaceClassTypeUsageRestrictions, ClassImplementsForwardTypedefError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "typedef interface class IC;\n"
       "class C implements IC;\n"
       "  virtual function void foo();\n"
@@ -306,7 +306,7 @@ TEST(InterfaceClassTypeUsageRestrictions, ClassImplementsForwardTypedefError) {
 TEST(InterfaceClassTypeUsageRestrictions,
      ClassImplementsParameterizedForwardTypedefError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "typedef interface class IntfD;\n"
       "class ClassB implements IntfD #(bit);\n"
       "  virtual function void funcD();\n"
@@ -327,7 +327,7 @@ TEST(InterfaceClassTypeUsageRestrictions,
 TEST(InterfaceClassTypeUsageRestrictions,
      VirtualClassImplementsForwardTypedefError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "typedef interface class IC;\n"
       "virtual class VC implements IC;\n"
       "  pure virtual function void foo();\n"
@@ -346,7 +346,7 @@ TEST(InterfaceClassTypeUsageRestrictions,
 
 TEST(InterfaceClassTypeUsageRestrictions, InterfaceExtendsForwardTypedefError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "typedef interface class IC;\n"
       "interface class IC2 extends IC;\n"
       "  pure virtual function void bar();\n"
@@ -367,7 +367,7 @@ TEST(InterfaceClassTypeUsageRestrictions, InterfaceExtendsForwardTypedefError) {
 TEST(InterfaceClassTypeUsageRestrictions,
      ClassImplementsUndeclaredInterfaceError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C implements IC;\n"
       "  virtual function void foo();\n"
       "  endfunction\n"
@@ -385,7 +385,7 @@ TEST(InterfaceClassTypeUsageRestrictions,
 TEST(InterfaceClassTypeUsageRestrictions,
      InterfaceExtendsUndeclaredInterfaceError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IC2 extends IC;\n"
       "  pure virtual function void bar();\n"
       "endclass\n"
@@ -470,7 +470,7 @@ TEST(InterfaceClassTypeUsageElaboration,
       "interface class IE extends IntfD; endclass\n"
       "interface class IntfD #(type T1 = logic);\n"
       "  typedef T1 [1:0] T2;\n"
-      "  pure virtual function T2 funcD();\n"
+      "  pure virtual function bit [1:0] funcD();\n"
       "endclass : IntfD\n"
       "class Later implements LaterI; virtual function void f(); endfunction "
       "endclass\n"

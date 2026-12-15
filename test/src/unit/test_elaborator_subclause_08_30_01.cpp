@@ -35,7 +35,7 @@ TEST(ClassConstraintElaboration, WeakReferenceAsMemberOk) {
 
 TEST(ClassConstraintElaboration, WeakReferenceNonClassTypeError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  initial begin\n"
       "    weak_reference #(int) wr;\n"
@@ -60,7 +60,7 @@ TEST(ClassConstraintElaboration, WeakReferenceAsFunctionArgOk) {
 
 TEST(ClassConstraintElaboration, WeakReferenceNonClassMemberError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class holder;\n"
       "  weak_reference #(int) wr;\n"
       "endclass\n"
@@ -74,7 +74,7 @@ TEST(ClassConstraintElaboration, WeakReferenceNonClassMemberError) {
 
 TEST(ClassConstraintElaboration, WeakReferenceNonClassFunctionArgError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  function void f(weak_reference #(int) wr);\n"
       "  endfunction\n"
@@ -97,7 +97,7 @@ TEST(ClassConstraintElaboration, WeakReferenceModuleItemDeclOk) {
 
 TEST(ClassConstraintElaboration, WeakReferenceModuleItemNonClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  weak_reference #(int) wr;\n"
       "endmodule\n",
@@ -135,7 +135,7 @@ TEST(ClassConstraintElaboration, WeakReferenceTypedefAliasOfClassOk) {
 
 TEST(ClassConstraintElaboration, WeakReferenceTypedefNonClassError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "typedef enum {A, B} col_t;\n"
       "module m;\n"
       "  initial begin\n"
@@ -206,7 +206,7 @@ TEST(ClassConstraintElaboration, WeakReferenceStdScopedIsTheBuiltinClass) {
              "  end\n"
              "endmodule\n"));
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  std::weak_reference#(int) wref1;\n"
       "endmodule\n",
@@ -218,7 +218,7 @@ TEST(ClassConstraintElaboration, WeakReferenceStdScopedIsTheBuiltinClass) {
 
 TEST(ClassConstraintElaboration, ModuleClassPropertyTypeArgumentIsChecked) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  class C;\n"
       "    weak_reference #(int) w;\n"
@@ -429,7 +429,7 @@ TEST(ClassConstraintElaboration,
       "  other o ();\n"
       "  class weak_reference #(type T = int); T v; function new(T a); v = a; "
       "endfunction endclass\n"
-      "  weak_reference #(int) w = new(8);\n"
+      "  weak_reference #(C) w;\n"
       "endmodule\n",
       f);
   const auto& diags = f.diag.Diagnostics();

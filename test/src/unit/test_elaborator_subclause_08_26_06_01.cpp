@@ -67,7 +67,7 @@ TEST(InterfaceClassMethodConflict, InterfaceExtendsMultipleWithSameMethodOk) {
 
 TEST(InterfaceClassMethodConflict, IncompatibleReturnTypesError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IntfBaseA;\n"
       "  pure virtual function bit funcBase();\n"
       "endclass\n"
@@ -89,7 +89,7 @@ TEST(InterfaceClassMethodConflict, IncompatibleReturnTypesError) {
 
 TEST(InterfaceClassMethodConflict, IncompatibleArgCountError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  pure virtual function void f(int a);\n"
       "endclass\n"
@@ -110,7 +110,7 @@ TEST(InterfaceClassMethodConflict, IncompatibleArgCountError) {
 
 TEST(InterfaceClassMethodConflict, IncompatibleArgTypesError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  pure virtual function void f(int a);\n"
       "endclass\n"
@@ -132,7 +132,7 @@ TEST(InterfaceClassMethodConflict, IncompatibleArgTypesError) {
 TEST(InterfaceClassMethodConflict,
      InterfaceExtendsIncompatibleReturnTypesError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  pure virtual function bit f();\n"
       "endclass\n"
@@ -151,7 +151,7 @@ TEST(InterfaceClassMethodConflict,
 
 TEST(InterfaceClassMethodConflict, ImplConflictsWithInheritedBaseMethodError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  pure virtual function int f();\n"
       "endclass\n"
@@ -212,7 +212,7 @@ TEST(InterfaceClassMethodConflict, InheritedConcreteMethodResolvesConflict) {
 
 TEST(InterfaceClassMethodConflict, ImplMustValidlyOverrideAgreeingInterfaces) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  pure virtual function bit f();\n"
       "endclass\n"
@@ -234,7 +234,7 @@ TEST(InterfaceClassMethodConflict, ImplMustValidlyOverrideAgreeingInterfaces) {
 
 TEST(InterfaceClassMethodConflict, IncompatibleArgDirectionError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class IA;\n"
       "  pure virtual function void f(input int a);\n"
       "endclass\n"
@@ -255,7 +255,7 @@ TEST(InterfaceClassMethodConflict, IncompatibleArgDirectionError) {
 
 TEST(InterfaceClassMethodNameConflicts, ConflictInsideAModuleIsReported) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  interface class ihello;\n"
       "    pure virtual function void hello();\n"
@@ -311,7 +311,7 @@ TEST(InterfaceClassMethodNameConflicts,
 
 TEST(InterfaceClassMethodConflict, UnrelatedSpecializationsConflictError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "interface class ia #(type T = logic);\n"
       "  pure virtual function void fn(T val);\n"
       "endclass\n"
@@ -369,6 +369,11 @@ TEST(InterfaceClassMethodConflictElaboration,
                               kLine, "8.26.6.1"))
         << kLine;
   }
+  EXPECT_TRUE(ReportedError(diags,
+                            "method 'funcBase' does not match signature of "
+                            "pure virtual method 'funcBase' in interface "
+                            "'IntfBaseB'",
+                            10, "8.26.6.1"));
   for (const int kLine : {12}) {
     EXPECT_TRUE(ReportedError(diags,
                               "method name conflict for 'funcBase' in 'IAB'",
@@ -420,15 +425,31 @@ const char* const kTypeParameterPrototypeSrc =
 TEST(InterfaceClassMethodConflictElaboration,
      ImplementationWiderThanAParameterTypedefIsReported) {
   ElabFixture f;
-  ElaborateSrc(kTypeParameterPrototypeSrc, f);
+  ElaborateSrc(
+      "interface class IntfD #(type T1 = logic);\n"
+      "  typedef T1 [1:0] T2;\n"
+      "  pure virtual function T2 funcD();\n"
+      "endclass : IntfD\n"
+      "class ClassW implements IntfD #(bit);\n"
+      "  virtual function bit [2:0] funcD(); return 0; endfunction\n"
+      "endclass\n"
+      "interface class IT #(type T1 = logic);\n"
+      "  pure virtual function T1 g1();\n"
+      "  pure virtual function void p(T1 a);\n"
+      "endclass\n"
+      "class CB implements IT #(bit);\n"
+      "  virtual function bit g1(); return 1; endfunction\n"
+      "  virtual function void p(bit a); endfunction\n"
+      "endclass\n",
+      f);
   const auto& diags = f.diag.Diagnostics();
-  for (const int kLine : {12}) {
+  for (const int kLine : {6}) {
     EXPECT_TRUE(ReportedError(
         diags, "does not match signature of pure virtual method 'funcD'", kLine,
         "8.26.6.1"))
         << kLine;
   }
-  for (const int kLine : {21, 23}) {
+  for (const int kLine : {13, 14}) {
     EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
   }
 }

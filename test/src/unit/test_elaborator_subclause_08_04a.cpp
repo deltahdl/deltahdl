@@ -640,7 +640,7 @@ TEST(ClassObjectElaboration, BitSelectOfABlockDeclaredHandleIsReported) {
 TEST(ClassObjectElaboration,
      HandleOperationsAreCheckedInSubroutinesAndMethods) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C; endclass\n"
       "class D;\n"
       "  C c;\n"
@@ -668,7 +668,7 @@ TEST(ClassObjectElaboration,
 
 TEST(ClassObjectElaboration, AHandleYieldedByAnExpressionIsAHandle) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class N; N next; int x; int arr[2]; endclass\n"
       "package q; int v; endpackage\n"
       "module m;\n"
@@ -704,6 +704,9 @@ TEST(ClassObjectElaboration, AHandleYieldedByAnExpressionIsAHandle) {
     EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kMessage, kLine, "8.4"))
         << kLine;
   }
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "class 'N' has no member named 'nosuch'", 21,
+                            "8.5"));
 }
 
 TEST(ClassObjectElaboration, AParenthesizedHandleAssignmentIsAHandle) {
