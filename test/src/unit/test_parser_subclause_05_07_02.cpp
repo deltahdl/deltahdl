@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include "common/diagnostic.h"
 #include "elaborator/const_eval.h"
 #include "fixture_evaluator.h"
 #include "fixture_parser.h"
@@ -158,9 +157,11 @@ TEST(RealLiteralParsing, PointWithoutADigitLeavesNoLeftoverTokenReport) {
       "    a = .2e-7;\n"
       "  end\n"
       "endmodule\n");
-  EXPECT_EQ(
-      r.diags.Count([](const Diagnostic& d) { return d.subclause == "5.7.2"; }),
-      4u);
+  EXPECT_TRUE(ReportedError(r.diags, "'.12' has no digit before", 4, "5.7.2"));
+  EXPECT_TRUE(ReportedError(r.diags, "'9.' has no digit after", 5, "5.7.2"));
+  EXPECT_TRUE(ReportedError(r.diags, "'4.E3' has no digit after", 6, "5.7.2"));
+  EXPECT_TRUE(
+      ReportedError(r.diags, "'.2e-7' has no digit before", 7, "5.7.2"));
   EXPECT_EQ(r.diags.size(), 4u) << r.diags.Listed();
 }
 

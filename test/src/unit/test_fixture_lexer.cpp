@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_lexer.h"
+#include "helpers_reported_error.h"
 #include "lexer/token.h"
 
 using namespace delta;
@@ -21,7 +22,7 @@ TEST(LexerFixture, LexOneFailsTheCaseThatNeverReadsALexicalError) {
 TEST(LexerFixture, LexOneRaisesNothingForTheCaseThatReadsTheError) {
   auto r = LexOne(kUnclosedString);
 
-  EXPECT_TRUE(r.has_errors);
+  EXPECT_TRUE(ReportedError(r.diags, "unterminated string literal", 1, "5.9"));
 }
 
 TEST(LexerFixture, LexOneRaisesNothingForAnAcceptedSource) {

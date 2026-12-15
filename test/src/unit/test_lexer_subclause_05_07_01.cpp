@@ -40,8 +40,11 @@ TEST(IntegerLiteralLexing, RejectWhitespaceBetweenApostropheAndBaseAfterSign) {
 }
 
 TEST(IntegerLiteralLexing, WhitespaceBeforeBaseStillLexesOneIntLiteral) {
-  auto [tokens, errors] = LexWithDiag("8' h99");
-  EXPECT_TRUE(errors);
+  auto tokens = LexWithDiag("8' h99").tokens;
+  EXPECT_TRUE(ReportedError(LexDiagnostics("8' h99"),
+                            "the base format character of a based number must "
+                            "be written together without white space",
+                            1, "5.7.1"));
   ASSERT_GE(tokens.size(), 2u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kIntLiteral);
   EXPECT_EQ(tokens[1].kind, TokenKind::kEof);
@@ -81,8 +84,9 @@ TEST(IntegerLiteralLexing, RejectIllegalLowercaseHexDigit) {
 }
 
 TEST(IntegerLiteralLexing, IllegalHexDigitLexesOneIntLiteral) {
-  auto [tokens, errors] = LexWithDiag("4'hG");
-  EXPECT_TRUE(errors);
+  auto tokens = LexWithDiag("4'hG").tokens;
+  EXPECT_TRUE(ReportedError(LexDiagnostics("4'hG"),
+                            "illegal digit for specified base", 1, "5.7.1"));
   ASSERT_GE(tokens.size(), 2u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kIntLiteral);
   EXPECT_EQ(tokens[0].text, "4'hG");
@@ -199,8 +203,11 @@ TEST(IntegerLiteralLexing,
 
 TEST(IntegerLiteralLexing,
      SizelessLiteralWithSpaceBeforeBaseLexesOneIntLiteral) {
-  auto [tokens, errors] = LexWithDiag("' h99");
-  EXPECT_TRUE(errors);
+  auto tokens = LexWithDiag("' h99").tokens;
+  EXPECT_TRUE(ReportedError(LexDiagnostics("' h99"),
+                            "the base format character of a based number must "
+                            "be written together without white space",
+                            1, "5.7.1"));
   ASSERT_GE(tokens.size(), 2u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kIntLiteral);
   EXPECT_EQ(tokens[1].kind, TokenKind::kEof);

@@ -3,6 +3,7 @@
 #include <string>
 
 #include "fixture_lexer.h"
+#include "helpers_reported_error.h"
 #include "lexer/token.h"
 
 using namespace delta;
@@ -16,8 +17,9 @@ TEST(BnfClarificationLexing, NoSpaceInRealNumber) {
 }
 
 TEST(BnfClarificationLexing, SpaceBreaksRealNumber) {
-  auto [tokens, errors] = LexWithDiag("3 .14");
-  EXPECT_TRUE(errors);
+  auto tokens = LexWithDiag("3 .14").tokens;
+  EXPECT_TRUE(ReportedError(LexDiagnostics("3 .14"),
+                            "'.14' has no digit before", 1, "5.7.2"));
   ASSERT_GE(tokens.size(), 3u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kIntLiteral);
 }

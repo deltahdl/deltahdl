@@ -126,8 +126,10 @@ TEST(IdentifierLexing, EscapedIdentifierTerminatedByNewline) {
 }
 
 TEST(IdentifierLexing, EscapedSystemTfIdentifierIsEscapedNotSystemIdent) {
-  auto [tokens, errors] = LexWithDiag("\\$display ");
-  EXPECT_TRUE(errors);
+  auto tokens = LexWithDiag("\\$display ").tokens;
+  EXPECT_TRUE(ReportedError(
+      LexDiagnostics("\\$display "),
+      "'$display' cannot be written as an escaped identifier", 1, "5.6.3"));
   ASSERT_GE(tokens.size(), 2u);
   EXPECT_EQ(tokens[0].kind, TokenKind::kEscapedIdentifier);
   EXPECT_NE(tokens[0].kind, TokenKind::kSystemIdentifier);

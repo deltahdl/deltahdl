@@ -319,8 +319,9 @@ TEST(LexicalConventionLexing,
   src += kKeywordMarker;
   src += static_cast<char>(static_cast<uint8_t>(KeywordVersion::kVer13641995));
   src += " logic";
-  auto [tokens, errors] = LexWithDiag(src);
-  EXPECT_TRUE(errors);
+  auto tokens = LexWithDiag(src).tokens;
+  EXPECT_TRUE(ReportedError(LexDiagnostics(src), "unexpected character 0x01", 1,
+                            "5.2"));
   auto logic = std::find_if(tokens.begin(), tokens.end(), [](const Token& tok) {
     return tok.text == "logic";
   });
