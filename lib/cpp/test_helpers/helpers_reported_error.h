@@ -65,6 +65,19 @@ inline MarkedLines LinesMarked(std::string_view where,
   return lines;
 }
 
+inline std::string ErrorsOf(const DiagnosticView& diags) {
+  std::string out;
+  for (const size_t kIndex : diags.Matching([](const Diagnostic& diag) {
+         return diag.severity == DiagSeverity::kError;
+       })) {
+    out += std::to_string(diags[kIndex].loc.line);
+    out += ": ";
+    out += diags[kIndex].message;
+    out += '\n';
+  }
+  return out;
+}
+
 inline ::testing::AssertionResult ReportedAt(const DiagnosticView& diags,
                                              DiagSeverity severity,
                                              std::string_view message,

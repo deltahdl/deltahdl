@@ -6,6 +6,7 @@
 #include "common/source_mgr.h"
 #include "common/types.h"
 #include "fixture_parser.h"
+#include "fixture_recorded_run.h"
 #include "helpers_next_module_directives.h"
 #include "lexer/lexer.h"
 #include "parser/parser.h"

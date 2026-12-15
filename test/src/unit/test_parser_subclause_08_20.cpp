@@ -56,6 +56,8 @@ TEST(VirtualMethodParsing, InitialAndExtendsTogetherReportsExactlyOneError) {
       "class C;\n"
       "  function :initial :extends void foo(); endfunction\n"
       "endclass\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "':initial' and ':extends' are mutually exclusive", 2, "8.20"));
   EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 
@@ -227,6 +229,9 @@ TEST(VirtualMethodParsing, FinalBeforeExtendsStillReadsTheMethodAndItsFlags) {
   EXPECT_EQ(m->name, "f2");
   EXPECT_TRUE(m->is_method_extends);
   EXPECT_TRUE(m->is_method_final);
+  EXPECT_TRUE(ReportedError(
+      r.diags, "':final' is written after ':initial' or ':extends'", 2,
+      "8.20"));
   EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 

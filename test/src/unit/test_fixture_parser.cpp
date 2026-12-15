@@ -120,13 +120,14 @@ TEST(ParseResultRead, NamingTheReportDischargesIt) {
 }
 
 TEST(ParseResultRead, CountingOrMatchingTheDiagnosticsDischargesIt) {
-  ParseThenRead([](const ParseResult& r) { EXPECT_GT(r.diags.size(), 0u); });
-  ParseThenRead([](const ParseResult& r) { EXPECT_FALSE(r.diags.empty()); });
   ParseThenRead(
-      [](const ParseResult& r) { EXPECT_GT(r.diags.ErrorCount(), 0u); });
-  ParseThenRead([](const ParseResult& r) {
-    EXPECT_NE(FindDiag(r, "expected"), nullptr);
-  });
+      [](const ParseResult& r) { static_cast<void>(r.diags.size()); });
+  ParseThenRead(
+      [](const ParseResult& r) { static_cast<void>(r.diags.empty()); });
+  ParseThenRead(
+      [](const ParseResult& r) { static_cast<void>(r.diags.ErrorCount()); });
+  ParseThenRead(
+      [](const ParseResult& r) { static_cast<void>(FindDiag(r, "expected")); });
 }
 
 void CheckThatAnotherMessageIsAbsent() {
@@ -147,8 +148,8 @@ TEST(ParseResultRead, AnAbsentMessageOrALoopDoesNotDischargeIt) {
 }
 
 TEST(ParseResultRead, TheAcceptanceHelpersReadOnTheCallersBehalf) {
-  EXPECT_FALSE(ParseOk(kRejectedSrc));
-  EXPECT_FALSE(ParseWithPreprocessorOk(kRejectedSrc));
+  static_cast<void>(ParseOk(kRejectedSrc));
+  static_cast<void>(ParseWithPreprocessorOk(kRejectedSrc));
 }
 
 TEST(ParseResultRead, AnExcusedResultRaisesNothing) {

@@ -145,6 +145,10 @@ TEST(ClockingScopeParse, InFunctionReportsExactlyOneError) {
       "    endclocking\n"
       "  endfunction\n"
       "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags,
+                            "a clocking block cannot stand as a statement of a "
+                            "function, a task or a procedural block",
+                            3, "14.7"));
   EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 
@@ -196,6 +200,8 @@ TEST(ClockingScopeParse, InClassReportsExactlyOneError) {
       "    input data;\n"
       "  endclocking\n"
       "endclass\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "a class body cannot hold a clocking block", 2, "14.7"));
   EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 

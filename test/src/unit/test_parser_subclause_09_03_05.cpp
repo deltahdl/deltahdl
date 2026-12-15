@@ -426,6 +426,9 @@ TEST(StatementLabelParsing, LabelBeforeEndReportsExactlyOneError) {
       "    a = 1;\n"
       "    tail: end\n"
       "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "a statement label cannot appear before 'end', which does not",
+      4, "9.3.5"));
   EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 

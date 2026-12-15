@@ -177,6 +177,9 @@ TEST(ClassAssignRenameParsing,
       "    c2 = C::new c1;\n"
       "  end\n"
       "endmodule\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "a typed constructor call cannot take a shallow-copy source", 8,
+      "8.12"));
   EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 

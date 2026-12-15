@@ -568,6 +568,8 @@ TEST(TaskAndFunctionParsing, VirtualTaskAtModuleScopeReportsExactlyOneError) {
       "  virtual task t;\n"
       "  endtask\n"
       "endmodule\n");
+  EXPECT_TRUE(ReportedError(r.diags, "'virtual' is a class method qualifier", 2,
+                            "13.3"));
   EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 

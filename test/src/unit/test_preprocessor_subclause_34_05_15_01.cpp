@@ -31,6 +31,36 @@ struct ProtectDataBlockSyntaxTest : ::testing::Test {
 
 namespace {
 
+constexpr std::string_view kOriginRegionKey = "one-key-for-the-origin-cases";
+
+std::string FirstErrorLocationOf(const std::string& src, PreprocFixture& f,
+                                 Arena& arena) {
+  auto fid = f.mgr.AddFile("design.sv", src);
+  PreprocConfig config;
+  config.protect_key = std::string(kOriginRegionKey);
+  Preprocessor pp(f.mgr, f.diag, std::move(config));
+  std::string out = pp.Preprocess(fid);
+  auto out_fid =
+      f.mgr.AddPreprocessedFile("<preprocessed>", out, pp.LineOrigins());
+  Lexer lexer(f.mgr.FileContent(out_fid), out_fid, f.diag,
+              TextOrigin::kPreprocessorOutput);
+  Parser parser(lexer, arena, f.diag);
+  parser.Parse();
+  const Diagnostic* error = f.diag.Diagnostics().Find(
+      [](const Diagnostic& d) { return d.severity == DiagSeverity::kError; });
+  return error == nullptr ? "<no error was reported>"
+                          : f.mgr.FormatLoc(error->loc);
+}
+
+std::string SourceWithEnvelope(std::string_view region) {
+  std::string src = "// one\n// two\n";
+  src.append("`pragma protect begin_protected\n");
+  src.append("`pragma protect data_block\n");
+  src.append(EncryptProtectedRegion(region, kOriginRegionKey));
+  src.append("\n`pragma protect end_protected\n");
+  return src;
+}
+
 TEST_F(ProtectDataBlockSyntaxTest, PragmaProtectDataBlockConsumed) {
   auto result = Preprocess("`pragma protect data_block\n");
   EXPECT_FALSE(diag_.HasErrors());
@@ -106,36 +136,6 @@ TEST(ProtectDataBlockSyntax, TheBlockBeneathTheKeywordAloneIsRecovered) {
   EXPECT_FALSE(f.diag.HasErrors());
   EXPECT_NE(read.find(kOpenedDesign), std::string::npos) << read;
   EXPECT_EQ(read.find("data_block"), std::string::npos) << read;
-}
-
-constexpr std::string_view kOriginRegionKey = "one-key-for-the-origin-cases";
-
-std::string FirstErrorLocationOf(const std::string& src, PreprocFixture& f,
-                                 Arena& arena) {
-  auto fid = f.mgr.AddFile("design.sv", src);
-  PreprocConfig config;
-  config.protect_key = std::string(kOriginRegionKey);
-  Preprocessor pp(f.mgr, f.diag, std::move(config));
-  std::string out = pp.Preprocess(fid);
-  auto out_fid =
-      f.mgr.AddPreprocessedFile("<preprocessed>", out, pp.LineOrigins());
-  Lexer lexer(f.mgr.FileContent(out_fid), out_fid, f.diag,
-              TextOrigin::kPreprocessorOutput);
-  Parser parser(lexer, arena, f.diag);
-  parser.Parse();
-  const Diagnostic* error = f.diag.Diagnostics().Find(
-      [](const Diagnostic& d) { return d.severity == DiagSeverity::kError; });
-  return error == nullptr ? "<no error was reported>"
-                          : f.mgr.FormatLoc(error->loc);
-}
-
-std::string SourceWithEnvelope(std::string_view region) {
-  std::string src = "// one\n// two\n";
-  src.append("`pragma protect begin_protected\n");
-  src.append("`pragma protect data_block\n");
-  src.append(EncryptProtectedRegion(region, kOriginRegionKey));
-  src.append("\n`pragma protect end_protected\n");
-  return src;
 }
 
 TEST(ProtectDataBlockOrigin, ARecoveredLineNamesItsEnvelopeAndItsOwnLine) {

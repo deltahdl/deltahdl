@@ -159,6 +159,8 @@ TEST(PureVirtualMethodParsing, PureVirtualWithBodyReportsExactlyOneError) {
       "    return;\n"
       "  endfunction\n"
       "endclass\n");
+  EXPECT_TRUE(ReportedError(
+      r.diags, "a pure virtual method shall not have a body", 2, "8.21"));
   EXPECT_EQ(r.diags.ErrorCount(), 1U);
 }
 

@@ -596,6 +596,8 @@ TEST(RealSelect, SelectOfARealDrawsOneReport) {
       "endmodule\n",
       f);
   const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(diags, "bit-select of a real variable is illegal",
+                            4, "6.12"));
   EXPECT_EQ(diags.ErrorCount(), 1u)
       << "one select of a real variable drew these errors:" << diags.Listed();
 }
@@ -704,6 +706,8 @@ TEST(RealSelect, SelectOfARealParameterDrawsOneReport) {
       "endmodule\n",
       f);
   const auto& diags = f.diag.Diagnostics();
+  EXPECT_TRUE(ReportedError(diags, "bit-select of a real parameter is illegal",
+                            4, "11.5.1"));
   EXPECT_EQ(diags.ErrorCount(), 1u)
       << "one select of a real parameter drew these errors:" << diags.Listed();
 }

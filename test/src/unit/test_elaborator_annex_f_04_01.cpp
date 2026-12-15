@@ -1,14 +1,11 @@
 #include <gtest/gtest.h>
 
-#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_diagnosed.h"
 #include "fixture_elaborator.h"
-#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -176,19 +173,6 @@ HandedOverDiagnostics DiagnoseModule(const std::string& items) {
   ElabFixture f;
   Elaborate(src, f);
   return {f.diag, src};
-}
-
-std::string ErrorsOf(const DiagnosticView& diags) {
-  std::string out;
-  for (const size_t kIndex : diags.Matching([](const Diagnostic& diag) {
-         return diag.severity == DiagSeverity::kError;
-       })) {
-    out += std::to_string(diags[kIndex].loc.line);
-    out += ": ";
-    out += diags[kIndex].message;
-    out += '\n';
-  }
-  return out;
 }
 
 constexpr uint32_t kCheckLine = 8;

@@ -233,19 +233,6 @@ HandedOverDiagnostics Diagnose(const std::vector<std::string>& lines,
   return {f.diag, src};
 }
 
-std::string ErrorsOf(const DiagnosticView& diags) {
-  std::string out;
-  for (const size_t kIndex : diags.Matching([](const Diagnostic& diag) {
-         return diag.severity == DiagSeverity::kError;
-       })) {
-    out += std::to_string(diags[kIndex].loc.line);
-    out += ": ";
-    out += diags[kIndex].message;
-    out += '\n';
-  }
-  return out;
-}
-
 void ExpectAccepted(const std::vector<std::string>& lines,
                     const std::string& prefix = "") {
   EXPECT_EQ(ErrorsOf(Diagnose(lines, prefix)), "");
