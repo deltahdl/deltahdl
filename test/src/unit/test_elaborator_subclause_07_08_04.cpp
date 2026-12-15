@@ -419,6 +419,8 @@ TEST(IntegralIndexAssocArrayElaboration, RealSelectCastAndCallRejected) {
   for (uint32_t line = 11; line <= 15; ++line) {
     EXPECT_FALSE(ReportedError(diags, kReport, line, "7.8.4"));
   }
+  EXPECT_TRUE(ReportedError(diags, "bit-select of a real variable is illegal",
+                            14, "6.12"));
 }
 
 constexpr const char* kIntegralPrelude = "typedef bit [7:0] u8_t;\n";

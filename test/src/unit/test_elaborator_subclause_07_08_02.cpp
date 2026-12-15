@@ -261,13 +261,13 @@ TEST(StringIndexAssocArrayElaboration, NonStringIndexExpressionRejected) {
       "endmodule\n",
       f);
   const auto& diags = f.diag.Diagnostics();
-  for (uint32_t line = 9; line <= 12; ++line) {
+  for (const uint32_t kLine : {9u, 10u, 11u, 12u, 14u}) {
     EXPECT_TRUE(ReportedError(diags,
                               "string-indexed associative array 's' shall be "
                               "indexed by a string or string literal",
-                              line, "7.8.2"));
+                              kLine, "7.8.2"));
   }
-  for (const auto& d : diags) EXPECT_NE(d.loc.line, 13u) << d.message;
+  EXPECT_FALSE(ErrorOnLine(diags, 13));
 }
 
 TEST(StringIndexAssocArrayElaboration, NonStringSelectCastAndCallRejected) {

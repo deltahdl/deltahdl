@@ -485,7 +485,7 @@ TEST(ArrayAssignmentValidation, ArraysOfBlocksAndSubroutinesAreJudged) {
       "    int a[3];\n"
       "    int b[4];\n"
       "    logic [7:0] l[3];\n"
-      "    int c[3] = b;\n"
+      "    automatic int c[3] = b;\n"
       "    int x[3];\n"
       "    int d[];\n"
       "    int q[$];\n"

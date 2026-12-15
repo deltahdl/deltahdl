@@ -198,11 +198,14 @@ TEST(BuiltinMethodElaboration, WithExpressionOfAnyFormNeedsTheReduction) {
   for (uint32_t line = 19; line <= 27; ++line) {
     EXPECT_TRUE(ReportedError(diags, kReport, line, "7.12.3"));
   }
-  for (const auto& d : diags) {
-    EXPECT_FALSE(d.loc.line >= 28 && d.loc.line <= 40 &&
-                 d.message.find(kReport) != std::string::npos)
-        << d.loc.line << ": " << d.message;
-  }
+  EXPECT_EQ(diags.Count([kReport](const Diagnostic& d) {
+    return d.message.find(kReport) != std::string::npos;
+  }),
+            9u);
+  EXPECT_TRUE(ReportedError(diags,
+                            "'x' is not a built-in method of the integral or "
+                            "real value 'n'",
+                            39, "23.7"));
 }
 
 TEST(

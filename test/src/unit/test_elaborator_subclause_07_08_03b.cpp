@@ -5,10 +5,10 @@
 #include <string_view>
 #include <tuple>
 #include <utility>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -113,13 +113,9 @@ std::string ContinuousPlacesSource(const std::string& key) {
          "endmodule\n";
 }
 
-size_t ReportsUnder(const std::vector<Diagnostic>& diags,
-                    std::string_view subclause) {
-  size_t count = 0;
-  for (const auto& diag : diags) {
-    if (diag.subclause == subclause) ++count;
-  }
-  return count;
+size_t ReportsUnder(const DiagnosticView& diags, std::string_view subclause) {
+  return diags.Count(
+      [&](const Diagnostic& diag) { return diag.subclause == subclause; });
 }
 
 TEST(

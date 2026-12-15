@@ -71,7 +71,8 @@ TEST(DynamicArrayNewValidation, NewStandsOnlyWhereItConstructsADynamicArray) {
       "    arr[0] = new [4];\n"
       "    s.m = new [2];\n"
       "  end\n"
-      "  task t(input int a[]); int b[3] = new [3]; a = new [1]; endtask\n"
+      "  task t(input int a[]); automatic int b[3] = new [3]; a = new [1]; "
+      "endtask\n"
       "endmodule\n",
       f);
   const auto& diags = f.diag.Diagnostics();
