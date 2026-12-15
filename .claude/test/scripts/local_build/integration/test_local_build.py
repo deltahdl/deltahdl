@@ -220,9 +220,22 @@ def test_a_file_that_cannot_be_run_is_no_binary(synced, local, tools):
     assert local("test", "a")[-1] == f"+ {local_build.OUT / 'test/a'}"
 
 
-def test_deltahdl_is_built_and_run_with_the_arguments_given(synced, local, tools):
+@pytest.mark.parametrize("given", ["", " a.sv --top m", " --top m a.sv", " --version", " -h", " -- a.sv"])
+def test_deltahdl_is_built_and_run_with_the_arguments_given(synced, local, tools, given):
     tools.serve(targets={"deltahdl": {"at": ["src"]}})
-    assert local("run", "a.sv", "--top", "m")[-1] == f"+ {local_build.OUT / 'src/deltahdl'} a.sv --top m"
+    assert local("run", *given.split())[-1] == f"+ {local_build.OUT / 'src/deltahdl'}{given}"
+
+
+def test_an_option_another_command_does_not_have_is_refused(local, capsys):
+    with pytest.raises(SystemExit, match="^2$"):
+        local("sync", "--bad")
+    assert capsys.readouterr().err.endswith("error: unrecognized arguments: --bad\n")
+
+
+def test_the_help_lists_every_command(local, capsys):
+    with pytest.raises(SystemExit, match="^0$"):
+        local("-h")
+    assert "{sync,build,test,tidy,run}" in capsys.readouterr().out
 
 
 def test_the_files_changed_since_a_commit_are_linted(linted, synced, local, tidied):

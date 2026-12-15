@@ -71,4 +71,4 @@ def test_a_changed_file_is_linted(local, repository, tools, tmp_path):
 
 def test_deltahdl_is_run_with_the_arguments_given(local, tools):
     tools.serve(targets={"deltahdl": {}})
-    assert local("run", "a.sv", "--top", "m").out[-2].endswith(" a.sv --top m")
+    assert local("run", "--top", "m", "a.sv").out[-2].endswith(" --top m a.sv")

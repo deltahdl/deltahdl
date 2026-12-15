@@ -418,12 +418,15 @@ def tidy(args):
           f"{len(headers)} header(s)", flush=True)
 
 
-def deltahdl(args):
+def deltahdl(arguments):
     build(["deltahdl"])
-    run([binary("deltahdl"), *args.args])
+    run([binary("deltahdl"), *arguments])
 
 
 def main():
+    if sys.argv[1:2] == ["run"]:
+        deltahdl(sys.argv[2:])
+        return
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     p_sync = sub.add_parser("sync")
@@ -438,8 +441,7 @@ def main():
     p_tidy = sub.add_parser("tidy")
     p_tidy.add_argument("--since", default="origin/main")
     p_tidy.add_argument("paths", nargs="*")
-    p_run = sub.add_parser("run")
-    p_run.add_argument("args", nargs=argparse.REMAINDER)
+    sub.add_parser("run")
     args = parser.parse_args()
     if args.command == "sync":
         sync(args)
@@ -447,10 +449,8 @@ def main():
         build(args.targets)
     elif args.command == "test":
         test(args)
-    elif args.command == "tidy":
-        tidy(args)
     else:
-        deltahdl(args)
+        tidy(args)
 
 
 if __name__ == "__main__":
