@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -11,10 +13,12 @@ using namespace delta;
 namespace {
 
 std::vector<const Diagnostic*> ElabSeverityReports(
-    const std::vector<Diagnostic>& diags) {
+    const DiagnosticView& diags) {
   std::vector<const Diagnostic*> reports;
-  for (const auto& diag : diags) {
-    if (diag.subclause == "20.10.1") reports.push_back(&diag);
+  for (const size_t kIndex : diags.Matching([](const Diagnostic& diag) {
+         return diag.subclause == "20.10.1";
+       })) {
+    reports.push_back(&diags[kIndex]);
   }
   return reports;
 }

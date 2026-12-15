@@ -4,10 +4,10 @@
 #include <initializer_list>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 namespace {
@@ -114,7 +114,7 @@ TEST(HierarchicalNameElaboration, SameNameInDifferentScopesAllowed) {
 TEST(HierarchicalNameElaboration,
      AutomaticTaskVarInaccessibleByHierarchicalRef) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  task automatic my_task;\n"
       "    logic local_var;\n"
@@ -133,7 +133,7 @@ TEST(HierarchicalNameElaboration,
 TEST(HierarchicalNameElaboration,
      AutomaticFuncVarInaccessibleByHierarchicalRef) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module m;\n"
       "  function automatic int my_func(int a);\n"
       "    int tmp;\n"
@@ -152,7 +152,7 @@ TEST(HierarchicalNameElaboration,
 
 TEST(HierarchicalNameElaboration, HierarchicalReferenceIntoCheckerProhibited) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "checker my_chk;\n"
       "  logic captured;\n"
       "endchecker\n"
@@ -233,7 +233,7 @@ TEST(HierarchicalNameElaboration, UnnamedGenerateBlockCreatesBranch) {
 
 TEST(HierarchicalNameElaboration, InstanceSelectOutOfRangeError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module child;\n"
       "  logic sig;\n"
       "endmodule\n"
@@ -251,7 +251,7 @@ TEST(HierarchicalNameElaboration, InstanceSelectOutOfRangeError) {
 
 TEST(HierarchicalNameElaboration, InstanceArrayRefMissingSelectError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module child;\n"
       "  logic sig;\n"
       "endmodule\n"
@@ -294,7 +294,7 @@ TEST(HierarchicalNameElaboration, InstanceSelectViaParameterInRangeOk) {
 
 TEST(HierarchicalNameElaboration, InstanceSelectViaParameterOutOfRangeError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module child;\n"
       "  logic sig;\n"
       "endmodule\n"
@@ -314,7 +314,7 @@ TEST(HierarchicalNameElaboration, InstanceSelectViaParameterOutOfRangeError) {
 TEST(HierarchicalNameElaboration,
      InstanceSelectViaConstantExpressionOutOfRangeError) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "module child;\n"
       "  logic sig;\n"
       "endmodule\n"
@@ -675,15 +675,12 @@ TEST(HierarchicalNameElaboration, InstanceSelectNamesBlockLocalParam) {
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
-bool ErrorAtLineUnder(const std::vector<Diagnostic>& diags, uint32_t line,
+bool ErrorAtLineUnder(const DiagnosticView& diags, uint32_t line,
                       std::string_view subclause) {
-  for (const auto& d : diags) {
-    if (d.severity == DiagSeverity::kError && d.loc.line == line &&
-        d.subclause == subclause) {
-      return true;
-    }
-  }
-  return false;
+  return diags.Any([&](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError && diag.loc.line == line &&
+           diag.subclause == subclause;
+  });
 }
 
 std::string LoopBlockRead(const std::string& name) {
@@ -696,13 +693,13 @@ std::string LoopBlockRead(const std::string& name) {
 
 TEST(InstanceSelectRules, DISABLED_ALoopBlockNameNeedsASelectMidPath) {
   ElabFixture f;
-  ElabOk(LoopBlockRead("blk.w"), f);
+  ElaborateSrc(LoopBlockRead("blk.w"), f);
   EXPECT_TRUE(ErrorAtLineUnder(f.diag.Diagnostics(), 6, "23.6"));
 }
 
 TEST(InstanceSelectRules, DISABLED_ALoopBlockSelectOutOfRangeIsReported) {
   ElabFixture f;
-  ElabOk(LoopBlockRead("blk[5].w"), f);
+  ElaborateSrc(LoopBlockRead("blk[5].w"), f);
   EXPECT_TRUE(ErrorAtLineUnder(f.diag.Diagnostics(), 6, "23.6"));
 }
 
@@ -719,13 +716,13 @@ std::string TwoDimensionalArrayRead(const std::string& name) {
 
 TEST(InstanceSelectRules, DISABLED_ASecondIndexOutOfRangeIsReported) {
   ElabFixture f;
-  ElabOk(TwoDimensionalArrayRead("u[1][5].v"), f);
+  ElaborateSrc(TwoDimensionalArrayRead("u[1][5].v"), f);
   EXPECT_TRUE(ErrorAtLineUnder(f.diag.Diagnostics(), 6, "23.6"));
 }
 
 TEST(InstanceSelectRules, DISABLED_TooFewSelectsOnATwoDimensionalArray) {
   ElabFixture f;
-  ElabOk(TwoDimensionalArrayRead("u[1].v"), f);
+  ElaborateSrc(TwoDimensionalArrayRead("u[1].v"), f);
   EXPECT_TRUE(ErrorAtLineUnder(f.diag.Diagnostics(), 6, "23.6"));
 }
 

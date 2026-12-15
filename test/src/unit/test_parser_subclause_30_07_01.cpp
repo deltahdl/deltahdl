@@ -1,11 +1,10 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_parser.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_parser_verify.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_expr.h"
@@ -114,11 +113,7 @@ TEST(PulseControlSpecparamParsing, PulseControlSpecparamModuleLevel) {
   EXPECT_FALSE(r.has_errors);
 }
 
-size_t ErrorCount(const std::vector<Diagnostic>& diags) {
-  return static_cast<size_t>(std::count_if(
-      diags.begin(), diags.end(),
-      [](const Diagnostic& d) { return d.severity == DiagSeverity::kError; }));
-}
+size_t ErrorCount(const DiagnosticView& diags) { return diags.ErrorCount(); }
 
 TEST(PulseControlSpecparamParsing, TerminalCannotBeBitOrPartSelect) {
   auto r = Parse(

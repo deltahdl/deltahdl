@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_simulator.h"
@@ -502,16 +501,12 @@ size_t CheckerReferenceReports(const std::string& items_or_design,
                               "  int n;\n  chk my_check(clk);\n" +
                               items_or_design + "endmodule\n";
   ElaborateSrcAllTops(src, f);
-  const std::vector<Diagnostic>& diags = f.diag.Diagnostics();
-  size_t n = 0;
-  for (const auto& d : diags) {
-    if (d.severity == DiagSeverity::kError && d.loc.line == line &&
-        d.subclause == "23.6" &&
-        d.message == "hierarchical reference into a checker is not permitted") {
-      ++n;
-    }
-  }
-  return n;
+  return f.diag.Diagnostics().Count([line](const Diagnostic& d) {
+    return d.severity == DiagSeverity::kError && d.loc.line == line &&
+           d.subclause == "23.6" &&
+           d.message ==
+               "hierarchical reference into a checker is not permitted";
+  });
 }
 
 TEST(CheckerReferencePositions, NonblockingWrite) {

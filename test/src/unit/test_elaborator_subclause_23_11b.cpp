@@ -81,9 +81,9 @@ TEST(BindVisibility, ABoundInstancesParameterIsNoConstantOutsideIt) {
       "  cpu d[1:0]();\n"
       "  logic [c.r.W-1:0] v;\n"
       "  logic [1:0][c.r.W:0] w;\n"
-      "  logic [c.q.W:0] ok1;\n"
-      "  logic [pk::PW:0] ok2;\n"
-      "  logic [c.nosuch.W:0] ok3;\n"
+      "  logic [c.q.W:0] q_w;\n"
+      "  logic [pk::PW:0] ok;\n"
+      "  logic [c.nosuch.W:0] none_w;\n"
       "endmodule\n"
       "bind cpu mon #(.W(8)) r();\n",
       f, "top");
@@ -94,6 +94,14 @@ TEST(BindVisibility, ABoundInstancesParameterIsNoConstantOutsideIt) {
     EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), message, line, "23.11"))
         << line;
   }
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the range of 'q_w' contains a hierarchical "
+                            "reference, which is no constant expression",
+                            14, "11.2.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the range of 'none_w' contains a hierarchical "
+                            "reference, which is no constant expression",
+                            16, "11.2.1"));
 }
 
 int BoundInElement(const RtlirDesign* design, std::string_view elem,

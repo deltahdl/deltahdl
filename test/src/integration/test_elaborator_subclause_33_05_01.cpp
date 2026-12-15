@@ -198,12 +198,7 @@ std::vector<Diagnostic> BindCell(const CellKindSource& cell,
   return h.Reports();
 }
 
-bool HasAnError(const std::vector<Diagnostic>& diags) {
-  for (const auto& d : diags) {
-    if (d.severity == DiagSeverity::kError) return true;
-  }
-  return false;
-}
+bool HasAnError(const DiagnosticView& diags) { return diags.ErrorCount() != 0; }
 
 TEST(LibraryCommandLineBinding, InterfaceOffThisCommandLineCannotBind) {
   EXPECT_TRUE(ReportedError(BindCell(kInterfaceCell, false),

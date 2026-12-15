@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <string>
-#include <vector>
 
-#include "common/diagnostic.h"
+#include "fixture_diagnosed.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 namespace {
@@ -149,24 +149,20 @@ TEST(ConfigPackageBinding, UseClauseBindingInstanceToPrimitiveIsAccepted) {
   EXPECT_FALSE(f.has_errors);
 }
 
-std::vector<Diagnostic> PackageBesideSubDiagnostics(const char* rule) {
+HandedOverDiagnostics PackageBesideSubDiagnostics(const char* rule) {
+  const std::string kSrc = std::string(
+                               "package pkg; endpackage\n"
+                               "module sub; endmodule\n"
+                               "module top; sub u(); endmodule\n"
+                               "config c;\n"
+                               "  design top;\n") +
+                           rule + "endconfig\n";
   ElabFixture f;
-  ElaborateSrc(std::string("package pkg; endpackage\n"
-                           "module sub; endmodule\n"
-                           "module top; sub u(); endmodule\n"
-                           "config c;\n"
-                           "  design top;\n") +
-                   rule + "endconfig\n",
-               f, "top");
-  return f.diag.Diagnostics();
+  ElaborateSrc(kSrc, f, "top");
+  return {f.diag, kSrc};
 }
 
-bool AnyError(const std::vector<Diagnostic>& diags) {
-  for (const auto& d : diags) {
-    if (d.severity == DiagSeverity::kError) return true;
-  }
-  return false;
-}
+bool AnyError(const DiagnosticView& diags) { return diags.ErrorCount() != 0; }
 
 TEST(ConfigPackageBinding, CellLiblistClauseSelectingPackageIsRejected) {
   EXPECT_TRUE(

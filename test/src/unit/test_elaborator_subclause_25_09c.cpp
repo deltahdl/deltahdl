@@ -17,12 +17,12 @@ constexpr std::string_view kNoSuch =
     "'nosuch' names no task or function of interface 'ifc'";
 
 ::testing::AssertionResult NoErrorOnLine(const ElabFixture& f, uint32_t line) {
-  for (const Diagnostic& diag : f.diag.Diagnostics()) {
-    if (diag.severity == DiagSeverity::kError && diag.loc.line == line) {
-      return ::testing::AssertionFailure() << diag.message;
-    }
-  }
-  return ::testing::AssertionSuccess();
+  const Diagnostic* diag =
+      f.diag.Diagnostics().Find([line](const Diagnostic& d) {
+        return d.severity == DiagSeverity::kError && d.loc.line == line;
+      });
+  if (diag == nullptr) return ::testing::AssertionSuccess();
+  return ::testing::AssertionFailure() << diag->message;
 }
 
 TEST(VirtualInterfaceArrayElaboration, AnElementOfAnArrayIsSelected) {
@@ -74,6 +74,9 @@ TEST(VirtualInterfaceCallElaboration, ACallThroughAnElementOfAnArray) {
   EXPECT_TRUE(NoErrorOnLine(f, 10));
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "bit-select on virtual interface is illegal", 11,
+                            "25.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "bit-select on virtual interface is illegal", 12,
                             "25.9"));
 }
 
@@ -144,10 +147,14 @@ TEST(VirtualInterfaceCallElaboration, APackageTypedefOfAnImportedClass) {
       "endmodule\n",
       f, "top");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNoSuch, 7, "25.9"));
-  for (const Diagnostic& diag : f.diag.Diagnostics()) {
-    if (diag.message.find("names no task") == std::string::npos) continue;
-    EXPECT_EQ(diag.loc.line, 7u) << diag.message;
-  }
+  EXPECT_EQ(f.diag.Diagnostics().Count([](const Diagnostic& diag) {
+    return diag.message.find("names no task") != std::string::npos;
+  }),
+            1u);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'vif' is not a built-in method of the integral or "
+                            "real value 'n'",
+                            8, "23.7"));
 }
 
 TEST(VirtualInterfaceCallElaboration, ACallInAModulesTask) {
@@ -242,6 +249,10 @@ TEST(VirtualInterfaceCallElaboration, ACallInAClassMethod) {
   }
   EXPECT_TRUE(NoErrorOnLine(f, 4));
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kNoSuch, 10, "25.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'nosuch' is not a built-in method of the integral "
+                            "or real value 'vif'",
+                            10, "23.7"));
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "'d' names a variable or a net, and a call names a task or a function", 7,
@@ -256,6 +267,9 @@ TEST(VirtualInterfaceCallElaboration, AMethodOutOfTheBodyOfNoClass) {
       "module top; endmodule\n",
       f, "top");
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kNoSuch, 2, "25.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "out-of-block declaration for unknown class 'Nope'",
+                            2, "8.24"));
 }
 
 TEST(VirtualInterfaceCallElaboration, ACallThroughThis) {
@@ -291,6 +305,10 @@ TEST(VirtualInterfaceCallElaboration, ACallThroughTheModulesVariableInAClass) {
       f, "top");
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNoSuch, 4, "25.9"));
   EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kNoSuch, 5, "25.9"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'nosuch' is not a built-in method of the integral "
+                            "or real value 'w'",
+                            5, "23.7"));
 }
 
 TEST(VirtualInterfaceCallElaboration, ACallInAGenerateBlock) {

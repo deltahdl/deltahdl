@@ -6,6 +6,7 @@
 
 #include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_type.h"
 
@@ -384,15 +385,12 @@ TEST(ExternModuleElaboration, WildcardExternLocalparamPortFollowsParameter) {
   EXPECT_TRUE(found);
 }
 
-bool ErrorAtLineUnder(const std::vector<Diagnostic>& diags, uint32_t line,
+bool ErrorAtLineUnder(const DiagnosticView& diags, uint32_t line,
                       std::string_view subclause) {
-  for (const auto& d : diags) {
-    if (d.severity == DiagSeverity::kError && d.loc.line == line &&
-        d.subclause == subclause) {
-      return true;
-    }
-  }
-  return false;
+  return diags.Any([&](const Diagnostic& diag) {
+    return diag.severity == DiagSeverity::kError && diag.loc.line == line &&
+           diag.subclause == subclause;
+  });
 }
 
 TEST(ExternModuleAgreement, SwappedPortPositionsAreReported) {

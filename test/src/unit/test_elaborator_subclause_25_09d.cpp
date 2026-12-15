@@ -2,10 +2,9 @@
 
 #include <cstdint>
 #include <string>
-#include <vector>
 
-#include "common/diagnostic.h"
 #include "fixture_elaborator.h"
+#include "helpers_diagnostic_view.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -16,7 +15,7 @@ constexpr const char* kDefparamMsg =
     "interface instance targeted by a defparam declared outside the interface "
     "cannot be assigned to a virtual interface";
 
-const std::vector<Diagnostic>& Elab(ElabFixture& f, const std::string& src) {
+DiagnosticView Elab(ElabFixture& f, const std::string& src) {
   ElaborateSrc(src, f);
   return f.diag.Diagnostics();
 }

@@ -577,7 +577,7 @@ TEST(UniqueMemberForms, InlineRandcMemberThroughGenerateBlockHandleRejected) {
 
 TEST(UniqueMemberForms, InlineReceiverNamingNothingGetsNoUniquenessReport) {
   ElabFixture f;
-  ElabOk(
+  ElaborateSrc(
       "class C;\n"
       "  rand bit [1:0] a;\n"
       "  randc bit [1:0] b;\n"
@@ -586,6 +586,9 @@ TEST(UniqueMemberForms, InlineReceiverNamingNothingGetsNoUniquenessReport) {
       "  initial void'(nosuch.x.randomize() with { unique {a, b}; });\n"
       "endmodule\n",
       f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "hierarchical name 'nosuch' resolves to no declaration", 6, "23.8"));
   EXPECT_FALSE(ReportedError(
       f.diag.Diagnostics(),
       "a uniqueness constraint member shall not be a randc variable", 6,
@@ -629,7 +632,7 @@ TEST(UniqueMemberForms, EquivalentMemberTypesAccepted) {
 void ExpectUniqueReport(const std::string& src, const std::string& msg,
                         int line) {
   ElabFixture f;
-  ElabOk(src, f);
+  ElaborateSrc(src, f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), msg, line, "18.5.4")) << src;
 }
 

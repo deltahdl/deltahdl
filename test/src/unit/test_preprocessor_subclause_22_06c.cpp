@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 
+#include "common/diagnostic.h"
 #include "fixture_preprocessor.h"
 #include "helpers_reported_error.h"
 
@@ -16,12 +17,9 @@ bool Holds(const std::string& out, const std::string& text) {
 
 bool ErrorAt(const PreprocFixture& f, const std::string& message,
              uint32_t line) {
-  for (const auto& d : f.diag.Diagnostics()) {
-    if (d.loc.line == line && d.message.find(message) != std::string::npos) {
-      return true;
-    }
-  }
-  return false;
+  return f.diag.Diagnostics().Any([&](const Diagnostic& d) {
+    return d.loc.line == line && d.message.find(message) != std::string::npos;
+  });
 }
 
 TEST(ConditionalDirectiveNames, IfndefOfADirectiveNameTakesItsGroup) {

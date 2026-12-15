@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <string>
-#include <vector>
 
 #include "common/diagnostic.h"
 #include "fixture_parser.h"
@@ -489,14 +488,10 @@ TEST(ModuleItemsParsing, ErrorNonModuleItemInBody) {
 bool ErrorAtUnder(const std::string& src, uint32_t line,
                   const char* subclause) {
   auto r = Parse(src);
-  const std::vector<Diagnostic>& diags = r.diags;
-  for (const auto& d : diags) {
-    if (d.severity == DiagSeverity::kError && d.loc.line == line &&
-        d.subclause == subclause) {
-      return true;
-    }
-  }
-  return false;
+  return r.diags.Any([&](const Diagnostic& d) {
+    return d.severity == DiagSeverity::kError && d.loc.line == line &&
+           d.subclause == subclause;
+  });
 }
 
 TEST(ModuleBodyStatements, ProceduralBlocksAndCallsAreNotModuleItems) {

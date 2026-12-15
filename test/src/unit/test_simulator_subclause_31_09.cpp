@@ -557,7 +557,7 @@ TEST(NegativeTimingCheckSwitches,
 
 TEST(NegativeTimingCheckSwitches,
      NegativeSetupFromATypicalValueShiftsTheWindow) {
-  EXPECT_EQ(TogglesForDataAt("$setuphold(posedge r, d, -12:-10:-8, 20, n);",
+  EXPECT_EQ(TogglesForDataAt("$setuphold(posedge r, d, (-12:-10:-8), 20, n);",
                              {9, 11, 25}),
             "0\n1\n0\n");
 }
@@ -579,9 +579,10 @@ TEST(NegativeTimingCheckSwitches,
 
 TEST(NegativeTimingCheckSwitches,
      NegativeRemovalFromATypicalValueShiftsTheWindow) {
-  EXPECT_EQ(TogglesForDataAt("$recrem(posedge r, posedge d, 10, -7:-5:-3, n);",
-                             {4, 6, 12}),
-            "0\n1\n0\n");
+  EXPECT_EQ(
+      TogglesForDataAt("$recrem(posedge r, posedge d, 10, (-7:-5:-3), n);",
+                       {4, 6, 12}),
+      "0\n1\n0\n");
 }
 
 TEST(NegativeTimingCheckSwitches, PositiveSetupholdLimitsBehaveAsUsual) {
