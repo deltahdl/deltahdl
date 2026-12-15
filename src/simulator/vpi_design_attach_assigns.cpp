@@ -330,7 +330,7 @@ VpiObject* BitSelectObject(const Expr* expr, const AssignBuild& build) {
   }
   const auto kIndex = static_cast<int>(*kConstant);
   for (VpiObject* child : base->children) {
-    if (VpiIndexSelects(*base, *child, kIndex)) return child;
+    if (VpiIndexSelects(*child, kIndex)) return child;
   }
   return nullptr;
 }

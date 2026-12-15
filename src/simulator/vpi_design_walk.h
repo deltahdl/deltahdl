@@ -48,14 +48,13 @@ inline VpiHandle VpiGenScopeOf(VpiHandle instance, const HierPath& path) {
   return scope;
 }
 
-inline bool VpiIndexSelects(const VpiObject& holder, const VpiObject& child,
-                            int index) {
+inline bool VpiIndexSelects(const VpiObject& child, int index) {
   return child.type != vpiRange && child.type != vpiConstant &&
          child.type != vpiGenVar && child.type != vpiAttribute &&
          !VpiIsTypespecType(child.type) && child.type != vpiOperation &&
          child.type != vpiParamAssign && child.type != vpiVarSelect &&
          child.type != vpiPrimTerm && child.type != vpiForce &&
-         (child.type != vpiPort || child.parent == &holder) &&
+         child.type != vpiPort &&
          child.instance_facts.array_indices.size() <= 1 && child.index == index;
 }
 

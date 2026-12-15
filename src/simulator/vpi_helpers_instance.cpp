@@ -130,7 +130,7 @@ VpiHandle SubobjectAtIndex(const VpiObject& holder, int index) {
   if (VpiIndexesItsVarBits(holder)) return VpiVarBitAt(holder, index);
   if (!VpiHasAccessByIndex(holder.type)) return nullptr;
   for (auto* child : holder.children) {
-    if (VpiIndexSelects(holder, *child, index)) return child;
+    if (VpiIndexSelects(*child, index)) return child;
   }
   return nullptr;
 }
