@@ -12,6 +12,8 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/elaborator_helpers.h"
+#include "elaborator/elaborator_items_params.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
@@ -462,9 +464,28 @@ static bool DeclaredParamTypeIsSigned(const DataType& type) {
          IsSignedType(type, *g_typedefs);
 }
 
+static bool RoundsARealValue(const DataType& type) {
+  if (TakesItsTypeFromItsValue(type)) return false;
+  const DataType* held =
+      type.kind == DataTypeKind::kNamed ? RegisteredNamedType(type) : &type;
+  return held != nullptr && !IsRealType(held->kind);
+}
+
+static std::optional<int64_t> FoldRealValueHeldIn(const DataType& type,
+                                                  const Expr* expr,
+                                                  const ScopeMap& scope) {
+  if (!RoundsARealValue(type)) return std::nullopt;
+  const std::optional<int64_t> kRounded = FoldRealValueAsInteger(expr, scope);
+  const uint32_t kWidth = DeclaredParamTypeWidth(type, scope);
+  if (!kRounded || kWidth == 0) return kRounded;
+  return NormalizeConstVal(*kRounded, kWidth, DeclaredParamTypeIsSigned(type))
+      .value;
+}
+
 std::optional<int64_t> FoldDeclaredParamValue(const Expr* expr,
                                               const DataType& type,
                                               const ScopeMap& scope) {
+  if (auto rounded = FoldRealValueHeldIn(type, expr, scope)) return rounded;
   return FoldConvertedToType(
       expr, &type, scope,
       FoldContext{DeclaredParamTypeWidth(type, scope), false},

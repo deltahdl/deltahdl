@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <format>
 #include <initializer_list>
 #include <string>
 #include <string_view>
 
 #include "common/diagnostic.h"
+#include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -193,6 +195,57 @@ TEST(InstanceOverrideOperands,
       SCOPED_TRACE(instance);
       ExpectClean(HostDesign(*kHosts.begin(), instance));
     }
+  }
+}
+
+struct SizedBound {
+  std::string_view written;
+  uint32_t width;
+};
+
+TEST(RealValueOfAnIntegralConstant,
+     APackagesOrTheUnitsConstantIsRoundedAndHeldInItsType) {
+  constexpr std::string_view kConstants =
+      "package pk;\n"
+      "  typedef real r_t;\n"
+      "  typedef byte b_t;\n"
+      "  typedef logic [3:0] n_t;\n"
+      "  localparam int KI = 5.7;\n"
+      "  localparam int KN = -5.7;\n"
+      "  localparam byte KB = 257.6;\n"
+      "  localparam [3:0] KW = 17.6;\n"
+      "  localparam signed KS = 5.7;\n"
+      "  localparam b_t KT = 5.7;\n"
+      "  localparam n_t K4 = 21.5;\n"
+      "  localparam r_t KQ = 5.7;\n"
+      "  localparam int K2 = KQ * 2;\n"
+      "endpackage\n"
+      "localparam int UI = 5.7;\n"
+      "localparam shortint UH = 2.5;\n"
+      "localparam signed US = -2.5;\n";
+  for (const SizedBound& bound : std::initializer_list<SizedBound>{
+           {.written = "pk::KI", .width = 7},
+           {.written = "pk::KN", .width = 7},
+           {.written = "pk::KB", .width = 3},
+           {.written = "pk::KW", .width = 3},
+           {.written = "pk::KS", .width = 7},
+           {.written = "KT", .width = 7},
+           {.written = "K4", .width = 7},
+           {.written = "K2", .width = 12},
+           {.written = "UI", .width = 7},
+           {.written = "UH", .width = 4},
+           {.written = "$unit::US", .width = 4}}) {
+    SCOPED_TRACE(bound.written);
+    ElabFixture f;
+    auto* design = ElaborateSrc(std::format("{}module m;\n"
+                                            "  import pk::*;\n"
+                                            "  logic [{}:0] a;\n"
+                                            "endmodule\n",
+                                            kConstants, bound.written),
+                                f, "m");
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors);
+    EXPECT_EQ(design->top_modules[0]->variables.back().width, bound.width);
   }
 }
 
