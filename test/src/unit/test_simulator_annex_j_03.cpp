@@ -89,8 +89,4 @@ TEST(ForeignCodeLocation, AnAbsoluteLibraryAfterARootIsLeftUnchanged) {
   EXPECT_EQ(opts.sv_libs, kLibs);
 }
 
-TEST(ForeignCodeLocation, DISABLED_TheRootSwitchMayRepeat) {
-  EXPECT_TRUE(ForeignCodeSwitchMayRepeat("-sv_root"));
-}
-
 }  // namespace

@@ -11,21 +11,9 @@ using namespace delta;
 
 namespace {
 
-TEST(ForeignCodeObjectInclusion, EachMethodHasItsSwitchAndEitherMayRepeat) {
+TEST(ForeignCodeObjectInclusion, EachMethodHasItsSwitch) {
   EXPECT_EQ(ForeignCodeLibListSwitch(), "-sv_liblist");
   EXPECT_EQ(ForeignCodeLibSwitch(), "-sv_lib");
-  EXPECT_EQ(
-      ForeignCodeSwitchOf(ForeignCodeSpecificationMethod::kBootstrapFileEntry),
-      "-sv_liblist");
-  EXPECT_EQ(ForeignCodeSwitchOf(ForeignCodeSpecificationMethod::kLibSwitch),
-            "-sv_lib");
-  EXPECT_TRUE(ForeignCodeSwitchMayRepeat("-sv_liblist"));
-  EXPECT_TRUE(ForeignCodeSwitchMayRepeat("-sv_lib"));
-}
-
-TEST(ForeignCodeObjectInclusion, BothMethodsAreConcurrentAndMayBeMixed) {
-  EXPECT_TRUE(ForeignCodeMethodsAreAvailableConcurrently());
-  EXPECT_TRUE(ForeignCodeMethodsMayBeMixed());
 }
 
 TEST(ForeignCodeObjectInclusion, TheApplicationAppendsThePlatformExtension) {
@@ -37,24 +25,6 @@ TEST(ForeignCodeObjectInclusion, TheApplicationAppendsThePlatformExtension) {
 #endif
   EXPECT_EQ(ForeignCodeSharedLibraryFileName("myclibs/lib1"),
             "myclibs/lib1" + kExtension);
-  EXPECT_EQ(ForeignCodeResponsibleFor(ForeignCodeDuty::kIdentifyTheExtension),
-            ForeignCodeParty::kApplication);
-  EXPECT_EQ(ForeignCodeResponsibleFor(ForeignCodeDuty::kAppendTheExtension),
-            ForeignCodeParty::kApplication);
-}
-
-TEST(ForeignCodeObjectInclusion, TheProviderAnswersForTheObjectsContents) {
-  EXPECT_EQ(
-      ForeignCodeResponsibleFor(ForeignCodeDuty::kResolveExternalReferences),
-      ForeignCodeParty::kProvider);
-  EXPECT_EQ(ForeignCodeResponsibleFor(
-                ForeignCodeDuty::kAvoidInterferenceWithOtherSoftware),
-            ForeignCodeParty::kProvider);
-  EXPECT_EQ(
-      ForeignCodeResponsibleFor(ForeignCodeDuty::kSelectTheSoftwareVersion),
-      ForeignCodeParty::kProvider);
-  EXPECT_EQ(ForeignCodeLoadRequired(),
-            ForeignCodeLoadScope::kReferencedObjectCodeOnly);
 }
 
 TEST(ForeignCodeObjectInclusion, TheDriverTakesSvLibAndSvLiblistAsProcessed) {

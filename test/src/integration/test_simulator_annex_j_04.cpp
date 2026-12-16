@@ -202,12 +202,12 @@ TEST(ForeignCodeObjectInclusion, AFileInTwoBootstrapFilesKeepsTheFirstsEntry) {
        ForeignCodeResolveBootstrapEntries(kSecond, "/ip")) {
     entries.push_back(entry);
   }
-  const std::vector<std::string> kFiles = {
-      ForeignCodeSharedLibraryFileName("/ip/a"),
-      ForeignCodeSharedLibraryFileName("/ip/b"),
-      ForeignCodeSharedLibraryFileName("/ip/c")};
-  EXPECT_EQ(ForeignCodeLibraryFileNames(ForeignCodeLoadOrder(entries, {})),
-            kFiles);
+  const std::vector<ForeignCodeLibrary> kOrder =
+      ForeignCodeLoadOrder(entries, {});
+  ASSERT_EQ(kOrder.size(), 3u);
+  EXPECT_EQ(kOrder[0].path, "/ip/a");
+  EXPECT_EQ(kOrder[1].path, "/ip/b");
+  EXPECT_EQ(kOrder[2].path, "/ip/c");
 }
 
 TEST(ForeignCodeObjectLoading, ALibraryNamedSeveralTimesIsInitializedOnce) {

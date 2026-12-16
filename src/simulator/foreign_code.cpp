@@ -1,8 +1,6 @@
 #include "simulator/foreign_code.h"
 
-#include <array>
 #include <cstddef>
-#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -15,47 +13,6 @@
 #include "simulator/vpi_globals.h"
 
 namespace delta {
-
-ForeignCodeRedistributionForm ForeignCodeIntendedRedistributionForm() {
-  return ForeignCodeRedistributionForm::kSharedObject;
-}
-
-bool ForeignCodeGuidelinesAreCommonToApplications() { return true; }
-
-bool ForeignCodeAnnexApplies(ForeignCodeInterface included_through) {
-  return included_through == ForeignCodeInterface::kDpi;
-}
-
-bool ForeignCodeIsLimitedToCOrCpp() { return false; }
-
-ForeignCodeForm ForeignCodeProvidedForm() {
-  return ForeignCodeForm::kObjectCode;
-}
-
-bool ForeignCodeObjectFormMustBeSupported() { return true; }
-
-std::array<ForeignCodeFacility, 3> ForeignCodeFacilitiesDefined() {
-  return {ForeignCodeFacility::kSpecifyLocationOfFiles,
-          ForeignCodeFacility::kSpecifyFilesToLoad,
-          ForeignCodeFacility::kProvideObjectCode};
-}
-
-bool ForeignCodeObjectMayBePackagedAs(ForeignCodeObjectPackaging) {
-  return true;
-}
-
-uint32_t ForeignCodeImplementationsUsuallyRequired() { return 2; }
-
-ForeignCodeInclusionMethod ForeignCodeMethodOftenCovering(
-    ForeignCodeUseCase use_case) {
-  return use_case == ForeignCodeUseCase::kVendorIp
-             ? ForeignCodeInclusionMethod::kBootstrapFile
-             : ForeignCodeInclusionMethod::kToolSwitches;
-}
-
-bool ForeignCodeUseCaseMayUseBootstrapFile(ForeignCodeUseCase) { return true; }
-
-bool ForeignCodeSwitchNamesAreRequirements() { return false; }
 
 std::string_view ForeignCodeBootstrapHeader() { return "#!SV_LIBRARIES"; }
 
@@ -157,21 +114,6 @@ std::string_view ForeignCodeLibListSwitch() { return "-sv_liblist"; }
 
 std::string_view ForeignCodeLibSwitch() { return "-sv_lib"; }
 
-std::string_view ForeignCodeSwitchOf(ForeignCodeSpecificationMethod method) {
-  return method == ForeignCodeSpecificationMethod::kBootstrapFileEntry
-             ? ForeignCodeLibListSwitch()
-             : ForeignCodeLibSwitch();
-}
-
-bool ForeignCodeSwitchMayRepeat(std::string_view switch_name) {
-  return switch_name == ForeignCodeLibListSwitch() ||
-         switch_name == ForeignCodeLibSwitch();
-}
-
-bool ForeignCodeMethodsAreAvailableConcurrently() { return true; }
-
-bool ForeignCodeMethodsMayBeMixed() { return true; }
-
 std::string_view ForeignCodeSharedLibraryExtension() {
 #if defined(_WIN32)
   return ".dll";
@@ -186,17 +128,6 @@ std::string ForeignCodeSharedLibraryFileName(
     std::string_view pathname_without_extension) {
   return std::string(pathname_without_extension) +
          std::string(ForeignCodeSharedLibraryExtension());
-}
-
-ForeignCodeParty ForeignCodeResponsibleFor(ForeignCodeDuty duty) {
-  const bool kExtension = duty == ForeignCodeDuty::kIdentifyTheExtension ||
-                          duty == ForeignCodeDuty::kAppendTheExtension;
-  return kExtension ? ForeignCodeParty::kApplication
-                    : ForeignCodeParty::kProvider;
-}
-
-ForeignCodeLoadScope ForeignCodeLoadRequired() {
-  return ForeignCodeLoadScope::kReferencedObjectCodeOnly;
 }
 
 bool ForeignCodeIsSameFile(std::string_view a, std::string_view b) {
@@ -246,16 +177,6 @@ std::vector<std::string> ForeignCodeResolveBootstrapEntries(
     resolved.push_back(locator.Resolve(entry));
   }
   return resolved;
-}
-
-std::vector<std::string> ForeignCodeLibraryFileNames(
-    const std::vector<ForeignCodeLibrary>& order) {
-  std::vector<std::string> names;
-  names.reserve(order.size());
-  for (const ForeignCodeLibrary& library : order) {
-    names.push_back(ForeignCodeSharedLibraryFileName(library.path));
-  }
-  return names;
 }
 
 namespace {

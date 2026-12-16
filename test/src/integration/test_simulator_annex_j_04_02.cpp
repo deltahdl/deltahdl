@@ -14,8 +14,14 @@ namespace {
 std::vector<std::string> FilesLoaded(
     const std::vector<std::string>& bootstrap_entries,
     const std::vector<std::string>& lib_switch_values) {
-  return ForeignCodeLibraryFileNames(
-      ForeignCodeLoadOrder(bootstrap_entries, lib_switch_values));
+  const std::vector<ForeignCodeLibrary> kOrder =
+      ForeignCodeLoadOrder(bootstrap_entries, lib_switch_values);
+  std::vector<std::string> files;
+  files.reserve(kOrder.size());
+  for (const ForeignCodeLibrary& library : kOrder) {
+    files.push_back(ForeignCodeSharedLibraryFileName(library.path));
+  }
+  return files;
 }
 
 std::string Ext() { return std::string(ForeignCodeSharedLibraryExtension()); }
