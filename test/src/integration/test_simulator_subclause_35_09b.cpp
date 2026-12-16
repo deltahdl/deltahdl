@@ -206,8 +206,7 @@ TEST(DpiDisableFromADesign, ADisabledChainInAClassMethodDisablesTheImport) {
   EXPECT_EQ(FatalOf(), "");
 }
 
-TEST(DpiDisableFromADesign,
-     DISABLED_ADisabledChainInAPackageTaskDisablesTheImport) {
+TEST(DpiDisableFromADesign, ADisabledChainInAPackageTaskDisablesTheImport) {
   ResetC(1, false);
   SimFixture f;
   RunLong(std::string("package p;\n") + kLongExport +
