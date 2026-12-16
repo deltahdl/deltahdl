@@ -410,8 +410,8 @@ void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {
     RecordParamDeclRange(pd, item->data_type, kScope);
     const TypeShapeTables kTables{typedefs_, td_array_dims_, class_names_};
     ApplyBodyParamAssignment(pd, item, arena_, {kTables, kScope, unit_}, diag_);
-    ValidateArrayInitPattern(item);
-    CheckOverridePattern(pd, typedefs_, td_array_dims_,
+    ValidateArrayInitPattern(item, mod);
+    CheckOverridePattern(pd, kScope, {typedefs_, td_array_dims_},
                          {aggregate_typedef_names_, diag_});
   }
 

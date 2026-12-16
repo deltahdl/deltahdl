@@ -42,26 +42,29 @@ const Expr* PatternReplication(const Expr* pattern) {
   return only->is_pattern_replication ? only : nullptr;
 }
 
-std::optional<int64_t> PositionalItemCount(const Expr* pattern) {
+std::optional<int64_t> PositionalItemCount(const Expr* pattern,
+                                           const ScopeMap& constants) {
   const Expr* rep = PatternReplication(pattern);
   if (rep == nullptr) return static_cast<int64_t>(pattern->elements.size());
-  auto times = ConstEvalInt(rep->repeat_count);
+  auto times = ConstEvalInt(rep->repeat_count, constants);
   if (!times) return std::nullopt;
   return *times * static_cast<int64_t>(rep->elements.size());
 }
 
-static std::optional<int64_t> RangeSize(const Expr* left, const Expr* right) {
-  auto left_value = ConstEvalInt(left);
-  auto right_value = ConstEvalInt(right);
+static std::optional<int64_t> RangeSize(const Expr* left, const Expr* right,
+                                        const ScopeMap& constants) {
+  auto left_value = ConstEvalInt(left, constants);
+  auto right_value = ConstEvalInt(right, constants);
   if (left_value && right_value)
     return std::abs(*left_value - *right_value) + 1;
   return std::nullopt;
 }
 
-std::optional<int64_t> ComputeDimSize(const Expr* dim) {
+std::optional<int64_t> ComputeDimSize(const Expr* dim,
+                                      const ScopeMap& constants) {
   if (dim->kind == ExprKind::kBinary && dim->op == TokenKind::kColon)
-    return RangeSize(dim->lhs, dim->rhs);
-  return ConstEvalInt(dim);
+    return RangeSize(dim->lhs, dim->rhs, constants);
+  return ConstEvalInt(dim, constants);
 }
 
 namespace {
@@ -71,26 +74,27 @@ struct PatternDim {
 };
 }  // namespace
 
-static void AppendPackedDims(const DataType& dtype,
+static void AppendPackedDims(const DataType& dtype, const ScopeMap& constants,
                              std::vector<PatternDim>& dims) {
   if (dtype.packed_dim_left == nullptr) return;
   dims.push_back(
-      {RangeSize(dtype.packed_dim_left, dtype.packed_dim_right), true});
+      {RangeSize(dtype.packed_dim_left, dtype.packed_dim_right, constants),
+       true});
   for (const auto& [kLeft, kRight] : dtype.extra_packed_dims)
-    dims.push_back({RangeSize(kLeft, kRight), true});
+    dims.push_back({RangeSize(kLeft, kRight, constants), true});
 }
 
 static void AppendElementPackedDims(const ArrayPatternCheck& check,
                                     const DataType& dtype,
                                     std::vector<PatternDim>& dims) {
-  AppendPackedDims(dtype, dims);
+  AppendPackedDims(dtype, check.constants.of_type, dims);
   std::vector<std::string_view> names;
   FollowTypedefs(dtype, check.typedefs, names);
   for (std::string_view name : names) {
     auto it = check.typedefs.find(name);
     if (it == check.typedefs.end() || check.aggregate_typedefs.contains(name))
       return;
-    AppendPackedDims(it->second, dims);
+    AppendPackedDims(it->second, check.constants.of_type, dims);
   }
 }
 
@@ -189,7 +193,7 @@ static bool CheckPositionalPattern(const ArrayPatternCheck& check,
                                    const DataType& elem_type,
                                    const PatternDim& dim, SourceLoc loc) {
   if (ReportsFlatStructPattern(check, pattern, elem_type, loc)) return false;
-  auto count = PositionalItemCount(pattern);
+  auto count = PositionalItemCount(pattern, check.constants.of_value);
   if (dim.size && count && *count != *dim.size) {
     check.diag.Error(loc,
                      std::format("assignment pattern has {} elements, but "
@@ -198,6 +202,17 @@ static bool CheckPositionalPattern(const ArrayPatternCheck& check,
                      Subclause("10.9.1"));
   }
   return true;
+}
+
+static void CollectPatternItems(const std::vector<Expr*>& written,
+                                std::vector<const Expr*>& items) {
+  for (const Expr* e : written) {
+    if (e->kind == ExprKind::kReplicate) {
+      CollectPatternItems(e->elements, items);
+    } else {
+      items.push_back(e);
+    }
+  }
 }
 
 static void CheckPatternDims(const ArrayPatternCheck& check,
@@ -210,9 +225,12 @@ static void CheckPatternDims(const ArrayPatternCheck& check,
   } else if (!CheckPositionalPattern(check, pattern, elem_type, dims[0], loc)) {
     return;
   }
-  for (const Expr* e : pattern->elements) {
+  std::vector<const Expr*> items;
+  CollectPatternItems(pattern->elements, items);
+  for (const Expr* e : items) {
     if (dims.size() == 1) {
-      CheckStructPatternFor(e, &elem_type, {check.typedefs, loc, check.diag});
+      CheckStructPatternFor(e, &elem_type,
+                            {check.typedefs, check.constants, loc, check.diag});
     } else {
       CheckPatternDims(check, e, elem_type, dims.subspan(1), loc);
     }
@@ -235,7 +253,8 @@ void ArrayPatternCheck::Check(const Expr* pattern, const DataType& elem_type,
   pattern_dims.reserve(dims.size());
   for (const Expr* dim : dims) {
     pattern_dims.push_back(
-        {dim == nullptr ? std::nullopt : ComputeDimSize(dim), false});
+        {dim == nullptr ? std::nullopt : ComputeDimSize(dim, constants.of_type),
+         false});
   }
   CheckAgainstUnpackedDims(*this, pattern, elem_type, std::move(pattern_dims),
                            loc);
@@ -252,10 +271,13 @@ void ArrayPatternCheck::CheckSized(const Expr* pattern,
                            loc);
 }
 
-void Elaborator::ValidateArrayInitPattern(const ModuleItem* item) {
+void Elaborator::ValidateArrayInitPattern(const ModuleItem* item,
+                                          const RtlirModule* mod) {
+  if (item->init_expr == nullptr) return;
+  const ScopeMap kConstants = BuildParamScope(mod);
   CheckDeclPattern(
       {item->init_expr, item->data_type, item->unpacked_dims, item->loc},
-      {typedefs_, td_array_dims_, var_types_},
+      {typedefs_, td_array_dims_, var_types_, {kConstants, kConstants}},
       {aggregate_typedef_names_, diag_},
       item->kind == ModuleItemKind::kVarDecl);
 }

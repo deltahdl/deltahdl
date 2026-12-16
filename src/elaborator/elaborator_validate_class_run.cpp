@@ -5,6 +5,7 @@
 #include "elaborator/class_default_specialization.h"
 #include "elaborator/class_method_reads.h"
 #include "elaborator/class_specialization_assignments.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/elaborator_call_targets.h"
 #include "elaborator/elaborator_class_constraints.h"
 #include "elaborator/elaborator_validate_classes.h"
@@ -29,9 +30,16 @@ void ElaboratorClassRules::RunPreElaborationClassValidations() {
       *unit_, ReportClassSpecializationsWithoutValues(*unit_, diag_), diag_);
 
   const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
-  ReportClassSpecializationAssignments(
-      *unit_, {typedefs_, td_array_dims_, kNoVariables},
-      {aggregate_typedef_names_, diag_});
+  ScopeMap package_constants = cu_param_scope_;
+  std::erase_if(package_constants, [](const auto& constant) {
+    return !constant.first.contains('.');
+  });
+  ReportClassSpecializationAssignments(*unit_,
+                                       {typedefs_,
+                                        td_array_dims_,
+                                        kNoVariables,
+                                        {package_constants, package_constants}},
+                                       {aggregate_typedef_names_, diag_});
 
   ReportMisusedSpecparams(*unit_, diag_);
 

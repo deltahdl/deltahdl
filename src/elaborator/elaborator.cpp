@@ -358,6 +358,7 @@ void Elaborator::RunPreElaborationValidations() {
   ReportTypeParametersSetToNoTypes(*unit_, diag_);
 
   RegisterCuScopeItems();
+  ValidateScopePatterns();
   ReportUnitScopeNetDataTypes(*unit_, typedefs_, class_names_, nettype_names_,
                               diag_);
 

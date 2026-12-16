@@ -27,6 +27,7 @@
 
 namespace delta {
 
+class BodyDeclScopes;
 class Arena;
 class DiagEngine;
 struct Expr;
@@ -51,7 +52,9 @@ class ElaboratorOperationRules : public ElaboratorData {
   void CheckArrayPatternElemTypeInAssign(const Stmt* s);
   void CheckArrayPatternElemTypeInInit(const ModuleItem* item);
   void ValidateProceduralArrayPatterns(const ModuleDecl* decl);
-  void WalkStmtsForProceduralArrayPattern(const Stmt* s);
+  void CheckStatementArrayPattern(const Stmt& s, const BodyDeclScopes& decls);
+  void CheckProceduralArrayPatterns(const std::vector<FunctionArg>& formals,
+                                    const std::vector<Stmt*>& body);
   void CheckContinuousArrayPattern(const ModuleItem* item);
   std::unordered_map<std::string_view, const ModuleItem*>
       pattern_target_arrays_;

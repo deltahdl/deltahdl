@@ -282,7 +282,7 @@ void Elaborator::ValidateArrayOfVifInitStmt(const Stmt* s) {
   if (iface_type.empty()) return;
   if (s->var_unpacked_dims.empty()) return;
 
-  auto size_opt = ComputeDimSize(s->var_unpacked_dims.front());
+  auto size_opt = ComputeDimSize(s->var_unpacked_dims.front(), ScopeMap{});
   if (size_opt &&
       static_cast<int64_t>(s->var_init->elements.size()) != *size_opt) {
     diag_.Error(

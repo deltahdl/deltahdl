@@ -791,10 +791,25 @@ static void ReportScopeNets(const std::vector<ModuleItem*>& items,
   }
 }
 
-void Elaborator::ValidatePackageItems() {
+void Elaborator::ValidateScopePatterns() {
   const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
-  const DeclPatternScope kUnitScope{typedefs_, td_array_dims_, kNoVariables};
+  const DeclPatternScope kUnitScope{typedefs_,
+                                    td_array_dims_,
+                                    kNoVariables,
+                                    {cu_param_scope_, cu_param_scope_}};
   const DeclPatternRules kPatternRules{aggregate_typedef_names_, diag_};
+  for (const auto* pkg : unit_->packages) {
+    const ScopeMap kConstants = PackageConstants(cu_param_scope_, *pkg);
+    CheckScopeDeclPatterns(
+        pkg->items, {},
+        {typedefs_, td_array_dims_, kNoVariables, {kConstants, kConstants}},
+        kPatternRules);
+  }
+  CheckScopeDeclPatterns(unit_->cu_items, unit_->classes, kUnitScope,
+                         kPatternRules);
+}
+
+void Elaborator::ValidatePackageItems() {
   for (const auto* pkg : unit_->packages) {
     ReportScopeNets(pkg->items,
                     "net declaration with implicit continuous assignment is "
@@ -814,11 +829,8 @@ void Elaborator::ValidatePackageItems() {
     }
     ReportPackageSubroutineStaticInits(pkg, diag_);
     ReportPackedBoundsInScope(pkg->items, unit_, typedefs_, diag_);
-    CheckScopeDeclPatterns(pkg->items, {}, kUnitScope, kPatternRules);
     CheckUntypedDefaultPatternValuesInScope(pkg->items, {}, diag_);
   }
-  CheckScopeDeclPatterns(unit_->cu_items, unit_->classes, kUnitScope,
-                         kPatternRules);
   CheckUntypedDefaultPatternValuesInScope(unit_->cu_items, unit_->classes,
                                           diag_);
   ReportPackedBoundsInScope(unit_->cu_items, unit_, typedefs_, diag_);

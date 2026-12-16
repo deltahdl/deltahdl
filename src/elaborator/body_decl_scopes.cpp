@@ -1,8 +1,11 @@
 #include <cstddef>
+#include <cstdint>
 #include <functional>
+#include <optional>
 #include <string_view>
 #include <vector>
 
+#include "elaborator/const_eval.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "parser/ast_expr.h"
@@ -30,10 +33,27 @@ const BodyDeclScopes::Decl* BodyDeclScopes::Find(std::string_view name) const {
   return nullptr;
 }
 
+ScopeMap BodyDeclScopes::ConstantsWithin(const ScopeMap& outer) const {
+  ScopeMap constants = outer;
+  for (const Decl& decl : decls_) {
+    std::optional<int64_t> value;
+    if (decl.constant != nullptr)
+      value = FoldDeclaredParamValue(decl.constant, *decl.type, constants);
+    constants.erase(decl.name);
+    if (value) constants.emplace(decl.name, *value);
+  }
+  return constants;
+}
+
 static bool DeclaresTypeName(const Stmt* s) {
   return s->kind == StmtKind::kBlockItemDecl &&
          (s->decl_item->kind == ModuleItemKind::kTypedef ||
           s->decl_item->kind == ModuleItemKind::kImportDecl);
+}
+
+static bool OpensScope(const Stmt* s) {
+  return s->kind == StmtKind::kBlock || s->kind == StmtKind::kFork ||
+         s->kind == StmtKind::kFor;
 }
 
 void BodyDeclScopes::Walk(const Stmt* s,
@@ -42,7 +62,8 @@ void BodyDeclScopes::Walk(const Stmt* s,
   if (s->kind == StmtKind::kVarDecl) {
     decls_.push_back(
         {s->var_name, &s->var_decl_type, &s->var_unpacked_dims,
-         s->var_is_automatic || (default_auto_ && !s->var_is_static)});
+         s->var_is_automatic || (default_auto_ && !s->var_is_static),
+         s->var_is_param ? s->var_init : nullptr});
   }
   if (DeclaresTypeName(s)) type_decls_.push_back({s->decl_item, depth_});
   visit(s);
@@ -55,9 +76,7 @@ void BodyDeclScopes::Walk(const Stmt* s,
                         &kNoUnpackedDims, true});
     }
   }
-  const bool kOpensScope = s->kind == StmtKind::kBlock ||
-                           s->kind == StmtKind::kFork ||
-                           s->kind == StmtKind::kFor;
+  const bool kOpensScope = OpensScope(s);
   if (kOpensScope) ++depth_;
   ForEachChildStmt(s, [&](Stmt* const& sub) { Walk(sub, visit); });
   if (!kOpensScope) return;

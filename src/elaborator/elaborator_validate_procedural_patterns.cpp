@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <optional>
@@ -9,6 +8,7 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/elaborator_validate_operations.h"
@@ -21,38 +21,41 @@
 
 namespace delta {
 
-static bool IsBlockDeclared(
-    const std::vector<std::pair<std::string_view, bool>>& decls,
-    std::string_view name) {
-  return std::ranges::any_of(
-      decls, [name](const auto& decl) { return decl.first == name; });
+void ElaboratorOperationRules::CheckStatementArrayPattern(
+    const Stmt& s, const BodyDeclScopes& decls) {
+  const bool kAssigns = s.kind == StmtKind::kBlockingAssign ||
+                        s.kind == StmtKind::kNonblockingAssign;
+  const bool kDeclares = s.kind == StmtKind::kVarDecl && s.var_init != nullptr;
+  if (!kAssigns && !kDeclares) return;
+  const Expr* value = kAssigns ? s.rhs : s.var_init;
+  if (value->kind != ExprKind::kAssignmentPattern) return;
+  const ScopeMap kConstants =
+      decls.ConstantsWithin(replicate_multiplier_scope_);
+  const ArrayPatternCheck kCheck{typedefs_,
+                                 aggregate_typedef_names_,
+                                 var_types_,
+                                 {kConstants, kConstants},
+                                 diag_};
+  if (kDeclares) {
+    kCheck.Check(value, s.var_decl_type, s.var_unpacked_dims,
+                 value->range.start);
+    return;
+  }
+  if (s.lhs->kind != ExprKind::kIdentifier || decls.Find(s.lhs->text)) return;
+  auto it = pattern_target_arrays_.find(s.lhs->text);
+  if (it == pattern_target_arrays_.end()) return;
+  kCheck.Check(value, it->second->data_type, it->second->unpacked_dims,
+               value->range.start);
 }
 
-void ElaboratorOperationRules::WalkStmtsForProceduralArrayPattern(
-    const Stmt* s) {
-  if (s == nullptr) return;
-  const ArrayPatternCheck kCheck{typedefs_, aggregate_typedef_names_,
-                                 var_types_, diag_};
-  bool is_assign = s->kind == StmtKind::kBlockingAssign ||
-                   s->kind == StmtKind::kNonblockingAssign;
-  if (is_assign && s->lhs->kind == ExprKind::kIdentifier &&
-      !IsBlockDeclared(block_decls_, s->lhs->text)) {
-    auto it = pattern_target_arrays_.find(s->lhs->text);
-    if (it != pattern_target_arrays_.end()) {
-      kCheck.Check(s->rhs, it->second->data_type, it->second->unpacked_dims,
-                   s->rhs->range.start);
-    }
+void ElaboratorOperationRules::CheckProceduralArrayPatterns(
+    const std::vector<FunctionArg>& formals, const std::vector<Stmt*>& body) {
+  BodyDeclScopes decls(false);
+  for (const auto& arg : formals) decls.DeclareFormal(arg);
+  for (const Stmt* s : body) {
+    decls.Walk(s,
+               [&](const Stmt* st) { CheckStatementArrayPattern(*st, decls); });
   }
-  if (s->kind == StmtKind::kVarDecl && s->var_init != nullptr) {
-    kCheck.Check(s->var_init, s->var_decl_type, s->var_unpacked_dims,
-                 s->var_init->range.start);
-  }
-  size_t mark = block_decls_.size();
-  ForEachChildStmt(
-      s, [this](Stmt* const& sub) { WalkStmtsForProceduralArrayPattern(sub); });
-  block_decls_.resize(mark);
-  if (s->kind == StmtKind::kVarDecl)
-    block_decls_.emplace_back(s->var_name, !s->var_unpacked_dims.empty());
 }
 
 namespace {
@@ -219,15 +222,27 @@ static std::optional<PrefixArrayType> PrefixType(
   return TypeRefExprType(ref, scope);
 }
 
+static void CheckTypedPattern(const Expr& cast, const PrefixArrayType& type,
+                              const TypedPatternScope& scope) {
+  const ArrayPatternCheck& outer = scope.check;
+  const ScopeMap kConstants =
+      scope.body == nullptr
+          ? outer.constants.of_value
+          : scope.body->ConstantsWithin(outer.constants.of_value);
+  ArrayPatternCheck{outer.typedefs,
+                    outer.aggregate_typedefs,
+                    outer.var_types,
+                    {kConstants, kConstants},
+                    outer.diag}
+      .Check(cast.lhs, *type.elem, type.unpacked_dims, cast.range.start);
+}
+
 static void CheckTypedArrayPatternsIn(const Expr* e,
                                       const TypedPatternScope& scope) {
   if (e == nullptr) return;
   if (e->kind == ExprKind::kCast &&
       e->lhs->kind == ExprKind::kAssignmentPattern) {
-    if (auto type = PrefixType(e, scope)) {
-      scope.check.Check(e->lhs, *type->elem, type->unpacked_dims,
-                        e->range.start);
-    }
+    if (auto type = PrefixType(e, scope)) CheckTypedPattern(*e, *type, scope);
   }
   ForEachExprChild(e, [&scope](const Expr* child) {
     CheckTypedArrayPatternsIn(child, scope);
@@ -263,6 +278,15 @@ static void CheckItemTypedArrayPatterns(const ModuleItem* item,
 
 using StructTargetTypes = std::unordered_map<std::string_view, const DataType*>;
 
+namespace {
+struct StructPatternScope {
+  const StructTargetTypes& module_types;
+  const TypedefMap& typedefs;
+  const ScopeMap& constants;
+  DiagEngine& diag;
+};
+}  // namespace
+
 static const DataType* WholeTargetType(const Expr* lhs,
                                        const BodyDeclScopes& scopes,
                                        const StructTargetTypes& module_types) {
@@ -273,49 +297,62 @@ static const DataType* WholeTargetType(const Expr* lhs,
   return it == module_types.end() ? nullptr : it->second;
 }
 
+static void CheckBodyStructPattern(const Expr* value, const DataType* type,
+                                   const BodyDeclScopes& decls,
+                                   const StructPatternScope& scope) {
+  if (value->kind != ExprKind::kAssignmentPattern &&
+      value->kind != ExprKind::kCast)
+    return;
+  const ScopeMap kConstants = decls.ConstantsWithin(scope.constants);
+  CheckStructOrUnionPatternFor(value, type,
+                               {scope.typedefs,
+                                {kConstants, kConstants},
+                                value->range.start,
+                                scope.diag});
+}
+
 static void CheckProceduralStructPatterns(
     const std::vector<FunctionArg>& formals, const std::vector<Stmt*>& body,
-    const StructTargetTypes& module_types, const TypedefMap& typedefs,
-    DiagEngine& diag) {
+    const StructPatternScope& scope) {
   BodyDeclScopes scopes(false);
   for (const auto& arg : formals) scopes.DeclareFormal(arg);
   for (const Stmt* s : body) {
     scopes.Walk(s, [&](const Stmt* st) {
       if (st->kind == StmtKind::kVarDecl && st->var_init != nullptr &&
           st->var_unpacked_dims.empty()) {
-        CheckStructOrUnionPatternFor(
-            st->var_init, &st->var_decl_type,
-            {typedefs, st->var_init->range.start, diag});
+        CheckBodyStructPattern(st->var_init, &st->var_decl_type, scopes, scope);
       }
       if (st->kind != StmtKind::kBlockingAssign &&
           st->kind != StmtKind::kNonblockingAssign)
         return;
-      CheckStructOrUnionPatternFor(
-          st->rhs, WholeTargetType(st->lhs, scopes, module_types),
-          {typedefs, st->rhs->range.start, diag});
+      CheckBodyStructPattern(
+          st->rhs, WholeTargetType(st->lhs, scopes, scope.module_types), scopes,
+          scope);
     });
   }
 }
 
 static void CheckItemStructPatterns(const ModuleItem* item,
-                                    const StructTargetTypes& targets,
-                                    const TypedefMap& typedefs,
-                                    DiagEngine& diag) {
+                                    const StructPatternScope& scope) {
   if (IsProceduralItemKind(item->kind))
-    CheckProceduralStructPatterns({}, {item->body}, targets, typedefs, diag);
-  CheckProceduralStructPatterns(item->func_args, item->func_body_stmts, targets,
-                                typedefs, diag);
+    CheckProceduralStructPatterns({}, {item->body}, scope);
+  CheckProceduralStructPatterns(item->func_args, item->func_body_stmts, scope);
   if (item->kind != ModuleItemKind::kContAssign) return;
   const BodyDeclScopes kNoLocals(false);
-  CheckStructOrUnionPatternFor(
-      item->assign_rhs, WholeTargetType(item->assign_lhs, kNoLocals, targets),
-      {typedefs, item->assign_rhs->range.start, diag});
+  CheckBodyStructPattern(
+      item->assign_rhs,
+      WholeTargetType(item->assign_lhs, kNoLocals, scope.module_types),
+      kNoLocals, scope);
 }
 
 void ElaboratorOperationRules::CheckContinuousArrayPattern(
     const ModuleItem* item) {
-  const ArrayPatternCheck kCheck{typedefs_, aggregate_typedef_names_,
-                                 var_types_, diag_};
+  const ArrayPatternCheck kCheck{
+      typedefs_,
+      aggregate_typedef_names_,
+      var_types_,
+      {replicate_multiplier_scope_, replicate_multiplier_scope_},
+      diag_};
   if (item->kind == ModuleItemKind::kNetDecl && item->init_expr != nullptr) {
     kCheck.Check(item->init_expr, item->data_type, item->unpacked_dims,
                  item->init_expr->range.start);
@@ -341,8 +378,12 @@ void ElaboratorOperationRules::ValidateProceduralArrayPatterns(
     if (item->unpacked_dims.empty())
       struct_targets[item->name] = &item->data_type;
   }
-  const ArrayPatternCheck kCheck{typedefs_, aggregate_typedef_names_,
-                                 var_types_, diag_};
+  const ArrayPatternCheck kCheck{
+      typedefs_,
+      aggregate_typedef_names_,
+      var_types_,
+      {replicate_multiplier_scope_, replicate_multiplier_scope_},
+      diag_};
   const TypedPatternScope kTypedScope{kCheck, typedefs_, td_array_dims_,
                                       pattern_target_arrays_, nullptr};
   for (const auto& param : decl->params)
@@ -351,13 +392,10 @@ void ElaboratorOperationRules::ValidateProceduralArrayPatterns(
     CheckContinuousArrayPattern(item);
     CheckItemTypedArrayPatterns(item, kTypedScope);
     if (IsProceduralItemKind(item->kind))
-      WalkStmtsForProceduralArrayPattern(item->body);
-    CheckItemStructPatterns(item, struct_targets, typedefs_, diag_);
-    for (const auto& arg : item->func_args)
-      block_decls_.emplace_back(arg.name, !arg.unpacked_dims.empty());
-    for (const auto* s : item->func_body_stmts)
-      WalkStmtsForProceduralArrayPattern(s);
-    block_decls_.clear();
+      CheckProceduralArrayPatterns({}, {item->body});
+    CheckItemStructPatterns(
+        item, {struct_targets, typedefs_, replicate_multiplier_scope_, diag_});
+    CheckProceduralArrayPatterns(item->func_args, item->func_body_stmts);
   }
 }
 

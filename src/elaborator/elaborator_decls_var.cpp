@@ -833,7 +833,7 @@ void Elaborator::ElaborateVarDecl(ModuleItem* item, RtlirModule* mod) {
   ValidateVarDeclTypes(item, BuildParamScope(mod), writes_its_type);
   EmitDeclarationEnumMembers(item, writes_its_type, mod);
   mod->variables.push_back(var);
-  ValidateArrayInitPattern(item);
+  ValidateArrayInitPattern(item, mod);
   TrackEnumVariable(item);
 }
 

@@ -52,7 +52,8 @@ void CheckMemberItem(const Expr* item, const StructMember& member,
   }
   static const std::unordered_set<std::string_view> kNoAggregates;
   static const std::unordered_map<std::string_view, DataTypeKind> kNoVariables;
-  ArrayPatternCheck{target.typedefs, kNoAggregates, kNoVariables, target.diag}
+  ArrayPatternCheck{target.typedefs, kNoAggregates, kNoVariables,
+                    target.constants, target.diag}
       .Check(item, kType, member.unpacked_dims, target.loc);
 }
 
@@ -128,7 +129,7 @@ void CheckStructPattern(const Expr* pattern,
     return;
   }
   if (PatternReplication(pattern) != nullptr) {
-    auto count = PositionalItemCount(pattern);
+    auto count = PositionalItemCount(pattern, target.constants.of_value);
     if (count && *count != static_cast<int64_t>(members.size())) {
       target.diag.Error(target.loc,
                         std::format("replication supplies {} values, but "

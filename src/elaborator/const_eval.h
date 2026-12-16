@@ -123,6 +123,11 @@ DelayMode ActiveDelayMode();
 
 const Expr* SelectMinTypMaxMember(const Expr* expr);
 
+struct PatternConstants {
+  const ScopeMap& of_type;
+  const ScopeMap& of_value;
+};
+
 std::optional<int64_t> ConstEvalInt(const Expr* expr);
 
 std::optional<int64_t> ConstEvalInt(const Expr* expr, const ScopeMap& scope);

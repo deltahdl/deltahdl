@@ -288,7 +288,7 @@ Elaborator::VarArrayInfo DeclaredArrayInfo(const DataType& type,
   info.is_assoc = !info.is_dynamic && !info.is_queue &&
                   !IsFixedSizeUnpackedDim(first, scan.tables);
   info.unpacked_size = static_cast<uint32_t>(
-      info.is_dynamic ? 0 : ComputeDimSize(first).value_or(0));
+      info.is_dynamic ? 0 : ComputeDimSize(first, ScopeMap{}).value_or(0));
   for (const std::optional<uint32_t>& size : info.unpacked_shape) {
     if (size) info.dim_sizes.push_back(*size);
   }

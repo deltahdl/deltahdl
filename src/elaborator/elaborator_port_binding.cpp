@@ -12,6 +12,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/types.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_bind_scope.h"
 #include "elaborator/elaborator_gen_block_interfaces.h"
@@ -615,7 +616,13 @@ void Elaborator::CheckExplicitConnLegality(const PortBindScope& scope,
                 Subclause("10.8"));
   } else if (conn_expr && port &&
              port->unpacked_dim_sizes.size() == port->num_unpacked_dims) {
-    ArrayPatternCheck{typedefs_, aggregate_typedef_names_, var_types_, diag_}
+    const ScopeMap kPortConstants = BuildParamScope(scope.inst.resolved);
+    const ScopeMap kConstants = BuildParamScope(scope.parent_mod);
+    ArrayPatternCheck{typedefs_,
+                      aggregate_typedef_names_,
+                      var_types_,
+                      {kPortConstants, kConstants},
+                      diag_}
         .CheckSized(conn_expr, *port->declared_type, port->unpacked_dim_sizes,
                     conn_expr->range.start);
   }

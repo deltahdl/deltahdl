@@ -1,6 +1,7 @@
 #include "elaborator/declaration_patterns.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
@@ -8,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "elaborator/const_eval.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
@@ -33,6 +35,11 @@ class ScopeTables {
     variables_.emplace_back(name, kind);
   }
 
+  void DeclareParameter(std::string_view name, const DataType& type,
+                        const Expr* value) {
+    parameters_.push_back({name, type, value});
+  }
+
   DeclPatternScope View() {
     if (!built_) {
       built_ = true;
@@ -40,15 +47,38 @@ class ScopeTables {
     }
     return {typedefs_ ? *typedefs_ : outer_.typedefs,
             td_array_dims_ ? *td_array_dims_ : outer_.td_array_dims,
-            var_types_ ? *var_types_ : outer_.var_types};
+            var_types_ ? *var_types_ : outer_.var_types,
+            constants_ ? PatternConstants{*constants_, *constants_}
+                       : outer_.constants};
   }
 
  private:
+  struct Parameter {
+    std::string_view name;
+    const DataType& type;
+    const Expr* value;
+  };
+
   void Build() {
     for (const ModuleItem* td : typedef_items_) AddTypedef(*td);
+    BuildConstants();
     if (variables_.empty()) return;
     var_types_ = outer_.var_types;
     for (const auto& [kName, kKind] : variables_) (*var_types_)[kName] = kKind;
+  }
+
+  void BuildConstants() {
+    if (parameters_.empty() && variables_.empty()) return;
+    ScopeMap constants = outer_.constants.of_type;
+    for (const auto& [kName, kKind] : variables_) constants.erase(kName);
+    for (const Parameter& param : parameters_) {
+      std::optional<int64_t> value;
+      if (param.value != nullptr)
+        value = FoldDeclaredParamValue(param.value, param.type, constants);
+      constants.erase(param.name);
+      if (value) constants.emplace(param.name, *value);
+    }
+    constants_ = std::move(constants);
   }
 
   void AddTypedef(const ModuleItem& td) {
@@ -62,9 +92,11 @@ class ScopeTables {
   const DeclPatternScope& outer_;
   std::vector<const ModuleItem*> typedef_items_;
   std::vector<std::pair<std::string_view, DataTypeKind>> variables_;
+  std::vector<Parameter> parameters_;
   std::optional<TypedefMap> typedefs_;
   std::optional<DimsMap> td_array_dims_;
   std::optional<VarTypes> var_types_;
+  std::optional<ScopeMap> constants_;
   bool built_ = false;
 };
 
@@ -113,6 +145,21 @@ bool DeclaresData(const ModuleItem& item) {
          item.kind == ModuleItemKind::kParamDecl;
 }
 
+void DeclareClassParameters(const ClassDecl& cls, ScopeTables& tables) {
+  for (size_t i = 0; i < cls.params.size(); ++i) {
+    const auto& [kName, kValue] = cls.params[i];
+    tables.DeclareParameter(
+        kName, cls.param_types[i],
+        cls.localparam_port_names.contains(kName) ? kValue : nullptr);
+  }
+  for (const ClassMember* member : cls.members) {
+    if (member->is_param) {
+      tables.DeclareParameter(member->name, member->data_type,
+                              member->init_expr);
+    }
+  }
+}
+
 void CheckClassMembers(const ClassDecl& cls, ScopeTables& tables,
                        const DeclPatternRules& rules) {
   for (const ClassMember* member : cls.members) {
@@ -133,7 +180,7 @@ void CheckDeclPattern(const DeclPatternSite& site,
                       const DeclPatternRules& rules, bool includes_unions) {
   if (site.init == nullptr) return;
   const ArrayPatternCheck kCheck{scope.typedefs, rules.aggregate_typedefs,
-                                 scope.var_types, rules.diag};
+                                 scope.var_types, scope.constants, rules.diag};
   if (const auto* td_dims = TypedefArrayDims(site, scope)) {
     kCheck.Check(site.init, scope.typedefs.at(TypeChainKey(site.type)),
                  *td_dims, site.loc);
@@ -141,7 +188,8 @@ void CheckDeclPattern(const DeclPatternSite& site,
   }
   kCheck.Check(site.init, site.type, site.dims, site.loc);
   if (site.dims.empty()) {
-    const StructPatternTarget kTarget{scope.typedefs, site.loc, rules.diag};
+    const StructPatternTarget kTarget{scope.typedefs, scope.constants, site.loc,
+                                      rules.diag};
     if (includes_unions)
       CheckStructOrUnionPatternFor(site.init, &site.type, kTarget);
     else
@@ -181,6 +229,7 @@ void CheckClassDeclPatterns(const ClassDecl& cls, const DeclPatternScope& outer,
     if (member->kind == ClassMemberKind::kProperty && !member->is_param)
       tables.DeclareVariable(member->name, member->data_type.kind);
   }
+  DeclareClassParameters(cls, tables);
   static const std::unordered_set<std::string_view> kNoOverrides;
   CheckHeaderParamPatterns(
       {cls.params, cls.param_types, cls.param_port_unpacked_dims, kNoOverrides},
@@ -202,8 +251,8 @@ void CheckModuleDeclPatterns(
   }
 }
 
-void CheckOverridePattern(const RtlirParamDecl& pd, const TypedefMap& typedefs,
-                          const DimsMap& td_array_dims,
+void CheckOverridePattern(const RtlirParamDecl& pd, const ScopeMap& constants,
+                          const DeclPatternTypes& types,
                           const DeclPatternRules& rules) {
   if (pd.decl_type == nullptr || pd.override_expr == nullptr) return;
   static const std::vector<Expr*> kNoDims;
@@ -211,7 +260,11 @@ void CheckOverridePattern(const RtlirParamDecl& pd, const TypedefMap& typedefs,
   CheckDeclPattern({pd.override_expr, *pd.decl_type,
                     pd.unpacked_dims != nullptr ? *pd.unpacked_dims : kNoDims,
                     pd.override_expr->range.start},
-                   {typedefs, td_array_dims, kNoVariables}, rules, false);
+                   {types.typedefs,
+                    types.td_array_dims,
+                    kNoVariables,
+                    {constants, pd.override_scope}},
+                   rules, false);
 }
 
 void CheckClassArgumentPattern(const ClassDecl& cls, std::string_view param,

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "common/source_loc.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_type.h"
 
@@ -22,6 +23,12 @@ struct DeclPatternScope {
   const TypedefMap& typedefs;
   const std::unordered_map<std::string_view, std::vector<Expr*>>& td_array_dims;
   const std::unordered_map<std::string_view, DataTypeKind>& var_types;
+  PatternConstants constants;
+};
+
+struct DeclPatternTypes {
+  const TypedefMap& typedefs;
+  const std::unordered_map<std::string_view, std::vector<Expr*>>& td_array_dims;
 };
 
 struct DeclPatternRules {
@@ -53,11 +60,9 @@ void CheckModuleDeclPatterns(
     const std::unordered_set<std::string_view>& overridden,
     const DeclPatternScope& scope, const DeclPatternRules& rules);
 
-void CheckOverridePattern(
-    const RtlirParamDecl& pd, const TypedefMap& typedefs,
-    const std::unordered_map<std::string_view, std::vector<Expr*>>&
-        td_array_dims,
-    const DeclPatternRules& rules);
+void CheckOverridePattern(const RtlirParamDecl& pd, const ScopeMap& constants,
+                          const DeclPatternTypes& types,
+                          const DeclPatternRules& rules);
 
 void CheckClassArgumentPattern(const ClassDecl& cls, std::string_view param,
                                const Expr* value, const DeclPatternScope& scope,

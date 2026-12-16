@@ -119,6 +119,7 @@ class Elaborator : public ElaboratorClassRules {
   void ValidateAnonymousProgramHierRefs();
 
   void ValidatePackageItems();
+  void ValidateScopePatterns();
 
   void ValidatePackageReferences();
 
@@ -534,7 +535,7 @@ class Elaborator : public ElaboratorClassRules {
   std::string_view ResolveTypeRef(DataType& dt, SourceLoc loc,
                                   const RtlirModule* mod);
 
-  void ValidateArrayInitPattern(const ModuleItem* item);
+  void ValidateArrayInitPattern(const ModuleItem* item, const RtlirModule* mod);
 
   void ValidateModuleConstraints(const ModuleDecl* decl, RtlirModule* mod);
 

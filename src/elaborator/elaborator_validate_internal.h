@@ -296,7 +296,8 @@ void CollectProceduralRoots(const std::vector<ModuleItem*>& items,
 std::vector<const ModuleDecl*> EnclosingDecls(const CompilationUnit* unit,
                                               const ModuleDecl* decl);
 
-std::optional<int64_t> ComputeDimSize(const Expr* dim);
+std::optional<int64_t> ComputeDimSize(const Expr* dim,
+                                      const ScopeMap& constants);
 
 int ResolveActualArgIndex(const Expr* expr, size_t formal_index,
                           std::string_view formal_name,
@@ -312,6 +313,7 @@ struct ArrayPatternCheck {
   const TypedefMap& typedefs;
   const std::unordered_set<std::string_view>& aggregate_typedefs;
   const std::unordered_map<std::string_view, DataTypeKind>& var_types;
+  PatternConstants constants;
   DiagEngine& diag;
 
   void Check(const Expr* pattern, const DataType& elem_type,
@@ -325,10 +327,12 @@ void CheckArrayPatternIndexKeys(const ArrayPatternCheck& check,
 std::optional<std::string> ArrayPatternKeyIdentity(const Expr* key);
 std::string_view LhsBaseName(const Expr* e);
 const Expr* PatternReplication(const Expr* pattern);
-std::optional<int64_t> PositionalItemCount(const Expr* pattern);
+std::optional<int64_t> PositionalItemCount(const Expr* pattern,
+                                           const ScopeMap& constants);
 
 struct StructPatternTarget {
   const TypedefMap& typedefs;
+  PatternConstants constants;
   SourceLoc loc;
   DiagEngine& diag;
 };
@@ -449,6 +453,7 @@ class BodyDeclScopes {
     const DataType* type = nullptr;
     const std::vector<Expr*>* unpacked_dims = nullptr;
     bool automatic = false;
+    const Expr* constant = nullptr;
   };
 
   struct TypeDecl {
@@ -466,6 +471,8 @@ class BodyDeclScopes {
   const Decl* Find(std::string_view name) const;
 
   const std::vector<TypeDecl>& TypeDecls() const { return type_decls_; }
+
+  ScopeMap ConstantsWithin(const ScopeMap& outer) const;
 
   void Walk(const Stmt* s, const std::function<void(const Stmt*)>& visit);
 
