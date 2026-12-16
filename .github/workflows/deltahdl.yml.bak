@@ -842,6 +842,7 @@ jobs:
       - assert-every-dataclass-field-is-read
       - assert-file-and-registration-sets-agree
       - assert-integration-tests-are-integration-tests
+      - assert-lib-cpp-definition-is-used
       - assert-lrm-mandated-files
       - assert-no-comments
       - assert-no-duplicate-test-names

@@ -386,6 +386,58 @@ jobs:
               integration "test/src/integration/$name.cpp" < "$trace" || failed=1
           done < "$RUNNER_TEMP/tests"
           exit "$failed"
+  assert-lib-cpp-definition-is-used:
+    needs: scan-lib-cpp-definitions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - name: Download every shard's scan
+        uses: actions/download-artifact@v8
+        with:
+          path: lib-cpp-definition-shards
+          pattern: lib-cpp-definitions-shard-*
+      - name: Unpack every shard's scan and join the unit scans they kept
+        run: |
+          for archive in lib-cpp-definition-shards/*/shard.tar.zst
+          do
+            tar --zstd -xf "$archive"
+            rm "$archive"
+          done
+          ls -l scan-*.json
+          find lib-cpp-definition-cache/units -name '*.json' | wc -l
+          find lib-cpp-definition-cache/parts -name '*.json' | wc -l
+      - name: Keep the unit scans for later runs
+        uses: actions/cache/save@v6
+        with:
+          key: lib-cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: lib-cpp-definition-cache
+      - name: Assert every lib/cpp definition is reached from a test
+        run: >-
+          assert-cpp-definition-is-used
+          --verbose
+          --root main
+          --root OutsideUseProofLibraryAnswer
+          --sources lib/cpp
+          --sources src
+          --sources test
+          lib/cpp
+          --merge scan-*.json
   assert-lrm-mandated-files:
     runs-on: ubuntu-latest
     steps:
@@ -522,30 +574,6 @@ jobs:
                 "delete it or include it"
               fail=1
             fi
-          done
-          exit $fail
-      - name: Check every lib/cpp helper is used outside its own declaration
-        run: |
-          fail=0
-          files=$(find lib/cpp -name '*.h')
-          for f in $files
-          do
-            names=$({ grep -hoE \
-              '^inline [A-Za-z_][A-Za-z0-9_:<>, &*]*[ &*][A-Za-z_][A-Za-z0-9_]*\(' \
-              "$f" || [ $? -eq 1 ]; } | sed -E 's/.*[ &*]([A-Za-z_][A-Za-z0-9_]*)\($/\1/')
-            for n in $names
-            do
-              users=$(grep -rlw --include='*.cpp' --include='*.h' \
-                "$n" src test lib/cpp)
-              elsewhere=$(printf '%s\n' "$users" | grep -vcx "$f" \
-                || [ $? -eq 1 ])
-              here=$(grep -cw "$n" "$f")
-              if [ "$elsewhere" -eq 0 ] && [ "$here" -le 1 ]; then
-                echo "::error file=$f,line=1::$f declares $n and nothing" \
-                  "uses it; delete it or use it"
-                fail=1
-              fi
-            done
           done
           exit $fail
       - name: Check no name is declared in two lib/cpp headers
@@ -2325,7 +2353,7 @@ jobs:
         name: Delete superseded cache entries
         run: |
           keys=$(gh cache list --limit 1000 --json createdAt,key \
-            --jq '.[] | select(.key | test("^(ccache-build-|cpp-definition-cache-|ctcache-|unit-results-)"))
+            --jq '.[] | select(.key | test("^(ccache-build-|cpp-definition-cache-|ctcache-|lib-cpp-definition-cache-|unit-results-)"))
               | "\(.createdAt)\t\(.key)"' \
             | sort -r \
             | awk -F'\t' '{
@@ -2639,6 +2667,85 @@ jobs:
           - '09'
           - '10'
           - '11'
+  scan-lib-cpp-definitions:
+    name: scan-lib-cpp-definitions-shard-${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - id: llvm
+        name: Install LLVM
+        uses: ./.github/actions/install-llvm
+        with:
+          packages: clang-@MAJOR@ libclang1-@MAJOR@ python3-clang-@MAJOR@
+      - name: Resolve googletest
+        uses: ./.github/actions/resolve-googletest
+      - name: Generate compile_commands.json
+        run: |
+          cmake -B build \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - name: Restore pip cache
+        uses: actions/cache@v6
+        with:
+          key: >-
+            pip-${{ github.job }}-${{
+            hashFiles('.github/workflows/deltahdl.yml') }}
+          path: ~/.cache/pip
+          restore-keys: |
+            pip-${{ github.job }}-
+      - name: Install assert-cpp-definition-is-used
+        run: pip install assert-cpp-definition-is-used
+      - name: Restore the unit scans earlier runs kept
+        uses: actions/cache/restore@v6
+        with:
+          key: lib-cpp-definition-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          path: lib-cpp-definition-cache
+          restore-keys: |
+            lib-cpp-definition-cache-
+      - name: >-
+          Scan the shard's units (shard ${{ matrix.shard }}/${{
+          strategy.job-total }})
+        run: >-
+          assert-cpp-definition-is-used
+          --verbose
+          --build-dir build
+          --libclang /usr/lib/llvm-${{ steps.llvm.outputs.major }}/lib/libclang-${{ steps.llvm.outputs.major }}.so.1
+          --root main
+          --root OutsideUseProofLibraryAnswer
+          --sources lib/cpp
+          --sources src
+          --sources test
+          --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+          --save scan-${{ matrix.shard }}.json
+          --cache lib-cpp-definition-cache
+          lib/cpp
+      - name: Pack the shard's scan
+        run: >-
+          tar -I 'zstd -T0' -cf shard.tar.zst
+          scan-${{ matrix.shard }}.json lib-cpp-definition-cache
+      - name: Upload the shard's scan
+        uses: actions/upload-artifact@v7
+        with:
+          compression-level: 0
+          name: lib-cpp-definitions-shard-${{ matrix.shard }}
+          path: shard.tar.zst
+          retention-days: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - '1'
+          - '2'
+          - '3'
+          - '4'
+          - '5'
+          - '6'
+          - '7'
   summarize-commits:
     if: github.event_name == 'push'
     permissions:
