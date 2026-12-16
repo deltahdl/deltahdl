@@ -15,7 +15,8 @@ RUNS = ({"databaseId": 7}, {"databaseId": 8})
 FIRST = "b" * 40
 LEFT_OUT = judge_run.Gap(UNIT, "left out", "Area()", None, None, SHA, FIRST)
 GAP = judge_run.Gap(UNIT, "a gap", "Area()", "src/box.cpp", 8, SHA, FIRST)
-OWN = judge_run.Failure(UNIT, UNIT, "a reason", SHA)
+OWN = judge_run.Failure("deltahdl", UNIT, UNIT, "a reason", SHA)
+OLD = judge_run.Failure("claude_hooks", "a-hook", "a-hook", "the job failed", FIRST)
 
 
 @pytest.fixture(name="watched")
@@ -41,7 +42,7 @@ def fixture_watched(
         monkeypatch.setattr(judge_run, "jobs_of", lambda slug, run_id: jobs)
         monkeypatch.setattr(judge_run, "job_log", lambda slug, job_id: (logs or {}).get(job_id, []))
         for _ in range(times):
-            watch.sweep([{"databaseId": 7}])
+            watch.sweep([{"databaseId": 7, "workflowName": "deltahdl"}])
         return SimpleNamespace(watch=watch, looked=looked)
 
     return sweep
@@ -55,9 +56,11 @@ def fixture_judged(
         *names_and_endings: tuple[str, str],
         coverage: judge_run.Coverage | None = None,
         runs: Sequence[dict[str, int]] = RUNS,
+        standing: Iterable[judge_run.Failure] = (),
         **options: Any,
     ) -> tuple[int, str]:
         watch = watched(*names_and_endings, **options).watch
+        watch.ended.standing = list(standing)
         capsys.readouterr()
         code = judge_run.verdict(SHA, runs, watch, coverage or judge_run.Coverage())
         return code, capsys.readouterr().out
@@ -256,6 +259,8 @@ CASES: list[tuple[list[tuple[str, str]], dict[str, Any], int, str]] = [
         "VERDICT: RED (runs 7, 8)",
     ),
     ([], {"coverage": judge_run.Coverage(carried=[GAP]), "runs": []}, 1, "VERDICT: RED (no run)"),
+    ([(TEST, "success")], {"standing": [OLD]}, 1, "VERDICT: RED (runs 7, 8)"),
+    ([], {"standing": [OLD], "runs": []}, 1, "VERDICT: RED (no run)"),
     (
         [("build", "cancelled"), (TEST, "cancelled")],
         {},
@@ -391,10 +396,22 @@ def test_a_failure_while_the_run_goes_on_is_red_early(
 ) -> None:
     watch = watched(("build", "failure")).watch
     capsys.readouterr()
+    watch.ended.standing = [OLD]
     code = judge_run.early_red(SHA, watch, judge_run.Coverage(carried=[GAP]))
     printed = capsys.readouterr().out.splitlines()
-    assert (code, printed[0], printed[-2:]) == (
-        1, "VERDICT: RED, EARLY (1 job(s) failed while the run goes on)", ["  Area", "  build"]
+    assert (code, printed[2], printed[-3:]) == (
+        1,
+        "VERDICT: RED, EARLY (1 job(s) failed while the run goes on)",
+        ["  Area", "  a-hook", "  build"],
+    )
+
+
+def test_a_failure_of_an_earlier_push_is_printed_with_the_push_it_is_charged_to(
+    judged: Callable[..., tuple[int, str]],
+) -> None:
+    assert judged((TEST, "success"), standing=[OLD])[1].splitlines()[0] == (
+        f"FAILURE STILL OPEN, FIRST CHARGED TO {FIRST}: a-hook: the job failed; these runs do not"
+        " show it passing"
     )
 
 
@@ -405,7 +422,7 @@ def printed_test(name: str, ending: str) -> list[str]:
 @pytest.mark.parametrize(
     ("name", "ending", "log", "expected"),
     [
-        ("build", "failure", ["##[error]bad"], [("build", "build", "the job failed")]),
+        ("build", "failure", ["##[error]bad"], [("build", "build", "the job failed in deltahdl")]),
         (
             TEST,
             "failure",
@@ -433,7 +450,7 @@ def test_a_failed_job_is_kept_by_the_name_of_each_test_that_failed_in_it(
     expected: list[tuple[str, str, str]],
 ) -> None:
     ended = watched((name, ending), known=["old"], logs={0: log}, times=2).watch.ended
-    assert ended.failures == [judge_run.Failure(*told, SHA) for told in expected]
+    assert ended.failures == [judge_run.Failure("deltahdl", *told, SHA) for told in expected]
 
 
 def test_a_red_verdict_ends_with_each_name_the_fix_has_to_carry(

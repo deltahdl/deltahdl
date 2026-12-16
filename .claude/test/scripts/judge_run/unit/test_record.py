@@ -16,7 +16,7 @@ LEFT_OUT = judge_run.Gap(
     UNIT, "the unit export leaves out Area(int), which", "Area(int)", None, None, OLD, OLD
 )
 
-FAILED = judge_run.Failure("a-job", "Suite.Case", "the test failed in a-job", OLD)
+FAILED = judge_run.Failure("ci", "a-job", "Suite.Case", "the test failed in a-job", OLD)
 
 
 @pytest.fixture(name="git_prints")

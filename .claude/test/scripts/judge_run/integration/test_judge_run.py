@@ -464,3 +464,122 @@ def test_an_early_verdict_still_holds_the_gaps_charged_before(
     assert [entry["name"] for entry in held["failures"] + held["gaps"]] == [
         "build", "delta::Box::Area"
     ]
+
+
+@pytest.fixture(name="then")
+def fixture_then(
+    judge: Callable[..., SimpleNamespace],
+    judged: Callable[..., SimpleNamespace],
+    github: Callable[..., None],
+    push: Callable[[dict[str, str]], str],
+    ci_run: Callable[..., dict[str, Any]],
+) -> Callable[..., SimpleNamespace]:
+    judged(("build", "failure", 3), endings=("failure",), logs={3: ["##[error]bad"]})
+    made: list[str] = []
+
+    def run(
+        file: str, workflow: str | None, *jobs: tuple[str, str], **served: Any
+    ) -> SimpleNamespace:
+        made.append(file)
+        listed = [
+            {"id": number, "name": name, "status": "completed", "conclusion": ending}
+            for number, (name, ending) in enumerate(jobs, 3)
+        ]
+        ended = "failure" if any(ending == "failure" for _, ending in jobs) else "success"
+        runs = [ci_run(name=workflow, conclusion=ended)] if workflow else []
+        github([runs], {7: listed, **served.pop("before", {})}, **served)
+        result = judge(push({file: f"Text {len(made)}.\n"}))
+        result.open = [line.split(": ")[1] for line in result.out if line.startswith("FAILURE ST")]
+        return result
+
+    return run
+
+
+@pytest.mark.parametrize(
+    ("asked", "verdict"),
+    [
+        (("README.md", "markdownlint", ("markdownlint", "success")), "VERDICT: RED (runs 7)"),
+        (("README.md", "markdownlint", ("build", "success")), "VERDICT: RED (runs 7)"),
+        (("notes.txt", None), "VERDICT: RED (no run)"),
+        (("src/a.cpp", "deltahdl", ("build", "skipped")), "VERDICT: RED (runs 7)"),
+        (
+            ("src/a.cpp", "deltahdl", ("build", "cancelled")),
+            (
+                "VERDICT: SUPERSEDED (runs 7): a newer push cancelled 1 job(s); judge that push's"
+                " runs."
+            ),
+        ),
+    ],
+)
+def test_a_failed_job_no_run_has_shown_passing_stays_open_over_later_pushes(
+    then: Callable[..., SimpleNamespace], asked: tuple[Any, ...], verdict: str
+) -> None:
+    results = [then(*asked), then("notes.txt", None)]
+    assert [(result.verdict, result.open) for result in results] == [
+        ([verdict], ["build"]), (["VERDICT: RED (no run)"], ["build"])
+    ]
+
+
+def test_a_failed_job_excused_in_a_later_run_stays_open(
+    then: Callable[..., SimpleNamespace],
+    earlier: list[dict[str, Any]],
+    job: Callable[..., dict[str, Any]],
+) -> None:
+    result = then(
+        "src/a.cpp", "deltahdl", ("build", "failure"),
+        earlier=earlier, before={number: [job("build", "failure")] for number in range(1, 6)},
+    )
+    assert (result.out[1][:27], result.open) == ("Already failing on main: bu", ["build"])
+
+
+def test_a_failed_job_that_passes_is_dropped_for_good(
+    then: Callable[..., SimpleNamespace],
+) -> None:
+    results = [then("src/a.cpp", "deltahdl", ("build", "success")), then("notes.txt", None)]
+    assert [result.code for result in results] == [0, 0]
+
+
+def test_a_job_that_fails_again_is_held_for_what_fails_now(
+    then: Callable[..., SimpleNamespace], repository: Path
+) -> None:
+    log = ["[ RUN      ] A.Fails", "[  FAILED  ] A.Fails (3 ms)"]
+    then("src/a.cpp", "deltahdl", ("build", "failure"), logs={3: log})
+    held = json.loads((repository / ".git/judge_run.json").read_text())
+    assert [failure["name"] for failure in held["failures"]] == ["A.Fails"]
+
+
+def test_a_failed_job_whose_workflow_is_gone_is_dropped(
+    then: Callable[..., SimpleNamespace], repository: Path, pushed: str
+) -> None:
+    (repository / ".github/workflows/deltahdl.yml").unlink()
+    result = then("notes.txt", None)
+    assert (result.code, result.out[2]) == (
+        0,
+        (
+            f"DROPPED: build, charged to {pushed}, because no workflow is named deltahdl any more."
+        ),
+    )
+
+
+def test_a_failed_job_its_workflow_holds_no_more_is_dropped(
+    then: Callable[..., SimpleNamespace], pushed: str
+) -> None:
+    result = then("src/a.cpp", "deltahdl", ("compile", "success"))
+    assert (result.code, result.out[1]) == (
+        0, f"DROPPED: build, charged to {pushed}, because deltahdl has no job build any more."
+    )
+
+
+def test_a_job_that_was_excused_is_never_held(
+    judged: Callable[..., SimpleNamespace],
+    judge: Callable[..., SimpleNamespace],
+    github: Callable[..., None],
+    push: Callable[[dict[str, str]], str],
+    earlier: list[dict[str, Any]],
+) -> None:
+    judged(
+        ("old", "failure", 3), endings=("failure",), earlier=earlier,
+        before={number: [("old", "failure")] for number in range(1, 6)},
+    )
+    github()
+    assert judge(push({"notes.txt": "A note.\n"})).verdict == ["VERDICT: CLEAN (no run)"]
