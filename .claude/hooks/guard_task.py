@@ -5,6 +5,7 @@ from pathlib import Path
 
 import rules
 
+COMPLETED, DELETED = "completed", "deleted"
 NO_SCRATCHPAD = (
     "The finished-task check cannot run: this event names no scratchpad, so guard_task.py has"
     " nowhere to record a task marked completed and cannot hold the turn open while one is left in"
@@ -12,23 +13,23 @@ NO_SCRATCHPAD = (
 )
 
 
-def pending_path(data: rules.Event) -> Path | None:
+def marks_folder(data: rules.Event) -> Path | None:
     scratch = rules.scratch_dir(data)
-    return scratch / "tasks_completed_not_deleted.json" if scratch else None
+    return scratch / "finished_tasks" if scratch else None
 
 
-def load(path: Path) -> list[str]:
-    if not path.is_file():
-        return []
-    return list(json.loads(path.read_text()))
+def mark(folder: Path, task: str, status: str) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{task}.{status}").touch()
 
 
-def save(path: Path, ids: Iterable[str]) -> None:
-    if ids:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(sorted(set(ids))))
-    else:
-        path.unlink(missing_ok=True)
+def waiting(folder: Path) -> list[str]:
+    marks = list(folder.iterdir()) if folder.is_dir() else []
+    completed, deleted = (
+        {path.stem for path in marks if path.suffix == f".{status}"}
+        for status in (COMPLETED, DELETED)
+    )
+    return sorted(completed - deleted, key=lambda task: (len(task), task))
 
 
 def describe(ids: Iterable[str]) -> str:
@@ -42,26 +43,26 @@ def hook_post() -> None:
     tool_input = data.get("tool_input") or {}
     task = str(tool_input.get("taskId") or "")
     status = tool_input.get("status")
-    if not task or status not in ("completed", "deleted"):
+    if not task or status not in (COMPLETED, DELETED):
         return
-    path = pending_path(data)
-    if status == "completed":
+    folder = marks_folder(data)
+    if status == COMPLETED:
         told = [
             f"Task #{task} is completed. Now delete it: call TaskUpdate on #{task} with status"
             ' "deleted", so the task list shows only the work that is left.'
         ]
-        rules.emit_context("PostToolUse", told + ([NO_SCRATCHPAD] if path is None else []))
-    if path is not None:
-        save(path, [i for i in load(path) if i != task] + ([task] if status == "completed" else []))
+        rules.emit_context("PostToolUse", told + ([NO_SCRATCHPAD] if folder is None else []))
+    if folder is not None:
+        mark(folder, task, status)
 
 
 def hook_stop() -> None:
     data = rules.read_input()
-    path = pending_path(data)
-    if path is None:
+    folder = marks_folder(data)
+    if folder is None:
         print(json.dumps({"systemMessage": NO_SCRATCHPAD}))
         return
-    ids = load(path)
+    ids = waiting(folder)
     if ids:
         reason = (
             f"Task {describe(ids)} is marked completed but not deleted. Call TaskUpdate with status"
