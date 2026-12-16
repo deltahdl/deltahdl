@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "fixture_elaborator.h"
+#include "helpers_array_method_places.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -234,6 +235,82 @@ TEST(DefaultArgumentElaboration,
   }
   EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(),
                            LineHolding(kSrc, "h.get(2) + q::get(2)")));
+}
+
+constexpr ArrayMethodCase kBuiltInCallsLackingAnArgument[] = {
+    {.declared = "int a [int];",
+     .statement = "void'({A}.exists());",
+     .message = "missing argument 'index' in call to 'exists'",
+     .subclause = "13.5.3"},
+    {.declared = "int a [int];",
+     .statement = "void'({A}.first());",
+     .message = "missing argument 'index' in call to 'first'",
+     .subclause = "13.5.3"},
+    {.declared = "int a [int];",
+     .statement = "k = {A}.last;",
+     .message = "missing argument 'index' in call to 'last'",
+     .subclause = "13.5.3"},
+    {.declared = "int a [int];",
+     .statement = "void'({A}.next());",
+     .message = "missing argument 'index' in call to 'next'",
+     .subclause = "13.5.3"},
+    {.declared = "int a [int];",
+     .statement = "k = {A}.prev;",
+     .message = "missing argument 'index' in call to 'prev'",
+     .subclause = "13.5.3"},
+    {.declared = "int a [$];",
+     .statement = "{A}.insert(0);",
+     .message = "missing argument 'item' in call to 'insert'",
+     .subclause = "13.5.3"},
+    {.declared = "int a [$];",
+     .statement = "{A}.insert(, 5);",
+     .message = "missing argument 'index' in call to 'insert'",
+     .subclause = "13.5.3"},
+    {.declared = "int a [$];",
+     .statement = "{A}.push_back();",
+     .message = "missing argument 'item' in call to 'push_back'",
+     .subclause = "13.5.3"},
+    {.declared = "int a [$];",
+     .statement = "{A}.push_front();",
+     .message = "missing argument 'item' in call to 'push_front'",
+     .subclause = "13.5.3"}};
+
+TEST(DefaultArgumentElaboration,
+     ABuiltInArrayMethodLackingAnArgumentIsReportedInEveryPlace) {
+  for (const ArrayMethodCase& wrong : kBuiltInCallsLackingAnArgument) {
+    ExpectReportedInEveryPlace(wrong);
+  }
+}
+
+TEST(DefaultArgumentElaboration,
+     ABuiltInArrayMethodGivenItsArgumentsIsAcceptedInEveryPlace) {
+  for (const char* statement :
+       {"void'({A}.exists(1));", "void'({A}.first(k));", "void'({A}.last(k));",
+        "void'({A}.next(k));", "void'({A}.prev(k));", "{A}.delete();",
+        "{A}.delete(1);"}) {
+    ExpectAcceptedInEveryPlace("int a [int];", statement);
+  }
+  for (const char* statement :
+       {"{A}.insert(0, 5);", "{A}.insert(.item(5), .index(0));",
+        "{A}.push_back(1);", "{A}.push_front(.item(1));", "{A}.delete();",
+        "{A}.delete(0);"}) {
+    ExpectAcceptedInEveryPlace("int a [$];", statement);
+  }
+}
+
+TEST(DefaultArgumentElaboration, InsertLackingBothArgumentsReportsEach) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  int q[$];\n"
+      "  initial q.insert();\n"
+      "endmodule\n",
+      f);
+  for (const char* message : {"missing argument 'index' in call to 'insert'",
+                              "missing argument 'item' in call to 'insert'"}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), message, 3, "13.5.3"));
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
 }  // namespace
