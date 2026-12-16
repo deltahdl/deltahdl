@@ -10,6 +10,8 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from workflow_triggers import Filters, indent, push_filter, watched
+
 POLL_SECONDS = 60
 FIRST_RETRY_SECONDS = 15
 FIRST_RUN_SECONDS = 300
@@ -65,9 +67,6 @@ SUPERSEDED = 3
 WORKFLOWS = ".github/workflows"
 TRACKING = "refs/remotes/origin/main"
 BRANCH = "main"
-UNREAD_GLOB = re.compile(r"[?+\[\]!]|\s#")
-Entry = tuple[str, list[str]]
-Filters = tuple[list[str], list[str]]
 Job = dict[str, Any]
 Run = dict[str, Any]
 
@@ -158,83 +157,6 @@ def runs_of(sha: str) -> list[Run]:
     return runs
 
 
-def indent(line: str) -> int:
-    return len(line) - len(line.lstrip())
-
-
-def mapping(lines: Iterable[str]) -> dict[str, Entry]:
-    lines = [
-        line
-        for line in lines
-        if line.strip() and not line.lstrip().startswith("#") and line.strip() != "---"
-    ]
-    depth = min((indent(line) for line in lines), default=0)
-    found: dict[str, Entry] = {}
-    key = ""
-    for line in lines:
-        if indent(line) > depth:
-            found[key][1].append(line)
-            continue
-        name, colon, value = line.strip().partition(":")
-        if not colon:
-            raise RuntimeError(
-                f"the line {line.strip()!r} is not a key, which judge_run.py does not read"
-            )
-        key = name.strip().strip("'\"")
-        found[key] = (value.strip(), [])
-    return found
-
-
-def patterns(entry: Entry, what: str) -> list[str]:
-    value, nested = entry
-    if value:
-        raise RuntimeError(
-            f"its push {what} are written inline ({value}), which judge_run.py does not read"
-        )
-    found = []
-    for line in nested:
-        text = line.strip()
-        if not text.startswith("- "):
-            raise RuntimeError(f"its push {what} hold {text!r}, which is not a list item")
-        found.append(text[2:].strip().strip("'\""))
-    unread = [pattern for pattern in found if UNREAD_GLOB.search(pattern)]
-    if unread:
-        raise RuntimeError(
-            f"its push {what} hold {', '.join(unread)}, a form judge_run.py does not read"
-        )
-    return found
-
-
-def push_filter(text: str, path: str) -> tuple[str, Filters | None]:
-    top = mapping(text.splitlines())
-    if "on" not in top or top["on"][0]:
-        raise RuntimeError("it has no on: block of events, the only form judge_run.py reads")
-    title = top["name"][0].strip("'\"") if "name" in top else path
-    events = mapping(top["on"][1])
-    if "push" not in events:
-        return title, None
-    if events["push"][0]:
-        raise RuntimeError(
-            f"its push trigger is written inline ({events['push'][0]}), which judge_run.py does not"
-            " read"
-        )
-    filters = mapping(events["push"][1])
-    unread = sorted(set(filters) - {"branches", "paths"})
-    if unread:
-        raise RuntimeError(
-            f"its push trigger has {', '.join(unread)}, which judge_run.py does not read"
-        )
-    branches = patterns(filters["branches"], "branches") if "branches" in filters else ["**"]
-    paths = patterns(filters["paths"], "paths") if "paths" in filters else ["**"]
-    return title, (branches, paths)
-
-
-def glob_regex(pattern: str) -> re.Pattern[str]:
-    parts = re.split(r"(\*\*/|\*\*|\*)", pattern)
-    table = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*"}
-    return re.compile("".join(table.get(part, re.escape(part)) for part in parts) + r"\Z")
-
-
 def pushed_files(sha: str) -> list[str]:
     pushed = run(["git", "reflog", "show", "--format=%H", TRACKING]).split()
     if sha not in pushed:
@@ -252,9 +174,8 @@ def pushed_files(sha: str) -> list[str]:
     ).splitlines()
 
 
-def watching(sha: str) -> dict[str, list[str]]:
-    files = pushed_files(sha)
-    found: dict[str, list[str]] = {}
+def workflows(sha: str) -> dict[str, Filters | None]:
+    found: dict[str, Filters | None] = {}
     for name in run(["git", "ls-tree", "--name-only", f"{sha}:{WORKFLOWS}"]).split():
         if not name.endswith((".yml", ".yaml")):
             continue
@@ -263,14 +184,14 @@ def watching(sha: str) -> dict[str, list[str]]:
             title, push = push_filter(run(["git", "show", f"{sha}:{path}"]), path)
         except RuntimeError as error:
             raise RuntimeError(f"{path} at {sha[:9]}: {error}") from error
-        if push is None or not any(glob_regex(pattern).match(BRANCH) for pattern in push[0]):
-            continue
-        matched = [
-            file for file in files if any(glob_regex(pattern).match(file) for pattern in push[1])
-        ]
-        if matched:
-            found[title] = matched
+        found[title] = push
     return found
+
+
+def watching(sha: str, held: dict[str, Filters | None]) -> dict[str, list[str]]:
+    files = pushed_files(sha)
+    matched = {title: watched(push, BRANCH, files) for title, push in held.items()}
+    return {title: paths for title, paths in matched.items() if paths}
 
 
 def wait_for_runs(sha: str, expected: Iterable[str]) -> tuple[list[Run], list[str]]:
@@ -920,7 +841,7 @@ def judge(sha: str, whole: bool) -> int:
     read_record(place)
     slug = run(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).strip()
     say(f"Watching the runs of {sha}.")
-    expected = watching(sha)
+    expected = watching(sha, workflows(sha))
     runs, missing = wait_for_runs(sha, expected)
     if missing:
         return no_run(sha, expected, missing)
