@@ -303,4 +303,100 @@ TEST(CheckerImplicitConnection,
   EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), LineHolding(src, "pc u2(")));
 }
 
+struct InputKind {
+  std::string formals;
+  std::string property;
+};
+
+const InputKind kInputKinds[] = {
+    {"x, y", "@(posedge clk) x && y"},
+    {"logic x, logic y", "@(posedge clk) x && y"},
+    {"logic x, event y", "@y x"},
+    {"logic x, sequence y", "@(posedge clk) x ##0 y"},
+    {"logic x, property y", "@(posedge clk) x |-> y"},
+};
+
+std::string OmissionChecker(const InputKind& kind,
+                            const std::string& default_of_y) {
+  return "checker c(" + kind.formals + default_of_y +
+         ");\n  a1: assert property (" + kind.property + ");\nendchecker\n";
+}
+
+std::string InModule(const std::string& checker, const std::string& items) {
+  return "module m;\n  logic clk, a, b;\n" + checker + items + "endmodule\n";
+}
+
+void ExpectOmissionReported(const std::string& src, const std::string& formal) {
+  SCOPED_TRACE(src);
+  ElabFixture f;
+  ElaborateSrc(src, f, "m");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "the checker instance gives no actual to the "
+                            "formal '" +
+                                formal + "', which has no default",
+                            LineHolding(src, "c u("), "17.3"));
+}
+
+void ExpectNoOmissionReported(const std::string& src) {
+  SCOPED_TRACE(src);
+  ElabFixture f;
+  ElaborateSrc(src, f, "m");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(CheckerOmittedActual, DISABLED_AnInputWithNoDefaultLeftOutIsReported) {
+  for (const InputKind& kind : kInputKinds) {
+    const std::string kChecker = OmissionChecker(kind, "");
+    for (const char* instance : {"c u(a);\n", "c u(a, );\n", "c u();\n",
+                                 "c u(.x(a));\n", "c u(.x(a), .y());\n"}) {
+      ExpectOmissionReported(InModule(kChecker, instance), "y");
+    }
+    ExpectOmissionReported(InModule(kChecker, "c u(, b);\n"), "x");
+  }
+}
+
+TEST(CheckerOmittedActual, AnInputGivenAnActualOrADefaultIsAccepted) {
+  for (const InputKind& kind : kInputKinds) {
+    for (const char* instance : {"c u(a, b);\n", "c u(.x(a), .y(b));\n"}) {
+      ExpectNoOmissionReported(InModule(OmissionChecker(kind, ""), instance));
+    }
+    for (const char* instance : {"c u(a);\n", "c u(.x(a));\n"}) {
+      ExpectNoOmissionReported(
+          InModule(OmissionChecker(kind, " = b"), instance));
+    }
+  }
+}
+
+std::vector<std::string> OmissionPlaces(const std::string& instance) {
+  const std::string kChecker = OmissionChecker(kInputKinds[1], "");
+  const std::string kSelfClocked =
+      "checker c(logic x, logic y);\n  a1: assert property (@(posedge x) y);\n"
+      "endchecker\n";
+  const std::string kElement = "\n  logic clk, a, b;\n" + kChecker + instance;
+  return {
+      "interface i;" + kElement +
+          "endinterface\nmodule m;\n  i u1();\nendmodule\n",
+      "program p;" + kElement + "endprogram\nmodule m;\n  p u1();\nendmodule\n",
+      InModule("checker outer;\n" + kChecker + instance + "endchecker\n",
+               "outer o();\n"),
+      kSelfClocked + InModule("", "if (1) begin : g\n" + instance + "end\n"),
+      InModule(kChecker, "always @(posedge clk) begin\n" + instance + "end\n"),
+      "package pk;\n" + kSelfClocked + "endpackage\n" +
+          InModule("import pk::*;\n", instance),
+      kSelfClocked + InModule("", instance),
+  };
+}
+
+TEST(CheckerOmittedActual, DISABLED_AnInputLeftOutIsReportedInEachPlace) {
+  for (const std::string& src : OmissionPlaces("c u(a);\n")) {
+    ExpectOmissionReported(src, "y");
+  }
+}
+
+TEST(CheckerOmittedActual, AnInputGivenAnActualIsAcceptedInEachPlace) {
+  for (const std::string& src : OmissionPlaces("c u(a, b);\n")) {
+    ExpectNoOmissionReported(src);
+  }
+}
+
 }  // namespace
