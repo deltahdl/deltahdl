@@ -33,8 +33,8 @@ const ModuleItem* ScopedTarget(const Expr& callee, const DataScope& scope) {
   return MethodIn(ClassIn(scope.unit, scope.Site(), kScope), kName, scope);
 }
 
-const ModuleDecl* ElementHeldBy(std::string_view name, const DataScope& scope) {
-  if (const DeclaredVar* var = scope.Declared(name)) {
+const ModuleDecl* ElementHeldBy(const Expr& holder, const DataScope& scope) {
+  if (const DeclaredVar* var = scope.DeclaredBy(holder)) {
     const bool kInterfaceTyped =
         var->type->kind == DataTypeKind::kNamed ||
         var->type->kind == DataTypeKind::kVirtualInterface;
@@ -42,7 +42,8 @@ const ModuleDecl* ElementHeldBy(std::string_view name, const DataScope& scope) {
                            : nullptr;
   }
   for (const ModuleItem* item : scope.items) {
-    if (item->kind == ModuleItemKind::kModuleInst && item->inst_name == name) {
+    if (item->kind == ModuleItemKind::kModuleInst &&
+        item->inst_name == holder.text) {
       return FindDefinition(&scope.unit, item->inst_module);
     }
   }
@@ -64,7 +65,7 @@ const ModuleItem* HeldTarget(const Expr& callee, const DataScope& scope) {
     return MethodIn(cls, kName, scope);
   }
   const ModuleDecl* element =
-      kNamedHolder ? ElementHeldBy(holder.text, scope) : nullptr;
+      kNamedHolder ? ElementHeldBy(holder, scope) : nullptr;
   return element == nullptr ? nullptr : SubroutineAmong(element->items, kName);
 }
 

@@ -202,6 +202,11 @@ AppliedValue ValueOf(const Expr& root, std::size_t selects,
 
 }  // namespace
 
+bool DataScope::NamesData(const Expr& name) const {
+  return name.scope_prefix == "$unit" ? DeclaredBy(name) != nullptr
+                                      : Names(name.text);
+}
+
 const DeclaredVar* DataScope::DeclaredBy(const Expr& name) const {
   if (name.scope_prefix != "$unit") return Declared(name.text);
   const auto kFound = unit_vars->vars.find(name.text);

@@ -94,6 +94,8 @@ struct DataScope {
 
   const DeclaredVar* DeclaredBy(const Expr& name) const;
 
+  bool NamesData(const Expr& name) const;
+
   const DeclaredVar* Property(std::string_view name) const {
     const auto kFound = properties.find(name);
     return kFound == properties.end() ? nullptr : &kFound->second;

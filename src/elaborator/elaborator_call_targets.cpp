@@ -45,9 +45,9 @@ void ReportDataCall(std::string_view name, SourceLoc loc, DiagEngine& diag) {
              Subclause("A.8.2"));
 }
 
-void ReportIfData(std::string_view name, SourceLoc loc, const DataScope& scope,
+void ReportIfData(const Expr& name, SourceLoc loc, const DataScope& scope,
                   DiagEngine& diag) {
-  if (scope.Names(name)) ReportDataCall(name, loc, diag);
+  if (scope.NamesData(name)) ReportDataCall(name.text, loc, diag);
 }
 
 const Expr* NamedCallee(const Expr& expr) {
@@ -72,11 +72,12 @@ void ReportStatementCall(const Stmt& stmt, const DataScope& scope,
   const Expr* callee = kBare ? e : NamedCallee(*e);
   if (callee == nullptr) return;
   const std::string_view kName = callee->text;
-  if (scope.Names(kName)) {
-    if (kBare) ReportIfData(kName, stmt.range.start, scope, diag);
+  if (scope.NamesData(*callee)) {
+    if (kBare) ReportIfData(*callee, stmt.range.start, scope, diag);
     return;
   }
-  if (scope.uncallable.contains(kName)) {
+  const bool kOfUnit = callee->scope_prefix == "$unit";
+  if (!kOfUnit && scope.uncallable.contains(kName)) {
     diag.Error(stmt.range.start,
                std::format("'{}' names no task or function, and a call "
                            "statement calls one",
@@ -220,7 +221,7 @@ void CheckExprCalls(const Expr* expr, const DataScope& scope, DiagEngine& diag,
   }
   ReportVoidOperand(*expr, scope, diag);
   if (const Expr* callee = NamedCallee(*expr)) {
-    ReportIfData(callee->text, expr->range.start, scope, diag);
+    ReportIfData(*callee, expr->range.start, scope, diag);
   }
   if (expr->kind == ExprKind::kCall && expr->lhs != nullptr) {
     ReportVifCall(*expr, scope, diag);
@@ -475,7 +476,7 @@ void CheckAttachedItems(const std::vector<SeqMatchAssign>& items,
     if (names.locals.contains(callee->text)) {
       ReportDataCall(callee->text, item.call->range.start, diag);
     } else {
-      ReportIfData(callee->text, item.call->range.start, scope, diag);
+      ReportIfData(*callee, item.call->range.start, scope, diag);
     }
   }
 }

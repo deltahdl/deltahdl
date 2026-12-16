@@ -166,4 +166,51 @@ TEST(UnitScopedSubroutineCalls, AnAlwaysProcedureIsJudgedByTheUnitsSubroutine) {
        "always $unit::ut();", "always block has no timing control", "9.2.2.1"});
 }
 
+constexpr const char* kShadowingScopes[] = {
+    "module m;\n  int {V};\n  int x;\n  initial begin\n    {S}\n  end\n"
+    "endmodule\n",
+    "module m;\n  int x;\n  initial begin\n    automatic int {V};\n    {S}\n"
+    "  end\nendmodule\n",
+    "module m;\n  int x;\n  if (1) begin : g\n    int {V};\n    initial begin\n"
+    "      {S}\n    end\n  end\nendmodule\n"};
+
+std::string ShadowedCall(std::string_view scope, std::string_view name,
+                         std::string_view statement) {
+  std::string text =
+      "task ut; endtask\nfunction int uf(); return 1; endfunction\n" +
+      std::string(scope);
+  text.replace(text.find("{V}"), 3, name);
+  return text.replace(text.find("{S}"), 3, statement);
+}
+
+TEST(UnitScopedSubroutineCalls, AVariableOfTheScopeDoesNotHideTheUnits) {
+  for (std::string_view scope : kShadowingScopes) {
+    EXPECT_TRUE(ElabOk(ShadowedCall(scope, "ut", "$unit::ut();"))) << scope;
+    EXPECT_TRUE(ElabOk(ShadowedCall(scope, "ut", "$unit::ut;"))) << scope;
+    EXPECT_TRUE(ElabOk(ShadowedCall(scope, "uf", "x = $unit::uf();"))) << scope;
+    EXPECT_TRUE(ElabOk(ShadowedCall(scope, "uf", "void'($unit::uf());")))
+        << scope;
+  }
+}
+
+TEST(UnitScopedSubroutineCalls, TheBareNameStillNamesTheScopesVariable) {
+  for (std::string_view scope : kShadowingScopes) {
+    ElabFixture f;
+    ElaborateSrc(ShadowedCall(scope, "ut", "ut();"), f);
+    EXPECT_TRUE(f.diag.HasErrors()) << scope;
+  }
+}
+
+TEST(UnitScopedSubroutineCalls, AVariableOfTheUnitIsNotCalled) {
+  ElabFixture f;
+  ElaborateSrc(
+      "int v;\nmodule m;\n  task v; endtask\n  initial $unit::v();\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'v' names a variable or a net, and a call names a "
+                            "task or a function",
+                            4, "A.8.2"));
+}
+
 }  // namespace
