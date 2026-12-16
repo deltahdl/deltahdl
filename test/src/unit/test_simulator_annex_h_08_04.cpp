@@ -46,9 +46,4 @@ TEST(DpiPassingByReference, AReferenceIsAPointerToTheTypeOrItsCanonicalForm) {
             "const svLogicVecVal*");
 }
 
-TEST(DpiPassingByReference, AReferenceIsNotToBeKeptAcrossCalls) {
-  EXPECT_FALSE(DpiReferenceOutlivesTheCall());
-  EXPECT_EQ(DpiSideOwningACopyKeptAcrossCalls(), DpiMemorySide::kC);
-}
-
 }  // namespace

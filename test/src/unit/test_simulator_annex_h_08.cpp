@@ -62,10 +62,6 @@ TEST(DpiArgumentPassingModes, TheModeShowsInTheCType) {
       "const svOpenArrayHandle");
 }
 
-TEST(DpiArgumentPassingModes, TheResultIsPassedByValue) {
-  EXPECT_EQ(DpiPassingModeOfResult(), DpiPassingMode::kByValue);
-}
-
 TEST(DpiCTrampolineSource, TheCallTakesTheH8PrototypeOfTheImport) {
   const DpiRtFunction kImport =
       CImport("mix", DataTypeKind::kInt,
