@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -401,6 +402,26 @@ TEST(EquivalentTypesElaboration, ClauseExampleRejectsOnlyTheInstancesOwnTypes) {
                             "'s1.v5' and 's2.v5' have types the instances",
                             LineHolding(src, "s1.v5 = s2.v5"), "6.22"));
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+DataType EnumerationDeclaredAt(std::uint32_t column) {
+  DataType type;
+  type.kind = DataTypeKind::kEnum;
+  type.decl_loc.line = 1;
+  type.decl_loc.column = column;
+  return type;
+}
+
+TEST(EquivalentTypesElaboration, AnEnumerationIsEquivalentToItselfAlone) {
+  const DataType kFirst = EnumerationDeclaredAt(9);
+  const DataType kSecond = EnumerationDeclaredAt(34);
+  DataType plain;
+  plain.kind = DataTypeKind::kInt;
+  EXPECT_TRUE(TypesEquivalent(kFirst, EnumerationDeclaredAt(9)));
+  EXPECT_FALSE(TypesEquivalent(kFirst, kSecond));
+  EXPECT_FALSE(TypesEquivalent(kSecond, kFirst));
+  EXPECT_FALSE(TypesEquivalent(kFirst, plain));
+  EXPECT_FALSE(TypesEquivalent(plain, kFirst));
 }
 
 }  // namespace

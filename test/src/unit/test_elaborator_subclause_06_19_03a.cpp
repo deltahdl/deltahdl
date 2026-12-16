@@ -759,4 +759,30 @@ TEST(Elaboration, EnumFunctionReturnWithoutCastIsReported) {
   EXPECT_EQ(f.diag.ErrorCount(), 3u);
 }
 
+TEST(Elaboration, EachLiteralReturnedFromAnEnumFunctionIsReportedOnce) {
+  for (const char* value : {"1", "1.5", "2ns", "\"a\""}) {
+    const std::string kFunction =
+        "  typedef enum {A, B} e_t;\n  function e_t g();\n    return " +
+        std::string(value) + ";\n  endfunction\n";
+    ElabFixture f;
+    ElaborateSrc("module t;\n" + kFunction + "endmodule\n", f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "returned from enum function 'g' without cast", 4,
+                              "6.19.3"))
+        << value;
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << value;
+    ElabFixture method;
+    ElaborateSrc("class C;\n  function enum {A, B} g();\n    return " +
+                     std::string(value) +
+                     ";\n  endfunction\nendclass\nmodule t; endmodule\n",
+                 method);
+    EXPECT_TRUE(ReportedError(method.diag.Diagnostics(),
+                              "return expression in function 'g' is not "
+                              "assignment-compatible",
+                              3, "12.8"))
+        << value;
+    EXPECT_EQ(method.diag.ErrorCount(), 1u) << value;
+  }
+}
+
 }  // namespace

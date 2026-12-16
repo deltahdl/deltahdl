@@ -171,6 +171,9 @@ static bool Is4stateForEquivalence(const DataType& dtype) {
 bool TypesEquivalent(const DataType& a, const DataType& b) {
   if (TypesMatch(a, b)) return true;
 
+  if (a.kind == DataTypeKind::kEnum || b.kind == DataTypeKind::kEnum) {
+    return false;
+  }
   if (!IsPackedOrIntegral(a) || !IsPackedOrIntegral(b)) return false;
   uint32_t wa = EvalTypeWidth(a);
   uint32_t wb = EvalTypeWidth(b);
@@ -218,26 +221,17 @@ bool ElementTypesEquivalent(const ElementTypeInfo& a,
   return false;
 }
 
+static bool IsRealKind(DataTypeKind kind) {
+  return kind == DataTypeKind::kReal || kind == DataTypeKind::kShortreal ||
+         kind == DataTypeKind::kRealtime;
+}
+
 bool IsAssignmentCompatible(const DataType& a, const DataType& b) {
   if (TypesEquivalent(a, b)) return true;
-
-  if (IsIntegralType(a.kind) && IsIntegralType(b.kind) &&
-      b.kind != DataTypeKind::kEnum)
-    return true;
-
-  if (a.kind == DataTypeKind::kEnum && IsIntegralType(b.kind)) return true;
-
-  bool a_real =
-      (a.kind == DataTypeKind::kReal || a.kind == DataTypeKind::kShortreal ||
-       a.kind == DataTypeKind::kRealtime);
-  bool b_real =
-      (b.kind == DataTypeKind::kReal || b.kind == DataTypeKind::kShortreal ||
-       b.kind == DataTypeKind::kRealtime);
-  if ((a_real && IsIntegralType(b.kind)) ||
-      (b_real && IsIntegralType(a.kind))) {
-    return true;
-  }
-  return a_real && b_real;
+  if (b.kind == DataTypeKind::kEnum) return false;
+  const bool kFromNumber = IsPackedOrIntegral(a) || IsRealKind(a.kind);
+  const bool kToNumber = IsPackedOrIntegral(b) || IsRealKind(b.kind);
+  return kFromNumber && kToNumber;
 }
 
 bool IsCastCompatible(const DataType& a, const DataType& b) {

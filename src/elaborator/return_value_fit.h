@@ -25,6 +25,7 @@ struct ReturnCtx {
   const TypedefMap& typedefs;
   const CompilationUnit* unit;
   DeclaredLocals locals;
+  bool literals_left_to_enum_check = false;
 };
 
 void EnterDeclaredLocals(const std::vector<Stmt*>& items,

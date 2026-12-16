@@ -259,4 +259,73 @@ TEST(AssignmentCompatibleElaboration,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(AssignmentCompatibleElaboration, DifferentEnumerationsAreNotCompatible) {
+  const std::string kTypes =
+      "module t;\n  typedef enum {A, B} e_t;\n  typedef enum {X, Y} f_t;\n"
+      "  function automatic e_t give();\n    ";
+  const std::string kEnd = " v;\n    return v;\n  endfunction\nendmodule\n";
+  EXPECT_TRUE(ElabOk(kTypes + "e_t" + kEnd));
+  ElabFixture f;
+  ElaborateSrc(kTypes + "f_t" + kEnd, f);
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(AssignmentCompatibleElaboration, AnEnumerationPortConvertsOnlyOutwards) {
+  const std::string kHead =
+      "module reads(input var enum {A, B} i);\nendmodule\n"
+      "module gives(output var enum {P, Q} o);\nendmodule\n"
+      "module t;\n  ";
+  for (std::string_view type : {"int", "logic [31:0]", "byte", "real"}) {
+    const std::string kVariable = std::string(type) + " v;\n  ";
+    EXPECT_TRUE(ElabOk(kHead + kVariable + "gives u(.o(v));\nendmodule\n"))
+        << type;
+    ElabFixture f;
+    ElaborateSrc(kHead + kVariable + "reads u(.i(v));\nendmodule\n", f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "not assignment compatible with port 'i'", 7,
+                              "23.3.3"))
+        << type;
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << type;
+  }
+}
+
+DataType PackedStructOfOneByte() {
+  DataType type;
+  type.kind = DataTypeKind::kStruct;
+  type.is_packed = true;
+  StructMember nibble;
+  nibble.name = "h";
+  nibble.type_kind = DataTypeKind::kByte;
+  type.struct_members.push_back(nibble);
+  return type;
+}
+
+TEST(AssignmentCompatibleElaboration, APackedStructureIsOneOfTheIntegralTypes) {
+  const DataType kPacked = PackedStructOfOneByte();
+  DataType unpacked = kPacked;
+  unpacked.is_packed = false;
+  for (DataTypeKind kind :
+       {DataTypeKind::kInt, DataTypeKind::kLogic, DataTypeKind::kReal}) {
+    DataType other;
+    other.kind = kind;
+    EXPECT_TRUE(IsAssignmentCompatible(kPacked, other));
+    EXPECT_TRUE(IsAssignmentCompatible(other, kPacked));
+    EXPECT_FALSE(IsAssignmentCompatible(unpacked, other));
+    EXPECT_FALSE(IsAssignmentCompatible(other, unpacked));
+  }
+}
+
+TEST(AssignmentCompatibleElaboration, NoNumberConvertsToAnEnumeration) {
+  DataType enumeration;
+  enumeration.kind = DataTypeKind::kEnum;
+  for (DataTypeKind kind :
+       {DataTypeKind::kInt, DataTypeKind::kLogic, DataTypeKind::kReal,
+        DataTypeKind::kShortreal, DataTypeKind::kRealtime}) {
+    DataType number;
+    number.kind = kind;
+    EXPECT_FALSE(IsAssignmentCompatible(number, enumeration));
+    EXPECT_TRUE(IsAssignmentCompatible(enumeration, number));
+  }
+}
+
 }  // namespace

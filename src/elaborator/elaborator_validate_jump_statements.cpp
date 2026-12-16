@@ -161,8 +161,9 @@ void CheckSubroutineJumpRules(const ModuleItem* item, const ReturnCtx& outer,
       enum_check_reads_outer && kRet.type.kind == DataTypeKind::kEnum;
   const ReturnCtx kCtx{
       outer.typedefs, outer.unit,
-      SubroutineLocals(
-          item, kOuterLeftToEnumCheck ? DeclaredLocals{} : outer.locals)};
+      SubroutineLocals(item,
+                       kOuterLeftToEnumCheck ? DeclaredLocals{} : outer.locals),
+      kOuterLeftToEnumCheck};
   for (auto* s : item->func_body_stmts) {
     CheckValueReturningFuncReturn(s, item->name, kRet, kCtx, diag);
   }

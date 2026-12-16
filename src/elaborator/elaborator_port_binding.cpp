@@ -264,7 +264,10 @@ static void CheckExplicitConnAssignCompatible(
   port_dt.kind = port_kind;
   DataType sig_dt{};
   sig_dt.kind = sig_kind;
-  if (!IsAssignmentCompatible(sig_dt, port_dt)) {
+  const bool kOutput = port.direction == Direction::kOutput;
+  const DataType& source = kOutput ? port_dt : sig_dt;
+  const DataType& sink = kOutput ? sig_dt : port_dt;
+  if (!IsAssignmentCompatible(source, sink)) {
     ctx.diag.Error(ctx.item->loc,
                    std::format("port connection type is not assignment "
                                "compatible with port '{}'",

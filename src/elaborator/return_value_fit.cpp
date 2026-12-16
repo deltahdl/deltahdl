@@ -126,7 +126,8 @@ void ForEachChildInScope(
     const Stmt* s, const ReturnCtx& ctx,
     const std::function<void(const Stmt*, const ReturnCtx&)>& visit) {
   const bool kOpens = OpensScope(s);
-  ReturnCtx scope_ctx{ctx.typedefs, ctx.unit, {}};
+  ReturnCtx scope_ctx{
+      ctx.typedefs, ctx.unit, {}, ctx.literals_left_to_enum_check};
   if (kOpens) {
     scope_ctx.locals = ctx.locals;
     EnterScopeLocals(s, scope_ctx.locals);
@@ -142,6 +143,7 @@ CheckedType CheckedTypeOfValue(const Expr* e, const ReturnCtx& ctx) {
       return CheckedType{};
     return CheckedTypeOf(*it->second.type, ctx);
   }
+  if (ctx.literals_left_to_enum_check) return CheckedType{};
   CheckedType out;
   out.type.kind = ObviousLiteralKind(e);
   out.is_string_literal = e->kind == ExprKind::kStringLiteral;
