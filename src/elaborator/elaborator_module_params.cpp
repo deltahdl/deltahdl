@@ -572,6 +572,7 @@ void Elaborator::ElaborateParamPortList(const ModuleDecl* decl,
     pd.value_has_xz = ParamValueHoldsXZ(
         pd, param_type, *mod, {gen_prefix_scopes_, RegisteredGenPrefixes()},
         {unit_, typedefs_});
+    final_param_values_.Give(current_inst_path_, pd);
     mod->params.push_back(pd);
   }
 }

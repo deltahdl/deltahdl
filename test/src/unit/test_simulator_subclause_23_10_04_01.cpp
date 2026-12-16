@@ -1,8 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <format>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -115,6 +118,184 @@ TEST(DeferredDefparam, TargetNamedFromASeparateTopModule) {
                               f),
             "top.m.g.l Q 7\n");
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+struct JudgedValue {
+  std::string_view body;
+  int legal;
+  int illegal;
+  std::string_view message;
+  std::string_view subclause;
+};
+
+constexpr JudgedValue kJudgedValues[] = {
+    {"logic v [N];", 4, 0,
+     "unpacked dimension size shall be a positive integer", "7.4.2"},
+    {"logic v [N];", 4, -2,
+     "unpacked dimension size shall be a positive integer", "7.4.2"},
+    {"logic [7:0] v = {N{2'b10}};", 4, -1,
+     "replication multiplier shall not be negative", "11.4.12.1"},
+    {"logic [7:0] v = {N{2'b10}};", 4, 0,
+     "a zero replication needs a positive-size operand beside it in the same "
+     "concatenation",
+     "11.4.12.1"},
+    {"int q [$:N];", 4, -1, "queue bound must be a positive integer", "7.10"},
+    {"logic [7:0] v = {<<N{8'hA5}};", 4, 0,
+     "streaming slice_size shall be a positive constant", "11.4.14.2"},
+    {"int a [4]; int b [N]; initial a = b;", 4, 3,
+     "array size mismatch: 'a' has 4 elements but 'b' has 3", "7.6"}};
+
+constexpr const char* kDefparamPlaces[] = {
+    "module t;\n  d u();\n  defparam u.N = VALUE;\nendmodule\n",
+    "module t;\n  defparam u.N = VALUE;\n  d u();\nendmodule\n",
+    "module t;\n  parameter P = VALUE;\n  d u();\n  defparam u.N = P;\n"
+    "endmodule\n",
+    "module t;\n  d u();\nendmodule\n"
+    "module annotate;\n  defparam t.u.N = VALUE;\nendmodule\n",
+    "module t;\n  if (1) begin : g\n    d u();\n    defparam u.N = VALUE;\n"
+    "  end\nendmodule\n",
+    "module t;\n  d u [2] ();\n  defparam u[0].N = VALUE, u[1].N = VALUE;\n"
+    "endmodule\n",
+    "module m;\n  d u();\nendmodule\n"
+    "module t;\n  m x();\n  defparam x.u.N = VALUE;\nendmodule\n"};
+
+std::string JudgedDesign(std::string_view kind, std::string_view body,
+                         int default_value, std::string_view place, int value) {
+  std::string top(place);
+  for (auto at = top.find("VALUE"); at != std::string::npos;
+       at = top.find("VALUE"))
+    top.replace(at, 5, std::to_string(value));
+  const std::string kKind(kind);
+  return kKind + " d #(parameter int N = " + std::to_string(default_value) +
+         ") ();\n  " + std::string(body) + "\nend" + kKind + "\n" + top;
+}
+
+TEST(FinalParameterValue, ALegalValueADefparamGivesIsNotReported) {
+  for (std::string_view kind : {"module", "interface", "program"}) {
+    for (const JudgedValue& each : kJudgedValues) {
+      for (std::string_view place : kDefparamPlaces) {
+        const std::string kSrc =
+            JudgedDesign(kind, each.body, each.illegal, place, each.legal);
+        SimFixture f;
+        ElaborateSrcAllTops(kSrc, f);
+        EXPECT_FALSE(f.has_errors) << kSrc;
+      }
+    }
+  }
+}
+
+TEST(FinalParameterValue, AnIllegalValueADefparamGivesIsReported) {
+  for (std::string_view kind : {"module", "interface", "program"}) {
+    for (const JudgedValue& each : kJudgedValues) {
+      for (std::string_view place : kDefparamPlaces) {
+        const std::string kSrc =
+            JudgedDesign(kind, each.body, each.legal, place, each.illegal);
+        SimFixture f;
+        ElaborateSrcAllTops(kSrc, f);
+        EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), each.message, 2,
+                                  each.subclause))
+            << kSrc;
+      }
+    }
+  }
+}
+
+struct SizedByDefparams {
+  std::string_view declared;
+  std::string_view body;
+  std::string_view shown;
+};
+
+constexpr SizedByDefparams kElementSizes[] = {
+    {.declared = "int N = 4", .body = "defparam u[0].N = 5;", .shown = "5 4\n"},
+    {.declared = "int N = 4", .body = "defparam u[1].N = 5;", .shown = "4 5\n"},
+    {.declared = "int N = 4",
+     .body = "defparam u[0].N = 5, u[1].N = 6;",
+     .shown = "5 6\n"},
+    {.declared = "int N = 0",
+     .body = "parameter P = 4; defparam u[0].N = P, u[1].N = 4;",
+     .shown = "4 4\n"},
+    {.declared = "int A [2] = '{2, 2}, localparam int N = A[1]",
+     .body = "defparam u[0].A = '{4, 4};",
+     .shown = "4 2\n"},
+    {.declared = "int A [2] = '{2, 2}, localparam int N = A[1]",
+     .body = "defparam u[0].A = '{4, 4}, u[1].A = '{5, 5};",
+     .shown = "4 5\n"}};
+
+std::string SizedModule(std::string_view declared) {
+  return std::format(
+      "module d #(parameter {}) ();\n"
+      "  logic v [N];\n"
+      "  int s = $size(v);\n"
+      "endmodule\n",
+      declared);
+}
+
+TEST(FinalParameterValue, AnElementOfAnInstanceArrayHoldsItsOwn) {
+  for (const SizedByDefparams& each : kElementSizes) {
+    const std::string kSrc = std::format(
+        "{}module t;\n  d u [2] ();\n  {}\n"
+        "  initial #1 $display(\"%0d %0d\", u[0].s, u[1].s);\nendmodule\n",
+        SizedModule(each.declared), each.body);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), each.shown) << kSrc;
+    EXPECT_FALSE(f.has_errors) << kSrc;
+  }
+}
+
+struct BodyShowing {
+  std::string_view body;
+  std::string_view shown;
+};
+
+constexpr BodyShowing kWholeValues[] = {
+    {.body = "d u (); defparam u.A = '{4, 4}; "
+             "initial #1 $display(\"%0d\", u.s);",
+     .shown = "4\n"},
+    {.body = "parameter int K = 4; d u (); defparam u.A = '{K, K}; "
+             "initial #1 $display(\"%0d\", u.s);",
+     .shown = "4\n"},
+    {.body = "parameter int B [2] = '{4, 4}; d u (); defparam u.A = B; "
+             "initial #1 $display(\"%0d\", u.s);",
+     .shown = "4\n"},
+    {.body = "for (genvar i = 3; i < 5; ++i) begin : g d u (); "
+             "defparam u.A = '{i, i}; end "
+             "initial #1 $display(\"%0d %0d\", g[3].u.s, g[4].u.s);",
+     .shown = "3 4\n"},
+    {.body = "m x [2] (); "
+             "initial #1 $display(\"%0d %0d\", x[0].u.s, x[1].u.s);",
+     .shown = "4 4\n"}};
+
+constexpr std::string_view kWriterOfAWholeValue =
+    "module m #(parameter int K = 4) ();\n"
+    "  d u ();\n"
+    "  defparam u.A = '{K, K};\n"
+    "endmodule\n";
+
+TEST(FinalParameterValue, AWholeValueReadsTheNamesOfItsWriter) {
+  for (const BodyShowing& each : kWholeValues) {
+    const std::string kSrc =
+        std::format("{}{}module t;\n  {}\nendmodule\n",
+                    SizedModule("int A [2] = '{0, 0}, localparam int N = A[1]"),
+                    kWriterOfAWholeValue, each.body);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), each.shown) << kSrc;
+    EXPECT_FALSE(f.has_errors) << kSrc;
+  }
+}
+
+TEST(FinalParameterValue, AWholeValueOfEachWriterIsItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                std::format(
+                    "{}{}module t;\n  m x [2] ();\n  defparam x[0].K = 5;\n"
+                    "  initial #1 $display(\"%0d %0d\", x[0].u.s, "
+                    "x[1].u.s);\nendmodule\n",
+                    SizedModule("int A [2] = '{2, 2}, localparam int N = A[1]"),
+                    kWriterOfAWholeValue),
+                f),
+            "5 4\n");
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

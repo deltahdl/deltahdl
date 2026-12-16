@@ -438,6 +438,7 @@ void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {
   pd.value_has_xz = ParamValueHoldsXZ(
       pd, &item->data_type, *mod, {gen_prefix_scopes_, RegisteredGenPrefixes()},
       {unit_, typedefs_});
+  final_param_values_.Give(current_inst_path_, pd);
   mod->params.push_back(pd);
 
   const_names_.insert(item->name);

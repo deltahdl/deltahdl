@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstddef>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -21,6 +22,7 @@ RtlirModule* ElaboratorData::CopyModuleTree(
   if (found != copies.end()) return found->second;
   auto* copy = arena.Create<RtlirModule>(*mod);
   copies[mod] = copy;
+  module_paths_[copy] = std::string(module_paths_[mod]);
   for (auto& child : copy->children) {
     child.resolved = CopyModuleTree(child.resolved, arena, copies);
   }

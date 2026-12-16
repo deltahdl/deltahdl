@@ -494,6 +494,7 @@ RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
   if (!units_.views.empty()) mod->unit_index = static_cast<int>(units_.current);
   InitRtlirModuleHeader(mod, decl, unit_, cu_param_scope_, diag_);
   mod->config = active_config_;
+  module_paths_[mod] = current_inst_path_;
 
   ItemElaborationStateSaver saved_item_state(*this);
   GenerateScopeSaver saved_generate_scope(*this);

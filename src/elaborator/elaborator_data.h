@@ -21,6 +21,7 @@
 #include "elaborator/elaborator_bind_scope.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_scope_rules_names.h"
+#include "elaborator/final_param_values.h"
 #include "elaborator/interconnect_merges.h"
 #include "elaborator/module_scope_names.h"
 #include "elaborator/pending_generate.h"
@@ -333,6 +334,8 @@ class ElaboratorData {
       std::tuple<RtlirModule*, const ModuleItem*, size_t, std::string_view>>
       applied_defparams_;
   std::unordered_set<const RtlirModule*> defparam_resized_modules_;
+  ModulePaths module_paths_;
+  FinalParamValues final_param_values_;
 
   DefparamWriterBlocks defparam_writer_blocks_;
   void IsolateArrayElement(const RtlirModule& parent, RtlirModuleInst& elem,

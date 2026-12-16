@@ -24,6 +24,7 @@
 #include "elaborator/elaborator_node_attributes.h"
 #include "elaborator/elaborator_type_facts.h"
 #include "elaborator/elaborator_validate_classes.h"
+#include "elaborator/final_param_values.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/package_assertion_scope.h"
 #include "elaborator/param_value_assignability.h"
@@ -471,7 +472,22 @@ static void JudgeParamValues(const RtlirDesign& design, DiagEngine& diag) {
   }
 }
 
+void Elaborator::LearnFinalParamValues(
+    const std::vector<ModuleDecl*>& top_decls) {
+  Elaborator first = *this;
+  diag_.PushSuppress();
+  first.ElaborateTopsOnce(top_decls);
+  diag_.PopSuppress();
+  final_param_values_.Learn(first.module_paths_);
+}
+
 RtlirDesign* Elaborator::ElaborateTops(
+    const std::vector<ModuleDecl*>& top_decls) {
+  if (WritesADefparam(*unit_)) LearnFinalParamValues(top_decls);
+  return ElaborateTopsOnce(top_decls);
+}
+
+RtlirDesign* Elaborator::ElaborateTopsOnce(
     const std::vector<ModuleDecl*>& top_decls) {
   auto* design = arena_.Create<RtlirDesign>();
   design->compilation_unit = unit_;
