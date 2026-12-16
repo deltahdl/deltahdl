@@ -1,8 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "fixture_elaborator.h"
+#include "helpers_array_method_places.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -265,6 +270,73 @@ TEST(ArrayMethodElaboration,
                               line, "7.12"))
         << line;
   }
+}
+
+struct ShadowedArray {
+  const char* declaration;
+  std::string_view kind;
+  std::string_view subclause;
+};
+
+constexpr ShadowedArray kShadowedArrays[] = {
+    {.declaration = "int m [2];",
+     .kind = "fixed-size array",
+     .subclause = "7.12"},
+    {.declaration = "int m [];", .kind = "dynamic array", .subclause = "7.5"},
+    {.declaration = "int m [$];", .kind = "queue", .subclause = "7.10.2"},
+    {.declaration = "int m [string];",
+     .kind = "associative array",
+     .subclause = "7.9"}};
+
+std::string InAModule(std::string_view array, std::string_view procedure) {
+  return "class M;\n  function void show(); endfunction\nendclass\n"
+         "module top;\n  " +
+         std::string(array) + "\n  " + std::string(procedure) + "\nendmodule\n";
+}
+
+TEST(ArrayMethodValidation, ABlocksOwnHandleIsNotTheModulesArray) {
+  constexpr const char* kProcedures[] = {
+      "initial begin automatic M m = new; m.show(); end",
+      "initial fork automatic M m = new; m.show(); join",
+      "initial begin automatic M m = new; begin m.show(); end end",
+      "initial begin begin automatic M m = new; m.show(); end end"};
+  for (const ShadowedArray& array : kShadowedArrays) {
+    for (const char* procedure : kProcedures) {
+      const std::string kSource = InAModule(array.declaration, procedure);
+      EXPECT_TRUE(ElabOk(kSource)) << kSource;
+    }
+  }
+}
+
+TEST(ArrayMethodValidation, AfterABlockEndsItsNameIsTheModulesArrayAgain) {
+  for (const ShadowedArray& array : kShadowedArrays) {
+    const std::string kSource = InAModule(
+        array.declaration,
+        "initial begin\n    begin automatic M m = new; m.show(); end\n"
+        "    m.show();\n  end");
+    ElabFixture f;
+    ElaborateSrc(kSource, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "'show' is not a built-in method of the " +
+                                  std::string(array.kind) + " 'm'",
+                              8, array.subclause))
+        << kSource;
+  }
+}
+
+TEST(ArrayMethodValidation, ABlocksOwnArrayIsJudgedByItsOwnKind) {
+  EXPECT_TRUE(ElabOk(InAModule(
+      "int m [2];", "initial begin automatic int m [$]; m.push_back(1); end")));
+  ElabFixture f;
+  ElaborateSrc(InAModule("int m [string];",
+                         "initial begin automatic string s; automatic int m "
+                         "[int]; void'(m.first(s)); end"),
+               f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "traversal method 'first' argument is not "
+                            "assignment compatible with the index type",
+                            6, "7.9.8"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
 }  // namespace
