@@ -361,4 +361,31 @@ TEST(DpiSizedArrayElements, EachIsLaidOutAsItsTableType) {
                                     1, sv_x, sv_z, sv_1}));
 }
 
+void ChangeIntegers(const svOpenArrayHandle in, const svOpenArrayHandle out) {
+  for (int i = svLow(in, 1); i <= svHigh(in, 1); ++i) {
+    svLogicVecVal v[1] = {{0, 0}};
+    svGetLogicArrElem1VecVal(v, in, i);
+    SeeInC({v[0].aval, v[0].bval});
+    v[0].aval ^= 1U;
+    svPutLogicArrElem1VecVal(out, v, i);
+  }
+}
+
+TEST(DpiOpenArrayElements, IntegersAreReachedAsCanonicalElements) {
+  SimFixture f;
+  RunModuleWithC(
+      "  import \"DPI-C\" function void change(input integer i [],\n"
+      "      output integer o []);\n"
+      "  integer i [3:4], o [3:4];\n"
+      "  bit ok;\n"
+      "  initial begin\n"
+      "    i[3] = -7; i[4] = 32'h0000_00zx;\n"
+      "    change(i, o);\n"
+      "    ok = o[3] === -8 && o[4] === {24'b0, 8'bzzzz_xxxz};\n"
+      "  end\n",
+      f, {{"change", CAddress(&ChangeIntegers)}}, "annex_h_07_03_integers");
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{0xFFFFFFF9LL, 0, 0x0F, 0xFF}));
+  EXPECT_EQ(DesignValue(f, "ok"), 1U);
+}
+
 }  // namespace

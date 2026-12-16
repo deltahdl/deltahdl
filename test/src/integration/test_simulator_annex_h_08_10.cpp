@@ -220,4 +220,32 @@ TEST(DpiStringArguments, DISABLED_AnInoutAnExportLeavesKeepsCsOwnPointer) {
   EXPECT_EQ(SeenInC().back(), 1);
 }
 
+const char* NextLabel() {
+  static char buffer[8];
+  static char last = '0';
+  ++last;
+  buffer[0] = 'n';
+  buffer[1] = last;
+  buffer[2] = '\0';
+  return buffer;
+}
+
+void GiveLabel(const char** s) { *s = NextLabel(); }
+
+TEST(DpiStringArguments, SystemVerilogKeepsItsOwnCopyOfAStringCChangesLater) {
+  SimFixture f;
+  RunModuleWithC(
+      "  import \"DPI-C\" function void give(output string s);\n"
+      "  import \"DPI-C\" function string next();\n"
+      "  string a, b, c;\n"
+      "  bit ok;\n"
+      "  initial begin\n"
+      "    give(a); b = next(); c = next();\n"
+      "    ok = a == \"n1\" && b == \"n2\" && c == \"n3\";\n"
+      "  end\n",
+      f, {{"give", CAddress(&GiveLabel)}, {"next", CAddress(&NextLabel)}},
+      "annex_h_08_10_copies");
+  EXPECT_EQ(DesignValue(f, "ok"), 1U);
+}
+
 }  // namespace

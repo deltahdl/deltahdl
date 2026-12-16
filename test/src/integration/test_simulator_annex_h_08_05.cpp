@@ -113,4 +113,26 @@ TEST(DpiExportActualAllocation, AnExportWritesALogicOutputAndPackedInouts) {
                                                0x40, 0xE, 0x8, 0, 2}));
 }
 
+void AllocateATimeInout() {
+  auto advance = NamedExport<void (*)(svLogicVecVal*)>("advance_time");
+  if (advance == nullptr) return;
+  svLogicVecVal t[2] = {{5, 0}, {1, 0}};
+  advance(t);
+  SeeInC({t[0].aval, t[0].bval, t[1].aval, t[1].bval});
+}
+
+TEST(DpiExportActualAllocation, AnExportReadsAndWritesATimeInout) {
+  SimFixture f;
+  RunModuleWithC(
+      "  export \"DPI-C\" function advance_time;\n"
+      "  import \"DPI-C\" context function void time_inout();\n"
+      "  function void advance_time(inout time t);\n"
+      "    t = t + 64'h1_0000_0001;\n"
+      "  endfunction\n"
+      "  initial time_inout();\n",
+      f, {{"time_inout", CAddress(&AllocateATimeInout)}},
+      "annex_h_08_05_time_inout");
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{6, 0, 2, 0}));
+}
+
 }  // namespace

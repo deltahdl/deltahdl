@@ -139,4 +139,30 @@ TEST(DpiStringMembers, AnExportTakesAndGivesAStringMember) {
   EXPECT_EQ(SeenInC(), (std::vector<long long>{6, 1, 9}));
 }
 
+void LendNamedRecord() {
+  auto rename = NamedExport<void (*)(const NamedRecord*)>("rename_input");
+  if (rename == nullptr) return;
+  char text[] = "given";
+  const NamedRecord kLent = {text, 3};
+  rename(&kLent);
+  SeeInC({Matches(text, "given"), kLent.name == text});
+}
+
+TEST(DpiStringMembers, AnExportLeavesTheCharactersOfAnInputMemberUnmodified) {
+  SimFixture f;
+  RunModuleWithC(
+      "  typedef struct { string name; int n; } named;\n"
+      "  export \"DPI-C\" function rename_input;\n"
+      "  import \"DPI-C\" context function void lend();\n"
+      "  bit ok;\n"
+      "  function void rename_input(input named r);\n"
+      "    ok = r.name == \"given\" && r.n == 3;\n"
+      "    r.name = \"other\";\n"
+      "  endfunction\n"
+      "  initial lend();\n",
+      f, {{"lend", CAddress(&LendNamedRecord)}}, "annex_h_08_10_01_lent");
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{1, 1}));
+  EXPECT_EQ(DesignValue(f, "ok"), 1U);
+}
+
 }  // namespace

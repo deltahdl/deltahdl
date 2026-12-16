@@ -140,4 +140,41 @@ TEST(DpiMultidimensionalArrays, AnExportTakesMoreThanOneDimension) {
   EXPECT_EQ(SeenInC(), (std::vector<long long>{1, 2, 11, 12}));
 }
 
+void SeeTwoPackedChunks(const svBitVecVal* v) { SeeInC({v[0], v[1]}); }
+
+TEST(DpiMultidimensionalArrays, ThreePackedDimensionsAreOneLinearizedVector) {
+  SimFixture f;
+  RunModuleWithC(
+      "  import \"DPI-C\" function void see(input bit [1:0][3:0][7:0] v);\n"
+      "  bit [1:0][3:0][7:0] v;\n"
+      "  initial begin\n"
+      "    v[0][0][0] = 1; v[0][1][3] = 1; v[1][2][1] = 1;\n"
+      "    see(v);\n"
+      "  end\n",
+      f, {{"see", CAddress(&SeeTwoPackedChunks)}}, "annex_h_11_02_packed");
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{0x801, 0x20000}));
+}
+
+void ChangeVectors(svBitVecVal (*v)[2]) {
+  SeeInC({v[0][0], v[0][1] & 0xFFFFU, v[1][0], v[1][1] & 0xFFFFU});
+  v[0][1] += 0x10;
+  v[1][0] += 0x10;
+}
+
+TEST(DpiMultidimensionalArrays, AnInoutArrayOfVectorsIsReadAndWritten) {
+  SimFixture f;
+  RunModuleWithC(
+      "  import \"DPI-C\" function void change(inout bit [47:0] b [2]);\n"
+      "  bit [47:0] b [2];\n"
+      "  bit ok;\n"
+      "  initial begin\n"
+      "    b[0] = 48'h0001_00000002; b[1] = 48'h0003_00000004;\n"
+      "    change(b);\n"
+      "    ok = b[0] == 48'h0011_00000002 && b[1] == 48'h0003_00000014;\n"
+      "  end\n",
+      f, {{"change", CAddress(&ChangeVectors)}}, "annex_h_11_02_vectors");
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{2, 1, 4, 3}));
+  EXPECT_EQ(DesignValue(f, "ok"), 1U);
+}
+
 }  // namespace

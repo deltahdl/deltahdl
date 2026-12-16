@@ -89,4 +89,26 @@ TEST(DpiTwoStateArguments, AVectorOfAnyWidthBindsToEachCCompatibleFormal) {
             (std::vector<long long>{0x1F, 0x8001, 0x2000000000003LL}));
 }
 
+void SeeTwoLongsAndFourChunks(unsigned long long a, unsigned long long b,
+                              const svBitVecVal* v) {
+  SeeInC({static_cast<long long>(a), static_cast<long long>(b), v[0], v[1],
+          v[2], v[3]});
+}
+
+TEST(DpiTwoStateArguments, VectorsOfMoreThanOneChunkArriveWhole) {
+  SimFixture f;
+  RunModuleWithC(
+      "  import \"DPI-C\" function void see(input longint unsigned a,\n"
+      "      input longint unsigned b, input bit [127:0] v);\n"
+      "  bit [32:0] a = 33'h1_8000_0001;\n"
+      "  bit [63:0] b = 64'h7000_0000_0000_0001;\n"
+      "  bit [127:0] v = 128'h80000004_00000003_00000002_00000001;\n"
+      "  initial see(a, b, v);\n",
+      f, {{"see", CAddress(&SeeTwoLongsAndFourChunks)}},
+      "annex_h_11_01_chunks");
+  EXPECT_EQ(SeenInC(),
+            (std::vector<long long>{0x180000001LL, 0x7000000000000001LL, 1, 2,
+                                    3, 0x80000004LL}));
+}
+
 }  // namespace

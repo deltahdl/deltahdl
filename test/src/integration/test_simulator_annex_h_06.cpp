@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <vector>
 
 #include "fixture_simulator.h"
 #include "helpers_dpi_c_binding.h"
@@ -426,6 +427,20 @@ TEST(DpiRandomQualifiers, ARandcPropertyWrittenByAnImportStaysRandomCyclic) {
       f);
   EXPECT_EQ(DesignValue(f, "out"), 6U);
   EXPECT_EQ(DesignValue(f, "seen"), 255U);
+}
+
+void SeeTwoChunks(const svBitVecVal* v) { SeeInC({v[0], v[1] & 1U}); }
+
+TEST(DpiCallSiteCoercion, AnActualIsExtendedIntoASecondChunk) {
+  SimFixture f;
+  RunModuleWithC(
+      "  import \"DPI-C\" function void see(input bit [32:0] v);\n"
+      "  bit [31:0] narrow = 32'h8000_0001;\n"
+      "  bit [32:0] wide = 33'h1_8000_0001;\n"
+      "  initial begin see(narrow); see(wide); end\n",
+      f, {{"see", CAddress(&SeeTwoChunks)}}, "annex_h_06_second_chunk");
+  EXPECT_EQ(SeenInC(),
+            (std::vector<long long>{0x80000001LL, 0, 0x80000001LL, 1}));
 }
 
 }  // namespace

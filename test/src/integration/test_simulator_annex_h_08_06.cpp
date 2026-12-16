@@ -189,4 +189,35 @@ TEST(DpiOpenArrayArguments, AnInoutOpenArrayIsReadAndWrittenThroughItsHandle) {
   EXPECT_EQ(DesignValue(f, "ok2"), 1U);
 }
 
+struct Pair {
+  int a;
+  int b;
+};
+
+void ChangePairs(svOpenArrayHandle h) {
+  for (int i = svLow(h, 1); i <= svHigh(h, 1); ++i) {
+    Pair* p = static_cast<Pair*>(svGetArrElemPtr1(h, i));
+    SeeInC({p->a, p->b});
+    p->a += 100;
+    p->b *= 2;
+  }
+}
+
+TEST(DpiOpenArrayArguments, AnInoutOpenArrayOfStructsIsCopiedInAndOut) {
+  SimFixture f;
+  RunModuleWithC(
+      "  typedef struct { int a; int b; } pair;\n"
+      "  import \"DPI-C\" function void change(inout pair v []);\n"
+      "  pair v [2:3];\n"
+      "  bit ok;\n"
+      "  initial begin\n"
+      "    v[2].a = 1; v[2].b = 2; v[3].a = 3; v[3].b = 4;\n"
+      "    change(v);\n"
+      "    ok = v[2].a == 101 && v[2].b == 4 && v[3].a == 103 && v[3].b == 8;\n"
+      "  end\n",
+      f, {{"change", CAddress(&ChangePairs)}}, "annex_h_08_06_structs");
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{1, 2, 3, 4}));
+  EXPECT_EQ(DesignValue(f, "ok"), 1U);
+}
+
 }  // namespace

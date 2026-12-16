@@ -49,4 +49,19 @@ TEST(ActualRepresentation, DISABLED_ADesignsArrayOfIntsHasAnAddress) {
   EXPECT_EQ(SeenInC(), (std::vector<long long>{10, 30, 12}));
 }
 
+void SeeScalarElement(svOpenArrayHandle h) {
+  SeeInC({svGetArrElemPtr1(h, 1) == nullptr, svGetBitArrElem1(h, 0),
+          svGetBitArrElem1(h, 1)});
+}
+
+TEST(ActualRepresentation, ADesignsScalarsAreReachedWithoutAnAddress) {
+  SimFixture f;
+  RunModuleWithC(
+      "  import \"DPI-C\" function void see(input bit b []);\n"
+      "  bit v [0:1];\n"
+      "  initial begin v[1] = 1; see(v); end\n",
+      f, {{"see", CAddress(&SeeScalarElement)}}, "annex_h_12_04_scalars");
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{1, 0, 1}));
+}
+
 }  // namespace

@@ -269,4 +269,15 @@ TEST(DpiImportResultSpelling, AResultOfSigningAndARangeIsRefused) {
   ExpectTheOnlyReport(ImportWithResult("signed [7:0]"), kNoDataType);
 }
 
+TEST(FunctionDeclParsing, DpiImportFunctionEventResultRejected) {
+  auto r = Parse(
+      "module m;\n"
+      "  import \"DPI-C\" function event wake();\n"
+      "endmodule\n");
+  ASSERT_NE(r.cu, nullptr);
+  EXPECT_TRUE(ReportedError(
+      r.diags, "result type is not permitted for a DPI imported function", 2,
+      "35.5.5"));
+}
+
 }  // namespace

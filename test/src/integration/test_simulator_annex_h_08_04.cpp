@@ -183,4 +183,22 @@ TEST(DpiPassingByReference, CPassesItsOwnFormalsOnToExports) {
   EXPECT_EQ(DesignValue(f, "ok_io"), 1U);
 }
 
+void SeeRegAndGiveRegs(const svLogicVecVal* in, svLogicVecVal* out) {
+  SeeInC({in[0].aval & 0xFU, in[0].bval & 0xFU});
+  out[0] = {0xAU, 0x3U};
+}
+
+TEST(DpiPassingByReference, APackedRegCrossesAsAFourStateChunk) {
+  SimFixture f;
+  RunModuleWithC(
+      "  import \"DPI-C\" function void regs(input reg [3:0] i,\n"
+      "      output reg [3:0] o);\n"
+      "  reg [3:0] i = 4'b10xz, o;\n"
+      "  bit ok;\n"
+      "  initial begin regs(i, o); ok = o === 4'b10xz; end\n",
+      f, {{"regs", CAddress(&SeeRegAndGiveRegs)}}, "annex_h_08_04_reg");
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{0xA, 3}));
+  EXPECT_EQ(DesignValue(f, "ok"), 1U);
+}
+
 }  // namespace

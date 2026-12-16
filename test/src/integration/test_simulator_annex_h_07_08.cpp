@@ -8,6 +8,7 @@
 
 #include "fixture_simulator.h"
 #include "helpers_dpi_c_binding.h"
+#include "simulator/svdpi.h"
 
 using namespace delta;
 
@@ -355,6 +356,55 @@ TEST(DpiNestedAggregates, IntegerMembersArePaddedAsTheCCompilerPadsThem) {
       f);
   EXPECT_EQ(SeenInC(),
             (std::vector<long long>{9, -300, -4, -5000000000LL, 12}));
+}
+
+struct FourStateRecord {
+  svLogicVecVal nibble[1];
+  svBit flag;
+  svLogicVecVal whole[1];
+  int number;
+  svLogic state;
+};
+
+void SeeFourStateRecord(const FourStateRecord* r) {
+  SeeInC({r->nibble[0].aval & 0xFU, r->nibble[0].bval & 0xFU, r->flag,
+          r->whole[0].aval, r->whole[0].bval, r->number, r->state});
+}
+
+void GiveFourStateRecord(FourStateRecord* r) {
+  r->nibble[0] = {0x5, 0x8};
+  r->flag = 1;
+  r->whole[0] = {41, 0};
+  r->number = -3;
+  r->state = sv_x;
+}
+
+TEST(DpiUnpackedAggregates, FourStateAndScalarMembersCrossBothWays) {
+  SimFixture f;
+  RunModuleWithC(
+      "  typedef struct {\n"
+      "    logic [3:0] nibble; bit flag; integer whole; int number;\n"
+      "    logic state;\n"
+      "  } record;\n"
+      "  import \"DPI-C\" function void see(input record r);\n"
+      "  import \"DPI-C\" function void give(output record r);\n"
+      "  record r, o;\n"
+      "  bit ok;\n"
+      "  initial begin\n"
+      "    r.nibble = 4'b10xz; r.flag = 1; r.whole = -7; r.number = 77;\n"
+      "    r.state = 1'bz;\n"
+      "    see(r);\n"
+      "    give(o);\n"
+      "    ok = o.nibble === 4'bz101 && o.flag && o.whole === 41 &&\n"
+      "         o.number == -3 && o.state === 1'bx;\n"
+      "  end\n",
+      f,
+      {{"see", CAddress(&SeeFourStateRecord)},
+       {"give", CAddress(&GiveFourStateRecord)}},
+      "annex_h_07_08_four_state");
+  EXPECT_EQ(SeenInC(),
+            (std::vector<long long>{0xA, 3, 1, 0xFFFFFFF9LL, 0, 77, sv_z}));
+  EXPECT_EQ(DesignValue(f, "ok"), 1U);
 }
 
 }  // namespace

@@ -243,4 +243,49 @@ TEST(DpiFormalTypesInADesign,
   EXPECT_EQ(DesignValue(f, "p[0]"), 7U);
 }
 
+void SeeMixedDimensions(const svOpenArrayHandle h) {
+  SeeInC({svLeft(h, 1), svRight(h, 1), svLeft(h, 2), svRight(h, 2)});
+  for (int i = svLow(h, 1); i <= svHigh(h, 1); ++i) {
+    for (int j = svLow(h, 2); j <= svHigh(h, 2); ++j) {
+      SeeInC({*static_cast<int*>(svGetArrElemPtr2(h, i, j))});
+    }
+  }
+}
+
+TEST(DpiFormalTypesInADesign, ASizedDimensionStandsBesideAnUnsizedOne) {
+  SimFixture f;
+  RunModuleWithC(
+      "  import \"DPI-C\" function void see(input int a [0:1][]);\n"
+      "  int v [0:1][3:1];\n"
+      "  initial begin\n"
+      "    foreach (v[i, j]) v[i][j] = i * 10 + j;\n"
+      "    see(v);\n"
+      "  end\n",
+      f, {{"see", CAddress(&SeeMixedDimensions)}}, "annex_h_06_01_mixed");
+  EXPECT_EQ(SeenInC(),
+            (std::vector<long long>{0, 1, 3, 1, 1, 2, 3, 11, 12, 13}));
+}
+
+void SeePackedElements(const svOpenArrayHandle h) {
+  SeeInC({svLeft(h, 0), svRight(h, 0), svLeft(h, 1), svRight(h, 1)});
+  for (int i = svLow(h, 1); i <= svHigh(h, 1); ++i) {
+    svBitVecVal v[1] = {0};
+    svGetBitArrElem1VecVal(v, h, i);
+    SeeInC({v[0] & 0xFFU});
+  }
+}
+
+TEST(DpiFormalTypesInADesign, ASizedPackedPartIsReadByItsNormalizedRange) {
+  SimFixture f;
+  RunModuleWithC(
+      "  import \"DPI-C\" function void see(input bit [15:8] b []);\n"
+      "  bit [15:8] v [3:5];\n"
+      "  initial begin\n"
+      "    v[3] = 8'h11; v[4] = 8'h22; v[5] = 8'h83;\n"
+      "    see(v);\n"
+      "  end\n",
+      f, {{"see", CAddress(&SeePackedElements)}}, "annex_h_06_01_packed_part");
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{7, 0, 3, 5, 0x11, 0x22, 0x83}));
+}
+
 }  // namespace
