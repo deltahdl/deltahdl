@@ -35,6 +35,8 @@ DataTypeKind ObviousLiteralKind(const Expr* e) {
       return DataTypeKind::kInt;
     case ExprKind::kTimeLiteral:
       return DataTypeKind::kTime;
+    case ExprKind::kUnbasedUnsizedLiteral:
+      return DataTypeKind::kLogic;
     default:
       return DataTypeKind::kImplicit;
   }

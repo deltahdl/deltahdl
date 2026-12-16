@@ -760,4 +760,34 @@ TEST(JumpStatementElaboration, AReturnWithAValueFromAValuedFunctionIsAccepted) {
   ExpectAcceptedIn(kValueFunctionPlaces, "return 1;");
 }
 
+TEST(JumpStatementElaboration, AnUnbasedLiteralFitsNoTypeThatTakesNoNumber) {
+  const std::string kHead =
+      "module m;\n  class A; endclass\n  typedef string s_t;\n"
+      "  typedef struct { int a; int b; } u_t;\n"
+      "  typedef struct packed { logic a; logic b; } p_t;\n"
+      "  function automatic ";
+  for (const char* value : {"'0", "'1", "'x", "'z"}) {
+    const std::string kTail = " g();\n    return " + std::string(value) +
+                              ";\n  endfunction\nendmodule\n";
+    const auto kSource = [&](const char* type) {
+      return std::string(kHead).append(type).append(kTail);
+    };
+    for (const char* type : {"A", "string", "s_t", "chandle", "event", "u_t"}) {
+      ElabFixture f;
+      ElaborateSrc(kSource(type), f);
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                                "return expression in function 'g' is not "
+                                "assignment-compatible",
+                                7, "12.8"))
+          << type << " " << value;
+      EXPECT_EQ(f.diag.ErrorCount(), 1u) << type << " " << value;
+    }
+    for (const char* type : {"int", "logic [7:0]", "real", "p_t"}) {
+      ElabFixture f;
+      ElaborateSrc(kSource(type), f);
+      EXPECT_FALSE(f.has_errors) << type << " " << value;
+    }
+  }
+}
+
 }  // namespace

@@ -760,7 +760,7 @@ TEST(Elaboration, EnumFunctionReturnWithoutCastIsReported) {
 }
 
 TEST(Elaboration, EachLiteralReturnedFromAnEnumFunctionIsReportedOnce) {
-  for (const char* value : {"1", "1.5", "2ns", "\"a\""}) {
+  for (const char* value : {"1", "'1", "1.5", "2ns", "\"a\""}) {
     const std::string kFunction =
         "  typedef enum {A, B} e_t;\n  function e_t g();\n    return " +
         std::string(value) + ";\n  endfunction\n";
