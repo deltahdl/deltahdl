@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -16,11 +17,6 @@ struct ModuleItem;
 
 enum class ValueKind : uint8_t { kUnknown, kIntegral, kReal, kString, kOther };
 
-struct ValueIterator {
-  std::string_view name;
-  const ElaboratorData::VarArrayInfo* array = nullptr;
-};
-
 struct ValueScope {
   const std::unordered_map<std::string_view, DataTypeKind>& var_types;
   const std::unordered_map<std::string_view, std::string_view>& var_named_types;
@@ -29,12 +25,19 @@ struct ValueScope {
   const std::unordered_map<std::string_view, const ModuleItem*>& functions;
   const TypedefMap& typedefs;
   const std::unordered_set<std::string_view>& class_names;
-  ValueIterator iterator = {};
   const std::unordered_map<std::string_view, const DataType*>* root_types =
       nullptr;
 };
 
 ValueKind KindOfTypeKind(DataTypeKind kind);
+
+using LeafKind = std::function<ValueKind(const Expr&)>;
+
+ValueKind KindOfOperands(const Expr* e, const LeafKind& leaf);
+
+std::string_view CastTypeName(const Expr& cast);
+
+ValueKind KindOfStringMethod(std::string_view method);
 
 ValueKind KindOfValue(const Expr* e, const ValueScope& scope);
 

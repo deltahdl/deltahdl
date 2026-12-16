@@ -58,11 +58,23 @@ FoundItem ImportedItem(const CompilationUnit& unit,
   return found;
 }
 
+bool ClassHidesTypedef(const CompilationUnit& unit, const TypeSite& site,
+                       ModuleItemKind kind, std::string_view name) {
+  if (kind != ModuleItemKind::kTypedef) return false;
+  constexpr ModuleItemKind kClass = ModuleItemKind::kClassDecl;
+  return ItemBefore(site, kClass, name).item != nullptr ||
+         ImportedItem(unit, *site.items, site.end, kClass, name).item !=
+             nullptr;
+}
+
 FoundItem SiteItem(const CompilationUnit& unit, const TypeSite& site,
                    ModuleItemKind kind, std::string_view name) {
   FoundItem found = ItemBefore(site, kind, name);
   if (found.item == nullptr) {
     found = ImportedItem(unit, *site.items, site.end, kind, name);
+  }
+  if (found.item == nullptr && ClassHidesTypedef(unit, site, kind, name)) {
+    return found;
   }
   if (found.item == nullptr && site.outer != nullptr) {
     return SiteItem(unit, *site.outer, kind, name);

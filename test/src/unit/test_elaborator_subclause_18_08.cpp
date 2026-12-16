@@ -853,4 +853,9 @@ TEST(RandModeNamedVariable, AQueryOnOneStructureMemberAccepted) {
                                "r = p.s.a.rand_mode();")));
 }
 
+TEST(RandModeNamedVariable, AWholeRandcArrayAccepted) {
+  EXPECT_TRUE(
+      ElabOk(PacketUse("  randc bit [3:0] rc[2];\n", "p.rc.rand_mode(0);")));
+}
+
 }  // namespace

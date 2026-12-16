@@ -803,7 +803,9 @@ ScopedValue ValueScopes::ValueOf(const Expr& e, const NameScope& scope) const {
 void ValueScopes::DeclareIterator(const Expr& call, const NameScope& scope,
                                   NameScope& with) const {
   const Expr* access = call.kind == ExprKind::kCall ? call.lhs : &call;
-  for (const Expr* arg : call.args) DeclareOther(arg->text, with);
+  for (const Expr* arg : call.args) {
+    if (arg != nullptr) DeclareOther(arg->text, with);
+  }
   if (access->kind != ExprKind::kMemberAccess) return;
   ValueSymbol symbol;
   symbol.kind = SymbolKind::kValue;
@@ -811,9 +813,9 @@ void ValueScopes::DeclareIterator(const Expr& call, const NameScope& scope,
   if (symbol.value.dims == 0) return;
   --symbol.value.dims;
   symbol.value.iterator = true;
-  const std::string_view kName =
-      call.args.empty() ? std::string_view("item") : call.args[0]->text;
-  with.names.insert_or_assign(kName, symbol);
+  const bool kNamed = !call.args.empty() && call.args[0] != nullptr;
+  with.names.insert_or_assign(
+      kNamed ? call.args[0]->text : std::string_view("item"), symbol);
 }
 
 }  // namespace delta

@@ -104,13 +104,7 @@ ValueKind KindOfTypeName(std::string_view name, const ValueScope& scope) {
   return KindOfType(it->second, scope);
 }
 
-bool IsIterator(std::string_view name, const ValueScope& scope) {
-  return !name.empty() && name == scope.iterator.name;
-}
-
 ValueKind KindOfVariable(std::string_view name, const ValueScope& scope) {
-  if (IsIterator(name, scope))
-    return KindOfElement(*scope.iterator.array, scope);
   if (scope.arrays.count(name) != 0) return ValueKind::kOther;
   auto named = scope.var_named_types.find(name);
   if (named != scope.var_named_types.end()) {
@@ -153,7 +147,6 @@ const DataType* RootTypeOfAccess(const Expr* e, const ValueScope& scope) {
 
 const DataType* DeclaredTypeOfName(std::string_view name,
                                    const ValueScope& scope) {
-  if (IsIterator(name, scope)) return scope.iterator.array->elem_data_type;
   auto named = scope.var_named_types.find(name);
   if (named == scope.var_named_types.end()) {
     return RootTypeOfName(name, scope);
@@ -234,19 +227,21 @@ ValueKind KindOfSelect(const Expr* e, const ValueScope& scope) {
                                 : ValueKind::kIntegral;
 }
 
-ValueKind KindOfCast(const Expr* e, const ValueScope& scope) {
-  if (e->text == "const") return KindOfValue(e->lhs, scope);
-  std::string_view type = e->text.empty() ? ExprIdent(e->rhs) : e->text;
-  ValueKind keyword = FindKind(kCastKeywords, type);
-  if (keyword != ValueKind::kUnknown) return keyword;
-  ValueKind named = KindOfTypeName(type, scope);
+ValueKind KindOfNamedCast(const Expr* e, const ValueScope& scope) {
+  ValueKind named = KindOfTypeName(CastTypeName(*e), scope);
   return named != ValueKind::kUnknown ? named : ValueKind::kIntegral;
+}
+
+ValueKind KindOfCast(const Expr* e, const LeafKind& leaf) {
+  if (e->text == "const") return KindOfOperands(e->lhs, leaf);
+  ValueKind keyword = FindKind(kCastKeywords, CastTypeName(*e));
+  return keyword != ValueKind::kUnknown ? keyword : leaf(*e);
 }
 
 ValueKind KindOfCall(const Expr* call, const ValueScope& scope) {
   if (call->lhs == nullptr) return ValueKind::kUnknown;
   if (call->lhs->kind == ExprKind::kMemberAccess) {
-    return FindKind(kStringMethods, call->lhs->rhs->text);
+    return KindOfStringMethod(call->lhs->rhs->text);
   }
   auto it = scope.functions.find(ExprIdent(call->lhs));
   const ModuleItem* fn = it != scope.functions.end() ? it->second : nullptr;
@@ -254,29 +249,29 @@ ValueKind KindOfCall(const Expr* call, const ValueScope& scope) {
                        : ValueKind::kUnknown;
 }
 
-ValueKind KindOfBinary(const Expr* e, const ValueScope& scope) {
+ValueKind KindOfBinary(const Expr* e, const LeafKind& leaf) {
   if (std::ranges::find(kArithmeticOps, e->op) == kArithmeticOps.end()) {
     return ValueKind::kIntegral;
   }
-  ValueKind lhs = KindOfValue(e->lhs, scope);
-  ValueKind rhs = KindOfValue(e->rhs, scope);
+  ValueKind lhs = KindOfOperands(e->lhs, leaf);
+  ValueKind rhs = KindOfOperands(e->rhs, leaf);
   return lhs == ValueKind::kReal || rhs == ValueKind::kReal
              ? ValueKind::kReal
              : ValueKind::kIntegral;
 }
 
-ValueKind KindOfUnary(const Expr* e, const ValueScope& scope) {
-  ValueKind operand = KindOfValue(e->lhs, scope);
+ValueKind KindOfUnary(const Expr* e, const LeafKind& leaf) {
+  ValueKind operand = KindOfOperands(e->lhs, leaf);
   if (operand == ValueKind::kUnknown || operand == ValueKind::kReal) {
     return operand;
   }
   return ValueKind::kIntegral;
 }
 
-ValueKind KindOfConcatenation(const Expr* e, const ValueScope& scope) {
+ValueKind KindOfConcatenation(const Expr* e, const LeafKind& leaf) {
   bool all_integral = true;
   for (const Expr* element : e->elements) {
-    ValueKind kind = KindOfValue(element, scope);
+    ValueKind kind = KindOfOperands(element, leaf);
     if (kind == ValueKind::kString) return ValueKind::kString;
     all_integral = all_integral && kind == ValueKind::kIntegral;
   }
@@ -299,31 +294,50 @@ ValueKind KindOfElement(const ElaboratorData::VarArrayInfo& info,
   return KindOfTypeKind(info.elem_type);
 }
 
-ValueKind KindOfValue(const Expr* e, const ValueScope& scope) {
+std::string_view CastTypeName(const Expr& cast) {
+  return cast.text.empty() ? ExprIdent(cast.rhs) : cast.text;
+}
+
+ValueKind KindOfStringMethod(std::string_view method) {
+  return FindKind(kStringMethods, method);
+}
+
+ValueKind KindOfOperands(const Expr* e, const LeafKind& leaf) {
   switch (e->kind) {
     case ExprKind::kIntegerLiteral:
       return ValueKind::kIntegral;
     case ExprKind::kRealLiteral:
       return ValueKind::kReal;
-    case ExprKind::kIdentifier:
-      return KindOfVariable(e->text, scope);
     case ExprKind::kUnary:
-      return KindOfUnary(e, scope);
+      return KindOfUnary(e, leaf);
     case ExprKind::kBinary:
-      return KindOfBinary(e, scope);
-    case ExprKind::kCall:
-      return KindOfCall(e, scope);
-    case ExprKind::kSelect:
-      return KindOfSelect(e, scope);
-    case ExprKind::kMemberAccess:
-      return KindOfMemberSelect(e, scope);
+      return KindOfBinary(e, leaf);
     case ExprKind::kCast:
-      return KindOfCast(e, scope);
+      return KindOfCast(e, leaf);
     case ExprKind::kConcatenation:
-      return KindOfConcatenation(e, scope);
+      return KindOfConcatenation(e, leaf);
     default:
-      return ValueKind::kUnknown;
+      return leaf(*e);
   }
+}
+
+ValueKind KindOfValue(const Expr* e, const ValueScope& scope) {
+  return KindOfOperands(e, [&scope](const Expr& leaf) {
+    switch (leaf.kind) {
+      case ExprKind::kIdentifier:
+        return KindOfVariable(leaf.text, scope);
+      case ExprKind::kCall:
+        return KindOfCall(&leaf, scope);
+      case ExprKind::kSelect:
+        return KindOfSelect(&leaf, scope);
+      case ExprKind::kMemberAccess:
+        return KindOfMemberSelect(&leaf, scope);
+      case ExprKind::kCast:
+        return KindOfNamedCast(&leaf, scope);
+      default:
+        return ValueKind::kUnknown;
+    }
+  });
 }
 
 }  // namespace delta

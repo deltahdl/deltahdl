@@ -39,8 +39,8 @@ static bool IsValidOutputArg(const Expr* e) {
          e->kind == ExprKind::kMemberAccess;
 }
 
-static bool IsArgProvided(const Expr* expr, size_t i, std::string_view name,
-                          size_t positional_count) {
+bool IsArgProvided(const Expr* expr, size_t i, std::string_view name,
+                   size_t positional_count) {
   if (expr->arg_names.empty())
     return (i < expr->args.size()) && (expr->args[i] != nullptr);
   if (i < positional_count) return (expr->args[i] != nullptr);

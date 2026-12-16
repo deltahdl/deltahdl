@@ -230,8 +230,9 @@ TEST(ConstraintElaboration, ParenthesesOnAnInlineNonArrayPrimaryAreErrors) {
 const char* const kNonArrayPrimaries[] = {
     "solve x.size() before y;", "solve f() before y;", "disable soft x.size();",
     "disable soft f();"};
-const char* const kArrayMethodPrimaries[] = {"solve a.size() before y;",
-                                             "disable soft a.size();"};
+const char* const kArrayMethodPrimaries[] = {
+    "solve a.size() before y;", "disable soft a.size();",
+    "solve a.sum() before y;", "solve q.pop_front() before y;"};
 
 void ExpectNoArrayMethodReport(const std::string& src, bool reported,
                                const std::string& item) {
@@ -245,13 +246,13 @@ void ExpectNoArrayMethodReport(const std::string& src, bool reported,
 
 std::string ObjectParenItem(ItemPlace place, const std::string& item) {
   return ItemIn(place,
-                "rand int x, y; rand int a[]; "
+                "rand int x, y; rand int a[]; rand int q[$]; "
                 "function int f(); return 1; endfunction",
                 item);
 }
 
 std::string ScopeParenItem(const std::string& item) {
-  return ScopeItemIn("int x, y; int a[];", "x, y, a", item);
+  return ScopeItemIn("int x, y; int a[]; int q[$];", "x, y, a, q", item);
 }
 
 TEST(ConstraintElaboration,

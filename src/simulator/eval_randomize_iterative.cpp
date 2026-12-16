@@ -419,7 +419,7 @@ std::vector<std::string> ElementNames(std::string_view array,
 
 bool ArgsAreIteratorNames(const Expr* e) {
   return std::all_of(e->args.begin(), e->args.end(), [](const Expr* arg) {
-    return arg != nullptr && arg->kind == ExprKind::kIdentifier;
+    return arg == nullptr || arg->kind == ExprKind::kIdentifier;
   });
 }
 

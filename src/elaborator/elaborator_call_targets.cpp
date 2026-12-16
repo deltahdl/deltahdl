@@ -100,11 +100,11 @@ SitedType DeclaredType(const Expr& root, const DataScope& scope) {
   if (root.kind == ExprKind::kMemberAccess) {
     return HeldPropertyType(root, scope);
   }
-  const DeclaredVar* var = scope.Declared(root.text);
+  const DeclaredVar* var = scope.DeclaredBy(root);
   if (var == nullptr || scope.local_types.contains(var->type->type_name)) {
     return {};
   }
-  return {var->type, scope.SiteOf(*var), var->dims};
+  return {var->type, scope.SiteOf(*var), var->Dims()};
 }
 
 const ClassMember* HandleProperty(const Expr& access, const DataScope& scope) {
@@ -112,7 +112,7 @@ const ClassMember* HandleProperty(const Expr& access, const DataScope& scope) {
       access.lhs->kind != ExprKind::kIdentifier) {
     return nullptr;
   }
-  const DeclaredVar* holder = scope.Declared(access.lhs->text);
+  const DeclaredVar* holder = scope.DeclaredBy(*access.lhs);
   const ClassDecl* cls =
       holder == nullptr ? nullptr : ClassNamed(scope, *holder, 0);
   if (cls == nullptr) return nullptr;
@@ -127,7 +127,7 @@ const ClassMember* HandleProperty(const Expr& access, const DataScope& scope) {
 }
 
 const DeclaredVar* RootVar(const Expr& root, const DataScope& scope) {
-  if (root.kind == ExprKind::kIdentifier) return scope.Declared(root.text);
+  if (root.kind == ExprKind::kIdentifier) return scope.DeclaredBy(root);
   const bool kThis =
       root.kind == ExprKind::kMemberAccess && !root.is_scope_resolution &&
       root.lhs->kind == ExprKind::kIdentifier && root.lhs->text == "this";
@@ -138,7 +138,8 @@ std::string_view VifOf(const Expr& prefix, const DataScope& scope) {
   std::size_t selects = 0;
   const Expr& root = SelectRoot(prefix, selects);
   if (const DeclaredVar* var = RootVar(root, scope)) {
-    return var->dims == selects ? VifInterface(*var->type) : std::string_view();
+    return var->Dims() == selects ? VifInterface(*var->type)
+                                  : std::string_view();
   }
   const ClassMember* property = HandleProperty(root, scope);
   return property != nullptr && property->unpacked_dims.size() == selects
@@ -149,16 +150,15 @@ std::string_view VifOf(const Expr& prefix, const DataScope& scope) {
 const DeclaredVar* OwnProperty(const Expr& root, const DataScope& scope) {
   if (root.kind != ExprKind::kIdentifier) return RootVar(root, scope);
   const DeclaredVar* property = scope.Property(root.text);
-  return property != nullptr && scope.Declared(root.text) == property ? property
-                                                                      : nullptr;
+  return property != nullptr && scope.DeclaredBy(root) == property ? property
+                                                                   : nullptr;
 }
 
 DeclaredVar SelectedProperty(const Expr& root, const DataScope& scope) {
   if (const DeclaredVar* own = OwnProperty(root, scope)) return *own;
   const ClassMember* held = HandleProperty(root, scope);
-  return held == nullptr
-             ? DeclaredVar{}
-             : DeclaredVar{&held->data_type, held->unpacked_dims.size()};
+  return held == nullptr ? DeclaredVar{}
+                         : DeclaredVar{&held->data_type, &held->unpacked_dims};
 }
 
 void ReportUndeclaredMember(const Expr& access, std::string_view rule,
@@ -182,7 +182,7 @@ void ReportPropertyVifSelect(const Expr& select, const DataScope& scope,
       SelectedProperty(SelectRoot(select, selects), scope);
   if (kProperty.type == nullptr ||
       kProperty.type->kind != DataTypeKind::kVirtualInterface ||
-      kProperty.dims + 1 != selects) {
+      kProperty.Dims() + 1 != selects) {
     return;
   }
   diag.Error(select.range.start, "bit-select on virtual interface is illegal",
@@ -233,6 +233,22 @@ void CheckExprCalls(const Expr* expr, const DataScope& scope, DiagEngine& diag,
   });
 }
 
+void DeclareLoopVars(const Stmt& loop, DataScope& scope) {
+  static const DataType kIndex = {};
+  for (std::size_t i = 0; i < loop.for_inits.size(); ++i) {
+    const DataType& type = loop.for_init_types[i];
+    if (type.kind == DataTypeKind::kImplicit) continue;
+    scope.blocks.emplace_back(
+        loop.for_inits[i]->lhs->text,
+        DeclaredVar{&type, nullptr, scope.local_sites.Innermost()});
+  }
+  for (const std::string_view kName : loop.foreach_vars) {
+    if (!kName.empty()) {
+      scope.blocks.emplace_back(kName, DeclaredVar{&kIndex, nullptr, nullptr});
+    }
+  }
+}
+
 void CheckStmtCalls(const Stmt* stmt, DataScope& scope, DiagEngine& diag) {
   if (stmt == nullptr) return;
   const std::size_t kOuter = scope.blocks.size();
@@ -245,18 +261,21 @@ void CheckStmtCalls(const Stmt* stmt, DataScope& scope, DiagEngine& diag) {
       if (item->kind == StmtKind::kVarDecl) {
         scope.blocks.emplace_back(
             item->var_name,
-            DeclaredVar{&item->var_decl_type, item->var_unpacked_dims.size(),
+            DeclaredVar{&item->var_decl_type, &item->var_unpacked_dims,
                         scope.local_sites.Innermost()});
       }
     }
   }
-  if (stmt->kind == StmtKind::kExprStmt) {
+  DeclareLoopVars(*stmt, scope);
+  if (stmt->kind == StmtKind::kExprStmt && !scope.array_methods_only) {
     ReportStatementCall(*stmt, scope, diag);
   }
   scope.statement_call =
       stmt->kind == StmtKind::kExprStmt ? stmt->expr : nullptr;
-  ForEachChildExpr(
-      stmt, [&](const Expr* expr) { CheckExprCalls(expr, scope, diag); });
+  ForEachChildExpr(stmt, [&](const Expr* expr) {
+    if (!scope.array_methods_only) CheckExprCalls(expr, scope, diag);
+    ReportArrayMethodCalls(expr, scope, diag);
+  });
   scope.statement_call = nullptr;
   ForEachChildStmt(stmt,
                    [&](Stmt* const& sub) { CheckStmtCalls(sub, scope, diag); });
@@ -269,16 +288,16 @@ void CheckSubroutineCalls(const ModuleItem& item, DataScope& scope,
   const std::size_t kOuter = scope.blocks.size();
   const LocalTypeSites::Depth kOuterSites = scope.local_sites.Here();
   for (const FunctionArg& arg : item.func_args) {
-    scope.blocks.emplace_back(
-        arg.name, DeclaredVar{&arg.data_type, arg.unpacked_dims.size(),
-                              scope.local_sites.Innermost()});
+    scope.blocks.emplace_back(arg.name,
+                              DeclaredVar{&arg.data_type, &arg.unpacked_dims,
+                                          scope.local_sites.Innermost()});
   }
   scope.local_sites.OpenStmts(item.func_body_stmts, scope.Site());
   for (const Stmt* stmt : item.func_body_stmts) {
     if (stmt->kind == StmtKind::kVarDecl) {
       scope.blocks.emplace_back(
           stmt->var_name,
-          DeclaredVar{&stmt->var_decl_type, stmt->var_unpacked_dims.size(),
+          DeclaredVar{&stmt->var_decl_type, &stmt->var_unpacked_dims,
                       scope.local_sites.Innermost()});
     }
   }
@@ -292,12 +311,12 @@ void CheckSubroutineCalls(const ModuleItem& item, DataScope& scope,
 void DeclareEnumConstants(const DataType& type, DataScope& scope) {
   for (const EnumMember& member : type.enum_members) {
     if (member.range_start == nullptr) {
-      scope.module_vars.emplace(member.name, DeclaredVar{&type, 0});
+      scope.module_vars.emplace(member.name, DeclaredVar{&type});
       continue;
     }
     for (const std::string& name : EnumMemberDeclaredNames(member, {})) {
       const std::string& kept = scope.numbered_names.emplace_back(name);
-      scope.module_vars.emplace(kept, DeclaredVar{&type, 0});
+      scope.module_vars.emplace(kept, DeclaredVar{&type});
     }
   }
 }
@@ -308,18 +327,29 @@ void DeclareModuleVars(const ModuleDecl& decl, DataScope& scope) {
   for (const auto* ports : {&decl.ports, &decl.port_expr_objects}) {
     for (const PortDecl& port : *ports) {
       scope.module_vars[port.name] =
-          DeclaredVar{&port.data_type, port.unpacked_dims.size()};
+          DeclaredVar{&port.data_type, &port.unpacked_dims};
       DeclareEnumConstants(port.data_type, scope);
     }
   }
   for (const ModuleItem* item : decl.items) {
     if (item->kind == ModuleItemKind::kVarDecl) {
       scope.module_vars[item->name] =
-          DeclaredVar{&item->data_type, item->unpacked_dims.size()};
+          DeclaredVar{&item->data_type, &item->unpacked_dims};
     }
     DeclareEnumConstants(item->data_type, scope);
     DeclareEnumConstants(item->typedef_type, scope);
   }
+}
+
+std::shared_ptr<const UnitVars> VarsOfUnit(const CompilationUnit& unit) {
+  const auto kVars = std::make_shared<UnitVars>();
+  kVars->site = {&unit.cu_items, unit.cu_items.size(), SiteKind::kUnit};
+  for (const ModuleItem* item : unit.cu_items) {
+    if (item->kind != ModuleItemKind::kVarDecl) continue;
+    kVars->vars[item->name] =
+        DeclaredVar{&item->data_type, &item->unpacked_dims, &kVars->site};
+  }
+  return kVars;
 }
 
 void DeclareUnitData(const CompilationUnit& unit, DataScope& scope) {
@@ -362,7 +392,7 @@ void DeclareClassProperties(const ClassDecl& cls, DataScope& scope) {
       if (member->kind == ClassMemberKind::kProperty) {
         scope.properties.emplace(
             member->name,
-            DeclaredVar{&member->data_type, member->unpacked_dims.size()});
+            DeclaredVar{&member->data_type, &member->unpacked_dims});
       }
     }
   }
@@ -373,6 +403,9 @@ DataScope ClassScope(const ClassDecl& cls, const DataScope& site) {
   scope.site = site.site;
   scope.module_vars = site.module_vars;
   scope.local_types = site.local_types;
+  scope.module_types = site.module_types;
+  scope.tables = site.tables;
+  scope.unit_vars = site.unit_vars;
   scope.classes = site.classes;
   scope.classes->AddLocalTypes(cls, scope.local_types);
   scope.cls = &cls;
@@ -414,6 +447,16 @@ void CheckSiteClasses(const DataScope& site,
     if (cls == nullptr) continue;
     DataScope scope = ClassScope(*cls, site);
     CheckSubroutineCalls(*item, scope, diag);
+  }
+}
+
+void CheckSiteArrayMethods(DataScope& site, DiagEngine& diag) {
+  site.array_methods_only = true;
+  for (const ModuleItem* item : site.items) {
+    ReportArrayMethodCalls(item->init_expr, site, diag);
+    if (IsSubroutineItem(*item) && item->method_class.empty()) {
+      CheckSubroutineCalls(*item, site, diag);
+    }
   }
 }
 
@@ -490,18 +533,21 @@ void CheckGenerateBlockCalls(const std::vector<ModuleItem*>& items,
   const std::unordered_set<std::string_view> kOuterSubroutines =
       scope.subroutines;
   const LocalTypeSites::Depth kOuterSites = scope.local_sites.Here();
+  const bool kOuterGenerate = scope.in_generate;
+  scope.in_generate = true;
   scope.local_sites.OpenItems(items, scope.Site());
   for (const ModuleItem* item : items) {
     if (item->kind == ModuleItemKind::kVarDecl ||
         item->kind == ModuleItemKind::kNetDecl) {
       scope.blocks.emplace_back(
-          item->name, DeclaredVar{&item->data_type, item->unpacked_dims.size(),
+          item->name, DeclaredVar{&item->data_type, &item->unpacked_dims,
                                   scope.local_sites.Innermost()});
     } else if (IsSubroutineItem(*item)) {
       scope.subroutines.insert(item->name);
     }
   }
   CheckItemCalls(items, scope, diag);
+  scope.in_generate = kOuterGenerate;
   scope.blocks.resize(kOuter);
   scope.subroutines = kOuterSubroutines;
   scope.local_sites.Restore(kOuterSites);
@@ -526,7 +572,12 @@ const Expr* ItemValue(const ModuleItem& item) {
 void CheckItemCalls(const std::vector<ModuleItem*>& items, DataScope& scope,
                     DiagEngine& diag) {
   for (const ModuleItem* item : items) {
+    scope.in_module_process =
+        !scope.in_generate && (IsProceduralItemKind(item->kind) ||
+                               item->kind == ModuleItemKind::kContAssign);
     ReportVoidOperandsIn(ItemValue(*item), scope, diag);
+    ReportArrayMethodCalls(ItemValue(*item), scope, diag);
+    ReportArrayMethodCalls(item->assign_lhs, scope, diag);
     if (IsProceduralItemKind(item->kind)) {
       CheckStmtCalls(item->body, scope, diag);
     } else if ((item->kind == ModuleItemKind::kTaskDecl ||
@@ -548,9 +599,13 @@ void CheckItemCalls(const std::vector<ModuleItem*>& items, DataScope& scope,
 
 void ReportCallsOfDataNames(
     const ModuleDecl& decl, const CompilationUnit& unit,
-    const std::function<bool(std::string_view)>& visible, DiagEngine& diag) {
+    const std::function<bool(std::string_view)>& visible,
+    const TypeShapeTables& tables, DiagEngine& diag) {
   DataScope scope{visible, unit, decl.items};
   scope.local_types = decl.type_param_names;
+  scope.module_types = decl.type_param_names;
+  scope.tables = &tables;
+  scope.unit_vars = VarsOfUnit(unit);
   scope.classes = std::make_shared<const SoleClassIndex>(unit);
   DeclareModuleItems(decl, unit, scope);
   DeclareUnitData(unit, scope);
@@ -561,6 +616,7 @@ void ReportCallsOfDataNames(
 }
 
 void ReportClassMethodCalls(const CompilationUnit& unit, DiagEngine& diag) {
+  const std::shared_ptr<const UnitVars> kUnitVars = VarsOfUnit(unit);
   const std::function<bool(std::string_view)> kSeesAll = [](std::string_view) {
     return true;
   };
@@ -568,19 +624,25 @@ void ReportClassMethodCalls(const CompilationUnit& unit, DiagEngine& diag) {
   DataScope at_unit{kSeesAll, unit, unit.cu_items};
   at_unit.site = SiteKind::kUnit;
   at_unit.classes = kClasses;
+  at_unit.unit_vars = kUnitVars;
   CheckSiteClasses(at_unit, unit.classes, diag);
+  CheckSiteArrayMethods(at_unit, diag);
   for (const PackageDecl* package : unit.packages) {
     DataScope at_package{kSeesAll, unit, package->items};
     at_package.site = SiteKind::kPackage;
     at_package.classes = kClasses;
+    at_package.unit_vars = kUnitVars;
     CheckSiteClasses(at_package, {}, diag);
+    CheckSiteArrayMethods(at_package, diag);
   }
   for (const std::vector<ModuleDecl*>* decls :
        {&unit.modules, &unit.interfaces, &unit.programs, &unit.checkers}) {
     for (const ModuleDecl* decl : *decls) {
       DataScope at_module{kSeesAll, unit, decl->items};
       at_module.local_types = decl->type_param_names;
+      at_module.module_types = decl->type_param_names;
       at_module.classes = kClasses;
+      at_module.unit_vars = kUnitVars;
       DeclareModuleVars(*decl, at_module);
       CheckSiteClasses(at_module, {}, diag);
     }

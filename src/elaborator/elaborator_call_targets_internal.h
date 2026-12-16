@@ -24,14 +24,24 @@ namespace delta {
 
 class DiagEngine;
 struct ClassDecl;
+struct TypeShapeTables;
 struct CompilationUnit;
 struct Expr;
 struct ModuleItem;
 
 struct DeclaredVar {
   const DataType* type = nullptr;
-  std::size_t dims = 0;
+  const std::vector<Expr*>* unpacked = nullptr;
   const TypeSite* site = nullptr;
+
+  std::size_t Dims() const {
+    return unpacked == nullptr ? 0 : unpacked->size();
+  }
+};
+
+struct UnitVars {
+  TypeSite site = {};
+  std::unordered_map<std::string_view, DeclaredVar> vars = {};
 };
 
 struct DataScope {
@@ -51,6 +61,12 @@ struct DataScope {
   const ClassDecl* cls = nullptr;
   LocalTypeSites local_sites = {};
   const Expr* statement_call = nullptr;
+  std::shared_ptr<const UnitVars> unit_vars = nullptr;
+  bool array_methods_only = false;
+  bool in_generate = false;
+  bool in_module_process = false;
+  const TypeShapeTables* tables = nullptr;
+  std::unordered_set<std::string_view> module_types = {};
 
   TypeSite Site() const { return {&items, items.size(), site}; }
 
@@ -75,6 +91,8 @@ struct DataScope {
     }
     return nullptr;
   }
+
+  const DeclaredVar* DeclaredBy(const Expr& name) const;
 
   const DeclaredVar* Property(std::string_view name) const {
     const auto kFound = properties.find(name);
@@ -105,6 +123,9 @@ void ReportVoidOperandsIn(const Expr* e, const DataScope& scope,
 SitedType HeldPropertyType(const Expr& access, const DataScope& scope);
 
 DataTypeKind AppliedValueKind(const Expr& value, const DataScope& scope);
+
+void ReportArrayMethodCalls(const Expr* e, const DataScope& scope,
+                            DiagEngine& diag);
 
 void ReportNoBuiltInMethod(const Expr& access, const DataScope& scope,
                            DiagEngine& diag);

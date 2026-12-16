@@ -584,9 +584,6 @@ class Elaborator : public ElaboratorClassRules {
   void ValidateAssocArraySlices(const ModuleDecl* decl);
 
   void ValidateAssocWildcardTraversal(const ModuleDecl* decl);
-  void ValidateAssocTraversalArgType(const ModuleDecl* decl);
-
-  void ValidateArrayOrderingMethods(const ModuleDecl* decl);
 
   void ValidateAssocIndexSelect(const ModuleDecl* decl);
   void ValidateAssocIndexSelectInUnitScopes();

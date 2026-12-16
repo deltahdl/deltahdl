@@ -556,6 +556,8 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/elaborator_resolve.cpp
     elaborator/std_package.cpp
     elaborator/elaborator_applied_values.cpp
+    elaborator/elaborator_array_method_calls.cpp
+    elaborator/scoped_array_shape.cpp
     elaborator/elaborator_call_targets.cpp
     elaborator/void_call_operands.cpp
     elaborator/elaborator_enclosing_subroutines.cpp
@@ -662,7 +664,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/new_placement.cpp
     elaborator/assoc_index_type.cpp
     elaborator/declared_types.cpp
-    elaborator/elaborator_validate_array_methods.cpp
     elaborator/value_kind.cpp
     elaborator/resolution_function_body.cpp
     lexer/lexer_numbers.cpp

@@ -378,7 +378,6 @@ static const StructMember* MemberSelectedBy(const Expr* base,
                                 ctx.values.functions,
                                 ctx.values.typedefs,
                                 ctx.values.class_names,
-                                {},
                                 &kRoot};
   return SelectedStructMember(base, kLocalValues);
 }
@@ -811,7 +810,7 @@ void Elaborator::ValidateAssocIndexSelectInUnitScopes() {
   const std::unordered_map<std::string_view, VarArrayInfo> kNoArrays;
   const std::unordered_map<std::string_view, const ModuleItem*> kNoFunctions;
   const ValueScope kValues{kNoKinds,  kNoNames,     kNoArrays, kNoFunctions,
-                           typedefs_, class_names_, {},        nullptr};
+                           typedefs_, class_names_, nullptr};
   const AssocIndexScopeTables kTables{td_array_dims_, kValues, unit_, diag_};
   CheckScopeForAssocIndexSelect(unit_->cu_items, unit_->classes, kTables);
   const std::vector<ClassDecl*> kNoClasses;
@@ -826,7 +825,7 @@ void Elaborator::ValidateAssocIndexSelect(const ModuleDecl* decl) {
   AddInPlaceRoots(decl, roots);
   const ValueScope kValues{var_types_,  var_named_types_, var_array_info_,
                            func_decls_, typedefs_,        class_names_,
-                           {},          &roots.types};
+                           &roots.types};
   AssocIndexCtx ctx{var_array_info_, kNamedVarTypes, td_array_dims_, kClasses,
                     kValues,         unit_,          diag_};
   ctx.roots = &roots.decls;

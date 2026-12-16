@@ -278,7 +278,8 @@ void Elaborator::ValidateScopeRules(const ModuleDecl* decl) {
                UnitDeclaresSubroutine(unit_, name) || kAbove.contains(name);
       };
   ReportBareCallsNamingNothing(walk, kCallVisible, diag_);
-  ReportCallsOfDataNames(*decl, *unit_, kCallVisible, diag_);
+  ReportCallsOfDataNames(*decl, *unit_, kCallVisible,
+                         {typedefs_, td_array_dims_, class_names_}, diag_);
 }
 
 namespace {

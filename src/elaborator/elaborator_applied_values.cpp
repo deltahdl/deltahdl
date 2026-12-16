@@ -82,7 +82,7 @@ std::optional<StdPackageMember> StdClassOf(const Expr& e,
                                 : StdPackageMemberNamed(prototype->return_type);
   }
   const DeclaredVar* var =
-      e.kind == ExprKind::kIdentifier ? scope.Declared(e.text) : nullptr;
+      e.kind == ExprKind::kIdentifier ? scope.DeclaredBy(e) : nullptr;
   if (var == nullptr || var->type->kind != DataTypeKind::kNamed ||
       ClassNamed(scope, *var, 0) != nullptr) {
     return std::nullopt;
@@ -176,12 +176,12 @@ AppliedValue ValueOf(const Expr& root, std::size_t selects,
                      const DataScope& scope) {
   AppliedValue value;
   const DeclaredVar* var =
-      root.kind == ExprKind::kIdentifier ? scope.Declared(root.text) : nullptr;
+      root.kind == ExprKind::kIdentifier ? scope.DeclaredBy(root) : nullptr;
   const Expr* callee =
       root.kind == ExprKind::kCall && selects == 0 ? root.lhs : nullptr;
   if (var != nullptr) {
     const SitedType kNamed = VarType(scope, *var);
-    if (var->dims + kNamed.dims == selects) value.kind = kNamed.type->kind;
+    if (var->Dims() + kNamed.dims == selects) value.kind = kNamed.type->kind;
     value.named = std::format("'{}'", root.text);
     value.property = scope.Property(root.text) == var;
   } else if (callee != nullptr) {
@@ -202,6 +202,12 @@ AppliedValue ValueOf(const Expr& root, std::size_t selects,
 
 }  // namespace
 
+const DeclaredVar* DataScope::DeclaredBy(const Expr& name) const {
+  if (name.scope_prefix != "$unit") return Declared(name.text);
+  const auto kFound = unit_vars->vars.find(name.text);
+  return kFound == unit_vars->vars.end() ? nullptr : &kFound->second;
+}
+
 const ClassMember* ChainMember(const ClassDecl& cls, ClassMemberKind kind,
                                std::string_view name, const DataScope& scope) {
   const TypeSite kSite = scope.Site();
@@ -217,7 +223,7 @@ const ClassMember* ChainMember(const ClassDecl& cls, ClassMemberKind kind,
 const ClassDecl* ClassNamed(const DataScope& scope, const DeclaredVar& var,
                             std::size_t selects) {
   const auto [kNamed, kSite, kDims] = VarType(scope, var);
-  if (var.dims + kDims != selects) return nullptr;
+  if (var.Dims() + kDims != selects) return nullptr;
   if (!kNamed->scope_name.empty()) {
     return ScopedClass(scope.unit, kSite, kNamed->scope_name,
                        kNamed->type_name);
@@ -238,7 +244,7 @@ const ClassDecl* HandleClass(const Expr& e, const DataScope& scope) {
   std::size_t selects = 0;
   const Expr& root = SelectRoot(e, selects);
   if (root.kind == ExprKind::kIdentifier) {
-    const DeclaredVar* var = scope.Declared(root.text);
+    const DeclaredVar* var = scope.DeclaredBy(root);
     const bool kClassType = var != nullptr &&
                             var->type->kind == DataTypeKind::kNamed &&
                             !scope.local_types.contains(var->type->type_name);
