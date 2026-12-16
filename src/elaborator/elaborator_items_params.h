@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -34,6 +35,8 @@ void ResolveConstantValue(RtlirParamDecl& pd, const Expr* init,
                           const DataType& type, const ScopeMap& scope);
 
 bool HasRealOperand(const Expr* expr);
+
+bool IsRealConstant(const Expr* expr);
 
 bool IsShortrealValue(const Expr* expr);
 
@@ -87,6 +90,19 @@ class BodyParamAssignmentsGuard {
 };
 
 const InstanceParamAssignments* BodyParamAssignments();
+
+class BodyParamsAhead {
+ public:
+  BodyParamsAhead(const ModuleDecl& decl, RtlirModule& mod,
+                  const TypedefMap& typedefs, ScopeMap scope, Arena& arena);
+  ~BodyParamsAhead();
+  BodyParamsAhead(const BodyParamsAhead&) = delete;
+  BodyParamsAhead& operator=(const BodyParamsAhead&) = delete;
+
+ private:
+  RtlirModule& mod_;
+  size_t own_count_;
+};
 
 std::vector<std::string_view> OverridableParamNames(const ModuleDecl* decl);
 

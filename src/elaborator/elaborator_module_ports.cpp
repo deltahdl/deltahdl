@@ -20,6 +20,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
+#include "elaborator/elaborator_items_params.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_io_decl.h"
@@ -443,12 +444,14 @@ static void FoldPortConstant(Arena& arena, const ScopeMap& scope, bool is_real,
     value = lit;
     return;
   }
-  auto v = ConstEvalInt(value, scope);
+  const bool kRounds = IsRealConstant(value);
+  auto v = kRounds ? FoldRealValueAsInteger(value, scope)
+                   : ConstEvalInt(value, scope);
   if (!v) return;
   auto* lit = arena.Create<Expr>();
   lit->kind = ExprKind::kIntegerLiteral;
   lit->int_val = static_cast<uint64_t>(*v);
-  auto full = ConstEvalFull(value, scope);
+  auto full = kRounds ? std::nullopt : ConstEvalFull(value, scope);
   if (full && !full->high_words.empty()) {
     std::string text =
         std::format("{}'{}h", full->width, full->is_signed ? "s" : "");
@@ -470,18 +473,6 @@ static void FoldPortDefaultValue(Arena& arena, const ScopeMap& scope,
                  rp.data_kind == DataTypeKind::kRealtime;
   FoldPortConstant(arena, scope, is_real, rp.default_value);
   FoldPortConstant(arena, scope, is_real, rp.init_value);
-}
-
-static void FoldBodyParamsIntoPortScope(const ModuleDecl* decl,
-                                        ScopeMap& scope) {
-  for (const auto* item : decl->items) {
-    if (item->kind != ModuleItemKind::kParamDecl ||
-        item->init_expr == nullptr || item->name.empty()) {
-      continue;
-    }
-    if (auto val = ConstEvalInt(item->init_expr, scope))
-      scope[item->name] = *val;
-  }
 }
 
 static bool BodyDeclaresObject(const ModuleDecl* decl, std::string_view name) {
@@ -609,8 +600,9 @@ static void ResolvePortTypeRefs(
 }
 
 void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
-  auto param_scope = BuildParamScope(mod);
-  FoldBodyParamsIntoPortScope(decl, param_scope);
+  const BodyParamsAhead kBodyParams(*decl, *mod, typedefs_,
+                                    BuildParamScope(mod), arena_);
+  const ScopeMap kParamScope = BuildParamScope(mod);
 
   CheckDuplicatePortNames(decl, ansi_port_names_, diag_);
 
@@ -618,7 +610,7 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
   const NetTypeNames kNetTypes =
       ObjectAwareNetTypeNames(typedefs_, class_names_, mod, unit_);
   PortElabContext ctx{typedefs_,
-                      param_scope,
+                      kParamScope,
                       non_ansi_complete_ports_,
                       non_ansi_partial_ports_,
                       non_ansi_signed_ports_,
@@ -652,7 +644,7 @@ void Elaborator::ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod) {
     rp.loc = port.loc;
     {
       ParamRangeRegistryGuard registry(mod);
-      FoldPortDefaultValue(arena_, param_scope, rp);
+      FoldPortDefaultValue(arena_, kParamScope, rp);
     }
     rp.elem_type_is_unpacked_array =
         port.data_type.kind == DataTypeKind::kNamed &&

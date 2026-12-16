@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <optional>
@@ -21,6 +22,7 @@
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
+#include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/param_value_assignability.h"
 #include "elaborator/rtlir.h"
@@ -76,6 +78,20 @@ bool HasRealOperand(const Expr* e) {
     if (HasRealOperand(a)) return true;
   }
   return false;
+}
+
+bool IsRealConstant(const Expr* e) {
+  switch (e->kind) {
+    case ExprKind::kUnary:
+      return PropagatesReal(e->op) && IsRealConstant(e->lhs);
+    case ExprKind::kBinary:
+      return PropagatesReal(e->op) &&
+             (IsRealConstant(e->lhs) || IsRealConstant(e->rhs));
+    case ExprKind::kTernary:
+      return IsRealConstant(e->true_expr) || IsRealConstant(e->false_expr);
+    default:
+      return IsRealOperand(e);
+  }
 }
 
 static bool IsShortrealIdentifier(const Expr* e) {
@@ -252,6 +268,61 @@ void FoldParamUnpackedBounds(RtlirParamDecl& pd, const ScopeMap& scope) {
     bounds.push_back(*folded);
   }
   pd.unpacked_bounds = std::move(bounds);
+}
+
+static const DataType& TypeKnownAhead(const ModuleItem& param,
+                                      const TypedefMap& typedefs) {
+  static const DataType kNoType;
+  const DataType& type = param.data_type;
+  const bool kUnknown =
+      type.type_ref_expr != nullptr ||
+      ResolvedTypeKind(type, typedefs) == DataTypeKind::kNamed;
+  return kUnknown ? kNoType : type;
+}
+
+static RtlirParamDecl ValueParamAhead(const ModuleItem& item,
+                                      const TypedefMap& typedefs,
+                                      const ScopeMap& scope, Arena& arena) {
+  RtlirParamDecl pd;
+  pd.name = item.name;
+  pd.loc = item.loc;
+  pd.default_value = item.init_expr;
+  if (!item.unpacked_dims.empty()) pd.unpacked_dims = &item.unpacked_dims;
+  const DataType& type = TypeKnownAhead(item, typedefs);
+  pd.decl_type = &type;
+  PopulateParamTypeInfo(pd, type, typedefs, scope);
+  RecordParamDeclRange(pd, type, scope);
+  FoldParamUnpackedBounds(pd, scope);
+  const InstanceParamAssignments* assigns =
+      item.is_localparam ? nullptr : BodyParamAssignments();
+  if (assigns == nullptr ||
+      !ApplyParamOverride(pd, *assigns, item.name, typedefs, arena)) {
+    ResolveConstantValue(pd, item.init_expr, type, scope);
+  }
+  return pd;
+}
+
+BodyParamsAhead::BodyParamsAhead(const ModuleDecl& decl, RtlirModule& mod,
+                                 const TypedefMap& typedefs, ScopeMap scope,
+                                 Arena& arena)
+    : mod_(mod), own_count_(mod.params.size()) {
+  ParamRangeRegistryGuard registry(&mod);
+  for (const ModuleItem* item : decl.items) {
+    if (item->kind != ModuleItemKind::kParamDecl ||
+        item->init_expr == nullptr ||
+        item->data_type.kind == DataTypeKind::kVoid) {
+      continue;
+    }
+    RtlirParamDecl pd = ValueParamAhead(*item, typedefs, scope, arena);
+    if (pd.is_resolved) BindDeclaredConstant(scope, pd.name, pd.resolved_value);
+    mod_.params.push_back(std::move(pd));
+  }
+}
+
+BodyParamsAhead::~BodyParamsAhead() {
+  mod_.params.erase(
+      mod_.params.begin() + static_cast<std::ptrdiff_t>(own_count_),
+      mod_.params.end());
 }
 
 void RecordTypeParamActual(RtlirParamDecl& pd,

@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <string>
+#include <string_view>
+
 #include "fixture_simulator.h"
 
 using namespace delta;
@@ -123,6 +127,109 @@ TEST(ExplicitAnsiPortRun, AProgramHeaderCarriesSlicesEachWay) {
                        "  initial #2 $display(\"out %h\", p);\nendmodule\n",
                        f),
             "in 01\nout c\n");
+}
+
+struct InitialValue {
+  std::string_view type;
+  std::string_view value;
+  std::string_view printed;
+};
+
+constexpr InitialValue kInitialValues[] = {
+    {"real", "3", "3.00"},
+    {"real", "32'd7", "7.00"},
+    {"real", "-3", "-3.00"},
+    {"real", "1.5", "1.50"},
+    {"realtime", "N", "4.00"},
+    {"shortreal", "1.5", "1.50"},
+    {"shortreal", "-3", "-3.00"},
+    {"shortreal", "2.0*1.25", "2.50"},
+    {"rt", "3", "3.00"},
+    {"rs", "1.5", "1.50"},
+    {"rs", "N", "4.00"},
+    {"int", "1.5", "2.00"},
+    {"int", "-1.5", "-2.00"},
+    {"int", "1.4", "1.00"},
+    {"byte", "2.5", "3.00"},
+    {"logic [7:0]", "R", "3.00"},
+    {"it", "0.5", "1.00"},
+    {"real", "L", "1.50"},
+    {"int", "L", "2.00"},
+    {"int", "R + L", "4.00"},
+    {"int", "N + R", "7.00"},
+    {"int", "-N", "-4.00"},
+    {"int", "~N", "-5.00"},
+    {"int", "N == 4 ? R : N", "3.00"},
+    {"int", "N > 5 ? N : R", "3.00"},
+    {"int", "N == 4 ? N : 7", "4.00"},
+    {"int", "7", "7.00"},
+};
+
+struct InitialValueForm {
+  std::string_view before;
+  std::string_view after;
+  std::string_view end;
+};
+
+constexpr InitialValueForm kInitialValueForms[] = {
+    {"module d #(parameter int N = 4, parameter real R = 2.6, localparam "
+     "shortreal L = 1.5) (output ",
+     ");\n", "endmodule\n"},
+    {"module d(p);\n  parameter int N = 4;\n  parameter real R = 2.6;\n  "
+     "localparam shortreal L = 1.5;\n  output ",
+     ";\n", "endmodule\n"},
+    {"interface d #(parameter int N = 4, parameter real R = 2.6, localparam "
+     "shortreal L = 1.5) (output ",
+     ");\n", "endinterface\n"},
+    {"program d #(parameter int N = 4, parameter real R = 2.6, localparam "
+     "shortreal L = 1.5) (output ",
+     ");\n", "endprogram\n"},
+};
+
+TEST(PortInitialValueSim, IsConvertedToThePortsType) {
+  for (const InitialValue& each : kInitialValues) {
+    for (const InitialValueForm& form : kInitialValueForms) {
+      const std::string kSrc = std::format(
+          "typedef real rt;\ntypedef shortreal rs;\ntypedef int it;\n"
+          "{}{} p = {}{}"
+          "  real shown;\n"
+          "  initial begin\n"
+          "    #1 shown = p;\n"
+          "    $display(\"%0.2f\", shown);\n"
+          "  end\n"
+          "{}module t;\n  d u();\nendmodule\n",
+          form.before, each.type, each.value, form.after, form.end);
+      SCOPED_TRACE(kSrc);
+      SimFixture f;
+      EXPECT_EQ(RunCapture(kSrc, f), std::string(each.printed) + "\n");
+    }
+  }
+}
+
+TEST(PortInitialValueSim, AnInputsDefaultIsConvertedToThePortsType) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module d #(parameter real R = 2.6, parameter shortreal S = 1.5)\n"
+          "    (input var int a = R, input var int b = S,\n"
+          "     input logic [7:0] c = R + S, input var real e = 3);\n"
+          "  initial #1 $display(\"%0d %0d %0d %0.2f\", a, b, c, e);\n"
+          "endmodule\n"
+          "module t;\n  d u();\nendmodule\n",
+          f),
+      "3 2 4 3.00\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(PortInitialValueSim, AValueOfThePortsOwnKindIsKept) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module d(output string s = \"ab\", output int n = 7);\n"
+                       "  initial #1 $display(\"%s %0d\", s, n);\n"
+                       "endmodule\n"
+                       "module t;\n  d u();\nendmodule\n",
+                       f),
+            "ab 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

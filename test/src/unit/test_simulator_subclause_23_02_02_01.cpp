@@ -137,12 +137,12 @@ std::string BodyPortWidth(const std::string& direction,
       f);
 }
 
-TEST(NonAnsiPortRangeOverride, DISABLED_AnInputRangeTakesTheOverride) {
+TEST(NonAnsiPortRangeOverride, AnInputRangeTakesTheOverride) {
   SimFixture f;
   EXPECT_EQ(BodyPortWidth("input [W-1:0]", "#(7)", "", f), "7\n");
 }
 
-TEST(NonAnsiPortRangeOverride, DISABLED_AnOutputRangeTakesTheOverride) {
+TEST(NonAnsiPortRangeOverride, AnOutputRangeTakesTheOverride) {
   SimFixture f;
   EXPECT_EQ(BodyPortWidth("output [W-1:0]", "#(7)", "", f), "7\n");
 }
@@ -152,12 +152,12 @@ TEST(NonAnsiPortRangeOverride, DISABLED_AnInoutRangeTakesTheOverride) {
   EXPECT_EQ(BodyPortWidth("inout [W-1:0]", "#(7)", "", f), "7\n");
 }
 
-TEST(NonAnsiPortRangeOverride, DISABLED_ALocalparamRangeTakesTheOverride) {
+TEST(NonAnsiPortRangeOverride, ALocalparamRangeTakesTheOverride) {
   SimFixture f;
   EXPECT_EQ(BodyPortWidth("input [L-1:0]", "#(7)", "", f), "8\n");
 }
 
-TEST(NonAnsiPortRangeOverride, DISABLED_AnOverrideByNameReachesTheRange) {
+TEST(NonAnsiPortRangeOverride, AnOverrideByNameReachesTheRange) {
   SimFixture f;
   EXPECT_EQ(BodyPortWidth("input [W-1:0]", "#(.W(7))", "", f), "7\n");
 }

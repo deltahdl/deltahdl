@@ -354,6 +354,8 @@ inline std::string_view HierRefLeftmost(const Expr* e) {
   return {};
 }
 
+bool PropagatesReal(TokenKind op);
+
 bool IsRealValued(
     const Expr* e,
     const std::unordered_map<std::string_view, DataTypeKind>& var_types);

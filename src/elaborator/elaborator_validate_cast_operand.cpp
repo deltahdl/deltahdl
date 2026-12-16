@@ -19,7 +19,7 @@ constexpr std::array<TokenKind, 5> kRealPropagatingOps = {
 
 }  // namespace
 
-static bool PropagatesReal(TokenKind op) {
+bool PropagatesReal(TokenKind op) {
   for (TokenKind arithmetic : kRealPropagatingOps) {
     if (op == arithmetic) return true;
   }
