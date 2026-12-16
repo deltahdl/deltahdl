@@ -474,7 +474,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/dpi_include_file.cpp
     simulator/foreign_code.cpp
     simulator/shared_library.cpp
-    simulator/dpi_side.cpp
     simulator/dpi_task_call.cpp
     simulator/dpi_time.cpp
     simulator/dpi_runtime.cpp

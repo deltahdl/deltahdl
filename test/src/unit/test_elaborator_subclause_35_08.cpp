@@ -53,6 +53,24 @@ TEST(DpiExportedTaskElab, ExportOfATaskWrittenWithTheFunctionKeywordIsError) {
                             5, "35.8"));
 }
 
+TEST(DpiExportedTaskElab, AnExportedFunctionEnablingAnExportedTaskIsError) {
+  ElabFixture f;
+  Elaborate(R"(
+    module m;
+      task sv_task;
+      endtask
+      function void sv_func;
+        sv_task();
+      endfunction
+      export "DPI-C" task sv_task;
+      export "DPI-C" function sv_func;
+    endmodule
+  )",
+            f, "m");
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "function cannot enable a task", 6, "13.4"));
+}
+
 TEST(DpiExportedTaskElab, TwoExportsOfOneTaskSayTask) {
   ElabFixture f;
   Elaborate(R"(

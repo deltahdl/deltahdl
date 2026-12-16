@@ -240,4 +240,28 @@ TEST(DpiExportedTaskInADesign, AnExportedTaskEnabledFromSvRunsAsBefore) {
   EXPECT_EQ(VariableValue(f, "n"), 6U);
 }
 
+TEST(DpiExportedTaskInADesign, AnExportedTaskEnablesAnotherExportedTask) {
+  SimFixture f;
+  auto* var = RunAndFindVar(
+      "module t;\n"
+      "  int n = 0;\n"
+      "  int at;\n"
+      "  task inner(input int by);\n"
+      "    #3 n = n + by;\n"
+      "  endtask\n"
+      "  task outer(output int when);\n"
+      "    inner(5);\n"
+      "    inner(6);\n"
+      "    when = $time;\n"
+      "  endtask\n"
+      "  export \"DPI-C\" task inner;\n"
+      "  export \"DPI-C\" task outer;\n"
+      "  initial outer(at);\n"
+      "endmodule\n",
+      f, "at");
+  ASSERT_NE(var, nullptr);
+  EXPECT_EQ(var->value.ToUint64(), 6u);
+  EXPECT_EQ(VariableValue(f, "n"), 11U);
+}
+
 }  // namespace
