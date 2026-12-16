@@ -30,6 +30,6 @@ Each group's issues and the reason for its size are written in `push_state.md` a
 Two kinds of push may finish nothing:
 
 - the fix for a red run of the session's own push, which goes in a push of its own; it does finish every issue the red push meant to finish, and those close once its own runs are clean;
-- a change the user asks for directly.
+- a change the user asks for directly. It has no exemption from the rule on red runs: what it breaks is part of the same work and is fixed before any other.
 
 **How to apply:** Before starting an issue's work, check that it holds one problem, and split it when it holds more. Work the group's issues one after another, each in commits of its own naming it with `Refs #N` on its own line, and push once the last of them has its fix and tests; each commit message says which issue it finishes. A finding whose fix goes through code the group's fixes change rides in that push, and any other is filed ([a-finding-joins-the-push-or-is-filed](a-finding-joins-the-push-or-is-filed.md)). After the runs, close each finished issue per [closing-an-issue-once-its-run-is-clean](closing-an-issue-once-its-run-is-clean.md).
