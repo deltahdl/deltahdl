@@ -249,7 +249,7 @@ def fixture_next_push(
         return judged(
             (UNIT, ending, 3),
             (TESTS, "success", 4),
-            endings=("failure",),
+            endings=("success" if ending == "skipped" else ending,),
             sha=push(files or {"src/other.cpp": f"int Other{len(made)}();\n"}),
             logs={1: [IN_AREA], 3: said},
             before={1: [(UNIT, "failure", 1)]},
@@ -583,3 +583,15 @@ def test_a_job_that_was_excused_is_never_held(
     )
     github()
     assert judge(push({"notes.txt": "A note.\n"})).verdict == ["VERDICT: CLEAN (no run)"]
+
+
+@pytest.mark.parametrize("ending", ["startup_failure", "failure"])
+def test_a_run_that_fails_without_a_failed_job_is_not_clean(
+    judged: Callable[..., SimpleNamespace], ending: str
+) -> None:
+    result = judged(endings=(ending,))
+    assert (result.code, result.out[1], result.verdict) == (
+        1,
+        f"FAILED: deltahdl: its run 7 ended in {ending} and lists no failed job",
+        ["VERDICT: RED (runs 7)"],
+    )

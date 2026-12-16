@@ -689,11 +689,24 @@ class Watch:
 
     def sweep(self, runs: Iterable[Run]) -> None:
         for entry in runs:
-            for job in jobs_of(self.slug, entry["databaseId"]):
+            jobs = jobs_of(self.slug, entry["databaseId"])
+            for job in jobs:
                 self.note(entry["workflowName"], job)
                 finished = job["status"] == "completed" and job["id"] not in self.reported
                 if finished and (job["conclusion"] in FAILED or job["conclusion"] == "cancelled"):
                     self.judge(entry, job)
+            self.note_run(entry, {job["conclusion"] for job in jobs})
+
+    def note_run(self, entry: Run, endings: set[str | None]) -> None:
+        workflow, ending = entry["workflowName"], entry["conclusion"]
+        if entry["status"] != "completed" or (workflow, "") in self.endings:
+            return
+        self.endings[(workflow, "")] = "success" if endings & FAILED else ending
+        if ending in FAILED and not endings & {*FAILED, "cancelled"}:
+            said = f"its run {entry['databaseId']} ended in {ending} and lists no failed job"
+            self.ended.failed.append(workflow)
+            self.ended.failures.append(Failure(workflow, "", workflow, said, self.sha))
+            say(f"FAILED: {workflow}: {said}")
 
     def note(self, workflow: str, job: Job) -> None:
         if job["status"] != "completed":

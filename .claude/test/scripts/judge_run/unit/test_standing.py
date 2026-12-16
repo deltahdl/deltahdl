@@ -25,7 +25,12 @@ def fixture_left(
         judged: Iterable[str] = (),
         ending: str | None = "success",
     ) -> list[str]:
-        run = {"databaseId": 7, "workflowName": "deltahdl", "conclusion": ending}
+        run = {
+            "databaseId": 7,
+            "workflowName": "deltahdl",
+            "status": "completed" if ending else "in_progress",
+            "conclusion": ending,
+        }
         listed = [job(*told, number) for number, told in enumerate(jobs)]
         monkeypatch.setattr(judge_run, "jobs_of", lambda slug, run_id: listed)
         monkeypatch.setattr(judge_run, "job_log", lambda slug, job_id: list(log))
@@ -107,9 +112,9 @@ def test_a_job_that_is_no_more_is_dropped_and_the_output_says_so(
     ending: str | None,
     said: str,
 ) -> None:
-    kept = left(charged, jobs=[("build", "success")], ending=ending)
-    assert (kept, capsys.readouterr().out) == (
-        [], f"DROPPED: {charged.name}, charged to {FIRST}, {said}\n"
+    kept = left(charged, jobs=[("build", ending or "success")], ending=ending)
+    assert (kept, capsys.readouterr().out.splitlines()[-1]) == (
+        [], f"DROPPED: {charged.name}, charged to {FIRST}, {said}"
     )
 
 
@@ -143,3 +148,21 @@ def test_a_script_test_skipped_because_the_same_files_passed_is_settled(
         failure("test-run-sv-tests", workflow), jobs=jobs, log=[f"run-sv-tests={said}"]
     )
     assert kept == expected
+
+
+@pytest.mark.parametrize(
+    ("jobs", "ending", "expected"),
+    [
+        ([("build", "success")], "success", []),
+        ([("build", "failure")], "failure", []),
+        ([("build", "cancelled")], "cancelled", ["deltahdl"]),
+        ([("build", "success")], None, ["deltahdl"]),
+    ],
+)
+def test_a_run_that_failed_without_a_failed_job_is_held_until_one_says_more(
+    left: Callable[..., list[str]],
+    jobs: list[tuple[str, str]],
+    ending: str | None,
+    expected: list[str],
+) -> None:
+    assert left(failure("", name="deltahdl"), jobs=jobs, ending=ending) == expected

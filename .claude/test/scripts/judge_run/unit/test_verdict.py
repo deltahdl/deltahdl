@@ -28,7 +28,9 @@ def fixture_watched(
         known: Iterable[str] = (),
         logs: dict[int, list[str]] | None = None,
         times: int = 1,
+        ending: str | None = None,
     ) -> SimpleNamespace:
+        run = {"status": "completed" if ending else "in_progress", "conclusion": ending}
         jobs = [
             job(name, ending, number) for number, (name, ending) in enumerate(names_and_endings)
         ]
@@ -42,7 +44,7 @@ def fixture_watched(
         monkeypatch.setattr(judge_run, "jobs_of", lambda slug, run_id: jobs)
         monkeypatch.setattr(judge_run, "job_log", lambda slug, job_id: (logs or {}).get(job_id, []))
         for _ in range(times):
-            watch.sweep([{"databaseId": 7, "workflowName": "deltahdl"}])
+            watch.sweep([{"databaseId": 7, "workflowName": "deltahdl", **run}])
         return SimpleNamespace(watch=watch, looked=looked)
 
     return sweep
@@ -467,3 +469,45 @@ def test_a_red_verdict_ends_with_each_name_the_fix_has_to_carry(
         f"  {UNIT}",
         "  build",
     ]
+
+
+@pytest.mark.parametrize(
+    ("jobs", "ending", "silent"),
+    [
+        ([], "startup_failure", True),
+        ([("build", "success"), ("lint", "skipped")], "failure", True),
+        ([("build", "failure")], "failure", False),
+        ([("old", "failure")], "failure", False),
+        ([(UNIT, "failure")], "failure", False),
+        ([("build", "cancelled")], "failure", False),
+        ([("build", "cancelled")], "cancelled", False),
+        ([], "cancelled", False),
+        ([("build", "success")], "success", False),
+        ([("build", "success")], None, False),
+    ],
+)
+def test_a_run_that_fails_without_a_failed_job_is_a_failure_of_its_own(
+    watched: Callable[..., SimpleNamespace],
+    jobs: list[tuple[str, str]],
+    ending: str | None,
+    silent: bool,
+) -> None:
+    ended = watched(*jobs, known=["old"], ending=ending, times=3).watch.ended
+    said = f"its run 7 ended in {ending} and lists no failed job"
+    assert [failure for failure in ended.failures if not failure.job] == (
+        [judge_run.Failure("deltahdl", "", "deltahdl", said, SHA)] if silent else []
+    )
+
+
+def test_a_run_that_fails_without_a_failed_job_is_red_and_named(
+    watched: Callable[..., SimpleNamespace], capsys: pytest.CaptureFixture[str]
+) -> None:
+    watch = watched(ending="startup_failure").watch
+    code = judge_run.verdict(SHA, RUNS, watch, judge_run.Coverage())
+    assert (code, capsys.readouterr().out.splitlines()[:2]) == (
+        1,
+        [
+            "FAILED: deltahdl: its run 7 ended in startup_failure and lists no failed job",
+            "VERDICT: RED (runs 7, 8)",
+        ],
+    )
