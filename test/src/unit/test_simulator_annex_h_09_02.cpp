@@ -1,63 +1,13 @@
 #include <gtest/gtest.h>
 
-#include <array>
-#include <string_view>
 #include <vector>
 
 #include "simulator/dpi_arg_value.h"
-#include "simulator/dpi_context.h"
 #include "simulator/dpi_runtime.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(DpiSubroutineContext, ASubroutineCanBeDeclaredInSixDeclarativeScopes) {
-  const std::array<DpiDeclarativeScope, 6> kScopes = DpiDeclarativeScopes();
-  EXPECT_EQ(kScopes[0], DpiDeclarativeScope::kModule);
-  EXPECT_EQ(kScopes[1], DpiDeclarativeScope::kProgram);
-  EXPECT_EQ(kScopes[2], DpiDeclarativeScope::kInterface);
-  EXPECT_EQ(kScopes[3], DpiDeclarativeScope::kPackage);
-  EXPECT_EQ(kScopes[4], DpiDeclarativeScope::kCompilationUnit);
-  EXPECT_EQ(kScopes[5], DpiDeclarativeScope::kGenerate);
-}
-
-TEST(DpiSubroutineContext, TheContextIsTheQualifiedNameMinusTheSubroutines) {
-  EXPECT_EQ(DpiContextOfQualifiedName("top.i1_m.f"), "top.i1_m");
-  EXPECT_EQ(DpiContextOfQualifiedName("top.i1_m.genblk1.f"),
-            "top.i1_m.genblk1");
-  EXPECT_EQ(DpiContextOfQualifiedName("pkg::f"), "pkg");
-  EXPECT_EQ(DpiContextOfQualifiedName("top.i1_m.pkg::f"), "top.i1_m.pkg");
-  EXPECT_EQ(DpiContextOfQualifiedName("f"), "");
-}
-
-TEST(DpiSubroutineContext, AContextImportSeesItsOwnScopesVariablesUnqualified) {
-  const std::string_view kContext = DpiContextOfQualifiedName("top.i1_m.f");
-  EXPECT_TRUE(DpiHasUnqualifiedVisibility(kContext, "top.i1_m"));
-  EXPECT_FALSE(DpiHasUnqualifiedVisibility(kContext, "top.elsewhere"));
-  EXPECT_EQ(DpiContextOfSubroutine(kContext, "top.elsewhere"), "top.i1_m");
-}
-
-TEST(DpiSubroutineContext, AnExportInTheSameContextNeedsNoSvSetScope) {
-  EXPECT_TRUE(DpiExportIsCallableWithoutSvSetScope(
-      DpiContextOfQualifiedName("top.i1_m.f"),
-      DpiContextOfQualifiedName("top.i1_m.g")));
-  EXPECT_FALSE(DpiExportIsCallableWithoutSvSetScope(
-      DpiContextOfQualifiedName("top.i1_m.f"),
-      DpiContextOfQualifiedName("top.i2_m.g")));
-}
-
-TEST(DpiSubroutineContext, TheImportsContextMayChangeAcrossTheBoundary) {
-  EXPECT_TRUE(DpiImportContextMayChangeAcrossBoundary(true));
-  EXPECT_FALSE(DpiImportContextMayChangeAcrossBoundary(false));
-}
-
-TEST(DpiSubroutineContext, UnwindingAcrossTheBoundaryIsUndefined) {
-  EXPECT_TRUE(
-      DpiBehaviorIsDefinedAcross(DpiBoundaryCrossing::kExportCallAndReturn));
-  EXPECT_FALSE(DpiBehaviorIsDefinedAcross(
-      DpiBoundaryCrossing::kUnwindingBySetjmpAndLongjmp));
-}
 
 struct ExportedGInScope {
   DpiRuntime rt;

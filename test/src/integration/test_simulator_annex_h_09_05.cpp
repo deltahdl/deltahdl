@@ -101,6 +101,33 @@ TEST_F(VpiFromADesignsImport, ADelayCallbackIsRegisteredFromAContextImport) {
   EXPECT_EQ(SeenInC(), (std::vector<long long>{1, 7}));
 }
 
+int AddTwoToTheVariable() {
+  std::string path = "t.v";
+  vpiHandle variable = vpi_handle_by_name(path.data(), nullptr);
+  s_vpi_value value = {};
+  value.format = vpiIntVal;
+  vpi_get_value(variable, &value);
+  const int kRead = value.value.integer;
+  value.value.integer = kRead + 2;
+  vpi_put_value(variable, &value, nullptr, vpiNoDelay);
+  return kRead;
+}
+
+TEST_F(VpiFromADesignsImport, AContextImportReadsAndWritesAVariable) {
+  RunDesignWithC(
+      "module t;\n"
+      "  import \"DPI-C\" context function int from_c();\n"
+      "  int v, r;\n"
+      "  initial begin\n"
+      "    v = 40;\n"
+      "    r = from_c();\n"
+      "  end\n"
+      "endmodule\n",
+      f_, {{"from_c", CAddress(&AddTwoToTheVariable)}}, "annex_h_09_05_values");
+  EXPECT_EQ(DesignValue(f_, "r"), 40u);
+  EXPECT_EQ(DesignValue(f_, "v"), 42u);
+}
+
 int PrintThroughV(const char* format, ...) {
   va_list args = {};
   va_start(args, format);

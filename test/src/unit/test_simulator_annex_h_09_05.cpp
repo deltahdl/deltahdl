@@ -1,8 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <array>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "fixture_vpi_run.h"
@@ -10,52 +8,12 @@
 #include "helpers_dpi_scope_names.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
-#include "simulator/dpi_context.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/vpi_user.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(DpiAndVpi, AnOpenArrayHandleIsNoVpiHandle) {
-  EXPECT_FALSE(DpiOpenArrayHandleIsInterchangeableWithVpiHandle());
-}
-
-TEST(DpiAndVpi, TenVpiRoutinesNeedNoContextQualifier) {
-  const std::array<std::string_view, 10> kExceptions =
-      DpiVpiRoutinesCallableWithoutContext();
-  EXPECT_EQ(kExceptions[0], "vpi_printf");
-  EXPECT_EQ(kExceptions[1], "vpi_vprintf");
-  EXPECT_EQ(kExceptions[2], "vpi_flush");
-  EXPECT_EQ(kExceptions[3], "vpi_mcd_open");
-  EXPECT_EQ(kExceptions[4], "vpi_mcd_close");
-  EXPECT_EQ(kExceptions[5], "vpi_mcd_name");
-  EXPECT_EQ(kExceptions[6], "vpi_mcd_printf");
-  EXPECT_EQ(kExceptions[7], "vpi_mcd_vprintf");
-  EXPECT_EQ(kExceptions[8], "vpi_mcd_flush");
-  EXPECT_EQ(kExceptions[9], "vpi_get_vlog_info");
-  for (std::string_view routine : kExceptions) {
-    EXPECT_FALSE(DpiVpiRoutineRequiresContext(routine)) << routine;
-  }
-}
-
-TEST(DpiAndVpi, EveryOtherVpiRoutineRequiresTheContextQualifier) {
-  EXPECT_TRUE(DpiVpiRoutineRequiresContext("vpi_handle"));
-  EXPECT_TRUE(DpiVpiRoutineRequiresContext("vpi_iterate"));
-  EXPECT_TRUE(DpiVpiRoutineRequiresContext("vpi_get_value"));
-  EXPECT_TRUE(DpiVpiRoutineRequiresContext("vpi_put_value"));
-  EXPECT_TRUE(DpiVpiRoutineRequiresContext("vpi_register_cb"));
-}
-
-TEST(DpiAndVpi, SystemTaskActivitiesAreUnavailableAndIteratingModulesIsNot) {
-  EXPECT_FALSE(DpiVpiActivityIsAvailableFromContextImport(
-      DpiVpiActivity::kSystemTaskCallSiteHandle));
-  EXPECT_FALSE(DpiVpiActivityIsAvailableFromContextImport(
-      DpiVpiActivity::kSystemTaskCallback));
-  EXPECT_TRUE(DpiVpiActivityIsAvailableFromContextImport(
-      DpiVpiActivity::kIterateTopLevelModules));
-}
 
 class VpiFromAContextImport : public VpiDesignRun {
  protected:

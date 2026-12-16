@@ -179,6 +179,16 @@ TEST(ScopeFromNameInADesign, ANameOfNoScopeIsNotFound) {
             0);
 }
 
+TEST(ScopeFromNameInADesign, APackageAndTheCompilationUnitAreNotFound) {
+  const std::string kDeclared =
+      "package pk_unfound;\n"
+      "  function int f(); return 1; endfunction\n"
+      "endpackage\n"
+      "function int unit_f(); return 2; endfunction\n";
+  EXPECT_EQ(FoundInTheDesign(kDeclared, "", "pk_unfound"), 0);
+  EXPECT_EQ(FoundInTheDesign(kDeclared, "", "$unit"), 0);
+}
+
 int MoveToTheOtherInstance() {
   svScope own = svGetScope();
   svScope other = svGetScopeFromName("moved.u2");

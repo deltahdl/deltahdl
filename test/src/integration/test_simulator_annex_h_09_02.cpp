@@ -114,6 +114,36 @@ TEST(QualifiedNameOfAContext, AProgramInstanceIsNamedInFull) {
   EXPECT_EQ(kSeen, (std::vector<std::string>{"ptop.u_p"}));
 }
 
+std::vector<std::string> NamesSeenByTwoCallers(const std::string& declaration,
+                                               const std::string& callee) {
+  std::string src = declaration;
+  src += "module caller;\n  int r;\n  initial r = ";
+  src += callee;
+  src +=
+      "();\nendmodule\n"
+      "module ctwo;\n  caller i1();\n  caller i2();\nendmodule\n";
+  return ScopeNamesOfRun(src, "annex_h_09_02_two_callers");
+}
+
+TEST(QualifiedNameOfAContext, DISABLED_APackagesImportHasThePackagesContext) {
+  const std::vector<std::string> kSeen = NamesSeenByTwoCallers(
+      "package pk;\n"
+      "  import \"DPI-C\" context function int see_scope();\n"
+      "endpackage\n",
+      "pk::see_scope");
+  ASSERT_EQ(kSeen.size(), 2u);
+  EXPECT_EQ(kSeen[0].substr(0, 2), "pk");
+  EXPECT_EQ(kSeen[0], kSeen[1]);
+}
+
+TEST(QualifiedNameOfAContext,
+     DISABLED_ACompilationUnitsImportHasOneContextForEveryCaller) {
+  const std::vector<std::string> kSeen = NamesSeenByTwoCallers(
+      "import \"DPI-C\" context function int see_scope();\n", "see_scope");
+  ASSERT_EQ(kSeen.size(), 2u);
+  EXPECT_EQ(kSeen[0], kSeen[1]);
+}
+
 int CallPlaceExport(int a) {
   auto place_f = NamedExport<int (*)(int)>("place_f");
   return place_f == nullptr ? -1 : place_f(a) + 1;

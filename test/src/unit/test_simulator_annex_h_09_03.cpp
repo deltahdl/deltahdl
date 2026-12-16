@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include "simulator/dpi_context.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/svdpi.h"
 
@@ -174,10 +173,6 @@ TEST(SvDpi, GetCallerInfoUnavailableReturnsFalseAndLeavesArgsUnmodified) {
   EXPECT_EQ(line, 12345);
 }
 
-TEST(DpiContextUtilities, ScopeAndContextAreOneTerm) {
-  EXPECT_TRUE(DpiScopeAndContextAreEquivalent());
-}
-
 struct ForeignRuntimeInstalled {
   explicit ForeignRuntimeInstalled(DpiRuntime* rt) { DpiSetForeignRuntime(rt); }
   ~ForeignRuntimeInstalled() { DpiSetForeignRuntime(nullptr); }
@@ -201,21 +196,7 @@ TEST(DpiContextUtilities, GetScopeIsTheDeclarationSiteUntilSetScopeMovesIt) {
   rt.LeaveImportCall();
 }
 
-TEST(DpiContextUtilities, BehaviorIsDefinedForAMemberOfAContextChainAlone) {
-  EXPECT_FALSE(DpiBehaviorIsDefinedForChainMember(false));
-  EXPECT_TRUE(DpiBehaviorIsDefinedForChainMember(true));
-}
-
-TEST(DpiContextUtilities, TheUserKeyControlsSharedOrUniqueStorage) {
-  EXPECT_EQ(DpiUserDataStorageOf(true), DpiUserDataStorage::kShared);
-  EXPECT_EQ(DpiUserDataStorageOf(false), DpiUserDataStorage::kUnique);
-  EXPECT_TRUE(
-      DpiUserKeyGenerationIsSafe(DpiUserKeyOrigin::kAddressOfStaticCSymbol));
-  EXPECT_FALSE(DpiUserKeyGenerationIsSafe(DpiUserKeyOrigin::kArbitraryInteger));
-}
-
 TEST(DpiContextUtilities, InstancesOfOneModuleShareNoUserData) {
-  EXPECT_FALSE(DpiUserDataStorageIsSharedAcrossContexts());
   svScope i1 = const_cast<DpiScope*>(DpiRegisterScope("top.i1_m_h_09_03"));
   svScope i2 = const_cast<DpiScope*>(DpiRegisterScope("top.i2_m_h_09_03"));
   ASSERT_NE(i1, i2);
@@ -231,48 +212,17 @@ TEST(DpiContextUtilities, ACommonAreaIsSharedByStoringItsPointerPerContext) {
   svScope i2 = const_cast<DpiScope*>(DpiRegisterScope("top.i2_n_h_09_03"));
   static int key = 0;
   int common_area = 42;
-  EXPECT_EQ(DpiPutUserDataCallsSharingAnAreaAcross(2), 2u);
   ASSERT_EQ(svPutUserData(i1, &key, &common_area), 0);
   ASSERT_EQ(svPutUserData(i2, &key, &common_area), 0);
   EXPECT_EQ(svGetUserData(i1, &key), &common_area);
   EXPECT_EQ(svGetUserData(i2, &key), &common_area);
 }
 
-TEST(DpiContextUtilities, SetScopeIsRequiredBeforeAnExportCallOutsideAnImport) {
-  EXPECT_TRUE(DpiSvSetScopeIsRequiredBeforeExportCall(false));
-  EXPECT_FALSE(DpiSvSetScopeIsRequiredBeforeExportCall(true));
-}
-
-TEST(DpiContextUtilities, InstanceScopeHandlesNameFourKindsOfScope) {
-  EXPECT_TRUE(
-      DpiDeclarativeScopeHasInstanceScopeHandle(DpiDeclarativeScope::kModule));
-  EXPECT_TRUE(
-      DpiDeclarativeScopeHasInstanceScopeHandle(DpiDeclarativeScope::kProgram));
-  EXPECT_TRUE(DpiDeclarativeScopeHasInstanceScopeHandle(
-      DpiDeclarativeScope::kInterface));
-  EXPECT_TRUE(DpiDeclarativeScopeHasInstanceScopeHandle(
-      DpiDeclarativeScope::kGenerate));
-  EXPECT_FALSE(
-      DpiDeclarativeScopeHasInstanceScopeHandle(DpiDeclarativeScope::kPackage));
-  EXPECT_FALSE(DpiDeclarativeScopeHasInstanceScopeHandle(
-      DpiDeclarativeScope::kCompilationUnit));
-}
-
 TEST(DpiContextUtilities, AZeroUserDataValueIsIndiscernibleFromAnError) {
-  int payload = 0;
-  EXPECT_TRUE(DpiUserDataIsDiscernibleFromError(&payload));
-  EXPECT_FALSE(DpiUserDataIsDiscernibleFromError(nullptr));
   svScope scope = const_cast<DpiScope*>(DpiRegisterScope("top.z_h_09_03"));
   static int key = 0;
   EXPECT_EQ(svPutUserData(scope, &key, nullptr), -1);
   EXPECT_EQ(svGetUserData(scope, &key), nullptr);
-}
-
-TEST(DpiContextUtilities,
-     TheCallerInfoStringIsTheImplementationsUntilNextCall) {
-  EXPECT_TRUE(DpiCallerInfoFileNameIsValid(false));
-  EXPECT_FALSE(DpiCallerInfoFileNameIsValid(true));
-  EXPECT_FALSE(DpiApplicationMayModifyOrFreeCallerInfoFileName());
 }
 
 }  // namespace

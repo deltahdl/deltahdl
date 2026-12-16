@@ -468,7 +468,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/dpi_binding.cpp
     simulator/dpi_c_call.cpp
     simulator/dpi_c_type.cpp
-    simulator/dpi_context.cpp
     simulator/dpi_export.cpp
     simulator/dpi_formal_type.cpp
     simulator/foreign_code.cpp

@@ -1,72 +1,19 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <optional>
-#include <string_view>
+#include <string>
 #include <vector>
 
+#include "fixture_vpi_run.h"
 #include "simulator/dpi_arg_value.h"
-#include "simulator/dpi_context.h"
 #include "simulator/dpi_runtime.h"
+#include "simulator/vpi_internal.h"
+#include "simulator/vpi_user.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(DpiAndVpiContext, AnImportHasTheDpiContextOfTheNativeSubroutineItProxies) {
-  EXPECT_EQ(DpiContextNotionOf(DpiContextUser::kDpiImportedSubroutine),
-            DpiContextNotion::kDpiContext);
-  EXPECT_EQ(DpiContextNotionOf(DpiContextUser::kDpiImportedSubroutine),
-            DpiContextNotionOf(DpiContextUser::kNativeSystemVerilogSubroutine));
-}
-
-TEST(DpiAndVpiContext, AVpiFunctionHasVpiContext) {
-  EXPECT_EQ(DpiContextNotionOf(DpiContextUser::kVpiFunction),
-            DpiContextNotion::kVpiContext);
-  EXPECT_NE(DpiContextNotionOf(DpiContextUser::kVpiFunction),
-            DpiContextNotionOf(DpiContextUser::kDpiImportedSubroutine));
-}
-
-TEST(DpiAndVpiContext,
-     DpiContextIsTheDeclarationSitesAndVpiContextTheCallSites) {
-  EXPECT_EQ(DpiContextSiteOf(DpiContextNotion::kDpiContext),
-            DpiContextSite::kDeclarationSite);
-  EXPECT_EQ(DpiContextSiteOf(DpiContextNotion::kVpiContext),
-            DpiContextSite::kCallSite);
-}
-
-TEST(DpiAndVpiContext, ASubroutineExecutesInItsDeclarationsInstantiatedScope) {
-  EXPECT_EQ(DpiContextOfSubroutine("top.i1_m", "top.distant.region"),
-            "top.i1_m");
-  EXPECT_NE(DpiContextOfSubroutine("top.i1_m", "top.distant.region"),
-            "top.distant.region");
-}
-
-TEST(DpiAndVpiContext, UnqualifiedVisibilityIsOfTheInstancesOwnVariablesOnly) {
-  const std::string_view kContext =
-      DpiContextOfSubroutine("top.i1_m", "top.distant.region");
-  EXPECT_TRUE(DpiHasUnqualifiedVisibility(kContext, "top.i1_m"));
-  EXPECT_FALSE(DpiHasUnqualifiedVisibility(kContext, "top.distant.region"));
-  EXPECT_FALSE(DpiHasUnqualifiedVisibility(kContext, "top.i2_m"));
-}
-
-TEST(DpiAndVpiContext,
-     AnExportsContextIsSetBySvSetScopeOrElseIsTheImportsScope) {
-  EXPECT_EQ(DpiExportContextOriginOf(true),
-            DpiExportContextOrigin::kSetExplicitlyBySvSetScope);
-  EXPECT_EQ(DpiExportContextOriginOf(false),
-            DpiExportContextOrigin::kImportDeclarationsInstantiatedScope);
-  EXPECT_EQ(DpiContextOfExportCalledFromImport("top.i1_m", "top.i2_m"),
-            "top.i2_m");
-  EXPECT_EQ(DpiContextOfExportCalledFromImport("top.i1_m", std::nullopt),
-            "top.i1_m");
-}
-
-TEST(DpiAndVpiContext, OneExportHasOneInstancePerImportingInstantiatedScope) {
-  EXPECT_EQ(DpiExportInstanceCount({"top.i1_m", "top.i2_m"}), 2u);
-  EXPECT_EQ(DpiExportInstanceCount({"top.i1_m", "top.i2_m", "top.i1_m"}), 2u);
-  EXPECT_EQ(DpiExportInstanceCount({"top.i1_m"}), 1u);
-  EXPECT_EQ(DpiExportInstanceCount({}), 0u);
-}
 
 struct ModuleInstantiatedTwice {
   DpiRuntime rt;
@@ -105,8 +52,7 @@ struct ModuleInstantiatedTwice {
 
 TEST(DpiAndVpiContext, TheRuntimeHasOneExportInstancePerInstantiatedScope) {
   ModuleInstantiatedTwice m;
-  EXPECT_EQ(m.rt.Exports().size(),
-            DpiExportInstanceCount({"top.i1_m", "top.i2_m"}));
+  EXPECT_EQ(m.rt.Exports().size(), 2u);
   EXPECT_EQ(m.InstanceReachedFrom("top.i2_m", std::nullopt), 2);
   EXPECT_EQ(m.InstanceReachedFrom("top.i1_m", std::nullopt), 1);
 }
@@ -114,6 +60,40 @@ TEST(DpiAndVpiContext, TheRuntimeHasOneExportInstancePerInstantiatedScope) {
 TEST(DpiAndVpiContext, TheRuntimeRunsTheInstanceSvSetScopeNamedBeforeTheCall) {
   ModuleInstantiatedTwice m;
   EXPECT_EQ(m.InstanceReachedFrom("top.i2_m", "top.i1_m"), 1);
+}
+
+std::vector<std::string>& CallSiteScopes() {
+  static std::vector<std::string> names;
+  return names;
+}
+
+PLI_INT32 NoteTheScopeOfTheCallSite(PLI_BYTE8*) {
+  vpiHandle call = vpi_handle(vpiSysTfCall, nullptr);
+  vpiHandle scope = call == nullptr ? nullptr : vpi_handle(vpiScope, call);
+  const char* name =
+      scope == nullptr ? nullptr : vpi_get_str(vpiFullName, scope);
+  CallSiteScopes().emplace_back(name == nullptr ? "" : name);
+  return 0;
+}
+
+class VpiContextOfASystemTask : public VpiDesignRun {};
+
+TEST_F(VpiContextOfASystemTask, ItIsTheScopeOfEachCallSite) {
+  s_vpi_systf_data data = {};
+  data.type = vpiSysTask;
+  data.tfname = VpiText("$where");
+  data.calltf = &NoteTheScopeOfTheCallSite;
+  ASSERT_NE(vpi_register_systf(&data), nullptr);
+  CallSiteScopes().clear();
+  Run("module m; initial $where; endmodule\n"
+      "module top;\n"
+      "  m i1();\n"
+      "  m i2();\n"
+      "  initial $where;\n"
+      "endmodule\n");
+  std::vector<std::string> seen = CallSiteScopes();
+  std::ranges::sort(seen);
+  EXPECT_EQ(seen, (std::vector<std::string>{"top", "top.i1", "top.i2"}));
 }
 
 }  // namespace
