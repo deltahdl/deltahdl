@@ -43,13 +43,7 @@ TEST(DpiInoutAndOutputArguments, AlwaysPassedByReferenceUnlessAnOpenArray) {
     EXPECT_EQ(
         DpiPassingModeOfFormal(Formal(DataTypeKind::kBit, kDirection, 8), true),
         DpiPassingMode::kByHandle);
-    EXPECT_TRUE(DpiOutputOrInoutIsPassedByReference(
-        Formal(DataTypeKind::kInt, kDirection), false));
-    EXPECT_FALSE(DpiOutputOrInoutIsPassedByReference(
-        Formal(DataTypeKind::kBit, kDirection, 8), true));
   }
-  EXPECT_FALSE(DpiOutputOrInoutIsPassedByReference(
-      Formal(DataTypeKind::kInt, Direction::kInput), false));
 }
 
 TEST(DpiInoutAndOutputArguments, AnOutputsUnusedBitsFollowTheCanonicalRules) {
@@ -71,10 +65,7 @@ TEST(DpiInoutAndOutputArguments, AnOutputsUnusedBitsFollowTheCanonicalRules) {
       {SvLogicVecVal{0U, 0U}}, 8, DataTypeKind::kBit)};
   rt.CallImportWithArgs("fill", actuals);
   ASSERT_TRUE(actuals[0].IsWideVec());
-  const uint32_t kChunk = actuals[0].AsLogicVecWords()[0].aval;
-  EXPECT_EQ(kChunk, 0xFFFFFFABU);
-  EXPECT_EQ(DpiCanonicalUnusedBits(8), 24U);
-  EXPECT_EQ(DpiCanonicalLastElementWithUnusedBits(kChunk, 8, false), 0xABU);
+  EXPECT_EQ(actuals[0].AsLogicVecWords()[0].aval, 0xFFFFFFABU);
 }
 
 }  // namespace

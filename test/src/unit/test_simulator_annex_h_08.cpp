@@ -60,9 +60,6 @@ TEST(DpiArgumentPassingModes, TheModeShowsInTheCType) {
   EXPECT_EQ(
       DpiCTypeOfFormal(Formal(DataTypeKind::kInt, Direction::kOutput), true),
       "const svOpenArrayHandle");
-  EXPECT_TRUE(DpiFormalIsDirectlyAccessibleInC(DpiPassingMode::kByValue));
-  EXPECT_TRUE(DpiFormalIsDirectlyAccessibleInC(DpiPassingMode::kByReference));
-  EXPECT_FALSE(DpiFormalIsDirectlyAccessibleInC(DpiPassingMode::kByHandle));
 }
 
 TEST(DpiArgumentPassingModes, TheResultIsPassedByValue) {

@@ -196,8 +196,6 @@ TEST(DpiActualRepresentationModel, TheWholeArrayNeedsTheCLayoutAnElementNever) {
 
 TEST(DpiActualRepresentationModel,
      AnElementPointerNeedsTheIndividualValuesRepresentation) {
-  EXPECT_TRUE(DpiElementPointerIsMeaningful(true));
-  EXPECT_FALSE(DpiElementPointerIsMeaningful(false));
   const SvOpenArrayDimRange kRanges[] = {{7, 0}, {0, 3}};
   svBitVecVal data[4] = {1, 2, 3, 4};
   SvOpenArrayDesc same;

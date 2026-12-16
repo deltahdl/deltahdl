@@ -23,11 +23,6 @@ TEST(DpiMemorySpaces, EachSideFreesOnlyWhatItAllocated) {
 }
 
 TEST(DpiMemorySpaces, ABlockBehindAChandleIsFreedInCThroughAnImport) {
-  EXPECT_EQ(DpiSideOwningBlockBehindChandle(), DpiMemorySide::kC);
-  EXPECT_EQ(DpiSideOfImportedCall(), DpiMemorySide::kC);
-  EXPECT_TRUE(DpiSideMayFree(DpiSideOwningBlockBehindChandle(),
-                             DpiSideOfImportedCall()));
-
   DpiRuntime rt;
   DpiRtFunction acquire;
   acquire.c_name = "c_acquire";

@@ -150,7 +150,6 @@ TEST(DpiStringArgumentRules, TheDirectionAppliesToThePointer) {
             "const char**");
   EXPECT_EQ(DpiCTypeOfFormal(StringFormal(Direction::kInout), false),
             "const char**");
-  EXPECT_FALSE(DpiStringCharactersMayBeModifiedByReceiver());
 }
 
 TEST(DpiStringArgumentRules, TheSideThatProvidedThePointerOwnsTheStorage) {

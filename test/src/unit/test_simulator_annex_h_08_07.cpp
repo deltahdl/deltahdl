@@ -21,14 +21,16 @@ DpiArg Input(DataTypeKind type, uint32_t width = 0) {
   return formal;
 }
 
+std::vector<DataTypeKind> SmallTypes() {
+  return {DataTypeKind::kByte,    DataTypeKind::kShortint,
+          DataTypeKind::kInt,     DataTypeKind::kLongint,
+          DataTypeKind::kReal,    DataTypeKind::kShortreal,
+          DataTypeKind::kBit,     DataTypeKind::kLogic,
+          DataTypeKind::kChandle, DataTypeKind::kString};
+}
+
 TEST(DpiInputArgumentPassing, TheSmallTypesAreTheTenTheClauseLists) {
-  const std::vector<DataTypeKind> kExpected = {
-      DataTypeKind::kByte,    DataTypeKind::kShortint, DataTypeKind::kInt,
-      DataTypeKind::kLongint, DataTypeKind::kReal,     DataTypeKind::kShortreal,
-      DataTypeKind::kBit,     DataTypeKind::kLogic,    DataTypeKind::kChandle,
-      DataTypeKind::kString};
-  EXPECT_EQ(DpiSmallTypes(), kExpected);
-  for (const DataTypeKind kKind : DpiSmallTypes()) {
+  for (const DataTypeKind kKind : SmallTypes()) {
     EXPECT_TRUE(DpiTypeIsSmall(kKind));
   }
   EXPECT_FALSE(DpiTypeIsSmall(DataTypeKind::kInteger));
@@ -37,7 +39,7 @@ TEST(DpiInputArgumentPassing, TheSmallTypesAreTheTenTheClauseLists) {
 }
 
 TEST(DpiInputArgumentPassing, ASmallInputByValueAndAnyOtherByReference) {
-  for (const DataTypeKind kKind : DpiSmallTypes()) {
+  for (const DataTypeKind kKind : SmallTypes()) {
     const DpiArg kFormal = Input(kKind, 1);
     EXPECT_EQ(DpiPassingModeOfFormal(kFormal, false), DpiPassingMode::kByValue);
     const std::string kType = DpiCTypeOfFormal(kFormal, false);

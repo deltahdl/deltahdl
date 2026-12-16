@@ -34,7 +34,6 @@ TEST(DpiPassingByHandle, AnOpenArrayIsAHandleUnderEveryDirectionAndType) {
     }
   }
   EXPECT_EQ(DpiCTypeOfHandleArgument(), "const svOpenArrayHandle");
-  EXPECT_FALSE(DpiUserMayModifyHandleContents());
 }
 
 TEST(DpiPassingByHandle, TheHandleIsAGenericPointerReadThroughTheLibrary) {

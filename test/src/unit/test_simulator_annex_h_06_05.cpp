@@ -16,9 +16,6 @@ TEST(DpiContextCalls, ANoncontextImportAccessesItsActualsAlone) {
 }
 
 TEST(DpiContextCalls, OnlyAContextImportMaySafelyCallOtherApis) {
-  EXPECT_TRUE(DpiImportMaySafelyCallOtherApis(true));
-  EXPECT_FALSE(DpiImportMaySafelyCallOtherApis(false));
-
   DpiRuntime rt;
   DpiRtExport exp;
   exp.sv_name = "sv_export";

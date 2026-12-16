@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <vector>
 
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
@@ -19,28 +20,36 @@ DpiArg Formal(DataTypeKind type, Direction direction, uint32_t width = 0) {
   return formal;
 }
 
+std::vector<DataTypeKind> SmallTypes() {
+  return {DataTypeKind::kByte,    DataTypeKind::kShortint,
+          DataTypeKind::kInt,     DataTypeKind::kLongint,
+          DataTypeKind::kReal,    DataTypeKind::kShortreal,
+          DataTypeKind::kBit,     DataTypeKind::kLogic,
+          DataTypeKind::kChandle, DataTypeKind::kString};
+}
+
 TEST(DpiPassingOverview, ArgumentsAreGenerallyPassedBySomeFormOfReference) {
-  EXPECT_TRUE(DpiModeIsAFormOfReference(DpiPassingMode::kByReference));
-  EXPECT_TRUE(DpiModeIsAFormOfReference(DpiPassingMode::kByHandle));
-  EXPECT_FALSE(DpiModeIsAFormOfReference(DpiPassingMode::kByValue));
-  for (const DataTypeKind kKind : DpiSmallTypes()) {
+  for (const DataTypeKind kKind : SmallTypes()) {
     EXPECT_EQ(
         DpiPassingModeOfFormal(Formal(kKind, Direction::kInput, 1), false),
         DpiPassingMode::kByValue);
-    EXPECT_TRUE(DpiModeIsAFormOfReference(
-        DpiPassingModeOfFormal(Formal(kKind, Direction::kOutput, 1), false)));
-    EXPECT_TRUE(DpiModeIsAFormOfReference(
-        DpiPassingModeOfFormal(Formal(kKind, Direction::kInout, 1), false)));
+    EXPECT_EQ(
+        DpiPassingModeOfFormal(Formal(kKind, Direction::kOutput, 1), false),
+        DpiPassingMode::kByReference);
+    EXPECT_EQ(
+        DpiPassingModeOfFormal(Formal(kKind, Direction::kInout, 1), false),
+        DpiPassingMode::kByReference);
   }
-  EXPECT_TRUE(DpiModeIsAFormOfReference(DpiPassingModeOfFormal(
-      Formal(DataTypeKind::kLogic, Direction::kInput, 16), false)));
-  EXPECT_TRUE(DpiModeIsAFormOfReference(DpiPassingModeOfFormal(
-      Formal(DataTypeKind::kInt, Direction::kInput), true)));
+  EXPECT_EQ(DpiPassingModeOfFormal(
+                Formal(DataTypeKind::kLogic, Direction::kInput, 16), false),
+            DpiPassingMode::kByReference);
+  EXPECT_EQ(DpiPassingModeOfFormal(
+                Formal(DataTypeKind::kInt, Direction::kInput), true),
+            DpiPassingMode::kByHandle);
 }
 
 TEST(DpiPassingOverview, TheResultIsRestrictedToSmallValuesAndReturnedByValue) {
-  EXPECT_EQ(DpiPassingModeOfResult(), DpiPassingMode::kByValue);
-  for (const DataTypeKind kKind : DpiSmallTypes()) {
+  for (const DataTypeKind kKind : SmallTypes()) {
     EXPECT_TRUE(DpiTypeMayBeAResult(kKind));
     EXPECT_FALSE(DpiCTypeOfResult(kKind).empty());
   }

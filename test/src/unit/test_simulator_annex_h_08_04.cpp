@@ -20,8 +20,6 @@ DpiArg Formal(DataTypeKind type, Direction direction, uint32_t width = 0) {
 }
 
 TEST(DpiPassingByReference, AReferenceIsAPointerToTheTypeOrItsCanonicalForm) {
-  EXPECT_EQ(DpiReferentOfFormal(Formal(DataTypeKind::kInt, Direction::kOutput)),
-            DpiReferent::kActualDataObject);
   EXPECT_EQ(
       DpiCTypeOfFormal(Formal(DataTypeKind::kInt, Direction::kOutput), false),
       "int*");
@@ -34,24 +32,18 @@ TEST(DpiPassingByReference, AReferenceIsAPointerToTheTypeOrItsCanonicalForm) {
   EXPECT_EQ(DpiCTypeOfFormal(Formal(DataTypeKind::kString, Direction::kOutput),
                              false),
             "const char**");
-  EXPECT_EQ(
-      DpiReferentOfFormal(Formal(DataTypeKind::kBit, Direction::kOutput, 8)),
-      DpiReferent::kCanonicalDataObject);
   EXPECT_EQ(DpiCTypeOfFormal(Formal(DataTypeKind::kBit, Direction::kOutput, 8),
                              false),
             "svBitVecVal*");
   EXPECT_EQ(DpiCTypeOfFormal(
                 Formal(DataTypeKind::kLogic, Direction::kInout, 40), false),
             "svLogicVecVal*");
-  EXPECT_EQ(
-      DpiReferentOfFormal(Formal(DataTypeKind::kLogic, Direction::kInput, 40)),
-      DpiReferent::kCanonicalDataObject);
   EXPECT_EQ(DpiCTypeOfFormal(
                 Formal(DataTypeKind::kLogic, Direction::kInput, 40), false),
             "const svLogicVecVal*");
-  EXPECT_EQ(
-      DpiReferentOfFormal(Formal(DataTypeKind::kInteger, Direction::kInput)),
-      DpiReferent::kCanonicalDataObject);
+  EXPECT_EQ(DpiCTypeOfFormal(Formal(DataTypeKind::kInteger, Direction::kInput),
+                             false),
+            "const svLogicVecVal*");
 }
 
 TEST(DpiPassingByReference, AReferenceIsNotToBeKeptAcrossCalls) {

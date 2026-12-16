@@ -12,13 +12,12 @@ using namespace delta;
 namespace {
 
 TEST(DpiCFunctionResult, TheResultTypesAreTheTenTheClauseLists) {
-  const std::vector<DataTypeKind> kExpected = {
+  const std::vector<DataTypeKind> kResults = {
       DataTypeKind::kByte,    DataTypeKind::kShortint, DataTypeKind::kInt,
       DataTypeKind::kLongint, DataTypeKind::kReal,     DataTypeKind::kShortreal,
       DataTypeKind::kChandle, DataTypeKind::kString,   DataTypeKind::kBit,
       DataTypeKind::kLogic};
-  EXPECT_EQ(DpiResultTypes(), kExpected);
-  for (const DataTypeKind kKind : DpiResultTypes()) {
+  for (const DataTypeKind kKind : kResults) {
     EXPECT_TRUE(DpiTypeMayBeAResult(kKind));
     EXPECT_FALSE(DpiCTypeOfResult(kKind).empty());
   }
