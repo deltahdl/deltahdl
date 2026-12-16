@@ -643,4 +643,24 @@ TEST(IntegralIndexAssocArrayElaboration,
   EXPECT_EQ(ReportsUnder(accepted.diag.Diagnostics(), "7.8.4"), 0u);
 }
 
+TEST(IntegralIndexAssocArrayElaboration, ARealMemberIsNoIntegralIndex) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  struct {real r; int i;} s;\n"
+      "  int a[int];\n"
+      "  int v;\n"
+      "  initial begin\n"
+      "    v = a[s.i];\n"
+      "    v = a[s.r];\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "real or shortreal index is not allowed on "
+                            "integral-indexed associative array 'a'",
+                            7, "7.8.4"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

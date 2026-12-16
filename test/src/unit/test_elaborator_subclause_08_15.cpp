@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <initializer_list>
+#include <string>
+#include <string_view>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -734,6 +736,69 @@ TEST(SuperElaboration, DISABLED_SuperNamingAMemberTheBaseLacksIsReported) {
   for (const int kLine : {10, 11, 15}) {
     EXPECT_FALSE(ErrorOnLine(diags, kLine)) << kLine;
   }
+}
+
+std::string CallThroughSuper(std::string_view statement) {
+  return "class A;\n"
+         "  int a[string];\n"
+         "  typedef int r_t[$];\n"
+         "  function r_t g(); r_t r; return r; endfunction\n"
+         "endclass\n"
+         "class B extends A;\n"
+         "  int a[int]; string s; int k;\n"
+         "  function void f();\n"
+         "    " +
+         std::string(statement) +
+         "\n"
+         "  endfunction\n"
+         "endclass\n"
+         "module t; B b; endmodule\n";
+}
+
+TEST(SuperElaboration, ABaseArraysMethodsAreJudgedByItsOwnType) {
+  for (const char* allowed : {"void'(super.a.first(s));", "void'(a.first(k));",
+                              "void'(super.g().find() with (item > 0));"}) {
+    EXPECT_TRUE(ElabOk(CallThroughSuper(allowed))) << allowed;
+  }
+  struct Wrong {
+    const char* statement;
+    const char* message;
+    const char* subclause;
+  };
+  constexpr Wrong kWrong[] = {
+      {.statement = "void'(super.a.first(k));",
+       .message = "traversal method 'first' argument is not assignment "
+                  "compatible with the index type",
+       .subclause = "7.9.8"},
+      {.statement = "void'(a.first(s));",
+       .message = "traversal method 'first' argument is not assignment "
+                  "compatible with the index type",
+       .subclause = "7.9.8"},
+      {.statement = "void'(super.g().find());",
+       .message = "array locator method 'find' requires a 'with' clause",
+       .subclause = "7.12.1"}};
+  for (const Wrong& wrong : kWrong) {
+    ElabFixture f;
+    ElaborateSrc(CallThroughSuper(wrong.statement), f);
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(), wrong.message, 9, wrong.subclause))
+        << wrong.statement;
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << wrong.statement;
+  }
+}
+
+TEST(SuperElaboration, ACallThroughSuperOutsideAClassIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  int n;\n"
+      "  initial n = super.f().size();\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "'this' has no object to refer to outside a non-static class method", 3,
+      "8.11"));
 }
 
 }  // namespace
