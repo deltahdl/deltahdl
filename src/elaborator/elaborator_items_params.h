@@ -48,7 +48,7 @@ struct InstanceParamAssignments {
   const Elaborator::ParamList& params;
   ScopeMap scope;
   const RtlirModule* module;
-  std::string_view prefix;
+  std::vector<std::string_view> blocks;
 };
 
 const Elaborator::ParamOverride* FindParamOverride(

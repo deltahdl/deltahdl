@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
@@ -255,6 +258,97 @@ TEST(ModuleInstanceParameterValueAssignment, ElementOfARangedParameterArray) {
       f);
   EXPECT_FALSE(f.has_errors);
   EXPECT_EQ(ChildParam(design, "W"), 10);
+}
+
+constexpr std::string_view kWideValue = "96'h1_0000_0003_0000_0005";
+
+constexpr std::string_view kUpperWords =
+    "  localparam int H = P[95:64], M = P[47:32], S = $bits(P);\n";
+
+int64_t ParamOfChild(const RtlirModule& parent, std::string_view name) {
+  for (const RtlirParamDecl& param : parent.children[0].resolved->params) {
+    if (param.name == name) return param.resolved_value;
+  }
+  return -1;
+}
+
+std::vector<int64_t> UpperWordsOfP(const std::string& child,
+                                   std::string_view instance) {
+  ElabFixture f;
+  const RtlirDesign* design =
+      ElaborateSrc(std::format("{}module top;\n"
+                               "  localparam logic [95:0] PP = {};\n"
+                               "  {}\n"
+                               "endmodule\n",
+                               child, kWideValue, instance),
+                   f, "top");
+  if (design == nullptr || f.has_errors) return {};
+  const RtlirModule* parent = design->top_modules[0];
+  if (instance.starts_with("b ")) parent = parent->children[0].resolved;
+  return {ParamOfChild(*parent, "H"), ParamOfChild(*parent, "M"),
+          ParamOfChild(*parent, "S")};
+}
+
+TEST(ModuleInstanceParameterValueAssignment,
+     AValueNamingTheParentsConstantKeepsEveryBit) {
+  const std::vector<int64_t> kWhole = {1, 3, 96};
+  for (std::string_view declared :
+       {"parameter logic [95:0] P = 0", "parameter P = 96'h0",
+        "parameter [95:0] P = 0", "parameter t96 P = 0"}) {
+    const std::string kInBody = std::format(
+        "typedef logic [95:0] t96;\nmodule c;\n  {};\n{}endmodule\n", declared,
+        kUpperWords);
+    const std::string kInHeader =
+        std::format("typedef logic [95:0] t96;\nmodule c #({});\n{}endmodule\n",
+                    declared, kUpperWords);
+    for (const std::string& child : {kInBody, kInHeader}) {
+      for (std::string_view instance :
+           {"c #(.P(PP)) u();", "c #(PP) u();", "c #(.P(PP | 96'h0)) u();",
+            "c #(.P({PP[95:48], PP[47:0]})) u();"}) {
+        EXPECT_EQ(UpperWordsOfP(child, instance), kWhole) << child << instance;
+      }
+    }
+  }
+}
+
+TEST(ModuleInstanceParameterValueAssignment,
+     AValueIsReadWhereTheInstanceStands) {
+  const std::vector<int64_t> kWhole = {1, 3, 96};
+  const std::string kChild = std::format(
+      "module c;\n"
+      "  localparam logic [95:0] PP = 96'h7_0000_0007_0000_0007;\n"
+      "  parameter int W = 8;\n"
+      "  parameter logic [W-1:0] P = 0;\n{}endmodule\n",
+      kUpperWords);
+  EXPECT_EQ(UpperWordsOfP(kChild, "c #(.P(PP), .W(96)) u();"), kWhole);
+  EXPECT_EQ(UpperWordsOfP(kChild, "c #(96, PP) u();"), kWhole);
+  const std::string kBetween = kChild +
+                               "module b;\n"
+                               "  parameter logic [95:0] Q = 0;\n"
+                               "  c #(.W(96), .P(Q)) u();\n"
+                               "endmodule\n";
+  EXPECT_EQ(UpperWordsOfP(kBetween, "b #(.Q(PP)) v();"), kWhole);
+}
+
+TEST(ModuleInstanceParameterValueAssignment,
+     AValueIsSizedByTheParameterItIsGivenTo) {
+  for (std::string_view child :
+       {"module c;\n  parameter logic [31:0] P = 0;\nendmodule\n",
+        "module c;\n  localparam logic [15:0] PP = 16'h0007;\n"
+        "  parameter logic [31:0] P = 0;\nendmodule\n",
+        "module c #(parameter logic [31:0] P = 0);\nendmodule\n"}) {
+    ElabFixture f;
+    const RtlirDesign* design =
+        ElaborateSrc(std::format("{}module top;\n"
+                                 "  localparam logic [15:0] PP = 16'hff05;\n"
+                                 "  c #(.P(PP + 16'h00ff)) u();\n"
+                                 "endmodule\n",
+                                 child),
+                     f, "top");
+    ASSERT_NE(design, nullptr);
+    EXPECT_FALSE(f.has_errors);
+    EXPECT_EQ(ParamOfChild(*design->top_modules[0], "P"), 0x10004) << child;
+  }
 }
 
 }  // namespace

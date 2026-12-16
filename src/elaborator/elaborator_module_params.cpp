@@ -340,6 +340,8 @@ bool ApplyParamOverride(RtlirParamDecl& pd,
                         Arena& arena) {
   const auto* ovr = FindParamOverride(assigns.params, pname);
   if (!ovr) return false;
+  ParamRangeRegistryGuard instantiating_module_guard(assigns.module);
+  RegisteredGenScopeGuard instantiating_blocks_guard(assigns.blocks);
   if (ovr->unfolded && !TakesValueWhole(pd, ovr->value_expr, typedefs))
     return false;
   if (ContainsDollar(ovr->value_expr)) {
@@ -373,9 +375,10 @@ void ReportInstanceOverrideType(const RtlirParamDecl& pd,
                                 DiagEngine& diag) {
   const auto* ovr = FindParamOverride(assigns.params, pd.name);
   if (ovr == nullptr) return;
-  ReportOverrideNotAssignable(
-      pd, target,
-      {ovr->value_expr, assigns.module, assigns.scope, assigns.prefix}, diag);
+  ReportOverrideNotAssignable(pd, target,
+                              {ovr->value_expr, assigns.module, assigns.scope,
+                               InnermostScope(assigns.blocks)},
+                              diag);
 }
 
 void CheckDollarOverride(const InstanceParamAssignments& assigns,
@@ -520,9 +523,9 @@ void Elaborator::ElaborateParamPortList(const ModuleDecl* decl,
   TypeParamValueCtx tp_ctx{typedefs_, class_names_, diag_};
   const auto kWrittenTypes = std::exchange(pending_type_param_types_, {});
   const TypeShapeTables kShapeTables{typedefs_, td_array_dims_, class_names_};
-  const InstanceParamAssignments kAssigns{
-      params, RegisteredModuleScope(), RegisteredModule(),
-      InnermostScope(RegisteredGenPrefixes())};
+  const InstanceParamAssignments kAssigns{params, RegisteredModuleScope(),
+                                          RegisteredModule(),
+                                          RegisteredGenPrefixes()};
   for (size_t i = 0; i < decl->params.size(); ++i) {
     const auto& [kPname, kPval] = decl->params[i];
     bool has_param_type = i < decl->param_types.size() &&
