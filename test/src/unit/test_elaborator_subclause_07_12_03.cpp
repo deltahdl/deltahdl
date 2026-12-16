@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -208,9 +209,8 @@ TEST(BuiltinMethodElaboration, WithExpressionOfAnyFormNeedsTheReduction) {
                             39, "23.7"));
 }
 
-TEST(
-    BuiltinMethodElaboration,
-    DISABLED_ReductionWithoutItsOperationReportedInSubroutinesClassesAndPackages) {
+TEST(BuiltinMethodElaboration,
+     ReductionWithoutItsOperationReportedInSubroutinesClassesAndPackages) {
   ElabFixture f;
   ElaborateSrc(
       "package p;\n"
@@ -252,6 +252,45 @@ TEST(
     EXPECT_TRUE(ReportedError(diags, kReport, line, "7.12.3")) << line;
   }
   EXPECT_EQ(f.diag.ErrorCount(), 4u);
+}
+
+std::string ReducedWith(std::string_view declared, std::string_view reduction) {
+  return "module t;\n  " + std::string(declared) +
+         "\n  int s;\n  initial s = " + std::string(reduction) +
+         ";\nendmodule\n";
+}
+
+TEST(BuiltinMethodElaboration, AReductionJudgesWhatItsWithClauseYields) {
+  struct Case {
+    const char* declared;
+    const char* reduction;
+  };
+  constexpr Case kAllowed[] = {
+      {.declared = "localparam int N = 4; int q[$];",
+       .reduction = "q.xor() with (N'(item))"},
+      {.declared = "import \"DPI-C\" function int df(int v); int q[$];",
+       .reduction = "q.xor() with (df(item))"},
+      {.declared = "int w[4]; int q[$];",
+       .reduction = "q.xor() with (t.w[item])"},
+      {.declared = "int d[];", .reduction = "d.xor() with (item.index)"}};
+  for (const Case& allowed : kAllowed) {
+    EXPECT_TRUE(ElabOk(ReducedWith(allowed.declared, allowed.reduction)))
+        << allowed.reduction;
+  }
+  constexpr Case kWrong[] = {{.declared = "typedef int a_t[2]; a_t q[$];",
+                              .reduction = "q.xor() with (a_t'(item))"},
+                             {.declared = "typedef real r_t; int q[$];",
+                              .reduction = "q.xor() with (r_t'(item))"}};
+  for (const Case& wrong : kWrong) {
+    ElabFixture f;
+    ElaborateSrc(ReducedWith(wrong.declared, wrong.reduction), f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "array reduction method 'xor' reduces values of "
+                              "a type its operation is not defined for",
+                              4, "7.12.3"))
+        << wrong.reduction;
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << wrong.reduction;
+  }
 }
 
 }  // namespace
