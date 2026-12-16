@@ -166,6 +166,66 @@ TEST(UnitScopedSubroutineCalls, AnAlwaysProcedureIsJudgedByTheUnitsSubroutine) {
        "always $unit::ut();", "always block has no timing control", "9.2.2.1"});
 }
 
+TEST(UnitScopedMethodCalls, AnIntegralVariableOfTheUnitHasNoMethod) {
+  ExpectErrorDecidedByTheUnit(
+      kStatementPlaces,
+      {.judged_unit = "class K;\n  task t;\n  endtask\nendclass\nint h;\n",
+       .judged_namesake = "K h;",
+       .passed_unit = "class K;\n  task t;\n  endtask\nendclass\nK h;\n",
+       .passed_namesake = "int h;",
+       .statement = "$unit::h.t();",
+       .message =
+           "'t' is not a built-in method of the integral or real value 'h'",
+       .subclause = "23.7"});
+}
+
+TEST(UnitScopedMethodCalls, AQueueMethodIsJudgedByTheUnitsVariable) {
+  ExpectErrorDecidedByTheUnit(
+      kStatementPlaces,
+      {.judged_unit = "int q;\n",
+       .judged_namesake = "int q [$];",
+       .passed_unit = "int q [$];\n",
+       .passed_namesake = "int q;",
+       .statement = "x = $unit::q.size();",
+       .message =
+           "'size' is not a built-in method of the integral or real value 'q'",
+       .subclause = "23.7"});
+}
+
+TEST(UnitScopedMethodCalls, AReductionIsJudgedByTheUnitsVariable) {
+  ExpectErrorDecidedByTheUnit(
+      kStatementPlaces,
+      {.judged_unit = "int h;\n",
+       .judged_namesake = "int h [4];",
+       .passed_unit = "int h [4];\n",
+       .passed_namesake = "int h;",
+       .statement = "x = $unit::h.sum();",
+       .message =
+           "'sum' is not a built-in method of the integral or real value 'h'",
+       .subclause = "23.7"});
+}
+
+TEST(UnitScopedMethodCalls, ATraversalIsJudgedByTheUnitsArray) {
+  ExpectErrorDecidedByTheUnit(
+      kStatementPlaces,
+      {.judged_unit = "int a [string];\n",
+       .judged_namesake = "int a [int];",
+       .passed_unit = "int a [int];\n",
+       .passed_namesake = "int a [string];",
+       .statement = "void'($unit::a.first(x));",
+       .message = "traversal method 'first' argument is not assignment "
+                  "compatible with the index type",
+       .subclause = "7.9.8"});
+}
+
+TEST(UnitScopedMethodCalls, AUnitsQueueIsNotJudgedByItsNamesakesKind) {
+  for (const char* place : kStatementPlaces) {
+    EXPECT_TRUE(ElabOk(
+        Placed(place, "int q [$];\n", "int q [2];", "$unit::q.push_back(1);")))
+        << place;
+  }
+}
+
 constexpr const char* kShadowingScopes[] = {
     "module m;\n  int {V};\n  int x;\n  initial begin\n    {S}\n  end\n"
     "endmodule\n",
