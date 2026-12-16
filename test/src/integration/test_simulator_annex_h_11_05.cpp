@@ -5,6 +5,7 @@
 
 #include "fixture_simulator.h"
 #include "helpers_dpi_c_binding.h"
+#include "helpers_dpi_declared_import.h"
 #include "simulator/dpi_c_type.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/svdpi.h"
@@ -22,7 +23,7 @@ bool PartSelectAppliesToFormal(const char* declarations, const char* formal,
                      "  import \"DPI-C\" function void f(" + formal + ");\n" +
                      "  initial f(v);\n",
                  f, {{"f", CAddress(&SeeNothing)}}, dir_name);
-  const DpiRtFunction* import = f.ctx.GetDpiRuntime()->FindImport("f");
+  const DpiRtFunction* import = ImportNamed(*f.ctx.GetDpiRuntime(), "f");
   if (import == nullptr) return false;
   return DpiPartSelectAppliesTo(import->args[0]);
 }

@@ -94,20 +94,22 @@ struct ActualBindingCtx {
   Arena& arena;
 };
 
-Logic4Vec EvalDpiCall(const Expr* expr, SimContext& ctx, Arena& arena);
+struct SubroutineTarget;
+
+Logic4Vec EvalDpiCall(const SubroutineTarget& target, const Expr* expr,
+                      SimContext& ctx, Arena& arena);
 
 struct DpiImportCall {
   DpiRuntime* dpi = nullptr;
   const DpiRtFunction* import = nullptr;
-  std::string_view callee;
   const Expr* expr = nullptr;
   std::vector<DpiArgValue> args;
   std::vector<DpiArgValueChange> changes;
   DpiArgValue result;
 };
 
-bool BeginDpiImportCall(const Expr* expr, SimContext& ctx, Arena& arena,
-                        DpiImportCall& call);
+bool BeginDpiImportCall(const SubroutineTarget& target, DpiImportCall& call,
+                        SimContext& ctx, Arena& arena);
 
 void CallDpiImport(DpiImportCall& call);
 

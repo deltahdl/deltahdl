@@ -114,7 +114,7 @@ TEST(ImportedSubroutineCallSim,
 }
 
 TEST(ImportedSubroutineCallSim,
-     DISABLED_AVoidOrTaskImportWithNoArgumentsIsCalledWithoutParentheses) {
+     AVoidOrTaskImportWithNoArgumentsIsCalledWithoutParentheses) {
   SimFixture f;
   RunNoArgumentImports(f, "tick;", "tock;");
   ExpectValues(f, {"m.r1", "m.r2"}, {1, 11});

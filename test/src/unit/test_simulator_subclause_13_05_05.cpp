@@ -327,6 +327,45 @@ TEST(ArgumentBindingSim, ScopedAndHierarchicalEnablesNeedNoParentheses) {
             "n=4\ns=3\na=6\na=9\n");
 }
 
+TEST(ArgumentBindingSim, AFunctionCallsAVoidFunctionNamedWithoutParentheses) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  int n;\n"
+                       "  function void pf; n += 1; endfunction\n"
+                       "endpackage\n"
+                       "module dut;\n"
+                       "  int a;\n"
+                       "  function void uf; a += 2; endfunction\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  int c, d;\n"
+                       "  dut i();\n"
+                       "  function void vf; c += 3; endfunction\n"
+                       "  function void df(int by = 4); d += by; endfunction\n"
+                       "  function automatic int calls(bit on);\n"
+                       "    vf;\n"
+                       "    if (on) vf;\n"
+                       "    p::pf;\n"
+                       "    i.uf;\n"
+                       "    df;\n"
+                       "    return c;\n"
+                       "  endfunction\n"
+                       "  class K;\n"
+                       "    function void m(); vf; endfunction\n"
+                       "  endclass\n"
+                       "  K k;\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d\", calls(1));\n"
+                       "    $display(\"%0d %0d %0d\", p::n, i.a, d);\n"
+                       "    k = new; k.m();\n"
+                       "    $display(\"%0d\", c);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "6\n1 2 4\n9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(ArgumentBindingSim, BareMethodNameInsideItIsTheResultVariable) {
   SimFixture f;
   auto* v = RunAndFindVar(

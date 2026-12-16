@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_dpi_declared_import.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
@@ -13,7 +14,7 @@ using namespace delta;
 
 namespace {
 
-static void RegisterProbe(DpiRuntime& dpi, SimFixture& f) {
+static void DeclareProbe(SimFixture& f) {
   DpiRtFunction fn;
   fn.c_name = "c_probe";
   fn.sv_name = "sv_probe";
@@ -29,13 +30,12 @@ static void RegisterProbe(DpiRuntime& dpi, SimFixture& f) {
   fn.impl = [](const std::vector<DpiArgValue>& v) -> DpiArgValue {
     return DpiArgValue::FromInt(v[0].AsInt() * 1000 + v[1].AsInt());
   };
-  dpi.RegisterImport(std::move(fn));
+  DeclareImport(f.ctx, std::move(fn));
 }
 
 TEST(DpiCallArgumentBinding, PositionalCallBindsInOrder) {
   SimFixture f;
-  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
-  RegisterProbe(dpi, f);
+  DeclareProbe(f);
 
   auto* call = ParseExprFrom("sv_probe(2, 8)", f);
   auto result = EvalFunctionCall(call, f.ctx, f.arena).ToUint64();
@@ -44,8 +44,7 @@ TEST(DpiCallArgumentBinding, PositionalCallBindsInOrder) {
 
 TEST(DpiCallArgumentBinding, NamedArgumentsBindToMatchingFormals) {
   SimFixture f;
-  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
-  RegisterProbe(dpi, f);
+  DeclareProbe(f);
 
   auto* call = ParseExprFrom("sv_probe(.b(7), .a(3))", f);
   auto result = EvalFunctionCall(call, f.ctx, f.arena).ToUint64();
@@ -54,8 +53,7 @@ TEST(DpiCallArgumentBinding, NamedArgumentsBindToMatchingFormals) {
 
 TEST(DpiCallArgumentBinding, OmittedArgumentUsesDefault) {
   SimFixture f;
-  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
-  RegisterProbe(dpi, f);
+  DeclareProbe(f);
 
   auto* call = ParseExprFrom("sv_probe(5)", f);
   auto result = EvalFunctionCall(call, f.ctx, f.arena).ToUint64();
@@ -64,8 +62,7 @@ TEST(DpiCallArgumentBinding, OmittedArgumentUsesDefault) {
 
 TEST(DpiCallArgumentBinding, MixedPositionalAndNamedBinding) {
   SimFixture f;
-  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
-  RegisterProbe(dpi, f);
+  DeclareProbe(f);
 
   auto* call = ParseExprFrom("sv_probe(4, .b(6))", f);
   auto result = EvalFunctionCall(call, f.ctx, f.arena).ToUint64();
@@ -74,8 +71,7 @@ TEST(DpiCallArgumentBinding, MixedPositionalAndNamedBinding) {
 
 TEST(DpiCallArgumentBinding, NamedBindingOmittingDefaultedFormal) {
   SimFixture f;
-  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
-  RegisterProbe(dpi, f);
+  DeclareProbe(f);
 
   auto* call = ParseExprFrom("sv_probe(.a(3))", f);
   auto result = EvalFunctionCall(call, f.ctx, f.arena).ToUint64();

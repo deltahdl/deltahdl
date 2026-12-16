@@ -13,6 +13,8 @@
 
 namespace delta {
 
+struct ModuleItem;
+
 inline constexpr int32_t kDpiNoTimescale = INT32_MIN;
 
 struct DpiScope {
@@ -33,6 +35,8 @@ DpiPackedArgPassing DpiPassingSemanticsOfSpecString(
 struct DpiRtFunction {
   std::string_view c_name;
   std::string_view sv_name;
+  std::string_view key = {};
+  const ModuleItem* decl = nullptr;
   DataTypeKind return_type = DataTypeKind::kVoid;
   bool return_is_unsigned = false;
   std::vector<DpiArg> args;
@@ -88,10 +92,8 @@ class DpiRuntime {
   void RegisterImport(DpiRtFunction func);
   std::vector<DpiRtFunction>& Imports() { return imports_; }
   std::vector<DpiRtExport>& Exports() { return exports_; }
-  const DpiRtFunction* FindImport(std::string_view sv_name) const;
-  const DpiRtFunction* FindImportIn(std::string_view unit_scope,
-                                    std::string_view sv_name) const;
-  bool HasImport(std::string_view sv_name) const;
+  const DpiRtFunction* FindImport(std::string_view key) const;
+  const DpiRtFunction* FindImportOf(const ModuleItem* decl) const;
 
   void RegisterExport(DpiRtExport exp);
   const DpiRtExport* FindExport(std::string_view sv_name) const;
@@ -99,20 +101,20 @@ class DpiRuntime {
   const DpiRtExport* FindExportInScope(std::string_view sv_name,
                                        std::string_view scope_name) const;
 
-  DpiArgValue CallImport(std::string_view sv_name,
+  DpiArgValue CallImport(std::string_view key,
                          const std::vector<DpiArgValue>& args) const;
 
   static DpiArgValue UndeterminedOutputValue(DataTypeKind type,
                                              uint32_t width = 0);
 
-  DpiArgValue CallImportWithArgs(std::string_view sv_name,
+  DpiArgValue CallImportWithArgs(std::string_view key,
                                  std::vector<DpiArgValue>& actuals) const;
 
   DpiArgValue CallImportDetectingChanges(
-      std::string_view sv_name, std::vector<DpiArgValue>& actuals,
+      std::string_view key, std::vector<DpiArgValue>& actuals,
       std::vector<DpiArgValueChange>& changes) const;
 
-  DpiArgValue CallImportReusingPureResult(std::string_view sv_name,
+  DpiArgValue CallImportReusingPureResult(std::string_view key,
                                           const std::vector<DpiArgValue>& args);
 
   void PushScope(DpiScope scope);
@@ -127,7 +129,7 @@ class DpiRuntime {
   void EnterNoncontextImportCall(std::string_view sv_name,
                                  bool is_task = false);
 
-  void EnterDeclaredImportCall(std::string_view sv_name, DpiScope decl_scope);
+  void EnterDeclaredImportCall(std::string_view key, DpiScope decl_scope);
 
   void LeaveImportCall();
 
@@ -161,6 +163,7 @@ class DpiRuntime {
 
   std::vector<DpiRtFunction> imports_;
   std::unordered_map<std::string_view, size_t> import_index_;
+  std::unordered_map<const ModuleItem*, size_t> declared_imports_;
   std::vector<DpiRtExport> exports_;
   std::unordered_map<std::string_view, size_t> export_index_;
   std::unordered_map<std::string, size_t> export_scope_index_;

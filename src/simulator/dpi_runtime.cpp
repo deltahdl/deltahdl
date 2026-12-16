@@ -180,28 +180,22 @@ DpiArgValue CoerceArgValue(const DpiArgValue& v, DataTypeKind target) {
 }
 
 void DpiRuntime::RegisterImport(DpiRtFunction func) {
-  import_index_[func.sv_name] = imports_.size();
+  if (func.key.empty()) func.key = func.sv_name;
+  import_index_[func.key] = imports_.size();
+  if (func.decl != nullptr) declared_imports_[func.decl] = imports_.size();
   imports_.push_back(std::move(func));
 }
 
-const DpiRtFunction* DpiRuntime::FindImport(std::string_view sv_name) const {
-  auto it = import_index_.find(sv_name);
+const DpiRtFunction* DpiRuntime::FindImport(std::string_view key) const {
+  auto it = import_index_.find(key);
   if (it == import_index_.end()) return nullptr;
   return &imports_[it->second];
 }
 
-const DpiRtFunction* DpiRuntime::FindImportIn(std::string_view unit_scope,
-                                              std::string_view sv_name) const {
-  if (!unit_scope.empty()) {
-    const DpiRtFunction* own =
-        FindImport(std::string(unit_scope) + "::" + std::string(sv_name));
-    if (own != nullptr) return own;
-  }
-  return FindImport(sv_name);
-}
-
-bool DpiRuntime::HasImport(std::string_view sv_name) const {
-  return import_index_.count(sv_name) != 0;
+const DpiRtFunction* DpiRuntime::FindImportOf(const ModuleItem* decl) const {
+  auto it = declared_imports_.find(decl);
+  if (it == declared_imports_.end()) return nullptr;
+  return &imports_[it->second];
 }
 
 namespace {
@@ -237,9 +231,9 @@ const DpiRtExport* DpiRuntime::FindExportInScope(
   return &exports_[it->second];
 }
 
-DpiArgValue DpiRuntime::CallImport(std::string_view sv_name,
+DpiArgValue DpiRuntime::CallImport(std::string_view key,
                                    const std::vector<DpiArgValue>& args) const {
-  const auto* func = FindImport(sv_name);
+  const auto* func = FindImport(key);
   if (!func || !func->impl) return DpiArgValue::FromInt(0);
   return func->impl(args);
 }
@@ -297,9 +291,9 @@ void AppendArgKey(std::string& key, const DpiArgValue& arg) {
   }
 }
 
-std::string PureCallArgKey(std::string_view sv_name,
+std::string PureCallArgKey(std::string_view import_key,
                            const std::vector<DpiArgValue>& args) {
-  std::string key(sv_name);
+  std::string key(import_key);
   for (const auto& arg : args) {
     key += '|';
     AppendArgKey(key, arg);
@@ -310,16 +304,16 @@ std::string PureCallArgKey(std::string_view sv_name,
 }  // namespace
 
 DpiArgValue DpiRuntime::CallImportReusingPureResult(
-    std::string_view sv_name, const std::vector<DpiArgValue>& args) {
-  const auto* func = FindImport(sv_name);
-  if (func == nullptr || !func->is_pure) return CallImport(sv_name, args);
+    std::string_view key, const std::vector<DpiArgValue>& args) {
+  const auto* func = FindImport(key);
+  if (func == nullptr || !func->is_pure) return CallImport(key, args);
 
-  std::string key = PureCallArgKey(sv_name, args);
-  auto it = pure_results_.find(key);
+  std::string call = PureCallArgKey(key, args);
+  auto it = pure_results_.find(call);
   if (it != pure_results_.end()) return it->second;
 
-  DpiArgValue result = CallImport(sv_name, args);
-  pure_results_.emplace(std::move(key), result);
+  DpiArgValue result = CallImport(key, args);
+  pure_results_.emplace(std::move(call), result);
   return result;
 }
 
@@ -356,8 +350,8 @@ DpiArgValue DpiRuntime::UndeterminedOutputValue(DataTypeKind type,
 }
 
 DpiArgValue DpiRuntime::CallImportWithArgs(
-    std::string_view sv_name, std::vector<DpiArgValue>& actuals) const {
-  const auto* func = FindImport(sv_name);
+    std::string_view key, std::vector<DpiArgValue>& actuals) const {
+  const auto* func = FindImport(key);
   if (!func) return DpiArgValue::FromInt(0);
 
   std::vector<DpiArgValue> callee = actuals;
@@ -393,14 +387,14 @@ DpiArgValue DpiRuntime::CallImportWithArgs(
 }
 
 DpiArgValue DpiRuntime::CallImportDetectingChanges(
-    std::string_view sv_name, std::vector<DpiArgValue>& actuals,
+    std::string_view key, std::vector<DpiArgValue>& actuals,
     std::vector<DpiArgValueChange>& changes) const {
-  const auto* func = FindImport(sv_name);
+  const auto* func = FindImport(key);
   if (!func) return DpiArgValue::FromInt(0);
 
   std::vector<DpiArgValue> before = actuals;
 
-  DpiArgValue result = CallImportWithArgs(sv_name, actuals);
+  DpiArgValue result = CallImportWithArgs(key, actuals);
 
   for (size_t i = 0; i < func->args.size() && i < actuals.size(); ++i) {
     Direction dir = func->args[i].direction;
@@ -426,15 +420,16 @@ void DpiRuntime::EnterNoncontextImportCall(std::string_view sv_name,
   call_chain_.push_back({sv_name, false, is_task, current_scope_, from_stack});
 }
 
-void DpiRuntime::EnterDeclaredImportCall(std::string_view sv_name,
+void DpiRuntime::EnterDeclaredImportCall(std::string_view key,
                                          DpiScope decl_scope) {
-  const auto* func = FindImport(sv_name);
+  const auto* func = FindImport(key);
+  const std::string_view kName = func != nullptr ? func->sv_name : key;
   const bool kIsTask = func != nullptr && func->is_task;
   if (func == nullptr || func->is_pure || !func->is_context) {
-    EnterNoncontextImportCall(sv_name, kIsTask);
+    EnterNoncontextImportCall(kName, kIsTask);
     return;
   }
-  EnterContextImportCall(sv_name, std::move(decl_scope), kIsTask);
+  EnterContextImportCall(kName, std::move(decl_scope), kIsTask);
 }
 
 void DpiRuntime::LeaveImportCall() {

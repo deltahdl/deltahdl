@@ -547,7 +547,9 @@ Logic4Vec EvalFunctionCall(const Expr* expr, SimContext& ctx, Arena& arena) {
 
   SubroutineTarget target = FindSubroutineTarget(expr, ctx, arena);
   const ModuleItem* func = target.func;
-  if (!func) return EvalDpiCall(expr, ctx, arena);
+  if (!func) return MakeLogic4VecVal(arena, 1, 0);
+  if (func->kind == ModuleItemKind::kDpiImport)
+    return EvalDpiCall(target, expr, ctx, arena);
 
   bool is_static = func->is_static && !func->is_automatic;
   bool is_void = (func->return_type.kind == DataTypeKind::kVoid);

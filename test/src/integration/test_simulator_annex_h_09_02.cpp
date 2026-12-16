@@ -359,7 +359,7 @@ TEST(TransitiveContext, AnImportCallingTheExportMatchesANativeCaller) {
   EXPECT_EQ(DesignValue(f, "u2.b"), 80u);
 }
 
-TEST(TransitiveContext, DISABLED_AnImportCalledFromAnotherInstanceKeepsItsOwn) {
+TEST(TransitiveContext, AnImportCalledFromAnotherInstanceKeepsItsOwn) {
   SimFixture f;
   RunDesignWithC(
       "module m #(int ID);\n"

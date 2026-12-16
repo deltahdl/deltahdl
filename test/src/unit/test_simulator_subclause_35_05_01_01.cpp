@@ -172,13 +172,12 @@ TEST(DpiInstantCompletion, ChangeDetectingImportCallConsumesZeroTime) {
 
 struct CallingFromAnEvent {
   SimFixture f;
-  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   uint64_t seen = 0;
   uint64_t time_after = 0;
   uint64_t actual_in_slot = 0;
 
   CallingFromAnEvent(Direction direction, uint64_t wrote) {
-    RegisterTouchImport(dpi, direction, wrote, &seen);
+    DeclareTouchImport(f.ctx, direction, wrote, &seen);
     f.ctx.CreateVariable("a", 32)->value = MakeLogic4VecVal(f.arena, 32, 5);
     const Expr* call = ParseExprFrom("touch(a)", f);
     Event* ev = f.scheduler.GetEventPool().Acquire();

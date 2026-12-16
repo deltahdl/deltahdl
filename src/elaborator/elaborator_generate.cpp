@@ -151,6 +151,10 @@ void Elaborator::ElaborateGenerateBlockItem(ModuleItem* item,
     mod->gen_block_subroutines.push_back(
         {item, gen_block_path_, gen_loop_consts_, gen_prefix_scopes_});
   }
+  if (item->kind == ModuleItemKind::kDpiImport) {
+    mod->gen_block_dpi_imports.push_back(
+        {item, gen_block_path_, gen_loop_consts_, gen_prefix_scopes_});
+  }
   if (item->kind == ModuleItemKind::kTypedef) {
     mod->gen_block_typedefs.push_back({item, gen_block_path_});
   }

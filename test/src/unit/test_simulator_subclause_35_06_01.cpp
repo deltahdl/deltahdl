@@ -6,6 +6,7 @@
 
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_dpi_declared_import.h"
 #include "helpers_dpi_take_int.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
@@ -155,7 +156,6 @@ TEST(DpiArgumentPassing, OutputRealRoundedToIntegerActualOnCopyOut) {
 
 struct FourStateActual {
   SimFixture f;
-  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   SvLogicVecVal seen = {};
 
   FourStateActual(Direction direction, SvLogicVecVal actual,
@@ -172,7 +172,7 @@ struct FourStateActual {
       args[0] = DpiArgValue::FromLogicVec(wrote);
       return DpiArgValue::FromInt(0);
     };
-    dpi.RegisterImport(std::move(func));
+    DeclareImport(f.ctx, std::move(func));
     auto* var = f.ctx.CreateVariable("a", 4);
     var->value = MakeLogic4Vec(f.arena, 4);
     var->value.words[0] = Logic4Word{actual.aval, actual.bval};
@@ -190,7 +190,6 @@ struct PackedFormal {
 
 struct WideActual {
   SimFixture f;
-  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   std::vector<SvLogicVecVal> seen;
 
   WideActual(PackedFormal decl, Logic4Word lo, Logic4Word hi,
@@ -216,7 +215,7 @@ struct WideActual {
       }
       return DpiArgValue::FromInt(0);
     };
-    dpi.RegisterImport(std::move(func));
+    DeclareImport(f.ctx, std::move(func));
     auto* var = f.ctx.CreateVariable("k", decl.width);
     var->value = MakeLogic4Vec(f.arena, decl.width);
     var->value.words[0] = lo;
@@ -318,7 +317,6 @@ TEST(DpiArgumentPassingInADesign, AnOutputFormalsUnknownBitReachesTheActual) {
 
 struct TwoStateFormal {
   SimFixture f;
-  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   DpiArgValue seen;
 
   TwoStateFormal(DataTypeKind formal, SvLogicVecVal actual) {
@@ -332,7 +330,7 @@ struct TwoStateFormal {
       *seen_slot = args[0];
       return DpiArgValue::FromInt(0);
     };
-    dpi.RegisterImport(std::move(func));
+    DeclareImport(f.ctx, std::move(func));
     auto* var = f.ctx.CreateVariable("a", 4);
     var->value = MakeLogic4Vec(f.arena, 4);
     var->value.words[0] = Logic4Word{actual.aval, actual.bval};

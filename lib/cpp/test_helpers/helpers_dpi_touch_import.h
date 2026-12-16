@@ -4,14 +4,16 @@
 #include <utility>
 #include <vector>
 
+#include "helpers_dpi_declared_import.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
+#include "simulator/sim_context.h"
 
 using namespace delta;
 
-inline void RegisterTouchImport(DpiRuntime& rt, Direction direction,
-                                uint64_t wrote, uint64_t* seen) {
+inline void DeclareTouchImport(SimContext& ctx, Direction direction,
+                               uint64_t wrote, uint64_t* seen) {
   DpiRtFunction func;
   func.c_name = "c_touch";
   func.sv_name = "touch";
@@ -22,5 +24,5 @@ inline void RegisterTouchImport(DpiRuntime& rt, Direction direction,
     args[0] = DpiArgValue::FromInt(static_cast<int32_t>(wrote));
     return DpiArgValue::FromInt(0);
   };
-  rt.RegisterImport(std::move(func));
+  DeclareImport(ctx, std::move(func));
 }

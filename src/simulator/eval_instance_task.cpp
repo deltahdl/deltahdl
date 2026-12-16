@@ -10,6 +10,7 @@
 #include "common/source_loc.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
+#include "parser/ast_type.h"
 #include "simulator/class_object.h"
 #include "simulator/class_specialization.h"
 #include "simulator/eval_array_class_assoc.h"
@@ -375,6 +376,15 @@ bool TryEvalParenFreeMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
   return true;
 }
 
+static bool NamesVoidFunction(const Expr* expr, SimContext& ctx, Arena& arena) {
+  if (expr->kind != ExprKind::kIdentifier &&
+      expr->kind != ExprKind::kMemberAccess) {
+    return false;
+  }
+  const ModuleItem* func = FindSubroutineTarget(expr, ctx, arena).func;
+  return func != nullptr && func->return_type.kind == DataTypeKind::kVoid;
+}
+
 void ExecCallStmtExpr(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (expr == nullptr) return;
   InstanceMethodInfo call;
@@ -382,7 +392,9 @@ void ExecCallStmtExpr(const Expr* expr, SimContext& ctx, Arena& arena) {
     RunInstanceMethod(call, expr, ctx, arena);
     return;
   }
-  EvalExpr(expr, ctx, arena);
+  EvalExpr(
+      NamesVoidFunction(expr, ctx, arena) ? ParenFreeCall(expr, ctx) : expr,
+      ctx, arena);
 }
 
 }  // namespace delta

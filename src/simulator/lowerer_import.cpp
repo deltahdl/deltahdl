@@ -57,12 +57,6 @@ void Lowerer::LowerPackageClass(const PackageDecl* pkg, const ClassDecl* cls) {
   AliasExportedClassKeys(pkg, cls);
 }
 
-static bool IsPackageSubroutine(const ModuleItem* item) {
-  return (item->kind == ModuleItemKind::kFunctionDecl ||
-          item->kind == ModuleItemKind::kTaskDecl) &&
-         item->method_class.empty();
-}
-
 static void ImportNamedDeclaration(ModuleItem* item, SimContext& ctx) {
   switch (item->kind) {
     case ModuleItemKind::kLetDecl:
@@ -94,8 +88,9 @@ void Lowerer::LowerPackageItem(const PackageDecl* pkg, ModuleItem* item) {
     } else {
       LowerPackageClass(pkg, item->class_decl);
     }
-  } else if (IsPackageSubroutine(item)) {
-    if (!ctx_.FindFunction(item->name)) {
+  } else if (IsScopeSubroutine(item)) {
+    if (item->kind != ModuleItemKind::kDpiImport &&
+        !ctx_.FindFunction(item->name)) {
       ctx_.RegisterFunction(item->name, item);
     }
     ctx_.RegisterImportedSubroutine(importing_scope_, item);
@@ -587,11 +582,7 @@ void ExportedNameWalk::CollectNamed(const PackageDecl* src,
 void AliasExportedName(const PackageDecl* pkg, const ExportedName& e,
                        SimContext& ctx, Arena& arena) {
   if (e.origin == pkg || e.name.empty()) return;
-  bool subroutine =
-      e.item != nullptr && (e.item->kind == ModuleItemKind::kFunctionDecl ||
-                            e.item->kind == ModuleItemKind::kTaskDecl);
-  if (subroutine) {
-    if (!e.item->method_class.empty()) return;
+  if (e.item != nullptr && IsScopeSubroutine(e.item)) {
     std::string key = std::string(pkg->name) + "::" + std::string(e.name);
     if (ctx.FindFunction(key) != nullptr) return;
     ctx.RegisterFunction(*arena.Create<std::string>(key), e.item);

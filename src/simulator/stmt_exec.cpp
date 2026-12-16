@@ -479,8 +479,9 @@ static ExecTask ExecInlineTaskCall(const Stmt* stmt, SimContext& ctx,
   }
   auto* func = ctx.EnterSubroutinePackage(SetupTaskCall(expr, ctx, arena));
   if (!func) {
-    if (EnablesDpiImportTask(expr, ctx)) {
-      co_return co_await ExecDpiImportTask(expr, ctx, arena);
+    const SubroutineTarget kTarget = FindSubroutineTarget(expr, ctx, arena);
+    if (IsDpiImportTask(kTarget.func)) {
+      co_return co_await ExecDpiImportTask(kTarget, expr, ctx, arena);
     }
     ExecCallStmtExpr(expr, ctx, arena);
     co_return StmtResult::kDone;

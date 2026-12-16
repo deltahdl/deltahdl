@@ -32,7 +32,7 @@ TEST(SeparateUnitsSim, EachUnitsDpiImportIsItsOwn) {
       f);
   ASSERT_NE(design, nullptr);
   ASSERT_NE(f.ctx.GetDpiRuntime(), nullptr);
-  const auto* second = f.ctx.GetDpiRuntime()->FindImportIn("$unit#1", "f");
+  const auto* second = f.ctx.GetDpiRuntime()->FindImport("$unit#1::f");
   ASSERT_NE(second, nullptr);
   EXPECT_EQ(second->c_name, "add_two");
   EXPECT_EQ(f.ctx.Units().UnitOf("c."), 1);

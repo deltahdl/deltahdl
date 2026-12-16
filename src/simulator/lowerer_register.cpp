@@ -397,6 +397,13 @@ void RegisterModuleSubroutines(const RtlirModule* mod, SimContext& ctx) {
   }
 }
 
+static bool IsGenBlockDpiImport(const ModuleItem* item,
+                                const RtlirModule* mod) {
+  return std::ranges::any_of(
+      mod->gen_block_dpi_imports,
+      [&](const RtlirGenBlockSubroutine& sub) { return sub.decl == item; });
+}
+
 void RegisterInstanceSubroutines(const RtlirModule* mod,
                                  const std::string& inst_prefix,
                                  SimContext& ctx, Arena& arena) {
@@ -407,6 +414,12 @@ void RegisterInstanceSubroutines(const RtlirModule* mod,
         arena.Create<std::string>(inst_prefix + std::string(func->name));
     ctx.RegisterFunction(*key, func);
     if (func->is_extern && func->is_forkjoin) ctx.DeclareForkjoinTask(*key);
+  }
+  for (ModuleItem* item : mod->dpi_import_decls) {
+    if (IsGenBlockDpiImport(item, mod)) continue;
+    ctx.RegisterFunction(
+        *arena.Create<std::string>(inst_prefix + std::string(item->name)),
+        item);
   }
 }
 
@@ -431,25 +444,56 @@ std::string GenBlockKey(const HierPath& path) {
   return key;
 }
 
+static void RegisterGenBlockSubroutine(const RtlirGenBlockSubroutine& sub,
+                                       const std::string& key_prefix,
+                                       const std::string& inst_prefix,
+                                       SimContext& ctx, Arena& arena) {
+  GenBlockSubroutineScope scope;
+  scope.inst_prefix = inst_prefix;
+  scope.gen_block_name = GenBlockName(sub.gen_block_path);
+  scope.gen_prefixes.assign(sub.gen_block_prefixes.begin(),
+                            sub.gen_block_prefixes.end());
+  scope.consts = sub.gen_block_consts;
+  auto* key =
+      arena.Create<std::string>(key_prefix + GenBlockKey(sub.gen_block_path) +
+                                "." + std::string(sub.decl->name));
+  ctx.RegisterFunction(*key, sub.decl);
+  ctx.RegisterGenBlockSubroutineScope(*key, scope);
+  const std::string kBlock = inst_prefix + scope.gen_prefixes.back();
+  ctx.RegisterGenBlockSubroutine(kBlock, {sub.decl, std::move(scope)});
+}
+
 void RegisterGenBlockSubroutines(const RtlirModule* mod,
                                  const std::string& key_prefix,
                                  const std::string& inst_prefix,
                                  SimContext& ctx, Arena& arena) {
-  for (const RtlirGenBlockSubroutine& sub : mod->gen_block_subroutines) {
-    GenBlockSubroutineScope scope;
-    scope.inst_prefix = inst_prefix;
-    scope.gen_block_name = GenBlockName(sub.gen_block_path);
-    scope.gen_prefixes.assign(sub.gen_block_prefixes.begin(),
-                              sub.gen_block_prefixes.end());
-    scope.consts = sub.gen_block_consts;
-    auto* key =
-        arena.Create<std::string>(key_prefix + GenBlockKey(sub.gen_block_path) +
-                                  "." + std::string(sub.decl->name));
-    ctx.RegisterFunction(*key, sub.decl);
-    ctx.RegisterGenBlockSubroutineScope(*key, scope);
-    const std::string kBlock = inst_prefix + scope.gen_prefixes.back();
-    ctx.RegisterGenBlockSubroutine(kBlock, {sub.decl, std::move(scope)});
+  for (const auto* subs :
+       {&mod->gen_block_subroutines, &mod->gen_block_dpi_imports}) {
+    for (const RtlirGenBlockSubroutine& sub : *subs)
+      RegisterGenBlockSubroutine(sub, key_prefix, inst_prefix, ctx, arena);
   }
+}
+
+void RegisterDpiImport(const std::string& key, const ModuleItem* item,
+                       const ScopeMap& scope, SimContext& ctx) {
+  DpiRuntime& dpi = ctx.AcquireDpiRuntime();
+  if (dpi.FindImportOf(item) != nullptr) return;
+  DpiRtFunction func;
+  func.key = *ctx.GetArena().Create<std::string>(key);
+  func.decl = item;
+  func.sv_name = item->name;
+  func.c_name = item->dpi_c_name.empty() ? item->name : item->dpi_c_name;
+  func.return_type = item->return_type.kind;
+  func.return_is_unsigned = !item->return_type.is_signed;
+  func.is_pure = item->dpi_is_pure;
+  func.is_context = item->dpi_is_context;
+  func.is_task = item->dpi_is_task;
+  func.packed_arg_passing =
+      DpiPassingSemanticsOfSpecString(item->dpi_spec_string);
+  for (const auto& arg : item->func_args) {
+    func.args.push_back(DpiFormalOfArg(arg, scope));
+  }
+  dpi.RegisterImport(std::move(func));
 }
 
 void RegisterCovergroupNesting(const RtlirModule* mod, SimContext& ctx) {
@@ -482,12 +526,12 @@ static void RegisterPackageScopedItem(const PackageDecl* pkg, ModuleItem* item,
     ctx.RegisterPropertyDecl(*key, item);
     return;
   }
-  bool is_subroutine = item->kind == ModuleItemKind::kFunctionDecl ||
-                       item->kind == ModuleItemKind::kTaskDecl;
-  if (!is_subroutine || !item->method_class.empty()) return;
+  if (!IsScopeSubroutine(item)) return;
   ctx.RegisterSubroutinePackage(item, pkg->name);
   ctx.RegisterStaticFrameOwner(item, pkg->name);
   ctx.RegisterFunction(*key, item);
+  if (item->kind == ModuleItemKind::kDpiImport)
+    RegisterDpiImport(*key, item, ScopeMap{}, ctx);
 }
 
 void RegisterPackageScopedSubroutines(const RtlirDesign* design,
@@ -498,38 +542,17 @@ void RegisterPackageScopedSubroutines(const RtlirDesign* design,
   }
 }
 
-static void RegisterDpiImportDecls(const std::vector<ModuleItem*>& decls,
-                                   const ScopeMap& scope, SimContext& ctx,
-                                   std::string_view unit_scope = {}) {
-  DpiRuntime* dpi = nullptr;
-  for (const auto* item : decls) {
-    if (item->kind != ModuleItemKind::kDpiImport) continue;
-    if (dpi == nullptr) dpi = &ctx.AcquireDpiRuntime();
-    std::string_view sv_name = item->name;
-    if (!unit_scope.empty()) {
-      sv_name = *ctx.GetArena().Create<std::string>(
-          std::string(unit_scope) + "::" + std::string(item->name));
-    }
-    if (dpi->HasImport(sv_name)) continue;
-    DpiRtFunction func;
-    func.sv_name = sv_name;
-    func.c_name = item->dpi_c_name.empty() ? item->name : item->dpi_c_name;
-    func.return_type = item->return_type.kind;
-    func.return_is_unsigned = !item->return_type.is_signed;
-    func.is_pure = item->dpi_is_pure;
-    func.is_context = item->dpi_is_context;
-    func.is_task = item->dpi_is_task;
-    func.packed_arg_passing =
-        DpiPassingSemanticsOfSpecString(item->dpi_spec_string);
-    for (const auto& arg : item->func_args) {
-      func.args.push_back(DpiFormalOfArg(arg, scope));
-    }
-    dpi->RegisterImport(std::move(func));
+void RegisterModuleDpiImports(const RtlirModule* mod, const std::string& owner,
+                              SimContext& ctx) {
+  if (mod->dpi_import_decls.empty()) return;
+  const ScopeMap kScope = DpiParameterScope(*mod);
+  for (const RtlirGenBlockSubroutine& sub : mod->gen_block_dpi_imports) {
+    RegisterDpiImport(owner + GenBlockKey(sub.gen_block_path) + "." +
+                          std::string(sub.decl->name),
+                      sub.decl, kScope, ctx);
   }
-}
-
-void RegisterModuleDpiImports(const RtlirModule* mod, SimContext& ctx) {
-  RegisterDpiImportDecls(mod->dpi_import_decls, DpiParameterScope(*mod), ctx);
+  for (const ModuleItem* item : mod->dpi_import_decls)
+    RegisterDpiImport(owner + std::string(item->name), item, kScope, ctx);
 }
 
 static void RegisterTypedefItems(const std::vector<ModuleItem*>& items,
@@ -768,21 +791,6 @@ void RegisterUnitClassVariables(const RtlirDesign* design, SimContext& ctx,
     ctx.SetVariableClassType(item->name, *arena.Create<std::string>(key));
     RecordClassParamActuals(item->name, key, item->data_type.type_params, ctx);
   }
-}
-
-void RegisterDesignScopeDpiImports(const RtlirDesign* design, SimContext& ctx) {
-  for (const auto* pkg : design->packages) {
-    RegisterDpiImportDecls(pkg->items, ScopeMap{}, ctx);
-  }
-  if (design->compilation_unit != nullptr) {
-    RegisterDpiImportDecls(design->compilation_unit->cu_items, ScopeMap{}, ctx);
-  }
-  if (design->compilation_units.empty()) return;
-  ForEachUnitScope(design, ctx.GetArena(),
-                   [&](const CompilationUnit& unit, std::string_view scope) {
-                     RegisterDpiImportDecls(unit.cu_items, ScopeMap{}, ctx,
-                                            scope);
-                   });
 }
 
 }  // namespace delta

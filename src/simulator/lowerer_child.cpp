@@ -31,7 +31,7 @@
 #include "simulator/sim_context.h"
 #include "simulator/statement_assign_internal.h"
 #include "simulator/switch_network.h"
-#include "simulator/unit_scope_items.h"
+#include "simulator/unit_scopes.h"
 #include "simulator/variable.h"
 
 namespace delta {
@@ -390,7 +390,7 @@ static void RegisterChildInstanceDecls(const RtlirModule* mod,
   RegisterModuleLets(mod, prefix, ctx);
   RegisterInstanceSubroutines(mod, prefix, ctx, arena);
   RegisterGenBlockSubroutines(mod, prefix, prefix, ctx, arena);
-  RegisterModuleDpiImports(mod, ctx);
+  RegisterModuleDpiImports(mod, prefix, ctx);
   RegisterModuleDpiExports(mod, prefix, ctx);
   RegisterModuleSequenceDecls(mod, ctx);
 }
@@ -558,7 +558,8 @@ void Lowerer::LowerChildInstance(const RtlirModuleInst& child) {
   std::string child_path =
       RegisterChildInstancePath(saved_prefix, child_prefix, child, ctx_);
   inst_prefix_ = child_prefix;
-  EnterInstanceUnit(design_, child.resolved, inst_prefix_, ctx_, arena_);
+  if (child.resolved->unit_index >= 0)
+    ctx_.Units().SetInstanceUnit(inst_prefix_, child.resolved->unit_index);
   instance_prefixes_.try_emplace(child.resolved, inst_prefix_);
   if (child.resolved->is_interface) {
     interface_instance_prefixes_.push_back(child_prefix);

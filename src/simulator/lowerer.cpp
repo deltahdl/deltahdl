@@ -208,7 +208,8 @@ void Lowerer::RecordSpecifyScope(const RtlirModule* mod) {
 }
 
 void Lowerer::LowerModule(const RtlirModule* mod) {
-  EnterInstanceUnit(design_, mod, inst_prefix_, ctx_, arena_);
+  if (mod->unit_index >= 0)
+    ctx_.Units().SetInstanceUnit(inst_prefix_, mod->unit_index);
   instance_prefixes_.try_emplace(mod, inst_prefix_);
   RegisterInstanceKeyBinding(inst_prefix_, mod, ctx_);
   RegisterTypeRefCompares(inst_prefix_, mod, ctx_);
@@ -234,7 +235,7 @@ void Lowerer::LowerModule(const RtlirModule* mod) {
   RecordSubroutineAssertionSampleScopes(mod);
   RecordStaticLocalSubroutines(mod);
   DeclareModuleNamedScopes(*mod, inst_prefix_, ctx_);
-  RegisterModuleDpiImports(mod, ctx_);
+  RegisterModuleDpiImports(mod, std::string(mod->name) + ".", ctx_);
   RegisterModuleDpiExports(mod, inst_prefix_, ctx_);
   RegisterModuleSequenceDecls(mod, ctx_);
   LowerSequenceMonitors(mod);
@@ -472,19 +473,22 @@ static void RegisterScopeTimescales(const RtlirModule* mod, SimContext& ctx,
 
 static void RegisterFreeCuFunctions(const RtlirDesign* design, SimContext& ctx,
                                     Arena& arena) {
-  ForEachUnitScope(
-      design, arena, [&](const CompilationUnit& unit, std::string_view scope) {
-        for (auto* item : unit.cu_items) {
-          if (!IsFreeUnitSubroutine(item)) continue;
-          ctx.RegisterFunction(item->name, item);
-          ctx.RegisterFunction(
-              *arena.Create<std::string>(std::string(scope) +
-                                         "::" + std::string(item->name)),
-              item);
-          ctx.RegisterSubroutinePackage(item, scope);
-          ctx.RegisterStaticFrameOwner(item, scope);
-        }
-      });
+  ForEachUnitScope(design, arena,
+                   [&](const CompilationUnit& unit, std::string_view scope) {
+                     for (auto* item : unit.cu_items) {
+                       if (!IsScopeSubroutine(item)) continue;
+                       const std::string& key = *arena.Create<std::string>(
+                           std::string(scope) + "::" + std::string(item->name));
+                       ctx.RegisterFunction(key, item);
+                       ctx.RegisterSubroutinePackage(item, scope);
+                       ctx.RegisterStaticFrameOwner(item, scope);
+                       if (item->kind == ModuleItemKind::kDpiImport) {
+                         RegisterDpiImport(key, item, ScopeMap{}, ctx);
+                       } else {
+                         ctx.RegisterFunction(item->name, item);
+                       }
+                     }
+                   });
 }
 
 static void BindInterconnectTopology(const RtlirDesign* design,
@@ -596,7 +600,6 @@ void Lowerer::Lower(const RtlirDesign* design) {
   LowerUnitClassPackageBases();
   LowerCompilationUnitClasses();
   RegisterFreeCuFunctions(design, ctx_, arena_);
-  RegisterDesignScopeDpiImports(design, ctx_);
   const auto& tops = design->top_modules;
   if (!tops.empty()) ctx_.RegisterTopModule(tops.front()->name);
   ConstructDesignData();

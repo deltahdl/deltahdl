@@ -133,8 +133,10 @@ const ModuleItem* WithPackageOwnType(const ModuleItem* item,
 void RecordPackageVcdKind(const ModuleItem* item, const Variable& var,
                           std::string_view qname, SimContext& ctx);
 
-void RegisterModuleDpiImports(const RtlirModule* mod, SimContext& ctx);
-void RegisterDesignScopeDpiImports(const RtlirDesign* design, SimContext& ctx);
+void RegisterDpiImport(const std::string& key, const ModuleItem* item,
+                       const ScopeMap& scope, SimContext& ctx);
+void RegisterModuleDpiImports(const RtlirModule* mod, const std::string& owner,
+                              SimContext& ctx);
 void RegisterPackageScopedSubroutines(const RtlirDesign* design,
                                       SimContext& ctx, Arena& arena);
 void CreatePackageDataVariables(const RtlirDesign* design, SimContext& ctx,

@@ -6,11 +6,11 @@
 
 #include "fixture_simulator.h"
 #include "helpers_captured_output.h"
+#include "helpers_dpi_declared_import.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/evaluation.h"
-#include "simulator/sim_context.h"
 #include "simulator/svdpi.h"
 
 using namespace delta;
@@ -366,7 +366,6 @@ TEST(DpiDisableProtocol, TheFirstDisableProtocolViolationIsTheRecordedError) {
 
 struct AnImportDisabledInADesign {
   SimFixture f;
-  DpiRuntime& rt = f.ctx.AcquireDpiRuntime();
   std::string err;
 
   explicit AnImportDisabledInADesign(bool acknowledge) {
@@ -381,7 +380,7 @@ struct AnImportDisabledInADesign {
       if (acknowledge) DpiAckCurrentDisable();
       return DpiArgValue::FromInt(0);
     };
-    rt.RegisterImport(std::move(func));
+    DeclareImport(f.ctx, std::move(func));
     CaptureStderr();
     EvalFunctionCall(ParseExprFrom("wander(1)", f), f.ctx, f.arena);
     err = GetCapturedStderr();

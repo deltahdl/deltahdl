@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_dpi_declared_import.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
@@ -26,8 +27,8 @@ TEST(DpiRuntime, RegisterImportAndCall) {
   rt.RegisterImport(func);
 
   EXPECT_EQ(rt.Imports().size(), 1u);
-  EXPECT_TRUE(rt.HasImport("sv_add"));
-  EXPECT_FALSE(rt.HasImport("missing"));
+  EXPECT_NE(rt.FindImport("sv_add"), nullptr);
+  EXPECT_EQ(rt.FindImport("missing"), nullptr);
 
   auto result = rt.CallImport(
       "sv_add", {DpiArgValue::FromInt(10), DpiArgValue::FromInt(20)});
@@ -45,7 +46,7 @@ TEST(DpiImportLowering, AnImportedFunctionOfTheDesignIsRegistered) {
   LowerAndRun(design, f);
   auto* dpi = f.ctx.GetDpiRuntime();
   ASSERT_NE(dpi, nullptr);
-  EXPECT_TRUE(dpi->HasImport("add_one"));
+  EXPECT_NE(ImportNamed(*dpi, "add_one"), nullptr);
 }
 
 TEST(DpiImportLowering, AnImportedFunctionCarriesItsFormalsDirections) {
@@ -60,7 +61,7 @@ TEST(DpiImportLowering, AnImportedFunctionCarriesItsFormalsDirections) {
   LowerAndRun(design, f);
   auto* dpi = f.ctx.GetDpiRuntime();
   ASSERT_NE(dpi, nullptr);
-  const DpiRtFunction* import = dpi->FindImport("swap");
+  const DpiRtFunction* import = ImportNamed(*dpi, "swap");
   ASSERT_NE(import, nullptr);
   ASSERT_EQ(import->args.size(), 3u);
   EXPECT_EQ(import->args[0].direction, Direction::kInput);
@@ -81,7 +82,7 @@ TEST(DpiImportLowering, AnImportedFunctionCarriesItsPackedFormalsWidth) {
   LowerAndRun(design, f);
   auto* dpi = f.ctx.GetDpiRuntime();
   ASSERT_NE(dpi, nullptr);
-  const DpiRtFunction* import = dpi->FindImport("take_key");
+  const DpiRtFunction* import = ImportNamed(*dpi, "take_key");
   ASSERT_NE(import, nullptr);
   ASSERT_EQ(import->args.size(), 2u);
   EXPECT_EQ(import->args[0].width, 128U);
@@ -101,7 +102,7 @@ TEST(DpiImportLowering, AFormalWithUnpackedDimensionsIsRecordedAsSuch) {
   LowerAndRun(design, f);
   auto* dpi = f.ctx.GetDpiRuntime();
   ASSERT_NE(dpi, nullptr);
-  const DpiRtFunction* import = dpi->FindImport("take_arrays");
+  const DpiRtFunction* import = ImportNamed(*dpi, "take_arrays");
   ASSERT_NE(import, nullptr);
   ASSERT_EQ(import->args.size(), 3u);
   EXPECT_TRUE(import->args[0].has_unpacked_dimensions);
@@ -142,7 +143,7 @@ TEST(DpiImportLowering, AnImportDeclaredInAPackageIsRegistered) {
   LowerAndRun(design, f);
   auto* dpi = f.ctx.GetDpiRuntime();
   ASSERT_NE(dpi, nullptr);
-  EXPECT_TRUE(dpi->HasImport("p_add"));
+  EXPECT_NE(ImportNamed(*dpi, "p_add"), nullptr);
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "imported subroutine 'p_add' is bound to no foreign implementation", 7,
@@ -185,7 +186,7 @@ TEST(DpiImportLowering, AnImportDeclaredInAChildModuleIsRegistered) {
   LowerAndRun(design, f);
   auto* dpi = f.ctx.GetDpiRuntime();
   ASSERT_NE(dpi, nullptr);
-  EXPECT_TRUE(dpi->HasImport("m_get"));
+  EXPECT_NE(ImportNamed(*dpi, "m_get"), nullptr);
   EXPECT_EQ(dpi->Imports().size(), 1u);
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
@@ -209,7 +210,7 @@ TEST(DpiImportLowering, AnImportDeclaredInAnInterfaceIsRegistered) {
   LowerAndRun(design, f);
   auto* dpi = f.ctx.GetDpiRuntime();
   ASSERT_NE(dpi, nullptr);
-  EXPECT_TRUE(dpi->HasImport("i_sub"));
+  EXPECT_NE(ImportNamed(*dpi, "i_sub"), nullptr);
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "imported subroutine 'i_sub' is bound to no foreign implementation", 4,
@@ -229,7 +230,7 @@ TEST(DpiImportLowering, AnImportDeclaredInTheCompilationUnitIsRegistered) {
   LowerAndRun(design, f);
   auto* dpi = f.ctx.GetDpiRuntime();
   ASSERT_NE(dpi, nullptr);
-  EXPECT_TRUE(dpi->HasImport("unit_add"));
+  EXPECT_NE(ImportNamed(*dpi, "unit_add"), nullptr);
   EXPECT_TRUE(ReportedError(
       f.diag.Diagnostics(),
       "imported subroutine 'unit_add' is bound to no foreign implementation", 4,

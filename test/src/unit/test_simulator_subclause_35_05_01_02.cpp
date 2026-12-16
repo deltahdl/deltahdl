@@ -6,6 +6,7 @@
 
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_dpi_declared_import.h"
 #include "helpers_dpi_touch_import.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
@@ -213,11 +214,10 @@ TEST(DpiArgumentDirections, LegacyInputOnlyCallbackLeavesActualUnchanged) {
 
 struct TouchingAnActual {
   SimFixture f;
-  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   uint64_t seen = 0;
 
   TouchingAnActual(Direction direction, uint64_t wrote, uint64_t actual) {
-    RegisterTouchImport(dpi, direction, wrote, &seen);
+    DeclareTouchImport(f.ctx, direction, wrote, &seen);
     auto* var = f.ctx.CreateVariable("a", 32);
     var->value = MakeLogic4VecVal(f.arena, 32, actual);
     EvalFunctionCall(ParseExprFrom("touch(a)", f), f.ctx, f.arena);
@@ -258,7 +258,6 @@ TEST(DpiArgumentDirectionsInADesign, AnInoutActualTakesWhatTheImportWrote) {
 
 TEST(DpiArgumentDirectionsInADesign, ANamedActualTakesItsOwnFormalsValue) {
   SimFixture f;
-  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   DpiRtFunction func;
   func.c_name = "c_pair";
   func.sv_name = "pair";
@@ -270,7 +269,7 @@ TEST(DpiArgumentDirectionsInADesign, ANamedActualTakesItsOwnFormalsValue) {
     args[1] = DpiArgValue::FromInt(22);
     return DpiArgValue::FromInt(0);
   };
-  dpi.RegisterImport(std::move(func));
+  DeclareImport(f.ctx, std::move(func));
   f.ctx.CreateVariable("one", 32)->value = MakeLogic4VecVal(f.arena, 32, 0);
   f.ctx.CreateVariable("two", 32)->value = MakeLogic4VecVal(f.arena, 32, 0);
 
@@ -282,7 +281,6 @@ TEST(DpiArgumentDirectionsInADesign, ANamedActualTakesItsOwnFormalsValue) {
 
 TEST(DpiArgumentDirectionsInADesign, AnImportWritingNothingYieldsItsResult) {
   SimFixture f;
-  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   DpiRtFunction func;
   func.c_name = "c_double";
   func.sv_name = "twice";
@@ -291,7 +289,7 @@ TEST(DpiArgumentDirectionsInADesign, AnImportWritingNothingYieldsItsResult) {
   func.impl = [](const std::vector<DpiArgValue>& args) -> DpiArgValue {
     return DpiArgValue::FromInt(args[0].AsInt() * 2);
   };
-  dpi.RegisterImport(std::move(func));
+  DeclareImport(f.ctx, std::move(func));
   f.ctx.CreateVariable("a", 32)->value = MakeLogic4VecVal(f.arena, 32, 6);
 
   auto result =

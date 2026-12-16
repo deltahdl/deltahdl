@@ -70,14 +70,44 @@ int32_t CombineThroughAnInstance(const std::string& keyword) {
       "subclause_35_06_hierarchical_" + keyword, "r");
 }
 
-TEST(DpiImportCallInADesign,
-     DISABLED_AnInterfaceInstancesImportIsCalledThroughItsName) {
+TEST(DpiImportCallInADesign, AnInterfaceInstancesImportIsCalledThroughItsName) {
   EXPECT_EQ(CombineThroughAnInstance("interface"), 6007);
 }
 
-TEST(DpiImportCallInADesign,
-     DISABLED_AModuleInstancesImportIsCalledThroughItsName) {
+TEST(DpiImportCallInADesign, AModuleInstancesImportIsCalledThroughItsName) {
   EXPECT_EQ(CombineThroughAnInstance("module"), 6007);
+}
+
+int GiveSum(int a, int b, int* sum) {
+  *sum = a + b;
+  return 0;
+}
+
+void ExpectTaskEnabledThroughAnInstance(const std::string& keyword) {
+  EXPECT_EQ(IntVariableAfterRun(
+                keyword +
+                    " holder;\n"
+                    "  import \"DPI-C\" task c_sum(input int a, input int b, "
+                    "output int sum);\n"
+                    "end" +
+                    keyword +
+                    "\n"
+                    "module top;\n"
+                    "  holder u();\n"
+                    "  int r;\n"
+                    "  initial u.c_sum(6, 7, r);\n"
+                    "endmodule\n",
+                {{"c_sum", reinterpret_cast<void*>(&GiveSum)}},
+                "subclause_35_06_enabled_" + keyword, "r"),
+            13);
+}
+
+TEST(DpiImportCallInADesign, AnInterfaceInstancesTaskIsEnabledThroughItsName) {
+  ExpectTaskEnabledThroughAnInstance("interface");
+}
+
+TEST(DpiImportCallInADesign, AModuleInstancesTaskIsEnabledThroughItsName) {
+  ExpectTaskEnabledThroughAnInstance("module");
 }
 
 }  // namespace

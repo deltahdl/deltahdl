@@ -14,9 +14,11 @@
 
 #include "common/arena.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
+#include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/exec_task.h"
 #include "simulator/sim_context.h"
@@ -105,17 +107,18 @@ ExecTask RunRequestedTask(DpiTaskChannel& channel, SimContext& ctx,
 
 }  // namespace
 
-bool EnablesDpiImportTask(const Expr* expr, SimContext& ctx) {
-  DpiRuntime* dpi = ctx.GetDpiRuntime();
-  if (dpi == nullptr || expr->callee.empty()) return false;
-  const DpiRtFunction* import =
-      dpi->FindImportIn(ctx.ActiveUnitScope(), expr->callee);
-  return import != nullptr && import->is_task;
+bool IsDpiImportTask(const ModuleItem* subroutine) {
+  return subroutine != nullptr &&
+         subroutine->kind == ModuleItemKind::kDpiImport &&
+         subroutine->dpi_is_task;
 }
 
-ExecTask ExecDpiImportTask(const Expr* expr, SimContext& ctx, Arena& arena) {
+ExecTask ExecDpiImportTask(const SubroutineTarget& target, const Expr* expr,
+                           SimContext& ctx, Arena& arena) {
   DpiImportCall call;
-  if (!BeginDpiImportCall(expr, ctx, arena, call)) co_return StmtResult::kDone;
+  call.expr = expr;
+  if (!BeginDpiImportCall(target, call, ctx, arena))
+    co_return StmtResult::kDone;
   DpiTaskChannel channel;
   channel.call = &call;
   pthread_t thread{};

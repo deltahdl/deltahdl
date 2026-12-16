@@ -9,8 +9,7 @@ using namespace delta;
 
 namespace {
 
-TEST(ContextOfADesignsImport,
-     DISABLED_AHierarchicalCallRunsInTheDeclaringInstance) {
+TEST(ContextOfADesignsImport, AHierarchicalCallRunsInTheDeclaringInstance) {
   const std::vector<std::string> kSeen = ScopeNamesOfRun(
       "module m;\n"
       "  import \"DPI-C\" context function int see_scope();\n"
@@ -29,8 +28,7 @@ TEST(ContextOfADesignsImport,
   EXPECT_EQ(kSeen, (std::vector<std::string>{"site.i1_m", "site.i1_m"}));
 }
 
-TEST(ContextOfADesignsImport,
-     DISABLED_AHierarchicalTaskCallRunsInTheDeclaringInstance) {
+TEST(ContextOfADesignsImport, AHierarchicalTaskCallRunsInTheDeclaringInstance) {
   const std::vector<std::string> kSeen = ScopeNamesOfRun(
       "module m;\n"
       "  import \"DPI-C\" context task see_scope();\n"

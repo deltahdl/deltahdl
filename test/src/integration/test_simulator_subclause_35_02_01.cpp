@@ -155,16 +155,14 @@ TEST(DpiImportedSubroutineCall, AnInterfaceFunctionCallsTheInterfacesImport) {
   EXPECT_EQ(run.Value("r"), 102U);
 }
 
-TEST(DpiImportedSubroutineCall,
-     DISABLED_AnInterfaceImportIsReachedThroughTheInstance) {
+TEST(DpiImportedSubroutineCall, AnInterfaceImportIsReachedThroughTheInstance) {
   BoundRun run(InterfaceCall("i.add_one(42)"), AddOneBound(),
                "interface_import");
   EXPECT_TRUE(run.Clean());
   EXPECT_EQ(run.Value("r"), 43U);
 }
 
-TEST(DpiImportedSubroutineCall,
-     DISABLED_AnotherInstancesImportIsReachedByItsPath) {
+TEST(DpiImportedSubroutineCall, AnotherInstancesImportIsReachedByItsPath) {
   BoundRun run(WithAddOne("module inner;\n",
                           "endmodule\n"
                           "module t;\n"
@@ -280,7 +278,7 @@ TEST(DpiImportedTaskEnable, ATaskImportWithNoFormalListIsDeclaredAndEnabled) {
   ExpectOneCallOfTheTaskWithNoFormalList("count_a_call()", "no_formals");
 }
 
-TEST(DpiImportedTaskEnable, DISABLED_ATaskImportIsEnabledWithoutParentheses) {
+TEST(DpiImportedTaskEnable, ATaskImportIsEnabledWithoutParentheses) {
   ExpectOneCallOfTheTaskWithNoFormalList("count_a_call", "bare_enable");
 }
 

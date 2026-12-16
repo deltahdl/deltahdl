@@ -16,9 +16,10 @@ namespace delta {
 class SimContext;
 struct ClassDecl;
 
-inline bool IsFreeUnitSubroutine(const ModuleItem* item) {
+inline bool IsScopeSubroutine(const ModuleItem* item) {
   return (item->kind == ModuleItemKind::kFunctionDecl ||
-          item->kind == ModuleItemKind::kTaskDecl) &&
+          item->kind == ModuleItemKind::kTaskDecl ||
+          item->kind == ModuleItemKind::kDpiImport) &&
          item->method_class.empty();
 }
 
@@ -49,9 +50,6 @@ void RegisterUnitTimeScales(const RtlirDesign* design, SimContext& ctx,
 void RegisterUnitLets(const RtlirDesign* design, SimContext& ctx, Arena& arena);
 
 std::vector<const ClassDecl*> UnitClassesToLower(const RtlirDesign* design);
-
-void EnterInstanceUnit(const RtlirDesign* design, const RtlirModule* mod,
-                       std::string_view prefix, SimContext& ctx, Arena& arena);
 
 bool EnclosingDeclHoldsVariable(std::string_view prefix, std::string_view name,
                                 const SimContext& ctx);

@@ -49,6 +49,53 @@ TEST(SeparateUnitsSim, EachUnitsVariableIsItsOwn) {
   EXPECT_EQ(ValueOf(f, "c.sb"), 2u);
 }
 
+TEST(SeparateUnitsSim, APathNeverReachesTheInstancesUnitsSubroutine) {
+  SimFixture f;
+  ASSERT_NE(LowerUnits({"module top;\n"
+                        "  int a, b, own;\n"
+                        "  child c();\n"
+                        "  initial begin\n"
+                        "    #1 a = c.f();\n"
+                        "    b = c.l.f();\n"
+                        "    c.t();\n"
+                        "    own = c.g.three();\n"
+                        "  end\n"
+                        "endmodule\n",
+                        "int hits;\n"
+                        "function int f();\n"
+                        "  return 2;\n"
+                        "endfunction\n"
+                        "task t();\n"
+                        "  hits = 1;\n"
+                        "endtask\n"
+                        "module leaf;\n"
+                        "endmodule\n"
+                        "module child;\n"
+                        "  int seen, reached, bare;\n"
+                        "  leaf l();\n"
+                        "  if (1) begin : g\n"
+                        "    function int three();\n"
+                        "      return 3;\n"
+                        "    endfunction\n"
+                        "  end\n"
+                        "  initial begin\n"
+                        "    #5 seen = hits;\n"
+                        "    t();\n"
+                        "    reached = hits;\n"
+                        "    bare = f();\n"
+                        "  end\n"
+                        "endmodule\n"},
+                       f),
+            nullptr);
+  f.scheduler.Run();
+  EXPECT_NE(ValueOf(f, "a"), 2u);
+  EXPECT_NE(ValueOf(f, "b"), 2u);
+  EXPECT_EQ(ValueOf(f, "own"), 3u);
+  EXPECT_EQ(ValueOf(f, "c.seen"), 0u);
+  EXPECT_EQ(ValueOf(f, "c.reached"), 1u);
+  EXPECT_EQ(ValueOf(f, "c.bare"), 2u);
+}
+
 TEST(SeparateUnitsSim, EachUnitsNetIsItsOwn) {
   SimFixture f;
   ASSERT_NE(LowerUnits({"wire [3:0] w;\n"

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_simulator.h"
+#include "helpers_dpi_declared_import.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/svdpi.h"
 
@@ -31,10 +32,10 @@ TEST(DpiCompatibility, ADesignsDeclarationsSelectTheirSemanticsPerFunction) {
   LowerAndRun(design, f);
   auto* dpi = f.ctx.GetDpiRuntime();
   ASSERT_NE(dpi, nullptr);
-  const DpiRtFunction* legacy = dpi->FindImport("legacy");
+  const DpiRtFunction* legacy = ImportNamed(*dpi, "legacy");
   ASSERT_NE(legacy, nullptr);
   EXPECT_EQ(legacy->packed_arg_passing, DpiPackedArgPassing::kSv31aReference);
-  const DpiRtFunction* current = dpi->FindImport("current");
+  const DpiRtFunction* current = ImportNamed(*dpi, "current");
   ASSERT_NE(current, nullptr);
   EXPECT_EQ(current->packed_arg_passing, DpiPackedArgPassing::kCanonical);
 }

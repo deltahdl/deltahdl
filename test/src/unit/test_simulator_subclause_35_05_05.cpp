@@ -5,11 +5,11 @@
 
 #include "common/types.h"
 #include "fixture_simulator.h"
+#include "helpers_dpi_declared_import.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/evaluation.h"
-#include "simulator/sim_context.h"
 #include "simulator/svdpi.h"
 
 using namespace delta;
@@ -18,7 +18,6 @@ namespace {
 
 struct ImportResultOfType {
   SimFixture f;
-  DpiRuntime& dpi = f.ctx.AcquireDpiRuntime();
   Logic4Vec result;
 
   ImportResultOfType(DataTypeKind kind, const DpiArgValue& value) {
@@ -29,7 +28,7 @@ struct ImportResultOfType {
     func.impl = [value](const std::vector<DpiArgValue>&) -> DpiArgValue {
       return value;
     };
-    dpi.RegisterImport(std::move(func));
+    DeclareImport(f.ctx, std::move(func));
     result = EvalFunctionCall(ParseExprFrom("sv_result()", f), f.ctx, f.arena);
   }
 };

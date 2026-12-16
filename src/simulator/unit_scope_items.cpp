@@ -114,20 +114,6 @@ std::vector<const ClassDecl*> UnitClassesToLower(const RtlirDesign* design) {
   return classes;
 }
 
-void EnterInstanceUnit(const RtlirDesign* design, const RtlirModule* mod,
-                       std::string_view prefix, SimContext& ctx, Arena& arena) {
-  if (mod->unit_index < 0) return;
-  ctx.Units().SetInstanceUnit(prefix, mod->unit_index);
-  const CompilationUnit* unit =
-      design->compilation_units[static_cast<size_t>(mod->unit_index)];
-  for (auto* item : unit->cu_items) {
-    if (!IsFreeUnitSubroutine(item)) continue;
-    ctx.RegisterFunction(*arena.Create<std::string>(std::string(prefix) +
-                                                    std::string(item->name)),
-                         item);
-  }
-}
-
 bool EnclosingDeclHoldsVariable(std::string_view prefix, std::string_view name,
                                 const SimContext& ctx) {
   return ctx.FindInNestedDeclOuterScopes(ctx.GetVariables(), prefix, name) !=

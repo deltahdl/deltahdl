@@ -189,11 +189,9 @@ bool TryGenBlockSubroutine(const SearchedInstance& at, const std::string& name,
 
 ModuleItem* InstanceOwnSubroutine(const std::string& prefix,
                                   const std::string& name, SimContext& ctx) {
-  ModuleItem* func = ctx.FindFunction(
+  return ctx.FindFunction(
       (prefix.empty() ? std::string(ctx.FirstTopModule()) + "." : prefix) +
       name);
-  if (func == nullptr) return nullptr;
-  return UnitScopes::IsUnitScope(ctx.SubroutinePackage(func)) ? nullptr : func;
 }
 
 bool TryInstanceSubroutine(const SearchedInstance& at, const std::string& name,

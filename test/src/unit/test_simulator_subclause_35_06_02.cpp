@@ -9,6 +9,7 @@
 #include "common/types.h"
 #include "fixture_simulator.h"
 #include "helpers_dpi_bump_import.h"
+#include "helpers_dpi_declared_import.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
@@ -231,7 +232,6 @@ struct AnOutputActual {
 
 struct AnOutputActualInADesign {
   SimFixture f;
-  DpiRuntime& rt = f.ctx.AcquireDpiRuntime();
   int events = 0;
 
   AnOutputActualInADesign(AnOutputActual decl, int32_t actual, int32_t wrote) {
@@ -244,7 +244,7 @@ struct AnOutputActualInADesign {
       a[0] = DpiArgValue::FromInt(wrote);
       return DpiArgValue::FromInt(0);
     };
-    rt.RegisterImport(std::move(func));
+    DeclareImport(f.ctx, std::move(func));
     auto* var = f.ctx.CreateVariable("a", decl.width);
     var->is_4state = decl.is_4state;
     var->value =

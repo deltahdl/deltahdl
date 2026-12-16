@@ -17,6 +17,7 @@
 #include "simulator/dpi_export.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/eval_expr_internal.h"
+#include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/instance_prefix_override.h"
@@ -633,28 +634,14 @@ void ReceiveExportArguments(const std::vector<DpiArg>& formals,
 
 }  // namespace
 
-static std::string_view DpiCalleeName(const Expr* expr) {
-  if (!expr->callee.empty()) return expr->callee;
-  const Expr* scoped = expr->lhs;
-  if (scoped == nullptr || scoped->kind != ExprKind::kMemberAccess ||
-      !scoped->is_scope_resolution || scoped->rhs == nullptr ||
-      scoped->rhs->kind != ExprKind::kIdentifier) {
-    return {};
-  }
-  return scoped->rhs->text;
-}
-
-bool BeginDpiImportCall(const Expr* expr, SimContext& ctx, Arena& arena,
-                        DpiImportCall& call) {
-  call.dpi = ctx.GetDpiRuntime();
-  call.expr = expr;
-  call.callee = DpiCalleeName(expr);
-  call.import = call.dpi == nullptr ? nullptr
-                                    : call.dpi->FindImportIn(
-                                          ctx.ActiveUnitScope(), call.callee);
-  if (call.import == nullptr) return false;
+bool BeginDpiImportCall(const SubroutineTarget& target, DpiImportCall& call,
+                        SimContext& ctx, Arena& arena) {
+  const Expr* expr = call.expr;
+  call.dpi = &ctx.AcquireDpiRuntime();
+  call.import = call.dpi->FindImportOf(target.func);
   if (!call.import->impl && !call.import->arg_impl) {
-    std::string message = "imported subroutine '" + std::string(call.callee) +
+    std::string message = "imported subroutine '" +
+                          std::string(call.import->sv_name) +
                           "' is bound to no foreign implementation";
     if (!call.import->unbound_reason.empty()) {
       message += ": " + call.import->unbound_reason;
@@ -668,17 +655,17 @@ bool BeginDpiImportCall(const Expr* expr, SimContext& ctx, Arena& arena,
   call.args = BindDpiCallActuals(call.import, binding);
 
   DpiScope scope;
-  scope.name = DpiInstanceScopeName(ctx.ActiveInstancePrefix(), ctx);
-  call.dpi->EnterDeclaredImportCall(call.import->sv_name, std::move(scope));
+  scope.name = DpiInstanceScopeName(target.inst_prefix, ctx);
+  call.dpi->EnterDeclaredImportCall(call.import->key, std::move(scope));
   return true;
 }
 
 void CallDpiImport(DpiImportCall& call) {
   if (call.import->is_pure) {
     call.result =
-        call.dpi->CallImportReusingPureResult(call.import->sv_name, call.args);
+        call.dpi->CallImportReusingPureResult(call.import->key, call.args);
   } else {
-    call.result = call.dpi->CallImportDetectingChanges(call.import->sv_name,
+    call.result = call.dpi->CallImportDetectingChanges(call.import->key,
                                                        call.args, call.changes);
   }
 }
@@ -699,9 +686,11 @@ Logic4Vec FinishDpiImportCall(DpiImportCall& call, SimContext& ctx,
                         !call.import->return_is_unsigned);
 }
 
-Logic4Vec EvalDpiCall(const Expr* expr, SimContext& ctx, Arena& arena) {
+Logic4Vec EvalDpiCall(const SubroutineTarget& target, const Expr* expr,
+                      SimContext& ctx, Arena& arena) {
   DpiImportCall call;
-  if (!BeginDpiImportCall(expr, ctx, arena, call)) {
+  call.expr = expr;
+  if (!BeginDpiImportCall(target, call, ctx, arena)) {
     return MakeLogic4VecVal(arena, 1, 0);
   }
   CallDpiImport(call);

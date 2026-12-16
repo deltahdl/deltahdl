@@ -6,11 +6,11 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_dpi_declared_import.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/evaluation.h"
-#include "simulator/sim_context.h"
 
 using namespace delta;
 
@@ -109,7 +109,6 @@ TEST(PureDpiCallRemoval, AnOrdinaryCallIsMadeAfterAReusableOneWasAnswered) {
 
 struct CallingASquaringImportTwice {
   SimFixture f;
-  DpiRuntime& rt = f.ctx.AcquireDpiRuntime();
   int entries = 0;
   uint64_t first = 0;
   uint64_t second = 0;
@@ -126,7 +125,7 @@ struct CallingASquaringImportTwice {
       ++*entries_slot;
       return DpiArgValue::FromInt(a[0].AsInt() * a[0].AsInt());
     };
-    rt.RegisterImport(std::move(func));
+    DeclareImport(f.ctx, std::move(func));
     const Expr* call =
         ParseExprFrom("square(" + std::to_string(actual) + ")", f);
     first = EvalFunctionCall(call, f.ctx, f.arena).ToUint64();

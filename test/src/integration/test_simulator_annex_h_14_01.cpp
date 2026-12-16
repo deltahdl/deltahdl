@@ -7,6 +7,7 @@
 
 #include "fixture_simulator.h"
 #include "helpers_dpi_c_binding.h"
+#include "helpers_dpi_declared_import.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/svdpi.h"
 #include "simulator/svdpi_sv31a.h"
@@ -128,7 +129,7 @@ std::vector<long long> ReferencesSeenInARunOf(const std::string& src) {
   SimFixture f;
   RunWithReferences(src, f, {{"legacy", CAddress(&SeeReference)}},
                     "annex_h_14_01_place");
-  const auto* legacy = f.ctx.GetDpiRuntime()->FindImport("legacy");
+  const auto* legacy = ImportNamed(*f.ctx.GetDpiRuntime(), "legacy");
   EXPECT_NE(legacy, nullptr);
   if (legacy != nullptr) {
     EXPECT_EQ(legacy->packed_arg_passing, DpiPackedArgPassing::kSv31aReference);
