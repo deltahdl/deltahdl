@@ -70,6 +70,7 @@ SpecifyManager& SimContext::AcquireSpecifyManager() {
 DpiRuntime& SimContext::AcquireDpiRuntime() {
   if (owned_dpi_runtime_ == nullptr) {
     owned_dpi_runtime_ = std::make_unique<DpiRuntime>();
+    owned_dpi_runtime_->SetRun(this);
   }
   dpi_runtime_ = owned_dpi_runtime_.get();
   DpiSetForeignRuntime(dpi_runtime_);

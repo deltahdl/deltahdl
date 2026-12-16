@@ -11,6 +11,7 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/types.h"
+#include "elaborator/design_scope_record.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
@@ -644,6 +645,26 @@ static std::string DeclaringScopeName(const SubroutineTarget& target,
   return name;
 }
 
+static const TimeScale* TimesOfScope(const std::string& name,
+                                     const SimContext& ctx) {
+  if (const DesignScope* scope = ctx.FindDesignScope(name))
+    return &scope->timescale;
+  if (const TimeScale* recorded = ctx.FindScopeTimeScale(name)) return recorded;
+  return name == "$unit::" ? &ctx.CompUnitTimeScale() : nullptr;
+}
+
+static DpiScope DeclaringScope(const SubroutineTarget& target,
+                               const SimContext& ctx) {
+  DpiScope scope;
+  scope.name = DeclaringScopeName(target, ctx);
+  if (const TimeScale* times = TimesOfScope(scope.name, ctx)) {
+    scope.time_unit = EffectiveTimeOrder(times->unit, times->magnitude);
+    scope.time_precision =
+        EffectiveTimeOrder(times->precision, times->prec_magnitude);
+  }
+  return scope;
+}
+
 bool BeginDpiImportCall(const SubroutineTarget& target, DpiImportCall& call,
                         SimContext& ctx, Arena& arena) {
   const Expr* expr = call.expr;
@@ -664,9 +685,8 @@ bool BeginDpiImportCall(const SubroutineTarget& target, DpiImportCall& call,
                            ctx, arena};
   call.args = BindDpiCallActuals(call.import, binding);
 
-  DpiScope scope;
-  scope.name = DeclaringScopeName(target, ctx);
-  call.dpi->EnterDeclaredImportCall(call.import->key, std::move(scope));
+  call.dpi->EnterDeclaredImportCall(call.import->key,
+                                    DeclaringScope(target, ctx));
   return true;
 }
 

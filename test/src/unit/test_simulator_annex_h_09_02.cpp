@@ -68,12 +68,12 @@ TEST(DpiSubroutineContext, TheContextIsResetWhenTheExportReturns) {
   DpiScope decl_scope;
   decl_scope.name = "top.i1_m";
   rt.EnterContextImportCall("f_prime", decl_scope);
-  const DpiScope* before = rt.GetScope();
+  const DpiScope* before = rt.CurrentScope();
   ASSERT_NE(before, nullptr);
   EXPECT_EQ(rt.CallExportFromImport("g", {}, nullptr),
             DpiExportCallStatus::kOk);
-  EXPECT_EQ(rt.GetScope(), before);
-  EXPECT_EQ(rt.GetScope()->name, "top.i1_m");
+  EXPECT_EQ(rt.CurrentScope(), before);
+  EXPECT_EQ(rt.CurrentScope()->name, "top.i1_m");
   rt.LeaveImportCall();
 }
 

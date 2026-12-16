@@ -13,14 +13,14 @@ TEST(DpiRuntime, SetAndGetScope) {
   scope.name = "top.mod";
   rt.PushScope(scope);
 
-  const DpiScope* saved = rt.GetScope();
+  const DpiScope* saved = rt.CurrentScope();
   ASSERT_NE(saved, nullptr);
 
   rt.PopScope();
   EXPECT_EQ(rt.CurrentScope(), nullptr);
 
   rt.SetScope(saved);
-  EXPECT_EQ(rt.GetScope(), saved);
+  EXPECT_EQ(rt.CurrentScope(), saved);
 }
 
 TEST(SvDpi, ScopeSetReturnsImmediatelyPriorScopeAcrossChain) {

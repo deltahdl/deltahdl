@@ -123,7 +123,7 @@ TEST(ScopeFromNameInADesign, AnExportingModuleInstanceIsFound) {
             1);
 }
 
-TEST(ScopeFromNameInADesign, DISABLED_AModuleInstanceWithoutAnExportIsFound) {
+TEST(ScopeFromNameInADesign, AModuleInstanceWithoutAnExportIsFound) {
   EXPECT_EQ(FoundInTheDesign("module m;\n"
                              "  int v;\n"
                              "endmodule\n",
@@ -135,7 +135,7 @@ TEST(ScopeFromNameInADesign, ATopModuleWithoutAnExportIsFound) {
   EXPECT_EQ(FoundInTheDesign("", "", "t"), 1);
 }
 
-TEST(ScopeFromNameInADesign, DISABLED_AProgramInstanceIsFound) {
+TEST(ScopeFromNameInADesign, AProgramInstanceIsFound) {
   EXPECT_EQ(FoundInTheDesign("program p;\n"
                              "  int v;\n"
                              "endprogram\n",
@@ -143,7 +143,7 @@ TEST(ScopeFromNameInADesign, DISABLED_AProgramInstanceIsFound) {
             1);
 }
 
-TEST(ScopeFromNameInADesign, DISABLED_AnInterfaceInstanceIsFound) {
+TEST(ScopeFromNameInADesign, AnInterfaceInstanceIsFound) {
   EXPECT_EQ(FoundInTheDesign("interface i;\n"
                              "  int v;\n"
                              "endinterface\n",
@@ -151,7 +151,7 @@ TEST(ScopeFromNameInADesign, DISABLED_AnInterfaceInstanceIsFound) {
             1);
 }
 
-TEST(ScopeFromNameInADesign, DISABLED_ALoopGenerateBlockIsFound) {
+TEST(ScopeFromNameInADesign, ALoopGenerateBlockIsFound) {
   EXPECT_EQ(FoundInTheDesign("",
                              "  for (genvar k = 0; k < 2; k++) begin : g\n"
                              "    int v;\n"
@@ -160,7 +160,7 @@ TEST(ScopeFromNameInADesign, DISABLED_ALoopGenerateBlockIsFound) {
             1);
 }
 
-TEST(ScopeFromNameInADesign, DISABLED_AConditionalGenerateBlockIsFound) {
+TEST(ScopeFromNameInADesign, AConditionalGenerateBlockIsFound) {
   EXPECT_EQ(FoundInTheDesign("",
                              "  if (1) begin : g_if\n"
                              "    int v;\n"

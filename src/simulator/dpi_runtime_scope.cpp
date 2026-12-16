@@ -7,7 +7,10 @@
 #include <string_view>
 #include <utility>
 
+#include "common/types.h"
+#include "elaborator/design_scope_record.h"
 #include "simulator/dpi_runtime.h"
+#include "simulator/sim_context.h"
 
 namespace delta {
 
@@ -36,7 +39,29 @@ const DpiScope* DpiRegisterScope(std::string_view name) {
   return RegisterScopeByName(name);
 }
 
+static bool IsInstanceScope(DesignScopeKind kind) {
+  return kind == DesignScopeKind::kModule ||
+         kind == DesignScopeKind::kProgram ||
+         kind == DesignScopeKind::kInterface ||
+         kind == DesignScopeKind::kGenerateBlock;
+}
+
+static const DpiScope* InstanceScopeOfRun(std::string_view name,
+                                          const SimContext& run) {
+  const DesignScope* found = run.FindDesignScope(name);
+  if (found == nullptr || !IsInstanceScope(found->kind)) return nullptr;
+  const DpiScope* scope = DpiRegisterScope(name);
+  const TimeScale& times = found->timescale;
+  DpiSetScopeTimescale(
+      scope, EffectiveTimeOrder(times.unit, times.magnitude),
+      EffectiveTimeOrder(times.precision, times.prec_magnitude));
+  return scope;
+}
+
 const DpiScope* DpiScopeFromName(std::string_view name) {
+  const DpiRuntime* runtime = DpiForeignRuntime();
+  if (runtime != nullptr && runtime->Run() != nullptr)
+    return InstanceScopeOfRun(name, *runtime->Run());
   auto& by_name = DpiScopeRegistryByName();
   auto it = by_name.find(name);
   return it == by_name.end() ? nullptr : it->second;
@@ -95,6 +120,10 @@ void DpiRuntime::PushScope(DpiScope scope) {
     if (registered->module_name.empty()) {
       registered->module_name = scope.module_name;
     }
+    if (scope.time_unit != kDpiNoTimescale) {
+      registered->time_unit = scope.time_unit;
+      registered->time_precision = scope.time_precision;
+    }
     scope_stack_.push_back(registered);
   }
   current_scope_ = scope_stack_.back();
@@ -113,8 +142,6 @@ void DpiRuntime::PopScope() {
 const DpiScope* DpiRuntime::CurrentScope() const { return current_scope_; }
 
 void DpiRuntime::SetScope(const DpiScope* scope) { current_scope_ = scope; }
-
-const DpiScope* DpiRuntime::GetScope() const { return current_scope_; }
 
 bool DpiRuntime::HoldsScope(const DpiScope* scope) const {
   return std::find(scope_stack_.begin(), scope_stack_.end(), scope) !=

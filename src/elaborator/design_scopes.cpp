@@ -1,5 +1,6 @@
 #include "elaborator/design_scopes.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <set>
@@ -37,7 +38,7 @@ void CollectBlockScopes(const Stmt* s, const std::string& path,
   std::string here = path;
   if (label_is_statement_label && !s->label.empty()) {
     AppendLevel(here, s->label);
-    out.push_back({here, DesignScopeKind::kNamedBlock, {}, s->range});
+    out.push_back({here, DesignScopeKind::kNamedBlock, {}, s->range, {}});
   }
   ForEachChildStmt(
       s, [&](const Stmt* sub) { CollectBlockScopes(sub, here, true, out); });
@@ -49,7 +50,7 @@ void CollectRoutineScopes(const ModuleItem* routine, std::string path,
   const DesignScopeKind kKind = routine->kind == ModuleItemKind::kTaskDecl
                                     ? DesignScopeKind::kTask
                                     : DesignScopeKind::kFunction;
-  out.push_back({path, kKind, {}, {routine->loc, routine->end}});
+  out.push_back({path, kKind, {}, {routine->loc, routine->end}, {}});
   for (const Stmt* s : routine->func_body_stmts) {
     CollectBlockScopes(s, path, true, out);
   }
@@ -81,10 +82,12 @@ void CollectSubroutineScopes(const RtlirModule* mod, const std::string& path,
 
 void CollectModuleScopes(const RtlirModule* mod, const std::string& path,
                          std::vector<DesignScope>& out) {
-  out.push_back({path, DefinitionKind(*mod), mod->name, mod->decl->range});
+  const std::size_t kFirst = out.size();
+  out.push_back({path, DefinitionKind(*mod), mod->name, mod->decl->range, {}});
   for (const HierPath& block : mod->gen_block_instances) {
     out.push_back({GenerateBlockPath(path, block),
                    DesignScopeKind::kGenerateBlock,
+                   {},
                    {},
                    {}});
   }
@@ -95,6 +98,8 @@ void CollectModuleScopes(const RtlirModule* mod, const std::string& path,
     CollectBlockScopes(proc.body, GenerateBlockPath(path, proc.gen_block_path),
                        kWrittenProcedure, out);
   }
+  for (std::size_t i = kFirst; i < out.size(); ++i)
+    out[i].timescale = mod->timescale;
   for (const auto& child : mod->children) {
     if (child.resolved == nullptr) continue;
     CollectModuleScopes(child.resolved, ChildInstancePath(path, child), out);

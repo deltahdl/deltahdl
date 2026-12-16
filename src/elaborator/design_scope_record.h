@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "common/source_loc.h"
+#include "common/types.h"
 
 namespace delta {
 
@@ -24,6 +25,7 @@ struct DesignScope {
   DesignScopeKind kind = DesignScopeKind::kModule;
   std::string_view definition;
   SourceRange source;
+  TimeScale timescale;
 };
 
 bool IsModuleTaskFunctionOrNamedBlock(DesignScopeKind kind);

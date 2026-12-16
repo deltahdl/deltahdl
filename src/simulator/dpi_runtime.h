@@ -13,6 +13,7 @@
 
 namespace delta {
 
+class SimContext;
 struct ModuleItem;
 
 inline constexpr int32_t kDpiNoTimescale = INT32_MIN;
@@ -89,6 +90,9 @@ bool DpiScopeTimescale(const DpiScope* scope, int32_t* time_unit,
 
 class DpiRuntime {
  public:
+  void SetRun(const SimContext* run) { run_ = run; }
+  const SimContext* Run() const { return run_; }
+
   void RegisterImport(DpiRtFunction func);
   std::vector<DpiRtFunction>& Imports() { return imports_; }
   std::vector<DpiRtExport>& Exports() { return exports_; }
@@ -121,7 +125,6 @@ class DpiRuntime {
   void PopScope();
   const DpiScope* CurrentScope() const;
   void SetScope(const DpiScope* scope);
-  const DpiScope* GetScope() const;
   bool HoldsScope(const DpiScope* scope) const;
 
   void EnterContextImportCall(std::string_view sv_name, DpiScope decl_scope,
@@ -161,6 +164,7 @@ class DpiRuntime {
     bool entry_scope_from_stack = false;
   };
 
+  const SimContext* run_ = nullptr;
   std::vector<DpiRtFunction> imports_;
   std::unordered_map<std::string_view, size_t> import_index_;
   std::unordered_map<const ModuleItem*, size_t> declared_imports_;

@@ -123,17 +123,17 @@ std::string SlowAndTop(const std::string& slow, const std::string& top) {
   return src + "  initial #2.5 " + top + ";\nendmodule\n";
 }
 
-TEST_F(ScopeTimesOfADesign, DISABLED_AModulesTimescaleIsThatOfItsScope) {
+TEST_F(ScopeTimesOfADesign, AModulesTimescaleIsThatOfItsScope) {
   EXPECT_EQ(TimesOfRun(SlowAndTop("", "see()"), "annex_h_13_top"),
             (std::vector<TimesOfAScope>{{2.5, -9, -12}}));
 }
 
-TEST_F(ScopeTimesOfADesign, DISABLED_EachInstanceReadsItsOwnTimescale) {
+TEST_F(ScopeTimesOfADesign, EachInstanceReadsItsOwnTimescale) {
   EXPECT_EQ(TimesOfRun(SlowAndTop("see()", ""), "annex_h_13_slow"),
             (std::vector<TimesOfAScope>{{0.0025, -6, -10}}));
 }
 
-TEST_F(ScopeTimesOfADesign, DISABLED_AScopeFoundByNameReadsItsOwnTimescale) {
+TEST_F(ScopeTimesOfADesign, AScopeFoundByNameReadsItsOwnTimescale) {
   EXPECT_EQ(TimesOfRun(SlowAndTop("", "see_slow()"), "annex_h_13_name"),
             (std::vector<TimesOfAScope>{{0.0025, -6, -10}}));
   EXPECT_EQ(SeenInC(), (std::vector<long long>{1}));
@@ -154,17 +154,17 @@ TEST_F(ScopeTimesOfADesign, SimulationTimeIsTheCountInACoarseScope) {
   EXPECT_EQ(SeenInC(), (std::vector<long long>{0, 2500, 0, 2500}));
 }
 
-TEST_F(ScopeTimesOfADesign, DISABLED_AScopeAgreesWithItsModulesProperties) {
+TEST_F(ScopeTimesOfADesign, AScopeAgreesWithItsModulesProperties) {
   TimesOfRun(SlowAndTop("", "see_vpi()"), "annex_h_13_vpi");
   EXPECT_EQ(SeenInC(), (std::vector<long long>{1, -9, -9, -12, -12}));
 }
 
-TEST_F(ScopeTimesOfADesign, DISABLED_AScopeAgreesWithItsInstancesProperties) {
+TEST_F(ScopeTimesOfADesign, AScopeAgreesWithItsInstancesProperties) {
   TimesOfRun(SlowAndTop("see_vpi()", ""), "annex_h_13_vpi_slow");
   EXPECT_EQ(SeenInC(), (std::vector<long long>{1, -6, -6, -10, -10}));
 }
 
-TEST_F(ScopeTimesOfADesign, DISABLED_ADeclaredTimeUnitIsThatOfItsScope) {
+TEST_F(ScopeTimesOfADesign, ADeclaredTimeUnitIsThatOfItsScope) {
   EXPECT_EQ(TimesOfRun("module top;\n"
                        "  timeunit 10ns;\n"
                        "  timeprecision 100ps;\n"
@@ -175,7 +175,7 @@ TEST_F(ScopeTimesOfADesign, DISABLED_ADeclaredTimeUnitIsThatOfItsScope) {
             (std::vector<TimesOfAScope>{{2.5, -8, -10}}));
 }
 
-TEST_F(ScopeTimesOfADesign, DISABLED_ADirectivesTimeUnitIsThatOfItsScope) {
+TEST_F(ScopeTimesOfADesign, ADirectivesTimeUnitIsThatOfItsScope) {
   auto fid = f_.mgr.AddFile("<test>",
                             "`timescale 10ns/100ps\n"
                             "module top;\n"
@@ -193,7 +193,7 @@ TEST_F(ScopeTimesOfADesign, DISABLED_ADirectivesTimeUnitIsThatOfItsScope) {
   EXPECT_EQ(TimesSeen(), (std::vector<TimesOfAScope>{{2.5, -8, -10}}));
 }
 
-TEST_F(ScopeTimesOfADesign, DISABLED_AnInterfaceReadsItsOwnTimeUnit) {
+TEST_F(ScopeTimesOfADesign, AnInterfaceReadsItsOwnTimeUnit) {
   EXPECT_EQ(TimesOfRun("interface ifc;\n"
                        "  timeunit 1us;\n"
                        "  timeprecision 1ns;\n"
@@ -209,7 +209,7 @@ TEST_F(ScopeTimesOfADesign, DISABLED_AnInterfaceReadsItsOwnTimeUnit) {
             (std::vector<TimesOfAScope>{{0.25, -6, -9}}));
 }
 
-TEST_F(ScopeTimesOfADesign, DISABLED_AProgramReadsItsOwnTimeUnit) {
+TEST_F(ScopeTimesOfADesign, AProgramReadsItsOwnTimeUnit) {
   EXPECT_EQ(TimesOfRun("program prg;\n"
                        "  timeunit 1us;\n"
                        "  timeprecision 1ns;\n"
@@ -225,7 +225,7 @@ TEST_F(ScopeTimesOfADesign, DISABLED_AProgramReadsItsOwnTimeUnit) {
             (std::vector<TimesOfAScope>{{0.25, -6, -9}}));
 }
 
-TEST_F(ScopeTimesOfADesign, DISABLED_APackageReadsItsOwnTimeUnit) {
+TEST_F(ScopeTimesOfADesign, APackageReadsItsOwnTimeUnit) {
   EXPECT_EQ(TimesOfRun("package pk;\n"
                        "  timeunit 1us;\n"
                        "  timeprecision 1ns;\n"
@@ -240,7 +240,68 @@ TEST_F(ScopeTimesOfADesign, DISABLED_APackageReadsItsOwnTimeUnit) {
             (std::vector<TimesOfAScope>{{0.25, -6, -9}}));
 }
 
-TEST_F(ScopeTimesOfADesign, DISABLED_AModuleTakesTheUnitsTimeUnit) {
+TEST_F(ScopeTimesOfADesign, TheCompilationUnitsImportReadsItsTimeUnit) {
+  EXPECT_EQ(TimesOfRun("timeunit 1us;\n"
+                       "timeprecision 1ns;\n"
+                       "import \"DPI-C\" context function void see();\n"
+                       "module top;\n"
+                       "  timeunit 1ns;\n"
+                       "  timeprecision 1ps;\n"
+                       "  initial #250 see();\n"
+                       "endmodule\n",
+                       "annex_h_13_unit_import"),
+            (std::vector<TimesOfAScope>{{0.25, -6, -9}}));
+}
+
+TEST_F(ScopeTimesOfADesign, AnInstanceInABlockOrAnArrayReadsItsOwnTimeUnit) {
+  EXPECT_EQ(TimesOfRun("module leaf;\n"
+                       "  timeunit 1us;\n"
+                       "  timeprecision 1ns;\n"
+                       "  import \"DPI-C\" context function void see();\n"
+                       "  initial #0.25 see();\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  timeunit 1ns;\n"
+                       "  timeprecision 1ps;\n"
+                       "  if (1) begin : g\n"
+                       "    leaf u();\n"
+                       "  end\n"
+                       "  leaf a[2]();\n"
+                       "endmodule\n",
+                       "annex_h_13_nested"),
+            (std::vector<TimesOfAScope>(3, {0.25, -6, -9})));
+}
+
+TEST_F(ScopeTimesOfADesign, AGenerateBlocksImportReadsItsModulesTimeUnit) {
+  EXPECT_EQ(TimesOfRun("module leaf;\n"
+                       "  timeunit 1us;\n"
+                       "  timeprecision 1ns;\n"
+                       "  for (genvar i = 0; i < 2; i++) begin : g\n"
+                       "    import \"DPI-C\" context function void see();\n"
+                       "    initial #0.25 see();\n"
+                       "  end\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  timeunit 1ns;\n"
+                       "  timeprecision 1ps;\n"
+                       "  leaf u();\n"
+                       "endmodule\n",
+                       "annex_h_13_block"),
+            (std::vector<TimesOfAScope>(2, {0.25, -6, -9})));
+}
+
+TEST_F(ScopeTimesOfADesign, NoScopeReadsAPrecisionOfAHundredPicoseconds) {
+  EXPECT_EQ(TimesOfRun("module top;\n"
+                       "  timeunit 10ns;\n"
+                       "  timeprecision 100ps;\n"
+                       "  import \"DPI-C\" context function void see_none();\n"
+                       "  initial #2.5 see_none();\n"
+                       "endmodule\n",
+                       "annex_h_13_none_100ps"),
+            (std::vector<TimesOfAScope>{{250.0, -10, -10}}));
+}
+
+TEST_F(ScopeTimesOfADesign, AModuleTakesTheUnitsTimeUnit) {
   EXPECT_EQ(TimesOfRun("timeunit 1us;\n"
                        "timeprecision 1ns;\n"
                        "module other;\n"
@@ -256,7 +317,7 @@ TEST_F(ScopeTimesOfADesign, DISABLED_AModuleTakesTheUnitsTimeUnit) {
             (std::vector<TimesOfAScope>{{0.25, -6, -9}}));
 }
 
-TEST(TimeInADesign, DISABLED_TheTimeIsReadWithoutAVpiApplication) {
+TEST(TimeInADesign, TheTimeIsReadWithoutAVpiApplication) {
   SimFixture f;
   TimesSeen().clear();
   RunDesignWithC(
