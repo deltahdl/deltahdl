@@ -287,8 +287,7 @@ TEST(CheckerCovergroupReferences, APackageOrCompilationUnitVariableIsBinned) {
             (Lines{"outside 100 100 100 100"}));
 }
 
-TEST(CheckerCovergroupReferences,
-     DISABLED_AGenerateBlockVariableBesideAFormalIsBinned) {
+TEST(CheckerCovergroupReferences, AGenerateBlockVariableBesideAFormalIsBinned) {
   std::string body = "  if (1) begin : g\n    bit [3:0] gv = 4'd8;\n";
   body += Group("gcg",
                 "    gp: coverpoint gv { bins b = {4'd8}; }\n"
