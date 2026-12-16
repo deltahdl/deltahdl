@@ -20,7 +20,6 @@
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/library_cell_writes.h"
-#include "elaborator/packed_bound_rules.h"
 #include "elaborator/rtlir_attribute.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
@@ -828,15 +827,10 @@ void Elaborator::ValidatePackageItems() {
       }
     }
     ReportPackageSubroutineStaticInits(pkg, diag_);
-    ReportPackedBoundsInScope(pkg->items, unit_, typedefs_, diag_);
     CheckUntypedDefaultPatternValuesInScope(pkg->items, {}, diag_);
   }
   CheckUntypedDefaultPatternValuesInScope(unit_->cu_items, unit_->classes,
                                           diag_);
-  ReportPackedBoundsInScope(unit_->cu_items, unit_, typedefs_, diag_);
-  for (const auto* cls : unit_->classes) {
-    ReportPackedBoundsInClass(*cls, unit_, typedefs_, diag_);
-  }
   ReportScopeNets(unit_->cu_items,
                   "a net declaration with an implicit continuous assignment "
                   "cannot stand in the compilation-unit scope",

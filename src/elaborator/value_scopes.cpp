@@ -52,13 +52,20 @@ void DeclareTypedef(const ModuleItem& def, NameScope& scope) {
   if (def.forward_type_kind == DataTypeKind::kImplicit) DeclareType(def, scope);
 }
 
+void DeclareParameterValue(std::string_view name, const Expr* value,
+                           NameScope& scope) {
+  ValueSymbol& symbol = scope.names[name];
+  symbol.constant = ConstantKind::kParameter;
+  symbol.constant_value = value;
+}
+
 void DeclareBodyParameter(const ModuleItem& param, NameScope& scope) {
   if (param.data_type.kind == DataTypeKind::kVoid) {
     DeclareType(param, scope);
   } else {
     DeclareData(param.name, param.data_type, param.unpacked_dims.size(), scope);
   }
-  scope.names[param.name].constant = ConstantKind::kParameter;
+  DeclareParameterValue(param.name, param.init_expr, scope);
 }
 
 void DeclareEnumConstants(const DataType& type, NameScope& scope) {
@@ -87,7 +94,9 @@ void DeclareParamPorts(const Decl& decl, NameScope& scope) {
                       : kDims->second.size(),
                   scope);
     }
-    scope.names[kName].constant = ConstantKind::kParameter;
+    DeclareParameterValue(kName, decl.params[i].second, scope);
+    scope.names[kName].is_overridable =
+        !decl.localparam_port_names.contains(kName);
   }
 }
 
@@ -120,6 +129,7 @@ void DeclareFormals(const std::vector<FunctionArg>& formals, NameScope& scope) {
   for (const FunctionArg& formal : formals) {
     DeclareData(formal.name, formal.data_type, formal.unpacked_dims.size(),
                 scope);
+    scope.names[formal.name].is_variable = true;
   }
 }
 
@@ -127,12 +137,15 @@ void DeclareResult(const ModuleItem& function, NameScope& scope) {
   if (function.kind == ModuleItemKind::kFunctionDecl) {
     scope.names.insert_or_assign(function.name,
                                  DataSymbol(function.return_type, 0, scope));
+    scope.names[function.name].is_variable = true;
   }
 }
 
 ValueScopes::ValueScopes(const CompilationUnit& unit) {
   for (const PackageDecl* package : unit.packages) {
-    DeclareItems(package->items, packages_[package->name]);
+    NameScope& scope = package_scopes_.emplace_back();
+    DeclareItems(package->items, scope);
+    packages_.emplace(package->name, &scope);
   }
   for (const ClassDecl* cls : unit.classes) DeclareClass(*cls, unit_scope_);
   DeclareItems(unit.cu_items, unit_scope_);
@@ -149,10 +162,14 @@ void ValueScopes::DeclareModule(const ModuleDecl& decl,
                                 const NameScope& outer) {
   NameScope& scope = modules_[&decl];
   scope.outer = &outer;
+  scope.module = &decl;
   DeclareParamPorts(decl, scope);
+  const bool kIsChecker = decl.decl_kind == ModuleDeclKind::kChecker;
   for (const auto* ports : {&decl.ports, &decl.port_expr_objects}) {
     for (const PortDecl& port : *ports) {
       DeclareData(port.name, port.data_type, port.unpacked_dims.size(), scope);
+      scope.names[port.name].is_variable = !kIsChecker;
+      scope.names[port.name].is_checker_formal = kIsChecker;
       DeclareEnumConstants(port.data_type, scope);
     }
   }
@@ -168,8 +185,11 @@ void ValueScopes::DeclareClassMember(const ClassMember& member,
                   scope);
       scope.names[member.name].mode =
           member.is_rand || member.is_randc ? "rand_mode" : "";
-      scope.names[member.name].constant =
-          member.is_param ? ConstantKind::kParameter : ConstantKind::kNone;
+      if (member.is_param) {
+        DeclareParameterValue(member.name, member.init_expr, scope);
+      } else {
+        scope.names[member.name].is_variable = true;
+      }
       break;
     case ClassMemberKind::kMethod:
       DeclareFunction(*member.method, scope);
@@ -208,7 +228,8 @@ void ValueScopes::DeclareClass(const ClassDecl& cls, NameScope& scope) {
 void ValueScopes::DeclareImport(const ImportItem& import,
                                 NameScope& scope) const {
   if (import.is_wildcard) {
-    scope.wildcards.push_back(import.package_name);
+    scope.wildcards.push_back(
+        {import.package_name, &PackageScope(import.package_name)});
     return;
   }
   const ValueSymbol* imported =
@@ -238,6 +259,8 @@ void ValueScopes::DeclareItem(const ModuleItem& item, NameScope& scope) {
     case ModuleItemKind::kVarDecl:
     case ModuleItemKind::kNetDecl:
       DeclareData(item.name, item.data_type, item.unpacked_dims.size(), scope);
+      scope.names[item.name].is_variable = !item.is_genvar;
+      scope.names[item.name].declared_at = item.loc;
       break;
     case ModuleItemKind::kFunctionDecl:
     case ModuleItemKind::kDpiImport:
@@ -251,6 +274,9 @@ void ValueScopes::DeclareItem(const ModuleItem& item, NameScope& scope) {
       break;
     case ModuleItemKind::kImportDecl:
       DeclareImport(item.import_item, scope);
+      break;
+    case ModuleItemKind::kExportDecl:
+      scope.exports.push_back(item.import_item);
       break;
     case ModuleItemKind::kNestedModuleDecl:
       DeclareModule(*item.nested_module_decl, scope);
@@ -277,6 +303,7 @@ void ValueScopes::DeclareItem(const ModuleItem& item, NameScope& scope) {
 
 void ValueScopes::DeclareItems(const std::vector<ModuleItem*>& items,
                                NameScope& scope) {
+  scope.items = &items;
   for (const ModuleItem* item : items) DeclareItem(*item, scope);
   for (const ModuleItem* item : items) DeclareImplicitNets(*item, scope);
 }
@@ -298,6 +325,7 @@ void ValueScopes::DeclareImplicitNet(const Expr* net, NameScope& scope) const {
   } else if (net->kind == ExprKind::kIdentifier &&
              !Declares(net->text, scope)) {
     DeclareOther(net->text, scope);
+    scope.names[net->text].is_variable = true;
   }
 }
 
@@ -308,6 +336,13 @@ void ValueScopes::DeclareStmts(const std::vector<Stmt*>& stmts,
       DeclareEnumConstants(stmt->var_decl_type, scope);
       DeclareData(stmt->var_name, stmt->var_decl_type,
                   stmt->var_unpacked_dims.size(), scope);
+      if (stmt->var_is_param) {
+        DeclareParameterValue(stmt->var_name, stmt->var_init, scope);
+      } else {
+        ValueSymbol& variable = scope.names[stmt->var_name];
+        variable.is_variable = true;
+        variable.declared_at = stmt->range.start;
+      }
     } else if (stmt->kind == StmtKind::kBlockItemDecl) {
       DeclareItem(*stmt->decl_item, scope);
     }
@@ -317,7 +352,7 @@ void ValueScopes::DeclareStmts(const std::vector<Stmt*>& stmts,
 const NameScope& ValueScopes::PackageScope(std::string_view name) const {
   static const NameScope kNone;
   const auto kFound = packages_.find(name);
-  return kFound == packages_.end() ? kNone : kFound->second;
+  return kFound == packages_.end() ? kNone : *kFound->second;
 }
 
 const NameScope& ValueScopes::ModuleScope(const ModuleDecl& decl) const {
@@ -385,8 +420,8 @@ bool ValueScopes::PackageLacks(std::string_view package,
                                std::string_view name) const {
   if (package == "std") return !IsStdPackageSystemType(name);
   const auto kPackage = packages_.find(package);
-  return kPackage != packages_.end() && kPackage->second.wildcards.empty() &&
-         !kPackage->second.names.contains(name);
+  return kPackage != packages_.end() && kPackage->second->wildcards.empty() &&
+         !kPackage->second->names.contains(name);
 }
 
 const ModuleDecl* ValueScopes::ModuleDeclared(std::string_view name,
@@ -427,12 +462,30 @@ const ValueSymbol* ValueScopes::FindHere(std::string_view name,
     const ValueSymbol* member = FindInClass(name, *scope.cls);
     if (member != nullptr) return member;
   }
-  for (const std::string_view kPackage : scope.wildcards) {
-    const NameScope& package = PackageScope(kPackage);
-    const auto kImported = package.names.find(name);
-    if (kImported != package.names.end()) return &kImported->second;
+  for (const WildcardImport& import : scope.wildcards) {
+    const ValueSymbol* imported = FindInPackage(name, *import.from);
+    if (imported != nullptr) return imported;
   }
   return nullptr;
+}
+
+const ValueSymbol* ValueScopes::FindInPackage(std::string_view name,
+                                              const NameScope& package) const {
+  const auto kDeclared = package.names.find(name);
+  if (kDeclared != package.names.end()) return &kDeclared->second;
+  const ValueSymbol* found = nullptr;
+  for (const WildcardImport& import : package.wildcards) {
+    const bool kExported =
+        std::ranges::any_of(package.exports, [&](const ImportItem& each) {
+          return each.package_name == "*" ||
+                 (each.package_name == import.package &&
+                  (each.is_wildcard || each.item_name == name));
+        });
+    if (kExported && found == nullptr) {
+      found = FindInPackage(name, *import.from);
+    }
+  }
+  return found;
 }
 
 ValueSymbol ValueScopes::Find(std::string_view name,
@@ -530,6 +583,7 @@ ScopedValue ValueScopes::ResolveNames(const DataType& type, std::size_t dims,
   } else if (type.kind != DataTypeKind::kNamed) {
     value.kind = type.kind;
     value.members = &type.struct_members;
+    value.written = &type;
     value.inside = ModuleNamed(type.type_name);
   } else {
     value = ResolveName(type, where);
@@ -598,7 +652,10 @@ std::optional<ScopedValue> ValueScopes::StructMemberOf(
   written.packed_dim_left = kFound->packed_dim_left;
   written.extra_packed_dims = kFound->extra_packed_dims;
   ScopedValue value = Resolve(written, kDims, *holder.where);
-  if (value.members == &written.struct_members) value.members = nullptr;
+  if (value.written == &written) {
+    value.members = nullptr;
+    value.written = nullptr;
+  }
   return value;
 }
 

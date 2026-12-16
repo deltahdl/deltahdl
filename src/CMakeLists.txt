@@ -550,6 +550,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/chandle_events.cpp
     elaborator/local_variable_paths.cpp
     elaborator/packed_bound_rules.cpp
+    elaborator/constant_function_calls.cpp
     elaborator/constant_xz_bits.cpp
     elaborator/real_use_rules.cpp
     elaborator/elaborator_process.cpp

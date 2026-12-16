@@ -24,6 +24,7 @@
 #include "elaborator/final_param_values.h"
 #include "elaborator/interconnect_merges.h"
 #include "elaborator/module_scope_names.h"
+#include "elaborator/packed_bound_rules.h"
 #include "elaborator/pending_generate.h"
 #include "elaborator/property_rewrite.h"
 #include "elaborator/rtlir.h"
@@ -336,6 +337,7 @@ class ElaboratorData {
   std::unordered_set<const RtlirModule*> defparam_resized_modules_;
   ModulePaths module_paths_;
   FinalParamValues final_param_values_;
+  OpenPackedBounds open_packed_bounds_;
 
   DefparamWriterBlocks defparam_writer_blocks_;
   void IsolateArrayElement(const RtlirModule& parent, RtlirModuleInst& elem,

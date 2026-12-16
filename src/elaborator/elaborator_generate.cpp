@@ -358,13 +358,13 @@ void Elaborator::ElaborateGenerateItems(const std::vector<ModuleItem*>& items,
         ElaborateRecordingMembers(
             mod, {gen_block_path_, gen_prefix_, gen_prefix_scopes_},
             [&] { ElaborateGenerateBlockItem(item, mod); });
-        break;
     }
   }
   ResolveModuleSubroutineFormalTypes(items, typedefs_, arena_);
   procedural_typedef_scope_ = scope;
   AdoptProceduralTypedefDimsIn(items);
   LeaveGenerateBodyTypeRefs(items, mod);
+  JudgeOpenBoundsIn(items, *mod);
   RestoreEnclosingTypedefs(enclosing_typedefs, typedefs_,
                            forward_typedef_kinds_, td_array_dims_);
   gen_prefix_scopes_ = std::move(entry_prefix_scopes);

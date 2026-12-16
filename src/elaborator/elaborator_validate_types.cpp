@@ -15,7 +15,6 @@
 #include "elaborator/constant_xz_bits.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_enum_constants.h"
-#include "elaborator/packed_bound_rules.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -388,24 +387,19 @@ static bool HasPredefinedWidth(DataTypeKind kind) {
   }
 }
 
-void Elaborator::ValidatePackedDimRange(const DataType& dtype, SourceLoc loc,
-                                        const RtlirModule* mod) {
-  WithModuleBoundNames(mod, [&](const PackedBoundNames& names) {
-    ReportPackedBounds(dtype, loc, names, diag_);
-  });
-}
-
 void Elaborator::ValidateUnpackedDimRange(const std::vector<Expr*>& dims,
                                           SourceLoc loc,
                                           const RtlirModule* mod) {
-  WithModuleBoundNames(mod, [&](const PackedBoundNames& names) {
-    for (const auto* dim : dims) {
-      if (ValueReachesXZ(dim, names.names_xz_constant)) {
-        diag_.Error(loc, "unpacked dimension range shall not contain x or z",
-                    Subclause("7.4.2"));
-      }
+  const auto kNamesXzConstant = [&](const Expr* e) {
+    return ModuleConstantHoldsXZ(e, *mod, gen_prefix_scopes_,
+                                 {unit_, typedefs_});
+  };
+  for (const auto* dim : dims) {
+    if (ValueReachesXZ(dim, kNamesXzConstant)) {
+      diag_.Error(loc, "unpacked dimension range shall not contain x or z",
+                  Subclause("7.4.2"));
     }
-  });
+  }
 }
 
 static bool HasPredefinedWidthType(const DataType& dtype,

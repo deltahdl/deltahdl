@@ -199,7 +199,7 @@ TEST(NetAndVariableTypeElaboration, ConstDeclarationElaborates) {
   auto* design = ElaborateSrc(
       "module m;\n"
       "  const int W = 8;\n"
-      "  logic [W-1:0] data;\n"
+      "  int data = W - 1;\n"
       "endmodule\n",
       f);
   ASSERT_NE(design, nullptr);

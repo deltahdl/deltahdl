@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <format>
 #include <string_view>
 #include <unordered_map>
@@ -352,6 +353,13 @@ static bool StmtCallsInLocalParam(const Stmt* s) {
   return found;
 }
 
+bool HoldsStatementBarredFromConstantFunctions(const ModuleItem& function) {
+  return std::ranges::any_of(function.func_body_stmts, [](const Stmt* s) {
+    return BodyContainsFork(s) || BodyContainsNonblocking(s) ||
+           BodyContainsEventScheduling(s) || StmtCallsInLocalParam(s);
+  });
+}
+
 static bool CheckNoCallInLocalParams(const ModuleItem* func, SourceLoc loc,
                                      DiagEngine& diag) {
   for (const Stmt* s : func->func_body_stmts) {
@@ -507,19 +515,6 @@ bool Elaborator::IsConstantFunction(const ModuleItem* func,
   const ConstFuncScope kScope{param_names, function_names, &func_decls_,
                               &visited, trial};
   return ValidateConstantFunction(func, func->loc, kScope);
-}
-
-bool Elaborator::CallsNonConstantFunction(const Expr* e,
-                                          const ScopeMap& constants) {
-  if (e == nullptr) return false;
-  if (e->kind == ExprKind::kCall && !e->callee.empty()) {
-    auto it = func_decls_.find(e->callee);
-    if (it != func_decls_.end() && !IsConstantFunction(it->second, constants))
-      return true;
-  }
-  return AnyExprChild(e, [&](const Expr* child) {
-    return CallsNonConstantFunction(child, constants);
-  });
 }
 
 void Elaborator::ValidateConstantFunctionCalls(const ModuleDecl* decl) {

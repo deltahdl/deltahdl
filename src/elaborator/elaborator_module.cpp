@@ -544,6 +544,7 @@ RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
   }
 
   ElaborateItems(decl, mod);
+  JudgeOpenBoundsIn(decl->items, *mod);
   LeaveModuleRecordingTypeParams(mod);
   generic_port_interfaces_.pop_back();
   ResolveExplicitPortTypes(decl, mod, BuildParamScope(mod));

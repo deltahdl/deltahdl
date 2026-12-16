@@ -2,11 +2,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
+#include "common/source_loc.h"
+#include "parser/ast_module.h"
 #include "parser/ast_type.h"
 
 namespace delta {
@@ -15,9 +18,6 @@ struct ClassDecl;
 struct ClassMember;
 struct CompilationUnit;
 struct Expr;
-struct ImportItem;
-struct ModuleDecl;
-struct ModuleItem;
 struct Stmt;
 
 struct NameScope;
@@ -33,6 +33,7 @@ struct ScopedValue {
   std::size_t packed = 0;
   std::string_view std_class = {};
   std::string_view mode = {};
+  const DataType* written = nullptr;
 };
 
 enum class SymbolKind : std::uint8_t {
@@ -61,6 +62,11 @@ struct ValueSymbol {
   const Expr* module_specparam = nullptr;
   const ModuleDecl* nested_module = nullptr;
   const ModuleItem* function = nullptr;
+  const Expr* constant_value = nullptr;
+  SourceLoc declared_at = {};
+  bool is_variable = false;
+  bool is_checker_formal = false;
+  bool is_overridable = false;
 };
 
 struct MethodResult {
@@ -68,11 +74,20 @@ struct MethodResult {
   ScopedValue value = {};
 };
 
+struct WildcardImport {
+  std::string_view package;
+  const NameScope* from;
+};
+
 struct NameScope {
   const NameScope* outer = nullptr;
   const ClassDecl* cls = nullptr;
   std::unordered_map<std::string_view, ValueSymbol> names = {};
-  std::vector<std::string_view> wildcards = {};
+  std::vector<WildcardImport> wildcards = {};
+  std::vector<ImportItem> exports = {};
+  const std::vector<ModuleItem*>* items = nullptr;
+  const ModuleDecl* module = nullptr;
+  bool is_generate_block = false;
 };
 
 class ValueScopes {
@@ -109,6 +124,8 @@ class ValueScopes {
   void DeclareStmts(const std::vector<Stmt*>& stmts, NameScope& scope);
 
   ScopedValue ValueOf(const Expr& e, const NameScope& scope) const;
+
+  ValueSymbol SymbolNamedBy(const Expr& e, const NameScope& scope) const;
 
   ConstantKind ConstantNamedBy(const Expr& name, const NameScope& scope) const;
 
@@ -152,6 +169,9 @@ class ValueScopes {
   const ValueSymbol* FindInClass(std::string_view name,
                                  const ClassDecl& cls) const;
 
+  const ValueSymbol* FindInPackage(std::string_view name,
+                                   const NameScope& package) const;
+
   const ClassDecl* BaseOf(const ClassDecl& cls) const;
 
   const ClassDecl* ClassOfSymbol(const ValueSymbol& symbol) const;
@@ -162,8 +182,6 @@ class ValueScopes {
   ValueSymbol MemberOfClass(const ClassDecl* cls, std::string_view name) const;
 
   ValueSymbol FindQualified(const DataType& type, const NameScope& where) const;
-
-  ValueSymbol SymbolNamedBy(const Expr& e, const NameScope& scope) const;
 
   ScopedValue Resolve(const DataType& type, std::size_t dims,
                       const NameScope& where) const;
@@ -196,7 +214,8 @@ class ValueScopes {
                                             std::string_view name) const;
 
   NameScope unit_scope_;
-  std::unordered_map<std::string_view, NameScope> packages_;
+  std::deque<NameScope> package_scopes_;
+  std::unordered_map<std::string_view, const NameScope*> packages_;
   std::unordered_map<std::string_view, const ModuleDecl*> module_names_;
   std::unordered_map<const ModuleDecl*, NameScope> modules_;
   std::unordered_map<const ClassDecl*, NameScope> classes_;

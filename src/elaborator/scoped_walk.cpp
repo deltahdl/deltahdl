@@ -4,6 +4,7 @@
 #include <initializer_list>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "common/source_loc.h"
@@ -34,6 +35,15 @@ DataType MemberType(const StructMember& member) {
   type.packed_dim_left = member.packed_dim_left;
   type.packed_dim_right = member.packed_dim_right;
   type.extra_packed_dims = member.extra_packed_dims;
+  return type;
+}
+
+DataType TypeOfRanges(const std::vector<std::pair<Expr*, Expr*>>& ranges) {
+  DataType type;
+  if (ranges.empty()) return type;
+  type.packed_dim_left = ranges.front().first;
+  type.packed_dim_right = ranges.front().second;
+  type.extra_packed_dims.assign(ranges.begin() + 1, ranges.end());
   return type;
 }
 
@@ -162,9 +172,7 @@ void ScopedWalk::WalkLocals(const std::vector<SeqLocalDecl>& locals,
   for (const SeqLocalDecl& local : locals) {
     DeclareOther(local.name, scope);
     WalkDeclaredType(local.named_type, loc, scope);
-    for (const auto& [kLeft, kRight] : local.packed_dims) {
-      WalkRanges({kLeft, kRight}, scope);
-    }
+    WalkDeclaredType(TypeOfRanges(local.packed_dims), loc, scope);
     WalkExpr(local.init, scope);
   }
 }
@@ -248,13 +256,23 @@ void ScopedWalk::WalkDeclaredTypes(const std::vector<DataType>& types,
   for (const DataType& type : types) WalkDeclaredType(type, loc, scope);
 }
 
+void ScopedWalk::WalkParamTypes(const std::vector<DataType>& types,
+                                const std::vector<SourceLoc>& locs,
+                                const NameScope& scope) {
+  for (std::size_t i = 0; i < types.size(); ++i) {
+    WalkDeclaredType(types[i], locs[i], scope);
+  }
+}
+
 void ScopedWalk::DeclareLoopNames(const Stmt& stmt, NameScope& scope) {
   for (const std::string_view kVar : stmt.foreach_vars) {
     DeclareOther(kVar, scope);
+    scope.names[kVar].is_variable = true;
   }
   for (std::size_t i = 0; i < stmt.for_init_types.size(); ++i) {
     if (stmt.for_init_types[i].kind == DataTypeKind::kImplicit) continue;
     DeclareData(stmt.for_inits[i]->lhs->text, stmt.for_init_types[i], 0, scope);
+    scope.names[stmt.for_inits[i]->lhs->text].is_variable = true;
   }
 }
 
@@ -298,6 +316,9 @@ void ScopedWalk::WalkBody(const ModuleItem& item, const NameScope& outer) {
   NameScope scope{&outer};
   DeclareResult(item, scope);
   DeclareFormals(item.func_args, scope);
+  if (item.kind == ModuleItemKind::kLetDecl) {
+    for (auto& [kName, symbol] : scope.names) symbol.is_variable = false;
+  }
   scopes_.DeclareStmts(item.func_body_stmts, scope);
   for (const Stmt* stmt : item.func_body_stmts) WalkStmt(stmt, scope);
   if (item.kind == ModuleItemKind::kLetDecl) WalkExpr(item.init_expr, scope);
@@ -380,6 +401,7 @@ void ScopedWalk::WalkCross(const CoverCrossDecl& cross,
 void ScopedWalk::WalkCovergroup(const CovergroupDecl& group, SourceLoc loc,
                                 const NameScope& outer) {
   WalkFormals(group.formals, loc, outer);
+  WalkFormals(group.event.sample_formals, loc, outer);
   NameScope scope{&outer};
   DeclareFormals(group.formals, scope);
   DeclareFormals(group.event.sample_formals, scope);
@@ -404,7 +426,7 @@ void ScopedWalk::WalkHeader(const ClassDecl& cls, const NameScope& scope) {
       WalkDeclaredTypes(ref.type_params, cls.range.start, scope);
     }
   }
-  WalkDeclaredTypes(cls.param_types, cls.range.start, scope);
+  WalkParamTypes(cls.param_types, cls.param_port_locs, scope);
   WalkParamPorts(cls.param_port_unpacked_dims, scope);
   for (const auto& [kName, kValue] : cls.params) WalkExpr(kValue, scope);
   WalkExprs(cls.extends_args, scope);
@@ -443,6 +465,7 @@ void ScopedWalk::WalkGenerate(const ModuleItem& item, const NameScope& outer) {
 void ScopedWalk::WalkGenerateBlock(const std::vector<ModuleItem*>& items,
                                    const NameScope& outer) {
   NameScope scope{&outer};
+  scope.is_generate_block = true;
   scopes_.DeclareItems(items, scope);
   WalkItems(items, scope);
 }
@@ -499,7 +522,9 @@ void ScopedWalk::WalkSpecify(const SpecifyItem& item, const NameScope& scope) {
        check.event_based_flag, check.remain_active_flag},
       scope);
   WalkExprs(check.limits, scope);
-  WalkRanges({item.param_packed_left, item.param_packed_right}, scope);
+  WalkDeclaredType(
+      TypeOfRanges({{item.param_packed_left, item.param_packed_right}}),
+      item.loc, scope);
   WalkEach({item.param_value, item.pathpulse_reject, item.pathpulse_error},
            scope);
 }
@@ -543,7 +568,7 @@ void ScopedWalk::WalkItems(const std::vector<ModuleItem*>& items,
 void ScopedWalk::WalkModule(const ModuleDecl& decl) {
   const NameScope& scope = scopes_.ModuleScope(decl);
   VisitModule(decl, scope);
-  WalkDeclaredTypes(decl.param_types, decl.range.start, scope);
+  WalkParamTypes(decl.param_types, decl.param_port_locs, scope);
   WalkParamPorts(decl.param_port_unpacked_dims, scope);
   for (const auto& [kName, kValue] : decl.params) WalkExpr(kValue, scope);
   for (const PortDecl& port : decl.ports) {
@@ -555,6 +580,7 @@ void ScopedWalk::WalkModule(const ModuleDecl& decl) {
   for (const ModportDecl* modport : decl.modports) {
     for (const ModportPort& port : modport->ports) {
       WalkExpr(port.expr, scope);
+      if (port.prototype != nullptr) WalkSubroutine(*port.prototype, scope);
     }
   }
   for (const BindDirective* bind : decl.bind_directives) WalkBind(*bind);

@@ -68,6 +68,8 @@ class ScopedWalk {
 
   const ValueScopes& Scopes() const { return scopes_; }
 
+  ValueScopes& ScopesForLocals() { return scopes_; }
+
  private:
   void WalkExprs(const std::vector<Expr*>& exprs, const NameScope& scope);
 
@@ -123,6 +125,10 @@ class ScopedWalk {
 
   void WalkDeclaredTypes(const std::vector<DataType>& types, SourceLoc loc,
                          const NameScope& scope);
+
+  void WalkParamTypes(const std::vector<DataType>& types,
+                      const std::vector<SourceLoc>& locs,
+                      const NameScope& scope);
 
   void WalkHeader(const ClassDecl& cls, const NameScope& scope);
 

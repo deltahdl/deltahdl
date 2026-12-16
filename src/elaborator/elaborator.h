@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -42,7 +41,6 @@ struct Expr;
 struct InstanceScope;
 struct NettypeResolutionTarget;
 struct SubroutineNameScope;
-struct PackedBoundNames;
 struct RealTyped;
 struct RealUseScope;
 struct TypeParamAssignments;
@@ -197,13 +195,8 @@ class Elaborator : public ElaboratorClassRules {
                                         const RtlirModule* mod);
   bool NamesVariableNetOrPort(std::string_view name,
                               const ScopeMap& constants) const;
-  void WithModuleBoundNames(
-      const RtlirModule* mod,
-      const std::function<void(const PackedBoundNames&)>& fn);
-  void ReportItemPackedBounds(const ModuleItem* item, const RtlirModule* mod);
-  void ReportAnsiPortPackedBounds(const ModuleDecl* decl,
-                                  const RtlirModule* mod);
-  bool CallsNonConstantFunction(const Expr* e, const ScopeMap& constants);
+  void JudgeOpenBoundsIn(const std::vector<ModuleItem*>& items,
+                         const RtlirModule& mod);
   bool IsConstantFunction(const ModuleItem* func, const ScopeMap& constants);
   void AddInferenceCallees(const Stmt* body);
   void ResolveStaticAssertionClock(ModuleItem* item,
@@ -575,9 +568,6 @@ class Elaborator : public ElaboratorClassRules {
   void ValidateInterfaceObjectAccess(const ModuleDecl* decl);
   void ValidateGenericPortModportAccess(const ModuleDecl* child,
                                         const RtlirModuleInst& inst);
-
-  void ValidatePackedDimRange(const DataType& dtype, SourceLoc loc,
-                              const RtlirModule* mod);
 
   void ValidateUnpackedDimRange(const std::vector<Expr*>& dims, SourceLoc loc,
                                 const RtlirModule* mod);

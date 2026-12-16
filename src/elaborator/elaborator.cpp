@@ -27,6 +27,7 @@
 #include "elaborator/final_param_values.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/package_assertion_scope.h"
+#include "elaborator/packed_bound_rules.h"
 #include "elaborator/param_value_assignability.h"
 #include "elaborator/pending_generate.h"
 #include "elaborator/rtlir.h"
@@ -386,6 +387,8 @@ void Elaborator::RunPreElaborationValidations() {
 
   const TypeShapeTables kTables{typedefs_, td_array_dims_, class_names_};
   ReportUnitParamValueTypes({kTables, cu_param_scope_, unit_}, diag_);
+
+  ReportPackedBounds(*unit_, typedefs_, open_packed_bounds_, diag_);
 
   RunPreElaborationClassValidations();
 

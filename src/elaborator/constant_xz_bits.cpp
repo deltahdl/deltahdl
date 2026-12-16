@@ -195,17 +195,6 @@ bool ValueReachesXZ(const Expr* e, const NamesXzConstant& names_xz_constant) {
   });
 }
 
-bool ScopeConstantHoldsXZ(const Expr* name,
-                          const std::vector<ModuleItem*>& items,
-                          const XzConstantScope& scope) {
-  return NameHoldsXZ(name, items, {scope, 0});
-}
-
-bool ClassConstantHoldsXZ(const Expr* name, const ClassDecl& cls,
-                          const XzConstantScope& scope) {
-  return ClassScopeNameHoldsXZ(name, cls, {scope, 0});
-}
-
 bool ModuleConstantHoldsXZ(const Expr* name, const RtlirModule& mod,
                            const GenBlockPrefixes& scopes,
                            const XzConstantScope& scope) {

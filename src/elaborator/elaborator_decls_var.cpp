@@ -22,7 +22,6 @@
 #include "elaborator/class_base_resolution.h"
 #include "elaborator/class_default_specialization.h"
 #include "elaborator/const_eval.h"
-#include "elaborator/constant_xz_bits.h"
 #include "elaborator/covergroup_variables.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_array_shape.h"
@@ -699,59 +698,16 @@ void Elaborator::ReportStaticConstReadingVariable(const ModuleItem* item,
               Subclause("6.20.6"));
 }
 
-void Elaborator::WithModuleBoundNames(
-    const RtlirModule* mod,
-    const std::function<void(const PackedBoundNames&)>& fn) {
+void Elaborator::JudgeOpenBoundsIn(const std::vector<ModuleItem*>& items,
+                                   const RtlirModule& mod) {
+  const auto kOpen = open_packed_bounds_.find(&items);
+  if (kOpen == open_packed_bounds_.end()) return;
   std::optional<ScopeMap> constants;
-  auto constants_of = [&]() -> const ScopeMap& {
-    if (!constants) constants = BuildParamScope(mod);
-    return *constants;
+  const auto kIsConstant = [&](std::string_view name) {
+    if (!constants) constants = BuildParamScope(&mod);
+    return constants->contains(name);
   };
-  RealParamKinds real_params;
-  for (const RtlirParamDecl& param : mod->params) {
-    if (param.is_real_value || param.decl_is_real)
-      real_params[param.name] = DataTypeKind::kReal;
-  }
-  for (std::string_view name : real_param_names_)
-    real_params[name] = DataTypeKind::kReal;
-  const PackedBoundNames kNames{
-      [&](const Expr* e) {
-        if (e->kind == ExprKind::kIdentifier) {
-          return NamesVariableNetOrPort(e->text, constants_of());
-        }
-        return NamesPackageVariable(e, unit_);
-      },
-      [&](const Expr* e) {
-        return CallsNonConstantFunction(e, constants_of());
-      },
-      real_params,
-      [&](const Expr* e) {
-        return ModuleConstantHoldsXZ(e, *mod, gen_prefix_scopes_,
-                                     {unit_, typedefs_});
-      }};
-  fn(kNames);
-}
-
-void Elaborator::ReportItemPackedBounds(const ModuleItem* item,
-                                        const RtlirModule* mod) {
-  if (item->kind != ModuleItemKind::kTypedef &&
-      item->kind != ModuleItemKind::kFunctionDecl &&
-      item->func_body_stmts.empty() && !IsProceduralItemKind(item->kind)) {
-    return;
-  }
-  WithModuleBoundNames(mod, [&](const PackedBoundNames& names) {
-    ReportPackedBoundsOfItem(*item, false, names, diag_);
-  });
-}
-
-void Elaborator::ReportAnsiPortPackedBounds(const ModuleDecl* decl,
-                                            const RtlirModule* mod) {
-  if (decl->is_non_ansi_ports) return;
-  WithModuleBoundNames(mod, [&](const PackedBoundNames& names) {
-    for (const auto& port : decl->ports) {
-      ReportPackedBounds(port.data_type, port.loc, names, diag_);
-    }
-  });
+  JudgeOpenPackedBounds(kOpen->second, mod, kIsConstant, diag_);
 }
 
 void Elaborator::ElaborateVarDecl(ModuleItem* item, RtlirModule* mod) {
@@ -807,7 +763,6 @@ void Elaborator::ElaborateVarDecl(ModuleItem* item, RtlirModule* mod) {
   SizeNestedClassHandleMembers(item->data_type, typedefs_, class_names_,
                                arena_);
   var.width = EvalTypeWidth(item->data_type, typedefs_, BuildParamScope(mod));
-  ValidatePackedDimRange(item->data_type, item->loc, mod);
   SetVariableKindFlags(item, var, typedefs_);
   var.is_signed =
       ReconcilePartialPort(item->name, IsSignedType(item->data_type, typedefs_),

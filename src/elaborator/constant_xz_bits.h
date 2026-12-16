@@ -1,7 +1,6 @@
 #pragma once
 
 #include <functional>
-#include <vector>
 
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
@@ -29,13 +28,6 @@ struct ParamValueScopes {
 };
 
 bool ValueReachesXZ(const Expr* e, const NamesXzConstant& names_xz_constant);
-
-bool ScopeConstantHoldsXZ(const Expr* name,
-                          const std::vector<ModuleItem*>& items,
-                          const XzConstantScope& scope);
-
-bool ClassConstantHoldsXZ(const Expr* name, const ClassDecl& cls,
-                          const XzConstantScope& scope);
 
 bool ModuleConstantHoldsXZ(const Expr* name, const RtlirModule& mod,
                            const GenBlockPrefixes& scopes,

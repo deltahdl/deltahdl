@@ -47,6 +47,9 @@ constexpr auto kRealArithmeticOps =
 
 using Frame = std::unordered_map<std::string_view, RealTyped>;
 
+constexpr auto kVectorTypeNames =
+    std::to_array<std::string_view>({"bit", "logic", "reg"});
+
 struct Walk {
   const RealUseScope& scope;
   Frame names;
@@ -407,6 +410,13 @@ bool HoldsRealValue(const Expr* e, const Walk& w) {
 
 void CheckExpr(const Expr* e, const Walk& w);
 
+bool SpellsAType(const Expr* e, const Walk& w) {
+  while (e->kind == ExprKind::kSelect) e = e->base;
+  return e->kind == ExprKind::kIdentifier && !TypedOf(e, w).found &&
+         (std::ranges::contains(kVectorTypeNames, e->text) ||
+          w.scope.typedefs.contains(e->text));
+}
+
 void CheckSelect(const Expr* e, const Walk& w) {
   const RealTyped kBase = TypedOf(e->base, w);
   const bool kIsPartSelect = e->index_end != nullptr;
@@ -421,6 +431,7 @@ void CheckSelect(const Expr* e, const Walk& w) {
   if (kBase.unpacked != 0) return;
   const bool kIsRange =
       kIsPartSelect && !e->is_part_select_plus && !e->is_part_select_minus;
+  if (kIsRange && SpellsAType(e->base, w)) return;
   if (HoldsRealValue(e->index, w) ||
       (kIsRange && HoldsRealValue(e->index_end, w))) {
     w.scope.diag.ErrorOnce(e->range.start, "real type used as index is illegal",

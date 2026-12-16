@@ -293,6 +293,8 @@ void CollectProceduralRoots(const std::vector<ModuleItem*>& items,
                             std::vector<ProceduralRoot>& out,
                             bool skip_defaulted = false);
 
+bool HoldsStatementBarredFromConstantFunctions(const ModuleItem& function);
+
 std::vector<const ModuleDecl*> EnclosingDecls(const CompilationUnit* unit,
                                               const ModuleDecl* decl);
 
