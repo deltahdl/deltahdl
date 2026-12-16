@@ -337,12 +337,15 @@ static bool CreatePortArrayElements(std::string_view name,
   for (uint32_t i = 0; i < info.size; ++i) {
     auto* key = arena.Create<std::string>(std::string(name) + "[" +
                                           std::to_string(info.lo + i) + "]");
-    Variable* elem = port.net_type != NetType::kNone
-                         ? ctx.CreateNet(*key, port.net_type, port.width,
-                                         NetSpec{.is_signed = port.is_signed})
-                               ->resolved
-                         : ctx.CreateVariable(*key, port.width);
-    FillWithX(elem->value);
+    Variable* elem = nullptr;
+    if (port.net_type != NetType::kNone) {
+      elem = ctx.CreateNet(*key, port.net_type, port.width,
+                           NetSpec{.is_signed = port.is_signed})
+                 ->resolved;
+    } else {
+      elem = ctx.CreateVariable(*key, port.width);
+      FillWithX(elem->value);
+    }
     if (!info.is_4state) elem->value = MakeLogic4VecVal(arena, port.width, 0);
     elem->is_4state = info.is_4state;
     elem->is_signed = port.is_signed;

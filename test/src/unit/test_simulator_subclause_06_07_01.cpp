@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "simulator/lowerer.h"
@@ -190,6 +191,78 @@ TEST(NetDefaultValue, NetsOfFourStateTypesTakeTheirWidthsAndStartAtZOrTriregX) {
       "endmodule\n",
       f);
   EXPECT_EQ(out, "x LaX 32 9 zzzz zzzzzzzzz\n");
+}
+
+std::string ArrayPortRun(std::string_view port, std::string_view inside,
+                         std::string_view outside) {
+  const std::string kRest = "  " + std::string(inside) +
+                            "\nendmodule\nmodule t;\n  " +
+                            std::string(outside) + "\nendmodule\n";
+  const std::string kType = "typedef logic [3:0] v4;\n";
+  SimFixture listed;
+  std::string out = RunCapture(
+      kType + "module d(" + std::string(port) + ");\n" + kRest, listed);
+  EXPECT_FALSE(listed.diag.HasErrors());
+  SimFixture in_body;
+  EXPECT_EQ(
+      RunCapture(kType + "module d(p);\n  " + std::string(port) + ";\n" + kRest,
+                 in_body),
+      out);
+  EXPECT_FALSE(in_body.diag.HasErrors());
+  return out;
+}
+
+TEST(NetArrayPort, AnInputsElementsKeepTheirXAndZBits) {
+  for (std::string_view net :
+       {"wire [3:0]", "tri [3:0]", "wand [3:0]", "wor [3:0]", "wire v4"}) {
+    EXPECT_EQ(
+        ArrayPortRun("input " + std::string(net) + " p [2]",
+                     "initial #1 $display(\"%b %b\", p[0], p[1]);",
+                     "logic [3:0] y [2]; initial y[0] = 4'b1x0z; d u(y);"),
+        "1x0z xxxx\n")
+        << net;
+  }
+}
+
+TEST(NetArrayPort, AnOutputsElementWithNoDriverIsHighImpedance) {
+  for (std::string_view net :
+       {"wire [3:0]", "tri [3:0]", "wand [3:0]", "wor [3:0]",
+        "wire logic [3:0]", "wire v4", "[3:0]"}) {
+    EXPECT_EQ(ArrayPortRun("output " + std::string(net) + " p [2]",
+                           "assign p[1] = 4'b1x0z;",
+                           "wire [3:0] y [2]; d u(y);\n"
+                           "  initial #1 $display(\"%b %b\", y[0], y[1]);"),
+              "zzzz 1x0z\n")
+        << net;
+  }
+}
+
+TEST(NetArrayPort, AnElementWithNoDriverHasItsNetTypesValue) {
+  struct Place {
+    std::string_view net;
+    std::string_view value;
+  };
+  for (const Place& place :
+       {Place{"wire", "zzzz"}, Place{"tri0", "0000"}, Place{"tri1", "1111"},
+        Place{"supply0", "0000"}, Place{"supply1", "1111"},
+        Place{"trireg", "xxxx"}}) {
+    EXPECT_EQ(
+        ArrayPortRun("inout " + std::string(place.net) + " [3:0] p [2]",
+                     "initial #1 $display(\"%b %b\", p[0], p[1]);", "d u();"),
+        std::string(place.value) + " " + std::string(place.value) + "\n")
+        << place.net;
+  }
+}
+
+TEST(NetArrayPort, AVariablePortsElementsStayOfTheirType) {
+  EXPECT_EQ(ArrayPortRun("output logic [3:0] p [2]", "initial p[1] = 4'b1x0z;",
+                         "wire [3:0] y [2]; d u(y);\n"
+                         "  initial #1 $display(\"%b %b\", y[0], y[1]);"),
+            "xxxx 1x0z\n");
+  EXPECT_EQ(ArrayPortRun("input var bit [3:0] p [2]",
+                         "initial #1 $display(\"%b %b\", p[0], p[1]);",
+                         "logic [3:0] y [2]; initial y[0] = 4'b1x0z; d u(y);"),
+            "1000 0000\n");
 }
 
 }  // namespace

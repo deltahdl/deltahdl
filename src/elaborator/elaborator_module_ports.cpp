@@ -22,6 +22,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_items_params.h"
+#include "elaborator/elaborator_port_binding_internal.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_io_decl.h"
@@ -408,7 +409,8 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
       BuildRtlirPortBase(port, port_is_var, width, ctx.param_scope, ctx.diag);
   ComputePortUnpackedDims(port, rp, ctx.param_scope, ctx.shapes, ctx.diag);
   rp.data_kind = ResolvedTypeKind(port.data_type, ctx.typedefs);
-  rp.is_4state = Is4stateType(port.data_type, ctx.typedefs);
+  rp.is_4state = PortNetType(port.data_type.kind) != NetType::kNone ||
+                 Is4stateType(port.data_type, ctx.typedefs);
   rp.enum_type_name =
       EnumerationNamedBy(port.data_type, ctx.typedefs, ctx.arena).name;
   if (decl->decl_kind != ModuleDeclKind::kChecker && !port_is_var &&
