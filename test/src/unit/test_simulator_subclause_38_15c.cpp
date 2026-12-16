@@ -158,12 +158,12 @@ TEST_F(FormatsOfARun, DISABLED_ANetOfAmbiguousStrengthReadsAsHOrL) {
   EXPECT_EQ(Read("top.l", vpiScalarVal).value.scalar, vpiL);
 }
 
-TEST_F(FormatsOfARun, DISABLED_ANetReportsTheStrengthItIsDriven) {
+TEST_F(FormatsOfARun, ANetReportsTheStrengthItIsDriven) {
   EXPECT_EQ(StrengthOne("top.w", 0), vpiWeakDrive);
   EXPECT_EQ(StrengthOne("top.p", 0), vpiPullDrive);
 }
 
-TEST_F(FormatsOfARun, DISABLED_EachBitOfAVectorNetReportsItsOwnStrength) {
+TEST_F(FormatsOfARun, EachBitOfAVectorNetReportsItsOwnStrength) {
   EXPECT_EQ(StrengthOne("top.v", 0), vpiStrongDrive);
   EXPECT_EQ(StrengthOne("top.v", 1), vpiPullDrive);
 }

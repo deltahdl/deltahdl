@@ -35,6 +35,7 @@
 #include "simulator/vpi_value_numbers.h"
 #include "simulator/vpi_value_pools.h"
 #include "simulator/vpi_value_refusals.h"
+#include "simulator/vpi_value_strength.h"
 #include "simulator/vpi_value_strings.h"
 
 namespace delta {
@@ -195,6 +196,8 @@ static void DispatchGetValueByFormat(VpiHandle obj, s_vpi_value* value,
     const Logic4Vec kSlice = SliceOfValue(obj->var->value, obj->bit_offset,
                                           std::max(obj->size, 1), words);
     DispatchIntegerFormat(kSlice, value, pools);
+    VpiReportNetStrengths(*obj, static_cast<uint32_t>(obj->bit_offset),
+                          kSlice.width, *value);
     return;
   }
   Logic4Vec whole = obj->var->value;
@@ -203,6 +206,7 @@ static void DispatchGetValueByFormat(VpiHandle obj, s_vpi_value* value,
                         ? kDeclared
                         : whole.is_signed || kDeclared;
   DispatchValueByFormat(whole, value, pools);
+  VpiReportNetStrengths(*obj, 0, whole.width, *value);
 }
 
 static void DispatchValueByFormat(const Logic4Vec& v, s_vpi_value* value,
@@ -291,6 +295,8 @@ static void GetVaryingSelectValue(VpiHandle obj, const PackedRange& dim,
     std::vector<Logic4Word> words;
     DispatchIntegerFormat(SliceOfValue(whole.value, *kOffset, kWidth, words),
                           value, pools);
+    VpiReportNetStrengths(*obj, static_cast<uint32_t>(*kOffset),
+                          static_cast<uint32_t>(kWidth), *value);
     return;
   }
   DispatchUnselected(kWidth, whole.is_4state, value, pools);

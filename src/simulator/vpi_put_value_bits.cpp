@@ -17,6 +17,7 @@
 #include "simulator/vpi_model_helpers1.h"
 #include "simulator/vpi_object.h"
 #include "simulator/vpi_user.h"
+#include "simulator/vpi_value_strength.h"
 
 namespace delta {
 
@@ -235,6 +236,7 @@ void VpiWriteDecodedBits(VpiObject& obj, const std::vector<Logic4Word>& bits,
     word.aval = (word.aval & ~kMask) | (kA ? kMask : 0);
     word.bval = (word.bval & ~kMask) | (kB ? kMask : 0);
   }
+  VpiOverrideNetStrengths(obj, static_cast<uint32_t>(kBase), width);
 }
 
 void VpiSchedulePut(VpiObject& obj, const s_vpi_value& value, int mode,

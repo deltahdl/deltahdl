@@ -913,6 +913,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/vpi_value_change_watch.cpp
     simulator/vpi_value_numbers.cpp
     simulator/vpi_value_refusals.cpp
+    simulator/vpi_value_strength.cpp
     simulator/vpi_value_strings.cpp
     simulator/vpi_primitive_value.cpp
     simulator/vpi_put_value_bits.cpp

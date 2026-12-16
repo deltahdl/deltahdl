@@ -73,6 +73,8 @@ struct Net {
 
   NetStrength BitStrength(uint32_t bit) const;
 
+  void OverrideStrength(uint32_t lo, const Logic4Vec& value);
+
   std::optional<ContAssignDelays> delay;
   std::optional<Logic4Vec> pending_value;
   uint64_t delay_generation = 0;

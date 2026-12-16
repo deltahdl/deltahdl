@@ -407,18 +407,6 @@ static Logic4Vec CombineAllDrivers(const std::vector<Logic4Vec>& drivers,
   return result;
 }
 
-static void ResolveForcedStrength(Net& net) {
-  std::vector<Logic4Vec> drivers{net.resolved->value};
-  std::vector<DriverStrength> strengths{{Strength::kStrong, Strength::kStrong}};
-  net.resolved_strength = NetStrength{};
-  for (uint32_t b = 0; b < net.resolved->value.width; ++b) {
-    NetStrength bit_strength;
-    ComputeSingleBitStrength(drivers, strengths, bit_strength, net.type, b);
-    net.bit_strengths.push_back(bit_strength);
-    WidenNetStrengthOverBit(net.resolved_strength, bit_strength);
-  }
-}
-
 static void ApplyPartialForcedValue(Net& net, Arena& arena) {
   for (const auto& part : net.resolved->held_parts) {
     const auto& window = part.window;
@@ -429,19 +417,43 @@ static void ApplyPartialForcedValue(Net& net, Arena& arena) {
   }
 }
 
-static void ApplyPartialForcedStrength(Net& net) {
-  if (net.bit_strengths.empty()) return;
-  std::vector<Logic4Vec> drivers{net.resolved->value};
-  std::vector<DriverStrength> strengths{{Strength::kStrong, Strength::kStrong}};
-  net.resolved_strength = NetStrength{};
-  for (uint32_t b = 0; b < net.bit_strengths.size(); ++b) {
-    if (net.resolved->BitIsForced(b)) {
-      NetStrength bit_strength;
-      ComputeSingleBitStrength(drivers, strengths, bit_strength, net.type, b);
-      net.bit_strengths[b] = bit_strength;
-    }
-    WidenNetStrengthOverBit(net.resolved_strength, net.bit_strengths[b]);
+static void GiveEachBitItsStrength(Net& net) {
+  if (net.bit_strengths.empty()) {
+    net.bit_strengths.assign(net.resolved->value.width, net.resolved_strength);
   }
+}
+
+static void WidenOverEveryBit(Net& net) {
+  net.resolved_strength = NetStrength{};
+  for (const NetStrength& bit : net.bit_strengths) {
+    WidenNetStrengthOverBit(net.resolved_strength, bit);
+  }
+}
+
+static NetStrength StrongStrengthOfBit(const Logic4Vec& value, NetType type,
+                                       uint32_t bit) {
+  NetStrength strength;
+  ComputeSingleBitStrength({value}, {{Strength::kStrong, Strength::kStrong}},
+                           strength, type, bit);
+  return strength;
+}
+
+static void ApplyPartialForcedStrength(Net& net) {
+  GiveEachBitItsStrength(net);
+  for (uint32_t b = 0; b < net.bit_strengths.size(); ++b) {
+    if (!net.resolved->BitIsForced(b)) continue;
+    net.bit_strengths[b] =
+        StrongStrengthOfBit(net.resolved->value, net.type, b);
+  }
+  WidenOverEveryBit(net);
+}
+
+void Net::OverrideStrength(uint32_t lo, const Logic4Vec& value) {
+  GiveEachBitItsStrength(*this);
+  for (uint32_t b = 0; b < value.width; ++b) {
+    bit_strengths[lo + b] = StrongStrengthOfBit(value, type, b);
+  }
+  WidenOverEveryBit(*this);
 }
 
 NetStrength Net::BitStrength(uint32_t bit) const {
@@ -532,7 +544,7 @@ static void ResolveNet(Net& net, Arena& arena, Scheduler* sched) {
   net.bit_strengths.clear();
 
   if (net.resolved->WholeIsForced()) {
-    ResolveForcedStrength(net);
+    net.OverrideStrength(0, net.resolved->value);
     return;
   }
 
@@ -551,6 +563,7 @@ static void ResolveFromDrivers(Net& net, Arena& arena, Scheduler* sched) {
       net.type == NetType::kSupply1 || net.type == NetType::kTrireg;
   if (net.drivers.empty() && net.switch_drivers.empty() &&
       !needs_resolution_when_undriven) {
+    net.resolved_strength = NetStrength{};
     return;
   }
 
