@@ -255,9 +255,14 @@ TEST(UnitScopedSubroutineCalls, AVariableOfTheScopeDoesNotHideTheUnits) {
 
 TEST(UnitScopedSubroutineCalls, TheBareNameStillNamesTheScopesVariable) {
   for (std::string_view scope : kShadowingScopes) {
+    const std::string kSource = ShadowedCall(scope, "ut", "ut();");
     ElabFixture f;
-    ElaborateSrc(ShadowedCall(scope, "ut", "ut();"), f);
-    EXPECT_TRUE(f.diag.HasErrors()) << scope;
+    ElaborateSrc(kSource, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "'ut' names a variable or a net, and a call "
+                              "names a task or a function",
+                              LineHolding(kSource, "ut();"), "A.8.2"))
+        << scope;
   }
 }
 

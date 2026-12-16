@@ -267,6 +267,11 @@ TEST(AssignmentCompatibleElaboration, DifferentEnumerationsAreNotCompatible) {
   EXPECT_TRUE(ElabOk(kTypes + "e_t" + kEnd));
   ElabFixture f;
   ElaborateSrc(kTypes + "f_t" + kEnd, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "return expression in function 'give' is not "
+                            "assignment-compatible with the function's return "
+                            "type",
+                            6, "12.8"));
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
