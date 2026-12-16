@@ -80,8 +80,8 @@ inline constexpr ArrayMethodPlace kArrayMethodPlaces[] = {
      .source = "module t;\n  struct {\n    {D}\n  } s;\n  initial begin\n"
                "    automatic int k;\n    {S}\n  end\nendmodule\n"}};
 
-inline std::string Replaced(std::string text, std::string_view mark,
-                            std::string_view by) {
+inline std::string EveryMarkReplaced(std::string text, std::string_view mark,
+                                     std::string_view by) {
   for (std::size_t at = text.find(mark); at != std::string::npos;
        at = text.find(mark, at + by.size())) {
     text.replace(at, mark.size(), by);
@@ -93,9 +93,10 @@ inline std::string ArrayMethodSource(const ArrayMethodPlace& place,
                                      std::string_view declared,
                                      std::string_view statement) {
   const std::string kStatement =
-      Replaced(std::string(statement), "{A}", place.array);
-  return Replaced(Replaced(std::string(place.source), "{D}", declared), "{S}",
-                  kStatement);
+      EveryMarkReplaced(std::string(statement), "{A}", place.array);
+  return EveryMarkReplaced(
+      EveryMarkReplaced(std::string(place.source), "{D}", declared), "{S}",
+      kStatement);
 }
 
 struct ArrayMethodCase {

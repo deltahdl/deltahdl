@@ -540,9 +540,10 @@ constexpr const char* kReturnTypeSpellings[] = {
 
 TEST(ReturnedArrayMethods, TheReturnTypesSpellingDoesNotHideTheArray) {
   for (const char* spelling : kReturnTypeSpellings) {
-    EXPECT_TRUE(ElabOk(Replaced(spelling, "{M}", "size()"))) << spelling;
+    EXPECT_TRUE(ElabOk(EveryMarkReplaced(spelling, "{M}", "size()")))
+        << spelling;
     ElabFixture f;
-    ElaborateSrc(Replaced(spelling, "{M}", "find()"), f);
+    ElaborateSrc(EveryMarkReplaced(spelling, "{M}", "find()"), f);
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               "array locator method 'find' requires a 'with' "
                               "clause",
@@ -695,9 +696,10 @@ constexpr const char* kClassNamedTypes[] = {
 
 TEST(ArrayMethodValidation, ATypeTheClassNamesDoesNotHideTheArray) {
   for (const char* named : kClassNamedTypes) {
-    EXPECT_TRUE(ElabOk(Replaced(named, "{M}", "find() with (1)"))) << named;
+    EXPECT_TRUE(ElabOk(EveryMarkReplaced(named, "{M}", "find() with (1)")))
+        << named;
     ElabFixture f;
-    ElaborateSrc(Replaced(named, "{M}", "find()"), f);
+    ElaborateSrc(EveryMarkReplaced(named, "{M}", "find()"), f);
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                               "array locator method 'find' requires a 'with' "
                               "clause",
