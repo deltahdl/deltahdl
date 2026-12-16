@@ -384,6 +384,22 @@ TEST(SubroutineNameSearchRun, EachChildCallsItsOwnEnclosingFunction) {
   EXPECT_NE(out.find("12\n"), std::string::npos);
 }
 
+TEST(SubroutineNameSearchRun, EachChildEnablesItsOwnEnclosingTask) {
+  SimFixture f;
+  std::string out = RunCaptureAllTops(
+      "module child;\n  initial #1 t;\nendmodule\n"
+      "module p1 #(int K = 0);\n  int n;\n"
+      "  task t;\n    #1 n = K + 1;\n    $display(\"p1 %0d\", n);\n"
+      "  endtask\n"
+      "  child c();\nendmodule\n"
+      "module p2;\n  int n = 12;\n"
+      "  task t;\n    $display(\"p2 %0d\", n);\n  endtask\n"
+      "  child c();\nendmodule\n"
+      "module top;\n  p1 #(5) a();\n  p1 #(10) b();\n  p2 d();\nendmodule\n",
+      f);
+  EXPECT_EQ(out, "p2 12\np1 6\np1 11\n");
+}
+
 TEST(SubroutineNameSearchRun, AnInterfaceReachesItsModulesTask) {
   SimFixture f;
   EXPECT_EQ(RunCaptureAllTops(
