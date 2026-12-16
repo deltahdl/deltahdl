@@ -271,7 +271,7 @@ TEST(ArrayLocatorWildcard,
 }
 
 TEST(ArrayLocatorValidation,
-     DISABLED_TypesWithoutRelationalOperatorsReportedInSubroutinesAndClasses) {
+     TypesWithoutRelationalOperatorsReportedInSubroutinesAndClasses) {
   ElabFixture f;
   ElaborateSrc(
       "module m;\n"
