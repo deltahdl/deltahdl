@@ -227,7 +227,7 @@ TEST(ArrayLocatorValidation,
 }
 
 TEST(ArrayLocatorWildcard,
-     DISABLED_IndexLocatorOnAWildcardArrayReportedInSubroutinesAndClasses) {
+     IndexLocatorOnAWildcardArrayReportedInSubroutinesAndClasses) {
   ElabFixture f;
   ElaborateSrc(
       "module m;\n"
