@@ -737,4 +737,39 @@ TEST(NetDataType, PackageOwnClassAndCovergroupNetsAreRejected) {
   EXPECT_FALSE(ErrorOnLine(f.diag.Diagnostics(), 11));
 }
 
+struct PortForm {
+  std::string_view port;
+  bool in_body;
+  bool is_legal;
+};
+
+constexpr PortForm kPortForms[] = {
+    {"input bit x", false, false},        {"input int x", false, false},
+    {"input real x", false, false},       {"inout int x", false, false},
+    {"output wire int x", false, false},  {"input wire int x", true, false},
+    {"inout int x", true, false},         {"inout real x", true, false},
+    {"input var int x", false, true},     {"output int x", false, true},
+    {"input logic [3:0] x", false, true}, {"input var int x", true, true},
+    {"inout logic [31:0] x", true, true},
+};
+
+TEST(NetDataType, APortThatIsANetTakesAFourStateTypeInEveryDesignElement) {
+  for (std::string_view kind : {"module", "interface", "program"}) {
+    for (const PortForm& form : kPortForms) {
+      const std::string kPort(form.port);
+      const std::string kSrc =
+          std::string(kind) + " host(\n" +
+          (form.in_body ? "  x);\n  " + kPort + ";\n" : "  " + kPort + ");\n") +
+          "end" + std::string(kind) + "\nmodule top;\n  host h();\nendmodule\n";
+      SCOPED_TRACE(kSrc);
+      ElabFixture f;
+      ElaborateSrc(kSrc, f, "top");
+      EXPECT_EQ(f.diag.ErrorCount(), form.is_legal ? 0U : 1U);
+      EXPECT_EQ(ReportedError(f.diag.Diagnostics(),
+                              "net data type must be 4-state", 2, "6.7.1"),
+                !form.is_legal);
+    }
+  }
+}
+
 }  // namespace
