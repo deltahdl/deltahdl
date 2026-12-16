@@ -232,10 +232,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/annex_f_neutral_satisfaction_local_variables.cpp
     elaborator/annex_f_neutral_satisfaction_local_variables_clocked.cpp
     elaborator/annex_f_satisfaction_without_local_variables.cpp
-    elaborator/annex_f_extended_expressions.cpp
-    elaborator/annex_f_extended_booleans.cpp
-    elaborator/annex_f_past.cpp
-    elaborator/annex_f_future.cpp
     elaborator/elaborator_defparam.cpp
     elaborator/elaborator_defparam_isolate.cpp
     elaborator/elaborator_defparam_block.cpp
