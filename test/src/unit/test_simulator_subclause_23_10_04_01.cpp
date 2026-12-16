@@ -298,4 +298,45 @@ TEST(FinalParameterValue, AWholeValueOfEachWriterIsItsOwn) {
   EXPECT_FALSE(f.has_errors);
 }
 
+struct DrivenWidth {
+  std::string_view body;
+  std::string_view shown;
+};
+
+constexpr DrivenWidth kDrivenWidths[] = {
+    {"wire [N-1:0] a; assign a = '1; initial #1 $display(\"%b\", a);",
+     "11111111\n"},
+    {"logic [N-1:0] a; assign a = '1; initial #1 $display(\"%b\", a);",
+     "11111111\n"},
+    {"wire [N-1:0] a; logic [3:0] x = 15; assign a = x + x; "
+     "initial #1 $display(\"%b\", a);",
+     "00011110\n"},
+    {"wire [N-1:0] a = '1; initial #1 $display(\"%b\", a);", "11111111\n"},
+    {"wire [N-1:0] a, h; assign {h, a} = 16'hA5C3; "
+     "initial #1 $display(\"%b %b\", h, a);",
+     "10100101 11000011\n"},
+    {"wire [N-1:0] a; buf g [N-1:0] (a, 1'b1); "
+     "initial #1 $display(\"%b\", a);",
+     "11111111\n"},
+    {"wire [N-1:0] a; assign a = 8'hC3; initial #1 $display(\"%b\", a);",
+     "11000011\n"},
+    {"logic [N-1:0] a; initial begin a = '1; $display(\"%b\", a); end",
+     "11111111\n"}};
+
+TEST(FinalParameterValue, ADriverTakesTheWidthADefparamGives) {
+  for (std::string_view kind : {"module", "interface"}) {
+    for (const DrivenWidth& each : kDrivenWidths) {
+      if (kind == "interface" && each.body.contains("buf ")) continue;
+      for (std::string_view place : kDefparamPlaces) {
+        const std::string kSrc = JudgedDesign(kind, each.body, 4, place, 8);
+        SimFixture f;
+        std::string once(each.shown);
+        const bool kTwice = place.contains("u [2]");
+        EXPECT_EQ(RunCaptureAllTops(kSrc, f), kTwice ? once + once : once)
+            << kSrc;
+      }
+    }
+  }
+}
+
 }  // namespace
