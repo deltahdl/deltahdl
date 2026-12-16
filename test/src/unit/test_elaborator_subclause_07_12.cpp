@@ -339,6 +339,135 @@ TEST(ArrayMethodValidation, ABlocksOwnArrayIsJudgedByItsOwnKind) {
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+struct ReturnedArray {
+  std::string_view type;
+  std::string_view dims;
+  std::string_view kind;
+  std::string_view having;
+};
+
+constexpr ReturnedArray kReturnedArrays[] = {
+    {.type = "int", .dims = "[$]", .kind = "queue", .having = "size()"},
+    {.type = "int", .dims = "[]", .kind = "dynamic array", .having = "size()"},
+    {.type = "int",
+     .dims = "[int]",
+     .kind = "associative array",
+     .having = "exists(1)"},
+    {.type = "int",
+     .dims = "[2]",
+     .kind = "fixed-size array",
+     .having = "sum()"}};
+
+struct ReturnPlace {
+  const char* where;
+  std::string_view before;
+  std::string_view between;
+  std::string_view callee;
+  std::string_view after;
+};
+
+constexpr ReturnPlace kReturnPlaces[] = {
+    {.where = "module",
+     .before = "module t;\n",
+     .between = "  initial $display(\"%0d\", ",
+     .callee = "f()",
+     .after = ");\nendmodule\n"},
+    {.where = "interface",
+     .before = "interface i;\n",
+     .between = "  initial $display(\"%0d\", ",
+     .callee = "f()",
+     .after = ");\nendinterface\nmodule t; i u(); endmodule\n"},
+    {.where = "program",
+     .before = "program t;\n",
+     .between = "  initial $display(\"%0d\", ",
+     .callee = "f()",
+     .after = ");\nendprogram\n"},
+    {.where = "checker",
+     .before = "checker c;\n",
+     .between = "  final $display(\"%0d\", ",
+     .callee = "f()",
+     .after = ");\nendchecker\nmodule t; c k(); endmodule\n"},
+    {.where = "generate block",
+     .before = "module t;\n  if (1) begin : g\n",
+     .between = "  initial $display(\"%0d\", ",
+     .callee = "f()",
+     .after = ");\n  end\nendmodule\n"},
+    {.where = "package, by its scoped name",
+     .before = "package p;\n",
+     .between = "endpackage\nmodule t;\n  initial $display(\"%0d\", ",
+     .callee = "p::f()",
+     .after = ");\nendmodule\n"},
+    {.where = "package, imported",
+     .before = "package p;\n",
+     .between = "endpackage\nmodule t;\n  import p::*;\n"
+                "  initial $display(\"%0d\", ",
+     .callee = "f()",
+     .after = ");\nendmodule\n"},
+    {.where = "compilation unit",
+     .before = "",
+     .between = "module t;\n  initial $display(\"%0d\", ",
+     .callee = "f()",
+     .after = ");\nendmodule\n"},
+    {.where = "compilation unit, through $unit",
+     .before = "",
+     .between = "module t;\n  initial $display(\"%0d\", ",
+     .callee = "$unit::f()",
+     .after = ");\nendmodule\n"},
+    {.where = "class, through a handle",
+     .before = "class C;\n",
+     .between = "endclass\nmodule t;\n  C h = new;\n"
+                "  initial $display(\"%0d\", ",
+     .callee = "h.f()",
+     .after = ");\nendmodule\n"},
+    {.where = "class, by its bare name in another method",
+     .before = "class C;\n",
+     .between = "  function void show(); $display(\"%0d\", ",
+     .callee = "f()",
+     .after = "); endfunction\nendclass\nmodule t;\n  C h = new;\n"
+              "  initial h.show();\nendmodule\n"},
+    {.where = "instance, by a hierarchical name",
+     .before = "module m;\n",
+     .between = "endmodule\nmodule t;\n  m u();\n  initial $display(\"%0d\", ",
+     .callee = "u.f()",
+     .after = ");\nendmodule\n"}};
+
+std::string CallOnAReturnedArray(const ReturnPlace& place,
+                                 std::string_view declared,
+                                 std::string_view method) {
+  return std::string(place.before) + std::string(declared) +
+         std::string(place.between) + std::string(place.callee) + "." +
+         std::string(method) + std::string(place.after);
+}
+
+std::string FunctionReturning(const ReturnedArray& array) {
+  return "  typedef " + std::string(array.type) + " r_t " +
+         std::string(array.dims) +
+         ";\n  function automatic r_t f(); r_t r; return r; endfunction\n";
+}
+
+TEST(ReturnedArrayMethods, AMethodOfAReturnedArrayIsJudgedInEveryPlace) {
+  for (const ReturnPlace& place : kReturnPlaces) {
+    for (const ReturnedArray& array : kReturnedArrays) {
+      const std::string kDeclared = FunctionReturning(array);
+      EXPECT_TRUE(ElabOk(CallOnAReturnedArray(place, kDeclared, array.having)))
+          << place.where << ", " << array.kind;
+      ElabFixture f;
+      const std::string kSource =
+          CallOnAReturnedArray(place, kDeclared, "find()");
+      ElaborateSrc(kSource, f);
+      const std::string kBefore =
+          kSource.substr(0, kSource.find(std::string(place.callee) + "."));
+      const auto kLine = static_cast<std::uint32_t>(
+          1 + std::count(kBefore.begin(), kBefore.end(), '\n'));
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                                "array locator method 'find' requires a "
+                                "'with' clause",
+                                kLine, "7.12.1"))
+          << place.where << ", " << array.kind;
+    }
+  }
+}
+
 TEST(ArrayMethodElaboration,
      IteratorArgumentWithoutWithIsReportedInEveryPlace) {
   constexpr std::string_view kMessage =
@@ -358,6 +487,257 @@ TEST(ArrayMethodElaboration, IteratorArgumentWithAWithIsAcceptedInEveryPlace) {
         "{A}.sort(x) with (-x);"}) {
     ExpectAcceptedInEveryPlace("int a [3];", statement);
   }
+}
+
+constexpr const char* kReturnTypeSpellings[] = {
+    "package p; typedef int r_t[$]; endpackage\nmodule t;\n"
+    "  function automatic p::r_t f(); p::r_t r; return r; endfunction\n"
+    "  initial void'(f().{M});\nendmodule\n",
+    "package p; typedef int r_t[$]; endpackage\n"
+    "module t #(type T = p::r_t);\n"
+    "  function automatic T f(); T r; return r; endfunction\n"
+    "  initial void'(f().{M});\nendmodule\n",
+    "module t;\n  int q[$];\n"
+    "  function automatic type(q) f(); return q; endfunction\n"
+    "  initial void'(f().{M});\nendmodule\n",
+    "typedef int r_t[$]; r_t q;\nmodule t;\n"
+    "  function automatic type($unit::q) f(); return $unit::q; endfunction\n"
+    "  initial void'(f().{M});\nendmodule\n",
+    "module t;\n  typedef int r_t[$];\n"
+    "  function automatic type(r_t) f(); r_t r; return r; endfunction\n"
+    "  initial void'(f().{M});\nendmodule\n",
+    "module t;\n  typedef struct {int q[$];} s_t;\n"
+    "  function automatic s_t f(); s_t r; return r; endfunction\n"
+    "  initial void'(f().q.{M});\nendmodule\n",
+    "class C; typedef int r_t[$];\n"
+    "  static function r_t f(); r_t r; return r; endfunction\nendclass\n"
+    "module t; initial void'(C::f().{M}); endmodule\n",
+    "module t;\n  int q[2][$];\n"
+    "  function automatic type(q[0]) f(); return q[0]; endfunction\n"
+    "  initial void'(f().{M});\nendmodule\n",
+    "module t;\n  struct {int q[$];} s;\n"
+    "  function automatic type(s.q) f(); return s.q; endfunction\n"
+    "  initial void'(f().{M});\nendmodule\n",
+    "package p; int q[$]; endpackage\nmodule t;\n"
+    "  function automatic type(p::q) f(); return p::q; endfunction\n"
+    "  initial void'(f().{M});\nendmodule\n",
+    "module t; typedef int r_t[$];\n"
+    "  function automatic r_t g(); r_t r; return r; endfunction\n"
+    "  function automatic type(g()) f(); r_t r; return r; endfunction\n"
+    "  initial void'(f().{M});\nendmodule\n",
+    "typedef int r_t[$];\n"
+    "function automatic r_t g(); r_t r; return r; endfunction\n"
+    "module t; function automatic type($unit::g()) f(); return g(); "
+    "endfunction\n  initial void'(f().{M});\nendmodule\n",
+    "package p; typedef int r_t[$];\n"
+    "function automatic r_t g(); r_t r; return r; endfunction endpackage\n"
+    "module t; function automatic type(p::g()) f(); return p::g(); "
+    "endfunction\n  initial void'(f().{M});\nendmodule\n",
+    "module t; typedef struct {int q[$];} s_t;\n"
+    "  function automatic s_t g(); s_t r; return r; endfunction\n"
+    "  function automatic type(g().q) f(); return g().q; endfunction\n"
+    "  initial void'(f().{M});\nendmodule\n"};
+
+TEST(ReturnedArrayMethods, TheReturnTypesSpellingDoesNotHideTheArray) {
+  for (const char* spelling : kReturnTypeSpellings) {
+    EXPECT_TRUE(ElabOk(Replaced(spelling, "{M}", "size()"))) << spelling;
+    ElabFixture f;
+    ElaborateSrc(Replaced(spelling, "{M}", "find()"), f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "array locator method 'find' requires a 'with' "
+                              "clause",
+                              4, "7.12.1"))
+        << spelling;
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << spelling;
+  }
+}
+
+struct ReturnedCondition {
+  std::string_view element;
+  std::string_view wrong;
+  std::string_view allowed_element;
+  std::string_view allowed;
+  std::string_view message;
+  std::string_view subclause;
+};
+
+constexpr ReturnedCondition kReturnedConditions[] = {
+    {.element = "int",
+     .wrong = "void'(f().map());",
+     .allowed_element = "int",
+     .allowed = "void'(f().map() with (item + 1));",
+     .message = "array method 'map' requires a 'with' clause",
+     .subclause = "7.12.5"},
+    {.element = "int",
+     .wrong = "void'(f().find());",
+     .allowed_element = "int",
+     .allowed = "void'(f().find() with (item > 1));",
+     .message = "array locator method 'find' requires a 'with' clause",
+     .subclause = "7.12.1"},
+    {.element = "int",
+     .wrong = "void'(f().sum(x));",
+     .allowed_element = "int",
+     .allowed = "void'(f().sum(x) with (x + 1));",
+     .message = "iterator argument without 'with' clause",
+     .subclause = "7.12"},
+    {.element = "string",
+     .wrong = "void'(f().sum());",
+     .allowed_element = "int",
+     .allowed = "void'(f().sum());",
+     .message = "reduces values of a type its operation is not defined for",
+     .subclause = "7.12.3"},
+    {.element = "K",
+     .wrong = "void'(f().min());",
+     .allowed_element = "int",
+     .allowed = "void'(f().min());",
+     .message = "compares values of a type without relational operators",
+     .subclause = "7.12.1"},
+    {.element = "K",
+     .wrong = "f().sort();",
+     .allowed_element = "int",
+     .allowed = "f().sort();",
+     .message = "compares values of a type without relational operators",
+     .subclause = "7.12.2"}};
+
+std::string ReturnedQueueOf(std::string_view element,
+                            std::string_view statement) {
+  return "class K; endclass\nmodule t;\n  typedef " + std::string(element) +
+         " r_t[$];\n"
+         "  function automatic r_t f(); r_t r; return r; endfunction\n"
+         "  initial " +
+         std::string(statement) + "\nendmodule\n";
+}
+
+TEST(ReturnedArrayMethods, EachConditionOfAMethodHoldsOnAReturnedArray) {
+  for (const ReturnedCondition& condition : kReturnedConditions) {
+    EXPECT_TRUE(
+        ElabOk(ReturnedQueueOf(condition.allowed_element, condition.allowed)))
+        << condition.allowed;
+    ElabFixture f;
+    ElaborateSrc(ReturnedQueueOf(condition.element, condition.wrong), f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), condition.message, 5,
+                              condition.subclause))
+        << condition.wrong;
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << condition.wrong;
+  }
+}
+
+struct MethodsOfAKind {
+  std::string_view dims;
+  std::string_view kind;
+  std::vector<std::string_view> having;
+};
+
+const std::vector<MethodsOfAKind>& MethodsOfEachKind() {
+  static const std::vector<MethodsOfAKind> kMethods = {
+      {.dims = "[$]",
+       .kind = "queue",
+       .having = {"size()", "pop_front()", "push_back(1)", "insert(0, 1)",
+                  "delete()", "sum()"}},
+      {.dims = "[]",
+       .kind = "dynamic array",
+       .having = {"size()", "delete()", "sum()"}},
+      {.dims = "[int]",
+       .kind = "associative array",
+       .having = {"exists(1)", "first(k)", "num()", "size()", "delete()",
+                  "sum()"}},
+      {.dims = "[2]",
+       .kind = "fixed-size array",
+       .having = {"sum()", "min()"}}};
+  return kMethods;
+}
+
+std::string StatementOnAReturned(std::string_view dims,
+                                 std::string_view method) {
+  return "module t;\n  int k;\n  typedef int r_t " + std::string(dims) +
+         ";\n  function automatic r_t f(); r_t r; return r; endfunction\n"
+         "  initial f()." +
+         std::string(method) + ";\nendmodule\n";
+}
+
+TEST(ReturnedArrayMethods, EachKindsMethodsAreAcceptedOnAReturnedArray) {
+  for (const MethodsOfAKind& kind : MethodsOfEachKind()) {
+    for (std::string_view method : kind.having) {
+      EXPECT_TRUE(ElabOk(StatementOnAReturned(kind.dims, method)))
+          << kind.kind << ", " << method;
+    }
+  }
+}
+
+TEST(ReturnedArrayMethods, ACallThroughAMissingModuleIsReportedOnce) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  missing m();\n"
+      "  int s;\n"
+      "  initial s = m.f().size();\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "unknown module 'missing'", 2,
+                            "23.3.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(ReturnedArrayMethods, ATypeReferenceToAnExpressionReturnsNoArray) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module t;\n"
+      "  int n;\n"
+      "  function automatic type(n + 1) f(); return n; endfunction\n"
+      "  initial n = f().size();\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'size' is not a built-in method of the integral "
+                            "or real value that 'f()' returns",
+                            4, "23.7"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(ReturnedArrayMethods, AReturnedStringKeepsItsOwnMethods) {
+  EXPECT_TRUE(
+      ElabOk("class C;\n"
+             "  typedef struct {string s;} y_t;\n"
+             "  typedef struct {y_t y;} x_t;\n"
+             "  static function x_t g(); x_t r; return r; endfunction\n"
+             "endclass\n"
+             "module t;\n"
+             "  int n;\n"
+             "  function automatic type(C::g().y.s) f(); return \"abc\"; "
+             "endfunction\n"
+             "  initial n = f().len();\n"
+             "endmodule\n"));
+}
+
+TEST(ReturnedArrayMethods, ATypeReferenceToItsOwnFunctionEnds) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package p;\n"
+      "  function automatic type(p::f()) f(); return 1; endfunction\n"
+      "endpackage\n"
+      "module t;\n"
+      "  int n;\n"
+      "  initial n = p::f().sum(i);\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "reference to unresolved identifier 'i'", 6,
+                            "23.9"));
+}
+
+TEST(ReturnedArrayMethods, AnArgumentListAfterASelectReturnsNothing) {
+  ElabFixture f;
+  ElaborateSrcAllowingParseErrors(
+      "module t;\n"
+      "  int a[2];\n"
+      "  int n;\n"
+      "  initial n = a[0]().size();\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "an argument list follows the name of a subroutine "
+                            "or a method, not a call or a select",
+                            4, "A.8.2"));
 }
 
 constexpr const char* kCallsAroundAnIteratorArgument[] = {
