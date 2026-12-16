@@ -1,5 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
+#include <format>
+#include <string>
+#include <string_view>
+
 #include "fixture_simulator.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -211,6 +216,238 @@ TEST(GenerateBlockRefConnectionSim, TheBlocksVariableStandsOverTheModules) {
                        "endmodule\n",
                        f),
             "g.v 5a v c3\n");
+}
+
+constexpr std::string_view kNamedTypes =
+    "typedef real rt; typedef shortreal rs; typedef realtime rm;\n"
+    "typedef rt r2; typedef string st; typedef int it;\n"
+    "typedef logic [3:0] lt; typedef struct packed {logic [3:0] a;} ps;\n"
+    "typedef struct packed {bit [3:0] a;} p2;\n"
+    "typedef enum {C, D} e2; typedef enum logic [1:0] {E, F} e4;\n"
+    "package pk;\n"
+    "  typedef real rp; typedef logic [3:0] lp; typedef enum {G, H} eg;\n"
+    "endpackage\n"
+    "nettype real nr; nettype shortreal ns; nettype rt nt; nettype nr n2;\n"
+    "function automatic real sum(input real d[]);\n"
+    "  sum = 0.0;\n"
+    "  foreach (d[i]) sum += d[i];\n"
+    "endfunction\n"
+    "nettype real nsum with sum;\n";
+
+std::string OfTypeName(std::string_view design, std::string_view type) {
+  std::string out(design);
+  for (std::size_t at = out.find("TYPE"); at != std::string::npos;
+       at = out.find("TYPE", at + type.size())) {
+    out.replace(at, 4, type);
+  }
+  return out;
+}
+
+std::string OfType(std::string_view design, std::string_view type) {
+  return std::string(kNamedTypes) + OfTypeName(design, type);
+}
+
+TEST(NamedTypePortSim, ARealValueCrossesAPortOfEveryRealType) {
+  for (std::string_view type :
+       {"real", "shortreal", "realtime", "rt", "rs", "rm", "r2", "pk::rp"}) {
+    SCOPED_TRACE(type);
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture(
+            OfType("module d(output TYPE p, output TYPE q, input var TYPE i,\n"
+                   "         ref TYPE r, output TYPE a [2]);\n"
+                   "  initial begin\n"
+                   "    p = 1.5; r = 3.25; a[0] = 0.5; a[1] = 4.75;\n"
+                   "  end\n"
+                   "  assign q = 2.25;\n"
+                   "  initial #1 $display(\"%0.2f %0.2f %0.2f %0.2f\",\n"
+                   "                      p, q, i, a[1]);\n"
+                   "  initial #3 $display(\"%0.2f\", i);\n"
+                   "endmodule\n"
+                   "module n(b);\n"
+                   "  output TYPE b;\n"
+                   "  initial b = 6.5;\n"
+                   "endmodule\n"
+                   "module t;\n"
+                   "  real p, q, i = 5.25, b;\n"
+                   "  TYPE r;\n"
+                   "  TYPE a [2];\n"
+                   "  d u(p, q, i, r, a);\n"
+                   "  n v(b);\n"
+                   "  initial #2 begin\n"
+                   "    $display(\"%0.2f %0.2f %0.2f %0.2f %0.2f %0.2f\",\n"
+                   "             p, q, r, a[0], a[1], b);\n"
+                   "    i = 7.75;\n"
+                   "  end\n"
+                   "endmodule\n",
+                   type),
+            f),
+        "1.50 2.25 5.25 4.75\n1.50 2.25 3.25 0.50 4.75 6.50\n7.75\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(NamedTypePortSim, ARealValueCrossesAPortOfATypeParameter) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(OfType("module d #(type P = TYPE) (output P p);\n"
+                              "  initial p = 1.5;\n"
+                              "endmodule\n"
+                              "module t;\n"
+                              "  real v, w;\n"
+                              "  d u(v);\n"
+                              "  d #(real) x(w);\n"
+                              "  initial #1 $display(\"%0.2f %0.2f\", v, w);\n"
+                              "endmodule\n",
+                              "rt"),
+                       f),
+            "1.50 1.50\n");
+}
+
+TEST(NamedTypePortSim, ARealNettypesValueCrossesItsPorts) {
+  for (std::string_view type : {"nr", "ns", "nt", "n2", "nsum"}) {
+    SCOPED_TRACE(type);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(OfType("module o(output TYPE p);\n"
+                                "  assign p = 1.5;\n"
+                                "  initial #1 $display(\"out %0.2f\", p);\n"
+                                "endmodule\n"
+                                "module i(input TYPE p);\n"
+                                "  initial #2 $display(\"in %0.2f\", p);\n"
+                                "endmodule\n"
+                                "module b(p);\n"
+                                "  inout TYPE p;\n"
+                                "  initial #3 $display(\"inout %0.2f\", p);\n"
+                                "endmodule\n"
+                                "module t;\n"
+                                "  TYPE w;\n"
+                                "  o u(w);\n"
+                                "  i v(w);\n"
+                                "  b x(w);\n"
+                                "  initial #4 $display(\"net %0.2f\", w);\n"
+                                "endmodule\n",
+                                type),
+                         f),
+              "out 1.50\nin 1.50\ninout 1.50\nnet 1.50\n");
+  }
+}
+
+TEST(NamedTypePortSim, ARealNettypesPortsAreResolvedTogether) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(OfType("module o #(parameter real V = 1.5) (output TYPE p);\n"
+                        "  assign p = V;\n"
+                        "endmodule\n"
+                        "module b(inout TYPE p);\n"
+                        "  assign p = 0.25;\n"
+                        "  initial #1 $display(\"inout %0.2f\", p);\n"
+                        "endmodule\n"
+                        "module t;\n"
+                        "  TYPE w;\n"
+                        "  o u(w);\n"
+                        "  o #(2.25) v(w);\n"
+                        "  b x(w);\n"
+                        "  initial #2 $display(\"net %0.2f\", w);\n"
+                        "endmodule\n",
+                        "nsum"),
+                 f),
+      "inout 4.00\nnet 4.00\n");
+}
+
+TEST(NamedTypePortSim, AnUnassignedPortHoldsItsTypesDefault) {
+  struct Default {
+    std::string_view type;
+    std::string_view value;
+  };
+  for (const Default& each :
+       {Default{"logic [3:0]", "xxxx"}, Default{"lt", "xxxx"},
+        Default{"pk::lp", "xxxx"}, Default{"ps", "xxxx"}, Default{"e4", "xx"},
+        Default{"bit [3:0]", "0000"}, Default{"p2", "0000"},
+        Default{"it", "00000000000000000000000000000000"}}) {
+    SCOPED_TRACE(each.type);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(OfType("module d(output TYPE p, input var TYPE i);\n"
+                                "  initial #1 $display(\"%b %b\", p, i);\n"
+                                "endmodule\n"
+                                "module t;\n"
+                                "  d u();\n"
+                                "endmodule\n",
+                                each.type),
+                         f),
+              std::format("{0} {0}\n", each.value));
+  }
+}
+
+TEST(NamedTypePortSim, AStringPortHoldsItsString) {
+  for (std::string_view type : {"string", "st"}) {
+    SCOPED_TRACE(type);
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture(OfType("module d(input var TYPE i, output TYPE p,\n"
+                          "         output TYPE q);\n"
+                          "  initial begin\n"
+                          "    p = \"hello\";\n"
+                          "    #1 $display(\"%s %0d %s %0d [%s] %0d\", i,\n"
+                          "                i.len(), p, p.len(), q,\n"
+                          "                q.len());\n"
+                          "  end\n"
+                          "endmodule\n"
+                          "module t;\n"
+                          "  string s = \"abc\";\n"
+                          "  d u(s, , );\n"
+                          "endmodule\n",
+                          type),
+                   f),
+        "abc 3 hello 5 [] 0\n");
+  }
+}
+
+TEST(NamedTypePortSim, AnEnumerationPortNamesItsMember) {
+  struct Member {
+    std::string_view type;
+    std::string_view name;
+    std::string_view printed;
+  };
+  for (const Member& each : {Member{"e2", "D", "D"}, Member{"e4", "F", "F"},
+                             Member{"pk::eg", "pk::H", "H"}}) {
+    SCOPED_TRACE(each.type);
+    SimFixture f;
+    const std::string kDesign = std::format(
+        "module d(input var TYPE i, output TYPE p);\n"
+        "  initial begin\n"
+        "    p = {0};\n"
+        "    #1 $display(\"%s %s\", i.name(), p.name());\n"
+        "  end\n"
+        "endmodule\n"
+        "module t;\n"
+        "  TYPE v = {0};\n"
+        "  d u(v, );\n"
+        "endmodule\n",
+        each.name);
+    EXPECT_EQ(RunCapture(OfType(kDesign, each.type), f),
+              std::format("{0} {0}\n", each.printed));
+  }
+}
+
+TEST(NamedTypePortSim, AnEnumerationReachesAPortThroughATypeParameter) {
+  for (std::string_view instance :
+       {"typedef enum {E, F, G} e_t;\n  e_t v = F;\n  d #(.T(e_t)) u(v, );",
+        "typedef enum {E, F, G} e_t;\n  typedef e_t f_t;\n  f_t v = F;\n"
+        "  d #(f_t) u(v, );",
+        "pk::e_t v = pk::F;\n  d #(.T(pk::e_t)) u(v, );"}) {
+    SCOPED_TRACE(instance);
+    SimFixture f;
+    EXPECT_EQ(RunCapture("package pk; typedef enum {E, F, G} e_t; endpackage\n"
+                         "module d #(parameter type T = int)\n"
+                         "    (input var T i, output T p);\n"
+                         "  initial begin\n    p = p.last();\n"
+                         "    #1 $display(\"%s %s %0d\", i.name(), p.name(),\n"
+                         "                p.num());\n  end\nendmodule\n"
+                         "module t;\n  " +
+                             std::string(instance) + "\nendmodule\n",
+                         f),
+              "F G 3\n");
+    EXPECT_FALSE(f.has_errors);
+  }
 }
 
 }  // namespace

@@ -239,6 +239,14 @@ std::string_view PackageClassKey(const DataType& dtype,
 bool ResolveParameterizedType(DataType& dtype, const CompilationUnit* unit);
 bool IsRealType(DataTypeKind k);
 
+struct NamedEnumeration {
+  std::string_view name;
+  const DataType* type = nullptr;
+};
+
+NamedEnumeration EnumerationNamedBy(const DataType& written,
+                                    const TypedefMap& typedefs, Arena& arena);
+
 struct VarSelectShape {
   size_t addressable_dims = 0;
 };

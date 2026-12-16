@@ -55,6 +55,8 @@ struct RtlirPort {
   Direction direction;
   DataTypeKind type_kind;
   DataTypeKind data_kind = DataTypeKind::kImplicit;
+  bool is_4state = true;
+  std::string_view enum_type_name;
   uint32_t width = 1;
   bool is_signed = false;
 

@@ -393,6 +393,9 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
       BuildRtlirPortBase(port, port_is_var, width, ctx.param_scope, ctx.diag);
   ComputePortUnpackedDims(port, rp, ctx.param_scope, ctx.shapes, ctx.diag);
   rp.data_kind = ResolvedTypeKind(port.data_type, ctx.typedefs);
+  rp.is_4state = Is4stateType(port.data_type, ctx.typedefs);
+  rp.enum_type_name =
+      EnumerationNamedBy(port.data_type, ctx.typedefs, ctx.arena).name;
   if (decl->decl_kind != ModuleDeclKind::kChecker && !port_is_var &&
       !port.data_type.is_interconnect &&
       port.data_type.net_keyword == DataTypeKind::kImplicit &&

@@ -268,9 +268,9 @@ static void SetNettypeNetDefault(std::string_view name, const RtlirNet& net,
   }
 }
 
-static bool HoldsReal(const RtlirNet& net) {
-  return net.data_kind == DataTypeKind::kReal ||
-         net.data_kind == DataTypeKind::kShortreal;
+static bool IsRealKind(DataTypeKind kind) {
+  return kind == DataTypeKind::kReal || kind == DataTypeKind::kShortreal ||
+         kind == DataTypeKind::kRealtime;
 }
 
 Net* CreateNetStorage(std::string_view name, const RtlirNet& net,
@@ -282,7 +282,7 @@ Net* CreateNetStorage(std::string_view name, const RtlirNet& net,
               net.is_user_nettype, net.resolve_func, net.is_signed});
   AttachNettypeResolution(*created, net.resolve_func, ctx);
   created->delay = NetDelayTicks(net, scale, ctx, arena);
-  created->resolved->is_real = HoldsReal(net);
+  created->resolved->is_real = IsRealKind(net.data_kind);
   RecordPackedRange(net.dtype, created->resolved, ctx, arena);
   RegisterAggregateLayout(name, net.dtype, net.width, ctx, arena);
   if (net.is_user_nettype)
@@ -303,11 +303,18 @@ void RegisterModuleNets(const RtlirModule* mod, SimContext& ctx, Arena& arena) {
 }
 
 bool PortDefaultsToZero(const RtlirPort& port) {
-  if (port.type_kind == DataTypeKind::kString ||
-      port.type_kind == DataTypeKind::kEvent) {
+  if (port.data_kind == DataTypeKind::kString ||
+      port.data_kind == DataTypeKind::kEvent) {
     return false;
   }
-  return !Is4stateType(port.type_kind);
+  return !port.is_4state;
+}
+
+static void MarkRealPort(std::string_view name, const RtlirPort& port,
+                         Variable& v, SimContext& ctx) {
+  if (!IsRealKind(port.data_kind)) return;
+  v.is_real = true;
+  ctx.RegisterRealVariable(name);
 }
 
 static bool CreatePortArrayElements(std::string_view name,
@@ -339,19 +346,10 @@ static bool CreatePortArrayElements(std::string_view name,
     if (!info.is_4state) elem->value = MakeLogic4VecVal(arena, port.width, 0);
     elem->is_4state = info.is_4state;
     elem->is_signed = port.is_signed;
+    MarkRealPort(*key, port, *elem, ctx);
     RecordPackedRange(port.dtype, elem, ctx, arena);
   }
   return true;
-}
-
-static void MarkRealPort(std::string_view name, const RtlirPort& port,
-                         Variable& v, SimContext& ctx) {
-  if (port.type_kind != DataTypeKind::kReal &&
-      port.type_kind != DataTypeKind::kShortreal &&
-      port.type_kind != DataTypeKind::kRealtime)
-    return;
-  v.is_real = true;
-  ctx.RegisterRealVariable(name);
 }
 
 void CreatePortVariable(std::string_view name, const RtlirPort& port,
@@ -367,7 +365,7 @@ void CreatePortVariable(std::string_view name, const RtlirPort& port,
             ->resolved;
   } else {
     v = ctx.CreateVariable(
-        name, port.type_kind == DataTypeKind::kString ? 0 : port.width);
+        name, port.data_kind == DataTypeKind::kString ? 0 : port.width);
   }
   if (!is_net && PortDefaultsToZero(port))
     v->value = MakeLogic4VecVal(arena, port.width, 0);
@@ -381,7 +379,11 @@ void CreatePortVariable(std::string_view name, const RtlirPort& port,
   }
   if (port.is_signed) v->is_signed = true;
   MarkRealPort(name, port, *v, ctx);
-  if (port.type_kind == DataTypeKind::kString) ctx.RegisterStringVariable(name);
+  if (port.data_kind == DataTypeKind::kString) ctx.RegisterStringVariable(name);
+  if (!port.enum_type_name.empty()) {
+    ctx.SetVariableEnumType(name, port.enum_type_name);
+    ctx.SetStorageEnumType(v, port.enum_type_name);
+  }
   RecordPackedRange(port.dtype, v, ctx, arena);
   RegisterAggregateLayout(name, port.dtype, port.width, ctx, arena);
   ctx.Vcd().SetVcdVarKind(name, port.type_kind);

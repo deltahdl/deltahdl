@@ -91,7 +91,7 @@ static DataTypeKind BoundPortType(const RtlirModuleInst& inst,
                                   const RtlirPortBinding& binding) {
   DataTypeKind type = DataTypeKind::kImplicit;
   for (const RtlirPort& port : inst.resolved->ports) {
-    if (port.name == binding.port_name) type = port.type_kind;
+    if (port.name == binding.port_name) type = port.data_kind;
   }
   return type;
 }

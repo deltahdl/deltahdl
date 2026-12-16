@@ -595,6 +595,26 @@ void Elaborator::ElaborateNetDecl(ModuleItem* item, RtlirModule* mod) {
       item, net, {mod, arena_, cont_assign_targets_, uwire_drivers_}, diag_);
 }
 
+NamedEnumeration EnumerationNamedBy(const DataType& written,
+                                    const TypedefMap& typedefs, Arena& arena) {
+  if (written.kind != DataTypeKind::kNamed) return {};
+  const DataType* named = &written;
+  const DataType* bound = FindNamedType(*named, typedefs);
+  for (std::size_t steps = 0;
+       bound != nullptr && bound->kind == DataTypeKind::kNamed &&
+       steps < typedefs.size();
+       ++steps) {
+    named = bound;
+    bound = FindNamedType(*named, typedefs);
+  }
+  if (bound == nullptr || bound->kind != DataTypeKind::kEnum) return {};
+  if (!bound->type_name.empty()) return {bound->type_name, bound};
+  if (named->scope_name.empty()) return {named->type_name, bound};
+  return {*arena.Create<std::string>(std::string(named->scope_name) +
+                                     "::" + std::string(named->type_name)),
+          bound};
+}
+
 static void SetEnumTypeInfo(const ModuleItem* item, RtlirVariable& var,
                             const TypedefMap& typedefs, Arena& arena,
                             std::string_view& list_enum_key) {
@@ -604,26 +624,11 @@ static void SetEnumTypeInfo(const ModuleItem* item, RtlirVariable& var,
     var.dtype = &item->data_type;
     return;
   }
-  if (item->data_type.kind != DataTypeKind::kNamed) return;
-  const DataType* named = &item->data_type;
-  const DataType* bound = FindNamedType(*named, typedefs);
-  for (std::size_t steps = 0;
-       bound != nullptr && bound->kind == DataTypeKind::kNamed &&
-       steps < typedefs.size();
-       ++steps) {
-    named = bound;
-    bound = FindNamedType(*named, typedefs);
-  }
-  if (bound != nullptr && bound->kind == DataTypeKind::kEnum) {
-    var.enum_type_name =
-        !bound->type_name.empty() ? bound->type_name
-        : named->scope_name.empty()
-            ? named->type_name
-            : *arena.Create<std::string>(std::string(named->scope_name) +
-                                         "::" + std::string(named->type_name));
-
-    var.dtype = arena.Create<DataType>(*bound);
-  }
+  const NamedEnumeration kNamed =
+      EnumerationNamedBy(item->data_type, typedefs, arena);
+  if (kNamed.type == nullptr) return;
+  var.enum_type_name = kNamed.name;
+  var.dtype = arena.Create<DataType>(*kNamed.type);
 }
 
 static void SetStructTypeInfo(const ModuleItem* item, RtlirVariable& var,
