@@ -335,10 +335,40 @@ def preexisting(slug: str, earlier: Sequence[Run]) -> set[str]:
     return (failing or set()) & failed_once
 
 
+@dataclass(frozen=True)
+class Report:
+    said: str
+    function: str
+    line: int | None
+
+
+def gate_reports(slug: str, job: Job) -> tuple[list[Report], list[str]]:
+    reports: list[Report] = []
+    own: list[str] = []
+    for line in job_log(slug, job["id"]):
+        _, marked, said = line.partition("##[error]")
+        gap, left = GAP.search(line), LEFT_OUT.search(line)
+        if gap:
+            reports.append(Report(said, gap.group(3), int(gap.group(1) or gap.group(2))))
+        elif left:
+            reports.append(Report(said, left.group(1), None))
+        elif marked and not said.startswith("Process completed with exit code"):
+            own.append(f"{job['name']}: {said}")
+    if not reports and not own:
+        own.append(f"{job['name']}: it failed without reporting anything, so it measured nothing")
+    return reports, own
+
+
+def gate_measured(slug: str, job: Job) -> bool:
+    if job["conclusion"] not in FAILED:
+        return bool(job["conclusion"] == "success")
+    return not gate_reports(slug, job)[1]
+
+
 def coverage_base(slug: str, sha: str, earlier: Iterable[Run]) -> str:
     for entry in earlier:
         jobs = finished_jobs(slug, entry["databaseId"])
-        if not any(job["name"] in TIERS and job["conclusion"] == "skipped" for job in jobs):
+        if all(gate_measured(slug, job) for job in jobs if job["name"] in TIERS):
             return str(entry["headSha"])
     return f"{sha}~1"
 
@@ -506,23 +536,17 @@ class Push:
         return any(pattern.search("\n".join(lines)) for lines in self.text.values())
 
 
-def coverage_findings(slug: str, push: Push, job: Job) -> tuple[list[str], list[str]]:
-    findings, own = [], []
-    for line in job_log(slug, job["id"]):
-        if "##[error]" not in line:
+def coverage_findings(push: Push, gate: str, reports: Iterable[Report]) -> list[str]:
+    findings = []
+    for report in reports:
+        if report.line is None:
+            if push.adds_function(bare_name(report.function)):
+                findings.append(f"{gate}: {report.said}")
             continue
-        message = line.split("##[error]", 1)[1]
-        gap, left = GAP.search(line), LEFT_OUT.search(line)
-        if gap:
-            path = push.gap_file(int(gap.group(1) or gap.group(2)), gap.group(3))
-            if path:
-                findings.append(f"{job['name']}: {message} [{path}]")
-        elif left:
-            if push.adds_function(bare_name(left.group(1))):
-                findings.append(f"{job['name']}: {message}")
-        elif job["name"] in TIERS and not message.startswith("Process completed with exit code"):
-            own.append(f"{job['name']}: {message}")
-    return findings, own
+        path = push.gap_file(report.line, report.function)
+        if path:
+            findings.append(f"{gate}: {report.said} [{path}]")
+    return findings
 
 
 @dataclass
@@ -706,8 +730,8 @@ def coverage_problems(
     if gates:
         push = Push(sha, coverage_base(slug, sha, earlier))
         for job in gates:
-            found, failed_checks = coverage_findings(slug, push, job)
-            findings += found
+            reports, failed_checks = gate_reports(slug, job)
+            findings += coverage_findings(push, job["name"], reports)
             own += failed_checks
     return findings, own
 

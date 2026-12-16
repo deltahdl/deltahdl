@@ -9,6 +9,7 @@ import pytest
 UNIT = "assert-coverage-unit-tests"
 TESTS = "run-unit-tests-for-coverage"
 IN_AREA = "##[error]line 8 of delta::Box::Area() const is reached by no unit test"
+EXITED = "##[error]Process completed with exit code 100."
 IN_SIZE = "##[error]line 4 of delta::Box::Size() const is reached by no unit test"
 
 
@@ -175,6 +176,7 @@ def test_a_log_that_cannot_be_fetched_is_no_empty_log(
 @pytest.mark.parametrize(("message", "code", "verdict"), [
     (IN_AREA, 1, "VERDICT: RED (runs 7)"), (IN_SIZE, 0, "VERDICT: CLEAN (runs 7)"),
     ("##[error]the coverage report lists no file", 1, "VERDICT: RED (runs 7)"),
+    (EXITED, 1, "VERDICT: RED (runs 7)"),
 ])
 def test_a_coverage_gap_counts_when_the_push_wrote_the_line(
     judged: Callable[..., SimpleNamespace], message: str, code: int, verdict: str
@@ -183,20 +185,20 @@ def test_a_coverage_gap_counts_when_the_push_wrote_the_line(
     assert (result.code, result.verdict) == (code, [verdict])
 
 
+@pytest.mark.parametrize("ending", ["skipped", "cancelled", "failure"])
 def test_a_gap_an_unmeasured_push_left_is_counted_too(
     judged: Callable[..., SimpleNamespace],
     pushed: str,
     push: Callable[[dict[str, str]], str],
     earlier: list[dict[str, Any]],
+    ending: str,
 ) -> None:
     result = judged(
         (UNIT, "failure", 3),
         endings=("failure",),
         sha=push({"src/other.cpp": "int Other();\n"}),
-        logs={3: [IN_AREA]},
-        before={
-            number: [(UNIT, "skipped" if number == 1 else "success")] for number in range(1, 6)
-        },
+        logs={3: [IN_AREA], 1: [EXITED]},
+        before={number: [(UNIT, ending if number == 1 else "success")] for number in range(1, 6)},
         earlier=[{**earlier[0], "headSha": pushed}, *earlier[1:]],
     )
     assert result.verdict == ["VERDICT: RED (runs 7)"]

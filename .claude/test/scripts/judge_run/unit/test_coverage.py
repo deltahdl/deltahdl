@@ -8,6 +8,8 @@ import judge_run
 
 SHA = "a" * 40
 UNIT, INTEGRATION, E2E = judge_run.TIERS
+GAP_IN_COUNT = "##[error]line 7 of delta::Count(int) is reached by no unit test"
+EXITED = "##[error]Process completed with exit code 1."
 SOURCE = """namespace delta {
 
 class Box {
@@ -85,24 +87,30 @@ def fixture_diffed(
 
 @pytest.fixture(name="history")
 def fixture_history(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[dict[str, Any]]]:
-    def serve(*runs: dict[str, str]) -> list[dict[str, Any]]:
+    def serve(*runs: dict[str, str], logs: dict[str, str] | None = None) -> list[dict[str, Any]]:
         jobs = {
-            number: [{"name": name, "conclusion": conclusion} for name, conclusion in run.items()]
+            number: [
+                {"id": name, "name": name, "conclusion": conclusion}
+                for name, conclusion in run.items()
+            ]
             for number, run in enumerate(runs)
         }
+        monkeypatch.setattr(
+            judge_run, "job_log", lambda slug, job_id: [(logs or {}).get(job_id, GAP_IN_COUNT)]
+        )
         monkeypatch.setattr(judge_run, "finished_jobs", lambda slug, run_id: jobs[run_id])
         return [{"databaseId": number, "headSha": f"sha{number}"} for number in jobs]
 
     return serve
 
 
-@pytest.fixture(name="findings")
-def fixture_findings(
-    monkeypatch: pytest.MonkeyPatch, diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]]
-) -> Callable[..., tuple[list[str], list[str]]]:
-    def read(name: str, *lines: str) -> tuple[list[str], list[str]]:
+@pytest.fixture(name="reported")
+def fixture_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Callable[..., tuple[list[judge_run.Report], list[str]]]:
+    def read(*lines: str) -> tuple[list[judge_run.Report], list[str]]:
         monkeypatch.setattr(judge_run, "job_log", lambda slug, job_id: list(lines))
-        return judge_run.coverage_findings("owner/name", diffed()[0], {"id": 5, "name": name})
+        return judge_run.gate_reports("owner/name", {"id": 5, "name": UNIT})
 
     return read
 
@@ -319,52 +327,67 @@ def test_the_bodies_of_a_file_are_found_once_however_many_lines_are_asked_about(
 
 
 @pytest.mark.parametrize(
-    ("line", "expected"),
+    ("said", "function", "line"),
     [
-        ("##[error]line 7 of delta::Count(int) is reached by no unit test", []),
+        (GAP_IN_COUNT.removeprefix("##[error]"), "delta::Count(int)", 7),
         (
-            "##[error]line 3 of Added(int) is reached by no unit test",
-            ["gate: line 3 of Added(int) is reached by no unit test [b.h]"],
+            "the condition at 3:9 in Added(int) is never true under the unit tests",
+            "Added(int)",
+            3,
         ),
-        (
-            "##[error]the condition at 3:9 in Added(int) is never true under the unit tests",
-            ["gate: the condition at 3:9 in Added(int) is never true under the unit tests [b.h]"],
-        ),
-        (
-            "##[error]the unit export leaves out Added, which the binary maps",
-            ["gate: the unit export leaves out Added, which the binary maps"],
-        ),
-        ("##[error]the unit export leaves out Count, which the binary maps", []),
-        ("line 3 of Added(int) is reached by no unit test", []),
-        ("##[error]something else", []),
+        ("the unit export leaves out Added(int), which the binary maps", "Added(int)", None),
     ],
 )
-def test_a_gap_is_reported_when_it_is_on_what_the_push_added(
-    findings: Callable[..., tuple[list[str], list[str]]],
-    monkeypatch: pytest.MonkeyPatch,
-    line: str,
-    expected: list[str],
+def test_what_a_gate_reports_is_read_with_its_function_and_line(
+    reported: Callable[..., tuple[list[judge_run.Report], list[str]]],
+    said: str,
+    function: str,
+    line: int | None,
 ) -> None:
-    monkeypatch.setattr(judge_run, "enclosing_function", lambda source, number: "Added")
-    assert findings("gate", line) == (expected, [])
+    assert reported("fine", f"##[error]{said}", EXITED) == (
+        [judge_run.Report(said, function, line)],
+        [],
+    )
 
 
 @pytest.mark.parametrize(
-    ("name", "line", "expected"),
+    ("lines", "own"),
     [
+        (["##[error]the report lists no file", EXITED], "the report lists no file"),
+        ([GAP_IN_COUNT, "##[error]something else"], "something else"),
+        ([EXITED], "it failed without reporting anything, so it measured nothing"),
+        ([], "it failed without reporting anything, so it measured nothing"),
         (
-            UNIT,
-            "##[error]the coverage report lists no file",
-            [f"{UNIT}: the coverage report lists no file"],
+            [GAP_IN_COUNT.removeprefix("##[error]")],
+            "it failed without reporting anything, so it measured nothing",
         ),
-        (UNIT, "##[error]Process completed with exit code 1.", []),
-        ("another", "##[error]the coverage report lists no file", []),
     ],
 )
-def test_a_tier_gate_that_fails_for_another_reason_is_reported(
-    findings: Callable[..., tuple[list[str], list[str]]], name: str, line: str, expected: list[str]
+def test_a_gate_that_fails_for_anything_but_a_gap_says_what_it_failed_for(
+    reported: Callable[..., tuple[list[judge_run.Report], list[str]]], lines: list[str], own: str
 ) -> None:
-    assert findings(name, line) == ([], expected)
+    assert reported(*lines)[1] == [f"{UNIT}: {own}"]
+
+
+@pytest.mark.parametrize(
+    ("said", "function", "line", "expected"),
+    [
+        ("a gap", "delta::Count(int)", 7, []),
+        ("a gap", "Added(int)", 3, ["gate: a gap [b.h]"]),
+        ("left out", "Added(int)", None, ["gate: left out"]),
+        ("left out", "Count(int)", None, []),
+    ],
+)
+def test_a_gap_is_reported_when_it_is_on_what_the_push_added(
+    diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]],
+    said: str,
+    function: str,
+    line: int | None,
+    expected: list[str],
+) -> None:
+    push = diffed(source="int Added(\n    int a) {\n  a;\n}\n")[0]
+    report = judge_run.Report(said, function, line)
+    assert judge_run.coverage_findings(push, "gate", [report]) == expected
 
 
 @pytest.mark.parametrize(("runs", "expected"), [
@@ -390,11 +413,21 @@ def test_a_job_already_fails_on_main_when_none_of_the_last_five_runs_passed_it(
     ([{"another": "skipped"}], "sha0"),
     ([{UNIT: "skipped"}], f"{SHA}~1"),
     ([], f"{SHA}~1"),
+    ([{UNIT: "cancelled"}, {UNIT: "failure"}], "sha1"),
+    ([{UNIT: "success", E2E: "cancelled"}, {UNIT: "failure", E2E: "timed_out"}], "sha1"),
 ])
 def test_coverage_is_judged_against_the_last_run_that_measured_it(
     history: Callable[..., list[dict[str, Any]]], runs: list[dict[str, Any]], expected: str
 ) -> None:
     assert judge_run.coverage_base("owner/name", SHA, history(*runs)) == expected
+
+
+@pytest.mark.parametrize("said", [EXITED, "##[error]the coverage report lists no file"])
+def test_a_gate_that_failed_before_it_measured_is_passed_over_for_the_run_before(
+    history: Callable[..., list[dict[str, Any]]], said: str
+) -> None:
+    runs = history({UNIT: "failure", E2E: "failure"}, {UNIT: "failure"}, logs={E2E: said})
+    assert judge_run.coverage_base("owner/name", SHA, runs) == "sha1"
 
 
 def test_the_jobs_of_a_finished_run_are_asked_for_once(monkeypatch: pytest.MonkeyPatch) -> None:
