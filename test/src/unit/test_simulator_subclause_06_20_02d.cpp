@@ -365,4 +365,78 @@ TEST(UnsizedArrayParameterReads,
   }
 }
 
+TEST(RealValueOfAnIntegralConstantSim,
+     APackagesOrTheUnitsConstantIsRoundedAndARealOneKeepsItsFraction) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  localparam int KI = -5.7;\n"
+                       "  localparam byte KB = 257.6;\n"
+                       "  localparam [3:0] KW = 17.6;\n"
+                       "  localparam signed KS = 5.7;\n"
+                       "  localparam signed KN = -2.5;\n"
+                       "  localparam signed [4:0] KZ = 5.7;\n"
+                       "  localparam real KR = 5.7;\n"
+                       "  localparam KU = 5.7;\n"
+                       "endpackage\n"
+                       "localparam signed US = -5.7;\n"
+                       "localparam UU = 2.5;\n"
+                       "module m;\n"
+                       "  import pk::*;\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %0d %0d %0d %0d\", pk::KI, KB, KW,\n"
+                       "             pk::KS, KN);\n"
+                       "    $display(\"%.1f %.1f %0d %.1f\", KR, pk::KU, US,\n"
+                       "             UU);\n"
+                       "    $display(\"%0d %0d\", $bits(pk::KS), KS / 4);\n"
+                       "    $display(\"%0d %0d\", KZ, $bits(pk::KZ));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "-6 2 2 6 -3\n5.7 5.7 -6 2.5\n32 1\n6 5\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(RealValueOfAnIntegralConstantSim,
+     AClassConstantDeclaredOnlyAsSignedIsRounded) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package pk;\n"
+                       "  class P;\n"
+                       "    localparam signed PS = -5.7;\n"
+                       "  endclass\n"
+                       "endpackage\n"
+                       "package tk;\n"
+                       "  typedef logic [3:0] n_t;\n"
+                       "endpackage\n"
+                       "class T #(parameter tk::n_t TP = 17);\n"
+                       "  static function void show();\n"
+                       "    $display(\"%0d %0d\", TP, $bits(TP));\n"
+                       "  endfunction\n"
+                       "endclass\n"
+                       "class C #(parameter signed CP = 5.7);\n"
+                       "  localparam signed CS = 2.5;\n"
+                       "  localparam CU = 2.5;\n"
+                       "  localparam real CR = 5.7;\n"
+                       "  function void show();\n"
+                       "    $display(\"%0d %0d %.1f %.1f\", CP, CS, CU, CR);\n"
+                       "  endfunction\n"
+                       "endclass\n"
+                       "module m;\n"
+                       "  C #() c = new;\n"
+                       "  C #(7.5) d = new;\n"
+                       "  initial begin\n"
+                       "    c.show();\n"
+                       "    d.show();\n"
+                       "    T#()::show();\n"
+                       "    T#(18)::show();\n"
+                       "    $display(\"%0d %0d %0d\", C#()::CP, C#()::CS,\n"
+                       "             pk::P::PS);\n"
+                       "    $display(\"%0d %0d\", $bits(C#()::CS),\n"
+                       "             C#()::CP / 4);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "6 3 2.5 5.7\n8 3 2.5 5.7\n1 4\n2 4\n6 3 -6\n32 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

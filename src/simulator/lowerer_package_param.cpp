@@ -16,6 +16,8 @@
 
 namespace delta {
 
+static constexpr uint32_t kUnsizedParamWidth = 32;
+
 static bool ParamDeclaresAWidth(const ModuleItem* item) {
   const DataType& type = item->data_type;
   if (type.packed_dim_left == nullptr && type.kind == DataTypeKind::kImplicit)
@@ -56,12 +58,25 @@ Logic4Vec HeldAtWidth(Logic4Vec value, uint32_t width, const Variable& var,
   return value;
 }
 
+Logic4Vec RoundedUnderASignAlone(const Logic4Vec& value, const DataType& type,
+                                 Arena& arena) {
+  if (!value.is_real || type.kind != DataTypeKind::kImplicit ||
+      !type.is_signed) {
+    return value;
+  }
+  Logic4Vec rounded =
+      ConvertRealForKnownLhs(value, false, kUnsizedParamWidth, arena);
+  rounded.is_signed = true;
+  return rounded;
+}
+
 void InitPackageParam(const ModuleItem* item, Variable* var, SimContext& ctx,
                       Arena& arena) {
   uint32_t width = DeclaredParamWidth(item, ctx, arena);
   if (width == 0) {
-    var->value = ToDeclaredReal(EvalExpr(item->init_expr, ctx, arena),
-                                &item->data_type, ctx, arena);
+    const Logic4Vec kHeld = RoundedUnderASignAlone(
+        EvalExpr(item->init_expr, ctx, arena), item->data_type, arena);
+    var->value = ToDeclaredReal(kHeld, &item->data_type, ctx, arena);
     return;
   }
   var->value = HeldAtWidth(EvalExpr(item->init_expr, ctx, arena, width), width,

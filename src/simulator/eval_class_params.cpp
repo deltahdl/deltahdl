@@ -21,6 +21,7 @@
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/lowerer_package_param.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -134,12 +135,16 @@ static uint32_t SizedParamWidth(const DataType& type, const ClassDecl& decl,
   return width != 0 ? width : SimParamTypeWidth(type, scope, ctx);
 }
 
+static bool NamesATypeAlone(const DataType* type) {
+  return type != nullptr && type->kind == DataTypeKind::kNamed &&
+         type->scope_name.empty() && type->packed_dim_left == nullptr;
+}
+
 Logic4Vec ClassParamSizer::Value(std::string_view name, const DataType* type,
                                  const Expr* expr, SimContext& ctx,
                                  Arena& arena) {
   DataType scoped;
-  if (type != nullptr && type->kind == DataTypeKind::kNamed &&
-      type->scope_name.empty() && type->packed_dim_left == nullptr) {
+  if (NamesATypeAlone(type)) {
     if (const DataType* bound = TypeParamType(type->type_name)) type = bound;
   }
   if (type != nullptr)
@@ -153,6 +158,7 @@ Logic4Vec ClassParamSizer::Value(std::string_view name, const DataType* type,
   Logic4Vec val = ParamValueOfType(scoped, expr, width, ctx, arena);
   if (width != 0 && !DeclaredTypeIs4State(scoped, ctx)) CoerceTo2State(val);
   if (is_real) val = ToDeclaredReal(val, &scoped, ctx, arena);
+  if (type != nullptr) val = RoundedUnderASignAlone(val, *type, arena);
   if (!name.empty() && !val.is_real)
     scope_[name] = static_cast<int64_t>(val.ToUint64());
   return val;
