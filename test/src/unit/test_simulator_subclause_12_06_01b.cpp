@@ -235,4 +235,29 @@ TEST(CaseMatchesItemSim, EveryFormOfCaseMatchesDecidesInEveryKindOfProcedure) {
   EXPECT_EQ(WarningCount(f.diag), 0u);
 }
 
+TEST(CaseMatchesMethodCallSim, AMethodsIntegralResultIsMatched) {
+  SimFixture f;
+  auto* v = RunAndFindVar(
+      "module t;\n"
+      "  class C;\n"
+      "    int n;\n"
+      "    function int next(); n = n + 2; return n; endfunction\n"
+      "  endclass\n"
+      "  C c;\n"
+      "  int y;\n"
+      "  initial begin\n"
+      "    c = new;\n"
+      "    case (c.next()) matches\n"
+      "      4: y = 40;\n"
+      "      2: y = 20;\n"
+      "      default: y = 99;\n"
+      "    endcase\n"
+      "    y = y + c.n;\n"
+      "  end\n"
+      "endmodule\n",
+      f, "y");
+  ASSERT_NE(v, nullptr);
+  EXPECT_EQ(v->value.ToUint64(), 22u);
+}
+
 }  // namespace

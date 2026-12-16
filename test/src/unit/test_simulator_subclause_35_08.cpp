@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "fixture_simulator.h"
+#include "helpers_dpi_in_process.h"
 #include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
 
@@ -262,6 +263,33 @@ TEST(DpiExportedTaskInADesign, AnExportedTaskEnablesAnotherExportedTask) {
   ASSERT_NE(var, nullptr);
   EXPECT_EQ(var->value.ToUint64(), 6u);
   EXPECT_EQ(VariableValue(f, "n"), 11U);
+}
+
+TEST(DpiExportedTaskInADesign, AnImportedTaskWaitsForTheExportedTaskItEnables) {
+  SimFixture f;
+  int status = -1;
+  RunWithForeignFunctions(
+      "module t;\n"
+      "  int seen, at;\n"
+      "  task give(input int by, output int o); #5 o = by + 1; endtask\n"
+      "  export \"DPI-C\" task give;\n"
+      "  import \"DPI-C\" context task c_enable(output int got);\n"
+      "  initial begin c_enable(seen); at = $time; end\n"
+      "endmodule\n",
+      f, {{"c_enable", [&status](std::vector<DpiArgValue>& args) {
+             std::vector<DpiArgValue> written;
+             status =
+                 ExportCalledFromC(
+                     "give", {DpiArgValue::FromInt(6), DpiArgValue::FromInt(0)},
+                     &written)
+                     .AsInt();
+             args[0] = written.at(1);
+             return DpiArgValue::FromInt(0);
+           }}});
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(status, 0);
+  EXPECT_EQ(VariableValue(f, "seen"), 7u);
+  EXPECT_EQ(VariableValue(f, "at"), 5u);
 }
 
 }  // namespace

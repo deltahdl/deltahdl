@@ -404,4 +404,32 @@ TEST(ScopeRulesSim,
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ScopeRulesSim, ABlocksCovergroupBuiltInANestedBlockReadsItsOwnBlock) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  bit [1:0] v;\n"
+                       "  if (1) begin : g\n"
+                       "    bit [1:0] v;\n"
+                       "    covergroup cg;\n"
+                       "      coverpoint v { bins a = {1}; bins b = {2}; }\n"
+                       "    endgroup\n"
+                       "    if (1) begin : h\n"
+                       "      bit [1:0] v;\n"
+                       "      cg c = new;\n"
+                       "    end\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1 v = 1; g.h.v = 1; g.h.c.sample();\n"
+                       "    $write(\"%0.2f \", g.h.c.get_inst_coverage());\n"
+                       "    g.v = 1; g.h.c.sample();\n"
+                       "    $write(\"%0.2f \", g.h.c.get_inst_coverage());\n"
+                       "    v = 2; g.h.v = 2; g.h.c.sample();\n"
+                       "    $display(\"%0.2f\", g.h.c.get_inst_coverage());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0.00 50.00 50.00\n");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+}
+
 }  // namespace

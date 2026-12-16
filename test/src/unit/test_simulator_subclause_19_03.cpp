@@ -972,4 +972,17 @@ TEST(CovergroupNameScopeSim, TheCompilationUnitsCovergroupReadsItsNames) {
             "50.00 50.00\n");
 }
 
+TEST(CovergroupInstanceSim, ALocalTakesTheInstanceALaterNewBuilds) {
+  EXPECT_EQ(CleanRun(std::string("module top;\n  bit [1:0] v;\n"
+                                 "  covergroup cg;\n") +
+                     kTwoBins +
+                     "  initial begin\n"
+                     "    automatic cg l;\n"
+                     "    l = new;\n"
+                     "    v = 2; l.sample();\n"
+                     "    $display(\"%0.2f\", l.get_inst_coverage());\n"
+                     "  end\nendmodule\n"),
+            "50.00\n");
+}
+
 }  // namespace

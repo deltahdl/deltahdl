@@ -5,6 +5,7 @@
 
 #include "fixture_simulator.h"
 #include "helpers_dpi_declared_import.h"
+#include "helpers_dpi_in_process.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
@@ -259,6 +260,63 @@ TEST(DpiImportBinding, ABoundImportedTaskReturnsTheIntItsCFunctionReturns) {
   ASSERT_TRUE(task.impl);
   EXPECT_EQ(task.impl({DpiArgValue::FromInt(7)}).AsInt(), 1);
   EXPECT_EQ(task.impl({DpiArgValue::FromInt(3)}).AsInt(), 0);
+}
+
+DpiArgValue GiveSum(std::vector<DpiArgValue>& args) {
+  args[2] = DpiArgValue::FromInt(args[0].AsInt() + args[1].AsInt());
+  return DpiArgValue::FromInt(0);
+}
+
+TEST(DpiImportInADesign, EachGenerateBlockCallsTheImportItDeclares) {
+  SimFixture f;
+  RunWithForeignFunctions(
+      "module t;\n"
+      "  int a, b;\n"
+      "  if (1) begin : g\n"
+      "    import \"DPI-C\" f_one = function int f();\n"
+      "    initial a = f();\n"
+      "  end\n"
+      "  if (1) begin : h\n"
+      "    import \"DPI-C\" f_two = function int f();\n"
+      "    initial b = f();\n"
+      "  end\n"
+      "endmodule\n",
+      f,
+      {{"f_one",
+        [](std::vector<DpiArgValue>&) { return DpiArgValue::FromInt(1); }},
+       {"f_two",
+        [](std::vector<DpiArgValue>&) { return DpiArgValue::FromInt(2); }}});
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(f.ctx.FindVariable("a")->value.ToUint64(), 1u);
+  EXPECT_EQ(f.ctx.FindVariable("b")->value.ToUint64(), 2u);
+}
+
+constexpr const char* kEnablesAnImportedTask =
+    "module t;\n"
+    "  import \"DPI-C\" task c_sum(input int a, input int b,\n"
+    "                            output int sum);\n"
+    "  int r, after;\n"
+    "  initial begin\n"
+    "    c_sum(6, 7, r);\n"
+    "    after = r + 1;\n"
+    "  end\n"
+    "endmodule\n";
+
+TEST(DpiImportInADesign, AnImportedTaskWritesItsOutputBeforeTheNextStatement) {
+  SimFixture f;
+  RunWithForeignFunctions(kEnablesAnImportedTask, f, {{"c_sum", GiveSum}});
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(f.ctx.FindVariable("r")->value.ToUint64(), 13u);
+  EXPECT_EQ(f.ctx.FindVariable("after")->value.ToUint64(), 14u);
+}
+
+TEST(DpiImportInADesign, AnImportedTaskBoundToNothingIsReported) {
+  SimFixture f;
+  RunWithForeignFunctions(kEnablesAnImportedTask, f, {});
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "imported subroutine 'c_sum' is bound to no foreign implementation", 6,
+      "35.5.4"));
 }
 
 }  // namespace

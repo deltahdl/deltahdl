@@ -1,5 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <string>
+#include <vector>
+
+#include "fixture_simulator.h"
+#include "helpers_dpi_in_process.h"
+#include "simulator/dpi_arg_value.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/svdpi.h"
 
@@ -223,6 +229,44 @@ TEST(DpiContextUtilities, AZeroUserDataValueIsIndiscernibleFromAnError) {
   static int key = 0;
   EXPECT_EQ(svPutUserData(scope, &key, nullptr), -1);
   EXPECT_EQ(svGetUserData(scope, &key), nullptr);
+}
+
+TEST(ScopeNamedInADesign, OnlyAnInstanceOrAGenerateBlockIsRecognized) {
+  SimFixture f;
+  std::vector<std::string> recognized;
+  RunWithForeignFunctions(
+      "interface ifc;\n"
+      "endinterface\n"
+      "program prg;\n"
+      "endprogram\n"
+      "module child;\n"
+      "endmodule\n"
+      "module t;\n"
+      "  import \"DPI-C\" context function void look();\n"
+      "  ifc i();\n"
+      "  prg p();\n"
+      "  child c();\n"
+      "  if (1) begin : g\n"
+      "    int x;\n"
+      "  end\n"
+      "  function void fn(); endfunction\n"
+      "  task tk; endtask\n"
+      "  initial begin : blk\n"
+      "    look();\n"
+      "  end\n"
+      "endmodule\n",
+      f, {{"look", [&recognized](std::vector<DpiArgValue>&) {
+             for (const char* name : {"t", "t.c", "t.i", "t.p", "t.g", "t.fn",
+                                      "t.tk", "t.blk", "t.none"}) {
+               svScope scope = svGetScopeFromName(name);
+               if (scope != nullptr)
+                 recognized.emplace_back(svGetNameFromScope(scope));
+             }
+             return DpiArgValue::FromInt(0);
+           }}});
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(recognized,
+            (std::vector<std::string>{"t", "t.c", "t.i", "t.p", "t.g"}));
 }
 
 }  // namespace
