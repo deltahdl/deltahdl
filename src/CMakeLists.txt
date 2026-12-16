@@ -231,8 +231,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/annex_f_neutral_satisfaction.cpp
     elaborator/annex_f_neutral_satisfaction_local_variables.cpp
     elaborator/annex_f_neutral_satisfaction_local_variables_clocked.cpp
-    elaborator/annex_f_finite_word_satisfaction.cpp
-    elaborator/annex_f_finite_word_satisfaction_local_variables.cpp
     elaborator/annex_f_satisfaction_without_local_variables.cpp
     elaborator/annex_f_extended_expressions.cpp
     elaborator/annex_f_extended_booleans.cpp
