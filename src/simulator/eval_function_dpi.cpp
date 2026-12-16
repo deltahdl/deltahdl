@@ -693,7 +693,7 @@ bool BeginDpiImportCall(const SubroutineTarget& target, DpiImportCall& call,
 void CallDpiImport(DpiImportCall& call) {
   if (call.import->is_pure) {
     call.result =
-        call.dpi->CallImportReusingPureResult(call.import->key, call.args);
+        call.dpi->CallImportReusingPureResult(*call.import, call.args);
   } else {
     call.result = call.dpi->CallImportDetectingChanges(call.import->key,
                                                        call.args, call.changes);

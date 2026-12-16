@@ -376,13 +376,12 @@ bool TryEvalParenFreeMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
   return true;
 }
 
-static bool NamesVoidFunction(const Expr* expr, SimContext& ctx, Arena& arena) {
+static bool NamesASubroutine(const Expr* expr, SimContext& ctx, Arena& arena) {
   if (expr->kind != ExprKind::kIdentifier &&
       expr->kind != ExprKind::kMemberAccess) {
     return false;
   }
-  const ModuleItem* func = FindSubroutineTarget(expr, ctx, arena).func;
-  return func != nullptr && func->return_type.kind == DataTypeKind::kVoid;
+  return FindSubroutineTarget(expr, ctx, arena).func != nullptr;
 }
 
 void ExecCallStmtExpr(const Expr* expr, SimContext& ctx, Arena& arena) {
@@ -392,9 +391,8 @@ void ExecCallStmtExpr(const Expr* expr, SimContext& ctx, Arena& arena) {
     RunInstanceMethod(call, expr, ctx, arena);
     return;
   }
-  EvalExpr(
-      NamesVoidFunction(expr, ctx, arena) ? ParenFreeCall(expr, ctx) : expr,
-      ctx, arena);
+  EvalExpr(NamesASubroutine(expr, ctx, arena) ? ParenFreeCall(expr, ctx) : expr,
+           ctx, arena);
 }
 
 }  // namespace delta

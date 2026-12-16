@@ -358,7 +358,7 @@ static bool MayNameASubroutine(const Expr& e) {
 SubroutineTarget FindSubroutineTarget(const Expr* call, SimContext& ctx,
                                       Arena& arena) {
   SubroutineTarget target;
-  if (call == nullptr || !MayNameASubroutine(*call)) return target;
+  if (!MayNameASubroutine(*call)) return target;
   if (TryInterfaceInstanceCallee(call, ctx, arena, target)) return target;
   if (TryPackageScopedCallee(call, ctx, arena, target)) return target;
   std::string active = ctx.ActiveInstancePrefix();

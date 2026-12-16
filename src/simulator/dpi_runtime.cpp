@@ -304,15 +304,14 @@ std::string PureCallArgKey(std::string_view import_key,
 }  // namespace
 
 DpiArgValue DpiRuntime::CallImportReusingPureResult(
-    std::string_view key, const std::vector<DpiArgValue>& args) {
-  const auto* func = FindImport(key);
-  if (func == nullptr || !func->is_pure) return CallImport(key, args);
+    const DpiRtFunction& import, const std::vector<DpiArgValue>& args) {
+  if (!import.is_pure) return CallImport(import.key, args);
 
-  std::string call = PureCallArgKey(key, args);
+  std::string call = PureCallArgKey(import.key, args);
   auto it = pure_results_.find(call);
   if (it != pure_results_.end()) return it->second;
 
-  DpiArgValue result = CallImport(key, args);
+  DpiArgValue result = CallImport(import.key, args);
   pure_results_.emplace(std::move(call), result);
   return result;
 }

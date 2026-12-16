@@ -70,15 +70,13 @@ void RegisterDpiExport(const ModuleItem* item, const ExportScope& scope,
   exp.c_name = item->dpi_c_name.empty() ? item->name : item->dpi_c_name;
   exp.scope_name = scope.name;
   exp.is_task = item->dpi_is_task;
-  if (subroutine != nullptr) {
-    exp.return_type =
-        exp.is_task ? DataTypeKind::kVoid : subroutine->return_type.kind;
-    for (const FunctionArg& arg : subroutine->func_args) {
-      exp.args.push_back(DpiFormalOfArg(arg, scope.parameters));
-    }
-    exp.arg_impl =
-        ExportImplementation(dpi, ctx, dpi.Exports().size(), key, exp.is_task);
+  exp.return_type =
+      exp.is_task ? DataTypeKind::kVoid : subroutine->return_type.kind;
+  for (const FunctionArg& arg : subroutine->func_args) {
+    exp.args.push_back(DpiFormalOfArg(arg, scope.parameters));
   }
+  exp.arg_impl =
+      ExportImplementation(dpi, ctx, dpi.Exports().size(), key, exp.is_task);
   dpi.RegisterExport(std::move(exp));
 }
 

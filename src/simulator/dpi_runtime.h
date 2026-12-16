@@ -118,7 +118,7 @@ class DpiRuntime {
       std::string_view key, std::vector<DpiArgValue>& actuals,
       std::vector<DpiArgValueChange>& changes) const;
 
-  DpiArgValue CallImportReusingPureResult(std::string_view key,
+  DpiArgValue CallImportReusingPureResult(const DpiRtFunction& import,
                                           const std::vector<DpiArgValue>& args);
 
   void PushScope(DpiScope scope);

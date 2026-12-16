@@ -62,7 +62,9 @@ struct CountingPureEntries {
   }
 
   int Squaring(int x) {
-    return rt.CallImportReusingPureResult("square", {DpiArgValue::FromInt(x)})
+    return rt
+        .CallImportReusingPureResult(*rt.FindImport("square"),
+                                     {DpiArgValue::FromInt(x)})
         .AsInt();
   }
 };
