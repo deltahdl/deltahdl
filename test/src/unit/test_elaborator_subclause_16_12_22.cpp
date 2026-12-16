@@ -580,4 +580,50 @@ TEST(Nondegeneracy, AnEmptyRepetitionOfAGroupIsReportedAsAProperty) {
   }
 }
 
+std::string ClockedInItsDeclaration(const std::string& body) {
+  return "module m;\n"
+         "  logic clk, a;\n"
+         "  sequence s; @(posedge clk) " +
+         body +
+         "; endsequence\n"
+         "  assert property (s);\n"
+         "endmodule\n";
+}
+
+std::string ClockedUnderAStrength(const std::string& strength,
+                                  const std::string& body) {
+  return "module m;\n"
+         "  logic clk, a;\n"
+         "\n"
+         "  assert property (@(posedge clk) " +
+         strength + "(@(posedge clk) " + body + "));\nendmodule\n";
+}
+
+TEST(Nondegeneracy, DISABLED_AClockedSequenceOfUnequalLengthsIsAccepted) {
+  for (const char* body : {"a intersect (a ##1 a)", "(a ##1 a) intersect a",
+                           "a[*2] intersect a[*3]"}) {
+    for (const std::string& src :
+         {ClockedInItsDeclaration(body), ClockedUnderAStrength("strong", body),
+          ClockedUnderAStrength("weak", body)}) {
+      SCOPED_TRACE(src);
+      ElabFixture f;
+      Elaborate(src, f);
+      EXPECT_FALSE(f.has_errors);
+    }
+  }
+}
+
+TEST(Nondegeneracy, AClockedSequenceIntersectingAnEmptyOneIsReported) {
+  for (const std::string& src :
+       {ClockedInItsDeclaration("a[*0] intersect a"),
+        ClockedUnderAStrength("strong", "a[*0] intersect a")}) {
+    SCOPED_TRACE(src);
+    ElabFixture f;
+    Elaborate(src, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "a sequence used as a property admits no match",
+                              4, "16.12.22"));
+  }
+}
+
 }  // namespace

@@ -173,6 +173,13 @@ TEST(ClockRewritePrecondition, ALocalInAnEventListIsReported) {
       InModule(PropertyWith("@(posedge CLK, negedge a) (a, v = b) |-> b")));
 }
 
+TEST(ClockRewritePrecondition, ALocalInTheClockOfAnOrOperandIsReported) {
+  ExpectReportedClock(InModule(
+      PropertyWith("@(posedge clk) (a, v = b) |-> (b or (@(posedge CLK) b))")));
+  ExpectReportedClock(InModule(
+      PropertyWith("@(posedge clk) (a, v = b) |-> ((@(posedge CLK) b) or b)")));
+}
+
 TEST(ClockRewritePrecondition, ALocalInsideACompoundClockIsReported) {
   ExpectReportedClock(
       InModule(SequenceWith("@(posedge (clk & !CLK)) (a, v = b) ##1 b")));

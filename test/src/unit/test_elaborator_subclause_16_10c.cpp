@@ -506,4 +506,45 @@ TEST(MergedFlowOut, AOneSidedReadInEachPlaceIsAccepted) {
   }
 }
 
+TEST(MergedFlowOut, ABlockedLocalAssignedAgainIsAssigned) {
+  for (const char* op : kMergingOperators) {
+    std::string blocked = Joined("(a, x = d)", op, "(b, x = 1)");
+    ExpectAccepted(
+        SiblingModule(Sequence(blocked + " ##1 (c, x = 2) ##1 (d == x)")));
+    ExpectAccepted(
+        SiblingModule(Sequence(blocked + " ##0 (c, x = 2) ##1 (d == x)")));
+  }
+}
+
+TEST(MergedFlowOut, ANestedDeclarationOfTheNameBlocksNothing) {
+  for (const char* op : kMergingOperators) {
+    ExpectAccepted(SiblingModule(
+        "sequence own; int x; (b, x = 1) ##0 (e == x); endsequence\n  " +
+        Sequence(Joined("(a, x = d)", op, "own") + " ##1 (d == x)")));
+  }
+}
+
+TEST(MergedFlowOut, AMergeRepeatedZeroTimesBlocksNothing) {
+  for (const char* op : kMergingOperators) {
+    ExpectAccepted(SiblingModule(
+        Sequence("(c, x = 0) ##1 " + Joined("(a, x = d)", op, "(b, x = 1)") +
+                 "[*0] ##1 (d == x)")));
+  }
+}
+
+TEST(MergedFlowOut, DISABLED_ABlockedLocalStaysBlockedInsideALargerSequence) {
+  for (const char* op : kMergingOperators) {
+    std::string blocked = Joined("(a, x = d)", op, "(b, x = 1)");
+    for (const std::string& body : {
+             "(c, x = 0) ##0 " + blocked,
+             "(c, x = 0) ##1 first_match" + blocked,
+             "(c, x = 0) ##1 " + blocked + "[*1:2]",
+             "(c, x = 0) ##1 (" + blocked + " or (e, x = 3))",
+         }) {
+      ExpectBlockedReadReported(
+          SiblingModule(Sequence(body + " ##1 (d == x)")));
+    }
+  }
+}
+
 }  // namespace
