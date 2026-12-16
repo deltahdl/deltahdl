@@ -251,7 +251,7 @@ TEST(ArrayMethodElaboration,
 }
 
 TEST(ArrayMethodElaboration,
-     DISABLED_IteratorArgumentWithoutWithReportedInSubroutinesAndMethods) {
+     IteratorArgumentWithoutWithReportedInSubroutinesAndMethods) {
   ElabFixture f;
   ElaborateSrc(
       "class K;\n"
@@ -337,6 +337,58 @@ TEST(ArrayMethodValidation, ABlocksOwnArrayIsJudgedByItsOwnKind) {
                             "assignment compatible with the index type",
                             6, "7.9.8"));
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
+TEST(ArrayMethodElaboration,
+     IteratorArgumentWithoutWithIsReportedInEveryPlace) {
+  constexpr std::string_view kMessage =
+      "iterator argument without 'with' clause";
+  for (std::string_view statement :
+       {"void'({A}.sum(x));", "void'({A}.find(x));", "{A}.sort(x);"}) {
+    ExpectReportedInEveryPlace({.declared = "int a [3];",
+                                .statement = statement,
+                                .message = kMessage,
+                                .subclause = "7.12"});
+  }
+}
+
+TEST(ArrayMethodElaboration, IteratorArgumentWithAWithIsAcceptedInEveryPlace) {
+  for (std::string_view statement :
+       {"void'({A}.sum(x) with (x + 1));", "void'({A}.find(x) with (x > 1));",
+        "{A}.sort(x) with (-x);"}) {
+    ExpectAcceptedInEveryPlace("int a [3];", statement);
+  }
+}
+
+constexpr const char* kCallsAroundAnIteratorArgument[] = {
+    "package p; int q[$]; endpackage\nmodule t;\n  int r[$], i, n;\n"
+    "  initial n = p::q.other(r.sum(i));\nendmodule\n",
+    "int q[$];\nmodule t;\n  int r[$], i, n;\n"
+    "  initial n = $unit::q.other(r.sum(i));\nendmodule\n",
+    "module t;\n  int q[$], r[$], i, n;\n  initial begin automatic int q[2];\n"
+    "    n = q.other(r.sum(i));\n  end\nendmodule\n",
+    "module t; typedef int q_t[$]; typedef struct {q_t f;} s_t;\n  s_t s;\n"
+    "  int r[$], i, n;\n  initial n = s.f.other(r.sum(i));\nendmodule\n",
+    "module t;\n  struct {int f[$];} s;\n  int r[$], i, n;\n"
+    "  initial n = s.f.other(r.sum(i));\nendmodule\n",
+    "module t; typedef int q_t[$];\n  q_t q;\n  int r[$], i, n;\n"
+    "  initial n = q.other(r.sum(i));\nendmodule\n",
+    "package p; typedef int q_t[$]; endpackage\nmodule t; p::q_t q;\n"
+    "  int r[$], i, n;\n  initial n = q.other(r.sum(i));\nendmodule\n",
+    "typedef int q_t[$]; module t #(type T = q_t);\n  T q;\n"
+    "  int r[$], i, n;\n  initial n = q.other(r.sum(i));\nendmodule\n",
+    "typedef int q_t[$]; class C; q_t f; endclass\nmodule t; C c;\n"
+    "  int r[$], i, n;\n  initial n = c.f.other(r.sum(i));\nendmodule\n"};
+
+TEST(ArrayMethodElaboration, AnIteratorArgumentInsideAnotherCallIsReported) {
+  for (const char* source : kCallsAroundAnIteratorArgument) {
+    ElabFixture f;
+    ElaborateSrc(source, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "iterator argument without 'with' clause", 4,
+                              "7.12"))
+        << source;
+  }
 }
 
 }  // namespace
