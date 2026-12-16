@@ -352,7 +352,7 @@ constexpr std::array kArrayLocators = {
     Comparison{"type(arr.unique()) == type(b6q_t)", true},
     Comparison{"type(arr.unique()) == type(iq_t)", false},
     Comparison{"type(bq.find with (item > 1)) == type(bq_t)", true},
-    Comparison{"type(m.unique()) == type(i3q_t)", true},
+    Comparison{"type(m.unique with (item[0])) == type(i3q_t)", true},
     Comparison{"type(arr.find_index with (item > 1)) == type(iq_t)", true},
     Comparison{"type(arr.find_index with (item > 1)) == type(b6q_t)", false},
     Comparison{"type(arr.find_first_index with (item > 1)) == type(iq_t)",
