@@ -14,6 +14,7 @@
 #include "simulator/class_object.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_expr_internal.h"
+#include "simulator/eval_function_hier.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/statement_assign.h"
@@ -136,7 +137,7 @@ bool ClassNameSelectsSigned(const ClassTypeInfo* type, std::string_view name,
 std::optional<PackedRange> CalledFunctionRange(const Expr* base, uint32_t width,
                                                SimContext& ctx, Arena& arena) {
   if (base->kind != ExprKind::kCall) return std::nullopt;
-  const ModuleItem* func = ctx.FindFunction(base->callee);
+  const ModuleItem* func = FindSubroutineTarget(base, ctx, arena).func;
   if (func == nullptr) return std::nullopt;
   return DeclaredTypeRange(func->return_type, width, ctx, arena);
 }

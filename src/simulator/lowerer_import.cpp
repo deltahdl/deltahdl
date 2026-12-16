@@ -30,6 +30,7 @@
 #include "simulator/statement_assign.h"
 #include "simulator/stmt_exec.h"
 #include "simulator/unit_scope_items.h"
+#include "simulator/unit_scopes.h"
 
 namespace delta {
 
@@ -97,6 +98,7 @@ void Lowerer::LowerPackageItem(const PackageDecl* pkg, ModuleItem* item) {
     if (!ctx_.FindFunction(item->name)) {
       ctx_.RegisterFunction(item->name, item);
     }
+    ctx_.RegisterImportedSubroutine(importing_scope_, item);
   } else {
     ImportNamedDeclaration(item, ctx_);
   }
@@ -372,18 +374,28 @@ void Lowerer::LowerImports(const RtlirModule* mod) {
     item.item_name = imp.item_name;
     item.is_wildcard = imp.is_wildcard;
     import_scope_prefix_ = imp.scope_prefix;
+    importing_scope_ = imp.from_unit
+                           ? UnitScopes::ScopeName(mod->unit_index)
+                           : inst_prefix_ + std::string(imp.scope_prefix);
     LowerOneImport(item);
     import_scope_prefix_ = {};
   };
 
-  for (const auto& imp : mod->imports)
-    if (!imp.is_wildcard) apply_import(imp);
-  for (const auto& imp : mod->imports)
-    if (imp.is_wildcard) apply_import(imp);
+  auto apply_imports = [&](bool from_unit, bool wildcard) {
+    for (const auto& imp : mod->imports) {
+      if (imp.from_unit == from_unit && imp.is_wildcard == wildcard)
+        apply_import(imp);
+    }
+  };
+  apply_imports(false, false);
+  apply_imports(false, true);
+  apply_imports(true, false);
+  apply_imports(true, true);
   if (mod->unit_index >= 0) {
     LowerUnitImportItems(
         design_->compilation_units[static_cast<size_t>(mod->unit_index)]
-            ->cu_items);
+            ->cu_items,
+        mod->unit_index);
   }
   importing_module_ = nullptr;
   AliasUnitDataItems(design_, mod, inst_prefix_, ctx_, arena_);
@@ -648,10 +660,12 @@ void Lowerer::LowerCompilationUnitImports() {
                      });
     return;
   }
-  LowerUnitImportItems(design_->compilation_unit->cu_items);
+  LowerUnitImportItems(design_->compilation_unit->cu_items, -1);
 }
 
-void Lowerer::LowerUnitImportItems(const std::vector<ModuleItem*>& items) {
+void Lowerer::LowerUnitImportItems(const std::vector<ModuleItem*>& items,
+                                   int unit) {
+  importing_scope_ = UnitScopes::ScopeName(unit);
   for (const auto* item : items) {
     if (item->kind != ModuleItemKind::kImportDecl) continue;
     if (!item->import_item.is_wildcard) LowerOneImport(item->import_item);

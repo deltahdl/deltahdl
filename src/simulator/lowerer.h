@@ -151,7 +151,7 @@ class Lowerer {
   void AliasExportedClassKeys(const PackageDecl* pkg, const ClassDecl* cls);
   void LowerPackageItem(const PackageDecl* pkg, ModuleItem* item);
   void LowerOneImport(const ImportItem& imp);
-  void LowerUnitImportItems(const std::vector<ModuleItem*>& items);
+  void LowerUnitImportItems(const std::vector<ModuleItem*>& items, int unit);
   PackageDecl* FindPackage(std::string_view name) const;
 
   void LowerImportedName(PackageDecl* pkg, std::string_view name,
@@ -236,6 +236,7 @@ class Lowerer {
   const RtlirModule* port_parent_ = nullptr;
   const RtlirModule* importing_module_ = nullptr;
   std::string_view import_scope_prefix_;
+  std::string importing_scope_;
   std::vector<SpecifyScope> specify_scopes_;
   std::vector<AssertionSampleScope> assertion_sample_scopes_;
   std::vector<StaticLocalOwner> static_local_owners_;

@@ -42,6 +42,14 @@ class DeclaredNameTables {
                                        GenBlockSubroutineScope scope);
   const GenBlockSubroutineScope* FindGenBlockSubroutineScope(
       std::string_view key) const;
+  void RegisterGenBlockSubroutine(std::string_view block_scope,
+                                  GenBlockSubroutine subroutine);
+  const GenBlockSubroutine* FindGenBlockSubroutine(std::string_view block_scope,
+                                                   std::string_view name) const;
+
+  void RegisterImportedSubroutine(std::string_view scope, ModuleItem* item);
+  ModuleItem* FindImportedSubroutine(std::string_view scope,
+                                     std::string_view name) const;
 
   void DeclareForkjoinTask(std::string_view key);
   void AddForkjoinDefinition(std::string_view key, std::string_view definition);
@@ -190,6 +198,9 @@ class DeclaredNameTables {
   void RegisterInstanceConfig(std::string_view prefix, std::string_view config);
   std::string_view FindInstanceConfig(std::string_view prefix) const;
   std::string InstantiatingPrefix(std::string_view prefix) const;
+  void RegisterInstanceGenBlocks(std::string_view prefix,
+                                 std::vector<std::string> blocks);
+  std::vector<std::string> InstanceGenBlocks(std::string_view prefix) const;
   std::vector<std::string> NestedDeclOuterScopes(std::string_view prefix) const;
   template <typename T>
   T* FindInNestedDeclOuterScopes(
@@ -265,6 +276,10 @@ class DeclaredNameTables {
   std::vector<std::vector<ModuleItem*>> function_scopes_;
   std::unordered_map<std::string_view, GenBlockSubroutineScope>
       gen_block_subroutine_scopes_;
+  std::unordered_map<std::string, GenBlockSubroutine> gen_block_subroutines_;
+  std::unordered_map<std::string, ModuleItem*> imported_subroutines_;
+  std::unordered_map<std::string, std::vector<std::string>>
+      instance_gen_blocks_;
   std::unordered_map<std::string, std::vector<std::string_view>>
       forkjoin_tasks_;
   std::unordered_map<const Expr*, const Stmt*> forkjoin_calls_;

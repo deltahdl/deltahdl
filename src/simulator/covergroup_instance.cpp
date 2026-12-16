@@ -17,6 +17,7 @@
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
 #include "common/types.h"
+#include "elaborator/rtlir_scopes.h"
 #include "parser/ast_class.h"
 #include "parser/ast_covergroup.h"
 #include "parser/ast_expr.h"
@@ -50,10 +51,8 @@ CovergroupFrame::CovergroupFrame(const CovergroupInstance& inst,
   for (const CovergroupCall& c : calls) {
     if (c.function != nullptr) BindFunctionArgs(c.function, c.call, ctx, arena);
   }
-  ctx.EnterSubroutineScope({});
-  if (inst.gen_consts != nullptr) {
-    BindGenBlockConstVars(*inst.gen_consts, ctx, arena);
-  }
+  ctx.EnterSubroutineScope(ctx.Covergroups().PackageOf(inst));
+  BindGenBlockConstVars(inst.scope.consts, ctx, arena);
   for (const auto& [kName, kVar] : inst.formals)
     ctx.BindLocalVariable(kName, kVar);
   if (inst.owner != nullptr) {
@@ -288,17 +287,39 @@ void ReportIllegalCrossProducts(const CovergroupInstance& inst, SourceLoc loc,
   }
 }
 
+class InCovergroupScope {
+ public:
+  InCovergroupScope(const CovergroupInstance& inst, SimContext& ctx)
+      : ctx_(ctx),
+        building_(
+            ctx.CurrentProcess() == nullptr
+                ? ctx.ExchangeLoweringGenPrefixes(&inst.scope.gen_prefixes)
+                : nullptr) {
+    EnterCalleeInstance(ctx, {nullptr, inst.scope.inst_prefix, &inst.scope});
+  }
+  InCovergroupScope(const InCovergroupScope&) = delete;
+  InCovergroupScope& operator=(const InCovergroupScope&) = delete;
+  ~InCovergroupScope() {
+    LeaveCalleeInstance(ctx_);
+    if (ctx_.CurrentProcess() == nullptr)
+      ctx_.ExchangeLoweringGenPrefixes(building_);
+  }
+
+ private:
+  SimContext& ctx_;
+  const std::vector<std::string>* building_;
+};
+
 void SampleInstance(CovergroupInstance& inst, const Expr* call, SimContext& ctx,
                     Arena& arena) {
   if (!inst.group->collecting) return;
   CovergroupFrame frame(inst, ctx, arena, {{inst.sample_function, call}});
-  GenBlockSubroutineScope scope{
-      inst.inst_prefix, inst.gen_prefixes, {}, inst.gen_block_name};
-  EnterCalleeInstance(ctx, {nullptr, inst.inst_prefix,
-                            inst.built_by_process ? &scope : nullptr});
-  SetGuards(inst, ctx, arena);
-  SampledValues values = ReadPoints(inst, ctx, arena);
-  LeaveCalleeInstance(ctx);
+  SampledValues values;
+  {
+    InCovergroupScope in_scope(inst, ctx);
+    SetGuards(inst, ctx, arena);
+    values = ReadPoints(inst, ctx, arena);
+  }
   std::vector<uint64_t> violations;
   violations.reserve(inst.group->coverpoints.size());
   for (const CoverPoint& cp : inst.group->coverpoints) {
@@ -649,9 +670,53 @@ void CovergroupTable::Declare(const Variable* v, const CovergroupDecl* decl) {
   declared_[v] = decl;
 }
 
+void CovergroupTable::DeclareInScope(const Variable* v,
+                                     const CovergroupDecl* decl,
+                                     GenBlockSubroutineScope scope) {
+  Declare(v, decl);
+  scopes_[v] = std::move(scope);
+}
+
 const CovergroupDecl* CovergroupTable::DeclaredOf(const Variable* v) const {
   auto it = declared_.find(v);
   return it == declared_.end() ? nullptr : it->second;
+}
+
+const GenBlockSubroutineScope* CovergroupTable::ScopeOf(
+    const Variable* v) const {
+  auto it = scopes_.find(v);
+  return it == scopes_.end() ? nullptr : &it->second;
+}
+
+void CovergroupTable::RecordNesting(const RtlirGenBlockCovergroup& nested) {
+  nesting_[nested.decl] = nested;
+}
+
+void CovergroupTable::RecordPackage(const CovergroupDecl* decl,
+                                    std::string_view package) {
+  packages_[decl] = package;
+}
+
+std::string_view CovergroupTable::PackageOf(
+    const CovergroupInstance& inst) const {
+  if (inst.declaring_class != nullptr) return inst.declaring_class->package;
+  auto it = packages_.find(inst.decl);
+  return it == packages_.end() ? std::string_view{} : it->second;
+}
+
+GenBlockSubroutineScope CovergroupTable::DeclaringScope(
+    const CovergroupDecl* decl, GenBlockSubroutineScope scope) const {
+  auto it = nesting_.find(decl);
+  const RtlirGenBlockCovergroup kNested =
+      it == nesting_.end() ? RtlirGenBlockCovergroup{} : it->second;
+  while (scope.gen_prefixes.size() > kNested.blocks) {
+    scope.gen_prefixes.pop_back();
+    size_t last = scope.gen_block_name.rfind('.');
+    scope.gen_block_name.resize(last == std::string::npos ? 0 : last);
+  }
+  if (scope.consts.size() > kNested.loop_consts)
+    scope.consts.resize(kNested.loop_consts);
+  return scope;
 }
 
 void CovergroupTable::Record(const CovergroupInstance& inst) {
@@ -687,6 +752,22 @@ std::vector<const CoverGroup*> CovergroupTable::InstancesOf(
   return groups;
 }
 
+static GenBlockSubroutineScope BuildersScope(SimContext& ctx) {
+  const Process* building = ctx.CurrentProcess();
+  return {ctx.ActiveInstancePrefix(),
+          ctx.ActiveGenBlocks(),
+          {},
+          building != nullptr ? building->gen_block_name
+                              : std::string(ctx.LoweringGenBlockName())};
+}
+
+static GenBlockSubroutineScope ScopeOfNewInstance(const CovergroupSite& site,
+                                                  SimContext& ctx) {
+  if (site.owner != nullptr) return BuildersScope(ctx);
+  return ctx.Covergroups().DeclaringScope(
+      site.decl, site.scope != nullptr ? *site.scope : BuildersScope(ctx));
+}
+
 CovergroupInstance* BuildCovergroupInstance(const CovergroupSite& site,
                                             const Expr* new_call,
                                             SimContext& ctx, Arena& arena) {
@@ -703,13 +784,7 @@ CovergroupInstance* BuildCovergroupInstance(const CovergroupSite& site,
     inst->declaring_class =
         ctx.Covergroups().DeclaringClass(site.owner->type, &decl);
   }
-  inst->gen_consts = site.gen_consts;
-  inst->inst_prefix = ctx.ActiveInstancePrefix();
-  if (const Process* building = ctx.CurrentProcess()) {
-    inst->gen_prefixes = building->gen_prefixes;
-    inst->gen_block_name = building->gen_block_name;
-    inst->built_by_process = true;
-  }
+  inst->scope = ScopeOfNewInstance(site, ctx);
   inst->group = ctx.CoverageData().CreateGroup(site.key);
   inst->group->options.name = site.key;
   inst->group->type_name = decl.name;
@@ -721,14 +796,17 @@ CovergroupInstance* BuildCovergroupInstance(const CovergroupSite& site,
       {{FormalsFunction(decl.name, decl.formals, arena), call},
        {inst->sample_function, EmptyCall(arena)}});
   KeepFormals(*inst, ctx);
-  BuildItems(*inst, ctx, arena);
+  {
+    InCovergroupScope in_scope(*inst, ctx);
+    BuildItems(*inst, ctx, arena);
+  }
   ctx.Covergroups().TakeTypeOptionWrites(*inst);
   ctx.Covergroups().Record(*inst);
   if (first_for_owner && decl.event.kind == CoverageEventKind::kClocking) {
     StartEmbeddedSampling(*inst, ctx, arena);
   }
   if (decl.event.kind == CoverageEventKind::kBlockEvent) {
-    ctx.Covergroups().WatchBlockEvents(inst, ctx.ActiveInstancePrefix());
+    ctx.Covergroups().WatchBlockEvents(inst, inst->scope.inst_prefix);
   }
   return inst;
 }

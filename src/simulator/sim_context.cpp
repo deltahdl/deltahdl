@@ -184,6 +184,12 @@ Variable* SimContext::FindInGenerateBlock(const std::string& inst_prefix,
   return nullptr;
 }
 
+std::vector<std::string> SimContext::ActiveGenBlocks() const {
+  if (current_process_ != nullptr) return current_process_->gen_prefixes;
+  return lowering_gen_prefixes_ != nullptr ? *lowering_gen_prefixes_
+                                           : std::vector<std::string>{};
+}
+
 std::string SimContext::EnclosingScopeKey(std::string_view& name) const {
   if (!name.starts_with(kEnclosingScopeMarker)) return {};
   std::string_view marked = name.substr(kEnclosingScopeMarker.size());
@@ -301,7 +307,7 @@ ModuleItem* SimContext::FindFunctionInPackageScope(std::string_view name) {
     scoped.replace(scoped.find('.'), 1, "::");
     if (ModuleItem* func = FindFunction(scoped)) return func;
   }
-  return nullptr;
+  return FindImportedSubroutine(frame->package, name);
 }
 
 bool SimContext::NameIsRealHere(std::string_view name) {

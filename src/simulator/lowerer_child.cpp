@@ -535,6 +535,20 @@ void RegisterTypeRefCompares(const std::string& inst_prefix,
   }
 }
 
+static void RegisterChildInstanceScope(const RtlirModuleInst& child,
+                                       const std::string& inst_prefix,
+                                       SimContext& ctx) {
+  if (child.is_nested_decl) ctx.RegisterNestedDeclScope(inst_prefix);
+  if (!child.gen_block_prefixes.empty()) {
+    ctx.RegisterInstanceGenBlocks(
+        inst_prefix,
+        {child.gen_block_prefixes.begin(), child.gen_block_prefixes.end()});
+  }
+  RegisterInstanceKeyBinding(inst_prefix, child.resolved, ctx);
+  RegisterTypeRefCompares(inst_prefix, child.resolved, ctx);
+  RegisterCovergroupNesting(child.resolved, ctx);
+}
+
 void Lowerer::LowerChildInstance(const RtlirModuleInst& child) {
   for (const RtlirPortBinding& binding : child.port_bindings) {
     LowerTopNamedBy(binding.connection);
@@ -550,10 +564,7 @@ void Lowerer::LowerChildInstance(const RtlirModuleInst& child) {
     interface_instance_prefixes_.push_back(child_prefix);
   }
   ctx_.SetLoweringInstancePrefix(inst_prefix_);
-  if (child.is_nested_decl) ctx_.RegisterNestedDeclScope(inst_prefix_);
-
-  RegisterInstanceKeyBinding(inst_prefix_, child.resolved, ctx_);
-  RegisterTypeRefCompares(inst_prefix_, child.resolved, ctx_);
+  RegisterChildInstanceScope(child, inst_prefix_, ctx_);
   LowerParams(child.resolved);
   RecordSpecifyScope(child.resolved);
   LowerImports(child.resolved);

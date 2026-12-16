@@ -8,6 +8,17 @@ using namespace delta;
 
 namespace {
 
+constexpr const char* kTwoBins =
+    "    cp: coverpoint v { bins a = {1}; bins b = {2}; }\n"
+    "  endgroup\n";
+
+std::string CleanRun(const std::string& src) {
+  SimFixture f;
+  std::string out = RunCapture(src, f);
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  return out;
+}
+
 TEST(CovergroupInstanceSim, ClockingEventSamplesEachEdge) {
   SimFixture f;
   EXPECT_EQ(
@@ -734,6 +745,231 @@ TEST(CovergroupTypeScopeSim,
           f),
       "2 7 4 3\n");
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(CovergroupNameScopeSim, AModulesCovergroupBuiltInABlockReadsTheModules) {
+  EXPECT_EQ(CleanRun(std::string("module top;\n"
+                                 "  bit [1:0] v;\n"
+                                 "  covergroup cg;\n") +
+                     kTwoBins +
+                     "  if (1) begin : g\n"
+                     "    bit [1:0] v;\n"
+                     "    cg c = new;\n"
+                     "    cg d;\n"
+                     "    initial d = new;\n"
+                     "  end\n"
+                     "  initial begin\n"
+                     "    #1 v = 1; g.v = 2; g.c.sample(); g.d.sample();\n"
+                     "    g.v = 0; g.c.sample(); g.d.sample();\n"
+                     "    $write(\"%0.2f %0.2f \", g.c.get_inst_coverage(),\n"
+                     "           g.d.get_inst_coverage());\n"
+                     "    v = 2; g.c.sample(); g.d.sample();\n"
+                     "    $display(\"%0.2f %0.2f\", g.c.get_inst_coverage(),\n"
+                     "             g.d.get_inst_coverage());\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "50.00 50.00 100.00 100.00\n");
+}
+
+TEST(CovergroupNameScopeSim, ABlocksCovergroupReadsTheBlocksNames) {
+  EXPECT_EQ(CleanRun(std::string("module top;\n"
+                                 "  bit [1:0] v;\n"
+                                 "  if (1) begin : g\n"
+                                 "    bit [1:0] v;\n"
+                                 "  covergroup cg;\n") +
+                     kTwoBins +
+                     "    cg c = new;\n"
+                     "    cg d;\n"
+                     "    cg e;\n"
+                     "    initial d = new;\n"
+                     "    initial begin #2 v = 2; c.sample(); d.sample();\n"
+                     "      e.sample(); end\n"
+                     "  end\n"
+                     "  initial begin\n"
+                     "    g.e = new;\n"
+                     "    #1 v = 2; g.v = 1;\n"
+                     "    g.c.sample(); g.d.sample(); g.e.sample();\n"
+                     "    $write(\"%0.2f %0.2f %0.2f \",\n"
+                     "           g.c.get_inst_coverage(),\n"
+                     "           g.d.get_inst_coverage(),\n"
+                     "           g.e.get_inst_coverage());\n"
+                     "    #2 $display(\"%0.2f %0.2f %0.2f\",\n"
+                     "                g.c.get_inst_coverage(),\n"
+                     "                g.d.get_inst_coverage(),\n"
+                     "                g.e.get_inst_coverage());\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "50.00 50.00 50.00 100.00 100.00 100.00\n");
+}
+
+TEST(CovergroupNameScopeSim, ALoopBlocksCovergroupReadsItsOwnGenvar) {
+  EXPECT_EQ(
+      CleanRun(
+          "module top;\n"
+          "  bit [2:0] v;\n"
+          "  for (genvar i = 1; i < 3; i++) begin : g\n"
+          "    covergroup cg;\n"
+          "      coverpoint v { bins a = {i}; bins b = {i + 2}; }\n"
+          "    endgroup\n"
+          "    cg c = new;\n"
+          "    cg d;\n"
+          "  end\n"
+          "  initial begin\n"
+          "    g[2].d = new;\n"
+          "    v = 4; g[2].d.sample(); g[2].c.sample(); g[1].c.sample();\n"
+          "    $write(\"%0.2f %0.2f %0.2f \", g[2].d.get_inst_coverage(),\n"
+          "           g[2].c.get_inst_coverage(),\n"
+          "           g[1].c.get_inst_coverage());\n"
+          "    v = 2; g[2].d.sample(); g[2].c.sample();\n"
+          "    $display(\"%0.2f %0.2f\", g[2].d.get_inst_coverage(),\n"
+          "             g[2].c.get_inst_coverage());\n"
+          "  end\n"
+          "endmodule\n"),
+      "50.00 50.00 0.00 100.00 100.00\n");
+}
+
+TEST(CovergroupNameScopeSim, BinsAndGuardsReadTheDeclaringScope) {
+  EXPECT_EQ(
+      CleanRun("module m;\n"
+               "  localparam int N = 1;\n"
+               "  bit on = 1; bit [1:0] v;\n"
+               "  covergroup cg;\n"
+               "    coverpoint v iff (on) { bins a = {N}; bins b = {N + 1}; }\n"
+               "  endgroup\n"
+               "  cg d;\n"
+               "  if (1) begin : g\n"
+               "    localparam int N = 2;\n"
+               "    bit on = 0; bit [1:0] v;\n"
+               "    cg e = new;\n"
+               "    cg f;\n"
+               "    initial f = new;\n"
+               "  end\n"
+               "endmodule\n"
+               "module top;\n"
+               "  localparam int N = 3;\n"
+               "  bit on = 0; bit [1:0] v;\n"
+               "  m u();\n"
+               "  initial begin\n"
+               "    u.d = new;\n"
+               "    #1 u.v = 1;\n"
+               "    u.d.sample(); u.g.e.sample(); u.g.f.sample();\n"
+               "    $display(\"%0.2f %0.2f %0.2f\", u.d.get_inst_coverage(),\n"
+               "             u.g.e.get_inst_coverage(),\n"
+               "             u.g.f.get_inst_coverage());\n"
+               "  end\n"
+               "endmodule\n"),
+      "50.00 50.00 50.00\n");
+}
+
+TEST(CovergroupNameScopeSim, ACrossReadsItsCoverpointsInTheDeclaringScope) {
+  EXPECT_EQ(
+      CleanRun(
+          "module top;\n"
+          "  bit [1:0] v, w;\n"
+          "  function bit [1:0] f(); return w; endfunction\n"
+          "  covergroup cg(int lo);\n"
+          "    p: coverpoint v { bins a = {lo}; bins b = {lo + 1}; }\n"
+          "    q: coverpoint f() { bins a = {lo}; bins b = {lo + 1}; }\n"
+          "    x: cross p, q;\n"
+          "  endgroup\n"
+          "  if (1) begin : g\n"
+          "    bit [1:0] v, w;\n"
+          "    int one = 1;\n"
+          "    function bit [1:0] f(); return 0; endfunction\n"
+          "    cg d;\n"
+          "    initial begin\n"
+          "      d = new(one);\n"
+          "      top.v = 1; top.w = 2; d.sample();\n"
+          "      $display(\"%0.2f %0.2f %0.2f\", d.p.get_inst_coverage(),\n"
+          "               d.q.get_inst_coverage(),\n"
+          "               d.x.get_inst_coverage());\n"
+          "    end\n"
+          "  end\n"
+          "endmodule\n"),
+      "50.00 50.00 25.00\n");
+}
+
+TEST(CovergroupNameScopeSim, ABlockEventIsTheDeclaringInstances) {
+  EXPECT_EQ(CleanRun(std::string("module m;\n"
+                                 "  bit [1:0] v;\n"
+                                 "  task t; endtask\n"
+                                 "  covergroup cg @@(begin t);\n") +
+                     kTwoBins +
+                     "  cg d;\n"
+                     "endmodule\n"
+                     "module top;\n"
+                     "  bit [1:0] v;\n"
+                     "  m u();\n"
+                     "  task t; endtask\n"
+                     "  initial begin\n"
+                     "    u.d = new;\n"
+                     "    u.v = 1; u.t();\n"
+                     "    $write(\"%0.2f \", u.d.get_inst_coverage());\n"
+                     "    u.v = 2; t();\n"
+                     "    $write(\"%0.2f \", u.d.get_inst_coverage());\n"
+                     "    u.t();\n"
+                     "    $display(\"%0.2f\", u.d.get_inst_coverage());\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "50.00 50.00 100.00\n");
+}
+
+TEST(CovergroupNameScopeSim, APackagesCovergroupReadsThePackagesNames) {
+  EXPECT_EQ(
+      CleanRun("package pk;\n"
+               "  localparam int N = 1;\n"
+               "  bit [1:0] v;\n"
+               "  function bit on(); return 1; endfunction\n"
+               "  covergroup cg;\n"
+               "    coverpoint v iff (on()) "
+               "{ bins a = {N}; bins b = {N + 1}; }\n"
+               "  endgroup\n"
+               "  class K;\n"
+               "    covergroup kcg;\n"
+               "      coverpoint v iff (on()) "
+               "{ bins a = {N}; bins b = {N + 1}; }\n"
+               "    endgroup\n"
+               "    function new(); kcg = new; endfunction\n"
+               "  endclass\n"
+               "endpackage\n"
+               "module top;\n"
+               "  localparam int N = 2;\n"
+               "  bit [1:0] v;\n"
+               "  function bit on(); return 0; endfunction\n"
+               "  pk::cg c = new;\n"
+               "  pk::cg d;\n"
+               "  pk::K k;\n"
+               "  initial begin\n"
+               "    d = new; k = new;\n"
+               "    pk::v = 1; v = 2;\n"
+               "    c.sample(); d.sample(); k.kcg.sample();\n"
+               "    $display(\"%0.2f %0.2f %0.2f\", c.get_inst_coverage(),\n"
+               "             d.get_inst_coverage(),\n"
+               "             k.kcg.get_inst_coverage());\n"
+               "  end\n"
+               "endmodule\n"),
+      "50.00 50.00 50.00\n");
+}
+
+TEST(CovergroupNameScopeSim, TheCompilationUnitsCovergroupReadsItsNames) {
+  EXPECT_EQ(CleanRun("localparam int N = 1;\n"
+                     "bit [1:0] v;\n"
+                     "covergroup cg;\n"
+                     "  coverpoint v { bins a = {N}; bins b = {N + 1}; }\n"
+                     "endgroup\n"
+                     "module top;\n"
+                     "  localparam int N = 2;\n"
+                     "  bit [1:0] v;\n"
+                     "  cg c = new;\n"
+                     "  cg d;\n"
+                     "  initial begin\n"
+                     "    d = new;\n"
+                     "    $unit::v = 1; v = 2; c.sample(); d.sample();\n"
+                     "    $display(\"%0.2f %0.2f\", c.get_inst_coverage(),\n"
+                     "             d.get_inst_coverage());\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "50.00 50.00\n");
 }
 
 }  // namespace

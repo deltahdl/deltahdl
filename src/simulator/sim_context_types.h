@@ -47,6 +47,11 @@ struct GenBlockSubroutineScope {
   std::string gen_block_name;
 };
 
+struct GenBlockSubroutine {
+  ModuleItem* func = nullptr;
+  GenBlockSubroutineScope scope;
+};
+
 inline std::string ClassInlineEnumKey(std::string_view cls,
                                       std::string_view prop) {
   return std::string(cls) + "::$" + std::string(prop);

@@ -402,6 +402,7 @@ void RegisterInstanceSubroutines(const RtlirModule* mod,
                                  SimContext& ctx, Arena& arena) {
   for (auto* func : mod->function_decls) {
     if (!func->method_class.empty()) continue;
+    if (DeclaringGenBlock(func, mod) != nullptr) continue;
     auto* key =
         arena.Create<std::string>(inst_prefix + std::string(func->name));
     ctx.RegisterFunction(*key, func);
@@ -419,27 +420,41 @@ std::string GenBlockName(const HierPath& path) {
   return name;
 }
 
+std::string GenBlockKey(const HierPath& path) {
+  std::string key;
+  for (const HierStep& step : path) {
+    if (!key.empty()) key += '.';
+    key += step.name.empty() ? "$" + std::string(step.external_name)
+                             : std::string(step.name);
+    if (step.has_index) key += "[" + std::to_string(step.index) + "]";
+  }
+  return key;
+}
+
 void RegisterGenBlockSubroutines(const RtlirModule* mod,
                                  const std::string& key_prefix,
                                  const std::string& inst_prefix,
                                  SimContext& ctx, Arena& arena) {
   for (const RtlirGenBlockSubroutine& sub : mod->gen_block_subroutines) {
-    bool unnamed = false;
-    for (const HierStep& step : sub.gen_block_path)
-      unnamed |= step.name.empty();
-    if (unnamed) continue;
-    std::string gen_block_name = GenBlockName(sub.gen_block_path);
-    auto* key = arena.Create<std::string>(key_prefix + gen_block_name + "." +
-                                          std::string(sub.decl->name));
-    ctx.RegisterFunction(*key, sub.decl);
     GenBlockSubroutineScope scope;
     scope.inst_prefix = inst_prefix;
-    scope.gen_block_name = std::move(gen_block_name);
+    scope.gen_block_name = GenBlockName(sub.gen_block_path);
     scope.gen_prefixes.assign(sub.gen_block_prefixes.begin(),
                               sub.gen_block_prefixes.end());
     scope.consts = sub.gen_block_consts;
-    ctx.RegisterGenBlockSubroutineScope(*key, std::move(scope));
+    auto* key =
+        arena.Create<std::string>(key_prefix + GenBlockKey(sub.gen_block_path) +
+                                  "." + std::string(sub.decl->name));
+    ctx.RegisterFunction(*key, sub.decl);
+    ctx.RegisterGenBlockSubroutineScope(*key, scope);
+    const std::string kBlock = inst_prefix + scope.gen_prefixes.back();
+    ctx.RegisterGenBlockSubroutine(kBlock, {sub.decl, std::move(scope)});
   }
+}
+
+void RegisterCovergroupNesting(const RtlirModule* mod, SimContext& ctx) {
+  for (const RtlirGenBlockCovergroup& nested : mod->gen_block_covergroups)
+    ctx.Covergroups().RecordNesting(nested);
 }
 
 static void RegisterPackageScopedItem(const PackageDecl* pkg, ModuleItem* item,
@@ -455,6 +470,8 @@ static void RegisterPackageScopedItem(const PackageDecl* pkg, ModuleItem* item,
   if (item->kind == ModuleItemKind::kLetDecl ||
       item->kind == ModuleItemKind::kCovergroupDecl) {
     ctx.RegisterLetDecl(*key, item);
+    if (item->covergroup != nullptr)
+      ctx.Covergroups().RecordPackage(item->covergroup, pkg->name);
     return;
   }
   if (item->kind == ModuleItemKind::kSequenceDecl) {

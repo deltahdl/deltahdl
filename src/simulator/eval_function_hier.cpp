@@ -158,39 +158,92 @@ ModuleItem* ScopedOrPackageFunction(const std::string& name, SimContext& ctx) {
   return ctx.FindFunctionInPackageScope(name);
 }
 
-ModuleItem* FirstTopsOwnSubroutine(const std::string& path,
-                                   const std::string& active, SimContext& ctx) {
-  if (!active.empty() || path.find('.') != std::string::npos) return nullptr;
-  return ctx.FindFunction(std::string(ctx.FirstTopModule()) + "." + path);
+struct SearchedInstance {
+  std::string prefix;
+  std::vector<std::string> blocks;
+  bool encloses_source = true;
+};
+
+ModuleItem* SubroutineImportedInto(const SearchedInstance& at,
+                                   const std::string& scope,
+                                   const std::string& name, SimContext& ctx) {
+  return at.encloses_source ? ctx.FindImportedSubroutine(scope, name) : nullptr;
 }
 
-bool TryEnclosingDeclSubroutine(const std::string& path,
-                                const std::string& active, SimContext& ctx,
-                                SubroutineTarget& target) {
-  if (path.find('.') != std::string::npos) return false;
-  std::vector<std::string> scopes = ctx.NestedDeclOuterScopes(active);
-  const ModuleItem* own =
-      scopes.empty() ? nullptr : ctx.FindFunction(active + path);
-  if (own != nullptr && !UnitScopes::IsUnitScope(ctx.SubroutinePackage(own)))
-    return false;
-  for (const std::string& scope : scopes) {
-    std::string key = scope.empty()
-                          ? std::string(ctx.FirstTopModule()) + "." + path
-                          : scope + path;
-    ModuleItem* func = ctx.FindFunction(key);
-    if (func == nullptr) continue;
-    target.func = func;
-    target.inst_prefix = scope;
+bool TryGenBlockSubroutine(const SearchedInstance& at, const std::string& name,
+                           SimContext& ctx, SubroutineTarget& target) {
+  for (auto block = at.blocks.rbegin(); block != at.blocks.rend(); ++block) {
+    const std::string kScope = at.prefix + *block;
+    const GenBlockSubroutine* own = ctx.FindGenBlockSubroutine(kScope, name);
+    if (own != nullptr) {
+      target = {own->func, own->scope.inst_prefix, &own->scope};
+      return true;
+    }
+    ModuleItem* imported = SubroutineImportedInto(at, kScope, name, ctx);
+    if (imported == nullptr) continue;
+    target = {imported, at.prefix, nullptr};
     return true;
   }
   return false;
 }
 
-ModuleItem* UnitSubroutine(const std::string& path, const std::string& active,
+ModuleItem* InstanceOwnSubroutine(const std::string& prefix,
+                                  const std::string& name, SimContext& ctx) {
+  ModuleItem* func = ctx.FindFunction(
+      (prefix.empty() ? std::string(ctx.FirstTopModule()) + "." : prefix) +
+      name);
+  if (func == nullptr) return nullptr;
+  return UnitScopes::IsUnitScope(ctx.SubroutinePackage(func)) ? nullptr : func;
+}
+
+bool TryInstanceSubroutine(const SearchedInstance& at, const std::string& name,
+                           SimContext& ctx, SubroutineTarget& target) {
+  if (TryGenBlockSubroutine(at, name, ctx, target)) return true;
+  ModuleItem* func = InstanceOwnSubroutine(at.prefix, name, ctx);
+  if (func == nullptr) func = SubroutineImportedInto(at, at.prefix, name, ctx);
+  if (func == nullptr) return false;
+  target = {func, at.prefix, nullptr};
+  return true;
+}
+
+std::vector<std::string> CallersGenBlocks(SimContext& ctx) {
+  const ClassTypeInfo* method_class = ctx.CurrentMethodClass();
+  if (method_class != nullptr && !method_class->in_generate_block) return {};
+  return ctx.ActiveGenBlocks();
+}
+
+bool TryEnclosingSubroutine(const std::string& name, const std::string& active,
+                            SimContext& ctx, SubroutineTarget& target) {
+  SearchedInstance at{active, CallersGenBlocks(ctx), true};
+  if (TryInstanceSubroutine(at, name, ctx, target)) return true;
+  for (const std::string& outer : ctx.NestedDeclOuterScopes(active)) {
+    at = {outer, ctx.InstanceGenBlocks(at.prefix), true};
+    if (TryInstanceSubroutine(at, name, ctx, target)) return true;
+  }
+  return false;
+}
+
+bool IsRootInstance(const std::string& prefix, const SimContext& ctx) {
+  return prefix.empty() || ctx.IsParallelTop(std::string_view(prefix).substr(
+                               0, prefix.size() - 1));
+}
+
+bool TryInstantiatingSubroutine(const std::string& name, std::string prefix,
+                                SimContext& ctx, SubroutineTarget& target) {
+  while (!IsRootInstance(prefix, ctx)) {
+    SearchedInstance at{ctx.InstantiatingPrefix(prefix),
+                        ctx.InstanceGenBlocks(prefix), false};
+    if (TryInstanceSubroutine(at, name, ctx, target)) return true;
+    prefix = std::move(at.prefix);
+  }
+  return false;
+}
+
+ModuleItem* UnitSubroutine(const std::string& name, const std::string& active,
                            SimContext& ctx) {
-  if (path.find('.') != std::string::npos) return nullptr;
-  return ctx.FindFunction(UnitScopes::ScopeName(ctx.Units().UnitOf(active)) +
-                          "::" + path);
+  const std::string kUnit = UnitScopes::ScopeName(ctx.Units().UnitOf(active));
+  ModuleItem* func = ctx.FindFunction(kUnit + "::" + name);
+  return func != nullptr ? func : ctx.FindImportedSubroutine(kUnit, name);
 }
 
 bool IsUnitScopedCallee(const Expr* call) {
@@ -199,21 +252,30 @@ bool IsUnitScopedCallee(const Expr* call) {
          name->scope_prefix == "$unit";
 }
 
-ModuleItem* UnitScopedOrFrameFunction(const Expr* call, const std::string& path,
+ModuleItem* UnitScopedOrFrameFunction(const Expr* call, const std::string& name,
                                       const std::string& active,
                                       SimContext& ctx) {
   ModuleItem* unit =
-      IsUnitScopedCallee(call) ? UnitSubroutine(path, active, ctx) : nullptr;
-  if (unit != nullptr || path.find('.') != std::string::npos) return unit;
-  return ScopedOrPackageFunction(path, ctx);
+      IsUnitScopedCallee(call) ? UnitSubroutine(name, active, ctx) : nullptr;
+  return unit != nullptr ? unit : ScopedOrPackageFunction(name, ctx);
 }
 
-ModuleItem* TopUnitOrBareSubroutine(const std::string& path,
-                                    const std::string& active,
-                                    SimContext& ctx) {
-  if (ModuleItem* func = FirstTopsOwnSubroutine(path, active, ctx)) return func;
-  if (ModuleItem* func = UnitSubroutine(path, active, ctx)) return func;
-  return ctx.FindFunction(path);
+SubroutineTarget FindSubroutineNamed(const Expr* call, const std::string& name,
+                                     SimContext& ctx) {
+  SubroutineTarget target;
+  std::string active = ctx.ActiveInstancePrefix();
+  ModuleItem* func = UnitScopedOrFrameFunction(call, name, active, ctx);
+  if (func == nullptr) {
+    if (TryEnclosingSubroutine(name, active, ctx, target)) return target;
+    func = UnitSubroutine(name, active, ctx);
+  }
+  if (func == nullptr) {
+    if (TryInstantiatingSubroutine(name, active, ctx, target)) return target;
+    func = ctx.FindFunction(name);
+  }
+  target.func = func;
+  target.inst_prefix = std::move(active);
+  return target;
 }
 
 const Expr* DottedCallee(const Expr* call) {
@@ -299,13 +361,9 @@ SubroutineTarget FindSubroutineTarget(const Expr* call, SimContext& ctx,
   std::string active = ctx.ActiveInstancePrefix();
   std::string path = CalleePath(call, ctx, arena);
   if (path.empty()) return target;
-  bool is_hierarchical = path.find('.') != std::string::npos;
-  target.func = UnitScopedOrFrameFunction(call, path, active, ctx);
-  if (target.func != nullptr) {
-    target.inst_prefix = std::move(active);
-    return target;
+  if (path.find('.') == std::string::npos) {
+    return FindSubroutineNamed(call, path, ctx);
   }
-  if (TryEnclosingDeclSubroutine(path, active, ctx, target)) return target;
   std::string relative = active + path;
   if (ModuleItem* func =
           active.empty() ? nullptr : ctx.FindFunction(relative)) {
@@ -314,13 +372,11 @@ SubroutineTarget FindSubroutineTarget(const Expr* call, SimContext& ctx,
     ApplyGenBlockScope(relative, ctx, target);
     return target;
   }
-  if (is_hierarchical && ResolveUpwardModulePath(path, active, ctx, target)) {
-    return target;
-  }
-  target.func = TopUnitOrBareSubroutine(path, active, ctx);
-  target.inst_prefix = is_hierarchical ? InstanceOfKey(path) : active;
-  if (is_hierarchical) ApplyGenBlockScope(path, ctx, target);
-  if (is_hierarchical) ResolveTopHeadedPath(path, ctx, target);
+  if (ResolveUpwardModulePath(path, active, ctx, target)) return target;
+  target.func = ctx.FindFunction(path);
+  target.inst_prefix = InstanceOfKey(path);
+  ApplyGenBlockScope(path, ctx, target);
+  ResolveTopHeadedPath(path, ctx, target);
   return target;
 }
 
@@ -438,10 +494,10 @@ void EnterCalleeInstance(SimContext& ctx, const SubroutineTarget& target) {
       CalleeGenBlockName(target, gen_depth, proc->gen_block_name);
   proc->caller_gen_block_names.push_back(
       std::exchange(proc->gen_block_name, std::move(callee_block)));
-  proc->caller_gen_prefixes.push_back(proc->gen_prefixes);
-  if (target.gen_block != nullptr) {
-    proc->gen_prefixes = target.gen_block->gen_prefixes;
-  }
+  proc->caller_gen_prefixes.push_back(
+      std::exchange(proc->gen_prefixes, target.gen_block != nullptr
+                                            ? target.gen_block->gen_prefixes
+                                            : std::vector<std::string>{}));
 }
 
 void LeaveCalleeInstance(SimContext& ctx) {

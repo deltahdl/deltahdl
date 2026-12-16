@@ -11,6 +11,7 @@
 namespace delta {
 
 struct ClassDecl;
+struct CovergroupDecl;
 struct EventExpr;
 struct Expr;
 struct ModuleItem;
@@ -57,6 +58,12 @@ struct HierStep {
 };
 
 using HierPath = std::vector<HierStep>;
+
+struct RtlirGenBlockCovergroup {
+  const CovergroupDecl* decl = nullptr;
+  size_t blocks = 0;
+  size_t loop_consts = 0;
+};
 
 struct RtlirGenBlockSubroutine {
   ModuleItem* decl = nullptr;
@@ -155,6 +162,7 @@ struct RtlirImport {
   std::string_view item_name;
   bool is_wildcard = false;
   std::string_view scope_prefix;
+  bool from_unit = false;
 };
 
 struct RtlirBlockParamOverride {

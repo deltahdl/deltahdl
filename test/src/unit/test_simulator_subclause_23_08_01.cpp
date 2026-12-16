@@ -281,7 +281,7 @@ TEST(TaskAndFunctionNameResolutionSimulation,
 }
 
 TEST(TaskAndFunctionNameResolutionSimulation,
-     DISABLED_ABareCallFindsTheModulesSubroutineAheadOfAGenerateBlocks) {
+     ABareCallFindsTheModulesSubroutineAheadOfAGenerateBlocks) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("module m;\n"
@@ -333,7 +333,7 @@ TEST(SubroutineNameSearchRun, AClassMethodReachesTheUnitsFunction) {
       "2\n");
 }
 
-TEST(SubroutineNameSearchRun, DISABLED_ABareEnableRunsAnEnclosingModulesTask) {
+TEST(SubroutineNameSearchRun, ABareEnableRunsAnEnclosingModulesTask) {
   SimFixture f;
   EXPECT_EQ(RunCaptureAllTops(
                 "module child;\n  initial t;\nendmodule\n"
@@ -356,7 +356,7 @@ TEST(SubroutineNameSearchRun, ABareCallReachesAFunctionTwoLevelsUp) {
             "12\n");
 }
 
-TEST(SubroutineNameSearchRun, DISABLED_AnEnclosingFunctionReadsItsOwnInstance) {
+TEST(SubroutineNameSearchRun, AnEnclosingFunctionReadsItsOwnInstance) {
   SimFixture f;
   EXPECT_EQ(
       RunCaptureAllTops("module child;\n  initial #1 $display(\"%0d\", rd());\n"
@@ -368,7 +368,7 @@ TEST(SubroutineNameSearchRun, DISABLED_AnEnclosingFunctionReadsItsOwnInstance) {
       "7\n");
 }
 
-TEST(SubroutineNameSearchRun, DISABLED_EachChildCallsItsOwnEnclosingFunction) {
+TEST(SubroutineNameSearchRun, EachChildCallsItsOwnEnclosingFunction) {
   SimFixture f;
   std::string out = RunCaptureAllTops(
       "module child;\n  initial #1 $display(\"%0d\", rd());\nendmodule\n"
@@ -384,7 +384,7 @@ TEST(SubroutineNameSearchRun, DISABLED_EachChildCallsItsOwnEnclosingFunction) {
   EXPECT_NE(out.find("12\n"), std::string::npos);
 }
 
-TEST(SubroutineNameSearchRun, DISABLED_AnInterfaceReachesItsModulesTask) {
+TEST(SubroutineNameSearchRun, AnInterfaceReachesItsModulesTask) {
   SimFixture f;
   EXPECT_EQ(RunCaptureAllTops(
                 "interface ifc;\n  initial t;\nendinterface\n"
@@ -394,12 +394,13 @@ TEST(SubroutineNameSearchRun, DISABLED_AnInterfaceReachesItsModulesTask) {
             "3\n");
 }
 
-TEST(SubroutineNameSearchRun, DISABLED_AProgramReachesItsModulesTask) {
+TEST(SubroutineNameSearchRun, AProgramReachesItsModulesTask) {
   SimFixture f;
-  EXPECT_EQ(RunCaptureAllTops(
+  EXPECT_EQ(RunCaptureThroughFinals(
+                ElaborateSrc,
                 "program prg;\n  initial t;\nendprogram\n"
                 "module top;\n  int x;\n  task t;\n    x = 3;\n  endtask\n"
-                "  prg p();\n  initial #1 $display(\"%0d\", x);\nendmodule\n",
+                "  prg p();\n  final $display(\"%0d\", x);\nendmodule\n",
                 f),
             "3\n");
 }
@@ -434,6 +435,151 @@ TEST(SubroutineNameSearchRun, ASiblingInstancesTaskIsNotFound) {
       f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "undeclared identifier 't'",
                             7, "23.9"));
+}
+
+TEST(SubroutineOfAGenerateBlock, EachBlocksCallReachesItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  function int f(); return 9; endfunction\n"
+                       "  if (1) begin : g1\n"
+                       "    function int f(); return 1; endfunction\n"
+                       "    initial $display(\"%0d\", f());\n"
+                       "  end\n"
+                       "  if (1) begin : g2\n"
+                       "    function int f(); return 2; endfunction\n"
+                       "    initial #1 $display(\"%0d\", f());\n"
+                       "    if (1) begin : h\n"
+                       "      initial #2 $display(\"%0d\", f());\n"
+                       "    end\n"
+                       "  end\n"
+                       "  initial #3 $display(\"%0d %0d\", f(), g1.f());\n"
+                       "endmodule\n",
+                       f),
+            "1\n2\n2\n9 1\n");
+}
+
+TEST(SubroutineOfAGenerateBlock, AnUnnamedBlocksCallReachesItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  if (1) begin\n"
+                       "    function int f(); return 1; endfunction\n"
+                       "    initial $display(\"%0d\", f());\n"
+                       "  end\n"
+                       "  if (1) begin\n"
+                       "    function int f(); return 2; endfunction\n"
+                       "    initial #1 $display(\"%0d\", f());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n2\n");
+}
+
+TEST(SubroutineOfAGenerateBlock, EachLoopInstancesCallReadsItsOwnGenvar) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  for (genvar i = 0; i < 3; i++) begin : l\n"
+                       "    int kept;\n"
+                       "    function int f(); return 10 + i; endfunction\n"
+                       "    task keep(); kept = 20 + i; endtask\n"
+                       "    initial #(i) begin\n"
+                       "      keep();\n"
+                       "      $display(\"%0d %0d\", f(), kept);\n"
+                       "    end\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "10 20\n11 21\n12 22\n");
+}
+
+TEST(SubroutineOfAGenerateBlock, AModulesFunctionCallsTheModulesOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  int x = 5;\n"
+                       "  function int f(); return 9; endfunction\n"
+                       "  function int through(); return f() + x; endfunction\n"
+                       "  if (1) begin : g\n"
+                       "    int x = 100;\n"
+                       "    function int f(); return 1; endfunction\n"
+                       "    initial $display(\"%0d\", through());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "14\n");
+}
+
+TEST(SubroutineOfAGenerateBlock, AClassOfTheModuleCallsTheModulesOwn) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  function int f(); return 9; endfunction\n"
+                       "  class c;\n"
+                       "    function int m(); return f(); endfunction\n"
+                       "  endclass\n"
+                       "  if (1) begin : g\n"
+                       "    function int f(); return 1; endfunction\n"
+                       "    c h;\n"
+                       "    initial begin h = new; $display(\"%0d\", h.m()); "
+                       "end\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "9\n");
+}
+
+TEST(SubroutineOfAGenerateBlock, AnInstanceInTheBlockReachesTheBlocks) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module child;\n"
+                       "  initial #1 $display(\"%0d\", f());\n"
+                       "endmodule\n"
+                       "module top;\n"
+                       "  function int f(); return 9; endfunction\n"
+                       "  if (1) begin : g1\n"
+                       "    int v = 1;\n"
+                       "    function int f(); return v; endfunction\n"
+                       "    child c();\n"
+                       "  end\n"
+                       "  if (1) begin : g2\n"
+                       "    function int f(); return 2; endfunction\n"
+                       "    if (1) begin : h\n"
+                       "      initial #2 $display(\"%0d\", f());\n"
+                       "    end\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1\n2\n");
+}
+
+TEST(SubroutineOfAGenerateBlock, APathReadsTheModulesOwnStaticLocal) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module top;\n"
+                 "  function int g(int a);\n"
+                 "    static int x = 3;\n"
+                 "    return a + x;\n"
+                 "  endfunction\n"
+                 "  if (1) begin : gb\n"
+                 "    function int g(int a);\n"
+                 "      static int x = 4;\n"
+                 "      return a + x;\n"
+                 "    endfunction\n"
+                 "  end\n"
+                 "  initial $display(\"%0d %0d %0d\", g(1), gb.g(1), g.x);\n"
+                 "endmodule\n",
+                 f),
+      "4 5 3\n");
+}
+
+TEST(SubroutineNameSearchRun, TheSearchStopsAtTheCallersOwnTop) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCaptureAllTops("module child;\n  initial #1 $display(\"%0d\", f());\n"
+                        "endmodule\n"
+                        "module t1;\n  function int f();\n    return 1;\n"
+                        "  endfunction\n  initial $display(\"%0d\", f());\n"
+                        "endmodule\n"
+                        "module t2;\n  function int f();\n    return 2;\n"
+                        "  endfunction\n  child c();\nendmodule\n",
+                        f),
+      "1\n2\n");
 }
 
 }  // namespace

@@ -57,6 +57,34 @@ const GenBlockSubroutineScope* DeclaredNameTables::FindGenBlockSubroutineScope(
   return (it != gen_block_subroutine_scopes_.end()) ? &it->second : nullptr;
 }
 
+static std::string ScopeMemberKey(std::string_view scope,
+                                  std::string_view name) {
+  return std::string(scope) + "::" + std::string(name);
+}
+
+void DeclaredNameTables::RegisterGenBlockSubroutine(
+    std::string_view block_scope, GenBlockSubroutine subroutine) {
+  std::string key = ScopeMemberKey(block_scope, subroutine.func->name);
+  gen_block_subroutines_[std::move(key)] = std::move(subroutine);
+}
+
+const GenBlockSubroutine* DeclaredNameTables::FindGenBlockSubroutine(
+    std::string_view block_scope, std::string_view name) const {
+  auto it = gen_block_subroutines_.find(ScopeMemberKey(block_scope, name));
+  return it != gen_block_subroutines_.end() ? &it->second : nullptr;
+}
+
+void DeclaredNameTables::RegisterImportedSubroutine(std::string_view scope,
+                                                    ModuleItem* item) {
+  imported_subroutines_.try_emplace(ScopeMemberKey(scope, item->name), item);
+}
+
+ModuleItem* DeclaredNameTables::FindImportedSubroutine(
+    std::string_view scope, std::string_view name) const {
+  auto it = imported_subroutines_.find(ScopeMemberKey(scope, name));
+  return it != imported_subroutines_.end() ? it->second : nullptr;
+}
+
 void DeclaredNameTables::RegisterLetDecl(std::string_view name,
                                          ModuleItem* item) {
   let_decls_[name] = item;
@@ -641,6 +669,18 @@ std::string DeclaredNameTables::InstantiatingPrefix(
     if (!FindInstanceType(key).empty()) break;
   }
   return parent;
+}
+
+void DeclaredNameTables::RegisterInstanceGenBlocks(
+    std::string_view prefix, std::vector<std::string> blocks) {
+  instance_gen_blocks_[std::string(prefix)] = std::move(blocks);
+}
+
+std::vector<std::string> DeclaredNameTables::InstanceGenBlocks(
+    std::string_view prefix) const {
+  auto it = instance_gen_blocks_.find(std::string(prefix));
+  return it != instance_gen_blocks_.end() ? it->second
+                                          : std::vector<std::string>{};
 }
 
 std::vector<std::string> DeclaredNameTables::NestedDeclOuterScopes(

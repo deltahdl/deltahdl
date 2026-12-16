@@ -9,6 +9,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
+#include "simulator/eval_function_hier.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 
@@ -39,15 +40,16 @@ CalleeDeclaration MethodDeclaration(const ClassTypeInfo* cls,
   return Undeclared();
 }
 
-CalleeDeclaration BareCalleeDeclaration(std::string_view name,
-                                        SimContext& ctx) {
-  ModuleItem* func = ctx.FindFunction(name);
-  if (func == nullptr) func = ctx.FindFunctionInPackageScope(name);
-  if (func != nullptr) return {&func->return_type, nullptr, {}};
+CalleeDeclaration BareCalleeDeclaration(const Expr* callee, SimContext& ctx,
+                                        Arena& arena) {
+  const ModuleItem* func = FindSubroutineTarget(callee, ctx, arena).func;
+  if (func != nullptr)
+    return {&func->return_type, nullptr, ctx.SubroutinePackage(func)};
   const ClassObject* self = ctx.CurrentThis();
   if (self == nullptr) return Undeclared();
   const ClassTypeInfo* running = ctx.CurrentMethodClass();
-  return MethodDeclaration(running != nullptr ? running : self->type, name);
+  return MethodDeclaration(running != nullptr ? running : self->type,
+                           callee->text);
 }
 
 CalleeDeclaration ScopedCalleeDeclaration(std::string_view scope,
@@ -85,7 +87,7 @@ const ClassTypeInfo* ClassBehindHandle(const Expr* base, SimContext& ctx,
 CalleeDeclaration DeclarationOfCallee(const Expr* callee, SimContext& ctx,
                                       Arena& arena) {
   if (callee->kind == ExprKind::kIdentifier)
-    return BareCalleeDeclaration(callee->text, ctx);
+    return BareCalleeDeclaration(callee, ctx, arena);
   if (callee->kind != ExprKind::kMemberAccess || callee->lhs == nullptr ||
       callee->rhs == nullptr || callee->rhs->kind != ExprKind::kIdentifier) {
     return Undeclared();

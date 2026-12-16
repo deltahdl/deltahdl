@@ -18,6 +18,7 @@
 #include "parser/ast_type.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_expr_internal.h"
+#include "simulator/eval_function_hier.h"
 #include "simulator/evaluation.h"
 #include "simulator/evaluation_internal.h"
 #include "simulator/sim_context.h"
@@ -52,7 +53,7 @@ static PatternSubject CallSubject(const Expr* expr, SimContext& ctx,
                                   Arena& arena) {
   PatternSubject subject;
   subject.value = EvalWithReturnedTag(expr, ctx, arena, subject.tag);
-  if (const ModuleItem* fn = ctx.FindFunction(expr->callee)) {
+  if (const ModuleItem* fn = FindSubroutineTarget(expr, ctx, arena).func) {
     subject.layout = ctx.FindStructType(fn->return_type.type_name);
   }
   return subject;

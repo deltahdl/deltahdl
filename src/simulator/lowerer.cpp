@@ -212,6 +212,7 @@ void Lowerer::LowerModule(const RtlirModule* mod) {
   instance_prefixes_.try_emplace(mod, inst_prefix_);
   RegisterInstanceKeyBinding(inst_prefix_, mod, ctx_);
   RegisterTypeRefCompares(inst_prefix_, mod, ctx_);
+  RegisterCovergroupNesting(mod, ctx_);
   LowerParams(mod);
   RecordSpecifyScope(mod);
   RegisterModuleNets(mod, ctx_, arena_);

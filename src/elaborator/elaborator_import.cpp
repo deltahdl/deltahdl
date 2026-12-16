@@ -152,7 +152,8 @@ void Elaborator::ApplyCompilationUnitImports(const ModuleDecl* decl,
                  {nettype_names_, nettype_resolve_funcs_, nettype_canonical_},
                  arena_});
     mod->imports.push_back(RtlirImport{imp.package_name, imp.item_name,
-                                       imp.is_wildcard, std::string_view()});
+                                       imp.is_wildcard, std::string_view(),
+                                       true});
   }
 }
 
@@ -171,7 +172,8 @@ void Elaborator::ApplyHeaderImports(const ModuleDecl* decl, RtlirModule* mod) {
                  {nettype_names_, nettype_resolve_funcs_, nettype_canonical_},
                  arena_});
     mod->imports.push_back(RtlirImport{imp.package_name, imp.item_name,
-                                       imp.is_wildcard, std::string_view()});
+                                       imp.is_wildcard, std::string_view(),
+                                       false});
   }
 }
 

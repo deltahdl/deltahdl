@@ -14,6 +14,7 @@
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
 #include "simulator/awaiters.h"
+#include "simulator/eval_function_hier.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 
@@ -21,7 +22,7 @@ namespace delta {
 
 static void CollectOutputActualsOfCall(const Expr* call, SimContext& ctx,
                                        std::unordered_set<std::string>& out) {
-  const ModuleItem* fn = ctx.FindFunction(call->callee);
+  const ModuleItem* fn = FindSubroutineTarget(call, ctx, ctx.GetArena()).func;
   if (!fn) return;
   size_t n = std::min(call->args.size(), fn->func_args.size());
   for (size_t i = 0; i < n; ++i) {

@@ -154,6 +154,10 @@ void Elaborator::ElaborateGenerateBlockItem(ModuleItem* item,
   if (item->kind == ModuleItemKind::kTypedef) {
     mod->gen_block_typedefs.push_back({item, gen_block_path_});
   }
+  if (item->kind == ModuleItemKind::kCovergroupDecl) {
+    mod->gen_block_covergroups.push_back(
+        {item->covergroup, gen_prefix_scopes_.size(), gen_loop_consts_.size()});
+  }
   StampGenBlockInstance(mod->processes, first_proc, gen_loop_consts_,
                         gen_prefix_scopes_);
   StampGenBlockScope(mod->processes, first_proc, gen_block_path_,

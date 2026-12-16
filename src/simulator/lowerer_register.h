@@ -113,6 +113,7 @@ void CreatePortStorage(const std::string& prefix, const RtlirPort& port,
                        SimContext& ctx, Arena& arena);
 void RegisterModulePorts(const RtlirModule* mod, SimContext& ctx, Arena& arena);
 void RegisterModuleSubroutines(const RtlirModule* mod, SimContext& ctx);
+void RegisterCovergroupNesting(const RtlirModule* mod, SimContext& ctx);
 void RegisterModuleLets(const RtlirModule* mod, std::string_view prefix,
                         SimContext& ctx);
 void RegisterInstanceSubroutines(const RtlirModule* mod,
@@ -123,6 +124,7 @@ void RegisterGenBlockSubroutines(const RtlirModule* mod,
                                  const std::string& inst_prefix,
                                  SimContext& ctx, Arena& arena);
 std::string GenBlockName(const HierPath& path);
+std::string GenBlockKey(const HierPath& path);
 
 const ModuleItem* WithPackageOwnType(const ModuleItem* item,
                                      std::string_view pkg,

@@ -1,5 +1,6 @@
 #include "simulator/dpi_export.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -9,6 +10,7 @@
 #include "common/arena.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
@@ -16,6 +18,7 @@
 #include "simulator/dpi_runtime.h"
 #include "simulator/dpi_task_call.h"
 #include "simulator/eval_function_internal.h"
+#include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 
 namespace delta {
@@ -49,13 +52,26 @@ DpiRtArgCallback ExportImplementation(DpiRuntime& dpi, SimContext& ctx,
   };
 }
 
+std::string ExportedSubroutineKey(const RtlirModule& mod,
+                                  std::string_view prefix,
+                                  std::string_view name) {
+  auto sub = std::ranges::find_if(mod.gen_block_subroutines,
+                                  [&](const RtlirGenBlockSubroutine& entry) {
+                                    return entry.decl->name == name;
+                                  });
+  const std::string kBlock = sub == mod.gen_block_subroutines.end()
+                                 ? std::string()
+                                 : GenBlockKey(sub->gen_block_path) + ".";
+  return std::string(prefix) + kBlock + std::string(name);
+}
+
 }  // namespace
 
 void RegisterModuleDpiExports(const RtlirModule* mod, std::string_view prefix,
                               SimContext& ctx) {
   const ScopeMap kScope = DpiParameterScope(*mod);
   for (const ModuleItem* item : mod->dpi_export_decls) {
-    const std::string kKey = std::string(prefix) + std::string(item->name);
+    const std::string kKey = ExportedSubroutineKey(*mod, prefix, item->name);
     const ModuleItem* subroutine = ctx.FindFunction(kKey);
     DpiRuntime& dpi = ctx.AcquireDpiRuntime();
     DpiRtExport exp;

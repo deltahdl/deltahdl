@@ -15,6 +15,7 @@
 #include "elaborator/rtlir_scopes.h"
 #include "parser/ast_covergroup.h"
 #include "simulator/coverage_types.h"
+#include "simulator/sim_context_types.h"
 
 namespace delta {
 
@@ -66,11 +67,7 @@ struct CovergroupInstance {
   ClassObject* owner = nullptr;
   const ClassTypeInfo* declaring_class = nullptr;
   const ModuleItem* sample_function = nullptr;
-  std::string inst_prefix;
-  std::vector<std::string> gen_prefixes;
-  std::string gen_block_name;
-  bool built_by_process = false;
-  const GenBlockConsts* gen_consts = nullptr;
+  GenBlockSubroutineScope scope;
   std::vector<SampledCoverpoint> points;
   std::vector<SampledCross> crosses;
   bool strobe_pending = false;
@@ -97,7 +94,15 @@ class CovergroupTable {
   static std::string EmbeddedKey(const ClassObject* owner,
                                  std::string_view name);
   void Declare(const Variable* v, const CovergroupDecl* decl);
+  void DeclareInScope(const Variable* v, const CovergroupDecl* decl,
+                      GenBlockSubroutineScope scope);
   const CovergroupDecl* DeclaredOf(const Variable* v) const;
+  const GenBlockSubroutineScope* ScopeOf(const Variable* v) const;
+  void RecordNesting(const RtlirGenBlockCovergroup& nested);
+  void RecordPackage(const CovergroupDecl* decl, std::string_view package);
+  std::string_view PackageOf(const CovergroupInstance& inst) const;
+  GenBlockSubroutineScope DeclaringScope(const CovergroupDecl* decl,
+                                         GenBlockSubroutineScope scope) const;
   void Record(const CovergroupInstance& inst);
   std::vector<const CoverGroup*> InstancesOf(
       const CovergroupDecl* decl, const ClassTypeInfo* declaring_class) const;
@@ -123,6 +128,9 @@ class CovergroupTable {
   std::unordered_map<uint64_t, CovergroupInstance*> held_;
   std::unordered_map<const CovergroupInstance*, uint64_t> identities_;
   std::unordered_map<const Variable*, const CovergroupDecl*> declared_;
+  std::unordered_map<const Variable*, GenBlockSubroutineScope> scopes_;
+  std::unordered_map<const CovergroupDecl*, RtlirGenBlockCovergroup> nesting_;
+  std::unordered_map<const CovergroupDecl*, std::string> packages_;
   struct BuiltInstance {
     const CovergroupDecl* decl;
     const ClassTypeInfo* declaring_class;
@@ -142,7 +150,7 @@ struct CovergroupSite {
   std::string key;
   const CovergroupDecl* decl = nullptr;
   ClassObject* owner = nullptr;
-  const GenBlockConsts* gen_consts = nullptr;
+  const GenBlockSubroutineScope* scope = nullptr;
 };
 
 CovergroupInstance* BuildCovergroupInstance(const CovergroupSite& site,

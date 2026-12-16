@@ -2,6 +2,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -17,6 +18,7 @@
 #include "simulator/covergroup_instance.h"
 #include "simulator/covergroup_instance_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/statement_assign.h"
 #include "simulator/variable.h"
@@ -50,13 +52,18 @@ const ClassTypeInfo* ClassOfTarget(const Expr* lhs, SimContext& ctx,
   return owner != nullptr ? owner->type : nullptr;
 }
 
+CovergroupSite DeclaredSite(std::string key, const Variable* v,
+                            SimContext& ctx) {
+  const CovergroupDecl* decl = ctx.Covergroups().DeclaredOf(v);
+  if (decl == nullptr) return {};
+  return {std::move(key), decl, nullptr, ctx.Covergroups().ScopeOf(v)};
+}
+
 CovergroupSite NewSiteOf(const Expr* lhs, SimContext& ctx, Arena& arena) {
   if (lhs->kind != ExprKind::kIdentifier &&
       lhs->kind != ExprKind::kMemberAccess) {
-    const CovergroupDecl* decl =
-        ctx.Covergroups().DeclaredOf(ResolveLhsVariable(lhs, ctx));
-    if (decl == nullptr) return {};
-    return {HierarchicalReferenceName(lhs->base), decl, nullptr};
+    return DeclaredSite(HierarchicalReferenceName(lhs->base),
+                        ResolveLhsVariable(lhs, ctx), ctx);
   }
   ClassObject* owner = nullptr;
   const ClassTypeInfo* cls = ClassOfTarget(lhs, ctx, arena, owner);
@@ -74,10 +81,8 @@ CovergroupSite NewSiteOf(const Expr* lhs, SimContext& ctx, Arena& arena) {
     }
     if (lhs->kind != ExprKind::kIdentifier) return {};
   }
-  const CovergroupDecl* decl =
-      ctx.Covergroups().DeclaredOf(ResolveLhsVariable(lhs, ctx));
-  if (decl == nullptr) return {};
-  return {HierarchicalReferenceName(lhs), decl, nullptr};
+  return DeclaredSite(HierarchicalReferenceName(lhs),
+                      ResolveLhsVariable(lhs, ctx), ctx);
 }
 
 Logic4Vec HandleOf(const CovergroupInstance* inst, SimContext& ctx,
@@ -100,10 +105,14 @@ void HoldNewInstance(Variable* v, const CovergroupSite& site, const Expr* init,
 
 void CreateCovergroupForVar(std::string_view name, const RtlirVariable& var,
                             Variable* v, SimContext& ctx, Arena& arena) {
-  ctx.Covergroups().Declare(v, var.covergroup);
-  HoldNewInstance(
-      v, {std::string(name), var.covergroup, nullptr, &var.gen_block_consts},
-      var.init_expr, ctx, arena);
+  ctx.Covergroups().DeclareInScope(
+      v, var.covergroup,
+      {ctx.ActiveInstancePrefix(),
+       {var.gen_block_prefixes.begin(), var.gen_block_prefixes.end()},
+       var.gen_block_consts,
+       GenBlockName(var.gen_block_path)});
+  HoldNewInstance(v, DeclaredSite(std::string(name), v, ctx), var.init_expr,
+                  ctx, arena);
 }
 
 const CovergroupDecl* CovergroupOfType(const DataType& type, SimContext& ctx) {
@@ -138,6 +147,7 @@ void RegisterUnitCovergroups(const std::vector<ModuleItem*>& items,
     if (!scope.empty()) {
       key = *ctx.GetArena().Create<std::string>(std::string(scope) +
                                                 "::" + std::string(item->name));
+      ctx.Covergroups().RecordPackage(item->covergroup, scope);
     }
     ctx.RegisterLetDecl(key, item);
   }
