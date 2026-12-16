@@ -8,7 +8,7 @@ import judge_run
 
 SHA = "a" * 40
 UNIT = judge_run.TIERS[0]
-EXCUSED = "assert-cpp-definition-is-used"
+EXCUSED = "assert-cpp-definition-is-used-src"
 TEST = "run-unit-tests-for-coverage"
 RUNS = [{"databaseId": 7}, {"databaseId": 8}]
 

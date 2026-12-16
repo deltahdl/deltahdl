@@ -6,9 +6,9 @@ description: >-
   that copy instead of asking github.com for it. The cache-googletest job
   runs it once and hands its outputs to the jobs after the coverage library
   through fetch-googletest; lint-tests-with-clang-tidy,
-  clang-include-cleaner-headers and scan-lib-cpp-definitions need no job, so
-  they cannot read cache-googletest's outputs, and each runs it itself,
-  downloading only a release the cache does not yet hold.
+  clang-include-cleaner-headers and assert-cpp-definition-is-used-lib-cpp
+  need no job, so they cannot read cache-googletest's outputs, and each runs
+  it itself, downloading only a release the cache does not yet hold.
 name: Resolve googletest
 outputs:
   sha256:

@@ -838,11 +838,11 @@ jobs:
       - assert-coverage-e2e-tests
       - assert-coverage-integration-tests
       - assert-coverage-unit-tests
-      - assert-cpp-definition-is-used
+      - assert-cpp-definition-is-used-lib-cpp
+      - assert-cpp-definition-is-used-src
       - assert-every-dataclass-field-is-read
       - assert-file-and-registration-sets-agree
       - assert-integration-tests-are-integration-tests
-      - assert-lib-cpp-definition-is-used
       - assert-lrm-mandated-files
       - assert-no-comments
       - assert-no-duplicate-test-names

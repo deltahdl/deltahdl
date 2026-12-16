@@ -22,7 +22,7 @@ TIERS = (
     "assert-coverage-integration-tests",
     "assert-coverage-e2e-tests",
 )
-ALLOWED_TO_FAIL = frozenset({"assert-cpp-definition-is-used"})
+ALLOWED_TO_FAIL = frozenset({"assert-cpp-definition-is-used-src"})
 TEST_JOB = re.compile(
     r"^(?:run-)?(?:supplemental-e2e-tests?|unit-tests?|integration-tests?|sv-tests)(?:-|$)"
 )
