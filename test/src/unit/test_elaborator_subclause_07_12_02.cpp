@@ -338,7 +338,7 @@ TEST(ArrayOrderingElaboration,
 }
 
 TEST(ArrayOrderingElaboration,
-     DISABLED_SortOverTypesWithoutRelationalOperatorsReportedEverywhere) {
+     SortOverTypesWithoutRelationalOperatorsReportedEverywhere) {
   ElabFixture f;
   ElaborateSrc(
       "module m;\n"
@@ -400,6 +400,28 @@ TEST(ArrayOrderingElaboration, DISABLED_OrderingMethodUsedAsAValueIsReported) {
   ExpectOrderingReports(
       f, "void function '", "' used as expression operand",
       {{"sort", 5}, {"rsort", 6}, {"reverse", 7}, {"shuffle", 8}});
+}
+
+TEST(ArrayOrderingElaboration, SortSeesAClassOrStructureHoweverItIsNamed) {
+  for (const char* source :
+       {"package p; class C; endclass endpackage\nmodule t;\n  p::C q[$];\n"
+        "  initial q.sort();\nendmodule\n",
+        "typedef int T;\nmodule t; class T; endclass\n  T q[$];\n"
+        "  initial q.sort();\nendmodule\n",
+        "module t;\n  typedef struct {int a;} s_t;\n  s_t q[$];\n"
+        "  initial q.sort() with (s_t'(item));\nendmodule\n",
+        "class C; typedef struct {int a;} s_t;\n  s_t q[$];\n"
+        "  function void f();\n    q.sort() with (s_t'(item));\n"
+        "  endfunction\nendclass\nmodule t; C c; endmodule\n"}) {
+    ElabFixture f;
+    ElaborateSrc(source, f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "array method 'sort' compares values of a type "
+                              "without relational operators",
+                              4, "7.12.2"))
+        << source;
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << source;
+  }
 }
 
 }  // namespace
