@@ -42,7 +42,9 @@ HIDDEN = str.maketrans("<>()", "\ue000\ue001\ue002\ue003")
 SHOWN = {ord(hidden): shown for shown, hidden in zip("<>()", "\ue000\ue001\ue002\ue003")}
 LEFT_OUT = re.compile(r"##\[error\]the \w+ export leaves out (.+?), which")
 TEST_RUN = re.compile(r"\[ RUN      \] (\S+)")
-TEST_FAILED = re.compile(r"\[  FAILED  \] (\S+) \(\d+ ms\)")
+TEST_FAILED = re.compile(r"\[  FAILED  \] (\S+?)(?:, where .+)? \(\d+ ms\)")
+CTEST_FAILED = re.compile(r"^\t *((\d+) - (.+) \((?!(?:Disabled|Skipped)\))[^()]+\))")
+RUNNER_FAILED = re.compile(r"^  (?:\x1b\[31m)?(?:FAIL|TIMEOUT)(?:\x1b\[0m)?: (.+)$")
 HEADER = re.compile(
     r"^\s*(?!(?:return|else|case|throw|delete|new|goto|co_return)\b)"
     r"[\w:<>*&,\s]*?[\w>*&]\s+[*&]?([~\w:]+)\s*\("
@@ -337,7 +339,7 @@ def bare_name(signature: str) -> str:
     return function_name(signature).split("::")[-1]
 
 
-def failed_tests(lines: list[str]) -> dict[str, list[str]]:
+def gtest_failures(lines: list[str]) -> dict[str, list[str]]:
     blocks: dict[str, list[str]] = {}
     started: dict[str, int] = {}
     for index, line in enumerate(lines):
@@ -349,6 +351,35 @@ def failed_tests(lines: list[str]) -> dict[str, list[str]]:
         if failed and failed.group(1) in started:
             blocks[failed.group(1)] = lines[started.pop(failed.group(1)):index + 1]
     return blocks
+
+
+def ctest_failures(lines: list[str]) -> dict[str, list[str]]:
+    printed: dict[str, list[str]] = {}
+    for line in lines:
+        printed.setdefault(line.partition(": ")[0], []).append(line)
+    blocks = {}
+    for found in filter(None, map(CTEST_FAILED.match, lines)):
+        listed, number, name = found.groups()
+        own = printed.get(number, [])
+        blocks[name] = next(iter(gtest_failures(own).values()), [*own, listed])
+    return blocks
+
+
+def runner_failures(lines: list[str]) -> dict[str, list[str]]:
+    blocks: dict[str, list[str]] = {}
+    block: list[str] = []
+    for line in lines:
+        failed = RUNNER_FAILED.match(line)
+        if failed:
+            block = blocks[failed.group(1)] = []
+        elif not line.startswith("    "):
+            block = []
+        block.append(line)
+    return blocks
+
+
+def failed_tests(lines: list[str]) -> dict[str, list[str]]:
+    return ctest_failures(lines) or gtest_failures(lines) or runner_failures(lines)
 
 
 def failure_details(lines: list[str]) -> list[str]:

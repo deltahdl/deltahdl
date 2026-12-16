@@ -1,3 +1,4 @@
+import itertools
 import re
 from collections.abc import Callable, Iterable
 from typing import Any
@@ -516,3 +517,82 @@ def test_a_job_that_ran_no_test_is_shown_by_its_error_lines(line: str, shown: bo
 
 def test_the_error_lines_are_held_to_eighty() -> None:
     assert len(judge_run.failure_details(["##[error]bad"] * 90)) == 80
+
+
+def numbered(number: int, lines: Iterable[str]) -> list[str]:
+    return [f"{number}: {line}" for line in lines]
+
+
+def ctest(*told: tuple[int, str, str, list[str]]) -> list[str]:
+    printed = [numbered(number, lines) for number, _, _, lines in told]
+    return [
+        *(line for lines in itertools.zip_longest(*printed) for line in lines if line),
+        "The following tests FAILED:",
+        "Errors while running CTest",
+        *(f"\t{number:>3} - {name} ({ending})" for number, name, ending, _ in told),
+        "##[error]Process completed with exit code 8.",
+    ]
+
+
+PLAIN = gtest("A.Fails", "  FAILED  ", ["expected 1", "actual 2"])
+VALUED = [
+    "[ RUN      ] P/A.Fails/0",
+    "expected 1",
+    "[  FAILED  ] P/A.Fails/0, where GetParam() = 8-byte object <01-00> (3 ms)",
+]
+CRASHED = ["[ RUN      ] A.Crashes", "a line"]
+RUNNER = [
+    "  \x1b[32mPASS\x1b[0m: alu",
+    "      a.sv:1:1: error: expected",
+    "  \x1b[31mFAIL\x1b[0m: fifo",
+    "    expected 1",
+    "supplemental-e2e-tests summary: 1/2 passed, 1 failed",
+    "    shell: bash",
+]
+
+
+@pytest.mark.parametrize(
+    ("log", "expected"),
+    [
+        (ctest((7, "P/A.Fails/0", "Failed", VALUED)), {"P/A.Fails/0": numbered(7, VALUED)}),
+        (ctest((7, "P/A.Fails/a b", "Failed", VALUED)), {"P/A.Fails/a b": numbered(7, VALUED)}),
+        (VALUED, {"P/A.Fails/0": VALUED}),
+        ([*PLAIN, *VALUED], {"A.Fails": PLAIN, "P/A.Fails/0": VALUED}),
+        (
+            ctest((7, "A.Crashes", "SEGFAULT", CRASHED), (12, "A.Fails", "Failed", PLAIN)),
+            {
+                "A.Crashes": [*numbered(7, CRASHED), "7 - A.Crashes (SEGFAULT)"],
+                "A.Fails": numbered(12, PLAIN),
+            },
+        ),
+        (
+            ctest((7, "A.Crashes", "Subprocess aborted", CRASHED)),
+            {"A.Crashes": [*numbered(7, CRASHED), "7 - A.Crashes (Subprocess aborted)"]},
+        ),
+        (
+            ctest((7, "A.Hangs", "Timeout", ["[ RUN      ] A.Hangs"])),
+            {"A.Hangs": ["7: [ RUN      ] A.Hangs", "7 - A.Hangs (Timeout)"]},
+        ),
+        (ctest((7, "A.Missing", "Not Run", [])), {"A.Missing": ["7 - A.Missing (Not Run)"]}),
+        (ctest((7, "A.Off", "Disabled", []), (8, "A.Skips", "Skipped", [])), {}),
+        (RUNNER, {"fifo": RUNNER[2:4]}),
+        (
+            ["  \x1b[31mTIMEOUT\x1b[0m: 5.1--a.sv", "  \x1b[31mFAIL\x1b[0m: 5.2--b.sv"],
+            {
+                "5.1--a.sv": ["  \x1b[31mTIMEOUT\x1b[0m: 5.1--a.sv"],
+                "5.2--b.sv": ["  \x1b[31mFAIL\x1b[0m: 5.2--b.sv"],
+            },
+        ),
+        (["  FAIL: plain", "    said"], {"plain": ["  FAIL: plain", "    said"]}),
+        ([*RUNNER[:2], "##[error]bad"], {}),
+    ],
+)
+def test_every_failed_test_is_read_with_its_own_output(
+    log: list[str], expected: dict[str, list[str]]
+) -> None:
+    assert judge_run.failed_tests(log) == expected
+
+
+def test_a_job_that_failed_after_its_tests_passed_is_shown_by_its_error_lines() -> None:
+    log = [*RUNNER[:2], "supplemental-e2e-tests summary: 1/1 passed, 0 failed", "##[error]bad"]
+    assert judge_run.failure_details(log) == [RUNNER[1], "##[error]bad"]
