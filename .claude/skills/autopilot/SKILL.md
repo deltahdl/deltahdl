@@ -54,7 +54,7 @@ Watch each push with `python3 .claude/scripts/judge_run.py "$(git rev-parse HEAD
 
 - **CLEAN**: tick and close each finished issue (`closing-an-issue-once-its-run-is-clean.md`).
 - **RED, EARLY**: trace each failure at once, then judge the whole run with `judge_run.py --whole <sha>` before pushing the fix.
-- **RED**: fix every failure it reports in a push of its own before any other work.
+- **RED**: fix every failure it reports in a push of its own before any other work, a coverage gap it names as still open included, whichever push that gap was first charged to.
 - **SUPERSEDED**: judge the newer push's run instead.
 - **NO RUN**: a workflow that watches a file the push changed started no run of it. Close no issue; while `main` is still at the pushed commit, start each workflow it names with `gh workflow run <file> --ref main` and judge again, and report to the user one that still starts no run.
 - **TESTS DID NOT PASS**: a test job failed behind a failure the judge excuses, or was skipped behind one other than the three tier coverage gates and `assert-cpp-definition-is-used-src`; a run whose only failures are those four is CLEAN even with test jobs skipped behind them. Close no issue; make the excused failures it lists pass where the code can, and report to the user one that is a gate the user is deciding about.

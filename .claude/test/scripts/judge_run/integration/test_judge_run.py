@@ -224,3 +224,196 @@ def test_an_earlier_run_of_a_commit_git_does_not_know_raises(
         RuntimeError, match="exited with status 128: fatal: Not a valid commit name"
     ):
         judged(earlier=[{"databaseId": 1, "headSha": "a" * 40, "conclusion": "success"}])
+
+
+@pytest.fixture(name="box")
+def fixture_box(repository: Path, pushed: str, git: Callable[..., str]) -> str:
+    return git(repository, "show", f"{pushed}:src/box.cpp")
+
+
+@pytest.fixture(name="next_push")
+def fixture_next_push(
+    judged: Callable[..., SimpleNamespace],
+    push: Callable[[dict[str, str]], str],
+    earlier: list[dict[str, Any]],
+    pushed: str,
+) -> Callable[..., SimpleNamespace]:
+    judged((UNIT, "failure", 3), endings=("failure",), logs={3: [IN_AREA]})
+    made: list[int] = []
+
+    def run(
+        files: dict[str, str] | None = None, ending: str = "failure", said: Sequence[str] = ()
+    ) -> SimpleNamespace:
+        made.append(1)
+        return judged(
+            (UNIT, ending, 3),
+            (TESTS, "success", 4),
+            endings=("failure",),
+            sha=push(files or {"src/other.cpp": f"int Other{len(made)}();\n"}),
+            logs={1: [IN_AREA], 3: said},
+            before={1: [(UNIT, "failure", 1)]},
+            earlier=[{**earlier[0], "headSha": pushed}],
+        )
+
+    return run
+
+
+def still_open(result: SimpleNamespace) -> list[str]:
+    return [line for line in result.out if line.startswith("COVERAGE GAP STILL OPEN")]
+
+
+def test_a_gap_charged_to_a_push_keeps_the_next_one_red(
+    next_push: Callable[..., SimpleNamespace], pushed: str
+) -> None:
+    result = next_push(said=[IN_SIZE, IN_AREA])
+    assert (result.code, result.verdict, still_open(result)) == (
+        1,
+        ["VERDICT: RED (runs 7)"],
+        [
+            (
+                f"COVERAGE GAP STILL OPEN, FIRST CHARGED TO {pushed}: {UNIT}:"
+                f" {IN_AREA.removeprefix('##[error]')} [src/box.cpp]"
+            )
+        ],
+    )
+
+
+def test_a_gap_is_held_over_every_push_until_it_is_gone(
+    next_push: Callable[..., SimpleNamespace],
+) -> None:
+    said = [[IN_AREA], [IN_AREA], [IN_AREA], [IN_SIZE], [IN_AREA]]
+    assert [next_push(said=lines).code for lines in said] == [1, 1, 1, 0, 0]
+
+
+def test_a_gap_is_gone_once_its_gate_passes(next_push: Callable[..., SimpleNamespace]) -> None:
+    assert [next_push(ending="success").code, next_push(said=[IN_AREA]).code] == [0, 0]
+
+
+@pytest.mark.parametrize(
+    ("ending", "said", "verdict"),
+    [
+        ("skipped", [], "VERDICT: RED (runs 7)"),
+        ("failure", [EXITED], "VERDICT: RED (runs 7)"),
+        (
+            "cancelled",
+            [],
+            (
+                "VERDICT: SUPERSEDED (runs 7): a newer push cancelled 1 job(s); judge that push's"
+                " runs."
+            ),
+        ),
+    ],
+)
+def test_a_run_that_shows_nothing_of_a_gap_does_not_drop_it(
+    next_push: Callable[..., SimpleNamespace], ending: str, said: list[str], verdict: str
+) -> None:
+    unseen = next_push(ending=ending, said=said)
+    assert (
+        (unseen.verdict, len(still_open(unseen)), len(still_open(next_push(said=[IN_AREA]))))
+        == ([verdict], 1, 1)
+    )
+
+
+def test_a_push_that_starts_no_run_is_red_while_a_gap_is_open(
+    next_push: Callable[..., SimpleNamespace],
+    judge: Callable[..., SimpleNamespace],
+    github: Callable[..., None],
+    push: Callable[[dict[str, str]], str],
+) -> None:
+    next_push(said=[IN_AREA])
+    github()
+    result = judge(push({"notes.txt": "A note.\n"}))
+    assert (result.code, result.verdict) == (1, ["VERDICT: RED (no run)"])
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "line"),
+    [
+        ("namespace delta {\n", "namespace delta {\n\nint a;\nint b;\n", 11),
+        ("\nint Box::Size() const {\n  return size_;\n}\n", "", 4),
+        ("int Box::Area() const {", "int Box::Area(int) const {", 8),
+    ],
+)
+def test_a_gap_is_known_again_after_the_lines_around_it_changed(
+    next_push: Callable[..., SimpleNamespace], box: str, old: str, new: str, line: int
+) -> None:
+    changed = box.replace(old, new)
+    given = "int" if "Area(int)" in changed else ""
+    said = f"##[error]line {line} of delta::Box::Area({given}) const is reached by no unit test"
+    results = [next_push({"src/box.cpp": changed}, said=[said]), next_push(said=[said])]
+    assert [(result.code, len(still_open(result))) for result in results] == [(1, 1), (1, 1)]
+
+
+def test_a_gap_is_known_again_in_a_file_that_was_renamed(
+    next_push: Callable[..., SimpleNamespace], repository: Path, git: Callable[..., str]
+) -> None:
+    git(repository, "mv", "src/box.cpp", "src/crate.cpp")
+    assert still_open(next_push(said=[IN_AREA]))[0].endswith(" [src/crate.cpp]")
+
+
+def test_a_gap_whose_line_was_written_anew_is_charged_to_the_push_that_wrote_it(
+    next_push: Callable[..., SimpleNamespace], box: str
+) -> None:
+    result = next_push(
+        {"src/box.cpp": box.replace("size_ * size_", "2 * size_")}, said=[IN_AREA]
+    )
+    assert [line.split(":")[0] for line in result.out if line.startswith("COVERAGE GAP")] == [
+        "COVERAGE GAP ON A LINE THIS PUSH ADDED"
+    ]
+
+
+def test_a_function_left_out_is_charged_once_however_often_it_is_called_anew(
+    judged: Callable[..., SimpleNamespace],
+    push: Callable[[dict[str, str]], str],
+) -> None:
+    said = "##[error]the unit export leaves out delta::Spare(int), which the binary maps"
+    results = [
+        judged(
+            (UNIT, "failure", 3),
+            endings=("failure",),
+            sha=push({f"src/{name}.cpp": "int a = Spare(1);\n"}),
+            logs={3: [said]},
+        )
+        for name in ("a", "b")
+    ]
+    assert [
+        [line.split(" ")[2] for line in result.out if line.startswith("COVERAGE GAP")]
+        for result in results
+    ] == [["ON"], ["STILL"]]
+
+
+def test_a_gap_no_push_was_charged_with_never_makes_a_push_red(
+    next_push: Callable[..., SimpleNamespace],
+) -> None:
+    next_push(ending="success")
+    assert [next_push(said=[IN_SIZE, IN_AREA]).code for _ in range(2)] == [0, 0]
+
+
+def test_judging_an_older_push_again_leaves_the_record_alone(
+    next_push: Callable[..., SimpleNamespace],
+    judged: Callable[..., SimpleNamespace],
+    repository: Path,
+    git: Callable[..., str],
+    pushed: str,
+) -> None:
+    next_push(said=[IN_AREA])
+    newest = git(repository, "rev-parse", "HEAD").strip()
+    place = repository / ".git/judge_run.json"
+    held = place.read_text()
+    result = judged((TESTS,), sha=pushed)
+    assert (
+        (result.verdict, result.out[1], place.read_text())
+        == (
+            ["VERDICT: CLEAN (runs 7)"],
+            f"The later push {newest} is judged already, so {place} stays as it is.",
+            held,
+        )
+    )
+
+
+def test_a_record_that_cannot_be_read_gives_no_verdict(
+    judged: Callable[..., SimpleNamespace], repository: Path
+) -> None:
+    (repository / ".git/judge_run.json").write_text("{")
+    with pytest.raises(RuntimeError, match="judge_run.json, the record of .* cannot be read"):
+        judged((TESTS,))

@@ -6,7 +6,8 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
+from pathlib import Path
 from typing import Any
 
 POLL_SECONDS = 60
@@ -57,7 +58,10 @@ NOT_FUNCTIONS = {
 }
 COMPILER = re.compile(r"\S+\.(?:c|cc|cpp|h|hpp|py|sv):\d+(?::\d+)?: (?:fatal error|error|warning):")
 TEST_BLOCK_LINES = 40
-HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+PLACE = re.compile(r"^(line |the condition at )\d+")
+RECORD = "judge_run.json"
+SUPERSEDED = 3
 WORKFLOWS = ".github/workflows"
 TRACKING = "refs/remotes/origin/main"
 BRANCH = "main"
@@ -373,6 +377,14 @@ def coverage_base(slug: str, sha: str, earlier: Iterable[Run]) -> str:
     return f"{sha}~1"
 
 
+def hunk(line: str) -> tuple[int, int, int, int]:
+    found = HUNK.match(line)
+    if found is None:
+        raise RuntimeError(f"git diff printed {line!r}, a place judge_run.py does not read")
+    old, lost, new, gained = found.groups()
+    return int(old), int(lost or "1"), int(new), int(gained or "1")
+
+
 def added_lines(base: str, sha: str) -> tuple[dict[str, set[int]], dict[str, list[str]]]:
     diff = run(["git", "diff", "-U0", base, sha])
     added: dict[str, set[int]] = {}
@@ -385,10 +397,7 @@ def added_lines(base: str, sha: str) -> tuple[dict[str, set[int]], dict[str, lis
                 added.setdefault(path, set())
                 text.setdefault(path, [])
         elif path and line.startswith("@@"):
-            found = HUNK.match(line)
-            if found is None:
-                raise RuntimeError(f"git diff printed {line!r}, a place judge_run.py does not read")
-            start, count = int(found.group(1)), int(found.group(2) or "1")
+            _, _, start, count = hunk(line)
             added[path].update(range(start, start + count))
         elif path and line.startswith("+"):
             text[path].append(line[1:])
@@ -518,16 +527,16 @@ class Push:
             self.sources[path] = run(["git", "show", f"{self.sha}:{path}"])
         return self.sources[path]
 
+    def holds(self, path: str, number: int, signature: str) -> bool:
+        found = enclosing_function(self.source(path), number)
+        if found is None:
+            name = re.compile(rf"\b{re.escape(bare_name(signature))}\s*\(")
+            return encloses(self.source(path), number, name)
+        return bool(found and re.search(rf"(?:^|::|\s){re.escape(found)}\s*[<(]", signature))
+
     def gap_file(self, number: int, signature: str) -> str | None:
-        pattern = re.compile(rf"\b{re.escape(bare_name(signature))}\s*\(")
         for path, numbers in self.added.items():
-            if number not in numbers or not measured(path):
-                continue
-            found = enclosing_function(self.source(path), number)
-            if found is None:
-                if encloses(self.source(path), number, pattern):
-                    return path
-            elif found and re.search(rf"(?:^|::|\s){re.escape(found)}\s*[<(]", signature):
+            if number in numbers and measured(path) and self.holds(path, number, signature):
                 return path
         return None
 
@@ -536,17 +545,114 @@ class Push:
         return any(pattern.search("\n".join(lines)) for lines in self.text.values())
 
 
-def coverage_findings(push: Push, gate: str, reports: Iterable[Report]) -> list[str]:
-    findings = []
+@dataclass(frozen=True)
+class Gap:
+    gate: str
+    said: str
+    function: str
+    path: str | None
+    line: int | None
+    sha: str
+    charged: str
+
+    def __str__(self) -> str:
+        return f"{self.gate}: {self.said}" + (f" [{self.path}]" if self.path else "")
+
+
+def new_gaps(push: Push, gate: str, reports: Iterable[Report]) -> list[Gap]:
+    found = []
     for report in reports:
         if report.line is None:
-            if push.adds_function(bare_name(report.function)):
-                findings.append(f"{gate}: {report.said}")
+            path, added = None, push.adds_function(bare_name(report.function))
+        else:
+            path = push.gap_file(report.line, report.function)
+            added = path is not None
+        if added:
+            found.append(
+                Gap(gate, report.said, report.function, path, report.line, push.sha, push.sha)
+            )
+    return found
+
+
+def moved_path(path: str, older: str, newer: str) -> str | None:
+    for line in run(
+        ["git", "diff", "--name-status", "--find-renames", older, newer]
+    ).splitlines():
+        status, old, *new = line.split("\t")
+        if old == path:
+            return None if status == "D" else [path, *new][-1]
+    return path
+
+
+def moved_line(number: int, older: str, newer: str) -> int | None:
+    shift = 0
+    for line in run(["git", "diff", "-U0", older, newer]).splitlines():
+        if not line.startswith("@@"):
             continue
-        path = push.gap_file(report.line, report.function)
-        if path:
-            findings.append(f"{gate}: {report.said} [{path}]")
-    return findings
+        start, lost, _, gained = hunk(line)
+        if number < start + max(lost, 1):
+            return None if lost and number >= start else number + shift
+        shift += gained - lost
+    return number + shift
+
+
+def kind(report: Report | Gap) -> str:
+    return PLACE.sub(r"\1", report.said.replace(report.function, "", 1))
+
+
+def place_at(gap: Gap, sha: str) -> tuple[str | None, int | None] | None:
+    if gap.path is None or gap.line is None:
+        return None, None
+    path = moved_path(gap.path, gap.sha, sha)
+    line = moved_line(gap.line, f"{gap.sha}:{gap.path}", f"{sha}:{path}") if path else None
+    return (path, line) if line else None
+
+
+def still_reported(push: Push, gap: Gap, reports: Iterable[Report]) -> Gap | None:
+    place = place_at(gap, push.sha)
+    if place is None:
+        return None
+    path, line = place
+    for report in reports:
+        if report.line != line or kind(report) != kind(gap):
+            continue
+        if report.function == gap.function or (
+            path and line and push.holds(path, line, report.function)
+        ):
+            return replace(
+                gap, said=report.said, function=report.function, path=path, line=line, sha=push.sha
+            )
+    return None
+
+
+@dataclass
+class Record:
+    sha: str | None = None
+    gaps: list[Gap] = field(default_factory=list)
+
+
+def record_path() -> Path:
+    folder = run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"])
+    return Path(folder.strip()) / RECORD
+
+
+def read_record(path: Path) -> Record:
+    try:
+        held = json.loads(path.read_text())
+        return Record(held["sha"], [Gap(**gap) for gap in held["gaps"]])
+    except FileNotFoundError:
+        return Record()
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise RuntimeError(
+            f"{path}, the record of what earlier pushes were judged red for, cannot be read"
+            f" ({type(error).__name__}: {error}); mend it by hand, then judge again"
+        ) from error
+
+
+def write_record(path: Path, record: Record) -> None:
+    partial = path.with_name(f"{path.name}.partial")
+    partial.write_text(json.dumps(asdict(record), indent=2) + "\n")
+    partial.replace(path)
 
 
 @dataclass
@@ -564,7 +670,7 @@ class Watch:
         self.known: set[str] | None = None
         self.reported: set[int] = set()
         self.ended = Endings()
-        self.tests: dict[str, str] = {}
+        self.endings: dict[str, str] = {}
         self.decider: Job | None = None
 
     def judge(self, run_id: int, job: Job) -> None:
@@ -606,10 +712,16 @@ class Watch:
     def note(self, job: Job) -> None:
         if job["status"] != "completed":
             return
-        if TEST_JOB.match(job["name"]) or job["name"].startswith(SCRIPT_TEST_PREFIX):
-            self.tests[job["name"]] = job["conclusion"]
-        elif job["name"] == SCRIPT_DECIDER:
+        self.endings[job["name"]] = job["conclusion"]
+        if job["name"] == SCRIPT_DECIDER:
             self.decider = job
+
+    def tests(self) -> dict[str, str]:
+        return {
+            name: ending
+            for name, ending in self.endings.items()
+            if TEST_JOB.match(name) or name.startswith(SCRIPT_TEST_PREFIX)
+        }
 
     def script_verdicts(self) -> dict[str, str]:
         if self.decider is None or self.decider["conclusion"] != "success":
@@ -619,36 +731,69 @@ class Watch:
 
     def unpassed_tests(self) -> list[str]:
         verdicts = self.script_verdicts()
-        return sorted(name for name, conclusion in self.tests.items()
+        return sorted(name for name, conclusion in self.tests().items()
                       if conclusion != "success" and name not in self.ended.failed
                       and verdicts.get(name, "untested") == "untested")
 
     def skipped_behind_allowed(self, unpassed: Iterable[str]) -> bool:
         return (bool(self.ended.excused or self.ended.coverage)
                 and all(name in ALLOWED_TO_FAIL for name in self.ended.excused)
-                and all(self.tests[name] == "skipped" for name in unpassed))
+                and all(self.endings[name] == "skipped" for name in unpassed))
 
 
-def verdict(
-    sha: str, runs: Iterable[Run], watch: Watch, findings: Sequence[str], own: Sequence[str]
-) -> int:
+@dataclass
+class Coverage:
+    new: list[Gap] = field(default_factory=list)
+    carried: list[Gap] = field(default_factory=list)
+    own: list[str] = field(default_factory=list)
+
+
+def judge_coverage(
+    slug: str, sha: str, watch: Watch, earlier: Iterable[Run], charged: Iterable[Gap]
+) -> Coverage:
+    result = Coverage(
+        carried=[gap for gap in charged if watch.endings.get(gap.gate) != "success"]
+    )
+    if not watch.ended.coverage:
+        return result
+    push = Push(sha, coverage_base(slug, sha, earlier))
+    for job in watch.ended.coverage:
+        reports, own = gate_reports(slug, job)
+        result.own += own
+        if not own:
+            held = [
+                still_reported(push, gap, reports) if gap.gate == job["name"] else gap
+                for gap in result.carried
+            ]
+            result.carried = [gap for gap in held if gap]
+        known = {str(gap) for gap in result.carried}
+        result.new += [gap for gap in new_gaps(push, job["name"], reports) if str(gap) not in known]
+    return result
+
+
+def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> int:
     run_ids = ", ".join(str(entry["databaseId"]) for entry in runs)
-    for line in findings:
-        say(f"COVERAGE GAP ON A LINE THIS PUSH ADDED: {line}")
-    for line in own:
+    place = f"runs {run_ids}" if run_ids else "no run"
+    for gap in coverage.new:
+        say(f"COVERAGE GAP ON A LINE THIS PUSH ADDED: {gap}")
+    for gap in coverage.carried:
+        unseen = "" if gap.sha == sha else "; these runs did not measure it again"
+        say(f"COVERAGE GAP STILL OPEN, FIRST CHARGED TO {gap.charged}: {gap}{unseen}")
+    for line in coverage.own:
         say(f"COVERAGE TIER CHECK FAILED: {line}")
     if watch.ended.cancelled and not watch.ended.failed:
         say(
-            f"VERDICT: SUPERSEDED (runs {run_ids}): a newer push cancelled"
+            f"VERDICT: SUPERSEDED ({place}): a newer push cancelled"
             f" {len(watch.ended.cancelled)} job(s); judge that push's runs."
         )
-        return 3
-    if watch.ended.failed or findings or own:
-        say(f"VERDICT: RED (runs {run_ids})")
+        return SUPERSEDED
+    if watch.ended.failed or coverage.new or coverage.carried or coverage.own:
+        say(f"VERDICT: RED ({place})")
         say(
             "Next: read each failing test's expected and actual values above, trace each through"
-            " the code to the line that produced the actual value, and fix them all in a push of"
-            " its own before any other work. Every issue this push meant to finish stays open."
+            " the code to the line that produced the actual value, and fix them all, with every"
+            " coverage gap above whichever push it was charged to, in a push of its own before any"
+            " other work. Every issue this push meant to finish stays open."
         )
         return 1
     unpassed = watch.unpassed_tests()
@@ -658,7 +803,9 @@ def verdict(
         allowed = [job["name"] for job in watch.ended.coverage] + watch.ended.excused
         say(f"{len(unpassed)} test job(s) were skipped behind only the jobs allowed to fail "
             f"({', '.join(allowed)}), which counts as a success.")
-    say(f"VERDICT: CLEAN (runs {run_ids})")
+    say(f"VERDICT: CLEAN ({place})")
+    if not run_ids:
+        return 0
     say(
         "Next, for each issue this push finished: check that every test it lists is in the tree at"
         f" {sha} under its plain name; rewrite its body, ticking each case and saying what the fix"
@@ -672,7 +819,7 @@ def untested(run_ids: str, watch: Watch, unpassed: Sequence[str]) -> int:
     excused = watch.ended.excused + [job["name"] for job in watch.ended.coverage]
     say(f"{len(unpassed)} test job(s) did not pass, every one listed:")
     for name in unpassed:
-        say(f"  {watch.tests[name]}: {name}")
+        say(f"  {watch.endings[name]}: {name}")
     say(f"Excused failures they waited behind: {', '.join(excused) or 'none'}")
     say(f"VERDICT: TESTS DID NOT PASS (runs {run_ids})")
     say(
@@ -723,37 +870,33 @@ def follow(sha: str, watch: Watch, runs: list[Run], whole: bool) -> list[Run] | 
         time.sleep(POLL_SECONDS)
 
 
-def coverage_problems(
-    slug: str, sha: str, gates: Sequence[Job], earlier: Iterable[Run]
-) -> tuple[list[str], list[str]]:
-    findings, own = [], []
-    if gates:
-        push = Push(sha, coverage_base(slug, sha, earlier))
-        for job in gates:
-            reports, failed_checks = gate_reports(slug, job)
-            findings += coverage_findings(push, job["name"], reports)
-            own += failed_checks
-    return findings, own
-
-
 def judge(sha: str, whole: bool) -> int:
+    place = record_path()
+    read_record(place)
     slug = run(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).strip()
     say(f"Watching the runs of {sha}.")
     expected = watching(sha)
     runs, missing = wait_for_runs(sha, expected)
     if missing:
         return no_run(sha, expected, missing)
-    if not runs:
-        say("No workflow watches a file this push changed, and none started within five minutes.")
-        say("VERDICT: CLEAN (no run)")
-        return 0
-    earlier = earlier_runs(sha)
+    earlier = earlier_runs(sha) if runs else []
     watch = Watch(slug, lambda: preexisting(slug, earlier))
-    finished = follow(sha, watch, runs, whole)
-    if finished is None:
-        return early_red(sha, watch)
-    findings, own = coverage_problems(slug, sha, watch.ended.coverage, earlier)
-    return verdict(sha, finished, watch, findings, own)
+    if runs:
+        finished = follow(sha, watch, runs, whole)
+        if finished is None:
+            return early_red(sha, watch)
+        runs = finished
+    else:
+        say("No workflow watches a file this push changed, and none started within five minutes.")
+    record = read_record(place)
+    later = record.sha not in (None, sha) and is_ancestor(sha, str(record.sha))
+    if later:
+        say(f"The later push {record.sha} is judged already, so {place} stays as it is.")
+    coverage = judge_coverage(slug, sha, watch, earlier, [] if later else record.gaps)
+    code = verdict(sha, runs, watch, coverage)
+    if code != SUPERSEDED and not later:
+        write_record(place, Record(sha, coverage.new + coverage.carried))
+    return code
 
 
 def main() -> int:

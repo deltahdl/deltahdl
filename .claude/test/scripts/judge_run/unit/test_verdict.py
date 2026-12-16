@@ -1,4 +1,5 @@
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
@@ -10,7 +11,10 @@ SHA = "a" * 40
 UNIT = judge_run.TIERS[0]
 EXCUSED = "assert-cpp-definition-is-used-src"
 TEST = "run-unit-tests-for-coverage"
-RUNS = [{"databaseId": 7}, {"databaseId": 8}]
+RUNS = ({"databaseId": 7}, {"databaseId": 8})
+FIRST = "b" * 40
+LEFT_OUT = judge_run.Gap(UNIT, "left out", "Area()", None, None, SHA, FIRST)
+GAP = judge_run.Gap(UNIT, "a gap", "Area()", "src/box.cpp", 8, SHA, FIRST)
 
 
 @pytest.fixture(name="watched")
@@ -48,13 +52,13 @@ def fixture_judged(
 ) -> Callable[..., tuple[int, str]]:
     def give(
         *names_and_endings: tuple[str, str],
-        findings: Sequence[str] = (),
-        own: Sequence[str] = (),
+        coverage: judge_run.Coverage | None = None,
+        runs: Sequence[dict[str, int]] = RUNS,
         **options: Any,
     ) -> tuple[int, str]:
         watch = watched(*names_and_endings, **options).watch
         capsys.readouterr()
-        code = judge_run.verdict(SHA, RUNS, watch, findings, own)
+        code = judge_run.verdict(SHA, runs, watch, coverage or judge_run.Coverage())
         return code, capsys.readouterr().out
 
     return give
@@ -156,11 +160,11 @@ def test_what_already_fails_on_main_is_looked_up_at_most_once(
 def test_a_job_is_known_for_a_test_job_by_its_name(
     watched: Callable[..., SimpleNamespace], name: str, is_test: bool
 ) -> None:
-    assert watched((name, "skipped")).watch.tests == ({name: "skipped"} if is_test else {})
+    assert watched((name, "skipped")).watch.tests() == ({name: "skipped"} if is_test else {})
 
 
 def test_a_test_job_still_running_is_not_counted(watched: Callable[..., SimpleNamespace]) -> None:
-    assert watched((TEST, None)).watch.tests == {}
+    assert watched((TEST, None)).watch.tests() == {}
 
 
 @pytest.mark.parametrize(
@@ -230,8 +234,25 @@ CASES: list[tuple[list[tuple[str, str]], dict[str, Any], int, str]] = [
     ([(EXCUSED, "failure"), (TEST, "neutral")], {}, 4, "VERDICT: TESTS DID NOT PASS (runs 7, 8)"),
     ([("build", "failure"), (TEST, "skipped")], {}, 1, "VERDICT: RED (runs 7, 8)"),
     ([("build", "failure"), ("b", "cancelled")], {}, 1, "VERDICT: RED (runs 7, 8)"),
-    ([(UNIT, "failure")], {"findings": ["a gap"]}, 1, "VERDICT: RED (runs 7, 8)"),
-    ([(UNIT, "failure")], {"own": ["a reason"]}, 1, "VERDICT: RED (runs 7, 8)"),
+    (
+        [(UNIT, "failure")],
+        {"coverage": judge_run.Coverage(new=[GAP])},
+        1,
+        "VERDICT: RED (runs 7, 8)",
+    ),
+    (
+        [(UNIT, "failure")],
+        {"coverage": judge_run.Coverage(own=["a reason"])},
+        1,
+        "VERDICT: RED (runs 7, 8)",
+    ),
+    (
+        [(TEST, "success")],
+        {"coverage": judge_run.Coverage(carried=[GAP])},
+        1,
+        "VERDICT: RED (runs 7, 8)",
+    ),
+    ([], {"coverage": judge_run.Coverage(carried=[GAP]), "runs": []}, 1, "VERDICT: RED (no run)"),
     (
         [("build", "cancelled"), (TEST, "cancelled")],
         {},
@@ -269,16 +290,40 @@ def test_only_a_clean_run_says_to_close_issues(
 
 
 @pytest.mark.parametrize(
-    ("options", "expected"),
+    ("coverage", "expected"),
     [
-        ({"findings": ["a gap"]}, "COVERAGE GAP ON A LINE THIS PUSH ADDED: a gap"),
-        ({"own": ["a reason"]}, "COVERAGE TIER CHECK FAILED: a reason"),
+        (
+            judge_run.Coverage(new=[GAP]),
+            f"COVERAGE GAP ON A LINE THIS PUSH ADDED: {UNIT}: a gap [src/box.cpp]",
+        ),
+        (
+            judge_run.Coverage(new=[LEFT_OUT]),
+            f"COVERAGE GAP ON A LINE THIS PUSH ADDED: {UNIT}: left out",
+        ),
+        (judge_run.Coverage(own=["a reason"]), "COVERAGE TIER CHECK FAILED: a reason"),
+        (
+            judge_run.Coverage(carried=[GAP]),
+            f"COVERAGE GAP STILL OPEN, FIRST CHARGED TO {FIRST}: {UNIT}: a gap [src/box.cpp]",
+        ),
+        (
+            judge_run.Coverage(carried=[replace(GAP, sha=FIRST)]),
+            (
+                f"COVERAGE GAP STILL OPEN, FIRST CHARGED TO {FIRST}: {UNIT}: a gap [src/box.cpp];"
+                " these runs did not measure it again"
+            ),
+        ),
     ],
 )
 def test_what_is_wrong_with_the_coverage_is_printed(
-    judged: Callable[..., tuple[int, str]], options: dict[str, Any], expected: str
+    judged: Callable[..., tuple[int, str]], coverage: judge_run.Coverage, expected: str
 ) -> None:
-    assert expected in judged((UNIT, "failure"), **options)[1].splitlines()
+    assert expected in judged((UNIT, "failure"), coverage=coverage)[1].splitlines()
+
+
+def test_a_push_that_started_no_run_names_no_run_to_close_an_issue_on(
+    judged: Callable[..., tuple[int, str]],
+) -> None:
+    assert judged(runs=[]) == (0, "VERDICT: CLEAN (no run)\n")
 
 
 def test_tests_skipped_behind_an_allowed_failure_are_counted_beside_it(

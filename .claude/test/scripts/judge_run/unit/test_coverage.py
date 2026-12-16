@@ -370,24 +370,25 @@ def test_a_gate_that_fails_for_anything_but_a_gap_says_what_it_failed_for(
 
 
 @pytest.mark.parametrize(
-    ("said", "function", "line", "expected"),
+    ("function", "line", "path", "added"),
     [
-        ("a gap", "delta::Count(int)", 7, []),
-        ("a gap", "Added(int)", 3, ["gate: a gap [b.h]"]),
-        ("left out", "Added(int)", None, ["gate: left out"]),
-        ("left out", "Count(int)", None, []),
+        ("delta::Count(int)", 7, None, False),
+        ("Added(int)", 3, "b.h", True),
+        ("Added(int)", None, None, True),
+        ("Count(int)", None, None, False),
     ],
 )
-def test_a_gap_is_reported_when_it_is_on_what_the_push_added(
+def test_a_gap_is_charged_to_the_push_when_it_is_on_what_the_push_added(
     diffed: Callable[..., tuple[judge_run.Push, list[list[str]]]],
-    said: str,
     function: str,
     line: int | None,
-    expected: list[str],
+    path: str | None,
+    added: bool,
 ) -> None:
     push = diffed(source="int Added(\n    int a) {\n  a;\n}\n")[0]
-    report = judge_run.Report(said, function, line)
-    assert judge_run.coverage_findings(push, "gate", [report]) == expected
+    report = judge_run.Report("a gap", function, line)
+    charged = judge_run.Gap("gate", "a gap", function, path, line, SHA, SHA)
+    assert judge_run.new_gaps(push, "gate", [report]) == ([charged] if added else [])
 
 
 @pytest.mark.parametrize(("runs", "expected"), [

@@ -75,3 +75,37 @@ def test_an_answer_from_github_that_cannot_be_read_gives_no_verdict(
         (result.code, "VERDICT" in "\n".join(result.out), "printed what is not JSON" in result.err)
         == (1, False, True)
     )
+
+
+@pytest.fixture(name="gap_everywhere")
+def fixture_gap_everywhere(
+    github: Callable[..., None],
+    job: Callable[..., dict[str, Any]],
+    ci_run: Callable[..., dict[str, Any]],
+) -> str:
+    gap = "line 8 of delta::Box::Area() const is reached by no unit test"
+    github(
+        [[ci_run(conclusion="failure")]],
+        {7: [job("assert-coverage-unit-tests", "failure", 3)]},
+        {3: [f"##[error]{gap}"]},
+    )
+    return gap
+
+
+def test_a_gap_charged_by_one_run_of_the_program_is_held_by_the_next(
+    start: Callable[..., SimpleNamespace],
+    gap_everywhere: str,
+    push: Callable[[dict[str, str]], str],
+    pushed: str,
+) -> None:
+    start("judge_run.py", pushed)
+    result = start("judge_run.py", push({"src/other.cpp": "int Other();\n"}))
+    assert (result.code, [line for line in result.out if gap_everywhere in line]) == (
+        1,
+        [
+            (
+                f"COVERAGE GAP STILL OPEN, FIRST CHARGED TO {pushed}: assert-coverage-unit-tests:"
+                f" {gap_everywhere} [src/box.cpp]"
+            )
+        ],
+    )
