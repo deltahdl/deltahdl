@@ -1062,74 +1062,6 @@ jobs:
           --search-in ${{ github.workspace }}/test/lib/python/
           --search-in ${{ github.workspace }}/test/scripts/
           ${{ github.workspace }}/scripts/
-  assert-python-tests-are-in-their-tier:
-    env:
-      PYTHONPATH: .:scripts
-      TIER: ${{ matrix.tier }}
-    name: assert-python-${{ matrix.tier }}-tests-are-${{ matrix.tier }}-tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install the newest Python
-        uses: actions/setup-python@v7
-        with:
-          check-latest: true
-          python-version: '3.x'
-      - name: Restore pip cache
-        uses: actions/cache@v6
-        with:
-          key: >-
-            pip-${{ github.job }}-${{
-            hashFiles('.github/workflows/deltahdl.yml') }}
-          path: ~/.cache/pip
-          restore-keys: |
-            pip-${{ github.job }}-
-      - name: Install pytest
-        run: pip install pytest
-      - name: Install strace
-        uses: ./.github/actions/install-homebrew-formulae
-        with:
-          formulae: strace
-      - name: Prove the trace sees a file, a path, a program, a library and a socket
-        run: |
-          filter=$(python3 -m assert_tests_are_in_their_tier filter)
-          proof=test/scripts/assert_tests_are_in_their_tier/outside_use_proof.py
-          strace -f -qq --seccomp-bpf -s 65536 -e signal=none \
-            -e trace="$filter" -o "$RUNNER_TEMP/proof.trace" \
-            python3 -m assert_tests_are_in_their_tier.pytest_with_case_markers \
-            "$proof" -v --junit-xml="$RUNNER_TEMP/proof.xml"
-          for tier in proof integration; do
-            python3 -m assert_tests_are_in_their_tier "$tier" "$proof" \
-              "$RUNNER_TEMP/proof.xml" < "$RUNNER_TEMP/proof.trace"
-          done
-      - name: Trace every case of the tier's tests
-        run: |
-          filter=$(python3 -m assert_tests_are_in_their_tier filter)
-          shopt -s nullglob
-          directories=(test/lib/python/*/"$TIER" test/scripts/*/"$TIER")
-          if [ "${#directories[@]}" -eq 0 ]; then
-            echo "::error::no Python module has a $TIER directory"
-            exit 1
-          fi
-          failed=0
-          for tests in "${directories[@]}"; do
-            if ! strace -f -qq --seccomp-bpf -s 65536 -e signal=none \
-              -e trace="$filter" -o "$RUNNER_TEMP/tests.trace" \
-              python3 -m assert_tests_are_in_their_tier.pytest_with_case_markers \
-              "$tests" -v --junit-xml="$RUNNER_TEMP/tests.xml"; then
-              echo "::error file=$tests::the tests failed under the trace"
-              failed=1
-            fi
-            python3 -m assert_tests_are_in_their_tier "$TIER" "$tests" \
-              "$RUNNER_TEMP/tests.xml" < "$RUNNER_TEMP/tests.trace" || failed=1
-          done
-          exit "$failed"
-    strategy:
-      fail-fast: false
-      matrix:
-        tier:
-          - unit
-          - integration
   assert-subclause-citations:
     runs-on: ubuntu-latest
     steps:
@@ -1982,10 +1914,13 @@ jobs:
         name: Find the scripts whose tests have not passed on their current code
         run: |
           set -euo pipefail
-          shared_by_lib_tests='.github/actions/test-python-package/ scripts/assert_python_coverage_of_each_tier/ lib/__init__.py lib/python/__init__.py test/lib/python/conftest.py'
-          shared_by_script_tests='.github/actions/test-python-package/ scripts/assert_python_coverage_of_each_tier/ lib/__init__.py lib/python/__init__.py lib/python/test_utils/ test/scripts/__init__.py test/scripts/conftest.py'
+          tier_check='.github/actions/install-homebrew-formulae/ scripts/assert_tests_are_in_their_tier/ lib/python/run_tests_common/ lib/python/test_utils/ test/scripts/__init__.py test/scripts/conftest.py test/scripts/assert_tests_are_in_their_tier/__init__.py test/scripts/assert_tests_are_in_their_tier/conftest.py test/scripts/assert_tests_are_in_their_tier/outside_use_proof.py'
+          shared_by_script_tests=".github/actions/test-python-package/ scripts/assert_python_coverage_of_each_tier/ lib/__init__.py lib/python/__init__.py $tier_check"
+          shared_by_lib_tests="$shared_by_script_tests test/lib/python/conftest.py"
           untested_code=' '
+          listed=' '
           while read -r name code others; do
+            listed="$listed$others "
             case "$code" in
               lib/python/*) shared=$shared_by_lib_tests ;;
               scripts/*) shared=$shared_by_script_tests ;;
@@ -2029,13 +1964,20 @@ jobs:
           assert-python-coverage-of-each-tier scripts/assert_python_coverage_of_each_tier/ test/scripts/assert_python_coverage_of_each_tier/
           lib-run-tests-common lib/python/run_tests_common/ test/lib/python/run_tests_common/
           lib-test-utils lib/python/test_utils/ test/lib/python/test_utils/
+          assert-tests-are-in-their-tier scripts/assert_tests_are_in_their_tier/ lib/python/run_tests_common/ test/scripts/assert_tests_are_in_their_tier/
           assert-coverage-of-each-tier scripts/assert_coverage_of_each_tier/ test/scripts/assert_coverage_of_each_tier/
           assert-no-duplicate-type-definitions scripts/assert_no_duplicate_type_definitions/ test/scripts/assert_no_duplicate_type_definitions/
           assert-subclause-citations scripts/assert_subclause_citations/ test/scripts/assert_subclause_citations/
-          assert-tests-are-in-their-tier scripts/assert_tests_are_in_their_tier/ lib/python/run_tests_common/ test/scripts/assert_tests_are_in_their_tier/
           run-supplemental-e2e-tests scripts/run_supplemental_e2e_tests/ lib/python/run_tests_common/ test/scripts/run_supplemental_e2e_tests/
           run-sv-tests scripts/run_sv_tests/ lib/python/run_tests_common/ test/scripts/run_sv_tests/
           SCRIPTS
+          unlisted=$(git ls-files -- test/lib/python/*/unit test/lib/python/*/integration test/scripts/*/unit test/scripts/*/integration \
+            | sed -E 's#/(unit|integration)/.*#/#' | sort -u \
+            | while read -r tests; do [[ "$listed" == *" $tests "* ]] || echo "$tests"; done)
+          for tests in $unlisted; do
+            echo "::error file=$tests::no test- job runs the tests of $tests; add one, and a line for it to the list in this step"
+          done
+          [ -z "$unlisted" ]
   link-libdeltahdl-for-coverage:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -2704,7 +2646,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests under a 100% coverage gate and record the pass
+      - name: Run the tests, check the coverage and the tier of each, and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: assert_coverage_of_each_tier
@@ -2725,7 +2667,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests under a 100% coverage gate and record the pass
+      - name: Run the tests, check the coverage and the tier of each, and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: assert_no_duplicate_type_definitions
@@ -2746,7 +2688,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests under a 100% coverage gate and record the pass
+      - name: Run the tests, check the coverage and the tier of each, and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: assert_python_coverage_of_each_tier
@@ -2767,7 +2709,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests under a 100% coverage gate and record the pass
+      - name: Run the tests, check the coverage and the tier of each, and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: assert_subclause_citations
@@ -2788,7 +2730,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests under a 100% coverage gate and record the pass
+      - name: Run the tests, check the coverage and the tier of each, and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: assert_tests_are_in_their_tier
@@ -2809,7 +2751,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests under a 100% coverage gate and record the pass
+      - name: Run the tests, check the coverage and the tier of each, and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: lib.python.run_tests_common
@@ -2830,7 +2772,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests under a 100% coverage gate and record the pass
+      - name: Run the tests, check the coverage and the tier of each, and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: lib.python.test_utils
@@ -2851,7 +2793,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests under a 100% coverage gate and record the pass
+      - name: Run the tests, check the coverage and the tier of each, and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: run_supplemental_e2e_tests
@@ -2872,7 +2814,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests under a 100% coverage gate and record the pass
+      - name: Run the tests, check the coverage and the tier of each, and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: run_sv_tests
