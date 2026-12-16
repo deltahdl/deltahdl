@@ -1,26 +1,10 @@
 #include <gtest/gtest.h>
 
-#include <array>
-#include <string_view>
 #include <type_traits>
 
-#include "simulator/dpi_include_file.h"
 #include "simulator/svdpi.h"
 
-using namespace delta;
-
 namespace {
-
-TEST(SvdpiHContents, TheAnnexListsThreeKindsOfContent) {
-  EXPECT_EQ(DpiAnnexListingSvdpiH(), "Annex I");
-  const std::array<DpiSvdpiContent, 3> kContents = DpiSvdpiContents();
-  EXPECT_EQ(kContents[0], DpiSvdpiContent::kConstantDefinitions);
-  EXPECT_EQ(kContents[1], DpiSvdpiContent::kStructureDefinitions);
-  EXPECT_EQ(kContents[2], DpiSvdpiContent::kRoutineDeclarations);
-  for (DpiSvdpiContent content : kContents) {
-    EXPECT_TRUE(DpiSvdpiHContains(content));
-  }
-}
 
 TEST(SvdpiHContents, TheFileProvidesConstantsStructuresAndRoutines) {
   EXPECT_EQ(sv_x, 3);

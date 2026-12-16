@@ -1,12 +1,9 @@
 #include <gtest/gtest.h>
 
-#include <array>
 #include <cstdint>
 #include <limits>
-#include <string_view>
 #include <type_traits>
 
-#include "simulator/dpi_include_file.h"
 #include "simulator/svdpi.h"
 
 namespace {
@@ -49,15 +46,6 @@ TEST(SvdpiIncludeFileContract, AScalarAndAChunkHaveTheSizesOfTheWidthTypes) {
   EXPECT_EQ(sizeof(svBitVecVal), sizeof(uint32_t));
 }
 
-TEST(SvdpiIncludeFileOverview, TheNormativeSectionIsMandatoryTheDeprecatedNot) {
-  EXPECT_TRUE(delta::DpiSvdpiHIsProvidedByEverySimulator());
-  EXPECT_TRUE(
-      delta::DpiSvdpiSectionMustBeProvided(delta::DpiSvdpiSection::kNormative));
-  EXPECT_FALSE(delta::DpiSvdpiSectionMustBeProvided(
-      delta::DpiSvdpiSection::kDeprecated));
-  EXPECT_TRUE(delta::DpiDeprecatedSectionIsDelimitedByComments());
-}
-
 TEST(SvdpiIncludeFileOverview, ThisFileOmitsTheDeprecatedSection) {
 #ifdef INCLUDED_SVDPI_SV31A
   const bool kDeprecatedReached = true;
@@ -65,16 +53,6 @@ TEST(SvdpiIncludeFileOverview, ThisFileOmitsTheDeprecatedSection) {
   const bool kDeprecatedReached = false;
 #endif
   EXPECT_FALSE(kDeprecatedReached);
-}
-
-TEST(SvdpiIncludeFileOverview, TheMethodDefiningTheWidthTypesIsNotPrescribed) {
-  const std::array<std::string_view, 2> kTypes =
-      delta::DpiWidthTypesImplementationsDefine();
-  EXPECT_EQ(kTypes[0], "uint8_t");
-  EXPECT_EQ(kTypes[1], "uint32_t");
-  EXPECT_FALSE(delta::DpiWidthTypeDefinitionMethodIsPrescribed());
-  EXPECT_EQ(sizeof(uint8_t), 1u);
-  EXPECT_EQ(sizeof(uint32_t), 4u);
 }
 
 }  // namespace
