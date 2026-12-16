@@ -292,17 +292,20 @@ class Elaborator : public ElaboratorClassRules {
   void ElaborateNettypeDecl(ModuleItem* item, RtlirModule* mod);
   void RegisterNettypeResolutionAndCanonical(const ModuleItem* item);
   void CheckNettypeResolutionFunction(const ModuleItem* item,
-                                      const SubroutineNameScope& where);
+                                      const SubroutineNameScope& where,
+                                      const ScopeMap& constants);
   void CheckUnitAndPackageNettypeResolutions();
   std::string_view HomePackageOf(const ModuleItem* item) const;
   DataType InHomePackage(const DataType& type, std::string_view home) const;
   bool ResolutionTypesMatch(const UnpackedArrayType& nettype,
-                            const UnpackedArrayType& written) const;
+                            const UnpackedArrayType& written,
+                            const ScopeMap& constants) const;
   UnpackedArrayType FunctionSideType(
       const DataType& written, std::vector<Expr*> dims,
       const NettypeResolutionTarget& target) const;
   NettypeResolutionSig ResolutionSignature(
-      const ModuleItem& item, const NettypeResolutionTarget& target) const;
+      const ModuleItem& item, const NettypeResolutionTarget& target,
+      const ScopeMap& constants) const;
 
   void ElaborateItems(const ModuleDecl* decl, RtlirModule* mod);
   void ElaborateItemsInOrder(const ModuleDecl* decl, RtlirModule* mod);

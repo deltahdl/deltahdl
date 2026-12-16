@@ -609,7 +609,8 @@ void Elaborator::ElaborateNettypeDecl(ModuleItem* item, RtlirModule* mod) {
   RegisterNettypeResolutionAndCanonical(item);
 
   if (!item->nettype_resolve_func.empty()) {
-    CheckNettypeResolutionFunction(item, ModuleSubroutineNameScope());
+    CheckNettypeResolutionFunction(item, ModuleSubroutineNameScope(),
+                                   BuildParamScope(mod));
   }
 }
 

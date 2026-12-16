@@ -225,4 +225,101 @@ TEST(NettypeResolutionTypes, AClassMethodsTypesAreSeenFromItsClass) {
                             LineHolding(kSrc, "nettype"), "6.6.7"));
 }
 
+constexpr const char* kBoundScopes[] = {
+    "module m #(parameter int N = N0, parameter int M = M0);\nBODYendmodule\n",
+    "module m;\n  parameter int N = N0, M = M0;\nBODYendmodule\n",
+    "module m;\n  localparam int N = N0, M = M0;\nBODYendmodule\n",
+    "interface m;\n  localparam int N = N0, M = M0;\nBODYendinterface\n"
+    "module t;\n  m u();\nendmodule\n",
+    "module m #(parameter int N = 9, parameter int M = 9);\nBODYendmodule\n"
+    "module t;\n  m #(.N(N0), .M(M0)) u();\nendmodule\n",
+    "module m #(parameter int N = 8, parameter int M = 9);\nBODYendmodule\n"
+    "module t;\n  m #(N0, M0) u();\nendmodule\n",
+    "module m #(parameter int N = 8, parameter int M = 9);\nBODYendmodule\n"
+    "module t;\n  m u();\n  defparam u.N = N0, u.M = M0;\nendmodule\n",
+    "module m #(parameter int N = 9, parameter int M = 9);\nBODYendmodule\n"
+    "module t;\n  m u();\n  defparam u.N = N0, u.M = M0;\nendmodule\n",
+    "parameter int N = N0, M = M0;\nmodule m;\nBODYendmodule\n",
+    "parameter int N = N0, M = M0;\nBODYmodule m;\nendmodule\n",
+    "package pk;\n  parameter int N = N0, M = M0;\nendpackage\n"
+    "module m;\n  import pk::*;\nBODYendmodule\n",
+    "package pk;\n  parameter int N = N0, M = M0;\nBODYendpackage\n"
+    "module m;\nendmodule\n"};
+
+constexpr const char* kBoundTypes[] = {
+    "  typedef int A [N];\n  typedef int B [M];\n",
+    "  typedef int A [N:1];\n  typedef int B [M:1];\n",
+    "  typedef int A [4][N];\n  typedef int B [4][M];\n",
+    "  typedef logic [N-1:0] A;\n  typedef logic [M-1:0] B;\n",
+    "  typedef logic [N-1:0] A [3];\n  typedef logic [M-1:0] B [3];\n"};
+
+void ReplaceAll(std::string& text, const std::string& from,
+                const std::string& to) {
+  for (auto at = text.find(from); at != std::string::npos;
+       at = text.find(from, at + to.size()))
+    text.replace(at, from.size(), to);
+}
+
+std::string BoundSource(const char* scope, const std::string& body, int n,
+                        int m) {
+  std::string src = scope;
+  ReplaceAll(src, "N0", std::to_string(n));
+  ReplaceAll(src, "M0", std::to_string(m));
+  ReplaceAll(src, "BODY", body);
+  return src;
+}
+
+std::string BoundBody(const char* types, const std::string& return_type,
+                      const std::string& element_type) {
+  return std::string(types) + "  function automatic " + return_type +
+         " res(input " + element_type + " d[]);\n    " + return_type +
+         " r;\n    return r;\n  endfunction\n  nettype A nt with res;\n";
+}
+
+TEST(NettypeResolutionTypes, BoundsThatParametersMakeEqualAreAccepted) {
+  for (const char* scope : kBoundScopes) {
+    for (const char* types : kBoundTypes) {
+      const std::string kSrc =
+          BoundSource(scope, BoundBody(types, "B", "B"), 5, 5);
+      ElabFixture f;
+      Elaborate(kSrc, f);
+      EXPECT_FALSE(f.has_errors) << kSrc;
+    }
+  }
+}
+
+TEST(NettypeResolutionTypes, AReturnTypeThatAParameterMakesDifferIsReported) {
+  for (const char* scope : kBoundScopes) {
+    for (const char* types : kBoundTypes) {
+      const std::string kSrc =
+          BoundSource(scope, BoundBody(types, "B", "A"), 5, 6);
+      ElabFixture f;
+      Elaborate(kSrc, f);
+      EXPECT_TRUE(ReportedError(
+          f.diag.Diagnostics(),
+          "resolution function 'res' of user-defined nettype 'nt' shall have "
+          "a return type of 'A'",
+          LineHolding(kSrc, "nettype"), "6.6.7"))
+          << kSrc;
+    }
+  }
+}
+
+TEST(NettypeResolutionTypes, AnElementTypeThatAParameterMakesDifferIsReported) {
+  for (const char* scope : kBoundScopes) {
+    for (const char* types : kBoundTypes) {
+      const std::string kSrc =
+          BoundSource(scope, BoundBody(types, "A", "B"), 5, 6);
+      ElabFixture f;
+      Elaborate(kSrc, f);
+      EXPECT_TRUE(ReportedError(
+          f.diag.Diagnostics(),
+          "resolution function 'res' of user-defined nettype 'nt' needs a "
+          "dynamic array argument whose elements are of type 'A'",
+          LineHolding(kSrc, "nettype"), "6.6.7"))
+          << kSrc;
+    }
+  }
+}
+
 }  // namespace

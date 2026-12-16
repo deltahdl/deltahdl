@@ -49,11 +49,11 @@ DataType Elaborator::InHomePackage(const DataType& type,
 }
 
 bool Elaborator::ResolutionTypesMatch(const UnpackedArrayType& nettype,
-                                      const UnpackedArrayType& written) const {
-  const ScopeMap kConstants;
-  return UnpackedArrayTypesMatch(nettype, written, ArrayTables(), kConstants,
+                                      const UnpackedArrayType& written,
+                                      const ScopeMap& constants) const {
+  return UnpackedArrayTypesMatch(nettype, written, ArrayTables(), constants,
                                  [&](const DataType& a, const DataType& b) {
-                                   return DataTypesMatch(a, b, kConstants);
+                                   return DataTypesMatch(a, b, constants);
                                  })
       .value_or(true);
 }
@@ -86,14 +86,15 @@ UnpackedArrayType Elaborator::FunctionSideType(
 }
 
 NettypeResolutionSig Elaborator::ResolutionSignature(
-    const ModuleItem& item, const NettypeResolutionTarget& target) const {
+    const ModuleItem& item, const NettypeResolutionTarget& target,
+    const ScopeMap& constants) const {
   const ModuleItem& fn = *target.fn;
   const UnpackedArrayType kNettype =
       WithTypedefDims(InHomePackage(item.typedef_type, HomePackageOf(&item)),
                       {}, ArrayTables());
   NettypeResolutionSig sig;
   sig.return_type_matches_nettype = ResolutionTypesMatch(
-      kNettype, FunctionSideType(fn.return_type, {}, target));
+      kNettype, FunctionSideType(fn.return_type, {}, target), constants);
   sig.is_automatic = true;
   sig.single_input_argument = fn.func_args.size() == 1;
   sig.argument_is_input = true;
@@ -110,7 +111,8 @@ NettypeResolutionSig Elaborator::ResolutionSignature(
           UnpackedKind::kDynamic;
   if (!sig.argument_is_dynamic_array) return sig;
   written.dims.erase(written.dims.begin());
-  sig.argument_element_type_matches = ResolutionTypesMatch(kNettype, written);
+  sig.argument_element_type_matches =
+      ResolutionTypesMatch(kNettype, written, constants);
   return sig;
 }
 
@@ -184,7 +186,8 @@ static std::optional<std::string> UnusableResolutionTarget(
 }
 
 void Elaborator::CheckNettypeResolutionFunction(
-    const ModuleItem* item, const SubroutineNameScope& where) {
+    const ModuleItem* item, const SubroutineNameScope& where,
+    const ScopeMap& constants) {
   NettypeResolutionTarget target =
       FindNettypeResolutionFunction(item, where, typedefs_);
   if (std::optional<std::string> unusable =
@@ -193,7 +196,7 @@ void Elaborator::CheckNettypeResolutionFunction(
     return;
   }
   CheckResolutionFunctionBody(target.fn, diag_);
-  NettypeResolutionSig sig = ResolutionSignature(*item, target);
+  NettypeResolutionSig sig = ResolutionSignature(*item, target, constants);
   sig.is_class_method = target.is_class_method;
   sig.is_static_method = target.is_static_method;
   NettypeResolutionRule rule = ValidateNettypeResolutionFunction(sig);
@@ -213,7 +216,7 @@ void Elaborator::CheckUnitAndPackageNettypeResolutions() {
     for (const ModuleItem* item : items) {
       if (item->kind == ModuleItemKind::kNettypeDecl &&
           !item->nettype_resolve_func.empty())
-        CheckNettypeResolutionFunction(item, where);
+        CheckNettypeResolutionFunction(item, where, cu_param_scope_);
     }
   };
   for (const PackageDecl* pkg : unit_->packages) {
