@@ -397,6 +397,7 @@ void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {
   if (!item->unpacked_dims.empty()) pd.unpacked_dims = &item->unpacked_dims;
   if (kIsType) {
     ResolveBodyTypeParam(item, kDefaultType, pd, mod);
+    pd.bound_type = TypeBoundTo(pd);
     DeclareTypeParamEnums(item->typedef_type, pd, pd.from_override, mod);
   } else {
     EmitDeclarationEnumMembers(item, true, mod);

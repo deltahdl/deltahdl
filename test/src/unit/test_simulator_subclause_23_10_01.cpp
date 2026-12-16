@@ -564,4 +564,70 @@ TEST(DefparamSimulation, TheAnnotateExampleSizesEachInstancesPorts) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(DefparamSimulation, AnInstanceKeepsTheTypesItsOwnNamesStandFor) {
+  struct Design {
+    std::string_view module;
+    std::string_view first;
+    std::string_view second;
+    std::string_view printed;
+  };
+  for (const Design& each :
+       {Design{"module d #(parameter type T = int, parameter N = 4)\n"
+               "    (output T p, output [N-1:0] q);\n  T v;\n",
+               "d #(.T(logic [6:0]))", "d #(.T(logic [4:0]))",
+               "7 7 8\n5 5 4\n"},
+        Design{"module d #(parameter type T = int, parameter N = 4) (p, q);\n"
+               "  typedef struct packed {T a; logic b;} s;\n"
+               "  output s p;\n  output [N-1:0] q;\n  s v;\n",
+               "d #(.T(logic [6:0]))", "d #(.T(logic [4:0]))",
+               "8 8 8\n6 6 4\n"},
+        Design{"module d(p, q);\n"
+               "  parameter type T = int;\n  parameter N = 4;\n"
+               "  output T p;\n  output [N-1:0] q;\n  T v;\n",
+               "d #(.T(a2))", "d #(.T(a3))", "2 2 8\n3 3 4\n"},
+        Design{"module e(p, q);\n"
+               "  typedef logic s [3];\n  output s p;\n  output [3:0] q;\n"
+               "  s v;\n  initial #2 $display(\"%0d %0d %0d\",\n"
+               "                           $bits(p), $bits(v), $bits(q));\n"
+               "endmodule\n"
+               "module d(p, q);\n"
+               "  typedef logic s [2];\n  parameter N = 4;\n"
+               "  output s p;\n  output [N-1:0] q;\n  s v;\n",
+               "d", "e", "2 2 8\n3 3 4\n"}}) {
+    const std::string kSrc =
+        "typedef logic a2 [2];\ntypedef logic a3 [3];\n" +
+        std::string(each.module) +
+        "  initial #1 $display(\"%0d %0d %0d\",\n"
+        "                                   $bits(p), $bits(v), $bits(q));\n"
+        "endmodule\nmodule t;\n  " +
+        std::string(each.first) + " u();\n  " + std::string(each.second) +
+        " w();\n  defparam u.N = 8;\nendmodule\n";
+    SCOPED_TRACE(kSrc);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), each.printed);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+TEST(DefparamSimulation, AStructureOfATypeParameterKeepsItsInstancesSize) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module d #(parameter type T = int, parameter N = 4) ();\n"
+                 "  typedef struct packed {T a; logic b;} s;\n"
+                 "  typedef T t2;\n  typedef T [1:0] t3;\n"
+                 "  s v = '1;\n  wire s w;\n  localparam s P = '1;\n"
+                 "  t2 x;\n  t3 y;\n"
+                 "  initial #1 $display(\"%b %0d %b %0d %0d %0d\", v,\n"
+                 "                      $bits(w), P, $bits(x), $bits(y), N);\n"
+                 "endmodule\n"
+                 "module t;\n"
+                 "  d #(.T(logic [6:0])) u();\n"
+                 "  d #(.T(logic [4:0])) w();\n"
+                 "  defparam u.N = 8;\n"
+                 "endmodule\n",
+                 f),
+      "11111111 8 11111111 7 14 8\n111111 6 111111 5 10 4\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

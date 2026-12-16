@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -26,6 +27,7 @@
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/unpacked_array_type.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
@@ -147,17 +149,32 @@ RtlirParamDecl* Elaborator::ResolveDefparamFromTop(const HierPath& path,
   return ModuleParamNamed(*top, rooted.steps.front().name);
 }
 
-static TypedefMap ModuleTypedefTable(const TypedefMap& all,
-                                     const ModuleDecl* decl) {
-  TypedefMap typedefs = all;
-  if (decl == nullptr) return typedefs;
-  for (const auto* item : decl->items) {
+struct OwnTypes {
+  TypedefMap typedefs;
+  std::unordered_map<std::string_view, std::vector<Expr*>> dims;
+};
+
+static void NameType(std::string_view name, const DataType& type,
+                     const std::vector<Expr*>& dims, OwnTypes& own) {
+  own.typedefs.insert_or_assign(name, type);
+  own.dims.erase(name);
+  if (!dims.empty()) own.dims.emplace(name, dims);
+}
+
+static OwnTypes OwnTypesOf(const RtlirModule& mod, const TypeShapeTables& all) {
+  OwnTypes own{.typedefs = all.typedefs, .dims = all.typedef_dims};
+  for (const auto* item : mod.decl->items) {
     if (item->kind != ModuleItemKind::kTypedef ||
         item->typedef_type.kind == DataTypeKind::kImplicit)
       continue;
-    typedefs.insert_or_assign(item->name, item->typedef_type);
+    NameType(item->name, item->typedef_type, item->unpacked_dims, own);
   }
-  return typedefs;
+  for (const RtlirParamDecl& param : mod.params) {
+    if (param.bound_type == nullptr) continue;
+    NameType(param.name, param.bound_type->element, param.bound_type->dims,
+             own);
+  }
+  return own;
 }
 
 static bool DeclTypeRangeFollowsScope(const RtlirParamDecl& p,
@@ -300,15 +317,16 @@ static void ResizeParamSizedDecls(RtlirModule* mod, const TypedefMap& typedefs,
 void Elaborator::RecomputeDependentParams(RtlirModule* mod) {
   if (!mod) return;
   ParamRangeRegistryGuard param_range_guard(mod);
-  const TypedefMap kTypedefs =
-      ModuleTypedefTable(typedefs_, FindModule(mod->name));
-  TypedefRegistryGuard typedef_guard(&kTypedefs, &aggregate_typedef_names_,
+  const OwnTypes kOwn =
+      OwnTypesOf(*mod, {typedefs_, td_array_dims_, class_names_});
+  const TypedefMap& typedefs = kOwn.typedefs;
+  TypedefRegistryGuard typedef_guard(&typedefs, &aggregate_typedef_names_,
                                      &type_ref_compare_);
   for (auto& p : mod->params) {
     if (p.is_type_param) continue;
     if (p.is_unbounded) continue;
     auto scope = BuildParamScope(mod, {});
-    ResizeParamToRecomputedRange(p, kTypedefs, scope);
+    ResizeParamToRecomputedRange(p, typedefs, scope);
     if (p.from_override) continue;
     if (!p.default_value) continue;
     auto val = FoldParamValue(p, p.default_value, scope);
@@ -319,10 +337,9 @@ void Elaborator::RecomputeDependentParams(RtlirModule* mod) {
     }
   }
   const ScopeMap kScope = BuildParamScope(mod, {});
-  ResizeParamSizedDecls(mod, kTypedefs, kScope);
+  ResizeParamSizedDecls(mod, typedefs, kScope);
   ResizeParamSizedPorts(*mod->decl, *mod,
-                        {{kTypedefs, td_array_dims_, class_names_}, kScope},
-                        arena_);
+                        {{typedefs, kOwn.dims, class_names_}, kScope}, arena_);
   defparam_resized_modules_.insert(mod);
   RefoldChildOverrides(mod, BuildParamScope(mod, {}));
 }
@@ -522,16 +539,17 @@ void Elaborator::ApplyDefparamSite(RtlirModule* mod, const DefparamSite& site,
       continue;
     }
     RtlirModule* target_mod = rooted.target_mod;
-    const TypedefMap kTargetTypes =
-        ModuleTypedefTable(typedefs_, FindModule(target_mod->name));
+    const OwnTypes kTarget =
+        OwnTypesOf(*target_mod, {typedefs_, td_array_dims_, class_names_});
+    const TypedefMap& target_types = kTarget.typedefs;
     DefparamOverride ovr{
         param,       kValExpr,
         scope,       site.item->loc,
-        mod,         TakesValueWhole(*param, kValExpr, kTargetTypes),
+        mod,         TakesValueWhole(*param, kValExpr, target_types),
         site.prefix,
     };
     DefparamAppliedRecord rec{applied_defparams_, key};
-    const TypeShapeTables kTargetTables{kTargetTypes, td_array_dims_,
+    const TypeShapeTables kTargetTables{target_types, kTarget.dims,
                                         class_names_};
     if (!ApplyDefparamValue(diag_, *param,
                             {kTargetTables, BuildParamScope(target_mod), unit_},

@@ -223,6 +223,7 @@ class Elaborator : public ElaboratorClassRules {
                                     const ModuleDecl* child_decl,
                                     const RtlirModule* mod);
   void BindTypeParamDims(std::string_view name, const std::vector<Expr*>& dims);
+  const UnpackedArrayType* TypeBoundTo(const RtlirParamDecl& param) const;
   void BindTypeParamPort(const ModuleDecl& decl, std::size_t i,
                          const AssignedTypes& assigned, RtlirParamDecl& param,
                          RtlirModule* mod);

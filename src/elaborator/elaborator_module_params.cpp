@@ -477,6 +477,18 @@ void Elaborator::BindTypeParamDims(std::string_view name,
   aggregate_typedef_names_.insert(name);
 }
 
+const UnpackedArrayType* Elaborator::TypeBoundTo(
+    const RtlirParamDecl& param) const {
+  if (!param.is_type_param) return nullptr;
+  auto element = typedefs_.find(param.name);
+  if (element == typedefs_.end()) return nullptr;
+  auto dims = td_array_dims_.find(param.name);
+  return arena_.Create<UnpackedArrayType>(UnpackedArrayType{
+      .element = element->second,
+      .dims =
+          dims == td_array_dims_.end() ? std::vector<Expr*>{} : dims->second});
+}
+
 void Elaborator::BindTypeParamPort(const ModuleDecl& decl, std::size_t i,
                                    const AssignedTypes& assigned,
                                    RtlirParamDecl& param, RtlirModule* mod) {
@@ -524,6 +536,7 @@ void Elaborator::ElaborateParamPortList(const ModuleDecl* decl,
         decl, i, {typedefs_, scope, real_param_names_, kWrittenTypes, arena_},
         has_param_type);
     BindTypeParamPort(*decl, i, kWrittenTypes, pd, mod);
+    pd.bound_type = TypeBoundTo(pd);
     RecordTypeParamActual(pd, mod->params, typedefs_, arena_);
     const DataType* param_type =
         has_param_type ? &decl->param_types[i] : nullptr;

@@ -261,6 +261,7 @@ struct RtlirParamDecl {
   std::unordered_map<std::string_view, int64_t> override_scope;
   const struct RtlirModule* override_module = nullptr;
   const DataType* type_param_actual = nullptr;
+  const struct UnpackedArrayType* bound_type = nullptr;
   bool decl_is_shortreal = false;
   const struct ParamDefaultMismatch* default_mismatch = nullptr;
   GenBlockConsts defparam_value_consts;
