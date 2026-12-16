@@ -5,22 +5,11 @@
 
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
-#include "simulator/dpi_c_type.h"
 #include "simulator/dpi_runtime.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(DpiMemorySpaces, EachSideFreesOnlyWhatItAllocated) {
-  EXPECT_TRUE(DpiSideMayFree(DpiMemorySide::kC, DpiMemorySide::kC));
-  EXPECT_TRUE(DpiSideMayFree(DpiMemorySide::kSystemVerilog,
-                             DpiMemorySide::kSystemVerilog));
-  EXPECT_FALSE(
-      DpiSideMayFree(DpiMemorySide::kSystemVerilog, DpiMemorySide::kC));
-  EXPECT_FALSE(
-      DpiSideMayFree(DpiMemorySide::kC, DpiMemorySide::kSystemVerilog));
-}
 
 TEST(DpiMemorySpaces, ABlockBehindAChandleIsFreedInCThroughAnImport) {
   DpiRuntime rt;

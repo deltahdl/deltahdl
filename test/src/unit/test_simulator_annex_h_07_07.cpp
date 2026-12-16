@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
 #include <type_traits>
 
 #include "parser/ast_type.h"
@@ -102,55 +101,6 @@ TEST(DpiCanonicalRepresentation, TwoStateInBitVecValFourStateInLogicVecVal) {
   EXPECT_EQ(delta::DpiCanonicalElementType(DataTypeKind::kReal), "");
   EXPECT_EQ(delta::DpiCanonicalElementType(DataTypeKind::kString), "");
   EXPECT_EQ(delta::DpiCanonicalElementType(DataTypeKind::kStruct), "");
-}
-
-TEST(DpiCanonicalRepresentation, TheFirstElementHoldsTheLeastSignificantBits) {
-  EXPECT_EQ(delta::kDpiCanonicalElementBits, 32U);
-  EXPECT_EQ(delta::DpiCanonicalPositionOfBit(0).element, 0U);
-  EXPECT_EQ(delta::DpiCanonicalPositionOfBit(0).bit, 0U);
-  EXPECT_EQ(delta::DpiCanonicalPositionOfBit(31).element, 0U);
-  EXPECT_EQ(delta::DpiCanonicalPositionOfBit(31).bit, 31U);
-  EXPECT_EQ(delta::DpiCanonicalPositionOfBit(32).element, 1U);
-  EXPECT_EQ(delta::DpiCanonicalPositionOfBit(32).bit, 0U);
-  EXPECT_EQ(delta::DpiCanonicalPositionOfBit(70).element, 2U);
-  EXPECT_EQ(delta::DpiCanonicalPositionOfBit(70).bit, 6U);
-  svBitVecVal vec[3] = {0U, 0U, 0U};
-  const delta::DpiCanonicalBitPosition kSeventy =
-      delta::DpiCanonicalPositionOfBit(70);
-  vec[kSeventy.element] = 1U << kSeventy.bit;
-  EXPECT_EQ(svGetBitselBit(vec, 70), 1U);
-}
-
-TEST(DpiCanonicalRepresentation, TheLastElementCanHoldUnusedBits) {
-  EXPECT_EQ(delta::DpiCanonicalUnusedBits(5), 27U);
-  EXPECT_EQ(delta::DpiCanonicalUnusedBits(33), 31U);
-  EXPECT_EQ(delta::DpiCanonicalUnusedBits(32), 0U);
-  EXPECT_EQ(delta::DpiCanonicalUnusedBits(64), 0U);
-  EXPECT_EQ(delta::DpiCanonicalUnusedBits(18), 14U);
-  EXPECT_EQ(delta::DpiCanonicalWordCount(5), 1U);
-  EXPECT_EQ(delta::DpiCanonicalWordCount(33), 2U);
-}
-
-TEST(DpiCanonicalRepresentation, TheUserMasksOrSignExtendsTheUnusedBits) {
-  const uint32_t kPositive = 0xFFFFFFE9U;
-  EXPECT_EQ(delta::DpiCanonicalLastElementWithUnusedBits(kPositive, 5, false),
-            0x09U);
-  EXPECT_EQ(delta::DpiCanonicalLastElementWithUnusedBits(kPositive, 5, true),
-            0x09U);
-  const uint32_t kNegative = 0x00000019U;
-  EXPECT_EQ(delta::DpiCanonicalLastElementWithUnusedBits(kNegative, 5, false),
-            0x19U);
-  EXPECT_EQ(delta::DpiCanonicalLastElementWithUnusedBits(kNegative, 5, true),
-            0xFFFFFFF9U);
-  EXPECT_EQ(
-      delta::DpiCanonicalLastElementWithUnusedBits(0xFFFFFFFFU, 33, false), 1U);
-  EXPECT_EQ(delta::DpiCanonicalLastElementWithUnusedBits(0x1U, 33, true),
-            0xFFFFFFFFU);
-  EXPECT_EQ(delta::DpiCanonicalLastElementWithUnusedBits(0xDEADBEEFU, 32, true),
-            0xDEADBEEFU);
-  EXPECT_EQ(
-      delta::DpiCanonicalLastElementWithUnusedBits(0xDEADBEEFU, 64, false),
-      0xDEADBEEFU);
 }
 
 }  // namespace

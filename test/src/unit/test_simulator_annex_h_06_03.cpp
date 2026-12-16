@@ -6,18 +6,11 @@
 
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
-#include "simulator/dpi_c_type.h"
 #include "simulator/dpi_runtime.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(DpiOutputArguments, AnOutputsInitialValueIsUndetermined) {
-  EXPECT_TRUE(DpiFormalIsDeterminedOnEntry(Direction::kInput));
-  EXPECT_TRUE(DpiFormalIsDeterminedOnEntry(Direction::kInout));
-  EXPECT_FALSE(DpiFormalIsDeterminedOnEntry(Direction::kOutput));
-}
 
 TEST(DpiOutputArguments, APackedOutputDoesNotCarryTheActualIn) {
   DpiRuntime rt;

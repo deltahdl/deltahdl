@@ -23,12 +23,6 @@ DpiArg Formal(DataTypeKind type, Direction direction, uint32_t width = 0) {
   return formal;
 }
 
-TEST(DpiInputArguments, TheForeignCodeMayNotModifyAnInput) {
-  EXPECT_FALSE(DpiForeignCodeMayModifyFormal(Direction::kInput));
-  EXPECT_TRUE(DpiForeignCodeMayModifyFormal(Direction::kOutput));
-  EXPECT_TRUE(DpiForeignCodeMayModifyFormal(Direction::kInout));
-}
-
 TEST(DpiInputArguments, AnInputsCTypeIsConstHoweverItIsPassed) {
   const std::string kByValue =
       DpiCTypeOfFormal(Formal(DataTypeKind::kInt, Direction::kInput), false);

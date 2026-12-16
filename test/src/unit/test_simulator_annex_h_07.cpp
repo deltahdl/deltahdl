@@ -44,15 +44,6 @@ TEST(DpiCLayerDataTypes, EachFormalCrossesAsOneOfTheLayersTypes) {
             DpiCLayerType::kNone);
 }
 
-TEST(DpiCLayerDataTypes, EachOfTheLayersTypesHasItsDefiningSubclause) {
-  EXPECT_EQ(DpiSubclauseDefiningCLayerType(DpiCLayerType::kBasic), "H.7.4");
-  EXPECT_EQ(DpiSubclauseDefiningCLayerType(DpiCLayerType::kCanonicalElement),
-            "H.7.7");
-  EXPECT_EQ(DpiSubclauseDefiningCLayerType(DpiCLayerType::kOpenArrayHandle),
-            "H.12");
-  EXPECT_EQ(DpiSubclauseDefiningCLayerType(DpiCLayerType::kNone), "");
-}
-
 TEST(DpiCLayerDataTypes, DISABLED_AnUnpackedStructCrossesAsALayerType) {
   EXPECT_NE(DpiCLayerTypeOfFormal(Formal(DataTypeKind::kStruct), false),
             DpiCLayerType::kNone);

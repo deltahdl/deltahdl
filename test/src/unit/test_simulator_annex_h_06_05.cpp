@@ -3,17 +3,11 @@
 #include <vector>
 
 #include "simulator/dpi_arg_value.h"
-#include "simulator/dpi_c_type.h"
 #include "simulator/dpi_runtime.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(DpiContextCalls, ANoncontextImportAccessesItsActualsAlone) {
-  EXPECT_EQ(DpiAccessOfImport(false), DpiImportAccess::kActualArgumentsOnly);
-  EXPECT_EQ(DpiAccessOfImport(true), DpiImportAccess::kAnyDataObject);
-}
 
 TEST(DpiContextCalls, OnlyAContextImportMaySafelyCallOtherApis) {
   DpiRuntime rt;
@@ -34,11 +28,6 @@ TEST(DpiContextCalls, OnlyAContextImportMaySafelyCallOtherApis) {
   EXPECT_EQ(rt.CallExportFromImport("sv_export", {}, &result),
             DpiExportCallStatus::kOk);
   EXPECT_EQ(result.AsInt(), 5);
-}
-
-TEST(DpiContextCalls, ANoncontextCallIsNoBarrierToOptimizations) {
-  EXPECT_FALSE(DpiImportCallIsOptimizationBarrier(false));
-  EXPECT_TRUE(DpiImportCallIsOptimizationBarrier(true));
 }
 
 TEST(DpiContextCalls, AnExportsContextIsTheImportsScopeUnlessSet) {

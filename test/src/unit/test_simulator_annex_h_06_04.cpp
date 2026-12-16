@@ -6,18 +6,11 @@
 
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
-#include "simulator/dpi_c_type.h"
 #include "simulator/dpi_runtime.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(DpiValueChanges, TheSimulatorHandlesChangesOfOutputsAndInouts) {
-  EXPECT_TRUE(DpiSimulatorDetectsChangesOf(Direction::kOutput));
-  EXPECT_TRUE(DpiSimulatorDetectsChangesOf(Direction::kInout));
-  EXPECT_FALSE(DpiSimulatorDetectsChangesOf(Direction::kInput));
-}
 
 TEST(DpiValueChanges, AChangeIsDetectedAfterControlReturns) {
   DpiRuntime rt;

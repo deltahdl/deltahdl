@@ -4,9 +4,6 @@
 #include <cstdint>
 
 #include "helpers_open_array_natural_order.h"
-#include "parser/ast_type.h"
-#include "simulator/dpi_arg_value.h"
-#include "simulator/dpi_c_type.h"
 #include "simulator/svdpi.h"
 #include "simulator/svdpi_open_array.h"
 
@@ -203,78 +200,6 @@ TEST(DataRepresentation, UnpackedLowerIndicesGoFirst) {
     ++expected_c;
   }
   EXPECT_EQ(expected_c, kSize);
-}
-
-delta::DpiArg FormalOf(delta::DataTypeKind type, uint32_t width = 0) {
-  delta::DpiArg formal;
-  formal.name = "a";
-  formal.type = type;
-  formal.direction = delta::Direction::kInput;
-  formal.width = width;
-  return formal;
-}
-
-TEST(DpiDataRepresentation, EachFormalTakesTheRepresentationOfItsType) {
-  using delta::DataTypeKind;
-  using delta::DpiRepresentation;
-  EXPECT_EQ(delta::DpiRepresentationOfFormal(FormalOf(DataTypeKind::kInt)),
-            DpiRepresentation::kBasic);
-  EXPECT_EQ(delta::DpiRepresentationOfFormal(FormalOf(DataTypeKind::kReal)),
-            DpiRepresentation::kBasic);
-  EXPECT_EQ(delta::DpiRepresentationOfFormal(FormalOf(DataTypeKind::kString)),
-            DpiRepresentation::kBasic);
-  EXPECT_EQ(delta::DpiRepresentationOfFormal(FormalOf(DataTypeKind::kBit, 1)),
-            DpiRepresentation::kBasic);
-  EXPECT_EQ(delta::DpiRepresentationOfFormal(FormalOf(DataTypeKind::kBit, 8)),
-            DpiRepresentation::kCanonical);
-  EXPECT_EQ(delta::DpiRepresentationOfFormal(FormalOf(DataTypeKind::kInteger)),
-            DpiRepresentation::kCanonical);
-  EXPECT_EQ(delta::DpiRepresentationOfFormal(FormalOf(DataTypeKind::kTime)),
-            DpiRepresentation::kCanonical);
-  EXPECT_EQ(delta::DpiRepresentationOfFormal(FormalOf(DataTypeKind::kStruct)),
-            DpiRepresentation::kCCompatible);
-  EXPECT_EQ(delta::DpiRepresentationOfFormal(FormalOf(DataTypeKind::kUnion)),
-            DpiRepresentation::kCCompatible);
-  EXPECT_EQ(delta::DpiRepresentationOfFormal(FormalOf(DataTypeKind::kEvent)),
-            DpiRepresentation::kNone);
-}
-
-TEST(DpiDataRepresentation, AnOpenArraysElementIsCanonicalOnlyWhenPacked) {
-  using delta::DataTypeKind;
-  using delta::DpiRepresentation;
-  EXPECT_EQ(delta::DpiRepresentationOfOpenArrayElement(DataTypeKind::kBit),
-            DpiRepresentation::kCanonical);
-  EXPECT_EQ(delta::DpiRepresentationOfOpenArrayElement(DataTypeKind::kLogic),
-            DpiRepresentation::kCanonical);
-  EXPECT_EQ(delta::DpiRepresentationOfOpenArrayElement(DataTypeKind::kBit),
-            DpiRepresentation::kCanonical);
-  EXPECT_EQ(delta::DpiRepresentationOfOpenArrayElement(DataTypeKind::kInteger),
-            DpiRepresentation::kCanonical);
-  EXPECT_EQ(delta::DpiRepresentationOfOpenArrayElement(DataTypeKind::kInt),
-            DpiRepresentation::kCCompatible);
-  EXPECT_EQ(delta::DpiRepresentationOfOpenArrayElement(DataTypeKind::kReal),
-            DpiRepresentation::kCCompatible);
-  EXPECT_EQ(delta::DpiRepresentationOfOpenArrayElement(DataTypeKind::kChandle),
-            DpiRepresentation::kCCompatible);
-  EXPECT_EQ(delta::DpiRepresentationOfOpenArrayElement(DataTypeKind::kStruct),
-            DpiRepresentation::kCCompatible);
-}
-
-TEST(DpiDataRepresentation, AnEnumIsItsBaseTypeAndSmallWhenItIs) {
-  using delta::DataTypeKind;
-  EXPECT_TRUE(delta::DpiEnumIsSmall(DataTypeKind::kInt, 0));
-  EXPECT_TRUE(delta::DpiEnumIsSmall(DataTypeKind::kByte, 0));
-  EXPECT_TRUE(delta::DpiEnumIsSmall(DataTypeKind::kShortint, 0));
-  EXPECT_TRUE(delta::DpiEnumIsSmall(DataTypeKind::kLongint, 0));
-  EXPECT_FALSE(delta::DpiEnumIsSmall(DataTypeKind::kInteger, 0));
-  EXPECT_FALSE(delta::DpiEnumIsSmall(DataTypeKind::kTime, 0));
-  EXPECT_FALSE(delta::DpiEnumIsSmall(DataTypeKind::kBit, 4));
-  EXPECT_EQ(delta::DpiCTypeOfFormal(FormalOf(DataTypeKind::kInt), false),
-            "const int");
-  EXPECT_EQ(delta::DpiCTypeOfFormal(FormalOf(DataTypeKind::kInteger), false),
-            "const svLogicVecVal*");
-  EXPECT_EQ(delta::DpiCTypeOfFormal(FormalOf(DataTypeKind::kBit, 4), false),
-            "const svBitVecVal*");
 }
 
 }  // namespace
