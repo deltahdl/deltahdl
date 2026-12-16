@@ -233,4 +233,26 @@ TEST(CheckerTriggeredAssignment, AlwaysFfInAGenerateBlockTakesTheEndPoint) {
       "c.g.first");
 }
 
+TEST(CheckerVariableAssignmentRun, AConditionGatesAFreeVariablesNextValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("checker chk(logic ck, logic e, logic [7:0] d);\n"
+                       "  rand bit [7:0] q = 3;\n"
+                       "  always_ff @(posedge ck) if (e) q <= d;\n"
+                       "endchecker\n"
+                       "module top;\n"
+                       "  logic clk = 0, en;\n"
+                       "  logic [7:0] d;\n"
+                       "  int tick = 1;\n"
+                       "  always #5 clk = ~clk;\n"
+                       "  always #10 tick = tick + 1;\n"
+                       "  assign en = tick inside {2, 3, 5};\n"
+                       "  assign d = tick * 16;\n"
+                       "  chk c(clk, en, d);\n"
+                       "  always @(negedge clk) $display(\"%0d\", c.q);\n"
+                       "  initial #55 $finish;\n"
+                       "endmodule\n",
+                       f),
+            "3\n32\n48\n48\n80\n$finish at time 55\n");
+}
+
 }  // namespace

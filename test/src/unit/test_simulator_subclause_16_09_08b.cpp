@@ -242,6 +242,19 @@ TEST(FirstMatchPlacement, DISABLED_AroundACycleDelay) {
   EXPECT_EQ(CoverCount(f, src, "c4:"), 2u);
 }
 
+TEST(FirstMatchPlacement, DISABLED_AnEmptyMatchOfTheOperandIsTheFirst) {
+  std::string src = SequenceCoverSource(
+      "  c1: cover sequence (@(posedge clk)"
+      " te1 ##1 first_match(te2[*0:1]) ##1 te3) at = $time;\n"
+      "  c2: cover sequence (@(posedge clk) te1 ##1 te2[*0:1] ##1 te3);\n",
+      DriveTicks({{1, 5}, {2}, {3, 6}}));
+  SimFixture f;
+  RunSequenceDesign(src, f);
+  EXPECT_EQ(CoverCount(f, src, "c1:"), 1u);
+  EXPECT_EQ(VarValue(f, "at"), 55u);
+  EXPECT_EQ(CoverCount(f, src, "c2:"), 2u);
+}
+
 TEST(FirstMatchPlacement, AsTheLeftOperandOfAnd) {
   std::string src = SequenceCoverSource(
       "  c1: cover sequence (@(posedge clk)"

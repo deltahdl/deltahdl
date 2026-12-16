@@ -327,6 +327,12 @@ TEST(CycleDelayCount, ALeadingDelayCountsFromTheStartingTick) {
   ExpectEnds("##[0:3] a", {"t == 4", "0"}, "45 45 45 45");
 }
 
+TEST(CycleDelayCount, ARangeOfZeroToZeroReadsBothOperandsAtOneTick) {
+  const Wires kWires{"t == 1 || t == 3", "t == 2 || t == 3"};
+  ExpectEnds("a ##[0:0] b", kWires, "35");
+  ExpectEnds("a ##[0:1] b", kWires, "25 35");
+}
+
 TEST(CycleDelayCount, ALeadingDelayEndsWhereTriggeredReadsIt) {
   ExpectLines(TickBench("sequence s; @(posedge clk) ##1 a; endsequence\n"
                         "  initial forever begin\n"

@@ -244,6 +244,9 @@ const Grouping kUnchangedGroupings[] = {
     {"a or b or c", "(a or b) or c", "",
      "    #10 a = 1;\n    #10 a = 0; b = 1;\n    #10 b = 0; c = 1;\n"
      "    #10 c = 0;\n"},
+    {"a or (b or c)", "(a or b) or c", "",
+     "    #10 a = 1;\n    #10 a = 0; b = 1;\n    #10 b = 0; c = 1;\n"
+     "    #10 c = 0;\n"},
     {"a throughout b[*2]", "(a throughout b)[*2]", "",
      "    #10 a = 1; b = 1;\n    #20 a = 0; b = 0;\n"},
     {"(a[*2])[*3]", "a[*6]", "", "    #10 a = 1;\n    #60 a = 0;\n"},

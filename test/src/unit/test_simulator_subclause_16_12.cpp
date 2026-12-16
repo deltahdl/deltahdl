@@ -587,7 +587,12 @@ const Grouping kPropertyRows[] = {
     {"!a and b", "(!a) and b", nullptr},
     {"a -> b |-> c", "(a -> b) |-> c", nullptr},
     {"a ? b : c ##1 d", "(a ? b : c) ##1 d", nullptr},
-    {"a && b or c", "(a && b) or c", nullptr}};
+    {"a && b or c", "(a && b) or c", nullptr},
+    {"(s_nexttime (a && b)) or "
+     "((s_nexttime (b && !a)) or (s_nexttime (c && !b)))",
+     "((s_nexttime (a && b)) or (s_nexttime (b && !a))) or "
+     "(s_nexttime (c && !b))",
+     nullptr}};
 
 TEST(OperatorPrecedenceRun, EachPropertyRowGroupsAsTheTableSaysInEachPlace) {
   for (const char* place : kPropertyPlaces) {

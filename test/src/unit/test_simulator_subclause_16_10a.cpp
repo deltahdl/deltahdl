@@ -155,6 +155,18 @@ TEST(SequenceLocals, MatchItemsRunInOrderAtTheSubsequenceEnd) {
   EXPECT_EQ(f.ctx.FindVariable("last")->value.ToUint64(), 35u);
 }
 
+TEST(SequenceLocals, EachOfThreeMatchItemsReadsTheOneBeforeIt) {
+  SimFixture f;
+  auto* hits = RunAndFindVar(
+      SequenceTickSource(
+          "te1 ##1 (te2[->1], x = 1, y = x + 1, z = y + 1) ##1 (z == 3)",
+          DriveTicks({{1}, {3}, {}, {}, {}}), "", "    int x, y, z;\n"),
+      f, "hits");
+  ASSERT_NE(hits, nullptr);
+  EXPECT_EQ(hits->value.ToUint64(), 1u);
+  EXPECT_EQ(f.ctx.FindVariable("last")->value.ToUint64(), 35u);
+}
+
 TEST(SequenceLocals, AssignmentsOnARepeatedOperandAccumulate) {
   SimFixture f;
   auto* hits =
@@ -347,6 +359,20 @@ TEST(SequenceLocals, ALocalFlowsOutOfTriggered) {
       "    sub(v1, cnt) ##1 (cnt == v1 + 2);\n"
       "  endsequence\n");
   EXPECT_NE(out.find("c1=8 c2=8\n"), std::string::npos);
+}
+
+TEST(SequenceLocals, ALocalThatIsNoActualStaysInsideTheTriggeredSequence) {
+  std::string out = RunTriggeredFlowCase(
+      "  sequence sub(src); int v;\n"
+      "    @(posedge clk) (1, v = src + 5) ##1 1;\n"
+      "  endsequence\n"
+      "  sequence seq_a; int v;\n"
+      "    (1, v = cnt) ##1 sub(cnt).triggered ##1 (cnt == v + 2);\n"
+      "  endsequence\n"
+      "  sequence seq_b; int v;\n"
+      "    (1, v = cnt) ##1 sub(cnt).triggered ##1 (cnt == v - 3);\n"
+      "  endsequence\n");
+  EXPECT_NE(out.find("c1=8 c2=0\n"), std::string::npos) << out;
 }
 
 TEST(SequenceLocals, EachMatchEndingAtTheTickFlowsItsOwnValue) {
@@ -832,6 +858,34 @@ TEST(LocalAttemptCopies, AnInitializerTakesAnEarlierLocalsInitialValue) {
                       "  assert property (pu) else fails++;\n"
                       "  assert property (pw) else fails++;\n"),
       {"c1:", "c2:", "c3:"});
+}
+
+std::string TwoLocalsAheadOfADisableIff(const std::string& second) {
+  SimFixture f;
+  return RunCapture(
+      "module t;\n"
+      "  logic clk = 0, rst = 0;\n"
+      "  int k = 1;\n"
+      "  always #5 clk = ~clk;\n"
+      "  always #10 k = k + 1;\n"
+      "  initial begin #20 rst = 1; #10 rst = 0; #20 $finish; end\n"
+      "  property q;\n"
+      "    int u = k, w = " +
+          second +
+          ";\n"
+          "    @(posedge clk) disable iff (rst) 1 |-> ##1 (k == w);\n"
+          "  endproperty\n"
+          "  assert property (q) $display(\"pass %0t\", $time);\n"
+          "  else $display(\"fail %0t\", $time);\n"
+          "endmodule\n",
+      f);
+}
+
+TEST(PropertyLocals, InitializersRunInOrderAheadOfADisableIff) {
+  EXPECT_EQ(TwoLocalsAheadOfADisableIff("u + 1"),
+            "pass 15\npass 45\n$finish at time 50\n");
+  EXPECT_EQ(TwoLocalsAheadOfADisableIff("u + 2"),
+            "fail 15\nfail 45\n$finish at time 50\n");
 }
 
 }  // namespace

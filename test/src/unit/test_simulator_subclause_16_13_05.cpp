@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <sstream>
 #include <string>
 
 #include "fixture_simulator.h"
@@ -501,6 +502,44 @@ TEST(MatchedLocalFlowRun, NoThreadCarriesAValueNoMatchAssigned) {
 TEST(MatchedLocalFlowRun,
      DISABLED_EachDistinctValueMatchedInOneCycleForksTheDestination) {
   ExpectLocalFlowInEachPlace(kForkedDestinations);
+}
+
+std::string MatchedTimes(const std::string& source,
+                         const std::string& destination_clock) {
+  SimFixture f;
+  std::istringstream lines(
+      RunCapture("module t;\n"
+                 "  logic clk = 0, copy, slow, a, b;\n"
+                 "  int tick = 1;\n"
+                 "  always #5 clk = ~clk;\n"
+                 "  always @(negedge clk) tick = tick + 1;\n"
+                 "  assign copy = clk;\n"
+                 "  assign slow = clk && (tick % 2 == 1);\n"
+                 "  assign a = tick inside {2, 3, 5};\n"
+                 "  assign b = tick inside {3, 6};\n"
+                 "  sequence s; @(posedge clk) " +
+                     source +
+                     "; endsequence\n"
+                     "  cover property (@(posedge " +
+                     destination_clock +
+                     ") s.matched) $display(\"m%0d\", $time);\n"
+                     "  initial #70 $finish;\n"
+                     "endmodule\n",
+                 f));
+  std::string times;
+  for (std::string line; std::getline(lines, line);) {
+    if (line.empty() || line[0] != 'm') continue;
+    if (!times.empty()) times += ' ';
+    times += line.substr(1);
+  }
+  return times;
+}
+
+TEST(MatchedEndPoint, DISABLED_AMatchEndingAtADestinationTickIsSeenAtTheNext) {
+  EXPECT_EQ(MatchedTimes("a ##1 b", "clk"), "35 65");
+  EXPECT_EQ(MatchedTimes("a ##1 b", "copy"), "35 65");
+  EXPECT_EQ(MatchedTimes("a", "clk"), "25 35 55");
+  EXPECT_EQ(MatchedTimes("a", "slow"), "25 45 65");
 }
 
 }  // namespace

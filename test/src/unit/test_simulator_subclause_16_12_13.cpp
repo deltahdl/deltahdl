@@ -96,6 +96,7 @@ const PlacedProperty kPlacedProperties[] = {
     {"eventually [0:0] b", {2, 2}, 2},
     {"s_eventually [0:0] b", {2, 2}, 2},
     {"s_eventually [2:$] c", {2, 2}, 2},
+    {"s_eventually [1:$] c", {3, 1}, 3},
     {"s_eventually always c", {4, 0}, 4},
     {"s_eventually always d", {0, 4}, 0},
     {"always s_eventually c", {4, 0}, 4},
