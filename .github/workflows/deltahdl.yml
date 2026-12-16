@@ -450,6 +450,177 @@ jobs:
               integration "test/src/integration/$name.cpp" < "$trace" || failed=1
           done < "$RUNNER_TEMP/tests"
           exit "$failed"
+  assert-integration-tests-are-integration-tests-in-assert-coverage-of-each-tier:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-coverage-of-each-tier != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in assert_coverage_of_each_tier's integration directory is an integration test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-coverage-of-each-tier }}
+          tests: test/scripts/assert_coverage_of_each_tier/integration
+  assert-integration-tests-are-integration-tests-in-assert-no-duplicate-type-definitions:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-no-duplicate-type-definitions != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in assert_no_duplicate_type_definitions's integration directory is an integration test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-no-duplicate-type-definitions }}
+          tests: test/scripts/assert_no_duplicate_type_definitions/integration
+  assert-integration-tests-are-integration-tests-in-assert-python-coverage-of-each-tier:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-python-coverage-of-each-tier != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in assert_python_coverage_of_each_tier's integration directory is an integration test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-python-coverage-of-each-tier }}
+          tests: test/scripts/assert_python_coverage_of_each_tier/integration
+  assert-integration-tests-are-integration-tests-in-assert-subclause-citations:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-subclause-citations != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in assert_subclause_citations's integration directory is an integration test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-subclause-citations }}
+          tests: test/scripts/assert_subclause_citations/integration
+  assert-integration-tests-are-integration-tests-in-assert-tests-are-in-their-tier:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-tests-are-in-their-tier != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in assert_tests_are_in_their_tier's integration directory is an integration test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-assert-tests-are-in-their-tier }}
+          tests: test/scripts/assert_tests_are_in_their_tier/integration
+  assert-integration-tests-are-integration-tests-in-lib-run-tests-common:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-lib-run-tests-common != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in run_tests_common's integration directory is an integration test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-lib-run-tests-common }}
+          tests: test/lib/python/run_tests_common/integration
+  assert-integration-tests-are-integration-tests-in-lib-test-utils:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-lib-test-utils != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in test_utils's integration directory is an integration test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-lib-test-utils }}
+          tests: test/lib/python/test_utils/integration
+  assert-integration-tests-are-integration-tests-in-run-supplemental-e2e-tests:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-run-supplemental-e2e-tests != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in run_supplemental_e2e_tests's integration directory is an integration test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-run-supplemental-e2e-tests }}
+          tests: test/scripts/run_supplemental_e2e_tests/integration
+  assert-integration-tests-are-integration-tests-in-run-sv-tests:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-run-sv-tests != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in run_sv_tests's integration directory is an integration test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.integration-tests-in-run-sv-tests }}
+          tests: test/scripts/run_sv_tests/integration
   assert-lrm-mandated-files:
     runs-on: ubuntu-latest
     steps:
@@ -1197,6 +1368,158 @@ jobs:
           - '00'
           - '01'
           - '02'
+  assert-unit-tests-are-unit-tests-in-assert-coverage-of-each-tier:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-coverage-of-each-tier != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in assert_coverage_of_each_tier's unit directory is a unit test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-coverage-of-each-tier }}
+          tests: test/scripts/assert_coverage_of_each_tier/unit
+  assert-unit-tests-are-unit-tests-in-assert-no-duplicate-type-definitions:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-no-duplicate-type-definitions != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in assert_no_duplicate_type_definitions's unit directory is a unit test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-no-duplicate-type-definitions }}
+          tests: test/scripts/assert_no_duplicate_type_definitions/unit
+  assert-unit-tests-are-unit-tests-in-assert-python-coverage-of-each-tier:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-python-coverage-of-each-tier != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in assert_python_coverage_of_each_tier's unit directory is a unit test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-python-coverage-of-each-tier }}
+          tests: test/scripts/assert_python_coverage_of_each_tier/unit
+  assert-unit-tests-are-unit-tests-in-assert-subclause-citations:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-subclause-citations != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in assert_subclause_citations's unit directory is a unit test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-subclause-citations }}
+          tests: test/scripts/assert_subclause_citations/unit
+  assert-unit-tests-are-unit-tests-in-assert-tests-are-in-their-tier:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-tests-are-in-their-tier != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in assert_tests_are_in_their_tier's unit directory is a unit test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-assert-tests-are-in-their-tier }}
+          tests: test/scripts/assert_tests_are_in_their_tier/unit
+  assert-unit-tests-are-unit-tests-in-lib-run-tests-common:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-lib-run-tests-common != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in run_tests_common's unit directory is a unit test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-lib-run-tests-common }}
+          tests: test/lib/python/run_tests_common/unit
+  assert-unit-tests-are-unit-tests-in-run-supplemental-e2e-tests:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-run-supplemental-e2e-tests != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in run_supplemental_e2e_tests's unit directory is a unit test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-run-supplemental-e2e-tests }}
+          tests: test/scripts/run_supplemental_e2e_tests/unit
+  assert-unit-tests-are-unit-tests-in-run-sv-tests:
+    if: >-
+      !cancelled()
+      && !failure()
+      && needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-run-sv-tests != 'passed'
+    needs: determine-which-python-tier-checks-to-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the newest Python
+        uses: actions/setup-python@v7
+        with:
+          check-latest: true
+          python-version: '3.x'
+      - name: Assert each test in run_sv_tests's unit directory is a unit test
+        uses: ./.github/actions/assert-python-tests-are-in-their-tier
+        with:
+          record-key: ${{ needs.determine-which-python-tier-checks-to-run.outputs.unit-tests-in-run-sv-tests }}
+          tests: test/scripts/run_sv_tests/unit
   build-integration-tests-for-coverage:
     env:
       CCACHE_COMPRESSLEVEL: '10'
@@ -1876,6 +2199,73 @@ jobs:
           name: bodies-reaching-outside
           path: bodies/
           retention-days: 1
+  determine-which-python-tier-checks-to-run:
+    outputs:
+      integration-tests-in-assert-coverage-of-each-tier: ${{ steps.find.outputs.integration-tests-in-assert-coverage-of-each-tier }}
+      integration-tests-in-assert-no-duplicate-type-definitions: ${{ steps.find.outputs.integration-tests-in-assert-no-duplicate-type-definitions }}
+      integration-tests-in-assert-python-coverage-of-each-tier: ${{ steps.find.outputs.integration-tests-in-assert-python-coverage-of-each-tier }}
+      integration-tests-in-assert-subclause-citations: ${{ steps.find.outputs.integration-tests-in-assert-subclause-citations }}
+      integration-tests-in-assert-tests-are-in-their-tier: ${{ steps.find.outputs.integration-tests-in-assert-tests-are-in-their-tier }}
+      integration-tests-in-lib-run-tests-common: ${{ steps.find.outputs.integration-tests-in-lib-run-tests-common }}
+      integration-tests-in-lib-test-utils: ${{ steps.find.outputs.integration-tests-in-lib-test-utils }}
+      integration-tests-in-run-supplemental-e2e-tests: ${{ steps.find.outputs.integration-tests-in-run-supplemental-e2e-tests }}
+      integration-tests-in-run-sv-tests: ${{ steps.find.outputs.integration-tests-in-run-sv-tests }}
+      unit-tests-in-assert-coverage-of-each-tier: ${{ steps.find.outputs.unit-tests-in-assert-coverage-of-each-tier }}
+      unit-tests-in-assert-no-duplicate-type-definitions: ${{ steps.find.outputs.unit-tests-in-assert-no-duplicate-type-definitions }}
+      unit-tests-in-assert-python-coverage-of-each-tier: ${{ steps.find.outputs.unit-tests-in-assert-python-coverage-of-each-tier }}
+      unit-tests-in-assert-subclause-citations: ${{ steps.find.outputs.unit-tests-in-assert-subclause-citations }}
+      unit-tests-in-assert-tests-are-in-their-tier: ${{ steps.find.outputs.unit-tests-in-assert-tests-are-in-their-tier }}
+      unit-tests-in-lib-run-tests-common: ${{ steps.find.outputs.unit-tests-in-lib-run-tests-common }}
+      unit-tests-in-run-supplemental-e2e-tests: ${{ steps.find.outputs.unit-tests-in-run-supplemental-e2e-tests }}
+      unit-tests-in-run-sv-tests: ${{ steps.find.outputs.unit-tests-in-run-sv-tests }}
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        id: find
+        name: Find the modules whose tests have not passed the check as they are now
+        run: |
+          set -euo pipefail
+          workflow=.github/workflows/deltahdl.yml
+          shared='.github/actions/assert-python-tests-are-in-their-tier/ .github/actions/install-homebrew-formulae/ lib/__init__.py lib/python/ scripts/assert_tests_are_in_their_tier/ test/lib/python/conftest.py test/scripts/__init__.py test/scripts/conftest.py test/scripts/assert_tests_are_in_their_tier/__init__.py test/scripts/assert_tests_are_in_their_tier/conftest.py test/scripts/assert_tests_are_in_their_tier/outside_use_proof.py'
+          failed=0
+          directories=$(git ls-files -- test/lib/python test/scripts | sed -nE 's#^(test/(lib/python|scripts)/[^/]+/(unit|integration))/.*#\1#p' | sort -u)
+          for tests in $directories; do
+            tier=${tests##*/}
+            module=${tests%/*}
+            code=${module#test/}
+            name=${code#scripts/}
+            name=${name/#lib\/python\//lib-}
+            check="$tier-tests-in-${name//_/-}"
+            job="assert-$tier-tests-are-$check"
+            definition=$(awk -v header="  $job:" '$0 == header {on = 1; print; next} on && /^  [^ ]/ {exit} on {print}' "$workflow")
+            if ! grep -qFx "          tests: $tests" <<< "$definition"; then
+              echo "::error file=$tests::no job $job of $workflow checks $tests"
+              failed=1
+              continue
+            fi
+            files=$(git ls-files --error-unmatch --stage -- "$code/" "$module/" $shared)
+            hash=$(printf '%s\n%s\n' "$definition" "$files" | sha256sum | cut -d' ' -f1)
+            key="tier-check-passed-$check-$hash"
+            found=$(gh cache list --key "$key" --json key --jq '.[].key')
+            if [ "$GITHUB_EVENT_NAME" != push ]; then
+              echo "$check: checked, since a $GITHUB_EVENT_NAME run checks every module"
+              result=$key
+            elif grep -qFx -- "$key" <<< "$found"; then
+              echo "$check: not checked, since a run passed it on these files and recorded $key"
+              result=passed
+            else
+              echo "$check: checked, since no run has recorded $key"
+              result=$key
+            fi
+            echo "$check=$result" >> "$GITHUB_OUTPUT"
+          done
+          exit "$failed"
   determine-which-script-tests-to-run:
     outputs:
       assert-coverage-of-each-tier: ${{ steps.find.outputs.assert-coverage-of-each-tier }}
@@ -1914,13 +2304,10 @@ jobs:
         name: Find the scripts whose tests have not passed on their current code
         run: |
           set -euo pipefail
-          tier_check='.github/actions/install-homebrew-formulae/ scripts/assert_tests_are_in_their_tier/ lib/python/run_tests_common/ lib/python/test_utils/ test/scripts/__init__.py test/scripts/conftest.py test/scripts/assert_tests_are_in_their_tier/__init__.py test/scripts/assert_tests_are_in_their_tier/conftest.py test/scripts/assert_tests_are_in_their_tier/outside_use_proof.py'
-          shared_by_script_tests=".github/actions/test-python-package/ scripts/assert_python_coverage_of_each_tier/ lib/__init__.py lib/python/__init__.py $tier_check"
-          shared_by_lib_tests="$shared_by_script_tests test/lib/python/conftest.py"
+          shared_by_lib_tests='.github/actions/test-python-package/ scripts/assert_python_coverage_of_each_tier/ lib/__init__.py lib/python/__init__.py test/lib/python/conftest.py'
+          shared_by_script_tests='.github/actions/test-python-package/ scripts/assert_python_coverage_of_each_tier/ lib/__init__.py lib/python/__init__.py lib/python/test_utils/ test/scripts/__init__.py test/scripts/conftest.py'
           untested_code=' '
-          listed=' '
           while read -r name code others; do
-            listed="$listed$others "
             case "$code" in
               lib/python/*) shared=$shared_by_lib_tests ;;
               scripts/*) shared=$shared_by_script_tests ;;
@@ -1964,20 +2351,13 @@ jobs:
           assert-python-coverage-of-each-tier scripts/assert_python_coverage_of_each_tier/ test/scripts/assert_python_coverage_of_each_tier/
           lib-run-tests-common lib/python/run_tests_common/ test/lib/python/run_tests_common/
           lib-test-utils lib/python/test_utils/ test/lib/python/test_utils/
-          assert-tests-are-in-their-tier scripts/assert_tests_are_in_their_tier/ lib/python/run_tests_common/ test/scripts/assert_tests_are_in_their_tier/
           assert-coverage-of-each-tier scripts/assert_coverage_of_each_tier/ test/scripts/assert_coverage_of_each_tier/
           assert-no-duplicate-type-definitions scripts/assert_no_duplicate_type_definitions/ test/scripts/assert_no_duplicate_type_definitions/
           assert-subclause-citations scripts/assert_subclause_citations/ test/scripts/assert_subclause_citations/
+          assert-tests-are-in-their-tier scripts/assert_tests_are_in_their_tier/ lib/python/run_tests_common/ test/scripts/assert_tests_are_in_their_tier/
           run-supplemental-e2e-tests scripts/run_supplemental_e2e_tests/ lib/python/run_tests_common/ test/scripts/run_supplemental_e2e_tests/
           run-sv-tests scripts/run_sv_tests/ lib/python/run_tests_common/ test/scripts/run_sv_tests/
           SCRIPTS
-          unlisted=$(git ls-files -- test/lib/python/*/unit test/lib/python/*/integration test/scripts/*/unit test/scripts/*/integration \
-            | sed -E 's#/(unit|integration)/.*#/#' | sort -u \
-            | while read -r tests; do [[ "$listed" == *" $tests "* ]] || echo "$tests"; done)
-          for tests in $unlisted; do
-            echo "::error file=$tests::no test- job runs the tests of $tests; add one, and a line for it to the list in this step"
-          done
-          [ -z "$unlisted" ]
   link-libdeltahdl-for-coverage:
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -2646,7 +3026,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests, check the coverage and the tier of each, and record the pass
+      - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: assert_coverage_of_each_tier
@@ -2667,7 +3047,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests, check the coverage and the tier of each, and record the pass
+      - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: assert_no_duplicate_type_definitions
@@ -2688,7 +3068,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests, check the coverage and the tier of each, and record the pass
+      - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: assert_python_coverage_of_each_tier
@@ -2709,7 +3089,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests, check the coverage and the tier of each, and record the pass
+      - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: assert_subclause_citations
@@ -2730,7 +3110,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests, check the coverage and the tier of each, and record the pass
+      - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: assert_tests_are_in_their_tier
@@ -2751,7 +3131,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests, check the coverage and the tier of each, and record the pass
+      - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: lib.python.run_tests_common
@@ -2772,7 +3152,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests, check the coverage and the tier of each, and record the pass
+      - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: lib.python.test_utils
@@ -2793,7 +3173,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests, check the coverage and the tier of each, and record the pass
+      - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: run_supplemental_e2e_tests
@@ -2814,7 +3194,7 @@ jobs:
         with:
           check-latest: true
           python-version: '3.x'
-      - name: Run the tests, check the coverage and the tier of each, and record the pass
+      - name: Run the tests under a 100% coverage gate and record the pass
         uses: ./.github/actions/test-python-package
         with:
           package: run_sv_tests

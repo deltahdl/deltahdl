@@ -843,6 +843,15 @@ jobs:
       - assert-every-dataclass-field-is-read
       - assert-file-and-registration-sets-agree
       - assert-integration-tests-are-integration-tests
+      - assert-integration-tests-are-integration-tests-in-assert-coverage-of-each-tier
+      - assert-integration-tests-are-integration-tests-in-assert-no-duplicate-type-definitions
+      - assert-integration-tests-are-integration-tests-in-assert-python-coverage-of-each-tier
+      - assert-integration-tests-are-integration-tests-in-assert-subclause-citations
+      - assert-integration-tests-are-integration-tests-in-assert-tests-are-in-their-tier
+      - assert-integration-tests-are-integration-tests-in-lib-run-tests-common
+      - assert-integration-tests-are-integration-tests-in-lib-test-utils
+      - assert-integration-tests-are-integration-tests-in-run-supplemental-e2e-tests
+      - assert-integration-tests-are-integration-tests-in-run-sv-tests
       - assert-lrm-mandated-files
       - assert-no-comments
       - assert-no-duplicate-test-names
@@ -865,6 +874,14 @@ jobs:
       - assert-subclause-citations
       - assert-supplemental-e2e-tests-are-e2e-tests
       - assert-unit-tests-are-unit-tests
+      - assert-unit-tests-are-unit-tests-in-assert-coverage-of-each-tier
+      - assert-unit-tests-are-unit-tests-in-assert-no-duplicate-type-definitions
+      - assert-unit-tests-are-unit-tests-in-assert-python-coverage-of-each-tier
+      - assert-unit-tests-are-unit-tests-in-assert-subclause-citations
+      - assert-unit-tests-are-unit-tests-in-assert-tests-are-in-their-tier
+      - assert-unit-tests-are-unit-tests-in-lib-run-tests-common
+      - assert-unit-tests-are-unit-tests-in-run-supplemental-e2e-tests
+      - assert-unit-tests-are-unit-tests-in-run-sv-tests
       - clang-format
       - clang-include-cleaner-headers
       - copy-paste-src

@@ -2,13 +2,11 @@
 description: >-
   Run the unit tests and the integration tests of one Python package of the
   repository, each tier alone, under a gate of 100% line and branch coverage of
-  the functions that belong to the tier. Run each tier again under strace,
-  after proving that the trace sees a file, a path, a program, a library and a
-  socket, and fail each unit test that uses one of them and each integration
-  test that uses none. Then record the pass in the Actions cache under the key
-  given, so that a later run whose determine-which-script-tests-to-run job
-  finds the record on the same code leaves the tests alone. A failed run
-  records nothing. Expects the repository checked out.
+  the functions that belong to the tier, then record the pass in the Actions
+  cache under the key given, so that a later run whose
+  determine-which-script-tests-to-run job finds the record on the same code
+  leaves the tests alone. A failed run records nothing. Expects the repository
+  checked out.
 inputs:
   package:
     description: >-
@@ -65,57 +63,6 @@ runs:
         python3 -m assert_python_coverage_of_each_tier \
           "$INPUT_SOURCES" "$INPUT_TESTS" "$RUNNER_TEMP/tier-coverage" \
           || failed=1
-        exit "$failed"
-      shell: bash
-    - name: Install strace
-      uses: ./.github/actions/install-homebrew-formulae
-      with:
-        formulae: strace
-    - env:
-        PYTHONPATH: .:scripts
-      name: Prove the trace sees a file, a path, a program, a library and a socket
-      run: |
-        filter=$(python3 -m assert_tests_are_in_their_tier filter)
-        proof=test/scripts/assert_tests_are_in_their_tier/outside_use_proof.py
-        strace -f -qq --seccomp-bpf -s 65536 -e signal=none \
-          -e trace="$filter" -o "$RUNNER_TEMP/proof.trace" \
-          python3 -m assert_tests_are_in_their_tier.pytest_with_case_markers \
-          "$proof" -v --junit-xml="$RUNNER_TEMP/proof.xml"
-        for tier in proof integration; do
-          python3 -m assert_tests_are_in_their_tier "$tier" "$proof" \
-            "$RUNNER_TEMP/proof.xml" < "$RUNNER_TEMP/proof.trace"
-        done
-      shell: bash
-    - env:
-        INPUT_TESTS: ${{ inputs.tests }}
-        PYTHONPATH: .:scripts
-      name: Trace every case of each tier's tests
-      run: |
-        filter=$(python3 -m assert_tests_are_in_their_tier filter)
-        failed=0
-        traced=0
-        for tier in unit integration; do
-          tests=$INPUT_TESTS/$tier
-          if [ ! -d "$tests" ]; then
-            echo "$INPUT_TESTS has no $tier directory"
-            continue
-          fi
-          traced=$((traced + 1))
-          if ! strace -f -qq --seccomp-bpf -s 65536 -e signal=none \
-            -e trace="$filter" -o "$RUNNER_TEMP/$tier.trace" \
-            python3 -m assert_tests_are_in_their_tier.pytest_with_case_markers \
-            "$tests" -v --junit-xml="$RUNNER_TEMP/$tier.xml"; then
-            echo "::error file=$tests::the tests failed under the trace"
-            failed=1
-          fi
-          python3 -m assert_tests_are_in_their_tier "$tier" "$tests" \
-            "$RUNNER_TEMP/$tier.xml" < "$RUNNER_TEMP/$tier.trace" || failed=1
-        done
-        if [ "$traced" -eq 0 ]; then
-          echo "::error::$INPUT_TESTS has neither a unit nor an integration" \
-            "directory"
-          exit 1
-        fi
         exit "$failed"
       shell: bash
     - name: Write the record that the tests passed on this code

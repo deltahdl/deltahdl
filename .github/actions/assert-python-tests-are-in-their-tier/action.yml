@@ -1,0 +1,79 @@
+---
+description: >-
+  Assert that each Python test of one directory belongs to the tier the
+  directory is named for. Install the newest strace, prove that its trace sees a
+  file, a path, a program, a library and a socket, then run the tests under it
+  and fail each unit test that uses one of them and each integration test that
+  uses none. Record the pass in the Actions cache under the key given, so that a
+  later run whose determine-which-python-tier-checks-to-run job finds the record
+  on the same files skips the check. A failed run records nothing. Expects the
+  repository checked out.
+inputs:
+  record-key:
+    description: The Actions cache key under which the pass is recorded.
+    required: true
+  tests:
+    description: The directory of the tests, named unit or integration.
+    required: true
+name: Assert Python tests are in their tier
+runs:
+  steps:
+    - name: Restore pip cache
+      uses: actions/cache@v6
+      with:
+        key: >-
+          pip-${{ github.job }}-${{
+          hashFiles('.github/actions/assert-python-tests-are-in-their-tier/action.yml') }}
+        path: ~/.cache/pip
+        restore-keys: |
+          pip-${{ github.job }}-
+    - name: Install pytest
+      run: pip install pytest
+      shell: bash
+    - name: Install strace
+      uses: ./.github/actions/install-homebrew-formulae
+      with:
+        formulae: strace
+    - env:
+        PYTHONPATH: .:scripts
+      name: Prove the trace sees a file, a path, a program, a library and a socket
+      run: |
+        filter=$(python3 -m assert_tests_are_in_their_tier filter)
+        proof=test/scripts/assert_tests_are_in_their_tier/outside_use_proof.py
+        strace -f -qq --seccomp-bpf -s 65536 -e signal=none \
+          -e trace="$filter" -o "$RUNNER_TEMP/proof.trace" \
+          python3 -m assert_tests_are_in_their_tier.pytest_with_case_markers \
+          "$proof" -v --junit-xml="$RUNNER_TEMP/proof.xml"
+        for tier in proof integration; do
+          python3 -m assert_tests_are_in_their_tier "$tier" "$proof" \
+            "$RUNNER_TEMP/proof.xml" < "$RUNNER_TEMP/proof.trace"
+        done
+      shell: bash
+    - env:
+        INPUT_TESTS: ${{ inputs.tests }}
+        PYTHONPATH: .:scripts
+      name: Trace every case of the tests
+      run: |
+        filter=$(python3 -m assert_tests_are_in_their_tier filter)
+        failed=0
+        if ! strace -f -qq --seccomp-bpf -s 65536 -e signal=none \
+          -e trace="$filter" -o "$RUNNER_TEMP/tests.trace" \
+          python3 -m assert_tests_are_in_their_tier.pytest_with_case_markers \
+          "$INPUT_TESTS" -v --junit-xml="$RUNNER_TEMP/tests.xml"; then
+          echo "::error file=$INPUT_TESTS::the tests failed under the trace"
+          failed=1
+        fi
+        python3 -m assert_tests_are_in_their_tier "${INPUT_TESTS##*/}" \
+          "$INPUT_TESTS" "$RUNNER_TEMP/tests.xml" \
+          < "$RUNNER_TEMP/tests.trace" || failed=1
+        exit "$failed"
+      shell: bash
+    - name: Write the record that the check passed on these files
+      run: echo "$GITHUB_SHA" | tee "$RUNNER_TEMP/tier-check-passed"
+      shell: bash
+    - name: Save the record
+      uses: actions/cache/save@v6
+      with:
+        key: ${{ inputs.record-key }}
+        path: ${{ runner.temp }}/tier-check-passed
+  using: composite
