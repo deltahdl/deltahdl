@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "elaborator/rtlir.h"
@@ -434,6 +435,53 @@ TEST(UnpackedArrayPortsAndArraysOfInstancesElaboration,
   EXPECT_EQ(names.front(), "c[7][3]");
   EXPECT_EQ(names.back(), "c[0][0]");
   EXPECT_TRUE(std::ranges::find(names, "c[5][2]") != names.end());
+}
+
+constexpr std::string_view kUnconnectedWays[] = {
+    "d u();", "d u(.p());", "d u(.q(1'b0));", "d u(, 1'b0);"};
+
+TEST(UnconnectedArrayPort, IsAcceptedInEachWayOfLeavingItOut) {
+  for (std::string_view kind : {"module", "interface", "program"}) {
+    for (std::string_view port :
+         {"input logic", "input wire", "input", "input var logic",
+          "output logic", "output wire", "inout wire"}) {
+      for (std::string_view way : kUnconnectedWays) {
+        const std::string kSrc = std::string(kind) + " d(" + std::string(port) +
+                                 " [3:0] p [2], input q);\nend" +
+                                 std::string(kind) + "\nmodule t;\n  " +
+                                 std::string(way) + "\nendmodule\n";
+        SCOPED_TRACE(kSrc);
+        ElabFixture f;
+        ElaborateSrc(kSrc, f, "t");
+        EXPECT_FALSE(f.diag.HasErrors());
+      }
+    }
+  }
+}
+
+TEST(UnconnectedArrayPort, IsReportedOnceWhereThePortMustBeConnected) {
+  struct Place {
+    std::string_view port;
+    std::string_view report;
+    std::string_view subclause;
+  };
+  for (const Place& place :
+       {Place{"ref int p [2]",
+              "ref port 'p' of module 'd' cannot be left unconnected",
+              "23.3.3.2"},
+        Place{"i p [2]",
+              "interface port 'p' of module 'd' cannot be left unconnected",
+              "23.3.3.4"}}) {
+    SCOPED_TRACE(place.port);
+    ElabFixture f;
+    ElaborateSrc("interface i;\nendinterface\nmodule d(" +
+                     std::string(place.port) +
+                     ");\nendmodule\nmodule t;\n  d u(.p());\nendmodule\n",
+                 f, "t");
+    EXPECT_TRUE(
+        ReportedError(f.diag.Diagnostics(), place.report, 6, place.subclause));
+    EXPECT_EQ(f.diag.ErrorCount(), 1U);
+  }
 }
 
 }  // namespace

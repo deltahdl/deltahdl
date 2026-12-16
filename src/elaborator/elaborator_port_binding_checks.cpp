@@ -416,6 +416,10 @@ bool ImportBringsInSignal(const RtlirModule* mod, const CompilationUnit* unit,
   });
 }
 
+static bool IsLeftUnconnected(const RtlirPortBinding& binding) {
+  return binding.connection == nullptr || binding.unconnected;
+}
+
 void Elaborator::ValidateUnpackedArrayPorts(const RtlirModuleInst& inst,
                                             const ModuleItem* item,
                                             RtlirModule* parent_mod) {
@@ -428,6 +432,7 @@ void Elaborator::ValidateUnpackedArrayPorts(const RtlirModuleInst& inst,
         FindChildPortByName(child_ports, binding.port_name);
     if (!port_it) continue;
     if (port_it->num_unpacked_dims == 0) continue;
+    if (IsLeftUnconnected(binding)) continue;
     if (binding.connection != nullptr &&
         binding.connection->kind == ExprKind::kAssignmentPattern)
       continue;

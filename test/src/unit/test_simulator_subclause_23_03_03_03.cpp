@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "simulator/lowerer.h"
@@ -259,6 +260,42 @@ TEST(NetPortTypeDifferenceRun,
                  "module t;\n  logic [3:0] v = 4'h9;\n  c u(v);\nendmodule\n",
                  f),
       "09 1\n");
+}
+
+std::string UnconnectedArrayReads(std::string_view port, std::string_view way) {
+  SimFixture f;
+  std::string out =
+      RunCapture("typedef logic [3:0] a2 [2];\nmodule d(" + std::string(port) +
+                     ", input q);\n"
+                     "  initial #1 $display(\"%b %b\", p[0], p[1]);\n"
+                     "endmodule\nmodule t;\n  " +
+                     std::string(way) + "\nendmodule\n",
+                 f);
+  EXPECT_FALSE(f.diag.HasErrors());
+  return out;
+}
+
+TEST(UnconnectedArrayPortSim, EachElementOfANetIsHighImpedance) {
+  for (std::string_view port :
+       {"input logic [3:0] p [2]", "input wire [3:0] p [2]",
+        "input [3:0] p [2]", "input a2 p", "inout wire [3:0] p [2]"}) {
+    for (std::string_view way :
+         {"d u();", "d u(.p());", "d u(.q(1'b0));", "d u(, 1'b0);"}) {
+      EXPECT_EQ(UnconnectedArrayReads(port, way), "zzzz zzzz\n")
+          << port << " " << way;
+    }
+  }
+}
+
+TEST(UnconnectedArrayPortSim, EachElementOfAVariableHasItsTypesInitialValue) {
+  for (std::string_view way : {"d u();", "d u(.p());", "d u(, 1'b0);"}) {
+    EXPECT_EQ(UnconnectedArrayReads("input var logic [3:0] p [2]", way),
+              "xxxx xxxx\n")
+        << way;
+    EXPECT_EQ(UnconnectedArrayReads("input var bit [3:0] p [2]", way),
+              "0000 0000\n")
+        << way;
+  }
 }
 
 }  // namespace

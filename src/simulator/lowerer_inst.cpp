@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -485,6 +486,17 @@ static RtlirContAssign PortBindingAssign(const RtlirModuleInst& inst) {
   return ca;
 }
 
+static std::vector<RtlirContAssign> AssignsToElements(
+    const RtlirContAssign& pattern, const std::string& array,
+    const UnpackedDimShape& shape, Arena& arena) {
+  std::vector<RtlirContAssign> assigns(shape.size, pattern);
+  for (uint32_t p = 0; p < shape.size; ++p) {
+    assigns[p].lhs = MakeElementSelect(MakeLocalPortId(array, arena),
+                                       shape.AddressAt(p), arena);
+  }
+  return assigns;
+}
+
 bool Lowerer::LowerArrayPortBinding(const RtlirModuleInst& inst,
                                     const RtlirPortBinding& binding,
                                     const std::string& inst_seg,
@@ -496,12 +508,21 @@ bool Lowerer::LowerArrayPortBinding(const RtlirModuleInst& inst,
   }
   const RtlirUnpackedDim& dim = port->unpacked_dims.front();
   UnpackedDimShape port_shape{dim.Low(), dim.Size(), dim.left > dim.right};
+  std::string local = inst_seg + std::string(binding.port_name);
+  if (binding.unconnected) {
+    RtlirContAssign whole = PortBindingAssign(inst);
+    whole.rhs = binding.connection;
+    whole.width = port->width;
+    std::ranges::for_each(
+        AssignsToElements(whole, local, port_shape, arena_),
+        [this](const RtlirContAssign& ca) { LowerContAssign(ca, false); });
+    return true;
+  }
   UnpackedDimShape conn_shape;
   if (!ConnectionDimShape(binding.connection, ctx_, arena_, conn_shape) ||
       conn_shape.size != port_shape.size) {
     return false;
   }
-  std::string local = inst_seg + std::string(binding.port_name);
   if (binding.direction == Direction::kInout ||
       binding.direction == Direction::kRef) {
     if (binding.connection->kind == ExprKind::kIdentifier) {
