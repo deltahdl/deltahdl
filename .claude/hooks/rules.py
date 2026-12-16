@@ -109,9 +109,10 @@ its fix goes through code the fixes of the group's chosen issues change; every o
 filed.
 - A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE \
 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an \
-issue about deltahdl itself carries neither. An issue about Claude's own memories, hooks, skills \
-or scripts under .claude/ carries the memories label, and 'needs decision' as well when its fix \
-would loosen a gate or a hook or reverse a decision of the user's.
+issue about deltahdl itself carries neither. An issue about .claude/memories/ carries the \
+memories label and one about .claude/hooks/ or .claude/scripts/ the hooks label, and either \
+carries 'needs decision' as well when its fix would loosen a gate or a hook or reverse a decision \
+of the user's.
 - Before working on an issue, check that its title, body and labels are up to date, and correct \
 them.
 - Label an issue 'needs decision' only after checking it against IEEE 1800-2023 (and IEEE \

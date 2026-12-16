@@ -25,11 +25,12 @@ code that really applies the rule. Its fix has to rewrite those tests to
 assert what deltahdl produces, so the issue lists the rule's cases and carries
 the rule's two labels.
 
-An issue about Claude's own memories, hooks, skills or scripts under
-`.claude/` carries the `memories` label, and `needs decision` as well when its
-fix would loosen a gate or a hook or reverse a decision of the user's
-([[rules-are-weighed-in-three-tiers]]). This lets autopilot work the
-`memories` label while skipping `needs decision`.
+An issue about `.claude/memories/` carries the `memories` label, and no other
+issue does. One about `.claude/hooks/` or `.claude/scripts/` carries the
+`hooks` label. Either carries `needs decision` as well when its fix would
+loosen a gate or a hook or reverse a decision of the user's
+([[rules-are-weighed-in-three-tiers]]). This lets autopilot work either label
+while skipping `needs decision`.
 
 **Why:** the `§N` and `Annex X` labels are shared by the three standards, and
 each label's description says only that it is that clause of the standard the
