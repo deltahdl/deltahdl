@@ -356,4 +356,80 @@ TEST(PackedBoundNames, AnOverrideIsJudgedInTheInstanceItReaches) {
   }
 }
 
+struct DefparamDesign {
+  std::string_view default_value;
+  std::string_view statement;
+  std::string_view message;
+};
+
+TEST(PackedBoundNames, ADefparamsValueIsTheOneJudged) {
+  constexpr std::string_view kUnpackedXz =
+      "unpacked dimension range shall not contain x or z";
+  for (const DefparamDesign& design : std::initializer_list<DefparamDesign>{
+           {.default_value = "3", .statement = "", .message = {}},
+           {.default_value = "3",
+            .statement = "defparam m.i.P = 4'bx;",
+            .message = kXzInRange},
+           {.default_value = "3",
+            .statement = "defparam i.P = X;",
+            .message = kXzInRange},
+           {.default_value = "3",
+            .statement = "if (1) begin : g\n    localparam Z = 2'b0z;\n"
+                         "    c j();\n    defparam j.P = Z;\n  end",
+            .message = kXzInRange},
+           {.default_value = "3",
+            .statement = "defparam i.P = 2;",
+            .message = {}},
+           {.default_value = "4'bx",
+            .statement = "defparam i.P = 2;",
+            .message = {}},
+           {.default_value = "3",
+            .statement = "defparam i.P = 5.7;",
+            .message = kNonConstantRange}}) {
+    const std::string kSrc = std::format(
+        "module c();\n"
+        "  parameter P = {};\n"
+        "  localparam Q = P + 1;\n"
+        "  logic [P:0] a;\n"
+        "  logic [Q:0] b;\n"
+        "  logic [3:0] u [P:0];\n"
+        "endmodule\n"
+        "module m;\n"
+        "  localparam X = 1'bz;\n"
+        "  c i();\n"
+        "  {}\n"
+        "endmodule\n",
+        design.default_value, design.statement);
+    SCOPED_TRACE(kSrc);
+    ElabFixture f;
+    Elaborate(kSrc, f, "m");
+    if (design.message.empty()) {
+      EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+      continue;
+    }
+    for (const uint32_t kLine : {4U, 5U}) {
+      EXPECT_TRUE(
+          ReportedError(f.diag.Diagnostics(), design.message, kLine, "7.4.1"));
+    }
+    if (design.message == kXzInRange) {
+      EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kUnpackedXz, 6, "7.4.2"));
+    }
+  }
+}
+
+TEST(PackedBoundNames, ATwoStateParameterHoldsNoUnknownBitOfADefparam) {
+  ElabFixture f;
+  auto* design = Elaborate(
+      "module c #(parameter int P = 3)();\n"
+      "  logic [P:0] a;\n"
+      "endmodule\n"
+      "module m;\n"
+      "  c i();\n"
+      "  defparam i.P = 4'b1x1x;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
+}
+
 }  // namespace

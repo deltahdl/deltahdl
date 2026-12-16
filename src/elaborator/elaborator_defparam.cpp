@@ -15,6 +15,7 @@
 #include "common/source_loc.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/constant_xz_bits.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_data.h"
 #include "elaborator/elaborator_defparam_block.h"
@@ -566,6 +567,10 @@ void Elaborator::ApplyDefparamSite(RtlirModule* mod, const DefparamSite& site,
          std::string(param->gen_block_prefix) + std::string(param->name),
          kValExpr});
     ReplaceStringParamValue(*param, kValExpr, arena_);
+    param->value_has_xz = WrittenValueHoldsXZ(
+        *param, param->decl_type,
+        {.value = kValExpr, .names_in = mod, .visible = site.scopes},
+        {.unit = unit_, .typedefs = typedefs_});
     RecomputeDependentParams(target_mod);
     applied_defparams_.insert(key);
   }

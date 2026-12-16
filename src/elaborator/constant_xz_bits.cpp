@@ -215,21 +215,33 @@ bool ModuleConstantHoldsXZ(const Expr* name, const RtlirModule& mod,
   return NameHoldsXZ(name, scope.unit->cu_items, kLook);
 }
 
-bool ParamValueHoldsXZ(const RtlirParamDecl& pd, const DataType* declared,
-                       const RtlirModule& mod, const ParamValueScopes& scopes,
-                       const XzConstantScope& scope) {
+bool WrittenValueHoldsXZ(const RtlirParamDecl& pd, const DataType* declared,
+                         const WrittenParamValue& written,
+                         const XzConstantScope& scope) {
   if (pd.is_type_param || pd.is_real_value || pd.is_string_value) return false;
   if (declared != nullptr && !Is4stateType(*declared, scope.typedefs)) {
     return false;
   }
-  const Expr* value = pd.from_override ? pd.override_expr : pd.default_value;
-  const RtlirModule* names_in = pd.from_override ? pd.override_module : &mod;
-  const GenBlockPrefixes& visible =
-      pd.from_override ? scopes.instantiating : scopes.own;
-  return ValueReachesXZ(value, [&](const Expr* e) {
-    return names_in != nullptr &&
-           ModuleConstantHoldsXZ(e, *names_in, visible, scope);
+  return ValueReachesXZ(written.value, [&](const Expr* e) {
+    return written.names_in != nullptr &&
+           ModuleConstantHoldsXZ(e, *written.names_in, written.visible, scope);
   });
+}
+
+bool ParamValueHoldsXZ(const RtlirParamDecl& pd, const DataType* declared,
+                       const RtlirModule& mod, const ParamValueScopes& scopes,
+                       const XzConstantScope& scope) {
+  if (pd.from_override) {
+    return WrittenValueHoldsXZ(pd, declared,
+                               {.value = pd.override_expr,
+                                .names_in = pd.override_module,
+                                .visible = scopes.instantiating},
+                               scope);
+  }
+  return WrittenValueHoldsXZ(
+      pd, declared,
+      {.value = pd.default_value, .names_in = &mod, .visible = scopes.own},
+      scope);
 }
 
 }  // namespace delta

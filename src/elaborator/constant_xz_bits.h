@@ -33,6 +33,16 @@ bool ModuleConstantHoldsXZ(const Expr* name, const RtlirModule& mod,
                            const GenBlockPrefixes& scopes,
                            const XzConstantScope& scope);
 
+struct WrittenParamValue {
+  const Expr* value;
+  const RtlirModule* names_in;
+  const GenBlockPrefixes& visible;
+};
+
+bool WrittenValueHoldsXZ(const RtlirParamDecl& pd, const DataType* declared,
+                         const WrittenParamValue& written,
+                         const XzConstantScope& scope);
+
 bool ParamValueHoldsXZ(const RtlirParamDecl& pd, const DataType* declared,
                        const RtlirModule& mod, const ParamValueScopes& scopes,
                        const XzConstantScope& scope);
