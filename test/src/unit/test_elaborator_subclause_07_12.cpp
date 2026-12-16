@@ -664,6 +664,101 @@ TEST(ReturnedArrayMethods, EachKindsMethodsAreAcceptedOnAReturnedArray) {
   }
 }
 
+constexpr const char* kClassNamedTypes[] = {
+    "class C #(type T = int);\n  T q[$];\n  function void f();\n"
+    "    void'(q.{M});\n  endfunction\nendclass\nmodule t; C c; endmodule\n",
+    "class C #(type T = int);\n  T q[$];\nendclass\n"
+    "module t; C c; initial void'(c.q.{M}); endmodule\n",
+    "class B #(type T = int); T q[$]; endclass\n"
+    "class D extends B #(string);\nendclass\n"
+    "module t; D c; initial void'(c.q.{M}); endmodule\n",
+    "module m #(type T = int);\n  class C; T q[$];\n  function void f();\n"
+    "    void'(q.{M});\n  endfunction\n  endclass\nendmodule\n"
+    "module t; m u(); endmodule\n",
+    "class C; typedef int a_t[$]; typedef a_t b_t;\n  b_t q;\n"
+    "  function void f();\n    void'(q.{M});\n  endfunction\nendclass\n"
+    "module t; C c; endmodule\n",
+    "typedef int q_t[$];\nclass C; typedef q_t own_t; own_t q;\nendclass\n"
+    "module t; C c; initial void'(c.q.{M}); endmodule\n",
+    "class C; class N; endclass\n  N q[$];\n  function void f();\n"
+    "    void'(q.{M});\n  endfunction\nendclass\nmodule t; C c; endmodule\n",
+    "class C; int q[$];\n\n  function void f();\n"
+    "    void'(this.q.{M});\n  endfunction\nendclass\n"
+    "module t; C c; endmodule\n",
+    "typedef int b_t[$];\nclass C; typedef b_t a_t; typedef a_t b_t; a_t q;\n"
+    "  function void f();\n    void'(q.{M});\n  endfunction\nendclass\n"
+    "module t; C c; endmodule\n",
+    "class B; typedef int b_t[$]; typedef b_t a_t; endclass\n"
+    "class C extends B; typedef string b_t; a_t q;\n"
+    "  function void f();\n    void'(q.{M});\n  endfunction\nendclass\n"
+    "module t; C c; endmodule\n"};
+
+TEST(ArrayMethodValidation, ATypeTheClassNamesDoesNotHideTheArray) {
+  for (const char* named : kClassNamedTypes) {
+    EXPECT_TRUE(ElabOk(Replaced(named, "{M}", "find() with (1)"))) << named;
+    ElabFixture f;
+    ElaborateSrc(Replaced(named, "{M}", "find()"), f);
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "array locator method 'find' requires a 'with' "
+                              "clause",
+                              4, "7.12.1"))
+        << named;
+    EXPECT_EQ(f.diag.ErrorCount(), 1u) << named;
+  }
+}
+
+TEST(ArrayMethodValidation, AnElementOfAnUnboundTypeParameterIsNotJudged) {
+  for (const char* source :
+       {"class T; endclass\n"
+        "class C #(type T = int); T q[$];\n"
+        "  function void f(); q.sort(); endfunction\n"
+        "endclass\nmodule t; C c; endmodule\n",
+        "class C #(type T = int); int a[T]; T k;\n"
+        "  function int f(); return a.first(k); endfunction\n"
+        "endclass\nmodule t; C c; endmodule\n",
+        "class C #(type T = int); int a[int]; T k;\n"
+        "  function int f(); return a.first(k); endfunction\n"
+        "endclass\nmodule t; C c; endmodule\n",
+        "class C #(type T = int); int q[$];\n"
+        "  function int f(); return q.sum() with (T'(item)); endfunction\n"
+        "endclass\nmodule t; C c; endmodule\n"}) {
+    EXPECT_TRUE(ElabOk(source)) << source;
+  }
+}
+
+TEST(ArrayMethodValidation, AnUnboundTypeParameterLeavesTheArraysOwnKind) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m #(parameter type T);\n"
+      "  T q[$];\n"
+      "  initial void'(q.find());\n"
+      "endmodule\n"
+      "module t; m u(); endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "type parameter 'T' of 'm' has no default type", 5,
+                            "6.20.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "array locator method 'find' requires a 'with' "
+                            "clause",
+                            3, "7.12.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
+TEST(ArrayMethodElaboration, ASliceAndARowsIndexAreAccepted) {
+  EXPECT_TRUE(
+      ElabOk("module t;\n"
+             "  int q[$];\n"
+             "  int m[4][4];\n"
+             "  int r[$][4];\n"
+             "  int s;\n"
+             "  initial begin\n"
+             "    s = q[0:1].sum();\n"
+             "    r = m.find(row) with (row.index == 2);\n"
+             "  end\n"
+             "endmodule\n"));
+}
+
 TEST(ReturnedArrayMethods, ACallThroughAMissingModuleIsReportedOnce) {
   ElabFixture f;
   ElaborateSrc(

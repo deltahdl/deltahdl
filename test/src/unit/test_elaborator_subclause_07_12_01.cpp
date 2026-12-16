@@ -195,7 +195,7 @@ TEST(ArrayLocatorValidation,
 }
 
 TEST(ArrayLocatorValidation,
-     DISABLED_MissingWithClauseReportedInSubroutinesClassesAndPackages) {
+     MissingWithClauseReportedInSubroutinesClassesAndPackages) {
   ElabFixture f;
   ElaborateSrc(
       "module m;\n"
