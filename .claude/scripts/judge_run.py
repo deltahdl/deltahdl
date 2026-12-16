@@ -34,6 +34,9 @@ GAP = re.compile(
     r"##\[error\](?:line (\d+) of |the condition at (\d+):\d+ in )(.+?) "
     r"(?:is reached by no|is never (?:true|false) under)"
 )
+OPERATOR = re.compile(r"\boperator(?:\(\)|<=>|<<(?=[(<])|>>|->\*?|[<>]=?)")
+HIDDEN = str.maketrans("<>()", "\ue000\ue001\ue002\ue003")
+SHOWN = {ord(hidden): shown for shown, hidden in zip("<>()", "\ue000\ue001\ue002\ue003")}
 LEFT_OUT = re.compile(r"##\[error\]the \w+ export leaves out (.+?), which")
 TEST_RUN = re.compile(r"\[ RUN      \] (\S+)")
 TEST_FAILED = re.compile(r"\[  FAILED  \] (\S+) \(\d+ ms\)")
@@ -362,9 +365,16 @@ def added_lines(base: str, sha: str) -> tuple[dict[str, set[int]], dict[str, lis
     return added, text
 
 
+def function_name(signature: str) -> str:
+    text = re.sub(r"\[abi:\w+\]|\(anonymous namespace\)::", "", signature)
+    text = OPERATOR.sub(lambda found: found.group().translate(HIDDEN), text)
+    while (outer := re.sub(r"<[^<>]*>", "", text)) != text:
+        text = outer
+    return re.sub(r"^.* (?<!operator )", "", text.split("(", 1)[0]).translate(SHOWN)
+
+
 def bare_name(signature: str) -> str:
-    cleaned = re.sub(r"\[abi:\w+\]", "", signature.replace("(anonymous namespace)", "anonymous"))
-    return cleaned.split("(", 1)[0].split("::")[-1].strip()
+    return function_name(signature).split("::")[-1]
 
 
 def failure_details(lines: list[str]) -> list[str]:

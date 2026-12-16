@@ -155,6 +155,18 @@ def test_a_function_is_added_when_the_push_wrote_its_name_with_a_call_bracket(
         ("delta::(anonymous namespace)::Count(int)", "Count"),
         ("Make[abi:cxx11](int)", "Make"),
         ("main", "main"),
+        ("bool delta::Shape<delta::Top, delta::Other(std::vector<int> const&)::$_0>(int)", "Shape"),
+        ("void delta::Fill<std::string>(int)", "Fill"),
+        ("delta::Pool<delta::Net>::Get(int) const", "Get"),
+        ("delta::(anonymous namespace)::Find(int)::$_0::operator()(long) const", "Find"),
+        ("delta::Box::ValueOf(int) const::'lambda'(int)::operator()(int) const", "ValueOf"),
+        ("delta::Box::operator bool() const", "operator bool"),
+        ("bool delta::operator<<int>(delta::Box<int> const&)", "operator<"),
+        ("delta::operator<(delta::Box const&, delta::Box const&)", "operator<"),
+        ("delta::operator<<(std::basic_ostream<char>&, delta::Box const&)", "operator<<"),
+        ("delta::operator<=>(delta::Box<int> const&)", "operator<=>"),
+        ("delta::Box::operator->() const", "operator->"),
+        ("delta::Box::operator()(int) const", "operator()"),
     ],
 )
 def test_a_signature_is_cut_down_to_the_name_of_its_function(signature: str, expected: str) -> None:
