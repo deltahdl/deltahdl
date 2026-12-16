@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string>
 
 #include "common/diagnostic.h"
 #include "common/types.h"
@@ -602,6 +603,63 @@ TEST(NonAnsiPortExpressionNames,
     ElabFixture f;
     ElaborateSrc(src, f, "m");
     EXPECT_FALSE(f.diag.HasErrors()) << src;
+  }
+}
+
+struct RedeclaredPort {
+  const char* direction;
+  const char* object;
+};
+
+constexpr RedeclaredPort kRedeclaredPorts[] = {{"output", "reg"},
+                                               {"output", "logic"},
+                                               {"input", "wire"},
+                                               {"inout", "tri"}};
+
+std::string RedeclaredPortDesign(const RedeclaredPort& each, const char* head,
+                                 const char* range, const char* instance) {
+  return "parameter U = 4;\nmodule d" + std::string(head) + "  " +
+         each.direction + " [N-1:0] p;\n  " + each.object + " " + range +
+         " p;\nendmodule\nmodule t;\n  " + instance + "\nendmodule\n";
+}
+
+TEST(RedeclaredPortRange, TheSameRangeOfAParameterMatches) {
+  for (const RedeclaredPort& each : kRedeclaredPorts) {
+    for (const char* head :
+         {"(p);\n  parameter N = 4;\n", " #(parameter N = 4) (p);\n",
+          "(p);\n  localparam N = U;\n"}) {
+      const std::string kSrc =
+          RedeclaredPortDesign(each, head, "[N-1:0]", "d u();");
+      SCOPED_TRACE(kSrc);
+      ElabFixture f;
+      ElaborateSrc(kSrc, f, "t");
+      EXPECT_FALSE(f.diag.HasErrors());
+    }
+    for (const char* instance : {"d #(8) u();", "d u(); defparam u.N = 8;"}) {
+      const std::string kSrc = RedeclaredPortDesign(
+          each, "(p);\n  parameter N = 4;\n", "[N-1:0]", instance);
+      SCOPED_TRACE(kSrc);
+      ElabFixture f;
+      ElaborateSrc(kSrc, f, "t");
+      EXPECT_FALSE(f.diag.HasErrors());
+    }
+  }
+}
+
+TEST(RedeclaredPortRange, ARangeThatDiffersOnceTheParameterIsKnownIsReported) {
+  for (const RedeclaredPort& each : kRedeclaredPorts) {
+    const std::string kSrc = RedeclaredPortDesign(
+        each, "(p);\n  parameter N = 4;\n", "[N:0]", "d u();");
+    SCOPED_TRACE(kSrc);
+    ElabFixture f;
+    ElaborateSrc(kSrc, f, "t");
+    const bool kNet =
+        std::string(each.object) == "wire" || std::string(each.object) == "tri";
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              std::string("vector range of ") +
+                                  (kNet ? "net" : "variable") +
+                                  " 'p' does not match its port declaration",
+                              5, "23.2.2.1"));
   }
 }
 

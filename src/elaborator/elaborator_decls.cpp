@@ -528,7 +528,7 @@ void Elaborator::ElaborateNetDecl(ModuleItem* item, RtlirModule* mod) {
   ReportUnresolvedClassScopedType(item->data_type, item->loc, typedefs_, unit_,
                                   diag_);
   CheckDeclRedeclaration(
-      item, {item->data_type, typedefs_},
+      item, {item->data_type, typedefs_, BuildParamScope(mod)},
       {ansi_port_names_, non_ansi_complete_ports_, non_ansi_partial_ports_,
        declared_names_, ScopedName(item->name),
        DeclaresNetOrVariable(item->name)},

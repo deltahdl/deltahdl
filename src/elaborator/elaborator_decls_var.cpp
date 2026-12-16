@@ -780,7 +780,7 @@ void Elaborator::ElaborateVarDecl(ModuleItem* item, RtlirModule* mod) {
                 Subclause("6.21"));
   }
   CheckDeclRedeclaration(
-      item, {item->data_type, typedefs_},
+      item, {item->data_type, typedefs_, BuildParamScope(mod)},
       {ansi_port_names_, non_ansi_complete_ports_, non_ansi_partial_ports_,
        declared_names_, ScopedName(item->name),
        DeclaresNetOrVariable(item->name)},

@@ -41,6 +41,7 @@ struct DeclNameTables {
 struct DeclTypeRef {
   const DataType& dtype;
   const TypedefMap& typedefs;
+  const ScopeMap& scope;
 };
 
 struct UnpackedDimContext {

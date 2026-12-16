@@ -38,7 +38,8 @@ static void CheckPartialPortOrNameRedeclaration(const ModuleItem* item,
                                                 DiagEngine& diag) {
   auto it = tables.non_ansi_partial_ports.find(item->name);
   if (it != tables.non_ansi_partial_ports.end()) {
-    uint32_t decl_width = EvalTypeWidth(decl_type.dtype, decl_type.typedefs);
+    uint32_t decl_width =
+        EvalTypeWidth(decl_type.dtype, decl_type.typedefs, decl_type.scope);
     if (decl_width != it->second) {
       diag.Error(item->loc,
                  std::format("vector range of {} '{}' does not match its port "
