@@ -14,8 +14,10 @@ namespace delta {
 namespace {
 
 constexpr int kSvCovAssertion = 20;
+constexpr int kSvCovStatement = 22;
 constexpr int kSvCovToggle = 23;
 
+constexpr int kError = static_cast<int>(CoverageStatus::kError);
 constexpr int kOk = static_cast<int>(CoverageStatus::kOk);
 constexpr int kNoCov = static_cast<int>(CoverageStatus::kNoCoverage);
 
@@ -33,20 +35,24 @@ class VpiCoverageExtensions : public ::testing::Test {
 TEST_F(VpiCoverageExtensions, WhatTheSystemFunctionSavedTheVpiMergeLoads) {
   Cov().SetAvailability("top.dut", kSvCovAssertion,
                         CoverageAvailability::kFull);
+  Cov().SetCoveredItems("top.dut", kSvCovAssertion, 3);
   ASSERT_EQ(
       RunCoverageSysCall(f_, "$coverage_save", kSvCovAssertion, "run.cov"),
       kOk);
+  Cov().Control(CoverageControl::kReset, kSvCovAssertion, "top.dut");
 
   EXPECT_EQ(vpi_control(vpiCoverageMerge, vpiAssertCoverage, "run.cov"), kOk);
-  EXPECT_EQ(Cov().MergeCount("run.cov"), 1u);
+  EXPECT_EQ(Cov().CoverageGet("top.dut", kSvCovAssertion), 3);
 }
 
 TEST_F(VpiCoverageExtensions, WhatTheVpiSaveWroteTheSystemFunctionMerges) {
   Cov().SetAvailability("top.dut", kSvCovToggle, CoverageAvailability::kFull);
+  Cov().SetCoveredItems("top.dut", kSvCovToggle, 5);
   ASSERT_EQ(vpi_control(vpiCoverageSave, vpiToggleCoverage, "vpi.cov"), kOk);
+  Cov().Control(CoverageControl::kReset, kSvCovToggle, "top.dut");
 
   EXPECT_EQ(RunMerge(f_, kSvCovToggle, "vpi.cov"), kOk);
-  EXPECT_EQ(Cov().MergeCount("vpi.cov"), 1u);
+  EXPECT_EQ(Cov().CoverageGet("top.dut", kSvCovToggle), 5);
 }
 
 TEST_F(VpiCoverageExtensions, AVpiSaveOfATypeWithNoCoverageStillSavesNothing) {
@@ -54,7 +60,7 @@ TEST_F(VpiCoverageExtensions, AVpiSaveOfATypeWithNoCoverageStillSavesNothing) {
 
   EXPECT_EQ(vpi_control(vpiCoverageSave, vpiStatementCoverage, "vpi.cov"),
             kNoCov);
-  EXPECT_EQ(Cov().SaveCount("vpi.cov"), 0u);
+  EXPECT_EQ(RunMerge(f_, kSvCovStatement, "vpi.cov"), kError);
 }
 
 int g_reset_status = -2;

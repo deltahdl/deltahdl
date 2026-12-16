@@ -82,14 +82,14 @@ bool CoverageControlState::ReadDatabaseFile(const std::string& name) {
     if (tag != "covered" || !(fields >> scope >> type >> count)) return false;
     db.covered_items[scope][type] = count;
   }
-  db.from_this_design = signature == DesignSignature();
+  if (signature != DesignSignature()) return false;
   databases_[name] = std::move(db);
   return true;
 }
 
 void CoverageControlState::RemoveDatabase(const std::string& name) {
   databases_.erase(name);
-  if (!database_directory_.empty()) std::remove(DatabasePath(name).c_str());
+  std::remove(DatabasePath(name).c_str());
 }
 
 }  // namespace delta

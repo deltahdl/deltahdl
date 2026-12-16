@@ -27,34 +27,27 @@ CoverageControlState& Cov(SimFixture& f) {
   return f.ctx.GetCoverageControlState();
 }
 
-TEST(CoverageMerge, FoundForThisDesignMergesAndReportsOk) {
-  SimFixture f;
-  Cov(f).RegisterCoverageDatabase(std::string(kName), true,
-                                  {kToggle, kAssertion});
-
-  EXPECT_EQ(RunMerge(f, kToggle, kName), kOk);
-  EXPECT_EQ(Cov(f).MergeCount(std::string(kName)), 1u);
+void SaveTogglesThenClearThem(SimFixture& f) {
+  Cov(f).SetAvailability("top.dut", kToggle, CoverageAvailability::kFull);
+  ASSERT_EQ(RunCoverageSysCall(f, "$coverage_save", kToggle, kName), kOk);
+  ASSERT_EQ(Cov(f).Control(CoverageControl::kReset, kToggle, "top.dut"),
+            CoverageStatus::kOk);
+  ASSERT_EQ(Cov(f).CoverageGet("top.dut", kToggle), kNoCov);
 }
 
 TEST(CoverageMerge, FoundButMissingTypeReportsNoCoverage) {
   SimFixture f;
-  Cov(f).RegisterCoverageDatabase(std::string(kName), true, {kToggle});
+  Cov(f).SetCoveredItems("top.dut", kToggle, 6);
+  SaveTogglesThenClearThem(f);
 
   EXPECT_EQ(RunMerge(f, kAssertion, kName), kNoCov);
-  EXPECT_EQ(Cov(f).MergeCount(std::string(kName)), 0u);
+  EXPECT_EQ(Cov(f).CoverageGet("top.dut", kAssertion), kNoCov);
+  EXPECT_EQ(Cov(f).CoverageGet("top.dut", kToggle), kNoCov);
 }
 
 TEST(CoverageMerge, UnknownNameReportsError) {
   SimFixture f;
   EXPECT_EQ(RunMerge(f, kToggle, "nonesuch.cov"), kError);
-}
-
-TEST(CoverageMerge, DatabaseFromAnotherDesignReportsError) {
-  SimFixture f;
-  Cov(f).RegisterCoverageDatabase(std::string(kName), false, {kToggle});
-
-  EXPECT_EQ(RunMerge(f, kToggle, kName), kError);
-  EXPECT_EQ(Cov(f).MergeCount(std::string(kName)), 0u);
 }
 
 TEST(CoverageMerge, MissingArgumentsIsBadArgument) {
@@ -66,9 +59,9 @@ TEST(CoverageMerge, MissingArgumentsIsBadArgument) {
 
 TEST(CoverageMerge, LoadsTheCoverageDataIntoTheSimulation) {
   SimFixture f;
-  Cov(f).RegisterCoverageDatabase(std::string(kName), true, {kToggle});
-  Cov(f).SetDatabaseCoveredItems(std::string(kName), "top.dut", kToggle, 6);
-  Cov(f).SetDatabaseCoveredItems(std::string(kName), "top.dut.u1", kToggle, 4);
+  Cov(f).SetCoveredItems("top.dut", kToggle, 6);
+  Cov(f).SetCoveredItems("top.dut.u1", kToggle, 4);
+  SaveTogglesThenClearThem(f);
 
   EXPECT_EQ(RunMerge(f, kToggle, kName), kOk);
 
@@ -76,46 +69,18 @@ TEST(CoverageMerge, LoadsTheCoverageDataIntoTheSimulation) {
   EXPECT_EQ(Cov(f).CoverageGet("top.dut", kToggle), 10);
 }
 
-TEST(CoverageMerge, LoadsOnlyTheCoverageTypeTheCallNames) {
-  SimFixture f;
-  Cov(f).RegisterCoverageDatabase(std::string(kName), true,
-                                  {kToggle, kAssertion});
-  Cov(f).SetDatabaseCoveredItems(std::string(kName), "top.dut", kToggle, 6);
-  Cov(f).SetDatabaseCoveredItems(std::string(kName), "top.dut", kAssertion, 3);
-
-  EXPECT_EQ(RunMerge(f, kToggle, kName), kOk);
-
-  EXPECT_EQ(Cov(f).CoverageGet("top.dut", kToggle), 6);
-  EXPECT_EQ(Cov(f).CoverageGet("top.dut", kAssertion), kNoCov);
-
-  EXPECT_EQ(RunMerge(f, kAssertion, kName), kOk);
-
-  EXPECT_EQ(Cov(f).CoverageGet("top.dut", kAssertion), 3);
-}
-
 TEST(CoverageMerge, CombinesWithCoverageAlreadyCollected) {
   SimFixture f;
+  Cov(f).SetCoveredItems("top.dut", kToggle, 4);
+  Cov(f).SetCoveredItems("top.dut.u1", kToggle, 7);
+  SaveTogglesThenClearThem(f);
   Cov(f).SetCoveredItems("top.dut", kToggle, 9);
   Cov(f).SetCoveredItems("top.dut.u1", kToggle, 1);
-  Cov(f).RegisterCoverageDatabase(std::string(kName), true, {kToggle});
-  Cov(f).SetDatabaseCoveredItems(std::string(kName), "top.dut", kToggle, 4);
-  Cov(f).SetDatabaseCoveredItems(std::string(kName), "top.dut.u1", kToggle, 7);
 
   EXPECT_EQ(RunMerge(f, kToggle, kName), kOk);
 
   EXPECT_EQ(Cov(f).CoverageGet("top.dut", kToggle, false), 9);
   EXPECT_EQ(Cov(f).CoverageGet("top.dut.u1", kToggle), 7);
-}
-
-TEST(CoverageMerge, AMergeThatIsNotPerformedLoadsNothing) {
-  SimFixture f;
-  Cov(f).SetCoverableItems("top.dut", kToggle, 10);
-  Cov(f).SetDatabaseCoveredItems(std::string(kName), "top.dut", kToggle, 6);
-  Cov(f).RegisterCoverageDatabase(std::string(kName), false, {kToggle});
-
-  EXPECT_EQ(RunMerge(f, kToggle, kName), kError);
-
-  EXPECT_EQ(Cov(f).CoverageGet("top.dut", kToggle), kNoCov);
 }
 
 TEST(CoverageMerge, AMissingNameIsAnError) {

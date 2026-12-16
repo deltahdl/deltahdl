@@ -100,21 +100,6 @@ class CoverageControlState {
                           &ScopeState::covered_items);
   }
 
-  void RegisterCoverageDatabase(const std::string& name, bool from_this_design,
-                                std::unordered_set<int> coverage_types) {
-    CoverageDatabase& db = databases_[name];
-    db.from_this_design = from_this_design;
-    db.coverage_types = std::move(coverage_types);
-  }
-
-  void SetDatabaseCoveredItems(const std::string& name,
-                               const std::string& scope, int coverage_type,
-                               std::int64_t count) {
-    CoverageDatabase& db = databases_[name];
-    db.covered_items[scope][coverage_type] = count;
-    db.coverage_types.insert(coverage_type);
-  }
-
   CoverageStatus CoverageMerge(int coverage_type, const std::string& name) {
     auto it = databases_.find(name);
     if (it == databases_.end() && ReadDatabaseFile(name)) {
@@ -123,47 +108,23 @@ class CoverageControlState {
     if (it == databases_.end()) {
       return CoverageStatus::kError;
     }
-    CoverageDatabase& db = it->second;
-    if (!db.from_this_design) {
-      return CoverageStatus::kError;
-    }
+    const CoverageDatabase& db = it->second;
     if (db.coverage_types.find(coverage_type) == db.coverage_types.end()) {
       return CoverageStatus::kNoCoverage;
     }
     MergeDatabaseCoverage(db, coverage_type);
-    ++db.merges;
     return CoverageStatus::kOk;
   }
 
-  std::uint64_t MergeCount(const std::string& name) const {
-    auto it = databases_.find(name);
-    return it == databases_.end() ? 0 : it->second.merges;
-  }
-
-  void SetCoverageSaveShouldFail(bool fail) {
-    coverage_save_should_fail_ = fail;
-  }
-
-  std::uint64_t SaveCount(const std::string& name) const {
-    auto it = databases_.find(name);
-    return it == databases_.end() ? 0 : it->second.saves;
-  }
-
   CoverageStatus CoverageSave(int coverage_type, const std::string& name) {
-    if (coverage_save_should_fail_) {
-      RemoveDatabase(name);
-      return CoverageStatus::kError;
-    }
     if (!AnyScopeOffers(coverage_type)) return CoverageStatus::kNoCoverage;
     CoverageDatabase& db = databases_[name];
-    db.from_this_design = true;
     db.coverage_types = {coverage_type};
     SaveCurrentCoverage(db, coverage_type);
     if (!WriteDatabaseFile(name)) {
       RemoveDatabase(name);
       return CoverageStatus::kError;
     }
-    ++db.saves;
     return CoverageStatus::kOk;
   }
 
@@ -312,12 +273,9 @@ class CoverageControlState {
   }
 
   struct CoverageDatabase {
-    bool from_this_design = false;
     std::unordered_set<int> coverage_types;
     std::unordered_map<std::string, std::unordered_map<int, std::int64_t>>
         covered_items;
-    std::uint64_t merges = 0;
-    std::uint64_t saves = 0;
   };
 
   void MergeDatabaseCoverage(const CoverageDatabase& db, int coverage_type) {
@@ -409,7 +367,6 @@ class CoverageControlState {
 
   std::unordered_map<std::string, ScopeState> scopes_;
   std::unordered_map<std::string, CoverageDatabase> databases_;
-  bool coverage_save_should_fail_ = false;
   std::string database_directory_;
   CodeCoverage code_;
 

@@ -60,16 +60,20 @@ TEST(CoverageSave, ADatabaseThatCannotBeWrittenIsAnError) {
   EXPECT_EQ(RunMerge(f, kToggle, kName), kError);
 }
 
-TEST(CoverageSave, AFailedSaveRemovesTheDatabaseFile) {
+TEST(CoverageSave, AFailedSaveRemovesTheEntryForTheName) {
   ScratchDir scratch;
   SimFixture f;
   KeepDatabasesIn(f, scratch);
+  const std::filesystem::path kEntry = scratch.dir / std::string(kName);
   ASSERT_EQ(RunSave(f, kToggle, kName), kOk);
-  ASSERT_TRUE(std::filesystem::exists(scratch.dir / std::string(kName)));
+  ASSERT_TRUE(std::filesystem::exists(kEntry));
+  ASSERT_EQ(RunMerge(f, kToggle, kName), kOk);
+  std::filesystem::remove(kEntry);
+  std::filesystem::create_symlink(scratch.dir / "absent" / "run.cov", kEntry);
 
-  Cov(f).SetCoverageSaveShouldFail(true);
   EXPECT_EQ(RunSave(f, kToggle, kName), kError);
-  EXPECT_FALSE(std::filesystem::exists(scratch.dir / std::string(kName)));
+  EXPECT_FALSE(std::filesystem::is_symlink(kEntry));
+  EXPECT_EQ(RunMerge(f, kToggle, kName), kError);
 }
 
 TEST(CoverageSave, AFailedSaveUsedDirectlyIsNegative) {

@@ -28,6 +28,22 @@ class VpiCoverageControlSim : public ::testing::Test {
 
   static constexpr int kSvCovAssertion = 20;
 
+  int Covered() {
+    return vpi_ctx_.GetCoverageControlState().CoverageGet("top.dut",
+                                                          kSvCovAssertion);
+  }
+
+  void SaveThreeAssertionsThenClearThem() {
+    CoverageControlState& cov = vpi_ctx_.GetCoverageControlState();
+    cov.SetAvailability("top.dut", kSvCovAssertion,
+                        CoverageAvailability::kFull);
+    cov.SetCoveredItems("top.dut", kSvCovAssertion, 3);
+    ASSERT_EQ(vpi_control(vpiCoverageSave, vpiAssertCoverage, "covdb"),
+              Status(CoverageStatus::kOk));
+    cov.Control(CoverageControl::kReset, kSvCovAssertion, "top.dut");
+    ASSERT_EQ(Covered(), Status(CoverageStatus::kNoCoverage));
+  }
+
   SourceManager mgr_;
   Arena arena_;
   Scheduler scheduler_{arena_};
@@ -38,29 +54,28 @@ class VpiCoverageControlSim : public ::testing::Test {
 };
 
 TEST_F(VpiCoverageControlSim, SaveAppliesCoverageSaveRules) {
-  vpi_ctx_.GetCoverageControlState().SetAvailability(
-      "top.dut", kSvCovAssertion, CoverageAvailability::kFull);
-
-  EXPECT_EQ(vpi_control(vpiCoverageSave, vpiAssertCoverage, "covdb"),
+  SaveThreeAssertionsThenClearThem();
+  EXPECT_EQ(vpi_control(vpiCoverageMerge, vpiAssertCoverage, "covdb"),
             Status(CoverageStatus::kOk));
-  EXPECT_EQ(vpi_ctx_.GetCoverageControlState().SaveCount("covdb"), 1u);
 
   EXPECT_EQ(vpi_control(vpiCoverageSave, vpiToggleCoverage, "toggledb"),
             Status(CoverageStatus::kNoCoverage));
-  EXPECT_EQ(vpi_ctx_.GetCoverageControlState().SaveCount("toggledb"), 0u);
+  EXPECT_EQ(vpi_control(vpiCoverageMerge, vpiToggleCoverage, "toggledb"),
+            Status(CoverageStatus::kError));
 }
 
 TEST_F(VpiCoverageControlSim, MergeAppliesCoverageMergeRules) {
-  vpi_ctx_.GetCoverageControlState().RegisterCoverageDatabase(
-      "covdb", true, {kSvCovAssertion});
-
-  EXPECT_EQ(vpi_control(vpiCoverageMerge, vpiAssertCoverage, "covdb"),
-            Status(CoverageStatus::kOk));
-  EXPECT_EQ(vpi_ctx_.GetCoverageControlState().MergeCount("covdb"), 1u);
+  SaveThreeAssertionsThenClearThem();
 
   EXPECT_EQ(vpi_control(vpiCoverageMerge, vpiAssertCoverage, "missing"),
             Status(CoverageStatus::kError));
-  EXPECT_EQ(vpi_ctx_.GetCoverageControlState().MergeCount("missing"), 0u);
+  EXPECT_EQ(vpi_control(vpiCoverageMerge, vpiToggleCoverage, "covdb"),
+            Status(CoverageStatus::kNoCoverage));
+  EXPECT_EQ(Covered(), Status(CoverageStatus::kNoCoverage));
+
+  EXPECT_EQ(vpi_control(vpiCoverageMerge, vpiAssertCoverage, "covdb"),
+            Status(CoverageStatus::kOk));
+  EXPECT_EQ(Covered(), 3);
 }
 
 constexpr const char* kCoverageScopes =

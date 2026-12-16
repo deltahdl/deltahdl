@@ -36,7 +36,7 @@ TEST(CoverageSave, AvailableTypeIsSavedAndReportsOk) {
   Cov(f).SetAvailability("top.dut", kToggle, CoverageAvailability::kFull);
 
   EXPECT_EQ(RunSave(f, kToggle, kName), kOk);
-  EXPECT_EQ(Cov(f).SaveCount(std::string(kName)), 1u);
+  EXPECT_EQ(RunMerge(f, kToggle, kName), kOk);
 }
 
 TEST(CoverageSave, SavedDataAreRetrievableByMergeWithTheSameName) {
@@ -50,7 +50,6 @@ TEST(CoverageSave, SavedDataAreRetrievableByMergeWithTheSameName) {
   ASSERT_EQ(Cov(f).CoverageGet("top.dut", kToggle), kNoCov);
 
   EXPECT_EQ(RunMerge(f, kToggle, kName), kOk);
-  EXPECT_EQ(Cov(f).MergeCount(std::string(kName)), 1u);
   EXPECT_EQ(Cov(f).CoverageGet("top.dut", kToggle, false), 6);
   EXPECT_EQ(Cov(f).CoverageGet("top.dut", kToggle), 10);
 }
@@ -92,29 +91,20 @@ TEST(CoverageSave, UnavailableTypeReportsNoCoverageAndSavesNothing) {
   Cov(f).SetAvailability("top.dut", kToggle, CoverageAvailability::kFull);
 
   EXPECT_EQ(RunSave(f, kAssertion, kName), kNoCov);
-  EXPECT_EQ(Cov(f).SaveCount(std::string(kName)), 0u);
   EXPECT_EQ(RunMerge(f, kAssertion, kName), kError);
-}
-
-TEST(CoverageSave, ErrorRemovesTheEntryForTheName) {
-  SimFixture f;
-  Cov(f).SetAvailability("top.dut", kToggle, CoverageAvailability::kFull);
-  ASSERT_EQ(RunSave(f, kToggle, kName), kOk);
-  ASSERT_EQ(RunMerge(f, kToggle, kName), kOk);
-
-  Cov(f).SetCoverageSaveShouldFail(true);
-  EXPECT_EQ(RunSave(f, kToggle, kName), kError);
-  EXPECT_EQ(Cov(f).SaveCount(std::string(kName)), 0u);
-  EXPECT_EQ(RunMerge(f, kToggle, kName), kError);
 }
 
 TEST(CoverageSave, OverwritingAnExistingNameIsNotAnError) {
   SimFixture f;
   Cov(f).SetAvailability("top.dut", kToggle, CoverageAvailability::kFull);
+  Cov(f).SetCoveredItems("top.dut", kToggle, 6);
   ASSERT_EQ(RunSave(f, kToggle, kName), kOk);
 
+  Cov(f).SetCoveredItems("top.dut", kToggle, 2);
   EXPECT_EQ(RunSave(f, kToggle, kName), kOk);
-  EXPECT_EQ(Cov(f).SaveCount(std::string(kName)), 2u);
+  Cov(f).Control(CoverageControl::kReset, kToggle, "top.dut");
+  ASSERT_EQ(RunMerge(f, kToggle, kName), kOk);
+  EXPECT_EQ(Cov(f).CoverageGet("top.dut", kToggle), 2);
 }
 
 TEST(CoverageSave, SavingDoesNotAffectCollectionState) {

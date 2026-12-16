@@ -47,16 +47,38 @@ TEST(CoverageMerge, ADatabaseFileOfThisDesignIsMerged) {
   EXPECT_EQ(Cov(f).CoverageGet("top", kToggle), 4);
 }
 
-TEST(CoverageMerge, ADatabaseFileOfAnotherDesignIsAnError) {
+TEST(CoverageMerge, AMergeLoadsOnlyTheTypeItNamesOfADatabaseOfTwo) {
   ScratchDir scratch;
   scratch.Write(std::string(kName),
                 "deltahdl-coverage-database 1\n"
                 "instance top top\n"
-                "type 23\n");
+                "type 20\n"
+                "type 23\n"
+                "covered top 20 3\n"
+                "covered top 23 6\n");
+  SimFixture f;
+  FindDatabasesIn(f, scratch, "top");
+
+  EXPECT_EQ(RunMerge(f, kToggle, kName), kOk);
+  EXPECT_EQ(Cov(f).CoverageGet("top", kToggle), 6);
+  EXPECT_EQ(Cov(f).CoverageGet("top", kAssertion), kNoCov);
+
+  EXPECT_EQ(RunMerge(f, kAssertion, kName), kOk);
+  EXPECT_EQ(Cov(f).CoverageGet("top", kAssertion), 3);
+}
+
+TEST(CoverageMerge, ADatabaseFileOfAnotherDesignIsAnErrorAndLoadsNothing) {
+  ScratchDir scratch;
+  scratch.Write(std::string(kName),
+                "deltahdl-coverage-database 1\n"
+                "instance top top\n"
+                "type 23\n"
+                "covered top 23 6\n");
   SimFixture f;
   FindDatabasesIn(f, scratch, "other");
 
   EXPECT_EQ(RunMerge(f, kToggle, kName), kError);
+  EXPECT_EQ(Cov(f).CoverageGet("top", kToggle), kNoCov);
 }
 
 TEST(CoverageMerge, AFileThatIsNoDatabaseIsAnError) {
