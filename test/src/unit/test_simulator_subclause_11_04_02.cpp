@@ -274,6 +274,65 @@ TEST(ExpressionSim, IncrementEvaluatesItsIndexOnce) {
   LowerRunAndCheck(f, design, {{"arr[2]", 11u}, {"idx_calls", 1u}});
 }
 
+TEST(ExpressionSim, EveryIncrementAndDecrementFormEvaluatesItsIndexOnce) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "module t;\n"
+      "  int arr [0:3];\n"
+      "  int picks;\n"
+      "  function automatic int pick();\n"
+      "    picks = picks + 1;\n"
+      "    return picks - 1;\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    arr = '{10, 20, 30, 40};\n"
+      "    ++arr[pick()];\n"
+      "    --arr[pick()];\n"
+      "    arr[pick()]++;\n"
+      "    arr[pick()]--;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  LowerRunAndCheck(f, design,
+                   {{"picks", 4u},
+                    {"arr[0]", 11u},
+                    {"arr[1]", 19u},
+                    {"arr[2]", 31u},
+                    {"arr[3]", 39u}});
+}
+
+TEST(ExpressionSim, AForkjoinTaskLeavesAnIncrementsIndexEvaluatedOnce) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "interface bus;\n"
+      "  extern forkjoin task run();\n"
+      "endinterface\n"
+      "module worker(interface b);\n"
+      "  task b.run();\n"
+      "  endtask\n"
+      "endmodule\n"
+      "module t;\n"
+      "  bus b();\n"
+      "  worker w1(b);\n"
+      "  worker w2(b);\n"
+      "  int arr [0:3];\n"
+      "  int picks;\n"
+      "  function automatic int pick();\n"
+      "    picks = picks + 1;\n"
+      "    return picks;\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    arr = '{10, 20, 30, 40};\n"
+      "    arr[pick()]++;\n"
+      "    --arr[pick()];\n"
+      "    b.run();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  LowerRunAndCheck(f, design,
+                   {{"picks", 2u}, {"arr[1]", 21u}, {"arr[2]", 29u}});
+}
+
 static Variable* RunIncDecBody(SimFixture& f, const std::string& decls,
                                const std::string& body, const char* name) {
   return RunAndFindVar("module t;\n  " + decls + "\n  initial begin " + body +

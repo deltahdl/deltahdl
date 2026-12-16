@@ -350,10 +350,15 @@ bool IsPackageScopedCall(const Expr* call) {
   return scoped->lhs != nullptr && scoped->lhs->elements.empty();
 }
 
+static bool MayNameASubroutine(const Expr& e) {
+  return e.kind == ExprKind::kCall || e.kind == ExprKind::kIdentifier ||
+         e.kind == ExprKind::kMemberAccess;
+}
+
 SubroutineTarget FindSubroutineTarget(const Expr* call, SimContext& ctx,
                                       Arena& arena) {
   SubroutineTarget target;
-  if (call == nullptr) return target;
+  if (call == nullptr || !MayNameASubroutine(*call)) return target;
   if (TryInterfaceInstanceCallee(call, ctx, arena, target)) return target;
   if (TryPackageScopedCallee(call, ctx, arena, target)) return target;
   std::string active = ctx.ActiveInstancePrefix();
