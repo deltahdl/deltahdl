@@ -44,8 +44,6 @@ TEST(DpiValueChanges, AChangeIsDetectedAfterControlReturns) {
   EXPECT_EQ(detected_while_running, 0U);
   ASSERT_EQ(changes.size(), 1U);
   EXPECT_EQ(changes[0].index, 0U);
-  EXPECT_EQ(changes[0].old_value.AsInt(), 7);
-  EXPECT_EQ(changes[0].new_value.AsInt(), 42);
   EXPECT_EQ(actuals[0].AsInt(), 42);
   EXPECT_EQ(actuals[1].AsInt(), 3);
 }

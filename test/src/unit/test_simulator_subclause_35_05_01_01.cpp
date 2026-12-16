@@ -157,7 +157,7 @@ TEST(DpiInstantCompletion, ChangeDetectingImportCallConsumesZeroTime) {
     std::vector<DpiArgValueChange> changes;
     rt.CallImportDetectingChanges("bump", actuals, changes);
     change_count = changes.size();
-    if (!changes.empty()) new_value = changes[0].new_value.AsInt();
+    new_value = actuals[0].AsInt();
     time_after = sched.CurrentTime().ticks;
   };
   sched.ScheduleEvent({kCallTime}, Region::kActive, ev);

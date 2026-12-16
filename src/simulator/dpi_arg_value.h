@@ -13,7 +13,6 @@
 namespace delta {
 
 using SvBit = uint8_t;
-using SvScalar = uint8_t;
 
 using SvLogic = uint8_t;
 
@@ -117,8 +116,6 @@ struct DpiArgValue {
 
 struct DpiArgValueChange {
   size_t index = 0;
-  DpiArgValue old_value;
-  DpiArgValue new_value;
 };
 
 using DpiRtCallback =

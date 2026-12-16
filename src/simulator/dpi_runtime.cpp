@@ -406,7 +406,7 @@ DpiArgValue DpiRuntime::CallImportDetectingChanges(
     Direction dir = func->args[i].direction;
     if (dir != Direction::kOutput && dir != Direction::kInout) continue;
     if (SameArgValue(before[i], actuals[i])) continue;
-    changes.push_back(DpiArgValueChange{i, before[i], actuals[i]});
+    changes.push_back(DpiArgValueChange{i});
   }
   return result;
 }

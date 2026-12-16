@@ -38,8 +38,6 @@ TEST(DpiOutputInoutValueChanges, OutputChangeRaisesEventAfterReturn) {
 
   ASSERT_EQ(changes.size(), 1u);
   EXPECT_EQ(changes[0].index, 0u);
-  EXPECT_EQ(changes[0].old_value.AsInt(), 7);
-  EXPECT_EQ(changes[0].new_value.AsInt(), 99);
   EXPECT_EQ(actuals[0].AsInt(), 99);
 }
 
@@ -53,8 +51,7 @@ TEST(DpiOutputInoutValueChanges, InoutChangeRaisesEvent) {
 
   ASSERT_EQ(changes.size(), 1u);
   EXPECT_EQ(changes[0].index, 0u);
-  EXPECT_EQ(changes[0].old_value.AsInt(), 41);
-  EXPECT_EQ(changes[0].new_value.AsInt(), 42);
+  EXPECT_EQ(actuals[0].AsInt(), 42);
 }
 
 TEST(DpiOutputInoutValueChanges, UnchangedActualRaisesNoEvent) {
@@ -121,9 +118,9 @@ TEST(DpiOutputInoutValueChanges, MultipleEventsInDeclarationOrder) {
 
   ASSERT_EQ(changes.size(), 2u);
   EXPECT_EQ(changes[0].index, 0u);
-  EXPECT_EQ(changes[0].new_value.AsInt(), 100);
   EXPECT_EQ(changes[1].index, 1u);
-  EXPECT_EQ(changes[1].new_value.AsInt(), 200);
+  EXPECT_EQ(actuals[0].AsInt(), 100);
+  EXPECT_EQ(actuals[1].AsInt(), 200);
 }
 
 TEST(DpiOutputInoutValueChanges, MixedDirectionsReportOnlyChangedOutInout) {
@@ -151,9 +148,8 @@ TEST(DpiOutputInoutValueChanges, MixedDirectionsReportOnlyChangedOutInout) {
 
   ASSERT_EQ(changes.size(), 1u);
   EXPECT_EQ(changes[0].index, 1u);
-  EXPECT_EQ(changes[0].old_value.AsInt(), 8);
-  EXPECT_EQ(changes[0].new_value.AsInt(), 55);
   EXPECT_EQ(actuals[0].AsInt(), 3);
+  EXPECT_EQ(actuals[1].AsInt(), 55);
   EXPECT_EQ(actuals[2].AsInt(), 70);
 }
 
@@ -198,8 +194,6 @@ TEST(DpiOutputInoutValueChanges, LongintChangeDetectedAndPropagated) {
 
   ASSERT_EQ(changes.size(), 1u);
   EXPECT_EQ(changes[0].index, 0u);
-  EXPECT_EQ(changes[0].old_value.AsLongint(), 9'000'000'000LL);
-  EXPECT_EQ(changes[0].new_value.AsLongint(), 9'000'001'000LL);
   EXPECT_EQ(actuals[0].AsLongint(), 9'000'001'000LL);
 }
 
@@ -225,9 +219,8 @@ TEST(DpiOutputInoutValueChanges, ChangedArgReportedAtItsDeclaredIndex) {
 
   ASSERT_EQ(changes.size(), 1u);
   EXPECT_EQ(changes[0].index, 1u);
-  EXPECT_EQ(changes[0].old_value.AsInt(), 20);
-  EXPECT_EQ(changes[0].new_value.AsInt(), 25);
   EXPECT_EQ(actuals[0].AsInt(), 10);
+  EXPECT_EQ(actuals[1].AsInt(), 25);
 }
 
 struct AnOutputActual {
