@@ -634,6 +634,16 @@ void ReceiveExportArguments(const std::vector<DpiArg>& formals,
 
 }  // namespace
 
+static std::string DeclaringScopeName(const SubroutineTarget& target,
+                                      const SimContext& ctx) {
+  const std::string_view kPackage = ctx.SubroutinePackage(target.func);
+  if (!kPackage.empty()) return std::string(kPackage) + "::";
+  std::string name = DpiInstanceScopeName(target.inst_prefix, ctx);
+  if (target.gen_block != nullptr)
+    name += target.gen_block->path_below_instance;
+  return name;
+}
+
 bool BeginDpiImportCall(const SubroutineTarget& target, DpiImportCall& call,
                         SimContext& ctx, Arena& arena) {
   const Expr* expr = call.expr;
@@ -655,7 +665,7 @@ bool BeginDpiImportCall(const SubroutineTarget& target, DpiImportCall& call,
   call.args = BindDpiCallActuals(call.import, binding);
 
   DpiScope scope;
-  scope.name = DpiInstanceScopeName(target.inst_prefix, ctx);
+  scope.name = DeclaringScopeName(target, ctx);
   call.dpi->EnterDeclaredImportCall(call.import->key, std::move(scope));
   return true;
 }
@@ -718,10 +728,12 @@ DpiArgValue CallDpiExportedFunction(std::string_view key,
                                     const DpiRtExport& exp,
                                     std::vector<DpiArgValue>& args,
                                     SimContext& ctx) {
-  Expr* call = DpiExportCall(key, exp, args, ctx);
+  EnterCalleeInstance(ctx, SubroutineTarget{});
   InstancePrefixOverride root(ctx.InstancePrefixOverride(), "");
+  Expr* call = DpiExportCall(key, exp, args, ctx);
   Logic4Vec value = EvalExpr(call, ctx, ctx.GetArena());
   ReadDpiExportOutputs(call, exp, args, ctx);
+  LeaveCalleeInstance(ctx);
   return DpiArgValueOfType(exp.return_type, 0, value);
 }
 

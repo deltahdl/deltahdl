@@ -79,7 +79,7 @@ TEST(ScopeInADesign, AnInterfacesScopeMapsToItsNameAndBack) {
   EXPECT_EQ(ScopeNamesSeenInC(), (std::vector<std::string>{"iback.u"}));
 }
 
-TEST(ScopeInADesign, DISABLED_AGenerateBlocksScopeMapsToItsNameAndBack) {
+TEST(ScopeInADesign, AGenerateBlocksScopeMapsToItsNameAndBack) {
   EXPECT_EQ(NamesMapBack("module gback;\n"
                          "  for (genvar i = 1; i < 2; i++) begin : g\n"
                          "    import \"DPI-C\" context function int "

@@ -758,7 +758,8 @@ static GenBlockSubroutineScope BuildersScope(SimContext& ctx) {
           ctx.ActiveGenBlocks(),
           {},
           building != nullptr ? building->gen_block_name
-                              : std::string(ctx.LoweringGenBlockName())};
+                              : std::string(ctx.LoweringGenBlockName()),
+          {}};
 }
 
 static GenBlockSubroutineScope ScopeOfNewInstance(const CovergroupSite& site,

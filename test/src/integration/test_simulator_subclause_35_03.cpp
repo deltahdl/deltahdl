@@ -99,7 +99,7 @@ TEST(DpiCLinkage, AModuleExportIsCalledFromC) {
       13U);
 }
 
-TEST(DpiCLinkage, DISABLED_APackageExportIsCalledFromC) {
+TEST(DpiCLinkage, APackageExportIsCalledFromC) {
   EXPECT_EQ(ValueAfterCallingTheExport(
                 "package pk;\n" + ExportAndCaller("triple_pk") +
                     "endpackage\n"
@@ -111,7 +111,7 @@ TEST(DpiCLinkage, DISABLED_APackageExportIsCalledFromC) {
             16U);
 }
 
-TEST(DpiCLinkage, DISABLED_AnInterfaceExportIsCalledFromC) {
+TEST(DpiCLinkage, AnInterfaceExportIsCalledFromC) {
   EXPECT_EQ(ValueAfterCallingTheExport(
                 "interface ifc;\n" + ExportAndCaller("triple_ifc") +
                     "  int r;\n"
@@ -124,7 +124,7 @@ TEST(DpiCLinkage, DISABLED_AnInterfaceExportIsCalledFromC) {
             19U);
 }
 
-TEST(DpiCLinkage, DISABLED_AProgramExportIsCalledFromC) {
+TEST(DpiCLinkage, AProgramExportIsCalledFromC) {
   EXPECT_EQ(ValueAfterCallingTheExport(
                 "program pr;\n" + ExportAndCaller("triple_pr") +
                     "  int r;\n"

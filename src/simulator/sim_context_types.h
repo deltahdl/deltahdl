@@ -45,6 +45,7 @@ struct GenBlockSubroutineScope {
   std::vector<std::string> gen_prefixes;
   std::vector<std::pair<std::string_view, int64_t>> consts;
   std::string gen_block_name;
+  std::string path_below_instance;
 };
 
 struct GenBlockSubroutine {

@@ -30,14 +30,6 @@ void AppendLevel(std::string& path, std::string_view level) {
   path += level;
 }
 
-std::string GenerateBlockPath(std::string path, const HierPath& steps) {
-  for (const HierStep& step : steps) {
-    AppendLevel(path, step.name.empty() ? step.external_name : step.name);
-    if (step.has_index) path += std::format("[{}]", step.index);
-  }
-  return path;
-}
-
 void CollectBlockScopes(const Stmt* s, const std::string& path,
                         bool label_is_statement_label,
                         std::vector<DesignScope>& out) {
@@ -130,6 +122,14 @@ void CollectInstanceVariables(const RtlirModule* mod, const std::string& path,
 }
 
 }  // namespace
+
+std::string GenerateBlockPath(std::string path, const HierPath& steps) {
+  for (const HierStep& step : steps) {
+    AppendLevel(path, step.name.empty() ? step.external_name : step.name);
+    if (step.has_index) path += std::format("[{}]", step.index);
+  }
+  return path;
+}
 
 DesignScopeKind DefinitionKind(const RtlirModule& mod) {
   if (mod.is_interface) return DesignScopeKind::kInterface;

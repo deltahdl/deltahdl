@@ -110,7 +110,8 @@ void CreateCovergroupForVar(std::string_view name, const RtlirVariable& var,
       {ctx.ActiveInstancePrefix(),
        {var.gen_block_prefixes.begin(), var.gen_block_prefixes.end()},
        var.gen_block_consts,
-       GenBlockName(var.gen_block_path)});
+       GenBlockName(var.gen_block_path),
+       {}});
   HoldNewInstance(v, DeclaredSite(std::string(name), v, ctx), var.init_expr,
                   ctx, arena);
 }

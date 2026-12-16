@@ -13,6 +13,7 @@
 #include "common/packed_range.h"
 #include "common/types.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/design_scopes.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
@@ -25,6 +26,7 @@
 #include "simulator/class_specialization.h"
 #include "simulator/contassign_delay.h"
 #include "simulator/covergroup_instance.h"
+#include "simulator/dpi_export.h"
 #include "simulator/dpi_formal_type.h"
 #include "simulator/dpi_runtime.h"
 #include "simulator/eval_function_internal.h"
@@ -454,6 +456,7 @@ static void RegisterGenBlockSubroutine(const RtlirGenBlockSubroutine& sub,
   scope.gen_prefixes.assign(sub.gen_block_prefixes.begin(),
                             sub.gen_block_prefixes.end());
   scope.consts = sub.gen_block_consts;
+  scope.path_below_instance = GenerateBlockPath("", sub.gen_block_path);
   auto* key =
       arena.Create<std::string>(key_prefix + GenBlockKey(sub.gen_block_path) +
                                 "." + std::string(sub.decl->name));
@@ -539,6 +542,7 @@ void RegisterPackageScopedSubroutines(const RtlirDesign* design,
   for (auto* pkg : design->packages) {
     for (auto* item : pkg->items)
       RegisterPackageScopedItem(pkg, item, ctx, arena);
+    RegisterScopeDpiExports(pkg->items, pkg->name, ctx);
   }
 }
 

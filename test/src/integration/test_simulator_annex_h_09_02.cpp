@@ -40,7 +40,7 @@ TEST(QualifiedNameOfAContext, ATopModuleIsNamedByItself) {
   EXPECT_EQ(kSeen, (std::vector<std::string>{"lone"}));
 }
 
-TEST(QualifiedNameOfAContext, DISABLED_AConditionalGenerateBlockIsNamedInFull) {
+TEST(QualifiedNameOfAContext, AConditionalGenerateBlockIsNamedInFull) {
   const std::vector<std::string> kSeen = ScopeNamesOfRun(
       "module leaf;\n"
       "  if (1) begin : g_blk\n"
@@ -56,7 +56,7 @@ TEST(QualifiedNameOfAContext, DISABLED_AConditionalGenerateBlockIsNamedInFull) {
   EXPECT_EQ(kSeen, (std::vector<std::string>{"cgen.u_mid.g_blk"}));
 }
 
-TEST(QualifiedNameOfAContext, DISABLED_ACaseGenerateBlockIsNamedInFull) {
+TEST(QualifiedNameOfAContext, ACaseGenerateBlockIsNamedInFull) {
   const std::vector<std::string> kSeen = ScopeNamesOfRun(
       "module kgen;\n"
       "  case (2)\n"
@@ -72,8 +72,7 @@ TEST(QualifiedNameOfAContext, DISABLED_ACaseGenerateBlockIsNamedInFull) {
   EXPECT_EQ(kSeen, (std::vector<std::string>{"kgen.g_two"}));
 }
 
-TEST(QualifiedNameOfAContext,
-     DISABLED_EachLoopGenerateBlockIsNamedWithItsIndex) {
+TEST(QualifiedNameOfAContext, EachLoopGenerateBlockIsNamedWithItsIndex) {
   const std::vector<std::string> kSeen = ScopeNamesOfRun(
       "module lgen;\n"
       "  for (genvar i = 4; i < 6; i++) begin : g\n"
@@ -84,6 +83,35 @@ TEST(QualifiedNameOfAContext,
       "endmodule\n",
       "annex_h_09_02_loop");
   EXPECT_EQ(kSeen, (std::vector<std::string>{"lgen.g[4]", "lgen.g[5]"}));
+}
+
+TEST(QualifiedNameOfAContext, AnUnnamedGenerateBlockHasItsExternalName) {
+  const std::vector<std::string> kSeen = ScopeNamesOfRun(
+      "module ugen;\n"
+      "  int r;\n"
+      "  if (1) begin\n"
+      "    import \"DPI-C\" context function int see_scope();\n"
+      "    initial r = see_scope();\n"
+      "  end\n"
+      "endmodule\n",
+      "annex_h_09_02_unnamed");
+  EXPECT_EQ(kSeen, (std::vector<std::string>{"ugen.genblk1"}));
+}
+
+TEST(QualifiedNameOfAContext, AGenerateBlocksImportKeepsItsBlockElsewhere) {
+  const std::vector<std::string> kSeen = ScopeNamesOfRun(
+      "module leaf;\n"
+      "  for (genvar i = 4; i < 6; i++) begin : g\n"
+      "    import \"DPI-C\" context function int see_scope();\n"
+      "  end\n"
+      "endmodule\n"
+      "module ogen;\n"
+      "  int r;\n"
+      "  leaf u();\n"
+      "  initial begin r = u.g[5].see_scope(); r = u.g[4].see_scope(); end\n"
+      "endmodule\n",
+      "annex_h_09_02_block_elsewhere");
+  EXPECT_EQ(kSeen, (std::vector<std::string>{"ogen.u.g[5]", "ogen.u.g[4]"}));
 }
 
 TEST(QualifiedNameOfAContext, AnInterfaceInstanceIsNamedInFull) {
@@ -125,7 +153,7 @@ std::vector<std::string> NamesSeenByTwoCallers(const std::string& declaration,
   return ScopeNamesOfRun(src, "annex_h_09_02_two_callers");
 }
 
-TEST(QualifiedNameOfAContext, DISABLED_APackagesImportHasThePackagesContext) {
+TEST(QualifiedNameOfAContext, APackagesImportHasThePackagesContext) {
   const std::vector<std::string> kSeen = NamesSeenByTwoCallers(
       "package pk;\n"
       "  import \"DPI-C\" context function int see_scope();\n"
@@ -137,7 +165,7 @@ TEST(QualifiedNameOfAContext, DISABLED_APackagesImportHasThePackagesContext) {
 }
 
 TEST(QualifiedNameOfAContext,
-     DISABLED_ACompilationUnitsImportHasOneContextForEveryCaller) {
+     ACompilationUnitsImportHasOneContextForEveryCaller) {
   const std::vector<std::string> kSeen = NamesSeenByTwoCallers(
       "import \"DPI-C\" context function int see_scope();\n", "see_scope");
   ASSERT_EQ(kSeen.size(), 2u);
@@ -191,7 +219,7 @@ TEST(PairDeclaredInAScope, AModulesPairIsCalledBothWays) {
             16u);
 }
 
-TEST(PairDeclaredInAScope, DISABLED_AProgramsPairIsCalledBothWays) {
+TEST(PairDeclaredInAScope, AProgramsPairIsCalledBothWays) {
   EXPECT_EQ(PlaceResult(WithPair("program p;\n",
                                  "  int r;\n"
                                  "  initial r = call_place(5);\n"
@@ -203,7 +231,7 @@ TEST(PairDeclaredInAScope, DISABLED_AProgramsPairIsCalledBothWays) {
             16u);
 }
 
-TEST(PairDeclaredInAScope, DISABLED_AnInterfacesPairIsCalledBothWays) {
+TEST(PairDeclaredInAScope, AnInterfacesPairIsCalledBothWays) {
   EXPECT_EQ(PlaceResult(WithPair("interface i;\n",
                                  "  int r;\n"
                                  "  initial r = call_place(5);\n"
@@ -215,7 +243,7 @@ TEST(PairDeclaredInAScope, DISABLED_AnInterfacesPairIsCalledBothWays) {
             16u);
 }
 
-TEST(PairDeclaredInAScope, DISABLED_APackagesPairIsCalledBothWays) {
+TEST(PairDeclaredInAScope, APackagesPairIsCalledBothWays) {
   EXPECT_EQ(PlaceResult(WithPair("package pk;\n",
                                  "endpackage\n"
                                  "module t;\n"
@@ -226,7 +254,7 @@ TEST(PairDeclaredInAScope, DISABLED_APackagesPairIsCalledBothWays) {
             16u);
 }
 
-TEST(PairDeclaredInAScope, DISABLED_TheCompilationUnitsPairIsCalledBothWays) {
+TEST(PairDeclaredInAScope, TheCompilationUnitsPairIsCalledBothWays) {
   EXPECT_EQ(PlaceResult(WithPair("",
                                  "module t;\n"
                                  "  int r;\n"
@@ -320,18 +348,26 @@ TEST(ImportDeclaredInAScope, EachLoopGenerateBlocksImportIsCalled) {
   EXPECT_EQ(DesignValue(f, "b"), 26u);
 }
 
-int CallG() {
-  auto g = NamedExport<int (*)()>("inst_g");
+int CallFunctionExport(const char* name) {
+  auto g = NamedExport<int (*)()>(name);
   return g == nullptr ? -1 : g();
 }
 
-int CallGTask() {
-  auto g = NamedExport<int (*)(int*)>("inst_g_task");
+int CallTaskExport(const char* name) {
+  auto g = NamedExport<int (*)(int*)>(name);
   int seen = -1;
   if (g != nullptr) g(&seen);
   SeeInC({seen});
   return 0;
 }
+
+int CallG() { return CallFunctionExport("inst_g"); }
+
+int CallGTask() { return CallTaskExport("inst_g_task"); }
+
+int CallOwnG() { return CallFunctionExport("own_g"); }
+
+int CallOwnTask() { return CallTaskExport("own_task"); }
 
 TEST(TransitiveContext, AnImportCallingTheExportMatchesANativeCaller) {
   SimFixture f;
@@ -382,7 +418,7 @@ TEST(TransitiveContext, AnImportCalledFromAnotherInstanceKeepsItsOwn) {
   EXPECT_EQ(DesignValue(f, "b"), 80u);
 }
 
-TEST(TransitiveContext, DISABLED_AnImportedTaskEnablesTheExportOfItsInstance) {
+TEST(TransitiveContext, AnImportedTaskEnablesTheExportOfItsInstance) {
   SimFixture f;
   RunDesignWithC(
       "module m #(int ID);\n"
@@ -398,6 +434,81 @@ TEST(TransitiveContext, DISABLED_AnImportedTaskEnablesTheExportOfItsInstance) {
       "endmodule\n",
       f, {{"f_prime", CAddress(&CallGTask)}}, "annex_h_09_02_task");
   EXPECT_EQ(SeenInC(), (std::vector<long long>{40, 80}));
+}
+
+TEST(TransitiveContext, AModulesExportIsNotItsGenerateBlocksNamesake) {
+  SimFixture f;
+  RunDesignWithC(
+      "module t;\n"
+      "  function int own_g(); return 40; endfunction\n"
+      "  task own_task(output int o); #1 o = 41; endtask\n"
+      "  export \"DPI-C\" function own_g;\n"
+      "  export \"DPI-C\" task own_task;\n"
+      "  import \"DPI-C\" context function int f_prime();\n"
+      "  import \"DPI-C\" context task f_task();\n"
+      "  int a;\n"
+      "  if (1) begin : g\n"
+      "    function int own_g(); return 80; endfunction\n"
+      "    task own_task(output int o); o = 81; endtask\n"
+      "    initial begin a = f_prime(); f_task(); end\n"
+      "  end\n"
+      "endmodule\n",
+      f, {{"f_prime", CAddress(&CallOwnG)}, {"f_task", CAddress(&CallOwnTask)}},
+      "annex_h_09_02_namesake");
+  EXPECT_EQ(DesignValue(f, "a"), 40u);
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{41}));
+}
+
+int CallTopG() {
+  SeeInC({CallFunctionExport("top_g")});
+  return 0;
+}
+
+TEST(TransitiveContext, EachTopModuleCallsItsOwnExport) {
+  constexpr const char* kPair =
+      "  function int top_g(); return v; endfunction\n"
+      "  export \"DPI-C\" function top_g;\n"
+      "  import \"DPI-C\" context function int f_prime();\n"
+      "  int a;\n";
+  SimFixture f;
+  SeenInC().clear();
+  RunDesignWithImportsBound(
+      ElaborateSrcAllTops(std::string("module p;\n  int v = 40;\n") + kPair +
+                              "  initial a = f_prime();\nendmodule\n"
+                              "module q;\n  int v = 80;\n" +
+                              kPair +
+                              "  initial #1 a = f_prime();\nendmodule\n",
+                          f),
+      f, {{"f_prime", CAddress(&CallTopG)}}, "annex_h_09_02_tops");
+  EXPECT_TRUE(f.diag.Diagnostics().empty());
+  EXPECT_EQ(SeenInC(), (std::vector<long long>{40, 80}));
+}
+
+TEST(TransitiveContext, EachLoopGenerateBlockCallsItsOwnExport) {
+  SimFixture f;
+  RunDesignWithC(
+      "module m #(int ID);\n"
+      "  int a[2];\n"
+      "  for (genvar i = 0; i < 2; i++) begin : g\n"
+      "    function int inst_g(); return ID + i; endfunction\n"
+      "    export \"DPI-C\" function inst_g;\n"
+      "    import \"DPI-C\" context function int f_prime();\n"
+      "    initial a[i] = f_prime();\n"
+      "  end\n"
+      "endmodule\n"
+      "module t;\n"
+      "  int u, v, w, x;\n"
+      "  m #(40) u1();\n"
+      "  m #(80) u2();\n"
+      "  initial #1 begin\n"
+      "    u = u1.a[0]; v = u1.a[1]; w = u2.a[0]; x = u2.a[1];\n"
+      "  end\n"
+      "endmodule\n",
+      f, {{"f_prime", CAddress(&CallG)}}, "annex_h_09_02_loop_export");
+  EXPECT_EQ(DesignValue(f, "u"), 40u);
+  EXPECT_EQ(DesignValue(f, "v"), 41u);
+  EXPECT_EQ(DesignValue(f, "w"), 80u);
+  EXPECT_EQ(DesignValue(f, "x"), 81u);
 }
 
 TEST(TransitiveContext, AnExportReenteredThroughAnImportKeepsItsInstance) {
@@ -431,7 +542,7 @@ int FillFromInstance() {
   return seen;
 }
 
-TEST(TransitiveContext, DISABLED_AnExportedFunctionOfAnInstanceFillsItsOutput) {
+TEST(TransitiveContext, AnExportedFunctionOfAnInstanceFillsItsOutput) {
   SimFixture f;
   RunDesignWithC(
       "module m #(int ID);\n"

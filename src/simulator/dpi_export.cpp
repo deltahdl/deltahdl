@@ -1,14 +1,15 @@
 #include "simulator/dpi_export.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "common/arena.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/design_scopes.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "parser/ast_module.h"
@@ -52,45 +53,67 @@ DpiRtArgCallback ExportImplementation(DpiRuntime& dpi, SimContext& ctx,
   };
 }
 
-std::string ExportedSubroutineKey(const RtlirModule& mod,
-                                  std::string_view prefix,
-                                  std::string_view name) {
-  auto sub = std::ranges::find_if(mod.gen_block_subroutines,
-                                  [&](const RtlirGenBlockSubroutine& entry) {
-                                    return entry.decl->name == name;
-                                  });
-  const std::string kBlock = sub == mod.gen_block_subroutines.end()
-                                 ? std::string()
-                                 : GenBlockKey(sub->gen_block_path) + ".";
-  return std::string(prefix) + kBlock + std::string(name);
+struct ExportScope {
+  std::string owner;
+  std::string name;
+  const ScopeMap& parameters;
+};
+
+void RegisterDpiExport(const ModuleItem* item, const ExportScope& scope,
+                       SimContext& ctx) {
+  const std::string& key = *ctx.GetArena().Create<std::string>(
+      scope.owner + std::string(item->name));
+  const ModuleItem* subroutine = ctx.FindFunction(key);
+  DpiRuntime& dpi = ctx.AcquireDpiRuntime();
+  DpiRtExport exp;
+  exp.sv_name = item->name;
+  exp.c_name = item->dpi_c_name.empty() ? item->name : item->dpi_c_name;
+  exp.scope_name = scope.name;
+  exp.is_task = item->dpi_is_task;
+  DpiRegisterScope(exp.scope_name);
+  if (subroutine != nullptr) {
+    exp.return_type =
+        exp.is_task ? DataTypeKind::kVoid : subroutine->return_type.kind;
+    for (const FunctionArg& arg : subroutine->func_args) {
+      exp.args.push_back(DpiFormalOfArg(arg, scope.parameters));
+    }
+    exp.arg_impl =
+        ExportImplementation(dpi, ctx, dpi.Exports().size(), key, exp.is_task);
+  }
+  dpi.RegisterExport(std::move(exp));
 }
 
 }  // namespace
 
 void RegisterModuleDpiExports(const RtlirModule* mod, std::string_view prefix,
                               SimContext& ctx) {
-  const ScopeMap kScope = DpiParameterScope(*mod);
+  if (mod->dpi_export_decls.empty()) return;
+  const ScopeMap kParameters = DpiParameterScope(*mod);
+  const std::string kOwner =
+      prefix.empty() ? std::string(mod->name) + "." : std::string(prefix);
+  const std::string kInstance = DpiInstanceScopeName(prefix, ctx);
+  std::unordered_set<const ModuleItem*> in_blocks;
+  for (const RtlirGenBlockSubroutine& exp : mod->gen_block_dpi_exports) {
+    in_blocks.insert(exp.decl);
+    RegisterDpiExport(
+        exp.decl,
+        {kOwner + GenBlockKey(exp.gen_block_path) + ".",
+         GenerateBlockPath(kInstance, exp.gen_block_path), kParameters},
+        ctx);
+  }
   for (const ModuleItem* item : mod->dpi_export_decls) {
-    const std::string kKey = ExportedSubroutineKey(*mod, prefix, item->name);
-    const ModuleItem* subroutine = ctx.FindFunction(kKey);
-    DpiRuntime& dpi = ctx.AcquireDpiRuntime();
-    DpiRtExport exp;
-    exp.sv_name = item->name;
-    exp.c_name = item->dpi_c_name.empty() ? item->name : item->dpi_c_name;
-    exp.scope_name = DpiInstanceScopeName(prefix, ctx);
-    exp.is_task = item->dpi_is_task;
-    DpiRegisterScope(exp.scope_name);
-    if (subroutine != nullptr) {
-      exp.return_type =
-          exp.is_task ? DataTypeKind::kVoid : subroutine->return_type.kind;
-      for (const FunctionArg& arg : subroutine->func_args) {
-        exp.args.push_back(DpiFormalOfArg(arg, kScope));
-      }
-      exp.arg_impl = ExportImplementation(
-          dpi, ctx, dpi.Exports().size(),
-          *ctx.GetArena().Create<std::string>(kKey), exp.is_task);
-    }
-    dpi.RegisterExport(std::move(exp));
+    if (!in_blocks.contains(item))
+      RegisterDpiExport(item, {kOwner, kInstance, kParameters}, ctx);
+  }
+}
+
+void RegisterScopeDpiExports(const std::vector<ModuleItem*>& items,
+                             std::string_view scope, SimContext& ctx) {
+  const ScopeMap kNoParameters;
+  const std::string kOwner = std::string(scope) + "::";
+  for (const ModuleItem* item : items) {
+    if (item->kind == ModuleItemKind::kDpiExport)
+      RegisterDpiExport(item, {kOwner, kOwner, kNoParameters}, ctx);
   }
 }
 

@@ -5,10 +5,13 @@
 
 #include "elaborator/design_scope_record.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
 
 namespace delta {
 
 DesignScopeKind DefinitionKind(const RtlirModule& mod);
+
+std::string GenerateBlockPath(std::string path, const HierPath& steps);
 
 std::vector<DesignScope> DesignScopes(const RtlirDesign* design);
 

@@ -189,7 +189,7 @@ TEST(DpiExportCalledFromC, AFunctionWithoutAnExportHasNoSymbol) {
   EXPECT_EQ(VariableValue(f, "r"), 1U);
 }
 
-TEST(DpiExportCalledFromC, DISABLED_APackageExportIsCalledFromC) {
+TEST(DpiExportCalledFromC, APackageExportIsCalledFromC) {
   SimFixture f;
   RunWithImportsBound(
       "package pk;\n"
@@ -206,7 +206,7 @@ TEST(DpiExportCalledFromC, DISABLED_APackageExportIsCalledFromC) {
   EXPECT_EQ(VariableValue(f, "r"), 106U);
 }
 
-TEST(DpiExportCalledFromC, DISABLED_AnInterfaceInstanceExportIsCalledFromC) {
+TEST(DpiExportCalledFromC, AnInterfaceInstanceExportIsCalledFromC) {
   SimFixture f;
   RunWithImportsBound(
       "interface i;\n"

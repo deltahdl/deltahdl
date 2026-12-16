@@ -488,6 +488,7 @@ static void RegisterFreeCuFunctions(const RtlirDesign* design, SimContext& ctx,
                          ctx.RegisterFunction(item->name, item);
                        }
                      }
+                     RegisterScopeDpiExports(unit.cu_items, scope, ctx);
                    });
 }
 

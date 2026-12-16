@@ -8,7 +8,6 @@
 #include <condition_variable>
 #include <cstddef>
 #include <mutex>
-#include <string>
 #include <string_view>
 #include <vector>
 
@@ -81,27 +80,19 @@ bool StartImportCall(DpiTaskChannel& channel, pthread_t& thread) {
   return kStarted;
 }
 
-std::string_view KeyFromRunningInstance(std::string_view key, SimContext& ctx) {
-  const std::string kPrefix = ctx.ActiveInstancePrefix();
-  if (!kPrefix.empty() && key.starts_with(kPrefix)) {
-    key.remove_prefix(kPrefix.size());
-  }
-  return key;
-}
-
 ExecTask RunRequestedTask(DpiTaskChannel& channel, SimContext& ctx,
                           Arena& arena) {
   const DpiRtExport& exp = *channel.request;
   std::vector<DpiArgValue>& args = *channel.request_args;
+  EnterCalleeInstance(ctx, SubroutineTarget{});
   Expr* call = DpiExportCall(channel.request_key, exp, args, ctx);
-  call->callee =
-      *arena.Create<std::string>(KeyFromRunningInstance(call->callee, ctx));
   auto* enable = arena.Create<Stmt>();
   enable->kind = StmtKind::kExprStmt;
   enable->expr = call;
   StmtResult result = co_await ExecStmt(enable, ctx, arena);
   if (result != StmtResult::kDisable)
     ReadDpiExportOutputs(call, exp, args, ctx);
+  LeaveCalleeInstance(ctx);
   co_return result;
 }
 

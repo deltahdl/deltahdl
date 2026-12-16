@@ -354,6 +354,7 @@ struct RtlirModule {
   std::vector<ModuleItem*> function_decls;
   std::vector<RtlirGenBlockSubroutine> gen_block_subroutines;
   std::vector<RtlirGenBlockSubroutine> gen_block_dpi_imports;
+  std::vector<RtlirGenBlockSubroutine> gen_block_dpi_exports;
   std::vector<RtlirGenBlockMember> gen_block_members;
   std::vector<HierPath> gen_block_instances;
   std::vector<RtlirGenBlockClocking> gen_block_clocking;
