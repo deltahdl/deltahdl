@@ -221,4 +221,20 @@ TEST(NonvacuousEvaluationRun, ACheckersCoverCountsVacuousSuccessesApart) {
                2, 3);
 }
 
+TEST(NonvacuousEvaluationRun, AnUntilIsWitnessedAtALaterTick) {
+  ExpectEachRow({{"(x |-> 1) until not (x |-> 1)", 4, 2}});
+}
+
+TEST(NonvacuousEvaluationRun, AnAttemptItsAcceptOnNeverEndsIsNonvacuous) {
+  ExpectEachRow({{"accept_on (x) (c |=> en)", 2, 4}});
+}
+
+TEST(NonvacuousEvaluationRun, ARangedAlwaysIsWitnessedInsideItsRangeOnly) {
+  ExpectEachRow({{"always [1:1] (x |-> 1)", 1, 5}});
+}
+
+TEST(NonvacuousEvaluationRun, ANexttimeOfZeroIsJudgedAtTheCurrentTick) {
+  ExpectEachRow({{"nexttime [0] (a |-> b)", 2, 3}});
+}
+
 }  // namespace

@@ -37,3 +37,14 @@ inline void ExpectCounterPropertyCounts(const std::string& spec,
   EXPECT_EQ(counted->value.ToUint64(), passes) << spec;
   EXPECT_EQ(f.ctx.FindVariable("fails")->value.ToUint64(), fails) << spec;
 }
+
+inline void ExpectCounterPropertyCountsAfterTheRun(const std::string& spec,
+                                                   uint64_t passes,
+                                                   uint64_t fails) {
+  SimFixture f;
+  auto* counted = RunAndFindVar(CounterPropertySource(spec, ""), f, "passes");
+  ASSERT_NE(counted, nullptr) << spec;
+  f.ctx.RunFinalBlocks();
+  EXPECT_EQ(counted->value.ToUint64(), passes) << spec;
+  EXPECT_EQ(f.ctx.FindVariable("fails")->value.ToUint64(), fails) << spec;
+}

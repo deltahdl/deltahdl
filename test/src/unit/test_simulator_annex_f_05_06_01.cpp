@@ -97,4 +97,34 @@ TEST(NeutralSatisfactionLocalsAtARun,
       "disable iff (rst) (1, x = v) |-> ##2 (v == x + 2)", 8, 0);
 }
 
+TEST(NeutralSatisfactionLocalsAtARun, AnOpenAttemptWithALocalTakesItsStrength) {
+  ExpectCounterPropertyCountsAfterTheRun(
+      "(1, x = v) |-> strong(##1 (v == x + 1))", 9, 1);
+  ExpectCounterPropertyCountsAfterTheRun(
+      "(1, x = v) |-> weak(##1 (v == x + 1))", 10, 0);
+}
+
+TEST(NeutralSatisfactionLocalsAtARun, AnUntilNeverReleasedHoldsWithItsLocal) {
+  ExpectCounterPropertyCountsAfterTheRun(
+      "(1, x = v) |-> ((v >= x) until (v < x))", 10, 0);
+}
+
+TEST(NeutralSatisfactionLocalsAtARun, ALaterAntecedentMatchReadsTheLocal) {
+  ExpectCounterPropertyCounts("((1, x = v) ##[1:2] 1) |-> (v == x + 1)", 0, 8);
+  ExpectCounterPropertyCountsAfterTheRun(
+      "((1, x = v) ##[1:2] 1) |-> (v == x + 1)", 2, 8);
+}
+
+TEST(NeutralSatisfactionLocalsAtARun, AnInitialAssertionDecidesOneAttempt) {
+  SimFixture f;
+  auto* first = RunAndFindVar(
+      CounterPropertySource("(1, x = v) |-> ##1 (v == x + 1)",
+                            "  int first = 0;\n"
+                            "  initial assert property (counted) first++;\n"),
+      f, "first");
+  ASSERT_NE(first, nullptr);
+  EXPECT_EQ(first->value.ToUint64(), 1u);
+  EXPECT_EQ(f.ctx.FindVariable("passes")->value.ToUint64(), 9u);
+}
+
 }  // namespace
