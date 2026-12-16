@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <format>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -9,6 +10,7 @@
 #include "common/source_loc.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "parser/ast_expr.h"
@@ -61,13 +63,26 @@ static bool BodyContainsEventScheduling(const Stmt* s) {
   return BodyContainsStmt(s, SchedulesPostReturnEvent);
 }
 
+static void CollectLocalEnumConstants(const DataType& type,
+                                      std::unordered_set<std::string>& out) {
+  ForEachEnumTypeIn(type, [&](std::string_view, const DataType& enumeration) {
+    for (const EnumMember& member : enumeration.enum_members) {
+      out.insert_range(EnumMemberDeclaredNames(member, {}));
+    }
+  });
+}
+
 static void CollectLocalDeclNames(const Stmt* s,
-                                  std::unordered_set<std::string_view>& out) {
+                                  std::unordered_set<std::string>& out) {
   if (!s) return;
-  if (s->kind == StmtKind::kVarDecl || s->kind == StmtKind::kBlockItemDecl) {
-    if (!s->var_name.empty()) out.insert(s->var_name);
+  CollectLocalEnumConstants(s->var_decl_type, out);
+  if (s->decl_item != nullptr) {
+    CollectLocalEnumConstants(s->decl_item->typedef_type, out);
   }
-  for (std::string_view name : ForHeaderDeclaredNames(s)) out.insert(name);
+  if (s->kind == StmtKind::kVarDecl || s->kind == StmtKind::kBlockItemDecl) {
+    if (!s->var_name.empty()) out.emplace(s->var_name);
+  }
+  for (std::string_view name : ForHeaderDeclaredNames(s)) out.emplace(name);
   ForEachChildStmt(s,
                    [&](Stmt* const& sub) { CollectLocalDeclNames(sub, out); });
 }
@@ -77,13 +92,14 @@ static const Expr* LeftmostIdentifier(const Expr* e) {
   return e;
 }
 
-static bool IsBuiltinMethodOn(
-    const Expr* call, const std::unordered_set<std::string_view>& names) {
+template <typename Name>
+static bool IsBuiltinMethodOn(const Expr* call,
+                              const std::unordered_set<Name>& names) {
   if (!call || call->kind != ExprKind::kCall) return false;
   if (!call->lhs || call->lhs->kind != ExprKind::kMemberAccess) return false;
   const Expr* root = LeftmostIdentifier(call->lhs);
   if (!root || root->kind != ExprKind::kIdentifier) return false;
-  return names.count(root->text) > 0;
+  return names.contains(Name(root->text));
 }
 
 struct ConstFuncScope {
@@ -98,7 +114,7 @@ struct ConstFuncBodyCheck {
   std::string_view func_name;
   const std::unordered_set<std::string_view>& param_names;
   const std::unordered_set<std::string_view>& function_names;
-  const std::unordered_set<std::string_view>& local_names;
+  const std::unordered_set<std::string>& local_names;
   const std::unordered_map<std::string_view, const ModuleItem*>* func_decls;
   std::unordered_set<std::string_view>* visited;
   DiagEngine& diag;
@@ -127,7 +143,7 @@ static void WalkConstFuncExprChildren(const Expr* e, ConstFuncBodyCheck& chk) {
 
 static void CheckConstFuncIdentifier(const Expr* e, ConstFuncBodyCheck& chk) {
   if (e->text == chk.func_name) return;
-  if (chk.local_names.count(e->text)) return;
+  if (chk.local_names.contains(std::string(e->text))) return;
   if (chk.param_names.count(e->text)) return;
   if (chk.function_names.count(e->text)) return;
   chk.diag.Error(
@@ -143,7 +159,7 @@ static void CheckConstFuncIdentifier(const Expr* e, ConstFuncBodyCheck& chk) {
 static void CheckConstFuncMemberAccess(const Expr* e, ConstFuncBodyCheck& chk) {
   const Expr* root = LeftmostIdentifier(e);
   if (root && root->kind == ExprKind::kIdentifier &&
-      !chk.local_names.count(root->text) &&
+      !chk.local_names.contains(std::string(root->text)) &&
       !chk.param_names.count(root->text)) {
     chk.diag.Error(
         chk.loc,
@@ -310,19 +326,18 @@ static bool ValidateConstFuncBodyContent(const ModuleItem* func, SourceLoc loc,
   return true;
 }
 
-static std::unordered_set<std::string_view> CollectConstFuncLocalNames(
+static std::unordered_set<std::string> CollectConstFuncLocalNames(
     const ModuleItem* func) {
-  std::unordered_set<std::string_view> local_names;
-  for (const auto& arg : func->func_args)
-    if (!arg.name.empty()) local_names.insert(arg.name);
-  if (!func->name.empty()) local_names.insert(func->name);
+  std::unordered_set<std::string> local_names;
+  for (const auto& arg : func->func_args) local_names.emplace(arg.name);
+  local_names.emplace(func->name);
   for (auto* s : func->func_body_stmts) CollectLocalDeclNames(s, local_names);
   return local_names;
 }
 
 static bool CheckConstFuncBody(
     const ModuleItem* func, SourceLoc loc, const ConstFuncScope& scope,
-    const std::unordered_set<std::string_view>& local_names) {
+    const std::unordered_set<std::string>& local_names) {
   ConstFuncBodyCheck chk{func->name,
                          scope.param_names,
                          scope.function_names,
@@ -384,7 +399,7 @@ static bool ValidateConstantFunction(const ModuleItem* func, SourceLoc loc,
   if (!ValidateConstFuncBodyContent(func, loc, scope.diag)) return false;
   if (!CheckNoCallInLocalParams(func, loc, scope.diag)) return false;
 
-  std::unordered_set<std::string_view> local_names =
+  std::unordered_set<std::string> local_names =
       CollectConstFuncLocalNames(func);
   return CheckConstFuncBody(func, loc, scope, local_names);
 }

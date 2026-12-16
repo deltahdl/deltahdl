@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -14,8 +15,10 @@
 #include "common/types.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_enum_member.h"
 #include "elaborator/system_function_types.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
@@ -122,6 +125,7 @@ RegisteredConstFuncs() {
 
 static DiagEngine* g_severity_diag = nullptr;
 static Arena* g_severity_arena = nullptr;
+static constexpr std::size_t kEnumNameBlockSize = 256;
 
 ConstFuncSeverityGuard::ConstFuncSeverityGuard(DiagEngine& diag, Arena& arena)
     : prev_diag_(g_severity_diag), prev_arena_(g_severity_arena) {
@@ -202,7 +206,27 @@ static ConstFuncFlow ExecConstFuncStmts(const std::vector<Stmt*>& stmts,
   return ConstFuncFlow::kNormal;
 }
 
+static std::string_view InternedConstantName(std::string_view name) {
+  static std::unordered_set<std::string> names;
+  return *names.emplace(name).first;
+}
+
+static void DeclareLocalEnumConstants(const DataType& type, ScopeMap& locals) {
+  Arena arena(kEnumNameBlockSize);
+  ForEachEnumTypeIn(type, [&](std::string_view, const DataType& enumeration) {
+    for (const RtlirEnumMember& member :
+         FoldEnumMembers(enumeration.enum_members, locals, arena)) {
+      const std::string_view kName = InternedConstantName(member.name);
+      DeclareLocalName(kName);
+      locals[kName] = member.value;
+    }
+  });
+}
+
 static ConstFuncFlow ExecConstFuncVarDecl(const Stmt* s, ScopeMap& locals) {
+  DeclareLocalEnumConstants(
+      s->decl_item != nullptr ? s->decl_item->typedef_type : s->var_decl_type,
+      locals);
   if (s->var_name.empty()) return ConstFuncFlow::kNormal;
   DeclareLocalName(s->var_name);
   locals[s->var_name] = 0;

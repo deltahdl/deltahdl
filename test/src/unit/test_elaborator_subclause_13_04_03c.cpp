@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
 #include <initializer_list>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
@@ -254,6 +256,33 @@ TEST(ConstantFunctionCallElaboration,
 }
 
 TEST(ConstantFunctionCallElaboration,
+     AMemberOfALocalIsNoHierarchicalReferenceAndOneOfAModuleVariableIs) {
+  for (const std::string_view kVariable : {"s", "v"}) {
+    const std::string kSource = std::format(
+        "module m;\n"
+        "  typedef struct {{ int x; }} t;\n"
+        "  t v;\n"
+        "  function automatic int f(int x);\n"
+        "    t s;\n"
+        "    s.x = x;\n"
+        "    return {}.x;\n"
+        "  endfunction\n"
+        "  localparam int K = f(3);\n"
+        "endmodule\n",
+        kVariable);
+    ElabFixture f;
+    ElaborateSrc(kSource, f, "m");
+    EXPECT_EQ(ReportedError(f.diag.Diagnostics(),
+                            "constant function 'f' uses a hierarchical "
+                            "reference, which constant functions are barred "
+                            "from",
+                            9, "13.4.3"),
+              kVariable == "v");
+    EXPECT_EQ(f.diag.ErrorCount(), kVariable == "v" ? 1U : 0U);
+  }
+}
+
+TEST(ConstantFunctionCallElaboration,
      DISABLED_AStringMethodOnAnArgumentOrLocalFolds) {
   ExpectFolded(
       "module m;\n"
@@ -498,6 +527,89 @@ TEST(ConstantFunctionCallElaboration,
   EXPECT_EQ(ResolvedParam(design, "A5"), 3);
   EXPECT_EQ(ResolvedParam(design, "A6"), 3);
   EXPECT_EQ(ResolvedParam(design, "TV"), 31);
+}
+
+TEST(ConstantFunctionCallElaboration,
+     AConstantFunctionReadsTheEnumerationConstantsItDeclares) {
+  ExpectFolded(
+      "module m;\n"
+      "  typedef enum { WA = 9, WB } w_t;\n"
+      "  function automatic int f1();\n"
+      "    typedef enum { LA, LB, LC, LD } l_t;\n"
+      "    l_t v;\n"
+      "    v = LD;\n"
+      "    return v;\n"
+      "  endfunction\n"
+      "  function automatic int f2();\n"
+      "    enum { N[4] } v;\n"
+      "    v = N2;\n"
+      "    return v;\n"
+      "  endfunction\n"
+      "  function automatic int f3();\n"
+      "    enum logic [3:0] { A = 5, B } v;\n"
+      "    v = B;\n"
+      "    return v;\n"
+      "  endfunction\n"
+      "  function automatic int f4();\n"
+      "    enum { WA = 1, WB } v;\n"
+      "    v = WB;\n"
+      "    return v;\n"
+      "  endfunction\n"
+      "  function automatic int f5(int s);\n"
+      "    begin\n"
+      "      typedef enum { IDLE = 4, BUSY = 7 } s_t;\n"
+      "      s_t state;\n"
+      "      state = s > 0 ? BUSY : IDLE;\n"
+      "      return state;\n"
+      "    end\n"
+      "  endfunction\n"
+      "  localparam int P1 = f1();\n"
+      "  localparam int P2 = f2();\n"
+      "  localparam int P3 = f3();\n"
+      "  localparam int P4 = f4();\n"
+      "  localparam int P5 = f5(1);\n"
+      "  localparam int P6 = f5(0);\n"
+      "endmodule\n",
+      {{"P1", 3}, {"P2", 2}, {"P3", 6}, {"P4", 2}, {"P5", 7}, {"P6", 4}});
+}
+
+TEST(ConstantFunctionCallElaboration,
+     AConstantFunctionReadingItsOwnEnumerationConstantSizesARange) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module m;\n"
+      "  function automatic int last();\n"
+      "    typedef enum { LA, LB, LC, LD } l_t;\n"
+      "    return LD;\n"
+      "  endfunction\n"
+      "  function automatic int ranged();\n"
+      "    enum { N[4] } v;\n"
+      "    v = N2;\n"
+      "    return v;\n"
+      "  endfunction\n"
+      "  function automatic int valued();\n"
+      "    enum logic [3:0] { A = 5, B } v;\n"
+      "    v = B;\n"
+      "    return v;\n"
+      "  endfunction\n"
+      "  function automatic int nested();\n"
+      "    begin\n"
+      "      typedef enum { IDLE = 4, BUSY = 7 } s_t;\n"
+      "      return BUSY;\n"
+      "    end\n"
+      "  endfunction\n"
+      "  logic [last():0] a;\n"
+      "  logic [ranged():0] b;\n"
+      "  logic [valued():0] c;\n"
+      "  logic [nested():0] d;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  std::vector<uint32_t> widths;
+  for (const auto& variable : design->top_modules[0]->variables)
+    widths.push_back(variable.width);
+  EXPECT_EQ(widths, (std::vector<uint32_t>{4, 3, 7, 8}));
 }
 
 }  // namespace
