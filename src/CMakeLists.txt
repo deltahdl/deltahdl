@@ -221,12 +221,6 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/typed_sequence_formal.cpp
     elaborator/let_construct.cpp
     elaborator/rewrite_item.cpp
-    elaborator/annex_f_notation.cpp
-    elaborator/annex_f_grammar.cpp
-    elaborator/annex_f_sequence_rewrite.cpp
-    elaborator/annex_f_tight_satisfaction.cpp
-    elaborator/annex_f_local_variable_flow.cpp
-    elaborator/annex_f_tight_satisfaction_local_variables.cpp
     elaborator/elaborator_defparam.cpp
     elaborator/elaborator_defparam_isolate.cpp
     elaborator/elaborator_defparam_block.cpp
