@@ -307,7 +307,7 @@ TEST(ArrayOrderingElaboration,
 }
 
 TEST(ArrayOrderingElaboration,
-     DISABLED_WithClauseOnReverseOrShuffleReportedInSubroutinesAndClasses) {
+     WithClauseOnReverseOrShuffleReportedInSubroutinesAndClasses) {
   ElabFixture f;
   ElaborateSrc(
       "module m;\n"
