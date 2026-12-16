@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <string_view>
+
 #include "fixture_elaborator.h"
+#include "helpers_array_method_places.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -32,7 +35,7 @@ TEST(BuiltinMethodElaboration, FirstOnIntKeyAssocArrayOk) {
 }
 
 TEST(BuiltinMethodElaboration,
-     DISABLED_TraversalOnAWildcardArrayIsReportedInEveryPlace) {
+     TraversalOnAWildcardArrayIsReportedInEveryPlace) {
   ElabFixture f;
   ElaborateSrc(
       "class K;\n"
@@ -63,6 +66,46 @@ TEST(BuiltinMethodElaboration,
                             11, "7.9.7"));
   EXPECT_TRUE(ReportedError(diags, "traversal method 'first' shall not be used",
                             14, "7.9.4"));
+}
+
+struct Traversal {
+  std::string_view statement;
+  std::string_view message;
+  std::string_view subclause;
+};
+
+constexpr Traversal kTraversals[] = {
+    {.statement = "void'({A}.first(k));",
+     .message = "traversal method 'first' shall not be used on the "
+                "wildcard-indexed associative array",
+     .subclause = "7.9.4"},
+    {.statement = "void'({A}.last(k));",
+     .message = "traversal method 'last' shall not be used on the "
+                "wildcard-indexed associative array",
+     .subclause = "7.9.5"},
+    {.statement = "void'({A}.next(k));",
+     .message = "traversal method 'next' shall not be used on the "
+                "wildcard-indexed associative array",
+     .subclause = "7.9.6"},
+    {.statement = "void'({A}.prev(k));",
+     .message = "traversal method 'prev' shall not be used on the "
+                "wildcard-indexed associative array",
+     .subclause = "7.9.7"}};
+
+TEST(BuiltinMethodElaboration,
+     EachTraversalOfAWildcardArrayIsReportedAnywhere) {
+  for (const Traversal& traversal : kTraversals) {
+    ExpectReportedInEveryPlace({.declared = "int a [*];",
+                                .statement = traversal.statement,
+                                .message = traversal.message,
+                                .subclause = traversal.subclause});
+  }
+}
+
+TEST(BuiltinMethodElaboration, EachTraversalOfAnIntIndexedArrayIsAccepted) {
+  for (const Traversal& traversal : kTraversals) {
+    ExpectAcceptedInEveryPlace("int a [int];", traversal.statement);
+  }
 }
 
 }  // namespace
