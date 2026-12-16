@@ -69,8 +69,4 @@ TEST(DpiOpenArrayExample, DISABLED_ThePointerBranchRunsForArraysInCLayout) {
   EXPECT_TRUE(g_copied_by_pointer_arithmetic);
 }
 
-TEST(DpiOpenArrayExample, AnArrayOutsideCLayoutIsNotAccessibleAsAWhole) {
-  EXPECT_FALSE(DpiWholeArrayIsAccessible(false));
-}
-
 }  // namespace

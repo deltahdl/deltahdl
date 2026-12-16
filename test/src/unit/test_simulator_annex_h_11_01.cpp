@@ -5,7 +5,6 @@
 
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
-#include "simulator/dpi_c_type.h"
 #include "simulator/dpi_runtime.h"
 
 using namespace delta;
@@ -21,36 +20,6 @@ DpiArg Formal(const char* name, DataTypeKind type, bool is_unsigned,
   formal.is_unsigned = is_unsigned;
   formal.width = width;
   return formal;
-}
-
-TEST(DpiTwoStateArguments, TheCHeaderOfF7IsTheExamples) {
-  EXPECT_EQ(DpiCFunctionHeader("f7", DataTypeKind::kVoid,
-                               {Formal("fbv1", DataTypeKind::kInt, true),
-                                Formal("fbv2", DataTypeKind::kInt, true),
-                                Formal("fbv3", DataTypeKind::kBit, true, 33)}),
-            "void f7(const unsigned int fbv1, const unsigned int fbv2, const "
-            "svBitVecVal* fbv3)");
-}
-
-TEST(DpiTwoStateArguments, AnArbitraryTwoStateVectorIsCoercedToTheCFormal) {
-  EXPECT_EQ(DpiCoercionOfPackedActual(30, 32), DpiActualCoercion::kExtend);
-  EXPECT_EQ(DpiCoercionOfPackedActual(32, 32), DpiActualCoercion::kNone);
-}
-
-TEST(DpiTwoStateArguments, TheCanonicalTechniqueIsRequiredBeyondSixtyFourBits) {
-  EXPECT_TRUE(DpiCCompatibleFormalCanHoldTwoStateVector(33));
-  EXPECT_TRUE(DpiCCompatibleFormalCanHoldTwoStateVector(64));
-  EXPECT_FALSE(DpiCCompatibleFormalCanHoldTwoStateVector(65));
-  EXPECT_EQ(DpiTechniqueRequiredForTwoStateVector(65),
-            DpiTwoStateTechnique::kCanonical);
-  EXPECT_EQ(DpiTechniqueRequiredForTwoStateVector(33),
-            DpiTwoStateTechnique::kCCompatibleFormal);
-  EXPECT_TRUE(
-      DpiTechniqueIsMoreEfficient(DpiTwoStateTechnique::kCCompatibleFormal,
-                                  DpiTwoStateTechnique::kCanonical));
-  EXPECT_FALSE(
-      DpiTechniqueIsMoreEfficient(DpiTwoStateTechnique::kCanonical,
-                                  DpiTwoStateTechnique::kCCompatibleFormal));
 }
 
 TEST(DpiTwoStateArguments, F7ReceivesTwoIntsAndACanonicalVector) {

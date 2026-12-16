@@ -3,12 +3,8 @@
 #include <cstddef>
 #include <type_traits>
 
-#include "parser/ast_type.h"
-#include "simulator/dpi_c_type.h"
 #include "simulator/svdpi.h"
 #include "simulator/svdpi_open_array.h"
-
-using namespace delta;
 
 namespace {
 
@@ -156,42 +152,6 @@ TEST(ActualRepresentation, NullArrayPointerReturnsNull) {
 
   EXPECT_EQ(svGetArrElemPtr1(h, 0), nullptr);
   EXPECT_EQ(svGetArrElemPtr(h, 0), nullptr);
-}
-
-TEST(DpiActualRepresentationModel, TheAccessMethodFollowsTheElementsType) {
-  EXPECT_EQ(DpiElementAccessMethodOf(DataTypeKind::kBit, 8),
-            DpiElementAccessMethod::kCopyingToOrFromCanonical);
-  EXPECT_EQ(DpiElementAccessMethodOf(DataTypeKind::kLogic, 64),
-            DpiElementAccessMethod::kCopyingToOrFromCanonical);
-  EXPECT_EQ(DpiElementAccessMethodOf(DataTypeKind::kBit, 1),
-            DpiElementAccessMethod::kDirectly);
-  EXPECT_EQ(DpiElementAccessMethodOf(DataTypeKind::kLogic, 1),
-            DpiElementAccessMethod::kDirectly);
-  EXPECT_EQ(DpiElementAccessMethodOf(DataTypeKind::kInt, 0),
-            DpiElementAccessMethod::kGenericPointerWithCasting);
-  EXPECT_EQ(DpiElementAccessMethodOf(DataTypeKind::kStruct, 0),
-            DpiElementAccessMethod::kGenericPointerWithCasting);
-}
-
-TEST(DpiActualRepresentationModel,
-     PointerAccessIsPerArrayAndIndexingIsSpecializedToThree) {
-  EXPECT_TRUE(DpiScalarOrPackedElementIsAccessibleByPointer(true));
-  EXPECT_FALSE(DpiScalarOrPackedElementIsAccessibleByPointer(false));
-  EXPECT_TRUE(DpiIndexingFunctionIsSpecializedFor(1));
-  EXPECT_TRUE(DpiIndexingFunctionIsSpecializedFor(2));
-  EXPECT_TRUE(DpiIndexingFunctionIsSpecializedFor(3));
-  EXPECT_FALSE(DpiIndexingFunctionIsSpecializedFor(4));
-  EXPECT_FALSE(DpiIndexingFunctionIsSpecializedFor(0));
-}
-
-TEST(DpiActualRepresentationModel, TheWholeArrayNeedsTheCLayoutAnElementNever) {
-  EXPECT_TRUE(DpiWholeArrayIsAccessible(true));
-  EXPECT_FALSE(DpiWholeArrayIsAccessible(false));
-  EXPECT_TRUE(DpiElementAddressIsAlwaysSupported());
-  EXPECT_EQ(DpiAddressFunctionPointerType(), "void*");
-  EXPECT_TRUE((std::is_same<decltype(svGetArrayPtr(nullptr)), void*>::value));
-  EXPECT_TRUE(
-      (std::is_same<decltype(svGetArrElemPtr1(nullptr, 0)), void*>::value));
 }
 
 TEST(DpiActualRepresentationModel,

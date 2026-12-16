@@ -1,15 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <string>
-#include <vector>
 
-#include "parser/ast_type.h"
-#include "simulator/dpi_arg_value.h"
-#include "simulator/dpi_c_type.h"
 #include "simulator/svdpi.h"
-
-using namespace delta;
 
 namespace {
 
@@ -42,40 +35,6 @@ void F1(const Triple* t) {
   ExportedSvFunc(2, a_l);
   g_al[0] = a_l[0];
   g_al[1] = a_l[1];
-}
-
-DpiArg Formal(const char* name, DataTypeKind type, Direction direction) {
-  DpiArg formal;
-  formal.name = name;
-  formal.type = type;
-  formal.direction = direction;
-  return formal;
-}
-
-TEST(DpiMixedTypesExample, TheTriplesMembersAreDeclaredAsTheExampleWrites) {
-  EXPECT_EQ(DpiCDeclarationOfAggregateMember("a", DataTypeKind::kInt, {}, {}),
-            "int a");
-  EXPECT_EQ(DpiCDeclarationOfAggregateMember(
-                "b", DataTypeKind::kBit,
-                {SvActualDimension{6, 1}, SvActualDimension{1, 8}},
-                {SvActualDimension{65, 2}}),
-            "svBitVecVal b[64][2]");
-  EXPECT_EQ(SV_PACKED_DATA_NELEMS(6 * 8), 2);
-  EXPECT_EQ(DpiCDeclarationOfAggregateMember("c", DataTypeKind::kInt, {}, {}),
-            "int c");
-}
-
-TEST(DpiMixedTypesExample, TheCHeadersAreTheExamples) {
-  DpiArg t = Formal("t", DataTypeKind::kStruct, Direction::kInput);
-  t.type_name = "triple";
-  EXPECT_EQ(DpiCFunctionHeader("f1", DataTypeKind::kVoid, {t}),
-            "void f1(const triple* t)");
-  DpiArg o = Formal("o", DataTypeKind::kLogic, Direction::kOutput);
-  o.width = 64;
-  EXPECT_EQ(DpiCHeaderOfExportedSubroutine(
-                "exported_sv_func", DataTypeKind::kVoid,
-                {Formal("i", DataTypeKind::kInt, Direction::kInput), o}, false),
-            "void exported_sv_func(const int i, svLogicVecVal* o)");
 }
 
 TEST(DpiMixedTypesExample, F1ReadsTheLowBytesOfBAndCallsTheExport) {

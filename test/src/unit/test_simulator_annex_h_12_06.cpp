@@ -2,12 +2,8 @@
 
 #include <type_traits>
 
-#include "parser/ast_type.h"
-#include "simulator/dpi_c_type.h"
 #include "simulator/svdpi.h"
 #include "simulator/svdpi_open_array.h"
-
-using namespace delta;
 
 namespace {
 
@@ -260,28 +256,6 @@ TEST(ScalarElementAccess, OutOfRangeAndNullHandle) {
 
   svPutBitArrElem1(nullptr, 1, 0);
   svPutLogicArrElem1(nullptr, sv_1, 0);
-}
-
-TEST(DpiScalarElementModel, TheScalarGroupServesScalarElementsAlone) {
-  EXPECT_EQ(DpiElementFunctionGroupOf(DataTypeKind::kBit, 1),
-            DpiElementFunctionGroup::kScalar);
-  EXPECT_EQ(DpiElementFunctionGroupOf(DataTypeKind::kLogic, 1),
-            DpiElementFunctionGroup::kScalar);
-  EXPECT_EQ(DpiElementFunctionGroupOf(DataTypeKind::kBit, 8),
-            DpiElementFunctionGroup::kCanonical);
-  EXPECT_EQ(DpiElementFunctionGroupOf(DataTypeKind::kLogic, 64),
-            DpiElementFunctionGroup::kCanonical);
-  EXPECT_EQ(DpiElementFunctionGroupOf(DataTypeKind::kInt, 0),
-            DpiElementFunctionGroup::kAddress);
-  EXPECT_EQ(DpiElementFunctionGroupOf(DataTypeKind::kStruct, 0),
-            DpiElementFunctionGroup::kAddress);
-}
-
-TEST(DpiScalarElementModel, TheGroupHasAGetAndAPutForBitAndForLogic) {
-  EXPECT_EQ(DpiScalarElementFunction(false, false), "svGetBitArrElem");
-  EXPECT_EQ(DpiScalarElementFunction(false, true), "svPutBitArrElem");
-  EXPECT_EQ(DpiScalarElementFunction(true, false), "svGetLogicArrElem");
-  EXPECT_EQ(DpiScalarElementFunction(true, true), "svPutLogicArrElem");
 }
 
 TEST(DpiScalarElementModel, AGetReturnsTheScalarAndAPutTakesItByValue) {

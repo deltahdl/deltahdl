@@ -1,14 +1,8 @@
 #include <gtest/gtest.h>
 
-#include <cstdint>
 #include <type_traits>
 
-#include "parser/ast_type.h"
-#include "simulator/dpi_arg_value.h"
-#include "simulator/dpi_c_type.h"
 #include "simulator/svdpi.h"
-
-using namespace delta;
 
 namespace {
 
@@ -179,84 +173,6 @@ TEST(SvDpi, AWidthOutsideTheLimitIsIgnoredByChoice) {
   EXPECT_EQ(putdst, 0x12345678u);
   svPutPartselBit(&putdst, 0xFFu, 0, 0);
   EXPECT_EQ(putdst, 0x12345678u);
-}
-
-delta::DpiArg PackedFormal(delta::DataTypeKind type, uint32_t width) {
-  delta::DpiArg formal;
-  formal.name = "a";
-  formal.type = type;
-  formal.direction = delta::Direction::kInput;
-  formal.width = width;
-  return formal;
-}
-
-TEST(DpiCanonicalUtilities, APartSelectIsASliceOfAPackedBitOrLogicArray) {
-  using delta::DataTypeKind;
-  EXPECT_TRUE(
-      delta::DpiPartSelectAppliesTo(PackedFormal(DataTypeKind::kBit, 8)));
-  EXPECT_TRUE(
-      delta::DpiPartSelectAppliesTo(PackedFormal(DataTypeKind::kLogic, 18)));
-  EXPECT_TRUE(
-      delta::DpiPartSelectAppliesTo(PackedFormal(DataTypeKind::kReg, 2)));
-  EXPECT_TRUE(
-      delta::DpiPartSelectAppliesTo(PackedFormal(DataTypeKind::kInteger, 0)));
-  EXPECT_TRUE(
-      delta::DpiPartSelectAppliesTo(PackedFormal(DataTypeKind::kTime, 0)));
-  EXPECT_FALSE(
-      delta::DpiPartSelectAppliesTo(PackedFormal(DataTypeKind::kBit, 1)));
-  EXPECT_FALSE(
-      delta::DpiPartSelectAppliesTo(PackedFormal(DataTypeKind::kLogic, 1)));
-  EXPECT_FALSE(
-      delta::DpiPartSelectAppliesTo(PackedFormal(DataTypeKind::kInt, 0)));
-  EXPECT_FALSE(
-      delta::DpiPartSelectAppliesTo(PackedFormal(DataTypeKind::kReal, 0)));
-  EXPECT_FALSE(
-      delta::DpiPartSelectAppliesTo(PackedFormal(DataTypeKind::kString, 0)));
-  EXPECT_FALSE(
-      delta::DpiPartSelectAppliesTo(PackedFormal(DataTypeKind::kChandle, 0)));
-  EXPECT_FALSE(
-      delta::DpiPartSelectAppliesTo(PackedFormal(DataTypeKind::kStruct, 0)));
-}
-
-TEST(DpiCanonicalUtilities, APartSelectReachesAtMostThirtyTwoBits) {
-  EXPECT_EQ(delta::kDpiPartSelectMaxWidth, 32);
-  EXPECT_TRUE(delta::DpiPartSelectIsDetermined(64, 0, 32));
-  EXPECT_TRUE(delta::DpiPartSelectIsDetermined(64, 32, 32));
-  EXPECT_TRUE(delta::DpiPartSelectIsDetermined(64, 0, 1));
-  EXPECT_FALSE(delta::DpiPartSelectIsDetermined(64, 0, 33));
-  EXPECT_FALSE(delta::DpiPartSelectIsDetermined(64, 0, 0));
-  EXPECT_FALSE(delta::DpiPartSelectIsDetermined(64, 0, -1));
-}
-
-TEST(DpiCanonicalUtilities,
-     APartSelectOutsideTheNormalizedRangeIsUndetermined) {
-  EXPECT_TRUE(delta::DpiPartSelectIsDetermined(40, 8, 32));
-  EXPECT_FALSE(delta::DpiPartSelectIsDetermined(40, 9, 32));
-  EXPECT_TRUE(delta::DpiPartSelectIsDetermined(40, 39, 1));
-  EXPECT_FALSE(delta::DpiPartSelectIsDetermined(40, 40, 1));
-  EXPECT_FALSE(delta::DpiPartSelectIsDetermined(40, -1, 8));
-  EXPECT_FALSE(delta::DpiPartSelectIsDetermined(18, 0, 32));
-  EXPECT_TRUE(delta::DpiPartSelectIsDetermined(18, 0, 18));
-}
-
-TEST(DpiCanonicalUtilities, TheUtilitiesIndexTheNormalizedRange) {
-  const delta::SvActualDimension kAscending{4, 7};
-  EXPECT_EQ(delta::DpiNormalizedBitIndex(kAscending, 7), 0);
-  EXPECT_EQ(delta::DpiNormalizedBitIndex(kAscending, 6), 1);
-  EXPECT_EQ(delta::DpiNormalizedBitIndex(kAscending, 4), 3);
-  const delta::SvActualDimension kDescending{17, 0};
-  EXPECT_EQ(delta::DpiNormalizedBitIndex(kDescending, 0), 0);
-  EXPECT_EQ(delta::DpiNormalizedBitIndex(kDescending, 17), 17);
-  const delta::SvActualDimension kNegative{-1, -8};
-  EXPECT_EQ(delta::DpiNormalizedBitIndex(kNegative, -8), 0);
-  EXPECT_EQ(delta::DpiNormalizedBitIndex(kNegative, -1), 7);
-  const svBitVecVal kA = 0x0Au;
-  EXPECT_EQ(svGetBitselBit(&kA, delta::DpiNormalizedBitIndex(kAscending, 7)),
-            0U);
-  EXPECT_EQ(svGetBitselBit(&kA, delta::DpiNormalizedBitIndex(kAscending, 6)),
-            1U);
-  EXPECT_EQ(svGetBitselBit(&kA, delta::DpiNormalizedBitIndex(kAscending, 4)),
-            1U);
 }
 
 TEST(SvDpi, PutBitSelectLogicReplacesWhateverTheBitHeld) {

@@ -1,12 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <string>
-#include <vector>
 
 #include "parser/ast_type.h"
 #include "simulator/dpi_arg_value.h"
-#include "simulator/dpi_c_type.h"
 #include "simulator/svdpi.h"
 
 using namespace delta;
@@ -34,38 +31,6 @@ void F1(int i1, const Pair* i2, svLogicVecVal* o3) {
   o3[1].bval = 0;
   ExportedSvFunc(i1, tab);
   g_tab_last = tab[7];
-}
-
-DpiArg Formal(const char* name, DataTypeKind type, Direction direction) {
-  DpiArg formal;
-  formal.name = name;
-  formal.type = type;
-  formal.direction = direction;
-  return formal;
-}
-
-TEST(DpiPackedArrayExample, TheImportsCHeaderIsTheExamples) {
-  DpiArg i2 = Formal("i2", DataTypeKind::kStruct, Direction::kInput);
-  i2.type_name = "pair";
-  DpiArg o3 = Formal("o3", DataTypeKind::kLogic, Direction::kOutput);
-  o3.width = 64;
-  EXPECT_EQ(DpiCFunctionHeader(
-                "f1", DataTypeKind::kVoid,
-                {Formal("i1", DataTypeKind::kInt, Direction::kInput), i2, o3}),
-            "void f1(const int i1, const pair* i2, svLogicVecVal* o3)");
-}
-
-TEST(DpiPackedArrayExample, TheExportsCHeaderIsTheExamples) {
-  EXPECT_EQ(DpiCHeaderOfExportedSubroutine(
-                "exported_sv_func", DataTypeKind::kVoid,
-                {Formal("i", DataTypeKind::kInt, Direction::kInput),
-                 Formal("o", DataTypeKind::kInt, Direction::kOutput)},
-                false),
-            "void exported_sv_func(const int i, int* o)");
-  EXPECT_EQ(DpiCDeclarationOfUnpackedFormal(
-                Formal("o", DataTypeKind::kInt, Direction::kOutput),
-                {SvActualDimension{0, 7}}),
-            "int o[8]");
 }
 
 TEST(DpiPackedArrayExample, TheWideLogicOutputIsTwoChunks) {

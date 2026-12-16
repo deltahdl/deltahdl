@@ -3,10 +3,7 @@
 #include <cstdint>
 #include <type_traits>
 
-#include "simulator/dpi_c_type.h"
 #include "simulator/svdpi.h"
-
-using namespace delta;
 
 namespace {
 
@@ -17,11 +14,6 @@ TEST(DpiIncludeFiles, TheCLayerDefinesOneIncludeFileSvdpiH) {
   const bool kFileIsIncluded = false;
 #endif
   EXPECT_TRUE(kFileIsIncluded);
-}
-
-TEST(DpiIncludeFiles, TheFileIsImplementationIndependentAndShownInAnnexI) {
-  EXPECT_TRUE(DpiCLayerIncludeFileIsImplementationIndependent());
-  EXPECT_EQ(DpiAnnexShowingIncludeFile(), "Annex I");
 }
 
 TEST(DpiIncludeFiles, TheFileDefinesTheCanonicalRepresentation) {

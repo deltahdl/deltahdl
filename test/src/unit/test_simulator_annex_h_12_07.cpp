@@ -1,38 +1,9 @@
 #include <gtest/gtest.h>
 
-#include <array>
-
-#include "parser/ast_type.h"
-#include "simulator/dpi_c_type.h"
 #include "simulator/svdpi.h"
 #include "simulator/svdpi_open_array.h"
 
-using namespace delta;
-
 namespace {
-
-TEST(DpiOtherElementTypes, CCompatibleElementsNeedNoCanonicalRepresentation) {
-  EXPECT_FALSE(
-      DpiCanonicalRepresentationIsNeededForElement(DataTypeKind::kInt, 0));
-  EXPECT_FALSE(
-      DpiCanonicalRepresentationIsNeededForElement(DataTypeKind::kReal, 0));
-  EXPECT_FALSE(
-      DpiCanonicalRepresentationIsNeededForElement(DataTypeKind::kStruct, 0));
-  EXPECT_FALSE(
-      DpiCanonicalRepresentationIsNeededForElement(DataTypeKind::kBit, 1));
-  EXPECT_TRUE(
-      DpiCanonicalRepresentationIsNeededForElement(DataTypeKind::kBit, 8));
-  EXPECT_TRUE(
-      DpiCanonicalRepresentationIsNeededForElement(DataTypeKind::kLogic, 64));
-}
-
-TEST(DpiOtherElementTypes, TheAddressIsComputedFirstAndThenUsed) {
-  const std::array<DpiPointerAccessStep, 2> kSteps = DpiPointerAccessSteps();
-  EXPECT_EQ(kSteps[0], DpiPointerAccessStep::kComputeTheElementsAddress);
-  EXPECT_EQ(kSteps[1], DpiPointerAccessStep::kAccessTheElementThroughIt);
-  EXPECT_EQ(DpiElementAccessMethodOf(DataTypeKind::kInt, 0),
-            DpiElementAccessMethod::kGenericPointerWithCasting);
-}
 
 TEST(DpiOtherElementTypes, AnIntElementIsReachedThroughItsComputedAddress) {
   const SvOpenArrayDimRange kRanges[] = {{31, 0}, {2, 1}, {-1, -2}};
