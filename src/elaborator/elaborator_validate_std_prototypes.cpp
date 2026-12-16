@@ -89,24 +89,15 @@ struct ClassBuiltinMethod {
 
 const ClassBuiltinMethod* ClassBuiltinMethodNamed(std::string_view name) {
   static const std::vector<ClassBuiltinMethod> kMethods{
-      {{"randomize", StdMethodKind::kFunction, "int", {}, false, true},
-       "18.6.1"},
+      {{"randomize", StdMethodKind::kFunction, "int", {}, true}, "18.6.1"},
       {{"pre_randomize", StdMethodKind::kFunction, "void", {}}, "18.6.2"},
       {{"post_randomize", StdMethodKind::kFunction, "void", {}}, "18.6.2"},
-      {{"rand_mode", StdMethodKind::kFunction, "void", {{"bit", "on_off"}}},
-       "18.8"},
-      {{"constraint_mode",
-        StdMethodKind::kFunction,
-        "void",
-        {{"bit", "on_off"}}},
+      {{"rand_mode", StdMethodKind::kFunction, "void", {{"on_off"}}}, "18.8"},
+      {{"constraint_mode", StdMethodKind::kFunction, "void", {{"on_off"}}},
        "18.9"},
-      {{"srandom", StdMethodKind::kFunction, "void", {{"int", "seed"}}},
-       "18.13.3"},
+      {{"srandom", StdMethodKind::kFunction, "void", {{"seed"}}}, "18.13.3"},
       {{"get_randstate", StdMethodKind::kFunction, "string", {}}, "18.13.4"},
-      {{"set_randstate",
-        StdMethodKind::kFunction,
-        "void",
-        {{"string", "state"}}},
+      {{"set_randstate", StdMethodKind::kFunction, "void", {{"state"}}},
        "18.13.5"},
   };
   const auto kFound = std::ranges::find(

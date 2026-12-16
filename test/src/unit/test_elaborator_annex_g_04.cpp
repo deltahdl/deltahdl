@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -128,7 +127,6 @@ TEST(MailboxStdPackageElaborator, ThePrototypeIsWrittenDown) {
     const StdMethodPrototype& method = prototype[i + 2];
     EXPECT_EQ(method.name, kNames[i]);
     ASSERT_EQ(method.formals.size(), 1u);
-    EXPECT_EQ(method.formals[0].type, "T");
     EXPECT_EQ(method.formals[0].name, "message");
     EXPECT_FALSE(method.formals[0].has_default);
     EXPECT_EQ(method.formals[0].by_reference, i >= 2);
@@ -139,15 +137,6 @@ TEST(MailboxStdPackageElaborator, ThePrototypeIsWrittenDown) {
     EXPECT_EQ(MostActualsOf(method), 1u);
   }
   EXPECT_EQ(&StdClassPrototype(StdPackageMember::kMailbox), &prototype);
-  const std::optional<StdTypeParameter> kParameter =
-      StdClassTypeParameterOf(StdPackageMember::kMailbox);
-  ASSERT_TRUE(kParameter.has_value());
-  const StdTypeParameter kT = kParameter.value_or(StdTypeParameter{});
-  EXPECT_EQ(kT.name, "T");
-  EXPECT_EQ(kT.default_type, "dynamic_singular_type");
-  EXPECT_FALSE(kT.class_only);
-  EXPECT_EQ(StdClassTypeParameterOf(StdPackageMember::kSemaphore),
-            std::nullopt);
 }
 
 TEST(MailboxStdPackageElaborator, CallsAreCheckedAgainstThePrototype) {

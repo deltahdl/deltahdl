@@ -24,7 +24,6 @@ struct StdPackageEntry {
   StdPackageMember member = StdPackageMember::kSemaphore;
   std::string_view name;
   StdPackageMemberKind kind = StdPackageMemberKind::kClass;
-  std::string_view defining_subclause;
   std::string_view prototype_subclause;
 };
 
@@ -34,18 +33,13 @@ std::string_view StdPackageMemberName(StdPackageMember member);
 StdPackageMemberKind KindOfStdPackageMember(StdPackageMember member);
 std::optional<StdPackageMember> StdPackageMemberNamed(std::string_view name);
 
-std::string_view DefiningSubclauseOfStdPackageMember(StdPackageMember member);
-
 std::string_view PrototypeSubclauseOfStdPackageMember(StdPackageMember member);
-bool StdPackageDefinesSemanticsIn(StdPackageMember member,
-                                  std::string_view subclause);
 
 bool IsStdPackageSystemType(std::string_view name);
 
 enum class StdMethodKind : std::uint8_t { kFunction, kTask };
 
 struct StdFormal {
-  std::string_view type;
   std::string_view name;
   bool has_default = false;
   bool by_reference = false;
@@ -56,13 +50,10 @@ struct StdMethodPrototype {
   StdMethodKind kind = StdMethodKind::kFunction;
   std::string_view return_type;
   std::vector<StdFormal> formals;
-  bool is_static = false;
   bool variadic = false;
 };
 
 const std::vector<StdMethodPrototype>& SemaphorePrototype();
-
-const StdMethodPrototype& RandomizePrototype();
 
 const std::vector<StdMethodPrototype>& MailboxPrototype();
 
@@ -76,14 +67,6 @@ bool StdClassIsFinal(StdPackageMember member);
 bool StdClassHasConstructor(StdPackageMember member);
 
 const std::vector<StdMethodPrototype>& WeakReferencePrototype();
-
-struct StdTypeParameter {
-  std::string_view name;
-  std::string_view default_type;
-  bool class_only = false;
-};
-std::optional<StdTypeParameter> StdClassTypeParameterOf(
-    StdPackageMember member);
 
 const std::vector<StdMethodPrototype>& StdClassPrototype(
     StdPackageMember member);

@@ -119,10 +119,8 @@ TEST(SemaphoreStdPackageElaborator, ThePrototypeIsWrittenDown) {
   EXPECT_EQ(prototype[3].return_type, "int");
   for (const StdMethodPrototype& method : prototype) {
     ASSERT_EQ(method.formals.size(), 1u);
-    EXPECT_EQ(method.formals[0].type, "int");
     EXPECT_EQ(method.formals[0].name, "keyCount");
     EXPECT_TRUE(method.formals[0].has_default);
-    EXPECT_FALSE(method.is_static);
     EXPECT_EQ(LeastActualsOf(method), 0u);
     EXPECT_EQ(MostActualsOf(method), 1u);
   }

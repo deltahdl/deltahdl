@@ -103,7 +103,6 @@ TEST(WeakReferenceStdPackageElaborator, ThePrototypeIsWrittenDown) {
   ASSERT_EQ(prototype.size(), 4u);
   EXPECT_EQ(prototype[0].name, "new");
   ASSERT_EQ(prototype[0].formals.size(), 1u);
-  EXPECT_EQ(prototype[0].formals[0].type, "T");
   EXPECT_EQ(prototype[0].formals[0].name, "referent");
   EXPECT_FALSE(prototype[0].formals[0].has_default);
   EXPECT_EQ(LeastActualsOf(prototype[0]), 1u);
@@ -114,7 +113,6 @@ TEST(WeakReferenceStdPackageElaborator, ThePrototypeIsWrittenDown) {
   EXPECT_EQ(prototype[2].return_type, "void");
   EXPECT_TRUE(prototype[2].formals.empty());
   EXPECT_EQ(prototype[3].name, "get_id");
-  EXPECT_TRUE(prototype[3].is_static);
   EXPECT_EQ(prototype[3].return_type, "longint");
   ASSERT_EQ(prototype[3].formals.size(), 1u);
   EXPECT_EQ(prototype[3].formals[0].name, "obj");
@@ -124,12 +122,6 @@ TEST(WeakReferenceStdPackageElaborator, ThePrototypeIsWrittenDown) {
   EXPECT_EQ(&StdClassPrototype(StdPackageMember::kWeakReference), &prototype);
   EXPECT_TRUE(StdClassHasConstructor(StdPackageMember::kWeakReference));
   EXPECT_FALSE(StdClassIsFinal(StdPackageMember::kWeakReference));
-  const StdTypeParameter kT =
-      StdClassTypeParameterOf(StdPackageMember::kWeakReference)
-          .value_or(StdTypeParameter{});
-  EXPECT_EQ(kT.name, "T");
-  EXPECT_TRUE(kT.default_type.empty());
-  EXPECT_TRUE(kT.class_only);
 }
 
 TEST(WeakReferenceStdPackageElaborator,

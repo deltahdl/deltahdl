@@ -12,15 +12,15 @@ namespace delta {
 const std::vector<StdPackageEntry>& StdPackageContents() {
   static const std::vector<StdPackageEntry> kContents{
       {StdPackageMember::kSemaphore, "semaphore", StdPackageMemberKind::kClass,
-       "15.3", "G.3"},
+       "G.3"},
       {StdPackageMember::kMailbox, "mailbox", StdPackageMemberKind::kClass,
-       "15.4", "G.4"},
+       "G.4"},
       {StdPackageMember::kRandomize, "randomize",
-       StdPackageMemberKind::kFunction, "18.12", "G.5"},
+       StdPackageMemberKind::kFunction, "G.5"},
       {StdPackageMember::kProcess, "process", StdPackageMemberKind::kClass,
-       "9.7", "G.6"},
+       "G.6"},
       {StdPackageMember::kWeakReference, "weak_reference",
-       StdPackageMemberKind::kClass, "8.30", "G.7"},
+       StdPackageMemberKind::kClass, "G.7"},
   };
   return kContents;
 }
@@ -46,28 +46,11 @@ std::optional<StdPackageMember> StdPackageMemberNamed(std::string_view name) {
   return std::nullopt;
 }
 
-std::string_view DefiningSubclauseOfStdPackageMember(StdPackageMember member) {
-  for (const StdPackageEntry& entry : StdPackageContents()) {
-    if (entry.member == member) return entry.defining_subclause;
-  }
-  return {};
-}
-
 std::string_view PrototypeSubclauseOfStdPackageMember(StdPackageMember member) {
   for (const StdPackageEntry& entry : StdPackageContents()) {
     if (entry.member == member) return entry.prototype_subclause;
   }
   return {};
-}
-
-bool StdPackageDefinesSemanticsIn(StdPackageMember member,
-                                  std::string_view subclause) {
-  const std::string_view kDefining =
-      DefiningSubclauseOfStdPackageMember(member);
-  if (subclause == kDefining) return true;
-  return subclause.size() > kDefining.size() &&
-         subclause.substr(0, kDefining.size()) == kDefining &&
-         subclause[kDefining.size()] == '.';
 }
 
 bool IsStdPackageSystemType(std::string_view name) {
@@ -78,54 +61,39 @@ bool IsStdPackageSystemType(std::string_view name) {
 
 const std::vector<StdMethodPrototype>& SemaphorePrototype() {
   static const std::vector<StdMethodPrototype> kPrototype{
-      {"new", StdMethodKind::kFunction, "", {{"int", "keyCount", true}}},
-      {"put", StdMethodKind::kFunction, "void", {{"int", "keyCount", true}}},
-      {"get", StdMethodKind::kTask, "void", {{"int", "keyCount", true}}},
-      {"try_get", StdMethodKind::kFunction, "int", {{"int", "keyCount", true}}},
+      {"new", StdMethodKind::kFunction, "", {{"keyCount", true}}},
+      {"put", StdMethodKind::kFunction, "void", {{"keyCount", true}}},
+      {"get", StdMethodKind::kTask, "void", {{"keyCount", true}}},
+      {"try_get", StdMethodKind::kFunction, "int", {{"keyCount", true}}},
   };
-  return kPrototype;
-}
-
-const StdMethodPrototype& RandomizePrototype() {
-  static const StdMethodPrototype kPrototype{
-      "randomize", StdMethodKind::kFunction, "int", {}, false, true};
   return kPrototype;
 }
 
 const std::vector<StdMethodPrototype>& MailboxPrototype() {
   static const std::vector<StdMethodPrototype> kPrototype{
-      {"new", StdMethodKind::kFunction, "", {{"int", "bound", true}}},
+      {"new", StdMethodKind::kFunction, "", {{"bound", true}}},
       {"num", StdMethodKind::kFunction, "int", {}},
-      {"put", StdMethodKind::kTask, "void", {{"T", "message"}}},
-      {"try_put", StdMethodKind::kFunction, "int", {{"T", "message"}}},
-      {"get", StdMethodKind::kTask, "void", {{"T", "message", false, true}}},
-      {"try_get",
-       StdMethodKind::kFunction,
-       "int",
-       {{"T", "message", false, true}}},
-      {"peek", StdMethodKind::kTask, "void", {{"T", "message", false, true}}},
-      {"try_peek",
-       StdMethodKind::kFunction,
-       "int",
-       {{"T", "message", false, true}}},
+      {"put", StdMethodKind::kTask, "void", {{"message"}}},
+      {"try_put", StdMethodKind::kFunction, "int", {{"message"}}},
+      {"get", StdMethodKind::kTask, "void", {{"message", false, true}}},
+      {"try_get", StdMethodKind::kFunction, "int", {{"message", false, true}}},
+      {"peek", StdMethodKind::kTask, "void", {{"message", false, true}}},
+      {"try_peek", StdMethodKind::kFunction, "int", {{"message", false, true}}},
   };
   return kPrototype;
 }
 
 const std::vector<StdMethodPrototype>& ProcessPrototype() {
   static const std::vector<StdMethodPrototype> kPrototype{
-      {"self", StdMethodKind::kFunction, "process", {}, true},
+      {"self", StdMethodKind::kFunction, "process", {}},
       {"status", StdMethodKind::kFunction, "state", {}},
       {"kill", StdMethodKind::kFunction, "void", {}},
       {"await", StdMethodKind::kTask, "void", {}},
       {"suspend", StdMethodKind::kFunction, "void", {}},
       {"resume", StdMethodKind::kFunction, "void", {}},
-      {"srandom", StdMethodKind::kFunction, "void", {{"int", "seed"}}},
+      {"srandom", StdMethodKind::kFunction, "void", {{"seed"}}},
       {"get_randstate", StdMethodKind::kFunction, "string", {}},
-      {"set_randstate",
-       StdMethodKind::kFunction,
-       "void",
-       {{"string", "state"}}},
+      {"set_randstate", StdMethodKind::kFunction, "void", {{"state"}}},
   };
   return kPrototype;
 }
@@ -162,27 +130,12 @@ bool StdClassHasConstructor(StdPackageMember member) {
 
 const std::vector<StdMethodPrototype>& WeakReferencePrototype() {
   static const std::vector<StdMethodPrototype> kPrototype{
-      {"new", StdMethodKind::kFunction, "", {{"T", "referent"}}},
+      {"new", StdMethodKind::kFunction, "", {{"referent"}}},
       {"get", StdMethodKind::kFunction, "T", {}},
       {"clear", StdMethodKind::kFunction, "void", {}},
-      {"get_id", StdMethodKind::kFunction, "longint", {{"T", "obj"}}, true},
+      {"get_id", StdMethodKind::kFunction, "longint", {{"obj"}}},
   };
   return kPrototype;
-}
-
-std::optional<StdTypeParameter> StdClassTypeParameterOf(
-    StdPackageMember member) {
-  switch (member) {
-    case StdPackageMember::kMailbox:
-      return StdTypeParameter{"T", "dynamic_singular_type", false};
-    case StdPackageMember::kWeakReference:
-      return StdTypeParameter{"T", "", true};
-    case StdPackageMember::kSemaphore:
-    case StdPackageMember::kRandomize:
-    case StdPackageMember::kProcess:
-      return std::nullopt;
-  }
-  return std::nullopt;
 }
 
 const std::vector<StdMethodPrototype>& StdClassPrototype(

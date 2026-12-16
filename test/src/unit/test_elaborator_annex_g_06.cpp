@@ -120,7 +120,6 @@ TEST(ProcessStdPackageElaborator, ThePrototypeIsWrittenDown) {
       "resume", "srandom", "get_randstate", "set_randstate"};
   for (std::size_t i = 0; i < kNames.size(); ++i) {
     EXPECT_EQ(prototype[i].name, kNames[i]);
-    EXPECT_EQ(prototype[i].is_static, i == 0);
     EXPECT_EQ(prototype[i].kind,
               i == 3 ? StdMethodKind::kTask : StdMethodKind::kFunction);
     EXPECT_EQ(MostActualsOf(prototype[i]), (i == 6 || i == 8) ? 1u : 0u);
@@ -128,10 +127,8 @@ TEST(ProcessStdPackageElaborator, ThePrototypeIsWrittenDown) {
   }
   EXPECT_EQ(prototype[0].return_type, "process");
   EXPECT_EQ(prototype[1].return_type, "state");
-  EXPECT_EQ(prototype[6].formals[0].type, "int");
   EXPECT_EQ(prototype[6].formals[0].name, "seed");
   EXPECT_EQ(prototype[7].return_type, "string");
-  EXPECT_EQ(prototype[8].formals[0].type, "string");
   EXPECT_EQ(prototype[8].formals[0].name, "state");
   EXPECT_EQ(&StdClassPrototype(StdPackageMember::kProcess), &prototype);
   EXPECT_TRUE(StdClassIsFinal(StdPackageMember::kProcess));

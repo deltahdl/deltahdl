@@ -1,25 +1,11 @@
 #include <gtest/gtest.h>
 
-#include "elaborator/std_package.h"
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
 
 namespace {
-
-TEST(RandomizeStdPackageElaborator, ThePrototypeIsWrittenDown) {
-  const StdMethodPrototype& prototype = RandomizePrototype();
-  EXPECT_EQ(prototype.name, "randomize");
-  EXPECT_EQ(prototype.kind, StdMethodKind::kFunction);
-  EXPECT_EQ(prototype.return_type, "int");
-  EXPECT_TRUE(prototype.variadic);
-  EXPECT_TRUE(prototype.formals.empty());
-  EXPECT_FALSE(prototype.is_static);
-  EXPECT_TRUE(StdClassPrototype(StdPackageMember::kRandomize).empty());
-  EXPECT_EQ(KindOfStdPackageMember(StdPackageMember::kRandomize),
-            StdPackageMemberKind::kFunction);
-}
 
 TEST(RandomizeStdPackageElaborator, TheFormsOfTheSummaryAreAccepted) {
   EXPECT_TRUE(
