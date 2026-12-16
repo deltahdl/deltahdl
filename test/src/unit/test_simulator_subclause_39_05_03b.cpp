@@ -4,6 +4,7 @@
 #include <functional>
 #include <string>
 #include <tuple>
+#include <vector>
 
 #include "helpers_assertion_run.h"
 #include "simulator/sv_vpi_user.h"
@@ -135,6 +136,46 @@ std::string ControlName(const ::testing::TestParamInfo<QueueControl>& info) {
   return ::testing::Values(kAssertZero, kAssumeZero, kCoverZero, kAssertFinal,
                            kAssumeFinal, kCoverFinal);
 }
+
+std::vector<QueueControl> ControlsThatDiscardNothing() {
+  return {
+      QueueControl{"Enable", vpiAssertionEnable, true, false, false},
+      QueueControl{"Lock", vpiAssertionLock, true, false, false},
+      QueueControl{"Unlock", vpiAssertionUnlock, true, false, false},
+      QueueControl{"DisablePassAction", vpiAssertionDisablePassAction, true,
+                   false, false},
+      QueueControl{"EnablePassAction", vpiAssertionEnablePassAction, true,
+                   false, false},
+      QueueControl{"DisableFailAction", vpiAssertionDisableFailAction, true,
+                   false, false},
+      QueueControl{"EnableFailAction", vpiAssertionEnableFailAction, true,
+                   false, false},
+      QueueControl{"DisableVacuousAction", vpiAssertionDisableVacuousAction,
+                   true, false, false},
+      QueueControl{"EnableNonvacuousAction", vpiAssertionEnableNonvacuousAction,
+                   true, false, false},
+      QueueControl{"SysOn", vpiAssertionSysOn, false, false, false},
+      QueueControl{"SysLock", vpiAssertionSysLock, false, false, false},
+      QueueControl{"SysUnlock", vpiAssertionSysUnlock, false, false, false},
+      QueueControl{"SysDisablePassAction", vpiAssertionSysDisablePassAction,
+                   false, false, false},
+      QueueControl{"SysEnablePassAction", vpiAssertionSysEnablePassAction,
+                   false, false, false},
+      QueueControl{"SysDisableFailAction", vpiAssertionSysDisableFailAction,
+                   false, false, false},
+      QueueControl{"SysEnableFailAction", vpiAssertionSysEnableFailAction,
+                   false, false, false},
+      QueueControl{"SysDisableVacuousAction",
+                   vpiAssertionSysDisableVacuousAction, false, false, false},
+      QueueControl{"SysEnableNonvacuousAction",
+                   vpiAssertionSysEnableNonvacuousAction, false, false, false}};
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    LeavingTheQueue, DeferredQueueRun,
+    ::testing::Combine(::testing::Values(kAssertZero, kCoverZero),
+                       ::testing::ValuesIn(ControlsThatDiscardNothing())),
+    FormAndControlName);
 
 INSTANTIATE_TEST_SUITE_P(
     EveryForm, DeferredQueueRun,

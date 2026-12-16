@@ -13,18 +13,11 @@ int SimulationCallback(s_cb_data*) { return 0; }
 
 class AssertionApiGeneral : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalAssertionApi(&api_); }
-  void TearDown() override { SetGlobalAssertionApi(nullptr); }
-
   VpiContext vpi_ctx_;
   VpiContextInstallation installed_{vpi_ctx_};
-  AssertionApi api_;
 };
 
 TEST_F(AssertionApiGeneral, AssertionSystemCallbacksArePlaceable) {
-  EXPECT_TRUE(AssertionApi::IsAssertionSysCallbackReason(cbAssertionSysOn));
-  EXPECT_TRUE(AssertionApi::IsAssertionSysCallbackReason(cbAssertionSysOff));
-
   s_cb_data data = {};
   data.reason = cbAssertionSysOff;
   data.cb_rtn = &SimulationCallback;
@@ -32,11 +25,9 @@ TEST_F(AssertionApiGeneral, AssertionSystemCallbacksArePlaceable) {
 }
 
 TEST_F(AssertionApiGeneral, AssertionControlFunctionsAct) {
-  EXPECT_TRUE(api_.SysControl(vpiAssertionSysOff, {}));
-  EXPECT_FALSE(api_.AssertionsStarted());
-
-  EXPECT_TRUE(api_.Control(vpiAssertionDisableFailAction, "handshake_p"));
-  EXPECT_FALSE(api_.AssertionFailActionEnabled("handshake_p"));
+  EXPECT_EQ(vpi_control(vpiAssertionSysOff, static_cast<vpiHandle>(nullptr)),
+            1);
+  EXPECT_FALSE(vpi_ctx_.Assertions().AssertionsStarted());
 }
 
 }  // namespace

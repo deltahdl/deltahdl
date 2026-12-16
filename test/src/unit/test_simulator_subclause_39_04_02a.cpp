@@ -418,23 +418,4 @@ TEST(AssertionCallback, RemoveNullHandleReportsNoRemoval) {
   EXPECT_EQ(api.PlacedCallbackCount(), 1u);
 }
 
-class VpiAssertionCallbackEntry : public ::testing::Test {
- protected:
-  void SetUp() override { SetGlobalAssertionApi(&api_); }
-  void TearDown() override { SetGlobalAssertionApi(nullptr); }
-
-  VpiContext vpi_ctx_;
-  VpiContextInstallation installed_{vpi_ctx_};
-  AssertionApi api_;
-};
-
-TEST_F(VpiAssertionCallbackEntry, TheDefaultModelStandsWhereNoneWasInstalled) {
-  EXPECT_EQ(&GetGlobalAssertionApi(), &api_);
-
-  SetGlobalAssertionApi(nullptr);
-  AssertionApi& fallback = GetGlobalAssertionApi();
-  EXPECT_NE(&fallback, &api_);
-  EXPECT_EQ(&GetGlobalAssertionApi(), &fallback);
-}
-
 }  // namespace

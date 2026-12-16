@@ -58,106 +58,13 @@ TEST(AssertionControl, EmptyHandleRejected) {
       api.ControlStep(vpiAssertionEnableStep, {}, 10, vpiAssertionClockSteps));
 }
 
-TEST(AssertionControl, ResetDiscardsAttemptsAndRestoresInitialState) {
+TEST(AssertionControl, ResetTurnsSteppingOffAgain) {
   AssertionApi api;
-  api.NoteAssertionAttemptStarted(kA, 10);
-  api.NoteAssertionAttemptStarted(kA, 20);
-  api.Control(vpiAssertionDisable, kA);
-  api.Control(vpiAssertionDisableFailAction, kA);
+  api.ControlStep(vpiAssertionEnableStep, kA, 30, vpiAssertionClockSteps);
+  ASSERT_TRUE(api.AssertionStepEnabled(kA, 30));
 
   EXPECT_TRUE(api.Control(vpiAssertionReset, kA));
-
-  EXPECT_EQ(api.AssertionAttemptsInProgress(kA), 0u);
-  EXPECT_TRUE(api.AssertionEnabled(kA));
-  EXPECT_TRUE(api.AssertionFailActionEnabled(kA));
-  EXPECT_TRUE(api.AssertionPassActionEnabled(kA));
-  EXPECT_FALSE(api.AssertionStepEnabled(kA, 10));
-}
-
-TEST(AssertionControl, LockBlocksChangesUntilUnlocked) {
-  AssertionApi api;
-  EXPECT_TRUE(api.Control(vpiAssertionLock, kA));
-  EXPECT_TRUE(api.AssertionLocked(kA));
-
-  EXPECT_FALSE(api.Control(vpiAssertionDisable, kA));
-  EXPECT_TRUE(api.AssertionEnabled(kA));
-
-  EXPECT_TRUE(api.Control(vpiAssertionUnlock, kA));
-  EXPECT_FALSE(api.AssertionLocked(kA));
-  EXPECT_TRUE(api.Control(vpiAssertionDisable, kA));
-  EXPECT_FALSE(api.AssertionEnabled(kA));
-}
-
-TEST(AssertionControl, DisableLeavesExistingAttemptsEnableRestores) {
-  AssertionApi api;
-  api.NoteAssertionAttemptStarted(kA, 10);
-
-  EXPECT_TRUE(api.Control(vpiAssertionDisable, kA));
-  EXPECT_FALSE(api.AssertionEnabled(kA));
-  EXPECT_EQ(api.AssertionAttemptsInProgress(kA), 1u);
-
-  EXPECT_TRUE(api.Control(vpiAssertionEnable, kA));
-  EXPECT_TRUE(api.AssertionEnabled(kA));
-}
-
-TEST(AssertionControl, PassActionTogglesVacuousAndNonvacuous) {
-  AssertionApi api;
-  EXPECT_TRUE(api.Control(vpiAssertionDisablePassAction, kA));
-  EXPECT_FALSE(api.AssertionPassActionEnabled(kA));
-  EXPECT_FALSE(api.AssertionVacuousActionEnabled(kA));
-  EXPECT_FALSE(api.AssertionNonvacuousActionEnabled(kA));
-
-  EXPECT_TRUE(api.Control(vpiAssertionEnablePassAction, kA));
-  EXPECT_TRUE(api.AssertionPassActionEnabled(kA));
-  EXPECT_TRUE(api.AssertionVacuousActionEnabled(kA));
-  EXPECT_TRUE(api.AssertionNonvacuousActionEnabled(kA));
-}
-
-TEST(AssertionControl, FailActionToggles) {
-  AssertionApi api;
-  EXPECT_TRUE(api.Control(vpiAssertionDisableFailAction, kA));
-  EXPECT_FALSE(api.AssertionFailActionEnabled(kA));
-  EXPECT_TRUE(api.Control(vpiAssertionEnableFailAction, kA));
-  EXPECT_TRUE(api.AssertionFailActionEnabled(kA));
-}
-
-TEST(AssertionControl, VacuousAndNonvacuousControlledIndependently) {
-  AssertionApi api;
-  EXPECT_TRUE(api.Control(vpiAssertionDisableVacuousAction, kA));
-  EXPECT_FALSE(api.AssertionVacuousActionEnabled(kA));
-  EXPECT_TRUE(api.AssertionNonvacuousActionEnabled(kA));
-
-  api.Control(vpiAssertionDisablePassAction, kA);
-  EXPECT_TRUE(api.Control(vpiAssertionEnableNonvacuousAction, kA));
-  EXPECT_TRUE(api.AssertionNonvacuousActionEnabled(kA));
-  EXPECT_FALSE(api.AssertionVacuousActionEnabled(kA));
-}
-
-TEST(AssertionControl, KillDiscardsGivenAttemptKeepsAssertionEnabled) {
-  AssertionApi api;
-  api.NoteAssertionAttemptStarted(kA, 10);
-  api.NoteAssertionAttemptStarted(kA, 20);
-
-  EXPECT_TRUE(api.ControlAttempt(vpiAssertionKill, kA, 10));
-
-  EXPECT_EQ(api.AssertionAttemptsInProgress(kA), 1u);
-  EXPECT_TRUE(api.AssertionEnabled(kA));
-  EXPECT_TRUE(api.ControlAttempt(vpiAssertionKill, kA, 20));
-  EXPECT_EQ(api.AssertionAttemptsInProgress(kA), 0u);
-}
-
-TEST(AssertionControl, KillPreservesAssertionStateUnlikeReset) {
-  AssertionApi api;
-  api.NoteAssertionAttemptStarted(kA, 10);
-  api.NoteAssertionAttemptStarted(kA, 20);
-  api.Control(vpiAssertionDisable, kA);
-  api.Control(vpiAssertionDisableFailAction, kA);
-
-  EXPECT_TRUE(api.ControlAttempt(vpiAssertionKill, kA, 10));
-
-  EXPECT_EQ(api.AssertionAttemptsInProgress(kA), 1u);
-  EXPECT_FALSE(api.AssertionEnabled(kA));
-  EXPECT_FALSE(api.AssertionFailActionEnabled(kA));
+  EXPECT_FALSE(api.AssertionStepEnabled(kA, 30));
 }
 
 TEST(AssertionControl, StepModeFrozenAfterAttemptStarts) {
@@ -205,34 +112,6 @@ TEST(AssertionControl, EnableStepRequiresStepControlConstant) {
   EXPECT_TRUE(api.AssertionStepEnabled(kA, 30));
 }
 
-TEST(AssertionControl, ControlsAreScopedPerAssertion) {
-  AssertionApi api;
-  EXPECT_TRUE(api.Control(vpiAssertionDisable, kA));
-  EXPECT_FALSE(api.AssertionEnabled(kA));
-  EXPECT_TRUE(api.AssertionEnabled("top.a2"));
-}
-
-TEST(AssertionControl, EnableDisableAreIdempotent) {
-  AssertionApi api;
-  EXPECT_TRUE(api.Control(vpiAssertionEnable, kA));
-  EXPECT_TRUE(api.AssertionEnabled(kA));
-
-  EXPECT_TRUE(api.Control(vpiAssertionDisable, kA));
-  EXPECT_TRUE(api.Control(vpiAssertionDisable, kA));
-  EXPECT_FALSE(api.AssertionEnabled(kA));
-}
-
-TEST(AssertionControl, ActionControlsAreIdempotent) {
-  AssertionApi api;
-  EXPECT_TRUE(api.Control(vpiAssertionDisableFailAction, kA));
-  EXPECT_TRUE(api.Control(vpiAssertionDisableFailAction, kA));
-  EXPECT_FALSE(api.AssertionFailActionEnabled(kA));
-
-  EXPECT_TRUE(api.Control(vpiAssertionEnablePassAction, kA));
-  EXPECT_TRUE(api.Control(vpiAssertionEnablePassAction, kA));
-  EXPECT_TRUE(api.AssertionPassActionEnabled(kA));
-}
-
 TEST(AssertionControl, UnrecognizedControlRejected) {
   AssertionApi api;
   EXPECT_FALSE(api.Control(vpiAssertionSysOff, kA));
@@ -252,16 +131,7 @@ TEST(AssertionControl, LockBlocksAttemptAndStepControls) {
   EXPECT_FALSE(
       api.ControlStep(vpiAssertionEnableStep, kA, 10, vpiAssertionClockSteps));
 
-  EXPECT_EQ(api.AssertionAttemptsInProgress(kA), 1u);
   EXPECT_FALSE(api.AssertionStepEnabled(kA, 10));
-}
-
-TEST(AssertionControl, KillUnknownAttemptIsNoOp) {
-  AssertionApi api;
-  api.NoteAssertionAttemptStarted(kA, 10);
-
-  EXPECT_TRUE(api.ControlAttempt(vpiAssertionKill, kA, 99));
-  EXPECT_EQ(api.AssertionAttemptsInProgress(kA), 1u);
 }
 
 TEST(AssertionControl, DisableStepNoEffectWhenNotStepping) {
@@ -315,12 +185,15 @@ std::string AttemptsInFlight(const std::string& property) {
          "endmodule\n";
 }
 
+PLI_INT32 KillAttemptBegunAt(uint32_t time) {
+  s_vpi_time start = {vpiSimTime, 0, time, 0.0};
+  return vpi_control(vpiAssertionKill,
+                     vpi_handle_by_name(VpiText("top.a1"), nullptr), &start);
+}
+
 void KillAttemptBegunAt5() {
   ASSERT_NE(WatchAssertion("top.a1", cbAssertionFailure), nullptr);
-  s_vpi_time start = {vpiSimTime, 0, 5, 0.0};
-  EXPECT_EQ(vpi_control(vpiAssertionKill,
-                        vpi_handle_by_name(VpiText("top.a1"), nullptr), &start),
-            1);
+  EXPECT_EQ(KillAttemptBegunAt(5), 1);
 }
 
 std::function<void()> Control(int operation, const char* full_name) {
@@ -395,6 +268,34 @@ TEST_F(AssertionRun, KillDiscardsTheSequenceAttemptBegunAtTheTimeHanded) {
   Run(AttemptsInFlight("1 ##2 a"));
 
   EXPECT_EQ(FailedAttemptStarts(), (std::vector<uint64_t>{15}));
+}
+
+TEST_F(AssertionRun, AKillOfATimeNoAttemptBeganAtDiscardsNothing) {
+  ArmInTurn({[] {
+    ASSERT_NE(WatchAssertion("top.a1", cbAssertionFailure), nullptr);
+    KillAttemptBegunAt(7);
+  }});
+  Run(AttemptsInFlight("1 |-> ##2 a"));
+
+  EXPECT_EQ(FailedAttemptStarts(), (std::vector<uint64_t>{5, 15}));
+}
+
+TEST_F(AssertionRun, AKillLeavesTheFailActionDisabled) {
+  ArmInTurn({[] {
+               ASSERT_NE(WatchAssertion("top.a1", cbAssertionFailure), nullptr);
+               Control(vpiAssertionDisableFailAction, "top.a1")();
+             },
+             [] { EXPECT_EQ(KillAttemptBegunAt(5), 1); }});
+  Run("module top;\n"
+      "  logic clk = 0, a = 0;\n"
+      "  int f = 0;\n"
+      "  always #5 clk = ~clk;\n"
+      "  a1: assert property (@(posedge clk) 1 |-> ##1 a) else f++;\n"
+      "  initial begin $arm; #10 $arm; #30 $finish; end\n"
+      "endmodule\n");
+
+  EXPECT_EQ(FailedAttemptStarts(), (std::vector<uint64_t>{15, 25}));
+  EXPECT_EQ(IntOf("top.f"), 0);
 }
 
 TEST_F(AssertionRun, WithNoControlEveryAttemptFails) {

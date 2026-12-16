@@ -115,7 +115,6 @@ class AssertionRun : public VpiDesignRun {
  protected:
   void SetUp() override {
     VpiDesignRun::SetUp();
-    SetGlobalAssertionApi(&api_);
     AssertionCalls().clear();
     AssertionArmer() = [] {};
     s_vpi_systf_data data = {};
@@ -126,10 +125,6 @@ class AssertionRun : public VpiDesignRun {
       return 0;
     };
     ASSERT_NE(vpi_register_systf(&data), nullptr);
-  }
-  void TearDown() override {
-    SetGlobalAssertionApi(nullptr);
-    VpiDesignRun::TearDown();
   }
 
  public:
@@ -142,7 +137,7 @@ class AssertionRun : public VpiDesignRun {
   }
 
  protected:
-  AssertionApi api_;
+  AssertionApi& api_ = vpi_.Assertions();
 };
 
 }  // namespace delta

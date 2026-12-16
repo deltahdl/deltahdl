@@ -6,36 +6,13 @@
 
 #include "simulator/assertion_api.h"
 #include "simulator/sv_vpi_user.h"
+#include "simulator/vpi_context.h"
+#include "simulator/vpi_globals.h"
 
 namespace delta {
 
-namespace {
-AssertionApi* g_assertion_api = nullptr;
-}  // namespace
-
 AssertionApi& GetGlobalAssertionApi() {
-  static AssertionApi default_api;
-  if (g_assertion_api != nullptr) return *g_assertion_api;
-  return default_api;
-}
-
-void SetGlobalAssertionApi(AssertionApi* api) { g_assertion_api = api; }
-
-void AssertionApi::RegisterCallback(int reason, AssertionCbFunc cb,
-                                    void* user_data) {
-  callbacks_.push_back({reason, std::move(cb), user_data});
-}
-
-void AssertionApi::FireCallback(const AssertionCbData& data) {
-  for (auto& entry : callbacks_) {
-    if (entry.reason == data.reason) {
-      entry.cb(data);
-    }
-  }
-}
-
-uint32_t AssertionApi::CallbackCount() const {
-  return static_cast<uint32_t>(callbacks_.size());
+  return GetGlobalVpiContext().Assertions();
 }
 
 namespace {
@@ -75,28 +52,6 @@ bool AssertionApi::IsAssertionCallbackReason(int reason) {
     case cbAssertionEnableFailAction:
     case cbAssertionDisableVacuousAction:
     case cbAssertionEnableNonvacuousAction:
-      return true;
-    default:
-      return false;
-  }
-}
-
-bool AssertionApi::IsAssertionSysCallbackReason(int reason) {
-  switch (reason) {
-    case cbAssertionSysInitialized:
-    case cbAssertionSysLock:
-    case cbAssertionSysUnlock:
-    case cbAssertionSysOn:
-    case cbAssertionSysOff:
-    case cbAssertionSysKill:
-    case cbAssertionSysEnd:
-    case cbAssertionSysReset:
-    case cbAssertionSysEnablePassAction:
-    case cbAssertionSysEnableFailAction:
-    case cbAssertionSysDisablePassAction:
-    case cbAssertionSysDisableFailAction:
-    case cbAssertionSysEnableNonvacuousAction:
-    case cbAssertionSysDisableVacuousAction:
       return true;
     default:
       return false;
@@ -195,140 +150,20 @@ uint32_t AssertionApi::DeliverAssertionEvent(std::string_view assertion,
   return fired;
 }
 
-void AssertionApi::SetGlobalClockTicks(std::vector<uint64_t> ticks) {
-  global_clock_ticks_ = std::move(ticks);
-}
-
-void AssertionApi::MarkAssertionUsesGlobalClockingFuture(
-    std::string_view assertion) {
-  global_clocking_future_assertions_.emplace(assertion);
-}
-
-bool AssertionApi::AssertionUsesGlobalClockingFuture(
-    std::string_view assertion) const {
-  return global_clocking_future_assertions_.count(std::string(assertion)) != 0;
-}
-
-uint64_t AssertionApi::NearestGlobalClockTickAfter(
-    const std::vector<uint64_t>& ticks, uint64_t event_time) {
-  uint64_t nearest = kNoGlobalClockTick;
-  for (uint64_t tick : ticks) {
-    if (tick > event_time && tick < nearest) nearest = tick;
-  }
-  return nearest;
-}
-
-uint32_t AssertionApi::DeliverAssertionEventAtGlobalClock(
-    std::string_view assertion, int reason, uint64_t event_time,
-    const AssertionAttemptInfo& info) {
-  if (!AssertionUsesGlobalClockingFuture(assertion)) {
-    return DeliverAssertionEvent(assertion, reason, event_time, info);
-  }
-  uint64_t delivery_time =
-      NearestGlobalClockTickAfter(global_clock_ticks_, event_time);
-  pending_global_clocking_cbs_.push_back(
-      {std::string(assertion), reason, event_time, delivery_time, info});
-  return 0;
-}
-
-uint32_t AssertionApi::AdvanceGlobalClockTick(uint64_t tick_time) {
-  uint32_t fired = 0;
-  std::vector<PendingGlobalClockingCb> still_waiting;
-  for (auto& pending : pending_global_clocking_cbs_) {
-    if (pending.delivery_time <= tick_time) {
-      fired += DeliverAssertionEvent(pending.assertion, pending.reason,
-                                     pending.event_time, pending.info);
-    } else {
-      still_waiting.push_back(std::move(pending));
-    }
-  }
-  pending_global_clocking_cbs_ = std::move(still_waiting);
-  return fired;
-}
-
-uint32_t AssertionApi::PendingGlobalClockingCallbackCount() const {
-  return static_cast<uint32_t>(pending_global_clocking_cbs_.size());
-}
-
-void AssertionApi::SetAction(std::string_view name, AssertionAction action) {
-  action_map_[std::string(name)] = action;
-}
-
-AssertionAction AssertionApi::GetAction(std::string_view name) const {
-  auto it = action_map_.find(std::string(name));
-  if (it == action_map_.end()) return AssertionAction::kNone;
-  return it->second;
-}
-
-namespace {
-
-struct SysControlState {
-  uint32_t& attempts_in_progress;
-  bool& started;
-  bool& ended;
-  bool& fail_action_enabled;
-  bool& vacuous_action_enabled;
-  bool& nonvacuous_action_enabled;
-};
-
-bool IsStepCallbackReason(int reason) {
-  return reason == cbAssertionStepSuccess || reason == cbAssertionStepFailure;
-}
-
-template <typename CallbackVec, typename PlacedVec>
-void ApplySysReset(const SysControlState& s, CallbackVec& callbacks,
-                   PlacedVec& placed) {
-  s.attempts_in_progress = 0;
-  s.started = true;
-  s.fail_action_enabled = true;
-  s.vacuous_action_enabled = true;
-  s.nonvacuous_action_enabled = true;
-  auto is_step = [](const auto& e) { return IsStepCallbackReason(e.reason); };
-  std::erase_if(callbacks, is_step);
-  std::erase_if(placed, is_step);
-}
-
-void ApplySysKill(const SysControlState& s) {
-  s.attempts_in_progress = 0;
-  s.started = false;
-}
-
-template <typename CallbackVec, typename PlacedVec>
-void ApplySysEnd(const SysControlState& s, CallbackVec& callbacks,
-                 PlacedVec& placed) {
-  s.attempts_in_progress = 0;
-  s.started = false;
-  s.ended = true;
-  callbacks.clear();
-  placed.clear();
-}
-
-}  // namespace
-
-bool AssertionApi::SysControl(int control, std::string_view scope) {
+bool AssertionApi::SysControl(int control) {
   if (ended_) return false;
   if (locked_ && control != vpiAssertionSysUnlock) return false;
 
-  last_control_global_ = scope.empty();
-
-  const SysControlState kState{attempts_in_progress_,
-                               started_,
-                               ended_,
-                               fail_action_enabled_,
-                               vacuous_action_enabled_,
-                               nonvacuous_action_enabled_};
-
   switch (control) {
     case vpiAssertionSysReset:
-      ApplySysReset(kState, callbacks_, placed_callbacks_);
-      FlushAllPendingAssertionReports();
+      started_ = true;
+      std::erase_if(placed_callbacks_, [](const PlacedCb& placed) {
+        return IsStepReason(placed.reason);
+      });
       return true;
     case vpiAssertionSysOff:
-      started_ = false;
-      return true;
     case vpiAssertionSysKill:
-      ApplySysKill(kState);
-      FlushAllPendingAssertionReports();
+      started_ = false;
       return true;
     case vpiAssertionSysLock:
       locked_ = true;
@@ -340,28 +175,16 @@ bool AssertionApi::SysControl(int control, std::string_view scope) {
       started_ = true;
       return true;
     case vpiAssertionSysEnd:
-      ApplySysEnd(kState, callbacks_, placed_callbacks_);
-      FlushAllPendingAssertionReports();
+      started_ = false;
+      ended_ = true;
+      placed_callbacks_.clear();
       return true;
     case vpiAssertionSysDisablePassAction:
-      vacuous_action_enabled_ = false;
-      nonvacuous_action_enabled_ = false;
-      return true;
     case vpiAssertionSysEnablePassAction:
-      vacuous_action_enabled_ = true;
-      nonvacuous_action_enabled_ = true;
-      return true;
     case vpiAssertionSysDisableFailAction:
-      fail_action_enabled_ = false;
-      return true;
     case vpiAssertionSysEnableFailAction:
-      fail_action_enabled_ = true;
-      return true;
     case vpiAssertionSysDisableVacuousAction:
-      vacuous_action_enabled_ = false;
-      return true;
     case vpiAssertionSysEnableNonvacuousAction:
-      nonvacuous_action_enabled_ = true;
       return true;
     default:
       return false;
@@ -394,24 +217,6 @@ const AssertionApi::AssertionControlState* AssertionApi::FindState(
   return it == assertion_state_.end() ? nullptr : &it->second;
 }
 
-void AssertionApi::QueuePendingAssertionReport(std::string_view assertion) {
-  ++pending_assertion_reports_[std::string(assertion)];
-}
-
-uint32_t AssertionApi::PendingAssertionReportCount(
-    std::string_view assertion) const {
-  auto it = pending_assertion_reports_.find(std::string(assertion));
-  return it == pending_assertion_reports_.end() ? 0u : it->second;
-}
-
-void AssertionApi::FlushPendingAssertionReports(std::string_view assertion) {
-  pending_assertion_reports_.erase(std::string(assertion));
-}
-
-void AssertionApi::FlushAllPendingAssertionReports() {
-  pending_assertion_reports_.clear();
-}
-
 bool AssertionApi::Control(int control, std::string_view assertion) {
   if (assertion.empty() || SystemRefusesControl()) return false;
   AssertionControlState& s = StateFor(assertion);
@@ -420,11 +225,6 @@ bool AssertionApi::Control(int control, std::string_view assertion) {
   switch (control) {
     case vpiAssertionReset:
       s.attempts.clear();
-      s.enabled = true;
-      s.fail_action_enabled = true;
-      s.vacuous_action_enabled = true;
-      s.nonvacuous_action_enabled = true;
-      FlushPendingAssertionReports(assertion);
       return true;
     case vpiAssertionLock:
       s.locked = true;
@@ -433,30 +233,13 @@ bool AssertionApi::Control(int control, std::string_view assertion) {
       s.locked = false;
       return true;
     case vpiAssertionDisable:
-      s.enabled = false;
-      return true;
     case vpiAssertionEnable:
-      s.enabled = true;
-      return true;
     case vpiAssertionDisablePassAction:
-      s.vacuous_action_enabled = false;
-      s.nonvacuous_action_enabled = false;
-      return true;
     case vpiAssertionEnablePassAction:
-      s.vacuous_action_enabled = true;
-      s.nonvacuous_action_enabled = true;
-      return true;
     case vpiAssertionDisableFailAction:
-      s.fail_action_enabled = false;
-      return true;
     case vpiAssertionEnableFailAction:
-      s.fail_action_enabled = true;
-      return true;
     case vpiAssertionDisableVacuousAction:
-      s.vacuous_action_enabled = false;
-      return true;
     case vpiAssertionEnableNonvacuousAction:
-      s.nonvacuous_action_enabled = true;
       return true;
     default:
       return false;
@@ -501,58 +284,12 @@ bool AssertionApi::ControlStep(int control, std::string_view assertion,
   }
 }
 
-bool AssertionApi::AssertionEnabled(std::string_view assertion) const {
-  const AssertionControlState* s = FindState(assertion);
-  return s ? s->enabled : true;
-}
-
-bool AssertionApi::AssertionLocked(std::string_view assertion) const {
-  const AssertionControlState* s = FindState(assertion);
-  return s ? s->locked : false;
-}
-
-bool AssertionApi::AssertionPassActionEnabled(
-    std::string_view assertion) const {
-  const AssertionControlState* s = FindState(assertion);
-  if (!s) return true;
-  return s->vacuous_action_enabled && s->nonvacuous_action_enabled;
-}
-
-bool AssertionApi::AssertionFailActionEnabled(
-    std::string_view assertion) const {
-  const AssertionControlState* s = FindState(assertion);
-  return s ? s->fail_action_enabled : true;
-}
-
-bool AssertionApi::AssertionVacuousActionEnabled(
-    std::string_view assertion) const {
-  const AssertionControlState* s = FindState(assertion);
-  return s ? s->vacuous_action_enabled : true;
-}
-
-bool AssertionApi::AssertionNonvacuousActionEnabled(
-    std::string_view assertion) const {
-  const AssertionControlState* s = FindState(assertion);
-  return s ? s->nonvacuous_action_enabled : true;
-}
-
 bool AssertionApi::AssertionStepEnabled(std::string_view assertion,
                                         uint64_t attempt_start_time) const {
   const AssertionControlState* s = FindState(assertion);
   if (!s) return false;
   auto it = s->attempts.find(attempt_start_time);
   return it != s->attempts.end() && it->second.step_enabled;
-}
-
-uint32_t AssertionApi::AssertionAttemptsInProgress(
-    std::string_view assertion) const {
-  const AssertionControlState* s = FindState(assertion);
-  if (!s) return 0;
-  uint32_t count = 0;
-  for (const auto& [kTime, kAtt] : s->attempts) {
-    if (kAtt.started) ++count;
-  }
-  return count;
 }
 
 void AssertionApi::NoteAssertionAttemptStarted(std::string_view assertion,

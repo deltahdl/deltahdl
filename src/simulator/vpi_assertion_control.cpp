@@ -212,8 +212,7 @@ bool VpiIsAssertionStepControl(int operation) {
 }
 
 PLI_INT32 VpiAssertionSysControl(int operation, VpiHandle scope) {
-  std::string_view name = scope != nullptr ? scope->name : std::string_view();
-  if (!GetGlobalAssertionApi().SysControl(operation, name)) return 0;
+  if (!GetGlobalAssertionApi().SysControl(operation)) return 0;
   ActOnRun(operation, scope != nullptr ? std::string_view(scope->full_name)
                                        : std::string_view());
   GetGlobalVpiContext().DispatchCallbacks(ReasonReporting(operation));

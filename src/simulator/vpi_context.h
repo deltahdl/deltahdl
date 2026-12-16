@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "common/types.h"
+#include "simulator/assertion_api.h"
 #include "simulator/coverage_control.h"
 #include "simulator/vpi_channel_state.h"
 #include "simulator/vpi_constants.h"
@@ -123,6 +124,8 @@ class VpiContext {
                       const std::string& name);
 
   CoverageControlState& GetCoverageControlState();
+
+  AssertionApi& Assertions() { return assertions_; }
 
   bool ChkError(s_vpi_error_info* info);
 
@@ -291,6 +294,7 @@ class VpiContext {
   bool at_read_only_synch_time_ = false;
 
   CoverageControlState coverage_control_;
+  AssertionApi assertions_;
 
   std::string product_ = "DeltaHDL";
   std::string version_ = "0.1.0";

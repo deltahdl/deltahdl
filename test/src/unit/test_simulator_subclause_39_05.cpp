@@ -2,7 +2,6 @@
 
 #include <vector>
 
-#include "simulator/assertion_api.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_context.h"
 #include "simulator/vpi_globals.h"
@@ -13,12 +12,8 @@ namespace {
 
 class AssertionControlFunctions : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalAssertionApi(&api_); }
-  void TearDown() override { SetGlobalAssertionApi(nullptr); }
-
   VpiContext vpi_ctx_;
   VpiContextInstallation installed_{vpi_ctx_};
-  AssertionApi api_;
 };
 
 std::vector<int>& CalledReasons() {

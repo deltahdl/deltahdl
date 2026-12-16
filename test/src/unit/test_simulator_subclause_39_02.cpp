@@ -14,12 +14,9 @@ namespace {
 
 class AssertionCapabilities : public ::testing::Test {
  protected:
-  void SetUp() override { SetGlobalAssertionApi(&api_); }
-  void TearDown() override { SetGlobalAssertionApi(nullptr); }
-
   VpiContext vpi_ctx_;
   VpiContextInstallation installed_{vpi_ctx_};
-  AssertionApi api_;
+  AssertionApi& api_ = vpi_ctx_.Assertions();
 };
 
 TEST_F(AssertionCapabilities, CoverageToolsReadTheAssertionTallies) {

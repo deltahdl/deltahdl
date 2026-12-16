@@ -3,153 +3,13 @@
 #include <functional>
 
 #include "helpers_assertion_run.h"
-#include "simulator/assertion_api.h"
 #include "simulator/sv_vpi_user.h"
-#include "simulator/vpi_context.h"
-#include "simulator/vpi_globals.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
 
 using namespace delta;
 
 namespace {
-
-constexpr const char* kA = "top.a1";
-constexpr const char* kB = "top.a2";
-
-TEST(DeferredAssertionQueue, PendingInstancesAreQueuedAndCounted) {
-  AssertionApi api;
-  EXPECT_EQ(api.PendingAssertionReportCount(kA), 0u);
-
-  api.QueuePendingAssertionReport(kA);
-  api.QueuePendingAssertionReport(kA);
-  EXPECT_EQ(api.PendingAssertionReportCount(kA), 2u);
-}
-
-TEST(DeferredAssertionQueue, DisableLeavesPendingReportsToMature) {
-  AssertionApi api;
-  api.NoteAssertionAttemptStarted(kA, 10);
-  api.QueuePendingAssertionReport(kA);
-
-  EXPECT_TRUE(api.Control(vpiAssertionDisable, kA));
-
-  EXPECT_EQ(api.PendingAssertionReportCount(kA), 1u);
-  EXPECT_FALSE(api.AssertionEnabled(kA));
-}
-
-TEST(DeferredAssertionQueue, ResetFlushOnlyTargetedAssertion) {
-  AssertionApi api;
-  api.QueuePendingAssertionReport(kA);
-  api.QueuePendingAssertionReport(kB);
-
-  EXPECT_TRUE(api.Control(vpiAssertionReset, kA));
-
-  EXPECT_EQ(api.PendingAssertionReportCount(kA), 0u);
-  EXPECT_EQ(api.PendingAssertionReportCount(kB), 1u);
-}
-
-TEST(DeferredAssertionQueue, NonDiscardControlsDoNotFlush) {
-  for (int control :
-       {vpiAssertionEnable, vpiAssertionLock, vpiAssertionUnlock,
-        vpiAssertionDisablePassAction, vpiAssertionEnablePassAction,
-        vpiAssertionDisableFailAction, vpiAssertionEnableFailAction,
-        vpiAssertionDisableVacuousAction, vpiAssertionEnableNonvacuousAction}) {
-    AssertionApi api;
-    api.QueuePendingAssertionReport(kA);
-    EXPECT_TRUE(api.Control(control, kA));
-    EXPECT_EQ(api.PendingAssertionReportCount(kA), 1u);
-  }
-}
-
-TEST(DeferredAssertionQueue, SystemDiscardControlsFlushAllAssertions) {
-  {
-    AssertionApi api;
-    api.QueuePendingAssertionReport(kA);
-    api.QueuePendingAssertionReport(kB);
-    EXPECT_TRUE(api.SysControl(vpiAssertionSysReset));
-    EXPECT_EQ(api.PendingAssertionReportCount(kA), 0u);
-    EXPECT_EQ(api.PendingAssertionReportCount(kB), 0u);
-  }
-  {
-    AssertionApi api;
-    api.QueuePendingAssertionReport(kA);
-    api.QueuePendingAssertionReport(kB);
-    EXPECT_TRUE(api.SysControl(vpiAssertionSysKill));
-    EXPECT_EQ(api.PendingAssertionReportCount(kA), 0u);
-    EXPECT_EQ(api.PendingAssertionReportCount(kB), 0u);
-  }
-  {
-    AssertionApi api;
-    api.QueuePendingAssertionReport(kA);
-    api.QueuePendingAssertionReport(kB);
-    EXPECT_TRUE(api.SysControl(vpiAssertionSysEnd));
-    EXPECT_EQ(api.PendingAssertionReportCount(kA), 0u);
-    EXPECT_EQ(api.PendingAssertionReportCount(kB), 0u);
-  }
-}
-
-TEST(DeferredAssertionQueue, SystemNonDiscardControlsDoNotFlush) {
-  for (int control :
-       {vpiAssertionSysOff, vpiAssertionSysOn, vpiAssertionSysLock,
-        vpiAssertionSysUnlock, vpiAssertionSysDisablePassAction,
-        vpiAssertionSysEnablePassAction, vpiAssertionSysDisableFailAction,
-        vpiAssertionSysEnableFailAction, vpiAssertionSysDisableVacuousAction,
-        vpiAssertionSysEnableNonvacuousAction}) {
-    AssertionApi api;
-    api.QueuePendingAssertionReport(kA);
-    api.QueuePendingAssertionReport(kB);
-
-    EXPECT_TRUE(api.SysControl(control));
-
-    EXPECT_EQ(api.PendingAssertionReportCount(kA), 1u);
-    EXPECT_EQ(api.PendingAssertionReportCount(kB), 1u);
-  }
-}
-
-TEST(DeferredAssertionQueue, ResetWithNoPendingReportsIsHarmless) {
-  AssertionApi api;
-  ASSERT_EQ(api.PendingAssertionReportCount(kA), 0u);
-
-  EXPECT_TRUE(api.Control(vpiAssertionReset, kA));
-
-  EXPECT_EQ(api.PendingAssertionReportCount(kA), 0u);
-}
-
-TEST(DeferredAssertionQueue, RejectedDiscardControlDoesNotFlush) {
-  AssertionApi api;
-  api.QueuePendingAssertionReport(kA);
-  ASSERT_TRUE(api.Control(vpiAssertionLock, kA));
-
-  EXPECT_FALSE(api.Control(vpiAssertionReset, kA));
-
-  EXPECT_EQ(api.PendingAssertionReportCount(kA), 1u);
-}
-
-class DeferredAssertionQueueThroughVpiControl : public ::testing::Test {
- protected:
-  void SetUp() override { SetGlobalAssertionApi(&api_); }
-  void TearDown() override { SetGlobalAssertionApi(nullptr); }
-
-  VpiContext vpi_ctx_;
-  VpiContextInstallation installed_{vpi_ctx_};
-  AssertionApi api_;
-};
-
-TEST_F(DeferredAssertionQueueThroughVpiControl, TheSystemControlsDivideAlike) {
-  api_.NoteAssertionAttemptStarted(kA, 10);
-  api_.QueuePendingAssertionReport(kA);
-  api_.QueuePendingAssertionReport(kB);
-
-  EXPECT_EQ(vpi_control(vpiAssertionSysOff, static_cast<vpiHandle>(nullptr)),
-            1);
-  EXPECT_EQ(api_.PendingAssertionReportCount(kA), 1u);
-  EXPECT_EQ(api_.PendingAssertionReportCount(kB), 1u);
-
-  EXPECT_EQ(vpi_control(vpiAssertionSysKill, static_cast<vpiHandle>(nullptr)),
-            1);
-  EXPECT_EQ(api_.PendingAssertionReportCount(kA), 0u);
-  EXPECT_EQ(api_.PendingAssertionReportCount(kB), 0u);
-}
 
 constexpr const char* kDeferredFailing =
     "module top;\n"
@@ -191,6 +51,19 @@ TEST_F(AssertionRun, SysKillFlushesADeferredAssertionsQueuedReport) {
 
 TEST_F(AssertionRun, DisableLeavesADeferredAssertionsQueuedReport) {
   ArmInTurn({Control(vpiAssertionDisable, "top.a1")});
+  Run(kDeferredFailing);
+
+  EXPECT_EQ(IntOf("top.failed1"), 1);
+  EXPECT_EQ(IntOf("top.failed2"), 1);
+}
+
+TEST_F(AssertionRun, ARefusedResetLeavesADeferredAssertionsQueuedReport) {
+  ArmInTurn({[] {
+    Control(vpiAssertionLock, "top.a1")();
+    EXPECT_EQ(vpi_control(vpiAssertionReset,
+                          vpi_handle_by_name(VpiText("top.a1"), nullptr)),
+              0);
+  }});
   Run(kDeferredFailing);
 
   EXPECT_EQ(IntOf("top.failed1"), 1);

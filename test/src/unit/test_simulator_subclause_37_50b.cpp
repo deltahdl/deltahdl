@@ -4,7 +4,6 @@
 #include <vector>
 
 #include "fixture_vpi_run.h"
-#include "simulator/assertion_api.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
@@ -311,15 +310,8 @@ class RestrictDuringARun : public ConcurrentAssertionsEverywhere {
  protected:
   void SetUp() override {
     ConcurrentAssertionsEverywhere::SetUp();
-    SetGlobalAssertionApi(&api_);
     g_reached.clear();
   }
-  void TearDown() override {
-    SetGlobalAssertionApi(nullptr);
-    ConcurrentAssertionsEverywhere::TearDown();
-  }
-
-  AssertionApi api_;
 };
 
 TEST_F(RestrictDuringARun, OnlyTheAssertBesideARestrictReportsEvents) {

@@ -10,7 +10,6 @@
 #include "common/source_mgr.h"
 #include "fixture_diagnosed.h"
 #include "helpers_assertion_run.h"
-#include "simulator/assertion_api.h"
 #include "simulator/scheduler.h"
 #include "simulator/sim_context.h"
 #include "simulator/sv_vpi_user.h"
@@ -37,23 +36,12 @@ constexpr int kSysReasons[] = {cbAssertionSysInitialized,
                                cbAssertionSysEnableNonvacuousAction,
                                cbAssertionSysDisableVacuousAction};
 
-TEST(AssertionSysCallback, ReasonConstantsDefinedDistinctAndRecognized) {
+TEST(AssertionSysCallback, ReasonConstantsDefinedAndDistinct) {
   for (size_t i = 0; i < std::size(kSysReasons); ++i) {
-    EXPECT_TRUE(AssertionApi::IsAssertionSysCallbackReason(kSysReasons[i]));
     for (size_t j = i + 1; j < std::size(kSysReasons); ++j) {
       EXPECT_NE(kSysReasons[i], kSysReasons[j]);
     }
   }
-}
-
-TEST(AssertionSysCallback, NonSystemReasonsNotRecognized) {
-  EXPECT_FALSE(AssertionApi::IsAssertionSysCallbackReason(cbAssertionStart));
-  EXPECT_FALSE(AssertionApi::IsAssertionSysCallbackReason(cbAssertionSuccess));
-  EXPECT_FALSE(AssertionApi::IsAssertionSysCallbackReason(cbAssertionDisable));
-  EXPECT_FALSE(
-      AssertionApi::IsAssertionSysCallbackReason(cbAssertionDisablePassAction));
-  EXPECT_FALSE(AssertionApi::IsAssertionSysCallbackReason(cbEndOfSimulation));
-  EXPECT_FALSE(AssertionApi::IsAssertionSysCallbackReason(vpiAssertionSysOff));
 }
 
 class AssertionSysCallbackPlacement : public ::testing::Test {
@@ -81,7 +69,6 @@ int RecordSysCb(s_cb_data* data) {
 
 TEST_F(AssertionSysCallbackPlacement, RegisterByEverySysReasonReturnsHandle) {
   for (int reason : kSysReasons) {
-    ASSERT_TRUE(AssertionApi::IsAssertionSysCallbackReason(reason));
     s_cb_data cb = {};
     cb.reason = reason;
     cb.cb_rtn = &RecordSysCb;

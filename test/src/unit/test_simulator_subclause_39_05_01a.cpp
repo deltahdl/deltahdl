@@ -28,213 +28,23 @@ TEST(SvVpiUser, AssertionSysActionControlConstants) {
   }
 }
 
-TEST(AssertionSysControl, NullScopeAppliesGlobally) {
-  AssertionApi api;
-  EXPECT_TRUE(api.SysControl(vpiAssertionSysOff, {}));
-  EXPECT_TRUE(api.LastControlGlobal());
-
-  EXPECT_TRUE(api.SysControl(vpiAssertionSysOn, "top.scope_a"));
-  EXPECT_FALSE(api.LastControlGlobal());
-}
-
-TEST(AssertionSysControl, SysOffDisablesStartsKeepsAttemptsAndCallbacks) {
-  AssertionApi api;
-  api.RegisterCallback(
-      cbAssertionStart, [](const AssertionCbData&) {}, nullptr);
-  api.NoteAttemptStarted();
-  api.NoteAttemptStarted();
-
-  api.SysControl(vpiAssertionSysOff, {});
-
-  EXPECT_FALSE(api.AssertionsStarted());
-  EXPECT_EQ(api.AttemptsInProgress(), 2u);
-  EXPECT_EQ(api.CallbackCount(), 1u);
-}
-
-TEST(AssertionSysControl, SysKillDiscardsAttemptsKeepsCallbacks) {
-  AssertionApi api;
-  api.RegisterCallback(
-      cbAssertionSuccess, [](const AssertionCbData&) {}, nullptr);
-  api.NoteAttemptStarted();
-
-  api.SysControl(vpiAssertionSysKill, {});
-
-  EXPECT_FALSE(api.AssertionsStarted());
-  EXPECT_EQ(api.AttemptsInProgress(), 0u);
-  EXPECT_EQ(api.CallbackCount(), 1u);
-}
-
-TEST(AssertionSysControl, SysOnResumesAttempts) {
-  AssertionApi api;
-  api.RegisterCallback(
-      cbAssertionFailure, [](const AssertionCbData&) {}, nullptr);
-  api.SysControl(vpiAssertionSysOff, {});
-  ASSERT_FALSE(api.AssertionsStarted());
-
-  api.SysControl(vpiAssertionSysOn, {});
-
-  EXPECT_TRUE(api.AssertionsStarted());
-  EXPECT_EQ(api.CallbackCount(), 1u);
-}
-
-TEST(AssertionSysControl, SysResetRemovesOnlyStepCallbacks) {
-  AssertionApi api;
-  api.RegisterCallback(
-      cbAssertionStepSuccess, [](const AssertionCbData&) {}, nullptr);
-  api.RegisterCallback(
-      cbAssertionStepFailure, [](const AssertionCbData&) {}, nullptr);
-  api.RegisterCallback(
-      cbAssertionStart, [](const AssertionCbData&) {}, nullptr);
-  api.NoteAttemptStarted();
-  api.SysControl(vpiAssertionSysOff, {});
-  api.SysControl(vpiAssertionSysDisableFailAction, {});
-
-  api.SysControl(vpiAssertionSysReset, {});
-
-  EXPECT_EQ(api.CallbackCount(), 1u);
-  EXPECT_EQ(api.AttemptsInProgress(), 0u);
-  EXPECT_TRUE(api.AssertionsStarted());
-  EXPECT_TRUE(api.FailActionEnabled());
-  EXPECT_TRUE(api.PassActionEnabled());
-}
-
-TEST(AssertionSysControl, SysResetRestoresDisabledPassAction) {
-  AssertionApi api;
-  api.SysControl(vpiAssertionSysDisablePassAction, {});
-  ASSERT_FALSE(api.PassActionEnabled());
-  ASSERT_FALSE(api.VacuousActionEnabled());
-  ASSERT_FALSE(api.NonvacuousActionEnabled());
-
-  api.SysControl(vpiAssertionSysReset, {});
-
-  EXPECT_TRUE(api.PassActionEnabled());
-  EXPECT_TRUE(api.VacuousActionEnabled());
-  EXPECT_TRUE(api.NonvacuousActionEnabled());
-}
-
-TEST(AssertionSysControl, SysOnResumesAfterKill) {
-  AssertionApi api;
-  api.RegisterCallback(
-      cbAssertionFailure, [](const AssertionCbData&) {}, nullptr);
-  api.NoteAttemptStarted();
-  api.SysControl(vpiAssertionSysKill, {});
-  ASSERT_FALSE(api.AssertionsStarted());
-  ASSERT_EQ(api.AttemptsInProgress(), 0u);
-
-  api.SysControl(vpiAssertionSysOn, {});
-
-  EXPECT_TRUE(api.AssertionsStarted());
-  EXPECT_EQ(api.AttemptsInProgress(), 0u);
-  EXPECT_EQ(api.CallbackCount(), 1u);
-}
-
-TEST(AssertionSysControl, LockBlocksStatusChangesUntilUnlock) {
-  AssertionApi api;
-  api.SysControl(vpiAssertionSysLock, {});
-
-  EXPECT_TRUE(api.SysLocked());
-  EXPECT_FALSE(api.SysControl(vpiAssertionSysOff, {}));
-  EXPECT_TRUE(api.AssertionsStarted());
-
-  EXPECT_TRUE(api.SysControl(vpiAssertionSysUnlock, {}));
-  EXPECT_FALSE(api.SysLocked());
-  EXPECT_TRUE(api.SysControl(vpiAssertionSysOff, {}));
-  EXPECT_FALSE(api.AssertionsStarted());
-}
-
-TEST(AssertionSysControl, SysEndRemovesAllCallbacksAndBlocksFurtherActions) {
-  AssertionApi api;
-  api.RegisterCallback(
-      cbAssertionStart, [](const AssertionCbData&) {}, nullptr);
-  api.RegisterCallback(
-      cbAssertionStepSuccess, [](const AssertionCbData&) {}, nullptr);
-  api.NoteAttemptStarted();
-
-  api.SysControl(vpiAssertionSysEnd, {});
-
-  EXPECT_TRUE(api.SysEnded());
-  EXPECT_EQ(api.CallbackCount(), 0u);
-  EXPECT_EQ(api.AttemptsInProgress(), 0u);
-  EXPECT_FALSE(api.AssertionsStarted());
-  EXPECT_FALSE(api.SysControl(vpiAssertionSysOn, {}));
-  EXPECT_FALSE(api.AssertionsStarted());
-}
-
-TEST(AssertionSysControl, PassActionEnableDisable) {
-  AssertionApi api;
-  EXPECT_TRUE(api.PassActionEnabled());
-
-  api.SysControl(vpiAssertionSysDisablePassAction, {});
-  EXPECT_FALSE(api.PassActionEnabled());
-  EXPECT_FALSE(api.VacuousActionEnabled());
-  EXPECT_FALSE(api.NonvacuousActionEnabled());
-
-  api.SysControl(vpiAssertionSysEnablePassAction, {});
-  EXPECT_TRUE(api.PassActionEnabled());
-  EXPECT_TRUE(api.VacuousActionEnabled());
-  EXPECT_TRUE(api.NonvacuousActionEnabled());
-}
-
-TEST(AssertionSysControl, FailActionEnableDisable) {
-  AssertionApi api;
-  EXPECT_TRUE(api.FailActionEnabled());
-
-  api.SysControl(vpiAssertionSysDisableFailAction, {});
-  EXPECT_FALSE(api.FailActionEnabled());
-
-  api.SysControl(vpiAssertionSysEnableFailAction, {});
-  EXPECT_TRUE(api.FailActionEnabled());
-}
-
-TEST(AssertionSysControl, VacuousAndNonvacuousIndividualControl) {
-  AssertionApi api;
-  EXPECT_TRUE(api.VacuousActionEnabled());
-
-  api.SysControl(vpiAssertionSysDisableVacuousAction, {});
-  EXPECT_FALSE(api.VacuousActionEnabled());
-  EXPECT_TRUE(api.NonvacuousActionEnabled());
-
-  api.SysControl(vpiAssertionSysDisablePassAction, {});
-  ASSERT_FALSE(api.NonvacuousActionEnabled());
-  api.SysControl(vpiAssertionSysEnableNonvacuousAction, {});
-  EXPECT_TRUE(api.NonvacuousActionEnabled());
-  EXPECT_FALSE(api.VacuousActionEnabled());
-}
-
 TEST(AssertionSysControl, UnknownControlRejected) {
   AssertionApi api;
-  EXPECT_FALSE(api.SysControl(0, {}));
-  EXPECT_FALSE(api.SysControl(vpiAssertionSysReset - 12345, {}));
+  EXPECT_FALSE(api.SysControl(0));
+  EXPECT_FALSE(api.SysControl(vpiAssertionSysReset - 12345));
 
   EXPECT_TRUE(api.AssertionsStarted());
-  EXPECT_FALSE(api.SysLocked());
   EXPECT_FALSE(api.SysEnded());
-  EXPECT_TRUE(api.PassActionEnabled());
-  EXPECT_TRUE(api.FailActionEnabled());
-}
-
-TEST(AssertionSysControl, LockBlocksActionControls) {
-  AssertionApi api;
-  api.SysControl(vpiAssertionSysLock, {});
-
-  EXPECT_FALSE(api.SysControl(vpiAssertionSysDisableFailAction, {}));
-  EXPECT_TRUE(api.FailActionEnabled());
-  EXPECT_FALSE(api.SysControl(vpiAssertionSysDisablePassAction, {}));
-  EXPECT_TRUE(api.PassActionEnabled());
-
-  api.SysControl(vpiAssertionSysUnlock, {});
-  EXPECT_TRUE(api.SysControl(vpiAssertionSysDisableFailAction, {}));
-  EXPECT_FALSE(api.FailActionEnabled());
 }
 
 TEST(AssertionSysControl, EndBlocksEveryFurtherControl) {
   AssertionApi api;
-  api.SysControl(vpiAssertionSysEnd, {});
+  api.SysControl(vpiAssertionSysEnd);
   ASSERT_TRUE(api.SysEnded());
 
-  EXPECT_FALSE(api.SysControl(vpiAssertionSysUnlock, {}));
-  EXPECT_FALSE(api.SysControl(vpiAssertionSysReset, {}));
-  EXPECT_FALSE(api.SysControl(vpiAssertionSysEnablePassAction, {}));
+  EXPECT_FALSE(api.SysControl(vpiAssertionSysUnlock));
+  EXPECT_FALSE(api.SysControl(vpiAssertionSysReset));
+  EXPECT_FALSE(api.SysControl(vpiAssertionSysEnablePassAction));
   EXPECT_TRUE(api.SysEnded());
 }
 
@@ -245,7 +55,7 @@ TEST(AssertionSysControl, SysEndRemovesCallbacksPlacedOnAssertions) {
       cbAssertionFailure, "top.a1", vpiAssert,
       [&](const AssertionCallbackArgs&) { ++calls; }, nullptr);
 
-  api.SysControl(vpiAssertionSysEnd, {});
+  api.SysControl(vpiAssertionSysEnd);
 
   EXPECT_EQ(api.PlacedCallbackCount(), 0u);
   EXPECT_EQ(api.DeliverAssertionEvent("top.a1", cbAssertionFailure, 10, {}),
@@ -266,7 +76,7 @@ TEST(AssertionSysControl, SysResetRemovesPlacedStepCallbacks) {
       cbAssertionFailure, "top.a1", vpiAssert,
       [&](const AssertionCallbackArgs&) { ++failures; }, nullptr);
 
-  api.SysControl(vpiAssertionSysReset, {});
+  api.SysControl(vpiAssertionSysReset);
 
   EXPECT_EQ(api.PlacedCallbackCount(), 1u);
   EXPECT_EQ(api.DeliverAssertionEvent("top.a1", cbAssertionFailure, 10, {}),
@@ -276,26 +86,23 @@ TEST(AssertionSysControl, SysResetRemovesPlacedStepCallbacks) {
 
 TEST(AssertionSysControl, SysLockBlocksPerAssertionControls) {
   AssertionApi api;
-  api.SysControl(vpiAssertionSysLock, {});
+  api.SysControl(vpiAssertionSysLock);
 
   EXPECT_FALSE(api.Control(vpiAssertionDisable, "top.a1"));
-  EXPECT_TRUE(api.AssertionEnabled("top.a1"));
   EXPECT_FALSE(api.ControlAttempt(vpiAssertionKill, "top.a1", 5));
   EXPECT_FALSE(api.ControlStep(vpiAssertionEnableStep, "top.a1", 5,
                                vpiAssertionClockSteps));
   EXPECT_FALSE(api.AssertionStepEnabled("top.a1", 5));
 
-  api.SysControl(vpiAssertionSysUnlock, {});
+  api.SysControl(vpiAssertionSysUnlock);
   EXPECT_TRUE(api.Control(vpiAssertionDisable, "top.a1"));
-  EXPECT_FALSE(api.AssertionEnabled("top.a1"));
 }
 
 TEST(AssertionSysControl, SysEndBlocksPerAssertionControls) {
   AssertionApi api;
-  api.SysControl(vpiAssertionSysEnd, {});
+  api.SysControl(vpiAssertionSysEnd);
 
   EXPECT_FALSE(api.Control(vpiAssertionDisable, "top.a1"));
-  EXPECT_TRUE(api.AssertionEnabled("top.a1"));
   EXPECT_FALSE(api.ControlAttempt(vpiAssertionKill, "top.a1", 5));
   EXPECT_FALSE(api.ControlStep(vpiAssertionEnableStep, "top.a1", 5,
                                vpiAssertionClockSteps));

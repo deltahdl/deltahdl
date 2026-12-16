@@ -6,151 +6,11 @@
 #include <vector>
 
 #include "helpers_assertion_run.h"
-#include "simulator/assertion_api.h"
 #include "simulator/sv_vpi_user.h"
 
 using namespace delta;
 
 namespace {
-
-constexpr const char* kA = "top.a1";
-
-TEST(GlobalClockingFutureCallback, NearestTickIsStrictlyAfterTheEvent) {
-  std::vector<uint64_t> ticks = {12, 10, 11};
-
-  EXPECT_EQ(AssertionApi::NearestGlobalClockTickAfter(ticks, 11), 12u);
-  EXPECT_EQ(AssertionApi::NearestGlobalClockTickAfter(ticks, 10), 11u);
-  EXPECT_EQ(AssertionApi::NearestGlobalClockTickAfter(ticks, 12),
-            AssertionApi::kNoGlobalClockTick);
-}
-
-TEST(GlobalClockingFutureCallback, DefersToNextTickButReportsEventTime) {
-  AssertionApi api;
-  api.SetGlobalClockTicks({10, 11, 12, 13});
-  api.MarkAssertionUsesGlobalClockingFuture(kA);
-
-  int fired = 0;
-  uint64_t seen_cb_time = 0;
-  uint64_t seen_attempt_start = 0;
-  api.PlaceAssertionCallback(
-      cbAssertionStart, kA, vpiAssert,
-      [&](const AssertionCallbackArgs& a) {
-        ++fired;
-        seen_cb_time = a.cb_time;
-        if (a.info != nullptr) seen_attempt_start = a.info->attempt_start_time;
-      },
-      nullptr);
-
-  AssertionAttemptInfo info;
-  info.attempt_start_time = 10;
-
-  EXPECT_EQ(
-      api.DeliverAssertionEventAtGlobalClock(kA, cbAssertionStart, 11, info),
-      0u);
-  EXPECT_EQ(fired, 0);
-  EXPECT_EQ(api.PendingGlobalClockingCallbackCount(), 1u);
-
-  EXPECT_EQ(api.AdvanceGlobalClockTick(11), 0u);
-  EXPECT_EQ(fired, 0);
-  EXPECT_EQ(api.PendingGlobalClockingCallbackCount(), 1u);
-
-  EXPECT_EQ(api.AdvanceGlobalClockTick(12), 1u);
-  EXPECT_EQ(fired, 1);
-  EXPECT_EQ(api.PendingGlobalClockingCallbackCount(), 0u);
-
-  EXPECT_EQ(seen_cb_time, 11u);
-  EXPECT_EQ(seen_attempt_start, 10u);
-}
-
-TEST(GlobalClockingFutureCallback, OrdinaryAssertionDeliversImmediately) {
-  AssertionApi api;
-  api.SetGlobalClockTicks({10, 11, 12});
-
-  int fired = 0;
-  uint64_t seen_cb_time = 0;
-  api.PlaceAssertionCallback(
-      cbAssertionStart, kA, vpiAssert,
-      [&](const AssertionCallbackArgs& a) {
-        ++fired;
-        seen_cb_time = a.cb_time;
-      },
-      nullptr);
-
-  AssertionAttemptInfo info;
-  info.attempt_start_time = 11;
-  EXPECT_EQ(
-      api.DeliverAssertionEventAtGlobalClock(kA, cbAssertionStart, 11, info),
-      1u);
-  EXPECT_EQ(fired, 1);
-  EXPECT_EQ(seen_cb_time, 11u);
-  EXPECT_EQ(api.PendingGlobalClockingCallbackCount(), 0u);
-}
-
-TEST(GlobalClockingFutureCallback, EachDeferredEventKeepsItsOwnTickAndTime) {
-  AssertionApi api;
-  api.SetGlobalClockTicks({10, 11, 12, 13, 14});
-  api.MarkAssertionUsesGlobalClockingFuture(kA);
-
-  std::vector<uint64_t> cb_times;
-  std::vector<uint64_t> attempt_starts;
-  api.PlaceAssertionCallback(
-      cbAssertionStart, kA, vpiAssert,
-      [&](const AssertionCallbackArgs& a) {
-        cb_times.push_back(a.cb_time);
-        if (a.info != nullptr)
-          attempt_starts.push_back(a.info->attempt_start_time);
-      },
-      nullptr);
-
-  AssertionAttemptInfo first;
-  first.attempt_start_time = 10;
-  EXPECT_EQ(
-      api.DeliverAssertionEventAtGlobalClock(kA, cbAssertionStart, 11, first),
-      0u);
-  AssertionAttemptInfo second;
-  second.attempt_start_time = 12;
-  EXPECT_EQ(
-      api.DeliverAssertionEventAtGlobalClock(kA, cbAssertionStart, 13, second),
-      0u);
-  EXPECT_EQ(api.PendingGlobalClockingCallbackCount(), 2u);
-
-  EXPECT_EQ(api.AdvanceGlobalClockTick(12), 1u);
-  EXPECT_EQ(api.PendingGlobalClockingCallbackCount(), 1u);
-  ASSERT_EQ(cb_times.size(), 1u);
-  EXPECT_EQ(cb_times[0], 11u);
-  EXPECT_EQ(attempt_starts[0], 10u);
-
-  EXPECT_EQ(api.AdvanceGlobalClockTick(14), 1u);
-  EXPECT_EQ(api.PendingGlobalClockingCallbackCount(), 0u);
-  ASSERT_EQ(cb_times.size(), 2u);
-  EXPECT_EQ(cb_times[1], 13u);
-  EXPECT_EQ(attempt_starts[1], 12u);
-}
-
-TEST(GlobalClockingFutureCallback, NoTickAfterEventNeverFires) {
-  AssertionApi api;
-  api.SetGlobalClockTicks({10, 11, 12});
-  api.MarkAssertionUsesGlobalClockingFuture(kA);
-
-  int fired = 0;
-  api.PlaceAssertionCallback(
-      cbAssertionStart, kA, vpiAssert,
-      [&](const AssertionCallbackArgs&) { ++fired; }, nullptr);
-
-  AssertionAttemptInfo info;
-  info.attempt_start_time = 12;
-
-  EXPECT_EQ(
-      api.DeliverAssertionEventAtGlobalClock(kA, cbAssertionStart, 12, info),
-      0u);
-  EXPECT_EQ(fired, 0);
-  EXPECT_EQ(api.PendingGlobalClockingCallbackCount(), 1u);
-
-  EXPECT_EQ(api.AdvanceGlobalClockTick(12), 0u);
-  EXPECT_EQ(api.AdvanceGlobalClockTick(1000), 0u);
-  EXPECT_EQ(fired, 0);
-  EXPECT_EQ(api.PendingGlobalClockingCallbackCount(), 1u);
-}
 
 TEST_F(AssertionRun, AControlCallbackOfAFutureGclkAssertionWaitsForTheTick) {
   AssertionArmer() = [] {
@@ -295,6 +155,56 @@ TEST_P(GclkFutureRun, ControlCallbacksRunAtTheNextGlobalTickWithTheEventTime) {
   EXPECT_EQ(SortedCallsOf("top.af"),
             Sorted({{cbAssertionReset, 5, 6, 0, false},
                     {cbAssertionDisable, 5, 6, 0, false}}));
+}
+
+constexpr const char* kFutureAssertion =
+    "  af: assert property (@(posedge clk) $future_gclk(a)) else begin end\n";
+
+void WatchControlsOf(const char* assertion) {
+  for (int reason : {cbAssertionReset, cbAssertionDisable, cbAssertionEnable}) {
+    ASSERT_NE(WatchAssertion(assertion, reason), nullptr);
+  }
+}
+
+TEST_F(AssertionRun, AControlIssuedAtAGlobalTickWaitsForTheNextOne) {
+  ArmInTurn({[] { WatchControlsOf("top.af"); }});
+  Run(GclkDesign(kFutureAssertion, "#6 $assertkill(0, top.af); #10 $finish;"));
+  EXPECT_EQ(SortedCallsOf("top.af"),
+            Sorted({{cbAssertionReset, 6, 10, 0, false},
+                    {cbAssertionDisable, 6, 10, 0, false}}));
+}
+
+TEST_F(AssertionRun, EachDeferredControlKeepsItsOwnTickAndTime) {
+  ArmInTurn({[] { WatchControlsOf("top.af"); }});
+  Run(GclkDesign(kFutureAssertion,
+                 "#5 $assertoff(0, top.af); #2 $asserton(0, top.af);\n"
+                 "    #1 $assertoff(0, top.af); #8 $finish;"));
+  EXPECT_EQ(SortedCallsOf("top.af"),
+            Sorted({{cbAssertionDisable, 5, 6, 0, false},
+                    {cbAssertionEnable, 7, 10, 0, false},
+                    {cbAssertionDisable, 8, 10, 0, false}}));
+}
+
+TEST_F(AssertionRun, AControlWithNoLaterGlobalTickIsNeverCalledBack) {
+  ArmInTurn({[] {
+    WatchControlsOf("top.a1");
+    WatchControlsOf("top.a2");
+  }});
+  Run("module top;\n"
+      "  logic clk = 0, gclk = 0, a = 1;\n"
+      "  global clocking @(posedge gclk); endclocking\n"
+      "  a1: assert property (@(posedge clk) $future_gclk(a)) else begin end\n"
+      "  a2: assert property (@(posedge clk) a) else begin end\n"
+      "  initial begin\n"
+      "    $arm;\n"
+      "    #10 clk = 1; gclk = 1;\n"
+      "    #1 gclk = 0; $assertoff(0, top.a1, top.a2);\n"
+      "    #100 $finish;\n"
+      "  end\n"
+      "endmodule\n");
+  EXPECT_TRUE(SortedCallsOf("top.a1").empty());
+  EXPECT_EQ(SortedCallsOf("top.a2"),
+            Sorted({{cbAssertionDisable, 11, 11, 0, false}}));
 }
 
 constexpr const char* kFigureAssertions =

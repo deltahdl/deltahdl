@@ -37,8 +37,6 @@ StaticAssertionInfo ReadStaticInfo(vpiHandle assertion) {
 class AssertionStaticInformation : public ::testing::Test {
  protected:
   void SetUp() override {
-    SetGlobalAssertionApi(&api_);
-
     dut_.type = vpiModule;
     dut_.name = "dut";
     assertion_.type = vpiAssert;
@@ -48,13 +46,12 @@ class AssertionStaticInformation : public ::testing::Test {
     assertion_.parent = &dut_;
     dut_.children = {&assertion_};
   }
-  void TearDown() override { SetGlobalAssertionApi(nullptr); }
 
   VpiObject dut_;
   VpiObject assertion_;
   VpiContext vpi_ctx_;
   VpiContextInstallation installed_{vpi_ctx_};
-  AssertionApi api_;
+  AssertionApi& api_ = vpi_ctx_.Assertions();
 };
 
 TEST_F(AssertionStaticInformation,
@@ -83,8 +80,6 @@ TEST_F(AssertionStaticInformation, TheInformationDoesNotMoveWhileTheRunDoes) {
   attempt.fail_expr = "req && !ack";
   api_.DeliverAssertionEvent("handshake_p", cbAssertionFailure, 14, attempt);
   ASSERT_TRUE(api_.Control(vpiAssertionDisable, "handshake_p"));
-
-  ASSERT_FALSE(api_.AssertionEnabled("handshake_p"));
 
   StaticAssertionInfo after = ReadStaticInfo(VpiHandleOf(&assertion_));
   EXPECT_EQ(after.name, before.name);
@@ -149,8 +144,7 @@ TEST_F(AssertionRun, AnElaboratedAssertionsStaticInformationHoldsThroughARun) {
       "    $arm;\n"
       "  end\n"
       "endmodule\n");
-  EXPECT_FALSE(CallsOf(cbAssertionFailure).empty());
-  EXPECT_FALSE(api_.AssertionEnabled("top.a1"));
+  EXPECT_EQ(CallsOf(cbAssertionFailure).size(), 2u);
   ASSERT_EQ(StaticSnapshots().size(), 2u);
   EXPECT_EQ(StaticSnapshots()[0].name, "a1");
   EXPECT_EQ(StaticSnapshots()[0].type, vpiAssert);

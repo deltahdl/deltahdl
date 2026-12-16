@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "fixture_vpi_run.h"
-#include "simulator/assertion_api.h"
 #include "simulator/sv_vpi_user.h"
 #include "simulator/vpi_internal.h"
 #include "simulator/vpi_user.h"
@@ -53,16 +52,9 @@ class AssertControlCallbacks : public VpiDesignRun {
  protected:
   void SetUp() override {
     VpiDesignRun::SetUp();
-    SetGlobalAssertionApi(&api_);
     g_system_reasons.clear();
     g_assertion_reasons.clear();
   }
-  void TearDown() override {
-    SetGlobalAssertionApi(nullptr);
-    VpiDesignRun::TearDown();
-  }
-
-  AssertionApi api_;
 };
 
 TEST_F(AssertControlCallbacks, AControlOfTheWholeDesignRaisesItsSystemReason) {

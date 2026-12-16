@@ -25,12 +25,14 @@ constexpr const char* kTwoInstances =
     "  logic clk = 0, a = 1;\n"
     "  m u1(clk, a);\n"
     "  m u2(clk, a);\n"
-    "  initial $arm;\n"
+    "  initial begin $arm; #5 clk = 1; end\n"
     "endmodule\n";
 
 TEST_F(AssertionRun, SameNamedAssertionsOfTwoInstancesAreApart) {
   AssertionArmer() = [] {
     ASSERT_NE(WatchAssertion("top.u1.a1", cbAssertionDisable), nullptr);
+    ASSERT_NE(WatchAssertion("top.u1.a1", cbAssertionStart), nullptr);
+    ASSERT_NE(WatchAssertion("top.u2.a1", cbAssertionStart), nullptr);
     vpiHandle other = vpi_handle_by_name(VpiText("top.u2.a1"), nullptr);
     EXPECT_EQ(vpi_control(vpiAssertionDisable, other), 1);
     EXPECT_TRUE(AssertionCalls().empty());
@@ -42,8 +44,8 @@ TEST_F(AssertionRun, SameNamedAssertionsOfTwoInstancesAreApart) {
 
   ASSERT_EQ(CallsOf(cbAssertionDisable).size(), 1u);
   EXPECT_EQ(CallsOf(cbAssertionDisable)[0].assertion, "top.u1.a1");
-  EXPECT_FALSE(api_.AssertionEnabled("top.u1.a1"));
-  EXPECT_TRUE(api_.AssertionEnabled("top.u2.a1"));
+  ASSERT_EQ(CallsOf(cbAssertionStart).size(), 1u);
+  EXPECT_EQ(CallsOf(cbAssertionStart)[0].assertion, "top.u2.a1");
 }
 
 TEST_F(AssertionRun, AnUnnamedAssertionTakesCallbacksAndControls) {
