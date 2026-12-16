@@ -202,8 +202,7 @@ TEST(MatchingNettypes, DISABLED_AliasOfDistinctNettypesIsReported) {
       ReportedError(f.diag.Diagnostics(), "different net types", 6, "10.11"));
 }
 
-TEST(MatchingNettypes,
-     DISABLED_RealNettypeFromTheUnitOrAPackageMatchesAcrossAPort) {
+TEST(MatchingNettypes, RealNettypeFromTheUnitOrAPackageMatchesAcrossAPort) {
   for (std::string_view src : {
            "function automatic real rs(input real d[]); return 0; endfunction\n"
            "nettype real nr with rs;\n"

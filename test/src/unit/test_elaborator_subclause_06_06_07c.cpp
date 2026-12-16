@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -111,6 +113,79 @@ TEST(NettypeDataTypePlaces, CovergroupNamedFromEachPlace) {
                       "  end\n"
                       "endmodule\n",
                       5));
+}
+
+std::string Filled(std::string_view text, std::string_view mark,
+                   std::string_view with) {
+  std::string out(text);
+  for (std::size_t at = out.find(mark); at != std::string::npos;
+       at = out.find(mark, at + with.size())) {
+    out.replace(at, mark.size(), with);
+  }
+  return out;
+}
+
+struct NettypeSource {
+  std::string_view outer;
+  std::string_view import_decl;
+  std::string_view scope;
+};
+
+constexpr NettypeSource kNettypeSources[] = {
+    {"DECLS", "", ""},
+    {"package pk;\nDECLSendpackage\n", "", "pk::"},
+    {"package pk;\nDECLSendpackage\n", "import pk::*; ", ""},
+    {"package pk;\nDECLSendpackage\n", "import pk::nr, pk::pl; ", ""},
+    {"package pk;\nDECLSendpackage\nimport pk::*;\n", "", ""},
+};
+
+void ExpectPortsAccepted(std::string_view declarations,
+                         const NettypeSource& source, std::string_view child) {
+  for (std::string_view name : {"nr", "pl"}) {
+    const std::string kSrc =
+        Filled(Filled(Filled(source.outer, "DECLS", declarations) +
+                          std::string(child) +
+                          "module t; IMPORTNAME w; c u(w); endmodule\n",
+                      "IMPORT", source.import_decl),
+               "NAME", std::string(source.scope) + std::string(name));
+    SCOPED_TRACE(kSrc);
+    ElabFixture f;
+    ElaborateSrc(kSrc, f, "t");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
+TEST(NettypePort, TakesTheNettypesDataTypeWhereverTheNettypeIsDeclared) {
+  constexpr std::string_view kDecls =
+      "typedef struct { real a; int b; } st;\n"
+      "function automatic TYPE rs(input TYPE d[]); return d[0]; endfunction\n"
+      "nettype TYPE nr with rs;\n"
+      "nettype TYPE pl;\n";
+  for (std::string_view type : {"real", "shortreal", "bit", "int", "st"}) {
+    const std::string kTyped = Filled(kDecls, "TYPE", type);
+    for (const NettypeSource& source : kNettypeSources) {
+      for (std::string_view child :
+           {"module c IMPORT(inout NAME p); endmodule\n",
+            "module c IMPORT(input NAME p); endmodule\n",
+            "module c IMPORT(output NAME p); endmodule\n",
+            "module c IMPORT(p); inout NAME p; endmodule\n",
+            "module c IMPORT(p); input NAME p; endmodule\n"}) {
+        ExpectPortsAccepted(kTyped, source, child);
+      }
+    }
+  }
+}
+
+TEST(NettypePort, ANetKeywordOrVarBeforeTheNameLeavesTheBuiltInNetsRule) {
+  for (std::string_view port : {"input wire nr p", "input var nr p"}) {
+    SCOPED_TRACE(port);
+    ElabFixture f;
+    ElaborateSrc(
+        "nettype real nr;\nmodule t(" + std::string(port) + ");\nendmodule\n",
+        f, "t");
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "net data type must be 4-state", 2, "6.7.1"));
+  }
 }
 
 }  // namespace

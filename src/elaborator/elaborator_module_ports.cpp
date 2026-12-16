@@ -256,11 +256,22 @@ static void LayOutAggregatePort(const ModuleDecl* decl, const PortDecl& port,
   rp.dtype = aggregate;
 }
 
+static bool NamesNettype(const PortDecl& port, const PortElabContext& ctx) {
+  return port.data_type.kind == DataTypeKind::kNamed &&
+         ctx.nettype_names.contains(NamedTypeKey(port.data_type));
+}
+
+static bool NettypeStandsAlone(const PortDecl& port,
+                               const PortElabContext& ctx) {
+  return NamesNettype(port, ctx) && !port.has_explicit_var &&
+         port.data_type.net_keyword == DataTypeKind::kImplicit;
+}
+
 static void ValidateNetPortDataType(const ModuleDecl* decl,
                                     const PortDecl& port, bool port_is_var,
                                     const PortElabContext& ctx) {
   if (decl->decl_kind == ModuleDeclKind::kChecker) return;
-  if (port_is_var) return;
+  if (port_is_var || NettypeStandsAlone(port, ctx)) return;
   ValidateNetDataTypeIs4State(port.data_type, ctx.net_types, ctx.diag,
                               port.loc);
 }
@@ -354,10 +365,7 @@ static RtlirPort ElaborateOnePort(const ModuleDecl* decl, const PortDecl& port,
   DiagnoseMissingNonAnsiPortDirection(port, decl->is_non_ansi_ports, ctx.diag);
   TrackNonAnsiPortType(decl, port, ctx);
 
-  const bool kNamesNettype =
-      port.data_type.kind == DataTypeKind::kNamed &&
-      ctx.nettype_names.count(NamedTypeKey(port.data_type)) != 0;
-  bool port_is_var = (!port.data_type.is_net && !kNamesNettype) ||
+  bool port_is_var = (!port.data_type.is_net && !NamesNettype(port, ctx)) ||
                      (decl->decl_kind == ModuleDeclKind::kChecker &&
                       !PortDataTypeIsJudgedByNetRules(port.data_type));
   if (port.default_value) {
