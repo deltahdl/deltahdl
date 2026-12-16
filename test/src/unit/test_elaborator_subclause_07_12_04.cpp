@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "fixture_elaborator.h"
+#include "helpers_array_method_places.h"
 #include "helpers_reported_error.h"
 
 using namespace delta;
@@ -106,6 +107,14 @@ TEST(IteratorIndexWildcard, IndexOfAnIteratorOverAKeyedArrayIsAllowed) {
       "endmodule\n",
       f);
   EXPECT_EQ(f.diag.ErrorCount(), 0u);
+}
+
+TEST(IteratorIndexNaming, AnIndexMethodBesideTheDefaultIteratorIsAccepted) {
+  for (const char* statement : {"void'({A}.sum(, i) with (item));",
+                                "void'({A}.find(, i) with (item > 0));",
+                                "{A}.sort(, i) with (-item);"}) {
+    ExpectAcceptedInEveryPlace("int a [3];", statement);
+  }
 }
 
 }  // namespace

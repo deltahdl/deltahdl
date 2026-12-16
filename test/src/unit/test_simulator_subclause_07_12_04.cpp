@@ -484,4 +484,31 @@ TEST(ArrayIteratorIndex, DISABLED_RenamedIndexBesideAMethodNamedIndex) {
   EXPECT_EQ(out, "'{1} 60\n");
 }
 
+TEST(ArrayIteratorIndex, RenamedIndexBesideTheDefaultIterator) {
+  const uint64_t kFoundAndSummed = RunAndGet(
+      "module m;\n"
+      "  int q[$] = '{4, 1, 7};\n"
+      "  int found[$];\n"
+      "  int v;\n"
+      "  initial begin\n"
+      "    found = q.find(, i) with (item == item.i);\n"
+      "    v = q.sum(, i) with (item * item.i);\n"
+      "    v += found.size() * 1000 + found[0] * 100;\n"
+      "  end\n"
+      "endmodule\n",
+      "v");
+  EXPECT_EQ(kFoundAndSummed, 1115u);
+  const uint64_t kSorted = RunAndGet(
+      "module m;\n"
+      "  int q[$] = '{4, 1, 7};\n"
+      "  int v;\n"
+      "  initial begin\n"
+      "    q.sort(, i) with (10 - item.i);\n"
+      "    v = q[0] * 100 + q[1] * 10 + q[2];\n"
+      "  end\n"
+      "endmodule\n",
+      "v");
+  EXPECT_EQ(kSorted, 714u);
+}
+
 }  // namespace

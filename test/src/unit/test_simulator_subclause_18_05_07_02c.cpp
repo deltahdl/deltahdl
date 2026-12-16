@@ -172,4 +172,19 @@ TEST(ArrayReductionCases, DISABLED_AScopeRandomizeReducesTheArrayItDraws) {
             kAll);
 }
 
+TEST(ArrayReductionCases, AnIndexNamedBesideTheDefaultIteratorIsReduced) {
+  EXPECT_EQ(Held("  rand bit [7:0] a[3];\n"
+                 "  constraint k { a.sum(, i) with (int'(item)) == 40; }\n",
+                 "int'(o.a[0]) + o.a[1] + o.a[2] == 40"),
+            kAll);
+}
+
+TEST(ArrayReductionCases, AMethodOfAReductionsNameIsCalled) {
+  EXPECT_EQ(Held("  rand bit [3:0] x, y;\n"
+                 "  function int sum(int k); return k + 4; endfunction\n"
+                 "  constraint k { x + y == this.sum(3); }\n",
+                 "int'(o.x) + o.y == 7"),
+            kAll);
+}
+
 }  // namespace
