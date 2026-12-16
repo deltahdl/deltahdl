@@ -304,8 +304,8 @@ TEST(CheckerImplicitConnection,
 }
 
 struct InputKind {
-  std::string formals;
-  std::string property;
+  const char* formals;
+  const char* property;
 };
 
 const InputKind kInputKinds[] = {
@@ -318,7 +318,7 @@ const InputKind kInputKinds[] = {
 
 std::string OmissionChecker(const InputKind& kind,
                             const std::string& default_of_y) {
-  return "checker c(" + kind.formals + default_of_y +
+  return std::string("checker c(") + kind.formals + default_of_y +
          ");\n  a1: assert property (" + kind.property + ");\nendchecker\n";
 }
 
