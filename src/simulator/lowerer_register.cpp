@@ -370,10 +370,11 @@ void CreatePortVariable(std::string_view name, const RtlirPort& port,
   if (!is_net && PortDefaultsToZero(port))
     v->value = MakeLogic4VecVal(arena, port.width, 0);
   if (port.init_value != nullptr) {
-    Logic4Vec init = OwnRhsWords(
-        ResizeToWidth(EvalExpr(port.init_value, ctx, arena, port.width),
-                      port.width, arena),
-        arena);
+    Logic4Vec init =
+        OwnRhsWords(ConvertRealForKnownLhs(
+                        EvalExpr(port.init_value, ctx, arena, port.width),
+                        IsRealKind(port.data_kind), port.width, arena),
+                    arena);
     if (PortDefaultsToZero(port)) CoerceTo2State(init);
     v->value = init;
   }
