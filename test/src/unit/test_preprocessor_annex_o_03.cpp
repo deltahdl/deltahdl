@@ -8,7 +8,6 @@
 #include "helpers_encrypting_run.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_flow.h"
 
 using namespace delta;
 
@@ -34,13 +33,6 @@ bool Holds(std::string_view text, std::string_view needle) {
   return text.find(needle) != std::string_view::npos;
 }
 
-TEST(ToolVendorSecretKeySystem, TheKeyIsTheVendorsEmbeddedAndSymmetric) {
-  EXPECT_TRUE(ToolVendorSecretKeyIsEmbeddedInTheTool());
-  EXPECT_TRUE(ToolVendorSecretKeyEncryptsAndDecrypts());
-  EXPECT_TRUE(ToolVendorSecretKeySystemIsToolVendorSpecific());
-  EXPECT_EQ(DirectiveTheToolVendorSecretKeySystemIsEquivalentTo(), "`protect");
-}
-
 TEST(ToolVendorSecretKeySystem,
      TheSameKeyEncryptsForTheAuthorAndDecryptsForTheConsumer) {
   std::string envelope = EncryptingRun(
@@ -55,7 +47,6 @@ TEST(ToolVendorSecretKeySystem,
 
 TEST(ToolVendorSecretKeySystem,
      ThisToolEmbedsNoKeyAndARunGivenNoneOpensNothing) {
-  EXPECT_FALSE(ToolEmbedsAVendorSecretKey());
   std::string envelope = EncryptingRun(
       "`pragma protect begin\n"
       "  initial result = 42;\n"

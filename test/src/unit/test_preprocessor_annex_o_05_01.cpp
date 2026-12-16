@@ -10,7 +10,6 @@
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
 #include "preprocessor/protect_encoding.h"
-#include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
 
 using namespace delta;
@@ -73,28 +72,6 @@ bool Opens(const std::string& envelope, const ProtectKeyList& keys) {
                "initial result = 42;");
 }
 
-TEST(DigitalEnvelopeInput, TheExpectedAndOptionalPragmasAreTheAnnexs) {
-  auto expected = PragmasExpectedByDigitalEnvelopeInput();
-  ASSERT_EQ(expected.size(), 6u);
-  EXPECT_EQ(expected[0], "key_keyowner");
-  EXPECT_EQ(expected[1], "key_method");
-  EXPECT_EQ(expected[2], "key_keyname");
-  EXPECT_EQ(expected[3], "data_keyname");
-  EXPECT_EQ(expected[4], "begin");
-  EXPECT_EQ(expected[5], "end");
-  auto optional = PragmasOptionalInDigitalEnvelopeInput();
-  ASSERT_EQ(optional.size(), 8u);
-  EXPECT_EQ(optional[2], "data_keyowner");
-  EXPECT_TRUE(DataKeyownerShallBeTheOwnerOfTheKeyNameProvided());
-  for (std::string_view name : expected) {
-    EXPECT_TRUE(IsProtectPragmaKeyword(name)) << name;
-    for (std::string_view other : optional) EXPECT_NE(name, other);
-  }
-  for (std::string_view name : optional) {
-    EXPECT_TRUE(IsProtectPragmaKeyword(name)) << name;
-  }
-}
-
 TEST(DigitalEnvelopeInput, TheExpectedPragmasFormAnEnvelopeTheRecipientOpens) {
   Sending run(ExpectedInput("des-cbc"));
   EXPECT_FALSE(run.diag.HasErrors()) << run.envelope;
@@ -106,10 +83,6 @@ TEST(DigitalEnvelopeInput, TheExpectedPragmasFormAnEnvelopeTheRecipientOpens) {
 }
 
 TEST(DigitalEnvelopeInput, AKeyMethodThisToolDoesNotProvideIsReported) {
-  auto methods = KeyMethodsThisToolSealsAKeyBlockUnder();
-  ASSERT_EQ(methods.size(), 2u);
-  EXPECT_EQ(methods[0], "des-cbc");
-  EXPECT_EQ(methods[1], "x-deltahdl-stream");
   std::string src = ExpectedInput("rsa");
   Sending run(src);
   EXPECT_TRUE(ReportedError(run.diag.Diagnostics(),

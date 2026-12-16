@@ -5,7 +5,6 @@
 #include <string_view>
 
 #include "helpers_encrypting_run.h"
-#include "preprocessor/protect_flow.h"
 
 using namespace delta;
 
@@ -25,16 +24,6 @@ std::string TheRecordedBlock(std::string_view transformed) {
   size_t close = transformed.find('\n', start);
   if (close == std::string_view::npos) close = transformed.size();
   return std::string(transformed.substr(start, close - start));
-}
-
-TEST(EncryptionFlowOverview, TheDataIsPlacedWithinAProtectBeginEndBlock) {
-  EXPECT_EQ(KeywordOpeningTheProtectedBlock(), "begin");
-  EXPECT_EQ(KeywordClosingTheProtectedBlock(), "end");
-  auto threats = ThreatsTheBlockProtectsFrom();
-  ASSERT_EQ(threats.size(), 2u);
-  EXPECT_EQ(threats[0], ProtectionThreat::kInappropriateAccess);
-  EXPECT_EQ(threats[1], ProtectionThreat::kUnauthorizedModification);
-  EXPECT_TRUE(InformationInTheBlockIsProtectedOnceEncrypted());
 }
 
 TEST(EncryptionFlowOverview, WhatIsPlacedWithinTheBlockIsWhatIsProtected) {

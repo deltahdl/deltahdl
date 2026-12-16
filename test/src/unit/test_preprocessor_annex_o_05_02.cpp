@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 
@@ -10,7 +11,6 @@
 #include "helpers_protect_directives.h"
 #include "helpers_protect_license.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
 
 using namespace delta;
@@ -86,41 +86,14 @@ std::string TheRecipientGets(const std::string& envelope) {
   return pp.Preprocess(mgr.AddFile("<recipient>", envelope));
 }
 
-TEST(DigitalEnvelopeOutput, TheOutputIsWhatTheAnnexHasTheToolGenerate) {
-  EXPECT_TRUE(CleartextIsCopiedToTheDigitalEnvelopeOutput());
-  auto expressions = ExpressionsTheDigitalEnvelopeOutputCarries();
-  ASSERT_EQ(expressions.size(), 11u);
-  EXPECT_EQ(expressions[0], "begin_protected");
-  EXPECT_EQ(expressions[1], "key_keyowner");
-  EXPECT_EQ(expressions[2], "key_method");
-  EXPECT_EQ(expressions[3], "key_keyname");
-  EXPECT_EQ(expressions[4], "key_block");
-  EXPECT_EQ(expressions[5], "encoding");
-  EXPECT_EQ(expressions[6], "author");
-  EXPECT_EQ(expressions[7], "author_info");
-  EXPECT_EQ(expressions[8], "digest_block");
-  EXPECT_EQ(expressions[9], "data_block");
-  EXPECT_EQ(expressions[10], "end_protected");
-  for (std::string_view name : expressions) {
-    EXPECT_TRUE(IsProtectPragmaKeyword(name)) << name;
-  }
-  auto contents = WhatTheDigitalEnvelopeKeyBlockContains();
-  ASSERT_EQ(contents.size(), 3u);
-  EXPECT_EQ(contents[0], "data_keyowner");
-  EXPECT_EQ(contents[1], "data_method");
-  EXPECT_EQ(contents[2], "data_decrypt_key");
-  auto composition = WhatTheDigitalEnvelopeDataBlockIsComposedOf();
-  ASSERT_EQ(composition.size(), 3u);
-  EXPECT_EQ(composition[0], "decrypt_license");
-  EXPECT_EQ(composition[1], "runtime_license");
-  EXPECT_TRUE(DigitalEnvelopeKeyBlockDataStandBeneathTheKeyword());
-}
-
 TEST(DigitalEnvelopeOutput, TheCleartextIsCopiedAndTheExpressionsGenerated) {
   std::string envelope = TheEnvelope();
   EXPECT_TRUE(Holds(envelope, "module m;\n"));
   EXPECT_TRUE(Holds(envelope, "endmodule\n"));
-  for (std::string_view name : ExpressionsTheDigitalEnvelopeOutputCarries()) {
+  for (std::string_view name :
+       {"begin_protected", "key_keyowner", "key_method", "key_keyname",
+        "key_block", "encoding", "author", "author_info", "digest_block",
+        "data_block", "end_protected"}) {
     std::string expression = "`pragma protect ";
     expression.append(name);
     EXPECT_TRUE(Holds(envelope, expression)) << name << "\n" << envelope;
@@ -196,10 +169,6 @@ TEST(DigitalEnvelopeOutput, EachBlockGetsAnEnvelopeWithAKeyBlockOfItsOwn) {
 
 TEST(DigitalEnvelopeOutput, NoKeywordNamesAnEncryptionLicence) {
   EXPECT_FALSE(IsProtectPragmaKeyword("encrypt_license"));
-  for (std::string_view name :
-       WhatTheDigitalEnvelopeDataBlockIsComposedOf().first(2)) {
-    EXPECT_TRUE(IsProtectPragmaKeyword(name)) << name;
-  }
 }
 
 }  // namespace

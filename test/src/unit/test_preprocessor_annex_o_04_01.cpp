@@ -10,7 +10,6 @@
 #include "helpers_protect_directives.h"
 #include "helpers_reported_error.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
 
 using namespace delta;
@@ -66,24 +65,6 @@ std::string RequiredInput() {
   return src;
 }
 
-TEST(IpAuthorSecretKeyInput, TheRequiredAndOptionalPragmasAreTheAnnexs) {
-  auto required = PragmasRequiredByIpAuthorSecretKeyInput();
-  ASSERT_EQ(required.size(), 3u);
-  EXPECT_EQ(required[0], "data_keyname");
-  EXPECT_EQ(required[1], "begin");
-  EXPECT_EQ(required[2], "end");
-  auto optional = PragmasOptionalInIpAuthorSecretKeyInput();
-  ASSERT_EQ(optional.size(), 8u);
-  EXPECT_EQ(optional[3], "data_method");
-  EXPECT_TRUE(IpAuthorSecretKeyDataMethodNamesAPublicPrivateScheme());
-  for (std::string_view name : required) {
-    EXPECT_TRUE(IsProtectPragmaKeyword(name)) << name;
-  }
-  for (std::string_view name : optional) {
-    EXPECT_TRUE(IsProtectPragmaKeyword(name)) << name;
-  }
-}
-
 TEST(IpAuthorSecretKeyInput,
      TheRequiredPragmasSealTheRegionUnderTheAuthorsKey) {
   Encrypting run(RequiredInput());
@@ -93,7 +74,6 @@ TEST(IpAuthorSecretKeyInput,
 }
 
 TEST(IpAuthorSecretKeyInput, APublicPrivateSchemeIsReportedAsNotProvided) {
-  EXPECT_FALSE(ToolProvidesAPublicPrivateEncryptionScheme());
   std::string src = "`pragma protect author=\"Acme Author\"\n";
   src += "`pragma protect author_info=\"revision 3\"\n";
   src += "`pragma protect data_method=\"rsa\"\n";

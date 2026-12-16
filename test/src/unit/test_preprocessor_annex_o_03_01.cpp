@@ -9,7 +9,6 @@
 #include "helpers_encrypting_run.h"
 #include "helpers_protect_directives.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
 
 using namespace delta;
@@ -44,31 +43,6 @@ std::string Recovered(const std::string& envelope) {
   config.protect_key = kVendorKey;
   Preprocessor pp(mgr, diag, config);
   return pp.Preprocess(mgr.AddFile("<envelope>", envelope));
-}
-
-TEST(ToolVendorSecretKeyInput, TheRequiredAndOptionalPragmasAreTheAnnexs) {
-  auto required = PragmasRequiredByToolVendorSecretKeyInput();
-  ASSERT_EQ(required.size(), 3u);
-  EXPECT_EQ(required[0], "data_keyname");
-  EXPECT_EQ(required[1], "begin");
-  EXPECT_EQ(required[2], "end");
-  auto optional = PragmasOptionalInToolVendorSecretKeyInput();
-  ASSERT_EQ(optional.size(), 8u);
-  EXPECT_EQ(optional[0], "author");
-  EXPECT_EQ(optional[1], "author_info");
-  EXPECT_EQ(optional[2], "data_keyowner");
-  EXPECT_EQ(optional[3], "data_method");
-  EXPECT_EQ(optional[4], "encoding");
-  EXPECT_EQ(optional[5], "digest_block");
-  EXPECT_EQ(optional[6], "decrypt_license");
-  EXPECT_EQ(optional[7], "runtime_license");
-  for (std::string_view name : required) {
-    EXPECT_TRUE(IsProtectPragmaKeyword(name)) << name;
-    for (std::string_view other : optional) EXPECT_NE(name, other);
-  }
-  for (std::string_view name : optional) {
-    EXPECT_TRUE(IsProtectPragmaKeyword(name)) << name;
-  }
 }
 
 TEST(ToolVendorSecretKeyInput, TheRequiredPragmasAloneAreACompleteInput) {

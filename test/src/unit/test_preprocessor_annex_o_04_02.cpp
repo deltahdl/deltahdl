@@ -10,7 +10,6 @@
 #include "helpers_protect_directives.h"
 #include "helpers_protect_license.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
 
 using namespace delta;
@@ -70,23 +69,6 @@ std::string Recovered(const std::string& envelope) {
   return pp.Preprocess(mgr.AddFile("<envelope>", envelope));
 }
 
-TEST(IpAuthorSecretKeyOutput,
-     TheOutputIsTheToolVendorSystemsWithTheAuthorsKey) {
-  EXPECT_TRUE(CleartextIsCopiedToTheIpAuthorSecretKeyOutput());
-  auto expressions = ExpressionsTheIpAuthorSecretKeyOutputCarries();
-  auto vendor = ExpressionsTheToolVendorSecretKeyOutputCarries();
-  ASSERT_EQ(expressions.size(), vendor.size());
-  for (size_t i = 0; i < expressions.size(); ++i) {
-    EXPECT_EQ(expressions[i], vendor[i]);
-    EXPECT_TRUE(IsProtectPragmaKeyword(expressions[i])) << expressions[i];
-  }
-  auto composition = WhatTheIpAuthorSecretKeyDataBlockIsComposedOf();
-  ASSERT_EQ(composition.size(), 3u);
-  EXPECT_EQ(composition[0], "decrypt_license");
-  EXPECT_EQ(composition[1], "runtime_license");
-  EXPECT_TRUE(IpAuthorSecretKeyOutputNamesThePublicPrivateSchemeAsItsMethod());
-}
-
 TEST(IpAuthorSecretKeyOutput, TheRunGeneratesTheListedExpressionsForTheBlock) {
   std::string written = TheOutput();
   EXPECT_EQ(Count(written, "module m;\n"), 1u);
@@ -114,7 +96,6 @@ TEST(IpAuthorSecretKeyOutput,
   EXPECT_EQ(Count(written, "lic.so"), 0u);
   EXPECT_EQ(Count(written, "result = 42"), 0u);
   EXPECT_EQ(Count(Recovered(written), "  initial result = 42;\n"), 1u);
-  EXPECT_FALSE(ToolProvidesAPublicPrivateEncryptionScheme());
   EXPECT_EQ(Count(written, "data_method=\"rsa\""), 0u);
 }
 

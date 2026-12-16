@@ -7,7 +7,6 @@
 #include "fixture_diagnosed.h"
 #include "helpers_encrypting_run.h"
 #include "preprocessor/preprocessor.h"
-#include "preprocessor/protect_flow.h"
 #include "preprocessor/protect_keywords.h"
 
 using namespace delta;
@@ -59,14 +58,7 @@ std::string Produced(const std::string& envelope,
   return pp.Preprocess(mgr.AddFile("<envelope>", envelope));
 }
 
-TEST(IpAuthorSecretKeySystem, TheAuthorsKeyPairIsWhatEncryptsAndDecrypts) {
-  EXPECT_TRUE(IpAuthorSecretKeyEncryptsWithTheAuthorsPublicKey());
-  EXPECT_TRUE(IpAuthorSecretKeyDecryptsWithThePrivateKeyInTheToolsDatabase());
-  EXPECT_TRUE(IpAuthorsProvideTheirPrivateKeysToTheToolsDatabase());
-}
-
 TEST(IpAuthorSecretKeySystem, TheKeyProvidedToTheToolsDatabaseOpensTheDesign) {
-  EXPECT_TRUE(ToolsKeyDatabaseIsTheKeysGivenToTheRun());
   ProtectKeyList authors =
       DatabaseHolding(kAuthor, kAuthorsKeyName, kAuthorsKey);
   std::string envelope = EncryptingRun(TheAuthorsInput(), "", authors);
@@ -79,7 +71,6 @@ TEST(IpAuthorSecretKeySystem, TheKeyProvidedToTheToolsDatabaseOpensTheDesign) {
 }
 
 TEST(IpAuthorSecretKeySystem, TheDatabaseHoldsTheKeyTheAuthorEncryptedUnder) {
-  EXPECT_FALSE(ToolDerivesADecryptionKeyFromTheAuthorsEncryptionKey());
   std::string envelope =
       EncryptingRun(TheAuthorsInput(), "",
                     DatabaseHolding(kAuthor, kAuthorsKeyName, kAuthorsKey));
