@@ -501,6 +501,7 @@ struct ModuleDecl {
   bool has_wildcard_ports = false;
   bool is_non_ansi_ports = false;
   bool has_read_body_item = false;
+  size_t items_above_ports = 0;
   std::string_view name;
   SourceRange range;
   std::vector<Attribute> attrs;

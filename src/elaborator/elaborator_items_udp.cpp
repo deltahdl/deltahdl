@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <format>
 #include <optional>
@@ -22,6 +23,7 @@
 #include "elaborator/elaborator_node_attributes.h"
 #include "elaborator/implication_operator_rules.h"
 #include "elaborator/interface_property_instance.h"
+#include "elaborator/names_above_ports.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/param_value_assignability.h"
 #include "elaborator/property_instance.h"
@@ -500,11 +502,15 @@ void Elaborator::InstantiateImplicitNestedModules(
 
 void Elaborator::ElaborateItemsInOrder(const ModuleDecl* decl,
                                        RtlirModule* mod) {
+  const std::vector<ModuleItem*> kAhead = NamesDeclaredAbovePorts(*decl);
+  for (ModuleItem* item : kAhead) ElaborateItem(item, mod);
+  ElaboratePorts(decl, mod);
   RecordNestedDeclNamesAbove(decl->items);
   for (const auto* modport : decl->modports) {
     DeclareInModuleNameSpace(modport->name, modport->loc);
   }
   for (auto* item : decl->items) {
+    if (std::ranges::find(kAhead, item) != kAhead.end()) continue;
     if (item->kind == ModuleItemKind::kNestedModuleDecl &&
         item->nested_module_decl != nullptr) {
       nested_decl_scope_names_[item->nested_module_decl] =

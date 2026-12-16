@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 
@@ -293,6 +295,103 @@ TEST(NonAnsiInterfacePorts, AnAnsiInterfacePortDenotesItsActual) {
                 "  initial #2 $display(\"%b\", sb_intf.gnt);\nendmodule\n",
                 f),
             "1\n");
+}
+
+std::string Replaced(std::string_view text, std::string_view mark,
+                     std::string_view with) {
+  std::string out(text);
+  for (std::size_t at = out.find(mark); at != std::string::npos;
+       at = out.find(mark, at + with.size())) {
+    out.replace(at, mark.size(), with);
+  }
+  return out;
+}
+
+struct BodyNamedPort {
+  std::string_view above;
+  std::string_view port;
+  std::string_view bits;
+};
+
+constexpr BodyNamedPort kBodyNamedPorts[] = {
+    {"typedef logic [3:0] t;", "t p", "4"},
+    {"typedef struct packed {logic [3:0] a; logic b;} t;", "t p", "5"},
+    {"typedef enum logic [2:0] {A, B} t;", "t p", "3"},
+    {"typedef logic [3:0] t0; typedef t0 [1:0] t;", "t p", "8"},
+    {"parameter type t = logic [3:0];", "t p", "4"},
+    {"localparam type t = logic [3:0];", "t p", "4"},
+    {"import pk::*;", "t6 p", "6"},
+    {"import pk::t6;", "t6 p", "6"},
+    {"typedef enum {A = 3, B} e;", "[B-1:0] p", "4"},
+    {"import pk::*;", "[A6-1:0] p", "6"},
+    {"typedef logic [3:0] t;", "[$bits(t)-1:0] p", "4"},
+    {"typedef enum {A = 3, B} e; parameter P = B;", "[P-1:0] p", "4"},
+    {"parameter int N = 3; typedef logic [N-1:0] t;", "t p", "3"},
+    {"typedef logic [3:0] t;", "t p [2]", "8"},
+    {"typedef enum {A = 3, B} e;", "logic [1:0] p [B]", "8"},
+    {"initial ;\n  typedef logic [3:0] t;", "t p", "4"},
+    {"", "logic [3:0] p", "4"},
+    {"", "pk::t6 p", "6"},
+    {"", "[pk::A6-1:0] p", "6"},
+    {"", "u3 p", "3"},
+    {"", "[U5-1:0] p", "5"},
+};
+
+TEST(PortNamedByItsBody, TakesTheSizeTheBodysDeclarationsGive) {
+  for (std::string_view kind : {"module", "interface", "program"}) {
+    for (std::string_view direction : {"input", "output"}) {
+      for (const BodyNamedPort& each : kBodyNamedPorts) {
+        const std::string kSrc = Replaced(
+            "package pk;\n  typedef logic [5:0] t6;\n"
+            "  typedef enum {A6 = 6, B7} e6;\nendpackage\n"
+            "typedef logic [2:0] u3;\ntypedef enum {U5 = 5} ue;\n"
+            "KIND d(p);\n  " +
+                std::string(each.above) + "\n  " + std::string(direction) +
+                " " + std::string(each.port) +
+                ";\n  initial #1 $display(\"%0d\", $bits(p));\nendKIND\n"
+                "module t;\n  d u();\nendmodule\n",
+            "KIND", kind);
+        SCOPED_TRACE(kSrc);
+        SimFixture f;
+        EXPECT_EQ(RunCapture(kSrc, f), std::string(each.bits) + "\n");
+        EXPECT_FALSE(f.has_errors);
+      }
+    }
+  }
+}
+
+TEST(PortNamedByItsBody, AParameterThatReadsAnObjectAboveItKeepsItsValue) {
+  for (std::string_view above :
+       {"wire [5:0] w;\n  parameter P = $bits(w);\n",
+        "wire [5:0] w;\n  typedef logic [$bits(w)-1:0] t;\n"
+        "  localparam P = $bits(t);\n",
+        "wire [5:0] w;\n"
+        "  typedef struct packed {logic [$bits(w)-1:0] a;} t;\n"
+        "  localparam P = $bits(t);\n",
+        "wire [5:0] w;\n"
+        "  typedef logic [1:0][$bits(w)-1:0] t;\n"
+        "  localparam P = $bits(t) / 2;\n",
+        "wire [5:0] w;\n"
+        "  typedef struct {logic a [$bits(w)];} t;\n"
+        "  localparam P = $bits(t);\n",
+        "wire [5:0] w;\n"
+        "  typedef struct packed {logic [1:0][$bits(w)-1:0] a;} t;\n"
+        "  localparam P = $bits(t) / 2;\n",
+        "wire [5:0] w;\n"
+        "  typedef struct packed {\n"
+        "    struct packed {logic [$bits(w)-1:0] a;} b;\n"
+        "  } t;\n"
+        "  localparam P = $bits(t);\n"}) {
+    SCOPED_TRACE(above);
+    SimFixture f;
+    EXPECT_EQ(RunCapture("module d(q, p);\n  input [3:0] q;\n  " +
+                             std::string(above) +
+                             "  output p;\n"
+                             "  initial #1 $display(\"%0d\", P);\n"
+                             "endmodule\nmodule t;\n  d u();\nendmodule\n",
+                         f),
+              "6\n");
+  }
 }
 
 }  // namespace

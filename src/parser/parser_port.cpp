@@ -32,6 +32,7 @@ struct ParserPortHelpers {
     std::vector<Expr*> dims;
     p.ParseUnpackedDims(dims);
     Expr* init = p.Match(TokenKind::kEq) ? p.ParseExpr() : nullptr;
+    mod.items_above_ports = mod.items.size();
     bool found = false;
     for (auto& port : mod.ports) {
       if (port.name != name) continue;

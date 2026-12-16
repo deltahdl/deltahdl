@@ -245,7 +245,7 @@ TEST(ConstantFunctionSim,
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(ConstantFunctionSim, DISABLED_AConstantFunctionCallSizesAPort) {
+TEST(ConstantFunctionSim, AConstantFunctionCallSizesAPort) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module a (input [f(3)-1:0] p);\n"
                        "  function automatic int f(int n); return n * 2; "
@@ -270,7 +270,7 @@ TEST(ConstantFunctionSim, DISABLED_AConstantFunctionCallSizesAPort) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(ConstantFunctionSim, DISABLED_TheRamModelExampleSizesItsInstance) {
+TEST(ConstantFunctionSim, TheRamModelExampleSizesItsInstance) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("module ram_model (address, write, chip_select, data);\n"

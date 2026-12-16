@@ -161,6 +161,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/assertion_rules.cpp
     elaborator/assertion_walk.cpp
     elaborator/attached_call_target.cpp
+    elaborator/names_above_ports.cpp
     elaborator/subroutine_names.cpp
     elaborator/restricted_function_calls.cpp
     elaborator/checker_actual_rules.cpp

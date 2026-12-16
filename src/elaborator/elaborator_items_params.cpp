@@ -310,7 +310,10 @@ BodyParamsAhead::BodyParamsAhead(const ModuleDecl& decl, RtlirModule& mod,
   for (const ModuleItem* item : decl.items) {
     if (item->kind != ModuleItemKind::kParamDecl ||
         item->init_expr == nullptr ||
-        item->data_type.kind == DataTypeKind::kVoid) {
+        item->data_type.kind == DataTypeKind::kVoid ||
+        std::ranges::any_of(mod.params, [&](const RtlirParamDecl& known) {
+          return known.name == item->name;
+        })) {
       continue;
     }
     RtlirParamDecl pd = ValueParamAhead(*item, typedefs, scope, arena);

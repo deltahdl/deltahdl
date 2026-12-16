@@ -524,8 +524,6 @@ RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
   BodyParamAssignmentsGuard body_assignments_guard(
       decl->has_param_port_list ? nullptr : &kBodyAssignments);
 
-  ElaboratePorts(decl, mod);
-
   CheckGenerateConstructs(decl);
   AssignGenerateBlockNames(decl);
 
