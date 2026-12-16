@@ -10,6 +10,7 @@
 #include "common/diagnostic.h"
 #include "common/types.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/net_data_type.h"
 #include "elaborator/property_rewrite.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/type_eval.h"
@@ -118,7 +119,7 @@ void ValidateDriveStrengthHasAssignment(const ModuleItem* item,
                                         DiagEngine& diag);
 
 struct ParamSizes {
-  const TypedefMap& typedefs;
+  const TypeShapeTables& shapes;
   const ScopeMap& scope;
 };
 

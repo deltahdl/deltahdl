@@ -531,6 +531,24 @@ TEST(PortNamedByItsBody, TakesTheSizeTheBodysDeclarationsGive) {
   }
 }
 
+TEST(PortNamedByItsBody, HoldsValuesOfTheBodysType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module d(p, q, r);\n"
+                       "  typedef real rt;\n"
+                       "  typedef logic [3:0] at [2];\n"
+                       "  typedef enum {A = 3, B} e;\n"
+                       "  output rt p;\n  output at q;\n  output int r = B;\n"
+                       "  initial begin p = 1.5; q[1] = 9; end\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  real x;\n  logic [3:0] y [2];\n  int z;\n"
+                       "  d u(x, y, z);\n"
+                       "  initial #1 $display(\"%0.2f %0d %0d\", x, y[1], z);\n"
+                       "endmodule\n",
+                       f),
+            "1.50 9 4\n");
+}
+
 TEST(PortNamedByItsBody, AParameterThatReadsAnObjectAboveItKeepsItsValue) {
   for (std::string_view above :
        {"wire [5:0] w;\n  parameter P = $bits(w);\n",

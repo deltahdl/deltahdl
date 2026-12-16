@@ -27,6 +27,7 @@
 #include "elaborator/rtlir_io_decl.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_param_scope_prefix.h"
+#include "elaborator/unpacked_array_type.h"
 #include "elaborator/uwire_drivers.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -122,11 +123,17 @@ static void ValidatePortAssignment(const PortDecl& port, bool port_is_var,
              Subclause("23.2.2.2"));
 }
 
+static std::vector<Expr*> PortDims(const PortDecl& port,
+                                   const TypeShapeTables& shapes) {
+  return WithTypedefDims(port.data_type, port.unpacked_dims, shapes).dims;
+}
+
 static void ComputePortUnpackedDims(const PortDecl& port, RtlirPort& rp,
                                     const ScopeMap& scope,
                                     const TypeShapeTables& shapes,
                                     DiagEngine& diag) {
-  for (auto* dim : port.unpacked_dims) {
+  const std::vector<Expr*> kDims = PortDims(port, shapes);
+  for (const Expr* dim : kDims) {
     if (!IsFixedSizeUnpackedDim(dim, shapes)) continue;
     auto folded = FoldUnpackedDimBounds(dim, scope);
     if (!folded) {
@@ -140,7 +147,7 @@ static void ComputePortUnpackedDims(const PortDecl& port, RtlirPort& rp,
     rp.unpacked_dims.push_back(*folded);
     rp.unpacked_dim_sizes.push_back(folded->Size());
   }
-  rp.num_unpacked_dims = static_cast<uint32_t>(port.unpacked_dims.size());
+  rp.num_unpacked_dims = static_cast<uint32_t>(kDims.size());
 }
 
 static bool RejectIllegalPortType(const PortDecl& port, DiagEngine& diag) {
@@ -482,12 +489,13 @@ static void FoldPortDefaultValue(Arena& arena, const ScopeMap& scope,
   FoldPortConstant(arena, scope, is_real, rp.init_value);
 }
 
-static void ResizePortDims(const PortDecl& port, const ScopeMap& scope,
+static void ResizePortDims(const PortDecl& port, const ParamSizes& with,
                            RtlirPort& rp) {
   std::vector<RtlirUnpackedDim> dims;
   std::vector<uint32_t> sizes;
-  for (const Expr* dim : port.unpacked_dims) {
-    auto folded = FoldUnpackedDimBounds(dim, scope);
+  const std::vector<Expr*> kDims = PortDims(port, with.shapes);
+  for (const Expr* dim : kDims) {
+    auto folded = FoldUnpackedDimBounds(dim, with.scope);
     if (!folded) return;
     dims.push_back(*folded);
     sizes.push_back(folded->Size());
@@ -507,10 +515,10 @@ void ResizeParamSizedPorts(const ModuleDecl& decl, RtlirModule& mod,
                            const ParamSizes& sizes, Arena& arena) {
   for (RtlirPort& rp : mod.ports) {
     const PortDecl& port = DeclarationOfPort(decl, rp);
-    SetPortWidth(port,
-                 EvalTypeWidth(port.data_type, sizes.typedefs, sizes.scope),
-                 sizes.scope, rp);
-    ResizePortDims(port, sizes.scope, rp);
+    SetPortWidth(
+        port, EvalTypeWidth(port.data_type, sizes.shapes.typedefs, sizes.scope),
+        sizes.scope, rp);
+    ResizePortDims(port, sizes, rp);
     if (rp.init_value != nullptr) rp.init_value = port.default_value;
     if (rp.default_value != nullptr) rp.default_value = port.default_value;
     FoldPortDefaultValue(arena, sizes.scope, rp);

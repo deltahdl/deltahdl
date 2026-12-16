@@ -320,7 +320,9 @@ void Elaborator::RecomputeDependentParams(RtlirModule* mod) {
   }
   const ScopeMap kScope = BuildParamScope(mod, {});
   ResizeParamSizedDecls(mod, kTypedefs, kScope);
-  ResizeParamSizedPorts(*mod->decl, *mod, {kTypedefs, kScope}, arena_);
+  ResizeParamSizedPorts(*mod->decl, *mod,
+                        {{kTypedefs, td_array_dims_, class_names_}, kScope},
+                        arena_);
   defparam_resized_modules_.insert(mod);
   RefoldChildOverrides(mod, BuildParamScope(mod, {}));
 }

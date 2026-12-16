@@ -450,4 +450,65 @@ TEST(NamedTypePortSim, AnEnumerationReachesAPortThroughATypeParameter) {
   }
 }
 
+constexpr std::string_view kArrayTypes =
+    "typedef logic [3:0] a2 [2]; typedef a2 n2;\n"
+    "package pk; typedef logic [3:0] a3 [2]; endpackage\n";
+
+TEST(ArrayTypedefPortSim, HasTheTypedefsDimensions) {
+  for (std::string_view type : {"a2", "n2", "pk::a3"}) {
+    for (std::string_view direction :
+         {"input", "output", "input var", "inout"}) {
+      const std::string kPort =
+          std::string(direction) + " " + std::string(type) + " p";
+      for (const std::string& unit :
+           {"module d(" + kPort + ");\n", "module d(p);\n  " + kPort + ";\n"}) {
+        SCOPED_TRACE(unit);
+        SimFixture f;
+        EXPECT_EQ(RunCapture(std::string(kArrayTypes) + unit +
+                                 "  initial #1 $display(\"%0d %0d\",\n"
+                                 "                      $bits(p), $size(p));\n"
+                                 "endmodule\n"
+                                 "module t;\n"
+                                 "  wire [3:0] x [2];\n  d u(x);\n"
+                                 "endmodule\n",
+                             f),
+                  "8 2\n");
+        EXPECT_FALSE(f.diag.HasErrors());
+      }
+    }
+  }
+}
+
+TEST(ArrayTypedefPortSim, EachElementCrossesThePort) {
+  for (std::string_view type : {"a2", "n2", "pk::a3"}) {
+    SCOPED_TRACE(type);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(
+                  std::string(kArrayTypes) +
+                      OfTypeName(
+                          "module o(output TYPE p);\n"
+                          "  initial begin p[0] = 7; p[1] = 9; end\n"
+                          "endmodule\n"
+                          "module w(output TYPE p);\n"
+                          "  initial p = '{3, 4};\nendmodule\n"
+                          "module i(input TYPE p);\n"
+                          "  initial #1 $display(\"%0d %0d\", p[0], p[1]);\n"
+                          "endmodule\n"
+                          "module r(ref TYPE p);\n"
+                          "  initial p[1] = 9;\nendmodule\n"
+                          "module t;\n"
+                          "  logic [3:0] x [2], y [2];\n"
+                          "  logic [3:0] z [2] = '{5, 6};\n"
+                          "  logic [3:0] v [2] = '{1, 2};\n"
+                          "  o a(x); w b(y); i c(z); r e(v);\n"
+                          "  initial #2 $display(\"%0d %0d %0d %0d %0d %0d\",\n"
+                          "      x[0], x[1], y[0], y[1], v[0], v[1]);\n"
+                          "endmodule\n",
+                          type),
+                  f),
+              "5 6\n7 9 3 4 1 9\n");
+    EXPECT_FALSE(f.diag.HasErrors());
+  }
+}
+
 }  // namespace
