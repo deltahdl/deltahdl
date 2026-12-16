@@ -41,11 +41,11 @@ tidy    runs clang-tidy over the PATHs given or, without any, over every file of
         src/, test/ and lib/cpp/ that build-local/tree changes from REV
         (origin/main by default), with CI's options: etc/clang_tidy/src.yml for
         src/ and test_src.yml for the rest. A changed header is linted through
-        its own .cpp, or else through the first file that includes it, which
-        does not check the header's own includes. So each changed header of src/
-        and lib/cpp/ is also checked as CI's clang-include-cleaner-headers job
-        checks it, and any include clang-include-cleaner would add or remove
-        fails.
+        its own .cpp, or else through the first .cpp that includes it, itself or
+        through the fewest other headers, which does not check the header's own
+        includes. So each changed header of src/ and lib/cpp/ is also checked as
+        CI's clang-include-cleaner-headers job checks it, and any include
+        clang-include-cleaner would add or remove fails.
         It lints with CI's toolchain, not this machine's, so that the two agree:
         a container, built from lint.Dockerfile beside this script, holds the
         Ubuntu release ubuntu-latest names, the newest g++ its runner carries
@@ -79,6 +79,7 @@ LINT_JOB_BYTES = 10**9
 LINTED = ("src/", "test/", "lib/cpp/")
 CLEANED = ("src/", "lib/cpp/")
 NOT_CLEANED = {"src/simulator/vpi_user.h"}
+INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
 Part = str | Path
 TIDY_ARGS = ["-extra-arg=-ferror-limit=0", "-extra-arg=-w", "-warnings-as-errors=*", "-quiet"]
 
@@ -419,13 +420,33 @@ def changed_paths(since: str) -> list[str]:
     return sorted({path for path in changed if path.startswith(LINTED) and (TREE / path).is_file()})
 
 
-def including_unit(header: str, units: Iterable[str]) -> str | None:
-    spelled = re.compile(
-        r'^\s*#\s*include\s+"(?:[\w./-]*/)?' + re.escape(Path(header).name) + '"', re.M
-    )
-    for unit in units:
-        if spelled.search((TREE / unit).read_text(errors="replace")):
-            return unit
+def spelled_includes(paths: Iterable[str]) -> dict[str, list[str]]:
+    return {
+        path: INCLUDE.findall((TREE / path).read_text(errors="replace")) for path in sorted(paths)
+    }
+
+
+def including(frontier: Iterable[str], spelled: Mapping[str, Sequence[str]]) -> list[str]:
+    named = {suffix for path in frontier for suffix in path_suffixes(path)}
+    return [path for path, includes in spelled.items() if named.intersection(includes)]
+
+
+def path_suffixes(path: str) -> list[str]:
+    parts = path.split("/")
+    return ["/".join(parts[index:]) for index in range(len(parts))]
+
+
+def including_unit(
+    header: str, in_units: Mapping[str, Sequence[str]], in_headers: Mapping[str, Sequence[str]]
+) -> str | None:
+    frontier, left = [header], dict(in_headers)
+    while frontier:
+        found = including(frontier, in_units)
+        if found:
+            return found[0]
+        frontier = including(frontier, left)
+        for path in frontier:
+            del left[path]
     return None
 
 
@@ -437,6 +458,12 @@ def tidy_units(paths: Iterable[str]) -> list[str]:
         if Path(entry["file"]).resolve().is_relative_to(TREE.resolve())
     })
     known = set(units)
+    in_units = spelled_includes(units)
+    in_headers = spelled_includes(
+        path.relative_to(TREE).as_posix()
+        for folder in LINTED
+        for path in (TREE / folder).rglob("*.h")
+    )
     chosen = set()
     for path in paths:
         if path.endswith(".cpp"):
@@ -448,7 +475,7 @@ def tidy_units(paths: Iterable[str]) -> list[str]:
             chosen.add(path)
         elif path.endswith(".h"):
             sibling = path[:-2] + ".cpp"
-            unit = sibling if sibling in known else including_unit(path, units)
+            unit = sibling if sibling in known else including_unit(path, in_units, in_headers)
             if unit is None:
                 sys.exit(
                     f"no file with a compile command includes {path}, so clang-tidy cannot lint it"

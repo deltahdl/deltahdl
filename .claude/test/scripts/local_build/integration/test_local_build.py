@@ -18,12 +18,21 @@ SOURCES = {
     "src/a.h": "#include <span>\n",
     "src/b.h": "int B();\n",
     "src/lonely.h": "int L();\n",
+    "src/ring/one.h": '#include "ring/two.h"\n',
+    "src/ring/two.h": '#include "ring/one.h"\n',
     "src/same.h": "",
     "src/simulator/vpi_user.h": "int V();\n",
     "lib/cpp/c.cpp": '#include <span>\n#  include "x/c.h"\n',
     "lib/cpp/x/c.h": "int C();\n",
+    "lib/cpp/x/inner.h": "int I();\n",
+    "lib/cpp/x/middle.h": '#include "x/inner.h"\n#include "y/twin.h"\n',
+    "lib/cpp/x/outer.h": '#include "x/middle.h"\n#include "x/turn.h"\n',
+    "lib/cpp/x/turn.h": '#include "x/outer.h"\n',
+    "lib/cpp/y/twin.h": "",
+    "lib/cpp/z/twin.h": "",
     "test/src/unit/test_a.cpp": (
         '#include "b.h"\n#include "simulator/vpi_user.h"\n#include "helpers.h"\n'
+        '#include "x/outer.h"\n'
     ),
     "test/src/helpers.h": "",
     "test/src/same.h": "",
@@ -424,6 +433,11 @@ def test_what_changed_is_counted_from_the_commit_given(
         ("src/z.h", {"src.yml": ["src/z\\.cpp$"]}),
         ("src/b.h", {"test_src.yml": ["test/src/unit/test_a\\.cpp$"]}),
         ("lib/cpp/x/c.h", {"test_src.yml": ["lib/cpp/c\\.cpp$"]}),
+        ("lib/cpp/x/outer.h", {"test_src.yml": ["test/src/unit/test_a\\.cpp$"]}),
+        ("lib/cpp/x/middle.h", {"test_src.yml": ["test/src/unit/test_a\\.cpp$"]}),
+        ("lib/cpp/x/inner.h", {"test_src.yml": ["test/src/unit/test_a\\.cpp$"]}),
+        ("lib/cpp/x/turn.h", {"test_src.yml": ["test/src/unit/test_a\\.cpp$"]}),
+        ("lib/cpp/y/twin.h", {"test_src.yml": ["test/src/unit/test_a\\.cpp$"]}),
     ],
 )
 def test_a_file_is_linted_through_its_own_unit_or_one_that_includes_it(
@@ -443,6 +457,17 @@ def test_a_file_is_linted_through_its_own_unit_or_one_that_includes_it(
         (
             "src/lonely.h",
             "no file with a compile command includes src/lonely.h, so clang-tidy cannot lint it",
+        ),
+        (
+            "src/ring/one.h",
+            "no file with a compile command includes src/ring/one.h, so clang-tidy cannot lint it",
+        ),
+        (
+            "lib/cpp/z/twin.h",
+            (
+                "no file with a compile command includes lib/cpp/z/twin.h, so clang-tidy cannot"
+                " lint it"
+            ),
         ),
         (
             "src/unbuilt.cpp",
