@@ -1,21 +1,12 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
-#include <string_view>
 
 namespace delta {
 
 struct Expr;
 class SimContext;
 class Arena;
-
-std::string_view AnnexListingTheDistributionFunctions();
-
-std::string_view SubclauseDefiningTheDistributionFunctionSyntax();
-
-std::optional<std::string_view> CFunctionComputing(
-    std::string_view sv_function);
 
 int32_t RtlDistUniform(int32_t* seed, int32_t start, int32_t end);
 

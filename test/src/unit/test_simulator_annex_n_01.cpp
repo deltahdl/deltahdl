@@ -12,24 +12,6 @@ using namespace delta;
 
 namespace {
 
-TEST(DistributionAlgorithmAnnex, TheAnnexListsTheCodeAndTheSubclauseTheSyntax) {
-  EXPECT_EQ(AnnexListingTheDistributionFunctions(), "Annex N");
-  EXPECT_EQ(SubclauseDefiningTheDistributionFunctionSyntax(), "20.14");
-}
-
-TEST(DistributionAlgorithmAnnex, TheTableCrossListsEachFunctionWithItsCCode) {
-  EXPECT_EQ(CFunctionComputing("$dist_uniform"), "rtl_dist_uniform");
-  EXPECT_EQ(CFunctionComputing("$dist_normal"), "rtl_dist_normal");
-  EXPECT_EQ(CFunctionComputing("$dist_exponential"), "rtl_dist_exponential");
-  EXPECT_EQ(CFunctionComputing("$dist_poisson"), "rtl_dist_poisson");
-  EXPECT_EQ(CFunctionComputing("$dist_chi_square"), "rtl_dist_chi_square");
-  EXPECT_EQ(CFunctionComputing("$dist_t"), "rtl_dist_t");
-  EXPECT_EQ(CFunctionComputing("$dist_erlang"), "rtl_dist_erlang");
-  EXPECT_EQ(CFunctionComputing("$random"), "rtl_dist_uniform");
-  EXPECT_FALSE(CFunctionComputing("$urandom").has_value());
-  EXPECT_FALSE(CFunctionComputing("$dist_binomial").has_value());
-}
-
 TEST(DistributionAlgorithmAnnex, RandomIsTheUniformDrawOverTheWholeRange) {
   const int32_t kSeeds[] = {0, 1, 12345, -7, INT32_MAX, INT32_MIN};
   for (int32_t s : kSeeds) {
