@@ -4,7 +4,6 @@
 #include <string>
 #include <string_view>
 
-#include "common/diagnostic.h"
 #include "helpers_altered_digest.h"
 #include "helpers_encrypting_run.h"
 #include "helpers_keyword_probe.h"

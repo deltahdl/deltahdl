@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include "common/diagnostic.h"
 #include "fixture_mapped_unit.h"
 #include "helpers_reported_error.h"
 #include "parser/ast_design.h"
