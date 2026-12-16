@@ -19,8 +19,11 @@ def marks_folder(data: rules.Event) -> Path | None:
 
 
 def mark(folder: Path, task: str, status: str) -> None:
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{task}.{status}").touch()
+    if status in (COMPLETED, DELETED):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{task}.{status}").touch()
+    else:
+        (folder / f"{task}.{COMPLETED}").unlink(missing_ok=True)
 
 
 def waiting(folder: Path) -> list[str]:
@@ -43,7 +46,7 @@ def hook_post() -> None:
     tool_input = data.get("tool_input") or {}
     task = str(tool_input.get("taskId") or "")
     status = tool_input.get("status")
-    if not task or status not in (COMPLETED, DELETED):
+    if not task or not status:
         return
     folder = marks_folder(data)
     if status == COMPLETED:

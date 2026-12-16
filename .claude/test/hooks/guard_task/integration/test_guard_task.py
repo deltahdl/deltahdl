@@ -39,6 +39,12 @@ def test_a_finished_task_is_to_be_deleted(task: Callable[..., str]) -> None:
         ([("3", "completed"), ("3", "deleted")], ""),
         ([("3", "deleted"), ("3", "completed")], ""),
         ([("3", "completed"), ("4", "completed"), ("3", "deleted")], "Task #4 is marked"),
+        ([("3", "completed"), ("3", "in_progress")], ""),
+        ([("3", "completed"), ("3", "pending")], ""),
+        (
+            [("3", "completed"), ("3", "in_progress"), ("3", "completed")],
+            "Task #3 is marked",
+        ),
         ([("3", "completed"), ("3", None)], "Task #3 is marked"),
         ([("3", "in_progress")], ""),
         ([("", "completed")], ""),
