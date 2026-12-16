@@ -272,7 +272,7 @@ void ExpectOrderingReports(
 }
 
 TEST(ArrayOrderingElaboration,
-     DISABLED_AssociativeArrayOrderingReportedInSubroutinesClassesAndPackages) {
+     AssociativeArrayOrderingReportedInSubroutinesClassesAndPackages) {
   ElabFixture f;
   ElaborateSrc(
       "module m;\n"
