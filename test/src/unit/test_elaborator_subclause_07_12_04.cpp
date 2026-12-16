@@ -51,8 +51,7 @@ TEST(IteratorIndexWildcard, IndexTypedResultOverIntegralKeyIsAllowed) {
   EXPECT_FALSE(f.has_errors);
 }
 
-TEST(IteratorIndexWildcard,
-     DISABLED_IndexOfAnIteratorOverAWildcardArrayIsRejected) {
+TEST(IteratorIndexWildcard, IndexOfAnIteratorOverAWildcardArrayIsRejected) {
   ElabFixture f;
   Elaborate(
       "module m;\n"
