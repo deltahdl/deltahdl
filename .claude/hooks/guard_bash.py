@@ -11,6 +11,7 @@ from pathlib import Path
 import citations
 import comments
 import mechanical
+import red_runs
 import rules
 import shell_reader
 import shell_variables
@@ -40,7 +41,7 @@ LOCAL_BUILD = re.compile(
 REPEATER = re.compile(r"[;\n]\s*do\b|\bxargs\b|\bparallel\s")
 GIT = COMMAND_START + r"git\s+(?:-[Cc]\s+\S+\s+)*"
 COMMIT = re.compile(GIT + r"commit\b", re.M)
-PUSH = re.compile(GIT + r"push\b", re.M)
+PUSH = re.compile(GIT + r"push\b([^;&|\n]*)", re.M)
 ADD = re.compile(GIT + r"add\s+([^;&|\n<>]+)", re.M)
 GH_ISSUE = re.compile(
     COMMAND_START + r"gh\s+issue\s+(create|edit|view|close|reopen|comment)\b([^;&|\n]*)", re.M
@@ -513,6 +514,8 @@ def change_findings(
         found, noted = tree_findings(root, entries)
         problems += [problem for problem in found if problem not in problems]
         notes += [note for note in noted if note not in notes]
+        message = commit_message(command, visible, root) or ""
+        problems += red_runs.problems(root, PUSH.findall(visible), message)
     blocks = (
         [rules.COMMIT_RULES, rules.LRM_RULES] + notes
         if COMMIT.search(visible) or PUSH.search(visible)

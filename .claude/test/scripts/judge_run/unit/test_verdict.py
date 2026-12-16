@@ -15,6 +15,7 @@ RUNS = ({"databaseId": 7}, {"databaseId": 8})
 FIRST = "b" * 40
 LEFT_OUT = judge_run.Gap(UNIT, "left out", "Area()", None, None, SHA, FIRST)
 GAP = judge_run.Gap(UNIT, "a gap", "Area()", "src/box.cpp", 8, SHA, FIRST)
+OWN = judge_run.Failure(UNIT, UNIT, "a reason", SHA)
 
 
 @pytest.fixture(name="watched")
@@ -36,7 +37,7 @@ def fixture_watched(
             looked.append(1)
             return set(known)
 
-        watch = judge_run.Watch("owner/name", already_failing)
+        watch = judge_run.Watch("owner/name", SHA, already_failing)
         monkeypatch.setattr(judge_run, "jobs_of", lambda slug, run_id: jobs)
         monkeypatch.setattr(judge_run, "job_log", lambda slug, job_id: (logs or {}).get(job_id, []))
         for _ in range(times):
@@ -82,7 +83,9 @@ def test_a_job_that_did_not_succeed_is_put_where_it_belongs(
     watched: Callable[..., SimpleNamespace], name: str, ending: str, place: str
 ) -> None:
     ended = watched((name, ending), known=["old"]).watch.ended
-    assert {at: names for at, names in vars(ended).items() if names} == {place: [name]}
+    assert {at: names for at, names in vars(ended).items() if names and at != "failures"} == {
+        place: [name]
+    }
 
 
 def test_a_coverage_gate_that_failed_is_kept_to_be_judged_later(
@@ -242,7 +245,7 @@ CASES: list[tuple[list[tuple[str, str]], dict[str, Any], int, str]] = [
     ),
     (
         [(UNIT, "failure")],
-        {"coverage": judge_run.Coverage(own=["a reason"])},
+        {"coverage": judge_run.Coverage(own=[OWN])},
         1,
         "VERDICT: RED (runs 7, 8)",
     ),
@@ -300,7 +303,7 @@ def test_only_a_clean_run_says_to_close_issues(
             judge_run.Coverage(new=[LEFT_OUT]),
             f"COVERAGE GAP ON A LINE THIS PUSH ADDED: {UNIT}: left out",
         ),
-        (judge_run.Coverage(own=["a reason"]), "COVERAGE TIER CHECK FAILED: a reason"),
+        (judge_run.Coverage(own=[OWN]), f"COVERAGE TIER CHECK FAILED: {UNIT}: a reason"),
         (
             judge_run.Coverage(carried=[GAP]),
             f"COVERAGE GAP STILL OPEN, FIRST CHARGED TO {FIRST}: {UNIT}: a gap [src/box.cpp]",
@@ -388,8 +391,62 @@ def test_a_failure_while_the_run_goes_on_is_red_early(
 ) -> None:
     watch = watched(("build", "failure")).watch
     capsys.readouterr()
-    code = judge_run.early_red(SHA, watch)
-    assert (
-        (code, capsys.readouterr().out.splitlines()[0])
-        == (1, "VERDICT: RED, EARLY (1 job(s) failed while the run goes on)")
+    code = judge_run.early_red(SHA, watch, judge_run.Coverage(carried=[GAP]))
+    printed = capsys.readouterr().out.splitlines()
+    assert (code, printed[0], printed[-2:]) == (
+        1, "VERDICT: RED, EARLY (1 job(s) failed while the run goes on)", ["  Area", "  build"]
     )
+
+
+def printed_test(name: str, ending: str) -> list[str]:
+    return [f"[ RUN      ] {name}", f"[{ending}] {name} (3 ms)"]
+
+
+@pytest.mark.parametrize(
+    ("name", "ending", "log", "expected"),
+    [
+        ("build", "failure", ["##[error]bad"], [("build", "build", "the job failed")]),
+        (
+            TEST,
+            "failure",
+            [
+                *printed_test("A.Fails", "  FAILED  "),
+                *printed_test("A.Passes", "       OK "),
+                *printed_test("B.Fails", "  FAILED  "),
+            ],
+            [
+                (TEST, "A.Fails", f"the test failed in {TEST}"),
+                (TEST, "B.Fails", f"the test failed in {TEST}"),
+            ],
+        ),
+        ("build", "cancelled", [], []),
+        ("old", "failure", [], []),
+        (EXCUSED, "failure", [], []),
+        (UNIT, "failure", [], []),
+    ],
+)
+def test_a_failed_job_is_kept_by_the_name_of_each_test_that_failed_in_it(
+    watched: Callable[..., SimpleNamespace],
+    name: str,
+    ending: str,
+    log: list[str],
+    expected: list[tuple[str, str, str]],
+) -> None:
+    ended = watched((name, ending), known=["old"], logs={0: log}, times=2).watch.ended
+    assert ended.failures == [judge_run.Failure(*told, SHA) for told in expected]
+
+
+def test_a_red_verdict_ends_with_each_name_the_fix_has_to_carry(
+    judged: Callable[..., tuple[int, str]],
+) -> None:
+    coverage = judge_run.Coverage(new=[GAP], carried=[LEFT_OUT], own=[OWN])
+    printed = judged(("build", "failure"), (UNIT, "failure"), coverage=coverage)[1].splitlines()
+    assert printed[-4:] == [
+        (
+            "The commits of that push name every one of these, each written as it stands here, or"
+            " .claude/hooks/guard_bash.py refuses the push:"
+        ),
+        "  Area",
+        f"  {UNIT}",
+        "  build",
+    ]

@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 from collections.abc import Callable
@@ -412,6 +413,80 @@ def test_a_commit_and_push_names_each_problem_once(
     committed("scripts/tool.py", "VALUE = 2  # why\n", "Change it")
     told = commit({"scripts/tool.py": "VALUE = 3  # why\n"}, command="git commit -m a && git push")
     assert told.count("scripts/tool.py: the change adds comments") == 1
+
+
+@pytest.fixture(name="verdict")
+def fixture_verdict(
+    repository: Path, committed: Callable[[str, str, str], None]
+) -> Callable[..., None]:
+    def leave(*names: str, message: str = "Change it") -> None:
+        failures = [{"name": name, "said": "it failed", "charged": "a" * 40} for name in names]
+        (repository / ".git/judge_run.json").write_text(
+            json.dumps({"sha": "a" * 40, "failures": failures[:1], "gaps": failures[1:]})
+        )
+        committed("README.md", "Changed.\n", message)
+
+    return leave
+
+
+@pytest.mark.parametrize(
+    ("message", "left"),
+    [
+        ("Change it", ["Suite.Case", "delta::Box::Area"]),
+        ("Mend Suite.Case", ["delta::Box::Area"]),
+        ("Mend Suite.Case and test delta::Box::Area", []),
+        ("The user asked for this change", ["Suite.Case", "delta::Box::Area"]),
+    ],
+)
+def test_after_a_red_verdict_a_push_names_every_failure_it_listed(
+    verdict: Callable[..., None], reasons: Callable[..., str], message: str, left: list[str]
+) -> None:
+    verdict("Suite.Case", "delta::Box::Area", message=message)
+    assert [line for line in reasons("git push").splitlines() if line.startswith("  ")] == [
+        f"  {name}: it failed (charged to {'a' * 40})" for name in left
+    ]
+
+
+def test_a_commit_pushed_by_its_own_command_names_the_failures_it_mends(
+    verdict: Callable[..., None], commit: Callable[..., str]
+) -> None:
+    verdict("Suite.Case")
+    command = "git commit -F - <<'EOF' && git push origin main\n{}\nEOF"
+    assert commit({"README.md": "Mended.\n"}, "Mend Suite.Case", command) == ""
+
+
+def test_after_a_clean_verdict_a_push_goes_through(
+    verdict: Callable[..., None], reasons: Callable[..., str]
+) -> None:
+    verdict()
+    assert reasons("git push") == ""
+
+
+def test_a_red_verdict_holds_in_the_next_session(
+    verdict: Callable[..., None], reasons: Callable[..., str], tmp_path: Path
+) -> None:
+    verdict("Suite.Case")
+    reasons("git push")
+    assert "  Suite.Case: it failed" in reasons(
+        "git push", session_id="another", scratchpad_dir=str(tmp_path / "another")
+    )
+
+
+def test_a_verdict_that_cannot_be_read_refuses_the_push_and_says_why(
+    verdict: Callable[..., None], reasons: Callable[..., str], repository: Path
+) -> None:
+    verdict("Suite.Case")
+    (repository / ".git/judge_run.json").write_text('{"sha"')
+    assert "judge_run.json, where judge_run.py keeps what its last verdict listed, cannot be" in (
+        reasons("git push")
+    )
+
+
+def test_a_push_to_another_branch_goes_through_after_a_red_verdict(
+    verdict: Callable[..., None], reasons: Callable[..., str]
+) -> None:
+    verdict("Suite.Case")
+    assert reasons("git push origin HEAD:other") == ""
 
 
 def test_git_failing_is_an_error_and_not_an_empty_answer(

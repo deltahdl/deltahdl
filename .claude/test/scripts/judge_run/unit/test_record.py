@@ -1,4 +1,6 @@
+import json
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -13,6 +15,8 @@ CHARGED = judge_run.Gap(UNIT, LINE.format(2), "Area(int)", "src/a.cpp", 2, OLD, 
 LEFT_OUT = judge_run.Gap(
     UNIT, "the unit export leaves out Area(int), which", "Area(int)", None, None, OLD, OLD
 )
+
+FAILED = judge_run.Failure("a-job", "Suite.Case", "the test failed in a-job", OLD)
 
 
 @pytest.fixture(name="git_prints")
@@ -176,9 +180,22 @@ def test_a_function_left_out_is_still_open_while_the_gate_names_it(
 
 
 def test_what_is_recorded_is_read_back(tmp_path: Path) -> None:
-    record = judge_run.Record(NEW, [CHARGED, LEFT_OUT])
+    record = judge_run.Record(NEW, [FAILED], [CHARGED, LEFT_OUT])
     judge_run.write_record(tmp_path / "record.json", record)
     assert judge_run.read_record(tmp_path / "record.json") == record
+
+
+def test_the_hook_finds_the_name_of_every_failure_in_a_record(tmp_path: Path) -> None:
+    gap = replace(CHARGED, function="int delta::Box::Area<int>(int) const")
+    judge_run.write_record(tmp_path / "record.json", judge_run.Record(NEW, [FAILED], [gap]))
+    held = json.loads((tmp_path / "record.json").read_text())
+    assert [
+        {key: entry[key] for key in ("name", "said", "charged")}
+        for entry in held["failures"] + held["gaps"]
+    ] == [
+        {"name": "Suite.Case", "said": "the test failed in a-job", "charged": OLD},
+        {"name": "delta::Box::Area", "said": LINE.format(2), "charged": OLD},
+    ]
 
 
 def test_nothing_is_left_beside_a_record_once_it_is_written(tmp_path: Path) -> None:
@@ -187,12 +204,16 @@ def test_nothing_is_left_beside_a_record_once_it_is_written(tmp_path: Path) -> N
 
 
 def test_before_the_first_verdict_nothing_is_held(tmp_path: Path) -> None:
-    assert judge_run.read_record(tmp_path / "record.json") == judge_run.Record(None, [])
+    assert judge_run.read_record(tmp_path / "record.json") == judge_run.Record(None, [], [])
 
 
 @pytest.mark.parametrize("text", [
-    "", "{", "[]", "{}", '{"sha": null}', '{"sha": null, "gaps": null}',
-    '{"sha": null, "gaps": [{"gate": "a"}]}', '{"sha": null, "gaps": ["a"]}',
+    "", "{", "[]", "{}", '{"sha": null}', '{"sha": null, "gaps": []}',
+    '{"sha": null, "failures": []}', '{"sha": null, "failures": [], "gaps": null}',
+    '{"sha": null, "failures": [], "gaps": [{"gate": "a"}]}',
+    '{"sha": null, "failures": [], "gaps": ["a"]}',
+    '{"sha": null, "failures": [{"job": "a"}], "gaps": []}',
+    '{"sha": null, "failures": ["a"], "gaps": []}',
 ])
 def test_a_record_that_cannot_be_read_raises(tmp_path: Path, text: str) -> None:
     (tmp_path / "record.json").write_text(text)

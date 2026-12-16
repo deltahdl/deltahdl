@@ -357,9 +357,9 @@ def gate_reports(slug: str, job: Job) -> tuple[list[Report], list[str]]:
         elif left:
             reports.append(Report(said, left.group(1), None))
         elif marked and not said.startswith("Process completed with exit code"):
-            own.append(f"{job['name']}: {said}")
+            own.append(said)
     if not reports and not own:
-        own.append(f"{job['name']}: it failed without reporting anything, so it measured nothing")
+        own.append("it failed without reporting anything, so it measured nothing")
     return reports, own
 
 
@@ -416,7 +416,7 @@ def bare_name(signature: str) -> str:
     return function_name(signature).split("::")[-1]
 
 
-def failure_details(lines: list[str]) -> list[str]:
+def failed_tests(lines: list[str]) -> dict[str, list[str]]:
     blocks: dict[str, list[str]] = {}
     started: dict[str, int] = {}
     for index, line in enumerate(lines):
@@ -427,6 +427,11 @@ def failure_details(lines: list[str]) -> list[str]:
         failed = TEST_FAILED.search(line)
         if failed and failed.group(1) in started:
             blocks[failed.group(1)] = lines[started.pop(failed.group(1)):index + 1]
+    return blocks
+
+
+def failure_details(lines: list[str]) -> list[str]:
+    blocks = failed_tests(lines)
     if not blocks:
         return [line for line in lines if "##[error]" in line or COMPILER.search(line)][
             :DETAIL_LINES
@@ -625,10 +630,23 @@ def still_reported(push: Push, gap: Gap, reports: Iterable[Report]) -> Gap | Non
     return None
 
 
+@dataclass(frozen=True)
+class Failure:
+    job: str
+    name: str
+    said: str
+    charged: str
+
+
 @dataclass
 class Record:
     sha: str | None = None
+    failures: list[Failure] = field(default_factory=list)
     gaps: list[Gap] = field(default_factory=list)
+
+    def names(self) -> list[str]:
+        failing = {failure.name for failure in self.failures}
+        return sorted(failing | {function_name(gap.function) for gap in self.gaps})
 
 
 def record_path() -> Path:
@@ -639,10 +657,17 @@ def record_path() -> Path:
 def read_record(path: Path) -> Record:
     try:
         held = json.loads(path.read_text())
-        return Record(held["sha"], [Gap(**gap) for gap in held["gaps"]])
+        return Record(
+            held["sha"],
+            [Failure(**failure) for failure in held["failures"]],
+            [
+                Gap(**{key: told for key, told in gap.items() if key != "name"})
+                for gap in held["gaps"]
+            ],
+        )
     except FileNotFoundError:
         return Record()
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise RuntimeError(
             f"{path}, the record of what earlier pushes were judged red for, cannot be read"
             f" ({type(error).__name__}: {error}); mend it by hand, then judge again"
@@ -650,24 +675,28 @@ def read_record(path: Path) -> Record:
 
 
 def write_record(path: Path, record: Record) -> None:
+    held = asdict(record)
+    for gap in held["gaps"]:
+        gap["name"] = function_name(gap["function"])
     partial = path.with_name(f"{path.name}.partial")
-    partial.write_text(json.dumps(asdict(record), indent=2) + "\n")
+    partial.write_text(json.dumps(held, indent=2) + "\n")
     partial.replace(path)
 
 
 @dataclass
 class Endings:
     failed: list[str] = field(default_factory=list)
+    failures: list[Failure] = field(default_factory=list)
     coverage: list[Job] = field(default_factory=list)
     cancelled: list[str] = field(default_factory=list)
     excused: list[str] = field(default_factory=list)
 
 
 class Watch:
-    def __init__(self, slug: str, find_known: Callable[[], set[str]]) -> None:
+    def __init__(self, slug: str, sha: str, find_known: Callable[[], set[str]]) -> None:
         self.slug = slug
-        self.find_known = find_known
-        self.known: set[str] | None = None
+        self.sha = sha
+        self.known = functools.cache(find_known)
         self.reported: set[int] = set()
         self.ended = Endings()
         self.endings: dict[str, str] = {}
@@ -687,19 +716,19 @@ class Watch:
         elif name in ALLOWED_TO_FAIL:
             self.ended.excused.append(name)
             say(f"Allowed to fail: {name}.")
-        elif name in self.known_failing():
+        elif name in self.known():
             self.ended.excused.append(name)
             say(f"Already failing on main: {name} (failed in each of main's last {HISTORY} runs).")
         else:
             self.ended.failed.append(name)
             say(f"FAILED: {name} (job {job['id']}, run {run_id})")
-            for line in failure_details(job_log(self.slug, job["id"])):
+            lines = job_log(self.slug, job["id"])
+            for line in failure_details(lines):
                 say(f"    {line}")
-
-    def known_failing(self) -> set[str]:
-        if self.known is None:
-            self.known = self.find_known()
-        return self.known
+            self.ended.failures += [
+                Failure(name, test, f"the test failed in {name}", self.sha)
+                for test in failed_tests(lines)
+            ] or [Failure(name, name, "the job failed", self.sha)]
 
     def sweep(self, runs: Iterable[Run]) -> None:
         for entry in runs:
@@ -745,7 +774,7 @@ class Watch:
 class Coverage:
     new: list[Gap] = field(default_factory=list)
     carried: list[Gap] = field(default_factory=list)
-    own: list[str] = field(default_factory=list)
+    own: list[Failure] = field(default_factory=list)
 
 
 def judge_coverage(
@@ -759,7 +788,7 @@ def judge_coverage(
     push = Push(sha, coverage_base(slug, sha, earlier))
     for job in watch.ended.coverage:
         reports, own = gate_reports(slug, job)
-        result.own += own
+        result.own += [Failure(job["name"], job["name"], said, sha) for said in own]
         if not own:
             held = [
                 still_reported(push, gap, reports) if gap.gate == job["name"] else gap
@@ -771,6 +800,20 @@ def judge_coverage(
     return result
 
 
+def red(sha: str, watch: Watch, coverage: Coverage) -> Record:
+    failures = watch.ended.failures + coverage.own
+    return Record(sha, failures, coverage.new + coverage.carried)
+
+
+def say_names(record: Record) -> None:
+    say(
+        "The commits of that push name every one of these, each written as it stands here, or"
+        " .claude/hooks/guard_bash.py refuses the push:"
+    )
+    for name in record.names():
+        say(f"  {name}")
+
+
 def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> int:
     run_ids = ", ".join(str(entry["databaseId"]) for entry in runs)
     place = f"runs {run_ids}" if run_ids else "no run"
@@ -779,8 +822,8 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
     for gap in coverage.carried:
         unseen = "" if gap.sha == sha else "; these runs did not measure it again"
         say(f"COVERAGE GAP STILL OPEN, FIRST CHARGED TO {gap.charged}: {gap}{unseen}")
-    for line in coverage.own:
-        say(f"COVERAGE TIER CHECK FAILED: {line}")
+    for failure in coverage.own:
+        say(f"COVERAGE TIER CHECK FAILED: {failure.job}: {failure.said}")
     if watch.ended.cancelled and not watch.ended.failed:
         say(
             f"VERDICT: SUPERSEDED ({place}): a newer push cancelled"
@@ -795,6 +838,7 @@ def verdict(sha: str, runs: Iterable[Run], watch: Watch, coverage: Coverage) -> 
             " coverage gap above whichever push it was charged to, in a push of its own before any"
             " other work. Every issue this push meant to finish stays open."
         )
+        say_names(red(sha, watch, coverage))
         return 1
     unpassed = watch.unpassed_tests()
     if unpassed and not watch.skipped_behind_allowed(unpassed):
@@ -846,13 +890,14 @@ def no_run(sha: str, expected: dict[str, list[str]], missing: Sequence[str]) -> 
     return 5
 
 
-def early_red(sha: str, watch: Watch) -> int:
+def early_red(sha: str, watch: Watch, coverage: Coverage) -> int:
     say(f"VERDICT: RED, EARLY ({len(watch.ended.failed)} job(s) failed while the run goes on)")
     say(
         "Next: trace each failure above now. Before pushing the fix, judge the whole run with"
         f" python3 .claude/scripts/judge_run.py --whole {sha}, and fix every failure it reports in"
         " one push of its own."
     )
+    say_names(red(sha, watch, coverage))
     return 1
 
 
@@ -879,23 +924,24 @@ def judge(sha: str, whole: bool) -> int:
     runs, missing = wait_for_runs(sha, expected)
     if missing:
         return no_run(sha, expected, missing)
-    earlier = earlier_runs(sha) if runs else []
-    watch = Watch(slug, lambda: preexisting(slug, earlier))
-    if runs:
-        finished = follow(sha, watch, runs, whole)
-        if finished is None:
-            return early_red(sha, watch)
-        runs = finished
-    else:
+    if not runs:
         say("No workflow watches a file this push changed, and none started within five minutes.")
+    earlier = earlier_runs(sha) if runs else []
+    watch = Watch(slug, sha, lambda: preexisting(slug, earlier))
+    finished = follow(sha, watch, runs, whole) if runs else []
     record = read_record(place)
     later = record.sha not in (None, sha) and is_ancestor(sha, str(record.sha))
     if later:
         say(f"The later push {record.sha} is judged already, so {place} stays as it is.")
-    coverage = judge_coverage(slug, sha, watch, earlier, [] if later else record.gaps)
-    code = verdict(sha, runs, watch, coverage)
+        record = Record()
+    if finished is None:
+        coverage = Coverage(carried=record.gaps)
+        code = early_red(sha, watch, coverage)
+    else:
+        coverage = judge_coverage(slug, sha, watch, earlier, record.gaps)
+        code = verdict(sha, finished, watch, coverage)
     if code != SUPERSEDED and not later:
-        write_record(place, Record(sha, coverage.new + coverage.carried))
+        write_record(place, red(sha, watch, coverage))
     return code
 
 

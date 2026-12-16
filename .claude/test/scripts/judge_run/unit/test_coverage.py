@@ -366,7 +366,7 @@ def test_what_a_gate_reports_is_read_with_its_function_and_line(
 def test_a_gate_that_fails_for_anything_but_a_gap_says_what_it_failed_for(
     reported: Callable[..., tuple[list[judge_run.Report], list[str]]], lines: list[str], own: str
 ) -> None:
-    assert reported(*lines)[1] == [f"{UNIT}: {own}"]
+    assert reported(*lines)[1] == [own]
 
 
 @pytest.mark.parametrize(

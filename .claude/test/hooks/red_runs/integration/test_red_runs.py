@@ -1,0 +1,141 @@
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+import red_runs
+import rules
+
+SHA = "a" * 40
+
+
+@pytest.fixture(name="work")
+def fixture_work(repository: Path, git: Callable[..., str]) -> Path:
+    git(repository, "commit", "--quiet", "--allow-empty", "--message", "Mend Suite.First")
+    git(repository, "branch", "other")
+    return repository
+
+
+@pytest.fixture(name="red")
+def fixture_red(work: Path) -> Path:
+    path = work / ".git/judge_run.json"
+    path.write_text(
+        json.dumps({
+            "sha": SHA,
+            "failures": [
+                {"name": name, "said": "the test failed in a-job", "charged": SHA}
+                for name in ("Suite.First", "Suite.Second")
+            ],
+            "gaps": [],
+        })
+    )
+    return work
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        ("", ["HEAD"]),
+        (" origin", ["HEAD"]),
+        (" 2>&1", ["HEAD"]),
+        (" origin main > log", ["main"]),
+        (" origin main", ["main"]),
+        (" -u origin main", ["main"]),
+        (" origin +main", ["main"]),
+        (" origin HEAD", ["HEAD"]),
+        (" origin other:main", ["other"]),
+        (" origin HEAD~1:refs/heads/main", ["HEAD~1"]),
+        (" origin :main", ["HEAD"]),
+        (" origin other HEAD:main", ["HEAD"]),
+        (" origin \"$(git rev-parse HEAD)\":main", ["HEAD"]),
+        (" origin $branch", ["HEAD"]),
+        (" origin `git branch --show-current`", ["HEAD"]),
+        (" origin \"$(git branch", ["HEAD"]),
+        (" origin 'refs/heads/*:refs/heads/*'", ["main"]),
+        (" origin :", ["main"]),
+        (" --all", ["main"]),
+        (" --mirror origin", ["main"]),
+        (" origin other", []),
+        (" origin main:other", []),
+        (" origin --delete other", []),
+        (" --tags", []),
+        (" origin v1.0", []),
+    ],
+)
+def test_what_a_push_sends_to_main_is_read_from_its_arguments(
+    work: Path, arguments: str, expected: list[str]
+) -> None:
+    assert red_runs.tips(work, arguments) == expected
+
+
+@pytest.mark.parametrize(
+    ("upstream", "expected"), [(None, []), ("origin/main", ["HEAD"]), ("origin/other", [])]
+)
+def test_a_push_of_another_branch_goes_where_git_is_told_to_send_it(
+    work: Path, git: Callable[..., str], upstream: str | None, expected: list[str]
+) -> None:
+    git(work, "push", "--quiet", "origin", "other")
+    git(work, "switch", "--quiet", "other")
+    git(work, "config", "push.default", "upstream")
+    if upstream:
+        git(work, "branch", "--quiet", "--set-upstream-to", upstream)
+    assert red_runs.tips(work, "") == expected
+
+
+def test_head_of_another_branch_is_not_main(work: Path, git: Callable[..., str]) -> None:
+    git(work, "switch", "--quiet", "other")
+    assert not red_runs.tips(work, " origin HEAD")
+
+
+def test_a_record_is_the_same_one_in_every_worktree(
+    work: Path, git: Callable[..., str], tmp_path: Path
+) -> None:
+    git(work, "worktree", "add", "--quiet", str(tmp_path / "tree"), "other")
+    places = [red_runs.record_path(root).resolve() for root in (tmp_path / "tree", work)]
+    assert places == [(work / ".git/judge_run.json").resolve()] * 2
+
+
+@pytest.mark.parametrize(
+    ("message", "left"),
+    [
+        ("", ["Suite.Second"]),
+        ("Mend Suite.Second", []),
+        ("Asked for by the user", ["Suite.Second"]),
+    ],
+)
+def test_the_failures_no_commit_names_are_listed(red: Path, message: str, left: list[str]) -> None:
+    said = "\n".join(red_runs.problems(red, [" origin main"], message))
+    assert [line for line in said.splitlines() if line.startswith("  ")] == [
+        f"  {name}: the test failed in a-job (charged to {SHA})" for name in left
+    ]
+
+
+def test_a_commit_already_on_main_names_nothing_for_a_push(
+    red: Path, git: Callable[..., str]
+) -> None:
+    git(red, "push", "--quiet", "origin", "main")
+    said = red_runs.problems(red, [""], "Mend Suite.Second")
+    assert "  Suite.First: " in said[0]
+
+
+def test_a_push_elsewhere_is_not_held(red: Path) -> None:
+    assert not red_runs.problems(red, [" origin other", " --tags"], "")
+
+
+def test_every_push_of_a_command_is_looked_at(red: Path) -> None:
+    assert len(red_runs.problems(red, [" origin other", " origin main"], "")) == 1
+
+
+def test_without_a_record_a_push_goes_through(work: Path) -> None:
+    assert not red_runs.problems(work, [""], "")
+
+
+def test_a_record_that_cannot_be_read_holds_the_push(red: Path) -> None:
+    (red / ".git/judge_run.json").write_text("{")
+    assert "cannot be read (JSONDecodeError: " in red_runs.problems(red, [""], "")[0]
+
+
+def test_a_tip_git_does_not_know_is_an_error(red: Path) -> None:
+    with pytest.raises(rules.GitFailed, match="nosuch"):
+        red_runs.problems(red, [" origin nosuch:main"], "")

@@ -1,0 +1,95 @@
+import json
+from pathlib import Path
+
+import pytest
+
+import red_runs
+
+SHA = "a" * 40
+
+
+def test_no_record_holds_no_failure(tmp_path: Path) -> None:
+    assert red_runs.failures(tmp_path / "judge_run.json") == []
+
+
+def test_every_failure_and_every_gap_of_a_record_is_read(tmp_path: Path) -> None:
+    failure = {"job": "a-job", "name": "Suite.Case", "said": "it failed", "charged": SHA}
+    gap = {"gate": "a-gate", "name": "delta::Map<int,  char>::At", "said": "a\ngap", "charged": SHA}
+    path = tmp_path / "judge_run.json"
+    path.write_text(json.dumps({"sha": SHA, "failures": [failure], "gaps": [gap]}))
+    assert red_runs.failures(path) == [
+        {"name": "Suite.Case", "said": "it failed", "charged": SHA},
+        {"name": "delta::Map<int, char>::At", "said": "a gap", "charged": SHA},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("", "JSONDecodeError"),
+        ("[]", "TypeError"),
+        ('{"sha": null, "failures": []}', "KeyError: 'gaps'"),
+        ('{"failures": [{"name": "a"}], "gaps": []}', "KeyError: 'said'"),
+        ('{"failures": [{"name": 3}], "gaps": []}', "AttributeError"),
+        ('{"failures": null, "gaps": []}', "TypeError"),
+    ],
+)
+def test_a_record_of_another_form_is_no_empty_record(
+    tmp_path: Path, text: str, reason: str
+) -> None:
+    (tmp_path / "judge_run.json").write_text(text)
+    with pytest.raises(red_runs.Unreadable, match=reason):
+        red_runs.failures(tmp_path / "judge_run.json")
+
+
+def test_a_record_that_cannot_be_opened_is_no_empty_record(tmp_path: Path) -> None:
+    with pytest.raises(red_runs.Unreadable, match="IsADirectoryError"):
+        red_runs.failures(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("text", "name", "expected"),
+    [
+        ("Fix Suite.Case", "Suite.Case", True),
+        ("Suite.Case.", "Suite.Case", True),
+        ("(`Suite.Case`), and more", "Suite.Case", True),
+        ("Fix Suite.CaseTwo", "Suite.Case", False),
+        ("Fix MySuite.Case", "Suite.Case", False),
+        ("Fix Suite.Case/1", "Suite.Case", False),
+        ("Fix All/Suite.Case/1", "Suite.Case/1", False),
+        ("Fix All/Suite.Case/1", "All/Suite.Case/1", True),
+        ("Fix All/Suite.Case/12", "All/Suite.Case/1", False),
+        ("Fix Suite", "Suite.Case", False),
+        ("the build-tests job", "build", False),
+        ("the pre-build job", "build", False),
+        ("the build job", "build", True),
+        ("the built job", "build", False),
+        ("delta::Box::Area(int) const", "delta::Box::Area", True),
+        ("delta::Box::AreaOf(int)", "delta::Box::Area", False),
+        ("delta::Box::Area::Part()", "delta::Box::Area", False),
+        ("other::delta::Box::Area()", "delta::Box::Area", False),
+        ("delta::Box::~Box()", "delta::Box::~Box", True),
+        ("delta::Box::~Box()", "Box", False),
+        ("delta::Box::operator()(int)", "delta::Box::operator()", True),
+        ("delta::Map<int,\n    char>::At is run", "delta::Map<int, char>::At", True),
+        ("SuiteXCase", "Suite.Case", False),
+        ("", "Suite.Case", False),
+    ],
+)
+def test_a_failure_is_named_only_by_its_whole_name(text: str, name: str, expected: bool) -> None:
+    assert red_runs.named(text, name) is expected
+
+
+@pytest.mark.parametrize(
+    ("words", "expected"),
+    [
+        ([], []),
+        (["origin", "main"], ["origin", "main"]),
+        (["-u", "origin", "--force", "main"], ["origin", "main"]),
+        (["-o", "ci.skip", "origin", "main"], ["origin", "main"]),
+        (["--push-option=a", "origin"], ["origin"]),
+        (["origin", "-o"], ["origin"]),
+    ],
+)
+def test_options_and_their_values_are_no_refspecs(words: list[str], expected: list[str]) -> None:
+    assert red_runs.positional(words) == expected

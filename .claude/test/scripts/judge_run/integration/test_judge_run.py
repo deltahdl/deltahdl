@@ -1,3 +1,4 @@
+import json
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -417,3 +418,49 @@ def test_a_record_that_cannot_be_read_gives_no_verdict(
     (repository / ".git/judge_run.json").write_text("{")
     with pytest.raises(RuntimeError, match="judge_run.json, the record of .* cannot be read"):
         judged((TESTS,))
+
+
+@pytest.mark.parametrize(
+    ("arguments", "endings"), [([], (None, None, "failure")), (["--whole"], ("failure",))]
+)
+def test_a_red_verdict_leaves_what_it_listed_for_the_push_check(
+    judged: Callable[..., SimpleNamespace],
+    repository: Path,
+    pushed: str,
+    arguments: list[str],
+    endings: tuple[str | None, ...],
+) -> None:
+    log = ["[ RUN      ] Suite.Case", "bad", "[  FAILED  ] Suite.Case (3 ms)"]
+    judged(
+        (TESTS, "failure", 3), ("build", "failure", 4), arguments=arguments, endings=endings,
+        logs={3: log, 4: []},
+    )
+    held = json.loads((repository / ".git/judge_run.json").read_text())
+    assert (held["sha"], [failure["name"] for failure in held["failures"]]) == (
+        pushed, ["Suite.Case", "build"]
+    )
+
+
+def test_a_clean_verdict_leaves_nothing_for_the_push_check(
+    judged: Callable[..., SimpleNamespace], repository: Path, pushed: str
+) -> None:
+    judged((TESTS, "failure", 3), endings=("failure",), logs={3: []})
+    judged((TESTS,))
+    assert json.loads((repository / ".git/judge_run.json").read_text()) == {
+        "sha": pushed, "failures": [], "gaps": []
+    }
+
+
+def test_an_early_verdict_still_holds_the_gaps_charged_before(
+    next_push: Callable[..., SimpleNamespace],
+    judged: Callable[..., SimpleNamespace],
+    push: Callable[[dict[str, str]], str],
+    repository: Path,
+) -> None:
+    next_push(said=[IN_AREA])
+    sha = push({"src/new.cpp": "int New();\n"})
+    judged(("build", "failure", 3), sha=sha, endings=(None, None, "failure"), logs={3: []})
+    held = json.loads((repository / ".git/judge_run.json").read_text())
+    assert [entry["name"] for entry in held["failures"] + held["gaps"]] == [
+        "build", "delta::Box::Area"
+    ]
