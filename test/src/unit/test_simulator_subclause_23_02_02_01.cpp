@@ -164,7 +164,7 @@ TEST(NonAnsiPortRangeOverride, AnOverrideByNameReachesTheRange) {
   EXPECT_EQ(BodyPortWidth("input [W-1:0]", "#(.W(7))", "", f), "7\n");
 }
 
-TEST(NonAnsiPortRangeOverride, DISABLED_ADefparamReachesTheRange) {
+TEST(NonAnsiPortRangeOverride, ADefparamReachesTheRange) {
   SimFixture f;
   EXPECT_EQ(BodyPortWidth("input [W-1:0]", "", "  defparam u.W = 7;\n", f),
             "7\n");
@@ -305,6 +305,177 @@ std::string Replaced(std::string_view text, std::string_view mark,
     out.replace(at, mark.size(), with);
   }
   return out;
+}
+
+struct OverrideForm {
+  std::string_view instance;
+  std::string_view printed;
+};
+
+constexpr OverrideForm kOverrideForms[] = {
+    {"d u();", "4 4 4 4\n"},
+    {"d #(8) u();", "8 8 8 8\n"},
+    {"d #(.N(8)) u();", "8 8 8 8\n"},
+    {"d u(); defparam u.N = 8;", "8 8 8 8\n"},
+};
+
+void ExpectEveryPartOverridden(std::string_view kind, std::string_view param,
+                               std::string_view head) {
+  for (const OverrideForm& form : kOverrideForms) {
+    const std::string kUnit =
+        std::string(head) +
+        "  initial #1 $display(\"%0d %0d %0d %0d\", $bits(p), $bits(q),\n"
+        "                      $size(r), s);\n"
+        "endKIND\n"
+        "module t;\n  " +
+        std::string(form.instance) + "\nendmodule\n";
+    const std::string kSrc =
+        Replaced(Replaced(kUnit, "KIND", kind), "PARAM", param);
+    SCOPED_TRACE(kSrc);
+    SimFixture f;
+    EXPECT_EQ(RunCapture(kSrc, f), form.printed);
+    EXPECT_FALSE(f.has_errors);
+  }
+}
+
+TEST(PortParameterOverride, ReachesEveryPartOfAPortInEveryStyle) {
+  for (std::string_view kind : {"module", "interface", "program"}) {
+    for (std::string_view param :
+         {"parameter N = 4", "parameter int N = 4", "parameter [7:0] N = 4"}) {
+      for (std::string_view head :
+           {"KIND d(p, q, r, s);\n  PARAM;\n  input [N-1:0] p;\n"
+            "  output logic [N-1:0] q; output int r [N]; output int s = N;\n",
+            "KIND d #(PARAM) (p, q, r, s);\n  input [N-1:0] p;\n"
+            "  output logic [N-1:0] q; output int r [N]; output int s = N;\n",
+            "KIND d #(PARAM) (input [N-1:0] p, output logic [N-1:0] q,\n"
+            "                 output int r [N], output int s = N);\n"}) {
+        ExpectEveryPartOverridden(kind, param, head);
+      }
+    }
+  }
+}
+
+TEST(PortParameterOverride, AValueCrossesThePortAtItsOverriddenWidth) {
+  for (std::string_view head :
+       {"(q, p);\n  parameter N = 4;\n  input [N-1:0] q;\n"
+        "  output [N-1:0] p;\n",
+        " #(parameter N = 4) (input [N-1:0] q, output [N-1:0] p);\n"}) {
+    for (std::string_view instance : {"d #(8) u(a, w);", "d #(.N(8)) u(a, w);",
+                                      "d u(a, w); defparam u.N = 8;"}) {
+      SCOPED_TRACE(instance);
+      SimFixture f;
+      EXPECT_EQ(RunCapture("module d" + std::string(head) +
+                               "  assign p = q;\nendmodule\n"
+                               "module t;\n"
+                               "  reg [7:0] a = 200;\n  wire [7:0] w;\n  " +
+                               std::string(instance) +
+                               "\n  initial #1 $display(\"%0d\", w);\n"
+                               "endmodule\n",
+                           f),
+                "200\n");
+    }
+  }
+}
+
+TEST(PortParameterOverride, ARealParameterSetsAPortsInitialValue) {
+  for (std::string_view head :
+       {"(p, q);\n  parameter real R = 2.6;\n  output real p = R;\n"
+        "  output int q = R;\n",
+        " #(parameter real R = 2.6) (output real p = R, output int q = "
+        "R);\n"}) {
+    for (const OverrideForm& form :
+         {OverrideForm{"d u();", "2.60 3\n"},
+          OverrideForm{"d #(1.5) u();", "1.50 2\n"},
+          OverrideForm{"d u(); defparam u.R = 1.5;", "1.50 2\n"}}) {
+      SCOPED_TRACE(form.instance);
+      SimFixture f;
+      EXPECT_EQ(RunCapture("module d" + std::string(head) +
+                               "  initial #1 $display(\"%0.2f %0d\", p, q);\n"
+                               "endmodule\nmodule t;\n  " +
+                               std::string(form.instance) + "\nendmodule\n",
+                           f),
+                form.printed);
+    }
+  }
+}
+
+TEST(PortParameterOverride, ReachesSelectedAndExplicitPorts) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module s(a[7:4], a[3:0]);\n"
+                       "  parameter N = 8;\n"
+                       "  output [N-1:0] a;\n  assign a = 8'hA5;\n"
+                       "endmodule\n"
+                       "module e(.p(a));\n"
+                       "  parameter N = 4;\n"
+                       "  output [N-1:0] a;\n  assign a = 8'hC3;\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  wire [3:0] x, y;\n  wire [7:0] w;\n"
+                       "  s u(x, y);\n  e v(.p(w));\n  defparam v.N = 8;\n"
+                       "  initial #1 $display(\"%h %h %b\", x, y, w);\n"
+                       "endmodule\n",
+                       f),
+            "a 5 11000011\n");
+}
+
+TEST(PortParameterOverride, AnInputsDefaultTakesTheOverride) {
+  for (std::string_view instance :
+       {"d #(5) u();", "d u(); defparam u.N = 5;"}) {
+    SCOPED_TRACE(instance);
+    SimFixture f;
+    EXPECT_EQ(
+        RunCapture("module d #(parameter int N = 4) (input var int p = N);\n"
+                   "  initial #1 $display(\"%0d\", p);\n"
+                   "endmodule\nmodule t;\n  " +
+                       std::string(instance) + "\nendmodule\n",
+                   f),
+        "5\n");
+  }
+}
+
+TEST(PortParameterOverride, ADefparamLeavesATypeParametersPortAlone) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module d #(parameter type T = logic [2:0], parameter N = 4)\n"
+                 "    (output T p, output [N-1:0] q);\n"
+                 "  initial #1 $display(\"%0d %0d\", $bits(p), $bits(q));\n"
+                 "endmodule\n"
+                 "module t;\n  d u();\n  defparam u.N = 8;\nendmodule\n",
+                 f),
+      "3 8\n");
+}
+
+TEST(PortParameterOverride, ADefparamLeavesPortsWithoutANameAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module d({a, b}, {c, e}, q);\n"
+                       "  parameter N = 4;\n"
+                       "  input [1:0] a, b;\n  input [2:0] c, e;\n"
+                       "  output [N-1:0] q;\n  assign q = {a, b, c, e};\n"
+                       "  initial #1 $display(\"%b %b %b %b %b\",\n"
+                       "                      a, b, c, e, q);\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  wire [3:0] x = 4'b1001;\n"
+                       "  wire [5:0] z = 6'b110010;\n"
+                       "  wire [9:0] y;\n  d u(x, z, y);\n"
+                       "  defparam u.N = 10;\n"
+                       "  initial #2 $display(\"%b\", y);\n"
+                       "endmodule\n",
+                       f),
+            "10 01 110 010 1001110010\n1001110010\n");
+}
+
+TEST(PortParameterOverride, ADefparamLeavesADynamicPortAlone) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module d #(parameter N = 4)\n"
+                 "    (input var int p [], output [N-1:0] q);\n"
+                 "  initial #1 $display(\"%0d %0d\", p.size(), $bits(q));\n"
+                 "endmodule\n"
+                 "module t;\n  int x [];\n  d u(x, );\n"
+                 "  defparam u.N = 8;\nendmodule\n",
+                 f),
+      "0 8\n");
 }
 
 struct BodyNamedPort {

@@ -97,8 +97,8 @@ static bool ExplicitPortExprIs4state(const Expr* expr, const RtlirModule* mod) {
   return true;
 }
 
-static void ResolveExplicitPortTypes(const ModuleDecl* decl, RtlirModule* mod,
-                                     const ScopeMap& scope) {
+void ResolveExplicitPortTypes(const ModuleDecl* decl, RtlirModule* mod,
+                              const ScopeMap& scope) {
   for (const auto& src : decl->ports) {
     if (!src.is_explicit_named || !src.port_expr || src.name.empty()) continue;
     uint32_t w = ExplicitPortExprWidth(src.port_expr, mod, scope);

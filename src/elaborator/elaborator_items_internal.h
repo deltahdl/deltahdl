@@ -117,4 +117,18 @@ std::vector<ModuleItem*> TimingCheckDelayedSignalItems(const ModuleDecl* decl,
 void ValidateDriveStrengthHasAssignment(const ModuleItem* item,
                                         DiagEngine& diag);
 
+struct ParamSizes {
+  const TypedefMap& typedefs;
+  const ScopeMap& scope;
+};
+
+void ResizeParamSizedPorts(const ModuleDecl& decl, RtlirModule& mod,
+                           const ParamSizes& sizes, Arena& arena);
+
+void CarryResizedPortsToConnections(
+    RtlirModule& mod, const std::unordered_set<const RtlirModule*>& resized);
+
+void ResolveExplicitPortTypes(const ModuleDecl* decl, RtlirModule* mod,
+                              const ScopeMap& scope);
+
 }  // namespace delta

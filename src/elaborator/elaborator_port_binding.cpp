@@ -658,6 +658,7 @@ void Elaborator::SynthesizeExplicitDefault(const PortBindScope& scope,
 
   if (scope.is_ordered && !binding.connection && port && port->default_value) {
     binding.connection = port->default_value;
+    binding.takes_default = true;
   }
   if (scope.has_pull && !binding.connection) {
     binding.connection = MakePullExpr(scope.inst.resolved->unconnected_drive);
@@ -761,6 +762,7 @@ void Elaborator::BindOneWildcardPort(const PortBindScope& scope,
     BindWildcardDeclaredPort(scope, port, binding);
   } else if (port.default_value) {
     binding.connection = port.default_value;
+    binding.takes_default = true;
     binding.unconnected = true;
   } else if (port.direction == Direction::kInput) {
     binding.connection = DefaultInputConnection(
@@ -805,6 +807,7 @@ void Elaborator::BindTrailingInputPorts(const PortBindScope& scope) {
 
     if (port.default_value) {
       binding.connection = port.default_value;
+      binding.takes_default = true;
     } else {
       binding.connection = DefaultInputConnection(
           arena_, port, scope.has_pull, scope.inst.resolved->unconnected_drive);

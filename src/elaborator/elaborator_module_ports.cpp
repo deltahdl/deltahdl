@@ -8,6 +8,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -305,6 +306,16 @@ static uint32_t SelectPortWidth(const Expr* expr, const ScopeMap& scope) {
   return static_cast<uint32_t>(std::abs(*left - *right) + 1);
 }
 
+static void SetPortWidth(const PortDecl& port, uint32_t width,
+                         const ScopeMap& scope, RtlirPort& rp) {
+  rp.width = width;
+  if (port.is_explicit_named || port.port_expr == nullptr) return;
+  if (uint32_t w = SelectPortWidth(port.port_expr, scope); w > 0) {
+    rp.selected_width = width;
+    rp.width = w;
+  }
+}
+
 static RtlirPort BuildRtlirPortBase(const PortDecl& port, bool port_is_var,
                                     uint32_t width, const ScopeMap& scope,
                                     DiagEngine& diag) {
@@ -316,13 +327,9 @@ static RtlirPort BuildRtlirPortBase(const PortDecl& port, bool port_is_var,
   rp.direction = port.direction;
   rp.type_kind = port.data_type.kind;
   rp.declared_type = &port.data_type;
-  rp.width = width;
+  SetPortWidth(port, width, scope, rp);
   if (!port.is_explicit_named && port.port_expr != nullptr) {
     rp.port_expr = port.port_expr;
-    if (uint32_t w = SelectPortWidth(port.port_expr, scope); w > 0) {
-      rp.selected_width = width;
-      rp.width = w;
-    }
   }
   if (port.data_type.packed_dim_left != nullptr ||
       !port.data_type.extra_packed_dims.empty()) {
@@ -473,6 +480,64 @@ static void FoldPortDefaultValue(Arena& arena, const ScopeMap& scope,
                  rp.data_kind == DataTypeKind::kRealtime;
   FoldPortConstant(arena, scope, is_real, rp.default_value);
   FoldPortConstant(arena, scope, is_real, rp.init_value);
+}
+
+static void ResizePortDims(const PortDecl& port, const ScopeMap& scope,
+                           RtlirPort& rp) {
+  std::vector<RtlirUnpackedDim> dims;
+  std::vector<uint32_t> sizes;
+  for (const Expr* dim : port.unpacked_dims) {
+    auto folded = FoldUnpackedDimBounds(dim, scope);
+    if (!folded) return;
+    dims.push_back(*folded);
+    sizes.push_back(folded->Size());
+  }
+  rp.unpacked_dims = std::move(dims);
+  rp.unpacked_dim_sizes = std::move(sizes);
+}
+
+static const PortDecl& DeclarationOfPort(const ModuleDecl& decl,
+                                         const RtlirPort& rp) {
+  return *std::ranges::find(
+      decl.ports, rp.declared_type,
+      [](const PortDecl& port) { return &port.data_type; });
+}
+
+void ResizeParamSizedPorts(const ModuleDecl& decl, RtlirModule& mod,
+                           const ParamSizes& sizes, Arena& arena) {
+  for (RtlirPort& rp : mod.ports) {
+    const PortDecl& port = DeclarationOfPort(decl, rp);
+    SetPortWidth(port,
+                 EvalTypeWidth(port.data_type, sizes.typedefs, sizes.scope),
+                 sizes.scope, rp);
+    ResizePortDims(port, sizes.scope, rp);
+    if (rp.init_value != nullptr) rp.init_value = port.default_value;
+    if (rp.default_value != nullptr) rp.default_value = port.default_value;
+    FoldPortDefaultValue(arena, sizes.scope, rp);
+  }
+  ResolveExplicitPortTypes(&decl, &mod, sizes.scope);
+}
+
+static void TakeResizedPorts(const RtlirModule& inst_of,
+                             std::vector<RtlirPortBinding>& bindings) {
+  for (const RtlirPort& port : inst_of.ports) {
+    if (port.name.empty()) continue;
+    for (RtlirPortBinding& binding : bindings) {
+      if (binding.port_name != port.name) continue;
+      binding.width = port.width;
+      if (binding.takes_default) binding.connection = port.default_value;
+    }
+  }
+}
+
+void CarryResizedPortsToConnections(
+    RtlirModule& mod, const std::unordered_set<const RtlirModule*>& resized) {
+  for (RtlirModuleInst& child : mod.children) {
+    if (child.resolved == nullptr) continue;
+    if (resized.contains(child.resolved))
+      TakeResizedPorts(*child.resolved, child.port_bindings);
+    CarryResizedPortsToConnections(*child.resolved, resized);
+  }
 }
 
 static bool BodyDeclaresObject(const ModuleDecl* decl, std::string_view name) {

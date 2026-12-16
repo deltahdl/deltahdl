@@ -19,6 +19,7 @@
 #include "elaborator/elaborator_defparam_block.h"
 #include "elaborator/elaborator_defparam_walk.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/param_value_assignability.h"
@@ -317,7 +318,10 @@ void Elaborator::RecomputeDependentParams(RtlirModule* mod) {
       RecordResolvedHighWords(p, p.default_value, scope);
     }
   }
-  ResizeParamSizedDecls(mod, kTypedefs, BuildParamScope(mod, {}));
+  const ScopeMap kScope = BuildParamScope(mod, {});
+  ResizeParamSizedDecls(mod, kTypedefs, kScope);
+  ResizeParamSizedPorts(*mod->decl, *mod, {kTypedefs, kScope}, arena_);
+  defparam_resized_modules_.insert(mod);
   RefoldChildOverrides(mod, BuildParamScope(mod, {}));
 }
 

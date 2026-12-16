@@ -20,6 +20,7 @@
 #include "elaborator/data_declared_before_use.h"
 #include "elaborator/elaborator_child_type_params.h"
 #include "elaborator/elaborator_helpers.h"
+#include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_node_attributes.h"
 #include "elaborator/elaborator_type_facts.h"
 #include "elaborator/elaborator_validate_classes.h"
@@ -456,6 +457,8 @@ void Elaborator::ResolveDefparamsAndGenerates(RtlirDesign* design) {
     if (pending_generates_.empty()) break;
     ProcessPendingBatch();
   }
+  for (auto* top : design->top_modules)
+    CarryResizedPortsToConnections(*top, defparam_resized_modules_);
 }
 
 static void JudgeParamValues(const RtlirDesign& design, DiagEngine& diag) {

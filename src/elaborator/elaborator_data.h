@@ -332,6 +332,7 @@ class ElaboratorData {
   std::set<
       std::tuple<RtlirModule*, const ModuleItem*, size_t, std::string_view>>
       applied_defparams_;
+  std::unordered_set<const RtlirModule*> defparam_resized_modules_;
 
   DefparamWriterBlocks defparam_writer_blocks_;
   void IsolateArrayElement(const RtlirModule& parent, RtlirModuleInst& elem,

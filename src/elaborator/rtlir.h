@@ -277,6 +277,7 @@ struct RtlirPortBinding {
   bool unconnected = false;
   bool refused_actual = false;
   bool uwire_net_join = false;
+  bool takes_default = false;
 };
 
 struct RtlirModuleInst {

@@ -653,4 +653,42 @@ TEST(DefparamElaboration, ModuleNameAloneReachesNoGenerateBlockParameter) {
                               8, "23.10.1"));
 }
 
+TEST(DefparamElaboration, AnUnknownPortLeavesTheOthersResized) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module d #(parameter N = 4) (output [N-1:0] q);\n"
+      "endmodule\n"
+      "module top;\n"
+      "  wire [7:0] y;\n"
+      "  d u(.q(y), .nosuch(y));\n"
+      "  defparam u.N = 8;\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "port 'nosuch' not found on module 'd'", 5,
+                            "23.3.2.2"));
+  EXPECT_EQ(design->top_modules[0]->children[0].port_bindings[0].width, 8U);
+}
+
+TEST(DefparamElaboration, AnUnknownModuleLeavesItsSiblingsPortResized) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "module d #(parameter N = 4) (output [N-1:0] p);\n"
+      "endmodule\n"
+      "module top;\n"
+      "  nosuch x();\n"
+      "  d u();\n"
+      "  defparam u.N = 8;\n"
+      "endmodule\n",
+      f, "top");
+  ASSERT_NE(design, nullptr);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "unknown module 'nosuch'", 4,
+                            "23.3.2"));
+  const auto& children = design->top_modules[0]->children;
+  ASSERT_EQ(children.size(), 2U);
+  EXPECT_EQ(children[0].resolved, nullptr);
+  EXPECT_EQ(children[1].resolved->ports[0].width, 8U);
+}
+
 }  // namespace

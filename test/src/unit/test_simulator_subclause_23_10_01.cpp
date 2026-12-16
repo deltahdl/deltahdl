@@ -526,4 +526,42 @@ TEST(DefparamSimulation, ABlockParameterTakesAConstantExpression) {
   }
 }
 
+TEST(DefparamSimulation, TheAnnotateExampleSizesEachInstancesPorts) {
+  SimFixture f;
+  EXPECT_EQ(RunCaptureAllTops(
+                "module top;\n"
+                "  logic clk = 0;\n"
+                "  logic [0:4] in1 = 5'b10110;\n"
+                "  logic [0:9] in2 = 10'b1101100101;\n"
+                "  wire [0:4] o1;\n"
+                "  wire [0:9] o2;\n"
+                "  vdff m1 (o1, in1, clk);\n"
+                "  vdff m2 (o2, in2, clk);\n"
+                "  initial begin\n"
+                "    #1 clk = 1;\n"
+                "    #30 $display(\"%b %b\", o1, o2);\n"
+                "    $display(\"%0d %0d\", $bits(m1.in), $bits(m2.in));\n"
+                "  end\n"
+                "endmodule\n"
+                "module vdff (out, in, clk);\n"
+                "  parameter size = 1, delay = 1;\n"
+                "  input [0:size-1] in;\n"
+                "  input clk;\n"
+                "  output [0:size-1] out;\n"
+                "  logic [0:size-1] out;\n"
+                "  always @(posedge clk)\n"
+                "    # delay out = in;\n"
+                "endmodule\n"
+                "module annotate;\n"
+                "  defparam\n"
+                "    top.m1.size = 5,\n"
+                "    top.m1.delay = 10,\n"
+                "    top.m2.size = 10,\n"
+                "    top.m2.delay = 20;\n"
+                "endmodule\n",
+                f),
+            "10110 1101100101\n5 10\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
