@@ -39,12 +39,14 @@ class ConstantFrame {
   explicit ConstantFrame(const UnitParamValue& param)
       : module_(param.module),
         scopes_(param.module_scopes),
-        prefix_(param.prefix) {}
+        prefix_(param.prefix),
+        later_(param) {}
 
  private:
   ParamRangeRegistryGuard module_;
   RegisteredGenScopeGuard scopes_;
   UnitNamePrefixGuard prefix_;
+  LaterUnitNamesHiddenGuard later_;
 };
 
 bool UnitConstantHoldsXZ(const UnitParamValue& param) {

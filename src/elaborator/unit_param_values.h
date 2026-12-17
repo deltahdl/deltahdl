@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -28,6 +29,7 @@ struct UnitParamValue {
   const RtlirModule* module = nullptr;
   GenBlockPrefixes module_scopes;
   bool is_enum_constant = false;
+  std::size_t place = 0;
   mutable std::optional<ConstVal> folded = {};
   mutable std::optional<ConstVal> folded_in_two_states = {};
   mutable std::optional<bool> holds_xz = {};
@@ -42,6 +44,7 @@ struct UnitParamImport {
 struct UnitParamValues {
   std::unordered_map<std::string, UnitParamValue> declared;
   std::unordered_map<std::string, std::vector<UnitParamImport>> imports;
+  std::unordered_map<std::string, std::size_t> scope_sizes;
 };
 
 class UnitParamValueGuard {
@@ -71,6 +74,21 @@ class UnitNamePrefixGuard {
 };
 
 std::string_view CurrentUnitNamePrefix();
+
+class LaterUnitNamesHiddenGuard {
+ public:
+  explicit LaterUnitNamesHiddenGuard(const UnitParamValue& judged);
+  ~LaterUnitNamesHiddenGuard();
+  LaterUnitNamesHiddenGuard(const LaterUnitNamesHiddenGuard&) = delete;
+  LaterUnitNamesHiddenGuard& operator=(const LaterUnitNamesHiddenGuard&) =
+      delete;
+  LaterUnitNamesHiddenGuard(LaterUnitNamesHiddenGuard&&) = delete;
+  LaterUnitNamesHiddenGuard& operator=(LaterUnitNamesHiddenGuard&&) = delete;
+
+ private:
+  std::string_view prev_scope_;
+  std::size_t prev_place_;
+};
 
 struct UnitParamSource {
   std::string_view scope;

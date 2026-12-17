@@ -101,6 +101,9 @@ void DeclareParamPorts(const Decl& decl, NameScope& scope) {
     DeclareParameterValue(kName, decl.params[i].second, scope);
     scope.names[kName].is_overridable =
         !decl.localparam_port_names.contains(kName);
+    if (i < decl.param_port_locs.size()) {
+      scope.names[kName].declared_at = decl.param_port_locs[i];
+    }
   }
 }
 
@@ -191,6 +194,7 @@ void ValueScopes::DeclareClassMember(const ClassMember& member,
           member.is_rand || member.is_randc ? "rand_mode" : "";
       if (member.is_param) {
         DeclareParameterValue(member.name, member.init_expr, scope);
+        scope.names[member.name].declared_at = member.loc;
       } else {
         scope.names[member.name].is_variable = true;
       }

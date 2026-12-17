@@ -561,6 +561,26 @@ TEST(PackedBoundNames, ADefaultReadsTheOuterNameOfALaterParameter) {
              "class C #(parameter P = Q, parameter Q = 2);\n"
              "endclass\n"
              "module top; logic [C#(.Q(1'bx))::P:0] v; endmodule\n"));
+  EXPECT_TRUE(
+      ElabOk("parameter Q = 1;\n"
+             "class C #(parameter P = Q, parameter Q = 4'bz);\n"
+             "  localparam L = P;\n"
+             "  logic [P:0] pv;\n"
+             "  logic [L:0] lv;\n"
+             "endclass\n"
+             "module top;\n"
+             "  C h;\n"
+             "  logic [C#()::P:0] v;\n"
+             "  logic [C#()::L:0] w;\n"
+             "  logic u [0:C#()::P];\n"
+             "endmodule\n"));
+  EXPECT_EQ(LinesReported("parameter Q = 1'bx;\n"
+                          "class C #(parameter P = Q, parameter Q = 2);\n"
+                          "  logic [P:0] pv;\n"
+                          "endclass\n"
+                          "module top; C h; endmodule\n",
+                          kXzInRange),
+            "3");
 }
 
 TEST(PackedBoundNames, ASpecializationNamedByATypedefOrAPackageIsAccepted) {

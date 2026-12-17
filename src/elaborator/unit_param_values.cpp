@@ -1,11 +1,13 @@
 #include "elaborator/unit_param_values.h"
 
 #include <cstddef>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_module.h"
@@ -16,6 +18,10 @@ namespace delta {
 static UnitParamValues* g_unit_param_values = nullptr;
 
 static std::string_view g_unit_name_prefix;
+
+static std::string_view g_judged_scope;
+
+static std::size_t g_judged_place = std::numeric_limits<std::size_t>::max();
 
 static UnitParamValues& InstalledParams() {
   static UnitParamValues outside_elaboration;
@@ -35,9 +41,26 @@ UnitNamePrefixGuard::~UnitNamePrefixGuard() { g_unit_name_prefix = prev_; }
 
 std::string_view CurrentUnitNamePrefix() { return g_unit_name_prefix; }
 
+LaterUnitNamesHiddenGuard::LaterUnitNamesHiddenGuard(
+    const UnitParamValue& judged)
+    : prev_scope_(std::exchange(g_judged_scope, judged.prefix)),
+      prev_place_(std::exchange(g_judged_place, judged.place)) {}
+
+LaterUnitNamesHiddenGuard::~LaterUnitNamesHiddenGuard() {
+  g_judged_scope = prev_scope_;
+  g_judged_place = prev_place_;
+}
+
 static std::string UnitKey(std::string_view scope, std::string_view name) {
   if (scope.empty()) return std::string(name);
   return std::string(scope) + "." + std::string(name);
+}
+
+static std::size_t PlaceInScope(std::string_view scope, std::string_view name) {
+  UnitParamValues& params = InstalledParams();
+  auto it = params.declared.find(UnitKey(scope, name));
+  if (it != params.declared.end()) return it->second.place;
+  return params.scope_sizes[std::string(scope)]++;
 }
 
 static DataType RecordedType(const UnitParamSource& source) {
@@ -55,6 +78,7 @@ void RegisterUnitParamValue(const UnitParamSource& source) {
   param.dims = source.dims.empty() ? nullptr : &source.dims;
   param.scope = source.values;
   param.prefix = source.scope;
+  param.place = PlaceInScope(source.scope, source.name);
   param.holds_four_states = Is4stateType(
       param.type, source.typedefs != nullptr ? *source.typedefs
                                              : RegisteredTypedefsOrNone());
@@ -69,6 +93,7 @@ void RegisterUnitEnumConstant(const UnitEnumConstantSource& source) {
   UnitParamValue constant;
   constant.value = source.written;
   constant.prefix = source.scope;
+  constant.place = PlaceInScope(source.scope, source.name);
   constant.holds_four_states = source.holds_four_states;
   constant.module = source.module;
   if (source.module_scopes != nullptr)
@@ -138,10 +163,16 @@ static const UnitParamValue* FindUnitParamValueVisibleIn(
   return nullptr;
 }
 
+static bool DeclaredAfterTheJudgedConstant(const UnitParamValue& found) {
+  return found.prefix == g_judged_scope && found.place >= g_judged_place;
+}
+
 const UnitParamValue* FindUnitParamValueOwn(std::string_view name) {
   for (std::string_view scope = g_unit_name_prefix; !scope.empty();) {
-    if (const UnitParamValue* found = FindUnitParamValueVisibleIn(scope, name))
+    const UnitParamValue* found = FindUnitParamValueVisibleIn(scope, name);
+    if (found != nullptr && !DeclaredAfterTheJudgedConstant(*found)) {
       return found;
+    }
     const std::size_t kOuter = scope.rfind('.');
     scope = kOuter == std::string_view::npos ? std::string_view{}
                                              : scope.substr(0, kOuter);

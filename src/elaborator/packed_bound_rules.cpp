@@ -409,15 +409,29 @@ class PackedBoundWalk : public ClassSpecializationWalk {
     return written != nullptr && Is4stateType(*written, typedefs_);
   }
 
+  const NameScope* ScopeSeeing(const Expr& name, const NameScope* scope) {
+    if (name.kind != ExprKind::kIdentifier) return scope;
+    const ValueSymbol kNamed = Scopes().SymbolNamedBy(name, *scope);
+    if (kNamed.constant != ConstantKind::kParameter ||
+        !kNamed.declared_at.IsValid() || kNamed.where == nullptr ||
+        kNamed.where->outer == nullptr ||
+        !PrecedesInText(name.range.start, kNamed.declared_at) ||
+        !Scopes().Declares(name.text, *kNamed.where->outer)) {
+      return scope;
+    }
+    return ScopeSeeing(name, kNamed.where->outer);
+  }
+
   void JudgeUnknownBits(const Expr* e, const NameScope& scope, Dependence& xz) {
     const bool kWritten = ValueReachesXZ(e, [&](const Expr* name) {
-      const ValueSymbol kNamed = Scopes().SymbolNamedBy(*name, scope);
+      const NameScope& at = *ScopeSeeing(*name, &scope);
+      const ValueSymbol kNamed = Scopes().SymbolNamedBy(*name, at);
       if ((kNamed.constant == ConstantKind::kParameter ||
            kNamed.constant == ConstantKind::kEnumConstant) &&
-          kNamed.type != nullptr && HoldsFourStates(*name, scope)) {
+          kNamed.type != nullptr && HoldsFourStates(*name, at)) {
         if (IsSetBySpecialization(kNamed)) {
-          JudgeClassParam(*name, kNamed, scope,
-                          &PackedBoundWalk::JudgeUnknownBits, xz);
+          JudgeClassParam(*name, kNamed, at, &PackedBoundWalk::JudgeUnknownBits,
+                          xz);
         } else {
           FollowConstant(kNamed, name->text, &PackedBoundWalk::JudgeUnknownBits,
                          unknown_, xz);
@@ -473,15 +487,16 @@ class PackedBoundWalk : public ClassSpecializationWalk {
 
   void JudgeRealOperand(const Expr& e, const NameScope& scope,
                         Dependence& real) {
-    if (HoldsReal(e, scope)) real.always = true;
+    const NameScope& at = *ScopeSeeing(e, &scope);
+    if (HoldsReal(e, at)) real.always = true;
     if (!IsScopedName(e)) return;
-    const ValueSymbol kNamed = Scopes().SymbolNamedBy(e, scope);
+    const ValueSymbol kNamed = Scopes().SymbolNamedBy(e, at);
     if (kNamed.constant != ConstantKind::kParameter ||
         !TakesTheTypeOfItsValue(kNamed)) {
       return;
     }
     if (IsSetBySpecialization(kNamed)) {
-      JudgeClassParam(e, kNamed, scope, &PackedBoundWalk::JudgeReal, real);
+      JudgeClassParam(e, kNamed, at, &PackedBoundWalk::JudgeReal, real);
     } else {
       FollowConstant(kNamed, e.text, &PackedBoundWalk::JudgeReal, real_, real);
     }
