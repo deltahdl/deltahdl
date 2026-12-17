@@ -13,6 +13,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_scope_rules_names.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -46,6 +47,32 @@ Declarations DataDeclarationsOf(const std::vector<ModuleItem*>& items) {
   Declarations found;
   for (const ModuleItem* item : items)
     if (DeclaresData(*item)) found.emplace(item->name, item->loc);
+  return found;
+}
+
+void AddEnumConstants(const DataType& type, SourceLoc loc, Declarations& out) {
+  ForEachEnumTypeIn(type, [&](std::string_view, const DataType& enumeration) {
+    for (const EnumMember& member : enumeration.enum_members)
+      out.emplace(member.name, loc);
+  });
+}
+
+Declarations EnumConstantsOf(const std::vector<ModuleItem*>& items) {
+  Declarations found;
+  for (const ModuleItem* item : items) {
+    AddEnumConstants(item->data_type, item->loc, found);
+    AddEnumConstants(item->typedef_type, item->loc, found);
+  }
+  return found;
+}
+
+Declarations EnumConstantsOf(const std::vector<Stmt*>& stmts) {
+  Declarations found;
+  for (const Stmt* s : stmts) {
+    AddEnumConstants(s->var_decl_type, s->range.start, found);
+    if (s->decl_item != nullptr)
+      AddEnumConstants(s->decl_item->typedef_type, s->range.start, found);
+  }
   return found;
 }
 
@@ -236,7 +263,9 @@ class UseBeforeDeclaration {
 
   void Scope(const std::vector<ModuleItem*>& items) {
     scopes_.push_back(DataDeclarationsOf(items));
+    constants_.push_back(EnumConstantsOf(items));
     for (const ModuleItem* item : items) Item(*item);
+    constants_.pop_back();
     scopes_.pop_back();
   }
 
@@ -248,6 +277,10 @@ class UseBeforeDeclaration {
   }
 
   void ClassBody(const ClassDecl& cls) {
+    Declarations parameters;
+    for (const auto& [kName, kDefault] : cls.params)
+      parameters.emplace(kName, cls.range.start);
+    scopes_.push_back(std::move(parameters));
     Declarations properties;
     std::vector<const Expr*> uses;
     std::vector<const ModuleItem*> methods;
@@ -274,6 +307,7 @@ class UseBeforeDeclaration {
     for (const Expr* use : uses) Use(*use);
     for (const AssertionRead& read : reads) Use(read);
     for (const ModuleItem* method : methods) Subroutine(*method);
+    scopes_.pop_back();
     scopes_.pop_back();
     class_ = outer;
   }
@@ -332,6 +366,7 @@ class UseBeforeDeclaration {
 
   void Locals(const std::vector<Stmt*>& stmts, Declarations around) {
     scopes_.push_back(LocalDeclarationsOf(stmts, std::move(around)));
+    constants_.push_back(EnumConstantsOf(stmts));
     for (const Stmt* s : stmts) {
       if (s == nullptr) continue;
       std::vector<const Expr*> reads;
@@ -339,6 +374,7 @@ class UseBeforeDeclaration {
       for (const Expr* read : reads) Use(*read);
       Procedure(s, {});
     }
+    constants_.pop_back();
     scopes_.pop_back();
   }
 
@@ -367,16 +403,25 @@ class UseBeforeDeclaration {
       if (!PrecedesInText(use.loc, it->second)) return;
       declared = true;
     }
-    if (!declared || outer_(use.name, use.loc)) return;
+    if (!declared || NamesAConstantAbove(use) || outer_(use.name, use.loc))
+      return;
     diag_.ErrorOnce(
         use.loc, std::format("'{}' is used before its declaration", use.name),
         Subclause("6.5"));
+  }
+
+  bool NamesAConstantAbove(const AssertionRead& use) const {
+    return std::ranges::any_of(constants_, [&](const Declarations& scope) {
+      auto it = scope.find(use.name);
+      return it != scope.end() && PrecedesInText(it->second, use.loc);
+    });
   }
 
   const CompilationUnit& unit_;
   const OuterScopes& outer_;
   DiagEngine& diag_;
   std::vector<Declarations> scopes_;
+  std::vector<Declarations> constants_;
   const ClassDecl* class_ = nullptr;
 };
 
@@ -434,6 +479,9 @@ void ReportDataUsedAboveItsDeclaration(
         return std::ranges::any_of(
                    decl.ports,
                    [&](const PortDecl& p) { return p.name == n; }) ||
+               std::ranges::any_of(
+                   decl.params,
+                   [&](const auto& param) { return param.first == n; }) ||
                std::ranges::any_of(mod.imports, supplies) ||
                ImportReaches(unit, unit.cu_items, n) ||
                UnitNamesAbove(unit, n, use) || enclosing(n);

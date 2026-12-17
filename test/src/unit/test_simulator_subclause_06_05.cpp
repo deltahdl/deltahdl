@@ -614,4 +614,124 @@ TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
             "block\n");
 }
 
+constexpr std::string_view kBlockWithItsOwnP =
+    "  if (1) begin : g\n"
+    "    localparam int Q = P;\n"
+    "    localparam int P = 6;\n"
+    "    localparam int R = P;\n"
+    "    initial $display(\"%0d %0d\", Q, R);\n"
+    "  end\n";
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AGenerateBlockReadsAParameterOfThePortList) {
+  for (std::string_view kind : {"module", "interface", "program"}) {
+    for (std::string_view port : {"int P = 4", "localparam int P = 4"}) {
+      EXPECT_EQ(RunClean(std::format("{0} c #({1}) ();\n{2}end{0}\n"
+                                     "module top;\n  c u ();\nendmodule\n",
+                                     kind, port, kBlockWithItsOwnP)),
+                "4 6\n");
+    }
+    EXPECT_EQ(RunClean(std::format("{0} c #(int P = 4) ();\n{1}end{0}\n"
+                                   "module top;\n  c #(9) u ();\nendmodule\n",
+                                   kind, kBlockWithItsOwnP)),
+              "9 6\n");
+    EXPECT_EQ(RunClean(std::format("{0} c ();\n  localparam int P = 4;\n{1}"
+                                   "end{0}\n"
+                                   "module top;\n  c u ();\nendmodule\n",
+                                   kind, kBlockWithItsOwnP)),
+              "4 6\n");
+  }
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AProcedureASubroutineAndAMethodReadAParameterOfThePortList) {
+  EXPECT_EQ(RunClean("class C #(int P = 4);\n"
+                     "  function int f();\n"
+                     "    int q = P;\n"
+                     "    int P = 6;\n"
+                     "    return q * 10 + P;\n"
+                     "  endfunction\n"
+                     "endclass\n"
+                     "module top #(int P = 4) ();\n"
+                     "  C #(5) c = new;\n"
+                     "  function automatic int f();\n"
+                     "    int q = P;\n"
+                     "    int P = 6;\n"
+                     "    return q * 10 + P;\n"
+                     "  endfunction\n"
+                     "  initial begin\n"
+                     "    automatic int q = P;\n"
+                     "    automatic int P = 6;\n"
+                     "    $display(\"%0d %0d %0d\", q * 10 + P, f(), c.f());\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "46 46 56\n");
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AnEnumerationConstantIsTheEnclosingScopes) {
+  for (std::string_view outer :
+       {"enum { A, B } e = B;", "typedef enum { A, B } T;", "import pk::*;"}) {
+    EXPECT_EQ(
+        RunClean(std::format("package pk;\n"
+                             "  typedef enum {{ A, B }} T;\n"
+                             "endpackage\n"
+                             "module top;\n"
+                             "  {}\n"
+                             "  if (1) begin : g\n"
+                             "    wire [3:0] w;\n"
+                             "    assign w = B;\n"
+                             "    initial #1 $display(\"%0d %0d\", B, w);\n"
+                             "    int B = 8;\n"
+                             "  end\n"
+                             "endmodule\n",
+                             outer)),
+        "1 1\n");
+  }
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     EveryKindOfGenerateBlockReadsAConstantOfTheBody) {
+  constexpr std::string_view kReads =
+      "begin : g\n"
+      "    localparam int Q = P;\n"
+      "    wire [7:0] w;\n"
+      "    assign w = P;\n"
+      "    logic [P:0] v;\n"
+      "    initial #1 $display(\"%0d %0d %0d %0d\", Q, w, $bits(v), P);\n"
+      "    localparam int P = 6;\n"
+      "  end\n";
+  constexpr std::string_view kOuter = "localparam int P = 4;\n  ";
+  for (std::string_view kind : {"module", "interface", "program"}) {
+    for (const std::string& body :
+         {std::format("{}if (1) {}", kOuter, kReads),
+          std::format("{}for (genvar i = 0; i < 1; i++) {}", kOuter, kReads),
+          std::format("{}case (1)\n  1: {}  endcase\n", kOuter, kReads),
+          std::format("if (1) begin : h\n  {}if (1) {}  end\n", kOuter,
+                      kReads)}) {
+      EXPECT_EQ(RunClean(std::format("{0} c ();\n  {1}end{0}\n"
+                                     "module top;\n  c u ();\nendmodule\n",
+                                     kind, body)),
+                "4 4 5 4\n");
+    }
+  }
+}
+
+TEST(NameAboveItsOwnDeclarationSim, AConstantBelowTheUseIsNoneAboveIt) {
+  constexpr std::string_view kBlock =
+      "  if (1) begin : g\n"
+      "    initial $display(\"%0d\", B);\n"
+      "    int B = 8;\n"
+      "  end\n";
+  EXPECT_EQ(RunClean(std::format("module top;\n  enum {{A, B}} e;\n{}"
+                                 "endmodule\n",
+                                 kBlock)),
+            "1\n");
+  SimFixture f;
+  ElaborateSrc(
+      std::format("module top;\n{}  enum {{A, B}} e;\nendmodule\n", kBlock), f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "'B' is used before its declaration", 3, "6.5"));
+}
+
 }  // namespace
