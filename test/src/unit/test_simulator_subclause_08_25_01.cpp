@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -613,6 +614,65 @@ TEST(ParameterizedScopeResolutionSim,
   LowerRunAndCheck(
       f, design,
       {{"r1", 2u}, {"r2", 6u}, {"r3", 4u}, {"r4", 1u}, {"r5", 6u}, {"r6", 1u}});
+}
+
+TEST(ParameterizedScopeResolutionSim,
+     NestedAndModuleClassSpecializationsGiveConstantsTheirValues) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class C #(parameter P = 3); endclass\n"
+      "class MC #(int P = 1); localparam int N = 3 * P; endclass\n"
+      "class O;\n"
+      "  class C #(parameter P = 3); localparam L = P + 1; endclass\n"
+      "endclass\n"
+      "module child #(parameter int Q = 0, parameter int S = O::C#(2)::P);\n"
+      "endmodule\n"
+      "module top #(parameter int HP = C#(2)::P, parameter int HN = "
+      "O::C#(2)::P,\n"
+      "             parameter int HM = MC#(3)::N);\n"
+      "  class MC #(int P = 1); localparam int N = 2 * P; endclass\n"
+      "  logic [O::C#(2)::P:0] v;\n"
+      "  int u [O::C#(2)::P];\n"
+      "  localparam int Q1 = O::C#(2)::P;\n"
+      "  localparam int Q2 = O::C#(2)::L;\n"
+      "  localparam int Q3 = O::C#()::P;\n"
+      "  if (O::C#(2)::P == 2) begin : g\n"
+      "    localparam int G = 1;\n"
+      "  end else begin : g\n"
+      "    localparam int G = 0;\n"
+      "  end\n"
+      "  child #(.Q(O::C#(2)::P)) c();\n"
+      "  int a [MC#(3)::N];\n"
+      "  localparam int L = MC#(3)::N;\n"
+      "  logic [MC#(3)::N-1:0] w;\n"
+      "  int r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14;\n"
+      "  int r15, r16;\n"
+      "  initial begin\n"
+      "    r1 = $bits(v); r2 = $size(u); r3 = Q1; r4 = Q2; r5 = Q3;\n"
+      "    r6 = g.G; r7 = c.Q; r8 = c.S; r9 = $size(a); r10 = L;\n"
+      "    r11 = $bits(w); r12 = HP; r13 = HN; r14 = HM;\n"
+      "    r15 = O::C#(2)::P; r16 = MC#(3)::N;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  LowerRunAndCheck(f, design,
+                   {{"r1", 3u},
+                    {"r2", 2u},
+                    {"r3", 2u},
+                    {"r4", 3u},
+                    {"r5", 3u},
+                    {"r6", 1u},
+                    {"r7", 2u},
+                    {"r8", 2u},
+                    {"r9", 6u},
+                    {"r10", 6u},
+                    {"r11", 6u},
+                    {"r12", 2u},
+                    {"r13", 2u},
+                    {"r14", 9u},
+                    {"r15", 2u},
+                    {"r16", 6u}});
 }
 
 TEST(ParameterizedScopeResolutionSim,

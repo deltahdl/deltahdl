@@ -53,7 +53,7 @@ class ConstFuncSeverityGuard {
 const std::unordered_map<std::string_view, const ModuleItem*>*
 RegisteredConstFuncs();
 
-std::unordered_map<std::string_view, const ClassDecl*> ParamClassesOf(
+std::unordered_map<std::string_view, const ClassDecl*> ClassesByName(
     const std::vector<ClassDecl*>& classes);
 
 class ParamClassRegistryGuard {

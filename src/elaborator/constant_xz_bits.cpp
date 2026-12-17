@@ -169,8 +169,9 @@ std::optional<bool> SpecializedConstantHoldsXZ(const Expr* e,
                                                const NamesXzConstant& outside) {
   if (!IsScopedName(e) || !e->lhs->has_param_spec) return std::nullopt;
   const ClassDecl* cls = SpecializedClassOf(e);
-  if (cls == nullptr) return std::nullopt;
-  return SpecializedConstant(*cls, std::string(cls->name), *e->lhs, outside)
+  std::optional<std::string> class_key = ScopedNameKey(e->lhs);
+  if (cls == nullptr || !class_key) return std::nullopt;
+  return SpecializedConstant(*cls, std::move(*class_key), *e->lhs, outside)
       .HoldsXZ(e->rhs->text, std::numeric_limits<std::size_t>::max());
 }
 

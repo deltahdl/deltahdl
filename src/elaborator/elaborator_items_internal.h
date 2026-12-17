@@ -13,6 +13,7 @@
 #include "elaborator/net_data_type.h"
 #include "elaborator/property_rewrite.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_design.h"
 #include "parser/ast_module.h"
@@ -101,7 +102,7 @@ bool IsDirectlyNestedBlock(const std::vector<ModuleItem*>& body,
                            bool has_begin_end);
 
 std::unordered_map<std::string_view, const ClassDecl*> BuildParamClassRegistry(
-    const CompilationUnit* unit);
+    const CompilationUnit* unit, const ModuleDecl* decl);
 
 struct SpecparamNameSets {
   std::unordered_set<std::string_view>& specparams;

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -518,7 +519,12 @@ RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
   EnterModulePath(decl, mod, saved_generate_scope.EnclosingBodies());
   generic_port_interfaces_.push_back(
       std::exchange(pending_generic_port_interfaces_, {}));
-  ElaborateParamPortList(decl, kAssignments, mod);
+  {
+    const std::unordered_map<std::string_view, const ClassDecl*> kUnitClasses =
+        BuildParamClassRegistry(unit_, nullptr);
+    const ParamClassRegistryGuard kUnitClassGuard(&kUnitClasses);
+    ElaborateParamPortList(decl, kAssignments, mod);
+  }
   if (decl->decl_kind == ModuleDeclKind::kChecker)
     TakePendingCheckerActuals(decl, mod);
 

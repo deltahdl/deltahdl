@@ -574,7 +574,7 @@ void Elaborator::ElaborateItems(const ModuleDecl* decl, RtlirModule* mod) {
   ConstFuncRegistryGuard const_func_guard(&func_decls_);
 
   std::unordered_map<std::string_view, const ClassDecl*> param_class_registry =
-      BuildParamClassRegistry(unit_);
+      BuildParamClassRegistry(unit_, decl);
   ParamClassRegistryGuard param_class_guard(&param_class_registry);
 
   ParamRangeRegistryGuard param_range_guard(mod);

@@ -599,7 +599,7 @@ void Lowerer::Lower(const RtlirDesign* design) {
   if (!design) return;
   if (design->simulation_blocked) return;
   design_ = design;
-  param_classes_ = ParamClassesOf(design->cu_class_decls);
+  param_classes_ = ClassesByName(design->cu_class_decls);
   param_class_guard_.emplace(&param_classes_);
   ctx_.Units().SetConstants(&design->unit_constants);
   SpellNamesByTheirScope(*design, arena_);

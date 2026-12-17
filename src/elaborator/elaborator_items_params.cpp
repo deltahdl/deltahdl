@@ -450,10 +450,13 @@ void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {
 }
 
 std::unordered_map<std::string_view, const ClassDecl*> BuildParamClassRegistry(
-    const CompilationUnit* unit) {
-  std::unordered_map<std::string_view, const ClassDecl*> registry;
-  for (const auto* cls : unit->classes) {
-    if (!cls->params.empty()) registry.emplace(cls->name, cls);
+    const CompilationUnit* unit, const ModuleDecl* decl) {
+  std::unordered_map<std::string_view, const ClassDecl*> registry =
+      ClassesByName(unit->classes);
+  if (decl == nullptr) return registry;
+  for (const ModuleItem* item : decl->items) {
+    if (item->kind == ModuleItemKind::kClassDecl && item->class_decl != nullptr)
+      registry.insert_or_assign(item->class_decl->name, item->class_decl);
   }
   return registry;
 }

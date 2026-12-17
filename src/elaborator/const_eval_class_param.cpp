@@ -20,12 +20,10 @@ namespace delta {
 static const std::unordered_map<std::string_view, const ClassDecl*>*
     g_param_class_registry = nullptr;
 
-std::unordered_map<std::string_view, const ClassDecl*> ParamClassesOf(
+std::unordered_map<std::string_view, const ClassDecl*> ClassesByName(
     const std::vector<ClassDecl*>& classes) {
   std::unordered_map<std::string_view, const ClassDecl*> registry;
-  for (const ClassDecl* cls : classes) {
-    if (!cls->params.empty()) registry.emplace(cls->name, cls);
-  }
+  for (const ClassDecl* cls : classes) registry.emplace(cls->name, cls);
   return registry;
 }
 
@@ -39,16 +37,38 @@ ParamClassRegistryGuard::~ParamClassRegistryGuard() {
   g_param_class_registry = prev_;
 }
 
+static const ClassDecl* NestedClassNamed(const ClassDecl& outer,
+                                         std::string_view name) {
+  for (const ClassMember* m : outer.members) {
+    if (m->kind == ClassMemberKind::kClassDecl && m->nested_class != nullptr &&
+        m->nested_class->name == name) {
+      return m->nested_class;
+    }
+  }
+  return nullptr;
+}
+
+static const ClassDecl* ClassNamedBy(const Expr* name) {
+  if (name->kind == ExprKind::kIdentifier) {
+    auto it = g_param_class_registry->find(name->text);
+    return it == g_param_class_registry->end() ? nullptr : it->second;
+  }
+  if (name->kind != ExprKind::kMemberAccess || !name->is_scope_resolution ||
+      name->lhs == nullptr || name->lhs->has_param_spec ||
+      name->rhs == nullptr || name->rhs->kind != ExprKind::kIdentifier) {
+    return nullptr;
+  }
+  const ClassDecl* outer = ClassNamedBy(name->lhs);
+  return outer != nullptr ? NestedClassNamed(*outer, name->rhs->text) : nullptr;
+}
+
 static const ClassDecl* SpecializedParamClass(const Expr* expr) {
   if (!g_param_class_registry) return nullptr;
   const Expr* base = expr->lhs;
-  if (!base || base->kind != ExprKind::kIdentifier || !base->has_param_spec ||
-      base->elements.empty())
-    return nullptr;
+  if (!base || !base->has_param_spec || base->elements.empty()) return nullptr;
   if (!expr->rhs || expr->rhs->kind != ExprKind::kIdentifier) return nullptr;
-  auto cit = g_param_class_registry->find(base->text);
-  if (cit == g_param_class_registry->end()) return nullptr;
-  return cit->second;
+  const ClassDecl* cls = ClassNamedBy(base);
+  return cls != nullptr && !cls->params.empty() ? cls : nullptr;
 }
 
 static SpecializationArg NamedParamOverride(const Expr& base,
