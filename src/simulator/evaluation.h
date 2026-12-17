@@ -151,6 +151,10 @@ const EnumTypeInfo* EnumTypeOfExpr(const Expr* e, SimContext& ctx,
 
 const EnumTypeInfo* EnumTypeOfDataType(const DataType& type, SimContext& ctx);
 
+const EnumTypeInfo* EnumTypeOfPropertyElement(const ClassTypeInfo* cls,
+                                              std::string_view name,
+                                              SimContext& ctx);
+
 bool TryEvalEnumMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
                            Logic4Vec& out);
 bool TryEvalEnumMethodWithoutArgs(const Expr* expr, SimContext& ctx,

@@ -103,7 +103,8 @@ const StructTypeInfo* PropertyAggregateLayout(std::string_view name,
   }
   if (obj == nullptr || obj->type == nullptr) return nullptr;
   const ClassTypeInfo::PropertyInfo* info = obj->type->FindProperty(prop);
-  if (info == nullptr || info->type_name.empty()) return nullptr;
+  if (info == nullptr || info->type_name.empty() || info->is_unpacked_array)
+    return nullptr;
   const StructTypeInfo* layout = ctx.FindStructType(info->type_name);
   if (layout == nullptr) return nullptr;
   key = "@" + std::to_string(obj->handle) + "." + std::string(prop);

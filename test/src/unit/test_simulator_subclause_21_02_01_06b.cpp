@@ -491,4 +491,67 @@ TEST(AssignmentPatternFormat,
             "'{'{0, 6}} '{'{0, 6}}\n");
 }
 
+TEST(AssignmentPatternFormat,
+     EachPropertyPrintsByItsDeclaredTypeThroughAHandle) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef enum {ON, OFF} sw_e;\n"
+          "  typedef struct {int a; int b;} pr_t;\n"
+          "  class C;\n"
+          "    string s [2] = '{\"a\", \"b\"};\n"
+          "    sw_e e [2] = '{ON, OFF};\n"
+          "    string sq [$] = '{\"x\"};\n"
+          "    string sd [] = '{\"y\"};\n"
+          "    sw_e eq [$] = '{OFF};\n"
+          "    pr_t ps [1] = '{'{1, 2}};\n"
+          "    string sa [int];\n"
+          "    string s2 [2][1] = '{'{\"p\"}, '{\"q\"}};\n"
+          "    static string ss [1] = '{\"w\"};\n"
+          "    typedef enum {RED, BLUE} col_e;\n"
+          "    col_e ce [2] = '{BLUE, RED};\n"
+          "    enum {LO, HI} ie [1] = '{HI};\n"
+          "    col_e cx = BLUE;\n"
+          "    sw_e sx = OFF;\n"
+          "    string st = \"hi\";\n"
+          "  endclass\n"
+          "  C c;\n"
+          "  initial begin\n"
+          "    c = new;\n"
+          "    c.sa[3] = \"z\";\n"
+          "    $display(\"%p %p %p %p %p\", c.s, c.e, c.sq, c.sd, c.eq);\n"
+          "    $display(\"%p %p %p %p\", c.ps, c.sa, c.s2, C::ss);\n"
+          "    $display(\"%p %p %p %p %p\", c.ce, c.ie, c.cx, c.sx, c.st);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "'{\"a\", \"b\"} '{ON, OFF} '{\"x\"} '{\"y\"} '{OFF}\n"
+      "'{'{a:1, b:2}} '{3:\"z\"} '{'{\"p\"}, '{\"q\"}} '{\"w\"}\n"
+      "'{BLUE, RED} '{HI} BLUE OFF \"hi\"\n");
+}
+
+TEST(AssignmentPatternFormat, AnEnumParameterOfAClassPrintsItsName) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  typedef enum {LO, HI} lh_e;\n"
+                "  class C #(lh_e P = HI);\n"
+                "    localparam lh_e Q = LO;\n"
+                "    int n = 3;\n"
+                "  endclass\n"
+                "  C c;\n"
+                "  C #(LO) d;\n"
+                "  int k = 5;\n"
+                "  initial begin\n"
+                "    c = new;\n"
+                "    d = new;\n"
+                "    $display(\"%p %p %p %p\", C#()::P, C#(LO)::P, c.P, d.P);\n"
+                "    $display(\"%p %p %p %p\", C#()::Q, c.Q, c.n, t.k);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "HI LO HI LO\nLO LO 3 5\n");
+}
+
 }  // namespace

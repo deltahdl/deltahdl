@@ -245,34 +245,52 @@ static const DataType* HeaderParamDeclaredType(const ClassDecl* decl,
   return nullptr;
 }
 
-static const DataType* ClassMemberDeclaredType(const ClassTypeInfo* cls,
-                                               std::string_view name,
-                                               const ClassTypeInfo*& declarer) {
+namespace {
+
+struct ClassMemberType {
+  const DataType* type = nullptr;
+  const ClassTypeInfo* declarer = nullptr;
+  bool is_array = false;
+};
+
+}  // namespace
+
+static ClassMemberType FindClassMemberType(const ClassTypeInfo* cls,
+                                           std::string_view name) {
   for (const ClassTypeInfo* c = cls; c != nullptr; c = c->parent) {
     if (c->decl == nullptr) continue;
-    if (const DataType* type = HeaderParamDeclaredType(c->decl, name)) {
-      declarer = c;
-      return type;
-    }
+    if (const DataType* type = HeaderParamDeclaredType(c->decl, name))
+      return {.type = type, .declarer = c, .is_array = false};
     for (const ClassMember* m : c->decl->members) {
       if (m->kind != ClassMemberKind::kProperty || m->name != name) continue;
-      if (!m->unpacked_dims.empty()) return nullptr;
-      declarer = c;
-      return &m->data_type;
+      return {.type = &m->data_type,
+              .declarer = c,
+              .is_array = !m->unpacked_dims.empty()};
     }
   }
-  return nullptr;
+  return {};
+}
+
+static const EnumTypeInfo* EnumTypeOfMemberType(const ClassMemberType& member,
+                                                std::string_view name,
+                                                SimContext& ctx) {
+  if (member.type == nullptr) return nullptr;
+  if (member.type->kind == DataTypeKind::kEnum)
+    return ctx.FindEnumType(ClassInlineEnumKey(member.declarer->name, name));
+  return EnumTypeOfDeclaredType(*member.type, {member.declarer, {}}, ctx);
 }
 
 static const EnumTypeInfo* EnumTypeOfClassMember(const ClassTypeInfo* cls,
                                                  std::string_view name,
                                                  SimContext& ctx) {
-  const ClassTypeInfo* declarer = nullptr;
-  const DataType* type = ClassMemberDeclaredType(cls, name, declarer);
-  if (type == nullptr) return nullptr;
-  if (type->kind == DataTypeKind::kEnum)
-    return ctx.FindEnumType(ClassInlineEnumKey(declarer->name, name));
-  return EnumTypeOfDeclaredType(*type, {declarer, {}}, ctx);
+  const ClassMemberType kMember = FindClassMemberType(cls, name);
+  return kMember.is_array ? nullptr : EnumTypeOfMemberType(kMember, name, ctx);
+}
+
+const EnumTypeInfo* EnumTypeOfPropertyElement(const ClassTypeInfo* cls,
+                                              std::string_view name,
+                                              SimContext& ctx) {
+  return EnumTypeOfMemberType(FindClassMemberType(cls, name), name, ctx);
 }
 
 static const ClassTypeInfo* BareNameClassScope(std::string_view name,

@@ -539,6 +539,7 @@ static void ShapeArrayProperty(ClassTypeInfo::PropertyInfo* prop,
                                const std::vector<Expr*>& dims,
                                const ScopeMap& scope, SimContext& ctx,
                                Arena& arena) {
+  if (prop != nullptr) prop->is_unpacked_array = !dims.empty();
   if (prop != nullptr &&
       ShapeElementQueueProperty(prop, dims, scope, ctx, arena))
     return;

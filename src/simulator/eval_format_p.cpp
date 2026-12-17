@@ -686,18 +686,55 @@ static std::string FormatClassArrayForP(const ClassArrayRef& ref,
   return out + "}";
 }
 
+static const ClassTypeInfo* ClassOfAccessForP(const Expr* arg, SimContext& ctx,
+                                              Arena& arena) {
+  if (!arg->is_scope_resolution) {
+    const ClassObject* obj = HandleSideObject(arg->lhs, ctx, arena);
+    return obj != nullptr ? obj->type : nullptr;
+  }
+  return arg->lhs->kind == ExprKind::kIdentifier
+             ? ctx.FindClassType(arg->lhs->text)
+             : nullptr;
+}
+
+static ElementTypeForP PropertyElementTypeForP(const Expr* arg, SimContext& ctx,
+                                               Arena& arena) {
+  ElementTypeForP type;
+  const ClassTypeInfo* cls = ClassOfAccessForP(arg, ctx, arena);
+  const ClassTypeInfo::PropertyInfo* prop =
+      cls != nullptr ? cls->FindProperty(arg->rhs->text) : nullptr;
+  if (prop == nullptr) return type;
+  if (prop->is_string) type.kind = DataTypeKind::kString;
+  type.types = {
+      prop->type_name.empty() ? nullptr : ctx.FindStructType(prop->type_name),
+      EnumTypeOfPropertyElement(cls, prop->name, ctx)};
+  return type;
+}
+
 static std::optional<std::string> BuildFormatPClassArray(const Expr* arg,
                                                          SimContext& ctx,
                                                          Arena& arena) {
   if (arg->kind != ExprKind::kMemberAccess || !IsCallFreeHandlePath(arg->lhs))
     return std::nullopt;
   if (const AssocArrayObject* aa = FindAssocArrayOfBase(arg, ctx, arena))
-    return FormatAssocForP(aa, {}, ctx);
+    return FormatAssocForP(aa, PropertyElementTypeForP(arg, ctx, arena), ctx);
   if (const QueueObject* q = FindQueueOfBase(arg, ctx, arena))
-    return FormatQueueForP(q, {}, ctx);
+    return FormatQueueForP(q, PropertyElementTypeForP(arg, ctx, arena), ctx);
   ClassArrayRef ref;
   if (!ResolveClassArray(arg, ctx, arena, ref)) return std::nullopt;
-  return FormatClassArrayForP(ref, {}, ctx, arena);
+  return FormatClassArrayForP(ref, PropertyElementTypeForP(arg, ctx, arena),
+                              ctx, arena);
+}
+
+static std::optional<std::string> BuildFormatPSingularProperty(
+    const Expr* arg, const Logic4Vec& val, SimContext& ctx, Arena& arena) {
+  if (arg->kind != ExprKind::kMemberAccess || !IsCallFreeHandlePath(arg->lhs))
+    return std::nullopt;
+  const ElementTypeForP kType = PropertyElementTypeForP(arg, ctx, arena);
+  if (kType.kind == DataTypeKind::kImplicit && kType.types.et == nullptr)
+    return std::nullopt;
+  return FormatAggElemForP(val, kType.kind, kType.types.st, kType.types.et,
+                           ctx);
 }
 
 std::string BuildFormatP(const Expr* arg, const Logic4Vec& val,
@@ -715,6 +752,8 @@ std::string BuildFormatP(const Expr* arg, const Logic4Vec& val,
   if (auto slice = BuildFormatPSlice(arg, ctx, arena)) return *slice;
   if (auto found = BuildFormatPLocator(arg, ctx, arena)) return *found;
   if (auto array = BuildFormatPClassArray(arg, ctx, arena)) return *array;
+  if (auto singular = BuildFormatPSingularProperty(arg, val, ctx, arena))
+    return *singular;
 
   return FormatSingularForP(val, DataTypeKind::kImplicit);
 }
