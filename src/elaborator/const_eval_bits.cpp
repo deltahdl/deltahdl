@@ -518,6 +518,27 @@ std::optional<ConstVal> FoldDeclaredParamWhole(const Expr* expr,
       DeclaredParamTypeIsSigned(type));
 }
 
+ParamTypeShape ShapeOfParamType(const DataType& type, const ScopeMap& scope) {
+  const DataType* held =
+      type.kind == DataTypeKind::kNamed ? RegisteredNamedType(type) : &type;
+  return {.width = DeclaredParamTypeWidth(type, scope),
+          .is_signed = DeclaredParamTypeIsSigned(type),
+          .two_state = HeldInTwoStates(&type),
+          .holds_real = held != nullptr && IsRealType(held->kind)};
+}
+
+std::optional<ConstVal> FoldInParamShape(const Expr* expr,
+                                         const ParamTypeShape& shape,
+                                         const ScopeMap& scope) {
+  if (std::optional<int64_t> rounded = FoldRealValueAsInteger(expr, scope))
+    return NormalizeConstVal(*rounded, shape.width, shape.is_signed);
+  TwoStateLiteralGuard guard((shape.two_state || UnknownDigitsReadAsZero()) &&
+                             UnknownBitsStayInPlace(expr));
+  return FoldWholeInContext(
+      expr, scope, FoldContext{.width = shape.width, .read_unsigned = false},
+      shape.is_signed);
+}
+
 std::optional<int64_t> TwoStateReading(const Expr* expr, const DataType& type,
                                        const ScopeMap& scope, int64_t value) {
   if (HeldInTwoStates(&type) || !UnknownBitsStayInPlace(expr))

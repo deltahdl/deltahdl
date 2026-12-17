@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <initializer_list>
+#include <string_view>
+#include <utility>
 
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
@@ -459,6 +462,82 @@ TEST(ParameterizedScopeResolutionElaboration,
                             "class 'C': 3 provided, 2 allowed",
                             13, "23.10.2.1"));
   EXPECT_EQ(f.diag.ErrorCount(), 2u) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
+     AParameterThroughASpecializationTakesItsDeclaredType) {
+  ElabFixture f;
+  RtlirDesign* design = ElaborateSrc(
+      "typedef bit [7:0] T;\n"
+      "typedef logic [3:0] nib_t;\n"
+      "class O #(type T = logic [3:0], int W = 4, type U = logic [W-1:0],\n"
+      "          type V = T);\n"
+      "  localparam T OT = 100;\n"
+      "  localparam T [1:0] OD = 1000;\n"
+      "  localparam U OU = 100;\n"
+      "  localparam V OV = 100;\n"
+      "  typedef T [1:0] pair_t;\n"
+      "  localparam pair_t OP = 1000;\n"
+      "  class I;\n"
+      "    localparam T IT = 100;\n"
+      "  endclass\n"
+      "endclass\n"
+      "class P #(type X = T, type T = logic [3:0]);\n"
+      "  localparam X PX = 300;\n"
+      "endclass\n"
+      "class Q #(type T = nib_t);\n"
+      "  localparam T [1:0] QD = 300;\n"
+      "endclass\n"
+      "class E #(type T = logic [3:0], T V = 100);\n"
+      "endclass\n"
+      "class D #(logic [3:0] DL = 4'd0);\n"
+      "  localparam int BL = DL + 1;\n"
+      "endclass\n"
+      "class N #(type T);\n"
+      "  localparam T X = 5;\n"
+      "endclass\n"
+      "module m;\n"
+      "  localparam int K = 5;\n"
+      "  localparam int A1 = O#()::OT;\n"
+      "  localparam int A2 = O#(bit [5:0])::OT;\n"
+      "  localparam int A3 = O#(byte)::OT;\n"
+      "  localparam int A4 = O#(.T(bit [2:0]))::OT;\n"
+      "  localparam int A5 = O#()::OD;\n"
+      "  localparam int A6 = O#(bit [2:0])::OD;\n"
+      "  localparam int A7 = O#(logic [3:0], 6)::OU;\n"
+      "  localparam int A8 = O#()::OU;\n"
+      "  localparam int A9 = O#()::I::IT;\n"
+      "  localparam int A10 = O#(logic [K:0])::OT;\n"
+      "  localparam int A11 = O#()::OV;\n"
+      "  localparam int A12 = O#(bit [5:0])::OV;\n"
+      "  localparam int A13 = O#()::OP;\n"
+      "  localparam int A14 = O#(bit [2:0])::OP;\n"
+      "  localparam int P1 = P#()::PX;\n"
+      "  localparam int P2 = P#(.T(bit [1:0]))::PX;\n"
+      "  localparam int Q1 = Q#()::QD;\n"
+      "  localparam int B1 = E#()::V;\n"
+      "  localparam int B2 = E#(bit [5:0])::V;\n"
+      "  localparam int B3 = E#(bit [5:0], 200)::V;\n"
+      "  localparam int B4 = E#(byte, 200)::V;\n"
+      "  localparam int B5 = E#(logic [K:0], 200)::V;\n"
+      "  localparam int B6 = E#(bit [K:0])::V;\n"
+      "  localparam int C1 = D#(100)::DL;\n"
+      "  localparam int C2 = D#(100)::BL;\n"
+      "  localparam int N1 = N#(bit [1:0])::X;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  for (const auto& [kName, kValue] :
+       std::initializer_list<std::pair<std::string_view, int64_t>>{
+           {"A1", 4},   {"A2", 36},  {"A3", 100},  {"A4", 4},   {"A5", 232},
+           {"A6", 40},  {"A7", 36},  {"A8", 4},    {"A9", 4},   {"A10", 36},
+           {"A11", 4},  {"A12", 36}, {"A13", 232}, {"A14", 40}, {"P1", 44},
+           {"P2", 44},  {"Q1", 44},  {"B1", 4},    {"B2", 36},  {"B3", 8},
+           {"B4", -56}, {"B5", 8},   {"B6", 36},   {"C1", 4},   {"C2", 5},
+           {"N1", 1}}) {
+    EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
+  }
 }
 
 TEST(ParameterizedScopeResolutionElaboration,

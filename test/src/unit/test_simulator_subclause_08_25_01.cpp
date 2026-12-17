@@ -678,6 +678,60 @@ TEST(ParameterizedScopeResolutionSim,
 }
 
 TEST(ParameterizedScopeResolutionSim,
+     AParameterThroughASpecializationTakesItsDeclaredType) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "typedef bit [7:0] T;\n"
+      "class O #(type T = logic [3:0], int W = 4, type U = logic [W-1:0],\n"
+      "          type V = T);\n"
+      "  localparam T OT = 100;\n"
+      "  localparam T [1:0] OD = 1000;\n"
+      "  localparam U OU = 100;\n"
+      "  localparam V OV = 100;\n"
+      "  typedef T [1:0] pair_t;\n"
+      "  localparam pair_t OP = 1000;\n"
+      "endclass\n"
+      "class P #(type X = T, type T = logic [3:0]);\n"
+      "  localparam X PX = 300;\n"
+      "endclass\n"
+      "class E #(type T = logic [3:0], T V = 100);\n"
+      "endclass\n"
+      "class D #(logic [3:0] DL = 4'd0);\n"
+      "  localparam int BL = DL + 1;\n"
+      "endclass\n"
+      "class N #(type T);\n"
+      "  localparam T X = 5;\n"
+      "endclass\n"
+      "module m;\n"
+      "  localparam int K = 5;\n"
+      "  int r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14;\n"
+      "  int r15, r16, r17, r18, r19, r20, r21, r22, r23, r24;\n"
+      "  initial begin\n"
+      "    r1 = O#()::OT; r2 = O#(bit [5:0])::OT; r3 = O#(byte)::OT;\n"
+      "    r4 = O#(.T(bit [2:0]))::OT; r5 = O#()::OD;\n"
+      "    r6 = O#(bit [2:0])::OD; r7 = O#(logic [3:0], 6)::OU;\n"
+      "    r8 = O#()::OU; r9 = O#()::OV; r10 = O#(bit [5:0])::OV;\n"
+      "    r11 = O#()::OP; r12 = O#(bit [2:0])::OP; r13 = P#()::PX;\n"
+      "    r14 = P#(.T(bit [1:0]))::PX; r15 = E#()::V;\n"
+      "    r16 = E#(bit [5:0])::V; r17 = E#(bit [5:0], 200)::V;\n"
+      "    r18 = E#(byte, 200)::V + 100; r19 = D#(100)::DL;\n"
+      "    r20 = D#(100)::BL; r21 = N#(bit [1:0])::X;\n"
+      "    r22 = O#(logic [K:0])::OT; r23 = E#(logic [K:0], 200)::V;\n"
+      "    r24 = E#(bit [K:0])::V;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  LowerRunAndCheck(
+      f, design,
+      {{"r1", 4u},    {"r2", 36u},  {"r3", 100u}, {"r4", 4u},   {"r5", 232u},
+       {"r6", 40u},   {"r7", 36u},  {"r8", 4u},   {"r9", 4u},   {"r10", 36u},
+       {"r11", 232u}, {"r12", 40u}, {"r13", 44u}, {"r14", 44u}, {"r15", 4u},
+       {"r16", 36u},  {"r17", 8u},  {"r18", 44u}, {"r19", 4u},  {"r20", 5u},
+       {"r21", 1u},   {"r22", 36u}, {"r23", 8u},  {"r24", 36u}});
+}
+
+TEST(ParameterizedScopeResolutionSim,
      DISABLED_SpecializationParameterWithoutDefaultIsAConstantEverywhere) {
   SimFixture f;
   auto* design = ElaborateSrc(

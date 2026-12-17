@@ -167,6 +167,22 @@ DataType InClassScope(const DataType& type, const ClassDecl& cls) {
   return InClassScope(type, cls, cls.name);
 }
 
+DataType WithElementType(const DataType& declared, const DataType& element) {
+  if (declared.packed_dim_left == nullptr) return element;
+  DataType merged = element;
+  merged.packed_dim_left = declared.packed_dim_left;
+  merged.packed_dim_right = declared.packed_dim_right;
+  merged.extra_packed_dims = declared.extra_packed_dims;
+  if (element.packed_dim_left != nullptr)
+    merged.extra_packed_dims.emplace_back(element.packed_dim_left,
+                                          element.packed_dim_right);
+  merged.extra_packed_dims.insert(merged.extra_packed_dims.end(),
+                                  element.extra_packed_dims.begin(),
+                                  element.extra_packed_dims.end());
+  merged.is_signed = declared.is_signed;
+  return merged;
+}
+
 static void ScopeTypedefName(std::string_view type_name,
                              std::string_view& scope_name,
                              const TypedefScopes& scopes) {

@@ -259,6 +259,19 @@ std::optional<ConstVal> FoldDeclaredParamWhole(const Expr* expr,
                                                const DataType& type,
                                                const ScopeMap& scope);
 
+struct ParamTypeShape {
+  uint32_t width = 0;
+  bool is_signed = false;
+  bool two_state = false;
+  bool holds_real = false;
+};
+
+ParamTypeShape ShapeOfParamType(const DataType& type, const ScopeMap& scope);
+
+std::optional<ConstVal> FoldInParamShape(const Expr* expr,
+                                         const ParamTypeShape& shape,
+                                         const ScopeMap& scope);
+
 std::optional<ConstVal> ConstEvalAggregatePart(const Expr* expr,
                                                const ScopeMap& scope);
 

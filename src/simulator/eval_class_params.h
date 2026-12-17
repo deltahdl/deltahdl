@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -49,7 +50,16 @@ class ClassParamSizer {
   const DataType* TypeParamType(std::string_view name) const;
 
  private:
-  const DataType* BoundType(const DataType* type) const;
+  DataType BoundType(const DataType& type, std::string_view name) const;
+
+  std::optional<DataType> Bound(const DataType& type, size_t param_limit,
+                                size_t member_limit) const;
+
+  std::optional<DataType> TypeParamBound(size_t i) const;
+
+  std::optional<DataType> ElementBound(std::string_view name,
+                                       size_t param_limit,
+                                       size_t member_limit) const;
 
   Logic4Vec TypedValue(std::string_view name, const DataType& type,
                        const Expr* expr, SimContext& ctx, Arena& arena);

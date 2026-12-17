@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -143,26 +144,75 @@ static bool DeclaredSigning(const DataType& written, const DataType& scoped,
   return DeclaredTypeIsSigned(scoped, ctx);
 }
 
-static bool NamesATypeAlone(const DataType* type) {
-  return type != nullptr && type->kind == DataTypeKind::kNamed &&
-         type->scope_name.empty() && type->packed_dim_left == nullptr;
-}
-
 Logic4Vec ClassParamSizer::Value(std::string_view name, const DataType* type,
                                  const Expr* expr, SimContext& ctx,
                                  Arena& arena) {
-  Logic4Vec val = type == nullptr
-                      ? ParamValueOfType(DataType(), expr, 0, ctx, arena)
-                      : TypedValue(name, *BoundType(type), expr, ctx, arena);
+  Logic4Vec val =
+      type == nullptr
+          ? ParamValueOfType(DataType(), expr, 0, ctx, arena)
+          : TypedValue(name, BoundType(*type, name), expr, ctx, arena);
   if (!name.empty() && !val.is_real)
     scope_[name] = static_cast<int64_t>(val.ToUint64());
   return val;
 }
 
-const DataType* ClassParamSizer::BoundType(const DataType* type) const {
-  if (!NamesATypeAlone(type)) return type;
-  const DataType* bound = TypeParamType(type->type_name);
-  return bound != nullptr ? bound : type;
+DataType ClassParamSizer::BoundType(const DataType& type,
+                                    std::string_view name) const {
+  if (decl_ == nullptr) return type;
+  const auto& params = decl_->params;
+  const auto& members = decl_->members;
+  const auto kParam = std::ranges::find_if(
+      params, [name](const auto& param) { return param.first == name; });
+  const auto kMember = std::ranges::find_if(
+      members, [name](const ClassMember* m) { return m->name == name; });
+  const bool kInHeader = kParam != params.end();
+  const auto kParamLimit =
+      static_cast<size_t>(kInHeader ? kParam - params.begin() : params.size());
+  const auto kMemberLimit =
+      static_cast<size_t>(kInHeader ? 0 : kMember - members.begin());
+  return Bound(type, kParamLimit, kMemberLimit).value_or(type);
+}
+
+std::optional<DataType> ClassParamSizer::Bound(const DataType& type,
+                                               size_t param_limit,
+                                               size_t member_limit) const {
+  if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty())
+    return std::nullopt;
+  std::optional<DataType> element =
+      ElementBound(type.type_name, param_limit, member_limit);
+  if (!element) return std::nullopt;
+  return WithElementType(type, *element);
+}
+
+std::optional<DataType> ClassParamSizer::TypeParamBound(size_t i) const {
+  std::string_view name = decl_->params[i].first;
+  const DataType* written = type_actuals_ == nullptr
+                                ? nullptr
+                                : ActualForParam(*type_actuals_, i, name);
+  if (written != nullptr) {
+    if (written->kind == DataTypeKind::kImplicit) return std::nullopt;
+    return *written;
+  }
+  const DataType& fallback = decl_->param_types[i];
+  if (fallback.kind == DataTypeKind::kImplicit &&
+      fallback.type_ref_expr == nullptr)
+    return std::nullopt;
+  return Bound(fallback, i, 0).value_or(fallback);
+}
+
+std::optional<DataType> ClassParamSizer::ElementBound(
+    std::string_view name, size_t param_limit, size_t member_limit) const {
+  for (size_t i = 0; i < param_limit; ++i) {
+    if (decl_->params[i].first == name &&
+        decl_->type_param_names.count(name) != 0)
+      return TypeParamBound(i);
+  }
+  for (size_t k = 0; k < member_limit; ++k) {
+    const ClassMember* m = decl_->members[k];
+    if (m->kind == ClassMemberKind::kTypedef && m->name == name)
+      return Bound(m->typedef_item->typedef_type, decl_->params.size(), k);
+  }
+  return std::nullopt;
 }
 
 Logic4Vec ClassParamSizer::TypedValue(std::string_view name,
@@ -515,6 +565,7 @@ void FoldClassBodyParams(ClassParamSizer sizer,
     }
     const Logic4Vec* value = storage.header(pname);
     if (value == nullptr) continue;
+    sizer.Record(i, *value);
     BindParamLocal({pname, ParamType(decl, i), PortParamDims(*decl, pname)},
                    *value, storage.sized, ctx, arena);
   }

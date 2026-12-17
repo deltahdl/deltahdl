@@ -12,8 +12,10 @@
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_parameter_values.h"
+#include "elaborator/type_spelled_by.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_type.h"
 
 namespace delta {
@@ -93,7 +95,6 @@ static const Expr* WrittenParamActual(const Expr& base, const ClassDecl& cls,
 static std::optional<ConstVal> FoldClassParamDefault(const Expr* pexpr,
                                                      const DataType& type,
                                                      const ScopeMap& values) {
-  if (pexpr == nullptr) return std::nullopt;
   auto v = FoldParamValueRoundingReal(pexpr, type, values);
   if (!v) return std::nullopt;
   return ConstVal{*v, 32, true};
@@ -124,13 +125,9 @@ static SpecializationArg Answer(const SpecializationArg& arg) {
   return {};
 }
 
-static SpecializationArg HeaderParamArg(const Expr* actual,
-                                        const ClassDecl* decl, size_t i,
-                                        const ScopeMap& scope,
-                                        const ScopeMap& values) {
-  if (actual != nullptr) return {true, ConstEvalFull(actual, scope)};
-  return {false, FoldClassParamDefault(decl->params[i].second,
-                                       decl->param_types[i], values)};
+static bool HeldInShape(const DataType& declared, const ParamTypeShape& shape) {
+  return !TakesItsTypeFromItsValue(declared) && shape.width != 0 &&
+         !shape.holds_real;
 }
 
 struct SpecializedTarget {
@@ -170,10 +167,17 @@ class SpecializationWalk {
     std::string_view target = expr_->rhs->text;
     for (size_t i = 0; i < decl_->params.size(); ++i) {
       std::string_view pname = decl_->params[i].first;
-      if (decl_->type_param_names.count(pname) != 0) continue;
       const Expr* actual = WrittenParamActual(*expr_->lhs, *decl_, i);
-      SpecializationArg arg = HeaderParamArg(actual, decl_, i, scope_, values_);
       const DataType& type = decl_->param_types[i];
+      if (decl_->type_param_names.count(pname) != 0) {
+        BindTypeParam(pname, actual, type);
+        continue;
+      }
+      SpecializationArg arg =
+          actual != nullptr
+              ? SpecializationArg{true, FoldWritten(*actual, type)}
+              : SpecializationArg{false,
+                                  FoldDefault(decl_->params[i].second, type)};
       BoundSource from =
           actual != nullptr
               ? BoundSource{actual, &type, scope_}
@@ -183,10 +187,12 @@ class SpecializationWalk {
                                  from.source_scope};
       Take(pname, arg.value, from);
     }
-    for (const auto* m : decl_->members) {
+    for (size_t k = 0; k < decl_->members.size(); ++k) {
+      const ClassMember* m = decl_->members[k];
       if (m->kind != ClassMemberKind::kProperty || !m->is_param) continue;
+      seen_ = k;
       DataType type = InClassScope(m->data_type, *decl_);
-      auto v = FoldClassParamDefault(m->init_expr, type, values_);
+      auto v = FoldDefault(m->init_expr, type);
       if (m->name == target)
         return SpecializedTarget{Answer({false, v}), m->init_expr,
                                  std::move(type), values_};
@@ -204,10 +210,79 @@ class SpecializationWalk {
     Bind(values_, name, v, from);
   }
 
+  void BindTypeParam(std::string_view name, const Expr* actual,
+                     const DataType& fallback) {
+    shapes_.insert_or_assign(
+        name, actual != nullptr
+                  ? ShapeOfParamType(TypeSpelledBy(actual), scope_)
+                  : ShapeOf(fallback));
+  }
+
+  std::optional<size_t> OwnTypedefBefore(const DataType& declared,
+                                         size_t limit) const {
+    if (declared.scope_name != decl_->name) return std::nullopt;
+    for (size_t k = 0; k < limit; ++k) {
+      const ClassMember* m = decl_->members[k];
+      if (m->kind == ClassMemberKind::kTypedef && m->name == declared.type_name)
+        return k;
+    }
+    return std::nullopt;
+  }
+
+  std::optional<ParamTypeShape> BoundElement(const DataType& declared,
+                                             size_t limit) const {
+    if (declared.kind != DataTypeKind::kNamed) return std::nullopt;
+    if (declared.scope_name.empty()) {
+      auto bound = shapes_.find(declared.type_name);
+      if (bound == shapes_.end()) return std::nullopt;
+      return bound->second;
+    }
+    std::optional<size_t> own = OwnTypedefBefore(declared, limit);
+    if (!own) return std::nullopt;
+    return BoundShape(
+        InClassScope(decl_->members[*own]->typedef_item->typedef_type, *decl_),
+        *own);
+  }
+
+  std::optional<ParamTypeShape> BoundShape(const DataType& declared,
+                                           size_t limit) const {
+    std::optional<ParamTypeShape> element = BoundElement(declared, limit);
+    if (!element || declared.packed_dim_left == nullptr) return element;
+    return ParamTypeShape{
+        .width = element->width * PackedDimProduct(declared, values_),
+        .is_signed = declared.is_signed,
+        .two_state = element->two_state,
+        .holds_real = false};
+  }
+
+  ParamTypeShape ShapeOf(const DataType& declared) const {
+    if (std::optional<ParamTypeShape> bound = BoundShape(declared, seen_))
+      return *bound;
+    return ShapeOfParamType(declared, values_);
+  }
+
+  std::optional<ConstVal> FoldWritten(const Expr& actual,
+                                      const DataType& declared) const {
+    const ParamTypeShape kShape = ShapeOf(declared);
+    if (!HeldInShape(declared, kShape)) return ConstEvalFull(&actual, scope_);
+    return FoldInParamShape(&actual, kShape, scope_);
+  }
+
+  std::optional<ConstVal> FoldDefault(const Expr* value,
+                                      const DataType& declared) const {
+    if (value == nullptr) return std::nullopt;
+    const ParamTypeShape kShape = ShapeOf(declared);
+    if (!HeldInShape(declared, kShape))
+      return FoldClassParamDefault(value, declared, values_);
+    return FoldInParamShape(value, kShape, values_);
+  }
+
   const Expr* expr_;
   const ClassDecl* decl_;
   const ScopeMap& scope_;
   ScopeMap values_;
+  size_t seen_ = 0;
+  std::unordered_map<std::string_view, ParamTypeShape> shapes_;
 };
 
 SpecializationArg ConstEvalSpecializedClassParam(const Expr* expr,

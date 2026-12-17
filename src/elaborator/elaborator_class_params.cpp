@@ -46,18 +46,76 @@ struct ClassParamRegistration {
   const CompilationUnit* unit = nullptr;
 };
 
+static std::optional<size_t> TypeParamBefore(const ClassDecl& cls,
+                                             std::string_view name,
+                                             size_t limit) {
+  if (!cls.type_param_names.contains(name)) return std::nullopt;
+  const auto kEnd = cls.params.begin() + static_cast<std::ptrdiff_t>(limit);
+  const auto kAt =
+      std::find_if(cls.params.begin(), kEnd,
+                   [name](const auto& param) { return param.first == name; });
+  if (kAt == kEnd) return std::nullopt;
+  return static_cast<size_t>(kAt - cls.params.begin());
+}
+
 static DataType InOuterScopes(const DataType& type,
-                              const ClassParamRegistration& reg) {
-  if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty() ||
-      reg.cls->type_param_names.contains(type.type_name))
+                              const ClassParamRegistration& reg, size_t limit);
+
+static DataType BoundToDefault(const DataType& type,
+                               const ClassParamRegistration& at, size_t i) {
+  const DataType& fallback = at.cls->param_types[i];
+  if (fallback.kind == DataTypeKind::kImplicit &&
+      fallback.type_ref_expr == nullptr)
     return type;
+  return WithElementType(type, InOuterScopes(fallback, at, i));
+}
+
+static DataType InOuterScopes(const DataType& type,
+                              const ClassParamRegistration& reg, size_t limit) {
+  if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty())
+    return type;
+  if (std::optional<size_t> own =
+          TypeParamBefore(*reg.cls, type.type_name, limit))
+    return BoundToDefault(type, reg, *own);
   for (const ClassParamRegistration* outer = reg.outer; outer != nullptr;
        outer = outer->outer) {
-    if (outer->cls->type_param_names.contains(type.type_name)) return type;
+    if (std::optional<size_t> index = TypeParamBefore(
+            *outer->cls, type.type_name, outer->cls->params.size()))
+      return BoundToDefault(type, *outer, *index);
     DataType scoped = InClassScope(type, *outer->cls, outer->type_scope);
     if (!scoped.scope_name.empty()) return scoped;
   }
   return reg.unit != nullptr ? InUnitScope(type, *reg.unit) : type;
+}
+
+static DataType InOuterScopes(const DataType& type,
+                              const ClassParamRegistration& reg) {
+  return InOuterScopes(type, reg, reg.cls->params.size());
+}
+
+static std::optional<size_t> OwnTypedefBefore(const DataType& type,
+                                              const ClassParamRegistration& reg,
+                                              size_t limit) {
+  if (type.kind != DataTypeKind::kNamed || type.scope_name != reg.type_scope)
+    return std::nullopt;
+  for (size_t k = 0; k < limit; ++k) {
+    const ClassMember* m = reg.cls->members[k];
+    if (m->kind == ClassMemberKind::kTypedef && m->name == type.type_name)
+      return k;
+  }
+  return std::nullopt;
+}
+
+static DataType ThroughOwnTypedefs(const DataType& type,
+                                   const ClassParamRegistration& reg,
+                                   size_t limit) {
+  std::optional<size_t> own = OwnTypedefBefore(type, reg, limit);
+  if (!own) return InOuterScopes(type, reg);
+  const DataType kAliased =
+      InClassScope(reg.cls->members[*own]->typedef_item->typedef_type, *reg.cls,
+                   reg.type_scope);
+  if (kAliased.kind != DataTypeKind::kNamed) return type;
+  return WithElementType(type, ThroughOwnTypedefs(kAliased, reg, *own));
 }
 
 static bool IsNullLiteral(const Expr* e) {
@@ -148,10 +206,11 @@ static void RegisterOneClassParams(ClassParamRegistration& reg) {
     RecordClassParam(kPname, kPexpr, InOuterScopes(types.at(i), reg),
                      PortParamDims(*reg.cls, kPname), reg);
   }
-  for (const auto* m : reg.cls->members) {
+  for (size_t k = 0; k < reg.cls->members.size(); ++k) {
+    const ClassMember* m = reg.cls->members[k];
     if (m->kind != ClassMemberKind::kProperty || !m->is_param) continue;
-    DataType type = InOuterScopes(
-        InClassScope(m->data_type, *reg.cls, reg.type_scope), reg);
+    DataType type = ThroughOwnTypedefs(
+        InClassScope(m->data_type, *reg.cls, reg.type_scope), reg, k);
     RecordClassParam(m->name, m->init_expr, type, m->unpacked_dims, reg);
   }
 }

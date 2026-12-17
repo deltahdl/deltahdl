@@ -169,6 +169,42 @@ std::vector<DataType> SpelledActuals(const ClassDecl* decl,
 
 }  // namespace
 
+static Expr* BoundLiteral(int64_t value, Arena& arena) {
+  auto* literal = arena.Create<Expr>();
+  literal->kind = ExprKind::kIntegerLiteral;
+  literal->int_val = value < 0 ? 0 - static_cast<uint64_t>(value)
+                               : static_cast<uint64_t>(value);
+  literal->text = *arena.Create<std::string>(std::to_string(literal->int_val));
+  if (value >= 0) return literal;
+  auto* negated = arena.Create<Expr>();
+  negated->kind = ExprKind::kUnary;
+  negated->op = TokenKind::kMinus;
+  negated->lhs = literal;
+  return negated;
+}
+
+static Expr* WrittenBound(Expr* bound, SimContext& ctx, Arena& arena) {
+  if (bound == nullptr || bound->kind == ExprKind::kIntegerLiteral)
+    return bound;
+  const Logic4Vec kValue = EvalExpr(bound, ctx, arena);
+  if (!kValue.IsKnown()) return bound;
+  return BoundLiteral(SelectBoundValue(kValue), arena);
+}
+
+std::vector<DataType> WithWrittenBoundsFolded(
+    const std::vector<DataType>& actuals, SimContext& ctx, Arena& arena) {
+  std::vector<DataType> folded = actuals;
+  for (DataType& actual : folded) {
+    actual.packed_dim_left = WrittenBound(actual.packed_dim_left, ctx, arena);
+    actual.packed_dim_right = WrittenBound(actual.packed_dim_right, ctx, arena);
+    for (auto& [left, right] : actual.extra_packed_dims) {
+      left = WrittenBound(left, ctx, arena);
+      right = WrittenBound(right, ctx, arena);
+    }
+  }
+  return folded;
+}
+
 const DataType* RunningTypeActual(std::string_view name, SimContext& ctx) {
   const ClassTypeInfo* running = ctx.CurrentMethodClass();
   if (running == nullptr || running->decl == nullptr ||
@@ -269,13 +305,18 @@ namespace {
 
 using ParamValues = std::vector<std::pair<std::string_view, Logic4Vec>>;
 
+struct WrittenActuals {
+  const std::vector<DataType>* spelled = nullptr;
+  const std::vector<DataType>* sized = nullptr;
+};
+
 std::string SpecializationKey(const ClassTypeInfo* generic,
-                              const std::vector<DataType>& spelled,
-                              SimContext& ctx, Arena& arena,
-                              ParamValues& values) {
+                              const WrittenActuals& written, SimContext& ctx,
+                              Arena& arena, ParamValues& values) {
   const ClassDecl* decl = generic->decl;
+  const std::vector<DataType>& spelled = *written.spelled;
   ClassParamSizer sizer(decl);
-  sizer.UseTypeActuals(&spelled);
+  sizer.UseTypeActuals(written.sized);
   std::string key(generic->name);
   key += "#(";
   for (size_t i = 0; i < decl->params.size(); ++i) {
@@ -594,6 +635,7 @@ namespace {
 
 struct MadeActuals {
   const std::vector<DataType>* spelled = nullptr;
+  const std::vector<DataType>* sized = nullptr;
   const ParamValues* values = nullptr;
 };
 
@@ -621,7 +663,7 @@ static ClassTypeInfo* MakeSpecialization(ClassTypeInfo* generic,
   SizeBaseTypedefProperties(spec, ctx);
   OwnVTableEntries(spec);
   ClassParamSizer body_sizer(generic->decl, generic->name);
-  body_sizer.UseTypeActuals(spec->param_actuals);
+  body_sizer.UseTypeActuals(arena.Create<std::vector<DataType>>(*made.sized));
   FoldClassBodyParams(body_sizer, ClassStaticStorage(spec), ctx, arena);
   ctx.RegisterClassType(spec->name, spec);
   RegisterClassScopeTypedefAliases(spec, ctx, arena);
@@ -635,10 +677,15 @@ ClassTypeInfo* SpecializationOf(ClassTypeInfo* generic,
   if (generic == nullptr || generic->decl == nullptr || actuals.empty())
     return generic;
   std::vector<DataType> spelled = SpelledActuals(generic->decl, actuals);
+  const std::vector<DataType> kFolded =
+      WithWrittenBoundsFolded(spelled, ctx, arena);
   ParamValues values;
-  std::string key = SpecializationKey(generic, spelled, ctx, arena, values);
+  std::string key = SpecializationKey(
+      generic, {.spelled = &spelled, .sized = &kFolded}, ctx, arena, values);
   ParamValues default_values;
-  if (key == SpecializationKey(generic, {}, ctx, arena, default_values))
+  const std::vector<DataType> kNone;
+  if (key == SpecializationKey(generic, {.spelled = &kNone, .sized = &kNone},
+                               ctx, arena, default_values))
     return generic;
   const std::string kOuter =
       ctx.SetClassInstanceScope(std::string(generic->instance_scope));
@@ -646,8 +693,10 @@ ClassTypeInfo* SpecializationOf(ClassTypeInfo* generic,
                             ? ctx.FindClassType(key)
                             : ctx.ExactClassType(key);
   if (spec == nullptr) {
-    spec = MakeSpecialization(generic, std::move(key), {&spelled, &values}, ctx,
-                              arena);
+    spec = MakeSpecialization(
+        generic, std::move(key),
+        {.spelled = &spelled, .sized = &kFolded, .values = &values}, ctx,
+        arena);
   }
   ctx.SetClassInstanceScope(kOuter);
   return spec;

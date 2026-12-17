@@ -448,8 +448,12 @@ static Logic4Vec SizedSpecializationActual(const Expr& access,
                                            Arena& arena) {
   const Expr& base = *access.lhs;
   ClassParamSizer sizer(&decl);
-  if (const ClassTypeInfo* spec = ScopeNamedSpecialization(&base, ctx, arena))
-    sizer.UseTypeActuals(spec->param_actuals);
+  std::vector<DataType> folded;
+  if (const ClassTypeInfo* spec = ScopeNamedSpecialization(&base, ctx, arena);
+      spec != nullptr && spec->param_actuals != nullptr) {
+    folded = WithWrittenBoundsFolded(*spec->param_actuals, ctx, arena);
+    sizer.UseTypeActuals(&folded);
+  }
   size_t pos = ValueParamPosition(decl, access.rhs->text);
   for (size_t i = 0; i < pos; ++i) {
     std::string_view earlier = decl.params[i].first;

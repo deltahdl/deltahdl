@@ -129,6 +129,8 @@ DataType EnumBaseType(const DataType& enumeration);
 
 DataType InClassScope(const DataType& type, const ClassDecl& cls);
 
+DataType WithElementType(const DataType& declared, const DataType& element);
+
 DataType InClassScope(const DataType& type, const ClassDecl& cls,
                       std::string_view scope);
 
