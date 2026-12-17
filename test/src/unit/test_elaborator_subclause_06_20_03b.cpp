@@ -396,6 +396,45 @@ TEST(
       {8, 9, 10, 15, 16, 17, 19, 20, 26, 27, 28, 34, 35, 36, 37, 47, 48, 49});
 }
 
+TEST(TypeParameterElab,
+     IndexTypeSelectedThroughATypeParamOutsideTheThreePlacesIsRestricted) {
+  ElabFixture f;
+  Elaborate(
+      "class K; typedef int idx_t; localparam int N = 3; endclass\n"
+      "class P #(type C = K);\n"
+      "  int pa [C::idx_t];\n"
+      "  typedef int pt_t [C::idx_t];\n"
+      "  int pn [C::N];\n"
+      "endclass\n"
+      "module mp #(type T = K) (input var int pp [T::idx_t]);\n"
+      "endmodule\n"
+      "module top #(type T = K);\n"
+      "  int a [T::idx_t];\n"
+      "  int n [T::N];\n"
+      "  typedef int ta_t [T::idx_t];\n"
+      "  ta_t ta;\n"
+      "  function automatic int g(int fa [T::idx_t]); return 0; endfunction\n"
+      "  task automatic tk(int ka [T::idx_t]); endtask\n"
+      "  initial begin\n"
+      "    int bl [T::idx_t];\n"
+      "  end\n"
+      "  struct { int sm [T::idx_t]; } s;\n"
+      "  typedef struct { int tm [T::idx_t]; } st_t;\n"
+      "  int b [type(T::idx_t)];\n"
+      "  int k [K::idx_t];\n"
+      "  localparam type LT = T::idx_t;\n"
+      "  int lt [LT];\n"
+      "  int m [2][T::idx_t];\n"
+      "  if (1) begin : gb\n"
+      "    int gv [T::idx_t];\n"
+      "  end\n"
+      "  mp u_p();\n"
+      "endmodule\n",
+      f);
+  ExpectReportedOnlyOn(f, kRestricted, {3, 7, 10, 14, 15, 17, 19, 25, 27},
+                       {4, 5, 11, 12, 13, 20, 21, 22, 23, 24});
+}
+
 TEST(TypeParameterElab, ClassBoundPrefixInTheThreePlacesIsAccepted) {
   ElabFixture f;
   Elaborate(

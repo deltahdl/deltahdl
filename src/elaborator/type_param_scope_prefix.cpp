@@ -314,6 +314,13 @@ void JudgeTypeOperand(const Expr* e, const LocalTypeNames& locals,
   }
 }
 
+void JudgeUnpackedDims(const std::vector<Expr*>& dims,
+                       const LocalTypeNames& locals, const PrefixWalk& walk) {
+  for (const Expr* dim : dims) {
+    if (dim != nullptr) JudgeTypeOperand(dim, locals, walk);
+  }
+}
+
 void JudgeSelection(const Expr* e, const LocalTypeNames& locals,
                     const PrefixWalk& walk) {
   const Expr* scope = e->lhs;
@@ -436,6 +443,7 @@ void JudgeDeclaredType(const DataType& type, SourceLoc loc,
     if (NamesTypeParam(member.scope_name, locals, walk))
       EmitPrefixRestricted(member.scope_name, loc, walk.diag);
     JudgeArguments(member.type_params, loc, locals, walk, true);
+    JudgeUnpackedDims(member.unpacked_dims, locals, walk);
   }
 }
 
@@ -475,8 +483,10 @@ void DeclareTypeName(const ModuleItem& item, bool is_param,
 void JudgeSubroutineHeader(const ModuleItem& item, const LocalTypeNames& locals,
                            const PrefixWalk& walk) {
   JudgeDeclaredType(item.return_type, item.loc, locals, walk);
-  for (const FunctionArg& arg : item.func_args)
+  for (const FunctionArg& arg : item.func_args) {
     JudgeDeclaredType(arg.data_type, item.loc, locals, walk);
+    JudgeUnpackedDims(arg.unpacked_dims, locals, walk);
+  }
 }
 
 bool DeclaresData(const ModuleItem& item) {
@@ -489,6 +499,7 @@ void JudgeItemSelections(const ModuleItem& item, const LocalTypeNames& locals,
                          const PrefixWalk& walk) {
   if (DeclaresData(item)) {
     JudgeDeclaredType(item.data_type, item.loc, locals, walk);
+    JudgeUnpackedDims(item.unpacked_dims, locals, walk);
     JudgeExpr(item.init_expr, locals, walk);
   } else if (item.kind == ModuleItemKind::kContAssign) {
     JudgeExpr(item.assign_lhs, locals, walk);
@@ -513,6 +524,7 @@ void WalkStmt(Stmt* s, LocalTypeNames& locals, const PrefixWalk& walk) {
   } else if (s->kind == StmtKind::kVarDecl) {
     JudgeTypeRef(s->var_decl_type, s->range.start, locals, walk);
     JudgeDeclaredType(s->var_decl_type, s->range.start, locals, walk);
+    JudgeUnpackedDims(s->var_unpacked_dims, locals, walk);
   }
   ForEachChildExpr(s, [&](const Expr* e) { JudgeExpr(e, locals, walk); });
   LocalTypeNames inner = locals;
@@ -592,6 +604,7 @@ void WalkClassMember(const ClassMember& m, const LocalTypeNames& locals,
     JudgeTypeName(m.typedef_item->typedef_type, m.loc, locals, walk);
   } else if (m.kind == ClassMemberKind::kProperty && !m.is_param) {
     JudgeDeclaredType(m.data_type, m.loc, locals, walk);
+    JudgeUnpackedDims(m.unpacked_dims, locals, walk);
     JudgeTypeRef(m.data_type, m.loc, locals, walk);
     JudgeExpr(m.init_expr, locals, walk);
   } else if (m.kind == ClassMemberKind::kConstraint) {
@@ -650,8 +663,10 @@ void ReportPortTypeParamErrors(const ModuleDecl& decl,
                                const TypeParamRestrictionScope& restriction,
                                DiagEngine& diag) {
   const PrefixWalk kWalk{&scope, restriction, diag};
-  for (const PortDecl& port : decl.ports)
+  for (const PortDecl& port : decl.ports) {
     JudgeDeclaredType(port.data_type, port.loc, {}, kWalk);
+    JudgeUnpackedDims(port.unpacked_dims, {}, kWalk);
+  }
   for (size_t i = 0; i < decl.param_types.size(); ++i) {
     const DataType& written = decl.param_types[i];
     std::string_view name = decl.params[i].first;
