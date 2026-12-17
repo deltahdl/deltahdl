@@ -441,4 +441,29 @@ TEST(AssignmentPatternFormat, ASliceOfAnElementQueuePrintsAsAPattern) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(AssignmentPatternFormat,
+     AnAssociativeArrayPropertyPrintsItsEntriesThroughAHandle) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class C;\n"
+                 "    int aa [string];\n"
+                 "    int ai [int];\n"
+                 "    static int sa [int];\n"
+                 "  endclass\n"
+                 "  C c;\n"
+                 "  initial begin\n"
+                 "    c = new;\n"
+                 "    c.aa[\"k\"] = 7;\n"
+                 "    c.aa[\"a\"] = 1;\n"
+                 "    c.ai[9] = 1;\n"
+                 "    c.ai[3] = 5;\n"
+                 "    C::sa[2] = 4;\n"
+                 "    $display(\"%p %p %p %p\", c.aa, c.ai, C::sa, c.sa);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "'{\"a\":1, \"k\":7} '{3:5, 9:1} '{2:4} '{2:4}\n");
+}
+
 }  // namespace

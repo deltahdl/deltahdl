@@ -13,6 +13,7 @@
 #include "simulator/assoc_index.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_array.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_class_array.h"
@@ -406,11 +407,9 @@ static std::optional<std::string> BuildFormatPSubarray(const Expr* arg,
   return BuildFormatPFixedSubarray(arg, ctx, arena);
 }
 
-static std::optional<std::string> BuildFormatPAssoc(std::string_view name,
-                                                    SimContext& ctx) {
-  AssocArrayObject* aa = ctx.FindAssocArray(name);
-  if (aa == nullptr) return std::nullopt;
-  ElementTypeForP type = ElementTypeOfName(name, ctx);
+static std::string FormatAssocForP(const AssocArrayObject* aa,
+                                   const ElementTypeForP& type,
+                                   SimContext& ctx) {
   auto value_of = [&](const auto& queues, const auto& key, const Logic4Vec& v) {
     if (!aa->elements_are_queues)
       return FormatAggElemForP(v, type.kind, type.types.st, type.types.et, ctx);
@@ -436,6 +435,13 @@ static std::optional<std::string> BuildFormatPAssoc(std::string_view name,
   }
   out += '}';
   return out;
+}
+
+static std::optional<std::string> BuildFormatPAssoc(std::string_view name,
+                                                    SimContext& ctx) {
+  AssocArrayObject* aa = ctx.FindAssocArray(name);
+  if (aa == nullptr) return std::nullopt;
+  return FormatAssocForP(aa, ElementTypeOfName(name, ctx), ctx);
 }
 
 static std::optional<std::string> BuildFormatPClassHandle(std::string_view name,
@@ -669,6 +675,8 @@ static std::optional<std::string> BuildFormatPClassArray(const Expr* arg,
                                                          Arena& arena) {
   if (arg->kind != ExprKind::kMemberAccess || !IsCallFreeHandlePath(arg->lhs))
     return std::nullopt;
+  if (const AssocArrayObject* aa = FindAssocArrayOfBase(arg, ctx, arena))
+    return FormatAssocForP(aa, {}, ctx);
   if (const QueueObject* q = FindQueueOfBase(arg, ctx, arena))
     return FormatQueueForP(q, {}, ctx);
   ClassArrayRef ref;
