@@ -395,6 +395,7 @@ static bool CollectSubarrayLeaves(const Expr* item, SimContext& ctx,
 
 bool CollectArrayItemElements(const Expr* item, SimContext& ctx, Arena& arena,
                               std::vector<Logic4Vec>& out) {
+  if (CollectPoppedArray(item, ctx, arena, out)) return true;
   if (CollectNamedArrayElements(item, ctx, arena, out)) return true;
   if (item->kind == ExprKind::kSelect &&
       (CollectUnpackedSliceElements(item, ctx, arena, out) ||
@@ -834,14 +835,19 @@ static bool CollectSliceOrCastElements(const Expr* expr, SimContext& ctx,
          CollectUnboundedCastElements(expr, ctx, arena, out);
 }
 
+static bool CollectElementQueueItem(const Expr* expr, SimContext& ctx,
+                                    Arena& arena, std::vector<Logic4Vec>& out) {
+  if (CollectPoppedArray(expr, ctx, arena, out)) return true;
+  const QueueObject* element = ElementQueueOfSelect(expr, ctx, arena, false);
+  if (element == nullptr) return false;
+  out.insert(out.end(), element->elements.begin(), element->elements.end());
+  return true;
+}
+
 static void CollectQueueItem(const Expr* expr, SimContext& ctx, Arena& arena,
                              std::vector<Logic4Vec>& out) {
   if (CollectFromQueueSlice(expr, ctx, arena, out)) return;
-  if (const QueueObject* element =
-          ElementQueueOfSelect(expr, ctx, arena, false)) {
-    out.insert(out.end(), element->elements.begin(), element->elements.end());
-    return;
-  }
+  if (CollectElementQueueItem(expr, ctx, arena, out)) return;
   if (CollectFromQueueElem(expr, ctx, arena, out)) return;
   if (const Expr* pattern = UnpackedArrayTypedPattern(expr, ctx)) {
     for (auto* item : pattern->elements)

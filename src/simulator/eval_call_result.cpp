@@ -404,6 +404,22 @@ void RecordReturnedVariableTag(const Expr* returned, SimContext& ctx) {
   if (!tag.empty()) reg.bodies.back().tag = std::string(tag);
 }
 
+void RecordPoppedElement(const QueueObject& popped) {
+  auto& reg = Register();
+  if (reg.evaluations == 0 || popped.elements_are_queues) return;
+  reg.completed.aggregate =
+      ReturnedAggregate{.elements = popped.elements,
+                        .elem_width = popped.elem_width,
+                        .lo = static_cast<uint32_t>(popped.index_lo),
+                        .is_descending = popped.index_descending,
+                        .is_4state = popped.is_4state,
+                        .elem_layout = nullptr,
+                        .dim_los = {},
+                        .dim_sizes = {},
+                        .dim_descending = {},
+                        .assoc = nullptr};
+}
+
 void RecordReturnedLayout(const StructTypeInfo* layout) {
   auto& reg = Register();
   if (reg.evaluations == 0) return;
@@ -865,9 +881,10 @@ bool TryCallResultArrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (kRow) return AssignCallResultTo(stmt, kRow, ctx, arena);
   const bool kMember = SelectsMemberOfDirectCall(stmt->rhs);
   const Expr* call = kMember ? stmt->rhs->lhs : stmt->rhs;
-  if (call->kind != ExprKind::kCall ||
-      !CallsDeclaredSubroutine(call, ctx, arena))
-    return false;
+  if (call->kind != ExprKind::kCall) return false;
+  if (!kMember && PopsQueueOfArrays(call, ctx, arena))
+    return AssignCallResultTo(stmt, kRow, ctx, arena);
+  if (!CallsDeclaredSubroutine(call, ctx, arena)) return false;
   if (kMember ? TryCallResultMemberAssocAssign(stmt, ctx, arena)
               : TryCallResultAssocAssign(stmt, ctx, arena)) {
     return true;

@@ -651,7 +651,7 @@ TEST(QueueSim, ABlockQueueOfArraysHoldsItsElements) {
   EXPECT_EQ(out, "3 1 7 5 2\n");
 }
 
-TEST(QueueAccess, DISABLED_QueueOfTypedefArraysPushesInsertsAndPops) {
+TEST(QueueAccess, QueueOfTypedefArraysPushesInsertsAndPops) {
   SimFixture f;
   EXPECT_EQ(
       RunCapture("module t;\n"
@@ -672,7 +672,7 @@ TEST(QueueAccess, DISABLED_QueueOfTypedefArraysPushesInsertsAndPops) {
       "3 3 6 1\n3 4\n1 2\n");
 }
 
-TEST(QueueAccess, DISABLED_QueueOfArraysPopsWholeArrays) {
+TEST(QueueAccess, QueueOfArraysPopsWholeArrays) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  int q [$][2]; int b [2] = '{1, 2}, c [2] = '{3, 4}, "
@@ -689,7 +689,7 @@ TEST(QueueAccess, DISABLED_QueueOfArraysPopsWholeArrays) {
             "3 4\n1 2 0\n");
 }
 
-TEST(QueueAccess, DISABLED_QueueOfTypedefArraysFromAConcatenation) {
+TEST(QueueAccess, QueueOfTypedefArraysFromAConcatenation) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  typedef int a_t [2];\n"
@@ -702,6 +702,42 @@ TEST(QueueAccess, DISABLED_QueueOfTypedefArraysFromAConcatenation) {
                        "endmodule\n",
                        f),
             "2 2 3\n");
+}
+
+TEST(QueueAccess, AnArrayTypedefElementHoldsItsElementsWhereverDeclared) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package q;\n"
+                       "  typedef int r_t [2];\n"
+                       "endpackage\n"
+                       "package p;\n"
+                       "  typedef int a_t [2];\n"
+                       "  a_t pq [$];\n"
+                       "  q::r_t pr [$];\n"
+                       "  typedef a_t c_t;\n"
+                       "  c_t pc [$];\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  typedef int a_t [2];\n"
+                       "  typedef a_t b_t;\n"
+                       "  a_t dd [];\n"
+                       "  b_t bq [$];\n"
+                       "  a_t v = '{3, 4};\n"
+                       "  initial begin\n"
+                       "    b_t lq [$];\n"
+                       "    dd = new[2]; dd[1] = v;\n"
+                       "    bq.push_back(v);\n"
+                       "    p::pq.push_back(v);\n"
+                       "    p::pr.push_back(v);\n"
+                       "    p::pc.push_back(v);\n"
+                       "    lq.push_back(v);\n"
+                       "    $display(\"%0d %0d %0d %0d %0d %0d\", dd[1][1], "
+                       "bq[0][0], p::pq[0][1], p::pr[0][0], p::pc[0][1], "
+                       "lq[0][1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "4 3 4 3 4 4\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 TEST(QueueAccess, QueuesOfStructuresAndUnionsPushAndPop) {

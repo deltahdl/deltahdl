@@ -187,9 +187,7 @@ QueueObject* OfQueueElement(QueueObject* outer, const Expr* sel,
   const auto kPos =
       static_cast<uint64_t>(outer->PositionOf(SelectBoundValue(idx)));
   if (kPos >= outer->elements.size()) return nullptr;
-  QueueObject*& q = outer->element_queues[outer->ElementQueueKeyAt(kPos)];
-  if (q == nullptr) q = NewElementQueue(ShapeOf(*outer), arena);
-  return q;
+  return ElementQueueAtPos(outer, kPos, arena);
 }
 
 void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
@@ -210,9 +208,10 @@ void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
     return;
   }
   std::vector<Logic4Vec> elems;
-  if ((item->kind == ExprKind::kSelect ||
-       item->kind == ExprKind::kMemberAccess) &&
-      CollectArrayItemElements(item, ctx, arena, elems)) {
+  if (CollectPoppedArray(item, ctx, arena, elems) ||
+      ((item->kind == ExprKind::kSelect ||
+        item->kind == ExprKind::kMemberAccess) &&
+       CollectArrayItemElements(item, ctx, arena, elems))) {
     for (const Logic4Vec& e : elems)
       q->elements.push_back(
           OwnRhsWords(SizedForQueueElement(*q, e, arena), arena));
@@ -871,6 +870,16 @@ bool TryElementQueueArrayAssign(const Stmt* stmt, SimContext& ctx,
   ElementQueueTarget dst;
   return ElementQueueTargetOf(stmt->lhs, ctx, arena, dst) &&
          AssignElementQueueArray(dst, stmt->rhs, ctx, arena);
+}
+
+QueueObject* ElementQueueAtPos(QueueObject* outer, size_t pos, Arena& arena) {
+  QueueObject*& q = outer->element_queues[outer->ElementQueueKeyAt(pos)];
+  if (q == nullptr) q = NewElementQueue(ShapeOf(*outer), arena);
+  return q;
+}
+
+QueueObject* DefaultElementQueue(const QueueObject& outer, Arena& arena) {
+  return NewElementQueue(ShapeOf(outer), arena);
 }
 
 bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,

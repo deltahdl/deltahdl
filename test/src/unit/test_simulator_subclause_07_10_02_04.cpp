@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -222,6 +223,85 @@ TEST(QueuePopFrontSim, ReturnsUnsignedForAnUnsignedElementType) {
       "endmodule\n",
       "result");
   EXPECT_EQ(v, 0u);
+}
+
+TEST(QueuePopFrontSim, AnArrayElementGoesWholeToEachKindOfTarget) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  typedef int a_t [2];\n"
+          "  a_t pq [$];\n"
+          "endpackage\n"
+          "module t;\n"
+          "  typedef int a_t [2];\n"
+          "  typedef int d_t [3:1];\n"
+          "  int q [$][2];\n"
+          "  a_t aq [$];\n"
+          "  a_t dd [];\n"
+          "  d_t dq [$];\n"
+          "  int r [2], b [4], rd [3:1], dy [], dc [], rq [$];\n"
+          "  initial begin\n"
+          "    q = '{'{1, 2}, '{3, 4}, '{5, 6}, '{7, 8}, '{9, 10}, "
+          "'{11, 12}, '{13, 14}};\n"
+          "    r = q.pop_front();\n"
+          "    dy = q.pop_front();\n"
+          "    rq = q.pop_front();\n"
+          "    b[1:2] = q.pop_front();\n"
+          "    dd = new[2];\n"
+          "    dd[1] = q.pop_front();\n"
+          "    aq.push_back(q.pop_front());\n"
+          "    dc = {q.pop_front(), 0};\n"
+          "    dq.push_back('{1, 2, 3});\n"
+          "    rd = dq.pop_front();\n"
+          "    p::pq.push_back(r);\n"
+          "    dd[0] = p::pq.pop_front();\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", r[1], dy.size(), "
+          "dy[1], rq.size(), rq[0], b[1], b[3]);\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d\", dd[1][0], dd[1][1], "
+          "aq[0][1], dc.size(), dc[1], dc[2]);\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d\", rd[3], rd[1], dd[0][1], "
+          "q.size(), dq.size(), p::pq.size());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 2 4 2 5 7 0\n9 10 12 3 14 0\n1 3 2 0 0 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(QueuePopFrontSim, AnEmptyQueueOfArraysGivesTheDefaultOfEachElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int q [$][2];\n"
+                       "  logic [3:0] lq [$][2];\n"
+                       "  int r [2] = '{7, 7};\n"
+                       "  logic [3:0] lr [2] = '{4'h5, 4'h5};\n"
+                       "  initial begin\n"
+                       "    r = q.pop_front();\n"
+                       "    lr = lq.pop_front();\n"
+                       "    $display(\"%0d %0d %b %b %0d %0d\", r[0], r[1], "
+                       "lr[0], lr[1], q.size(), lq.size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0 xxxx xxxx 0 0\n");
+}
+
+TEST(QueuePopFrontSim, APopOfAnArrayElementRemovesItOnce) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int q [$][2];\n"
+                       "  int r [2];\n"
+                       "  initial begin\n"
+                       "    q = '{'{1, 2}, '{3, 4}, '{5, 6}};\n"
+                       "    void'(q.pop_front());\n"
+                       "    r <= q.pop_front();\n"
+                       "    $display(\"%0d %0d\", q.size(), q[0][1]);\n"
+                       "    #1 $display(\"%0d %0d\", r[0], r[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 6\n3 4\n");
 }
 
 }  // namespace

@@ -34,6 +34,11 @@ bool TryEvalArrayProperty(std::string_view var_name, std::string_view prop,
 bool TryExecArrayPropertyStmt(std::string_view var_name, std::string_view prop,
                               SimContext& ctx, Arena& arena);
 
+bool PopsQueueOfArrays(const Expr* call, SimContext& ctx, Arena& arena);
+
+bool CollectPoppedArray(const Expr* expr, SimContext& ctx, Arena& arena,
+                        std::vector<Logic4Vec>& out);
+
 bool TryEvalQueueMethodCall(const Expr* expr, SimContext& ctx, Arena& arena,
                             Logic4Vec& out);
 bool TryEvalQueueProperty(std::string_view var_name, std::string_view prop,

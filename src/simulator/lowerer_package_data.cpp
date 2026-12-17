@@ -21,6 +21,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/class_specialization.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_mailbox.h"
 #include "simulator/eval_semaphore.h"
@@ -238,19 +239,38 @@ void ShapeElementsOfDims(std::span<const Expr* const> dims,
   var.element.nested_queue_levels = std::max(queue_levels, 1U) - 1;
 }
 
-static void ShapePackageElements(const ModuleItem* item, std::string_view pkg,
+static const ModuleItem* PackageElementTypedef(const DataType& type,
+                                               std::string_view pkg,
+                                               SimContext& ctx) {
+  if (type.scope_name.empty()) {
+    if (const ModuleItem* own = ctx.FindTypedefItem(
+            std::string(pkg) + "::" + std::string(type.type_name)))
+      return own;
+  }
+  return TypedefItemSeenFrom(type, nullptr, ctx);
+}
+
+static bool ShapePackageElements(const ModuleItem* item, std::string_view pkg,
                                  RtlirVariable& var, SimContext& ctx,
                                  Arena& arena) {
   std::vector<const Expr*> dims;
   dims.reserve(item->unpacked_dims.size());
   for (const Expr* dim : item->unpacked_dims)
     dims.push_back(PackageIndexDim(dim, pkg, ctx, arena));
+  const DataType* type = &item->data_type;
+  while (const ModuleItem* td = PackageElementTypedef(*type, pkg, ctx)) {
+    for (const Expr* dim : td->unpacked_dims)
+      dims.push_back(PackageIndexDim(dim, pkg, ctx, arena));
+    type = &td->typedef_type;
+  }
+  if (dims.size() < 2) return false;
   ShapeElementsOfDims(dims, QueueLevelsFrom(item->unpacked_dims, 1), var, ctx,
                       arena);
   var.is_signed = DeclaredTypeIsSigned(item->data_type, ctx);
   var.dtype = &item->data_type;
   var.written_type = &item->data_type;
   var.elem_type_kind = item->data_type.kind;
+  return true;
 }
 
 static std::optional<RtlirVariable> PackageArrayShape(const ModuleItem* item,
@@ -630,10 +650,11 @@ static void CreateArraySizedByAnEarlierItem(const ModuleItem* item,
 static void ShapePackageAggregateElements(const ModuleItem* item,
                                           std::string_view pkg, SimContext& ctx,
                                           Arena& arena) {
-  if (!DeclaresPackageData(item) || item->unpacked_dims.size() < 2) return;
+  if (!DeclaresPackageData(item) || item->unpacked_dims.empty()) return;
   RtlirVariable elements;
-  ShapePackageElements(WithPackageOwnType(item, pkg, ctx, arena), pkg, elements,
-                       ctx, arena);
+  if (!ShapePackageElements(WithPackageOwnType(item, pkg, ctx, arena), pkg,
+                            elements, ctx, arena))
+    return;
   std::string key = PackageDataKey(item, pkg);
   if (QueueObject* q = ctx.FindQueue(key)) {
     elements.width = q->elem_width;

@@ -9,9 +9,11 @@
 
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator_decls_internal.h"
+#include "elaborator/net_data_type.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_element_shape.h"
+#include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -52,10 +54,25 @@ size_t LeadingFixedDims(const std::vector<Expr*>& dims, const ScopeMap& scope) {
   return count;
 }
 
-static void RecordFixedElementArray(const ModuleItem* item,
+static std::vector<Expr*> DimsWithElementTypedef(
+    const ModuleItem* item, const TypedefMap& typedefs,
+    const std::unordered_map<std::string_view, std::vector<Expr*>>&
+        td_array_dims) {
+  std::vector<Expr*> dims = item->unpacked_dims;
+  if (dims.empty()) return dims;
+  std::vector<std::string_view> names;
+  FollowTypedefs(item->data_type, typedefs, names);
+  for (std::string_view name : names) {
+    auto it = td_array_dims.find(name);
+    if (it != td_array_dims.end())
+      dims.insert(dims.end(), it->second.begin(), it->second.end());
+  }
+  return dims;
+}
+
+static void RecordFixedElementArray(const std::vector<Expr*>& dims,
                                     const ScopeMap& scope, bool first_is_assoc,
                                     RtlirElementShape& shape) {
-  const std::vector<Expr*>& dims = item->unpacked_dims;
   if (dims.size() < 2) return;
   size_t first_fixed = 1;
   if (dims[0] != nullptr && !IsQueueDim(dims[0]) && !first_is_assoc) {
@@ -90,7 +107,9 @@ void ElaborateUnpackedDims(
       std::max<size_t>(LeadingFixedDims(item->unpacked_dims, ctx.scope), 1));
   var.elements_are_queues = kQueueLevels > 0;
   var.element.nested_queue_levels = kQueueLevels > 0 ? kQueueLevels - 1 : 0;
-  RecordFixedElementArray(item, ctx.scope, var.is_assoc, var.element);
+  RecordFixedElementArray(
+      DimsWithElementTypedef(item, ctx.types.typedefs, td_array_dims),
+      ctx.scope, var.is_assoc, var.element);
   if (var.element.array_size > 0) var.elements_are_queues = true;
   if (!var.element.inner_array_dims.empty()) {
     var.element.nested_queue_levels =

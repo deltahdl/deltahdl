@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
@@ -233,6 +235,70 @@ TEST(QueuePopBackSim, ReturnsUnsignedForAnUnsignedElementType) {
       "endmodule\n",
       "result");
   EXPECT_EQ(v, 0u);
+}
+
+TEST(QueuePopBackSim, AnArrayElementGoesWholeToEachKindOfTarget) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef int a_t [2];\n"
+                 "  a_t q [$];\n"
+                 "  a_t aq [$];\n"
+                 "  int r [2], dy [], rq [$], dc [];\n"
+                 "  initial begin\n"
+                 "    q = '{'{1, 2}, '{3, 4}, '{5, 6}, '{7, 8}, '{9, 10}, "
+                 "'{11, 12}};\n"
+                 "    r = q.pop_back();\n"
+                 "    dy = q.pop_back();\n"
+                 "    rq = q.pop_back();\n"
+                 "    aq.push_back(q.pop_back());\n"
+                 "    dc = {7, q.pop_back()};\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\", "
+                 "r[0], dy[1], rq.size(), rq[1], aq[0][0], dc.size(), "
+                 "dc[0], dc[2], q.size(), q[0][1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "11 10 2 8 5 3 7 4 1 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(QueuePopBackSim, AnEmptyQueueOfArraysGivesTheDefaultOfEachElement) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef logic [3:0] l_t [2];\n"
+                       "  typedef int i_t [2];\n"
+                       "  i_t q [$];\n"
+                       "  l_t lq [$];\n"
+                       "  i_t r = '{7, 7};\n"
+                       "  l_t lr = '{4'h5, 4'h5};\n"
+                       "  initial begin\n"
+                       "    r = q.pop_back();\n"
+                       "    lr = lq.pop_back();\n"
+                       "    $display(\"%0d %0d %b %b %0d %0d\", r[0], r[1], "
+                       "lr[0], lr[1], q.size(), lq.size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0 xxxx xxxx 0 0\n");
+}
+
+TEST(QueuePopBackSim, AnArrayElementOfAnotherSizeLeavesAFixedTargetAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int q [$][2];\n"
+                       "  int x [3] = '{9, 9, 9};\n"
+                       "  initial begin\n"
+                       "    q.push_back('{1, 2});\n"
+                       "    x = q.pop_back();\n"
+                       "    $display(\"%0d %0d %0d\", x[0], x[1], x[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "9 9 9\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "array size mismatch in assignment to fixed-size array", 6, "7.6"));
 }
 
 }  // namespace

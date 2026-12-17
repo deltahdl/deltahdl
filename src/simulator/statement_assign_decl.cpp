@@ -62,13 +62,27 @@ static ElementQueues ElementQueuesOf(const Stmt* stmt, SimContext& ctx) {
   return {&item->typedef_type, levels};
 }
 
+static std::vector<const Expr*> ElementDimsOf(const Stmt* stmt,
+                                              SimContext& ctx) {
+  const std::vector<Expr*>& own = stmt->var_unpacked_dims;
+  std::vector<const Expr*> dims;
+  for (size_t i = 1; i < own.size(); ++i) dims.push_back(own[i]);
+  const DataType* type = &stmt->var_decl_type;
+  while (const ModuleItem* item =
+             TypedefItemSeenFrom(*type, ctx.CurrentMethodClass(), ctx)) {
+    dims.insert(dims.end(), item->unpacked_dims.begin(),
+                item->unpacked_dims.end());
+    type = &item->typedef_type;
+  }
+  return dims;
+}
+
 static std::vector<FixedDimShape> TrailingFixedDims(const Stmt* stmt,
                                                     SimContext& ctx,
                                                     Arena& arena) {
-  const std::vector<Expr*>& dims = stmt->var_unpacked_dims;
   std::vector<FixedDimShape> fixed;
-  for (size_t i = 1; i < dims.size(); ++i) {
-    std::optional<FixedDimShape> dim = FixedDimOf(dims[i], ctx, arena);
+  for (const Expr* dim_expr : ElementDimsOf(stmt, ctx)) {
+    std::optional<FixedDimShape> dim = FixedDimOf(dim_expr, ctx, arena);
     if (!dim) return {};
     fixed.push_back(*dim);
   }

@@ -805,4 +805,22 @@ TEST(UnpackedArrayConcatSim, ADynamicArrayItemGivesEachOfItsElements) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(UnpackedArrayConcatSim, APoppedArrayItemGivesEachOfItsElements) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int q [$][2];\n"
+                       "  int r [2], s [3];\n"
+                       "  initial begin\n"
+                       "    q = '{'{1, 2}, '{3, 4}};\n"
+                       "    r = {q.pop_front()};\n"
+                       "    s = {9, q.pop_front()};\n"
+                       "    $display(\"%0d %0d %0d %0d %0d %0d\", r[0], r[1], "
+                       "s[0], s[1], s[2], q.size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2 9 3 4 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

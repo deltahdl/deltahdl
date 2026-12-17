@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_array_internal.h"
+#include "simulator/eval_call_result.h"
 #include "simulator/eval_class_sync.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_member_path.h"
@@ -28,7 +30,19 @@
 
 namespace delta {
 
+static void TakePoppedElement(QueueObject* q, bool front, Arena& arena) {
+  if (!q->elements_are_queues) return;
+  if (q->elements.empty()) {
+    RecordPoppedElement(*DefaultElementQueue(*q, arena));
+    return;
+  }
+  const size_t kPos = front ? 0 : q->elements.size() - 1;
+  RecordPoppedElement(*ElementQueueAtPos(q, kPos, arena));
+  q->element_queues.erase(q->ElementQueueKeyAt(kPos));
+}
+
 static void PopQueueFront(QueueObject* q, Arena& arena, Logic4Vec& out) {
+  TakePoppedElement(q, true, arena);
   if (q->elements.empty()) {
     out = NonexistentQueueElement(q, arena);
   } else {
@@ -40,6 +54,7 @@ static void PopQueueFront(QueueObject* q, Arena& arena, Logic4Vec& out) {
 }
 
 static void PopQueueBack(QueueObject* q, Arena& arena, Logic4Vec& out) {
+  TakePoppedElement(q, false, arena);
   if (q->elements.empty()) {
     out = NonexistentQueueElement(q, arena);
   } else {
@@ -219,6 +234,26 @@ static QueueCall ResolveQueueCall(const Expr* expr, SimContext& ctx,
   if (call.queue != nullptr) return call;
   call.queue = FindQueueOfBase(access->lhs, ctx, arena, &call.owner);
   return call;
+}
+
+bool PopsQueueOfArrays(const Expr* call, SimContext& ctx, Arena& arena) {
+  const QueueCall kCall = ResolveQueueCall(call, ctx, arena);
+  return kCall.queue != nullptr && kCall.queue->elements_are_queues &&
+         (kCall.method == "pop_front" || kCall.method == "pop_back");
+}
+
+bool CollectPoppedArray(const Expr* expr, SimContext& ctx, Arena& arena,
+                        std::vector<Logic4Vec>& out) {
+  if (expr->kind != ExprKind::kCall || !PopsQueueOfArrays(expr, ctx, arena))
+    return false;
+  std::optional<ReturnedAggregate> returned;
+  Logic4Vec value = EvalWithReturnedAggregate(expr, ctx, arena, returned);
+  if (!returned) {
+    out.push_back(value);
+    return true;
+  }
+  out.insert(out.end(), returned->elements.begin(), returned->elements.end());
+  return true;
 }
 
 static bool OrderQueue(QueueObject* q, std::string_view prop, SimContext& ctx);

@@ -60,6 +60,10 @@ bool TryElementQueueArrayAssign(const Stmt* stmt, SimContext& ctx,
 bool InitClassElementQueues(const ClassArrayRef& ref, const Expr* init,
                             SimContext& ctx, Arena& arena);
 
+QueueObject* ElementQueueAtPos(QueueObject* outer, size_t pos, Arena& arena);
+
+QueueObject* DefaultElementQueue(const QueueObject& outer, Arena& arena);
+
 bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,
                                 SimContext& ctx, Arena& arena);
 
