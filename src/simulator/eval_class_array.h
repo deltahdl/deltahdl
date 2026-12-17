@@ -48,6 +48,9 @@ uint32_t ClassArraySize(const ClassObject* obj,
 void ResizeClassArray(const ClassArrayRef& ref, uint32_t size,
                       const ClassArrayRef* init, SimContext& ctx, Arena& arena);
 
+const ClassTypeInfo* ClassOfScopePrefix(const Expr* prefix, SimContext& ctx,
+                                        Arena& arena);
+
 bool ResolveClassArray(const Expr* base, SimContext& ctx, Arena& arena,
                        ClassArrayRef& out);
 

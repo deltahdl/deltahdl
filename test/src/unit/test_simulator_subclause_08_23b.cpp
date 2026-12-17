@@ -531,4 +531,49 @@ TEST(ClassScopeResolutionSim, TypeReferenceTakesTheSpecializationsArguments) {
                     {"r14", 4u}});
 }
 
+TEST(ClassScopeResolutionSim,
+     AStaticArrayPropertyIsReachedThroughAPackageOrAnEnclosingClass) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  typedef enum {ON, OFF} sw_e;\n"
+          "  class D;\n"
+          "    static int di [2] = '{4, 5};\n"
+          "    static sw_e ds [2] = '{OFF, ON};\n"
+          "    static int dm [2][2];\n"
+          "    static int dd [];\n"
+          "    static sw_e dx = OFF;\n"
+          "  endclass\n"
+          "endpackage\n"
+          "module t;\n"
+          "  class O;\n"
+          "    class I;\n"
+          "      static int na [2] = '{1, 2};\n"
+          "    endclass\n"
+          "  endclass\n"
+          "  int s;\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d\", p::D::di[1], p::D::ds[0],\n"
+          "             $size(p::D::di));\n"
+          "    p::D::di[0] = 9;\n"
+          "    p::D::dm[1][0] = 3;\n"
+          "    p::D::dd = new[3];\n"
+          "    p::D::dd[2] = 6;\n"
+          "    O::I::na[0] = 4;\n"
+          "    $display(\"%0d %0d %0d %0d\", p::D::di[0], p::D::dm[1][0],\n"
+          "             p::D::dd.size(), p::D::dd[2]);\n"
+          "    s = 0;\n"
+          "    foreach (p::D::di[i]) s += p::D::di[i];\n"
+          "    $display(\"%0d %0d\", s, p::D::di.sum());\n"
+          "    $display(\"%0d %0d\", O::I::na[0], $size(O::I::na));\n"
+          "    $display(\"%p %p %p %p %p\", p::D::di, p::D::ds, p::D::dm,\n"
+          "             O::I::na, p::D::dx);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "5 1 2\n9 3 3 6\n14 14\n4 2\n"
+      "'{9, 5} '{OFF, ON} '{'{0, 0}, '{3, 0}} '{4, 2} OFF\n");
+}
+
 }  // namespace

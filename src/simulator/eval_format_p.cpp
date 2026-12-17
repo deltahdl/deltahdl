@@ -688,13 +688,9 @@ static std::string FormatClassArrayForP(const ClassArrayRef& ref,
 
 static const ClassTypeInfo* ClassOfAccessForP(const Expr* arg, SimContext& ctx,
                                               Arena& arena) {
-  if (!arg->is_scope_resolution) {
-    const ClassObject* obj = HandleSideObject(arg->lhs, ctx, arena);
-    return obj != nullptr ? obj->type : nullptr;
-  }
-  return arg->lhs->kind == ExprKind::kIdentifier
-             ? ctx.FindClassType(arg->lhs->text)
-             : nullptr;
+  if (arg->is_scope_resolution) return ClassOfScopePrefix(arg->lhs, ctx, arena);
+  const ClassObject* obj = HandleSideObject(arg->lhs, ctx, arena);
+  return obj != nullptr ? obj->type : nullptr;
 }
 
 static ElementTypeForP PropertyElementTypeForP(const Expr* arg, SimContext& ctx,

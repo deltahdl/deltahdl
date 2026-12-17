@@ -21,6 +21,7 @@
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_internal.h"
+#include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
@@ -328,11 +329,16 @@ static bool ResolveBareClassArray(const Expr* base, SimContext& ctx,
   return true;
 }
 
+const ClassTypeInfo* ClassOfScopePrefix(const Expr* prefix, SimContext& ctx,
+                                        Arena& arena) {
+  const ClassTypeInfo* cls = ScopeNamedSpecialization(prefix, ctx, arena);
+  return cls != nullptr ? cls
+                        : ctx.FindClassType(ScopedClassKey(prefix, arena));
+}
+
 static bool ResolveScopedClassArray(const Expr* base, SimContext& ctx,
                                     Arena& arena, ClassArrayRef& out) {
-  if (base->lhs->kind != ExprKind::kIdentifier) return false;
-  const ClassTypeInfo* cls = ScopeNamedSpecialization(base->lhs, ctx, arena);
-  if (cls == nullptr) cls = ctx.FindClassType(base->lhs->text);
+  const ClassTypeInfo* cls = ClassOfScopePrefix(base->lhs, ctx, arena);
   if (cls == nullptr) return false;
   const auto* prop = FindClassArrayProperty(cls, base->rhs->text);
   if (prop == nullptr || !prop->is_static) return false;
