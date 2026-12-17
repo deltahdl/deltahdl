@@ -432,4 +432,153 @@ TEST(PackedBoundNames, ATwoStateParameterHoldsNoUnknownBitOfADefparam) {
   EXPECT_FALSE(f.has_errors) << ErrorsOf(f.diag.Diagnostics());
 }
 
+constexpr std::string_view kSpecializedC =
+    "class C #(parameter P = 3, parameter Q = P);\n"
+    "  localparam L = P + 1;\n"
+    "  logic [P:0] a;\n"
+    "  logic [L:0] b;\n"
+    "  logic [Q:0] c;\n"
+    "  static function int f(); return 1; endfunction\n"
+    "endclass\n";
+
+struct Specializing {
+  std::string_view before;
+  std::string_view inside;
+  std::string_view lines;
+};
+
+std::string LinesReported(const std::string& src, std::string_view message) {
+  ElabFixture f;
+  ElaborateSrc(src, f, "top");
+  std::string lines;
+  for (uint32_t line = 1; line <= 8; ++line) {
+    if (ReportedError(f.diag.Diagnostics(), message, line, "7.4.1"))
+      lines += static_cast<char>('0' + line);
+  }
+  return lines;
+}
+
+std::string WithValue(const Specializing& use, std::string_view value) {
+  std::string src(kSpecializedC);
+  for (std::string_view part :
+       {use.before, std::string_view("module top;\n  "), use.inside,
+        std::string_view("\nendmodule\n")}) {
+    for (char c : part) {
+      if (c == '@') {
+        src += value;
+      } else {
+        src += c;
+      }
+    }
+  }
+  return src;
+}
+
+constexpr Specializing kSpecializations[] = {
+    {.before = "", .inside = "C#(@) h;", .lines = "345"},
+    {.before = "", .inside = "C#(.P(@)) h;", .lines = "345"},
+    {.before = "", .inside = "C#(.Q(@)) h;", .lines = "5"},
+    {.before = "", .inside = "C#(@, 2) h;", .lines = "34"},
+    {.before = "", .inside = "typedef C#(@) CX; CX h;", .lines = "345"},
+    {.before = "class E extends C#(@); endclass\n",
+     .inside = "E h;",
+     .lines = "345"},
+    {.before = "class E #(parameter R = 1) extends C#(R); endclass\n",
+     .inside = "E#(@) h;",
+     .lines = "345"},
+    {.before = "class E #(parameter R = 1); C#(R) h; C#(R) k; endclass\n",
+     .inside = "E#(@) h;",
+     .lines = "345"},
+    {.before = "class E #(parameter R = 1); C#(2, R) h; endclass\n"
+               "class F #(parameter S = 1); E#(S) h; endclass\n",
+     .inside = "F#(@) h;",
+     .lines = "5"},
+    {.before = "module m #(parameter N = 1); C#(N) h; endmodule\n",
+     .inside = "m #(@) u (); m #(2) v ();",
+     .lines = "345"},
+    {.before = "", .inside = "int i = C#(@)::f();", .lines = "345"}};
+
+TEST(PackedBoundNames, ASpecializationsValueIsJudged) {
+  for (const Specializing& use : kSpecializations) {
+    for (std::string_view value : {"1'bx", "2'bz0"}) {
+      const std::string kSrc = WithValue(use, value);
+      EXPECT_EQ(LinesReported(kSrc, kXzInRange), use.lines) << kSrc;
+    }
+    const std::string kReal = WithValue(use, "5.7");
+    EXPECT_EQ(LinesReported(kReal, kNonConstantRange), use.lines) << kReal;
+    EXPECT_TRUE(ElabOk(WithValue(use, "2"))) << WithValue(use, "2");
+  }
+}
+
+TEST(PackedBoundNames, ADefaultSpecializationsValueIsJudged) {
+  const std::string kRealDefault =
+      "class R #(parameter P = 5.7);\n  logic [P:0] a;\nendclass\n";
+  EXPECT_TRUE(ElabOk(kRealDefault + "module top; R#(2) h; endmodule\n"));
+  EXPECT_EQ(LinesReported(kRealDefault + "module top; R h; endmodule\n",
+                          kNonConstantRange),
+            "2");
+}
+
+TEST(PackedBoundNames, AParameterOfItsOwnTypeConvertsTheValue) {
+  const std::string kTyped =
+      "class T #(parameter int P = 3);\n  logic [P:0] a;\nendclass\n";
+  for (std::string_view value : {"5.7", "1'bx", "2"}) {
+    const std::string kSrc =
+        std::format("{}module top; T#({}) h; endmodule\n", kTyped, value);
+    EXPECT_TRUE(ElabOk(kSrc)) << kSrc;
+  }
+}
+
+TEST(PackedBoundNames, ABoundReadingTwoParametersIsJudgedByBothDefaults) {
+  const std::string kClass =
+      "class G #(parameter P = 1'bx, parameter Q = P);\n"
+      "  logic [P+Q:0] a;\n"
+      "endclass\n"
+      "class L #(parameter P = 3);\n"
+      "  localparam R = P + 1'bz;\n"
+      "  logic [R:0] a;\n"
+      "endclass\n";
+  EXPECT_EQ(LinesReported(kClass + "module top; G h; endmodule\n", kXzInRange),
+            "26");
+}
+
+TEST(PackedBoundNames, AClassInAnotherReadsTheOuterClasssParameter) {
+  const std::string kNested =
+      "class O #(parameter P = 3);\n"
+      "  class I #(parameter Q = P);\n"
+      "  endclass\n"
+      "  logic [I#()::Q:0] a;\n"
+      "endclass\n";
+  EXPECT_EQ(LinesReported(kNested + "module top; O#(1'bx) h; endmodule\n",
+                          kXzInRange),
+            "4");
+  EXPECT_TRUE(ElabOk(kNested + "module top; O#(2) h; endmodule\n"));
+}
+
+TEST(PackedBoundNames, ADefaultReadsTheOuterNameOfALaterParameter) {
+  EXPECT_TRUE(
+      ElabOk("parameter Q = 1;\n"
+             "class C #(parameter P = Q, parameter Q = 2);\n"
+             "endclass\n"
+             "module top; logic [C#(.Q(1'bx))::P:0] v; endmodule\n"));
+}
+
+TEST(PackedBoundNames, ASpecializationNamedByATypedefOrAPackageIsAccepted) {
+  EXPECT_TRUE(
+      ElabOk("package pk;\n"
+             "  class E #(parameter P = 3);\n"
+             "  endclass\n"
+             "endpackage\n"
+             "class C #(parameter P = 3);\n"
+             "endclass\n"
+             "typedef C#(2) CT;\n"
+             "class D extends CT;\n"
+             "endclass\n"
+             "module top;\n"
+             "  logic [CT::P:0] v;\n"
+             "  logic [D::P:0] w;\n"
+             "  logic [pk::E#(2)::P:0] u;\n"
+             "endmodule\n"));
+}
+
 }  // namespace

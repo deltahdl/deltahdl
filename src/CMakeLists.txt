@@ -237,6 +237,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/elaborator_validate_timescale.cpp
     elaborator/class_base_resolution.cpp
     elaborator/class_default_specialization.cpp
+    elaborator/class_parameter_flow.cpp
     elaborator/class_specialization_assignments.cpp
     elaborator/class_member_names.cpp
     elaborator/class_method_reads.cpp
@@ -550,6 +551,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/chandle_events.cpp
     elaborator/local_variable_paths.cpp
     elaborator/packed_bound_rules.cpp
+    elaborator/class_specialization_walk.cpp
     elaborator/constant_function_calls.cpp
     elaborator/constant_xz_bits.cpp
     elaborator/real_use_rules.cpp

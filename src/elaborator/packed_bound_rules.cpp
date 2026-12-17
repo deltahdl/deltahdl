@@ -12,15 +12,17 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/class_parameter_flow.h"
+#include "elaborator/class_specialization_walk.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/constant_function_calls.h"
 #include "elaborator/constant_xz_bits.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
-#include "elaborator/scoped_walk.h"
 #include "elaborator/system_function_types.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/type_parameter_values.h"
 #include "elaborator/type_spelled_by.h"
 #include "elaborator/unit_scope_order.h"
 #include "elaborator/value_scopes.h"
@@ -48,12 +50,51 @@ constexpr auto kArithmeticOperators =
 struct Dependence {
   bool always = false;
   std::vector<std::string_view> on = {};
+  std::vector<ClassParameter> given = {};
 
   void Add(const Dependence& other) {
     always = always || other.always;
     on.insert(on.end(), other.on.begin(), other.on.end());
+    given.insert(given.end(), other.given.begin(), other.given.end());
   }
 };
+
+struct Specialization {
+  const ClassDecl& cls;
+  std::unordered_map<std::string_view, const Expr*> written;
+  const NameScope& scope;
+};
+
+struct SpecializedValue {
+  ClassParameter parameter;
+  Dependence value;
+  const std::vector<ModuleItem*>* items;
+};
+
+std::size_t PlaceOf(const ClassDecl& cls, std::string_view parameter) {
+  return static_cast<std::size_t>(
+      std::ranges::find(cls.params, parameter,
+                        &std::pair<std::string_view, Expr*>::first) -
+      cls.params.begin());
+}
+
+std::unordered_map<std::string_view, const Expr*> ValuesWritten(
+    const ClassDecl& cls, const std::vector<DataType>& assignments) {
+  std::unordered_map<std::string_view, const Expr*> written;
+  for (std::size_t i = 0; i < assignments.size(); ++i) {
+    if (WritesValueArgument(&cls, assignments[i], i)) {
+      written[AssignedParameter(cls, assignments[i], i)] =
+          assignments[i].type_ref_expr;
+    }
+  }
+  return written;
+}
+
+const std::vector<ModuleItem*>* ItemsAround(const NameScope& scope) {
+  const NameScope* at = &scope;
+  while (at->items == nullptr) at = at->outer;
+  return at->items;
+}
 
 using ConstantDependences = std::unordered_map<const Expr*, Dependence>;
 
@@ -98,24 +139,84 @@ void ReportNoConstantInteger(SourceLoc loc, DiagEngine& diag) {
                  Subclause("7.4.1"));
 }
 
-class PackedBoundWalk : public ScopedWalk {
+class PackedBoundWalk : public ClassSpecializationWalk {
  public:
   PackedBoundWalk(const CompilationUnit& unit, const TypedefMap& typedefs,
                   OpenPackedBounds& open, DiagEngine& diag)
-      : ScopedWalk(unit),
+      : ClassSpecializationWalk(unit),
         typedefs_(typedefs),
         open_(open),
         diag_(diag),
         functions_(ScopesForLocals()) {}
 
+  void ReportSpecializedBounds() {
+    for (const SpecializedValue& given : unknown_values_) {
+      for (const SourceLoc kBound :
+           unknown_flow_.BoundsReached(given.parameter)) {
+        if (given.value.always) ReportUnknownBits(kBound, diag_);
+        LeaveOpen(given, {.loc = kBound, .xz_if = given.value.on});
+      }
+    }
+    for (const SpecializedValue& given : real_values_) {
+      for (const SourceLoc kBound : real_flow_.BoundsReached(given.parameter)) {
+        if (given.value.always) ReportNoConstantInteger(kBound, diag_);
+        LeaveOpen(given, {.loc = kBound, .real_if = given.value.on});
+      }
+    }
+  }
+
  private:
+  void LeaveOpen(const SpecializedValue& given, OpenPackedBound bound) {
+    if (!given.value.on.empty()) open_[given.items].push_back(std::move(bound));
+  }
+
   void VisitExpr(const Expr& e, const NameScope& scope) override {
+    ClassSpecializationWalk::VisitExpr(e, scope);
     if (e.kind == ExprKind::kSelect && SpellsType(e, scope)) {
       VisitType(TypeSpelledBy(&e), e.range.start, scope);
     }
   }
 
-  void VisitClass(const ClassDecl&, const NameScope&) override {}
+  void VisitSpecialization(const ClassDecl& cls,
+                           const std::vector<DataType>& assignments,
+                           const SpecializationSite& site) override {
+    EnterModuleAround(site.scope);
+    const Specialization kSpecialized{cls, ValuesWritten(cls, assignments),
+                                      site.values};
+    for (const auto& [kName, kDefault] : cls.params) {
+      const ClassParameter kParameter{&cls, kName};
+      Keep(kParameter,
+           ValueTaken(kSpecialized, kName, &PackedBoundWalk::JudgeUnknownBits),
+           site.scope, {unknown_flow_, unknown_values_});
+      Keep(kParameter,
+           ValueTaken(kSpecialized, kName, &PackedBoundWalk::JudgeReal),
+           site.scope, {real_flow_, real_values_});
+    }
+  }
+
+  struct Kept {
+    ClassParameterFlow& flow;
+    std::vector<SpecializedValue>& values;
+  };
+
+  static void Keep(const ClassParameter& parameter, const Dependence& value,
+                   const NameScope& scope, const Kept& into) {
+    for (const ClassParameter& given : value.given) {
+      into.flow.Pass(given, parameter);
+    }
+    if (value.always || !value.on.empty()) {
+      into.values.push_back({.parameter = parameter,
+                             .value = value,
+                             .items = ItemsAround(scope)});
+    }
+  }
+
+  void EnterModuleAround(const NameScope& scope) {
+    module_ = &scope;
+    while (module_ != nullptr && module_->module == nullptr) {
+      module_ = module_->outer;
+    }
+  }
 
   bool SpellsType(const Expr& e, const NameScope& scope) {
     const Expr* head = &e;
@@ -128,14 +229,12 @@ class PackedBoundWalk : public ScopedWalk {
            std::ranges::contains(kVectorTypeNames, head->text);
   }
 
-  void VisitType(const DataType& type, SourceLoc,
+  void VisitType(const DataType& type, SourceLoc loc,
                  const NameScope& scope) override {
+    ClassSpecializationWalk::VisitType(type, loc, scope);
     const std::vector<const Expr*> kBounds = BoundsOf(type);
     if (kBounds.empty()) return;
-    module_ = &scope;
-    while (module_ != nullptr && module_->module == nullptr) {
-      module_ = module_->outer;
-    }
+    EnterModuleAround(scope);
     for (const Expr* bound : kBounds) JudgeBound(*bound, scope);
   }
 
@@ -147,6 +246,13 @@ class PackedBoundWalk : public ScopedWalk {
       JudgeReal(&bound, scope, found.real);
     }
     const SourceLoc kLoc = bound.range.start;
+    for (const ClassParameter& given : found.xz.given) {
+      unknown_flow_.KeepBound(given, kLoc);
+    }
+    for (const ClassParameter& given : found.real.given) {
+      real_flow_.KeepBound(given, kLoc);
+    }
+    AddDefaults(found.xz);
     if (found.xz.always) ReportUnknownBits(kLoc, diag_);
     if (found.variable.always || found.real.always ||
         functions_.CallsNonConstantFunction(&bound, scope)) {
@@ -159,9 +265,7 @@ class PackedBoundWalk : public ScopedWalk {
     const std::size_t kWaiting =
         found.xz.on.size() + found.real.on.size() + found.variable.on.size();
     if (kWaiting == 0) return;
-    const NameScope* at = &scope;
-    while (at->items == nullptr) at = at->outer;
-    open_[at->items].push_back(
+    open_[ItemsAround(scope)].push_back(
         {loc, found.xz.on, found.real.on, found.variable.on});
   }
 
@@ -216,6 +320,89 @@ class PackedBoundWalk : public ScopedWalk {
     into.Add(known[constant.constant_value]);
   }
 
+  Dependence DefaultOf(const ClassParameter& parameter, JudgeValue judge) {
+    const NameScope& scope = Scopes().ClassScope(*parameter.cls);
+    Dependence value;
+    (this->*judge)(scope.names.at(parameter.name).constant_value, scope, value);
+    return value;
+  }
+
+  void AddDefaults(Dependence& found) {
+    for (std::size_t i = 0; i < found.given.size(); ++i) {
+      const ClassParameter kParameter = found.given[i];
+      const Dependence kDefault =
+          DefaultOf(kParameter, &PackedBoundWalk::JudgeUnknownBits);
+      found.always = found.always || kDefault.always;
+      found.on.insert(found.on.end(), kDefault.on.begin(), kDefault.on.end());
+      for (const ClassParameter& given : kDefault.given) {
+        if (!std::ranges::contains(found.given, given)) {
+          found.given.push_back(given);
+        }
+      }
+    }
+  }
+
+  Dependence ValueTaken(const Specialization& specialized,
+                        std::string_view parameter, JudgeValue judge) {
+    if (const auto kWritten = specialized.written.find(parameter);
+        kWritten != specialized.written.end()) {
+      Dependence value;
+      (this->*judge)(kWritten->second, specialized.scope, value);
+      return value;
+    }
+    return Substituted(DefaultOf({&specialized.cls, parameter}, judge),
+                       specialized, PlaceOf(specialized.cls, parameter), judge);
+  }
+
+  Dependence Substituted(const Dependence& value,
+                         const Specialization& specialized, std::size_t before,
+                         JudgeValue judge) {
+    Dependence taken{.always = value.always, .on = value.on};
+    for (const ClassParameter& given : value.given) {
+      if (given.cls != &specialized.cls) {
+        taken.given.push_back(given);
+      } else if (PlaceOf(specialized.cls, given.name) < before) {
+        taken.Add(ValueTaken(specialized, given.name, judge));
+      }
+    }
+    return taken;
+  }
+
+  Dependence ValueThrough(const Specialization& prefix,
+                          const ClassParameter& parameter, JudgeValue judge) {
+    if (&prefix.cls == parameter.cls) {
+      return ValueTaken(prefix, parameter.name, judge);
+    }
+    const NameScope& scope = Scopes().ClassScope(prefix.cls);
+    const ClassDecl* base = BaseOf(prefix.cls, scope);
+    if (base == nullptr) return {};
+    const NameScope kHeader = HeaderScopeOf(prefix.cls, scope);
+    const Specialization kBase{
+        *base, ValuesWritten(*base, prefix.cls.base_class_type_params),
+        kHeader};
+    return Substituted(ValueThrough(kBase, parameter, judge), prefix,
+                       prefix.cls.params.size(), judge);
+  }
+
+  void JudgeClassParam(const Expr& e, const ValueSymbol& param,
+                       const NameScope& scope, JudgeValue judge,
+                       Dependence& into) {
+    if (e.kind != ExprKind::kMemberAccess) {
+      into.given.push_back({param.where->cls, e.text});
+      return;
+    }
+    const ClassDecl* prefix = Scopes().ClassNamed(e.lhs->text, scope);
+    if (prefix == nullptr) return;
+    const Specialization kPrefix{
+        *prefix, ValuesWritten(*prefix, SpecializationArguments(*e.lhs)),
+        scope};
+    into.Add(ValueThrough(kPrefix, {param.where->cls, e.rhs->text}, judge));
+  }
+
+  static bool IsSetBySpecialization(const ValueSymbol& constant) {
+    return constant.is_overridable && constant.where->cls != nullptr;
+  }
+
   bool HoldsFourStates(const Expr& name, const NameScope& scope) {
     const DataType* written = Scopes().ValueOf(name, scope).written;
     return written != nullptr && Is4stateType(*written, typedefs_);
@@ -226,8 +413,13 @@ class PackedBoundWalk : public ScopedWalk {
       const ValueSymbol kNamed = Scopes().SymbolNamedBy(*name, scope);
       if (kNamed.constant == ConstantKind::kParameter &&
           kNamed.type != nullptr && HoldsFourStates(*name, scope)) {
-        FollowConstant(kNamed, name->text, &PackedBoundWalk::JudgeUnknownBits,
-                       unknown_, xz);
+        if (IsSetBySpecialization(kNamed)) {
+          JudgeClassParam(*name, kNamed, scope,
+                          &PackedBoundWalk::JudgeUnknownBits, xz);
+        } else {
+          FollowConstant(kNamed, name->text, &PackedBoundWalk::JudgeUnknownBits,
+                         unknown_, xz);
+        }
       }
       return false;
     });
@@ -277,36 +469,6 @@ class PackedBoundWalk : public ScopedWalk {
     }
   }
 
-  const Expr* ValueGiven(const Expr& access, const ValueSymbol& param) {
-    const Expr& prefix = *access.lhs;
-    const std::string_view kName = access.rhs->text;
-    const auto kNamed = std::ranges::find(prefix.arg_names, kName);
-    if (kNamed != prefix.arg_names.end()) {
-      return prefix.elements[kNamed - prefix.arg_names.begin()];
-    }
-    const auto& ports = param.where->cls->params;
-    const auto kDeclared = std::ranges::find(
-        ports, kName, &std::pair<std::string_view, Expr*>::first);
-    const auto kPort = static_cast<std::size_t>(kDeclared - ports.begin());
-    return kPort < prefix.elements.size() && prefix.arg_names[kPort].empty()
-               ? prefix.elements[kPort]
-               : nullptr;
-  }
-
-  void JudgeRealClassParam(const Expr& e, const ValueSymbol& param,
-                           const NameScope& scope, Dependence& real) {
-    if (e.kind != ExprKind::kMemberAccess ||
-        Scopes().ClassNamed(e.lhs->text, scope) != param.where->cls) {
-      return;
-    }
-    const Expr* given = ValueGiven(e, param);
-    if (given != nullptr) {
-      JudgeReal(given, scope, real);
-    } else {
-      JudgeReal(param.constant_value, *param.where, real);
-    }
-  }
-
   void JudgeRealOperand(const Expr& e, const NameScope& scope,
                         Dependence& real) {
     if (HoldsReal(e, scope)) real.always = true;
@@ -316,8 +478,8 @@ class PackedBoundWalk : public ScopedWalk {
         !TakesTheTypeOfItsValue(kNamed)) {
       return;
     }
-    if (kNamed.is_overridable && kNamed.where->cls != nullptr) {
-      JudgeRealClassParam(e, kNamed, scope, real);
+    if (IsSetBySpecialization(kNamed)) {
+      JudgeClassParam(e, kNamed, scope, &PackedBoundWalk::JudgeReal, real);
     } else {
       FollowConstant(kNamed, e.text, &PackedBoundWalk::JudgeReal, real_, real);
     }
@@ -330,13 +492,19 @@ class PackedBoundWalk : public ScopedWalk {
   const NameScope* module_ = nullptr;
   ConstantDependences unknown_;
   ConstantDependences real_;
+  ClassParameterFlow unknown_flow_;
+  ClassParameterFlow real_flow_;
+  std::vector<SpecializedValue> unknown_values_;
+  std::vector<SpecializedValue> real_values_;
 };
 
 }  // namespace
 
 void ReportPackedBounds(const CompilationUnit& unit, const TypedefMap& typedefs,
                         OpenPackedBounds& open, DiagEngine& diag) {
-  PackedBoundWalk(unit, typedefs, open, diag).WalkUnit(unit);
+  PackedBoundWalk walk(unit, typedefs, open, diag);
+  walk.WalkUnit(unit);
+  walk.ReportSpecializedBounds();
 }
 
 void JudgeOpenPackedBounds(
