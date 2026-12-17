@@ -418,6 +418,29 @@ TEST(ClassScopeResolutionElaboration,
 }
 
 TEST(ClassScopeResolutionElaboration,
+     NestedClassConstantReadsTheContainingClassesParameters) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class O #(type T = int, int W = 3);\n"
+      "  int p;\n"
+      "  class N;\n"
+      "    localparam int BT = $bits(T);\n"
+      "    localparam int BW = W + 1;\n"
+      "  endclass\n"
+      "  class M;\n"
+      "    localparam int BP = p;\n"
+      "  endclass\n"
+      "endclass\n"
+      "module m;\n"
+      "endmodule\n",
+      f);
+  ExpectNoErrorOn(f.diag.Diagnostics(), {4, 5});
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "parameter 'BP' value is not a constant expression",
+                            8, "6.20.2"));
+}
+
+TEST(ClassScopeResolutionElaboration,
      IncompleteForwardTypePrefixInAModuleClassPropertyIsError) {
   ElabFixture f;
   ElaborateSrc(

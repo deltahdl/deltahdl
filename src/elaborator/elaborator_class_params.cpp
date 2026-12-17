@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -251,8 +252,10 @@ static void RegisterClassTreeParams(ClassParamRegistration& reg) {
         std::string(reg.key_prefix) + "." + std::string(inner->name));
     auto* scope = reg.arena.Create<std::string>(
         std::string(reg.type_scope) + "::" + std::string(inner->name));
+    std::unordered_set<std::string_view> formals = ClassParamNames(inner);
+    formals.insert(reg.formals.begin(), reg.formals.end());
     ClassParamRegistration nested{.cls = inner,
-                                  .formals = ClassParamNames(inner),
+                                  .formals = std::move(formals),
                                   .key_prefix = *prefix,
                                   .type_scope = *scope,
                                   .values = reg.values,
