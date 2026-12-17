@@ -740,6 +740,53 @@ TEST(QueueAccess, AnArrayTypedefElementHoldsItsElementsWhereverDeclared) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(QueueAccess, ATwoDimensionalElementIsStoredAndReadWhole) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef int TZ [0:1][0:2];\n"
+                 "  TZ oz = '{'{1, 2, 3}, '{4, 5, 6}};\n"
+                 "  int f3 [2][0:1][0:2] = '{'{'{1, 2, 3}, '{4, 5, 6}}, "
+                 "'{'{7, 8, 9}, '{10, 11, 12}}};\n"
+                 "  int w [][0:1][0:2];\n"
+                 "  int q [$][0:1][0:2];\n"
+                 "  int q3 [$][0:1][0:2];\n"
+                 "  int qr [$][0:2];\n"
+                 "  TZ back, bp;\n"
+                 "  initial begin\n"
+                 "    w = new[1];\n"
+                 "    w[0] = oz;\n"
+                 "    $display(\"%0d %0d\", w[0][0][2], w[0][1][0]);\n"
+                 "    w[0][1][0] = 40;\n"
+                 "    $display(\"%0d\", w[0][1][0]);\n"
+                 "    q = {oz};\n"
+                 "    $display(\"%0d %0d %0d\", q.size(), q[0][0][2], "
+                 "q[0][1][0]);\n"
+                 "    q.push_back(oz);\n"
+                 "    $display(\"%0d %0d\", q.size(), q[1][1][0]);\n"
+                 "    q[0][0][2] = 9;\n"
+                 "    q[0] = oz;\n"
+                 "    back = w[0];\n"
+                 "    $display(\"%0d %0d %0d\", q[0][0][2], back[0][2], "
+                 "back[1][0]);\n"
+                 "    bp = q.pop_back();\n"
+                 "    qr = q.pop_front();\n"
+                 "    $display(\"%0d %0d %0d %0d %0d\", bp[0][0], bp[1][2], "
+                 "qr.size(), qr[1][0], q.size());\n"
+                 "    q3 = f3;\n"
+                 "    $display(\"%0d %0d %0d\", q3.size(), q3[1][0][1], "
+                 "q3[0][1][2]);\n"
+                 "    w[0] = f3[1];\n"
+                 "    bp = q.pop_front();\n"
+                 "    $display(\"%0d %0d %0d\", w[0][0][1], w[0][1][2], "
+                 "bp[1][2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 4\n40\n1 3 4\n2 4\n3 3 40\n1 6 2 4 0\n2 8 6\n8 12 0\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(QueueAccess, QueuesOfStructuresAndUnionsPushAndPop) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"

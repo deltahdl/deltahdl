@@ -12,6 +12,7 @@
 #include "parser/ast_expr.h"
 #include "simulator/class_event_property.h"
 #include "simulator/class_object.h"
+#include "simulator/element_queue_rows.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_queue.h"
@@ -33,11 +34,13 @@ namespace delta {
 static void TakePoppedElement(QueueObject* q, bool front, Arena& arena) {
   if (!q->elements_are_queues) return;
   if (q->elements.empty()) {
-    RecordPoppedElement(*DefaultElementQueue(*q, arena));
+    RecordPoppedElement(
+        AggregateOfElementQueue(*DefaultElementQueue(*q, arena), arena));
     return;
   }
   const size_t kPos = front ? 0 : q->elements.size() - 1;
-  RecordPoppedElement(*ElementQueueAtPos(q, kPos, arena));
+  RecordPoppedElement(
+      AggregateOfElementQueue(*ElementQueueAtPos(q, kPos, arena), arena));
   q->element_queues.erase(q->ElementQueueKeyAt(kPos));
 }
 
@@ -247,12 +250,9 @@ bool CollectPoppedArray(const Expr* expr, SimContext& ctx, Arena& arena,
   if (expr->kind != ExprKind::kCall || !PopsQueueOfArrays(expr, ctx, arena))
     return false;
   std::optional<ReturnedAggregate> returned;
-  Logic4Vec value = EvalWithReturnedAggregate(expr, ctx, arena, returned);
-  if (!returned) {
-    out.push_back(value);
-    return true;
-  }
-  out.insert(out.end(), returned->elements.begin(), returned->elements.end());
+  EvalWithReturnedAggregate(expr, ctx, arena, returned);
+  if (returned)
+    out.insert(out.end(), returned->elements.begin(), returned->elements.end());
   return true;
 }
 

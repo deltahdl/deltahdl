@@ -17,6 +17,7 @@
 #include "parser/ast_stmt.h"
 #include "simulator/assoc_element.h"
 #include "simulator/assoc_index.h"
+#include "simulator/element_queue_rows.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
@@ -644,6 +645,7 @@ bool FillQueueOfQueues(QueueObject* q, const Expr* pattern, SimContext& ctx,
   if (FillQueueFromLocatorRows(q, pattern, ctx, arena)) return true;
   if (FillQueueFromElementQueueSource(q, pattern, ctx, arena)) return true;
   if (FillQueueFromConcatenation(q, pattern, ctx, arena)) return true;
+  if (FillRowsFromFixedArray(q, pattern, ctx, arena)) return true;
   if (pattern->kind != ExprKind::kAssignmentPattern ||
       !pattern->pattern_keys.empty() || pattern->repeat_count != nullptr)
     return false;
@@ -886,18 +888,20 @@ bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,
                                 SimContext& ctx, Arena& arena) {
   const QueueObject* src = ElementQueueOfSelect(stmt->rhs, ctx, arena, false);
   if (src == nullptr || dst.is_dynamic || dst.is_queue) return false;
-  if (src->elements.size() != dst.size) {
+  std::vector<Logic4Vec> leaves;
+  CollectElementQueueLeaves(*src, arena, leaves);
+  const uint32_t kCount = ArrayElementCount(dst);
+  if (leaves.size() != kCount) {
     ctx.GetDiag().Error(stmt->range.start,
                         "array size mismatch in assignment to fixed-size array",
                         Subclause("7.6"));
     return true;
   }
-  for (uint32_t i = 0; i < dst.size; ++i) {
-    uint32_t index = dst.is_descending ? dst.lo + dst.size - 1 - i : dst.lo + i;
-    Variable* element = ctx.FindVariable(std::string(stmt->lhs->text) + "[" +
-                                         std::to_string(index) + "]");
+  for (uint32_t k = 0; k < kCount; ++k) {
+    Variable* element = ctx.FindVariable(std::string(stmt->lhs->text) +
+                                         ArrayElementSuffixAt(dst, k));
     if (element == nullptr) continue;
-    element->value = OwnRhsWords(src->elements[i], arena);
+    element->value = OwnRhsWords(leaves[k], arena);
     element->NotifyWatchers();
   }
   return true;

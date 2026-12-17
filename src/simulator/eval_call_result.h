@@ -15,7 +15,6 @@ class SimContext;
 class Arena;
 
 struct AssocArrayObject;
-struct QueueObject;
 struct StructFieldInfo;
 struct StructTypeInfo;
 struct ReturnedAggregate {
@@ -88,7 +87,7 @@ void RecordReturnedTag(const Expr* returned);
 
 void RecordReturnedLayout(const StructTypeInfo* layout);
 
-void RecordPoppedElement(const QueueObject& popped);
+void RecordPoppedElement(ReturnedAggregate popped);
 
 void RecordReturnedVariableTag(const Expr* returned, SimContext& ctx);
 

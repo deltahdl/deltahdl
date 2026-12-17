@@ -1,0 +1,129 @@
+#include "simulator/element_queue_rows.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <numeric>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "common/arena.h"
+#include "common/types.h"
+#include "parser/ast_expr.h"
+#include "simulator/eval_array_element_queue.h"
+#include "simulator/eval_array_internal.h"
+#include "simulator/eval_call_result.h"
+#include "simulator/evaluation.h"
+#include "simulator/sim_context.h"
+#include "simulator/sim_context_types.h"
+#include "simulator/statement_assign.h"
+#include "simulator/statement_assign_internal.h"
+
+namespace delta {
+
+static std::vector<uint32_t> InnerSizesOf(const QueueObject& q) {
+  std::vector<uint32_t> sizes;
+  if (!q.elements_are_queues) return sizes;
+  sizes.reserve(q.element_inner_dims.size() + 1);
+  sizes.push_back(q.element_array_size);
+  for (const FixedDimShape& dim : q.element_inner_dims)
+    sizes.push_back(dim.size);
+  return sizes;
+}
+
+static void FillLevel(QueueObject* q, std::span<const uint32_t> dims,
+                      std::span<const Logic4Vec> leaves, Arena& arena) {
+  q->elements.clear();
+  q->element_queues.clear();
+  q->elements.reserve(dims[0]);
+  if (dims.size() == 1) {
+    for (const Logic4Vec& leaf : leaves.first(dims[0]))
+      q->elements.push_back(
+          OwnRhsWords(SizedForQueueElement(*q, leaf, arena), arena));
+    q->AssignFreshIds();
+    return;
+  }
+  for (uint32_t i = 0; i < dims[0]; ++i)
+    q->elements.push_back(NonexistentQueueElement(q, arena));
+  q->AssignFreshIds();
+  const size_t kStride = leaves.size() / dims[0];
+  for (uint32_t i = 0; i < dims[0]; ++i) {
+    QueueObject* row = DefaultElementQueue(*q, arena);
+    FillLevel(row, dims.subspan(1), leaves.subspan(i * kStride, kStride),
+              arena);
+    q->element_queues[q->ElementQueueKeyAt(i)] = row;
+  }
+}
+
+bool FillRowsFromLeaves(QueueObject* q, const std::vector<uint32_t>& dims,
+                        const std::vector<Logic4Vec>& leaves, Arena& arena) {
+  const std::vector<uint32_t> kInner = InnerSizesOf(*q);
+  if (dims.size() < 2 ||
+      !std::equal(dims.begin() + 1, dims.end(), kInner.begin(), kInner.end()) ||
+      std::accumulate(dims.begin(), dims.end(), size_t{1},
+                      [](size_t acc, uint32_t d) { return acc * d; }) !=
+          leaves.size())
+    return false;
+  FillLevel(q, dims, leaves, arena);
+  ++q->generation;
+  return true;
+}
+
+static bool PlainFixedArrayOf(const Expr* src, SimContext& ctx, Arena& arena,
+                              std::string& prefix, ArrayInfo& info) {
+  if (src->kind == ExprKind::kIdentifier) {
+    const ArrayInfo* found = ctx.FindArrayInfo(src->text);
+    if (found == nullptr) return false;
+    prefix = std::string(src->text);
+    info = *found;
+  } else if (src->kind != ExprKind::kSelect ||
+             !ResolveSubarraySelect(src, ctx, arena, prefix, info)) {
+    return false;
+  }
+  return !info.elements_are_queues && !info.is_dynamic && !info.is_queue;
+}
+
+bool FillRowsFromFixedArray(QueueObject* q, const Expr* src, SimContext& ctx,
+                            Arena& arena) {
+  std::string prefix;
+  ArrayInfo info;
+  if (!PlainFixedArrayOf(src, ctx, arena, prefix, info)) return false;
+  std::vector<Logic4Vec> leaves;
+  CollectArrayLeaves(prefix, info, ctx, leaves);
+  return FillRowsFromLeaves(q, info.dim_sizes, leaves, arena);
+}
+
+void CollectElementQueueLeaves(const QueueObject& q, Arena& arena,
+                               std::vector<Logic4Vec>& out) {
+  if (!q.elements_are_queues) {
+    out.insert(out.end(), q.elements.begin(), q.elements.end());
+    return;
+  }
+  for (size_t pos = 0; pos < q.elements.size(); ++pos)
+    CollectElementQueueLeaves(*ElementQueueOrDefault(q, pos, arena), arena,
+                              out);
+}
+
+ReturnedAggregate AggregateOfElementQueue(const QueueObject& q, Arena& arena) {
+  std::vector<Logic4Vec> leaves;
+  CollectElementQueueLeaves(q, arena, leaves);
+  std::vector<uint32_t> dims;
+  if (q.elements_are_queues) {
+    dims = InnerSizesOf(q);
+    dims.insert(dims.begin(), static_cast<uint32_t>(q.elements.size()));
+  }
+  return ReturnedAggregate{.elements = std::move(leaves),
+                           .elem_width = q.elem_width,
+                           .lo = static_cast<uint32_t>(q.index_lo),
+                           .is_descending = q.index_descending,
+                           .is_4state = q.is_4state,
+                           .elem_layout = nullptr,
+                           .dim_los = {},
+                           .dim_sizes = std::move(dims),
+                           .dim_descending = {},
+                           .assoc = nullptr};
+}
+
+}  // namespace delta

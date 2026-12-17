@@ -689,6 +689,27 @@ TEST(AssocArraySimulation, ElementsThatAreFixedSizeArraysKeepTheirValues) {
             "'{0:'{'{0, 0, 0}, '{0, 0, 9}}}\n");
 }
 
+TEST(AssocArraySimulation, ATwoDimensionalElementIsStoredAndReadWhole) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef int TZ [1:0][0:2];\n"
+                       "  TZ od = '{'{1, 2, 3}, '{4, 5, 6}};\n"
+                       "  int a [int][1:0][0:2];\n"
+                       "  int s [string][1:0][0:2];\n"
+                       "  TZ back;\n"
+                       "  initial begin\n"
+                       "    a[5] = od;\n"
+                       "    s[\"k\"] = od;\n"
+                       "    back = a[5];\n"
+                       "    $display(\"%0d %0d %0d %0d %0d\", a[5][1][2], "
+                       "a[5][0][0], s[\"k\"][0][1], back[1][0], a.num());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "3 4 5 1 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(AssociativeArraySim, ClauseDeclarationsHoldTheirEntries) {
   SimFixture f;
   EXPECT_EQ(

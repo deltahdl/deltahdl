@@ -20,6 +20,7 @@
 #include "simulator/class_object.h"
 #include "simulator/covergroup_instance.h"
 #include "simulator/dyn_struct_member.h"
+#include "simulator/element_queue_rows.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
@@ -404,20 +405,10 @@ void RecordReturnedVariableTag(const Expr* returned, SimContext& ctx) {
   if (!tag.empty()) reg.bodies.back().tag = std::string(tag);
 }
 
-void RecordPoppedElement(const QueueObject& popped) {
+void RecordPoppedElement(ReturnedAggregate popped) {
   auto& reg = Register();
-  if (reg.evaluations == 0 || popped.elements_are_queues) return;
-  reg.completed.aggregate =
-      ReturnedAggregate{.elements = popped.elements,
-                        .elem_width = popped.elem_width,
-                        .lo = static_cast<uint32_t>(popped.index_lo),
-                        .is_descending = popped.index_descending,
-                        .is_4state = popped.is_4state,
-                        .elem_layout = nullptr,
-                        .dim_los = {},
-                        .dim_sizes = {},
-                        .dim_descending = {},
-                        .assoc = nullptr};
+  if (reg.evaluations == 0) return;
+  reg.completed.aggregate = std::move(popped);
 }
 
 void RecordReturnedLayout(const StructTypeInfo* layout) {
@@ -675,6 +666,10 @@ struct CallResultAssign {
 static void CopyReturnedToQueue(const ReturnedAggregate& returned,
                                 QueueObject* q, ClassObject* owner,
                                 const CallResultAssign& a) {
+  if (FillRowsFromLeaves(q, returned.dim_sizes, returned.elements, a.arena)) {
+    AnnounceQueueChange(a.stmt->lhs, owner, a.ctx);
+    return;
+  }
   q->elements.clear();
   for (const Logic4Vec& e : returned.elements)
     q->elements.push_back(
