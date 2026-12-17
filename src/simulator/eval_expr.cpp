@@ -244,7 +244,8 @@ static bool TryUnionTagMismatch(const MemberAccess& ma,
   if (!m.found) return false;
   ma.ctx.GetDiag().Error(ma.loc,
                          "run-time error: accessing member '" + m.member +
-                             "' of tagged union '" + m.union_name +
+                             "' of tagged union '" +
+                             std::string(WithoutScopeMark(m.union_name)) +
                              "' which currently has tag '" + m.tag + "'",
                          Subclause("11.9"));
   out = MakeAllX(ma.arena, sinfo->total_width);

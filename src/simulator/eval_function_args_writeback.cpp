@@ -284,7 +284,7 @@ static bool TryWritebackEventFormal(const FunctionArg& formal,
   if (ctx.FindLocalVariable(actual->text) != nullptr) {
     ctx.AliasLocalVariable(actual->text, local);
   } else {
-    ctx.AliasVariable(actual->text, local);
+    ctx.AliasVariable(ctx.StorageKeyOfMark(actual->text), local);
   }
   return true;
 }

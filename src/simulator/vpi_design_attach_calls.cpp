@@ -301,7 +301,8 @@ CallShape InterfaceCallShape(const BodyWalk& walk, std::string_view iface,
 
 CallShape MethodCallShape(const Expr& access, const BlockParent& parent,
                           const BodyWalk& walk) {
-  const PrefixVar kVar = FindPrefixVar(parent, access.lhs->text, walk);
+  const PrefixVar kVar =
+      FindPrefixVar(parent, NameAsWritten(*access.lhs), walk);
   if (!kVar.vif.empty()) {
     return InterfaceCallShape(walk, kVar.vif, access.rhs->text);
   }
@@ -488,7 +489,7 @@ ExprClassName CallResultClass(const Expr& callee, const BlockParent& parent,
 ExprClassName ExprClass(const Expr& expr, const BlockParent& parent,
                         const BodyWalk& walk) {
   if (expr.kind == ExprKind::kIdentifier) {
-    const PrefixVar kVar = FindPrefixVar(parent, expr.text, walk);
+    const PrefixVar kVar = FindPrefixVar(parent, NameAsWritten(expr), walk);
     return {kVar.cls, {}, kVar.args, kVar.holder != VpiBuiltInHolder::kNone};
   }
   if (expr.kind == ExprKind::kSelect) {
@@ -667,10 +668,10 @@ int ForeachIndexKind(const Expr* array, const BlockParent& parent,
     return MemberIndexKind(*array, parent, walk);
   }
   const BlockParent* where = nullptr;
-  if (const Stmt* item = BlockVarDecl(parent, array->text, where)) {
+  if (const Stmt* item = BlockVarDecl(parent, NameAsWritten(*array), where)) {
     return FirstDimIndexKind(item->var_unpacked_dims, walk);
   }
-  return ModuleIndexKind(walk.mod, array->text, walk);
+  return ModuleIndexKind(walk.mod, NameAsWritten(*array), walk);
 }
 
 VpiObject* MethodCallClassDefn(const Expr& access, const BlockParent& parent,

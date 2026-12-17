@@ -60,6 +60,7 @@ struct Expr {
 
   std::string_view text;
   std::string_view scope_prefix;
+  std::string_view written_name;
   uint64_t int_val = 0;
   double real_val = 0.0;
 
@@ -115,17 +116,28 @@ struct Expr {
 };
 
 inline constexpr std::string_view kEnclosingScopeMarker = "$enclosing";
+inline constexpr char kEnclosingScopeEnd = ':';
 
 inline void AppendIdentifierScope(const Expr& e, std::string& out) {
   if (e.enclosing_scope_depth >= 0) {
     out += kEnclosingScopeMarker;
     out += std::to_string(e.enclosing_scope_depth);
-    out += '.';
+    out += kEnclosingScopeEnd;
     return;
   }
   if (e.scope_prefix.empty()) return;
   out += e.scope_prefix;
   out += '.';
+}
+
+inline std::string_view NameAsWritten(const Expr& id) {
+  return id.written_name.empty() ? id.text : id.written_name;
+}
+
+inline std::string_view WithoutScopeMark(std::string_view name) {
+  return name.starts_with(kEnclosingScopeMarker)
+             ? name.substr(name.find(kEnclosingScopeEnd) + 1)
+             : name;
 }
 
 inline std::string EnclosingScopedName(const Expr& id) {

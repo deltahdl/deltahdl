@@ -550,7 +550,7 @@ static bool TryEventVarAssign(const Stmt* stmt, SimContext& ctx) {
     if (ctx.FindLocalVariable(stmt->lhs->text) != nullptr) {
       ctx.AliasLocalVariable(stmt->lhs->text, rhs_var);
     } else {
-      ctx.AliasVariable(stmt->lhs->text, stmt->rhs->text);
+      ctx.AliasVariable(ctx.StorageKeyOfMark(stmt->lhs->text), stmt->rhs->text);
     }
     return true;
   }

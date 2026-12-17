@@ -207,7 +207,7 @@ static std::optional<std::string> BuildFormatPArray(std::string_view name,
   auto* ai = ctx.FindArrayInfo(name);
   if (ai == nullptr || ai->size == 0) return std::nullopt;
   const StructTypeInfo* st = StructLayoutOfName(name, ctx);
-  const EnumTypeInfo* et = ctx.GetVariableEnumType(name);
+  const EnumTypeInfo* et = ctx.EnumTypeOfVariable(name);
   if (ai->dim_sizes.size() >= 2)
     return FormatArrayDimForP(std::string(name), *ai, 0, {st, et}, ctx);
   std::string out = "'{";
@@ -237,7 +237,7 @@ static ElementTypeForP ElementTypeOfName(std::string_view name,
   } else if (const ArrayInfo* ai = ctx.FindArrayInfo(name)) {
     type.kind = ai->elem_type_kind;
   }
-  type.types = {StructLayoutOfName(name, ctx), ctx.GetVariableEnumType(name)};
+  type.types = {StructLayoutOfName(name, ctx), ctx.EnumTypeOfVariable(name)};
   return type;
 }
 
@@ -332,7 +332,7 @@ static std::optional<std::string> BuildFormatPChandle(std::string_view name,
 static std::optional<std::string> BuildFormatPEnum(std::string_view name,
                                                    const Logic4Vec& val,
                                                    SimContext& ctx) {
-  auto* et = ctx.GetVariableEnumType(name);
+  auto* et = ctx.EnumTypeOfVariable(name);
   if (et == nullptr) return std::nullopt;
   return FormatEnumValueForP(*et, val);
 }
@@ -392,7 +392,7 @@ static std::optional<std::string> BuildFormatPElement(const Expr* arg,
     return std::nullopt;
   }
   const StructTypeInfo* st = StructLayoutOfName(name, ctx);
-  const EnumTypeInfo* et = ctx.GetVariableEnumType(name);
+  const EnumTypeInfo* et = ctx.EnumTypeOfVariable(name);
   if (st == nullptr && et == nullptr) return std::nullopt;
   return FormatAggElemForP(val, kind, st, et, ctx);
 }

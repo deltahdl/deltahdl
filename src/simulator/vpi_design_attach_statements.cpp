@@ -354,7 +354,7 @@ void FillConditional(VpiObject* obj, const Stmt& stmt,
 bool NameParts(const Expr* expr, std::vector<std::string_view>& parts) {
   if (expr == nullptr) return false;
   if (expr->kind == ExprKind::kIdentifier) {
-    parts.push_back(expr->text);
+    parts.push_back(NameAsWritten(*expr));
     return true;
   }
   if (expr->kind != ExprKind::kMemberAccess || expr->rhs == nullptr ||
@@ -423,7 +423,7 @@ bool NamesClockingBlock(const std::vector<EventExpr>& clock,
                         std::string_view name) {
   return clock.size() == 1 && clock[0].edge == Edge::kNone &&
          clock[0].signal->kind == ExprKind::kIdentifier &&
-         clock[0].signal->text == name;
+         NameAsWritten(*clock[0].signal) == name;
 }
 
 VpiObject* ClockingBlockClocking(const VpiObject* obj, const Stmt& property) {

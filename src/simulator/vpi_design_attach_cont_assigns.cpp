@@ -34,7 +34,7 @@ namespace {
 void CollectTargets(const Expr* expr, std::vector<std::string_view>& out) {
   if (expr == nullptr) return;
   if (expr->kind == ExprKind::kIdentifier) {
-    out.push_back(expr->text);
+    out.push_back(NameAsWritten(*expr));
   } else if (expr->kind == ExprKind::kSelect) {
     CollectTargets(expr->base, out);
   } else if (expr->kind == ExprKind::kConcatenation) {
@@ -47,7 +47,7 @@ void CollectTargets(const Expr* expr, std::vector<std::string_view>& out) {
 void CollectReads(const Expr* expr, std::vector<std::string_view>& out) {
   if (expr == nullptr) return;
   if (expr->kind == ExprKind::kIdentifier) {
-    out.push_back(expr->text);
+    out.push_back(NameAsWritten(*expr));
     return;
   }
   if (expr->kind == ExprKind::kMemberAccess) {

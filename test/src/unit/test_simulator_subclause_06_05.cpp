@@ -614,6 +614,104 @@ TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
             "block\n");
 }
 
+struct ShadowedData {
+  std::string_view outer;
+  std::string_view use;
+  std::string_view inner;
+  std::string_view shown;
+};
+
+constexpr ShadowedData kShadowedData[] = {
+    {.outer = "int x [2] = '{1, 2};",
+     .use = "x[1] = 7; $display(\"%0d %0d %0d\", x[0], x[1], $size(x));",
+     .inner = "int x [3] = '{8, 8, 8};",
+     .shown = "1 7 2\n"},
+    {.outer = "int x [2] = '{1, 2};",
+     .use = "begin automatic int y [2] = x; $display(\"%0d %0d\", y[0], y[1]); "
+            "end",
+     .inner = "int x [3] = '{8, 8, 8};",
+     .shown = "1 2\n"},
+    {.outer = "int x [$] = '{1, 2};",
+     .use = "x.push_back(5); $display(\"%0d %0d\", x[0], x.size());",
+     .inner = "int x [$] = '{8};",
+     .shown = "1 3\n"},
+    {.outer = "int x [int] = '{3: 4};",
+     .use = "$display(\"%0d %0d\", x[3], x.num());",
+     .inner = "int x [int] = '{3: 8, 4: 8};",
+     .shown = "4 1\n"},
+    {.outer = "struct { int a; int b; } x = '{1, 2};",
+     .use = "x.a = 6; $display(\"%0d %0d\", x.a, x.b);",
+     .inner = "struct { int a; int b; } x = '{8, 8};",
+     .shown = "6 2\n"},
+    {.outer = "struct packed { logic [3:0] a; logic [3:0] b; } x = 8'h12;",
+     .use = "$display(\"%0d %0d\", x.a, x.b);",
+     .inner = "struct packed { logic [3:0] a; logic [3:0] b; } x = 8'h88;",
+     .shown = "1 2\n"},
+    {.outer = "typedef enum { A, B } T; T x = B;",
+     .use = "$display(\"%s %0d\", x.name(), x.next());",
+     .inner = "typedef enum { C, D } V; V x = C;",
+     .shown = "B 0\n"},
+    {.outer = "real x = 1.5;",
+     .use = "$display(\"%0.2f\", x * 2);",
+     .inner = "int x = 8;",
+     .shown = "3.00\n"},
+    {.outer = "string x = \"abc\";",
+     .use = "$display(\"%0d %s %s\", x.len(), x[1], x);",
+     .inner = "string x = \"zzzzz\";",
+     .shown = "3 b abc\n"},
+    {.outer = "K x = new(4);",
+     .use = "$display(\"%0d %0d\", x.p, x.twice());",
+     .inner = "K x = new(8);",
+     .shown = "4 8\n"}};
+
+constexpr std::string_view kShadowedClass =
+    "class K;\n"
+    "  int p;\n"
+    "  function new(int v); p = v; endfunction\n"
+    "  function int twice(); return p * 2; endfunction\n"
+    "endclass\n";
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     EveryKindOfDataIsTheEnclosingScopes) {
+  for (const ShadowedData& data : kShadowedData) {
+    EXPECT_EQ(
+        RunClean(std::format("{}module top;\n"
+                             "  {}\n"
+                             "  if (1) begin : g\n"
+                             "    initial begin #1 {} end\n"
+                             "    {}\n"
+                             "  end\n"
+                             "endmodule\n",
+                             kShadowedClass, data.outer, data.use, data.inner)),
+        data.shown);
+  }
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     EveryKindOfDataIsTheOneAnImportOrTheUnitOffers) {
+  for (const ShadowedData& data : kShadowedData) {
+    const std::string kBlock = std::format(
+        "  if (1) begin : g\n"
+        "    initial begin #1 {} end\n"
+        "    {}\n"
+        "  end\n"
+        "endmodule\n",
+        data.use, data.inner);
+    EXPECT_EQ(RunClean(std::format("package pk;\n"
+                                   "  {}\n"
+                                   "  {}\n"
+                                   "endpackage\n"
+                                   "module top;\n"
+                                   "  import pk::*;\n"
+                                   "{}",
+                                   kShadowedClass, data.outer, kBlock)),
+              data.shown);
+    EXPECT_EQ(RunClean(std::format("{}{}\nmodule top;\n{}", kShadowedClass,
+                                   data.outer, kBlock)),
+              data.shown);
+  }
+}
+
 constexpr std::string_view kBlockWithItsOwnP =
     "  if (1) begin : g\n"
     "    localparam int Q = P;\n"
@@ -666,6 +764,36 @@ TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
                      "  end\n"
                      "endmodule\n"),
             "46 46 56\n");
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AnInterfaceOrANamedBlockIsTheEnclosingScopes) {
+  struct Named {
+    std::string_view outer;
+    std::string_view use;
+    std::string_view inner;
+  };
+  for (const Named& named :
+       {Named{.outer = "I i(); virtual I x = i;",
+              .use = "x.v = 4; $display(\"%0d\", i.v);",
+              .inner = "int x = 1;"},
+        Named{.outer = "I x();",
+              .use = "x.v = 4; $display(\"%0d\", x.v);",
+              .inner = "I x();"},
+        Named{.outer = "if (1) begin : x int v = 4; end",
+              .use = "$display(\"%0d\", x.v);",
+              .inner = "if (1) begin : x int v = 8; end"}}) {
+    EXPECT_EQ(RunClean(std::format("interface I; int v; endinterface\n"
+                                   "module top;\n"
+                                   "  {}\n"
+                                   "  if (1) begin : g\n"
+                                   "    initial begin #1 {} end\n"
+                                   "    {}\n"
+                                   "  end\n"
+                                   "endmodule\n",
+                                   named.outer, named.use, named.inner)),
+              "4\n");
+  }
 }
 
 TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
@@ -732,6 +860,27 @@ TEST(NameAboveItsOwnDeclarationSim, AConstantBelowTheUseIsNoneAboveIt) {
       std::format("module top;\n{}  enum {{A, B}} e;\nendmodule\n", kBlock), f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "'B' is used before its declaration", 3, "6.5"));
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     ACallThroughANullHandleNamesTheHandleAsWritten) {
+  SimFixture f;
+  RunCapture(
+      "class K;\n"
+      "  int v;\n"
+      "  function void set(); v = 1; endfunction\n"
+      "endclass\n"
+      "module top;\n"
+      "  K x;\n"
+      "  if (1) begin : g\n"
+      "    initial x.set();\n"
+      "    K x = new;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "method 'set' called through the null handle 'x'",
+                            8, "8.4"));
 }
 
 }  // namespace

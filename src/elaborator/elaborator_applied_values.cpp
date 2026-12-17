@@ -208,9 +208,13 @@ bool DataScope::NamesData(const Expr& name) const {
 }
 
 const DeclaredVar* DataScope::DeclaredBy(const Expr& name) const {
-  if (name.scope_prefix != "$unit") return Declared(name.text);
-  const auto kFound = unit_vars->vars.find(name.text);
-  return kFound == unit_vars->vars.end() ? nullptr : &kFound->second;
+  const bool kOfUnit = name.scope_prefix == "$unit";
+  if (!kOfUnit && name.enclosing_scope_depth < 0 && name.scope_prefix.empty())
+    return Declared(name.text);
+  if (!kOfUnit && name.enclosing_scope_depth != 0) return nullptr;
+  const auto& vars = kOfUnit ? unit_vars->vars : module_vars;
+  const auto kFound = vars.find(name.text);
+  return kFound == vars.end() ? nullptr : &kFound->second;
 }
 
 const ClassMember* ChainMember(const ClassDecl& cls, ClassMemberKind kind,

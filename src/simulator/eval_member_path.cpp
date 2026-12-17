@@ -73,6 +73,8 @@ static std::string StorageKeyOfLayout(const std::string& key, SimContext& ctx) {
 }
 
 std::string TagKeyOfName(std::string_view name, SimContext& ctx) {
+  const std::string kEnclosing = ctx.EnclosingScopeKey(name);
+  if (!kEnclosing.empty()) return StorageKeyOfLayout(kEnclosing, ctx);
   if (ctx.FindLocalVariable(name) != nullptr) return std::string(name);
   std::string prefixed = ctx.ActiveInstancePrefix() + std::string(name);
   if (ctx.GetVariableStructType(prefixed) != nullptr)

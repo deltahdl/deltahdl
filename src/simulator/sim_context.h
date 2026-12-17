@@ -79,6 +79,8 @@ class SimContext : public DeclaredNameTables,
                                 std::string_view name);
   std::vector<std::string> ActiveGenBlocks() const;
   std::string EnclosingScopeKey(std::string_view& name) const;
+  std::string_view StorageKeyOfMark(std::string_view name);
+  const EnumTypeInfo* EnumTypeOfVariable(std::string_view name) const;
   Variable* FindInEnclosingScope(std::string_view& name);
   Variable* FindRootedVariable(std::string_view name);
   void SetLoweringGenPrefixes(const std::vector<std::string>* prefixes) {

@@ -483,6 +483,7 @@ void Elaborator::LearnFinalParamValues(
   first.ElaborateTopsOnce(top_decls);
   diag_.PopSuppress();
   final_param_values_.Learn(first.module_paths_);
+  names_bound_outward_ = std::move(first.names_bound_outward_);
 }
 
 RtlirDesign* Elaborator::ElaborateTops(
@@ -536,6 +537,7 @@ RtlirDesign* Elaborator::ElaborateTopsOnce(
   design->unit_constants = cu_param_scope_;
   design->unit_type_ref_compares = std::move(unit_type_ref_compares_);
   design->argument_typedefs = std::move(argument_typedefs_);
+  design->names_bound_outward = std::move(names_bound_outward_);
   FinalizeDesignTail(
       design, unit_,
       TypeNameSources{typedefs_, aggregate_typedef_names_, arena_},

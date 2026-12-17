@@ -93,6 +93,7 @@ struct ImportRuleCtx {
   DiagEngine& diag;
   const CompilationUnit* unit;
   ProvidedNameCache& pkg_provided_names;
+  std::vector<Expr*>& names_bound_outward;
   std::unordered_map<std::string_view, std::pair<std::string_view, SourceLoc>>&
       explicit_imports;
   std::vector<std::string_view>& wildcard_packages;
@@ -115,9 +116,16 @@ struct NestedImportRuleScope {
   ImportRuleCtx ctx;
 
   explicit NestedImportRuleScope(ImportRuleCtx& outer)
-      : ctx{outer.diag,       outer.unit,        outer.pkg_provided_names,
-            explicit_imports, wildcard_packages, wildcard_claimed,
-            seen_decls,       outer_bound,       &outer} {
+      : ctx{outer.diag,
+            outer.unit,
+            outer.pkg_provided_names,
+            outer.names_bound_outward,
+            explicit_imports,
+            wildcard_packages,
+            wildcard_claimed,
+            seen_decls,
+            outer_bound,
+            &outer} {
     ctx.generate_depth = outer.generate_depth;
   }
 };
@@ -142,6 +150,7 @@ void TrackImportRuleDecl(ImportRuleCtx& ctx, std::string_view name,
     } else {
       b.ref->scope_prefix = b.origin;
     }
+    ctx.names_bound_outward.push_back(b.ref);
   }
   ctx.outer_bound.erase(bound);
 }
@@ -244,6 +253,7 @@ void SettleReferenceBeforeImport(ImportRuleCtx& from, ImportRuleCtx& module,
   }
   if (late.unit_data(name)) {
     e->scope_prefix = "$unit";
+    module.names_bound_outward.push_back(e);
     return;
   }
   if (late.declared(name)) return;
@@ -599,6 +609,7 @@ void Elaborator::ValidatePackageImportRules(const ModuleDecl* decl) {
   ImportRuleCtx ctx{diag_,
                     unit_,
                     pkg_provided_names_,
+                    names_bound_outward_,
                     explicit_imports_,
                     wildcard_packages_,
                     wildcard_claimed_,

@@ -482,7 +482,7 @@ namespace {
 bool DottedName(const Expr* expr, std::string& out) {
   if (expr == nullptr) return false;
   if (expr->kind == ExprKind::kIdentifier) {
-    out += expr->text;
+    out += WithoutScopeMark(expr->text);
     return expr->scope_prefix.empty();
   }
   if (expr->kind != ExprKind::kMemberAccess || expr->rhs == nullptr ||
@@ -588,17 +588,17 @@ VpiObject* LetExprObject(const Expr* expr, VpiObject* decl,
 }
 
 VpiObject* NamedObject(const Expr* expr, const AssignBuild& build) {
-  VpiObject* named = Resolve(build.names, expr->text);
+  VpiObject* named = Resolve(build.names, NameAsWritten(*expr));
   if (named != nullptr) return named;
-  VpiObject* let =
-      LetExprObject(expr, LetDeclNamed(build.names, expr->text), build);
+  VpiObject* let = LetExprObject(
+      expr, LetDeclNamed(build.names, NameAsWritten(*expr)), build);
   if (let != nullptr) return let;
-  VpiObject* genvar = GenvarParameter(expr->text, build);
+  VpiObject* genvar = GenvarParameter(NameAsWritten(*expr), build);
   return genvar != nullptr
              ? genvar
              : VpiClockingBlockAround(InnermostScope(build.names),
                                       build.names.objects, build.names.prefix,
-                                      expr->text);
+                                      NameAsWritten(*expr));
 }
 
 VpiObject* ModelledExpression(const Expr* expr, const AssignBuild& build) {

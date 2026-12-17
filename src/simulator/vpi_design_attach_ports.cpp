@@ -115,7 +115,7 @@ std::string InstanceNameOf(const Expr* head) {
 VpiObject* InterfaceHighConn(const Expr* conn, const ConnectionSite& site) {
   const bool kSelects = conn->kind == ExprKind::kMemberAccess;
   const Expr* head = kSelects ? conn->lhs : conn;
-  const std::string kName = InstanceNameOf(head);
+  const std::string kName(WithoutScopeMark(InstanceNameOf(head)));
   if (kName.empty()) return nullptr;
   VpiObject* base = PortRefObj(site.writer, kName);
   if (base == nullptr) {

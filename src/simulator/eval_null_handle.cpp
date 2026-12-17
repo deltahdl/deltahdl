@@ -3,6 +3,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "simulator/class_object.h"
 #include "simulator/eval_function_internal.h"
@@ -46,7 +47,7 @@ bool ResolveThroughNullHandle(const MethodCallParts& parts,
   ctx.GetDiag().Error(parts.loc,
                       "method '" + std::string(parts.method_name) +
                           "' called through the null handle '" +
-                          std::string(parts.var_name) + "'",
+                          std::string(WithoutScopeMark(parts.var_name)) + "'",
                       Subclause("8.4"));
   return false;
 }

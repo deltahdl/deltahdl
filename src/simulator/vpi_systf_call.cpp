@@ -64,9 +64,10 @@ VpiObject* SystfCallArgument(VpiObject* arg, const Expr* actual,
                         : nullptr;
   if (named != nullptr) {
     arg->type = vpiRefObj;
-    arg->name = std::string_view(
-        arena.AllocString(actual->text.data(), actual->text.size()),
-        actual->text.size());
+    arg->name =
+        std::string_view(arena.AllocString(NameAsWritten(*actual).data(),
+                                           NameAsWritten(*actual).size()),
+                         NameAsWritten(*actual).size());
     arg->var = named;
   } else {
     arg->type = RunTimeArgumentKind(*actual);
@@ -119,12 +120,12 @@ std::string_view ArenaName(Arena& arena, const std::string& name) {
 void FillPrefixedArgument(VpiObject* arg, VpiObject* prefix, const Expr* actual,
                           const DynamicPrefix& resolved, Arena& arena) {
   prefix->type = vpiVirtualInterfaceVar;
-  prefix->name = ArenaName(arena, std::string(actual->lhs->text));
+  prefix->name = ArenaName(arena, std::string(NameAsWritten(*actual->lhs)));
   prefix->var = resolved.base;
   prefix->actual = resolved.actual;
 
   arg->type = vpiRefObj;
-  arg->name = ArenaName(arena, std::string(actual->lhs->text) + "." +
+  arg->name = ArenaName(arena, std::string(NameAsWritten(*actual->lhs)) + "." +
                                    std::string(DynamicPrefixFieldName(actual)));
   arg->prefix = prefix;
   arg->var =

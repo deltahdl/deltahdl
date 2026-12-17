@@ -683,7 +683,7 @@ const Stmt* BlockVarDecl(const BlockParent& parent, std::string_view name,
 
 bool ChainNames(const Expr& expr, std::vector<std::string_view>& names) {
   if (expr.kind == ExprKind::kIdentifier) {
-    names.push_back(expr.text);
+    names.push_back(NameAsWritten(expr));
     return true;
   }
   if (expr.kind != ExprKind::kMemberAccess || expr.is_scope_resolution) {

@@ -393,7 +393,7 @@ std::string IdentifierText(const Expr& expr) {
   } else if (!expr.scope_prefix.empty()) {
     text = std::string(expr.scope_prefix) + "::";
   }
-  return text + std::string(expr.text);
+  return text + std::string(NameAsWritten(expr));
 }
 
 std::optional<Piece> Render(const Expr* expr) {

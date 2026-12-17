@@ -300,9 +300,9 @@ static const EnumTypeInfo* VariableEnumTypeInScope(const std::string& key,
                                                    SimContext& ctx) {
   if (ctx.FindLocalVariable(key) == nullptr) {
     std::string prefixed = ctx.ActiveInstancePrefix() + key;
-    if (const auto* info = ctx.GetVariableEnumType(prefixed)) return info;
+    if (const auto* info = ctx.EnumTypeOfVariable(prefixed)) return info;
   }
-  return ctx.GetVariableEnumType(key);
+  return ctx.EnumTypeOfVariable(key);
 }
 
 static const EnumTypeInfo* EnumTypeOfName(const Expr* e, SimContext& ctx) {
@@ -325,7 +325,7 @@ static const EnumTypeInfo* EnumTypeOfScopedName(std::string_view scope,
     return EnumTypeOfLiteral(member, cls, ctx);
   }
   std::string key = std::string(scope) + "." + std::string(member);
-  if (const auto* info = ctx.GetVariableEnumType(key)) return info;
+  if (const auto* info = ctx.EnumTypeOfVariable(key)) return info;
   return ctx.FindEnumTypeDeclaringMember(member, scope);
 }
 

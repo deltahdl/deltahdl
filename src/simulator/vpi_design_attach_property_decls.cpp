@@ -366,7 +366,7 @@ VpiObject* MakeSequenceInst(VpiObject* decl, const Expr& instance,
 VpiObject* NamedDecl(const Expr& operand, int type, const VpiStmtBuild& with) {
   switch (operand.kind) {
     case ExprKind::kIdentifier:
-      return with.assertion_decl(type, {}, operand.text);
+      return with.assertion_decl(type, {}, NameAsWritten(operand));
     case ExprKind::kCall:
       return operand.callee.empty()
                  ? NamedDecl(*operand.lhs, type, with)

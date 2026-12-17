@@ -641,7 +641,7 @@ void DoMemLoad(const ReadmemEnv& env, const std::string& content,
     return;
   }
 
-  const EnumTypeInfo* enum_info = env.ctx.GetVariableEnumType(mem_name);
+  const EnumTypeInfo* enum_info = env.ctx.EnumTypeOfVariable(mem_name);
 
   if (subs.empty()) {
     LoadBareMemName(env, content, mem_name, enum_info, w);

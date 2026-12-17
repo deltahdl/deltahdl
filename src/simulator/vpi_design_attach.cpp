@@ -327,7 +327,7 @@ struct InterModConnection {
 
 std::string_view ConnectedSignalName(const Expr* conn) {
   if (conn == nullptr || conn->kind != ExprKind::kIdentifier) return {};
-  return conn->text;
+  return NameAsWritten(*conn);
 }
 
 bool InterModPathRuns(const InterModPortRef& from, const InterModPortRef& to) {

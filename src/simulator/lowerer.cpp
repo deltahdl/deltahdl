@@ -35,6 +35,7 @@
 #include "simulator/dpi_export.h"
 #include "simulator/dpi_formal_type.h"
 #include "simulator/dpi_runtime.h"
+#include "simulator/eval_function_args_scoped.h"
 #include "simulator/evaluation.h"
 #include "simulator/expr_walk.h"
 #include "simulator/lowerer_always_comb.h"
@@ -582,10 +583,22 @@ void Lowerer::LowerTopModules(const std::vector<RtlirModule*>& tops) {
   var_inits_ran_ = true;
 }
 
+static void SpellNamesByTheirScope(const RtlirDesign& design, Arena& arena) {
+  for (Expr* name : design.names_bound_outward) {
+    std::string bound = IdentifierLookupKey(name);
+    if (bound == name->text) continue;
+    name->written_name = name->text;
+    name->text = *arena.Create<std::string>(std::move(bound));
+    name->scope_prefix = {};
+    name->enclosing_scope_depth = -1;
+  }
+}
+
 void Lowerer::Lower(const RtlirDesign* design) {
   if (!design) return;
   if (design->simulation_blocked) return;
   design_ = design;
+  SpellNamesByTheirScope(*design, arena_);
   VpiContext& vpi = GetGlobalVpiContext();
   vpi.MarkElaborationStarted();
   interconnect_annotatable_ = DesignCallsSdfAnnotate(*design) ||

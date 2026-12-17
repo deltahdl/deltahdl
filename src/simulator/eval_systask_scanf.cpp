@@ -541,7 +541,7 @@ bool RejectAggregateScanDest(char lc, const ScanSpec& spec, ScanArgs& args) {
   args.ctx.GetDiag().Warning(a->range.start,
                              std::string("$fscanf/$sscanf: %") + spec.code +
                                  " may not read into unpacked aggregate '" +
-                                 std::string(a->text) + "'",
+                                 std::string(NameAsWritten(*a)) + "'",
                              Subclause("21.3.4.3"));
   return true;
 }

@@ -79,6 +79,8 @@ Variable* SimContext::FindUnitPathVariable(std::string_view name) {
 
 std::vector<std::string> SimContext::ScopedObjectKeys(
     std::string_view name) const {
+  std::string enclosing = EnclosingScopeKey(name);
+  if (!enclosing.empty()) return {std::move(enclosing)};
   std::vector<std::string> keys = PackageFrameKeys(name);
   std::string prefix = ActiveInstancePrefix();
   if (current_process_ != nullptr) {
@@ -446,7 +448,8 @@ void SimContext::SetEventTriggered(std::string_view name) {
 }
 
 bool SimContext::IsEventTriggered(std::string_view name) const {
-  std::string local = ActiveInstancePrefix() + std::string(name);
+  std::string local = EnclosingScopeKey(name);
+  if (local.empty()) local = ActiveInstancePrefix() + std::string(name);
   for (std::string_view key : {std::string_view(local), name}) {
     auto vit = variables_.find(key);
     if (vit != variables_.end())
@@ -570,6 +573,12 @@ void SimContext::SetVariableClassType(std::string_view var,
 }
 
 std::string_view SimContext::GetVariableClassType(std::string_view var) const {
+  const std::string kEnclosing = EnclosingScopeKey(var);
+  if (!kEnclosing.empty()) {
+    auto marked = var_class_types_.find(kEnclosing);
+    return marked != var_class_types_.end() ? marked->second
+                                            : std::string_view{};
+  }
   if (const std::string_view* local = FindLocalClassType(var)) return *local;
   auto it = var_class_types_.find(var);
   if (it != var_class_types_.end()) return it->second;

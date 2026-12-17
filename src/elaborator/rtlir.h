@@ -423,6 +423,7 @@ struct RtlirDesign : RtlirTypedefFacts {
 
   std::vector<TypeRefCompareResult> unit_type_ref_compares;
   std::vector<ModuleItem*> argument_typedefs;
+  std::vector<Expr*> names_bound_outward;
 };
 
 }  // namespace delta

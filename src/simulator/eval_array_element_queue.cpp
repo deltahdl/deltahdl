@@ -144,10 +144,11 @@ static void WarnAssocElementMiss(const AssocArrayObject* aa, bool present,
   if (present || aa->has_default) return;
   std::string name;
   BuildLhsName(sel->base, name);
-  ctx.GetDiag().Warning(
-      sel->index->range.start,
-      "associative array '" + name + "': read of non-existent index",
-      Subclause("7.8.6"));
+  ctx.GetDiag().Warning(sel->index->range.start,
+                        "associative array '" +
+                            std::string(WithoutScopeMark(name)) +
+                            "': read of non-existent index",
+                        Subclause("7.8.6"));
 }
 
 QueueObject* OfAssocElement(AssocArrayObject* aa, const Expr* sel,

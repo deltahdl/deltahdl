@@ -194,7 +194,7 @@ std::vector<std::string> SimContext::ActiveGenBlocks() const {
 std::string SimContext::EnclosingScopeKey(std::string_view& name) const {
   if (!name.starts_with(kEnclosingScopeMarker)) return {};
   std::string_view marked = name.substr(kEnclosingScopeMarker.size());
-  std::string_view digits = marked.substr(0, marked.find('.'));
+  std::string_view digits = marked.substr(0, marked.find(kEnclosingScopeEnd));
   size_t depth = 0;
   std::from_chars(digits.data(), digits.data() + digits.size(), depth);
   name = marked.substr(digits.size() + 1);
@@ -373,6 +373,19 @@ Variable* SimContext::CreateVariable(std::string_view name, uint32_t width) {
   return var;
 }
 
+std::string_view SimContext::StorageKeyOfMark(std::string_view name) {
+  std::string enclosing = EnclosingScopeKey(name);
+  if (enclosing.empty()) return name;
+  return *arena_.Create<std::string>(std::move(enclosing));
+}
+
+const EnumTypeInfo* SimContext::EnumTypeOfVariable(
+    std::string_view name) const {
+  const std::string kEnclosing = EnclosingScopeKey(name);
+  return GetVariableEnumType(kEnclosing.empty() ? name
+                                                : std::string_view(kEnclosing));
+}
+
 void SimContext::AliasVariable(std::string_view alias_name,
                                std::string_view target_name) {
   auto* target = FindVariable(target_name);
@@ -408,7 +421,7 @@ void SimContext::NullifyEventVariable(std::string_view name) {
     fresh->value = MakeLogic4Vec(arena_, 1);
     fresh->is_event = true;
     fresh->is_null_event = true;
-    variables_[name] = fresh;
+    variables_[StorageKeyOfMark(name)] = fresh;
     return;
   }
   var->is_null_event = true;

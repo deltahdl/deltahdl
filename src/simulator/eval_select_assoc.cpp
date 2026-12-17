@@ -67,7 +67,7 @@ static Logic4Vec AssocReadInt(const AssocArrayObject* aa,
 static std::string_view AssocReportName(const Expr* base) {
   while (base->kind == ExprKind::kSelect && base->base != nullptr)
     base = base->base;
-  if (base->kind == ExprKind::kIdentifier) return base->text;
+  if (base->kind == ExprKind::kIdentifier) return NameAsWritten(*base);
   return base->rhs != nullptr ? base->rhs->text : std::string_view{};
 }
 

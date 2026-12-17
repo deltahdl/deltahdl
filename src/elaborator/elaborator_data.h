@@ -36,6 +36,7 @@
 #include "elaborator/unpacked_array_type.h"
 #include "elaborator/uwire_drivers.h"
 #include "parser/ast_design.h"
+#include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
 #include "parser/ast_type.h"
@@ -337,6 +338,7 @@ class ElaboratorData {
   std::unordered_set<const RtlirModule*> defparam_resized_modules_;
   ModulePaths module_paths_;
   FinalParamValues final_param_values_;
+  std::vector<Expr*> names_bound_outward_;
   OpenPackedBounds open_packed_bounds_;
 
   DefparamWriterBlocks defparam_writer_blocks_;
