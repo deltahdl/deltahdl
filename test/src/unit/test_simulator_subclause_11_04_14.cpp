@@ -510,4 +510,43 @@ TEST(StreamingConcatSim, StreamInitializesAClassArrayProperty) {
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(StreamingConcatSim, ContinuousStreamFillsAnUnpackedArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int vs [2];\n"
+                 "  assign vs = {>>{64'h0000000500000006}};\n"
+                 "  bit [7:0] vt [3];\n"
+                 "  logic [3:0] n;\n"
+                 "  assign vt = {>>{n, 4'h1, 8'hab}};\n"
+                 "  wire [7:0] wa [2];\n"
+                 "  assign wa = {>>{16'h1234}};\n"
+                 "  wire [7:0] wp [3];\n"
+                 "  assign wp = {>>{8'h56}};\n"
+                 "  int vn [1];\n"
+                 "  assign vn = {>>{64'h0000000b0000000c}};\n"
+                 "  wire [7:0] wn [2];\n"
+                 "  assign wn = {>>{24'h123456}};\n"
+                 "  initial begin\n"
+                 "    n = 4'h7;\n"
+                 "    #1 $display(\"%0d %0d %h %h %h %h %h %h %h %h\", "
+                 "vs[0], vs[1], vt[0], vt[1], vt[2], wa[0], wa[1], wp[0], "
+                 "wp[1], wp[2]);\n"
+                 "    n = 4'bx01z;\n"
+                 "    #1 $display(\"%h\", vt[0]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "5 6 71 ab 00 12 34 56 00 00\n21\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "streaming concatenation source is wider than the fixed-size target", 12,
+      "11.4.14"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "streaming concatenation source is wider than the fixed-size target", 14,
+      "11.4.14"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u);
+}
+
 }  // namespace

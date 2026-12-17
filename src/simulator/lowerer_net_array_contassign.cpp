@@ -206,11 +206,25 @@ bool FlattenPattern(Expr* e, size_t depth, const PatternWalk& walk) {
   return true;
 }
 
+void AppendConcatLeaves(const Expr* concat, const PatternWalk& walk) {
+  for (Expr* item : concat->elements) {
+    if (!AppendArrayLeaves(item, walk)) walk.out.push_back(item);
+  }
+}
+
 bool SourceLeaves(Expr* rhs, const std::vector<DimSpan>& free, SimContext& ctx,
                   Arena& arena, std::vector<Expr*>& out) {
   const PatternWalk kWalk{free, ctx, arena, out};
   if (rhs->kind == ExprKind::kAssignmentPattern)
     return FlattenPattern(rhs, 0, kWalk);
+  if (rhs->kind == ExprKind::kConcatenation) {
+    AppendConcatLeaves(rhs, kWalk);
+    return true;
+  }
+  if (rhs->kind == ExprKind::kStreamingConcat) {
+    out.insert(out.end(), LeavesBelow(free, 0), rhs);
+    return true;
+  }
   return AppendArrayLeaves(rhs, kWalk);
 }
 
@@ -235,11 +249,19 @@ bool SplitNetArrayContAssign(const RtlirContAssign& ca, SimContext& ctx,
   std::vector<Expr*> sources;
   if (!SourceLeaves(ca.rhs, free, ctx, arena, sources)) return false;
   if (sources.size() != kLeaves.size()) return false;
+  const bool kStream = ca.rhs->kind == ExprKind::kStreamingConcat;
+  const auto kTargetWidth =
+      static_cast<uint32_t>(kLeaves.size() * target->elem_width);
   for (size_t k = 0; k < kLeaves.size(); ++k) {
     RtlirContAssign piece = ca;
     piece.lhs = ElementAt(target->root, kLeaves[k], arena);
     piece.rhs = sources[k];
     piece.width = target->elem_width;
+    if (kStream) {
+      piece.stream_leaf = {
+          .target_width = kTargetWidth,
+          .bit_offset = static_cast<uint32_t>(k * target->elem_width)};
+    }
     pieces.push_back(std::move(piece));
   }
   return true;

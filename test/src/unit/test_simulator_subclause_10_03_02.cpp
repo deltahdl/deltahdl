@@ -432,4 +432,58 @@ TEST(ContAssignStatementSim, AnUnchangedRhsValueGivesTheTargetNoEvent) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ContAssignStatementSim, UnpackedArrayTargetFollowsItsArraySource) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int vb [2];\n"
+                 "  int va [2];\n"
+                 "  assign va = vb;\n"
+                 "  int vc [3];\n"
+                 "  assign vc = {vb, 7};\n"
+                 "  int vm [2][2];\n"
+                 "  assign vm = {vb, vb};\n"
+                 "  logic [7:0] lb [2];\n"
+                 "  wire [7:0] wn [2];\n"
+                 "  assign wn = {8'd7, 8'd8};\n"
+                 "  wire [7:0] wq [3];\n"
+                 "  assign wq = {lb, 8'd9};\n"
+                 "  initial begin\n"
+                 "    vb[0] = 3; vb[1] = 4; lb[0] = 8'h11; lb[1] = 8'h22;\n"
+                 "    #1 $display(\"%0d %0d %0d %0d %0d %0d %0d\", va[0], "
+                 "va[1], vc[0], vc[1], vc[2], vm[1][0], vm[1][1]);\n"
+                 "    $display(\"%h %h %h %h %h\", wn[0], wn[1], wq[0], "
+                 "wq[1], wq[2]);\n"
+                 "    vb[1] = 9; lb[1] = 8'h33;\n"
+                 "    #1 $display(\"%0d %0d %0d %h\", va[1], vc[1], "
+                 "vm[0][1], wq[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 4 3 4 7 3 4\n07 08 11 22 09\n9 9 9 33\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ContAssignStatementSim, ReEvaluatedWhenAnElementAtAVariableIndexChanges) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int mem [4];\n"
+                       "  int a;\n"
+                       "  int y, z;\n"
+                       "  assign y = mem[a];\n"
+                       "  assign z = mem[2];\n"
+                       "  initial begin\n"
+                       "    a = 1; mem[1] = 5; mem[2] = 6;\n"
+                       "    #1 $display(\"%0d %0d\", y, z);\n"
+                       "    mem[1] = 7; mem[2] = 8;\n"
+                       "    #1 $display(\"%0d %0d\", y, z);\n"
+                       "    a = 2;\n"
+                       "    #1 $display(\"%0d\", y);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5 6\n7 8\n8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

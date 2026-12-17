@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -13,6 +14,7 @@
 #include "common/types.h"
 #include "elaborator/rtlir.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_stmt.h"
 #include "simulator/awaiters.h"
 #include "simulator/contassign_delay.h"
 #include "simulator/contassign_strength.h"
@@ -21,6 +23,7 @@
 #include "simulator/exec_task.h"
 #include "simulator/interconnect_drive.h"
 #include "simulator/lowerer.h"
+#include "simulator/lowerer_always_comb.h"
 #include "simulator/lowerer_contassign_driver.h"
 #include "simulator/lowerer_net_array_contassign.h"
 #include "simulator/module_path_delay.h"
@@ -57,11 +60,13 @@ struct ContAssignDelayExprs {
 };
 
 struct ContAssignParams {
-  const Expr* lhs;
-  const Expr* rhs;
+  Expr* lhs;
+  Expr* rhs;
   DriverStrength ds;
   ContAssignDelayExprs delays;
   uint32_t width = 0;
+  StreamLeafSpan stream_leaf;
+  const Stmt* array_assign = nullptr;
   ContAssignWhole whole;
 
   std::string inst_prefix;
@@ -167,8 +172,27 @@ static DriverStrength ComputeEffectiveDriverStrength(
   return effective_ds;
 }
 
+static Logic4Vec StreamLeafValue(const ContAssignParams& params,
+                                 SimContext& ctx, Arena& arena) {
+  const StreamLeafSpan& leaf = params.stream_leaf;
+  Logic4Vec stream = EvalExpr(params.rhs, ctx, arena);
+  if (leaf.bit_offset == 0) {
+    stream = WidenStreamPackToFixedTarget(stream, leaf.target_width,
+                                          params.rhs->range.start, ctx, arena);
+  } else if (stream.width < leaf.target_width) {
+    stream =
+        RightPadStreamToWidth(stream, stream.width, leaf.target_width, arena);
+  }
+  return ExtractBitField(arena, stream,
+                         stream.width - leaf.bit_offset - params.width,
+                         params.width);
+}
+
 static Logic4Vec EvalContAssignRhs(const ContAssignParams& params,
                                    SimContext& ctx, Arena& arena) {
+  if (params.stream_leaf.target_width != 0)
+    return StreamLeafValue(params, ctx, arena);
+  if (params.array_assign != nullptr) return EvalExpr(params.rhs, ctx, arena);
   Logic4Vec value = EvalExpr(params.rhs, ctx, arena, params.width);
   if (params.rhs->kind != ExprKind::kStreamingConcat || params.width == 0)
     return value;
@@ -194,6 +218,10 @@ static void ApplyContAssignToVariable(const ContAssignParams& params,
       DistributeConcatToArray(params.lhs->text, *info, params.rhs, ctx, arena);
       return;
     }
+  }
+  if (params.array_assign != nullptr) {
+    ExecBlockingAssignImpl(params.array_assign, ctx, arena);
+    return;
   }
   auto* var = ctx.FindVariable(EnclosingScopedName(*params.lhs));
   if (var == nullptr) return;
@@ -557,6 +585,34 @@ static bool WatchDataInputStrength(const ContAssignParams& params,
   return true;
 }
 
+static const Stmt* UnpackedArrayAssign(const ContAssignParams& params,
+                                       SimContext& ctx, Arena& arena) {
+  if (params.lhs->kind != ExprKind::kIdentifier ||
+      ctx.FindArrayInfo(params.lhs->text) == nullptr) {
+    return nullptr;
+  }
+  auto* stmt = arena.Create<Stmt>();
+  stmt->kind = StmtKind::kBlockingAssign;
+  stmt->lhs = params.lhs;
+  stmt->rhs = params.rhs;
+  stmt->range = {.start = params.lhs->range.start,
+                 .end = params.rhs->range.end};
+  return stmt;
+}
+
+static std::vector<std::string_view> ContAssignReadNames(
+    const std::unordered_set<std::string>& reads, SimContext& ctx) {
+  std::vector<std::string_view> names(reads.begin(), reads.end());
+  for (const std::string& read : reads) {
+    std::vector<std::string_view> elements = UnpackedElementNames(read, ctx);
+    names.insert(names.end(), elements.begin(), elements.end());
+  }
+  std::ranges::sort(names);
+  names.erase(std::ranges::unique(names).begin(), names.end());
+  DropUnwatchableNames(ctx, names);
+  return names;
+}
+
 static SimCoroutine MakeContAssignCoroutine(ContAssignParams params,
                                             SimContext& ctx, Arena& arena) {
   if (!params.lhs) co_return;
@@ -565,10 +621,10 @@ static SimCoroutine MakeContAssignCoroutine(ContAssignParams params,
     co_return;
   }
 
+  params.array_assign = UnpackedArrayAssign(params, ctx, arena);
   std::unordered_set<std::string> read_strs;
   CollectExprAndStaticReads(params.rhs, ctx, read_strs);
-  std::vector<std::string_view> read_vars(read_strs.begin(), read_strs.end());
-  DropUnwatchableNames(ctx, read_vars);
+  std::vector<std::string_view> read_vars = ContAssignReadNames(read_strs, ctx);
   bool passes_strength = WatchDataInputStrength(params, ctx);
 
   ContAssignDriver drv = MakeContAssignDriver(params.lhs, ctx);
@@ -681,6 +737,7 @@ void Lowerer::LowerContAssign(const RtlirContAssign& ca, bool from_program) {
   cap.three_state_pass = ca.three_state_pass;
   cap.delays = {ca.delay, ca.delay_fall, ca.delay_decay};
   cap.width = ca.width;
+  cap.stream_leaf = ca.stream_leaf;
   cap.whole = WholeOfConcatElement(ca);
   cap.inst_prefix = inst_prefix_;
   cap.interconnect_load = ca.interconnect_load;

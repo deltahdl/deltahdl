@@ -179,11 +179,17 @@ struct RtlirVariable {
   bool takes_value_range = false;
 };
 
+struct StreamLeafSpan {
+  uint32_t target_width = 0;
+  uint32_t bit_offset = 0;
+};
+
 struct RtlirContAssign {
   Expr* lhs = nullptr;
   Expr* rhs = nullptr;
   const ModuleItem* source_item = nullptr;
   uint32_t width = 0;
+  StreamLeafSpan stream_leaf;
   uint8_t drive_strength0 = 0;
   uint8_t drive_strength1 = 0;
   Expr* delay = nullptr;
