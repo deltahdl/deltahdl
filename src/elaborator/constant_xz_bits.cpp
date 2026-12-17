@@ -83,6 +83,9 @@ bool UnitNameHoldsXZ(const Expr* e) {
   return param != nullptr && UnitConstantHoldsXZ(*param);
 }
 
+std::optional<bool> SpecializedConstantHoldsXZ(const Expr* e,
+                                               const NamesXzConstant& outside);
+
 class SpecializedConstant {
  public:
   SpecializedConstant(const ClassDecl& cls, std::string key_prefix,
@@ -104,7 +107,7 @@ class SpecializedConstant {
  private:
   std::optional<bool> HeaderParameterHoldsXZ(std::size_t i) const {
     const auto& [kName, kDefault] = cls_.params[i];
-    if (cls_.type_param_names.contains(kName)) return std::nullopt;
+    if (cls_.type_param_names.contains(kName)) return false;
     if (!HoldsFourStates(kName, cls_.param_types[i])) return false;
     if (const Expr* actual = WrittenSpecializationActual(base_, kName, i)) {
       return ValueReachesXZ(actual, outside_);
@@ -133,8 +136,10 @@ class SpecializedConstant {
 
   bool HoldsFourStates(std::string_view name, const DataType& declared) const {
     if (TakesItsRangeFromItsValue(declared)) return true;
-    const UnitParamValue* param = Registered(name);
-    return param == nullptr || param->holds_four_states;
+    if (const UnitParamValue* param = Registered(name)) {
+      return param->holds_four_states;
+    }
+    return Is4stateType(declared, RegisteredTypedefsOrNone());
   }
 
   bool NamesParameter(std::string_view name) const {
@@ -151,6 +156,10 @@ class SpecializedConstant {
   }
 
   bool NameHoldsXZ(const Expr* e, std::size_t visible) const {
+    if (std::optional<bool> specialized =
+            SpecializedConstantHoldsXZ(e, Inside(visible))) {
+      return *specialized;
+    }
     if (!IsLocalName(e)) return UnitNameHoldsXZ(e);
     if (std::optional<bool> own = HoldsXZ(e->text, visible)) return *own;
     if (NamesParameter(e->text)) return UnitNameHoldsXZ(e);
@@ -165,13 +174,17 @@ class SpecializedConstant {
   const NamesXzConstant& outside_;
 };
 
+std::string ClassKeyOf(const Expr& name) {
+  if (name.kind == ExprKind::kIdentifier) return std::string(name.text);
+  return ClassKeyOf(*name.lhs) + "." + std::string(name.rhs->text);
+}
+
 std::optional<bool> SpecializedConstantHoldsXZ(const Expr* e,
                                                const NamesXzConstant& outside) {
   if (!IsScopedName(e) || !e->lhs->has_param_spec) return std::nullopt;
   const ClassDecl* cls = SpecializedClassOf(e);
-  std::optional<std::string> class_key = ScopedNameKey(e->lhs);
-  if (cls == nullptr || !class_key) return std::nullopt;
-  return SpecializedConstant(*cls, std::move(*class_key), *e->lhs, outside)
+  if (cls == nullptr) return std::nullopt;
+  return SpecializedConstant(*cls, ClassKeyOf(*e->lhs), *e->lhs, outside)
       .HoldsXZ(e->rhs->text, std::numeric_limits<std::size_t>::max());
 }
 
@@ -285,9 +298,7 @@ bool WrittenValueHoldsXZ(const RtlirParamDecl& pd, const DataType* declared,
                          const WrittenParamValue& written,
                          const TypedefMap& typedefs) {
   if (pd.is_type_param || pd.is_real_value || pd.is_string_value) return false;
-  if (declared != nullptr && !Is4stateType(*declared, typedefs)) {
-    return false;
-  }
+  if (!Is4stateType(*declared, typedefs)) return false;
   return ValueReachesXZ(written.value, [&](const Expr* e) {
     return written.names_in != nullptr &&
            ModuleConstantHoldsXZ(e, *written.names_in, written.visible);

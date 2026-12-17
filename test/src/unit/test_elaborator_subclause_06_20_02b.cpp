@@ -544,6 +544,11 @@ TEST(ValueParameters, ValueSetFromAVariableANetOrAHierarchicalNameIsReported) {
        "  parameter s_t P = '{a: 1};\n  parameter int Q = $root.t.P.a;\n"
        "endmodule\n",
        "parameter 'Q' value contains a hierarchical reference", 4, "6.20.2"},
+      {"module body parameter of a 4-state type from a parameter named from "
+       "$root",
+       "module t;\n  parameter logic [3:0] P = 1;\n"
+       "  parameter logic [3:0] Q = $root.t.P;\nendmodule\n",
+       "parameter 'Q' value contains a hierarchical reference", 3, "6.20.2"},
   };
   for (const ValueSource& source : kSources) {
     SCOPED_TRACE(source.where);

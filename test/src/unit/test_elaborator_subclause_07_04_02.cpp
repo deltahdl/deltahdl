@@ -109,6 +109,111 @@ TEST(UnpackedArrayValidation, BoundThroughASpecializationIsJudgedByItsValues) {
   EXPECT_EQ(f.diag.ErrorCount(), 6u) << ErrorsOf(f.diag.Diagnostics());
 }
 
+TEST(UnpackedArrayValidation,
+     ANameInASpecializationsDefaultIsJudgedWhereItsDefaultStands) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package p;\n"
+      "  localparam logic [3:0] PX = 4'b00x1;\n"
+      "endpackage\n"
+      "parameter Q = 4'b10x1;\n"
+      "parameter R1 = 1;\n"
+      "localparam logic [3:0] T = 4'bx;\n"
+      "class D #(logic [3:0] DL = 4'd0);\n"
+      "endclass\n"
+      "class C #(type T = int, parameter logic [7:0] W = $bits(T),\n"
+      "          parameter N = 0);\n"
+      "endclass\n"
+      "class E #(parameter P = Q, parameter R = 0);\n"
+      "endclass\n"
+      "class G #(parameter P = R1, parameter R = 0);\n"
+      "endclass\n"
+      "class H #(parameter P = Q, parameter Q = 2);\n"
+      "  localparam L = 0;\n"
+      "endclass\n"
+      "class I #(parameter A = 1);\n"
+      "  localparam B = 4'b1x00;\n"
+      "  localparam IC = B;\n"
+      "  localparam ID = 3;\n"
+      "endclass\n"
+      "class J #(parameter P = p::PX, parameter R = 0);\n"
+      "endclass\n"
+      "class K #(parameter P = D#(4'bx)::DL, parameter R = 0);\n"
+      "endclass\n"
+      "class L #(parameter P = D#(4'd2)::DL, parameter R = 0);\n"
+      "endclass\n"
+      "class M #(parameter R = 0);\n"
+      "  typedef enum logic [3:0] {EA = 4'b0x01, EB = 4'b0010} e_t;\n"
+      "  localparam logic [3:0] V = EA;\n"
+      "  localparam logic [3:0] U = EB;\n"
+      "endclass\n"
+      "class O;\n"
+      "  localparam logic [3:0] V = D#(4'bx)::DL;\n"
+      "  localparam logic [3:0] U = D#(4'd1)::DL;\n"
+      "endclass\n"
+      "class S;\n"
+      "  class NC #(logic [3:0] P = 4'd1);\n"
+      "  endclass\n"
+      "endclass\n"
+      "module top;\n"
+      "  logic u1 [0:C#(.N(1))::W];\n"
+      "  logic u2 [0:E#(.R(1))::P];\n"
+      "  logic u3 [0:G#(.R(1))::P];\n"
+      "  logic u4 [0:H#(.Q(3))::P];\n"
+      "  logic u5 [0:I#(2)::IC];\n"
+      "  logic u6 [0:I#(2)::ID];\n"
+      "  logic u7 [0:J#(.R(1))::P];\n"
+      "  logic u8 [0:K#(.R(1))::P];\n"
+      "  logic u9 [0:K#()::P];\n"
+      "  logic u10 [0:L#(.R(1))::P];\n"
+      "  logic u11 [0:M#(1)::V];\n"
+      "  logic u12 [0:M#(1)::U];\n"
+      "  logic u13 [0:O::V];\n"
+      "  logic u14 [0:O::U];\n"
+      "  logic u15 [0:S::NC#(4'bx)::P];\n"
+      "  logic u16 [0:S::NC#(4'd2)::P];\n"
+      "endmodule\n",
+      f);
+  for (const uint32_t kLine : {45u, 47u, 48u, 50u, 51u, 52u, 54u, 56u, 58u}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "unpacked dimension range shall not contain x or z", kLine, "7.4.2"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 9u) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(UnpackedArrayValidation,
+     AParameterWithoutADefaultIsJudgedByTheTypeItIsDeclared) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef bit [3:0] two_t;\n"
+      "typedef logic [3:0] four_t;\n"
+      "class C #(parameter logic [3:0] P);\n"
+      "endclass\n"
+      "class T #(int N);\n"
+      "endclass\n"
+      "class U #(two_t N);\n"
+      "endclass\n"
+      "class V #(four_t N);\n"
+      "endclass\n"
+      "module top;\n"
+      "  logic u1 [0:C#(4'b10x1)::P];\n"
+      "  logic u2 [0:C#(4'b1001)::P];\n"
+      "  logic u3 [0:T#(4'bx)::N];\n"
+      "  logic u4 [0:U#(4'bx)::N];\n"
+      "  logic u5 [0:V#(4'bx)::N];\n"
+      "endmodule\n",
+      f);
+  for (const uint32_t kLine : {12u, 16u}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "unpacked dimension range shall not contain x or z", kLine, "7.4.2"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 2u) << ErrorsOf(f.diag.Diagnostics());
+}
+
 TEST(UnpackedArrayValidation, RightBoundXzRejected) {
   ElabFixture f;
   ElaborateSrc(
