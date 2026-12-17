@@ -675,4 +675,34 @@ TEST(AssocLiteral, ATypedPatternNamedThroughAPackageFillsTheArray) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(AssocLiteral, ALiteralReplacesTheEntriesOfAClassProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class C;\n"
+                 "    int a [string];\n"
+                 "    static int s [int];\n"
+                 "    function void put(); a = '{\"m\": 3, default: 8}; "
+                 "endfunction\n"
+                 "  endclass\n"
+                 "  C h, g;\n"
+                 "  int ma [string];\n"
+                 "  initial begin\n"
+                 "    h = new; g = new;\n"
+                 "    h.a[\"old\"] = 5;\n"
+                 "    h.a = '{\"x\": 1, \"y\": 2};\n"
+                 "    g.put();\n"
+                 "    C::s = '{4: 40};\n"
+                 "    h.s = '{6: 60, 7: 70};\n"
+                 "    ma = '{\"x\": 1};\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d\", "
+                 "h.a.num(), h.a[\"y\"], h.a.exists(\"old\"), g.a.num(), "
+                 "g.a[\"m\"], g.a[\"q\"], C::s.num(), g.s[7], ma.num());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "2 2 0 1 3 8 2 70 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

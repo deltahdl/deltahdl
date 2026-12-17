@@ -47,12 +47,11 @@ bool TryAssocMapAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
 
 static AssocArrayObject* AssocLiteralTarget(const Expr* lhs, SimContext& ctx,
                                             Arena& arena) {
-  if (lhs->kind == ExprKind::kIdentifier) return ctx.FindAssocArray(lhs->text);
+  if (lhs->kind == ExprKind::kIdentifier)
+    return FindAssocArrayOfName(lhs->text, ctx, nullptr);
   if (lhs->kind == ExprKind::kSelect)
     return ElementAssocOfSelect(lhs, ctx, arena, true);
-  if (lhs->kind == ExprKind::kMemberAccess && lhs->is_scope_resolution)
-    return FindAssocArrayOfBase(lhs, ctx, arena);
-  return nullptr;
+  return FindAssocArrayOfBase(lhs, ctx, arena);
 }
 
 bool TryAssocLiteralAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
