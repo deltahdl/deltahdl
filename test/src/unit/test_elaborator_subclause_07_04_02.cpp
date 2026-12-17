@@ -66,6 +66,49 @@ TEST(UnpackedArrayValidation,
   EXPECT_EQ(f.diag.ErrorCount(), 1u) << ErrorsOf(f.diag.Diagnostics());
 }
 
+TEST(UnpackedArrayValidation, BoundThroughASpecializationIsJudgedByItsValues) {
+  ElabFixture f;
+  ElaborateSrc(
+      "parameter Q = 1;\n"
+      "class D #(logic [3:0] DL = 4'b0x00);\n"
+      "endclass\n"
+      "class E #(parameter A = 4'b10x1, parameter B = A, parameter P = Q,\n"
+      "          parameter Q = 4'bz);\n"
+      "  localparam C = B;\n"
+      "endclass\n"
+      "class F #(parameter N = 3);\n"
+      "endclass\n"
+      "class T #(int N = 3);\n"
+      "endclass\n"
+      "module top;\n"
+      "  localparam logic [3:0] MX = 4'b0x01;\n"
+      "  logic k [D#(.DL(4'd3))::DL:0];\n"
+      "  logic s [D#(4'd2)::DL];\n"
+      "  logic w [0:D#(4'b1z00)::DL];\n"
+      "  logic v [0:D#(MX)::DL];\n"
+      "  logic q [0:E#(4'd1)::B];\n"
+      "  logic r [0:E#(.B(4'd2))::C];\n"
+      "  logic t [0:E#()::C];\n"
+      "  logic m [0:E#(.B(4'd2))::A];\n"
+      "  logic p [0:E#()::P];\n"
+      "  logic n [0:F#(4'bx)::N];\n"
+      "  logic i [0:T#(4'bx)::N];\n"
+      "  logic [D#(4'd2)::DL:0] pk;\n"
+      "  logic [D#(4'b1z00)::DL:0] pw;\n"
+      "endmodule\n",
+      f);
+  for (const uint32_t kLine : {16u, 17u, 20u, 21u, 23u}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "unpacked dimension range shall not contain x or z", kLine, "7.4.2"))
+        << kLine;
+  }
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "packed dimension range shall not contain x or z",
+                            26, "7.4.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 6u) << ErrorsOf(f.diag.Diagnostics());
+}
+
 TEST(UnpackedArrayValidation, RightBoundXzRejected) {
   ElabFixture f;
   ElaborateSrc(

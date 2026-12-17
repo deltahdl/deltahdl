@@ -236,6 +236,15 @@ bool NamesSpecializedClassParam(const Expr* expr) {
   return SpecializedParamClass(expr) != nullptr;
 }
 
+const ClassDecl* SpecializedClassOf(const Expr* expr) {
+  return SpecializedParamClass(expr);
+}
+
+const Expr* WrittenSpecializationActual(const Expr& base,
+                                        std::string_view pname, size_t pos) {
+  return WrittenParamActual(base, pname, pos);
+}
+
 std::optional<double> ConstEvalSpecializedClassParamReal(
     const Expr* expr, const ScopeMap& scope) {
   LocalNameFrame frame;

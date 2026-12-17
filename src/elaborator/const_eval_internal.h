@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -231,6 +232,9 @@ SpecializationArg ConstEvalSpecializedClassParam(const Expr* expr,
                                                  const ScopeMap& scope);
 
 bool NamesSpecializedClassParam(const Expr* expr);
+const ClassDecl* SpecializedClassOf(const Expr* expr);
+const Expr* WrittenSpecializationActual(const Expr& base,
+                                        std::string_view pname, size_t pos);
 
 bool SpecializationValueArgsConstant(const Expr* expr, const ScopeMap& scope);
 

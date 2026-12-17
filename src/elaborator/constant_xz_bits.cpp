@@ -2,20 +2,25 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_enum_constants.h"
+#include "elaborator/elaborator_items_params.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_enum_member.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unit_param_values.h"
+#include "parser/ast_class.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_type.h"
 
 namespace delta {
 
@@ -29,10 +34,15 @@ bool IsLocalName(const Expr* e) {
   return e->kind == ExprKind::kIdentifier && e->scope_prefix.empty();
 }
 
-bool IsScopedName(const Expr* e) {
-  return e->kind == ExprKind::kMemberAccess && e->is_scope_resolution &&
-         e->lhs != nullptr && e->rhs != nullptr && ScopedNameKey(e).has_value();
+std::optional<std::string> ScopedConstantKey(const Expr* e) {
+  if (e->kind != ExprKind::kMemberAccess || !e->is_scope_resolution ||
+      e->lhs == nullptr || e->rhs == nullptr) {
+    return std::nullopt;
+  }
+  return ScopedNameKey(e);
 }
+
+bool IsScopedName(const Expr* e) { return ScopedConstantKey(e).has_value(); }
 
 class ConstantFrame {
  public:
@@ -60,7 +70,9 @@ bool UnitConstantHoldsXZ(const UnitParamValue& param) {
 }
 
 const UnitParamValue* UnitConstantNamed(const Expr* e) {
-  if (IsScopedName(e)) return FindUnitParamValue(*ScopedNameKey(e));
+  if (const std::optional<std::string> kKey = ScopedConstantKey(e)) {
+    return FindUnitParamValue(*kKey);
+  }
   if (IsUnitName(e)) return FindUnitParamValue(e->text);
   if (IsLocalName(e)) return FindUnitParamValueInTheCompilationUnit(e->text);
   return nullptr;
@@ -69,6 +81,97 @@ const UnitParamValue* UnitConstantNamed(const Expr* e) {
 bool UnitNameHoldsXZ(const Expr* e) {
   const UnitParamValue* param = UnitConstantNamed(e);
   return param != nullptr && UnitConstantHoldsXZ(*param);
+}
+
+class SpecializedConstant {
+ public:
+  SpecializedConstant(const ClassDecl& cls, std::string key_prefix,
+                      const Expr& base, const NamesXzConstant& outside)
+      : cls_(cls),
+        key_prefix_(std::move(key_prefix)),
+        base_(base),
+        outside_(outside) {}
+
+  std::optional<bool> HoldsXZ(std::string_view name,
+                              std::size_t visible) const {
+    const std::size_t kHeader = std::min(visible, cls_.params.size());
+    for (std::size_t i = 0; i < kHeader; ++i) {
+      if (cls_.params[i].first == name) return HeaderParameterHoldsXZ(i);
+    }
+    return BodyParameterHoldsXZ(name, visible);
+  }
+
+ private:
+  std::optional<bool> HeaderParameterHoldsXZ(std::size_t i) const {
+    const auto& [kName, kDefault] = cls_.params[i];
+    if (cls_.type_param_names.contains(kName)) return std::nullopt;
+    if (!HoldsFourStates(kName, cls_.param_types[i])) return false;
+    if (const Expr* actual = WrittenSpecializationActual(base_, kName, i)) {
+      return ValueReachesXZ(actual, outside_);
+    }
+    return ValueReachesXZ(kDefault, Inside(i));
+  }
+
+  std::optional<bool> BodyParameterHoldsXZ(std::string_view name,
+                                           std::size_t visible) const {
+    std::size_t place = cls_.params.size();
+    for (const ClassMember* m : cls_.members) {
+      if (m->kind != ClassMemberKind::kProperty || !m->is_param) continue;
+      if (place >= visible) break;
+      if (m->name == name) {
+        if (!HoldsFourStates(m->name, m->data_type)) return false;
+        return ValueReachesXZ(m->init_expr, Inside(place));
+      }
+      ++place;
+    }
+    return std::nullopt;
+  }
+
+  const UnitParamValue* Registered(std::string_view name) const {
+    return FindUnitParamValue(key_prefix_ + "." + std::string(name));
+  }
+
+  bool HoldsFourStates(std::string_view name, const DataType& declared) const {
+    if (TakesItsRangeFromItsValue(declared)) return true;
+    const UnitParamValue* param = Registered(name);
+    return param == nullptr || param->holds_four_states;
+  }
+
+  bool NamesParameter(std::string_view name) const {
+    return std::ranges::any_of(
+               cls_.params, [&](const auto& p) { return p.first == name; }) ||
+           std::ranges::any_of(cls_.members, [&](const ClassMember* m) {
+             return m->kind == ClassMemberKind::kProperty && m->is_param &&
+                    m->name == name;
+           });
+  }
+
+  NamesXzConstant Inside(std::size_t visible) const {
+    return [this, visible](const Expr* e) { return NameHoldsXZ(e, visible); };
+  }
+
+  bool NameHoldsXZ(const Expr* e, std::size_t visible) const {
+    if (!IsLocalName(e)) return UnitNameHoldsXZ(e);
+    if (std::optional<bool> own = HoldsXZ(e->text, visible)) return *own;
+    if (NamesParameter(e->text)) return UnitNameHoldsXZ(e);
+    const UnitParamValue* member = Registered(e->text);
+    return member != nullptr ? UnitConstantHoldsXZ(*member)
+                             : UnitNameHoldsXZ(e);
+  }
+
+  const ClassDecl& cls_;
+  std::string key_prefix_;
+  const Expr& base_;
+  const NamesXzConstant& outside_;
+};
+
+std::optional<bool> SpecializedConstantHoldsXZ(const Expr* e,
+                                               const NamesXzConstant& outside) {
+  if (!IsScopedName(e) || !e->lhs->has_param_spec) return std::nullopt;
+  const ClassDecl* cls = SpecializedClassOf(e);
+  if (cls == nullptr) return std::nullopt;
+  return SpecializedConstant(*cls, std::string(cls->name), *e->lhs, outside)
+      .HoldsXZ(e->rhs->text, std::numeric_limits<std::size_t>::max());
 }
 
 const RtlirParamDecl* VisibleValueParam(const RtlirModule& mod,
@@ -152,6 +255,12 @@ bool ModuleConstantHoldsXZ(const Expr* name, const RtlirModule& mod,
       return UnitConstantHoldsXZ(*imported);
     }
   }
+  if (std::optional<bool> specialized =
+          SpecializedConstantHoldsXZ(name, [&](const Expr* e) {
+            return ModuleConstantHoldsXZ(e, mod, scopes);
+          })) {
+    return *specialized;
+  }
   return UnitNameHoldsXZ(name);
 }
 
@@ -163,6 +272,10 @@ bool ConstantNameHoldsXZ(const Expr* name) {
     if (const RtlirModule* mod = RegisteredModule()) {
       return ModuleConstantHoldsXZ(name, *mod, RegisteredGenPrefixes());
     }
+  }
+  if (std::optional<bool> specialized =
+          SpecializedConstantHoldsXZ(name, ConstantNameHoldsXZ)) {
+    return *specialized;
   }
   return UnitNameHoldsXZ(name);
 }
