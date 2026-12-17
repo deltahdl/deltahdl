@@ -801,4 +801,29 @@ TEST(ObjectPropertySim, APropertyArrayTakesItsTypedefsDimensionsAfterItsOwn) {
                               "7.10.5"));
 }
 
+TEST(ObjectPropertySim, APropertyOfAnArrayTypedefHoldsElementsOfItsType) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef bit [3:0] R2 [1:3];\n"
+                       "  typedef byte B2 [2];\n"
+                       "  typedef B2 B3;\n"
+                       "  class K;\n"
+                       "    R2 f;\n"
+                       "    B3 g;\n"
+                       "  endclass\n"
+                       "  K k;\n"
+                       "  initial begin\n"
+                       "    k = new;\n"
+                       "    k.f[1] = 4'hF; k.g[0] = 8'hFF; k.g[1] = 8'h7F;\n"
+                       "    k.f[1] = k.f[1] + 1; k.g[0] = k.g[0] + 1;\n"
+                       "    k.g[1] = k.g[1] + 1;\n"
+                       "    $display(\"%0d %0d %0d %h\", k.f[1], k.g[0], "
+                       "k.g[1], k.f[1] - 4'd1);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0 -128 f\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

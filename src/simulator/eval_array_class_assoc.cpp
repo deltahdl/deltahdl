@@ -279,6 +279,18 @@ std::vector<Expr*> PropertyUnpackedDims(const ClassMember* member,
   return dims;
 }
 
+const DataType* ArrayTypedefElement(const DataType& type,
+                                    const ClassTypeInfo* from,
+                                    SimContext& ctx) {
+  const DataType* element = nullptr;
+  const DataType* at = &type;
+  while (const ModuleItem* item = TypedefItemSeenFrom(*at, from, ctx)) {
+    at = &item->typedef_type;
+    if (!item->unpacked_dims.empty()) element = at;
+  }
+  return element;
+}
+
 const Stmt* DeclShapedByTypedef(const Stmt* stmt, SimContext& ctx,
                                 Arena& arena) {
   const DataType& type = stmt->var_decl_type;

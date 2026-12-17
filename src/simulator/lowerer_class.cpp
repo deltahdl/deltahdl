@@ -416,7 +416,10 @@ static void CollectClassMembers(ClassTypeInfo* info, const ClassDecl* cls,
   AddEnclosingTypes(info, type_params, named_types, ctx);
   for (auto* member : cls->members) {
     if (member->kind == ClassMemberKind::kProperty) {
-      const DataType& type = *TypeOfThisNamed(&member->data_type, info, ctx);
+      const DataType* element =
+          ArrayTypedefElement(member->data_type, info, ctx);
+      const DataType& type = *TypeOfThisNamed(
+          element != nullptr ? element : &member->data_type, info, ctx);
       std::string_view key =
           InPlacePropertyKey(*member, type, {*info, *cls, params}, ctx);
       if (key.empty()) {

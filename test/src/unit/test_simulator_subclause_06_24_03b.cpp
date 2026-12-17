@@ -60,6 +60,10 @@ TEST(BitStreamCastSim, CastFillsEachElementOfAVariableSizeArrayLeftToRight) {
                  "  typedef N Row [1:3];\n"
                  "  typedef N Mat [0:1][0:1];\n"
                  "  typedef N NQ [$];\n"
+                 "  class K;\n"
+                 "    Row cq [$];\n"
+                 "  endclass\n"
+                 "  K k;\n"
                  "  Row q [$];\n"
                  "  Row d [];\n"
                  "  Row r;\n"
@@ -84,12 +88,13 @@ TEST(BitStreamCastSim, CastFillsEachElementOfAVariableSizeArrayLeftToRight) {
                  "    $display(\"%h %h %h %h %h %h\", d[1][1], d[1][3], "
                  "m[0][0][0], m[0][0][1], m[0][1][0], m[0][1][1]);\n"
                  "    qq.push_back(NQ'(v));\n"
-                 "    $display(\"%0d %h %h\", qq[0].size(), qq[0][0], "
-                 "qq[0][7]);\n"
+                 "    k = new; k.cq.push_back(Row'(12'hFE1));\n"
+                 "    $display(\"%0d %h %h %h %h\", qq[0].size(), qq[0][0], "
+                 "qq[0][7], k.cq[0][1], k.cq[0][3]);\n"
                  "  end\n"
                  "endmodule\n",
                  f),
-      "3 4 6 8 1 3\na c\n2 d 6\n4 6 1\n3 1 a b c d\n8 1 8\n");
+      "3 4 6 8 1 3\na c\n2 d 6\n4 6 1\n3 1 a b c d\n8 1 8 f 1\n");
   EXPECT_FALSE(f.diag.HasErrors());
 }
 

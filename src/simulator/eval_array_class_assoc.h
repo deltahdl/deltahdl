@@ -37,6 +37,9 @@ std::vector<Expr*> PropertyUnpackedDims(const ClassMember* member,
                                         const ClassTypeInfo* declaring,
                                         SimContext& ctx);
 
+const DataType* ArrayTypedefElement(const DataType& type,
+                                    const ClassTypeInfo* from, SimContext& ctx);
+
 const Stmt* DeclShapedByTypedef(const Stmt* stmt, SimContext& ctx,
                                 Arena& arena);
 
