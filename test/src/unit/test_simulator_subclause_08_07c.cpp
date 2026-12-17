@@ -159,4 +159,41 @@ TEST(ClassConstructorSim, AnAssociativePropertyTakesItsInitializerFirst) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ClassConstructorSim, AQueuePropertyOfArraysTakesItsInitializer) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("typedef int a_t [2];\n"
+                       "class K;\n"
+                       "  int qi [$][2] = '{'{4, 5}, '{6, 7}};\n"
+                       "  static int sq [$][2] = '{'{8, 9}};\n"
+                       "  a_t tq [$] = '{'{1, 2}, '{3, 4}};\n"
+                       "  int dd [][2] = '{'{3, 4}, '{5, 6}};\n"
+                       "  int qq [$][$] = '{'{1}, '{2, 3}};\n"
+                       "endclass\n"
+                       "class D extends K; endclass\n"
+                       "module t;\n"
+                       "  K k = new;\n"
+                       "  D d = new;\n"
+                       "  int r [2];\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %0d %0d\", k.qi.size(), k.qi[0][1], "
+                       "k.qi[1][0]);\n"
+                       "    $display(\"%0d %0d %0d\", K::sq.size(), "
+                       "K::sq[0][0], K::sq[0][1]);\n"
+                       "    $display(\"%0d %0d %0d\", k.tq.size(), k.tq[0][1], "
+                       "k.tq[1][0]);\n"
+                       "    $display(\"%0d %0d %0d\", k.dd.size(), k.dd[0][1], "
+                       "k.dd[1][0]);\n"
+                       "    $display(\"%0d %0d %0d\", k.qq.size(), "
+                       "k.qq[1].size(), k.qq[1][1]);\n"
+                       "    $display(\"%0d %0d\", d.qi[1][1], d.tq[0][0]);\n"
+                       "    r = k.qi.pop_back();\n"
+                       "    $display(\"%0d %0d %0d\", r[0], r[1], "
+                       "k.qi.size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 5 6\n1 8 9\n2 2 3\n2 4 5\n2 2 3\n7 1\n6 7 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

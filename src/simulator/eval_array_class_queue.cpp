@@ -227,12 +227,14 @@ QueueObject* ClassQueueProperty(ClassObject* obj, const ClassTypeInfo* from,
 static void FillQueueProperty(QueueObject* slot, const Expr* init,
                               SimContext& ctx) {
   Arena& arena = ctx.GetArena();
-  std::vector<Logic4Vec> elems;
-  CollectQueueElements(init, ctx, arena, elems);
-  for (auto& elem : elems) elem = OwnRhsWords(elem, arena);
-  slot->elements = std::move(elems);
+  if (!FillQueueOfQueues(slot, UnwrapTypedPattern(init), ctx, arena)) {
+    std::vector<Logic4Vec> elems;
+    CollectQueueElements(init, ctx, arena, elems);
+    for (auto& elem : elems) elem = OwnRhsWords(elem, arena);
+    slot->elements = std::move(elems);
+    slot->AssignFreshIds();
+  }
   EnforceQueueBound(slot, "initialization", init->range.start, ctx);
-  slot->AssignFreshIds();
   ++slot->generation;
 }
 
