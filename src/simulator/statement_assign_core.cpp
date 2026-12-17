@@ -678,6 +678,7 @@ void ApplyGenericBlockingAssign(const Stmt* stmt, Logic4Vec rhs_val,
 StmtResult ExecBlockingAssignImpl(const Stmt* stmt, SimContext& ctx,
                                   Arena& arena) {
   if (!stmt->lhs) return StmtResult::kDone;
+  CallResultReceiverScope receiver(stmt->rhs, ctx, arena);
   if (TryDispatchSpecialBlockingAssign(stmt, ctx, arena))
     return StmtResult::kDone;
   LhsIndexPin pin(TaggedElementTarget(stmt), ctx, arena);

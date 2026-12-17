@@ -175,6 +175,7 @@ static bool TryFuncClassTargetWrite(const Expr* lhs, const Logic4Vec& val,
 
 void ExecFuncBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (!stmt->lhs) return;
+  CallResultReceiverScope receiver(stmt->rhs, ctx, arena);
   if (TryCallResultArrayAssign(stmt, ctx, arena)) return;
   if (TryFuncSpecialBlockingAssign(stmt, ctx, arena)) return;
   if (stmt->lhs->kind == ExprKind::kIdentifier &&

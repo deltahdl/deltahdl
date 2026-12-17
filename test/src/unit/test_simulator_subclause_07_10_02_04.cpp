@@ -304,4 +304,25 @@ TEST(QueuePopFrontSim, APopOfAnArrayElementRemovesItOnce) {
             "1 6\n3 4\n");
 }
 
+TEST(QueuePopFrontSim, APopThroughACallResultTakesTheArrayOnce) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class K;\n"
+                       "  int qa [$][2] = '{'{4, 5}, '{6, 7}};\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  K k = new;\n"
+                       "  int calls;\n"
+                       "  int r [2];\n"
+                       "  function K pk(); calls++; return k; endfunction\n"
+                       "  initial begin\n"
+                       "    r = pk().qa.pop_front();\n"
+                       "    $display(\"%0d %0d %0d %0d %0d\", calls, r[0], "
+                       "r[1], k.qa.size(), k.qa[0][1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 4 5 1 7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

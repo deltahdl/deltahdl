@@ -133,4 +133,37 @@ TEST(ImplicitVariableSim, AnElementOfAQueueOrAssociativePropertyOfACall) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(ImplicitVariableSim, AnAssignmentFromAMethodOfACallRunsTheCallOnce) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class K;\n"
+                       "  rand bit [3:0] x;\n"
+                       "  constraint lo { x > 2; }\n"
+                       "  int q [$] = '{1, 2, 3};\n"
+                       "  function int m(); return 9; endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  int calls = 0, r, nb;\n"
+                       "  K k = new;\n"
+                       "  function K pk(); calls++; return k; endfunction\n"
+                       "  function int fb();\n"
+                       "    int v;\n"
+                       "    v = pk().m();\n"
+                       "    return v + pk().q.size();\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    r = pk().m(); $display(\"%0d %0d\", calls, r);\n"
+                       "    nb <= pk().m(); #1 $display(\"%0d %0d\", calls, "
+                       "nb);\n"
+                       "    r = fb(); $display(\"%0d %0d\", calls, r);\n"
+                       "    r = pk().q.pop_front(); $display(\"%0d %0d %0d\", "
+                       "calls, r, k.q.size());\n"
+                       "    r = pk().lo.constraint_mode(); $display(\"%0d "
+                       "%0d\", calls, r);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 9\n2 9\n4 12\n5 1 2\n6 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
