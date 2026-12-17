@@ -170,6 +170,70 @@ TEST(NameBoundWhereverItStands, InAConcurrentAssertion) {
        .shown = "2\n"});
 }
 
+TEST(NameBoundWhereverItStands, InADeclaredDimensionOrADelay) {
+  ExpectTheOneFoundOutside(
+      {.outer = "parameter int x = 2;",
+       .drive = "",
+       .use = "initial begin automatic logic [x:0] w; automatic int a [x]; "
+              "$display(\"%0d %0d\", $bits(w), $size(a)); end",
+       .inner = "localparam int x = 8;",
+       .shown = "3 2\n"});
+  ExpectTheOneFoundOutside(
+      {.outer = "parameter int x = 2;",
+       .drive = "",
+       .use = "wire w, b; assign #x w = 1'b1; buf #x (b, 1'b1); "
+              "wire #x n = 1'b1; "
+              "initial begin #1 $write(\"%b%b%b \", w, b, n); "
+              "#2 $display(\"%b%b%b\", w, b, n); end",
+       .inner = "localparam int x = 8;",
+       .shown = "xxx 111\n"});
+}
+
+TEST(NameBoundWhereverItStands, AsAnOperandOrAnotherConstantsValue) {
+  struct Use {
+    std::string_view text;
+    std::string_view shown;
+  };
+  for (const Use& use :
+       {Use{.text = "initial begin #x $display(\"%0t\", $time); end",
+            .shown = "2\n"},
+        Use{.text = "initial $display(\"%b\", {x{1'b1}});", .shown = "11\n"},
+        Use{.text = "initial $display(\"%b\", x'(15));", .shown = "11\n"},
+        Use{.text = "logic [15:0] v = 16'h1234; "
+                    "initial #1 $display(\"%h %h\", v[x], v[0 +: x]);",
+            .shown = "1 0\n"},
+        Use{.text = "localparam int q = x; initial $display(\"%0d\", q);",
+            .shown = "2\n"},
+        Use{.text = "if (x == 2) begin : h initial $display(\"two\"); end",
+            .shown = "two\n"},
+        Use{.text = "holds #(x) u();", .shown = "2\n"}}) {
+    ExpectTheOneFoundOutside({.outer = "parameter int x = 2;",
+                              .drive = "",
+                              .use = use.text,
+                              .inner = "localparam int x = 8;",
+                              .shown = use.shown});
+  }
+}
+
+TEST(NameBoundWhereverItStands, InASubroutinesHeader) {
+  ExpectTheOneFoundOutside(
+      {.outer = "parameter int x = 1;",
+       .drive = "",
+       .use = "function automatic logic [x:0] q(); return '1; endfunction "
+              "function automatic int b(logic [x:0] a); "
+              "return $bits(a); endfunction "
+              "initial $display(\"%b %0d\", q(), b(0));",
+       .inner = "localparam int x = 3;",
+       .shown = "11 2\n"});
+  ExpectTheEnclosingModules(
+      {.outer = "int x = 1;",
+       .drive = "",
+       .use = "function automatic int q(int a = x); return a; endfunction "
+              "initial #1 $display(\"%0d\", q());",
+       .inner = "int x = 3;",
+       .shown = "1\n"});
+}
+
 TEST(NameBoundWhereverItStands, InACoverpointOrAScopeRandomize) {
   ExpectTheOneFoundOutside(
       {.outer = "int x = 2;",
@@ -186,6 +250,53 @@ TEST(NameBoundWhereverItStands, InACoverpointOrAScopeRandomize) {
               "$display(\"%0d\", x); end",
        .inner = "int x = 8;",
        .shown = "5\n"});
+}
+
+constexpr std::string_view kOfferings =
+    "package pk;\n"
+    "  parameter int x = 2;\n"
+    "  int v = 2;\n"
+    "  typedef enum { A, B, C } T;\n"
+    "endpackage\n"
+    "package other;\n"
+    "  parameter int z = 3;\n"
+    "endpackage\n";
+
+TEST(NameTheCompilationUnitOffers, IsReadAboveABlocksOwnDeclaration) {
+  for (std::string_view unit :
+       {"parameter int x = 2; int v = 2; typedef enum { A, B, C } T;",
+        "parameter int x = 2; int v = 2; enum { A, B, C } e;", "import pk::*;",
+        "import pk::*; import other::*;", "import other::*; import pk::*;",
+        "import pk::x, pk::v, pk::C;"}) {
+    for (std::string_view name : {"x", "v", "C"}) {
+      const std::string kRead = std::format(
+          "initial #1 $display(\"%0d\", {});\n  wire [3:0] w;\n"
+          "  assign w = {};\n  initial #1 $display(\"%0d\", w);\n"
+          "  int {} = 8;",
+          name, name, name);
+      EXPECT_EQ(RunClean(std::format("{}{}\nmodule top;\n  if (1) begin : g\n"
+                                     "  {}\n  end\nendmodule\n",
+                                     kOfferings, unit, kRead)),
+                "2\n2\n");
+      EXPECT_EQ(RunClean(std::format("{}{}\nmodule top;\n  {}\nendmodule\n",
+                                     kOfferings, unit, kRead)),
+                "2\n2\n");
+    }
+  }
+}
+
+TEST(NameTheCompilationUnitOffers, IsReadAboveALaterImport) {
+  for (std::string_view unit :
+       {"parameter int x = 2;", "int x = 2;", "enum { A, B, x } e;",
+        "import pk::*;", "import pk::x;"}) {
+    EXPECT_EQ(
+        RunClean(std::format("{}package late; parameter int x = 8; endpackage\n"
+                             "{}\nmodule top;\n"
+                             "  initial #1 $display(\"%0d\", x);\n"
+                             "  import late::*;\nendmodule\n",
+                             kOfferings, unit)),
+        "2\n");
+  }
 }
 
 TEST(NameBoundWhereverItStands, AnUndeclaredNetAboveAnImportIsImplicit) {

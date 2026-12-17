@@ -73,7 +73,7 @@ using OuterBoundRefs =
 struct LateImportCheck {
   const std::vector<std::string_view>& wildcards;
   std::function<bool(std::string_view)> module_declares;
-  std::function<bool(std::string_view)> unit_data;
+  std::function<std::string_view(std::string_view)> unit_offer;
   std::function<bool(std::string_view)> declared;
 };
 
@@ -223,9 +223,28 @@ void NoteEnclosingBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
   }
 }
 
-void NoteUnitBinding(ImportRuleCtx& from, Expr* e) {
+std::string_view UnitImportOrigin(const CompilationUnit* unit,
+                                  ProvidedNameCache& provided,
+                                  const std::vector<ModuleItem*>& unit_items,
+                                  std::string_view name) {
+  std::string_view offered;
+  for (const ModuleItem* item : unit_items) {
+    const ImportItem& decl = item->import_item;
+    if (item->kind != ModuleItemKind::kImportDecl) continue;
+    if (!decl.is_wildcard && decl.item_name != name) continue;
+    std::string_view origin =
+        ProvidedNameOrigin(unit, provided, decl.package_name, name);
+    if (!decl.is_wildcard) return origin;
+    if (offered.empty()) offered = origin;
+  }
+  return offered;
+}
+
+void NoteUnitBinding(ImportRuleCtx& from, Expr* e, std::string_view origin) {
+  const bool kType = PackageDeclaresType(*from.unit, origin, e->text);
   for (ImportRuleCtx* scope = &from; scope != nullptr; scope = scope->outer) {
-    scope->outer_bound[e->text].push_back({.ref = e, .origin = "$unit"});
+    scope->outer_bound[e->text].push_back(
+        {.ref = e, .origin = origin, .names_a_type = kType});
   }
 }
 
@@ -234,14 +253,15 @@ void SettleReferenceBeforeImport(ImportRuleCtx& from, ImportRuleCtx& module,
   const LateImportCheck& late = *module.late;
   std::string_view name = e->text;
   std::string_view later = WildcardOriginAmong(module, late.wildcards, name);
+  const std::string_view kOffered = late.unit_offer(name);
   if (later.empty() || late.module_declares(name)) {
-    if (e->scope_prefix.empty() && late.unit_data(name)) {
-      NoteUnitBinding(from, e);
+    if (e->scope_prefix.empty() && !kOffered.empty()) {
+      NoteUnitBinding(from, e, kOffered);
     }
     return;
   }
-  if (late.unit_data(name)) {
-    e->scope_prefix = "$unit";
+  if (!kOffered.empty()) {
+    e->scope_prefix = kOffered;
     module.names_bound_outward.push_back(e);
     return;
   }
@@ -401,7 +421,7 @@ bool DeclaredAbove(ImportRuleCtx& ctx, std::string_view name) {
         !WildcardClaimOrigin(*scope, name).empty())
       return true;
   }
-  return module->late->unit_data(name);
+  return !module->late->unit_offer(name).empty();
 }
 
 void ProcessNetNames(ImportRuleCtx& ctx, const WrittenNames& nets) {
@@ -672,11 +692,17 @@ void Elaborator::ValidatePackageImportRules(const ModuleDecl* decl) {
       body_wildcards.push_back(item->import_item.package_name);
     }
   }
+  const std::vector<ModuleItem*> kUnitBefore =
+      UnitItemsBefore(unit_, decl->range.start);
   const LateImportCheck kLate{
       body_wildcards,
       [this](std::string_view n) { return IsNameInModuleScope(n); },
-      [this, decl](std::string_view n) {
-        return UnitDeclaresData(unit_, n, decl->range.start);
+      [this, decl, &kUnitBefore](std::string_view n) -> std::string_view {
+        if (UnitDeclaresData(unit_, n, decl->range.start) ||
+            UnitDeclaresConstant(unit_, n, decl->range.start)) {
+          return "$unit";
+        }
+        return UnitImportOrigin(unit_, pkg_provided_names_, kUnitBefore, n);
       },
       [this](std::string_view n) { return IsDeclaredNameForRhs(n); }};
 
