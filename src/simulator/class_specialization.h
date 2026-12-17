@@ -52,6 +52,10 @@ ClassTypeInfo* ClassNamedByTypeParam(std::string_view name, SimContext& ctx,
 void InitSpecializationStaticProperties(ClassTypeInfo* spec, SimContext& ctx,
                                         Arena& arena);
 
+const DataType* RunningClassTypedefType(std::string_view name, SimContext& ctx);
+
+const DataType* RunningClassScalarType(const DataType& type, SimContext& ctx);
+
 ClassTypeInfo* ScopeNamedSpecialization(const Expr* base, SimContext& ctx,
                                         Arena& arena);
 

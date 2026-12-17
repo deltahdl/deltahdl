@@ -236,6 +236,17 @@ const Stmt* DeclOfRunningTypeParam(const Stmt* stmt, SimContext& ctx,
   return copy;
 }
 
+static const Stmt* DeclOfRunningClassTypedef(const Stmt* stmt, SimContext& ctx,
+                                             Arena& arena) {
+  const DataType* own = RunningClassScalarType(stmt->var_decl_type, ctx);
+  if (own == nullptr) return stmt;
+  auto* copy = arena.Create<Stmt>(*stmt);
+  copy->var_decl_type = *own;
+  copy->var_decl_type.is_const = stmt->var_decl_type.is_const;
+  copy->var_decl_type.param_arg_name = {};
+  return copy;
+}
+
 static Expr* BoundLiteral(Arena& arena, uint32_t bound) {
   auto* lit = arena.Create<Expr>();
   lit->kind = ExprKind::kIntegerLiteral;
@@ -278,6 +289,7 @@ void ExecFuncVarDecl(const Stmt* stmt, StaticFrame frame, SimContext& ctx,
   stmt = DeclOfThisTypeRef(stmt, ctx, arena);
   stmt = DeclOfRunningTypeParam(stmt, ctx, arena);
   stmt = DeclShapedByTypedef(stmt, ctx, arena);
+  stmt = DeclOfRunningClassTypedef(stmt, ctx, arena);
   stmt = DeclParameterTypedByValue(stmt, ctx, arena);
   if (stmt->var_is_automatic) {
     ExecFuncVarDeclAutomatic(stmt, ctx, arena);

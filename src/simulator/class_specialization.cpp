@@ -1,5 +1,6 @@
 #include "simulator/class_specialization.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -203,6 +204,99 @@ std::vector<DataType> WithWrittenBoundsFolded(
     }
   }
   return folded;
+}
+
+static constexpr int kMaxTypeHops = 16;
+
+static bool IsBareTypeName(const DataType& type) {
+  return type.kind == DataTypeKind::kNamed && type.scope_name.empty() &&
+         type.outer_scope_names.empty() && type.type_params.empty() &&
+         type.packed_dim_left == nullptr && type.extra_packed_dims.empty();
+}
+
+static bool DeclaresTypeName(const ClassDecl& decl, std::string_view name) {
+  if (decl.type_param_names.count(name) != 0) return true;
+  return std::ranges::any_of(decl.members, [name](const ClassMember* m) {
+    return m->kind == ClassMemberKind::kTypedef && m->name == name;
+  });
+}
+
+static const DataType* TypeNamedInClass(std::string_view name,
+                                        const ClassTypeInfo* cls, int depth);
+
+static const DataType* ResolvedInClass(const DataType* type,
+                                       const ClassTypeInfo* cls, int depth) {
+  if (type == nullptr || depth > kMaxTypeHops || !IsBareTypeName(*type))
+    return type;
+  const DataType* found = TypeNamedInClass(type->type_name, cls, depth + 1);
+  return found != nullptr ? found : type;
+}
+
+static const DataType* TypeParamTypeOf(const ClassTypeInfo* cls,
+                                       std::string_view name, int depth) {
+  const ClassDecl* decl = cls->decl;
+  for (size_t i = 0; i < decl->params.size(); ++i) {
+    if (decl->params[i].first != name) continue;
+    const DataType* actual = cls->param_actuals != nullptr
+                                 ? ActualForParam(*cls->param_actuals, i, name)
+                                 : nullptr;
+    if (actual != nullptr && actual->kind != DataTypeKind::kImplicit)
+      return actual;
+    break;
+  }
+  return ResolvedInClass(TypeParamActual(nullptr, decl, name), cls, depth);
+}
+
+static const DataType* TypedefTypeOf(const ClassTypeInfo* cls,
+                                     std::string_view name, int depth) {
+  for (const ClassMember* m : cls->decl->members) {
+    if (m->kind != ClassMemberKind::kTypedef || m->name != name ||
+        m->typedef_item == nullptr)
+      continue;
+    if (!m->typedef_item->unpacked_dims.empty() && depth != 0) return nullptr;
+    return ResolvedInClass(&m->typedef_item->typedef_type, cls, depth);
+  }
+  return nullptr;
+}
+
+static const DataType* MemberTypeOf(const ClassTypeInfo* cls,
+                                    std::string_view name, int depth) {
+  return cls->decl->type_param_names.count(name) != 0
+             ? TypeParamTypeOf(cls, name, depth)
+             : TypedefTypeOf(cls, name, depth);
+}
+
+static const DataType* TypeNamedInClass(std::string_view name,
+                                        const ClassTypeInfo* cls, int depth) {
+  for (const ClassTypeInfo* scope = cls; scope != nullptr;
+       scope = scope->enclosing) {
+    for (const ClassTypeInfo* c = scope; c != nullptr; c = c->parent) {
+      if (c->decl == nullptr || !DeclaresTypeName(*c->decl, name)) continue;
+      return MemberTypeOf(c, name, depth);
+    }
+  }
+  return nullptr;
+}
+
+const DataType* RunningClassTypedefType(std::string_view name,
+                                        SimContext& ctx) {
+  return TypeNamedInClass(name, ctx.CurrentMethodClass(), 0);
+}
+
+const DataType* RunningClassScalarType(const DataType& type, SimContext& ctx) {
+  if (!IsBareTypeName(type)) return nullptr;
+  const DataType* own = RunningClassTypedefType(type.type_name, ctx);
+  if (own == nullptr) return nullptr;
+  switch (own->kind) {
+    case DataTypeKind::kNamed:
+    case DataTypeKind::kStruct:
+    case DataTypeKind::kUnion:
+    case DataTypeKind::kEnum:
+    case DataTypeKind::kImplicit:
+      return nullptr;
+    default:
+      return own;
+  }
 }
 
 const DataType* RunningTypeActual(std::string_view name, SimContext& ctx) {

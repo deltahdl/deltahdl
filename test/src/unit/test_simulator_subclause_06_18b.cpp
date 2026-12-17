@@ -72,4 +72,62 @@ TEST(ScopeArrayTypedefSim, AUnitsOwnVariableTakesItsTypedefsDimensions) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ScopeClassTypedefSim, AClassTypedefReadInAMethodTakesItsType) {
+  const std::string kSrc =
+      "class Q #(int W = 4, type T = int);\n"
+      "  typedef logic [W-1:0] V;\n"
+      "  typedef T U;\n"
+      "  typedef byte B;\n"
+      "  typedef U UU;\n"
+      "  typedef byte BA [2];\n"
+      "  typedef bit [3:0] NB;\n"
+      "  function int wv(); V v; return $bits(v) * 100 + $bits(V);\n"
+      "  endfunction\n"
+      "  function int wu(); UU u; return $bits(u) * 100 + $bits(UU);\n"
+      "  endfunction\n"
+      "  function int wa(); BA a; return $bits(a) * 100 + $bits(BA);\n"
+      "  endfunction\n"
+      "  function int wl();\n"
+      "    typedef int B;\n"
+      "    B b;\n"
+      "    return $bits(b) * 100 + $bits(B);\n"
+      "  endfunction\n"
+      "  function int ws();\n"
+      "    B b = -1; U u = -1; NB n = 15;\n"
+      "    return (b < 0) + 10 * (u < 0) + 100 * (n > 0);\n"
+      "  endfunction\n"
+      "  function V rv(); return '1; endfunction\n"
+      "  function B rb(); return 300; endfunction\n"
+      "  static function int sb();\n"
+      "    B b; U u;\n"
+      "    return $bits(b) * 1000000 + $bits(B) * 10000 + $bits(u) * 100 +\n"
+      "           $bits(U);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "class D extends Q #(12, shortint);\n"
+      "  function int wd();\n"
+      "    B b; U u; V v;\n"
+      "    return $bits(b) * 1000000 + $bits(B) * 10000 + $bits(u) * 100 +\n"
+      "           $bits(v);\n"
+      "  endfunction\n"
+      "endclass\n"
+      "module m;\n"
+      "  Q#(12, shortint) q; D d; Q#() g;\n"
+      "  initial begin\n"
+      "    q = new; d = new; g = new;\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", q.wv(), q.wu(), q.wa(),\n"
+      "             q.wl(), q.ws(), Q#(12, shortint)::sb(), d.wd());\n"
+      "    $display(\"%0d %0d %0d %0d %0d\", g.wv(), g.wu(), g.wa(), g.ws(),\n"
+      "             Q#()::sb());\n"
+      "    $display(\"%0d %0d %0d\", q.rv(), q.rb(), g.rv());\n"
+      "  end\n"
+      "endmodule\n";
+  SimFixture f;
+  EXPECT_EQ(RunCapture(kSrc, f),
+            "1212 1616 1616 3232 111 8081616 8081612\n"
+            "404 3232 1616 111 8083232\n"
+            "4095 44 15\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

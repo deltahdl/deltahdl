@@ -20,6 +20,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
+#include "simulator/class_specialization.h"
 #include "simulator/class_typedef_layout.h"
 #include "simulator/dyn_struct_member.h"
 #include "simulator/eval_function_internal.h"
@@ -87,6 +88,11 @@ uint32_t MethodClassTypedefWidth(std::string_view name, SimContext& ctx) {
           MethodClassTypedefLayout(name, ctx, nullptr)) {
     return layout->total_width;
   }
+  if (const DataType* own = RunningClassTypedefType(name, ctx);
+      own != nullptr &&
+      (own->kind != DataTypeKind::kNamed || own->type_name != name)) {
+    return DeclaredTypeWidth(*own, ctx);
+  }
   for (const ClassTypeInfo* c = ctx.CurrentMethodClass(); c != nullptr;
        c = c->parent) {
     if (c->param_actuals != nullptr) return 0;
@@ -138,7 +144,8 @@ static uint32_t RunningPackedDimProduct(const DataType& type, SimContext& ctx) {
   for (const Expr* name : names) {
     if (ctx.FindVariable(name->text) == nullptr &&
         ctx.FindArrayInfo(name->text) == nullptr &&
-        ctx.FindAssocArray(name->text) == nullptr)
+        ctx.FindAssocArray(name->text) == nullptr &&
+        !ClassScopeDeclares(name->text, ctx))
       return 0;
   }
   uint64_t product = 1;

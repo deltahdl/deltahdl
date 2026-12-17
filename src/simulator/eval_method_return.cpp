@@ -9,6 +9,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
+#include "simulator/class_specialization.h"
 #include "simulator/declared_class_key.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
@@ -64,8 +65,10 @@ static uint32_t ComputeMethodReturnWidth(const ModuleItem* method,
 Variable* CreateMethodReturnVariable(ClassMethodTarget target,
                                      SimContext& ctx) {
   const ModuleItem* method = target.method;
-  const DataType& type =
-      *TypeOfThisNamed(&method->return_type, ctx.CurrentMethodClass(), ctx);
+  const DataType* declared =
+      TypeOfThisNamed(&method->return_type, ctx.CurrentMethodClass(), ctx);
+  const DataType* own = RunningClassScalarType(*declared, ctx);
+  const DataType& type = own != nullptr ? *own : *declared;
   Variable* ret_var = ctx.CreateLocalVariable(
       method->name,
       ComputeMethodReturnWidth(method, type, ctx, target.param_cls),

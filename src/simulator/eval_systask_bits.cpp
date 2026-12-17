@@ -124,6 +124,7 @@ static uint64_t NamedTypeBits(const Expr* arg, SimContext& ctx, Arena& arena) {
   if (arg->kind == ExprKind::kIdentifier) {
     uint64_t tw = BoundTypeParamWidth(arg->text, ctx);
     if (tw == 0) tw = RunningClassTypedefBits(arg->text, ctx, arena);
+    if (tw == 0) tw = MethodClassTypedefWidth(arg->text, ctx);
     return tw > 0 ? tw : TypedefBits(arg->text, ctx, arena);
   }
   if (arg->kind != ExprKind::kMemberAccess || !arg->is_scope_resolution)
