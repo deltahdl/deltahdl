@@ -31,15 +31,154 @@ void ExpectAccepted(const std::string& src) {
 constexpr const char* kNoPackage =
     "reference to unresolved package or scope 'nopkg'";
 
-TEST(UndeclaredPackageReference, DISABLED_ADataTypeIsReportedEverywhere) {
+TEST(UndeclaredPackageReference, ADataTypeIsReportedEverywhere) {
   for (const char* src :
        {"module top; nopkg::T w; endmodule\n",
         "module top; initial begin nopkg::T w; end endmodule\n",
         "module top(input nopkg::T a); endmodule\n",
         "module top; typedef nopkg::T U; endmodule\n",
-        "module top; function void f(nopkg::T a); endfunction endmodule\n"}) {
+        "module top; function void f(nopkg::T a); endfunction endmodule\n",
+        "module top; nopkg::C::T w; endmodule\n",
+        "module top; struct packed { nopkg::T m; } s; endmodule\n",
+        "module top; int x; initial x = nopkg::T'(1); endmodule\n",
+        "class C; nopkg::T w; endclass\nmodule top; endmodule\n",
+        "package q; nopkg::T w; endpackage\nmodule top; endmodule\n",
+        "nopkg::T w;\nmodule top; endmodule\n"}) {
     ExpectRefused(src, kNoPackage, 1, "26.3");
   }
+  ExpectRefused(
+      "module m #(type T = int); endmodule\n"
+      "module top; m #(.T(nopkg::T)) u(); endmodule\n",
+      kNoPackage, 2, "26.3");
+}
+
+TEST(UndeclaredPackageReference, AValueIsReportedWhereverItIsWritten) {
+  for (const char* src :
+       {"module top; int a [nopkg::N]; endmodule\n",
+        "module top; int a [nopkg#(3)::N]; endmodule\n",
+        "module top; logic [nopkg::N:0] b; endmodule\n",
+        "module top; logic [nopkg#(3)::N:0] b; endmodule\n",
+        "module top; wire [nopkg::N:0] w; endmodule\n",
+        "module top; wire #(nopkg::D) w; endmodule\n",
+        "module top; localparam int Q = nopkg::N; endmodule\n",
+        "module top; localparam int Q = nopkg#(3)::N; endmodule\n",
+        "module top #(parameter int P = nopkg::N); endmodule\n",
+        "module top; if (nopkg::N) begin : g end endmodule\n",
+        "module top; case (nopkg::N) 0: begin : g end endcase endmodule\n",
+        "module top; for (genvar i = 0; i < nopkg::N; i++) begin : g end "
+        "endmodule\n",
+        "module top; int x = nopkg::N; endmodule\n",
+        "module top; int x; assign #(nopkg::D) x = 1; endmodule\n",
+        "module top; int x; initial if (nopkg::N) x = 1; endmodule\n",
+        "module top; initial nopkg::v = 1; endmodule\n",
+        "module top; initial $display(\"%0d\", nopkg::v); endmodule\n",
+        "module top; initial $display(\"%0d\", nopkg::v + 1); endmodule\n",
+        "module top; int x; always @(nopkg::e) x = 1; endmodule\n",
+        "module top; logic k; a: assert property (@(posedge k) nopkg::N == 1); "
+        "endmodule\n",
+        "module top; int x; function void f(); x = nopkg::N; endfunction "
+        "endmodule\n",
+        "module top; int x; task t(); #(nopkg::D) x = 1; endtask endmodule\n",
+        "module top; int x; if (1) begin : g initial x = nopkg::N; end "
+        "endmodule\n",
+        "module top; if (1) begin : g int a [nopkg::N]; end endmodule\n",
+        "module top; m #(nopkg::N) u(); endmodule\n"
+        "module m #(int P = 1); endmodule\n",
+        "module top; m u(nopkg::v); endmodule\n"
+        "module m(input logic [7:0] p); endmodule\n",
+        "interface ifc; wire w; assign w = nopkg::N; endinterface\n"
+        "module top; ifc i(); endmodule\n",
+        "program pg; int a [nopkg::N]; endprogram\nmodule top; endmodule\n",
+        "checker ck; int a [nopkg::N]; endchecker\n"
+        "module top; endmodule\n",
+        "package q; int a [nopkg::N]; endpackage\nmodule top; endmodule\n",
+        "package q; int x; function void f(); x = nopkg::N; endfunction "
+        "endpackage\nmodule top; endmodule\n",
+        "class C; int a [nopkg::N]; endclass\nmodule top; endmodule\n",
+        "class C; int x = nopkg::N; endclass\nmodule top; endmodule\n",
+        "class C; int x; function void f(); x = nopkg::N; endfunction "
+        "endclass\nmodule top; endmodule\n",
+        "int a [nopkg::N];\nmodule top; endmodule\n",
+        "localparam int Q = nopkg::N;\nmodule top; endmodule\n",
+        "function int f(); return nopkg::N; endfunction\n"
+        "module top; endmodule\n"}) {
+    ExpectRefused(src, kNoPackage, 1, "26.3");
+  }
+}
+
+TEST(UndeclaredPackageReference, ANameThatNamesNoScopeIsReported) {
+  for (const char* decl : {"int U;", "specparam U = 1;"}) {
+    ExpectRefused(std::string("module top; ") + decl +
+                      " int x; initial x = U::N; endmodule\n",
+                  "reference to unresolved package or scope 'U'", 1, "26.3");
+  }
+}
+
+TEST(UndeclaredPackageReference, APackageItemNamesNoHierarchicalReference) {
+  ElabFixture f;
+  EXPECT_FALSE(
+      ElabOk("package q; int x; function void f(); x = nopkg::N; endfunction "
+             "endpackage\nmodule top; endmodule\n",
+             f));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kNoPackage, 1, "26.3"));
+  EXPECT_FALSE(ReportedError(f.diag.Diagnostics(),
+                             "package item contains a hierarchical reference",
+                             1, "26.2"));
+}
+
+TEST(UndeclaredPackageReference, AValueThroughADeclaredScopeIsAccepted) {
+  ExpectAccepted(
+      "package q; parameter int N = 2; parameter int D = 1; int v; "
+      "endpackage\n"
+      "class K #(int P = 1); localparam int N = P + 1; endclass\n"
+      "module m #(int P = 1); endmodule\n"
+      "module top #(parameter int HP = q::N);\n"
+      "  int a [q::N];\n"
+      "  logic [q::N:0] b;\n"
+      "  wire [q::N:0] w;\n"
+      "  wire #(q::D) w2;\n"
+      "  localparam int Q = q::N;\n"
+      "  if (q::N == 2) begin : g int ga [q::N]; end\n"
+      "  int x = q::N;\n"
+      "  int y;\n"
+      "  assign #(q::D) y = 1;\n"
+      "  int z;\n"
+      "  initial if (q::N == 2) z = 1;\n"
+      "  initial q::v = 1;\n"
+      "  initial $display(\"%0d\", q::v + 1);\n"
+      "  function void f(); z = q::N; endfunction\n"
+      "  m #(q::N) u();\n"
+      "  int c [K#(3)::N];\n"
+      "  localparam int R = K#(3)::N;\n"
+      "endmodule\n");
+  ExpectAccepted(
+      "package q; parameter int N = 2; endpackage\n"
+      "package r; int a [q::N]; int x; function void f(); x = q::N; "
+      "endfunction endpackage\n"
+      "class C; int a [q::N]; int x = q::N; function void f(); x = q::N; "
+      "endfunction endclass\n"
+      "int ua [q::N];\n"
+      "localparam int UQ = q::N;\n"
+      "interface ifc; wire [q::N:0] w; endinterface\n"
+      "program pg; int a [q::N]; endprogram\n"
+      "module top; ifc i(); endmodule\n");
+}
+
+TEST(UndeclaredPackageReference, ATypeNameOrCovergroupPrefixIsAccepted) {
+  ExpectAccepted(
+      "class K; localparam int N = 2; endclass\n"
+      "class W #(type T = K); function int f(); return T::N; endfunction "
+      "endclass\n"
+      "module top;\n"
+      "  typedef K kt;\n"
+      "  int a [kt::N];\n"
+      "  int b;\n"
+      "  initial begin typedef K lt; b = lt::N; end\n"
+      "  W w;\n"
+      "  logic k;\n"
+      "  covergroup cg @(posedge k); coverpoint k; endgroup\n"
+      "  initial cg::type_option.weight = 2;\n"
+      "endmodule\n");
 }
 
 TEST(UndeclaredPackageReference, ADeclaredPackagesTypeIsAccepted) {
@@ -50,9 +189,14 @@ TEST(UndeclaredPackageReference, ADeclaredPackagesTypeIsAccepted) {
       "initial begin q::T l; end endmodule\n");
 }
 
-TEST(UndeclaredPackageReference, DISABLED_ACallStatementIsReported) {
-  ExpectRefused("module top; initial nopkg::f(); endmodule\n", kNoPackage, 1,
-                "26.3");
+TEST(UndeclaredPackageReference, ACallStatementIsReported) {
+  for (const char* src :
+       {"module top; initial nopkg::f(); endmodule\n",
+        "module top; initial void'(nopkg::f()); endmodule\n",
+        "class C; function void g(); nopkg::f(); endfunction endclass\n"
+        "module top; endmodule\n"}) {
+    ExpectRefused(src, kNoPackage, 1, "26.3");
+  }
 }
 
 TEST(UndeclaredPackageReference, ACallInAnExpressionIsReported) {

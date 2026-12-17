@@ -566,14 +566,7 @@ void ReportUnknownScopeBases(const ModuleDecl* decl, Pred known,
           diag);
       continue;
     }
-    if (known(b->text)) {
-      ReportUnprovidedPackageMember(ref, provided, diag);
-      continue;
-    }
-    diag.Error(
-        b->range.start,
-        std::format("reference to unresolved package or scope '{}'", b->text),
-        Subclause("26.3"));
+    if (known(b->text)) ReportUnprovidedPackageMember(ref, provided, diag);
   }
 }
 

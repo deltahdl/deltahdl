@@ -177,6 +177,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/declaration_patterns.cpp
     elaborator/array_pattern_keys.cpp
     elaborator/unit_scope_order.cpp
+    elaborator/unresolved_scope_prefixes.cpp
     elaborator/unit_hier_names_from_root.cpp
     elaborator/compilation_unit_set.cpp
     elaborator/unit_scope_switch.cpp

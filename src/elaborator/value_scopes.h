@@ -142,6 +142,10 @@ class ValueScopes {
 
   bool Declares(std::string_view name, const NameScope& scope) const;
 
+  ValueSymbol SymbolNamed(std::string_view name, const NameScope& scope) const;
+
+  bool DeclaresPackage(std::string_view name) const;
+
   bool PackageLacks(std::string_view package, std::string_view name) const;
 
   const ModuleItem* FunctionNamedBy(const Expr& e,

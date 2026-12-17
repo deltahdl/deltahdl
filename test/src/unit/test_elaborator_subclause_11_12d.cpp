@@ -179,6 +179,9 @@ TEST(LetActualClassScopeElaboration, ASpecializationOfAHiddenClassIsUnjudged) {
       "  initial $display(\"%0d\", zp(a3));\n"
       "endmodule\n",
       f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "reference to unresolved package or scope 'P'", 7,
+                            "26.3"));
   EXPECT_FALSE(
       ReportedError(f.diag.Diagnostics(), kNotCastCompatible, 9, "11.12"));
 }

@@ -143,7 +143,11 @@ void CheckPackageRefRoot(const PackageRefContext& ctx, std::string_view root,
 
 void CheckPackageRefMemberRoot(const PackageRefContext& ctx, const Expr* e) {
   if (e->lhs && e->lhs->kind == ExprKind::kIdentifier && e->rhs) {
-    CheckPackageRefRoot(ctx, e->lhs->text, e->range.start);
+    if (e->is_scope_resolution) {
+      CheckPackageRefCuName(ctx, e->lhs->text, e->range.start);
+    } else {
+      CheckPackageRefRoot(ctx, e->lhs->text, e->range.start);
+    }
   }
 }
 

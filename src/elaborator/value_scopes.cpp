@@ -338,19 +338,16 @@ void ValueScopes::DeclareImplicitNet(const Expr* net, NameScope& scope) const {
 void ValueScopes::DeclareStmts(const std::vector<Stmt*>& stmts,
                                NameScope& scope) {
   for (const Stmt* stmt : stmts) {
-    if (stmt->kind == StmtKind::kVarDecl) {
+    if (stmt->kind == StmtKind::kBlockItemDecl ||
+        (stmt->kind == StmtKind::kVarDecl && stmt->var_is_param)) {
+      DeclareItem(*stmt->decl_item, scope);
+    } else if (stmt->kind == StmtKind::kVarDecl) {
       DeclareEnumConstants(stmt->var_decl_type, scope);
       DeclareData(stmt->var_name, stmt->var_decl_type,
                   stmt->var_unpacked_dims.size(), scope);
-      if (stmt->var_is_param) {
-        DeclareParameterValue(stmt->var_name, stmt->var_init, scope);
-      } else {
-        ValueSymbol& variable = scope.names[stmt->var_name];
-        variable.is_variable = true;
-        variable.declared_at = stmt->range.start;
-      }
-    } else if (stmt->kind == StmtKind::kBlockItemDecl) {
-      DeclareItem(*stmt->decl_item, scope);
+      ValueSymbol& variable = scope.names[stmt->var_name];
+      variable.is_variable = true;
+      variable.declared_at = stmt->range.start;
     }
   }
 }
@@ -420,6 +417,15 @@ bool ValueScopes::NamesNoType(const DataType& named,
   }
   return named.outer_scope_names.empty() &&
          PackageLacks(named.scope_name, named.type_name);
+}
+
+ValueSymbol ValueScopes::SymbolNamed(std::string_view name,
+                                     const NameScope& scope) const {
+  return Find(name, scope);
+}
+
+bool ValueScopes::DeclaresPackage(std::string_view name) const {
+  return packages_.contains(name);
 }
 
 bool ValueScopes::PackageLacks(std::string_view package,

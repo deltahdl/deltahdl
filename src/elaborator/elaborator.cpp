@@ -39,6 +39,7 @@
 #include "elaborator/unit_param_values.h"
 #include "elaborator/unit_scope_order.h"
 #include "elaborator/unit_scope_switch.h"
+#include "elaborator/unresolved_scope_prefixes.h"
 #include "elaborator/viewport_resolution.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
@@ -348,6 +349,7 @@ void Elaborator::RunPreElaborationValidations() {
   ReadScopedTypeArguments(*unit_);
   ReportDataUsedAboveItsDeclaration(*unit_, diag_);
   ReportReferencesBeforePackages(unit_, diag_);
+  ReportUnresolvedScopePrefixes(*unit_, diag_);
   ValidatePackageReferences();
 
   ValidatePackageExports();
