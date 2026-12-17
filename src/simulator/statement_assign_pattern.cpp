@@ -303,11 +303,8 @@ static bool CollectNamedArrayElements(const Expr* item, SimContext& ctx,
   return true;
 }
 
-bool CollectArrayItemElements(const Expr* item, SimContext& ctx, Arena& arena,
-                              std::vector<Logic4Vec>& out) {
-  if (CollectNamedArrayElements(item, ctx, arena, out)) return true;
-  if (item->kind != ExprKind::kSelect) return false;
-  if (CollectUnpackedSliceElements(item, ctx, arena, out)) return true;
+static bool CollectSubarrayLeaves(const Expr* item, SimContext& ctx,
+                                  Arena& arena, std::vector<Logic4Vec>& out) {
   std::string prefix;
   ArrayInfo sub;
   if (!ResolveSubarraySelect(item, ctx, arena, prefix, sub)) return false;
@@ -315,19 +312,23 @@ bool CollectArrayItemElements(const Expr* item, SimContext& ctx, Arena& arena,
   return true;
 }
 
+bool CollectArrayItemElements(const Expr* item, SimContext& ctx, Arena& arena,
+                              std::vector<Logic4Vec>& out) {
+  if (CollectNamedArrayElements(item, ctx, arena, out)) return true;
+  if (item->kind != ExprKind::kSelect) return false;
+  if (CollectUnpackedSliceElements(item, ctx, arena, out)) return true;
+  return CollectSubarrayLeaves(item, ctx, arena, out);
+}
+
 std::vector<Logic4Vec> CollectConcatElements(const Expr* rhs, SimContext& ctx,
                                              Arena& arena) {
   std::vector<Logic4Vec> elems;
   for (auto* item : rhs->elements) {
-    if (CollectNamedArrayElements(item, ctx, arena, elems)) continue;
+    if (CollectArrayItemElements(item, ctx, arena, elems)) continue;
     if (const Expr* pat = AsArrayConcatPattern(item, ctx)) {
       for (auto* elem : pat->elements) {
         elems.push_back(EvalExpr(elem, ctx, arena));
       }
-      continue;
-    }
-    if (item->kind == ExprKind::kSelect &&
-        CollectUnpackedSliceElements(item, ctx, arena, elems)) {
       continue;
     }
     elems.push_back(EvalExpr(item, ctx, arena));
@@ -735,6 +736,7 @@ static void CollectQueueItem(const Expr* expr, SimContext& ctx, Arena& arena,
     }
   }
   if (CollectNamedFixedArray(expr, ctx, arena, out)) return;
+  if (CollectSubarrayLeaves(expr, ctx, arena, out)) return;
   if (TryCollectLocatorResult(expr, ctx, arena, out)) return;
   if (CollectSliceOrCastElements(expr, ctx, arena, out)) return;
   out.push_back(EvalExpr(expr, ctx, arena));

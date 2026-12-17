@@ -216,21 +216,25 @@ static bool TryFixedSubarrayAssign(const Stmt* stmt, SimContext& ctx,
   return true;
 }
 
-static bool TrySubarrayPatternAssign(const Stmt* stmt, SimContext& ctx,
-                                     Arena& arena) {
+static bool TrySubarrayAggregateAssign(const Stmt* stmt, SimContext& ctx,
+                                       Arena& arena) {
   if (stmt->lhs->kind != ExprKind::kSelect || stmt->rhs == nullptr ||
-      stmt->rhs->kind != ExprKind::kAssignmentPattern) {
+      (stmt->rhs->kind != ExprKind::kAssignmentPattern &&
+       stmt->rhs->kind != ExprKind::kConcatenation)) {
     return false;
   }
   std::string prefix;
   ArrayInfo sub;
   if (!ResolveSubarraySelect(stmt->lhs, ctx, arena, prefix, sub)) return false;
-  DistributePatternToArray(prefix, sub, stmt->rhs, ctx, arena);
+  if (stmt->rhs->kind == ExprKind::kConcatenation)
+    DistributeConcatToArray(prefix, sub, stmt->rhs, ctx, arena);
+  else
+    DistributePatternToArray(prefix, sub, stmt->rhs, ctx, arena);
   return true;
 }
 
 bool TrySubarrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (TrySubarrayPatternAssign(stmt, ctx, arena)) return true;
+  if (TrySubarrayAggregateAssign(stmt, ctx, arena)) return true;
   if (TryFixedSubarrayAssign(stmt, ctx, arena)) return true;
   if (!IsCompoundSelect(stmt->lhs) || !IsCompoundSelect(stmt->rhs))
     return false;

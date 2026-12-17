@@ -630,4 +630,44 @@ TEST(UnpackedArrayConcatSim, ConcatenationInAPackageClassInterfaceAndProgram) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(UnpackedArrayConcatSim, SubarrayIsAWholeArrayInEveryAssignment) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int m [2][2];\n"
+          "  int d [2][1:0];\n"
+          "  int a [4];\n"
+          "  int q [$];\n"
+          "  int n [2][2];\n"
+          "  initial begin\n"
+          "    m = '{'{1, 2}, '{3, 4}};\n"
+          "    d = '{'{5, 6}, '{7, 8}};\n"
+          "    a = {m[1], m[0]};\n"
+          "    $display(\"%0d %0d %0d %0d\", a[0], a[1], a[2], a[3]);\n"
+          "    a = {d[1], d[0]};\n"
+          "    $display(\"%0d %0d %0d %0d\", a[0], a[1], a[2], a[3]);\n"
+          "    q = {m[1], 9};\n"
+          "    $display(\"%0d %0d %0d %0d\", q.size(), q[0], q[1], q[2]);\n"
+          "    n = {m[1], m[0]};\n"
+          "    $display(\"%0d %0d %0d %0d\", n[0][0], n[0][1], n[1][0], "
+          "n[1][1]);\n"
+          "    q = m[1];\n"
+          "    $display(\"%0d %0d %0d\", q.size(), q[0], q[1]);\n"
+          "    q = d[0];\n"
+          "    $display(\"%0d %0d %0d\", q.size(), q[0], q[1]);\n"
+          "    m[1] = {9, 10};\n"
+          "    $display(\"%0d %0d\", m[1][0], m[1][1]);\n"
+          "    d[1] = {11, 12};\n"
+          "    $display(\"%0d %0d\", d[1][1], d[1][0]);\n"
+          "    d[0] = '{13, 14};\n"
+          "    $display(\"%0d %0d\", d[0][1], d[0][0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "3 4 1 2\n7 8 5 6\n3 3 4 9\n3 4 1 2\n2 3 4\n2 5 6\n9 10\n11 12\n"
+      "13 14\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

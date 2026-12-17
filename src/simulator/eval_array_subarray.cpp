@@ -31,6 +31,7 @@ static ArrayInfo SubarrayInfo(const ArrayInfo& info) {
   ArrayInfo sub;
   sub.lo = info.dim_los[1];
   sub.size = info.dim_sizes[1];
+  sub.is_descending = info.dim_descending[1];
   sub.elem_width = info.elem_width;
   sub.is_4state = info.is_4state;
   sub.elem_type_kind = info.elem_type_kind;
