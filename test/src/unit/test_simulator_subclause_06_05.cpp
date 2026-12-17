@@ -712,6 +712,22 @@ TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
   }
 }
 
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AnEventIsTheEnclosingScopes) {
+  EXPECT_EQ(RunClean("module top;\n"
+                     "  event x;\n"
+                     "  initial #2 -> x;\n"
+                     "  if (1) begin : g\n"
+                     "    initial begin\n"
+                     "      @(x) $display(\"%0t %0d\", $time, x.triggered);\n"
+                     "    end\n"
+                     "    event x;\n"
+                     "    initial #1 -> x;\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "2 1\n");
+}
+
 constexpr std::string_view kBlockWithItsOwnP =
     "  if (1) begin : g\n"
     "    localparam int Q = P;\n"
@@ -860,6 +876,37 @@ TEST(NameAboveItsOwnDeclarationSim, AConstantBelowTheUseIsNoneAboveIt) {
       std::format("module top;\n{}  enum {{A, B}} e;\nendmodule\n", kBlock), f);
   EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
                             "'B' is used before its declaration", 3, "6.5"));
+}
+
+TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,
+     AnEventSetAboveTheDeclarationIsTheEnclosingScopes) {
+  EXPECT_EQ(RunClean("module top;\n"
+                     "  event x, y;\n"
+                     "  initial @y $display(\"%0t\", $time);\n"
+                     "  if (1) begin : g\n"
+                     "    initial begin\n"
+                     "      x = y;\n"
+                     "      #3 -> x;\n"
+                     "    end\n"
+                     "    event x;\n"
+                     "    initial #1 -> x;\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "3\n");
+  EXPECT_EQ(RunClean("module top;\n"
+                     "  event x, y;\n"
+                     "  task automatic merge(inout event e); e = y; endtask\n"
+                     "  initial @y $display(\"%0t\", $time);\n"
+                     "  if (1) begin : g\n"
+                     "    initial begin\n"
+                     "      merge(x);\n"
+                     "      #3 -> x;\n"
+                     "    end\n"
+                     "    event x;\n"
+                     "    initial #1 -> x;\n"
+                     "  end\n"
+                     "endmodule\n"),
+            "3\n");
 }
 
 TEST(NameAboveItsOwnDeclarationInAnEnclosingScopeSim,

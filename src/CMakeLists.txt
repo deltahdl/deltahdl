@@ -259,6 +259,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     elaborator/type_eval_aggregate.cpp
     elaborator/uwire_drivers.cpp
     elaborator/value_scopes.cpp
+    elaborator/written_names.cpp
     elaborator/viewport_resolution.cpp
     elaborator/const_eval.cpp
     elaborator/const_eval_aggregate_param.cpp

@@ -344,4 +344,18 @@ TEST(WildcardImportAmbiguity, ANameOneBlockImportSuppliesIsAccepted) {
                  "import p2::*; y = K; end endmodule\n");
 }
 
+TEST(DeclarationAfterWildcardClaim, IsReportedAfterAUseOutsideAnExpression) {
+  for (const char* src :
+       {"module u(input var int v); endmodule module top; import q::*; "
+        "u i(c); int c; endmodule\n",
+        "module top; import q::*; wire w; buf (w, c); int c; endmodule\n",
+        "module top; import q::*; initial @(c) ; int c; endmodule\n",
+        "module top; import q::*; int x; initial void'(std::randomize(x) with "
+        "{ x dist {c := 1}; }); int c; endmodule\n",
+        "module top; import q::*; logic k; "
+        "a: assert property (@(posedge k) c == 1); int c; endmodule\n"}) {
+    ExpectRefused(std::string(kClaimingPackage) + src, kClaimed, 2, "26.3");
+  }
+}
+
 }  // namespace

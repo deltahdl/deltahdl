@@ -17,6 +17,8 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/std_package.h"
 #include "elaborator/unit_scope_order.h"
+#include "elaborator/written_names.h"
+#include "parser/ast_covergroup.h"
 #include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -27,56 +29,29 @@ namespace delta {
 
 namespace {
 
-void WalkExprIdents(Expr* e, std::vector<Expr*>& out) {
-  if (!e) return;
-  if (e->kind == ExprKind::kIdentifier) {
-    out.push_back(e);
-    return;
+std::unordered_set<std::string_view> ItemTypeNames(
+    const std::vector<ModuleItem*>& items) {
+  std::unordered_set<std::string_view> types;
+  for (const ModuleItem* item : items) {
+    if (item->kind == ModuleItemKind::kTypedef ||
+        item->kind == ModuleItemKind::kClassDecl)
+      types.insert(item->name);
   }
-  if (e->kind == ExprKind::kMemberAccess) {
-    WalkExprIdents(e->lhs, out);
-    return;
-  }
-  WalkExprIdents(e->lhs, out);
-  WalkExprIdents(e->rhs, out);
-  WalkExprIdents(e->base, out);
-  WalkExprIdents(e->index, out);
-  WalkExprIdents(e->index_end, out);
-  WalkExprIdents(e->condition, out);
-  WalkExprIdents(e->true_expr, out);
-  WalkExprIdents(e->false_expr, out);
-  WalkExprIdents(e->repeat_count, out);
-  WalkExprIdents(e->with_expr, out);
-  WalkExprIdents(e->stream_range, out);
-  for (auto* a : e->args) WalkExprIdents(a, out);
-  for (auto* el : e->elements) WalkExprIdents(el, out);
+  return types;
 }
 
-void WalkStmtScalarIdents(const Stmt* s, std::vector<Expr*>& out) {
-  WalkExprIdents(s->condition, out);
-  WalkExprIdents(s->lhs, out);
-  WalkExprIdents(s->rhs, out);
-  WalkExprIdents(s->delay, out);
-  WalkExprIdents(s->cycle_delay, out);
-  WalkExprIdents(s->for_cond, out);
-  WalkExprIdents(s->expr, out);
-  WalkExprIdents(s->assert_expr, out);
-  WalkExprIdents(s->repeat_event_count, out);
-  WalkExprIdents(s->var_init, out);
-  for (auto* e : s->wait_order_events) WalkExprIdents(e, out);
-}
-
-void WalkStmtCaseIdents(const Stmt* s, std::vector<Expr*>& out) {
-  for (const auto& ci : s->case_items) {
-    for (auto* p : ci.patterns) WalkExprIdents(p, out);
-  }
-  for (const auto& rc : s->randcase_items) WalkExprIdents(rc.first, out);
+bool PackageDeclaresType(const CompilationUnit& unit, std::string_view package,
+                         std::string_view name) {
+  return std::ranges::any_of(unit.packages, [&](const PackageDecl* pkg) {
+    return pkg->name == package && ItemTypeNames(pkg->items).contains(name);
+  });
 }
 
 struct OuterBoundRef {
   Expr* ref;
   std::string_view origin;
   int enclosing_scope_depth = -1;
+  bool names_a_type = false;
 };
 
 using OuterBoundRefs =
@@ -99,6 +74,7 @@ struct ImportRuleCtx {
   std::vector<std::string_view>& wildcard_packages;
   std::unordered_map<std::string_view, SourceLoc>& wildcard_claimed;
   std::unordered_set<std::string_view>& seen_decls;
+  std::unordered_set<std::string_view>& type_names;
   OuterBoundRefs& outer_bound;
   ImportRuleCtx* outer;
   const LateImportCheck* late = nullptr;
@@ -112,6 +88,7 @@ struct NestedImportRuleScope {
   std::vector<std::string_view> wildcard_packages;
   std::unordered_map<std::string_view, SourceLoc> wildcard_claimed;
   std::unordered_set<std::string_view> seen_decls;
+  std::unordered_set<std::string_view> type_names;
   OuterBoundRefs outer_bound;
   ImportRuleCtx ctx;
 
@@ -124,6 +101,7 @@ struct NestedImportRuleScope {
             wildcard_packages,
             wildcard_claimed,
             seen_decls,
+            type_names,
             outer_bound,
             &outer} {
     ctx.generate_depth = outer.generate_depth;
@@ -150,7 +128,7 @@ void TrackImportRuleDecl(ImportRuleCtx& ctx, std::string_view name,
     } else {
       b.ref->scope_prefix = b.origin;
     }
-    ctx.names_bound_outward.push_back(b.ref);
+    if (!b.names_a_type) ctx.names_bound_outward.push_back(b.ref);
   }
   ctx.outer_bound.erase(bound);
 }
@@ -222,21 +200,27 @@ std::string_view WildcardOriginAmong(
 
 void NoteOuterBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
   std::string_view origin = WildcardClaimOrigin(binder, e->text);
+  const bool kType = PackageDeclaresType(*binder.unit, origin, e->text);
   for (ImportRuleCtx* scope = &from; scope != &binder; scope = scope->outer) {
-    scope->outer_bound[e->text].push_back({e, origin});
+    scope->outer_bound[e->text].push_back(
+        {.ref = e, .origin = origin, .names_a_type = kType});
   }
 }
 
 void NoteEnclosingBinding(ImportRuleCtx& from, ImportRuleCtx& binder, Expr* e) {
   if (binder.is_frame || !e->scope_prefix.empty()) return;
   for (ImportRuleCtx* scope = &from; scope != &binder; scope = scope->outer) {
-    scope->outer_bound[e->text].push_back({e, {}, binder.generate_depth});
+    scope->outer_bound[e->text].push_back(
+        {.ref = e,
+         .origin = {},
+         .enclosing_scope_depth = binder.generate_depth,
+         .names_a_type = binder.type_names.contains(e->text)});
   }
 }
 
 void NoteUnitBinding(ImportRuleCtx& from, Expr* e) {
   for (ImportRuleCtx* scope = &from; scope != nullptr; scope = scope->outer) {
-    scope->outer_bound[e->text].push_back({e, "$unit"});
+    scope->outer_bound[e->text].push_back({.ref = e, .origin = "$unit"});
   }
 }
 
@@ -399,8 +383,29 @@ void HandleImportDecl(ImportRuleCtx& ctx, const ModuleItem* item) {
   HandleExplicitImport(ctx, item, pkg_name);
 }
 
-void ProcessImportRuleRefs(ImportRuleCtx& ctx, const std::vector<Expr*>& refs) {
+void ProcessImportRuleRefs(ImportRuleCtx& ctx, const WrittenNames& refs) {
   for (Expr* ref : refs) ProcessImportRuleRef(ctx, ref);
+}
+
+bool DeclaredAbove(ImportRuleCtx& ctx, std::string_view name) {
+  const ImportRuleCtx* module = &ctx;
+  for (ImportRuleCtx* scope = &ctx; scope != nullptr; scope = scope->outer) {
+    module = scope;
+    if (scope->seen_decls.contains(name) ||
+        !WildcardClaimOrigin(*scope, name).empty())
+      return true;
+  }
+  return module->late->unit_data(name);
+}
+
+void ProcessNetNames(ImportRuleCtx& ctx, const WrittenNames& nets) {
+  for (Expr* net : nets) {
+    if (DeclaredAbove(ctx, net->text)) {
+      ProcessImportRuleRef(ctx, net);
+    } else {
+      ctx.seen_decls.insert(net->text);
+    }
+  }
 }
 
 void HandleImportRuleItem(ImportRuleCtx& ctx, const ModuleItem* item);
@@ -408,9 +413,8 @@ void HandleImportRuleItem(ImportRuleCtx& ctx, const ModuleItem* item);
 void HandleStmtImportRules(ImportRuleCtx& ctx, const Stmt* s);
 
 void ProcessStmtOwnRefs(ImportRuleCtx& ctx, const Stmt* s) {
-  std::vector<Expr*> refs;
-  WalkStmtScalarIdents(s, refs);
-  WalkStmtCaseIdents(s, refs);
+  WrittenNames refs;
+  CollectWrittenNames(*s, refs);
   ProcessImportRuleRefs(ctx, refs);
 }
 
@@ -421,8 +425,8 @@ void HandleForInitImportRules(ImportRuleCtx& ctx, const Stmt* loop) {
       HandleStmtImportRules(ctx, init);
       continue;
     }
-    std::vector<Expr*> refs;
-    WalkExprIdents(init->rhs, refs);
+    WrittenNames refs;
+    CollectWrittenNames(init->rhs, refs);
     ProcessImportRuleRefs(ctx, refs);
     TrackImportRuleDecl(ctx, ExprIdent(init->lhs), init->range.start);
   }
@@ -498,6 +502,13 @@ std::string_view GenerateLoopVariable(const ModuleItem* item) {
 
 void HandleGenerateImportRules(ImportRuleCtx& ctx, const ModuleItem* item) {
   TrackImportRuleDecl(ctx, item->name, item->loc);
+  WrittenNames refs;
+  if (item->kind != ModuleItemKind::kGenerateFor)
+    CollectWrittenNames(item->gen_cond, refs);
+  for (const auto& ci : item->gen_case_items) {
+    for (Expr* pattern : ci.patterns) CollectWrittenNames(pattern, refs);
+  }
+  ProcessImportRuleRefs(ctx, refs);
   HandleGenerateBlockImportRules(ctx, item->gen_body,
                                  GenerateLoopVariable(item));
   if (item->gen_else != nullptr) HandleImportRuleItem(ctx, item->gen_else);
@@ -506,7 +517,72 @@ void HandleGenerateImportRules(ImportRuleCtx& ctx, const ModuleItem* item) {
   }
 }
 
+void HandleAssertionImportRules(ImportRuleCtx& outer, const ModuleItem* item) {
+  const WrittenNames kRefs = NamesWrittenInAssertion(*item);
+  if (kRefs.empty()) return;
+  NestedImportRuleScope scope(outer);
+  scope.ctx.is_frame = true;
+  scope.seen_decls.insert(item->prop_formals.begin(), item->prop_formals.end());
+  for (const auto* locals : {&item->prop_locals, &item->seq_linear.locals}) {
+    for (const SeqLocalDecl& local : *locals)
+      scope.seen_decls.insert(local.name);
+  }
+  ProcessImportRuleRefs(scope.ctx, kRefs);
+}
+
+void HandleCovergroupImportRules(ImportRuleCtx& outer,
+                                 const CovergroupDecl& group) {
+  NestedImportRuleScope scope(outer);
+  scope.ctx.is_frame = true;
+  for (const auto* formals : {&group.formals, &group.event.sample_formals}) {
+    for (const FunctionArg& formal : *formals)
+      scope.seen_decls.insert(formal.name);
+  }
+  ProcessImportRuleRefs(scope.ctx, NamesWrittenInCovergroup(group));
+}
+
+void HandleLetImportRules(ImportRuleCtx& ctx, const ModuleItem* item) {
+  TrackImportRuleDecl(ctx, item->name, item->loc);
+  NestedImportRuleScope scope(ctx);
+  scope.ctx.is_frame = true;
+  for (const FunctionArg& formal : item->func_args)
+    scope.seen_decls.insert(formal.name);
+  WrittenNames refs;
+  CollectWrittenNames(item->init_expr, refs);
+  ProcessImportRuleRefs(scope.ctx, refs);
+}
+
+void TrackEnumConstants(ImportRuleCtx& ctx, const DataType& type,
+                        SourceLoc loc) {
+  ForEachEnumTypeIn(type, [&](std::string_view, const DataType& enumeration) {
+    for (const EnumMember& member : enumeration.enum_members) {
+      WrittenNames refs;
+      CollectWrittenNames(member.value, refs);
+      ProcessImportRuleRefs(ctx, refs);
+      TrackImportRuleDecl(ctx, member.name, loc);
+    }
+  });
+}
+
+void HandleDeclarationImportRules(ImportRuleCtx& ctx, const ModuleItem* item) {
+  TrackImportRuleDecl(ctx, item->name, item->loc);
+  if (item->kind == ModuleItemKind::kTypedef) ctx.type_names.insert(item->name);
+  TrackEnumConstants(ctx, item->typedef_type, item->loc);
+  TrackEnumConstants(ctx, item->data_type, item->loc);
+  WrittenNames refs;
+  CollectWrittenNames(item->init_expr, refs);
+  ProcessImportRuleRefs(ctx, refs);
+  HandleAssertionImportRules(ctx, item);
+  if (item->covergroup != nullptr)
+    HandleCovergroupImportRules(ctx, *item->covergroup);
+  for (const Stmt* action :
+       {item->body, item->assert_pass_stmt, item->assert_fail_stmt})
+    HandleStmtImportRules(ctx, action);
+}
+
 void HandleImportRuleItem(ImportRuleCtx& ctx, const ModuleItem* item) {
+  ProcessImportRuleRefs(ctx, NamesWrittenInItem(*item));
+  ProcessNetNames(ctx, NamesWrittenAsNets(*item));
   switch (item->kind) {
     case ModuleItemKind::kImportDecl:
       HandleImportDecl(ctx, item);
@@ -524,13 +600,11 @@ void HandleImportRuleItem(ImportRuleCtx& ctx, const ModuleItem* item) {
     case ModuleItemKind::kAlwaysLatchBlock:
       HandleStmtImportRules(ctx, item->body);
       break;
-    case ModuleItemKind::kContAssign: {
-      std::vector<Expr*> refs;
-      WalkExprIdents(item->assign_lhs, refs);
-      WalkExprIdents(item->assign_rhs, refs);
-      ProcessImportRuleRefs(ctx, refs);
+    case ModuleItemKind::kContAssign:
       break;
-    }
+    case ModuleItemKind::kLetDecl:
+      HandleLetImportRules(ctx, item);
+      break;
     case ModuleItemKind::kModuleInst:
       TrackImportRuleDecl(ctx, item->inst_name, item->loc);
       break;
@@ -541,6 +615,7 @@ void HandleImportRuleItem(ImportRuleCtx& ctx, const ModuleItem* item) {
     case ModuleItemKind::kClassDecl:
       if (item->class_decl) {
         TrackImportRuleDecl(ctx, item->class_decl->name, item->loc);
+        ctx.type_names.insert(item->class_decl->name);
       }
       break;
     case ModuleItemKind::kFunctionDecl:
@@ -552,18 +627,7 @@ void HandleImportRuleItem(ImportRuleCtx& ctx, const ModuleItem* item) {
       }
       break;
     default:
-      TrackImportRuleDecl(ctx, item->name, item->loc);
-      auto track_literals = [&](std::string_view, const DataType& type) {
-        for (const auto& em : type.enum_members)
-          TrackImportRuleDecl(ctx, em.name, item->loc);
-      };
-      ForEachEnumTypeIn(item->typedef_type, track_literals);
-      ForEachEnumTypeIn(item->data_type, track_literals);
-      if (item->init_expr) {
-        std::vector<Expr*> refs;
-        WalkExprIdents(item->init_expr, refs);
-        ProcessImportRuleRefs(ctx, refs);
-      }
+      HandleDeclarationImportRules(ctx, item);
       break;
   }
 }
@@ -588,6 +652,7 @@ void Elaborator::ValidatePackageImportRules(const ModuleDecl* decl) {
   wildcard_packages_.push_back("std");
 
   std::unordered_set<std::string_view> seen_decls;
+  std::unordered_set<std::string_view> type_names;
   SeedImportRuleSeenDecls(decl, seen_decls);
   OuterBoundRefs outer_bound;
 
@@ -614,6 +679,7 @@ void Elaborator::ValidatePackageImportRules(const ModuleDecl* decl) {
                     wildcard_packages_,
                     wildcard_claimed_,
                     seen_decls,
+                    type_names,
                     outer_bound,
                     nullptr,
                     &kLate};
