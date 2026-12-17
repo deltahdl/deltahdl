@@ -18,6 +18,7 @@
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/unit_param_values.h"
 #include "parser/ast_class.h"

@@ -151,26 +151,33 @@ static bool NamesATypeAlone(const DataType* type) {
 Logic4Vec ClassParamSizer::Value(std::string_view name, const DataType* type,
                                  const Expr* expr, SimContext& ctx,
                                  Arena& arena) {
-  DataType scoped;
-  if (NamesATypeAlone(type)) {
-    if (const DataType* bound = TypeParamType(type->type_name)) type = bound;
-  }
-  if (type != nullptr)
-    scoped =
-        SizedParamType(name, *type, *decl_,
-                       type_scope_.empty() ? decl_->name : type_scope_, ctx);
-  bool is_real = type != nullptr && DeclaredTypeIsReal(scoped, ctx);
-  uint32_t width = type != nullptr && !is_real
-                       ? SizedParamWidth(scoped, *decl_, scope_, ctx)
-                       : 0;
-  Logic4Vec val = ParamValueOfType(scoped, expr, width, ctx, arena);
-  if (width != 0 && !DeclaredTypeIs4State(scoped, ctx)) CoerceTo2State(val);
-  if (is_real) val = ToDeclaredReal(val, &scoped, ctx, arena);
-  if (type != nullptr) val = RoundedUnderASignAlone(val, *type, arena);
-  if (type != nullptr && !val.is_real)
-    val.is_signed = DeclaredSigning(*type, scoped, val, ctx);
+  Logic4Vec val = type == nullptr
+                      ? ParamValueOfType(DataType(), expr, 0, ctx, arena)
+                      : TypedValue(name, *BoundType(type), expr, ctx, arena);
   if (!name.empty() && !val.is_real)
     scope_[name] = static_cast<int64_t>(val.ToUint64());
+  return val;
+}
+
+const DataType* ClassParamSizer::BoundType(const DataType* type) const {
+  if (!NamesATypeAlone(type)) return type;
+  const DataType* bound = TypeParamType(type->type_name);
+  return bound != nullptr ? bound : type;
+}
+
+Logic4Vec ClassParamSizer::TypedValue(std::string_view name,
+                                      const DataType& type, const Expr* expr,
+                                      SimContext& ctx, Arena& arena) {
+  const DataType kScoped = SizedParamType(
+      name, type, *decl_, type_scope_.empty() ? decl_->name : type_scope_, ctx);
+  const bool kIsReal = DeclaredTypeIsReal(kScoped, ctx);
+  const uint32_t kWidth =
+      kIsReal ? 0 : SizedParamWidth(kScoped, *decl_, scope_, ctx);
+  Logic4Vec val = ParamValueOfType(kScoped, expr, kWidth, ctx, arena);
+  if (kWidth != 0 && !DeclaredTypeIs4State(kScoped, ctx)) CoerceTo2State(val);
+  if (kIsReal) val = ToDeclaredReal(val, &kScoped, ctx, arena);
+  val = RoundedUnderASignAlone(val, type, arena);
+  if (!val.is_real) val.is_signed = DeclaredSigning(type, kScoped, val, ctx);
   return val;
 }
 

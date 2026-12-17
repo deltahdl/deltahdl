@@ -49,6 +49,11 @@ class ClassParamSizer {
   const DataType* TypeParamType(std::string_view name) const;
 
  private:
+  const DataType* BoundType(const DataType* type) const;
+
+  Logic4Vec TypedValue(std::string_view name, const DataType& type,
+                       const Expr* expr, SimContext& ctx, Arena& arena);
+
   const ClassDecl* decl_;
   std::string_view type_scope_;
   ScopeMap scope_;
