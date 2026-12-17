@@ -1,3 +1,5 @@
+#include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -10,6 +12,7 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_child_type_params.h"
+#include "elaborator/elaborator_enum_constants.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/nettype_registration.h"
 #include "elaborator/rtlir.h"
@@ -42,17 +45,32 @@ void RegisterImportedNettype(std::string_view pkg, std::string_view nettype,
               scope.typedefs, scope.nettypes);
 }
 
+bool BindRecordedConstant(std::string_view package, std::string_view constant,
+                          std::string_view name, const ImportScope& scope) {
+  const std::string kQualified = std::format("{}.{}", package, constant);
+  auto it = scope.cu_param_scope.find(kQualified);
+  if (it == scope.cu_param_scope.end()) return false;
+  const int64_t kValue = it->second;
+  scope.cu_param_scope[name] = kValue;
+  SetTwoStateReading(scope.cu_param_scope, name,
+                     RecordedTwoStateReading(scope.cu_param_scope, kQualified));
+  return true;
+}
+
+void RegisterExportedConstants(const PackageDecl& pkg, const ImportItem& item,
+                               const ImportScope& scope) {
+  for (std::string& exported :
+       ConstantNamesExportedBy(pkg, scope.cu_param_scope)) {
+    if (!item.is_wildcard && exported != item.item_name) continue;
+    const std::string_view kName =
+        *scope.arena.Create<std::string>(std::move(exported));
+    BindRecordedConstant(pkg.name, kName, kName, scope);
+  }
+}
+
 void RegisterImportedParam(const ModuleItem* pi, const PackageDecl& pkg,
                            std::string_view name, const ImportScope& scope) {
-  std::string qualified = std::string(pkg.name) + "." + std::string(pi->name);
-  auto it = scope.cu_param_scope.find(qualified);
-  if (it != scope.cu_param_scope.end()) {
-    scope.cu_param_scope[name] = it->second;
-    SetTwoStateReading(
-        scope.cu_param_scope, name,
-        RecordedTwoStateReading(scope.cu_param_scope, qualified));
-    return;
-  }
+  if (BindRecordedConstant(pkg.name, pi->name, name, scope)) return;
   const DataType kType = InPackageScope(pi->data_type, pkg);
   auto val = FoldDeclaredParamValue(pi->init_expr, kType, scope.cu_param_scope);
   if (!val) return;
@@ -133,6 +151,7 @@ void ApplyImport(const ImportItem& import_item, const CompilationUnit* unit,
   } else {
     RegisterNamedImport(pkg, import_item.item_name, scope);
   }
+  RegisterExportedConstants(*pkg, import_item, scope);
 }
 
 }  // namespace

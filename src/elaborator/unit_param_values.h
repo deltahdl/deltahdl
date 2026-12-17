@@ -73,6 +73,9 @@ void RegisterUnitParamValue(const UnitParamSource& source);
 
 void RecordUnitParamImport(std::string_view importer, const ImportItem& item);
 
+void RecordUnitParamExport(std::string_view exporter, std::string_view origin,
+                           std::string_view name);
+
 std::vector<std::string_view> UnitParamNamesImported(const ImportItem& item);
 
 const UnitParamValue* FindUnitParamValue(std::string_view key);

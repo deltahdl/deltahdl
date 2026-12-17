@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <format>
+#include <initializer_list>
 #include <string>
+#include <string_view>
 
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
@@ -478,6 +481,79 @@ TEST(PackageExportSim, AReExportOfAPathToADirectlyImportedName) {
   EXPECT_TRUE(ReportedError(g.diag.Diagnostics(),
                             "reference to unresolved identifier 'y'", 5,
                             "23.9"));
+}
+
+constexpr std::string_view kOrigin =
+    "package a; parameter int A = 5; parameter int N = 7; endpackage\n";
+
+constexpr const char* kExporters[] = {
+    "package b; import a::*; export a::*; parameter int B = A; endpackage\n",
+    "package b; import a::A; export a::A; endpackage\n",
+    "package b; import a::*; export a::A; endpackage\n",
+    "package b; import a::*; export *::*; parameter int B = A; endpackage\n",
+    "package b; export *::*; import a::A; endpackage\n",
+    ("package k; import a::A; export a::A; endpackage\n"
+     "package b; import k::A; export k::A; endpackage\n")};
+
+TEST(PackageExportSim, AnExportedParameterIsAConstant) {
+  struct Reading {
+    std::string_view import;
+    std::string_view name;
+  };
+  for (std::string_view exporter : kExporters) {
+    for (const Reading& reading :
+         std::initializer_list<Reading>{{.import = "import b::*;", .name = "A"},
+                                        {.import = "import b::A;", .name = "A"},
+                                        {.import = "", .name = "b::A"}}) {
+      const std::string kSrc = std::format(
+          "{0}{1}"
+          "package q; {2} parameter int Z = {3} + 1; endpackage\n"
+          "module t;\n"
+          "  {2}\n"
+          "  localparam int P = {3};\n"
+          "  logic [{3}:0] w;\n"
+          "  initial $display(\"%0d %0d %0d\", P, $bits(w), q::Z);\n"
+          "endmodule\n",
+          kOrigin, exporter, reading.import, reading.name);
+      SCOPED_TRACE(kSrc);
+      SimFixture f;
+      EXPECT_EQ(RunCapture(kSrc, f), "5 6 6\n");
+      EXPECT_FALSE(f.has_errors);
+    }
+  }
+}
+
+TEST(PackageExportSim, AnExportedRealParameterKeepsItsFraction) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package a; parameter real A = 2.5; endpackage\n"
+                       "package b; import a::A; export a::A; endpackage\n"
+                       "module t;\n"
+                       "  import b::*;\n"
+                       "  localparam real P = A * 2;\n"
+                       "  initial $display(\"%0.2f %0.2f\", P, b::A);\n"
+                       "endmodule\n",
+                       f),
+            "5.00 2.50\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(PackageExportSim, AnExportLeavesTheConstantThePackageDeclaresItself) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p1; parameter int x = 2, y = 1; endpackage\n"
+                       "package p4;\n"
+                       "  import p1::*;\n"
+                       "  export p1::*;\n"
+                       "  parameter int y = x + 1;\n"
+                       "  parameter int z = y;\n"
+                       "endpackage\n"
+                       "module t;\n"
+                       "  import p4::*;\n"
+                       "  localparam int Q = x + 10 * y;\n"
+                       "  initial $display(\"%0d %0d %0d\", Q, p4::y, z);\n"
+                       "endmodule\n",
+                       f),
+            "32 3 3\n");
+  EXPECT_FALSE(f.has_errors);
 }
 
 }  // namespace

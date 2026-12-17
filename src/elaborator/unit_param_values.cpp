@@ -76,6 +76,15 @@ void RecordUnitParamImport(std::string_view importer, const ImportItem& item) {
       UnitParamImport{item.package_name, item.item_name, item.is_wildcard});
 }
 
+void RecordUnitParamExport(std::string_view exporter, std::string_view origin,
+                           std::string_view name) {
+  auto& declared = InstalledParams().declared;
+  auto it = declared.find(UnitKey(origin, name));
+  if (it == declared.end()) return;
+  UnitParamValue value = it->second;
+  declared.try_emplace(UnitKey(exporter, name), std::move(value));
+}
+
 std::vector<std::string_view> UnitParamNamesImported(const ImportItem& item) {
   std::vector<std::string_view> names;
   const std::string kPrefix = UnitKey(item.package_name, {});

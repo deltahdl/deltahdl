@@ -48,6 +48,12 @@ std::vector<RtlirEnumMember> BindEnumConstantsOfItem(const ModuleItem* item,
                                                      ScopeMap& scope,
                                                      Arena& arena);
 
+std::vector<std::string> ConstantNamesExportedBy(
+    const PackageDecl& pkg, const ScopeMap& cu_param_scope);
+
+void RecordPackageExportConstants(const PackageDecl& pkg,
+                                  ScopeMap& cu_param_scope, Arena& arena);
+
 void BindPackageImportConstants(const PackageDecl* pkg, const ModuleItem* imp,
                                 const ScopeMap& cu_param_scope,
                                 ScopeMap& scope);

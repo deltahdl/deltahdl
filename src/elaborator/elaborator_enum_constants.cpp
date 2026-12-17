@@ -13,7 +13,9 @@
 
 #include "common/arena.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/package_references.h"
 #include "elaborator/rtlir_enum_member.h"
+#include "elaborator/unit_param_values.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -246,6 +248,105 @@ void BindPackageImportConstants(const PackageDecl* pkg, const ModuleItem* imp,
         own.count(std::string(name)) != 0)
       continue;
     scope[name] = kValue;
+  }
+}
+
+namespace {
+
+struct ExportedConstant {
+  std::string_view origin;
+  std::string name;
+};
+
+bool DeclaresItsOwn(const PackageDecl& pkg, std::string_view name) {
+  return std::ranges::contains(pkg.items, name, &ModuleItem::name);
+}
+
+std::vector<std::string> ConstantNamesOf(std::string_view origin,
+                                         const ScopeMap& cu_param_scope) {
+  std::vector<std::string> names;
+  const std::string kPrefix = std::string(origin) + ".";
+  for (const auto& [kKey, kValue] : cu_param_scope) {
+    if (kKey.starts_with(kPrefix))
+      names.emplace_back(kKey.substr(kPrefix.size()));
+  }
+  ImportItem every;
+  every.package_name = origin;
+  every.is_wildcard = true;
+  for (std::string_view name : UnitParamNamesImported(every))
+    names.emplace_back(name);
+  return names;
+}
+
+void AddConstantsImportedBy(
+    const ImportItem& imp, const ScopeMap& cu_param_scope,
+    const std::unordered_set<std::string_view>& referenced,
+    std::vector<ExportedConstant>& exported) {
+  if (!imp.is_wildcard) {
+    exported.push_back(
+        {.origin = imp.package_name, .name = std::string(imp.item_name)});
+    return;
+  }
+  for (std::string& name : ConstantNamesOf(imp.package_name, cu_param_scope)) {
+    if (referenced.contains(name))
+      exported.push_back({.origin = imp.package_name, .name = std::move(name)});
+  }
+}
+
+std::vector<ExportedConstant> ConstantsExportedBy(
+    const PackageDecl& pkg, const ScopeMap& cu_param_scope) {
+  const std::unordered_set<std::string_view> kReferenced =
+      PackageReferencedNames(&pkg);
+  std::vector<ExportedConstant> exported;
+  auto add_imports_from = [&](std::string_view origin) {
+    for (const ModuleItem* item : pkg.items) {
+      const ImportItem& imp = item->import_item;
+      const bool kFrom = origin == "*" || imp.package_name == origin;
+      if (item->kind == ModuleItemKind::kImportDecl && kFrom)
+        AddConstantsImportedBy(imp, cu_param_scope, kReferenced, exported);
+    }
+  };
+  for (const ModuleItem* item : pkg.items) {
+    if (item->kind != ModuleItemKind::kExportDecl) continue;
+    const ImportItem& ex = item->import_item;
+    if (ex.is_wildcard) {
+      add_imports_from(ex.package_name);
+    } else {
+      exported.push_back(
+          {.origin = ex.package_name, .name = std::string(ex.item_name)});
+    }
+  }
+  return exported;
+}
+
+}  // namespace
+
+std::vector<std::string> ConstantNamesExportedBy(
+    const PackageDecl& pkg, const ScopeMap& cu_param_scope) {
+  std::vector<std::string> names;
+  for (ExportedConstant& constant : ConstantsExportedBy(pkg, cu_param_scope)) {
+    if (!DeclaresItsOwn(pkg, constant.name))
+      names.push_back(std::move(constant.name));
+  }
+  return names;
+}
+
+void RecordPackageExportConstants(const PackageDecl& pkg,
+                                  ScopeMap& cu_param_scope, Arena& arena) {
+  for (const ExportedConstant& constant :
+       ConstantsExportedBy(pkg, cu_param_scope)) {
+    if (DeclaresItsOwn(pkg, constant.name)) continue;
+    RecordUnitParamExport(pkg.name, constant.origin, constant.name);
+    const std::string kFrom =
+        std::format("{}.{}", constant.origin, constant.name);
+    auto it = cu_param_scope.find(kFrom);
+    if (it == cu_param_scope.end()) continue;
+    const int64_t kValue = it->second;
+    const auto kReading = RecordedTwoStateReading(cu_param_scope, kFrom);
+    const std::string_view kTo = *arena.Create<std::string>(
+        std::format("{}.{}", pkg.name, constant.name));
+    cu_param_scope[kTo] = kValue;
+    SetTwoStateReading(cu_param_scope, kTo, kReading);
   }
 }
 

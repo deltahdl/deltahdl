@@ -203,6 +203,7 @@ void RegisterPackageParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
                               arena);
       RegisterOnePackageParam(item, reg);
     }
+    RecordPackageExportConstants(*pkg, cu_param_scope, arena);
   }
 }
 
