@@ -224,7 +224,10 @@ Logic4Vec ClassParamSizer::TypedValue(std::string_view name,
   const uint32_t kWidth =
       kIsReal ? 0 : SizedParamWidth(kScoped, *decl_, scope_, ctx);
   Logic4Vec val = ParamValueOfType(kScoped, expr, kWidth, ctx, arena);
-  if (kWidth != 0 && !DeclaredTypeIs4State(kScoped, ctx)) CoerceTo2State(val);
+  if (kWidth != 0 && !DeclaredTypeIs4State(kScoped, ctx)) {
+    val = OwnRhsWords(val, arena);
+    CoerceTo2State(val);
+  }
   if (kIsReal) val = ToDeclaredReal(val, &kScoped, ctx, arena);
   val = RoundedUnderASignAlone(val, type, arena);
   if (!val.is_real) val.is_signed = DeclaredSigning(type, kScoped, val, ctx);

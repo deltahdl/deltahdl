@@ -652,6 +652,28 @@ const char* const kHeaderDefaultNamingAnEarlierParameterSrc =
     "  end\n"
     "endmodule\n";
 
+TEST(ClassSim, ATwoStateParameterLeavesTheFourStateOneItReadsAlone) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class D #(parameter logic [3:0] L = 4'b1x1x);\n"
+      "  localparam bit [3:0] BW = L;\n"
+      "  localparam logic [3:0] BL = L;\n"
+      "endclass\n"
+      "module top;\n"
+      "  int r1, r2, r3, r4, r5;\n"
+      "  initial begin\n"
+      "    r1 = D#()::L === 4'b1x1x;\n"
+      "    r2 = D#()::BL === 4'b1x1x;\n"
+      "    r3 = D#(4'bz1z1)::L === 4'bz1z1;\n"
+      "    r4 = D#(4'bz1z1)::BL === 4'bz1z1;\n"
+      "    r5 = D#(4'bz1z1)::BW;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  LowerRunAndCheck(
+      f, design, {{"r1", 1u}, {"r2", 1u}, {"r3", 1u}, {"r4", 1u}, {"r5", 5u}});
+}
+
 TEST(ClassSim, BodyParameterOfASpecializationReadsItsHeaderValue) {
   SimFixture f;
   auto* design = ElaborateSrc(kHeaderDefaultNamingAnEarlierParameterSrc, f);
