@@ -298,6 +298,31 @@ TEST(BodyParameterLocality,
                                "23.10.2.1");
 }
 
+TEST(BodyParameterLocality,
+     OrderedOverrideOfAClassWithoutAPortListIsReportedWhereItsParameterIsRead) {
+  for (std::string_view prefix : {"C", "O::C"}) {
+    SCOPED_TRACE(prefix);
+    ElabFixture f;
+    ElaborateSrc(std::format("class C;\n"
+                             "  parameter int P = 2;\n"
+                             "endclass\n"
+                             "class O;\n"
+                             "  class C;\n"
+                             "    parameter int P = 2;\n"
+                             "  endclass\n"
+                             "endclass\n"
+                             "module top;\n"
+                             "  localparam int Q = {}#(3)::P;\n"
+                             "endmodule\n",
+                             prefix),
+                 f, "top");
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "too many positional parameter overrides for "
+                              "class 'C': 1 provided, 0 allowed",
+                              10, "23.10.2.1"));
+  }
+}
+
 void ExpectPortOverridesAccepted(const ClassPlace& place) {
   for (std::string_view specialization : {"#(.W(4))", "#(4)"}) {
     SCOPED_TRACE(std::string(place.name) + " " + std::string(specialization));

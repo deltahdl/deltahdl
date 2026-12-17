@@ -40,7 +40,7 @@ ParamClassRegistryGuard::~ParamClassRegistryGuard() {
 static const ClassDecl* NestedClassNamed(const ClassDecl& outer,
                                          std::string_view name) {
   for (const ClassMember* m : outer.members) {
-    if (m->kind == ClassMemberKind::kClassDecl && m->nested_class != nullptr &&
+    if (m->kind == ClassMemberKind::kClassDecl &&
         m->nested_class->name == name) {
       return m->nested_class;
     }
@@ -53,11 +53,7 @@ static const ClassDecl* ClassNamedBy(const Expr* name) {
     auto it = g_param_class_registry->find(name->text);
     return it == g_param_class_registry->end() ? nullptr : it->second;
   }
-  if (name->kind != ExprKind::kMemberAccess || !name->is_scope_resolution ||
-      name->lhs == nullptr || name->lhs->has_param_spec ||
-      name->rhs == nullptr || name->rhs->kind != ExprKind::kIdentifier) {
-    return nullptr;
-  }
+  if (!name->is_scope_resolution) return nullptr;
   const ClassDecl* outer = ClassNamedBy(name->lhs);
   return outer != nullptr ? NestedClassNamed(*outer, name->rhs->text) : nullptr;
 }

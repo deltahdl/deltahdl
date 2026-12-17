@@ -62,9 +62,7 @@ void Elaborator::ProcessPendingGenerate(const PendingGenerate& pg) {
   TypedefRegistryGuard typedef_guard(&typedefs_, &aggregate_typedef_names_,
                                      &type_ref_compare_);
   std::unordered_map<std::string_view, const ClassDecl*> param_class_registry =
-      BuildParamClassRegistry(unit_, pg.module_decl_path.empty()
-                                         ? nullptr
-                                         : pg.module_decl_path.back());
+      BuildParamClassRegistry(unit_, pg.module_decl_path.back());
   ParamClassRegistryGuard param_class_guard(&param_class_registry);
   ConstFuncRegistryGuard const_func_guard(&pg.func_decls);
   PropertyRegistry saved_property_registry = std::move(property_registry_);

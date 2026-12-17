@@ -240,10 +240,9 @@ std::unordered_set<std::string_view> Parser::ConstantNamesOf(
   for (const ClassMember* m : decl.members) {
     if (m->kind == ClassMemberKind::kProperty && m->is_param)
       names.insert(m->name);
-    const DataType& type =
-        m->kind == ClassMemberKind::kTypedef && m->typedef_item != nullptr
-            ? m->typedef_item->typedef_type
-            : m->data_type;
+    const DataType& type = m->kind == ClassMemberKind::kTypedef
+                               ? m->typedef_item->typedef_type
+                               : m->data_type;
     for (const EnumMember& constant : type.enum_members)
       names.insert(constant.name);
   }

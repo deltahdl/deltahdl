@@ -623,6 +623,8 @@ TEST(ParameterizedScopeResolutionSim,
       "class C #(parameter P = 3); endclass\n"
       "class MC #(int P = 1); localparam int N = 3 * P; endclass\n"
       "class O;\n"
+      "  localparam int X = 9;\n"
+      "  class D #(parameter P = 7); localparam L = P * 100; endclass\n"
       "  class C #(parameter P = 3); localparam L = P + 1; endclass\n"
       "endclass\n"
       "module child #(parameter int Q = 0, parameter int S = O::C#(2)::P);\n"

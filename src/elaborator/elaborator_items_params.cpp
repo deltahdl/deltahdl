@@ -455,7 +455,7 @@ std::unordered_map<std::string_view, const ClassDecl*> BuildParamClassRegistry(
       ClassesByName(unit->classes);
   if (decl == nullptr) return registry;
   for (const ModuleItem* item : decl->items) {
-    if (item->kind == ModuleItemKind::kClassDecl && item->class_decl != nullptr)
+    if (item->kind == ModuleItemKind::kClassDecl)
       registry.insert_or_assign(item->class_decl->name, item->class_decl);
   }
   return registry;
