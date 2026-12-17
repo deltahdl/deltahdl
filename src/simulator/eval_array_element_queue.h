@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string_view>
+#include <vector>
 
 namespace delta {
 
@@ -43,6 +44,10 @@ void BindElementQueueIterator(const QueueObject& outer, size_t pos,
 
 bool FillQueueOfQueues(QueueObject* q, const Expr* pattern, SimContext& ctx,
                        Arena& arena);
+
+std::vector<QueueObject*> ConcatElementQueues(const QueueObject& leaf,
+                                              const Expr* rhs, SimContext& ctx,
+                                              Arena& arena);
 
 bool TryElementQueueSubarrayAssign(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena);

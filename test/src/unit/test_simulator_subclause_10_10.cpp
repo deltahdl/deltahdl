@@ -693,4 +693,79 @@ TEST(UnpackedArrayConcatSim, ConcatenationInitializesAClassArrayProperty) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(UnpackedArrayConcatSim, AQueueItemIsOneElementOfAnArrayOfQueues) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int q1 [$] = '{1, 2};\n"
+          "  int q2 [$] = '{3};\n"
+          "  int d1 [] = '{4, 5, 6};\n"
+          "  int a [2][$] = {q1, q2};\n"
+          "  int b [2][$];\n"
+          "  int e [2][];\n"
+          "  int x [2][2][$];\n"
+          "  int y [2][2][$];\n"
+          "  int qq [$][$];\n"
+          "  int dd [][];\n"
+          "  int z [2][$][$] = {a, a};\n"
+          "  typedef int q_t [$];\n"
+          "  int r [2] = '{8, 9};\n"
+          "  int w [$][2] = '{'{1, 2}};\n"
+          "  int fq [2][$][2] = {w, w};\n"
+          "  int q3 [$][$];\n"
+          "  initial begin\n"
+          "    b = {a[1], q1};\n"
+          "    e = {d1, d1};\n"
+          "    x[1] = {q2, q1};\n"
+          "    x[0] = {b};\n"
+          "    y = {a, b};\n"
+          "    qq = {b, q1};\n"
+          "    dd = {q2, a};\n"
+          "    q3 = {r, q_t'{7, 6}, r[0:1]};\n"
+          "    $display(\"%0d %0d %0d %0d\", a[0][1], a[1][0], a[0].size(),\n"
+          "             a[1].size());\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", b[0][0], b[1][1], "
+          "b[0].size(),\n"
+          "             e[1][2], e[0].size());\n"
+          "    $display(\"%0d %0d %0d %0d\", x[1][0][0], x[1][1][1], "
+          "x[0][0][0],\n"
+          "             x[0][1].size());\n"
+          "    $display(\"%0d %0d %0d\", y[0][1][0], y[1][1][1], "
+          "y[1][0].size());\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d\", qq.size(), qq[1][1], "
+          "qq[2][0],\n"
+          "             dd.size(), dd[2][0], dd[1][1]);\n"
+          "    $display(\"%0d %0d %0d\", z[1][1][0], z[0].size(), "
+          "z[0][0].size());\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d\", q3.size(), q3[0][1], "
+          "q3[1][0],\n"
+          "             q3[2][1], fq[1][0][1], fq[0].size());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 3 2 1\n3 2 1 6 3\n3 2 3 2\n3 2 1\n3 2 1 3 3 2\n3 2 2\n"
+      "3 9 7 9 2 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(UnpackedArrayConcatSim,
+     AnArrayOfQueuesGivenTheWrongNumberOfQueuesIsReported) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "module t;\n"
+      "  int q1 [$] = '{1, 2};\n"
+      "  int a [2][$] = {q1};\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  Lowerer lowerer(f.ctx, f.arena, f.diag);
+  lowerer.Lower(design);
+  f.scheduler.Run();
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked array concatenation size mismatch: "
+                            "expected 2 elements, got 1",
+                            3, "10.10"));
+}
+
 }  // namespace

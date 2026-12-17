@@ -374,20 +374,43 @@ std::vector<Logic4Vec> CollectConcatElements(const Expr* rhs, SimContext& ctx,
   return elems;
 }
 
+static bool ConcatFillsArray(const Expr* rhs, uint32_t count, size_t got,
+                             SimContext& ctx) {
+  if (got == count) return true;
+  ctx.GetDiag().Error(rhs->range.start,
+                      "unpacked array concatenation size mismatch: expected " +
+                          std::to_string(count) + " elements, got " +
+                          std::to_string(got),
+                      Subclause("10.10"));
+  return false;
+}
+
+static void DistributeConcatToElementQueues(std::string_view arr_name,
+                                            const ArrayInfo& info,
+                                            const Expr* rhs, SimContext& ctx,
+                                            Arena& arena) {
+  const uint32_t kCount = ArrayElementCount(info);
+  const std::string kName(arr_name);
+  const std::vector<QueueObject*> kCopies = ConcatElementQueues(
+      *ctx.FindQueue(kName + ArrayElementSuffixAt(info, 0)), rhs, ctx, arena);
+  if (!ConcatFillsArray(rhs, kCount, kCopies.size(), ctx)) return;
+  for (uint32_t i = 0; i < kCount; ++i) {
+    QueueObject* q = ctx.FindQueue(kName + ArrayElementSuffixAt(info, i));
+    ReplaceQueueContents(q, *kCopies[i], arena);
+    ++q->generation;
+  }
+}
+
 void DistributeConcatToArray(std::string_view arr_name, const ArrayInfo& info,
                              const Expr* rhs, SimContext& ctx, Arena& arena) {
+  if (info.elements_are_queues) {
+    DistributeConcatToElementQueues(arr_name, info, rhs, ctx, arena);
+    return;
+  }
   auto elems = CollectConcatElements(rhs, ctx, arena);
   OwnConcatElements(elems, arena);
   uint32_t count = ArrayElementCount(info);
-  if (elems.size() != count) {
-    ctx.GetDiag().Error(
-        rhs->range.start,
-        "unpacked array concatenation size mismatch: expected " +
-            std::to_string(count) + " elements, got " +
-            std::to_string(elems.size()),
-        Subclause("10.10"));
-    return;
-  }
+  if (!ConcatFillsArray(rhs, count, elems.size(), ctx)) return;
   for (uint32_t i = 0; i < count; ++i) {
     auto name = std::string(arr_name) + ArrayElementSuffixAt(info, i);
     auto* elem = ctx.FindVariable(name);

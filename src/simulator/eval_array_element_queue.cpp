@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -464,10 +465,67 @@ static bool FillQueueFromFixedElementQueues(QueueObject* q, const Expr* rhs,
   return true;
 }
 
-static bool FillQueueFromConcatenation(QueueObject* q, const Expr* rhs,
-                                       SimContext& ctx, Arena& arena) {
-  if (rhs->kind != ExprKind::kConcatenation) return false;
-  ElementQueueShape shape = ShapeOf(*q);
+static uint32_t QueueLevels(const QueueObject& q) {
+  return q.elements_are_queues ? q.nested_queue_levels + 1 : 0;
+}
+
+static ElementQueueShape ShapeAsElement(const QueueObject& leaf) {
+  std::vector<FixedDimShape> inner;
+  if (leaf.element_array_size > 0) {
+    inner.push_back({.size = leaf.element_array_size,
+                     .lo = leaf.element_array_lo,
+                     .descending = leaf.element_array_descending});
+    inner.insert(inner.end(), leaf.element_inner_dims.begin(),
+                 leaf.element_inner_dims.end());
+  }
+  return {.width = leaf.elem_width,
+          .is_4state = leaf.is_4state,
+          .is_signed = leaf.is_signed,
+          .handles = leaf.holds_class_handles,
+          .levels = QueueLevels(leaf),
+          .fixed_size = 0,
+          .fixed_lo = leaf.index_lo,
+          .fixed_descending = leaf.index_descending,
+          .inner = std::move(inner),
+          .subject = leaf.element_subject};
+}
+
+static bool FixedArrayOfQueuesItem(const Expr* item, SimContext& ctx,
+                                   Arena& arena, std::string& prefix,
+                                   ArrayInfo& info) {
+  if (item->kind == ExprKind::kIdentifier) {
+    const ArrayInfo* found = ctx.FindArrayInfo(item->text);
+    if (found == nullptr) return false;
+    prefix = std::string(item->text);
+    info = *found;
+  } else if (item->kind != ExprKind::kSelect ||
+             !ResolveSubarraySelect(item, ctx, arena, prefix, info)) {
+    return false;
+  }
+  return info.elements_are_queues;
+}
+
+static bool AppendFixedArrayQueues(const Expr* item,
+                                   const ElementQueueShape& shape,
+                                   SimContext& ctx, Arena& arena,
+                                   std::vector<QueueObject*>& copies) {
+  std::string prefix;
+  ArrayInfo info;
+  if (!FixedArrayOfQueuesItem(item, ctx, arena, prefix, info)) return false;
+  const uint32_t kCount = ArrayElementCount(info);
+  std::vector<const QueueObject*> leaves;
+  leaves.reserve(kCount);
+  for (uint32_t k = 0; k < kCount; ++k)
+    leaves.push_back(ctx.FindQueue(prefix + ArrayElementSuffixAt(info, k)));
+  if (QueueLevels(*leaves.front()) != shape.levels) return false;
+  for (const QueueObject* leaf : leaves)
+    copies.push_back(CopyElementQueue(leaf, shape, arena));
+  return true;
+}
+
+static std::vector<QueueObject*> ConcatElementCopies(
+    const ElementQueueShape& shape, const Expr* rhs, SimContext& ctx,
+    Arena& arena) {
   std::vector<QueueObject*> copies;
   for (const Expr* item : rhs->elements) {
     if (const QueueObject* element =
@@ -475,22 +533,36 @@ static bool FillQueueFromConcatenation(QueueObject* q, const Expr* rhs,
       copies.push_back(CopyElementQueue(element, shape, arena));
       continue;
     }
+    if (AppendFixedArrayQueues(item, shape, ctx, arena, copies)) continue;
     const QueueObject* src = item->kind == ExprKind::kIdentifier ||
                                      item->kind == ExprKind::kMemberAccess
                                  ? FindQueueOfBase(item, ctx, arena)
                                  : nullptr;
     if (src != nullptr && src->elements_are_queues &&
-        src->nested_queue_levels == q->nested_queue_levels &&
-        src->element_array_size == q->element_array_size) {
+        src->nested_queue_levels == shape.levels &&
+        src->element_array_size == shape.fixed_size) {
       for (size_t i = 0; i < src->elements.size(); ++i)
         copies.push_back(
             CopyElementQueue(ElementQueueAt(*src, i), shape, arena));
       continue;
     }
-    copies.push_back(ElementQueueFromItem(q, item, ctx, arena));
+    copies.push_back(FilledElementQueue(shape, item, ctx, arena));
   }
-  InstallElementCopies(q, copies, arena);
+  return copies;
+}
+
+static bool FillQueueFromConcatenation(QueueObject* q, const Expr* rhs,
+                                       SimContext& ctx, Arena& arena) {
+  if (rhs->kind != ExprKind::kConcatenation) return false;
+  InstallElementCopies(q, ConcatElementCopies(ShapeOf(*q), rhs, ctx, arena),
+                       arena);
   return true;
+}
+
+std::vector<QueueObject*> ConcatElementQueues(const QueueObject& leaf,
+                                              const Expr* rhs, SimContext& ctx,
+                                              Arena& arena) {
+  return ConcatElementCopies(ShapeAsElement(leaf), rhs, ctx, arena);
 }
 
 void BindElementQueueIterator(const QueueObject& outer, size_t pos,
