@@ -676,4 +676,36 @@ TEST(ArrayAssignmentSim, FixedArrayOfVariableSizeArraysCopiesEachElement) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ArrayAssignmentSim, ArrayNamedThroughAPackageOrAnInstanceIsCopied) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  int pa [3];\n"
+                       "  int pq [$];\n"
+                       "endpackage\n"
+                       "module u;\n"
+                       "  int ua [1:3];\n"
+                       "endmodule\n"
+                       "module t;\n"
+                       "  int a [3], b [3], d [3];\n"
+                       "  u inst();\n"
+                       "  initial begin\n"
+                       "    a = '{4, 5, 6};\n"
+                       "    p::pa[0] = 7; inst.ua[3] = 8;\n"
+                       "    b = p::pa;\n"
+                       "    d = inst.ua;\n"
+                       "    $display(\"%0d %0d\", b[0], d[2]);\n"
+                       "    p::pa = a; inst.ua = a;\n"
+                       "    $display(\"%0d %0d\", p::pa[1], inst.ua[3]);\n"
+                       "    inst.ua = p::pa;\n"
+                       "    p::pq = inst.ua;\n"
+                       "    $display(\"%0d %0d\", inst.ua[1], p::pq[2]);\n"
+                       "    inst.ua = '{1, 2, 3};\n"
+                       "    $display(\"%0d\", inst.ua[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7 8\n5 6\n4 6\n2\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

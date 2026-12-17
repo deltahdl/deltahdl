@@ -407,14 +407,21 @@ static void CopyIntoElementQueues(std::string_view dst_name,
   }
 }
 
-static bool TryArrayIdentifierCopy(const Stmt* stmt, SimContext& ctx,
-                                   bool* handled) {
+namespace {
+struct WholeArrayCopy {
+  std::string_view dst_name;
+  std::string_view src_name;
+};
+}  // namespace
+
+static bool TryArrayIdentifierCopy(const Stmt* stmt, const WholeArrayCopy& copy,
+                                   SimContext& ctx, bool* handled) {
   *handled = false;
-  auto* dst = ctx.FindArrayInfo(stmt->lhs->text);
+  auto* dst = ctx.FindArrayInfo(copy.dst_name);
   if (!dst) return false;
   *handled = true;
-  auto* src = ctx.FindArrayInfo(stmt->rhs->text);
-  auto* src_q = ctx.FindQueue(stmt->rhs->text);
+  auto* src = ctx.FindArrayInfo(copy.src_name);
+  auto* src_q = ctx.FindQueue(copy.src_name);
   bool src_is_aggregate = (src != nullptr) || (src_q != nullptr);
   if (!src_is_aggregate) return false;
   bool src_resizable = src_q != nullptr;
@@ -430,17 +437,16 @@ static bool TryArrayIdentifierCopy(const Stmt* stmt, SimContext& ctx,
   }
   if (dst->elements_are_queues) {
     CopyIntoElementQueues(
-        stmt->lhs->text, *dst,
-        ElementQueueSource{
-            .name = stmt->rhs->text, .info = src, .queue = src_q},
+        copy.dst_name, *dst,
+        ElementQueueSource{.name = copy.src_name, .info = src, .queue = src_q},
         ctx);
     return true;
   }
   if (src_resizable) {
-    CopyResizableSourceToArray(stmt->lhs->text, *dst, *src_q, src_size, ctx);
+    CopyResizableSourceToArray(copy.dst_name, *dst, *src_q, src_size, ctx);
     return true;
   }
-  CopyArrayElements(stmt->lhs->text, *dst, stmt->rhs->text, *src, ctx);
+  CopyArrayElements(copy.dst_name, *dst, copy.src_name, *src, ctx);
   return true;
 }
 
@@ -463,9 +469,8 @@ static bool TryArraySliceCopy(const Stmt* stmt, std::string_view dst_name,
 
 static std::string_view AggregateTargetKey(const Expr* lhs, Arena& arena) {
   if (lhs->kind == ExprKind::kIdentifier) return lhs->text;
-  if (lhs->kind != ExprKind::kMemberAccess || !lhs->is_scope_resolution)
-    return {};
-  return ScopedOrBareTargetKey(lhs, arena);
+  if (lhs->kind != ExprKind::kMemberAccess) return {};
+  return ArrayRootKey(lhs, arena);
 }
 
 bool TryArrayAggregateAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
@@ -483,8 +488,28 @@ bool TryArrayAggregateAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return false;
 }
 
+static bool IsNamedArrayOperand(const Expr* e) {
+  return e->kind == ExprKind::kIdentifier || e->kind == ExprKind::kMemberAccess;
+}
+
+static bool TryNamedArrayCopy(const Stmt* stmt, SimContext& ctx, Arena& arena) {
+  if (stmt->lhs->kind != ExprKind::kMemberAccess &&
+      stmt->rhs->kind != ExprKind::kMemberAccess)
+    return false;
+  if (!IsNamedArrayOperand(stmt->lhs) || !IsNamedArrayOperand(stmt->rhs))
+    return false;
+  bool handled = false;
+  return TryArrayIdentifierCopy(
+      stmt,
+      WholeArrayCopy{.dst_name = ArrayRootKey(stmt->lhs, arena),
+                     .src_name = ArrayRootKey(stmt->rhs, arena)},
+      ctx, &handled);
+}
+
 bool TryArrayBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
-  if (stmt->lhs->kind != ExprKind::kIdentifier || !stmt->rhs) return false;
+  if (!stmt->rhs) return false;
+  if (TryNamedArrayCopy(stmt, ctx, arena)) return true;
+  if (stmt->lhs->kind != ExprKind::kIdentifier) return false;
   auto* ainfo = ctx.FindArrayInfo(stmt->lhs->text);
   if (ainfo && stmt->rhs->kind == ExprKind::kSelect &&
       (TryCopyElementQueueToArray(stmt, *ainfo, ctx, arena) ||
@@ -494,7 +519,11 @@ bool TryArrayBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (ainfo && TryFillArrayFromValue(stmt, *ainfo, ctx, arena)) return true;
   if (stmt->rhs->kind == ExprKind::kIdentifier) {
     bool handled = false;
-    bool result = TryArrayIdentifierCopy(stmt, ctx, &handled);
+    bool result =
+        TryArrayIdentifierCopy(stmt,
+                               WholeArrayCopy{.dst_name = stmt->lhs->text,
+                                              .src_name = stmt->rhs->text},
+                               ctx, &handled);
     if (handled) return result;
   }
   return false;
