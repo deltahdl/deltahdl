@@ -357,6 +357,24 @@ def test_a_test_whose_binary_is_not_the_only_one_is_refused(
 
 
 @pytest.mark.usefixtures("synced")
+def test_the_build_is_searched_once_for_every_binary(
+    local: Callable[..., list[str]], tools: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools.serve(targets={"a": {}, "b": {}, "c": {}})
+    searched: list[str] = []
+    search = Path.rglob
+
+    def count(self: Path, pattern: str) -> Any:
+        if self == local_build.OUT:
+            searched.append(pattern)
+        return search(self, pattern)
+
+    monkeypatch.setattr(Path, "rglob", count)
+    local("test", "a", "b", "c")
+    assert searched == ["*"]
+
+
+@pytest.mark.usefixtures("synced")
 def test_a_file_that_cannot_be_run_is_no_binary(
     local: Callable[..., list[str]], tools: SimpleNamespace
 ) -> None:

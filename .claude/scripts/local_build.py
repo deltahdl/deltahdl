@@ -214,15 +214,22 @@ def build(targets: Iterable[str]) -> None:
     run(["cmake", "--build", OUT, "--parallel", JOBS, "--target", *targets])
 
 
-def binary(target: str) -> Path:
-    found = [p for p in OUT.rglob(target) if p.is_file() and os.access(p, os.X_OK)]
+def binaries() -> Mapping[str, list[Path]]:
+    named: dict[str, list[Path]] = {}
+    for path in OUT.rglob("*"):
+        if path.is_file() and os.access(path, os.X_OK):
+            named.setdefault(path.name, []).append(path)
+    return named
+
+
+def binary(target: str, built: Mapping[str, list[Path]]) -> Path:
+    found = built.get(target, [])
     if len(found) != 1:
         sys.exit(f"found {len(found)} binaries named {target} under build-local/out")
     return found[0]
 
 
-def gtest_command(target: str, pattern: str | None) -> list[Part]:
-    path = binary(target)
+def gtest_command(path: Path, pattern: str | None) -> list[Part]:
     return [path, f"--gtest_filter={pattern}"] if pattern else [path]
 
 
@@ -255,7 +262,8 @@ def report(target: str, code: int, log: Path) -> bool:
 def test(args: argparse.Namespace) -> None:
     targets = list(dict.fromkeys(args.targets))
     build(targets)
-    commands = {target: gtest_command(target, args.filter) for target in targets}
+    built = binaries()
+    commands = {target: gtest_command(binary(target, built), args.filter) for target in targets}
     if len(targets) == 1:
         cmd = commands[targets[0]]
         run(cmd, cwd=Path(cmd[0]).parent)
@@ -586,7 +594,7 @@ def tidy(args: argparse.Namespace) -> None:
 
 def deltahdl(arguments: Iterable[str]) -> None:
     build(["deltahdl"])
-    run([binary("deltahdl"), *arguments])
+    run([binary("deltahdl", binaries()), *arguments])
 
 
 def main() -> None:
