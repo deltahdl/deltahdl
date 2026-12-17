@@ -644,30 +644,46 @@ static bool IsCallFreeHandlePath(const Expr* e) {
   return e->kind == ExprKind::kIdentifier;
 }
 
-static std::string FormatClassElementQueues(const ClassArrayRef& ref,
+static std::string FormatClassArrayForP(const ClassArrayRef& ref,
+                                        const ElementTypeForP& type,
+                                        SimContext& ctx, Arena& arena);
+
+static std::string FormatClassArrayItemForP(const ClassArrayRef& ref,
+                                            int64_t index,
+                                            const ElementTypeForP& type,
                                             SimContext& ctx, Arena& arena) {
+  if (ClassArrayHoldsSubarrays(ref)) {
+    ClassArrayRef sub = ref;
+    sub.path = ClassArrayRefElementKey(ref, index);
+    sub.dim = ref.dim + 1;
+    sub.lo = ref.prop->dim_los[sub.dim];
+    sub.size = ref.prop->dim_sizes[sub.dim];
+    return FormatClassArrayForP(sub, type, ctx, arena);
+  }
+  if (ref.prop->element_queue != nullptr)
+    return FormatQueueForP(ClassElementQueue(ref, index, arena), type, ctx);
+  return FormatAggElemForP(ReadClassArrayElement(ref, index, ctx, arena),
+                           type.kind, type.types.st, type.types.et, ctx);
+}
+
+static std::string FormatClassArrayForP(const ClassArrayRef& ref,
+                                        const ElementTypeForP& type,
+                                        SimContext& ctx, Arena& arena) {
   const ClassTypeInfo::PropertyInfo& prop = *ref.prop;
   const bool kDescending = prop.dim_sizes.size() < 2
                                ? prop.array_descending
-                               : prop.dim_descending[ref.dim];
+                               : ref.dim < prop.dim_descending.size() &&
+                                     prop.dim_descending[ref.dim];
   std::string out = "'{";
   for (uint32_t i = 0; i < ref.size; ++i) {
     if (i) out += ", ";
-    const uint32_t kIndex = LeftToRightAddress(static_cast<uint32_t>(ref.lo),
-                                               ref.size, kDescending, i);
-    if (ClassArrayHoldsSubarrays(ref)) {
-      ClassArrayRef sub = ref;
-      sub.path = ClassArrayRefElementKey(ref, kIndex);
-      sub.dim = ref.dim + 1;
-      sub.lo = prop.dim_los[sub.dim];
-      sub.size = prop.dim_sizes[sub.dim];
-      out += FormatClassElementQueues(sub, ctx, arena);
-    } else {
-      out += FormatQueueForP(ClassElementQueue(ref, kIndex, arena), {}, ctx);
-    }
+    out += FormatClassArrayItemForP(
+        ref,
+        LeftToRightAddress(static_cast<uint32_t>(ref.lo), ref.size, kDescending,
+                           i),
+        type, ctx, arena);
   }
-  out += '}';
-  return out;
+  return out + "}";
 }
 
 static std::optional<std::string> BuildFormatPClassArray(const Expr* arg,
@@ -681,18 +697,7 @@ static std::optional<std::string> BuildFormatPClassArray(const Expr* arg,
     return FormatQueueForP(q, {}, ctx);
   ClassArrayRef ref;
   if (!ResolveClassArray(arg, ctx, arena, ref)) return std::nullopt;
-  if (ref.prop->element_queue != nullptr)
-    return FormatClassElementQueues(ref, ctx, arena);
-  std::string out = "'{";
-  for (uint32_t i = 0; i < ref.size; ++i) {
-    if (i) out += ", ";
-    uint32_t idx = LeftToRightAddress(static_cast<uint32_t>(ref.lo), ref.size,
-                                      ref.prop->array_descending, i);
-    out += FormatAggElemForP(ReadClassArrayElement(ref, idx, ctx, arena),
-                             DataTypeKind::kImplicit, nullptr, nullptr, ctx);
-  }
-  out += '}';
-  return out;
+  return FormatClassArrayForP(ref, {}, ctx, arena);
 }
 
 std::string BuildFormatP(const Expr* arg, const Logic4Vec& val,

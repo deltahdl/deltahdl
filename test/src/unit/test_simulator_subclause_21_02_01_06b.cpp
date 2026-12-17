@@ -466,4 +466,29 @@ TEST(AssignmentPatternFormat,
       "'{\"a\":1, \"k\":7} '{3:5, 9:1} '{2:4} '{2:4}\n");
 }
 
+TEST(AssignmentPatternFormat,
+     AMultidimensionalArrayPropertyPrintsEachDimensionThroughAHandle) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    int m2 [2][2];\n"
+                       "    int md [2:1][0:2];\n"
+                       "    static int s2 [1][2];\n"
+                       "  endclass\n"
+                       "  C c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    c.m2[1][0] = 3;\n"
+                       "    c.md[2][1] = 4;\n"
+                       "    c.md[1][2] = 5;\n"
+                       "    C::s2[0][1] = 6;\n"
+                       "    $display(\"%p %p\", c.m2, c.md);\n"
+                       "    $display(\"%p %p\", C::s2, c.s2);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{'{0, 0}, '{3, 0}} '{'{0, 4, 0}, '{0, 0, 5}}\n"
+            "'{'{0, 6}} '{'{0, 6}}\n");
+}
+
 }  // namespace
