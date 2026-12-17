@@ -607,6 +607,27 @@ TEST(MultidimensionalArraySimulation,
 }
 
 TEST(MultidimensionalArraySimulation,
+     DISABLED_AnArrayOfATypedefOfAnUnpackedArrayIsHeldWhole) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module top;\n"
+                       "  typedef int pair_t [2];\n"
+                       "  pair_t arr [3];\n"
+                       "  function automatic int ft(pair_t a [3]);\n"
+                       "    return a[1][1] * 10 + a[2][0];\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    arr[1][1] = 7;\n"
+                       "    arr[2][0] = 3;\n"
+                       "    $display(\"%p\", arr);\n"
+                       "    $display(\"%0d %0d\", $bits(arr[1]), ft(arr));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{'{0, 0}, '{0, 7}, '{3, 0}}\n64 73\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(MultidimensionalArraySimulation,
      SubarraysOfTwoDimensionsWholeArraysAndOtherShapesAreAssigned) {
   SimFixture f;
   EXPECT_EQ(
