@@ -480,6 +480,27 @@ static bool FoldFixedDims(std::span<Expr* const> dims, const ScopeMap& scope,
   return true;
 }
 
+template <typename Shaped>
+static void ApplyElementDims(Shaped* target,
+                             const std::vector<PropertyArrayDim>& trailing,
+                             uint32_t levels) {
+  target->elements_are_queues = levels > 0 || !trailing.empty();
+  target->nested_queue_levels =
+      levels > 0
+          ? levels - 1
+          : static_cast<uint32_t>(trailing.empty() ? 0 : trailing.size() - 1);
+  if (trailing.empty()) return;
+  target->element_array_size = trailing[0].size;
+  target->element_array_lo = trailing[0].lo;
+  target->element_array_descending = trailing[0].descending;
+  for (size_t i = 1; i < trailing.size(); ++i) {
+    target->element_inner_dims.push_back(
+        {.size = trailing[i].size,
+         .lo = trailing[i].lo,
+         .descending = trailing[i].descending});
+  }
+}
+
 static const QueueObject* ElementQueueTemplate(
     const ClassTypeInfo::PropertyInfo& prop,
     const std::vector<PropertyArrayDim>& trailing, uint32_t levels,
@@ -488,22 +509,46 @@ static const QueueObject* ElementQueueTemplate(
   q->elem_width = prop.width;
   q->is_4state = prop.is_4state;
   q->is_signed = prop.is_signed;
-  q->elements_are_queues = levels > 0 || !trailing.empty();
-  q->nested_queue_levels =
-      levels > 0
-          ? levels - 1
-          : static_cast<uint32_t>(trailing.empty() ? 0 : trailing.size() - 1);
-  if (!trailing.empty()) {
-    q->element_array_size = trailing[0].size;
-    q->element_array_lo = trailing[0].lo;
-    q->element_array_descending = trailing[0].descending;
-    for (size_t i = 1; i < trailing.size(); ++i) {
-      q->element_inner_dims.push_back({.size = trailing[i].size,
-                                       .lo = trailing[i].lo,
-                                       .descending = trailing[i].descending});
-    }
-  }
+  ApplyElementDims(q, trailing, levels);
   return q;
+}
+
+static const AssocArrayObject* InnerAssocTemplate(
+    const ClassTypeInfo::PropertyInfo& prop, const Expr* dim, SimContext& ctx,
+    Arena& arena) {
+  const AssocArraySpec kSpec = AssocIndexSpec(dim, prop.is_4state, ctx);
+  auto* inner = arena.Create<AssocArrayObject>();
+  inner->elem_width = prop.width;
+  inner->is_4state = kSpec.is_4state;
+  inner->is_signed = prop.is_signed;
+  inner->is_string_key = IsStringIndexDim(dim, ctx);
+  inner->is_wildcard = kSpec.is_wildcard;
+  inner->is_index_signed = kSpec.is_index_signed;
+  inner->index_width = kSpec.index_width;
+  inner->index_class = kSpec.index_class;
+  inner->index_type_name = kSpec.index_type_name;
+  return inner;
+}
+
+static void ShapeAssocProperty(ClassTypeInfo::PropertyInfo* prop,
+                               const std::vector<Expr*>& dims,
+                               const ScopeMap& scope, SimContext& ctx,
+                               Arena& arena) {
+  prop->is_unpacked_array = true;
+  if (dims.size() < 2) return;
+  auto* shape = arena.Create<AssocArrayObject>();
+  if (IsAssocIndexDim(dims[1], ctx)) {
+    shape->element_assoc = InnerAssocTemplate(*prop, dims[1], ctx, arena);
+    prop->assoc_shape = shape;
+    return;
+  }
+  const uint32_t kLevels = QueueLevelsFrom(dims, 1);
+  std::vector<PropertyArrayDim> trailing;
+  if (kLevels == 0 && !FoldFixedDims(std::span<Expr* const>(dims).subspan(1),
+                                     scope, ctx, arena, trailing))
+    return;
+  ApplyElementDims(shape, trailing, kLevels);
+  prop->assoc_shape = shape;
 }
 
 static void RecordFixedPrefix(ClassTypeInfo::PropertyInfo* prop,
@@ -582,9 +627,13 @@ void ShapeArrayProperties(ClassTypeInfo* info, const ClassDecl* cls,
                           Arena& arena) {
   for (const auto* member : cls->members) {
     if (member->kind != ClassMemberKind::kProperty) continue;
-    ShapeArrayProperty(OwnProperty(info, member->name),
-                       PropertyUnpackedDims(member, info, ctx), scope, ctx,
-                       arena);
+    ClassTypeInfo::PropertyInfo* prop = OwnProperty(info, member->name);
+    const std::vector<Expr*> kDims = PropertyUnpackedDims(member, info, ctx);
+    if (prop != nullptr && IsAssocPropertyDecl(member, info, ctx)) {
+      ShapeAssocProperty(prop, kDims, scope, ctx, arena);
+      continue;
+    }
+    ShapeArrayProperty(prop, kDims, scope, ctx, arena);
   }
 }
 

@@ -347,7 +347,7 @@ bool DimNamesTypeParam(const Expr* dim, const ClassDecl* decl) {
 bool DeclaresAssocProperty(const ClassMember* member,
                            const ClassTypeInfo* declaring, SimContext& ctx) {
   const std::vector<Expr*> kDims = PropertyUnpackedDims(member, declaring, ctx);
-  if (kDims.size() != 1) return false;
+  if (kDims.empty()) return false;
   const Expr* dim = kDims[0];
   return IsAssocIndexDim(dim, ctx) || DimNamesTypeParam(dim, declaring->decl);
 }
@@ -399,6 +399,18 @@ AssocArraySpec PropertyIndexSpec(const ClassMember* member,
                               elem_4state, ctx);
 }
 
+void ApplyAssocShape(AssocArrayObject* aa, const AssocArrayObject& shape) {
+  aa->elements_are_queues = shape.elements_are_queues;
+  aa->element_queue_handles =
+      shape.elements_are_queues && !aa->elem_class.empty();
+  aa->nested_queue_levels = shape.nested_queue_levels;
+  aa->element_array_size = shape.element_array_size;
+  aa->element_array_lo = shape.element_array_lo;
+  aa->element_array_descending = shape.element_array_descending;
+  aa->element_inner_dims = shape.element_inner_dims;
+  aa->element_assoc = shape.element_assoc;
+}
+
 AssocArrayObject* MakeAssocProperty(const ClassTypeInfo* declaring,
                                     const ClassMember* member,
                                     const ClassObject* obj, SimContext& ctx) {
@@ -421,6 +433,7 @@ AssocArrayObject* MakeAssocProperty(const ClassTypeInfo* declaring,
   aa->index_class = spec.index_class;
   aa->index_type_name = spec.index_type_name;
   aa->elem_class = PropertyClassName(obj, declaring, member->name, ctx);
+  if (prop.assoc_shape != nullptr) ApplyAssocShape(aa, *prop.assoc_shape);
   return aa;
 }
 

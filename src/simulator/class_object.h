@@ -71,6 +71,7 @@ struct ClassTypeInfo {
     std::vector<bool> dim_descending = {};
     const QueueObject* element_queue = nullptr;
     const QueueObject* queue_shape = nullptr;
+    const AssocArrayObject* assoc_shape = nullptr;
     bool is_unpacked_array = false;
 
     bool IsArray() const { return array_size > 0 || is_dynamic; }

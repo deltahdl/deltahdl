@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -185,6 +186,48 @@ void ClassObject::SetPropertyForType(std::string_view name,
   SetProperty(name, val);
 }
 
+static QueueObject* CopyQueue(const QueueObject* src, Arena& arena);
+
+template <typename Key>
+static void CopyElementQueues(const std::map<Key, QueueObject*>& src,
+                              std::map<Key, QueueObject*>& dst, Arena& arena) {
+  for (const auto& entry : src)
+    dst[entry.first] = CopyQueue(entry.second, arena);
+}
+
+static AssocArrayObject* CopyAssocArray(const AssocArrayObject* src,
+                                        Arena& arena);
+
+template <typename Key>
+static void CopyElementAssocs(const std::map<Key, AssocArrayObject*>& src,
+                              std::map<Key, AssocArrayObject*>& dst,
+                              Arena& arena) {
+  for (const auto& entry : src)
+    dst[entry.first] = CopyAssocArray(entry.second, arena);
+}
+
+static void CopyAssocElementShape(const AssocArrayObject* src,
+                                  AssocArrayObject* dst, Arena& arena) {
+  dst->elements_are_queues = src->elements_are_queues;
+  dst->element_queue_handles = src->element_queue_handles;
+  dst->nested_queue_levels = src->nested_queue_levels;
+  dst->element_array_size = src->element_array_size;
+  dst->element_array_lo = src->element_array_lo;
+  dst->element_array_descending = src->element_array_descending;
+  dst->element_inner_dims = src->element_inner_dims;
+  dst->element_subject = src->element_subject;
+  dst->element_assoc = src->element_assoc;
+  if (src->default_element_queue != nullptr)
+    dst->default_element_queue = CopyQueue(src->default_element_queue, arena);
+  if (src->default_element_assoc != nullptr)
+    dst->default_element_assoc =
+        CopyAssocArray(src->default_element_assoc, arena);
+  CopyElementQueues(src->int_element_queues, dst->int_element_queues, arena);
+  CopyElementQueues(src->str_element_queues, dst->str_element_queues, arena);
+  CopyElementAssocs(src->int_element_assocs, dst->int_element_assocs, arena);
+  CopyElementAssocs(src->str_element_assocs, dst->str_element_assocs, arena);
+}
+
 static AssocArrayObject* CopyAssocArray(const AssocArrayObject* src,
                                         Arena& arena) {
   auto* dst = arena.Create<AssocArrayObject>();
@@ -208,6 +251,7 @@ static AssocArrayObject* CopyAssocArray(const AssocArrayObject* src,
     dst->int_data[kKey] = OwnRhsWords(kVal, arena);
   for (const auto& [kKey, kVal] : src->str_data)
     dst->str_data[kKey] = OwnRhsWords(kVal, arena);
+  CopyAssocElementShape(src, dst, arena);
   return dst;
 }
 
