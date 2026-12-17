@@ -670,4 +670,27 @@ TEST(UnpackedArrayConcatSim, SubarrayIsAWholeArrayInEveryAssignment) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(UnpackedArrayConcatSim, ConcatenationInitializesAClassArrayProperty) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int r [2] = '{5, 6};\n"
+                       "  class C;\n"
+                       "    int ca [2] = {1, 2};\n"
+                       "    static int sa [3] = {3, 4, 9};\n"
+                       "    int cm [2][2] = {r, r};\n"
+                       "    int cd [] = {7, r};\n"
+                       "  endclass\n"
+                       "  C c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d\", "
+                       "c.ca[0], c.ca[1], C::sa[0], C::sa[2], c.cm[0][1], "
+                       "c.cm[1][0], c.cd.size(), c.cd[0], c.cd[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2 3 9 6 5 3 7 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

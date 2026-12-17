@@ -79,6 +79,11 @@ void StoreClassArrayLeafValues(ClassArrayRef dst,
                                const std::vector<Logic4Vec>& elems,
                                SimContext& ctx, Arena& arena);
 
+bool IsClassArrayAggregateInit(const Expr* init);
+
+bool InitClassArrayAggregate(const ClassArrayRef& ref, const Expr* init,
+                             SimContext& ctx, Arena& arena);
+
 bool PropertyArrayElements(const Expr* src, SimContext& ctx, Arena& arena,
                            std::vector<Logic4Vec>& out);
 

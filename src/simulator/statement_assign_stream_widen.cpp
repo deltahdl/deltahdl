@@ -83,21 +83,25 @@ static bool StreamFitsFixedTarget(SourceLoc report_loc, const Logic4Vec& stream,
   return false;
 }
 
-static bool TryStreamToClassArray(const Stmt* stmt, SimContext& ctx,
-                                  Arena& arena) {
-  ClassArrayRef dst;
-  if (!ResolveClassArray(stmt->lhs, ctx, arena, dst)) return false;
-  Logic4Vec stream = EvalExpr(stmt->rhs, ctx, arena);
+void StreamIntoClassArray(const ClassArrayRef& dst, const Logic4Vec& stream,
+                          SourceLoc report_loc, SimContext& ctx, Arena& arena) {
   const uint32_t kWidth = dst.prop->width;
   size_t count = ClassArrayLeafCount(dst);
   if (dst.prop->is_dynamic) {
     count = (stream.width + kWidth - 1) / kWidth;
-  } else if (!StreamFitsFixedTarget(stmt->lhs->range.start, stream,
-                                    count * kWidth, ctx)) {
-    return true;
+  } else if (!StreamFitsFixedTarget(report_loc, stream, count * kWidth, ctx)) {
+    return;
   }
   StoreClassArrayLeafValues(
       dst, SplitStreamLeftToRight(stream, kWidth, count, arena), ctx, arena);
+}
+
+static bool TryStreamToClassArray(const Stmt* stmt, SimContext& ctx,
+                                  Arena& arena) {
+  ClassArrayRef dst;
+  if (!ResolveClassArray(stmt->lhs, ctx, arena, dst)) return false;
+  StreamIntoClassArray(dst, EvalExpr(stmt->rhs, ctx, arena),
+                       stmt->lhs->range.start, ctx, arena);
   return true;
 }
 

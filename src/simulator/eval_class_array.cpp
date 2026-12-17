@@ -13,6 +13,7 @@
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
+#include "common/source_loc.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
@@ -656,17 +657,18 @@ static bool NonPropertyArrayElements(const Expr* src, SimContext& ctx,
   return CollectArrayItemElements(src, ctx, arena, out);
 }
 
-static void ReportClassArraySizeMismatch(const Stmt* stmt, size_t expected,
-                                         size_t got, SimContext& ctx) {
-  if (stmt->rhs->kind == ExprKind::kConcatenation) {
+static void ReportClassArraySizeMismatch(const Expr* rhs, SourceLoc assign_loc,
+                                         size_t expected, size_t got,
+                                         SimContext& ctx) {
+  if (rhs->kind == ExprKind::kConcatenation) {
     ctx.GetDiag().Error(
-        stmt->rhs->range.start,
+        rhs->range.start,
         "unpacked array concatenation size mismatch: expected " +
             std::to_string(expected) + " elements, got " + std::to_string(got),
         Subclause("10.10"));
     return;
   }
-  ctx.GetDiag().Error(stmt->range.start,
+  ctx.GetDiag().Error(assign_loc,
                       "array size mismatch in assignment to fixed-size array",
                       Subclause("7.6"));
 }
@@ -692,16 +694,43 @@ void StoreClassArrayLeafValues(ClassArrayRef dst,
                            arena);
 }
 
-static void StoreClassArrayLeaves(const Stmt* stmt, const ClassArrayRef& dst,
+struct ClassArrayAssignSite {
+  const Expr* rhs;
+  SourceLoc assign_loc;
+};
+
+static void StoreClassArrayLeaves(const ClassArrayAssignSite& site,
+                                  const ClassArrayRef& dst,
                                   const std::vector<Logic4Vec>& elems,
                                   SimContext& ctx, Arena& arena) {
   const size_t kCount =
       dst.prop->is_dynamic ? elems.size() : ClassArrayLeafCount(dst);
   if (kCount != elems.size()) {
-    ReportClassArraySizeMismatch(stmt, kCount, elems.size(), ctx);
+    ReportClassArraySizeMismatch(site.rhs, site.assign_loc, kCount,
+                                 elems.size(), ctx);
     return;
   }
   StoreClassArrayLeafValues(dst, elems, ctx, arena);
+}
+
+bool IsClassArrayAggregateInit(const Expr* init) {
+  return init->kind == ExprKind::kAssignmentPattern ||
+         init->kind == ExprKind::kStreamingConcat ||
+         init->kind == ExprKind::kConcatenation;
+}
+
+bool InitClassArrayAggregate(const ClassArrayRef& ref, const Expr* init,
+                             SimContext& ctx, Arena& arena) {
+  if (init->kind == ExprKind::kAssignmentPattern)
+    return StoreClassArrayPattern(ref, init, ctx, arena);
+  if (init->kind == ExprKind::kStreamingConcat) {
+    StreamIntoClassArray(ref, EvalExpr(init, ctx, arena), init->range.start,
+                         ctx, arena);
+    return true;
+  }
+  StoreClassArrayLeaves({.rhs = init, .assign_loc = init->range.start}, ref,
+                        CollectConcatElements(init, ctx, arena), ctx, arena);
+  return true;
 }
 
 bool TryClassArrayWholeAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
@@ -722,7 +751,8 @@ bool TryClassArrayWholeAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
       !(kToProperty && NonPropertyArrayElements(stmt->rhs, ctx, arena, elems)))
     return false;
   if (!kToProperty) return AssignQueueProperty(lhs, elems, ctx, arena);
-  StoreClassArrayLeaves(stmt, dst, elems, ctx, arena);
+  StoreClassArrayLeaves({.rhs = stmt->rhs, .assign_loc = stmt->range.start},
+                        dst, elems, ctx, arena);
   return true;
 }
 

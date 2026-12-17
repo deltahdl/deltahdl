@@ -197,8 +197,7 @@ static bool TryStructPropertyDefault(const ClassTypeInfo::PropertyInfo& prop,
 
 static bool TryInitClassArrayPattern(const ClassTypeInfo::PropertyInfo& prop,
                                      Construction& c) {
-  if (prop.init_expr == nullptr ||
-      prop.init_expr->kind != ExprKind::kAssignmentPattern ||
+  if (prop.init_expr == nullptr || !IsClassArrayAggregateInit(prop.init_expr) ||
       (!prop.IsArray() && prop.dim_sizes.size() < 2)) {
     return false;
   }
@@ -212,7 +211,7 @@ static bool TryInitClassArrayPattern(const ClassTypeInfo::PropertyInfo& prop,
   const bool kMulti = prop.dim_sizes.size() >= 2;
   ref.size = kMulti ? prop.dim_sizes[0] : prop.array_size;
   ref.lo = kMulti ? prop.dim_los[0] : prop.array_lo;
-  return StoreClassArrayPattern(ref, prop.init_expr, c.ctx, c.arena);
+  return InitClassArrayAggregate(ref, prop.init_expr, c.ctx, c.arena);
 }
 
 static void InitClassPropertyDefault(

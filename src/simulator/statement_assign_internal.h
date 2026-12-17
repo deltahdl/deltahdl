@@ -16,6 +16,7 @@
 namespace delta {
 
 struct ArrayInfo;
+struct ClassArrayRef;
 struct AssocArraySpec;
 struct DataType;
 struct Expr;
@@ -244,6 +245,9 @@ struct FixedArrayStreamTarget {
 void StreamIntoFixedArray(const FixedArrayStreamTarget& target,
                           const Logic4Vec& stream, SimContext& ctx,
                           Arena& arena);
+
+void StreamIntoClassArray(const ClassArrayRef& dst, const Logic4Vec& stream,
+                          SourceLoc report_loc, SimContext& ctx, Arena& arena);
 
 struct ArrayGeom {
   uint32_t size;

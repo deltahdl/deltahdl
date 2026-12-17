@@ -480,4 +480,34 @@ TEST(StreamingConcatSim, DeclarationStreamFillsAnUnpackedArray) {
   EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
+TEST(StreamingConcatSim, StreamInitializesAClassArrayProperty) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class C;\n"
+          "    int ca [2] = {>>{64'h0000000100000002}};\n"
+          "    static int sa [2] = {>>{64'h0000000300000004}};\n"
+          "    int cm [2][2] = {>>{128'h00000005000000060000000700000008}};\n"
+          "    int cd [] = {>>{96'h00000009000000000000000a}};\n"
+          "    bit [7:0] cb [2] = {>>{8'hx3, 8'h1z}};\n"
+          "    int cn [1] = {>>{64'h0000000b0000000c}};\n"
+          "  endclass\n"
+          "  C c;\n"
+          "  initial begin\n"
+          "    c = new;\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %h %h\", c.ca[0], "
+          "c.ca[1], C::sa[0], C::sa[1], c.cm[0][1], c.cm[1][0], c.cd.size(), "
+          "c.cd[2], c.cb[0], c.cb[1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 2 3 4 6 7 3 10 03 10\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "streaming concatenation source is wider than the fixed-size target", 8,
+      "11.4.14"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

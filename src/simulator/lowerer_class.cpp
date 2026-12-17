@@ -123,7 +123,7 @@ static void CreateStaticProperties(ClassTypeInfo* info, Arena& arena) {
 static bool TryInitStaticArrayPattern(ClassTypeInfo* info,
                                       const ClassTypeInfo::PropertyInfo& p,
                                       SimContext& ctx, Arena& arena) {
-  if (p.init_expr->kind != ExprKind::kAssignmentPattern ||
+  if (!IsClassArrayAggregateInit(p.init_expr) ||
       (!p.IsArray() && p.dim_sizes.size() < 2)) {
     return false;
   }
@@ -133,7 +133,7 @@ static bool TryInitStaticArrayPattern(ClassTypeInfo* info,
   const bool kMulti = p.dim_sizes.size() >= 2;
   ref.size = kMulti ? p.dim_sizes[0] : p.array_size;
   ref.lo = kMulti ? p.dim_los[0] : (p.is_dynamic ? 0 : p.array_lo);
-  return StoreClassArrayPattern(ref, p.init_expr, ctx, arena);
+  return InitClassArrayAggregate(ref, p.init_expr, ctx, arena);
 }
 
 static void InitStaticProperty(ClassTypeInfo* info,
