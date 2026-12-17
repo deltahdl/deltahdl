@@ -488,6 +488,16 @@ void Elaborator::LeaveModuleRecordingTypeParams(RtlirModule* mod) {
   instantiating_bodies_.pop_back();
 }
 
+void Elaborator::ElaborateParamPortListInScope(
+    const ModuleDecl* decl, const InstanceParamAssignments& assigns,
+    RtlirModule* mod) {
+  const std::unordered_map<std::string_view, const ClassDecl*> kUnitClasses =
+      BuildParamClassRegistry(unit_, nullptr);
+  const ParamClassRegistryGuard kUnitClassGuard(&kUnitClasses);
+  const ConstFuncUnitGuard kPortListUnitGuard(unit_);
+  ElaborateParamPortList(decl, assigns, mod);
+}
+
 RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
                                          const ParamList& params) {
   const InstanceParamAssignments kAssignments{params, InstantiatingScope(),
@@ -519,12 +529,7 @@ RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
   EnterModulePath(decl, mod, saved_generate_scope.EnclosingBodies());
   generic_port_interfaces_.push_back(
       std::exchange(pending_generic_port_interfaces_, {}));
-  {
-    const std::unordered_map<std::string_view, const ClassDecl*> kUnitClasses =
-        BuildParamClassRegistry(unit_, nullptr);
-    const ParamClassRegistryGuard kUnitClassGuard(&kUnitClasses);
-    ElaborateParamPortList(decl, kAssignments, mod);
-  }
+  ElaborateParamPortListInScope(decl, kAssignments, mod);
   if (decl->decl_kind == ModuleDeclKind::kChecker)
     TakePendingCheckerActuals(decl, mod);
 

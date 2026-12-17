@@ -65,6 +65,7 @@ void Elaborator::ProcessPendingGenerate(const PendingGenerate& pg) {
       BuildParamClassRegistry(unit_, pg.module_decl_path.back());
   ParamClassRegistryGuard param_class_guard(&param_class_registry);
   ConstFuncRegistryGuard const_func_guard(&pg.func_decls);
+  ConstFuncUnitGuard const_func_unit_guard(pg.unit);
   PropertyRegistry saved_property_registry = std::move(property_registry_);
   property_registry_ = pg.property_registry;
   auto saved_interface_inst_types =

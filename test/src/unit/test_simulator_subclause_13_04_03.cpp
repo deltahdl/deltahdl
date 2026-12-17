@@ -23,6 +23,37 @@ TEST(ConstantFunctionSim, Clogb2ResultReachesRuntime) {
   EXPECT_EQ(out, "8\n");
 }
 
+TEST(ConstantFunctionSim, AUnitFunctionCallFoldsInEveryConstantPlace) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "function automatic int uf(int n); return n * 7; endfunction\n"
+      "int cu [uf(1) - 4];\n"
+      "module c #(parameter int Q = 1);\n"
+      "  initial #1 $display(\"Q=%0d\", Q);\n"
+      "endmodule\n"
+      "module m #(parameter int P = uf(2), parameter int P2 = $unit::uf(1));\n"
+      "  localparam int L = uf(3);\n"
+      "  logic [uf(1)-1:0] pk;\n"
+      "  int up [uf(1)];\n"
+      "  c #(.Q(uf(4))) ci();\n"
+      "  if (uf(1) == 7) begin : g1\n"
+      "    initial #2 $display(\"if\");\n"
+      "  end\n"
+      "  case (uf(1))\n"
+      "    7: begin : g2 initial #3 $display(\"case\"); end\n"
+      "    default: ;\n"
+      "  endcase\n"
+      "  for (genvar i = 0; i < uf(1) - 5; i++) begin : g3\n"
+      "    initial #(4 + i) $display(\"for %0d\", i);\n"
+      "  end\n"
+      "  initial $display(\"%0d %0d %0d %0d %0d %0d\", P, P2, L, $bits(pk),\n"
+      "                   $size(up), $size(cu));\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(out, "14 7 21 7 7 3\nQ=28\nif\ncase\nfor 0\nfor 1\n");
+}
+
 TEST(ConstantFunctionSim, FoldedValueSizesRuntimeSignal) {
   SimFixture f;
   std::string out = RunCapture(

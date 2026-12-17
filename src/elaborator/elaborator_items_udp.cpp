@@ -572,6 +572,7 @@ void Elaborator::ElaborateItems(const ModuleDecl* decl, RtlirModule* mod) {
   mod->inherited_default_clock = inherited_default_clock_;
 
   ConstFuncRegistryGuard const_func_guard(&func_decls_);
+  ConstFuncUnitGuard const_func_unit_guard(unit_);
 
   std::unordered_map<std::string_view, const ClassDecl*> param_class_registry =
       BuildParamClassRegistry(unit_, decl);

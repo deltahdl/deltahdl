@@ -410,6 +410,7 @@ void CreateUnitDataVariables(const RtlirDesign* design, SimContext& ctx,
                              Arena& arena) {
   ForEachUnitScope(design, arena,
                    [&](const CompilationUnit& unit, std::string_view scope) {
+                     ConstFuncUnitGuard unit_functions(&unit);
                      for (auto* item : unit.cu_items)
                        CreatePackageDataItem(item, scope, ctx, arena);
                    });

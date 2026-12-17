@@ -21,6 +21,7 @@
 #include "elaborator/rtlir_enum_member.h"
 #include "elaborator/system_function_types.h"
 #include "lexer/token.h"
+#include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -127,6 +128,30 @@ ConstFuncRegistryGuard::~ConstFuncRegistryGuard() {
 const std::unordered_map<std::string_view, const ModuleItem*>*
 RegisteredConstFuncs() {
   return g_const_func_registry;
+}
+
+static const CompilationUnit* g_const_func_unit = nullptr;
+
+ConstFuncUnitGuard::ConstFuncUnitGuard(const CompilationUnit* unit)
+    : prev_(g_const_func_unit) {
+  g_const_func_unit = unit;
+}
+
+ConstFuncUnitGuard::~ConstFuncUnitGuard() { g_const_func_unit = prev_; }
+
+const ModuleItem* UnitConstFunc(std::string_view name) {
+  if (g_const_func_unit == nullptr) return nullptr;
+  for (const ModuleItem* item : g_const_func_unit->cu_items) {
+    if (item->kind == ModuleItemKind::kFunctionDecl &&
+        item->method_class.empty() && item->name == name)
+      return item;
+  }
+  return nullptr;
+}
+
+bool CallsThroughUnitScope(const Expr* call) {
+  return call->lhs != nullptr && call->lhs->kind == ExprKind::kIdentifier &&
+         call->lhs->scope_prefix == "$unit";
 }
 
 static DiagEngine* g_severity_diag = nullptr;
@@ -551,11 +576,13 @@ static std::string ConstCallKey(const Expr* expr) {
 }
 
 const ModuleItem* RegisteredConstFunc(const Expr* call) {
-  if (!g_const_func_registry) return nullptr;
+  if (CallsThroughUnitScope(call)) return UnitConstFunc(call->lhs->text);
   std::string key = ConstCallKey(call);
   if (key.empty()) return nullptr;
+  if (g_const_func_registry == nullptr) return UnitConstFunc(key);
   auto it = g_const_func_registry->find(key);
-  if (it == g_const_func_registry->end() || it->second == nullptr ||
+  if (it == g_const_func_registry->end()) return UnitConstFunc(key);
+  if (it->second == nullptr ||
       it->second->kind != ModuleItemKind::kFunctionDecl)
     return nullptr;
   return it->second;

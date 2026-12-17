@@ -473,29 +473,97 @@ TEST(ConstantFunctionCallElaboration,
 }
 
 TEST(ConstantFunctionCallElaboration,
-     DISABLED_AUnitFunctionCallFoldsAsAConstantFunctionCall) {
+     AUnitFunctionCallFoldsAsAConstantFunctionCall) {
   ExpectFolded(
       "function automatic int uf(int n); return n * 7; endfunction\n"
       "module m;\n"
+      "  function automatic int mf(int n); return uf(n) + 1; endfunction\n"
       "  localparam int U = uf(2);\n"
       "  localparam int U2 = $unit::uf(3);\n"
+      "  localparam int M = mf(2);\n"
       "endmodule\n",
-      {{"U", 14}, {"U2", 21}});
+      {{"U", 14}, {"U2", 21}, {"M", 15}});
+  ExpectFolded(
+      "function automatic int uf(int n); return n * 7; endfunction\n"
+      "module m;\n"
+      "  function automatic int uf(int n); return n * 2; endfunction\n"
+      "  localparam int L = uf(5);\n"
+      "  localparam int U = $unit::uf(5);\n"
+      "endmodule\n",
+      {{"L", 10}, {"U", 35}});
+}
+
+TEST(ConstantFunctionCallElaboration, AUnitFunctionIsHeldToTheConstantRules) {
+  const std::string kUnit =
+      "function automatic int ubad(output int n); n = 0; return 1; "
+      "endfunction\n";
+  constexpr std::string_view kMessage =
+      "constant function 'ubad' declares an argument of direction output, "
+      "which constant functions are barred from";
+  ExpectReported(kUnit +
+                     "module m;\n"
+                     "  int t;\n"
+                     "  localparam int A = ubad(t);\n"
+                     "endmodule\n",
+                 {{"int A =", kMessage}});
+  ExpectReported(kUnit +
+                     "module m;\n"
+                     "  int t;\n"
+                     "  localparam int B = $unit::ubad(t);\n"
+                     "endmodule\n",
+                 {{"int B =", kMessage}});
+  ExpectReported(kUnit +
+                     "module m;\n"
+                     "  function automatic int mf(int n);\n"
+                     "    int t;\n"
+                     "    return ubad(t) + n;\n"
+                     "  endfunction\n"
+                     "  localparam int C = mf(1);\n"
+                     "endmodule\n",
+                 {{"int C =", kMessage}});
 }
 
 TEST(ConstantFunctionCallElaboration,
-     DISABLED_AFunctionOfAnotherDesignElementIsNoConstantFunctionCall) {
-  ExpectReported(
+     AFunctionOfAnotherDesignElementIsNoConstantFunctionCall) {
+  const std::string kOther =
       "module other;\n"
       "  function automatic int of(int n); return n * 3; endfunction\n"
       "endmodule\n"
-      "module m;\n"
-      "  other o();\n"
-      "  localparam int A = o.of(2);\n"
-      "endmodule\n",
-      {{"int A =",
-        "call of 'o.of' is not a constant function call, since its function "
-        "is declared in another design element"}});
+      "interface bus;\n"
+      "  function automatic int bf(int n); return n * 5; endfunction\n"
+      "endinterface\n";
+  constexpr std::string_view kSince =
+      "is not a constant function call, since its function is declared in "
+      "another design element";
+  ExpectReported(kOther +
+                     "module m;\n"
+                     "  other o();\n"
+                     "  localparam int A = o.of(2);\n"
+                     "  parameter int B = o.of(2) + 1;\n"
+                     "endmodule\n",
+                 {{"int A =", std::format("call of 'o.of' {}", kSince)},
+                  {"int B =", std::format("call of 'o.of' {}", kSince)}});
+  ExpectReported(kOther +
+                     "module m #(parameter int P = o.of(1));\n"
+                     "  other o();\n"
+                     "endmodule\n",
+                 {{"module m #(", std::format("call of 'o.of' {}", kSince)}});
+  ExpectReported(kOther +
+                     "module m;\n"
+                     "  other oa [2] ();\n"
+                     "  bus b ();\n"
+                     "  localparam int C = oa[1].of(2);\n"
+                     "  localparam int D = b.bf(2);\n"
+                     "endmodule\n",
+                 {{"int C =", std::format("call of 'oa[1].of' {}", kSince)},
+                  {"int D =", std::format("call of 'b.bf' {}", kSince)}});
+  ExpectReported(kOther +
+                     "module m;\n"
+                     "  other o();\n"
+                     "  if (o.of(1) == 3) begin : g\n"
+                     "  end\n"
+                     "endmodule\n",
+                 {{"if (o.of", std::format("call of 'o.of' {}", kSince)}});
 }
 
 TEST(ConstantFunctionCallElaboration,

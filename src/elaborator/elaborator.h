@@ -183,6 +183,9 @@ class Elaborator : public ElaboratorClassRules {
   void ElaborateParamPortList(const ModuleDecl* decl,
                               const InstanceParamAssignments& assigns,
                               RtlirModule* mod);
+  void ElaborateParamPortListInScope(const ModuleDecl* decl,
+                                     const InstanceParamAssignments& assigns,
+                                     RtlirModule* mod);
 
   void ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod);
 

@@ -18,6 +18,7 @@ class DiagEngine;
 struct Expr;
 struct ModuleItem;
 struct ClassDecl;
+struct CompilationUnit;
 struct RtlirModule;
 struct RtlirParamDecl;
 struct DataType;
@@ -36,6 +37,17 @@ class ConstFuncRegistryGuard {
   const std::unordered_map<std::string_view, const ModuleItem*>* prev_;
 };
 
+class ConstFuncUnitGuard {
+ public:
+  explicit ConstFuncUnitGuard(const CompilationUnit* unit);
+  ~ConstFuncUnitGuard();
+  ConstFuncUnitGuard(const ConstFuncUnitGuard&) = delete;
+  ConstFuncUnitGuard& operator=(const ConstFuncUnitGuard&) = delete;
+
+ private:
+  const CompilationUnit* prev_;
+};
+
 class ConstFuncSeverityGuard {
  public:
   ConstFuncSeverityGuard(DiagEngine& diag, Arena& arena);
@@ -52,6 +64,10 @@ class ConstFuncSeverityGuard {
 
 const std::unordered_map<std::string_view, const ModuleItem*>*
 RegisteredConstFuncs();
+
+const ModuleItem* UnitConstFunc(std::string_view name);
+
+bool CallsThroughUnitScope(const Expr* call);
 
 std::unordered_map<std::string_view, const ClassDecl*> ClassesByName(
     const std::vector<ClassDecl*>& classes);
