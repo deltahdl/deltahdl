@@ -42,6 +42,34 @@ void Elaborator::ValidateRealUses(const ModuleItem* item,
   ReportRealUsesInItem(item, scope);
 }
 
+static RealTyped TypedInHeader(const ModuleDecl& decl, std::string_view name,
+                               const RealUseScope& scope) {
+  for (std::size_t i = 0; i < decl.params.size(); ++i) {
+    if (decl.params[i].first != name) continue;
+    RealTyped typed = RealTypedOfDecl(decl.param_types[i], 0, scope);
+    typed.found = true;
+    typed.is_param = true;
+    return typed;
+  }
+  auto port = std::ranges::find(decl.ports, name, &PortDecl::name);
+  if (port == decl.ports.end()) return {};
+  RealTyped typed =
+      RealTypedOfDecl(port->data_type, port->unpacked_dims.size(), scope);
+  typed.found = true;
+  return typed;
+}
+
+RealTyped Elaborator::OwnRealTyped(std::string_view name,
+                                   const RealUseScope& scope) const {
+  RealTyped typed = TypedInHeader(*module_decl_path_.back(), name, scope);
+  if (typed.found) return typed;
+  const bool kIsAnItem =
+      std::ranges::contains(scope.items, name, &ModuleItem::name);
+  typed.found = !kIsAnItem && const_names_.contains(name);
+  typed.is_param = typed.found;
+  return typed;
+}
+
 RealTyped Elaborator::ModuleRealTyped(std::string_view name,
                                       const RealUseScope& scope) const {
   RealTyped typed;
@@ -52,7 +80,8 @@ RealTyped Elaborator::ModuleRealTyped(std::string_view name,
     return typed;
   }
   auto var = var_types_.find(name);
-  if (var == var_types_.end() || var->second == DataTypeKind::kStruct ||
+  if (var == var_types_.end()) return OwnRealTyped(name, scope);
+  if (var->second == DataTypeKind::kStruct ||
       var->second == DataTypeKind::kUnion) {
     return typed;
   }

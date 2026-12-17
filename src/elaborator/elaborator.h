@@ -598,6 +598,8 @@ class Elaborator : public ElaboratorClassRules {
                            bool is_2state);
 
   void ValidateRealUses(const ModuleItem* item, const RtlirModule& mod);
+  RealTyped OwnRealTyped(std::string_view name,
+                         const RealUseScope& scope) const;
   RealTyped ModuleRealTyped(std::string_view name,
                             const RealUseScope& scope) const;
   void ValidateItemConstraints(const ModuleItem* item, const RtlirModule& mod,

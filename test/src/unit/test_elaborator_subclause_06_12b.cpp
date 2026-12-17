@@ -226,4 +226,76 @@ TEST(RealDataType, ARealOfAnotherModulesTypedefReachedByInstanceIsReported) {
                      "  end\nendmodule\n"));
 }
 
+constexpr std::string_view kIndexedByUr =
+    "  logic [3:0] v;\n  logic [3:0] y;\n"
+    "  initial y = v[UR];\n"
+    "  initial y = v[UR:0];\n"
+    "  initial y = v[3:UR];\n";
+
+constexpr std::string_view kUrIndexes[] = {"v[UR];", "v[UR:0];", "v[3:UR];"};
+
+std::string UrIndexesIn(std::string_view before, std::string_view opening,
+                        std::string_view closing) {
+  return std::format("{}\n{}\n{}{}\n", before, opening, kIndexedByUr, closing);
+}
+
+struct UrScope {
+  std::string_view before;
+  std::string_view opening;
+  std::string_view closing;
+};
+
+TEST(RealDataType, AnIntegerNameOfTheModuleHidesAnOuterRealAsAnIndex) {
+  const UrScope kScopes[] = {
+      {"parameter real UR = 5.7;", "module t #(parameter int UR = 1);",
+       "endmodule"},
+      {"parameter real UR = 5.7;", "module t #(UR = 1);", "endmodule"},
+      {"parameter real UR = 5.7;", "module t #(localparam int UR = 1);",
+       "endmodule"},
+      {"real UR = 5.7;", "module t #(parameter int UR = 1);", "endmodule"},
+      {"package p; parameter real UR = 5.7; endpackage",
+       "module t import p::*; #(parameter int UR = 1);", "endmodule"},
+      {"parameter real UR = 5.7;", "module t;\n  parameter int UR = 1;",
+       "endmodule"},
+      {"parameter real UR = 5.7;", "module t (input var int UR);", "endmodule"},
+      {"parameter real UR = 5.7;", "module t (input logic [1:0] UR);",
+       "endmodule"},
+      {"parameter real UR = 5.7;", "module t (UR);\n  input [1:0] UR;",
+       "endmodule"},
+      {"parameter real UR = 5.7;",
+       "module t;\n  if (1) begin : g\n  localparam int UR = 1;",
+       "  end\nendmodule"}};
+  for (const UrScope& scope : kScopes) {
+    const std::string kSrc =
+        UrIndexesIn(scope.before, scope.opening, scope.closing);
+    EXPECT_TRUE(ElabOk(kSrc)) << kSrc;
+  }
+}
+
+TEST(RealDataType, ARealNameOfTheModuleHidesAnOuterIntegerAsAnIndex) {
+  const UrScope kScopes[] = {
+      {"parameter int UR = 1;", "module t #(parameter real UR = 5.7);",
+       "endmodule"},
+      {"parameter int UR = 1;", "module t #(UR = 5.7);", "endmodule"},
+      {"int UR = 1;", "module t #(localparam real UR = 5.7);", "endmodule"},
+      {"parameter int UR = 1;", "module t (input var real UR);", "endmodule"},
+      {"",
+       "module t #(parameter int UR = 1);\n  if (1) begin : g\n"
+       "  localparam real UR = 5.7;",
+       "  end\nendmodule"},
+      {"",
+       "module t #(parameter int UR = 1);\n  if (1) begin : g\n"
+       "  real UR = 5.7;",
+       "  end\nendmodule"},
+      {"parameter real UR = 5.7;", "module t;", "endmodule"}};
+  for (const UrScope& scope : kScopes) {
+    const std::string kSrc =
+        UrIndexesIn(scope.before, scope.opening, scope.closing);
+    for (std::string_view index : kUrIndexes) {
+      EXPECT_TRUE(RealUseReported(kSrc, index, kIndex)) << index << "\n"
+                                                        << kSrc;
+    }
+  }
+}
+
 }  // namespace
