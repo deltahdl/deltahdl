@@ -18,6 +18,7 @@
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "simulator/deferred_caller.h"
+#include "simulator/eval_call_result.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_systask_internal.h"
@@ -278,6 +279,7 @@ static DisplayArgRenderings CollectDisplayArgs(const Expr* expr, size_t& i,
   const size_t kTaken = CountFormatConversions(fmt);
   while (i + 1 < kN && expr->args[i + 1] != nullptr && r.vals.size() < kTaken) {
     const Expr* val_arg = expr->args[++i];
+    CallResultReceiverScope receiver(val_arg, ctx, arena);
     auto v = EvalExpr(val_arg, ctx, arena);
     r.vals.push_back(v);
     r.p_fmts.push_back(BuildFormatP(val_arg, v, ctx));

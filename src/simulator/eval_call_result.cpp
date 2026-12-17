@@ -305,15 +305,23 @@ static Logic4Vec EvalCallKeepingLayout(
   return value;
 }
 
+static const Expr* HeldReceiverSide(const Expr* expr) {
+  if (expr->kind == ExprKind::kCall)
+    return SelectsNamedMember(expr->lhs) ? expr->lhs->lhs : nullptr;
+  if (expr->kind == ExprKind::kMemberAccess)
+    return SelectsNamedMember(expr) ? expr->lhs : nullptr;
+  return expr->kind == ExprKind::kSelect && SelectsNamedMember(expr->base)
+             ? expr->base->lhs
+             : nullptr;
+}
+
 CallResultReceiverScope::CallResultReceiverScope(const Expr* call,
                                                  SimContext& ctx, Arena& arena)
     : ctx_(ctx) {
-  if (call == nullptr || call->kind != ExprKind::kCall ||
-      !SelectsNamedMember(call->lhs)) {
-    return;
-  }
-  const Expr* base = CallReceiverStartsAt(call->lhs->lhs);
-  if (base == nullptr) return;
+  const Expr* side = call != nullptr ? HeldReceiverSide(call) : nullptr;
+  if (side == nullptr) return;
+  const Expr* base = CallReceiverStartsAt(side);
+  if (base == nullptr || base == Register().held_base) return;
   std::optional<ReturnedAggregate> returned;
   const StructTypeInfo* layout = nullptr;
   Logic4Vec value = EvalCallKeepingLayout(base, ctx, arena, returned, layout);

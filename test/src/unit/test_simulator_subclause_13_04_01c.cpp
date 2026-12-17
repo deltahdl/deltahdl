@@ -103,4 +103,34 @@ TEST(MultidimensionalReturnSim, AnIndexedLocatorResultIsReadAsAnElement) {
             "9\n");
 }
 
+TEST(ImplicitVariableSim, AnElementOfAQueueOrAssociativePropertyOfACall) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  int v = 3;\n"
+                       "  int q [$] = '{4, 5};\n"
+                       "  int a [string] = '{\"s\": 6};\n"
+                       "  static int sq [$] = '{7, 8};\n"
+                       "  static int sa [string] = '{\"t\": 9};\n"
+                       "endclass\n"
+                       "class H; C c = new; endclass\n"
+                       "module t;\n"
+                       "  C live;\n"
+                       "  int calls;\n"
+                       "  function C mk(); calls++; return live; endfunction\n"
+                       "  function automatic H mh(); H h = new; calls++; "
+                       "return h; endfunction\n"
+                       "  initial begin\n"
+                       "    live = new;\n"
+                       "    $display(\"%0d %0d %0d %0d\", mk().q[1], "
+                       "mk().a[\"s\"], mk().sq[0], mk().sa[\"t\"]);\n"
+                       "    $display(\"%0d %0d %0d\", mh().c.v, mh().c.q[0], "
+                       "mh().c.a[\"s\"]);\n"
+                       "    $display(\"%0d\", calls);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5 6 7 9\n3 4 6\n7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace

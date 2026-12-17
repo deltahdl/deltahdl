@@ -710,6 +710,7 @@ static bool TryPropertyElementOrInstanceSelect(const Expr* expr,
 }
 
 Logic4Vec EvalSelect(const Expr* expr, SimContext& ctx, Arena& arena) {
+  CallResultReceiverScope receiver(expr, ctx, arena);
   Logic4Vec result;
   if (TryStructArrayMemberSelect(expr, ctx, arena, result)) return result;
   if (expr->index_end == nullptr &&
