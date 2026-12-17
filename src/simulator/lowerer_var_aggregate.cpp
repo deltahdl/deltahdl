@@ -8,6 +8,7 @@
 #include "elaborator/rtlir_element_shape.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/evaluation.h"
 #include "simulator/gen_block_const_frame.h"
 #include "simulator/lowerer.h"
 #include "simulator/lowerer_register.h"
@@ -130,12 +131,21 @@ static void InitFixedArrayFromConcat(std::string_view name,
                                      const RtlirVariable& var, SimContext& ctx,
                                      Arena& arena) {
   if (var.unpacked_size == 0 || var.init_expr == nullptr ||
-      var.init_expr->kind != ExprKind::kConcatenation) {
+      (var.init_expr->kind != ExprKind::kConcatenation &&
+       var.init_expr->kind != ExprKind::kStreamingConcat)) {
     return;
   }
   GenBlockConstFrame loop_consts(var.gen_block_consts, ctx, arena);
-  DistributeConcatToArray(name, *ctx.FindArrayInfo(name), var.init_expr, ctx,
-                          arena);
+  const ArrayInfo& info = *ctx.FindArrayInfo(name);
+  if (var.init_expr->kind == ExprKind::kStreamingConcat) {
+    const std::string kPrefix(name);
+    StreamIntoFixedArray({.prefix = kPrefix,
+                          .info = info,
+                          .report_loc = var.init_expr->range.start},
+                         EvalExpr(var.init_expr, ctx, arena), ctx, arena);
+    return;
+  }
+  DistributeConcatToArray(name, info, var.init_expr, ctx, arena);
 }
 
 void Lowerer::LowerVarAggregate(std::string_view name, const RtlirVariable& var,

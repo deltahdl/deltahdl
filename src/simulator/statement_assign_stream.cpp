@@ -9,10 +9,12 @@
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
+#include "common/source_loc.h"
 #include "common/types.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
+#include "simulator/eval_array_class_queue.h"
 #include "simulator/evaluation.h"
 #include "simulator/queue_bound.h"
 #include "simulator/sim_context.h"
@@ -687,32 +689,34 @@ static void PopulateQueueFromWidenedStream(QueueObject* queue,
   ++queue->generation;
 }
 
-bool TryStreamingConcatToQueueTarget(const Stmt* stmt, SimContext& ctx,
-                                     Arena& arena) {
-  if (!stmt->rhs || stmt->rhs->kind != ExprKind::kStreamingConcat) return false;
-  if (!stmt->lhs || stmt->lhs->kind != ExprKind::kIdentifier) return false;
-  auto* queue = ctx.FindQueue(stmt->lhs->text);
-  if (!queue) return false;
-
-  auto stream = EvalExpr(stmt->rhs, ctx, arena);
+void StreamIntoQueue(QueueObject* queue, const Logic4Vec& stream,
+                     SourceLoc bound_loc, SimContext& ctx, Arena& arena) {
   uint32_t stream_w = stream.width;
   uint32_t elem_w = queue->elem_width;
-  if (elem_w == 0) return false;
-
   if (stream_w == 0) {
     queue->elements.clear();
     queue->element_ids.clear();
     ++queue->generation;
-    return true;
+    return;
   }
-
   uint32_t n_elems = (stream_w + elem_w - 1) / elem_w;
   uint32_t total_w = n_elems * elem_w;
-
   Logic4Vec widened = RightPadStreamToWidth(stream, stream_w, total_w, arena);
   PopulateQueueFromWidenedStream(
       queue, WidenedStreamLayout{widened, n_elems, total_w, elem_w}, arena);
-  EnforceQueueBound(queue, "streaming assignment", stmt->rhs->range.start, ctx);
+  EnforceQueueBound(queue, "streaming assignment", bound_loc, ctx);
+}
+
+bool TryStreamingConcatToQueueTarget(const Stmt* stmt, SimContext& ctx,
+                                     Arena& arena) {
+  ClassObject* owner = nullptr;
+  QueueObject* queue = FindWrittenQueueOfBase(stmt->lhs, ctx, arena, &owner);
+  if (!queue) return false;
+
+  if (queue->elem_width == 0) return false;
+  StreamIntoQueue(queue, EvalExpr(stmt->rhs, ctx, arena),
+                  stmt->rhs->range.start, ctx, arena);
+  AnnounceQueueChange(stmt->lhs, owner, ctx);
   return true;
 }
 

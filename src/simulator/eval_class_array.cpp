@@ -671,22 +671,37 @@ static void ReportClassArraySizeMismatch(const Stmt* stmt, size_t expected,
                       Subclause("7.6"));
 }
 
-static void StoreClassArrayLeaves(const Stmt* stmt, ClassArrayRef dst,
-                                  const std::vector<Logic4Vec>& elems,
-                                  SimContext& ctx, Arena& arena) {
+size_t ClassArrayLeafCount(const ClassArrayRef& ref) {
+  size_t count = ref.size;
+  const std::vector<uint32_t>& sizes = ref.prop->dim_sizes;
+  for (size_t d = ref.dim + 1; d < sizes.size(); ++d) count *= sizes[d];
+  return count;
+}
+
+void StoreClassArrayLeafValues(ClassArrayRef dst,
+                               const std::vector<Logic4Vec>& elems,
+                               SimContext& ctx, Arena& arena) {
   if (dst.prop->is_dynamic) {
     dst.size = static_cast<uint32_t>(elems.size());
     ResizeClassArray(dst, dst.size, nullptr, ctx, arena);
   }
   std::vector<ClassArrayLeaf> leaves;
   LeafSlotsFromLeft(dst, leaves);
-  if (leaves.size() != elems.size()) {
-    ReportClassArraySizeMismatch(stmt, leaves.size(), elems.size(), ctx);
-    return;
-  }
-  for (size_t k = 0; k < leaves.size(); ++k)
+  for (size_t k = 0; k < leaves.size() && k < elems.size(); ++k)
     StoreClassArrayElement(leaves[k].ref, leaves[k].index, elems[k], ctx,
                            arena);
+}
+
+static void StoreClassArrayLeaves(const Stmt* stmt, const ClassArrayRef& dst,
+                                  const std::vector<Logic4Vec>& elems,
+                                  SimContext& ctx, Arena& arena) {
+  const size_t kCount =
+      dst.prop->is_dynamic ? elems.size() : ClassArrayLeafCount(dst);
+  if (kCount != elems.size()) {
+    ReportClassArraySizeMismatch(stmt, kCount, elems.size(), ctx);
+    return;
+  }
+  StoreClassArrayLeafValues(dst, elems, ctx, arena);
 }
 
 bool TryClassArrayWholeAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {

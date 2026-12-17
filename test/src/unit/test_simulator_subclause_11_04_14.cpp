@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 
 #include "fixture_simulator.h"
@@ -314,6 +315,169 @@ TEST(StreamingConcatSim, EmptyStreamAndTwoStateQueueElements) {
                  "endmodule\n",
                  f),
       "0 01 00 01\n");
+}
+
+TEST(StreamingConcatSim, StreamFillsAFixedUnpackedArrayLeftToRight) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  int pa [2];\n"
+                 "endpackage\n"
+                 "module u;\n"
+                 "  int ua [2];\n"
+                 "endmodule\n"
+                 "module t;\n"
+                 "  u inst();\n"
+                 "  int a [3];\n"
+                 "  byte b [4];\n"
+                 "  int m [2][2];\n"
+                 "  int w [4];\n"
+                 "  int d [1:0];\n"
+                 "  logic [7:0] la [2];\n"
+                 "  bit [7:0] ba [2];\n"
+                 "  bit [95:0] v;\n"
+                 "  string st [2];\n"
+                 "  int x [2][$];\n"
+                 "  initial begin\n"
+                 "    v = {32'd1, 32'd2, 32'd3};\n"
+                 "    a = {>>{v}};\n"
+                 "    b = {<<8{32'h11223344}};\n"
+                 "    m = {>>{v, 32'd4}};\n"
+                 "    $display(\"%0d %0d %0d %h %h %h %h\", a[0], a[1], a[2], "
+                 "b[0], b[1], b[2], b[3]);\n"
+                 "    m[1] = {>>{64'h0000000500000006}};\n"
+                 "    $display(\"%0d %0d %0d %0d\", m[0][0], m[0][1], m[1][0], "
+                 "m[1][1]);\n"
+                 "    w = {>>{32'd7, 32'd8}};\n"
+                 "    d = {>>{32'd9, 32'd10}};\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d\", w[0], w[1], w[2], "
+                 "w[3], d[1], d[0]);\n"
+                 "    la = {>>{8'hx3, 8'h1z}};\n"
+                 "    ba = {>>{8'hx3, 8'h1z}};\n"
+                 "    $display(\"%h %h %h %h\", la[0], la[1], ba[0], ba[1]);\n"
+                 "    p::pa = {>>{64'h0000000b0000000c}};\n"
+                 "    inst.ua = {>>{64'h0000000d0000000e}};\n"
+                 "    $display(\"%0d %0d %0d %0d\", p::pa[0], p::pa[1], "
+                 "inst.ua[0], inst.ua[1]);\n"
+                 "    st[1] = \"zz\";\n"
+                 "    x[1] = '{9};\n"
+                 "    st = {>>{\"ab\"}};\n"
+                 "    x = {>>{64'h0000000500000006}};\n"
+                 "    $display(\"%s %0d %0d %0d %0d\", st[0], st[1].len(), "
+                 "x[0].size(), x[1].size(), x[0][1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 2 3 44 33 22 11\n1 2 5 6\n7 8 0 0 9 10\nx3 1z 03 10\n"
+      "11 12 13 14\nab 0 2 0 6\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(StreamingConcatSim, StreamFillsAClassArrayPropertyLeftToRight) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class C;\n"
+          "    int ca [3];\n"
+          "    static int sa [3];\n"
+          "    int cm [2][2];\n"
+          "    bit [7:0] cb [2];\n"
+          "    int cd [];\n"
+          "    int cq [$];\n"
+          "    function void f(bit [95:0] s); ca = {>>{s}}; endfunction\n"
+          "  endclass\n"
+          "  C c;\n"
+          "  int x [2][$];\n"
+          "  bit [95:0] v;\n"
+          "  initial begin\n"
+          "    c = new;\n"
+          "    v = {32'd1, 32'd2, 32'd3};\n"
+          "    c.ca = {>>{v}};\n"
+          "    C::sa = {>>{v}};\n"
+          "    $display(\"%0d %0d %0d %0d\", c.ca[0], c.ca[2], C::sa[0], "
+          "C::sa[2]);\n"
+          "    c.f({32'd4, 32'd5, 32'd6});\n"
+          "    $display(\"%0d %0d %0d\", c.ca[0], c.ca[1], c.ca[2]);\n"
+          "    c.cm = {>>{v, 32'd4}};\n"
+          "    $display(\"%0d %0d %0d %0d\", c.cm[0][0], c.cm[0][1], "
+          "c.cm[1][0], c.cm[1][1]);\n"
+          "    c.cm[0] = {>>{64'h0000000700000008}};\n"
+          "    c.cb = {>>{8'hx3, 8'h1z}};\n"
+          "    $display(\"%0d %0d %h %h\", c.cm[0][0], c.cm[0][1], c.cb[0], "
+          "c.cb[1]);\n"
+          "    c.cd = {>>{v}};\n"
+          "    c.cq = {>>{v}};\n"
+          "    $display(\"%0d %0d %0d %0d\", c.cd.size(), c.cd[2], "
+          "c.cq.size(), c.cq[2]);\n"
+          "    c.cd = {>>{16'h0001}};\n"
+          "    x[1] = {>>{v}};\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", c.cd.size(), c.cd[0], "
+          "x[0].size(), x[1].size(), x[1][2]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 3 1 3\n4 5 6\n1 2 3 4\n7 8 03 10\n3 3 3 3\n1 65536 0 3 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(StreamingConcatSim, StreamWiderThanAFixedUnpackedArrayIsAnError) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    bit [7:0] cb [2];\n"
+                       "  endclass\n"
+                       "  C c;\n"
+                       "  int n [2];\n"
+                       "  int m [2][2];\n"
+                       "  bit [95:0] v;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    n = '{1, 2};\n"
+                       "    m = '{'{3, 4}, '{5, 6}};\n"
+                       "    c.cb = '{7, 8};\n"
+                       "    v = {32'd9, 32'd10, 32'd11};\n"
+                       "    n = {>>{v}};\n"
+                       "    m[0] = {>>{v}};\n"
+                       "    c.cb = {>>{24'h0c0d0e}};\n"
+                       "    $display(\"%0d %0d %0d %0d %0d %0d\", n[0], n[1], "
+                       "m[0][0], m[0][1], c.cb[0], c.cb[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2 3 4 7 8\n");
+  for (int line : {15, 16, 17}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "streaming concatenation source is wider than the fixed-size target",
+        line, "11.4.14"));
+  }
+}
+
+TEST(StreamingConcatSim, DeclarationStreamFillsAnUnpackedArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int ia [2] = {>>{64'h0000000700000008}};\n"
+          "  int im [2][2] = {>>{128'h00000001000000020000000300000004}};\n"
+          "  int iw [3] = {>>{64'h0000000500000006}};\n"
+          "  bit [7:0] ib [2] = {>>{8'hx3, 8'h1z}};\n"
+          "  int in [1] = {>>{64'h0000000500000006}};\n"
+          "  initial begin\n"
+          "    automatic int la [2] = {>>{64'h0000000b0000000c}};\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %h %h\", "
+          "ia[0], ia[1], im[0][1], im[1][0], iw[0], iw[1], iw[2], la[0], "
+          "la[1], ib[0], ib[1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "7 8 2 3 5 6 0 11 12 03 10\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "streaming concatenation source is wider than the fixed-size target", 6,
+      "11.4.14"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
 }
 
 }  // namespace

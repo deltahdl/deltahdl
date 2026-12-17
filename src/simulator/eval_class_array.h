@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -71,6 +72,12 @@ bool ReadClassArrayValues(const Expr* src, SimContext& ctx, Arena& arena,
 
 bool ClassArrayLeafValues(const Expr* src, SimContext& ctx, Arena& arena,
                           std::vector<Logic4Vec>& out);
+
+size_t ClassArrayLeafCount(const ClassArrayRef& ref);
+
+void StoreClassArrayLeafValues(ClassArrayRef dst,
+                               const std::vector<Logic4Vec>& elems,
+                               SimContext& ctx, Arena& arena);
 
 bool PropertyArrayElements(const Expr* src, SimContext& ctx, Arena& arena,
                            std::vector<Logic4Vec>& out);

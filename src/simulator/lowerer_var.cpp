@@ -668,7 +668,8 @@ void Lowerer::LowerVarInit(std::string_view name, const RtlirVariable& var,
     v->value = EvalStructPatternValue(init, sinfo, ctx_, arena_);
     return;
   }
-  bool is_stream = init->kind == ExprKind::kStreamingConcat && !var.is_string;
+  bool is_stream = init->kind == ExprKind::kStreamingConcat && !var.is_string &&
+                   var.unpacked_dims.empty();
   bool self_determined = sinfo != nullptr || var.is_real || var.is_string ||
                          var.is_event || var.is_chandle || is_stream ||
                          init->kind == ExprKind::kAssignmentPattern;

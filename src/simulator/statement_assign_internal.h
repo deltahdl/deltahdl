@@ -229,6 +229,22 @@ void UnpackStreamingConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
 bool TryStreamingConcatToQueueTarget(const Stmt* stmt, SimContext& ctx,
                                      Arena& arena);
 
+bool TryStreamingConcatToUnpackedTarget(const Stmt* stmt, SimContext& ctx,
+                                        Arena& arena);
+
+void StreamIntoQueue(QueueObject* queue, const Logic4Vec& stream,
+                     SourceLoc bound_loc, SimContext& ctx, Arena& arena);
+
+struct FixedArrayStreamTarget {
+  const std::string& prefix;
+  const ArrayInfo& info;
+  SourceLoc report_loc;
+};
+
+void StreamIntoFixedArray(const FixedArrayStreamTarget& target,
+                          const Logic4Vec& stream, SimContext& ctx,
+                          Arena& arena);
+
 struct ArrayGeom {
   uint32_t size;
   uint32_t lo;
