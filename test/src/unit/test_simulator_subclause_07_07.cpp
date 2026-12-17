@@ -106,6 +106,23 @@ TEST(ArrayArgPassing, AnArrayOfVariableSizeArraysIsPassedWhole) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ArrayArgPassing, DISABLED_AnArrayOfAssociativeArraysIsPassedWhole) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int am [2][int];\n"
+                       "  function automatic int fa(int a [2][int]);\n"
+                       "    return a[1].num() * 10 + a[1][4];\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    am[1][4] = 6;\n"
+                       "    $display(\"%0d\", fa(am));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "16\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(ArrayArgPassing, CopySemanticsEndToEnd) {
   auto v = RunAndGet(
       "module t;\n"
