@@ -264,6 +264,21 @@ const ModuleItem* PropertyTypedefItem(const ClassMember* member,
   return item;
 }
 
+std::vector<Expr*> PropertyUnpackedDims(const ClassMember* member,
+                                        const ClassTypeInfo* declaring,
+                                        SimContext& ctx) {
+  std::vector<Expr*> dims = member->unpacked_dims;
+  const DataType* type = PropertyWrittenType(member, declaring);
+  while (type != nullptr) {
+    const ModuleItem* item = TypedefItemSeenFrom(*type, declaring, ctx);
+    if (item == nullptr) break;
+    dims.insert(dims.end(), item->unpacked_dims.begin(),
+                item->unpacked_dims.end());
+    type = &item->typedef_type;
+  }
+  return dims;
+}
+
 const Stmt* DeclShapedByTypedef(const Stmt* stmt, SimContext& ctx,
                                 Arena& arena) {
   const DataType& type = stmt->var_decl_type;
@@ -317,18 +332,11 @@ bool DimNamesTypeParam(const Expr* dim, const ClassDecl* decl) {
          decl->type_param_names.count(dim->text) != 0;
 }
 
-const std::vector<Expr*>& PropertyUnpackedDims(const ClassMember* member,
-                                               const ClassTypeInfo* declaring,
-                                               SimContext& ctx) {
-  const ModuleItem* item = PropertyTypedefItem(member, declaring, ctx);
-  return item != nullptr ? item->unpacked_dims : member->unpacked_dims;
-}
-
 bool DeclaresAssocProperty(const ClassMember* member,
                            const ClassTypeInfo* declaring, SimContext& ctx) {
-  const std::vector<Expr*>& dims = PropertyUnpackedDims(member, declaring, ctx);
-  if (dims.size() != 1) return false;
-  const Expr* dim = dims[0];
+  const std::vector<Expr*> kDims = PropertyUnpackedDims(member, declaring, ctx);
+  if (kDims.size() != 1) return false;
+  const Expr* dim = kDims[0];
   return IsAssocIndexDim(dim, ctx) || DimNamesTypeParam(dim, declaring->decl);
 }
 

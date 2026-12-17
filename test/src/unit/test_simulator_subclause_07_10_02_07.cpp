@@ -1,10 +1,57 @@
 #include <gtest/gtest.h>
 
+#include "fixture_simulator.h"
 #include "helpers_scheduler.h"
 
 using namespace delta;
 
 namespace {
+
+TEST(QueuePushBackSim, AClassPropertyWithFurtherDimensionsTakesWholeElements) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef int a_t [2];\n"
+                 "  typedef a_t b_t;\n"
+                 "  class K;\n"
+                 "    int qq [$][$];\n"
+                 "    int cq [$][2];\n"
+                 "    a_t tq [$];\n"
+                 "    b_t bq [$];\n"
+                 "    static int sq [$][2];\n"
+                 "    rand bit [3:0] d [$][2];\n"
+                 "    function new();\n"
+                 "      d = '{'{1, 2}, '{3, 4}}; d.push_back('{5, 6});\n"
+                 "    endfunction\n"
+                 "    function int add();\n"
+                 "      cq.push_back('{1, 2});\n"
+                 "      return cq.size();\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "  K k;\n"
+                 "  int q1 [$];\n"
+                 "  int n;\n"
+                 "  initial begin\n"
+                 "    k = new;\n"
+                 "    q1.push_back(5); q1.push_back(6);\n"
+                 "    k.qq.push_back(q1); k.qq[0].push_back(5);\n"
+                 "    k.cq.push_back('{7, 8});\n"
+                 "    k.tq.push_back('{1, 2}); k.bq.push_front('{3, 4});\n"
+                 "    K::sq.push_back('{1, 9});\n"
+                 "    $display(\"%0d %0d %0d %0d %0d\", k.qq.size(), "
+                 "k.qq[0].size(), k.qq[0][2], k.cq.size(), k.cq[0][1]);\n"
+                 "    $display(\"%0d %0d %0d %0d %0d\", k.tq.size(), "
+                 "k.tq[0][1], k.bq[0][0], K::sq.size(), k.sq[0][1]);\n"
+                 "    n = k.add();\n"
+                 "    $display(\"%0d %p\", n, k.cq);\n"
+                 "    $display(\"%0d %0d %0d\", k.d.size(), k.d[0][1], "
+                 "k.d[2][0]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 3 5 1 8\n1 2 3 1 9\n2 '{'{7, 8}, '{1, 2}}\n3 2 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
 
 TEST(QueuePushBackSim, AppendsElementAtEnd) {
   auto v = RunAndGet(

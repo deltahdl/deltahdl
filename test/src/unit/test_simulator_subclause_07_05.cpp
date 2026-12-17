@@ -279,6 +279,51 @@ TEST(DynamicArraySim, DISABLED_EventElementIsTriggeredAndWaitedOn) {
       "ev 1\n");
 }
 
+TEST(DynamicArraySim, AClassPropertyWithFurtherDimensionsHoldsItsElements) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef int a_t [2];\n"
+                 "  typedef int dq_t [];\n"
+                 "  class K;\n"
+                 "    int p [][0:1][0:1];\n"
+                 "    int o [][3];\n"
+                 "    int dq [][];\n"
+                 "    a_t td [];\n"
+                 "    dq_t dd [];\n"
+                 "    static int sd [][2];\n"
+                 "    function int grow();\n"
+                 "      dq = new[3]; dq[2] = new[1]; dq[2][0] = 11;\n"
+                 "      return dq.size() * 100 + dq[2][0];\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "  K k;\n"
+                 "  int q1 [$];\n"
+                 "  int n;\n"
+                 "  initial begin\n"
+                 "    k = new;\n"
+                 "    q1.push_back(5); q1.push_back(6);\n"
+                 "    k.p = new[1]; k.p[0][1][0] = 3;\n"
+                 "    k.o = new[2]; k.o[1][2] = 4;\n"
+                 "    k.dq = new[2]; k.dq[1] = q1;\n"
+                 "    k.td = new[2]; k.td[1] = '{5, 6};\n"
+                 "    k.dd = new[1]; k.dd[0] = new[3]; k.dd[0][2] = 9;\n"
+                 "    K::sd = new[1]; K::sd[0][1] = 7;\n"
+                 "    $display(\"%0d %0d %0d %0d\", k.p.size(), k.p[0][1][0], "
+                 "k.o.size(), k.o[1][2]);\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d\", k.dq.size(), "
+                 "k.dq[1][1], k.td.size(), k.td[1][1], k.dd[0].size(), "
+                 "k.dd[0][2]);\n"
+                 "    $display(\"%0d %0d %p\", k.sd.size(), k.sd[0][1], k.o);\n"
+                 "    n = k.grow();\n"
+                 "    $display(\"%0d %0d\", n, k.dq[2][0]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 3 2 4\n2 6 2 6 3 9\n1 7 '{'{0, 0, 0}, '{0, 0, 4}}\n311 11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(DynamicArraySim, DISABLED_ElementThatIsAnAssociativeArrayKeepsItsEntries) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"

@@ -52,6 +52,47 @@ TEST(BitStreamCastSim, CastFillsEveryUnpackedArrayTargetLeftToRight) {
   EXPECT_FALSE(f.diag.HasErrors());
 }
 
+TEST(BitStreamCastSim, CastFillsEachElementOfAVariableSizeArrayLeftToRight) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef bit [3:0] N;\n"
+                 "  typedef N Row [1:3];\n"
+                 "  typedef N Mat [0:1][0:1];\n"
+                 "  typedef N NQ [$];\n"
+                 "  Row q [$];\n"
+                 "  Row d [];\n"
+                 "  Row r;\n"
+                 "  Mat m [$];\n"
+                 "  N qq [$][$];\n"
+                 "  int v = 32'h1234_5678;\n"
+                 "  shortint s = 16'hABCD;\n"
+                 "  initial begin\n"
+                 "    q.push_back(Row'(12'h123));\n"
+                 "    q.push_front(Row'(12'h456));\n"
+                 "    q.insert(1, Row'(12'h789));\n"
+                 "    $display(\"%0d %h %h %h %h %h\", q.size(), q[0][1], "
+                 "q[0][3], q[1][2], q[2][1], q[2][3]);\n"
+                 "    q[2] = Row'(12'hABC);\n"
+                 "    $display(\"%h %h\", q[2][1], q[2][3]);\n"
+                 "    q = {Row'(12'hDEF), q[0]};\n"
+                 "    $display(\"%0d %h %h\", q.size(), q[0][1], q[1][3]);\n"
+                 "    r = q.pop_back();\n"
+                 "    $display(\"%h %h %0d\", r[1], r[3], q.size());\n"
+                 "    d = new[2]; d[1] = Row'(12'h321);\n"
+                 "    m.push_back(Mat'(s));\n"
+                 "    $display(\"%h %h %h %h %h %h\", d[1][1], d[1][3], "
+                 "m[0][0][0], m[0][0][1], m[0][1][0], m[0][1][1]);\n"
+                 "    qq.push_back(NQ'(v));\n"
+                 "    $display(\"%0d %h %h\", qq[0].size(), qq[0][0], "
+                 "qq[0][7]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "3 4 6 8 1 3\na c\n2 d 6\n4 6 1\n3 1 a b c d\n8 1 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 TEST(BitStreamCastSim, CastInitializesAndDrivesAnUnpackedArray) {
   SimFixture f;
   EXPECT_EQ(RunCapture(

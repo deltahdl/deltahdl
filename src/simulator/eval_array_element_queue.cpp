@@ -308,7 +308,8 @@ QueueObject* FilledElementQueue(const ElementQueueShape& shape,
   item = UnwrapTypedPattern(item);
   SubarrayFallback fallback = KeyedFallback(item, shape, ctx, arena);
   item = PositionalItems(item, shape, fallback.value, ctx, arena);
-  if (!FillQueueOfQueues(q, item, ctx, arena)) {
+  if (!StreamCastIntoQueue(q, item, ctx, arena) &&
+      !FillQueueOfQueues(q, item, ctx, arena)) {
     bool listed = item->kind == ExprKind::kConcatenation ||
                   (item->kind == ExprKind::kAssignmentPattern &&
                    item->pattern_keys.empty());

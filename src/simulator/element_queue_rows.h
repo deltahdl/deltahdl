@@ -22,6 +22,9 @@ bool FillRowsFromLeaves(QueueObject* q, const std::vector<uint32_t>& dims,
 void CollectElementQueueLeaves(const QueueObject& q, Arena& arena,
                                std::vector<Logic4Vec>& out);
 
+bool StreamCastIntoQueue(QueueObject* q, const Expr* src, SimContext& ctx,
+                         Arena& arena);
+
 ReturnedAggregate AggregateOfElementQueue(const QueueObject& q, Arena& arena);
 
 }  // namespace delta

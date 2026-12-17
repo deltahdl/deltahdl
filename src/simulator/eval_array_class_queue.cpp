@@ -35,13 +35,24 @@ namespace delta {
 
 namespace {
 
-const Expr* QueuePropertyDim(const ClassMember* member,
-                             const ClassTypeInfo* declaring, SimContext& ctx) {
-  const ModuleItem* item = PropertyTypedefItem(member, declaring, ctx);
-  const std::vector<Expr*>& dims =
-      item != nullptr ? item->unpacked_dims : member->unpacked_dims;
-  if (dims.size() != 1 || !IsQueueDim(dims[0])) return nullptr;
-  return dims[0];
+const QueueObject* QueuePropertyShape(const ClassMember* member,
+                                      const ClassTypeInfo* declaring) {
+  const ClassTypeInfo::PropertyInfo* prop =
+      declaring->FindProperty(member->name);
+  return prop != nullptr ? prop->queue_shape : nullptr;
+}
+
+bool HoldsQueue(const ClassMember* member, const ClassTypeInfo* declaring,
+                SimContext& ctx) {
+  if (QueuePropertyShape(member, declaring) != nullptr) return true;
+  const std::vector<Expr*> kDims = PropertyUnpackedDims(member, declaring, ctx);
+  return kDims.size() == 1 && IsQueueDim(kDims[0]);
+}
+
+const Expr* QueueBoundDim(const ClassMember* member,
+                          const ClassTypeInfo* declaring, SimContext& ctx) {
+  const std::vector<Expr*> kDims = PropertyUnpackedDims(member, declaring, ctx);
+  return kDims.empty() ? nullptr : kDims[0];
 }
 
 const ClassMember* FindQueuePropertyDecl(const ClassTypeInfo* type,
@@ -51,7 +62,7 @@ const ClassMember* FindQueuePropertyDecl(const ClassTypeInfo* type,
     if (t->decl == nullptr) continue;
     const ClassMember* member = OwnPropertyDecl(t, name);
     if (member == nullptr) continue;
-    if (QueuePropertyDim(member, t, ctx) == nullptr) return nullptr;
+    if (!HoldsQueue(member, t, ctx)) return nullptr;
     declaring = t;
     return member;
   }
@@ -87,7 +98,7 @@ bool ElementTypeIsClass(const ClassMember* member,
 }
 
 int32_t PropertyQueueBound(const Expr* dim, ClassObject* obj, SimContext& ctx) {
-  if (dim->rhs == nullptr) return -1;
+  if (dim == nullptr || dim->rhs == nullptr) return -1;
   if (obj != nullptr) {
     ctx.PushThis(obj);
     ctx.PushMethodClass(nullptr);
@@ -107,12 +118,14 @@ QueueObject* MakeQueueProperty(const ClassTypeInfo* declaring,
                                const ClassMember* member, ClassObject* obj,
                                SimContext& ctx) {
   const auto* prop = declaring->FindProperty(member->name);
-  auto* q = ctx.GetArena().Create<QueueObject>();
+  const QueueObject* shape = QueuePropertyShape(member, declaring);
+  auto* q = shape != nullptr ? ctx.GetArena().Create<QueueObject>(*shape)
+                             : ctx.GetArena().Create<QueueObject>();
   q->elem_width = prop == nullptr ? 32 : prop->is_string ? 0 : prop->width;
   q->is_4state = prop != nullptr && prop->is_4state;
   q->is_signed = prop != nullptr && prop->is_signed;
   q->max_size =
-      PropertyQueueBound(QueuePropertyDim(member, declaring, ctx), obj, ctx);
+      PropertyQueueBound(QueueBoundDim(member, declaring, ctx), obj, ctx);
   q->holds_class_handles = ElementTypeIsClass(member, declaring, obj, ctx);
   return q;
 }
@@ -203,7 +216,7 @@ const ClassTypeInfo* StaticQueuePropertyClass(const Expr* base,
 
 bool IsQueuePropertyDecl(const ClassMember* member,
                          const ClassTypeInfo* declaring, SimContext& ctx) {
-  return QueuePropertyDim(member, declaring, ctx) != nullptr;
+  return HoldsQueue(member, declaring, ctx);
 }
 
 QueueObject* ClassQueueProperty(ClassObject* obj, const ClassTypeInfo* from,

@@ -764,4 +764,41 @@ TEST(ObjectPropertySim,
       "array size mismatch in assignment to fixed-size array", 9, "7.6"));
 }
 
+TEST(ObjectPropertySim, APropertyArrayTakesItsTypedefsDimensionsAfterItsOwn) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef int a_t [2];\n"
+          "  typedef a_t b_t;\n"
+          "  class K;\n"
+          "    int x [2][$][3][4];\n"
+          "    a_t f [3];\n"
+          "    int g [$:1][2];\n"
+          "    b_t f2;\n"
+          "  endclass\n"
+          "  K k;\n"
+          "  initial begin\n"
+          "    k = new;\n"
+          "    k.x[1].push_back('{'{1, 2, 3, 4}, '{5, 6, 7, 8}, "
+          "'{9, 10, 11, 12}});\n"
+          "    $display(\"%0d %0d %0d\", k.x[1].size(), k.x[1][0][1][2], "
+          "k.x[1][0][2][3]);\n"
+          "    k.f[2][1] = 5; k.f[0] = '{3, 4};\n"
+          "    $display(\"%0d %0d %0d\", k.f[2][1], k.f[0][1], k.f[1][0]);\n"
+          "    k.g.push_back('{1, 2}); k.g.push_back('{3, 4});\n"
+          "    k.g.push_back('{5, 6});\n"
+          "    $display(\"%0d %0d\", k.g.size(), k.g[1][0]);\n"
+          "    k.f2[1] = 3; k.f2[0] = 2;\n"
+          "    $display(\"%0d %0d %p\", k.f2[1], k.f2[0], k.f2);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 7 12\n5 4 0\n2 3\n3 2 '{2, 3}\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+  EXPECT_TRUE(ReportedWarning(f.diag.Diagnostics(),
+                              "bounded queue overflow in push_back", 18,
+                              "7.10.5"));
+}
+
 }  // namespace

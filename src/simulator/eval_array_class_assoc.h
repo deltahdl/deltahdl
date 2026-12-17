@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace delta {
 
@@ -31,6 +32,10 @@ const ModuleItem* PropertyNamedTypedef(const ClassMember* member,
 const ModuleItem* PropertyTypedefItem(const ClassMember* member,
                                       const ClassTypeInfo* declaring,
                                       SimContext& ctx);
+
+std::vector<Expr*> PropertyUnpackedDims(const ClassMember* member,
+                                        const ClassTypeInfo* declaring,
+                                        SimContext& ctx);
 
 const Stmt* DeclShapedByTypedef(const Stmt* stmt, SimContext& ctx,
                                 Arena& arena);

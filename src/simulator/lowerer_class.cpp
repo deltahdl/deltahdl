@@ -486,7 +486,10 @@ static const QueueObject* ElementQueueTemplate(
   q->is_4state = prop.is_4state;
   q->is_signed = prop.is_signed;
   q->elements_are_queues = levels > 0 || !trailing.empty();
-  q->nested_queue_levels = levels > 0 ? levels - 1 : 0;
+  q->nested_queue_levels =
+      levels > 0
+          ? levels - 1
+          : static_cast<uint32_t>(trailing.empty() ? 0 : trailing.size() - 1);
   if (!trailing.empty()) {
     q->element_array_size = trailing[0].size;
     q->element_array_lo = trailing[0].lo;
@@ -515,13 +518,28 @@ static void RecordFixedPrefix(ClassTypeInfo::PropertyInfo* prop,
   }
 }
 
+static bool ShapeQueueProperty(ClassTypeInfo::PropertyInfo* prop,
+                               const std::vector<Expr*>& dims,
+                               const ScopeMap& scope, SimContext& ctx,
+                               Arena& arena) {
+  const uint32_t kLevels = QueueLevelsFrom(dims, 1);
+  std::vector<PropertyArrayDim> trailing;
+  if (kLevels == 0 && !FoldFixedDims(std::span<Expr* const>(dims).subspan(1),
+                                     scope, ctx, arena, trailing))
+    return false;
+  prop->queue_shape = ElementQueueTemplate(*prop, trailing, kLevels, arena);
+  return true;
+}
+
 static bool ShapeElementQueueProperty(ClassTypeInfo::PropertyInfo* prop,
                                       const std::vector<Expr*>& dims,
                                       const ScopeMap& scope, SimContext& ctx,
                                       Arena& arena) {
   size_t first = 0;
   while (first < dims.size() && !IsVariableDim(dims[first])) ++first;
-  if (first == 0 || first == dims.size()) return false;
+  if (first == dims.size()) return false;
+  if (first == 0)
+    return dims.size() > 1 && ShapeQueueProperty(prop, dims, scope, ctx, arena);
   std::vector<PropertyArrayDim> lead;
   std::vector<PropertyArrayDim> trailing;
   const uint32_t kLevels = QueueLevelsFrom(dims, first + 1);
@@ -561,11 +579,9 @@ void ShapeArrayProperties(ClassTypeInfo* info, const ClassDecl* cls,
                           Arena& arena) {
   for (const auto* member : cls->members) {
     if (member->kind != ClassMemberKind::kProperty) continue;
-    const ModuleItem* item = PropertyTypedefItem(member, info, ctx);
-    ShapeArrayProperty(
-        OwnProperty(info, member->name),
-        item != nullptr ? item->unpacked_dims : member->unpacked_dims, scope,
-        ctx, arena);
+    ShapeArrayProperty(OwnProperty(info, member->name),
+                       PropertyUnpackedDims(member, info, ctx), scope, ctx,
+                       arena);
   }
 }
 

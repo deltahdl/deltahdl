@@ -14,6 +14,7 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
+#include "simulator/element_queue_rows.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
@@ -953,7 +954,8 @@ bool TryQueueBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     AnnounceQueueChange(stmt->lhs, owner, ctx);
     return true;
   }
-  if (!FillQueueOfQueues(q, UnwrapTypedPattern(stmt->rhs), ctx, arena)) {
+  if (!StreamCastIntoQueue(q, stmt->rhs, ctx, arena) &&
+      !FillQueueOfQueues(q, UnwrapTypedPattern(stmt->rhs), ctx, arena)) {
     std::vector<Logic4Vec> elems;
     CollectQueueElements(stmt->rhs, ctx, arena, elems);
     SizeAndOwnQueueElements(*q, elems, arena);

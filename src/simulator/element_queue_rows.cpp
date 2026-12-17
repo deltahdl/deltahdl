@@ -95,6 +95,35 @@ bool FillRowsFromFixedArray(QueueObject* q, const Expr* src, SimContext& ctx,
   return FillRowsFromLeaves(q, info.dim_sizes, leaves, arena);
 }
 
+bool StreamCastIntoQueue(QueueObject* q, const Expr* src, SimContext& ctx,
+                         Arena& arena) {
+  if (src->kind != ExprKind::kCast || src->lhs == nullptr ||
+      src->lhs->kind == ExprKind::kAssignmentPattern ||
+      src->lhs->kind == ExprKind::kStringLiteral || q->elem_width == 0 ||
+      q->holds_class_handles)
+    return false;
+  const Logic4Vec kStream = IsUnboundedArrayCast(src, ctx)
+                                ? EvalExpr(src, ctx, arena)
+                                : BitStreamSource(src, ctx, arena);
+  const uint32_t kWidth = q->elem_width;
+  std::vector<Logic4Vec> leaves;
+  leaves.reserve(kStream.width / kWidth);
+  for (uint32_t at = kStream.width; at >= kWidth; at -= kWidth)
+    leaves.push_back(ExtractBitField(arena, kStream, at - kWidth, kWidth));
+  std::vector<uint32_t> dims = InnerSizesOf(*q);
+  const size_t kRowLeaves =
+      std::accumulate(dims.begin(), dims.end(), size_t{1},
+                      [](size_t acc, uint32_t d) { return acc * d; });
+  dims.insert(dims.begin(), static_cast<uint32_t>(leaves.size() / kRowLeaves));
+  if (q->elements_are_queues) return FillRowsFromLeaves(q, dims, leaves, arena);
+  q->elements.clear();
+  for (const Logic4Vec& leaf : leaves)
+    q->elements.push_back(OwnRhsWords(leaf, arena));
+  q->AssignFreshIds();
+  ++q->generation;
+  return true;
+}
+
 void CollectElementQueueLeaves(const QueueObject& q, Arena& arena,
                                std::vector<Logic4Vec>& out) {
   if (!q.elements_are_queues) {
