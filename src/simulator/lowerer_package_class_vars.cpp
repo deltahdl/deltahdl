@@ -74,21 +74,25 @@ void RegisterPackageClassVariables(const RtlirDesign* design, SimContext& ctx,
   for (const auto* pkg : design->packages) {
     for (const auto* item : pkg->items) {
       if (item->kind != ModuleItemKind::kVarDecl) continue;
-      std::string key = BuiltinClassKey(item->data_type);
-      if (key.empty()) key = PackageClassKey(design, pkg, item->data_type);
+      const DataType& type =
+          DeclaredThroughTypedefs(item->data_type, pkg->name, ctx);
+      std::string key = BuiltinClassKey(type);
+      if (key.empty()) key = PackageClassKey(design, pkg, type);
+      if (key.empty()) key = NestedClassKeyOf(design, type, pkg->name);
       if (key.empty()) continue;
       auto* qname = arena.Create<std::string>(std::string(pkg->name) + "." +
                                               std::string(item->name));
       ctx.SetVariableClassType(*qname, *arena.Create<std::string>(key));
-      RecordClassParamActuals(*qname, key, item->data_type.type_params, ctx);
+      RecordClassParamActuals(*qname, key, OwnClassActuals(type), ctx);
     }
   }
 }
 
 static void RegisterNestedClassVariable(std::string_view name,
-                                        const DataType& type,
+                                        const DataType& declared,
                                         std::string_view package,
                                         SimContext& ctx, Arena& arena) {
+  const DataType& type = DeclaredThroughTypedefs(declared, package, ctx);
   const ClassTypeInfo* nested =
       NestedClassAlongScopes(type, ctx, arena, package);
   if (nested == nullptr) return;

@@ -325,7 +325,9 @@ static void CarryUnitClassRecord(const ModuleItem* item, std::string_view qname,
   std::string_view cls = ctx.GetVariableClassType(item->name);
   if (cls.empty()) return;
   ctx.SetVariableClassType(qname, cls);
-  RecordClassParamActuals(qname, cls, OwnClassActuals(item->data_type), ctx);
+  RecordClassParamActuals(
+      qname, cls,
+      OwnClassActuals(DeclaredThroughTypedefs(item->data_type, {}, ctx)), ctx);
 }
 
 static void RegisterPackageDataLayout(const ModuleItem* item,
@@ -664,11 +666,14 @@ static void ConstructClassNewInit(const ModuleItem* item, std::string_view pkg,
 }
 
 static void RecordVariableSpecialization(const ModuleItem* item,
+                                         std::string_view pkg,
                                          std::string_view variable,
                                          SimContext& ctx) {
   std::string_view cls = ctx.GetVariableClassType(variable);
   if (cls.empty()) return;
-  RecordClassParamActuals(variable, cls, OwnClassActuals(item->data_type), ctx);
+  RecordClassParamActuals(
+      variable, cls,
+      OwnClassActuals(DeclaredThroughTypedefs(item->data_type, pkg, ctx)), ctx);
 }
 
 static void RecordDataSpecialization(const ModuleItem* item,
@@ -676,9 +681,9 @@ static void RecordDataSpecialization(const ModuleItem* item,
                                      Arena& arena) {
   if (item->kind != ModuleItemKind::kVarDecl) return;
   RecordVariableSpecialization(
-      item, *arena.Create<std::string>(PackageDataKey(item, pkg)), ctx);
+      item, pkg, *arena.Create<std::string>(PackageDataKey(item, pkg)), ctx);
   if (UnitScopes::IsUnitScope(pkg))
-    RecordVariableSpecialization(item, item->name, ctx);
+    RecordVariableSpecialization(item, pkg, item->name, ctx);
 }
 
 static void ConstructScopeClassInits(const std::vector<ModuleItem*>& items,

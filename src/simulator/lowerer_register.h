@@ -93,6 +93,11 @@ void RegisterNestedClassVariables(const RtlirDesign* design, SimContext& ctx,
 void RegisterUnitClassVariables(const RtlirDesign* design, SimContext& ctx,
                                 Arena& arena);
 std::string UnitBuiltinClassKey(const DataType& type);
+const DataType& DeclaredThroughTypedefs(const DataType& type,
+                                        std::string_view package,
+                                        const SimContext& ctx);
+std::string NestedClassKeyOf(const RtlirDesign* design, const DataType& type,
+                             std::string_view package);
 
 const DataType* ParamValueType(const RtlirParamDecl& param);
 

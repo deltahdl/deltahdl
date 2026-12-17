@@ -802,6 +802,78 @@ static std::string UnitScopeClassKey(const RtlirDesign* design,
   return {};
 }
 
+static const DataType* TypedefNamed(const DataType& type,
+                                    std::string_view package,
+                                    const SimContext& ctx) {
+  if (!type.scope_name.empty())
+    return ctx.FindTypeDeclaration(std::string(type.scope_name) +
+                                   "::" + std::string(type.type_name));
+  if (!package.empty()) {
+    if (const DataType* own = ctx.FindTypeDeclaration(
+            std::string(package) + "::" + std::string(type.type_name)))
+      return own;
+  }
+  return ctx.FindTypeDeclaration(type.type_name);
+}
+
+const DataType& DeclaredThroughTypedefs(const DataType& type,
+                                        std::string_view package,
+                                        const SimContext& ctx) {
+  const DataType* named = &type;
+  std::vector<const DataType*> seen{named};
+  while (named->kind == DataTypeKind::kNamed) {
+    const DataType* next = TypedefNamed(*named, package, ctx);
+    if (next == nullptr || next->kind != DataTypeKind::kNamed ||
+        std::ranges::find(seen, next) != seen.end())
+      break;
+    named = next;
+    seen.push_back(named);
+  }
+  return *named;
+}
+
+static const ClassDecl* ClassDeclIn(const std::vector<ModuleItem*>& items,
+                                    std::string_view name) {
+  for (const ModuleItem* item : items) {
+    if (item->kind == ModuleItemKind::kClassDecl &&
+        item->class_decl != nullptr && item->class_decl->name == name)
+      return item->class_decl;
+  }
+  return nullptr;
+}
+
+static const ClassDecl* OuterClassDecl(const RtlirDesign* design,
+                                       const DataType& type,
+                                       std::string_view package) {
+  if (type.outer_scope_names.size() > 1) return nullptr;
+  std::string_view in =
+      type.outer_scope_names.empty() ? package : type.outer_scope_names.front();
+  for (const PackageDecl* pkg : design->packages) {
+    if (pkg->name != in) continue;
+    if (const ClassDecl* cls = ClassDeclIn(pkg->items, type.scope_name))
+      return cls;
+  }
+  if (!type.outer_scope_names.empty()) return nullptr;
+  for (const ClassDecl* cls : design->cu_class_decls) {
+    if (cls->name == type.scope_name) return cls;
+  }
+  return nullptr;
+}
+
+std::string NestedClassKeyOf(const RtlirDesign* design, const DataType& type,
+                             std::string_view package) {
+  if (type.kind != DataTypeKind::kNamed || type.scope_name.empty()) return {};
+  const ClassDecl* outer = OuterClassDecl(design, type, package);
+  if (outer == nullptr) return {};
+  for (const ClassMember* member : outer->members) {
+    if (member->kind == ClassMemberKind::kClassDecl &&
+        member->nested_class != nullptr &&
+        member->nested_class->name == type.type_name)
+      return std::string(type.scope_name) + "::" + std::string(type.type_name);
+  }
+  return {};
+}
+
 static std::string UnitClassKey(const RtlirDesign* design,
                                 const DataType& type) {
   std::string key = UnitBuiltinClassKey(type);
@@ -816,10 +888,12 @@ void RegisterUnitClassVariables(const RtlirDesign* design, SimContext& ctx,
   if (design->compilation_unit == nullptr) return;
   for (const auto* item : design->compilation_unit->cu_items) {
     if (item->kind != ModuleItemKind::kVarDecl) continue;
-    std::string key = UnitClassKey(design, item->data_type);
+    const DataType& type = DeclaredThroughTypedefs(item->data_type, {}, ctx);
+    std::string key = UnitClassKey(design, type);
+    if (key.empty()) key = NestedClassKeyOf(design, type, {});
     if (key.empty()) continue;
     ctx.SetVariableClassType(item->name, *arena.Create<std::string>(key));
-    RecordClassParamActuals(item->name, key, item->data_type.type_params, ctx);
+    RecordClassParamActuals(item->name, key, OwnClassActuals(type), ctx);
   }
 }
 

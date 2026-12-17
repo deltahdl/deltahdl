@@ -72,6 +72,76 @@ TEST(ScopeArrayTypedefSim, AUnitsOwnVariableTakesItsTypedefsDimensions) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ScopeClassTypedefSim, AUnitOrPackageVariableOfAClassTypedefHoldsAnObject) {
+  const std::string kSrc =
+      "package q;\n"
+      "  class QC; int m = 6; endclass\n"
+      "  class QX #(type T = int);\n"
+      "    T v;\n"
+      "    function int w(); return $bits(v); endfunction\n"
+      "  endclass\n"
+      "  class QP; class N; shortint a; endclass endclass\n"
+      "  class QO #(type T = int); class N; T a; endclass endclass\n"
+      "  typedef QC qct;\n"
+      "  typedef qct qctt;\n"
+      "  typedef QX #(logic [6:0]) qxt;\n"
+      "  typedef QP::N qpt;\n"
+      "  typedef QO#(byte)::N qot;\n"
+      "  qct a = new;\n"
+      "  qctt a2 = new;\n"
+      "  qxt b = new;\n"
+      "  qxt b2;\n"
+      "  qpt c = new;\n"
+      "  qot d = new;\n"
+      "  qct e;\n"
+      "endpackage\n"
+      "package r;\n"
+      "  typedef q::QC rct;\n"
+      "  typedef q::QO#(shortint)::N rot;\n"
+      "  typedef q::QP::N rpt;\n"
+      "  rct a = new;\n"
+      "  rot d = new;\n"
+      "  rpt c = new;\n"
+      "endpackage\n"
+      "class C; int m = 4; endclass\n"
+      "class X #(type T = int);\n"
+      "  T v;\n"
+      "  function int w(); return $bits(v); endfunction\n"
+      "endclass\n"
+      "class P; class N; shortint a; endclass endclass\n"
+      "class O #(type T = int); class N; T a; endclass endclass\n"
+      "typedef C ct;\n"
+      "typedef ct ctt;\n"
+      "typedef X #(logic [6:0]) xt;\n"
+      "typedef P::N pt;\n"
+      "typedef O#(byte)::N ot;\n"
+      "typedef q::QC uqt;\n"
+      "ct a = new;\n"
+      "ctt a2 = new;\n"
+      "xt b = new;\n"
+      "xt b2;\n"
+      "pt c = new;\n"
+      "ot d = new;\n"
+      "ct e;\n"
+      "uqt f = new;\n"
+      "module m;\n"
+      "  initial begin\n"
+      "    b2 = new; q::b2 = new;\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d\", a.m, a2.m,\n"
+      "        $bits(b.v), b.w(), b2.w(), $bits(c.a), $bits(d.a), e == null,\n"
+      "        f.m);\n"
+      "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", q::a.m, q::a2.m,\n"
+      "        $bits(q::b.v), q::b.w(), q::b2.w(), $bits(q::c.a),\n"
+      "        $bits(q::d.a), q::e == null);\n"
+      "    $display(\"%0d %0d %0d\", r::a.m, $bits(r::d.a), $bits(r::c.a));\n"
+      "  end\n"
+      "endmodule\n";
+  SimFixture f;
+  EXPECT_EQ(RunCapture(kSrc, f),
+            "4 4 7 7 7 16 8 1 6\n6 6 7 7 7 16 8 1\n6 16 16\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(ScopeClassTypedefSim, AClassTypedefReadInAMethodTakesItsType) {
   const std::string kSrc =
       "class Q #(int W = 4, type T = int);\n"
