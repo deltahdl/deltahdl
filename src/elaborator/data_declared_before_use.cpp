@@ -289,7 +289,9 @@ class UseBeforeDeclaration {
       if (member->kind == ClassMemberKind::kProperty) {
         properties.emplace(member->name, member->loc);
         CollectBareIdents(member->init_expr, uses);
-        CollectBareIdents(member->data_type.written_type_ref, uses);
+        CollectTypeReads(member->data_type, uses);
+        for (const Expr* dim : member->unpacked_dims)
+          CollectBareIdents(dim, uses);
       }
       if (member->kind == ClassMemberKind::kTypedef)
         CollectItemReads(*member->typedef_item, uses);

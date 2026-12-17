@@ -414,7 +414,6 @@ class PackedBoundWalk : public ClassSpecializationWalk {
     const ValueSymbol kNamed = Scopes().SymbolNamedBy(name, *scope);
     if (kNamed.constant != ConstantKind::kParameter ||
         !kNamed.declared_at.IsValid() || kNamed.where == nullptr ||
-        kNamed.where->outer == nullptr ||
         !PrecedesInText(name.range.start, kNamed.declared_at) ||
         !Scopes().Declares(name.text, *kNamed.where->outer)) {
       return scope;

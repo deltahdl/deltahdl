@@ -686,6 +686,34 @@ TEST(DeclaredBeforeUse, TypeOperatorAboveItsOperandInAChecker) {
              "endmodule\n"));
 }
 
+TEST(DeclaredBeforeUse, ClassPropertyDimensionAboveItsParameter) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C;\n"
+      "  logic [P:0] v;\n"
+      "  int a [N];\n"
+      "  localparam P = 3;\n"
+      "  localparam N = 2;\n"
+      "endclass\n"
+      "module t;\n"
+      "  C h;\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(UsedBeforeDeclared(f, "P", 2));
+  EXPECT_TRUE(UsedBeforeDeclared(f, "N", 3));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u) << ErrorsOf(f.diag.Diagnostics());
+  EXPECT_TRUE(
+      ElabOk("class C;\n"
+             "  localparam P = 3;\n"
+             "  localparam N = 2;\n"
+             "  logic [P:0] v;\n"
+             "  int a [N];\n"
+             "endclass\n"
+             "module t;\n"
+             "  C h;\n"
+             "endmodule\n"));
+}
+
 TEST(DeclaredBeforeUse, TypeOperatorAboveItsOperandInAClassSubroutineOrBlock) {
   ElabFixture f;
   ElaborateSrc(

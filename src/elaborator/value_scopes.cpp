@@ -101,9 +101,7 @@ void DeclareParamPorts(const Decl& decl, NameScope& scope) {
     DeclareParameterValue(kName, decl.params[i].second, scope);
     scope.names[kName].is_overridable =
         !decl.localparam_port_names.contains(kName);
-    if (i < decl.param_port_locs.size()) {
-      scope.names[kName].declared_at = decl.param_port_locs[i];
-    }
+    scope.names[kName].declared_at = decl.param_port_locs[i];
   }
 }
 
