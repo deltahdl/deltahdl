@@ -201,6 +201,61 @@ TEST(NameBoundWhereverItStands, AnUndeclaredNetAboveAnImportIsImplicit) {
   }
 }
 
+constexpr std::string_view kPackageSubroutines =
+    "package pk;\n"
+    "  function int f(); return 1; endfunction\n"
+    "  task t(); $display(\"1\"); endtask\n"
+    "  function void v(); $display(\"1\"); endfunction\n"
+    "endpackage\n";
+
+constexpr std::string_view kOwnF = "function int f(); return 2; endfunction";
+
+TEST(CallBoundToItsScopesOwnSubroutine, AboveTheDeclarationInAModule) {
+  struct Call {
+    std::string_view use;
+    std::string_view own;
+  };
+  for (const Call& call :
+       {Call{.use = "initial $display(\"%0d\", f());", .own = kOwnF},
+        Call{.use = "wire [3:0] w; assign w = f(); "
+                    "initial #1 $display(\"%0d\", w);",
+             .own = kOwnF},
+        Call{.use = "reads u(f());", .own = kOwnF},
+        Call{.use = "if (1) begin : g initial $display(\"%0d\", f()); end",
+             .own = kOwnF},
+        Call{.use = "initial t();",
+             .own = "task t(); $display(\"2\"); endtask"},
+        Call{.use = "initial t;", .own = "task t(); $display(\"2\"); endtask"},
+        Call{.use = "initial v;",
+             .own = "function void v(); $display(\"2\"); endfunction"},
+        Call{.use = "initial v();",
+             .own = "function void v(); $display(\"2\"); endfunction"}}) {
+    EXPECT_EQ(RunClean(std::format(
+                  "{}{}module top;\n  import pk::*;\n  {}\n  {}\n"
+                  "endmodule\n",
+                  kChildren, kPackageSubroutines, call.use, call.own)),
+              "2\n");
+  }
+}
+
+TEST(CallBoundToItsScopesOwnSubroutine, AboveTheDeclarationInAGenerateBlock) {
+  EXPECT_EQ(RunClean(std::format("{}module top;\n  import pk::*;\n"
+                                 "  if (1) begin : g\n"
+                                 "    initial $display(\"%0d\", f());\n"
+                                 "    {}\n  end\nendmodule\n",
+                                 kPackageSubroutines, kOwnF)),
+            "2\n");
+}
+
+TEST(CallBoundToItsScopesOwnSubroutine, ElseToTheOneImportedAboveIt) {
+  EXPECT_EQ(RunClean(std::format("{}module top;\n  import pk::*;\n"
+                                 "  initial $display(\"%0d\", f());\n"
+                                 "  if (1) begin : g\n    {}\n  end\n"
+                                 "endmodule\n",
+                                 kPackageSubroutines, kOwnF)),
+            "1\n");
+}
+
 TEST(NameBoundWhereverItStands, InARandomizeOfTheScopeOrOfAnElement) {
   ExpectTheOneFoundOutside(
       {.outer = "int x = 1;",

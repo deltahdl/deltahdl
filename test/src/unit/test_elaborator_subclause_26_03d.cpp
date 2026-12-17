@@ -358,4 +358,11 @@ TEST(DeclarationAfterWildcardClaim, IsReportedAfterAUseOutsideAnExpression) {
   }
 }
 
+TEST(SubroutineCallBinding, ACallAboveTheModulesOwnForeignImport) {
+  ExpectAccepted(
+      "package q; function int abs(int a); return 9; endfunction endpackage\n"
+      "module top; import q::*; initial $display(\"%0d\", abs(-2)); "
+      "import \"DPI-C\" function int abs(int a); endmodule\n");
+}
+
 }  // namespace

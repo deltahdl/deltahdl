@@ -40,6 +40,19 @@ std::unordered_set<std::string_view> ItemTypeNames(
   return types;
 }
 
+std::unordered_set<std::string_view> ItemSubroutineNames(
+    const std::vector<ModuleItem*>& items) {
+  std::unordered_set<std::string_view> subroutines;
+  for (const ModuleItem* item : items) {
+    const bool kSubroutine = item->kind == ModuleItemKind::kFunctionDecl ||
+                             item->kind == ModuleItemKind::kTaskDecl ||
+                             item->kind == ModuleItemKind::kDpiImport;
+    if (kSubroutine && item->method_class.empty())
+      subroutines.insert(item->name);
+  }
+  return subroutines;
+}
+
 bool PackageDeclaresType(const CompilationUnit& unit, std::string_view package,
                          std::string_view name) {
   return std::ranges::any_of(unit.packages, [&](const PackageDecl* pkg) {
@@ -75,6 +88,7 @@ struct ImportRuleCtx {
   std::unordered_map<std::string_view, SourceLoc>& wildcard_claimed;
   std::unordered_set<std::string_view>& seen_decls;
   std::unordered_set<std::string_view>& type_names;
+  std::unordered_set<std::string_view>& subroutines;
   OuterBoundRefs& outer_bound;
   ImportRuleCtx* outer;
   const LateImportCheck* late = nullptr;
@@ -89,6 +103,7 @@ struct NestedImportRuleScope {
   std::unordered_map<std::string_view, SourceLoc> wildcard_claimed;
   std::unordered_set<std::string_view> seen_decls;
   std::unordered_set<std::string_view> type_names;
+  std::unordered_set<std::string_view> subroutines;
   OuterBoundRefs outer_bound;
   ImportRuleCtx ctx;
 
@@ -102,6 +117,7 @@ struct NestedImportRuleScope {
             wildcard_claimed,
             seen_decls,
             type_names,
+            subroutines,
             outer_bound,
             &outer} {
     ctx.generate_depth = outer.generate_depth;
@@ -131,17 +147,6 @@ void TrackImportRuleDecl(ImportRuleCtx& ctx, std::string_view name,
     if (!b.names_a_type) ctx.names_bound_outward.push_back(b.ref);
   }
   ctx.outer_bound.erase(bound);
-}
-
-void TrackImportRuleSubroutineDecl(ImportRuleCtx& ctx, std::string_view name,
-                                   SourceLoc loc) {
-  auto bound = ctx.outer_bound.find(name);
-  if (bound != ctx.outer_bound.end()) {
-    std::erase_if(bound->second, [](const OuterBoundRef& b) {
-      return b.enclosing_scope_depth >= 0;
-    });
-  }
-  TrackImportRuleDecl(ctx, name, loc);
 }
 
 bool ClaimWildcardCandidate(ImportRuleCtx& ctx, const Expr* e) {
@@ -254,6 +259,7 @@ void ProcessImportRuleRef(ImportRuleCtx& ctx, Expr* e) {
   ImportRuleCtx* module = &ctx;
   for (ImportRuleCtx* scope = &ctx; scope != nullptr; scope = scope->outer) {
     module = scope;
+    if (scope->subroutines.contains(name)) return;
     if (scope->seen_decls.count(name)) {
       if (scope->wildcard_claimed.count(name)) {
         NoteOuterBinding(ctx, *scope, e);
@@ -474,11 +480,12 @@ void HandleGenerateBlockImportRules(ImportRuleCtx& outer,
   NestedImportRuleScope scope(outer);
   scope.ctx.generate_depth = outer.generate_depth + 1;
   if (!genvar.empty()) scope.seen_decls.insert(genvar);
+  scope.subroutines = ItemSubroutineNames(items);
   for (const auto* item : items) HandleImportRuleItem(scope.ctx, item);
 }
 
 void HandleSubroutineImportRules(ImportRuleCtx& outer, const ModuleItem* item) {
-  TrackImportRuleSubroutineDecl(outer, item->name, item->loc);
+  TrackImportRuleDecl(outer, item->name, item->loc);
   NestedImportRuleScope scope(outer);
   scope.ctx.is_frame = true;
   scope.seen_decls.insert(item->name);
@@ -653,6 +660,8 @@ void Elaborator::ValidatePackageImportRules(const ModuleDecl* decl) {
 
   std::unordered_set<std::string_view> seen_decls;
   std::unordered_set<std::string_view> type_names;
+  std::unordered_set<std::string_view> subroutines =
+      ItemSubroutineNames(decl->items);
   SeedImportRuleSeenDecls(decl, seen_decls);
   OuterBoundRefs outer_bound;
 
@@ -680,6 +689,7 @@ void Elaborator::ValidatePackageImportRules(const ModuleDecl* decl) {
                     wildcard_claimed_,
                     seen_decls,
                     type_names,
+                    subroutines,
                     outer_bound,
                     nullptr,
                     &kLate};
