@@ -15,9 +15,9 @@ An issue holds one problem: one thing deltahdl gets wrong, or leaves untested, t
 - **An issue of a standard** holds one problem under a rule the standard states. It lists every case of the rule that its fix corrects, each form in each place it can be written ([fixing-a-problem-in-full](fixing-a-problem-in-full.md)), with each forbidden form beside its nearest allowed form, and names the open issues of the rule's other problems.
 - **An issue about deltahdl itself**, such as a coverage gap or a harness defect, holds one defect with one fix.
 
-Two cases that one fix corrects are one problem, even when they were found apart. The only new issue is one that needs a person's decision, and it holds one question; every other problem found is fixed and not filed ([findings-are-fixed-not-filed](findings-are-fixed-not-filed.md)). Issues already open are put right this way:
+Two cases that one fix corrects are one problem, even when they were found apart. A new issue is filed only for a finding made after a push has gone out, and holds that one problem, or for one that needs a person's decision, and holds that one question ([a-finding-goes-in-the-first-push-that-can-take-it](a-finding-goes-in-the-first-push-that-can-take-it.md)). Issues already open are put right this way:
 
-- An open issue found holding two problems is not split, since a split would file an issue. Both are fixed in the push that works it, in commits of their own, and it closes once both are solved. When one of them needs a decision, that one alone moves to an issue of its own labelled `needs decision`, so that the rest can be fixed and closed.
+- An open issue found holding two problems is not split, since both can be fixed without another issue. They are fixed in the push that works it, in commits of their own, and it closes once both are solved. When one of them needs a decision, that one alone moves to an issue of its own labelled `needs decision`, so that the rest can be fixed and closed.
 - Open issues found holding one problem are merged into the lowest-numbered of them, and the others are closed as duplicates of it.
 - The tracker that counts them (#3640 and its like) is adjusted to match.
 

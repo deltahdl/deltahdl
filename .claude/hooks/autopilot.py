@@ -38,10 +38,11 @@ GROUPING = (
     " whose fix edits code deltahdl still runs, or needs new tests that run a design, weighs"
     " heavily; one sharing source or test files with the group is preferred. Let the next group"
     " grow after a clean run and shrink after a red one, and write each group's issues and the"
-    " reason for its size in push_state.md. Every finding is fixed in the same push,"
-    " whatever code its fix goes through, and the push waits for it: none is put off to a later"
-    " push, where it could be lost, and no issue is filed for it. Only a finding that needs a"
-    " person's decision is filed, labelled 'needs decision' with every other label it needs."
+    " reason for its size in push_state.md. A finding made before the push goes out is"
+    " fixed in it, whatever code its fix goes through, with no issue filed, and the push waits for"
+    " it. One made after a push has gone out is filed at once, and its issue goes first in the next"
+    " push, whatever the list shows. One that needs a person's decision is filed whenever it is"
+    " made, labelled 'needs decision' with every other label it needs, and no push takes it."
 )
 PUSHING = (
     "Push the whole group at once, each issue's work in commits of its own naming it with Refs #N,"
@@ -50,8 +51,8 @@ PUSHING = (
     " that run is judged. Close each finished issue once its run is judged clean."
 )
 FINDINGS = (
-    "First fix and push every finding push_state.md still lists, since no issue holds it; leave"
-    " only one filed as 'needs decision'."
+    "First fix and push every finding push_state.md still lists, filed or not; leave only one"
+    " labelled 'needs decision'."
 )
 RECONCILE = (
     "Work each Reconcile issue first, fixing what its reading finds, as the autopilot skill's"

@@ -18,7 +18,7 @@ import filing
     ],
 )
 def test_an_issue_filed_for_a_finding_is_refused(command: str) -> None:
-    assert filing.problems(command) == [filing.REFUSAL]
+    assert filing.refusals(command) == [filing.REFUSAL]
 
 
 @pytest.mark.parametrize(
@@ -33,7 +33,7 @@ def test_an_issue_filed_for_a_finding_is_refused(command: str) -> None:
     ],
 )
 def test_a_decision_or_another_repository_s_issue_is_filed(command: str) -> None:
-    assert not filing.problems(command)
+    assert not filing.refusals(command)
 
 
 @pytest.mark.parametrize(
@@ -45,8 +45,8 @@ def test_a_decision_or_another_repository_s_issue_is_filed(command: str) -> None
     ],
 )
 def test_a_command_that_files_nothing_passes(command: str) -> None:
-    assert not filing.problems(command)
+    assert not filing.refusals(command)
 
 
 def test_a_filing_the_hook_cannot_read_is_refused() -> None:
-    assert filing.problems("gh issue create --title 'A") == [filing.UNREAD]
+    assert filing.refusals("gh issue create --title 'A") == [filing.UNREAD]

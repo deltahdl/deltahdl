@@ -957,7 +957,7 @@ def main() -> None:
     command = (data.get("tool_input") or {}).get("command") or ""
     root = rules.project_dir(data)
     problems = short_sha_problems(command) + local_build_problems(command)
-    problems += filing.problems(command)
+    problems += filing.problems(root, command)
     found, blocks, scoped = change_findings(data, command, root)
     problems += found + write_problems(data, command)
     problems = list(dict.fromkeys(problems))

@@ -38,11 +38,11 @@ standard label names. The pair is what identifies a clause: `§5` alone could
 be Clause 5 of any of them, and the standard label alone cannot place an issue
 within its standard.
 
-**How to apply:** the only issue filed for deltahdl is one that needs a
-decision ([[findings-are-fixed-not-filed]]), so `gh issue create` gets
-`--label "needs decision"` with the two labels above, or with `memories` or
-`hooks`, or alone when none of them fits. When the
-clause has no label yet, such as a clause number past the highest one
+**How to apply:** an issue is filed for deltahdl only when a finding is made
+after a push has gone out or needs a person's decision
+([[a-finding-goes-in-the-first-push-that-can-take-it]]). Pass `gh issue create`
+both `--label` flags above, or `memories` or `hooks`, and add
+`--label "needs decision"` only for the second kind. When the clause has no label yet, such as a clause number past the highest one
 IEEE 1800-2023 has, create it first with `gh label create` and the same form
 of description. When bringing an issue up to date, add whichever of the two is
 missing.

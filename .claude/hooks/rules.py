@@ -35,15 +35,16 @@ raise, a non-zero exit or a report that reaches whoever must act, after at most 
 with backoff; never a swallowed error, a fallback value, a skipped item, or a detour to another \
 command that depends on the same broken thing.
 - One whole group per push, as many issues as it can safely hold, each issue's work in commits of \
-its own naming it with Refs #N. Every finding made so far is fixed in this push too, in commits \
-of its own that name no issue and say what deltahdl did, what the clause requires and what it does \
-now; none is left for a later push. Every group is sized by tracing, whatever its issues' labels, \
-and no subclause or clause label bounds it: beside its first issue and every open issue of the run \
-whose fix goes through code the first issue's fix changes, the run's other open issues join in \
-list order while the group stays cheap and safe, those whose fix changes no code deltahdl runs \
-joining freely and those editing code deltahdl still runs or needing new tests that run a design \
-weighing heavily; it grows after a clean run and shrinks after a red one, and push_state.md \
-records its issues and why.
+its own naming it with Refs #N. Every issue filed for a finding since the last push went out is in \
+this push, and every finding made since work on it began is fixed in it too, in commits of its own \
+that name no issue and say what deltahdl did, what the clause requires and what it does now; none \
+is left for a later push. Every group is sized by tracing, whatever its issues' labels, and no \
+subclause or clause label bounds it: beside its first issue and every open issue of the run whose \
+fix goes through code the first issue's fix changes, the run's other open issues join in list \
+order while the group stays cheap and safe, those whose fix changes no code deltahdl runs joining \
+freely and those editing code deltahdl still runs or needing new tests that run a design weighing \
+heavily; it grows after a clean run and shrinks after a red one, and push_state.md records its \
+issues and why.
 - A commit touching src/, test/src/ or lib/cpp/ cites every clause declared with lrm.py work for \
 it, each shown whole since the last compaction; the commit uses the declaration up, so the next \
 change declares its own. A commit declared with lrm.py work --none carries the line 'No clause: \
@@ -106,10 +107,13 @@ For this issue:
 - One issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix \
 corrects, listing every case that fix corrects. Fix both problems of an issue found holding two, \
 and split off only one that needs a decision; merge one that repeats another open issue.
-- File no issue for a finding: fix it, with its tests, in the same push, whatever code its fix \
-goes through, and never put it off to a later push. The one exception is a finding that needs a \
-person's decision: file it labelled 'needs decision' with every other label it needs, and give it \
-no fix until decided. A gh issue create for deltahdl without that label is refused.
+- A finding made before the push in hand goes out gets no issue: fix it, with its tests, in that \
+push, whatever code its fix goes through. One made after a push has gone out, while its run is \
+awaited or from what the run shows, is filed at once and fixed first in the very next push; a \
+failure the verdict lists is fixed there without an issue. One that needs a person's decision is \
+filed whenever it is made, labelled 'needs decision' with every other label it needs, and gets no \
+fix until decided. While the next push is being worked on, a gh issue create for deltahdl without \
+that label is refused.
 - A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE \
 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an \
 issue about deltahdl itself carries neither. An issue about .claude/memories/ carries the \
@@ -193,7 +197,7 @@ A command now runs in the background:
 - Act on its result only when its notification arrives; never sleep, poll its output file or wait \
 in the foreground.
 - Until then do only read-only work that does not depend on it, such as tracing the next issue, \
-planning its tests and tracing the fixes of findings, or what the user asks.
+planning its tests, and filing findings and tracing their fixes, or what the user asks.
 - Once nothing independent is left, end the turn."""
 
 

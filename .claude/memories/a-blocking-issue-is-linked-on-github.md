@@ -18,4 +18,4 @@ When one issue holds others up, every issue it holds is linked to it with GitHub
 
 The autopilot Stop hook reads these links too. When every issue left in its list is blocked by an open issue labelled 'needs decision' or a skipped label, it lets the turn end with nothing running, so no watcher has to run just to hold the turn open while nothing can be done.
 
-Related: [[findings-are-fixed-not-filed]], [[one-question-at-a-time]].
+Related: [[a-finding-goes-in-the-first-push-that-can-take-it]], [[one-question-at-a-time]].
