@@ -12,6 +12,7 @@
 #include "elaborator/type_eval.h"
 #include "elaborator/type_spelled_by.h"
 #include "parser/ast_class.h"
+#include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
@@ -79,6 +80,52 @@ DataType InPackageScope(const DataType& type, const PackageDecl& package) {
       scoped.scope_name = package.name;
     }
   }
+  return scoped;
+}
+
+static bool PackageDeclaresTypedef(const CompilationUnit& unit,
+                                   std::string_view package,
+                                   std::string_view name) {
+  return std::ranges::any_of(unit.packages, [&](const PackageDecl* pkg) {
+    return pkg->name == package &&
+           std::ranges::any_of(pkg->items, [name](const ModuleItem* item) {
+             return item->kind == ModuleItemKind::kTypedef &&
+                    item->name == name;
+           });
+  });
+}
+
+std::string_view ImportedTypeSource(const std::vector<ModuleItem*>& items,
+                                    std::size_t end, std::string_view name,
+                                    const CompilationUnit& unit) {
+  std::string_view wildcard;
+  for (std::size_t i = 0; i < end; ++i) {
+    const ImportItem& imported = items[i]->import_item;
+    if (items[i]->kind != ModuleItemKind::kImportDecl ||
+        !PackageDeclaresTypedef(unit, imported.package_name, name))
+      continue;
+    if (!imported.is_wildcard) {
+      if (imported.item_name == name) return imported.package_name;
+    } else {
+      wildcard = imported.package_name;
+    }
+  }
+  return wildcard;
+}
+
+DataType InUnitScope(const DataType& type, const CompilationUnit& unit) {
+  DataType scoped = type;
+  if (!IsBareTypeName(type)) return scoped;
+  const bool kDeclared =
+      std::ranges::any_of(unit.cu_items, [&](const ModuleItem* item) {
+        return item->kind == ModuleItemKind::kTypedef &&
+               item->name == type.type_name &&
+               item->typedef_type.kind != DataTypeKind::kImplicit;
+      });
+  scoped.scope_name =
+      kDeclared ? std::string_view("$unit")
+                : ImportedTypeSource(unit.cu_items, unit.cu_items.size(),
+                                     type.type_name, unit);
   return scoped;
 }
 

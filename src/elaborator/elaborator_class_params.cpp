@@ -41,7 +41,23 @@ struct ClassParamRegistration {
   const RtlirModule* module = nullptr;
   const GenBlockPrefixes* scopes = nullptr;
   const TypedefMap* typedefs = nullptr;
+  const ClassParamRegistration* outer = nullptr;
+  const CompilationUnit* unit = nullptr;
 };
+
+static DataType InOuterScopes(const DataType& type,
+                              const ClassParamRegistration& reg) {
+  if (type.kind != DataTypeKind::kNamed || !type.scope_name.empty() ||
+      reg.cls->type_param_names.contains(type.type_name))
+    return type;
+  for (const ClassParamRegistration* outer = reg.outer; outer != nullptr;
+       outer = outer->outer) {
+    if (outer->cls->type_param_names.contains(type.type_name)) return type;
+    DataType scoped = InClassScope(type, *outer->cls, outer->type_scope);
+    if (!scoped.scope_name.empty()) return scoped;
+  }
+  return reg.unit != nullptr ? InUnitScope(type, *reg.unit) : type;
+}
 
 static bool IsNullLiteral(const Expr* e) {
   return e->kind == ExprKind::kIdentifier && e->text == "null";
@@ -128,12 +144,13 @@ static void RegisterOneClassParams(ClassParamRegistration& reg) {
   for (size_t i = 0; i < params.size(); ++i) {
     const auto& [kPname, kPexpr] = params[i];
     if (reg.cls->type_param_names.count(kPname)) continue;
-    RecordClassParam(kPname, kPexpr, types.at(i),
+    RecordClassParam(kPname, kPexpr, InOuterScopes(types.at(i), reg),
                      PortParamDims(*reg.cls, kPname), reg);
   }
   for (const auto* m : reg.cls->members) {
     if (m->kind != ClassMemberKind::kProperty || !m->is_param) continue;
-    DataType type = InClassScope(m->data_type, *reg.cls, reg.type_scope);
+    DataType type = InOuterScopes(
+        InClassScope(m->data_type, *reg.cls, reg.type_scope), reg);
     RecordClassParam(m->name, m->init_expr, type, m->unpacked_dims, reg);
   }
 }
@@ -174,7 +191,9 @@ static void RegisterClassTreeParams(ClassParamRegistration& reg) {
                                   .specparams = reg.specparams,
                                   .module = reg.module,
                                   .scopes = reg.scopes,
-                                  .typedefs = reg.typedefs};
+                                  .typedefs = reg.typedefs,
+                                  .outer = &reg,
+                                  .unit = reg.unit};
     RegisterClassTreeParams(nested);
   }
 }
@@ -204,7 +223,9 @@ void RegisterClassParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
         .specparams = nullptr,
         .module = nullptr,
         .scopes = nullptr,
-        .typedefs = nullptr};
+        .typedefs = nullptr,
+        .outer = nullptr,
+        .unit = unit};
     RegisterClassTreeParams(reg);
   }
 }
@@ -224,7 +245,9 @@ void RegisterModuleClassParams(const ClassDecl* cls,
                              .specparams = &module_scope.specparams,
                              .module = module_scope.module,
                              .scopes = &module_scope.scopes,
-                             .typedefs = &module_scope.typedefs};
+                             .typedefs = &module_scope.typedefs,
+                             .outer = nullptr,
+                             .unit = nullptr};
   RegisterClassTreeParams(reg);
 }
 

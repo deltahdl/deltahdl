@@ -258,45 +258,20 @@ static bool DeclaresName(const std::vector<ModuleItem*>& items,
       items, [name](const ModuleItem* item) { return item->name == name; });
 }
 
-static bool PackageDeclaresTypedef(const CompilationUnit& unit,
-                                   std::string_view package,
-                                   std::string_view name) {
-  return std::ranges::any_of(unit.packages, [&](const PackageDecl* pkg) {
-    return pkg->name == package &&
-           std::ranges::any_of(pkg->items, [name](const ModuleItem* item) {
-             return item->kind == ModuleItemKind::kTypedef &&
-                    item->name == name;
-           });
-  });
-}
-
-static std::string_view ImportedTypeSource(
-    const std::vector<ModuleItem*>& items, size_t end, std::string_view name,
-    const CompilationUnit& unit) {
-  std::string_view wildcard;
-  for (size_t i = 0; i < end; ++i) {
-    const ImportItem& imported = items[i]->import_item;
-    if (items[i]->kind != ModuleItemKind::kImportDecl ||
-        !PackageDeclaresTypedef(unit, imported.package_name, name))
-      continue;
-    if (!imported.is_wildcard) {
-      if (imported.item_name == name) return imported.package_name;
-    } else {
-      wildcard = imported.package_name;
-    }
-  }
-  return wildcard;
+static DataType* NamedTypeOfItem(ModuleItem& item) {
+  if (item.kind == ModuleItemKind::kTypedef) return &item.typedef_type;
+  if (item.kind == ModuleItemKind::kParamDecl) return &item.data_type;
+  return nullptr;
 }
 
 static void QualifyImportedTypedefNames(std::vector<ModuleItem*>& items,
                                         const CompilationUnit& unit) {
   for (size_t i = 0; i < items.size(); ++i) {
-    DataType& type = items[i]->typedef_type;
-    if (items[i]->kind != ModuleItemKind::kTypedef ||
-        type.kind != DataTypeKind::kNamed || !type.scope_name.empty() ||
-        DeclaresName(items, type.type_name))
+    DataType* type = NamedTypeOfItem(*items[i]);
+    if (type == nullptr || type->kind != DataTypeKind::kNamed ||
+        !type->scope_name.empty() || DeclaresName(items, type->type_name))
       continue;
-    type.scope_name = ImportedTypeSource(items, i, type.type_name, unit);
+    type->scope_name = ImportedTypeSource(items, i, type->type_name, unit);
   }
 }
 
@@ -398,6 +373,7 @@ void RegisterBuiltinClassNames(
 }
 
 struct CuScope {
+  const CompilationUnit& unit;
   std::unordered_set<std::string_view>& names;
   TypedefMap& typedefs;
   std::unordered_set<std::string_view>& aggregate_typedefs;
@@ -422,12 +398,12 @@ void ClassifyCuScopeItem(ModuleItem* item, CuScope& scope) {
     if (!item->class_decl->params.empty())
       scope.parameterized_classes.insert(item->class_decl->name);
   } else if (item->kind == ModuleItemKind::kParamDecl) {
-    RegisterUnitParamValue({{},
-                            item->name,
-                            item->init_expr,
-                            item->data_type,
-                            item->unpacked_dims,
-                            scope.param_scope});
+    RegisterUnitParamValue({.scope = {},
+                            .name = item->name,
+                            .value = item->init_expr,
+                            .type = InUnitScope(item->data_type, scope.unit),
+                            .dims = item->unpacked_dims,
+                            .values = scope.param_scope});
     if (!IsConstantExpr(item->init_expr, scope.param_scope)) {
       scope.diag.Error(item->loc,
                        std::format("localparam '{}' initializer is not a "
@@ -672,14 +648,15 @@ void Elaborator::RegisterCuScopeItems() {
 }
 
 void Elaborator::RegisterUnitScopeNames() {
-  CuScope cu_scope{cu_scope_names_,
-                   typedefs_,
-                   aggregate_typedef_names_,
-                   class_names_,
-                   parameterized_class_names_,
-                   cu_param_scope_,
-                   diag_,
-                   arena_};
+  CuScope cu_scope{.unit = *unit_,
+                   .names = cu_scope_names_,
+                   .typedefs = typedefs_,
+                   .aggregate_typedefs = aggregate_typedef_names_,
+                   .class_names = class_names_,
+                   .parameterized_classes = parameterized_class_names_,
+                   .param_scope = cu_param_scope_,
+                   .diag = diag_,
+                   .arena = arena_};
   QualifyUnitImportedTypedefs(unit_);
   RegisterPackageTypedefs(unit_, typedefs_, td_array_dims_, arena_);
   RegisterPackageNettypes(

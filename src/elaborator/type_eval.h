@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -18,6 +19,7 @@ enum class DataTypeKind : uint8_t;
 class Arena;
 struct PackageDecl;
 struct ClassDecl;
+struct CompilationUnit;
 struct ModuleItem;
 
 using TypedefMap = std::unordered_map<std::string_view, DataType>;
@@ -113,6 +115,12 @@ void RecordTypedef(TypedefMap& typedefs, std::string_view name,
                    const DataType& type);
 
 DataType InPackageScope(const DataType& type, const PackageDecl& package);
+
+std::string_view ImportedTypeSource(const std::vector<ModuleItem*>& items,
+                                    std::size_t end, std::string_view name,
+                                    const CompilationUnit& unit);
+
+DataType InUnitScope(const DataType& type, const CompilationUnit& unit);
 
 DataType InClassScope(const DataType& type, const ClassDecl& cls);
 
