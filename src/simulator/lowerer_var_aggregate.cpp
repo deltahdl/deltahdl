@@ -8,6 +8,7 @@
 #include "elaborator/rtlir_element_shape.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
+#include "simulator/eval_function_args_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/gen_block_const_frame.h"
 #include "simulator/lowerer.h"
@@ -61,15 +62,23 @@ static void ApplyElementShape(QueueObject* q,
   q->element_inner_dims = InnerDimsOf(element);
 }
 
+static uint32_t FixedElementCount(const ArrayInfo& info) {
+  if (info.dim_sizes.empty()) return info.size;
+  uint32_t count = 1;
+  for (uint32_t size : info.dim_sizes) count *= size;
+  return count;
+}
+
 static void CreateFixedElementQueues(std::string_view name,
                                      const RtlirVariable& var, SimContext& ctx,
                                      Arena& arena) {
   ArrayInfo* info = ctx.FindArrayInfo(name);
   if (info == nullptr) return;
   info->elements_are_queues = true;
-  for (uint32_t i = 0; i < info->size; ++i) {
-    auto* key = arena.Create<std::string>(std::string(name) + "[" +
-                                          std::to_string(info->lo + i) + "]");
+  const uint32_t kCount = FixedElementCount(*info);
+  for (uint32_t i = 0; i < kCount; ++i) {
+    auto* key = arena.Create<std::string>(std::string(name) +
+                                          ArrayElementSuffixAt(*info, i));
     QueueObject* q = ctx.CreateQueue(*key, var.width, -1, var.is_4state);
     q->is_signed = var.is_signed;
     q->holds_class_handles = !var.class_type_name.empty();

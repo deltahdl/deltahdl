@@ -221,10 +221,29 @@ void AppendItem(QueueObject* q, const Expr* item, SimContext& ctx,
 }
 
 QueueObject* OfFixedElement(const Expr* sel, SimContext& ctx, Arena& arena) {
-  Logic4Vec idx = EvalExpr(sel->index, ctx, arena);
-  if (HasUnknownBits(idx)) return nullptr;
-  return ctx.FindQueue(std::string(sel->base->text) + "[" +
-                       std::to_string(idx.ToUint64()) + "]");
+  std::string suffix;
+  const Expr* at = sel;
+  for (; at->kind == ExprKind::kSelect; at = at->base) {
+    Logic4Vec idx = EvalExpr(at->index, ctx, arena);
+    if (HasUnknownBits(idx)) return nullptr;
+    suffix.insert(0, "[" + std::to_string(idx.ToUint64()) + "]");
+  }
+  return ctx.FindQueue(std::string(at->text) + suffix);
+}
+
+static bool SelectsFixedElementQueue(const Expr* sel, SimContext& ctx) {
+  size_t depth = 0;
+  const Expr* root = sel;
+  for (; root->kind == ExprKind::kSelect; root = root->base) {
+    if (root->base == nullptr || root->index == nullptr ||
+        root->index_end != nullptr)
+      return false;
+    ++depth;
+  }
+  if (root->kind != ExprKind::kIdentifier) return false;
+  const ArrayInfo* info = ctx.FindArrayInfo(root->text);
+  return info != nullptr && info->elements_are_queues &&
+         depth == std::max<size_t>(info->dim_sizes.size(), 1);
 }
 
 bool IsKeyedPattern(const Expr* item) {
@@ -517,11 +536,8 @@ QueueObject* ElementQueueOfSelect(const Expr* sel, SimContext& ctx,
       aa != nullptr && aa->elements_are_queues) {
     return OfAssocElement(aa, sel, ctx, arena, allocate);
   }
-  if (sel->base->kind == ExprKind::kIdentifier) {
-    const ArrayInfo* info = ctx.FindArrayInfo(sel->base->text);
-    if (info != nullptr && info->elements_are_queues)
-      return OfFixedElement(sel, ctx, arena);
-  }
+  if (SelectsFixedElementQueue(sel, ctx))
+    return OfFixedElement(sel, ctx, arena);
   QueueObject* outer =
       allocate ? FindWrittenQueueOfBase(sel->base, ctx, arena, nullptr)
                : FindQueueOfBase(sel->base, ctx, arena);
@@ -551,12 +567,81 @@ bool SelectsElementQueue(const Expr* sel, SimContext& ctx, Arena& arena) {
   }
   if (const AssocArrayObject* aa = FindAssocArrayOfBase(sel->base, ctx, arena))
     return aa->elements_are_queues;
-  if (sel->base->kind == ExprKind::kIdentifier) {
-    const ArrayInfo* info = ctx.FindArrayInfo(sel->base->text);
-    if (info != nullptr) return info->elements_are_queues;
-  }
+  if (SelectsFixedElementQueue(sel, ctx)) return true;
+  if (sel->base->kind == ExprKind::kIdentifier &&
+      ctx.FindArrayInfo(sel->base->text) != nullptr)
+    return false;
   const QueueObject* outer = FindQueueOfBase(sel->base, ctx, arena);
   return outer != nullptr && outer->elements_are_queues;
+}
+
+namespace {
+struct ElementQueueSubarray {
+  std::string prefix;
+  ArrayInfo rest;
+  bool valid = true;
+};
+}  // namespace
+
+static bool ElementQueueSubarrayOf(const Expr* e, SimContext& ctx, Arena& arena,
+                                   ElementQueueSubarray& out) {
+  std::vector<const Expr*> indices;
+  const Expr* root = e;
+  for (; root->kind == ExprKind::kSelect; root = root->base) {
+    if (root->index == nullptr || root->index_end != nullptr) return false;
+    indices.push_back(root->index);
+  }
+  if (root->kind != ExprKind::kIdentifier || indices.empty()) return false;
+  const ArrayInfo* info = ctx.FindArrayInfo(root->text);
+  if (info == nullptr || !info->elements_are_queues ||
+      indices.size() >= info->dim_sizes.size())
+    return false;
+  out.prefix = std::string(root->text);
+  for (auto it = indices.rbegin(); it != indices.rend(); ++it) {
+    const Logic4Vec kIndex = EvalExpr(*it, ctx, arena);
+    out.valid = out.valid && !HasUnknownBits(kIndex);
+    out.prefix += "[" + std::to_string(kIndex.ToUint64()) + "]";
+  }
+  const auto kDepth = static_cast<std::ptrdiff_t>(indices.size());
+  out.rest.dim_sizes.assign(info->dim_sizes.begin() + kDepth,
+                            info->dim_sizes.end());
+  out.rest.dim_los.assign(info->dim_los.begin() + kDepth, info->dim_los.end());
+  out.rest.dim_descending.assign(info->dim_descending.begin() + kDepth,
+                                 info->dim_descending.end());
+  return true;
+}
+
+static uint32_t SubarrayElementCount(const ArrayInfo& rest) {
+  uint32_t count = 1;
+  for (uint32_t size : rest.dim_sizes) count *= size;
+  return count;
+}
+
+static const QueueObject* SubarraySourceQueue(const ElementQueueSubarray& src,
+                                              uint32_t k, SimContext& ctx) {
+  return src.valid
+             ? ctx.FindQueue(src.prefix + ArrayElementSuffixAt(src.rest, k))
+             : nullptr;
+}
+
+bool TryElementQueueSubarrayAssign(const Stmt* stmt, SimContext& ctx,
+                                   Arena& arena) {
+  ElementQueueSubarray dst;
+  ElementQueueSubarray src;
+  if (!ElementQueueSubarrayOf(stmt->lhs, ctx, arena, dst) ||
+      !ElementQueueSubarrayOf(stmt->rhs, ctx, arena, src))
+    return false;
+  const uint32_t kCount = SubarrayElementCount(dst.rest);
+  for (uint32_t k = 0; dst.valid && k < kCount; ++k) {
+    QueueObject* to =
+        ctx.FindQueue(dst.prefix + ArrayElementSuffixAt(dst.rest, k));
+    if (to == nullptr) return true;
+    const QueueObject* from = SubarraySourceQueue(src, k, ctx);
+    ReplaceQueueContents(
+        to, from != nullptr ? *from : *NewElementQueue(ShapeOf(*to), arena),
+        arena);
+  }
+  return true;
 }
 
 bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,

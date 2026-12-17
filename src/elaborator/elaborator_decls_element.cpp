@@ -22,11 +22,11 @@ namespace delta {
 static uint32_t ElementQueueLevels(
     const ModuleItem* item,
     const std::unordered_map<std::string_view, std::vector<Expr*>>&
-        td_array_dims) {
+        td_array_dims,
+    size_t first) {
   const std::vector<Expr*>& dims = item->unpacked_dims;
-  if (dims.size() >= 2) return QueueLevelsFrom(dims, 1);
-  if (dims.size() != 1 || item->data_type.kind != DataTypeKind::kNamed)
-    return 0;
+  if (first < dims.size()) return QueueLevelsFrom(dims, first);
+  if (dims.empty() || item->data_type.kind != DataTypeKind::kNamed) return 0;
   auto it = td_array_dims.find(item->data_type.type_name);
   return it == td_array_dims.end() ? 0 : QueueLevelsFrom(it->second, 0);
 }
@@ -46,6 +46,12 @@ static std::optional<RtlirFixedDim> FixedDimOf(const Expr* dim,
   return RtlirFixedDim{static_cast<uint32_t>(*size), 0, false};
 }
 
+size_t LeadingFixedDims(const std::vector<Expr*>& dims, const ScopeMap& scope) {
+  size_t count = 0;
+  while (count < dims.size() && FixedDimOf(dims[count], scope)) ++count;
+  return count;
+}
+
 static void RecordFixedElementArray(const ModuleItem* item,
                                     const ScopeMap& scope, bool first_is_assoc,
                                     RtlirElementShape& shape) {
@@ -53,8 +59,11 @@ static void RecordFixedElementArray(const ModuleItem* item,
   if (dims.size() < 2) return;
   size_t first_fixed = 1;
   if (dims[0] != nullptr && !IsQueueDim(dims[0]) && !first_is_assoc) {
-    if (dims[1] != nullptr && !IsQueueDim(dims[1])) return;
-    first_fixed = 2;
+    const size_t kLead = std::max<size_t>(LeadingFixedDims(dims, scope), 1);
+    if (kLead >= dims.size() ||
+        (dims[kLead] != nullptr && !IsQueueDim(dims[kLead])))
+      return;
+    first_fixed = kLead + 1;
   }
   if (first_fixed >= dims.size()) return;
   std::vector<RtlirFixedDim> fixed;
@@ -76,7 +85,9 @@ void ElaborateUnpackedDims(
     const UnpackedDimContext& ctx, RtlirVariable& var) {
   ComputeUnpackedDims(item->unpacked_dims, var, ctx);
   InferDynArraySize(item->unpacked_dims, item->init_expr, var);
-  const uint32_t kQueueLevels = ElementQueueLevels(item, td_array_dims);
+  const uint32_t kQueueLevels = ElementQueueLevels(
+      item, td_array_dims,
+      std::max<size_t>(LeadingFixedDims(item->unpacked_dims, ctx.scope), 1));
   var.elements_are_queues = kQueueLevels > 0;
   var.element.nested_queue_levels = kQueueLevels > 0 ? kQueueLevels - 1 : 0;
   RecordFixedElementArray(item, ctx.scope, var.is_assoc, var.element);

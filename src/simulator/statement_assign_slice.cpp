@@ -10,6 +10,7 @@
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
+#include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_array_internal.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/evaluation.h"
@@ -249,6 +250,7 @@ static bool TrySubarrayAggregateAssign(const Stmt* stmt, SimContext& ctx,
 }
 
 bool TrySubarrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
+  if (TryElementQueueSubarrayAssign(stmt, ctx, arena)) return true;
   if (TrySubarrayAggregateAssign(stmt, ctx, arena)) return true;
   if (TryFixedSubarrayAssign(stmt, ctx, arena)) return true;
   if (!IsCompoundSelect(stmt->lhs) || !IsCompoundSelect(stmt->rhs))

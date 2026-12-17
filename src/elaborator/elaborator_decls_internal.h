@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <unordered_map>
@@ -55,6 +56,8 @@ void ComputeUnpackedDims(const std::vector<Expr*>& dims, RtlirVariable& var,
                          const UnpackedDimContext& ctx);
 void InferDynArraySize(const std::vector<Expr*>& dims, const Expr* init,
                        RtlirVariable& var);
+
+size_t LeadingFixedDims(const std::vector<Expr*>& dims, const ScopeMap& scope);
 
 void ElaborateUnpackedDims(
     const ModuleItem* item,

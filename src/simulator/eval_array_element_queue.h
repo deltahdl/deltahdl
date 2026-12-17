@@ -44,6 +44,9 @@ void BindElementQueueIterator(const QueueObject& outer, size_t pos,
 bool FillQueueOfQueues(QueueObject* q, const Expr* pattern, SimContext& ctx,
                        Arena& arena);
 
+bool TryElementQueueSubarrayAssign(const Stmt* stmt, SimContext& ctx,
+                                   Arena& arena);
+
 bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,
                                 SimContext& ctx, Arena& arena);
 

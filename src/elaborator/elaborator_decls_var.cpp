@@ -229,6 +229,14 @@ void Elaborator::TrackVarArrayInfo(
   }
   if (info.dim_sizes.size() == item->unpacked_dims.size()) {
     var.unpacked_dim_sizes = info.dim_sizes;
+    return;
+  }
+  const size_t kLead = LeadingFixedDims(item->unpacked_dims, scope);
+  if (var.elements_are_queues && kLead >= 2) {
+    var.unpacked_dim_sizes.assign(
+        info.dim_sizes.begin(),
+        info.dim_sizes.begin() + static_cast<std::ptrdiff_t>(kLead));
+    var.unpacked_dims.resize(kLead);
   }
 }
 
