@@ -240,14 +240,7 @@ static void CollectTagWriteback(const FunctionArg& formal, const Expr* actual,
 
 static void ReplaceElementQueue(const QueueElementWriteback& write,
                                 SimContext& ctx, Arena& arena) {
-  QueueObject* dst = ctx.FindQueue(write.target);
-  dst->elements.clear();
-  dst->elements.reserve(write.source->elements.size());
-  for (const Logic4Vec& value : write.source->elements)
-    dst->elements.push_back(OwnRhsWords(value, arena));
-  dst->AssignFreshIds();
-  dst->element_queues.clear();
-  if (dst->elements_are_queues) CopyElementQueues(*write.source, dst, arena);
+  ReplaceQueueContents(ctx.FindQueue(write.target), *write.source, arena);
   NotifyOwningVar(ctx, write.target);
 }
 

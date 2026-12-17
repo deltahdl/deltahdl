@@ -375,6 +375,38 @@ static void CopyResizableSourceToArray(std::string_view dst_name,
   }
 }
 
+namespace {
+struct ElementQueueSource {
+  std::string_view name;
+  const ArrayInfo* info;
+  const QueueObject* queue;
+};
+}  // namespace
+
+static const QueueObject* SourceElementQueue(const ElementQueueSource& src,
+                                             uint32_t k, SimContext& ctx) {
+  if (src.queue != nullptr)
+    return ElementQueueOrDefault(*src.queue, k, ctx.GetArena());
+  return ctx.FindQueue(std::string(src.name) +
+                       ArrayElementSuffixAt(*src.info, k));
+}
+
+static void CopyIntoElementQueues(std::string_view dst_name,
+                                  const ArrayInfo& dst,
+                                  const ElementQueueSource& src,
+                                  SimContext& ctx) {
+  if (dst_name == src.name) return;
+  const uint32_t kCount = ArrayElementCount(dst);
+  for (uint32_t k = 0; k < kCount; ++k) {
+    const std::string kTarget =
+        std::string(dst_name) + ArrayElementSuffixAt(dst, k);
+    QueueObject* to = ctx.FindQueue(kTarget);
+    ReplaceQueueContents(to, *SourceElementQueue(src, k, ctx), ctx.GetArena());
+    ++to->generation;
+    NotifyOwningVar(ctx, kTarget);
+  }
+}
+
 static bool TryArrayIdentifierCopy(const Stmt* stmt, SimContext& ctx,
                                    bool* handled) {
   *handled = false;
@@ -394,6 +426,14 @@ static bool TryArrayIdentifierCopy(const Stmt* stmt, SimContext& ctx,
     ctx.GetDiag().Error(stmt->range.start,
                         "array size mismatch in assignment to fixed-size array",
                         Subclause("7.6"));
+    return true;
+  }
+  if (dst->elements_are_queues) {
+    CopyIntoElementQueues(
+        stmt->lhs->text, *dst,
+        ElementQueueSource{
+            .name = stmt->rhs->text, .info = src, .queue = src_q},
+        ctx);
     return true;
   }
   if (src_resizable) {

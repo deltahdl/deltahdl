@@ -629,4 +629,51 @@ TEST(ArrayAssignmentSim,
                                    kNetArrayDrives, "11 22 11 22 zz 11\n");
 }
 
+TEST(ArrayAssignmentSim, FixedArrayOfVariableSizeArraysCopiesEachElement) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef int q_t [$];\n"
+          "  int x [3][$], y [3][$];\n"
+          "  int d [2][], e [2][];\n"
+          "  int w [2][$][$], v [2][$][$];\n"
+          "  int r [1:2][$], s [2:1][$];\n"
+          "  q_t tx [2], ty [2];\n"
+          "  int z [2][$], qq [$][$], q2 [$][$], dd [][$];\n"
+          "  initial begin\n"
+          "    x[2].push_back(9); x[2].push_back(8); x[1].push_back(4);\n"
+          "    y[0].push_back(5);\n"
+          "    y = x;\n"
+          "    x[2][0] = 1;\n"
+          "    d[1] = new[2]; d[1][1] = 7;\n"
+          "    e = d;\n"
+          "    d[1][1] = 3;\n"
+          "    w[1].push_back('{3, 4});\n"
+          "    v = w;\n"
+          "    w[1][0][1] = 6;\n"
+          "    r[1].push_back(11);\n"
+          "    s = r;\n"
+          "    tx[1].push_back(12);\n"
+          "    ty = tx;\n"
+          "    qq.push_back('{21, 22}); qq.push_back('{23});\n"
+          "    z = qq;\n"
+          "    q2 = x;\n"
+          "    dd = x;\n"
+          "    x[1][0] = 2;\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", y[0].size(), y[1][0], "
+          "y[2].size(), y[2][0], y[2][1]);\n"
+          "    $display(\"%0d %0d %0d\", e[0].size(), e[1].size(), e[1][1]);\n"
+          "    $display(\"%0d %0d %0d\", v[0].size(), v[1].size(), "
+          "v[1][0][1]);\n"
+          "    $display(\"%0d %0d %0d\", s[1].size(), s[2][0], ty[1][0]);\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", z[0][1], z[1][0], "
+          "q2.size(), q2[1][0], q2[2][1], dd.size(), dd[1][0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "0 4 2 9 8\n0 2 7\n0 1 4\n0 11 12\n22 23 3 4 8 3 4\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

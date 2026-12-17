@@ -20,6 +20,7 @@
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_internal.h"
+#include "simulator/eval_function_args_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/pattern_type_key.h"
 #include "simulator/sim_context.h"
@@ -335,6 +336,25 @@ void CopyElementQueues(const QueueObject& src, QueueObject* dst, Arena& arena) {
   }
 }
 
+void ReplaceQueueContents(QueueObject* dst, const QueueObject& src,
+                          Arena& arena) {
+  dst->elements.clear();
+  dst->elements.reserve(src.elements.size());
+  for (const Logic4Vec& value : src.elements)
+    dst->elements.push_back(OwnRhsWords(value, arena));
+  dst->AssignFreshIds();
+  dst->element_queues.clear();
+  if (dst->elements_are_queues) CopyElementQueues(src, dst, arena);
+}
+
+static void InstallElementCopies(QueueObject* q,
+                                 const std::vector<QueueObject*>& copies,
+                                 Arena& arena) {
+  ResetToPlaceholders(q, copies.size(), arena);
+  for (size_t i = 0; i < copies.size(); ++i)
+    q->element_queues[q->ElementQueueKeyAt(i)] = copies[i];
+}
+
 struct SubarraySource {
   const ArrayInfo& info;
   SimContext& ctx;
@@ -388,9 +408,7 @@ static bool FillQueueFromLocatorRows(QueueObject* q, const Expr* rhs,
     copies.push_back(CopySubarray(SubarraySource{*rows.info, ctx, arena},
                                   subarray, 1, shape));
   }
-  ResetToPlaceholders(q, copies.size(), arena);
-  for (size_t i = 0; i < copies.size(); ++i)
-    q->element_queues[q->ElementQueueKeyAt(i)] = copies[i];
+  InstallElementCopies(q, copies, arena);
   return true;
 }
 
@@ -406,9 +424,24 @@ static bool FillQueueFromQueueOfQueues(QueueObject* q, const Expr* rhs,
   for (size_t i = 0; i < src->elements.size(); ++i)
     copies.push_back(
         CopyElementQueue(ElementQueueAt(*src, i), ShapeOf(*q), arena));
-  ResetToPlaceholders(q, copies.size(), arena);
-  for (size_t i = 0; i < copies.size(); ++i)
-    q->element_queues[q->ElementQueueKeyAt(i)] = copies[i];
+  InstallElementCopies(q, copies, arena);
+  return true;
+}
+
+static bool FillQueueFromFixedElementQueues(QueueObject* q, const Expr* rhs,
+                                            SimContext& ctx, Arena& arena) {
+  if (rhs->kind != ExprKind::kIdentifier) return false;
+  const ArrayInfo* info = ctx.FindArrayInfo(rhs->text);
+  if (info == nullptr || !info->elements_are_queues) return false;
+  const uint32_t kCount = ArrayElementCount(*info);
+  std::vector<QueueObject*> copies;
+  copies.reserve(kCount);
+  for (uint32_t k = 0; k < kCount; ++k) {
+    copies.push_back(CopyElementQueue(
+        ctx.FindQueue(std::string(rhs->text) + ArrayElementSuffixAt(*info, k)),
+        ShapeOf(*q), arena));
+  }
+  InstallElementCopies(q, copies, arena);
   return true;
 }
 
@@ -437,9 +470,7 @@ static bool FillQueueFromConcatenation(QueueObject* q, const Expr* rhs,
     }
     copies.push_back(ElementQueueFromItem(q, item, ctx, arena));
   }
-  ResetToPlaceholders(q, copies.size(), arena);
-  for (size_t i = 0; i < copies.size(); ++i)
-    q->element_queues[q->ElementQueueKeyAt(i)] = copies[i];
+  InstallElementCopies(q, copies, arena);
   return true;
 }
 
@@ -462,6 +493,7 @@ bool FillQueueOfQueues(QueueObject* q, const Expr* pattern, SimContext& ctx,
   if (!q->elements_are_queues) return false;
   if (FillQueueFromLocatorRows(q, pattern, ctx, arena)) return true;
   if (FillQueueFromQueueOfQueues(q, pattern, ctx, arena)) return true;
+  if (FillQueueFromFixedElementQueues(q, pattern, ctx, arena)) return true;
   if (FillQueueFromConcatenation(q, pattern, ctx, arena)) return true;
   if (pattern->kind != ExprKind::kAssignmentPattern ||
       !pattern->pattern_keys.empty() || pattern->repeat_count != nullptr)

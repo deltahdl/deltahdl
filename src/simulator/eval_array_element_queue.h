@@ -34,6 +34,9 @@ const QueueObject* ElementQueueOrDefault(const QueueObject& outer, size_t pos,
 
 void CopyElementQueues(const QueueObject& src, QueueObject* dst, Arena& arena);
 
+void ReplaceQueueContents(QueueObject* dst, const QueueObject& src,
+                          Arena& arena);
+
 void BindElementQueueIterator(const QueueObject& outer, size_t pos,
                               std::string_view iter_name, SimContext& ctx,
                               Arena& arena);
