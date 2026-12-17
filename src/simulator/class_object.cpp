@@ -197,6 +197,7 @@ static AssocArrayObject* CopyAssocArray(const AssocArrayObject* src,
   dst->is_index_signed = src->is_index_signed;
   dst->index_class = src->index_class;
   dst->index_type_name = src->index_type_name;
+  dst->elem_class = src->elem_class;
   dst->element_shape = src->element_shape;
   dst->has_default = src->has_default;
   if (src->has_default)

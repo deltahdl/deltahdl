@@ -765,4 +765,31 @@ TEST(ClassAssignRenameSim,
   LowerRunAndCheck(f, design, {{"r1", 1u}, {"r2", 100u}});
 }
 
+TEST(ClassAssignRenameSim, ShallowCopyKeepsTheClassOfAnAssociativeHandleArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class D;\n"
+                 "    int v;\n"
+                 "    function int twice(); return 2 * v; endfunction\n"
+                 "  endclass\n"
+                 "  class C;\n"
+                 "    D m [int];\n"
+                 "  endclass\n"
+                 "  C a, b;\n"
+                 "  D d;\n"
+                 "  initial begin\n"
+                 "    a = new; d = new; d.v = 21;\n"
+                 "    a.m[1] = d;\n"
+                 "    b = new a;\n"
+                 "    d.v = 23;\n"
+                 "    $display(\"%0d %0d %0d\", b.m[1].v, b.m[1].twice(), "
+                 "b.m.num());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "23 46 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
