@@ -49,11 +49,29 @@ static std::string_view QualifiedClassKey(const PackageDecl* pkg,
   return *key;
 }
 
+static void AliasNestedClassKeys(std::string_view key,
+                                 const ClassTypeInfo* outer, SimContext& ctx,
+                                 Arena& arena) {
+  for (const auto* member : outer->decl->members) {
+    if (member->kind != ClassMemberKind::kClassDecl ||
+        member->nested_class == nullptr)
+      continue;
+    const std::string kName(member->nested_class->name);
+    ClassTypeInfo* nested =
+        ctx.FindClassType(std::string(outer->name) + "::" + kName);
+    auto* nested_key =
+        arena.Create<std::string>(std::string(key) + "::" + kName);
+    ctx.RegisterClassType(*nested_key, nested);
+    AliasNestedClassKeys(*nested_key, nested, ctx, arena);
+  }
+}
+
 void Lowerer::LowerPackageClass(const PackageDecl* pkg, const ClassDecl* cls) {
   std::string_view key = QualifiedClassKey(pkg, cls, arena_);
   if (ctx_.FindClassType(key)) return;
   LowerClassDecl(cls, pkg->items);
   ctx_.RegisterClassType(key, ctx_.FindClassType(cls->name));
+  AliasNestedClassKeys(key, ctx_.FindClassType(key), ctx_, arena_);
   AliasExportedClassKeys(pkg, cls);
 }
 

@@ -576,4 +576,42 @@ TEST(ClassScopeResolutionSim,
       "'{9, 5} '{OFF, ON} '{'{0, 0}, '{3, 0}} '{4, 2} OFF\n");
 }
 
+TEST(ClassScopeResolutionSim,
+     ANestedClassOfAPackageIsReachedPastAModuleClassOfTheSameName) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  class O;\n"
+          "    class I;\n"
+          "      static int sc = 7;\n"
+          "      static int ia [3] = '{7, 8, 9};\n"
+          "      class J;\n"
+          "        static int jx = 1;\n"
+          "      endclass\n"
+          "    endclass\n"
+          "  endclass\n"
+          "endpackage\n"
+          "module t;\n"
+          "  class O;\n"
+          "    class I;\n"
+          "      static int na [2] = '{1, 2};\n"
+          "      static int sc = 5;\n"
+          "    endclass\n"
+          "  endclass\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d %0d\", p::O::I::sc, p::O::I::ia[1],\n"
+          "             $size(p::O::I::ia), p::O::I::J::jx);\n"
+          "    p::O::I::sc = 3;\n"
+          "    p::O::I::ia[2] = 6;\n"
+          "    p::O::I::J::jx = 2;\n"
+          "    $display(\"%0d %p %0d\", p::O::I::sc, p::O::I::ia,\n"
+          "             p::O::I::J::jx);\n"
+          "    $display(\"%0d %0d\", O::I::sc, O::I::na[1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "7 8 3 1\n3 '{7, 8, 6} 2\n5 2\n");
+}
+
 }  // namespace

@@ -73,15 +73,10 @@ const ClassTypeInfo* PackageQualifiedClassOf(const Expr* expr, SimContext& ctx,
     return nullptr;
   }
   const Expr* scope = expr->lhs;
-  if (scope == nullptr || scope->kind != ExprKind::kMemberAccess ||
-      !scope->is_scope_resolution || scope->lhs == nullptr ||
-      scope->rhs == nullptr || scope->lhs->kind != ExprKind::kIdentifier ||
-      scope->rhs->kind != ExprKind::kIdentifier) {
+  if (scope == nullptr || scope->kind != ExprKind::kMemberAccess)
     return nullptr;
-  }
-  std::string key =
-      std::string(scope->lhs->text) + "::" + std::string(scope->rhs->text);
-  const ClassTypeInfo* cls = ctx.FindClassType(key);
+  const ClassTypeInfo* cls =
+      ctx.FindClassType(ScopedClassKey(scope, ctx.GetArena()));
   if (cls != nullptr) member = expr->rhs->text;
   return cls;
 }

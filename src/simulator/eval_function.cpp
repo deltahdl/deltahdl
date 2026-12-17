@@ -262,9 +262,10 @@ std::string_view ScopedClassKey(const Expr* scope, Arena& arena) {
   if (scope->kind == ExprKind::kIdentifier) return scope->text;
   if (scope->kind != ExprKind::kMemberAccess || !scope->is_scope_resolution)
     return {};
-  if (!scope->lhs || scope->lhs->kind != ExprKind::kIdentifier) return {};
   if (!scope->rhs || scope->rhs->kind != ExprKind::kIdentifier) return {};
-  auto* key = arena.Create<std::string>(std::string(scope->lhs->text) +
+  const std::string_view kOuter = ScopedClassKey(scope->lhs, arena);
+  if (kOuter.empty()) return {};
+  auto* key = arena.Create<std::string>(std::string(kOuter) +
                                         "::" + std::string(scope->rhs->text));
   return *key;
 }
