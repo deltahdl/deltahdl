@@ -12,6 +12,7 @@
 #include "simulator/class_object.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_callee_declaration.h"
+#include "simulator/eval_class_array.h"
 #include "simulator/eval_function_args_scoped.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
@@ -335,13 +336,18 @@ static const EnumTypeInfo* EnumTypeOfName(const Expr* e, SimContext& ctx) {
   return EnumTypeOfLiteral(e->text, cls, ctx);
 }
 
+static const EnumTypeInfo* EnumTypeInClass(const ClassTypeInfo* cls,
+                                           std::string_view member,
+                                           SimContext& ctx) {
+  if (const auto* info = EnumTypeOfClassMember(cls, member, ctx)) return info;
+  return EnumTypeOfLiteral(member, cls, ctx);
+}
+
 static const EnumTypeInfo* EnumTypeOfScopedName(std::string_view scope,
                                                 std::string_view member,
                                                 SimContext& ctx) {
-  if (const ClassTypeInfo* cls = ctx.FindClassType(scope)) {
-    if (const auto* info = EnumTypeOfClassMember(cls, member, ctx)) return info;
-    return EnumTypeOfLiteral(member, cls, ctx);
-  }
+  if (const ClassTypeInfo* cls = ctx.FindClassType(scope))
+    return EnumTypeInClass(cls, member, ctx);
   std::string key = std::string(scope) + "." + std::string(member);
   if (const auto* info = ctx.EnumTypeOfVariable(key)) return info;
   return ctx.FindEnumTypeDeclaringMember(member, scope);
@@ -382,7 +388,10 @@ static const EnumTypeInfo* EnumTypeOfMemberAccess(const Expr* e,
     return ctx.GetStorageEnumType(
         ctx.FindVariable(HierarchicalReferenceName(e)));
   }
-  if (e->lhs->kind != ExprKind::kIdentifier) return nullptr;
+  if (e->lhs->kind != ExprKind::kIdentifier) {
+    return EnumTypeInClass(ClassOfScopePrefix(e->lhs, ctx, arena), e->rhs->text,
+                           ctx);
+  }
   return EnumTypeOfScopedName(e->lhs->text, e->rhs->text, ctx);
 }
 

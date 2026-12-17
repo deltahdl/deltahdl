@@ -614,4 +614,39 @@ TEST(ClassScopeResolutionSim,
       "7 8 3 1\n3 '{7, 8, 6} 2\n5 2\n");
 }
 
+TEST(ClassScopeResolutionSim,
+     AnEnumPropertyReachedThroughAPackageOrAnEnclosingClassTakesItsMethods) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  typedef enum {ON, OFF} sw_e;\n"
+          "  class D;\n"
+          "    static sw_e dx = OFF;\n"
+          "  endclass\n"
+          "  class O;\n"
+          "    class I;\n"
+          "      typedef enum {RED, BLUE, GREEN} col_e;\n"
+          "      static col_e ic = BLUE;\n"
+          "    endclass\n"
+          "  endclass\n"
+          "endpackage\n"
+          "module t;\n"
+          "  class O;\n"
+          "    class I;\n"
+          "      typedef enum {LO, HI} lh_e;\n"
+          "      static lh_e nx = HI;\n"
+          "    endclass\n"
+          "  endclass\n"
+          "  initial begin\n"
+          "    $display(\"%s %s %s\", p::D::dx.name(), p::O::I::ic.name(),\n"
+          "             O::I::nx.name());\n"
+          "    $display(\"%s %0d %0d\", p::O::I::ic.next().name(),\n"
+          "             p::D::dx.first(), p::D::dx.next());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "OFF BLUE HI\nGREEN 0 0\n");
+}
+
 }  // namespace
