@@ -404,6 +404,10 @@ TEST(UnpackedArraySimulation,
                  "  localparam int N = 2 * P;\n"
                  "  localparam int K = 2;\n"
                  "  typedef int idx_t;\n"
+                 "  int own [ZD#(3)::N];\n"
+                 "  class I;\n"
+                 "    int in [ZD#(4)::N];\n"
+                 "  endclass\n"
                  "endclass\n"
                  "int cu [ZD#(3)::N];\n"
                  "interface ifc;\n"
@@ -430,21 +434,27 @@ TEST(UnpackedArraySimulation,
                  "    return $size(l) * 10 + $size(x);\n"
                  "  endfunction\n"
                  "  H hh;\n"
+                 "  ZD#(1) zh;\n"
+                 "  ZD#(1)::I zi;\n"
                  "  initial begin\n"
                  "    automatic int bl [ZD#(3)::N];\n"
                  "    int six [6];\n"
                  "    hh = new;\n"
+                 "    zh = new;\n"
+                 "    zi = new;\n"
                  "    $display(\"%0d %0d %0d %0d\", $size(a), $size(b), "
                  "$size(d), $size(bl));\n"
                  "    $display(\"%0d %0d %0d %0d\", $size(cu), $size(ii.ia), "
                  "$size(gb.ga), $size(hh.p));\n"
                  "    $display(\"%0d\", f(six));\n"
+                 "    $display(\"%0d %0d\", $size(zh.own), $size(zi.in));\n"
                  "  end\n"
                  "endmodule\n",
                  f),
       "6 2 6 6\n"
       "6 6 6 6\n"
       "66\n"
+      "6 8\n"
       "6\n");
 }
 

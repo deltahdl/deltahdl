@@ -251,6 +251,10 @@ std::unordered_set<std::string_view> Parser::ConstantNamesOf(
 
 bool Parser::NamesAClassConstant(const DataType& read) const {
   if (read.scope_name.empty()) return false;
+  for (const ClassDecl* open : open_classes_) {
+    if (open->name == read.scope_name)
+      return ConstantNamesOf(*open).contains(read.type_name);
+  }
   auto it = class_constants_.find(read.scope_name);
   return it != class_constants_.end() && it->second.count(read.type_name) != 0;
 }
@@ -285,6 +289,7 @@ ClassDecl* Parser::ParseClassDecl() {
 
   AdoptBaseClassTypeNames(decl);
   ++class_body_depth_;
+  open_classes_.push_back(decl);
   while (!Check(TokenKind::kKwEndclass) && !AtEnd()) {
     if (Match(TokenKind::kSemicolon)) continue;
     auto before = lexer_.SavePos().pos;
@@ -294,6 +299,7 @@ ClassDecl* Parser::ParseClassDecl() {
 
     if (lexer_.SavePos().pos == before) Consume();
   }
+  open_classes_.pop_back();
   --class_body_depth_;
   class_types_[decl->name] = type_scope.NamesAddedSoFar();
   class_constants_[decl->name] = ConstantNamesOf(*decl);

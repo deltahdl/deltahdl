@@ -760,6 +760,7 @@ class Parser {
 
   bool in_dpi_import_formals_ = false;
   int class_body_depth_ = 0;
+  std::vector<const ClassDecl*> open_classes_;
   int package_body_depth_ = 0;
   bool in_cu_scope_param_ = false;
   bool in_anonymous_program_ = false;
