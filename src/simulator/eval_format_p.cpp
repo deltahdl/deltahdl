@@ -688,6 +688,8 @@ static std::string FormatClassArrayForP(const ClassArrayRef& ref,
 
 static const ClassTypeInfo* ClassOfAccessForP(const Expr* arg, SimContext& ctx,
                                               Arena& arena) {
+  if (arg->kind == ExprKind::kIdentifier)
+    return BareNamePropertyClass(arg, ctx);
   if (arg->is_scope_resolution) return ClassOfScopePrefix(arg->lhs, ctx, arena);
   const ClassObject* obj = HandleSideObject(arg->lhs, ctx, arena);
   return obj != nullptr ? obj->type : nullptr;
@@ -698,7 +700,10 @@ static ElementTypeForP PropertyElementTypeForP(const Expr* arg, SimContext& ctx,
   ElementTypeForP type;
   const ClassTypeInfo* cls = ClassOfAccessForP(arg, ctx, arena);
   const ClassTypeInfo::PropertyInfo* prop =
-      cls != nullptr ? cls->FindProperty(arg->rhs->text) : nullptr;
+      cls != nullptr
+          ? cls->FindProperty(
+                arg->kind == ExprKind::kIdentifier ? arg->text : arg->rhs->text)
+          : nullptr;
   if (prop == nullptr) return type;
   if (prop->is_string) type.kind = DataTypeKind::kString;
   type.types = {
@@ -707,11 +712,16 @@ static ElementTypeForP PropertyElementTypeForP(const Expr* arg, SimContext& ctx,
   return type;
 }
 
+static bool NamesPropertyForP(const Expr* arg, SimContext& ctx) {
+  if (arg->kind == ExprKind::kIdentifier)
+    return BareNamePropertyClass(arg, ctx) != nullptr;
+  return arg->kind == ExprKind::kMemberAccess && IsCallFreeHandlePath(arg->lhs);
+}
+
 static std::optional<std::string> BuildFormatPClassArray(const Expr* arg,
                                                          SimContext& ctx,
                                                          Arena& arena) {
-  if (arg->kind != ExprKind::kMemberAccess || !IsCallFreeHandlePath(arg->lhs))
-    return std::nullopt;
+  if (!NamesPropertyForP(arg, ctx)) return std::nullopt;
   if (const AssocArrayObject* aa = FindAssocArrayOfBase(arg, ctx, arena))
     return FormatAssocForP(aa, PropertyElementTypeForP(arg, ctx, arena), ctx);
   if (const QueueObject* q = FindQueueOfBase(arg, ctx, arena))

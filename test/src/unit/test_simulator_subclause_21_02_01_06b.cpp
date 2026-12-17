@@ -11,8 +11,7 @@ using namespace delta;
 
 namespace {
 
-TEST(AssignmentPatternFormat,
-     DISABLED_AFixedArrayPropertyPrintsInsideItsOwnMethod) {
+TEST(AssignmentPatternFormat, AFixedArrayPropertyPrintsInsideItsOwnMethod) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  class C;\n"
@@ -45,8 +44,7 @@ TEST(AssignmentPatternFormat, AFixedArrayPropertyPrintsThroughAHandle) {
             "'{1, 2}\n");
 }
 
-TEST(AssignmentPatternFormat,
-     DISABLED_ADynamicArrayPropertyPrintsInsideItsOwnMethod) {
+TEST(AssignmentPatternFormat, ADynamicArrayPropertyPrintsInsideItsOwnMethod) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  class C;\n"
@@ -79,8 +77,7 @@ TEST(AssignmentPatternFormat, ADynamicArrayPropertyPrintsThroughAHandle) {
             "'{1, 2}\n");
 }
 
-TEST(AssignmentPatternFormat,
-     DISABLED_AQueueArrayPropertyPrintsInsideItsOwnMethod) {
+TEST(AssignmentPatternFormat, AQueueArrayPropertyPrintsInsideItsOwnMethod) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t;\n"
                        "  class C;\n"
@@ -95,6 +92,65 @@ TEST(AssignmentPatternFormat,
                        "endmodule\n",
                        f),
             "'{1, 2}\n");
+}
+
+TEST(AssignmentPatternFormat,
+     AFixedArrayOfQueuesPropertyPrintsInsideItsOwnMethod) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    int a[2][$];\n"
+                       "    function void show();\n"
+                       "      a = '{'{1}, '{2, 3}};\n"
+                       "      $display(\"%p\", a);\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  C h = new;\n"
+                       "  initial h.show();\n"
+                       "endmodule\n",
+                       f),
+            "'{'{1}, '{2, 3}}\n");
+}
+
+TEST(AssignmentPatternFormat,
+     EachArrayPropertyPrintsByItsBareNameInsideAMethodOfItsClass) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  typedef enum {ON, OFF} sw_e;\n"
+                       "  class B;\n"
+                       "    int ib [2] = '{5, 6};\n"
+                       "  endclass\n"
+                       "  class C extends B;\n"
+                       "    int aa [string];\n"
+                       "    int m2 [2][2] = '{'{1, 2}, '{3, 4}};\n"
+                       "    string ss [2] = '{\"a\", \"b\"};\n"
+                       "    sw_e es [$] = '{OFF};\n"
+                       "    int fx [2] = '{1, 2};\n"
+                       "    static int sf [2] = '{8, 9};\n"
+                       "    function void show();\n"
+                       "      int lq [$] = '{4};\n"
+                       "      aa[\"k\"] = 7;\n"
+                       "      $display(\"%p %p %p %p\", aa, m2, ib, sf);\n"
+                       "      $display(\"%p %p %p\", ss, es, lq);\n"
+                       "    endfunction\n"
+                       "    function void shadow(int fx [3]);\n"
+                       "      $display(\"%p\", fx);\n"
+                       "    endfunction\n"
+                       "    static function void sshow();\n"
+                       "      $display(\"%p\", sf);\n"
+                       "    endfunction\n"
+                       "  endclass\n"
+                       "  C c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    c.show();\n"
+                       "    c.shadow('{7, 8, 9});\n"
+                       "    C::sshow();\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{\"k\":7} '{'{1, 2}, '{3, 4}} '{5, 6} '{8, 9}\n"
+            "'{\"a\", \"b\"} '{OFF} '{4}\n'{7, 8, 9}\n'{8, 9}\n");
 }
 
 TEST(AssignmentPatternFormat, AQueueArrayPropertyPrintsThroughAHandle) {

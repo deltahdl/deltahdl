@@ -98,6 +98,8 @@ bool StoreClassArrayPattern(const ClassArrayRef& dst_ref, const Expr* rhs,
 
 bool TryClassArrayWholeAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
+const ClassTypeInfo* BareNamePropertyClass(const Expr* name, SimContext& ctx);
+
 bool NamesOwnArrayProperty(const Expr* base, SimContext& ctx);
 
 void StoreClassArrayElement(const ClassArrayRef& ref, int64_t index,

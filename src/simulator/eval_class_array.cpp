@@ -305,6 +305,12 @@ static bool LocalHoldsName(std::string_view name, SimContext& ctx) {
          ctx.FindArrayInfo(name) != nullptr;
 }
 
+const ClassTypeInfo* BareNamePropertyClass(const Expr* name, SimContext& ctx) {
+  if (LocalHoldsName(name->text, ctx)) return nullptr;
+  const ClassObject* self = ctx.CurrentThis();
+  return self != nullptr ? self->type : ctx.CurrentMethodClass();
+}
+
 bool NamesOwnArrayProperty(const Expr* base, SimContext& ctx) {
   if (base == nullptr || base->kind != ExprKind::kIdentifier ||
       LocalHoldsName(base->text, ctx))
