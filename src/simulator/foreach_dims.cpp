@@ -1,9 +1,11 @@
 #include "simulator/foreach_dims.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "common/arena.h"
@@ -90,9 +92,9 @@ std::vector<ForeachDim> DeclaredForeachDims(const Stmt* stmt, SimContext& ctx) {
   std::vector<ForeachDim> all;
   std::string elem_key = name;
   if (const ArrayInfo* info = ctx.FindArrayInfo(name)) {
-    if (info->is_dynamic || info->is_queue || info->elements_are_queues)
-      return {};
+    if (info->is_dynamic || info->is_queue) return {};
     AppendUnpackedDims(*info, all, elem_key);
+    if (info->elements_are_queues) return NamedDims(stmt, all);
   }
   const Variable* elem = ctx.FindVariable(elem_key);
   if (elem != nullptr && !elem->is_string) {
@@ -177,6 +179,49 @@ const QueueObject* ForeachElementQueue(const ForeachElementDim& dim,
   if (dim.assoc != nullptr)
     return AssocElementQueueAt(*dim.assoc, keys[i], arena);
   return ElementQueueOrDefault(*dim.queue, i, arena);
+}
+
+ForeachElementLevels ForeachElementLevelsOf(const Stmt* stmt, SimContext& ctx) {
+  ForeachElementLevels levels;
+  std::string name = GetForeachArrayName(stmt->expr);
+  const ArrayInfo* info = name.empty() ? nullptr : ctx.FindArrayInfo(name);
+  if (info == nullptr || info->is_dynamic || info->is_queue ||
+      !info->elements_are_queues)
+    return levels;
+  const size_t kFixed = std::max<size_t>(info->dim_sizes.size(), 1);
+  const std::vector<std::string_view>& vars = stmt->foreach_vars;
+  if (vars.size() <= kFixed) return levels;
+  for (size_t k = 0; k < kFixed; ++k) {
+    if (vars[k].empty()) return levels;
+  }
+  for (size_t k = kFixed; k < vars.size() && !vars[k].empty(); ++k)
+    levels.vars.push_back(vars[k]);
+  levels.prefix = std::move(name);
+  return levels;
+}
+
+std::vector<Variable*> CreateForeachElementVars(
+    const ForeachElementLevels& levels, SimContext& ctx) {
+  std::vector<Variable*> vars;
+  vars.reserve(levels.vars.size());
+  for (std::string_view var : levels.vars)
+    vars.push_back(ctx.CreateLocalVariable(var, 32, true));
+  return vars;
+}
+
+const QueueObject* ForeachFixedElementQueue(const ForeachElementLevels& levels,
+                                            const std::vector<Variable*>& fixed,
+                                            SimContext& ctx) {
+  std::string key = levels.prefix;
+  for (const Variable* var : fixed)
+    key += "[" + std::to_string(var->value.ToUint64()) + "]";
+  return ctx.FindQueue(key);
+}
+
+const QueueObject* ForeachInnerElementQueue(const QueueObject& element,
+                                            uint32_t p, Arena& arena) {
+  return element.elements_are_queues ? ElementQueueOrDefault(element, p, arena)
+                                     : nullptr;
 }
 
 Logic4Vec ForeachElementIndex(const QueueObject& element, uint32_t p,

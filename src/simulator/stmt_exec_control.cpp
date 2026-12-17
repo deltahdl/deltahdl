@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -433,6 +434,7 @@ struct ForeachSetup {
   bool string_keys = false;
   const AssocArrayObject* aa = nullptr;
   std::vector<ForeachDim> dims;
+  ForeachElementLevels levels;
 };
 
 static ForeachSetup ComputeForeachSetup(const Stmt* stmt, SimContext& ctx,
@@ -464,6 +466,7 @@ static ForeachSetup ComputeForeachSetup(const Stmt* stmt, SimContext& ctx,
   } else {
     setup.size = GetArraySize(stmt, ctx);
     setup.dims = DeclaredForeachDims(stmt, ctx);
+    setup.levels = ForeachElementLevelsOf(stmt, ctx);
   }
   if (setup.size == 0) setup.bail = true;
   return setup;
@@ -506,15 +509,38 @@ static void TeardownForeachScopes(const Stmt* stmt, SimContext& ctx,
   ExitLoopLabelScope(stmt, ctx, labeled);
 }
 
+static ExecTask ExecForeachQueueLevels(const Stmt* stmt, SimContext& ctx,
+                                       Arena& arena,
+                                       std::span<Variable* const> vars,
+                                       const QueueObject* q) {
+  for (uint32_t p = 0;
+       q != nullptr && p < q->elements.size() && !ctx.StopRequested(); ++p) {
+    vars.front()->value = ForeachElementIndex(*q, p, arena);
+    auto result = vars.size() == 1
+                      ? co_await ExecStmt(stmt->body, ctx, arena)
+                      : co_await ExecForeachQueueLevels(
+                            stmt, ctx, arena, vars.subspan(1),
+                            ForeachInnerElementQueue(*q, p, arena));
+    if (ClassifyLoopBodyResult(result) != LoopAction::kKeepLooping)
+      co_return result;
+  }
+  co_return StmtResult::kDone;
+}
+
 static ExecTask ExecForeachDims(const Stmt* stmt, SimContext& ctx, Arena& arena,
-                                const std::vector<ForeachDim>& dims,
-                                bool labeled) {
+                                const ForeachSetup& setup, bool labeled) {
   ctx.PushScope();
-  std::vector<Variable*> vars = CreateForeachDimVars(dims, ctx);
-  uint64_t total = ForeachCombinationCount(dims);
+  std::vector<Variable*> vars = CreateForeachDimVars(setup.dims, ctx);
+  std::vector<Variable*> element_vars =
+      CreateForeachElementVars(setup.levels, ctx);
+  uint64_t total = ForeachCombinationCount(setup.dims);
   for (uint64_t n = 0; n < total && ProcessGoesOn(ctx); ++n) {
-    SetForeachDimVars(dims, vars, n, arena);
-    auto result = co_await ExecStmt(stmt->body, ctx, arena);
+    SetForeachDimVars(setup.dims, vars, n, arena);
+    auto result = element_vars.empty()
+                      ? co_await ExecStmt(stmt->body, ctx, arena)
+                      : co_await ExecForeachQueueLevels(
+                            stmt, ctx, arena, element_vars,
+                            ForeachFixedElementQueue(setup.levels, vars, ctx));
     auto action = ClassifyLoopBodyResult(result);
     if (action == LoopAction::kBreakLoop) break;
     if (action == LoopAction::kPropagate) {
@@ -549,7 +575,7 @@ ExecTask ExecForeach(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     co_return StmtResult::kDone;
   }
   if (!setup.dims.empty()) {
-    co_return co_await ExecForeachDims(stmt, ctx, arena, setup.dims, labeled);
+    co_return co_await ExecForeachDims(stmt, ctx, arena, setup, labeled);
   }
   uint32_t size = setup.size;
   std::string_view iter_name = ForeachIterName(stmt);

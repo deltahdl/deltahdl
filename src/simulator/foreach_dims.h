@@ -54,6 +54,23 @@ const QueueObject* ForeachElementQueue(const ForeachElementDim& dim,
 Logic4Vec ForeachElementIndex(const QueueObject& element, uint32_t p,
                               Arena& arena);
 
+struct ForeachElementLevels {
+  std::string prefix;
+  std::vector<std::string_view> vars;
+};
+
+ForeachElementLevels ForeachElementLevelsOf(const Stmt* stmt, SimContext& ctx);
+
+std::vector<Variable*> CreateForeachElementVars(
+    const ForeachElementLevels& levels, SimContext& ctx);
+
+const QueueObject* ForeachFixedElementQueue(const ForeachElementLevels& levels,
+                                            const std::vector<Variable*>& fixed,
+                                            SimContext& ctx);
+
+const QueueObject* ForeachInnerElementQueue(const QueueObject& element,
+                                            uint32_t p, Arena& arena);
+
 std::vector<ForeachDim> ClassArrayForeachDims(const Stmt* stmt,
                                               const ClassArrayRef& ref);
 

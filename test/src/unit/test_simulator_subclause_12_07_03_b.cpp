@@ -420,4 +420,42 @@ TEST(ForeachLoopLifetimeSim, ALoopVariableIsAutomaticInAStaticTask) {
             "0\n0\n1\n1\n2\n2\n");
 }
 
+TEST(ForeachLoopVariableSim, LaterLoopVariablesStepThroughAFixedArraysQueues) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  typedef int q_t [$];\n"
+                "  int x [3][$];\n"
+                "  int d [2:0][];\n"
+                "  q_t z [2];\n"
+                "  int w [2][$][$];\n"
+                "  int n, m, k2, p, c;\n"
+                "  function automatic int sum(int a [3][$]);\n"
+                "    int s = 0;\n"
+                "    foreach (a[i, j]) s = s * 10 + a[i][j];\n"
+                "    return s;\n"
+                "  endfunction\n"
+                "  initial begin\n"
+                "    x[2].push_back(9); x[2].push_back(8); x[1].push_back(4);\n"
+                "    d[2] = new[1]; d[0] = new[2];\n"
+                "    d[2][0] = 1; d[0][0] = 2; d[0][1] = 3;\n"
+                "    z[1].push_back(6); z[1].push_back(7);\n"
+                "    w[1].push_back('{3, 4}); w[1].push_back('{5});\n"
+                "    foreach (x[i, j]) $write(\"%0d%0d \", i, j);\n"
+                "    foreach (x[i, j]) n = n * 10 + x[i][j];\n"
+                "    foreach (d[i, j]) m = m * 10 + d[i][j];\n"
+                "    foreach (z[i, j]) k2 = k2 * 10 + z[i][j];\n"
+                "    foreach (w[i, j, k]) p = p * 10 + w[i][j][k];\n"
+                "    foreach (x[i, j]) begin\n"
+                "      if (x[i][j] == 4) break;\n"
+                "      c++;\n"
+                "    end\n"
+                "    $display(\"%0d %0d %0d %0d %0d %0d\", n, m, k2, p, c,\n"
+                "             sum(x));\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "10 20 21 498 123 67 345 0 498\n");
+}
+
 }  // namespace

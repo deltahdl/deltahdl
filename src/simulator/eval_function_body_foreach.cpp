@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -100,7 +101,8 @@ static FuncFlow ExecFuncForeachLoop(const Stmt* stmt,
 }
 
 static std::vector<ForeachDim> FuncForeachDims(const Stmt* stmt,
-                                               const FuncExecCtx& exec) {
+                                               const FuncExecCtx& exec,
+                                               ForeachElementLevels& levels) {
   if (FindAssocArrayOfBase(stmt->expr, exec.ctx, exec.arena) ||
       FindQueueOfBase(stmt->expr, exec.ctx, exec.arena)) {
     return {};
@@ -111,19 +113,44 @@ static std::vector<ForeachDim> FuncForeachDims(const Stmt* stmt,
   ClassArrayRef ref;
   if (ResolveClassArray(stmt->expr, exec.ctx, exec.arena, ref))
     return ClassArrayForeachDims(stmt, ref);
+  levels = ForeachElementLevelsOf(stmt, exec.ctx);
   return DeclaredForeachDims(stmt, exec.ctx);
+}
+
+static FuncFlow ExecFuncForeachQueueLevels(const Stmt* stmt,
+                                           const std::vector<Variable*>& vars,
+                                           size_t level, const QueueObject* q,
+                                           const FuncExecCtx& exec) {
+  FuncFlow flow = FuncFlow::kNext;
+  for (uint32_t p = 0; q != nullptr && p < q->elements.size(); ++p) {
+    vars[level]->value = ForeachElementIndex(*q, p, exec.arena);
+    flow = level + 1 == vars.size()
+               ? ExecFuncStmt(stmt->body, exec)
+               : ExecFuncForeachQueueLevels(
+                     stmt, vars, level + 1,
+                     ForeachInnerElementQueue(*q, p, exec.arena), exec);
+    if (!LoopGoesOn(flow)) break;
+  }
+  return flow;
 }
 
 static FuncFlow ExecFuncForeachDims(const Stmt* stmt,
                                     const std::vector<ForeachDim>& dims,
+                                    const ForeachElementLevels& levels,
                                     const FuncExecCtx& exec) {
   exec.ctx.PushScope();
   std::vector<Variable*> vars = CreateForeachDimVars(dims, exec.ctx);
+  std::vector<Variable*> element_vars =
+      CreateForeachElementVars(levels, exec.ctx);
   uint64_t total = ForeachCombinationCount(dims);
   FuncFlow flow = FuncFlow::kNext;
   for (uint64_t n = 0; n < total; ++n) {
     SetForeachDimVars(dims, vars, n, exec.arena);
-    flow = ExecFuncStmt(stmt->body, exec);
+    flow = element_vars.empty()
+               ? ExecFuncStmt(stmt->body, exec)
+               : ExecFuncForeachQueueLevels(
+                     stmt, element_vars, 0,
+                     ForeachFixedElementQueue(levels, vars, exec.ctx), exec);
     if (!LoopGoesOn(flow)) break;
   }
   exec.ctx.PopScope();
@@ -134,9 +161,10 @@ FuncFlow ExecFuncForeach(const Stmt* stmt, const FuncExecCtx& exec) {
   bool labeled = !stmt->label.empty();
   if (labeled) exec.ctx.PushStaticScope(exec.ctx.StmtFrameName(stmt));
   FuncNamedScope named(stmt->label, exec);
-  std::vector<ForeachDim> dims = FuncForeachDims(stmt, exec);
+  ForeachElementLevels levels;
+  std::vector<ForeachDim> dims = FuncForeachDims(stmt, exec, levels);
   if (!dims.empty()) {
-    FuncFlow flow = ExecFuncForeachDims(stmt, dims, exec);
+    FuncFlow flow = ExecFuncForeachDims(stmt, dims, levels, exec);
     if (labeled) exec.ctx.PopStaticScope(exec.ctx.StmtFrameName(stmt));
     return named.Leave(flow);
   }
