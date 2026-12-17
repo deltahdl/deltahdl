@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <format>
+#include <string>
+
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
 
@@ -48,6 +51,29 @@ TEST(AssocArrayAssignmentElaboration, IndexTypesAreComparedAsMatchingTypes) {
         << line;
   }
   EXPECT_EQ(f.diag.ErrorCount(), 4u) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(AssocArrayAssignmentElaboration, AnIndexTypedefChainOfAnyDepthIsItsType) {
+  std::string src = "module top;\n  typedef int t0;\n";
+  for (int i = 1; i <= 16; ++i) {
+    src += std::format("  typedef t{} t{};\n", i - 1, i);
+  }
+  src +=
+      "  int a [t16];\n"
+      "  int b [int];\n"
+      "  int c [byte];\n"
+      "  initial begin\n"
+      "    a = b;\n"
+      "    a = c;\n"
+      "  end\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(src, f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "associative array index type mismatch in "
+                            "assignment",
+                            24, "7.9.9"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u) << ErrorsOf(f.diag.Diagnostics());
 }
 
 TEST(AssocArrayAssignmentElaboration, AssocAssignSameTypeOk) {

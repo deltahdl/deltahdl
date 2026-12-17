@@ -68,14 +68,8 @@ static bool IsWildcardIndex(const Expr* dim) {
 
 static std::optional<DataType> ResolvedIndexType(const Expr* dim,
                                                  const TypedefMap& typedefs) {
-  std::optional<DataType> index = IndexDimType(dim);
-  for (int depth = 0;
-       index && index->kind == DataTypeKind::kNamed && depth < 16; ++depth) {
-    auto it = typedefs.find(TypeChainKey(*index));
-    if (it == typedefs.end()) break;
-    index = it->second;
-  }
-  return index;
+  return IndexDimType(dim).transform(
+      [&](const DataType& index) { return LastTypeInChain(index, typedefs); });
 }
 
 template <typename Compare>
