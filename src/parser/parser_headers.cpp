@@ -122,20 +122,33 @@ void ParserClassHeaderHelpers::ParseHeadKeywords(Parser& p, ClassDecl* decl) {
 void ParserClassHeaderHelpers::ParseBaseType(Parser& p, ClassDecl* decl,
                                              bool is_implements,
                                              Subclause subclause) {
+  const bool kClassType = !is_implements && !decl->is_interface;
+  auto take_type_params = [&p](std::vector<DataType>& params) {
+    if (!p.Check(TokenKind::kHash)) return false;
+    p.Consume();
+    params = p.ParseTypeParamList();
+    return true;
+  };
   std::string_view scope;
   auto name = p.Expect(TokenKind::kIdentifier, subclause).text;
-  while (p.Match(TokenKind::kColonColon)) {
-    scope = name;
-    name = p.Expect(TokenKind::kIdentifier, subclause).text;
-  }
   std::vector<DataType> tparams;
-  const bool kHasTypeParams = p.Check(TokenKind::kHash);
-  if (kHasTypeParams) {
-    p.Consume();
-    tparams = p.ParseTypeParamList();
+  bool has_type_params = kClassType && take_type_params(tparams);
+  while ((kClassType || !has_type_params) && p.Match(TokenKind::kColonColon)) {
+    scope = name;
+    if (kClassType) decl->base_class_scope_type_params = std::move(tparams);
+    name = p.Expect(TokenKind::kIdentifier, subclause).text;
+    tparams.clear();
+    has_type_params = kClassType && take_type_params(tparams);
   }
+  if (!kClassType) has_type_params = take_type_params(tparams);
+  const bool kHasTypeParams = has_type_params;
   RecordClassExtendsBase(decl, {name, std::move(tparams), scope}, is_implements,
                          kHasTypeParams);
+  ParseBaseTypeArgs(p, decl, is_implements);
+}
+
+void ParserClassHeaderHelpers::ParseBaseTypeArgs(Parser& p, ClassDecl* decl,
+                                                 bool is_implements) {
   if (!p.Check(TokenKind::kLParen)) return;
   if (is_implements || decl->is_interface) {
     p.diag_.Error(p.CurrentLoc(),

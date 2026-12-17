@@ -551,7 +551,7 @@ TEST(NetAndVariableTypeSimulation,
   LowerRunAndCheck(f, design, {{"r", 7u}});
 }
 
-TEST(NetAndVariableTypeSimulation, DISABLED_AnExtendsThroughASpecializedScope) {
+TEST(NetAndVariableTypeSimulation, AnExtendsThroughASpecializedScope) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "class Outer #(int A = 1);\n"
@@ -559,9 +559,10 @@ TEST(NetAndVariableTypeSimulation, DISABLED_AnExtendsThroughASpecializedScope) {
       "endclass\n"
       "class D extends Outer#(8)::Inner; endclass\n"
       "module t;\n"
+      "  D d;\n"
       "  int w;\n"
       "  initial begin\n"
-      "    D d = new;\n"
+      "    d = new;\n"
       "    w = $bits(d.g);\n"
       "  end\n"
       "endmodule\n",

@@ -22,6 +22,7 @@ struct ParserClassHeaderHelpers {
   static void ParseHeadKeywords(Parser& p, ClassDecl* decl);
   static void ParseBaseType(Parser& p, ClassDecl* decl, bool is_implements,
                             Subclause subclause);
+  static void ParseBaseTypeArgs(Parser& p, ClassDecl* decl, bool is_implements);
 };
 
 }  // namespace delta

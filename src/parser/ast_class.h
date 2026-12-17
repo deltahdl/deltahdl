@@ -176,6 +176,7 @@ struct ClassDecl {
   std::string_view base_class;
   std::string_view base_class_scope;
   std::vector<DataType> base_class_type_params;
+  std::vector<DataType> base_class_scope_type_params;
   std::vector<Expr*> extends_args;
   bool extends_has_default = false;
   std::vector<InterfaceRef> extends_interfaces;

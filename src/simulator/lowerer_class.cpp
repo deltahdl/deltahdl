@@ -599,7 +599,16 @@ static ClassTypeInfo* InterfaceClassType(const InterfaceRef& ref,
   return in_package != nullptr ? in_package : ctx.FindClassType(ref.name);
 }
 
-static ClassTypeInfo* BaseClassOf(const ClassDecl* cls, SimContext& ctx) {
+static ClassTypeInfo* BaseClassOf(const ClassDecl* cls, SimContext& ctx,
+                                  Arena& arena) {
+  if (!cls->base_class_scope_type_params.empty()) {
+    ClassTypeInfo* outer = ctx.FindClassType(cls->base_class_scope);
+    if (outer == nullptr) return nullptr;
+    const ClassTypeInfo* spec =
+        SpecializationOf(outer, cls->base_class_scope_type_params, ctx, arena);
+    return ctx.FindClassType(std::string(spec->name) +
+                             "::" + std::string(cls->base_class));
+  }
   ClassTypeInfo* in_package =
       PackageClassType(cls->base_class_scope, cls->base_class, ctx);
   if (in_package != nullptr) return in_package;
@@ -613,7 +622,7 @@ static ClassTypeInfo* BaseClassOf(const ClassDecl* cls, SimContext& ctx) {
 static void PopulateClassType(ClassTypeInfo* info, const ClassDecl* cls,
                               const ClassDeclScope& scope, SimContext& ctx,
                               Arena& arena) {
-  if (!cls->base_class.empty()) info->parent = BaseClassOf(cls, ctx);
+  if (!cls->base_class.empty()) info->parent = BaseClassOf(cls, ctx, arena);
   info->unit_constants = &scope.constants;
   for (const auto& ref : cls->extends_interfaces) {
     auto* iface = InterfaceClassType(ref, ctx);
