@@ -221,6 +221,20 @@ Logic4Vec WidenStreamPackToFixedTarget(Logic4Vec stream, uint32_t target_width,
                                        Arena& arena);
 Logic4Vec RightPadStreamToWidth(const Logic4Vec& stream, uint32_t stream_w,
                                 uint32_t total_w, Arena& arena);
+bool UnstreamIntoDynamicStruct(const StructTypeInfo* layout,
+                               const Logic4Vec& stream, SimContext& ctx,
+                               Logic4Vec& out);
+const StructTypeInfo* StreamTargetLayout(const Expr* lhs, SimContext& ctx);
+struct StreamTarget {
+  const StructTypeInfo* layout = nullptr;
+  uint32_t width = 0;
+  SourceLoc loc;
+};
+Logic4Vec FitStreamToTarget(const Logic4Vec& stream, const StreamTarget& target,
+                            SimContext& ctx, Arena& arena);
+Logic4Vec UnstreamedIntoStructure(const Expr* source,
+                                  const StructTypeInfo* layout,
+                                  const Logic4Vec& val, SimContext& ctx);
 
 bool TryUnpackStreamIntoProperties(const Expr* lhs, const Logic4Vec& rhs_val,
                                    SimContext& ctx, Arena& arena);

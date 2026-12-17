@@ -195,10 +195,12 @@ static Logic4Vec EvalContAssignRhs(const ContAssignParams& params,
     return StreamLeafValue(params, ctx, arena);
   if (params.array_assign != nullptr) return EvalExpr(params.rhs, ctx, arena);
   Logic4Vec value = EvalExpr(params.rhs, ctx, arena, params.width);
-  if (params.rhs->kind != ExprKind::kStreamingConcat || params.width == 0)
-    return value;
-  return WidenStreamPackToFixedTarget(value, params.width,
-                                      params.rhs->range.start, ctx, arena);
+  if (params.rhs->kind != ExprKind::kStreamingConcat) return value;
+  return FitStreamToTarget(value,
+                           {.layout = StreamTargetLayout(params.lhs, ctx),
+                            .width = params.width,
+                            .loc = params.rhs->range.start},
+                           ctx, arena);
 }
 
 static bool ContAssignSupportsStructuredLhs(ExprKind k) {

@@ -675,9 +675,10 @@ void Lowerer::LowerVarInit(std::string_view name, const RtlirVariable& var,
                          init->kind == ExprKind::kAssignmentPattern;
   auto val = EvalTaggedOrPlain(var.init_expr, sinfo, ctx_, arena_,
                                self_determined ? 0 : width);
-  if (is_stream && width > 0) {
-    val = WidenStreamPackToFixedTarget(val, width, init->range.start, ctx_,
-                                       arena_);
+  if (is_stream) {
+    val = FitStreamToTarget(
+        val, {.layout = sinfo, .width = width, .loc = init->range.start}, ctx_,
+        arena_);
   }
   v->value = CoerceVarInitValue(var, val, width);
 

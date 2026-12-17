@@ -698,45 +698,67 @@ static Logic4Vec UnstreamDynamicStruct(
   return result;
 }
 
+struct DynamicStructFit {
+  std::vector<StreamedMember> members;
+  uint32_t fixed = 0;
+  uint32_t elem_width = 0;
+};
+
+static DynamicStructFit FitOfDynamicStruct(const StructTypeInfo* layout) {
+  DynamicStructFit fit{
+      .members = DynamicStructMembers(layout), .fixed = 0, .elem_width = 0};
+  for (const StreamedMember& m : fit.members) {
+    if (!m.IsDynamicallySized()) {
+      fit.fixed += m.width;
+    } else if (fit.elem_width == 0) {
+      fit.elem_width = m.ElementWidth();
+    }
+  }
+  return fit;
+}
+
+bool UnstreamIntoDynamicStruct(const StructTypeInfo* layout,
+                               const Logic4Vec& stream, SimContext& ctx,
+                               Logic4Vec& out) {
+  DynamicStructFit fit = FitOfDynamicStruct(layout);
+  if (fit.members.empty() || stream.width < fit.fixed ||
+      (stream.width - fit.fixed) % fit.elem_width != 0)
+    return false;
+  out = UnstreamDynamicStruct(stream, fit.members, layout->total_width,
+                              stream.width - fit.fixed, ctx);
+  return true;
+}
+
 static bool TryCastIntoDynamicStruct(const Expr* expr, const Logic4Vec& stream,
                                      SimContext& ctx, Arena& arena,
                                      Logic4Vec& out) {
   std::string key = CastTypeKey(expr, ctx);
   const StructTypeInfo* layout = ctx.FindStructType(key);
-  std::vector<StreamedMember> members = DynamicStructMembers(layout);
-  if (members.empty()) return false;
-  uint32_t fixed = 0;
-  uint32_t elem_width = 0;
-  for (const StreamedMember& m : members) {
-    if (!m.IsDynamicallySized()) {
-      fixed += m.width;
-    } else if (elem_width == 0) {
-      elem_width = m.ElementWidth();
-    }
-  }
+  DynamicStructFit fit = FitOfDynamicStruct(layout);
+  if (fit.members.empty()) return false;
   out = MakeLogic4Vec(arena, layout->total_width);
-  if (stream.width < fixed) {
+  if (stream.width < fit.fixed) {
     ctx.GetDiag().Error(
         expr->range.start,
         std::format("bit-stream cast to '{}': the {}-bit source is narrower "
                     "than the {} bits of its fixed-size members",
-                    key, stream.width, fixed),
+                    key, stream.width, fit.fixed),
         Subclause("6.24.3"));
     return true;
   }
-  uint32_t remainder = stream.width - fixed;
-  if (remainder % elem_width != 0) {
+  uint32_t remainder = stream.width - fit.fixed;
+  if (remainder % fit.elem_width != 0) {
     ctx.GetDiag().Error(
         expr->range.start,
         std::format("bit-stream cast to '{}': the {}-bit source leaves its "
                     "first dynamically sized member {} bits, which are no "
                     "whole number of its {}-bit elements",
-                    key, stream.width, remainder, elem_width),
+                    key, stream.width, remainder, fit.elem_width),
         Subclause("6.24.3"));
     return true;
   }
-  out = UnstreamDynamicStruct(stream, members, layout->total_width, remainder,
-                              ctx);
+  out = UnstreamDynamicStruct(stream, fit.members, layout->total_width,
+                              remainder, ctx);
   return true;
 }
 

@@ -400,12 +400,15 @@ static void InitializeDeclVariable(const Stmt* stmt, const DeclaredObject& obj,
       info != nullptr && info->is_union)
     MarkUnpackedStructStorage(stmt->var_name, var, false, ctx);
   if (stmt->var_init && stmt->var_unpacked_dims.empty()) {
-    Logic4Vec val = EvalTaggedOrPlain(
-        stmt->var_init, ctx.GetVariableStructType(stmt->var_name), ctx, arena);
+    const StructTypeInfo* layout = ctx.GetVariableStructType(stmt->var_name);
+    Logic4Vec val = EvalTaggedOrPlain(stmt->var_init, layout, ctx, arena);
     if (stmt->var_init->kind == ExprKind::kStreamingConcat && !var->is_string &&
-        !obj.is_real && obj.declared_width > 0) {
-      val = WidenStreamPackToFixedTarget(
-          val, obj.declared_width, stmt->var_init->range.start, ctx, arena);
+        !obj.is_real) {
+      val = FitStreamToTarget(val,
+                              {.layout = layout,
+                               .width = obj.declared_width,
+                               .loc = stmt->var_init->range.start},
+                              ctx, arena);
     }
     uint32_t target = obj.is_real ? var->value.width : obj.declared_width;
     val = ConvertRealForKnownLhs(val, obj.is_real, target, arena);

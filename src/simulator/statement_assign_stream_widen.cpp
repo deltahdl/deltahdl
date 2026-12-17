@@ -15,6 +15,7 @@
 #include "simulator/eval_array_internal.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_args_internal.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -281,11 +282,42 @@ bool TryBitStreamToUnpackedTarget(const Stmt* stmt, SimContext& ctx,
          TryStreamToFixedArray(stmt, kFit, ctx, arena);
 }
 
+const StructTypeInfo* StreamTargetLayout(const Expr* lhs, SimContext& ctx) {
+  if (lhs->kind == ExprKind::kSelect) return ContainerElementLayout(lhs, ctx);
+  if (const StructTypeInfo* layout = StructLayoutOfOperand(lhs, ctx))
+    return layout;
+  return lhs->is_scope_resolution ? ContainerElementLayout(lhs, ctx) : nullptr;
+}
+
+Logic4Vec FitStreamToTarget(const Logic4Vec& stream, const StreamTarget& target,
+                            SimContext& ctx, Arena& arena) {
+  Logic4Vec unstreamed;
+  if (UnstreamIntoDynamicStruct(target.layout, stream, ctx, unstreamed))
+    return unstreamed;
+  if (target.width == 0) return stream;
+  return WidenStreamPackToFixedTarget(stream, target.width, target.loc, ctx,
+                                      arena);
+}
+
+Logic4Vec UnstreamedIntoStructure(const Expr* source,
+                                  const StructTypeInfo* layout,
+                                  const Logic4Vec& val, SimContext& ctx) {
+  Logic4Vec unstreamed;
+  if (source->kind == ExprKind::kStreamingConcat &&
+      UnstreamIntoDynamicStruct(layout, val, ctx, unstreamed))
+    return unstreamed;
+  return val;
+}
+
 Logic4Vec ApplyStreamPackToTargetWidening(const Stmt* stmt, Logic4Vec rhs_val,
                                           SimContext& ctx, Arena& arena) {
   if (!stmt->rhs || stmt->rhs->kind != ExprKind::kStreamingConcat) {
     return rhs_val;
   }
+  Logic4Vec unstreamed;
+  if (UnstreamIntoDynamicStruct(StreamTargetLayout(stmt->lhs, ctx), rhs_val,
+                                ctx, unstreamed))
+    return unstreamed;
   if (stmt->lhs->kind == ExprKind::kSelect ||
       stmt->lhs->kind == ExprKind::kMemberAccess) {
     const uint32_t kWidth = LhsContextWidth(stmt->lhs, ctx, arena);

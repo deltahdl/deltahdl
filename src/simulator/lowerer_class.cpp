@@ -35,6 +35,7 @@
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
+#include "simulator/statement_assign_internal.h"
 #include "simulator/unit_scope_items.h"
 
 namespace delta {
@@ -154,7 +155,10 @@ static void InitStaticProperty(ClassTypeInfo* info,
     }
   }
   info->static_properties[std::string(p.name)] = CoerceToPropertyType(
-      info, p.name, EvalExpr(p.init_expr, ctx, arena), arena);
+      info, p.name,
+      UnstreamedIntoStructure(p.init_expr, ctx.FindStructType(p.type_name),
+                              EvalExpr(p.init_expr, ctx, arena), ctx),
+      arena);
 }
 
 static void InitStaticProperties(ClassTypeInfo* info, SimContext& ctx,

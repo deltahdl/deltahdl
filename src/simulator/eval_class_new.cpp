@@ -239,7 +239,10 @@ static void InitClassPropertyDefault(
                                  : 0;
     val = CoerceToObjectProperty(
         obj, info, prop.name,
-        EvalExpr(prop.init_expr, ctx, arena, context_width), arena);
+        UnstreamedIntoStructure(
+            prop.init_expr, ctx.FindStructType(prop.type_name),
+            EvalExpr(prop.init_expr, ctx, arena, context_width), ctx),
+        arena);
   } else if (!TryStructPropertyDefault(prop, ctx, arena, val)) {
     val = prop.is_4state
               ? MakeAllX(arena, BoundPropertyWidth(prop, c))

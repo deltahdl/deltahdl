@@ -549,4 +549,112 @@ TEST(StreamingConcatSim, ContinuousStreamFillsAnUnpackedArray) {
   EXPECT_EQ(f.diag.ErrorCount(), 2u);
 }
 
+TEST(StreamingConcatSim, StreamFillsAStructureWithDynamicMembersLeftToRight) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package pk;\n"
+          "  typedef struct { byte h; byte p []; } d_t;\n"
+          "  d_t pd;\n"
+          "endpackage\n"
+          "module t;\n"
+          "  import pk::d_t;\n"
+          "  typedef struct { byte h; byte p []; byte t; } m_t;\n"
+          "  typedef struct { byte a []; byte b [$]; } two_t;\n"
+          "  typedef struct { shortint h; int q [$]; } iq_t;\n"
+          "  typedef struct { byte h; string s; } s_t;\n"
+          "  typedef struct { d_t in; int k; } o_t;\n"
+          "  class C; d_t cd; endclass\n"
+          "  d_t d, dz, dw, dn;\n"
+          "  d_t ar [2];\n"
+          "  d_t a2 [2][2];\n"
+          "  m_t m;\n"
+          "  two_t tw;\n"
+          "  iq_t iq;\n"
+          "  s_t s;\n"
+          "  o_t o;\n"
+          "  C c;\n"
+          "  task automatic tk(output byte h, output int n);\n"
+          "    d_t l;\n"
+          "    l = {>>{24'h313233}};\n"
+          "    h = l.p[1]; n = l.p.size();\n"
+          "  endtask\n"
+          "  initial begin\n"
+          "    byte lh; int ln;\n"
+          "    c = new;\n"
+          "    d = {>>{32'h0A0B0C0D}};\n"
+          "    dz = {>>{8'h0A}};\n"
+          "    dw = {>>{128'h0102030405060708090A0B0C0D0E0F10}};\n"
+          "    ar[1] = {>>{24'hA1A2A3}};\n"
+          "    a2[1][0] = {>>{16'hB1B2}};\n"
+          "    m = {>>{40'h1112131415}};\n"
+          "    tw = {>>{24'h212223}};\n"
+          "    iq = {>>{80'h0102_00000003_00000004}};\n"
+          "    s = {>>{24'h414243}};\n"
+          "    o.in = {>>{24'h010203}};\n"
+          "    c.cd = {>>{16'h0506}};\n"
+          "    pk::pd = {>>{24'h070809}};\n"
+          "    dn <= {>>{24'h414243}};\n"
+          "    tk(lh, ln);\n"
+          "    #1;\n"
+          "    $display(\"%h %0d %h %h %h %0d %h %0d %h\", d.h, d.p.size(), "
+          "d.p[0], d.p[2], dz.h, dz.p.size(), dw.h, dw.p.size(), dw.p[14]);\n"
+          "    $display(\"%h %0d %h %h %0d %h %h %0d %h %h\", ar[1].h, "
+          "ar[1].p.size(), ar[1].p[1], a2[1][0].h, a2[1][0].p.size(), "
+          "a2[1][0].p[0], m.h, m.p.size(), m.p[2], m.t);\n"
+          "    $display(\"%0d %0d %h %h %0d %0d %h [%s]\", tw.a.size(), "
+          "tw.b.size(), tw.a[2], iq.h, iq.q.size(), iq.q[1], s.h, s.s);\n"
+          "    $display(\"%h %0d %h %h %0d %h %h %0d %h %h %0d %h %h %0d\", "
+          "o.in.h, o.in.p.size(), o.in.p[1], c.cd.h, c.cd.p.size(), "
+          "c.cd.p[0], pk::pd.h, pk::pd.p.size(), pk::pd.p[1], dn.h, "
+          "dn.p.size(), dn.p[1], lh, ln);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "0a 3 0b 0d 0a 0 01 15 10\n"
+      "a1 2 a3 b1 1 b2 11 3 14 15\n"
+      "3 0 23 0102 2 4 41 [BC]\n"
+      "01 2 03 05 1 06 07 2 09 41 2 43 33 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StreamingConcatSim,
+     StreamInitializesAndDrivesAStructureWithDynamicMembers) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef struct { byte h; byte p []; } d_t;\n"
+          "  typedef struct { byte h; string s; } s_t;\n"
+          "  class C;\n"
+          "    d_t cd = {>>{24'h515253}};\n"
+          "    static d_t sd = {>>{16'h6162}};\n"
+          "  endclass\n"
+          "  d_t di = {>>{32'h0A0B0C0D}};\n"
+          "  s_t si = {>>{24'h414243}};\n"
+          "  d_t dv;\n"
+          "  byte src;\n"
+          "  assign dv = {>>{8'h71, src, 8'h73}};\n"
+          "  C c;\n"
+          "  task automatic tk(output byte h, output int n);\n"
+          "    d_t l = {>>{24'h313233}};\n"
+          "    h = l.p[1]; n = l.p.size();\n"
+          "  endtask\n"
+          "  initial begin\n"
+          "    byte lh; int ln;\n"
+          "    c = new;\n"
+          "    src = 8'h72;\n"
+          "    tk(lh, ln);\n"
+          "    #1;\n"
+          "    $display(\"%h %0d %h %h [%s] %h %0d %h %h %0d %h %h %0d %h %h "
+          "%0d\", di.h, di.p.size(), di.p[2], si.h, si.s, c.cd.h, "
+          "c.cd.p.size(), c.cd.p[1], C::sd.h, C::sd.p.size(), C::sd.p[0], "
+          "dv.h, dv.p.size(), dv.p[0], lh, ln);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "0a 3 0d 41 [BC] 51 2 53 61 1 62 71 2 72 33 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
