@@ -133,9 +133,13 @@ bool IsShortrealValue(const Expr* e) {
   }
 }
 
-bool TakesItsTypeFromItsValue(const DataType& type) {
-  return type.kind == DataTypeKind::kImplicit && !type.is_signed &&
+bool TakesItsRangeFromItsValue(const DataType& type) {
+  return type.kind == DataTypeKind::kImplicit &&
          type.packed_dim_left == nullptr;
+}
+
+bool TakesItsTypeFromItsValue(const DataType& type) {
+  return TakesItsRangeFromItsValue(type) && !type.is_signed;
 }
 
 bool HoldsRealValue(const DataType& type, const Expr* value) {

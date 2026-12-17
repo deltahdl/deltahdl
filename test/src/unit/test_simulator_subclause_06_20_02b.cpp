@@ -142,6 +142,78 @@ TEST(ValueParameterSimulation, PackageAndUnitParameterOfASignedTypeIsSigned) {
             "1 -1 -1 -2 1 -1 0 255 -1\n");
 }
 
+TEST(ValueParameterSimulation,
+     ClassParameterTakesTheSigningItsDeclarationGives) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "class C;\n"
+                "  typedef logic [3:0] t;\n"
+                "  localparam t P = 31;\n"
+                "  localparam logic [3:0] R = 31;\n"
+                "  localparam bit [3:0] B = -1;\n"
+                "  localparam [3:0] W = -1;\n"
+                "  localparam signed V = 4'hf;\n"
+                "  localparam byte BY = -1;\n"
+                "  localparam logic signed [3:0] S = 31;\n"
+                "  localparam N = -1;\n"
+                "  static function void show();\n"
+                "    $display(\"%0d %0d %0d %0d %0d %0d\", P, W, V, N, "
+                "P < 0, V < 0);\n"
+                "  endfunction\n"
+                "endclass\n"
+                "class D #(C::t Q = 31, logic [3:0] L = 31, int I = -1,\n"
+                "          [3:0] U = -1, signed G = 4'hf);\n"
+                "  static function void show();\n"
+                "    $display(\"%0d %0d %0d %0d\", Q, U, G, Q < 0);\n"
+                "  endfunction\n"
+                "endclass\n"
+                "module top;\n"
+                "  initial begin\n"
+                "    C::show();\n"
+                "    D#()::show();\n"
+                "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", C::P, "
+                "C::R, C::B, C::W, C::V, C::BY, C::S, C::N);\n"
+                "    $display(\"%0d %0d %0d %0d %0d %0d\", D#()::Q, D#()::L, "
+                "D#()::I, D#()::U, D#()::G, D#(.L(-1))::L);\n"
+                "    $display(\"%0d %0d %0d %0d %0d %0d\", C::P < 0, C::W < 0, "
+                "C::V < 0, C::N < 0, D#()::Q < 0, D#()::G < 0);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "15 15 -1 -1 0 1\n"
+            "15 15 -1 0\n"
+            "15 15 15 15 -1 -1 -1 -1\n"
+            "15 15 -1 15 -1 15\n"
+            "0 0 1 1 0 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ValueParameterSimulation,
+     UntypedPackageAndUnitParameterTakesItsValuesSigning) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("localparam UN = -1;\n"
+                 "localparam US = 4'shf;\n"
+                 "localparam UU = 4'hf;\n"
+                 "package p;\n"
+                 "  localparam N = -1;\n"
+                 "  localparam S = 4'shf;\n"
+                 "  localparam U = 4'hf;\n"
+                 "endpackage\n"
+                 "module top;\n"
+                 "  initial begin\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d\", UN, US, UU, "
+                 "p::N, p::S, p::U);\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d\", UN < 0, US < 0, "
+                 "UU < 0, p::N < 0, p::S < 0, p::U < 0);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "-1 -1 15 -1 -1 15\n"
+      "1 1 0 1 1 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(ValueParameterSimulation, TypeParameterTypedClassParameterTakesItsState) {
   SimFixture f;
   EXPECT_EQ(RunCapture("class F #(type T = logic [3:0], T Q = 4'b1x0z);\n"

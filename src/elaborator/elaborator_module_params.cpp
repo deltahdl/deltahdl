@@ -311,7 +311,8 @@ static void ResolveUnresolvedParamValue(RtlirParamDecl& pd,
 static std::optional<int64_t> ContextOverrideValue(
     const RtlirParamDecl& pd, const Elaborator::ParamOverride& ovr,
     const ScopeMap& scope) {
-  if (DeclaredFoldContext(pd).width == 0) return std::nullopt;
+  if (DeclaredFoldContext(pd).width == 0 && !pd.decl_is_signed)
+    return std::nullopt;
   auto self = ConstEvalInt(ovr.value_expr, scope);
   if (!self || *self != ovr.value) return std::nullopt;
   return FoldParamValue(pd, ovr.value_expr, scope);

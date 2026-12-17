@@ -4,6 +4,7 @@
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "elaborator/elaborator_items_params.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
@@ -76,6 +77,8 @@ void InitPackageParam(const ModuleItem* item, Variable* var, SimContext& ctx,
   if (width == 0) {
     const Logic4Vec kHeld = RoundedUnderASignAlone(
         EvalExpr(item->init_expr, ctx, arena), item->data_type, arena);
+    if (TakesItsRangeFromItsValue(item->data_type))
+      var->is_signed = item->data_type.is_signed || kHeld.is_signed;
     var->value = ToDeclaredReal(kHeld, &item->data_type, ctx, arena);
     return;
   }

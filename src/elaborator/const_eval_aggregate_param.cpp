@@ -635,7 +635,7 @@ std::optional<ConstVal> FoldPacked(const PartState& state) {
   if (auto rounded = FoldRealValueAsInteger(state.value, scope))
     return NormalizeConstVal(*rounded, kWidth, kSigned);
   auto whole = FoldDeclaredParamWhole(state.value, type, scope);
-  if (!whole) return std::nullopt;
+  if (!whole || TakesItsRangeFromItsValue(type)) return whole;
   return CastConstVal(*whole, kWidth, kSigned);
 }
 
@@ -661,7 +661,7 @@ LeafKind KindOfLeaf(const PartShape& reader) {
 std::optional<ConstVal> FoldIntegral(const LocatedPart& part) {
   std::optional<ConstVal> whole = FoldPacked(part.state);
   const DataType& type = part.reader.type;
-  if (!whole || TakesItsTypeFromItsValue(type)) return whole;
+  if (!whole || TakesItsRangeFromItsValue(type)) return whole;
   return SlicedBits(*whole, part.offset, PartWidth(type, *part.reader.scope),
                     IsSignedType(type, RegisteredTypedefsOrNone()));
 }

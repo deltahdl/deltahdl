@@ -9,7 +9,9 @@
 #include "common/diagnostic.h"
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
+#include "helpers_param_value.h"
 #include "helpers_reported_error.h"
+#include "helpers_rtlir_lookup.h"
 
 using namespace delta;
 
@@ -247,6 +249,52 @@ TEST(RealValueOfAnIntegralConstant,
     EXPECT_FALSE(f.has_errors);
     EXPECT_EQ(design->top_modules[0]->variables.back().width, bound.width);
   }
+}
+
+TEST(SignedConstantWithNoRange, ItIsSignedAtTheWidthOfItsValueInEveryScope) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "localparam signed UV = 4'hf;\n"
+      "localparam UU = 4'hf;\n"
+      "package p;\n"
+      "  localparam signed V = 4'hf;\n"
+      "endpackage\n"
+      "class C;\n"
+      "  localparam signed V = 4'hf;\n"
+      "endclass\n"
+      "class D #(signed V = 4'hf);\n"
+      "endclass\n"
+      "module c #(parameter signed P = 0);\n"
+      "  localparam int E = P * 3;\n"
+      "endmodule\n"
+      "module m;\n"
+      "  localparam signed MV = 4'hf;\n"
+      "  localparam signed MS = 8'h7f;\n"
+      "  localparam signed MW = 'hff;\n"
+      "  c #(.P(4'hf)) u();\n"
+      "  localparam int E1 = UV * 3, E2 = p::V * 3, E3 = C::V * 3,\n"
+      "                  E4 = D#()::V * 3, E5 = MV * 3, E6 = MS * 3,\n"
+      "                  E7 = MW * 3, E8 = UU * 3;\n"
+      "  localparam int L1 = UV < 0, L2 = p::V < 0, L3 = C::V < 0,\n"
+      "                  L4 = D#()::V < 0, L5 = MV < 0, L6 = UU < 0;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+  for (std::string_view name : {"E1", "E2", "E3", "E4", "E5"}) {
+    EXPECT_EQ(ParamValue(design, name), -3) << name;
+  }
+  EXPECT_EQ(ParamValue(design, "E6"), 381);
+  EXPECT_EQ(ParamValue(design, "E7"), 765);
+  EXPECT_EQ(ParamValue(design, "E8"), 45);
+  for (std::string_view name : {"L1", "L2", "L3", "L4", "L5"}) {
+    EXPECT_EQ(ParamValue(design, name), 1) << name;
+  }
+  EXPECT_EQ(ParamValue(design, "L6"), 0);
+  const RtlirParamDecl* overridden = FindParam(design, "c", "E");
+  ASSERT_NE(overridden, nullptr);
+  EXPECT_TRUE(overridden->is_resolved);
+  EXPECT_EQ(overridden->resolved_value, -3);
 }
 
 }  // namespace

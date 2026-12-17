@@ -10,6 +10,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/elaborator_items_params.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
@@ -135,6 +136,13 @@ static uint32_t SizedParamWidth(const DataType& type, const ClassDecl& decl,
   return width != 0 ? width : SimParamTypeWidth(type, scope, ctx);
 }
 
+static bool DeclaredSigning(const DataType& written, const DataType& scoped,
+                            const Logic4Vec& value, const SimContext& ctx) {
+  if (TakesItsRangeFromItsValue(written))
+    return written.is_signed || value.is_signed;
+  return DeclaredTypeIsSigned(scoped, ctx);
+}
+
 static bool NamesATypeAlone(const DataType* type) {
   return type != nullptr && type->kind == DataTypeKind::kNamed &&
          type->scope_name.empty() && type->packed_dim_left == nullptr;
@@ -159,6 +167,8 @@ Logic4Vec ClassParamSizer::Value(std::string_view name, const DataType* type,
   if (width != 0 && !DeclaredTypeIs4State(scoped, ctx)) CoerceTo2State(val);
   if (is_real) val = ToDeclaredReal(val, &scoped, ctx, arena);
   if (type != nullptr) val = RoundedUnderASignAlone(val, *type, arena);
+  if (type != nullptr && !val.is_real)
+    val.is_signed = DeclaredSigning(*type, scoped, val, ctx);
   if (!name.empty() && !val.is_real)
     scope_[name] = static_cast<int64_t>(val.ToUint64());
   return val;

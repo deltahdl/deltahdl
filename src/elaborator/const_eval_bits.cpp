@@ -425,7 +425,11 @@ static std::optional<ConstVal> FoldWholeInContext(
     const Expr* expr, const ScopeMap& scope, FoldContext ctx,
     std::optional<bool> read_signed) {
   auto value = ConstEvalFull(expr, scope, ctx);
-  if (!value || ctx.width == 0) return value;
+  if (!value) return value;
+  if (ctx.width == 0) {
+    if (!read_signed.value_or(false)) return value;
+    return CastConstVal(*value, value->width, true);
+  }
   return CastConstVal(*value, ctx.width,
                       read_signed.value_or(value->is_signed));
 }
@@ -450,8 +454,10 @@ std::optional<int64_t> FoldParamValue(const RtlirParamDecl& pd,
                                       const Expr* expr, const ScopeMap& scope) {
   const DataType* type =
       pd.type_param_actual != nullptr ? pd.type_param_actual : pd.decl_type;
+  std::optional<bool> read_signed;
+  if (!HasDeclaredWidth(pd)) read_signed = pd.decl_is_signed;
   return FoldConvertedToType(expr, type, scope, DeclaredFoldContext(pd),
-                             std::nullopt);
+                             read_signed);
 }
 
 uint32_t DeclaredParamTypeWidth(const DataType& type, const ScopeMap& scope) {
@@ -585,7 +591,8 @@ void RecordResolvedHighWords(RtlirParamDecl& pd, const Expr* expr,
   auto folded = ConstEvalFull(expr, scope, DeclaredFoldContext(pd));
   if (!folded) return;
   uint32_t width = declared ? pd.decl_width : folded->width;
-  bool is_signed = declared ? pd.decl_is_signed : folded->is_signed;
+  bool is_signed =
+      declared ? pd.decl_is_signed : folded->is_signed || pd.decl_is_signed;
   ConstVal v = CastConstVal(*folded, width, is_signed);
   if (v.value != pd.resolved_value) return;
   if (!declared) {

@@ -40,6 +40,8 @@ bool IsRealConstant(const Expr* expr);
 
 bool IsShortrealValue(const Expr* expr);
 
+bool TakesItsRangeFromItsValue(const DataType& type);
+
 bool TakesItsTypeFromItsValue(const DataType& type);
 
 bool HoldsRealValue(const DataType& type, const Expr* value);
