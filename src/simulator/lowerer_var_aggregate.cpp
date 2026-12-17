@@ -130,22 +130,24 @@ void ShapeAssocElements(AssocArrayObject* aa, const RtlirVariable& var,
 static void InitFixedArrayFromConcat(std::string_view name,
                                      const RtlirVariable& var, SimContext& ctx,
                                      Arena& arena) {
-  if (var.unpacked_size == 0 || var.init_expr == nullptr ||
-      (var.init_expr->kind != ExprKind::kConcatenation &&
-       var.init_expr->kind != ExprKind::kStreamingConcat)) {
+  const Expr* init = var.init_expr;
+  if (var.unpacked_size == 0 || init == nullptr ||
+      (init->kind != ExprKind::kConcatenation &&
+       init->kind != ExprKind::kStreamingConcat &&
+       !IsArrayBitStreamCast(init))) {
     return;
   }
   GenBlockConstFrame loop_consts(var.gen_block_consts, ctx, arena);
   const ArrayInfo& info = *ctx.FindArrayInfo(name);
-  if (var.init_expr->kind == ExprKind::kStreamingConcat) {
+  if (init->kind != ExprKind::kConcatenation) {
     const std::string kPrefix(name);
     StreamIntoFixedArray({.prefix = kPrefix,
                           .info = info,
-                          .report_loc = var.init_expr->range.start},
-                         EvalExpr(var.init_expr, ctx, arena), ctx, arena);
+                          .fit = BitStreamFitOf(init, init->range.start)},
+                         BitStreamSource(init, ctx, arena), ctx, arena);
     return;
   }
-  DistributeConcatToArray(name, info, var.init_expr, ctx, arena);
+  DistributeConcatToArray(name, info, init, ctx, arena);
 }
 
 void Lowerer::LowerVarAggregate(std::string_view name, const RtlirVariable& var,
@@ -208,9 +210,9 @@ void Lowerer::CreateVarAggregate(std::string_view name,
     RecordAssocElemInit(name, var, aa, ctx_, arena_);
   } else {
     CreateArrayElements(name, var, ctx_, arena_);
-    InitFixedArrayFromConcat(name, var, ctx_, arena_);
     if (var.elements_are_queues)
       CreateFixedElementQueues(name, var, ctx_, arena_);
+    InitFixedArrayFromConcat(name, var, ctx_, arena_);
   }
 }
 

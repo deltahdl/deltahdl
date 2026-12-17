@@ -716,20 +716,20 @@ static void StoreClassArrayLeaves(const ClassArrayAssignSite& site,
 bool IsClassArrayAggregateInit(const Expr* init) {
   return init->kind == ExprKind::kAssignmentPattern ||
          init->kind == ExprKind::kStreamingConcat ||
-         init->kind == ExprKind::kConcatenation;
+         init->kind == ExprKind::kConcatenation || IsArrayBitStreamCast(init);
 }
 
 bool InitClassArrayAggregate(const ClassArrayRef& ref, const Expr* init,
                              SimContext& ctx, Arena& arena) {
   if (init->kind == ExprKind::kAssignmentPattern)
     return StoreClassArrayPattern(ref, init, ctx, arena);
-  if (init->kind == ExprKind::kStreamingConcat) {
-    StreamIntoClassArray(ref, EvalExpr(init, ctx, arena), init->range.start,
-                         ctx, arena);
+  if (init->kind == ExprKind::kConcatenation) {
+    StoreClassArrayLeaves({.rhs = init, .assign_loc = init->range.start}, ref,
+                          CollectConcatElements(init, ctx, arena), ctx, arena);
     return true;
   }
-  StoreClassArrayLeaves({.rhs = init, .assign_loc = init->range.start}, ref,
-                        CollectConcatElements(init, ctx, arena), ctx, arena);
+  StreamIntoClassArray(ref, BitStreamSource(init, ctx, arena),
+                       BitStreamFitOf(init, init->range.start), ctx, arena);
   return true;
 }
 

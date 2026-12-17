@@ -230,16 +230,33 @@ void UnpackStreamingConcatLhs(const Expr* lhs, const Logic4Vec& rhs_val,
 bool TryStreamingConcatToQueueTarget(const Stmt* stmt, SimContext& ctx,
                                      Arena& arena);
 
-bool TryStreamingConcatToUnpackedTarget(const Stmt* stmt, SimContext& ctx,
-                                        Arena& arena);
+bool TryBitStreamToUnpackedTarget(const Stmt* stmt, SimContext& ctx,
+                                  Arena& arena);
 
 void StreamIntoQueue(QueueObject* queue, const Logic4Vec& stream,
                      SourceLoc bound_loc, SimContext& ctx, Arena& arena);
 
+struct StreamFit {
+  SourceLoc loc;
+  const Expr* cast;
+};
+
+bool IsArrayBitStreamCast(const Expr* expr);
+
+StreamFit BitStreamFitOf(const Expr* source, SourceLoc stream_loc);
+
+Logic4Vec BitStreamSource(const Expr* source, SimContext& ctx, Arena& arena);
+
+bool StreamFitsTarget(const StreamFit& fit, const Logic4Vec& stream,
+                      size_t target_width, SimContext& ctx);
+
+bool CopyNamedArray(SourceLoc report_loc, std::string_view dst_name,
+                    std::string_view src_name, SimContext& ctx);
+
 struct FixedArrayStreamTarget {
   const std::string& prefix;
   const ArrayInfo& info;
-  SourceLoc report_loc;
+  StreamFit fit;
 };
 
 void StreamIntoFixedArray(const FixedArrayStreamTarget& target,
@@ -247,7 +264,7 @@ void StreamIntoFixedArray(const FixedArrayStreamTarget& target,
                           Arena& arena);
 
 void StreamIntoClassArray(const ClassArrayRef& dst, const Logic4Vec& stream,
-                          SourceLoc report_loc, SimContext& ctx, Arena& arena);
+                          const StreamFit& fit, SimContext& ctx, Arena& arena);
 
 struct ArrayGeom {
   uint32_t size;

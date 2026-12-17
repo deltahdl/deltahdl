@@ -10,6 +10,7 @@
 
 #include "common/arena.h"
 #include "common/diagnostic.h"
+#include "common/source_loc.h"
 #include "common/types.h"
 #include "parser/ast_expr.h"
 #include "simulator/class_object.h"
@@ -418,8 +419,9 @@ struct WholeArrayCopy {
 };
 }  // namespace
 
-static bool TryArrayIdentifierCopy(const Stmt* stmt, const WholeArrayCopy& copy,
-                                   SimContext& ctx, bool* handled) {
+static bool TryArrayIdentifierCopy(SourceLoc report_loc,
+                                   const WholeArrayCopy& copy, SimContext& ctx,
+                                   bool* handled) {
   *handled = false;
   auto* dst = ctx.FindArrayInfo(copy.dst_name);
   if (!dst) return false;
@@ -434,7 +436,7 @@ static bool TryArrayIdentifierCopy(const Stmt* stmt, const WholeArrayCopy& copy,
 
   if (!dst->is_dynamic && !dst->is_queue && src_resizable &&
       dst->size != src_size) {
-    ctx.GetDiag().Error(stmt->range.start,
+    ctx.GetDiag().Error(report_loc,
                         "array size mismatch in assignment to fixed-size array",
                         Subclause("7.6"));
     return true;
@@ -452,6 +454,14 @@ static bool TryArrayIdentifierCopy(const Stmt* stmt, const WholeArrayCopy& copy,
   }
   CopyArrayElements(copy.dst_name, *dst, copy.src_name, *src, ctx);
   return true;
+}
+
+bool CopyNamedArray(SourceLoc report_loc, std::string_view dst_name,
+                    std::string_view src_name, SimContext& ctx) {
+  bool handled = false;
+  return TryArrayIdentifierCopy(
+      report_loc, WholeArrayCopy{.dst_name = dst_name, .src_name = src_name},
+      ctx, &handled);
 }
 
 static bool TryArraySliceCopy(const Stmt* stmt, std::string_view dst_name,
@@ -504,7 +514,7 @@ static bool TryNamedArrayCopy(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     return false;
   bool handled = false;
   return TryArrayIdentifierCopy(
-      stmt,
+      stmt->range.start,
       WholeArrayCopy{.dst_name = ArrayRootKey(stmt->lhs, arena),
                      .src_name = ArrayRootKey(stmt->rhs, arena)},
       ctx, &handled);
@@ -524,7 +534,7 @@ bool TryArrayBlockingAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (stmt->rhs->kind == ExprKind::kIdentifier) {
     bool handled = false;
     bool result =
-        TryArrayIdentifierCopy(stmt,
+        TryArrayIdentifierCopy(stmt->range.start,
                                WholeArrayCopy{.dst_name = stmt->lhs->text,
                                               .src_name = stmt->rhs->text},
                                ctx, &handled);

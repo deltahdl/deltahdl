@@ -28,18 +28,6 @@ static void FillElementsLeftToRight(
   }
 }
 
-static bool TryBitStreamCastToArray(const Stmt* stmt, const ArrayInfo& dst,
-                                    SimContext& ctx, Arena& arena) {
-  if (stmt->rhs->kind != ExprKind::kCast) return false;
-  Logic4Vec stream = PackBitStreamOperand(stmt->rhs->lhs, ctx, arena);
-  if (stream.width != dst.size * dst.elem_width) return false;
-  FillElementsLeftToRight(stmt, dst, ctx, [&](uint32_t i) {
-    return ExtractBitField(
-        arena, stream, stream.width - (i + 1) * dst.elem_width, dst.elem_width);
-  });
-  return true;
-}
-
 static bool TryStringLiteralToArray(const Stmt* stmt, const ArrayInfo& dst,
                                     SimContext& ctx, Arena& arena) {
   const Expr* str = StringLiteralSource(stmt->rhs);
@@ -55,8 +43,7 @@ static bool TryStringLiteralToArray(const Stmt* stmt, const ArrayInfo& dst,
 bool TryFillArrayFromValue(const Stmt* stmt, const ArrayInfo& dst,
                            SimContext& ctx, Arena& arena) {
   if (dst.is_dynamic || dst.is_queue || dst.dim_sizes.size() > 1) return false;
-  return TryStringLiteralToArray(stmt, dst, ctx, arena) ||
-         TryBitStreamCastToArray(stmt, dst, ctx, arena);
+  return TryStringLiteralToArray(stmt, dst, ctx, arena);
 }
 
 }  // namespace delta

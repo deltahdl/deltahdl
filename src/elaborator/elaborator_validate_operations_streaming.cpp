@@ -324,6 +324,7 @@ struct BitStreamCastCtx {
       var_array_info;
   const TypedefMap& typedefs;
   const std::unordered_map<std::string_view, uint32_t>& unpacked_typedef_widths;
+  const std::unordered_set<std::string_view>& aggregate_typedef_names;
   const std::unordered_map<std::string_view, const DataType*>& var_decl_types;
   CompilationUnit* unit;
 };
@@ -333,6 +334,7 @@ uint32_t BitStreamDestinationWidth(std::string_view target,
   if (uint32_t simple = CastTargetSimpleWidth(target)) return simple;
   auto unpacked = ctx.unpacked_typedef_widths.find(target);
   if (unpacked != ctx.unpacked_typedef_widths.end()) return unpacked->second;
+  if (ctx.aggregate_typedef_names.contains(target)) return 0;
   auto td = ctx.typedefs.find(target);
   if (td == ctx.typedefs.end()) return 0;
   return BitStreamTypeWidth(td->second, ctx.typedefs);
@@ -343,7 +345,7 @@ uint32_t UnpackedOperandWidth(std::string_view name,
   auto var_it = ctx.var_array_info.find(name);
   if (var_it != ctx.var_array_info.end()) {
     const auto& info = var_it->second;
-    if (info.is_dynamic || info.is_assoc) return 0;
+    if (info.is_dynamic || info.is_assoc || info.elements_are_queues) return 0;
     return info.unpacked_size * info.elem_width;
   }
   auto decl = ctx.var_decl_types.find(name);
@@ -415,14 +417,16 @@ void ElaboratorOperationRules::CheckBitStreamCastExpr(const Expr* expr) {
   }
 
   BitStreamCast cast{expr, target};
-  BitStreamCastCtx ctx{diag_,
-                       class_names_,
-                       class_var_types_,
-                       var_array_info_,
-                       typedefs_,
-                       fixed_unpacked_typedef_widths_,
-                       bit_stream_var_types_,
-                       unit_};
+  BitStreamCastCtx ctx{
+      .diag = diag_,
+      .class_names = class_names_,
+      .class_var_types = class_var_types_,
+      .var_array_info = var_array_info_,
+      .typedefs = typedefs_,
+      .unpacked_typedef_widths = fixed_unpacked_typedef_widths_,
+      .aggregate_typedef_names = aggregate_typedef_names_,
+      .var_decl_types = bit_stream_var_types_,
+      .unit = unit_};
 
   if (CheckBitStreamCastClassSource(cast, ctx)) {
     return;

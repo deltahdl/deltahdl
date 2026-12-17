@@ -441,4 +441,29 @@ TEST(BitStreamCastElab, UnpackedStructOperandWithAStringIsNotSizedHere) {
              "endmodule\n"));
 }
 
+TEST(BitStreamCastElaboration, AnArrayHoldingAQueueHasNoFixedSize) {
+  ElabFixture f;
+  ElaborateSrc(
+      "module m;\n"
+      "  typedef int xq_t [2][$];\n"
+      "  int x [2][$];\n"
+      "  int a3 [3];\n"
+      "  int x2 [2][$];\n"
+      "  int y;\n"
+      "  initial begin\n"
+      "    x2 = xq_t'(x);\n"
+      "    x2 = xq_t'(a3);\n"
+      "    y = int'(x);\n"
+      "    y = int'(a3);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "bit-stream cast between fixed-size types of "
+                            "different sizes (96 bits to 32 bits) with an "
+                            "unpacked operand is illegal",
+                            11, "6.24.3"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u);
+}
+
 }  // namespace

@@ -1,5 +1,6 @@
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -73,35 +74,76 @@ static std::vector<Logic4Vec> SplitStreamLeftToRight(const Logic4Vec& stream,
   return out;
 }
 
-static bool StreamFitsFixedTarget(SourceLoc report_loc, const Logic4Vec& stream,
-                                  size_t target_width, SimContext& ctx) {
-  if (stream.width <= target_width) return true;
+bool IsArrayBitStreamCast(const Expr* expr) {
+  return expr->kind == ExprKind::kCast &&
+         expr->lhs->kind != ExprKind::kStringLiteral;
+}
+
+StreamFit BitStreamFitOf(const Expr* source, SourceLoc stream_loc) {
+  if (source->kind == ExprKind::kCast)
+    return {.loc = source->range.start, .cast = source};
+  return {.loc = stream_loc, .cast = nullptr};
+}
+
+Logic4Vec BitStreamSource(const Expr* source, SimContext& ctx, Arena& arena) {
+  if (source->kind == ExprKind::kCast)
+    return PackBitStreamOperand(source->lhs, ctx, arena);
+  return EvalExpr(source, ctx, arena);
+}
+
+bool StreamFitsTarget(const StreamFit& fit, const Logic4Vec& stream,
+                      size_t target_width, SimContext& ctx) {
+  if (fit.cast == nullptr) {
+    if (stream.width <= target_width) return true;
+    ctx.GetDiag().Error(
+        fit.loc,
+        "streaming concatenation source is wider than the fixed-size target",
+        Subclause("11.4.14"));
+    return false;
+  }
+  if (stream.width == target_width) return true;
   ctx.GetDiag().Error(
-      report_loc,
-      "streaming concatenation source is wider than the fixed-size target",
-      Subclause("11.4.14"));
+      fit.loc,
+      std::format("bit-stream cast to '{}': the source streams {} bits, "
+                  "where the type holds {}",
+                  fit.cast->text, stream.width, target_width),
+      Subclause("6.24.3"));
+  return false;
+}
+
+static bool StreamFillsWholeElements(const StreamFit& fit,
+                                     const Logic4Vec& stream,
+                                     uint32_t elem_width, SimContext& ctx) {
+  if (fit.cast == nullptr || stream.width % elem_width == 0) return true;
+  ctx.GetDiag().Error(
+      fit.loc,
+      std::format("bit-stream cast to '{}': the {}-bit source is no whole "
+                  "number of its {}-bit elements",
+                  fit.cast->text, stream.width, elem_width),
+      Subclause("6.24.3"));
   return false;
 }
 
 void StreamIntoClassArray(const ClassArrayRef& dst, const Logic4Vec& stream,
-                          SourceLoc report_loc, SimContext& ctx, Arena& arena) {
+                          const StreamFit& fit, SimContext& ctx, Arena& arena) {
   const uint32_t kWidth = dst.prop->width;
   size_t count = ClassArrayLeafCount(dst);
   if (dst.prop->is_dynamic) {
+    if (!StreamFillsWholeElements(fit, stream, kWidth, ctx)) return;
     count = (stream.width + kWidth - 1) / kWidth;
-  } else if (!StreamFitsFixedTarget(report_loc, stream, count * kWidth, ctx)) {
+  } else if (!StreamFitsTarget(fit, stream, count * kWidth, ctx)) {
     return;
   }
   StoreClassArrayLeafValues(
       dst, SplitStreamLeftToRight(stream, kWidth, count, arena), ctx, arena);
 }
 
-static bool TryStreamToClassArray(const Stmt* stmt, SimContext& ctx,
-                                  Arena& arena) {
+static bool TryStreamToClassArray(const Stmt* stmt, const StreamFit& fit,
+                                  SimContext& ctx, Arena& arena) {
   ClassArrayRef dst;
   if (!ResolveClassArray(stmt->lhs, ctx, arena, dst)) return false;
-  StreamIntoClassArray(dst, EvalExpr(stmt->rhs, ctx, arena),
-                       stmt->lhs->range.start, ctx, arena);
+  StreamIntoClassArray(dst, BitStreamSource(stmt->rhs, ctx, arena), fit, ctx,
+                       arena);
   return true;
 }
 
@@ -116,7 +158,7 @@ static bool ResolveFixedArrayTarget(const Expr* lhs, SimContext& ctx,
   }
   std::string_view key = ArrayRootKey(lhs, arena);
   const ArrayInfo* found = ctx.FindArrayInfo(key);
-  if (found == nullptr) return false;
+  if (found == nullptr || found->is_dynamic) return false;
   prefix = std::string(key);
   info = *found;
   return true;
@@ -125,6 +167,37 @@ static bool ResolveFixedArrayTarget(const Expr* lhs, SimContext& ctx,
 static bool LeafIsString(const std::string& prefix, const ArrayInfo& info,
                          SimContext& ctx) {
   return ctx.FindVariable(prefix + ArrayElementSuffixAt(info, 0))->is_string;
+}
+
+static bool HoldsDynamicItems(const std::string& prefix, const ArrayInfo& info,
+                              SimContext& ctx) {
+  return info.elements_are_queues || LeafIsString(prefix, info, ctx);
+}
+
+static bool CopiesCompatibleArray(const Expr* operand,
+                                  const FixedArrayStreamTarget& target,
+                                  SimContext& ctx, Arena& arena) {
+  if (operand->kind != ExprKind::kIdentifier &&
+      operand->kind != ExprKind::kMemberAccess) {
+    return false;
+  }
+  const std::string kSource(ArrayRootKey(operand, arena));
+  const ArrayInfo* src = ctx.FindArrayInfo(kSource);
+  if (src == nullptr ||
+      src->elements_are_queues != target.info.elements_are_queues ||
+      ArrayElementCount(*src) != ArrayElementCount(target.info) ||
+      LeafIsString(kSource, *src, ctx) !=
+          LeafIsString(target.prefix, target.info, ctx)) {
+    return false;
+  }
+  return CopyNamedArray(target.fit.loc, target.prefix, kSource, ctx);
+}
+
+static uint32_t FirstItemElementWidth(const FixedArrayStreamTarget& target,
+                                      SimContext& ctx) {
+  const QueueObject* queue =
+      ctx.FindQueue(target.prefix + ArrayElementSuffixAt(target.info, 0));
+  return queue != nullptr ? queue->elem_width : 8;
 }
 
 static void StreamIntoDynamicItems(const FixedArrayStreamTarget& target,
@@ -136,7 +209,7 @@ static void StreamIntoDynamicItems(const FixedArrayStreamTarget& target,
         target.prefix + ArrayElementSuffixAt(target.info, k);
     const Logic4Vec kPart = k == 0 ? stream : MakeLogic4Vec(arena, 0);
     if (QueueObject* queue = ctx.FindQueue(kName)) {
-      StreamIntoQueue(queue, kPart, target.report_loc, ctx, arena);
+      StreamIntoQueue(queue, kPart, target.fit.loc, ctx, arena);
       continue;
     }
     Variable* leaf = ctx.FindVariable(kName);
@@ -155,15 +228,16 @@ void StreamIntoFixedArray(const FixedArrayStreamTarget& target,
                           Arena& arena) {
   if (target.info.elements_are_queues ||
       LeafIsString(target.prefix, target.info, ctx)) {
-    StreamIntoDynamicItems(target, stream, ctx, arena);
+    if (StreamFillsWholeElements(target.fit, stream,
+                                 FirstItemElementWidth(target, ctx), ctx)) {
+      StreamIntoDynamicItems(target, stream, ctx, arena);
+    }
     return;
   }
   const uint32_t kCount = ArrayElementCount(target.info);
   const uint32_t kWidth = target.info.elem_width;
-  if (!StreamFitsFixedTarget(target.report_loc, stream, size_t{kCount} * kWidth,
-                             ctx)) {
+  if (!StreamFitsTarget(target.fit, stream, size_t{kCount} * kWidth, ctx))
     return;
-  }
   std::vector<Logic4Vec> values =
       SplitStreamLeftToRight(stream, kWidth, kCount, arena);
   for (uint32_t k = 0; k < kCount; ++k) {
@@ -175,27 +249,36 @@ void StreamIntoFixedArray(const FixedArrayStreamTarget& target,
   }
 }
 
-static bool TryStreamToFixedArray(const Stmt* stmt, SimContext& ctx,
-                                  Arena& arena) {
+static bool TryStreamToFixedArray(const Stmt* stmt, const StreamFit& fit,
+                                  SimContext& ctx, Arena& arena) {
   std::string prefix;
   ArrayInfo info;
   if (!ResolveFixedArrayTarget(stmt->lhs, ctx, arena, prefix, info))
     return false;
-  StreamIntoFixedArray(
-      {.prefix = prefix, .info = info, .report_loc = stmt->lhs->range.start},
-      EvalExpr(stmt->rhs, ctx, arena), ctx, arena);
+  const FixedArrayStreamTarget kTarget{
+      .prefix = prefix, .info = info, .fit = fit};
+  if (fit.cast != nullptr && HoldsDynamicItems(prefix, info, ctx) &&
+      CopiesCompatibleArray(fit.cast->lhs, kTarget, ctx, arena)) {
+    return true;
+  }
+  StreamIntoFixedArray(kTarget, BitStreamSource(stmt->rhs, ctx, arena), ctx,
+                       arena);
   return true;
 }
 
-bool TryStreamingConcatToUnpackedTarget(const Stmt* stmt, SimContext& ctx,
-                                        Arena& arena) {
-  if (stmt->rhs == nullptr || stmt->rhs->kind != ExprKind::kStreamingConcat ||
-      stmt->lhs == nullptr) {
-    return false;
+bool TryBitStreamToUnpackedTarget(const Stmt* stmt, SimContext& ctx,
+                                  Arena& arena) {
+  if (stmt->rhs == nullptr || stmt->lhs == nullptr) return false;
+  if (stmt->rhs->kind == ExprKind::kStreamingConcat) {
+    const StreamFit kFit = BitStreamFitOf(stmt->rhs, stmt->lhs->range.start);
+    return TryStreamingConcatToQueueTarget(stmt, ctx, arena) ||
+           TryStreamToClassArray(stmt, kFit, ctx, arena) ||
+           TryStreamToFixedArray(stmt, kFit, ctx, arena);
   }
-  return TryStreamingConcatToQueueTarget(stmt, ctx, arena) ||
-         TryStreamToClassArray(stmt, ctx, arena) ||
-         TryStreamToFixedArray(stmt, ctx, arena);
+  if (!IsArrayBitStreamCast(stmt->rhs)) return false;
+  const StreamFit kFit = BitStreamFitOf(stmt->rhs, stmt->lhs->range.start);
+  return TryStreamToClassArray(stmt, kFit, ctx, arena) ||
+         TryStreamToFixedArray(stmt, kFit, ctx, arena);
 }
 
 Logic4Vec ApplyStreamPackToTargetWidening(const Stmt* stmt, Logic4Vec rhs_val,

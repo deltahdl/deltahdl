@@ -641,7 +641,7 @@ bool TryDispatchSpecialBlockingAssign(const Stmt* stmt, SimContext& ctx,
   if (TryDispatchNewAssign(stmt, ctx, arena)) return true;
   if (TryAssocAssign(stmt, ctx, arena)) return true;
   if (TryModportExpressionAssign(stmt, ctx, arena)) return true;
-  if (TryStreamingConcatToUnpackedTarget(stmt, ctx, arena)) return true;
+  if (TryBitStreamToUnpackedTarget(stmt, ctx, arena)) return true;
   if (TryArrayObjectAssign(stmt, ctx, arena)) return true;
   if (TryEventVarAssign(stmt, ctx)) return true;
   if (TryUnpackedSliceAssign(stmt, ctx, arena)) return true;

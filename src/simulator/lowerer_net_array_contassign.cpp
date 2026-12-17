@@ -16,6 +16,7 @@
 #include "simulator/pattern_type_key.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
+#include "simulator/statement_assign_internal.h"
 
 namespace delta {
 
@@ -221,7 +222,7 @@ bool SourceLeaves(Expr* rhs, const std::vector<DimSpan>& free, SimContext& ctx,
     AppendConcatLeaves(rhs, kWalk);
     return true;
   }
-  if (rhs->kind == ExprKind::kStreamingConcat) {
+  if (rhs->kind == ExprKind::kStreamingConcat || IsArrayBitStreamCast(rhs)) {
     out.insert(out.end(), LeavesBelow(free, 0), rhs);
     return true;
   }
@@ -249,7 +250,8 @@ bool SplitNetArrayContAssign(const RtlirContAssign& ca, SimContext& ctx,
   std::vector<Expr*> sources;
   if (!SourceLeaves(ca.rhs, free, ctx, arena, sources)) return false;
   if (sources.size() != kLeaves.size()) return false;
-  const bool kStream = ca.rhs->kind == ExprKind::kStreamingConcat;
+  const bool kStream = ca.rhs->kind == ExprKind::kStreamingConcat ||
+                       IsArrayBitStreamCast(ca.rhs);
   const auto kTargetWidth =
       static_cast<uint32_t>(kLeaves.size() * target->elem_width);
   for (size_t k = 0; k < kLeaves.size(); ++k) {

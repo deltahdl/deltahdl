@@ -175,11 +175,12 @@ static DriverStrength ComputeEffectiveDriverStrength(
 static Logic4Vec StreamLeafValue(const ContAssignParams& params,
                                  SimContext& ctx, Arena& arena) {
   const StreamLeafSpan& leaf = params.stream_leaf;
-  Logic4Vec stream = EvalExpr(params.rhs, ctx, arena);
+  Logic4Vec stream = BitStreamSource(params.rhs, ctx, arena);
   if (leaf.bit_offset == 0) {
-    stream = WidenStreamPackToFixedTarget(stream, leaf.target_width,
-                                          params.rhs->range.start, ctx, arena);
-  } else if (stream.width < leaf.target_width) {
+    StreamFitsTarget(BitStreamFitOf(params.rhs, params.rhs->range.start),
+                     stream, leaf.target_width, ctx);
+  }
+  if (stream.width < leaf.target_width) {
     stream =
         RightPadStreamToWidth(stream, stream.width, leaf.target_width, arena);
   }
