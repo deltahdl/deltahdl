@@ -173,57 +173,6 @@ static std::optional<std::string> BuildFormatPStruct(std::string_view name,
   return FormatStructValueForP(*st, val, ctx);
 }
 
-static uint32_t LeftToRightAddress(uint32_t lo, uint32_t size, bool descending,
-                                   uint32_t i) {
-  return descending ? lo + size - 1 - i : lo + i;
-}
-
-static std::string FormatArrayDimForP(const std::string& prefix,
-                                      const ArrayInfo& ai, size_t d,
-                                      const AggElemTypes& types,
-                                      SimContext& ctx) {
-  std::string out = "'{";
-  for (uint32_t i = 0; i < ai.dim_sizes[d]; ++i) {
-    if (i) out += ", ";
-    bool descending = d < ai.dim_descending.size() && ai.dim_descending[d];
-    uint32_t idx =
-        LeftToRightAddress(ai.dim_los[d], ai.dim_sizes[d], descending, i);
-    std::string elem = prefix + "[" + std::to_string(idx) + "]";
-    if (d + 1 < ai.dim_sizes.size()) {
-      out += FormatArrayDimForP(elem, ai, d + 1, types, ctx);
-      continue;
-    }
-    Variable* var = ctx.FindVariable(elem);
-    Logic4Vec ev =
-        var ? var->value : MakeLogic4VecVal(ctx.GetArena(), ai.elem_width, 0);
-    out += FormatAggElemForP(ev, ai.elem_type_kind, types.st, types.et, ctx);
-  }
-  return out + "}";
-}
-
-static std::optional<std::string> BuildFormatPArray(std::string_view name,
-                                                    SimContext& ctx,
-                                                    Arena& arena) {
-  auto* ai = ctx.FindArrayInfo(name);
-  if (ai == nullptr || ai->size == 0) return std::nullopt;
-  const StructTypeInfo* st = StructLayoutOfName(name, ctx);
-  const EnumTypeInfo* et = ctx.EnumTypeOfVariable(name);
-  if (ai->dim_sizes.size() >= 2)
-    return FormatArrayDimForP(std::string(name), *ai, 0, {st, et}, ctx);
-  std::string out = "'{";
-  for (uint32_t i = 0; i < ai->size; ++i) {
-    if (i) out += ", ";
-    uint32_t idx = LeftToRightAddress(ai->lo, ai->size, ai->is_descending, i);
-    std::string elem_name = std::string(name) + "[" + std::to_string(idx) + "]";
-    Variable* elem = ctx.FindVariable(elem_name);
-    Logic4Vec ev =
-        elem ? elem->value : MakeLogic4VecVal(arena, ai->elem_width, 0);
-    out += FormatAggElemForP(ev, ai->elem_type_kind, st, et, ctx);
-  }
-  out += '}';
-  return out;
-}
-
 struct ElementTypeForP {
   DataTypeKind kind = DataTypeKind::kImplicit;
   AggElemTypes types{nullptr, nullptr};
@@ -271,6 +220,169 @@ static std::optional<std::string> BuildFormatPQueue(std::string_view name,
   QueueObject* q = ctx.FindQueue(name);
   if (q == nullptr) return std::nullopt;
   return FormatQueueForP(q, ElementTypeOfName(name, ctx), ctx);
+}
+
+static uint32_t LeftToRightAddress(uint32_t lo, uint32_t size, bool descending,
+                                   uint32_t i) {
+  return descending ? lo + size - 1 - i : lo + i;
+}
+
+struct FixedDimForP {
+  uint32_t lo;
+  uint32_t size;
+  bool descending;
+};
+
+static FixedDimForP DimAtForP(const ArrayInfo& ai, size_t d) {
+  if (ai.dim_sizes.empty()) return {ai.lo, ai.size, ai.is_descending};
+  return {ai.dim_los[d], ai.dim_sizes[d],
+          d < ai.dim_descending.size() && ai.dim_descending[d]};
+}
+
+static size_t DimCountForP(const ArrayInfo& ai) {
+  return ai.dim_sizes.empty() ? 1 : ai.dim_sizes.size();
+}
+
+static std::string FormatFixedLevelForP(const std::string& name,
+                                        const ArrayInfo& ai, size_t depth,
+                                        const ElementTypeForP& type,
+                                        SimContext& ctx);
+
+static std::string FormatArrayDimForP(const std::string& prefix,
+                                      const ArrayInfo& ai, size_t d,
+                                      const ElementTypeForP& type,
+                                      SimContext& ctx) {
+  const FixedDimForP kDim = DimAtForP(ai, d);
+  std::string out = "'{";
+  for (uint32_t i = 0; i < kDim.size; ++i) {
+    if (i) out += ", ";
+    const uint32_t kIdx =
+        LeftToRightAddress(kDim.lo, kDim.size, kDim.descending, i);
+    out += FormatFixedLevelForP(prefix + "[" + std::to_string(kIdx) + "]", ai,
+                                d + 1, type, ctx);
+  }
+  return out + "}";
+}
+
+static std::string FormatFixedLevelForP(const std::string& name,
+                                        const ArrayInfo& ai, size_t depth,
+                                        const ElementTypeForP& type,
+                                        SimContext& ctx) {
+  if (depth < ai.dim_sizes.size())
+    return FormatArrayDimForP(name, ai, depth, type, ctx);
+  if (ai.elements_are_queues)
+    return FormatQueueForP(ctx.FindQueue(name), type, ctx);
+  const Variable* var = ctx.FindVariable(name);
+  const Logic4Vec kValue =
+      var != nullptr ? var->value
+                     : MakeLogic4VecVal(ctx.GetArena(), ai.elem_width, 0);
+  return FormatAggElemForP(kValue, type.kind, type.types.st, type.types.et,
+                           ctx);
+}
+
+static std::optional<std::string> BuildFormatPArray(std::string_view name,
+                                                    SimContext& ctx) {
+  const ArrayInfo* ai = ctx.FindArrayInfo(name);
+  if (ai == nullptr || ai->size == 0) return std::nullopt;
+  return FormatArrayDimForP(std::string(name), *ai, 0,
+                            ElementTypeOfName(name, ctx), ctx);
+}
+
+struct FixedSelectPath {
+  const ArrayInfo* info;
+  std::string prefix;
+  size_t depth;
+  ElementTypeForP type;
+};
+
+static std::string_view SelectRootName(const Expr* expr) {
+  while (expr->kind == ExprKind::kSelect) expr = expr->base;
+  return expr->kind == ExprKind::kIdentifier ? std::string_view(expr->text)
+                                             : std::string_view{};
+}
+
+static std::optional<FixedSelectPath> FixedSelectPathOf(const Expr* expr,
+                                                        SimContext& ctx,
+                                                        Arena& arena) {
+  std::vector<const Expr*> indices;
+  const Expr* root = expr;
+  while (root->kind == ExprKind::kSelect && root->index_end == nullptr) {
+    indices.push_back(root->index);
+    root = root->base;
+  }
+  if (root->kind != ExprKind::kIdentifier) return std::nullopt;
+  const ArrayInfo* info = ctx.FindArrayInfo(root->text);
+  if (info == nullptr) return std::nullopt;
+  FixedSelectPath path{.info = info,
+                       .prefix = std::string(root->text),
+                       .depth = indices.size(),
+                       .type = ElementTypeOfName(root->text, ctx)};
+  for (auto it = indices.rbegin(); it != indices.rend(); ++it) {
+    path.prefix +=
+        "[" + std::to_string(EvalExpr(*it, ctx, arena).ToUint64()) + "]";
+  }
+  return path;
+}
+
+static std::optional<std::string> BuildFormatPFixedSubarray(const Expr* arg,
+                                                            SimContext& ctx,
+                                                            Arena& arena) {
+  std::optional<FixedSelectPath> path = FixedSelectPathOf(arg, ctx, arena);
+  if (!path || path->depth >= path->info->dim_sizes.size()) return std::nullopt;
+  return FormatArrayDimForP(path->prefix, *path->info, path->depth, path->type,
+                            ctx);
+}
+
+static std::optional<std::string> BuildFormatPFixedSlice(const Expr* arg,
+                                                         SimContext& ctx,
+                                                         Arena& arena) {
+  std::optional<FixedSelectPath> path =
+      FixedSelectPathOf(arg->base, ctx, arena);
+  if (!path) return std::nullopt;
+  const ArrayInfo& ai = *path->info;
+  const bool kElementsAreArrays =
+      path->depth + 1 < DimCountForP(ai) || ai.elements_are_queues;
+  if (path->depth >= DimCountForP(ai) ||
+      (path->depth == 0 && !kElementsAreArrays))
+    return std::nullopt;
+  const FixedDimForP kDim = DimAtForP(ai, path->depth);
+  const auto [kLo, kCount] = SelectRange(arg, ctx, arena);
+  std::string out = "'{";
+  for (uint32_t i = 0; i < kCount; ++i) {
+    if (i) out += ", ";
+    const uint32_t kIdx = kDim.descending ? kLo + kCount - 1 - i : kLo + i;
+    out += FormatFixedLevelForP(path->prefix + "[" + std::to_string(kIdx) + "]",
+                                ai, path->depth + 1, path->type, ctx);
+  }
+  return out + "}";
+}
+
+static std::optional<std::string> BuildFormatPQueueSlice(const Expr* arg,
+                                                         SimContext& ctx,
+                                                         Arena& arena) {
+  QueueObject* q = FindQueueOfBase(arg->base, ctx, arena);
+  if (q == nullptr || !q->elements_are_queues) return std::nullopt;
+  const ElementTypeForP kType = ElementTypeOfName(SelectRootName(arg), ctx);
+  std::string out = "'{";
+  for (size_t pos : QueueSlicePositions(arg, q, ctx, arena)) {
+    if (out.size() > 2) out += ", ";
+    out += FormatQueueForP(ElementQueueOrDefault(*q, pos, arena), kType, ctx);
+  }
+  return out + "}";
+}
+
+static std::optional<std::string> BuildFormatPSubarray(const Expr* arg,
+                                                       SimContext& ctx,
+                                                       Arena& arena) {
+  if (arg->kind != ExprKind::kSelect) return std::nullopt;
+  if (arg->index_end != nullptr) {
+    if (auto slice = BuildFormatPQueueSlice(arg, ctx, arena)) return slice;
+    return BuildFormatPFixedSlice(arg, ctx, arena);
+  }
+  if (const QueueObject* q = ElementQueueOfSelect(arg, ctx, arena, false)) {
+    return FormatQueueForP(q, ElementTypeOfName(SelectRootName(arg), ctx), ctx);
+  }
+  return BuildFormatPFixedSubarray(arg, ctx, arena);
 }
 
 static std::optional<std::string> BuildFormatPAssoc(std::string_view name,
@@ -339,13 +451,12 @@ static std::optional<std::string> BuildFormatPEnum(std::string_view name,
 
 static std::optional<std::string> BuildFormatPNamed(std::string_view name,
                                                     const Logic4Vec& val,
-                                                    SimContext& ctx,
-                                                    Arena& arena) {
+                                                    SimContext& ctx) {
   if (name.empty()) return std::nullopt;
   if (auto r = BuildFormatPTaggedUnion(name, val, ctx)) return r;
   if (auto r = BuildFormatPQueue(name, ctx)) return r;
   if (auto r = BuildFormatPAssoc(name, ctx)) return r;
-  if (auto r = BuildFormatPArray(name, ctx, arena)) return r;
+  if (auto r = BuildFormatPArray(name, ctx)) return r;
   if (auto r = BuildFormatPStruct(name, val, ctx)) return r;
   if (auto r = BuildFormatPClassHandle(name, val, ctx)) return r;
   if (auto r = BuildFormatPVirtualInterface(name, ctx)) return r;
@@ -422,8 +533,7 @@ static std::optional<std::string> BuildFormatPSlice(const Expr* arg,
       arg->base == nullptr || arg->base->kind != ExprKind::kIdentifier)
     return std::nullopt;
   std::string_view name = arg->base->text;
-  if ((ctx.FindQueue(name) == nullptr && ctx.FindArrayInfo(name) == nullptr) ||
-      ElementsAreArrays(name, ctx))
+  if (ctx.FindQueue(name) == nullptr && ctx.FindArrayInfo(name) == nullptr)
     return std::nullopt;
   std::vector<Logic4Vec> elems;
   CollectQueueElements(arg, ctx, arena, elems);
@@ -451,7 +561,7 @@ static std::optional<std::string> BuildFormatPLocatorRows(const Expr* arg,
     std::string row = std::string(rows.array_name) + "[" +
                       std::to_string(rows.info->dim_los[0] + rows.offsets[i]) +
                       "]";
-    out += FormatArrayDimForP(row, *rows.info, 1, type.types, ctx);
+    out += FormatArrayDimForP(row, *rows.info, 1, type, ctx);
   }
   return out + "}";
 }
@@ -484,13 +594,12 @@ static std::optional<std::string> BuildFormatPLocator(const Expr* arg,
 
 static std::optional<std::string> BuildFormatPPackageItem(const Expr* arg,
                                                           const Logic4Vec& val,
-                                                          SimContext& ctx,
-                                                          Arena& arena) {
+                                                          SimContext& ctx) {
   if (arg->kind != ExprKind::kMemberAccess || !arg->is_scope_resolution)
     return std::nullopt;
   std::string key;
   BuildLhsName(arg, key);
-  return BuildFormatPNamed(key, val, ctx, arena);
+  return BuildFormatPNamed(key, val, ctx);
 }
 
 static std::optional<std::string> BuildFormatPProperty(const Expr* arg,
@@ -548,9 +657,9 @@ std::string BuildFormatP(const Expr* arg, const Logic4Vec& val,
                                                         : std::string();
 
   if (auto prop = BuildFormatPProperty(arg, val, ctx)) return *prop;
-  if (auto named = BuildFormatPNamed(name, val, ctx, arena)) return *named;
-  if (auto scoped = BuildFormatPPackageItem(arg, val, ctx, arena))
-    return *scoped;
+  if (auto named = BuildFormatPNamed(name, val, ctx)) return *named;
+  if (auto scoped = BuildFormatPPackageItem(arg, val, ctx)) return *scoped;
+  if (auto sub = BuildFormatPSubarray(arg, ctx, arena)) return *sub;
   if (auto elem = BuildFormatPElement(arg, val, ctx)) return *elem;
   if (auto member = BuildFormatPMember(arg, val, ctx)) return *member;
   if (auto slice = BuildFormatPSlice(arg, ctx, arena)) return *slice;

@@ -573,25 +573,29 @@ int64_t QueueElementIndex(const Expr* index, QueueObject* q, SimContext& ctx,
   return EvalQueueIndex(index, q, ctx, arena, has_xz);
 }
 
+std::vector<size_t> QueueSlicePositions(const Expr* expr, QueueObject* q,
+                                        SimContext& ctx, Arena& arena) {
+  bool lo_xz = false, hi_xz = false;
+  auto lo = EvalQueueIndex(expr->index, q, ctx, arena, &lo_xz);
+  auto hi = EvalQueueIndex(expr->index_end, q, ctx, arena, &hi_xz);
+  std::vector<size_t> positions;
+  if (lo_xz || hi_xz) return positions;
+  if (lo < 0) lo = 0;
+  auto qsz = static_cast<int64_t>(q->elements.size());
+  if (hi >= qsz) hi = qsz - 1;
+  for (int64_t i = lo; i <= hi; ++i)
+    positions.push_back(static_cast<size_t>(i));
+  return positions;
+}
+
 static bool CollectFromQueueSlice(const Expr* expr, SimContext& ctx,
                                   Arena& arena, std::vector<Logic4Vec>& out) {
   if (expr->kind != ExprKind::kSelect || !expr->base || !expr->index_end)
     return false;
   auto* q = FindQueueOfBase(expr->base, ctx, arena);
   if (!q) return false;
-  bool lo_xz = false, hi_xz = false;
-  auto lo = EvalQueueIndex(expr->index, q, ctx, arena, &lo_xz);
-  auto hi = EvalQueueIndex(expr->index_end, q, ctx, arena, &hi_xz);
-
-  if (lo_xz || hi_xz) return true;
-
-  if (lo < 0) lo = 0;
-  auto qsz = static_cast<int64_t>(q->elements.size());
-
-  if (hi >= qsz) hi = qsz - 1;
-
-  for (int64_t i = lo; i <= hi; ++i)
-    out.push_back(q->elements[static_cast<size_t>(i)]);
+  for (size_t pos : QueueSlicePositions(expr, q, ctx, arena))
+    out.push_back(q->elements[pos]);
   return true;
 }
 

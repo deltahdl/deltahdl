@@ -358,4 +358,61 @@ TEST(AssignmentPatternFormat, ANullInterfaceClassHandlePrintsNull) {
             "null\n");
 }
 
+TEST(AssignmentPatternFormat, AnArrayReachedThroughASelectPrintsAsAPattern) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef int q_t [$];\n"
+          "  int m [2][$];\n"
+          "  int n [2][];\n"
+          "  q_t qa [2];\n"
+          "  int mq [2][$][$];\n"
+          "  int qq [$][$];\n"
+          "  int aq [int][$];\n"
+          "  int two [3][2];\n"
+          "  int three [2][2][2];\n"
+          "  function automatic void show(int a [2][$]);\n"
+          "    $display(\"%p\", a);\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    m[0].push_back(1);\n"
+          "    m[1].push_back(5);\n"
+          "    m[1].push_back(6);\n"
+          "    n[0] = new[1];\n"
+          "    n[0][0] = 2;\n"
+          "    n[1] = new[2];\n"
+          "    n[1][0] = 3;\n"
+          "    n[1][1] = 4;\n"
+          "    qa[0].push_back(7);\n"
+          "    qa[1].push_back(8);\n"
+          "    mq[0].push_back('{1});\n"
+          "    mq[1].push_back('{2, 3});\n"
+          "    qq.push_back('{1, 2});\n"
+          "    qq.push_back('{3});\n"
+          "    aq[4].push_back(9);\n"
+          "    two[1][0] = 4;\n"
+          "    two[1][1] = 5;\n"
+          "    three[1][0][1] = 6;\n"
+          "    three[1][1][0] = 7;\n"
+          "    $display(\"%p %p %p\", m, n, qa);\n"
+          "    $display(\"%p\", mq);\n"
+          "    $display(\"%p %p %p\", m[1], qq[1], aq[4]);\n"
+          "    $display(\"%p %p %p\", two[1], three[1], three[1][0]);\n"
+          "    $display(\"%p %p %p\", m[0:1], two[0:1], qq[0:1]);\n"
+          "    $display(\"%p %p %p\", two[1][0:1], three[1][0:1], qq[1:5]);\n"
+          "    show(m);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "'{'{1}, '{5, 6}} '{'{2}, '{3, 4}} '{'{7}, '{8}}\n"
+      "'{'{'{1}}, '{'{2, 3}}}\n"
+      "'{5, 6} '{3} '{9}\n"
+      "'{4, 5} '{'{0, 6}, '{7, 0}} '{0, 6}\n"
+      "'{'{1}, '{5, 6}} '{'{0, 0}, '{4, 5}} '{'{1, 2}, '{3}}\n"
+      "'{4, 5} '{'{0, 6}, '{7, 0}} '{'{3}}\n"
+      "'{'{1}, '{5, 6}}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

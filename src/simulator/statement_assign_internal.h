@@ -19,6 +19,7 @@ struct ArrayInfo;
 struct AssocArraySpec;
 struct DataType;
 struct Expr;
+struct QueueObject;
 struct Stmt;
 struct StructFieldInfo;
 struct StructTypeInfo;
@@ -250,6 +251,9 @@ struct ArrayPatternTarget {
 
 Logic4Vec PatternItemAt(const Expr* rhs, const ArrayPatternTarget& target,
                         uint32_t i, SimContext& ctx, Arena& arena);
+
+std::vector<size_t> QueueSlicePositions(const Expr* expr, QueueObject* q,
+                                        SimContext& ctx, Arena& arena);
 
 void CollectQueueElements(const Expr* expr, SimContext& ctx, Arena& arena,
                           std::vector<Logic4Vec>& out);
