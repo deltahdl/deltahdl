@@ -101,8 +101,29 @@ static void StoreLeaf(const PatternDist& pd, Variable* elem,
   elem->NotifyWatchers();
 }
 
+static void FillElementQueue(QueueObject* q, const Expr* item, SimContext& ctx,
+                             Arena& arena) {
+  std::vector<Logic4Vec> elems;
+  if (item != nullptr &&
+      FillQueueOfQueues(q, UnwrapTypedPattern(item), ctx, arena)) {
+    ++q->generation;
+    return;
+  }
+  if (item != nullptr) CollectQueueElements(item, ctx, arena, elems);
+  SizeAndOwnQueueElements(*q, elems, arena);
+  q->elements = std::move(elems);
+  q->element_queues.clear();
+  q->AssignFreshIds();
+  ++q->generation;
+}
+
 static void WriteLeaf(const PatternDist& pd, const std::string& name,
                       const Expr* sub) {
+  if (pd.info.elements_are_queues) {
+    if (QueueObject* q = pd.ctx.FindQueue(name))
+      FillElementQueue(q, sub, pd.ctx, pd.arena);
+    return;
+  }
   auto* elem = pd.ctx.FindVariable(name);
   if (!elem) return;
   StoreLeaf(pd, elem,
@@ -233,13 +254,26 @@ Logic4Vec PatternItemAt(const Expr* rhs, const ArrayPatternTarget& target,
   return MakeLogic4VecVal(arena, info.elem_width, 0);
 }
 
+static void DistributeOverDims(std::string_view arr_name, const ArrayInfo& info,
+                               const Expr* rhs, SimContext& ctx, Arena& arena) {
+  DistributeDimPattern(
+      PatternDist{info, ctx, arena, StructLayoutOfName(arr_name, ctx),
+                  ArrayInfoDims(info), SubjectOfElement(info, ctx)},
+      std::string(arr_name), 0, rhs);
+}
+
 void DistributePatternToArray(std::string_view arr_name, const ArrayInfo& info,
                               const Expr* rhs, SimContext& ctx, Arena& arena) {
   if (info.dim_sizes.size() > 1) {
-    DistributeDimPattern(
-        PatternDist{info, ctx, arena, StructLayoutOfName(arr_name, ctx),
-                    ArrayInfoDims(info), SubjectOfElement(info, ctx)},
-        std::string(arr_name), 0, rhs);
+    DistributeOverDims(arr_name, info, rhs, ctx, arena);
+    return;
+  }
+  if (info.elements_are_queues) {
+    ArrayInfo one_dim = info;
+    one_dim.dim_sizes = {info.size};
+    one_dim.dim_los = {info.lo};
+    one_dim.dim_descending = {info.is_descending};
+    DistributeOverDims(arr_name, one_dim, rhs, ctx, arena);
     return;
   }
   const ArrayPatternTarget kTarget{info, StructLayoutOfName(arr_name, ctx)};

@@ -313,4 +313,43 @@ TEST(NamedQueueKeyValue,
     ExpectEachItemReported(StaticDesign(kItems, queue.name), kItems, queue);
 }
 
+TEST(ArrayOfQueuesPattern, EachItemFillsTheQueueOrDynamicArrayItMatches) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int a [2][$] = '{'{1, 2}, '{3}};\n"
+          "  int d [2][] = '{'{1, 2}, '{3}};\n"
+          "  int r [2][$] = '{2{'{4, 5}}};\n"
+          "  int x [2][3][$] = '{'{'{1}, {}, '{2, 3}}, '{'{4}, '{5, 6, 7}, "
+          "{}}};\n"
+          "  int b [2][$];\n"
+          "  int e [2][];\n"
+          "  int y [2][3][$];\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", a[0][1], a[1][0],\n"
+          "             a[0].size(), a[1].size(), d[0][1], d[1][0], "
+          "d[0].size());\n"
+          "    $display(\"%0d %0d %0d\", r[1][1], r[0][0], r[0].size());\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", x[0][2][1], x[1][1][2],\n"
+          "             x[0][1].size(), x[1][1].size(), x[0][0][0]);\n"
+          "    b[0].push_back(9);\n"
+          "    b = '{1: '{7}, 0: {}};\n"
+          "    e = '{'{1}, '{2, 3, 4}};\n"
+          "    y = '{'{{}, '{1}, {}}, '{0: {}, 1: {}, 2: '{8, 9}}};\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", b[1][0], b[0].size(), "
+          "e[1][2],\n"
+          "             e[1].size(), e[0][0]);\n"
+          "    $display(\"%0d %0d %0d %0d\", y[1][2][1], y[0][1][0],\n"
+          "             y[0][0].size(), y[1][2].size());\n"
+          "    y[0] = '{'{3}, {}, '{4, 5}};\n"
+          "    $display(\"%0d %0d %0d %0d\", y[0][0][0], y[0][1].size(),\n"
+          "             y[0][2][1], y[1][2][0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 3 2 1 2 3 2\n5 4 2\n3 7 0 3 1\n7 0 4 3 1\n9 1 0 2\n3 0 5 8\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

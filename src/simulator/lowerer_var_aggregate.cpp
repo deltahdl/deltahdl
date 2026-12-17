@@ -159,6 +159,19 @@ static void InitFixedArrayFromConcat(std::string_view name,
   DistributeConcatToArray(name, info, init, ctx, arena);
 }
 
+static void FillElementQueuesFromInit(std::string_view name,
+                                      const RtlirVariable& var, SimContext& ctx,
+                                      Arena& arena) {
+  const Expr* init = var.init_expr;
+  if (!var.elements_are_queues || init == nullptr ||
+      init->kind != ExprKind::kAssignmentPattern)
+    return;
+  const ArrayInfo* info = ctx.FindArrayInfo(name);
+  if (info == nullptr) return;
+  GenBlockConstFrame loop_consts(var.gen_block_consts, ctx, arena);
+  DistributePatternToArray(name, *info, init, ctx, arena);
+}
+
 void Lowerer::LowerVarAggregate(std::string_view name, const RtlirVariable& var,
                                 bool init_waits) {
   if (!init_waits) {
@@ -181,6 +194,7 @@ void Lowerer::InitVarAggregate(std::string_view name,
   } else {
     InitArrayElements(name, var, ctx_, arena_);
     InitFixedArrayFromConcat(name, var, ctx_, arena_);
+    FillElementQueuesFromInit(name, var, ctx_, arena_);
   }
 }
 
@@ -222,6 +236,7 @@ void Lowerer::CreateVarAggregate(std::string_view name,
     if (var.elements_are_queues)
       CreateFixedElementQueues(name, var, ctx_, arena_);
     InitFixedArrayFromConcat(name, var, ctx_, arena_);
+    FillElementQueuesFromInit(name, var, ctx_, arena_);
   }
 }
 
