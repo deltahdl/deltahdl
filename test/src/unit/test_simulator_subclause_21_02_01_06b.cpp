@@ -610,4 +610,41 @@ TEST(AssignmentPatternFormat, AnEnumParameterOfAClassPrintsItsName) {
             "HI LO HI LO\nLO LO 3 5\n");
 }
 
+TEST(AssignmentPatternFormat,
+     ASingularPropertyPrintsByItsTypeByItsBareNameInsideAMethod) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  typedef enum {ON, OFF} sw_e;\n"
+                 "  class B;\n"
+                 "    sw_e bx = ON;\n"
+                 "  endclass\n"
+                 "  class C extends B;\n"
+                 "    typedef enum {RED, BLUE} col_e;\n"
+                 "    sw_e sx = OFF;\n"
+                 "    col_e cx = BLUE;\n"
+                 "    string st = \"hi\";\n"
+                 "    static sw_e ss = OFF;\n"
+                 "    function void show();\n"
+                 "      $display(\"%p %p %p %p %p\", sx, cx, st, bx, ss);\n"
+                 "    endfunction\n"
+                 "    function void shadow(int sx);\n"
+                 "      $display(\"%p\", sx);\n"
+                 "    endfunction\n"
+                 "    static function void sshow();\n"
+                 "      $display(\"%p\", ss);\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "  C c;\n"
+                 "  initial begin\n"
+                 "    c = new;\n"
+                 "    c.show();\n"
+                 "    c.shadow(1);\n"
+                 "    C::sshow();\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "OFF BLUE \"hi\" ON OFF\n1\nOFF\n");
+}
+
 }  // namespace

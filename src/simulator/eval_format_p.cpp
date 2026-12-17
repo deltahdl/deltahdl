@@ -734,8 +734,7 @@ static std::optional<std::string> BuildFormatPClassArray(const Expr* arg,
 
 static std::optional<std::string> BuildFormatPSingularProperty(
     const Expr* arg, const Logic4Vec& val, SimContext& ctx, Arena& arena) {
-  if (arg->kind != ExprKind::kMemberAccess || !IsCallFreeHandlePath(arg->lhs))
-    return std::nullopt;
+  if (!NamesPropertyForP(arg, ctx)) return std::nullopt;
   const ElementTypeForP kType = PropertyElementTypeForP(arg, ctx, arena);
   if (kType.kind == DataTypeKind::kImplicit && kType.types.et == nullptr)
     return std::nullopt;
