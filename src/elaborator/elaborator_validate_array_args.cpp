@@ -8,10 +8,12 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_array_shape.h"
 #include "elaborator/elaborator_validate_internal.h"
+#include "elaborator/net_data_type.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
@@ -52,20 +54,15 @@ static Elaborator::VarArrayInfo FormalArrayInfo(const FunctionArg& arg,
     info.is_dynamic = true;
     return info;
   }
-  if (dim->kind == ExprKind::kIdentifier) {
-    auto t = dim->text;
-    if (t == "$") return info;
-    if (t == "string" || t == "int" || t == "integer" || t == "byte" ||
-        t == "shortint" || t == "longint" || t == "*") {
-      info.is_assoc = true;
-      info.assoc_index_type = t;
-      return info;
-    }
-    if (ctx.class_names.count(t) > 0) {
-      info.is_assoc = true;
-      info.assoc_index_type = t;
-      return info;
-    }
+  if (dim->kind == ExprKind::kIdentifier && dim->text == "$") return info;
+  const TypeShapeTables kTables{.typedefs = ctx.typedefs,
+                                .typedef_dims = ctx.typedef_dims,
+                                .class_names = ctx.class_names};
+  if (!IsFixedSizeUnpackedDim(dim, kTables)) {
+    info.is_assoc = true;
+    info.assoc_index_dim = dim;
+    if (dim->kind == ExprKind::kIdentifier) info.assoc_index_type = dim->text;
+    return info;
   }
 
   info.unpacked_size = 1;
@@ -91,7 +88,7 @@ int ResolveActualArgIndex(const Expr* expr, size_t formal_index,
 static bool CheckArrayArgCompat(const Expr* actual,
                                 const Elaborator::VarArrayInfo& actual_info,
                                 const Elaborator::VarArrayInfo& formal_info,
-                                DiagEngine& diag) {
+                                const TypedefMap& typedefs, DiagEngine& diag) {
   if (actual_info.is_assoc != formal_info.is_assoc) {
     diag.Error(actual->range.start,
                "associative array cannot be passed to or from a "
@@ -100,7 +97,8 @@ static bool CheckArrayArgCompat(const Expr* actual,
     return true;
   }
   if (actual_info.is_assoc && formal_info.is_assoc &&
-      actual_info.assoc_index_type != formal_info.assoc_index_type) {
+      !IndexTypesMatch(actual_info.assoc_index_dim, formal_info.assoc_index_dim,
+                       typedefs)) {
     diag.Error(actual->range.start,
                "associative array index type mismatch in argument",
                Subclause("7.9.10"));
@@ -174,7 +172,10 @@ static void CheckOneArrayFormalArg(const Expr* expr, const ModuleItem* func,
   auto ait = ctx.var_array_info.find(actual->text);
   if (ait == ctx.var_array_info.end()) return;
   const auto& actual_info = ait->second;
-  if (CheckArrayArgCompat(actual, actual_info, formal_info, ctx.diag)) return;
+  if (CheckArrayArgCompat(actual, actual_info, formal_info, ctx.typedefs,
+                          ctx.diag)) {
+    return;
+  }
   if (formal_info.is_assoc) return;
   if (actual_info.unpacked_shape.empty() ||
       formal_info.unpacked_shape.empty()) {

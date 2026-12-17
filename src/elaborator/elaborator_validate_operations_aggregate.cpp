@@ -14,6 +14,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_data.h"
@@ -538,10 +539,12 @@ std::optional<bool> ElaboratorOperationRules::ArrayOperandsEquivalent(
   if (!l || !r) return std::nullopt;
   const auto& li = *l->info;
   const auto& ri = *r->info;
-  return ElementTypesEquivalent(li.Element(), ri.Element()) &&
-         std::tie(li.is_dynamic, li.is_queue, li.is_assoc, li.assoc_index_type,
-                  l->dims) == std::tie(ri.is_dynamic, ri.is_queue, ri.is_assoc,
-                                       ri.assoc_index_type, r->dims);
+  const bool kIndexesAgree =
+      !li.is_assoc || !ri.is_assoc ||
+      IndexTypesEquivalent(li.assoc_index_dim, ri.assoc_index_dim, typedefs_);
+  return ElementTypesEquivalent(li.Element(), ri.Element()) && kIndexesAgree &&
+         std::tie(li.is_dynamic, li.is_queue, li.is_assoc, l->dims) ==
+             std::tie(ri.is_dynamic, ri.is_queue, ri.is_assoc, r->dims);
 }
 
 }  // namespace delta

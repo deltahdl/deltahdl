@@ -7,6 +7,49 @@ using namespace delta;
 
 namespace {
 
+TEST(AssocArrayAssignmentElaboration, IndexTypesAreComparedAsMatchingTypes) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef int my_t;\n"
+      "typedef my_t my2_t;\n"
+      "class C;\n"
+      "  typedef int idx_t;\n"
+      "  typedef enum {A, B} e_t;\n"
+      "endclass\n"
+      "module top;\n"
+      "  int a [my_t];\n"
+      "  int b [int];\n"
+      "  int c [C::idx_t];\n"
+      "  int k [my2_t];\n"
+      "  int u [int unsigned];\n"
+      "  int en [C::e_t];\n"
+      "  int e [bit signed [0:31]];\n"
+      "  int w [bit signed [31:0]];\n"
+      "  initial begin\n"
+      "    int l [int];\n"
+      "    int ls [string];\n"
+      "    a = b;\n"
+      "    c = b;\n"
+      "    k = a;\n"
+      "    w = b;\n"
+      "    l = b;\n"
+      "    u = b;\n"
+      "    en = b;\n"
+      "    e = b;\n"
+      "    ls = b;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  for (int line : {24, 25, 26, 27}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "associative array index type mismatch in "
+                              "assignment",
+                              line, "7.9.9"))
+        << line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 4u) << ErrorsOf(f.diag.Diagnostics());
+}
+
 TEST(AssocArrayAssignmentElaboration, AssocAssignSameTypeOk) {
   ElabFixture f;
   ElaborateSrc(

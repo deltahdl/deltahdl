@@ -420,8 +420,16 @@ bool NamesAType(const DataType& type, const TypeSite& site,
   if (type.kind != DataTypeKind::kNamed) return true;
   if (TypedefOf(scope.unit, site, type).item != nullptr) return true;
   if (!type.scope_name.empty()) {
-    return ScopedClass(scope.unit, site, type.scope_name, type.type_name) !=
-           nullptr;
+    if (ScopedClass(scope.unit, site, type.scope_name, type.type_name) !=
+        nullptr) {
+      return true;
+    }
+    const ClassDecl* owner = ClassIn(scope.unit, site, type.scope_name);
+    return owner != nullptr &&
+           std::ranges::any_of(owner->members, [&](const ClassMember* m) {
+             return m->kind == ClassMemberKind::kTypedef &&
+                    m->name == type.type_name;
+           });
   }
   return scope.local_types.contains(type.type_name) ||
          ClassIn(scope.unit, site, type.type_name) != nullptr;

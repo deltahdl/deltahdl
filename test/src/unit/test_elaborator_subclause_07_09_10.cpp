@@ -21,6 +21,48 @@ TEST(Elaboration, AssocArgSameTypeOk) {
              "endmodule\n"));
 }
 
+TEST(Elaboration, AssocArgIndexTypesAreComparedAsMatchingTypes) {
+  ElabFixture f;
+  ElaborateSrc(
+      "typedef int my_t;\n"
+      "class C;\n"
+      "  typedef int idx_t;\n"
+      "  typedef enum {A, B} e_t;\n"
+      "endclass\n"
+      "module top;\n"
+      "  int a [my_t];\n"
+      "  int b [int];\n"
+      "  int c [C::idx_t];\n"
+      "  int u [int unsigned];\n"
+      "  function automatic int f(int x [int]);\n"
+      "    return 0;\n"
+      "  endfunction\n"
+      "  function automatic int g(int x [my_t]);\n"
+      "    return 0;\n"
+      "  endfunction\n"
+      "  function automatic int h(int x [C::e_t]);\n"
+      "    return 0;\n"
+      "  endfunction\n"
+      "  function automatic int k(int x [C::idx_t]);\n"
+      "    return 0;\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    int l [int];\n"
+      "    f(a); g(b); f(c); k(a); f(l);\n"
+      "    h(c);\n"
+      "    f(u);\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  for (int line : {26, 27}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "associative array index type mismatch in argument", line, "7.9.10"))
+        << line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 2u) << ErrorsOf(f.diag.Diagnostics());
+}
+
 TEST(Elaboration, AssocArgIndexTypeMismatchRejected) {
   ElabFixture f;
   ElaborateSrc(

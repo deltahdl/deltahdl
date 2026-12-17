@@ -11,6 +11,7 @@
 
 #include "common/diagnostic.h"
 #include "common/source_loc.h"
+#include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_array_shape.h"
@@ -93,7 +94,7 @@ bool ReportFasterVaryingDimMismatchVarOuter(const ArrayAssignPair& p,
 
 bool ReportAssocKindMismatch(const Elaborator::VarArrayInfo& l,
                              const Elaborator::VarArrayInfo& r, SourceLoc loc,
-                             DiagEngine& diag) {
+                             const TypedefMap& typedefs, DiagEngine& diag) {
   if (l.is_assoc != r.is_assoc) {
     diag.Error(loc,
                "associative array cannot be assigned to or from a "
@@ -101,7 +102,8 @@ bool ReportAssocKindMismatch(const Elaborator::VarArrayInfo& l,
                Subclause("7.9.9"));
     return true;
   }
-  if (l.is_assoc && r.is_assoc && l.assoc_index_type != r.assoc_index_type) {
+  if (l.is_assoc && r.is_assoc &&
+      !IndexTypesMatch(l.assoc_index_dim, r.assoc_index_dim, typedefs)) {
     diag.Error(loc, "associative array index type mismatch in assignment",
                Subclause("7.9.9"));
     return true;
@@ -149,8 +151,9 @@ bool ReportFixedSizeMismatch(const ArrayAssignPair& p, DiagEngine& diag) {
   return false;
 }
 
-bool ReportArrayShapeMismatch(const ArrayAssignPair& p, DiagEngine& diag) {
-  if (ReportAssocKindMismatch(p.l, p.r, p.loc, diag)) return true;
+bool ReportArrayShapeMismatch(const ArrayAssignPair& p,
+                              const TypedefMap& typedefs, DiagEngine& diag) {
+  if (ReportAssocKindMismatch(p.l, p.r, p.loc, typedefs, diag)) return true;
   if (ReportUnpackedDimCountMismatch(p, diag)) return true;
   if (ReportElementTypeMismatch(p, diag)) return true;
   if (ReportFixedSizeMismatch(p, diag)) return true;
@@ -253,7 +256,7 @@ void CheckArrayOperands(const Expr* lhs, const Expr* rhs, SourceLoc loc,
   }
   const ArrayAssignPair kPair{*l, *r, lhs_root, rhs_root, loc};
 
-  if (ReportArrayShapeMismatch(kPair, scan.diag)) return;
+  if (ReportArrayShapeMismatch(kPair, scan.tables.typedefs, scan.diag)) return;
   if (ReportFasterVaryingDimMismatch(kPair, scan.diag)) return;
   if (ReportFasterVaryingDimMismatchVarOuter(kPair, scan.diag)) return;
 }
@@ -287,6 +290,7 @@ Elaborator::VarArrayInfo DeclaredArrayInfo(const DataType& type,
   info.is_queue = first != nullptr && IsQueueDim(first);
   info.is_assoc = !info.is_dynamic && !info.is_queue &&
                   !IsFixedSizeUnpackedDim(first, scan.tables);
+  if (info.is_assoc) info.assoc_index_dim = first;
   info.unpacked_size = static_cast<uint32_t>(
       info.is_dynamic ? 0 : ComputeDimSize(first, ScopeMap{}).value_or(0));
   for (const std::optional<uint32_t>& size : info.unpacked_shape) {

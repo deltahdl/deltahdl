@@ -11,6 +11,34 @@ using namespace delta;
 
 namespace {
 
+TEST(AssocArraySimulation, IndexTypeDeclaredInAClassMakesAnAssociativeArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("typedef int my_t;\n"
+                       "class C;\n"
+                       "  typedef int idx_t;\n"
+                       "  typedef enum {A, B} e_t;\n"
+                       "endclass\n"
+                       "module top;\n"
+                       "  int m [C::idx_t];\n"
+                       "  int me [C::e_t];\n"
+                       "  int mt [my_t];\n"
+                       "  function automatic int cnt(int a [C::idx_t]);\n"
+                       "    return a.num() * 10 + a[7];\n"
+                       "  endfunction\n"
+                       "  function automatic int cnt_t(int a [my_t]);\n"
+                       "    return a.num() * 10 + a[3];\n"
+                       "  endfunction\n"
+                       "  initial begin\n"
+                       "    m[5] = 1; m[7] = 2; me[C::B] = 1; mt[3] = 4;\n"
+                       "    $display(\"%0d %0d %0d %0d\", m.num(), me.num(), "
+                       "cnt(m), cnt_t(mt));\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 1 22 14\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(AssocArraySimulation, DynamicElementCreation) {
   auto v = RunAndGet(
       "module t;\n"

@@ -16,6 +16,11 @@ std::string ScopedTypeKey(const Expr* dim);
 
 std::string TypeKeyName(const Expr* key);
 
+bool IndexTypesMatch(const Expr* a, const Expr* b, const TypedefMap& typedefs);
+
+bool IndexTypesEquivalent(const Expr* a, const Expr* b,
+                          const TypedefMap& typedefs);
+
 void CheckRealAssocIndexTypes(const std::vector<Expr*>& dims, SourceLoc loc,
                               const TypedefMap& typedefs, DiagEngine& diag);
 

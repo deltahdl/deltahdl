@@ -268,6 +268,19 @@ TEST(EquivalentTypesElaboration, ArraysOfEquivalentElementsAreEquivalent) {
 }
 
 TEST(EquivalentTypesElaboration,
+     AssociativeArraysOfEquivalentIndexTypesAreCompared) {
+  ElabFixture f;
+  ElaborateSrc(InModule("  typedef int my_t;\n"
+                        "  int a [my_t];\n"
+                        "  int b [int];\n"
+                        "  int e [bit signed [0:31]];\n"
+                        "  bit r;\n"
+                        "  initial r = (a == b) && (e == b) && (a != e);\n"),
+               f);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+}
+
+TEST(EquivalentTypesElaboration,
      PackedStructureIsEquivalentToABuiltInTypeOfItsShape) {
   ElabFixture f;
   ElaborateSrc(
@@ -324,6 +337,8 @@ constexpr NonEquivalentPair kNonEquivalentPairs[] = {
     {"  int dd [];\n  int qq [$];\n  bit r;\n", "r = (dd == qq);",
      kArrayCompare, "6.22.2"},
     {"  int q1 [$];\n  shortint q3 [$];\n  bit r;\n", "r = (q1 == q3);",
+     kArrayCompare, "6.22.2"},
+    {"  int a1 [int];\n  int a6 [bit [31:0]];\n  bit r;\n", "r = (a1 == a6);",
      kArrayCompare, "6.22.2"},
 };
 

@@ -1,5 +1,6 @@
 #include "elaborator/assoc_index_type.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -9,6 +10,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_spelled_by.h"
+#include "elaborator/unpacked_array_type.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
 
@@ -58,6 +60,54 @@ std::string TypeKeyName(const Expr* key) {
     return "$unit::" + std::string(key->text);
   std::string scoped = ScopedTypeKey(key);
   return scoped.empty() ? std::string(key->text) : scoped;
+}
+
+static bool IsWildcardIndex(const Expr* dim) {
+  return dim->kind == ExprKind::kIdentifier && dim->text == "*";
+}
+
+static std::optional<DataType> ResolvedIndexType(const Expr* dim,
+                                                 const TypedefMap& typedefs) {
+  std::optional<DataType> index = IndexDimType(dim);
+  for (int depth = 0;
+       index && index->kind == DataTypeKind::kNamed && depth < 16; ++depth) {
+    auto it = typedefs.find(TypeChainKey(*index));
+    if (it == typedefs.end()) break;
+    index = it->second;
+  }
+  return index;
+}
+
+template <typename Compare>
+static bool IndexTypesAgree(const Expr* a, const Expr* b,
+                            const TypedefMap& typedefs, Compare compare) {
+  if (a == nullptr || b == nullptr) return a == b;
+  if (IsWildcardIndex(a) || IsWildcardIndex(b)) {
+    return IsWildcardIndex(a) && IsWildcardIndex(b);
+  }
+  std::optional<DataType> index_a = ResolvedIndexType(a, typedefs);
+  std::optional<DataType> index_b = ResolvedIndexType(b, typedefs);
+  if (!index_a || !index_b) return false;
+  if (index_a->kind == DataTypeKind::kNamed ||
+      index_b->kind == DataTypeKind::kNamed) {
+    return index_a->kind == index_b->kind &&
+           TypeChainKey(*index_a) == TypeChainKey(*index_b);
+  }
+  return compare(*index_a, *index_b);
+}
+
+bool IndexTypesMatch(const Expr* a, const Expr* b, const TypedefMap& typedefs) {
+  return IndexTypesAgree(
+      a, b, typedefs,
+      [](const DataType& x, const DataType& y) { return TypesMatch(x, y); });
+}
+
+bool IndexTypesEquivalent(const Expr* a, const Expr* b,
+                          const TypedefMap& typedefs) {
+  return IndexTypesAgree(a, b, typedefs,
+                         [](const DataType& x, const DataType& y) {
+                           return TypesEquivalent(x, y);
+                         });
 }
 
 static bool IsRealIndexType(const Expr* dim, const TypedefMap& typedefs) {
