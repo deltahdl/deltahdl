@@ -138,21 +138,26 @@ TEST(FunctionTaskEnableElaboration, AReceiverNamingNothingEnablesNoTask) {
                             LineHolding(kNoMember, "st.zz.t();"), "23.7"));
   EXPECT_FALSE(ReportedError(member.diag.Diagnostics(), kTaskEnableInFunction,
                              LineHolding(kNoMember, "st.zz.t();"), "13.4"));
-  const std::vector<std::string> kSources = {
+  const std::string kNoNestedScope = ClassKStatic() +
+                                     "class D;\nendclass\nmodule m;\n"
+                                     "  function void f();\n    D::NOPE::t();\n"
+                                     "  endfunction\nendmodule\n";
+  ElabFixture nested;
+  ElaborateSrc(kNoNestedScope, nested);
+  EXPECT_FALSE(ReportedError(nested.diag.Diagnostics(), kTaskEnableInFunction,
+                             LineHolding(kNoNestedScope, "t();"), "13.4"));
+  const std::string kNoRootScope =
       ClassKStatic() +
-          "class D;\nendclass\nmodule m;\n"
-          "  function void f();\n    D::NOPE::t();\n"
-          "  endfunction\nendmodule\n",
-      ClassKStatic() +
-          "module m;\n  function void f();\n"
-          "    NOPE::K::t();\n  endfunction\nendmodule\n"};
-  for (const std::string& src : kSources) {
-    ElabFixture f;
-    ElaborateSrc(src, f);
-    EXPECT_FALSE(ReportedError(f.diag.Diagnostics(), kTaskEnableInFunction,
-                               LineHolding(src, "t();"), "13.4"))
-        << src;
-  }
+      "module m;\n  function void f();\n"
+      "    NOPE::K::t();\n  endfunction\nendmodule\n";
+  ElabFixture root;
+  ElaborateSrc(kNoRootScope, root);
+  EXPECT_TRUE(ReportedError(root.diag.Diagnostics(),
+                            "reference to unresolved package or scope 'NOPE'",
+                            LineHolding(kNoRootScope, "NOPE::K::t();"),
+                            "26.3"));
+  EXPECT_FALSE(ReportedError(root.diag.Diagnostics(), kTaskEnableInFunction,
+                             LineHolding(kNoRootScope, "t();"), "13.4"));
 }
 
 TEST(FunctionRestrictedCallElaboration,
