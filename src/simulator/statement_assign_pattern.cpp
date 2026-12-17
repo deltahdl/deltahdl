@@ -343,14 +343,27 @@ void CollectArrayLeaves(std::string_view name, const ArrayInfo& ai,
   }
 }
 
+static const ArrayInfo* FixedArrayInfo(std::string_view key, SimContext& ctx) {
+  const ArrayInfo* info = ctx.FindArrayInfo(key);
+  return info != nullptr && !info->is_dynamic ? info : nullptr;
+}
+
+static bool CollectQueueValues(const QueueObject* q,
+                               std::vector<Logic4Vec>& out) {
+  if (q == nullptr) return false;
+  out.insert(out.end(), q->elements.begin(), q->elements.end());
+  return true;
+}
+
 static bool CollectScopedArrayElements(const Expr* item, SimContext& ctx,
                                        Arena& arena,
                                        std::vector<Logic4Vec>& out) {
   std::string_view key = ArrayRootKey(item, arena);
-  if (const ArrayInfo* info = ctx.FindArrayInfo(key)) {
+  if (const ArrayInfo* info = FixedArrayInfo(key, ctx)) {
     CollectArrayLeaves(key, *info, ctx, out);
     return true;
   }
+  if (CollectQueueValues(ctx.FindQueue(key), out)) return true;
   std::vector<Logic4Vec> elems;
   if (!PropertyArrayElements(item, ctx, arena, elems)) return false;
   out.insert(out.end(), elems.begin(), elems.end());
@@ -364,14 +377,11 @@ static bool CollectNamedArrayElements(const Expr* item, SimContext& ctx,
     return CollectScopedArrayElements(item, ctx, arena, out);
   if (item->kind != ExprKind::kIdentifier) return false;
   std::string_view key = ArrayRootKey(item, arena);
-  if (auto* ai = ctx.FindArrayInfo(key)) {
+  if (const ArrayInfo* ai = FixedArrayInfo(key, ctx)) {
     CollectArrayLeaves(key, *ai, ctx, out);
     return true;
   }
-  auto* q = ctx.FindQueue(item->text);
-  if (q == nullptr) return false;
-  out.insert(out.end(), q->elements.begin(), q->elements.end());
-  return true;
+  return CollectQueueValues(ctx.FindQueue(item->text), out);
 }
 
 static bool CollectSubarrayLeaves(const Expr* item, SimContext& ctx,

@@ -768,4 +768,41 @@ TEST(UnpackedArrayConcatSim,
                             3, "10.10"));
 }
 
+TEST(UnpackedArrayConcatSim, ADynamicArrayItemGivesEachOfItsElements) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  int pd [];\n"
+                 "endpackage\n"
+                 "module t;\n"
+                 "  class C;\n"
+                 "    int cd [];\n"
+                 "  endclass\n"
+                 "  C c;\n"
+                 "  int d [];\n"
+                 "  int fa [4];\n"
+                 "  int fb [3];\n"
+                 "  int fc [5];\n"
+                 "  int q [$];\n"
+                 "  initial begin\n"
+                 "    c = new;\n"
+                 "    c.cd = new[2];\n"
+                 "    c.cd[1] = 9;\n"
+                 "    d = new[3];\n"
+                 "    d[0] = 4; d[2] = 6;\n"
+                 "    p::pd = new[3];\n"
+                 "    p::pd[1] = 8;\n"
+                 "    fa = {d, 5};\n"
+                 "    fb = {p::pd};\n"
+                 "    fc = {c.cd, d};\n"
+                 "    q = {d, p::pd};\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", fa[0], "
+                 "fa[2], fa[3], fb[1], fc[1], fc[2], fc[4], q[4]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "4 6 5 8 9 4 6 8\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
 }  // namespace
