@@ -557,8 +557,10 @@ static bool ExprContainsHierRef(const Expr* e, const ScopeMap& constants) {
   }
   if (e->kind == ExprKind::kMemberAccess && BuiltinMethodMember(e) != nullptr)
     return ExprContainsHierRef(e->lhs, constants);
+  if (e->kind == ExprKind::kMemberAccess && e->is_scope_resolution)
+    return ExprContainsHierRef(e->lhs, constants);
   if (e->kind == ExprKind::kMemberAccess)
-    return !e->is_scope_resolution && !IsConstantExpr(e->lhs, constants);
+    return !IsConstantExpr(e->lhs, constants);
   for (const Expr* sub :
        {e->lhs, e->rhs, e->condition, e->true_expr, e->false_expr}) {
     if (ExprContainsHierRef(sub, constants)) return true;

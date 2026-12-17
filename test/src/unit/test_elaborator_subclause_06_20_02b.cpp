@@ -544,6 +544,15 @@ TEST(ValueParameters, ValueSetFromAVariableANetOrAHierarchicalNameIsReported) {
        "  parameter s_t P = '{a: 1};\n  parameter int Q = $root.t.P.a;\n"
        "endmodule\n",
        "parameter 'Q' value contains a hierarchical reference", 4, "6.20.2"},
+      {"module body localparam from a nested class reached through a dot",
+       "class O;\n  class C #(parameter P = 3);\n  endclass\nendclass\n"
+       "module t;\n  localparam int Q = O.C::P;\nendmodule\n",
+       "parameter 'Q' value contains a hierarchical reference", 6, "6.20.2"},
+      {"module body localparam from a specialization of a nested class reached "
+       "through a dot",
+       "class O;\n  class C #(parameter P = 3);\n  endclass\nendclass\n"
+       "module t;\n  localparam int Q = O.C#(2)::P;\nendmodule\n",
+       "parameter 'Q' value contains a hierarchical reference", 6, "6.20.2"},
       {"module body parameter of a 4-state type from a parameter named from "
        "$root",
        "module t;\n  parameter logic [3:0] P = 1;\n"
