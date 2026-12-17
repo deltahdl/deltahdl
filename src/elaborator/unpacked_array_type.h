@@ -24,6 +24,8 @@ enum class UnpackedKind : std::uint8_t {
 
 UnpackedKind UnpackedDimKind(const Expr* dim, const TypeShapeTables& tables);
 
+DataType AssocDimType(const Expr& dim);
+
 std::optional<DataType> IndexDimType(const Expr* dim);
 
 struct UnpackedArrayType {

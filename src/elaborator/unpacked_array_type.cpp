@@ -79,21 +79,15 @@ UnpackedKind UnpackedDimKind(const Expr* dim, const TypeShapeTables& tables) {
   return UnpackedKind::kAssociative;
 }
 
-std::optional<DataType> IndexDimType(const Expr* dim) {
-  if (dim == nullptr) return std::nullopt;
-  if (dim->kind == ExprKind::kTypeRef) {
-    if (dim->type_value == nullptr) return std::nullopt;
-    return *dim->type_value;
-  }
-  if (dim->kind == ExprKind::kMemberAccess && dim->is_scope_resolution)
-    return NamedType(dim->lhs->text, dim->rhs->text);
-  if (dim->kind != ExprKind::kIdentifier || IsWildcard(dim))
-    return std::nullopt;
-  DataType index = TypeNameToDataType(dim->text);
+DataType AssocDimType(const Expr& dim) {
+  if (dim.kind == ExprKind::kTypeRef) return *dim.type_value;
+  if (dim.kind == ExprKind::kMemberAccess)
+    return NamedType(dim.lhs->text, dim.rhs->text);
+  DataType index = TypeNameToDataType(dim.text);
   if (index.kind == DataTypeKind::kNamed) return index;
-  if (dim->op == TokenKind::kKwSigned) index.is_signed = true;
-  if (dim->op == TokenKind::kKwUnsigned) index.is_signed = false;
-  for (const Expr* packed : dim->elements) {
+  if (dim.op == TokenKind::kKwSigned) index.is_signed = true;
+  if (dim.op == TokenKind::kKwUnsigned) index.is_signed = false;
+  for (const Expr* packed : dim.elements) {
     if (index.packed_dim_left == nullptr) {
       index.packed_dim_left = packed->lhs;
       index.packed_dim_right = packed->rhs;
@@ -102,6 +96,18 @@ std::optional<DataType> IndexDimType(const Expr* dim) {
     }
   }
   return index;
+}
+
+std::optional<DataType> IndexDimType(const Expr* dim) {
+  if (dim == nullptr) return std::nullopt;
+  const bool kTyped =
+      dim->kind == ExprKind::kTypeRef
+          ? dim->type_value != nullptr
+          : (dim->kind == ExprKind::kMemberAccess &&
+             dim->is_scope_resolution) ||
+                (dim->kind == ExprKind::kIdentifier && !IsWildcard(dim));
+  if (!kTyped) return std::nullopt;
+  return AssocDimType(*dim);
 }
 
 UnpackedArrayType WithTypedefDims(const DataType& element,

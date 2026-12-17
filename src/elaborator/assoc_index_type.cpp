@@ -1,6 +1,5 @@
 #include "elaborator/assoc_index_type.h"
 
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -66,28 +65,24 @@ static bool IsWildcardIndex(const Expr* dim) {
   return dim->kind == ExprKind::kIdentifier && dim->text == "*";
 }
 
-static std::optional<DataType> ResolvedIndexType(const Expr* dim,
-                                                 const TypedefMap& typedefs) {
-  return IndexDimType(dim).transform(
-      [&](const DataType& index) { return LastTypeInChain(index, typedefs); });
+static DataType ResolvedIndexType(const Expr& dim, const TypedefMap& typedefs) {
+  return LastTypeInChain(AssocDimType(dim), typedefs);
 }
 
 template <typename Compare>
 static bool IndexTypesAgree(const Expr* a, const Expr* b,
                             const TypedefMap& typedefs, Compare compare) {
-  if (a == nullptr || b == nullptr) return a == b;
   if (IsWildcardIndex(a) || IsWildcardIndex(b)) {
     return IsWildcardIndex(a) && IsWildcardIndex(b);
   }
-  std::optional<DataType> index_a = ResolvedIndexType(a, typedefs);
-  std::optional<DataType> index_b = ResolvedIndexType(b, typedefs);
-  if (!index_a || !index_b) return false;
-  if (index_a->kind == DataTypeKind::kNamed ||
-      index_b->kind == DataTypeKind::kNamed) {
-    return index_a->kind == index_b->kind &&
-           TypeChainKey(*index_a) == TypeChainKey(*index_b);
+  const DataType kIndexA = ResolvedIndexType(*a, typedefs);
+  const DataType kIndexB = ResolvedIndexType(*b, typedefs);
+  if (kIndexA.kind == DataTypeKind::kNamed ||
+      kIndexB.kind == DataTypeKind::kNamed) {
+    return kIndexA.kind == kIndexB.kind &&
+           TypeChainKey(kIndexA) == TypeChainKey(kIndexB);
   }
-  return compare(*index_a, *index_b);
+  return compare(kIndexA, kIndexB);
 }
 
 bool IndexTypesMatch(const Expr* a, const Expr* b, const TypedefMap& typedefs) {

@@ -102,7 +102,7 @@ bool ReportAssocKindMismatch(const Elaborator::VarArrayInfo& l,
                Subclause("7.9.9"));
     return true;
   }
-  if (l.is_assoc && r.is_assoc &&
+  if (l.is_assoc &&
       !IndexTypesMatch(l.assoc_index_dim, r.assoc_index_dim, typedefs)) {
     diag.Error(loc, "associative array index type mismatch in assignment",
                Subclause("7.9.9"));
