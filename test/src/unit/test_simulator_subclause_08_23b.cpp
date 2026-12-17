@@ -59,6 +59,44 @@ const char* const kPackageClassTypeSrc =
     "  end\n"
     "endmodule\n";
 
+TEST(ClassScopeResolutionSim, NestedClassFoldsItsConstantsOverTheOuterOnes) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class O;\n"
+      "  localparam int K = 3;\n"
+      "  class I;\n"
+      "    localparam int X = K + 1;\n"
+      "    static int s = K + 2;\n"
+      "  endclass\n"
+      "endclass\n"
+      "class Q #(int K = 4);\n"
+      "  localparam int L = K * 3;\n"
+      "  class I #(int P = K + 1);\n"
+      "    localparam int X = K + L;\n"
+      "    static int s = P + L;\n"
+      "  endclass\n"
+      "endclass\n"
+      "module m;\n"
+      "  int K = 100, L = 200;\n"
+      "  int r1, r2, r3, r4, r5, r6, r7;\n"
+      "  initial begin\n"
+      "    r1 = O::I::X; r2 = O::I::s;\n"
+      "    r3 = Q#()::I#()::P; r4 = Q#()::I#()::X; r5 = Q#()::I#()::s;\n"
+      "    r6 = Q#()::I#(2)::s; r7 = Q#()::I#(2)::X;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_FALSE(f.diag.HasErrors());
+  LowerRunAndCheck(f, design,
+                   {{"r1", 4u},
+                    {"r2", 5u},
+                    {"r3", 5u},
+                    {"r4", 16u},
+                    {"r5", 17u},
+                    {"r6", 14u},
+                    {"r7", 16u}});
+}
+
 TEST(ClassScopeResolutionSim, PackageClassTypeDeclaresAVariable) {
   SimFixture f;
   auto* design = ElaborateSrc(kPackageClassTypeSrc, f);

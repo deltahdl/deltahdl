@@ -159,9 +159,11 @@ static void InitStaticProperty(ClassTypeInfo* info,
 
 static void InitStaticProperties(ClassTypeInfo* info, SimContext& ctx,
                                  Arena& arena) {
+  ctx.PushMethodClass(info);
   for (const auto& p : info->properties) {
     if (p.is_static) InitStaticProperty(info, p, ctx, arena);
   }
+  ctx.PopMethodClass();
   for (const auto* member : info->decl->members) {
     if (member->kind != ClassMemberKind::kClassDecl || !member->nested_class)
       continue;

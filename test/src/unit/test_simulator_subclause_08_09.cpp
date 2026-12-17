@@ -279,6 +279,32 @@ TEST(StaticClassPropertySim, StaticPropertyThroughAPackageQualifiedScopeAlone) {
             43u);
 }
 
+TEST(StaticClassPropertySim, InitializerReadsTheClassesOwnConstants) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class O;\n"
+      "  localparam int K = 3;\n"
+      "  static int t = K + 2;\n"
+      "endclass\n"
+      "class P #(int H = 4);\n"
+      "  localparam int K = H + 1;\n"
+      "  static int t = K + 2;\n"
+      "  static int u = H + 2;\n"
+      "endclass\n"
+      "module m;\n"
+      "  int K = 100, H = 200;\n"
+      "  int r1, r2, r3, r4, r5;\n"
+      "  initial begin\n"
+      "    r1 = O::t; r2 = P#()::t; r3 = P#()::u;\n"
+      "    r4 = P#(7)::t; r5 = P#(7)::u;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  LowerRunAndCheck(
+      f, design,
+      {{"r1", 5u}, {"r2", 7u}, {"r3", 6u}, {"r4", 10u}, {"r5", 9u}});
+}
+
 TEST(StaticClassPropertySim, ModuleStaticInitializerReadsTheModulesVariable) {
   EXPECT_EQ(RunAndGet("module t;\n"
                       "  int K = 3;\n"

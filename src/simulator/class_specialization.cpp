@@ -686,7 +686,9 @@ static ClassTypeInfo* MakeSpecialization(ClassTypeInfo* generic,
   OwnVTableEntries(spec);
   ClassParamSizer body_sizer(generic->decl, generic->name);
   body_sizer.UseTypeActuals(arena.Create<std::vector<DataType>>(*made.sized));
+  ctx.PushMethodClass(spec);
   FoldClassBodyParams(body_sizer, ClassStaticStorage(spec), ctx, arena);
+  ctx.PopMethodClass();
   ctx.RegisterClassType(spec->name, spec);
   RegisterClassScopeTypedefAliases(spec, ctx, arena);
   InitSpecializationStaticProperties(spec, ctx, arena);
