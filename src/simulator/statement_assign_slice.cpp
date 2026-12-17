@@ -11,6 +11,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/eval_array_internal.h"
+#include "simulator/eval_class_array.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
@@ -184,6 +185,10 @@ static bool SubarraySourceValues(const Stmt* stmt, const SubarrayElems& dst,
     sized = dst.shape.size() == 1 && q->elements.size() == dst.shape[0];
     for (const auto& elem : q->elements)
       vals.push_back(OwnRhsWords(elem, arena));
+  } else if (ClassArrayValues held;
+             ReadClassArrayValues(stmt->rhs, ctx, arena, held)) {
+    sized = held.shape == dst.shape;
+    vals = std::move(held.leaves);
   } else {
     return false;
   }
@@ -196,12 +201,22 @@ static bool SubarraySourceValues(const Stmt* stmt, const SubarrayElems& dst,
   return true;
 }
 
+static bool MayNameSubarrayCopy(const Stmt* stmt, SimContext& ctx,
+                                Arena& arena) {
+  if (stmt->lhs->kind == ExprKind::kSelect) return true;
+  if (stmt->rhs->kind == ExprKind::kSelect ||
+      stmt->rhs->kind == ExprKind::kMemberAccess) {
+    return true;
+  }
+  ClassArrayRef property;
+  return stmt->rhs->kind == ExprKind::kIdentifier &&
+         ResolveClassArray(stmt->rhs, ctx, arena, property);
+}
+
 static bool TryFixedSubarrayAssign(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena) {
-  if (stmt->rhs == nullptr || (stmt->lhs->kind != ExprKind::kSelect &&
-                               stmt->rhs->kind != ExprKind::kSelect)) {
+  if (stmt->rhs == nullptr || !MayNameSubarrayCopy(stmt, ctx, arena))
     return false;
-  }
   SubarrayElems dst;
   if (!ResolveSubarray(stmt->lhs, ctx, arena, dst)) return false;
   std::vector<Logic4Vec> vals;

@@ -61,6 +61,17 @@ bool TryEvalClassArrayMethodCall(const Expr* expr, SimContext& ctx,
 
 bool TryClassArrayNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
+struct ClassArrayValues {
+  std::vector<Logic4Vec> leaves;
+  std::vector<uint32_t> shape;
+};
+
+bool ReadClassArrayValues(const Expr* src, SimContext& ctx, Arena& arena,
+                          ClassArrayValues& out);
+
+bool ClassArrayLeafValues(const Expr* src, SimContext& ctx, Arena& arena,
+                          std::vector<Logic4Vec>& out);
+
 bool PropertyArrayElements(const Expr* src, SimContext& ctx, Arena& arena,
                            std::vector<Logic4Vec>& out);
 

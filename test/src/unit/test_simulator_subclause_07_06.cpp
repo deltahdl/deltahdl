@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <initializer_list>
 #include <string>
 #include <string_view>
 
@@ -747,6 +748,113 @@ TEST(ArrayAssignmentSim, ClassArrayPropertyTakesAnyArraySource) {
           f),
       "4 6\n9 7\n2 4\n3 1\n6 4\n3 5\n4 7\n2 4\n11 13\n4 6\n7 9\n");
   EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayAssignmentSim, MultidimensionalClassPropertyIsAWholeArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class C;\n"
+                 "    int cm [2][2];\n"
+                 "    int ce [2][1:0];\n"
+                 "    int ca [2];\n"
+                 "    int cd [];\n"
+                 "    function void show();\n"
+                 "      int o [2];\n"
+                 "      o = ca;\n"
+                 "      $display(\"%0d %0d\", o[0], o[1]);\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "  C c, d;\n"
+                 "  int m [2][2];\n"
+                 "  int e [2][1:0];\n"
+                 "  int r [2];\n"
+                 "  int q [$];\n"
+                 "  initial begin\n"
+                 "    c = new;\n"
+                 "    d = new;\n"
+                 "    m = '{'{1, 2}, '{3, 4}};\n"
+                 "    c.cm = m;\n"
+                 "    $display(\"%0d %0d %0d %0d\", c.cm[0][0], c.cm[0][1], "
+                 "c.cm[1][0], c.cm[1][1]);\n"
+                 "    d.cm = c.cm;\n"
+                 "    $display(\"%0d %0d\", d.cm[0][1], d.cm[1][0]);\n"
+                 "    c.cm = {m[1], m[0]};\n"
+                 "    $display(\"%0d %0d %0d %0d\", c.cm[0][0], c.cm[0][1], "
+                 "c.cm[1][0], c.cm[1][1]);\n"
+                 "    r = c.cm[0];\n"
+                 "    $display(\"%0d %0d\", r[0], r[1]);\n"
+                 "    q = c.cm[1];\n"
+                 "    $display(\"%0d %0d %0d\", q.size(), q[0], q[1]);\n"
+                 "    q = {c.cm[0], 11};\n"
+                 "    $display(\"%0d %0d %0d\", q.size(), q[0], q[2]);\n"
+                 "    r = '{7, 8};\n"
+                 "    c.cm[0] = r;\n"
+                 "    $display(\"%0d %0d\", c.cm[0][0], c.cm[0][1]);\n"
+                 "    c.cm[1] = {9, 10};\n"
+                 "    $display(\"%0d %0d\", c.cm[1][0], c.cm[1][1]);\n"
+                 "    c.ce = '{'{5, 6}, '{7, 8}};\n"
+                 "    e = c.ce;\n"
+                 "    $display(\"%0d %0d %0d %0d\", e[0][1], e[0][0], e[1][1], "
+                 "e[1][0]);\n"
+                 "    r = c.ce[1];\n"
+                 "    $display(\"%0d %0d\", r[0], r[1]);\n"
+                 "    c.ce = m;\n"
+                 "    $display(\"%0d %0d %0d %0d\", c.ce[0][1], c.ce[0][0], "
+                 "c.ce[1][1], c.ce[1][0]);\n"
+                 "    c.ca = '{12, 13};\n"
+                 "    r = c.ca;\n"
+                 "    $display(\"%0d %0d\", r[0], r[1]);\n"
+                 "    m[1] = c.ca;\n"
+                 "    $display(\"%0d %0d\", m[1][0], m[1][1]);\n"
+                 "    c.show();\n"
+                 "    c.cd = '{14, 15};\n"
+                 "    r = c.cd;\n"
+                 "    $display(\"%0d %0d\", r[0], r[1]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "1 2 3 4\n2 3\n3 4 1 2\n3 4\n2 1 2\n3 3 11\n7 8\n9 10\n"
+      "5 6 7 8\n7 8\n1 2 3 4\n12 13\n12 13\n12 13\n14 15\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayAssignmentSim,
+     DynamicClassPropertyOfAnotherSizeLeavesTargetUnchanged) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    int cd [];\n"
+                       "    int cf [2];\n"
+                       "  endclass\n"
+                       "  C c;\n"
+                       "  int r [2];\n"
+                       "  int m [2][2];\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    r = '{1, 2};\n"
+                       "    m = '{'{3, 4}, '{5, 6}};\n"
+                       "    c.cd = '{7, 8, 9};\n"
+                       "    c.cf = '{10, 11};\n"
+                       "    r = c.cd;\n"
+                       "    m[0] = c.cd;\n"
+                       "    c.cf = c.cd;\n"
+                       "    c.cf = {c.cd, 12};\n"
+                       "    $display(\"%0d %0d %0d %0d %0d %0d\", r[0], r[1], "
+                       "m[0][0], m[0][1], c.cf[0], c.cf[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 2 3 4 10 11\n");
+  for (int line : {15, 16, 17}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "array size mismatch in assignment to fixed-size array", line, "7.6"));
+  }
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "unpacked array concatenation size mismatch: expected 2 elements, got 4",
+      18, "10.10"));
 }
 
 }  // namespace

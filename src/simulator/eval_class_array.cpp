@@ -154,8 +154,14 @@ bool IsOrderingMethod(std::string_view method) {
          method == "shuffle";
 }
 
+static bool DimensionDescends(const ClassArrayRef& ref) {
+  const std::vector<bool>& directions = ref.prop->dim_descending;
+  return ref.dim < directions.size() ? directions[ref.dim]
+                                     : ref.prop->array_descending;
+}
+
 int64_t IndexFromLeft(const ClassArrayRef& ref, uint32_t i) {
-  return ref.prop->array_descending
+  return DimensionDescends(ref)
              ? ref.lo + static_cast<int64_t>(ref.size) - 1 - i
              : ref.lo + i;
 }
@@ -532,20 +538,52 @@ bool TryClassArrayNewAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   return true;
 }
 
+static void LeafSlotsFromLeft(const ClassArrayRef& ref,
+                              std::vector<ClassArrayLeaf>& out) {
+  for (uint32_t i = 0; i < ref.size; ++i) {
+    const int64_t kIndex = IndexFromLeft(ref, i);
+    if (ClassArrayHoldsSubarrays(ref)) {
+      LeafSlotsFromLeft(SubarrayAt(ref, kIndex), out);
+    } else {
+      out.push_back({.ref = ref, .index = kIndex, .name = {}});
+    }
+  }
+}
+
+bool ReadClassArrayValues(const Expr* src, SimContext& ctx, Arena& arena,
+                          ClassArrayValues& out) {
+  ClassArrayRef ref;
+  if (!ResolveClassArray(src, ctx, arena, ref)) return false;
+  std::vector<ClassArrayLeaf> leaves;
+  LeafSlotsFromLeft(ref, leaves);
+  for (const ClassArrayLeaf& leaf : leaves)
+    out.leaves.push_back(
+        ReadClassArrayElement(leaf.ref, leaf.index, ctx, arena));
+  out.shape.push_back(ref.size);
+  const std::vector<uint32_t>& sizes = ref.prop->dim_sizes;
+  for (size_t d = ref.dim + 1; d < sizes.size(); ++d)
+    out.shape.push_back(sizes[d]);
+  return true;
+}
+
+bool ClassArrayLeafValues(const Expr* src, SimContext& ctx, Arena& arena,
+                          std::vector<Logic4Vec>& out) {
+  ClassArrayValues values;
+  if (!ReadClassArrayValues(src, ctx, arena, values)) return false;
+  out.insert(out.end(), values.leaves.begin(), values.leaves.end());
+  return true;
+}
+
 bool PropertyArrayElements(const Expr* src, SimContext& ctx, Arena& arena,
                            std::vector<Logic4Vec>& out) {
-  if (src == nullptr || (src->kind != ExprKind::kIdentifier &&
-                         src->kind != ExprKind::kMemberAccess)) {
+  if (src == nullptr) return false;
+  if (src->kind == ExprKind::kSelect)
+    return ClassArrayLeafValues(src, ctx, arena, out);
+  if (src->kind != ExprKind::kIdentifier &&
+      src->kind != ExprKind::kMemberAccess) {
     return false;
   }
-  ClassArrayRef ref;
-  if (ResolveClassArray(src, ctx, arena, ref)) {
-    if (ClassArrayHoldsSubarrays(ref)) return false;
-    for (uint32_t i = 0; i < ref.size; ++i)
-      out.push_back(
-          ReadClassArrayElement(ref, IndexFromLeft(ref, i), ctx, arena));
-    return true;
-  }
+  if (ClassArrayLeafValues(src, ctx, arena, out)) return true;
   const QueueObject* q = FindQueueOfBase(src, ctx, arena);
   if (q == nullptr) return false;
   out = q->elements;
@@ -618,34 +656,58 @@ static bool NonPropertyArrayElements(const Expr* src, SimContext& ctx,
   return CollectArrayItemElements(src, ctx, arena, out);
 }
 
+static void ReportClassArraySizeMismatch(const Stmt* stmt, size_t expected,
+                                         size_t got, SimContext& ctx) {
+  if (stmt->rhs->kind == ExprKind::kConcatenation) {
+    ctx.GetDiag().Error(
+        stmt->rhs->range.start,
+        "unpacked array concatenation size mismatch: expected " +
+            std::to_string(expected) + " elements, got " + std::to_string(got),
+        Subclause("10.10"));
+    return;
+  }
+  ctx.GetDiag().Error(stmt->range.start,
+                      "array size mismatch in assignment to fixed-size array",
+                      Subclause("7.6"));
+}
+
+static void StoreClassArrayLeaves(const Stmt* stmt, ClassArrayRef dst,
+                                  const std::vector<Logic4Vec>& elems,
+                                  SimContext& ctx, Arena& arena) {
+  if (dst.prop->is_dynamic) {
+    dst.size = static_cast<uint32_t>(elems.size());
+    ResizeClassArray(dst, dst.size, nullptr, ctx, arena);
+  }
+  std::vector<ClassArrayLeaf> leaves;
+  LeafSlotsFromLeft(dst, leaves);
+  if (leaves.size() != elems.size()) {
+    ReportClassArraySizeMismatch(stmt, leaves.size(), elems.size(), ctx);
+    return;
+  }
+  for (size_t k = 0; k < leaves.size(); ++k)
+    StoreClassArrayElement(leaves[k].ref, leaves[k].index, elems[k], ctx,
+                           arena);
+}
+
 bool TryClassArrayWholeAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   const Expr* lhs = stmt->lhs;
-  const bool kPattern =
-      stmt->rhs != nullptr && stmt->rhs->kind == ExprKind::kAssignmentPattern;
   if (lhs == nullptr || (lhs->kind != ExprKind::kIdentifier &&
                          lhs->kind != ExprKind::kMemberAccess &&
-                         (!kPattern || lhs->kind != ExprKind::kSelect))) {
+                         lhs->kind != ExprKind::kSelect)) {
     return false;
-  }
-  if (kPattern) {
-    ClassArrayRef pattern_dst;
-    return ResolveClassArray(lhs, ctx, arena, pattern_dst) &&
-           StoreClassArrayPattern(pattern_dst, stmt->rhs, ctx, arena);
   }
   ClassArrayRef dst;
   const bool kToProperty = ResolveClassArray(lhs, ctx, arena, dst);
+  if (lhs->kind == ExprKind::kSelect && !kToProperty) return false;
+  if (stmt->rhs != nullptr && stmt->rhs->kind == ExprKind::kAssignmentPattern) {
+    return kToProperty && StoreClassArrayPattern(dst, stmt->rhs, ctx, arena);
+  }
   std::vector<Logic4Vec> elems;
   if (!PropertyArrayElements(stmt->rhs, ctx, arena, elems) &&
       !(kToProperty && NonPropertyArrayElements(stmt->rhs, ctx, arena, elems)))
     return false;
   if (!kToProperty) return AssignQueueProperty(lhs, elems, ctx, arena);
-  if (ClassArrayHoldsSubarrays(dst)) return false;
-  if (dst.prop->is_dynamic) {
-    dst.size = static_cast<uint32_t>(elems.size());
-    ResizeClassArray(dst, dst.size, nullptr, ctx, arena);
-  }
-  for (uint32_t i = 0; i < dst.size && i < elems.size(); ++i)
-    StoreClassArrayElement(dst, IndexFromLeft(dst, i), elems[i], ctx, arena);
+  StoreClassArrayLeaves(stmt, dst, elems, ctx, arena);
   return true;
 }
 
