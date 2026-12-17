@@ -152,24 +152,6 @@ static AggregateStorage FindAggregateStorage(std::string_view name,
   return storage;
 }
 
-static void AliasFixedArrayElements(std::string_view actual,
-                                    std::string_view formal,
-                                    const ArrayInfo& info, SimContext& ctx,
-                                    Arena& arena) {
-  for (uint32_t j = 0; j < info.size; ++j) {
-    auto idx = std::to_string(info.lo + j);
-    Variable* src_var = nullptr;
-    {
-      CalleeScopeAside aside(ctx);
-      src_var = ctx.FindVariable(std::string(actual) + "[" + idx + "]");
-    }
-    if (!src_var) continue;
-    auto* dst =
-        arena.Create<std::string>(std::string(formal) + "[" + idx + "]");
-    ctx.AliasLocalVariable(*dst, src_var);
-  }
-}
-
 static void AliasAggregateObjects(const AggregateStorage& storage,
                                   std::string_view formal, SimContext& ctx) {
   InCalleeScope(ctx, [&](Scope& frame) {
@@ -177,6 +159,21 @@ static void AliasAggregateObjects(const AggregateStorage& storage,
     if (storage.assoc) frame.assoc_arrays[formal] = storage.assoc;
   });
   if (storage.holder) ctx.AliasLocalVariable(formal, storage.holder);
+}
+
+static void AliasFixedArrayElements(std::string_view actual,
+                                    std::string_view formal,
+                                    const ArrayInfo& info, SimContext& ctx,
+                                    Arena& arena) {
+  for (uint32_t j = 0; j < info.size; ++j) {
+    auto idx = std::to_string(info.lo + j);
+    const AggregateStorage kElement =
+        FindAggregateStorage(std::string(actual) + "[" + idx + "]", ctx);
+    if (!kElement.holder) continue;
+    auto* dst =
+        arena.Create<std::string>(std::string(formal) + "[" + idx + "]");
+    AliasAggregateObjects(kElement, *dst, ctx);
+  }
 }
 
 static bool TryBindRefQueuePropertyArg(const Expr* call_arg,

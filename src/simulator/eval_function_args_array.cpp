@@ -393,6 +393,7 @@ Logic4Vec OutputFormalDefault(const DataType& type, uint32_t width,
 struct FixedActual {
   ArrayInfo info;
   std::vector<Logic4Vec> values;
+  std::vector<const QueueObject*> queues;
 };
 
 static std::optional<FixedActual> ReadFixedActual(const Expr* call_arg,
@@ -402,17 +403,39 @@ static std::optional<FixedActual> ReadFixedActual(const Expr* call_arg,
   const std::string kKey = IdentifierLookupKey(call_arg);
   const ArrayInfo* info = ctx.FindArrayInfo(kKey);
   if (info == nullptr) return std::nullopt;
-  FixedActual actual{.info = *info, .values = {}};
+  FixedActual actual{.info = *info, .values = {}, .queues = {}};
   const uint32_t kCount = ArrayElementCount(*info);
   actual.values.reserve(kCount);
   for (uint32_t k = 0; k < kCount; ++k) {
-    const Variable* element =
-        ctx.FindVariable(kKey + ArrayElementSuffixAt(*info, k));
+    const std::string kElement = kKey + ArrayElementSuffixAt(*info, k);
+    const Variable* element = ctx.FindVariable(kElement);
     actual.values.push_back(element != nullptr
                                 ? element->value
                                 : MakeLogic4VecVal(arena, info->elem_width, 0));
+    if (info->elements_are_queues)
+      actual.queues.push_back(ctx.FindQueue(kElement));
   }
   return actual;
+}
+
+static void CopyQueueElement(std::string_view name, const QueueObject& src,
+                             bool with_values, SimContext& ctx, Arena& arena) {
+  QueueObject* dst =
+      ctx.CreateQueue(name, src.elem_width, src.max_size, src.is_4state);
+  dst->is_signed = src.is_signed;
+  dst->elem_type_kind = src.elem_type_kind;
+  dst->holds_class_handles = src.holds_class_handles;
+  dst->holds_events = src.holds_events;
+  dst->elements_are_queues = src.elements_are_queues;
+  dst->element_shape = src.element_shape;
+  MirrorElementShape(src, dst);
+  if (with_values) {
+    dst->elements.reserve(src.elements.size());
+    for (const Logic4Vec& value : src.elements)
+      dst->elements.push_back(OwnRhsWords(value, arena));
+  }
+  dst->AssignFreshIds();
+  if (dst->elements_are_queues) CopyElementQueues(src, dst, arena);
 }
 
 static void BindFixedArrayArg(const FunctionArg& formal,
@@ -430,15 +453,18 @@ static void BindFixedArrayArg(const FunctionArg& formal,
   ctx.RegisterArrayInScope(formal.name, shape);
   BindNamedLayout(formal.name, formal.data_type, ctx);
   uint32_t count = ArrayElementCount(info);
+  const bool kTakesValues = formal.direction != Direction::kOutput;
   for (uint32_t k = 0; k < count; ++k) {
-    auto dst = std::string(formal.name) + ArrayElementSuffixAt(shape, k);
+    const auto* dst = arena.Create<std::string>(std::string(formal.name) +
+                                                ArrayElementSuffixAt(shape, k));
     Logic4Vec val = actual.values[k];
-    if (formal.direction == Direction::kOutput)
+    if (!kTakesValues)
       val = OutputFormalDefault(formal.data_type, val.width, ctx, arena);
-    auto* dst_var = ctx.CreateLocalVariable(
-        *arena.Create<std::string>(std::move(dst)), val.width);
+    auto* dst_var = ctx.CreateLocalVariable(*dst, val.width);
     dst_var->value = OwnRhsWords(val, arena);
     RecordPackedRange(&formal.data_type, dst_var, ctx, arena);
+    if (!actual.queues.empty())
+      CopyQueueElement(*dst, *actual.queues[k], kTakesValues, ctx, arena);
   }
 }
 

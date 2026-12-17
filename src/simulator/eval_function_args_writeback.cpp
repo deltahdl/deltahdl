@@ -14,6 +14,7 @@
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
+#include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_args_internal.h"
@@ -59,6 +60,11 @@ struct AggregateWriteback {
   std::vector<Logic4Vec> elements;
 };
 
+struct QueueElementWriteback {
+  std::string target;
+  const QueueObject* source = nullptr;
+};
+
 struct TagWriteback {
   std::string_view actual;
   std::string tag;
@@ -69,9 +75,10 @@ struct CallerWrites {
   std::vector<ElementWriteback> elements;
   std::vector<TagWriteback> tags;
   std::vector<AggregateWriteback> aggregates;
+  std::vector<QueueElementWriteback> element_queues;
   bool Empty() const {
     return values.empty() && elements.empty() && tags.empty() &&
-           aggregates.empty();
+           aggregates.empty() && element_queues.empty();
   }
 };
 
@@ -119,8 +126,15 @@ static void CollectElementWritebacks(const FunctionArg& formal,
   to_queue.actual = actual;
   uint32_t count = ArrayElementCount(*info);
   for (uint32_t k = 0; k < count; ++k) {
-    auto* elem = ctx.FindLocalVariable(std::string(formal.name) +
-                                       ArrayElementSuffixAt(*info, k));
+    const std::string kLocal =
+        std::string(formal.name) + ArrayElementSuffixAt(*info, k);
+    if (info->elements_are_queues && !by_position) {
+      out.element_queues.push_back({.target = std::string(actual->text) +
+                                              ArrayElementSuffixAt(target, k),
+                                    .source = ctx.FindQueue(kLocal)});
+      continue;
+    }
+    auto* elem = ctx.FindLocalVariable(kLocal);
     if (elem == nullptr) continue;
     Logic4Vec value = OwnRhsWords(elem->value, arena);
     if (by_position) {
@@ -224,6 +238,19 @@ static void CollectTagWriteback(const FunctionArg& formal, const Expr* actual,
                  .tag = std::string(ctx.GetVariableTag(formal.name))});
 }
 
+static void ReplaceElementQueue(const QueueElementWriteback& write,
+                                SimContext& ctx, Arena& arena) {
+  QueueObject* dst = ctx.FindQueue(write.target);
+  dst->elements.clear();
+  dst->elements.reserve(write.source->elements.size());
+  for (const Logic4Vec& value : write.source->elements)
+    dst->elements.push_back(OwnRhsWords(value, arena));
+  dst->AssignFreshIds();
+  dst->element_queues.clear();
+  if (dst->elements_are_queues) CopyElementQueues(*write.source, dst, arena);
+  NotifyOwningVar(ctx, write.target);
+}
+
 static void AssignInCallerScope(const CallerWrites& writes, SimContext& ctx,
                                 Arena& arena) {
   WithCalleeScopeOff(ctx, [&] {
@@ -239,6 +266,8 @@ static void AssignInCallerScope(const CallerWrites& writes, SimContext& ctx,
     }
     for (const auto& write : writes.aggregates)
       AssignAggregate(write, ctx, arena);
+    for (const auto& write : writes.element_queues)
+      ReplaceElementQueue(write, ctx, arena);
   });
 }
 
