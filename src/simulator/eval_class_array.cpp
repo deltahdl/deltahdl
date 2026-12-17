@@ -366,6 +366,16 @@ static bool ResolveClassSubarray(const Expr* sel, SimContext& ctx, Arena& arena,
   return true;
 }
 
+static bool ResolveNullHandleClassArray(const Expr* base, SimContext& ctx,
+                                        ClassArrayRef& out) {
+  const ClassTypeInfo* cls = DeclaredClassOfHandle(base->lhs, ctx);
+  if (cls == nullptr) return false;
+  const auto* prop = FindClassArrayProperty(cls, base->rhs->text);
+  if (prop == nullptr || !prop->is_static) return false;
+  out = MakeRef(nullptr, cls, prop, false);
+  return true;
+}
+
 bool ResolveClassArray(const Expr* base, SimContext& ctx, Arena& arena,
                        ClassArrayRef& out) {
   if (base == nullptr) return false;
@@ -380,7 +390,7 @@ bool ResolveClassArray(const Expr* base, SimContext& ctx, Arena& arena,
   if (base->is_scope_resolution)
     return ResolveScopedClassArray(base, ctx, arena, out);
   ClassObject* obj = ArraySideObject(base->lhs, ctx, arena);
-  if (obj == nullptr) return false;
+  if (obj == nullptr) return ResolveNullHandleClassArray(base, ctx, out);
   const auto* prop = FindClassArrayProperty(obj->type, base->rhs->text);
   if (prop == nullptr) return false;
   out = MakeRef(obj, obj->type, prop, false);

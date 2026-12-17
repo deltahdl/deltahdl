@@ -15,6 +15,7 @@ class SimContext;
 class Arena;
 
 struct AssocArrayObject;
+struct ClassTypeInfo;
 struct StructFieldInfo;
 struct StructTypeInfo;
 struct ReturnedAggregate {
@@ -64,6 +65,8 @@ class CallResultReceiverScope {
 };
 
 bool StartsAtHeldCall(const Expr* side);
+
+const ClassTypeInfo* CallResultClass(const Expr* call, SimContext& ctx);
 
 bool ReceiverStartsAtCall(const Expr* access);
 

@@ -512,6 +512,11 @@ static FieldTarget ResolveExpressionFieldTarget(const Expr* lhs,
   if (*handled) return target;
   target = ResolveStaticHandleField(lhs, ctx, handled);
   if (*handled) return target;
+  if (const ClassTypeInfo* declarer =
+          NullHandleStaticDeclarer(lhs, ctx, ctx.GetArena())) {
+    *handled = true;
+    return StaticPropertyTarget(declarer, lhs->rhs->text);
+  }
   const ClassTypeInfo* declared = nullptr;
   ClassObject* obj =
       DeclaredArrayElementObject(lhs, ctx, ctx.GetArena(), declared);

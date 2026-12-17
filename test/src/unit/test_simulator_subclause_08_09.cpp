@@ -301,8 +301,7 @@ TEST(StaticClassPropertySim, InitializerReadsTheClassesOwnConstants) {
       "endmodule\n",
       f);
   LowerRunAndCheck(
-      f, design,
-      {{"r1", 5u}, {"r2", 7u}, {"r3", 6u}, {"r4", 10u}, {"r5", 9u}});
+      f, design, {{"r1", 5u}, {"r2", 7u}, {"r3", 6u}, {"r4", 10u}, {"r5", 9u}});
 }
 
 TEST(StaticClassPropertySim, ModuleStaticInitializerReadsTheModulesVariable) {
@@ -745,7 +744,7 @@ TEST(StaticClassPropertySim, EachSpecializationInitializesItsOwnStaticOnce) {
 }
 
 TEST(StaticClassPropertySim,
-     DISABLED_StaticPropertyThroughANullHandleIsTheSharedVariable) {
+     StaticPropertyThroughANullHandleIsTheSharedVariable) {
   SimFixture f;
   auto* design = ElaborateSrc(
       "class Packet; static int fileID = 7; int n; endclass\n"
@@ -781,6 +780,90 @@ TEST(StaticClassPropertySim,
                     {"r5", 10u},
                     {"r6", 10u},
                     {"r7", 10u}});
+}
+
+TEST(StaticClassPropertySim, StaticArrayThroughANullHandleIsTheSharedArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C;\n"
+                       "  static int sq [$] = '{1, 2};\n"
+                       "  static int sa [string] = '{\"s\": 5};\n"
+                       "  static int sd [] = '{6, 7, 8};\n"
+                       "  static int sf [2] = '{9, 3};\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  C h;\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", "
+                       "h.sq.size(), h.sq[1], h.sa.num(), h.sa[\"s\"], "
+                       "h.sd.size(), h.sd[2], h.sf[0]);\n"
+                       "    h.sq.push_back(5); h.sa[\"t\"] = 1; h.sd[0] = 4; "
+                       "h.sf[1] = 2;\n"
+                       "    $display(\"%0d %0d %0d %0d\", C::sq.size(), "
+                       "C::sa.num(), C::sd[0], C::sf[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 2 1 5 3 8 9\n3 2 4 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StaticClassPropertySim, StaticPropertyThroughANullPropertyInAMethod) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class Packet;\n"
+                       "  static int fileID = 7;\n"
+                       "  static int sq [$] = '{4};\n"
+                       "endclass\n"
+                       "class O;\n"
+                       "  Packet p;\n"
+                       "  function int rd(); return p.fileID * 10 + p.sq[0]; "
+                       "endfunction\n"
+                       "  function void wr(); p.fileID = 12; "
+                       "p.sq.push_back(6); endfunction\n"
+                       "endclass\n"
+                       "module t;\n"
+                       "  O o;\n"
+                       "  initial begin\n"
+                       "    o = new;\n"
+                       "    $display(\"%0d\", o.rd());\n"
+                       "    o.wr();\n"
+                       "    $display(\"%0d %0d %0d\", Packet::fileID, "
+                       "Packet::sq.size(), o.rd());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "74\n12 2 124\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(StaticClassPropertySim, StaticPropertyThroughANullCallResult) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class Packet;\n"
+                       "  static int fileID = 7;\n"
+                       "  static int sq [$] = '{4, 5};\n"
+                       "  static int sa [string] = '{\"s\": 6};\n"
+                       "  static int sd [] = '{1, 2, 3};\n"
+                       "  static int sf [2] = '{8, 9};\n"
+                       "endclass\n"
+                       "class O; Packet p; endclass\n"
+                       "module t;\n"
+                       "  int calls;\n"
+                       "  function Packet mk(); calls++; return null; "
+                       "endfunction\n"
+                       "  function automatic O mo(); O o = new; calls++; "
+                       "return o; endfunction\n"
+                       "  initial begin\n"
+                       "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", "
+                       "mk().fileID, mk().sq.size(), mk().sq[1], "
+                       "mk().sa.num(), mk().sa[\"s\"], mk().sd.size(), "
+                       "mk().sd[2], mk().sf[1]);\n"
+                       "    $display(\"%0d %0d %0d\", mo().p.fileID, "
+                       "mo().p.sq[0], mo().p.sf[0]);\n"
+                       "    $display(\"%0d\", calls);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "7 2 5 1 6 3 3 9\n7 4 8\n11\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

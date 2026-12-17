@@ -28,6 +28,7 @@
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/eval_function_hier.h"
 #include "simulator/eval_function_internal.h"
+#include "simulator/eval_member_path.h"
 #include "simulator/eval_select_assoc.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -272,6 +273,12 @@ bool TryElementOfCallResultMember(const Expr* expr, SimContext& ctx,
 }
 
 }  // namespace
+
+const ClassTypeInfo* CallResultClass(const Expr* call, SimContext& ctx) {
+  const ModuleItem* func = CalledSubroutine(call, ctx, ctx.GetArena());
+  return func != nullptr ? ctx.FindClassType(func->return_type.type_name)
+                         : nullptr;
+}
 
 const StructTypeInfo* CallResultStructLayout(const Expr* call, SimContext& ctx,
                                              Arena& arena) {
@@ -934,7 +941,7 @@ bool TryEvalCallResultMember(const Expr* expr, SimContext& ctx, Arena& arena,
   if (layout == nullptr) layout = CallResultStructLayout(expr->lhs, ctx, arena);
   if (ReadLayoutMember(layout, expr, value, arena, out)) return true;
   ClassObject* obj = ctx.GetClassObject(value.ToUint64());
-  if (obj == nullptr) return false;
+  if (obj == nullptr) return TryReadDeclaredStatic(expr, ctx, out);
   out = obj->GetProperty(expr->rhs->text, arena);
   if (PropertyIsString(obj->type, expr->rhs->text, ctx)) out.is_string = true;
   return true;

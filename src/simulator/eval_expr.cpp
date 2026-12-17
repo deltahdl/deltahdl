@@ -545,7 +545,8 @@ static bool TryObjectMemberRead(const Expr* expr, SimContext& ctx, Arena& arena,
   return TryEvalElementObjectMember(expr, ctx, arena, out) ||
          TryEvalCallResultMember(expr, ctx, arena, out) ||
          TryPackageClassStaticMember(expr, ctx, arena, out) ||
-         TryStaticHandleMember(expr, ctx, arena, out);
+         TryStaticHandleMember(expr, ctx, arena, out) ||
+         TryNullHandleStaticMember(expr, ctx, arena, out);
 }
 
 static bool TryLocalScopeQualifier(std::string& resolved, SimContext& ctx,

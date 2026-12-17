@@ -155,6 +155,26 @@ ClassObject* HandleSideObject(const Expr* side, SimContext& ctx, Arena& arena) {
   return ctx.GetClassObject(EvalExpr(side, ctx, arena).ToUint64());
 }
 
+const ClassTypeInfo* DeclaredClassOfHandle(const Expr* side, SimContext& ctx) {
+  if (side->kind == ExprKind::kCall) return CallResultClass(side, ctx);
+  if (side->kind == ExprKind::kSelect)
+    return DeclaredClassOfHandle(side->base, ctx);
+  if (side->kind == ExprKind::kMemberAccess && !side->is_scope_resolution &&
+      side->rhs != nullptr && side->rhs->kind == ExprKind::kIdentifier) {
+    const ClassTypeInfo* outer = DeclaredClassOfHandle(side->lhs, ctx);
+    return outer != nullptr ? ctx.FindClassType(PropertyClassName(
+                                  nullptr, outer, side->rhs->text, ctx))
+                            : nullptr;
+  }
+  if (side->kind != ExprKind::kIdentifier) return nullptr;
+  std::string_view name = ctx.GetVariableClassType(side->text);
+  if (name.empty() && ctx.CurrentMethodClass() != nullptr) {
+    name = PropertyClassName(ctx.CurrentThis(), ctx.CurrentMethodClass(),
+                             side->text, ctx);
+  }
+  return name.empty() ? nullptr : ctx.FindClassType(name);
+}
+
 std::string InstanceMemberKey(const Expr* access) {
   if (access == nullptr) return {};
   if (access->kind == ExprKind::kIdentifier) return std::string(access->text);
@@ -550,8 +570,12 @@ AssocArrayObject* FindAssocArrayOfBase(const Expr* base, SimContext& ctx,
     return ResolveOn(ctx.CurrentThis(), ctx.CurrentMethodClass()->parent,
                      base->rhs->text, ctx, owner);
   ClassObject* obj = HandleSideObject(base->lhs, ctx, arena);
-  if (obj == nullptr) return ctx.FindAssocArray(InstanceMemberKey(base));
-  return ResolveOn(obj, obj->type, base->rhs->text, ctx, owner);
+  if (obj != nullptr)
+    return ResolveOn(obj, obj->type, base->rhs->text, ctx, owner);
+  if (AssocArrayObject* aa = ctx.FindAssocArray(InstanceMemberKey(base)))
+    return aa;
+  return ResolveOn(nullptr, DeclaredClassOfHandle(base->lhs, ctx),
+                   base->rhs->text, ctx, owner);
 }
 
 AssocArrayObject* FindWrittenAssocArrayOfBase(const Expr* base, SimContext& ctx,

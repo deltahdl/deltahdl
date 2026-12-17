@@ -98,6 +98,14 @@ const StructTypeInfo* StaticPropertyStructLayout(const StaticPropertyRef& ref,
 bool ResolveStaticHandlePath(const Expr* access, SimContext& ctx, Arena& arena,
                              StaticPropertyRef& ref, std::string& path);
 
+const ClassTypeInfo* NullHandleStaticDeclarer(const Expr* access,
+                                              SimContext& ctx, Arena& arena);
+
+bool TryReadDeclaredStatic(const Expr* access, SimContext& ctx, Logic4Vec& out);
+
+bool TryNullHandleStaticMember(const Expr* expr, SimContext& ctx, Arena& arena,
+                               Logic4Vec& out);
+
 bool TryStaticHandleMember(const Expr* expr, SimContext& ctx, Arena& arena,
                            Logic4Vec& out);
 
