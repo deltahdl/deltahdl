@@ -17,6 +17,7 @@
 #include "simulator/class_specialization.h"
 #include "simulator/dyn_struct_member.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_struct_property.h"
@@ -279,6 +280,19 @@ static bool PropertyRoot(ClassObject* obj, std::string_view prop,
   return true;
 }
 
+static bool StaticPropertyRoot(const ClassObject* obj, std::string_view prop,
+                               SimContext& ctx, StructRoot& root) {
+  const ClassTypeInfo* owner = obj->type->StaticPropertyDeclarer(prop);
+  if (owner == nullptr) return false;
+  auto it = owner->static_properties.find(std::string(prop));
+  if (it == owner->static_properties.end()) return false;
+  const StructTypeInfo* info =
+      StaticPropertyStructLayout({owner, &it->second, prop}, ctx);
+  if (info == nullptr) return false;
+  root = {&it->second, nullptr, info};
+  return true;
+}
+
 static bool FindStructRoot(std::string_view name, std::string& path,
                            SimContext& ctx, StructRoot& root) {
   Variable* var = ctx.FindVariable(name);
@@ -299,7 +313,8 @@ static bool FindStructRoot(std::string_view name, std::string& path,
     if (dot == std::string::npos) return false;
     std::string prop = path.substr(0, dot);
     path.erase(0, dot + 1);
-    return PropertyRoot(obj, prop, ctx, root);
+    return PropertyRoot(obj, prop, ctx, root) ||
+           StaticPropertyRoot(obj, prop, ctx, root);
   }
   return var == nullptr && PropertyRoot(ctx.CurrentThis(), name, ctx, root);
 }
@@ -363,16 +378,20 @@ const StructTypeInfo* ContainerElementLayout(const Expr* base,
   std::string_view name;
   std::string path;
   if (base->kind != ExprKind::kMemberAccess ||
-      !MemberChainPath(base, name, path) || path.find('.') != std::string::npos)
+      !MemberChainPath(base, name, path))
     return nullptr;
   ClassObject* obj = nullptr;
-  if (name == "this") {
+  const bool kOneLevel = path.find('.') == std::string::npos;
+  if (kOneLevel && name == "this") {
     obj = ctx.CurrentThis();
   } else if (Variable* var = ctx.FindVariable(name);
-             var != nullptr && !ctx.GetVariableClassType(name).empty()) {
+             kOneLevel && var != nullptr &&
+             !ctx.GetVariableClassType(name).empty()) {
     obj = ctx.GetClassObject(var->value.ToUint64());
   }
-  return obj != nullptr ? PropertyStructLayout(obj, path, ctx) : nullptr;
+  return obj != nullptr
+             ? PropertyStructLayout(obj, path, ctx)
+             : StructLayoutOfName(HierarchicalReferenceName(base), ctx);
 }
 
 bool PropertyPackedMemberBits(const Expr* access, const ClassObject* obj,
@@ -431,17 +450,62 @@ static bool NamedStructRoot(const Expr* access, SimContext& ctx,
   return true;
 }
 
+static Logic4Vec* QueueElementSlot(const Expr* element, SimContext& ctx) {
+  Arena& arena = ctx.GetArena();
+  QueueObject* queue = FindQueueOfBase(element->base, ctx, arena, nullptr);
+  if (queue == nullptr) return nullptr;
+  const Logic4Vec kIndex = EvalExpr(element->index, ctx, arena);
+  if (HasUnknownBits(kIndex) || kIndex.ToUint64() >= queue->elements.size())
+    return nullptr;
+  return &queue->elements[kIndex.ToUint64()];
+}
+
+static bool ElementStructRoot(const Expr* access, SimContext& ctx,
+                              StructRoot& root, std::string& path) {
+  const Expr* element = MemberChainRoot(access, path);
+  if (element == nullptr || element->kind != ExprKind::kSelect) return false;
+  Variable* var = TryResolveArrayElement(element, ctx);
+  std::string name;
+  if (var == nullptr &&
+      BuildCompoundLhsName(element, ctx, ctx.GetArena(), name))
+    var = ctx.FindVariable(name);
+  Logic4Vec* slot =
+      var != nullptr ? &var->value : QueueElementSlot(element, ctx);
+  const StructTypeInfo* info =
+      slot != nullptr ? ContainerElementLayout(element, ctx) : nullptr;
+  if (info == nullptr) return false;
+  root = {slot, var, info};
+  return true;
+}
+
+static bool StaticStructRoot(const Expr* access, SimContext& ctx,
+                             StructRoot& root, std::string& path) {
+  StaticPropertyRef ref;
+  if (!ResolveStaticHandlePath(access, ctx, ctx.GetArena(), ref, path))
+    return false;
+  const StructTypeInfo* info = StaticPropertyStructLayout(ref, ctx);
+  if (info == nullptr) return false;
+  root = {ref.slot, nullptr, info};
+  return true;
+}
+
+static bool HeldStructRoot(const Expr* access, SimContext& ctx,
+                           StructRoot& root, std::string& path) {
+  if (NamedStructRoot(access, ctx, root, path) ||
+      ElementStructRoot(access, ctx, root, path))
+    return true;
+  std::string_view name;
+  if (MemberChainPath(access, name, path) &&
+      FindStructRoot(name, path, ctx, root))
+    return true;
+  return StaticStructRoot(access, ctx, root, path);
+}
+
 static const StructFieldInfo* HeldMemberOf(const Expr* access, SimContext& ctx,
                                            StructRoot& root, uint32_t& offset) {
   if (access->kind != ExprKind::kMemberAccess) return nullptr;
   std::string path;
-  if (!NamedStructRoot(access, ctx, root, path)) {
-    std::string_view name;
-    if (!MemberChainPath(access, name, path) ||
-        !FindStructRoot(name, path, ctx, root)) {
-      return nullptr;
-    }
-  }
+  if (!HeldStructRoot(access, ctx, root, path)) return nullptr;
   return ResolveStructField(root.info, path, &offset);
 }
 

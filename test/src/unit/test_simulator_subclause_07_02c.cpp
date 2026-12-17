@@ -654,4 +654,89 @@ TEST(MemberSelectWrite, AWriteAtAnUnknownIndexOfAPackedMemberDoesNothing) {
       "0f f0\n");
 }
 
+TEST(UnpackedStructDynamicMember,
+     AMemberOfAnArrayElementOrAStaticPropertyHoldsItsElements) {
+  EXPECT_EQ(
+      RunClean(
+          "typedef struct {int q[$]; int d[];} h_t;\n"
+          "module n; h_t ar [2]; endmodule\n"
+          "module m; n w(); endmodule\n"
+          "module t;\n"
+          "  typedef struct { h_t in; int k; } o_t;\n"
+          "  h_t ar [2];\n"
+          "  h_t a2 [2][2];\n"
+          "  o_t oa [2];\n"
+          "  h_t x;\n"
+          "  h_t qs [$];\n"
+          "  h_t ds [];\n"
+          "  class C;\n"
+          "    static h_t sd;\n"
+          "    function void f();\n"
+          "      this.sd.q.push_back(7); sd.d[0] = 6;\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  C c;\n"
+          "  n u();\n"
+          "  m x2();\n"
+          "  initial begin\n"
+          "    c = new;\n"
+          "    u.ar[1].q.push_back(3); u.ar[1].d = new[2];\n"
+          "    x2.w.ar[0].q.push_back(4); x2.w.ar[0].q.push_back(5);\n"
+          "    ar[1].q.push_back(4); ar[1].d = new[3]; ar[1].d[2] = 7;\n"
+          "    a2[1][0].q.push_back(5); a2[1][0].d = new[2];\n"
+          "    oa[1].in.q.push_back(6); oa[1].in.d = new[1];\n"
+          "    x.q = '{1, 2}; x.d = new[4];\n"
+          "    ar[0] = x;\n"
+          "    qs.push_back(x); ds = new[2]; ds[1] = x;\n"
+          "    qs[0].q.push_back(9); ds[1].d = new[5]; ds[0].q.push_back(4);\n"
+          "    C::sd.d = new[2]; c.sd.q.push_back(9); C::sd.d[1] = 8;\n"
+          "    c.f();\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\", "
+          "ar[1].q.size(), ar[1].q[0], ar[1].d.size(), ar[1].d[2], "
+          "a2[1][0].q.size(), a2[1][0].d.size(), oa[1].in.q.size(), "
+          "oa[1].in.d.size(), ar[0].q.size(), ar[0].q[1], ar[0].d.size());\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", "
+          "C::sd.d.size(), c.sd.d[1], c.sd.q.size(), C::sd.q[0], "
+          "C::sd.q[1], c.sd.d[0], u.ar[1].q[0], u.ar[1].d.size());\n"
+          "    $display(\"%0d %0d\", x2.w.ar[0].q.size(), x2.w.ar[0].q[1]);\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", qs[0].q.size(), "
+          "qs[0].q[2], ds[1].q.size(), ds[1].d.size(), ds[0].q.size(), "
+          "x.q.size(), qs[5].q.size());\n"
+          "  end\n"
+          "endmodule\n"),
+      "1 4 3 7 1 2 1 1 2 2 4\n2 8 2 9 7 6 3 2\n2 5\n3 9 2 5 1 2 0\n");
+}
+
+TEST(UnpackedStructDynamicMember,
+     AMemberReachedHierarchicallyOrThroughAPackageHoldsItsElements) {
+  EXPECT_EQ(
+      RunClean(
+          "typedef struct {int q[$]; int d[];} h_t;\n"
+          "h_t s;\n"
+          "package p; h_t s; endpackage\n"
+          "interface ifc; h_t s; endinterface\n"
+          "module n; h_t s; endmodule\n"
+          "module t;\n"
+          "  h_t s;\n"
+          "  if (1) begin : g h_t s; end\n"
+          "  n u();\n"
+          "  ifc v();\n"
+          "  initial begin\n"
+          "    g.s.q.push_back(1); g.s.d = new[3]; g.s.d[2] = 11;\n"
+          "    u.s.q.push_back(2); u.s.d = new[3]; u.s.d[2] = 12;\n"
+          "    v.s.q.push_back(3); v.s.d = new[3]; v.s.d[2] = 13;\n"
+          "    p::s.q.push_back(4); p::s.d = new[3]; p::s.d[2] = 14;\n"
+          "    $unit::s.q.push_back(5); $unit::s.d = new[3];\n"
+          "    $unit::s.d[2] = 15;\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\", "
+          "g.s.q.size(), g.s.q[0], g.s.d.size(), g.s.d[2], u.s.q.size(), "
+          "u.s.q[0], u.s.d.size(), u.s.d[2], v.s.q[0], v.s.d[2]);\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", p::s.q.size(), "
+          "p::s.q[0], p::s.d[2], $unit::s.q.size(), $unit::s.q[0], "
+          "$unit::s.d[2], s.q.size(), s.d.size());\n"
+          "  end\n"
+          "endmodule\n"),
+      "1 1 3 11 1 2 3 12 3 13\n1 4 14 1 5 15 0 0\n");
+}
+
 }  // namespace
