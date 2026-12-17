@@ -10,6 +10,7 @@
 
 #include "common/arena.h"
 #include "common/types.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_element_shape.h"
@@ -103,10 +104,13 @@ static int32_t PackageQueueMaxSize(const Expr* dim, std::string_view pkg,
   return size ? *size : -1;
 }
 
-static std::optional<RtlirUnpackedDim> PackageArrayDim(const Expr* dim,
-                                                       SimContext& ctx,
-                                                       Arena& arena) {
+static std::optional<RtlirUnpackedDim> PackageArrayDim(
+    const Expr* dim, const ScopeMap* constants, SimContext& ctx, Arena& arena) {
   auto eval = [&](const Expr* e) {
+    if (constants != nullptr) {
+      if (std::optional<int64_t> folded = ConstEvalInt(e, *constants))
+        return *folded;
+    }
     return static_cast<int64_t>(EvalExpr(e, ctx, arena).ToUint64());
   };
   if (dim->kind == ExprKind::kBinary && dim->op == TokenKind::kColon)
@@ -131,11 +135,14 @@ static const Expr* PackageIndexDim(const Expr* dim, std::string_view pkg,
 static bool FoldPackageArrayDims(const ModuleItem* item, std::string_view pkg,
                                  RtlirVariable& var, SimContext& ctx,
                                  Arena& arena) {
+  const ScopeMap* constants =
+      UnitScopes::IsUnitScope(pkg) ? ctx.Units().Constants() : nullptr;
   ctx.PushScope(pkg);
   bool folded = true;
   for (const Expr* dim : item->unpacked_dims) {
     std::optional<RtlirUnpackedDim> bounds =
-        dim == nullptr ? std::nullopt : PackageArrayDim(dim, ctx, arena);
+        dim == nullptr ? std::nullopt
+                       : PackageArrayDim(dim, constants, ctx, arena);
     if (!bounds) {
       folded = false;
       break;
@@ -158,7 +165,7 @@ static std::optional<RtlirFixedDim> PackageFixedDim(const Expr* dim,
                                                     Arena& arena) {
   if (dim == nullptr || IsQueueDim(dim) || IsAssocIndexDim(dim, ctx))
     return std::nullopt;
-  return PackageArrayDim(dim, ctx, arena)
+  return PackageArrayDim(dim, nullptr, ctx, arena)
       .transform([](const RtlirUnpackedDim& bounds) {
         return RtlirFixedDim{bounds.Size(), bounds.Low(),
                              bounds.left > bounds.right};

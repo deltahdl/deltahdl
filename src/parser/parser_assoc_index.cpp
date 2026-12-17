@@ -30,7 +30,18 @@ bool ParserDataDeclHelpers::AtIndexType(Parser& p) {
   p.Consume();
   bool parameterized = p.Check(TokenKind::kHash);
   p.lexer_.RestorePos(saved);
-  return parameterized;
+  return parameterized && ReadsAsAType(p);
+}
+
+bool ParserDataDeclHelpers::ReadsAsAType(Parser& p) {
+  auto saved = p.lexer_.SavePos();
+  p.diag_.PushSuppress();
+  const DataType kRead = p.ParseDataType();
+  const bool kType =
+      p.Check(TokenKind::kRBracket) && !p.NamesAClassConstant(kRead);
+  p.diag_.PopSuppress();
+  p.lexer_.RestorePos(saved);
+  return kType;
 }
 
 DataType ParserDataDeclHelpers::ReadIndexDataType(Parser& p) {

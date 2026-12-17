@@ -47,6 +47,25 @@ TEST(UnpackedArrayValidation, LeftBoundXzRejected) {
                             2, "7.4.2"));
 }
 
+TEST(UnpackedArrayValidation,
+     XzBoundBeginningWithAClassParameterBehindASpecializationRejected) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class D #(logic [3:0] DL = 4'b0x00);\n"
+      "endclass\n"
+      "class K #(logic [3:0] KL = 4'd2);\n"
+      "endclass\n"
+      "module top;\n"
+      "  logic u [D#()::DL:0];\n"
+      "  logic k [K#()::KL:0];\n"
+      "endmodule\n",
+      f);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "unpacked dimension range shall not contain x or z",
+                            6, "7.4.2"));
+  EXPECT_EQ(f.diag.ErrorCount(), 1u) << ErrorsOf(f.diag.Diagnostics());
+}
+
 TEST(UnpackedArrayValidation, RightBoundXzRejected) {
   ElabFixture f;
   ElaborateSrc(

@@ -11,6 +11,7 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "common/types.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/design_scope_record.h"
 #include "elaborator/design_scopes.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -598,6 +599,9 @@ void Lowerer::Lower(const RtlirDesign* design) {
   if (!design) return;
   if (design->simulation_blocked) return;
   design_ = design;
+  param_classes_ = ParamClassesOf(design->cu_class_decls);
+  param_class_guard_.emplace(&param_classes_);
+  ctx_.Units().SetConstants(&design->unit_constants);
   SpellNamesByTheirScope(*design, arena_);
   VpiContext& vpi = GetGlobalVpiContext();
   vpi.MarkElaborationStarted();

@@ -5,6 +5,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
@@ -18,6 +19,15 @@ namespace delta {
 
 static const std::unordered_map<std::string_view, const ClassDecl*>*
     g_param_class_registry = nullptr;
+
+std::unordered_map<std::string_view, const ClassDecl*> ParamClassesOf(
+    const std::vector<ClassDecl*>& classes) {
+  std::unordered_map<std::string_view, const ClassDecl*> registry;
+  for (const ClassDecl* cls : classes) {
+    if (!cls->params.empty()) registry.emplace(cls->name, cls);
+  }
+  return registry;
+}
 
 ParamClassRegistryGuard::ParamClassRegistryGuard(
     const std::unordered_map<std::string_view, const ClassDecl*>* classes)

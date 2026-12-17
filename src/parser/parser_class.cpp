@@ -1,6 +1,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -225,6 +227,35 @@ void Parser::AdoptMethodClassTypeNames(std::string_view class_name) {
   if (it != class_types_.end()) AdoptTypeNames(it->second);
 }
 
+std::unordered_set<std::string_view> Parser::ConstantNamesOf(
+    const ClassDecl& decl) const {
+  std::unordered_set<std::string_view> names;
+  if (auto base = class_constants_.find(decl.base_class);
+      !decl.base_class.empty() && base != class_constants_.end())
+    names = base->second;
+  for (const auto& param : decl.params) {
+    if (decl.type_param_names.count(param.first) == 0)
+      names.insert(param.first);
+  }
+  for (const ClassMember* m : decl.members) {
+    if (m->kind == ClassMemberKind::kProperty && m->is_param)
+      names.insert(m->name);
+    const DataType& type =
+        m->kind == ClassMemberKind::kTypedef && m->typedef_item != nullptr
+            ? m->typedef_item->typedef_type
+            : m->data_type;
+    for (const EnumMember& constant : type.enum_members)
+      names.insert(constant.name);
+  }
+  return names;
+}
+
+bool Parser::NamesAClassConstant(const DataType& read) const {
+  if (read.scope_name.empty()) return false;
+  auto it = class_constants_.find(read.scope_name);
+  return it != class_constants_.end() && it->second.count(read.type_name) != 0;
+}
+
 ClassDecl* Parser::ParseClassDecl() {
   auto* decl = arena_.Create<ClassDecl>();
   decl->range.start = CurrentLoc();
@@ -266,6 +297,7 @@ ClassDecl* Parser::ParseClassDecl() {
   }
   --class_body_depth_;
   class_types_[decl->name] = type_scope.NamesAddedSoFar();
+  class_constants_[decl->name] = ConstantNamesOf(*decl);
   Expect(TokenKind::kKwEndclass, Subclause("8.3"));
   MatchEndLabel(decl->name);
   decl->range.end = CurrentLoc();

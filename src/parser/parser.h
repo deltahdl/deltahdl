@@ -729,6 +729,11 @@ class Parser {
 
   std::unordered_map<std::string_view, ScopeTypeNames> package_types_;
   std::unordered_map<std::string_view, ScopeTypeNames> class_types_;
+  std::unordered_map<std::string_view, std::unordered_set<std::string_view>>
+      class_constants_;
+  bool NamesAClassConstant(const DataType& read) const;
+  std::unordered_set<std::string_view> ConstantNamesOf(
+      const ClassDecl& decl) const;
 
   ModuleDecl* current_module_ = nullptr;
   PackageDecl* current_package_ = nullptr;

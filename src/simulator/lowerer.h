@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -10,6 +11,7 @@
 #include <vector>
 
 #include "common/types.h"
+#include "elaborator/const_eval.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_primitives.h"
 #include "elaborator/rtlir_scopes.h"
@@ -230,6 +232,8 @@ class Lowerer {
   SimContext& ctx_;
   Arena& arena_;
   const RtlirDesign* design_ = nullptr;
+  std::unordered_map<std::string_view, const ClassDecl*> param_classes_;
+  std::optional<ParamClassRegistryGuard> param_class_guard_;
   uint32_t next_id_ = 0;
   uint32_t next_program_block_id_ = 1;
   std::string inst_prefix_;

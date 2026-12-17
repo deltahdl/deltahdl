@@ -46,6 +46,7 @@ struct ParserDataDeclHelpers {
                                      bool is_port);
 
   static bool AtIndexType(Parser& p);
+  static bool ReadsAsAType(Parser& p);
 
   static DataType ReadIndexDataType(Parser& p);
 };
