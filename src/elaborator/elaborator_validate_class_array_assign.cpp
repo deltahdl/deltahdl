@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -15,12 +16,15 @@
 #include "elaborator/const_eval.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_array_shape.h"
+#include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_classes_internal.h"
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/net_data_type.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/value_kind.h"
+#include "parser/ast_class.h"
+#include "parser/ast_design.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_stmt.h"
@@ -167,6 +171,7 @@ struct ArrayScope {
   const ArrayInfos& module;
   std::unordered_map<std::string_view, std::optional<Elaborator::VarArrayInfo>>
       local = {};
+  std::unordered_set<std::string_view> packed = {};
 
   [[nodiscard]] const Elaborator::VarArrayInfo* Find(
       std::string_view name) const {
@@ -243,8 +248,12 @@ void CheckArrayOperands(const Expr* lhs, const Expr* rhs, SourceLoc loc,
   auto l = OperandArrayInfo(lhs, arrays, lhs_root);
   auto r = OperandArrayInfo(rhs, arrays, rhs_root);
   if (!l || !r) {
-    if (l && rhs->kind == ExprKind::kIdentifier &&
-        scan.packed_array_vars.count(rhs->text)) {
+    const bool kPackedSource =
+        rhs->kind == ExprKind::kIdentifier &&
+        (arrays.local.contains(rhs->text)
+             ? arrays.packed.contains(rhs->text)
+             : scan.packed_array_vars.contains(rhs->text));
+    if (l && kPackedSource) {
       scan.diag.Error(
           loc,
           std::format("packed array '{}' cannot be directly assigned to "
@@ -304,7 +313,13 @@ void Declare(std::string_view name, const DataType& type,
              const ArrayAssignScan& scan) {
   if (dims.empty()) {
     arrays.local[name] = std::nullopt;
+    if (type.packed_dim_left != nullptr) {
+      arrays.packed.insert(name);
+    } else {
+      arrays.packed.erase(name);
+    }
   } else {
+    arrays.packed.erase(name);
     arrays.local[name] = DeclaredArrayInfo(type, dims, scan);
   }
 }
@@ -327,15 +342,136 @@ void WalkArrayAssignments(const Stmt* s, ArrayScope& arrays,
   });
 }
 
-void WalkSubroutine(const ModuleItem* item, const ArrayInfos& module,
+void WalkSubroutine(const ModuleItem& item, const ArrayScope& outer,
                     const ArrayAssignScan& scan) {
-  ArrayScope arrays{module};
-  for (const FunctionArg& arg : item->func_args) {
+  ArrayScope arrays = outer;
+  for (const FunctionArg& arg : item.func_args) {
     Declare(arg.name, arg.data_type, arg.unpacked_dims, arrays, scan);
   }
-  for (const Stmt* s : item->func_body_stmts) {
+  for (const Stmt* s : item.func_body_stmts) {
     WalkArrayAssignments(s, arrays, scan);
   }
+}
+
+struct ScopeWalk {
+  const ArrayAssignScan& scan;
+  const CompilationUnit* unit;
+  const std::vector<ModuleItem*>& site_items;
+  const std::vector<ClassDecl*>* site_classes;
+};
+
+const ClassDecl* ClassAtSite(std::string_view name, const ScopeWalk& walk) {
+  for (const ModuleItem* item : walk.site_items) {
+    if (item->kind == ModuleItemKind::kClassDecl &&
+        item->class_decl->name == name)
+      return item->class_decl;
+  }
+  if (walk.site_classes == nullptr) return nullptr;
+  for (const ClassDecl* cls : *walk.site_classes) {
+    if (cls->name == name) return cls;
+  }
+  return nullptr;
+}
+
+ArrayScope ClassArrays(const ClassDecl& cls, const ArrayScope& outer,
+                       const ScopeWalk& walk) {
+  std::vector<const ClassDecl*> chain;
+  for (const ClassDecl* walked = &cls;
+       walked != nullptr && std::ranges::find(chain, walked) == chain.end();
+       walked = FindBaseClass(walked, walk.unit)) {
+    chain.push_back(walked);
+  }
+  ArrayScope arrays = outer;
+  for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+    for (const ClassMember* member : (*it)->members) {
+      if (member->kind == ClassMemberKind::kProperty) {
+        Declare(member->name, member->data_type, member->unpacked_dims, arrays,
+                walk.scan);
+      }
+    }
+  }
+  return arrays;
+}
+
+void WalkClassArrays(const ClassDecl& cls, const ArrayScope& outer,
+                     const ScopeWalk& walk) {
+  const ArrayScope kArrays = ClassArrays(cls, outer, walk);
+  for (const ClassMember* member : cls.members) {
+    if (member->kind == ClassMemberKind::kProperty &&
+        member->init_expr != nullptr) {
+      CheckInitializer(member->name, member->init_expr, member->loc, kArrays,
+                       walk.scan);
+    } else if (member->kind == ClassMemberKind::kMethod &&
+               member->method != nullptr) {
+      WalkSubroutine(*member->method, kArrays, walk.scan);
+    } else if (member->kind == ClassMemberKind::kClassDecl &&
+               member->nested_class != nullptr) {
+      WalkClassArrays(*member->nested_class, kArrays, walk);
+    }
+  }
+}
+
+void WalkScopeSubroutine(const ModuleItem& item, const ArrayScope& arrays,
+                         const ScopeWalk& walk) {
+  if (item.method_class.empty()) {
+    WalkSubroutine(item, arrays, walk.scan);
+    return;
+  }
+  const ClassDecl* cls = ClassAtSite(item.method_class, walk);
+  if (cls != nullptr)
+    WalkSubroutine(item, ClassArrays(*cls, arrays, walk), walk.scan);
+}
+
+void WalkScopeItem(const ModuleItem& item, ArrayScope& arrays,
+                   const ScopeWalk& walk, bool declares);
+
+void WalkGenerateArrays(const ModuleItem& item, const ArrayScope& outer,
+                        const ScopeWalk& walk) {
+  const auto kWalkBody = [&](const std::vector<ModuleItem*>& body) {
+    ArrayScope inner = outer;
+    for (const ModuleItem* child : body)
+      WalkScopeItem(*child, inner, walk, true);
+  };
+  kWalkBody(item.gen_body);
+  if (item.gen_else != nullptr) kWalkBody({item.gen_else});
+  for (const GenerateCaseItem& branch : item.gen_case_items)
+    kWalkBody(branch.body);
+}
+
+void WalkScopeItem(const ModuleItem& item, ArrayScope& arrays,
+                   const ScopeWalk& walk, bool declares) {
+  if (item.kind == ModuleItemKind::kVarDecl) {
+    if (declares)
+      Declare(item.name, item.data_type, item.unpacked_dims, arrays, walk.scan);
+    if (item.init_expr != nullptr)
+      CheckInitializer(item.name, item.init_expr, item.loc, arrays, walk.scan);
+  } else if (item.kind == ModuleItemKind::kContAssign) {
+    CheckArrayOperands(item.assign_lhs, item.assign_rhs, item.loc, arrays,
+                       walk.scan);
+  } else if (IsProceduralItemKind(item.kind)) {
+    ArrayScope inner = arrays;
+    WalkArrayAssignments(item.body, inner, walk.scan);
+  } else if (item.kind == ModuleItemKind::kFunctionDecl ||
+             item.kind == ModuleItemKind::kTaskDecl) {
+    WalkScopeSubroutine(item, arrays, walk);
+  } else if (item.kind == ModuleItemKind::kClassDecl) {
+    WalkClassArrays(*item.class_decl, arrays, walk);
+  } else {
+    WalkGenerateArrays(item, arrays, walk);
+  }
+}
+
+void WalkUnitScope(const std::vector<ModuleItem*>& items,
+                   const std::vector<ClassDecl*>* classes,
+                   const ArrayAssignScan& scan, const CompilationUnit* unit) {
+  const ArrayInfos kNoArrays;
+  const ScopeWalk kWalk{
+      .scan = scan, .unit = unit, .site_items = items, .site_classes = classes};
+  ArrayScope arrays{kNoArrays};
+  for (const ModuleItem* item : items)
+    WalkScopeItem(*item, arrays, kWalk, true);
+  if (classes == nullptr) return;
+  for (const ClassDecl* cls : *classes) WalkClassArrays(*cls, arrays, kWalk);
 }
 
 }  // namespace
@@ -344,25 +480,23 @@ void Elaborator::ValidateArrayAssignments(const ModuleDecl* decl) {
   const TypeShapeTables kShapeTables{typedefs_, td_array_dims_, class_names_};
   const ArrayAssignScan kScan{packed_array_vars_, kShapeTables,
                               aggregate_typedef_names_, diag_};
-  const ArrayScope kModuleScope{var_array_info_};
-  for (const auto* item : decl->items) {
-    if (item->kind == ModuleItemKind::kContAssign) {
-      CheckArrayOperands(item->assign_lhs, item->assign_rhs, item->loc,
-                         kModuleScope, kScan);
-    }
-    if (item->kind == ModuleItemKind::kVarDecl && item->init_expr != nullptr) {
-      CheckInitializer(item->name, item->init_expr, item->loc, kModuleScope,
-                       kScan);
-    }
-    if (IsProceduralItemKind(item->kind)) {
-      ArrayScope arrays{var_array_info_};
-      WalkArrayAssignments(item->body, arrays, kScan);
-    }
-    if (item->kind == ModuleItemKind::kFunctionDecl ||
-        item->kind == ModuleItemKind::kTaskDecl) {
-      WalkSubroutine(item, var_array_info_, kScan);
-    }
-  }
+  const ScopeWalk kWalk{.scan = kScan,
+                        .unit = unit_,
+                        .site_items = decl->items,
+                        .site_classes = nullptr};
+  ArrayScope module_arrays{var_array_info_};
+  for (const auto* item : decl->items)
+    WalkScopeItem(*item, module_arrays, kWalk, false);
+}
+
+void Elaborator::ValidateArrayAssignmentsInUnitScopes() {
+  const std::unordered_set<std::string_view> kNoPackedVars;
+  const TypeShapeTables kShapeTables{typedefs_, td_array_dims_, class_names_};
+  const ArrayAssignScan kScan{kNoPackedVars, kShapeTables,
+                              aggregate_typedef_names_, diag_};
+  WalkUnitScope(unit_->cu_items, &unit_->classes, kScan, unit_);
+  for (const PackageDecl* pkg : unit_->packages)
+    WalkUnitScope(pkg->items, nullptr, kScan, unit_);
 }
 
 bool IsSliceSelect(const Expr* e) {

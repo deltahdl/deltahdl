@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string>
 
 #include "fixture_elaborator.h"
 #include "helpers_reported_error.h"
@@ -8,6 +9,60 @@
 using namespace delta;
 
 namespace {
+
+TEST(ArrayAssignmentValidation,
+     AnUnpackedArrayAssignmentIsCheckedWhereverItStands) {
+  const std::string kSrc =
+      "package p;\n"
+      "  int fa [4];\n"
+      "  int fb [5];\n"
+      "  int fc [4];\n"
+      "  bit [3:0] pk;\n"
+      "  function void pf();\n"
+      "    fa = fb;\n"
+      "    fa = pk;\n"
+      "    fa = fc;\n"
+      "  endfunction\n"
+      "endpackage\n"
+      "int ua [4];\n"
+      "int ub [5];\n"
+      "function void uf(); ua = ub; endfunction\n"
+      "class C;\n"
+      "  int ca [4];\n"
+      "  int cb [5];\n"
+      "  bit [3:0] cp;\n"
+      "  function void g(); ca = cb; endfunction\n"
+      "  function void h(); ca = cp; endfunction\n"
+      "endclass\n"
+      "module top;\n"
+      "  if (1) begin : gb\n"
+      "    int ga [4];\n"
+      "    int gs [5];\n"
+      "    bit [3:0] gp;\n"
+      "    initial ga = gs;\n"
+      "    initial ga = gp;\n"
+      "  end\n"
+      "  initial begin\n"
+      "    bit [3:0] lp;\n"
+      "    int la [4];\n"
+      "    la = lp;\n"
+      "  end\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  for (const int kLine : {7, 14, 19, 27}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), "array size mismatch",
+                              kLine, "7.6"))
+        << kLine;
+  }
+  for (const int kLine : {8, 20, 28, 33}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "cannot be directly assigned to unpacked array",
+                              kLine, "7.6"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 8u);
+}
 
 TEST(ArrayAssignmentValidation, ArrayAssignCompatibleTypes) {
   EXPECT_TRUE(

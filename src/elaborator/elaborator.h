@@ -588,6 +588,7 @@ class Elaborator : public ElaboratorClassRules {
   void ValidatePackedDimOnDisallowedType(const DataType& dtype, SourceLoc loc);
 
   void ValidateArrayAssignments(const ModuleDecl* decl);
+  void ValidateArrayAssignmentsInUnitScopes();
 
   void ValidateAssocArraySlices(const ModuleDecl* decl);
 

@@ -317,6 +317,7 @@ void Elaborator::ValidatePerDeclarationRulesInUnitScopes() {
     if (pkg != nullptr) ValidatePerDeclarationRulesInScopeItems(pkg->items);
   }
   ValidateAssocIndexSelectInUnitScopes();
+  ValidateArrayAssignmentsInUnitScopes();
   CheckUnitNettypeUses(unit_, nettype_names_, diag_);
   CheckUnitScopeDeclaredTypes();
   const UnitScopeNames kNames{cu_scope_names_, cu_param_scope_, typedefs_,

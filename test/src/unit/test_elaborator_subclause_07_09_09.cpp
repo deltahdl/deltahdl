@@ -126,6 +126,78 @@ TEST(AssocArrayAssignmentElaboration,
   EXPECT_EQ(f.diag.ErrorCount(), 5u) << ErrorsOf(f.diag.Diagnostics());
 }
 
+TEST(AssocArrayAssignmentElaboration,
+     AnAssociativeAssignmentIsCheckedWhereverItStands) {
+  const std::string kSrc =
+      "package p;\n"
+      "  int pa [int];\n"
+      "  int pb [string];\n"
+      "  int pc [int];\n"
+      "  function void pf();\n"
+      "    pa = pb;\n"
+      "    pa = pc;\n"
+      "  endfunction\n"
+      "  int pd [int] = pb;\n"
+      "  class PK;\n"
+      "    int ka [int];\n"
+      "    int kb [string];\n"
+      "    function void f(); ka = kb; endfunction\n"
+      "  endclass\n"
+      "endpackage\n"
+      "int ua [int];\n"
+      "int ub [string];\n"
+      "function void uf(); ua = ub; endfunction\n"
+      "class UC;\n"
+      "  int ca [int];\n"
+      "  int cb [string];\n"
+      "  int cc [int] = cb;\n"
+      "  function void g(); ca = cb; endfunction\n"
+      "  extern function void h();\n"
+      "endclass\n"
+      "function void UC::h(); ca = cb; endfunction\n"
+      "class DC extends UC;\n"
+      "  function void k(); ca = cb; endfunction\n"
+      "endclass\n"
+      "module top;\n"
+      "  int a [int];\n"
+      "  int b [string];\n"
+      "  int c [int];\n"
+      "  class MC;\n"
+      "    int ma [int];\n"
+      "    function void m();\n"
+      "      ma = b;\n"
+      "      ma = c;\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  if (1) begin : gb\n"
+      "    int ga [int];\n"
+      "    int gs [string];\n"
+      "    int c [string];\n"
+      "    initial ga = gs;\n"
+      "    initial a = b;\n"
+      "    initial c = a;\n"
+      "    initial ga = a;\n"
+      "    function void gf(); ga = gs; endfunction\n"
+      "  end\n"
+      "  for (genvar i = 0; i < 1; i++) begin : lb\n"
+      "    int la [int];\n"
+      "    int ls [string];\n"
+      "    initial la = ls;\n"
+      "  end\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  for (const int kLine :
+       {6, 9, 13, 18, 22, 23, 26, 28, 37, 45, 46, 47, 49, 54}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "associative array index type mismatch in "
+                              "assignment",
+                              kLine, "7.9.9"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 14u);
+}
+
 TEST(AssocArrayAssignmentElaboration, AssocAssignSameTypeOk) {
   ElabFixture f;
   ElaborateSrc(
