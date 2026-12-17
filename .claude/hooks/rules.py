@@ -35,8 +35,10 @@ raise, a non-zero exit or a report that reaches whoever must act, after at most 
 with backoff; never a swallowed error, a fallback value, a skipped item, or a detour to another \
 command that depends on the same broken thing.
 - One whole group per push, as many issues as it can safely hold, each issue's work in commits of \
-its own naming it with Refs #N. Every group is sized by tracing, whatever its issues' labels, and \
-no subclause or clause label bounds it: beside its first issue and every open issue of the run \
+its own naming it with Refs #N. Every finding made so far is fixed in this push too, in commits \
+of its own that name no issue and say what deltahdl did, what the clause requires and what it does \
+now; none is left for a later push. Every group is sized by tracing, whatever its issues' labels, \
+and no subclause or clause label bounds it: beside its first issue and every open issue of the run \
 whose fix goes through code the first issue's fix changes, the run's other open issues join in \
 list order while the group stays cheap and safe, those whose fix changes no code deltahdl runs \
 joining freely and those editing code deltahdl still runs or needing new tests that run a design \
@@ -70,8 +72,8 @@ it runs, and add yours only once you can name what it catches that the existing 
 program, shared library or network connection (integration), and an end-to-end test only for a run \
 of the deltahdl program from its command line.
 - Write each case's test before its fix and trace through the code why it fails: for the reason \
-its issue names, or it has found another defect, which is filed before the fix is designed (and \
-joins the push only when its fix goes through code the issue's fix changes).
+its issue names, or it has found another defect, which is fixed in the same push with tests of \
+its own and filed only when it needs a person's decision.
 - No comments; a file holds at most 1000 lines, and a split family takes letter suffixes."""
 
 SRC_RULES = """\
@@ -102,11 +104,12 @@ field."""
 ISSUE_RULES = """\
 For this issue:
 - One issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix \
-corrects, listing every case that fix corrects. Split an issue holding two, so that together they \
-list every case; merge one that repeats another open issue.
-- A case of the rule in hand goes on the issue of its problem. A finding joins the push only when \
-its fix goes through code the fixes of the group's chosen issues change; every other finding is \
-filed.
+corrects, listing every case that fix corrects. Fix both problems of an issue found holding two, \
+and split off only one that needs a decision; merge one that repeats another open issue.
+- File no issue for a finding: fix it, with its tests, in the same push, whatever code its fix \
+goes through, and never put it off to a later push. The one exception is a finding that needs a \
+person's decision: file it labelled 'needs decision' with every other label it needs, and give it \
+no fix until decided. A gh issue create for deltahdl without that label is refused.
 - A standard's issue carries the standard's label (IEEE 1800-2023, IEEE 1800.2-2020 or IEEE \
 1735-2023) and its clause label (§N or Annex X, created first when the repository has none); an \
 issue about deltahdl itself carries neither. An issue about .claude/memories/ carries the \
@@ -190,7 +193,7 @@ A command now runs in the background:
 - Act on its result only when its notification arrives; never sleep, poll its output file or wait \
 in the foreground.
 - Until then do only read-only work that does not depend on it, such as tracing the next issue, \
-planning its tests and filing findings, or what the user asks.
+planning its tests and tracing the fixes of findings, or what the user asks.
 - Once nothing independent is left, end the turn."""
 
 

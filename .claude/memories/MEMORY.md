@@ -14,9 +14,9 @@ session and the files are recalled by relevance.
 ## Commits and pushes
 
 - [Pushing to main](pushing-to-main.md) — commit straight to `main` and push a finished change without asking.
-- [A push closes at least one issue](a-push-closes-at-least-one-issue.md) — it carries one whole group, each issue in commits of its own, goes once every issue in it has its fix and tests, and the next waits for its verdict; every group, whatever its issues' labels, is sized by tracing, taking as many as stay cheap and safe, growing after clean runs and shrinking after red ones; only a red-run fix or a change the user asks for may finish none.
+- [A push closes at least one issue](a-push-closes-at-least-one-issue.md) — it carries one whole group, each issue in commits of its own, goes once every issue in it has its fix and tests, and the next waits for its verdict; every group, whatever its issues' labels, is sized by tracing, taking as many as stay cheap and safe, growing after clean runs and shrinking after red ones; findings are fixed in the same push; only a red-run fix, findings with no group in hand or a change the user asks for may finish none.
 - [Closing an issue once its run is clean](closing-an-issue-once-its-run-is-clean.md) — close and tick by hand as soon as CI shows its own problem solved and its tests run undisabled; a red run keeps it open, except failures of the three tier coverage gates and `assert-cpp-definition-is-used-in-src` (and tests skipped behind only those), and another problem's work never does.
-- [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict, CI tasks come first, then every fix already written, then every task already begun, oldest first, before an untouched issue.
+- [Started work goes out before new work](started-work-goes-out-before-new-work.md) — after a verdict, CI tasks come first, then every fix already written, then every task already begun, findings included, oldest first, before an untouched issue.
 
 ## The LRM
 
@@ -37,12 +37,12 @@ session and the files are recalled by relevance.
 ## Tests
 
 - [Every LRM rule has been swept for tests](every-lrm-rule-has-been-swept.md) — each case of IEEE 1800-2023 already has a test, plain if it passes and `DISABLED_` if not; start from those.
-- [A rule conforms only when tests show it](a-rule-conforms-only-when-tests-show-it.md) — only a test asserting the standard's outcome shows a case conforms; an untested case is filed.
+- [A rule conforms only when tests show it](a-rule-conforms-only-when-tests-show-it.md) — only a test asserting the standard's outcome shows a case conforms; an untested case gets its test, and any fix it needs, in the push that found it.
 - [Searching for a test before adding one](searching-for-a-test-before-adding-one.md) — search all of `test/`, open what is found and trace its code; add only what it would not catch.
 - [A deleted test leaves its cases shown](a-deleted-test-leaves-its-cases-shown.md) — establish what it asserts, what the standard requires and what still shows each correct case; the commit says so.
 - [The standard test pyramid defines the tiers](the-standard-test-pyramid-defines-the-tiers.md) — unit, integration and end-to-end mean what the published pyramid says; another repository's notes are never the reference.
-- [lrm-tests issues are tests only](lrm-tests-issues-are-tests-only.md) — an `lrm-tests` issue lands its tests alone, nothing under src/, failing ones under `DISABLED_`; every other issue lands fix and tests together.
-- [Fixing a problem in full](fixing-a-problem-in-full.md) — list every case of the rule, each way its construct and type are written included, each on the issue of its problem, then test and fix every case the issue in hand lists in one push.
+- [lrm-tests issues are tests only](lrm-tests-issues-are-tests-only.md) — an `lrm-tests` issue lands its tests alone, failing ones an open issue lists under `DISABLED_`, and src/ changed only to fix a finding no open issue lists; every other issue lands fix and tests together.
+- [Fixing a problem in full](fixing-a-problem-in-full.md) — list every case of the rule, each way its construct and type are written included, then test and fix in one push every case the issue in hand lists and every one no passing test shows and no open issue lists.
 - [Inputs that discriminate](discriminating-test-inputs.md) — choose values where incorrect code gives a different answer from correct code.
 - [Naming the report in a rejection test](naming-the-report-in-a-rejection-test.md) — use `ReportedError` with message, line and exact `Subclause("…")`.
 - [Renaming rather than deleting a duplicate test](renaming-rather-than-deleting-a-duplicate-test.md) — keep both files covering one rule and qualify the names.
@@ -57,7 +57,7 @@ session and the files are recalled by relevance.
 - [A braced case leaves an uncovered brace](a-braced-case-leaves-an-uncovered-brace.md) — `case X: { …; break; }` leaves a `}` llvm-cov counts and nothing runs; move the work into a helper.
 - [Header templates are covered through the library](header-templates-are-covered-through-the-library.md) — reach a header template's branches through a library caller; a test's own instantiation earns none.
 - [A switch needs a reachable default](switch-needs-a-reachable-default.md) — make one real case the `default`, or llvm-cov counts the implicit one as missed.
-- [assert-coverage was removed](assert-coverage-was-removed.md) — #12999 removed the job and re-used its issues for unit-gate gaps; its label, the takeover rule and the hook's refusal to create issues are gone, so new problems get fresh issues.
+- [assert-coverage was removed](assert-coverage-was-removed.md) — #12999 removed the job and re-used its issues for unit-gate gaps; its label, the takeover rule and the hook that went with it are gone.
 
 ## Verification
 
@@ -88,10 +88,9 @@ session and the files are recalled by relevance.
 
 ## Issues
 
-- [A finding joins the push or is filed](a-finding-joins-the-push-or-is-filed.md) — a finding whose fix goes through code the group's fixes change joins the group, as its own issue when another problem; every other finding, a shared subclause or not, is filed.
-- [Searching for an existing report before filing](searching-for-an-existing-report-before-filing.md) — grep all of src/ and test/ for the rule's own words before filing "not reported".
-- [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, every case listed; a rule can hold several; split two, merge repeats; separate issues still share a push, in a group sized by tracing.
-- [Research lives in issues](research-lives-in-issues.md) — file a plan that outlives the session, and each finding, as it arises.
+- [Findings are fixed, not filed](findings-are-fixed-not-filed.md) — every problem found is fixed and tested in the same push, whatever code it touches, never put off to a later one, and no issue is filed; only one that needs a person's decision is filed, labelled 'needs decision' with every other label it needs.
+- [Searching for an existing report before adding one](searching-for-an-existing-report-before-adding-one.md) — grep all of src/ and test/ for the rule's own words before concluding "not reported".
+- [One indivisible problem per issue](one-indivisible-problem-per-issue.md) — one thing deltahdl gets wrong or leaves untested that one fix corrects, every case listed; a rule can hold several; fix both of two in one push, splitting off only what needs a decision; merge repeats.
 - [Issues carry a standard label and a clause label](issues-carry-a-standard-and-a-clause-label.md) — a standard's issue carries its standard's label and its `§N` or `Annex X`, as does a defect whose fix rewrites a rule's tests; a coverage or harness issue neither; an issue about `.claude/memories/` alone carries `memories`, one about `.claude/hooks/` or `.claude/scripts/` carries `hooks`, plus `needs decision` when its fix loosens a guard.
 - [Issue sections take headings](issue-sections-take-headings.md) — open each section of an issue body with `## Heading`, never a bolded first sentence.
 - [A question the rules answer is not a decision](a-question-the-rules-answer-is-not-a-decision.md) — 'needs decision' only when the rules, the issue, its links and IEEE 1800-2023 (1800.2-2020 too for UVM) leave it open; read the whole memory first.

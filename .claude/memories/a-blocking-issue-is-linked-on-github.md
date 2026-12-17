@@ -4,7 +4,7 @@ description: "When one issue holds others up, link each held issue to it with Gi
 metadata:
   node_type: memory
   type: feedback
-  modified: 2026-12-13T01:31:20.854Z
+  modified: 2026-12-17T04:30:00.000Z
   originSessionId: dca5b477-160a-4bf3-977f-99df9161fdf5
 ---
 
@@ -18,4 +18,4 @@ When one issue holds others up, every issue it holds is linked to it with GitHub
 
 The autopilot Stop hook reads these links too. When every issue left in its list is blocked by an open issue labelled 'needs decision' or a skipped label, it lets the turn end with nothing running, so no watcher has to run just to hold the turn open while nothing can be done.
 
-Related: [[research-lives-in-issues]], [[one-question-at-a-time]].
+Related: [[findings-are-fixed-not-filed]], [[one-question-at-a-time]].

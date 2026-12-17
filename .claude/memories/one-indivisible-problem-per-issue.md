@@ -1,30 +1,26 @@
 ---
 name: one-indivisible-problem-per-issue
-description: "An issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix corrects, listing every case that fix corrects. A problem is not a rule, and one rule can hold several. An issue holding two problems is split, and issues holding one problem are merged. Separate issues still share a push, in a group sized by tracing."
+description: "An issue holds one problem: one thing deltahdl gets wrong or leaves untested that one fix corrects, listing every case that fix corrects. A problem is not a rule, and one rule can hold several. An open issue found holding two has both fixed before it closes, only a problem that needs a decision being split off into an issue of its own, and issues holding one problem are merged."
 metadata:
   node_type: memory
   type: feedback
   originSessionId: 86699205-8167-4d43-95d1-668dd7cf1a13
-  modified: 2026-12-15T10:21:51.000Z
+  modified: 2026-12-17T04:30:00.000Z
 ---
 
 # One indivisible problem per issue
 
 An issue holds one problem: one thing deltahdl gets wrong, or leaves untested, that one fix corrects. A problem is not a rule. A rule is what a standard requires, and one rule can hold several problems, such as a forbidden form that the parser lets through inside a class and the elaborator lets through inside a package.
 
-- **An issue of a standard** holds one problem under a rule the standard states. It lists every case of the rule that its fix corrects, each form in each place it can be written ([fixing-a-problem-in-full](fixing-a-problem-in-full.md)), with each forbidden form beside its nearest allowed form, and names the issues of the rule's other problems.
+- **An issue of a standard** holds one problem under a rule the standard states. It lists every case of the rule that its fix corrects, each form in each place it can be written ([fixing-a-problem-in-full](fixing-a-problem-in-full.md)), with each forbidden form beside its nearest allowed form, and names the open issues of the rule's other problems.
 - **An issue about deltahdl itself**, such as a coverage gap or a harness defect, holds one defect with one fix.
 
-Two problems are two issues, even under one rule, and even when they share a clause, a failing file list or a first report. Two cases that one fix corrects are one issue, even when they were found apart. One problem takes one fix, so its issue closes in one push.
+Two cases that one fix corrects are one problem, even when they were found apart. The only new issue is one that needs a person's decision, and it holds one question; every other problem found is fixed and not filed ([findings-are-fixed-not-filed](findings-are-fixed-not-filed.md)). Issues already open are put right this way:
 
-This holds when filing and when reading:
-
-- An open issue found holding two problems is split when that is found, before its code is written or partway through. The existing number is kept for the problem its title leads with, and each other problem moves to an issue of its own, filed before more code is written, so that together they list every case the issue listed.
+- An open issue found holding two problems is not split, since a split would file an issue. Both are fixed in the push that works it, in commits of their own, and it closes once both are solved. When one of them needs a decision, that one alone moves to an issue of its own labelled `needs decision`, so that the rest can be fixed and closed.
 - Open issues found holding one problem are merged into the lowest-numbered of them, and the others are closed as duplicates of it.
 - The tracker that counts them (#3640 and its like) is adjusted to match.
 
-An issue holds one problem, and a push carries one whole group of issues ([a-push-closes-at-least-one-issue](a-push-closes-at-least-one-issue.md)). An issue split off from the work in hand, or filed during it, stays in the group when its fix goes through code the fixes of the group's chosen issues change ([a-finding-joins-the-push-or-is-filed](a-finding-joins-the-push-or-is-filed.md)). Splitting divides the tracker's records, never the work.
+**Why:** An issue holding a problem that can be fixed beside a question that cannot be answered never closes: it sits open with one half done, and nothing in the tracker says which half is left. An issue holding one case of a problem closes too soon: its fix reaches that case, and the other cases the same fix should reach surface later, one after another. Measuring an issue by the rule mixes the two, since a rule can hold several problems.
 
-**Why:** An issue holding two problems never closes cleanly: it sits open while one is fixed, its title says less than its body, and nothing in the tracker says which is left. An issue holding one case of a problem closes too soon: its fix reaches that case, and the other cases the same fix should reach, on record nowhere, surface later as a chain of issues. Measuring an issue by the rule mixes the two: a rule holding several problems becomes an issue that never closes cleanly, and cutting it down to what fits in a push divides it by size rather than by what is wrong.
-
-**How to apply:** Ask of each finding what deltahdl gets wrong and which fix corrects it. Where an open issue holds that problem, add the finding to it as a case. Where none does, list every case of the rule, see which problem each falls in, and open an issue for each problem not yet on record. Two symptoms of one defect stay together: a split divides problems, not file lists. When splitting or filing during the work, a new issue related to the group stays in it, its fix and tests going in the group's push in commits of its own; any other is worked in a group of its own.
+**How to apply:** Before starting an issue's work, ask what deltahdl gets wrong and which fix corrects it, and list every case that fix should reach. When the list shows a second problem, plan both fixes for the same push. Two symptoms of one defect are one problem: what divides problems is the fix, not the file list.

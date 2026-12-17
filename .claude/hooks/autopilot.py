@@ -38,18 +38,24 @@ GROUPING = (
     " whose fix edits code deltahdl still runs, or needs new tests that run a design, weighs"
     " heavily; one sharing source or test files with the group is preferred. Let the next group"
     " grow after a clean run and shrink after a red one, and write each group's issues and the"
-    " reason for its size in push_state.md. A finding joins only when its fix goes through code the"
-    " group's fixes change, and is otherwise filed."
+    " reason for its size in push_state.md. Every finding is fixed in the same push,"
+    " whatever code its fix goes through, and the push waits for it: none is put off to a later"
+    " push, where it could be lost, and no issue is filed for it. Only a finding that needs a"
+    " person's decision is filed, labelled 'needs decision' with every other label it needs."
 )
 PUSHING = (
     "Push the whole group at once, each issue's work in commits of its own naming it with Refs #N,"
-    " as soon as every issue of the group has its fix and tests written; watch each push with"
-    " .claude/scripts/judge_run.py and push the next group only once that run is judged. Close each"
-    " finished issue once its run is judged clean."
+    " as soon as every issue of the group and every finding made so far has its fix and tests"
+    " written; watch each push with .claude/scripts/judge_run.py and push the next group only once"
+    " that run is judged. Close each finished issue once its run is judged clean."
+)
+FINDINGS = (
+    "First fix and push every finding push_state.md still lists, since no issue holds it; leave"
+    " only one filed as 'needs decision'."
 )
 RECONCILE = (
-    "Work each Reconcile issue first, by reading and filing only, as the autopilot skill's section"
-    " on Reconcile issues says."
+    "Work each Reconcile issue first, fixing what its reading finds, as the autopilot skill's"
+    " section on Reconcile issues says."
 )
 
 SUBCLAUSE_JQ = (
@@ -402,8 +408,9 @@ def hook_stop() -> None:
         waits = "; ".join(f"{item} blocked by {', '.join(by)}" for item, by in held.items())
         block(
             f"Autopilot ({state['form']}) has stopped: every issue left waits on a person"
-            f" ({waits}). It takes on no new issue. {rules.REMINDER_OFF_RULES} Report what the run"
-            " finished and what each issue it left open waits on, then wait for the user."
+            f" ({waits}). It takes on no new issue. {rules.REMINDER_OFF_RULES} {FINDINGS} Then"
+            " report what the run finished and what each issue it left open waits on, and wait for"
+            " the user."
         )
         return
     if left:
@@ -416,8 +423,8 @@ def hook_stop() -> None:
     state_path(scratch).unlink(missing_ok=True)
     block(
         f"Autopilot ({state['form']}) is finished: nothing it covers is left open. It takes on no"
-        f" new issue. {rules.REMINDER_OFF_RULES} Report what the run finished and what it left"
-        " open, then wait for the user."
+        f" new issue. {rules.REMINDER_OFF_RULES} {FINDINGS} Then report what the run finished and"
+        " what it left open, and wait for the user."
     )
 
 

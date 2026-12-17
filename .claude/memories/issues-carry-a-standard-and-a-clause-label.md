@@ -5,13 +5,13 @@ metadata:
   node_type: memory
   type: feedback
   originSessionId: 0ce081b6-fd14-4da5-87da-08ca53aae436
-  modified: 2026-12-12T16:59:27.313Z
+  modified: 2026-12-17T04:30:00.000Z
 ---
 
 # Issues carry a standard label and a clause label
 
-Every issue that concerns a rule of a standard gets two labels when it is
-filed: the label of the standard it falls under, `IEEE 1800-2023`,
+Every issue that concerns a rule of a standard carries two labels: the label
+of the standard it falls under, `IEEE 1800-2023`,
 `IEEE 1800.2-2020` or `IEEE 1735-2023`, and the label of its clause in that
 standard, `§N` or `Annex X`. All three standards are divided into numbered
 clauses and lettered annexes, so the same rule holds for each. An issue about
@@ -38,7 +38,10 @@ standard label names. The pair is what identifies a clause: `§5` alone could
 be Clause 5 of any of them, and the standard label alone cannot place an issue
 within its standard.
 
-**How to apply:** pass both `--label` flags to `gh issue create`. When the
+**How to apply:** the only issue filed for deltahdl is one that needs a
+decision ([[findings-are-fixed-not-filed]]), so `gh issue create` gets
+`--label "needs decision"` with the two labels above, or with `memories` or
+`hooks`, or alone when none of them fits. When the
 clause has no label yet, such as a clause number past the highest one
 IEEE 1800-2023 has, create it first with `gh label create` and the same form
 of description. When bringing an issue up to date, add whichever of the two is
