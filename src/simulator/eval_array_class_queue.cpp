@@ -177,6 +177,8 @@ bool LocalShadowsProperty(std::string_view name, SimContext& ctx) {
          ctx.FindAssocArray(name) != nullptr;
 }
 
+}  // namespace
+
 const ClassTypeInfo* StaticQueuePropertyClass(const Expr* base,
                                               SimContext& ctx) {
   const ClassTypeInfo* from = nullptr;
@@ -198,8 +200,6 @@ const ClassTypeInfo* StaticQueuePropertyClass(const Expr* base,
   FindQueuePropertyDecl(from, name, ctx, declaring);
   return declaring;
 }
-
-}  // namespace
 
 bool IsQueuePropertyDecl(const ClassMember* member,
                          const ClassTypeInfo* declaring, SimContext& ctx) {

@@ -406,6 +406,7 @@ add_library(deltahdl_lib ${DELTAHDL_LIB_LINKAGE}
     simulator/statement_assign_pattern.cpp
     simulator/statement_assign_array_value.cpp
     simulator/statement_assign_nonblocking.cpp
+    simulator/statement_assign_nonblocking_array.cpp
     simulator/assertion_read_names.cpp
     simulator/fsm_coverage.cpp
     simulator/assertion_coverage.cpp

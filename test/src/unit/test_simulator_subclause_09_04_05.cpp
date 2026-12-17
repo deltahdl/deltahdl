@@ -570,15 +570,18 @@ TEST(IntraAssignTimingSimulation, RepeatCountsEdgesAnotherProcessWatches) {
 TEST(IntraAssignTimingSimulation, ANegativeNonblockingDelayNeverUpdates) {
   SimFixture f;
   EXPECT_EQ(RunCapture("module t; int d; logic [7:0] x; int arr[2];\n"
+                       "  int src[2] = '{3, 4}; int cpy[2];\n"
                        "  initial begin\n"
                        "    #5 d = -1;\n"
                        "    x <= #(d) 8'd99;\n"
                        "    arr <= #(d) {1, 2};\n"
+                       "    cpy <= #(d) src;\n"
                        "  end\n"
-                       "  initial #10 $display(\"x=%h arr=%0d\", x, arr[0]);\n"
+                       "  initial #10 $display(\"x=%h arr=%0d cpy=%0d\", x, "
+                       "arr[0], cpy[0]);\n"
                        "endmodule\n",
                        f),
-            "x=xx arr=0\n");
+            "x=xx arr=0 cpy=0\n");
 }
 
 TEST(IntraAssignTimingSimulation, ForkedIntraAssignmentDelaysSwapValues) {

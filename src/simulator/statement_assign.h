@@ -70,7 +70,6 @@ void ScheduleNonblockingAssign(const Stmt* stmt, const NbaSample& sample,
                                Arena& arena);
 
 Scheduler::NbaCapture* CaptureNonblockingAssign(const Stmt* stmt,
-                                                const NbaSample& sample,
                                                 SimContext& ctx, Arena& arena);
 
 void ReleaseNbaUpdates(const Scheduler::NbaCapture& updates, SimContext& ctx);

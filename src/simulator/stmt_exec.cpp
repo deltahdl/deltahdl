@@ -567,8 +567,8 @@ static void SpawnNbaEventProcess(SimCoroutine coro, SimContext& ctx,
 
 static StmtResult ExecNbaWithEvent(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena) {
-  const Scheduler::NbaCapture* updates = CaptureNonblockingAssign(
-      stmt, SampleNonblockingRhs(stmt, ctx, arena), ctx, arena);
+  const Scheduler::NbaCapture* updates =
+      CaptureNonblockingAssign(stmt, ctx, arena);
   if (stmt->repeat_event_count) {
     uint64_t count = EvalRepeatCount(stmt->repeat_event_count, ctx, arena);
     if (count == 0) {

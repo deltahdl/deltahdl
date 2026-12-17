@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -29,6 +30,7 @@
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/statement_assign_nonblocking_array.h"
 #include "simulator/stmt_exec_internal.h"
 #include "simulator/stmt_result.h"
 
@@ -148,12 +150,19 @@ static void ScheduleQueueConcatNba(QueueObject* q, const Stmt* stmt,
   ctx.GetScheduler().ScheduleEvent(slot.time, slot.region, event);
 }
 
+static const ArrayInfo* ConcatNbaLeafArray(std::string_view name,
+                                           SimContext& ctx) {
+  const ArrayInfo* info = ctx.FindArrayInfo(name);
+  if (info == nullptr || info->is_dynamic || info->elements_are_queues)
+    return nullptr;
+  return info;
+}
+
 static bool TryArrayConcatNba(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   if (!stmt->lhs || stmt->lhs->kind != ExprKind::kIdentifier || !stmt->rhs)
     return false;
 
-  auto* ainfo = ctx.FindArrayInfo(stmt->lhs->text);
-  if (ainfo != nullptr && ainfo->is_dynamic) ainfo = nullptr;
+  const ArrayInfo* ainfo = ConcatNbaLeafArray(stmt->lhs->text, ctx);
   auto* q = ainfo ? nullptr : ctx.FindQueue(stmt->lhs->text);
   if (!ainfo && !q) return false;
   if (ainfo && stmt->rhs->kind != ExprKind::kConcatenation) return false;
@@ -226,9 +235,19 @@ static void AttachUpdateTag(Event* event, const Variable* forced_var,
   };
 }
 
+static bool TryHeldArrayNba(const Stmt* stmt, SimContext& ctx, Arena& arena) {
+  std::shared_ptr<HeldArray> held = HoldArrayAssign(stmt, ctx, arena);
+  if (held == nullptr) return false;
+  const uint64_t kDelay = IntraAssignDelayTicks(stmt, ctx, arena);
+  if (UpdateTimeReachable(kDelay, ctx))
+    ScheduleNbaEvent(ArrayUpdateEvent(std::move(held), ctx), kDelay, ctx);
+  return true;
+}
+
 StmtResult ExecNonblockingAssignImpl(const Stmt* stmt, SimContext& ctx,
                                      Arena& arena) {
   if (TryArrayConcatNba(stmt, ctx, arena)) return StmtResult::kDone;
+  if (TryHeldArrayNba(stmt, ctx, arena)) return StmtResult::kDone;
 
   NbaSample sample = SampleNonblockingRhs(stmt, ctx, arena);
   const uint64_t kDelay = IntraAssignDelayTicks(stmt, ctx, arena);
@@ -541,11 +560,15 @@ void ScheduleNonblockingAssign(const Stmt* stmt, const NbaSample& sample,
 }
 
 Scheduler::NbaCapture* CaptureNonblockingAssign(const Stmt* stmt,
-                                                const NbaSample& sample,
                                                 SimContext& ctx, Arena& arena) {
   auto* updates = arena.Create<Scheduler::NbaCapture>();
   ctx.GetScheduler().SetNbaCapture(updates);
-  ScheduleNonblockingAssign(stmt, sample, 0, ctx, arena);
+  if (std::shared_ptr<HeldArray> held = HoldArrayAssign(stmt, ctx, arena)) {
+    ScheduleNbaEvent(ArrayUpdateEvent(std::move(held), ctx), 0, ctx);
+  } else {
+    ScheduleNonblockingAssign(stmt, SampleNonblockingRhs(stmt, ctx, arena), 0,
+                              ctx, arena);
+  }
   ctx.GetScheduler().SetNbaCapture(nullptr);
   return updates;
 }

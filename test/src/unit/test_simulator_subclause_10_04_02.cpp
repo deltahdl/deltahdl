@@ -6,6 +6,7 @@
 #include "fixture_simulator.h"
 #include "helpers_lower_run.h"
 #include "helpers_nonblocking_swap.h"
+#include "helpers_reported_error.h"
 #include "helpers_scheduler.h"
 #include "simulator/lowerer.h"
 #include "simulator/variable.h"
@@ -586,6 +587,326 @@ TEST(NonblockingAssignSim, AMethodsNonblockingWriteUpdatesThePropertyItNames) {
       EXPECT_FALSE(f.diag.HasErrors());
     }
   }
+}
+
+TEST(NonblockingAssignSim,
+     EachWholeUnpackedArrayTargetTakesItsValueInTheNbaRegion) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  typedef struct {int k; byte b;} s_t;\n"
+                "  typedef int a3_t [3];\n"
+                "  int a [3];\n"
+                "  int b [3];\n"
+                "  int c [2][3];\n"
+                "  int e [2][3];\n"
+                "  int d1 [];\n"
+                "  int d2 [];\n"
+                "  int q1 [$];\n"
+                "  int q2 [$];\n"
+                "  string sa [2];\n"
+                "  string sb [2];\n"
+                "  s_t ta [2];\n"
+                "  s_t tb [2];\n"
+                "  int h [6];\n"
+                "  int g [3];\n"
+                "  int p [3];\n"
+                "  int k [3];\n"
+                "  function automatic a3_t f();\n"
+                "    return '{7, 8, 9};\n"
+                "  endfunction\n"
+                "  initial begin\n"
+                "    a[0] = 4; a[1] = 5; a[2] = 6;\n"
+                "    c[1][2] = 7;\n"
+                "    d1 = new[2];\n"
+                "    d1[1] = 2;\n"
+                "    q1.push_back(3);\n"
+                "    sa[1] = \"hi\";\n"
+                "    ta[1] = '{5, 8'h7};\n"
+                "    h[1] = 5; h[3] = 7;\n"
+                "    b <= a;\n"
+                "    e <= c;\n"
+                "    d2 <= d1;\n"
+                "    q2 <= q1;\n"
+                "    sb <= sa;\n"
+                "    tb <= ta;\n"
+                "    g <= h[1:3];\n"
+                "    p <= '{1, 2, 3};\n"
+                "    k <= f();\n"
+                "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d\", b[0], "
+                "e[1][2], d2.size(), q2.size(), sb[1].len(), tb[1].k, g[0], "
+                "p[1], k[2]);\n"
+                "    #1 $display(\"%0d %0d %0d %0d %0d %0d %s %0d %0d\", b[0], "
+                "b[2], e[1][2], d2.size(), d2[1], q2[0], sb[1], tb[1].k, "
+                "tb[1].b);\n"
+                "    $display(\"%0d %0d %0d %0d\", g[0], g[2], p[1], k[2]);\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "0 0 0 0 0 0 0 0 0\n4 6 7 2 2 3 hi 5 7\n5 7 2 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NonblockingAssignSim,
+     AnArrayUpdateIsSampledAtItsStatementAndKeepsItsOrder) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int a [3];\n"
+                       "  int b [3];\n"
+                       "  int r [3];\n"
+                       "  int v [3];\n"
+                       "  int w [3];\n"
+                       "  event go;\n"
+                       "  int x [3];\n"
+                       "  initial begin\n"
+                       "    @(w[1]);\n"
+                       "    $display(\"woke %0d at %0d\", w[1], $time);\n"
+                       "  end\n"
+                       "  initial begin\n"
+                       "    #1;\n"
+                       "    a[0] = 1; a[1] = 2; a[2] = 3;\n"
+                       "    b[0] = 4; b[1] = 5; b[2] = 6;\n"
+                       "    a <= b;\n"
+                       "    b <= a;\n"
+                       "    r <= a;\n"
+                       "    r[1] = 9;\n"
+                       "    v <= a;\n"
+                       "    v <= b;\n"
+                       "    w <= #2 b;\n"
+                       "    x <= @(go) b;\n"
+                       "    $display(\"%0d %0d %0d %0d\", a[0], b[0], r[1], "
+                       "v[1]);\n"
+                       "    #1 $display(\"%0d %0d %0d %0d %0d %0d %0d\", a[0], "
+                       "a[2], b[0], b[2], r[1], v[1], x[0]);\n"
+                       "    #4 -> go;\n"
+                       "    #1 $display(\"%0d %0d\", x[0], x[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 4 9 0\n4 6 1 3 2 5 0\nwoke 5 at 3\n4 6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NonblockingAssignSim,
+     AnArrayOfQueuesOrAQueueOfQueuesTakesItsValueInTheNbaRegion) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int y [$];\n"
+                       "  int x [2][$];\n"
+                       "  int z [2][$];\n"
+                       "  int q [$][$];\n"
+                       "  int b2 [2][$];\n"
+                       "  int q1 [$];\n"
+                       "  int q2 [$];\n"
+                       "  initial begin\n"
+                       "    y.push_back(4); y.push_back(5);\n"
+                       "    x[1].push_back(6);\n"
+                       "    q1.push_back(1);\n"
+                       "    q2.push_back(2); q2.push_back(3);\n"
+                       "    z <= x;\n"
+                       "    z[0] <= y;\n"
+                       "    q <= '{y, y};\n"
+                       "    b2 <= {q1, q2};\n"
+                       "    $display(\"%0d %0d %0d %0d\", z[1].size(), "
+                       "z[0].size(), q.size(), b2[1].size());\n"
+                       "    #1 $display(\"%0d %0d %0d %0d %0d %0d %0d\", "
+                       "z[1][0], z[0][1], z[0].size(), q.size(), q[1][1], "
+                       "b2[1][1], b2[0].size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0 0 0\n6 5 2 2 5 3 1\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NonblockingAssignSim,
+     ASubarrayOrASliceTargetTakesItsElementsInTheNbaRegion) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int m [2][3];\n"
+                       "  int r [3];\n"
+                       "  int a [6];\n"
+                       "  int w [4];\n"
+                       "  initial begin\n"
+                       "    r[0] = 1; r[1] = 2; r[2] = 3;\n"
+                       "    w[1] = 8; w[2] = 9;\n"
+                       "    m[0][0] = 4;\n"
+                       "    a[0] = 5;\n"
+                       "    m[1] <= r;\n"
+                       "    a[1:3] <= r;\n"
+                       "    a[4:5] <= w[1:2];\n"
+                       "    $display(\"%0d %0d %0d\", m[1][0], a[1], a[4]);\n"
+                       "    #1 $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", "
+                       "m[1][0], m[1][2], m[0][0], a[1], a[3], a[4], a[5], "
+                       "a[0]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0 0\n1 3 4 1 3 8 9 5\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NonblockingAssignSim,
+     AnArrayNamedThroughAPackageAnInstanceOrAClassTakesItsValueLater) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  int pa [3];\n"
+                 "  int pq [$];\n"
+                 "endpackage\n"
+                 "module u;\n"
+                 "  int ua [3];\n"
+                 "endmodule\n"
+                 "module t;\n"
+                 "  class C;\n"
+                 "    int ca [3];\n"
+                 "    int cq [$];\n"
+                 "    int cm [2][3];\n"
+                 "    int cy [2][$];\n"
+                 "    int cd [];\n"
+                 "    static int sa [3];\n"
+                 "    task put(int v [3]);\n"
+                 "      ca <= v;\n"
+                 "      $display(\"%0d\", ca[2]);\n"
+                 "      #1 $display(\"%0d\", ca[2]);\n"
+                 "    endtask\n"
+                 "  endclass\n"
+                 "  C c;\n"
+                 "  C c0;\n"
+                 "  C c2;\n"
+                 "  int a [3];\n"
+                 "  int q [$];\n"
+                 "  u inst();\n"
+                 "  initial begin\n"
+                 "    c = new;\n"
+                 "    c2 = new;\n"
+                 "    c0 = c;\n"
+                 "    a[0] = 4; a[1] = 5; a[2] = 6;\n"
+                 "    q.push_back(7); q.push_back(8);\n"
+                 "    p::pa <= a;\n"
+                 "    p::pq <= q;\n"
+                 "    inst.ua <= a;\n"
+                 "    c.ca <= a;\n"
+                 "    c.cq <= q;\n"
+                 "    c.cm[1] <= a;\n"
+                 "    c.cy[1] <= q;\n"
+                 "    c.cd <= a;\n"
+                 "    C::sa <= a;\n"
+                 "    c = c2;\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d\", "
+                 "p::pa[1], p::pq.size(), inst.ua[1], c0.ca[1], "
+                 "c0.cq.size(), c0.cm[1][2], c0.cy[1].size(), c0.cd.size(), "
+                 "C::sa[1]);\n"
+                 "    #1 $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d %0d\", "
+                 "p::pa[1], p::pq[1], inst.ua[2], c0.ca[1], c0.cq[1], "
+                 "c0.cm[1][2], c0.cy[1][0], c0.cd[2], C::sa[0], c2.ca[1]);\n"
+                 "    c2.put(a);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "0 0 0 0 0 0 0 0 0\n5 8 6 5 8 6 7 6 4 0\n0\n6\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NonblockingAssignSim,
+     ADynamicArrayOfTheWrongSizeLeavesAFixedArrayTargetAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    int ca [2];\n"
+                       "  endclass\n"
+                       "  C c;\n"
+                       "  int src [];\n"
+                       "  int dst [2];\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    src = new[3];\n"
+                       "    dst[0] = 99;\n"
+                       "    c.ca[0] = 97;\n"
+                       "    dst <= src;\n"
+                       "    c.ca <= src;\n"
+                       "    dst[0] = 98;\n"
+                       "    c.ca[0] = 98;\n"
+                       "    #1 $display(\"%0d %0d\", dst[0], c.ca[0]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "98 98\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "array size mismatch in assignment to fixed-size array", 13, "7.6"));
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "array size mismatch in assignment to fixed-size array", 14, "7.6"));
+}
+
+TEST(NonblockingAssignSim, AWholeArrayTakesItsSampledValueOverALaterWrite) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  class C;\n"
+          "    int ca [2];\n"
+          "    static int sa [2];\n"
+          "    int cq [$];\n"
+          "    int cy [3][$];\n"
+          "  endclass\n"
+          "  C c;\n"
+          "  int b [2];\n"
+          "  int q [$];\n"
+          "  int qq [$][$];\n"
+          "  int x [3][$];\n"
+          "  initial begin\n"
+          "    c = new;\n"
+          "    b[0] = 1; b[1] = 2;\n"
+          "    c.ca[0] = 3; c.ca[1] = 4;\n"
+          "    C::sa[0] = 5; C::sa[1] = 6;\n"
+          "    c.cq.push_back(1);\n"
+          "    c.cy[0].push_back(4);\n"
+          "    q.push_back(7);\n"
+          "    qq.push_back(q);\n"
+          "    x[1].push_back(8); x[1].push_back(9); x[2].push_back(5);\n"
+          "    b <= b;\n"
+          "    c.ca <= c.ca;\n"
+          "    C::sa <= C::sa;\n"
+          "    q <= q;\n"
+          "    qq <= qq;\n"
+          "    c.cy <= x;\n"
+          "    b[1] = 9;\n"
+          "    c.ca[1] = 9;\n"
+          "    C::sa[1] = 9;\n"
+          "    q.push_back(9);\n"
+          "    qq[0].push_back(9);\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d %0d\", b[1], c.ca[1], "
+          "C::sa[1], q.size(), qq[0].size(), c.cy[0].size(), "
+          "c.cy[1].size());\n"
+          "    #1 $display(\"%0d %0d %0d %0d %0d %0d %0d %0d %0d\", b[1], "
+          "c.ca[1], C::sa[1], q.size(), qq[0].size(), c.cy[0].size(), "
+          "c.cy[1].size(), c.cy[2].size(), c.cy[1][1]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "9 9 9 2 2 1 0\n2 4 6 1 1 0 2 1 9\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(NonblockingAssignSim, AForcedElementKeepsItsValueOverAWholeArrayUpdate) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int a [2];\n"
+                       "  int b [2];\n"
+                       "  initial begin\n"
+                       "    a[0] = 1; a[1] = 2;\n"
+                       "    b <= a;\n"
+                       "    force b[1] = 7;\n"
+                       "    #1 $display(\"%0d %0d\", b[0], b[1]);\n"
+                       "    release b[1];\n"
+                       "    $display(\"%0d\", b[1]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 7\n7\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

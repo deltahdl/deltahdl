@@ -136,6 +136,7 @@ void MarkContainers(ClassGcMarker& mark, const RunContainers& run) {
 
 void SimContext::NotifyClassHandleWatchers(uint64_t handle) {
   if (handle == kNullClassHandle) return;
+  if (handle == class_watch_hold_) return;
   auto notify_if_designates = [&](std::string_view name, Variable* var) {
     if (!var || !var_class_types_.count(name)) return;
     if (var->value.ToUint64() == handle) var->NotifyWatchers();

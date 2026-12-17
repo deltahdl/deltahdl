@@ -39,6 +39,9 @@ QueueObject* FindWrittenQueueOfBase(const Expr* base, SimContext& ctx,
 
 void AnnounceQueueChange(const Expr* base, ClassObject* owner, SimContext& ctx);
 
+const ClassTypeInfo* StaticQueuePropertyClass(const Expr* base,
+                                              SimContext& ctx);
+
 bool TryEvalQueueElementMember(const Expr* expr, SimContext& ctx, Arena& arena,
                                Logic4Vec& out);
 

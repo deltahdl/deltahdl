@@ -411,6 +411,11 @@ class SimContext : public DeclaredNameTables,
 
   void NotifyClassHandleWatchers(uint64_t handle);
 
+  uint64_t SwapClassWatchHold(uint64_t handle) {
+    std::swap(handle, class_watch_hold_);
+    return handle;
+  }
+
   void PushMethodClass(const ClassTypeInfo* cls);
   void PopMethodClass();
   const ClassTypeInfo* CurrentMethodClass() const;
@@ -551,6 +556,7 @@ class SimContext : public DeclaredNameTables,
   std::string class_scope_;
   bool instance_classes_ = false;
   std::unordered_map<std::string_view, std::string_view> var_class_types_;
+  uint64_t class_watch_hold_ = kNullClassHandle;
   std::unordered_map<uint64_t, ClassObject*> class_objects_;
   uint64_t next_handle_id_ = 1;
   std::unordered_set<WeakReference*> weak_references_;
