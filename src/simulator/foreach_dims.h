@@ -1,17 +1,18 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "common/types.h"
+#include "simulator/eval_class_array.h"
 
 namespace delta {
 
 class Arena;
 struct AssocArrayObject;
-struct ClassArrayRef;
 struct Expr;
 struct QueueObject;
 class SimContext;
@@ -57,6 +58,7 @@ Logic4Vec ForeachElementIndex(const QueueObject& element, uint32_t p,
 struct ForeachElementLevels {
   std::string prefix;
   std::vector<std::string_view> vars;
+  std::optional<ClassArrayRef> class_ref = std::nullopt;
 };
 
 ForeachElementLevels ForeachElementLevelsOf(const Stmt* stmt, SimContext& ctx);

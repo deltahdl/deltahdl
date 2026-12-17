@@ -585,4 +585,183 @@ TEST(ObjectPropertySim, DISABLED_EnumNameThroughAHandleThatIsNotAVariable) {
   EXPECT_EQ(f.ctx.FindVariable("r5")->value.ToUint64(), 10u);
 }
 
+TEST(ObjectPropertySim, AFixedArrayOfQueuesPropertyHoldsEachQueue) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int q1 [$] = '{1, 2};\n"
+          "  int a [2][$] = '{'{6}, '{7, 8}};\n"
+          "  class C;\n"
+          "    int cy [2][$];\n"
+          "    int ci [2][$] = '{'{4}, '{5, 6}};\n"
+          "    int cd [2][];\n"
+          "    int cx [2][3][$];\n"
+          "    static int sy [2][$];\n"
+          "    function void fill();\n"
+          "      cy[0].push_back(7);\n"
+          "      cx[1][2].push_back(8);\n"
+          "    endfunction\n"
+          "  endclass\n"
+          "  C c, d;\n"
+          "  initial begin\n"
+          "    c = new;\n"
+          "    c.cy[1].push_back(9);\n"
+          "    c.fill();\n"
+          "    $display(\"%0d %0d %0d %0d\", c.cy[1][0], c.cy[1].size(),\n"
+          "             c.cy[0][0], c.cx[1][2][0]);\n"
+          "    $display(\"%0d %0d\", c.ci[1][1], c.ci[0].size());\n"
+          "    c.cy[0] = q1;\n"
+          "    c.cd[1] = q1;\n"
+          "    $display(\"%0d %0d %0d\", c.cy[0][1], c.cy[0].size(), "
+          "c.cd[1][0]);\n"
+          "    d = new c;\n"
+          "    d.cy[0].push_back(3);\n"
+          "    $display(\"%0d %0d\", c.cy[0].size(), d.cy[0].size());\n"
+          "    c.cy = '{'{3}, '{4, 5}};\n"
+          "    $display(\"%0d %0d\", c.cy[1][1], c.cy[0].size());\n"
+          "    c.cy = {q1, a[1]};\n"
+          "    $display(\"%0d %0d\", c.cy[1][1], c.cy[0][0]);\n"
+          "    a = c.ci;\n"
+          "    c.cy = d.cy;\n"
+          "    $display(\"%0d %0d %0d %0d\", a[1][1], a[0].size(), "
+          "c.cy[0][2],\n"
+          "             c.cy[1][0]);\n"
+          "    C::sy[1].push_back(6);\n"
+          "    $display(\"%0d %0d\", C::sy[1][0], c.sy[1].size());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "9 1 7 8\n6 1\n2 2 1\n2 3\n5 1\n8 1\n6 1 3 9\n6 1\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ObjectPropertySim, AFixedArrayOfQueuesPropertyIsIteratedAndPrinted) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    int cy [2][$] = '{'{3}, '{4, 5}};\n"
+                       "  endclass\n"
+                       "  C c;\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    foreach (c.cy[i, j])\n"
+                       "      $display(\"%0d %0d %0d\", i, j, c.cy[i][j]);\n"
+                       "    $display(\"%p\", c.cy);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0 3\n1 0 4\n1 1 5\n'{'{3}, '{4, 5}}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ObjectPropertySim, AFixedArrayOfQueuesPropertyIsReachedByItsBareName) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  class C;\n"
+                 "    int cy [2][$];\n"
+                 "    int dy [2][$];\n"
+                 "    function void m();\n"
+                 "      cy = '{'{7}, '{8, 9}};\n"
+                 "      dy = cy;\n"
+                 "      dy[0].push_back(5);\n"
+                 "      $display(\"%0d %0d %0d\", dy[0][1], cy[0].size(),\n"
+                 "               dy[1][1]);\n"
+                 "    endfunction\n"
+                 "    function int sum();\n"
+                 "      int s = 0;\n"
+                 "      foreach (cy[i, j]) s += cy[i][j] * (i + 1);\n"
+                 "      return s;\n"
+                 "    endfunction\n"
+                 "  endclass\n"
+                 "  C c;\n"
+                 "  initial begin\n"
+                 "    c = new;\n"
+                 "    c.m();\n"
+                 "    $display(\"%0d\", c.sum());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "5 1 9\n41\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ObjectPropertySim, EachShapeOfAFixedArrayOfQueuesPropertyHoldsItsQueues) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int qq [$][$] = '{'{1, 2}, '{3}, '{4}};\n"
+          "  int q [$];\n"
+          "  class C;\n"
+          "    int cy [2][$] = '{'{1}, '{2, 3}};\n"
+          "    int cz [2][$][$];\n"
+          "    int cw [1:0][$];\n"
+          "    int cv [2][$][2];\n"
+          "    static int sy [2][$] = '{'{4}, '{5, 6}};\n"
+          "  endclass\n"
+          "  C c, d;\n"
+          "  initial begin\n"
+          "    c = new;\n"
+          "    q = {c.cy[1], 4};\n"
+          "    $display(\"%0d %0d %0d %p\", q[2], q.size(), c.cy[1].sum(),\n"
+          "             c.cy[1]);\n"
+          "    c.cy[1][0] = 8;\n"
+          "    c.cy[1].insert(0, 7);\n"
+          "    $display(\"%0d %0d %0d\", c.cy[1][0], c.cy[1][1], "
+          "c.cy[1].size());\n"
+          "    c.cy[0] = c.cy[1];\n"
+          "    c.cy[1].delete();\n"
+          "    $display(\"%0d %0d\", c.cy[0][2], c.cy[1].size());\n"
+          "    c.cy = qq[0:1];\n"
+          "    $display(\"%0d %0d\", c.cy[0][1], c.cy[1][0]);\n"
+          "    c.cy[0:1] = '{'{6}, '{6, 6}};\n"
+          "    c.cy[5].push_back(1);\n"
+          "    $display(\"%0d %0d %0d\", c.cy[0][0], c.cy[1].size(),\n"
+          "             c.cy[5].size());\n"
+          "    c.cz[1] = '{'{4, 5}};\n"
+          "    d = new c;\n"
+          "    d.cz[1][0].push_back(6);\n"
+          "    $display(\"%0d %0d %0d\", d.cz[1][0][1], d.cz[1][0].size(),\n"
+          "             c.cz[1][0].size());\n"
+          "    c.cw = '{'{1}, '{2, 3}};\n"
+          "    $display(\"%0d %0d %p\", c.cw[1][0], c.cw[0].size(), c.cw);\n"
+          "    foreach (c.cw[i, j]) $display(\"%0d %0d %0d\", i, j, "
+          "c.cw[i][j]);\n"
+          "    c.cv[0] = '{'{1, 2}, '{3, 4}};\n"
+          "    $display(\"%0d %0d %p\", c.cv[0][1][0], c.cv[0].size(), c.cv);\n"
+          "    $display(\"%0d %0d %p\", C::sy[1][1], c.sy[0].size(), C::sy);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "4 3 5 '{2, 3}\n7 8 3\n3 0\n2 3\n6 2 0\n5 3 2\n"
+      "1 2 '{'{1}, '{2, 3}}\n1 0 1\n0 0 2\n0 1 3\n"
+      "3 2 '{'{'{1, 2}, '{3, 4}}, '{}}\n6 1 '{'{4}, '{5, 6}}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ObjectPropertySim,
+     AQueueOfTheWrongSizeLeavesAFixedArrayOfQueuesPropertyAndIsReported) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int qq [$][$] = '{'{1, 2}, '{3}, '{4}};\n"
+                 "  class C;\n"
+                 "    int cy [2][$] = '{'{7}, '{8, 9}};\n"
+                 "  endclass\n"
+                 "  C c;\n"
+                 "  initial begin\n"
+                 "    c = new;\n"
+                 "    c.cy = qq;\n"
+                 "    $display(\"%0d %0d\", c.cy[0][0], c.cy[1].size());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "7 2\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "array size mismatch in assignment to fixed-size array", 9, "7.6"));
+}
+
 }  // namespace

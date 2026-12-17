@@ -17,6 +17,7 @@
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_class_array.h"
+#include "simulator/eval_class_element_queue.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -181,14 +182,30 @@ const QueueObject* ForeachElementQueue(const ForeachElementDim& dim,
   return ElementQueueOrDefault(*dim.queue, i, arena);
 }
 
-ForeachElementLevels ForeachElementLevelsOf(const Stmt* stmt, SimContext& ctx) {
-  ForeachElementLevels levels;
+static size_t FixedDimsOfElementQueueArray(const Stmt* stmt, SimContext& ctx,
+                                           ForeachElementLevels& levels) {
   std::string name = GetForeachArrayName(stmt->expr);
   const ArrayInfo* info = name.empty() ? nullptr : ctx.FindArrayInfo(name);
-  if (info == nullptr || info->is_dynamic || info->is_queue ||
-      !info->elements_are_queues)
-    return levels;
-  const size_t kFixed = std::max<size_t>(info->dim_sizes.size(), 1);
+  if (info != nullptr) {
+    if (info->is_dynamic || info->is_queue || !info->elements_are_queues)
+      return 0;
+    levels.prefix = std::move(name);
+    return std::max<size_t>(info->dim_sizes.size(), 1);
+  }
+  ClassArrayRef ref;
+  if (!ClassElementQueueArray(stmt->expr, ctx, ctx.GetArena(), ref) ||
+      ref.dim != 0)
+    return 0;
+  levels.prefix = ClassElementQueuePrefix(ref);
+  levels.class_ref = ref;
+  return std::max<size_t>(ref.prop->dim_sizes.size(), 1);
+}
+
+ForeachElementLevels ForeachElementLevelsOf(const Stmt* stmt, SimContext& ctx) {
+  ForeachElementLevels found;
+  const size_t kFixed = FixedDimsOfElementQueueArray(stmt, ctx, found);
+  ForeachElementLevels levels;
+  if (kFixed == 0) return levels;
   const std::vector<std::string_view>& vars = stmt->foreach_vars;
   if (vars.size() <= kFixed) return levels;
   for (size_t k = 0; k < kFixed; ++k) {
@@ -196,7 +213,8 @@ ForeachElementLevels ForeachElementLevelsOf(const Stmt* stmt, SimContext& ctx) {
   }
   for (size_t k = kFixed; k < vars.size() && !vars[k].empty(); ++k)
     levels.vars.push_back(vars[k]);
-  levels.prefix = std::move(name);
+  levels.prefix = std::move(found.prefix);
+  levels.class_ref = std::move(found.class_ref);
   return levels;
 }
 
@@ -215,6 +233,8 @@ const QueueObject* ForeachFixedElementQueue(const ForeachElementLevels& levels,
   std::string key = levels.prefix;
   for (const Variable* var : fixed)
     key += "[" + std::to_string(var->value.ToUint64()) + "]";
+  if (levels.class_ref)
+    return ClassElementQueueNamed(*levels.class_ref, key, ctx.GetArena());
   return ctx.FindQueue(key);
 }
 

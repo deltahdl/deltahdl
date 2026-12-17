@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -10,6 +11,7 @@
 #include "common/arena.h"
 #include "common/types.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/queue_dim.h"
 #include "elaborator/rtlir.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
@@ -24,7 +26,9 @@
 #include "simulator/declared_class_key.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
+#include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_class_array.h"
+#include "simulator/eval_class_element_queue.h"
 #include "simulator/eval_class_params.h"
 #include "simulator/eval_class_scope_types.h"
 #include "simulator/eval_class_sync.h"
@@ -141,7 +145,10 @@ static void InitStaticProperty(ClassTypeInfo* info,
                                const ClassTypeInfo::PropertyInfo& p,
                                SimContext& ctx, Arena& arena) {
   if (TryInitStaticSyncProperty(info, p.name, p.init_expr, ctx)) return;
-  if (p.init_expr == nullptr) return;
+  if (InitClassElementQueues(ClassElementQueueRoot(nullptr, info, p),
+                             p.init_expr, ctx, arena) ||
+      p.init_expr == nullptr)
+    return;
   if (InitStaticClassQueueProperty(info, p.name, p.init_expr, ctx) ||
       InitStaticClassAssocProperty(info, p.name, p.init_expr, ctx))
     return;
@@ -454,10 +461,87 @@ static ClassTypeInfo::PropertyInfo* OwnProperty(ClassTypeInfo* info,
   return nullptr;
 }
 
+static bool IsVariableDim(const Expr* dim) {
+  return dim == nullptr || IsQueueDim(dim);
+}
+
+static bool FoldFixedDims(std::span<Expr* const> dims, const ScopeMap& scope,
+                          SimContext& ctx, Arena& arena,
+                          std::vector<PropertyArrayDim>& out) {
+  for (const Expr* dim : dims) {
+    if (IsVariableDim(dim)) return false;
+    PropertyArrayDim folded = FoldPropertyDimension(dim, scope, ctx, arena);
+    if (folded.size == 0) return false;
+    out.push_back(folded);
+  }
+  return true;
+}
+
+static const QueueObject* ElementQueueTemplate(
+    const ClassTypeInfo::PropertyInfo& prop,
+    const std::vector<PropertyArrayDim>& trailing, uint32_t levels,
+    Arena& arena) {
+  auto* q = arena.Create<QueueObject>();
+  q->elem_width = prop.width;
+  q->is_4state = prop.is_4state;
+  q->is_signed = prop.is_signed;
+  q->elements_are_queues = levels > 0 || !trailing.empty();
+  q->nested_queue_levels = levels > 0 ? levels - 1 : 0;
+  if (!trailing.empty()) {
+    q->element_array_size = trailing[0].size;
+    q->element_array_lo = trailing[0].lo;
+    q->element_array_descending = trailing[0].descending;
+    for (size_t i = 1; i < trailing.size(); ++i) {
+      q->element_inner_dims.push_back({.size = trailing[i].size,
+                                       .lo = trailing[i].lo,
+                                       .descending = trailing[i].descending});
+    }
+  }
+  return q;
+}
+
+static void RecordFixedPrefix(ClassTypeInfo::PropertyInfo* prop,
+                              const std::vector<PropertyArrayDim>& lead) {
+  if (lead.size() == 1) {
+    prop->array_size = lead[0].size;
+    prop->array_lo = lead[0].lo;
+    prop->array_descending = lead[0].descending;
+    return;
+  }
+  for (const PropertyArrayDim& dim : lead) {
+    prop->dim_los.push_back(static_cast<uint32_t>(dim.lo));
+    prop->dim_sizes.push_back(dim.size);
+    prop->dim_descending.push_back(dim.descending);
+  }
+}
+
+static bool ShapeElementQueueProperty(ClassTypeInfo::PropertyInfo* prop,
+                                      const std::vector<Expr*>& dims,
+                                      const ScopeMap& scope, SimContext& ctx,
+                                      Arena& arena) {
+  size_t first = 0;
+  while (first < dims.size() && !IsVariableDim(dims[first])) ++first;
+  if (first == 0 || first == dims.size()) return false;
+  std::vector<PropertyArrayDim> lead;
+  std::vector<PropertyArrayDim> trailing;
+  const uint32_t kLevels = QueueLevelsFrom(dims, first + 1);
+  const std::span<Expr* const> kDims(dims);
+  if (!FoldFixedDims(kDims.first(first), scope, ctx, arena, lead) ||
+      (kLevels == 0 &&
+       !FoldFixedDims(kDims.subspan(first + 1), scope, ctx, arena, trailing)))
+    return false;
+  RecordFixedPrefix(prop, lead);
+  prop->element_queue = ElementQueueTemplate(*prop, trailing, kLevels, arena);
+  return true;
+}
+
 static void ShapeArrayProperty(ClassTypeInfo::PropertyInfo* prop,
                                const std::vector<Expr*>& dims,
                                const ScopeMap& scope, SimContext& ctx,
                                Arena& arena) {
+  if (prop != nullptr &&
+      ShapeElementQueueProperty(prop, dims, scope, ctx, arena))
+    return;
   if (dims.size() > 1) FoldMultiDimExtents(dims, scope, ctx, arena, prop);
   if (dims.size() != 1) return;
   const bool kDynamic = dims[0] == nullptr;

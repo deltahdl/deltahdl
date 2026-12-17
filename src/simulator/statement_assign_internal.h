@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -204,6 +205,22 @@ bool TrySubarrayAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);
 
 void DistributePatternToArray(std::string_view arr_name, const ArrayInfo& info,
                               const Expr* rhs, SimContext& ctx, Arena& arena);
+
+using ElementQueueLookup = std::function<QueueObject*(const std::string&)>;
+
+struct ElementQueueArray {
+  std::string_view name;
+  const ArrayInfo& info;
+  const ElementQueueLookup& queue_at;
+};
+
+void DistributePatternToElementQueues(const ElementQueueArray& dst,
+                                      const Expr* rhs, SimContext& ctx,
+                                      Arena& arena);
+
+void DistributeConcatToElementQueues(const ElementQueueArray& dst,
+                                     const Expr* rhs, SimContext& ctx,
+                                     Arena& arena);
 
 bool TryAssocCopyAssign(const Stmt* stmt, SimContext& ctx);
 bool TryAssocMapAssign(const Stmt* stmt, SimContext& ctx, Arena& arena);

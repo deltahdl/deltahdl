@@ -16,6 +16,7 @@
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_class_array.h"
+#include "simulator/eval_class_element_queue.h"
 #include "simulator/eval_expr_internal.h"
 #include "simulator/eval_format_internal.h"
 #include "simulator/eval_function_args_scoped.h"
@@ -637,6 +638,32 @@ static bool IsCallFreeHandlePath(const Expr* e) {
   return e->kind == ExprKind::kIdentifier;
 }
 
+static std::string FormatClassElementQueues(const ClassArrayRef& ref,
+                                            SimContext& ctx, Arena& arena) {
+  const ClassTypeInfo::PropertyInfo& prop = *ref.prop;
+  const bool kDescending = prop.dim_sizes.size() < 2
+                               ? prop.array_descending
+                               : prop.dim_descending[ref.dim];
+  std::string out = "'{";
+  for (uint32_t i = 0; i < ref.size; ++i) {
+    if (i) out += ", ";
+    const uint32_t kIndex = LeftToRightAddress(static_cast<uint32_t>(ref.lo),
+                                               ref.size, kDescending, i);
+    if (ClassArrayHoldsSubarrays(ref)) {
+      ClassArrayRef sub = ref;
+      sub.path = ClassArrayRefElementKey(ref, kIndex);
+      sub.dim = ref.dim + 1;
+      sub.lo = prop.dim_los[sub.dim];
+      sub.size = prop.dim_sizes[sub.dim];
+      out += FormatClassElementQueues(sub, ctx, arena);
+    } else {
+      out += FormatQueueForP(ClassElementQueue(ref, kIndex, arena), {}, ctx);
+    }
+  }
+  out += '}';
+  return out;
+}
+
 static std::optional<std::string> BuildFormatPClassArray(const Expr* arg,
                                                          SimContext& ctx,
                                                          Arena& arena) {
@@ -646,6 +673,8 @@ static std::optional<std::string> BuildFormatPClassArray(const Expr* arg,
     return FormatQueueForP(q, {}, ctx);
   ClassArrayRef ref;
   if (!ResolveClassArray(arg, ctx, arena, ref)) return std::nullopt;
+  if (ref.prop->element_queue != nullptr)
+    return FormatClassElementQueues(ref, ctx, arena);
   std::string out = "'{";
   for (uint32_t i = 0; i < ref.size; ++i) {
     if (i) out += ", ";

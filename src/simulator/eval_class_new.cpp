@@ -22,7 +22,9 @@
 #include "simulator/covergroup_instance.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
+#include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_class_array.h"
+#include "simulator/eval_class_element_queue.h"
 #include "simulator/eval_class_params.h"
 #include "simulator/eval_class_sync.h"
 #include "simulator/eval_function_internal.h"
@@ -221,6 +223,9 @@ static void InitClassPropertyDefault(
   ClassObject* obj = c.obj;
   SimContext& ctx = c.ctx;
   Arena& arena = c.arena;
+  if (InitClassElementQueues(ClassElementQueueRoot(obj, nullptr, prop),
+                             prop.init_expr, ctx, arena))
+    return;
   if (prop.init_expr != nullptr &&
       InitClassQueueProperty(obj, info, prop.name, prop.init_expr, ctx)) {
     return;

@@ -560,10 +560,10 @@ static bool TryEventVarAssign(const Stmt* stmt, SimContext& ctx) {
 
 static bool TryArrayObjectAssign(const Stmt* stmt, SimContext& ctx,
                                  Arena& arena) {
-  return TryClassArrayWholeAssign(stmt, ctx, arena) ||
+  return TryElementQueueArrayAssign(stmt, ctx, arena) ||
+         TryClassArrayWholeAssign(stmt, ctx, arena) ||
          TryClassArrayElementNewAssign(stmt, ctx, arena) ||
          TryAssocElementNewAssign(stmt, ctx, arena) ||
-         TryElementQueueArrayAssign(stmt, ctx, arena) ||
          TryQueueBlockingAssign(stmt, ctx, arena);
 }
 

@@ -69,6 +69,7 @@ struct ClassTypeInfo {
     std::vector<uint32_t> dim_los = {};
     std::vector<uint32_t> dim_sizes = {};
     std::vector<bool> dim_descending = {};
+    const QueueObject* element_queue = nullptr;
 
     bool IsArray() const { return array_size > 0 || is_dynamic; }
   };

@@ -11,6 +11,7 @@
 #include "simulator/class_object.h"
 #include "simulator/declared_class_key.h"
 #include "simulator/eval_array_class_assoc.h"
+#include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_internal.h"
@@ -141,7 +142,9 @@ static bool TryFuncSpecialBlockingAssign(const Stmt* stmt, SimContext& ctx,
       TrySelfClassNewAssign(stmt, stmt->lhs->rhs->text, ctx, arena))
     return true;
   if (TryClassNewAssign(stmt, ctx, arena)) return true;
-  if (TryClassArrayWholeAssign(stmt, ctx, arena)) return true;
+  if (TryElementQueueArrayAssign(stmt, ctx, arena) ||
+      TryClassArrayWholeAssign(stmt, ctx, arena))
+    return true;
   return TryQueueBlockingAssign(stmt, ctx, arena);
 }
 

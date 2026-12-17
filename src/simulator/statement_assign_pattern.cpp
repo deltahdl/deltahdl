@@ -83,6 +83,7 @@ struct PatternDist {
   const StructTypeInfo* layout;
   std::vector<FixedDimShape> dims;
   PatternKeySubject leaf;
+  const ElementQueueLookup* queue_at = nullptr;
 };
 }  // namespace
 
@@ -120,7 +121,7 @@ static void FillElementQueue(QueueObject* q, const Expr* item, SimContext& ctx,
 static void WriteLeaf(const PatternDist& pd, const std::string& name,
                       const Expr* sub) {
   if (pd.info.elements_are_queues) {
-    if (QueueObject* q = pd.ctx.FindQueue(name))
+    if (QueueObject* q = (*pd.queue_at)(name))
       FillElementQueue(q, sub, pd.ctx, pd.arena);
     return;
   }
@@ -254,26 +255,61 @@ Logic4Vec PatternItemAt(const Expr* rhs, const ArrayPatternTarget& target,
   return MakeLogic4VecVal(arena, info.elem_width, 0);
 }
 
-static void DistributeOverDims(std::string_view arr_name, const ArrayInfo& info,
-                               const Expr* rhs, SimContext& ctx, Arena& arena) {
+namespace {
+struct DimsTarget {
+  std::string_view name;
+  const ArrayInfo& info;
+  const ElementQueueLookup* queue_at;
+};
+}  // namespace
+
+static void DistributeOverDims(const DimsTarget& dst, const Expr* rhs,
+                               SimContext& ctx, Arena& arena) {
   DistributeDimPattern(
-      PatternDist{info, ctx, arena, StructLayoutOfName(arr_name, ctx),
-                  ArrayInfoDims(info), SubjectOfElement(info, ctx)},
-      std::string(arr_name), 0, rhs);
+      PatternDist{.info = dst.info,
+                  .ctx = ctx,
+                  .arena = arena,
+                  .layout = dst.queue_at != nullptr
+                                ? nullptr
+                                : StructLayoutOfName(dst.name, ctx),
+                  .dims = ArrayInfoDims(dst.info),
+                  .leaf = SubjectOfElement(dst.info, ctx),
+                  .queue_at = dst.queue_at},
+      std::string(dst.name), 0, rhs);
+}
+
+void DistributePatternToElementQueues(const ElementQueueArray& dst,
+                                      const Expr* rhs, SimContext& ctx,
+                                      Arena& arena) {
+  const ArrayInfo& info = dst.info;
+  if (info.dim_sizes.size() > 1) {
+    DistributeOverDims(
+        {.name = dst.name, .info = info, .queue_at = &dst.queue_at}, rhs, ctx,
+        arena);
+    return;
+  }
+  ArrayInfo one_dim = info;
+  one_dim.dim_sizes = {info.size};
+  one_dim.dim_los = {info.lo};
+  one_dim.dim_descending = {info.is_descending};
+  DistributeOverDims(
+      {.name = dst.name, .info = one_dim, .queue_at = &dst.queue_at}, rhs, ctx,
+      arena);
 }
 
 void DistributePatternToArray(std::string_view arr_name, const ArrayInfo& info,
                               const Expr* rhs, SimContext& ctx, Arena& arena) {
-  if (info.dim_sizes.size() > 1) {
-    DistributeOverDims(arr_name, info, rhs, ctx, arena);
+  if (info.elements_are_queues) {
+    const ElementQueueLookup kNamed = [&ctx](const std::string& name) {
+      return ctx.FindQueue(name);
+    };
+    DistributePatternToElementQueues(
+        {.name = arr_name, .info = info, .queue_at = kNamed}, rhs, ctx, arena);
     return;
   }
-  if (info.elements_are_queues) {
-    ArrayInfo one_dim = info;
-    one_dim.dim_sizes = {info.size};
-    one_dim.dim_los = {info.lo};
-    one_dim.dim_descending = {info.is_descending};
-    DistributeOverDims(arr_name, one_dim, rhs, ctx, arena);
+  if (info.dim_sizes.size() > 1) {
+    DistributeOverDims({.name = arr_name, .info = info, .queue_at = nullptr},
+                       rhs, ctx, arena);
     return;
   }
   const ArrayPatternTarget kTarget{info, StructLayoutOfName(arr_name, ctx)};
@@ -385,17 +421,18 @@ static bool ConcatFillsArray(const Expr* rhs, uint32_t count, size_t got,
   return false;
 }
 
-static void DistributeConcatToElementQueues(std::string_view arr_name,
-                                            const ArrayInfo& info,
-                                            const Expr* rhs, SimContext& ctx,
-                                            Arena& arena) {
+void DistributeConcatToElementQueues(const ElementQueueArray& dst,
+                                     const Expr* rhs, SimContext& ctx,
+                                     Arena& arena) {
+  const ArrayInfo& info = dst.info;
+  const ElementQueueLookup& queue_at = dst.queue_at;
   const uint32_t kCount = ArrayElementCount(info);
-  const std::string kName(arr_name);
+  const std::string kName(dst.name);
   const std::vector<QueueObject*> kCopies = ConcatElementQueues(
-      *ctx.FindQueue(kName + ArrayElementSuffixAt(info, 0)), rhs, ctx, arena);
+      *queue_at(kName + ArrayElementSuffixAt(info, 0)), rhs, ctx, arena);
   if (!ConcatFillsArray(rhs, kCount, kCopies.size(), ctx)) return;
   for (uint32_t i = 0; i < kCount; ++i) {
-    QueueObject* q = ctx.FindQueue(kName + ArrayElementSuffixAt(info, i));
+    QueueObject* q = queue_at(kName + ArrayElementSuffixAt(info, i));
     ReplaceQueueContents(q, *kCopies[i], arena);
     ++q->generation;
   }
@@ -404,7 +441,11 @@ static void DistributeConcatToElementQueues(std::string_view arr_name,
 void DistributeConcatToArray(std::string_view arr_name, const ArrayInfo& info,
                              const Expr* rhs, SimContext& ctx, Arena& arena) {
   if (info.elements_are_queues) {
-    DistributeConcatToElementQueues(arr_name, info, rhs, ctx, arena);
+    const ElementQueueLookup kNamed = [&ctx](const std::string& name) {
+      return ctx.FindQueue(name);
+    };
+    DistributeConcatToElementQueues(
+        {.name = arr_name, .info = info, .queue_at = kNamed}, rhs, ctx, arena);
     return;
   }
   auto elems = CollectConcatElements(rhs, ctx, arena);

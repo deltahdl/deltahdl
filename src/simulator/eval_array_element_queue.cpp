@@ -21,6 +21,7 @@
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
 #include "simulator/eval_array_internal.h"
+#include "simulator/eval_class_element_queue.h"
 #include "simulator/eval_function_args_internal.h"
 #include "simulator/evaluation.h"
 #include "simulator/pattern_type_key.h"
@@ -537,9 +538,31 @@ static bool QueueSource(const Expr* e, SimContext& ctx, Arena& arena,
   return true;
 }
 
+static bool ClassQueueArrayOf(const Expr* e, SimContext& ctx, Arena& arena,
+                              ClassArrayRef& ref, ArrayInfo& info) {
+  if (e->kind == ExprKind::kSelect && e->index_end != nullptr)
+    return ClassQueueArrayOf(e->base, ctx, arena, ref, info) &&
+           NarrowToSlice(e, ctx, arena, info);
+  if (!ClassElementQueueArray(e, ctx, arena, ref)) return false;
+  info = ClassElementQueueInfo(ref);
+  return true;
+}
+
+static bool ClassArraySource(const Expr* e, SimContext& ctx, Arena& arena,
+                             ElementQueueSource& out) {
+  ClassArrayRef ref;
+  ArrayInfo info;
+  if (!ClassQueueArrayOf(e, ctx, arena, ref, info)) return false;
+  for (QueueObject* q : ClassElementQueues(ref, info, arena))
+    out.queues.push_back(q);
+  out.levels = QueueLevels(*out.queues.front());
+  return true;
+}
+
 static bool ElementQueueSourceOf(const Expr* e, SimContext& ctx, Arena& arena,
                                  ElementQueueSource& out) {
   return FixedArraySource(e, ctx, arena, out) ||
+         ClassArraySource(e, ctx, arena, out) ||
          QueueSource(e, ctx, arena, out);
 }
 
@@ -646,6 +669,7 @@ QueueObject* ElementQueueOfSelect(const Expr* sel, SimContext& ctx,
   }
   if (SelectsFixedElementQueue(sel, ctx))
     return OfFixedElement(sel, ctx, arena);
+  if (QueueObject* q = ClassPropertyElementQueue(sel, ctx, arena)) return q;
   QueueObject* outer =
       allocate ? FindWrittenQueueOfBase(sel->base, ctx, arena, nullptr)
                : FindQueueOfBase(sel->base, ctx, arena);
@@ -675,7 +699,9 @@ bool SelectsElementQueue(const Expr* sel, SimContext& ctx, Arena& arena) {
   }
   if (const AssocArrayObject* aa = FindAssocArrayOfBase(sel->base, ctx, arena))
     return aa->elements_are_queues;
-  if (SelectsFixedElementQueue(sel, ctx)) return true;
+  if (SelectsFixedElementQueue(sel, ctx) ||
+      ClassPropertyElementQueue(sel, ctx, arena) != nullptr)
+    return true;
   if (sel->base->kind == ExprKind::kIdentifier &&
       ctx.FindArrayInfo(sel->base->text) != nullptr)
     return false;
@@ -752,47 +778,99 @@ bool TryElementQueueSubarrayAssign(const Stmt* stmt, SimContext& ctx,
   return true;
 }
 
-static bool AssignElementQueueArray(const std::string& prefix,
-                                    const ArrayInfo& info, const Expr* rhs,
-                                    SimContext& ctx, Arena& arena) {
+namespace {
+struct ElementQueueTarget {
+  std::string prefix;
+  ArrayInfo info;
+  ElementQueueLookup queue_at;
+};
+}  // namespace
+
+static bool AssignElementQueueArray(const ElementQueueTarget& dst,
+                                    const Expr* rhs, SimContext& ctx,
+                                    Arena& arena) {
   if (rhs->kind == ExprKind::kAssignmentPattern) {
-    DistributePatternToArray(prefix, info, rhs, ctx, arena);
+    DistributePatternToElementQueues(
+        {.name = dst.prefix, .info = dst.info, .queue_at = dst.queue_at}, rhs,
+        ctx, arena);
     return true;
   }
   if (rhs->kind == ExprKind::kConcatenation) {
-    DistributeConcatToArray(prefix, info, rhs, ctx, arena);
+    DistributeConcatToElementQueues(
+        {.name = dst.prefix, .info = dst.info, .queue_at = dst.queue_at}, rhs,
+        ctx, arena);
     return true;
   }
   ElementQueueSource src;
   if (!ElementQueueSourceOf(rhs, ctx, arena, src)) return false;
-  const uint32_t kCount = ArrayElementCount(info);
+  const uint32_t kCount = ArrayElementCount(dst.info);
   if (src.queues.size() != kCount) {
     ctx.GetDiag().Error(rhs->range.start,
                         "array size mismatch in assignment to fixed-size array",
                         Subclause("7.6"));
     return true;
   }
-  const std::vector<QueueObject*> kCopies = CopiesOf(
-      src,
-      ShapeAsElement(*ctx.FindQueue(prefix + ArrayElementSuffixAt(info, 0))),
-      arena);
+  const std::vector<QueueObject*> kCopies =
+      CopiesOf(src,
+               ShapeAsElement(*dst.queue_at(dst.prefix +
+                                            ArrayElementSuffixAt(dst.info, 0))),
+               arena);
   for (uint32_t k = 0; k < kCount; ++k) {
-    QueueObject* q = ctx.FindQueue(prefix + ArrayElementSuffixAt(info, k));
+    QueueObject* q =
+        dst.queue_at(dst.prefix + ArrayElementSuffixAt(dst.info, k));
     ReplaceQueueContents(q, *kCopies[k], arena);
     ++q->generation;
   }
   return true;
 }
 
+static ElementQueueTarget ClassTarget(const ClassArrayRef& ref,
+                                      const ArrayInfo& info, Arena& arena) {
+  return {.prefix = ClassElementQueuePrefix(ref),
+          .info = info,
+          .queue_at = [ref, &arena](const std::string& name) {
+            return ClassElementQueueNamed(ref, name, arena);
+          }};
+}
+
+static bool ElementQueueTargetOf(const Expr* lhs, SimContext& ctx, Arena& arena,
+                                 ElementQueueTarget& out) {
+  if (FixedQueueArrayOf(lhs, ctx, arena, out.prefix, out.info)) {
+    out.queue_at = [&ctx](const std::string& name) {
+      return ctx.FindQueue(name);
+    };
+    return true;
+  }
+  ClassArrayRef ref;
+  ArrayInfo info;
+  if (!ClassQueueArrayOf(lhs, ctx, arena, ref, info)) return false;
+  out = ClassTarget(ref, info, arena);
+  return true;
+}
+
+bool InitClassElementQueues(const ClassArrayRef& ref, const Expr* init,
+                            SimContext& ctx, Arena& arena) {
+  if (ref.prop->element_queue == nullptr) return false;
+  if (init != nullptr)
+    AssignElementQueueArray(ClassTarget(ref, ClassElementQueueInfo(ref), arena),
+                            init, ctx, arena);
+  return true;
+}
+
+static bool NamesModuleArrays(const Stmt* stmt, SimContext& ctx) {
+  return stmt->lhs->kind == ExprKind::kIdentifier &&
+         stmt->rhs->kind == ExprKind::kIdentifier &&
+         ctx.FindArrayInfo(stmt->lhs->text) != nullptr &&
+         (ctx.FindArrayInfo(stmt->rhs->text) != nullptr ||
+          ctx.FindQueue(stmt->rhs->text) != nullptr);
+}
+
 bool TryElementQueueArrayAssign(const Stmt* stmt, SimContext& ctx,
                                 Arena& arena) {
-  if (stmt->rhs == nullptr || (stmt->lhs->kind == ExprKind::kIdentifier &&
-                               stmt->rhs->kind == ExprKind::kIdentifier))
-    return false;
-  std::string prefix;
-  ArrayInfo info;
-  return FixedQueueArrayOf(stmt->lhs, ctx, arena, prefix, info) &&
-         AssignElementQueueArray(prefix, info, stmt->rhs, ctx, arena);
+  if (stmt->rhs == nullptr || NamesModuleArrays(stmt, ctx)) return false;
+  ElementQueueTarget dst;
+  return ElementQueueTargetOf(stmt->lhs, ctx, arena, dst) &&
+         AssignElementQueueArray(dst, stmt->rhs, ctx, arena);
 }
 
 bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,

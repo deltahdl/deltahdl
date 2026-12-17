@@ -4,6 +4,8 @@
 #include <string_view>
 #include <vector>
 
+#include "simulator/eval_class_array.h"
+
 namespace delta {
 
 struct ArrayInfo;
@@ -54,6 +56,9 @@ bool TryElementQueueSubarrayAssign(const Stmt* stmt, SimContext& ctx,
 
 bool TryElementQueueArrayAssign(const Stmt* stmt, SimContext& ctx,
                                 Arena& arena);
+
+bool InitClassElementQueues(const ClassArrayRef& ref, const Expr* init,
+                            SimContext& ctx, Arena& arena);
 
 bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,
                                 SimContext& ctx, Arena& arena);
