@@ -310,13 +310,18 @@ struct WrittenActuals {
   const std::vector<DataType>* sized = nullptr;
 };
 
+struct EarlierParams {
+  const ClassTypeInfo* generic = nullptr;
+  const ParamValues* values = nullptr;
+};
+
 Logic4Vec DefaultUnderEarlierValues(ClassParamSizer& sizer, size_t i,
-                                    const ClassTypeInfo* generic,
-                                    const ParamValues& earlier, SimContext& ctx,
+                                    EarlierParams earlier, SimContext& ctx,
                                     Arena& arena) {
+  const ClassTypeInfo* generic = earlier.generic;
   const ClassDecl* decl = generic->decl;
   ctx.PushScope();
-  for (const auto& [kName, kValue] : earlier) {
+  for (const auto& [kName, kValue] : *earlier.values) {
     Variable* local = ctx.CreateLocalVariable(kName, kValue.width);
     local->value = kValue;
     for (size_t j = 0; j < decl->params.size(); ++j) {
@@ -352,7 +357,8 @@ std::string SpecializationKey(const ClassTypeInfo* generic,
     Logic4Vec value =
         kWritten ? sizer.Value(i, actual->type_ref_expr, ctx, arena)
         : decl->params[i].second != nullptr
-            ? DefaultUnderEarlierValues(sizer, i, generic, values, ctx, arena)
+            ? DefaultUnderEarlierValues(
+                  sizer, i, {.generic = generic, .values = &values}, ctx, arena)
             : MakeLogic4VecVal(arena, 32, 0);
     key += std::to_string(value.ToUint64());
     values.emplace_back(pname, value);

@@ -127,6 +127,13 @@ void CollectTypeReads(const DataType& type, std::vector<const Expr*>& out) {
   }
 }
 
+void CollectPropertyReads(const ClassMember& member,
+                          std::vector<const Expr*>& out) {
+  CollectBareIdents(member.init_expr, out);
+  CollectTypeReads(member.data_type, out);
+  for (const Expr* dim : member.unpacked_dims) CollectBareIdents(dim, out);
+}
+
 void CollectItemReads(const ModuleItem& item, std::vector<const Expr*>& out) {
   if (item.kind == ModuleItemKind::kContAssign)
     CollectBareIdents(item.assign_rhs, out);
@@ -288,10 +295,7 @@ class UseBeforeDeclaration {
     for (const ClassMember* member : cls.members) {
       if (member->kind == ClassMemberKind::kProperty) {
         properties.emplace(member->name, member->loc);
-        CollectBareIdents(member->init_expr, uses);
-        CollectTypeReads(member->data_type, uses);
-        for (const Expr* dim : member->unpacked_dims)
-          CollectBareIdents(dim, uses);
+        CollectPropertyReads(*member, uses);
       }
       if (member->kind == ClassMemberKind::kTypedef)
         CollectItemReads(*member->typedef_item, uses);
