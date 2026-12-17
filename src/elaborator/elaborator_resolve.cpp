@@ -717,6 +717,7 @@ void Elaborator::RegisterUnitScopeNames() {
   SizeTypedefClassHandleMembers(typedefs_, class_names_, arena_);
   SizeUnitHandleMembers(*unit_, {typedefs_, class_names_, arena_});
   RegisterClassParams(unit_, cu_param_scope_, arena_, diag_);
+  ForgetFoldedUnitParams();
 }
 
 static bool CellClauseSelects(std::string_view src_lib,

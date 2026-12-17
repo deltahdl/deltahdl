@@ -1,11 +1,13 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
 #include "elaborator/const_eval.h"
+#include "elaborator/const_eval_internal.h"
 #include "parser/ast_type.h"
 
 namespace delta {
@@ -19,6 +21,8 @@ struct UnitParamValue {
   const std::vector<Expr*>* dims = nullptr;
   ScopeMap scope;
   std::string_view prefix;
+  mutable std::optional<ConstVal> folded = {};
+  mutable std::optional<ConstVal> folded_in_two_states = {};
 };
 
 struct UnitParamImport {
@@ -70,6 +74,8 @@ struct UnitParamSource {
 };
 
 void RegisterUnitParamValue(const UnitParamSource& source);
+
+void ForgetFoldedUnitParams();
 
 void RecordUnitParamImport(std::string_view importer, const ImportItem& item);
 

@@ -45,6 +45,8 @@ struct RealTyped;
 struct RealUseScope;
 struct TypeParamAssignments;
 
+struct InstanceParamAssignments;
+
 class Elaborator : public ElaboratorClassRules {
  public:
   struct ParamOverride {
@@ -177,7 +179,8 @@ class Elaborator : public ElaboratorClassRules {
                                  RtlirModule* mod);
   void MovePlaceTypeFactsInto(RtlirModule* mod);
 
-  void ElaborateParamPortList(const ModuleDecl* decl, const ParamList& params,
+  void ElaborateParamPortList(const ModuleDecl* decl,
+                              const InstanceParamAssignments& assigns,
                               RtlirModule* mod);
 
   void ElaboratePorts(const ModuleDecl* decl, RtlirModule* mod);
@@ -397,6 +400,8 @@ class Elaborator : public ElaboratorClassRules {
   ScopeMap BuildConstantScope(RtlirModule* mod) const;
 
   ScopeMap UnitParamScope() const;
+
+  ScopeMap InstantiatingScope() const;
 
   void BindModuleConstants(const RtlirModule& mod,
                            const std::vector<std::string_view>& scopes,

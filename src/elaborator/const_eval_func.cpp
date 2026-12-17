@@ -85,6 +85,13 @@ std::optional<std::string> ScopedNameKey(const Expr* expr) {
   return *base + "." + std::string(expr->rhs->text);
 }
 
+static ConstVal OutsideConstant(const Expr* name, std::string_view key,
+                                int64_t value, const ScopeMap& scope) {
+  const int64_t kRead = FindTwoStateReading(scope, key).value_or(value);
+  if (auto constant = ConstEvalUnitConstant(name, kRead)) return *constant;
+  return ConstVal{kRead, 32, true};
+}
+
 static std::optional<ConstVal> ConstEvalMemberAccessFull(
     const Expr* expr, const ScopeMap& scope) {
   if (SpecializationArg arg = ConstEvalSpecializedClassParam(expr, scope);
@@ -95,8 +102,7 @@ static std::optional<ConstVal> ConstEvalMemberAccessFull(
   if (auto key = ScopedNameKey(expr)) {
     auto it = scope.find(*key);
     if (it == scope.end()) return std::nullopt;
-    return ConstVal{FindTwoStateReading(scope, *key).value_or(it->second), 32,
-                    true};
+    return OutsideConstant(expr, *key, it->second, scope);
   }
   return std::nullopt;
 }
@@ -612,12 +618,15 @@ static std::optional<ConstVal> ConstEvalIdentifierFull(const Expr* expr,
     std::string key = "$unit::";
     key += expr->text;
     auto uit = scope.find(key);
-    if (uit != scope.end()) return ConstVal{uit->second, 32, true};
+    if (uit != scope.end())
+      return OutsideConstant(expr, key, uit->second, scope);
     return std::nullopt;
   }
   auto it = scope.find(expr->text);
   if (it == scope.end()) return std::nullopt;
   if (auto param = RegisteredParamValue(expr->text, it->second)) return param;
+  if (!DeclaresLocalName(expr->text))
+    return OutsideConstant(expr, expr->text, it->second, scope);
   return ConstVal{FindTwoStateReading(scope, expr->text).value_or(it->second),
                   32, true};
 }

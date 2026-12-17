@@ -249,6 +249,12 @@ bool NamesAggregateParam(const Expr* expr);
 
 bool NamesScalarUnitParam(const Expr* expr);
 
+std::optional<ConstVal> ConstEvalUnitConstant(const Expr* name, int64_t value);
+
+std::optional<ConstVal> FoldDeclaredParamWhole(const Expr* expr,
+                                               const DataType& type,
+                                               const ScopeMap& scope);
+
 std::optional<ConstVal> ConstEvalAggregatePart(const Expr* expr,
                                                const ScopeMap& scope);
 

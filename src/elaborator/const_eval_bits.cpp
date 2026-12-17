@@ -359,11 +359,13 @@ static std::optional<ConstVal> RefoldParamValue(const RtlirParamDecl& pd) {
                        DeclaredFoldContext(pd));
 }
 
+static bool HoldsTwoStates(const RtlirParamDecl& pd) {
+  return HeldInTwoStates(pd.type_param_actual != nullptr ? pd.type_param_actual
+                                                         : pd.decl_type);
+}
+
 static std::optional<ConstVal> TwoStateReadingOf(const RtlirParamDecl& pd) {
-  if (!UnknownDigitsReadAsZero()) return std::nullopt;
-  if (HeldInTwoStates(pd.type_param_actual != nullptr ? pd.type_param_actual
-                                                      : pd.decl_type))
-    return std::nullopt;
+  if (!UnknownDigitsReadAsZero() || HoldsTwoStates(pd)) return std::nullopt;
   const Expr* value_expr =
       pd.from_override ? LiteralOverrideExpr(pd) : pd.default_value;
   if (value_expr == nullptr || !UnknownBitsStayInPlace(value_expr))
@@ -419,14 +421,21 @@ FoldContext DeclaredFoldContext(const RtlirParamDecl& pd) {
   return {pd.decl_width, false};
 }
 
-static std::optional<int64_t> FoldValueInContext(
+static std::optional<ConstVal> FoldWholeInContext(
     const Expr* expr, const ScopeMap& scope, FoldContext ctx,
     std::optional<bool> read_signed) {
   auto value = ConstEvalFull(expr, scope, ctx);
-  if (!value) return std::nullopt;
-  if (ctx.width == 0) return value->value;
-  return CastConstVal(*value, ctx.width, read_signed.value_or(value->is_signed))
-      .value;
+  if (!value || ctx.width == 0) return value;
+  return CastConstVal(*value, ctx.width,
+                      read_signed.value_or(value->is_signed));
+}
+
+static std::optional<int64_t> FoldValueInContext(
+    const Expr* expr, const ScopeMap& scope, FoldContext ctx,
+    std::optional<bool> read_signed) {
+  auto whole = FoldWholeInContext(expr, scope, ctx, read_signed);
+  if (!whole) return std::nullopt;
+  return whole->value;
 }
 
 static std::optional<int64_t> FoldConvertedToType(
@@ -489,6 +498,17 @@ std::optional<int64_t> FoldDeclaredParamValue(const Expr* expr,
   return FoldConvertedToType(
       expr, &type, scope,
       FoldContext{DeclaredParamTypeWidth(type, scope), false},
+      DeclaredParamTypeIsSigned(type));
+}
+
+std::optional<ConstVal> FoldDeclaredParamWhole(const Expr* expr,
+                                               const DataType& type,
+                                               const ScopeMap& scope) {
+  TwoStateLiteralGuard guard(
+      (HeldInTwoStates(&type) || UnknownDigitsReadAsZero()) &&
+      UnknownBitsStayInPlace(expr));
+  return FoldWholeInContext(
+      expr, scope, FoldContext{DeclaredParamTypeWidth(type, scope), false},
       DeclaredParamTypeIsSigned(type));
 }
 
@@ -560,6 +580,8 @@ void RecordResolvedHighWords(RtlirParamDecl& pd, const Expr* expr,
     return;
   bool declared = HasDeclaredWidth(pd);
   if (declared && pd.decl_width <= 64) return;
+  TwoStateLiteralGuard guard(HoldsTwoStates(pd) &&
+                             UnknownBitsStayInPlace(expr));
   auto folded = ConstEvalFull(expr, scope, DeclaredFoldContext(pd));
   if (!folded) return;
   uint32_t width = declared ? pd.decl_width : folded->width;

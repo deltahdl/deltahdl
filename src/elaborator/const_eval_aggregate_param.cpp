@@ -19,6 +19,7 @@
 #include "elaborator/elaborator_validate_internal.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/rtlir.h"
+#include "elaborator/rtlir_enum_member.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/type_eval.h"
 #include "elaborator/type_key_match.h"
@@ -200,10 +201,20 @@ const UnitParamValue* ImportedByModule(const RtlirModule& mod,
   return nullptr;
 }
 
+bool DeclaresEnumConstant(const RtlirModule& mod, std::string_view name) {
+  return std::ranges::any_of(
+      mod.enum_constants, [&](const RtlirEnumMember& constant) {
+        return constant.name == name &&
+               ParamVisibleFromScopes(constant.gen_block_prefix,
+                                      RegisteredGenPrefixes());
+      });
+}
+
 const UnitParamValue* NamedUnitRoot(std::string_view name) {
   if (const UnitParamValue* own = FindUnitParamValueOwn(name)) return own;
   const RtlirModule* mod = RegisteredModule();
   if (mod == nullptr) return FindUnitParamValueInTheCompilationUnit(name);
+  if (DeclaresEnumConstant(*mod, name)) return nullptr;
   if (const UnitParamValue* imported = ImportedByModule(*mod, name))
     return imported;
   return FindUnitParamValue(name);
@@ -624,11 +635,15 @@ std::optional<ConstVal> FoldPacked(const PartState& state) {
   const ScopeMap& scope = *state.frame.scope;
   const DataType& type = state.shape.type;
   if (TakesItsTypeFromItsValue(type)) return ConstEvalFull(state.value, scope);
-  std::optional<int64_t> folded = FoldRealValueAsInteger(state.value, scope);
-  if (!folded) folded = FoldDeclaredParamValue(state.value, type, scope);
-  if (!folded) return std::nullopt;
-  return NormalizeConstVal(*folded, PartWidth(type, *state.shape.scope),
-                           IsSignedType(type, RegisteredTypedefsOrNone()));
+  const uint32_t kWidth = PartWidth(type, *state.shape.scope);
+  const bool kSigned = type.packed_dim_left != nullptr
+                           ? type.is_signed
+                           : IsSignedType(type, RegisteredTypedefsOrNone());
+  if (auto rounded = FoldRealValueAsInteger(state.value, scope))
+    return NormalizeConstVal(*rounded, kWidth, kSigned);
+  auto whole = FoldDeclaredParamWhole(state.value, type, scope);
+  if (!whole) return std::nullopt;
+  return CastConstVal(*whole, kWidth, kSigned);
 }
 
 ConstVal SlicedBits(const ConstVal& whole, uint32_t offset, uint32_t width,
@@ -788,6 +803,19 @@ bool NamesAggregateParam(const Expr* expr) {
 
 bool NamesScalarUnitParam(const Expr* expr) {
   return ScalarUnitRoot(expr) != nullptr;
+}
+
+std::optional<ConstVal> ConstEvalUnitConstant(const Expr* name, int64_t value) {
+  LocateDepth depth;
+  const UnitParamValue* param = UnitRoot(name);
+  if (param == nullptr || g_locate_depth > kMaxLocateDepth) return std::nullopt;
+  const PartState kWhole = UnitParamState(*param);
+  if (KindOfLeaf(kWhole.shape) != LeafKind::kIntegral) return std::nullopt;
+  std::optional<ConstVal>& folded =
+      UnknownDigitsReadAsZero() ? param->folded_in_two_states : param->folded;
+  if (!folded) folded = FoldPacked(kWhole);
+  if (!folded || folded->value != value) return std::nullopt;
+  return folded;
 }
 
 std::optional<ConstVal> ConstEvalAggregatePart(const Expr* expr,

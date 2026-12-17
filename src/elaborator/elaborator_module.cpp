@@ -489,6 +489,9 @@ void Elaborator::LeaveModuleRecordingTypeParams(RtlirModule* mod) {
 
 RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
                                          const ParamList& params) {
+  const InstanceParamAssignments kAssignments{params, InstantiatingScope(),
+                                              RegisteredModule(),
+                                              RegisteredGenPrefixes()};
   UnitScopeTables::Switch unit_scope(*this, decl);
   auto* mod = arena_.Create<RtlirModule>();
   if (!units_.views.empty()) mod->unit_index = static_cast<int>(units_.current);
@@ -515,15 +518,12 @@ RtlirModule* Elaborator::ElaborateModule(const ModuleDecl* decl,
   EnterModulePath(decl, mod, saved_generate_scope.EnclosingBodies());
   generic_port_interfaces_.push_back(
       std::exchange(pending_generic_port_interfaces_, {}));
-  ElaborateParamPortList(decl, params, mod);
+  ElaborateParamPortList(decl, kAssignments, mod);
   if (decl->decl_kind == ModuleDeclKind::kChecker)
     TakePendingCheckerActuals(decl, mod);
 
-  const InstanceParamAssignments kBodyAssignments{
-      params, RegisteredModuleScope(), RegisteredModule(),
-      RegisteredGenPrefixes()};
   BodyParamAssignmentsGuard body_assignments_guard(
-      decl->has_param_port_list ? nullptr : &kBodyAssignments);
+      decl->has_param_port_list ? nullptr : &kAssignments);
 
   CheckGenerateConstructs(decl);
   AssignGenerateBlockNames(decl);

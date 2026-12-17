@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -274,6 +276,17 @@ bool Lowerer::LowerUnpackedParam(const RtlirParamDecl& p,
   return true;
 }
 
+static Logic4Vec FoldedParamBits(const RtlirParamDecl& p, uint32_t width,
+                                 Arena& arena) {
+  Logic4Vec bits =
+      MakeLogic4VecVal(arena, width, static_cast<uint64_t>(p.resolved_value));
+  const std::size_t kHighWords =
+      std::min<std::size_t>(p.resolved_high_words.size(), bits.nwords - 1);
+  for (std::size_t i = 0; i < kHighWords; ++i)
+    bits.words[i + 1].aval = p.resolved_high_words[i];
+  return bits;
+}
+
 void Lowerer::LowerParam(const RtlirModule& mod, const RtlirParamDecl& p,
                          std::string_view full) {
   if (p.is_unbounded) {
@@ -307,8 +320,7 @@ void Lowerer::LowerParam(const RtlirModule& mod, const RtlirParamDecl& p,
   auto* var = ctx_.CreateVariable(full, width);
   BindParamLayout(p, full, width, ctx_, arena_);
   RecordPackedRange(ParamValueType(p), var, ctx_, arena_);
-  var->value =
-      MakeLogic4VecVal(arena_, width, static_cast<uint64_t>(p.resolved_value));
+  var->value = FoldedParamBits(p, width, arena_);
   var->is_signed = shape.is_signed;
   FillParamValue(p, [this, &mod, &p, full, var, shape] {
     const bool kHeld = HoldStructParamValue(p, full, var, ctx_, arena_);

@@ -6,6 +6,7 @@
 #include "common/arena.h"
 #include "common/source_loc.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/const_eval_internal.h"
 #include "elaborator/dollar_contexts.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_items_internal.h"
@@ -48,6 +49,12 @@ ScopeMap Elaborator::BuildConstantScope(RtlirModule* mod) const {
 
 ScopeMap Elaborator::UnitParamScope() const {
   return WithUnitScopedNames(cu_param_scope_, arena_);
+}
+
+ScopeMap Elaborator::InstantiatingScope() const {
+  const RtlirModule* instantiating = RegisteredModule();
+  return instantiating == nullptr ? UnitParamScope()
+                                  : BuildParamScope(instantiating);
 }
 
 void Elaborator::BindModuleConstants(

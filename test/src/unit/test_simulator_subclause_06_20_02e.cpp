@@ -1,0 +1,320 @@
+#include <gtest/gtest.h>
+
+#include <format>
+#include <string>
+#include <string_view>
+
+#include "fixture_simulator.h"
+
+using namespace delta;
+
+namespace {
+
+constexpr std::string_view kConstants =
+    "parameter logic [7:0] A8 = 8'h12, B8 = 8'h34;\n"
+    "parameter logic [31:0] M = 32'hffff_ffff;\n"
+    "parameter longint L = 64'h1_0000_0005;\n"
+    "parameter U = 40'hff_0000_0005;\n"
+    "parameter logic signed [7:0] N = -1;\n"
+    "parameter logic [95:0] W = 96'h1_0000_0003_0000_0005;\n"
+    "typedef logic [11:0] t12;\n"
+    "parameter t12 T = 12'habc;\n";
+
+constexpr std::string_view kChild =
+    "module c #(parameter logic [95:0] P = 0);\n"
+    "  localparam int H = P[95:64];\n"
+    "endmodule\n";
+
+struct OutsideUse {
+  std::string_view declared;
+  std::string_view shown;
+  std::string_view value;
+};
+
+constexpr OutsideUse kUses[] = {
+    {.declared = "localparam logic [15:0] R = {@A8, @B8};",
+     .shown = "R",
+     .value = "1234"},
+    {.declared = "localparam logic [15:0] R = {2{@B8}};",
+     .shown = "R",
+     .value = "3434"},
+    {.declared = "localparam logic [15:0] R = {8'h0, ~@B8};",
+     .shown = "R",
+     .value = "00cb"},
+    {.declared = "localparam logic [15:0] R = {4'h0, @T};",
+     .shown = "R",
+     .value = "0abc"},
+    {.declared = "localparam bit R = @M > 0;", .shown = "R", .value = "1"},
+    {.declared = "localparam bit R = @N < 0;", .shown = "R", .value = "1"},
+    {.declared = "localparam longint R = @L;",
+     .shown = "R",
+     .value = "0000000100000005"},
+    {.declared = "localparam longint R = @L + 1;",
+     .shown = "R",
+     .value = "0000000100000006"},
+    {.declared = "localparam int R = @L >> 32; logic [R:0] w;",
+     .shown = "$bits(w)",
+     .value = "00000002"},
+    {.declared = "localparam R = @U;", .shown = "R", .value = "ff00000005"},
+    {.declared = "localparam logic [95:0] R = @W;",
+     .shown = "R",
+     .value = "000000010000000300000005"},
+    {.declared = "localparam int R = @W[95:64];",
+     .shown = "R",
+     .value = "00000001"},
+    {.declared = "c #(.P(@W)) u ();", .shown = "u.H", .value = "00000001"},
+    {.declared = "if (@L > 64'hffff_ffff) begin : g\n"
+                 "    localparam int Q = 7;\n"
+                 "  end else begin : g\n"
+                 "    localparam int Q = 8;\n"
+                 "  end",
+     .shown = "g.Q",
+     .value = "00000007"}};
+
+std::string Named(std::string_view written, std::string_view prefix) {
+  std::string named;
+  for (char c : written) {
+    if (c == '@') {
+      named += prefix;
+    } else {
+      named += c;
+    }
+  }
+  return named;
+}
+
+std::string ShownFor(std::string_view before, std::string_view inside,
+                     std::string_view prefix, const OutsideUse& use) {
+  SimFixture f;
+  const std::string kSrc = std::format(
+      "{}{}module top;\n  {}\n  {}\n  initial $display(\"%h\", {});\n"
+      "endmodule\n",
+      kChild, before, inside, Named(use.declared, prefix), use.shown);
+  std::string out = RunCapture(kSrc, f);
+  EXPECT_FALSE(f.has_errors) << kSrc;
+  return out;
+}
+
+TEST(ConstantOfAnotherScope, APackagesConstantKeepsItsSizeAndSign) {
+  const std::string kPackage =
+      std::format("package p;\n{}endpackage\n", kConstants);
+  const std::string kThrough = std::format(
+      "package a;\n{}endpackage\n"
+      "package p;\n  import a::*;\n  export a::*;\n"
+      "  parameter longint Own = L + U;\nendpackage\n",
+      kConstants);
+  for (const OutsideUse& use : kUses) {
+    const std::string kDue = std::string(use.value) + "\n";
+    EXPECT_EQ(ShownFor(kPackage, "", "p::", use), kDue) << use.declared;
+    EXPECT_EQ(ShownFor(kPackage, "import p::*;", "", use), kDue)
+        << use.declared;
+    EXPECT_EQ(ShownFor(kPackage,
+                       "import p::A8, p::B8, p::M, p::L;\n"
+                       "  import p::U, p::N, p::W, p::T;",
+                       "", use),
+              kDue)
+        << use.declared;
+    EXPECT_EQ(ShownFor(kPackage + "import p::*;\n", "", "", use), kDue)
+        << use.declared;
+    EXPECT_EQ(ShownFor(kThrough, "import p::Own;", "a::", use), kDue)
+        << use.declared;
+  }
+}
+
+TEST(ConstantOfAnotherScope, APackagesConstantReadsAnotherPackagesWhole) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(std::format("package a;\n{}endpackage\n"
+                             "package p;\n"
+                             "  import a::*;\n"
+                             "  parameter longint Own = L + a::U;\n"
+                             "  parameter logic [15:0] Both = {{A8, B8}};\n"
+                             "endpackage\n"
+                             "module top;\n"
+                             "  localparam longint R = p::Own;\n"
+                             "  localparam logic [15:0] S = p::Both;\n"
+                             "  initial $display(\"%h %h\", R, S);\n"
+                             "endmodule\n",
+                             kConstants),
+                 f),
+      "000001000000000a 1234\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ConstantOfAnotherScope, TheCompilationUnitsConstantKeepsItsSizeAndSign) {
+  for (const OutsideUse& use : kUses) {
+    const std::string kDue = std::string(use.value) + "\n";
+    EXPECT_EQ(ShownFor(kConstants, "", "", use), kDue) << use.declared;
+    EXPECT_EQ(ShownFor(kConstants, "", "$unit::", use), kDue) << use.declared;
+    EXPECT_EQ(ShownFor("", kConstants, "", use), kDue) << use.declared;
+  }
+}
+
+TEST(ConstantOfAnotherScope, ANameOfTheReadersOwnKeepsItsOwnSize) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p; parameter logic [3:0] i = 2; endpackage\n"
+                       "module top;\n"
+                       "  import p::*;\n"
+                       "  function automatic int f();\n"
+                       "    int i = 2;\n"
+                       "    return ~i;\n"
+                       "  endfunction\n"
+                       "  localparam int R = f();\n"
+                       "  if (1) begin : g\n"
+                       "    localparam logic [7:0] i = 2;\n"
+                       "    localparam logic [15:0] S = {8'h0, ~i};\n"
+                       "    initial $display(\"%0d %h\", R, S);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "-3 00fd\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ConstantOfAnotherScope, AnEnumerationConstantOfTheSameValueHidesIt) {
+  constexpr std::string_view kShow =
+      "localparam logic [15:0] S = {8'h0, ~L};\n"
+      "  initial $display(\"%h\", S);\n";
+  const std::string kTypedef =
+      std::format("typedef enum int {{A, B, C, L}} e_t;\n  {}", kShow);
+  const std::string kVariable =
+      std::format("enum int {{A, B, C, L}} e;\n  {}", kShow);
+  const std::string kBlock =
+      std::format("if (1) begin : g\n  {}  end\n", kVariable);
+  const std::string kInstance =
+      "enum int {A, B, C, L} e;\n  c #({8'h0, ~L}) u ();\n";
+  for (std::string_view outer :
+       {"parameter logic [3:0] L = 3;\nmodule top;\n",
+        "package p; parameter logic [3:0] L = 3; endpackage\n"
+        "module top;\n  import p::*;\n"}) {
+    for (std::string_view body :
+         {std::string_view(kTypedef), std::string_view(kVariable),
+          std::string_view(kBlock), std::string_view(kInstance)}) {
+      SCOPED_TRACE(std::format("{}  {}", outer, body));
+      SimFixture f;
+      EXPECT_EQ(RunCapture(std::format("module c #(logic [15:0] S = 0);\n"
+                                       "  initial $display(\"%h\", S);\n"
+                                       "endmodule\n"
+                                       "{}  {}endmodule\n",
+                                       outer, body),
+                           f),
+                "fffc\n");
+      EXPECT_FALSE(f.has_errors);
+    }
+  }
+}
+
+TEST(ConstantOfAnotherScope, ItsUnknownBitsReadAsZeroAtItsOwnSize) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  parameter logic [3:0] L = 4'b1x1x;\n"
+                       "  parameter logic [67:0] W = {4'b1x1x, 64'h5};\n"
+                       "endpackage\n"
+                       "module top;\n"
+                       "  import p::*;\n"
+                       "  localparam bit [15:0] S = {8'h0, L, p::L};\n"
+                       "  localparam bit [67:0] Z = W;\n"
+                       "  initial $display(\"%h %h\", S, Z);\n"
+                       "endmodule\n",
+                       f),
+            "00aa a0000000000000005\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ConstantOfAnotherScope, ASpecializationReadsItsOwnUnknownBitsAsZero) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("class C #(parameter logic [3:0] P = 4'b1x1x);\n"
+                       "  localparam bit [3:0] B = P;\n"
+                       "endclass\n"
+                       "module top;\n"
+                       "  logic [C#(4'bz1z1)::B:0] v;\n"
+                       "  logic [C#()::B:0] w;\n"
+                       "  initial $display(\"%0d %0d\", $bits(v), $bits(w));\n"
+                       "endmodule\n",
+                       f),
+            "6 11\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ConstantOfAnotherScope, APackedArrayOfASignedTypeIsUnsigned) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  typedef logic signed [7:0] sb;\n"
+                       "  parameter sb B = '1;\n"
+                       "  parameter sb [1:0] W = '1;\n"
+                       "endpackage\n"
+                       "module top;\n"
+                       "  localparam int QB = p::B;\n"
+                       "  localparam int QW = p::W;\n"
+                       "  initial $display(\"%0d %0d\", QB, QW);\n"
+                       "endmodule\n",
+                       f),
+            "-1 65535\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+std::string ChainOfConstants(int length, std::string_view step) {
+  std::string chain = "parameter A0 = 1;\n";
+  for (int i = 1; i <= length; ++i) {
+    chain += std::format("parameter A{} = ", i);
+    for (char c : step) {
+      if (c == '@') {
+        chain += std::format("A{}", i - 1);
+      } else {
+        chain += c;
+      }
+    }
+    chain += ";\n";
+  }
+  return std::format(
+      "package p;\n{0}endpackage\n"
+      "module top;\n"
+      "  localparam int Q = p::A{1};\n"
+      "  initial $display(\"%0d\", Q);\n"
+      "endmodule\n",
+      chain, length);
+}
+
+TEST(ConstantOfAnotherScope, AChainOfConstantsKeepsItsValue) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(ChainOfConstants(300, "@ + 1"), f), "301\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ConstantOfAnotherScope, AChainNamingEachConstantThriceIsFoldedOnce) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(ChainOfConstants(40, "@ + @ - @ + 1"), f), "41\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ConstantOfAnotherScope, ItsUnknownBitsReadAsZeroThroughATypeParameter) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  parameter logic [67:0] L = {4'b1x1x, 64'h5};\n"
+                 "endpackage\n"
+                 "module c #(parameter type T = logic [67:0],\n"
+                 "           parameter T W = 0);\n"
+                 "  initial $display(\"%h\", W);\n"
+                 "endmodule\n"
+                 "module top; c #(.T(bit [67:0]), .W(p::L)) u(); endmodule\n",
+                 f),
+      "a0000000000000005\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ConstantOfAnotherScope, AWideSumOfItInTwoStatesKeepsEveryBit) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  parameter logic [67:0] L = {4'b1010, 64'h5};\n"
+                       "endpackage\n"
+                       "module top;\n"
+                       "  localparam bit [67:0] Z = p::L + 1;\n"
+                       "  initial $display(\"%h\", Z);\n"
+                       "endmodule\n",
+                       f),
+            "a0000000000000006\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+}  // namespace

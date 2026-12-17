@@ -46,29 +46,18 @@ static DataType RecordedType(const UnitParamSource& source) {
   return real;
 }
 
-static bool ReadsNeedTheDeclaredType(const DataType& type,
-                                     const std::vector<Expr*>& dims) {
-  switch (type.kind) {
-    case DataTypeKind::kNamed:
-    case DataTypeKind::kStruct:
-    case DataTypeKind::kUnion:
-    case DataTypeKind::kReal:
-    case DataTypeKind::kShortreal:
-    case DataTypeKind::kRealtime:
-    case DataTypeKind::kString:
-      return true;
-    default:
-      return !dims.empty() || type.packed_dim_left != nullptr;
-  }
-}
-
 void RegisterUnitParamValue(const UnitParamSource& source) {
-  DataType type = RecordedType(source);
-  if (!ReadsNeedTheDeclaredType(type, source.dims)) return;
   InstalledParams().declared[UnitKey(source.scope, source.name)] =
-      UnitParamValue{source.value, std::move(type),
+      UnitParamValue{source.value, RecordedType(source),
                      source.dims.empty() ? nullptr : &source.dims,
                      source.values, source.scope};
+}
+
+void ForgetFoldedUnitParams() {
+  for (auto& [kKey, param] : InstalledParams().declared) {
+    param.folded.reset();
+    param.folded_in_two_states.reset();
+  }
 }
 
 void RecordUnitParamImport(std::string_view importer, const ImportItem& item) {

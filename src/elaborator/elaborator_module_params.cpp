@@ -518,14 +518,11 @@ void Elaborator::BindTypeParamPort(const ModuleDecl& decl, std::size_t i,
 }
 
 void Elaborator::ElaborateParamPortList(const ModuleDecl* decl,
-                                        const ParamList& params,
+                                        const InstanceParamAssignments& assigns,
                                         RtlirModule* mod) {
   TypeParamValueCtx tp_ctx{typedefs_, class_names_, diag_};
   const auto kWrittenTypes = std::exchange(pending_type_param_types_, {});
   const TypeShapeTables kShapeTables{typedefs_, td_array_dims_, class_names_};
-  const InstanceParamAssignments kAssigns{params, RegisteredModuleScope(),
-                                          RegisteredModule(),
-                                          RegisteredGenPrefixes()};
   for (size_t i = 0; i < decl->params.size(); ++i) {
     const auto& [kPname, kPval] = decl->params[i];
     bool has_param_type = i < decl->param_types.size() &&
@@ -544,13 +541,13 @@ void Elaborator::ElaborateParamPortList(const ModuleDecl* decl,
     const DataType* param_type =
         has_param_type ? &decl->param_types[i] : nullptr;
     const bool kUnpacked = decl->param_port_unpacked_dims.count(kPname) != 0;
-    ApplyParamOverride(pd, kAssigns, kPname, typedefs_, arena_);
+    ApplyParamOverride(pd, assigns, kPname, typedefs_, arena_);
     CheckOverridePattern(pd, scope, {typedefs_, td_array_dims_},
                          {aggregate_typedef_names_, diag_});
-    DeclareTypeParamPortEnums(*decl, i, pd, params, mod);
-    ReportInstanceOverrideType(pd, kAssigns, {kShapeTables, scope, unit_},
+    DeclareTypeParamPortEnums(*decl, i, pd, assigns.params, mod);
+    ReportInstanceOverrideType(pd, assigns, {kShapeTables, scope, unit_},
                                diag_);
-    CheckDollarOverride(kAssigns, {kPname, nullptr, param_type, kUnpacked},
+    CheckDollarOverride(assigns, {kPname, nullptr, param_type, kUnpacked},
                         kShapeTables, diag_);
     if (!pd.is_resolved && !pd.from_override && kPval) {
       bool refers_to_unbounded = kPval->kind == ExprKind::kIdentifier &&
