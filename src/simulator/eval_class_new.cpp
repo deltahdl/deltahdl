@@ -29,6 +29,7 @@
 #include "simulator/eval_class_sync.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/evaluation.h"
+#include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/sim_context_types.h"
 #include "simulator/statement_assign.h"
@@ -216,6 +217,25 @@ static bool TryInitClassArrayPattern(const ClassTypeInfo::PropertyInfo& prop,
   return InitClassArrayAggregate(ref, prop.init_expr, c.ctx, c.arena);
 }
 
+static Logic4Vec UninitializedPropertyValue(
+    const ClassTypeInfo::PropertyInfo& prop, Construction& c) {
+  const uint32_t kWidth = BoundPropertyWidth(prop, c);
+  return prop.is_4state ? MakeAllX(c.arena, kWidth)
+                        : MakeLogic4VecVal(c.arena, kWidth, 0);
+}
+
+static bool TryInitClassAssocProperty(const ClassTypeInfo* info,
+                                      const ClassTypeInfo::PropertyInfo& prop,
+                                      Construction& c) {
+  if (prop.init_expr == nullptr) return false;
+  AssocArrayObject* aa = ClassAssocProperty(c.obj, info, prop.name, c.ctx);
+  if (aa == nullptr) return false;
+  InitAssocFromDeclInit(prop.init_expr, aa, c.ctx, c.arena);
+  StoreClassPropertyDefault(info, prop, UninitializedPropertyValue(prop, c),
+                            c.obj, c.arena);
+  return true;
+}
+
 static void InitClassPropertyDefault(
     const ClassTypeInfo* info, const ClassTypeInfo::PropertyInfo& declared,
     Construction& c) {
@@ -230,6 +250,7 @@ static void InitClassPropertyDefault(
       InitClassQueueProperty(obj, info, prop.name, prop.init_expr, ctx)) {
     return;
   }
+  if (TryInitClassAssocProperty(info, prop, c)) return;
   if (TryInitClassSyncProperty(obj, info, prop.name, prop.init_expr, ctx))
     return;
   Logic4Vec val;
@@ -249,9 +270,7 @@ static void InitClassPropertyDefault(
             EvalExpr(prop.init_expr, ctx, arena, context_width), ctx),
         arena);
   } else if (!TryStructPropertyDefault(prop, ctx, arena, val)) {
-    val = prop.is_4state
-              ? MakeAllX(arena, BoundPropertyWidth(prop, c))
-              : MakeLogic4VecVal(arena, BoundPropertyWidth(prop, c), 0);
+    val = UninitializedPropertyValue(prop, c);
   }
   StoreClassPropertyDefault(info, prop, val, obj, arena);
 }

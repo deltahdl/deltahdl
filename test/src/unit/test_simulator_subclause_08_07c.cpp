@@ -105,4 +105,58 @@ TEST(ScopeVariableNewSim, ProcedureConstructsTheSpecialization) {
       "7 7 23\n24 5 7 32\n");
 }
 
+TEST(ClassConstructorSim, AnAssociativePropertyTakesItsInitializerFirst) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  typedef int smap_t [string];\n"
+          "  typedef int si_t [string];\n"
+          "  class B;\n"
+          "    int bp [string] = '{\"b\": 7};\n"
+          "  endclass\n"
+          "  class C extends B;\n"
+          "    int p [string] = '{\"a\": 1, \"b\": 2};\n"
+          "    int pi [int] = '{3: 30, 4: 40};\n"
+          "    int pw [*] = '{5: 50};\n"
+          "    smap_t pt = '{\"a\": 1};\n"
+          "    smap_t py = smap_t'{\"c\": 3};\n"
+          "    int pq [string][$] = '{\"a\": '{1, 2}};\n"
+          "    int pf [string][2] = '{\"a\": '{3, 4}};\n"
+          "    int af [int][2] = '{3: '{1, 2}};\n"
+          "    int ai [int][string] = '{1: '{\"k\": 4}, default: si_t'{\"z\": "
+          "9}};\n"
+          "    static int sp [string] = '{\"s\": 5};\n"
+          "    function new(); p[\"c\"] = 3; endfunction\n"
+          "  endclass\n"
+          "  class D extends C;\n"
+          "    int dp [int] = '{1: 11};\n"
+          "  endclass\n"
+          "  C h, g;\n"
+          "  D d;\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d\", C::sp.num(), C::sp[\"s\"]);\n"
+          "    h = new; d = new;\n"
+          "    $display(\"%0d %0d %0d %0d\", h.p.num(), h.p[\"a\"], "
+          "h.p[\"b\"], h.p[\"c\"]);\n"
+          "    $display(\"%0d %0d %0d %0d\", h.pi.num(), h.pi[4], h.pw.num(), "
+          "h.pw[5]);\n"
+          "    $display(\"%0d %0d %0d %0d\", h.pt.num(), h.pt[\"a\"], "
+          "h.py.num(), h.py[\"c\"]);\n"
+          "    $display(\"%0d %0d %0d %0d\", h.pq[\"a\"].size(), "
+          "h.pq[\"a\"][1], h.pf[\"a\"][1], h.af[3][1]);\n"
+          "    $display(\"%0d %0d %0d %0d\", h.ai.num(), h.ai[1][\"k\"], "
+          "h.ai[6][\"z\"], h.ai[1].num());\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", d.dp[1], d.p[\"b\"], "
+          "d.bp[\"b\"], h.bp.num(), h.sp[\"s\"]);\n"
+          "    h.p[\"a\"] = 99; g = new;\n"
+          "    $display(\"%0d %0d %0d\", g.p[\"a\"], g.p.num(), h.p[\"a\"]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "1 5\n3 1 2 3\n2 40 1 50\n1 1 1 3\n2 2 4 2\n1 4 9 1\n11 2 7 1 5\n"
+      "1 3 99\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
