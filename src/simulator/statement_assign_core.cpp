@@ -19,6 +19,7 @@
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
+#include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_assoc_class_handles.h"
 #include "simulator/eval_call_result.h"
 #include "simulator/eval_class_array.h"
@@ -562,6 +563,7 @@ static bool TryArrayObjectAssign(const Stmt* stmt, SimContext& ctx,
   return TryClassArrayWholeAssign(stmt, ctx, arena) ||
          TryClassArrayElementNewAssign(stmt, ctx, arena) ||
          TryAssocElementNewAssign(stmt, ctx, arena) ||
+         TryElementQueueArrayAssign(stmt, ctx, arena) ||
          TryQueueBlockingAssign(stmt, ctx, arena);
 }
 

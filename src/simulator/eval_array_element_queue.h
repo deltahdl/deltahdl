@@ -52,6 +52,9 @@ std::vector<QueueObject*> ConcatElementQueues(const QueueObject& leaf,
 bool TryElementQueueSubarrayAssign(const Stmt* stmt, SimContext& ctx,
                                    Arena& arena);
 
+bool TryElementQueueArrayAssign(const Stmt* stmt, SimContext& ctx,
+                                Arena& arena);
+
 bool TryCopyElementQueueToArray(const Stmt* stmt, const ArrayInfo& dst,
                                 SimContext& ctx, Arena& arena);
 

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "fixture_simulator.h"
+#include "helpers_reported_error.h"
 
 using namespace delta;
 
@@ -190,6 +191,107 @@ TEST(ArrayOperationSimulation, ElementsOfASignedUnpackedArrayReadSigned) {
             "-1\n"
             "-1\n"
             "15\n");
+}
+
+TEST(ArrayOperationSimulation, ASliceOfAnArrayOfQueuesIsReadWhole) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int q1 [$] = '{1, 2};\n"
+          "  int q2 [$] = '{3};\n"
+          "  int a [3][$] = {q1, q2, q1};\n"
+          "  int ad [3:1][$] = {q2, q1, q2};\n"
+          "  int x [2][2][$] = {a[0:1], a[1:2]};\n"
+          "  int m [3][2][$] = {a[0:1], a[1:2], a[0:1]};\n"
+          "  int y [2][2][$];\n"
+          "  int qq [$][$];\n"
+          "  int dd [][];\n"
+          "  int s [2][$];\n"
+          "  int t2 [2][$];\n"
+          "  int i = 1;\n"
+          "  initial begin\n"
+          "    $display(\"%0d %0d %0d\", x[0][1][0], x[1][1][1], "
+          "x[1][0].size());\n"
+          "    qq = {a[1:2], q2};\n"
+          "    $display(\"%0d %0d %0d\", qq.size(), qq[1][1], qq[2][0]);\n"
+          "    qq = a[1:2];\n"
+          "    dd = a[i+:2];\n"
+          "    $display(\"%0d %0d %0d %0d\", qq.size(), qq[1][1], dd.size(),\n"
+          "             dd[0][0]);\n"
+          "    s = a[0:1];\n"
+          "    t2 = ad[2:1];\n"
+          "    $display(\"%0d %0d %0d %0d\", s[1][0], s[0].size(), t2[0][1],\n"
+          "             t2[1][0]);\n"
+          "    s = x[1];\n"
+          "    qq = x[0];\n"
+          "    $display(\"%0d %0d %0d %0d\", s[0][0], s[1].size(), qq.size(),\n"
+          "             qq[1][0]);\n"
+          "    qq = {q2, q1, q1};\n"
+          "    qq = qq[1:2];\n"
+          "    s = qq[0:1];\n"
+          "    $display(\"%0d %0d %0d\", qq.size(), qq[1][1], s[1][1]);\n"
+          "    y = m[1:2];\n"
+          "    $display(\"%0d %0d %0d\", y[0][1][1], y[1][1][0], "
+          "y[1][0].size());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "3 2 1\n3 2 3\n2 2 2 3\n3 2 2 3\n3 2 2 3\n2 2 2\n2 3 2\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayOperationSimulation, ASliceOfAnArrayOfQueuesIsWrittenWhole) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  int q1 [$] = '{1, 2};\n"
+          "  int q2 [$] = '{3};\n"
+          "  int a [3][$] = {q1, q2, q1};\n"
+          "  int s [2][$] = {q2, q2};\n"
+          "  int x [2][3][$];\n"
+          "  int qq [$][$] = {q1, q2};\n"
+          "  initial begin\n"
+          "    a[1:2] = s;\n"
+          "    $display(\"%0d %0d %0d\", a[1][0], a[2].size(), a[0][1]);\n"
+          "    a[1:2] = a[0:1];\n"
+          "    $display(\"%0d %0d %0d\", a[1][1], a[2][0], a[2].size());\n"
+          "    a[0:1] = {q2, q1};\n"
+          "    a[1:2] = '{'{4}, '{5, 9}};\n"
+          "    $display(\"%0d %0d %0d\", a[0][0], a[1][0], a[2][1]);\n"
+          "    x[1][1:2] = s;\n"
+          "    $display(\"%0d %0d %0d\", x[1][2][0], x[1][1].size(),\n"
+          "             x[1][0].size());\n"
+          "    x[0][0:1] = qq;\n"
+          "    x[1] = a;\n"
+          "    $display(\"%0d %0d %0d %0d\", x[0][0][1], x[0][1][0], "
+          "x[1][2][1],\n"
+          "             x[1][0][0]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "3 1 2\n2 3 1\n3 4 9\n3 1 0\n2 3 9 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayOperationSimulation,
+     AQueueSliceOfTheWrongSizeLeavesAFixedArrayOfQueuesAndIsReported) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int q1 [$] = '{1, 2};\n"
+                       "  int qq [$][$] = {q1, q1, q1};\n"
+                       "  int s [2][$];\n"
+                       "  initial begin\n"
+                       "    s = qq[0:2];\n"
+                       "    $display(\"%0d %0d\", s[0].size(), s[1].size());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "0 0\n");
+  EXPECT_TRUE(ReportedError(
+      f.diag.Diagnostics(),
+      "array size mismatch in assignment to fixed-size array", 6, "7.6"));
 }
 
 }  // namespace
