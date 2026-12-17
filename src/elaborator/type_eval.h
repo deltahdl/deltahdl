@@ -122,6 +122,11 @@ std::string_view ImportedTypeSource(const std::vector<ModuleItem*>& items,
 
 DataType InUnitScope(const DataType& type, const CompilationUnit& unit);
 
+DataType InPackageScopeAt(const DataType& type, const PackageDecl& package,
+                          std::size_t end, const CompilationUnit& unit);
+
+DataType EnumBaseType(const DataType& enumeration);
+
 DataType InClassScope(const DataType& type, const ClassDecl& cls);
 
 DataType InClassScope(const DataType& type, const ClassDecl& cls,

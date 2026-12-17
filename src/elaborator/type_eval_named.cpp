@@ -129,6 +129,28 @@ DataType InUnitScope(const DataType& type, const CompilationUnit& unit) {
   return scoped;
 }
 
+DataType InPackageScopeAt(const DataType& type, const PackageDecl& package,
+                          std::size_t end, const CompilationUnit& unit) {
+  DataType scoped = InPackageScope(type, package);
+  if (IsBareTypeName(scoped))
+    scoped.scope_name =
+        ImportedTypeSource(package.items, end, type.type_name, unit);
+  return scoped;
+}
+
+DataType EnumBaseType(const DataType& enumeration) {
+  DataType base;
+  if (!enumeration.enum_base_name.empty()) {
+    base.kind = DataTypeKind::kNamed;
+    base.type_name = enumeration.enum_base_name;
+  } else if (enumeration.enum_base_kind == DataTypeKind::kImplicit) {
+    base.kind = DataTypeKind::kInt;
+  } else {
+    base.kind = enumeration.enum_base_kind;
+  }
+  return base;
+}
+
 DataType InClassScope(const DataType& type, const ClassDecl& cls,
                       std::string_view scope) {
   DataType scoped = type;

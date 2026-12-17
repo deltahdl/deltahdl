@@ -262,4 +262,167 @@ TEST(ConstantChainsInRanges, ANestedClassReadsItsContainingClasssConstant) {
       "endmodule\n");
 }
 
+TEST(EnumerationConstantsInRanges,
+     AModuleConstantHoldingXIsReportedInEveryBound) {
+  ExpectEachMarkedBoundReported(
+      "module m;\n"
+      "  localparam logic [3:0] PX = 4'b00z1;\n"
+      "  typedef enum logic [3:0] {MA = 4'b001x, MB = 4'b0001} me;\n"
+      "  enum integer {IA = 'x, IB = 1} iv;\n"
+      "  typedef enum logic [3:0] {NA = PX, NB = 4'b0010} ne;\n"
+      "  typedef enum logic [3:0] {EA = 4'b0x00, EB = EA | 4'b0001} ee;\n"
+      "  parameter enum logic [3:0] {QA = 4'b01x0, QB = 4'b0011} Q = QB;\n"
+      "  logic a1 [MA:0]; // unpacked x\n"
+      "  logic [MA:0] b1; // packed x\n"
+      "  logic a2 [IA:0]; // unpacked x\n"
+      "  logic [IA:0] b2; // packed x\n"
+      "  logic a3 [NA:0]; // unpacked x\n"
+      "  logic [NA:0] b3; // packed x\n"
+      "  logic a4 [EB:0]; // unpacked x\n"
+      "  logic [EB:0] b4; // packed x\n"
+      "  logic a5 [QA:0]; // unpacked x\n"
+      "  logic [QA:0] b5; // packed x\n"
+      "  logic k1 [MB:0];\n"
+      "  logic [MB:0] k2;\n"
+      "  logic k3 [IB:0];\n"
+      "  logic [NB:0] k4;\n"
+      "  logic k5 [Q:0];\n"
+      "  logic [Q:0] k6;\n"
+      "endmodule\n");
+}
+
+TEST(EnumerationConstantsInRanges,
+     AGenerateBlockConstantIsTheInnermostOfItsName) {
+  ExpectEachMarkedBoundReported(
+      "module m;\n"
+      "  localparam logic [3:0] SA = 4'b0001;\n"
+      "  typedef enum logic [3:0] {SB = 4'b0z00, SC = 4'b0011} se;\n"
+      "  if (1) begin : g\n"
+      "    typedef enum logic [3:0] {GA = 4'b00x0, GB = 4'b0011} ge;\n"
+      "    typedef enum logic [3:0] {SA = 4'b0x01, SD = 4'b0010} he;\n"
+      "    localparam logic [3:0] SB = 4'b0010;\n"
+      "    logic a1 [GA:0]; // unpacked x\n"
+      "    logic [GA:0] b1; // packed x\n"
+      "    logic a2 [SA:0]; // unpacked x\n"
+      "    logic [SA:0] b2; // packed x\n"
+      "    logic k1 [GB:0];\n"
+      "    logic [SB:0] k2;\n"
+      "    logic k3 [SB:0];\n"
+      "  end\n"
+      "  logic k4 [SA:0];\n"
+      "  logic [SA:0] k5;\n"
+      "  logic a3 [SB:0]; // unpacked x\n"
+      "  logic [SB:0] b3; // packed x\n"
+      "endmodule\n");
+}
+
+TEST(EnumerationConstantsInRanges, APackageConstantIsJudgedHoweverItIsReached) {
+  ExpectEachMarkedBoundReported(
+      "package p;\n"
+      "  typedef enum logic [3:0] {PA = 4'b001x, PB = 4'b0001} pe;\n"
+      "  localparam logic [3:0] PP = PA;\n"
+      "endpackage\n"
+      "package q;\n"
+      "  import p::*;\n"
+      "  export p::*;\n"
+      "  localparam logic [3:0] QP = PA;\n"
+      "endpackage\n"
+      "module n;\n"
+      "  import p::PA;\n"
+      "  logic a5 [PA:0]; // unpacked x\n"
+      "  logic [PA:0] b5; // packed x\n"
+      "endmodule\n"
+      "module m;\n"
+      "  import q::*;\n"
+      "  n u();\n"
+      "  logic a1 [p::PA:0]; // unpacked x\n"
+      "  logic [p::PA:0] b1; // packed x\n"
+      "  logic a2 [p::PP:0]; // unpacked x\n"
+      "  logic [p::PP:0] b2; // packed x\n"
+      "  logic a3 [q::QP:0]; // unpacked x\n"
+      "  logic [q::QP:0] b3; // packed x\n"
+      "  logic a4 [PA:0]; // unpacked x\n"
+      "  logic [PA:0] b4; // packed x\n"
+      "  logic k1 [p::PB:0];\n"
+      "  logic [p::PB:0] k2;\n"
+      "endmodule\n");
+}
+
+TEST(EnumerationConstantsInRanges, ACompilationUnitConstantIsJudged) {
+  ExpectEachMarkedBoundReported(
+      "typedef enum logic [3:0] {UA = 4'bz000, UB = 4'b0001} ue;\n"
+      "localparam logic [3:0] UP = UA;\n"
+      "module m;\n"
+      "  logic a1 [UA:0]; // unpacked x\n"
+      "  logic [UA:0] b1; // packed x\n"
+      "  logic a2 [$unit::UA:0]; // unpacked x\n"
+      "  logic [$unit::UA:0] b2; // packed x\n"
+      "  logic a3 [UP:0]; // unpacked x\n"
+      "  logic [UP:0] b3; // packed x\n"
+      "  logic k1 [UB:0];\n"
+      "  logic [UB:0] k2;\n"
+      "endmodule\n");
+}
+
+TEST(EnumerationConstantsInRanges, AClassConstantIsJudgedHoweverItIsReached) {
+  ExpectEachMarkedBoundReported(
+      "class C;\n"
+      "  typedef enum logic [3:0] {CA = 4'b0x01, CB = 4'b0010} ce;\n"
+      "  localparam logic [3:0] CP = CA;\n"
+      "endclass\n"
+      "class O;\n"
+      "  typedef enum logic [3:0] {OA = 4'b000x, OB = 4'b0011} oe;\n"
+      "  localparam logic [3:0] OP = OA;\n"
+      "  class I;\n"
+      "    localparam logic [3:0] IP = OP;\n"
+      "  endclass\n"
+      "endclass\n"
+      "module m;\n"
+      "  class K;\n"
+      "    typedef enum logic [3:0] {KA = 4'bx000, KB = 4'b0001} ke;\n"
+      "    localparam logic [3:0] KP = KA;\n"
+      "  endclass\n"
+      "  logic a1 [C::CA:0]; // unpacked x\n"
+      "  logic [C::CA:0] b1; // packed x\n"
+      "  logic a2 [C::CP:0]; // unpacked x\n"
+      "  logic [C::CP:0] b2; // packed x\n"
+      "  logic a3 [O::I::IP:0]; // unpacked x\n"
+      "  logic [O::I::IP:0] b3; // packed x\n"
+      "  logic a4 [K::KA:0]; // unpacked x\n"
+      "  logic [K::KA:0] b4; // packed x\n"
+      "  logic a5 [K::KP:0]; // unpacked x\n"
+      "  logic [K::KP:0] b5; // packed x\n"
+      "  logic k1 [C::CB:0];\n"
+      "  logic [O::OB:0] k2;\n"
+      "  logic k3 [K::KB:0];\n"
+      "endmodule\n");
+}
+
+TEST(EnumerationConstantsInRanges, ItsBaseTypeIsTheOneItsOwnScopeNames) {
+  ExpectEachMarkedBoundReported(
+      "package p;\n"
+      "  typedef logic [3:0] t;\n"
+      "  typedef enum t {PA = 4'b0x10, PB = 4'b0001} pe;\n"
+      "endpackage\n"
+      "typedef logic [3:0] u;\n"
+      "typedef enum u {UA = 4'b00x1, UB = 4'b0001} ue;\n"
+      "class C;\n"
+      "  typedef logic [3:0] w;\n"
+      "  typedef enum w {CA = 4'bz100, CB = 4'b0001} ce;\n"
+      "endclass\n"
+      "module m;\n"
+      "  typedef bit [3:0] t;\n"
+      "  typedef bit [3:0] u;\n"
+      "  typedef bit [3:0] w;\n"
+      "  logic a1 [p::PA:0]; // unpacked x\n"
+      "  logic [p::PA:0] b1; // packed x\n"
+      "  logic a2 [UA:0]; // unpacked x\n"
+      "  logic [UA:0] b2; // packed x\n"
+      "  logic a3 [C::CA:0]; // unpacked x\n"
+      "  logic [C::CA:0] b3; // packed x\n"
+      "  logic k1 [p::PB:0];\n"
+      "  logic [UB:0] k2;\n"
+      "endmodule\n");
+}
+
 }  // namespace

@@ -14,6 +14,8 @@ struct RtlirEnumMember {
   const Expr* xz_value = nullptr;
   const DataType* enumeration = nullptr;
   std::string_view gen_block_prefix = {};
+  const Expr* written = nullptr;
+  bool holds_xz = false;
 };
 
 }  // namespace delta

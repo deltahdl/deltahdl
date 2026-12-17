@@ -157,6 +157,11 @@ static void RegisterOneClassParams(ClassParamRegistration& reg) {
 
 static void BindClassEnumConstants(ClassParamRegistration& reg) {
   const EnumTypeVisitor kBind = [&reg](std::string_view, const DataType& type) {
+    const DataType kBase = InOuterScopes(
+        InClassScope(EnumBaseType(type), *reg.cls, reg.type_scope), reg);
+    const bool kFourStates = Is4stateType(
+        kBase,
+        reg.typedefs != nullptr ? *reg.typedefs : RegisteredTypedefsOrNone());
     for (const auto& m :
          FoldEnumMembers(type.enum_members, reg.values, reg.arena)) {
       BindDeclaredConstant(reg.values, m.name, m.value);
@@ -165,6 +170,12 @@ static void BindClassEnumConstants(ClassParamRegistration& reg) {
           *reg.arena.Create<std::string>(std::string(reg.key_prefix) + "." +
                                          std::string(m.name)),
           m.value);
+      RegisterUnitEnumConstant({.scope = reg.key_prefix,
+                                .name = m.name,
+                                .written = m.written,
+                                .holds_four_states = kFourStates,
+                                .module = reg.module,
+                                .module_scopes = reg.scopes});
     }
   };
   ForEachEnumTypeOfClass(*reg.cls, kBind);

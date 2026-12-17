@@ -387,12 +387,16 @@ static bool HasPredefinedWidth(DataTypeKind kind) {
   }
 }
 
+NamesXzConstant Elaborator::ModuleNamesXz(const RtlirModule& mod) const {
+  return [this, &mod](const Expr* e) {
+    return ModuleConstantHoldsXZ(e, mod, gen_prefix_scopes_);
+  };
+}
+
 void Elaborator::ValidateUnpackedDimRange(const std::vector<Expr*>& dims,
                                           SourceLoc loc,
                                           const RtlirModule* mod) {
-  const auto kNamesXzConstant = [&](const Expr* e) {
-    return ModuleConstantHoldsXZ(e, *mod, gen_prefix_scopes_);
-  };
+  const NamesXzConstant kNamesXzConstant = ModuleNamesXz(*mod);
   for (const auto* dim : dims) {
     if (ValueReachesXZ(dim, kNamesXzConstant)) {
       diag_.Error(loc, "unpacked dimension range shall not contain x or z",

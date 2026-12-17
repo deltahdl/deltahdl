@@ -27,6 +27,7 @@ struct UnitParamValue {
   bool holds_four_states = false;
   const RtlirModule* module = nullptr;
   GenBlockPrefixes module_scopes;
+  bool is_enum_constant = false;
   mutable std::optional<ConstVal> folded = {};
   mutable std::optional<ConstVal> folded_in_two_states = {};
   mutable std::optional<bool> holds_xz = {};
@@ -84,6 +85,17 @@ struct UnitParamSource {
 };
 
 void RegisterUnitParamValue(const UnitParamSource& source);
+
+struct UnitEnumConstantSource {
+  std::string_view scope;
+  std::string_view name;
+  const Expr* written = nullptr;
+  bool holds_four_states = false;
+  const RtlirModule* module = nullptr;
+  const GenBlockPrefixes* module_scopes = nullptr;
+};
+
+void RegisterUnitEnumConstant(const UnitEnumConstantSource& source);
 
 void ForgetFoldedUnitParams();
 

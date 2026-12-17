@@ -188,6 +188,8 @@ std::vector<RtlirEnumMember> FoldEnumMembers(
     }
     const size_t kFirstEmitted = folder.members.size();
     folder.EmitDeclared(member);
+    for (size_t i = kFirstEmitted; i < folder.members.size(); ++i)
+      folder.members[i].written = member.value;
     if (ExprContainsXZ(member.value) && !member.range_start) {
       folder.members.back().xz_value = member.value;
       continue;
@@ -221,8 +223,10 @@ std::vector<RtlirEnumMember> BindEnumConstantsOfItem(const ModuleItem* item,
                                                      Arena& arena) {
   std::vector<RtlirEnumMember> bound;
   ForEachEnumTypeOfItem(item, [&](std::string_view, const DataType& type) {
-    for (const auto& m : FoldEnumMembers(type.enum_members, scope, arena)) {
+    for (RtlirEnumMember& m :
+         FoldEnumMembers(type.enum_members, scope, arena)) {
       BindDeclaredConstant(scope, m.name, m.value);
+      m.enumeration = &type;
       bound.push_back(m);
     }
   });

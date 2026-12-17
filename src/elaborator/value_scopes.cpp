@@ -70,7 +70,11 @@ void DeclareBodyParameter(const ModuleItem& param, NameScope& scope) {
 
 void DeclareEnumConstants(const DataType& type, NameScope& scope) {
   for (const EnumMember& constant : type.enum_members) {
-    scope.names.emplace(constant.name, DataSymbol(type, 0, scope));
+    const auto [kAt, kAdded] =
+        scope.names.emplace(constant.name, DataSymbol(type, 0, scope));
+    if (!kAdded) continue;
+    kAt->second.constant = ConstantKind::kEnumConstant;
+    kAt->second.constant_value = constant.value;
   }
 }
 

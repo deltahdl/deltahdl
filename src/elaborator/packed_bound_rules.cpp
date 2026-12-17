@@ -307,11 +307,12 @@ class PackedBoundWalk : public ClassSpecializationWalk {
   void FollowConstant(const ValueSymbol& constant, std::string_view name,
                       JudgeValue judge, ConstantDependences& known,
                       Dependence& into) {
-    if (constant.where == module_) {
+    const bool kOverridable = constant.constant == ConstantKind::kParameter;
+    if (kOverridable && constant.where == module_) {
       into.on.push_back(name);
       return;
     }
-    if (constant.where->module != nullptr) return;
+    if (kOverridable && constant.where->module != nullptr) return;
     if (known.try_emplace(constant.constant_value).second) {
       Dependence value;
       (this->*judge)(constant.constant_value, *constant.where, value);
@@ -411,7 +412,8 @@ class PackedBoundWalk : public ClassSpecializationWalk {
   void JudgeUnknownBits(const Expr* e, const NameScope& scope, Dependence& xz) {
     const bool kWritten = ValueReachesXZ(e, [&](const Expr* name) {
       const ValueSymbol kNamed = Scopes().SymbolNamedBy(*name, scope);
-      if (kNamed.constant == ConstantKind::kParameter &&
+      if ((kNamed.constant == ConstantKind::kParameter ||
+           kNamed.constant == ConstantKind::kEnumConstant) &&
           kNamed.type != nullptr && HoldsFourStates(*name, scope)) {
         if (IsSetBySpecialization(kNamed)) {
           JudgeClassParam(*name, kNamed, scope,

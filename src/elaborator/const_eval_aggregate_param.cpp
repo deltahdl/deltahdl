@@ -220,7 +220,7 @@ const UnitParamValue* NamedUnitRoot(std::string_view name) {
   return FindUnitParamValue(name);
 }
 
-const UnitParamValue* UnitRoot(const Expr* root) {
+const UnitParamValue* UnitConstantRoot(const Expr* root) {
   if (root->kind == ExprKind::kMemberAccess) {
     if (!root->is_scope_resolution) return nullptr;
     return FindUnitParamValue(ScopedNameKey(root).value_or(""));
@@ -229,6 +229,11 @@ const UnitParamValue* UnitRoot(const Expr* root) {
   if (root->scope_prefix == "$unit") return FindUnitParamValue(root->text);
   if (!root->scope_prefix.empty()) return nullptr;
   return NamedUnitRoot(root->text);
+}
+
+const UnitParamValue* UnitRoot(const Expr* root) {
+  const UnitParamValue* found = UnitConstantRoot(root);
+  return found != nullptr && found->is_enum_constant ? nullptr : found;
 }
 
 std::optional<PartState> RootState(const Expr* root, const ScopeMap& scope) {

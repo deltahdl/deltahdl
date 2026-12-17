@@ -1,6 +1,7 @@
 #include "elaborator/constant_xz_bits.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -81,13 +82,25 @@ const RtlirParamDecl* VisibleValueParam(const RtlirModule& mod,
   return found;
 }
 
-bool DeclaresEnumConstant(const RtlirModule& mod, std::string_view name,
-                          const GenBlockPrefixes& scopes) {
-  return std::ranges::any_of(
-      mod.enum_constants, [&](const RtlirEnumMember& constant) {
-        return constant.name == name &&
-               ParamVisibleFromScopes(constant.gen_block_prefix, scopes);
-      });
+const RtlirEnumMember* VisibleEnumConstant(const RtlirModule& mod,
+                                           std::string_view name,
+                                           const GenBlockPrefixes& scopes) {
+  const RtlirEnumMember* found = nullptr;
+  for (const RtlirEnumMember& constant : mod.enum_constants) {
+    if (constant.name == name &&
+        ParamVisibleFromScopes(constant.gen_block_prefix, scopes)) {
+      found = &constant;
+    }
+  }
+  return found;
+}
+
+std::size_t ScopeDepth(std::string_view prefix,
+                       const GenBlockPrefixes& scopes) {
+  if (prefix.empty()) return 0;
+  return static_cast<std::size_t>(std::ranges::find(scopes, prefix) -
+                                  scopes.begin()) +
+         1;
 }
 
 const UnitParamValue* ImportedConstant(const RtlirModule& mod,
@@ -124,11 +137,15 @@ bool ValueReachesXZ(const Expr* e, const NamesXzConstant& names_xz_constant) {
 bool ModuleConstantHoldsXZ(const Expr* name, const RtlirModule& mod,
                            const GenBlockPrefixes& scopes) {
   if (IsLocalName(name)) {
-    if (const RtlirParamDecl* param =
-            VisibleValueParam(mod, name->text, scopes)) {
-      return param->value_has_xz;
+    const RtlirParamDecl* param = VisibleValueParam(mod, name->text, scopes);
+    const RtlirEnumMember* constant =
+        VisibleEnumConstant(mod, name->text, scopes);
+    if (constant != nullptr &&
+        (param == nullptr || ScopeDepth(constant->gen_block_prefix, scopes) >
+                                 ScopeDepth(param->gen_block_prefix, scopes))) {
+      return constant->holds_xz;
     }
-    if (DeclaresEnumConstant(mod, name->text, scopes)) return false;
+    if (param != nullptr) return param->value_has_xz;
     if (const UnitParamValue* imported = ImportedConstant(mod, name->text)) {
       return UnitConstantHoldsXZ(*imported);
     }

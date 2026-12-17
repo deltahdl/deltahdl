@@ -18,6 +18,7 @@
 #include "elaborator/aggregate_shape.h"
 #include "elaborator/assoc_index_type.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/constant_xz_bits.h"
 #include "elaborator/covergroup_variables.h"
 #include "elaborator/elaborator.h"
 #include "elaborator/elaborator_class_typedef_specialization.h"
@@ -153,6 +154,8 @@ struct EnumMemberDeclCtx {
   const std::unordered_set<std::string_view>* explicitly_imported = nullptr;
   bool is_signed = false;
   std::string_view gen_prefix = {};
+  const NamesXzConstant* names_xz = nullptr;
+  bool holds_four_states = false;
 };
 
 std::vector<RtlirEnumMember> BuildEnumMembers(const DataType& enumeration,
@@ -225,6 +228,8 @@ void DeclareEnumType(const DataType& type, std::string_view key, uint32_t width,
   for (RtlirEnumMember& m : members) {
     BindDeclaredConstant(scope, m.name, m.value);
     m.gen_block_prefix = ctx.gen_prefix;
+    m.holds_xz =
+        ctx.holds_four_states && ValueReachesXZ(m.written, *ctx.names_xz);
     ctx.mod->enum_constants.push_back(m);
   }
   ctx.mod->enum_types[key] = std::move(members);
@@ -492,13 +497,21 @@ void Elaborator::ElaborateTypedef(ModuleItem* item, RtlirModule* mod) {
   }
   ValidateTypedefShape(item->typedef_type, item->loc, &scope);
   CheckRealAssocIndexTypes(item->unpacked_dims, item->loc, typedefs_, diag_);
+  const NamesXzConstant kNamesXz = ModuleNamesXz(*mod);
   ForEachEnumTypeIn(
       item->typedef_type, [&](std::string_view path, const DataType& type) {
         ValidateEnumDecl(type, item->loc, true);
         DeclareEnumType(type, EnumTypeKey(item->name, path, arena_),
                         EvalTypeWidth(EnumArrayElement(type), typedefs_), scope,
-                        {scope, arena_, mod, enum_member_names_, nullptr,
-                         IsSignedType(type, typedefs_), InternedGenPrefix()});
+                        {.scope = scope,
+                         .arena = arena_,
+                         .mod = mod,
+                         .enum_member_names = enum_member_names_,
+                         .explicitly_imported = nullptr,
+                         .is_signed = IsSignedType(type, typedefs_),
+                         .gen_prefix = InternedGenPrefix(),
+                         .names_xz = &kNamesXz,
+                         .holds_four_states = Is4stateType(type, typedefs_)});
       });
   EmitArgumentEnumMembers(item->typedef_type, item->name, item->loc, mod);
 }
@@ -539,13 +552,21 @@ void Elaborator::EmitInPlaceEnumMembers(const DataType& type,
       type.kind != DataTypeKind::kUnion)
     return;
   ScopeMap scope = BuildParamScope(mod);
+  const NamesXzConstant kNamesXz = ModuleNamesXz(*mod);
   ForEachEnumTypeIn(type, [&](std::string_view path, const DataType& found) {
     if (found.enum_members.empty()) return;
     if (!path.empty()) ValidateEnumDecl(found, loc, true);
     DeclareEnumType(found, EnumTypeKey(key, path, arena_),
                     EvalTypeWidth(EnumArrayElement(found), typedefs_), scope,
-                    {scope, arena_, mod, enum_member_names_, nullptr,
-                     IsSignedType(found, typedefs_), InternedGenPrefix()});
+                    {.scope = scope,
+                     .arena = arena_,
+                     .mod = mod,
+                     .enum_member_names = enum_member_names_,
+                     .explicitly_imported = nullptr,
+                     .is_signed = IsSignedType(found, typedefs_),
+                     .gen_prefix = InternedGenPrefix(),
+                     .names_xz = &kNamesXz,
+                     .holds_four_states = Is4stateType(found, typedefs_)});
   });
 }
 
@@ -652,10 +673,17 @@ void EmitEnumLiteralsOfItems(
       std::string_view key = EnumTypeKey(pi->name, path, ctx.arena);
       if (mod->enum_types.count(key) != 0) return;
       uint32_t width = EvalTypeWidth(EnumArrayElement(type), ctx.typedefs);
-      mod->enum_types[key] = BuildEnumMembers(
-          type, width,
-          {no_scope, ctx.arena, mod, ctx.enum_member_names,
-           &explicitly_imported, IsSignedType(type, ctx.typedefs)});
+      mod->enum_types[key] =
+          BuildEnumMembers(type, width,
+                           {.scope = no_scope,
+                            .arena = ctx.arena,
+                            .mod = mod,
+                            .enum_member_names = ctx.enum_member_names,
+                            .explicitly_imported = &explicitly_imported,
+                            .is_signed = IsSignedType(type, ctx.typedefs),
+                            .gen_prefix = {},
+                            .names_xz = nullptr,
+                            .holds_four_states = false});
     });
   }
 }

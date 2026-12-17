@@ -14,6 +14,7 @@
 #include "common/types.h"
 #include "elaborator/compilation_unit_set.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/constant_xz_bits.h"
 #include "elaborator/elaborator_bind_scope.h"
 #include "elaborator/elaborator_data.h"
 #include "elaborator/elaborator_helpers.h"
@@ -576,6 +577,8 @@ class Elaborator : public ElaboratorClassRules {
 
   void ValidateUnpackedDimRange(const std::vector<Expr*>& dims, SourceLoc loc,
                                 const RtlirModule* mod);
+
+  NamesXzConstant ModuleNamesXz(const RtlirModule& mod) const;
 
   void ValidatePackedDimOnPredefinedType(const DataType& dtype, SourceLoc loc);
 

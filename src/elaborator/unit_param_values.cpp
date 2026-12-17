@@ -65,6 +65,19 @@ void RegisterUnitParamValue(const UnitParamSource& source) {
       std::move(param);
 }
 
+void RegisterUnitEnumConstant(const UnitEnumConstantSource& source) {
+  UnitParamValue constant;
+  constant.value = source.written;
+  constant.prefix = source.scope;
+  constant.holds_four_states = source.holds_four_states;
+  constant.module = source.module;
+  if (source.module_scopes != nullptr)
+    constant.module_scopes = *source.module_scopes;
+  constant.is_enum_constant = true;
+  InstalledParams().declared[UnitKey(source.scope, source.name)] =
+      std::move(constant);
+}
+
 void ForgetFoldedUnitParams() {
   for (auto& [kKey, param] : InstalledParams().declared) {
     param.folded.reset();
@@ -92,7 +105,7 @@ std::vector<std::string_view> UnitParamNamesImported(const ImportItem& item) {
   const std::string kPrefix = UnitKey(item.package_name, {});
   for (const auto& entry : InstalledParams().declared) {
     std::string_view key = entry.first;
-    if (!key.starts_with(kPrefix)) continue;
+    if (entry.second.is_enum_constant || !key.starts_with(kPrefix)) continue;
     std::string_view name = key.substr(kPrefix.size());
     if (item.is_wildcard || name == item.item_name) names.push_back(name);
   }

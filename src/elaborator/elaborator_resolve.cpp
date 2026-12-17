@@ -14,6 +14,7 @@
 #include "common/arena.h"
 #include "common/diagnostic.h"
 #include "elaborator/const_eval.h"
+#include "elaborator/const_eval_internal.h"
 #include "elaborator/dollar_contexts.h"
 #include "elaborator/dollar_parameter_values.h"
 #include "elaborator/elaborator.h"
@@ -22,6 +23,7 @@
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_items_internal.h"
 #include "elaborator/nettype_registration.h"
+#include "elaborator/rtlir_enum_member.h"
 #include "elaborator/rtlir_scopes.h"
 #include "elaborator/std_package.h"
 #include "elaborator/type_eval.h"
@@ -189,18 +191,36 @@ void RegisterOnePackageParam(ModuleItem* item, PackageRegistration& reg) {
                      reading);
 }
 
+void RegisterPackageEnumConstants(ModuleItem* item, std::size_t at,
+                                  const CompilationUnit& unit,
+                                  PackageRegistration& reg) {
+  for (const RtlirEnumMember& m :
+       BindEnumConstantsOfItem(item, reg.values, reg.arena)) {
+    RecordPackageConstant(reg.pkg.name, m.name, m.value, reg.cu_param_scope,
+                          reg.arena);
+    const DataType kBase =
+        InPackageScopeAt(EnumBaseType(*m.enumeration), reg.pkg, at, unit);
+    RegisterUnitEnumConstant(
+        {.scope = reg.pkg.name,
+         .name = m.name,
+         .written = m.written,
+         .holds_four_states = Is4stateType(kBase, RegisteredTypedefsOrNone()),
+         .module = nullptr,
+         .module_scopes = nullptr});
+  }
+}
+
 void RegisterPackageParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
                            Arena& arena) {
   for (auto* pkg : unit->packages) {
     UnitNamePrefixGuard prefix_guard(pkg->name);
     PackageRegistration reg{*pkg, cu_param_scope, cu_param_scope, arena};
-    for (auto* item : pkg->items) {
+    for (std::size_t i = 0; i < pkg->items.size(); ++i) {
+      ModuleItem* item = pkg->items[i];
       if (item->kind == ModuleItemKind::kImportDecl)
         RecordUnitParamImport(pkg->name, item->import_item);
       BindPackageImportConstants(pkg, item, cu_param_scope, reg.values);
-      for (const auto& m : BindEnumConstantsOfItem(item, reg.values, arena))
-        RecordPackageConstant(pkg->name, m.name, m.value, cu_param_scope,
-                              arena);
+      RegisterPackageEnumConstants(item, i, *unit, reg);
       RegisterOnePackageParam(item, reg);
     }
     RecordPackageExportConstants(*pkg, cu_param_scope, arena);
@@ -386,7 +406,18 @@ struct CuScope {
 
 void ClassifyCuScopeItem(ModuleItem* item, CuScope& scope) {
   if (!item->name.empty()) scope.names.insert(item->name);
-  BindEnumConstantsOfItem(item, scope.param_scope, scope.arena);
+  for (const RtlirEnumMember& m :
+       BindEnumConstantsOfItem(item, scope.param_scope, scope.arena)) {
+    const DataType kBase =
+        InUnitScope(EnumBaseType(*m.enumeration), scope.unit);
+    RegisterUnitEnumConstant(
+        {.scope = {},
+         .name = m.name,
+         .written = m.written,
+         .holds_four_states = Is4stateType(kBase, RegisteredTypedefsOrNone()),
+         .module = nullptr,
+         .module_scopes = nullptr});
+  }
   if (item->kind == ModuleItemKind::kTypedef) {
     DataType type = item->typedef_type;
     FoldTypeDims(type, scope.param_scope, scope.arena);

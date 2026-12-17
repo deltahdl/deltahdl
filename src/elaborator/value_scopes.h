@@ -47,7 +47,12 @@ enum class SymbolKind : std::uint8_t {
   kNoData,
 };
 
-enum class ConstantKind : std::uint8_t { kNone, kParameter, kSpecparam };
+enum class ConstantKind : std::uint8_t {
+  kNone,
+  kParameter,
+  kSpecparam,
+  kEnumConstant
+};
 
 struct ValueSymbol {
   SymbolKind kind = SymbolKind::kOther;
