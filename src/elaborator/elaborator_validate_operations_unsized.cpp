@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string_view>
@@ -7,6 +6,7 @@
 #include <vector>
 
 #include "common/diagnostic.h"
+#include "elaborator/design_name_lookup.h"
 #include "elaborator/elaborator_data.h"
 #include "elaborator/elaborator_helpers.h"
 #include "elaborator/elaborator_validate_internal.h"
@@ -92,25 +92,124 @@ static std::optional<bool> BlockDeclIsArray(
   return std::nullopt;
 }
 
+static size_t TypedefUnpackedDims(const std::vector<ModuleItem*>& items,
+                                  std::string_view type_name) {
+  for (const ModuleItem* item : items) {
+    if (item->kind == ModuleItemKind::kTypedef && item->name == type_name)
+      return item->unpacked_dims.size();
+  }
+  return 0;
+}
+
+static size_t DeclaredUnpackedDims(const std::vector<ModuleItem*>& items,
+                                   std::string_view name) {
+  for (const ModuleItem* item : items) {
+    if (item->kind == ModuleItemKind::kVarDecl && item->name == name) {
+      return item->unpacked_dims.size() +
+             TypedefUnpackedDims(items, item->data_type.type_name);
+    }
+  }
+  return 0;
+}
+
+static size_t ScopeUnpackedDims(const ModuleDecl& decl, std::string_view name) {
+  for (const PortDecl& port : decl.ports) {
+    if (port.name == name) return port.unpacked_dims.size();
+  }
+  return DeclaredUnpackedDims(decl.items, name);
+}
+
+static void AppendInstancePath(const Expr* e,
+                               std::vector<std::string_view>& path) {
+  if (e->kind == ExprKind::kMemberAccess) {
+    AppendInstancePath(e->lhs, path);
+    path.push_back(e->rhs->text);
+    return;
+  }
+  if (e->kind == ExprKind::kSelect) {
+    AppendInstancePath(e->base, path);
+    return;
+  }
+  path.push_back(e->text);
+}
+
 bool ElaboratorOperationRules::SelectsArrayElementArray(const Expr* sel) const {
   if (SelectsQueueElement(sel, var_array_info_)) return true;
   size_t selects = 0;
   for (; sel->kind == ExprKind::kSelect; sel = sel->base) ++selects;
+  if (sel->kind == ExprKind::kMemberAccess)
+    return MemberUnpackedDims(sel) > selects;
   if (sel->kind != ExprKind::kIdentifier) return false;
   auto it = var_array_info_.find(sel->text);
   return it != var_array_info_.end() && it->second.num_unpacked_dims > selects;
 }
 
-std::optional<bool> ElaboratorOperationRules::StructMemberIsArray(
+std::optional<size_t> ElaboratorOperationRules::StructMemberUnpackedDims(
     const Expr* lhs) const {
   auto st = concat_target_types_.find(lhs->lhs->text);
   if (st == concat_target_types_.end()) return std::nullopt;
   const std::vector<StructMember>* members =
       StructMembersOf(*st->second, typedefs_);
   if (members == nullptr) return std::nullopt;
-  return std::ranges::any_of(*members, [&](const StructMember& m) {
-    return m.name == lhs->rhs->text && !m.unpacked_dims.empty();
-  });
+  size_t dims = 0;
+  for (const StructMember& m : *members) {
+    if (m.name == lhs->rhs->text) dims = m.unpacked_dims.size();
+  }
+  return dims;
+}
+
+size_t ElaboratorOperationRules::ClassPropertyUnpackedDims(
+    std::string_view cls_name, std::string_view name) const {
+  const ClassMember* prop =
+      FindClassProperty(FindClassDecl(cls_name, unit_), name, unit_);
+  return prop == nullptr ? 0 : prop->unpacked_dims.size();
+}
+
+const ModuleDecl* ElaboratorOperationRules::InterfaceNamedBy(
+    std::string_view root) const {
+  std::string_view type_name;
+  auto var = concat_target_types_.find(root);
+  if (var != concat_target_types_.end() &&
+      var->second->kind == DataTypeKind::kVirtualInterface)
+    type_name = var->second->type_name;
+  for (const PortDecl& port : concat_scope_->ports) {
+    if (port.is_interface_port && port.name == root)
+      type_name = port.data_type.type_name;
+  }
+  return type_name.empty() ? nullptr : FindDefinition(unit_, type_name);
+}
+
+size_t ElaboratorOperationRules::InstanceUnpackedDims(
+    const Expr* access) const {
+  std::vector<std::string_view> path;
+  AppendInstancePath(access, path);
+  const ModuleDecl* start = InterfaceNamedBy(path.front());
+  if (start == nullptr) {
+    start = concat_scope_;
+    if (path.front() != concat_scope_->name)
+      path.insert(path.begin(), concat_scope_->name);
+  }
+  const ModuleDecl* decl = ModuleAlongPath(unit_, start, path);
+  return decl == nullptr ? 0 : ScopeUnpackedDims(*decl, path.back());
+}
+
+size_t ElaboratorOperationRules::MemberUnpackedDims(const Expr* access) const {
+  if (access->lhs->kind == ExprKind::kIdentifier) {
+    if (auto member_dims = StructMemberUnpackedDims(access))
+      return *member_dims;
+    if (access->is_scope_resolution) {
+      if (class_names_.count(access->lhs->text) > 0)
+        return ClassPropertyUnpackedDims(access->lhs->text, access->rhs->text);
+      const PackageDecl* pkg = FindPackage(unit_, access->lhs->text);
+      return pkg == nullptr
+                 ? 0
+                 : DeclaredUnpackedDims(pkg->items, access->rhs->text);
+    }
+    auto it = class_var_types_.find(access->lhs->text);
+    if (it != class_var_types_.end())
+      return ClassPropertyUnpackedDims(it->second, access->rhs->text);
+  }
+  return InstanceUnpackedDims(access);
 }
 
 bool ElaboratorOperationRules::IsUnpackedArrayConcatTarget(
@@ -122,24 +221,7 @@ bool ElaboratorOperationRules::IsUnpackedArrayConcatTarget(
     return var_array_info_.count(lhs->text) > 0;
   }
   if (lhs->kind == ExprKind::kSelect) return SelectsArrayElementArray(lhs);
-  if (lhs->kind != ExprKind::kMemberAccess || lhs->lhs == nullptr ||
-      lhs->rhs == nullptr || lhs->lhs->kind != ExprKind::kIdentifier ||
-      lhs->rhs->kind != ExprKind::kIdentifier) {
-    return false;
-  }
-  if (auto member_array = StructMemberIsArray(lhs)) return *member_array;
-  std::string_view cls_name;
-  if (lhs->is_scope_resolution) {
-    if (class_names_.count(lhs->lhs->text) == 0) return false;
-    cls_name = lhs->lhs->text;
-  } else {
-    auto it = class_var_types_.find(lhs->lhs->text);
-    if (it == class_var_types_.end()) return false;
-    cls_name = it->second;
-  }
-  const ClassMember* prop =
-      FindClassProperty(FindClassDecl(cls_name, unit_), lhs->rhs->text, unit_);
-  return prop != nullptr && !prop->unpacked_dims.empty();
+  return lhs->kind == ExprKind::kMemberAccess && MemberUnpackedDims(lhs) > 0;
 }
 
 void ElaboratorOperationRules::CheckBlockVarInitUnsizedInConcat(const Stmt* s) {
@@ -193,6 +275,7 @@ void ElaboratorOperationRules::WalkStmtsForUnsizedInConcat(const Stmt* s) {
 }
 
 void ElaboratorOperationRules::ValidateUnsizedInConcat(const ModuleDecl* decl) {
+  concat_scope_ = decl;
   concat_target_types_.clear();
   for (const auto* item : decl->items) {
     if (item->kind == ModuleItemKind::kVarDecl)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -227,7 +228,13 @@ class ElaboratorOperationRules : public ElaboratorData {
   bool returns_unpacked_array_ = false;
   std::unordered_map<std::string_view, const DataType*> concat_target_types_;
   bool SelectsArrayElementArray(const Expr* sel) const;
-  std::optional<bool> StructMemberIsArray(const Expr* lhs) const;
+  std::optional<size_t> StructMemberUnpackedDims(const Expr* lhs) const;
+  size_t MemberUnpackedDims(const Expr* access) const;
+  size_t ClassPropertyUnpackedDims(std::string_view cls_name,
+                                   std::string_view name) const;
+  size_t InstanceUnpackedDims(const Expr* access) const;
+  const ModuleDecl* InterfaceNamedBy(std::string_view root) const;
+  const ModuleDecl* concat_scope_ = nullptr;
 
   void ValidateSelectOnConcatLvalue(const ModuleDecl* decl);
   void CheckSelectOnConcatLvalue(const Expr* lhs);

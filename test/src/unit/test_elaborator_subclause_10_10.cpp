@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <initializer_list>
 #include <string_view>
 
+#include "common/diagnostic.h"
 #include "fixture_elaborator.h"
 #include "fixture_simulator.h"
 #include "helpers_reported_error.h"
@@ -631,6 +633,131 @@ TEST(UnpackedArrayConcatElaboration,
     EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kMessage, kLine, "10.10"))
         << kLine;
   }
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     ScopedUnpackedArrayTargetTakesUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "package p;\n"
+      "  typedef int a2_t [2];\n"
+      "  int pa [2];\n"
+      "  a2_t pt;\n"
+      "  logic [7:0] pv;\n"
+      "endpackage\n"
+      "module v;\n"
+      "  int va [2];\n"
+      "endmodule\n"
+      "module u;\n"
+      "  int ua [2];\n"
+      "  logic [7:0] uv;\n"
+      "  v sub();\n"
+      "endmodule\n"
+      "module t;\n"
+      "  class C;\n"
+      "    static int sa [2];\n"
+      "    int ca [2];\n"
+      "    int cm [2][2];\n"
+      "  endclass\n"
+      "  C c;\n"
+      "  u inst();\n"
+      "  initial begin\n"
+      "    c.ca = {1, 2};\n"
+      "    C::sa = {1, 2};\n"
+      "    c.cm[1] = {1, 2};\n"
+      "    p::pa = {1, 2};\n"
+      "    p::pt = {1, 2};\n"
+      "    inst.ua = {1, 2};\n"
+      "    inst.sub.va = {1, 2};\n"
+      "    t.inst.ua = {1, 2};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     ScopedPackedOrElementTargetStillReportsUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "package p;\n"
+      "  typedef int a2_t [2];\n"
+      "  int pa [2];\n"
+      "  a2_t pt;\n"
+      "  logic [7:0] pv;\n"
+      "endpackage\n"
+      "module v;\n"
+      "  int va [2];\n"
+      "endmodule\n"
+      "module u;\n"
+      "  int ua [2];\n"
+      "  logic [7:0] uv;\n"
+      "  v sub();\n"
+      "endmodule\n"
+      "module t;\n"
+      "  class C;\n"
+      "    static int sa [2];\n"
+      "    int ca [2];\n"
+      "    int cm [2][2];\n"
+      "  endclass\n"
+      "  C c;\n"
+      "  u inst();\n"
+      "  initial begin\n"
+      "    p::pv = {1, 2};\n"
+      "    inst.uv = {1, 2};\n"
+      "    c.cm[1][0] = {1, 2};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  for (int line : {24, 25, 26}) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "unsized constant is not allowed in a concatenation", line, "11.4.12"));
+  }
+}
+
+TEST(UnpackedArrayConcatElaboration,
+     InterfaceAndInstanceArrayTargetTakesUnsizedItems) {
+  ElabFixture f;
+  auto* design = ElaborateSrc(
+      "interface intf;\n"
+      "  int ia [2];\n"
+      "  logic [7:0] iv;\n"
+      "endinterface\n"
+      "module u(output int po [2]);\n"
+      "  int ua [2];\n"
+      "endmodule\n"
+      "module w(intf ip);\n"
+      "  initial ip.ia = {1, 2};\n"
+      "endmodule\n"
+      "module t;\n"
+      "  intf i0();\n"
+      "  virtual intf vif;\n"
+      "  u ua_arr [2] ();\n"
+      "  u inst(.po());\n"
+      "  w wi(.ip(i0));\n"
+      "  initial begin\n"
+      "    vif = i0;\n"
+      "    vif.ia = {3, 4};\n"
+      "    ua_arr[1].ua = {5, 6};\n"
+      "    inst.po = {7, 8};\n"
+      "    i0.ia = {9, 10};\n"
+      "    vif.iv = {1, 2};\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_NE(design, nullptr);
+  const auto& diags = f.diag.Diagnostics();
+  EXPECT_EQ(std::count_if(diags.begin(), diags.end(),
+                          [](const Diagnostic& d) {
+                            return d.severity == DiagSeverity::kError;
+                          }),
+            2);
+  EXPECT_TRUE(
+      ReportedError(diags, "unsized constant is not allowed in a concatenation",
+                    23, "11.4.12"));
 }
 
 }  // namespace
