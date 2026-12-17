@@ -109,7 +109,7 @@ class SpecializedConstant {
     const auto& [kName, kDefault] = cls_.params[i];
     if (cls_.type_param_names.contains(kName)) return false;
     if (!HoldsFourStates(kName, cls_.param_types[i])) return false;
-    if (const Expr* actual = WrittenSpecializationActual(base_, kName, i)) {
+    if (const Expr* actual = WrittenSpecializationActual(base_, cls_, i)) {
       return ValueReachesXZ(actual, outside_);
     }
     return ValueReachesXZ(kDefault, Inside(i));

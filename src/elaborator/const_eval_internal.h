@@ -233,8 +233,8 @@ SpecializationArg ConstEvalSpecializedClassParam(const Expr* expr,
 
 bool NamesSpecializedClassParam(const Expr* expr);
 const ClassDecl* SpecializedClassOf(const Expr* expr);
-const Expr* WrittenSpecializationActual(const Expr& base,
-                                        std::string_view pname, size_t pos);
+const Expr* WrittenSpecializationActual(const Expr& base, const ClassDecl& cls,
+                                        size_t i);
 
 bool SpecializationValueArgsConstant(const Expr* expr, const ScopeMap& scope);
 

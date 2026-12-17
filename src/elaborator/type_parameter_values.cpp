@@ -22,11 +22,20 @@
 
 namespace delta {
 
+std::string_view OrderedParameter(const ClassDecl& cls, std::size_t index) {
+  for (const auto& [kName, kDefault] : cls.params) {
+    if (cls.localparam_port_names.contains(kName)) continue;
+    if (index == 0) return kName;
+    --index;
+  }
+  return "";
+}
+
 std::string_view AssignedParameter(const ClassDecl& cls,
                                    const DataType& assignment,
                                    std::size_t index) {
   if (!assignment.param_arg_name.empty()) return assignment.param_arg_name;
-  return index < cls.params.size() ? cls.params[index].first : "";
+  return OrderedParameter(cls, index);
 }
 
 bool AssignsTypeParameter(const ClassDecl* cls, const DataType& assignment,

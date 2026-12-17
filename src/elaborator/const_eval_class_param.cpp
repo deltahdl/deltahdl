@@ -11,6 +11,7 @@
 #include "elaborator/const_eval_internal.h"
 #include "elaborator/elaborator_items_params.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/type_parameter_values.h"
 #include "parser/ast_class.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -67,37 +68,26 @@ static const ClassDecl* SpecializedParamClass(const Expr* expr) {
   return cls != nullptr && !cls->params.empty() ? cls : nullptr;
 }
 
-static SpecializationArg NamedParamOverride(const Expr& base,
-                                            std::string_view name,
-                                            const ScopeMap& scope) {
-  const auto& elems = base.elements;
-  const auto& names = base.arg_names;
-  for (size_t j = 0; j < elems.size(); ++j) {
-    if (j < names.size() && !names[j].empty() && names[j] == name && elems[j])
-      return {true, ConstEvalFull(elems[j], scope)};
+static size_t OrdinalOf(const ClassDecl& cls, size_t i) {
+  size_t ordinal = 0;
+  for (size_t k = 0; k < i; ++k) {
+    if (!cls.localparam_port_names.contains(cls.params[k].first)) ++ordinal;
   }
-  return {};
+  return ordinal;
 }
 
-static const Expr* WrittenParamActual(const Expr& base, std::string_view pname,
-                                      size_t pos) {
+static const Expr* WrittenParamActual(const Expr& base, const ClassDecl& cls,
+                                      size_t i) {
+  std::string_view pname = cls.params[i].first;
+  if (cls.localparam_port_names.contains(pname)) return nullptr;
   const auto& elems = base.elements;
   const auto& names = base.arg_names;
   for (size_t j = 0; j < elems.size(); ++j) {
     if (j < names.size() && names[j] == pname) return elems[j];
   }
-  bool ordered = names.empty() || (pos < names.size() && names[pos].empty());
-  return ordered && pos < elems.size() ? elems[pos] : nullptr;
-}
-
-static SpecializationArg OrderedParamOverride(const Expr& base, size_t pos,
-                                              const ScopeMap& scope) {
-  const auto& elems = base.elements;
-  const auto& names = base.arg_names;
-  bool ordered = names.empty() || (pos < names.size() && names[pos].empty());
-  if (ordered && pos < elems.size() && elems[pos])
-    return {true, ConstEvalFull(elems[pos], scope)};
-  return {};
+  const size_t kPos = OrdinalOf(cls, i);
+  bool ordered = names.empty() || (kPos < names.size() && names[kPos].empty());
+  return ordered && kPos < elems.size() ? elems[kPos] : nullptr;
 }
 
 static std::optional<ConstVal> FoldClassParamDefault(const Expr* pexpr,
@@ -134,14 +124,13 @@ static SpecializationArg Answer(const SpecializationArg& arg) {
   return {};
 }
 
-static SpecializationArg HeaderParamArg(const Expr* expr, const ClassDecl* decl,
-                                        size_t i, const ScopeMap& scope,
+static SpecializationArg HeaderParamArg(const Expr* actual,
+                                        const ClassDecl* decl, size_t i,
+                                        const ScopeMap& scope,
                                         const ScopeMap& values) {
-  const auto& [kPname, kPexpr] = decl->params[i];
-  SpecializationArg arg = NamedParamOverride(*expr->lhs, kPname, scope);
-  if (!arg.supplied) arg = OrderedParamOverride(*expr->lhs, i, scope);
-  if (arg.supplied) return arg;
-  return {false, FoldClassParamDefault(kPexpr, decl->param_types[i], values)};
+  if (actual != nullptr) return {true, ConstEvalFull(actual, scope)};
+  return {false, FoldClassParamDefault(decl->params[i].second,
+                                       decl->param_types[i], values)};
 }
 
 struct SpecializedTarget {
@@ -182,8 +171,8 @@ class SpecializationWalk {
     for (size_t i = 0; i < decl_->params.size(); ++i) {
       std::string_view pname = decl_->params[i].first;
       if (decl_->type_param_names.count(pname) != 0) continue;
-      SpecializationArg arg = HeaderParamArg(expr_, decl_, i, scope_, values_);
-      const Expr* actual = WrittenParamActual(*expr_->lhs, pname, i);
+      const Expr* actual = WrittenParamActual(*expr_->lhs, *decl_, i);
+      SpecializationArg arg = HeaderParamArg(actual, decl_, i, scope_, values_);
       const DataType& type = decl_->param_types[i];
       BoundSource from =
           actual != nullptr
@@ -234,7 +223,7 @@ SpecializationArg ConstEvalSpecializedClassParam(const Expr* expr,
 static bool BindsTypeParam(const Expr& base, const ClassDecl& decl, size_t j) {
   std::string_view name =
       j < base.arg_names.size() ? base.arg_names[j] : std::string_view{};
-  if (name.empty() && j < decl.params.size()) name = decl.params[j].first;
+  if (name.empty()) name = OrderedParameter(decl, j);
   return decl.type_param_names.count(name) != 0;
 }
 
@@ -256,9 +245,9 @@ const ClassDecl* SpecializedClassOf(const Expr* expr) {
   return SpecializedParamClass(expr);
 }
 
-const Expr* WrittenSpecializationActual(const Expr& base,
-                                        std::string_view pname, size_t pos) {
-  return WrittenParamActual(base, pname, pos);
+const Expr* WrittenSpecializationActual(const Expr& base, const ClassDecl& cls,
+                                        size_t i) {
+  return WrittenParamActual(base, cls, i);
 }
 
 std::optional<double> ConstEvalSpecializedClassParamReal(

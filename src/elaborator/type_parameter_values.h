@@ -20,6 +20,8 @@ struct TypeParameterOf {
   std::string_view owner;
 };
 
+std::string_view OrderedParameter(const ClassDecl& cls, std::size_t index);
+
 std::string_view AssignedParameter(const ClassDecl& cls,
                                    const DataType& assignment,
                                    std::size_t index);

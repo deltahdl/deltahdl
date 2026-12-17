@@ -5,6 +5,7 @@
 #include "elaborator/rtlir.h"
 #include "fixture_elaborator.h"
 #include "helpers_literal_dims.h"
+#include "helpers_param_value.h"
 #include "helpers_reported_error.h"
 #include "helpers_rtlir_lookup.h"
 #include "parser/ast_module.h"
@@ -421,6 +422,43 @@ TEST(ParameterizedScopeResolutionElaboration,
   EXPECT_EQ(LiteralElementCount(g->func_args[0].unpacked_dims), 4u);
   EXPECT_TRUE(g->func_args[1].unpacked_dims.empty());
   EXPECT_EQ(LiteralElementCount(g->func_body_stmts[0]->var_unpacked_dims), 3u);
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
+     OrderedValuesPassOverALocalParameterOfTheHeader) {
+  ElabFixture f;
+  RtlirDesign* design = ElaborateSrc(
+      "class C #(int A = 1, localparam int B = 2, parameter int D = 3);\n"
+      "endclass\n"
+      "class E #(int A = 1, localparam int B = 2, parameter type T = int,\n"
+      "          parameter logic [3:0] D = 3);\n"
+      "endclass\n"
+      "module m;\n"
+      "  localparam int QA = C#(5, 6)::A;\n"
+      "  localparam int QB = C#(5, 6)::B;\n"
+      "  localparam int QD = C#(5, 6)::D;\n"
+      "  localparam int RD = E#(5, byte, 7)::D;\n"
+      "  logic [E#(5, byte, 1'bx)::D:0] v;\n"
+      "  logic [E#(5, byte, 2)::D:0] w;\n"
+      "  localparam int QX = C#(5, 6, 7)::A;\n"
+      "  E#(5, byte, 7) h;\n"
+      "endmodule\n"
+      "class F extends E#(5, byte, 7);\n"
+      "endclass\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_EQ(ParamValue(design, "QA"), 5);
+  EXPECT_EQ(ParamValue(design, "QB"), 2);
+  EXPECT_EQ(ParamValue(design, "QD"), 6);
+  EXPECT_EQ(ParamValue(design, "RD"), 7);
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "packed dimension range shall not contain x or z",
+                            11, "7.4.1"));
+  EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                            "too many positional parameter overrides for "
+                            "class 'C': 3 provided, 2 allowed",
+                            13, "23.10.2.1"));
+  EXPECT_EQ(f.diag.ErrorCount(), 2u) << ErrorsOf(f.diag.Diagnostics());
 }
 
 TEST(ParameterizedScopeResolutionElaboration,
