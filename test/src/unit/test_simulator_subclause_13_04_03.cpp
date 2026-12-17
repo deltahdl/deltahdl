@@ -54,6 +54,27 @@ TEST(ConstantFunctionSim, AUnitFunctionCallFoldsInEveryConstantPlace) {
   EXPECT_EQ(out, "14 7 21 7 7 3\nQ=28\nif\ncase\nfor 0\nfor 1\n");
 }
 
+TEST(ConstantFunctionSim, AParameterPortDefaultCallsALocalOrPackageFunction) {
+  SimFixture f;
+  std::string out = RunCapture(
+      "package pk;\n"
+      "  function automatic int pf(int n); return n + 40; endfunction\n"
+      "endpackage\n"
+      "module c #(parameter int Q = cf(2), parameter int R = pk::pf(3));\n"
+      "  function automatic int cf(int n); return n * 11; endfunction\n"
+      "  initial #1 $display(\"%0d %0d\", Q, R);\n"
+      "endmodule\n"
+      "module m #(parameter int P = mf(2));\n"
+      "  function automatic int mf(int n); return n * 3; endfunction\n"
+      "  function automatic int cf(int n); return n * 100; endfunction\n"
+      "  c ci();\n"
+      "  initial $display(\"%0d\", P);\n"
+      "endmodule\n",
+      f);
+  EXPECT_FALSE(f.has_errors);
+  EXPECT_EQ(out, "6\n22 43\n");
+}
+
 TEST(ConstantFunctionSim, FoldedValueSizesRuntimeSignal) {
   SimFixture f;
   std::string out = RunCapture(

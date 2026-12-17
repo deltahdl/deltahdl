@@ -31,6 +31,11 @@ void SubstituteBooleanSpec(ModuleItem* item, Arena& arena);
 
 ScopeMap WithUnitScopedNames(ScopeMap scope, Arena& arena);
 
+std::unordered_map<std::string_view, const ModuleItem*> PortListConstFuncs(
+    const ModuleDecl* decl, const CompilationUnit* unit,
+    std::unordered_map<std::string_view, const ModuleItem*> funcs,
+    Arena& arena);
+
 void RegisterClassParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
                          Arena& arena, DiagEngine& diag);
 

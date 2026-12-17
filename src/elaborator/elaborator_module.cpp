@@ -494,6 +494,9 @@ void Elaborator::ElaborateParamPortListInScope(
   const std::unordered_map<std::string_view, const ClassDecl*> kUnitClasses =
       BuildParamClassRegistry(unit_, nullptr);
   const ParamClassRegistryGuard kUnitClassGuard(&kUnitClasses);
+  const std::unordered_map<std::string_view, const ModuleItem*> kPortListFuncs =
+      PortListConstFuncs(decl, unit_, func_decls_, arena_);
+  const ConstFuncRegistryGuard kPortListFuncGuard(&kPortListFuncs);
   const ConstFuncUnitGuard kPortListUnitGuard(unit_);
   ElaborateParamPortList(decl, assigns, mod);
 }

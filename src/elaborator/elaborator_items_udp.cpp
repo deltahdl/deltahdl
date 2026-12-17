@@ -411,6 +411,17 @@ bool IsImplicitNestedInstantiationCandidate(std::string_view name,
 
 }  // namespace
 
+std::unordered_map<std::string_view, const ModuleItem*> PortListConstFuncs(
+    const ModuleDecl* decl, const CompilationUnit* unit,
+    std::unordered_map<std::string_view, const ModuleItem*> funcs,
+    Arena& arena) {
+  for (const auto* item : decl->items) {
+    if (item->kind == ModuleItemKind::kFunctionDecl) funcs[item->name] = item;
+  }
+  RecordPackageFuncNames(unit, funcs, arena);
+  return funcs;
+}
+
 void Elaborator::DefaultPackageTaskFuncLifetimes() {
   for (auto* pkg : unit_->packages) {
     DefaultSubroutineLifetimes(pkg->items, pkg->is_automatic);
