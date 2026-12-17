@@ -32,6 +32,9 @@ DataType MemberType(const StructMember& member) {
   type.scope_name = member.scope_name;
   type.outer_scope_names = member.outer_scope_names;
   type.type_params = member.type_params;
+  type.specialized_scopes = member.specialized_scopes;
+  type.scope_param_assignment_written = member.scope_param_assignment_written;
+  type.param_assignment_written = member.param_assignment_written;
   type.packed_dim_left = member.packed_dim_left;
   type.packed_dim_right = member.packed_dim_right;
   type.extra_packed_dims = member.extra_packed_dims;

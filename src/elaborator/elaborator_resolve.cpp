@@ -484,13 +484,18 @@ static void RegisterScopedClassNames(
     const CompilationUnit* unit,
     std::unordered_set<std::string_view>& class_names, Arena& arena) {
   auto record = [&](std::string_view scope, std::string_view name) {
-    class_names.insert(*arena.Create<std::string>(std::string(scope) +
-                                                  "::" + std::string(name)));
+    std::string_view key = *arena.Create<std::string>(std::string(scope) +
+                                                      "::" + std::string(name));
+    class_names.insert(key);
+    return key;
   };
   for (const auto* pkg : unit->packages) {
     for (const auto* item : pkg->items) {
-      if (item->kind == ModuleItemKind::kClassDecl && item->class_decl)
-        record(pkg->name, item->class_decl->name);
+      if (item->kind != ModuleItemKind::kClassDecl || !item->class_decl)
+        continue;
+      RecordNestedClassNames(*item->class_decl,
+                             record(pkg->name, item->class_decl->name),
+                             class_names, arena);
     }
   }
   for (const auto* cls : unit->classes) {

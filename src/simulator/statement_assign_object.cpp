@@ -244,10 +244,14 @@ bool TryStructMemberClassNewAssign(const Stmt* stmt, SimContext& ctx,
   }
   const StructFieldInfo* field = ClassMemberOf(stmt->lhs, ctx);
   if (field == nullptr) return false;
-  const bool kSpecialized = field->class_params != nullptr;
-  auto handle = EvalClassNew(
-      kSpecialized ? StructMemberClass(*field, ctx)->name : field->type_name,
-      stmt->rhs, ctx, arena, stmt->rhs->range.start);
+  const ClassTypeInfo* cls =
+      field->class_params != nullptr || field->class_member != nullptr
+          ? StructMemberClass(*field, ctx)
+          : nullptr;
+  const bool kSpecialized =
+      cls != nullptr && cls != ctx.FindClassType(field->type_name);
+  auto handle = EvalClassNew(kSpecialized ? cls->name : field->type_name,
+                             stmt->rhs, ctx, arena, stmt->rhs->range.start);
   if (kSpecialized) ApplyClassParamOverrides({}, handle.ToUint64(), ctx, arena);
   PerformBlockingAssign(stmt->lhs, handle, ctx, arena);
   return true;

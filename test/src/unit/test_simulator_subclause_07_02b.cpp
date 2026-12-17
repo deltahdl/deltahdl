@@ -644,6 +644,30 @@ TEST(StructureMemberKinds,
       "7 7 7 7\n3 8 16 7\n44 44\n");
 }
 
+TEST(StructureMemberKinds, NestedClassMemberThroughASpecializationHoldsIt) {
+  EXPECT_EQ(
+      RunCleanly(
+          "class O #(type T = int); class N; T a; endclass endclass\n"
+          "class P; class N; shortint a; endclass endclass\n"
+          "package pq;\n"
+          "  class PO #(type T = int); class N; T a; endclass endclass\n"
+          "  class PP; class N; byte a; endclass endclass\n"
+          "endpackage\n"
+          "module m;\n"
+          "  typedef struct { O#(shortint)::N h; } st;\n"
+          "  struct {\n"
+          "    O#(shortint)::N h; P::N g; pq::PO#(byte)::N k; pq::PP::N j;\n"
+          "  } s;\n"
+          "  st t;\n"
+          "  initial begin\n"
+          "    s.h = new; s.g = new; s.k = new; s.j = new; t.h = new;\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", $bits(s.h.a), $bits(s.g.a),\n"
+          "             $bits(s.k.a), $bits(s.j.a), $bits(t.h.a));\n"
+          "  end\n"
+          "endmodule\n"),
+      "16 16 8 8 16\n");
+}
+
 struct DesignPlace {
   std::string_view open;
   std::string_view close;

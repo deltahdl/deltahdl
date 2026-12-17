@@ -73,9 +73,28 @@ const StructFieldInfo* StructMemberOfClassType(const StructTypeInfo* info,
   return field;
 }
 
+static DataType MemberClassType(const StructMember& m) {
+  DataType type;
+  type.kind = m.type_kind;
+  type.type_name = m.type_name;
+  type.scope_name = m.scope_name;
+  type.outer_scope_names = m.outer_scope_names;
+  type.type_params = m.type_params;
+  type.specialized_scopes = m.specialized_scopes;
+  type.scope_param_assignment_written = m.scope_param_assignment_written;
+  type.param_assignment_written = m.param_assignment_written;
+  return type;
+}
+
 ClassTypeInfo* StructMemberClass(const StructFieldInfo& field,
                                  SimContext& ctx) {
-  ClassTypeInfo* generic = ctx.FindClassType(field.type_name);
+  ClassTypeInfo* nested =
+      field.class_member != nullptr
+          ? ClassAlongScopes(MemberClassType(*field.class_member), ctx,
+                             ctx.GetArena())
+          : nullptr;
+  ClassTypeInfo* generic =
+      nested != nullptr ? nested : ctx.FindClassType(field.type_name);
   if (field.class_params == nullptr) return generic;
   return OperandTypedSpecializationOf(generic, *field.class_params, ctx);
 }

@@ -104,7 +104,10 @@ static void RecordHandleMember(const StructMember& m, StructFieldInfo& fi,
     fi.is_assoc = true;
     fi.dyn_elem_width = ElementWidth(m, ctx);
   }
-  if (!m.type_params.empty()) fi.class_params = &m.type_params;
+  if (!m.scope_name.empty()) fi.class_member = &m;
+  if (!m.type_params.empty() &&
+      (m.specialized_scopes.empty() || m.param_assignment_written))
+    fi.class_params = &m.type_params;
 }
 
 static StructTypeInfo* BuildStructTypeInfo(const DataType* dtype,

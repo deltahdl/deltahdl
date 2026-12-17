@@ -398,6 +398,9 @@ static const DataType* StructMemberType(const StructMember& member,
   made.scope_name = member.scope_name;
   made.outer_scope_names = member.outer_scope_names;
   made.type_params = member.type_params;
+  made.specialized_scopes = member.specialized_scopes;
+  made.scope_param_assignment_written = member.scope_param_assignment_written;
+  made.param_assignment_written = member.param_assignment_written;
   return &made;
 }
 
