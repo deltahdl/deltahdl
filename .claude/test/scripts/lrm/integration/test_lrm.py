@@ -1,3 +1,5 @@
+import html
+import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -5,8 +7,21 @@ from types import SimpleNamespace
 
 import pytest
 
-CONTENTS = ["    1. Boxes ..... 9", "    1.1 Lids ..... 9", "    2. Keys ..... 10", ""]
-BODY = [
+FONTS = [
+    '<fontspec id="0" size="14" family="AB+CourierNew" color="#000000"/>',
+    '<fontspec id="1" size="15" family="AB+TimesNewRoman" color="#000000"/>',
+    '<fontspec id="2" size="14" family="AB+CourierNew,Bold" color="#ff0000"/>',
+]
+STYLES = {
+    "code": (0, 0, 15),
+    "prose": (1, 0, 15),
+    "red": (2, 0, 15),
+    "sup": (1, -4, 10),
+    "sub": (1, 9, 10),
+}
+Line = str | list[tuple[str, str]]
+CONTENTS: list[Line] = ["    1. Boxes ..... 9", "    1.1 Lids ..... 9", "    2. Keys ..... 10"]
+BOXES: list[Line] = [
     "A Made-up Standard",
     "",
     "    1. Boxes",
@@ -15,30 +30,77 @@ BODY = [
     "    A box holds things.",
     "",
     "      It has a lid.",
-    "",
-    "    IEEE Std 1800-2023",
-    "    Copyright © 2026 Nobody",
-    "    12",
-    "",
+]
+LIDS: list[Line] = [
     "    1.1 Lids",
     "    A lid closes a box.",
     "    7. seven is the seventh item",
     "    1.1.1 Hinges",
     "    A hinge holds a LID.",
-    "Copyright © 2026 lid makers",
-    "    2. Keys",
-    *[f"    Key {number}" for number in range(1, 401)],
-    "    Annex A",
-    "    Grammar",
-    "    A.1 Words",
-    "    A word.",
+    [("    IEEE Std 1800-2005 was not self-contained.", "prose")],
+    "    12",
+    [
+        ("    queue ::= ", "prose"),
+        ("[ $", "red"),
+        (" [ ", "prose"),
+        (":", "red"),
+        (" n ] ", "prose"),
+        ("]", "red"),
+    ],
+    [("    The ", "prose"), ("first()", "code"), (" method", "prose"), ("6", "sup")],
+    [("    w", "prose"), ("i", "sub"), (" weighs", "prose")],
+    "    string s;",
 ]
-PDFTOTEXT = """
+KEYS: list[Line] = ["    2. Keys", *[f"    Key {number}" for number in range(1, 401)]]
+GRAMMAR: list[Line] = ["    Annex A", "    Grammar", "    A.1 Words", "    A word."]
+STANDARD = [
+    CONTENTS,
+    BOXES,
+    LIDS,
+    *[KEYS[start : start + 40] for start in range(0, 401, 40)],
+    GRAMMAR,
+]
+PDFTOHTML = """
 source, target = sys.argv[-2:]
-with open(target, "w") as text:
-    text.write(open(source).read())
+if sys.argv[1:-2] != ["-xml", "-i", "-enc", "UTF-8"]:
+    sys.exit(f"unexpected arguments {sys.argv}")
+print("Page-1\\n link to page 3")
+with open(target + ".xml", "w") as xml:
+    xml.write(open(source).read())
 """
+MARKS = "`x` is boldface red or constant-width there, ^x raised, _x lowered"
 pytestmark = pytest.mark.usefixtures("home")
+
+
+def runs_of(row: int, line: Line) -> list[str]:
+    segments = [(line, "code")] if isinstance(line, str) else line
+    indent = len(segments[0][0]) - len(segments[0][0].lstrip())
+    left, texts = 100 + 8 * indent, []
+    for number, (words, style) in enumerate(segments):
+        words = words.lstrip() if number == 0 else words
+        font, shift, height = STYLES[style]
+        if words:
+            texts.append(
+                f'<text top="{200 + 20 * row + shift}" left="{left}" width="{8 * len(words)}"'
+                f' height="{height}" font="{font}">{html.escape(words, quote=False)}</text>'
+            )
+        left += 8 * len(words)
+    return texts
+
+
+def pdf(pages: list[list[Line]], title: str = "IEEE Std 1800-2023") -> str:
+    out = ['<?xml version="1.0" encoding="UTF-8"?>', '<pdf2xml producer="poppler">']
+    for number, lines in enumerate(pages, 1):
+        out.append(
+            f'<page number="{number}" position="absolute" top="0" left="0" height="1188"'
+            ' width="918">'
+        )
+        out += [f"\t{font}" for font in FONTS] if number == 1 else []
+        out += runs_of(-8, [(title, "prose")]) + runs_of(47, [(str(number), "prose")])
+        for row, line in enumerate(lines):
+            out += runs_of(row, line)
+        out.append("</page>")
+    return "\n".join([*out, "</pdf2xml>", ""])
 
 
 @pytest.fixture(name="home")
@@ -48,9 +110,11 @@ def fixture_home(
     folder = tmp_path / "home"
     folder.mkdir()
     monkeypatch.setenv("HOME", str(folder))
-    (folder / "IEEE 1800-2023.pdf").write_text("\n".join(CONTENTS + BODY))
-    (folder / "IEEE 1800.2-2020.pdf").write_text("    1. Verification\n    A test.\n")
-    program("pdftotext", PDFTOTEXT)
+    (folder / "IEEE 1800-2023.pdf").write_text(pdf(STANDARD))
+    (folder / "IEEE 1800.2-2020.pdf").write_text(
+        pdf([["    1. Verification", "    A test."], ["    2. Reports"]], "IEEE Std 1800.2-2020")
+    )
+    program("pdftohtml", PDFTOHTML)
     return folder
 
 
@@ -70,7 +134,13 @@ def test_the_program_explains_itself(lrm: Callable[..., SimpleNamespace]) -> Non
     ) == (0, True)
 
 
-def test_a_clause_is_shown_with_its_own_text_alone(lrm: Callable[..., SimpleNamespace]) -> None:
+def source(home: Path, pages: str, doc: str = "1800-2023") -> str:
+    return f"--- read from PDF {pages} of {home}/IEEE {doc}.pdf: {MARKS}"
+
+
+def test_a_clause_is_shown_with_its_own_text_alone(
+    lrm: Callable[..., SimpleNamespace], home: Path
+) -> None:
     assert lrm("show", "1").out == [
         "=== IEEE 1800-2023 §1 Boxes (part 1 of 1)",
         "1. Boxes",
@@ -78,36 +148,55 @@ def test_a_clause_is_shown_with_its_own_text_alone(lrm: Callable[..., SimpleName
         "A box holds things.",
         "",
         "  It has a lid.",
+        source(home, "page 2"),
         "--- subclauses: 1.1",
         "[lrm-read 1800-2023 1 part 1/1 lines 5]",
     ]
 
 
-def test_a_numbered_item_in_the_text_starts_no_clause(lrm: Callable[..., SimpleNamespace]) -> None:
+def test_a_numbered_item_in_the_text_starts_no_clause(
+    lrm: Callable[..., SimpleNamespace], home: Path
+) -> None:
     assert lrm("show", "1.1").out == [
         "=== IEEE 1800-2023 §1.1 Lids (part 1 of 1)",
         "1.1 Lids",
         "A lid closes a box.",
         "7. seven is the seventh item",
+        source(home, "page 3"),
         "--- subclauses: 1.1.1",
         "[lrm-read 1800-2023 1.1 part 1/1 lines 3]",
     ]
 
 
-def test_an_annex_is_shown(lrm: Callable[..., SimpleNamespace]) -> None:
+def test_what_the_type_says_is_kept(lrm: Callable[..., SimpleNamespace]) -> None:
+    assert lrm("show", "1.1.1").out[1:-2] == [
+        "1.1.1 Hinges",
+        "A hinge holds a LID.",
+        "IEEE Std 1800-2005 was not self-contained.",
+        "12",
+        "queue ::= `[ $` [ `:` n ] `]`",
+        "The `first()` method^6",
+        "w_i weighs",
+        "string s;",
+    ]
+
+
+def test_an_annex_is_shown(lrm: Callable[..., SimpleNamespace], home: Path) -> None:
     assert lrm("show", "Annex A").out == [
         "=== IEEE 1800-2023 §A Annex A (part 1 of 1)",
         "Annex A",
         "Grammar",
+        source(home, "page 15"),
         "--- subclauses: A.1",
         "[lrm-read 1800-2023 A part 1/1 lines 2]",
     ]
 
 
-def test_the_last_clause_runs_to_the_end(lrm: Callable[..., SimpleNamespace]) -> None:
+def test_the_last_clause_runs_to_the_end(lrm: Callable[..., SimpleNamespace], home: Path) -> None:
     assert lrm("show", "A.1").out[1:] == [
         "A.1 Words",
         "A word.",
+        source(home, "page 15"),
         "[lrm-read 1800-2023 A.1 part 1/1 lines 2]",
     ]
 
@@ -126,6 +215,7 @@ def test_several_clauses_are_shown_in_turn(lrm: Callable[..., SimpleNamespace]) 
             "1",
             "2. Keys",
             [
+                "pages 4-8",
                 "--- continue with: python3 .claude/scripts/lrm.py --doc 1800-2023 show 2 --part 2",
                 "[lrm-read 1800-2023 2 part 1/3 lines 180]",
             ],
@@ -134,18 +224,20 @@ def test_several_clauses_are_shown_in_turn(lrm: Callable[..., SimpleNamespace]) 
             "2",
             "Key 180",
             [
+                "pages 8-12",
                 "--- continue with: python3 .claude/scripts/lrm.py --doc 1800-2023 show 2 --part 3",
                 "[lrm-read 1800-2023 2 part 2/3 lines 180]",
             ],
         ),
-        ("3", "Key 360", ["Key 400", "[lrm-read 1800-2023 2 part 3/3 lines 41]"]),
+        ("3", "Key 360", ["pages 13-14", "[lrm-read 1800-2023 2 part 3/3 lines 41]"]),
     ],
 )
 def test_a_long_clause_is_shown_in_parts(
-    lrm: Callable[..., SimpleNamespace], part: str, first: str, ending: list[str]
+    lrm: Callable[..., SimpleNamespace], home: Path, part: str, first: str, ending: list[str]
 ) -> None:
     shown = lrm("show", "2", "--part", part).out
-    assert (shown[1], shown[-2:]) == (first, ending)
+    pages, *rest = ending
+    assert (shown[1], shown[-len(ending) :]) == (first, [source(home, pages), *rest])
 
 
 @pytest.mark.parametrize(
@@ -168,11 +260,14 @@ def test_a_missing_clause_does_not_hide_the_others(lrm: Callable[..., SimpleName
     assert (result.code, result.out[-1]) == (1, "[lrm-read 1800-2023 A.1 part 1/1 lines 2]")
 
 
-def test_the_other_standard_is_read_from_its_own_pdf(lrm: Callable[..., SimpleNamespace]) -> None:
+def test_the_other_standard_is_read_from_its_own_pdf(
+    lrm: Callable[..., SimpleNamespace], home: Path
+) -> None:
     assert lrm("--doc", "1800.2-2020", "show", "1").out == [
         "=== IEEE 1800.2-2020 §1 Verification (part 1 of 1)",
         "1. Verification",
         "A test.",
+        source(home, "page 1", "1800.2-2020"),
         "[lrm-read 1800.2-2020 1 part 1/1 lines 2]",
     ]
 
@@ -191,7 +286,8 @@ def test_the_other_standard_is_read_from_its_own_pdf(lrm: Callable[..., SimpleNa
         ),
         ("made-up", []),
         ("^ +a box", ["§1: A box holds things."]),
-        ("nobody", []),
+        ("IEEE Std", ["§1.1.1: IEEE Std 1800-2005 was not self-contained."]),
+        ("^ +1$", []),
     ],
 )
 def test_a_search_gives_each_line_with_its_clause(
@@ -247,27 +343,64 @@ def test_the_text_is_taken_from_the_pdf_once(
     lrm: Callable[..., SimpleNamespace], program: Callable[[str, str], Path]
 ) -> None:
     lrm("show", "1")
-    program("pdftotext", "sys.exit('it ran again')")
+    program("pdftohtml", "sys.exit('it ran again')")
     assert lrm("search", "hinge").code == 0
+
+
+def test_a_pdf_newer_than_its_text_is_read_again(
+    lrm: Callable[..., SimpleNamespace], home: Path
+) -> None:
+    lrm("show", "1")
+    standard = home / "IEEE 1800-2023.pdf"
+    standard.write_text(pdf([["    1. Crates", "    A crate."], ["    2. Keys"]]))
+    later = standard.stat().st_mtime + 100
+    os.utime(standard, (later, later))
+    assert lrm("show", "1").out[1:3] == ["1. Crates", "A crate."]
+
+
+def test_a_text_newer_than_its_index_is_indexed_again(
+    lrm: Callable[..., SimpleNamespace], home: Path
+) -> None:
+    lrm("show", "1")
+    text = home / ".cache/deltahdl-lrm/1800-2023.layout2.txt"
+    text.write_text("    1. Crates\n    A crate.\n")
+    later = text.stat().st_mtime + 100
+    os.utime(text, (later, later))
+    assert lrm("show", "1").out[1] == "1. Crates"
 
 
 def test_the_index_is_made_afresh_when_asked_for(
     lrm: Callable[..., SimpleNamespace], home: Path
 ) -> None:
     lrm("show", "1")
-    (home / ".cache/deltahdl-lrm/1800-2023.txt").write_text("    1. Crates\n    A crate.\n")
+    (home / ".cache/deltahdl-lrm/1800-2023.layout2.txt").write_text("    1. Crates\n    A crate.\n")
     codes = [lrm("index").code, lrm("show", "1").out[1]]
     assert codes == [0, "1. Crates"]
+
+
+@pytest.mark.parametrize(
+    ("xml", "message"),
+    [
+        ('<page number="1" height="9">\n<text top="1">x</text>\n</page>', "cannot read"),
+        ('<page number="1" height="9">\n</page>', "no text"),
+    ],
+)
+def test_text_pdftohtml_should_not_give_is_refused(
+    lrm: Callable[..., SimpleNamespace], home: Path, xml: str, message: str
+) -> None:
+    (home / "IEEE 1800-2023.pdf").write_text(xml)
+    with pytest.raises(ValueError, match=message):
+        lrm("show", "1")
 
 
 @pytest.fixture(name="cut_short")
 def fixture_cut_short(
     lrm: Callable[..., SimpleNamespace], program: Callable[[str, str], Path]
 ) -> Callable[..., SimpleNamespace]:
-    program("pdftotext", PDFTOTEXT.replace("open(source).read()", "'    1. Boxes'") + "sys.exit(1)")
+    program("pdftohtml", PDFTOHTML.replace("open(source).read()", "'<page'") + "sys.exit(1)")
     with pytest.raises(subprocess.CalledProcessError):
         lrm("show", "1")
-    program("pdftotext", PDFTOTEXT)
+    program("pdftohtml", PDFTOHTML)
     return lrm
 
 

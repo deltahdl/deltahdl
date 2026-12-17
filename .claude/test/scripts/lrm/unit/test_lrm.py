@@ -1,6 +1,27 @@
+import math
+
 import pytest
 
 import lrm
+
+CODE = '<fontspec id="0" size="14" family="AB+CourierNew" color="#000000"/>'
+PROSE = '<fontspec id="1" size="15" family="AB+TimesNewRoman" color="#000000"/>'
+RED = '<fontspec id="2" size="14" family="AB+CourierNew,Bold" color="#ff0000"/>'
+
+
+def run(left: int, text: str, kind: str = "plain", top: int = 100, height: int = 17) -> lrm.Run:
+    return lrm.Run(top, left, 8 * len(text), height, text, kind)
+
+
+def page(*lines: str, fonts: tuple[str, ...] = ()) -> str:
+    texts = [
+        f'<text top="{200 + 20 * row}" left="100" width="{8 * len(line)}" height="15"'
+        f' font="1">{line}</text>'
+        for row, line in enumerate(lines)
+        if line
+    ]
+    head = '<page number="1" position="absolute" top="0" left="0" height="1000" width="900">'
+    return "\n".join([head, *(f"\t{font}" for font in fonts), *texts, "</page>"])
 
 
 @pytest.mark.parametrize(
@@ -12,6 +33,9 @@ import lrm
         ("    Annex B", ("B", "Annex B")),
         ("    Annex B  ", ("B", "Annex B")),
         ("    B.2.1 Part", ("B.2.1", "Part")),
+        ("    21.3.4.2  Reading a line", ("21.3.4.2", "Reading a line")),
+        ("    7.  Wide", ("7", "Wide")),
+        ("    H.10.3  Example 3", ("H.10.3", "Example 3")),
         ("3. At the margin", None),
         ("     3. Too deep", None),
         ("    3 No stop", None),
@@ -108,25 +132,168 @@ def test_a_line_belongs_to_the_clause_it_stands_in(number: int, expected: str | 
 
 
 @pytest.mark.parametrize(
-    "line",
+    ("family", "color", "kind"),
     [
-        "Copyright © 2023 A holder",
-        "Authorized licensed use limited to: a reader",
-        "  IEEE Std 1800-2023",
-        "IEEE Standard for things",
-        "   412",
-        "Restrictions apply.",
+        ("AB+CourierNew,Bold", "ff0000", "literal"),
+        ("AB+TimesNewRoman", "e01010", "literal"),
+        ("AB+CourierNew", "000000", "code"),
+        ("DejaVuSansMono", "0000ff", "code"),
+        ("AB+TimesNewRoman", "000000", "plain"),
+        ("AB+TimesNewRoman", "0000ff", "plain"),
+        ("AB+TimesNewRoman", "b0b0b0", "plain"),
+        ("AB+TimesNewRoman", "ff8000", "plain"),
     ],
 )
-def test_what_every_page_repeats_is_noise(line: str) -> None:
-    assert lrm.NOISE.search(line)
+def test_a_font_is_known_by_its_colour_and_family(family: str, color: str, kind: str) -> None:
+    assert lrm.font_kind(family, color) == kind
+
+
+def test_a_run_takes_its_font_and_its_text_without_markup() -> None:
+    xml = page(fonts=(CODE, RED)).replace("</page>", "\n".join([
+        '<text top="5" left="6" width="7" height="8" font="2"><b>[ &amp; ]</b></text>',
+        '<text top="9" left="1" width="2" height="3" font="0">'
+        '<a href="x.html#1">\uf0e1V\uf0f1</a></text>',
+    ]))
+    assert lrm.read_runs(xml) == [
+        lrm.Page(
+            1000,
+            [lrm.Run(5, 6, 7, 8, "[ & ]", "literal"), lrm.Run(9, 1, 2, 3, "\u27e8V\u27e9", "code")],
+        )
+    ]
 
 
 @pytest.mark.parametrize(
-    "line", ["    A rule of IEEE Std 1800", "    412 bits", "    12345", "    Restriction applies"]
+    "xml",
+    [
+        '<text top="5" left="6" width="7" height="8" font="0">x</text>',
+        page(fonts=(CODE,)) + '\n<text top="5" left="6" font="0">x</text>',
+        '<page number="1">',
+    ],
 )
-def test_what_belongs_to_a_clause_is_no_noise(line: str) -> None:
-    assert not lrm.NOISE.search(line)
+def test_a_line_pdftohtml_should_not_give_is_refused(xml: str) -> None:
+    with pytest.raises(ValueError, match="cannot read"):
+        lrm.read_runs(xml)
+
+
+def test_a_run_of_a_font_never_described_is_refused() -> None:
+    with pytest.raises(KeyError):
+        lrm.read_runs(page("x"))
+
+
+def test_runs_on_one_baseline_make_one_line_in_order() -> None:
+    first, red = run(100, "packed_dimension"), run(300, "[", "literal", 102, 15)
+    raised = run(228, "24", top=97, height=13)
+    below = run(100, "next", top=122)
+    assert lrm.lines_of([below, red, raised, first]) == [[first, raised, red], [below]]
+
+
+def test_a_cell_of_a_table_does_not_join_the_row_below() -> None:
+    code = run(100, "logic a;", "code", 620, 17)
+    cell, after = run(476, "and", top=622, height=15), run(476, "schedules", top=637, height=15)
+    assert lrm.lines_of([after, cell, code]) == [[code, cell], [after]]
+
+
+@pytest.mark.parametrize(
+    ("runs", "expected"),
+    [
+        (
+            [run(100, "x ::= "), run(148, "[ $", "literal", 102, 15), run(172, " y ")],
+            "    x ::= `[ $` y",
+        ),
+        ([run(100, "The "), run(132, "int", "code"), run(156, " type")], "    The `int` type"),
+        ([run(100, "int x;", "code"), run(156, "y;", "code")], "    int x; y;"),
+        ([run(100, "int x;", "code"), run(172, "y;", "code")], "    int x;   y;"),
+        ([run(100, "a"), run(108, "`", "code"), run(116, "b")], "    a`` ` ``b"),
+        ([run(100, "w"), run(108, "i", top=109, height=13), run(116, " w")], "    w_i w"),
+        ([run(100, "x"), run(108, "n-1", top=95, height=13), run(132, "+1")], "    x^(n-1)+1"),
+        ([run(100, "x"), run(108, "6", top=95, height=13), run(116, "Note")], "    x^6 Note"),
+        ([run(100, "w"), run(108, "j", top=109, height=13), run(116, "k")], "    w_j k"),
+        ([run(100, "a"), run(124, "b")], "    a  b"),
+        ([run(100, "ab"), run(110, "c")], "    abc"),
+        ([run(100, "ab "), run(124, "c")], "    ab c"),
+        ([run(100, "abc"), run(90, "d")], "    abc d"),
+        ([run(132, "x"), run(140, "  ")], "        x"),
+        ([run(60, "x")], "x"),
+        ([run(100, "x", "literal"), run(108, "y", "literal")], "    `xy`"),
+    ],
+)
+def test_a_line_keeps_what_its_type_says(runs: list[lrm.Run], expected: str) -> None:
+    assert lrm.line_text(runs, 100, 8.0) == expected
+
+
+@pytest.mark.parametrize(
+    ("mark", "text", "expected"),
+    [
+        ("", " x ", " x "),
+        ("literal", "  ", "  "),
+        ("literal", " a b ", " `a b` "),
+        ("literal", "`define", "`` `define ``"),
+        ("raised", "24", "^24"),
+        ("raised", "®", "^®"),
+        ("raised", "7, 8", "^(7, 8)"),
+        ("lowered", "i ", "_i "),
+    ],
+)
+def test_a_mark_wraps_the_words_of_a_run(mark: str, text: str, expected: str) -> None:
+    assert lrm.rendered(mark, text) == expected
+
+
+def test_what_every_page_repeats_at_its_edges_is_furniture() -> None:
+    pages = [
+        lrm.Page(
+            1000,
+            [
+                run(100, "IEEE Std", top=40),
+                run(100, f"Clause {number}", top=500),
+                run(100, str(number), top=950),
+            ],
+        )
+        for number in range(1, 9)
+    ]
+    pages[0].runs.append(run(100, "IEEE Std 1800-2005 was", top=300))
+    pages[1].runs.append(run(100, "  ", top=700))
+    pages[2].runs.append(run(100, "1800", top=20))
+    pages[3].runs.append(run(100, "4", top=900))
+    assert [[lrm.words_of(line) for line in lines] for lines in lrm.body_of(pages)][:4] == [
+        ["IEEE Std 1800-2005 was", "Clause 1"],
+        ["Clause 2", ""],
+        ["Clause 3"],
+        ["Clause 4", "4"],
+    ]
+
+
+def test_what_is_written_once_is_no_furniture() -> None:
+    pages = [lrm.Page(1000, [run(100, "Title", top=40), run(100, "1", top=950)])]
+    assert lrm.furniture_edges([(page.height, lrm.lines_of(page.runs)) for page in pages]) == (
+        -math.inf,
+        math.inf,
+    )
+
+
+def test_the_text_is_laid_out_page_by_page() -> None:
+    xml = "\n".join([page("one", "two", "", "three", fonts=(PROSE,)), page("four")])
+    assert lrm.layout(xml).split("\n") == [
+        "    one",
+        "    two",
+        "",
+        "    three",
+        "\f",
+        "    four",
+        "\f",
+        "",
+    ]
+
+
+def test_a_pdf_with_no_text_is_refused() -> None:
+    with pytest.raises(ValueError, match="no text"):
+        lrm.layout(page(fonts=(PROSE,)))
+
+
+@pytest.mark.parametrize(
+    ("lines", "pages"), [(["a", "\f", "b", "\f"], [1, 1, 2, 2]), ([], []), (["a"], [1])]
+)
+def test_each_line_knows_its_page(lines: list[str], pages: list[int]) -> None:
+    assert lrm.page_numbers(lines) == pages
 
 
 def test_a_reason_is_declared_on_one_line(capsys: pytest.CaptureFixture[str]) -> None:
