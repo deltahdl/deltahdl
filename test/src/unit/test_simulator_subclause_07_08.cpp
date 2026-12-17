@@ -39,6 +39,56 @@ TEST(AssocArraySimulation, IndexTypeDeclaredInAClassMakesAnAssociativeArray) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(AssocArraySimulation,
+     AnIndexTypeSelectedThroughATypedefOfAClassMakesAnAssociativeArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C; typedef int idx_t; endclass\n"
+          "package p;\n"
+          "  class PC; typedef int idx_t; typedef bit [5:0] b6_t; endclass\n"
+          "  typedef PC alias_t;\n"
+          "  int pv [p::alias_t::idx_t];\n"
+          "endpackage\n"
+          "typedef C ualias_t;\n"
+          "int uv [ualias_t::idx_t];\n"
+          "int uv2 [$unit::ualias_t::idx_t];\n"
+          "module top;\n"
+          "  import p::*;\n"
+          "  typedef C m_t;\n"
+          "  typedef m_t m2_t;\n"
+          "  int a1 [m_t::idx_t];\n"
+          "  int a2 [m2_t::idx_t];\n"
+          "  int a3 [alias_t::idx_t];\n"
+          "  int a4 [p::alias_t::idx_t];\n"
+          "  typedef struct { int sm [m_t::idx_t]; } s_t;\n"
+          "  s_t sv;\n"
+          "  class H; int hp [m2_t::idx_t]; endclass\n"
+          "  function automatic int cnt(int fa [m_t::idx_t]);\n"
+          "    return fa.num() * 10 + fa[-5];\n"
+          "  endfunction\n"
+          "  p::alias_t::b6_t e;\n"
+          "  m2_t::idx_t g;\n"
+          "  initial begin\n"
+          "    automatic H h = new;\n"
+          "    int bl [m2_t::idx_t];\n"
+          "    a1[-5] = 1; a1[7] = 2; a2[100000] = 3; a3[-1] = 4; a4[2] = 5;\n"
+          "    sv.sm[42] = 8; h.hp[-42] = 9; bl[1000] = 10;\n"
+          "    p::pv[-3] = 11; uv[33] = 12; uv2[-33] = 13;\n"
+          "    $display(\"%0d %0d %0d %0d\", a1.num(), a2.num(), a3.num(), "
+          "a4.num());\n"
+          "    $display(\"%0d %0d %0d %0d %0d %0d\", sv.sm.num(), h.hp.num(), "
+          "bl.num(), p::pv.num(), uv.num(), uv2.num());\n"
+          "    $display(\"%0d %0d %0d %0d %0d\", cnt(a1), a1.exists(5), "
+          "a2[100000], h.hp[-42], uv2[-33]);\n"
+          "    $display(\"%0d %0d\", $bits(e), $bits(g));\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "2 1 1 1\n1 1 1 1 1 1\n21 0 3 9 13\n6 32\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(AssocArraySimulation, DynamicElementCreation) {
   auto v = RunAndGet(
       "module t;\n"

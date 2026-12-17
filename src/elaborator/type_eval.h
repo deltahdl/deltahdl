@@ -111,6 +111,8 @@ const DataType* FindNamedType(const DataType& dtype,
 std::optional<DataType> ThroughBoundPrefix(const DataType& dtype,
                                            const TypedefMap& typedefs);
 
+std::string ThroughTypedefPrefixes(std::string key, const TypedefMap& typedefs);
+
 void RecordTypedef(TypedefMap& typedefs, std::string_view name,
                    const DataType& type);
 

@@ -92,6 +92,8 @@ void RecordClassParamActuals(std::string_view var_name,
                              const std::vector<DataType>& type_params,
                              SimContext& ctx);
 
+std::string IndexTypeKey(const Expr* dim, const SimContext& ctx);
+
 bool IsAssocIndexDim(const Expr* dim, SimContext& ctx);
 
 DataType AssocIndexType(const Expr* dim, SimContext& ctx);

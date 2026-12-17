@@ -306,6 +306,36 @@ TEST(UserDefinedTypeAssocArrayElaboration, ScopedRealIndexIsReported) {
                             3, "7.8.5"));
 }
 
+TEST(UserDefinedTypeAssocArrayElaboration,
+     ARealIndexSelectedThroughATypedefOfAClassIsReported) {
+  ElabFixture f;
+  ElaborateSrc(
+      "class C;\n"
+      "  typedef real rt; typedef shortreal st; typedef int it;\n"
+      "endclass\n"
+      "package p;\n"
+      "  class PC; typedef real rt; endclass\n"
+      "  typedef PC alias_t;\n"
+      "endpackage\n"
+      "module top;\n"
+      "  typedef C m_t;\n"
+      "  typedef m_t m2_t;\n"
+      "  int a [m_t::rt];\n"
+      "  int b [m2_t::st];\n"
+      "  int c [p::alias_t::rt];\n"
+      "  int ok [m2_t::it];\n"
+      "endmodule\n",
+      f);
+  for (const int kLine : {11, 12, 13}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "real or shortreal type shall not be used as an "
+                              "associative array index type",
+                              kLine, "7.8.5"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 3u);
+}
+
 TEST(UserDefinedTypeAssocArrayElaboration, NetOfScopedIndexDimIsReported) {
   ElabFixture f;
   ElaborateSrc(

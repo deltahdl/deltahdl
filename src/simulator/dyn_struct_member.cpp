@@ -9,7 +9,6 @@
 
 #include "common/arena.h"
 #include "common/types.h"
-#include "elaborator/assoc_index_type.h"
 #include "elaborator/type_eval.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -72,7 +71,7 @@ bool HoldsAssocMember(const StructMember& m, const SimContext& ctx) {
   if (dim == nullptr) return false;
   const std::string kName = dim->kind == ExprKind::kIdentifier
                                 ? std::string(dim->text)
-                                : ScopedTypeKey(dim);
+                                : IndexTypeKey(dim, ctx);
   return !kName.empty() &&
          (ctx.FindTypeWidth(kName) != 0 || ctx.FindClassType(kName) != nullptr);
 }

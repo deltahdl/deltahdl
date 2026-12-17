@@ -104,9 +104,10 @@ static bool IsRealIndexType(const Expr* dim, const TypedefMap& typedefs) {
   if (dim->kind == ExprKind::kTypeRef) {
     return ContainsRealType(*dim->type_value, typedefs);
   }
-  const std::string kName = dim->kind == ExprKind::kIdentifier
-                                ? std::string(dim->text)
-                                : ScopedTypeKey(dim);
+  const std::string kName =
+      dim->kind == ExprKind::kIdentifier
+          ? std::string(dim->text)
+          : ThroughTypedefPrefixes(ScopedTypeKey(dim), typedefs);
   if (kName == "real" || kName == "shortreal" || kName == "realtime") {
     return true;
   }

@@ -50,14 +50,30 @@ std::optional<DataType> ThroughBoundPrefix(const DataType& dtype,
   return through;
 }
 
+std::string ThroughTypedefPrefixes(std::string key,
+                                   const TypedefMap& typedefs) {
+  for (std::size_t hop = 0; hop <= typedefs.size() && !typedefs.contains(key);
+       ++hop) {
+    const std::size_t kCut = key.rfind("::");
+    if (kCut == std::string::npos) return key;
+    auto bound = typedefs.find(std::string_view(key).substr(0, kCut));
+    if (bound == typedefs.end() || bound->second.kind != DataTypeKind::kNamed ||
+        !bound->second.type_params.empty())
+      return key;
+    std::string through = TypeChainKey(bound->second) + key.substr(kCut);
+    if (through == key) return key;
+    key = std::move(through);
+  }
+  return key;
+}
+
 const DataType* FindNamedType(const DataType& dtype,
                               const TypedefMap& typedefs) {
   if (dtype.kind != DataTypeKind::kNamed) return nullptr;
   if (!dtype.scope_name.empty()) {
-    auto qit = typedefs.find(TypeChainKey(dtype));
+    auto qit =
+        typedefs.find(ThroughTypedefPrefixes(TypeChainKey(dtype), typedefs));
     if (qit != typedefs.end()) return &qit->second;
-    if (std::optional<DataType> through = ThroughBoundPrefix(dtype, typedefs))
-      return FindNamedType(*through, typedefs);
     return StdClassEnumType(dtype);
   }
   auto it = typedefs.find(dtype.type_name);

@@ -185,7 +185,8 @@ bool IsAssocArrayMember(const StructMember& m, const TypedefMap* typedefs) {
       (dim->text == "*" || IsTypeKeyword(dim->text)))
     return true;
   return typedefs != nullptr &&
-         typedefs->contains(TypeChainKey(TypeSpelledBy(dim)));
+         typedefs->contains(ThroughTypedefPrefixes(
+             TypeChainKey(TypeSpelledBy(dim)), *typedefs));
 }
 
 uint32_t StructMemberStorageWidth(const StructMember& m) {

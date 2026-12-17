@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -12,6 +11,7 @@
 #include "elaborator/net_data_type.h"
 #include "elaborator/queue_dim.h"
 #include "elaborator/type_eval.h"
+#include "elaborator/type_spelled_by.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
 #include "parser/ast_type.h"
@@ -21,14 +21,6 @@ namespace delta {
 namespace {
 
 constexpr int kMaxTypedefNames = 16;
-
-DataType NamedType(std::string_view scope, std::string_view name) {
-  DataType named;
-  named.kind = DataTypeKind::kNamed;
-  named.scope_name = scope;
-  named.type_name = name;
-  return named;
-}
 
 std::optional<std::pair<int64_t, int64_t>> FixedBounds(
     const Expr* dim, const ScopeMap& constants) {
@@ -81,8 +73,7 @@ UnpackedKind UnpackedDimKind(const Expr* dim, const TypeShapeTables& tables) {
 
 DataType AssocDimType(const Expr& dim) {
   if (dim.kind == ExprKind::kTypeRef) return *dim.type_value;
-  if (dim.kind == ExprKind::kMemberAccess)
-    return NamedType(dim.lhs->text, dim.rhs->text);
+  if (dim.kind == ExprKind::kMemberAccess) return TypeSpelledBy(&dim);
   DataType index = TypeNameToDataType(dim.text);
   if (index.kind == DataTypeKind::kNamed) return index;
   if (dim.op == TokenKind::kKwSigned) index.is_signed = true;

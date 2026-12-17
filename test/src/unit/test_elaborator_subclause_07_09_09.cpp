@@ -76,6 +76,56 @@ TEST(AssocArrayAssignmentElaboration, AnIndexTypedefChainOfAnyDepthIsItsType) {
   EXPECT_EQ(f.diag.ErrorCount(), 1u) << ErrorsOf(f.diag.Diagnostics());
 }
 
+TEST(AssocArrayAssignmentElaboration,
+     AnIndexTypeSelectedThroughATypedefOfAClassIsItsType) {
+  const std::string kSrc =
+      "class C; typedef int idx_t; endclass\n"
+      "package p;\n"
+      "  class PC; typedef int idx_t; endclass\n"
+      "  typedef PC alias_t;\n"
+      "endpackage\n"
+      "package q; class Q; typedef int idx_t; endclass endpackage\n"
+      "typedef C ualias_t;\n"
+      "module top;\n"
+      "  import p::*;\n"
+      "  typedef C m_t;\n"
+      "  typedef m_t m2_t;\n"
+      "  int a1 [m_t::idx_t];\n"
+      "  int a2 [m2_t::idx_t];\n"
+      "  int a3 [alias_t::idx_t];\n"
+      "  int a4 [p::alias_t::idx_t];\n"
+      "  int a5 [ualias_t::idx_t];\n"
+      "  int a6 [$unit::ualias_t::idx_t];\n"
+      "  int a7 [q::Q::idx_t];\n"
+      "  int b [int];\n"
+      "  int s [string];\n"
+      "  function void f();\n"
+      "    int fl [alias_t::idx_t];\n"
+      "    fl = b;\n"
+      "    fl = s;\n"
+      "  endfunction\n"
+      "  initial begin\n"
+      "    int bl [m2_t::idx_t];\n"
+      "    a1 = b; a2 = b; a3 = b; a4 = b; a5 = b; a6 = b;\n"
+      "    a1 = a4; bl = a6; a7 = b;\n"
+      "    a1 = s;\n"
+      "    a4 = s;\n"
+      "    bl = s;\n"
+      "    a7 = s;\n"
+      "  end\n"
+      "endmodule\n";
+  ElabFixture f;
+  ElaborateSrc(kSrc, f);
+  for (const int kLine : {24, 30, 31, 32, 33}) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(),
+                              "associative array index type mismatch in "
+                              "assignment",
+                              kLine, "7.9.9"))
+        << kLine;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 5u) << ErrorsOf(f.diag.Diagnostics());
+}
+
 TEST(AssocArrayAssignmentElaboration, AssocAssignSameTypeOk) {
   ElabFixture f;
   ElaborateSrc(

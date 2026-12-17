@@ -415,6 +415,45 @@ std::optional<DataType> IndexTypeOf(const Expr* dim) {
   return index;
 }
 
+static const ClassDecl* ClassNamedBy(const CompilationUnit& unit,
+                                     const TypeSite& site,
+                                     const DataType& name) {
+  return name.scope_name.empty()
+             ? ClassIn(unit, site, name.type_name)
+             : ScopedClass(unit, site, name.scope_name, name.type_name);
+}
+
+static const ClassDecl* ClassOfPrefix(const CompilationUnit& unit,
+                                      const TypeSite& site,
+                                      const DataType& type) {
+  DataType prefix;
+  prefix.kind = DataTypeKind::kNamed;
+  prefix.type_name = type.scope_name;
+  TypeSite at = site;
+  if (!type.outer_scope_names.empty())
+    prefix.scope_name = type.outer_scope_names.back();
+  if (prefix.scope_name == "$unit") {
+    at = {.items = &unit.cu_items,
+          .end = unit.cu_items.size(),
+          .kind = SiteKind::kUnit,
+          .outer = nullptr,
+          .actuals = nullptr};
+    prefix.scope_name = {};
+  }
+  std::unordered_set<const ModuleItem*> followed;
+  for (const ClassDecl* cls = ClassNamedBy(unit, at, prefix); cls == nullptr;
+       cls = ClassNamedBy(unit, at, prefix)) {
+    const FoundItem kTypedef = TypedefOf(unit, at, prefix);
+    if (kTypedef.item == nullptr ||
+        kTypedef.item->typedef_type.kind != DataTypeKind::kNamed ||
+        !followed.insert(kTypedef.item).second)
+      return nullptr;
+    prefix = kTypedef.item->typedef_type;
+    at = kTypedef.site;
+  }
+  return ClassNamedBy(unit, at, prefix);
+}
+
 bool NamesAType(const DataType& type, const TypeSite& site,
                 const DataScope& scope) {
   if (type.kind != DataTypeKind::kNamed) return true;
@@ -424,11 +463,13 @@ bool NamesAType(const DataType& type, const TypeSite& site,
         nullptr) {
       return true;
     }
-    const ClassDecl* owner = ClassIn(scope.unit, site, type.scope_name);
+    const ClassDecl* owner = ClassOfPrefix(scope.unit, site, type);
     return owner != nullptr &&
            std::ranges::any_of(owner->members, [&](const ClassMember* m) {
-             return m->kind == ClassMemberKind::kTypedef &&
-                    m->name == type.type_name;
+             return (m->kind == ClassMemberKind::kTypedef &&
+                     m->name == type.type_name) ||
+                    (m->nested_class != nullptr &&
+                     m->nested_class->name == type.type_name);
            });
   }
   return scope.local_types.contains(type.type_name) ||

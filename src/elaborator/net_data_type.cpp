@@ -66,7 +66,8 @@ bool IsFixedSizeUnpackedDim(const Expr* dim, const TypeShapeTables& tables) {
   if (dim == nullptr) return false;
   if (dim->kind == ExprKind::kTypeRef) return false;
   if (dim->kind != ExprKind::kIdentifier) {
-    const std::string kKey = ScopedTypeKey(dim);
+    const std::string kKey =
+        ThroughTypedefPrefixes(ScopedTypeKey(dim), tables.typedefs);
     return tables.typedefs.count(kKey) == 0 &&
            tables.class_names.count(kKey) == 0;
   }

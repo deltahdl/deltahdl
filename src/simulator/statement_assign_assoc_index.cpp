@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -10,6 +11,7 @@
 #include "elaborator/type_eval.h"
 #include "lexer/token.h"
 #include "parser/ast_expr.h"
+#include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/evaluation.h"
 #include "simulator/sim_context.h"
@@ -23,11 +25,60 @@ static bool NamesIndexTypedef(std::string_view name, const SimContext& ctx) {
          ctx.FindTypeKind(name) == DataTypeKind::kString;
 }
 
+static bool NamesIndexType(std::string_view key, const SimContext& ctx) {
+  return NamesIndexTypedef(key, ctx) || ctx.FindClassType(key) != nullptr;
+}
+
+static std::string DeclaredTypedefKey(std::string_view name,
+                                      const SimContext& ctx) {
+  if (ctx.FindTypedefItem(name) != nullptr) return std::string(name);
+  return std::string(ctx.FindImportedTypeName(name));
+}
+
+static std::string KeyBehindTypedef(std::string_view name,
+                                    std::string_view rest,
+                                    const SimContext& ctx) {
+  const std::string kDeclared = DeclaredTypedefKey(name, ctx);
+  const ModuleItem* item =
+      kDeclared.empty() ? nullptr : ctx.FindTypedefItem(kDeclared);
+  if (item == nullptr || item->typedef_type.kind != DataTypeKind::kNamed ||
+      !item->typedef_type.type_params.empty()) {
+    return {};
+  }
+  std::string bound = TypeChainKey(item->typedef_type);
+  const std::size_t kCut = kDeclared.rfind("::");
+  if (!item->typedef_type.scope_name.empty() || kCut == std::string::npos)
+    return bound;
+  std::string inner = kDeclared.substr(0, kCut + 2) + bound;
+  const bool kDeclaredThere = ctx.FindClassType(inner) != nullptr ||
+                              ctx.FindTypedefItem(inner) != nullptr ||
+                              NamesIndexType(inner + std::string(rest), ctx);
+  return kDeclaredThere ? inner : bound;
+}
+
+std::string IndexTypeKey(const Expr* dim, const SimContext& ctx) {
+  std::string key = ScopedTypeKey(dim);
+  for (std::size_t hop = 0; hop <= ctx.TypeDeclarationCount() && !key.empty() &&
+                            !NamesIndexType(key, ctx);
+       ++hop) {
+    const std::size_t kCut = key.rfind("::");
+    if (kCut == std::string::npos) return key;
+    const std::string kBehind =
+        KeyBehindTypedef(std::string_view(key).substr(0, kCut),
+                         std::string_view(key).substr(kCut), ctx);
+    if (kBehind.empty()) return key;
+    std::string through = kBehind + key.substr(kCut);
+    if (through == key) return key;
+    key = std::move(through);
+  }
+  return key;
+}
+
 bool IsAssocIndexDim(const Expr* dim, SimContext& ctx) {
   if (!dim) return false;
   if (dim->kind == ExprKind::kTypeRef) return true;
-  if (const std::string kKey = ScopedTypeKey(dim); !kKey.empty()) {
-    return NamesIndexTypedef(kKey, ctx) || ctx.FindClassType(kKey) != nullptr;
+  if (const std::string kKey = IndexTypeKey(dim, ctx); !kKey.empty()) {
+    return NamesIndexType(kKey, ctx);
   }
   if (dim->kind != ExprKind::kIdentifier) return false;
   if (dim->text == "*") return true;
@@ -65,7 +116,7 @@ AssocArraySpec AssocIndexSpecOfType(const DataType& index_type,
 
 DataType AssocIndexType(const Expr* dim, SimContext& ctx) {
   if (dim->kind == ExprKind::kTypeRef) return *dim->type_value;
-  std::string key = ScopedTypeKey(dim);
+  std::string key = IndexTypeKey(dim, ctx);
   if (key.empty()) return TypeNameToDataType(dim->text);
   DataType named;
   named.kind = DataTypeKind::kNamed;

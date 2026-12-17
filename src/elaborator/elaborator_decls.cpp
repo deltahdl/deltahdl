@@ -171,7 +171,7 @@ static std::string_view UserDefinedIndexName(
                ? dim->text
                : std::string_view();
   }
-  const std::string kKey = ScopedTypeKey(dim);
+  const std::string kKey = ThroughTypedefPrefixes(ScopedTypeKey(dim), typedefs);
   if (auto td = typedefs.find(kKey); td != typedefs.end()) return td->first;
   auto cls = class_names.find(kKey);
   return cls == class_names.end() ? std::string_view() : *cls;
