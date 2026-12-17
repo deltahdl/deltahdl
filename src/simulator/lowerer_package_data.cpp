@@ -121,8 +121,34 @@ static std::optional<RtlirUnpackedDim> PackageArrayDim(
   return RtlirUnpackedDim{0, size - 1};
 }
 
+static Expr* WithPackageHead(const Expr& dim, std::string_view pkg,
+                             Arena& arena) {
+  auto* own = arena.Create<Expr>(dim);
+  if (own->kind == ExprKind::kIdentifier) {
+    own->scope_prefix = pkg;
+  } else {
+    own->lhs = WithPackageHead(*dim.lhs, pkg, arena);
+  }
+  return own;
+}
+
+static const Expr* PackageScopedIndexDim(const Expr* dim, std::string_view pkg,
+                                         SimContext& ctx, Arena& arena) {
+  const Expr* head = dim;
+  while (head->kind == ExprKind::kMemberAccess && head->is_scope_resolution)
+    head = head->lhs;
+  if (head->kind != ExprKind::kIdentifier || !head->scope_prefix.empty() ||
+      IsAssocIndexDim(dim, ctx))
+    return dim;
+  Expr* own = WithPackageHead(*dim, pkg, arena);
+  return IsAssocIndexDim(own, ctx) ? own : dim;
+}
+
 static const Expr* PackageIndexDim(const Expr* dim, std::string_view pkg,
                                    SimContext& ctx, Arena& arena) {
+  if (dim != nullptr && dim->kind == ExprKind::kMemberAccess &&
+      dim->is_scope_resolution)
+    return PackageScopedIndexDim(dim, pkg, ctx, arena);
   if (dim == nullptr || dim->kind != ExprKind::kIdentifier) return dim;
   std::string scoped = std::string(pkg) + "::" + std::string(dim->text);
   if (ctx.FindTypeWidth(scoped) == 0 &&

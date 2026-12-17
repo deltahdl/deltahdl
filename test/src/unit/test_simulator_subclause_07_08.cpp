@@ -89,6 +89,27 @@ TEST(AssocArraySimulation,
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(AssocArraySimulation,
+     APackagesIndexTypeNamedThroughItsOwnClassMakesAnAssociativeArray) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  class PC; typedef int idx_t; endclass\n"
+                       "  typedef PC alias_t;\n"
+                       "  int y [PC::idx_t];\n"
+                       "  int z [alias_t::idx_t];\n"
+                       "endpackage\n"
+                       "module top;\n"
+                       "  initial begin\n"
+                       "    p::y[-1] = 1; p::y[100000] = 2; p::z[-3] = 3;\n"
+                       "    $display(\"%0d %0d %0d %0d\", p::y.num(), "
+                       "p::z.num(), p::y[100000], p::z[-3]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 1 2 3\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 TEST(AssocArraySimulation, DynamicElementCreation) {
   auto v = RunAndGet(
       "module t;\n"
