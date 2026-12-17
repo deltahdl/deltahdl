@@ -608,6 +608,16 @@ bool StoreClassArrayPattern(const ClassArrayRef& dst_ref, const Expr* rhs,
   return true;
 }
 
+static bool NonPropertyArrayElements(const Expr* src, SimContext& ctx,
+                                     Arena& arena,
+                                     std::vector<Logic4Vec>& out) {
+  if (src->kind == ExprKind::kConcatenation) {
+    out = CollectConcatElements(src, ctx, arena);
+    return true;
+  }
+  return CollectArrayItemElements(src, ctx, arena, out);
+}
+
 bool TryClassArrayWholeAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   const Expr* lhs = stmt->lhs;
   const bool kPattern =
@@ -622,11 +632,13 @@ bool TryClassArrayWholeAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
     return ResolveClassArray(lhs, ctx, arena, pattern_dst) &&
            StoreClassArrayPattern(pattern_dst, stmt->rhs, ctx, arena);
   }
-  std::vector<Logic4Vec> elems;
-  if (!PropertyArrayElements(stmt->rhs, ctx, arena, elems)) return false;
   ClassArrayRef dst;
-  if (!ResolveClassArray(lhs, ctx, arena, dst))
-    return AssignQueueProperty(lhs, elems, ctx, arena);
+  const bool kToProperty = ResolveClassArray(lhs, ctx, arena, dst);
+  std::vector<Logic4Vec> elems;
+  if (!PropertyArrayElements(stmt->rhs, ctx, arena, elems) &&
+      !(kToProperty && NonPropertyArrayElements(stmt->rhs, ctx, arena, elems)))
+    return false;
+  if (!kToProperty) return AssignQueueProperty(lhs, elems, ctx, arena);
   if (ClassArrayHoldsSubarrays(dst)) return false;
   if (dst.prop->is_dynamic) {
     dst.size = static_cast<uint32_t>(elems.size());

@@ -708,4 +708,45 @@ TEST(ArrayAssignmentSim, ArrayNamedThroughAPackageOrAnInstanceIsCopied) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ArrayAssignmentSim, ClassArrayPropertyTakesAnyArraySource) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "package p;\n"
+          "  int pa [3];\n"
+          "endpackage\n"
+          "module t;\n"
+          "  class C;\n"
+          "    int ca [3];\n"
+          "    int cd [];\n"
+          "    static int sa [3];\n"
+          "    function void w(int v [1:3]); ca = v; endfunction\n"
+          "    function void s(int v [4]); ca = v[1:3]; endfunction\n"
+          "  endclass\n"
+          "  C c;\n"
+          "  int a [3], g [1:3], h [4], m [2][3];\n"
+          "  initial begin\n"
+          "    c = new;\n"
+          "    a = '{4, 5, 6}; g = '{9, 8, 7}; h = '{1, 2, 3, 4};\n"
+          "    p::pa = '{11, 12, 13};\n"
+          "    c.ca = a; $display(\"%0d %0d\", c.ca[0], c.ca[2]);\n"
+          "    c.w(g); $display(\"%0d %0d\", c.ca[0], c.ca[2]);\n"
+          "    c.ca = h[1:3]; $display(\"%0d %0d\", c.ca[0], c.ca[2]);\n"
+          "    c.ca = {3, 2, 1}; $display(\"%0d %0d\", c.ca[0], c.ca[2]);\n"
+          "    c.ca = {a[2], a[1], a[0]};\n"
+          "    $display(\"%0d %0d\", c.ca[0], c.ca[2]);\n"
+          "    c.cd = a; $display(\"%0d %0d\", c.cd.size(), c.cd[1]);\n"
+          "    c.cd = {a, 7}; $display(\"%0d %0d\", c.cd.size(), c.cd[3]);\n"
+          "    c.s(h); $display(\"%0d %0d\", c.ca[0], c.ca[2]);\n"
+          "    c.ca = p::pa; $display(\"%0d %0d\", c.ca[0], c.ca[2]);\n"
+          "    C::sa = a; $display(\"%0d %0d\", C::sa[0], C::sa[2]);\n"
+          "    m[1] = '{7, 8, 9};\n"
+          "    c.ca = m[1]; $display(\"%0d %0d\", c.ca[0], c.ca[2]);\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "4 6\n9 7\n2 4\n3 1\n6 4\n3 5\n4 7\n2 4\n11 13\n4 6\n7 9\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace
