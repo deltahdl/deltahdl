@@ -340,6 +340,8 @@ constexpr NonEquivalentPair kNonEquivalentPairs[] = {
      kArrayCompare, "6.22.2"},
     {"  int a1 [int];\n  int a6 [bit [31:0]];\n  bit r;\n", "r = (a1 == a6);",
      kArrayCompare, "6.22.2"},
+    {"  int aa [int];\n  int dd [];\n  bit r;\n", "r = (aa == dd);",
+     kArrayCompare, "6.22.2"},
 };
 
 TEST(EquivalentTypesElaboration, NonEquivalentElementsOrIndexesAreReported) {

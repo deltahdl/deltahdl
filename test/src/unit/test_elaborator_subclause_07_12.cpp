@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <format>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -170,6 +171,45 @@ TEST(ArrayMethodValidation, AClassTypedefDimensionMakesItAssociative) {
     EXPECT_FALSE(d.loc.line >= 6 && d.loc.line <= 8)
         << d.loc.line << ": " << d.message;
   }
+}
+
+TEST(ArrayMethodValidation, AScopeNamedConstantDimensionIsFixedSize) {
+  ElabFixture f;
+  ElaborateSrc(
+      "package p; parameter int N = 3; endpackage\n"
+      "class C; localparam int K = 3; typedef int T; endclass\n"
+      "module top;\n"
+      "  class H; int a [p::N]; int b [C::K]; int c [C::T]; endclass\n"
+      "  int a [p::N];\n"
+      "  int b [C::K];\n"
+      "  int c [C::T];\n"
+      "  H h = new;\n"
+      "  int n;\n"
+      "  initial begin\n"
+      "    n = a.num();\n"
+      "    n = b.num();\n"
+      "    n = c.num();\n"
+      "    n = h.a.num();\n"
+      "    n = h.b.num();\n"
+      "    n = h.c.num();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  const auto& diags = f.diag.Diagnostics();
+  constexpr struct {
+    int line;
+    const char* named;
+  } kFixed[] = {{11, "a"}, {12, "b"}, {14, "h.a"}, {15, "h.b"}};
+  for (const auto& fixed : kFixed) {
+    EXPECT_TRUE(ReportedError(
+        diags,
+        std::format("'num' is not a built-in method of the fixed-size array "
+                    "'{}'",
+                    fixed.named),
+        fixed.line, "7.12"))
+        << fixed.named;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), 4u) << ErrorsOf(diags);
 }
 
 TEST(ArrayMethodValidation, ReceiversNotOneMemberOfAVariablePassClean) {
