@@ -415,4 +415,30 @@ TEST(AssignmentPatternFormat, AnArrayReachedThroughASelectPrintsAsAPattern) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(AssignmentPatternFormat, ASliceOfAnElementQueuePrintsAsAPattern) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int m [2][$];\n"
+                       "  int qq [$][$];\n"
+                       "  int aq [int][$];\n"
+                       "  initial begin\n"
+                       "    m[1].push_back(5);\n"
+                       "    m[1].push_back(6);\n"
+                       "    m[1].push_back(7);\n"
+                       "    qq.push_back('{1, 2});\n"
+                       "    qq.push_back('{3, 4, 8});\n"
+                       "    aq[4].push_back(9);\n"
+                       "    aq[4].push_back(10);\n"
+                       "    $display(\"%p %p %p\", m[1][0:1], m[1][1:$], "
+                       "m[1][-1:0]);\n"
+                       "    $display(\"%p %p %p\", qq[1][1:5], qq[0][1:1], "
+                       "aq[4][1:2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "'{5, 6} '{6, 7} '{5}\n"
+            "'{4, 8} '{2} '{10}\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

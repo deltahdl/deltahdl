@@ -357,12 +357,32 @@ static std::optional<std::string> BuildFormatPFixedSlice(const Expr* arg,
   return out + "}";
 }
 
+static std::string FormatValuesForP(const std::vector<Logic4Vec>& elems,
+                                    const ElementTypeForP& type,
+                                    SimContext& ctx) {
+  std::string out = "'{";
+  for (size_t i = 0; i < elems.size(); ++i) {
+    if (i) out += ", ";
+    out += FormatAggElemForP(elems[i], type.kind, type.types.st, type.types.et,
+                             ctx);
+  }
+  return out + "}";
+}
+
 static std::optional<std::string> BuildFormatPQueueSlice(const Expr* arg,
                                                          SimContext& ctx,
                                                          Arena& arena) {
   QueueObject* q = FindQueueOfBase(arg->base, ctx, arena);
-  if (q == nullptr || !q->elements_are_queues) return std::nullopt;
+  if (q == nullptr) return std::nullopt;
   const ElementTypeForP kType = ElementTypeOfName(SelectRootName(arg), ctx);
+  if (!q->elements_are_queues) {
+    if (arg->base->kind != ExprKind::kSelect) return std::nullopt;
+    std::vector<Logic4Vec> values;
+    for (size_t pos : QueueSlicePositions(arg, q, ctx, arena)) {
+      values.push_back(q->elements[pos]);
+    }
+    return FormatValuesForP(values, kType, ctx);
+  }
   std::string out = "'{";
   for (size_t pos : QueueSlicePositions(arg, q, ctx, arena)) {
     if (out.size() > 2) out += ", ";
@@ -506,18 +526,6 @@ static std::optional<std::string> BuildFormatPElement(const Expr* arg,
   const EnumTypeInfo* et = ctx.EnumTypeOfVariable(name);
   if (st == nullptr && et == nullptr) return std::nullopt;
   return FormatAggElemForP(val, kind, st, et, ctx);
-}
-
-static std::string FormatValuesForP(const std::vector<Logic4Vec>& elems,
-                                    const ElementTypeForP& type,
-                                    SimContext& ctx) {
-  std::string out = "'{";
-  for (size_t i = 0; i < elems.size(); ++i) {
-    if (i) out += ", ";
-    out += FormatAggElemForP(elems[i], type.kind, type.types.st, type.types.et,
-                             ctx);
-  }
-  return out + "}";
 }
 
 static bool ElementsAreArrays(std::string_view name, SimContext& ctx) {
