@@ -633,6 +633,7 @@ const char* const kHeaderDefaultNamingAnEarlierParameterSrc =
     "class RC #(parameter real X = 1.5, parameter real Y = X * 2);\n"
     "endclass\n"
     "module top;\n"
+    "  int A = 100;\n"
     "  int r1, r2, r3, r4, r5, r6;\n"
     "  logic [3:0] w1, w2, m1, m2;\n"
     "  real y1, y2;\n"
@@ -680,7 +681,7 @@ TEST(ClassSim, BodyParameterOfASpecializationReadsItsHeaderValue) {
   LowerRunAndCheck(f, design, {{"r4", 6u}});
 }
 
-TEST(ClassSim, DISABLED_HeaderDefaultNamingAnEarlierParameterReadsItsValue) {
+TEST(ClassSim, HeaderDefaultNamingAnEarlierParameterReadsItsValue) {
   SimFixture f;
   auto* design = ElaborateSrc(kHeaderDefaultNamingAnEarlierParameterSrc, f);
   LowerRunAndCheck(f, design,

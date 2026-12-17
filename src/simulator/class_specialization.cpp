@@ -310,6 +310,27 @@ struct WrittenActuals {
   const std::vector<DataType>* sized = nullptr;
 };
 
+Logic4Vec DefaultUnderEarlierValues(ClassParamSizer& sizer, size_t i,
+                                    const ClassTypeInfo* generic,
+                                    const ParamValues& earlier, SimContext& ctx,
+                                    Arena& arena) {
+  const ClassDecl* decl = generic->decl;
+  ctx.PushScope();
+  for (const auto& [kName, kValue] : earlier) {
+    Variable* local = ctx.CreateLocalVariable(kName, kValue.width);
+    local->value = kValue;
+    for (size_t j = 0; j < decl->params.size(); ++j) {
+      if (decl->params[j].first == kName)
+        ShapeClassParamLocal(decl, j, local, ctx, arena);
+    }
+  }
+  ctx.PushMethodClass(generic);
+  Logic4Vec value = sizer.Value(i, decl->params[i].second, ctx, arena);
+  ctx.PopMethodClass();
+  ctx.PopScope();
+  return value;
+}
+
 std::string SpecializationKey(const ClassTypeInfo* generic,
                               const WrittenActuals& written, SimContext& ctx,
                               Arena& arena, ParamValues& values) {
@@ -327,11 +348,12 @@ std::string SpecializationKey(const ClassTypeInfo* generic,
       key += TypeActualKey(decl, i, actual, ctx);
       continue;
     }
-    const Expr* expr = actual != nullptr && actual->type_ref_expr != nullptr
-                           ? actual->type_ref_expr
-                           : decl->params[i].second;
-    Logic4Vec value = expr != nullptr ? sizer.Value(i, expr, ctx, arena)
-                                      : MakeLogic4VecVal(arena, 32, 0);
+    const bool kWritten = actual != nullptr && actual->type_ref_expr != nullptr;
+    Logic4Vec value =
+        kWritten ? sizer.Value(i, actual->type_ref_expr, ctx, arena)
+        : decl->params[i].second != nullptr
+            ? DefaultUnderEarlierValues(sizer, i, generic, values, ctx, arena)
+            : MakeLogic4VecVal(arena, 32, 0);
     key += std::to_string(value.ToUint64());
     values.emplace_back(pname, value);
   }

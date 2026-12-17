@@ -512,6 +512,7 @@ static void StoreClassParam(ClassTypeInfo* info, std::string_view pname,
 
 static void InitClassParams(ClassTypeInfo* info, const ClassDecl* cls,
                             SimContext& ctx, Arena& arena) {
+  ctx.PushMethodClass(info);
   ClassParamSizer sizer(cls, info->name);
   for (size_t i = 0; i < cls->params.size(); ++i) {
     const auto& [kPname, kPexpr] = cls->params[i];
@@ -534,6 +535,7 @@ static void InitClassParams(ClassTypeInfo* info, const ClassDecl* cls,
   }
   FoldClassBodyParams(ClassParamSizer(cls, info->name),
                       ClassStaticStorage(info), ctx, arena);
+  ctx.PopMethodClass();
 }
 
 static void InheritInterfaceStaticsAndEnums(ClassTypeInfo* info,
