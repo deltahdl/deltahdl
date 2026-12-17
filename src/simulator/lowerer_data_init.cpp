@@ -61,6 +61,7 @@ void Lowerer::InitCompilationUnitData() {
 
 void Lowerer::ConstructDesignData() {
   LowerUnimportedPackageClasses();
+  RegisterNestedClassVariables(design_, ctx_, arena_);
   ConstructDataClassInitializers(design_, ctx_, arena_);
 }
 

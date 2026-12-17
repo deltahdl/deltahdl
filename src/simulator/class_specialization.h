@@ -52,9 +52,24 @@ ClassTypeInfo* ClassNamedByTypeParam(std::string_view name, SimContext& ctx,
 void InitSpecializationStaticProperties(ClassTypeInfo* spec, SimContext& ctx,
                                         Arena& arena);
 
+void LowerNestedClassesUnder(ClassTypeInfo* outer, SimContext& ctx,
+                             Arena& arena);
+
+const DataType* EnclosingTypeActual(const ClassTypeInfo* cls,
+                                    std::string_view name);
+
 const DataType* RunningClassTypedefType(std::string_view name, SimContext& ctx);
 
 const DataType* RunningClassScalarType(const DataType& type, SimContext& ctx);
+
+ClassTypeInfo* NestedClassAlongScopes(const DataType& type, SimContext& ctx,
+                                      Arena& arena,
+                                      std::string_view package = {});
+
+ClassTypeInfo* ClassAlongScopes(const DataType& type, SimContext& ctx,
+                                Arena& arena, std::string_view package = {});
+
+const std::vector<DataType>& OwnClassActuals(const DataType& type);
 
 ClassTypeInfo* ScopeNamedSpecialization(const Expr* base, SimContext& ctx,
                                         Arena& arena);

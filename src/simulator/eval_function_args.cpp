@@ -14,6 +14,7 @@
 #include "simulator/assoc_element.h"
 #include "simulator/assoc_index.h"
 #include "simulator/class_object.h"
+#include "simulator/class_specialization.h"
 #include "simulator/declared_class_key.h"
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_queue.h"
@@ -101,6 +102,11 @@ static void RegisterValueArgClassType(const FunctionArg& param,
                                       SimContext& ctx) {
   const DataType& dt =
       *TypeOfThisNamed(&param.data_type, ctx.CurrentMethodClass(), ctx);
+  if (const ClassTypeInfo* nested =
+          NestedClassAlongScopes(dt, ctx, ctx.GetArena())) {
+    ctx.SetVariableClassType(param.name, nested->name);
+    return;
+  }
   if (!dt.type_name.empty() && ctx.FindClassType(dt.type_name))
     ctx.SetVariableClassType(param.name, dt.type_name);
 }

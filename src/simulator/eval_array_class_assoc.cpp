@@ -100,9 +100,9 @@ static std::string_view DeclaredPropertyClassKey(const DataType& type,
   if (!package.empty()) ctx.PushScope(package);
   std::string_view key = PackageQualifiedClassKey(
       DeclaredClassKeyInScope(type, declaring, ctx, arena), package, ctx);
-  if (!key.empty() && !type.type_params.empty()) {
+  if (!key.empty() && !OwnClassActuals(type).empty()) {
     key = SpecializationUnderOwnParams(declaring, ctx.FindClassType(key),
-                                       type.type_params, ctx, arena)
+                                       OwnClassActuals(type), ctx, arena)
               ->name;
   }
   if (!package.empty()) ctx.PopScope();

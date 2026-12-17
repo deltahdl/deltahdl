@@ -278,6 +278,15 @@ static const DataType* TypeNamedInClass(std::string_view name,
   return nullptr;
 }
 
+const DataType* EnclosingTypeActual(const ClassTypeInfo* cls,
+                                    std::string_view name) {
+  if (cls == nullptr || cls->enclosing == nullptr) return nullptr;
+  for (const ClassTypeInfo* c = cls; c != nullptr; c = c->parent) {
+    if (c->decl != nullptr && DeclaresTypeName(*c->decl, name)) return nullptr;
+  }
+  return TypeNamedInClass(name, cls->enclosing, 0);
+}
+
 const DataType* RunningClassTypedefType(std::string_view name,
                                         SimContext& ctx) {
   return TypeNamedInClass(name, ctx.CurrentMethodClass(), 0);
@@ -301,6 +310,7 @@ const DataType* RunningClassScalarType(const DataType& type, SimContext& ctx) {
 
 const DataType* RunningTypeActual(std::string_view name, SimContext& ctx) {
   const ClassTypeInfo* running = ctx.CurrentMethodClass();
+  if (const DataType* outer = EnclosingTypeActual(running, name)) return outer;
   if (running == nullptr || running->decl == nullptr ||
       running->decl->type_param_names.count(name) == 0) {
     return nullptr;
@@ -791,6 +801,7 @@ static ClassTypeInfo* MakeSpecialization(ClassTypeInfo* generic,
   ctx.PopMethodClass();
   ctx.RegisterClassType(spec->name, spec);
   RegisterClassScopeTypedefAliases(spec, ctx, arena);
+  LowerNestedClassesUnder(spec, ctx, arena);
   InitSpecializationStaticProperties(spec, ctx, arena);
   return spec;
 }
@@ -849,8 +860,101 @@ void BindDeclarationBase(ClassTypeInfo* info, SimContext& ctx, Arena& arena) {
   SizeBaseTypedefProperties(info, ctx);
 }
 
+static const std::vector<DataType>* ActualsAlong(const DataType& type,
+                                                 std::string_view name,
+                                                 std::string_view scope) {
+  for (const DataType& written : type.specialized_scopes) {
+    if (written.type_name == name && written.scope_name == scope)
+      return &written.type_params;
+  }
+  return nullptr;
+}
+
+static ClassTypeInfo* FirstScopeClass(std::string_view name,
+                                      std::string_view package,
+                                      SimContext& ctx) {
+  if (!package.empty()) {
+    if (ClassTypeInfo* in_package =
+            ctx.FindClassType(std::string(package) + "::" + std::string(name)))
+      return in_package;
+  }
+  return ctx.FindClassType(name);
+}
+
+ClassTypeInfo* NestedClassAlongScopes(const DataType& type, SimContext& ctx,
+                                      Arena& arena, std::string_view package) {
+  if (type.specialized_scopes.empty()) return nullptr;
+  return ClassAlongScopes(type, ctx, arena, package);
+}
+
+static ClassTypeInfo* ScopeClassNamed(const ClassTypeInfo* cls,
+                                      std::string& prefix,
+                                      std::string_view name,
+                                      std::string_view package,
+                                      SimContext& ctx) {
+  std::string key = cls != nullptr ? std::string(cls->name) : prefix;
+  if (!key.empty()) key += "::";
+  key += name;
+  ClassTypeInfo* found = cls == nullptr && prefix.empty()
+                             ? FirstScopeClass(name, package, ctx)
+                             : ctx.FindClassType(key);
+  if (found == nullptr && cls == nullptr) prefix = std::move(key);
+  return found;
+}
+
+ClassTypeInfo* ClassAlongScopes(const DataType& type, SimContext& ctx,
+                                Arena& arena, std::string_view package) {
+  if (type.kind != DataTypeKind::kNamed || type.scope_name.empty())
+    return nullptr;
+  std::vector<std::string_view> chain(type.outer_scope_names);
+  chain.push_back(type.scope_name);
+  ClassTypeInfo* cls = nullptr;
+  std::string prefix;
+  std::string_view scope;
+  for (std::string_view name : chain) {
+    ClassTypeInfo* found = ScopeClassNamed(cls, prefix, name, package, ctx);
+    if (found == nullptr && cls != nullptr) return nullptr;
+    if (found != nullptr) {
+      const std::vector<DataType>* actuals = ActualsAlong(type, name, scope);
+      cls = actuals != nullptr ? SpecializationOf(found, *actuals, ctx, arena)
+                               : found;
+    }
+    scope = name;
+  }
+  if (cls == nullptr) return nullptr;
+  return ctx.FindClassType(std::string(cls->name) +
+                           "::" + std::string(type.type_name));
+}
+
+const std::vector<DataType>& OwnClassActuals(const DataType& type) {
+  static const std::vector<DataType> kNone;
+  return !type.specialized_scopes.empty() && !type.param_assignment_written
+             ? kNone
+             : type.type_params;
+}
+
+static ClassTypeInfo* NestedUnderSpecializedPrefix(const Expr* base,
+                                                   SimContext& ctx,
+                                                   Arena& arena) {
+  if (base == nullptr || base->kind != ExprKind::kMemberAccess ||
+      !base->is_scope_resolution || base->rhs == nullptr ||
+      base->rhs->kind != ExprKind::kIdentifier)
+    return nullptr;
+  ClassTypeInfo* outer = ScopeNamedSpecialization(base->lhs, ctx, arena);
+  if (outer == nullptr) return nullptr;
+  ClassTypeInfo* nested = ctx.FindClassType(
+      std::string(outer->name) + "::" + std::string(base->rhs->text));
+  if (nested == nullptr || !base->has_param_spec || base->elements.empty())
+    return nested;
+  return SpecializationOf(
+      nested, ActualsUnderRunningClass(nested->decl, ScopeActuals(*base), ctx),
+      ctx, arena);
+}
+
 ClassTypeInfo* ScopeNamedSpecialization(const Expr* base, SimContext& ctx,
                                         Arena& arena) {
+  if (ClassTypeInfo* nested = NestedUnderSpecializedPrefix(base, ctx, arena))
+    return nested;
   ClassTypeInfo* generic = ctx.FindClassType(ScopedClassKey(base, arena));
   if (generic == nullptr || generic->decl == nullptr) return nullptr;
   if (base->has_param_spec && !base->elements.empty()) {

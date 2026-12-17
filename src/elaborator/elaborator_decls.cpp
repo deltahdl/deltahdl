@@ -641,13 +641,19 @@ static void SetStructTypeInfo(const ModuleItem* item, RtlirVariable& var,
 void Elaborator::SetVariableTypeInfo(const ModuleItem* item, RtlirVariable& var,
                                      const ScopeMap& scope) {
   SetStructTypeInfo(item, var, typedefs_, scope, arena_);
+  const DataType* class_type = &item->data_type;
   std::string_view nested = NestedClassKey(item->data_type, unit_, arena_);
+  if (nested.empty()) {
+    const DataType& named = LastTypeInChain(item->data_type, typedefs_);
+    nested = NestedClassKey(named, unit_, arena_);
+    if (!nested.empty()) class_type = arena_.Create<DataType>(named);
+  }
   if (nested.empty()) {
     nested = PackageClassKey(item->data_type, typedefs_, unit_, arena_);
   }
   if (!nested.empty()) {
     var.class_type_name = nested;
-    var.class_data_type = &item->data_type;
+    var.class_data_type = class_type;
   } else if (item->data_type.kind == DataTypeKind::kNamed &&
              class_names_.count(item->data_type.type_name)) {
     std::string_view type_name = item->data_type.type_name;

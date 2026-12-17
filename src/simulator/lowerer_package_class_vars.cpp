@@ -4,11 +4,15 @@
 #include "common/arena.h"
 #include "elaborator/rtlir.h"
 #include "parser/ast_class.h"
+#include "parser/ast_design.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
+#include "simulator/class_object.h"
+#include "simulator/class_specialization.h"
 #include "simulator/lowerer_register.h"
 #include "simulator/sim_context.h"
 #include "simulator/statement_assign_internal.h"
+#include "simulator/unit_scope_items.h"
 
 namespace delta {
 
@@ -77,6 +81,41 @@ void RegisterPackageClassVariables(const RtlirDesign* design, SimContext& ctx,
                                               std::string(item->name));
       ctx.SetVariableClassType(*qname, *arena.Create<std::string>(key));
       RecordClassParamActuals(*qname, key, item->data_type.type_params, ctx);
+    }
+  }
+}
+
+static void RegisterNestedClassVariable(std::string_view name,
+                                        const DataType& type,
+                                        std::string_view package,
+                                        SimContext& ctx, Arena& arena) {
+  const ClassTypeInfo* nested =
+      NestedClassAlongScopes(type, ctx, arena, package);
+  if (nested == nullptr) return;
+  ctx.SetVariableClassType(name, nested->name);
+  RecordClassParamActuals(name, nested->name, OwnClassActuals(type), ctx);
+}
+
+void RegisterNestedClassVariables(const RtlirDesign* design, SimContext& ctx,
+                                  Arena& arena) {
+  ForEachUnitScope(
+      design, arena, [&](const CompilationUnit& unit, std::string_view scope) {
+        for (const auto* item : unit.cu_items) {
+          if (item->kind != ModuleItemKind::kVarDecl) continue;
+          RegisterNestedClassVariable(item->name, item->data_type, {}, ctx,
+                                      arena);
+          auto* qname = arena.Create<std::string>(std::string(scope) + "." +
+                                                  std::string(item->name));
+          RegisterNestedClassVariable(*qname, item->data_type, {}, ctx, arena);
+        }
+      });
+  for (const auto* pkg : design->packages) {
+    for (const auto* item : pkg->items) {
+      if (item->kind != ModuleItemKind::kVarDecl) continue;
+      auto* qname = arena.Create<std::string>(std::string(pkg->name) + "." +
+                                              std::string(item->name));
+      RegisterNestedClassVariable(*qname, item->data_type, pkg->name, ctx,
+                                  arena);
     }
   }
 }

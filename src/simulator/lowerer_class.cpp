@@ -387,12 +387,22 @@ static std::string_view NamedPropertyLayoutKey(const DataType& type,
   return layout != nullptr ? layout->type_name : key;
 }
 
+static void AddEnclosingTypes(const ClassTypeInfo* info, TypedefMap& own,
+                              TypedefMap& named, const SimContext& ctx) {
+  for (const auto& [kName, kType] : EnclosingClassTypes(info, ctx)) {
+    if (named.count(kName) != 0) continue;
+    own.emplace(kName, kType);
+    named.emplace(kName, kType);
+  }
+}
+
 static void CollectClassMembers(ClassTypeInfo* info, const ClassDecl* cls,
                                 const ScopeMap& constants, SimContext& ctx) {
   ScopeMap params = ClassParamScope(cls, constants);
   TypedefMap type_params = TypeParamTypes(cls, {}, ctx);
   TypedefRegistryGuard type_param_guard(&type_params, nullptr);
-  const TypedefMap kNamedTypes = ClassNamedTypes(cls, type_params, ctx);
+  TypedefMap named_types = ClassNamedTypes(cls, type_params, ctx);
+  AddEnclosingTypes(info, type_params, named_types, ctx);
   for (auto* member : cls->members) {
     if (member->kind == ClassMemberKind::kProperty) {
       const DataType& type = *TypeOfThisNamed(&member->data_type, info, ctx);
@@ -404,7 +414,7 @@ static void CollectClassMembers(ClassTypeInfo* info, const ClassDecl* cls,
       }
       info->properties.push_back(PropertyRecord(
           member, ClassPropertyType(type, cls, type_params),
-          {.cls = *cls, .params = params, .types = kNamedTypes}, key, ctx));
+          {.cls = *cls, .params = params, .types = named_types}, key, ctx));
     } else if (member->kind == ClassMemberKind::kMethod && member->method) {
       std::string name(member->method->name);
       info->methods[name] = member->method;
@@ -512,8 +522,21 @@ static void StoreClassParam(ClassTypeInfo* info, std::string_view pname,
   info->static_properties[std::string(pname)] = value;
 }
 
+static void BindEnclosingTypeParams(const ClassTypeInfo* info, SimContext& ctx,
+                                    Arena& arena) {
+  TypedefMap own;
+  TypedefMap named = ClassNamedTypes(info->decl, own, ctx);
+  for (const auto& [kName, kDefault] : info->decl->params)
+    named.emplace(kName, DataType());
+  AddEnclosingTypes(info, own, named, ctx);
+  for (const auto& [kName, kType] : own)
+    ctx.BindScopeTypeActual(kName, arena.Create<DataType>(kType));
+}
+
 static void InitClassParams(ClassTypeInfo* info, const ClassDecl* cls,
                             SimContext& ctx, Arena& arena) {
+  ctx.PushScope();
+  BindEnclosingTypeParams(info, ctx, arena);
   ctx.PushMethodClass(info);
   ClassParamSizer sizer(cls, info->name);
   for (size_t i = 0; i < cls->params.size(); ++i) {
@@ -538,6 +561,7 @@ static void InitClassParams(ClassTypeInfo* info, const ClassDecl* cls,
   FoldClassBodyParams(ClassParamSizer(cls, info->name),
                       ClassStaticStorage(info), ctx, arena);
   ctx.PopMethodClass();
+  ctx.PopScope();
 }
 
 static void InheritInterfaceStaticsAndEnums(ClassTypeInfo* info,
@@ -614,10 +638,6 @@ static void PopulateClassType(ClassTypeInfo* info, const ClassDecl* cls,
   if (cls->is_interface) InheritInterfaceMembers(info);
 }
 
-static void LowerNestedClasses(ClassTypeInfo* outer, const ClassDecl* cls,
-                               const ScopeMap& constants, SimContext& ctx,
-                               Arena& arena);
-
 static void RecordClassPackage(ClassTypeInfo* info, std::string_view package,
                                SimContext& ctx) {
   if (package.empty()) return;
@@ -627,9 +647,33 @@ static void RecordClassPackage(ClassTypeInfo* info, std::string_view package,
   }
 }
 
+static void AddClassConstant(ScopeMap& scope, const ClassTypeInfo& cls,
+                             std::string_view name) {
+  auto value = cls.static_properties.find(std::string(name));
+  if (value == cls.static_properties.end() || value->second.is_real ||
+      !value->second.IsKnown())
+    return;
+  scope[name] = SelectBoundValue(value->second);
+}
+
+static const ScopeMap& EnclosingConstants(const ClassTypeInfo& outer,
+                                          Arena& arena) {
+  auto* scope = arena.Create<ScopeMap>();
+  if (outer.unit_constants != nullptr) *scope = *outer.unit_constants;
+  const ClassDecl* decl = outer.decl;
+  for (const auto& [kName, kDefault] : decl->params) {
+    if (decl->type_param_names.count(kName) == 0)
+      AddClassConstant(*scope, outer, kName);
+  }
+  for (const ClassMember* member : decl->members) {
+    if (member->kind == ClassMemberKind::kProperty && member->is_param)
+      AddClassConstant(*scope, outer, member->name);
+  }
+  return *scope;
+}
+
 static void LowerNestedClass(ClassTypeInfo* outer, const ClassDecl* nested,
-                             const ScopeMap& constants, SimContext& ctx,
-                             Arena& arena) {
+                             SimContext& ctx, Arena& arena) {
   auto qualified = std::string(outer->name) + "::" + std::string(nested->name);
   auto* info = arena.Create<ClassTypeInfo>();
   info->name = *arena.Create<std::string>(std::move(qualified));
@@ -639,19 +683,19 @@ static void LowerNestedClass(ClassTypeInfo* outer, const ClassDecl* nested,
   info->enclosing = outer;
   info->instance_scope = outer->instance_scope;
   const std::vector<ModuleItem*> kNoItems;
-  PopulateClassType(info, nested, {kNoItems, constants}, ctx, arena);
+  PopulateClassType(info, nested, {kNoItems, EnclosingConstants(*outer, arena)},
+                    ctx, arena);
   RecordClassPackage(info, outer->package, ctx);
   ctx.RegisterClassType(info->name, info);
   BindDeclarationBase(info, ctx, arena);
-  LowerNestedClasses(info, nested, constants, ctx, arena);
+  LowerNestedClassesUnder(info, ctx, arena);
 }
 
-static void LowerNestedClasses(ClassTypeInfo* outer, const ClassDecl* cls,
-                               const ScopeMap& constants, SimContext& ctx,
-                               Arena& arena) {
-  for (const auto* member : cls->members) {
+void LowerNestedClassesUnder(ClassTypeInfo* outer, SimContext& ctx,
+                             Arena& arena) {
+  for (const auto* member : outer->decl->members) {
     if (member->kind == ClassMemberKind::kClassDecl && member->nested_class)
-      LowerNestedClass(outer, member->nested_class, constants, ctx, arena);
+      LowerNestedClass(outer, member->nested_class, ctx, arena);
   }
 }
 
@@ -686,7 +730,7 @@ ClassTypeInfo* Lowerer::RegisterClassDecl(
   ctx_.RegisterClassType(cls->name, info);
   RegisterClassScopeTypedefAliases(info, ctx_, arena_);
   BindDeclarationBase(info, ctx_, arena_);
-  LowerNestedClasses(info, cls, constants, ctx_, arena_);
+  LowerNestedClassesUnder(info, ctx_, arena_);
   return info;
 }
 

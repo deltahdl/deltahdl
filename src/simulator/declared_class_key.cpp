@@ -19,6 +19,8 @@ std::string_view DeclaredClassKey(const DataType& type, SimContext& ctx,
   std::string_view scope = type.scope_name;
   std::string_view name = type.type_name;
   if (name.empty()) return {};
+  if (const ClassTypeInfo* nested = NestedClassAlongScopes(type, ctx, arena))
+    return nested->name;
   if (!scope.empty() && scope != kStdPackage) {
     auto* scoped = arena.Create<std::string>(std::string(scope) +
                                              "::" + std::string(name));

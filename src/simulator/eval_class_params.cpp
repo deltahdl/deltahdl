@@ -144,13 +144,25 @@ static bool DeclaredSigning(const DataType& written, const DataType& scoped,
   return DeclaredTypeIsSigned(scoped, ctx);
 }
 
+static DataType UnderEnclosingTypes(const DataType& type,
+                                    const SimContext& ctx) {
+  const ClassTypeInfo* cls = ctx.CurrentMethodClass();
+  if (cls == nullptr || cls->enclosing == nullptr ||
+      type.kind != DataTypeKind::kNamed || !type.scope_name.empty())
+    return type;
+  const TypedefMap kOuter = EnclosingClassTypes(cls, ctx);
+  auto found = kOuter.find(type.type_name);
+  return found == kOuter.end() ? type : WithElementType(type, found->second);
+}
+
 Logic4Vec ClassParamSizer::Value(std::string_view name, const DataType* type,
                                  const Expr* expr, SimContext& ctx,
                                  Arena& arena) {
   Logic4Vec val =
       type == nullptr
           ? ParamValueOfType(DataType(), expr, 0, ctx, arena)
-          : TypedValue(name, BoundType(*type, name), expr, ctx, arena);
+          : TypedValue(name, UnderEnclosingTypes(BoundType(*type, name), ctx),
+                       expr, ctx, arena);
   if (!name.empty() && !val.is_real)
     scope_[name] = static_cast<int64_t>(val.ToUint64());
   return val;
@@ -648,6 +660,24 @@ TypedefMap ClassNamedTypes(const ClassDecl* decl, TypedefMap types,
     if (m->kind != ClassMemberKind::kTypedef) continue;
     types.emplace(m->name, m->typedef_item->typedef_type);
     AddNamedTypedefs(m->typedef_item->typedef_type, ctx, types);
+  }
+  return types;
+}
+
+TypedefMap EnclosingClassTypes(const ClassTypeInfo* info,
+                               const SimContext& ctx) {
+  TypedefMap types;
+  const std::vector<DataType> kWritten;
+  for (const ClassTypeInfo* outer = info->enclosing; outer != nullptr;
+       outer = outer->enclosing) {
+    const TypedefMap kOuter = ClassNamedTypes(
+        outer->decl,
+        TypeParamTypes(
+            outer->decl,
+            outer->param_actuals != nullptr ? *outer->param_actuals : kWritten,
+            ctx),
+        ctx);
+    types.insert(kOuter.begin(), kOuter.end());
   }
   return types;
 }

@@ -20,6 +20,7 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
+#include "simulator/class_specialization.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_mailbox.h"
 #include "simulator/eval_semaphore.h"
@@ -324,7 +325,7 @@ static void CarryUnitClassRecord(const ModuleItem* item, std::string_view qname,
   std::string_view cls = ctx.GetVariableClassType(item->name);
   if (cls.empty()) return;
   ctx.SetVariableClassType(qname, cls);
-  RecordClassParamActuals(qname, cls, item->data_type.type_params, ctx);
+  RecordClassParamActuals(qname, cls, OwnClassActuals(item->data_type), ctx);
 }
 
 static void RegisterPackageDataLayout(const ModuleItem* item,
@@ -667,7 +668,7 @@ static void RecordVariableSpecialization(const ModuleItem* item,
                                          SimContext& ctx) {
   std::string_view cls = ctx.GetVariableClassType(variable);
   if (cls.empty()) return;
-  RecordClassParamActuals(variable, cls, item->data_type.type_params, ctx);
+  RecordClassParamActuals(variable, cls, OwnClassActuals(item->data_type), ctx);
 }
 
 static void RecordDataSpecialization(const ModuleItem* item,

@@ -541,6 +541,49 @@ TEST(ParameterizedScopeResolutionElaboration,
 }
 
 TEST(ParameterizedScopeResolutionElaboration,
+     NestedClassThroughASpecializationTakesItsArguments) {
+  ElabFixture f;
+  RtlirDesign* design = ElaborateSrc(
+      "class O #(int K = 1, type T = logic [3:0]);\n"
+      "  localparam int OK = K * 2;\n"
+      "  class C #(int P = K + 10);\n"
+      "    localparam int Q = P + OK;\n"
+      "  endclass\n"
+      "  class I;\n"
+      "    localparam int X = K + 10;\n"
+      "    localparam T IT = 100;\n"
+      "  endclass\n"
+      "endclass\n"
+      "module m;\n"
+      "  localparam int N1 = O#(5)::C#(2)::P;\n"
+      "  localparam int N2 = O#(5)::C#()::P;\n"
+      "  localparam int N3 = O#(5)::C#(2)::Q;\n"
+      "  localparam int N4 = O#(5)::I::X;\n"
+      "  localparam int N5 = O#(.T(bit [5:0]))::I::IT;\n"
+      "  localparam int N6 = O#()::C#()::P;\n"
+      "  localparam int N7 = O#()::C#(3)::Q;\n"
+      "  localparam int N8 = O#(5)::C#(.P(4))::Q;\n"
+      "  localparam int N9 = O#(5)::C#()::Q;\n"
+      "endmodule\n",
+      f, "m");
+  ASSERT_NE(design, nullptr);
+  EXPECT_FALSE(f.diag.HasErrors()) << ErrorsOf(f.diag.Diagnostics());
+  for (const auto& [kName, kValue] :
+       std::initializer_list<std::pair<std::string_view, int64_t>>{
+           {"N1", 2},
+           {"N2", 15},
+           {"N3", 12},
+           {"N4", 15},
+           {"N5", 36},
+           {"N6", 11},
+           {"N7", 5},
+           {"N8", 14},
+           {"N9", 25}}) {
+    EXPECT_EQ(ParamValue(design, kName), kValue) << kName;
+  }
+}
+
+TEST(ParameterizedScopeResolutionElaboration,
      LocalParameterThroughAHandleIsReadButIsNoConstant) {
   ElabFixture f;
   ElaborateSrc(

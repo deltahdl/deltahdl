@@ -11,6 +11,7 @@
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 #include "simulator/class_object.h"
+#include "simulator/class_specialization.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_class_scope_types.h"
@@ -32,7 +33,10 @@ static uint32_t BoundTypeParamWidth(std::string_view name, SimContext& ctx) {
   if (self->type == nullptr || self->type->decl == nullptr) return 0;
   const ClassDecl* decl = self->type->decl;
   std::string_view pname = TypeParamNamedBy(decl, name);
-  if (pname.empty()) return 0;
+  if (pname.empty()) {
+    const DataType* outer = EnclosingTypeActual(ctx.CurrentMethodClass(), name);
+    return outer != nullptr ? DeclaredTypeWidth(*outer, ctx) : 0;
+  }
   const DataType* actual = TypeParamActual(self, decl, pname);
   return actual != nullptr ? DeclaredTypeWidth(*actual, ctx) : 0;
 }

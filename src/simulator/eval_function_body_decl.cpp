@@ -152,7 +152,7 @@ Variable* CreateFuncLocalVar(std::string_view name, const DataType& type,
   FillLocalDefault(v, init != nullptr, holds_a_handle, arena);
   if (is_class) {
     ctx.SetVariableClassType(name, class_key);
-    RecordClassParamActuals(name, class_key, type.type_params, ctx);
+    RecordClassParamActuals(name, class_key, OwnClassActuals(type), ctx);
   }
   RecordVariableEnumType(name, type, ctx);
   if (!holds_a_handle) {

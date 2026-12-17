@@ -111,6 +111,9 @@ DataType ClassPropertyType(const DataType& type, const ClassDecl* cls,
                            const TypedefMap& type_params);
 TypedefMap ClassNamedTypes(const ClassDecl* decl, TypedefMap types,
                            const SimContext& ctx);
+
+TypedefMap EnclosingClassTypes(const ClassTypeInfo* info,
+                               const SimContext& ctx);
 uint32_t ClassScopedTypeWidth(const DataType& type, const TypedefMap& types,
                               const ScopeMap& scope);
 bool ClassPropertyIs4State(const DataType& type, const TypedefMap& types,

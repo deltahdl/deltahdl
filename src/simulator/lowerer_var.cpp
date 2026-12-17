@@ -16,6 +16,7 @@
 #include "simulator/assoc_element.h"
 #include "simulator/assoc_index.h"
 #include "simulator/class_object.h"
+#include "simulator/class_specialization.h"
 #include "simulator/deferred_caller.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_element_queue.h"
@@ -443,8 +444,14 @@ static void RecordClassSpecialization(std::string_view name,
                                       const RtlirVariable& var,
                                       SimContext& ctx) {
   if (var.class_data_type == nullptr) return;
-  RecordClassParamActuals(name, var.class_type_name,
-                          var.class_data_type->type_params, ctx);
+  const DataType& type = *var.class_data_type;
+  std::string_view key = var.class_type_name;
+  if (const ClassTypeInfo* nested =
+          NestedClassAlongScopes(type, ctx, ctx.GetArena())) {
+    key = nested->name;
+    ctx.SetVariableClassType(name, key);
+  }
+  RecordClassParamActuals(name, key, OwnClassActuals(type), ctx);
 }
 
 static void RecordVcdDeclaration(std::string_view name,

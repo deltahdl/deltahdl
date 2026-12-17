@@ -295,6 +295,7 @@ Expr* Parser::ParseParameterizedScope(Expr* base) {
   Expect(TokenKind::kRParen, Subclause("23.10.2"));
   while (Check(TokenKind::kDot) || Check(TokenKind::kColonColon)) {
     base = MakeMemberAccess(base);
+    if (base->is_scope_resolution) base = ParseScopeSpecialization(base);
   }
   return base;
 }

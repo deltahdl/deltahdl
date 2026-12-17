@@ -97,6 +97,210 @@ TEST(ClassScopeResolutionSim, NestedClassFoldsItsConstantsOverTheOuterOnes) {
                     {"r7", 16u}});
 }
 
+TEST(ClassScopeResolutionSim,
+     NestedClassReadThroughASpecializationTakesItsArguments) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class O #(int K = 1, type T = logic [3:0]);\n"
+      "  localparam int OK = K * 2;\n"
+      "  class C #(int P = K + 10);\n"
+      "    localparam int Q = P + OK;\n"
+      "  endclass\n"
+      "  class I;\n"
+      "    localparam int X = K + 10;\n"
+      "    localparam T IT = 100;\n"
+      "  endclass\n"
+      "endclass\n"
+      "module m;\n"
+      "  int r1, r2, r3, r4, r5, r6, r7, r8, r9;\n"
+      "  initial begin\n"
+      "    r1 = O#(5)::C#(2)::P; r2 = O#(5)::C#()::P;\n"
+      "    r3 = O#(5)::C#(2)::Q; r4 = O#(5)::I::X;\n"
+      "    r5 = O#(.T(bit [5:0]))::I::IT; r6 = O#()::C#()::P;\n"
+      "    r7 = O#()::C#(3)::Q; r8 = O#(5)::C#(.P(4))::Q;\n"
+      "    r9 = O#(5)::C#()::Q;\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_FALSE(f.diag.HasErrors());
+  LowerRunAndCheck(f, design,
+                   {{"r1", 2u},
+                    {"r2", 15u},
+                    {"r3", 12u},
+                    {"r4", 15u},
+                    {"r5", 36u},
+                    {"r6", 11u},
+                    {"r7", 5u},
+                    {"r8", 14u},
+                    {"r9", 25u}});
+}
+
+const char* const kNestedUnderASpecializationSrc =
+    "class O #(type T = int, int W = 2);\n"
+    "  class N;\n"
+    "    T a; logic [W-1:0] w; static int cnt;\n"
+    "    localparam int BT = $bits(T);\n"
+    "  endclass\n"
+    "  class M #(type U = int); T a; U b; endclass\n"
+    "endclass\n"
+    "class OD #(type T = shortint);\n"
+    "  class N; T a; endclass\n"
+    "endclass\n"
+    "package pk;\n"
+    "  typedef bit [11:0] t;\n"
+    "  class PO #(type T = int); class N; T a; endclass endclass\n"
+    "  PO#(shortint)::N pv;\n"
+    "endpackage\n"
+    "typedef O#(shortint)::N nt;\n"
+    "class H; O#(shortint)::N p; endclass\n"
+    "class E extends O#(shortint)::N; endclass\n"
+    "O#(shortint)::N un;\n";
+
+TEST(ClassScopeResolutionSim, NestedClassUnderASpecializationTakesItsTypes) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      std::string(kNestedUnderASpecializationSrc) +
+          "module m;\n"
+          "  O#(shortint)::N n;\n"
+          "  nt t;\n"
+          "  H h;\n"
+          "  E e;\n"
+          "  function automatic int f(O#(shortint)::N x);\n"
+          "    return $bits(x.a);\n"
+          "  endfunction\n"
+          "  function automatic int g();\n"
+          "    O#(shortint)::N v = new;\n"
+          "    return $bits(v.a);\n"
+          "  endfunction\n"
+          "  int r1, r2, r3, r4, r5, r6, r7, r8, r9, r10;\n"
+          "  initial begin\n"
+          "    automatic O#(shortint)::N l = new;\n"
+          "    n = new; t = new; h = new; h.p = new; e = new; un = new;\n"
+          "    r1 = $bits(n.a); r2 = $bits(n.w); r3 = $bits(t.a);\n"
+          "    r4 = $bits(h.p.a); r5 = $bits(e.a); r6 = $bits(l.a);\n"
+          "    r7 = f(n); r8 = g(); r9 = $bits(un.a);\n"
+          "    r10 = $bits(n.a) + $bits(l.a);\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+  ASSERT_FALSE(f.diag.HasErrors());
+  LowerRunAndCheck(f, design,
+                   {{"r1", 16u},
+                    {"r2", 2u},
+                    {"r3", 16u},
+                    {"r4", 16u},
+                    {"r5", 16u},
+                    {"r6", 16u},
+                    {"r7", 16u},
+                    {"r8", 16u},
+                    {"r9", 16u},
+                    {"r10", 32u}});
+}
+
+TEST(ClassScopeResolutionSim, EachSpecializationHoldsItsOwnNestedClass) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      std::string(kNestedUnderASpecializationSrc) +
+          "module m;\n"
+          "  O#(shortint)::M#(byte) mm;\n"
+          "  O#(int, 5)::N k;\n"
+          "  OD#()::N dn;\n"
+          "  O#(pk::t)::N q;\n"
+          "  pk::PO#(shortint)::N pn;\n"
+          "  pk::PO#(pk::t)::N pq;\n"
+          "  int r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12;\n"
+          "  initial begin\n"
+          "    mm = new; k = new; dn = new; q = new; pn = new; pq = new;\n"
+          "    r11 = O#(shortint)::N::BT; r12 = O#()::N::BT;\n"
+          "    pk::pv = new;\n"
+          "    O#(shortint)::N::cnt = 3;\n"
+          "    O#(int)::N::cnt = 4;\n"
+          "    r1 = $bits(mm.a); r2 = $bits(mm.b); r3 = $bits(k.w);\n"
+          "    r4 = $bits(dn.a); r5 = O#(shortint)::N::cnt;\n"
+          "    r6 = O#(int)::N::cnt; r7 = $bits(q.a); r8 = $bits(pn.a);\n"
+          "    r9 = $bits(pq.a); r10 = $bits(pk::pv.a);\n"
+          "  end\n"
+          "endmodule\n",
+      f);
+  ASSERT_FALSE(f.diag.HasErrors());
+  LowerRunAndCheck(f, design,
+                   {{"r1", 16u},
+                    {"r2", 8u},
+                    {"r3", 5u},
+                    {"r4", 16u},
+                    {"r5", 3u},
+                    {"r6", 4u},
+                    {"r7", 12u},
+                    {"r8", 16u},
+                    {"r9", 12u},
+                    {"r10", 16u},
+                    {"r11", 16u},
+                    {"r12", 32u}});
+}
+
+TEST(ClassScopeResolutionSim, TypedefNamingANestedClassDeclaresItsHandle) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class P; class N; shortint a; endclass endclass\n"
+      "class O #(type T = int); class N; T a; endclass endclass\n"
+      "typedef P::N pt;\n"
+      "typedef O#(byte)::N ot;\n"
+      "module m;\n"
+      "  typedef P::N mpt;\n"
+      "  typedef O#(shortint)::N mot;\n"
+      "  pt a; ot b; mpt c; mot d;\n"
+      "  function automatic int f();\n"
+      "    pt l = new;\n"
+      "    ot k = new;\n"
+      "    return $bits(l.a) + $bits(k.a);\n"
+      "  endfunction\n"
+      "  int r1, r2, r3, r4, r5;\n"
+      "  initial begin\n"
+      "    a = new; b = new; c = new; d = new;\n"
+      "    r1 = $bits(a.a); r2 = $bits(b.a); r3 = $bits(c.a);\n"
+      "    r4 = $bits(d.a); r5 = f();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_FALSE(f.diag.HasErrors());
+  LowerRunAndCheck(
+      f, design,
+      {{"r1", 16u}, {"r2", 8u}, {"r3", 16u}, {"r4", 16u}, {"r5", 24u}});
+}
+
+TEST(ClassScopeResolutionSim, NestedClassMethodReadsTheOuterTypeArgument) {
+  SimFixture f;
+  auto* design = ElaborateSrc(
+      "class O #(type T = int);\n"
+      "  class N;\n"
+      "    function int wt(); T x; return $bits(x) * 100 + $bits(T);\n"
+      "    endfunction\n"
+      "    static function int st(); T y; return $bits(y) * 100 + $bits(T);\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "  class S;\n"
+      "    typedef byte T;\n"
+      "    function int wt(); T x; return $bits(x) * 100 + $bits(T);\n"
+      "    endfunction\n"
+      "  endclass\n"
+      "endclass\n"
+      "module m;\n"
+      "  O#(shortint)::N n;\n"
+      "  O#()::N d;\n"
+      "  O#(shortint)::S s;\n"
+      "  int r1, r2, r3, r4;\n"
+      "  initial begin\n"
+      "    n = new; d = new; s = new;\n"
+      "    r1 = n.wt(); r2 = O#(shortint)::N::st(); r3 = d.wt();\n"
+      "    r4 = s.wt();\n"
+      "  end\n"
+      "endmodule\n",
+      f);
+  ASSERT_FALSE(f.diag.HasErrors());
+  LowerRunAndCheck(f, design,
+                   {{"r1", 1616u}, {"r2", 1616u}, {"r3", 3232u}, {"r4", 808u}});
+}
+
 TEST(ClassScopeResolutionSim, PackageClassTypeDeclaresAVariable) {
   SimFixture f;
   auto* design = ElaborateSrc(kPackageClassTypeSrc, f);

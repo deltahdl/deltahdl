@@ -259,9 +259,9 @@ void MakeExprSpecializations(const Expr* e, SimContext& ctx, Arena& arena) {
 void MakeStmtSpecializations(const Stmt* s, SimContext& ctx, Arena& arena) {
   if (s == nullptr) return;
   const DataType& type = s->var_decl_type;
-  if (s->kind == StmtKind::kVarDecl && !type.type_params.empty()) {
+  if (s->kind == StmtKind::kVarDecl && !OwnClassActuals(type).empty()) {
     SpecializationOf(ctx.FindClassType(DeclaredClassKey(type, ctx, arena)),
-                     type.type_params, ctx, arena);
+                     OwnClassActuals(type), ctx, arena);
   }
   ForEachChildExpr(
       s, [&](const Expr* e) { MakeExprSpecializations(e, ctx, arena); });

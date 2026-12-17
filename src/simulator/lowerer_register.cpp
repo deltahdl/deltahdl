@@ -731,10 +731,30 @@ static ClassTypeInfo* ClassNamedByDesignTypedef(std::string_view alias,
   return SpecializationOf(target, declared->type_params, ctx, arena);
 }
 
+static ClassTypeInfo* NestedClassNamedBy(const DataType& declared,
+                                         SimContext& ctx, Arena& arena) {
+  if (ClassTypeInfo* nested = NestedClassAlongScopes(declared, ctx, arena))
+    return nested;
+  if (declared.kind != DataTypeKind::kNamed || declared.scope_name.empty() ||
+      ctx.FindClassType(declared.scope_name) == nullptr)
+    return nullptr;
+  return ctx.FindClassType(std::string(declared.scope_name) +
+                           "::" + std::string(declared.type_name));
+}
+
 void RegisterClassTypeAliases(const RtlirDesign* design, SimContext& ctx,
                               Arena& arena) {
   for (const auto& [kAlias, kTarget] : design->type_targets) {
     if (ctx.FindClassType(kAlias) != nullptr) continue;
+    const DataType* declared = ctx.FindTypeDeclaration(kAlias);
+    if (ClassTypeInfo* nested = declared != nullptr
+                                    ? NestedClassNamedBy(*declared, ctx, arena)
+                                    : nullptr) {
+      ctx.RegisterClassType(
+          kAlias,
+          SpecializationOf(nested, OwnClassActuals(*declared), ctx, arena));
+      continue;
+    }
     ClassTypeInfo* cls = ctx.FindClassType(kTarget);
     if (cls != nullptr) {
       ctx.RegisterClassType(kAlias,

@@ -86,6 +86,8 @@ uint32_t ScopedTypeParamWidth(std::string_view name, SimContext& ctx) {
   if (const DataType* bound = ctx.FindScopeTypeActual(name))
     return DeclaredTypeWidth(*bound, ctx);
   const ClassTypeInfo* cls = ctx.CurrentMethodClass();
+  if (const DataType* outer = EnclosingTypeActual(cls, name))
+    return DeclaredTypeWidth(*outer, ctx);
   if (cls == nullptr || cls->decl == nullptr ||
       cls->decl->type_param_names.count(name) == 0) {
     return 0;
@@ -98,6 +100,7 @@ static const DataType* RunningClassTypeParam(std::string_view name,
                                              SimContext& ctx) {
   if (const DataType* bound = ctx.FindScopeTypeActual(name)) return bound;
   const ClassTypeInfo* cls = ctx.CurrentMethodClass();
+  if (const DataType* outer = EnclosingTypeActual(cls, name)) return outer;
   if (cls == nullptr || cls->decl == nullptr) return nullptr;
   const ClassDecl* decl = cls->decl;
   if (decl->type_param_names.count(name) == 0) return nullptr;

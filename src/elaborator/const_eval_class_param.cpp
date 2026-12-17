@@ -61,13 +61,28 @@ static const ClassDecl* ClassNamedBy(const Expr* name) {
   return outer != nullptr ? NestedClassNamed(*outer, name->rhs->text) : nullptr;
 }
 
+static bool WritesArguments(const Expr& name) {
+  return name.has_param_spec && !name.elements.empty();
+}
+
+static bool ArgumentsWrittenAlong(const Expr* base) {
+  for (const Expr* at = base; at != nullptr;
+       at = at->kind == ExprKind::kMemberAccess && at->is_scope_resolution
+                ? at->lhs
+                : nullptr) {
+    if (WritesArguments(*at)) return true;
+  }
+  return false;
+}
+
 static const ClassDecl* SpecializedParamClass(const Expr* expr) {
   if (!g_param_class_registry) return nullptr;
   const Expr* base = expr->lhs;
-  if (!base || !base->has_param_spec || base->elements.empty()) return nullptr;
+  if (!ArgumentsWrittenAlong(base)) return nullptr;
   if (!expr->rhs || expr->rhs->kind != ExprKind::kIdentifier) return nullptr;
   const ClassDecl* cls = ClassNamedBy(base);
-  return cls != nullptr && !cls->params.empty() ? cls : nullptr;
+  if (cls == nullptr) return nullptr;
+  return WritesArguments(*base) && cls->params.empty() ? nullptr : cls;
 }
 
 static size_t OrdinalOf(const ClassDecl& cls, size_t i) {
@@ -164,6 +179,7 @@ class SpecializationWalk {
       : expr_(expr), decl_(decl), scope_(scope), values_(scope) {}
 
   std::optional<SpecializedTarget> Find() {
+    BindEnclosingClass();
     std::string_view target = expr_->rhs->text;
     for (size_t i = 0; i < decl_->params.size(); ++i) {
       std::string_view pname = decl_->params[i].first;
@@ -208,6 +224,18 @@ class SpecializationWalk {
     BindReal(name, from);
     BindString(name, from);
     Bind(values_, name, v, from);
+  }
+
+  void BindEnclosingClass() {
+    const Expr& base = *expr_->lhs;
+    if (base.kind != ExprKind::kMemberAccess || !base.is_scope_resolution)
+      return;
+    const ClassDecl* outer = ClassNamedBy(base.lhs);
+    if (outer == nullptr) return;
+    SpecializationWalk walk(&base, outer, scope_);
+    walk.Find();
+    values_ = std::move(walk.values_);
+    shapes_ = std::move(walk.shapes_);
   }
 
   void BindTypeParam(std::string_view name, const Expr* actual,

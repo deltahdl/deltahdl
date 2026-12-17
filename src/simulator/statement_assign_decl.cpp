@@ -295,7 +295,7 @@ static bool TryReuseKeptStaticLocal(const Stmt* stmt, SimContext& ctx,
   }
   BindClassHandle(stmt->var_name, class_key, ctx);
   RecordClassParamActuals(stmt->var_name, class_key,
-                          stmt->var_decl_type.type_params, ctx);
+                          OwnClassActuals(stmt->var_decl_type), ctx);
   return true;
 }
 
@@ -309,7 +309,7 @@ static bool TryExecClassVarDecl(const Stmt* stmt, SimContext& ctx,
   BindClassHandle(stmt->var_name, class_type, ctx);
 
   RecordClassParamActuals(stmt->var_name, class_type,
-                          stmt->var_decl_type.type_params, ctx);
+                          OwnClassActuals(stmt->var_decl_type), ctx);
 
   if (!stmt->var_init) return true;
 

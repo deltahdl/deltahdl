@@ -88,6 +88,8 @@ void RegisterDesignEnumTypes(const RtlirDesign* design, SimContext& ctx,
                              Arena& arena);
 void RegisterPackageClassVariables(const RtlirDesign* design, SimContext& ctx,
                                    Arena& arena);
+void RegisterNestedClassVariables(const RtlirDesign* design, SimContext& ctx,
+                                  Arena& arena);
 void RegisterUnitClassVariables(const RtlirDesign* design, SimContext& ctx,
                                 Arena& arena);
 std::string UnitBuiltinClassKey(const DataType& type);
