@@ -38,6 +38,9 @@ struct ClassParamRegistration {
   Arena& arena;
   DiagEngine& diag;
   const std::unordered_set<std::string_view>* specparams = nullptr;
+  const RtlirModule* module = nullptr;
+  const GenBlockPrefixes* scopes = nullptr;
+  const TypedefMap* typedefs = nullptr;
 };
 
 static bool IsNullLiteral(const Expr* e) {
@@ -92,8 +95,15 @@ static void RecordClassParam(std::string_view pname, const Expr* pexpr,
     ReportNonConstantClassParam(pname, pexpr, reg);
     return;
   }
-  RegisterUnitParamValue(
-      {reg.key_prefix, pname, pexpr, type, dims, reg.values});
+  RegisterUnitParamValue({.scope = reg.key_prefix,
+                          .name = pname,
+                          .value = pexpr,
+                          .type = type,
+                          .dims = dims,
+                          .values = reg.values,
+                          .module = reg.module,
+                          .module_scopes = reg.scopes,
+                          .typedefs = reg.typedefs});
   if (is_array || is_real || !val) return;
   auto* qname = reg.arena.Create<std::string>(std::string(reg.key_prefix) +
                                               "." + std::string(pname));
@@ -153,10 +163,18 @@ static void RegisterClassTreeParams(ClassParamRegistration& reg) {
         std::string(reg.key_prefix) + "." + std::string(inner->name));
     auto* scope = reg.arena.Create<std::string>(
         std::string(reg.type_scope) + "::" + std::string(inner->name));
-    ClassParamRegistration nested{
-        inner,         ClassParamNames(inner), *prefix,   *scope,
-        reg.values,    reg.cu_param_scope,     reg.arena, reg.diag,
-        reg.specparams};
+    ClassParamRegistration nested{.cls = inner,
+                                  .formals = ClassParamNames(inner),
+                                  .key_prefix = *prefix,
+                                  .type_scope = *scope,
+                                  .values = reg.values,
+                                  .cu_param_scope = reg.cu_param_scope,
+                                  .arena = reg.arena,
+                                  .diag = reg.diag,
+                                  .specparams = reg.specparams,
+                                  .module = reg.module,
+                                  .scopes = reg.scopes,
+                                  .typedefs = reg.typedefs};
     RegisterClassTreeParams(nested);
   }
 }
@@ -174,14 +192,19 @@ ScopeMap WithUnitScopedNames(ScopeMap scope, Arena& arena) {
 void RegisterClassParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
                          Arena& arena, DiagEngine& diag) {
   for (auto* cls : unit->classes) {
-    ClassParamRegistration reg{cls,
-                               ClassParamNames(cls),
-                               cls->name,
-                               cls->name,
-                               WithUnitScopedNames(cu_param_scope, arena),
-                               cu_param_scope,
-                               arena,
-                               diag};
+    ClassParamRegistration reg{
+        .cls = cls,
+        .formals = ClassParamNames(cls),
+        .key_prefix = cls->name,
+        .type_scope = cls->name,
+        .values = WithUnitScopedNames(cu_param_scope, arena),
+        .cu_param_scope = cu_param_scope,
+        .arena = arena,
+        .diag = diag,
+        .specparams = nullptr,
+        .module = nullptr,
+        .scopes = nullptr,
+        .typedefs = nullptr};
     RegisterClassTreeParams(reg);
   }
 }
@@ -190,15 +213,18 @@ void RegisterModuleClassParams(const ClassDecl* cls,
                                const ModuleClassScope& module_scope,
                                ScopeMap& cu_param_scope, Arena& arena,
                                DiagEngine& diag) {
-  ClassParamRegistration reg{cls,
-                             ClassParamNames(cls),
-                             cls->name,
-                             cls->name,
-                             module_scope.values,
-                             cu_param_scope,
-                             arena,
-                             diag,
-                             &module_scope.specparams};
+  ClassParamRegistration reg{.cls = cls,
+                             .formals = ClassParamNames(cls),
+                             .key_prefix = cls->name,
+                             .type_scope = cls->name,
+                             .values = module_scope.values,
+                             .cu_param_scope = cu_param_scope,
+                             .arena = arena,
+                             .diag = diag,
+                             .specparams = &module_scope.specparams,
+                             .module = module_scope.module,
+                             .scopes = &module_scope.scopes,
+                             .typedefs = &module_scope.typedefs};
   RegisterClassTreeParams(reg);
 }
 

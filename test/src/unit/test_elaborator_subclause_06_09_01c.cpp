@@ -1,0 +1,189 @@
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <format>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "fixture_elaborator.h"
+#include "helpers_reported_error.h"
+
+using namespace delta;
+
+namespace {
+
+constexpr std::string_view kPackedXz =
+    "packed dimension range shall not contain x or z";
+constexpr std::string_view kUnpackedXz =
+    "unpacked dimension range shall not contain x or z";
+
+void ExpectEachMarkedBoundReported(const std::string& src) {
+  ElabFixture f;
+  Elaborate(src, f);
+  const std::vector<uint32_t> kPacked = LinesWith(src, "// packed x");
+  const std::vector<uint32_t> kUnpacked = LinesWith(src, "// unpacked x");
+  for (uint32_t line : kPacked) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kPackedXz, line, "7.4.1"))
+        << line;
+  }
+  for (uint32_t line : kUnpacked) {
+    EXPECT_TRUE(ReportedError(f.diag.Diagnostics(), kUnpackedXz, line, "7.4.2"))
+        << line;
+  }
+  EXPECT_EQ(f.diag.ErrorCount(), kPacked.size() + kUnpacked.size())
+      << ErrorsOf(f.diag.Diagnostics());
+}
+
+std::string Chain(std::string_view declare, std::string_view name,
+                  std::string_view first, int length, std::string_view step) {
+  std::string chain = std::format("  {} {}0 = {};\n", declare, name, first);
+  for (int i = 1; i <= length; ++i) {
+    chain += std::format("  {} {}{} = ", declare, name, i);
+    for (char c : step) {
+      if (c == '@') {
+        chain += std::format("{}{}", name, i - 1);
+      } else {
+        chain += c;
+      }
+    }
+    chain += ";\n";
+  }
+  return chain;
+}
+
+std::string ChainsInEveryScope(std::string_view first, bool marked) {
+  constexpr std::string_view kTwice = "@ - @ + 1";
+  const std::string_view kUnpacked = marked ? " // unpacked x" : "";
+  const std::string_view kPacked = marked ? " // packed x" : "";
+  return std::format(
+      "package p;\n{0}endpackage\n"
+      "package p2;\n"
+      "  import p::*;\n"
+      "  parameter B = A40 - A40 + 1;\n"
+      "endpackage\n"
+      "{1}"
+      "class C;\n{2}endclass\n"
+      "class O;\n{3}"
+      "  class I;\n"
+      "    localparam IB = O40 - O40 + 1;\n"
+      "  endclass\n"
+      "endclass\n"
+      "module m;\n"
+      "  import p::*;\n"
+      "  class K;\n{4}  endclass\n"
+      "  localparam Q = p::A40;\n"
+      "  logic a1 [p::A40:0];{5}\n"
+      "  logic [p::A40:0] b1;{6}\n"
+      "  logic [Q:0] c1;{6}\n"
+      "  logic d1 [A40:0];{5}\n"
+      "  logic a2 [p2::B:0];{5}\n"
+      "  logic [p2::B:0] b2;{6}\n"
+      "  logic a3 [U40:0];{5}\n"
+      "  logic [$unit::U40:0] b3;{6}\n"
+      "  logic a4 [C::C40:0];{5}\n"
+      "  logic [C::C40:0] b4;{6}\n"
+      "  logic a5 [O::I::IB:0];{5}\n"
+      "  logic [O::I::IB:0] b5;{6}\n"
+      "  logic a6 [K::K40:0];{5}\n"
+      "  logic [K::K40:0] b6;{6}\n"
+      "endmodule\n",
+      Chain("parameter", "A", first, 40, kTwice),
+      Chain("parameter", "U", first, 40, kTwice),
+      Chain("localparam", "C", first, 40, kTwice),
+      Chain("localparam", "O", first, 40, kTwice),
+      Chain("  localparam", "K", first, 40, kTwice), kUnpacked, kPacked);
+}
+
+TEST(ConstantChainsInRanges, AChainNamingEachLinkTwiceIsReportedInEveryScope) {
+  ExpectEachMarkedBoundReported(ChainsInEveryScope("1'bx", true));
+}
+
+TEST(ConstantChainsInRanges, AKnownChainNamingEachLinkTwiceIsAccepted) {
+  ExpectEachMarkedBoundReported(ChainsInEveryScope("1'b1", false));
+}
+
+TEST(ConstantChainsInRanges, AnUnknownBitFortyLinksBackIsReported) {
+  ExpectEachMarkedBoundReported(
+      std::format("package p;\n{}endpackage\n"
+                  "package q;\n"
+                  "  parameter B0 = 1'bx;\n"
+                  "  parameter int B1 = B0 + 1;\n"
+                  "{}"
+                  "endpackage\n"
+                  "{}"
+                  "module m;\n"
+                  "  logic a [p::A40:0]; // unpacked x\n"
+                  "  logic [p::A40:0] b; // packed x\n"
+                  "  logic c [U40:0]; // unpacked x\n"
+                  "  logic [U40:0] d; // packed x\n"
+                  "  logic e [q::C40:0];\n"
+                  "  logic [q::C40:0] g;\n"
+                  "endmodule\n",
+                  Chain("parameter", "A", "1'bx", 40, "@ + 1"),
+                  Chain("parameter", "C", "B1", 40, "@ + 1"),
+                  Chain("parameter", "U", "1'bz", 40, "@ + 1")));
+}
+
+TEST(ConstantChainsInRanges, AConstantReachedThroughAnExportIsJudged) {
+  ExpectEachMarkedBoundReported(
+      "package p;\n"
+      "  parameter P = 1'bx;\n"
+      "  parameter K = 1'b1;\n"
+      "endpackage\n"
+      "package q;\n"
+      "  import p::P, p::K;\n"
+      "  export p::P, p::K;\n"
+      "endpackage\n"
+      "module m;\n"
+      "  import q::*;\n"
+      "  logic a [P:0]; // unpacked x\n"
+      "  logic [P:0] b; // packed x\n"
+      "  logic c [q::P:0]; // unpacked x\n"
+      "  logic [q::P:0] d; // packed x\n"
+      "  logic e [K:0];\n"
+      "  logic [q::K:0] g;\n"
+      "endmodule\n");
+}
+
+TEST(ConstantChainsInRanges, AModuleClassConstantIsJudgedInEveryBound) {
+  ExpectEachMarkedBoundReported(
+      "module m #(parameter P = 1'bx, parameter R = 1'b1);\n"
+      "  class K;\n"
+      "    localparam L = P;\n"
+      "    localparam M = 1'bz;\n"
+      "    localparam N = R + 1;\n"
+      "  endclass\n"
+      "  logic a [K::L:0]; // unpacked x\n"
+      "  logic b [K::M:0]; // unpacked x\n"
+      "  logic [K::L:0] c; // packed x\n"
+      "  logic [K::M:0] d; // packed x\n"
+      "  logic e [K::N:0];\n"
+      "  logic [K::N:0] g;\n"
+      "endmodule\n");
+}
+
+TEST(ConstantChainsInRanges, ANestedClassReadsItsContainingClasssConstant) {
+  ExpectEachMarkedBoundReported(
+      "class O;\n"
+      "  localparam A = 1'bx;\n"
+      "  localparam K = 1'b1;\n"
+      "  class I;\n"
+      "    localparam B = A + 1;\n"
+      "    localparam N = K + 1;\n"
+      "    class J;\n"
+      "      localparam D = B + 1;\n"
+      "    endclass\n"
+      "  endclass\n"
+      "endclass\n"
+      "module m;\n"
+      "  logic a [O::I::B:0]; // unpacked x\n"
+      "  logic [O::I::B:0] b; // packed x\n"
+      "  logic c [O::I::J::D:0]; // unpacked x\n"
+      "  logic [O::I::J::D:0] d; // packed x\n"
+      "  logic e [O::I::N:0];\n"
+      "  logic [O::I::N:0] g;\n"
+      "endmodule\n");
+}
+
+}  // namespace

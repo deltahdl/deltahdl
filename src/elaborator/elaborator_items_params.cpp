@@ -436,8 +436,9 @@ void Elaborator::ElaborateParamDecl(ModuleItem* item, RtlirModule* mod) {
     RecordUntypedRealParam(pd, item, real_param_names_);
   }
   pd.value_has_xz = ParamValueHoldsXZ(
-      pd, &item->data_type, *mod, {gen_prefix_scopes_, RegisteredGenPrefixes()},
-      {unit_, typedefs_});
+      pd, &item->data_type, *mod,
+      {.own = gen_prefix_scopes_, .instantiating = RegisteredGenPrefixes()},
+      typedefs_);
   final_param_values_.Give(current_inst_path_, pd);
   mod->params.push_back(pd);
 

@@ -391,8 +391,7 @@ void Elaborator::ValidateUnpackedDimRange(const std::vector<Expr*>& dims,
                                           SourceLoc loc,
                                           const RtlirModule* mod) {
   const auto kNamesXzConstant = [&](const Expr* e) {
-    return ModuleConstantHoldsXZ(e, *mod, gen_prefix_scopes_,
-                                 {unit_, typedefs_});
+    return ModuleConstantHoldsXZ(e, *mod, gen_prefix_scopes_);
   };
   for (const auto* dim : dims) {
     if (ValueReachesXZ(dim, kNamesXzConstant)) {

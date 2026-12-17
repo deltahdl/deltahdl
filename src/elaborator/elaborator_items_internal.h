@@ -36,6 +36,9 @@ void RegisterClassParams(CompilationUnit* unit, ScopeMap& cu_param_scope,
 struct ModuleClassScope {
   const ScopeMap& values;
   const std::unordered_set<std::string_view>& specparams;
+  const RtlirModule* module;
+  const GenBlockPrefixes& scopes;
+  const TypedefMap& typedefs;
 };
 
 void RegisterModuleClassParams(const ClassDecl* cls,

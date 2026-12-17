@@ -570,7 +570,7 @@ void Elaborator::ApplyDefparamSite(RtlirModule* mod, const DefparamSite& site,
     param->value_has_xz = WrittenValueHoldsXZ(
         *param, param->decl_type,
         {.value = kValExpr, .names_in = mod, .visible = site.scopes},
-        {.unit = unit_, .typedefs = typedefs_});
+        typedefs_);
     RecomputeDependentParams(target_mod);
     applied_defparams_.insert(key);
   }

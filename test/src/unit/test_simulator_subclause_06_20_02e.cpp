@@ -317,4 +317,21 @@ TEST(ConstantOfAnotherScope, AWideSumOfItInTwoStatesKeepsEveryBit) {
   EXPECT_FALSE(f.has_errors);
 }
 
+TEST(ConstantOfAnotherScope, ANameInItsIndexIsReadInItsOwnScope) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("package p;\n"
+                       "  parameter A0 = 1;\n"
+                       "  parameter A1 = A0 + 1;\n"
+                       "  parameter int TAB [4] = '{1, 2, 8, 4};\n"
+                       "endpackage\n"
+                       "module top;\n"
+                       "  localparam A0 = 'x;\n"
+                       "  localparam int Q = p::TAB[p::A1];\n"
+                       "  initial $display(\"%0d\", Q);\n"
+                       "endmodule\n",
+                       f),
+            "8\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
 }  // namespace

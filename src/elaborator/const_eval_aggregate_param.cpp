@@ -254,20 +254,8 @@ bool HoldsFourStateValues(const DataType& type) {
   return Is4stateType(type, RegisteredTypedefsOrNone());
 }
 
-bool NameHoldsXZ(const Expr* name) {
-  LocateDepth depth;
-  if (g_locate_depth > kMaxLocateDepth) return false;
-  if (name->kind == ExprKind::kIdentifier && name->scope_prefix.empty()) {
-    if (const RtlirParamDecl* pd = RegisteredParamNamed(name->text))
-      return pd->value_has_xz;
-  }
-  const UnitParamValue* param = UnitRoot(name);
-  return param != nullptr && HoldsFourStateValues(param->type) &&
-         ValueReachesXZ(param->value, NameHoldsXZ);
-}
-
 bool IndexHoldsXZ(const Expr* index) {
-  return ValueReachesXZ(index, NameHoldsXZ);
+  return ValueReachesXZ(index, ConstantNameHoldsXZ);
 }
 
 std::optional<int64_t> PositionIn(const RtlirUnpackedDim& dim, int64_t index) {

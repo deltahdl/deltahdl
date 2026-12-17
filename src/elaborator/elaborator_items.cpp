@@ -378,8 +378,12 @@ void Elaborator::ElaborateModuleClassDecl(ModuleItem* item, RtlirModule* mod) {
     RegisterClassTypedefKeys(item->class_decl, item->class_decl->name,
                              {unit_, typedefs_, td_array_dims_, arena_});
     RegisterModuleClassParams(item->class_decl,
-                              {kModuleScope, specparam_names_}, cu_param_scope_,
-                              arena_, diag_);
+                              {.values = kModuleScope,
+                               .specparams = specparam_names_,
+                               .module = mod,
+                               .scopes = gen_prefix_scopes_,
+                               .typedefs = typedefs_},
+                              cu_param_scope_, arena_, diag_);
   };
   auto resolve = [&](DataType& dt, SourceLoc loc) {
     ResolveTypeRef(dt, loc, mod);

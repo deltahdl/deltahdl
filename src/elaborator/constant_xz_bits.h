@@ -7,20 +7,12 @@
 
 namespace delta {
 
-struct ClassDecl;
-struct CompilationUnit;
 struct DataType;
 struct Expr;
-struct ModuleItem;
 struct RtlirModule;
 struct RtlirParamDecl;
 
 using NamesXzConstant = std::function<bool(const Expr*)>;
-
-struct XzConstantScope {
-  const CompilationUnit* unit;
-  const TypedefMap& typedefs;
-};
 
 struct ParamValueScopes {
   const GenBlockPrefixes& own;
@@ -29,9 +21,10 @@ struct ParamValueScopes {
 
 bool ValueReachesXZ(const Expr* e, const NamesXzConstant& names_xz_constant);
 
+bool ConstantNameHoldsXZ(const Expr* name);
+
 bool ModuleConstantHoldsXZ(const Expr* name, const RtlirModule& mod,
-                           const GenBlockPrefixes& scopes,
-                           const XzConstantScope& scope);
+                           const GenBlockPrefixes& scopes);
 
 struct WrittenParamValue {
   const Expr* value;
@@ -41,10 +34,10 @@ struct WrittenParamValue {
 
 bool WrittenValueHoldsXZ(const RtlirParamDecl& pd, const DataType* declared,
                          const WrittenParamValue& written,
-                         const XzConstantScope& scope);
+                         const TypedefMap& typedefs);
 
 bool ParamValueHoldsXZ(const RtlirParamDecl& pd, const DataType* declared,
                        const RtlirModule& mod, const ParamValueScopes& scopes,
-                       const XzConstantScope& scope);
+                       const TypedefMap& typedefs);
 
 }  // namespace delta

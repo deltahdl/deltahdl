@@ -567,8 +567,9 @@ void Elaborator::ElaborateParamPortList(const ModuleDecl* decl,
     CheckTypeParamValueAssignable(decl, i, kPval, scope, tp_ctx);
     ResolvePackedStructParam(pd, param_type, kPval, scope);
     pd.value_has_xz = ParamValueHoldsXZ(
-        pd, param_type, *mod, {gen_prefix_scopes_, RegisteredGenPrefixes()},
-        {unit_, typedefs_});
+        pd, param_type, *mod,
+        {.own = gen_prefix_scopes_, .instantiating = RegisteredGenPrefixes()},
+        typedefs_);
     final_param_values_.Give(current_inst_path_, pd);
     mod->params.push_back(pd);
   }

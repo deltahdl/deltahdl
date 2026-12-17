@@ -1,11 +1,13 @@
 #include "elaborator/unit_param_values.h"
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "elaborator/elaborator_items_params.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_module.h"
 #include "parser/ast_type.h"
 
@@ -47,16 +49,27 @@ static DataType RecordedType(const UnitParamSource& source) {
 }
 
 void RegisterUnitParamValue(const UnitParamSource& source) {
+  UnitParamValue param;
+  param.value = source.value;
+  param.type = RecordedType(source);
+  param.dims = source.dims.empty() ? nullptr : &source.dims;
+  param.scope = source.values;
+  param.prefix = source.scope;
+  param.holds_four_states = Is4stateType(
+      param.type, source.typedefs != nullptr ? *source.typedefs
+                                             : RegisteredTypedefsOrNone());
+  param.module = source.module;
+  if (source.module_scopes != nullptr)
+    param.module_scopes = *source.module_scopes;
   InstalledParams().declared[UnitKey(source.scope, source.name)] =
-      UnitParamValue{source.value, RecordedType(source),
-                     source.dims.empty() ? nullptr : &source.dims,
-                     source.values, source.scope};
+      std::move(param);
 }
 
 void ForgetFoldedUnitParams() {
   for (auto& [kKey, param] : InstalledParams().declared) {
     param.folded.reset();
     param.folded_in_two_states.reset();
+    param.holds_xz.reset();
   }
 }
 
@@ -113,8 +126,14 @@ static const UnitParamValue* FindUnitParamValueVisibleIn(
 }
 
 const UnitParamValue* FindUnitParamValueOwn(std::string_view name) {
-  if (g_unit_name_prefix.empty()) return nullptr;
-  return FindUnitParamValueVisibleIn(g_unit_name_prefix, name);
+  for (std::string_view scope = g_unit_name_prefix; !scope.empty();) {
+    if (const UnitParamValue* found = FindUnitParamValueVisibleIn(scope, name))
+      return found;
+    const std::size_t kOuter = scope.rfind('.');
+    scope = kOuter == std::string_view::npos ? std::string_view{}
+                                             : scope.substr(0, kOuter);
+  }
+  return nullptr;
 }
 
 const UnitParamValue* FindUnitParamValueInTheCompilationUnit(

@@ -8,12 +8,15 @@
 
 #include "elaborator/const_eval.h"
 #include "elaborator/const_eval_internal.h"
+#include "elaborator/rtlir_scopes.h"
+#include "elaborator/type_eval.h"
 #include "parser/ast_type.h"
 
 namespace delta {
 
 struct Expr;
 struct ImportItem;
+struct RtlirModule;
 
 struct UnitParamValue {
   const Expr* value = nullptr;
@@ -21,8 +24,12 @@ struct UnitParamValue {
   const std::vector<Expr*>* dims = nullptr;
   ScopeMap scope;
   std::string_view prefix;
+  bool holds_four_states = false;
+  const RtlirModule* module = nullptr;
+  GenBlockPrefixes module_scopes;
   mutable std::optional<ConstVal> folded = {};
   mutable std::optional<ConstVal> folded_in_two_states = {};
+  mutable std::optional<bool> holds_xz = {};
 };
 
 struct UnitParamImport {
@@ -71,6 +78,9 @@ struct UnitParamSource {
   const DataType& type;
   const std::vector<Expr*>& dims;
   const ScopeMap& values;
+  const RtlirModule* module = nullptr;
+  const GenBlockPrefixes* module_scopes = nullptr;
+  const TypedefMap* typedefs = nullptr;
 };
 
 void RegisterUnitParamValue(const UnitParamSource& source);
