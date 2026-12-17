@@ -390,9 +390,35 @@ Logic4Vec OutputFormalDefault(const DataType& type, uint32_t width,
                               : MakeLogic4VecVal(arena, width, 0);
 }
 
-static void BindFixedArrayArg(const Expr* call_arg, const FunctionArg& formal,
-                              const ArrayInfo& info, SimContext& ctx,
+struct FixedActual {
+  ArrayInfo info;
+  std::vector<Logic4Vec> values;
+};
+
+static std::optional<FixedActual> ReadFixedActual(const Expr* call_arg,
+                                                  SimContext& ctx,
+                                                  Arena& arena) {
+  CalleeScopeAside aside(ctx);
+  const std::string kKey = IdentifierLookupKey(call_arg);
+  const ArrayInfo* info = ctx.FindArrayInfo(kKey);
+  if (info == nullptr) return std::nullopt;
+  FixedActual actual{.info = *info, .values = {}};
+  const uint32_t kCount = ArrayElementCount(*info);
+  actual.values.reserve(kCount);
+  for (uint32_t k = 0; k < kCount; ++k) {
+    const Variable* element =
+        ctx.FindVariable(kKey + ArrayElementSuffixAt(*info, k));
+    actual.values.push_back(element != nullptr
+                                ? element->value
+                                : MakeLogic4VecVal(arena, info->elem_width, 0));
+  }
+  return actual;
+}
+
+static void BindFixedArrayArg(const FunctionArg& formal,
+                              const FixedActual& actual, SimContext& ctx,
                               Arena& arena) {
+  const ArrayInfo& info = actual.info;
   ArrayInfo shape = info;
   auto own = FixedFormalShape(formal, info.elem_width, ctx, arena);
   if (own && own->size == info.size && own->dim_sizes == info.dim_sizes) {
@@ -405,11 +431,8 @@ static void BindFixedArrayArg(const Expr* call_arg, const FunctionArg& formal,
   BindNamedLayout(formal.name, formal.data_type, ctx);
   uint32_t count = ArrayElementCount(info);
   for (uint32_t k = 0; k < count; ++k) {
-    auto src = IdentifierLookupKey(call_arg) + ArrayElementSuffixAt(info, k);
     auto dst = std::string(formal.name) + ArrayElementSuffixAt(shape, k);
-    auto* src_var = ctx.FindVariable(src);
-    auto val =
-        src_var ? src_var->value : MakeLogic4VecVal(arena, info.elem_width, 0);
+    Logic4Vec val = actual.values[k];
     if (formal.direction == Direction::kOutput)
       val = OutputFormalDefault(formal.data_type, val.width, ctx, arena);
     auto* dst_var = ctx.CreateLocalVariable(
@@ -520,9 +543,9 @@ bool TryBindArrayArg(const Expr* call_arg, const FunctionArg& formal,
   if (auto* src_q = ctx.FindQueue(IdentifierLookupKey(call_arg)))
     return TryBindQueueArg(src_q, kSite, ctx, arena);
 
-  auto* info = ctx.FindArrayInfo(IdentifierLookupKey(call_arg));
-  if (info != nullptr) {
-    BindFixedArrayArg(call_arg, formal, *info, ctx, arena);
+  if (std::optional<FixedActual> actual =
+          ReadFixedActual(call_arg, ctx, arena)) {
+    BindFixedArrayArg(formal, *actual, ctx, arena);
     return true;
   }
   return !formal.unpacked_dims.empty() &&

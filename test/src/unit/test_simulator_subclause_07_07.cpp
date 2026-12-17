@@ -64,6 +64,48 @@ TEST(ArrayArgPassing, CallerUnchangedEndToEnd) {
   EXPECT_EQ(v, 42u);
 }
 
+TEST(ArrayArgPassing, FixedActualDeclaredInABlockOrSubroutineIsCopied) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int x [2];\n"
+                 "  int y [2];\n"
+                 "  function automatic int f(int a [3]);\n"
+                 "    a[0] = 99;\n"
+                 "    return $size(a) * 10 + a[1];\n"
+                 "  endfunction\n"
+                 "  task automatic tk(input int a [0:2], output int r);\n"
+                 "    r = a[2];\n"
+                 "  endtask\n"
+                 "  task automatic fill(output int a [3]);\n"
+                 "    a[0] = 5; a[1] = 6; a[2] = 9;\n"
+                 "  endtask\n"
+                 "  function automatic int g();\n"
+                 "    int fl [3];\n"
+                 "    fl[1] = 8;\n"
+                 "    return f(fl) * 10 + fl[0];\n"
+                 "  endfunction\n"
+                 "  function automatic int h(int x [2], int y [2]);\n"
+                 "    return x[0] * 10 + y[0];\n"
+                 "  endfunction\n"
+                 "  initial begin\n"
+                 "    int bf [3];\n"
+                 "    int bo [3];\n"
+                 "    int r;\n"
+                 "    bf[0] = 1; bf[1] = 7; bf[2] = 4;\n"
+                 "    x[0] = 1; y[0] = 2;\n"
+                 "    tk(bf, r);\n"
+                 "    fill(bo);\n"
+                 "    $display(\"%0d %0d %0d %0d %0d\", f(bf), bf[0], g(), r, "
+                 "h(y, x));\n"
+                 "    $display(\"%0d %0d\", bo[0], bo[2]);\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "37 1 380 4 21\n"
+      "5 9\n");
+}
+
 TEST(ArrayArgPassing, DynamicArrayEqualSizeToFixedFormal) {
   auto v = RunAndGet(
       "module t;\n"
