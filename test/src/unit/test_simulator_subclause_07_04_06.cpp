@@ -294,4 +294,82 @@ TEST(ArrayOperationSimulation,
       "array size mismatch in assignment to fixed-size array", 6, "7.6"));
 }
 
+TEST(ArrayOperationSimulation, ASliceTakesTheElementsOfAWholeArray) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("package p;\n"
+                 "  int pa [3] = '{11, 12, 13};\n"
+                 "endpackage\n"
+                 "module t;\n"
+                 "  class C;\n"
+                 "    int ca [3] = '{21, 22, 23};\n"
+                 "  endclass\n"
+                 "  C c;\n"
+                 "  int r [3];\n"
+                 "  int a [6];\n"
+                 "  int b [6];\n"
+                 "  int e [5:0];\n"
+                 "  int d [];\n"
+                 "  int q [$];\n"
+                 "  string sa [2];\n"
+                 "  string sb [3];\n"
+                 "  initial begin\n"
+                 "    c = new;\n"
+                 "    r[0] = 1; r[1] = 2; r[2] = 3;\n"
+                 "    d = new[3];\n"
+                 "    d[0] = 4; d[2] = 6;\n"
+                 "    q.push_back(7); q.push_back(8); q.push_back(9);\n"
+                 "    sa[0] = \"x\"; sa[1] = \"yz\";\n"
+                 "    a[1:3] = r;\n"
+                 "    b[0:2] = d;\n"
+                 "    b[3:5] = q;\n"
+                 "    $display(\"%0d %0d %0d %0d %0d %0d %0d %0d\", a[0], "
+                 "a[1], a[3], b[0], b[1], b[2], b[3], b[5]);\n"
+                 "    a[2+:3] = p::pa;\n"
+                 "    e[4:2] = c.ca;\n"
+                 "    sb[1:2] = sa;\n"
+                 "    $display(\"%0d %0d %0d %0d %s %s %0d\", a[2], a[4], "
+                 "e[4], e[2], sb[1], sb[2], sb[0].len());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "0 1 3 4 0 6 7 9\n11 13 21 23 x yz 0\n");
+  EXPECT_FALSE(f.has_errors);
+}
+
+TEST(ArrayOperationSimulation, AnArrayOfAnotherSizeLeavesASliceAlone) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  class C;\n"
+                       "    int ca [3] = '{1, 2, 3};\n"
+                       "    int cd [];\n"
+                       "  endclass\n"
+                       "  C c;\n"
+                       "  int a [4];\n"
+                       "  int d [];\n"
+                       "  int q [$];\n"
+                       "  initial begin\n"
+                       "    c = new;\n"
+                       "    c.cd = new[3];\n"
+                       "    c.cd[0] = 7;\n"
+                       "    a[1] = 5;\n"
+                       "    d = new[3];\n"
+                       "    q.push_back(7);\n"
+                       "    a[1:2] = d;\n"
+                       "    a[1:2] = q;\n"
+                       "    a[1:2] = c.cd;\n"
+                       "    a[1:2] = c.ca;\n"
+                       "    $display(\"%0d %0d\", a[1], a[2]);\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "5 0\n");
+  for (int line = 17; line <= 20; ++line) {
+    EXPECT_TRUE(ReportedError(
+        f.diag.Diagnostics(),
+        "array size mismatch in assignment to fixed-size array", line, "7.6"))
+        << line;
+  }
+}
+
 }  // namespace

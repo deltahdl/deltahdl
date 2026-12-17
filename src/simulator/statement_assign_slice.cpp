@@ -74,8 +74,14 @@ bool TryUnpackedSliceAssign(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   UnpackedSliceTarget dst{lhs->base->text, dst_lo, dst_count,
                           dst_info->elem_width, dst_info->is_descending};
   std::vector<Logic4Vec> src;
-  if (!CollectUnpackedSliceElements(stmt->rhs, ctx, arena, src) || src.empty())
-    FillSliceSourceFromPacked(stmt, dst, ctx, arena, src);
+  const bool kFromArray = CollectArrayItemElements(stmt->rhs, ctx, arena, src);
+  if (kFromArray && src.size() != dst_count) {
+    ctx.GetDiag().Error(stmt->range.start,
+                        "array size mismatch in assignment to fixed-size array",
+                        Subclause("7.6"));
+    return true;
+  }
+  if (!kFromArray) FillSliceSourceFromPacked(stmt, dst, ctx, arena, src);
   WriteUnpackedSliceElements(dst, src, ctx, arena);
   return true;
 }
