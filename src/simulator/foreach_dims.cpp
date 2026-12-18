@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -14,7 +15,9 @@
 #include "parser/ast_expr.h"
 #include "parser/ast_stmt.h"
 #include "simulator/class_object.h"
+#include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
+#include "simulator/eval_array_element_assoc.h"
 #include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_class_element_queue.h"
@@ -156,30 +159,64 @@ void SetForeachDimVars(const std::vector<ForeachDim>& dims,
   }
 }
 
-ForeachElementDim ForeachElementDimOf(const Stmt* stmt,
-                                      const AssocArrayObject* aa,
+static std::vector<Variable*> CreateLevelVars(
+    std::span<const std::string_view> names, SimContext& ctx) {
+  std::vector<Variable*> vars;
+  vars.reserve(names.size());
+  for (std::string_view name : names)
+    vars.push_back(name.empty() ? nullptr
+                                : ctx.CreateLocalVariable(name, 32, true));
+  return vars;
+}
+
+static void TypeNestedAssocVar(std::string_view name, Variable* var,
+                               const AssocArrayObject& inner, SimContext& ctx) {
+  if (var == nullptr) return;
+  var->is_string = inner.is_string_key;
+  var->is_signed = !inner.is_string_key && inner.is_index_signed;
+  TypeForeachIterVar(name, &inner, ctx);
+}
+
+ForeachElementDim ForeachElementDimOf(const Stmt* stmt, AssocArrayObject* aa,
                                       SimContext& ctx, Arena& arena) {
   ForeachElementDim dim;
-  if (stmt->foreach_vars.size() < 2 || stmt->foreach_vars[1].empty())
-    return dim;
+  if (stmt->foreach_vars.size() < 2) return dim;
   if (aa != nullptr) {
-    if (!aa->elements_are_queues) return dim;
-    dim.assoc = aa;
+    dim.assoc = aa->elements_are_queues ? aa : nullptr;
+    dim.nested = aa->element_assoc != nullptr ? aa : nullptr;
+    dim.shape = aa->element_shape;
   } else {
     const QueueObject* q = FindQueueOfBase(stmt->expr, ctx, arena);
-    if (q == nullptr || !q->elements_are_queues) return dim;
-    dim.queue = q;
+    if (q == nullptr) return dim;
+    dim.queue = q->elements_are_queues ? q : nullptr;
+    dim.shape = q->element_shape;
   }
-  dim.var = ctx.CreateLocalVariable(stmt->foreach_vars[1], 32, true);
+  dim.vars = CreateLevelVars(
+      std::span<const std::string_view>(stmt->foreach_vars).subspan(1), ctx);
+  dim.skips_first = stmt->foreach_vars[0].empty();
+  if (dim.nested != nullptr) {
+    TypeNestedAssocVar(stmt->foreach_vars[1], dim.vars.front(),
+                       *aa->element_assoc, ctx);
+  }
   return dim;
 }
 
-const QueueObject* ForeachElementQueue(const ForeachElementDim& dim,
-                                       const std::vector<Logic4Vec>& keys,
-                                       uint32_t i, Arena& arena) {
-  if (dim.assoc != nullptr)
-    return AssocElementQueueAt(*dim.assoc, keys[i], arena);
-  return ElementQueueOrDefault(*dim.queue, i, arena);
+ForeachElement ForeachElementAt(const ForeachElementDim& dim,
+                                const std::vector<Logic4Vec>& keys, uint32_t i,
+                                Arena& arena) {
+  if (dim.nested != nullptr) {
+    return {.queue = nullptr,
+            .assoc = ElementAssocAt(dim.nested, keys[i], false, arena)};
+  }
+  if (dim.assoc != nullptr) {
+    return {.queue = AssocElementQueueAt(*dim.assoc, keys[i], arena),
+            .assoc = nullptr};
+  }
+  if (dim.queue != nullptr) {
+    return {.queue = ElementQueueOrDefault(*dim.queue, i, arena),
+            .assoc = nullptr};
+  }
+  return {};
 }
 
 static size_t FixedDimsOfElementQueueArray(const Stmt* stmt, SimContext& ctx,
@@ -211,8 +248,8 @@ ForeachElementLevels ForeachElementLevelsOf(const Stmt* stmt, SimContext& ctx) {
   for (size_t k = 0; k < kFixed; ++k) {
     if (vars[k].empty()) return levels;
   }
-  for (size_t k = kFixed; k < vars.size() && !vars[k].empty(); ++k)
-    levels.vars.push_back(vars[k]);
+  levels.vars.assign(vars.begin() + static_cast<std::ptrdiff_t>(kFixed),
+                     vars.end());
   levels.prefix = std::move(found.prefix);
   levels.class_ref = std::move(found.class_ref);
   return levels;
@@ -220,11 +257,7 @@ ForeachElementLevels ForeachElementLevelsOf(const Stmt* stmt, SimContext& ctx) {
 
 std::vector<Variable*> CreateForeachElementVars(
     const ForeachElementLevels& levels, SimContext& ctx) {
-  std::vector<Variable*> vars;
-  vars.reserve(levels.vars.size());
-  for (std::string_view var : levels.vars)
-    vars.push_back(ctx.CreateLocalVariable(var, 32, true));
-  return vars;
+  return CreateLevelVars(levels.vars, ctx);
 }
 
 const QueueObject* ForeachFixedElementQueue(const ForeachElementLevels& levels,
@@ -238,10 +271,17 @@ const QueueObject* ForeachFixedElementQueue(const ForeachElementLevels& levels,
   return ctx.FindQueue(key);
 }
 
-const QueueObject* ForeachInnerElementQueue(const QueueObject& element,
-                                            uint32_t p, Arena& arena) {
-  return element.elements_are_queues ? ElementQueueOrDefault(element, p, arena)
-                                     : nullptr;
+ForeachPackedTail ForeachPackedTailOf(const ForeachLevelVars& levels) {
+  ForeachPackedTail tail;
+  if (levels.shape == nullptr) return tail;
+  std::vector<ForeachDim> all;
+  AppendPackedDims(*levels.shape, all);
+  for (size_t k = 0; k < levels.vars.size() && k < all.size(); ++k) {
+    if (levels.vars[k] == nullptr) continue;
+    tail.dims.push_back(all[k]);
+    tail.vars.push_back(levels.vars[k]);
+  }
+  return tail;
 }
 
 Logic4Vec ForeachElementIndex(const QueueObject& element, uint32_t p,

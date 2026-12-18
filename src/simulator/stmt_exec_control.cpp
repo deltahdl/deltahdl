@@ -19,6 +19,7 @@
 #include "simulator/eval_array.h"
 #include "simulator/eval_array_class_assoc.h"
 #include "simulator/eval_array_class_queue.h"
+#include "simulator/eval_array_element_queue.h"
 #include "simulator/eval_class_array.h"
 #include "simulator/eval_function_internal.h"
 #include "simulator/eval_member_path.h"
@@ -432,7 +433,7 @@ struct ForeachSetup {
   bool bail = false;
   std::vector<Logic4Vec> keys;
   bool string_keys = false;
-  const AssocArrayObject* aa = nullptr;
+  AssocArrayObject* aa = nullptr;
   std::vector<ForeachDim> dims;
   ForeachElementLevels levels;
 };
@@ -441,7 +442,7 @@ static ForeachSetup ComputeForeachSetup(const Stmt* stmt, SimContext& ctx,
                                         Arena& arena) {
   ForeachSetup setup;
   setup.arr_name = GetForeachArrayName(stmt->expr);
-  const AssocArrayObject* aa = FindAssocArrayOfBase(stmt->expr, ctx, arena);
+  AssocArrayObject* aa = FindAssocArrayOfBase(stmt->expr, ctx, arena);
   if (ForeachOnWildcardAssoc(aa, setup.arr_name, ctx, stmt->range.start)) {
     setup.bail = true;
     return setup;
@@ -510,22 +511,66 @@ static void TeardownForeachScopes(const Stmt* stmt, SimContext& ctx,
   ExitLoopLabelScope(stmt, ctx, labeled);
 }
 
-static ExecTask ExecForeachQueueLevels(const Stmt* stmt, SimContext& ctx,
-                                       Arena& arena,
-                                       std::span<Variable* const> vars,
-                                       const QueueObject* q) {
-  for (uint32_t p = 0;
-       q != nullptr && p < q->elements.size() && !ctx.StopRequested(); ++p) {
-    vars.front()->value = ForeachElementIndex(*q, p, arena);
-    auto result = vars.size() == 1
-                      ? co_await ExecStmt(stmt->body, ctx, arena)
-                      : co_await ExecForeachQueueLevels(
-                            stmt, ctx, arena, vars.subspan(1),
-                            ForeachInnerElementQueue(*q, p, arena));
+static ExecTask ExecForeachPackedTail(const Stmt* stmt, SimContext& ctx,
+                                      Arena& arena,
+                                      const ForeachLevelVars& levels) {
+  ForeachPackedTail tail = ForeachPackedTailOf(levels);
+  const uint64_t kTotal = ForeachCombinationCount(tail.dims);
+  for (uint64_t n = 0; n < kTotal && !ctx.StopRequested(); ++n) {
+    SetForeachDimVars(tail.dims, tail.vars, n, arena);
+    auto result = co_await ExecStmt(stmt->body, ctx, arena);
     if (ClassifyLoopBodyResult(result) != LoopAction::kKeepLooping)
       co_return result;
   }
   co_return StmtResult::kDone;
+}
+
+static ExecTask ExecForeachQueueLevels(const Stmt* stmt, SimContext& ctx,
+                                       Arena& arena,
+                                       const ForeachLevelVars& levels,
+                                       const QueueObject* q) {
+  const ForeachLevelVars kRest{.vars = levels.vars.subspan(1),
+                               .shape = levels.shape};
+  if (levels.vars.front() == nullptr)
+    co_return co_await ExecForeachPackedTail(stmt, ctx, arena, kRest);
+  for (uint32_t p = 0; p < q->elements.size() && !ctx.StopRequested(); ++p) {
+    levels.vars.front()->value = ForeachElementIndex(*q, p, arena);
+    auto result =
+        kRest.vars.empty() || !q->elements_are_queues
+            ? co_await ExecForeachPackedTail(stmt, ctx, arena, kRest)
+            : co_await ExecForeachQueueLevels(
+                  stmt, ctx, arena, kRest, ElementQueueOrDefault(*q, p, arena));
+    if (ClassifyLoopBodyResult(result) != LoopAction::kKeepLooping)
+      co_return result;
+  }
+  co_return StmtResult::kDone;
+}
+
+static ExecTask ExecForeachAssocLevel(const Stmt* stmt, SimContext& ctx,
+                                      Arena& arena,
+                                      const ForeachLevelVars& levels,
+                                      const AssocArrayObject* aa) {
+  const ForeachLevelVars kRest{.vars = levels.vars.subspan(1),
+                               .shape = levels.shape};
+  if (levels.vars.front() == nullptr)
+    co_return co_await ExecForeachPackedTail(stmt, ctx, arena, kRest);
+  const std::vector<Logic4Vec> kKeys = AssocIndexValues(aa, arena);
+  for (size_t k = 0; k < kKeys.size() && !ctx.StopRequested(); ++k) {
+    levels.vars.front()->value = kKeys[k];
+    auto result = co_await ExecForeachPackedTail(stmt, ctx, arena, kRest);
+    if (ClassifyLoopBodyResult(result) != LoopAction::kKeepLooping)
+      co_return result;
+  }
+  co_return StmtResult::kDone;
+}
+
+static ExecTask ExecForeachFixedElement(const Stmt* stmt, SimContext& ctx,
+                                        Arena& arena,
+                                        std::span<Variable* const> vars,
+                                        const QueueObject* element) {
+  co_return co_await ExecForeachQueueLevels(
+      stmt, ctx, arena, {.vars = vars, .shape = element->element_shape},
+      element);
 }
 
 static ExecTask ExecForeachDims(const Stmt* stmt, SimContext& ctx, Arena& arena,
@@ -539,7 +584,7 @@ static ExecTask ExecForeachDims(const Stmt* stmt, SimContext& ctx, Arena& arena,
     SetForeachDimVars(setup.dims, vars, n, arena);
     auto result = element_vars.empty()
                       ? co_await ExecStmt(stmt->body, ctx, arena)
-                      : co_await ExecForeachQueueLevels(
+                      : co_await ExecForeachFixedElement(
                             stmt, ctx, arena, element_vars,
                             ForeachFixedElementQueue(setup.levels, vars, ctx));
     auto action = ClassifyLoopBodyResult(result);
@@ -554,17 +599,19 @@ static ExecTask ExecForeachDims(const Stmt* stmt, SimContext& ctx, Arena& arena,
   co_return StmtResult::kDone;
 }
 
-static ExecTask ExecForeachElement(const Stmt* stmt, SimContext& ctx,
-                                   Arena& arena, Variable* var,
-                                   const QueueObject* element) {
-  for (uint32_t p = 0; p < element->elements.size() && !ctx.StopRequested();
-       ++p) {
-    var->value = ForeachElementIndex(*element, p, arena);
-    auto result = co_await ExecStmt(stmt->body, ctx, arena);
-    if (ClassifyLoopBodyResult(result) != LoopAction::kKeepLooping)
-      co_return result;
+static ExecTask ExecForeachElementLevels(const Stmt* stmt, SimContext& ctx,
+                                         Arena& arena,
+                                         const ForeachElementDim& inner,
+                                         ForeachElement element) {
+  const ForeachLevelVars kLevels{.vars = inner.vars, .shape = inner.shape};
+  if (element.assoc != nullptr) {
+    co_return co_await ExecForeachAssocLevel(stmt, ctx, arena, kLevels,
+                                             element.assoc);
   }
-  co_return StmtResult::kDone;
+  if (element.queue == nullptr)
+    co_return co_await ExecForeachPackedTail(stmt, ctx, arena, kLevels);
+  co_return co_await ExecForeachQueueLevels(stmt, ctx, arena, kLevels,
+                                            element.queue);
 }
 
 ExecTask ExecForeach(const Stmt* stmt, SimContext& ctx, Arena& arena) {
@@ -585,13 +632,14 @@ ExecTask ExecForeach(const Stmt* stmt, SimContext& ctx, Arena& arena) {
   Variable* iter_var = CreateForeachIterVar(iter_name, setup, ctx);
   ForeachElementDim inner = ForeachElementDimOf(stmt, setup.aa, ctx, arena);
 
+  if (inner.skips_first) size = 1;
   for (uint32_t i = 0; i < size && !ctx.StopRequested(); ++i) {
     SetForeachIterVar(iter_var, setup, i, arena);
-    auto result = inner.var == nullptr
+    auto result = inner.vars.empty()
                       ? co_await ExecStmt(stmt->body, ctx, arena)
-                      : co_await ExecForeachElement(
-                            stmt, ctx, arena, inner.var,
-                            ForeachElementQueue(inner, setup.keys, i, arena));
+                      : co_await ExecForeachElementLevels(
+                            stmt, ctx, arena, inner,
+                            ForeachElementAt(inner, setup.keys, i, arena));
     auto action = ClassifyLoopBodyResult(result);
     if (action == LoopAction::kBreakLoop) break;
     if (action == LoopAction::kPropagate) {

@@ -44,16 +44,8 @@ AssocArrayObject* ElementAssoc(AssocArrayObject* outer,
 
 }  // namespace
 
-AssocArrayObject* ElementAssocOfSelect(const Expr* sel, SimContext& ctx,
-                                       Arena& arena, bool allocate) {
-  if (sel == nullptr || sel->kind != ExprKind::kSelect ||
-      sel->base == nullptr || sel->index == nullptr ||
-      sel->index_end != nullptr) {
-    return nullptr;
-  }
-  AssocArrayObject* outer = FindAssocArrayOfBase(sel->base, ctx, arena);
-  if (outer == nullptr || outer->element_assoc == nullptr) return nullptr;
-  Logic4Vec idx = EvalExpr(sel->index, ctx, arena);
+AssocArrayObject* ElementAssocAt(AssocArrayObject* outer, const Logic4Vec& idx,
+                                 bool allocate, Arena& arena) {
   if (outer->is_string_key) {
     return ElementAssoc(
         outer,
@@ -67,6 +59,19 @@ AssocArrayObject* ElementAssocOfSelect(const Expr* sel, SimContext& ctx,
       outer,
       KeyedAssocs<AssocIndex>{outer->int_data, outer->int_element_assocs}, key,
       allocate, arena);
+}
+
+AssocArrayObject* ElementAssocOfSelect(const Expr* sel, SimContext& ctx,
+                                       Arena& arena, bool allocate) {
+  if (sel == nullptr || sel->kind != ExprKind::kSelect ||
+      sel->base == nullptr || sel->index == nullptr ||
+      sel->index_end != nullptr) {
+    return nullptr;
+  }
+  AssocArrayObject* outer = FindAssocArrayOfBase(sel->base, ctx, arena);
+  if (outer == nullptr || outer->element_assoc == nullptr) return nullptr;
+  return ElementAssocAt(outer, EvalExpr(sel->index, ctx, arena), allocate,
+                        arena);
 }
 
 }  // namespace delta

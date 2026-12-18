@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstdint>
 #include <string>
 
 #include "fixture_simulator.h"
@@ -456,6 +458,337 @@ TEST(ForeachLoopVariableSim, LaterLoopVariablesStepThroughAFixedArraysQueues) {
                 "endmodule\n",
                 f),
             "10 20 21 498 123 67 345 0 498\n");
+}
+
+TEST(ForeachDimensionSim,
+     TheVariableAfterAVariableSizeDimensionWalksItsPacked) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  logic [1:0] q [$];\n"
+          "  logic [0:1] d [];\n"
+          "  logic [1:0] a [int];\n"
+          "  initial begin\n"
+          "    q.push_back(2'b01); q.push_back(2'b10);\n"
+          "    d = new[2]; d[0] = 2'b10; d[1] = 2'b01;\n"
+          "    a[7] = 2'b01; a[5] = 2'b10;\n"
+          "    foreach (q[j, b]) $write(\"%0d%0d:%b \", j, b, q[j][b]);\n"
+          "    $display;\n"
+          "    foreach (d[j, b]) $write(\"%0d%0d:%b \", j, b, d[j][b]);\n"
+          "    $display;\n"
+          "    foreach (a[k, b]) $write(\"%0d%0d:%b \", k, b, a[k][b]);\n"
+          "    $display;\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "01:0 00:1 11:1 10:0 \n00:1 01:0 10:0 11:1 \n51:1 50:0 71:0 70:1 \n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ForeachDimensionSim, PackedDimensionsFollowEveryVariableSizeLevel) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  bit [1:0][0:1] q2 [$];\n"
+                 "  logic [1:0] qq [$][$] = '{'{2'b10}, '{2'b01}};\n"
+                 "  logic [1:0] fa [2][$];\n"
+                 "  logic [1:0] aq [int][$];\n"
+                 "  initial begin\n"
+                 "    q2.push_back(4'b1001);\n"
+                 "    fa[0].push_back(2'b10); fa[1].push_back(2'b01);\n"
+                 "    aq[3].push_back(2'b10);\n"
+                 "    foreach (q2[j, k, m])\n"
+                 "      $write(\"%0d%0d%0d:%b \", j, k, m, q2[j][k][m]);\n"
+                 "    foreach (q2[j, , m]) $write(\"%0d%0d \", j, m);\n"
+                 "    $display;\n"
+                 "    foreach (qq[i, j, b])\n"
+                 "      $write(\"%0d%0d%0d:%b \", i, j, b, qq[i][j][b]);\n"
+                 "    $display;\n"
+                 "    foreach (fa[i, j, b])\n"
+                 "      $write(\"%0d%0d%0d:%b \", i, j, b, fa[i][j][b]);\n"
+                 "    $display;\n"
+                 "    foreach (aq[k, j, b])\n"
+                 "      $write(\"%0d%0d%0d:%b \", k, j, b, aq[k][j][b]);\n"
+                 "    $display;\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "010:1 011:0 000:0 001:1 00 01 \n"
+      "001:1 000:0 101:0 100:1 \n"
+      "001:1 000:0 101:0 100:1 \n"
+      "301:1 300:0 \n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ForeachDimensionSim, ASkippedVariableSizeDimensionIsNotIterated) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  logic [1:0] q [$];\n"
+                       "  logic [1:0] fa [2][$];\n"
+                       "  initial begin\n"
+                       "    q.push_back(2'b01); q.push_back(2'b10);\n"
+                       "    fa[0].push_back(2'b00); fa[1].push_back(2'b11);\n"
+                       "    foreach (q[, b]) $write(\"%0d \", b);\n"
+                       "    foreach (fa[i, , b]) $write(\"%0d%0d \", i, b);\n"
+                       "    $display;\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "1 0 01 00 11 10 \n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ForeachDimensionSim,
+     AFunctionWalksThePackedDimensionsOfVariableSizeLevels) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "module t;\n"
+          "  function automatic string f();\n"
+          "    logic [1:0] q [$];\n"
+          "    logic [1:0] a [int];\n"
+          "    logic [1:0] qq [$][$];\n"
+          "    logic [1:0] aq [int][$];\n"
+          "    string s;\n"
+          "    q.push_back(2'b01); q.push_back(2'b10);\n"
+          "    a[7] = 2'b01;\n"
+          "    qq.push_back(q);\n"
+          "    aq[3].push_back(2'b10);\n"
+          "    foreach (q[j, b]) s = {s, $sformatf(\"%0d%0d:%b \", j, b, "
+          "q[j][b])};\n"
+          "    foreach (a[k, b]) s = {s, $sformatf(\"%0d%0d:%b \", k, b, "
+          "a[k][b])};\n"
+          "    foreach (qq[i, j, b]) s = {s, $sformatf(\"%0d%0d%0d \", i, j, "
+          "b)};\n"
+          "    foreach (aq[k, j, b]) s = {s, $sformatf(\"%0d%0d%0d \", k, j, "
+          "b)};\n"
+          "    foreach (q[, b]) s = {s, $sformatf(\"%0d \", b)};\n"
+          "    return s;\n"
+          "  endfunction\n"
+          "  logic [1:0] fa [2][$];\n"
+          "  function automatic string g();\n"
+          "    string s;\n"
+          "    foreach (fa[i, j, b]) s = {s, $sformatf(\"%0d%0d%0d:%b \", i, "
+          "j, b, fa[i][j][b])};\n"
+          "    foreach (fa[i, , b]) s = {s, $sformatf(\"%0d%0d \", i, b)};\n"
+          "    return s;\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    fa[0].push_back(2'b11); fa[1].push_back(2'b10);\n"
+          "    $display(\"%s\", f());\n"
+          "    $display(\"%s\", g());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "01:0 00:1 11:1 10:0 71:0 70:1 001 000 011 010 301 300 1 0 \n"
+      "001:1 000:1 101:1 100:0 01 00 11 10 \n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ForeachDimensionSim,
+     AClassPropertysVariableSizeLevelsLeadToItsPackedDims) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture(
+          "class C;\n"
+          "  typedef logic [0:1] t2;\n"
+          "  logic [1:0] q [$];\n"
+          "  logic [1:0] fa [2][$];\n"
+          "  logic [1:0] a [int];\n"
+          "  t2 tq [$];\n"
+          "  logic [1:0] qq [$][$];\n"
+          "  static logic [0:1] sq [$];\n"
+          "endclass\n"
+          "class P #(int W = 3);\n"
+          "  logic [W-1:0] q [$];\n"
+          "  logic [0:W-1] fa [2][$];\n"
+          "endclass\n"
+          "module m;\n"
+          "  C c = new;\n"
+          "  P #(2) p = new;\n"
+          "  function automatic string f();\n"
+          "    string s = \"\";\n"
+          "    foreach (c.tq[j, b]) s = {s, $sformatf(\"%0d%0d:%b \", j, b, "
+          "c.tq[j][b])};\n"
+          "    foreach (p.fa[i, j, b]) s = {s, $sformatf(\"%0d%0d%0d \", i, j, "
+          "b)};\n"
+          "    return s;\n"
+          "  endfunction\n"
+          "  initial begin\n"
+          "    c.q.push_back(2'b01); c.fa[1].push_back(2'b10); c.a[4] = "
+          "2'b10;\n"
+          "    c.tq.push_back(2'b10); c.qq.push_back('{2'b10}); "
+          "C::sq.push_back(2'b10);\n"
+          "    p.q.push_back(2'b01); p.fa[1].push_back(2'b10);\n"
+          "    foreach (c.q[j, b]) $write(\"%0d%0d:%b \", j, b, c.q[j][b]);\n"
+          "    foreach (c.fa[i, j, b]) $write(\"%0d%0d%0d:%b \", i, j, b, "
+          "c.fa[i][j][b]);\n"
+          "    foreach (c.a[k, b]) $write(\"%0d%0d:%b \", k, b, c.a[k][b]);\n"
+          "    $display;\n"
+          "    foreach (c.tq[j, b]) $write(\"%0d%0d:%b \", j, b, c.tq[j][b]);\n"
+          "    foreach (c.qq[i, j, b]) $write(\"%0d%0d%0d:%b \", i, j, b, "
+          "c.qq[i][j][b]);\n"
+          "    foreach (C::sq[j, b]) $write(\"%0d%0d:%b \", j, b, "
+          "C::sq[j][b]);\n"
+          "    $display;\n"
+          "    foreach (p.q[j, b]) $write(\"%0d%0d:%b \", j, b, p.q[j][b]);\n"
+          "    foreach (p.fa[i, j, b]) $write(\"%0d%0d%0d:%b \", i, j, b, "
+          "p.fa[i][j][b]);\n"
+          "    $display(\"| %s\", f());\n"
+          "  end\n"
+          "endmodule\n",
+          f),
+      "01:0 00:1 101:1 100:0 41:1 40:0 \n"
+      "00:1 01:0 001:1 000:0 00:1 01:0 \n"
+      "01:0 00:1 100:1 101:0 | 00:1 01:0 100 101 \n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ForeachDimensionSim, AnOmittedVariableLeavesItsDimensionUnwalked) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture("module t;\n"
+                       "  int w [2][3][$];\n"
+                       "  int fa [2][$];\n"
+                       "  int n1, n2, n3;\n"
+                       "  function automatic int f(); int n = 0; foreach (w[i, "
+                       ", ]) n++; return n; endfunction\n"
+                       "  initial begin\n"
+                       "    w[1][2].push_back(4); w[1][2].push_back(5); "
+                       "fa[0].push_back(7);\n"
+                       "    foreach (w[i, , ]) n1++;\n"
+                       "    foreach (fa[i, ]) n2++;\n"
+                       "    foreach (w[i, j, ]) n3++;\n"
+                       "    $display(\"%0d %0d %0d %0d\", n1, n2, n3, f());\n"
+                       "  end\n"
+                       "endmodule\n",
+                       f),
+            "2 2 6 2\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+TEST(ForeachDimensionSim, EachVariableSizeLevelIsWalkedAndABreakLeavesThemAll) {
+  SimFixture f;
+  EXPECT_EQ(
+      RunCapture("module t;\n"
+                 "  int fa [2][$];\n"
+                 "  int w [2][$][$];\n"
+                 "  function automatic int walk(); int s = 0;\n"
+                 "    foreach (w[i, j, k]) begin\n"
+                 "      if (w[i][j][k] == 6) break;\n"
+                 "      s = s * 10 + w[i][j][k];\n"
+                 "    end\n"
+                 "    return s;\n"
+                 "  endfunction\n"
+                 "  initial begin\n"
+                 "    fa[1].push_back(3);\n"
+                 "    w[1].push_back('{4, 5}); w[1].push_back('{6, 7});\n"
+                 "    foreach (fa[i]) $write(\"%0d:%0d \", i, fa[i].size());\n"
+                 "    foreach (w[i, j]) $write(\"%0d%0d:%0d \", i, j, "
+                 "w[i][j].size());\n"
+                 "    $display(\"%0d\", walk());\n"
+                 "  end\n"
+                 "endmodule\n",
+                 f),
+      "0:0 1:1 10:2 11:2 45\n");
+  EXPECT_FALSE(f.diag.HasErrors());
+}
+
+struct FinishCase {
+  const char* src;
+  uint64_t passes;
+};
+
+TEST(ForeachDimensionSim, AFinishInsideAVariableSizeLevelEndsTheWalk) {
+  const std::array<FinishCase, 4> kCases = {
+      {{.src = "module t;\n"
+               "  logic [1:0] q [$];\n"
+               "  int n;\n"
+               "  initial begin\n"
+               "    q.push_back(2'b01); q.push_back(2'b10);\n"
+               "    foreach (q[j, b]) begin n++; if (b == 1) $finish; end\n"
+               "  end\n"
+               "endmodule\n",
+        .passes = 1},
+       {.src = "module t;\n"
+               "  logic [1:0] qq [$][$];\n"
+               "  int n;\n"
+               "  initial begin\n"
+               "    qq.push_back('{2'b10, 2'b01});\n"
+               "    foreach (qq[i, j, b]) begin n++; if (b == 0) $finish; end\n"
+               "  end\n"
+               "endmodule\n",
+        .passes = 2},
+       {.src = "module t;\n"
+               "  int fa [1][$];\n"
+               "  int n;\n"
+               "  initial begin\n"
+               "    fa[0].push_back(5); fa[0].push_back(6);\n"
+               "    foreach (fa[i, j]) begin n++; if (j == 0) $finish; end\n"
+               "  end\n"
+               "endmodule\n",
+        .passes = 1},
+       {.src = "module t;\n"
+               "  int aa [int][int];\n"
+               "  int n;\n"
+               "  initial begin\n"
+               "    aa[3][7] = 1; aa[3][8] = 2; aa[5][9] = 3;\n"
+               "    foreach (aa[k, m]) begin n++; if (m == 7) $finish; end\n"
+               "  end\n"
+               "endmodule\n",
+        .passes = 1}}};
+  for (const FinishCase& c : kCases) {
+    SimFixture f;
+    auto* n = RunAndFindVar(c.src, f, "n");
+    ASSERT_NE(n, nullptr) << c.src;
+    EXPECT_EQ(n->value.ToUint64(), c.passes) << c.src;
+  }
+}
+
+TEST(ForeachDimensionSim,
+     AnAssociativeArrayOfAssociativeArraysWalksEachInnerKey) {
+  SimFixture f;
+  EXPECT_EQ(RunCapture(
+                "module t;\n"
+                "  typedef enum {R, G, B} c_e;\n"
+                "  int aa [int][int];\n"
+                "  int as [int][string];\n"
+                "  int au [int][bit [3:0]];\n"
+                "  int ae [int][c_e];\n"
+                "  int sa [string][int];\n"
+                "  logic [1:0] la [int][int];\n"
+                "  int n, n3;\n"
+                "  function automatic int f();\n"
+                "    int s = 0;\n"
+                "    foreach (aa[k, m]) begin\n"
+                "      if (m == 8) break;\n"
+                "      s = s * 100 + k * 10 + m;\n"
+                "    end\n"
+                "    foreach (la[k, , b]) s++;\n"
+                "    return s;\n"
+                "  endfunction\n"
+                "  initial begin\n"
+                "    aa[3][7] = 1; aa[3][8] = 2; aa[5][9] = 3;\n"
+                "    as[2][\"b\"] = 1; as[2][\"a\"] = 2;\n"
+                "    au[1][4'hf] = 1;\n"
+                "    ae[0][B] = 1; ae[0][G] = 1;\n"
+                "    sa[\"x\"][2] = 1; sa[\"x\"][1] = 2;\n"
+                "    la[1][4] = 2'b01; la[1][6] = 2'b10; la[2][0] = 2'b11;\n"
+                "    foreach (aa[k, m]) $write(\"%0d%0d \", k, m);\n"
+                "    foreach (as[k, m]) $write(\"%0d%s \", k, m);\n"
+                "    foreach (au[k, m]) $write(\"%0d \", m);\n"
+                "    foreach (ae[k, m]) $write(\"%s \", m.name());\n"
+                "    foreach (sa[k, m]) $write(\"%s%0d \", k, m);\n"
+                "    foreach (la[k, , b]) n++;\n"
+                "    foreach (la[k, m, b]) $write(\"%0d%0d%0d \", k, m, "
+                "la[k][m][b]);\n"
+                "    foreach (aa[k, m]) begin if (m == 8) break; n3 += m; end\n"
+                "    $display(\"| %0d %0d %0d\", n, n3, f());\n"
+                "  end\n"
+                "endmodule\n",
+                f),
+            "37 38 59 2a 2b 15 G B x1 x2 140 141 161 160 201 201 | 4 7 41\n");
+  EXPECT_FALSE(f.diag.HasErrors());
 }
 
 }  // namespace

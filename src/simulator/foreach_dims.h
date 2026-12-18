@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -39,18 +40,25 @@ std::vector<ForeachDim> DeclaredForeachDims(const Stmt* stmt, SimContext& ctx);
 uint32_t ForeachArraySize(std::string_view name, SimContext& ctx);
 
 struct ForeachElementDim {
-  Variable* var = nullptr;
+  std::vector<Variable*> vars;
+  const QueueObject* queue = nullptr;
+  const AssocArrayObject* assoc = nullptr;
+  AssocArrayObject* nested = nullptr;
+  const Variable* shape = nullptr;
+  bool skips_first = false;
+};
+
+ForeachElementDim ForeachElementDimOf(const Stmt* stmt, AssocArrayObject* aa,
+                                      SimContext& ctx, Arena& arena);
+
+struct ForeachElement {
   const QueueObject* queue = nullptr;
   const AssocArrayObject* assoc = nullptr;
 };
 
-ForeachElementDim ForeachElementDimOf(const Stmt* stmt,
-                                      const AssocArrayObject* aa,
-                                      SimContext& ctx, Arena& arena);
-
-const QueueObject* ForeachElementQueue(const ForeachElementDim& dim,
-                                       const std::vector<Logic4Vec>& keys,
-                                       uint32_t i, Arena& arena);
+ForeachElement ForeachElementAt(const ForeachElementDim& dim,
+                                const std::vector<Logic4Vec>& keys, uint32_t i,
+                                Arena& arena);
 
 Logic4Vec ForeachElementIndex(const QueueObject& element, uint32_t p,
                               Arena& arena);
@@ -70,8 +78,17 @@ const QueueObject* ForeachFixedElementQueue(const ForeachElementLevels& levels,
                                             const std::vector<Variable*>& fixed,
                                             SimContext& ctx);
 
-const QueueObject* ForeachInnerElementQueue(const QueueObject& element,
-                                            uint32_t p, Arena& arena);
+struct ForeachLevelVars {
+  std::span<Variable* const> vars;
+  const Variable* shape = nullptr;
+};
+
+struct ForeachPackedTail {
+  std::vector<ForeachDim> dims;
+  std::vector<Variable*> vars;
+};
+
+ForeachPackedTail ForeachPackedTailOf(const ForeachLevelVars& levels);
 
 std::vector<ForeachDim> ClassArrayForeachDims(const Stmt* stmt,
                                               const ClassArrayRef& ref);
